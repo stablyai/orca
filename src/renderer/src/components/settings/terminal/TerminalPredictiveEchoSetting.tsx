@@ -54,6 +54,8 @@ export function TerminalPredictiveEchoSetting({
   const t = useTranslate()
   const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const storeUpdateSettings = useAppStore((s) => s.updateSettings)
+  const storeUpdateSettingsOrThrow = useAppStore((s) => s.updateSettingsOrThrow)
   const [scope, setScope] = useState<HostSettingScope>(CLIENT_DEFAULT_SCOPE)
 
   const defaultScopeLabel = t(
@@ -144,13 +146,16 @@ export function TerminalPredictiveEchoSetting({
     settings.terminalRemotePredictiveEchoStyle
   )
 
-  const pendingHostEditsRef = useRef<Map<ExecutionHostId, PredictiveEchoMode | null>>(new Map())
+  const pendingHostEditsRef = useRef<
+    Map<ExecutionHostId, { value: PredictiveEchoMode | null; seq: number }>
+  >(new Map())
+  const editSeqRef = useRef(0)
 
   useLayoutEffect(() => {
     const pending = pendingHostEditsRef.current
-    for (const [hostId, expected] of pending) {
+    for (const [hostId, entry] of pending) {
       const current = getHostSettingOverride(settings, hostId, 'terminalRemotePredictiveEcho')
-      if ((expected === null && current === undefined) || current === expected) {
+      if ((entry.value === null && current === undefined) || current === entry.value) {
         pending.delete(hostId)
       }
     }
@@ -158,13 +163,15 @@ export function TerminalPredictiveEchoSetting({
 
   const commitHostEdits = (nextMode: PredictiveEchoMode | null): void => {
     const pending = pendingHostEditsRef.current
-    for (const hostId of activeHostIds) {
-      pending.set(hostId, nextMode)
+    const seq = ++editSeqRef.current
+    const editedHostIds = [...activeHostIds]
+    for (const hostId of editedHostIds) {
+      pending.set(hostId, { value: nextMode, seq })
     }
     let nextOverrides = settings.hostSettingOverrides
-    for (const [hostId, value] of pending) {
+    for (const [hostId, entry] of pending) {
       nextOverrides =
-        value === null
+        entry.value === null
           ? clearHostSettingOverride(
               { hostSettingOverrides: nextOverrides },
               hostId,
@@ -174,10 +181,21 @@ export function TerminalPredictiveEchoSetting({
               { hostSettingOverrides: nextOverrides },
               hostId,
               'terminalRemotePredictiveEcho',
-              value
+              entry.value
             )
     }
-    updateSettings({ hostSettingOverrides: nextOverrides })
+    const saveHostSettings =
+      updateSettings === storeUpdateSettings ? storeUpdateSettingsOrThrow : updateSettings
+    void Promise.resolve(saveHostSettings({ hostSettingOverrides: nextOverrides })).catch(
+      (error: unknown) => {
+        for (const hostId of editedHostIds) {
+          if (pending.get(hostId)?.seq === seq) {
+            pending.delete(hostId)
+          }
+        }
+        console.error('[TerminalPredictiveEchoSetting] Failed to update host overrides:', error)
+      }
+    )
   }
 
   const handleModeChange = (nextMode: PredictiveEchoMode): void => {
