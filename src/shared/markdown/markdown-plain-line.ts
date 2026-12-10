@@ -10,16 +10,23 @@ const DELIMITERS = new RegExp(`[${OPEN}${CLOSE}]`, 'g')
 export function markdownPlainLine(line: string): string {
   const spans: string[] = []
   // The delimiters are dropped from the input first, so only real code spans become placeholders.
-  return line
-    .replace(DELIMITERS, '')
-    .replace(/`([^`]*)`/g, (_, code: string) => `${OPEN}${spans.push(code) - 1}${CLOSE}`)
-    .trim()
-    .replace(/^(#{1,6}|>|[-*+]|\d+[.)])(?:\s+|$)/, '')
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/(\*\*|__)(.+?)\1/g, '$2')
-    .replace(/(^|[^\w*])[*_]([^*_\s][^*_]*?)[*_](?=[^\w*]|$)/g, '$1$2')
-    .replace(PLACEHOLDER, (_, index: string) => spans[Number(index)] ?? '')
-    .trim()
+  return (
+    line
+      .replace(DELIMITERS, '')
+      .replace(/`([^`]*)`/g, (_, code: string) => `${OPEN}${spans.push(code) - 1}${CLOSE}`)
+      .trim()
+      .replace(/^(#{1,6}|>|[-*+]|\d+[.)])(?:\s+|$)/, '')
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/(\*\*|__)(.+?)\1/g, '$2')
+      // Emphasis stripping runs as two passes (one per delimiter) so the body may
+      // contain the other mark (*snake_case*, _2 * 3 = 6_). Each pass requires the
+      // delimiters to match and the span to start and end non-whitespace;
+      // mismatched pairs (*mixed_) stay literal (#63059).
+      .replace(/(^|[^\w*])\*([^*\s](?:[^*]*[^*\s])?)\*(?=[^\w*]|$)/g, '$1$2')
+      .replace(/(^|[^\w*])_([^_\s](?:[^_]*[^_\s])?)_(?=[^\w_]|$)/g, '$1$2')
+      .replace(PLACEHOLDER, (_, index: string) => spans[Number(index)] ?? '')
+      .trim()
+  )
 }
 
 /** The first line of `text` with words, as plain words, or ''. `lineLimit` bounds the Markdown pass on one
