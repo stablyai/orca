@@ -9,8 +9,7 @@ import {
   PLUGIN_WORKER_SHUTDOWN_GRACE_MS,
   readPluginWorkerEvent,
   WORKER_EVENTS,
-  WORKER_METHODS,
-  type PluginWorkerReady
+  WORKER_METHODS
 } from '../../../../shared/plugins/workers/plugin-host-protocol'
 import {
   pluginEvent,
@@ -30,7 +29,7 @@ import {
 import { pluginWorkerEnv } from './plugin-worker-env'
 import { pipePluginWorkerOutput } from './plugin-worker-output-buffer'
 import { PluginWorkerHostCalls } from './plugin-worker-host-calls'
-import { pluginWorkerTaskSourceRequests } from './plugin-host-task-source-requests'
+import { readyWorkerHandle, type PluginWorkerReady } from './plugin-host-task-source-requests'
 import { createPluginWorkerEventWindow } from './plugin-worker-event-window'
 
 const PLUGIN_WORKER_EVENT_TIMEOUT_MS = 5 * 60_000
@@ -236,8 +235,7 @@ export async function startPluginWorker(
   }
 
   return {
-    commands: ready.commands,
-    ...pluginWorkerTaskSourceRequests(requests, ready.taskSources, options.taskSourceTimeoutMs),
+    ...readyWorkerHandle(requests, ready, options.taskSourceTimeoutMs),
     invokeCommand(commandId, args) {
       return sendPluginWorkerRequest(
         requests,
