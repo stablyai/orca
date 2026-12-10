@@ -2,6 +2,7 @@ import type { TranscriptMessageRole } from '../../ai-vault/transcripts/session-t
 import type SyncDatabase from '../../sqlite/sync-database'
 import { SessionSearchEngine, type SessionSearchEngineOptions } from './session-search-engine'
 import { cwdKey } from '../storage/session-search-file-records'
+import { cjkBigramText } from '../storage/session-search-cjk-segmentation'
 import { identifierShadowText } from '../storage/session-search-identifier-split'
 import { SessionSearchStore } from '../storage/session-search-store'
 import {
@@ -86,8 +87,18 @@ export function addSyntheticSession(db: SyncDatabase, session: SyntheticSession)
     const user = role === 'user' ? text : ''
     const assistant = role === 'assistant' ? text : ''
     const tool = role === 'tool' ? `${text} ${toolText}`.trim() : toolText
+    const userCjk = role === 'user' ? cjkBigramText(text) : ''
+    const assistantCjk = role === 'assistant' ? cjkBigramText(text) : ''
     db.prepare(
-      'INSERT INTO messages_fts(rowid,user_text,assistant_text,tool_text,identifiers) VALUES (?,?,?,?,?)'
-    ).run(messageId, user, assistant, tool, identifierShadowText(`${text} ${toolText}`))
+      'INSERT INTO messages_fts(rowid,user_text,assistant_text,tool_text,identifiers,user_cjk,assistant_cjk) VALUES (?,?,?,?,?,?,?)'
+    ).run(
+      messageId,
+      user,
+      assistant,
+      tool,
+      identifierShadowText(`${text} ${toolText}`),
+      userCjk,
+      assistantCjk
+    )
   }
 }

@@ -24,9 +24,9 @@ const RECENT_PAGE_ROWS = 512
 const SESSION_ID_BATCH = 500
 const RECENT_SCAN_FACTOR = 20
 
-// BM25 column order: user, assistant, tool, identifiers.
-const FULL_WEIGHTS = '3.0, 2.0, 1.0, 1.0'
-const CONVERSATION_WEIGHTS = '3.0, 2.0, 0.0, 0.0'
+// BM25 column order: user, assistant, tool, identifiers, user_cjk, assistant_cjk.
+const FULL_WEIGHTS = '3.0, 2.0, 1.0, 1.0, 3.0, 2.0'
+const CONVERSATION_WEIGHTS = '3.0, 2.0, 0.0, 0.0, 3.0, 2.0'
 
 // Keep SQL text stable for statement-cache reuse.
 const SESSION_COLUMN_LIST = (

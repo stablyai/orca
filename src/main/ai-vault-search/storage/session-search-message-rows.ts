@@ -1,5 +1,6 @@
 import type SyncDatabase from '../../sqlite/sync-database'
 import type { TranscriptMessage } from '../../ai-vault/transcripts/session-transcript-consumers'
+import { cjkBigramText } from './session-search-cjk-segmentation'
 import { identifierShadowText } from './session-search-identifier-split'
 
 const CHUNK_TARGET_CHARS = 8000
@@ -81,7 +82,7 @@ export function insertSearchMessage(
         'INSERT INTO messages(session_row_id, role, ts, text_truncated) VALUES (?, ?, ?, ?)'
       ),
       insertFts: db.prepare(
-        'INSERT INTO messages_fts(rowid,user_text,assistant_text,tool_text,identifiers) VALUES (?,?,?,?,?)'
+        'INSERT INTO messages_fts(rowid,user_text,assistant_text,tool_text,identifiers,user_cjk,assistant_cjk) VALUES (?,?,?,?,?,?,?)'
       )
     }
     insertStatementsByDb.set(db, stmts)
@@ -96,7 +97,9 @@ export function insertSearchMessage(
   const user = message.role === 'user' ? text : ''
   const assistant = message.role === 'assistant' ? text : ''
   const tool = message.role === 'tool' ? text : ''
-  stmts.insertFts.run(id, user, assistant, tool, identifierShadowText(text))
+  const userCjk = message.role === 'user' ? cjkBigramText(text) : ''
+  const assistantCjk = message.role === 'assistant' ? cjkBigramText(text) : ''
+  stmts.insertFts.run(id, user, assistant, tool, identifierShadowText(text), userCjk, assistantCjk)
 }
 
 /** Delete matching metadata and FTS rows in the caller’s transaction; limit retention work per step. */

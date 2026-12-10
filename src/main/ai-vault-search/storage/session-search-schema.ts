@@ -12,7 +12,7 @@ import { TEXT_TASK_PROMPT_OPENINGS } from '../../../shared/text-generation/text-
 // Cache transcript content verbatim; outbound snippet policy belongs at the transport boundary.
 
 // Bump to discard and rebuild this transcript-derived cache.
-export const SESSION_SEARCH_SCHEMA_VERSION = 8
+export const SESSION_SEARCH_SCHEMA_VERSION = 9
 
 // Keep paths and C++ intact; omit # so #123 also matches 123.
 const TOKENIZER = `tokenize="unicode61 tokenchars '_.-/+'"`
@@ -68,9 +68,9 @@ CREATE TABLE IF NOT EXISTS messages(
   text_truncated INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS messages_session ON messages(session_row_id);
--- Conversation scope filters user/assistant columns within this table.
+-- Conversation scope filters user/assistant columns (including CJK bigrams) within this table.
 CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
-  user_text, assistant_text, tool_text, identifiers, ${TOKENIZER}, detail=full
+  user_text, assistant_text, tool_text, identifiers, user_cjk, assistant_cjk, ${TOKENIZER}, detail=full
 );
 `
 // Reread transcripts indexed before a parser fix once, without a schema bump. A partial cursor
