@@ -4,7 +4,10 @@ import type { ProjectGroup } from '../../../../../shared/project/groups/project-
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { createGlobalSettingsFixture } from '../../../../../shared/settings/global-settings-test-fixture'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { getLocalProjectExecutionRuntimeContext } from './local-preflight-context'
+import {
+  getLocalProjectExecutionRuntimeContext,
+  getLocalRepoProjectExecutionRuntimeContext
+} from './local-preflight-context'
 
 const repo = (id: string): Repo => ({
   id,
@@ -84,4 +87,23 @@ it('leaves a folder that is not a resolved local folder unresolved, whatever rep
       wsl
     )
   ).toBeUndefined()
+})
+
+it('uses the local WSL path when a remote host also registers the repository ID', () => {
+  const local = { ...repo('shared'), path: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\shared' }
+  const remote: Repo = { ...repo('shared'), executionHostId: 'runtime:other', path: '/srv/shared' }
+  const state = {
+    activeRepoId: null,
+    activeWorktreeId: null,
+    projects: [],
+    repos: [local, remote],
+    worktreesByRepo: {},
+    settings: createGlobalSettingsFixture({})
+  }
+  expect(
+    getLocalRepoProjectExecutionRuntimeContext(state, local.id, 'win32', {
+      wslAvailable: true,
+      availableWslDistros: ['Ubuntu']
+    })
+  ).toMatchObject({ status: 'resolved', runtime: { kind: 'wsl', distro: 'Ubuntu' } })
 })

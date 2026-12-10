@@ -87,7 +87,7 @@ export function ProjectDefaultAgentRow({
       label={t('settings.project.hub.newTabAgent', 'New tab agent')}
       control={
         <Select
-          value={selected ?? 'inherit'}
+          value={saved ?? 'inherit'}
           onValueChange={change}
           disabled={saving || model.state === 'loading'}
         >
