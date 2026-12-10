@@ -175,12 +175,8 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
     publish: (entry) => {
       const exitCode = entry.shellForeground ? finishedExitCode : null
       finishedExitCode = null
-      useAppStore
-        .getState()
-        .setPaneForegroundAgent(
-          session.cacheKey,
-          exitCode === null ? entry : { ...entry, exitCode }
-        )
+      const published = exitCode === null ? entry : { ...entry, exitCode }
+      useAppStore.getState().setPaneForegroundAgent(session.cacheKey, published)
     },
     getPublishedEntry: () => useAppStore.getState().paneForegroundAgentByPaneKey[session.cacheKey],
     // Why lazy: the completion coordinator is installed after this tracker.

@@ -7,11 +7,8 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { replacedPaneBindingState } from '../../../persistence/loading-store/terminal-bindings/replaced-pane-binding'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorktreeSleepResumeRecorder } from '../../terminal/stop/worktree-sleep-resume-records'
-import type {
-  AgentProviderSessionMetadata,
-  SleepingAgentLaunchConfig
-} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { withLaunchModelArgs } from '../../../../shared/agent-session/lifecycle/resume/sleeping-agent-launch-config'
+import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { paneRestartLaunchConfig } from '../../../../shared/agent-session/lifecycle/resume/sleeping-agent-launch-config'
 import type { AgentSessionResumeClaim } from './agent-session-resume-claims'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { personWorkspacePartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
@@ -53,7 +50,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       agent: TuiAgent
       providerSession: AgentProviderSessionMetadata | null
       /** The launch recipe to resume with when the pane's own was retired by the agent's exit. */
-      launchConfig?: SleepingAgentLaunchConfig
+      launchConfig?: NonNullable<RuntimePtyWorktreeRecord['launchConfig']>
       /** A chat's own restart resumes with the model it was launched with; account moves keep the recipe as is. */
       keepLaunchModel?: boolean
       followupPrompt?: string
@@ -90,7 +87,6 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
     try {
       // Resolved before the stop, so nothing after it can leave the pane without its agent.
       const { providerSession } = session
-      const config = session.launchConfig ?? pty.launchConfig ?? undefined
       const resume = await this.resolveTerminalWorkspaceLaunchScope(
         `id:${physicalWorkspaceOf(pty.worktreeId)}`
       )
@@ -99,7 +95,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
             ? this.resolveMobileSessionResumeCommand(workspace, {
                 ...session,
                 providerSession,
-                launchConfig: session.keepLaunchModel ? withLaunchModelArgs(config) : config
+                launchConfig: paneRestartLaunchConfig(session, pty.launchConfig)
               })
             : this.resolveMobileSessionTerminalCommand(workspace, { agent: session.agent })
         )

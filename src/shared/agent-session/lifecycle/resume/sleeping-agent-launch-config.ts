@@ -41,3 +41,12 @@ export function withLaunchModelArgs(
     agentArgs: config.agentArgs ? `${config.agentArgs} ${model}` : model
   }
 }
+
+/** A pane restart's recipe: the caller's (when the pane's own was retired by the agent's exit), else the pane's. */
+export function paneRestartLaunchConfig(
+  session: { launchConfig?: SleepingAgentLaunchConfig; keepLaunchModel?: boolean },
+  paneConfig: SleepingAgentLaunchConfig | null
+): SleepingAgentLaunchConfig | undefined {
+  const config = session.launchConfig ?? paneConfig ?? undefined
+  return session.keepLaunchModel ? withLaunchModelArgs(config) : config
+}
