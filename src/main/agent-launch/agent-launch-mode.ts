@@ -86,7 +86,7 @@ const HOST_SUPPORT_REASON: Record<StructuredAgentCreateSupportReason, AgentLaunc
 export function decideAgentLaunchMode(
   args: Parameters<typeof decideLaunchMode>[0]
 ): AgentLaunchModeReceipt {
-  return refuseChatOnlyTerminal(args.placement.agent, () => decideLaunchMode(args))
+  return refuseChatOnlyTerminal({ agent: args.placement.agent }, () => decideLaunchMode(args))
 }
 
 function decideLaunchMode(args: {
@@ -204,7 +204,7 @@ export async function resolveAgentLaunchModeOnHost(
   const settlement = context ? { ...context, agent } : undefined
   try {
     // An unknown or refused host must not hand a chat-only agent to a terminal.
-    return refuseChatOnlyTerminal(agent, () =>
+    return refuseChatOnlyTerminal({ agent, phase: context?.phase }, () =>
       downgradeAgentLaunchModeForHost(receipt, support, vocabulary, settlement)
     )
   } catch (error) {
@@ -255,7 +255,7 @@ export function downgradeAgentLaunchModeForStructuredRefusal(
   context?: AgentLaunchModeSettlement
 ): AgentLaunchModeReceipt {
   // A chat-only agent the host refused to start as a chat gets no terminal either.
-  return refuseChatOnlyTerminal(context?.agent, () => {
+  return refuseChatOnlyTerminal(context ?? {}, () => {
     const preference = chatPreferenceOf(receipt)
     const fallback = unavailableLaunchMode(
       'structured_unsupported_on_host',
