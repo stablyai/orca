@@ -2,7 +2,6 @@
 import { Network } from 'lucide-react'
 import { BotAvatar } from '@/components/bots/BotAvatar'
 import { botAgentLabel } from '@/components/bots/bot-presentation'
-import { openBotSettingsPage } from '@/components/bots/bot-settings-open'
 import {
   SettingsInsetGroup,
   SettingsInsetRow
@@ -30,7 +29,8 @@ function BotOrgChartRows({
     <>
       {nodes.map(({ bot, reports }) => (
         // One group row per bot holds its own row and its reports, so the group rules off each bot
-        // with what is under it.
+        // with what is under it. The row opens nothing: a bot's settings page is found by its id
+        // alone, and two computers can each have a bot with the same id.
         <div key={bot.id} data-inset-row="" data-row-icon="">
           <SettingsInsetRow
             icon={<BotAvatar bot={bot} className="size-6 rounded-md text-xs" />}
@@ -49,7 +49,6 @@ function BotOrgChartRows({
                   })
                 : null
             }
-            onOpen={() => openBotSettingsPage(bot.id)}
           />
           {reports.length > 0 ? (
             <SettingsGroupNestedRows>
