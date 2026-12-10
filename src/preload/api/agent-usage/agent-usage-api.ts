@@ -82,6 +82,7 @@ export type RateLimitsApi = {
   refreshClaudeForTarget: (target: RateLimitRuntimeTarget) => Promise<RateLimitState>
   fetchInactiveClaudeAccounts: (nativeChatPreview?: boolean, force?: boolean) => Promise<void>
   fetchInactiveCodexAccounts: (force?: boolean) => Promise<void>
+  fetchInactiveAntigravityAccounts: (force?: boolean) => Promise<void>
   refreshGrok: () => Promise<RateLimitState>
   refreshKimi: () => Promise<RateLimitState>
   refreshCursor: () => Promise<RateLimitState>

@@ -3260,8 +3260,7 @@
       "refreshOrCreate": "請重新整理以再次檢查，或為此分支建立新的 PR。"
     },
     "prViewPanel": {
-      "branchUnavailable": "無法取得目前分支。",
-      "githubRemoteRequired": "此分頁需要 GitHub 遠端存放庫才能顯示 PR 詳情。對於其他支援的平台，請在「變更」中建立審查，然後在瀏覽器中開啟。"
+      "branchUnavailable": "無法取得目前分支。"
     },
     "reviewerPickerDrawer": {
       "loadFailed": "載入人員失敗",

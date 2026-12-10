@@ -3489,6 +3489,11 @@
           "lastRunRemoved_one": "Last run {{when}} removed 1 workspace.",
           "lastRunRemoved_other": "Last run {{when}} removed {{count}} workspaces."
         }
+      },
+      "wslHosts": {
+        "account": {
+          "confirmCode": "Confirm <userCode>{{code}}</userCode> in your browser."
+        }
       }
     },
     "tab": {

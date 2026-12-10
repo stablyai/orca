@@ -45,6 +45,91 @@ export async function fetchServerWorktreeRows(
     : null
 }
 
+// Opt-in snapshot reply shapes; a server that ignores the params answers the full shape.
+const WorktreePsSnapshotReplySchema = lazyZodSchema(() =>
+  z.union([
+    z.object({ unchanged: z.literal(true), snapshotId: z.string() }),
+    z.object({
+      snapshotId: z.string(),
+      baseSnapshotId: z.string(),
+      rowsFromBase: z.array(z.union([z.number(), z.looseObject({})]))
+    }),
+    z.object({ worktrees: z.array(z.looseObject({})), snapshotId: z.string().optional() })
+  ])
+)
+
+/** Snapshot-read rows plus the server snapshot they are, the next read's delta base. */
+export type FetchedServerWorktreeSnapshot = FetchedServerWorktreeRows & {
+  snapshotId?: string | null
+}
+
+/**
+ * A row-delta server's coarse rows read against `base`: unchanged rows keep base's objects, so only
+ * changed rows cross the link or get parsed. A reply that does not rebuild exactly from base costs
+ * one full read; a partly rebuilt list is never returned. Null when the server answered no rows.
+ */
+export async function fetchServerWorktreeSnapshot(
+  environmentId: string,
+  call: (method: 'worktree.ps', params: unknown) => Promise<RuntimeRpcResponse<unknown>>,
+  base: Pick<FetchedServerWorktreeSnapshot, 'rows' | 'snapshotId'> | null
+): Promise<FetchedServerWorktreeSnapshot | null> {
+  const sentAt = performance.now()
+  const afterSnapshotId = base?.snapshotId ?? null
+  const response = await call('worktree.ps', {
+    limit: SERVER_WORKTREE_LIMIT,
+    supportsWorktreeVisibilitySourceDefaults: true,
+    afterSnapshotId,
+    acceptRowDelta: true
+  }).catch(() => null)
+  const reply = response?.ok ? WorktreePsSnapshotReplySchema.safeParse(response.result) : null
+  if (!reply?.success) {
+    return null
+  }
+  const data = reply.data
+  if ('worktrees' in data) {
+    const rows = stampServerWorktreeRows(environmentId, data.worktrees)
+    return { rows, sentAt, snapshotId: data.snapshotId ?? null }
+  }
+  const rows =
+    base && afterSnapshotId !== null
+      ? rebuildFromBase(environmentId, data, base.rows, afterSnapshotId)
+      : null
+  if (rows) {
+    return { rows, sentAt, snapshotId: data.snapshotId }
+  }
+  return afterSnapshotId === null ? null : fetchServerWorktreeSnapshot(environmentId, call, null)
+}
+
+function rebuildFromBase(
+  environmentId: string,
+  reply:
+    | { unchanged: true; snapshotId: string }
+    | { baseSnapshotId: string; rowsFromBase: (number | Record<string, unknown>)[] },
+  baseRows: MobileRelayServerWorktreeRow[],
+  afterSnapshotId: string
+): MobileRelayServerWorktreeRow[] | null {
+  if ('unchanged' in reply) {
+    return reply.snapshotId === afterSnapshotId ? baseRows : null
+  }
+  if (reply.baseSnapshotId !== afterSnapshotId) {
+    return null
+  }
+  const rows: MobileRelayServerWorktreeRow[] = []
+  for (const entry of reply.rowsFromBase) {
+    const row =
+      typeof entry === 'number'
+        ? Number.isInteger(entry)
+          ? baseRows[entry]
+          : undefined
+        : stampServerWorktreeRows(environmentId, [entry])[0]
+    if (!row) {
+      return null
+    }
+    rows.push(row)
+  }
+  return rows
+}
+
 /** Bound waiting even while a call sits in the desktop queue, before its own timeout starts. */
 export async function withinFetchBound<T>(
   promise: Promise<T>,
