@@ -188,6 +188,26 @@ describe('Stop with messages waiting to be read', () => {
     expect(h.turns.running).toBe(false)
   })
 
+  it('output after Stop does not count as reading a message', async () => {
+    const h = await createAgyHarness({ answersEarlier: false })
+    h.send('m1', 'first question')
+    await tick()
+    h.reply('The answer')
+    await tick()
+    h.send('m2', 'message m2')
+    await tick()
+    h.turns.stop(5_000)
+    h.usage()
+    h.reply('Late output.')
+    await tick()
+    h.agent.reply(h.prompts[1]!, { stopReason: 'cancelled' })
+    h.agent.reply(h.prompts[0]!, { stopReason: 'cancelled' })
+    await tick()
+
+    expect(h.settled()).toEqual({ m1: 'sent', m2: STOPPED })
+    expect(h.endedTurns()).toEqual(['m1'])
+  })
+
   it('a message read before Stop keeps its turn and gets no marker', async () => {
     const h = await createAgyHarness()
     h.send('m1', 'first question')
