@@ -23,20 +23,6 @@ const HTML_PIECE = new RegExp(
   'g'
 )
 const CODE_TAGS = new Set(['code', 'pre'])
-// Elements that bound the scope in which a closer can find an open code or pre.
-const SCOPE_TAGS = new Set([
-  'applet',
-  'caption',
-  'html',
-  'marquee',
-  'math',
-  'object',
-  'svg',
-  'table',
-  'td',
-  'template',
-  'th'
-])
 // Elements HTML reads as text, not markup.
 const RAW_TEXT_TAGS = new Set([
   'textarea',
@@ -188,7 +174,7 @@ export type SlackHtmlScan = { code: string[]; unreadable: boolean }
 
 /** Raw HTML with its tokens drawn, `mentionHtml` wrapping a mention's escaped text, and `scan`
  *  moved past it. Tokens in comments, tags and `<code>`/`<pre>` stay as written; from markup it
- *  can't read, a closer that doesn't match, or a scope boundary inside code, the rest stays as
+ *  can't read, a closer that doesn't match, or any other tag inside code, the rest stays as
  *  written, and HTML opening a raw-text element stays whole. */
 export function showSlackMentionTokensInHtml(
   html: string,
@@ -221,7 +207,8 @@ export function showSlackMentionTokensInHtml(
     } else if (name !== undefined && !slash && RAW_TEXT_TAGS.has(name)) {
       scan.unreadable = true
       return html
-    } else if (name !== undefined && code.length > 0 && SCOPE_TAGS.has(name)) {
+    } else if (name !== undefined && code.length > 0 && !CODE_TAGS.has(name)) {
+      // Tables, selects and the like change whether a closer reaches the code: stop instead.
       scan.unreadable = true
       break
     } else if (name !== undefined && CODE_TAGS.has(name)) {

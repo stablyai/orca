@@ -39,6 +39,7 @@ describe('showSlackMentionTokensInHtml', () => {
     })
     expect(draw('<!DOCTYPE x> <@U01ABC>').html).toBe('<!DOCTYPE x> <@U01ABC>')
     expect(draw('<code><table><td></code><@U01ABC></td></table>').scan.unreadable).toBe(true)
+    expect(draw('<code><select><option>x</code><@U01ABC></select>').scan.unreadable).toBe(true)
     expect(draw('<pre></code><@U01ABC></pre>')).toEqual({
       html: '<pre></code><@U01ABC></pre>',
       scan: { code: ['pre'], unreadable: true }
@@ -80,16 +81,16 @@ describe('showSlackMentionTokensInHtml', () => {
       type: 'root',
       children: [
         { type: 'html', value: '<pre>' },
-        { type: 'html', value: '<div><@U01ABC></div>' },
-        { type: 'blockquote', children: [{ type: 'html', value: '<div><@U01ABC></div>' }] },
+        { type: 'html', value: 'x <@U01ABC>' },
+        { type: 'blockquote', children: [{ type: 'html', value: 'x <@U01ABC>' }] },
         { type: 'html', value: '</pre></pre><div><@U01ABC></div>' }
       ]
     }
     drawTree(tree)
     expect(tree.children).toEqual([
       { type: 'html', value: '<pre>' },
-      { type: 'html', value: '<div><@U01ABC></div>' },
-      { type: 'blockquote', children: [{ type: 'html', value: '<div><@U01ABC></div>' }] },
+      { type: 'html', value: 'x <@U01ABC>' },
+      { type: 'blockquote', children: [{ type: 'html', value: 'x <@U01ABC>' }] },
       { type: 'html', value: `</pre></pre><div>${alice}</div>` }
     ])
   })
