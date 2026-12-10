@@ -55,8 +55,7 @@ export function buildAgentResumeStartupPlan(args: {
   if (!resumeArgv) {
     return null
   }
-  // Why: a chat started in WSL cannot resume on Windows (or the reverse); never type a resume
-  // whose folder and transcript belong to the other OS.
+  // Why: a chat started in WSL cannot resume on Windows, or the reverse.
   if (
     agentSessionRecordedOnAnotherOs(
       args.providerSession.cwd,

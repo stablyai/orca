@@ -45,3 +45,15 @@ export function executionRuntimePlatform(
 export function remoteExecutionPlatform(workspacePath: string): NodeJS.Platform {
   return isWindowsAbsolutePathLike(workspacePath) ? 'win32' : 'linux'
 }
+
+/** The OS a local Windows pane's agent runs on: a WSL shell (`wsl.exe`, inbox `bash.exe`) runs Linux. */
+export function localAgentHostPlatform(
+  platform: NodeJS.Platform,
+  spawnShell: string | null | undefined
+): NodeJS.Platform {
+  const name = spawnShell?.trim().replaceAll('\\', '/').split('/').pop()?.toLowerCase()
+  return platform === 'win32' &&
+    (name === 'wsl.exe' || name === 'wsl' || name === 'bash.exe' || name === 'bash')
+    ? 'linux'
+    : platform
+}

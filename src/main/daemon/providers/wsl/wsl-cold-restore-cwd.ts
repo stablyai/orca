@@ -12,8 +12,7 @@ export function normalizeWslColdRestoreCwd(args: {
     return args.recoveredCwd
   }
   if (!args.wslDistro) {
-    // Why: a WSL UNC cwd makes the spawn pick wsl.exe, so history from before the project moved
-    // to Windows would reopen this host-shell pane in WSL while its resume is built for Windows.
+    // Why: a WSL UNC cwd makes the spawn pick wsl.exe, reopening a host-shell pane in WSL.
     return parseWslUncPath(args.recoveredCwd) ? args.requestedCwd : args.recoveredCwd
   }
 

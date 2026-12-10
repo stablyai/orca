@@ -10,6 +10,7 @@ import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/
 import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 import { isWindowsAbsolutePathLike } from '../../../../../shared/file-access/cross-platform-path'
 import { resolveHostAgentStartupShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
+import { localAgentHostPlatform } from '../../../../../shared/agent-launch/startup/agent-launch-runtime'
 import { readLocalGitBashAvailability } from '@/runtime/hosts/capabilities/local-git-bash-availability'
 import type { AppState } from '@/store/types'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
@@ -150,7 +151,13 @@ function resolveResumeAgentHostPlatform(
   platform: NodeJS.Platform
 ): NodeJS.Platform | null {
   // Why: a remote host that has not reported its OS may be Windows; leave it unknown.
-  return !isRemoteResumeTarget(args) || reportedRemotePlatform(args) ? platform : null
+  if (isRemoteResumeTarget(args)) {
+    return reportedRemotePlatform(args) ? platform : null
+  }
+  // Why: a project runtime swaps a WSL shell setting for the host shell at spawn.
+  return args.projectRuntime
+    ? platform
+    : localAgentHostPlatform(platform, args.tabShellOverride?.trim() || args.terminalWindowsShell)
 }
 
 export function resolveAgentResumeLaunchTarget(
