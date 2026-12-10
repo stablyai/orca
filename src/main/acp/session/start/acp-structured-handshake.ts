@@ -95,6 +95,7 @@ export async function initializeAcpStructuredSession(
     )
   }
   const sessionMeta = sessionMetaRefused ? undefined : launch.sessionMeta
+  const systemPrompt = launch.systemPrompt ? { systemPrompt: launch.systemPrompt } : {}
   options.adoptInitialize(initialized)
   const meta = await spec.resolveSessionMeta?.({ initialized, cwd, env, signal: input.signal })
   assertStarting()
@@ -157,6 +158,7 @@ export async function initializeAcpStructuredSession(
                 cwd,
                 mcpServers: launch.mcpServers ?? [],
                 sessionId: resume.sessionId,
+                ...systemPrompt,
                 ...acpSessionStartMeta(
                   spec,
                   meta,
@@ -203,6 +205,7 @@ export async function initializeAcpStructuredSession(
         {
           cwd: launch.cwd,
           mcpServers: launch.mcpServers ?? [],
+          ...systemPrompt,
           ...acpSessionStartMeta(spec, meta, sessionMeta),
           ...setup
         },
