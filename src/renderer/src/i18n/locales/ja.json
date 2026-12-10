@@ -25615,7 +25615,9 @@
         "macFullDiskAccess": "macOS が {{browser}} の Cookie へのアクセスを拒否しました。「システム設定」→「プライバシーとセキュリティ」→「フルディスクアクセス」で Orca にアクセスを許可し、Orca を再起動してください。",
         "sshHostDisconnected": "このページは SSH ホスト経由で接続されなくなりました。再接続してもう一度お試しください。",
         "pageChanged": "インポート中にこのページが閉じられたか、プロファイルが変更されました。もう一度お試しください。",
-        "fileNoValidCookies_one": "有効な Cookie が見つかりませんでした。フィールドが不足または無効なため、{{count}} 件のエントリをスキップしました。"
+        "fileNoValidCookies_one": "有効な Cookie が見つかりませんでした。フィールドが不足または無効なため、{{count}} 件のエントリをスキップしました。",
+        "noCookiesForSites": "{{sites}} の Cookie が見つかりません。",
+        "serverCantImportSites": "選択したサイトをインポートするには、このサーバーの Orca を更新してください。"
       },
       "notice": {
         "failed": "Cookie をインポートできませんでした: {{reason}}",

@@ -49,7 +49,8 @@ export async function importCookiesCategory(
   sshTargetId: string | undefined,
   isRegisteredSshTarget: (targetId: string) => Promise<boolean>,
   getSharedKey: (() => Promise<EncryptionKeyResult | null>) | undefined,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  sites?: readonly string[]
 ): Promise<BrowserCookiesImportCategoryResult> {
   if (signal?.aborted) {
     return { status: 'error', importedCookies: 0, skippedCookies: 0, error: 'Import was canceled.' }
@@ -57,7 +58,8 @@ export async function importCookiesCategory(
   const cookieImportOptions = {
     canReportPartitionSkippedCookies: true,
     ...(getSharedKey ? { getEncryptionKey: getSharedKey } : {}),
-    ...(signal ? { signal } : {})
+    ...(signal ? { signal } : {}),
+    ...(sites ? { sites } : {})
   }
   let result: BrowserCookieImportResult
   if (sshTargetId) {
