@@ -7,7 +7,8 @@ import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 
 const { command, args } = ACP_CHAT_COMMAND_IGNORING_TERMINAL.trae
-const traeHome = (homePath: string) => join(homePath, '.trae')
+const traeHome = (homePath: string, env: NodeJS.ProcessEnv) =>
+  join(env.HOME || env.USERPROFILE || homePath, '.trae')
 const directoryBinding = directoryAccountBinding('TRAECLI_HOME', traeHome)
 
 const TRAE_ACCOUNT: AcpAccountBinding = {
@@ -15,8 +16,7 @@ const TRAE_ACCOUNT: AcpAccountBinding = {
   environment: (home, env) => {
     const pinned = directoryBinding.environment(home, env)
     // An explicit TRAECLI_HOME changes where Trae reads its saved sign-in.
-    return env.TRAECLI_HOME === undefined &&
-      pinned.TRAECLI_HOME === traeHome(env.HOME || env.USERPROFILE || homedir())
+    return env.TRAECLI_HOME === undefined && pinned.TRAECLI_HOME === traeHome(homedir(), env)
       ? env
       : pinned
   }
