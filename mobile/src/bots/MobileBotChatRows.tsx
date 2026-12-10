@@ -10,7 +10,6 @@ import {
 } from '../../../src/shared/bots/bot-sidebar-workspaces'
 import { chatFoldSummary } from '../../../src/shared/bots/bot-chat-tree'
 import { botSidebarWorkerPagingLabel } from '../../../src/shared/bots/bot-sidebar-tree'
-import { structuredAgentSessionStatusPaneKey } from '../../../src/shared/agent-session/view/structured-agent-session-tab'
 import type { WorktreeStatus } from '../../../src/shared/worktree/row-display/worktree-status-rollup'
 import { AgentSpinner } from '../agents/presentation/AgentSpinner'
 import { BotLineAgentLogos } from '../worktree/row-presentation/BotLineAgentLogos'
@@ -18,8 +17,11 @@ import { BotLineAgentMore } from '../worktree/row-presentation/BotLineAgentMore'
 import { HostContextPill } from '../worktree/row-presentation/HostContextPill'
 import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { MotionView } from '../components/motion/css-transition'
+import { pressFeedbackStyle } from '../components/controls/press-feedback'
+import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
 import { triggerMediumImpact } from '../platform/haptics/haptics'
-import { spacing } from '../theme/mobile-theme'
+import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { agentDotState, formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
@@ -34,14 +36,13 @@ import type {
 } from './host-bot-row-facts'
 import { ChatBadgedIcon, useMobileBotChatLabel } from './MobileBotChatLeading'
 import { MobileBotTextButton } from './MobileBotTextButton'
+import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
 
 // The chat's icon sits centred under the bot's 32 pt avatar and its title starts where the bot's
 // does; a worker's status under the chat's title, each child one step further in.
 const AVATAR = 32
 const LINE_INDENT = spacing.lg + AVATAR + spacing.md
 const DEPTH_STEP = 24
-// Grows the chevron's 20 pt column to a 44 pt target.
-const CHEVRON_HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 } as const
 
 function ChatRowComponent({
   home,
@@ -60,6 +61,7 @@ function ChatRowComponent({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const reduceMotion = useReduceMotion()
   const { chat, foldable, open, trailing } = facts
   const now = useNow(30_000, trailing?.kind === 'time')
   const title = chat.origin === 'home' ? t('bots.chats.home', 'Home Chat') : chat.title
@@ -73,80 +75,105 @@ function ChatRowComponent({
   const toggle = foldable
     ? () => setBotChatFold(facts.hostKey, facts.botId, chat.chatId, open ? 'folded' : 'open')
     : null
-  // The phone's chat covers the list, so no row is ever the open one here: a tap only opens, and
-  // folds are the chevron's alone.
+  const summaryInFold = Boolean(toggle && trailing?.kind === 'summary' && text)
+  const foldLabel = open
+    ? t('bots.chats.fold', 'Fold {{name}}', { name: title })
+    : t('bots.chats.unfold', 'Unfold {{name}}', { name: title })
+  // The phone's chat covers the list, so no row is ever the open one here: tapping the row opens
+  // the chat, and tapping the fold control (its running summary and chevron) toggles its workers.
   const press = () =>
     pressFoldableRow(
       {
         active: false,
         folded: foldable && !open,
-        open: () => onOpen(home, structuredAgentSessionStatusPaneKey(chat.chatId)),
+        open: () => onOpen(home, chatPaneKey(chat.chatId)),
         toggle: null
       },
       { detail: 1 }
     )
   return (
-    <Pressable
-      style={({ pressed }) => [styles.chatRow, dimmed && styles.dimmed, pressed && styles.pressed]}
-      disabled={isReadOnly}
-      onPress={press}
-      accessibilityRole="button"
-      accessibilityLabel={[label, text].filter(Boolean).join(', ')}
-      accessibilityState={foldable ? { expanded: open } : undefined}
-    >
-      <View style={styles.chatSlot}>
-        <ChatBadgedIcon chat={chat} />
-      </View>
-      <Text style={[styles.chatTitle, chat.unread && styles.unread]} numberOfLines={1}>
-        {title}
-      </Text>
-      {text ? (
-        <Text style={styles.trailing} numberOfLines={1}>
-          {text}
-        </Text>
-      ) : null}
-      {toggle ? (
-        <View style={styles.chevron}>
-          <Pressable
-            hitSlop={CHEVRON_HIT_SLOP}
-            disabled={isReadOnly}
-            onPress={(event) => {
-              event.stopPropagation()
-              toggle()
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={
-              open
-                ? t('bots.chats.fold', 'Fold {{name}}', { name: title })
-                : t('bots.chats.unfold', 'Unfold {{name}}', { name: title })
-            }
+    <View style={styles.chatRow}>
+      <Pressable
+        style={styles.chatPress}
+        disabled={isReadOnly}
+        onPress={press}
+        accessibilityRole="button"
+        accessibilityLabel={[label, summaryInFold ? null : text].filter(Boolean).join(', ')}
+      >
+        {({ pressed }) => (
+          <MotionView
+            style={[
+              styles.chatMain,
+              !toggle && styles.chatMainFull,
+              pressFeedbackStyle('row', pressed, { fill: colors.translucentFill, reduceMotion })
+            ]}
           >
-            {open ? (
-              <ChevronDown size={14} color={colors.textMuted} />
-            ) : (
-              <ChevronRight size={14} color={colors.textMuted} />
-            )}
-          </Pressable>
-        </View>
+            <View style={styles.chatSlot}>
+              <ChatBadgedIcon chat={chat} />
+            </View>
+            <Text
+              style={[styles.title, chat.unread && styles.unread, dimmed && styles.titleDimmed]}
+              numberOfLines={1}
+            >
+              {title}
+            </Text>
+            {text && !summaryInFold ? (
+              <Text style={styles.trailing} numberOfLines={1}>
+                {text}
+              </Text>
+            ) : null}
+          </MotionView>
+        )}
+      </Pressable>
+      {toggle ? (
+        <Pressable
+          style={[styles.foldPress, summaryInFold && styles.foldToggleSummary]}
+          disabled={isReadOnly}
+          onPress={toggle}
+          accessibilityRole="button"
+          accessibilityLabel={summaryInFold && text ? `${foldLabel}, ${text}` : foldLabel}
+          accessibilityState={{ expanded: open }}
+          aria-expanded={open}
+        >
+          {({ pressed }) => (
+            <MotionView
+              style={[
+                styles.foldToggle,
+                pressFeedbackStyle('row', pressed, { fill: colors.translucentFill, reduceMotion })
+              ]}
+            >
+              {summaryInFold ? (
+                <Text style={styles.foldSummary} numberOfLines={1}>
+                  {text}
+                </Text>
+              ) : null}
+              {open ? (
+                <ChevronDown size={14} color={colors.textMuted} />
+              ) : (
+                <ChevronRight size={14} color={colors.textMuted} />
+              )}
+            </MotionView>
+          )}
+        </Pressable>
       ) : null}
-    </Pressable>
+    </View>
   )
 }
 
 export const MobileBotChatRow = memo(ChatRowComponent, areStructurallyEqual)
 
 function PagingRowComponent({
-  facts,
-  dimmed
+  facts
 }: {
   facts: MobileBotChatPagingFacts
+  /** Under a paused bot; its text buttons look the same either way. */
   dimmed: boolean
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { paging, steps, stepsKey } = facts
   return (
-    <View style={[styles.paging, dimmed && styles.dimmed]}>
+    <View style={styles.paging}>
       {paging ? (
         <MobileBotTextButton
           label={botSidebarWorkerPagingLabel(t, paging)}
@@ -199,6 +226,7 @@ function WorkerLineComponent({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const now = useNow(30_000, true)
+  const reduceMotion = useReduceMotion()
   // One logo says who works there, as on the desktop's compact line.
   const agent = botWorkspaceLineAgent(
     (item.agents ?? []).map((row) => ({
@@ -209,13 +237,7 @@ function WorkerLineComponent({
   )
   return (
     <Pressable
-      style={({ pressed }) => [
-        styles.line,
-        { paddingLeft: LINE_INDENT + (facts.depth - 1) * DEPTH_STEP },
-        item.isActive && styles.active,
-        view.dimmed && styles.dimmed,
-        pressed && styles.pressed
-      ]}
+      style={item.isActive ? styles.active : undefined}
       disabled={isReadOnly}
       onPress={() => onPress(item)}
       onLongPress={
@@ -228,34 +250,47 @@ function WorkerLineComponent({
       }
       delayLongPress={400}
     >
-      <View style={styles.slot}>
-        <AgentSpinner status={status ?? 'inactive'} workingMode={item.workingMode} />
-      </View>
-      {agent ? (
-        <BotLineAgentLogos
-          agent={agent}
-          ringColor={item.isActive ? colors.bgPanel : colors.bgBase}
-        />
-      ) : (
-        // Keeps the name in line with its siblings' when nobody works there.
-        <View style={styles.noLogo} />
+      {({ pressed }) => (
+        <MotionView
+          style={[
+            styles.line,
+            { paddingLeft: LINE_INDENT + (facts.depth - 1) * DEPTH_STEP },
+            pressFeedbackStyle('row', pressed, { fill: colors.translucentFill, reduceMotion })
+          ]}
+        >
+          <View style={styles.slot}>
+            <AgentSpinner status={status ?? 'inactive'} workingMode={item.workingMode} />
+          </View>
+          {agent ? (
+            <BotLineAgentLogos
+              agent={agent}
+              ringColor={item.isActive ? colors.bgPanel : colors.bgBase}
+            />
+          ) : (
+            // Keeps the name in line with its siblings' when nobody works there.
+            <View style={styles.noLogo} />
+          )}
+          {agent && agent.others > 0 ? (
+            <BotLineAgentMore others={agent.others} needsYou={agent.othersNeedYou} />
+          ) : null}
+          <Text
+            style={[styles.title, item.unread && styles.unread, view.dimmed && styles.titleDimmed]}
+            numberOfLines={1}
+          >
+            {item.displayName || item.repo}
+            <LineNote note={facts.note} />
+          </Text>
+          {view.hostContextLabel ? (
+            <View style={styles.pill}>
+              <HostContextPill
+                hostId={view.hostContextHostId ?? item.hostId}
+                label={view.hostContextLabel}
+                healthLabel={view.hostContextHealthLabel}
+              />
+            </View>
+          ) : null}
+        </MotionView>
       )}
-      {agent && agent.others > 0 ? (
-        <BotLineAgentMore others={agent.others} needsYou={agent.othersNeedYou} />
-      ) : null}
-      <Text style={[styles.lineName, item.unread && styles.unread]} numberOfLines={1}>
-        {item.displayName || item.repo}
-        <LineNote note={facts.note} />
-      </Text>
-      {view.hostContextLabel ? (
-        <View style={styles.pill}>
-          <HostContextPill
-            hostId={view.hostContextHostId ?? item.hostId}
-            label={view.hostContextLabel}
-            healthLabel={view.hostContextHealthLabel}
-          />
-        </View>
-      ) : null}
     </Pressable>
   )
 }
@@ -267,10 +302,17 @@ const stylesSheet = themedStyleSheet((colors) => ({
   chatRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    minHeight: 44
+  },
+  chatPress: { flex: 1, minWidth: 0 },
+  chatMain: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: spacing.md,
     minHeight: 44,
-    paddingHorizontal: spacing.lg
+    paddingLeft: spacing.lg
   },
+  chatMainFull: { paddingRight: spacing.lg },
   chatSlot: { width: AVATAR, alignItems: 'center', justifyContent: 'center' },
   line: {
     flexDirection: 'row',
@@ -280,14 +322,28 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingRight: spacing.lg
   },
   slot: { width: 16, height: 16, alignItems: 'center', justifyContent: 'center' },
-  chatTitle: { flex: 1, minWidth: 0, fontSize: 14, color: colors.textSecondary },
-  lineName: { flex: 1, minWidth: 0, fontSize: 14, color: colors.textSecondary },
-  unread: { fontWeight: '700', color: colors.textPrimary },
+  // The bot row's title, read or not; unread is the weight alone.
+  title: { ...type.rowTitle, flex: 1, minWidth: 0, fontWeight: '500', color: colors.textPrimary },
+  unread: { fontWeight: '600' },
+  // Under a paused bot: greyer at full opacity.
+  titleDimmed: { color: colors.textSecondary },
   note: { color: colors.textMuted, fontWeight: '400' },
   // The bot row's age type, so a list's times share one size and edge.
-  trailing: { fontSize: 11, color: colors.textMuted, flexShrink: 0, maxWidth: '46%' },
-  pagingDot: { fontSize: 13, color: colors.textMuted },
-  chevron: { width: 20, alignItems: 'flex-end' },
+  trailing: { ...type.meta, color: colors.textMuted, flexShrink: 0, maxWidth: '46%' },
+  foldPress: { flexShrink: 0 },
+  foldToggle: {
+    minWidth: 44,
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: spacing.xs,
+    paddingLeft: spacing.sm,
+    paddingRight: spacing.lg
+  },
+  foldToggleSummary: { maxWidth: '58%' },
+  foldSummary: { ...type.meta, color: colors.textMuted, flexShrink: 1 },
+  pagingDot: { ...type.meta, color: colors.textMuted },
   pill: { flexShrink: 0, maxWidth: '40%' },
   noLogo: { width: BOT_WORKSPACE_LINE_LOGO.size },
   paging: {
@@ -298,7 +354,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingLeft: LINE_INDENT + DEPTH_STEP,
     paddingRight: spacing.lg
   },
-  active: { backgroundColor: colors.bgPanel },
-  dimmed: { opacity: 0.6 },
-  pressed: { backgroundColor: colors.bgRaised }
+  active: { backgroundColor: colors.bgPanel }
 }))

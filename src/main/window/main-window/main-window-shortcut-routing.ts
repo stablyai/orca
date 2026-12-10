@@ -5,7 +5,9 @@ import {
   toModifierDoubleTapEvent
 } from '../../../shared/keybindings/modifier-double-tap-detector'
 import { normalizeTerminalShortcutPolicy } from '../../../shared/keybindings/effective'
-import type { KeybindingMatchOptions } from '../../../shared/keybindings/types'
+import { keybindingMatchesAction } from '../../../shared/keybindings/matching'
+import { keyTokenFromInput } from '../../../shared/keybindings/input-key-identities'
+import type { KeybindingMatchOptions, KeybindingOverrides } from '../../../shared/keybindings/types'
 import {
   getWindowShortcutActionId,
   matchesRecentTabSwitcherChord,
@@ -19,6 +21,7 @@ import type { CreateMainWindowOptions } from './main-window-contracts'
 import type { MainWindowFocusLifecycle } from './main-window-focus-lifecycle'
 import { sendResolvedWindowShortcutAction } from './main-window-shortcut-actions'
 import { isMacAppPasteInput } from '../editing/mac-app-paste-input'
+import { sendAppMenuPasteRequest } from '../editing/app-menu-paste-request'
 import { dictationShortcutMode } from '../../../shared/speech/dictation/dictation-shortcut-mode'
 import {
   textInputOwnsComposition,
@@ -41,6 +44,7 @@ export function installMainWindowShortcutRouting(args: {
       isAutoRepeat: boolean
       focusedShortcutContext: KeybindingMatchOptions
       input: TextShortcutInput
+      keybindings?: KeybindingOverrides
     }
   ): boolean => {
     const { focusedShortcutContext, isAutoRepeat } = options
@@ -111,7 +115,18 @@ export function installMainWindowShortcutRouting(args: {
       })
     }
 
-    sendResolvedWindowShortcutAction(mainWindow, action, opts?.onBeforeReload)
+    const preferBrowserAddressBar =
+      action.type === 'toggleRightSidebar' &&
+      focusedShortcutContext.context !== 'terminal' &&
+      keybindingMatchesAction(
+        'browser.focusAddressBar',
+        options.input,
+        process.platform,
+        options.keybindings
+      )
+    sendResolvedWindowShortcutAction(mainWindow, action, opts?.onBeforeReload, {
+      preferBrowserAddressBar
+    })
     return true
   }
 
@@ -133,7 +148,7 @@ export function installMainWindowShortcutRouting(args: {
     if (isMacAppPasteInput(input)) {
       // Chat/terminal panes are not native editable controls; route Cmd+V through Orca paste ownership.
       event.preventDefault()
-      mainWindow.webContents.send('ui:appMenuPaste')
+      sendAppMenuPasteRequest(mainWindow.webContents)
       return
     }
 
@@ -151,6 +166,8 @@ export function installMainWindowShortcutRouting(args: {
       context: 'app',
       terminalShortcutPolicy: terminalShortcutContext.terminalShortcutPolicy
     }
+    // Read after getKeybindings so predicate and map come from the same committed snapshot.
+    const floatingWorkspaceShortcutsActive = opts?.getFloatingWorkspaceShortcutsActive?.() === true
 
     if (textInputOwnsComposition(input)) {
       doubleTapDetector.reset()
@@ -176,14 +193,15 @@ export function installMainWindowShortcutRouting(args: {
           { type: 'keyDown', doubleTapModifier: detected.modifier },
           process.platform,
           keybindings,
-          appShortcutContext
+          { ...appShortcutContext, floatingWorkspaceShortcutsActive }
         )
         if (
           doubleTapAction &&
           dispatchResolvedWindowShortcutAction(event, doubleTapAction, {
             isAutoRepeat: false,
             focusedShortcutContext: terminalShortcutContext,
-            input: { ...input, doubleTapModifier: detected.modifier }
+            input: { ...input, doubleTapModifier: detected.modifier },
+            keybindings
           })
         ) {
           // preventDefault only the emitting keydown so the renderer detector can't also fire for the same gesture.
@@ -205,22 +223,20 @@ export function installMainWindowShortcutRouting(args: {
     const modForMarkdown = process.platform === 'darwin' ? input.meta : input.control
     if (
       focus.isMarkdownEditorFocused() &&
-      (input.code === 'KeyB' || input.key.toLowerCase() === 'k') &&
+      modForMarkdown &&
       !input.alt &&
       !input.shift &&
       (process.platform === 'darwin' ? !input.control : !input.meta) &&
-      modForMarkdown
+      (input.code === 'KeyB' || keyTokenFromInput(input, process.platform) === 'K')
     ) {
       return
     }
 
     // Allowlist interception so readline control chords reach the PTY.
-    const action = resolveWindowShortcutAction(
-      input,
-      process.platform,
-      keybindings,
-      terminalShortcutContext
-    )
+    const action = resolveWindowShortcutAction(input, process.platform, keybindings, {
+      ...terminalShortcutContext,
+      floatingWorkspaceShortcutsActive
+    })
     if (!action) {
       return
     }
@@ -232,7 +248,8 @@ export function installMainWindowShortcutRouting(args: {
     dispatchResolvedWindowShortcutAction(event, action, {
       isAutoRepeat: Boolean(input.isAutoRepeat),
       focusedShortcutContext: terminalShortcutContext,
-      input
+      input,
+      keybindings
     })
   })
 

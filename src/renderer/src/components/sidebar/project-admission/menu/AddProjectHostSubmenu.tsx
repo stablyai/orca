@@ -18,7 +18,7 @@ import { cn } from '@/lib/class-names'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { AddRemoteHostMode } from '../../host-admission/ssh/AddRemoteHostDialog'
 import {
-  openWslHostsExperimentalSetting,
+  openWslHostsSetting,
   useWslHostsAcceptNewWork,
   useWslHostsPaused
 } from '../../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
@@ -28,14 +28,11 @@ import {
   canConnectAddRepoHost,
   canSelectAddRepoHost
 } from '../host-selection/add-repo-host-availability'
-import { getAddRepoHostStatusDetail } from '../host-selection/AddRepoHostSelector'
+import { getAddRepoHostStatusDetail } from '../host-selection/add-repo-host-status-detail'
 import type { useAddRepoHostSelection } from '../host-selection/use-add-repo-host-selection'
+import { ADD_PROJECT_MENU_ATTRIBUTE, isWithinAddProjectMenu } from './add-project-menu-dom'
 
-export const ADD_PROJECT_MENU_ATTRIBUTE = 'data-add-project-menu'
-
-export function isWithinAddProjectMenu(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest(`[${ADD_PROJECT_MENU_ATTRIBUTE}]`) !== null
-}
+export { ADD_PROJECT_MENU_ATTRIBUTE, isWithinAddProjectMenu }
 
 type AddProjectHostSubmenuProps = {
   hostSelection: ReturnType<typeof useAddRepoHostSelection>
@@ -206,7 +203,7 @@ export function AddProjectHostSubmenu({
                       event.stopPropagation()
                       onSubOpenChange(false)
                       closeParentMenu()
-                      openWslHostsExperimentalSetting()
+                      openWslHostsSetting()
                     }}
                   >
                     {t('auto.components.sidebar.AddRepoHostSelector.turnOnWslHosts', 'Turn on')}
@@ -278,8 +275,8 @@ export function AddProjectHostSubmenu({
                       </span>
                       <span className="text-[11px] text-muted-foreground">
                         {t(
-                          'auto.components.sidebar.AddRepoHostSelector.addWslHostDetail',
-                          'Run an Orca server inside a WSL 2 distro. Experimental.'
+                          'auto.components.sidebar.AddRepoHostSelector.addWslHostDetailNative',
+                          'Run an Orca server inside a WSL 2 distro.'
                         )}
                       </span>
                     </span>

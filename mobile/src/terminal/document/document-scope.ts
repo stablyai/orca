@@ -111,6 +111,7 @@ export type TerminalDocumentState = {
   interactionActive: boolean
   tapCandidate: TerminalDocumentTapCandidate | null
   bottomRowBackdrop: string
+  container: HTMLElement | null
   surface: HTMLElement | null
   pendingTerm: TerminalDocumentTerminal | null
   // The anchor the pending replay will restore; null after a clear or an alternate-screen snapshot.
@@ -142,11 +143,8 @@ export type TerminalDocumentState = {
 
 export type TerminalDocumentScope = TerminalDocumentState & TerminalDocumentHostSeams
 
-export type TerminalDocumentSelection = {
-  anchor: { row: number; col: number }
-  focus: { row: number; col: number }
-  activeHandle: string | null
-}
+// prettier-ignore
+export type TerminalDocumentSelection = { anchor: { row: number; col: number }; focus: { row: number; col: number }; activeHandle: string | null }
 
 export type TerminalDocumentTouchOrigin = { x: number; y: number; identifier: number }
 
@@ -242,6 +240,7 @@ function createTerminalDocumentState(): TerminalDocumentState {
     tapCandidate: null,
     wheelAccumDeltaY: 0,
     bottomRowBackdrop: '',
+    container: null,
     surface: null,
     pendingTerm: null,
     pendingReplayScrollAnchorRows: null,

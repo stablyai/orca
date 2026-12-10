@@ -2,19 +2,31 @@ import type {
   ProviderRateLimits,
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { formatResetDuration } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
+import {
+  createPoolGroupLabelIndex,
+  isGroupedUsagePool,
+  type PoolGroupLabelIndex
+} from '../../../../../shared/agent-usage/display/grouped-usage-pool'
+import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
+import {
+  formatResetCreditsAvailableLabel,
+  type ResetCreditUnsupportedRuntime
+} from '../accounts/CodexResetCredits'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { Translate } from '@/i18n/use-translate'
 import {
   getProviderDisplayName,
   getUsageWindowSections,
+  hasUsageData,
   type UsageWindowSection
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { isCodexUsageSignInRequired } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
+import { formatRateLimitUserFacingError } from '../../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import {
+  formatKimiSessionExpired,
   getProviderUsageErrorMessage,
   getProviderUsageStatusLabel
 } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
@@ -22,7 +34,10 @@ import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/d
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { recomputeOn } from '@/lib/recompute-on'
 import { ProviderExtraUsageSection } from './provider-extra-usage-section'
-import { formatWindowLabel } from './rate-limit-window-localized-label'
+import { PrepaidBalanceDetails } from './PrepaidBalanceDetails'
+import { ProviderUsageErrorMessage } from './provider-usage-error-message'
+import { formatCompactResetDuration, formatWindowLabel } from './rate-limit-window-localized-label'
+import { formatPoolCardLabel } from './usage-pool-label'
 import { formatResetsInCaption } from './usage-reset-caption'
 import { UsageBar, UsageValue } from './usage-meter'
 
@@ -46,10 +61,11 @@ export function formatResetCreditExpiry(
   count: number,
   t: Translate = translate
 ): string | null {
-  if (!expiresAt) {
+  // Why truthy: a zero expiry has always meant none reported.
+  if (!expiresAt || validResetAt(expiresAt) === null) {
     return null
   }
-  const duration = formatResetDuration(expiresAt - Date.now())
+  const duration = formatCompactResetDuration(expiresAt - Date.now(), t)
   if (duration === 'now') {
     return count > 1
       ? t('auto.components.status.bar.tooltip.7ec6e030a0', 'Next expires now')
@@ -64,84 +80,64 @@ export function formatResetCreditExpiry(
       })
 }
 
-export function ProviderIcon({ provider }: { provider: string }): React.JSX.Element {
+const AGENT_ICON_PROVIDERS = [
+  'gemini',
+  'kimi',
+  'antigravity',
+  'grok',
+  'zcode',
+  'muse',
+  'cursor',
+  'copilot'
+] as const
+
+export function ProviderIcon({
+  provider,
+  size = 13
+}: {
+  provider: string
+  size?: number
+}): React.JSX.Element {
   if (provider === 'codex') {
-    return <OpenAIIcon size={13} />
+    return <OpenAIIcon size={size} />
   }
   if (provider === 'opencode-go') {
-    return <OpenCodeGoIcon size={13} />
-  }
-  if (provider === 'kimi') {
-    return <AgentIcon agent="kimi" size={13} />
+    return <OpenCodeGoIcon size={size} />
   }
   if (provider === 'minimax') {
-    return <MiniMaxIcon size={13} />
+    return <MiniMaxIcon size={size} />
   }
-  if (provider === 'grok') {
-    return <AgentIcon agent="grok" size={13} />
+  if (provider === 'deepseek') {
+    return <AgentIcon agent="dsh" size={size} />
   }
-  if (provider === 'zcode') {
-    return <AgentIcon agent="zcode" size={13} />
+  const agent = AGENT_ICON_PROVIDERS.find((entry) => entry === provider)
+  if (agent) {
+    return <AgentIcon agent={agent} size={size} />
   }
-  if (provider === 'muse') {
-    return <AgentIcon agent="muse" size={13} />
-  }
-  if (provider === 'cursor') {
-    return <AgentIcon agent="cursor" size={13} />
-  }
-  return <ClaudeIcon size={13} />
-}
-
-function ErrorMessage({
-  message,
-  label,
-  detail,
-  stale = false,
-  inverted = false
-}: {
-  message: string
-  label?: string
-  /** Raw provider error, kept as a hover detail when the message replaces it. */
-  detail?: string
-  /** When true, prior data is still visible — show a softer "refresh failed" label. */
-  stale?: boolean
-  inverted?: boolean
-}): React.JSX.Element {
-  const t = useTranslate()
-  const labelClass = inverted ? 'text-background/80' : 'text-foreground/85'
-  const detailClass = inverted ? 'text-background/55' : 'text-muted-foreground'
-  const genericRefreshLabel = t('auto.components.status.bar.tooltip.e740f92596', 'Refresh failed')
-  const staleRefreshLabel = t(
-    'auto.components.status.bar.tooltip.a9a318b7a3',
-    'Refresh failed — showing cached data'
-  )
-  const resolvedLabel =
-    stale && (!label || label === genericRefreshLabel)
-      ? staleRefreshLabel
-      : (label ?? genericRefreshLabel)
-
-  return (
-    <div className="space-y-0.5" title={detail}>
-      <div className={`text-[11px] font-medium ${labelClass}`}>{resolvedLabel}</div>
-      {message !== resolvedLabel ? <div className={detailClass}>{message}</div> : null}
-    </div>
-  )
+  return <ClaudeIcon size={size} />
 }
 
 export function getWindowSections(
   p: ProviderRateLimits,
   t?: Translate
 ): { label: string; window: RateLimitWindow | null }[] {
+  const poolLabels = createPoolGroupLabelIndex(p.buckets ?? [])
   return getUsageWindowSections(p).map((section) => ({
-    label: getWindowSectionLabel(section, t),
+    label: getWindowSectionLabel(section, poolLabels, t),
     window: section.window
   }))
 }
 
-function getWindowSectionLabel(section: UsageWindowSection, t: Translate = translate): string {
+function getWindowSectionLabel(
+  section: UsageWindowSection,
+  poolLabels: PoolGroupLabelIndex,
+  t: Translate = translate
+): string {
   switch (section.kind) {
     case 'bucket':
-      return section.name
+      return isGroupedUsagePool(section.window)
+        ? formatPoolCardLabel(section.window, poolLabels, t)
+        : section.name
     case 'session':
       // Why: name the window by its length ("5h") when known, matching the roster and status bar.
       return section.window && section.window.windowMinutes > 0
@@ -219,6 +215,7 @@ export function ProviderPanel({
   usagePercentageDisplay = 'used',
   embedded = false,
   headerAction,
+  refreshButton,
   usageSignInHint
 }: {
   p: ProviderRateLimits | null
@@ -230,6 +227,7 @@ export function ProviderPanel({
   embedded?: boolean
   /** Rendered at the right of the provider name line, e.g. the Used/Left column toggle. */
   headerAction?: React.ReactNode
+  refreshButton?: React.ReactNode
   usageSignInHint?: string
 }): React.JSX.Element {
   const t = useTranslate()
@@ -262,26 +260,27 @@ export function ProviderPanel({
           </div>
         )}
         <div className={mutedClass}>
-          {p.error ?? t('auto.components.status.bar.tooltip.1292d4f2ee', 'Unavailable')}
+          {formatRateLimitUserFacingError(p.error, t) ||
+            t('auto.components.status.bar.tooltip.1292d4f2ee', 'Unavailable')}
         </div>
       </div>
     )
   }
 
-  if (
-    p.status === 'error' &&
-    (signInRequired || (!p.session && !p.weekly && !p.fableWeekly && !p.monthly))
-  ) {
+  if (p.status === 'error' && (signInRequired || !hasUsageData(p))) {
     return (
       <div className={`text-xs ${className ?? 'w-full'}`}>
         {embedded ? null : (
-          <div className={`flex items-center gap-1.5 font-medium ${textClass}`}>
-            <ProviderIcon provider={p.provider} />
-            {name}
+          <div className="flex items-center justify-between gap-2">
+            <div className={`flex items-center gap-1.5 font-medium ${textClass}`}>
+              <ProviderIcon provider={p.provider} />
+              {name}
+            </div>
+            {refreshButton}
           </div>
         )}
         <div className={embedded ? undefined : 'mt-2'}>
-          <ErrorMessage
+          <ProviderUsageErrorMessage
             label={getProviderUsageStatusLabel(p, t)}
             message={usageSignInHint ?? getProviderUsageErrorMessage(p, t)}
             detail={signInRequired ? (p.error ?? undefined) : undefined}
@@ -299,12 +298,16 @@ export function ProviderPanel({
         time: recomputeOn([now], () => formatTimeAgo(updatedAt, t))
       })
     : t('auto.components.status.bar.tooltip.notYetUpdated', 'Not yet updated')
-  const resetCreditCount =
-    showResetCredits && p.provider === 'codex'
-      ? (p.rateLimitResetCredits?.availableCount ?? null)
-      : null
+  const rawResetCount = showResetCredits ? (p.rateLimitResetCredits?.availableCount ?? 0) : 0
+  const resetCreditCount = rawResetCount > 0 ? rawResetCount : null
+  const resetCreditUnsupported: ResetCreditUnsupportedRuntime | undefined =
+    p.provider === 'antigravity'
+      ? 'antigravity'
+      : p.usageMetadata?.readingAccount?.runtime === 'wsl'
+        ? 'wsl'
+        : undefined
   const resetCreditExpiry =
-    resetCreditCount != null
+    resetCreditCount !== null
       ? recomputeOn([now], () =>
           formatResetCreditExpiry(p.rateLimitResetCredits?.nextExpiresAt, resetCreditCount, t)
         )
@@ -321,17 +324,22 @@ export function ProviderPanel({
             </div>
             {headerAction}
           </div>
-          <div className={faintClass}>{updatedAgo}</div>
-          {resetCreditCount !== null && resetCreditCount !== undefined ? (
+          <div className={`flex items-center gap-1 ${faintClass}`}>
+            {updatedAgo}
+            {refreshButton}
+          </div>
+          {resetCreditCount !== null ? (
             <div className={mutedClass}>
-              {t(
-                'auto.components.status.bar.tooltip.rateLimitResetsAvailable',
-                '{{count}} rate-limit resets available',
-                {
-                  count: resetCreditCount,
-                  defaultValue_one: '{{count}} rate-limit reset available'
-                }
-              )}
+              {resetCreditUnsupported
+                ? formatResetCreditsAvailableLabel(resetCreditCount, resetCreditUnsupported, t)
+                : t(
+                    'auto.components.status.bar.tooltip.rateLimitResetsAvailable',
+                    '{{count}} resets available',
+                    {
+                      count: resetCreditCount,
+                      defaultValue_one: '{{count}} reset available'
+                    }
+                  )}
             </div>
           ) : null}
           {resetCreditExpiry ? <div className={faintClass}>{resetCreditExpiry}</div> : null}
@@ -365,10 +373,29 @@ export function ProviderPanel({
         />
       ) : null}
 
+      {p.prepaidBalance ? (
+        <PrepaidBalanceDetails
+          balance={p.prepaidBalance}
+          textClass={textClass}
+          mutedClass={mutedClass}
+          faintClass={faintClass}
+        />
+      ) : null}
+
       {p.error ? (
-        <ErrorMessage
-          message={p.error}
-          stale={!!(p.session || p.weekly || p.fableWeekly || p.monthly)}
+        <ProviderUsageErrorMessage
+          label={
+            p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token'
+              ? getProviderUsageStatusLabel(p, t)
+              : undefined
+          }
+          message={
+            formatKimiSessionExpired(p, t) ??
+            (p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token'
+              ? getProviderUsageErrorMessage(p, t)
+              : p.error)
+          }
+          stale={hasUsageData(p)}
           inverted={inverted}
         />
       ) : null}

@@ -1,4 +1,9 @@
 import { ipcMain } from 'electron'
+import {
+  getGitDiffEncodingOptions,
+  type GitDiffEncodingOptions
+} from '../../../../shared/git/diff/git-diff-encoding'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type {
   GitConflictOperation,
   GitStagingArea,
@@ -9,18 +14,11 @@ import type { GitStatusRefBindingRequest as GitStatusUpstreamRefWatchRequest } f
 import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import { getStatus } from '../../../git/source-control/status/status-read'
 import { getSubmoduleStatus } from '../../../git/source-control/submodules/submodule-status'
-import {
-  abortMerge,
-  abortRebase,
-  detectConflictOperation
-} from '../../../git/source-control/mutations/git-conflict-operation'
+import { detectConflictOperation } from '../../../git/source-control/mutations/git-conflict-operation'
 import { getDiff } from '../../../git/source-control/diffs/file-diff'
-import { registerFilesystemGitHistoryHandlers } from './filesystem-git-history-handlers'
-import { registerFilesystemGitAtRiskLocalFilesHandlers } from './filesystem-git-at-risk-local-files-handlers'
 import { isGitWorktreeMutationInFlight } from '../../../git/command-runner/git-worktree-mutation-state'
 import type { GitMutationInFlight } from '../../../../shared/git/commands/git-mutation-in-flight'
 import { checkIgnoredPaths } from '../../../git/source-control/ignores/check-ignored-paths'
-import { registerFilesystemGitRebaseHandlers } from './filesystem-git-rebase-handlers'
 import {
   appendFolderToGitignore,
   findKnownHugeFolderPathsToIgnore
@@ -35,22 +33,28 @@ import {
 import { getWorktreeSharedLinkPaths } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import { applyGitStatusUpstreamRefWatchRequest } from '../../worktrees/git/git-status-upstream-ref-watch-request'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
-import { readWorktreeGitUnlessWslStopped } from './wsl-gated-worktree-git-read'
+import {
+  readWorktreeGitUnlessWslStopped,
+  wslWakeDistrosForWorktree
+} from './wsl-gated-worktree-git-read'
 import { requireReachableGitRoute } from '../../../providers/execution-host-provider-dispatch'
+import { broadcastWhenRefusedWslDistroRuns } from '../../preflight/preflight-wsl-refusal-retry'
+import { wslDistrosInUseBy } from '../wsl-distro-still-used'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   assertWslUncPathRunning,
   noteWslDistroWokenForPath,
-  runAsWslUserAct,
-  wslDistroForPath
+  runAsWslUserAct
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
 
-export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerContext): void {
+export async function registerFilesystemGitStatusHandlers(
+  context: FilesystemHandlerContext,
+  ipc: IpcHandleRegistrar = ipcMain
+): Promise<void> {
   const { store, gitStatusCancellations } = context
-  registerFilesystemGitHistoryHandlers(context)
-  registerFilesystemGitAtRiskLocalFilesHandlers(context)
-  registerFilesystemGitRebaseHandlers(context)
-  ipcMain.handle(
+  const { registerFilesystemGitHistoryHandlers } = await import('./filesystem-git-history-handlers')
+  registerFilesystemGitHistoryHandlers(context, ipc)
+  ipc.handle(
     'git:status',
     async (
       event,
@@ -85,14 +89,11 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
       try {
         requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
         // The active workspace's first status is a user act: it may start its stopped WSL distro.
-        const wakeDistro = args.wakeWslDistro
-          ? wslDistroForPath(
-              args.worktreePath,
-              getLocalGitOptionsForRegisteredWorktree(store, args.worktreePath, args.worktreePath)
-                .wslDistro
-            )
-          : null
-        const status = await runAsWslUserAct(wakeDistro, async () => {
+        const wakeDistros = args.wakeWslDistro
+          ? await wslWakeDistrosForWorktree(store, args.worktreePath)
+          : []
+        const actStartedAt = performance.now()
+        const status = await runAsWslUserAct(wakeDistros, async () => {
           // Background poll: its Git or UNC read would boot a stopped WSL distro (E9).
           await assertWslUncPathRunning(args.worktreePath)
           const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
@@ -107,28 +108,35 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
             ...(sharedLinkPaths.length > 0 ? { sharedLinkPaths } : {})
           })
         })
-        if (wakeDistro) {
-          noteWslDistroWokenForPath(args.worktreePath, wakeDistro)
+        for (const distro of wakeDistros) {
+          noteWslDistroWokenForPath(args.worktreePath, distro, actStartedAt)
         }
         return status
+      } catch (error) {
+        // Polls may be paused (hidden window); the running signal re-asks once the distro runs.
+        void broadcastWhenRefusedWslDistroRuns(error, {
+          key: 'git-status',
+          inUse: wslDistrosInUseBy(store)
+        })
+        throw error
       } finally {
         gitStatusCancellations.finish(event, args.requestToken, controller)
       }
     }
   )
 
-  ipcMain.handle('git:cancelStatus', (event, args: { requestToken: string }): void => {
+  ipc.handle('git:cancelStatus', (event, args: { requestToken: string }): void => {
     gitStatusCancellations.cancel(event, args.requestToken)
   })
 
-  ipcMain.handle(
+  ipc.handle(
     'git:setStatusUpstreamRefWatch',
     (_event, args: GitStatusUpstreamRefWatchRequest): Promise<void> =>
       applyGitStatusUpstreamRefWatchRequest(store, args)
   )
 
   // Parent status exposes only gitlinks; read inner changes from each submodule worktree.
-  ipcMain.handle(
+  ipc.handle(
     'git:submoduleStatus',
     async (
       _event,
@@ -154,7 +162,7 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'git:checkIgnored',
     async (
       _event,
@@ -175,7 +183,7 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'git:findHugeFoldersToIgnore',
     async (_event, args: { worktreePath: string }): Promise<string[]> =>
       readWorktreeGitUnlessWslStopped(store, args.worktreePath, false, (worktreePath, gitOptions) =>
@@ -183,7 +191,7 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
       )
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'git:appendGitignore',
     async (_event, args: { worktreePath: string; folderName: string }): Promise<boolean> => {
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
@@ -192,7 +200,7 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
   )
 
   // Filesystem probes clear inactive-worktree conflict badges without a full Git status.
-  ipcMain.handle(
+  ipc.handle(
     'git:conflictOperation',
     async (
       _event,
@@ -211,7 +219,7 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'git:mutationInFlight',
     async (
       _event,
@@ -228,35 +236,7 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
     }
   )
 
-  ipcMain.handle(
-    'git:abortMerge',
-    async (_event, args: { worktreePath: string; connectionId?: string }): Promise<void> => {
-      requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
-      const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
-      const gitOptions = getLocalGitOptionsForRegisteredWorktree(
-        store,
-        args.worktreePath,
-        worktreePath
-      )
-      await abortMerge(worktreePath, { ...gitOptions, admissionTier: 'interactive' })
-    }
-  )
-
-  ipcMain.handle(
-    'git:abortRebase',
-    async (_event, args: { worktreePath: string; connectionId?: string }): Promise<void> => {
-      requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
-      const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
-      const gitOptions = getLocalGitOptionsForRegisteredWorktree(
-        store,
-        args.worktreePath,
-        worktreePath
-      )
-      await abortRebase(worktreePath, { ...gitOptions, admissionTier: 'interactive' })
-    }
-  )
-
-  ipcMain.handle(
+  ipc.handle(
     'git:diff',
     async (
       _event,
@@ -265,10 +245,12 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
         filePath: string
         staged: boolean
         compareAgainstHead?: boolean
+        encoding?: GitDiffEncodingOptions
         oldPath?: string
         connectionId?: string
         /** Showing the diff tab or its Retry: a user act that may start a stopped WSL distro. */
         wakeWslDistro?: boolean
+        taskFolderWorktreeId?: string
       }
     ): Promise<GitDiffResult> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
@@ -285,11 +267,16 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
             {
               ...gitOptions,
               admissionTier: 'interactive',
+              ...getGitDiffEncodingOptions(
+                args.encoding?.fileEncoding,
+                args.encoding?.guessFileEncoding
+              ),
               ...(args.oldPath
                 ? { oldPath: validateGitRelativeFilePath(worktreePath, args.oldPath) }
                 : {})
             }
-          )
+          ),
+        args.taskFolderWorktreeId
       )
     }
   )

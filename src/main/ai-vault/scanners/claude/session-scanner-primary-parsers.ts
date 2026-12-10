@@ -29,13 +29,19 @@ import { addSessionContent } from '../../parsing/session-scanner-messages'
 import { countSubagentTranscripts } from './session-scanner-subagent-transcripts'
 import { claudeHarnessTurnTitle } from './claude-harness-turn-title'
 import { asRecord } from '../../parsing/session-record-fields'
-import { claudeUsageTotal } from '../../parsing/session-scanner-token-values'
+import { claudeResponseUsageDelta, type ClaudeUsageTokens } from './claude-response-usage'
 import {
   extractMessageText,
   normalizeTitleText
 } from '../../parsing/session-scanner-text-normalization'
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { readJsonObjectMembers } from '../../parsing/session-json-object'
+import {
+  CLAUDE_SYNTHETIC_METADATA_FIELDS,
+  CLAUDE_SYNTHETIC_MODEL,
+  CLAUDE_SYNTHETIC_PRESENCE_FIELDS,
+  claudeMessageWithoutSyntheticText
+} from '../../../../shared/agent-hook-listener/providers/claude/transcripts/claude-synthetic-message'
 
 type ParserSessionOptions = {
   signal?: AbortSignal
@@ -49,6 +55,8 @@ export type ClaudeSessionParseState = {
   generatedTitle: string | null
   firstUserTitle: string | null
   afterLocalCommandCaveat: boolean
+  // Usage already counted per recent response; one response spans several lines.
+  responseUsage: Map<string, ClaudeUsageTokens>
 }
 
 export function createClaudeSessionParseState(
@@ -65,7 +73,8 @@ export function createClaudeSessionParseState(
     metaTitle: null,
     generatedTitle: null,
     firstUserTitle: null,
-    afterLocalCommandCaveat: false
+    afterLocalCommandCaveat: false,
+    responseUsage: new Map()
   }
 }
 
@@ -80,7 +89,8 @@ export function cloneClaudeSessionParseState(
     metaTitle: state.metaTitle,
     generatedTitle: state.generatedTitle,
     firstUserTitle: state.firstUserTitle,
-    afterLocalCommandCaveat: state.afterLocalCommandCaveat
+    afterLocalCommandCaveat: state.afterLocalCommandCaveat,
+    responseUsage: new Map(state.responseUsage)
   }
 }
 
@@ -98,7 +108,9 @@ const CLAUDE_RECORD_FIELDS: ReadonlySet<string> = new Set([
   'content',
   'lastPrompt',
   'isMeta',
-  'message'
+  'requestId',
+  'message',
+  ...CLAUDE_SYNTHETIC_METADATA_FIELDS
 ])
 
 // Tool results and attachments can parse to ~20x their size; listing never reads them (#42921).
@@ -110,7 +122,7 @@ export function consumeClaudeSessionLine(state: ClaudeSessionParseState, line: s
   const record: Record<string, unknown> = {}
   try {
     for (const [key, raw] of members) {
-      if (key !== 'message') {
+      if (key !== 'message' && !CLAUDE_SYNTHETIC_METADATA_FIELDS.has(key)) {
         record[key] = JSON.parse(raw)
       }
     }
@@ -118,6 +130,21 @@ export function consumeClaudeSessionLine(state: ClaudeSessionParseState, line: s
     // Other record types, such as api-request-blob, carry whole API requests here.
     if (message !== undefined && (record.type === 'user' || record.type === 'assistant')) {
       record.message = JSON.parse(message)
+    }
+    // Only `<synthetic>` assistant rows need error/command flags; avoid parsing large payloads on ordinary rows.
+    if (record.type === 'assistant' && asRecord(record.message)?.model === CLAUDE_SYNTHETIC_MODEL) {
+      for (const key of CLAUDE_SYNTHETIC_METADATA_FIELDS) {
+        const raw = members.get(key)
+        if (raw !== undefined) {
+          record[key] = CLAUDE_SYNTHETIC_PRESENCE_FIELDS.has(key)
+            ? raw !== 'null'
+              ? true
+              : null
+            : raw.length > 256
+              ? true
+              : JSON.parse(raw)
+        }
+      }
     }
   } catch {
     return
@@ -201,14 +228,18 @@ export function consumeClaudeSessionRecord(
   }
 
   if (record.type === 'assistant') {
+    const stripped = claudeMessageWithoutSyntheticText(record)
+    if (!stripped) {
+      return
+    }
     accumulator.messageCount++
-    const message = asRecord(record.message)
+    const message = asRecord(stripped.message)
     addSessionContent(accumulator, 'assistant', message?.content, record.timestamp)
     const model = extractString(message?.model)
-    if (model) {
+    if (model && model !== CLAUDE_SYNTHETIC_MODEL) {
       accumulator.model = model
     }
-    accumulator.totalTokens += claudeUsageTotal(message?.usage)
+    accumulator.totalTokens += claudeResponseUsageDelta(state.responseUsage, record, message)
   }
 }
 

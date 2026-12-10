@@ -10,35 +10,29 @@ import type {
   AutomationBotRunsIn,
   AutomationBotTarget
 } from '../../shared/automations/automation-definition'
-import {
-  BOT_AGENTS,
-  BOT_HELD_BACK_AGENTS,
-  isBotAgent,
-  type Bot,
-  type BotAgent
-} from '../../shared/bot-types'
-import {
-  botAutomationSetup,
-  chatRunAgentSetupRefusal,
-  type BotAgentSetup
-} from '../../shared/bots/bot-agent-setup'
-import { BotLaunchSchema, botLaunchFromChoices } from '../../shared/bots/bot-launch'
+import { BOT_AGENTS, BOT_HELD_BACK_AGENTS, isBotAgent, type Bot } from '../../shared/bot-types'
+import { botAutomationSetup, chatRunAgentSetupRefusal } from '../../shared/bots/bot-agent-setup'
 import { botEventTriggerRefusal } from '../../shared/bot-event-sources'
 import type { HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
+  getOptionalStringFlagAllowingEmpty,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { findBot } from '../bots/bot'
-import { getEnabledFlag, getPrecheckFlag } from './automation-handler-flags'
+import { applyBotAgentSetupEdit, type BotAgentSetupEdit } from '../bots/bot-agent-setup-edit'
+import { getEnabledFlag, getPromptFlag } from './automation-handler-flags'
+import { getPrecheckFlag } from './automation-precheck-flag'
 import { getTimezoneFlags } from './automation-timezone-flag'
 import { legacyPlaceOf } from '../../shared/connector-place-names'
 import { callerChat } from './automation-caller-chat'
 import { automationItemFlag, linkAutomationToItem } from './automation-item-link'
 import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/bot-chat-row'
 import type { AutomationOnce } from '../../shared/automation-once'
+
+export { applyBotAgentSetupEdit, type BotAgentSetupEdit } from '../bots/bot-agent-setup-edit'
 
 // A bot brings its own folder and session, so these flags have nothing to set.
 const NOT_WITH_BOT_FLAGS = [
@@ -60,11 +54,6 @@ const NOT_WITH_BOT_REFUSALS: Record<string, string> = {
   'extra-agent-args':
     "A bot's runs are chats and take no agent arguments; use --model and --effort."
 }
-
-/** --agent, --model and --effort on a bot's automation; `--agent bot` goes back to the bot's own. */
-export type BotAgentSetupEdit =
-  | { kind: 'clear' }
-  | { kind: 'set'; agent?: BotAgent; model?: string; effort?: string }
 
 /** Read like worker-start's --agent, --model and --effort; undefined when none is given. */
 export function getBotAgentSetupEdit(
@@ -93,29 +82,6 @@ export function getBotAgentSetupEdit(
     )
   }
   return { kind: 'set', ...(agent ? { agent } : {}), model, effort }
-}
-
-/**
- * The setup an edit leaves, from what runs now (`base`): the same agent keeps its launch and takes
- * the new choices; another agent starts from its own defaults, since a launch belongs to its agent.
- */
-export function applyBotAgentSetupEdit(
-  base: BotAgentSetup,
-  edit: BotAgentSetupEdit
-): BotAgentSetup | undefined {
-  if (edit.kind === 'clear') {
-    return undefined
-  }
-  const agent = edit.agent ?? base.agent
-  const kept = agent === base.agent ? base.launch : undefined
-  const launch = botLaunchFromChoices({
-    model: edit.model ?? kept?.model,
-    options: { ...kept?.options, ...(edit.effort ? { effort: edit.effort } : {}) }
-  })
-  if (launch && !BotLaunchSchema.safeParse(launch).success) {
-    throw new RuntimeClientError('invalid_argument', 'Invalid launch choice')
-  }
-  return { agent, ...(launch ? { launch } : {}) }
 }
 
 /** The target with an agent edit applied; one that continues a chat keeps that chat's agent. */
@@ -233,9 +199,12 @@ export async function getBotTargetFlags(
   if (conflict) {
     throw new RuntimeClientError('invalid_argument', `--${conflict} cannot be used with --bot`)
   }
-  const runsInChoice = parseRunsIn(getOptionalStringFlag(flags, 'runs-in'), once ? 'chat' : 'new')
+  const runsInChoice = parseRunsIn(
+    getOptionalStringFlagAllowingEmpty(flags, 'runs-in'),
+    once ? 'chat' : 'new'
+  )
   const { runsIn } = runsInChoice
-  const asked = parseResultsTo(getOptionalStringFlag(flags, 'results-to'))
+  const asked = parseResultsTo(getOptionalStringFlagAllowingEmpty(flags, 'results-to'))
   // Listing first also refuses a host without bots, which would drop the bot and target cwd.
   const bot = await findBot(client, selector)
   if (asked === 'thread' && !bot.threadReplies) {
@@ -306,9 +275,10 @@ export async function createBotAutomation(
     throw new RuntimeClientError('invalid_argument', refusal)
   }
   const item = await automationItemFlag(client, flags, bot.id)
+  const runsInDefault = !flags.has('runs-in') || (once && target.runsIn === 'chat' && !target.chat)
   const saved = await client.call<{ automation: Automation }>('automation.create', {
     name: getRequiredStringFlag(flags, 'name'),
-    prompt: getRequiredStringFlag(flags, 'prompt'),
+    prompt: getPromptFlag(flags),
     precheck: getPrecheckFlag(flags),
     agentId: botAutomationSetup(target, bot).agent,
     bot: target,
@@ -320,7 +290,7 @@ export async function createBotAutomation(
     ...(on?.length ? { on } : {}),
     ...(once ? { once } : {}),
     ...callerChat(),
-    ...(flags.has('runs-in') ? {} : { runsInDefault: true })
+    ...(runsInDefault ? { runsInDefault: true } : {})
   })
   if (item !== undefined) {
     await linkAutomationToItem(client, item, saved.result.automation.id)

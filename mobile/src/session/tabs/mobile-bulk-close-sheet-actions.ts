@@ -12,7 +12,7 @@ type BulkCloseSheetDeps = {
   markdownDocs: ReadonlyMap<string, MarkdownDocState>
   activeSessionTabIdRef: { readonly current: string | null }
   switchSessionTab: (tab: MobileSessionTab) => void
-  closeSessionTab: (tab: MobileSessionTab) => Promise<void>
+  closeSessionTab: (tab: MobileSessionTab) => Promise<unknown>
   confirmBulkClose: (count: number) => Promise<boolean>
 }
 
@@ -77,22 +77,17 @@ export function createBulkCloseSheetActions(deps: BulkCloseSheetDeps) {
 }
 
 export function createCloseWithBulkActions(
-  closeSessionTab: (tab: MobileSessionTab) => Promise<void>,
+  closeSessionTab: (tab: MobileSessionTab) => Promise<unknown>,
   bulkActions: ReturnType<typeof createBulkCloseSheetActions>
 ) {
-  return (target: MobileSessionTab | null, dismiss: () => void): ActionSheetAction[] => [
+  return (target: MobileSessionTab): ActionSheetAction[] => [
     {
       id: 'close',
       label: translate('session.tabMenu.closeTab', 'Close tab'),
       icon: X,
       destructive: true,
-      onPress: () => {
-        dismiss()
-        if (target) {
-          void closeSessionTab(target)
-        }
-      }
+      onPress: () => void closeSessionTab(target)
     },
-    ...bulkActions(target?.id)
+    ...bulkActions(target.id)
   ]
 }

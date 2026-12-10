@@ -14,17 +14,24 @@ export function useBrowserAddressBarShortcut({
 }: {
   workspaceId: string
   chromeShortcutScope: BrowserChromeShortcutScope
-  focusAddressBarNow: () => boolean
+  focusAddressBarNow: () => unknown
 }): void {
   const keybindings = useAppStore((s) => s.keybindings)
 
-  // Guest-focused chords arrive through IPC; capture handles chrome-focused chords before workspace/editor listeners.
+  // Guest-focused chords arrive through IPC; capture ahead of global listeners handles chrome-focused chords.
   useEffect(() => {
     if (chromeShortcutScope === 'inactive') {
       return
     }
     const shortcutPlatform = getShortcutPlatform()
     const handleKeyDown = (event: KeyboardEvent): void => {
+      if (
+        event.defaultPrevented ||
+        (event.target instanceof Element &&
+          event.target.closest('[data-shortcut-recorder-active]') !== null)
+      ) {
+        return
+      }
       if (
         !keybindingMatchesAction('browser.focusAddressBar', event, shortcutPlatform, keybindings)
       ) {
@@ -38,7 +45,7 @@ export function useBrowserAddressBarShortcut({
       event.stopImmediatePropagation()
       focusAddressBarNow()
     }
-    addAppKeyListener('keydown', handleKeyDown)
+    addAppKeyListener('keydown', handleKeyDown, { first: true })
     return () => removeAppKeyListener('keydown', handleKeyDown)
   }, [chromeShortcutScope, focusAddressBarNow, keybindings, workspaceId])
 }

@@ -10,7 +10,10 @@ import type { BrowserPageZoomDirection } from '../../../../../shared/browser/sit
 import type { BrowserFindTarget } from '../../../../../shared/browser/guest-lifecycle/browser-find-source'
 import type { BrowserPageTabShortcut } from '../../../../../shared/browser/guest-lifecycle/browser-page-command-target'
 import type { ResolveRenderer } from '../../browser-guest-renderer-target'
-import { matchesGuestTabShortcut } from './browser-guest-tab-shortcut'
+import {
+  matchesGuestTabShortcut,
+  matchesGuestReboundWorktreeChord
+} from './browser-guest-tab-shortcut'
 import { textInputOwnsComposition } from '../../../../../shared/keybindings/text-input-shortcut-policy'
 
 export type ShouldForwardDictationShortcut = () => boolean
@@ -29,19 +32,25 @@ export type GuestShortcutForwardContext = {
   shouldForwardDictationShortcut?: ShouldForwardDictationShortcut
   isMobileEmulatorEnabled?: IsMobileEmulatorEnabled
   getKeybindings?: () => KeybindingOverrides | undefined
+  /** Read per key; absent = the floating chords stay with the page. */
+  getFloatingWorkspaceShortcutsActive?: () => boolean
   resolveWorktreeId?: (browserTabId: string) => string | null
   resolveWorkspaceId?: (browserTabId: string) => string | null
   forwardBrowserPageZoom: (event: Electron.Event, direction: BrowserPageZoomDirection) => void
   /** False for plugin frames: no address bar, history, find or page zoom, so zoom and the
-   *  sidebar chords go to Orca, and Close closes the active tab rather than a browser source. */
+   *  right sidebar chord go to Orca, and Close closes the active tab rather than a browser source. */
   browserPage?: boolean
+  /** True for non-browser-page guests that still zoom themselves (e.g., workspace-doc previews). */
+  ownsPageZoom?: boolean
 }
 
 export function forwardGuestShortcutInput(
   ctx: GuestShortcutForwardContext,
   event: Electron.Event,
   input: GuestShortcutInput,
-  action = resolveWindowShortcutAction(input, process.platform, ctx.getKeybindings?.())
+  action = resolveWindowShortcutAction(input, process.platform, ctx.getKeybindings?.(), {
+    floatingWorkspaceShortcutsActive: ctx.getFloatingWorkspaceShortcutsActive?.() === true
+  })
 ): boolean {
   const {
     browserTabId,
@@ -79,7 +88,7 @@ export function forwardGuestShortcutInput(
       return renderer !== null && isLocalRenderer?.(renderer) === true
     })()
   if (action?.type === 'zoom') {
-    if (!page) {
+    if (!page && !ctx.ownsPageZoom) {
       // Why: a plugin frame has no page zoom; Orca zooms what it would with focus outside a pane.
       event.preventDefault()
       resolveRenderer(browserTabId)?.send('terminal:zoom', action.direction)
@@ -92,13 +101,15 @@ export function forwardGuestShortcutInput(
     if (
       forwardsDictation ||
       matchesPlugins ||
-      // Why: Orca claims a held tab chord on every repeat but acts once, so repeats never reach the page.
+      action?.type === 'toggleLeftSidebar' ||
+      // Why: Orca claims a held tab or worktree chord on every repeat but acts once, so repeats never reach the page.
       matchesGuestTabShortcut(
         input,
         process.platform,
         keybindings,
         isMobileEmulatorEnabled?.() ?? true
-      )
+      ) ||
+      matchesGuestReboundWorktreeChord(input, process.platform, keybindings)
     ) {
       event.preventDefault()
       return true
@@ -131,12 +142,16 @@ export function forwardGuestShortcutInput(
   if (!renderer) {
     return false
   }
-  // Route floating guests to their own workspace for close/index shortcuts.
+  // Route floating guests to their own workspace for tab-number shortcuts.
   const isFloatingGuest = resolveWorktreeId?.(browserTabId) === FLOATING_TERMINAL_WORKTREE_ID
   if (
     page &&
     keybindingMatchesAction('browser.focusAddressBar', input, process.platform, keybindings)
   ) {
+    // Transfer WebContents focus off the guest before the renderer focuses the address bar input.
+    if (typeof renderer.focus === 'function') {
+      renderer.focus()
+    }
     renderer.send('ui:focusBrowserAddressBar', { browserPageId: browserTabId })
   } else if (
     page &&
@@ -185,9 +200,7 @@ export function forwardGuestShortcutInput(
       direction: 'forward'
     })
   } else if (keybindingMatchesAction('tab.close', input, process.platform, keybindings)) {
-    if (isFloatingGuest) {
-      renderer.send('ui:closeFloatingItem', { sourceId: browserTabId })
-    } else if (page) {
+    if (page) {
       // Guest focus may leave active-tab state stale in splits; close by source ID.
       renderer.send('ui:closeActiveTab', { sourceId: browserTabId })
     } else {
@@ -197,10 +210,11 @@ export function forwardGuestShortcutInput(
     keybindingMatchesAction('sidebar.projects.toggleCollapse', input, process.platform, keybindings)
   ) {
     renderer.send('ui:toggleProjectsCollapse')
-  } else if (!page && action?.type === 'toggleLeftSidebar') {
-    // Why: a browser page keeps Mod+B for the page and Mod+L for its address bar.
+  } else if (action?.type === 'toggleLeftSidebar') {
+    // Why: Orca takes Mod+B over page shortcuts, as it does in terminals and editors.
     renderer.send('ui:toggleLeftSidebar')
   } else if (!page && action?.type === 'toggleRightSidebar') {
+    // Why: a browser page keeps Mod+L for its address bar.
     renderer.send('ui:toggleRightSidebar')
   } else if (action?.type === 'toggleWorktreePalette') {
     renderer.send('ui:toggleWorktreePalette')
@@ -244,9 +258,10 @@ export function forwardGuestShortcutInput(
       process.platform,
       keybindings,
       isMobileEmulatorEnabled?.() ?? true
-    )
+    ) ||
+    matchesGuestReboundWorktreeChord(input, process.platform, keybindings)
   ) {
-    // Why: replay into the renderer's own tab-shortcut handler so a page answers tab chords exactly as the rest of Orca does.
+    // Why: replay into the renderer's own shortcut owners so a page answers these chords exactly as the rest of Orca does.
     const { key, code, alt, meta, control, shift, doubleTapModifier } = input
     const shortcut: BrowserPageTabShortcut = {
       key,

@@ -105,7 +105,9 @@ export function useMobileTasksWorkspaceCreateProjection(model: ProjectMetadataLo
       workspaceCreateDraft?.item.provider === 'jira') &&
     workspaceRepos.length > 1
   const workspaceSparseCheckoutAvailable =
-    workspaceCreateTargetRepo != null && !workspaceCreateTargetRepo.connectionId
+    workspaceCreateTargetRepo != null &&
+    workspaceCreateTargetRepo.kind !== 'folder' &&
+    !workspaceCreateTargetRepo.connectionId
   const workspaceSparseDraftParsed = useMemo(
     () =>
       workspaceSparseDraft
@@ -251,7 +253,8 @@ export function useMobileTasksWorkspaceCreateProjection(model: ProjectMetadataLo
     setWorkspaceBranchNameOverride(undefined)
     setShowWorkspaceBaseBranchPicker(false)
   }, [])
-  return Object.assign(model, {
+  return {
+    ...model,
     getWorkspaceTargetRepo,
     workspaceCreateTargetRepo,
     workspaceCreateTargetConnectionId,
@@ -271,7 +274,7 @@ export function useMobileTasksWorkspaceCreateProjection(model: ProjectMetadataLo
     handleWorkspaceNameDraftChange,
     selectWorkspaceBaseBranch,
     clearWorkspaceBaseBranch
-  })
+  }
 }
 
 export type WorkspaceCreateProjectionModel = ReturnType<

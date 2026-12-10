@@ -23,7 +23,12 @@ export function tidyUpRunMeta(run: TidyUpRun, withChats = true): string {
   return [
     formatAutomationDateTime(run.at),
     ...(withChats
-      ? [translate('settings.bots.tidyUp.readChats', 'read {{count}} chats', { count: run.chats })]
+      ? [
+          translate('settings.bots.tidyUp.readChats', 'read {{count}} chats', {
+            count: run.chats,
+            defaultValue_one: 'read {{count}} chat'
+          })
+        ]
       : []),
     translate('settings.bots.tidyUp.took', 'took {{value}} min', { value: minutes })
   ].join(' · ')
@@ -35,7 +40,8 @@ function tidiedLines(run: TidyUpRun): string[] {
     ...(run.merged > 0
       ? [
           translate('settings.bots.tidyUp.merged', 'Merged {{count}} repeated lines', {
-            count: run.merged
+            count: run.merged,
+            defaultValue_one: 'Merged {{count}} repeated line'
           })
         ]
       : []),
@@ -45,7 +51,8 @@ function tidiedLines(run: TidyUpRun): string[] {
     ...run.filed.map(({ topic, count }) =>
       translate('settings.bots.tidyUp.filed', 'Filed {{count}} lines into memory/{{topic}}.md', {
         count,
-        topic
+        topic,
+        defaultValue_one: 'Filed {{count}} line into memory/{{topic}}.md'
       })
     ),
     ...(run.moved > 0
@@ -54,7 +61,8 @@ function tidiedLines(run: TidyUpRun): string[] {
             'settings.bots.tidyUp.moved',
             'Moved {{count}} old lines to memory/archive.md',
             {
-              count: run.moved
+              count: run.moved,
+              defaultValue_one: 'Moved {{count}} old line to memory/archive.md'
             }
           )
         ]

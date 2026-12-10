@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../antigravity/antigravity-acp-launch-spec'
+import { OMP_ACP_DIALECT } from '../../../acp/acp-dialects/omp-dialect'
 import { acpStructuredAgentDefinition } from '../../../acp/session/acp-structured-agent-definitions'
+import { CLAUDE_STRUCTURED_AGENT } from '../../../claude/structured/claude-structured-agent-definition'
 import { parseAgyModelListing } from '../../../antigravity/antigravity-model-listing'
 import { getAgentSessionOptionCatalog } from '../../../../shared/agent-session/options/agent-session-option-catalog'
 import {
@@ -10,6 +12,9 @@ import {
 import { structuredAgentSessionOptionSnapshot } from '../../../../shared/agent-session/options/view/structured-agent-session-option-snapshot'
 import { structuredAgentSessionMessageSelection } from '../../../../shared/agent-session/options/view/structured-agent-session-option-view'
 import { optionRefreshHost } from '../host/testing/structured-agent-session-option-refresh.test-fixture'
+import { pickAgentSessionOption } from '../../../runtime/agent-session/records/agent-session-record-options'
+import { claudeFallbackModelOptions } from '../../../claude/structured/launch/claude-structured-session-options'
+import { hostTestCatalogReadOperation } from '../host/testing/structured-agent-session-host-test-data.test-fixture'
 
 // `agy models` 1.5.15 lists each level as its own id.
 const LISTED = parseAgyModelListing(
@@ -31,12 +36,14 @@ function antigravityHost(options: Record<string, string>) {
   return host
 }
 
-async function composer(options: Record<string, string>) {
+async function composer(options: Record<string, string>, models = LISTED) {
   const seed = getAgentSessionOptionCatalog('antigravity')!
+  const host = antigravityHost(options)
+  host.models = models
   const state = applyStructuredAgentSessionOptions(
     createStructuredAgentSessionOptionState('antigravity', seed),
     seed,
-    await antigravityHost(options).read()
+    await host.read()
   )
   const shown = Object.fromEntries(
     structuredAgentSessionOptionSnapshot(state).map((descriptor) => [
@@ -96,4 +103,192 @@ it("answers a live Antigravity chat's saved level id as the family row and level
     acceptedInputSources: { model: 'saved', effort: 'saved' }
   })
   expect(host.record.options).toEqual({ model: 'gemini-4-neon-high' })
+})
+
+it('narrows live steering from declared capability and never widens it', async () => {
+  const queueOnly = optionRefreshHost({
+    provider: 'antigravity',
+    options: {},
+    definition: acpStructuredAgentDefinition({ ...ANTIGRAVITY_LAUNCH_SPEC, dialect: {} })
+  })
+  queueOnly.live = { models: [], current: {}, steering: 'inject' }
+  expect((await queueOnly.read()).steering).toBe('queue')
+
+  // Antigravity steers with a concurrent session/prompt.
+  const agy = antigravityHost({})
+  agy.live = { models: [], current: {}, steering: 'inject' }
+  expect((await agy.read()).steering).toBe('inject')
+  agy.live = { models: [], current: {}, steering: 'queue' }
+  expect((await agy.read()).steering).toBe('queue')
+
+  const omp = optionRefreshHost({
+    provider: 'omp',
+    options: {},
+    definition: acpStructuredAgentDefinition({
+      ...ANTIGRAVITY_LAUNCH_SPEC,
+      agent: 'omp',
+      dialect: OMP_ACP_DIALECT
+    })
+  })
+  omp.live = { models: [], current: {}, steering: 'inject' }
+  expect((await omp.read()).steering).toBe('inject')
+  omp.live = { models: [], current: {}, steering: 'queue' }
+  expect((await omp.read()).steering).toBe('queue')
+})
+
+const AGY_FAMILY_CATALOG = parseAgyModelListing(
+  [
+    'gemini-4-neon-xhigh\tGemini 4 Neon (Extra high)',
+    'gemini-4-neon-high\tGemini 4 Neon (High)',
+    'gemini-4-neon-medium\tGemini 4 Neon (Medium)',
+    'gemini-4-neon-low\tGemini 4 Neon (Low)',
+    'gemini-4-carbon-high\tGemini 4 Carbon (High)',
+    'gemini-4-carbon-medium\tGemini 4 Carbon (Medium)',
+    'gemini-4-carbon-low\tGemini 4 Carbon (Low)',
+    'gemini-4-hydrogen-xhigh\tGemini 4 Hydrogen (Extra high)',
+    'gemini-4-hydrogen-high\tGemini 4 Hydrogen (High)',
+    'gemini-4-hydrogen-medium\tGemini 4 Hydrogen (Medium)',
+    'gemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)'
+  ].join('\n')
+)
+
+it('keeps the literal effort pick across model picks and shows it only under a model that lists it', async () => {
+  const host = antigravityHost({ model: 'gemini-4-neon', effort: 'xhigh' })
+  host.models = AGY_FAMILY_CATALOG
+  const pick = (key: string, value: string) => {
+    const at = { sessionId: 'session-1', fence: host.record.lease.runtimeFence, models: undefined }
+    const { options } = pickAgentSessionOption(host.record, { ...at, key, value, now: 2 })
+    host.record.options = { ...options }
+  }
+
+  pick('model', 'gemini-4-carbon')
+  expect(host.record.options).toEqual({ model: 'gemini-4-carbon', effort: 'xhigh' })
+  const carbon = (await host.read()).current
+  expect(carbon.effort).toBeUndefined()
+  expect(carbon.acceptedInputSources).toEqual({ model: 'saved' })
+
+  pick('model', 'gemini-4-neon')
+  expect((await host.read()).current).toMatchObject({
+    model: 'gemini-4-neon',
+    effort: 'xhigh',
+    acceptedInputSources: { model: 'saved', effort: 'saved' }
+  })
+})
+
+it('reconciles unsupported saved effort and blocks cross-model live effort leakage on host readback', async () => {
+  // The composer shows Carbon's own levels, with no appended xhigh stop.
+  const { shown, sent } = await composer(
+    { model: 'gemini-4-carbon', effort: 'xhigh' },
+    AGY_FAMILY_CATALOG
+  )
+  expect(shown.effort?.choices).toEqual(['low', 'medium', 'high'])
+  expect(shown.effort?.current).not.toBe('xhigh')
+  expect(sent).toEqual({ model: 'gemini-4-carbon' })
+
+  const host = antigravityHost({ model: 'gemini-4-carbon', effort: 'xhigh' })
+  host.models = AGY_FAMILY_CATALOG
+  host.live = {
+    models: AGY_FAMILY_CATALOG,
+    current: { model: 'gemini-4-carbon', effort: 'high', confirmed: ['model', 'effort'] }
+  }
+  expect((await host.read()).current).toMatchObject({
+    model: 'gemini-4-carbon',
+    effort: 'high',
+    acceptedInputSources: { model: 'saved' },
+    confirmed: ['model', 'effort']
+  })
+
+  // A busy child still running Neon xhigh must not bleed xhigh onto newly selected Carbon.
+  host.live = {
+    models: AGY_FAMILY_CATALOG,
+    current: { model: 'gemini-4-neon', effort: 'xhigh', confirmed: ['model', 'effort'] }
+  }
+  const busy = await host.read()
+  expect(busy.current.model).toBe('gemini-4-carbon')
+  expect(busy.current.effort).toBeUndefined()
+  expect(busy.current.acceptedInputSources).toEqual({ model: 'saved' })
+
+  // The selected model's own confirmed report stands even where its listing row lacks the level.
+  host.live = {
+    models: AGY_FAMILY_CATALOG,
+    current: { model: 'gemini-4-carbon', effort: 'xhigh', confirmed: ['model', 'effort'] }
+  }
+  expect((await host.read()).current.effort).toBe('xhigh')
+
+  // At rest, a new chat seeded with standalone xhigh opening on default Carbon drops xhigh.
+  const seeded = antigravityHost({ effort: 'xhigh' })
+  seeded.models = AGY_FAMILY_CATALOG.map((row) => ({
+    ...row,
+    isDefault: row.id === 'gemini-4-carbon'
+  }))
+  const resting = await seeded.read()
+  expect(resting.current.model).toBe('gemini-4-carbon')
+  expect(resting.current.effort).toBeUndefined()
+  expect(resting.current.acceptedInputSources).toEqual({})
+
+  // Cold/unknown catalogs never strip saved effort.
+  const cold = antigravityHost({ model: 'gemini-4-carbon', effort: 'xhigh' })
+  cold.modelCatalog = {
+    captureRead: hostTestCatalogReadOperation,
+    read: async () => ({ origin: 'unknown' })
+  }
+  expect((await cold.read()).current.effort).toBe('xhigh')
+})
+
+it('reconciles unsupported Claude effort while keeping chatEfforts', async () => {
+  const levels = (values: string[]) => values.map((value) => ({ value, label: value }))
+  const claudeModels = [
+    {
+      id: 'opus',
+      resolvedModel: 'claude-opus-5-5',
+      label: 'Opus',
+      isDefault: false,
+      efforts: levels(['low', 'medium', 'high', 'xhigh', 'max']),
+      chatEfforts: [{ value: 'ultracode', label: 'Ultracode' }]
+    },
+    {
+      id: 'haiku',
+      resolvedModel: 'claude-haiku-4-5',
+      label: 'Haiku',
+      isDefault: false,
+      efforts: []
+    }
+  ]
+  const haikuHost = optionRefreshHost({
+    provider: 'claude',
+    options: { model: 'haiku', effort: 'ultracode' },
+    definition: CLAUDE_STRUCTURED_AGENT
+  })
+  haikuHost.models = claudeModels
+  const haikuRead = await haikuHost.read()
+  expect(haikuRead.current.model).toBe('haiku')
+  expect(haikuRead.current.effort).toBeUndefined()
+  expect(haikuRead.current.acceptedInputSources).toEqual({ model: 'saved', fastMode: 'policy' })
+
+  const opusHost = optionRefreshHost({
+    provider: 'claude',
+    options: { model: 'opus', effort: 'ultracode' },
+    definition: CLAUDE_STRUCTURED_AGENT
+  })
+  opusHost.models = claudeModels
+  expect((await opusHost.read()).current).toMatchObject({
+    model: 'opus',
+    effort: 'ultracode',
+    acceptedInputSources: { model: 'saved', effort: 'saved' }
+  })
+})
+
+it("keeps a live Claude alias model's reported effort with no saved effort", async () => {
+  const rows = claudeFallbackModelOptions()
+  const host = optionRefreshHost({
+    provider: 'claude',
+    options: { model: 'opus' },
+    definition: CLAUDE_STRUCTURED_AGENT
+  })
+  host.models = rows
+  host.live = {
+    models: rows,
+    current: { model: 'claude-opus-5-5', effort: 'max', confirmed: ['model', 'effort'] }
+  }
+  expect((await host.read()).current).toMatchObject({ model: 'opus', effort: 'max' })
 })

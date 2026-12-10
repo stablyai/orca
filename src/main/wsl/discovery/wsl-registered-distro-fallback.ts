@@ -1,21 +1,14 @@
 // Some WSL 3 hosts exit 0 with nothing on a redirected `wsl.exe --list` (#35509), which reads as "no distros".
-import { runProcess } from '@orca/process-host'
-import type { ProcessResult } from '@orca/process-host/process-spec'
 import { listRunningWslDistrosViaConsole } from './wsl-console-running-distros'
 import { filterUserWslDistros } from './wsl-distro-list-output'
-import {
-  lxssRegQuerySpec,
-  parseDefaultWslDistroId,
-  parseWslDistroRegistrations
-} from './wsl-distro-registry-id'
+import { readLxssRegistry, type LxssRegistry } from './wsl-distro-registry-id'
 
 /** Registered user distros, default first as `wsl --list` orders them; empty when the registry is unreadable. */
-export function registeredUserWslDistros(result: Pick<ProcessResult, 'code' | 'stdout'>): string[] {
-  if (result.code !== 0) {
+export function registeredUserWslDistros(lxss: LxssRegistry | null): string[] {
+  if (!lxss) {
     return []
   }
-  const registrations = parseWslDistroRegistrations(result.stdout)
-  const defaultId = parseDefaultWslDistroId(result.stdout)
+  const { registrations, defaultId } = lxss
   const ordered = [
     ...registrations.filter(({ id }) => id === defaultId),
     ...registrations.filter(({ id }) => id !== defaultId)
@@ -37,7 +30,7 @@ export async function listedOrRegisteredWslDistros(listed: string[]): Promise<st
     return listed
   }
   try {
-    return registeredWhenListedNone(registeredUserWslDistros(await runProcess(lxssRegQuerySpec())))
+    return registeredWhenListedNone(registeredUserWslDistros(await readLxssRegistry()))
   } catch {
     return []
   }

@@ -31,6 +31,12 @@ const PREVIEW_ROLE_BY_MESSAGE_ROLE: Record<string, 'user' | 'assistant' | 'tool'
   tool: 'tool'
 }
 
+/** Mirrors jcode's `is_internal_system_reminder`: first raw text block, before normalization strips the reminder. */
+function firstTextBlock(content: unknown): string {
+  const block = asRecord(arrayValue(content).find((item) => asRecord(item)?.type === 'text'))
+  return typeof block?.text === 'string' ? block.text.trimStart() : ''
+}
+
 /** Internal display roles and scheduled runs must not seed conversation counts, titles or previews. */
 function isInjectedContextMessage(message: Record<string, unknown>): boolean {
   if (message.display_role === 'system' || message.display_role === 'background_task') {
@@ -40,7 +46,10 @@ function isInjectedContextMessage(message: Record<string, unknown>): boolean {
     return true
   }
   const text = extractContentText(message.content) ?? ''
-  return text.startsWith('[Scheduled task]') || text.startsWith('<system-reminder>')
+  return (
+    text.startsWith('[Scheduled task]') ||
+    firstTextBlock(message.content).startsWith('<system-reminder>')
+  )
 }
 
 function jcodeMessageTokens(message: Record<string, unknown>): number {

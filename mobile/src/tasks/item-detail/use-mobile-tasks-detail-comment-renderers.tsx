@@ -77,7 +77,7 @@ export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsMod
           ? ` · ${formatUpdatedAt(comment.createdAt ?? '')}`
           : ''}
       </Text>
-      <MobileMarkdown content={comment.body} />
+      <MobileMarkdown content={comment.body} autoLoadRemoteImages />
       {renderCommentReactions(styles, comment)}
       {SHOW_MOBILE_COMMENT_THREAD_TOOLS &&
       actionItem?.provider === 'github' &&
@@ -179,11 +179,12 @@ export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsMod
       </View>
     )
   }
-  return Object.assign(model, {
+  return {
+    ...model,
     renderCommentComposer,
     renderDetailComment,
     renderDetailCommentGroup
-  })
+  }
 }
 
 export type DetailCommentRenderersModel = ReturnType<typeof useMobileTasksDetailCommentRenderers>

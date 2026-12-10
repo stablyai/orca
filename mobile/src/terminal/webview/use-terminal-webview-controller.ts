@@ -53,7 +53,16 @@ export function useTerminalWebViewController(
   } = props
   const { coalesce, pingsOnForegroundRecovery, post } = transport
   const isWebReadyRef = useRef(false)
-  const pendingMessages = useMemo(() => createTerminalWebViewPendingMessages(), [])
+  const onDropPendingWriteRef = useRef<((ackId: number) => void) | null>(null)
+  const pendingMessages = useMemo(
+    () =>
+      createTerminalWebViewPendingMessages((dropped) => {
+        if (dropped.ackId !== undefined) {
+          onDropPendingWriteRef.current?.(dropped.ackId)
+        }
+      }),
+    []
+  )
   const messageIdRef = useRef(0)
   const pendingPingIdRef = useRef<number | null>(null)
   // Await init’s ready after its render chain so follow-up fit uses its measured cell box.
@@ -97,7 +106,13 @@ export function useTerminalWebViewController(
     [coalesce, postMessage]
   )
 
-  useEffect(() => () => writeCoalescer.clear(), [writeCoalescer])
+  useEffect(() => {
+    onDropPendingWriteRef.current = writeCoalescer.ackParsed
+    return () => {
+      onDropPendingWriteRef.current = null
+      writeCoalescer.clear()
+    }
+  }, [writeCoalescer])
 
   const confirmWebReady = useCallback(
     (notifyParent: boolean) => {
@@ -154,6 +169,8 @@ export function useTerminalWebViewController(
         confirmWebReady(false)
       } else if (msg.type === 'ready') {
         promises.resolveReady()
+      } else if (msg.type === 'write-parsed' && typeof msg.ackId === 'number') {
+        writeCoalescer.ackParsed(msg.ackId)
       } else if (msg.type === 'cell-box') {
         cellBoxRef.current = readTerminalCellBox(msg)
         if (msg.refit === true) {

@@ -38,4 +38,8 @@ describe('agentReadsSkill', () => {
       true
     )
   })
+
+  it('keeps shared-root coverage for agents without an install provider such as Hermes', () => {
+    expect(agentReadsSkill('hermes', skill([AGENTS_HOME]), sources)).toBe(true)
+  })
 })

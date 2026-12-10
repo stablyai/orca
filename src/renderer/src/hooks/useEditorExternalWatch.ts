@@ -143,12 +143,12 @@ export function useEditorExternalWatch(): void {
         ),
         // Why: a watched tab folder reports under its own path; its workspaces reconcile the events.
         ...(runtimeEnvironmentId === null
-          ? symlinkedFolders.targetsFor(worktreePath, connectionId)
+          ? symlinkedFolders.targetsFor(worktreePath, connectionId, heldWatchRoots)
           : [])
       ]
     )
     const unsubscribe = window.api.fs.onFsChanged((payload) => {
-      if (payload.resync && !payload.connectionId) {
+      if (payload.resync && !payload.watchStillDown && !payload.connectionId) {
         // Why every local resync: main sends one after a deferred install lands, whoever holds that root.
         void refreshDeferredWatchRoot(
           heldWatchRoots,
@@ -159,11 +159,13 @@ export function useEditorExternalWatch(): void {
       handleFsChanged(payload, null)
     })
     fsChangedHandlerRef.current = handleFsChanged
+    symlinkedFolders.routeHandOversTo((payload) => handleFsChanged(payload, null))
 
     return () => {
       unsubscribe()
       dispose()
       fsChangedHandlerRef.current = null
+      symlinkedFolders.routeHandOversTo(undefined)
       for (const remoteUnsubscribe of remoteWatchUnsubs.values()) {
         remoteUnsubscribe()
       }

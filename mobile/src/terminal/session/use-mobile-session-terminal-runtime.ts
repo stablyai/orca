@@ -69,6 +69,8 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
   )
   // The controller publishes the committed list, once native chat has had its say.
   const visibleTerminalHandlesRef = useRef<readonly string[]>(visibleTerminalHandles)
+  // False while another screen covers the session: no terminal view, recovery paths included, subscribes until it shows.
+  const routeShownRef = useRef(true)
   const terminalRefs = useRef<Map<string, TerminalWebViewHandle>>(new Map())
   const liveInputRef = useRef<MobileTextInputHandle>(null)
   const liveInputFocusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -85,6 +87,8 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
   const dictationRouteContextRef = useRef<{ readonly handle: string } | null>(null)
   const terminalUnsubsRef = useRef<Map<string, () => void>>(new Map())
   const subscribingHandlesRef = useRef<Set<string>>(new Set())
+  // Track explicit user terminal opens across deferred WebView-ready/layout retries until subscribe sends.
+  const explicitOpenHandlesRef = useRef<Set<string>>(new Set())
   const leaseOnlyHandlesRef = useRef<Set<string>>(new Set())
   const initializedHandlesRef = useRef<Set<string>>(new Set())
   const terminalDiagnosticsRef = useRef(new MobileTerminalDiagnostics())
@@ -145,7 +149,7 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
   })
   const canCompose = inputGate.canCompose
   const canSend = inputGate.canSend && clientId !== null
-  const { handleTerminalSwipeDown, handleTerminalTap, resetLiveInputFocus } =
+  const { focusLiveInput, handleTerminalSwipeDown, handleTerminalTap, resetLiveInputFocus } =
     useTerminalLiveInputFocus({
       activeHandleRef,
       canSend,
@@ -184,6 +188,7 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
     setSplitTerminalHandles,
     visibleTerminalHandles,
     visibleTerminalHandlesRef,
+    routeShownRef,
     terminalRefs,
     liveInputRef,
     liveInputFocusTimerRef,
@@ -194,6 +199,7 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
     dictationRouteContextRef,
     terminalUnsubsRef,
     subscribingHandlesRef,
+    explicitOpenHandlesRef,
     leaseOnlyHandlesRef,
     initializedHandlesRef,
     terminalDiagnosticsRef,
@@ -224,6 +230,7 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
     sendLiveInputClick,
     canCompose,
     canSend,
+    focusLiveInput,
     handleTerminalTap,
     handleTerminalSwipeDown,
     resetLiveInputFocus,

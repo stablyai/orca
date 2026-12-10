@@ -24,6 +24,8 @@ import {
 } from './mobile-dictation-controls-copy'
 import { dictationAwayCopy } from './mobile-dictation-away-copy'
 import { composerInputStylesSheet } from '../components/composer-input/composer-input-styles'
+import { MotionView } from '../components/motion/css-transition'
+import { useFadePresence } from '../components/motion/use-fade-presence'
 import { MobileDictationStatusAnnouncement } from './MobileDictationStatusAnnouncement'
 import {
   useMobileDictationHost,
@@ -170,7 +172,7 @@ function MobileDictationToast({
     if (!toast) {
       return
     }
-    const timer = setTimeout(onDone, toast.open ? TOAST_WITH_OPEN_MS : TOAST_MS)
+    const timer = setTimeout(onDone, toast.open || toast.action ? TOAST_WITH_OPEN_MS : TOAST_MS)
     return () => clearTimeout(timer)
   }, [onDone, toast])
   // The host's announcer reads the message (shell or live region), so the toast itself stays quiet.
@@ -178,19 +180,24 @@ function MobileDictationToast({
     <View style={[styles.toastRow, { bottom }]} pointerEvents="box-none">
       {toast ? (
         <View style={styles.toast}>
-          <Text style={styles.toastText} numberOfLines={2}>
+          {/* Room for the longest refusal with its computer's name already cut short, so the cut lands in the name. */}
+          <Text style={styles.toastText} numberOfLines={4}>
             {toast.message}
           </Text>
-          {toast.open ? (
+          {toast.open || toast.action ? (
             <Pressable
               accessibilityRole="button"
               hitSlop={8}
+              // The message gives way; the action is never cut.
+              style={styles.toastActionPress}
               onPress={() => {
                 onDone()
-                toast.open?.()
+                ;(toast.open ?? toast.action?.onPress)?.()
               }}
             >
-              <Text style={styles.toastAction}>{dictationAwayCopy.open(t)}</Text>
+              <Text style={styles.toastAction}>
+                {toast.open ? dictationAwayCopy.open(t) : toast.action?.label}
+              </Text>
             </Pressable>
           ) : null}
         </View>
@@ -205,6 +212,7 @@ export function MobileDictationPillLayer(): React.JSX.Element | null {
   const insets = useSafeAreaInsets()
   const { stop } = useMobileDictationHost()
   const pill = useContext(MobileDictationPillContext)
+  const fade = useFadePresence(pill?.away === true)
   if (!pill) {
     return null
   }
@@ -212,10 +220,14 @@ export function MobileDictationPillLayer(): React.JSX.Element | null {
   const pillBottom = Math.max(insets.bottom + spacing.md, pill.clearance + spacing.sm)
   return (
     <>
-      {pill.away ? (
-        <View style={[styles.layer, { bottom: pillBottom }]} pointerEvents="box-none">
+      {fade.mounted ? (
+        <MotionView
+          ref={fade.motion.ref}
+          style={[styles.layer, { bottom: pillBottom }, fade.motion.style]}
+          pointerEvents={fade.visible ? 'box-none' : 'none'}
+        >
           <MobileDictationPill title={pill.title} onOpen={pill.open} onStop={stop} />
-        </View>
+        </MotionView>
       ) : null}
       <MobileDictationStatusAnnouncement liveText={pill.liveText} />
       <MobileDictationToast
@@ -309,6 +321,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     color: colors.textPrimary,
     fontSize: 13
   },
+  toastActionPress: { flexShrink: 0 },
   toastAction: {
     color: colors.accentBlue,
     fontSize: 13,

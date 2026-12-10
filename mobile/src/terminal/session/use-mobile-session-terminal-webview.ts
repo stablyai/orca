@@ -1,7 +1,9 @@
 import type { terminalInputSend } from '../host-operations/mobile-terminal-operations'
 import { MobileTerminalInputSender } from '../input-delivery/mobile-terminal-input-sender'
-import '../input-delivery/mobile-terminal-input-owner'
-import type { TerminalInputEnqueueOptions } from '../input-delivery/mobile-terminal-input-owner'
+import {
+  refused,
+  type TerminalInputEnqueueOptions
+} from '../input-delivery/mobile-terminal-input-owner'
 import { TERMINAL_ORDERED_INPUT_CAPABILITY } from '../../../../src/shared/terminal/input/terminal-ordered-input'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-workspace-client'
 import { pendingSelectionWantsHandle } from '../../session/tabs/pending-session-selection'
@@ -9,6 +11,8 @@ import { useEffect, useCallback, useRef } from 'react'
 import type { TerminalWebViewHandle } from '../webview/terminal-webview-contract'
 import type { TerminalFrame } from '../webview/terminal-webview-messages'
 import type { MobileSessionTabSwitchingModel } from '../../session/tabs/use-mobile-session-tab-switching'
+import { noteExplicitTerminalOpen } from './streaming/mobile-terminal-stream-subscribe'
+import { useReconcileVisibleTerminalSubscriptions } from './streaming/use-reconcile-visible-terminal-subscriptions'
 
 export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitchingModel) {
   const {
@@ -34,7 +38,6 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
     visibleTerminalHandlesRef,
     getTerminalPaneViewport,
     terminalPaneViewportsRef,
-    connState,
     terminalTextScale,
     showNativeChat,
     switchTab,
@@ -71,16 +74,10 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
       params: Parameters<typeof terminalInputSend.request>[1],
       options?: Parameters<typeof terminalInputSend.request>[2],
       enqueue?: TerminalInputEnqueueOptions
-    ) => {
-      if (!client || rpc !== client) {
-        return Promise.resolve({
-          id: 'retired-input',
-          ok: true as const,
-          result: { send: { accepted: false } }
-        })
-      }
-      return inputSender.request(client, params, options, orderedInputSupported, enqueue)
-    },
+    ) =>
+      !client || rpc !== client
+        ? Promise.resolve(refused(params.terminal))
+        : inputSender.request(client, params, options, orderedInputSupported, enqueue),
     [client, inputSender, orderedInputSupported]
   )
   const sendTerminalUserInput = useCallback<typeof terminalInputSend.request>(
@@ -89,6 +86,20 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
       return sendTerminalOrderedInput(client, params, options)
     },
     [terminalRefs, sendTerminalOrderedInput]
+  )
+  const sendTerminalUserInputChunks = useCallback(
+    (
+      rpc: Parameters<typeof terminalInputSend.request>[0],
+      chunks: readonly Parameters<typeof terminalInputSend.request>[1][],
+      options?: Parameters<typeof terminalInputSend.request>[2]
+    ) => {
+      if (!client || rpc !== client || chunks.length === 0) {
+        return Promise.resolve(chunks.map((chunk) => refused(chunk.terminal)))
+      }
+      terminalRefs.current.get(chunks[0].terminal)?.scrollToBottom()
+      return inputSender.requestSequence(client, chunks, options, orderedInputSupported)
+    },
+    [client, inputSender, orderedInputSupported, terminalRefs]
   )
   // Store the ref but subscribe only after web-ready so init cannot precede xterm loading.
   const setTerminalWebViewRef = useCallback((handle: string, ref: TerminalWebViewHandle | null) => {
@@ -132,10 +143,11 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
         initializedHandlesRef.current.has(handle) || terminalResume.isCatchingUp(handle)
       if (wasAlreadyReady && showedOutput) {
         // Reload loses the xterm buffer; request fresh scrollback.
+        const preserveExplicit = scope.explicitOpenHandlesRef.current.has(handle)
         unsubscribeTerminal(handle)
         terminalResume.forget(handle)
         if (visibleTerminalHandlesRef.current.includes(handle)) {
-          subscribeToTerminal(handle)
+          subscribeToTerminal(handle, preserveExplicit ? { intent: 'user' } : undefined)
         }
         return
       }
@@ -172,11 +184,15 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
       if (!previous || previous.width !== frame.width || previous.height !== frame.height) {
         state.viewportMeasuredRef.current = false
         if (visibleTerminalHandlesRef.current.includes(handle)) {
-          if (!terminalUnsubsRef.current.has(handle)) {
-            subscribeToTerminal(handle)
-          }
+          const alreadySubscribed = terminalUnsubsRef.current.has(handle)
           notifyTerminalFrameHeight(Math.round(frame.height))
           if (previous && previous.width !== frame.width) {
+            notifyTerminalFrameWidth()
+          }
+          if (!alreadySubscribed) {
+            subscribeToTerminal(handle)
+          } else if (!previous) {
+            // Handle was already subscribed before its first layout; refit in-place now that we have its frame.
             notifyTerminalFrameWidth()
           }
         }
@@ -202,9 +218,14 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
     }
     const companion = terminals.find((terminal) => terminal.handle !== activeHandle)
     if (activeHandle && companion) {
+      if (terminalUnsubsRef.current.has(companion.handle)) {
+        scope.unsubscribeTerminalRef.current(companion.handle)
+        terminalResume.forget(companion.handle)
+      }
+      noteExplicitTerminalOpen(scope, companion.handle, { intent: 'user' })
       setSplitTerminalHandles([activeHandle, companion.handle])
     }
-  }, [activeHandle, terminalSplitActive, setSplitTerminalHandles, terminals])
+  }, [activeHandle, terminalSplitActive, setSplitTerminalHandles, terminalResume, terminals])
 
   const focusFrameRef = useRef<ReturnType<typeof requestAnimationFrame> | null>(null)
   const handleTerminalInteraction = useCallback(
@@ -227,7 +248,12 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
       if (!visibleTerminalHandlesRef.current.includes(handle)) {
         return
       }
+      const alreadyActive = activeHandleRef.current === handle
       handleTerminalInteraction(handle)
+      if (alreadyActive) {
+        focusTerminalTap(handle)
+        return
+      }
       focusFrameRef.current = requestAnimationFrame(() => {
         focusFrameRef.current = null
         if (activeHandleRef.current === handle) {
@@ -246,24 +272,7 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
     []
   )
 
-  const visibleKey = visibleTerminalHandles.join('\0')
-  const connStateSeenRef = useRef(connState)
-  useEffect(() => {
-    const visible = visibleTerminalHandlesRef.current
-    // Cancel resumable streams on a lost connection, or the shell replays them as snapshots; connected resubscribes each from where its xterm stopped.
-    const lostConnection = connStateSeenRef.current === 'connected' && connState !== 'connected'
-    connStateSeenRef.current = connState
-    for (const handle of terminalUnsubsRef.current.keys()) {
-      if (!visible.includes(handle) || (lostConnection && terminalResume.canResume(handle))) {
-        unsubscribeTerminal(handle)
-      }
-    }
-    if (connState === 'connected') {
-      for (const handle of visible) {
-        subscribeToTerminal(handle)
-      }
-    }
-  }, [visibleKey, connState, subscribeToTerminal, terminalResume, unsubscribeTerminal])
+  useReconcileVisibleTerminalSubscriptions(scope)
 
   // Hidden xterms reflow to a new text size on their own, so the host's record of their screens no longer fits them.
   useEffect(() => {
@@ -291,6 +300,7 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
   }, [activeSessionTab, fileDocs, readFileTab])
   return {
     sendTerminalUserInput,
+    sendTerminalUserInputChunks,
     sendTerminalOrderedInput,
     setTerminalWebViewRef,
     handleTerminalWebReady,

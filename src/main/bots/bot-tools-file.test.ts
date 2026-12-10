@@ -1,7 +1,8 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { botToolAppsOf } from '../../shared/bots/bot-connector-entries'
 import { botToolDraftInput, draftFromServer } from '../../shared/bots/bot-tool-draft'
 import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -17,6 +18,7 @@ import { readBotToolDetails } from './bot-tool-details'
 import { addBotTool, updateBotTool, type BotToolsHome } from './bot-tools-host'
 import { sessionMcpLaunchTools } from '../mcp-servers/session-mcp-launch'
 import {
+  botOwnTools,
   botToolsPath,
   changeBotToolServers,
   currentBotToolsRevision,
@@ -68,6 +70,18 @@ describe("a bot's tools file", () => {
     )
     expect(tools.servers).toEqual([notion])
     expect(tools.env).toEqual({ ORCA_BOT_TOOLS_TOKEN: 'bot-token' })
+  })
+
+  it('lists every URL server as an app, one with headers too, and no command', async () => {
+    const folder = tempDir('bot-tools-file-')
+    await writeBotToolServers(folder, [
+      { ...notion, headers: { authorization: SECRET } },
+      { name: 'linear', url: 'https://mcp.linear.app/mcp' },
+      { name: 'sentry', command: 'npx', args: ['-y', '@sentry/mcp-server'] },
+      { name: 'composio', url: 'https://backend.composio.dev/tool_router/abc-123/mcp' }
+    ])
+    const own = botOwnTools(await readBotToolServers(folder), folder)
+    expect(botToolAppsOf(own, {}).map((app) => app.tool.name)).toEqual(['notion', 'linear'])
   })
 
   it('keeps header values out of the file, sealed in the host store bound to the address', async () => {
@@ -145,7 +159,7 @@ const signedInNotion = async () => {
     folder,
     signInFolder: folder,
     otherBotFolders: [],
-    agent: 'droid'
+    agent: 'gemini'
   }
   const id = newBotToolCredentialId()
   await addBotTool(
@@ -220,7 +234,7 @@ describe('an edited tool', () => {
       folder,
       signInFolder: folder,
       otherBotFolders: [],
-      agent: 'droid'
+      agent: 'gemini'
     }
     await writeBotToolServers(folder, [{ ...notion, headers: { authorization: SECRET } }])
     const [before] = await readBotToolServers(folder)
@@ -278,6 +292,24 @@ describe('saving a tool', () => {
         url: 'https://old.test/mcp',
         headers: { authorization: 'old' }
       })
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'counts a removal whose saved values fail to drop after the file is written',
+    async () => {
+      const folder = tempDir('bot-tools-file-')
+      await writeBotToolServers(folder, [{ ...notion, headers: { authorization: SECRET } }])
+      const epoch = botToolsEpoch(folder)
+      const store = dirname(botToolCredentialsPath(folder))
+      chmodSync(store, 0o500)
+      try {
+        await expect(changeBotToolServers(folder, () => [])).rejects.toThrow()
+      } finally {
+        chmodSync(store, 0o700)
+      }
+      expect(await readBotToolServers(folder)).toEqual([])
+      expect(botToolsEpoch(folder)).toBe(epoch + 1)
     }
   )
 })

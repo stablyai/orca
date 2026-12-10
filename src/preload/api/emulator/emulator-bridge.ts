@@ -30,8 +30,11 @@ export const emulatorApi = {
     ipcRenderer.on('emulator:frameStreamError', listener)
     return () => ipcRenderer.removeListener('emulator:frameStreamError', listener)
   },
-  startVideoStream: (args: { deviceId: string; streamId: string }): Promise<{ streamId: string }> =>
-    ipcRenderer.invoke('emulator:videoStreamStart', args),
+  startVideoStream: (args: {
+    deviceId: string
+    streamId: string
+    streamUrl?: string
+  }): Promise<{ streamId: string }> => ipcRenderer.invoke('emulator:videoStreamStart', args),
   stopVideoStream: (args: { streamId: string }): Promise<void> =>
     ipcRenderer.invoke('emulator:videoStreamStop', args),
   onVideoStreamMeta: (
@@ -95,6 +98,7 @@ export const emulatorApi = {
     callback: (data: {
       worktreeId: string
       info: { deviceUdid: string; streamUrl: string; wsUrl: string; axUrl?: string }
+      openTab?: boolean
     }) => void
   ): (() => void) => {
     const listener = (
@@ -102,6 +106,7 @@ export const emulatorApi = {
       data: {
         worktreeId: string
         info: { deviceUdid: string; streamUrl: string; wsUrl: string; axUrl?: string }
+        openTab?: boolean
       }
     ) => callback(data)
     ipcRenderer.on('ui:emulatorAutoAttach', listener)

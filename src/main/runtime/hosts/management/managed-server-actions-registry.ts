@@ -11,7 +11,11 @@ import type {
 } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 
 export type ManagedServerActions = {
-  status: (selector: string) => Promise<OrcadManagedRuntimeStatus>
+  /** `terminalCensus: false` reports terminals as uncounted instead of asking the server. */
+  status: (
+    selector: string,
+    options?: { terminalCensus?: boolean }
+  ) => Promise<OrcadManagedRuntimeStatus>
   update: (
     selector: string,
     force: boolean,

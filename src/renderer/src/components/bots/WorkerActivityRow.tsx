@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { cn } from '@/lib/class-names'
-import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import { AgentStateDot, type AgentDotState } from '@/components/agent/status/AgentStateDot'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
+import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
+import { NativeChatEventIcon } from '@/components/native-chat/messages/events/NativeChatEventRow'
 import { Button } from '@/components/ui/button'
 import { ActivityRowButton } from './ActivityRowButton'
 import { useBotRowCardPlacement } from './use-bot-row-card-placement'
@@ -12,6 +13,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { selectOrchestrationWorkerWorkspaceLabel } from '@/lib/orchestration-worker-workspace-label'
 import { stopOrchestrationWorker } from '@/lib/stop-orchestration-worker'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   sessionWorkerLook,
   sessionWorkerRestingLabel,
@@ -24,7 +26,12 @@ import {
   sessionWorkerIsRunning,
   type OrchestrationSessionWorker
 } from '../../../../shared/orchestration-session-workers'
+import { useProgressNoteAge } from '@/lib/orchestration-progress-note-label'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import {
+  sessionWorkerActivityBadge,
+  workerActivityBadgeLabel
+} from '../../../../shared/orchestration/workers/worker-activity-badge'
 
 export type WorkerActivityRowProps = {
   dispatchId: string
@@ -51,8 +58,11 @@ export type WorkerActivityRowProps = {
   /** The host's own record, which carries time, agent and result; absent for an older host. */
   worker: OrchestrationSessionWorker | null
   onOpen?: () => void
-  /** Offered only where this computer can stop the worker. */
+  /** Whether this row offers Stop. The Workers island leaves it off for a paired server's chat
+   *  by choice (not yet offered there); the bot surfaces offer it for any host. */
   canStop: boolean
+  /** The host that owns the worker's Dispatch, where Stop is sent. */
+  target: RuntimeClientTarget
   onStopped?: () => void
 }
 
@@ -99,11 +109,25 @@ function Detail({
 export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Element {
   const t = useTranslate()
   const { worker } = props
-  const { stopping, stop } = useWorkerStop(props.dispatchId, props.onStopped)
+  const { stopping, stop } = useWorkerStop(
+    props.dispatchId,
+    props.target,
+    props.title,
+    props.onStopped
+  )
   const workspace = useAppStore((state) =>
     props.workspaceId ? selectOrchestrationWorkerWorkspaceLabel(state, props.workspaceId) : null
   )
   const look = worker ? sessionWorkerLook(worker) : null
+  const badge = worker && !props.icon ? sessionWorkerActivityBadge(worker) : null
+  const spokenBadge =
+    badge && (badge !== 'idle' || look?.waitsOnBackground || props.meta !== undefined)
+      ? workerActivityBadgeLabel(badge, t)
+      : null
+  const showsNote = Boolean(worker?.progressNote && sessionWorkerIsRunning(worker))
+  const progressNote = worker?.progressNote && showsNote ? worker.progressNote : undefined
+  const progressAge = useProgressNoteAge(worker?.progressUpdatedAt)
+  const where = workspace ?? props.origin
   const placement = useBotRowCardPlacement()
   return (
     <HoverCard openDelay={400} closeDelay={100} {...placement.root}>
@@ -121,20 +145,29 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
             icon={
               props.icon ? (
                 props.icon
-              ) : look?.asksCoordinator ? (
-                // The question glyph, quiet: its coordinator owes the answer, not you.
-                <AgentQuestionIcon className="size-3 text-muted-foreground" />
-              ) : look ? (
+              ) : badge ? (
+                <NativeChatEventIcon
+                  badge={badge}
+                  badgeClassName="bg-background group-hover/worker:bg-accent group-has-[[data-state=open]]/worker:bg-accent"
+                >
+                  <AgentTypeIcon agentType={worker?.agent ?? null} size={14} />
+                </NativeChatEventIcon>
+              ) : look && !(worker?.state === 'working' && look.group === 'working') ? (
                 <StatusIndicator status={look.status} />
               ) : props.dot ? (
                 <AgentStateDot state={props.dot} />
               ) : null
             }
-            title={props.title || t('bots.activity.worker', 'Worker')}
+            title={
+              <>
+                {props.title || t('bots.activity.worker', 'Worker')}
+                {spokenBadge ? <span className="sr-only">{`, ${spokenBadge}`}</span> : null}
+              </>
+            }
             meta={
               props.meta !== undefined ? (
                 props.meta
-              ) : worker && look ? (
+              ) : worker && look && (look.group !== 'working' || badge) ? (
                 <Elapsed worker={worker} look={look} coordinator={props.coordinator} />
               ) : null
             }
@@ -143,13 +176,18 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
               props.detail !== undefined ? (
                 props.detail
               ) : (
-                <span className="block truncate text-2xs text-muted-foreground">
-                  {[
-                    worker && sessionWorkerIsRunning(worker) ? worker.progressNote : null,
-                    workspace ?? props.origin
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
+                <span className="flex min-w-0 text-2xs whitespace-pre text-muted-foreground">
+                  {/* The short time suffix never shrinks: the workspace gives way first, then the note
+                      down to a few characters. */}
+                  {progressNote ? (
+                    <span className="min-w-[4ch] shrink-[100] truncate">{progressNote}</span>
+                  ) : null}
+                  {progressNote ? <span className="shrink-0">{` ${progressAge}`}</span> : null}
+                  {where ? (
+                    <span className="min-w-0 shrink-[1000] truncate">
+                      {progressNote ? ` · ${where}` : where}
+                    </span>
+                  ) : null}
                 </span>
               )
             }
@@ -182,11 +220,7 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
       <HoverCardContent {...placement.content} variant="workspace-details">
         <WorkerActivityDetails
           agent={worker?.agent ?? props.agent}
-          progressNote={
-            worker && sessionWorkerIsRunning(worker)
-              ? (worker.progressNote ?? undefined)
-              : undefined
-          }
+          progressNote={progressNote ? `${progressNote} ${progressAge}` : undefined}
           summary={worker?.summary ?? props.summary}
           chat={props.chat}
           workspaceId={props.workspaceId}
@@ -197,15 +231,18 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
   )
 }
 
-/** Stops the worker through its host; `stopping` while the request is out. */
+/** Stops the worker through `target`, the host that owns its Dispatch; `stopping` while the request is out.
+ *  `name` is the worker as its row shows it. */
 export function useWorkerStop(
   dispatchId: string,
+  target: RuntimeClientTarget,
+  name: string,
   onStopped?: () => void
 ): { stopping: boolean; stop: () => void } {
   const [stopping, setStopping] = useState(false)
   const stop = (): void => {
     setStopping(true)
-    void stopOrchestrationWorker(dispatchId).finally(() => {
+    void stopOrchestrationWorker(dispatchId, target, name).finally(() => {
       setStopping(false)
       onStopped?.()
     })

@@ -1,6 +1,6 @@
 ---
 title: Remote Orca Servers
-description: Keep Orca running on another computer and connect from your laptop.
+description: Run Orca on a desktop or headless server with orca serve, connect over Tailscale, manage paired devices, and keep agent sessions alive.
 ---
 
 import { Callout, ImagePlaceholder } from '@/components/docs/prose'
@@ -76,6 +76,11 @@ On the computer that should keep the sessions running:
 
 If the Tailscale address is missing, confirm Tailscale is connected and click the refresh button beside **Address**.
 
+<ImagePlaceholder
+  src="/docs/remote-server-share-desktop.png"
+  caption="Share an Orca desktop runtime with another client over a private network."
+/>
+
 <Callout title="Keep the access link private">
   The pairing URL grants access to this Orca runtime. Treat it like a password and send it only to
   the client you intend to pair.
@@ -99,11 +104,6 @@ You can also add it from the sidebar: in the add-project menu, open the project 
   caption="On the client: name the server, paste its access link, and add it. The pairing code is redacted in this example."
 />
 
-<ImagePlaceholder
-  src="/docs/remote-server-share-desktop.png"
-  caption="Share an Orca desktop runtime with another client over a private network."
-/>
-
 Adding a server saves it without forcing every new project onto it. Change **New projects open on** in **Settings → Remote Orca Servers** only when you want server-routed projects, terminals, provider checks, and browser or mobile handoff to use that server by default.
 
 ## Use the remote server
@@ -117,7 +117,9 @@ That means:
 - agents keep running when the client laptop sleeps or disconnects;
 - the server needs the repository, tools, and credentials used by those agents;
 - the server must stay awake and connected to the tailnet;
-- reconnecting the client or reopening Orca returns you to the server-owned workspace, tab, and visible-pane state without duplicating paired tabs;
+- reconnecting the client or reopening Orca returns you to the server-owned workspace, tab, and visible-pane state without duplicating paired tabs; paired-server tabs persist across desktop restarts, while tabs you closed stay closed;
+- a paired terminal accepts input again after the host app relaunches, remote browser tabs come back after a network drop, and the phone keeps its terminals after `orca serve` restarts;
+- creating a workspace on a remote host does not pull other connected desktops to it;
 - projects you delete on the server disappear from every paired client's sidebar (no permanent ghost rows).
 
 ## Access and security
@@ -176,7 +178,7 @@ The command:
 - prints the bound endpoint and a runtime pairing URL;
 - uses `--pairing-address` only for the address clients should dial.
 
-Paste the printed pairing URL into **Settings → Remote Orca Servers → Add Server** on the client.
+Paste the printed pairing URL into **Settings → Remote Orca Servers → Add server** on the client.
 
 `orca serve` accepts clients from localhost, LAN and Tailscale addresses, including addresses on one of the server's own network prefixes (for example a same-network global IPv6 address). It refuses other public internet addresses unless:
 
@@ -216,6 +218,20 @@ sudo tar -xzf "orca-server-linux-$arch.tar.gz" -C /opt/orca-server --strip-compo
 To pin a release, replace `latest/download` with `download/v<version>`, and keep that release's checksum in your script rather than downloading it next to the archive. The server needs glibc 2.28 or newer (Ubuntu 20.04, Debian 10, RHEL 8 and later).
 
 `orca-ide serve` takes the same flags as above, including `--supervise` under a service manager and `--recipe-json`. To update, stop the server, replace `/opt/orca-server` with a newer release, and start it again; paired clients cannot update it for you. For `orca-ide serve service install`, pass `--command /opt/orca-server/bin/orca-ide` or put `/opt/orca-server/bin` on `PATH`. A server-only install has no browser panes, dictation or paired web client, because those come with the desktop app.
+
+### `orca serve` as a service
+
+To keep the server running under a service manager, `orca serve` supervises itself and can install its own per-user service:
+
+```bash
+orca serve service install --port 6768
+orca serve service status
+orca serve service uninstall
+```
+
+`install` writes a LaunchAgent on macOS or a systemd user unit on Linux that runs `orca serve --supervise --no-pairing` for this profile. The supervisor restarts the server with growing delays instead of looping on repeated failures, and waits while an update replaces the app. The service never prints a pairing link to its log — create pairings with [`orca pair`](#pair-without-restarting-the-server) or from the desktop app, or run `orca serve` in a terminal while the service is stopped. On Linux the service stops at logout unless lingering is on (`loginctl enable-linger`), which `install` reports. `status` says whether it is running, and `uninstall` stops it and removes the unit while leaving the terminal daemon and its sessions running. These service commands are not available on Windows yet.
+
+Use `orca serve --supervise` directly when another service manager or a container already restarts the process.
 
 ### Limit terminal memory on a Linux server
 
@@ -281,6 +297,8 @@ orca-ide pair --mobile --address 100.64.1.20
 
 It works the same against the desktop app, a foreground `orca serve`, or `orca serve service install`. Only the machine's own user can run it; paired clients and phones cannot create pairings.
 
+A server bound to loopback, such as one Orca manages over SSH or `--bind 127.0.0.1`, stays on loopback. Pair a phone with it through Orca Relay: sign the server in with `orca auth login`, then run `orca pair --mobile --relay`. Or pass `--address` for a tunnel that forwards to it.
+
 ### A Mac reached only over SSH
 
 On a packaged macOS app, `orca serve` uses the desktop app's server, which needs a desktop login: started from an SSH session with nobody logged in, it aborts at startup. To serve such a Mac, ask for Orca's Node server instead. It has no in-app updater, so update the app yourself (for example with `brew upgrade --cask stablyai/orca/orca`) and restart the server:
@@ -333,7 +351,16 @@ Keep the Orca desktop app open and the PC awake while you use it as a server. `o
 
 ### The access link was shared with the wrong person
 
-On the server, open **Settings → Remote Orca Servers → Share this computer** and revoke that link under **Active links**. Create a new link for the intended client.
+On a desktop server, open **Settings → Remote Orca Servers → Share this computer** and click **Revoke** beside the link under **Active links**.
+
+On a headless server (or from an SSH shell on the server as the user running Orca — a paired desktop CLI cannot manage server access through `--environment <server>`), run:
+
+```bash
+orca pair devices --environment local
+orca pair revoke <id> --environment local
+```
+
+The list shows device names, IDs, access type, and timestamps without revealing pairing credentials. Revoking an ID immediately disconnects its active sessions and removes access through links it created. Run `orca pair` (or click **Create link** on desktop) to create a new link for the intended client.
 
 ### The server cannot find an agent CLI
 
