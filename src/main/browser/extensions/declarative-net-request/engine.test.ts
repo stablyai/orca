@@ -193,6 +193,72 @@ describe('conditions', () => {
     expect(outcome(engine, request('https://x.example/u'))).toEqual([])
     expect(outcome(engine, request('https://x.example/r'))).toEqual(['block:a2'])
   })
+
+  it('rejects duplicate response header conditions case-insensitively', () => {
+    const source: DnrRulesetSource = { kind: 'static', id: 'main', manifestIndex: 0 }
+    const duplicate = buildDnrRuleset(
+      [
+        {
+          id: 1,
+          action: { type: 'block' },
+          condition: {
+            responseHeaders: [{ header: 'Content-Type' }],
+            excludedResponseHeaders: [{ header: 'content-type' }]
+          }
+        }
+      ],
+      { extensionId: OLD, source, invalidRules: 'error' }
+    )
+    expect(duplicate).toEqual({
+      ok: false,
+      error: {
+        error: 'matchingResponseHeaderDuplicated',
+        ruleId: 1,
+        message: 'Rule with id 1 includes and excludes the same response header.'
+      }
+    })
+
+    // Excluding specific values for the same header remains valid.
+    const narrowed = buildDnrRuleset(
+      [
+        {
+          id: 2,
+          action: { type: 'block' },
+          condition: {
+            responseHeaders: [{ header: 'Content-Type' }],
+            excludedResponseHeaders: [{ header: 'content-type', values: ['text/html'] }]
+          }
+        }
+      ],
+      { extensionId: OLD, source, invalidRules: 'error' }
+    )
+    expect(narrowed.ok).toBe(true)
+  })
+
+  it('reports condition.excludedResponseHeaders for invalid excluded response header values', () => {
+    const source: DnrRulesetSource = { kind: 'static', id: 'main', manifestIndex: 0 }
+    const built = buildDnrRuleset(
+      [
+        {
+          id: 3,
+          action: { type: 'block' },
+          condition: {
+            excludedResponseHeaders: [{ header: 'x-test', values: ['bad\r\nvalue'] }]
+          }
+        }
+      ],
+      { extensionId: OLD, source, invalidRules: 'error' }
+    )
+    expect(built).toEqual({
+      ok: false,
+      error: {
+        error: 'invalidMatchingResponseHeaderValue',
+        ruleId: 3,
+        message:
+          'Rule with id 3 must specify a valid header value for "condition.excludedResponseHeaders" key'
+      }
+    })
+  })
 })
 
 describe('across extensions', () => {

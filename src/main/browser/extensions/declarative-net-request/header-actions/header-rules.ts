@@ -121,7 +121,7 @@ export function parseResponseHeaderConditions(
         'condition.responseHeaders'
       )
     }
-    names.add(info.header)
+    names.add(info.header.toLowerCase())
   }
   for (const info of excluded) {
     if (!isValidHeaderName(info.header)) {
@@ -135,10 +135,14 @@ export function parseResponseHeaderConditions(
       return dnrRuleProblem(
         'invalidMatchingResponseHeaderValue',
         ruleId,
-        'condition.responseHeaders'
+        'condition.excludedResponseHeaders'
       )
     }
-    if (info.values === undefined && info.excludedValues === undefined && names.has(info.header)) {
+    if (
+      info.values === undefined &&
+      info.excludedValues === undefined &&
+      names.has(info.header.toLowerCase())
+    ) {
       return dnrRuleProblem('matchingResponseHeaderDuplicated', ruleId)
     }
   }
