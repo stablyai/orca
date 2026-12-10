@@ -4,7 +4,7 @@ import {
   holdPaintUntilSettled,
   type CapturePaintHold
 } from '../debugger/guest-paint-hold'
-import type { WebContents } from 'electron'
+import { BrowserWindow, screen, type WebContents } from 'electron'
 import { sendGuestCdpCommand } from '../debugger/guest-cdp-command'
 import {
   assertRemoteCliPageAccess,
@@ -210,7 +210,23 @@ export async function measureCaptureViewport(
     returnByValue: true
   }).catch(() => null)
   const ratio = isRecord(evaluated) && isRecord(evaluated.result) ? evaluated.result.value : null
-  return readCaptureViewport(metrics, typeof ratio === 'number' ? ratio : null)
+  return readCaptureViewport(
+    metrics,
+    typeof ratio === 'number' ? ratio : null,
+    readHostWindowSurface(webContents)
+  )
+}
+
+/** Device pixels of the window a webview guest draws into; top-level pages are resized for capture. */
+function readHostWindowSurface(webContents: WebContents): { width: number; height: number } | null {
+  const host = webContents.hostWebContents
+  const window = host && !host.isDestroyed() ? BrowserWindow.fromWebContents(host) : null
+  if (!window || window.isDestroyed()) {
+    return null
+  }
+  const [width, height] = window.getContentSize()
+  const { scaleFactor } = screen.getDisplayMatching(window.getBounds())
+  return { width: width * scaleFactor, height: height * scaleFactor }
 }
 
 // Prefer CDP for beyond-viewport capture; bound stalls below agent-browser’s 30-second timeout.
@@ -250,9 +266,9 @@ export async function captureScreenshot(
       const viewport = await measureCaptureViewport(webContents, OPTIONAL_MEASURE_TIMEOUT_MS).catch(
         () => null
       )
-      if (viewport?.emulatedDensity) {
-        // Chromium copies an emulated ratio's full pixel count from the smaller drawn surface and tiles it.
-        screenshotParams.clip = { ...viewport.viewport, scale: viewport.scale }
+      if (viewport?.viewportClipScale != null) {
+        // Chromium copies a viewport larger than the drawn surface (emulated ratio or window) and tiles it.
+        screenshotParams.clip = { ...viewport.viewport, scale: viewport.viewportClipScale }
       }
     }
     const frame = await captureUntilDrawn(webContents, screenshotParams, holdPaint)

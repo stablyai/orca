@@ -34,18 +34,20 @@ export type CaptureViewport = {
   pixelsPerCssPixel: number
   /** Device pixels the page really draws; one capture must not ask for more. */
   surface: { width: number; height: number } | null
-  /** True when the page's device pixel ratio is emulated and differs from its drawn surface. */
-  emulatedDensity: boolean
+  /** `clip.scale` for one capture of the visible area; null when an unclipped capture fits. */
+  viewportClipScale: number | null
 }
 
 /**
  * Chromium copies a capture out of the page's drawn surface. Asking for more pixels than that
  * surface holds (an emulated device pixel ratio above the real one, or a webview guest's page
- * beyond its pane) wraps the copy, so the page repeats in tiles.
+ * beyond its pane) wraps the copy, so the page repeats in tiles. A guest's surface also stops at
+ * its window's device pixels, which an emulated viewport larger than the window exceeds.
  */
 export function readCaptureViewport(
   metrics: unknown,
-  devicePixelRatio: number | null
+  devicePixelRatio: number | null,
+  windowSurface: { width: number; height: number } | null
 ): CaptureViewport | null {
   const parsed = LayoutMetrics.safeParse(metrics)
   if (!parsed.success) {
@@ -69,15 +71,21 @@ export function readCaptureViewport(
           height: visual.clientHeight * pageScale * surfaceDensity
         }
   // Whole pixels: a fractional edge can round a request one row past the surface.
-  const surface = drawn && { width: Math.floor(drawn.width), height: Math.floor(drawn.height) }
+  const pane = drawn && { width: Math.floor(drawn.width), height: Math.floor(drawn.height) }
+  const surface = pane && {
+    width: Math.min(pane.width, Math.floor(windowSurface?.width ?? Infinity)),
+    height: Math.min(pane.height, Math.floor(windowSurface?.height ?? Infinity))
+  }
   // clip.scale is multiplied by the emulated ratio (zoom excluded), so divide it back out.
   const scale =
-    emulatedDensity && ratio !== null && drawn && surface
+    emulatedDensity && ratio !== null && drawn && pane
       ? ((drawn.width / visual.clientWidth) *
           zoom *
-          Math.min(surface.width / drawn.width, surface.height / drawn.height)) /
+          Math.min(pane.width / drawn.width, pane.height / drawn.height)) /
         ratio
       : 1
+  const windowFit =
+    pane && surface ? Math.min(surface.width / pane.width, surface.height / pane.height) : 1
   const drawnRatio = ratio ?? surfaceDensity ?? 1
   return {
     viewport: {
@@ -91,6 +99,6 @@ export function readCaptureViewport(
     scale,
     pixelsPerCssPixel: (scale * drawnRatio) / zoom,
     surface,
-    emulatedDensity
+    viewportClipScale: emulatedDensity || windowFit < 1 ? scale * windowFit : null
   }
 }
