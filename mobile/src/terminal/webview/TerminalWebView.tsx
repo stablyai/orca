@@ -26,7 +26,8 @@ export const TerminalWebView = forwardRef<TerminalWebViewHandle, Props>(
       xtermWebViewSource({
         textScale: props.textScale ?? 1,
         fontStyle: startFontStyle,
-        shown: props.shownAtMount ?? true
+        shown: props.shownAtMount ?? true,
+        webgl: Platform.OS !== 'android'
       })
     )
     // No asset server here: each bundled font travels once per document load on the first command that needs it.

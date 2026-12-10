@@ -1,7 +1,7 @@
 // Whose Home Chat an agent's chat is: each person the agent works with has one. The owner's pointer is
 // Bot.chatSessionId; a teammate's is homeSessionId on their account share. The only module that knows.
 import { OWNER_VIEW_ACCOUNT } from '../workspace/identity/person-workspace-key'
-import type { Bot } from '../bot-types'
+import type { Bot, BotAgent } from '../bot-types'
 import type { AutomationBotTarget } from '../automation-bot-target'
 import {
   OWNER_ACTS_FOR,
@@ -12,6 +12,9 @@ import {
 import { botShareUsable, type BotAccountShare, type BotShare } from './bot-team-shares'
 
 export type BotHomeOf = 'owner' | { accountId: string }
+
+/** A person's Home session and the agent it belongs to. */
+export type BotHomePointer = { sessionId: string; agent: BotAgent }
 
 type HomeBot = Pick<Bot, 'chatSessionId' | 'shares'> & Partial<Pick<Bot, 'shareViewer'>>
 
@@ -44,6 +47,19 @@ export function botHome(bot: HomeBot, of: BotHomeOf): string | null {
   return usableAccountShare(bot, of.accountId)?.homeSessionId ?? null
 }
 
+/** The agent that person's Home belongs to; undefined while unrecorded (a legacy or older-host Home). */
+export function botHomeAgent(
+  bot: Pick<Bot, 'chatAgent' | 'shares'>,
+  of: BotHomeOf
+): BotAgent | undefined {
+  if (of === 'owner') {
+    return bot.chatAgent
+  }
+  const share = usableAccountShare(bot, of.accountId)
+  const home = share?.homeAgent
+  return home && home.sessionId === share.homeSessionId ? home.agent : undefined
+}
+
 /** Every Home made so far: the owner's first, then each usable account share's. */
 export function botHomes(bot: HomeBot): { of: BotHomeOf; sessionId: string; name?: string }[] {
   const owner = bot.chatSessionId ? [{ of: 'owner' as const, sessionId: bot.chatSessionId }] : []
@@ -74,15 +90,15 @@ export function botHomeRoots(
   return new Map(botHomes(bot).map((home) => [rootOf(home.sessionId), home.of]))
 }
 
-/** The saved edit naming `sessionId` as that person's Home; throws bot_not_shared when their share
- *  is gone or declined, so a Home write never brings back a removed row. */
+/** The saved edit naming `home` as that person's Home; throws bot_not_shared when their share is gone
+ *  or declined, so a Home write never brings back a removed row. */
 export function withBotHome(
   bot: HomeBot,
   of: BotHomeOf,
-  sessionId: string
-): Pick<Bot, 'chatSessionId'> | Pick<Bot, 'shares'> {
+  { sessionId, agent }: BotHomePointer
+): Pick<Bot, 'chatSessionId' | 'chatAgent'> | Pick<Bot, 'shares'> {
   if (of === 'owner') {
-    return { chatSessionId: sessionId }
+    return { chatSessionId: sessionId, chatAgent: agent }
   }
   const share = usableAccountShare(bot, of.accountId)
   if (!share) {
@@ -90,7 +106,9 @@ export function withBotHome(
   }
   return {
     shares: bot.shares?.map((entry) =>
-      entry === share ? { ...share, homeSessionId: sessionId } : entry
+      entry === share
+        ? { ...share, homeSessionId: sessionId, homeAgent: { sessionId, agent } }
+        : entry
     )
   }
 }
@@ -113,7 +131,7 @@ export function withoutBotHome(
       if (!named(share) || share.kind !== 'account') {
         return share
       }
-      const { homeSessionId: _gone, ...rest } = share
+      const { homeSessionId: _gone, homeAgent: _goneAgent, ...rest } = share
       return rest
     })
   }

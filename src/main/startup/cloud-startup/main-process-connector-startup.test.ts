@@ -133,7 +133,6 @@ vi.mock('../../ipc/shared-bot-hosts', () => ({
   })
 }))
 
-vi.mock('../../ipc/lazy-ipc-handle-group', () => ({ registerLazyIpcHandleGroup: vi.fn() }))
 vi.mock('../../agent-hooks/installation/managed-agent-hook-controls', () => ({
   removeManagedAgentHooksAsync: async () => []
 }))
@@ -177,6 +176,33 @@ vi.mock('../../macos-permissions/macos-tcc-prompt-notice', () => ({
   stopTccPromptNotice: () => {}
 }))
 vi.mock('../configure-process', () => ({ isDevParentShutdownRequested: () => false }))
+// The real core shutdown runs; these leaves own sessions, daemons, watchers and tunnels this file
+// never starts. Unmocked, will-quit cold-loads about 3,500 modules and passes the 30 s timeout in CI.
+vi.mock('../../runtime/agent-session/installation/structured-agent-session-runtime', () => ({
+  stopStructuredAgentSessionRuntime: async () => {}
+}))
+vi.mock('../quit/filesystem-watcher-quit-shutdown', () => ({
+  shutdownWatchersOnce: async () => {}
+}))
+vi.mock('../../agent-hooks/server/agent-hook-server', () => ({
+  agentHookServer: { stop: () => {} }
+}))
+vi.mock('../../ipc/ssh/ssh-shutdown-drain', () => ({ beginSshShutdown: async () => {} }))
+vi.mock('../../ipc/pty/provider/kill-all', () => ({ killAllPty: () => {} }))
+vi.mock('../../daemon/providers/lifecycle/daemon-provider-state', () => ({
+  disconnectDaemon: async () => {},
+  shutdownDaemon: async () => {}
+}))
+vi.mock('../../provider-relay/app-provider-relays', () => ({
+  beginProviderRelayQuit: () => {},
+  providerRelayDetachesSettled: async () => {}
+}))
+vi.mock('../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime', () => ({
+  shutdownPairedRuntimeBrowserClientHosts: async () => {}
+}))
+vi.mock('../../ports/paired-forwards/paired-port-forwards', () => ({
+  closeAllPairedPortForwards: async () => {}
+}))
 
 let wire: FakeConnectorCloud
 let seam: ReturnType<typeof fakeSeam>

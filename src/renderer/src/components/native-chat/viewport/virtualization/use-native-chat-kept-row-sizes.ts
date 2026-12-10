@@ -17,7 +17,6 @@ const virtualizerTranscriptKey = new WeakMap<VirtualizerHandle, string | undefin
 const checkedTranscriptKey = new WeakMap<VirtualizerHandle, string | undefined>()
 const pendingSeededKeys = new WeakMap<VirtualizerHandle, Set<VirtualItem['key']>>()
 const outgoingSwapRows = new WeakMap<VirtualizerHandle, VirtualItem[]>()
-const lastCommittedWidth = new WeakMap<VirtualizerHandle, number | undefined>()
 const lastCommittedVirtualItems = new WeakMap<VirtualizerHandle, readonly VirtualItem[]>()
 const mermaidRowSizeTrackers = new WeakMap<VirtualizerHandle, MermaidRowSizeTracker>()
 
@@ -157,20 +156,17 @@ export function useNativeChatKeptRowSizesEffects({
   kept,
   keepRows,
   transcriptKey,
-  scrollRef,
   virtualizer,
   virtualItems
 }: {
   kept: KeptRowSizes | undefined
   keepRows: (value: KeptRowSizes | undefined) => void
   transcriptKey: string | undefined
-  scrollRef: React.RefObject<HTMLDivElement | null>
   virtualizer: VirtualizerHandle
   virtualItems: readonly VirtualItem[]
 }): void {
+  // Widths come from the virtualizer's own scroll-element rect (set before this effect), never a layout read here.
   useLayoutEffect(() => {
-    const width = scrollRef.current?.clientWidth
-    lastCommittedWidth.set(virtualizer, width)
     // Run the kept-height validation once per data swap (transcriptKey), never on Activity reveal.
     if (
       checkedTranscriptKey.has(virtualizer) &&
@@ -184,11 +180,14 @@ export function useNativeChatKeptRowSizesEffects({
     }
     // Before the first paint: drop kept heights unless every kept row mounted again at the same width.
     const mounted = new Set(virtualizer.getVirtualItems().map((item) => item.key))
-    if (width !== kept.width || kept.rows.some((item) => !mounted.has(item.key))) {
+    if (
+      virtualizer.scrollRect?.width !== kept.width ||
+      kept.rows.some((item) => !mounted.has(item.key))
+    ) {
       pendingSeededKeys.delete(virtualizer)
       virtualizer.measure()
     }
-  }, [kept, scrollRef, transcriptKey, virtualizer])
+  }, [kept, transcriptKey, virtualizer])
 
   // Keep the latest committed visible range so slot swaps save only visible rows, not full measured history.
   useLayoutEffect(() => {
@@ -221,18 +220,17 @@ export function useNativeChatKeptRowSizesEffects({
 
   useLayoutEffect(
     () => () => {
+      const width = virtualizer.scrollRect?.width
       const swapped = virtualizerTranscriptKey.get(virtualizer) !== transcriptKey
       if (swapped) {
         const rows = outgoingSwapRows.get(virtualizer) ?? []
         outgoingSwapRows.delete(virtualizer)
-        keepRows(rows.length > 0 ? { width: lastCommittedWidth.get(virtualizer), rows } : undefined)
+        keepRows(rows.length > 0 ? { width, rows } : undefined)
         return
       }
       const shown = measuredRowsExcludingUnverifiedSeeds(virtualizer, virtualizer.getVirtualItems())
-      keepRows(
-        shown.length > 0 ? { width: scrollRef.current?.clientWidth, rows: shown } : undefined
-      )
+      keepRows(shown.length > 0 ? { width, rows: shown } : undefined)
     },
-    [keepRows, scrollRef, transcriptKey, virtualizer]
+    [keepRows, transcriptKey, virtualizer]
   )
 }

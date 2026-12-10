@@ -251,6 +251,7 @@ export function resize(scope: TerminalDocumentScope, cols: number, rows: number)
 // Invalidate queued init frames by generation and dispose both committed and pending-swap engines, deduping identical instances.
 export function stopTerminalInit(scope: TerminalDocumentScope) {
   scope.terminalGeneration++
+  resetWriteQueue(scope)
   for (const terminal of new Set([scope.term, scope.committedTerm])) {
     try {
       terminal?.dispose()
