@@ -40,7 +40,7 @@ function hostFrame(
 
 describe('a mirrored pane idle after a turn', () => {
   // A host's Claude pane whose turn ended between two periodic captures.
-  it('keeps a resume record of its session', () => {
+  function idleAfterTurn(): ReturnType<typeof createTestStore> {
     const store = createTestStore()
     for (const frame of [hostFrame('working', NOW - 5_000), hostFrame('done', NOW - 1_000)]) {
       const patch = buildMirroredAgentStatusPatch(
@@ -56,6 +56,11 @@ describe('a mirrored pane idle after a turn', () => {
       store.setState(patch ?? {})
     }
     expect(store.getState().agentStatusByPaneKey.get(PANE_KEY)?.state).toBe('done')
+    return store
+  }
+
+  it('keeps a resume record of its session', () => {
+    const store = idleAfterTurn()
 
     store.getState().captureAllSleepingAgentSessions('periodic')
 
@@ -66,6 +71,31 @@ describe('a mirrored pane idle after a turn', () => {
       worktreeId: WT,
       prompt: ''
     })
+  })
+
+  // The pane's shell came back: its exit retired the record, and the agent's last status is stale.
+  it('does not restore a record a witnessed exit cleared', () => {
+    const store = idleAfterTurn()
+    store.getState().captureAllSleepingAgentSessions('periodic')
+    store.getState().setPaneForegroundAgent(PANE_KEY, { agent: null, shellForeground: true })
+    store.getState().clearSleepingAgentSession(PANE_KEY)
+
+    store.getState().captureAllSleepingAgentSessions('periodic')
+    store.getState().captureAllSleepingAgentSessions('quit')
+
+    expect(store.getState().sleepingAgentSessionsByPaneKey[PANE_KEY]).toBeUndefined()
+  })
+
+  // The quit capture's record of the turn, with its text, outranks an identity-only copy.
+  it('leaves a record of the same session as it is', () => {
+    const store = idleAfterTurn()
+    store.getState().captureAllSleepingAgentSessions('quit')
+    const saved = { ...store.getState().sleepingAgentSessionsByPaneKey[PANE_KEY]!, prompt: 'kept' }
+    store.setState({ sleepingAgentSessionsByPaneKey: { [PANE_KEY]: saved } })
+
+    store.getState().captureAllSleepingAgentSessions('periodic')
+
+    expect(store.getState().sleepingAgentSessionsByPaneKey[PANE_KEY]).toBe(saved)
   })
 
   // A local pane's live path keeps or clears its record; the capture must not revive one it cleared.

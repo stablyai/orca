@@ -71,7 +71,10 @@ export function createAgentStatusRecoveryActions(
             worktreeIdOf: () => entry.worktreeId ?? findAgentPaneWorktreeId(s, entry.paneKey),
             tabOf: (worktreeId) => findTabForAgentEntry(s, worktreeId, entry),
             launchConfigOf: () => getLaunchConfigForEntry(s, entry),
-            keepsFinishedSession: isMirroredPaneKey(entry.paneKey)
+            // Why the shell check: a witnessed exit cleared the record; the agent's last status must not restore it.
+            keepsFinishedSession:
+              isMirroredPaneKey(entry.paneKey) &&
+              !s.paneForegroundAgentByPaneKey[entry.paneKey]?.shellForeground
           })
           if (record) {
             updates.set(record.paneKey, record)

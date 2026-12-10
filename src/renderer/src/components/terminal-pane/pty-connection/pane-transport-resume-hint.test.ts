@@ -25,7 +25,11 @@ const RECORD: SleepingAgentSessionRecord = {
   origin: 'live'
 }
 
-function userOpenHint(executionHostId: string): unknown {
+function userOpenHint(
+  executionHostId: string,
+  record: SleepingAgentSessionRecord = RECORD,
+  worktreeConnectionId: string | null = null
+): unknown {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub answers every member the options read; the rest are no-op functions.
   const session = paneSessionStub({
     cacheKey: PANE_KEY,
@@ -39,9 +43,9 @@ function userOpenHint(executionHostId: string): unknown {
     pane: { leafId: 'leaf-1', terminal: { options: {} } },
     paneStartup: undefined,
     shellOverride: undefined,
-    worktreeConnectionId: null,
+    worktreeConnectionId,
     executionHostId,
-    getSleepingRecordForPane: () => ({ paneKey: PANE_KEY, record: RECORD })
+    getSleepingRecordForPane: () => ({ paneKey: PANE_KEY, record })
   }) as unknown as ConnectPanePtySession
   return buildPaneTransportOptions(session).resumeHintForUserOpen?.()
 }
@@ -53,5 +57,11 @@ describe('a mirrored pane’s user-open resume hint', () => {
       providerSession: { key: 'session_id', id: 'saved-conversation' }
     })
     expect(userOpenHint('runtime:wsl%3Adebian')).toBeUndefined()
+  })
+
+  it('reads the pane’s connection', () => {
+    const record = { ...RECORD, connectionId: 'box' }
+    expect(userOpenHint('ssh:box', record, 'box')).toBeDefined()
+    expect(userOpenHint('ssh:box', record, 'other-box')).toBeUndefined()
   })
 })
