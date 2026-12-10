@@ -65,6 +65,12 @@ it('offers Interrupt & send only on a pick that goes next, counting work drawn o
   const working = { chatAgent: 'claude', agentWorking: true }
   const alone = projectQueuedMessageCards([message('m1', 0, 'codex')], [], working)
   expect(alone.map((card) => card.waitsForAgent)).toEqual([undefined])
+  // An agent that can't end just its turn gets no Interrupt & send; the card goes when it ends.
+  const noInterrupt = projectQueuedMessageCards([message('m1', 0, 'codex')], [], {
+    chatAgent: 'gemini',
+    agentWorking: true
+  })
+  expect(noInterrupt.map((card) => card.waitsForAgent)).toEqual([true])
   // An answer Orca sends goes first though it draws no card, so the pick behind it waits.
   const answer = message('a1', 0, undefined, {
     body: {

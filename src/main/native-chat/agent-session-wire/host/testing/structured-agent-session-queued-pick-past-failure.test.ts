@@ -86,10 +86,11 @@ async function queue(
   return result.value.queued.messageId
 }
 
-async function claudeChat(): Promise<QueuedMessageTestRig> {
+async function claudeChat(supportsTurnInterrupt = true): Promise<QueuedMessageTestRig> {
   rig = await createQueuedMessageTestRig({
     agent: 'claude',
     restartable: true,
+    supportsTurnInterrupt,
     hostDeps: {
       isProviderSwitchReleased: () => true,
       resolveSwitchAccountHome: async () => codexHome
@@ -179,4 +180,17 @@ it('does not interrupt for a pick that waits behind another card', async () => {
   // ast-grep-ignore: test-no-real-time-wait -- proving no interrupt happens needs a window for one to.
   await new Promise((resolve) => setTimeout(resolve, 300))
   expect(current.interruptTurn).not.toHaveBeenCalled()
+})
+
+it('hands a pick over at failure on an agent that cannot end just its turn, never interrupting', async () => {
+  const current = await claudeChat(false)
+  const working = await retryingTurn(current)
+  const pick = await queue(current, 'continue on Codex', 'codex')
+
+  expect(await current.sendNow(pick)).toMatchObject({ ok: true, value: { queued: {} } })
+  await providerTurn(working, 'completed', 'failure')
+  await eventually(() => expect(current.store.getRecord(SESSION)?.provider).toBe('codex'))
+  await eventually(() => expect(dispatched(current, 'continue on Codex')).toHaveLength(1))
+  expect(current.interruptTurn).not.toHaveBeenCalled()
+  expect(current.cancelTurn).not.toHaveBeenCalled()
 })

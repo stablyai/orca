@@ -63,8 +63,8 @@ export type QueuedMessageCard = {
   command?: true
   /** The host refuses an edit (a command, an automation's run), so no Edit is offered. */
   notEditable?: true
-  /** While the agent works, a command, or a card for another agent that is not the next to go: it
-   *  offers no send until the agent is idle. */
+  /** While the agent works, a command, or a card for another agent that is not the next to go or
+   *  whose running agent cannot end just its turn: it offers no send until the agent is idle. */
   waitsForAgent?: true
   pausedReason?: string
   returnedReason?: string | null
@@ -91,6 +91,10 @@ export function queuedMessageCardImages(
   const images = body.blocks.flatMap((block) => (block.type === 'image-ref' ? [block] : []))
   return images.length > 0 ? { images } : {}
 }
+
+/** The agents whose adapter can end just the running turn (`interruptTurn`). Elsewhere a card for
+ *  another agent can't interrupt it, so it offers no send until the turn ends. */
+const TURN_INTERRUPT_AGENTS: ReadonlySet<string> = new Set(['claude', 'codex'])
 
 type QueuedMessageCardSession = {
   queuePaused?: boolean
@@ -190,7 +194,9 @@ export function projectQueuedMessageCards(
       ...(queuedMessageEditableText(message.body) === null ? { notEditable: true as const } : {}),
       ...(message.body.command !== undefined ? { command: true as const } : {}),
       ...((message.body.command !== undefined ||
-        (targetsOtherAgent && message.messageId !== leading)) &&
+        (targetsOtherAgent &&
+          (message.messageId !== leading ||
+            !TURN_INTERRUPT_AGENTS.has(session.chatAgent ?? '')))) &&
       session.agentWorking
         ? { waitsForAgent: true as const }
         : {}),
