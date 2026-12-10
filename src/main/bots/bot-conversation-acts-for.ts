@@ -86,6 +86,20 @@ export function botHomeOfChat(
   return botHomesOfChats(sources, bot, [root]).get(root) ?? 'owner'
 }
 
+/** Whose chat a conversation is, from its durable record alone: a share that has gone away does not
+ *  make a teammate's chat the owner's. Takes any session of the chat; keyed by its /clear root. */
+export function botWorkPersonOfChat(
+  sources: BotConversationActsForSources,
+  _bot: Pick<Bot, 'shares'>,
+  sessionId: string
+): BotHomeOf {
+  const root = createChatOrcaSessionIdResolver()(sessionId)
+  const placeholder = botHomePlaceholderAccount(root)
+  return placeholder !== null
+    ? { accountId: placeholder }
+    : chatWorkPerson(readBotConversationActsFor(sources, root))
+}
+
 /** Whose Home each chat (by /clear root) falls under, in one database read: a teammate's Home row not
  *  made yet is theirs while they may have one; any other chat is the teammate whose chat it is
  *  (`chatWorkPerson`) while they may have a Home, else the owner's. */

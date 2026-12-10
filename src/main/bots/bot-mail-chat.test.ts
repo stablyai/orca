@@ -5,7 +5,7 @@ import type { BotAccountShare } from '../../shared/bots/bot-team-shares'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
-import { botHomeOfChat } from './bot-conversation-acts-for'
+import { botHomeOfChat, botWorkPersonOfChat } from './bot-conversation-acts-for'
 import { makeTestBot } from './bot.test-fixture'
 import { botShareListedBots } from './team-share/bot-share-access'
 
@@ -100,6 +100,15 @@ describe('mail for a closed or deleted chat falls back to its person’s Home', 
     installRecords()
     const bot = makeTestBot({ chatSessionId: 'owner-home', shares: [] })
     expect(botHomeOfChat(sources, bot, ALICE_SIDE)).toBe('owner')
+  })
+
+  it('a removed share no longer launders its chat: the durable work person is still the teammate', () => {
+    installRecords()
+    const bot = makeTestBot({ chatSessionId: 'owner-home', shares: [] })
+    expect(botWorkPersonOfChat(sources, bot, ALICE_SIDE)).toEqual({ accountId: 'acct-alice' })
+    expect(botWorkPersonOfChat(sources, bot, ALICE_SIDE_CLEARED)).toEqual({
+      accountId: 'acct-alice'
+    })
   })
 })
 

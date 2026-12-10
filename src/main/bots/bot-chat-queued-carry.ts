@@ -45,6 +45,14 @@ function carriedOptions(
     : undefined
 }
 
+export type QueuedCarryOutcome = {
+  /** Cards queued in the new Chat. */
+  moved: number
+  /** Cards still unsettled in the old Chat, including one an editor held; null when the carry threw. */
+  remaining: number | null
+  complete: boolean
+}
+
 /** Each card moves inside the old Chat's queue lane, so no edit, Send or delete there lands between
  *  reading it and withdrawing it, and a card someone is editing stays. It is queued in the new Chat
  *  under the same id, with its hold, before it leaves the old one: a crash between leaves a copy in
@@ -53,10 +61,11 @@ export async function carryQueuedMessages(
   host: QueuedCarryHost,
   from: string | null,
   to: string
-): Promise<void> {
+): Promise<QueuedCarryOutcome> {
   if (!from || !host.deps.store.getConversation(from)) {
-    return
+    return { moved: 0, remaining: 0, complete: true }
   }
+  let moved = 0
   try {
     const source = (await host.conversation(from)).journal.queuedMessages
     const target = (await host.conversation(to)).journal.queuedMessages
@@ -83,9 +92,23 @@ export async function carryQueuedMessages(
           ...(card.unattended !== undefined ? { unattended: card.unattended } : {})
         })
         await source.withdraw([messageId])
+        moved += 1
       })
     }
+    const remaining = (await source.list()).filter(carried).length
+    return { moved, remaining, complete: remaining === 0 }
   } catch (error) {
     console.warn('[bots] could not move queued messages to the new Chat', error)
+    return { moved, remaining: null, complete: false }
+  }
+}
+
+/** A carry that left cards behind: name the bot that moved Home so the loss can be followed. */
+export function warnCarryIncomplete(
+  outcome: QueuedCarryOutcome,
+  context: { botId: string; from: string | null; to: string }
+): void {
+  if (!outcome.complete) {
+    console.warn('[bots] queued messages left in the retired Chat', { ...context, ...outcome })
   }
 }

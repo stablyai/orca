@@ -50,6 +50,8 @@ import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-vi
 async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
   const { runtime } = context
   runtime.bots.assertEnabled()
+  // /clear roots come from the session records, which open lazily.
+  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
   const { bot, caller, callerBot } = namedOrCallerBot(params, context)
   const of = newHomeChatOf({
     scope: botShareScopeOf(context),
@@ -59,7 +61,11 @@ async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
     rootOf: createChatOrcaSessionIdResolver()
   })
   // Its old Home's queued messages move over; requests it never read are dropped.
-  const sessionId = await runtimeBotChats(runtime).reset(bot.id, of)
+  const sessionId = await runtimeBotChats(runtime).reset(
+    bot.id,
+    of,
+    of === 'owner' && callerBot?.id === bot.id ? (caller ?? null) : null
+  )
   return { sessionId }
 }
 

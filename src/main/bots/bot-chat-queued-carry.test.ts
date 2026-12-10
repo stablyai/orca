@@ -20,6 +20,7 @@ import { replyEventsOf } from '../connector-cloud/connector-reply-outbox'
 import { outcomeSentence } from '../connector-cloud/connector-reply-outcome-sentence'
 import { botChatSessions } from './bot-chat-session'
 import { withBotHome } from '../../shared/bots/bot-home-of'
+import { carryQueuedMessages } from './bot-chat-queued-carry'
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { NO_STRUCTURED_AGENTS } from '../native-chat/agent-session-wire/providers/testing/structured-agent-session-adapter-router.test-fixture'
 import type { StructuredAgentRegistry } from '../native-chat/agent-session-wire/providers/structured-agent-registry'
@@ -155,7 +156,7 @@ describe('replacing a chat carries its unsent queued messages', () => {
       deliveryMode: 'steer'
     })
     await queuedMessages.insert({ messageId: 'editing', body: message('editing') })
-    return { chats }
+    return { chats, attach }
   }
 
   async function queuedTexts(sessionId: string) {
@@ -190,6 +191,30 @@ describe('replacing a chat carries its unsent queued messages', () => {
     expect(bodies[2].blocks).toContainEqual(IMAGE)
     // Orchestration mail stays with the old chat's mailbox; a card being edited stays with its editor.
     expect((await queuedTexts(HOST_TEST_SESSION)).map(textOf)).toEqual(['mail', 'editing'])
+  })
+
+  it('refuses a reset from a chat that is not the owner Home', async () => {
+    const { chats } = await setup()
+    await expect(chats.reset('bot-1', 'owner', randomUUID())).rejects.toThrow(
+      'Only the bot’s own Home Chat can start a new Home Chat.'
+    )
+  })
+
+  it('reports the cards a carry could not move, and does not count a withdrawn one', async () => {
+    const { attach } = await setup()
+    const target = randomUUID()
+    await attach(target)
+    const { queuedMessages } = (await rig!.host.conversation(HOST_TEST_SESSION)).journal
+    const editing = await queuedMessages.get('editing')
+    await queuedMessages.editLeases.acquire(
+      { callerKey: 'phone', editId: 'edit-1' },
+      { messageId: 'editing', fingerprint: editing!.fingerprint }
+    )
+    expect(await carryQueuedMessages(rig!.host, HOST_TEST_SESSION, target)).toEqual({
+      moved: 5,
+      remaining: 1,
+      complete: false
+    })
   })
 
   it('tells a queued direct message it stopped instead of moving it', async () => {

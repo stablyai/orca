@@ -17,7 +17,10 @@ import {
   formatOrcaSessionAddress,
   isOrcaSessionId
 } from '../../../../shared/agent-session/identity/orca-session-address'
-import { createCanonicalOrcaSessionResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
+import {
+  createCanonicalOrcaSessionResolver,
+  createChatOrcaSessionIdResolver
+} from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import {
   clearedInto,
@@ -46,6 +49,7 @@ export {
 import { refuseUndeliverableSessionRecipientWith } from './orchestration/messaging/session-recipient'
 import { namedOrCallerBot } from './bots-caller-bot'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
+import { BOT_CHAT_PROMOTE_METHOD } from './bots-chat-promote-method'
 import { defineMethod, InvalidArgumentError, notShared } from '../core'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import {
@@ -145,6 +149,7 @@ const BOT_CHATS_OPEN_METHOD = defineMethod({
 
 export const BOT_CHATS_METHODS = [
   BOT_CHATS_METHOD,
+  BOT_CHAT_PROMOTE_METHOD,
   BOT_CHATS_UNSEEN_METHOD,
   BOT_CHATS_SEEN_METHOD,
   BOT_CHATS_OPEN_METHOD
@@ -276,8 +281,8 @@ export function listBotChatsWith(
   backgroundRuns: BotBackgroundRuns
 ): BotChatRow[] {
   // A /clear keeps the conversation's address at its root, so each lineage is listed once, by that.
-  const root = createCanonicalOrcaSessionResolver(store)
-  const rootOf = (id: string | null) => (id && isOrcaSessionId(id) ? root(id) : null)
+  const resolveRoot = createChatOrcaSessionIdResolver(store)
+  const rootOf = (id: string | null) => (id ? resolveRoot(id) : null)
   const self = rootOf(callerSessionId)
   const rootOfChat = (id: string) => rootOf(id) ?? id
   const homes = botHomeRoots(bot, rootOfChat)

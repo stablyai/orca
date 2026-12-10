@@ -34,6 +34,7 @@ import { agentSubmissionNeverHandedOver } from '../../../../../../shared/agent-s
 import type { AgentJournalSubmission } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { redactFailure } from '../../../../orchestration/workers/turn-stops/worker-turn-stop-wording'
 import { failureNamingHostCap } from './turn-host-cap-refusal'
+import { botChatMailMatchesRoot } from '../../../../../bots/bot-chat-mail-root'
 
 const ACTIVE_DISPATCH = new Set(['pending', 'dispatched'])
 
@@ -308,15 +309,16 @@ async function continuesAfterUsageLimit(sessionId: string): Promise<boolean> {
 export async function dropUnreadBotRequests(
   runtime: OrcaRuntimeService,
   botId: string,
-  why: 'paused' | 'deleted' | 'new-chat' | 'chat-deleted',
+  why: 'paused' | 'deleted' | 'new-chat' | 'moved-home' | 'chat-deleted',
   /** Only those mailed to this conversation (the Chat a new one replaced, or a deleted chat). */
   onlyTo?: string
 ): Promise<void> {
   try {
     const db = runtime.getOrchestrationDb()
+    // Mail is addressed to the conversation's /clear root; the stored id may be a successor.
     const unread = db
       .listUnreadBotRequests(botId)
-      .filter(({ message }) => !onlyTo || message.to_handle.endsWith(onlyTo))
+      .filter(({ message }) => !onlyTo || botChatMailMatchesRoot(message.to_handle, onlyTo))
     // A question is dropped as a take: the reconciler tells its asker, and retries an asker it
     // can't verify yet. One being handed to the chat now is taken unread; a handover that still
     // reaches the chat reads it, and a later answer still lands.
