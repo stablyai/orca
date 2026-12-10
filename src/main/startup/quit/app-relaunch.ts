@@ -33,13 +33,15 @@ export function scheduleAppRelaunchExit(
   store: Pick<Store, 'flushPendingOrThrowAsync'>,
   beforeExit: () => void
 ): void {
+  // Before the timer: a failure rejects the renderer's call before cloud services are fenced.
+  try {
+    relaunchApp('renderer-request')
+  } catch (error) {
+    const cause = error instanceof Error ? error.name : typeof error
+    recordDurableCrashBreadcrumb('app_relaunch_failed', { reason: 'renderer-request' }, cause)
+    throw error
+  }
   setTimeout(async () => {
-    try {
-      relaunchApp('renderer-request')
-    } catch (error) {
-      console.warn('[app] Could not schedule relaunch:', error)
-      return
-    }
     await runBeforeRelaunchCleanup(beforeExit)
     // The relay can accept settings writes between the preflight save and the committed fence.
     await runBeforeRelaunchCleanup(() =>
