@@ -74,12 +74,7 @@ export function normalizeProxyBypassRules(value: unknown): string {
   if (typeof value !== 'string') {
     return ''
   }
-  return value
-    .slice(0, PROXY_BYPASS_RULES_MAX_LENGTH)
-    .split(/[;,\n]/)
-    .map((rule) => rule.trim())
-    .filter(Boolean)
-    .join(';')
+  return proxyBypassRuleEntries(value.slice(0, PROXY_BYPASS_RULES_MAX_LENGTH)).join(';')
 }
 
 // curl and Chromium treat a scheme-less proxy env value (`host:port`) as an HTTP proxy.
@@ -150,7 +145,21 @@ export function buildConfiguredProxyEnv(
 }
 
 /** Loopback stays direct even though Chromium never lists its implicit bypass in Settings. */
-export const LOOPBACK_NO_PROXY_ENTRIES = ['localhost', '127.0.0.1', '127.0.0.0/8', '::1'] as const
+export const LOOPBACK_NO_PROXY_ENTRIES = [
+  'localhost',
+  '127.0.0.1',
+  '127.0.0.0/8',
+  '::1',
+  '::ffff:127.0.0.0/104'
+] as const
+
+/** Split bypass rules without the Settings field's length cap, for inherited environment lists. */
+export function proxyBypassRuleEntries(value: string | null | undefined): string[] {
+  return (value ?? '')
+    .split(/[;,\n]/)
+    .map((rule) => rule.trim())
+    .filter(Boolean)
+}
 
 /** A bypass rule NO_PROXY cannot express exactly: an empty per-URL proxy applies it to Git instead. */
 export type ChromiumBypassExactTarget = {
@@ -179,7 +188,7 @@ function parseChromiumBypassRules(rules: string | null | undefined): ParsedChrom
     const withoutScheme = scheme ? rule.slice(scheme.length + 3) : rule
     if (/^\[?[0-9a-f:.]+\]?\/\d{1,3}$/i.test(withoutScheme)) {
       if (!scheme) {
-        parsed.push({ kind: 'no-proxy', entry: withoutScheme })
+        parsed.push({ kind: 'no-proxy', entry: withoutScheme.replace(/^\[([^\]]+)\]/, '$1') })
       }
       continue
     }

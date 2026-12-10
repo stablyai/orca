@@ -125,8 +125,8 @@ describe('withSettingsProxyEnv', () => {
       PATH: '/usr/bin',
       HTTPS_PROXY: SETTINGS_PROXY,
       https_proxy: SETTINGS_PROXY,
-      NO_PROXY: 'corp.internal,localhost,10.0.0.0/8,127.0.0.1,127.0.0.0/8,::1',
-      no_proxy: 'corp.internal,localhost,10.0.0.0/8,127.0.0.1,127.0.0.0/8,::1'
+      NO_PROXY: 'corp.internal,localhost,10.0.0.0/8,127.0.0.1,127.0.0.0/8,::1,::ffff:127.0.0.0/104',
+      no_proxy: 'corp.internal,localhost,10.0.0.0/8,127.0.0.1,127.0.0.0/8,::1,::ffff:127.0.0.0/104'
     })
   })
 
@@ -147,8 +147,8 @@ describe('withSettingsProxyEnv', () => {
 
     expect(env).toMatchObject({
       HTTPS_PROXY: SETTINGS_PROXY,
-      NO_PROXY: 'corp.internal,localhost,127.0.0.1,127.0.0.0/8,::1',
-      no_proxy: 'corp.internal,localhost,127.0.0.1,127.0.0.0/8,::1'
+      NO_PROXY: 'corp.internal,localhost,127.0.0.1,127.0.0.0/8,::1,::ffff:127.0.0.0/104',
+      no_proxy: 'corp.internal,localhost,127.0.0.1,127.0.0.0/8,::1,::ffff:127.0.0.0/104'
     })
   })
 
@@ -176,7 +176,7 @@ describe('withSettingsProxyEnv', () => {
 
     expect(env).toMatchObject({
       HTTPS_PROXY: SETTINGS_PROXY,
-      NO_PROXY: 'corp.internal,localhost,127.0.0.1,127.0.0.0/8,::1'
+      NO_PROXY: 'corp.internal,localhost,127.0.0.1,127.0.0.0/8,::1,::ffff:127.0.0.0/104'
     })
     expect(env && 'Https_Proxy' in env).toBe(false)
     expect(env && 'No_Proxy' in env).toBe(false)
@@ -188,7 +188,7 @@ describe('withSettingsProxyEnv', () => {
       httpProxyBypassRules: '*.internal'
     }))
     expect(withSettingsProxyEnv({ PATH: '/usr/bin' })).toMatchObject({
-      NO_PROXY: '.internal,localhost,127.0.0.1,127.0.0.0/8,::1'
+      NO_PROXY: '.internal,localhost,127.0.0.1,127.0.0.0/8,::1,::ffff:127.0.0.0/104'
     })
 
     expect(withSettingsProxyEnv({ PATH: '/usr/bin', NO_PROXY: '*' })).toMatchObject({
@@ -203,7 +203,7 @@ describe('withSettingsProxyEnv', () => {
     }))
 
     expect(withSettingsProxyEnv({ PATH: '/usr/bin' })).toMatchObject({
-      NO_PROXY: 'corp.example,localhost,127.0.0.1,127.0.0.0/8,::1'
+      NO_PROXY: 'corp.example,localhost,127.0.0.1,127.0.0.0/8,::1,::ffff:127.0.0.0/104'
     })
   })
 
@@ -216,7 +216,20 @@ describe('withSettingsProxyEnv', () => {
     const env = withSettingsProxyEnv({ NO_PROXY: 'public.example', no_proxy: 'corp.internal' })
 
     expect(env).toMatchObject({
-      NO_PROXY: 'public.example,corp.internal,localhost,127.0.0.1,127.0.0.0/8,::1'
+      NO_PROXY:
+        'public.example,corp.internal,localhost,127.0.0.1,127.0.0.0/8,::1,::ffff:127.0.0.0/104'
     })
+  })
+
+  it('keeps inherited bypass entries beyond the Settings field limit', () => {
+    setNetworkProxySettingsSource(() => ({
+      httpProxyUrl: SETTINGS_PROXY,
+      httpProxyBypassRules: ''
+    }))
+    const inherited = `${'a.example,'.repeat(410)}corp.internal`
+
+    const env = withSettingsProxyEnv({ NO_PROXY: inherited })
+
+    expect(env?.NO_PROXY).toContain('corp.internal')
   })
 })
