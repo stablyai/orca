@@ -1,5 +1,5 @@
-// Apply binding-only changes directly to pane trees and resolve focus like full builds; fall back when direct binding cannot reproduce a build.
-// Every tab is compared, not only those the frame rebound: a pane's own binding write can run ahead of the frames, and a build replaces it.
+// Apply pane-tree and binding-only changes directly to known terminal tabs, resolving focus and normalization like full builds; fall back when direct patching cannot reproduce a build.
+// Every tab is compared, not only those the frame changed: a pane's own binding write can run ahead of the frames, and a build replaces it.
 
 import {
   isPendingPaneStartStatus,
@@ -7,12 +7,38 @@ import {
 } from '../../../components/terminal-pane/layout/ownership/terminal-layout-active-leaf'
 import type { AppState } from '@/store/types'
 import { recordDraft } from '@/store/record-transitions/keyed-record-transitions'
-import { layoutContainsLeafId } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import { shownLiveTitle } from '@/store/workspace-layout/frames/frame-slice-live-titles'
+import { frameTabTitleChange, type FrameTitleChanges } from './frame-title-changes'
+import type { HeldDrawnTabs } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
+import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
+import { isTerminalLeafId } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT } from '../../../../../shared/terminal/replay/terminal-scrollback-limits'
+import { isUtf8ByteLengthWithinLimit } from '../../../../../shared/text/utf8-byte-limits'
+import type {
+  TerminalLayoutSnapshot,
+  TerminalTab
+} from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { collectLayoutLeafIdsInOrder } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { saveTerminalLayout } from '../../../../../shared/workspace-layout/persistence/workspace-layout-save-tabs'
+import { pickStoredFields } from '../../../../../shared/workspace-layout/persistence/stored-record-fields'
+import type { PaneScrollback } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
+import type { LayoutLeaf } from '../../../../../shared/workspace-layout/workspace-layout-model'
+import { drawnTerminalTabLayout } from '@/store/terminals/hydration/workspace-terminal-layout-plan'
+import type { TerminalTabTitleUpdate } from '@/store/terminals/tabs/presentation/terminal-tab-title-batch'
+import type {
+  PublishedPane,
+  PublishedTab,
+  PublishedWorkspaceLayout
+} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { isDrawnTabHeld } from '../intents/layout-owner-drawn-tab-holds'
 import { isTabPaneTreeHeld } from '../intents/layout-owner-pane-tree-holds'
 
 type TerminalLayouts = AppState['terminalLayoutsByTabId']
+
+type FrameBindingsHolds = {
+  keepsTerminalLayout: (tabId: string) => boolean
+  held: Pick<HeldDrawnTabs, 'isTabHeld'>
+}
 
 function sharesATerminal(layout: PublishedWorkspaceLayout): boolean {
   let seen: Set<string> | null = null
@@ -37,56 +63,91 @@ function sharesATerminal(layout: PublishedWorkspaceLayout): boolean {
   return false
 }
 
-/** Keep held tabs and return original layouts on no-op. Return null for missing/different pane trees or duplicate terminal bindings that require restore to release one. */
-export function terminalLayoutsWithFrameBindings(
-  layouts: TerminalLayouts,
-  workspace: string,
-  frame: PublishedWorkspaceLayout
-): TerminalLayouts | null {
-  if (sharesATerminal(frame)) {
+/** One tab through a build's own per-tab steps (saveTerminalLayout, drawnTerminalTabLayout). Null
+ *  where the store alone cannot give the build's inputs: last grids, scrollback a build would
+ *  re-read, leaves normalization would re-mint, or buffers over the session limit. */
+function projectTabTerminalLayout(
+  tab: PublishedTab,
+  current: TerminalLayoutSnapshot,
+  row: TerminalTab
+): TerminalLayoutSnapshot | null {
+  const terminal = tab.terminal
+  if (!terminal?.root || !current.root || current.lastGridsByLeafId) {
     return null
   }
-  const next = recordDraft(layouts)
-  for (const tab of frame.tabs) {
-    const panes = tab.terminal?.panes
-    if (
-      !panes ||
-      isTabPaneTreeHeld(tab.entityId) ||
-      isDrawnTabHeld(workspace, tab.id) ||
-      isDrawnTabHeld(workspace, tab.entityId)
-    ) {
-      continue
-    }
-    const current = layouts[tab.entityId]
-    if (!current?.root) {
+  const rootMatches = current.root === terminal.root || sameJson(current.root, terminal.root)
+  const hasScrollback = Boolean(current.buffersByLeafId || current.scrollbackRefsByLeafId)
+  if (hasScrollback && (!rootMatches || row.ptyId !== null)) {
+    return null
+  }
+  const leafIds = collectLayoutLeafIdsInOrder(terminal.root)
+  if (leafIds.length === 0) {
+    return null
+  }
+  const leafIdSet = new Set<string>()
+  for (const leafId of leafIds) {
+    if (leafIdSet.has(leafId) || !isTerminalLeafId(leafId)) {
       return null
     }
-    const bound = current.ptyIdsByLeafId ?? {}
+    leafIdSet.add(leafId)
+  }
+  if (current.buffersByLeafId) {
+    const bufferEntries = Object.entries(current.buffersByLeafId)
+    if (
+      bufferEntries.length === 0 ||
+      bufferEntries.some(
+        ([leafId, buffer]) =>
+          !leafIdSet.has(leafId) ||
+          !isUtf8ByteLengthWithinLimit(buffer, TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT)
+      )
+    ) {
+      return null
+    }
+  }
+  if (current.scrollbackRefsByLeafId) {
+    const refKeys = Object.keys(current.scrollbackRefsByLeafId)
+    if (refKeys.length === 0 || refKeys.some((leafId) => !leafIdSet.has(leafId))) {
+      return null
+    }
+  }
+
+  const paneByLeafId = new Map<string, PublishedPane>()
+  let pendingLeafIds: Set<string> | undefined
+  for (const pane of terminal.panes) {
+    paneByLeafId.set(pane.leafId, pane)
+    if (isPendingPaneStartStatus(pane.status)) {
+      pendingLeafIds ??= new Set()
+      pendingLeafIds.add(pane.leafId)
+    }
+  }
+  const isLeafPending = pendingLeafIds ? (leafId: string) => pendingLeafIds.has(leafId) : undefined
+
+  // Skip untouched tabs without allocating a snapshot or running full normalization.
+  if (
+    rootMatches &&
+    !hasScrollback &&
+    current.chatLeafId === terminal.chatLeafId &&
+    !current.titlesByLeafId &&
+    current.ptyIdsByLeafId !== undefined
+  ) {
+    const bound = current.ptyIdsByLeafId
     let expectedBoundCount = 0
-    // A layout whose last binding cleared has no map; the full build writes an empty one.
-    let bindingsMatch = current.ptyIdsByLeafId !== undefined
-    let pendingLeafIds: Set<string> | undefined
-    for (const pane of panes) {
-      if (!layoutContainsLeafId(current.root, pane.leafId)) {
-        return null
+    let matches = true
+    for (const leafId of leafIds) {
+      const pane = paneByLeafId.get(leafId)
+      if (pane?.title !== undefined) {
+        matches = false
+        break
       }
-      if (pane.ptyId) {
+      if (pane?.ptyId !== undefined) {
         expectedBoundCount += 1
       }
-      if (bound[pane.leafId] !== pane.ptyId) {
-        bindingsMatch = false
-      }
-      if (isPendingPaneStartStatus(pane.status)) {
-        pendingLeafIds ??= new Set()
-        pendingLeafIds.add(pane.leafId)
+      if (bound[leafId] !== pane?.ptyId) {
+        matches = false
+        break
       }
     }
-    const isLeafPending = pendingLeafIds
-      ? (leafId: string) => pendingLeafIds.has(leafId)
-      : undefined
-    const boundKeys = Object.keys(bound)
-    const exactBindings = bindingsMatch && boundKeys.length === expectedBoundCount
-    if (exactBindings) {
+    if (matches && Object.keys(bound).length === expectedBoundCount) {
       const activeLeafId = resolvePtyBoundActiveLeafId({
         root: current.root,
         activeLeafId: current.activeLeafId,
@@ -95,32 +156,106 @@ export function terminalLayoutsWithFrameBindings(
       })
       if (
         activeLeafId === current.activeLeafId &&
-        (!current.expandedLeafId || layoutContainsLeafId(current.root, current.expandedLeafId))
+        (current.expandedLeafId === null ||
+          (current.expandedLeafId !== undefined && leafIdSet.has(current.expandedLeafId)))
       ) {
-        continue
+        return current
       }
     }
-    const leafIds = new Set(panes.map((pane) => pane.leafId))
-    if (
-      boundKeys.some((leafId) => !leafIds.has(leafId)) ||
-      (current.expandedLeafId && !leafIds.has(current.expandedLeafId))
-    ) {
-      return null
-    }
-    const ptyIdsByLeafId = exactBindings
-      ? current.ptyIdsByLeafId!
-      : Object.fromEntries(panes.flatMap((pane) => (pane.ptyId ? [[pane.leafId, pane.ptyId]] : [])))
-    const activeLeafId = resolvePtyBoundActiveLeafId({
-      root: current.root,
-      activeLeafId: current.activeLeafId,
-      ptyIdsByLeafId,
-      isLeafPending
-    })
-    // Selection changes with no bindings drop empty ptyIdsByLeafId during normalization; let a build handle it.
-    if (activeLeafId !== current.activeLeafId && expectedBoundCount === 0) {
-      return null
-    }
-    next.set(tab.entityId, { ...current, ptyIdsByLeafId, activeLeafId })
   }
+
+  const leaves: Record<string, LayoutLeaf> = {}
+  for (const pane of terminal.panes) {
+    leaves[pane.leafId] = pickStoredFields(pane, ['ptyId', 'title'])
+  }
+  const scrollback: Record<string, PaneScrollback> = {}
+  for (const leafId of leafIds) {
+    const buffer = current.buffersByLeafId?.[leafId]
+    const scrollbackRef = current.scrollbackRefsByLeafId?.[leafId]
+    if (buffer !== undefined || scrollbackRef !== undefined) {
+      scrollback[leafId] = {
+        ...(buffer !== undefined ? { buffer } : {}),
+        ...(scrollbackRef !== undefined ? { scrollbackRef } : {})
+      }
+    }
+  }
+  const saved = saveTerminalLayout(
+    { entityId: tab.entityId, panes: terminal },
+    { leaves, facts: { scrollback }, view: { panes: { [tab.entityId]: current } } }
+  )
+  const { drawn } = drawnTerminalTabLayout(
+    saved,
+    (focused) => {
+      const liveTitle = shownLiveTitle(tab, focused)
+      return liveTitle !== undefined ? { ...row, title: liveTitle } : row
+    },
+    isLeafPending
+  )
+  return sameJson(current, drawn) ? current : drawn
+}
+
+/** Keep held tabs and return original layouts on no-op. Return null when a tab cannot be projected
+ *  directly, or loses the live title it showed, and so requires a workspace build. A tab whose
+ *  frames title any pane shows its focused pane's: closing or unbinding the focused pane moves it. */
+export function terminalLayoutsWithFrameBindings(
+  state: Pick<AppState, 'tabsByWorktree'>,
+  layouts: TerminalLayouts,
+  workspace: string,
+  frame: PublishedWorkspaceLayout,
+  holds?: FrameBindingsHolds,
+  titles?: FrameTitleChanges
+): TerminalLayouts | null {
+  if (sharesATerminal(frame)) {
+    return null
+  }
+  const rows = state.tabsByWorktree[workspace]
+  const rowById = rows ? new Map(rows.map((row) => [row.id, row])) : null
+  const seenEntityIds = new Set<string>()
+  const next = recordDraft(layouts)
+  const titleUpdates: TerminalTabTitleUpdate[] = []
+  const dropped: PublishedTab[] = []
+  for (const tab of frame.tabs) {
+    if (!tab.terminal) {
+      continue
+    }
+    if (seenEntityIds.has(tab.entityId)) {
+      return null
+    }
+    seenEntityIds.add(tab.entityId)
+    const current = layouts[tab.entityId]
+    let drawn = current
+    const isDrawnHeld = holds
+      ? holds.held.isTabHeld(workspace, tab.id) || holds.held.isTabHeld(workspace, tab.entityId)
+      : isDrawnTabHeld(workspace, tab.id) || isDrawnTabHeld(workspace, tab.entityId)
+    const keepsLayout = holds
+      ? holds.keepsTerminalLayout(tab.entityId)
+      : isTabPaneTreeHeld(tab.entityId)
+    if (!isDrawnHeld && !(keepsLayout && tab.entityId in layouts)) {
+      const row = rowById?.get(tab.entityId)
+      if (!current || !row) {
+        return null
+      }
+      const projected = projectTabTerminalLayout(tab, current, row)
+      if (!projected) {
+        return null
+      }
+      if (projected !== current) {
+        next.set(tab.entityId, projected)
+      }
+      drawn = projected
+    }
+    const row = rowById?.get(tab.entityId)
+    const change = titles && row ? frameTabTitleChange(titles, tab, row, drawn?.activeLeafId) : null
+    if (change === 'dropped') {
+      dropped.push(tab)
+    } else if (change) {
+      titleUpdates.push(change)
+    }
+  }
+  if (dropped.length > 0) {
+    titles?.dropped.push(...dropped)
+    return null
+  }
+  titles?.updates.push(...titleUpdates)
   return next.finish()
 }

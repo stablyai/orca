@@ -120,8 +120,12 @@ function byLeaf<T>(
 
 /** A focused or expanded pane that no longer exists falls back as today's writer does. */
 export function saveTerminalLayout(
-  tab: LayoutTerminalTab,
-  scope: Pick<WorkspaceSaveScope, 'leaves' | 'facts' | 'view'>
+  tab: Pick<LayoutTerminalTab, 'entityId' | 'panes'>,
+  scope: {
+    leaves: WorkspaceSaveScope['leaves']
+    facts: Pick<LayoutContentFacts, 'scrollback'>
+    view: Pick<DesktopLayoutView, 'panes'>
+  }
 ): TerminalLayoutSnapshot {
   const { panes } = tab
   const { leaves, facts } = scope

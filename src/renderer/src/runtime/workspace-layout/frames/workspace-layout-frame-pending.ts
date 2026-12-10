@@ -1,30 +1,16 @@
-// Accumulate per-record changes until flush. Bindings/live titles apply alone; other records require a workspace build.
+// Accumulate per-record changes until flush. Pane trees, bindings and live titles patch in place; other records rebuild.
 
-import type { TerminalTabTitleUpdate } from '@/store/terminals/tabs/presentation/terminal-tab-title-batch'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
-import { liveTitleUpdates } from './workspace-layout-frame-changes'
-import {
-  sameJson,
-  sameJsonExcluding
-} from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type {
   WorkspaceLayoutChangeFrame,
   WorkspaceLayoutRecordsFrame
 } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
-import type {
-  PublishedTab,
-  PublishedWorkspaceLayout
-} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import type {
-  PublishedPaneTree,
-  WorkspaceLayoutRecordChange
-} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-records'
+import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { WorkspaceLayoutRecordChange } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-records'
 import { verifyRendererUnshownTracking } from '../testing/renderer-layout-cache-oracle-harness'
 
 export type PendingWorkspaceChanges = {
   rebuild: boolean
-  /** Terminal entity id → the tab as the store last showed it, for tabs whose live titles changed. */
-  titled: Map<string, PublishedTab>
 }
 
 export function pendingWorkspaceChanges(
@@ -33,28 +19,10 @@ export function pendingWorkspaceChanges(
 ): PendingWorkspaceChanges {
   let changes = pending.get(key)
   if (!changes) {
-    changes = { rebuild: false, titled: new Map() }
+    changes = { rebuild: false }
     pending.set(key, changes)
   }
   return changes
-}
-
-const LIVE_PANE_FIELDS = new Set(['liveTitle', 'ptyId', 'ptyGeneration'])
-
-/** Whether two pane trees match outside their panes' live titles and bindings. */
-function sameUnboundPaneTree(
-  a: Pick<PublishedPaneTree, 'root' | 'chatLeafId' | 'panes'>,
-  b: Pick<PublishedPaneTree, 'root' | 'chatLeafId' | 'panes'>
-): boolean {
-  if (a === b) {
-    return true
-  }
-  return (
-    a.chatLeafId === b.chatLeafId &&
-    a.panes.length === b.panes.length &&
-    sameJson(a.root, b.root) &&
-    a.panes.every((pane, index) => sameJsonExcluding(pane, b.panes[index], LIVE_PANE_FIELDS))
-  )
 }
 
 function holdsLeaf(layouts: readonly PublishedWorkspaceLayout[], leafId: string): boolean {
@@ -84,10 +52,8 @@ function notePendingRecordChange(
   }
   for (const tree of change.paneTrees?.set ?? []) {
     const shown = before.tabs.find((tab) => tab.id === tree.tabId)
-    if (!shown?.terminal || !sameUnboundPaneTree(shown.terminal, tree)) {
+    if (!shown?.terminal || !tree.root) {
       pending.rebuild = true
-    } else if (!pending.titled.has(shown.entityId)) {
-      pending.titled.set(shown.entityId, shown)
     }
   }
   for (const leafId of [
@@ -208,23 +174,20 @@ export type ClassifiedFlushWorkspaces = {
   fullBuilt: string[]
   workspaceBuilt: string[]
   rebound: string[]
-  titleUpdates: TerminalTabTitleUpdate[]
 }
 
-/** Partition flush candidates into full builds, workspace rebuilds, rebinds, and live title updates. */
+/** Partition flush candidates into full builds, workspace rebuilds and in-place rebinds. */
 export function classifyFlushWorkspaces(
   cache: WorkspaceLayoutCache,
   shown: Set<string>,
   unshown: Set<string>,
   pending: Map<string, PendingWorkspaceChanges>,
-  drawn: (key: string) => boolean,
-  activeLeafIdOf: (tabId: string) => string | null | undefined
+  drawn: (key: string) => boolean
 ): ClassifiedFlushWorkspaces {
   const changed: string[] = []
   const fullBuilt: string[] = []
   const workspaceBuilt: string[] = []
   const rebound: string[] = []
-  const titleUpdates: TerminalTabTitleUpdate[] = []
   for (const key of collectFlushCandidates(cache, shown, unshown, pending)) {
     const layout = Object.hasOwn(cache, key) ? cache[key] : undefined
     if (!layout) {
@@ -250,13 +213,12 @@ export function classifyFlushWorkspaces(
     } else if (changes?.rebuild) {
       workspaceBuilt.push(key)
     } else if (changes) {
-      titleUpdates.push(...liveTitleUpdates(changes.titled, layout, activeLeafIdOf))
-      // Reconcile pane bindings and activeLeafId on title-only flushes too: a pane's local bind can beat main's frame.
+      // Reconcile pane trees, bindings, focus and live titles in place without a workspace build.
       rebound.push(key)
     }
   }
   pending.clear()
-  return { changed, fullBuilt, workspaceBuilt, rebound, titleUpdates }
+  return { changed, fullBuilt, workspaceBuilt, rebound }
 }
 
 export function markWorkspacesShown(

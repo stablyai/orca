@@ -113,7 +113,7 @@
 1 src/renderer/src/store/slices/worktrees/listing/worktree-purge-ids.ts
 1 src/renderer/src/store/slices/worktrees/teardown/purge-stale-runtime-host-state.ts
 1 src/renderer/src/store/slices/worktrees/teardown/worktree-purge-doomed-ids.ts
-2 src/renderer/src/store/terminals/hydration/workspace-terminal-active-tabs.ts
+1 src/renderer/src/store/terminals/hydration/workspace-terminal-active-tabs.ts
 1 src/renderer/src/store/terminals/hydration/workspace-terminal-hydration-patch.ts
 1 src/renderer/src/store/terminals/hydration/workspace-terminal-hydration.ts
 1 src/renderer/src/store/terminals/hydration/workspace-terminal-layout-plan.ts

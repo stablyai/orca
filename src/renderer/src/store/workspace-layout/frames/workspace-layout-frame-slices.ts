@@ -29,6 +29,12 @@ import { restoreActiveTabIdByWorktree } from '../../terminals/hydration/workspac
 import { buildWorkspaceTerminalLayoutPlan } from '../../terminals/hydration/workspace-terminal-layout-plan'
 import { buildWorkspaceTerminalRowPlan } from '../../terminals/hydration/workspace-terminal-row-plan'
 import { withFrameBrowserHydration } from './frame-browser-hydration'
+import {
+  focusRetitles,
+  liveTitlesByTabId,
+  withLiveTitles,
+  type FocusOf
+} from './frame-slice-live-titles'
 import type { AppState } from '../../types'
 import type { WorkspaceLayoutCache } from '../workspace-layout-cache'
 
@@ -64,41 +70,6 @@ const NOTHING_CARRIED: CarriedSessionFields = {
   unplacedSleepingRecords: {},
   unplacedIncarnations: {},
   unplacedClosedTabs: {}
-}
-
-/** A terminal's title is the live title of the pane this view focuses, when main reports one. */
-export function shownLiveTitle(
-  tab: PublishedTab,
-  focusedLeafId: string | null | undefined
-): string | undefined {
-  const panes = tab.terminal?.panes ?? []
-  return (panes.find((pane) => pane.leafId === focusedLeafId) ?? panes[0])?.liveTitle
-}
-
-/** Terminal entity id → the live title main reports for the pane this view focuses. */
-function liveTitlesByTabId(
-  layouts: WorkspaceLayoutCache,
-  view: DesktopLayoutView
-): Map<string, string> {
-  const titles = new Map<string, string>()
-  for (const tab of Object.values(layouts).flatMap((layout) => layout.tabs)) {
-    const liveTitle = shownLiveTitle(tab, view.panes[tab.entityId]?.activeLeafId)
-    if (liveTitle !== undefined) {
-      titles.set(tab.entityId, liveTitle)
-    }
-  }
-  return titles
-}
-
-function withLiveTitles(
-  facts: LayoutContentFacts,
-  liveTitles: ReadonlyMap<string, string>
-): LayoutContentFacts {
-  const terminalRows = { ...facts.terminalRows }
-  for (const [tabId, title] of liveTitles) {
-    terminalRows[tabId] = { ...terminalRows[tabId], title }
-  }
-  return { ...facts, terminalRows }
 }
 
 /** Each tab-bar entry names the host its frame names, which the frame alone knows per tab. */
@@ -235,12 +206,25 @@ function withFrameEditorDrafts(
   return { ...view, editorDrafts }
 }
 
-export function buildLayoutFrameSlices({
-  layouts,
-  facts,
-  view
-}: LayoutFrameSliceInput): LayoutFrameSlices {
-  const liveTitles = liveTitlesByTabId(layouts, view)
+/** A tab shows the live title of the pane its drawn layout focuses. Focus resolves after titles
+ *  (closing or unbinding the focused pane moves it), so a moved focus that shows another title
+ *  builds once more with it. */
+export function buildLayoutFrameSlices(input: LayoutFrameSliceInput): LayoutFrameSlices {
+  const viewFocus: FocusOf = (tabId) => input.view.panes[tabId]?.activeLeafId
+  const slices = buildLayoutFrameSlicesTitledBy(input, viewFocus)
+  const layouts = slices.terminalLayoutsByTabId
+  const drawnFocus: FocusOf = (tabId) =>
+    Object.hasOwn(layouts, tabId) ? layouts[tabId]!.activeLeafId : viewFocus(tabId)
+  return focusRetitles(input.layouts, viewFocus, drawnFocus)
+    ? buildLayoutFrameSlicesTitledBy(input, drawnFocus)
+    : slices
+}
+
+function buildLayoutFrameSlicesTitledBy(
+  { layouts, facts, view }: LayoutFrameSliceInput,
+  focusOf: FocusOf
+): LayoutFrameSlices {
+  const liveTitles = liveTitlesByTabId(layouts, focusOf)
   const saved = saveWorkspaceLayout(
     {
       layout: workspaceLayoutModelFromPublished(LOCAL_EXECUTION_HOST_ID, layouts),
