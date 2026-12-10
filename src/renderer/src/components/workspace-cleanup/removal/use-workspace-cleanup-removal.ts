@@ -41,9 +41,11 @@ export type { WorkspaceCleanupRemovalController } from './workspace-cleanup-remo
 
 export function useWorkspaceCleanupRemoval({
   onDeselect,
+  onBatchComplete,
   closeModal
 }: {
   onDeselect: (removedIdentities: readonly string[]) => void
+  onBatchComplete?: () => void
   closeModal: () => void
 }): WorkspaceCleanupRemovalController {
   const removeCandidates = useAppStore((s) => s.removeWorkspaceCleanupCandidates)
@@ -65,19 +67,16 @@ export function useWorkspaceCleanupRemoval({
   const removalInFlightRef = useRef(false)
   // Browse keeps attempt ownership after Done dismisses the run summary.
   const browseAttempts = useRef<WorkspaceCleanupRowAttempts>(new Map())
-
   const resetRowFailures = useCallback(() => setRowFailures({}), [])
-
   const agentStopGate = useWorkspaceCleanupAgentStopGate()
   const clearAgentStopRequest = agentStopGate.clear
 
   const resetForReopen = useCallback(() => {
     clearAgentStopRequest()
-    if (removalInFlightRef.current) {
-      return
+    if (!removalInFlightRef.current) {
+      setConfirming(false)
+      setRowFailures({})
     }
-    setConfirming(false)
-    setRowFailures({})
   }, [clearAgentStopRequest])
 
   const clearQueuedDeleteState = useCallback(
@@ -270,6 +269,9 @@ export function useWorkspaceCleanupRemoval({
           runReporter.onResult(result)
           settle()
           reportBrowseResult(result)
+          if (mountedRef.current && result.failures.length === 0) {
+            onBatchComplete?.()
+          }
         },
         onLateResult: (result) => {
           runReporter.onLateResult(result)
@@ -283,13 +285,10 @@ export function useWorkspaceCleanupRemoval({
   }
 
   const agentStopRequest = agentStopGate.request
-  const confirmStopAgents = (candidates?: ConfirmationCandidates): void => {
-    if (agentStopRequest?.unverifiedCandidate) {
-      confirmUnverifiedRemoval(agentStopRequest.unverifiedCandidate)
-    } else {
-      confirmRemove(candidates)
-    }
-  }
+  const confirmStopAgents = (candidates?: ConfirmationCandidates): void =>
+    agentStopRequest?.unverifiedCandidate
+      ? confirmUnverifiedRemoval(agentStopRequest.unverifiedCandidate)
+      : confirmRemove(candidates)
 
   return {
     confirming,

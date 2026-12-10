@@ -37,7 +37,12 @@
       "usageSignInLabel": "Desconectado"
     },
     "usage": {
-      "percentLeft": "{{value}}% restante"
+      "percentLeft": "{{value}}% restante",
+      "balance": "Saldo",
+      "balanceBreakdown": "Recarregado: {{toppedUp}} · Concedido: {{granted}}",
+      "currencyBalance": "Saldo ({{currency}})",
+      "insufficientBalance": "Saldo insuficiente para chamadas de API",
+      "noBalanceReported": "Saldo não informado"
     },
     "hostSignIn": {
       "errors": {
@@ -1969,7 +1974,16 @@
       "label": "Diagrama Mermaid"
     },
     "native-chat": {
+      "slashCommandDescriptions": {
+        "newChat": "Iniciar um novo chat",
+        "compactContext": "Compactar o contexto da conversa",
+        "mcpManage": "Gerenciar servidores MCP",
+        "model": "Escolher o modelo",
+        "effort": "Escolher o esforço de raciocínio",
+        "planSwitch": "Mudar para o modo Plan"
+      },
       "composer": {
+        "clearDescription": "Limpar contexto da conversa",
         "planMode": "Plano",
         "exitPlanMode": "Sair do modo de planejamento",
         "pastedTextLabel": "Texto colado",
@@ -3566,6 +3580,10 @@
       "accountSwitchInProgress": "A configuração de {{agent}} está sendo alterada neste host. Tente novamente quando terminar.",
       "agentCommandNotRunnable": "O Comando de {{agent}} em Configurações → Agentes deve ser o caminho ou nome de um programa que o Orca possa encontrar, sem argumentos nem variáveis. Altere-o ou redefina-o.",
       "agentCommandFailed": "O Comando do {{agent}} em Configurações → Agentes não iniciou o {{agent}}: {{detail}}. Altere ou redefina o comando.",
+      "antigravityAccountTypeUnsupported": "O Antigravity não oferece suporte ao tipo de conta selecionado. Atualize o Antigravity ou altere o tipo de conta em Configurações.",
+      "antigravityCloudProjectMissing": "O Google Agent Platform precisa de um projeto do Google Cloud. Execute `gcloud config set project <id>` ou informe um projeto em Configurações.",
+      "antigravityApiKeyUnreadable": "Não é possível ler neste computador a chave de API do Gemini salva para o Antigravity. Salve-a novamente em Configurações → Contas → Antigravity.",
+      "antigravityApiKeyMissing": "Não há uma chave de API do Gemini salva para o Antigravity e GEMINI_API_KEY não está definida. Adicione uma chave em Configurações → Contas → Antigravity.",
       "agentCommandNotSignedIn": "Entre na conta de {{agent}} com `{{loginCommand}}` no computador que executa este chat.",
       "agentNotSignedIn": "Entre na conta de {{agent}}.",
       "agentStarting": "O agente ainda está iniciando.",
@@ -6625,14 +6643,11 @@
       "heading": "Conectar um serviço",
       "connect": "Conectar {{service}}"
     },
-    "workspaces": {
-      "show": "Mostrar os espaços de trabalho de {{name}}",
-      "hide": "Ocultar os espaços de trabalho de {{name}}"
-    },
     "groups": {
       "manageMembers": "Gerenciar membros",
       "newGroup": "Novo grupo",
       "cancel": "Cancelar",
+      "back": "Voltar",
       "group": "Grupo",
       "groupActions": "Ações do grupo",
       "pendingRequests": "Solicitações pendentes",
@@ -7720,7 +7735,7 @@
       "toolClaudePrepareFailed": "Não foi possível preparar {{name}} no Claude Code. Verifique a configuração da ferramenta.",
       "toolNameTaken": "Este bot já tem uma ferramenta chamada {{name}}.",
       "toolNameTakenByAgent": "Seu {{agent}} já tem uma ferramenta chamada {{name}}, que este bot também recebe. Escolha outro nome com --name.",
-      "toolNameTakenByCodexStdio": "Seu Codex já tem uma ferramenta local chamada {{name}}, então {{name}} deste bot não pode ser executada. Renomeie a ferramenta deste bot.",
+      "toolNameTakenByCodexStdio": "O Codex já tem uma ferramenta chamada {{name}}. Renomeie a ferramenta {{name}} deste bot.",
       "toolNotUpdated": "A ferramenta não foi atualizada.",
       "toolSignInAddressIncomplete": "Cole o endereço completo em que a página de login terminou.",
       "toolSignInAddressWrong": "Esse não é o endereço em que este login termina. Comece de novo com Conectar, faça login e cole o endereço que o navegador mostra.",

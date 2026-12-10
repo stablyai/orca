@@ -16,12 +16,15 @@ import { agentSessionRecordFixture } from '../../native-chat/testing/agent-sessi
 import { fetchInactiveClaudeAccountUsage } from '../../rate-limits/providers/claude/claude-managed-account-usage'
 import { fetchCodexRateLimits } from '../../rate-limits/providers/codex/codex-fetcher'
 import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
+import { dismissAutomaticAccountSwitchCuts } from '../../../shared/settings/host-owned-settings'
+import { automaticSwitchOutMarker, automaticSwitchStopMarker } from './automatic-switch-onward'
 import {
   automaticSwitchCutIdentity,
   MANAGED_ACCOUNT_LANES,
   switchAccountAfterLimit,
   type AutomaticAccountSwitchCut
 } from './automatic-account-switch'
+import { HostAccountMutationQueue } from './host-account-mutation-queue'
 
 vi.mock('../../rate-limits/providers/grok/grok-auth', () => ({
   readGrokAuthSession: () => ({ status: 'missing' })
@@ -459,6 +462,149 @@ it('does not cache a Claude stale-token check reading so a later switch within 3
     }
     expect(await runSwitch('turn-2', NOW + 60_000)).toMatchObject({ movedTo: 'idle@example.test' })
     expect(fetchInactiveClaudeAccountUsage).toHaveBeenCalledTimes(1)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('hops onward on a signed-out continue (A->B->C), stops with :stop when C fails, and respects manual floor', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-onward-switch-'))
+  try {
+    const fixture = makeCodexFixture(root, ['a', 'b', 'c'])
+    let settings = fixture.settings
+    const rateLimits = makeRateLimits(fixture.accounts, 'a')
+    vi.mocked(fetchCodexRateLimits).mockResolvedValue({
+      provider: 'codex',
+      status: 'ok',
+      error: null,
+      updatedAt: NOW,
+      session: null,
+      weekly: null,
+      buckets: [
+        {
+          id: 'primary',
+          name: 'Primary',
+          usedPercent: 10,
+          resetsAt: NOW + HOUR,
+          windowMinutes: 300,
+          resetDescription: ''
+        }
+      ]
+    })
+    const mutationQueue = new HostAccountMutationQueue('codex', {
+      getSettings: () => settings,
+      updateSettings: (patch) => {
+        settings = { ...settings, ...patch }
+      }
+    })
+    const markSignedOut = (accountId: string, signedOutAt: number) =>
+      mutationQueue.person(async () => {
+        settings = {
+          ...settings,
+          codexManagedAccounts: settings.codexManagedAccounts.map((a) =>
+            a.id === accountId ? { ...a, signedOutAt } : a
+          )
+        }
+      })
+    const runSwitch = (cut: AutomaticAccountSwitchCut, now: number) =>
+      switchAccountAfterLimit(
+        {
+          provider: 'codex',
+          cuts: [cut],
+          isCurrent: () => true,
+          commitAtCut: async (_cut, run) => run()
+        },
+        {
+          lane: MANAGED_ACCOUNT_LANES.codex,
+          settings: () => settings,
+          saveState: (patch) => {
+            settings = { ...settings, ...patch }
+          },
+          rateLimits,
+          markSignedOut,
+          launchEnv: () => ({}),
+          launchHome: async () => {
+            const active = settings.codexManagedAccounts.find(
+              (a) => a.id === settings.activeCodexManagedAccountId
+            )!
+            return { variable: 'CODEX_HOME', path: active.managedHomePath }
+          },
+          transcript: async () => fixture.transcriptPath,
+          canPrepare: mutationQueue.idle,
+          select: async (id, beforeCommit) => {
+            beforeCommit(() => true)
+            settings = {
+              ...settings,
+              activeCodexManagedAccountId: id,
+              activeCodexManagedAccountIdsByRuntime: { host: id, wsl: {} }
+            }
+            return { activeAccountId: id }
+          },
+          now: () => now
+        }
+      )
+
+    const cutA = makeCut(fixture.accounts[0].managedHomePath, 'turn-1', NOW)
+    const cutId = automaticSwitchCutIdentity(cutA.id, cutA.cut)
+    expect(await runSwitch(cutA, NOW)).toMatchObject({ movedTo: 'b@example.test' })
+    expect(settings.activeCodexManagedAccountId).toBe('b')
+
+    // B fails sign-in on continue -> marks B signedOutAt (no cooldown for B), saves :out:b, moves to C.
+    const onwardB: AutomaticAccountSwitchCut = {
+      ...cutA,
+      home: { variable: 'CODEX_HOME', path: fixture.accounts[1].managedHomePath },
+      launchedAccountId: 'b',
+      onward: { accountId: 'b', signedOutAt: NOW + 1_000 }
+    }
+    expect(await runSwitch(onwardB, NOW + 2_000)).toMatchObject({
+      movedFrom: 'b@example.test',
+      movedTo: 'c@example.test',
+      hop: 1
+    })
+    expect(settings.activeCodexManagedAccountId).toBe('c')
+    expect(settings.codexManagedAccounts.find((a) => a.id === 'b')?.signedOutAt).toBe(NOW + 1_000)
+    expect(settings.accountCooldowns?.codex?.b).toBeUndefined()
+    expect(settings.automaticAccountSwitchHandledCuts?.codex).toContain(
+      automaticSwitchOutMarker(cutId, 'b')
+    )
+
+    // C also fails sign-in -> marks C signedOutAt, saves :stop, returns stop reason, no further switch.
+    const onwardC: AutomaticAccountSwitchCut = {
+      ...cutA,
+      home: { variable: 'CODEX_HOME', path: fixture.accounts[2].managedHomePath },
+      launchedAccountId: 'c',
+      onward: { accountId: 'c', signedOutAt: NOW + 3_000 }
+    }
+    expect(await runSwitch(onwardC, NOW + 4_000)).toMatchObject({
+      reasons: [{ onwardFrom: 'c@example.test', hop: 2 }]
+    })
+    expect(settings.codexManagedAccounts.find((a) => a.id === 'c')?.signedOutAt).toBe(NOW + 3_000)
+    expect(settings.automaticAccountSwitchHandledCuts?.codex).toContain(
+      automaticSwitchStopMarker(cutId)
+    )
+    expect(await runSwitch(onwardC, NOW + 5_000)).toBeUndefined()
+
+    // Manual pick (floor moves past turnEndedAt) prevents any onward hop.
+    const cutManual = makeCut(fixture.accounts[0].managedHomePath, 'turn-manual', NOW + 10_000)
+    const manualId = automaticSwitchCutIdentity(cutManual.id, cutManual.cut)
+    settings = {
+      ...settings,
+      activeCodexManagedAccountId: 'b',
+      activeCodexManagedAccountIdsByRuntime: { host: 'b', wsl: {} },
+      codexManagedAccounts: fixture.accounts,
+      automaticAccountSwitchHandledCuts: { codex: [manualId] },
+      ...dismissAutomaticAccountSwitchCuts(settings, ['codex'], NOW + 20_000)
+    }
+    expect(
+      await runSwitch(
+        {
+          ...cutManual,
+          launchedAccountId: 'b',
+          onward: { accountId: 'b', signedOutAt: NOW + 15_000 }
+        },
+        NOW + 25_000
+      )
+    ).toBeUndefined()
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

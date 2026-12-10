@@ -233,6 +233,16 @@ export async function removeWorkspaceCleanupCandidates(
       )
       return {
         workspaceCleanupLoading: false,
+        workspaceCleanupScanSettledAt: null,
+        workspaceCleanupScanFleetSignature: null,
+        workspaceCleanupGitAttempted: state.workspaceCleanupGitAttempted
+          ? {
+              ...state.workspaceCleanupGitAttempted,
+              identities: state.workspaceCleanupGitAttempted.identities.filter(
+                (identity) => !removedIdentities.has(identity)
+              )
+            }
+          : null,
         workspaceCleanupScan:
           state.workspaceCleanupScan && remainingCandidates
             ? { ...state.workspaceCleanupScan, candidates: remainingCandidates }

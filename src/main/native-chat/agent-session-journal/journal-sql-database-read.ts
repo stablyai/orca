@@ -86,7 +86,16 @@ function read(
     case 'connector-replies':
       return {
         kind: 'connector-replies',
-        rows: readJournalConnectorReplies(db, operation.sessionId)
+        rows: readJournalConnectorReplies(
+          db,
+          operation.sessionId,
+          operation.keys !== undefined || operation.unfilledOnly
+            ? {
+                ...(operation.keys === undefined ? {} : { keys: operation.keys }),
+                ...(operation.unfilledOnly ? { unfilledOnly: true as const } : {})
+              }
+            : undefined
+        )
       }
     case 'connector-reply-unsent':
       return {
