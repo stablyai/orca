@@ -4,7 +4,7 @@ import * as TooltipPrimitive from 'radix-ui/tooltip'
 
 import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/class-names'
-import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
+import { isKeyboardOrVirtualFocus, lastPressWasTouch } from '@/lib/keyboard/keyboard-input-modality'
 import { PortalContainerContext, usePortalContainer } from './portal-container-context'
 
 function TooltipProvider({
@@ -76,13 +76,19 @@ function TooltipTrigger({
       onClick={(event) => {
         onClick?.(event)
         // Why: a disabled control's tooltip says why; pressing it must not cancel or hide that.
-        if (event?.currentTarget?.getAttribute('aria-disabled') === 'true') {
+        // Touch taps have no hover tooltip and may use onSelect to reveal an inline description.
+        if (
+          !lastPressWasTouch() &&
+          event?.currentTarget?.getAttribute('aria-disabled') === 'true'
+        ) {
           event.preventDefault()
         }
       }}
       onPointerDown={(event) => {
         onPointerDown?.(event)
         if (
+          event?.pointerType !== 'touch' &&
+          !lastPressWasTouch() &&
           event?.currentTarget?.getAttribute('aria-disabled') === 'true' &&
           Boolean(instanceRef?.current.open)
         ) {
@@ -177,6 +183,7 @@ function TooltipContent({
             const trigger = instanceRef?.current.trigger
             const target = event?.detail?.originalEvent?.target ?? event?.target
             if (
+              !lastPressWasTouch() &&
               trigger &&
               target instanceof Node &&
               trigger.contains(target) &&

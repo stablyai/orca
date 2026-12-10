@@ -2,9 +2,17 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger
+} from './dropdown-menu'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './tooltip'
 
 afterEach(() => {
+  fireEvent(window, new PointerEvent('pointerdown', { pointerType: 'mouse' }))
   cleanup()
   vi.useRealTimers()
 })
@@ -224,5 +232,57 @@ describe('TooltipTrigger aria-disabled click behavior', () => {
     fireEvent(triggerB, outsideBPointerDown)
     expect(outsideBPointerDown.defaultPrevented).toBe(false)
     expect(triggerA.dataset.state).toBe('closed')
+  })
+
+  it('does not block DropdownMenuRadioItem onSelect when a disabled row is tapped by touch', async () => {
+    const onSelect = vi.fn((event: Event) => {
+      event.preventDefault()
+    })
+
+    render(
+      <TooltipProvider delayDuration={600}>
+        <DropdownMenu>
+          <DropdownMenuTrigger>Open menu</DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuRadioGroup value="">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <DropdownMenuRadioItem value="disabled" aria-disabled="true" onSelect={onSelect}>
+                    Disabled row
+                  </DropdownMenuRadioItem>
+                </TooltipTrigger>
+                <TooltipContent>Disabled reason</TooltipContent>
+              </Tooltip>
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </TooltipProvider>
+    )
+
+    // Hybrid device: open menu with mouse, then tap the disabled row with touch.
+    const menuTrigger = screen.getByRole('button', { name: 'Open menu' })
+    fireEvent(
+      menuTrigger,
+      new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'mouse' })
+    )
+    const item = await screen.findByRole('menuitemradio', { name: 'Disabled row' })
+
+    const touchDown = new PointerEvent('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+      pointerType: 'touch'
+    })
+    fireEvent(item, touchDown)
+    expect(touchDown.defaultPrevented).toBe(false)
+
+    fireEvent(
+      item,
+      new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerType: 'touch' })
+    )
+    const tapClick = new MouseEvent('click', { bubbles: true, cancelable: true })
+    fireEvent(item, tapClick)
+
+    expect(tapClick.defaultPrevented).toBe(false)
+    expect(onSelect).toHaveBeenCalledTimes(1)
   })
 })
