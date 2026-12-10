@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest'
+import type { SessionUpdate } from '../generated/acp-protocol.generated'
+import { AcpSteerReadPoint } from './acp-steer-read-point'
+
+const text = (value: string): SessionUpdate => ({
+  sessionUpdate: 'agent_message_chunk',
+  content: { type: 'text', text: value }
+})
+const thought = (value: string): SessionUpdate => ({
+  sessionUpdate: 'agent_thought_chunk',
+  content: { type: 'text', text: value }
+})
+const usage: SessionUpdate = { sessionUpdate: 'usage_update', used: 1_000, size: 1_048_576 }
+const call = (toolCallId: string): SessionUpdate => ({
+  sessionUpdate: 'tool_call',
+  toolCallId,
+  title: 'Run ls',
+  status: 'in_progress'
+})
+const done = (toolCallId: string): SessionUpdate => ({
+  sessionUpdate: 'tool_call_update',
+  toolCallId,
+  status: 'completed'
+})
+
+/** One prompt whose steer chain promotes `groups` groups, each read at a tool call of its own,
+ *  while one background call keeps running throughout. Thoughts, not text: a steer sent right
+ *  after text is read at once and never waits for a call. */
+function promote(groups: number): AcpSteerReadPoint {
+  const point = new AcpSteerReadPoint()
+  point.promptStarted()
+  point.observe(thought('Starting.'))
+  point.observe(call('background'))
+  for (let group = 0; group < groups; group++) {
+    point.observe(thought('Working.'))
+    point.observe(usage)
+    point.steerSent(true)
+    expect(point.observe(call(`call-${group}`))).toBe(true)
+    point.observe(done(`call-${group}`))
+    point.cleared()
+  }
+  return point
+}
+
+describe('the tool calls a read point remembers', () => {
+  it('stay the calls still running, however many groups a prompt promotes', () => {
+    expect(promote(20).runningCalls).toBe(1)
+    expect(promote(200).runningCalls).toBe(1)
+  })
+
+  it('a late completion of a call from an earlier prompt is not the next step', () => {
+    const point = new AcpSteerReadPoint()
+    point.promptStarted()
+    point.observe(call('old'))
+    point.observe(done('old'))
+    point.promptStarted()
+    point.observe(thought('Reading.'))
+    point.observe(usage)
+    point.steerSent(true)
+    expect(point.observe(done('old'))).toBe(false)
+    expect(point.reached).toBe(false)
+    expect(point.observe(text('Answer.'))).toBe(true)
+  })
+})

@@ -19,9 +19,13 @@ export class AcpSteerReadPoint {
   private replyOpen = false
   /** Assistant text not yet followed by a release; a steer sent right after it is read at once. */
   private text = false
+  /** A step with output ended, and no text or thought has streamed since: whatever its tool calls
+   *  do, a steer sent now is read at the next output. */
+  private quiet = false
   /** The last step's running calls; an older one still running is background work. */
   private readonly calls = new Set<string>()
-  /** Every tool call seen since the prompt began: a later update of one is not new output. */
+  /** This prompt's tool calls still running: a later update of one is not new output. Bounded by
+   *  the calls running at once, across every group a steer chain promotes. */
   private readonly seen = new Set<string>()
   /** 'held': the step in progress may predate the steers; 'anchored': the next output reads them. */
   private point: 'none' | 'held' | 'anchored' | 'reached' = 'none'
@@ -35,9 +39,15 @@ export class AcpSteerReadPoint {
     this.output = false
     this.replyOpen = false
     this.text = false
+    this.quiet = false
     this.calls.clear()
     this.seen.clear()
     this.point = 'none'
+  }
+
+  /** Tool calls running, for tests that bound it. */
+  get runningCalls(): number {
+    return this.seen.size
   }
 
   /** No steer waits any longer: released, refused, settled by a Stop, or ended. */
@@ -51,7 +61,8 @@ export class AcpSteerReadPoint {
    *  of the running prompt end its turn. */
   steerSent(first: boolean): void {
     if (first || this.point === 'none') {
-      this.point = !this.replyOpen && this.text ? 'reached' : this.generating ? 'held' : 'anchored'
+      const midStep = this.generating && !this.quiet
+      this.point = !this.replyOpen && this.text ? 'reached' : midStep ? 'held' : 'anchored'
     }
   }
 
@@ -66,6 +77,7 @@ export class AcpSteerReadPoint {
         this.output = false
         this.generating = false
         this.replyOpen = false
+        this.quiet = true
         this.calls.clear()
         if (this.point === 'held') {
           this.point = 'anchored'
@@ -84,6 +96,7 @@ export class AcpSteerReadPoint {
     }
     const released = this.outputSeen()
     this.generating = this.generating || streams
+    this.quiet = this.quiet && !streams
     this.text = this.text || kind === 'agent_message_chunk'
     return released
   }
@@ -106,7 +119,9 @@ export class AcpSteerReadPoint {
     const id = update.toolCallId
     const starts = update.sessionUpdate === 'tool_call'
     const unseen = !this.seen.has(id)
-    if (update.status === 'completed' || update.status === 'failed') {
+    const done = update.status === 'completed' || update.status === 'failed'
+    this.seen[done ? 'delete' : 'add'](id)
+    if (done) {
       // With its last call done, the agent starts its next step.
       if ((this.calls.delete(id) || starts) && this.calls.size === 0) {
         this.generating = true
@@ -117,16 +132,15 @@ export class AcpSteerReadPoint {
         // A step's calls follow its end, even one whose usage came before any output.
         this.point = 'anchored'
         this.generating = false
-        this.seen.add(id)
         this.replyOpen = true
         return false
       }
       this.generating = false
     }
-    if (!unseen) {
+    // A known call's update, or the late end of one no longer running, is no new step.
+    if (!unseen || (done && !starts)) {
       return false
     }
-    this.seen.add(id)
     return this.outputSeen()
   }
 

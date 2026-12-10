@@ -143,6 +143,18 @@ async function openAntigravityChat(options: { stopGraceMs?: number } = {}) {
       sessionId: SESSION,
       update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }
     })
+  const toolCall = async (toolCallId: string) => {
+    agent.notify('session/update', {
+      sessionId: SESSION,
+      update: { sessionUpdate: 'tool_call', toolCallId, title: 'Run ls', status: 'pending' }
+    })
+    await vi.waitFor(async () => {
+      const history = await rig.host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
+      expect(history.ok && history.page.items.some(({ body }) => body.kind === 'tool-call')).toBe(
+        true
+      )
+    })
+  }
   const endReply = () =>
     agent.notify('session/update', {
       sessionId: SESSION,
@@ -218,7 +230,7 @@ async function openAntigravityChat(options: { stopGraceMs?: number } = {}) {
     expect(answer).toMatchObject({ ok: true })
   }
   /** The chat's text as a client draws it from the saved journal, with unread steers marked and
-   *  steers a Stop cut off. */
+   *  steers a Stop cut off. Rows with no text, such as a tool call's, are left out. */
   const drawn = async () => {
     const history = await rig.host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
     if (!history.ok) {
@@ -229,12 +241,14 @@ async function openAntigravityChat(options: { stopGraceMs?: number } = {}) {
       ({ role }) => role === 'user' || role === 'assistant'
     )
     const { drawOrder } = nativeChatTurnMembership(messages, { items, submissions })
-    return nativeChatRowsInDrawOrder(messages, drawOrder).map(
-      ({ blocks, unreadSteer, notAnswered }) =>
-        blocks.map((block) => (block.type === 'text' ? block.text : '')).join('') +
-        (unreadSteer ? ' (unread)' : '') +
-        (notAnswered ? ` (not answered: ${notAnswered})` : '')
-    )
+    return nativeChatRowsInDrawOrder(messages, drawOrder)
+      .map(
+        ({ blocks, unreadSteer, notAnswered }) =>
+          blocks.map((block) => (block.type === 'text' ? block.text : '')).join('') +
+          (unreadSteer ? ' (unread)' : '') +
+          (notAnswered ? ` (not answered: ${notAnswered})` : '')
+      )
+      .filter((text) => text !== '')
   }
   return {
     rig,
@@ -243,6 +257,7 @@ async function openAntigravityChat(options: { stopGraceMs?: number } = {}) {
     first,
     request,
     say,
+    toolCall,
     endReply,
     finish,
     mail,
@@ -310,11 +325,11 @@ describe('ACP concurrent session/prompt steering', () => {
         'First reply.'
       ])
     )
-    // The marker rides the acceptance the host saved, not the client's view.
-    expect(await chat.rig.submission(sent.id)).toMatchObject({
-      dispatchState: 'accepted',
-      notAnswered: 'stop'
-    })
+    // The marker rides the acceptance the host saved. A send while the agent replies is held as a
+    // card and handed over under a new submission id, linked to the draft it was sent as.
+    expect(await chat.submissions(sent.id)).toMatchObject([
+      { dispatchState: 'accepted', notAnswered: 'stop' }
+    ])
   })
 
   it('reads a waiting message at a permission card for a tool call not shown before', async () => {
@@ -336,6 +351,27 @@ describe('ACP concurrent session/prompt steering', () => {
     await vi.waitFor(async () => expect(await chat.drawn()).toEqual(read))
     chat.agent.reply(second, { stopReason: 'end_turn' })
     await vi.waitFor(async () => expect(await chat.drawn()).toEqual(read))
+  })
+
+  it('keeps a message unread while a card for a tool call shown before it waits, until stopped', async () => {
+    const chat = await openAntigravityChat()
+    await chat.toolCall('call-1')
+    await chat.rig.send('Second.').result
+    const second = await chat.request(PROMPT, 1)
+    chat.agent.reply(chat.first, { stopReason: 'end_turn' })
+
+    // The card is for a call the agent showed before the message, so it is no new step.
+    const stopped = chat.ask(1)
+    await chat.pendingCard()
+    expect(await chat.drawn()).toEqual(['Keep working.', 'Second. (unread)'])
+    const stop = chat.rig.stop()
+    expect(await stopped).toMatchObject({ result: { outcome: { outcome: 'cancelled' } } })
+    await chat.request(CANCEL)
+    chat.agent.reply(second, { stopReason: 'cancelled' })
+    expect(await stop).toMatchObject({ ok: true })
+    await vi.waitFor(async () =>
+      expect(await chat.drawn()).toEqual(['Keep working.', 'Second. (not answered: stop)'])
+    )
   })
 
   it('injects Antigravity orchestration mail via concurrent session/prompt without cancel, a second mail at once', async () => {

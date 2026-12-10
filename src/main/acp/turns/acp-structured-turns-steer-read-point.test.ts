@@ -75,6 +75,25 @@ describe('cards that show agy reading waiting messages', () => {
   })
 })
 
+describe('a message sent after a step whose tool calls all finished', () => {
+  it('is read at the next output, not after another step', async () => {
+    const h = await createAgyHarness()
+    h.send('m1', 'first question')
+    await tick()
+    h.reply('Reading.')
+    h.usage()
+    h.toolCall('call-1')
+    h.toolDone('call-1')
+    await tick()
+    h.send('m2', 'follow-up')
+    await tick()
+    expect(h.turns.heldSends).toContain('m2')
+    h.reply('Answer to m2.')
+    await tick()
+    expect(h.turns.heldSends).not.toContain('m2')
+  })
+})
+
 describe('frames that never release waiting messages', () => {
   it('a late chunk of a message from a turn that already ended', async () => {
     const h = await createAgyHarness()

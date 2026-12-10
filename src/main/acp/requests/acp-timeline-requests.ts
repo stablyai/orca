@@ -55,7 +55,12 @@ export function acpPermissionPresentation(
   }
 }
 
-const requestSessionSchema = lazyZodSchema(() => z.object({ sessionId: z.string() }))
+const requestSessionSchema = lazyZodSchema(() =>
+  z.object({
+    sessionId: z.string(),
+    _meta: z.looseObject({ isReplay: z.boolean().optional() }).nullish().catch(undefined)
+  })
+)
 const UNADVERTISED_CLIENT_METHOD = /^(?:fs|terminal)\//
 const requestToolSchema = lazyZodSchema(() =>
   z.object({
@@ -75,6 +80,10 @@ export function acpSteerReadRequest(
 ): AcpSteerReadRequest | null {
   const session = requestSessionSchema.safeParse(params)
   if (!presentation || !session.success || session.data.sessionId !== options.sessionId) {
+    return null
+  }
+  // A replayed card is history, as the notification path treats it.
+  if (session.data._meta?.isReplay === true) {
     return null
   }
   const tool = requestToolSchema.safeParse(params)

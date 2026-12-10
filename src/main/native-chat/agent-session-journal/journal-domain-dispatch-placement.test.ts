@@ -179,7 +179,7 @@ describe('a steer a Stop cut off before the agent read it', () => {
     expect(savedRewindKeys([saved!]).omitted.size).toBe(0)
   })
 
-  it('stays in a fork, which leaves out only what rewind leaves out; the line is not carried', () => {
+  it('is not one of the messages a rewind or fork leaves out', () => {
     const chat = journal()
     chat.send('m1')
     chat.openTurn('t1', 'm1')
