@@ -1,4 +1,6 @@
 import { win32 as pathWin32 } from 'node:path'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { unwrapAgentCommandSlice } from '../../../../shared/agent-launch/startup/agent-command-setup-prefix'
 import {
   quoteStartupArg,
   tokenizeStartupCommand
@@ -7,6 +9,7 @@ import {
   POWERSHELL_TYPOGRAPHIC_SINGLE_QUOTES,
   quotePowerShellLiteral
 } from '../../../../shared/shell/launch/powershell-native-argument'
+import { isPowerShellEscapedArgvAgent } from '../../../../shared/shell/launch/agents/powershell-argv-agent-escaping'
 import { stripSubmitTerminator } from '../../../../shared/shell/launch/startup-command-staging'
 import { CMD_EXE_COMMAND_LINE_MAX_CHARS, resolveWindowsShellLaunchArgs } from './shell-args'
 import type { WindowsShellWslContext } from './shell-args'
@@ -64,6 +67,49 @@ export function convertPowerShellStartupCommandToCmd(command: string): string | 
   return converted.length > CMD_EXE_COMMAND_LINE_MAX_CHARS ? null : converted
 }
 
+/** Route an Orca-built argv agent's args through `__OrcaEscapeNativeArgs` at the call site, so Windows PowerShell 5.1
+ * keeps embedded quotes (#61481). Nothing global is defined; without the function (constrained language) the plain
+ * call runs. Null for lines that are not a plain literal argv call, which keep their typed form. */
+export function escapePowerShellAgentLaunchArgs(command: string, agent: TuiAgent): string | null {
+  if (!isPowerShellEscapedArgvAgent(agent) || /[\r\n]/.test(stripSubmitTerminator(command))) {
+    return null
+  }
+  const { start, end } = unwrapAgentCommandSlice(command, 'powershell')
+  const invocation = command.slice(start, end)
+  const callOperator = /^&\s+/.exec(invocation)?.[0] ?? ''
+  const line = invocation.slice(callOperator.length)
+  const tokenized = tokenizeStartupCommand(line, 'powershell')
+  // A program without arguments has nothing to escape.
+  if (!tokenized.ok || tokenized.tokens.length < 2) {
+    return null
+  }
+  const literals: string[] = []
+  for (const [index, token] of tokenized.tokens.entries()) {
+    const span = tokenized.spans[index]
+    const raw = line.slice(span.start, span.end)
+    const literal = quotePowerShellLiteral(token)
+    // Each token is re-quoted as a string, so only plain words and literals Orca itself quotes may be rebuilt exactly.
+    const rebuildable =
+      (raw === token && POWERSHELL_PLAIN_WORD.test(raw) && raw !== '--%') ||
+      (raw === literal && (index > 0 || callOperator !== ''))
+    if (span.divergesFromShell || !rebuildable) {
+      return null
+    }
+    literals.push(literal)
+  }
+  const [program, ...args] = literals
+  const lookup = `Get-Command ${program} -TotalCount 1`
+  // Why `else` keeps the typed call: a user's function with named parameters binds `-i 'x'` only as typed, and a
+  // splatted array passes `-i` positionally. Only a real executable is escaped, so a user's alias or function,
+  // a .ps1 and Orca's own wrappers get the line as typed. `$?` and `$LASTEXITCODE` still report the agent's exit.
+  const escaped =
+    `if ((${lookup} -ErrorAction Ignore).CommandType -eq 'Application' -and (Test-Path Function:__OrcaEscapeNativeArgs)) ` +
+    `{ $OrcaAgentArgs = @(${args.join(', ')}); ` +
+    `$OrcaAgentArgs = @(__OrcaEscapeNativeArgs (${lookup}).Source $OrcaAgentArgs); & ${program} @OrcaAgentArgs } ` +
+    `else { ${invocation} }`
+  return `${command.slice(0, start)}${escaped}${command.slice(end)}`
+}
+
 function toAttempt(
   shellPath: string,
   cwd: string,
@@ -95,6 +141,8 @@ export function buildWindowsPowerShellSpawnAttempts(args: {
   defaultCwd: string
   wslContext?: WindowsShellWslContext
   startupCommand?: string
+  /** Set when Orca built the line to launch this agent. */
+  launchAgent?: TuiAgent
   resolveOptions?: WindowsPowerShellResolveOptions
 }): WindowsShellSpawnAttempt[] {
   const basename = pathWin32.basename(args.shellPath).toLowerCase()
@@ -104,18 +152,25 @@ export function buildWindowsPowerShellSpawnAttempts(args: {
   const chain = resolveWindowsPowerShellSpawnChain(args.shellPath, args.resolveOptions)
   return chain.map((candidate) => {
     // The line was quoted for PowerShell; cmd.exe would pass its single quotes through literally.
+    const isCmd = pathWin32.basename(candidate).toLowerCase() === 'cmd.exe'
     const cmdStartupCommand =
-      args.startupCommand && pathWin32.basename(candidate).toLowerCase() === 'cmd.exe'
+      args.startupCommand && isCmd
         ? convertPowerShellStartupCommandToCmd(args.startupCommand)
         : null
+    // Typed form only: readers of the requested line (agent recognition, resume) keep the plain one.
+    const escapedStartupCommand =
+      args.startupCommand && args.launchAgent && !isCmd
+        ? escapePowerShellAgentLaunchArgs(args.startupCommand, args.launchAgent)
+        : null
+    const startupCommand = cmdStartupCommand ?? escapedStartupCommand
     const attempt = toAttempt(
       candidate,
       args.cwd,
       args.defaultCwd,
       args.wslContext,
-      cmdStartupCommand ?? args.startupCommand
+      startupCommand ?? args.startupCommand
     )
-    return cmdStartupCommand ? { ...attempt, startupCommand: cmdStartupCommand } : attempt
+    return startupCommand ? { ...attempt, startupCommand } : attempt
   })
 }
 

@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { buildAgentStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-startup'
+import { recognizeAgentProcessFromCommandLine } from '../../../../shared/agent-status/process/agent-process-recognition'
 import { buildShellCommandFromArgv } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import {
   buildWindowsPowerShellSpawnAttempts,
   convertPowerShellStartupCommandToCmd,
+  escapePowerShellAgentLaunchArgs,
   windowsAttemptStartupCommand
 } from './shell-fallback-chain'
 
@@ -100,5 +103,102 @@ describe('Windows PowerShell spawn chain startup command', () => {
   ])('keeps a line that %s unchanged', (_label, command) => {
     expect(convertPowerShellStartupCommandToCmd(command)).toBeNull()
     expect(attemptsFor(command)[1].startupCommand).toBeUndefined()
+  })
+})
+
+describe('Windows PowerShell agent launch line escaping', () => {
+  const PROMPT = 'say "hello there" now'
+  const launchLine = (agent: TuiAgent, prompt = PROMPT): string =>
+    buildAgentStartupPlan({
+      agent,
+      prompt,
+      cmdOverrides: {},
+      platform: 'win32',
+      shell: 'powershell'
+    })?.launchCommand ?? ''
+
+  it('routes the args of the typed line through the escaping function and nothing else', () => {
+    expect(escapePowerShellAgentLaunchArgs(launchLine('gemini'), 'gemini')).toBe(
+      "if ((Get-Command 'gemini' -TotalCount 1 -ErrorAction Ignore).CommandType -eq 'Application' " +
+        '-and (Test-Path Function:__OrcaEscapeNativeArgs)) { ' +
+        "$OrcaAgentArgs = @('--prompt-interactive', 'say \"hello there\" now'); " +
+        "$OrcaAgentArgs = @(__OrcaEscapeNativeArgs (Get-Command 'gemini' -TotalCount 1).Source $OrcaAgentArgs); " +
+        "& 'gemini' @OrcaAgentArgs } " +
+        'else { gemini --prompt-interactive \'say "hello there" now\' }'
+    )
+  })
+
+  it.each<[TuiAgent]>([
+    ['gemini'],
+    ['droid'],
+    ['opencode'],
+    ['copilot'],
+    ['cursor'],
+    ['pi'],
+    ['grok'],
+    ['devin'],
+    ['antigravity'],
+    ['mimo-code'],
+    ['minimax-code'],
+    ['trae'],
+    ['qoder']
+  ])('escapes the line Orca builds for %s and leaves the requested line plain', (agent) => {
+    const plain = launchLine(agent)
+    const [powershell, cmd] = buildWindowsPowerShellSpawnAttempts({
+      shellPath: 'powershell.exe',
+      cwd: 'C:\\repo',
+      defaultCwd: 'C:\\Users\\alice',
+      startupCommand: plain,
+      launchAgent: agent,
+      resolveOptions
+    })
+
+    expect(powershell.startupCommand).toContain('__OrcaEscapeNativeArgs (Get-Command')
+    expect(powershell.startupCommand).toContain('\'say "hello there" now\'')
+    expect(powershell.startupCommandDeliveredInShellArgs).toBe(false)
+    // cmd.exe keeps converting the plain line, not the PowerShell-only form.
+    expect(cmd.startupCommand).toBe(convertPowerShellStartupCommandToCmd(plain))
+    // Agent recognition and resume read the requested line, which is untouched.
+    expect(recognizeAgentProcessFromCommandLine(plain)?.agent).toBe(agent)
+  })
+
+  it.each<[string, TuiAgent]>([
+    ['claude has its own wrapper', 'claude'],
+    ['codex has its own wrapper', 'codex'],
+    ['aider sends the prompt after start', 'aider'],
+    ['kimi sends the prompt after start', 'kimi'],
+    ['hermes sends the prompt as a query', 'hermes']
+  ])('keeps the typed line when %s', (_label, agent) => {
+    expect(escapePowerShellAgentLaunchArgs(launchLine(agent), agent)).toBeNull()
+  })
+
+  it('keeps the line without a launch agent, so lines the user authored are not touched', () => {
+    expect(attemptsFor(launchLine('gemini'))[0].startupCommand).toBeUndefined()
+  })
+
+  it.each([
+    ['a program without arguments', 'gemini'],
+    ['a variable', 'gemini --prompt-interactive "$env:PROMPT"'],
+    ['a sub-expression', 'gemini --prompt-interactive $(Get-Date)'],
+    ['a stop-parsing token', "gemini --% 'a'"],
+    ['a quoted program without the call operator', "'gemini' 'a'"],
+    ['a compound line', "gemini 'a'; gemini 'b'"],
+    ['an if block', "if ($env:X) { gemini 'a' } else { Write-Error 'x' }"],
+    ['two lines', "gemini 'a'\ngemini 'b'"],
+    ['an unclosed quote', "gemini 'a"]
+  ])('keeps the typed line for %s', (_label, command) => {
+    expect(escapePowerShellAgentLaunchArgs(command, 'gemini')).toBeNull()
+  })
+
+  it('keeps Orca setup steps around the call and calls a quoted program path', () => {
+    const line = "Set-Location -LiteralPath 'C:\\a b'; $env:K='v'; & 'C:\\x y\\gemini.exe' '-m' 'q'"
+    const program = "'C:\\x y\\gemini.exe'"
+    expect(escapePowerShellAgentLaunchArgs(line, 'gemini')).toBe(
+      "Set-Location -LiteralPath 'C:\\a b'; $env:K='v'; " +
+        `if ((Get-Command ${program} -TotalCount 1 -ErrorAction Ignore).CommandType -eq 'Application' ` +
+        "-and (Test-Path Function:__OrcaEscapeNativeArgs)) { $OrcaAgentArgs = @('-m', 'q'); " +
+        `$OrcaAgentArgs = @(__OrcaEscapeNativeArgs (Get-Command ${program} -TotalCount 1).Source $OrcaAgentArgs); ` +
+        `& ${program} @OrcaAgentArgs } else { & ${program} '-m' 'q' }`
+    )
   })
 })

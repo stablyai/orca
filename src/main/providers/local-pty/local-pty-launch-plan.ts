@@ -156,7 +156,8 @@ function createWindowsLocalPtyLaunchPlan(
       cwd,
       defaultCwd,
       wslContext: seed.launchWslContext,
-      startupCommand: args.command
+      startupCommand: args.command,
+      launchAgent: args.launchAgent
     })
     const primaryAttempt = windowsFallbackAttempts[0]
     if (primaryAttempt) {
