@@ -18,10 +18,7 @@ import {
 } from './local-folder-runtime'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import { projectMatchesRepo } from '../../../shared/project/project-repo-match'
-import {
-  WINDOWS_HOST_LAST_RESORT_SHELL,
-  type LocalWindowsTerminalRuntimeOptions
-} from '../../../shared/shell/launch/local-windows-terminal-runtime'
+import type { LocalWindowsTerminalRuntimeOptions } from '../../../shared/shell/launch/local-windows-terminal-runtime'
 import { resolveLocalPtyOptions, type LocalPtySettings } from './local-project-runtime-pty-options'
 
 import {
@@ -270,7 +267,7 @@ export function resolveLocalProjectRuntimeForWorktreeId(
   return repo ? resolveLocalProjectRuntimeForRepo(store, repo) : undefined
 }
 
-/** Plain terminals use the project runtime and fall back to COMSPEC for the Windows host shell. */
+/** Plain terminals use the project runtime and fall back to PowerShell for the Windows host shell. */
 export function resolvePlainTerminalPtyOptions(
   store: LaunchScopeRuntimeStore | undefined,
   settings: LocalPtySettings | undefined,
@@ -288,7 +285,6 @@ export function resolvePlainTerminalPtyOptions(
       tabId,
       workspace?.connectionId
     ),
-    requestedShellOverride,
-    process.env.COMSPEC || WINDOWS_HOST_LAST_RESORT_SHELL
+    requestedShellOverride
   )
 }

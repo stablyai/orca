@@ -1,7 +1,6 @@
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import {
   isWslShellName,
-  WINDOWS_HOST_LAST_RESORT_SHELL,
   type LocalWindowsTerminalRuntimeOptions
 } from '../../../../shared/shell/launch/local-windows-terminal-runtime'
 import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execution-host/project-execution-runtime'
@@ -131,7 +130,6 @@ export async function resolvePtySpawnStartupTarget(
                 source.connectionId
               ),
         args.shellOverride,
-        process.env.COMSPEC || WINDOWS_HOST_LAST_RESORT_SHELL,
         { deferGitBashFallback: true }
       )
   const heldWslDistro =

@@ -82,11 +82,12 @@ describe('quoting a resume for the shell a host runtime actually spawns', () => 
     }).shell
   }
 
-  it("quotes a saved wsl.exe tab for the setting's Windows shell, else COMSPEC's cmd.exe", () => {
+  it("quotes a saved wsl.exe tab for the setting's Windows shell, else PowerShell", () => {
     expect(shellFor({ tab: 'wsl.exe', setting: 'powershell.exe' })).toBe('powershell')
     expect(shellFor({ tab: 'wsl.exe', setting: 'git-bash' })).toBe('posix')
-    expect(shellFor({ tab: 'wsl.exe', setting: 'wsl.exe' })).toBe('cmd')
-    expect(shellFor({ setting: 'wsl.exe' })).toBe('cmd')
+    expect(shellFor({ tab: 'wsl.exe', setting: 'cmd.exe' })).toBe('cmd')
+    expect(shellFor({ tab: 'wsl.exe', setting: 'wsl.exe' })).toBe('powershell')
+    expect(shellFor({ setting: 'wsl.exe' })).toBe('powershell')
   })
 
   it('keeps a host shell the tab or setting names', () => {
@@ -114,9 +115,9 @@ describe('a Windows-host resume quotes for the shell its pane spawns', () => {
       const spawned = resolveLocalWindowsTerminalRuntimeOptions({
         requestedShellOverride: 'wsl.exe',
         settings: { terminalWindowsShell: setting, terminalWindowsWslDistro: null },
-        projectRuntime: WINDOWS_HOST,
-        fallbackHostShell: 'C:\\Windows\\system32\\cmd.exe'
+        projectRuntime: WINDOWS_HOST
       }).shellOverride
+      expect(spawned).not.toBe('wsl.exe')
       expect(resolveWindowsShellStartupFamily(spawned)).toBe(resumeShell('wsl.exe', setting))
     }
   })
