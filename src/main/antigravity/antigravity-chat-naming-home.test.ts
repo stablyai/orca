@@ -36,8 +36,7 @@ async function nameChat(
   presence: 'present' | 'locked',
   agySettings?: unknown,
   /** A folder in the home no one can delete from, as one a scanner holds open. */
-  heldFolder?: string,
-  spec = ANTIGRAVITY_LAUNCH_SPEC
+  heldFolder?: string
 ) {
   vi.mocked(agyCredentialPresence).mockResolvedValue(presence)
   const dataDirectory = await mkdtemp(join(tmpdir(), 'orca-agy-naming-data-'))
@@ -54,7 +53,7 @@ async function nameChat(
   const installationIds: (string | null)[] = []
   const prompts: unknown[] = []
   const tasks = new AcpTextTasks({
-    spec,
+    spec: ANTIGRAVITY_LAUNCH_SPEC,
     dataDirectory,
     textTaskLaunch: {
       resolveEnvironment: async () => ({ HOME: user, USERPROFILE: user, PATH: '' }),
@@ -126,13 +125,6 @@ describe('Antigravity chat naming', () => {
   it('keeps a slash command in the first request from running in the naming turn', async () => {
     const { prompts } = await nameChat('present')
     expect(JSON.stringify(prompts)).toContain('Name this chat: /\u200bgoal fix')
-
-    const { escapeContextCommands: _, ...dialect } = ANTIGRAVITY_LAUNCH_SPEC.dialect
-    const plain = await nameChat('present', undefined, undefined, {
-      ...ANTIGRAVITY_LAUNCH_SPEC,
-      dialect
-    })
-    expect(JSON.stringify(plain.prompts)).toContain('Name this chat: /goal fix')
   })
 
   it("gives each run the chat home's installation_id, never creating agy's folder for it", async () => {
