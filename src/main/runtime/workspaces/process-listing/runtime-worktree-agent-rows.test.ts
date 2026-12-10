@@ -108,6 +108,14 @@ describe('worktree.ps rows after a fallback read or clear', () => {
     expect(heard).toHaveLength(2)
   })
 
+  it('keeps nothing for a pane the window never listed, or with no window at all', () => {
+    const mirror = published()
+    mirror.noteFallback({ acknowledgedAgentsByPaneKey: { 'tab-9:1': 1_200 } })
+    const headless = new AgentListVerdictMirror(() => {})
+    headless.noteFallback({ activityClearedAtByPaneKey: { [PANE]: 1_200 } })
+    expect([mirror.readFallbacks().size, headless.readFallbacks().size]).toEqual([0, 0])
+  })
+
   it("goes back to the window's own verdict once it publishes the pane", () => {
     const mirror = published()
     mirror.noteFallback({ acknowledgedAgentsByPaneKey: { [PANE]: 1_200 } })

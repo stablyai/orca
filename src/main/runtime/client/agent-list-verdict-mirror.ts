@@ -33,10 +33,15 @@ export class AgentListVerdictMirror {
 
   /** Keeps a read or clear the host's marks took while the window didn't answer; listed clients hear of it. */
   noteFallback(patch: ActivityMarkPatch): void {
+    // Only panes the window listed: a host with no window keeps none, and republishing or removing a pane drops it.
+    const verdicts = this.publication?.verdicts
+    if (!verdicts) {
+      return
+    }
     const paneKeys = new Set<string>()
     const note = (paneKey: string, field: keyof AgentListFallbackMarks, at: number | null) => {
       const marks = this.fallbacks.get(paneKey) ?? {}
-      if (at !== null && at > (marks[field] ?? 0)) {
+      if (Object.hasOwn(verdicts, paneKey) && at !== null && at > (marks[field] ?? 0)) {
         this.fallbacks.set(paneKey, { ...marks, [field]: at })
         paneKeys.add(paneKey)
       }
