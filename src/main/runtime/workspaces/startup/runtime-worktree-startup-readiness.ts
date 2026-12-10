@@ -89,7 +89,6 @@ export async function deliverStartupFollowupPrompt(
       text: prompt,
       unprovableHost: 'write-if-shell-provable',
       beforePaste,
-      getPtyId: () => host.getPtyId(handle),
       writeBeforePaste: (id, data) => host.write(id, data, 'launch'),
       assertBeforePromptWrite,
       signal

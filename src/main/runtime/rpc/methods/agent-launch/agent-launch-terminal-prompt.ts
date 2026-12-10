@@ -114,7 +114,6 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
   /** Aborting ends the readiness wait and refuses the paste; text already handed over stays so. */
   signal?: AbortSignal
   beforePaste?: (ptyId: string) => Promise<string | undefined>
-  getPtyId?: () => string | null
   writeBeforePaste?: (ptyId: string, data: string) => void
   assertBeforePromptWrite?: () => void
 }): Promise<boolean> {
@@ -126,12 +125,25 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
     unprovableHost: args.unprovableHost
   })
   const { assertBeforePromptWrite } = args
-  const beforeWrite = assertBeforePromptWrite
-    ? async (ptyId: string) => {
-        await guard.beforeWrite(ptyId)
-        assertBeforePromptWrite()
-      }
-    : guard.beforeWrite
+  const checkWrite = async (ptyId: string) => {
+    await guard.beforeWrite(ptyId)
+    assertBeforePromptWrite?.()
+  }
+  let prePasteRan = false
+  const beforeWrite = async (ptyId: string) => {
+    await checkWrite(ptyId)
+    if (!prePasteRan && args.beforePaste && args.writeBeforePaste) {
+      prePasteRan = true
+      await writePrePastePrefix({
+        beforePaste: args.beforePaste,
+        ptyId,
+        write: args.writeBeforePaste,
+        beforeWrite: checkWrite,
+        clock: args.clock,
+        signal: args.signal
+      })
+    }
+  }
   // Once Enter left, a later throw (an abort during verification) cannot unsend the text.
   let submitted = false
   // An OpenCode held-paste retry outlives the send and still writes through the guard.
@@ -153,14 +165,6 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
       )
       return false
     }
-    await writePrePastePrefix({
-      beforePaste: args.beforePaste,
-      ptyId: args.getPtyId?.() ?? null,
-      write: (ptyId, data) => args.writeBeforePaste?.(ptyId, data),
-      beforeWrite,
-      clock: args.clock,
-      signal: args.signal
-    })
     const sent = await args.runtime.sendTerminalAgentPrompt(args.handle, args.text, {
       inputKind: 'launch',
       // A fresh launch's composer was just seen ready; a reused pane's state is only inferred.
