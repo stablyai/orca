@@ -1,4 +1,6 @@
 // Share URL parsing between main terminal side-effect PR facts and renderer link pickers (terminal-side-effect-authority.md, slice 3).
+import { isPositiveSafeInteger } from '../../validation/positive-safe-integer'
+
 const GH_ITEM_PATH_RE = /^\/([^/]+)\/([^/]+)\/(issues|pull)\/(\d+)(?:\/.*)?$/i
 
 export type RepoSlug = {
@@ -28,7 +30,7 @@ function matchGitHubItemPath(url: URL): RegExpExecArray | null {
 
 function parseGitHubItemNumber(value: string): number | null {
   const parsed = Number.parseInt(value, 10)
-  return parsed > 0 ? parsed : null
+  return isPositiveSafeInteger(parsed) ? parsed : null
 }
 
 /** Parse bare/# issue or PR numbers and full GitHub URLs. */
