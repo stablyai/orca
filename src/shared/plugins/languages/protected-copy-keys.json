@@ -827,6 +827,8 @@
     "bots.errors.generic",
     "bots.github.allRepositories",
     "bots.github.connect.button",
+    "bots.github.connect.ipAllowList",
+    "bots.github.connect.ipAllowListOrg",
     "bots.github.connect.notInstalled",
     "bots.github.connect.pickRepositories",
     "bots.github.connect.readsOnly",

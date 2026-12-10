@@ -34,6 +34,16 @@ const GitHubLinkedAccount = lazyZodSchema(() =>
 )
 export type ConnectorGitHubLinkedAccount = z.infer<typeof GitHubLinkedAccount>
 
+/** An installation GitHub refused because the organization's IP allow list blocks Orca. */
+const GitHubBlockedInstallation = lazyZodSchema(() =>
+  z.object({
+    installationId: GitHubId,
+    accountLogin: GitHubLogin.nullable(),
+    reason: z.literal('ip_allow_list')
+  })
+)
+export type ConnectorGitHubBlockedInstallation = z.infer<typeof GitHubBlockedInstallation>
+
 // GET `${github}/state`: the GitHub users this Orca account is linked as, and the Orca app's
 // installations they can see.
 export const ConnectorGitHubState = lazyZodSchema(() =>
@@ -63,6 +73,17 @@ export const ConnectorGitHubState = lazyZodSchema(() =>
         repositories: z.array(z.object({ fullName: z.string().min(1) })).nullable()
       })
     ),
+    /** Installations GitHub refused (for example, an organization IP allow list); read entry by
+     *  entry so an unknown future reason never breaks the state read. */
+    blockedInstallations: z
+      .unknown()
+      .transform((value): ConnectorGitHubBlockedInstallation[] =>
+        (Array.isArray(value) ? value : []).flatMap((entry) => {
+          const parsed = GitHubBlockedInstallation.safeParse(entry)
+          return parsed.success ? [parsed.data] : []
+        })
+      )
+      .optional(),
     /** The first linked user's default (see `accounts`). */
     defaultBotId: z.string().nullable(),
     /** gh's sign-in on the host that answered, which its bots act through; set by the host, never
@@ -121,4 +142,16 @@ export function ghSignedOut(state: ConnectorGitHubState | null): boolean {
 /** Linked, with an installation: a bot turned on for GitHub answers there. */
 export function gitHubOn(state: ConnectorGitHubState): boolean {
   return state.account !== null && state.installations.length > 0
+}
+
+/** The first installation blocked by an organization IP allow list, preferring one with a login. */
+export function gitHubIpAllowListBlock(
+  state: Pick<ConnectorGitHubState, 'blockedInstallations'>
+): ConnectorGitHubBlockedInstallation | null {
+  const blocked = state.blockedInstallations ?? []
+  return (
+    blocked.find((entry) => entry.reason === 'ip_allow_list' && entry.accountLogin !== null) ??
+    blocked.find((entry) => entry.reason === 'ip_allow_list') ??
+    null
+  )
 }

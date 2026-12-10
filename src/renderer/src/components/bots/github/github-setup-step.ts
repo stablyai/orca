@@ -1,7 +1,10 @@
 // Which step "Add to GitHub" shows, from the cloud's state and the connect trip.
 import type { BotGitHubView } from '@/lib/bot-github-state'
 import type { ConnectorConnectView } from '@/lib/connector-connect-state'
-import type { ConnectorGitHubInstallation } from '../../../../../shared/connector-bot-github-contract'
+import {
+  gitHubIpAllowListBlock,
+  type ConnectorGitHubInstallation
+} from '../../../../../shared/connector-bot-github-contract'
 
 /** Each step follows from the cloud's state and the connect trip. */
 export type BotGitHubSetupStep =
@@ -10,7 +13,14 @@ export type BotGitHubSetupStep =
   | { kind: 'connect'; error: string | null }
   | { kind: 'waiting' }
   /** Signed in, no installation yet: `requested` when an organization owner must approve it. */
-  | { kind: 'install'; login: string; installUrl: string; requested: boolean }
+  | {
+      kind: 'install'
+      login: string
+      installUrl: string
+      requested: boolean
+      ipAllowListBlocked: boolean
+      ipAllowListOrg: string | null
+    }
   | {
       kind: 'turn-on'
       login: string
@@ -49,7 +59,15 @@ export function botGitHubSetupStep(
   }
   if (installations.length === 0) {
     const requested = connect.status === 'linked' && connect.link.install === 'requested'
-    return { kind: 'install', login: account.login, installUrl, requested }
+    const blocked = gitHubIpAllowListBlock(view.github)
+    return {
+      kind: 'install',
+      login: account.login,
+      installUrl,
+      requested,
+      ipAllowListBlocked: blocked !== null,
+      ipAllowListOrg: blocked?.accountLogin ?? null
+    }
   }
   return on
     ? {

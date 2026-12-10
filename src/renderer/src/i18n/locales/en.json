@@ -30379,7 +30379,9 @@
         "notInstalled": "The Orca app is not on any of your repositories yet.",
         "connected": "GitHub connected.",
         "pickRepositories": "Sign in and choose which repositories {{name}} can work in.",
-        "readsOnly": "Orca only reads your GitHub username and id."
+        "readsOnly": "Orca only reads your GitHub username and id.",
+        "ipAllowListOrg": "{{org}}'s IP allow list blocks Orca. In your GitHub organization settings, under IP allow list, turn on \"Enable IP allow list configuration for installed GitHub Apps\".",
+        "ipAllowList": "Your organization's IP allow list blocks Orca. In your GitHub organization settings, under IP allow list, turn on \"Enable IP allow list configuration for installed GitHub Apps\"."
       },
       "allRepositoriesShort": "all repositories",
       "signOut": {
