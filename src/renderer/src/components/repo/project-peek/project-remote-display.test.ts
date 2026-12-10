@@ -8,6 +8,21 @@ function webUrlFor(remoteUrl: string): string | null | undefined {
 }
 
 describe('getProjectRemoteDisplay', () => {
+  it('uses the configured http scheme for an ssh self-hosted remote', () => {
+    expect(
+      getProjectRemoteDisplay(
+        {
+          gitRemoteIdentity: {
+            canonicalKey: 'unused',
+            remoteName: 'origin',
+            remoteUrl: 'ssh://git@gitlab.company.test:2222/group/sub/orca.git'
+          }
+        },
+        { 'gitlab.company.test': 'http' }
+      )?.webUrl
+    ).toBe('http://gitlab.company.test/group/sub/orca')
+  })
+
   it('keeps the http(s) remote scheme and port but never its credentials', () => {
     expect(webUrlFor('http://token@git.example.lan:3500/acme/widgets.git')).toBe(
       'http://git.example.lan:3500/acme/widgets'
