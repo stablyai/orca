@@ -26,6 +26,7 @@ afterEach(async () => {
   setStructuredAgentSessionHost(null)
   await rig?.dispose()
   installProviderRelayRecords(null)
+  installProviderRelayRunGate(null)
 })
 
 const fold = (events: readonly AgentSessionStatusEvent[]) =>
