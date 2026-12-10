@@ -91,6 +91,7 @@ export function terminalSpawnOptions({
     ...(launchOpts.afterTabId ? { afterTabId: launchOpts.afterTabId } : {}),
     ...(launchOpts.sessionId ? { sessionId: launchOpts.sessionId } : {}),
     ...(launchOpts.isNewSession ? { isNewSession: true } : {}),
+    ...(launchOpts.historySeed ? { historySeed: launchOpts.historySeed } : {}),
     launchAgent: launchOpts.launchAgent,
     ...(launchOpts.trustWorktreeId ? { trustWorktreeId: launchOpts.trustWorktreeId } : {}),
     startupCommandDelivery: launchOpts.startupCommandDelivery,
