@@ -143,7 +143,10 @@ const TARGETS_BY_DEV_PATH = new Map(
 )
 
 // Emits inlined Shiki and @pierre/highlights WASM blobs as real .wasm assets instead of large base64 JS strings (avoids Defender ObfusScript.A!ml).
-export function createInlinedWasmAssetsPlugin(): Plugin {
+export function createInlinedWasmAssetsPlugin(
+  options: { keepInlined?: readonly string[] } = {}
+): Plugin {
+  const keepInlined = new Set(options.keepInlined ?? [])
   let command: 'build' | 'serve' = 'build'
   const cachedWasmBytes = new Map<string, Buffer>()
 
@@ -186,7 +189,7 @@ export function createInlinedWasmAssetsPlugin(): Plugin {
     load(id) {
       const normalizedId = normalizeModuleId(id)
       const target = INLINED_WASM_TARGETS.find((entry) => normalizedId.endsWith(entry.moduleSuffix))
-      if (!target) {
+      if (!target || keepInlined.has(target.id)) {
         return null
       }
       const filePath = stripQueryAndHash(id)
