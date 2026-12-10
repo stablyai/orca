@@ -86,34 +86,36 @@ export function useNativeChatOlderHistoryAutoload({
     void loadRecorded()
   }
   // Lane callbacks change identity with their state; the observer must not.
-  const loadPageFromObserver = useEffectEvent((root: HTMLElement) => {
-    if (!shouldObserve) {
-      return
+  const loadPageFromObserver = useEffectEvent(
+    (root: HTMLElement): Promise<NativeChatOlderPageResult> | 'latched' | null => {
+      if (!shouldObserve) {
+        return null
+      }
+      if (!autoLoad) {
+        const content = contentRef?.current
+        if (
+          !content ||
+          root.clientHeight <= 0 ||
+          root.scrollHeight > root.clientHeight + NATIVE_CHAT_FOLLOW_REARM_PX
+        ) {
+          return null
+        }
+        if (fillRef.current.key !== historyKey) {
+          fillRef.current = { key: historyKey, pages: 0, height: 0 }
+        }
+        const height = content.offsetHeight
+        if (
+          (fillRef.current.pages > 0 && height <= fillRef.current.height) ||
+          fillRef.current.pages >= NATIVE_CHAT_MAX_FILL_PAGES
+        ) {
+          setFailedHistoryKey(historyKey)
+          return 'latched'
+        }
+        fillRef.current = { key: historyKey, pages: fillRef.current.pages + 1, height }
+      }
+      return loadRecorded()
     }
-    if (!autoLoad) {
-      const content = contentRef?.current
-      if (
-        !content ||
-        root.clientHeight <= 0 ||
-        root.scrollHeight > root.clientHeight + NATIVE_CHAT_FOLLOW_REARM_PX
-      ) {
-        return
-      }
-      if (fillRef.current.key !== historyKey) {
-        fillRef.current = { key: historyKey, pages: 0, height: 0 }
-      }
-      const height = content.offsetHeight
-      if (
-        (fillRef.current.pages > 0 && height <= fillRef.current.height) ||
-        fillRef.current.pages >= NATIVE_CHAT_MAX_FILL_PAGES
-      ) {
-        setFailedHistoryKey(historyKey)
-        return
-      }
-      fillRef.current = { key: historyKey, pages: fillRef.current.pages + 1, height }
-    }
-    loadPage()
-  })
+  )
 
   const loadEarlierManually = (): void => {
     onManualLoad?.()
@@ -129,10 +131,30 @@ export function useNativeChatOlderHistoryAutoload({
       return
     }
     let observing = true
+    let inFlight = false
     const observer = new IntersectionObserver(
       (entries) => {
-        if (observing && entries.at(-1)?.isIntersecting) {
-          loadPageFromObserver(root)
+        if (!observing || inFlight || !entries.at(-1)?.isIntersecting) {
+          return
+        }
+        const pending = loadPageFromObserver(root)
+        if (pending === 'latched') {
+          observing = false
+          observer.disconnect()
+        } else if (pending) {
+          inFlight = true
+          void pending.then(
+            (result) => {
+              inFlight = false
+              if (result === 'failed' || result === 'unchanged') {
+                observing = false
+                observer.disconnect()
+              }
+            },
+            () => {
+              inFlight = false
+            }
+          )
         }
       },
       autoLoad

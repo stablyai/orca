@@ -240,4 +240,22 @@ it('bounds underfill auto-loading while following, re-arms on historyKey change,
   expect(browsing.loadEarlier).toHaveBeenCalledTimes(6)
   expect(browsing.apiRef.current?.isAutoLoadEnabled).toBe(true)
   browsing.view.unmount()
+
+  // 6. Back-to-back observer callbacks before loadingEarlier commits must not prematurely latch.
+  const rapid = mountCase({
+    autoLoad: false,
+    historyKey: 'claude:s6:0',
+    clientHeight: 600,
+    scrollHeight: 200,
+    contentHeight: 120
+  })
+  await act(async () => {
+    const observer = observers.at(-1)
+    observer?.trigger(true)
+    observer?.trigger(true)
+    await Promise.resolve()
+  })
+  expect(rapid.loadEarlier).toHaveBeenCalledTimes(1)
+  expect(rapid.apiRef.current?.isAutoLoadEnabled).toBe(true)
+  rapid.view.unmount()
 })
