@@ -1,7 +1,7 @@
 import type { Repo } from '../../repository/repo-types'
 import type { WorktreeOccurrencePlan } from '../lineage/worktree-occurrence-plan'
 import type { WorkspaceStatusDefinition, Worktree } from '../../worktree/types'
-import type { ExecutionHostId } from '../../execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../../execution-host/execution-host'
 import { getWorkspaceStatusFromGroupKey } from '../../workspace/status/workspace-statuses'
 import type { PRGroupKey } from '../../workspace-view/workspace-pr-groups'
 import type { NoticeHostContext } from '../hosts/host-labels'
@@ -143,10 +143,16 @@ export function appendOrderedGroups(
         header.hostWorktreeCounts = hostScope.hostWorktreeCounts
         header.hostWorktreeIds = hostScope.hostWorktreeIds
       }
-      if (repo === undefined && group.repoIds.size === 1) {
-        header.orphanRepoId = [...group.repoIds][0]
+      const orphanRepoId =
+        repo === undefined && group.repoIds.size === 1 ? [...group.repoIds][0] : undefined
+      // A retained catalog project/setup still backs the section, so it is not an orphan to prune.
+      const orphanHasCatalogSetup =
+        orphanRepoId !== undefined && projectIndex?.setupByRepoId.has(orphanRepoId)
+      if (orphanRepoId !== undefined && !orphanHasCatalogSetup) {
+        header.orphanRepoId = orphanRepoId
         header.worktreeIds = group.items.map((worktree) => worktree.id)
-        const orphanHostIds = getHostWorktreeIds(group.items, repoOf, defaultHostId)
+        // Unstamped rows are local, matching the removal filter; only explicit stamps name a host.
+        const orphanHostIds = getHostWorktreeIds(group.items, repoOf, LOCAL_EXECUTION_HOST_ID)
         if (orphanHostIds) {
           header.hostWorktreeIds = orphanHostIds
           if (orphanHostIds.size === 1) {

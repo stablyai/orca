@@ -65,13 +65,19 @@ function addItemToProjectSection<Item, R extends ProjectSectionRepo>(
   let section = sections.get(grouping.key)
   if (!section) {
     // Why: an orphaned repoId has no catalog name; name the section from the item's own path instead of 'Unknown'.
+    // A retained project still names the section, so the fallback applies only with no project.
     const label =
-      grouping.repo === undefined && orphanLabelOf
+      grouping.repo === undefined && grouping.projectId === undefined && orphanLabelOf
         ? orphanLabelOf(item) || grouping.label
         : grouping.label
     section = { label, items: [], repo: grouping.repo, repoIds: new Set() }
     sections.set(grouping.key, section)
-  } else if (grouping.repo === undefined && orphanLabelOf && section.label === 'Unknown') {
+  } else if (
+    grouping.repo === undefined &&
+    grouping.projectId === undefined &&
+    orphanLabelOf &&
+    section.label === 'Unknown'
+  ) {
     section.label = orphanLabelOf(item) || section.label
   }
   section.items.push(item)

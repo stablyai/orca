@@ -295,7 +295,14 @@ export const OrphanRepoHeaderActionsMenu = React.memo(function OrphanRepoHeaderA
         open={confirmOpen}
         onOpenChange={(next) => (!busy ? setConfirmOpen(next) : undefined)}
       >
-        <DialogContent size="confirm" surface="security" busy={busy} initialFocus="cancel">
+        <DialogContent
+          size="confirm"
+          surface="security"
+          busy={busy}
+          initialFocus="cancel"
+          onClick={stopRepoHeaderMenuEvent}
+          onKeyDown={stopRepoHeaderMenuEvent}
+        >
           <DialogHeader>
             <DialogTitle>
               {t('sidebar.orphanProject.removeTitle', 'Remove orphaned project {{name}}?', {
