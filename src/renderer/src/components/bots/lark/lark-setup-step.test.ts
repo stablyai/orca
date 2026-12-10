@@ -78,7 +78,7 @@ describe('lark-setup-step', () => {
     expect(qr.kind === 'qr' && qr.expired).toBe(true)
   })
 
-  it('transitions manual -> manual-finish (with or without pairing) -> first_message_received', () => {
+  it('transitions manual -> manual-finish (with or without pairing) -> connected', () => {
     let step = reduceLarkSetupStep(INITIAL_LARK_SETUP_STEP, { type: 'open_manual' })
     step = reduceLarkSetupStep(step, {
       type: 'manual_connected',
@@ -92,7 +92,6 @@ describe('lark-setup-step', () => {
       app: { ...SAMPLE_APP, region: 'lark', ownerOpenId: undefined },
       connectedAt: 1_700_000_000_000,
       pairingCode: '482913',
-      firstMessageReceived: false,
       error: null
     })
 
@@ -108,14 +107,11 @@ describe('lark-setup-step', () => {
       ownerOpenId: 'ou_owner_maya',
       lastInboundMessageAt: 1_700_000_010_000
     }
-    step = reduceLarkSetupStep(step, { type: 'first_message_received', app: pairedApp })
+    step = reduceLarkSetupStep(step, { type: 'connected', app: pairedApp })
     expect(step).toEqual({
-      kind: 'manual-finish',
+      kind: 'connected',
       region: 'lark',
       app: pairedApp,
-      connectedAt: 1_700_000_000_000,
-      pairingCode: undefined,
-      firstMessageReceived: true,
       error: null
     })
 
@@ -128,7 +124,6 @@ describe('lark-setup-step', () => {
       }
     )
     expect(noPair.kind === 'manual-finish' && noPair.pairingCode).toBeUndefined()
-    expect(noPair.kind === 'manual-finish' && noPair.firstMessageReceived).toBe(false)
   })
 
   it('formats pairing commands, URLs, and permissions JSON cleanly', () => {

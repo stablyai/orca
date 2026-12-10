@@ -994,7 +994,6 @@
     "bots.lark.manualFinish.copyCallbackEvent",
     "bots.lark.manualFinish.copyMessageEvent",
     "bots.lark.manualFinish.openConsole",
-    "bots.lark.manualFinish.received",
     "bots.lark.manualFinish.step1",
     "bots.lark.manualFinish.step2",
     "bots.lark.manualFinish.step2Hint",

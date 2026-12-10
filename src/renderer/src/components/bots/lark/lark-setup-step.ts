@@ -25,7 +25,6 @@ export type LarkSetupStep =
       app: ConnectorLarkAppStatus
       connectedAt: number
       pairingCode?: string
-      firstMessageReceived: boolean
       error: string | null
     }
   | {
@@ -52,7 +51,6 @@ export type LarkSetupEvent =
       pairingCode?: string
     }
   | { type: 'manual_pairing_code_updated'; pairingCode?: string }
-  | { type: 'first_message_received'; app?: ConnectorLarkAppStatus }
   | { type: 'open_manual' }
   | { type: 'open_region' }
   | { type: 'not_you' }
@@ -118,7 +116,6 @@ export function reduceLarkSetupStep(state: LarkSetupStep, event: LarkSetupEvent)
         app: event.app,
         connectedAt: event.connectedAt,
         ...(event.pairingCode ? { pairingCode: event.pairingCode } : {}),
-        firstMessageReceived: false,
         error: null
       }
     case 'manual_pairing_code_updated':
@@ -126,16 +123,6 @@ export function reduceLarkSetupStep(state: LarkSetupStep, event: LarkSetupEvent)
         ? {
             ...state,
             ...(event.pairingCode ? { pairingCode: event.pairingCode } : { pairingCode: undefined })
-          }
-        : state
-    case 'first_message_received':
-      return state.kind === 'manual-finish'
-        ? {
-            ...state,
-            app: event.app ?? state.app,
-            pairingCode: undefined,
-            firstMessageReceived: true,
-            error: null
           }
         : state
     case 'open_manual':

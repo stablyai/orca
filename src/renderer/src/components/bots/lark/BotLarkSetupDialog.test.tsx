@@ -119,7 +119,7 @@ describe('BotLarkSetupDialog manual-finish polling', () => {
     })
     expect(stateMock.mock.calls.length).toBe(callsAtClose)
 
-    // Reopening resumes polling on Finish in Lark, flips on first message, and stops polling.
+    // Reopening resumes polling on Finish in Lark, switches to Connected on first message, and stops polling.
     stateMock.mockResolvedValue({
       ok: true,
       value: { apps: [{ ...APP, lastInboundMessageAt: Date.now() + 5_000 }] }
@@ -134,9 +134,7 @@ describe('BotLarkSetupDialog manual-finish polling', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2_100)
     })
-    await waitFor(() =>
-      expect(screen.getByText("Got your first message, you're set.")).toBeTruthy()
-    )
+    await waitFor(() => expect(screen.getByText('Try it in Lark')).toBeTruthy())
     expect(screen.getByText('Scout is in Lark')).toBeTruthy()
     const callsAfterFirstMessage = stateMock.mock.calls.length
     await act(async () => {
@@ -174,7 +172,7 @@ describe('BotLarkSetupDialog manual-finish polling', () => {
     })
     await waitFor(() => expect(screen.getByText('pair 918273')).toBeTruthy())
 
-    // Completing pairing flips step 5 to the confirmed state.
+    // Completing pairing switches to the standard connected screen.
     completePairingMock.mockResolvedValue({
       ok: true,
       value: { paired: true, ownerOpenId: 'ou_owner_maya' }
@@ -182,8 +180,7 @@ describe('BotLarkSetupDialog manual-finish polling', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2_100)
     })
-    await waitFor(() =>
-      expect(screen.getByText("Got your first message, you're set.")).toBeTruthy()
-    )
+    await waitFor(() => expect(screen.getByText('Try it in Lark')).toBeTruthy())
+    expect(screen.getByText('Scout is in Lark')).toBeTruthy()
   })
 })

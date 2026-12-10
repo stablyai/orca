@@ -33133,7 +33133,6 @@
         "step5": "<strong>DM {{name}} in {{service}}</strong> to test.",
         "step5Pairing": "<strong>DM {{name}} in {{service}}</strong> with this code to verify and link your account.",
         "waiting": "Waiting for your first message…",
-        "received": "Got your first message, you're set.",
         "openConsole": "Open {{service}} Console"
       },
       "region": {

@@ -134,9 +134,7 @@ export function BotLarkSetupDialog({
   const qrSessionId = step.kind === 'qr' ? step.session.sessionId : null
   const qrActive = open && step.kind === 'qr' && !step.expired && step.error === null
   const watch =
-    step.kind === 'pairing' ||
-    step.kind === 'pending-admin' ||
-    (step.kind === 'manual-finish' && !step.firstMessageReceived)
+    step.kind === 'pairing' || step.kind === 'pending-admin' || step.kind === 'manual-finish'
       ? step
       : null
   useEffect(() => {
@@ -224,7 +222,7 @@ export function BotLarkSetupDialog({
   const sv = { name: bot.name, service }
   const isCompactStep = step.kind === 'region' || step.kind === 'qr'
   const title =
-    step.kind === 'connected' || (step.kind === 'manual-finish' && step.firstMessageReceived)
+    step.kind === 'connected'
       ? t('bots.lark.setup.isIn', '{{name}} is in {{service}}', sv)
       : step.kind === 'manual-finish'
         ? t('bots.lark.manualFinish.title', 'Finish in {{service}}', { service })
@@ -302,18 +300,10 @@ export function BotLarkSetupDialog({
             ? ''
             : connectorSetupFor(bot, hostName)
         }
-        done={
-          step.kind === 'connected' || (step.kind === 'manual-finish' && step.firstMessageReceived)
-        }
+        done={step.kind === 'connected'}
         line={
           step.kind === 'manual-finish' ? (
-            <span className="inline-flex items-center gap-1.5 text-[13px] text-muted-foreground">
-              <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-status-success" />
-              {t(
-                'bots.lark.manualFinish.connectedLine',
-                'Connected · persistent connection is live'
-              )}
-            </span>
+            t('bots.lark.manualFinish.connectedLine', 'Connected · persistent connection is live')
           ) : who ? (
             <SignedInAs who={who} disabled={busy} onNotYou={() => void onNotYou()} />
           ) : undefined
