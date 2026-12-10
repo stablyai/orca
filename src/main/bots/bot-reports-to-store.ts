@@ -12,18 +12,28 @@ import type { BotReportsMoved, BotStore } from './bot-controller-store'
 type ReportsToStore = Pick<BotStore, 'getBots' | 'saveBot'>
 
 /** `updates` with its manager resolved against the saved bots, and the bot's own reports that follow
- *  it there. Throws bot_reports_to_cycle or bot_reports_to_unknown, saving nothing. */
+ *  it there. Null when it asks only for the line the bot already has and no report would move: there
+ *  is nothing to save, and saving anyway would cancel a pending open of the bot's chat. Throws
+ *  bot_reports_to_cycle or bot_reports_to_unknown, saving nothing. */
 export function resolveBotReportsTo(
   store: ReportsToStore,
   botId: string,
   updates: BotHostUpdates
-): { updates: BotHostUpdates; moved: BotReportsToChange[] } {
+): { updates: BotHostUpdates; moved: BotReportsToChange[] } | null {
   if (updates.reportsTo === undefined) {
     return { updates, moved: [] }
   }
-  const plan = planBotReportsTo(store.getBots(), botId, updates.reportsTo)
+  const bots = store.getBots()
+  const plan = planBotReportsTo(bots, botId, updates.reportsTo)
   if (!plan.ok) {
     throw new Error(plan.code)
+  }
+  const asksOnlyForLine = Object.entries(updates).every(
+    ([field, value]) => field === 'reportsTo' || value === undefined
+  )
+  const stored = bots.find((bot) => bot.id === botId)
+  if (asksOnlyForLine && plan.moved.length === 0 && stored?.reportsTo === plan.reportsTo) {
+    return null
   }
   return { updates: { ...updates, reportsTo: plan.reportsTo ?? null }, moved: plan.moved }
 }

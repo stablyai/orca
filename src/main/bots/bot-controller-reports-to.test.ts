@@ -102,7 +102,7 @@ it('saves a move with its reports, and leaves no saved bot reporting to a delete
   expect(savedReportingLines()).toEqual({ Lead: null, Reviewer: null, Tester: null })
 })
 
-it('keeps a pending open of a report’s chat when its line moves, and cancels one on any other change', async () => {
+it('keeps a pending open of a bot’s chat when its line moves or stays, and cancels one on any other change', async () => {
   const chief = await bots.create({ name: 'Chief' })
   const lead = await bots.create({ name: 'Lead' })
   const reviewer = await bots.create({ name: 'Reviewer' })
@@ -113,6 +113,14 @@ it('keeps a pending open of a report’s chat when its line moves, and cancels o
   await bots.update(lead.id, { reportsTo: chief.id })
   expect(bots.list().find((bot) => bot.id === reviewer.id)?.reportsTo).toBe(chief.id)
   expect(() => commitAgentSessionPublicationFence(throughMove.fence)).not.toThrow()
+
+  // Asking again for the line a bot already has, a manager or the owner, saves nothing.
+  const throughSameManager = holdAgentSessionPublicationFence([key])
+  await bots.update(reviewer.id, { reportsTo: chief.id })
+  expect(() => commitAgentSessionPublicationFence(throughSameManager.fence)).not.toThrow()
+  const throughSameOwner = holdAgentSessionPublicationFence([JSON.stringify(['bot', chief.id])])
+  await bots.update(chief.id, { reportsTo: null })
+  expect(() => commitAgentSessionPublicationFence(throughSameOwner.fence)).not.toThrow()
 
   const throughRename = holdAgentSessionPublicationFence([key])
   await bots.update(reviewer.id, { name: 'Reviewer 2', reportsTo: null })

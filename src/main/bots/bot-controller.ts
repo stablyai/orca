@@ -205,11 +205,13 @@ export class BotController {
       const store = requireBotStore(this.deps.getStore())
       const home = await readBotHomePicture(this.deps, requireStoredBot(store, botId))
       const asked = typeof edit === 'function' ? edit(home.bot) : edit
-      if (asked === null) {
+      // Checked here, inside the queue, so no two writes can close a cycle between them. Null when the
+      // edit asks for nothing, or only for the reporting line the bot already has: nothing is saved.
+      const plan = asked && resolveBotReportsTo(store, botId, asked)
+      if (!plan) {
         return home.bot
       }
-      // Checked here, inside the queue, so no two writes can close a cycle between them.
-      const { updates, moved } = resolveBotReportsTo(store, botId, asked)
+      const { updates, moved } = plan
       const pictureChoice = [updates.avatar, updates.avatarColor, updates.avatarOutfit].some(
         (value) => value !== undefined
       )
