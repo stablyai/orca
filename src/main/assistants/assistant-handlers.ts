@@ -7,6 +7,7 @@ import type { AssistantRecord } from '../../shared/assistants/assistant-types'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
 import type { FolderWorkspaceCreateResult } from '../../shared/folder-workspaces/folder-workspace-create'
+import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import type { RuntimeGroupFolderCreateInput } from '../runtime/workspaces/creation/runtime-group-folder-setup'
 import { agentHostName } from '../../shared/agent-launch/catalog/agent-host-name'
 import { assistantsRootFolder, isAssistantsProjectGroup } from './assistants-root'
@@ -15,6 +16,7 @@ type AssistantStore = {
   getSettings(): Pick<GlobalSettings, 'assistants'>
   updateSettings(updates: Partial<GlobalSettings>, options?: { notifyListeners?: boolean }): unknown
   getProjectGroups(): ProjectGroup[]
+  getFolderWorkspaces(): FolderWorkspace[]
   createProjectGroup(input: {
     name: string
     parentPath?: string | null
@@ -24,7 +26,6 @@ type AssistantStore = {
 
 type AssistantRuntime = {
   createFolderWorkspace(input: RuntimeGroupFolderCreateInput): Promise<FolderWorkspaceCreateResult>
-  deleteFolderWorkspace(folderWorkspaceId: string): Promise<{ deleted: boolean }>
 }
 
 const AddArgs = lazyZodSchema(() =>
@@ -55,42 +56,55 @@ export async function addAssistant(
     throw new Error('invalid_assistant_add_args')
   }
   const { agent, folderPath } = parsed.data
-  const { folderWorkspace } = await runtime.createFolderWorkspace({
-    projectGroupId: assistantsGroup(store).id,
-    name: agentHostName(agent),
-    folderPath,
-    createdWithAgent: agent,
-    agentLaunchMode: 'structured',
-    creatorProvenance: { kind: 'host' }
-  })
+  const group = assistantsGroup(store)
+  const pinned = new Set((store.getSettings().assistants ?? []).map((a) => a.folderWorkspaceId))
+  // Pinning again what was unpinned brings back its workspace, and with it its chats.
+  const unpinned = store
+    .getFolderWorkspaces()
+    .filter(
+      (workspace) =>
+        workspace.projectGroupId === group.id &&
+        workspace.folderPath === folderPath &&
+        !pinned.has(workspace.id)
+    )
+  // Only pins make workspaces in this group; one that names no agent is taken when none names this one.
+  const kept =
+    unpinned.find((workspace) => workspace.createdWithAgent === agent) ??
+    unpinned.find((workspace) => workspace.createdWithAgent === undefined)
+  const folderWorkspace =
+    kept ?? (await createAssistantWorkspace(runtime, group, agent, folderPath)).folderWorkspace
   const record: AssistantRecord = { id: randomUUID(), agent, folderWorkspaceId: folderWorkspace.id }
   const assistants = [...(store.getSettings().assistants ?? []), record]
   store.updateSettings({ assistants }, { notifyListeners: true })
   return record
 }
 
-/** Unpins an assistant and forgets its workspace; the folder and its files stay. */
-export async function removeAssistant(
-  store: AssistantStore,
+function createAssistantWorkspace(
   runtime: AssistantRuntime,
-  rawArgs: unknown
-): Promise<void> {
+  group: ProjectGroup,
+  agent: AssistantRecord['agent'],
+  folderPath: string
+): Promise<FolderWorkspaceCreateResult> {
+  return runtime.createFolderWorkspace({
+    projectGroupId: group.id,
+    name: agentHostName(agent),
+    folderPath,
+    createdWithAgent: agent,
+    agentLaunchMode: 'structured',
+    creatorProvenance: { kind: 'host' }
+  })
+}
+
+/** Unpins an assistant. Its workspace and chats stay (hidden with the Assistants group), so pinning
+ *  the same agent to the same folder again brings them back; running chats keep running. */
+export function removeAssistant(store: AssistantStore, rawArgs: unknown): void {
   const parsed = RemoveArgs.safeParse(rawArgs)
   if (!parsed.success) {
     throw new Error('invalid_assistant_remove_args')
   }
   const current = store.getSettings().assistants ?? []
-  const record = current.find((entry) => entry.id === parsed.data.id)
-  if (!record) {
-    return
-  }
-  // The workspace goes first, under its usual unsaved-draft checks, so a refusal keeps the
-  // assistant listed and the user can retry.
-  // A refusal throws; `deleted: false` only means the workspace is already gone.
-  await runtime.deleteFolderWorkspace(record.folderWorkspaceId)
-  const remaining = store.getSettings().assistants ?? []
   store.updateSettings(
-    { assistants: remaining.filter((entry) => entry.id !== record.id) },
+    { assistants: current.filter((entry) => entry.id !== parsed.data.id) },
     { notifyListeners: true }
   )
 }
@@ -103,5 +117,5 @@ function handle(channel: string, listener: (args: unknown) => unknown): void {
 
 export function registerAssistantHandlers(store: AssistantStore, runtime: AssistantRuntime): void {
   handle('assistants:add', (args) => addAssistant(store, runtime, args))
-  handle('assistants:remove', (args) => removeAssistant(store, runtime, args))
+  handle('assistants:remove', (args) => removeAssistant(store, args))
 }
