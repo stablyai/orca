@@ -104,4 +104,29 @@ describe('getWorkspaceFilePreviewPlan for a twin worktree id', () => {
       getWorkspaceFilePreviewPlan(state, 'twin', '/src/index.html', false, 'local').status
     ).toBe('browser-tab')
   })
+
+  it("plans the named host's copy while that twin is the selected workspace", () => {
+    seedTwin()
+    useAppStore.setState({ activeWorktreeId: 'twin', activeWorkspaceExecutionHostId: 'local' })
+    expect(
+      getWorkspaceFilePreviewPlan(useAppStore.getState(), 'twin', '/src/index.html', false, 'local')
+        .status
+    ).toBe('browser-tab')
+  })
+
+  it("never opens a paired server's selected copy when the section names the local one", () => {
+    seedRuntimeTwin()
+    useAppStore.setState({
+      activeWorktreeId: 'twin',
+      activeWorkspaceExecutionHostId: 'runtime:env-1'
+    })
+    const plan = getWorkspaceFilePreviewPlan(
+      useAppStore.getState(),
+      'twin',
+      '/src/index.html',
+      false,
+      'local'
+    )
+    expect(plan.status).not.toBe('doc-preview')
+  })
 })

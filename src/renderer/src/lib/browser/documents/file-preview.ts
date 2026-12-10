@@ -66,28 +66,26 @@ export function getWorkspaceFilePreviewPlan(
   worktreeId: string,
   filePath: string,
   clientLocal = false,
-  /** The host whose copy holds the file, when the caller knows it; it only settles a twin. */
+  /** The host whose copy holds the file, when the caller knows it; it settles an id several hosts share. */
   hostId?: ExecutionHostId
 ): WorkspaceFilePreviewPlan {
   if (clientLocal) {
     return getLocalFilePreviewPlan(state, worktreeId, filePath)
   }
-  // A named host settles a twin only for a copy this desktop reads itself: a paired server's document grant still resolves the bare id.
-  let twinHostId: ExecutionHostId | null = null
-  if (isTwinWorkspace(state, worktreeId)) {
-    const match = hostId ? resolveOwner(state, { workspaceId: worktreeId, hostId }) : null
-    // Why: a twin no host settles reads as "no server" below, which would open this machine's copy of the path.
-    if (!hostId || match?.kind !== 'resolved' || match.owner.endpoint.kind === 'environment') {
-      return {
-        status: 'unsupported',
-        message: twinFileBrowserUnsupportedMessage(),
-        reason: 'no-channel'
-      }
+  const named = hostId ? resolveOwner(state, { workspaceId: worktreeId, hostId }) : null
+  // A named host picks a copy only when this desktop reads it itself: a paired server's document grant still resolves the bare id.
+  const copyHostId =
+    named?.kind === 'resolved' && named.owner.endpoint.kind !== 'environment' ? hostId : undefined
+  // Why: a twin no host settles reads as "no server" below, which would open this machine's copy of the path.
+  if (!copyHostId && isTwinWorkspace(state, worktreeId)) {
+    return {
+      status: 'unsupported',
+      message: twinFileBrowserUnsupportedMessage(),
+      reason: 'no-channel'
     }
-    twinHostId = hostId
   }
-  const connectionId = twinHostId
-    ? getConnectionIdForWorktreeCopy(state, worktreeId, twinHostId)
+  const connectionId = copyHostId
+    ? getConnectionIdForWorktreeCopy(state, worktreeId, copyHostId)
     : getConnectionIdForFileFromState(state, worktreeId, filePath)
   if (connectionId === undefined) {
     // Unresolved ownership cannot choose a channel; local fallback would read a remote path on this machine.
@@ -98,7 +96,7 @@ export function getWorkspaceFilePreviewPlan(
     }
   }
   // Document preview needs no remote browser/screencast capability.
-  if (runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)) {
+  if (!copyHostId && runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)) {
     return webClientDocPreviewRefusal() ?? { status: 'doc-preview' }
   }
   if (connectionId !== null) {
