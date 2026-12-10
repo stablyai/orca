@@ -1,6 +1,9 @@
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  getRepoSshConnectionId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import { usePerforceOpenedForEdit } from './perforce-opened-files'
 import { usePerforceSettings } from './use-perforce-settings'
 import { usePerforceWorkspace } from './use-perforce-workspace'
@@ -17,7 +20,8 @@ export function usePerforceEditedTab(
   const target = usePerforceWorkspaceTarget(
     file.worktreeId,
     worktreePath,
-    repo?.connectionId,
+    // Why: an SSH folder project may name its host only in executionHostId, as the panel resolves it.
+    repo ? (getRepoSshConnectionId(repo) ?? undefined) : undefined,
     hostId
   )
   const { isPerforce } = usePerforceWorkspace(
