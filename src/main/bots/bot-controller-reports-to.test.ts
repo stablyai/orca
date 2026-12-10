@@ -169,12 +169,12 @@ it('saves nothing but the pointer when an update asks only for the line', async 
   const held = holdAgentSessionPublicationFence([JSON.stringify(['bot', lead.id])])
   const answered = await bots.update(lead.id, { reportsTo: chief.id })
   await store.flushPendingOrThrowAsync()
-  expect(before).toMatchObject({ name: 'Lead', github: {} })
+  expect(before?.github).toEqual({})
   expect(savedLead()).toEqual({ ...before, reportsTo: chief.id, updatedAt: answered.updatedAt })
   expect(answered.github).toEqual({})
   expect(() => commitAgentSessionPublicationFence(held.fence)).not.toThrow()
 
-  // The same line with another field is a general update, which gives the link its owner.
-  const general = await bots.update(lead.id, { reportsTo: null, paused: true })
+  // The same line again with another field is a general update, which gives the link its owner.
+  const general = await bots.update(lead.id, { reportsTo: chief.id, paused: true })
   expect(general.github).toEqual({ ownerUserId: 'user-1' })
 })
