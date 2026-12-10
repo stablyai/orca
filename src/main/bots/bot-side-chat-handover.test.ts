@@ -717,4 +717,79 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
     ).rejects.toThrow('thread-linked')
     expect(currentBot.chatSessionId).toBe(SIDE)
   })
+
+  it('starts a fresh Home when the target stops while the old Home closes', async () => {
+    tmpDir = mkdtempSync(join(tmpdir(), 'orca-promote-race-'))
+    db = new OrchestrationDb(join(tmpDir, 'orchestration.db'))
+    const bot = makeBot(HOME, 'codex')
+    const records = new Map<string, ReturnType<typeof agentSessionConversationView>>([
+      [HOME, botRecord(HOME, 'Home')],
+      [SIDE, botRecord(SIDE, 'Review lane')]
+    ])
+    const host = makeFakeHost(records)
+    setStructuredAgentSessionHost(host)
+    const { run } = addDispatchedRun(db, 'promote race', HOME, 'term_race')
+    let currentBot = bot
+    const runtimeStore = asRuntimeStore({
+      getBots: () => [currentBot],
+      saveBot: (next: Bot) => {
+        currentBot = next
+      },
+      removeBot: vi.fn(),
+      getProjectGroups: () => [],
+      createProjectGroup: vi.fn(),
+      getFolderWorkspaces: () => [],
+      updateFolderWorkspace: vi.fn(),
+      flushPendingOrThrowAsync: async () => {}
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow deps stub for BotController.setHome.
+    const bots = new BotController({
+      getStore: () => runtimeStore,
+      notifyBotsWritten: vi.fn(),
+      botsRoot: () => tmpDir!,
+      filesystem: {
+        readText: async () => null,
+        statFile: async () => false,
+        writeText: async () => {}
+      }
+    } as unknown as ConstructorParameters<typeof BotController>[0])
+    const runtime = asRuntime({
+      ensureStructuredAgentSessionHost: async () => {},
+      bots,
+      chatTabPeople: () => [],
+      chatTabPersonOf: () => 'no-one' as const,
+      closeChatTabs: async () => ({ hostList: true }),
+      getOrchestrationDb: () => db!,
+      lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+      currentLocalStructuredSessionPresentation: () => null,
+      captureStructuredAgentSessionPresentation: () => ({ raw: null }),
+      retireStructuredAgentSessionTabFromSnapshot: vi.fn(),
+      removeCapturedStructuredSessionSavedTabs: vi.fn(),
+      notifyMessageArrived: vi.fn()
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host satisfies BotChatHost methods used here.
+    const chatHost = host as unknown as BotChatHost
+    const sessions = botChatSessions({
+      bots,
+      host: async () => chatHost,
+      createChat: async (_b: Bot, nextId: string) => {
+        records.set(nextId, botRecord(nextId))
+      },
+      showTab: async () => {},
+      closeChat: (id: string) => closeReplacedBotChat(runtime, id),
+      handOverRuns: (b: Bot, of: BotHomeOf, prev: string | null, next: string) =>
+        handOverReplacedBotChatRuns(runtime, b, prev, next, of),
+      dropUnreadMail: async () => {},
+      homeOfChat: () => 'owner' as const,
+      isThreadLinked: () => false
+    })
+    let resolves = 0
+    await expect(
+      sessions.promote(bot.id, SIDE, null, () => (++resolves === 1 ? { sessionId: SIDE } : null))
+    ).rejects.toThrow('a new Home Chat was started')
+    const fresh = currentBot.chatSessionId
+    expect(fresh).not.toBe(SIDE)
+    expect(fresh).not.toBe(HOME)
+    expect(currentRunCoordinatorOrcaSessionId(db.getRun(run.id)!)).toBe(fresh)
+  })
 })

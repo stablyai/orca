@@ -206,6 +206,21 @@ export function botChatSessions(deps: BotChatDependencies) {
       if (!saved) {
         throw new InvalidArgumentError(adoptionRefusalMessage('not-eligible'))
       }
+      // adopt reads the target before closing the old Home; the close awaits. Recheck the target it
+      // actually saved, and give the bot a Home again if the target moved or stopped meanwhile.
+      const still = resolveTarget(saved, target.sessionId)
+      const live = still ? host.deps.store.getConversation(still.sessionId) : null
+      if (
+        !still ||
+        !live ||
+        still.sessionId !== target.sessionId ||
+        live.provider !== saved.agent
+      ) {
+        await replace(host, saved, 'owner')
+        throw new InvalidArgumentError(
+          'That chat moved before it could be the Home Chat; a new Home Chat was started.'
+        )
+      }
       return target.sessionId
     })
 
