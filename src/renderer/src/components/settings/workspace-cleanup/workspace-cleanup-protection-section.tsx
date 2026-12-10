@@ -8,10 +8,12 @@ import { getWorkspaceCleanupSettingsSearchParts } from './workspace-cleanup-sett
 export function WorkspaceCleanupProtectionSection({
   keepIgnoredFiles,
   disabled,
+  forceVisible,
   onToggleKeepIgnoredFiles
 }: {
   keepIgnoredFiles: boolean
   disabled: boolean
+  forceVisible?: boolean
   onToggleKeepIgnoredFiles: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -26,7 +28,7 @@ export function WorkspaceCleanupProtectionSection({
         )}
         control={null}
       />
-      <SearchableSetting {...search.keepIgnoredFiles}>
+      <SearchableSetting {...search.keepIgnoredFiles} forceVisible={forceVisible}>
         <SettingsSwitchRow
           label={search.keepIgnoredFiles.title}
           description={search.keepIgnoredFiles.description}
