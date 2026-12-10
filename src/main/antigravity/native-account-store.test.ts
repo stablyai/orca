@@ -10,7 +10,6 @@ import {
 } from '../../shared/secure-storage/secret-store'
 import { createEncryptedAntigravityAccountStore } from './native-account-store'
 import { AntigravityAccountService } from './native-account-service'
-import type { AntigravityCredentialIdentity } from './native-credential-codec'
 import { credential, harness, refreshedWithoutIdToken } from './native-account-test-fixtures'
 import { createAntigravityWindowsCredentialBackend } from './native-windows-credentials'
 import { AntigravityKeychainAccessError, keychainAccessIsBrief } from './native-macos-credentials'
@@ -55,7 +54,6 @@ describe('protected Antigravity account snapshots', () => {
         native.backend,
         undefined,
         undefined,
-        undefined,
         () => true
       )
     const service = reopen()
@@ -90,8 +88,7 @@ describe('protected Antigravity account snapshots', () => {
     const h = harness(credential('alpha', 1), { keychain: true })
     const path = join(dir, 'rename-vault')
     const store = () => createEncryptedAntigravityAccountStore(path)
-    const reopen = () =>
-      new AntigravityAccountService(store(), h.backend, Date.now, h.lookupIdentity)
+    const reopen = () => new AntigravityAccountService(store(), h.backend, Date.now)
     const service = reopen()
     const alpha = (await service.addCurrentAccount()).activeAccountId!
     h.setNative(credential('bravo', 2))
@@ -166,8 +163,8 @@ describe('protected Antigravity account snapshots', () => {
     })
     expect((await store().read()).accounts.find((a) => a.id === alpha)?.displayName).toBeUndefined()
 
-    // Renaming an unnamed login before Google identifies it preserves the alias through merge.
-    const mergeHarness = harness(refreshedWithoutIdToken(1))
+    // Renaming an unnamed login before a named token appears preserves the alias through merge.
+    const mergeHarness = harness(refreshedWithoutIdToken(1, 'refresh-1', null))
     const unnamedId = (await mergeHarness.service.addCurrentAccount({ keepUnidentified: true }))
       .activeAccountId!
     await mergeHarness.service.renameAccount(unnamedId, 'Primary Alias')
@@ -207,21 +204,14 @@ describe('protected Antigravity account snapshots', () => {
       const backend = createAntigravityWindowsCredentialBackend(dir, () => false)
       const path = join(dir, 'typed-vault')
       const store = () => createEncryptedAntigravityAccountStore(path, backend.parse)
-      const lookup = vi.fn<(accessToken: string) => Promise<AntigravityCredentialIdentity>>(
-        async () => ({
-          issuer: 'https://accounts.google.com',
-          subject: 'typed',
-          email: null
-        })
-      )
-      const reopen = () => new AntigravityAccountService(store(), backend, Date.now, lookup)
+      const reopen = () => new AntigravityAccountService(store(), backend, Date.now)
       const native = (contents: string) =>
         fake.writeGenericCredential('gemini:antigravity', 'antigravity', Buffer.from(contents))
       native(credential('prior'))
       let service = reopen()
       const prior = (await service.addCurrentAccount()).activeAccountId!
       native(raw)
-      const typed = (await service.addCurrentAccount()).activeAccountId!
+      const typed = (await service.addCurrentAccount({ keepUnidentified: true })).activeAccountId!
       expect(typed).not.toBe(prior)
       expect((await store().read()).accounts.map((account) => account.credentials)).toEqual([
         credential('prior'),
@@ -230,7 +220,7 @@ describe('protected Antigravity account snapshots', () => {
       service = reopen()
       expect(await service.listAccounts()).toMatchObject({
         activeAccountId: typed,
-        currentAccount: { subject: 'typed', authMethod }
+        currentAccount: { subject: null, authMethod }
       })
       await service.selectAccount(prior)
       expect(new TextDecoder().decode(fake.readGenericCredential('gemini:antigravity')!)).toBe(
@@ -264,10 +254,9 @@ describe('protected Antigravity account snapshots', () => {
         selectedAccountId: typed,
         accounts: [
           { id: prior, subject: 'prior' },
-          { id: typed, subject: 'typed' }
+          { id: typed, subject: null }
         ]
       })
-      expect(lookup).toHaveBeenCalledTimes(1)
       await service.selectAccount(prior)
       await service.removeAccount(typed)
       expect(await reopen().listAccounts()).toMatchObject({
@@ -472,7 +461,8 @@ describe('protected Antigravity account snapshots', () => {
     expect(readFileSync(path).equals(before)).toBe(true)
   })
 
-  it('keeps the selected account launchable across refreshes and a verified grant rotation', async () => {
+  it('keeps the selected account launchable across refreshes and a local email-matched grant rotation without calling fetch', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
     const h = harness()
     const store = createEncryptedAntigravityAccountStore(join(dir, 'vault'))
     const service = new AntigravityAccountService(store, h.backend)
@@ -480,7 +470,7 @@ describe('protected Antigravity account snapshots', () => {
     await service.selectAccount(id)
     h.setNative(refreshedWithoutIdToken(2))
     await service.prepareForLaunch()
-    const restarted = new AntigravityAccountService(store, h.backend, Date.now, h.lookupIdentity)
+    const restarted = new AntigravityAccountService(store, h.backend, Date.now)
     h.setNative(refreshedWithoutIdToken(3))
     expect(await restarted.listAccounts()).toMatchObject({
       activeAccountId: id,
@@ -489,30 +479,21 @@ describe('protected Antigravity account snapshots', () => {
     })
     await restarted.prepareForLaunch()
     expect((await store.read()).accounts[0].credentials).toBe(refreshedWithoutIdToken(3))
-    h.setNative(refreshedWithoutIdToken(4, 'refresh-other-grant'))
+    h.setNative(refreshedWithoutIdToken(4, 'refresh-other-grant', null))
     await expect(restarted.prepareForLaunch()).rejects.toThrow('native Antigravity account changed')
-    h.lookupIdentity.mockClear()
 
-    h.lookupIdentity.mockResolvedValue({
-      issuer: 'https://accounts.google.com',
-      subject: 'a',
-      email: 'a@example.invalid'
-    })
-    h.setNative(refreshedWithoutIdToken(5, 'refresh-rotated'))
+    const rotated = refreshedWithoutIdToken(5, 'refresh-rotated', 'A@EXAMPLE.INVALID')
+    h.setNative(rotated)
     await restarted.prepareForLaunch()
-    expect((await store.read()).accounts[0].credentials).toBe(
-      refreshedWithoutIdToken(5, 'refresh-rotated')
-    )
-    await restarted.prepareForLaunch()
-    expect(h.lookupIdentity).toHaveBeenCalledTimes(1)
-    h.lookupIdentity.mockResolvedValue({
-      issuer: 'https://accounts.google.com',
-      subject: 'someone-else',
-      email: null
-    })
-    h.setNative(refreshedWithoutIdToken(6, 'refresh-other-grant'))
+    expect((await store.read()).accounts).toMatchObject([
+      { id, subject: 'a', email: 'a@example.invalid', credentials: rotated }
+    ])
+    expect(fetchSpy).not.toHaveBeenCalled()
+
+    h.setNative(refreshedWithoutIdToken(6, 'refresh-other-grant', 'someone-else@example.invalid'))
     await expect(restarted.prepareForLaunch()).rejects.toThrow('native Antigravity account changed')
     expect(h.backend.write).not.toHaveBeenCalled()
+    expect(fetchSpy).not.toHaveBeenCalled()
   })
 
   it('restores the selected account at launch after another running agy refreshes a saved login over it', async () => {
@@ -522,20 +503,18 @@ describe('protected Antigravity account snapshots', () => {
     await h.service.addCurrentAccount()
     await h.service.selectAccount(selected)
     // An agy still running on b refreshes its token and writes b's login back.
-    h.setNative(refreshedWithoutIdToken(3, 'refresh-2'))
+    const refreshedB = refreshedWithoutIdToken(3, 'refresh-2', 'b@example.invalid')
+    h.setNative(refreshedB)
     // Orca's own sign-in may be about to put an unsaved login there: never restore over it.
     h.setSignInHeld(true)
     await expect(h.service.prepareForLaunch()).rejects.toThrow('sign-in is in progress')
-    expect(h.getNative()).toBe(refreshedWithoutIdToken(3, 'refresh-2'))
+    expect(h.getNative()).toBe(refreshedB)
     h.setSignInHeld(false)
     await h.service.prepareForLaunch()
     expect(h.getNative()).toBe(credential('a'))
     expect(h.getVault()).toMatchObject({
       selectedAccountId: selected,
-      accounts: [
-        { credentials: credential('a') },
-        { credentials: refreshedWithoutIdToken(3, 'refresh-2') }
-      ]
+      accounts: [{ credentials: credential('a') }, { credentials: refreshedB }]
     })
   })
 
@@ -543,13 +522,7 @@ describe('protected Antigravity account snapshots', () => {
     const h = harness(credential('a'), { keychain: true })
     const store = createEncryptedAntigravityAccountStore(join(dir, 'vault'))
     const launchRestore = { signInHoldsLogin: () => false }
-    const service = new AntigravityAccountService(
-      store,
-      h.backend,
-      Date.now,
-      h.lookupIdentity,
-      launchRestore
-    )
+    const service = new AntigravityAccountService(store, h.backend, Date.now, launchRestore)
     const unread = {
       activeAccountId: null,
       currentAccount: { email: null, subject: null, identityKnown: false, unread: true }
@@ -566,13 +539,7 @@ describe('protected Antigravity account snapshots', () => {
     }
     expect(await service.listAccounts()).toMatchObject(named)
     // The name outlives a restart while agy's keychain item is unchanged.
-    const restarted = new AntigravityAccountService(
-      store,
-      h.backend,
-      Date.now,
-      h.lookupIdentity,
-      launchRestore
-    )
+    const restarted = new AntigravityAccountService(store, h.backend, Date.now, launchRestore)
     expect(await restarted.listAccounts()).toMatchObject(named)
     await restarted.prepareForLaunch({ mayPrompt: false })
     expect(h.backend.read).not.toHaveBeenCalled()
@@ -623,7 +590,7 @@ describe('protected Antigravity account snapshots', () => {
     h.setNative(credential('b', 2))
     await h.service.addCurrentAccount()
     await h.service.selectAccount(selected)
-    h.setNative(refreshedWithoutIdToken(3, 'refresh-2'))
+    h.setNative(refreshedWithoutIdToken(3, 'refresh-2', 'b@example.invalid'))
     h.setSignInHeld(true)
     await expect(h.service.prepareForLaunch({ mayPrompt: false })).rejects.toThrow(
       'sign-in is in progress'
@@ -638,7 +605,7 @@ describe('protected Antigravity account snapshots', () => {
     const id = (await h.service.addCurrentAccount()).activeAccountId!
     await h.service.selectAccount(id)
     await expect(h.service.removeAccount(id)).rejects.toThrow('Switch agy to another account')
-    const unidentified = refreshedWithoutIdToken(2, 'refresh-unidentified')
+    const unidentified = refreshedWithoutIdToken(2, 'refresh-unidentified', null)
     h.setNative(unidentified)
     await expect(h.service.prepareForLaunch()).rejects.toThrow('native Antigravity account changed')
     expect(await h.service.removeAccount(id)).toMatchObject({
@@ -651,22 +618,25 @@ describe('protected Antigravity account snapshots', () => {
     expect(h.getNative()).toBe(unidentified)
   })
 
-  it('keeps a login Google will not name when signing in over it, through a restart and a later named token', async () => {
-    const h = harness(refreshedWithoutIdToken(1))
-    await expect(h.service.addCurrentAccount()).rejects.toThrow('Google did not confirm')
+  it('keeps an unnamed login when signing in over it, through a restart and a later named token', async () => {
+    const unnamed = refreshedWithoutIdToken(1, 'refresh-1', null)
+    const h = harness(unnamed)
+    await expect(h.service.addCurrentAccount()).rejects.toThrow(
+      "Orca can't tell which Google account agy is signed in to."
+    )
     expect(h.getVault().accounts).toEqual([])
     await h.service.addCurrentAccount({ keepUnidentified: true })
     const path = join(dir, 'vault')
     const store = createEncryptedAntigravityAccountStore(path)
     await store.write(h.getVault())
     expect(await store.read()).toMatchObject({
-      accounts: [{ email: null, subject: null, credentials: refreshedWithoutIdToken(1) }]
+      accounts: [{ email: null, subject: null, credentials: unnamed }]
     })
     h.setNative(credential('b', 2))
-    const restarted = new AntigravityAccountService(store, h.backend, Date.now, h.lookupIdentity)
+    const restarted = new AntigravityAccountService(store, h.backend, Date.now)
     const id = (await store.read()).accounts[0].id
     await restarted.selectAccount(id)
-    expect(h.getNative()).toBe(refreshedWithoutIdToken(1))
+    expect(h.getNative()).toBe(unnamed)
     // agy's next token for that grant names it; the vault takes the name and still reads.
     h.setNative(credential('a', 1))
     await restarted.listAccounts()
@@ -675,8 +645,8 @@ describe('protected Antigravity account snapshots', () => {
     })
   })
 
-  it('merges a login saved before Google named it into the saved account Google later names it as', async () => {
-    const h = harness(refreshedWithoutIdToken(1))
+  it('merges a login saved without a name into the saved account a later named token identifies it as', async () => {
+    const h = harness(refreshedWithoutIdToken(1, 'refresh-1', null))
     const unnamed = (await h.service.addCurrentAccount({ keepUnidentified: true })).activeAccountId!
     h.setNative(credential('a', 2))
     const named = (await h.service.addCurrentAccount()).activeAccountId!
@@ -695,9 +665,9 @@ describe('protected Antigravity account snapshots', () => {
   })
 
   it('lists a keychain login saved without a name as its saved account after a restart', async () => {
-    const h = harness(refreshedWithoutIdToken(1), { keychain: true })
+    const h = harness(refreshedWithoutIdToken(1, 'refresh-1', null), { keychain: true })
     const store = createEncryptedAntigravityAccountStore(join(dir, 'vault'))
-    const open = () => new AntigravityAccountService(store, h.backend, Date.now, h.lookupIdentity)
+    const open = () => new AntigravityAccountService(store, h.backend, Date.now)
     const service = open()
     await service.readCurrentAccount()
     expect(await service.listAccounts()).toMatchObject({

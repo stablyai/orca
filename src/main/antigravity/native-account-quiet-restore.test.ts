@@ -20,7 +20,7 @@ async function drifted() {
     }))
   }
   vi.mocked(h.backend.read).mockClear()
-  const service = new AntigravityAccountService(h.store, backend, Date.now, h.lookupIdentity, {
+  const service = new AntigravityAccountService(h.store, backend, Date.now, {
     signInHoldsLogin: () => false
   })
   return { h, service }

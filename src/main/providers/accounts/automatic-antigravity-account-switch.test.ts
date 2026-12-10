@@ -168,7 +168,6 @@ async function createAgyHarness(
     },
     () => NOW,
     undefined,
-    undefined,
     () => true
   )
   const makeCut = async (

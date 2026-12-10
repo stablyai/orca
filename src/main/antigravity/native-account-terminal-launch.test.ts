@@ -203,7 +203,7 @@ describe('prepareAntigravityAccountForTerminalLaunch', () => {
     await service.selectAccount(a)
 
     // 1. Healthy drift to another saved account B: best-effort restore puts A back with no notice.
-    const refreshedB = refreshedWithoutIdToken(3, 'refresh-2')
+    const refreshedB = refreshedWithoutIdToken(3, 'refresh-2', 'b@example.invalid')
     h.writeNative(refreshedB)
     const restored = await h.prepareAntigravityAccountForTerminalLaunch({
       launchAgent: 'antigravity',
@@ -251,7 +251,7 @@ describe('prepareAntigravityAccountForTerminalLaunch', () => {
     expect(h.AGY_HOST_SELECTION.target()).toBeNull()
 
     // 4. Unidentified unsaved login (no id_token): never throws; leaves native login intact with notice.
-    const unidentified = refreshedWithoutIdToken(5, 'refresh-unknown')
+    const unidentified = refreshedWithoutIdToken(5, 'refresh-unknown', null)
     h.writeNative(unidentified)
     const unknownLogin = await h.prepareAntigravityAccountForTerminalLaunch({
       launchAgent: 'antigravity',

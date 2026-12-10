@@ -2,6 +2,7 @@ import { orderedAntigravityVault } from './native-account-order'
 import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import {
   parseAntigravityNativeCredential,
+  readAgyCredentialEmail,
   resolveAntigravityLoginEmail,
   resolveStoredAntigravityEmail,
   type AntigravityNativeCredential
@@ -69,7 +70,17 @@ export function antigravityLoginMatches(
   ) {
     return true
   }
-  return account.credentials === current.contents
+  if (account.credentials === current.contents) {
+    return true
+  }
+  const currentEmail = current.identity?.email ?? readAgyCredentialEmail(current.contents)
+  const accountEmail = account.email ?? readAgyCredentialEmail(account.credentials)
+  return Boolean(
+    currentEmail &&
+    accountEmail &&
+    account.authMethod === current.authMethod &&
+    accountEmail.toLowerCase() === currentEmail.toLowerCase()
+  )
 }
 
 /** Keeps the saved copy of the account agy holds current with agy's refreshed login; true when it
