@@ -206,7 +206,9 @@ CREATE TABLE IF NOT EXISTS worker_terminal_resources (
   created_at               TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at               TEXT NOT NULL DEFAULT (datetime('now')),
   -- JSON: the agent conversation a closed worker reopens in (WorkerResumeSession).
-  resume_session           TEXT
+  resume_session           TEXT,
+  -- The boot id of the machine process_incarnation runs on, when local; null when remote or unknown.
+  process_boot_id          TEXT
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_worker_terminal_resources_owner
