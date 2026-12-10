@@ -4,7 +4,6 @@ import {
   resolveWindowsBarrierShellPath
 } from '../../shell-readiness/shell-ready'
 import { shellReadyMarkerComesFromLineEditor } from '../../../../shared/terminal/output/shell-ready-marker-timing'
-import { resolveUnixShellPath } from '../../../providers/local-pty/local-pty-executable-spawn'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 
 export type DaemonPtyStartupBarrierRequest = {
@@ -17,12 +16,14 @@ export type DaemonPtyStartupBarrierRequest = {
 /** Decide, before the daemon spawns, whether this pane's startup command waits on a ready marker. */
 export function resolveDaemonPtyStartupBarrier(
   opts: PtySpawnOptions,
-  wslDistro: string | undefined
+  wslDistro: string | undefined,
+  /** Resolves the Unix shell executable; the caller owns that filesystem probe. */
+  resolveUnixShell: (preferredShell: string) => string
 ): DaemonPtyStartupBarrierRequest {
   const effectiveShellPath = !opts.command
     ? ''
     : process.platform !== 'win32'
-      ? resolveUnixShellPath(opts.shellOverride || resolvePtyShellPath(opts.env ?? {}))
+      ? resolveUnixShell(opts.shellOverride || resolvePtyShellPath(opts.env ?? {}))
       : resolveWindowsBarrierShellPath({ wslDistro, shellOverride: opts.shellOverride })
   const immediateMarker = shellReadyMarkerComesFromLineEditor(effectiveShellPath)
   return {

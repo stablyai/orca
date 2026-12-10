@@ -235,7 +235,7 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     let effectiveCols = restoreInfo?.cols ?? opts.cols
     let effectiveRows = restoreInfo?.rows ?? opts.rows
 
-    const barrier = resolveDaemonPtyStartupBarrier(opts, wslDistro)
+    const barrier = resolveDaemonPtyStartupBarrier(opts, wslDistro, resolveUnixShellPath)
     const context: DaemonPtySpawnContext = {
       opts: barrier.opts,
       operation,
