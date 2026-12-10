@@ -22,6 +22,10 @@ import { botTurnFor } from '../../../bots/bot-turn-for'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import { noteBotRequestPost } from './orchestration/messaging/bot-request-outcome'
 import { connectorPostAttempts } from '../../../external-conversations/connector-post-attempts'
+import {
+  observeSlackAction,
+  slackActionAcknowledgement
+} from '../../../external-conversations/connector-acknowledgement'
 import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
 import { ConnectorActError, requireCardCapability } from './connector-act-error'
 import {
@@ -229,6 +233,9 @@ export async function actAsBot(
   const signal = context.signal ?? new AbortController().signal
   const target = runtime.getExternalConversationSeam()?.replyTarget(chatPaneKey(sessionId))
   const conversation = target ? cloudConversation(target.key) : null
+  const staging = args.upload !== undefined || args.stage === true
+  const scheduled = verb === 'post' && args.postAt !== undefined
+  const acknowledge = slackActionAcknowledgement(sessionId, target, verb, ref, args)
   const place = verb === 'find' && args.search && !ref ? searchedWorkspace(target?.key) : ref
   const actsFor = await botTurnFor(
     runtime,
@@ -256,8 +263,6 @@ export async function actAsBot(
   const toSlack = proactiveCard || actionGoesToSlack({ verb, ref, title: args.title, conversation })
   // Only a post into the thread the chat answers is its own answer; one elsewhere is other work,
   // and a staged file or scheduled post hasn't posted yet.
-  const staging = args.upload !== undefined || args.stage === true
-  const scheduled = verb === 'post' && args.postAt !== undefined
   const intoThread =
     !staging &&
     !scheduled &&
@@ -265,8 +270,10 @@ export async function actAsBot(
   const refused = intoThread
     ? connectorPostAttempts.attempted(chatPaneKey(sessionId), args.postId, target?.key.externalId)
     : () => {}
+  const refusedAcknowledgement = signal.aborted ? undefined : await acknowledge?.()
+  const observed = refusedAcknowledgement ? observeSlackAction(cloud, signal) : undefined
   const answer = await postConnectorAction(
-    cloud,
+    observed?.transport ?? cloud,
     {
       botId: bot.id,
       verb,
@@ -285,6 +292,9 @@ export async function actAsBot(
     : answer.status !== null && answer.status < 500 && answer.error !== 'post_uncertain'
   if (certain) {
     refused()
+  }
+  if (!observed?.uncertain() && (certain || (observed && !observed.delivered()))) {
+    await refusedAcknowledgement?.()
   }
   if (!answer.ok) {
     throw actFailure(verb, ref, answer, {

@@ -20,8 +20,9 @@ import {
 import { resolveAutomaticUpdatesSettingState } from './automatic-updates-setting-state'
 
 export function AutomaticUpdatesSetting({
-  appVersion = null
-}: { appVersion?: string | null } = {}): React.JSX.Element {
+  appVersion = null,
+  forceVisible = false
+}: { appVersion?: string | null; forceVisible?: boolean } = {}): React.JSX.Element {
   const t = useTranslate()
   const mode = useAppStore((state) => resolveAutomaticUpdateMode(state.settings))
   const teamPolicy = useAppStore(
@@ -57,6 +58,7 @@ export function AutomaticUpdatesSetting({
       title={title}
       description={description}
       keywords={['update', 'automatic', 'behavior', 'disable', 'off', 'manual', 'check', 'install']}
+      forceVisible={forceVisible}
     >
       {/* What the chosen mode does is a tooltip, so the row stays one line: hovering the label or
           the control opens it, and so does keyboard focus on a mode. Screen readers get it as the
