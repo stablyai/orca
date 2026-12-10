@@ -23,7 +23,7 @@ import { DEFAULT_SOURCE_CONTROL_GROUP_ORDER } from '../source-control/listing/so
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../terminal/replay/terminal-scrollback-policy'
 import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../orchestration/workers/nested-worker-depth'
 import { getDefaultWorkspaceCleanupRules } from '../workspace-cleanup/workspace-cleanup-policy'
-import { DEFAULT_FILE_LINK_OPEN_PLACEMENT } from '../file-links/file-link-open-placement'
+import { DEFAULT_TERMINAL_LINK_SETTINGS } from '../terminal/links/terminal-link-settings'
 
 export function buildDefaultSettings(args: {
   workspaceDir: string
@@ -104,14 +104,17 @@ export function buildDefaultSettings(args: {
     terminalCursorStyleDefaultedToBlock: true,
     terminalCursorBlink: true,
     terminalThemeDark: 'Ghostty Default Style Dark',
+    terminalDividerColorDark: '#3f3f46',
     terminalUseSeparateLightTheme: true,
     terminalColorOverridesSplit: true,
     terminalThemeLight: 'Builtin Tango Light',
     claudeCodeThemeSync: false,
     terminalCustomThemes: [],
+    terminalDividerColorLight: '#d4d4d8',
     terminalInactivePaneOpacity: args.terminalInactivePaneOpacity,
     terminalActivePaneOpacity: 1,
     terminalPaneOpacityTransitionMs: 140,
+    terminalDividerThicknessPx: 3,
     // Why: Windows paste-on-right-click matches native convention; macOS/Linux keep right-click for the context menu.
     terminalRightClickToPaste: args.terminalRightClickToPaste,
     terminalRightClickToPasteDefaultedForPlatform: true,
@@ -152,14 +155,10 @@ export function buildDefaultSettings(args: {
     openLinksInAppPreferencePrompted: false,
     openLinksInAppModifierInverts: false,
     openLinksInAppInBackground: false,
-    terminalLinkActionPopoverEnabled: true,
-    terminalLinkClickBehavior: 'actions',
-    terminalUrlMiddleClickBehavior: 'open',
-    fileLinkOpenPlacement: DEFAULT_FILE_LINK_OPEN_PLACEMENT,
+    ...DEFAULT_TERMINAL_LINK_SETTINGS,
     browserExtensionsEnabled: true,
     agentDefaultSurface: 'terminal',
     nativeChatResumeWorkOnRestart: true,
-    nativeChatQueueFollowUps: true,
     nativeChatAutoContinueAfterUsageLimit: true,
     nativeChatAutoContinueAfterUsageLimitDefaultedOn: true,
     nativeChatIdleStopMinutes: DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES,
@@ -258,6 +257,7 @@ export function buildDefaultSettings(args: {
     skipDeleteArtifactConfirm: false,
     skipDeleteChatConfirm: false,
     skipCodexRateLimitResetConfirm: false,
+    skipClaudeRateLimitResetConfirm: false,
     defaultTaskViewPreset: 'all',
     defaultTaskSource: 'github',
     visibleTaskProviders: [...TASK_PROVIDERS],
@@ -310,6 +310,8 @@ export function buildDefaultSettings(args: {
     compactWorktreeCards: false,
     // Why: local desktop stays the default until the user picks a saved runtime environment.
     activeRuntimeEnvironmentId: null,
+    // Why: null keeps Automatic host selection (follow active workspace) until the user pins a default host.
+    defaultWorktreeHostId: null,
     // Why: hydrate a stable empty shape so renderer optional-chained reads never hit undefined.
     githubProjects: { pinned: [], recent: [], lastViewByProject: {}, activeProject: null },
     // Why: keep agent/model maps empty so first use follows the default agent's model, not a frozen stale choice.

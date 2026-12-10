@@ -35,6 +35,10 @@ export abstract class SessionProcessInspection {
     this.shellIsRootChild = subprocess.shellIsRootChild === true
   }
 
+  get hasRustPtyBacking(): boolean {
+    return this.subprocess.rustPtyMeta !== undefined
+  }
+
   /** A PTY job result of unavailable does not prove child exit. */
   terminateOwnedTree(): JobTerminationOutcome | Promise<JobTerminationOutcome> {
     return this.subprocess.terminateOwnedTree()

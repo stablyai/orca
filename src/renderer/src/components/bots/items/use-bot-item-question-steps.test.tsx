@@ -724,3 +724,26 @@ it('ignores a stale send override for a line another comment already answered', 
   })
   expect(posted).toEqual([])
 })
+
+it('preflights over-limit standalone plain comments and single-question quick answers', () => {
+  const over = 'x'.repeat(8001)
+  const alone = { kind: 'text', max: 8000, alone: true }
+  const single = { questions: [ask.questions[0]!] }
+  const own: BotItemEvent = { ...asking, data: { text: botItemAskText(single), ask: single } }
+  const { hook: singleHook, posted: singlePosted } = steps('preflight-single', own, {
+    ...item,
+    uid: 'preflight-single',
+    question: { eventId: 'e2', text: botItemAskText(single) }
+  })
+  act(() => {
+    expect(singleHook.result.current.quick(over)).toEqual(alone)
+    expect(singleHook.result.current.fromBox(over, [], null)).toEqual(alone)
+  })
+  expect(singlePosted).toEqual([])
+
+  const { hook: multiHook, posted: multiPosted } = steps('preflight-multi-plain')
+  act(() => {
+    expect(multiHook.result.current.fromBox(over, [], null)).toEqual(alone)
+  })
+  expect(multiPosted).toEqual([])
+})

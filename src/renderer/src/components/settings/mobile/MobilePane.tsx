@@ -29,6 +29,8 @@ import { useMobilePairingAddressPreference } from '../../mobile/use-mobile-pairi
 import { usePairingOfferExpiry } from '../../mobile/use-pairing-offer-expiry'
 import { useMobileRelayMintRecovery } from '../../mobile/use-mobile-relay-status'
 import { MOBILE_SETTING_ANCHORS, shouldOpenMobilePairingAddress } from './mobile-pane-search'
+import { copyMobileRelayDiagnostics } from './mobile-relay-diagnostics'
+import { useAutoGenerateMobileQr } from './pairing/mobile-qr-auto-generate'
 
 export function MobilePane(): React.JSX.Element {
   const t = useTranslate()
@@ -113,12 +115,16 @@ export function MobilePane(): React.JSX.Element {
     onSelectionInvalidated: invalidatePairingAddress
   })
 
-  // Invalidate displayed/pending Relay codes after sign-out while retaining Anywhere selection.
   useEffect(() => {
     const wasSignedIn = wasSignedInRef.current
     wasSignedInRef.current = signedIn
-    if (wasSignedIn && !signedIn && connectionMode === 'automatic') {
+    if (connectionMode !== 'automatic' || wasSignedIn === signedIn) {
+      return
+    }
+    if (!signedIn) {
       invalidatePairing()
+    } else {
+      setRelayMintFailure(null)
     }
   }, [signedIn, connectionMode, invalidatePairing])
 
@@ -169,8 +175,12 @@ export function MobilePane(): React.JSX.Element {
       opts: { rotate?: boolean; connectionModeOverride?: MobilePairingConnectionMode } = {}
     ) => {
       const preferredMode = opts.connectionModeOverride ?? connectionMode
-      // Refuse signed-out Anywhere; never disguise a LAN-only QR under the Relay label.
-      if (!canMintMobilePairingOffer({ connectionMode: preferredMode, signedIn })) {
+      if (
+        !canMintMobilePairingOffer({
+          connectionMode: preferredMode,
+          signedIn: useAppStore.getState().orcaProfileAuthStatus?.state === 'connected'
+        })
+      ) {
         return
       }
       const requestId = ++pairingRequestIdRef.current
@@ -245,8 +255,7 @@ export function MobilePane(): React.JSX.Element {
       loadDevices,
       mountedRef,
       rotateNextQr,
-      selectedAddress,
-      signedIn
+      selectedAddress
     ]
   )
 
@@ -284,30 +293,12 @@ export function MobilePane(): React.JSX.Element {
     if (relayMintFailure == null) {
       return
     }
-    try {
-      const payload = {
-        kind: 'mobile_pairing_relay_failure',
-        preferredConnectionMode: connectionMode,
-        failure: relayMintFailure,
-        selectedAddress: selectedAddress ?? null,
-        at: new Date().toISOString()
-      }
-      await window.api.ui.writeClipboardText(JSON.stringify(payload, null, 2))
-      if (mountedRef.current) {
-        toast.success(
-          translate('auto.components.settings.MobilePane.diagnosticsCopied', 'Diagnostics copied')
-        )
-      }
-    } catch {
-      if (mountedRef.current) {
-        toast.error(
-          translate(
-            'auto.components.settings.MobilePane.diagnosticsCopyFailed',
-            'Failed to copy diagnostics'
-          )
-        )
-      }
-    }
+    await copyMobileRelayDiagnostics({
+      connectionMode,
+      failure: relayMintFailure,
+      selectedAddress,
+      isMounted: () => mountedRef.current
+    })
   }, [connectionMode, mountedRef, relayMintFailure, selectedAddress])
 
   // Invalidate cross-window mode changes without writing settings back and creating a sync loop.
@@ -322,8 +313,6 @@ export function MobilePane(): React.JSX.Element {
   useEffect(() => {
     void loadNetworkInterfaces()
   }, [loadNetworkInterfaces])
-
-  // Other surfaces share the device cache; fetch only when it has not loaded.
   useEffect(() => {
     if (!devicesLoaded) {
       void loadDevices()
@@ -345,6 +334,11 @@ export function MobilePane(): React.JSX.Element {
     loadDevices
   })
 
+  const canGenerate = canMintMobilePairingOffer({ connectionMode, signedIn })
+  useAutoGenerateMobileQr('local', canGenerate, () => {
+    void generateQR()
+  })
+
   return (
     <>
       {/* empty:hidden drops the row (and its rule) when the field renders nothing on web clients. */}
@@ -355,7 +349,7 @@ export function MobilePane(): React.JSX.Element {
       <div id={MOBILE_SETTING_ANCHORS.pairing} data-settings-row="" className="space-y-6 py-4">
         <MobilePairingSetupSection
           connectionMode={connectionMode}
-          canGenerate={canMintMobilePairingOffer({ connectionMode, signedIn })}
+          canGenerate={canGenerate}
           addressDisclosureForcedOpen={shouldOpenMobilePairingAddress(settingsSearchQuery)}
           connectionPathControl={
             <MobilePairingConnectionOptions
@@ -378,7 +372,7 @@ export function MobilePane(): React.JSX.Element {
           onRefreshNetworkInterfaces={() => void loadNetworkInterfaces({ notifyOnError: true })}
           loading={loading}
           hasQrCode={qrDataUrl != null}
-          showGenerateAction={relayMintFailure == null}
+          showGenerateAction={relayMintFailure == null && canGenerate}
           onGenerateQr={() => void generateQR({ rotate: qrDataUrl != null })}
         />
 

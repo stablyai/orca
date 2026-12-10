@@ -15,7 +15,27 @@ export type ForegroundAgentIdentity = {
 
 export type ChildProcessVerdictRead = PtyChildProcessVerdict | Promise<PtyChildProcessVerdict>
 
+export type RustPtySubprocessMeta = {
+  readonly ptyId: number
+  readonly pid: number
+  readonly ptsName?: string
+  readonly hasJob: boolean
+  readonly usesSystemConpty: boolean
+  readonly shellPath: string
+  readonly shellCwd: string
+  readonly shellPathEnv?: string
+  readonly reportsChildExitStatus: boolean
+  readonly startupCommandDeliveredInShellArgs: boolean
+  readonly getUtf8Carry: () => Buffer
+  readonly getForegroundProcessGroup: () => number | null | undefined
+  readonly detachLocally: () => void
+}
+
 export type SubprocessHandle = {
+  /** Present only for sessions backed by the Rust PTY host (`orca-terminal-host`). */
+  readonly rustPtyMeta?: RustPtySubprocessMeta
+  /** Detach listeners/resources without killing the underlying PTY (used after live handover). */
+  detachWithoutKilling?(): void
   observeForeground?(): Promise<TerminalForegroundSample>
   pid: number
   processNameIsSpawnFile?: boolean
@@ -40,6 +60,8 @@ export type SubprocessHandle = {
   pendingForegroundRefresh?(): Promise<unknown> | null
   /** Skip stdin command delivery when shell arguments already delivered it. */
   startupCommandDeliveredInShellArgs?: boolean
+  /** Replaces the requested startup line when the spawned fallback shell needs its own quoting. */
+  startupCommand?: string
   /** Report the actual fallback shell so unsupported readiness markers cannot stall startup. */
   shellPath?: string
   shellCwd?: string

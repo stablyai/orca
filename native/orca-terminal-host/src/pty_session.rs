@@ -11,7 +11,7 @@ use crate::windows_conpty::{
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::io::{self, Read, Write};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 #[cfg(unix)]
 use std::time::{Duration, Instant};
@@ -76,7 +76,21 @@ pub struct InspectResponse {
     pub job_pids: Option<Vec<u32>>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionSummary {
+    pub pty_id: u32,
+    pub pid: u32,
+    pub pts_name: Option<String>,
+    pub cols: u16,
+    pub rows: u16,
+    pub is_alive: bool,
+    pub fg_pgid: i32,
+    pub has_job: bool,
+    pub uses_system_conpty: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
 #[serde(tag = "event", rename_all = "camelCase")]
 pub enum HostEvent {
     #[serde(rename_all = "camelCase")]
@@ -199,6 +213,9 @@ pub struct PtySession {
     #[cfg(unix)]
     pub pid_start_identity: Option<u64>,
     pub pts_name: Option<String>,
+    has_job: bool,
+    uses_system_conpty: bool,
+    last_fg_pgid: AtomicI32,
     // Strict lock order: writer -> write_queue -> master -> size -> killer -> job
     writer: Mutex<Option<PtyWriter>>,
     write_queue: Mutex<WriteQueue>,
@@ -310,6 +327,9 @@ impl PtySession {
             #[cfg(unix)]
             pid_start_identity,
             pts_name: pts_name.clone(),
+            has_job,
+            uses_system_conpty,
+            last_fg_pgid: AtomicI32::new(pid.and_then(|p| i32::try_from(p).ok()).unwrap_or(0)),
             writer: Mutex::new(Some(writer_file)),
             write_queue: Mutex::new(WriteQueue::default()),
             master: Mutex::new(Some(master)),
@@ -353,6 +373,21 @@ impl PtySession {
     #[cfg(unix)]
     pub fn is_alive(&self) -> bool {
         self.is_alive.load(Ordering::Acquire)
+    }
+
+    pub fn summary(&self) -> SessionSummary {
+        let (cols, rows) = *self.size.lock().unwrap_or_else(|e| e.into_inner());
+        SessionSummary {
+            pty_id: self.pty_id,
+            pid: self.pid.unwrap_or(0),
+            pts_name: self.pts_name.clone(),
+            cols,
+            rows,
+            is_alive: self.is_alive.load(Ordering::Acquire),
+            fg_pgid: self.last_fg_pgid.load(Ordering::Acquire),
+            has_job: self.has_job,
+            uses_system_conpty: self.uses_system_conpty,
+        }
     }
 
     /// Starts the waiter and reader threads after session registration and SpawnResponse delivery.
@@ -1499,6 +1534,9 @@ impl PtySession {
                         Ok(n) => {
                             let fg_pgid =
                                 process_inspect::foreground_pgrp(Some(read_fd)).unwrap_or(0);
+                            if fg_pgid > 0 {
+                                self.last_fg_pgid.store(fg_pgid, Ordering::Release);
+                            }
                             emit_data(self.pty_id, fg_pgid, &buf[..n]);
                             if !self.is_alive.load(Ordering::Acquire) {
                                 let now = Instant::now();

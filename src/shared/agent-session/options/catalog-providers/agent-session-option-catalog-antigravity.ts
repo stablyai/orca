@@ -18,6 +18,11 @@ export const ANTIGRAVITY_LEVEL_SUFFIX = new RegExp(
   `^(.+)[-:](${ANTIGRAVITY_EFFORT_LEVELS.join('|')})$`
 )
 
+/** A leveled Antigravity id names its effort, so no separate effort may override it (#45701). */
+export function isAntigravityLeveledModel(agent: string, modelId: string): boolean {
+  return agent === 'antigravity' && ANTIGRAVITY_LEVEL_SUFFIX.test(modelId)
+}
+
 export function parseAntigravityLevelModelId(
   modelId: string
 ): { family: string; separator: '-' | ':'; level: AntigravityEffortLevel } | null {
@@ -40,6 +45,10 @@ export function composeAntigravityLaunchModel(modelId: string, effort: unknown):
     : modelId
 }
 
+/** agy parses Go flags, where single- and double-dash spellings are the same flag. */
+export const ANTIGRAVITY_MODEL_FLAGS = ['--model', '-model'] as const
+export const ANTIGRAVITY_EFFORT_FLAGS = ['--effort', '-effort'] as const
+
 const ANTIGRAVITY_EFFORT: CatalogOption = {
   id: 'effort',
   label: 'Reasoning effort',
@@ -59,7 +68,7 @@ const ANTIGRAVITY_EFFORT: CatalogOption = {
       [
         {
           kind: 'value',
-          names: ['--effort'],
+          names: ANTIGRAVITY_EFFORT_FLAGS,
           lift: 'separate-and-long-equals'
         }
       ],
@@ -79,7 +88,7 @@ export const ANTIGRAVITY_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
       [
         {
           kind: 'value',
-          names: ['--model'],
+          names: ANTIGRAVITY_MODEL_FLAGS,
           lift: 'separate-and-long-equals'
         }
       ],

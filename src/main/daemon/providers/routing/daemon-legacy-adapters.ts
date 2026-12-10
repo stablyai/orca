@@ -12,7 +12,11 @@ import {
   getDaemonSocketPath,
   getDaemonTokenPath
 } from '../../launch/daemon-spawner'
-import { PREVIOUS_DAEMON_PROTOCOL_VERSIONS } from '../../protocol/daemon-protocol-version'
+import {
+  PREVIOUS_DAEMON_PROTOCOL_VERSIONS,
+  RUST_PTY_HANDOVER_PROTOCOL_VERSION
+} from '../../protocol/daemon-protocol-version'
+import { tryCrossProtocolDaemonHandover } from '../../launch/daemon-live-handover'
 
 export type DiscoveredLegacyDaemonEndpoint = {
   protocolVersion: number
@@ -99,12 +103,24 @@ export async function discoverLegacyDaemonEndpoints(
 // Isolated runtimes must keep discovery history outside app userData.
 export async function createLegacyDaemonAdapters(
   runtimeDir: string,
-  historyPath = getHistoryDir()
+  historyPath = getHistoryDir(),
+  currentEndpoint?: { socketPath: string; tokenPath: string; protocolVersion: number }
 ): Promise<DaemonPtyAdapter[]> {
   const endpoints = await discoverLegacyDaemonEndpoints(runtimeDir)
+  const remaining: DiscoveredLegacyDaemonEndpoint[] = []
+  for (const endpoint of endpoints) {
+    if (
+      currentEndpoint &&
+      endpoint.protocolVersion >= RUST_PTY_HANDOVER_PROTOCOL_VERSION &&
+      (await tryCrossProtocolDaemonHandover({ legacy: endpoint, current: currentEndpoint }))
+    ) {
+      continue
+    }
+    remaining.push(endpoint)
+  }
   // Preserve old-protocol sessions without respawning into new code and environment semantics.
   // Cleanup history so a later protocol reusing the session ID cannot restore stale scrollback.
-  return endpoints.map(
+  return remaining.map(
     ({ socketPath, tokenPath, pidPath, protocolVersion }) =>
       new DaemonPtyAdapter({
         socketPath,

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, type ReactElement } from 'reac
 import { AccessibilityInfo, Animated, Platform, RefreshControl, View } from 'react-native'
 import { isBotsListRow, useMobileBotsListParts } from '../../bots/use-mobile-bots-list-parts'
 import { TransientToast } from '../../components/feedback/TransientToast'
-import { DesktopLinkPairingBanner } from '../../components/host-connection/DesktopLinkPairingBanner'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { isConnectionOutage } from '../../transport/connection/connection-health'
 import type { CollapsingTitle } from '../../components/nav-bar/PageTitle'
@@ -29,6 +28,7 @@ import { getWorktreeCardDetails } from '../../../../src/shared/worktree/row-disp
 import { hostScreenStylesSheet as stylesSheet } from '../host-screen-styles'
 import { useRepoLookById } from '../catalog/host-repo-looks'
 import { HostSectionHeader } from './host-section-header'
+import { HostListHeader } from './host-list-header'
 import { useSlowPendingKeys } from './use-slow-pending-keys'
 import { FoldRow, useHostListFolds } from './host-list-fold'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
@@ -139,6 +139,7 @@ export function HostWorkspaceList({
     [rawSections]
   )
   const { collapsedGroups } = controller
+  const isSearching = state.search.trim().length > 0
   const { groupBy, agentActivityDisplayMode } = state.view
   const { toggleCollapsed: saveCollapsed, toggleWorktreeLineage } = settings
   const reduced = useReduceMotion()
@@ -178,18 +179,19 @@ export function HostWorkspaceList({
             projectGroupDepth={section.projectGroupDepth}
             pendingCreations={section.pendingCreations}
             collapseKey={collapseKey}
-            collapsed={collapsedGroups.has(collapseKey)}
+            collapsed={isSearching ? false : collapsedGroups.has(collapseKey)}
             count={section.count ?? sectionCounts.get(section.key) ?? 0}
             pending={pendingCollapseKeys.has(collapseKey)}
             groupByRepo={groupBy === 'repo'}
             repoLook={groupBy === 'repo' && section.repo ? repoLookById.get(section.repo.id) : null}
-            onToggle={toggleCollapsed}
+            onToggle={isSearching ? ignoreSearchToggle : toggleCollapsed}
           />
         )
       )
     },
     [
       collapsedGroups,
+      isSearching,
       sectionCounts,
       pendingCollapseKeys,
       groupBy,
@@ -232,7 +234,16 @@ export function HostWorkspaceList({
               statusLive={statusLive && !view.hostContextHealthLabel}
               // A bot's home goes through the bot's own delete, not the workspace menu.
               onLongPress={item.botHome === true || view.botFacts ? undefined : setActionTarget}
-              onToggleLineage={toggleWorktreeLineage}
+              onToggleLineage={
+                view.botFacts
+                  ? // A search lists every bot's matches open.
+                    isSearching
+                    ? undefined
+                    : bots.toggleBot
+                  : isSearching
+                    ? ignoreSearchToggle
+                    : toggleWorktreeLineage
+              }
               unsavedName={unsavedRename(renameDrafts, hostId, item)}
               pairedHostId={hostId ?? null}
               // worktree.set resolves git worktrees only, so a folder workspace offers no swipe.
@@ -265,6 +276,7 @@ export function HostWorkspaceList({
       openWorktreeSession,
       statusLive,
       setActionTarget,
+      isSearching,
       toggleWorktreeLineage,
       offline
     ]
@@ -298,18 +310,16 @@ export function HostWorkspaceList({
       />
     )
 
-  // A per-connection fact, not a transient notice: mounted under the title only when shown, with no animation owners.
-  const desktopLinkBanner =
-    chatsHidden && connState === 'connected' ? (
-      <DesktopLinkPairingBanner onRepair={() => router.push('/pair-scan')} />
-    ) : null
-  const listHeader = desktopLinkBanner ? (
-    <>
-      {pageTitle?.element}
-      {desktopLinkBanner}
-    </>
-  ) : (
-    pageTitle?.element
+  const listHeader = (
+    <HostListHeader
+      title={pageTitle?.element}
+      connState={connState}
+      linkBanner={chatsHidden}
+      onRepair={() => router.push('/pair-scan')}
+      serverHosts={state.serverWorkspaces.hosts}
+      serverRows={state.serverWorkspaces.worktrees}
+      hostName={state.hostName}
+    />
   )
 
   return (
@@ -382,6 +392,7 @@ function swipeable(row: Worktree, view: WorkspaceListItem['view']): boolean {
 
 // As long as the app's other transient toasts stay up.
 const NOTICE_TOAST_MS = 3_000
+const ignoreSearchToggle = (): void => {}
 
 // The row keeps its real name; a rename the desktop never took is shown under it.
 function unsavedRename(

@@ -23,7 +23,6 @@ type NewWorkspaceComposerAgentSectionProps = Pick<
   | 'onToggleAdvanced'
 > & {
   setupFailed?: boolean
-  visibleQuickAgents: React.ComponentProps<typeof AgentCombobox>['agents']
   defaultTuiAgent: React.ComponentProps<typeof AgentCombobox>['defaultAgent']
   handleSetDefaultAgent: (
     next: Parameters<NonNullable<React.ComponentProps<typeof AgentCombobox>['onSetDefault']>>[0]
@@ -101,7 +100,10 @@ export function NewWorkspaceComposerAgentSection({
         >
           {t('auto.components.NewWorkspaceComposerCard.f0470c7383', 'Advanced')}
           <ChevronDown
-            className={cn('size-4 transition-transform', advancedOpen && 'rotate-180')}
+            className={cn(
+              'size-4 transition-transform motion-reduce:transition-none',
+              advancedOpen && 'rotate-180'
+            )}
           />
         </Button>
         {import.meta.env.DEV && !advancedOpen && setupFailed ? (
