@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { seedTestAgentSessionRecordStore } from '../../agent-session/records/agent-session-record-store-persistence.test-fixture'
@@ -15,7 +15,11 @@ import {
 } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { createReferenceAgentIndex } from './runtime-reference-agents'
 
+afterEach(() => vi.useRealTimers())
+
+// #63317 guards against repeated SQLite party reads during reference find.
 it('batches party reads while retaining the ordered rows and mailbox verdicts for open chats', async () => {
+  vi.useFakeTimers({ now: Date.UTC(2026, 0, 1), toFake: ['Date'] })
   const directory = await scaleDirectory()
   await seedTestAgentSessionRecordStore(directory, {
     records: [
