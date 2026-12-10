@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PluginImageCache, sha256Hex } from '../media/plugin-image-cache'
-import { catalogCommitReads } from './plugin-catalog-fetch-round'
+import { catalogsWithoutSingleImages } from './plugin-catalog-read-state'
 import {
   CatalogImageLoader,
   type CatalogCommitReader,
@@ -35,6 +35,7 @@ function coverSlot(path: string, bytes: Buffer): CatalogImageSlot {
 describe('CatalogImageLoader', () => {
   const dirs: string[] = []
   afterEach(async () => {
+    catalogsWithoutSingleImages.clear()
     await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
   })
 
@@ -101,6 +102,66 @@ describe('CatalogImageLoader', () => {
     expect(await Promise.all([first, queued])).toEqual([null, null])
     expect(await loader.load(CATALOG_URL, COMMIT, coverSlot('c.png', png(800, 500, 3)))).toBeNull()
     expect(refusing).toHaveBeenCalledTimes(1)
-    expect(catalogCommitReads.get(`${CATALOG_URL}\0${COMMIT}`)).toBe(false)
+    expect(catalogsWithoutSingleImages.has(CATALOG_URL)).toBe(true)
+    // Why across commits: such a host keeps refusing, or keeps sending the whole catalog.
+    expect(await loader.load(CATALOG_URL, 'd'.repeat(40), coverSlot('a.png', a))).toBeNull()
+    expect(refusing).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps misses only for the listed commit and listed catalogs, and the pause across commits', async () => {
+    const real = png(800, 500, 1)
+    const slot = coverSlot('a.png', real)
+    const absent = vi.fn<CatalogCommitReader>(async () => new Map([['a.png', null]]))
+    const loader = new CatalogImageLoader(null, absent)
+    const listed = (url: string, commit: string) => ({
+      source: { id: url, source: { kind: 'git' as const, url, ref: 'main' }, addedAt: 0 },
+      snapshot: {
+        schemaVersion: 2 as const,
+        sourceId: url,
+        source: { kind: 'git' as const, url, ref: 'main' },
+        marketplaceCommit: commit,
+        fetchedAt: 0,
+        marketplace: {
+          name: 'Catalog',
+          owner: 'acme',
+          plugins: [
+            {
+              id: 'acme.tool',
+              categories: [],
+              source: { kind: 'git' as const, url, ref: 'main' },
+              releases: [
+                {
+                  version: '1.0.0',
+                  commit: COMMIT,
+                  contentHash: 'b'.repeat(64),
+                  execution: 'data' as const,
+                  minimumOrca: '1.0.0',
+                  images: { cover: slot.image }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    })
+    const other = 'https://git.example.com/acme/other.git'
+    const load = (...catalogs: ReturnType<typeof listed>[]) =>
+      loader.loadListed(catalogs, slot.image.sha256)
+
+    await load(listed(CATALOG_URL, COMMIT))
+    await load(listed(CATALOG_URL, COMMIT))
+    expect(absent).toHaveBeenCalledTimes(1)
+    await load(listed(CATALOG_URL, 'd'.repeat(40)))
+    await load(listed(CATALOG_URL, COMMIT))
+    expect(absent).toHaveBeenCalledTimes(3)
+    await load(listed(other, COMMIT))
+    await load(listed(CATALOG_URL, COMMIT))
+    expect(absent).toHaveBeenCalledTimes(5)
+
+    const offline = vi.fn<CatalogCommitReader>().mockRejectedValue(new Error('offline'))
+    const paused = new CatalogImageLoader(null, offline)
+    expect(await paused.load(CATALOG_URL, COMMIT, slot)).toBeNull()
+    expect(await paused.load(CATALOG_URL, 'd'.repeat(40), slot)).toBeNull()
+    expect(offline).toHaveBeenCalledTimes(1)
   })
 })

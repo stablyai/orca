@@ -10,7 +10,7 @@ import type * as PluginGitRepository from '../installation/plugin-git-repository
 const COMMIT = 'a'.repeat(40)
 const CATALOG_URL = 'https://git.example.com/acme/catalog.git'
 const git = vi.hoisted(() => ({
-  read: vi.fn(async () => {
+  read: vi.fn<() => Promise<{ commit: string; value: unknown }>>(async () => {
     throw new Error('read the catalog again')
   }),
   onDemand: vi.fn(async () => true)
@@ -27,7 +27,7 @@ vi.mock('./plugin-catalog-fetch-round', async (importOriginal) => ({
   pluginGitFetchesBlobsOnDemand: git.onDemand
 }))
 
-const { catalogCommitReads } = await import('./plugin-catalog-fetch-round')
+const { catalogReads, catalogsWithoutSingleImages } = await import('./plugin-catalog-read-state')
 const { fetchPluginMarketplace } = await import('./plugin-marketplace-fetch')
 
 const source = {
@@ -74,7 +74,8 @@ const cachedSnapshot = {
 
 const dirs: string[] = []
 afterEach(async () => {
-  catalogCommitReads.clear()
+  catalogReads.clear()
+  catalogsWithoutSingleImages.clear()
   vi.clearAllMocks()
   await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })
@@ -90,7 +91,7 @@ async function uncachedImageCache(): Promise<{
 }
 
 it('keeps an unchanged catalog read blobless this session without checking its images', async () => {
-  catalogCommitReads.set(`${CATALOG_URL}\0${COMMIT}`, true)
+  catalogReads.set(CATALOG_URL, { commit: COMMIT, blobless: true })
   const { cache, has } = await uncachedImageCache()
   const fetched = await fetchPluginMarketplace(source, { cachedSnapshot, imageCache: cache })
   expect(fetched.marketplace).toBe(cachedSnapshot.marketplace)
@@ -99,7 +100,7 @@ it('keeps an unchanged catalog read blobless this session without checking its i
 })
 
 it('reads an unchanged catalog again for a missing image after a full download', async () => {
-  catalogCommitReads.set(`${CATALOG_URL}\0${COMMIT}`, false)
+  catalogReads.set(CATALOG_URL, { commit: COMMIT, blobless: false })
   const { cache } = await uncachedImageCache()
   await expect(
     fetchPluginMarketplace(source, { cachedSnapshot, imageCache: cache })
@@ -112,4 +113,15 @@ it('keeps an unchanged catalog from an earlier session when it can fetch blobs o
   const fetched = await fetchPluginMarketplace(source, { cachedSnapshot, imageCache: cache })
   expect(fetched.marketplace).toBe(cachedSnapshot.marketplace)
   expect(git.read).not.toHaveBeenCalled()
+})
+
+it('keeps one read per catalog, of its latest commit', async () => {
+  for (const commit of [COMMIT, 'd'.repeat(40)]) {
+    git.read.mockResolvedValueOnce({
+      commit,
+      value: { marketplace: cachedSnapshot.marketplace, images: [] }
+    })
+    await fetchPluginMarketplace(source)
+  }
+  expect([...catalogReads]).toEqual([[CATALOG_URL, { commit: 'd'.repeat(40), blobless: false }]])
 })

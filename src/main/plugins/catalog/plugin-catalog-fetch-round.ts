@@ -36,10 +36,6 @@ export async function pluginGitFetchesBlobsOnDemand(url: string): Promise<boolea
   return (await gitSupportsBlobFetch()) && (await pluginGitUrlResolvesToHttps(url))
 }
 
-/** How this session last read each catalog commit, keyed `url\0commit`: true when blobless, so its
- *  uncached images load when shown; false after a full download or a refused blob fetch. */
-export const catalogCommitReads = new Map<string, boolean>()
-
 /** A regular file's size and, when it fit the largest requested limit, its bytes; null when absent. */
 export type CatalogFile = { size: number; bytes: Buffer | null } | null
 export type ListedBlob = { object: string; size: number } | null

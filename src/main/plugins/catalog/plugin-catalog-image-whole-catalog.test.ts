@@ -8,7 +8,11 @@ import {
 } from '../installation/plugin-git-repository'
 import type * as GitRepository from '../installation/plugin-git-repository'
 import type * as FetchRound from './plugin-catalog-fetch-round'
-import { catalogCommitReads, type CatalogFile } from './plugin-catalog-fetch-round'
+import type { CatalogFile } from './plugin-catalog-fetch-round'
+import {
+  catalogLoadsImagesOnDemand,
+  catalogsWithoutSingleImages
+} from './plugin-catalog-read-state'
 import { CatalogImageLoader, type CatalogImageSlot } from './plugin-catalog-image-on-demand'
 
 vi.mock('../installation/plugin-git-repository', async (importOriginal) => ({
@@ -57,7 +61,7 @@ async function loadTwice(): Promise<(CheckedPluginImage | null)[]> {
 
 describe('on-demand catalog reads from a host sending every blob', () => {
   beforeEach(() => {
-    catalogCommitReads.clear()
+    catalogsWithoutSingleImages.clear()
   })
   afterEach(() => {
     vi.mocked(readPluginGitCommit).mockReset()
@@ -75,7 +79,7 @@ describe('on-demand catalog reads from a host sending every blob', () => {
 
     expect(await loadTwice()).toEqual([null, null])
     expect(readPluginGitCommit).toHaveBeenCalledTimes(1)
-    expect(catalogCommitReads.get(`${CATALOG_URL}\0${COMMIT}`)).toBe(false)
+    expect(catalogLoadsImagesOnDemand(CATALOG_URL, COMMIT)).toBe(false)
   })
 
   it('reads a catalog whose download overran the cap once', async () => {
@@ -83,7 +87,7 @@ describe('on-demand catalog reads from a host sending every blob', () => {
 
     expect(await loadTwice()).toEqual([null, null])
     expect(readPluginGitCommit).toHaveBeenCalledTimes(1)
-    expect(catalogCommitReads.get(`${CATALOG_URL}\0${COMMIT}`)).toBe(false)
+    expect(catalogLoadsImagesOnDemand(CATALOG_URL, COMMIT)).toBe(false)
   })
 
   it('still reads again for an image a filtered host served', async () => {

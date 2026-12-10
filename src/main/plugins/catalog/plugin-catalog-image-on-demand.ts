@@ -15,7 +15,6 @@ import type { PluginImageCache } from '../media/plugin-image-cache'
 import type { CheckedPluginImage } from '../media/plugin-image-read'
 import {
   CATALOG_FETCH_ROUND_MAX_OBJECTS,
-  catalogCommitReads,
   listCatalogBlobs,
   listCatalogObjects,
   pluginGitFetchesBlobsOnDemand,
@@ -26,6 +25,7 @@ import type {
   PluginMarketplaceCachedSnapshot,
   PluginMarketplaceRegisteredSource
 } from './plugin-marketplace-store'
+import { catalogsWithoutSingleImages } from './plugin-catalog-read-state'
 import {
   catalogImageHeader,
   catalogImageMatches,
@@ -78,6 +78,8 @@ export function findCatalogImage(
   return slots.get(sha256)
 }
 
+type CatalogReadsState = { commit: string; failedAt: number; missing: Set<string> }
+
 type QueuedImage = {
   slot: CatalogImageSlot
   result: PromiseWithResolvers<CheckedPluginImage | null>
@@ -89,9 +91,9 @@ type QueuedImage = {
 export class CatalogImageLoader {
   private readonly loading = new Map<string, Promise<CheckedPluginImage | null>>()
   private readonly queues = new Map<string, Map<string, QueuedImage>>()
-  // Why remembered: a read found these absent or wrong; a failed read is retried after a pause.
-  private readonly unavailable = new Set<string>()
-  private readonly failedAt = new Map<string, number>()
+  // Why one per catalog URL: a failed read is retried after a pause, and images a read found absent
+  // or wrong are not read again until the listed commit changes; a removed catalog drops its entry.
+  private readonly catalogs = new Map<string, CatalogReadsState>()
 
   constructor(
     private readonly cache: PluginImageCache | null,
@@ -106,6 +108,12 @@ export class CatalogImageLoader {
     }[],
     sha256: string
   ): Promise<CheckedPluginImage | null> {
+    const urls = new Set(listed.map(({ source }) => source.source.url))
+    for (const url of this.catalogs.keys()) {
+      if (!urls.has(url)) {
+        this.catalogs.delete(url)
+      }
+    }
     for (const { source, snapshot } of listed) {
       const slot =
         snapshot.schemaVersion === 2 ? findCatalogImage(snapshot.marketplace, sha256) : undefined
@@ -119,10 +127,11 @@ export class CatalogImageLoader {
   load(url: string, commit: string, slot: CatalogImageSlot): Promise<CheckedPluginImage | null> {
     const sha256 = slot.image.sha256
     const key = `${url}\0${commit}`
+    const catalog = this.catalog(url, commit)
     if (
-      this.unavailable.has(key) ||
-      this.unavailable.has(`${key}\0${sha256}`) ||
-      Date.now() - (this.failedAt.get(key) ?? -Infinity) < CATALOG_READ_RETRY_MS
+      catalogsWithoutSingleImages.has(url) ||
+      catalog.missing.has(sha256) ||
+      Date.now() - catalog.failedAt < CATALOG_READ_RETRY_MS
     ) {
       return Promise.resolve(null)
     }
@@ -143,6 +152,15 @@ export class CatalogImageLoader {
     return loading
   }
 
+  private catalog(url: string, commit: string): CatalogReadsState {
+    let catalog = this.catalogs.get(url)
+    if (catalog?.commit !== commit) {
+      catalog = { commit, failedAt: catalog?.failedAt ?? -Infinity, missing: new Set() }
+      this.catalogs.set(url, catalog)
+    }
+    return catalog
+  }
+
   private async drain(
     url: string,
     commit: string,
@@ -158,15 +176,11 @@ export class CatalogImageLoader {
         round.map(({ slot }) => [slot.image.path, PLUGIN_IMAGE_RULES[slot.kind].maxBytes])
       )
       const files = await this.readCommit(url, commit, limits).catch(() => undefined)
-      if (files === undefined) {
-        this.failedAt.set(key, Date.now())
-      } else {
-        this.failedAt.delete(key)
-      }
+      const catalog = this.catalog(url, commit)
+      catalog.failedAt = files === undefined ? Date.now() : -Infinity
       if (files === null) {
-        this.unavailable.add(key)
-        // Why: so an unchanged refresh again restores this catalog's evicted images, as before.
-        catalogCommitReads.set(key, false)
+        // Why also for refreshes: an unchanged one again restores this catalog's evicted images.
+        catalogsWithoutSingleImages.add(url)
       }
       if (!files) {
         round.push(...queue.values())
@@ -178,7 +192,7 @@ export class CatalogImageLoader {
           const bytes = files?.get(slot.image.path)
           if (!files || !bytes || !catalogImageMatches(slot.image, slot.kind, bytes, memo)) {
             if (files) {
-              this.unavailable.add(`${key}\0${slot.image.sha256}`)
+              catalog.missing.add(slot.image.sha256)
             }
             result.resolve(null)
             return

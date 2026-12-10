@@ -30,11 +30,11 @@ import {
   listCatalogObjects,
   listCatalogPaths,
   LS_TREE_PATH_CHUNK_CHARS,
-  catalogCommitReads,
   pluginGitFetchesBlobsOnDemand,
   readCatalogRound
 } from './plugin-catalog-fetch-round'
 import { resolvePluginGitRefCommit } from '../installation/plugin-git-ref-resolution'
+import { catalogLoadsImagesOnDemand, catalogReads } from './plugin-catalog-read-state'
 import {
   PluginGitFullDownloadRequired,
   readPluginGitCommit,
@@ -76,7 +76,7 @@ export async function fetchPluginMarketplace(
   const cached = options.cachedSnapshot
   if (cached?.schemaVersion === 2) {
     const remoteCommit = await resolvePluginGitRefCommit({ url, ref: source.source.ref })
-    const read = catalogCommitReads.get(`${url}\0${remoteCommit}`)
+    const read = catalogLoadsImagesOnDemand(url, cached.marketplaceCommit)
     if (
       remoteCommit === cached.marketplaceCommit &&
       // A blobless catalog's uncached images load when shown, so they need no new read.
@@ -110,7 +110,7 @@ export async function fetchPluginMarketplace(
       )
     }
   )
-  catalogCommitReads.set(`${url}\0${commit}`, readBlobless)
+  catalogReads.set(url, { commit, blobless: readBlobless })
   return { marketplaceCommit: commit, marketplace: value.marketplace, images: value.images }
 }
 
