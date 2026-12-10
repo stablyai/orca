@@ -485,7 +485,6 @@
 1 src/renderer/src/components/task-page/linear/issues/IssueTable.tsx
 7 src/renderer/src/components/task-page/linear/issues/use-task-page-linear-board.ts
 4 src/renderer/src/components/task-page/linear/issues/use-task-page-linear-filter-selection.ts
-1 src/renderer/src/components/task-page/linear/issues/use-task-page-linear-list-effects.ts
 6 src/renderer/src/components/task-page/linear/issues/use-task-page-linear-list-presentation.ts
 13 src/renderer/src/components/task-page/linear/issues/use-task-page-linear-list-projection.ts
 20 src/renderer/src/components/task-page/linear/issues/use-task-page-linear-list-selection.ts
