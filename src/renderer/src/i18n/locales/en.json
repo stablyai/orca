@@ -2128,7 +2128,8 @@
         "linkDiscord": "Link Discord",
         "notInstalled": "Not installed"
       },
-      "noDiscordBots": "No bots on Discord yet"
+      "noDiscordBots": "No bots on Discord yet",
+      "noTelegramBots": "No bots on Telegram yet"
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",
@@ -30166,7 +30167,8 @@
       "add": "Add",
       "needYou_one": "{{count}} needs you",
       "needYou_other": "{{count}} need you",
-      "addAnotherServer": "Add another server"
+      "addAnotherServer": "Add another server",
+      "telegram": "Chat with the bot from Telegram groups, forum topics, and direct messages."
     },
     "files": {
       "tab": "Files"
@@ -30556,6 +30558,7 @@
       "reachLinear": "Comment on, update and create Linear issues as you",
       "reachSlack": "Post in Slack as {{name}}",
       "reachDiscord": "Post in Discord as {{name}}",
+      "reachTelegram": "Post in Telegram as {{name}}",
       "reachGitHub": "Comment, review and push on GitHub as you",
       "trust": "Add only people you’d trust at your keyboard.",
       "adviceHeading": "Before you share",
@@ -32140,7 +32143,8 @@
         "zapier": "Run actions in the apps you set up in Zapier",
         "granola": "Search meeting notes and transcripts",
         "intercom": "Search conversations, contacts and articles",
-        "discord": "Channels, threads, and direct messages"
+        "discord": "Channels, threads, and direct messages",
+        "telegram": "Groups, topics, and direct messages"
       },
       "mcp": {
         "adding": "Adding {{app}}…",
@@ -33261,6 +33265,35 @@
         "one": "{{bots}} answers on Discord now. It stops until you sign in as @{{username}} again.",
         "many": "{{bots}} answer on Discord now. They stop until you sign in as @{{username}} again."
       }
+    },
+    "telegram": {
+      "setup": {
+        "title": "Connect {{name}} to Telegram",
+        "qrAria": "QR code to connect {{name}} to Telegram",
+        "qrLead": "Scan with your phone, or open it in Telegram.",
+        "linkExpired": "Link expired.",
+        "tryAgain": "Try again",
+        "waitingCountdown": "Waiting for Telegram · expires in {{time}}",
+        "waiting": "Waiting for Telegram…",
+        "startError": "Couldn't start Telegram setup. Check your connection and try again.",
+        "close": "Close",
+        "copyLink": "Copy link",
+        "openTelegram": "Open in Telegram",
+        "webhookTitle": "Disconnect existing webhook?",
+        "webhookBody": "This Telegram bot already delivers updates to {{url}}. Disconnect that webhook to connect it to {{name}}?",
+        "cancel": "Cancel",
+        "disconnectWebhook": "Disconnect webhook & connect",
+        "connectedTitle": "{{name}} is on Telegram",
+        "notYouTitle": "Disconnect and switch Telegram account?",
+        "notYouBody": "This disconnects the current Telegram bot and starts a new link for {{name}}.",
+        "notYouConfirm": "Switch account",
+        "connectError": "Couldn't finish connecting to Telegram. Check your connection and try again.",
+        "webhookError": "Couldn't disconnect the existing webhook. Check your connection and try again.",
+        "privacyHint": "For groups, turn off Group Privacy in <code>@BotFather</code> (<code>/setprivacy</code>) or make {{name}} a group admin.",
+        "done": "Done",
+        "signedOutError": "Sign in to Orca Cloud to connect Telegram."
+      },
+      "serviceName": "Telegram"
     }
   },
   "plugins": {
