@@ -14298,6 +14298,7 @@
             "update": "Güncelle",
             "rollback": "Önceki sürüme dön",
             "recover": "Kurtar",
+            "updating": "Güncelleniyor…",
             "cancelStop": "Durdurmayı iptal et",
             "confirmStop": "Sunucuyu durdur ve kaldır",
             "keep": "Çalışır durumda tut",
@@ -24871,6 +24872,10 @@
         "sentNotesStillListed": "Notlar gönderildi ama hâlâ listede.",
         "removeSentNotes": "Kaldır"
       }
+    },
+    "paneResize": {
+      "resizeSplit": "Bölmeyi yeniden boyutlandır",
+      "resizeSidebar": "Kenar çubuğunu yeniden boyutlandır"
     }
   },
   "dashboardPopout": {

@@ -12,6 +12,16 @@ import {
 import { botRefKey } from '@/lib/bot-hosts'
 import { updateNativeChatComposerDraft } from '../../native-chat/drafts/native-chat-composer-draft-store'
 
+// A view whose Activity is read in full.
+const readView = {
+  eventsRead: true,
+  refreshed: true,
+  hasEarlier: false,
+  failed: false,
+  deleted: false,
+  loadEarlier: () => {},
+  retry: () => {}
+}
 const item = makeTestBotItem(6, { title: 'Ship the share dialog' })
 const comment = (id: string, text: string, at: number): BotItemEvent => ({
   id,
@@ -42,12 +52,7 @@ function Reader(): React.JSX.Element {
         view={{
           item,
           events,
-          eventsRead: true,
-          hasEarlier: false,
-          failed: false,
-          deleted: false,
-          loadEarlier: () => {},
-          retry: () => {}
+          ...readView
         }}
       />
     </div>
@@ -96,12 +101,7 @@ export const header = defineFixture({
         view={{
           item: numbered,
           events: start.slice(0, 1),
-          eventsRead: true,
-          hasEarlier: false,
-          failed: false,
-          deleted: false,
-          loadEarlier: () => {},
-          retry: () => {}
+          ...readView
         }}
       />
     </div>
@@ -125,12 +125,7 @@ const snoozedView = {
       at: Date.now() - 5 * 60_000
     }
   ],
-  eventsRead: true,
-  hasEarlier: false,
-  failed: false,
-  deleted: false,
-  loadEarlier: () => {},
-  retry: () => {}
+  ...readView
 }
 
 function SnoozedItem(): React.JSX.Element {
