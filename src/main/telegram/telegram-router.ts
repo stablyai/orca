@@ -1,5 +1,5 @@
 // 1:1 telegramBotId -> botId router: DMs, groups, reply chains, forum topics, auth & callbacks.
-import { botMemberSource, type Bot } from '../../shared/bot-types'
+import { telegramMembersOf, type Bot } from '../../shared/bot-types'
 import type { TelegramMessage, TelegramUpdate } from './telegram-api-types'
 import {
   addressesOther,
@@ -247,12 +247,7 @@ export class TelegramRouter {
     if (botRef.ownerUserId && senderId === botRef.ownerUserId) {
       return 'owner' as const
     }
-    const ok = bot.members.some(
-      (m) =>
-        botMemberSource(m) === 'telegram' &&
-        m.id === senderId &&
-        (!m.workspaceId || m.workspaceId === botRef.telegramBotId)
-    )
+    const ok = telegramMembersOf(bot.members, botRef.telegramBotId).some((m) => m.id === senderId)
     return ok ? ('member' as const) : null
   }
 

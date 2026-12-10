@@ -155,10 +155,9 @@ function telegramService(
 ): BotConnectorService {
   const linked = botTelegramBots(bot)
   const liveById = new Map(info.bots.map((entry) => [entry.telegramBotId, entry]))
-  const connected = info.enabled && linked.length > 0
-  const wakes =
-    connected &&
-    linked.some((entry) => liveById.get(entry.telegramBotId)?.pollState === 'connected')
+  const states = linked.map((entry) => liveById.get(entry.telegramBotId)?.pollState)
+  const connected = info.enabled && states.some((state) => state && state !== 'auth_error')
+  const wakes = connected && states.includes('connected')
   const detail = linked
     .map((entry) => {
       const handle = `@${entry.botUsername.replace(/^@+/, '')}`
@@ -174,9 +173,11 @@ function telegramService(
     ...(connected
       ? {}
       : {
-          gap: info.enabled
-            ? TELEGRAM_NOT_CONNECTED
-            : 'Start the host with ORCA_TELEGRAM_CONNECTOR=1 to enable Telegram.'
+          gap: !info.enabled
+            ? 'Start the host with ORCA_TELEGRAM_CONNECTOR=1 to enable Telegram.'
+            : states.includes('auth_error')
+              ? 'Telegram rejected the token. Reconnect the bot with a valid BotFather token.'
+              : TELEGRAM_NOT_CONNECTED
         }),
     wakes,
     ...(detail ? { detail } : {})

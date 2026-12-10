@@ -1,5 +1,11 @@
 // Allowlist-enforced direct Telegram DM sending and deduped mid-turn reply delivery.
-import { botMemberSource, botTelegramBots, type Bot, type BotMember } from '../../shared/bot-types'
+import {
+  botTelegramBots,
+  telegramMembersOf,
+  type Bot,
+  type BotMember
+} from '../../shared/bot-types'
+import { botMembersFullError, planBotMemberAdds } from '../../shared/bots/bot-member-capacity'
 import type {
   ConnectorTelegramAllowlistUserInput,
   ConnectorTelegramSendResult
@@ -26,21 +32,13 @@ export function mergeTelegramAllowlistMembers(
   if (!allowedUsers?.length) {
     return undefined
   }
-  const seen = new Set(
-    existing
-      .filter(
-        (m) =>
-          botMemberSource(m) === 'telegram' && (!m.workspaceId || m.workspaceId === telegramBotId)
-      )
-      .map((m) => m.id)
-  )
   const added: BotMember[] = []
   for (const entry of allowedUsers) {
     const id = entry.userId.trim()
-    if (!id || id === ownerUserId || seen.has(id)) {
+    if (!id || id === ownerUserId) {
       continue
     }
-    seen.add(id)
+
     added.push({
       id,
       name: entry.name?.trim() || id,
@@ -48,7 +46,11 @@ export function mergeTelegramAllowlistMembers(
       workspaceId: telegramBotId
     })
   }
-  return added.length > 0 ? [...existing, ...added] : undefined
+  const plan = planBotMemberAdds(existing, added)
+  if (!plan.ok) {
+    throw botMembersFullError(plan.full)
+  }
+  return plan.members.length > existing.length ? plan.members : undefined
 }
 
 /** Fail-closed authorization check: only the bot's owner or an explicit Telegram member may receive DMs. */
@@ -63,12 +65,7 @@ export function isTelegramUserAllowed(
   if (cred.ownerUserId && cred.ownerUserId === userId) {
     return true
   }
-  return bot.members.some(
-    (m) =>
-      botMemberSource(m) === 'telegram' &&
-      m.id === userId &&
-      (!m.workspaceId || m.workspaceId === cred.telegramBotId)
-  )
+  return telegramMembersOf(bot.members, cred.telegramBotId).some((m) => m.id === userId)
 }
 
 /** Sends a proactive Telegram DM strictly to an allowlisted numeric user ID for `bot`. */

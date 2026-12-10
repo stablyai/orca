@@ -1,8 +1,8 @@
 // `orca telegram …`: direct BotFather setup, status, allowlist management & allowlisted DM send.
 import { readFileSync } from 'node:fs'
 import {
-  botMemberSource,
   botTelegramBots,
+  telegramMembersOf,
   type Bot,
   type BotTelegramLink
 } from '../../shared/bot-types'
@@ -79,9 +79,7 @@ async function readBotToken(flags: HandlerContext['flags'], cwd: string): Promis
       'Pass either --token-stdin or --token-file <path>.'
     )
   }
-  const raw = fromStdin
-    ? await readStdin('Telegram bot token')
-    : decodeInputText(readFileSync(resolveCallerFilePath(fromFile!, cwd)), '--token-file')
+  const raw = fromStdin ? await readStdin('Telegram bot token') : readTokenFile(fromFile!, cwd)
   const token = raw.trim()
   if (!isValidTelegramBotToken(token)) {
     throw new RuntimeClientError(
@@ -90,6 +88,19 @@ async function readBotToken(flags: HandlerContext['flags'], cwd: string): Promis
     )
   }
   return token
+}
+
+function readTokenFile(path: string, cwd: string): string {
+  let bytes: Buffer
+  try {
+    bytes = readFileSync(resolveCallerFilePath(path, cwd))
+  } catch {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Could not read --token-file. Check the path and permissions.'
+    )
+  }
+  return decodeInputText(bytes, '--token-file')
 }
 
 function pickTelegramLink(bot: Bot, explicitId: string | undefined): BotTelegramLink {
@@ -120,9 +131,7 @@ function pickTelegramLink(bot: Bot, explicitId: string | undefined): BotTelegram
 }
 
 function telegramMembersFor(bot: Bot, telegramBotId: string) {
-  return bot.members.filter(
-    (m) => botMemberSource(m) === 'telegram' && (!m.workspaceId || m.workspaceId === telegramBotId)
-  )
+  return telegramMembersOf(bot.members, telegramBotId)
 }
 
 export const TELEGRAM_HANDLERS: Record<string, CommandHandler> = {

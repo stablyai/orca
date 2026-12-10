@@ -419,6 +419,14 @@ describe('bots.telegram.* RPCs', () => {
     )
     expect(sentMember).toMatchObject({ ok: true, value: { chatId: 6002, telegramBotId: '777001' } })
 
+    await expect(
+      method('bots.telegram.send').handler(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
+        { userId: '6002', text: 'No chat' } as never,
+        { ...cloudFreeCtx, caller: { kind: 'local-cli' } }
+      )
+    ).rejects.toThrow("Run this from a bot's chat on its host.")
+
     const denied = await method('bots.telegram.send').handler(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
       { botId: bot.id, userId: '9999', text: 'Should not deliver' } as never,

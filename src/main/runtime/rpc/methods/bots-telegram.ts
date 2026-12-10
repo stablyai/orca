@@ -22,14 +22,14 @@ import {
   clearWebhookAndFinishPairing,
   disconnectTelegramBot,
   finishTelegramConnect,
-  listTelegramCandidatePeople,
   pollTelegramPairing,
   startTelegramPairing
 } from '../../../telegram/telegram-setup-service'
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
+import { listTelegramCandidatePeople } from '../../../telegram/telegram-candidate-people'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import type { RpcContext } from '../core'
-import { defineMethod } from '../core'
+import { defineMethod, InvalidArgumentError } from '../core'
 import { ownerOnly } from './bots-caller-gates'
 
 type TelegramRpcResult<T> = { ok: true; value: T } | { ok: false; error: string }
@@ -109,10 +109,10 @@ export const BOT_TELEGRAM_METHODS = [
           : null
         let bot = sessionBot
         if (!bot || (params.botId && params.botId !== bot.id)) {
-          ownerOnly(ctx, 'Only your owner can send Telegram messages for another bot.')
           if (!params.botId) {
-            return fail('bot_not_found')
+            throw new InvalidArgumentError("Run this from a bot's chat on its host.")
           }
+          ownerOnly(ctx, 'Only your owner can send Telegram messages for another bot.')
           bot = ctx.runtime.bots.list().find((e) => e.id === params.botId) ?? null
         }
         if (!bot) {

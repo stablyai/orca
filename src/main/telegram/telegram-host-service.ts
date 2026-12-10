@@ -222,6 +222,10 @@ export class TelegramHostService {
 
   getClient = (id: string): TelegramBotApiClient | null => this.clients.get(id) ?? null
   getCredential = (id: string): TelegramBotCredential | null => this.botsCache.get(id) ?? null
+
+  readCredential(id: string): Promise<TelegramBotCredential | null> {
+    return this.credentialStore.getBot(id)
+  }
   getPollerDiagnostics = (id: string): TelegramPollerDiagnosticsSnapshot | null =>
     this.poller.getDiagnostics(id)
   listBotStatuses = (): ConnectorTelegramBotStatus[] =>

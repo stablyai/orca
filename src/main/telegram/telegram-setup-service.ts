@@ -7,9 +7,7 @@ import {
   type ConnectorTelegramFinishConnectInput,
   type ConnectorTelegramFinishConnectResult,
   type ConnectorTelegramPairingPollResult,
-  type ConnectorTelegramPairingStartResult,
-  type ConnectorTelegramPeopleResult,
-  type ConnectorTelegramPerson
+  type ConnectorTelegramPairingStartResult
 } from '../../shared/connector-bot-telegram-contract'
 import { TelegramApiError } from './telegram-api-types'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
@@ -158,7 +156,7 @@ async function connectTelegramBot(
   telegramBotId: string,
   token: string
 ): Promise<ConnectorTelegramFinishConnectResult> {
-  const existing = p.host.getCredential(telegramBotId)
+  const existing = await p.host.readCredential(telegramBotId)
   if (existing && existing.botId !== p.input.botId) {
     return { status: 'auth_error', error: 'telegram_bot_already_linked' }
   }
@@ -206,7 +204,6 @@ async function connectTelegramBot(
     hasTopicsEnabled: me.has_topics_enabled,
     updatedAt: new Date().toISOString()
   }
-  const status = await p.host.attachBot(cred)
   await p.updateBot(p.input.botId, (saved) => {
     const members = mergeTelegramAllowlistMembers(
       saved.members,
@@ -229,7 +226,7 @@ async function connectTelegramBot(
       ...(members ? { members } : {})
     }
   })
-  return { status: 'connected', bot: status }
+  return { status: 'connected', bot: await p.host.attachBot(cred) }
 }
 
 const isFatalTokenError = (err: string): boolean =>
@@ -281,48 +278,6 @@ export async function checkTelegramPrivacy(
   }
 }
 
-export async function listTelegramCandidatePeople(
-  host: TelegramHostService,
-  telegramBotId: string,
-  query: string
-): Promise<ConnectorTelegramPeopleResult> {
-  const byId = new Map<string, ConnectorTelegramPerson>(
-    host.stateStore
-      .listPeople(telegramBotId)
-      .map((p) => [p.userId, { userId: p.userId, name: p.name, username: p.username }])
-  )
-  const client = host.getClient(telegramBotId)
-  if (client) {
-    for (const chatId of host.stateStore.listGroupChats(telegramBotId)) {
-      for (const a of await client.getChatAdministrators(chatId).catch(() => [])) {
-        const uid = String(a.user.id)
-        if (!a.user.is_bot && !byId.has(uid)) {
-          const name = [a.user.first_name, a.user.last_name].filter(Boolean).join(' ').trim()
-          byId.set(uid, {
-            userId: uid,
-            name: name || (a.user.username ? `@${a.user.username}` : uid),
-            username: a.user.username
-          })
-        }
-      }
-    }
-  }
-  const ownerId = host.getCredential(telegramBotId)?.ownerUserId
-  if (ownerId) {
-    byId.delete(ownerId)
-  }
-  const q = query.trim().toLowerCase()
-  return {
-    people: [...byId.values()].filter(
-      (p) =>
-        !q ||
-        p.name.toLowerCase().includes(q) ||
-        (p.username?.toLowerCase().includes(q) ?? false) ||
-        p.userId.includes(q)
-    )
-  }
-}
-
 export async function disconnectTelegramBot(
   host: TelegramHostService,
   updateBot: UpdateBotFn,
@@ -330,7 +285,7 @@ export async function disconnectTelegramBot(
   telegramBotId: string
 ): Promise<void> {
   await runKeyedSerializedOperation(connectionOperations, telegramBotId, async () => {
-    if (host.getCredential(telegramBotId)?.botId === botId) {
+    if ((await host.readCredential(telegramBotId))?.botId === botId) {
       await host.detachBot(telegramBotId)
     }
     await updateBot(botId, (saved) => ({

@@ -94,6 +94,13 @@ export function botTelegramBots(bot: Pick<Bot, 'telegramBots'>): BotTelegramLink
   return bot.telegramBots ?? []
 }
 
+export function telegramMembersOf(
+  members: readonly BotMember[],
+  telegramBotId: string
+): BotMember[] {
+  return members.filter((m) => botMemberSource(m) === 'telegram' && m.workspaceId === telegramBotId)
+}
+
 /** Whether any cloud connector is attached: Slack, Linear, GitHub, or Discord. */
 export function botHasConnector(
   bot: Pick<

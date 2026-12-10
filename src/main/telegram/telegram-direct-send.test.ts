@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { BotSchema, type Bot } from '../../shared/bot-types'
+import { BOT_MAX_MEMBERS, BotSchema, type Bot } from '../../shared/bot-types'
 
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { TelegramCredentialStore } from './telegram-credential-store'
@@ -22,6 +22,7 @@ describe('Telegram direct sending and connection ownership', () => {
   let dir = ''
   let fake: FakeTelegramServer
   let host: TelegramHostService
+  let credentialStore: TelegramCredentialStore
   let bot: Bot
 
   beforeEach(async () => {
@@ -51,12 +52,13 @@ describe('Telegram direct sending and connection ownership', () => {
       createdAt: 1,
       updatedAt: 1
     })
+    credentialStore = new TelegramCredentialStore(join(dir, 'bots.enc'))
     host = new TelegramHostService({
       userDataPath: dir,
       getBots: () => [bot],
       seam: () => null,
       host: () => ({}),
-      credentialStore: new TelegramCredentialStore(join(dir, 'bots.enc')),
+      credentialStore,
       stateStore: new TelegramStateStore(join(dir, 'state.json')),
       isEnabled: () => true,
       apiBaseUrl: fake.baseUrl
@@ -75,13 +77,15 @@ describe('Telegram direct sending and connection ownership', () => {
     const members = [
       { id: '6002', name: 'Alex', source: 'telegram', workspaceId: '777010' },
       { id: '7003', name: 'OtherBot', source: 'telegram', workspaceId: '888888' },
-      { id: '8004', name: 'SlackOnly', source: 'slack', workspaceId: '777010' }
+      { id: '8004', name: 'SlackOnly', source: 'slack', workspaceId: '777010' },
+      { id: '9005', name: 'Untagged', source: 'telegram' }
     ]
     expect(isTelegramUserAllowed({ telegramBotId: '777010' }, { members: [] }, '5001')).toBe(false)
     expect(isTelegramUserAllowed(cred, { members }, '5001')).toBe(true)
     expect(isTelegramUserAllowed(cred, { members }, '6002')).toBe(true)
     expect(isTelegramUserAllowed(cred, { members }, '7003')).toBe(false)
     expect(isTelegramUserAllowed(cred, { members }, '8004')).toBe(false)
+    expect(isTelegramUserAllowed(cred, { members }, '9005')).toBe(false)
     expect(isTelegramUserAllowed(cred, { members }, '9999')).toBe(false)
 
     const merged = mergeTelegramAllowlistMembers(members, '777010', '5001', [
@@ -89,7 +93,7 @@ describe('Telegram direct sending and connection ownership', () => {
       { userId: '6002' },
       { userId: '6009', name: 'Sam' }
     ])
-    expect(merged?.map((m) => m.id)).toEqual(['6002', '7003', '8004', '6009'])
+    expect(merged?.map((m) => m.id)).toEqual(['6002', '7003', '8004', '9005', '6009'])
   })
 
   it('delivers and deduplicates mid-turn replies directly to Telegram without ConnectorCloud', async () => {
@@ -134,6 +138,50 @@ describe('Telegram direct sending and connection ownership', () => {
     await disconnectTelegramBot(host, updateBot, 'bot-2', '777010')
     expect(host.getCredential('777010')?.botId).toBe(bot.id)
     expect((await connect(bot.id)).status).toBe('connected')
+  })
+
+  it('refuses overflow before storing Telegram credentials', async () => {
+    bot.members = Array.from({ length: BOT_MAX_MEMBERS }, (_, i) => ({
+      id: `m${i}`,
+      name: `Member ${i}`
+    }))
+    await expect(
+      finishTelegramConnect({
+        host,
+        updateBot: async (_id, edit) => {
+          bot = { ...bot, ...edit(bot) }
+        },
+        apiBaseUrl: fake.baseUrl,
+        input: {
+          botId: bot.id,
+          token: TOKEN,
+          ownerUserId: '5001',
+          allowedUsers: [{ userId: '6002' }]
+        }
+      })
+    ).rejects.toThrow('bot_members_full:')
+    expect(bot.members).toHaveLength(BOT_MAX_MEMBERS)
+    expect(await credentialStore.getBot('777010')).toBeNull()
+  })
+
+  it('retries credential deletion even after the active credential is cleared', async () => {
+    const updateBot = async (_id: string, edit: (saved: Bot) => Partial<Bot>) => {
+      bot = { ...bot, ...edit(bot) }
+    }
+    await finishTelegramConnect({
+      host,
+      updateBot,
+      apiBaseUrl: fake.baseUrl,
+      input: { botId: bot.id, token: TOKEN, ownerUserId: '5001' }
+    })
+    vi.spyOn(credentialStore, 'deleteBot').mockRejectedValueOnce(new Error('disk write failed'))
+    const disconnect = () => disconnectTelegramBot(host, updateBot, bot.id, '777010')
+    await expect(disconnect()).rejects.toThrow('disk write failed')
+    expect(bot.telegramBots).toHaveLength(1)
+    expect(host.getCredential('777010')).toBeNull()
+    await disconnect()
+    expect(bot.telegramBots).toEqual([])
+    expect(await credentialStore.getBot('777010')).toBeNull()
   })
 
   it('does not report a post when the formatter produces no messages', async () => {
