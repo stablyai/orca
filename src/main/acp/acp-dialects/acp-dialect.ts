@@ -341,6 +341,9 @@ export type AcpDialect = {
     | Pick<AcpTurnEnding, 'stopReason' | 'usageLimit' | 'providerFailure' | 'failureFrame'>
     | undefined
   authenticationRequired?(error: AcpAgentError): boolean
+  /** A -32000 refusal that signing in again cannot clear (the provider refuses the account or this
+   *  client), so it is shown as the agent's own words rather than as a sign-in prompt. */
+  signInCannotClear?(error: AcpAgentError): boolean
   /** The configured MCP server this start rejection names as why the session could not start. */
   startupMcpServerFailure?(error: AcpAgentError): string | undefined
   /** The agent dropped this session; only a new child can reopen it. */

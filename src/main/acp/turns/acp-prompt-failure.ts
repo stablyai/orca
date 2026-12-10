@@ -24,6 +24,9 @@ export function acpPromptErrorDetail(dialect: AcpDialect, error: AcpAgentError):
 }
 
 export function acpAuthenticationRequired(dialect: AcpDialect, error: unknown): boolean {
+  if (error instanceof AcpAgentError && dialect.signInCannotClear?.(error) === true) {
+    return false
+  }
   return (
     error instanceof AcpAuthRequiredError ||
     (error instanceof AcpAgentError && dialect.authenticationRequired?.(error) === true)
