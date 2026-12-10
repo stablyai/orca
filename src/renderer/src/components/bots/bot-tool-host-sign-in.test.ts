@@ -184,19 +184,19 @@ it('opens agent-CLI sign-in URLs through openConnectorPageIn with the chosen bro
   )
 })
 
-it('defaults paired-host desktop owned sign-in to regular browser matching choices[0]', async () => {
+it('defaults paired-host desktop owned sign-in to paired browser matching choices[0]', async () => {
   const choices = botToolSignInBrowserChoices(remoteBot.hostId, {
     owned: true,
     pairedWebClient: false
   })
-  expect(choices).toEqual(['regular', 'paired'])
+  expect(choices).toEqual(['paired', 'regular'])
 
   await connectBotTool(remoteBot, 'posthog', true)
 
   expect(rpc).toHaveBeenCalledWith(remoteBot, 'bots.tools.signIn.start', {
     botId: remoteBot.id,
     name: 'posthog',
-    mode: 'paste'
+    mode: 'routed'
   })
   expect(openConnectorPageIn).toHaveBeenCalledWith(
     choices![0],
@@ -214,7 +214,7 @@ it('agrees on browser choices across local, paired desktop, paired web, and CLI-
   ])
   expect(
     botToolSignInBrowserChoices(remoteBot.hostId, { owned: true, pairedWebClient: false })
-  ).toEqual(['regular', 'paired'])
+  ).toEqual(['paired', 'regular'])
   expect(
     botToolSignInBrowserChoices(remoteBot.hostId, { owned: true, pairedWebClient: true })
   ).toEqual(['regular'])
@@ -273,7 +273,7 @@ it('restarts a waiting paired Orca sign-in in the regular browser when chosen fr
   const { result } = renderHook(() => useBotToolSignInAction(remoteBot, tool, undefined))
 
   expect(result.current.face).toBe('waiting')
-  expect(result.current.action?.choices).toEqual(['regular', 'paired'])
+  expect(result.current.action?.choices).toEqual(['paired', 'regular'])
 
   act(() => result.current.action?.run('regular'))
   await vi.waitFor(() => {
@@ -301,12 +301,12 @@ it('keeps the browser picker on a waiting desktop row during paste-back fallback
     signIn: { state: 'signed-out' as const }
   }
   // No oauthLoopback on window.api forces paste-back fallback on paired desktop.
-  await connectBotTool(remoteBot, 'posthog', true)
+  await connectBotTool(remoteBot, 'posthog', true, 'regular')
   const { result } = renderHook(() => useBotToolSignInAction(remoteBot, tool, undefined))
 
   expect(result.current.face).toBe('waiting')
   expect(result.current.pasteBack).toBe(true)
-  expect(result.current.action?.choices).toEqual(['regular', 'paired'])
+  expect(result.current.action?.choices).toEqual(['paired', 'regular'])
 })
 
 it('omits browser choices on Windows only for local Claude agent-CLI tools', () => {

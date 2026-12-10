@@ -127,8 +127,7 @@ export async function connectBotTool(
       destination ??
       connectorBrowserChoices('loopback', {
         hostId: bot.hostId,
-        pairedFallback: true,
-        pairedPrefersRegular: !isPairedWebClientWindow()
+        pairedFallback: true
       })[0]
     const mode = bot.hostId !== LOCAL_EXECUTION_HOST_ID && target === 'regular' ? 'paste' : 'routed'
     return signInOnHost(bot, name, mode, target)

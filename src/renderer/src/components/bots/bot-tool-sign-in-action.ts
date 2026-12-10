@@ -105,8 +105,7 @@ export function botToolSignInBrowserChoices(
   }
   return connectorBrowserChoices('loopback', {
     hostId,
-    pairedFallback: owned,
-    pairedPrefersRegular: owned && !pairedWebClient
+    pairedFallback: owned
   })
 }
 

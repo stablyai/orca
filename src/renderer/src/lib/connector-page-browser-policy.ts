@@ -9,14 +9,8 @@ export function connectorBrowserChoices(
   {
     hostId,
     pairedFallback,
-    pairedPrefersRegular,
     googleBacked
-  }: {
-    hostId: ExecutionHostId
-    pairedFallback?: boolean
-    pairedPrefersRegular?: boolean
-    googleBacked?: boolean
-  }
+  }: { hostId: ExecutionHostId; pairedFallback?: boolean; googleBacked?: boolean }
 ): ConnectorBrowser[] {
   if (returnKind === 'host-session') {
     return ['paired']
@@ -28,11 +22,7 @@ export function connectorBrowserChoices(
     return ['regular', 'local']
   }
   if (returnKind === 'loopback') {
-    return pairedFallback
-      ? pairedPrefersRegular
-        ? ['regular', 'paired']
-        : ['paired', 'regular']
-      : ['paired']
+    return pairedFallback ? ['paired', 'regular'] : ['paired']
   }
   return ['regular', 'local', 'paired']
 }
