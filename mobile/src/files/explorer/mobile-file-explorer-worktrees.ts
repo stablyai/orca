@@ -129,11 +129,11 @@ function workerWorktree(worker: BotChatTreeWorker): MobileExplorerWorktree | nul
   }
 }
 
-/** Every worktree the Files tab offers for this bot. Without the host's live list: its folder
- *  workspace first, then each worktree its chats' workers ran in (first-seen order). With the live
- *  list, the host's own workspaces replace the chats' word: rows the host no longer holds leave
- *  (an out-of-contact worker's row stays, dimmed), names follow the workspace, and each row shows
- *  its directory. */
+/** Every worktree the Files tab offers for this bot: its folder workspace first, then each worktree
+ *  its chats' workers ran in (first-seen order). The host's live list, when it has answered, only
+ *  proves and names those rows: a worker's workspace the host no longer holds leaves (an
+ *  out-of-contact worker's row stays, dimmed), and a listed row takes the workspace's own name and
+ *  directory. The live list never adds rows the bot's chats don't mention. */
 export function collectBotExplorerWorktrees(args: {
   chats: readonly BotChatTreeChat[]
   /** The bot's folder workspace id, bare or `folder:`-prefixed; always offered first. */
@@ -155,65 +155,61 @@ export function collectBotExplorerWorktrees(args: {
       home: true
     })
   }
-  if (args.live) {
-    const workerTitles = new Map<string, string>()
-    const unreachableFallback: MobileExplorerWorktree[] = []
-    for (const chat of args.chats) {
-      for (const worker of [...(chat.running ?? []), ...(chat.finished ?? [])]) {
-        if (!worker.worktreeId || workerTitles.has(worker.worktreeId)) {
-          continue
-        }
-        workerTitles.set(worker.worktreeId, worker.title.trim())
-        if (worker.state === 'unreachable') {
-          unreachableFallback.push(
-            workerWorktree(worker) ?? {
-              id: worktreeRememberId(worker.worktreeId),
-              worktreeId: worker.worktreeId,
-              name: workerTitles.get(worker.worktreeId) ?? worker.worktreeId,
-              unreachable: true
-            }
-          )
-        }
-      }
-    }
-    for (const entry of args.live) {
-      if (folderHandle && worktreeHandlesMatch(entry.id, folderHandle)) {
-        continue
-      }
-      const workerTitle = [...workerTitles.entries()].find(([handle]) =>
-        worktreeHandlesMatch(handle, entry.id)
-      )?.[1]
-      byId.set(entry.id, {
-        id: worktreeRememberId(entry.id),
-        worktreeId: entry.id,
-        name: worktreeRowName(entry, workerTitle),
-        branch: entry.branch,
-        path: entry.path
-      })
-    }
-    for (const worktree of unreachableFallback) {
-      if (!byId.has(worktree.worktreeId)) {
-        byId.set(worktree.worktreeId, worktree)
-      }
-    }
-    // The session's workspace needs no extra row: a live one is already in, a folder one is home,
-    // and one the host no longer lists is gone — resolveSelectedWorktree then falls back to home.
-    return [...byId.values()]
-  }
+  const liveRows = args.live
+    ? args.live.filter((entry) => !folderHandle || !worktreeHandlesMatch(entry.id, folderHandle))
+    : undefined
+  const liveFor = (handle: string): LiveExplorerWorktree | undefined =>
+    liveRows?.find((entry) => worktreeHandlesMatch(entry.id, handle))
   for (const chat of args.chats) {
     for (const worker of [...(chat.running ?? []), ...(chat.finished ?? [])]) {
-      const worktree = workerWorktree(worker)
-      if (worktree && !byId.has(worktree.worktreeId)) {
-        byId.set(worktree.worktreeId, worktree)
+      if (!worker.worktreeId) {
+        continue
+      }
+      const liveRow = liveFor(worker.worktreeId)
+      const key = liveRow?.id ?? worker.worktreeId
+      if (byId.has(key)) {
+        continue
+      }
+      if (!liveRow && worker.state !== 'unreachable' && liveRows) {
+        // The host's catalog is in and doesn't hold this workspace: it is gone, leave it out.
+        continue
+      }
+      if (liveRow) {
+        byId.set(key, {
+          id: worktreeRememberId(liveRow.id),
+          worktreeId: liveRow.id,
+          name: worktreeRowName(liveRow, worker.title),
+          branch: liveRow.branch ?? worker.branch,
+          path: liveRow.path
+        })
+      } else {
+        const worktree = workerWorktree(worker)
+        if (worktree) {
+          byId.set(key, worktree)
+        }
       }
     }
   }
   if (args.fallbackWorktreeId && !byId.has(args.fallbackWorktreeId)) {
-    byId.set(args.fallbackWorktreeId, {
-      id: worktreeRememberId(args.fallbackWorktreeId),
-      worktreeId: args.fallbackWorktreeId,
-      name: folderNameOf(args.fallbackWorktreeId)
-    })
+    const liveRow = liveFor(args.fallbackWorktreeId)
+    if (liveRow) {
+      byId.set(liveRow.id, {
+        id: worktreeRememberId(liveRow.id),
+        worktreeId: liveRow.id,
+        name: worktreeRowName(liveRow),
+        branch: liveRow.branch,
+        path: liveRow.path
+      })
+    } else if (!liveRows) {
+      // No catalog to prove the session's workspace against: keep it, as before.
+      byId.set(args.fallbackWorktreeId, {
+        id: worktreeRememberId(args.fallbackWorktreeId),
+        worktreeId: args.fallbackWorktreeId,
+        name: folderNameOf(args.fallbackWorktreeId)
+      })
+    }
+    // A catalog in and no live row: the session's workspace is gone, and resolveSelectedWorktree
+    // then falls back to the first row (home, when the bot has one).
   }
   return [...byId.values()]
 }
