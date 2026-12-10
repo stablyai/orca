@@ -3,9 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { checkCachedElevateHelpers, summarizeCheck } from '../nsis/replace-cached-nsis-elevate.mjs'
-import { runWindowsSigningPreflight } from './preflight-windows-signing.mjs'
+import { resolveArchLayouts, runWindowsSigningPreflight } from './preflight-windows-signing.mjs'
 
-function seedValidWorkspace(rootDir, { needsSigning = true, includeNodeInStage = true } = {}) {
+function seedValidWorkspace(
+  rootDir,
+  { needsSigning = true, includeNodeInStage = true, arches = ['x64', 'arm64'] } = {}
+) {
   const cacheDir = join(rootDir, 'pe-cache')
   mkdirSync(cacheDir, { recursive: true })
   const manifestEntries = {}
@@ -13,7 +16,7 @@ function seedValidWorkspace(rootDir, { needsSigning = true, includeNodeInStage =
   for (const [arch, unpackedName, updateManifest, installerName] of [
     ['x64', 'win-unpacked', 'latest.yml', 'orca-windows-setup.exe'],
     ['arm64', 'win-arm64-unpacked', 'latest-arm64.yml', 'orca-windows-setup-arm64.exe']
-  ]) {
+  ].filter(([arch]) => arches.includes(arch))) {
     const unpacked = join(rootDir, 'dist', unpackedName)
     for (const rel of [
       'Orca.exe',
@@ -155,6 +158,18 @@ describe('preflight-windows-signing', () => {
     expect(result.ok).toBe(false)
     expect(result.errors.some((e) => e.includes('contains no .node files'))).toBe(true)
     expect(result.errors.some((e) => e.includes('missing from cacheDir'))).toBe(true)
+  })
+
+  it('passes in x64-only mode without arm64 unpacked trees or manifests when release_windows_arm64 is off', () => {
+    rootDir = mkdtempSync(join(tmpdir(), 'orca-win-preflight-x64-'))
+    const { cacheDir } = seedValidWorkspace(rootDir, { needsSigning: true, arches: ['x64'] })
+    const result = runWindowsSigningPreflight({
+      workspaceDir: rootDir,
+      cacheDir,
+      archLayouts: resolveArchLayouts('x64'),
+      checkRepoScripts: false
+    })
+    expect(result).toEqual({ ok: true, needsSigning: true, errors: [] })
   })
 
   it('verifies elevate.exe cache preflight dry-run passes only when authoritative toolset copy exists', async () => {

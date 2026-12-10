@@ -16,6 +16,30 @@ import { dirname, extname, join, resolve } from 'node:path'
 const UNINSTALLER_REL_PATH = 'uninstaller/orca-uninstaller.exe'
 const PE32_MAGIC = 0x10b
 const PE32PLUS_MAGIC = 0x20b
+const SUPPORTED_ARCHES = new Set(['x64', 'arm64'])
+
+export function parseArchesArg(value, fallback = ['x64', 'arm64']) {
+  if (value === undefined || value === null) {
+    return [...fallback]
+  }
+  const arches = [
+    ...new Set(
+      String(value)
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean)
+    )
+  ]
+  if (arches.length === 0) {
+    throw new Error('At least one Windows architecture must be specified')
+  }
+  for (const arch of arches) {
+    if (!SUPPORTED_ARCHES.has(arch)) {
+      throw new Error(`Unsupported Windows architecture: ${arch}`)
+    }
+  }
+  return arches
+}
 
 function toPosixPath(path) {
   return path.replaceAll('\\', '/')
@@ -305,7 +329,7 @@ export function combineInnerSigningBatch({
   const stats = { uniqueFiles, dedupedFiles, dedupedBytes, cachedFiles, cachedBytes }
   writeFileSync(
     manifestPath,
-    `${JSON.stringify({ version: 2, needsSigning, stats, entries }, null, 2)}\n`
+    `${JSON.stringify({ version: 2, arches, needsSigning, stats, entries }, null, 2)}\n`
   )
   return { needsSigning, ...stats }
 }
@@ -343,30 +367,44 @@ const isCliInvocation =
   realpathSync(import.meta.filename) === realpathSync(resolve(process.argv[1]))
 
 if (isCliInvocation) {
-  const [command, ...args] = process.argv.slice(2)
+  const [command, ...rawArgs] = process.argv.slice(2)
   if (command === 'combine') {
-    const [inputDir, outputDir, manifestPath, listOutputDir, cacheDir] = args
+    const positional = []
+    let hasArchesFlag = false
+    let archesArg
+    for (let i = 0; i < rawArgs.length; i += 1) {
+      if (rawArgs[i] === '--arches') {
+        hasArchesFlag = true
+        archesArg = rawArgs[i + 1] ?? ''
+        i += 1
+        continue
+      }
+      positional.push(rawArgs[i])
+    }
+    const [inputDir, outputDir, manifestPath, listOutputDir, cacheDir] = positional
     if (!inputDir || !outputDir || !manifestPath) {
       process.stderr.write(
-        'Usage: windows-inner-signing-batch.mjs combine <inputDir> <outputDir> <manifestPath> [listOutputDir] [cacheDir]\n'
+        'Usage: windows-inner-signing-batch.mjs combine <inputDir> <outputDir> <manifestPath> [listOutputDir] [cacheDir] [--arches x64,arm64]\n'
       )
       process.exit(2)
     }
+    const arches = parseArchesArg(hasArchesFlag ? archesArg : undefined)
     const { needsSigning, uniqueFiles, dedupedFiles, dedupedBytes, cachedFiles, cachedBytes } =
       combineInnerSigningBatch({
         inputDir: resolve(inputDir),
         outputDir: resolve(outputDir),
         manifestPath: resolve(manifestPath),
         listOutputDir: listOutputDir ? resolve(listOutputDir) : undefined,
-        cacheDir: cacheDir ? resolve(cacheDir) : undefined
+        cacheDir: cacheDir ? resolve(cacheDir) : undefined,
+        arches
       })
     console.log(
-      `[windows-inner-signing-batch] ${needsSigning ? `staged ${uniqueFiles} unique PE file(s)` : 'all inner PE files hit cache (skipping SignPath inner request)'} across x64+arm64 ` +
+      `[windows-inner-signing-batch] ${needsSigning ? `staged ${uniqueFiles} unique PE file(s)` : 'all inner PE files hit cache (skipping SignPath inner request)'} across ${arches.join('+')} ` +
         `(reused ${cachedFiles} cached signed file(s), -${(cachedBytes / (1024 * 1024)).toFixed(2)} MiB; ` +
         `deduplicated ${dedupedFiles} identical file(s), -${(dedupedBytes / (1024 * 1024)).toFixed(2)} MiB)`
     )
   } else if (command === 'prune-cache') {
-    const [manifestPath, cacheDir] = args
+    const [manifestPath, cacheDir] = rawArgs
     if (!manifestPath || !cacheDir) {
       process.stderr.write(
         'Usage: windows-inner-signing-batch.mjs prune-cache <manifestPath> <cacheDir>\n'

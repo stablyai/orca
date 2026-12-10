@@ -3,6 +3,10 @@
 import { execFileSync } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
+import {
+  formatWindowsArm64CarryForwardReleaseNote,
+  resolveCarryForwardWindowsArm64
+} from './windows-arm64-carry-forward.mjs'
 
 const API_VERSION = '2022-11-28'
 export const MAX_RELEASE_BODY_LENGTH = 120_000
@@ -188,6 +192,7 @@ export async function createDraftRelease({
   token,
   targetCommitish,
   sourceSha,
+  releaseWindowsArm64 = false,
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   fetchImpl = fetch,
   log = console.log
@@ -226,6 +231,21 @@ export async function createDraftRelease({
   const targetMetadata = repository.default_branch
   let preparedRelease
 
+  let windowsArm64CarryForward = null
+  if (!releaseWindowsArm64) {
+    const resolved = await resolveCarryForwardWindowsArm64({
+      repo,
+      targetTag: tag,
+      token,
+      releases,
+      fetchImpl
+    })
+    windowsArm64CarryForward = {
+      sourceTag: resolved.sourceTag,
+      version: resolved.version
+    }
+  }
+
   const previousTag = latestPreviousPublishedDesktopReleaseTag(releases, tag)
   const generateNotesBody = {
     tag_name: tag,
@@ -245,7 +265,15 @@ export async function createDraftRelease({
   )
 
   const generatedBody = typeof releaseNotes.body === 'string' ? releaseNotes.body : ''
-  const body = truncateReleaseBody(generatedBody)
+  const carryForwardNote = windowsArm64CarryForward
+    ? formatWindowsArm64CarryForwardReleaseNote(windowsArm64CarryForward.version)
+    : ''
+  const fullBody = carryForwardNote
+    ? generatedBody
+      ? `${carryForwardNote}\n\n${generatedBody}`
+      : carryForwardNote
+    : generatedBody
+  const body = truncateReleaseBody(fullBody)
   const name =
     typeof releaseNotes.name === 'string' && releaseNotes.name.length > 0 ? releaseNotes.name : tag
   const prerelease = tag.includes('-rc.')
@@ -337,7 +365,7 @@ export async function createDraftRelease({
   await verifyUploaderDraft({ base, tag, token, release: preparedRelease, fetchImpl, sleep })
   await assertTagUnchanged(identity, tagObject, 'after draft preparation')
 
-  if (generatedBody.length !== body.length) {
+  if (fullBody.length !== body.length) {
     log(
       `${existingRelease ? 'Updated' : 'Created'} draft release ${tag} with truncated generated notes (${body.length} chars).`
     )
@@ -346,7 +374,12 @@ export async function createDraftRelease({
       `${existingRelease ? 'Updated' : 'Created'} draft release ${tag} with generated notes (${body.length} chars).`
     )
   }
-  return { tagObject, releaseSha: targetCommitish }
+  if (windowsArm64CarryForward) {
+    log(
+      `Windows ARM64 toggled off: release notes record carry-forward of ${windowsArm64CarryForward.version} from ${windowsArm64CarryForward.sourceTag}.`
+    )
+  }
+  return { tagObject, releaseSha: targetCommitish, windowsArm64CarryForward }
 }
 
 async function main() {
@@ -355,11 +388,24 @@ async function main() {
   const repo = process.env.GITHUB_REPOSITORY || 'stablyai/orca'
   const targetCommitish = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
   const sourceSha = process.env.SOURCE_SHA
-  const prepared = await createDraftRelease({ repo, tag, token, targetCommitish, sourceSha })
+  const releaseWindowsArm64 = process.env.RELEASE_WINDOWS_ARM64 === 'true'
+  const prepared = await createDraftRelease({
+    repo,
+    tag,
+    token,
+    targetCommitish,
+    sourceSha,
+    releaseWindowsArm64
+  })
   if (process.env.GITHUB_OUTPUT) {
     // publish-release re-reads the tag against these before undrafting.
-    const output = `tag_object=${prepared.tagObject}\nrelease_sha=${prepared.releaseSha}\n`
-    appendFileSync(process.env.GITHUB_OUTPUT, output)
+    const output = [
+      `tag_object=${prepared.tagObject}`,
+      `release_sha=${prepared.releaseSha}`,
+      `windows_arm64_source_tag=${prepared.windowsArm64CarryForward?.sourceTag ?? ''}`,
+      `windows_arm64_version=${prepared.windowsArm64CarryForward?.version ?? ''}`
+    ].join('\n')
+    appendFileSync(process.env.GITHUB_OUTPUT, `${output}\n`)
   }
 }
 
