@@ -5,7 +5,10 @@ import {
   type NativeChatMessage,
   type NativeChatSubagentEntry
 } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { nativeChatTurnMembership } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-membership'
+import {
+  nativeChatTurnMembership,
+  type NativeChatTurnJournal
+} from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { normalizeSubagentState } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import { isAgentSessionReplyBoundary } from '../../../../../../src/shared/agent-session/journal/agent-session-reply-boundary'
 import { isTaskListControlFrameMessage } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-frames'
@@ -105,7 +108,9 @@ export function mobileNativeChatSubagentChain(
 export function projectMobileNativeChatScopeRows(
   messages: readonly NativeChatMessage[],
   agent: AgentType,
-  agentId: string | null
+  agentId: string | null,
+  /** Names turns the provider resumed on its own, which no user row opens. */
+  journal?: NativeChatTurnJournal | null
 ): NativeChatMessage[] {
   const own = messages.filter(
     (message) =>
@@ -133,7 +138,7 @@ export function projectMobileNativeChatScopeRows(
       .filter((message) => message.role === 'user')
       .map((message) => message.id)
   )
-  const { turnKeys } = nativeChatTurnMembership(messages, undefined, (message) =>
+  const { turnKeys } = nativeChatTurnMembership(messages, journal, (message) =>
     turnStarts.has(message.id)
   )
   const turnById = new Map(messages.map((message, index) => [message.id, turnKeys[index]]))
