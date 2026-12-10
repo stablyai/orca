@@ -93,6 +93,10 @@ export function UsageDetailsWindowCell({
     wp.pool && wp.pool.meanElapsedShare !== null ? (
       <WindowElapsedTooltipContent wp={wp} elapsedShare={wp.pool.meanElapsedShare} now={now} />
     ) : null
+  // Why: an unmounted tick never fires mouseleave, so drop the hover when it disappears.
+  if (paceTickHovered && (paceTip === null || view !== 'ring')) {
+    setPaceTickHovered(false)
+  }
 
   const trendAccounts = useMemo(
     () =>
