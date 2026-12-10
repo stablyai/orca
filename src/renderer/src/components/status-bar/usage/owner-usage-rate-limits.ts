@@ -145,7 +145,9 @@ export function isSetUpHere(local: RateLimitState, key: UsageProviderKey): boole
   // Spend alone (an API-key login) is not a setup the owning host could be missing.
   return (
     (provider != null &&
-      ((isProviderConfigured(provider) && provider.status !== 'unavailable') ||
+      ((isProviderConfigured(provider) &&
+        provider.status !== 'unavailable' &&
+        provider.status !== 'fetching') ||
         hasUsageData(provider))) ||
     hasUsageProviderSettingsForProvider(USAGE_PROVIDER_IDS[key], local)
   )

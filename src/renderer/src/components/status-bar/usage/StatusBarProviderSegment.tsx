@@ -46,6 +46,7 @@ import {
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { useNow } from '@/lib/window-activity/use-now'
+import { isTodayApiSpend } from '../../../../../shared/agent-usage/display/api-spend-format'
 
 const CALM_STALE_USAGE_MAX_AGE_MS = 30 * 60_000
 
@@ -275,7 +276,7 @@ export function ProviderSegment({
   const chipClass = compactBar
     ? 'inline-flex items-center gap-[5px]'
     : 'inline-flex items-center gap-1.5'
-  const hasData = p ? hasUsageData(p) || Boolean(p.apiSpend) : false
+  const hasData = p ? hasUsageData(p) || isTodayApiSpend(p.apiSpend) : false
 
   // Why static: unfocused windows never poll, so a pending chip's pulse would redraw the compositor indefinitely.
   if (!p || p.status === 'idle' || (p.status === 'fetching' && !hasData)) {

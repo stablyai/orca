@@ -7,6 +7,7 @@ import type {
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { isTodayApiSpend } from '../../../../../shared/agent-usage/display/api-spend-format'
 
 export type UsageProviderSettings = Pick<
   GlobalSettings,
@@ -65,7 +66,11 @@ export function isProviderConfigured(
     return Boolean(provider.apiSpend)
   }
   // A refresh keeps the settled spend, which stays visible while it runs.
-  if (provider.status === 'fetching' && !hasUsageData(provider) && !provider.apiSpend) {
+  if (
+    provider.status === 'fetching' &&
+    !hasUsageData(provider) &&
+    !isTodayApiSpend(provider.apiSpend)
+  ) {
     return false
   }
   return true
