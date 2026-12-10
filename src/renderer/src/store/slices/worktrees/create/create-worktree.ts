@@ -30,9 +30,11 @@ import { showCreatedWorktreeBaseRefNotices } from './created-worktree-base-ref-n
 import { applyCreatedWorktree } from './created-worktree-state-merge'
 import {
   localCompanionSetupApprovals,
+  pickClientHookSettings,
   type CreateWorktreeCall,
   type WorktreeCreateRequest
 } from './worktree-create-payload'
+import { repoMatchesHostIdentity } from '../../../repos/repo-host-identity'
 import { holdCreatedSidebarWorkspace } from '@/components/sidebar/sidebar-feed/sidebar-pending-layer'
 import { resolveCreateCrossStoreParent } from './worktree-create-cross-store-parent'
 import { runCreateAttempt } from './worktree-create-attempt'
@@ -78,6 +80,15 @@ export function createCreateWorktree(
         requestedHostId: options?.executionHostId,
         resolveOwnHostId: () => repoHostId(callState, repoId)
       })
+      const createSettings = get().settings
+      // Runtime creates run on the host, whose store never saw this machine's local Settings scripts.
+      const clientHookSettings =
+        target.kind === 'environment'
+          ? pickClientHookSettings(
+              get().repos.find((repo) => repoMatchesHostIdentity(repo, repoId, creationHostId))
+                ?.hookSettings
+            )
+          : undefined
       if (creationHostId === 'local' && setupDecision !== 'skip') {
         request.companionSetupApprovals = localCompanionSetupApprovals(get(), repoId)
       }
@@ -161,7 +172,8 @@ export function createCreateWorktree(
               manualOrder
             },
             target,
-            pickClientWorktreeCreateSettings(get().settings)
+            pickClientWorktreeCreateSettings(createSettings),
+            clientHookSettings
           )
           if (lostRequestedParent(outcome, parent, target)) {
             warnParentDroppedOnce()

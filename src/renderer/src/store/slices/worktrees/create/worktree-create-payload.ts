@@ -24,6 +24,37 @@ import type {
 } from '../../../../../../shared/worktree/lineage-types'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
 import type { WorkspaceLinkedItem } from '../../../../../../shared/worktree/types'
+import type {
+  RepoHookSettings,
+  ShippedRepoHookSettings
+} from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
+
+/** Only scripts and policies travel to a runtime host; paths and repo ids stay on this machine. */
+export function pickClientHookSettings(
+  hookSettings: RepoHookSettings | undefined
+): ShippedRepoHookSettings | undefined {
+  if (!hookSettings) {
+    return undefined
+  }
+  const picked: ShippedRepoHookSettings = {
+    ...(hookSettings.scripts?.setup?.trim()
+      ? { scripts: { setup: hookSettings.scripts.setup } }
+      : {}),
+    ...(hookSettings.scripts?.archive?.trim()
+      ? {
+          scripts: {
+            ...(hookSettings.scripts.setup?.trim() ? { setup: hookSettings.scripts.setup } : {}),
+            archive: hookSettings.scripts.archive
+          }
+        }
+      : {}),
+    ...(hookSettings.setupRunPolicy ? { setupRunPolicy: hookSettings.setupRunPolicy } : {}),
+    ...(hookSettings.commandSourcePolicy
+      ? { commandSourcePolicy: hookSettings.commandSourcePolicy }
+      : {})
+  }
+  return picked.scripts || picked.setupRunPolicy || picked.commandSourcePolicy ? picked : undefined
+}
 
 export type ActiveWorkspaceSelection = {
   activeWorkspaceKey: string | null
@@ -252,7 +283,8 @@ export function buildRuntimeWorktreeCreateParams(
   request: WorktreeCreateRequest,
   attempt: WorktreeCreateAttempt,
   hostAgentLaunch?: HostAgentLaunch,
-  creationAgentLaunch?: CreateWorktreeCallOptions['creationAgentLaunch']
+  creationAgentLaunch?: CreateWorktreeCallOptions['creationAgentLaunch'],
+  clientHookSettings?: ShippedRepoHookSettings
 ): Record<string, unknown> {
   const { startup, options } = request
   return {
@@ -268,6 +300,8 @@ export function buildRuntimeWorktreeCreateParams(
     ...(ORCA_SIDEBAR_INPUTS_IS_MAIN && request.creationId
       ? { creationId: request.creationId }
       : {}),
+    // Local Settings scripts live in this machine's store; a capable host merges them for this create.
+    ...(clientHookSettings ? { hookSettings: clientHookSettings } : {}),
     ...(options?.startupDraft ? { startupDraft: options.startupDraft } : {}),
     ...(creationAgentLaunch
       ? {
