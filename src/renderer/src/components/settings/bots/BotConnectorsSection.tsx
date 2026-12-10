@@ -63,8 +63,6 @@ function BotConnectorEntryCard({
       return <BotLinearCard bot={bot} linear={entry.linear} title={title} />
     case 'discord':
       return <BotDiscordCard bot={bot} server={entry.discord} title={title} />
-    case 'telegram':
-      return null
     case 'github':
       return <BotGitHubCard bot={bot} installation={entry.installation} title={title} />
     case 'google':

@@ -24,11 +24,6 @@ const BotLinearSetupDialog = lazy(() =>
     default: module.BotLinearSetupDialog
   }))
 )
-const BotTelegramSetupDialog = lazy(() =>
-  import('./telegram/BotTelegramSetupDialog').then((module) => ({
-    default: module.BotTelegramSetupDialog
-  }))
-)
 const GoogleAccountsDialog = lazy(() =>
   import('./google/GoogleAccountsChoice').then((module) => ({
     default: module.GoogleAccountsDialog
@@ -110,13 +105,6 @@ export function useConnectorSetup(bot: Bot): {
           bot={bot}
           open
           onOpenChange={(next) => setSetupOpen(next ? 'linear' : null)}
-        />
-      ) : null}
-      {setupOpen === 'telegram' ? (
-        <BotTelegramSetupDialog
-          bot={bot}
-          open
-          onOpenChange={(next) => setSetupOpen(next ? 'telegram' : null)}
         />
       ) : null}
       {setupOpen === 'google-accounts' ? (
