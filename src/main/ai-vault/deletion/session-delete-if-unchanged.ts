@@ -1,13 +1,12 @@
 import { dirname, join } from 'node:path'
+import type { WslMappedDriveAnswer } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
+import { areSafeCleanupPaths } from '../../workspaces/cleanup/chat-history/folder-presence'
 import type { AiVaultDeletableAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import { isAiVaultDatabaseRowAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { buildOpenCodeSqliteCandidatePath } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
-import {
-  goneFolderKey,
-  goneFolderOf
-} from '../../workspaces/cleanup/chat-history/gone-folder-identity'
+import { isInGoneFolder } from '../../workspaces/cleanup/chat-history/gone-folder-identity'
 import { parseAgentSessionFile } from '../parsing/session-scanner-agent-parser'
 import {
   createAntigravityWorkspaceResolver,
@@ -45,10 +44,12 @@ export type DeleteSessionIfUnchangedTarget = {
   sessionId: string
   listedModifiedAt: string
   folderKey: string
+  cwd: string | null
   removedAt?: number
 }
 export type DeleteSessionsIfUnchangedRequest = {
   targets: DeleteSessionIfUnchangedTarget[]
+  wslMappedDrives?: WslMappedDriveAnswer[]
   now: number
   rootOptions?: Omit<AiVaultScanOptions, 'signal'>
 }
@@ -71,13 +72,6 @@ export type DeleteSessionsIfUnchangedResult = {
 const mtimeMs = (ns: bigint): number => Number(ns / 1_000_000n)
 const isIdleBeforeRemoved = (ms: number, now: number, removedAt?: number): boolean =>
   now - ms >= WORKSPACE_CLEANUP_RULE_GRACE_MS && (removedAt === undefined || ms <= removedAt)
-const inGoneFolder = async (
-  cwd: string | null | undefined,
-  folderKey: string
-): Promise<boolean> => {
-  const folder = cwd ? await goneFolderOf(cwd) : null
-  return folder !== null && goneFolderKey(folder) === folderKey
-}
 const timeGuardFailure = (
   ms: number,
   target: DeleteSessionIfUnchangedTarget,
@@ -128,7 +122,7 @@ async function deleteOpenCodeIfUnchanged(
   if (timeIssue) {
     return { outcome: 'kept', reason: timeIssue }
   }
-  if (!(await inGoneFolder(parsed.cwd, target.folderKey))) {
+  if (!(await isInGoneFolder(parsed.cwd, target.folderKey, request.wslMappedDrives))) {
     return { outcome: 'kept', reason: 'resumedElsewhere' }
   }
   signal?.throwIfAborted()
@@ -222,7 +216,7 @@ async function deleteFileTargetIfUnchanged(
   } else if (target.agent === 'cursor' && cwd === null) {
     cwd = await resolveCursorSessionCwd(target.filePath, signal)
   }
-  if (!cwd || !(await inGoneFolder(cwd, target.folderKey))) {
+  if (!cwd || !(await isInGoneFolder(cwd, target.folderKey, request.wslMappedDrives))) {
     return { outcome: 'kept', reason: cwd ? 'resumedElsewhere' : 'unreadable' }
   }
   const [mainAfter, afterSnap] = await Promise.all([
@@ -275,6 +269,10 @@ export async function deleteAiVaultSessionsIfUnchanged(
     for (const target of request.targets) {
       if (signal?.aborted) {
         break
+      }
+      if (!areSafeCleanupPaths([target.cwd, target.filePath], request.wslMappedDrives)) {
+        kept.unreadable += 1
+        continue
       }
       const result = isAiVaultDatabaseRowAgent(target.agent)
         ? await deleteOpenCodeIfUnchanged(target, request, signal)

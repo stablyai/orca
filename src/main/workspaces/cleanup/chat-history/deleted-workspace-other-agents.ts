@@ -1,3 +1,5 @@
+import { wslMappedDriveLetterForCheck } from '../../../wsl/filesystem/wsl-mapped-drive-last-known-read'
+import { refreshCleanupMappedDrives } from './cleanup-mapped-drive-refresh'
 import {
   AI_VAULT_SCOPE_PATHS_MAX_COUNT,
   aiVaultHistoryAgents,
@@ -6,9 +8,9 @@ import {
   type AiVaultSession
 } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { isAiVaultDeletableAgent } from '../../../../shared/ai-vault/contracts/ai-vault-session-deletion'
+import { wslMappedDriveAnswers } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { splitWorktreeId } from '../../../../shared/worktree/id'
 import {
   deletedAiVaultCachePaths,
@@ -24,25 +26,17 @@ import type {
 import { deleteAiVaultSessionsIfUnchangedInBackground } from '../../../ai-vault/scan-service/session-scanner-background'
 import { readAllWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
-import { resolveConsent } from '../../../telemetry/consent'
-import { checkCodexRolloutStillIdleInGoneFolder } from './codex-rollout-last-cwd'
-import {
-  goneFolderKey,
-  goneFolderOf,
-  type GoneFolder,
-  type ListedFolders
-} from './deleted-workspace-folders'
 import type {
   ChatHistorySweepResult,
   GoneFolderGroupKeptCounts
 } from './gone-workspace-folder-groups'
-import { isChatStillIdleInGoneFolder } from './transcript-last-cwd'
 
 export type SweptSession = Pick<
   AiVaultSession,
   'agent' | 'filePath' | 'cwd' | 'modifiedAt' | 'executionHostId'
 > & { sessionId?: string }
 export type OtherAgentTarget = Pick<AiVaultSession, 'agent' | 'filePath'> & {
+  cwd?: string | null
   sessionId?: string
   modifiedAt?: string
 }
@@ -75,7 +69,16 @@ export async function listSessionsInScope(
       })
     }
   }
-  return [...sessions.values()]
+  const result = [...sessions.values()]
+  const failed = await refreshCleanupMappedDrives(
+    result.flatMap((session) => [session.cwd, session.filePath])
+  )
+  return result.filter((session) =>
+    [session.cwd, session.filePath].every((path) => {
+      const letter = path ? wslMappedDriveLetterForCheck(path) : null
+      return !letter || !failed.has(letter)
+    })
+  )
 }
 
 function readLiveSleepingClaims(store: RuntimeStore): Set<string> {
@@ -165,6 +168,7 @@ export async function deleteOtherAgentsInGoneFolder(args: {
       batch.push({
         agent: t.agent,
         filePath: t.filePath,
+        cwd: t.cwd ?? null,
         sessionId: t.sessionId ?? '',
         listedModifiedAt: t.modifiedAt ?? '',
         folderKey: args.folderKey,
@@ -175,7 +179,10 @@ export async function deleteOtherAgentsInGoneFolder(args: {
       continue
     }
     try {
-      const r = await deleteOther({ targets: batch, now: Date.now() }, args.signal)
+      const r = await deleteOther(
+        { targets: batch, now: Date.now(), wslMappedDrives: wslMappedDriveAnswers() },
+        args.signal
+      )
       result.deleted += r.deleted
       result.failed += r.failed
       result.freedBytes += r.freedBytes
@@ -251,59 +258,7 @@ export async function deleteHostOtherAgentSessions(
   }
   return { deleted, failed, freedBytes, kept, deletedPaths }
 }
-
-export async function isLegacyTargetEligible(
-  target: OtherAgentTarget,
-  folderKey: string,
-  stillGone: () => Promise<boolean>,
-  kept: { idleGrace: number; resumedElsewhere: number; unreadable: number },
-  groupKept: GoneFolderGroupKeptCounts
-): Promise<boolean> {
-  const verdict =
-    target.agent === 'codex'
-      ? await checkCodexRolloutStillIdleInGoneFolder(target.filePath, folderKey, Date.now())
-      : (await isChatStillIdleInGoneFolder(target.filePath, folderKey, Date.now()))
-        ? 'eligible'
-        : 'resumedElsewhere'
-  if (verdict !== 'eligible') {
-    kept[verdict] += 1
-    return false
-  }
-  if (!(await stillGone())) {
-    groupKept.stillAllowedFalse += 1
-    return false
-  }
-  return true
-}
-
-export async function countOtherAgentsInGoneFolders(
-  cwds: readonly string[],
-  parentIds: ReadonlySet<string>,
-  listed: ListedFolders,
-  settings: Pick<GlobalSettings, 'telemetry'>,
-  resumed: boolean,
-  signal?: AbortSignal
-): Promise<number> {
-  if (
-    cwds.length === 0 ||
-    resumed ||
-    signal?.aborted ||
-    resolveConsent(settings).effective !== 'enabled'
-  ) {
-    return 0
-  }
-  let count = 0
-  const goneByPath = new Map<string, Promise<GoneFolder | null>>()
-  for (const cwd of cwds) {
-    if (signal?.aborted) {
-      break
-    }
-    const pending = goneByPath.get(cwd) ?? goneFolderOf(cwd)
-    goneByPath.set(cwd, pending)
-    const folder = await pending
-    if (folder && parentIds.has(folder.ancestorId) && !listed.claims.has(goneFolderKey(folder))) {
-      count += 1
-    }
-  }
-  return count
-}
+export {
+  countOtherAgentsInGoneFolders,
+  isLegacyTargetEligible
+} from './deleted-workspace-agent-eligibility'

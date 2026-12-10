@@ -1,12 +1,12 @@
+import { wslMappedDriveAnswers } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
+import { isSafeCleanupPath } from './folder-presence'
 import type {
   AiVaultAgent,
   AiVaultSession
 } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { CodexRolloutDeleteKeptCounts } from '../../../codex/history/cleanup/codex-rollout-workspace-references'
-import { resolveConsent } from '../../../telemetry/consent'
 import { classifySession } from './swept-transcript-eligibility'
 import type { SweptSession } from './deleted-workspace-other-agents'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type {
   ChatHistoryCleanupAgentTotals,
   ChatHistoryCleanupKeptReason,
@@ -139,7 +139,7 @@ export function recordTranscriptRemovalTotals(
   }
 }
 
-type SweptTarget = Pick<AiVaultSession, 'agent' | 'filePath'> & {
+type SweptTarget = Pick<AiVaultSession, 'agent' | 'filePath' | 'cwd'> & {
   sessionId?: string
   modifiedAt?: string
 }
@@ -159,8 +159,16 @@ export function partitionSessionsForSweep(
   const otherAgentCwds: string[] = []
   let idleGrace = 0
   let outOfScope = 0
+  const wslMappedDrives = wslMappedDriveAnswers()
   for (const session of sessions) {
     if (!session.cwd) {
+      continue
+    }
+    if (
+      !isSafeCleanupPath(session.cwd, wslMappedDrives) ||
+      !isSafeCleanupPath(session.filePath, wslMappedDrives)
+    ) {
+      outOfScope += 1
       continue
     }
     const status = classifySession(session, now)
@@ -185,6 +193,7 @@ export function partitionSessionsForSweep(
       chat: {
         agent: session.agent,
         filePath: session.filePath,
+        cwd: session.cwd,
         ...(session.sessionId ? { sessionId: session.sessionId } : {}),
         modifiedAt: session.modifiedAt
       }

@@ -1,6 +1,7 @@
 import { stat } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
-import { presence } from './folder-presence'
+import type { WslMappedDriveAnswer } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
+import { isSafeCleanupPath, presence } from './folder-presence'
 
 export type FolderIdentity = string
 
@@ -44,4 +45,13 @@ export const foldName = (name: string): string =>
 
 export function goneFolderKey(folder: GoneFolder): string {
   return `${folder.ancestorId}/${foldName(folder.name)}`
+}
+
+export async function isInGoneFolder(
+  cwd: string | null | undefined,
+  folderKey: string,
+  answers: WslMappedDriveAnswer[] | undefined
+): Promise<boolean> {
+  const folder = cwd && isSafeCleanupPath(cwd, answers) ? await goneFolderOf(cwd) : null
+  return folder !== null && goneFolderKey(folder) === folderKey
 }

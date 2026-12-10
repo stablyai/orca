@@ -12,6 +12,8 @@ import { deleteHostOpenCodeSession } from '../../../ai-vault/deletion/opencode-s
 import { deleteAiVaultSessionsIfUnchanged } from '../../../ai-vault/deletion/session-delete-if-unchanged'
 import { snapshotRemovals } from '../../../ai-vault/deletion/session-delete-unchanged-snapshot'
 import { listSessionsInScope } from './deleted-workspace-other-agents'
+import { isSafeCleanupPath } from './folder-presence'
+import { refreshCleanupMappedDrives } from './cleanup-mapped-drive-refresh'
 import * as sessionDeleteCommand from '../../../ai-vault/deletion/session-delete-command'
 import {
   createCodexRolloutDeleteKeptCounts,
@@ -476,4 +478,44 @@ describe('deleted-workspace chat history sweep for every deletable agent', () =>
     expect(parts.resumeAfter).toBe(keyB)
     expect(parts.telemetry?.outcome).toBe('budget_resumed')
   })
+})
+
+it('keeps WSL and unknown drive paths without probing them', async () => {
+  expect(isSafeCleanupPath(String.raw`C:\work`, [])).toBe(true)
+  expect(isSafeCleanupPath(String.raw`Z:\work`, [])).toBe(false)
+  const snapshot = await import('../../../ai-vault/deletion/session-delete-unchanged-snapshot')
+  const probe = vi.spyOn(snapshot, 'statFileBigInt')
+  try {
+    const result = await deleteAiVaultSessionsIfUnchanged({
+      now: NOW,
+      targets: [String.raw`\\wsl.localhost\Ubuntu\gone`, String.raw`Z:\gone`].map((cwd) => ({
+        agent: 'cursor' as const,
+        filePath: '/never-probe',
+        cwd,
+        sessionId: 'session',
+        listedModifiedAt: OLD_ISO,
+        folderKey: 'gone'
+      }))
+    })
+    expect(result.kept.unreadable).toBe(2)
+    expect(result.deleted).toBe(0)
+    expect(probe).not.toHaveBeenCalled()
+  } finally {
+    probe.mockRestore()
+  }
+})
+
+it('refreshes each non-system drive once before classifying cleanup paths', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(NOW)
+  const answers = [{ letter: 'D', share: null, at: NOW - 360_000, lookup: 'read' as const }]
+  const refresh = vi.fn(async () => {
+    answers[0].at = NOW
+    return true
+  })
+  expect(isSafeCleanupPath('D:\\old', answers)).toBe(false)
+  await refreshCleanupMappedDrives(['D:\\old', 'd:\\other', 'C:\\system'], refresh)
+  expect(refresh).toHaveBeenCalledTimes(1)
+  expect(isSafeCleanupPath('D:\\old', answers)).toBe(true)
+  vi.useRealTimers()
 })

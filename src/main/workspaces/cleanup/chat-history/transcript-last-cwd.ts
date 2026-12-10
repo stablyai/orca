@@ -1,7 +1,8 @@
 import { open, readdir, stat } from 'node:fs/promises'
 import { basename, dirname, extname, join } from 'node:path'
 import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
-import { goneFolderKey, goneFolderOf } from './deleted-workspace-folders'
+import { wslMappedDriveAnswers } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
+import { isInGoneFolder } from './gone-folder-identity'
 
 const CHUNK_BYTES = 256 * 1024
 const MAX_SCAN_BYTES = 16 * 1024 * 1024
@@ -81,8 +82,7 @@ export async function checkStillIdleInGoneFolder(
     if (lastCwd === null) {
       return 'unreadable'
     }
-    const lastFolder = await goneFolderOf(lastCwd)
-    return lastFolder !== null && goneFolderKey(lastFolder) === folderKey
+    return (await isInGoneFolder(lastCwd, folderKey, wslMappedDriveAnswers()))
       ? 'eligible'
       : 'resumedElsewhere'
   } catch {

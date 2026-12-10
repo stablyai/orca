@@ -1,5 +1,5 @@
 import { lstat, readdir, readlink, realpath, stat } from 'node:fs/promises'
-import { dirname, isAbsolute, join, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, sep } from 'node:path'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { isWslBackedPath } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
@@ -9,7 +9,14 @@ import { isPathAbsentError } from '../../../filesystem/local-file-io/filesystem-
 import { readAllWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { listWorkspaceCleanupOwnedRepos } from '../workspace-cleanup-run-evidence'
 import { listedBotHomePaths, resolveChatHistoryBotsRoot } from './deleted-bot-home-paths'
-import { foldName, goneFolderKey, goneFolderOf, identityOf, type FolderIdentity, type GoneFolder } from './gone-folder-identity'
+import {
+  foldName,
+  goneFolderKey,
+  goneFolderOf,
+  identityOf,
+  type FolderIdentity,
+  type GoneFolder
+} from './gone-folder-identity'
 import { FolderSiblingNames } from './gone-folder-sibling-names'
 import { presence } from './folder-presence'
 
