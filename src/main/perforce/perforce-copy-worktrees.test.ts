@@ -97,6 +97,10 @@ describe('syncCopyWorktrees', () => {
     expect(copyWorktreePath(repo, '/Users/me/ws', '/Users/me/ws.wt/copy-1')).toBe(
       '/Users/me/ws.wt/copy-1/Game'
     )
+    const respelled = { ...REPO, path: '/Users/me/WS/Game' }
+    expect(copyWorktreePath(respelled, '/Users/me/ws', '/Users/me/ws.wt/copy-1')).toBe(
+      '/Users/me/ws.wt/copy-1/Game'
+    )
   })
 
   it('reports no change when the sidebar already matches', () => {

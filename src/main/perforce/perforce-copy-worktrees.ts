@@ -38,9 +38,28 @@ export type CopyWorktreeStore = Pick<Store, 'setWorktreeMeta' | 'getAllWorktreeM
  */
 export function copyWorktreePath(repo: Repo, sourceRoot: string, copyRoot: string): string {
   const path = isWindowsAbsolutePathLike(sourceRoot) ? win32 : posix
-  const inside = path.relative(sourceRoot, repo.path)
+  const inside = pathInside(path, sourceRoot, repo.path)
+  return inside ? path.join(copyRoot, inside) : copyRoot
+}
+
+/**
+ * `target` relative to `root`, in `target`'s spelling; null when it is `root` or outside it.
+ * Why the case-blind retry: a Mac volume ignores case, so the project and the client root may be
+ * spelled differently, and p4 resolved the client from the project path, so it lies inside the root.
+ */
+function pathInside(path: typeof posix, root: string, target: string): string | null {
+  const inside = path.relative(root, target)
   const outside = inside === '..' || inside.startsWith(`..${path.sep}`) || path.isAbsolute(inside)
-  return inside && !outside ? path.join(copyRoot, inside) : copyRoot
+  if (!outside) {
+    return inside || null
+  }
+  const parts = (p: string): string[] => path.normalize(p).split(path.sep).filter(Boolean)
+  const rootParts = parts(root)
+  const targetParts = parts(target)
+  const below =
+    rootParts.length < targetParts.length &&
+    rootParts.every((part, index) => part.toLowerCase() === targetParts[index]?.toLowerCase())
+  return below ? targetParts.slice(rootParts.length).join(path.sep) : null
 }
 
 /** Records a copy as a worktree of `repo`; creation metadata makes it a visible Orca workspace. */
