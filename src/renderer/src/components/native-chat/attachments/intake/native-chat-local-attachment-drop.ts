@@ -5,7 +5,14 @@ import {
 import { userNamedFileAccess } from '@/lib/files/access/local-file-access'
 import { decodeBase64Bytes } from '@/lib/base64-bytes'
 import { isAgentSessionAttachmentStorePath } from '../../../../../../shared/agent-session/agent-session-attachments'
+import {
+  CLIPBOARD_IMAGE_MAX_SOURCE_BYTES,
+  assertClipboardImageBase64LengthWithinLimit,
+  assertClipboardImageByteLengthWithinLimit,
+  assertClipboardImageDimensionsWithinLimit
+} from '../../../../../../shared/clipboard/clipboard-image'
 import { detectImageFileSignature } from '../../../../../../shared/file-content/image-file-signature'
+import { readRasterImageDimensions } from '../../../../../../shared/file-preview/raster-image-dimensions'
 import {
   nativeChatAttachmentOwnerChangedNotice,
   nativeChatAttachmentUnreadableNotice
@@ -73,10 +80,12 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
       try {
         let path = entry.path
         if (!readBrowserAttachmentFile(path)) {
-          await window.api.fs.stat({ filePath: path, access: userNamedFileAccess() })
-          // Only a PNG or JPEG is read in full; any other file is checked and left where it is.
+          const stat = await window.api.fs.stat({ filePath: path, access: userNamedFileAccess() })
+          // Only a PNG or JPEG within the paste byte limit is read in full; any other file is checked and left where it is.
           if (
             copiesImages &&
+            !stat.isDirectory &&
+            stat.size <= CLIPBOARD_IMAGE_MAX_SOURCE_BYTES &&
             /\.(png|jpe?g)$/i.test(path) &&
             !isAgentSessionAttachmentStorePath(path)
           ) {
@@ -167,14 +176,28 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
 async function storedImagePath(path: string): Promise<string> {
   try {
     const file = await window.api.fs.readFile({ filePath: path, access: userNamedFileAccess() })
-    const bytes = decodeBase64Bytes(file.content)
-    const kind = detectImageFileSignature(bytes)?.extension
-    if (!file.isBinary || (kind !== 'png' && kind !== 'jpg')) {
+    if (!file.isBinary) {
       return path
     }
+    assertClipboardImageBase64LengthWithinLimit(file.content.length)
+    const bytes = decodeBase64Bytes(file.content)
+    assertClipboardImageByteLengthWithinLimit(bytes.byteLength)
+    const kind = detectImageFileSignature(bytes)?.extension
+    if (kind !== 'png' && kind !== 'jpg') {
+      return path
+    }
+    const dimensions = readRasterImageDimensions(bytes)
+    if (!dimensions) {
+      return path
+    }
+    assertClipboardImageDimensionsWithinLimit(dimensions)
     // Main reads the clipboard when it cannot decode the bytes, so send only a picture that decodes.
     const decoded = await createImageBitmap(new Blob([bytes]))
-    decoded.close()
+    try {
+      assertClipboardImageDimensionsWithinLimit(decoded)
+    } finally {
+      decoded.close()
+    }
     const stored = await window.api.ui.saveClipboardImageAsTempFile({
       forNativeChatDraft: true,
       forStructuredChat: true,
