@@ -173,6 +173,8 @@ async function getReleaseAssetReadiness(
 
 export const ORCA_SERVER_SHA256SUMS_ASSET = 'orca-server-sha256sums.txt'
 
+const SUPPORTED_DISTRIBUTION_ARCHES = new Set(['x64', 'arm64'])
+
 export type RemoteServerReleaseTarget = {
   hostPlatform?: NodeJS.Platform
   installMode?: RemoteServerUpdateInstallMode
@@ -193,32 +195,54 @@ function normalizeDistribution(
   return { kind, arch: arch.trim() }
 }
 
-export function isStandaloneServerTarget(target: RemoteServerReleaseTarget): boolean {
+function getExplicitDistributionProbeAssets(
+  hostPlatform: NodeJS.Platform | undefined,
+  distribution: RemoteServerUpdateDistribution
+): readonly string[] | null {
+  if (!SUPPORTED_DISTRIBUTION_ARCHES.has(distribution.arch)) {
+    return null
+  }
+  if (distribution.kind === 'server') {
+    return hostPlatform === 'linux' ? [ORCA_SERVER_SHA256SUMS_ASSET] : null
+  }
+  if (hostPlatform === 'darwin') {
+    return ['latest-mac.yml']
+  }
+  if (hostPlatform === 'win32') {
+    return [distribution.arch === 'arm64' ? `${WINDOWS_ARM64_UPDATE_CHANNEL}.yml` : 'latest.yml']
+  }
+  if (hostPlatform === 'linux') {
+    return [distribution.arch === 'arm64' ? 'latest-linux-arm64.yml' : 'latest-linux.yml']
+  }
+  return null
+}
+
+export function getRemoteServerRequiredAsset(
+  target: RemoteServerReleaseTarget
+): string | undefined {
   const distribution = normalizeDistribution(target.distribution)
   if (distribution) {
-    return distribution.kind === 'server'
+    return getExplicitDistributionProbeAssets(target.hostPlatform, distribution)?.[0]
   }
   return target.hostPlatform === 'linux' && target.installMode === 'supervised-headless-serve'
+    ? ORCA_SERVER_SHA256SUMS_ASSET
+    : undefined
 }
 
 export function getRemoteServerProbeAssets(
   target: RemoteServerReleaseTarget
 ): readonly string[] | null {
-  if (isStandaloneServerTarget(target)) {
+  const distribution = normalizeDistribution(target.distribution)
+  if (distribution) {
+    return getExplicitDistributionProbeAssets(target.hostPlatform, distribution)
+  }
+  if (target.hostPlatform === 'linux' && target.installMode === 'supervised-headless-serve') {
     return [ORCA_SERVER_SHA256SUMS_ASSET]
   }
-  const platformAssets =
-    target.hostPlatform === 'win32'
-      ? ['latest.yml', `${WINDOWS_ARM64_UPDATE_CHANNEL}.yml`]
-      : target.hostPlatform
-        ? getUpdateManifestNamesForPlatform(target.hostPlatform)
-        : []
-  const distribution = normalizeDistribution(target.distribution)
-  if (distribution?.kind === 'app' && target.hostPlatform && platformAssets.length > 0) {
-    const manifest = getUpdateManifestNamesForPlatform(target.hostPlatform, distribution.arch)[0]
-    return manifest && platformAssets.includes(manifest) ? [manifest] : null
+  if (target.hostPlatform === 'win32') {
+    return ['latest.yml', `${WINDOWS_ARM64_UPDATE_CHANNEL}.yml`]
   }
-  return platformAssets
+  return target.hostPlatform ? getUpdateManifestNamesForPlatform(target.hostPlatform) : []
 }
 
 export async function probeRemoteServerTagReadiness(

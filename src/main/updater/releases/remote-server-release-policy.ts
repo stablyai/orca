@@ -27,8 +27,7 @@ import {
   type TeamUpdatePolicy
 } from './updater-release-policy'
 import {
-  isStandaloneServerTarget,
-  ORCA_SERVER_SHA256SUMS_ASSET,
+  getRemoteServerRequiredAsset,
   probeRemoteServerTagReadiness,
   type PlatformManifestStatus
 } from './updater-release-readiness'
@@ -235,6 +234,7 @@ export async function resolveRemoteServerReleaseTarget(
   const probeManifestStatus = (tag: string, signal?: AbortSignal) =>
     probeReadiness(tag, target, signal)
   const fetchTags = deps.fetchReleaseTags ?? fetchNewerReleaseTagsWithReadiness
+  const requiredAsset = getRemoteServerRequiredAsset(target)
   const result = await fetchTags(currentVersion, 1, {
     includePrerelease: selection.includePrerelease,
     ...(selection.isPerfCheck ? { releaseFilter: 'perf' as const } : {}),
@@ -244,7 +244,7 @@ export async function resolveRemoteServerReleaseTarget(
       : {}),
     probeManifestStatus,
     ...(target.hostPlatform ? { platform: target.hostPlatform } : {}),
-    ...(isStandaloneServerTarget(target) ? { requiredAsset: ORCA_SERVER_SHA256SUMS_ASSET } : {}),
+    ...(requiredAsset ? { requiredAsset } : {}),
     skipDaemonProtocolHold: true,
     signal: deps.signal
   })
