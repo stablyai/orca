@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { sessionCrewChanges } from '../../orchestration/crew/crew-changes'
 import { notifyAgentSessionStoreCacheChanges } from './agent-session-store-cache'
+import { savedChatFleet } from './agent-session-scale.test-fixture'
 
 type Notify = Parameters<typeof notifyAgentSessionStoreCacheChanges>
 
@@ -44,3 +45,21 @@ it.each([100, 1_000])(
     expect(notices).toEqual([['session-0']])
   }
 )
+
+it('reuses the views of 28,000 saved chats until their rows change', async () => {
+  const { store } = await savedChatFleet(28_000)
+  const first = store.listConversations()
+  const second = store.listConversations()
+  expect(second).toHaveLength(28_000)
+  expect(second).not.toBe(first)
+  expect(second.filter((view, index) => view !== first[index])).toHaveLength(0)
+  expect(store.getConversation('chat-00000')).toBe(first[0])
+
+  await store.setConversationName('chat-00000', 'Build status')
+
+  const changed = store.listConversations()
+  expect(changed[0]?.conversationName).toBe('Build status')
+  expect(first[0]?.conversationName).toBeUndefined()
+  expect(store.getConversation('chat-00000')).toBe(changed[0])
+  expect(changed.filter((view, index) => view !== first[index])).toHaveLength(1)
+})
