@@ -31559,6 +31559,18 @@
     "itemNoLongerNeedsYou": "不再需要你",
     "accessContextExpires": "访问请求 · {{source}} · {{left}} 后过期",
     "toDo": "待办",
+    "noMatchingActivity": "没有匹配的活动",
+    "clearFilters": "清除筛选",
+    "statusAll": "全部",
+    "statusAttention": "需要你",
+    "statusDone": "已完成",
+    "statusFailed": "失败",
+    "filterByStatus": "按状态筛选",
+    "statusAllFull": "全部状态",
+    "search": "搜索活动",
+    "searchPlaceholder": "筛选活动…",
+    "clearSearch": "清除搜索",
+    "filterByStatusActive": "筛选：{{status}}",
     "rowCount_other": "{{count}} 项"
   },
   "workspaceCleanup": {
