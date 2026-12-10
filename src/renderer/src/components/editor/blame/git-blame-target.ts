@@ -5,6 +5,8 @@ import { getEditorFileReadContext } from '@/lib/editor/file-operations/editor-fi
 import { getFolderFileConnectionOwnerFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { normalizeRelativePath } from '../../../../../shared/file-access/cross-platform-path'
+import { stagedRenameSource } from '../../../../../shared/git/status/git-status-staged-rename-source'
 
 const openFileIndexes = new WeakMap<readonly OpenFile[], Map<string, OpenFile>>()
 
@@ -26,11 +28,7 @@ export type GitBlameTarget = { git: RuntimeGitContext; relativePath: string }
  */
 export function resolveGitBlameTarget(state: AppState, file: OpenFile): GitBlameTarget | null {
   const scope = parseWorkspaceKey(file.worktreeId)
-  // A staged rename's HEAD blob lives at the old path; both paths share the workspace root.
-  const headRelativePath =
-    file.mode === 'diff' && file.diffSource === 'staged' && file.branchOldPath
-      ? file.branchOldPath
-      : file.relativePath
+  const headRelativePath = headPathForBlame(state, file)
   try {
     if (scope?.type !== 'folder') {
       const worktreePath = file.filePath.slice(
@@ -69,6 +67,23 @@ export function resolveGitBlameTarget(state: AppState, file: OpenFile): GitBlame
     // The file's owner is unresolved or changed; blame stays hidden.
     return null
   }
+}
+
+/**
+ * A staged rename's HEAD blob lives at its old path, whichever view shows the new one; both paths
+ * share the workspace root.
+ */
+function headPathForBlame(state: AppState, file: OpenFile): string {
+  if (file.mode === 'diff' && file.diffSource === 'staged' && file.branchOldPath) {
+    return file.branchOldPath
+  }
+  const heldPath = normalizeRelativePath(file.relativePath, file.filePath)
+  const renamedFrom = stagedRenameSource(
+    state.gitStatusByWorktree[file.worktreeId]?.find(
+      (entry) => entry.area === 'staged' && entry.path === heldPath
+    )
+  )
+  return renamedFrom ?? file.relativePath
 }
 
 /** Blame is measured against HEAD, so only views whose Modified text descends from HEAD show it. */
