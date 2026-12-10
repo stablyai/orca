@@ -30,7 +30,7 @@ export function MobileNativeChatListProviders({
   drawReplyCard: (card: NativeChatDirectiveBotCard) => ReactNode
   layoutKey: string
   openSubagent: MobileNativeChatOpenSubagent | null
-  rowKeys: MobileNativeChatRowKeys
+  rowKeys: MobileNativeChatRowKeys & { runPlacements: ReadonlyMap<string, string> }
   sendFromCard: MobileBotCardSend
   workerReceipts: ReadonlyMap<string, readonly MobileWorkerApproval[]> | null
   children: ReactNode
@@ -43,6 +43,7 @@ export function MobileNativeChatListProviders({
             <MobileNativeChatScrollRootsBoundary
               {...{ rowKeys, layoutKey }}
               roots={disclosures.roots}
+              runPlacements={rowKeys.runPlacements}
             >
               <MobileWorkerApprovalReceiptsContext value={workerReceipts}>
                 {children}
