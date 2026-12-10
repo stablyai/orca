@@ -1,14 +1,13 @@
 const MAX_WALK_DEPTH = 64
 
-function isWalkableRecord(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== 'object' || value === null) {
-    return false
-  }
+function isWalkableRecord(value: object): value is Record<string, unknown> {
   const prototype: unknown = Object.getPrototypeOf(value)
-  return (
-    (prototype === Object.prototype || prototype === null) &&
-    !('toJSON' in value && typeof value.toJSON === 'function')
-  )
+  return prototype === Object.prototype || prototype === null
+}
+
+// toJSON output can depend on the parent key, which a standalone comparison cannot reproduce.
+function hasToJson(value: object): boolean {
+  return 'toJSON' in value && typeof value.toJSON === 'function'
 }
 
 function isOmittedMember(value: unknown): boolean {
@@ -54,7 +53,10 @@ function valuesEqual(a: unknown, b: unknown, depth: number): boolean {
     const jsonB = typeB === 'number' && !Number.isFinite(b) ? null : b
     return jsonA === jsonB
   }
-  if (typeA !== 'object' || typeB !== 'object' || a === null || b === null) {
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) {
+    return false
+  }
+  if (hasToJson(a) || hasToJson(b)) {
     return false
   }
   if (depth >= MAX_WALK_DEPTH) {
@@ -84,13 +86,17 @@ function valuesEqual(a: unknown, b: unknown, depth: number): boolean {
     if (isOmittedMember(valueA)) {
       continue
     }
-    while (indexB < keysB.length && isOmittedMember(recordB[keysB[indexB]!])) {
-      indexB += 1
+    let valueB: unknown
+    for (; indexB < keysB.length; indexB++) {
+      valueB = recordB[keysB[indexB]!]
+      if (!isOmittedMember(valueB)) {
+        break
+      }
     }
     if (indexB >= keysB.length || keysB[indexB] !== key) {
       return false
     }
-    if (!valuesEqual(valueA, recordB[key], depth + 1)) {
+    if (!valuesEqual(valueA, valueB, depth + 1)) {
       return false
     }
     indexB += 1
@@ -101,7 +107,9 @@ function valuesEqual(a: unknown, b: unknown, depth: number): boolean {
   return indexB === keysB.length
 }
 
-/** True exactly when JSON.stringify(a) === JSON.stringify(b), without building either string. */
+/** When true, JSON.stringify(a) === JSON.stringify(b); computed without building either string.
+ *  Exact for plain JSON data. May return false for equal output (anything with toJSON, such as Dates,
+ *  and boxed primitives), which only costs a redundant write. */
 export function savedEntryJsonEqual(a: unknown, b: unknown): boolean {
   if (isOmittedMember(a) || isOmittedMember(b)) {
     return isOmittedMember(a) && isOmittedMember(b)

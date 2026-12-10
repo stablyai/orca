@@ -39,7 +39,8 @@ function randomValue(rand: Rand, depth: number): unknown {
       null,
       undefined,
       () => 1,
-      new Date(1_700_000_000_000)
+      Number.NEGATIVE_INFINITY,
+      Symbol('s')
     ])
   }
   if (roll < 0.7) {
@@ -114,6 +115,72 @@ describe('savedEntryJsonEqual', () => {
   })
 })
 
+describe('savedEntryJsonEqual edge cases', () => {
+  const sameJson = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
+
+  it('never reports equal when a toJSON makes the output differ', () => {
+    const toJsonArray = (value: string): number[] => Object.assign([1], { toJSON: () => value })
+    class LabeledArray extends Array<number> {
+      toJSON(): string {
+        return 'labeled'
+      }
+    }
+    const keyed = (v: number) => ({ v, toJSON: (key: string) => (key ? v : null) })
+    const cases: [unknown, unknown][] = [
+      [toJsonArray('foo'), [1]],
+      [toJsonArray('foo'), toJsonArray('bar')],
+      [LabeledArray.from([1]), [1]],
+      [{ k: keyed(1) }, { k: keyed(2) }],
+      [[keyed(1)], [keyed(2)]]
+    ]
+    for (const [a, b] of cases) {
+      expect(sameJson(a, b)).toBe(false)
+      expect(savedEntryJsonEqual(a, b)).toBe(false)
+      expect(savedEntryJsonEqual(b, a)).toBe(false)
+    }
+  })
+
+  it('treats toJSON values and boxed primitives as changed even when the output matches', () => {
+    const date = new Date(1_700_000_000_000)
+    const cases: [unknown, unknown][] = [
+      [date, new Date(date.getTime())],
+      [date, date.toISOString()],
+      [{ x: { toJSON: () => undefined }, y: 1 }, { y: 1 }],
+      [new Number(1), 1],
+      [new String('a'), 'a']
+    ]
+    for (const [a, b] of cases) {
+      expect(sameJson(a, b)).toBe(true)
+      expect(savedEntryJsonEqual(a, b)).toBe(false)
+    }
+  })
+
+  it('matches JSON.stringify on sparse arrays, non-finite numbers, symbols, null prototypes and deep nesting', () => {
+    const sparse: unknown[] = [1]
+    sparse[2] = 3
+    const nullProto = Object.assign(Object.create(null), { a: 1, b: [2] })
+    const deep = (depth: number, leaf: unknown): unknown =>
+      depth === 0 ? leaf : { next: deep(depth - 1, leaf) }
+    const cases: [unknown, unknown][] = [
+      [sparse, [1, null, 3]],
+      [sparse, [1, Number.NaN, 3]],
+      [sparse, [1, 2, 3]],
+      [[Number.NEGATIVE_INFINITY], [null]],
+      [{ a: Number.NEGATIVE_INFINITY }, { a: null }],
+      [[Symbol('s')], [null]],
+      [{ a: Symbol('s'), b: 1 }, { b: 1 }],
+      [nullProto, { a: 1, b: [2] }],
+      [nullProto, { b: [2], a: 1 }],
+      [deep(80, 'leaf'), deep(80, 'leaf')],
+      [deep(80, 'leaf'), deep(80, 'other')],
+      [deep(80, Object.assign([1], { toJSON: () => 'x' })), deep(80, [1])]
+    ]
+    for (const [a, b] of cases) {
+      expect(savedEntryJsonEqual(a, b), JSON.stringify([a, b])).toBe(sameJson(a, b))
+    }
+  })
+})
+
 type Session = Record<string, unknown>
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -183,7 +250,7 @@ function changedLeafPaths(stored: Session, next: Session): string[] {
     const before = stored[field]
     if (isRecord(value) && isRecord(before)) {
       for (const [key, entry] of Object.entries(value)) {
-        if (entry === undefined || typeof entry === 'function') {
+        if (entry === undefined || typeof entry === 'function' || typeof entry === 'symbol') {
           continue
         }
         if (!Object.hasOwn(before, key) || JSON.stringify(entry) !== JSON.stringify(before[key])) {
