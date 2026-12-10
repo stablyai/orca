@@ -1,29 +1,54 @@
+import { execFileSync } from 'node:child_process'
 import { EventEmitter } from 'node:events'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { ipcHandles, browserWindows, webContentsById, trashItem, broadcastWhenWslDistroRunning } =
-  vi.hoisted(() => {
-    const windows: {
-      isDestroyed: () => boolean
-      webContents: { send: ReturnType<typeof vi.fn> }
-    }[] = []
-    return {
-      ipcHandles: new Map<string, (event: unknown, ...args: unknown[]) => unknown>(),
-      browserWindows: windows,
-      webContentsById: new Map<
-        number,
-        { isDestroyed: () => boolean; send: ReturnType<typeof vi.fn> }
-      >(),
-      trashItem: vi.fn(async (_path: string) => {}),
-      broadcastWhenWslDistroRunning: vi.fn()
-    }
-  })
+const {
+  ipcHandles,
+  browserWindows,
+  webContentsById,
+  trashItem,
+  broadcastWhenWslDistroRunning,
+  sendToTrustedUIRenderer,
+  ipcRendererListeners,
+  ipcRendererInvoke
+} = vi.hoisted(() => {
+  const windows: {
+    isDestroyed: () => boolean
+    webContents: { send: ReturnType<typeof vi.fn> }
+  }[] = []
+  return {
+    ipcHandles: new Map<string, (event: unknown, ...args: unknown[]) => unknown>(),
+    browserWindows: windows,
+    webContentsById: new Map<
+      number,
+      { isDestroyed: () => boolean; send: ReturnType<typeof vi.fn> }
+    >(),
+    trashItem: vi.fn(async (_path: string) => {}),
+    broadcastWhenWslDistroRunning: vi.fn(),
+    sendToTrustedUIRenderer: vi.fn(),
+    ipcRendererListeners: new Map<string, (...args: unknown[]) => void>(),
+    ipcRendererInvoke: vi.fn<(channel: string, args: unknown) => Promise<unknown>>()
+  }
+})
 
 vi.mock('../preflight/preflight-wsl-refusal-retry', () => ({
   broadcastWhenWslDistroRunning
 }))
 
+vi.mock('../ui', () => ({
+  sendToTrustedUIRenderer
+}))
+
 vi.mock('electron', () => ({
+  ipcRenderer: {
+    on: (channel: string, listener: (...args: unknown[]) => void) => {
+      ipcRendererListeners.set(channel, listener)
+    },
+    invoke: ipcRendererInvoke
+  },
   ipcMain: {
     handle: vi.fn((channel: string, listener: (event: unknown, ...args: unknown[]) => unknown) => {
       ipcHandles.set(channel, listener)
@@ -53,7 +78,17 @@ import {
   BackendRuntimeCoreIpcHostParamsSchema,
   BackendRuntimeCoreIpcInvokeParamsSchema
 } from '../../../shared/backend/backend-runtime-contract'
+import {
+  PR_REFRESH_BACKEND_INCARNATION,
+  PR_REFRESH_BACKEND_READY
+} from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+import { ghPullRequestsAndWorkItemsApi } from '../../../preload/api/github/gh-bridge-pull-requests-and-work-items'
+import { setPRRefreshRegistrationCheck } from '../../github/pull-requests/refresh/pr-refresh-coordinator'
+import { setPRRefreshRendererPort } from '../../github/pull-requests/refresh/pr-refresh-renderer-port'
 import { createBackendCoreIpcHost } from '../../backend/backend-core-ipc-host'
+import type { Store } from '../../persistence/loading-store/store'
+import type { StatsCollector } from '../../stats/collector'
+import { registerGitHubPRRefreshHandlers } from '../source-control/github-pr-refresh-handlers'
 import { createBackendCoreIpcForwarder } from './backend-core-ipc-forwarding'
 import { createBackendRuntimeForwarder } from './backend-runtime-forwarding'
 
@@ -130,10 +165,13 @@ describe('backend core IPC forwarding and host', () => {
   it('refuses non-main-frame and destroyed senders in the main forwarder', async () => {
     const callRuntimeControl = vi.fn()
     const trackSender = vi.fn()
-    const forwarder = createBackendCoreIpcForwarder({ callRuntimeControl }, { trackSender })
+    const forwarder = createBackendCoreIpcForwarder(
+      { callRuntimeControl },
+      { trackSender, getBackendIncarnation: () => 'runtime' }
+    )
     forwarder.register()
 
-    expect(ipcHandles.size).toBe(BACKEND_CORE_IPC_INVOKE_CHANNELS.length)
+    expect(ipcHandles.size).toBe(BACKEND_CORE_IPC_INVOKE_CHANNELS.length + 1)
 
     const sender = createFakeSender(7)
     const handler = ipcHandles.get('stats:summary')!
@@ -175,7 +213,10 @@ describe('backend core IPC forwarding and host', () => {
     const runtimeForwarder = createBackendRuntimeForwarder({ callRuntimeControl })
     const coreForwarder = createBackendCoreIpcForwarder(
       { callRuntimeControl },
-      { trackSender: (s) => runtimeForwarder.trackSender(s) }
+      {
+        trackSender: (s) => runtimeForwarder.trackSender(s),
+        getBackendIncarnation: () => 'runtime'
+      }
     )
     coreForwarder.register()
 
@@ -285,6 +326,7 @@ describe('backend core IPC forwarding and host', () => {
       { callRuntimeControl },
       {
         trackSender: (s) => runtimeForwarder.trackSender(s),
+        getBackendIncarnation: () => 'runtime',
         noteAiVaultScanProgress: (key, active) =>
           runtimeForwarder.noteAiVaultScanProgress(key, active)
       }
@@ -345,5 +387,148 @@ describe('backend core IPC forwarding and host', () => {
 
     coreForwarder.dispose()
     runtimeForwarder.dispose()
+  })
+
+  it('keeps gh:prRefreshEvent sequences monotonic across backend restarts and preserves in-epoch order', async () => {
+    sendToTrustedUIRenderer.mockReset()
+    const runtimeForwarder = createBackendRuntimeForwarder({
+      callRuntimeControl: vi.fn(async () => null)
+    })
+
+    await runtimeForwarder.handleRuntimeControl(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, {
+      op: 'send',
+      senderId: null,
+      channel: 'gh:prRefreshEvent',
+      args: [{ kind: 'result', sequence: 100 }]
+    })
+    await runtimeForwarder.handleRuntimeControl(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, {
+      op: 'send',
+      senderId: null,
+      channel: 'gh:prRefreshEvent',
+      args: [{ kind: 'result', sequence: 99 }]
+    })
+
+    runtimeForwarder.advancePRRefreshSequenceEpoch()
+
+    await runtimeForwarder.handleRuntimeControl(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, {
+      op: 'send',
+      senderId: null,
+      channel: 'gh:prRefreshEvent',
+      args: [{ kind: 'result', sequence: 1 }]
+    })
+
+    expect(sendToTrustedUIRenderer.mock.calls).toEqual([
+      ['gh:prRefreshEvent', { kind: 'result', sequence: 100 }],
+      ['gh:prRefreshEvent', { kind: 'result', sequence: 99 }],
+      ['gh:prRefreshEvent', { kind: 'result', sequence: 101 }]
+    ])
+
+    runtimeForwarder.dispose()
+  })
+
+  it('re-reports current PR visibility on reconnect and rejects reports from the previous backend', async () => {
+    const repoPath = mkdtempSync(join(tmpdir(), 'orca-pr-refresh-reconnect-'))
+    const repos = [
+      { id: 'repo-1', path: repoPath, displayName: 'Test', badgeColor: '', addedAt: 0 }
+    ]
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: This path only reads registered repos and optional runtime settings.
+    const store = { getRepos: () => repos } as Store
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The visible report handler does not call the stats collector.
+    const stats = {} as StatsCollector
+    const sendToTrustedUI = vi.fn()
+    let host = createBackendCoreIpcHost()
+    const register = () =>
+      registerGitHubPRRefreshHandlers(
+        store,
+        stats,
+        { notifyPullRequestChangedForRemoteClients: () => {} },
+        host.registrar,
+        { isRendererOpen: host.hasLiveSender, sendToTrustedUI }
+      )
+    let incarnation: string | null = 'before'
+    const forwarder = createBackendCoreIpcForwarder(
+      {
+        async callRuntimeControl(_method, params, signal) {
+          return host.invoke(BackendRuntimeCoreIpcInvokeParamsSchema.parse(params), signal!)
+        }
+      },
+      { trackSender: () => {}, getBackendIncarnation: () => incarnation }
+    )
+    const sender = createFakeSender(51)
+    const invoke = async (channel: string, args: unknown) =>
+      ipcHandles.get(channel)!({ sender, senderFrame: sender.mainFrame }, args)
+    const backendReady = (next: string) =>
+      ipcRendererListeners.get(PR_REFRESH_BACKEND_READY)!(undefined, next)
+    let branch: string | null = 'feature/old'
+    let generation = 0
+    let report: Promise<unknown> | undefined
+    const { promise: initialIncarnation, resolve: replyWithInitialIncarnation } =
+      Promise.withResolvers<string>()
+    ipcRendererInvoke.mockImplementation((channel, args) =>
+      channel === PR_REFRESH_BACKEND_INCARNATION ? initialIncarnation : invoke(channel, args)
+    )
+    const unsubscribe = ghPullRequestsAndWorkItemsApi.onPRRefreshBackendReady(() => {
+      report = ghPullRequestsAndWorkItemsApi.reportVisiblePRRefreshCandidates({
+        candidates: branch
+          ? [{ repoId: 'repo-1', repoPath, repoKind: 'git', branch, cacheKey: branch }]
+          : [],
+        generation: ++generation
+      })
+    })
+
+    try {
+      execFileSync('git', ['init', '-q', repoPath])
+      forwarder.register()
+      register()
+      replyWithInitialIncarnation('before')
+      await initialIncarnation
+      await expect(report).resolves.toBe(true)
+      const channel = 'gh:reportVisiblePRRefreshCandidates'
+      const oldReport = ipcRendererInvoke.mock.lastCall?.[1]
+
+      host.dispose()
+      branch = 'feature/visible'
+      incarnation = 'after'
+      host = createBackendCoreIpcHost()
+      register()
+      await expect(invoke(channel, oldReport)).resolves.toBe(false)
+      expect(host.syntheticSenderCount()).toBe(0)
+
+      backendReady(incarnation)
+      await expect(report).resolves.toBe(true)
+      await vi.waitFor(() =>
+        expect(sendToTrustedUI).toHaveBeenCalledWith(
+          'gh:prRefreshEvent',
+          expect.objectContaining({
+            reason: 'visible',
+            aliases: [expect.objectContaining({ branch: 'feature/visible' })],
+            outcome: expect.objectContaining({ kind: 'no-pr' })
+          })
+        )
+      )
+      const visibleReport = ipcRendererInvoke.mock.lastCall?.[1]
+
+      host.dispose()
+      branch = null
+      incarnation = 'hidden'
+      host = createBackendCoreIpcHost()
+      register()
+      backendReady(incarnation)
+      await expect(report).resolves.toBe(true)
+      expect(ipcRendererInvoke).toHaveBeenLastCalledWith(channel, {
+        candidates: [],
+        generation: 3,
+        backendIncarnation: 'hidden'
+      })
+      await expect(invoke(channel, visibleReport)).resolves.toBe(false)
+    } finally {
+      unsubscribe()
+      ipcRendererInvoke.mockReset()
+      host.dispose()
+      forwarder.dispose()
+      setPRRefreshRendererPort(null)
+      setPRRefreshRegistrationCheck(null)
+      rmSync(repoPath, { recursive: true, force: true })
+    }
   })
 })

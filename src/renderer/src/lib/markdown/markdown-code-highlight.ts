@@ -1,9 +1,13 @@
-import { codeToTokens, isSupportedLanguage } from '@pierre/highlights'
+import { codeToTokens, isSupportedLanguage } from '@pierre/highlights/core'
 import darkPlus from '@pierre/highlights/themes/dark-plus'
 import lightPlus from '@pierre/highlights/themes/light-plus'
 import type { Element, ElementContent, Root } from 'hast'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import { isMarkdownCarouselLanguage } from '../../../../shared/markdown/markdown-carousel'
+import {
+  ensurePierreHighlightsLoaded,
+  isPierreHighlightsReady
+} from '../syntax-highlighting/pierre-highlights-loader'
 
 export type MarkdownCodeSpan = {
   text: string
@@ -68,6 +72,10 @@ export function highlightMarkdownCodeSpans(
 ): readonly MarkdownCodeSpan[] | null {
   const lang = normalizeLanguage(language)
   if (!lang || !code) {
+    return null
+  }
+  if (!isPierreHighlightsReady()) {
+    void ensurePierreHighlightsLoaded().catch(() => {})
     return null
   }
   const cacheKey = code.length <= CACHE_MAX_CODE_LENGTH ? `${lang}\0${code}` : null

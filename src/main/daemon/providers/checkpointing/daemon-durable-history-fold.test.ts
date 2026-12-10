@@ -105,6 +105,7 @@ describe('foldDurableHistorySnapshot', () => {
       requiredPreviousPendingOutputSeq: FOLD_LOG_SEQ
     })
     const serialized = await buildDurableCheckpointSnapshot({
+      sessionId: name,
       liveSnapshot,
       restoreInfo: await reader.detectColdRestore(name, { ignoreCleanEnd: true }),
       pendingRecords: pending,
