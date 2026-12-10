@@ -126,10 +126,6 @@ export function handleVibeNotification(
           current && (current.turnId === turnId || turn.inputEntryId === owner.pendingPromptId)
             ? current
             : undefined
-        if (pending) {
-          owner.pendingTurn = undefined
-          owner.pendingPromptId = undefined
-        }
         if (turn.status === 'failed') {
           pending?.reject(
             new AcpAgentError(
@@ -142,7 +138,10 @@ export function handleVibeNotification(
             stopReason: vibeStopReason(turn)
           })
         }
-        if (!pending) {
+        if (pending) {
+          owner.pendingTurn = undefined
+          owner.pendingPromptId = undefined
+        } else {
           owner.emit('_vibe/turn', {
             sessionId,
             turn: owner.turnIdentities.get(vibeString(turn.id)) ?? turn.id,

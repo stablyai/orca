@@ -1,10 +1,18 @@
+import type { VibeAppServerState } from './vibe-app-server-state'
+import { AcpAgentError } from '../acp/transport/acp-errors'
 import {
   ContentBlockSchema,
   type ContentBlock,
   type SessionConfigOption
 } from '../acp/generated/acp-protocol.generated'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { vibeObject, vibeObjects, vibeString, type VibeObject } from './vibe-wire-values'
+import {
+  vibeObject,
+  vibeObjects,
+  vibeString,
+  type VibeObject,
+  type VibeRequest
+} from './vibe-wire-values'
 import type { AgentSessionModelOption } from '../../shared/agent-session/options/model-catalog/agent-session-model-option'
 
 import { effectiveVibePolicy, VIBE_PERMISSION_POLICIES } from './vibe-permission-policy'
@@ -77,6 +85,72 @@ export function vibeConfigOptions(
         }))
     }
   ]
+}
+
+export async function readVibeRuntime(
+  request: VibeRequest,
+  sessionId: unknown,
+  timeoutMs?: number | null
+): Promise<VibeObject> {
+  const reply = vibeObject(await request('runtime/read', { sessionId }, { timeoutMs }))
+  return vibeObject(reply.runtime)
+}
+
+export async function writeVibeSessionOption(
+  state: VibeAppServerState,
+  request: VibeRequest,
+  key: unknown,
+  value: unknown,
+  timeoutMs: number | null
+) {
+  const sessionId = state.session.id
+  let runtime: VibeObject
+  if (key === 'mode') {
+    const written = vibeObject(
+      await request(
+        'session/approvalPolicy/update',
+        { sessionId, approvalPolicy: value },
+        { timeoutMs }
+      )
+    )
+    runtime = vibeObject(written.runtime)
+  } else {
+    const deadline = timeoutMs === null ? null : Date.now() + timeoutMs
+    const written = vibeObject(
+      await request(
+        'config/model/write',
+        {
+          sessionId,
+          sessionOnly: true,
+          ...(key === 'model' ? { modelAlias: value } : { reasoningEffort: value })
+        },
+        { timeoutMs }
+      )
+    )
+    if (written.rejected || (Array.isArray(written.failures) && written.failures.length)) {
+      throw new AcpAgentError(
+        -32602,
+        String(written.reason ?? 'Vibe refused this model configuration')
+      )
+    }
+    // The native write took effect. Its old values no longer prove what is running.
+    delete state.session.model
+    delete state.session.reasoningEffort
+    runtime = await readVibeRuntime(
+      request,
+      sessionId,
+      deadline === null ? null : Math.max(0, deadline - Date.now())
+    )
+    const active = vibeObject(vibeObject(runtime.config).activeModel)
+    state.session.model = active.alias
+    state.session.reasoningEffort = active.thinking
+    if ((key === 'model' ? active.alias : active.thinking) !== value) {
+      throw new AcpAgentError(-32602, 'Vibe did not apply the requested model configuration')
+    }
+  }
+  return {
+    configOptions: vibeConfigOptions(runtime, state.session, state.permissions.observe(runtime))
+  }
 }
 
 export function vibePromptContent(prompt: ContentBlock[]): VibeObject[] {

@@ -210,7 +210,9 @@ export class AcpSessionRuntime {
   }
 
   /** Stop and steering share this notification; the adapter owns their completion policy. */
-  cancel(options: { meta?: CancelNotification['_meta'] } = {}): Promise<void> {
+  cancel(
+    options: { meta?: CancelNotification['_meta']; endsSession?: boolean } = {}
+  ): Promise<void> {
     if (!this.started) {
       return Promise.reject(new Error('ACP session has not started'))
     }

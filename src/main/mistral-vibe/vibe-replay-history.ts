@@ -1,5 +1,5 @@
 import { vibeHistoryPages } from './vibe-history-pages'
-import { vibeEntryUpdates } from './vibe-history-updates'
+import { replayVibeUserUpdates, vibeEntryUpdates } from './vibe-history-updates'
 import { vibeObject, vibeString, type VibeRequest } from './vibe-wire-values'
 import type { VibeAppServerState } from './vibe-app-server-state'
 
@@ -38,7 +38,7 @@ export async function replayVibeHistory(
       if (!turn) {
         continue
       }
-      for (const update of vibeEntryUpdates(entry)) {
+      for (const update of user ? replayVibeUserUpdates(entry) : vibeEntryUpdates(entry)) {
         owner.notify('session/update', {
           sessionId,
           update: {

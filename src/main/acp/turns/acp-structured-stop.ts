@@ -1,3 +1,5 @@
+import { closeAcpChildSessions } from './acp-structured-child-stop'
+import { providerDiagnostic } from '../../../shared/agent-session/failures/agent-session-failure'
 import {
   isAcpReadySession,
   type AcpStructuredChild
@@ -31,10 +33,40 @@ export function acpStopHasWork(session: AcpStoppableSession): boolean {
   return acpTurnInFlight(session) || session.turns.holdsSteers || session.prompts.size > 0
 }
 
+export async function cancelAcpTurn(
+  session: AcpStructuredSession,
+  input: Parameters<StructuredAgentSessionAdapter['cancelTurn']>[0]
+): ReturnType<StructuredAgentSessionAdapter['cancelTurn']> {
+  // Refuse a stale named turn; a handover with no journal turn can stop the in-flight prompt.
+  const liveTurnId = (await input.resolveLiveTurnId?.()) ?? session.lane.openTurnId
+  if (input.turnId !== undefined && liveTurnId !== null && input.turnId !== liveTurnId) {
+    return { cancelled: false, refusal: { turnNotRunning: true } }
+  }
+  const endsSession = input.stoppedAt !== undefined
+  if (!endsSession && session.connection.turnCancelRefusal) {
+    return {
+      cancelled: false,
+      refusal: { detail: providerDiagnostic(session.connection.turnCancelRefusal, 'person') }
+    }
+  }
+  // A chat Stop ends subagents too, even when the root turn ended just before it arrived;
+  // a permission card's Cancel stops only its own turn.
+  if (!input.prompt) {
+    closeAcpChildSessions(session)
+  }
+  if (!acpStopHasWork(session)) {
+    return { cancelled: false, refusal: { turnNotRunning: true } }
+  }
+  // The host waits for turn completion or grace expiry, never for the cancel write.
+  interruptAcpTurn(session, 'stop', endsSession)
+  return { cancelled: true }
+}
+
 /** Do not await the cancel write; grace expiry must still close an unresponsive child. */
 export function interruptAcpTurn(
   session: AcpStoppableSession,
-  reason: Exclude<AcpPromptCancel, 'steer'> = 'stop'
+  reason: Exclude<AcpPromptCancel, 'steer'> = 'stop',
+  endsSession = reason === 'close'
 ): void {
   session.turns.stop(Date.now(), reason)
   // An open request means the agent's own work is waiting on the person.
@@ -42,7 +74,7 @@ export function interruptAcpTurn(
     return
   }
   session.prompts.withdrawAll()
-  void session.connection.cancel().catch(() => undefined)
+  void session.connection.cancel({ endsSession }).catch(() => undefined)
   session.lane.agentTurn.end('cancelled', reason)
 }
 

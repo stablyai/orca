@@ -1,5 +1,62 @@
-import type { SessionUpdate } from '../acp/generated/acp-protocol.generated'
+import type { ContentBlock, SessionUpdate } from '../acp/generated/acp-protocol.generated'
 import { vibeObject, vibeObjects, vibeString, type VibeObject } from './vibe-wire-values'
+
+/** Replay keeps user attachments in source order. Live agent output uses text snapshots. */
+export function replayVibeUserUpdates(entry: VibeObject): SessionUpdate[] {
+  const blocks = vibeObjects(entry.content)
+  if (blocks.every((block) => block.type === 'text')) {
+    return vibeEntryUpdates(entry)
+  }
+  const id = vibeString(entry.id)
+  return blocks.map((block): SessionUpdate => ({
+    sessionUpdate: 'user_message_chunk',
+    messageId: id,
+    content: vibeUserContent(block),
+    _meta: { vibeEntryId: id, vibeTurnId: entry.turnId }
+  }))
+}
+
+function vibeUserContent(block: VibeObject): ContentBlock {
+  if (block.type === 'text') {
+    return { type: 'text', text: vibeString(block.text) }
+  }
+  if (block.type === 'image') {
+    const attachment = vibeObject(block.attachment)
+    const source = vibeObject(attachment.source)
+    const mimeType = vibeString(attachment.mimeType)
+    if (source.kind === 'inline') {
+      return { type: 'image', data: vibeString(source.data), mimeType }
+    }
+    if (source.kind === 'file') {
+      const path = vibeString(source.path)
+      return {
+        type: 'resource_link',
+        uri: path,
+        name: path,
+        mimeType,
+        _meta: { vibeFileImage: true }
+      }
+    }
+  }
+  if (block.type === 'resource') {
+    const resource = vibeObject(block.resource)
+    const uri = vibeString(resource.uri)
+    const mimeType = typeof resource.mediaType === 'string' ? resource.mediaType : undefined
+    if (typeof resource.text === 'string') {
+      return { type: 'resource', resource: { uri, mimeType, text: resource.text } }
+    }
+    if (typeof resource.blob === 'string') {
+      return { type: 'resource', resource: { uri, mimeType, blob: resource.blob } }
+    }
+    return {
+      type: 'resource_link',
+      uri,
+      name: typeof resource.name === 'string' ? resource.name : uri,
+      mimeType
+    }
+  }
+  throw new Error('Unsupported Vibe user content')
+}
 
 export function vibeEntryUpdates(entry: VibeObject, previous?: VibeObject): SessionUpdate[] {
   const id = vibeString(entry.id)

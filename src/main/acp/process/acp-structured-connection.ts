@@ -60,6 +60,8 @@ export type AcpStructuredConnection = Pick<
   | 'close'
   | 'processTreeUnproven'
 > & {
+  /** Why the current operation can only be stopped by ending the session. */
+  readonly turnCancelRefusal?: string
   forkWithMapping?(
     sessionId: string,
     cwd: string,

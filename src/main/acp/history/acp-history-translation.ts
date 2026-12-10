@@ -108,7 +108,8 @@ export function translateHistoryTurn(
     }
     assembler.flush()
     const created = overlay.created()
-    const opener = created.find((item) => item.body.kind === 'message' && item.body.role === 'user')
+    const opener =
+      turn.user && created.find((item) => item.body.kind === 'message' && item.body.role === 'user')
     if (turn.user && !opener) {
       throw new Error('no-history-opener')
     }
@@ -122,6 +123,7 @@ export function translateHistoryTurn(
         ...mutation,
         body: agentJournalTurnBody({
           ...body,
+          ...(!turn.user && scope.agent === 'mistral-vibe' ? { replayedGoal: true as const } : {}),
           userItemId: agentJournalItemKey(opener?.identity ?? mutation.identity),
           ...(turn.startedAt === null ? {} : { startedAt }),
           ...(lifecycle.state === 'running' ? { state: 'completed' as const } : {})

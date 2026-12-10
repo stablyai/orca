@@ -100,6 +100,7 @@ export class VibePermissionPolicy {
       }
       const selection = { policy: approvalPolicy, applied: false }
       this.selection = selection
+      this.observe(undefined)
       try {
         const reply = vibeObject(await send(method, params, options))
         if (

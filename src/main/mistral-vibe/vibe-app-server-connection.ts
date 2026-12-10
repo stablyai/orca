@@ -89,8 +89,12 @@ export class VibeAppServerConnection extends AcpAgentConnection {
     }
     return settle({ value: response })
   }
-  override async cancel(): Promise<void> {
-    await this.calls.cancel()
+  get turnCancelRefusal(): string | undefined {
+    return this.calls.turnCancelRefusal
+  }
+
+  override async cancel(options?: Parameters<AcpAgentConnection['cancel']>[0]): Promise<void> {
+    await this.calls.cancel(options?.endsSession)
   }
 
   override closeSession = async (sessionId: string): Promise<unknown> => {

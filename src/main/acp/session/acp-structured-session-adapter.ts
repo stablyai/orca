@@ -190,25 +190,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   compact: NonNullable<SessionAdapter['compact']> = async (input) =>
     compactAcpSession(this.live(input.sessionId), input, this.setOption, this.children.sessions)
 
-  cancelTurn: SessionAdapter['cancelTurn'] = async (input) => {
-    const session = this.live(input.sessionId)
-    // Refuse a stale named turn; a handover with no journal turn can stop the in-flight prompt.
-    const liveTurnId = (await input.resolveLiveTurnId?.()) ?? session.lane.openTurnId
-    if (input.turnId !== undefined && liveTurnId !== null && input.turnId !== liveTurnId) {
-      return { cancelled: false, refusal: { turnNotRunning: true } }
-    }
-    // A chat Stop ends subagents too, even when the root turn ended just before it arrived;
-    // a permission card's Cancel stops only its own turn.
-    if (!input.prompt) {
-      childStop.closeAcpChildSessions(session)
-    }
-    if (!stop.acpStopHasWork(session)) {
-      return { cancelled: false, refusal: { turnNotRunning: true } }
-    }
-    // The host waits for turn completion or grace expiry, never for the cancel write.
-    stop.interruptAcpTurn(session)
-    return { cancelled: true }
-  }
+  cancelTurn: SessionAdapter['cancelTurn'] = async (input) =>
+    stop.cancelAcpTurn(this.live(input.sessionId), input)
 
   private readonly graceMs = (): number => this.deps.stopGraceMs ?? adapterDeps.ACP_STOP_GRACE_MS
 

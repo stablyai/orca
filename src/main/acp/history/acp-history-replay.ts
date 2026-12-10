@@ -96,7 +96,8 @@ const contentSchema = lazyZodSchema(() =>
     z.looseObject({
       type: z.literal('resource_link'),
       uri: z.string(),
-      name: z.string().optional()
+      name: z.string().optional(),
+      _meta: z.looseObject({ vibeFileImage: z.unknown().optional() }).nullish()
     }),
     z.looseObject({
       type: z.literal('resource'),
@@ -108,7 +109,7 @@ const contentSchema = lazyZodSchema(() =>
 /** OpenCode names reasoning `<message id>:reasoning:<n>`; the message is what its store keys. */
 const REASONING_SUFFIX = /:reasoning:\d+$/
 
-function userBlock(block: z.infer<typeof contentSchema>): NativeChatBlock {
+function userBlock(block: z.infer<typeof contentSchema>, vibe: boolean): NativeChatBlock {
   switch (block.type) {
     case 'text':
       return {
@@ -118,9 +119,13 @@ function userBlock(block: z.infer<typeof contentSchema>): NativeChatBlock {
     case 'image':
       return { type: 'image-ref', url: `data:${block.mimeType};base64,${block.data}` }
     case 'resource_link':
-      return { type: 'text', text: block.name ?? block.uri }
+      if (vibe && block._meta?.vibeFileImage === true) {
+        return { type: 'image-ref', path: block.uri }
+      }
+      return { type: 'text', text: vibe ? block.uri : (block.name ?? block.uri) }
     case 'resource':
-      return { type: 'text', text: block.resource.text ?? block.resource.uri }
+      const { uri, text } = block.resource
+      return { type: 'text', text: vibe && text !== undefined ? `${uri}\n${text}` : (text ?? uri) }
   }
 }
 
@@ -139,7 +144,8 @@ function unmarked(frame: AcpLoadHistoryFrame): AcpLoadHistoryFrame {
 export function acpHistoryTurns(
   frames: readonly AcpLoadHistoryFrame[],
   identity: AcpHistoryTurnIdentity,
-  check: () => void = () => {}
+  check: () => void = () => {},
+  vibe = false
 ): AcpHistoryTurn[] {
   const turns: AcpHistoryTurn[] = []
   const messageIds = new Set<string>()
@@ -165,7 +171,12 @@ export function acpHistoryTurns(
       throw new Error('unrecognised-history-frame')
     }
     const { update, _meta: meta } = parsed.data
-    if (update._meta?.vibeGoalContinuation === true && identity === 'prompt-id' && meta?.promptId) {
+    if (
+      vibe &&
+      update._meta?.vibeGoalContinuation === true &&
+      identity === 'prompt-id' &&
+      meta?.promptId
+    ) {
       current = {
         turn: meta.promptId,
         observations: [],
@@ -239,7 +250,7 @@ export function acpHistoryTurns(
         current.textOnly = false
       }
       if (!hidden) {
-        lastUser.blocks.push(userBlock(raw.data))
+        lastUser.blocks.push(userBlock(raw.data, vibe))
       }
     } else if (current) {
       inUser = false

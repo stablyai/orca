@@ -2,6 +2,9 @@ import { AcpStructuredSessionAdapter } from '../acp/session/acp-structured-sessi
 import type { StructuredAgentSessionAdapter } from '../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { vibeObject } from './vibe-wire-values'
 import { z } from 'zod'
+import { acpControlsSettled } from '../acp/options/acp-session-option-write'
+import { applyAcpMessageOptions } from '../acp/turns/acp-message-execution-options'
+import { isAgentSessionOptionRejectedError } from '../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import { AcpAgentError } from '../acp/transport/acp-errors'
 
 export class VibeStructuredSessionAdapter extends AcpStructuredSessionAdapter {
@@ -125,6 +128,34 @@ export class VibeStructuredSessionAdapter extends AcpStructuredSessionAdapter {
         if (input.change.kind === 'status' && !goal) {
           return { ok: false, rejected: 'This chat has no goal.' }
         }
+        if (input.change.kind === 'set' || input.change.status === 'active') {
+          const isCurrent = () =>
+            !session.closeRequested &&
+            session.journalClosed === null &&
+            session.fence === input.fence
+          await acpControlsSettled(session, input.signal)
+          if (!isCurrent() || session.turns.steerCancel.is('recycling')) {
+            return { ok: false, rejected: 'The session owner changed.' }
+          }
+          const applied = await applyAcpMessageOptions(
+            session,
+            input.executionOptions,
+            (key, value) =>
+              this.setOption({
+                sessionId: input.sessionId,
+                fence: input.fence,
+                signal: input.signal,
+                key,
+                value
+              }),
+            isCurrent,
+            input.signal
+          )
+          input.signal?.throwIfAborted()
+          if (!applied || !isCurrent()) {
+            return { ok: false, rejected: 'The session owner changed.' }
+          }
+        }
         await connection.requestExtension('_goal/set', {
           sessionId,
           ...(goal ? { expectedGoalId: goal.goalId, expectedRevision: goal.revision } : {}),
@@ -134,6 +165,9 @@ export class VibeStructuredSessionAdapter extends AcpStructuredSessionAdapter {
         })
       }
     } catch (error) {
+      if (isAgentSessionOptionRejectedError(error)) {
+        return { ok: false, rejected: error.message }
+      }
       if (
         error instanceof AcpAgentError &&
         error.data &&

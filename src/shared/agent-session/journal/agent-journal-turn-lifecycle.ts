@@ -20,6 +20,8 @@ export type AgentJournalTurnLifecycle = {
    *  itself when provider output opened a turn with no user item; absent means
    *  an older host. */
   userItemId?: string
+  /** Self-opened goal continuation reconstructed by provider history catch-up. */
+  replayedGoal?: true
   startedAt?: number
   /** Host clock at the send that opened this turn, when one is known. `startedAt`
    *  remains the provider turn-open instant and is never rewritten. */

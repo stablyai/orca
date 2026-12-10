@@ -1,3 +1,4 @@
+import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
 import { vibeSessionHistory } from './vibe-history-pages'
 import { forkVibeConversation } from './vibe-fork-boundary'
 import { vibeObject, vibeString, type VibeRequest } from './vibe-wire-values'
@@ -134,10 +135,15 @@ export class VibeAppServerControls {
     signal?.throwIfAborted()
     await this.initialize()
     const request: VibeRequest = (method, params) => {
-      if (method !== 'session/delete') {
-        signal?.throwIfAborted()
+      if (method === 'session/delete') {
+        return this.request(method, params, { timeoutMs: 30_000 })
       }
-      return this.request(method, params, { timeoutMs: 30_000 })
+      signal?.throwIfAborted()
+      // Keep the fork reply addressable after caller cancellation so its target can be deleted.
+      if (method === 'session/fork' && signal) {
+        return this.request(method, params, { timeoutMs: null })
+      }
+      return waitForPromiseWithSignal(this.request(method, params, { timeoutMs: 30_000 }), signal)
     }
     return forkVibeConversation(request, sessionId, cwd, throughTurnId, signal)
   }

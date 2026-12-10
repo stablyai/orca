@@ -1,3 +1,4 @@
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { forkAdvertised } from './acp-fork-advertised'
 import {
   isAcpReadySession,
@@ -33,14 +34,11 @@ export class AcpConversationCopies {
       ? AbortSignal.any([input.signal, this.shutdown.signal])
       : this.shutdown.signal
     const gate = attached ? undefined : this.deps.spec.launchGate?.enter(signal)
+    const attachedDeadline = attached
+      ? AbortSignal.any([signal, AbortSignal.timeout(ACP_CONVERSATION_COPY_TIMEOUT_MS)])
+      : undefined
     const copy = attached
-      ? forkAdvertised(
-          attached.connection,
-          input,
-          attached.cwd,
-          this.deps.spec,
-          AbortSignal.any([signal, AbortSignal.timeout(ACP_CONVERSATION_COPY_TIMEOUT_MS)])
-        )
+      ? forkAdvertised(attached.connection, input, attached.cwd, this.deps.spec, attachedDeadline)
       : copyAcpConversation(this.deps, input, {
           signal: gate?.signal ?? signal,
           track: (connection) => {
@@ -48,13 +46,12 @@ export class AcpConversationCopies {
             this.deps.spec.launchGate?.retain(connection)
           }
         })
-    this.pending.add(copy)
-    try {
-      return await copy
-    } finally {
-      this.pending.delete(copy)
+    const tracked = copy.finally(() => {
+      this.pending.delete(tracked)
       gate?.leave()
-    }
+    })
+    this.pending.add(tracked)
+    return waitForPromiseWithSignal(tracked, attachedDeadline)
   }
 
   async closeAll(): Promise<boolean> {

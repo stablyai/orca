@@ -1,3 +1,4 @@
+import { MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS } from '../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
 import type { AcpAgentConnectionOptions } from '../acp/process/acp-agent-connection'
 import type { AcpRequestContext } from '../acp/transport/acp-json-rpc-peer'
 import type { PermissionOption } from '../acp/generated/acp-protocol.generated'
@@ -75,24 +76,25 @@ export async function answerVibeCallback(
         properties[`${key}_other`] = { type: 'string', title: 'Other' }
       }
     })
-    const answer = options.onRequest
-      ? vibeObject(
-          await options.onRequest(
-            'elicitation/create',
-            {
-              sessionId: rootSessionId,
-              mode: 'form',
-              message: callback.title,
-              requestedSchema: {
-                type: 'object',
-                properties,
-                required: questions.map((_, index) => `question_${index}`)
-              }
-            },
-            context
+    const answer =
+      questions.length <= MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS && options.onRequest
+        ? vibeObject(
+            await options.onRequest(
+              'elicitation/create',
+              {
+                sessionId: rootSessionId,
+                mode: 'form',
+                message: callback.title,
+                requestedSchema: {
+                  type: 'object',
+                  properties,
+                  required: questions.map((_, index) => `question_${index}`)
+                }
+              },
+              context
+            )
           )
-        )
-      : { action: 'cancel' }
+        : { action: 'cancel' }
     const values = vibeObject(answer.content ?? {})
     output = {
       type: 'user_input',

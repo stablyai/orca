@@ -49,11 +49,26 @@ export function isHistoricalProviderTimelineItem(
     return false
   }
   if (turn.userItemId === turnItem.itemId) {
+    if (identity.agent === 'mistral-vibe') {
+      // Before the marker, replay created completed goals in one revision. Live goals open running.
+      return (
+        turn.replayedGoal === true ||
+        (turnItem.revision === 1 &&
+          turn.state === 'completed' &&
+          turn.completedAt === undefined &&
+          turn.outcome === undefined)
+      )
+    }
     const prefix = `p:${namespace}:${HISTORICAL_FOLLOWUP_TURN_KEY_PREFIX}`
     return turn.turnId.startsWith(prefix) && turn.turnId.length > prefix.length
   }
   const opener = read(turn.userItemId)
   const source = opener && parseAgentJournalItemKey(opener.itemId)
+  const prefix = `item:p:${namespace}:${namespace}/`
+  const key =
+    source?.provider === 'legacy' && source.recordId.startsWith(prefix)
+      ? source.recordId.slice(prefix.length)
+      : ''
   return (
     opener?.itemId === turn.userItemId &&
     opener.body.kind === 'message' &&
@@ -63,8 +78,9 @@ export function isHistoricalProviderTimelineItem(
     source?.provider === 'legacy' &&
     source.agent === identity.agent &&
     source.sessionId === identity.sessionId &&
-    source.recordId.startsWith(`item:p:${namespace}:${namespace}/user%3A`) &&
-    source.recordId.length > `item:p:${namespace}:${namespace}/user%3A`.length
+    (/^user%3A.+/.test(key) ||
+      // Older Vibe replays used the first steer as a goal's opener.
+      (identity.agent === 'mistral-vibe' && key.startsWith('user-message%3A%5B')))
   )
 }
 

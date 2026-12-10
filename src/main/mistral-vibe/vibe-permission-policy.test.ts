@@ -83,9 +83,10 @@ it('only reports and admits the selected policy when native approvals agree with
 })
 
 it('a restrictive pick invalidates an in-flight turn check and a pending write cannot admit work', async () => {
+  const reported: string[] = []
   const permissions = new VibePermissionPolicy(
     () => sessionId,
-    () => {}
+    (mode) => reported.push(mode)
   )
   const waiting = Promise.withResolvers<unknown>()
   let checking = false
@@ -106,7 +107,9 @@ it('a restrictive pick invalidates an in-flight turn check and a pending write c
     permissions.request(send, 'session/approvalPolicy/update', { sessionId, approvalPolicy })
   await choose('auto-approve')
   const turn = permissions.request(send, 'turn/start', { sessionId })
-  await expect(choose('ask')).rejects.toThrow('tool permissions')
+  const restrict = choose('ask')
+  expect(reported.at(-1)).toBe('')
+  await expect(restrict).rejects.toThrow('tool permissions')
   waiting.resolve({ runtime: runtime('auto-approve', true) })
   await expect(turn).rejects.toThrow('tool permissions')
   await expect(permissions.request(send, 'turn/start', { sessionId })).rejects.toThrow(

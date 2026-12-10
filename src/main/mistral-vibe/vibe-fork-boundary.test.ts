@@ -56,3 +56,57 @@ it('discards a fork that preserves the messages but changes the tool result', as
   ).rejects.toBeInstanceOf(AgentConversationCopyError)
   expect([...stores.keys()]).toEqual(['parent'])
 })
+
+it('maps a verified copy to its recreated turn and entry IDs', async () => {
+  const parent = [
+    {
+      type: 'message',
+      role: 'user',
+      id: 'input',
+      turnId: 'one',
+      createdAt: 10,
+      content: [{ type: 'text', text: 'Read it' }]
+    },
+    {
+      type: 'message',
+      role: 'assistant',
+      id: 'reply',
+      turnId: 'one',
+      createdAt: 11,
+      content: [{ type: 'text', text: 'Done' }]
+    }
+  ]
+  const copy = parent.map((entry, i) => ({
+    ...entry,
+    id: `copy-${i}`,
+    turnId: 'two',
+    createdAt: 20 + i
+  }))
+  const result = await forkVibeConversation(
+    async (method, value) => {
+      switch (method) {
+        case 'session/history/list':
+          return { items: vibeObject(value).sessionId === 'parent' ? parent : copy }
+        case 'session/read':
+          return { state: { session: { status: {} } } }
+        case 'session/fork':
+          return { sourceSessionId: 'parent', state: { session: { id: 'child' } } }
+        default:
+          throw new Error(method)
+      }
+    },
+    'parent',
+    '/workspace',
+    'one'
+  )
+  expect(result).toEqual({
+    sessionId: 'child',
+    mapping: {
+      source: 'parent',
+      target: 'child',
+      entries: { input: 'copy-0' },
+      turns: { input: ['copy-0', 'copy-0'], one: ['copy-0', 'copy-0'] },
+      nativeTurns: { one: 'two' }
+    }
+  })
+})

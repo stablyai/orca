@@ -56,7 +56,7 @@ export async function catchUpAcpHistory(input: AcpHistoryCatchUpInput): Promise<
       // Derive source keys once without saved facts, then capture before any saved read or yield.
       const frames =
         input.agent === 'mistral-vibe' ? input.frames.filter(isMarkedAcpReplayFrame) : input.frames
-      candidates = acpHistoryTurns(frames, input.identity, check)
+      candidates = acpHistoryTurns(frames, input.identity, check, input.agent === 'mistral-vibe')
         .filter((turn): turn is AcpIdentifiedHistoryTurn => turn.turn !== null)
         .map((source) => ({
           source,

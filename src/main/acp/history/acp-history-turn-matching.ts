@@ -94,7 +94,7 @@ export function matchAcpHistoryTurns(
       if (native !== undefined) {
         matched.set(source.turn, native)
       }
-    } else if (selfOpened < Infinity) {
+    } else if (selfOpened < Infinity && !(scope.agent === 'mistral-vibe' && historical)) {
       kind.set(source.turn, 'native')
       boundaries.set(
         source.turn,

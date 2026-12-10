@@ -15,10 +15,16 @@ import {
   vibeConfigOptions,
   vibeMcpServers,
   vibePromptContent,
-  vibePromptBlocks
+  vibePromptBlocks,
+  writeVibeSessionOption,
+  readVibeRuntime
 } from './vibe-session-options'
 import type { VibeAppServerState } from './vibe-app-server-state'
+type VibeCompaction = { stopped: () => void; stop?: Promise<void> }
+
 export class VibeAppServerCalls {
+  private compacting?: VibeCompaction
+
   constructor(
     private readonly state: VibeAppServerState,
     private readonly request: VibeRequest,
@@ -68,7 +74,7 @@ export class VibeAppServerCalls {
         if (method !== 'session/new') {
           await replayVibeHistory(this.state, this.request, vibeString(this.state.session.id))
         }
-        const runtime = await this.readRuntime()
+        const runtime = await readVibeRuntime(this.request, this.state.session.id)
         const skills = vibeObjects(runtime.skills)
         this.state.update({
           sessionUpdate: 'available_commands_update',
@@ -113,50 +119,7 @@ export class VibeAppServerCalls {
     ) {
       const key = params.configId ?? (method === 'session/set_mode' ? 'mode' : 'model')
       const value = params.value ?? params.modelId ?? params.modeId
-      const sessionId = this.state.session.id
-      let runtime: VibeObject
-      if (key === 'mode') {
-        const written = vibeObject(
-          await this.request(
-            'session/approvalPolicy/update',
-            { sessionId, approvalPolicy: value },
-            { timeoutMs }
-          )
-        )
-        runtime = vibeObject(written.runtime)
-      } else {
-        const written = vibeObject(
-          await this.request(
-            'config/model/write',
-            {
-              sessionId,
-              sessionOnly: true,
-              ...(key === 'model' ? { modelAlias: value } : { reasoningEffort: value })
-            },
-            { timeoutMs }
-          )
-        )
-        if (written.rejected || (Array.isArray(written.failures) && written.failures.length)) {
-          throw new AcpAgentError(
-            -32602,
-            String(written.reason ?? 'Vibe refused this model configuration')
-          )
-        }
-        runtime = await this.readRuntime()
-        const active = vibeObject(vibeObject(runtime.config).activeModel)
-        this.state.session.model = active.alias
-        this.state.session.reasoningEffort = active.thinking
-        if ((key === 'model' ? active.alias : active.thinking) !== value) {
-          throw new AcpAgentError(-32602, 'Vibe did not apply the requested model configuration')
-        }
-      }
-      return {
-        configOptions: vibeConfigOptions(
-          runtime,
-          this.state.session,
-          this.state.permissions.observe(runtime)
-        )
-      }
+      return writeVibeSessionOption(this.state, this.request, key, value, timeoutMs)
     }
     if (method === 'session/fork') {
       const reply = vibeObject(
@@ -188,15 +151,30 @@ export class VibeAppServerCalls {
     return this.request(method, params, { timeoutMs })
   }
 
-  private async readRuntime(): Promise<VibeObject> {
-    const reply = vibeObject(
-      await this.request('runtime/read', { sessionId: this.state.session.id })
-    )
-    return vibeObject(reply.runtime)
+  get turnCancelRefusal(): string | undefined {
+    return this.compacting
+      ? 'Vibe can only stop compaction by closing the chat session.'
+      : undefined
   }
 
-  async cancel(): Promise<void> {
+  async cancel(endsSession = false): Promise<void> {
     const sessionId = vibeString(this.state.session.id)
+    const compaction = this.compacting
+    if (compaction) {
+      if (!endsSession) {
+        throw new Error(this.turnCancelRefusal)
+      }
+      // Manual compaction has no interruptible turn. Chat Stop closes the attached session.
+      compaction.stop ??= this.request('session/stop', { sessionId }).then(
+        compaction.stopped,
+        (error: unknown) => {
+          compaction.stop = undefined
+          throw error
+        }
+      )
+      await compaction.stop
+      return
+    }
     const turn = this.state.activeTurns.get(sessionId)
     if (turn) {
       await this.request('turn/interrupt', { sessionId, expectedTurnId: turn })
@@ -206,7 +184,7 @@ export class VibeAppServerCalls {
   }
 
   private async runPrompt(params: VibeObject): Promise<PromptResponse> {
-    if (this.state.pendingTurn) {
+    if (this.state.pendingTurn || this.compacting) {
       throw new AcpAgentError(-32002, 'A Vibe turn is already running')
     }
     const prompt = vibePromptBlocks(params.prompt)
@@ -215,18 +193,31 @@ export class VibeAppServerCalls {
       .map((p) => p.text)
       .join('\n')
     if (/^\/compact(?:\s|$)/.test(text)) {
-      const reply = vibeObject(
-        await this.request('session/compact', {
-          sessionId: this.state.session.id,
-          extraInstructions: text.slice('/compact'.length).trim()
+      const stopped = Promise.withResolvers<void>()
+      const compaction: VibeCompaction = { stopped: stopped.resolve }
+      this.compacting = compaction
+      try {
+        const result = await Promise.race([
+          this.request('session/compact', {
+            sessionId: this.state.session.id,
+            extraInstructions: text.slice('/compact'.length).trim()
+          }),
+          stopped.promise
+        ])
+        if (compaction.stop) {
+          await compaction.stop
+          return { stopReason: 'cancelled' }
+        }
+        const reply = vibeObject(result)
+        this.state.adopt(vibeObject(reply.state))
+        this.state.update({
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: String(reply.summary ?? 'Conversation compacted.') }
         })
-      )
-      this.state.adopt(vibeObject(reply.state))
-      this.state.update({
-        sessionUpdate: 'agent_message_chunk',
-        content: { type: 'text', text: String(reply.summary ?? 'Conversation compacted.') }
-      })
-      return { stopReason: 'end_turn' }
+        return { stopReason: 'end_turn' }
+      } finally {
+        this.compacting = undefined
+      }
     }
     const completion = Promise.withResolvers<PromptResponse>()
     const pending: NonNullable<VibeAppServerState['pendingTurn']> = completion

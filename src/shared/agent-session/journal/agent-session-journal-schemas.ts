@@ -166,6 +166,7 @@ const TurnLifecycleFields = {
   // Keep newer verdicts readable; readAgentJournalTurnOutcome maps unplaceable ones to unknown.
   outcome: z.string().min(1).optional(),
   userItemId: z.string().min(1).optional(),
+  replayedGoal: z.literal(true).optional(),
   startedAt: z.number().finite().positive().optional(),
   requestedAt: z.number().finite().positive().optional(),
   completedAt: z.number().finite().positive().optional(),

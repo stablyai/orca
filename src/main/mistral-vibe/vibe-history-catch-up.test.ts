@@ -102,7 +102,24 @@ it('appends a paged external turn and a goal continuation once when reopening a 
     }
     await replay()
     rows.push(
-      message('external', 'two', 'user', 'External prompt'),
+      {
+        ...message('external', 'two', 'user', 'External prompt'),
+        content: [
+          { type: 'text', text: 'External prompt' },
+          {
+            type: 'image',
+            attachment: { mimeType: 'image/png', source: { kind: 'inline', data: 'AQ==' } }
+          },
+          { type: 'resource', resource: { uri: 'fixture:note', text: 'Note' } },
+          {
+            type: 'image',
+            attachment: {
+              mimeType: 'image/png',
+              source: { kind: 'file', path: '/fixture/diagram.png' }
+            }
+          }
+        ]
+      },
       message('steer', 'two', 'user', 'Steer'),
       message('second-reply', 'two', 'assistant', 'External answer')
     )
@@ -113,17 +130,34 @@ it('appends a paged external turn and a goal continuation once when reopening a 
       detail: { kind: 'goal', event: 'continued' },
       createdAt: 2000
     }
-    rows.push(notice, message('goal-reply', 'goal', 'assistant', 'Goal answer'))
+    rows.push(
+      notice,
+      message('goal-steer', 'goal', 'user', 'Goal steer'),
+      message('goal-reply', 'goal', 'assistant', 'Goal answer')
+    )
     await replay()
+    rows.push(message('later', 'goal', 'assistant', 'Later goal output'))
     await replay()
     const saved = await readTestJournalItems(journal)
+    const goal = saved.find(
+      (item) => item.body.kind === 'turn' && item.body.turnId === 'p:native-vibe:goal'
+    )
+    expect(goal?.body).toMatchObject({ replayedGoal: true, userItemId: goal?.itemId })
     expect(
-      saved.flatMap((item) =>
-        item.body.kind === 'message'
-          ? item.body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
-          : []
+      saved.flatMap((item) => (item.body.kind === 'message' ? [item.body.blocks] : []))
+    ).toEqual([
+      [{ type: 'text', text: 'First' }],
+      [{ type: 'text', text: 'Answer' }],
+      [
+        { type: 'text', text: 'External prompt' },
+        { type: 'image-ref', url: 'data:image/png;base64,AQ==' },
+        { type: 'text', text: 'fixture:note\nNote' },
+        { type: 'image-ref', path: '/fixture/diagram.png' }
+      ],
+      ...['Steer', 'External answer', 'Goal steer', 'Goal answer', 'Later goal output'].map(
+        (text) => [{ type: 'text', text }]
       )
-    ).toEqual(['First', 'Answer', 'External prompt', 'Steer', 'External answer', 'Goal answer'])
+    ])
   } finally {
     deferred.close()
     await opener.closeAll()
