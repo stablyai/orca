@@ -41,6 +41,8 @@ export async function executePtySpawn(
 ): Promise<void> {
   const args = ctx.args
   let awaitingAnotherStart = false
+  // A terminal start proves its distro started only if it began after any stop of it.
+  const spawnStartedAt = performance.now()
   try {
     if (facts.preAllocatedHandle) {
       ctx.deps.trustedTerminalHandleEnv.add(facts.preAllocatedHandle)
@@ -265,7 +267,7 @@ export async function executePtySpawn(
       ctx.result.wslDistro === undefined ? ctx.expectedWslDistro : ctx.result.wslDistro
     if (spawnedWslDistro && !args.connectionId) {
       // A local WSL terminal is user-initiated, so background work held for this distro may run.
-      noteWslDistroWoken(spawnedWslDistro)
+      noteWslDistroWoken(spawnedWslDistro, spawnStartedAt)
       noteWslDistrosRunning([spawnedWslDistro])
       wslBridgePtyPresence.noteLive(ctx.result.id, spawnedWslDistro)
     } else if (
@@ -274,7 +276,7 @@ export async function executePtySpawn(
     ) {
       // A WSL shell whose distro the spawn didn't report runs in the default distro.
       wslBridgePtyPresence.noteLive(ctx.result.id, null)
-      void noteWslDefaultDistroWoken().catch(() => {})
+      void noteWslDefaultDistroWoken(spawnStartedAt).catch(() => {})
     }
     ctx.deps.runtime?.preparePtyExecutionContext?.(ctx.result.id, spawnedWslDistro)
     ctx.spawnTiming?.mark('provider_spawn')

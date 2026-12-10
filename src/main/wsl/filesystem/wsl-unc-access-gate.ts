@@ -89,19 +89,27 @@ export async function guardWslUncPathAccess<T>(
 ): Promise<T> {
   if (options.wake) {
     await refreshWslMappedDriveFromGate(path)
+    const actStartedAt = performance.now()
     const result = await runAsWslUserAct(wslDistrosForPath(path, options.wslDistro), access)
-    noteWslDistroWokenForPath(path, options.wslDistro)
+    noteWslDistroWokenForPath(path, options.wslDistro, actStartedAt)
     return result
   }
   await assertWslUncPathRunning(path, options.wslDistro)
   return access()
 }
 
-/** A user act's touch of `path` (or its Git) succeeded: its distro runs now, so waiting work resumes. */
-export function noteWslDistroWokenForPath(path: string, wslDistro?: string | null): void {
+/**
+ * A user act's touch of `path` (or its Git), begun at `actStartedAt`, succeeded: its distro runs
+ * now, so waiting work resumes.
+ */
+export function noteWslDistroWokenForPath(
+  path: string,
+  wslDistro: string | null | undefined,
+  actStartedAt: number
+): void {
   const distros = wslDistrosForPath(path, wslDistro)
   for (const distro of distros) {
-    noteWslDistroWoken(distro)
+    noteWslDistroWoken(distro, actStartedAt)
   }
   if (distros.length > 0) {
     noteWslDistrosRunning(distros)
