@@ -78,6 +78,7 @@ export type StructuredAgentSessionChildExitContext<
     runtimeState: Pick<StructuredAgentSessionHostRuntimeState, 'eventSinkFor' | 'discardEventSink'>
     acknowledgeRelease: (sessionId: string) => Promise<void> | void
   }
+  onChildEnded?: (sessionId: string) => Promise<void>
 }
 
 export function settleStructuredAgentSessionChildExit<
@@ -322,6 +323,13 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
       cleanIdleEvict
     )
     endChild()
+    if (released && session.child === null && context.onChildEnded) {
+      await context
+        .onChildEnded(sessionId)
+        .catch((error: unknown) =>
+          logExitFailure(context, sessionId, 'exit-chat-file-strip', error)
+        )
+    }
     // Unexpected death rebaselines fences; requested close preserves outstanding Stop replies.
     // Always publish generation end and wake delivery, even when cleanup writes failed.
     context.generationEnded(sessionId, { restate: released && !expected, settled: true })
