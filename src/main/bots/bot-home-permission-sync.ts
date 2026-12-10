@@ -25,12 +25,7 @@ export function syncBotHomePermission(
       if (!bot) {
         return
       }
-      const mode = bot.permissionMode
-        ? newChatPermissionMode(bot.agent, bot.permissionMode)
-        : newChatPermissionModeForSettings(bot.agent, runtime.requireStore().getSettings())
-      if (!mode) {
-        return
-      }
+      const settings = bot.permissionMode ? null : runtime.requireStore().getSettings()
       const host = await requireStructuredHost(runtime)
       const { store } = host.deps
       for (const { sessionId } of botHomes(bot)) {
@@ -38,7 +33,14 @@ export function syncBotHomePermission(
           store.deletedChats.hasSession(sessionId) || store.isSessionUnreadable(sessionId)
             ? null
             : store.getRecord(sessionId)
-        if (record?.provider !== bot.agent || record.permissionMode === mode) {
+        if (!record) {
+          continue
+        }
+        // An in-chat agent switch keeps the session, so map the pick to the chat's current agent.
+        const mode = bot.permissionMode
+          ? newChatPermissionMode(record.provider, bot.permissionMode)
+          : newChatPermissionModeForSettings(record.provider, settings)
+        if (!mode || record.permissionMode === mode) {
           continue
         }
         const fields = { key: AGENT_CHAT_PERMISSION_MODE_OPTION_ID, value: mode }
