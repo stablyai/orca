@@ -1,0 +1,236 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AgentSessionSubscribeEvent } from '../../../../../../../shared/agent-session/agent-session-wire'
+import type { AgentJournalRenderItem } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { STRUCTURED_AGENT_SESSION_CLIENT_COALESCE_MS } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-coalescer'
+import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { AppState } from '@/store/types'
+import { documentHeldDrawnCount } from './document-viewer-visibility'
+import { createReadOwner } from './structured-agent-session-read-owner-create'
+import { resetStructuredAgentSessionReadOwnersForTests } from './structured-agent-session-read-owner-registry'
+import type { startStructuredAgentSessionReadTransport } from './structured-agent-session-read-transport'
+
+type TransportOptions = Parameters<typeof startStructuredAgentSessionReadTransport>[0]
+
+const transportMock = vi.hoisted((): { current: TransportOptions | null } => ({
+  current: null
+}))
+
+vi.mock('./structured-agent-session-read-transport', () => ({
+  startStructuredAgentSessionReadTransport: (options: TransportOptions) => {
+    transportMock.current = options
+    return {
+      dispose: () => {
+        if (transportMock.current === options) {
+          transportMock.current = null
+        }
+      },
+      captureHistoryReadGuard: () => () => false
+    }
+  }
+}))
+
+const TARGET: RuntimeClientTarget = { kind: 'local' }
+const EFFECTS = {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: transport start only reads settings from AppState.
+  getState: () => ({ settings: {} }) as AppState,
+  subscribeRetryNow: () => () => {},
+  showsReplyText: true
+}
+
+function textItem(sequence: number, text: string): AgentJournalRenderItem {
+  return {
+    itemId: `item-${sequence}`,
+    revision: 1,
+    sequence,
+    observedAt: sequence * 1000,
+    body: {
+      kind: 'message',
+      role: 'assistant',
+      blocks: [{ type: 'text', text }]
+    }
+  }
+}
+
+function batchEvent(
+  sessionId: string,
+  sequence: number,
+  text: string,
+  extra?: Partial<Extract<AgentSessionSubscribeEvent, { type: 'batch' }>>
+): Extract<AgentSessionSubscribeEvent, { type: 'batch' }> {
+  return {
+    type: 'batch',
+    sessionId,
+    batch: {
+      cursor: { epoch: 'epoch-1', sequence },
+      items: [textItem(sequence, text)],
+      removedItemIds: [],
+      submissions: []
+    },
+    ...extra
+  }
+}
+
+function snapshotEvent(
+  sessionId: string,
+  sequence: number,
+  text: string
+): Extract<AgentSessionSubscribeEvent, { type: 'snapshot' }> {
+  const cursor = { epoch: 'epoch-1', sequence }
+  return {
+    type: 'snapshot',
+    sessionId,
+    fence: 1,
+    page: {
+      sessionId,
+      epoch: 'epoch-1',
+      fence: 1,
+      direction: 'tail',
+      items: [textItem(sequence, text)],
+      removedItemIds: [],
+      submissions: [],
+      window: { oldest: cursor, newest: cursor, nextCursor: cursor },
+      liveCursor: cursor,
+      hasOlder: false,
+      hasNewer: false
+    }
+  }
+}
+
+function warmOwner(sessionId: string) {
+  const owner = createReadOwner(`local:${sessionId}`, sessionId, TARGET)
+  const stopCold = owner.activate(EFFECTS)
+  // Cold open: initial snapshot lands immediately (not staged).
+  transportMock.current!.applyEvent(snapshotEvent(sessionId, 1, 'initial'))
+  stopCold()
+  return owner
+}
+
+describe('warm read owner catch-up staging', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    transportMock.current = null
+  })
+
+  afterEach(() => {
+    resetStructuredAgentSessionReadOwnersForTests()
+    vi.useRealTimers()
+  })
+
+  it('holds warm catch-up frames and publishes once after the coalesce window with held-drawn bumped', () => {
+    const sessionId = 'stage-single-commit'
+    const owner = warmOwner(sessionId)
+    const listener = vi.fn()
+    const unsubscribe = owner.subscribe(listener)
+    const heldBefore = documentHeldDrawnCount(sessionId)
+
+    const stopWarm = owner.activate(EFFECTS)
+    expect(owner.getSnapshot().state.items).toHaveLength(1)
+    expect(owner.getSnapshot().current).toBe(false)
+
+    // Older-host hasNewer batch updates working cursor without emitting.
+    transportMock.current!.applyEvent(batchEvent(sessionId, 2, 'missed-1', { hasNewer: true }))
+    expect(listener).not.toHaveBeenCalled()
+    expect(owner.getSnapshot().state.items).toHaveLength(1)
+    expect(transportMock.current!.getCursor()).toEqual({ epoch: 'epoch-1', sequence: 2 })
+
+    // First current frame starts the 48 ms coalesce window without emitting yet.
+    transportMock.current!.applyEvent(batchEvent(sessionId, 3, 'missed-2'))
+    expect(listener).not.toHaveBeenCalled()
+    expect(owner.getSnapshot().state.items).toHaveLength(1)
+
+    // Follow-up frame within the 48 ms window folds into the same staged commit without resetting the timer.
+    vi.advanceTimersByTime(STRUCTURED_AGENT_SESSION_CLIENT_COALESCE_MS - 10)
+    transportMock.current!.applyEvent(batchEvent(sessionId, 4, 'follow-up', { working: true }))
+    expect(listener).not.toHaveBeenCalled()
+
+    // Window completes: listeners fire once with all combined updates and held-drawn bumped.
+    vi.advanceTimersByTime(10)
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(owner.getSnapshot().current).toBe(true)
+    expect(owner.getSnapshot().state.working).toBe(true)
+    expect(owner.getSnapshot().state.items.map((item) => item.sequence)).toEqual([1, 2, 3, 4])
+    expect(documentHeldDrawnCount(sessionId)).toBe(heldBefore + 1)
+    expect(vi.getTimerCount()).toBe(0)
+
+    stopWarm()
+    unsubscribe()
+  })
+
+  it('releases immediately on local trackSend and admit without holding user messages', async () => {
+    const sessionId = 'stage-local-send'
+    const owner = warmOwner(sessionId)
+    const listener = vi.fn()
+    const unsubscribe = owner.subscribe(listener)
+
+    const stop1 = owner.activate(EFFECTS)
+    transportMock.current!.applyEvent(batchEvent(sessionId, 2, 'missed-before-send'))
+    expect(listener).not.toHaveBeenCalled()
+
+    const send = owner.trackSend('send-1')
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(owner.getSnapshot().state.items.map((item) => item.sequence)).toEqual([1, 2])
+    expect(vi.getTimerCount()).toBe(0)
+    send.settle(false)
+    stop1()
+
+    listener.mockClear()
+    const stop2 = owner.activate(EFFECTS)
+    transportMock.current!.applyEvent(batchEvent(sessionId, 3, 'missed-before-admit'))
+    expect(listener).not.toHaveBeenCalled()
+
+    await owner.admit(
+      'send',
+      () => true,
+      () => {}
+    )
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(owner.getSnapshot().state.items.map((item) => item.sequence)).toEqual([1, 2, 3])
+    expect(vi.getTimerCount()).toBe(0)
+
+    stop2()
+    unsubscribe()
+  })
+
+  it('releases on the 1 s cap, stop, and dispose with zero leftover timers', () => {
+    const sessionId = 'stage-cap-stop-dispose'
+    const owner = warmOwner(sessionId)
+    const listener = vi.fn()
+    const unsubscribe = owner.subscribe(listener)
+
+    // 1 s cap releases partial catch-up if no current frame arrives.
+    const stopCap = owner.activate(EFFECTS)
+    transportMock.current!.applyEvent(batchEvent(sessionId, 2, 'partial', { hasNewer: true }))
+    expect(listener).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(999)
+    expect(listener).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(owner.getSnapshot().state.items.map((item) => item.sequence)).toEqual([1, 2])
+    expect(vi.getTimerCount()).toBe(0)
+    stopCap()
+
+    // Stop clears the staging timer cleanly.
+    listener.mockClear()
+    const stopEarly = owner.activate(EFFECTS)
+    transportMock.current!.applyEvent(
+      batchEvent(sessionId, 3, 'stopped-mid-stage', { hasNewer: true })
+    )
+    expect(vi.getTimerCount()).toBe(1)
+    stopEarly()
+    expect(vi.getTimerCount()).toBe(0)
+    expect(owner.getSnapshot().state.items.map((item) => item.sequence)).toEqual([1, 2, 3])
+
+    // Dispose clears the staging timer cleanly without emitting.
+    listener.mockClear()
+    owner.activate(EFFECTS)
+    transportMock.current!.applyEvent(
+      batchEvent(sessionId, 4, 'disposed-mid-stage', { hasNewer: true })
+    )
+    expect(vi.getTimerCount()).toBe(1)
+    owner.dispose()
+    expect(vi.getTimerCount()).toBe(0)
+    expect(listener).not.toHaveBeenCalled()
+
+    unsubscribe()
+  })
+})

@@ -137,8 +137,6 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   const marker = newRowsMarker ? (
     <NativeChatNewRowsMarker
       marker={newRowsMarker}
-      readerAtEnd={context.readerAtEnd}
-      onReveal={context.onScrollMessageToTop}
       className={newRowsMarkerSpacing(newRowsMarker.place, slot)}
     />
   ) : null

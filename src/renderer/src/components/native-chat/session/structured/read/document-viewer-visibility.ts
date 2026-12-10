@@ -32,6 +32,16 @@ export function documentHeldDrawnCount(sessionId: string | undefined): number {
   return sessionId === undefined ? 0 : (heldDrawnBySession.get(sessionId) ?? 0)
 }
 
+/** Record that held or staged catch-up text for a chat is being published so rows draw it at once. */
+export function markDocumentHeldDrawn(sessionId: string): void {
+  const count = documentHeldDrawnCount(sessionId) + 1
+  heldDrawnBySession.delete(sessionId)
+  heldDrawnBySession.set(sessionId, count)
+  if (heldDrawnBySession.size > HELD_DRAWN_CHATS_KEPT) {
+    heldDrawnBySession.delete(heldDrawnBySession.keys().next().value!)
+  }
+}
+
 /** A minimized or hidden window merges a chat's streaming text until it shows, then draws it once. */
 export function documentViewerVisibility(
   sessionId: string,
@@ -40,14 +50,7 @@ export function documentViewerVisibility(
   return {
     ...(sendsShownTail ? { sendsShownTail } : {}),
     hidden: documentHidden,
-    heldDrawn: () => {
-      const count = documentHeldDrawnCount(sessionId) + 1
-      heldDrawnBySession.delete(sessionId)
-      heldDrawnBySession.set(sessionId, count)
-      if (heldDrawnBySession.size > HELD_DRAWN_CHATS_KEPT) {
-        heldDrawnBySession.delete(heldDrawnBySession.keys().next().value!)
-      }
-    },
+    heldDrawn: () => markDocumentHeldDrawn(sessionId),
     subscribeShown: subscribeDocumentShown
   }
 }

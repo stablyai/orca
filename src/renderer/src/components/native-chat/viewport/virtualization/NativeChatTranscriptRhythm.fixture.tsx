@@ -358,10 +358,7 @@ function PromptWithNewLine() {
   const marker = {
     key: 'new-reply',
     place: 'above-row' as const,
-    arriving: false,
-    onArrived: () => {},
-    onDismiss: () => {},
-    actedSinceArrival: () => false
+    onDismiss: () => {}
   }
   return (
     <div className="native-chat-appearance flex flex-col gap-4 bg-chat-pane p-4">
