@@ -326,6 +326,16 @@ export function BotSidebarFolderContextMenu({
         {/* React bubbles a dialog's right-click through its portal; only the section's own DOM opens this. */}
         <div
           className="contents"
+          // A touch long-press on a row or folder opens that row's own menu, not this one too.
+          onPointerDown={(event) => {
+            if (
+              event.pointerType !== 'mouse' &&
+              event.target instanceof Element &&
+              event.target.closest('[data-bot-sidebar-entry], [data-bot-folder-drop]')
+            ) {
+              event.stopPropagation()
+            }
+          }}
           onContextMenu={(event) => {
             // Text fields keep the app's own Cut/Copy/Paste menu, which a menu here would cancel.
             if (

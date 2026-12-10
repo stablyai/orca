@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { botRowShowsNeedsYou, selectBotRowLine, type BotRowLineReader } from './bot-row-line'
 import { botPreviewSignal } from './bot-collapsed-preview'
+import { chatPaneKey } from '../agent-session/view/chat-pane-address'
 
 type Row = { paneKey: string; state: 'working' | 'waiting' }
 const read: BotRowLineReader<Row> = {
@@ -12,21 +13,32 @@ const read: BotRowLineReader<Row> = {
   status: () => 'Needs approval',
   at: () => 1
 }
-const line = (rows: Row[], extra: { needsYou?: number; pairedServerAsk?: boolean } = {}) =>
+const line = (
+  rows: Row[],
+  extra: { needsYou?: number; pairedServerAsk?: boolean } = {},
+  reader: BotRowLineReader<Row> = read
+) =>
   selectBotRowLine(
     { paused: false, rows, chatSessionId: 'c', links: [], waits: [], now: 2, ...extra },
-    read
+    reader
   )
+const homeChat = (state: Row['state']): Row => ({ paneKey: chatPaneKey('c'), state })
 
 describe('a bot row needs you exactly when its line asks for the owner', () => {
   it('shows for an asking chat, a paired server prompt, and "N need you"', () => {
-    expect(botRowShowsNeedsYou(false, line([{ paneKey: 'chat:c', state: 'waiting' }]))).toBe(true)
+    // Home Chat asking, with its status text and without (the line then says it is replying).
+    const asking = line([homeChat('waiting')])
+    expect(asking?.kind).toBe('activity')
+    expect(botRowShowsNeedsYou(false, asking)).toBe(true)
+    const replying = line([homeChat('waiting')], {}, { ...read, status: () => null })
+    expect(replying?.kind).toBe('replying')
+    expect(botRowShowsNeedsYou(false, replying)).toBe(true)
     expect(botRowShowsNeedsYou(false, line([], { pairedServerAsk: true }))).toBe(true)
     expect(botRowShowsNeedsYou(false, line([], { needsYou: 1 }))).toBe(true)
   })
 
   it('not while the line tells of work, even if another count would say otherwise', () => {
-    expect(botRowShowsNeedsYou(false, line([{ paneKey: 'chat:c', state: 'working' }]))).toBe(false)
+    expect(botRowShowsNeedsYou(false, line([homeChat('working')]))).toBe(false)
     // A published count of 0 wins over a blocked run the line doesn't show as asking.
     expect(
       botRowShowsNeedsYou(false, line([{ paneKey: 'run', state: 'waiting' }], { needsYou: 0 }))

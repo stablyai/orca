@@ -200,6 +200,10 @@ export function useBotFolderDrag({
       }
       const onPointerUp = (up: globalThis.PointerEvent): void => {
         if (up.pointerId === pointerId) {
+          // Aim at where it was released, in case the list moved since the last frame.
+          if (promoted) {
+            update(up.clientX, up.clientY)
+          }
           finish(true)
         }
       }

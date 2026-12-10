@@ -31,26 +31,29 @@ export function BotMoveToFolderMenu({ botKey }: { botKey: string }): React.JSX.E
         {t('bots.folders.moveTo', 'Move to folder')}
       </ContextMenuSubTrigger>
       <ContextMenuSubContent className="max-w-60 min-w-44">
-        <ContextMenuRadioGroup
-          value={current}
-          onValueChange={(folderId) =>
-            botSidebarFolderActions.moveBot(botKey, folderId === NO_FOLDER ? null : folderId)
-          }
-        >
-          {state.folders.map((folder) => (
-            <ContextMenuRadioItem key={folder.id} value={folder.id}>
-              <span className="truncate">{folder.name}</span>
+        {/* Many folders in a short window scroll here, not past the screen's edge. */}
+        <div className="max-h-(--radix-context-menu-content-available-height) overflow-y-auto scrollbar-sleek">
+          <ContextMenuRadioGroup
+            value={current}
+            onValueChange={(folderId) =>
+              botSidebarFolderActions.moveBot(botKey, folderId === NO_FOLDER ? null : folderId)
+            }
+          >
+            {state.folders.map((folder) => (
+              <ContextMenuRadioItem key={folder.id} value={folder.id}>
+                <span className="truncate">{folder.name}</span>
+              </ContextMenuRadioItem>
+            ))}
+            <ContextMenuRadioItem value={NO_FOLDER}>
+              {t('bots.folders.noFolder', 'No folder')}
             </ContextMenuRadioItem>
-          ))}
-          <ContextMenuRadioItem value={NO_FOLDER}>
-            {t('bots.folders.noFolder', 'No folder')}
-          </ContextMenuRadioItem>
-        </ContextMenuRadioGroup>
-        <ContextMenuSeparator />
-        <ContextMenuItem onSelect={() => openBotSidebarFolderDialog({ kind: 'create', botKey })}>
-          <FolderPlus className="size-3.5" />
-          {t('bots.folders.newFolder', 'New folder…')}
-        </ContextMenuItem>
+          </ContextMenuRadioGroup>
+          <ContextMenuSeparator />
+          <ContextMenuItem onSelect={() => openBotSidebarFolderDialog({ kind: 'create', botKey })}>
+            <FolderPlus className="size-3.5" />
+            {t('bots.folders.newFolder', 'New folder…')}
+          </ContextMenuItem>
+        </div>
       </ContextMenuSubContent>
     </ContextMenuSub>
   )
