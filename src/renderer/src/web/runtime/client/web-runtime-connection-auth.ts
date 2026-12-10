@@ -162,6 +162,13 @@ export class WebRuntimeConnectionAuth {
   }
 
   socketClosed(closeCode?: number): void {
+    if (
+      !this.readyAccepted &&
+      closeCode === UNSUPPORTED_HELLO_CLOSE_CODE &&
+      this.tokenFraming.noteKemHelloRefused()
+    ) {
+      return
+    }
     // Why: a host that refuses a v2 hello predates device keys; fall back to the token.
     if (this.plan?.kind === 'migrate' && !this.readyAccepted) {
       this.credential.migrationUnavailable()

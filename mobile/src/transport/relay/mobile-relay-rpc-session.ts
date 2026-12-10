@@ -1,5 +1,5 @@
 import type { MobileRelayRpcSession } from './mobile-relay-rpc-session-contract'
-import { mobileE2EEKemOffer } from '../encryption/e2ee-kem-hosts'
+import { mobileE2EEKemOffer, mobileE2EEKemRefusalTracker } from '../encryption/e2ee-kem-hosts'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
@@ -84,6 +84,7 @@ export function connectMobileRelayRpcSession(args: {
   })
 
   const keyAuth = args.prepareDeviceKeyAuth?.(true)
+  const kemRefusal = mobileE2EEKemRefusalTracker(args.desktopPublicKeyB64)
 
   const link = new RelayE2eeLink({
     platform: args.createSocket
@@ -111,6 +112,7 @@ export function connectMobileRelayRpcSession(args: {
       publishState('handshaking')
     },
     onReadyAccepted: () => {
+      kemRefusal.readyAccepted()
       // Pipeline capabilities (counter 1) and pairing.getEndpoints (counter 2) right behind e2ee_auth (counter 0).
       void resumeConfirmation.start()
     },
@@ -132,6 +134,7 @@ export function connectMobileRelayRpcSession(args: {
       streams.handleBinary(plaintext)
     },
     onError: (error) => {
+      kemRefusal.failed()
       if (error instanceof PairedE2EEAuthenticationError) {
         const disposition = keyAuth?.onAuthRejected(error) ?? 'reject'
         if (disposition === 'fallback-to-token') {

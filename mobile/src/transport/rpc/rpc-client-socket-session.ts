@@ -15,6 +15,7 @@ import { receiveBinaryAsBase64 } from '../encryption/websocket-payload-bytes'
 import type { ConnectionLogEmitter } from '../../diagnostics/connection/connection-log-types'
 import type { ConnectionState } from '../connection/connection-state'
 import type { RpcRequest, RpcResponse } from './rpc-wire-types'
+import { forgetMobileE2EEKemAfterRefusal } from '../encryption/e2ee-kem-hosts'
 
 const CONNECT_TIMEOUT_MS = 12_000
 const WEBSOCKET_CONNECTING_STATE = 0
@@ -182,6 +183,10 @@ export class RpcClientSocketSession {
   private classifyClose(closeCode: number | undefined): number | undefined {
     if (this.framingKind !== 'v2' || this.readyAccepted || closeCode !== UNAUTHORIZED_CLOSE_CODE) {
       return closeCode
+    }
+    // A rolled-back host refuses the hybrid hello; redial classical v2 instead of counting an auth failure.
+    if (forgetMobileE2EEKemAfterRefusal(this.options.serverPublicKeyB64)) {
+      return undefined
     }
     const policy = this.options.framingPolicy
     const countsAsAuthFailure = policy.helloRefusalIsAuthFailure()

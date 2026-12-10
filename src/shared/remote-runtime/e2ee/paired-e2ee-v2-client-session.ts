@@ -13,6 +13,8 @@ import type {
   PairedE2EEV2KeySchedule
 } from './paired-e2ee-primitives'
 
+const MLKEM768_KEYGEN_SEED_BYTES = 64
+
 export type PairedE2EEV2ClientSessionArgs = {
   primitives: PairedE2EEPrimitives
   desktopPublicKeyB64: string
@@ -63,7 +65,7 @@ export class PairedE2EEV2ClientSession {
         : undefined
     const kemKeyPair =
       args.kems?.includes('mlkem768-x25519') && primitives.mlKem768
-        ? primitives.mlKem768.keygen()
+        ? primitives.mlKem768.keygen(primitives.randomBytes(MLKEM768_KEYGEN_SEED_BYTES))
         : null
     return new PairedE2EEV2ClientSession(
       primitives,

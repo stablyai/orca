@@ -5,7 +5,11 @@ import {
 import type { PairedE2EEFramingPolicy } from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-framing-policy'
 import { E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/pairing/device-key-capability'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { pairedE2EEKemOffer } from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-kem-hosts'
+import {
+  forgetPairedE2EEKemAfterRefusal,
+  observePairedE2EEKemStatus,
+  pairedE2EEKemOffer
+} from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-kem-hosts'
 import { WEB_E2EE_KEM_HOSTS } from './web-e2ee-kem-hosts'
 import { WEB_PAIRED_E2EE_PRIMITIVES } from './web-paired-e2ee-primitives'
 import {
@@ -74,6 +78,11 @@ export class WebTokenFraming {
     return this.tokenOverV2
   }
 
+  /** A hybrid hello refused before ready (rolled-back host); true when the redial should stay classical v2. */
+  noteKemHelloRefused(): boolean {
+    return forgetPairedE2EEKemAfterRefusal(WEB_E2EE_KEM_HOSTS, this.hostPublicKeyB64)
+  }
+
   /** A v2 hello or v2 token auth was refused; true when reconnecting is the right response. */
   noteV2Refused(): boolean {
     if (this.policy.helloRefusalIsAuthFailure()) {
@@ -101,6 +110,12 @@ export class WebTokenFraming {
       .call('status.get')
       .then(
         (response) => {
+          observePairedE2EEKemStatus(
+            WEB_E2EE_KEM_HOSTS,
+            this.hostPublicKeyB64,
+            'status.get',
+            response
+          )
           const capabilities = response.ok ? statusCapabilities(response.result) : null
           if (
             capabilities &&

@@ -33,6 +33,21 @@ export function observePairedE2EEKemStatus(
   }
 }
 
+/**
+ * A KEM hello refused before ready (e.g. the host was rolled back) drops the record, so the next dial is
+ * classical v2 and its authenticated status re-learns support. True when a KEM had been offered.
+ */
+export function forgetPairedE2EEKemAfterRefusal(
+  store: PairedE2EEKemHostStore,
+  hostPublicKeyB64: string
+): boolean {
+  if (store.supports(hostPublicKeyB64) !== true) {
+    return false
+  }
+  store.record(hostPublicKeyB64, false)
+  return true
+}
+
 /** A bounded, persisted host-key set; `load`/`save` adapt localStorage or AsyncStorage. */
 export function createPairedE2EEKemHostStore(io: {
   load: () => Promise<readonly string[]> | readonly string[]
@@ -42,9 +57,11 @@ export function createPairedE2EEKemHostStore(io: {
   const pending = new Map<string, boolean>()
   let hydration: Promise<void> | null = null
   const persist = (): void => {
-    void Promise.resolve(io.save([...(hosts ?? [])].slice(-128))).catch(() => {
-      // The in-memory record still applies for this session.
-    })
+    const snapshot = [...(hosts ?? [])].slice(-128)
+    // The in-memory record still applies for this session if storage fails either way.
+    void Promise.resolve()
+      .then(() => io.save(snapshot))
+      .catch(() => {})
   }
   const hydrate = (): Promise<void> =>
     (hydration ??= (async () => {
