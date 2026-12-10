@@ -16,9 +16,14 @@ export function createCollectionCatalogActions(
 ): Pick<RepoSlice, 'fetchCollections'> {
   return {
     fetchCollections: async () => {
+      const target = defaultScopeHost(get().settings)
+      const fence = claimHostCatalogFence(get, 'collections', target)
+      // Why: state is replace-not-merge, so the focused host must still be the fetched one.
+      const isFetchCurrent = (): boolean =>
+        isHostCatalogFenceCurrent(get, fence) &&
+        getRuntimeTargetHostId(defaultScopeHost(get().settings)) ===
+          getRuntimeTargetHostId(fence.target)
       try {
-        const target = defaultScopeHost(get().settings)
-        const fence = claimHostCatalogFence(get, 'collections', target)
         const collections =
           target.kind === 'local'
             ? await window.api.collections.list()
@@ -30,18 +35,11 @@ export function createCollectionCatalogActions(
                   { timeoutMs: 15_000, reuseRecentCompatibilityFailure: true }
                 )
               ).collections
-        // Why: state is replace-not-merge, so the focused host must still be the fetched one.
-        const isFetchCurrent = (): boolean =>
-          isHostCatalogFenceCurrent(get, fence) &&
-          getRuntimeTargetHostId(defaultScopeHost(get().settings)) ===
-            getRuntimeTargetHostId(fence.target)
-        if (!isFetchCurrent()) {
-          return
-        }
         set((current) => (isFetchCurrent() ? { collections } : current))
       } catch (err) {
-        // Why: older paired runtimes predate collection.* methods; keep the sidebar usable.
+        // Why: older paired runtimes predate collection.* methods; show none, not the last host's.
         console.warn('Failed to fetch collections:', err)
+        set((current) => (isFetchCurrent() ? { collections: [] } : current))
       }
     }
   }

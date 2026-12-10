@@ -3,6 +3,7 @@ import { sortCollectionsByOrder } from '../../../../shared/collections'
 import type { Collection } from '../../../../shared/collection-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../shared/worktree/types'
+import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { PINNED_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import type { Row } from '../../../../shared/sidebar-list/row-types'
 
@@ -40,11 +41,12 @@ export function insertCollectionRowsAfterPinned(
 export function buildCollectionRows(input: {
   collections: readonly Collection[]
   worktrees: readonly Worktree[]
-  repoMap: Map<string, Repo>
+  /** Host-scoped: same-id registrations on two hosts resolve to each member's own repo. */
+  repoOf: (worktree: Worktree) => Repo | undefined
   collapsedGroups: ReadonlySet<string>
   repoOrder?: Map<string, number>
 }): Row[] {
-  const { collections, worktrees, repoMap, collapsedGroups, repoOrder } = input
+  const { collections, worktrees, repoOf, collapsedGroups, repoOrder } = input
   if (collections.length === 0) {
     return []
   }
@@ -88,8 +90,8 @@ export function buildCollectionRows(input: {
         (repoOrder?.get(right) ?? Number.MAX_SAFE_INTEGER)
     )
     for (const repoId of repoIds) {
-      const repo = repoMap.get(repoId)
       const members = byRepo.get(repoId) ?? []
+      const repo = members[0] ? repoOf(members[0]) : undefined
       const repoHeaderKey = `${headerKey}:repo:${repoId}`
       rows.push({
         type: 'header',
@@ -106,10 +108,11 @@ export function buildCollectionRows(input: {
       for (const worktree of members) {
         rows.push({
           type: 'item',
-          rowKey: `${headerKey}:${worktree.id}`,
+          // Why: same-id copies on two hosts can share a collection, so keys carry the host.
+          rowKey: `${headerKey}:${getWorktreeHostIdentity(worktree)}`,
           sectionKey: repoHeaderKey,
           worktree,
-          repo,
+          repo: repoOf(worktree),
           depth: 0,
           groupDepth: 1,
           isLastLineageChild: false,

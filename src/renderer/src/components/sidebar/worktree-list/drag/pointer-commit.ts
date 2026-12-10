@@ -31,7 +31,7 @@ function commitStatusOrPinDrop(
 ): void {
   const { drag, ctx } = args
   if (target.collectionId) {
-    ctx.onDropWorktreesOnCollection(drag.draggedIds, target.collectionId)
+    ctx.onDropWorktreesOnCollection(drag.draggedIds, target.collectionId, drag.draggedCopies)
     return
   }
   if (target.isPinDrop) {

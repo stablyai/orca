@@ -70,7 +70,7 @@ export function WorktreeContextMenuOverlays({
               'Create a collection and add this worktree to it.'
             )}
             initialName=""
-            confirmLabel="Create"
+            confirmLabel={t('auto.components.sidebar.ProjectGroupNameDialog.create', 'Create')}
             onOpenChange={collections.setCreateCollectionDialogOpen}
             onSubmit={collections.handleSubmitNewCollection}
           />

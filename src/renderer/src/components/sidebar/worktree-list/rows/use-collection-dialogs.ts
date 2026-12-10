@@ -3,15 +3,14 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import type { Collection } from '../../../../../../shared/collection-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeMetaBatchUpdate } from '@/store/slices/worktrees/metadata/worktree-meta-update-options'
 import { assignCollectionMembership } from '../../../../../../shared/collections'
+import { dropWriteRows, type DraggedWorktreeCopies } from '../drag/dragged-worktree-copies'
 
 export type CollectionDialogs = ReturnType<typeof useCollectionDialogs>
 
 // Delete/add-worktrees flows for collections, plus the drop-on-header membership commit.
-export function useCollectionDialogs(args: { worktreeMap: Map<string, Worktree> }) {
-  const { worktreeMap } = args
+export function useCollectionDialogs() {
   const deleteCollection = useAppStore((s) => s.deleteCollection)
   const updateWorktreesMeta = useAppStore((s) => s.updateWorktreesMeta)
   const [collectionDeleteDialog, setCollectionDeleteDialog] = useState<{
@@ -29,27 +28,33 @@ export function useCollectionDialogs(args: { worktreeMap: Map<string, Worktree> 
   }, [])
 
   const handleDropWorktreesOnCollection = useCallback(
-    (worktreeIds: readonly string[], collectionId: string) => {
+    (
+      worktreeIds: readonly string[],
+      collectionId: string,
+      draggedCopies?: DraggedWorktreeCopies
+    ) => {
+      // Why: IDs repeat across hosts; write only the dragged copies, each to its own host.
+      const rowsFor = dropWriteRows(useAppStore.getState(), draggedCopies)
       const updates: WorktreeMetaBatchUpdate[] = []
-      for (const worktreeId of worktreeIds) {
-        const worktree = worktreeMap.get(worktreeId)
-        if (!worktree || worktree.collectionIds?.includes(collectionId)) {
+      for (const worktree of worktreeIds.flatMap(rowsFor.status)) {
+        if (worktree.collectionIds?.includes(collectionId)) {
           continue
         }
         updates.push({
-          worktreeId,
+          worktreeId: worktree.id,
           updates: {
             collectionIds: assignCollectionMembership(worktree.collectionIds, collectionId, {
               exclusive: !worktree.isMainWorktree
             })
-          }
+          },
+          ...(worktree.hostId ? { executionHostId: worktree.hostId } : {})
         })
       }
       if (updates.length > 0) {
         void updateWorktreesMeta(updates)
       }
     },
-    [worktreeMap, updateWorktreesMeta]
+    [updateWorktreesMeta]
   )
 
   const handleConfirmDeleteCollection = useCallback(async (): Promise<boolean> => {

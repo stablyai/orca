@@ -239,7 +239,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
   )
   const collectionRows = useCollectionRows({
     worktrees,
-    repoMap,
+    repoOf: repoOfWorktree,
     collapsedGroups: effectiveCollapsedGroups,
     repoOrder
   })

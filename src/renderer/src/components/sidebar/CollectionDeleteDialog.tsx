@@ -62,8 +62,19 @@ export function CollectionDeleteDialog({
     )
   }, [deleting, onConfirm, onOpenChange])
 
+  const handleOpenChange = useCallback(
+    (next: boolean) => {
+      // Why: a dismissed-then-reopened dialog would otherwise be closed by the earlier delete.
+      if (!next && deleting) {
+        return
+      }
+      onOpenChange(next)
+    },
+    [deleting, onOpenChange]
+  )
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent ref={handleDialogContentRef} className="max-w-sm sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>

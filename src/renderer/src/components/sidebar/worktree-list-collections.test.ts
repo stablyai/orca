@@ -30,6 +30,7 @@ const repoMap = new Map([
   [api.id, api],
   [frontend.id, frontend]
 ])
+const repoOf = (worktree: Worktree): Repo | undefined => repoMap.get(worktree.repoId)
 const repoOrder = new Map([
   [api.id, 0],
   [frontend.id, 1]
@@ -41,7 +42,7 @@ describe('buildCollectionRows', () => {
       buildCollectionRows({
         collections: [],
         worktrees: [makeWorktree('wt-1', api.id, ['ghost'])],
-        repoMap,
+        repoOf,
         collapsedGroups: new Set()
       })
     ).toEqual([])
@@ -57,20 +58,20 @@ describe('buildCollectionRows', () => {
         makeWorktree('wt-schema', api.id, [billing.id]),
         makeWorktree('wt-recurrence', frontend.id, [approvals.id])
       ],
-      repoMap,
+      repoOf,
       collapsedGroups: new Set(),
       repoOrder
     })
     expect(rowKeys(rows)).toEqual([
       'collection:c-approvals',
       'collection:c-approvals:repo:repo-api',
-      'collection:c-approvals:wt-ptal',
+      'collection:c-approvals:|wt-ptal',
       'collection:c-approvals:repo:repo-frontend',
-      'collection:c-approvals:wt-recurrence',
+      'collection:c-approvals:|wt-recurrence',
       'collection:c-billing',
       'collection:c-billing:repo:repo-api',
-      'collection:c-billing:wt-ptal',
-      'collection:c-billing:wt-schema'
+      'collection:c-billing:|wt-ptal',
+      'collection:c-billing:|wt-schema'
     ])
   })
 
@@ -79,7 +80,7 @@ describe('buildCollectionRows', () => {
     const rows = buildCollectionRows({
       collections: [approvals],
       worktrees: [makeWorktree('wt-ptal', api.id, [approvals.id])],
-      repoMap,
+      repoOf,
       collapsedGroups: new Set(['collection:c-approvals'])
     })
     expect(rowKeys(rows)).toEqual(['collection:c-approvals'])
@@ -94,7 +95,7 @@ describe('buildCollectionRows', () => {
         makeWorktree('wt-ptal', api.id, [approvals.id]),
         makeWorktree('wt-recurrence', frontend.id, [approvals.id])
       ],
-      repoMap,
+      repoOf,
       collapsedGroups: new Set(['collection:c-approvals:repo:repo-api']),
       repoOrder
     })
@@ -102,7 +103,7 @@ describe('buildCollectionRows', () => {
       'collection:c-approvals',
       'collection:c-approvals:repo:repo-api',
       'collection:c-approvals:repo:repo-frontend',
-      'collection:c-approvals:wt-recurrence'
+      'collection:c-approvals:|wt-recurrence'
     ])
   })
 
@@ -111,7 +112,7 @@ describe('buildCollectionRows', () => {
     const rows = buildCollectionRows({
       collections: [approvals],
       worktrees: [makeWorktree('wt-1', api.id, ['deleted-collection'])],
-      repoMap,
+      repoOf,
       collapsedGroups: new Set()
     })
     expect(rowKeys(rows)).toEqual(['collection:c-approvals'])

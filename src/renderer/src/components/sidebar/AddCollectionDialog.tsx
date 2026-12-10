@@ -14,6 +14,9 @@ import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useAppStore } from '@/store'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { useRepoMap } from '@/store/repos/use-repository-catalog'
+import { createHostScopedRepoOf } from '../../../../shared/sidebar-list/feed/sidebar-feed-index'
+import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { assignCollectionMembership } from '../../../../shared/collections'
 import type { Collection } from '../../../../shared/collection-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -60,6 +63,7 @@ export function AddCollectionDialog({
 }: AddCollectionDialogProps): React.JSX.Element {
   const t = useTranslate()
   const repos = useAppStore((s) => s.repos)
+  const repoMap = useRepoMap()
   const worktreesByRepo = useAppStore(selectWorktreesByRepo)
   const createCollection = useAppStore((s) => s.createCollection)
   const createWorktree = useAppStore((s) => s.createWorktree)
@@ -98,34 +102,59 @@ export function AddCollectionDialog({
   )
 
   // Why: list every repo; empty and main-only repos are the ones you start a fresh worktree in.
-  const repoGroups: RepoGroup[] = useMemo(
-    () =>
-      repos.map((repo) => ({
-        repo,
-        worktrees: (worktreesByRepo?.[repo.id] ?? []).filter(
-          (worktree) =>
-            !worktree.isArchived && !(collection && worktree.collectionIds?.includes(collection.id))
-        )
-      })),
-    [repos, worktreesByRepo, collection]
-  )
+  // Same-id registrations on two hosts each list only their own host's worktrees.
+  const repoGroups: RepoGroup[] = useMemo(() => {
+    const repoOf = createHostScopedRepoOf(repos, repoMap)
+    return repos.map((repo) => ({
+      repo,
+      worktrees: (worktreesByRepo?.[repo.id] ?? []).filter(
+        (worktree) =>
+          repoOf(worktree) === repo &&
+          !worktree.isArchived &&
+          !(collection && worktree.collectionIds?.includes(collection.id))
+      )
+    }))
+  }, [repos, repoMap, worktreesByRepo, collection])
 
   const trimmedName = name.trim()
   const isAddMode = collection !== null
   const selectionCount = selectedWorktreeIds.size + newWorktreeRepoIds.size
   const canSubmit = !submitting && (isAddMode ? selectionCount > 0 : trimmedName.length > 0)
 
+  const fileWorktree = useCallback(
+    async (worktree: Worktree, collectionIds: string[]) => {
+      // Why: IDs repeat across hosts, and a failed write resolves { ok: false } rather than throwing.
+      const result = await updateWorktreeMeta(
+        worktree.id,
+        { collectionIds },
+        worktree.hostId ? { executionHostId: worktree.hostId } : undefined
+      ).catch((error: unknown) => ({ ok: false as const, error: String(error) }))
+      if (!result.ok) {
+        // Why: keep filing the rest of the batch; per-worktree toasts show what failed.
+        console.error('Failed to add worktree to collection:', result.error)
+        toast.error(
+          translate(
+            'auto.components.sidebar.AddCollectionDialog.addWorktreeFailed',
+            'Could not add {{value0}} to the collection',
+            { value0: worktree.displayName }
+          )
+        )
+      }
+    },
+    [updateWorktreeMeta]
+  )
+
   const fileMembership = useCallback(
     async (collectionId: string, collectionName: string) => {
       for (const repoId of newWorktreeRepoIds) {
+        let created: Awaited<ReturnType<typeof createWorktree>>
         try {
-          const created = await createWorktree(
+          created = await createWorktree(
             repoId,
             collectionWorktreeName(collectionName),
             undefined,
             'inherit'
           )
-          await updateWorktreeMeta(created.worktree.id, { collectionIds: [collectionId] })
         } catch (error) {
           const repoName = repos.find((repo) => repo.id === repoId)?.displayName ?? repoId
           console.error('Failed to create worktree for collection:', error)
@@ -136,32 +165,23 @@ export function AddCollectionDialog({
               { value0: repoName }
             )
           )
+          continue
         }
+        await fileWorktree(created.worktree, [collectionId])
       }
       const selected = repoGroups
         .flatMap((group) => group.worktrees)
-        .filter((worktree) => selectedWorktreeIds.has(worktree.id))
+        .filter((worktree) => selectedWorktreeIds.has(getWorktreeHostIdentity(worktree)))
       for (const worktree of selected) {
-        try {
-          await updateWorktreeMeta(worktree.id, {
-            collectionIds: assignCollectionMembership(worktree.collectionIds, collectionId, {
-              exclusive: !worktree.isMainWorktree
-            })
+        await fileWorktree(
+          worktree,
+          assignCollectionMembership(worktree.collectionIds, collectionId, {
+            exclusive: !worktree.isMainWorktree
           })
-        } catch (error) {
-          // Why: keep filing the rest of the batch; per-worktree toasts show what failed.
-          console.error('Failed to add worktree to collection:', error)
-          toast.error(
-            translate(
-              'auto.components.sidebar.AddCollectionDialog.addWorktreeFailed',
-              'Could not add {{value0}} to the collection',
-              { value0: worktree.displayName }
-            )
-          )
-        }
+        )
       }
     },
-    [newWorktreeRepoIds, createWorktree, updateWorktreeMeta, repos, repoGroups, selectedWorktreeIds]
+    [newWorktreeRepoIds, createWorktree, fileWorktree, repos, repoGroups, selectedWorktreeIds]
   )
 
   const handleSubmit = useCallback(
@@ -293,13 +313,15 @@ export function AddCollectionDialog({
                     </label>
                     {group.worktrees.map((worktree) => (
                       <label
-                        key={worktree.id}
+                        key={getWorktreeHostIdentity(worktree)}
                         className="flex h-8 cursor-pointer items-center gap-2.5 pl-8 pr-3 transition-colors hover:bg-accent/50"
                       >
                         <Checkbox
-                          checked={selectedWorktreeIds.has(worktree.id)}
+                          checked={selectedWorktreeIds.has(getWorktreeHostIdentity(worktree))}
                           onCheckedChange={() =>
-                            setSelectedWorktreeIds((current) => toggleId(current, worktree.id))
+                            setSelectedWorktreeIds((current) =>
+                              toggleId(current, getWorktreeHostIdentity(worktree))
+                            )
                           }
                         />
                         <span className="min-w-0 truncate text-[13px]">{worktree.displayName}</span>

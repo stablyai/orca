@@ -1,7 +1,19 @@
 import { useCallback, useMemo, useState } from 'react'
+import { toast } from 'sonner'
 import { useAppStore } from '@/store'
+import { translate } from '@/i18n/i18n'
 import { assignCollectionMembership, sortCollectionsByOrder } from '../../../../shared/collections'
 import type { Worktree } from '../../../../shared/worktree/types'
+
+type MetaWriteResult = { ok: true } | { ok: false; error: string }
+
+// Why: updateWorktreeMeta resolves { ok: false } on failure instead of rejecting.
+function toastIfFailed(result: MetaWriteResult, message: string): void {
+  if (!result.ok) {
+    console.error('Failed to update collection membership:', result.error)
+    toast.error(message)
+  }
+}
 
 /** Collection membership gestures for one worktree's context menu. */
 export function useWorktreeCollectionActions(worktree: Worktree) {
@@ -21,30 +33,67 @@ export function useWorktreeCollectionActions(worktree: Worktree) {
   )
   // Why: a feature worktree lives in one workstream (move); only the primary checkout sits in many.
   const exclusiveCollectionMembership = !worktree.isMainWorktree
+  // Why: worktree IDs repeat across hosts, so writes name this copy's host when it has one.
+  const hostOption = useMemo(
+    () => (worktree.hostId ? { executionHostId: worktree.hostId } : undefined),
+    [worktree.hostId]
+  )
 
   const handleAddToCollection = useCallback(
-    (collectionId: string) =>
-      updateWorktreeMeta(worktree.id, {
-        collectionIds: assignCollectionMembership(worktree.collectionIds, collectionId, {
-          exclusive: exclusiveCollectionMembership
-        })
-      }),
-    [updateWorktreeMeta, worktree.id, worktree.collectionIds, exclusiveCollectionMembership]
+    async (collectionId: string): Promise<void> => {
+      const collectionIds = assignCollectionMembership(worktree.collectionIds, collectionId, {
+        exclusive: exclusiveCollectionMembership
+      })
+      toastIfFailed(
+        await updateWorktreeMeta(worktree.id, { collectionIds }, hostOption),
+        translate(
+          'auto.components.sidebar.AddCollectionDialog.addWorktreeFailed',
+          'Could not add {{value0}} to the collection',
+          { value0: worktree.displayName }
+        )
+      )
+    },
+    [
+      updateWorktreeMeta,
+      worktree.id,
+      worktree.collectionIds,
+      worktree.displayName,
+      exclusiveCollectionMembership,
+      hostOption
+    ]
   )
   const handleRemoveFromCollection = useCallback(
     (collectionId: string) => {
-      void updateWorktreeMeta(worktree.id, {
-        collectionIds: (worktree.collectionIds ?? []).filter((id) => id !== collectionId)
-      })
+      const collectionIds = (worktree.collectionIds ?? []).filter((id) => id !== collectionId)
+      void updateWorktreeMeta(worktree.id, { collectionIds }, hostOption).then((result) =>
+        toastIfFailed(
+          result,
+          translate(
+            'auto.components.sidebar.WorktreeContextMenu.removeFromCollectionFailed',
+            'Could not remove {{value0}} from the collection',
+            { value0: worktree.displayName }
+          )
+        )
+      )
     },
-    [updateWorktreeMeta, worktree.id, worktree.collectionIds]
+    [updateWorktreeMeta, worktree.id, worktree.collectionIds, worktree.displayName, hostOption]
   )
   const handleSubmitNewCollection = useCallback(
     async (name: string) => {
       const created = await createCollection(name)
-      if (created) {
-        await handleAddToCollection(created.id)
+      if (!created) {
+        toast.error(
+          translate(
+            'auto.components.sidebar.AddCollectionDialog.createFailed',
+            'Could not create the collection'
+          )
+        )
+        // Why: rejecting keeps the name dialog open for a retry.
+        throw new Error('Collection was not created')
       }
+      // Why: the collection exists now, so a failed membership write toasts but still closes;
+      // retrying from the dialog would create a second collection.
+      await handleAddToCollection(created.id)
     },
     [createCollection, handleAddToCollection]
   )

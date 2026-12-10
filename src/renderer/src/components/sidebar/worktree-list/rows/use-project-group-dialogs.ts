@@ -7,7 +7,6 @@ import { translate } from '@/i18n/i18n'
 import { selectProjectGroupRemovalTargets } from '@/store/project-groups/project-group-removal-targets'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
 import { useCollectionDialogs } from './use-collection-dialogs'
 import {
   getRepoExecutionHostId,
@@ -86,11 +85,10 @@ export function useProjectGroupDialogs(args: {
   repos: readonly Repo[]
   repoMap: Map<string, Repo>
   projectGroups: readonly ProjectGroup[]
-  worktreeMap: Map<string, Worktree>
 }) {
-  const { repos, repoMap, projectGroups, worktreeMap } = args
+  const { repos, repoMap, projectGroups } = args
   // Why: collection rename reuses this name dialog, so the collection dialogs live beside it.
-  const collections = useCollectionDialogs({ worktreeMap })
+  const collections = useCollectionDialogs()
   const moveProjectToGroup = useAppStore((s) => s.moveProjectToGroup)
   const createProjectGroup = useAppStore((s) => s.createProjectGroup)
   const updateProjectGroup = useAppStore((s) => s.updateProjectGroup)
@@ -192,7 +190,14 @@ export function useProjectGroupDialogs(args: {
         return
       }
       if (nameDialog.type === 'collection-rename') {
-        await updateCollection(nameDialog.collectionId, { name })
+        if (!(await updateCollection(nameDialog.collectionId, { name }))) {
+          toast.error(
+            translate(
+              'auto.components.sidebar.WorktreeList.collectionRenameFailed',
+              'Failed to rename collection'
+            )
+          )
+        }
         return
       }
       const renamed = await updateProjectGroup(

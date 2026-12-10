@@ -140,6 +140,14 @@ test('collection lifecycle preserves worktrees and membership rules', async ({
       }, snapshot.secondFeatureId)
     )
     .toEqual([approveId])
+  // Why: the store moving is not enough; the row itself must leave Billing for Approve PRs.
+  const billingId = await billingHeader.getAttribute('data-collection-header-id')
+  const secondFeatureRowIn = (collectionId: string | null) =>
+    orcaPage.locator(
+      `[data-worktree-id=${JSON.stringify(snapshot.secondFeatureId)}][data-worktree-section-key^="collection:${collectionId}:repo:"]`
+    )
+  await expect(secondFeatureRowIn(approveId)).toHaveCount(1)
+  await expect(secondFeatureRowIn(billingId)).toHaveCount(0)
 
   await approveHeader.click()
   await expect(approveHeader).toHaveAttribute('aria-expanded', 'false')
