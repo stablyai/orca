@@ -149,6 +149,12 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
       this.getWorkspaceSessionHostIdsForTab(source.worktreeId, source.tabId)[0]
     )
     const connectionId = tabHost?.kind === 'ssh' ? tabHost.targetId : null
+    const initialSourceSession = this.getWorkspaceSessionForWorktree(source.worktreeId)
+    const initialSourcePtyId =
+      opts.inheritCwd?.ptyId ??
+      this.leaves.get(this.getLeafKey(source.tabId, source.leafId))?.ptyId ??
+      initialSourceSession?.terminalLayoutsByTabId?.[source.tabId]?.ptyIdsByLeafId?.[source.leafId]
+    const initialSourcePty = initialSourcePtyId ? this.ptysById.get(initialSourcePtyId) : undefined
     const preAllocatedHandle = opts.preAllocatedHandle ?? this.createPreAllocatedTerminalHandle()
     const launch: { workspace?: TerminalWorkspaceLaunchScope } = {}
     // Main writes the pane, and its frame draws it starting, before the slow launch and cwd lookups.
@@ -219,11 +225,16 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
       makePaneKey(source.tabId, leafId),
       spawnSurfaceClaimSequence(this.graphSequence)
     )
-    const sourcePty = opts.inheritCwd?.ptyId ? this.ptysById.get(opts.inheritCwd.ptyId) : undefined
+    const sourceSession = this.getWorkspaceSessionForWorktree(source.worktreeId)
+    const sourcePtyId =
+      initialSourcePtyId ??
+      this.leaves.get(this.getLeafKey(source.tabId, source.leafId))?.ptyId ??
+      sourceSession?.terminalLayoutsByTabId?.[source.tabId]?.ptyIdsByLeafId?.[source.leafId]
+    const sourcePty = (sourcePtyId ? this.ptysById.get(sourcePtyId) : undefined) ?? initialSourcePty
     inheritParentSessionFromSource(
       createdPty,
       sourcePty,
-      this.getWorkspaceSessionForWorktree(source.worktreeId),
+      sourceSession,
       source.worktreeId,
       source.tabId
     )

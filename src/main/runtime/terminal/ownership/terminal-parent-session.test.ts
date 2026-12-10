@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { closeCapturedStructuredSession } from '../../agent-session/lifecycle/structured-session-captured-close'
 import { TerminalCreateParams } from '../../../../shared/rpc-contract/terminal/terminal-unary-params'
 import { TerminalListParams } from '../../../../shared/rpc-contract/terminal/terminal-handle-params'
 import { CreateTerminalTabCommand } from '../../../../shared/rpc-contract/workspace-layout/workspace-layout-terminal-tab-params'
@@ -466,5 +467,44 @@ describe('terminal parent-session invariants', () => {
       parentSessionTitle: 'Land PR #42',
       parentSessionKeepOpen: true
     })
+  })
+
+  it('preserves the original host.close error when bound-terminal target listing also throws', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const hostCloseError = new Error('journal close failed')
+      const listTargets = vi.fn(() => {
+        throw new Error('cleanup target listing failed')
+      })
+      const closeBound = vi.fn(async () => ({ closed: true }))
+      const epochBefore = captureParentSessionAdmissionEpoch(SESSION_ROOT)
+
+      await expect(
+        closeCapturedStructuredSession(
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: with surface=null, closeCapturedStructuredSession only invokes host.close.
+          {
+            close: async () => {
+              throw hostCloseError
+            }
+          } as never,
+          SESSION_ROOT,
+          'user-close',
+          null,
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: with surface=null, closeCapturedStructuredSession only invokes parent-session cleanup hooks on runtime.
+          {
+            listParentSessionBoundCleanupTargets: listTargets,
+            closeParentSessionBoundTerminal: closeBound
+          } as never
+        )
+      ).rejects.toBe(hostCloseError)
+
+      expect(listTargets).toHaveBeenCalledTimes(1)
+      expect(closeBound).not.toHaveBeenCalled()
+      expect(isParentSessionClosedSinceAdmission(SESSION_ROOT, epochBefore)).toBe(true)
+      // Fence must be released so subsequent admission checks do not stay permanently blocked.
+      expect(() => captureParentSessionAdmissionEpoch(SESSION_ROOT)).not.toThrow()
+    } finally {
+      warnSpy.mockRestore()
+    }
   })
 })

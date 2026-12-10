@@ -12,11 +12,14 @@ import {
 import type { TabBarItem } from '../model/tab-bar-item-model'
 import { parseOrcaSessionReference } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { defaultAgentChatLabel } from '../../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
+  getCachedCanonicalSessionRoot,
   recordSessionLineageAlias,
+  startLineageLookupLoop,
   useLiveSessionIdForParentRoot
-} from '../../native-chat/tools/tasks/dock/session-bound-terminals'
+} from '../../native-chat/tools/tasks/dock/session-lineage-lookup'
 
 export type TerminalParentSessionLink = {
   sessionId: string
@@ -82,51 +85,95 @@ export function useTerminalParentSessionLink(
         : [parentSessionId]
     return findParentChatTab(state.unifiedTabsByWorktree, worktreeId, candidates)
   })
-  const openChatCount = useAppStore((state) => {
+  const openChatSessionIdsKey = useAppStore((state) => {
     if (!parentSessionId || parentTab) {
-      return 0
+      return ''
     }
-    let count = 0
+    const entries: string[] = []
     for (const tabs of ownWorkspaceValues(state.unifiedTabsByWorktree)) {
       for (const tab of tabs) {
         if (tab.contentType === 'agent-session') {
-          count += 1
+          entries.push(`${tab.entityId}\u001f${tab.executionHostId ?? ''}`)
         }
       }
     }
-    return count
+    entries.sort()
+    return entries.join('\0')
   })
   useEffect(() => {
-    if (!parentSessionId || parentTab || openChatCount === 0) {
+    if (!parentSessionId || parentTab || openChatSessionIdsKey === '') {
       return
     }
-    let cancelled = false
-    const state = useAppStore.getState()
-    const preferred = state.unifiedTabsByWorktree[worktreeId] ?? []
-    const otherTabs = ownWorkspaceEntries(state.unifiedTabsByWorktree)
-      .filter(([id]) => id !== worktreeId)
-      .flatMap(([, tabs]) => tabs)
-    const chatTabs = [...preferred, ...otherTabs].filter(
-      (tab): tab is Tab & { contentType: 'agent-session' } => tab.contentType === 'agent-session'
-    )
-    for (const tab of chatTabs) {
-      const target = structuredAgentSessionTargetForTab(state, tab) ?? { kind: 'local' as const }
-      void resolveStructuredSessionOrcaSessionId(target, tab.entityId)
-        .then((address) => {
-          if (cancelled) {
-            return
-          }
-          const root = parseOrcaSessionReference(address)
-          if (root) {
-            recordSessionLineageAlias(root, tab.entityId)
-          }
-        })
-        .catch(() => undefined)
+    const collectChatTabs = () => {
+      const state = useAppStore.getState()
+      const preferred = state.unifiedTabsByWorktree[worktreeId] ?? []
+      const otherTabs = ownWorkspaceEntries(state.unifiedTabsByWorktree)
+        .filter(([id]) => id !== worktreeId)
+        .flatMap(([, tabs]) => tabs)
+      const chatTabs = [...preferred, ...otherTabs].filter(
+        (tab): tab is Tab & { contentType: 'agent-session' } => tab.contentType === 'agent-session'
+      )
+      return { state, chatTabs }
     }
-    return () => {
-      cancelled = true
+    const { state: initialState, chatTabs: initialChatTabs } = collectChatTabs()
+    const environmentIds = new Set<string>()
+    for (const tab of initialChatTabs) {
+      const target = structuredAgentSessionTargetForTab(initialState, tab)
+      if (target?.kind === 'environment') {
+        environmentIds.add(target.environmentId)
+      }
     }
-  }, [worktreeId, parentSessionId, parentTab, openChatCount])
+    return startLineageLookupLoop({
+      environmentIds,
+      run: async (isCancelled) => {
+        const { state, chatTabs } = collectChatTabs()
+        let anyFailed = false
+        let matchedParent = false
+        const uncached: {
+          tab: Tab & { contentType: 'agent-session' }
+          target: RuntimeClientTarget
+        }[] = []
+        for (const tab of chatTabs) {
+          const cachedRoot = getCachedCanonicalSessionRoot(tab.entityId)
+          if (cachedRoot) {
+            if (cachedRoot === parentSessionId) {
+              recordSessionLineageAlias(cachedRoot, tab.entityId)
+              matchedParent = true
+            }
+            continue
+          }
+          uncached.push({
+            tab,
+            target: structuredAgentSessionTargetForTab(state, tab) ?? { kind: 'local' as const }
+          })
+        }
+        if (matchedParent || uncached.length === 0) {
+          return 'done'
+        }
+        await Promise.all(
+          uncached.map(({ tab, target }) =>
+            resolveStructuredSessionOrcaSessionId(target, tab.entityId)
+              .then((address) => {
+                if (isCancelled()) {
+                  return
+                }
+                const root = parseOrcaSessionReference(address)
+                if (root) {
+                  recordSessionLineageAlias(root, tab.entityId)
+                  if (root === parentSessionId) {
+                    matchedParent = true
+                  }
+                }
+              })
+              .catch(() => {
+                anyFailed = true
+              })
+          )
+        )
+        return matchedParent || !anyFailed ? 'done' : 'retry'
+      }
+    })
+  }, [worktreeId, parentSessionId, parentTab, openChatSessionIdsKey])
   const chatNaming = useStructuredChatTabNaming(parentTab)
   const onJump = useCallback(() => {
     if (!parentSessionId) {

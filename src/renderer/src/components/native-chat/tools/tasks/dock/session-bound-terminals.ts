@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
@@ -15,6 +15,14 @@ import {
 } from '../../../../../../../shared/execution-host/execution-host'
 import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
 import { resolveStructuredSessionOrcaSessionId } from '@/runtime/native-chat/orchestration/structured-session-orca-session-id'
+import {
+  getCachedCanonicalSessionRoot,
+  recordSessionLineageAlias,
+  startLineageLookupLoop,
+  useLiveSessionIdForParentRoot
+} from './session-lineage-lookup'
+
+export { recordSessionLineageAlias, useLiveSessionIdForParentRoot }
 
 export type SessionBoundTerminalTarget = {
   tabId: string
@@ -32,43 +40,6 @@ export type SessionBoundTerminal = SessionBoundTerminalTarget & {
 
 const EMPTY_BOUND_TERMINALS: readonly SessionBoundTerminal[] = []
 
-// Cache `/clear` canonical root -> live session ID so Dock and TabBar stay linked across `/clear`.
-const liveSessionByCanonicalRoot = new Map<string, string>()
-const canonicalRootByLiveSession = new Map<string, string>()
-const lineageListeners = new Set<() => void>()
-
-export function recordSessionLineageAlias(canonicalRoot: string, liveSessionId: string): void {
-  if (
-    canonicalRootByLiveSession.get(liveSessionId) === canonicalRoot &&
-    liveSessionByCanonicalRoot.get(canonicalRoot) === liveSessionId
-  ) {
-    return
-  }
-  canonicalRootByLiveSession.set(liveSessionId, canonicalRoot)
-  liveSessionByCanonicalRoot.set(canonicalRoot, liveSessionId)
-  for (const listener of lineageListeners) {
-    listener()
-  }
-}
-
-function subscribeLineageAliases(listener: () => void): () => void {
-  lineageListeners.add(listener)
-  return () => lineageListeners.delete(listener)
-}
-
-/** Reactive lookup of the live chat session ID currently running `canonicalRoot`'s `/clear` lineage. */
-export function useLiveSessionIdForParentRoot(
-  canonicalRoot: string | undefined
-): string | undefined {
-  return useSyncExternalStore(
-    subscribeLineageAliases,
-    () => (canonicalRoot ? liveSessionByCanonicalRoot.get(canonicalRoot) : undefined),
-    () => undefined
-  )
-}
-
-const MAX_ROOT_LOOKUP_RETRIES = 4
-
 function useCanonicalSessionRoot(
   sessionId: string,
   target: RuntimeClientTarget | undefined
@@ -85,59 +56,50 @@ function useCanonicalSessionRoot(
     return false
   })
   const [resolved, setResolved] = useState<{ sessionId: string; root: string } | null>(() => {
-    const cached = canonicalRootByLiveSession.get(sessionId)
+    const cached = getCachedCanonicalSessionRoot(sessionId)
     return cached ? { sessionId, root: cached } : null
   })
-  const [retry, setRetry] = useState<{ sessionId: string; attempt: number }>({
-    sessionId,
-    attempt: 0
-  })
-  const attempt = retry.sessionId === sessionId ? retry.attempt : 0
+  const targetKind = target?.kind
+  const targetEnvironmentId = target?.kind === 'environment' ? target.environmentId : null
   useEffect(() => {
-    if (!target || !hasAnyBoundTerminal) {
+    if (!targetKind || !hasAnyBoundTerminal) {
       return
     }
-    const cached = canonicalRootByLiveSession.get(sessionId)
+    const rpcTarget: RuntimeClientTarget =
+      targetKind === 'environment' && targetEnvironmentId
+        ? { kind: 'environment', environmentId: targetEnvironmentId }
+        : { kind: 'local' }
+    const cached = getCachedCanonicalSessionRoot(sessionId)
     if (cached) {
       setResolved({ sessionId, root: cached })
       return
     }
-    let cancelled = false
-    let retryTimer: ReturnType<typeof setTimeout> | null = null
-    void resolveStructuredSessionOrcaSessionId(target, sessionId)
-      .then((address) => {
-        if (cancelled) {
-          return
+    return startLineageLookupLoop({
+      environmentIds: targetEnvironmentId ? [targetEnvironmentId] : undefined,
+      run: async (isCancelled) => {
+        const existing = getCachedCanonicalSessionRoot(sessionId)
+        if (existing) {
+          if (!isCancelled()) {
+            setResolved({ sessionId, root: existing })
+          }
+          return 'done'
+        }
+        const address = await resolveStructuredSessionOrcaSessionId(rpcTarget, sessionId)
+        if (isCancelled()) {
+          return 'done'
         }
         const root = parseOrcaSessionReference(address)
         if (root) {
           recordSessionLineageAlias(root, sessionId)
           setResolved({ sessionId, root })
         }
-      })
-      .catch(() => {
-        if (cancelled || attempt >= MAX_ROOT_LOOKUP_RETRIES) {
-          return
-        }
-        retryTimer = setTimeout(
-          () => {
-            if (!cancelled) {
-              setRetry({ sessionId, attempt: attempt + 1 })
-            }
-          },
-          1_500 * 2 ** attempt
-        )
-      })
-    return () => {
-      cancelled = true
-      if (retryTimer !== null) {
-        clearTimeout(retryTimer)
+        return 'done'
       }
-    }
-  }, [sessionId, target, hasAnyBoundTerminal, workspaceSessionReady, attempt])
+    })
+  }, [sessionId, targetKind, targetEnvironmentId, hasAnyBoundTerminal, workspaceSessionReady])
   return resolved?.sessionId === sessionId
     ? resolved.root
-    : (canonicalRootByLiveSession.get(sessionId) ?? null)
+    : (getCachedCanonicalSessionRoot(sessionId) ?? null)
 }
 
 function matchesSessionOrRoot(

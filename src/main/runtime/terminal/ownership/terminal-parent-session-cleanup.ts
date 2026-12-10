@@ -262,7 +262,16 @@ export async function closeTerminalsBoundToParentSessions(
     if (!runtime.listParentSessionBoundCleanupTargets || !runtime.closeParentSessionBoundTerminal) {
       return
     }
-    const targets = runtime.listParentSessionBoundCleanupTargets(targetSessionIds)
+    let targets: ParentSessionBoundCleanupTarget[]
+    try {
+      targets = runtime.listParentSessionBoundCleanupTargets(targetSessionIds)
+    } catch (error) {
+      console.warn('[terminal-parent-session] failed listing bound terminals for closed session', {
+        sessionIds: [...targetSessionIds],
+        error
+      })
+      return
+    }
     const seen = new Set<string>()
     for (const target of targets) {
       const dedupeKey =

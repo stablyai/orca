@@ -118,9 +118,15 @@ export function SortableTabContextMenu({
           <ContextMenuSeparator />
           <ContextMenuItem onSelect={() => parentSession.onJump()}>
             <CornerDownRight className="size-3.5 shrink-0" />
-            {t('components.tab.bar.SortableTabContextMenu.goToParentSession', 'Go to {{session}}', {
-              session: parentSession.title
-            })}
+            <span className="min-w-0 truncate">
+              {t(
+                'components.tab.bar.SortableTabContextMenu.goToParentSession',
+                'Go to {{session}}',
+                {
+                  session: parentSession.title
+                }
+              )}
+            </span>
           </ContextMenuItem>
         </>
       ) : null}
