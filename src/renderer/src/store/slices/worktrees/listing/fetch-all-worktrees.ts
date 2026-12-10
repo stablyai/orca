@@ -39,6 +39,18 @@ export function createFetchAllWorktrees(
     const purgeRemovedWorktrees = get().hasHydratedWorktreePurge || !!options?.visibilityOwnerHostId
     const waitForStartupBatch =
       options?.hydrationPurge === 'defer' ? createStartupWorktreeBatch(repos.length) : undefined
+    const connectingSshRequests: { repoId: string; executionHostId: SshExecutionHostId }[] = []
+    for (const repo of repos) {
+      const parsedHost = parseExecutionHostId(getRepoExecutionHostId(repo))
+      if (parsedHost?.kind === 'ssh' && !getCurrentDirectSshAuthority(get(), parsedHost.id)) {
+        connectingSshRequests.push({ repoId: repo.id, executionHostId: parsedHost.id })
+      }
+    }
+    try {
+      await prefetchKnownSshWorktreesForRepos(set, connectingSshRequests)
+    } catch (err) {
+      console.error('Failed to fetch persisted SSH worktrees:', err)
+    }
     const results = await mapReposForWorktreeRefresh(
       repos,
       async (repo): Promise<WorktreeRefreshResult> => {
