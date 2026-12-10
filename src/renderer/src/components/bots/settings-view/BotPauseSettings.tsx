@@ -58,7 +58,7 @@ export function BotPauseSettings({
             )
           }
           wrapDetail
-          wrapEnd={supportsPercent}
+          wrapEnd={supportsPercent ? 'button' : undefined}
           end={
             <>
               {supportsPercent && (
