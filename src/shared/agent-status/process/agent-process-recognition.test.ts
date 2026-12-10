@@ -1,5 +1,8 @@
 import { expect, it } from 'vitest'
-import { recognizeAgentProcessFromCommandLine } from './agent-process-recognition'
+import {
+  GENERIC_PROCESS_NAME_AGENTS,
+  recognizeAgentProcessFromCommandLine
+} from './agent-process-recognition'
 
 // Process tables flatten argv, so inline source and script arguments appear as bare tokens.
 it.each([
@@ -37,4 +40,8 @@ it.each([
   ["& 'C:\\Program Files\\codex\\codex.exe' --model x", 'codex']
 ])('recognizes the program behind PowerShell & in %s', (commandLine, agent) => {
   expect(recognizeAgentProcessFromCommandLine(commandLine)?.agent ?? null).toBe(agent)
+})
+
+it('treats step as a generic process name so bare Smallstep processes are not misattributed', () => {
+  expect(GENERIC_PROCESS_NAME_AGENTS.has('step')).toBe(true)
 })

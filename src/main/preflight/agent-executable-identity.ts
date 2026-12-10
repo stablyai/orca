@@ -1,28 +1,24 @@
 import { stat } from 'node:fs/promises'
-import { homedir } from 'node:os'
-import path from 'node:path'
 import { runProcess } from '@orca/process-host'
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import {
-  canProbeOverrideWithPrefixArgs,
   getAgentExecutableIdentityProbe,
   parseAgentIdentityOverrideCommand,
+  resolveWrapperProbePrefixArgs,
   type AgentExecutableIdentityProbe
 } from '../../shared/agent-launch/catalog/agent-executable-identity'
-import { hasPathSeparatorToken } from '../../shared/agent-launch/installation/managed-agent-command-token'
 import { runCliFsReadsAsync } from '../../shared/shell/command-resolution/cli-fs-reads'
-import {
-  cliCommandsLookup,
-  cliRuntimePathPairing
-} from '../../shared/shell/command-resolution/node-cli-command-resolution'
-import { resolveCommandOnLocalPath } from '../ipc/command-path/command-path-resolver'
-import { buildLocalPreflightEnv } from '../ipc/preflight/preflight-local-env'
+import { cliRuntimePathPairing } from '../../shared/shell/command-resolution/node-cli-command-resolution'
 import {
   getPreflightWslTarget,
   type PreflightRuntimeContext
 } from '../ipc/preflight/preflight-runtime-target'
 import type { WslPreflightTarget } from '../ipc/preflight/preflight-wsl-agent-detection'
-import { readGuestWindowsDriveMounts } from '../wsl/filesystem/wsl-guest-windows-drive-path'
+import {
+  buildAsyncPreflightEnv,
+  expandHomeCommand,
+  resolveLocalExecutablePath
+} from './local-agent-executable-resolution'
 import {
   _resetWslAgentExecutableIdentityCache,
   invalidateWslAgentExecutableIdentityCache,
@@ -37,6 +33,7 @@ type LocalIdentityCacheEntry = { stamp: string; verified: boolean }
 
 const localIdentityCache = new Map<string, LocalIdentityCacheEntry>()
 const identityProbesInFlight = new Map<string, Promise<boolean>>()
+let localInvalidationGeneration = 0
 
 export type VerifyAgentExecutableTarget = {
   agent: TuiAgent
@@ -59,55 +56,21 @@ function setBoundedCache(key: string, value: LocalIdentityCacheEntry): void {
   localIdentityCache.set(key, value)
 }
 
-function expandHomeCommand(command: string, platform: NodeJS.Platform): string {
-  return command.startsWith('~/') || (platform === 'win32' && command.startsWith('~\\'))
-    ? path.join(homedir(), command.slice(2))
-    : command
-}
-
-async function resolveLocalExecutablePath(command: string): Promise<string | null> {
-  const env = buildLocalPreflightEnv()
-  const onPath = await resolveCommandOnLocalPath(command, { env })
-  if (onPath) {
-    return onPath
-  }
-  if (hasPathSeparatorToken(command)) {
-    return null
-  }
-  // Match agent-command-detection.ts fallback order for cold GUI launches.
-  const guestMounts = readGuestWindowsDriveMounts()
-  const pathEnv = guestMounts.length > 0 ? buildLocalPreflightEnv(guestMounts)?.PATH : undefined
-  try {
-    const resolved = await runCliFsReadsAsync(
-      cliCommandsLookup([command], {
-        ...(pathEnv === undefined ? {} : { pathEnv }),
-        skipPathSearch: true
-      })
-    )
-    const candidate = resolved.get(command)
-    return candidate && path.isAbsolute(candidate) ? candidate : null
-  } catch {
-    return null
-  }
-}
-
 async function readExecutableStamp(executablePath: string): Promise<string | null> {
   try {
     const stats = await stat(executablePath)
-    if (!stats.isFile()) {
-      return null
-    }
-    return [stats.dev, stats.ino, stats.size, stats.mtimeMs, stats.ctimeMs, stats.mode].join(':')
+    return stats.isFile()
+      ? [stats.dev, stats.ino, stats.size, stats.mtimeMs, stats.ctimeMs, stats.mode].join(':')
+      : null
   } catch {
     return null
   }
 }
 
 function envCacheKey(extraEnv: Record<string, string> | undefined): string {
-  if (!extraEnv) {
-    return ''
-  }
-  return JSON.stringify(Object.entries(extraEnv).sort(([a], [b]) => a.localeCompare(b)))
+  return extraEnv
+    ? JSON.stringify(Object.entries(extraEnv).sort(([a], [b]) => a.localeCompare(b)))
+    : ''
 }
 
 async function readInvocationStamp(
@@ -140,6 +103,7 @@ async function probeLocalExecutable(
   args: readonly string[],
   extraEnv?: Record<string, string>
 ): Promise<boolean> {
+  const generation = localInvalidationGeneration
   const stamp = await readInvocationStamp(executablePath, args, probe.args.length)
   if (!stamp) {
     return false
@@ -149,21 +113,22 @@ async function probeLocalExecutable(
   if (cached?.stamp === stamp) {
     return cached.verified
   }
-  const inFlightKey = `${cacheKey}:${stamp}`
+  const inFlightKey = `${generation}:${cacheKey}:${stamp}`
   const existing = identityProbesInFlight.get(inFlightKey)
   if (existing) {
     return existing
   }
   const run = (async () => {
     try {
-      const baseEnv = await runCliFsReadsAsync(
-        cliRuntimePathPairing(executablePath, buildLocalPreflightEnv() ?? { ...process.env })
+      const { env: preflightEnv } = await buildAsyncPreflightEnv(extraEnv)
+      const env = await runCliFsReadsAsync(
+        cliRuntimePathPairing(executablePath, preflightEnv ?? { ...process.env })
       )
       const result = await runProcess(
         {
           program: executablePath,
           args,
-          env: extraEnv ? { ...baseEnv, ...extraEnv } : baseEnv,
+          env,
           // Prevent hung or non-exiting binaries from stranding child processes on timeout.
           terminationBarrier: true,
           timeoutMs: IDENTITY_PROBE_TIMEOUT_MS,
@@ -176,7 +141,9 @@ async function probeLocalExecutable(
       }
       const verified =
         result.code === 0 && probe.matchesOutput(`${result.stdout}\n${result.stderr}`)
-      setBoundedCache(cacheKey, { stamp, verified })
+      if (generation === localInvalidationGeneration) {
+        setBoundedCache(cacheKey, { stamp, verified })
+      }
       return verified
     } catch {
       return false
@@ -200,6 +167,7 @@ async function verifyInvocation(
   extraEnv: Record<string, string> | undefined,
   wslTarget: WslPreflightTarget | null
 ): Promise<boolean> {
+  const wrapperPrefix = resolveWrapperProbePrefixArgs(command, prefixArgs)
   if (wslTarget) {
     const envKey = envCacheKey(extraEnv)
     if (
@@ -215,21 +183,21 @@ async function verifyInvocation(
     ) {
       return true
     }
-    if (canProbeOverrideWithPrefixArgs(prefixArgs)) {
-      return probeWslAgentExecutableIdentity(
-        agent,
-        probe,
-        wslTarget,
-        command,
-        [...prefixArgs, ...probe.args],
-        envKey,
-        extraEnv
-      )
-    }
-    return false
+    return wrapperPrefix
+      ? probeWslAgentExecutableIdentity(
+          agent,
+          probe,
+          wslTarget,
+          command,
+          [...wrapperPrefix, ...probe.args],
+          envKey,
+          extraEnv
+        )
+      : false
   }
   const executablePath = await resolveLocalExecutablePath(
-    expandHomeCommand(command, process.platform)
+    expandHomeCommand(command, process.platform),
+    extraEnv
   )
   if (!executablePath) {
     return false
@@ -237,17 +205,11 @@ async function verifyInvocation(
   if (await probeLocalExecutable(agent, probe, executablePath, probe.args, extraEnv)) {
     return true
   }
-  if (canProbeOverrideWithPrefixArgs(prefixArgs)) {
-    const expandedPrefixArgs = prefixArgs.map((arg) => expandHomeCommand(arg, process.platform))
-    return probeLocalExecutable(
-      agent,
-      probe,
-      executablePath,
-      [...expandedPrefixArgs, ...probe.args],
-      extraEnv
-    )
+  if (!wrapperPrefix) {
+    return false
   }
-  return false
+  const expanded = wrapperPrefix.map((arg) => expandHomeCommand(arg, process.platform))
+  return probeLocalExecutable(agent, probe, executablePath, [...expanded, ...probe.args], extraEnv)
 }
 
 /** Verify an agent's selected executable before reporting it as installed. */
@@ -263,17 +225,16 @@ export async function verifyDetectedAgentExecutable(
 
   if (target.commandOverride?.trim()) {
     const parsed = parseAgentIdentityOverrideCommand(target.commandOverride, platform)
-    if (!parsed) {
-      return false
-    }
-    return verifyInvocation(
-      target.agent,
-      probe,
-      parsed.command,
-      parsed.prefixArgs,
-      parsed.env,
-      wslTarget
-    )
+    return parsed
+      ? verifyInvocation(
+          target.agent,
+          probe,
+          parsed.command,
+          parsed.prefixArgs,
+          parsed.env,
+          wslTarget
+        )
+      : false
   }
 
   for (const command of target.defaultCommands) {
@@ -287,6 +248,7 @@ export async function verifyDetectedAgentExecutable(
 /** Drop cached identity verdicts on explicit refresh or WSL environment invalidation. */
 export function invalidateAgentExecutableIdentityCache(wslDistro?: string | null): void {
   if (wslDistro === undefined) {
+    localInvalidationGeneration += 1
     localIdentityCache.clear()
   }
   invalidateWslAgentExecutableIdentityCache(wslDistro)
@@ -294,6 +256,7 @@ export function invalidateAgentExecutableIdentityCache(wslDistro?: string | null
 
 /** @internal - tests need an isolated identity probe cache between cases. */
 export function _resetAgentExecutableIdentityCache(): void {
+  localInvalidationGeneration += 1
   localIdentityCache.clear()
   identityProbesInFlight.clear()
   _resetWslAgentExecutableIdentityCache()

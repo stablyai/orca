@@ -4,7 +4,7 @@ import { buildPosixCommandPathLookupScript } from '../../shared/shell/command-re
 import { buildPosixFallbackPathPrelude } from '../../shared/shell/command-resolution/posix-version-manager-bin-dirs'
 import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
 import type { WslPreflightTarget } from '../ipc/preflight/preflight-wsl-agent-detection'
-import { runWslProcess } from '../wsl/execution/wsl-runner'
+import { runPreflightScriptInWsl } from '../ipc/preflight/preflight-wsl-command'
 
 const WSL_IDENTITY_PROBE_TIMEOUT_MS = 8_000
 const WSL_IDENTITY_CACHE_TTL_MS = 60_000
@@ -14,6 +14,7 @@ type WslIdentityCacheEntry = { expiresAt: number; verified: boolean }
 
 const wslIdentityCache = new Map<string, WslIdentityCacheEntry>()
 const wslProbesInFlight = new Map<string, Promise<boolean>>()
+let wslInvalidationGeneration = 0
 
 function quoteWslArg(arg: string): string {
   return arg.startsWith('~/') ? `"$HOME/"${quotePosixShell(arg.slice(2))}` : quotePosixShell(arg)
@@ -31,16 +32,17 @@ export function buildWslIdentityProbeScript(
       : { kind: 'literal', value: command },
     { skipWindowsMountDirs: true }
   )
-  const envPrefix = extraEnv
+  // Export override env vars before PATH lookup so `PATH=/opt/step/bin step` resolves from the override PATH.
+  const envExports = extraEnv
     ? Object.entries(extraEnv)
         .filter(([key]) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(key))
-        .map(([key, value]) => `${key}=${quotePosixShell(value)}`)
-        .join(' ')
-    : ''
+        .map(([key, value]) => `export ${key}=${quotePosixShell(value)}`)
+    : []
   const quotedArgs = args.map(quoteWslArg).join(' ')
-  const execLine = `${envPrefix ? `${envPrefix} ` : ''}exec "$resolved"${quotedArgs ? ` ${quotedArgs}` : ''}`
+  const execLine = `exec "$resolved"${quotedArgs ? ` ${quotedArgs}` : ''}`
   return [
     buildPosixFallbackPathPrelude(),
+    ...envExports,
     ...(expandHome ? [`_orca_probe_cmd="$HOME/"${quotePosixShell(command.slice(2))}`] : []),
     lookup,
     'if [ -z "$resolved" ]; then exit 127; fi',
@@ -69,49 +71,52 @@ export async function probeWslAgentExecutableIdentity(
   envKey: string,
   extraEnv?: Record<string, string>
 ): Promise<boolean> {
+  const generation = wslInvalidationGeneration
   const cacheKey = `wsl:${wslTarget.distro ?? ''}:${agent}:${command}:${JSON.stringify(args)}:${envKey}`
   const cached = wslIdentityCache.get(cacheKey)
   if (cached && cached.expiresAt > Date.now()) {
     return cached.verified
   }
-  const existing = wslProbesInFlight.get(cacheKey)
+  const inFlightKey = `${generation}:${cacheKey}`
+  const existing = wslProbesInFlight.get(inFlightKey)
   if (existing) {
     return existing
   }
   const run = (async () => {
     try {
-      const result = await runWslProcess({
-        distro: wslTarget.distro,
-        loginPath: 'preferred',
-        script: buildWslIdentityProbeScript(command, args, extraEnv),
-        shell: 'sh',
-        timeoutMs: WSL_IDENTITY_PROBE_TIMEOUT_MS
-      })
+      const result = await runPreflightScriptInWsl(
+        wslTarget,
+        buildWslIdentityProbeScript(command, args, extraEnv),
+        WSL_IDENTITY_PROBE_TIMEOUT_MS
+      )
       if (result.timedOut) {
         return false
       }
       const verified =
         result.code === 0 && probe.matchesOutput(`${result.stdout}\n${result.stderr}`)
-      setBoundedCache(cacheKey, {
-        expiresAt: Date.now() + WSL_IDENTITY_CACHE_TTL_MS,
-        verified
-      })
+      if (generation === wslInvalidationGeneration) {
+        setBoundedCache(cacheKey, {
+          expiresAt: Date.now() + WSL_IDENTITY_CACHE_TTL_MS,
+          verified
+        })
+      }
       return verified
     } catch {
       return false
     }
   })()
-  wslProbesInFlight.set(cacheKey, run)
+  wslProbesInFlight.set(inFlightKey, run)
   try {
     return await run
   } finally {
-    if (wslProbesInFlight.get(cacheKey) === run) {
-      wslProbesInFlight.delete(cacheKey)
+    if (wslProbesInFlight.get(inFlightKey) === run) {
+      wslProbesInFlight.delete(inFlightKey)
     }
   }
 }
 
 export function invalidateWslAgentExecutableIdentityCache(wslDistro?: string | null): void {
+  wslInvalidationGeneration += 1
   if (wslDistro === undefined || wslDistro === null) {
     wslIdentityCache.clear()
     return
@@ -125,6 +130,7 @@ export function invalidateWslAgentExecutableIdentityCache(wslDistro?: string | n
 }
 
 export function _resetWslAgentExecutableIdentityCache(): void {
+  wslInvalidationGeneration += 1
   wslIdentityCache.clear()
   wslProbesInFlight.clear()
 }

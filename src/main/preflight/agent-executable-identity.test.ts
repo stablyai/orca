@@ -75,11 +75,17 @@ describe('Step Code executable identity verification', () => {
     setTestPath([smallstepDir])
     await expect(detectInstalledAgents(undefined, { onlyTuiAgent: 'step' })).resolves.toEqual([])
 
-    // Explicit override pointing at a valid Step Code installation works even while Smallstep is on PATH.
+    // Explicit path override and override PATH both select verified Step Code while Smallstep is on PATH.
     await expect(
       detectInstalledAgents(undefined, {
         onlyTuiAgent: 'step',
         agentCmdOverrides: { step: `"${stepCodePath}" --model step-5` }
+      })
+    ).resolves.toEqual(['step'])
+    await expect(
+      detectInstalledAgents(undefined, {
+        onlyTuiAgent: 'step',
+        agentCmdOverrides: { step: `PATH="${stepCodeDir}" step` }
       })
     ).resolves.toEqual(['step'])
 
@@ -96,7 +102,7 @@ describe('Step Code executable identity verification', () => {
     ).resolves.toEqual([])
   })
 
-  it('supports wrapper overrides like node <script> and re-verifies when a binary changes in place', async () => {
+  it('supports runtime-option wrapper overrides and re-verifies when a binary changes in place', async () => {
     const dir = await createTempDir()
     const scriptPath = path.join(dir, 'step-wrapper.mjs')
     await writeFile(
@@ -109,7 +115,7 @@ describe('Step Code executable identity verification', () => {
     await expect(
       detectInstalledAgents(undefined, {
         onlyTuiAgent: 'step',
-        agentCmdOverrides: { step: `"${process.execPath}" "${scriptPath}"` }
+        agentCmdOverrides: { step: `"${process.execPath}" --no-warnings "${scriptPath}"` }
       })
     ).resolves.toEqual(['step'])
 
