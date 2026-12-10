@@ -17,6 +17,7 @@ import { isLinearUuid } from '../../shared/linear/uuid'
 import {
   getOptionalNonNegativeIntegerFlag,
   getOptionalStringFlag,
+  getOptionalStringFlagAllowingEmpty,
   getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -46,7 +47,8 @@ export function buildAssigneeSetRequest(
 export function getLinearListFilter(
   flags: Map<string, string | boolean>
 ): LinearIssueListRequest['filter'] {
-  const filter = getOptionalStringFlag(flags, 'filter') ?? 'assigned'
+  // Why: `--filter ""` must fail instead of silently listing the assigned issues.
+  const filter = getOptionalStringFlagAllowingEmpty(flags, 'filter') ?? 'assigned'
   if (['assigned', 'created', 'all', 'completed', 'open'].includes(filter)) {
     return filter as LinearIssueListRequest['filter']
   }

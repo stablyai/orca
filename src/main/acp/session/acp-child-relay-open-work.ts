@@ -30,11 +30,13 @@ export function acpChildRelayOpenWork(
   if (session.spec.agent === 'omp' && (midTurn || ompHasUnknownBackgroundWork(session))) {
     return null
   }
+  const wakePinned = new Set(translator.backgroundTasks.wakePinnedIds)
   const work = acpRelayOpenWork({
     tasks: [
-      ...translator.backgroundTasks.runningIds,
+      ...translator.backgroundTasks.runningIds.filter((id) => !wakePinned.has(id)),
       ...(translator.agentTurnCalls()?.ids() ?? [])
     ],
+    wakeTasks: [...wakePinned],
     subagents: translator.subagents.openIds
   })
   const droidUnknown =

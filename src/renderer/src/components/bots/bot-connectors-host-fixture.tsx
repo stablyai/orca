@@ -1,5 +1,6 @@
 // The host answers the Connectors fixtures share: a bot catalog, connector state and tool RPCs.
 import { withBotConnectorRuntime } from '@/lib/bot-connector-host-calls.test-fixture'
+import { subscribeThroughCall } from '@/component-fixtures/fixture-runtime-subscribe'
 import React from 'react'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
@@ -308,7 +309,6 @@ export function stub(options: StubOptions): void {
               expiresAt: Date.now() + 300_000
             }
           },
-    'bots.tools.cancelProblems': () => ({ cancelled: true }),
     'bots.tools.signIn.start': () =>
       options.connect === 'unsupported'
         ? {
@@ -383,6 +383,7 @@ export function stub(options: StubOptions): void {
       machineName: 'build-box',
       capabilities: options.host === 'old-host' ? [] : ['bots.tools.owned-sign-in.v1']
     }),
+    subscribe: subscribeThroughCall,
     call: async ({ method, params }: { method: string; params?: { botId?: string } }) => {
       if (method === 'bots.tools.problems' && params?.botId === switchedToCodex.id) {
         return { ok: true, result: { problems: { vercel: { kind: 'sign-in' } } } }
