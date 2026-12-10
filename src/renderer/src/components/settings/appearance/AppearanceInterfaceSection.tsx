@@ -330,7 +330,7 @@ export function AppearanceInterfaceSection({
                 // Explain the non-obvious platform restriction and keep-running consequence.
                 description={t(
                   'auto.components.settings.AppearancePane.b707773a0d',
-                  'When enabled, closing the window keeps Orca running in the system tray instead of quitting.'
+                  'When enabled, closing the window keeps Orca running in the system tray instead of quitting. On Linux, if a system tray host cannot be confirmed, the window is minimized instead.'
                 )}
                 checked={settings.minimizeToTrayOnClose === true}
                 onChange={() =>

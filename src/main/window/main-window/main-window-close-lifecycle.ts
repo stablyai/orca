@@ -2,6 +2,7 @@ import { ipcMain, Menu, Notification, type BrowserWindow } from 'electron'
 import { QUIT_RENDERER_ACK_TIMEOUT_MS } from '../../../shared/app-lifecycle/shutdown/quit-teardown-deadline'
 import { translateMain } from '../../i18n/main-i18n'
 import { canHideToSystemTray } from '../../tray/system-tray'
+import { cancelPendingTrayClose, requestTrayClose } from './pending-tray-close'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { resolveWindowCloseAction } from './window-close-decision'
 import type { CreateMainWindowOptions } from './main-window-contracts'
@@ -101,8 +102,6 @@ export function installMainWindowCloseLifecycle(args: {
     })
   }
 
-  let linuxTrayClosePending = false
-  let trayCloseGeneration = 0
   const canMinimizeOnClose = (): boolean =>
     !mainWindow.isDestroyed() &&
     !focus.isRendererProcessGone() &&
@@ -115,21 +114,14 @@ export function installMainWindowCloseLifecycle(args: {
       return false
     }
     if (process.platform === 'linux') {
-      if (linuxTrayClosePending) {
-        return true
-      }
-      linuxTrayClosePending = true
-      const generation = trayCloseGeneration
-      void canHideToSystemTray().then((available) => {
-        linuxTrayClosePending = false
-        if (generation !== trayCloseGeneration || !canMinimizeOnClose()) {
-          return
-        }
-        if (available) {
-          hideWindowToTray()
-        } else {
-          mainWindow.minimize()
-        }
+      requestTrayClose({
+        window: mainWindow,
+        probe: canHideToSystemTray,
+        isDestroyed: () => mainWindow.isDestroyed(),
+        isEligible: canMinimizeOnClose,
+        close: () => mainWindow.close(),
+        hide: hideWindowToTray,
+        minimize: () => mainWindow.minimize()
       })
       return true
     }
@@ -159,10 +151,13 @@ export function installMainWindowCloseLifecycle(args: {
     }
   }
 
+  const onRestore = (): void => cancelPendingTrayClose(mainWindow)
+  mainWindow.on('restore', onRestore)
+
   mainWindow.on('close', (e) => {
     const userQuitClose = consumeUserQuitWindowClose(mainWindow)
     if (userQuitClose || windowCloseConfirmed || opts?.getIsQuitting?.()) {
-      trayCloseGeneration++
+      cancelPendingTrayClose(mainWindow)
     }
     // Alt+F4/programmatic closes need the same tray guard as the custom X.
     if (!windowCloseConfirmed && !userQuitClose && hideToTrayIfEnabled()) {
@@ -242,7 +237,7 @@ export function installMainWindowCloseLifecycle(args: {
   }
 
   const onConfirmClose = (): void => {
-    trayCloseGeneration++
+    cancelPendingTrayClose(mainWindow)
     setWindowCloseInFlight(rendererWebContents, null)
     clearQuitRendererAckTimer()
     windowCloseConfirmed = true
@@ -310,6 +305,8 @@ export function installMainWindowCloseLifecycle(args: {
   ipcMain.on(closeCancelledChannel, onCloseCancelled)
 
   const dispose = (): void => {
+    cancelPendingTrayClose(mainWindow)
+    mainWindow.removeListener('restore', onRestore)
     clearQuitRendererAckTimer()
     ipcMain.removeListener(trafficLightChannel, onSyncTrafficLights)
     ipcMain.removeListener(minimizeChannel, onMinimize)

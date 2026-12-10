@@ -1,4 +1,5 @@
 import type { App, BrowserWindow } from 'electron'
+import { cancelPendingTrayClose } from '../main-window/pending-tray-close'
 import {
   isBackgroundLaunch,
   isWindowlessLaunch,
@@ -43,6 +44,7 @@ export function safelyRevealWindow(window: BrowserWindow): void {
   if (window.isDestroyed() || isWindowlessLaunch()) {
     return
   }
+  cancelPendingTrayClose(window)
   if (window.isMinimized()) {
     window.restore()
   }
