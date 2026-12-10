@@ -193,7 +193,7 @@ export function describeStop(stop: WorkerTurnStop, context: StopContext): string
     ...(leftover ? [`Left behind: ${leftover}.`] : []),
     ...(stop.reason === 'finished'
       ? [
-          'If it is idle on purpose, leave it: its later idle turns are not reported until you write to it.'
+          'Post where the work stands to the place it came from. If it is waiting on CI or a review, set a wait on it (`automations watch-pr`) so something wakes it; its later idle turns are not reported until you write to it.'
         ]
       : []),
     ...(output
