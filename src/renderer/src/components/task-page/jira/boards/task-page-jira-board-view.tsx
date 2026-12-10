@@ -225,6 +225,7 @@ export function TaskPageJiraBoardView({
   return (
     <>
       <TaskPageJiraBoard
+        imageTarget={target}
         columnOrderScopeKey={columnOrderScopeKey}
         issues={issues}
         statusOrder={statusOrder}

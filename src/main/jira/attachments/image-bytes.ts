@@ -1,5 +1,6 @@
 import { jiraRequestBinary, type JiraClientForSite } from '../authenticated-request'
 import type { AttachmentMeta } from './meta'
+import type { JiraAvatarImageSource } from './avatar-image-source'
 import { attachmentContentUrl } from './content-url'
 import {
   loadAttachmentBytesWithCache,
@@ -19,9 +20,9 @@ import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-sign
 const downloads = new PrioritySemaphore(3)
 const interests = new Map<string, { controller: AbortController; readers: number }>()
 
-export async function readAttachmentImageBytes(
+export async function readJiraImageBytes(
   client: JiraClientForSite,
-  meta: AttachmentMeta,
+  meta: AttachmentMeta | JiraAvatarImageSource,
   signal?: AbortSignal
 ): Promise<AttachmentImageBytes | null> {
   if (signal?.aborted) {
@@ -51,28 +52,7 @@ export async function readAttachmentImageBytes(
         load: async () => {
           const release = await downloads.acquire(0, owned.controller.signal)
           try {
-            const url = attachmentContentUrl(client.site, meta)
-            if (!url) {
-              return null
-            }
-            const binary = await withJiraDeadline(owned.controller.signal, 30_000, (deadline) =>
-              waitForPromiseWithSignal(
-                jiraRequestBinary(client, url.toString(), {
-                  maxBytes: JIRA_IMAGE_MAX_BYTES,
-                  signal: deadline
-                }),
-                deadline
-              )
-            )
-            const reported = binary.contentType.split(';')[0]?.trim().toLowerCase()
-            const mimeType =
-              !reported || reported === 'application/octet-stream'
-                ? meta.mimeType.toLowerCase()
-                : reported
-            if (!isJiraImageMimeType(mimeType) || binary.data.byteLength === 0) {
-              return null
-            }
-            return { data: new Uint8Array(binary.data), mimeType }
+            return await downloadJiraImage(client, meta, owned.controller.signal)
           } finally {
             release()
           }
@@ -89,4 +69,41 @@ export async function readAttachmentImageBytes(
       }
     }
   }
+}
+
+async function downloadJiraImage(
+  client: JiraClientForSite,
+  meta: AttachmentMeta | JiraAvatarImageSource,
+  signal: AbortSignal
+): Promise<AttachmentImageBytes | null> {
+  const avatar = 'urls' in meta
+  const attachmentUrl = avatar ? null : attachmentContentUrl(client.site, meta)
+  const urls = avatar ? meta.urls : attachmentUrl ? [attachmentUrl.href] : []
+  return withJiraDeadline(signal, 30_000, async (deadline) => {
+    for (const url of urls) {
+      try {
+        const binary = await waitForPromiseWithSignal(
+          jiraRequestBinary(client, url, {
+            maxBytes: avatar ? 512 * 1024 : JIRA_IMAGE_MAX_BYTES,
+            signal: deadline,
+            rejectRedirects: avatar
+          }),
+          deadline
+        )
+        const reported = binary.contentType.split(';')[0]?.trim().toLowerCase()
+        const mimeType =
+          !avatar && (!reported || reported === 'application/octet-stream')
+            ? meta.mimeType.toLowerCase()
+            : reported
+        if (mimeType && isJiraImageMimeType(mimeType) && binary.data.byteLength > 0) {
+          return { data: new Uint8Array(binary.data), mimeType }
+        }
+      } catch (error) {
+        if (!avatar || deadline.aborted) {
+          throw error
+        }
+      }
+    }
+    return null
+  })
 }

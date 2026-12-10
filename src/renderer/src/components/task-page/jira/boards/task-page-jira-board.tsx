@@ -18,7 +18,8 @@ import {
 } from '@/lib/work-items/jira/jira-board-drag-payload'
 import type { JiraBoardIssueDragRef } from '@/lib/work-items/jira/jira-board-drag-payload'
 import type { JiraIssue, JiraProjectStatusOrder } from '../../../../../../shared/jira/jira-types'
-import { avatarInitialFor } from '../../../../../../shared/text/avatar-initial'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { JiraPersonAvatar } from '../jira-person-avatar'
 import {
   buildJiraBoardSections,
   type TaskPageJiraBoardSection
@@ -40,6 +41,7 @@ function matchesDragRef(issue: JiraIssue, ref: JiraBoardIssueDragRef): boolean {
 type TaskPageJiraBoardProps = {
   /** Identifies the board whose saved lane order applies. */
   columnOrderScopeKey: string
+  imageTarget?: RuntimeClientTarget | null
   formatUpdatedAt: (updatedAt: string) => string
   getStatusTone?: (categoryKey: string) => string
   issues: JiraIssue[]
@@ -62,6 +64,7 @@ function isSelectedIssue(issue: JiraIssue, selectedIssue: JiraIssue | null): boo
 
 export function TaskPageJiraBoard({
   columnOrderScopeKey,
+  imageTarget,
   formatUpdatedAt,
   issues,
   onMoveIssue,
@@ -358,17 +361,11 @@ export function TaskPageJiraBoard({
                     ) : null}
                     <div className="mt-1.5 flex min-w-0 items-center justify-between gap-2 text-2xs text-muted-foreground">
                       <div className="flex min-w-0 items-center gap-1.5">
-                        {issue.assignee?.avatarUrl ? (
-                          <img
-                            src={issue.assignee.avatarUrl}
-                            alt={issue.assignee.displayName}
-                            className="size-4 shrink-0 rounded-full"
-                          />
-                        ) : (
-                          <span className="flex size-4 shrink-0 items-center justify-center rounded-full border border-border/50 bg-muted/40 text-3xs">
-                            {avatarInitialFor(issue.assignee?.displayName) ?? '-'}
-                          </span>
-                        )}
+                        <JiraPersonAvatar
+                          user={issue.assignee}
+                          target={imageTarget}
+                          className="size-4"
+                        />
                         <span className="truncate">
                           {issue.assignee?.displayName ??
                             t('auto.components.TaskPage.42a9160321', 'Unassigned')}

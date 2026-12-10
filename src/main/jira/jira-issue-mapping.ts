@@ -18,6 +18,8 @@ import {
   type JiraPagedResponse,
   type JiraRecord
 } from './jira-record-pages'
+import { jiraAvatarImageSource } from './attachments/avatar-image-source'
+import { registerJiraImageGrant } from './attachments/image-grants'
 
 export const ISSUE_FIELDS = [
   'summary',
@@ -73,6 +75,15 @@ export function mapUser(value: unknown): JiraUser | undefined {
     email: typeof user.emailAddress === 'string' ? user.emailAddress : undefined,
     avatarUrl: avatarUrl(user.avatarUrls)
   }
+}
+
+export function mapUserWithAvatar(value: unknown, site: JiraSite): JiraUser | undefined {
+  const user = mapUser(value)
+  if (!user?.avatarUrl) {
+    return user
+  }
+  const image = jiraAvatarImageSource(site, user.avatarUrl, asString(asRecord(value).name))
+  return image ? { ...user, avatarImageUrl: registerJiraImageGrant(site, image) } : user
 }
 
 export function mapProject(value: unknown, site?: JiraSite): JiraProject {
@@ -251,7 +262,7 @@ export function mapJiraIssue(
     issueType: mapIssueType(fields.issuetype),
     status: mapStatus(fields.status),
     labels: asStringArray(fields.labels),
-    assignee: mapUser(fields.assignee),
+    assignee: mapUserWithAvatar(fields.assignee, site),
     reporter: mapUser(fields.reporter),
     priority: mapPriority(fields.priority),
     parent: mapParent(fields.parent),

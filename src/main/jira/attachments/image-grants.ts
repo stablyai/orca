@@ -2,11 +2,18 @@ import { randomUUID } from 'node:crypto'
 import { JIRA_IMAGE_SCHEME } from '../../../shared/jira/jira-attachment-image'
 import { attachmentImagesEpoch } from './image-cache'
 import type { JiraClientForSite } from '../authenticated-request'
+import type { JiraSite } from '../../../shared/jira/jira-types'
 import type { AttachmentMeta } from './meta'
+import type { JiraAvatarImageSource } from './avatar-image-source'
 
 const GRANT_TTL_MS = 30 * 60_000
 const MAX_GRANTS = 2048
-type ImageGrant = { siteId: string; meta: AttachmentMeta; epoch: number; expiresAt: number }
+type ImageGrant = {
+  siteId: string
+  meta: AttachmentMeta | JiraAvatarImageSource
+  epoch: number
+  expiresAt: number
+}
 const grants = new Map<string, ImageGrant>()
 const references = new Map<string, string>()
 
@@ -23,8 +30,12 @@ export function registerAttachmentImageGrant(
   client: JiraClientForSite,
   meta: AttachmentMeta
 ): string {
+  return registerJiraImageGrant(client.site, meta)
+}
+
+export function registerJiraImageGrant(site: JiraSite, meta: ImageGrant['meta']): string {
   revokeExpired()
-  const identity = `${client.site.id}::${meta.id}`
+  const identity = `${site.id}::${meta.id}`
   const existing = references.get(identity)
   if (existing) {
     const grant = grants.get(existing)
@@ -47,9 +58,9 @@ export function registerAttachmentImageGrant(
   }
   const reference = randomUUID()
   grants.set(reference, {
-    siteId: client.site.id,
+    siteId: site.id,
     meta,
-    epoch: attachmentImagesEpoch(client.site.id),
+    epoch: attachmentImagesEpoch(site.id),
     expiresAt: Date.now() + GRANT_TTL_MS
   })
   references.set(identity, reference)

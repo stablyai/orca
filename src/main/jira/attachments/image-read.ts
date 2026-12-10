@@ -1,6 +1,6 @@
 import { getClients } from '../client'
 import { attachmentImageGrant, isAttachmentImageGrantCurrent } from './image-grants'
-import { readAttachmentImageBytes } from './image-bytes'
+import { readJiraImageBytes } from './image-bytes'
 import type { AttachmentImageBytes } from './image-cache'
 
 export async function readGrantedAttachmentImage(
@@ -15,7 +15,7 @@ export async function readGrantedAttachmentImage(
   if (!client) {
     return null
   }
-  const image = await readAttachmentImageBytes(client, grant.meta, signal)
+  const image = await readJiraImageBytes(client, grant.meta, signal)
   if (!isAttachmentImageGrantCurrent(reference, grant) || signal?.aborted) {
     return null
   }

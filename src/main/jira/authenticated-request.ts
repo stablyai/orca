@@ -186,7 +186,7 @@ function resolveBinaryRequestUrl(site: JiraSite, pathOrUrl: string): URL {
 export async function jiraRequestBinary(
   client: JiraClientForSite,
   pathOrUrl: string,
-  options: { maxBytes?: number; signal?: AbortSignal } = {}
+  options: { maxBytes?: number; signal?: AbortSignal; rejectRedirects?: boolean } = {}
 ): Promise<{ data: ArrayBuffer; contentType: string }> {
   const requestUrl = resolveBinaryRequestUrl(client.site, pathOrUrl)
   const headers = new Headers()
@@ -202,7 +202,10 @@ export async function jiraRequestBinary(
     const response = await jiraFetch(requestUrl.toString(), {
       headers,
       signal,
-      ...(isJiraGatewayBaseUrl(apiBaseUrl(client.site)) ? { redirect: 'error' as const } : {})
+      ...(isJiraGatewayBaseUrl(apiBaseUrl(client.site)) || options.rejectRedirects
+        ? { redirect: 'error' as const }
+        : {}),
+      ...(options.rejectRedirects ? { credentials: 'omit' as const } : {})
     })
     if (!response.ok) {
       throw await toJiraApiError(response, requestUrl.toString())

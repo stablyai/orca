@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react'
 import { ArrowRight, LoaderCircle, RefreshCw, Save, Send } from 'lucide-react'
 import { JiraIssueMarkdown } from './jira-issue-markdown'
+import { JiraPersonAvatar } from '../jira-person-avatar'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { JiraIcon } from '@/components/icons/JiraIcon'
 import { Button } from '@/components/ui/button'
@@ -177,13 +178,7 @@ export function JiraIssueWorkspaceContent({
               {comments.map((comment) => (
                 <div key={comment.id} className="rounded-md border border-border/50 bg-muted/20">
                   <div className="flex min-w-0 items-center gap-2 border-b border-border/40 px-3 py-2">
-                    {comment.user?.avatarUrl ? (
-                      <img
-                        src={comment.user.avatarUrl}
-                        alt=""
-                        className="size-5 shrink-0 rounded-full"
-                      />
-                    ) : null}
+                    <JiraPersonAvatar user={comment.user} target={imageTarget} className="size-5" />
                     <span className="truncate text-[13px] font-semibold text-foreground">
                       {comment.user?.displayName ??
                         t('auto.components.JiraIssueWorkspace.666cfdd835', 'Unknown')}

@@ -18,7 +18,7 @@ import {
   extractAttachmentContentIdsFromHtml,
   selectPreferredAttachmentIds
 } from './attachments/discovery'
-import { mapUser } from './jira-issue-mapping'
+import { mapUserWithAvatar } from './jira-issue-mapping'
 import {
   flushMediaResolutionWarn,
   prepareMediaResolver,
@@ -26,13 +26,17 @@ import {
 } from './jira-issue-media'
 import { asRecord, asString, fetchPagedRecords, type JiraRecord } from './jira-record-pages'
 
-function mapComment(raw: JiraRecord, adfOptions?: AdfToMarkdownOptions): JiraComment {
+function mapComment(
+  site: JiraClientForSite['site'],
+  raw: JiraRecord,
+  adfOptions?: AdfToMarkdownOptions
+): JiraComment {
   return {
     id: asString(raw.id),
     body: adfToMarkdownText(raw.body, adfOptions),
     createdAt: asString(raw.created, new Date().toISOString()),
     updatedAt: asString(raw.updated) || undefined,
-    user: mapUser(raw.author)
+    user: mapUserWithAvatar(raw.author, site)
   }
 }
 
@@ -145,13 +149,13 @@ export async function getIssueComments(
     const prepared = mediaRequest
       ? await prepareMediaResolver(entry, mediaRequest, mediaFormat)
       : undefined
-    const mapped = comments.map((comment) => mapComment(comment, prepared?.options))
+    const mapped = comments.map((comment) => mapComment(entry.site, comment, prepared?.options))
     if (prepared) {
       flushMediaResolutionWarn(entry, prepared)
     }
     return mapped
   } catch (error) {
     console.warn('[jira] getIssueComments media load failed:', error)
-    return comments.map((comment) => mapComment(comment))
+    return comments.map((comment) => mapComment(entry.site, comment))
   }
 }
