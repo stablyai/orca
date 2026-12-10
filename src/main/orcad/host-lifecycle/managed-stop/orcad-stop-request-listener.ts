@@ -1,5 +1,5 @@
 // Consume slot stop files; retain validated instance-bound requests as evidence until exit is proven.
-import { unlinkSync, watch, type FSWatcher } from 'node:fs'
+import { accessSync, constants, unlinkSync, watch, type FSWatcher } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import {
   ORCAD_STOP_REQUEST_FILENAME,
@@ -24,6 +24,15 @@ import { runBoundedOrcadStopPrepare } from './orcad-bounded-stop-prepare'
 export type OrcadStopRequestListener = { close(): void }
 
 const DEFAULT_POLL_INTERVAL_MS = 1_000
+
+function isWritableDirectory(path: string): boolean {
+  try {
+    accessSync(path, constants.W_OK)
+    return true
+  } catch {
+    return false
+  }
+}
 
 function listenForRequest<T>(
   requestPath: string,
@@ -114,17 +123,21 @@ export function installOrcadStopRequestListeners(
       listener.close()
     }
   }
-  listeners.push(
-    listenForRequest(
-      join(options.installRoot, ORCAD_STOP_REQUEST_FILENAME),
-      (path) => {
-        unlinkSync(path)
-        return true
-      },
-      () => onRequest(),
-      pollIntervalMs
+  // Only Orca's own installs write this file, and they own the install root. A read-only root
+  // (a system package or a Nix store) can never receive one, and each unlink would fail there.
+  if (isWritableDirectory(options.installRoot)) {
+    listeners.push(
+      listenForRequest(
+        join(options.installRoot, ORCAD_STOP_REQUEST_FILENAME),
+        (path) => {
+          unlinkSync(path)
+          return true
+        },
+        () => onRequest(),
+        pollIntervalMs
+      )
     )
-  )
+  }
   const managedStop = options.managedStop
   if (managedStop) {
     const prepare = options.beforeManagedStop
