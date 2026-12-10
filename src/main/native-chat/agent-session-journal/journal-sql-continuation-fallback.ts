@@ -118,7 +118,7 @@ export function readHandoffContinuation(
   let remaining = budget - 1
   let scanned = 0
   let truncated = scanLimit <= 0
-  let droppedTaskListFrame = false
+  let droppedTaskListAt: number | null = null
   if (!truncated) {
     const rows = db
       .prepare(`SELECT ${HANDOFF_COLUMNS} FROM journal_items AS items
@@ -137,7 +137,7 @@ export function readHandoffContinuation(
       if (row.payload_json === null) {
         truncated = true
         if (row.task_list_frame === 1) {
-          droppedTaskListFrame = true
+          droppedTaskListAt ??= tail.length
           continue
         }
         // Seek the newest large row for each role after collecting the bounded tail.
@@ -214,7 +214,7 @@ export function readHandoffContinuation(
         newest('assistant'),
         earliest(),
         budget,
-        droppedTaskListFrame
+        droppedTaskListAt
       )
     : tail.toReversed()
   return {
@@ -240,7 +240,7 @@ function selectHandoffTail(
   assistant: Candidate | null,
   earliest: Candidate | null,
   budget: number,
-  droppedTaskListFrame: boolean
+  droppedTaskListAt: number | null
 ): Candidate[] {
   const selected = new Map<string, Candidate>()
   let remaining = budget - 1
@@ -274,8 +274,12 @@ function selectHandoffTail(
     : remaining
   add(user, userAllowance, true)
   add(assistant, remaining, true)
-  let taskListDropped = droppedTaskListFrame
-  for (const row of tail) {
+  let taskListDropped = false
+  for (let index = 0; index < tail.length; index++) {
+    if (droppedTaskListAt !== null && index >= droppedTaskListAt) {
+      taskListDropped = true
+    }
+    const row = tail[index]!
     if (taskListDropped && isTaskListCandidate(row)) {
       continue
     }

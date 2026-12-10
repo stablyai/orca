@@ -454,3 +454,32 @@ it('does not restore an older plan frame when a newer plan frame does not fit th
     expect(ids).toEqual(['prompt', 'reply'])
   })
 })
+
+it('preserves a newer valid plan frame when an older plan frame exceeds the row size cap', () => {
+  const planItem = (itemId: string, sequence: number, step: string) => {
+    const head = JSON.stringify({ plan: [{ step, status: 'inProgress' }] })
+    return item(itemId, sequence, {
+      kind: 'status',
+      text: 'Plan updated',
+      providerFrame: {
+        provider: 'codex',
+        kind: 'notification:turn/plan/updated',
+        payload: {
+          head,
+          byteLength: Buffer.byteLength(head, 'utf8'),
+          digest: itemId,
+          truncated: false
+        }
+      }
+    })
+  }
+  const prompt = message('prompt', 1, 'user', [{ type: 'text', text: 'Continue work.' }])
+  const oldestPlan = planItem('oldest-plan', 2, 'Oldest step')
+  const oversizedPlan = planItem('oversized-plan', 3, `Huge step ${'h'.repeat(70_000)}`)
+  const newerPlan = planItem('newer-plan', 4, 'Current step')
+  const reply = message('reply', 5, 'assistant', [{ type: 'text', text: 'On it.' }])
+  withJournal([prompt, oldestPlan, oversizedPlan, newerPlan, reply], (db) => {
+    const ids = handoff(db).items.map(({ itemId }) => itemId)
+    expect(ids).toEqual(['prompt', 'newer-plan', 'reply'])
+  })
+})
