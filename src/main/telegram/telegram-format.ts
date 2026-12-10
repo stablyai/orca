@@ -23,7 +23,7 @@ function formatInlineMarkdown(raw: string): string {
     return `\uE000CODE${idx}\uE001`
   })
   const linkPlaceholders: string[] = []
-  text = text.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label: string, url: string) => {
+  text = text.replace(/\[([^\]]+)\]\(([^)\s\uE000]+)\)/g, (_m, label: string, url: string) => {
     if (!SAFE_LINK_PROTOCOL.test(url)) {
       return `${label} (${url})`
     }

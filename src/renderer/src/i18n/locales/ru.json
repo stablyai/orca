@@ -15117,6 +15117,7 @@
             "update": "Обновить",
             "rollback": "Откатить",
             "recover": "Восстановить",
+            "updating": "Обновление…",
             "cancelStop": "Отменить остановку",
             "confirmStop": "Остановить и удалить сервер",
             "keep": "Продолжить работу",
@@ -26298,6 +26299,10 @@
         "sentNotesStillListed": "Заметки отправлены, но остались в списке.",
         "removeSentNotes": "Убрать"
       }
+    },
+    "paneResize": {
+      "resizeSplit": "Изменить размер разделения",
+      "resizeSidebar": "Изменить размер боковой панели"
     }
   },
   "dashboardPopout": {

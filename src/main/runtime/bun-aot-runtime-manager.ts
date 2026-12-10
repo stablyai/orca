@@ -9,7 +9,9 @@ import {
 } from '../../shared/runtime/desktop-bun-aot-runtime'
 import type { BunAotRuntimeStatus } from '../../shared/runtime/bun-aot-runtime-contract'
 import { track } from '../telemetry/client'
-import { downloadAndVerifyBunAotBinary } from './bun-aot-runtime-download'
+import { bunAotRuntimeDownloadUrl, downloadAndVerifyBunAotBinary } from './bun-aot-runtime-download'
+
+export { bunAotRuntimeDownloadUrl }
 
 export const BUN_AOT_STALL_TIMEOUT_MS = 15_000
 
@@ -36,19 +38,6 @@ export function bunAotRuntimeInstallPath(
 ): string {
   const exeSuffix = platform === 'win32' ? '.exe' : ''
   return join(userDataPath, 'runtime', 'bun-aot', appVersion, `orca-runtime${exeSuffix}`)
-}
-
-export function bunAotRuntimeDownloadUrl(
-  appVersion: string,
-  platform: SupportedPlatform,
-  arch: SupportedArch
-): string {
-  const override = process.env.ORCA_BUN_AOT_RUNTIME_URL?.trim()
-  if (override) {
-    return override
-  }
-  const exeSuffix = platform === 'win32' ? '.exe' : ''
-  return `https://github.com/stablyai/orca/releases/download/v${appVersion}/orca-runtime-${platform}-${arch}${exeSuffix}`
 }
 
 async function fileExists(path: string): Promise<boolean> {

@@ -13,8 +13,11 @@ import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolv
 import { hydrateRuntimeEnvironmentSshState } from '@/runtime/hosts/ssh/runtime-environment-ssh-state'
 import {
   useAppStoreWithHostStatuses,
-  useRuntimeHostDisconnected
+  useRuntimeHostDisconnected,
+  useRuntimeHostStatusSelector
 } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { isRuntimeHostKnownUnreachable } from '@/runtime/hosts/connections/runtime-host-connection-state'
+import type { RuntimeEnvironmentStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { useAppStore } from '@/store'
 import {
   selectRuntimeAwareSshStatus,
@@ -31,6 +34,10 @@ import {
   selectDrawsNewWorktreeCards,
   selectDrawsWorktreeCardV2
 } from '@/store/appearance/worktree-card-style'
+
+// Module-level so the status selector keeps one identity across renders.
+const selectKnownUnreachable = (entry: RuntimeEnvironmentStatus | undefined): boolean =>
+  isRuntimeHostKnownUnreachable(entry?.snapshot)
 
 // Non-hook helper so React Compiler does not treat `useAppStore.getState()` as a bare hook reference.
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
@@ -226,6 +233,11 @@ export function useWorktreeCardFoundation({
     : null
   // Missing runtime probe data means unknown, not disconnected.
   const isRuntimeDisconnected = useRuntimeHostDisconnected(runtimeOwnerEnvironmentId || null)
+  // Reconnecting hosts are not 'disconnected', but a request to one only waits out the connect bound.
+  const isRuntimeKnownUnreachable = useRuntimeHostStatusSelector(
+    runtimeOwnerEnvironmentId || null,
+    selectKnownUnreachable
+  )
   const [titleRenaming, setTitleRenaming] = useState(false)
   // Why: read the target label from its owning host's store instead of exposing HUB-private SSH metadata as client-local state.
   const sshTargetLabel = useAppStore((s) =>
@@ -271,6 +283,7 @@ export function useWorktreeCardFoundation({
     runtimeHostId,
     runtimeHostLabel,
     isRuntimeDisconnected,
+    isRuntimeKnownUnreachable,
     titleRenaming,
     setTitleRenaming,
     sshTargetLabel
