@@ -139,6 +139,16 @@ describe('wslDriveRuntimeAskProjects', () => {
   })
 })
 
+describe('project card order', () => {
+  it('puts unanswered projects before answered ones, so a later project is still asked', () => {
+    const settings = {
+      ...WSL_DEFAULT,
+      wslDriveRuntimeAsk: { answeredProjectIds: ['inherits'] }
+    }
+    expect(asks(settings)).toEqual(['pinned-wsl:Debian', 'inherits:Ubuntu'])
+  })
+})
+
 describe('the global default ask', () => {
   const ask = (settings: WslDriveRuntimeAskSettings, askable = askProjects(WSL_DEFAULT)): boolean =>
     wslDriveRuntimeAsksGlobalDefault({ isWindows: true, settings, now: NOW, askable })
@@ -168,7 +178,7 @@ describe('the global default ask', () => {
         askable: askProjects(WSL_DEFAULT)
       })
     ).toBe(false)
-    // Project cards keep their own once-only ask.
+    // Project cards still ask on their own schedule.
     expect(asks(declined)).toEqual(['inherits:Ubuntu', 'pinned-wsl:Debian'])
   })
 })

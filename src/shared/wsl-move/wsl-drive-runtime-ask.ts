@@ -150,7 +150,12 @@ export function wslDriveRuntimeAskProjects(input: {
       })
     }
   }
-  return asks
+  // An answered card (Not now, Clone) never shadows one not yet asked; stable, so each group keeps its order.
+  const answered = new Set(input.settings.wslDriveRuntimeAsk?.answeredProjectIds ?? [])
+  return [
+    ...asks.filter((ask) => !answered.has(ask.projectId)),
+    ...asks.filter((ask) => answered.has(ask.projectId))
+  ]
 }
 
 function otherInferredDistro(

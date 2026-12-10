@@ -85,6 +85,6 @@ it('keeps Don’t ask again across a restart, long after a Not now would lapse',
   boot(['C:\\src\\app'])
   await settle()
   expect(screen.queryByTestId('wsl-drive-runtime-ask-global')).toBeNull()
-  // The project's own once-only card still asks; only the global one was declined.
+  // The project's own card still asks after the snooze; only the global one was declined.
   expect(await screen.findByTestId('wsl-drive-runtime-ask-project')).toBeTruthy()
 })
