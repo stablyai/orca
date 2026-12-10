@@ -1,4 +1,5 @@
 import { shallow } from 'zustand/shallow'
+import { optionCatalogAgent } from '../../../../shared/agent-session/options/option-catalog-agent'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import { readAgentSessionErrorRefusal } from '../../../../shared/agent-session/failures/agent-session-write-failure'
 import {
@@ -16,13 +17,14 @@ const hasUnknownEfforts = (view: AgentPickerEntry | undefined, model: string) =>
 /** `relist`: a Refresh the next read must carry; `selectedModel`/`pendingModels`: models demanding effort discovery. */
 export type AgentPickerCatalogJob = {
   index: number
+  indices: number[]
   relist?: true
   selectedModel?: string
   pendingModels?: string[]
   demandedModels?: Set<string>
 }
 export function resetAgentPickerJob(job: AgentPickerCatalogJob): AgentPickerCatalogJob {
-  return { index: job.index, ...(job.relist ? { relist: job.relist } : {}) }
+  return { index: job.index, indices: job.indices, ...(job.relist ? { relist: job.relist } : {}) }
 }
 export function clearAgentPickerJobDemand(job: AgentPickerCatalogJob): void {
   delete job.selectedModel
@@ -37,14 +39,14 @@ export function requeueAgentPickerCatalogs(
 ): AgentPickerEntry[] {
   return jobs.reduce((next, job, index) => {
     const view = next[job.index]
-    if ((!mode && view.catalogRead === 'pending') || !matches(view)) {
+    if ((!mode && view.catalogRead === 'pending') || !job.indices.some((i) => matches(next[i]))) {
       return next
     }
     jobs[index] =
       mode === 'invalidate'
         ? resetAgentPickerJob(job)
         : mode === 'relist'
-          ? { index: job.index, relist: true }
+          ? { index: job.index, indices: job.indices, relist: true }
           : job
     queued.refresh.delete(index)
     queued.catalog.add(index)
@@ -60,7 +62,7 @@ export function demandAgentPickerJobModel(
   agent: string,
   model: string
 ): number {
-  const index = jobs.findIndex((job) => entries[job.index]?.agent === agent)
+  const index = jobs.findIndex((job) => job.indices.some((i) => entries[i].agent === agent))
   const job = index === -1 ? undefined : jobs[index]
   if (
     !job ||
@@ -104,9 +106,20 @@ export function advanceAgentPickerJobModel(
   return false
 }
 export function agentPickerCatalogJobs(entries: AgentPickerEntry[]): AgentPickerCatalogJob[] {
-  return entries.flatMap((entry, index) =>
-    entry.surfaces.length && entry.catalogRead !== 'unsupported' ? [{ index }] : []
-  )
+  const jobs = new Map<string, AgentPickerCatalogJob>()
+  entries.forEach((entry, index) => {
+    if (!entry.surfaces.length || entry.catalogRead === 'unsupported') {
+      return
+    }
+    const owner = optionCatalogAgent(entry.agent)
+    const job = jobs.get(owner)
+    if (job) {
+      job.indices.push(index)
+    } else {
+      jobs.set(owner, { index, indices: [index] })
+    }
+  })
+  return [...jobs.values()]
 }
 // Only contact lost or being re-established retries; a timeout or a busy client fails fast.
 function agentPickerCatalogReconnecting(error: unknown): boolean {
@@ -177,11 +190,19 @@ export function updateAgentPickerCatalog(
   job: AgentPickerCatalogJob,
   patch: Partial<Pick<AgentPickerEntry, 'catalog' | 'catalogRead'>>
 ) {
-  const before = entries[job.index]
-  const next = { ...before, ...patch }
-  return shallow(before, next)
-    ? entries
-    : entries.map((row, index) => (index === job.index ? next : row))
+  let changed = false
+  const next = entries.map((row, index) => {
+    if (!job.indices.includes(index)) {
+      return row
+    }
+    const updated = { ...row, ...patch }
+    if (shallow(row, updated)) {
+      return row
+    }
+    changed = true
+    return updated
+  })
+  return changed ? next : entries
 }
 
 // Transient failures (an older host still starting its chat host, a dropped bridge) recover
