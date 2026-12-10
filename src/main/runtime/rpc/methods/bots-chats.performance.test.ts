@@ -177,14 +177,17 @@ describe('bots.chats at fleet scale', () => {
         expect(fullHostListings).not.toHaveBeenCalled()
         expect(ensureHost).toHaveBeenCalledTimes(1)
         expect(interleavedTurns).toBeGreaterThanOrEqual(BOTS)
-        const expectedChats = bots.map((_, i) =>
-          botChatsSummary(indexed[i]!.filter((row) => !row.closed))
-        )
-        const listedBots = rosterRes.ok
-          ? (rosterRes.result as { bots: { id: string; chats?: unknown }[] }).bots
-          : []
-        expect(listedBots.map((entry) => entry.id)).toEqual(fullBots.map((bot) => bot.id))
-        expect(listedBots.map((entry) => entry.chats)).toEqual(expectedChats)
+        const expectedBots = fullBots.map((bot, i) => ({
+          id: bot.id,
+          name: bot.name,
+          agent: bot.agent,
+          paused: bot.paused,
+          specialty: null,
+          linked: [],
+          chats: botChatsSummary(indexed[i]!.filter((row) => !row.closed)),
+          ...(i === 2 ? { self: true } : {})
+        }))
+        expect(rosterRes.ok ? rosterRes.result : null).toEqual({ bots: expectedBots })
 
         ensureHost.mockClear()
         ensureHost.mockRejectedValue(new Error('install_failed'))
