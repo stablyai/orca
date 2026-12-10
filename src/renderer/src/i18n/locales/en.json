@@ -29845,8 +29845,8 @@
       "avatarInvalid": "That picture could not be used. Pick a PNG or JPG image.",
       "avatarTooBusy": "That image has too much detail to send. Try a simpler one.",
       "unsavedDrafts": "Its folder has unsaved editor changes. Save or close them, then delete again.",
-      "reportsToCycle": "That bot already reports to this one, so the change would make a loop.",
-      "reportsToUnknown": "That bot is no longer on this computer."
+      "reportsToCycle": "That bot reports to this one, or the line above it loops, so the change would make a loop.",
+      "reportsToUnknown": "That bot, or a bot above it in its line, is no longer on this computer."
     },
     "slack": {
       "setup": {

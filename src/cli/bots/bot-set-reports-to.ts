@@ -25,17 +25,22 @@ export function botReportsToTarget(bots: readonly Bot[], to: string): Bot | null
   return manager
 }
 
+// The host also refuses a manager whose saved line loops or names a missing bot, under the same two codes.
+const CLEARS_A_LINE =
+  'A saved line is cleared with --reports-to owner on the top-level bot of that line.'
+
 function refusal(code: string, bot: Bot, manager: Bot | null): string | null {
   const name = JSON.stringify(bot.name)
-  if (code === BOT_REPORTS_TO_UNKNOWN) {
-    return `${name} was not changed: the bot it would report to is no longer on this host. Run \`orca bot list\`.`
-  }
-  if (code !== BOT_REPORTS_TO_CYCLE || !manager) {
+  if (!manager || (code !== BOT_REPORTS_TO_UNKNOWN && code !== BOT_REPORTS_TO_CYCLE)) {
     return null
+  }
+  const under = JSON.stringify(manager.name)
+  if (code === BOT_REPORTS_TO_UNKNOWN) {
+    return `${name} was not changed: ${under} is no longer on this host, or the saved line above it names a bot that is not. Run \`orca bot list\`. ${CLEARS_A_LINE}`
   }
   return manager.id === bot.id
     ? `${name} was not changed: a bot cannot report to itself. Use --reports-to owner to clear it.`
-    : `${name} was not changed: ${JSON.stringify(manager.name)} already reports to ${name}, directly or through another bot, so this would make a loop.`
+    : `${name} was not changed: ${under} already reports to ${name}, directly or through another bot, or the saved line above ${under} loops, so this would save a loop. ${CLEARS_A_LINE}`
 }
 
 /** `bots.update` on a host that stores reporting lines; an older host's strict update would refuse the field. */

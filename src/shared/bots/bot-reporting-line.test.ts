@@ -42,34 +42,75 @@ function shape(nodes: BotReportingNode<ReportingBot>[]): string {
     .join(' ')
 }
 
+type Outcomes = { saved: number; refused: number; deleted: number; damagedManager: number }
+
+// A seeded run of saves and deletes. `damage` also stores lines no save would write, as a hand edit could.
+function run(steps: number, damage: boolean): Outcomes {
+  let state = 20261209
+  const pick = (count: number): number => {
+    state = (state * 1103515245 + 12345) % 2147483648
+    return Math.floor(state / 65536) % count
+  }
+  const reachesOwner = (bots: ReportingBot[], botId: string): boolean => {
+    try {
+      return managersAbove(bots, botId) >= 0
+    } catch {
+      return false
+    }
+  }
+  let bots: ReportingBot[] = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({ id }))
+  const outcomes = { saved: 0, refused: 0, deleted: 0, damagedManager: 0 }
+  for (let step = 0; step < steps; step += 1) {
+    const ids = bots.map((bot) => bot.id)
+    if (damage && pick(3) === 0) {
+      const reportsTo = ['gone', ...ids][pick(ids.length + 1)]
+      bots = saved(bots, [{ id: ids[pick(ids.length)], reportsTo }])
+    }
+    const whole = bots
+      .filter((bot) => reachesOwner(bots, bot.id) && managersAbove(bots, bot.id) <= 1)
+      .map((bot) => bot.id)
+    const botId = ids[pick(ids.length)]
+    let written: string[] = []
+    if (pick(8) === 0) {
+      const moved = planBotReportsAfterDelete(bots, botId)
+      bots = saved(bots, moved).filter((bot) => bot.id !== botId)
+      bots.push({ id: `new-${step}` })
+      written = moved.map((change) => change.id)
+      outcomes.deleted += 1
+    } else {
+      const managerId = [null, 'ghost', ...ids][pick(ids.length + 2)]
+      if (managerId && managerId !== botId && ids.includes(managerId)) {
+        outcomes.damagedManager += reachesOwner(bots, managerId) ? 0 : 1
+      }
+      const plan = planBotReportsTo(bots, botId, managerId)
+      if (plan.ok) {
+        const changes = [{ id: botId, reportsTo: plan.reportsTo }, ...plan.moved]
+        bots = saved(bots, changes)
+        written = changes.map((change) => change.id)
+        outcomes.saved += 1
+      } else {
+        outcomes.refused += 1
+      }
+    }
+    // Every bot the write saved, and every bot whose line was whole before it, is one step from the owner.
+    for (const id of new Set([...written, ...whole])) {
+      if (bots.some((bot) => bot.id === id)) {
+        expect(managersAbove(bots, id)).toBeLessThanOrEqual(1)
+      }
+    }
+  }
+  return outcomes
+}
+
 describe('bot reporting lines', () => {
   it('stay loop-free, one level deep and never dangling through any run of saves and deletes', () => {
-    let state = 20261209
-    const pick = (count: number): number => {
-      state = (state * 1103515245 + 12345) % 2147483648
-      return Math.floor(state / 65536) % count
-    }
-    let bots: ReportingBot[] = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({ id }))
-    const outcomes = { saved: 0, refused: 0, deleted: 0 }
-    for (let step = 0; step < 600; step += 1) {
-      const ids = bots.map((bot) => bot.id)
-      const botId = ids[pick(ids.length)]
-      if (pick(8) === 0) {
-        bots = saved(bots, planBotReportsAfterDelete(bots, botId)).filter((bot) => bot.id !== botId)
-        bots.push({ id: `new-${step}` })
-        outcomes.deleted += 1
-      } else {
-        const plan = planBotReportsTo(bots, botId, [null, 'ghost', ...ids][pick(ids.length + 2)])
-        if (plan.ok) {
-          bots = saved(bots, [{ id: botId, reportsTo: plan.reportsTo }, ...plan.moved])
-          outcomes.saved += 1
-        } else {
-          outcomes.refused += 1
-        }
-      }
-      expect(Math.max(...bots.map((bot) => managersAbove(bots, bot.id)))).toBeLessThanOrEqual(1)
-    }
+    const outcomes = run(600, false)
     expect(Math.min(outcomes.saved, outcomes.refused, outcomes.deleted)).toBeGreaterThan(20)
+    expect(outcomes.damagedManager).toBe(0)
+  })
+
+  it('never save a bot onto a line that loops or names a missing bot, whatever was stored before', () => {
+    expect(Math.min(...Object.values(run(1200, true)))).toBeGreaterThan(20)
   })
 
   it('files a new report under the top of its manager line, with its own reports, and refuses a loop', () => {
@@ -90,6 +131,32 @@ describe('bot reporting lines', () => {
       ok: false,
       code: 'bot_reports_to_unknown'
     })
+  })
+
+  it('refuses a manager on a damaged line, and repairs a damaged line when that bot is saved or deleted', () => {
+    const bots = [
+      { id: 'a', reportsTo: 'b' },
+      { id: 'b', reportsTo: 'a' },
+      { id: 'c' },
+      { id: 'orphan', reportsTo: 'gone' },
+      { id: 'under-orphan', reportsTo: 'orphan' }
+    ]
+    expect(planBotReportsTo(bots, 'c', 'a')).toEqual({ ok: false, code: 'bot_reports_to_cycle' })
+    for (const manager of ['orphan', 'under-orphan']) {
+      expect(planBotReportsTo(bots, 'c', manager)).toEqual({
+        ok: false,
+        code: 'bot_reports_to_unknown'
+      })
+    }
+    expect(planBotReportsTo(bots, 'orphan', 'c')).toEqual({
+      ok: true,
+      reportsTo: 'c',
+      moved: [{ id: 'under-orphan', reportsTo: 'c' }]
+    })
+    expect(planBotReportsAfterDelete(bots, 'a')).toEqual([{ id: 'b', reportsTo: undefined }])
+    expect(planBotReportsAfterDelete(bots, 'orphan')).toEqual([
+      { id: 'under-orphan', reportsTo: undefined }
+    ])
   })
 
   it('builds a finite tree from records no save would write', () => {

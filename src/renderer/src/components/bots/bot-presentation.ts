@@ -143,11 +143,14 @@ export function botErrorMessage(error: unknown): string {
   if (error instanceof Error && error.message === BOT_REPORTS_TO_CYCLE) {
     return translate(
       'bots.errors.reportsToCycle',
-      'That bot already reports to this one, so the change would make a loop.'
+      'That bot reports to this one, or the line above it loops, so the change would make a loop.'
     )
   }
   if (error instanceof Error && error.message === BOT_REPORTS_TO_UNKNOWN) {
-    return translate('bots.errors.reportsToUnknown', 'That bot is no longer on this computer.')
+    return translate(
+      'bots.errors.reportsToUnknown',
+      'That bot, or a bot above it in its line, is no longer on this computer.'
+    )
   }
   if (error instanceof Error && error.message === 'bot_folder_not_owned') {
     return translate('bots.errors.folderNotOwned', "Couldn't verify this bot's folder.")

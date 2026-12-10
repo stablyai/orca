@@ -1,5 +1,6 @@
 // Who each bot reports to on one host: `reportsTo` names another bot there, and none means its owner.
 // Writes keep the lines one level deep; reads show a stored cycle or unknown id as a top-level bot.
+// A write never files a bot under such a damaged line: it refuses, and the line is left as saved.
 
 /** Why a new manager is refused; also the `bots.update` error codes. */
 export const BOT_REPORTS_TO_CYCLE = 'bot_reports_to_cycle'
@@ -21,16 +22,32 @@ function byId<B extends ReportingBot>(bots: readonly B[]): Map<string, B> {
   return new Map(bots.map((bot) => [bot.id, bot]))
 }
 
-function chainFrom<B extends ReportingBot>(bots: ReadonlyMap<string, B>, botId: string): string[] {
-  const chain: string[] = []
+type BotReportsToRefusal = typeof BOT_REPORTS_TO_CYCLE | typeof BOT_REPORTS_TO_UNKNOWN
+
+/** The saved bots above `botId`, nearest first, and what stops that line short of the owner, if anything. */
+function lineFrom<B extends ReportingBot>(
+  bots: ReadonlyMap<string, B>,
+  botId: string
+): { above: string[]; damage: BotReportsToRefusal | null } {
+  const above: string[] = []
   const seen = new Set([botId])
   let next = bots.get(botId)?.reportsTo
-  while (next !== undefined && bots.has(next) && !seen.has(next)) {
-    chain.push(next)
+  while (next !== undefined) {
+    if (!bots.has(next)) {
+      return { above, damage: BOT_REPORTS_TO_UNKNOWN }
+    }
+    if (seen.has(next)) {
+      return { above, damage: BOT_REPORTS_TO_CYCLE }
+    }
+    above.push(next)
     seen.add(next)
     next = bots.get(next)?.reportsTo
   }
-  return chain
+  return { above, damage: null }
+}
+
+function chainFrom<B extends ReportingBot>(bots: ReadonlyMap<string, B>, botId: string): string[] {
+  return lineFrom(bots, botId).above
 }
 
 /** The bots above `botId`, nearest first. Ends at an unknown id or a repeat, so it always returns. */
@@ -98,34 +115,30 @@ export function planBotReportsTo(
   if (!known.has(managerId)) {
     return { ok: false, code: BOT_REPORTS_TO_UNKNOWN }
   }
-  const line = [managerId, ...chainFrom(known, managerId)]
-  if (line.includes(botId)) {
+  const line = lineFrom(known, managerId)
+  if (line.above.includes(botId)) {
     return { ok: false, code: BOT_REPORTS_TO_CYCLE }
   }
-  const top = line.at(-1) ?? managerId
+  // A read shows a line that loops or names a missing bot as top-level, but a bot saved under it would
+  // never reach the owner: refused. Saving the damaged bot's own line is what repairs it.
+  if (line.damage) {
+    return { ok: false, code: line.damage }
+  }
+  const top = line.above.at(-1) ?? managerId
   const moved = bots
     .filter((bot) => bot.id !== botId && chainFrom(known, bot.id).includes(botId))
     .map((bot) => ({ id: bot.id, reportsTo: top }))
   return { ok: true, reportsTo: top, moved }
 }
 
-/** A deleted bot's reports move up to its manager, or to the owner when that would loop. */
+/** A deleted bot's reports move up to the top of its line, or to the owner when that line is damaged. */
 export function planBotReportsAfterDelete(
   bots: readonly ReportingBot[],
   deletedId: string
 ): BotReportsToChange[] {
-  const remaining = byId(bots.filter((bot) => bot.id !== deletedId))
-  const above = bots.find((bot) => bot.id === deletedId)?.reportsTo
-  const manager = above !== undefined && remaining.has(above) ? above : undefined
-  return [...remaining.values()]
-    .filter((bot) => bot.reportsTo === deletedId)
-    .map((bot) => ({
-      id: bot.id,
-      reportsTo:
-        manager === undefined ||
-        manager === bot.id ||
-        chainFrom(remaining, manager).includes(bot.id)
-          ? undefined
-          : manager
-    }))
+  const line = lineFrom(byId(bots), deletedId)
+  const top = line.damage ? undefined : line.above.at(-1)
+  return bots
+    .filter((bot) => bot.id !== deletedId && bot.reportsTo === deletedId)
+    .map((bot) => ({ id: bot.id, reportsTo: top }))
 }
