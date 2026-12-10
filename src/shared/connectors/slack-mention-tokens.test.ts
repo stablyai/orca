@@ -1,11 +1,23 @@
 import { describe, expect, it } from 'vitest'
-import { showSlackMentionTokens, showSlackMentionTokensInHtml } from './slack-mention-tokens'
+import {
+  showSlackMentionTokens,
+  showSlackMentionTokensInHtml,
+  type SlackHtmlScan
+} from './slack-mention-tokens'
 
 const people = new Map([['U01ABC', 'Alice & <Co>']])
 const chip = (text: string): string => `<m>${text}</m>`
 const alice = '<m>@Alice &#38; &#60;Co&#62;</m>'
-const draw = (html: string): { html: string; open: string[] | null } =>
-  showSlackMentionTokensInHtml(html, people, chip)
+const draw = (html: string): { html: string; scan: SlackHtmlScan } => {
+  const scan: SlackHtmlScan = { code: [], unreadable: false }
+  return { html: showSlackMentionTokensInHtml(html, people, chip, scan), scan }
+}
+const readable = { code: [], unreadable: false }
+const unreadable = { code: [], unreadable: true }
+
+type Node = { type: string; value?: string; children?: Node[] }
+const drawTree = (tree: Node): void =>
+  showSlackMentionTokens(tree, people, (value) => ({ type: 'mention', value }), chip)
 
 describe('showSlackMentionTokensInHtml', () => {
   it('draws tokens in HTML text, the name escaped', () => {
@@ -17,24 +29,24 @@ describe('showSlackMentionTokensInHtml', () => {
   it('keeps tokens in attributes, comments and code as written', () => {
     const html =
       '<a title="<@U01ABC>" alt=\'<!here>\'>x</a><!-- <textarea> <@U01ABC> --><CODE><@U01ABC></code><pre/><!here></pre><@U01ABC>'
-    expect(draw(html)).toEqual({ html: html.replace(/<@U01ABC>$/, alice), open: [] })
+    expect(draw(html)).toEqual({ html: html.replace(/<@U01ABC>$/, alice), scan: readable })
   })
 
   it('stops at markup it cannot read or a closer that does not match', () => {
     expect(draw('<@U01ABC> <a b"c d="x>y <@U01ABC>">')).toEqual({
       html: `${alice} <a b"c d="x>y <@U01ABC>">`,
-      open: null
+      scan: unreadable
     })
-    expect(draw('<!DOCTYPE x> <@U01ABC>')).toEqual({ html: '<!DOCTYPE x> <@U01ABC>', open: null })
+    expect(draw('<!DOCTYPE x> <@U01ABC>').html).toBe('<!DOCTYPE x> <@U01ABC>')
     expect(draw('<pre></code><@U01ABC></pre>')).toEqual({
       html: '<pre></code><@U01ABC></pre>',
-      open: null
+      scan: { code: ['pre'], unreadable: true }
     })
   })
 
   it('leaves HTML that opens a raw-text element whole', () => {
     const html = '<div><@U01ABC><textarea><@U01ABC></textarea></div>'
-    expect(draw(html)).toEqual({ html, open: null })
+    expect(draw(html)).toEqual({ html, scan: unreadable })
   })
 
   it('copies a label holding an encoded bracket as written', () => {
@@ -43,29 +55,36 @@ describe('showSlackMentionTokensInHtml', () => {
     )
   })
 
-  it('reads an unterminated comment or tag name in linear time', () => {
+  it('stays linear on unterminated comments, long tag names and many open siblings', () => {
+    const siblings: Node = {
+      type: 'root',
+      children: Array.from({ length: 20_000 }, () => ({ type: 'html', value: '<code>' }))
+    }
     const started = performance.now()
     expect(draw(`<div><@U01ABC></div><!--${'<!-- <a> -'.repeat(200_000)}`).html).toMatch(
       /^<div><m>/
     )
     expect(draw(`<@U01ABC><div${'a'.repeat(200_000)}`).html).toMatch(/^<m>/)
+    drawTree(siblings)
     expect(performance.now() - started).toBeLessThan(500)
   })
 
-  it('carries code a sibling HTML node leaves open', () => {
-    const tree = {
+  it('carries open code through siblings and nested containers', () => {
+    const tree: Node = {
       type: 'root',
       children: [
         { type: 'html', value: '<pre>' },
         { type: 'html', value: '<div><@U01ABC></div>' },
+        { type: 'blockquote', children: [{ type: 'html', value: '<div><@U01ABC></div>' }] },
         { type: 'html', value: '</pre></pre><div><@U01ABC></div>' }
       ]
     }
-    showSlackMentionTokens(tree, people, (value) => ({ type: 'mention', value }), chip)
-    expect(tree.children.map((child) => child.value)).toEqual([
-      '<pre>',
-      '<div><@U01ABC></div>',
-      `</pre></pre><div>${alice}</div>`
+    drawTree(tree)
+    expect(tree.children).toEqual([
+      { type: 'html', value: '<pre>' },
+      { type: 'html', value: '<div><@U01ABC></div>' },
+      { type: 'blockquote', children: [{ type: 'html', value: '<div><@U01ABC></div>' }] },
+      { type: 'html', value: `</pre></pre><div>${alice}</div>` }
     ])
   })
 })

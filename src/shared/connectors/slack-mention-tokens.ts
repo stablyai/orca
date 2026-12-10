@@ -168,21 +168,24 @@ function escapeHtml(text: string): string {
   return text.replace(/[&<>"]/g, (char) => `&#${char.charCodeAt(0)};`)
 }
 
-/** Raw HTML with its tokens drawn, `mentionHtml` wrapping a mention's escaped text. Tokens in
- *  comments, tags and `<code>`/`<pre>` stay as written; from markup it can't read, or a closer that
- *  doesn't match, the rest stays as written, and HTML opening a raw-text element stays whole.
- *  `open` is the code elements the HTML starts inside; returns those it leaves open, null once
- *  unreadable. */
+/** Where a walk through raw HTML stands, in document order: the code elements open, or unreadable
+ *  from here on. */
+export type SlackHtmlScan = { code: string[]; unreadable: boolean }
+
+/** Raw HTML with its tokens drawn, `mentionHtml` wrapping a mention's escaped text, and `scan`
+ *  moved past it. Tokens in comments, tags and `<code>`/`<pre>` stay as written; from markup it
+ *  can't read, or a closer that doesn't match, the rest stays as written, and HTML opening a
+ *  raw-text element stays whole. */
 export function showSlackMentionTokensInHtml(
   html: string,
   people: SlackPeople,
   mentionHtml: (escapedText: string) => string,
-  open: readonly string[] | null = []
-): { html: string; open: string[] | null } {
-  if (open === null) {
-    return { html, open: null }
+  scan: SlackHtmlScan = { code: [], unreadable: false }
+): string {
+  if (scan.unreadable) {
+    return html
   }
-  const code = [...open]
+  const { code } = scan
   let drawn = ''
   let last = 0
   for (const match of html.matchAll(HTML_PIECE)) {
@@ -202,7 +205,8 @@ export function showSlackMentionTokensInHtml(
             : escapeHtml(segment.text)
       last = match.index + piece.length
     } else if (name !== undefined && !slash && RAW_TEXT_TAGS.has(name)) {
-      return { html, open: null }
+      scan.unreadable = true
+      return html
     } else if (name !== undefined && CODE_TAGS.has(name)) {
       // `/>` closes nothing on code or pre, as in HTML; a stray closer with none open does nothing.
       if (!slash) {
@@ -210,13 +214,15 @@ export function showSlackMentionTokensInHtml(
       } else if (code.at(-1) === name) {
         code.pop()
       } else if (code.length > 0) {
-        return { html: drawn + html.slice(last), open: null }
+        scan.unreadable = true
+        break
       }
     } else if (name === undefined && !piece.startsWith('<!--')) {
-      return { html: drawn + html.slice(last), open: null }
+      scan.unreadable = true
+      break
     }
   }
-  return { html: drawn + html.slice(last), open: code }
+  return drawn + html.slice(last)
 }
 
 /** Draws Slack's `<@U…>`-style tokens in parsed chat markdown as names. Runs on the parsed tree, so
@@ -228,11 +234,20 @@ export function showSlackMentionTokens(
   mention: (text: string) => MarkdownNode,
   mentionHtml?: (escapedText: string) => string
 ): void {
+  drawTokens(node, people, mention, mentionHtml, { code: [], unreadable: false })
+}
+
+// `scan` carries raw HTML's open code through every container, in document order.
+function drawTokens(
+  node: MarkdownNode,
+  people: SlackPeople,
+  mention: (text: string) => MarkdownNode,
+  mentionHtml: ((escapedText: string) => string) | undefined,
+  scan: SlackHtmlScan
+): void {
   if (!node.children) {
     return
   }
-  // Code a sibling HTML node left open, carried to the next one.
-  let open: string[] | null = []
   node.children = joinEmailMentions(node.children).flatMap((child) => {
     if (child.type === 'text' && child.value !== undefined) {
       return tokenNodes(child.value, people, mention)
@@ -244,13 +259,11 @@ export function showSlackMentionTokens(
         return BLOCK_PARENTS.has(node.type) ? [{ type: 'paragraph', children: nodes }] : nodes
       }
       if (mentionHtml) {
-        const drawn = showSlackMentionTokensInHtml(child.value, people, mentionHtml, open)
-        child.value = drawn.html
-        open = drawn.open
+        child.value = showSlackMentionTokensInHtml(child.value, people, mentionHtml, scan)
       }
       return [child]
     }
-    showSlackMentionTokens(child, people, mention, mentionHtml)
+    drawTokens(child, people, mention, mentionHtml, scan)
     return [child]
   })
 }
