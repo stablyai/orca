@@ -39,10 +39,13 @@ export function selectWslHostsConnect(
   return state.wslBridgeOffline ? isWslHostsSettingOn(state.settings) : selectWslHostsServing(state)
 }
 
-/** Available, and serving: the setting is on, or saved hosts keep serving with it off. */
+/**
+ * Available, and saved hosts connect: the setting is on, or (bridge still online) saved hosts keep
+ * serving with it off. Once the bridge is offline, off disables every Connect, as main refuses it.
+ */
 export function useWslHostsEnabled(): boolean {
-  const serving = useAppStore(selectWslHostsServing)
-  return serving && wslHostsAvailable()
+  const connects = useAppStore(selectWslHostsConnect)
+  return connects && wslHostsAvailable()
 }
 
 /** Available, and the user's WSL hosts setting is on. */

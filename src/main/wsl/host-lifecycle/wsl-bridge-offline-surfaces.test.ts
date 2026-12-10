@@ -46,6 +46,8 @@ const { RuntimeRepositorySettingsController } =
 const { gateFolderWorkspaceRemovalOnArchiveHook } =
   await import('../../workspaces/removal/folder-workspace-archive-hook')
 const { wslHostFocusRefused } = await import('./wsl-host-switch-off-gate')
+const { connectWslHostForUser } = await import('./wsl-host-user-connect')
+const { WSL_HOSTS_DISABLED_MESSAGE } = await import('./wsl-host-add-admission')
 const { noteWslBridgeOffline, resetWslBridgeOfflineForTests, setWslBridgeOfflineProjectRoots } =
   await import('./wsl-bridge-offline')
 const { WslBridgeOfflineError } = await import('../filesystem/wsl-unc-access-gate')
@@ -148,6 +150,26 @@ describe('the offline bridge around its chokepoint', () => {
     noteWslBridgeOffline(false)
     // Today (gate off): a host that reached Ready keeps reconnecting on focus.
     expect(wslHostFocusRefused(gate, record)).toBe(false)
+  })
+
+  it("with the switch off, main refuses even the user's own Connect", async () => {
+    const connect = vi.fn(async () => ({}))
+    const port = {
+      deps: { isEnabled: () => false, hasServerFiles: () => true, userDataPath: () => '/tmp' },
+      connector: { connect },
+      removing: new Set<string>(),
+      parked: new Set<string>()
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the user connect reads only these fields.
+    const userConnect = () => connectWslHostForUser(port as never, wslRecord as never, opts)
+    const wslRecord = { environmentId: 'wsl-1', distro: 'Ubuntu' }
+    const opts = { withdrawPendingRemoval: false }
+    await expect(userConnect()).rejects.toThrow(WSL_HOSTS_DISABLED_MESSAGE)
+    expect(connect).not.toHaveBeenCalled()
+    noteWslBridgeOffline(false)
+    // Today (gate off): the switch governs new work only, and Connect connects a saved host.
+    await expect(userConnect()).resolves.toBeUndefined()
+    expect(connect).toHaveBeenCalledWith('Ubuntu', {})
   })
 
   it("tells the window this run's answer through the host capability", () => {

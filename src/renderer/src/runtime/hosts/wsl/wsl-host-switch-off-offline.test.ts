@@ -3,12 +3,14 @@
 // (gate off) a saved host keeps serving with the switch off, so focusing its project connects it.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { renderHook } from '@testing-library/react'
 import { useAppStore } from '@/store'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { registerWslHostIpcBridge } from './wsl-host-ipc-bridge'
 import { selectWslHostEnvironmentUnavailableReason } from './wsl-host-availability'
+import { useWslHostsEnabled } from './use-wsl-hosts-enabled'
 
 const wslEnvironment: PublicKnownRuntimeEnvironment = {
   id: 'wsl-1',
@@ -72,6 +74,24 @@ describe('the WSL hosts switch off', () => {
   it('with the bridge offline: no host connects, and its projects read as turned off', () => {
     expect(focusMovedProject(true)).not.toHaveBeenCalled()
     expect(selectWslHostEnvironmentUnavailableReason(useAppStore.getState())).toBe('turned-off')
+  })
+})
+
+describe("Settings' Connect on a saved host", () => {
+  const connectOffered = (bridgeOffline: boolean): boolean => {
+    vi.stubGlobal('api', { ...window.api, runtimeEnvironments: { wslHosts: {} } })
+    useAppStore.setState({
+      settings: { ...getDefaultSettings('/home/test'), experimentalWslHosts: false },
+      runtimeEnvironments: [wslEnvironment],
+      wslBridgeOffline: bridgeOffline
+    })
+    return renderHook(() => useWslHostsEnabled()).result.current
+  }
+
+  it('stays offered with the switch off today, and is withdrawn once the bridge is offline', () => {
+    expect(connectOffered(false)).toBe(true)
+    // Main refuses it too; the row shows "turned off" and offers the switch instead.
+    expect(connectOffered(true)).toBe(false)
   })
 })
 
