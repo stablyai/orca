@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo } from 'react'
+import { memo, useCallback, useMemo, type ReactElement } from 'react'
 import { FlatList, Text, View } from 'react-native'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -17,18 +17,28 @@ function MobileNativeChatSubagentSheetRow({
 }
 
 const MemoSubagentSheetRow = memo(MobileNativeChatSubagentSheetRow)
-type SheetRowItem = { props: MobileNativeChatRowProps; fontScale: number }
+
+/** Older-history control shared with the main chat; `onLoadEarlier` is undefined unless a page may be requested now. */
+export type MobileNativeChatSubagentSheetHistory = {
+  header: ReactElement | null
+  onLoadEarlier?: () => void
+}
+
+// Newest row sits at offset 0, so the sheet opens on the tail and prepended history never shifts it.
+const KEEP_TAIL_WHEN_NEAR = { minIndexForVisible: 0, autoscrollToTopThreshold: 80 }
 
 export function MobileNativeChatSubagentSheetList({
   rows,
   fontScale,
   available,
-  onOpen
+  onOpen,
+  history
 }: {
   rows: readonly MobileNativeChatRowProps[]
   fontScale: number
   available: ReadonlySet<string>
   onOpen: (agentId: string | null) => void
+  history?: MobileNativeChatSubagentSheetHistory
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -36,30 +46,36 @@ export function MobileNativeChatSubagentSheetList({
     () => ({ open: (agentId: string) => onOpen(agentId), available }),
     [available, onOpen]
   )
+  const newestFirst = useMemo(() => rows.toReversed(), [rows])
   const renderItem = useCallback(
-    ({ item }: { item: SheetRowItem }) => (
-      <MemoSubagentSheetRow item={item.props} fontScale={fontScale} />
+    ({ item }: { item: MobileNativeChatRowProps }) => (
+      <MemoSubagentSheetRow item={item} fontScale={fontScale} />
     ),
     [fontScale]
   )
-  const keyExtractor = useCallback((item: SheetRowItem) => item.props.rowKey, [])
-  if (rows.length === 0) {
-    return (
-      <View style={styles.empty}>
-        <Text style={styles.emptyText}>{t('chat.subagentGroup.noSteps', 'No steps yet')}</Text>
-      </View>
-    )
-  }
+  const keyExtractor = useCallback((item: MobileNativeChatRowProps) => item.rowKey, [])
+  const empty = (
+    <View style={styles.empty}>
+      <Text style={styles.emptyText}>{t('chat.subagentGroup.noSteps', 'No steps yet')}</Text>
+    </View>
+  )
   return (
     <MobileNativeChatOpenSubagentContext.Provider value={openSubagent}>
       <FlatList
         testID="subagent-sheet-list"
-        data={rows.map((props) => ({ props, fontScale }))}
+        inverted
+        data={newestFirst}
+        extraData={fontScale}
         renderItem={renderItem}
         keyExtractor={keyExtractor}
         contentContainerStyle={styles.listContent}
         initialNumToRender={20}
         windowSize={7}
+        maintainVisibleContentPosition={KEEP_TAIL_WHEN_NEAR}
+        ListFooterComponent={history?.header ?? undefined}
+        ListEmptyComponent={history?.header ? undefined : empty}
+        onEndReached={history?.onLoadEarlier}
+        onEndReachedThreshold={1}
       />
     </MobileNativeChatOpenSubagentContext.Provider>
   )
