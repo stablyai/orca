@@ -107,12 +107,12 @@ export function NativeChatUploadPendingDisc({
     <span
       aria-hidden
       className={cn(
-        'pointer-events-none flex items-center justify-center',
+        'pointer-events-none flex items-center justify-center text-foreground',
         THUMBNAIL_DISC,
         className
       )}
     >
-      <LoadingSpinner className="size-4 text-foreground" />
+      <LoadingSpinner className="size-4" />
     </span>
   )
 }
