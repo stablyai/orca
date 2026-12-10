@@ -15,6 +15,7 @@ import { NativeChatSessionHistoryScopeContext } from './native-chat-session-hist
 import { NativeChatLinkProviders } from './links/actions/NativeChatLinkProviders'
 import type { NativeChatSurfaceState } from './use-native-chat-surface'
 import { NativeChatModPaneLayout } from './mod-panes/NativeChatModPanePanel'
+import { NativeChatVideoNotesHost } from './media/notes/video/NativeChatVideoNotesHost'
 
 /** Every chat screen's root: the surface's handlers, appearance, context menu, link popover, and
  *  the link handler its rows read, and the Session History its composer's `/resume` opens. */
@@ -55,7 +56,8 @@ export function NativeChatSurface({
       {...rootProps}
       className={cn(
         NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
-        'flex h-full min-h-0 w-full flex-col focus:outline-none',
+        // Static: focus:outline-none toggles a variable on this ::selection owner, restyling the whole transcript.
+        'flex h-full min-h-0 w-full flex-col outline-none',
         className
       )}
       style={appearance}
@@ -77,6 +79,7 @@ export function NativeChatSurface({
 
       {menu}
       <LinkActionPopover request={linkActionRequest} onClose={closeLinkActions} />
+      <NativeChatVideoNotesHost root={rootRef} />
     </div>
   )
 }

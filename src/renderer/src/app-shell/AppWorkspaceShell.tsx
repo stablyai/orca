@@ -5,6 +5,7 @@ import { useAppStore } from '@/store/index'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 import { useBotShareReceiveRequest } from '@/components/bots/sharing/bot-share-receive-open'
 import { useHandToBotRequest } from '@/components/bots/hand-to-bot/hand-to-bot-open'
+import { DiscordSetupMount } from '@/components/bots/discord/DiscordSetupMount'
 import { SlackSetupMount } from '@/components/bots/slack/SlackSetupMount'
 import { pendingCreationOpensNativeChat } from '@/lib/workspace/creation/pending-worktree-creation'
 import { showsFloatingRightSidebarToggle } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
@@ -156,6 +157,7 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
       <BotTemplatesMount />
       <HandToBotMount />
       <SlackSetupMount />
+      <DiscordSetupMount />
       <Suspense fallback={null}>
         <GitHubInstallMount />
       </Suspense>
@@ -194,11 +196,14 @@ export function AppWorkspaceShell(props: {
     [setOpenWithFocus]
   )
 
-  // Without a left rail or open sidebar, inset the card's left edge so its rounded corners stay framed.
+  // Without a docked left rail or open sidebar, inset the card's left edge so its rounded corners stay framed.
   const insetCardLeft =
-    !layout.appRailVisible &&
+    layout.appRailWidth === 0 &&
     !(layout.showSidebar && layout.sidebarOpen) &&
     layout.activeView !== 'settings'
+  // With a docked rail and collapsed sidebar, keep the top 36px on the frame so traffic lights and left controls
+  // never cross the card edge; the rounded card starts cleanly below the header row.
+  const cardBelowHeader = layout.appRailWidth > 0 && layout.leftTitlebarChromeLayout.isFloating
   // Keep the workspace panel flush against the open right sidebar's 1px seam instead of separating them.
   const connectedToRightSidebar = layout.showRightSidebarControls && layout.rightSidebarOpen
 
@@ -261,6 +266,7 @@ export function AppWorkspaceShell(props: {
               className="flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden"
               data-workspace-shell-content=""
               data-shell-card-inset-left={insetCardLeft ? '' : undefined}
+              data-shell-card-below-header={cardBelowHeader ? '' : undefined}
               data-shell-card-right-connected={connectedToRightSidebar ? '' : undefined}
               data-shell-card-settings={layout.activeView === 'settings' ? '' : undefined}
             >

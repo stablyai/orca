@@ -8,6 +8,7 @@ import {
   SESSION_SCANNER_WORKER_ENTRY_NAMES,
   UNPACKED_CHUNK_PREFIX,
   UNPACKED_MAIN_ENTRY_NAMES,
+  WATCHDOG_WORKER_ENTRY_NAMES,
   ZOD_FREE_WORKER_ENTRY_NAMES,
   ZOD_ISOLATED_WORKER_ENTRY_NAMES,
   ZOD_LIGHT_WORKER_ENTRY_NAMES
@@ -66,10 +67,12 @@ function assertGuardedEntryNamesAreInputs(input: NormalizedInputOptions['input']
   const missing = [
     ...UNPACKED_MAIN_ENTRY_NAMES,
     ...LIGHTWEIGHT_WORKER_ENTRY_NAMES,
+    ...WATCHDOG_WORKER_ENTRY_NAMES,
     ...SESSION_SCANNER_WORKER_ENTRY_NAMES,
     ...ZOD_FREE_WORKER_ENTRY_NAMES,
     ...ZOD_LIGHT_WORKER_ENTRY_NAMES,
-    ...ZOD_ISOLATED_WORKER_ENTRY_NAMES
+    ...ZOD_ISOLATED_WORKER_ENTRY_NAMES,
+    ...Object.keys(PACKED_WORKER_CLOSURE_BUDGETS)
   ].filter((name) => !inputNames.has(name))
   if (missing.length > 0) {
     throw new Error(
@@ -96,6 +99,12 @@ const LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS: Readonly<
   'warp-theme-parser-worker': 256 * 1024
 }
 
+const WATCHDOG_WORKER_CLOSURE_BUDGETS: Readonly<
+  Record<(typeof WATCHDOG_WORKER_ENTRY_NAMES)[number], number>
+> = {
+  'main-thread-hang-watchdog-entry': 96 * 1024
+}
+
 const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
   Record<
     | (typeof SESSION_SCANNER_WORKER_ENTRY_NAMES)[number]
@@ -107,13 +116,15 @@ const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
   'session-search-worker-entry': 1024 * 1024,
   'agent-identity-worker-entry': 1024 * 1024,
   'orchestration-reader-entry': 1024 * 1024,
-  'main-thread-hang-watchdog-entry': 1024 * 1024,
   'worktree-catalog-worker-entry': 1024 * 1024,
-  'profile-state-writer-worker-entry': 1024 * 1024,
+  // Carries the shared packed-worker-zodfree bucket, which grew ~15 KB with the GitHub cache writer
+  // (#60825: 2.86 s of sync SQLite off main); splitting that bucket per consumer is the real lever.
+  'profile-state-writer-worker-entry': 1040 * 1024,
   'codex-project-trust-worker-entry': 1024 * 1024,
   'codex-history-disk-usage-worker-entry': 1024 * 1024,
   'codex-rollout-history-references-worker-entry': 1024 * 1024,
   'computer-sidecar': 1024 * 1024,
+  'github-cache-writer-worker-entry': 1024 * 1024,
   'parcel-watcher-process-entry': 1024 * 1024,
   'wsl-transcript-fs-process-entry': 1024 * 1024,
   'stt-worker': 1024 * 1024
@@ -133,6 +144,14 @@ const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<
   'journal-sql-worker-entry': 2850 * 1024,
   'journal-sql-reader-entry': 2850 * 1024,
   'orca-profiles/profile-index-store': 3000 * 1024
+}
+
+const PACKED_WORKER_CLOSURE_BUDGETS: Readonly<Record<string, number>> = {
+  'backend-entry': 3.5 * 1024 * 1024,
+  'usage-scan-worker-entry': 5 * 1024 * 1024,
+  'codex-account-copies-worker-entry': 5 * 1024 * 1024,
+  'claude-conversation-fork-worker-entry': 5 * 1024 * 1024,
+  'claude-profile-setup-worker-entry': 5 * 1024 * 1024
 }
 
 /**
@@ -238,6 +257,8 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
 
       // Isolated Zod-free workers must stay Zod-free to avoid ~12-20 MB V8/RSS bloat per isolate.
       for (const scannerEntryName of [
+        ...LIGHTWEIGHT_WORKER_ENTRY_NAMES,
+        ...WATCHDOG_WORKER_ENTRY_NAMES,
         ...SESSION_SCANNER_WORKER_ENTRY_NAMES,
         ...ZOD_FREE_WORKER_ENTRY_NAMES
       ]) {
@@ -261,8 +282,10 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
       if (options.minify !== 'dce-only') {
         for (const [workerName, budgetBytes] of [
           ...Object.entries(LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS),
+          ...Object.entries(WATCHDOG_WORKER_CLOSURE_BUDGETS),
           ...Object.entries(SESSION_SCANNER_CLOSURE_BUDGETS),
-          ...Object.entries(ZOD_ISOLATED_CLOSURE_BUDGETS)
+          ...Object.entries(ZOD_ISOLATED_CLOSURE_BUDGETS),
+          ...Object.entries(PACKED_WORKER_CLOSURE_BUDGETS)
         ]) {
           const workerEntry = entryByName.get(workerName)
           if (!workerEntry) {
