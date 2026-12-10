@@ -42,14 +42,17 @@ export function waitsForPopupOpener(
   observed: ObservedBrowserGuestGesture | null,
   options?: { allowViewerPopup?: boolean }
 ): boolean {
+  if (!isNewBrowserTabPopupIntent(details) || normalizeBrowserPopupUrl(details.url) === null) {
+    return false
+  }
   const canPresentPopup =
     observed?.fromThisDesktop === true || (options?.allowViewerPopup === true && observed !== null)
-  return (
-    canPresentPopup &&
-    (details.disposition === 'foreground-tab' || details.disposition === 'new-window') &&
-    isNewBrowserTabPopupIntent(details) &&
-    normalizeBrowserPopupUrl(details.url) !== null
-  )
+  if (details.disposition === 'foreground-tab') {
+    return canPresentPopup
+  }
+  // Featureless new-window opens resolve their opener through the created child. Unobserved scripted
+  // opens must wait for that check too, or scripts that need window.opener lose it to a URL-only tab.
+  return details.disposition === 'new-window' && (canPresentPopup || observed === null)
 }
 
 // Reopening by URL drops the opener and POST body. Featureless new-window opens (e.g. Shift+Click or

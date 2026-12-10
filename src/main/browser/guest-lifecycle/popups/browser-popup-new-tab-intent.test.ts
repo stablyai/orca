@@ -62,6 +62,12 @@ describe('waitsForPopupOpener and isNewBrowserTabPopupIntent', () => {
     expect(
       waitsForPopupOpener({ ...video, ...request() }, { ...desktopGesture, fromThisDesktop: false })
     ).toBe(false)
+    // Unobserved scripted opens still resolve the child opener before any tab conversion;
+    // foreground-tab unobserved opens keep their existing immediate conversion.
+    expect(waitsForPopupOpener({ ...video, ...request() }, null)).toBe(true)
+    expect(
+      waitsForPopupOpener({ ...video, ...request({ disposition: 'foreground-tab' }) }, null)
+    ).toBe(false)
   })
 
   it('keeps OAuth and blank popups attached to their opener', () => {
