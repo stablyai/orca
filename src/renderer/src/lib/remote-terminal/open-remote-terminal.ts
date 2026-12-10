@@ -2,7 +2,12 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { translate } from '@/i18n/i18n'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
+import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { createWebRuntimeSessionTerminalOnHost } from '@/runtime/hosted-terminals/creation/web-runtime-terminal-creation'
 import {
@@ -10,24 +15,38 @@ import {
   toRuntimeExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 
-type RemoteTerminalState = Pick<AppState, 'repos' | 'worktreesByRepo'>
+type RemoteTerminalState = Pick<
+  AppState,
+  'repos' | 'worktreesByRepo' | 'folderWorkspaces' | 'lastVisitedAtByWorktreeId'
+>
 
-/** The server's most recently used workspace, where its new terminal opens. */
+/** The server's most recently used workspace (Git worktree or folder), where its new terminal opens. */
 export function pickRemoteTerminalWorkspace(
   state: RemoteTerminalState,
   environmentId: string
 ): string | null {
   const hostId = toRuntimeExecutionHostId(environmentId)
-  let best: { id: string; lastActivityAt: number } | null = null
+  const candidates: { id: string; lastActivityAt?: number }[] = []
   for (const repo of state.repos) {
-    if (getRepoExecutionHostId(repo) !== hostId) {
-      continue
+    if (getRepoExecutionHostId(repo) === hostId) {
+      const worktrees = selectWorktreesByRepo(state)[repo.id] ?? []
+      candidates.push(...worktrees.filter((worktree) => !worktree.isArchived))
     }
-    for (const worktree of selectWorktreesByRepo(state)[repo.id] ?? []) {
-      const lastActivityAt = worktree.lastActivityAt ?? 0
-      if (!worktree.isArchived && (!best || lastActivityAt > best.lastActivityAt)) {
-        best = { id: worktree.id, lastActivityAt }
-      }
+  }
+  for (const folder of selectFolderWorkspaces(state) ?? []) {
+    if (!folder.isArchived && folder.executionHostId === hostId) {
+      candidates.push({ id: folderWorkspaceKey(folder.id), lastActivityAt: folder.lastActivityAt })
+    }
+  }
+  // A visit in this session beats the persisted activity time, which a visit doesn't move.
+  let best: { id: string; usedAt: number } | null = null
+  for (const { id, lastActivityAt } of candidates) {
+    const usedAt =
+      getWorktreeVisitTimestamp(state.lastVisitedAtByWorktreeId, { id, hostId }) ??
+      lastActivityAt ??
+      0
+    if (!best || usedAt > best.usedAt) {
+      best = { id, usedAt }
     }
   }
   return best?.id ?? null

@@ -13,6 +13,7 @@ import {
 import { shouldMinimizeFloatingWorkspacePanelOnCloseShortcut } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
 import { selectedExplorerFolderIncludeGlob } from '../../components/right-sidebar/file-explorer/content-search/file-search-include-pattern'
+import { runRemoteTerminalDoubleTap } from './use-remote-terminal-shortcuts'
 import { useRunnablePluginCommands } from '@/lib/plugins/commands/plugin-command-board-alias'
 import { useAppStore } from '../../store/index'
 import { keybindingMatchesAction } from '../../../../shared/keybindings/matching'
@@ -205,6 +206,10 @@ export function useGlobalKeybindings(args: {
         )
       const matchAppShortcut = (actionId: KeybindingActionId): boolean =>
         matchShortcut(actionId) && !targetYields(actionId)
+
+      if (runRemoteTerminalDoubleTap(input, keybindings)) {
+        return
+      }
 
       // Reviewed plugin chords beat built-in defaults; in a terminal they follow the terminal shortcut policy like built-ins.
       if (!targetYields()) {
