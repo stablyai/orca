@@ -86,10 +86,33 @@ afterEach(() => {
   }
 })
 
-it('reports incomplete CLI diagnostics after a boot timeout, then accounts for the retained local PTY', async () => {
+it('reports incomplete CLI diagnostics before and after a boot timeout, then accounts for the retained local PTY', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   const output = vi.spyOn(console, 'log').mockImplementation(() => {})
+  const collect = () => collectMemorySnapshot(store)
+  const seam = { runtime: { getMemorySnapshot: collect }, caller: { kind: 'local-cli' as const } }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this RPC only reads the snapshot accessor and the transport-stamped caller.
+  const ctx = seam as unknown as RpcContext
+  const call = async () => ({
+    ok: true as const,
+    id: 'sample',
+    _meta: { runtimeId: 'sample' },
+    result: await DIAGNOSTICS_METHODS[0].handler(undefined, ctx)
+  })
+  const cli = DIAGNOSTICS_HANDLERS['diagnostics memory']
+  const invoke = (json: boolean) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the real CLI handler reads only call() and json.
+    return cli({ client: { call }, json } as unknown as Parameters<typeof cli>[0])
+  }
+
+  // The desktop can serve diagnostics before the provider's startup hook begins hydration.
+  await invoke(true)
+  const beforeBoot = cliSnapshot.parse(JSON.parse(output.mock.lastCall?.[0] ?? ''))
+  expect(beforeBoot.result.terminalRegistryIncomplete).toBe(true)
+  expect(inventory.listSessions).not.toHaveBeenCalled()
+  expect(inventory.listConnectedSessions).not.toHaveBeenCalled()
+
   let finishBoot!: (sessions: SessionInfo[]) => void
   inventory.listSessions.mockImplementationOnce(
     () =>
@@ -109,22 +132,6 @@ it('reports incomplete CLI diagnostics after a boot timeout, then accounts for t
         finishRecovery = resolve
       })
   )
-  const collect = () => collectMemorySnapshot(store)
-  const seam = { runtime: { getMemorySnapshot: collect }, caller: { kind: 'local-cli' as const } }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this RPC only reads the snapshot accessor and the transport-stamped caller.
-  const ctx = seam as unknown as RpcContext
-  const call = async () => ({
-    ok: true as const,
-    id: 'sample',
-    _meta: { runtimeId: 'sample' },
-    result: await DIAGNOSTICS_METHODS[0].handler(undefined, ctx)
-  })
-  const cli = DIAGNOSTICS_HANDLERS['diagnostics memory']
-  const invoke = (json: boolean) => {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the real CLI handler reads only call() and json.
-    return cli({ client: { call }, json } as unknown as Parameters<typeof cli>[0])
-  }
-
   const paired = await DIAGNOSTICS_METHODS[0].handler(undefined, {
     ...ctx,
     caller: { kind: 'paired-device', deviceId: 'fixture-phone' }

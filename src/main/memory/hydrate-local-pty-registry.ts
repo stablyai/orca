@@ -61,12 +61,12 @@ export function hydrateLocalPtyRegistryAtBoot(store: HydrationStore): Promise<vo
   return startLocalPtyRegistryHydration(store, 'boot')
 }
 
-/** Only called by local diagnostics. Report partial coverage without waiting for the retry. */
+/** Local diagnostics reports partial coverage even before the startup hook provides a store. */
 export function recoverIncompleteLocalPtyRegistry(): boolean {
-  if (!bootStore || hasHydrated) {
+  if (hasHydrated) {
     return false
   }
-  if (!hydrationInFlight && performance.now() >= recoverAfter) {
+  if (bootStore && !hydrationInFlight && performance.now() >= recoverAfter) {
     void startLocalPtyRegistryHydration(bootStore, 'recovery')
   }
   return true
