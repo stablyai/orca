@@ -1,0 +1,99 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import {
+  closeTestStores,
+  createStore,
+  readPersistedState,
+  testState
+} from '../persistence/persistence-test-harness'
+import type { Store } from '../persistence/loading-store/store'
+import { RuntimeProjectGroupController } from '../runtime/repositories/runtime-project-group-controller'
+import { BotController } from './bot-controller'
+import { botsRootFolder, localBotHomeFilesystem } from './bot-home'
+
+const osHome = vi.hoisted(() => ({ dir: '' }))
+vi.mock('node:os', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  homedir: () => osHome.dir
+}))
+vi.mock('electron', () => ({ app: { getPath: () => testState.dir } }))
+vi.mock('../ssh/config/ssh-config-parser', () => ({
+  loadUserSshConfig: vi.fn(() => []),
+  sshConfigHostsToTargets: vi.fn(() => [])
+}))
+vi.mock('../telemetry/client', () => ({ track: vi.fn() }))
+
+let store: Store
+let bots: BotController
+
+beforeEach(() => {
+  testState.dir = mkdtempSync(join(tmpdir(), 'orca-bots-profile-'))
+  osHome.dir = mkdtempSync(join(tmpdir(), 'orca-bots-home-'))
+  store = createStore()
+  const projectGroups = new RuntimeProjectGroupController({
+    getStore: () => store,
+    resolveRepo: vi.fn(),
+    notifyReposChanged: vi.fn(),
+    resolveFolderConnectionId: () => null,
+    teardownFolderWorkspacePtys: vi.fn(async () => undefined),
+    acquireFileWatcherRemoval: vi.fn(async () => ({ finish: async () => undefined })),
+    cleanupRemovedFolderWorkspaceState: vi.fn(),
+    emitWorktreeLifecycle: vi.fn()
+  })
+  bots = new BotController({
+    getStore: () => store,
+    notifyBotsWritten: vi.fn(),
+    createFolderWorkspace: async (input) =>
+      (await projectGroups.createFolderWorkspace(input)).folderWorkspace,
+    deleteFolderWorkspace: vi.fn(async () => undefined),
+    deleteBotAutomations: vi.fn(async () => undefined),
+    leaveBotGroups: vi.fn(async () => {}),
+    botsRoot: () => botsRootFolder(),
+    slackIconsRoot: () => join(testState.dir, 'bot-slack-icons'),
+    filesystem: localBotHomeFilesystem,
+    forgetBot: vi.fn()
+  })
+})
+
+afterEach(async () => {
+  await closeTestStores()
+  rmSync(testState.dir, { recursive: true, force: true })
+  rmSync(osHome.dir, { recursive: true, force: true })
+})
+
+/** Each bot's stored `reportsTo`, read from the profile on disk and not through the roster, which
+ *  hides a dangling id. The id is shown as the saved bot it names; one that names none shows as itself. */
+function savedReportingLines(): Record<string, string | null> {
+  const saved = readPersistedState().bots ?? []
+  const names = new Map(saved.map((bot) => [bot.id, bot.name]))
+  return Object.fromEntries(
+    saved.map((bot) => [
+      bot.name,
+      bot.reportsTo === undefined ? null : (names.get(bot.reportsTo) ?? bot.reportsTo)
+    ])
+  )
+}
+
+it('saves a move with its reports, and leaves no saved bot reporting to a deleted one', async () => {
+  const chief = await bots.create({ name: 'Chief' })
+  const lead = await bots.create({ name: 'Lead' })
+  const reviewer = await bots.create({ name: 'Reviewer' })
+  const tester = await bots.create({ name: 'Tester' })
+  await bots.update(reviewer.id, { reportsTo: lead.id })
+  await bots.update(tester.id, { reportsTo: lead.id })
+
+  await bots.update(lead.id, { reportsTo: chief.id })
+  await store.flushPendingOrThrowAsync()
+  expect(savedReportingLines()).toEqual({
+    Chief: null,
+    Lead: 'Chief',
+    Reviewer: 'Chief',
+    Tester: 'Chief'
+  })
+
+  // No flush here: the delete's own write must carry its reports with it.
+  await bots.delete({ botId: chief.id, deleteFolder: true })
+  expect(savedReportingLines()).toEqual({ Lead: null, Reviewer: null, Tester: null })
+})
