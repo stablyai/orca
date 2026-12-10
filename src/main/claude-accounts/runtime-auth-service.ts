@@ -32,6 +32,7 @@ export class ClaudeRuntimeAuthService {
   private pendingProfileDiscovery = false
   private readonly refreshingProfileSettings = new Map<string, Promise<void>>()
   private readonly removingProfileAccounts = new Set<string>()
+  private profileDiscoveryGeneration = 0
   private mutationQueue: Promise<unknown> = Promise.resolve()
 
   constructor(
@@ -141,6 +142,7 @@ export class ClaudeRuntimeAuthService {
   ): Promise<void> {
     const wsl = this.wslRouteFor(target)
     if (!wsl) {
+      this.profileDiscoveryGeneration += 1
       this.removingProfileAccounts.add(accountId)
       try {
         await this.refreshingProfileSettings.get(accountId)?.catch(() => {})
@@ -212,15 +214,27 @@ export class ClaudeRuntimeAuthService {
       if (isDefinitiveAbsence(error)) {
         return
       }
+      this.pendingProfileDiscovery = true
       throw error
     }
+    const discoveryGeneration = this.profileDiscoveryGeneration
+    const removingAtDiscovery = new Set(this.removingProfileAccounts)
     const discovery =
       accountIds === undefined
         ? await listClaudeProfileHomesWithCompletenessAsync(this.dataRoot)
         : null
+    if (discoveryGeneration !== this.profileDiscoveryGeneration) {
+      this.pendingProfileDiscovery = true
+      throw new Error('Claude profile discovery changed during refresh')
+    }
     this.pendingProfileDiscovery = discovery !== null && !discovery.complete
     const ids = discovery
-      ? discovery.homes.map((home) => basename(dirname(home)))
+      ? discovery.homes
+          .map((home) => basename(dirname(home)))
+          .filter(
+            (accountId) =>
+              !removingAtDiscovery.has(accountId) && !this.removingProfileAccounts.has(accountId)
+          )
       : [...(accountIds ?? [])]
     let failed = false
     await Promise.all(ids.map((accountId) => this.refreshProfileSetting(accountId)))
