@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { readFile, unlink } from 'node:fs/promises'
 import { uptime } from 'node:os'
 import { durableWriteTempPath, writeFileDurableSync } from '../../filesystem/durable-file-write'
+import { currentSystemBootId } from '../../system/system-boot'
 import type { AutomaticWorkMode } from '../../../shared/terminal/pty/admission/spawn-admission-contract'
 import {
   decideStartupAutomaticWorkMode,
@@ -18,16 +19,11 @@ export function automaticWorkMarkerPathFor(pidRecordPath: string): string {
 }
 
 export function readBootIdentity(now: number = Date.now()): BootIdentity {
-  let bootId: string | null = null
-  if (process.platform === 'linux') {
-    try {
-      bootId = readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim() || null
-    } catch {
-      bootId = null
-    }
+  // Windows Fast Startup preserves uptime (and may keep the boot count) across shutdowns, so neither can safely pause restores.
+  if (process.platform === 'win32') {
+    return { bootTimeMs: null, bootId: null }
   }
-  // Windows Fast Startup preserves uptime across shutdowns, so boot time cannot safely pause restores.
-  return { bootTimeMs: process.platform === 'win32' ? null : now - uptime() * 1000, bootId }
+  return { bootTimeMs: now - uptime() * 1000, bootId: currentSystemBootId() }
 }
 
 function readPreviousMarker(path: string): AutomaticWorkRunMarkerFile | null {
