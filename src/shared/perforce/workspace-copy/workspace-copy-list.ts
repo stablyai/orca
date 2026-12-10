@@ -1,4 +1,4 @@
-import { readdir } from 'node:fs/promises'
+import { access, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { P4Record } from '../p4-tagged-output'
 import type { WorkspaceCopyHost } from './workspace-copy-host'
@@ -13,10 +13,27 @@ import {
 import { isSourceLocked } from './workspace-copy-lock'
 import { listClientsWithPrefix } from './workspace-copy-p4'
 import { REMOVING_PREFIX } from './workspace-copy-remove'
-import { normalizePath, pathExists, resolveCopySource } from './workspace-copy-source'
+import { normalizePath, resolveCopySource } from './workspace-copy-source'
 import type { WorkspaceCopyListEntry, WorkspaceCopyListResult } from './workspace-copy-types'
 
 const sweeping = new Set<string>()
+
+// Why: only a missing path proves a copy gone; a refused or failing read leaves it unconfirmed.
+const ABSENT_CODES = new Set(['ENOENT', 'ENOTDIR'])
+
+function isAbsence(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && ABSENT_CODES.has(String(error.code))
+}
+
+/** True or false when the folder is known to exist or not; null when it could not be read. */
+async function folderPresence(path: string): Promise<boolean | null> {
+  try {
+    await access(path)
+    return true
+  } catch (error) {
+    return isAbsence(error) ? false : null
+  }
+}
 
 /** Folders a removal moved aside but could not finish deleting (the app quit, a file was held). */
 function sweepLeftovers(host: WorkspaceCopyHost, copiesDir: string, entries: string[]): void {
@@ -44,7 +61,11 @@ export async function listWorkspaceCopies(
 ): Promise<WorkspaceCopyListResult> {
   const source = await resolveCopySource(host, dir)
   const copiesDir = copiesDirFor(source.root)
-  const dirEntries = await readdir(copiesDir).catch((): string[] => [])
+  let foldersRead = true
+  const dirEntries = await readdir(copiesDir).catch((error: unknown): string[] => {
+    foldersRead &&= isAbsence(error)
+    return []
+  })
   // Why not during a removal: the folder it moved aside is its way back if Perforce cleanup fails.
   if (!isSourceLocked(source.root)) {
     sweepLeftovers(host, copiesDir, dirEntries)
@@ -80,13 +101,15 @@ export async function listWorkspaceCopies(
     const marker = await readMarker(expected.markerPath)
     const record = clients.get(key)
     const copyRoot = record?.Root ? normalizePath(record.Root) : expected.copyRoot
+    const present = await folderPresence(copyRoot)
+    foldersRead &&= present !== null
     copies.push({
       name,
       client: expected.client,
       copyRoot,
       stream: record?.Stream || markerString(marker, 'stream'),
       mode: markerMode(marker),
-      folderExists: await pathExists(copyRoot),
+      folderExists: present !== false,
       clientExists: record !== undefined,
       markerExists: marker !== null,
       created: markerString(marker, 'created'),
@@ -99,6 +122,7 @@ export async function listWorkspaceCopies(
     copiesDir,
     copies,
     serverChecked,
-    ...(serverError ? { serverError } : {})
+    ...(serverError ? { serverError } : {}),
+    ...(foldersRead ? {} : { foldersRead })
   }
 }

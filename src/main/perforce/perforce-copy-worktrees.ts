@@ -74,7 +74,8 @@ function isUsableCopy(copy: WorkspaceCopyListEntry, listing: WorkspaceCopyListRe
 /**
  * Makes the sidebar match the copies on disk: adopts copies made outside Orca in the same layout
  * and forgets ones whose folder is gone. A folder whose client the server no longer has stays out of
- * the sidebar; Manage Perforce copies lists it for cleanup. Returns whether anything changed.
+ * the sidebar; Manage Perforce copies lists it for cleanup. Forgets nothing when the listing could not
+ * read the copy folders, since a missing copy is then unconfirmed. Returns whether anything changed.
  */
 export function syncCopyWorktrees(
   store: CopyWorktreeStore,
@@ -104,8 +105,13 @@ export function syncCopyWorktrees(
       changed = true
     }
   }
+  const absenceConfirmed = listing.foldersRead !== false
   for (const worktreeId of Object.keys(known)) {
-    if (isPerforceCopyWorktreeIdForRepo(repo, worktreeId) && !live.has(worktreeId)) {
+    if (
+      absenceConfirmed &&
+      isPerforceCopyWorktreeIdForRepo(repo, worktreeId) &&
+      !live.has(worktreeId)
+    ) {
       const copyRootGone = !listing.copies.some(
         (copy) =>
           copy.folderExists &&

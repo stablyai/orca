@@ -114,6 +114,8 @@ export type WorkspaceCopyListResult = {
   /** False when the server could not be asked; entries then come from the markers on disk only. */
   serverChecked: boolean
   serverError?: string
+  /** False when the copies folder or a copy's folder could not be read, so a missing copy is unconfirmed. */
+  foldersRead?: boolean
 }
 
 export type BlockCloningState = 'verified' | 'not-cloning' | 'unknown'

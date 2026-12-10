@@ -131,6 +131,14 @@ describe('syncCopyWorktrees', () => {
     expect(Object.keys(meta)).toEqual([orphaned])
   })
 
+  it('forgets no copy when the listing could not read the copy folders', () => {
+    const id = `repo-1::${join(COPIES, 'copy-1')}`
+    const { meta, store, forget } = memoryStore({ [id]: { displayName: 'copy-1' } })
+    const unread = { ...listing([]), serverChecked: false, foldersRead: false }
+    expect(syncCopyWorktrees(store, REPO, unread, forget)).toBe(false)
+    expect(Object.keys(meta)).toEqual([id])
+  })
+
   it('records a copy on its own host when another host has the same copy id', () => {
     const id = `repo-1::${join(COPIES, 'copy-1')}`
     const { store, forget } = memoryStore({
