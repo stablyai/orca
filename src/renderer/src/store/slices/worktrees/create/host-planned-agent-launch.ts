@@ -5,8 +5,10 @@ import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
 import {
   WORKTREE_CREATE_AGENT_OPTIONS_RUNTIME_CAPABILITY,
+  WORKTREE_CREATE_CLIENT_HOOK_SETTINGS_RUNTIME_CAPABILITY,
   WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY
 } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import type { ShippedRepoHookSettings } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { CreateWorktreeResult } from '../../../../../../shared/worktree/create-types'
 import type { ClientWorktreeCreateSettings } from './client-worktree-create-settings'
 import {
@@ -22,13 +24,21 @@ export async function createWorktreeOnRuntimeHost(
   environmentId: string,
   request: WorktreeCreateRequest,
   attempt: WorktreeCreateAttempt,
-  clientCreateSettings: ClientWorktreeCreateSettings
+  clientCreateSettings: ClientWorktreeCreateSettings,
+  clientHookSettings?: ShippedRepoHookSettings
 ): Promise<CreatedWorktreeResult> {
   // A host that owns these settings is edited from Settings; sending ours would override what the user set there.
   const hostOwnsCreateSettings = await hostSupportsCapability(
     environmentId,
     WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY
   )
+  // Older hosts strip hookSettings and simply warn when an explicit setup run finds no script there.
+  const hostAcceptsHookSettings =
+    clientHookSettings !== undefined &&
+    (await hostSupportsCapability(
+      environmentId,
+      WORKTREE_CREATE_CLIENT_HOOK_SETTINGS_RUNTIME_CAPABILITY
+    ))
   const call = async (
     launch?: HostAgentLaunch,
     creationLaunch?: NonNullable<WorktreeCreateRequest['options']>['creationAgentLaunch']
@@ -37,7 +47,13 @@ export async function createWorktreeOnRuntimeHost(
       { kind: 'environment', environmentId },
       'worktree.create',
       {
-        ...buildRuntimeWorktreeCreateParams(request, attempt, launch, creationLaunch),
+        ...buildRuntimeWorktreeCreateParams(
+          request,
+          attempt,
+          launch,
+          creationLaunch,
+          hostAcceptsHookSettings ? clientHookSettings : undefined
+        ),
         // Why: an older host's own store defaults would otherwise override the user's choices.
         ...(hostOwnsCreateSettings ? {} : clientCreateSettings)
       },

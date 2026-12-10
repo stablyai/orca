@@ -11,13 +11,15 @@ import {
 } from './worktree-create-payload'
 import { withoutRefusedInferredParent } from './worktree-create-cross-store-parent'
 import type { CreateAttemptOutcome } from './worktree-create-parent-pick'
+import type { ShippedRepoHookSettings } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
 
 /** One create on its host; a refused inferred parent retries unnested, a missing one drops the parent. */
 export async function runCreateAttempt(
   request: WorktreeCreateRequest,
   attempt: WorktreeCreateAttempt,
   target: RuntimeClientTarget,
-  clientCreateSettings: ClientWorktreeCreateSettings = {}
+  clientCreateSettings: ClientWorktreeCreateSettings = {},
+  clientHookSettings?: ShippedRepoHookSettings
 ): Promise<CreateAttemptOutcome> {
   const provisionedRoot = request.options?.provisionedRoot
   const create = async (
@@ -44,14 +46,21 @@ export async function runCreateAttempt(
             target.environmentId,
             request,
             { ...attempt, parentWorkspace },
-            clientCreateSettings
+            clientCreateSettings,
+            clientHookSettings
           )
   try {
     return { result: await create(attempt.parentWorkspace), droppedParent: false }
   } catch (error) {
     const unnested = withoutRefusedInferredParent(attempt, error)
     if (unnested) {
-      return await runCreateAttempt(request, unnested, target, clientCreateSettings)
+      return await runCreateAttempt(
+        request,
+        unnested,
+        target,
+        clientCreateSettings,
+        clientHookSettings
+      )
     }
     if (!attempt.parentWorkspace || !isRuntimeLineageParentMissingError(error)) {
       throw error

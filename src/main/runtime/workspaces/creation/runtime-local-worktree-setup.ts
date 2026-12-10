@@ -20,10 +20,49 @@ import {
   folderSharedSetupLacksApproval
 } from '../../../workspace-hooks/created-worktree-setup-trust'
 import type { HookWorkspaceIdentity } from '../../../workspace-hooks/setup-hook-env-vars'
+import type { ShippedRepoHookSettings } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
+import { getDefaultRepoHookSettings } from '../../../../shared/workspace-setup/repo-hook-settings-defaults'
 import { scopeHooksToRepoKind } from '../../../../shared/folder-workspaces/folder-workspace-hooks'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+
+/** One-shot merge for this create only; this host's own local setup script always wins over a client's. */
+function mergeShippedHookSettings(
+  repo: WorkspaceHookOwner,
+  shipped: ShippedRepoHookSettings | undefined
+): WorkspaceHookOwner {
+  if (
+    !shipped?.scripts?.setup &&
+    !shipped?.scripts?.archive &&
+    !shipped?.setupRunPolicy &&
+    !shipped?.commandSourcePolicy
+  ) {
+    return repo
+  }
+  if (repo.hookSettings?.scripts.setup?.trim()) {
+    return repo
+  }
+  console.log(`[hooks] applying client-provided hook settings for repo ${repo.id} on this host`)
+  const defaults = getDefaultRepoHookSettings()
+  return {
+    ...repo,
+    hookSettings: {
+      ...defaults,
+      ...repo.hookSettings,
+      scripts: {
+        setup: shipped.scripts?.setup?.trim()
+          ? shipped.scripts.setup
+          : (repo.hookSettings?.scripts.setup ?? defaults.scripts.setup),
+        archive: shipped.scripts?.archive?.trim()
+          ? shipped.scripts.archive
+          : (repo.hookSettings?.scripts.archive ?? defaults.scripts.archive)
+      },
+      ...(shipped.setupRunPolicy ? { setupRunPolicy: shipped.setupRunPolicy } : {}),
+      ...(shipped.commandSourcePolicy ? { commandSourcePolicy: shipped.commandSourcePolicy } : {})
+    }
+  }
+}
 
 /** Share setup decision between pre-add admission and post-add execution so allowed creates cannot fail after making the worktree. */
 export function resolveRuntimeSetupDecision(
@@ -35,7 +74,7 @@ export function resolveRuntimeSetupDecision(
 export async function prepareRuntimeLocalWorktreeSetup(args: {
   request: Pick<
     RuntimeManagedWorktreeCreateArgs,
-    'runHooks' | 'setupDecision' | 'approvedSetupHash' | 'approvedSetupHashes'
+    'runHooks' | 'setupDecision' | 'approvedSetupHash' | 'approvedSetupHashes' | 'hookSettings'
   >
   repo: WorkspaceHookOwner
   worktreePath: string
@@ -55,7 +94,8 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
   shouldRunSetup: boolean
   didStartInProcessSetupHook: boolean
 }> {
-  const { request, repo, worktreePath, settings } = args
+  const { request, repo: daemonRepo, worktreePath, settings } = args
+  const repo = mergeShippedHookSettings(daemonRepo, request.hookSettings)
   let warning = args.warning
   let setup: CreateWorktreeResult['setup']
   const yamlHooks = scopeHooksToRepoKind(repo, await loadHooksAsync(worktreePath))
@@ -101,6 +141,13 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
       // A new branch may introduce an unapproved hook; worktree already exists, so skip/warn below rather than fail the create.
     }
   }
+  // An explicit run with no script on this host usually means the client's local Settings script never arrived.
+  if (!hooks?.scripts.setup && runDecision === 'run') {
+    const missing =
+      'Setup did not run: no setup script is configured for this project on this host.'
+    warning = warning ? `${warning} ${missing}` : missing
+    console.warn(`[hooks] ${missing} (${worktreePath})`)
+  }
   let didStartInProcessSetupHook = false
   if (shouldRunSetup && hooks?.scripts.setup) {
     if (args.shouldUseSetupRunner) {
@@ -123,14 +170,29 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
       }
     } else {
       didStartInProcessSetupHook = true
-      void runHook('setup', worktreePath, repo, worktreePath, args.runtimeTarget, {
-        identity: args.identity,
-        hooks
-      }).then((result) => {
+      // Awaited so a failed hook reaches the result; a headless host has no terminal to show it in.
+      try {
+        const result = await runHook(
+          'setup',
+          worktreePath,
+          repo,
+          worktreePath,
+          args.runtimeTarget,
+          {
+            identity: args.identity,
+            hooks
+          }
+        )
         if (!result.success) {
           console.error(`[hooks] setup hook failed for ${worktreePath}:`, result.output)
+          const failed = `Setup did not run: the setup hook failed in ${worktreePath}.`
+          warning = warning ? `${warning} ${failed}` : failed
         }
-      })
+      } catch (error) {
+        console.error(`[hooks] setup hook failed for ${worktreePath}:`, error)
+        const failed = `Setup did not run: the setup hook failed in ${worktreePath}.`
+        warning = warning ? `${warning} ${failed}` : failed
+      }
     }
   } else if (hooks?.scripts.setup && runDecision !== 'skip') {
     const skipped = `orca.yaml setup hook skipped for ${worktreePath}; pass --setup run to run it.`
