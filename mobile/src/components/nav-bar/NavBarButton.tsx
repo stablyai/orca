@@ -115,6 +115,7 @@ export function NavBarBadge({
       ]}
     >
       <Text
+        numberOfLines={1}
         style={[
           styles.badgeText,
           { color: color === colors.agentQuestion ? colors.onAgentQuestion : colors.onAccent }

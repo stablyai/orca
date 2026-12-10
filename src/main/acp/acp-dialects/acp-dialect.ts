@@ -83,6 +83,10 @@ export type AcpBackgroundTaskUpdate = Pick<NativeChatBackgroundTaskBlock, 'taskI
   Partial<Omit<NativeChatBackgroundTaskBlock, 'type' | 'taskId' | 'state'>> & {
     fallbackLabel?: string
     fallbackKind?: NativeChatBackgroundTaskBlock['kind']
+    /** Ambiguous terminal reports apply only to tasks already tracked. */
+    knownOnly?: true
+    /** Pinned from a receipt whose agent reports no per-task completion; settled on reactive wake. */
+    wakePinned?: true
   }
 
 export type AcpIdleWorkChange = {
@@ -220,8 +224,10 @@ export type AcpDialect = {
   permissionConfig?: { readonly category: string; readonly defaultId: string }
   /** Effort replaces part of the native composite model selection. */
   effortChangesModel?: true
-  /** Model listing switches models on demand to learn model-specific effort menus. */
-  probesModelEfforts?: true
+  /** The reported model can differ from execution until a native setter confirms it. */
+  requiresModelWrite?: true
+  /** Model listing switches models to learn each one's effort menu: every model, or only demanded ones. */
+  probesModelEfforts?: 'eager' | 'on-demand'
   /** Reversible mapping between DSH-like empty wire effort values and Orca's nonempty option ids. */
   wireEffortValue?: { toOrca(value: string): string; toWire(value: string): string }
   subagentStop?: {
@@ -249,6 +255,8 @@ export type AcpDialect = {
   /** Calls still running at a prompt's end were backgrounded, and the agent later resumes work
    *  unprompted to report them; that work arrives with no open turn. */
   reactiveWakeups?: true
+  /** Settle unconfirmed wake-pinned background tasks when a reactive wake turn ends. */
+  wakeSettlesBackgroundTasks?: true
   /** Each model step ends with `usage_update` before any tool calls it requested; a later step in
    *  the same prompt after a visible reply with no tool call marks an in-turn wakeup boundary. */
   usageEndsModelStep?: true
@@ -271,8 +279,11 @@ export type AcpDialect = {
   toolName?(update: ToolCallUpdate): string | undefined
   toolBackgroundTasks?(
     update: ToolCallUpdate,
-    tool: AgentJournalToolCallItem
+    tool: AgentJournalToolCallItem,
+    at?: number
   ): AcpBackgroundTaskUpdate[]
+  /** A completed receipt that still runs in the background: its background id, or false. */
+  toolReceiptRunning?(update: ToolCallUpdate): string | false
   toolSubagents?(update: ToolCallUpdate, tool: AgentJournalToolCallItem): AcpSubagentUpdate[]
   /** Background work whose completion may go unreported after a turn ends (gates idle stop only). */
   toolIdleWork?(
@@ -330,6 +341,8 @@ export type AcpDialect = {
     | Pick<AcpTurnEnding, 'stopReason' | 'usageLimit' | 'providerFailure' | 'failureFrame'>
     | undefined
   authenticationRequired?(error: AcpAgentError): boolean
+  /** The configured MCP server this start rejection names as why the session could not start. */
+  startupMcpServerFailure?(error: AcpAgentError): string | undefined
   /** The agent dropped this session; only a new child can reopen it. */
   sessionLost?(error: AcpAgentError, sessionId: string): boolean
   /** A mapped failure notice says the agent dropped this session, though its prompt ends normally. */

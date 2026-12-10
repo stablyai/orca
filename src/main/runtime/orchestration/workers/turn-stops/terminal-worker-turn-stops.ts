@@ -59,6 +59,7 @@ export type TerminalWorkerTurnStopsDeps = WorkerTurnStopReportDeps & {
 /** Report a terminal worker whose turn ended (or stopped at a prompt) while its Dispatch is open. */
 type PreparedStop = TerminalAgentTurnNewsItem & {
   dispatchId: string | null
+  incarnation: string | null
   mailTaken?: number
   latestCoordinatorSequence?: number
   turnStartedAfterSequence?: number
@@ -82,6 +83,7 @@ export class TerminalWorkerTurnStops {
         return {
           ...news,
           dispatchId,
+          incarnation: this.incarnationOf(resolved?.handle),
           ...(resolved && dispatchId ? readCoordinatorMailSnapshot(resolved.db, dispatchId) : {}),
           ...(turnStartedAfterSequence !== undefined ? { turnStartedAfterSequence } : {})
         }
@@ -134,6 +136,7 @@ export class TerminalWorkerTurnStops {
         worktreeId: row.worktreeId ?? '',
         row,
         dispatchId,
+        incarnation: this.incarnationOf(resolved.handle),
         ...readCoordinatorMailSnapshot(resolved.db, dispatchId)
       },
       row,
@@ -143,19 +146,25 @@ export class TerminalWorkerTurnStops {
 
   /** `latest` is the stop's row at delivery, holding a reply read from the transcript since. */
   private async report(stop: PreparedStop, latest: AgentStatusIpcPayload, fromRest = false) {
+    const { incarnation } = stop
+    if (!incarnation) {
+      return
+    }
     const pendingSwitch = fromRest
       ? null
       : this.deps.awaitLimitSwitch?.(stop.paneKey, stop.row.stateStartedAt)
     const switchOutcome = pendingSwitch ? await pendingSwitch : null
-    if (switchOutcome?.outcome === 'moved' && switchOutcome.continued) {
+    if (
+      switchOutcome?.outcome === 'superseded' ||
+      (switchOutcome?.outcome === 'moved' && switchOutcome.continued)
+    ) {
       return
     }
-    const stopped = this.stillStopped(stop)
+    const moved = switchOutcome?.outcome === 'moved'
+    const stopped = this.stillStopped(stop, moved)
     if (!stopped) {
       return
     }
-    // A relaunched agent in the same pane is a new process, whatever its hook clock says.
-    const incarnation = this.deps.getProcessIncarnation(stopped.handle) ?? stopped.handle
     const reason: WorkerRest['reason'] =
       hookRowAgentPhase(stop.row) === 'needs-you'
         ? 'needs-input'
@@ -179,18 +188,15 @@ export class TerminalWorkerTurnStops {
           stopped.handle,
           reason === 'needs-input' ? stop.row.agentType : undefined
         ))
-    const before = this.stillStopped(stop)
+    const before = this.stillStopped(stop, moved)
     // One report per approval; the screen shows Claude's own reason for asking.
     const approval =
       reason === 'needs-input' && before?.target.kind === 'local'
         ? await this.deps.takeOpenApproval(stop.paneKey, before.target.dispatch.id)
         : null
     // Both reads awaited: the worker may have resumed, reported, or been handed a new Dispatch since.
-    const resolved = this.stillStopped(stop)
-    if (
-      !resolved ||
-      (this.deps.getProcessIncarnation(resolved.handle) ?? resolved.handle) !== incarnation
-    ) {
+    const resolved = this.stillStopped(stop, moved)
+    if (!resolved || (!moved && this.incarnationOf(resolved.handle) !== incarnation)) {
       return
     }
     // A failed turn already reported while its children ran is the same failure once they settle.
@@ -245,21 +251,22 @@ export class TerminalWorkerTurnStops {
     return (dialog ?? (await read().catch(() => undefined)))?.join('\n')
   }
 
-  private stillStopped(stop: PreparedStop) {
-    const resolved = this.atRest(stop.paneKey, stop.row) ? this.resolve(stop.paneKey) : null
+  private stillStopped(stop: PreparedStop, moved: boolean) {
+    const current = this.deps.readHookRow(stop.paneKey)
+    // The new process can have a different idle row or no row, but a newer turn supersedes this stop.
+    const stopped = moved
+      ? current?.state !== 'working' && (current?.turnStartedAt ?? 0) <= stop.row.stateStartedAt
+      : current !== null &&
+        current.state !== 'working' &&
+        current.stateStartedAt === stop.row.stateStartedAt
+    const resolved = stopped ? this.resolve(stop.paneKey) : null
     return resolved && workerTurnStopDispatchId(resolved.target) === stop.dispatchId
       ? resolved
       : null
   }
 
-  /** Still on this stop: a resumed turn, or a lead whose children still work, has not stopped. */
-  private atRest(paneKey: string, row: AgentStatusIpcPayload): boolean {
-    const current = this.deps.readHookRow(paneKey)
-    return (
-      current !== null &&
-      current.state !== 'working' &&
-      current.stateStartedAt === row.stateStartedAt
-    )
+  private incarnationOf(handle?: string): string | null {
+    return handle ? (this.deps.getProcessIncarnation(handle) ?? handle) : null
   }
 
   private resolve(paneKey: string) {
