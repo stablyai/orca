@@ -78,6 +78,8 @@ export const ORCAD_COMMONJS_MODULE_OPTIONS = {
   define: {
     'import.meta.url': '__orcadModuleUrl',
     'import.meta.env.MODE': JSON.stringify(ORCAD_BUILD_MODE),
+    // Slot-only natives (the registry binding) fail closed instead of searching parent node_modules.
+    'process.env.ORCA_ORCAD_SLOT_BUNDLE': JSON.stringify('1'),
     // The same build-time pool defaults the desktop main bundle gets; without them a headless coordinator knows no worker image or chart.
     ORCA_DEFAULT_WORKER_IMAGE: JSON.stringify(process.env.ORCA_DEFAULT_WORKER_IMAGE ?? ''),
     ORCA_DEFAULT_WORKER_CHART: JSON.stringify(process.env.ORCA_DEFAULT_WORKER_CHART ?? ''),

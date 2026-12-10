@@ -142,6 +142,7 @@ export const runtimeEnvironmentsApi = {
     method: string
     params?: unknown
     timeoutMs?: number
+    responseTimeoutMs?: number
     expectedEnvironmentPairingRevision?: number
     expectedEnvironmentRuntimeId?: string
     background?: boolean

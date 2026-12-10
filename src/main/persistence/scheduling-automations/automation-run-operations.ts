@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
+import { onceRunAllowsRetryRow } from '../../../shared/automation-once'
 import {
   AUTOMATION_RUN_CANCELLED_ERROR,
   isFinalAutomationRunStatus,
+  runStartFailureFlags,
   type AutomationDispatchResult,
   type AutomationRun,
   type AutomationRunTrigger,
@@ -103,16 +105,13 @@ export function createAutomationRun(
   // Chosen ahead when something must name the run before it exists.
   id: string = randomUUID()
 ): AutomationRun {
-  // An event run is keyed by its source event; others by their occurrence. A skipped run on a
-  // run-once wait never claimed its run, so retrying the same deadline creates a fresh pending row.
   const existing = (operations.state.automationRuns ?? []).find(
     (run) =>
       run.automationId === automation.id &&
+      !(automation.once && onceRunAllowsRetryRow(run)) &&
       (trigger === 'event'
         ? run.trigger === 'event' && event !== undefined && runHasEvent(run, event.key)
-        : run.trigger !== 'event' &&
-          run.scheduledFor === scheduledFor &&
-          !(automation.once && run.status === 'skipped_unavailable'))
+        : run.trigger !== 'event' && run.scheduledFor === scheduledFor)
   )
   if (existing) {
     return existing
@@ -254,6 +253,7 @@ export function updateAutomationRun(
     dispatchedAt:
       result.status === 'dispatched' ? (result.dispatchedAt ?? now) : current.dispatchedAt,
     ...(result.handledInTurn ? { handledInTurn: true as const } : {}),
+    ...runStartFailureFlags(result, current),
     // Launch evidence is durable: the first recorded dispatch-start time survives later rewrites.
     ...((current.launchedAt ?? result.launchedAt) !== undefined
       ? { launchedAt: current.launchedAt ?? result.launchedAt }

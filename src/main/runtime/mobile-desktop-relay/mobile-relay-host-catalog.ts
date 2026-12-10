@@ -25,6 +25,7 @@ import {
   describeRelayHost,
   describeRelayHosts,
   relayHostFence,
+  toMobileRelayHost,
   type DescribedRelayHost
 } from './mobile-relay-host-descriptions'
 import {
@@ -40,6 +41,11 @@ import {
   isPendingVmCheckout,
   type PendingVmCheckoutIndex
 } from '../../../shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
+import type { PairedServerCatalog } from '../../../shared/sidebar-list/catalog/sidebar-project-catalog'
+import {
+  MobileRelayServerProjectCatalogs,
+  withinFetchBound
+} from './mobile-relay-server-project-catalogs'
 
 export type MobileRelayRecipeEnvironmentLookup = (
   hostId: string
@@ -77,6 +83,8 @@ export const PAIRED_WORKSPACE_CONTEXT_MISS_REFETCH_MS = 10_000
 
 /** Desktop-known health and workspace rows remain listable for offline/old servers; never inspect relayed replies. */
 export class MobileRelayHostCatalog {
+  private serverCatalogs: MobileRelayServerProjectCatalogs | null = null
+
   constructor(
     private readonly options: {
       hosts: MobileDesktopRelayHosts
@@ -212,8 +220,7 @@ export class MobileRelayHostCatalog {
       this.options.hostLabelOverrides(),
       this.options.hostBotCounts?.()
     )
-    // Phones get the host as described, without the desktop's own pairing identity.
-    return { hosts: described.map(({ environmentId: _id, identity: _identity, ...host }) => host) }
+    return { hosts: described.map(toMobileRelayHost) }
   }
 
   private rowsAnnouncer: RelayHostRowsAnnouncer | null = null
@@ -228,6 +235,24 @@ export class MobileRelayHostCatalog {
   /** Releases all server row watches held by a phone connection that navigated away from row views. */
   releaseRowHolds(connectionId: string): void {
     this.rowsAnnouncer?.release(connectionId)
+  }
+
+  /** Paired servers' project catalogs for windowless/startup mobileRelay.projectSections reads. */
+  projectCatalogs(onCatalogsChanged?: () => void): Promise<PairedServerCatalog[]> {
+    const { hosts, hostLabelOverrides, now } = this.options
+    this.serverCatalogs ??= new MobileRelayServerProjectCatalogs(hosts, hostLabelOverrides, now)
+    return this.serverCatalogs.read(onCatalogsChanged)
+  }
+
+  /** Pause windowless paired-server catalog watches while a live desktop window owns project sections. */
+  pauseProjectCatalogs(): void {
+    this.serverCatalogs?.pause()
+  }
+
+  /** Dispose windowless paired-server catalog watches and listeners on host replacement or shutdown. */
+  disposeProjectCatalogs(): void {
+    this.serverCatalogs?.dispose()
+    this.serverCatalogs = null
   }
 
   /**
@@ -316,18 +341,5 @@ export class MobileRelayHostCatalog {
           )
       )
     }
-  }
-}
-
-/** Bound waiting even while the call sits in the desktop queue, before its own timeout starts. */
-async function withinFetchBound<T>(refresh: Promise<T>, timeoutMs: number): Promise<T | undefined> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const bound = new Promise<undefined>((resolve) => {
-    timer = setTimeout(() => resolve(undefined), timeoutMs)
-  })
-  try {
-    return await Promise.race([refresh, bound])
-  } finally {
-    clearTimeout(timer)
   }
 }

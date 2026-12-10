@@ -24,6 +24,7 @@ import { createSucraseUnusedTransformersPlugin } from './config/build-plugins/su
 import { createKatexWoff2OnlyPlugin } from './config/build-plugins/katex-woff2-only'
 import { createMinifyLocaleJsonPlugin } from './config/build-plugins/minify-locale-json'
 import { createPdfjsViewerAssetsPlugin } from './config/build-plugins/pdfjs-viewer-assets'
+import { createInlinedWasmAssetsPlugin } from './config/build-plugins/inlined-wasm-assets'
 import { createProcessHostDevRebuildPlugin } from './config/build-plugins/process-host-dev-rebuild'
 import { createViteCacheRetentionPlugin } from './config/build-plugins/vite-cache-retention'
 import { MAIN_BUILD_ENTRY_POINTS } from './config/build-plugins/main-build-entry-points'
@@ -60,14 +61,6 @@ const LAYOUT_OWNER_FOLD_PLUGINS = layoutOwnerSwitchFoldPlugins()
 
 // Pin official skill installs to the bundled commit on every channel; main installs, renderer prints the command.
 const ORCA_BUILD_COMMIT_LITERAL = JSON.stringify(resolveBuildSourceCommit())
-// The worker image a release pipeline built with this version; empty in other builds.
-const ORCA_DEFAULT_WORKER_IMAGE_LITERAL = JSON.stringify(
-  process.env.ORCA_DEFAULT_WORKER_IMAGE ?? ''
-)
-// The oci:// worker pool chart the release pipeline published at this version; empty otherwise.
-const ORCA_DEFAULT_WORKER_CHART_LITERAL = JSON.stringify(
-  process.env.ORCA_DEFAULT_WORKER_CHART ?? ''
-)
 
 function createStartupDiagnosticsBanner(chunkName: string): string {
   return `
@@ -239,8 +232,9 @@ export const electronViteConfig: UserConfig = {
       ORCA_POSTHOG_WRITE_KEY: ORCA_POSTHOG_WRITE_KEY_LITERAL,
       ORCA_DIAGNOSTICS_TOKEN_URL: ORCA_DIAGNOSTICS_TOKEN_URL_LITERAL,
       ORCA_BUILD_COMMIT: ORCA_BUILD_COMMIT_LITERAL,
-      ORCA_DEFAULT_WORKER_IMAGE: ORCA_DEFAULT_WORKER_IMAGE_LITERAL,
-      ORCA_DEFAULT_WORKER_CHART: ORCA_DEFAULT_WORKER_CHART_LITERAL,
+      // The worker image and oci:// pool chart a release pipeline built with this version; empty otherwise.
+      ORCA_DEFAULT_WORKER_IMAGE: JSON.stringify(process.env.ORCA_DEFAULT_WORKER_IMAGE ?? ''),
+      ORCA_DEFAULT_WORKER_CHART: JSON.stringify(process.env.ORCA_DEFAULT_WORKER_CHART ?? ''),
       ...DARK_BUILD_DEFINES
     },
     // @xterm/headless declares exports:null; point Vite directly at its published CJS main to permit inlining.
@@ -287,10 +281,12 @@ export const electronViteConfig: UserConfig = {
       createKatexWoff2OnlyPlugin(),
       createMinifyLocaleJsonPlugin(),
       createPdfjsViewerAssetsPlugin(),
+      createInlinedWasmAssetsPlugin(),
       createViteCacheRetentionPlugin()
     ],
     worker: {
       format: 'es',
+      plugins: () => [createInlinedWasmAssetsPlugin()],
       rollupOptions: {
         output: { charset: 'ascii' }
       }
@@ -301,7 +297,7 @@ export const electronViteConfig: UserConfig = {
       chunkSizeWarningLimit: RENDERER_CHUNK_SIZE_WARNING_LIMIT_KB,
       modulePreload: { polyfill: true },
       minify: 'oxc',
-      target: 'es2020',
+      target: 'es2022',
       // Give pop-out dashboard its own HTML/React root with shared preload API; retain index or overriding input drops electron-vite’s default entry.
       rollupOptions: {
         // Shared chunks must not import HTML entries that mount another React root.

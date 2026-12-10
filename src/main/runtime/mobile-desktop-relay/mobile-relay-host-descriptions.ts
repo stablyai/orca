@@ -117,6 +117,35 @@ export function relayHostFence(identity: DescribedRelayHost['identity']): string
   return `${identity.pairingRevision}\0${identity.runtimeId}`
 }
 
+/** Explicit wire projection so internal fields on DescribedRelayHost never ship to phones. */
+export function toMobileRelayHost({
+  hostId,
+  label,
+  health,
+  relay,
+  stoppedOnDesktop,
+  unavailableOnDesktop,
+  installationId,
+  rowChanges,
+  managedOverSsh,
+  wsl,
+  bots
+}: DescribedRelayHost): MobileRelayHost {
+  return {
+    hostId,
+    label,
+    health,
+    relay,
+    ...(stoppedOnDesktop ? { stoppedOnDesktop } : {}),
+    ...(unavailableOnDesktop ? { unavailableOnDesktop } : {}),
+    ...(installationId ? { installationId } : {}),
+    ...(rowChanges ? { rowChanges } : {}),
+    ...(managedOverSsh ? { managedOverSsh } : {}),
+    ...(wsl ? { wsl } : {}),
+    ...(bots !== undefined ? { bots } : {})
+  }
+}
+
 function publishesRowChanges(answer: RuntimeStatus | null): boolean {
   return (answer?.capabilities ?? []).includes(WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY)
 }
