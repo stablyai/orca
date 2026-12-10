@@ -33336,7 +33336,8 @@
         "step2InviteHint": "Installs the Orca app only — never links anyone’s Discord account. Approve it yourself or send this one-time invite to a server admin.",
         "preparingLink": "Preparing invite link…",
         "addToDiscord": "Add to Discord",
-        "linkButton": "Link Discord"
+        "linkButton": "Link Discord",
+        "done": "Done"
       },
       "connection": {
         "installedBy": "installed by {{name}}",
@@ -33469,6 +33470,8 @@
     },
     "lark": {
       "setup": {
+        "isIn": "{{name}} is in {{service}}",
+        "pendingTitle": "Waiting for admin approval",
         "pendingBody": "{{org}} requires a {{service}} admin to approve {{name}}’s group-message permission before it can read unmentioned thread replies.",
         "pendingDetail": "Direct messages and <code>@{{name}}</code> mentions work once the app is enabled. Follow-ups without <code>@{{name}}</code> start automatically once an admin approves.",
         "pendingStatus": "Waiting for approval in {{org}}…",
@@ -33480,12 +33483,30 @@
         "manualShort": "Set up manually",
         "openInBrowser": "Open in browser",
         "showQr": "Show QR code",
+        "tryIt": "Try it in {{service}}",
+        "tryItDm": "Direct message {{name}}",
+        "tryItGroup": "or mention in any group {{name}} is in",
+        "doneNote": "Only you can ask {{name}} right now. Add people anytime in Connectors.",
+        "hostAwakeLocal": "{{name}} listens while {{host}} is awake. Credentials stay encrypted on this computer.",
+        "hostAwakeServer": "{{name}} listens while {{host}} is running. Credentials stay encrypted on {{host}}.",
+        "openService": "Open in {{service}}",
+        "signedInInOrg": "{{owner}} in {{org}}",
+        "disconnectTitle": "Disconnect {{service}}?",
+        "disconnectDescription": "This removes {{name}}’s {{service}} app from this host so you can connect another account.",
+        "disconnectConfirm": "Disconnect",
         "yourOrg": "Your organization",
+        "tryItDmExample": "Summarize today's deploy",
+        "tryItGroupExample": "@{{name}} check staging logs",
+        "connectBotTitle": "Connect {{name}} to {{service}}",
         "scanLead": "Scan with the {{service}} app, or open it in your browser.",
         "linkExpiredLead": "Link expired,",
         "getNewLink": "get a new one",
         "waitingShort": "Waiting for scan…",
         "copyLink": "Copy link"
+      },
+      "service": {
+        "feishu": "Feishu",
+        "lark": "Lark"
       },
       "manual": {
         "devConsole": "Open {{service}} Developer Console",
@@ -33499,7 +33520,24 @@
         "secretPlaceholder": "Paste App Secret",
         "storageNote": "Stored on {{host}}. Never sent to Orca Cloud. After connecting, Orca shows the remaining console steps.",
         "connect": "Connect",
+        "copyPairingCode": "Copy pairing message",
         "appIdPlaceholder": "cli_…"
+      },
+      "manualFinish": {
+        "title": "Finish in {{service}}",
+        "connectedLine": "Connected · persistent connection is live",
+        "step1": "<strong>Events & Callbacks → Event configuration:</strong> set Subscription mode to <strong>Receive events through persistent connection</strong>, then <strong>Verify</strong> and <strong>Save</strong>.",
+        "step2": "<strong>Add Events:</strong> add the message event",
+        "copyMessageEvent": "Copy im.message.receive_v1",
+        "step2Hint": "Messenger tab → “Message received”, or search the name.",
+        "step3": "<strong>Callback configuration:</strong> choose persistent connection, <strong>Save</strong>, then add",
+        "copyCallbackEvent": "Copy card.action.trigger",
+        "step4": "<strong>Version Management & Release:</strong> create a version and publish.",
+        "step5": "<strong>DM {{name}} in {{service}}</strong> to test.",
+        "step5Pairing": "<strong>DM {{name}} in {{service}}</strong> with this code to verify and link your account.",
+        "waiting": "Waiting for your first message…",
+        "openConsole": "Open {{service}} Console",
+        "newCodeSoon": "A new code will appear here shortly."
       },
       "region": {
         "feishu": "Feishu (中国大陆)",
