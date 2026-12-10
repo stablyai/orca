@@ -27622,9 +27622,11 @@
     "saveFailed": "No se pudo guardar tu elección. Inténtalo de nuevo.",
     "notNow": "Ahora no",
     "global": {
-      "title": "Usar Windows como entorno predeterminado",
-      "why": "Los proyectos nuevos se ejecutan en WSL de forma predeterminada. Orca dejará de admitir agentes en WSL para proyectos en unidades de Windows, así que los proyectos nuevos deberían ejecutarse en Windows, donde es posible que los agentes necesiten que vuelvas a iniciar sesión. Los proyectos que ahora usan WSL lo mantienen, junto con los inicios de sesión de sus agentes, hasta que elijas para cada uno.",
+      "title": "Ejecutar en Windows los proyectos nuevos de unidades de Windows",
+      "why": "Los proyectos nuevos que añades en una unidad de Windows (como C:\\) se ejecutan en WSL de forma predeterminada. Orca dejará de admitirlo, así que Usar Windows hace que los proyectos nuevos de unidades de Windows se ejecuten en Windows, donde es posible que los agentes necesiten que vuelvas a iniciar sesión.",
+      "unaffected": "Los proyectos existentes conservan el entorno que usan ahora. Los proyectos dentro de WSL (\\\\wsl.localhost) no se ven afectados.",
       "useWindows": "Usar Windows",
+      "dontAskAgain": "No volver a preguntar",
       "movedWorkspace": "Los agentes del espacio de trabajo de {{name}} en {{from}} se iniciarán con la configuración de {{to}}; sus terminales seguirán iniciándose en {{from}}.",
       "movedWorkspaceFix": "Si no es lo que quieres, configura antes el proyecto en Windows o en su propia distribución desde Configuración."
     },
