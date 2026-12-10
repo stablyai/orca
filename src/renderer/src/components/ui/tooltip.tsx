@@ -114,6 +114,7 @@ function TooltipContent({
   portalContainer,
   variant,
   wrap,
+  onPointerDownOutside,
   children,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Content> &
@@ -129,6 +130,19 @@ function TooltipContent({
         <TooltipPrimitive.Content
           data-slot="tooltip-content"
           sideOffset={sideOffset}
+          onPointerDownOutside={(event) => {
+            onPointerDownOutside?.(event)
+            // Why: pressing an open aria-disabled trigger counts as pointerdown outside content.
+            const target = event.detail?.originalEvent?.target ?? event.target
+            if (
+              target instanceof Element &&
+              target.closest(
+                '[data-slot="tooltip-trigger"][aria-disabled="true"][data-state]:not([data-state="closed"])'
+              )
+            ) {
+              event.preventDefault()
+            }
+          }}
           // Tooltip portals must layer above the menus/popovers that trigger them.
           className={cn(tooltipContentVariants({ variant, wrap }), className)}
           {...props}

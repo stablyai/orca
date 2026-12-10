@@ -23,10 +23,21 @@ describe('TooltipTrigger aria-disabled click behavior', () => {
           </TooltipTrigger>
           <TooltipContent>Disabled reason</TooltipContent>
         </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button type="button" aria-disabled="true">
+              Other disabled action
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>Other disabled reason</TooltipContent>
+        </Tooltip>
+        <button type="button">Outside</button>
       </TooltipProvider>
     )
 
     const trigger = screen.getByRole('button', { name: 'Disabled action' })
+    const otherDisabled = screen.getByRole('button', { name: 'Other disabled action' })
+    const outside = screen.getByRole('button', { name: 'Outside' })
 
     fireEvent.pointerMove(trigger, { pointerType: 'mouse' })
     act(() => {
@@ -51,6 +62,11 @@ describe('TooltipTrigger aria-disabled click behavior', () => {
     })
     expect(trigger.dataset.state).not.toBe('closed')
 
+    // Flush DismissableLayer's setTimeout(..., 0) that attaches its document pointerdown listener.
+    act(() => {
+      vi.advanceTimersByTime(0)
+    })
+
     const openPointerDown = new PointerEvent('pointerdown', {
       bubbles: true,
       cancelable: true,
@@ -63,6 +79,29 @@ describe('TooltipTrigger aria-disabled click behavior', () => {
     fireEvent(trigger, secondClick)
     expect(secondClick.defaultPrevented).toBe(true)
     expect(trigger.dataset.state).not.toBe('closed')
+
+    // Pressing a different closed aria-disabled trigger outside still dismisses the open tooltip.
+    fireEvent(
+      otherDisabled,
+      new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'mouse' })
+    )
+    expect(trigger.dataset.state).toBe('closed')
+
+    // Reopen and verify pressing an unrelated outside element still closes it.
+    fireEvent.pointerLeave(trigger, { pointerType: 'mouse' })
+    fireEvent.pointerMove(trigger, { pointerType: 'mouse' })
+    act(() => {
+      vi.advanceTimersByTime(600)
+    })
+    expect(trigger.dataset.state).not.toBe('closed')
+    act(() => {
+      vi.advanceTimersByTime(0)
+    })
+    fireEvent(
+      outside,
+      new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'mouse' })
+    )
+    expect(trigger.dataset.state).toBe('closed')
   })
 
   it('does not preventDefault on enabled triggers so Radix still cancels and dismisses on click', () => {
@@ -101,6 +140,10 @@ describe('TooltipTrigger aria-disabled click behavior', () => {
       vi.advanceTimersByTime(600)
     })
     expect(trigger.dataset.state).not.toBe('closed')
+
+    act(() => {
+      vi.advanceTimersByTime(0)
+    })
 
     const openPointerDown = new PointerEvent('pointerdown', {
       bubbles: true,
