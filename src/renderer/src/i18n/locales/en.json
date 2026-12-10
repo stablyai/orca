@@ -27721,6 +27721,7 @@
       "unshelveAChangelist": "Unshelve a changelist…",
       "refresh": "Refresh",
       "getLatestRevisionsP4Sync": "Get latest revisions (p4 sync)",
+      "syncedTo": "synced to @{{change}}",
       "loadingPerforceWorkspace": "Loading Perforce workspace…",
       "createAnEmptyChangelistUsesThe": "Create an empty changelist (uses the description above)",
       "moveToANewChangelistUses": "Move to a new changelist (uses the description above)",

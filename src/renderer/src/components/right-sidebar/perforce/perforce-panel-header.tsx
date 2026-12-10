@@ -17,9 +17,10 @@ export function PerforcePanelHeader({
   onUnshelve: () => void
 }) {
   const t = useTranslate()
-  const subtitle = [info.stream, info.haveChange ? `synced to @${info.haveChange}` : null]
-    .filter(Boolean)
-    .join(' · ')
+  const synced = info.haveChange
+    ? t('perforce.ui.syncedTo', 'synced to @{{change}}', { change: info.haveChange })
+    : null
+  const subtitle = [info.stream, synced].filter(Boolean).join(' · ')
   return (
     <div className="flex items-center gap-1 border-b border-border px-2 py-1.5">
       <div className="min-w-0 flex-1">
