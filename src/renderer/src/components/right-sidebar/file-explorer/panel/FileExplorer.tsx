@@ -244,9 +244,9 @@ function FileExplorerFiles(): React.JSX.Element {
   })
 
   const { inlineInput, startNew } = inlineInputState
-  // Why: with a name filter active the new row would render under "No files match" and
-  // creating the file would clear the filter, so creation waits until the filter is cleared.
-  const canCreate = !readOnly && displayRootPath !== null && !hasNameFilter
+  // Why: with a name filter or an open Search strip the new row would render under "No files match"
+  // or be hidden, and creating the file would clear the filter, so creation waits until Search closes.
+  const canCreate = !readOnly && displayRootPath !== null && !hasNameFilter && !searchOpen
   const handleToolbarStartNew = useCallback(
     (type: 'file' | 'folder') => {
       if (!canCreate || !displayRootPath || inlineInput) {
