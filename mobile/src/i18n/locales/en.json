@@ -6737,7 +6737,11 @@
       "updateToSee": "Update Orca on {{host}} to see its bots.",
       "showMore": "Show {{count}} more",
       "showMoreBots_one": "Show {{count}} more bot",
-      "showMoreBots_other": "Show {{count}} more bots"
+      "showMoreBots_other": "Show {{count}} more bots",
+      "paused": "Paused",
+      "pausedSummary": "{{title}}, {{count}} bots, {{attention}} need you",
+      "chatCount_one": "{{count}} chat",
+      "chatCount_other": "{{count}} chats"
     },
     "chats": {
       "replying": "Replying…",
