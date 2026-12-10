@@ -2,15 +2,17 @@ import {
   isHeavyCommandKind,
   type HeavyCommandJob
 } from '../../shared/host-workloads/heavy-command-types'
+import type SyncDatabase from '../sqlite/sync-database'
 import type { SqliteRow } from '../sqlite/sqlite-statement'
 
 export const HEAVY_COMMAND_COLUMNS = `sequence, id, owner_pid, owner_started_at, owner_marker,
-  process_pid, kind, label, cwd, agent_session_id, terminal_handle, queued_at, started_at,
+  process_pid, process_marker, kind, label, cwd, agent_session_id, terminal_handle, queued_at, started_at,
   state, lease_token, updated_at`
 
 export type HeavyCommandRecord = {
   job: HeavyCommandJob
   ownerMarker: string | null
+  processMarker: string | null
   leaseToken: string
   updatedAt: number
 }
@@ -38,6 +40,7 @@ export function readHeavyCommandRecord(row: SqliteRow): HeavyCommandRecord {
     !nullableNumber(row.owner_started_at) ||
     !nullableString(row.owner_marker) ||
     !nullableNumber(row.process_pid) ||
+    !nullableString(row.process_marker) ||
     !isHeavyCommandKind(row.kind) ||
     typeof row.label !== 'string' ||
     typeof row.cwd !== 'string' ||
@@ -72,7 +75,15 @@ export function readHeavyCommandRecord(row: SqliteRow): HeavyCommandRecord {
       position: null
     },
     ownerMarker: row.owner_marker,
+    processMarker: row.process_marker,
     leaseToken: row.lease_token,
     updatedAt: row.updated_at
   }
+}
+
+export function readHeavyCommandRecords(db: SyncDatabase): HeavyCommandRecord[] {
+  return db
+    .prepare(`SELECT ${HEAVY_COMMAND_COLUMNS} FROM heavy_command_jobs ORDER BY sequence`)
+    .all()
+    .map(readHeavyCommandRecord)
 }

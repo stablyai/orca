@@ -33779,6 +33779,15 @@
     "bypass": "Run outside queue",
     "cancel": "Cancel",
     "release": "Release slot",
-    "tab": "Commands"
+    "tab": "Commands",
+    "search": {
+      "queue": "queue",
+      "build": "build",
+      "test": "test",
+      "memory": "memory",
+      "workers": "workers",
+      "heavy": "heavy",
+      "concurrency": "concurrency"
+    }
   }
 }

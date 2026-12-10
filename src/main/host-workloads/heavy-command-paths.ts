@@ -1,10 +1,7 @@
-import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { lstat, mkdir } from 'node:fs/promises'
 import { isSafeOwnedDirectory } from '../../shared/secure-storage/owned-private-directory'
 import { defaultHostTerminalLedgerDir } from '../daemon/admission/host-terminal-ledger'
-import { hostTerminalPolicyPath } from '../daemon/admission/host-terminal-policy'
-import { profileStateAccessMachineIdentity } from '../persistence/profile-state/access/profile-state-access-identity'
 
 export type HeavyCommandPaths = {
   directory: string
@@ -19,20 +16,15 @@ export async function ensureHeavyCommandDirectory(path: string): Promise<void> {
   }
 }
 
-export function heavyCommandPaths(mode: 'host' | 'client' = 'host'): HeavyCommandPaths {
+export function heavyCommandPaths(): HeavyCommandPaths {
   const ledger = defaultHostTerminalLedgerDir()
   if (ledger === null) {
     throw new Error('This host could not identify its shared command queue')
-  }
-  const terminalPolicy =
-    mode === 'host' ? hostTerminalPolicyPath(homedir(), profileStateAccessMachineIdentity()) : null
-  if (mode === 'host' && terminalPolicy === null) {
-    throw new Error('This host could not identify its saved command policy')
   }
   const directory = join(process.platform === 'win32' ? ledger : dirname(ledger), 'heavy-commands')
   return {
     directory,
     database: join(directory, 'queue.sqlite'),
-    policy: terminalPolicy === null ? null : join(dirname(terminalPolicy), 'heavy-commands.json')
+    policy: null
   }
 }

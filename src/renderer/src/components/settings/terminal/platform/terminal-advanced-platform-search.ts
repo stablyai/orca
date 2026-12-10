@@ -20,6 +20,22 @@ export function getTerminalLimitSearchKeywords(t?: Translate): string[] {
 
 export const getTerminalAdvancedSearchEntries = createLocalizedCatalog(() => [
   {
+    title: translate('heavyCommands.title', 'Heavy commands'),
+    description: translate(
+      'heavyCommands.description',
+      'Share host resources between tests, builds and installs without limiting your agents.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('heavyCommands.search.queue', 'queue'),
+      ...translateSearchKeyword('heavyCommands.search.build', 'build'),
+      ...translateSearchKeyword('heavyCommands.search.test', 'test'),
+      ...translateSearchKeyword('heavyCommands.search.memory', 'memory'),
+      ...translateSearchKeyword('heavyCommands.search.workers', 'workers'),
+      ...translateSearchKeyword('heavyCommands.search.heavy', 'heavy'),
+      ...translateSearchKeyword('heavyCommands.search.concurrency', 'concurrency')
+    ]
+  },
+  {
     title: translate('settings.terminal.limit.label', 'Maximum running terminals'),
     description: translate(
       'settings.terminal.limit.description',

@@ -1661,6 +1661,7 @@
     "gpuFallback.restartPrompt.message",
     "gpuFallback.restartPrompt.restartButton",
     "gpuFallback.restartPrompt.title",
+    "heavyCommands.tab",
     "installDirAcl.cause",
     "installDirAcl.repairFailed",
     "installDirAcl.repaired",

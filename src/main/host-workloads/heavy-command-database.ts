@@ -13,6 +13,7 @@ const SCHEMA = `
     owner_started_at REAL,
     owner_marker TEXT,
     process_pid INTEGER,
+    process_marker TEXT,
     kind TEXT NOT NULL,
     label TEXT NOT NULL,
     cwd TEXT NOT NULL,
@@ -98,7 +99,7 @@ export class HeavyCommandDatabase {
     try {
       await retryContention(() => {
         const version = db.pragma('user_version', { simple: true })
-        if (version !== 1 && !(host && version === 0)) {
+        if (version !== 2 && !(host && (version === 0 || version === 1))) {
           throw new Error('The shared command queue needs a newer Orca runtime')
         }
         db.exec(
@@ -106,8 +107,19 @@ export class HeavyCommandDatabase {
         )
         if (host) {
           db.exec('PRAGMA journal_mode = WAL;')
-          db.exec(SCHEMA)
-          db.exec('PRAGMA user_version = 1')
+          db.exec('BEGIN IMMEDIATE')
+          try {
+            db.exec(SCHEMA)
+            const columns = db.prepare('PRAGMA table_info(heavy_command_jobs)').all()
+            if (!columns.some((column) => column.name === 'process_marker')) {
+              db.exec('ALTER TABLE heavy_command_jobs ADD COLUMN process_marker TEXT')
+            }
+            db.exec('PRAGMA user_version = 2')
+            db.exec('COMMIT')
+          } catch (error) {
+            db.exec('ROLLBACK')
+            throw error
+          }
         }
       }, signal)
       return new HeavyCommandDatabase(db)

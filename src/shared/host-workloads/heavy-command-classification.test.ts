@@ -14,11 +14,14 @@ it('classifies nested runner argv without treating option values as commands', (
       '--noEmit'
     ]),
     classifyHeavyCommand('python3', ['-m', 'pytest', '-n', 'auto']),
+    classifyHeavyCommand('python3', ['tool.py', '-m', 'pytest']),
+    classifyHeavyCommand('python3', ['-X', 'dev', '-m', 'unittest', 'discover']),
+    classifyHeavyCommand('cargo', ['+stable', 'test']),
     classifyHeavyCommand('cargo', ['build', '-v']),
     classifyHeavyCommand('node', ['-e', 'console.log("vitest")']),
     classifyHeavyCommand('pnpm', ['--version']),
     classifyHeavyCommand('git', ['status'])
-  ]).toEqual(['test', 'test', 'typecheck', 'test', 'build', null, null, null])
+  ]).toEqual(['test', 'test', 'typecheck', 'test', null, 'test', 'test', 'build', null, null, null])
   const policy = defaultHeavyCommandPolicy(16 * 1024 ** 3)
   const explicit = heavyCommandChildLimits(
     'vitest',
@@ -44,4 +47,12 @@ it('classifies nested runner argv without treating option values as commands', (
     heavyCommandChildLimits('node', ['/repo/node_modules/vitest/vitest.mjs', 'run'], {}, policy)
       .args
   ).toEqual(['/repo/node_modules/vitest/vitest.mjs', 'run', '--maxWorkers=2'])
+  expect(heavyCommandChildLimits('node', ['build.js', 'vitest'], {}, policy).args).toEqual([
+    'build.js',
+    'vitest'
+  ])
+  expect(
+    heavyCommandChildLimits('pnpm', ['exec', 'vitest', 'run', '--', 'file.test.ts'], {}, policy)
+      .args
+  ).toEqual(['exec', 'vitest', 'run', '--maxWorkers=2', '--', 'file.test.ts'])
 })

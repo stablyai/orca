@@ -80,6 +80,42 @@ function commandIndex(args: readonly string[], valueFlags: ReadonlySet<string>):
   return args.length
 }
 
+export function heavyCommandTarget(
+  program: string,
+  args: readonly string[],
+  argumentOffset = 0,
+  depth = 0
+): { program: string; args: readonly string[]; argumentOffset: number } | null {
+  if (depth > 4 || INSPECTION_FLAGS.has(args[0] ?? '')) {
+    return null
+  }
+  const name = heavyCommandBasename(program)
+  let index: number | null = null
+  if (name === 'node' || name === 'nodejs') {
+    index = commandIndex(args, NODE_VALUE_FLAGS)
+    if (
+      args
+        .slice(0, index)
+        .some((arg) => ['-e', '--eval', '-p', '--print', '-c', '--check'].includes(arg))
+    ) {
+      return null
+    }
+  } else if (['corepack', 'corepack.cjs', 'npx', 'npx-cli.js', 'bunx'].includes(name)) {
+    index = commandIndex(args, PACKAGE_VALUE_FLAGS)
+  } else if (PACKAGE_MANAGERS.has(name)) {
+    const command = commandIndex(args, PACKAGE_VALUE_FLAGS)
+    if (args[command] === 'exec' || args[command] === 'x') {
+      index = command + 1 + commandIndex(args.slice(command + 1), PACKAGE_VALUE_FLAGS)
+    }
+  }
+  if (index === null) {
+    return { program, args, argumentOffset }
+  }
+  return args[index]
+    ? heavyCommandTarget(args[index], args.slice(index + 1), argumentOffset + index + 1, depth + 1)
+    : null
+}
+
 function packageCommandKind(
   program: string,
   args: readonly string[],
@@ -113,43 +149,30 @@ export function classifyHeavyCommand(
   args: readonly string[],
   depth = 0
 ): HeavyCommandKind | null {
-  if (depth > 4 || INSPECTION_FLAGS.has(args[0] ?? '')) {
+  const target = heavyCommandTarget(program, args, 0, depth)
+  if (target === null) {
     return null
   }
+  program = target.program
+  args = target.args
   const name = heavyCommandBasename(program)
-  if (name === 'node' || name === 'nodejs') {
-    const script = commandIndex(args, NODE_VALUE_FLAGS)
-    if (
-      args
-        .slice(0, script)
-        .some((arg) => ['-e', '--eval', '-p', '--print', '-c', '--check'].includes(arg))
-    ) {
-      return null
-    }
-    return args[script]
-      ? classifyHeavyCommand(args[script], args.slice(script + 1), depth + 1)
-      : null
-  }
   if (PACKAGE_MANAGERS.has(name)) {
     return packageCommandKind(name, args, depth)
   }
-  if (name === 'corepack' || name === 'corepack.cjs') {
-    const target = commandIndex(args, PACKAGE_VALUE_FLAGS)
-    return args[target]
-      ? classifyHeavyCommand(args[target], args.slice(target + 1), depth + 1)
-      : null
-  }
-  if (['npx', 'npx-cli.js', 'bunx'].includes(name)) {
-    const target = commandIndex(args, PACKAGE_VALUE_FLAGS)
-    return args[target]
-      ? classifyHeavyCommand(args[target], args.slice(target + 1), depth + 1)
-      : null
-  }
   if (/^python(?:\d+(?:\.\d+)*)?$/.test(name)) {
-    const module = args.indexOf('-m')
-    return module !== -1
-      ? classifyHeavyCommand(args[module + 1] ?? '', args.slice(module + 2), depth + 1)
-      : null
+    for (let index = 0; index < args.length; index++) {
+      const arg = args[index]
+      if (arg === '-m') {
+        return classifyHeavyCommand(args[index + 1] ?? '', args.slice(index + 2), depth + 1)
+      }
+      if (arg === '-c' || arg === '--' || !arg.startsWith('-')) {
+        break
+      }
+      if (arg === '-W' || arg === '-X') {
+        index++
+      }
+    }
+    return null
   }
   if (
     [
@@ -173,6 +196,9 @@ export function classifyHeavyCommand(
     return 'lint'
   }
   if (name === 'cargo' || name === 'swift' || name === 'dotnet') {
+    if (name === 'cargo' && args[0]?.startsWith('+')) {
+      args = args.slice(1)
+    }
     const command =
       args[commandIndex(args, new Set(['--manifest-path', '--project', '--package-path']))]
     if (command === 'test' || command === 'bench') {

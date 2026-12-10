@@ -46,15 +46,31 @@ const COMMANDS = [
   'emulator'
 ]
 
-function posixShim(command: string, program: string, cli: string): string {
-  const direct = `exec ${quotePosixShell(program)} "$@"`
+export function posixHeavyCommandShim(command: string, cli: string): string {
+  const direct = 'exec "$program" "$@"'
   let fast = ''
   if (command === 'node') {
     fast = `heavy=\nfor arg do\n  case "$arg" in *vitest*|*jest*|*/tsc|*/tsc.js|*pnpm.cjs|*npm-cli.js|*npx-cli.js|*eslint*|*oxlint*|*webpack*|*rollup*|*next*) heavy=1; break ;; esac\ndone\n[ -n "$heavy" ] || ${direct}\n`
   } else if (command === 'python' || command === 'python3') {
-    fast = `case "$*" in *pytest*|*pip*) ;; *) ${direct} ;; esac\n`
+    fast = `case "$*" in *pytest*|*unittest*|*pip*) ;; *) ${direct} ;; esac\n`
   }
-  return `#!/bin/sh\n${fast}exec ${quotePosixShell(cli)} work wrap -- ${quotePosixShell(program)} "$@"\n`
+  return `#!/bin/sh
+search_path=
+remaining=\${PATH-}
+while :; do
+  entry=\${remaining%%:*}
+  case "$entry" in
+    *heavy-command-shims*) ;;
+    *) search_path="\${search_path:+$search_path:}\${entry:-.}" ;;
+  esac
+  case "$remaining" in *:*) remaining=\${remaining#*:} ;; *) break ;; esac
+done
+program=$(PATH="$search_path" command -v ${quotePosixShell(command)}) || {
+  printf '%s\\n' ${quotePosixShell(`Orca: ${command} is not available in the current PATH`)} >&2
+  exit 127
+}
+${fast}exec ${quotePosixShell(cli)} work wrap -- "$program" "$@"
+`
 }
 
 const preparations = new Map<string, Promise<string>>()
@@ -78,10 +94,10 @@ async function shimDirectory(cli: string, path: string): Promise<string> {
   }
   const launcher = await lstat(cli)
   const identity = createHash('sha256')
-    .update(JSON.stringify([1, cli, launcher.size, launcher.mtimeMs, resolved]))
+    .update(JSON.stringify([2, cli, launcher.size, launcher.mtimeMs, resolved]))
     .digest('hex')
     .slice(0, 24)
-  const parent = join(heavyCommandPaths('client').directory, 'heavy-command-shims')
+  const parent = join(heavyCommandPaths().directory, 'heavy-command-shims')
   await ensureHeavyCommandDirectory(parent)
   const directory = join(parent, identity)
   try {
@@ -103,12 +119,16 @@ async function shimDirectory(cli: string, path: string): Promise<string> {
           throw new Error('A command path contains a newline')
         }
         await copyFile(cli, join(temporary, `${command}.exe`), constants.COPYFILE_EXCL)
-        await writeFile(join(temporary, `${command}.heavy.cfg`), `cli=${cli}\nreal=${program}\n`, {
-          mode: 0o600,
-          flag: 'wx'
-        })
+        await writeFile(
+          join(temporary, `${command}.heavy.cfg`),
+          `cli=${cli}\nreal=${program}\ncommand=${command}\n`,
+          {
+            mode: 0o600,
+            flag: 'wx'
+          }
+        )
       } else {
-        await writeFile(join(temporary, command), posixShim(command, program, cli), {
+        await writeFile(join(temporary, command), posixHeavyCommandShim(command, cli), {
           mode: 0o700,
           flag: 'wx'
         })
@@ -147,7 +167,9 @@ export async function applyHeavyCommandEnvironment(env: Record<string, string>):
     }
     throw error
   }
-  await prepareHeavyCommandHost()
+  void prepareHeavyCommandHost().catch((error: unknown) =>
+    console.warn('[heavy-commands] Host preparation:', error)
+  )
   const key = Object.keys(env).find((name) => name.toUpperCase() === 'PATH') ?? 'PATH'
   const previous = env.ORCA_HEAVY_COMMAND_BIN
   const path = (env[key] ?? process.env.PATH ?? '')

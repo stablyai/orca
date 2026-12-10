@@ -3,7 +3,6 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
-import { setTimeout as delay } from 'node:timers/promises'
 import { spawnProcess } from '@orca/process-host'
 import { defaultHeavyCommandPolicy } from '../../shared/host-workloads/heavy-command-policy'
 import { HeavyCommandQueue } from './heavy-command-queue'
@@ -48,11 +47,13 @@ async function openQueue() {
     ...unknownHeavyCommandPressure(),
     availableMemoryBytes: 8 * 1024 ** 3,
     freeDiskBytes: 100 * 1024 ** 3,
+    // ast-grep-ignore: test-no-wall-clock -- Independent processes validate the same real host sample.
     collectedAt: Date.now()
   }))
   return { directory, queue }
 }
 
+// ast-grep-ignore: test-timeout-needs-reason -- Six independent runtimes must complete real SQLite contention.
 it('reserves at most two host slots across six independent processes', async () => {
   const { directory, queue } = await openQueue()
   const fixture = resolve('src/main/host-workloads/heavy-command-process.test-fixture.ts')
@@ -77,13 +78,9 @@ it('reserves at most two host slots across six independent processes', async () 
   })
   const all = Promise.all(completion)
   void all.catch(() => undefined)
-  const deadline = Date.now() + 10_000
-  while ((await readdir(directory)).filter((name) => name.endsWith('.ready')).length < 6) {
-    if (Date.now() > deadline) {
-      throw new Error('Workers did not enter the queue')
-    }
-    await delay(20)
-  }
+  await expect
+    .poll(async () => (await readdir(directory)).filter((name) => name.endsWith('.ready')).length)
+    .toBe(6)
   expect(queue.status().jobs.map((job) => job.position)).toEqual([1, 2, 3, 4, 5, 6])
   await writeFile(join(directory, 'go'), '')
   await all
@@ -108,7 +105,7 @@ it('retains live leases, cancels queued work and validates nested reservations',
   const first = await queue.enqueue({ owner, kind: 'build', label: 'build', cwd: '/workspace' })
   const cancelled = await queue.enqueue({ owner, kind: 'test', label: 'test', cwd: '/folder' })
   expect((await queue.admit(first)).admitted).toBe(true)
-  expect(queue.inheritedLease(first)).toBe(false)
+  expect(queue.inheritedLease(first)).toBe(true)
   await queue.started(first, process.pid)
   expect(queue.inheritedLease(first)).toBe(true)
   expect(queue.inheritedLease({ ...first, token: 'wrong' })).toBe(false)
@@ -122,6 +119,51 @@ it('retains live leases, cancels queued work and validates nested reservations',
   expect(queue.inheritedLease(first)).toBe(true)
   await queue.release(first)
   expect(queue.inheritedLease(first)).toBe(false)
+})
+
+it('retains an unregistered child reservation and distinguishes reused process identities', async () => {
+  const { queue } = await openQueue()
+  await queue.configure({ ...queue.status().policy, maxConcurrent: 1 })
+  const owner = await readHeavyCommandOwner()
+  if (owner.marker === null) {
+    throw new Error('The process identity is required for this invariant')
+  }
+  const first = await queue.enqueue({
+    owner: { ...owner, marker: 'earlier-wrapper' },
+    kind: 'build',
+    label: 'build',
+    cwd: '/folder'
+  })
+  await queue.admit(first)
+  const next = await queue.enqueue({ owner, kind: 'test', label: 'test', cwd: '/folder' })
+  await queue.database.write((db) => {
+    db.prepare('UPDATE heavy_command_jobs SET updated_at = ?').run(1)
+  })
+  await queue.pruneExited()
+  expect((await queue.admit(next)).admitted).toBe(false)
+  expect(queue.status().occupiedSlots).toBe(1)
+  await queue.control(first.id, 'bypass')
+  await queue.pruneExited()
+  expect((await queue.admit(next)).admitted).toBe(true)
+  await queue.started(next, process.pid)
+  await queue.database.write((db) => {
+    db.prepare('UPDATE heavy_command_jobs SET owner_marker = ?, updated_at = ? WHERE id = ?').run(
+      'earlier-wrapper',
+      1,
+      next.id
+    )
+  })
+  await queue.pruneExited()
+  expect(queue.status().occupiedSlots).toBe(1)
+  await queue.database.write((db) => {
+    db.prepare('UPDATE heavy_command_jobs SET process_marker = ?, updated_at = ? WHERE id = ?').run(
+      'earlier-child',
+      1,
+      next.id
+    )
+  })
+  await queue.pruneExited()
+  expect(queue.status().jobs).toEqual([])
 })
 
 it('persists policy revisions and refuses stale writes or absent pressure', async () => {
@@ -150,4 +192,28 @@ it('persists policy revisions and refuses stale writes or absent pressure', asyn
   expect(queue.status().waitReason).toBe('unavailable')
   await queue.control(lease.id, 'bypass')
   expect((await queue.admit(lease)).admitted).toBe(true)
+})
+
+it('migrates a previous host database without losing queued work or policy', async () => {
+  const { directory, queue } = await openQueue()
+  const lease = await queue.enqueue({
+    owner: await readHeavyCommandOwner(),
+    kind: 'test',
+    label: 'saved test',
+    cwd: directory
+  })
+  const policy = queue.status().policy
+  queue.database.connection.exec('ALTER TABLE heavy_command_jobs DROP COLUMN process_marker')
+  queue.database.connection.exec('PRAGMA user_version = 1')
+  queue.close()
+  queues.splice(queues.indexOf(queue), 1)
+  const reopened = await HeavyCommandQueue.open({
+    directory,
+    database: join(directory, 'queue.sqlite'),
+    policy: join(directory, 'settings', 'policy.json')
+  })
+  queues.push(reopened)
+  expect(reopened.status().policy).toEqual(policy)
+  expect(reopened.status().jobs.map((job) => job.id)).toEqual([lease.id])
+  expect(reopened.database.connection.pragma('user_version', { simple: true })).toBe(2)
 })

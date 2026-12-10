@@ -1,39 +1,78 @@
+import { watch } from 'node:fs'
 import { heavyCommandPaths } from './heavy-command-paths'
-import { HeavyCommandQueue } from './heavy-command-queue'
-import { collectHeavyCommandPressure } from './heavy-command-pressure'
+import { HeavyCommandWorkerClient } from './heavy-command-worker-client'
 
-let host: Promise<HeavyCommandQueue> | null = null
+let host: Promise<HeavyCommandWorkerClient> | null = null
 
-export function prepareHeavyCommandHost(): Promise<HeavyCommandQueue> {
+export function prepareHeavyCommandHost(): Promise<HeavyCommandWorkerClient> {
   if (host !== null) {
     return host
   }
   const opening = (async () => {
-    const queue = await HeavyCommandQueue.open(heavyCommandPaths())
-    await queue.pruneExited()
-    await queue.samplePressure(collectHeavyCommandPressure)
-    let pending = false
-    const timer = setInterval(() => {
-      if (pending) {
-        return
-      }
-      pending = true
-      void (async () => {
-        if (queue.status().jobs.length === 0) {
+    const client = new HeavyCommandWorkerClient(true)
+    try {
+      await client.status()
+      let pending = false
+      let refreshPending = false
+      let timer: NodeJS.Timeout | null = null
+      let backoff = 2_000
+      let watching = true
+      const schedule = (delay: number): void => {
+        if (pending) {
+          refreshPending = true
           return
         }
-        await queue.pruneExited()
-        if (queue.status().queuedCount > 0) {
-          await queue.samplePressure(collectHeavyCommandPressure)
+        if (timer !== null) {
+          return
         }
-      })()
-        .catch((error: unknown) => console.warn('[heavy-commands] Host monitor:', error))
-        .finally(() => {
+        timer = setTimeout(() => {
+          timer = null
+          void monitor()
+        }, delay)
+        timer.unref()
+      }
+      const monitor = async (): Promise<void> => {
+        pending = true
+        let delay: number | null = null
+        try {
+          const status = await client.status()
+          backoff = 2_000
+          if (status.jobs.length > 0) {
+            delay = 2_000
+          } else if (!watching) {
+            delay = 60_000
+          }
+        } catch (error) {
+          console.warn('[heavy-commands] Host monitor:', error)
+          backoff = Math.min(backoff * 2, 60_000)
+          delay = backoff
+        } finally {
           pending = false
-        })
-    }, 2_000)
-    timer.unref()
-    return queue
+        }
+        if (refreshPending) {
+          refreshPending = false
+          schedule(100)
+        } else if (delay !== null) {
+          schedule(delay)
+        }
+      }
+      const watcher = watch(heavyCommandPaths().directory, (event, filename) => {
+        if (event === 'change' && (!filename || filename.toString() === 'queue.sqlite-wal')) {
+          schedule(100)
+        }
+      })
+      watcher.unref()
+      watcher.on('error', (error) => {
+        watching = false
+        console.warn('[heavy-commands] Queue watcher:', error)
+        schedule(backoff)
+      })
+      schedule(0)
+      return client
+    } catch (error) {
+      await client.close()
+      throw error
+    }
   })()
   host = opening
   void opening.catch(() => {

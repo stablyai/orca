@@ -6,12 +6,8 @@ import {
   heavyCommandBasename
 } from '../../shared/host-workloads/heavy-command-classification'
 import { heavyCommandChildLimits } from '../../shared/host-workloads/heavy-command-child-limits'
-import {
-  HeavyCommandQueue,
-  type HeavyCommandLease
-} from '../../main/host-workloads/heavy-command-queue'
-import { heavyCommandPaths } from '../../main/host-workloads/heavy-command-paths'
-import { readHeavyCommandOwner } from '../../main/host-workloads/heavy-command-owner'
+import type { HeavyCommandLease } from '../../main/host-workloads/heavy-command-queue'
+import { HeavyCommandWorkerClient } from '../../main/host-workloads/heavy-command-worker-client'
 import { prepareMcpCommandLaunch } from '../mcp/mcp-command-launch'
 
 function inheritedLease(): HeavyCommandLease | null {
@@ -68,36 +64,21 @@ export async function runHeavyCommand(
   }
   process.on('SIGINT', interrupt)
   process.on('SIGTERM', terminate)
-  let queue: HeavyCommandQueue | null = null
+  let queue: HeavyCommandWorkerClient | null = null
   let lease: HeavyCommandLease | null = null
-  let heartbeat: ReturnType<typeof setInterval> | null = null
-  let beat = Promise.resolve()
   try {
     if (kind !== null) {
-      queue = await HeavyCommandQueue.open(heavyCommandPaths('client'))
+      queue = new HeavyCommandWorkerClient(false)
+      await queue.status()
       const inherited = inheritedLease()
-      if (!inherited || !queue.inheritedLease(inherited)) {
+      if (!inherited || !(await queue.inheritedLease(inherited))) {
         lease = await queue.enqueue({
-          owner: await readHeavyCommandOwner(),
           kind,
           label: `${heavyCommandBasename(program)} · ${kind}`,
           cwd,
           agentSessionId: process.env.ORCA_AGENT_SESSION_ID,
           terminalHandle: process.env.ORCA_TERMINAL_HANDLE
         })
-        const ownedQueue = queue
-        const ownedLease = lease
-        heartbeat = setInterval(() => {
-          beat = beat
-            .then(() => ownedQueue.heartbeat(ownedLease))
-            .catch((error: unknown) =>
-              process.stderr.write(
-                `[Orca queue] ${error instanceof Error ? error.message : String(error)}\n`
-              )
-            )
-            .then(() => undefined)
-        }, 5_000)
-        heartbeat.unref()
         let last = ''
         let lastPrinted = 0
         for (;;) {
@@ -116,7 +97,12 @@ export async function runHeavyCommand(
           }
           await delay(500, undefined, { signal: cancellation.signal })
         }
-        const limited = heavyCommandChildLimits(program, args, launch.env, queue.status().policy)
+        const limited = heavyCommandChildLimits(
+          program,
+          args,
+          launch.env,
+          (await queue.status()).policy
+        )
         launch.args = limited.args
         launch.env = {
           ...limited.env,
@@ -126,7 +112,12 @@ export async function runHeavyCommand(
         process.stderr.write('[Orca queue] Starting command.\n')
       } else {
         // Nested runners share the outer reservation, but still get their own worker defaults.
-        const limited = heavyCommandChildLimits(program, args, launch.env, queue.status().policy)
+        const limited = heavyCommandChildLimits(
+          program,
+          args,
+          launch.env,
+          (await queue.status()).policy
+        )
         launch.args = limited.args
         launch.env = limited.env
       }
@@ -159,14 +150,10 @@ export async function runHeavyCommand(
     }
     throw error
   } finally {
-    if (heartbeat) {
-      clearInterval(heartbeat)
-    }
-    await beat
     if (lease && queue) {
       await queue.release(lease)
     }
-    queue?.close()
+    await queue?.close()
     process.off('SIGINT', interrupt)
     process.off('SIGTERM', terminate)
   }

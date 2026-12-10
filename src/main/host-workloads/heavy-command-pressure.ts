@@ -111,7 +111,9 @@ async function readProbe(program: string, args: string[]): Promise<string | null
   }
 }
 
-async function supplementalMemory(): Promise<
+async function supplementalMemory(
+  windowsLauncher?: string | null
+): Promise<
   Pick<
     HeavyCommandPressure,
     'compressedMemoryBytes' | 'swapTotalBytes' | 'swapFreeBytes' | 'swapKind'
@@ -151,7 +153,7 @@ async function supplementalMemory(): Promise<
     const native =
       nonnegative(details.systemMemoryCommitLimitMB) && nonnegative(details.systemMemorySwapFreeMB)
         ? null
-        : await readWindowsHostMemory()
+        : await readWindowsHostMemory(windowsLauncher)
     const total = native ? native.commitTotal / 1024 ** 2 : details.systemMemoryCommitLimitMB
     const free = native ? native.commitFree / 1024 ** 2 : details.systemMemorySwapFreeMB
     return nonnegative(total) && nonnegative(free)
@@ -166,10 +168,12 @@ async function supplementalMemory(): Promise<
   return absent
 }
 
-export async function collectHeavyCommandPressure(): Promise<HeavyCommandPressure> {
+export async function collectHeavyCommandPressure(
+  windowsLauncher?: string | null
+): Promise<HeavyCommandPressure> {
   const [memory, supplemental, freeDiskBytes] = await Promise.all([
     collectHostMemory().catch(() => null),
-    supplementalMemory(),
+    supplementalMemory(windowsLauncher),
     boundedSystemVolumeSpace()
   ])
   let totalMemoryBytes = memory?.totalMemory ?? os.totalmem()
@@ -181,6 +185,9 @@ export async function collectHeavyCommandPressure(): Promise<HeavyCommandPressur
     availableMemoryBytes = nonnegative(available)
       ? Math.min(availableMemoryBytes ?? available, available)
       : null
+  }
+  if (process.platform === 'win32' && supplemental.swapKind !== 'commit') {
+    availableMemoryBytes = null
   }
   return {
     totalMemoryBytes,

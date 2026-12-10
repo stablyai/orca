@@ -1,7 +1,7 @@
 import { beforeAll, afterAll, describe, expect, it } from 'vitest'
 import { copyFile, mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { delimiter, join, resolve } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { removeTree } from '../../file-write/windows-transient-lock-removal'
 import {
@@ -75,5 +75,28 @@ describeWindows('native heavy-command alias argv', () => {
     expect(sample).not.toBeNull()
     expect(sample?.total).toBeGreaterThan(0)
     expect(sample?.commitTotal).toBeGreaterThan(0)
+  })
+  it('resolves the shell-selected executable while excluding wrapper directories', async () => {
+    const selected = join(directory, 'selected')
+    const wrappers = join(directory, 'heavy-command-shims', 'current')
+    await mkdir(selected)
+    await mkdir(wrappers, { recursive: true })
+    const real = join(selected, 'cargo.exe')
+    await copyFile(nativeLauncher, real)
+    const dynamic = join(wrappers, 'cargo.exe')
+    await copyFile(nativeLauncher, dynamic)
+    await writeFile(
+      join(wrappers, 'cargo.heavy.cfg'),
+      `cli=${join(directory, 'cli', 'orca.exe')}\nreal=${process.execPath}\ncommand=cargo\n`
+    )
+    const args = WINDOWS_ARGUMENT_CORPUS.map((entry) => entry.value)
+    const result = await runProcess({
+      program: dynamic,
+      args,
+      env: { ...process.env, PATH: [wrappers, selected, process.env.PATH].join(delimiter) },
+      timeoutMs: 30_000
+    })
+    expect(result.code).toBe(0)
+    expect(JSON.parse(result.stdout)).toEqual(['work', 'wrap', '--', real, ...args])
   })
 })

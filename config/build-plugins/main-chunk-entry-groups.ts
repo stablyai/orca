@@ -64,6 +64,7 @@ export const ZOD_FREE_WORKER_ENTRY_NAMES = [
   'worktree-catalog-worker-entry',
   'profile-state-writer-worker-entry',
   'codex-project-trust-worker-entry',
+  'heavy-command-worker-entry',
   'codex-history-disk-usage-worker-entry',
   'codex-rollout-history-references-worker-entry',
   'computer-sidecar',

@@ -1,4 +1,4 @@
-import { heavyCommandBasename } from './heavy-command-classification'
+import { heavyCommandBasename, heavyCommandTarget } from './heavy-command-classification'
 import type { HeavyCommandPolicy } from './heavy-command-types'
 import { overlayEnvironmentVariables } from '../shell/launch/environment-overlay'
 
@@ -28,16 +28,20 @@ export function heavyCommandChildLimits(
   const next = overlayEnvironmentVariables(env, overrides, platform)
   const argv = [...args]
   const executable = heavyCommandBasename(program)
-  const words = [executable, ...args.map(heavyCommandBasename)]
+  const target = heavyCommandTarget(program, args)
+  const separator = args.indexOf('--', target?.argumentOffset ?? 0)
+  const targetArgs =
+    target?.args.slice(0, !target.args.includes('--') ? undefined : target.args.indexOf('--')) ?? []
   if (
-    words.some((word) => /^(vitest|vitest\.mjs|jest|jest\.js)$/.test(word)) &&
-    !args.some(
+    target &&
+    /^(vitest|vitest\.mjs|jest|jest\.js)$/.test(heavyCommandBasename(target.program)) &&
+    !targetArgs.some(
       (arg) =>
         /^--(maxWorkers|minWorkers|runInBand|poolOptions)(=|\.|$)/.test(arg) ||
         /^-w(\d|$)/.test(arg)
     )
   ) {
-    argv.push(`--maxWorkers=${policy.workerLimit}`)
+    argv.splice(separator === -1 ? argv.length : separator, 0, `--maxWorkers=${policy.workerLimit}`)
   }
   next.PYTEST_XDIST_AUTO_NUM_WORKERS ??= String(policy.workerLimit)
   next.CARGO_BUILD_JOBS ??= String(policy.workerLimit)

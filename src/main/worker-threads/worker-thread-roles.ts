@@ -14,6 +14,7 @@ export type WorkerThreadRole =
   | 'orca-foreign-sqlite-reader'
   | 'orca-github-cache-writer'
   | 'orca-google-pdf-text'
+  | 'orca-heavy-command-queue'
   | 'orca-journal-checkpoint'
   | 'orca-journal-sql-reader'
   | 'orca-journal-sql-writer'

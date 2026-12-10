@@ -51,6 +51,7 @@
     "src/main/ai-vault/scan-service/session-scanner-service-entry.ts",
     "src/main/native-chat/transcript-filesystem/process/wsl-transcript-fs-process-entry.ts",
     "src/main/usage/scan-worker/usage-scan-worker-entry.ts",
+    "src/main/host-workloads/heavy-command-worker-entry.ts",
     "src/main/codex/history/disk-usage/codex-history-disk-usage-worker-entry.ts",
     "src/main/persistence/loading-store/github-cache/github-cache-writer-worker-entry.ts",
     "src/main/codex/history/shared-store/codex-account-copies-worker-entry.ts",

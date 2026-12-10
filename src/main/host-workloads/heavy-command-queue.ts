@@ -13,8 +13,9 @@ import type {
 import type SyncDatabase from '../sqlite/sync-database'
 import { HeavyCommandDatabase } from './heavy-command-database'
 import type { HeavyCommandPaths } from './heavy-command-paths'
-import { HEAVY_COMMAND_COLUMNS, readHeavyCommandRecord } from './heavy-command-record'
-import { heavyCommandOwnerExited, type HeavyCommandOwner } from './heavy-command-owner'
+import { readHeavyCommandRecords as records } from './heavy-command-record'
+import { pruneExitedHeavyCommands } from './heavy-command-recovery'
+import { readHeavyCommandOwner, type HeavyCommandOwner } from './heavy-command-owner'
 import {
   discardStagedHeavyCommandPolicy,
   parseHeavyCommandPolicy,
@@ -25,13 +26,6 @@ import {
 import { isHeavyCommandPressure, unknownHeavyCommandPressure } from './heavy-command-pressure'
 
 export type HeavyCommandLease = { id: string; token: string }
-
-function records(db: SyncDatabase) {
-  return db
-    .prepare(`SELECT ${HEAVY_COMMAND_COLUMNS} FROM heavy_command_jobs ORDER BY sequence`)
-    .all()
-    .map(readHeavyCommandRecord)
-}
 
 function policy(db: SyncDatabase): HeavyCommandPolicy {
   const value = db.prepare('SELECT payload FROM heavy_command_policy WHERE id = 1').get()?.payload
@@ -170,7 +164,7 @@ export class HeavyCommandQueue {
     const row = this.database.connection
       .prepare(`SELECT state FROM heavy_command_jobs WHERE id = ? AND lease_token = ?`)
       .get(lease.id, lease.token)
-    return row?.state === 'running' || row?.state === 'bypassed'
+    return row?.state === 'starting' || row?.state === 'running' || row?.state === 'bypassed'
   }
 
   async admit(
@@ -204,23 +198,17 @@ export class HeavyCommandQueue {
   }
 
   async started(lease: HeavyCommandLease, pid: number): Promise<void> {
+    const owner = await readHeavyCommandOwner(pid)
     await this.database.write((db) => {
       db.prepare(`UPDATE heavy_command_jobs SET state = CASE WHEN state = 'bypassed' THEN state ELSE 'running' END,
-        process_pid = ?, started_at = ?, updated_at = ? WHERE id = ? AND lease_token = ? AND state IN ('starting','bypassed')`).run(
+        process_pid = ?, process_marker = ?, started_at = ?, updated_at = ? WHERE id = ? AND lease_token = ? AND state IN ('starting','bypassed')`).run(
         pid,
+        owner.marker,
         Date.now(),
         Date.now(),
         lease.id,
         lease.token
       )
-    })
-  }
-
-  async heartbeat(lease: HeavyCommandLease): Promise<void> {
-    await this.database.write((db) => {
-      db.prepare(
-        'UPDATE heavy_command_jobs SET updated_at = ? WHERE id = ? AND lease_token = ?'
-      ).run(Date.now(), lease.id, lease.token)
     })
   }
 
@@ -251,32 +239,8 @@ export class HeavyCommandQueue {
     return this.status()
   }
 
-  async pruneExited(): Promise<void> {
-    const now = Date.now()
-    for (const record of records(this.database.connection)) {
-      if (
-        !(await heavyCommandOwnerExited(
-          record.job.ownerPid,
-          record.ownerMarker,
-          record.updatedAt,
-          now
-        ))
-      ) {
-        continue
-      }
-      // Keep a slot while its launched process outlives a crashed wrapper.
-      if (
-        record.job.processPid !== null &&
-        !(await heavyCommandOwnerExited(record.job.processPid, null, record.updatedAt, now))
-      ) {
-        continue
-      }
-      await this.database.write((db) => {
-        db.prepare(
-          'DELETE FROM heavy_command_jobs WHERE id = ? AND lease_token = ? AND updated_at = ?'
-        ).run(record.job.id, record.leaseToken, record.updatedAt)
-      })
-    }
+  pruneExited(): Promise<void> {
+    return pruneExitedHeavyCommands(this.database)
   }
 
   async samplePressure(collect: () => Promise<HeavyCommandPressure>): Promise<void> {

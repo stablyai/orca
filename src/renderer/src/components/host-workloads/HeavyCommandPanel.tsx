@@ -55,12 +55,21 @@ function HeavyCommandHostPanel({
       if (!scope.available || controller.signal.aborted || !isHostIdentityFenceCurrent(fence)) {
         return null
       }
+      if (mutating.current) {
+        return 2_000
+      }
       try {
         const host = await callHostRoute<RuntimeStatus>(route, 'status.get', undefined, {
-          signal: controller.signal
+          signal: controller.signal,
+          timeoutMs: 10_000
         })
         if (!host.capabilities?.includes(HEAVY_COMMAND_RUNTIME_CAPABILITY)) {
-          if (!controller.signal.aborted && isHostIdentityFenceCurrent(fence)) {
+          if (
+            !controller.signal.aborted &&
+            isHostIdentityFenceCurrent(fence) &&
+            !mutating.current &&
+            generation === mutationSerial.current
+          ) {
             setStatus(null)
           }
           return null
@@ -69,7 +78,7 @@ function HeavyCommandHostPanel({
           route,
           'heavyCommands.status',
           undefined,
-          { signal: controller.signal }
+          { signal: controller.signal, timeoutMs: 10_000 }
         )
         if (
           !controller.signal.aborted &&
@@ -83,7 +92,12 @@ function HeavyCommandHostPanel({
         }
         return value.jobs.length > 0 ? 2_000 : 15_000
       } catch {
-        if (!controller.signal.aborted && isHostIdentityFenceCurrent(fence)) {
+        if (
+          !controller.signal.aborted &&
+          isHostIdentityFenceCurrent(fence) &&
+          !mutating.current &&
+          generation === mutationSerial.current
+        ) {
           setError(true)
           return 15_000
         }
@@ -126,6 +140,7 @@ function HeavyCommandHostPanel({
     const generation = ++mutationSerial.current
     setBusy(true)
     setError(false)
+    let saved = false
     try {
       const value =
         action === 'save'
@@ -133,31 +148,31 @@ function HeavyCommandHostPanel({
               route,
               'heavyCommands.configure',
               policy ?? status.policy,
-              { signal: controller.signal }
+              { signal: controller.signal, timeoutMs: 10_000 }
             )
           : await callHostRoute<HeavyCommandQueueStatus>(
               route,
               'heavyCommands.control',
               { id, action },
-              { signal: controller.signal }
+              { signal: controller.signal, timeoutMs: 10_000 }
             )
       if (!controller.signal.aborted && isHostIdentityFenceCurrent(fence)) {
         setStatus(value)
-        return true
+        setError(false)
+        saved = true
       }
     } catch {
       if (!controller.signal.aborted) {
         setError(true)
       }
-    } finally {
-      if (generation === mutationSerial.current) {
-        mutating.current = false
-        if (!controller.signal.aborted) {
-          setBusy(false)
-        }
+    }
+    if (generation === mutationSerial.current) {
+      mutating.current = false
+      if (!controller.signal.aborted) {
+        setBusy(false)
       }
     }
-    return false
+    return saved
   }
   const content = (
     <>

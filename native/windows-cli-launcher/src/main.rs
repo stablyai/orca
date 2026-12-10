@@ -182,7 +182,11 @@ fn run_heavy_command_alias(launcher: &Path) {
     let config = fs::read_to_string(&config_path)
         .unwrap_or_else(|error| fail(&format!("Unable to read Orca command wrapper: {error}")));
     let cli = config_value(&config, "cli", &config_path);
-    let real = config_value(&config, "real", &config_path);
+    let real = match optional_config_value(&config, "command") {
+        Some(name) => resolve_heavy_command(name)
+            .unwrap_or_else(|| fail(&format!("Orca: {name} is not available in the current PATH"))),
+        None => PathBuf::from(config_value(&config, "real", &config_path)),
+    };
     let args: Vec<_> = env::args_os().skip(1).collect();
     let light_node = stem == "node"
         && !args.iter().any(|arg| {
@@ -197,19 +201,47 @@ fn run_heavy_command_alias(launcher: &Path) {
     let light_python = (stem == "python" || stem == "python3")
         && !args.iter().any(|arg| {
             let value = arg.to_string_lossy();
-            value.contains("pytest") || value.contains("pip")
+            value.contains("pytest") || value.contains("unittest") || value.contains("pip")
         });
-    let mut command = if light_node || light_python {
-        Command::new(real)
+    let batch = real
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            extension.eq_ignore_ascii_case("cmd") || extension.eq_ignore_ascii_case("bat")
+        });
+    let mut command = if (light_node || light_python) && !batch {
+        Command::new(&real)
     } else {
         let mut command = Command::new(cli);
-        command.args(["work", "wrap", "--", real]);
+        command.args(["work", "wrap", "--"]).arg(&real);
         command
     };
     match command.args(args).status() {
         Ok(status) => exit(status.code().unwrap_or(1)),
         Err(error) => fail(&format!("Unable to start command through Orca: {error}")),
     }
+}
+
+fn resolve_heavy_command(name: &str) -> Option<PathBuf> {
+    let paths = env::var_os("PATH")?;
+    let extensions = env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".to_string());
+    for directory in env::split_paths(&paths) {
+        if directory.to_string_lossy().to_ascii_lowercase().contains("heavy-command-shims") {
+            continue;
+        }
+        let directory = if directory.as_os_str().is_empty() {
+            PathBuf::from(".")
+        } else {
+            directory
+        };
+        for extension in extensions.split(';').filter(|extension| extension.starts_with('.')) {
+            let candidate = directory.join(format!("{name}{extension}"));
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
 }
 
 fn optional_config_value<'a>(config: &'a str, key: &str) -> Option<&'a str> {

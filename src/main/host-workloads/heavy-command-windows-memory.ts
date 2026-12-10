@@ -34,16 +34,22 @@ export function parseWindowsHostMemory(stdout: string): WindowsHostMemory | null
   return { total, available, commitTotal, commitFree }
 }
 
-export async function readWindowsHostMemory(): Promise<WindowsHostMemory | null> {
+export function windowsHostMemoryLauncher(): string | null {
   if (process.platform !== 'win32' || !hasAppEnvironment()) {
     return null
   }
   const app = getAppEnvironment()
-  const launcher =
+  return (
     app.getCliLauncherPath?.() ??
     (app.isPackaged()
       ? getBundledLauncherPath('win32', process.resourcesPath)
       : join(app.getAppPath(), 'native', 'windows-cli-launcher', '.build', 'orca.exe'))
+  )
+}
+
+export async function readWindowsHostMemory(
+  launcher: string | null = windowsHostMemoryLauncher()
+): Promise<WindowsHostMemory | null> {
   if (!launcher) {
     return null
   }
