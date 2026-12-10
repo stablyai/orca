@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import {
@@ -151,16 +151,6 @@ export function TerminalPredictiveEchoSetting({
   >(new Map())
   const editSeqRef = useRef(0)
 
-  useLayoutEffect(() => {
-    const pending = pendingHostEditsRef.current
-    for (const [hostId, entry] of pending) {
-      const current = getHostSettingOverride(settings, hostId, 'terminalRemotePredictiveEcho')
-      if ((entry.value === null && current === undefined) || current === entry.value) {
-        pending.delete(hostId)
-      }
-    }
-  }, [settings])
-
   const commitHostEdits = (nextMode: PredictiveEchoMode | null): void => {
     const pending = pendingHostEditsRef.current
     const seq = ++editSeqRef.current
@@ -186,16 +176,17 @@ export function TerminalPredictiveEchoSetting({
     }
     const saveHostSettings =
       updateSettings === storeUpdateSettings ? storeUpdateSettingsOrThrow : updateSettings
-    void Promise.resolve(saveHostSettings({ hostSettingOverrides: nextOverrides })).catch(
-      (error: unknown) => {
+    void Promise.resolve(saveHostSettings({ hostSettingOverrides: nextOverrides }))
+      .catch((error: unknown) => {
+        console.error('[TerminalPredictiveEchoSetting] Failed to update host overrides:', error)
+      })
+      .finally(() => {
         for (const hostId of editedHostIds) {
           if (pending.get(hostId)?.seq === seq) {
             pending.delete(hostId)
           }
         }
-        console.error('[TerminalPredictiveEchoSetting] Failed to update host overrides:', error)
-      }
-    )
+      })
   }
 
   const handleModeChange = (nextMode: PredictiveEchoMode): void => {
