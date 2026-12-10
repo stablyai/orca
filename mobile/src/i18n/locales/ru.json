@@ -3690,6 +3690,8 @@
       "agentCommandFailed": "Поле «Команда» для {{agent}} в разделе «Настройки → Агенты» не запустило {{agent}}: {{detail}}. Измените или сбросьте значение этого поля.",
       "antigravityAccountTypeUnsupported": "Antigravity не поддерживает выбранный тип учётной записи. Обновите Antigravity или измените тип учётной записи в разделе «Настройки».",
       "antigravityCloudProjectMissing": "Для Google Agent Platform нужен проект Google Cloud. Выполните `gcloud config set project <id>` или укажите проект в разделе «Настройки».",
+      "antigravityApiKeyUnreadable": "Не удалось прочитать на этом компьютере ключ API Gemini, сохранённый для Antigravity. Сохраните его снова в разделе «Настройки → Учётные записи → Antigravity».",
+      "antigravityApiKeyMissing": "Для Antigravity не сохранён ключ API Gemini, и переменная GEMINI_API_KEY не задана. Добавьте ключ в разделе «Настройки → Учётные записи → Antigravity».",
       "agentCommandNotSignedIn": "Войдите в {{agent}} командой `{{loginCommand}}` на компьютере с этим чатом.",
       "agentNotSignedIn": "Войдите в {{agent}}.",
       "agentStarting": "Агент ещё запускается.",

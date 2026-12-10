@@ -257,13 +257,11 @@ export function applyAgentSessionStoreCommand(
         command.legacyTabIds,
         command.background === true
       )
-      // Restart quiet-chat close when a closed or backgrounded chat is reopened as a tab.
+      // Every reopen as a tab is recorded, even seconds after the last: finished-task close keeps a
+      // chat reopened after its newest item closed, and quiet-chat close restarts from it.
       if (command.visible && retired === null && command.now !== undefined) {
         const record = state.records.get(command.sessionId)
-        const lastUsedAt = record
-          ? Math.max(record.createdAt, record.lastTurn?.at ?? 0, record.reopenedAt ?? 0)
-          : 0
-        if (record && command.now - lastUsedAt >= 60_000) {
+        if (record) {
           state.records.set(command.sessionId, { ...record, reopenedAt: command.now })
         }
       }
