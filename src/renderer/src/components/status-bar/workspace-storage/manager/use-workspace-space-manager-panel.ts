@@ -230,6 +230,9 @@ export function useWorkspaceSpaceManagerPanel() {
           if (storeRow) {
             dismissDeleteWorktreeFailureToast(toWorktreeRemovalTarget(storeRow))
           }
+          if (result.replacementCheckoutAtPath) {
+            return
+          }
           handleDeletedWorktrees([
             { id: worktree.worktreeId, executionHostId: worktree.executionHostId ?? null }
           ])

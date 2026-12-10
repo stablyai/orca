@@ -1,9 +1,14 @@
+import { insertBoundedFilenameSuffix } from '../file-names/bounded-filename-suffix'
+
 /** The nth copy's name: name copy.ext, then name copy 2.ext. Dotfiles retain their whole stem. */
 export function copyNameCandidate(originalName: string, copy: number): string {
   const dotIndex = originalName.lastIndexOf('.')
-  const stem = dotIndex > 0 ? originalName.slice(0, dotIndex) : originalName
-  const ext = dotIndex > 0 ? originalName.slice(dotIndex) : ''
-  return copy <= 1 ? `${stem} copy${ext}` : `${stem} copy ${copy}${ext}`
+  const suffix = copy <= 1 ? ' copy' : ` copy ${copy}`
+  return insertBoundedFilenameSuffix(
+    originalName,
+    dotIndex > 0 ? dotIndex : originalName.length,
+    suffix
+  )
 }
 
 /** Choose the first free sibling: name.ext, name copy.ext, name copy 2.ext. */

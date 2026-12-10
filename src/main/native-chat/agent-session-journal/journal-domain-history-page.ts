@@ -176,6 +176,7 @@ function readHistory(
   request: JournalDomainHistoryRequest,
   reader: HistoryReaderForm
 ): AgentSessionHistoryResult {
+  const ownAgent = request.scope === 'own-agent'
   const reset = (
     reason: Extract<AgentSessionHistoryResult, { ok: false }>['reset']
   ): AgentSessionHistoryResult => ({
@@ -184,7 +185,7 @@ function readHistory(
     page: historyPage(
       db,
       head,
-      { ...request, direction: 'hydrate', fence: undefined, scope: 'every-agent' },
+      { ...request, direction: 'hydrate', fence: undefined, scope: request.scope ?? 'every-agent' },
       reader
     )
   })
@@ -206,13 +207,15 @@ function readHistory(
           forms,
           states,
           ordinals,
-          orderedIds
+          orderedIds,
+          ownAgent
         ),
       reset,
       request.reader?.queuedImages,
       reader.form === CLIENT_HISTORY_READER.form &&
         (reader.presentSubmission === undefined ||
-          reader.presentSubmission === unchangedQueuedImageSubmission)
+          reader.presentSubmission === unchangedQueuedImageSubmission),
+      ownAgent
     )
   }
   const cursor = request.direction === 'before' ? request.cursor : undefined
@@ -234,6 +237,7 @@ function historyPage(
   const prefix = [head.sessionId, head.epoch] as const
   const cursor = request.direction === 'before' ? request.cursor : undefined
   const end = cursor?.sequence ?? Number.MAX_SAFE_INTEGER
+  const from = cursor ? request.fromSequence : undefined
   const where = `session_id=? AND epoch=? AND hidden=0${request.scope === 'own-agent' ? ' AND root=1' : ''}`
   const limit =
     request.direction === 'hydrate'
@@ -245,7 +249,7 @@ function historyPage(
       queuedImageSourceIds(request) ?? [],
       { ...window, own: request.scope === 'own-agent' }
     )
-  let sources = sourceWindow({ before: end, limit: 2 * limit })
+  let sources = sourceWindow({ before: end, from, limit: 2 * limit })
   if (sources.length === 2 * limit) {
     const boundary = sources.at(-1)!.sequence
     sources = [
@@ -253,7 +257,7 @@ function historyPage(
       ...sourceWindow({ before: boundary + 1, from: boundary })
     ]
   }
-  const window = selectJournalDomainHistoryWindow(db, where, prefix, end, limit, sources)
+  const window = selectJournalDomainHistoryWindow(db, where, prefix, end, limit, sources, from)
   const tailBudget =
     request.direction === 'hydrate' ||
     (request.direction === 'tail' &&
@@ -261,7 +265,8 @@ function historyPage(
       limit <= AGENT_SESSION_INITIAL_HISTORY_LIMIT)
   const { groups, submissions } = materializeJournalDomainHistoryGroups(db, head, window, reader, {
     tailBudget,
-    queuedImages: Boolean(request.reader?.queuedImages)
+    queuedImages: Boolean(request.reader?.queuedImages),
+    bounded: request.reader?.form === 'bounded'
   })
   const items = groups.toReversed().flat()
   const oldest = items[0]?.sequence ?? end

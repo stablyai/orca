@@ -51,6 +51,16 @@ export type RuntimePtyController = {
     tabId: string
     leafId: string
   }): RuntimePaneCreateClaim
+  prepareCodexAccountRestart?(args: {
+    paneKey: string
+    replacesPtyId: string
+    resumeProviderSession: AgentProviderSessionMetadata | undefined
+    command: string | undefined
+    launchEnv?: NodeJS.ProcessEnv
+    beforeStop?: () => void
+    stop: () => Promise<void>
+    hasStopResult: () => boolean
+  }): Promise<{ release: () => void; keptOldAccount?: boolean }>
   adoptStablePane?(opts: {
     onOutcome?: (outcome: PtySpawnOutcome, operation: PaneSpawnOperation) => void
     signal?: AbortSignal
@@ -106,6 +116,8 @@ export type RuntimePtyController = {
     isNewSession?: boolean
     /** No renderer view exists at spawn; main owns delivery and query replies until one mounts. */
     initiallyHidden?: boolean
+    /** The grid is a default nothing measured; the pane must not save it. */
+    startGridUnmeasured?: true
     persistHostSessionBinding?: boolean
     expectedSourceBinding?: PtyBindingSourceExpectation
     placement?: TerminalPanePlacement

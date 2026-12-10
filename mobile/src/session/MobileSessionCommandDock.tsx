@@ -1,5 +1,12 @@
 import { useContext, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
-import { Platform, View, useWindowDimensions, type HostInstance } from 'react-native'
+import {
+  Platform,
+  View,
+  useWindowDimensions,
+  type HostInstance,
+  type StyleProp,
+  type ViewStyle
+} from 'react-native'
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -11,6 +18,7 @@ import { TextField } from '../components/composer-input/TextField'
 import { MobileTerminalLiveInputStatus } from '../terminal/session/input-controls/MobileTerminalLiveInputStatus'
 import {
   MobileTerminalInputActions,
+  MobileTerminalKeyboardToggle,
   MobileTerminalLeadingButton
 } from '../terminal/session/input-controls/MobileTerminalInputActions'
 import { MobileSessionAccessoryKeys } from '../terminal/session/accessory-keys/MobileSessionAccessoryKeys'
@@ -99,6 +107,42 @@ export function MobileSessionCommandDock({
   if (!sessionCommandDockShown(controller)) {
     return null
   }
+  const dictating =
+    dictation.isStarting ||
+    dictation.isRecording ||
+    dictation.isProcessing ||
+    live?.failureReason != null
+  const liveStatus = (
+    <MobileTerminalLiveInputStatus
+      dictation={dictation}
+      cancelRef={dictationCancelRef}
+      dictationMode={dictationMode}
+      heard={liveDictationText}
+      isAttaching={isAttaching}
+    />
+  )
+  const mic = (buttonStyle: StyleProp<ViewStyle>) => (
+    <MobileTerminalInputActions
+      canSend={canSend}
+      dictation={dictation}
+      dictationMode={dictationMode}
+      dictationEnabled={dictationEnabled}
+      buttonStyle={buttonStyle}
+      dictationCancelRef={dictationCancelRef}
+      disabledButtonStyle={inputStyles.disabled}
+      onDictationToggle={handleDictationToggle}
+      onDictationPressIn={handleDictationPressIn}
+      onDictationPressOut={handleDictationPressOut}
+      onDictationCancel={cancelDictation}
+    />
+  )
+  const liveField = (
+    <LiveInputField
+      controller={controller}
+      onFocus={expansion.cancelAwait}
+      trailing={phoneDock ? null : liveStatus}
+    />
+  )
   return (
     <Animated.View
       // The open keys sit in the dock but take no room from the terminal above it, so opening them
@@ -127,52 +171,53 @@ export function MobileSessionCommandDock({
           onMoreKeys={phoneBar ? expansion.toggle : rail.openMoreKeys}
           dockHeight={expansion.height}
           onCollapseDock={expansion.collapse}
+          toolbar={
+            phoneDock
+              ? {
+                  trailing: (
+                    <View ref={keepsKeyboard} style={dockStyles.toolbarTrailing}>
+                      {mic(inputStyles.ghostButton)}
+                      <MobileTerminalKeyboardToggle
+                        canSend={canSend}
+                        keyboardUp={keyboardLift > 0}
+                        buttonStyle={inputStyles.ghostButton}
+                        disabledButtonStyle={inputStyles.disabled}
+                        onShowKeyboard={controller.focusLiveInput}
+                        onDismissKeyboard={controller.dismissSoftwareKeyboard}
+                      />
+                    </View>
+                  ),
+                  status: liveStatus,
+                  statusShown: dictating || isAttaching,
+                  width: windowSize.width - insets.left - insets.right,
+                  maxPadBottom: terminalHeight
+                }
+              : undefined
+          }
         />
       )}
-      <View ref={keepsKeyboard} style={dockStyles.inputBar}>
-        <MobileTerminalLeadingButton
-          canSend={canSend && !isAttachmentBusy}
-          isAttaching={isAttaching}
-          keyboardUp={keyboardLift > 0}
-          dictating={
-            dictation.isStarting ||
-            dictation.isRecording ||
-            dictation.isProcessing ||
-            live?.failureReason != null
-          }
-          buttonStyle={inputStyles.controlButton}
-          disabledButtonStyle={inputStyles.disabled}
-          onAttachImage={() => void attachImage('library')}
-          onAttachFile={() => void attachImage('files')}
-          onDismissKeyboard={controller.dismissSoftwareKeyboard}
-        />
-        <LiveInputField
-          controller={controller}
-          onFocus={expansion.cancelAwait}
-          trailing={
-            <MobileTerminalLiveInputStatus
-              dictation={dictation}
-              cancelRef={dictationCancelRef}
-              dictationMode={dictationMode}
-              heard={liveDictationText}
-              isAttaching={isAttaching}
-            />
-          }
-        />
-        <MobileTerminalInputActions
-          canSend={canSend}
-          dictation={dictation}
-          dictationMode={dictationMode}
-          dictationEnabled={dictationEnabled}
-          buttonStyle={inputStyles.controlButton}
-          dictationCancelRef={dictationCancelRef}
-          disabledButtonStyle={inputStyles.disabled}
-          onDictationToggle={handleDictationToggle}
-          onDictationPressIn={handleDictationPressIn}
-          onDictationPressOut={handleDictationPressOut}
-          onDictationCancel={cancelDictation}
-        />
-      </View>
+      {phoneDock ? (
+        // The field still takes every keystroke and IME composition; the toolbar replaces its face.
+        <View style={dockStyles.hiddenLiveField} pointerEvents="none">
+          {liveField}
+        </View>
+      ) : (
+        <View ref={keepsKeyboard} style={dockStyles.inputBar}>
+          <MobileTerminalLeadingButton
+            canSend={canSend && !isAttachmentBusy}
+            isAttaching={isAttaching}
+            keyboardUp={keyboardLift > 0}
+            dictating={dictating}
+            buttonStyle={inputStyles.controlButton}
+            disabledButtonStyle={inputStyles.disabled}
+            onAttachImage={() => void attachImage('library')}
+            onAttachFile={() => void attachImage('files')}
+            onDismissKeyboard={controller.dismissSoftwareKeyboard}
+          />
+          {liveField}
+          {mic(inputStyles.controlButton)}
+        </View>
+      )}
     </Animated.View>
   )
 }

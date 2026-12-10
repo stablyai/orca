@@ -140,6 +140,9 @@ export class RepoUpdatePersistenceOperations {
       return null
     }
     assertKindChangeKeepsFolderWorkspaces(repo, updates.kind, this.state.worktreeMeta)
+    if (updates.kind === 'folder' && !isFolderRepo(repo)) {
+      repo.hadGitWorktreeCatalog = true
+    }
     const previousGhAccount = repo.ghAccount
     const sanitizedUpdates = sanitizeRepoUpdatesForPersistence(updates)
     if (

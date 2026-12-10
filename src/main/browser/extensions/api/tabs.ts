@@ -83,7 +83,13 @@ const createPropertiesSchema = lazyZodSchema(() =>
 )
 const updatePropertiesSchema = lazyZodSchema(() =>
   z
-    .object({ url: z.string(), muted: z.boolean(), active: z.boolean(), highlighted: z.boolean() })
+    .object({
+      url: z.string(),
+      muted: z.boolean(),
+      active: z.boolean(),
+      selected: z.boolean(),
+      highlighted: z.boolean()
+    })
     .partial()
     .loose()
 )
@@ -157,7 +163,7 @@ function mayActivateTab(
   properties: z.infer<typeof updatePropertiesSchema>
 ): boolean {
   return (
-    Boolean(properties.active || properties.highlighted) &&
+    Boolean((properties.active ?? properties.selected) || properties.highlighted) &&
     !findBrowserExtensionCallerAgentPage(caller)
   )
 }

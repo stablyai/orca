@@ -56,7 +56,9 @@ export function parseDirectorConfig(env: Pick<Env, 'DIRECTOR_HOSTNAME' | 'DIRECT
     countries.every((c) => COUNTRY.test(c)) ? '' : 'countries_invalid',
     ['', '0', '1'].includes(takeBackRaw) ? '' : 'take_back_invalid',
     // Handing out the director's own hostname as a cell would loop the client back here.
-    [edgeUrl, frontDoorUrl].some((u) => u !== null && new URL(u).hostname === hostname) ? 'cell_url_is_director' : ''
+    [edgeUrl, frontDoorUrl].some((u) => u !== null && new URL(u).hostname === hostname) ? 'cell_url_is_director' : '',
+    // The front door is told apart from the edge by its URL (directorLocationHint).
+    frontDoorUrl !== null && frontDoorUrl === edgeUrl ? 'front_door_is_edge' : ''
   ].filter(Boolean)
   if (problems.length > 0 || !edgeUrl) { return { config: null, problems } }
   return { config: { hostname, edgeUrl, frontDoorUrl, frontDoorCountries: countries, takeBack: takeBackRaw === '1' }, problems: [] }
@@ -85,7 +87,9 @@ export function directorCellUrl(config: DirectorConfig, country: string | undefi
 
 // GET /v1/regions: a static catalog. Shipped desktops require every probe origin to be a subdomain
 // of the director host; each probe host must reach this Worker (its /health) to measure anything.
-// An unreachable probe only makes the desktop's region choice inconclusive (no preferredRegion).
+// Its /health makes a round trip to an object in its region (region-probe.ts), so the probes differ
+// by real distance. An unreachable probe only makes the desktop's region choice inconclusive (no
+// preferredRegion).
 export const DIRECTOR_PROBE_PREFIXES = { 'us-central1': 'us.probe', 'asia-east2': 'asia.probe' } as const satisfies Record<RelayRegion, string>
 
 export function directorRegionCatalog(hostname: string): { v: 1; regions: { region: RelayRegion; probeOrigins: string[] }[] } {
@@ -95,3 +99,11 @@ export function directorRegionCatalog(hostname: string): { v: 1; regions: { regi
 // A desktop's preferred region becomes the object's location hint, used only when the host's
 // object is first created (objects never move).
 export const REGION_LOCATION_HINT = { 'us-central1': 'enam', 'asia-east2': 'apac' } as const satisfies Record<RelayRegion, DurableObjectLocationHint>
+
+// The object's location hint for an assign answered with `cellUrl`. A host handed the front door
+// reaches the edge through its load balancer in asia-east2, so its object belongs in apac whatever
+// the desktop measured: its probes dial Cloudflare directly, not through the front door.
+export function directorLocationHint(config: DirectorConfig, cellUrl: string, preferredRegion: RelayRegion | undefined): DurableObjectLocationHint | undefined {
+  if (config.frontDoorUrl !== null && cellUrl === config.frontDoorUrl) { return REGION_LOCATION_HINT['asia-east2'] }
+  return preferredRegion ? REGION_LOCATION_HINT[preferredRegion] : undefined
+}

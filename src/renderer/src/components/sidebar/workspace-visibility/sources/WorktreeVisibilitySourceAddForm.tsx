@@ -14,14 +14,18 @@ export type WorktreeVisibilitySourceAddResult =
 export function WorktreeVisibilitySourceAddForm({
   disabled,
   compact = false,
+  footer = false,
   onAdd
 }: {
   disabled: boolean
   compact?: boolean
+  /** One line for a dialog footer: the button, then field, Cancel and Add side by side. */
+  footer?: boolean
   onAdd: (rootPath: string) => Promise<WorktreeVisibilitySourceAddResult>
 }): React.JSX.Element {
   const t = useTranslate()
-  const [expanded, setExpanded] = useState(!compact)
+  const collapsible = compact || footer
+  const [expanded, setExpanded] = useState(!collapsible)
   const [rootPath, setRootPath] = useState('')
   const [inputError, setInputError] = useState<string | null>(null)
 
@@ -31,7 +35,7 @@ export function WorktreeVisibilitySourceAddForm({
     const result = await onAdd(rootPath)
     if (result === 'added') {
       setRootPath('')
-      setExpanded(!compact)
+      setExpanded(!collapsible)
       return
     }
     if (result === 'save-failed') {
@@ -55,18 +59,78 @@ export function WorktreeVisibilitySourceAddForm({
     )
   }
 
+  const cancel = (): void => {
+    setExpanded(false)
+    setRootPath('')
+    setInputError(null)
+  }
+
   if (!expanded) {
     return (
       <Button
         type="button"
-        variant="ghost"
-        size="sm"
+        variant={footer ? 'ghost-muted' : 'ghost'}
+        size={footer ? 'xs' : 'sm'}
         disabled={disabled}
-        className="justify-self-start"
+        className={footer ? undefined : 'justify-self-start'}
         onClick={() => setExpanded(true)}
       >
         {t('settings.general.worktrees.addFolder', 'Add folder…')}
       </Button>
+    )
+  }
+
+  if (footer) {
+    return (
+      <form
+        data-add-source-form=""
+        className="grid min-w-0 flex-1 gap-1"
+        aria-label={t(
+          'auto.components.sidebar.WorktreeVisibilitySourceList.addLocation',
+          'Add location'
+        )}
+        onSubmit={(event) => void handleAdd(event)}
+        onKeyDown={(event) => {
+          // Esc backs out of the field before it can close the dialog.
+          if (event.key === 'Escape') {
+            event.stopPropagation()
+            cancel()
+          }
+        }}
+      >
+        <div className="flex items-center gap-2">
+          <Input
+            variant="code"
+            className="h-7"
+            value={rootPath}
+            autoFocus
+            autoComplete="off"
+            spellCheck={false}
+            disabled={disabled}
+            aria-label={t(
+              'auto.components.sidebar.WorktreeVisibilitySourceList.worktreeRoot',
+              'Worktree root'
+            )}
+            aria-invalid={inputError ? true : undefined}
+            aria-describedby={inputError ? 'custom-worktree-root-error' : undefined}
+            onChange={(event) => {
+              setRootPath(event.target.value)
+              setInputError(null)
+            }}
+          />
+          <Button type="button" variant="ghost" size="xs" onClick={cancel}>
+            {t('settings.general.worktrees.cancelAdd', 'Cancel')}
+          </Button>
+          <Button type="submit" size="xs" disabled={disabled || !rootPath.trim()}>
+            {t('auto.components.sidebar.WorktreeVisibilitySourceList.add', 'Add')}
+          </Button>
+        </div>
+        {inputError ? (
+          <p id="custom-worktree-root-error" role="alert" className="text-xs text-destructive">
+            {inputError}
+          </p>
+        ) : null}
+      </form>
     )
   }
 
@@ -108,11 +172,7 @@ export function WorktreeVisibilitySourceAddForm({
           variant="ghost"
           size="sm"
           className="justify-self-start"
-          onClick={() => {
-            setExpanded(false)
-            setRootPath('')
-            setInputError(null)
-          }}
+          onClick={cancel}
         >
           {t('settings.general.worktrees.cancelAdd', 'Cancel')}
         </Button>

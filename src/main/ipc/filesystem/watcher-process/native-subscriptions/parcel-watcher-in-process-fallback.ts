@@ -1,5 +1,4 @@
 import type * as ParcelWatcher from '@parcel/watcher'
-import { loadParcelWatcher } from './parcel-watcher-module-loader'
 import {
   createWatcherProcessEventDeliveryQueue,
   isParcelWatcherRescanRequiredError
@@ -11,6 +10,16 @@ import type {
   WatcherProcessSubscription
 } from '../parcel-watcher-process-subscription'
 import type { WatcherProcessSubscribeOptions } from '../parcel-watcher-process-protocol'
+
+// Kept local so the unpacked watcher child does not share `@parcel/watcher` via node-worker-zodfree.
+async function loadInProcessParcelWatcher(): Promise<typeof ParcelWatcher> {
+  const loaded = await import('@parcel/watcher')
+  const watcher = typeof loaded.subscribe === 'function' ? loaded : loaded.default
+  if (!watcher || typeof watcher.subscribe !== 'function') {
+    throw new Error('parcel_watcher_module_invalid')
+  }
+  return watcher
+}
 
 /** Vitest uses mocked Parcel directly; production fails closed when the child entry is missing. */
 export async function subscribeWithInProcessWatcher(
@@ -64,7 +73,7 @@ export async function subscribeWithInProcessWatcher(
   let watcher: typeof ParcelWatcher
   try {
     // Abort/timeout owns setup before module loading as well as during crawling.
-    watcher = await Promise.race([loadParcelWatcher(), cancellation])
+    watcher = await Promise.race([loadInProcessParcelWatcher(), cancellation])
   } catch (error) {
     clearPendingControls()
     throw error

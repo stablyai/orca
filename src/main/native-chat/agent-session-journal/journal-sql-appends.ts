@@ -43,6 +43,8 @@ import type { AgentMessageSource } from '../../../shared/agent-session/journal/a
 import type { QueuedMessageOwed } from './queued-messages/queued-message-consume-error'
 import type { AgentSessionRewindRecord } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { JournalRewindCut } from './journal-domain-rewind-cut'
+import type { AgentSessionQueueBatch } from '../../../shared/agent-session/requests/agent-session-queued-message-wire'
+import type { JournalCurrentWorkAuthority } from './journal-observer-read'
 
 /**
  * The in-memory journal's append surface, each method one writer command with the same answer.
@@ -178,9 +180,27 @@ export abstract class SqlJournalAppends {
     capture: () => JournalAutomaticSelection | Promise<JournalAutomaticSelection>,
     owed: (source: AgentMessageSource) => QueuedMessageOwed,
     receipt?: JournalOperationReceipt,
-    admit?: JournalAutomaticAdmit
+    admit?: JournalAutomaticAdmit,
+    owedWork?: () => Promise<boolean>
   ) {
-    return claimJournalAutomaticSubmission(this, input, capture, owed, receipt, admit)
+    return claimJournalAutomaticSubmission(this, input, capture, owed, receipt, admit, owedWork)
+  }
+
+  appendQueueBatch(
+    batch: AgentSessionQueueBatch,
+    clientMessageId: string,
+    fence: number,
+    capture: () => JournalCurrentWorkAuthority,
+    receipt?: JournalOperationReceipt,
+    picksApply = false
+  ): Promise<AgentJournalCursor> {
+    const operation = { kind: 'queue-batch' as const, batch, clientMessageId, fence }
+    return this.answerOf(
+      this.write(picksApply ? { ...operation, picksApply: true } : operation, () => ({
+        facts: { send: capture() },
+        receipt
+      }))
+    )
   }
 
   resolveDispatch(
@@ -207,8 +227,10 @@ export abstract class SqlJournalAppends {
     return this.answerOf(this.write({ kind: 'stop-accept', ...input }, receipted(receipt)))
   }
 
-  /** Return the physical handover position only when this receipt newly accepts the send. */
-  settleLateDispatch(input: JournalLateDispatchInput): Promise<AgentJournalCursor | undefined> {
+  /** Return the physical handover position and fence only when this receipt newly accepts the send. */
+  settleLateDispatch(
+    input: JournalLateDispatchInput
+  ): Promise<(AgentJournalCursor & { fence?: number }) | undefined> {
     return this.answerOf(this.write({ kind: 'late-dispatch', input }))
   }
 

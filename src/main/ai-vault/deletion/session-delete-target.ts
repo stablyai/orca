@@ -6,8 +6,10 @@ import {
   type AiVaultFileDeletableAgent,
   type AiVaultSessionDeleteRejectionCode,
   type AiVaultSessionDeleteRemoval,
-  type AiVaultSessionDeleteValidationResult
+  type AiVaultSessionDeleteValidationResult,
+  type AiVaultSessionDeleteWitness
 } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
+import { isGrokLegacySummaryPath } from '../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
 import { hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -25,8 +27,14 @@ import {
   sessionRowRootDirs
 } from '../discovery/session-scanner-agent-sources'
 import { isDiscoverableSessionFile } from '../discovery/session-file-discovery'
-import { antigravityConversationIdFromTranscriptPath } from '../scanners/antigravity/session-scanner-antigravity-paths'
+import {
+  ANTIGRAVITY_CHUNK_KINDS,
+  antigravityConversationDirFromTranscriptPath,
+  antigravityConversationIdFromTranscriptPath,
+  antigravitySiblingTranscriptPath
+} from '../scanners/antigravity/session-scanner-antigravity-paths'
 import { subagentTranscriptsDirFor } from '../scanners/claude/session-scanner-subagent-transcripts'
+import { isInsideGrokAgentHostStore } from '../scanners/grok/session-scanner-grok-agent-host-paths'
 import type { AiVaultScanOptions } from '../session-scanner-types'
 
 // These sessions own their containing directory, including companion files.
@@ -110,7 +118,13 @@ export function validateAiVaultSessionDeleteTarget(
     if (!plan.allowed) {
       return rejected(agent, plan.reason)
     }
-    return { allowed: true, agent, resolvedPath, removals: plan.removals, witness: plan.witness }
+    return {
+      allowed: true,
+      agent,
+      resolvedPath,
+      removals: plan.removals,
+      witnesses: plan.witnesses
+    }
   }
 
   const removals = sessionDeleteRemovals({ agent, resolvedPath, matchedRoot, roots })
@@ -130,12 +144,22 @@ function sessionDeleteRemovals(args: {
 }): readonly AiVaultSessionDeleteRemoval[] | null {
   const { agent, resolvedPath, matchedRoot, roots } = args
 
-  if (AI_VAULT_WHOLE_DIRECTORY_DELETE_AGENTS.has(agent)) {
+  if (
+    AI_VAULT_WHOLE_DIRECTORY_DELETE_AGENTS.has(agent) &&
+    (agent !== 'grok' ||
+      (isGrokLegacySummaryPath(resolvedPath) &&
+        !isInsideGrokAgentHostStore(matchedRoot) &&
+        !isInsideGrokAgentHostStore(resolvedPath)))
+  ) {
     const sessionDir = dirname(resolvedPath)
-    if (sessionDir === matchedRoot || !isPathInsideOrEqual(matchedRoot, sessionDir)) {
+    if (
+      normalizeRuntimePathForComparison(sessionDir) ===
+        normalizeRuntimePathForComparison(matchedRoot) ||
+      !isPathInsideOrEqual(matchedRoot, sessionDir)
+    ) {
       return null
     }
-    return [{ path: sessionDir, kind: 'directory', roots }]
+    return [{ path: sessionDir, kind: 'directory', roots: [matchedRoot] }]
   }
 
   if (agent === 'claude') {
@@ -167,7 +191,7 @@ function antigravityDeletePlan(
   | {
       allowed: true
       removals: readonly AiVaultSessionDeleteRemoval[]
-      witness: AiVaultSessionDeleteRemoval
+      witnesses: readonly AiVaultSessionDeleteWitness[]
     }
   | { allowed: false; reason: AiVaultSessionDeleteRejectionCode } {
   const conversationId = antigravityConversationIdFromTranscriptPath(resolvedPath)
@@ -185,8 +209,9 @@ function antigravityDeletePlan(
       return { allowed: false, reason: 'invalid-path' }
     }
   }
-  const conversationDir = dirname(dirname(dirname(resolvedPath)))
+  const conversationDir = antigravityConversationDirFromTranscriptPath(resolvedPath)
   if (
+    !conversationDir ||
     normalizeRuntimePathForComparison(dirname(conversationDir)) !==
       normalizeRuntimePathForComparison(matchedRoot) ||
     basename(conversationDir) !== conversationId
@@ -202,10 +227,28 @@ function antigravityDeletePlan(
           roots: [agyHome]
         }))
       : []
+  const logsDir = join(conversationDir, '.system_generated', 'logs')
+  const sibling = antigravitySiblingTranscriptPath(resolvedPath)
+  const fileWitnessPaths = [
+    ...new Set([
+      resolvedPath,
+      ...(sibling ? [sibling] : []),
+      join(logsDir, 'transcript_full.jsonl'),
+      join(logsDir, 'transcript.jsonl')
+    ])
+  ]
+  const witnesses: AiVaultSessionDeleteWitness[] = [
+    ...fileWitnessPaths.map((path) => ({ path, kind: 'file' as const, roots: [conversationDir] })),
+    ...ANTIGRAVITY_CHUNK_KINDS.map((chunkKind) => ({
+      path: join(logsDir, 'chunks', chunkKind),
+      kind: 'chunk-directory' as const,
+      roots: [conversationDir]
+    }))
+  ]
   return {
     allowed: true,
     removals: [...companions, { path: conversationDir, kind: 'directory', roots: [matchedRoot] }],
-    witness: { path: resolvedPath, kind: 'file', roots: [conversationDir] }
+    witnesses
   }
 }
 

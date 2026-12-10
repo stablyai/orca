@@ -40,12 +40,18 @@ import type { PhoneBot } from '../host-bots-operations'
 import { MobileBotItemsAllClear } from './MobileBotItemsAllClear'
 import { MobileBotItemRow } from './MobileBotItemRow'
 import { MobileBotNeedsYouGroup } from './MobileBotNeedsYouGroup'
+import { HeldWorkerApprovalStreams } from './MobileBotWorkerApprovalAnswers'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { openPhoneAsk, type PhoneAsk, type PhoneAskOpeners } from './phone-needs-you-asks'
+import {
+  needsYouItemKey,
+  openPhoneAsk,
+  type PhoneAsk,
+  type PhoneAskOpeners
+} from './phone-needs-you-asks'
 import type { BotItemSheet } from './MobileBotItemSheets'
 import type { PhoneBotItems } from './use-phone-bot-items'
 import type { ToastContent } from '../../components/feedback/toast-content'
-import { useNeedsYouAnswersOwner } from './needs-you-held-answers'
+import { useNeedsYouAnswersOwner, useNeedsYouUnanswered } from './needs-you-held-answers'
 import { shownRowCount } from '../../../../src/shared/list-overflow'
 
 export function MobileBotItemsTab({
@@ -104,8 +110,17 @@ export function MobileBotItemsTab({
     () => groupBotItems(shown, staleDays, now, seenEventId),
     [shown, staleDays, now, seenEventId]
   )
+  const unansweredNeedsYou = useNeedsYouUnanswered(groups.needs_you, needsYouItemKey)
+  const visibleGroups = useMemo(
+    () =>
+      unansweredNeedsYou === groups.needs_you
+        ? groups
+        : { ...groups, needs_you: [...unansweredNeedsYou] },
+    [groups, unansweredNeedsYou]
+  )
   const filtered = filter.needsYou
   const below = filtered ? null : after
+  const heldStreams = <HeldWorkerApprovalStreams client={client} disabled={!online} />
   const asksOnly = (
     <MobileBotNeedsYouGroup
       botName={botName}
@@ -124,6 +139,7 @@ export function MobileBotItemsTab({
   if (!read) {
     return (
       <>
+        {heldStreams}
         {asksOnly}
         {!online ? (
           <MobileOfflineState hostName={hostName} />
@@ -175,7 +191,10 @@ export function MobileBotItemsTab({
     )
   } else if (shown.length === 0 && asks.length > 0) {
     body = asksOnly
-  } else if (shown.length === 0) {
+  } else if (
+    shown.length === 0 ||
+    (filtered && asks.length === 0 && visibleGroups.needs_you.length === 0)
+  ) {
     body = (
       <MobileNoMatchState
         message={t('bots.items.empty.needsYou', 'Nothing needs you.')}
@@ -196,7 +215,9 @@ export function MobileBotItemsTab({
         now={now}
         disabled={disabled}
         onPress={() =>
-          selecting ? toggle(item) : onOpen(item, botItemWalkOf(groups, closedTotal, item.uid))
+          selecting
+            ? toggle(item)
+            : onOpen(item, botItemWalkOf(visibleGroups, closedTotal, item.uid))
         }
         onLongPress={(anchor) =>
           selecting ? toggle(item) : setSheet({ kind: 'row', item, anchor })
@@ -210,14 +231,14 @@ export function MobileBotItemsTab({
       asks.length === 0 &&
       online &&
       !bot.paused &&
-      groups.needs_you.length + groups.working.length === 0
+      visibleGroups.needs_you.length + visibleGroups.working.length === 0
     const list = BOT_ITEM_GROUP_IDS.map((id) =>
       id === 'needs_you' ? (
         <MobileBotNeedsYouGroup
           key={id}
           botName={botName}
           asks={asks}
-          items={groups.needs_you}
+          items={visibleGroups.needs_you}
           now={now}
           disabled={disabled}
           renderItem={(item, answers) => row(item, id, answers)}
@@ -253,6 +274,7 @@ export function MobileBotItemsTab({
   }
   return (
     <>
+      {heldStreams}
       {failed ? <ReadFailed onRetry={items.retry} /> : null}
       <View style={failed ? styles.dimmed : undefined}>{body}</View>
       {below}

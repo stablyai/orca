@@ -90,15 +90,16 @@ export function evaluateManagedAuthGate(
     }
   }
   const { policy } = loadState
+  // A telemetry-only policy governs no auth surface: no gate, no managed sign-in copy.
+  if (!policy.requireSignIn) {
+    return undefined
+  }
   const base = {
     managed: true as const,
     ...(policy.allowedOrgIds ? { allowedOrgIds: policy.allowedOrgIds } : {}),
     ...(policy.ssoDomainHint ? { ssoDomainHint: policy.ssoDomainHint } : {}),
     offlineGraceHours: policy.offlineGraceHours,
     source: policy.source
-  }
-  if (!policy.requireSignIn) {
-    return { ...base, blocked: false }
   }
   if (auth.state !== 'connected' || !auth.cloud) {
     return { ...base, blocked: true, reason: 'sign-in-required' }

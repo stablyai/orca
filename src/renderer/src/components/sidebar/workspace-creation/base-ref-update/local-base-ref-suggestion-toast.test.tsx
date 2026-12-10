@@ -5,7 +5,10 @@ import { Toaster, toast } from 'sonner'
 import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { LocalBaseRefUpdateSuggestion } from '../../../../../../shared/worktree/base-refs/base-ref-drift-types'
-import { showLocalBaseRefUpdateSuggestionToast } from './local-base-ref-suggestion-toast'
+import {
+  resetLocalBaseRefSuggestionSessionForTests,
+  showLocalBaseRefUpdateSuggestionToast
+} from './local-base-ref-suggestion-toast'
 
 const SUGGESTION: LocalBaseRefUpdateSuggestion = {
   baseRef: 'origin/main',
@@ -32,6 +35,7 @@ afterEach(() => {
   act(() => toast.dismiss())
   settle()
   cleanup()
+  resetLocalBaseRefSuggestionSessionForTests()
   vi.restoreAllMocks()
   vi.useRealTimers()
 })
@@ -58,6 +62,18 @@ describe('local base ref suggestion toast state machine', () => {
 
     expect(screen.queryByText('Keep main up to date?')).toBeNull()
     expect(writes).toEqual([])
+
+    // The next workspace created this session does not ask again.
+    act(() => {
+      showLocalBaseRefUpdateSuggestionToast(SUGGESTION, {
+        updateSettings: async () => {},
+        getSettings: () => settings,
+        openSettingsPage: () => {},
+        openSettingsTarget: () => {}
+      })
+    })
+    flushMount()
+    expect(screen.queryByText('Keep main up to date?')).toBeNull()
   })
 
   it('persists permanent dismissal on corner X click', () => {

@@ -31,9 +31,23 @@ describe('listDispatchLinksCreatedByAny performance contract', () => {
     const makeDispatch = (
       idx: number,
       creatorSession: OrcaSessionId | null,
-      creatorPane: string | null
+      creatorPane: string | null,
+      options?: {
+        taskTitle?: string
+        displayName?: string
+        workerWorktree?: string
+        resourceWorktree?: string
+      }
     ) => {
-      const task = db.createTask({ runId: run.id, spec: `task-${idx}` })
+      const task = db.createTask({
+        runId: run.id,
+        spec: `task-${idx}`,
+        ...(options?.taskTitle ? { taskTitle: options.taskTitle } : {}),
+        ...(options?.displayName ? { displayName: options.displayName } : {})
+      })
+      if (!options?.taskTitle && options?.displayName) {
+        db.db.prepare('UPDATE tasks SET task_title = NULL WHERE id = ?').run(task.id)
+      }
       const d = db.createDispatchContext({
         taskId: task.id,
         assigneeHandle: `worker-${idx}`,
@@ -45,11 +59,33 @@ describe('listDispatchLinksCreatedByAny performance contract', () => {
         },
         maxDepth: 4
       })
+      if (options?.workerWorktree) {
+        db.db
+          .prepare(
+            "INSERT INTO worker_dispatches (dispatch_id, state, worktree_id) VALUES (?, 'ready', ?)"
+          )
+          .run(d.id, options.workerWorktree)
+      }
+      if (options?.resourceWorktree) {
+        db.db
+          .prepare(
+            `INSERT INTO worker_terminal_resources
+               (id, origin_dispatch_id, owner_dispatch_id, worktree_id, terminal_handle)
+             VALUES (?, ?, ?, ?, ?)`
+          )
+          .run(`res_${idx}`, d.id, d.id, options.resourceWorktree, `term_${idx}`)
+      }
       return d.id
     }
 
-    const bothId = makeDispatch(1, session1, 'tab-1:leaf-1')
-    const sessionOnlyId = makeDispatch(2, session1, null)
+    const bothId = makeDispatch(1, session1, 'tab-1:leaf-1', {
+      taskTitle: 'Title One',
+      workerWorktree: 'wt-worker-1'
+    })
+    const sessionOnlyId = makeDispatch(2, session1, null, {
+      displayName: 'Display Two',
+      resourceWorktree: 'wt-res-2'
+    })
     const paneOnlyId = makeDispatch(3, null, 'tab-1:leaf-1')
     makeDispatch(4, sessionOther, 'tab-other:leaf-other')
 
@@ -78,6 +114,21 @@ describe('listDispatchLinksCreatedByAny performance contract', () => {
         .map((row) => String(row.detail ?? ''))
       expect(plan.some((line) => line.includes('USE TEMP B-TREE'))).toBe(false)
       expect(plan.some((line) => line.includes('MERGE (UNION)'))).toBe(false)
+      expect(
+        plan.some((line) =>
+          line.includes('SEARCH w USING COVERING INDEX idx_worker_dispatches_dispatch_worktree')
+        )
+      ).toBe(true)
+      expect(
+        plan.some((line) =>
+          line.includes(
+            'SEARCH r USING COVERING INDEX idx_worker_terminal_resources_owner_worktree'
+          )
+        )
+      ).toBe(true)
+      expect(
+        plan.some((line) => line.includes('SEARCH t USING COVERING INDEX idx_tasks_id_title'))
+      ).toBe(true)
     }
 
     const captureSql = <T>(fn: () => T): { result: T; sql: string } => {
@@ -102,6 +153,21 @@ describe('listDispatchLinksCreatedByAny performance contract', () => {
     expect(links.map((link) => link.id).sort()).toEqual(
       [bothId, paneOnlyId, remoteBothId, sessionOnlyId].sort()
     )
+    const byId = new Map(links.map((link) => [link.id, link]))
+    expect(byId.get(bothId)).toMatchObject({ title: 'Title One', worktreeId: 'wt-worker-1' })
+    expect(byId.get(sessionOnlyId)).toMatchObject({ title: 'Display Two', worktreeId: 'wt-res-2' })
+
+    const byIds = captureSql(() => db.listDispatchLinksByIds([bothId, sessionOnlyId, remoteBothId]))
+    expect(byIds.result.map((link) => link.id).sort()).toEqual(
+      [bothId, remoteBothId, sessionOnlyId].sort()
+    )
+    const byIdsPlan = db.db
+      .prepare(`EXPLAIN QUERY PLAN ${byIds.sql}`)
+      .all(JSON.stringify([bothId]))
+      .map((row) => String(row.detail ?? ''))
+    expect(
+      byIdsPlan.some((line) => line.includes('SEARCH t USING COVERING INDEX idx_tasks_id_title'))
+    ).toBe(true)
 
     const sessionOnly = captureSql(() =>
       db.listDispatchLinksCreatedByAny({ orcaSessionIds: [session1], paneKeys: [] })

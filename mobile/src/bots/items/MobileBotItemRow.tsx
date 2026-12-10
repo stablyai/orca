@@ -78,7 +78,11 @@ export function MobileBotItemRow({
         strong={unseen}
         subtitle={owner ? undefined : question}
         subtitleLines={answers ? 3 : 1}
-        detail={owner ? <MobileBotItemOwnerLine owner={owner} line={question} /> : undefined}
+        detail={
+          owner ? (
+            <MobileBotItemOwnerLine owner={owner} line={question} lines={answers ? 3 : 1} />
+          ) : undefined
+        }
         leading={
           checked === null ? (
             asking ? (
@@ -146,16 +150,18 @@ export function MobileBotRowAge({ at, now }: { at: number; now: number }) {
 /** In a group's list: the member a row is from, its face and name, then the row's own line. */
 export function MobileBotItemOwnerLine({
   owner,
-  line
+  line,
+  lines = 1
 }: {
   owner: { name: string; avatar: MobileBotAvatarSource }
   line?: string
+  lines?: number
 }) {
   const styles = useThemedStyles(stylesSheet)
   return (
     <View style={styles.owner}>
       <MobileBotAvatar avatar={owner.avatar} size={14} />
-      <Text style={styles.ownerText} numberOfLines={1}>
+      <Text style={styles.ownerText} numberOfLines={lines}>
         {line ? `${owner.name} · ${line}` : owner.name}
       </Text>
     </View>

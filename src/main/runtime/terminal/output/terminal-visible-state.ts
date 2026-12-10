@@ -12,14 +12,13 @@ import {
   VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS
 } from './provider-snapshot-budget'
 import {
+  projectTerminalRows,
   projectTerminalTailLines,
   projectTerminalVisibleLines
 } from '../../../daemon/emulation/terminal-screen-projection'
 import { unwrapTerminalLines } from '../wait/claude-model-wait-screen'
-import { visibleNonBlankTerminalLines } from './tail/terminal-tail-read'
 import type { RuledScreen } from '../wait/screen-input-veto'
 import { readScreenClearingBlockedTail } from '../wait/blocked-tail-screen-clear'
-import { TUI_IDLE_QUIESCENCE_MS } from '../wait/terminal-idle-policy'
 import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
@@ -237,18 +236,18 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
     return proj ? unwrapTerminalLines(proj.lines, proj.tailRows) : null
   }
 
-  /** The ruled grid only once it has applied every PTY chunk; a lagging grid could miss a new dialog. */
+  /** The ruled grid only once it has applied every PTY chunk and exited synchronized output. */
   protected readCaughtUpRuledScreen(ptyId: string): RuledScreen | null {
-    return this.headlessTerminals.get(ptyId)?.outputSequence === this.getPtyOutputSequence(ptyId)
+    const state = this.headlessTerminals.get(ptyId)
+    return state?.outputSequence === this.getPtyOutputSequence(ptyId) &&
+      !state.emulator.isSynchronizedOutput
       ? this.readRuledScreen(ptyId)
       : null
   }
 
-  /** The settled screen when it proves the tail's blocked text a dialog erased in place (#24187). */
+  /** The caught-up screen when it proves the tail's blocked text was erased in place (#24187, #55072). */
   protected readScreenClearingBlockedTailForPty(ptyId: string): string | null {
     return readScreenClearingBlockedTail({
-      lastOutputAt: this.readOutputClockAt(ptyId),
-      quiescenceMs: TUI_IDLE_QUIESCENCE_MS,
       agent: () => this.getPaneAgentForTuiIdle(ptyId),
       readScreen: () => this.readCaughtUpRuledScreen(ptyId),
       clearStamp: () => this.clearWaitBlockedStamp(ptyId)
@@ -270,7 +269,7 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
     // Why raw rows, not the read projection: it blanks a composer it takes for a draft, and Cline's
     // placeholder reads as one, so a typed draft and an empty composer would look the same.
     return {
-      lines: visibleNonBlankTerminalLines(state.emulator.getVisibleLines()),
+      ...projectTerminalRows(state.emulator.getVisibleRows()),
       alternateScreen: state.emulator.isAlternateScreen
     }
   }

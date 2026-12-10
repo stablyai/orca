@@ -1,4 +1,29 @@
 import type { Session } from 'electron'
+import {
+  attachProbeWaiter,
+  clearBaselineRecoveryCallback,
+  clearPendingRecovery,
+  createNativeProbe,
+  getSessionProbeScheduler,
+  notifyProbeWaiter,
+  setBaselineRecoveryCallback,
+  type ActiveNativeProbe,
+  type ProbeOutcome,
+  type ProbeWaiter,
+  type QueuedProbeRequest,
+  type SessionProbeScheduler
+} from './local-browser-webrtc-probe-waiters'
+
+export {
+  attachProbeWaiter,
+  clearBaselineRecoveryCallback,
+  getSessionProbeScheduler,
+  setBaselineRecoveryCallback,
+  type ActiveNativeProbe,
+  type ProbeWaiter,
+  type QueuedProbeRequest,
+  type SessionProbeScheduler
+}
 
 export const MAX_CONCURRENT_PROXY_PROBES = 8
 const MAX_TOTAL_UNSETTLED_URL_PROBES = 16
@@ -6,86 +31,18 @@ const MAX_CONCURRENT_BASELINE_PROBES = 2
 const MAX_UNSETTLED_PROBES_PER_URL = 2
 export const MAX_QUEUED_PROXY_PROBES = 128
 
-export type ActiveNativeProbe = {
-  url: string
-  coalesceKey: string
-  isBaseline: boolean
-  promise: Promise<string>
-  activeWaiters: number
-  holdsActiveSlot: boolean
-  settled: boolean
-}
-
-export type QueuedProbeRequest = {
-  url: string
-  coalesceKey: string
-  deadlineAt: number
-  isCancelled: () => boolean
-  settled: boolean
-  resolve: (probe: ActiveNativeProbe | null) => void
-}
-
-export type SessionProbeScheduler = {
-  activeUrlProbes: number
-  totalUnsettledUrlProbes: number
-  totalUnsettledBaselineProbes: number
-  unsettledCountByUrl: Map<string, number>
-  inFlightByKey: Map<string, ActiveNativeProbe>
-  queue: QueuedProbeRequest[]
-  pumping: boolean
-  pendingBaselineRecovery: (() => void) | null
-  lastBaselineOutcome: 'direct' | 'proxied' | null
-}
-
-const sessionProbeSchedulers = new WeakMap<Session, SessionProbeScheduler>()
-
-export function getSessionProbeScheduler(sess: Session): SessionProbeScheduler {
-  let scheduler = sessionProbeSchedulers.get(sess)
-  if (!scheduler) {
-    scheduler = {
-      activeUrlProbes: 0,
-      totalUnsettledUrlProbes: 0,
-      totalUnsettledBaselineProbes: 0,
-      unsettledCountByUrl: new Map(),
-      inFlightByKey: new Map(),
-      queue: [],
-      pumping: false,
-      pendingBaselineRecovery: null,
-      lastBaselineOutcome: null
-    }
-    sessionProbeSchedulers.set(sess, scheduler)
-  }
-  return scheduler
-}
-
-export function setBaselineRecoveryCallback(sess: Session, callback: () => void): void {
-  const scheduler = getSessionProbeScheduler(sess)
-  if (scheduler.totalUnsettledBaselineProbes === 0) {
-    scheduler.pendingBaselineRecovery = null
-    if (scheduler.lastBaselineOutcome === 'direct') {
-      queueMicrotask(callback)
-    }
-    return
-  }
-  scheduler.pendingBaselineRecovery = callback
-}
-
-export function clearBaselineRecoveryCallback(sess: Session): void {
-  const scheduler = sessionProbeSchedulers.get(sess)
-  if (scheduler) {
-    scheduler.pendingBaselineRecovery = null
-  }
-}
-
 function getJoinableInFlightProbe(
   scheduler: SessionProbeScheduler,
   coalesceKey: string
 ): ActiveNativeProbe | undefined {
   const existing = scheduler.inFlightByKey.get(coalesceKey)
-  return existing && (existing.isBaseline || existing.holdsActiveSlot) ? existing : undefined
+  if (!existing || existing.settled || existing.timedOut) {
+    return undefined
+  }
+  return existing.isBaseline || existing.holdsActiveSlot ? existing : undefined
 }
 
-export function canDispatchNonBaselineUrl(scheduler: SessionProbeScheduler, url: string): boolean {
+function canDispatchNonBaselineUrl(scheduler: SessionProbeScheduler, url: string): boolean {
   return (
     scheduler.activeUrlProbes < MAX_CONCURRENT_PROXY_PROBES &&
     scheduler.totalUnsettledUrlProbes < MAX_TOTAL_UNSETTLED_URL_PROBES &&
@@ -93,15 +50,34 @@ export function canDispatchNonBaselineUrl(scheduler: SessionProbeScheduler, url:
   )
 }
 
-function finishBaselineProbe(scheduler: SessionProbeScheduler, baselineDirect: boolean): void {
+function evictInFlightProbe(scheduler: SessionProbeScheduler, probe: ActiveNativeProbe): void {
+  if (scheduler.inFlightByKey.get(probe.coalesceKey) === probe) {
+    scheduler.inFlightByKey.delete(probe.coalesceKey)
+  }
+}
+
+function finishBaselineProbe(
+  scheduler: SessionProbeScheduler,
+  probe: ActiveNativeProbe,
+  baselineDirect: boolean,
+  hadLiveWaiters: boolean
+): void {
   scheduler.totalUnsettledBaselineProbes -= 1
   scheduler.lastBaselineOutcome = baselineDirect ? 'direct' : 'proxied'
-  if (baselineDirect && scheduler.pendingBaselineRecovery !== null) {
+  const recoveryProbe = scheduler.pendingBaselineRecoveryProbe
+  const matchesRecovery = recoveryProbe === null || recoveryProbe === probe
+  if (baselineDirect && scheduler.pendingBaselineRecovery !== null && matchesRecovery) {
+    if (hadLiveWaiters && recoveryProbe === probe) {
+      return
+    }
     const recovery = scheduler.pendingBaselineRecovery
-    scheduler.pendingBaselineRecovery = null
+    clearPendingRecovery(scheduler)
     queueMicrotask(recovery)
-  } else if (scheduler.totalUnsettledBaselineProbes === 0) {
-    scheduler.pendingBaselineRecovery = null
+  } else if (
+    scheduler.totalUnsettledBaselineProbes === 0 ||
+    (!baselineDirect && recoveryProbe === probe)
+  ) {
+    clearPendingRecovery(scheduler)
   }
 }
 
@@ -124,23 +100,30 @@ function finishNonBaselineProbe(
   pumpSessionProbeQueue(sess, scheduler)
 }
 
-export function releaseActiveWaiter(
+export function releaseProbeWaiter(
   sess: Session,
   scheduler: SessionProbeScheduler,
-  probe: ActiveNativeProbe
+  probe: ActiveNativeProbe,
+  waiter: ProbeWaiter,
+  timedOut: boolean
 ): void {
-  probe.activeWaiters = Math.max(0, probe.activeWaiters - 1)
-  if (!probe.isBaseline && probe.activeWaiters === 0 && probe.holdsActiveSlot && !probe.settled) {
+  probe.waiters.delete(waiter)
+  if (probe.settled) {
+    return
+  }
+  if (timedOut && !probe.timedOut) {
+    probe.timedOut = true
+    evictInFlightProbe(scheduler, probe)
+  }
+  if (!probe.isBaseline && probe.waiters.size === 0 && probe.holdsActiveSlot) {
     probe.holdsActiveSlot = false
-    if (scheduler.inFlightByKey.get(probe.coalesceKey) === probe) {
-      scheduler.inFlightByKey.delete(probe.coalesceKey)
-    }
+    evictInFlightProbe(scheduler, probe)
     scheduler.activeUrlProbes -= 1
     pumpSessionProbeQueue(sess, scheduler)
   }
 }
 
-export function dispatchNativeResolveProxy(
+function dispatchNativeResolveProxy(
   sess: Session,
   scheduler: SessionProbeScheduler,
   url: string,
@@ -149,7 +132,6 @@ export function dispatchNativeResolveProxy(
 ): ActiveNativeProbe {
   const existing = getJoinableInFlightProbe(scheduler, coalesceKey)
   if (existing) {
-    existing.activeWaiters += 1
     return existing
   }
   if (isBaseline) {
@@ -164,64 +146,49 @@ export function dispatchNativeResolveProxy(
   try {
     rawPromise = sess.resolveProxy(url)
   } catch (error) {
+    const failedProbe = createNativeProbe(url, coalesceKey, isBaseline, { ok: false, error })
     if (isBaseline) {
-      finishBaselineProbe(scheduler, false)
+      finishBaselineProbe(scheduler, failedProbe, false, false)
     } else {
       finishNonBaselineProbe(sess, scheduler, url, true)
     }
-    const rejected = Promise.reject(error)
-    void rejected.catch(() => {})
-    return {
-      url,
-      coalesceKey,
-      isBaseline,
-      promise: rejected,
-      activeWaiters: 1,
-      holdsActiveSlot: false,
-      settled: true
-    }
+    return failedProbe
   }
-  // Suppress late unhandled rejections if a caller times out before settlement.
-  void rawPromise.catch(() => {})
-  const probe: ActiveNativeProbe = {
-    url,
-    coalesceKey,
-    isBaseline,
-    promise: rawPromise,
-    activeWaiters: 1,
-    holdsActiveSlot: !isBaseline,
-    settled: false
-  }
-  const finalizeProbe = (baselineDirect: boolean): void => {
+  const probe = createNativeProbe(url, coalesceKey, isBaseline)
+  const finalizeProbe = (outcome: ProbeOutcome): void => {
     probe.settled = true
-    if (scheduler.inFlightByKey.get(coalesceKey) === probe) {
-      scheduler.inFlightByKey.delete(coalesceKey)
+    probe.settledOutcome = outcome
+    evictInFlightProbe(scheduler, probe)
+    const liveWaiters = [...probe.waiters]
+    probe.waiters.clear()
+    for (const waiter of liveWaiters) {
+      notifyProbeWaiter(waiter, outcome)
     }
     if (isBaseline) {
-      finishBaselineProbe(scheduler, baselineDirect)
+      finishBaselineProbe(
+        scheduler,
+        probe,
+        outcome.ok && outcome.value === 'DIRECT',
+        liveWaiters.length > 0
+      )
       return
     }
     const releaseActiveSlot = probe.holdsActiveSlot
     probe.holdsActiveSlot = false
     finishNonBaselineProbe(sess, scheduler, url, releaseActiveSlot)
   }
-  const trackedPromise = rawPromise.then(
-    (result) => {
-      finalizeProbe(isBaseline && result === 'DIRECT')
-      return result
-    },
-    (error) => {
-      finalizeProbe(false)
-      throw error
-    }
-  )
-  void trackedPromise.catch(() => {})
-  probe.promise = trackedPromise
+  // Attach one settlement listener per native probe so timed-out callers do not retain reactions.
+  void rawPromise
+    .then(
+      (result) => finalizeProbe({ ok: true, value: result }),
+      (error) => finalizeProbe({ ok: false, error })
+    )
+    .catch(() => {})
   scheduler.inFlightByKey.set(coalesceKey, probe)
   return probe
 }
 
-export function pumpSessionProbeQueue(sess: Session, scheduler: SessionProbeScheduler): void {
+function pumpSessionProbeQueue(sess: Session, scheduler: SessionProbeScheduler): void {
   if (scheduler.pumping) {
     return
   }
@@ -238,21 +205,18 @@ export function pumpSessionProbeQueue(sess: Session, scheduler: SessionProbeSche
         }
         continue
       }
-      const existing = getJoinableInFlightProbe(scheduler, next.coalesceKey)
-      if (existing) {
-        scheduler.queue.splice(i, 1)
-        next.settled = true
-        existing.activeWaiters += 1
-        next.resolve(existing)
-        continue
-      }
-      if (!canDispatchNonBaselineUrl(scheduler, next.url)) {
+      const probe =
+        getJoinableInFlightProbe(scheduler, next.coalesceKey) ??
+        (canDispatchNonBaselineUrl(scheduler, next.url)
+          ? dispatchNativeResolveProxy(sess, scheduler, next.url, next.coalesceKey, false)
+          : null)
+      if (!probe) {
         i += 1
         continue
       }
       scheduler.queue.splice(i, 1)
       next.settled = true
-      next.resolve(dispatchNativeResolveProxy(sess, scheduler, next.url, next.coalesceKey, false))
+      next.resolve(probe)
     }
   } finally {
     scheduler.pumping = false
@@ -268,21 +232,18 @@ export function tryAdmitImmediateProbe(
 ): ActiveNativeProbe | 'reject' | null {
   const existing = getJoinableInFlightProbe(scheduler, coalesceKey)
   if (existing) {
-    existing.activeWaiters += 1
     return existing
   }
   if (isBaseline) {
-    if (scheduler.totalUnsettledBaselineProbes >= MAX_CONCURRENT_BASELINE_PROBES) {
-      return 'reject'
-    }
-    return dispatchNativeResolveProxy(sess, scheduler, url, coalesceKey, true)
+    return scheduler.totalUnsettledBaselineProbes >= MAX_CONCURRENT_BASELINE_PROBES
+      ? 'reject'
+      : dispatchNativeResolveProxy(sess, scheduler, url, coalesceKey, true)
   }
   if (scheduler.queue.length > 0) {
     pumpSessionProbeQueue(sess, scheduler)
   }
   const coalesced = getJoinableInFlightProbe(scheduler, coalesceKey)
   if (coalesced) {
-    coalesced.activeWaiters += 1
     return coalesced
   }
   if (canDispatchNonBaselineUrl(scheduler, url)) {

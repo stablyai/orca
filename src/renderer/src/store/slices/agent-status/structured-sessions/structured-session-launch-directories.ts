@@ -14,33 +14,40 @@ export type StructuredSessionLaunchDirectorySlice = {
 
 type LaunchDirectoriesByTabId = Record<string, StructuredSessionLaunchDirectory>
 
-function withoutTab(byTabId: LaunchDirectoriesByTabId, tabId: string): LaunchDirectoriesByTabId {
-  const { [tabId]: _removed, ...rest } = byTabId
-  return rest
-}
+export type StructuredSessionLaunchDirectoryWrite =
+  | { kind: 'launch-directory'; tabId: string; sessionId: string; launchDirectory: string }
+  | { kind: 'clear-launch-directory'; tabId: string; sessionId: string }
 
-export function withStructuredSessionLaunchDirectory(
+export function applyStructuredSessionLaunchDirectoryWrites(
   byTabId: LaunchDirectoriesByTabId,
-  tabId: string,
-  sessionId: string,
-  launchDirectory: string | undefined
+  writes: readonly StructuredSessionLaunchDirectoryWrite[]
 ): LaunchDirectoriesByTabId {
-  const current = byTabId[tabId]
-  if (!launchDirectory) {
-    return current ? withoutTab(byTabId, tabId) : byTabId
+  let draft: LaunchDirectoriesByTabId | null = null
+  for (const write of writes) {
+    const target = draft ?? byTabId
+    const existing = target[write.tabId]
+    if (write.kind === 'launch-directory') {
+      if (!write.launchDirectory) {
+        if (existing) {
+          draft ??= { ...byTabId }
+          delete draft[write.tabId]
+        }
+      } else if (
+        existing?.sessionId !== write.sessionId ||
+        existing.launchDirectory !== write.launchDirectory
+      ) {
+        draft ??= { ...byTabId }
+        draft[write.tabId] = {
+          sessionId: write.sessionId,
+          launchDirectory: write.launchDirectory
+        }
+      }
+    } else if (existing?.sessionId === write.sessionId) {
+      draft ??= { ...byTabId }
+      delete draft[write.tabId]
+    }
   }
-  if (current?.sessionId === sessionId && current.launchDirectory === launchDirectory) {
-    return byTabId
-  }
-  return { ...byTabId, [tabId]: { sessionId, launchDirectory } }
-}
-
-export function withoutStructuredSessionLaunchDirectory(
-  byTabId: LaunchDirectoriesByTabId,
-  tabId: string,
-  sessionId: string
-): LaunchDirectoriesByTabId {
-  return byTabId[tabId]?.sessionId === sessionId ? withoutTab(byTabId, tabId) : byTabId
+  return draft ?? byTabId
 }
 
 export const createStructuredSessionLaunchDirectorySlice: StateCreator<

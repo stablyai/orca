@@ -15,6 +15,7 @@ import type { InlineInput } from './file-explorer-inline-input-row'
 import type { TreeNode } from '../tree/file-explorer-types'
 import { useFileDuplicate } from './useFileDuplicate'
 import { useFileExplorerKeys } from '../selection/useFileExplorerKeys'
+import type { OpenExplorerSearchOptions } from '../selection/file-explorer-search-shortcut'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
 
 type UseFileExplorerNodeCommandsParams = {
@@ -40,6 +41,7 @@ type UseFileExplorerNodeCommandsParams = {
   handleClick: (node: TreeNode) => void
   toggleDir: (worktreeId: string, dirPath: string) => void
   scrollToIndex: (index: number) => void
+  onOpenSearch?: (options?: OpenExplorerSearchOptions) => void
   pathOwner: LocalPathOpenOwner
 }
 
@@ -73,6 +75,7 @@ export function useFileExplorerNodeCommands({
   handleClick,
   toggleDir,
   scrollToIndex,
+  onOpenSearch,
   pathOwner
 }: UseFileExplorerNodeCommandsParams): UseFileExplorerNodeCommandsResult {
   const collapseDirSubtree = useAppStore((s) => s.collapseDirSubtree)
@@ -106,6 +109,7 @@ export function useFileExplorerNodeCommands({
     requestDelete,
     requestDeleteAll,
     scrollToIndex,
+    onOpenSearch,
     activeWorktreeId,
     pathOwner
   })
@@ -140,14 +144,14 @@ export function useFileExplorerNodeCommands({
   )
   const handleFindInFolder = useCallback(
     (node: TreeNode) => {
-      if (!activeWorktreeId || !node.isDirectory) {
+      if (!activeWorktreeId || !worktreePath || !node.isDirectory) {
         return
       }
       showRightSidebarSearch({
-        includePattern: folderRelativePathToIncludeGlob(node.relativePath)
+        includePattern: folderRelativePathToIncludeGlob(node.relativePath, worktreePath)
       })
     },
-    [activeWorktreeId, showRightSidebarSearch]
+    [activeWorktreeId, showRightSidebarSearch, worktreePath]
   )
 
   const handleAddFolderAsProject = useCallback(

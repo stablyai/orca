@@ -94,7 +94,8 @@ export class FakeLogicalClient extends FakeSession implements StableLogicalRpcCl
       session: RpcClient,
       path: MobileConnectionPath,
       _timeoutMs?: number,
-      shouldAbort?: () => boolean
+      shouldAbort?: () => boolean,
+      _subscribeAbort?: (check: () => void) => () => void
     ) => {
       if (session.getState() !== 'connected') {
         session.close()

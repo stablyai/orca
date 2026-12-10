@@ -25,6 +25,8 @@ async function run(request: Exclude<CodexRolloutReferencesRequest, { op: 'abort'
   switch (request.op) {
     case 'scan':
       return references.scan(request.homes)
+    case 'refresh':
+      return references.refresh(request.homes, request.verifyOnly)
     case 'getIncompleteReasons':
       return references.getIncompleteReasons ? references.getIncompleteReasons() : []
     case 'isReferenced':

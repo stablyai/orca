@@ -139,7 +139,11 @@ export async function sweepStaleWorktreeTrash(
   return { removed }
 }
 
-/** Discover legacy `.orca-worktree-trash` roots directly under each supplied root and one level down. */
+function directoryScopeKey(step: VerifiedDirectoryStep): string {
+  return step.identity ?? normalizeSweepPath(step.canonicalPath ?? step.path)
+}
+
+/** Discover legacy trash beside flat or nested worktrees. */
 async function collectLegacyTrashRoots(
   workspaceRoots: readonly WorktreeTrashSweepRootInput[],
   signal?: AbortSignal
@@ -150,6 +154,7 @@ async function collectLegacyTrashRoots(
   const pinnedIdentities = createPinnedDirectoryIdentities()
   const normalizedRoots: WorktreeTrashSweepRoot[] = []
   const seenRootKeys = new Set<string>()
+  const nestedRepoDirectories = new Set<string>()
 
   for (const input of workspaceRoots) {
     if (signal?.aborted) {
@@ -172,8 +177,12 @@ async function collectLegacyTrashRoots(
       })
       continue
     }
-    if (input.verifiedChain.length === 0) {
+    const rootStep = input.verifiedChain.at(-1)
+    if (!rootStep) {
       continue
+    }
+    if (input.verifiedChain.length > 1) {
+      nestedRepoDirectories.add(directoryScopeKey(rootStep))
     }
     for (const step of input.verifiedChain) {
       recordPinnedIdentity(pinnedIdentities, step)
@@ -210,6 +219,11 @@ async function collectLegacyTrashRoots(
     }
     const directTrashRoot = join(root.path, WORKTREE_TRASH_DIR_NAME)
     addCandidate(directTrashRoot, [...rootChain, { path: directTrashRoot }])
+    // A nested repo container stays direct-only even through another workspace base's alias.
+    const rootStep = rootChain.at(-1)
+    if (rootStep && nestedRepoDirectories.has(directoryScopeKey(rootStep))) {
+      continue
+    }
 
     let entries
     try {
@@ -288,10 +302,11 @@ export async function collectWorktreeTrashSweepRoots(
       }
       const repoRoot = pathOps.join(workspaceRoot, repoName)
       const repoKey = normalizeSweepPath(repoRoot)
-      if (rootsByPath.has(repoKey)) {
+      const existingRoot = rootsByPath.get(repoKey)
+      if (existingRoot?.verifiedChain.length === 2) {
         continue
       }
-      const repoStep = await readVerifiedDirectoryStep(repoKey)
+      const repoStep = existingRoot?.verifiedChain[0] ?? (await readVerifiedDirectoryStep(repoKey))
       if (repoStep) {
         rootsByPath.set(repoKey, {
           path: repoKey,

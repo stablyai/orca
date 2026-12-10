@@ -9,10 +9,10 @@ import {
   remoteServerPin
 } from '../../db/remote-owned/remote-run-links'
 import { tellUnpairedPeerQuestions } from './peer-questions-out'
-import { retirePairedServerRoute } from '../paired-server-asks/paired-server-ask-removal'
+import { settleRemovedPairedServerAsks } from '../paired-server-asks/paired-server-ask-removal'
 
-/** Its Runs' Tasks here fail with why, the askers still waiting on it are told, and its agents'
- *  cards and allowances here go. */
+/** Its Runs' Tasks here fail with why, the askers still waiting on it are told, and what its agents
+ *  asked here is settled and its switch goes. */
 export function settleRemovedPairedServer(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
@@ -24,7 +24,7 @@ export function settleRemovedPairedServer(
     runtime.notifyMessageArrived(handle, type)
   )
   tellUnpairedPeerQuestions(runtime, db, { environmentId, serverName, reason })
-  retirePairedServerRoute(runtime, environmentId)
+  settleRemovedPairedServerAsks(runtime, environmentId)
 }
 
 /** Work and questions sent under an older pairing are lost with it. */

@@ -22,8 +22,7 @@ type NewWorkspaceComposerAgentSectionProps = Pick<
   | 'advancedOpen'
   | 'onToggleAdvanced'
 > & {
-  advancedLocked?: boolean
-  visibleQuickAgents: React.ComponentProps<typeof AgentCombobox>['agents']
+  setupFailed?: boolean
   defaultTuiAgent: React.ComponentProps<typeof AgentCombobox>['defaultAgent']
   handleSetDefaultAgent: (
     next: Parameters<NonNullable<React.ComponentProps<typeof AgentCombobox>['onSetDefault']>>[0]
@@ -40,7 +39,7 @@ export function NewWorkspaceComposerAgentSection({
   createDisabled,
   onCreate,
   advancedOpen,
-  advancedLocked = false,
+  setupFailed = false,
   onToggleAdvanced,
   defaultTuiAgent,
   handleSetDefaultAgent
@@ -90,21 +89,29 @@ export function NewWorkspaceComposerAgentSection({
         />
       </div>
 
-      <div className="!mb-2">
+      <div className="!mb-2 flex items-center gap-2">
         <Button
           type="button"
           variant="disclosure"
           size="sm"
           onClick={onToggleAdvanced}
-          disabled={advancedLocked}
           aria-expanded={advancedOpen}
           className="-ml-2"
         >
           {t('auto.components.NewWorkspaceComposerCard.f0470c7383', 'Advanced')}
           <ChevronDown
-            className={cn('size-4 transition-transform', advancedOpen && 'rotate-180')}
+            className={cn(
+              'size-4 transition-transform motion-reduce:transition-none',
+              advancedOpen && 'rotate-180'
+            )}
           />
         </Button>
+        {import.meta.env.DEV && !advancedOpen && setupFailed ? (
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-destructive">
+            <span className="size-1.5 shrink-0 rounded-full bg-destructive" aria-hidden="true" />
+            {t('auto.components.NewWorkspaceComposerCard.setupFailedShort', 'Failed')}
+          </span>
+        ) : null}
       </div>
     </>
   )

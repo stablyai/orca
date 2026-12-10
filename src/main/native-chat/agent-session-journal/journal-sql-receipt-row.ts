@@ -26,6 +26,7 @@ export function receiptRow(operation: JournalSqlStoreOperation): JournalReceiptS
     case 'dispatch':
       return 'dispatch'
     case 'submission':
+    case 'queue-batch':
     case 'automatic-submission':
     case 'send-admission':
       return 'submission'

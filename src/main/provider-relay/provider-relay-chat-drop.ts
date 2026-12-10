@@ -10,12 +10,13 @@ import {
   sharedProviderRelayChatDropped,
   sharedProviderRelayDropped
 } from './provider-relay-shared-agents'
+import { dropUnattachedProviderRelaySpawn } from './provider-relay-unattached-spawns'
 
 /** Awaits closing an unopened dedicated kept relay before chat deletion commits. */
 export async function stopListedDedicatedProviderRelay(chatKey: string): Promise<boolean> {
   let relay = keptProviderRelay(chatKey)
   if (!relay) {
-    const verdict = await providerRelayRunGate(chatKey, 'gone')
+    const verdict = await providerRelayRunGate(chatKey, 'gone', { requireTreeCloseProof: true })
     if (verdict === 'gone') {
       return true
     }
@@ -55,7 +56,7 @@ export async function stopListedDedicatedProviderRelay(chatKey: string): Promise
     }
     // Stale snapshot against a restarted/unreachable daemon: drop stale row and re-ask the run gate.
     forgetKeptProviderRelay(chatKey, relay)
-    const verdict = await providerRelayRunGate(chatKey, 'gone')
+    const verdict = await providerRelayRunGate(chatKey, 'gone', { requireTreeCloseProof: true })
     if (verdict !== 'gone') {
       return false
     }
@@ -78,6 +79,7 @@ export async function stopListedDedicatedProviderRelay(chatKey: string): Promise
 export function dropListedProviderRelay(chatKey: string, keepUnread = false): void {
   if (!keepUnread) {
     forgetProviderRelayRunVerdict(chatKey)
+    dropUnattachedProviderRelaySpawn(chatKey)
   }
   const relay = keptProviderRelay(chatKey)
   if (!relay && !keepUnread) {

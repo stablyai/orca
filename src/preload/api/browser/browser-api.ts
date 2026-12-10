@@ -5,6 +5,7 @@ import type { BrowserGuestDiscardApi } from '../../../shared/browser/guest-lifec
 import type { BrowserDevToolsDockBounds } from '../../../shared/browser/devtools/browser-devtools-dock'
 import type { BrowserSetAnnotationViewportBridgeArgs } from '../../../shared/browser/annotations/browser-annotation-viewport-bridge'
 import type { BrowserAgentPresenceApi } from './browser-agent-presence-api'
+import type { BrowserPasskeyRequestApi } from './browser-passkey-request-api'
 import type { BrowserTabAudioApi } from './browser-tab-audio-api'
 import type { ManagedBrowserProfileOwner } from '../../../shared/browser/profiles/browser-profile-scope'
 import type { BrowserExtensionToolbarApi } from './browser-extension-toolbar-api'
@@ -30,10 +31,6 @@ import type {
   BrowserClientPageMetadataPublishOutcome
 } from '../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
 import type {
-  BrowserWebAuthnAccountRequest,
-  BrowserWebAuthnAccountResponse
-} from '../../../shared/browser/prompts/browser-webauthn-account'
-import type {
   BrowserLocalPagePrompt,
   BrowserPagePromptResponse,
   BrowserPagePromptResult
@@ -54,6 +51,10 @@ import type {
   BrowserPopupEvent,
   BrowserTargetUrlChangedEvent
 } from '../../../shared/browser/guest-lifecycle/browser-guest-events'
+import type {
+  BrowserDataImportRequest,
+  BrowserDataImportResult
+} from '../../../shared/browser/import/browser-data-import-types'
 import type {
   BrowserCertificateFailure,
   BrowserCertificateProceedResult,
@@ -99,11 +100,6 @@ export type BrowserApi = {
     webContentsId?: number
     replacement?: boolean
   }) => Promise<void>
-  onWebAuthnAccountRequest: (
-    callback: (request: BrowserWebAuthnAccountRequest) => void
-  ) => () => void
-  onWebAuthnAccountRequestClosed: (callback: (event: { requestId: string }) => void) => () => void
-  respondWebAuthnAccount: (response: BrowserWebAuthnAccountResponse) => Promise<boolean>
   onPagePromptRequest: (callback: (request: BrowserLocalPagePrompt) => void) => () => void
   onPagePromptClosed: (callback: (event: { requestId: string }) => void) => () => void
   respondPagePrompt: (response: BrowserPagePromptResponse) => Promise<BrowserPagePromptResult>
@@ -147,6 +143,10 @@ export type BrowserApi = {
   setPageSiteColorScheme: (args: {
     browserPageId: string
     colorScheme: BrowserSiteColorScheme | null
+  }) => Promise<BrowserPageSiteDisplay | null>
+  setPageSiteFitWidth: (args: {
+    browserPageId: string
+    fitWidth: boolean
   }) => Promise<BrowserPageSiteDisplay | null>
   reportViewportScrollState?: (args: {
     browserPageId: string
@@ -230,6 +230,7 @@ export type BrowserApi = {
   sessionImportFromBrowser: (
     args: BrowserProfileCookieImportArgs & { browserFamily: string; browserProfile?: string }
   ) => Promise<BrowserCookieImportResult>
+  sessionImportDataFromBrowser: (args: BrowserDataImportRequest) => Promise<BrowserDataImportResult>
   /** Null when the environment's pages are not client-hosted on this desktop. */
   sessionImportFromBrowserForClientHost: (
     args: BrowserClientHostCookieImportArgs & { browserFamily: string; browserProfile?: string }
@@ -286,11 +287,13 @@ export type BrowserApi = {
   BrowserExtensionContextMenuApi &
   BrowserSessionCookieApi &
   BrowserAgentPresenceApi &
+  BrowserPasskeyRequestApi &
   BrowserTabAudioApi
 
 export type DetectedBrowserProfileInfo = {
   name: string
   directory: string
+  account?: string
 }
 
 export type DetectedBrowserInfo = {

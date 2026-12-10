@@ -14,6 +14,9 @@ import type {
 } from './acp-turn-dispatch-contract'
 
 type Steer = { send: AcpTurnSend; mode: AcpSteerMode | 'wait' }
+// Real OMP answers _session/steering with promptRequired 2-22 ms before session/prompt settles.
+// Give an ending turn a 1.5 s grace (~70x margin) to finish as success before cancelling a stuck turn.
+export const ACP_PROMPT_REQUIRED_GRACE_MS = 1_500
 const steeringReply = lazyZodSchema(() =>
   z.looseObject({ outcome: z.enum(['injected', 'promptRequired', 'failed']) })
 )
@@ -23,13 +26,14 @@ export class AcpPendingSteers {
   readonly unsettled = new Set<string>()
   private readonly queue: Steer[] = []
   private inFlight: AcpTurnSend | null = null
+  private promptRequiredTimer: ReturnType<typeof setTimeout> | null = null
   private stopped = 0
   private ended = false
 
   constructor(
     private readonly deps: Pick<
       AcpStructuredTurnsDeps,
-      'connection' | 'steeringSessionId' | 'settle' | 'agentName'
+      'connection' | 'steeringSessionId' | 'dialect' | 'settle' | 'agentName'
     >,
     private readonly turns: {
       /** A prompt runs, or a model command owns the prompt slot. */
@@ -37,6 +41,10 @@ export class AcpPendingSteers {
       joinableTurn: () => AgentJournalItemIdentity | null
       start: (send: AcpTurnSend) => void
       cancel: () => void
+      canPromptSteer?: () => boolean
+      launchPromptSteer?: (send: AcpTurnSend) => void
+      /** Remaining ms to defer a promptRequired cancel while the active turn still has live work. */
+      liveWorkWaitMs?: () => number
       onSettled: () => void
     }
   ) {}
@@ -46,8 +54,13 @@ export class AcpPendingSteers {
   }
 
   submit(send: AcpTurnSend, steer: AcpSteerMode): void {
-    // Without the extension a mid-turn send keeps the cancel steer the host chose it for.
-    const mode = this.deps.steeringSessionId === undefined ? 'cancel' : steer
+    // Concurrent-prompt dialects steer via session/prompt without cancelling the active turn.
+    const mode =
+      this.deps.dialect?.promptSteers === true
+        ? 'wait'
+        : this.deps.steeringSessionId === undefined
+          ? 'cancel'
+          : steer
     this.queue.push({ send, mode })
     if (mode === 'cancel' && this.turns.busy()) {
       this.turns.cancel()
@@ -57,24 +70,59 @@ export class AcpPendingSteers {
   }
 
   advance(): void {
-    const next = this.queue[0]
-    if (!next || this.inFlight || this.ended) {
+    while (this.queue.length > 0 && !this.inFlight && !this.ended) {
+      const next = this.queue[0]!
+      if (!this.turns.busy()) {
+        this.clearPromptRequiredTimer()
+        this.queue.shift()
+        if (this.rejectIfBlocked(next.send)) {
+          continue
+        }
+        this.turns.start(next.send)
+        return
+      }
+      if (this.turns.canPromptSteer?.()) {
+        this.clearPromptRequiredTimer()
+        // Every waiting message goes out, in order, while the agent takes them.
+        let steer: Steer | undefined = next
+        do {
+          this.queue.shift()
+          if (!this.rejectIfBlocked(steer.send)) {
+            this.turns.launchPromptSteer?.(steer.send)
+          }
+          steer = this.queue[0]
+        } while (steer && this.turns.canPromptSteer?.())
+        return
+      }
+      if (next.mode === 'cancel') {
+        this.clearPromptRequiredTimer()
+        this.turns.cancel()
+        return
+      }
+      if (next.mode !== 'wait') {
+        const turn = this.turns.joinableTurn()
+        const sessionId = this.deps.steeringSessionId
+        if (turn && sessionId !== undefined) {
+          this.queue.shift()
+          if (this.rejectIfBlocked(next.send)) {
+            continue
+          }
+          this.inFlight = next.send
+          void this.inject(next.send, next.mode, sessionId, turn)
+        }
+      }
       return
     }
-    if (!this.turns.busy()) {
-      this.queue.shift()
-      this.turns.start(next.send)
-    } else if (next.mode === 'cancel') {
-      this.turns.cancel()
-    } else if (next.mode !== 'wait') {
-      const turn = this.turns.joinableTurn()
-      const sessionId = this.deps.steeringSessionId
-      if (turn && sessionId !== undefined) {
-        this.queue.shift()
-        this.inFlight = next.send
-        void this.inject(next.send, sessionId, turn)
-      }
+  }
+
+  private rejectIfBlocked(send: AcpTurnSend): boolean {
+    const refusal = send.rejectBeforeStart?.()
+    if (!refusal) {
+      return false
     }
+    this.reject(send.clientMessageId, refusal)
+    this.turns.onSettled()
+    return true
   }
 
   accept(clientMessageId: string, turn?: AgentJournalItemIdentity): void {
@@ -105,11 +153,13 @@ export class AcpPendingSteers {
 
   stop(): boolean {
     this.stopped += 1
+    this.clearPromptRequiredTimer()
     return this.withdraw(agentSessionFailureFact('cancelled', { neverReachedAgent: true }))
   }
 
   end(reason: string, recycled = false): void {
     this.ended = true
+    this.clearPromptRequiredTimer()
     this.withdraw(
       agentSessionFailureFact(
         recycled ? 'notDelivered' : 'providerExited',
@@ -132,6 +182,7 @@ export class AcpPendingSteers {
 
   private async inject(
     send: AcpTurnSend,
+    mode: 'mail' | 'steer',
     sessionId: string,
     turn: AgentJournalItemIdentity
   ): Promise<void> {
@@ -142,7 +193,11 @@ export class AcpPendingSteers {
       const reply = steeringReply.safeParse(
         await this.deps.connection.requestExtension('_session/steering', { sessionId, prompt })
       )
-      outcome = reply.success ? reply.data.outcome : 'failed'
+      if (reply.success) {
+        outcome = reply.data.outcome
+      } else if (mode === 'mail') {
+        outcome = 'failed'
+      }
     } catch (error) {
       // Only the agent's own refusal proves the send was not injected; a lost reply may have been.
       outcome = error instanceof AcpAgentError ? 'failed' : 'unknown'
@@ -155,17 +210,56 @@ export class AcpPendingSteers {
       this.accept(clientMessageId, turn)
     } else if (outcome === 'unknown') {
       // Resending could deliver it twice.
-      this.unknown(clientMessageId, 'ACP steering reply was lost')
+      this.unknown(clientMessageId, 'ACP steering delivery could not be confirmed')
     } else if (stop !== this.stopped) {
       this.reject(
         clientMessageId,
         agentSessionFailureFact('cancelled', { neverReachedAgent: true })
       )
     } else {
-      // Keep the same submission ahead of newer steers; it waits for the turn to end, uncancelled.
-      this.queue.unshift({ send, mode: 'wait' })
+      // Keep the same submission ahead of newer steers. Mail waits uncancelled; a refused Steer
+      // cancels immediately; promptRequired waits out a short settle grace before cancelling.
+      const entry: Steer = {
+        send,
+        mode: mode === 'steer' && outcome === 'failed' ? 'cancel' : 'wait'
+      }
+      this.queue.unshift(entry)
+      this.advance()
+      if (
+        mode === 'steer' &&
+        outcome === 'promptRequired' &&
+        !this.ended &&
+        this.queue[0] === entry
+      ) {
+        this.armPromptRequiredCancel(entry)
+      }
+      this.turns.onSettled()
+      return
     }
     this.advance()
     this.turns.onSettled()
+  }
+
+  private armPromptRequiredCancel(entry: Steer, delay = ACP_PROMPT_REQUIRED_GRACE_MS): void {
+    this.clearPromptRequiredTimer()
+    this.promptRequiredTimer = setTimeout(() => {
+      this.promptRequiredTimer = null
+      if (this.ended || this.queue[0] !== entry) {
+        return
+      }
+      // Defer cancel while an open tool call or recent session/update proves the turn is still live.
+      const waitMs = this.turns.liveWorkWaitMs?.() ?? 0
+      if (waitMs > 0) {
+        this.armPromptRequiredCancel(entry, waitMs)
+        return
+      }
+      entry.mode = 'cancel'
+      this.advance()
+    }, delay)
+  }
+
+  private clearPromptRequiredTimer(): void {
+    clearTimeout(this.promptRequiredTimer ?? undefined)
+    this.promptRequiredTimer = null
   }
 }

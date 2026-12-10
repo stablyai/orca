@@ -21,6 +21,9 @@ import { projectStructuredAgentSessionMessages } from '../../../shared/agent-ses
 import { projectSavedChatContextItems } from '../conversation-context/agent-session-saved-prompt-text'
 import { buildAgentSessionHandoffContext } from '../../../shared/native-chat/transcript/agent-session-handoff-context'
 import { writeContinuationContext } from '../agent-session-wire/recovery/structured-agent-session-continuation-context'
+import { buildStructuredAgentSessionProviderHandoffText } from '../agent-session-wire/operations/structured-agent-session-provider-handoff'
+import { journalSqlReads } from './journal-sql-reads'
+import { readJournalSqlPoint } from './journal-sql-point-read'
 
 const target = { sessionId: 'chat', epoch: 'epoch' }
 // Three UTF-8 bytes per character: the row passes 64 KiB in bytes, not in characters.
@@ -525,7 +528,7 @@ it('clips oversized tool-call input in SQL before admission so the first-item ex
   }
 })
 
-it('preserves spilled diagnostic excerpts in writeContinuationContext while keeping allowExcerpt/maxSnapshotBytes early return', async () => {
+it('uses stored tool and diff evidence in provider handoff, excerpt-only catch-up, and full snapshots', async () => {
   const toolText = `CTX-TOOL-START\n${'tool output line\n'.repeat(2_000)}CTX-TOOL-END`
   const diffText = `CTX-DIFF-START\n${'+diff patch line\n'.repeat(4_000)}CTX-DIFF-END`
   const tool = makeTool('ctx-tool', 10, toolText)
@@ -554,23 +557,12 @@ it('preserves spilled diagnostic excerpts in writeContinuationContext while keep
     if (read.kind !== 'continuation-context') {
       return
     }
-    const journal = {
-      stateDirectory,
-      reads: {
-        continuationSpill: async (spill: {
-          itemId: string
-          revision: number
-          field: 'output' | 'patch'
-          path: string
-        }) => {
-          const result = readJournalDomainContinuation(db, target, {
-            kind: 'continuation-spill',
-            spill
-          })
-          return result.kind === 'continuation-spill' ? result.bytes : null
-        }
-      }
-    }
+    const reads = journalSqlReads(
+      { point: async (request) => readJournalSqlPoint(db, request) },
+      target.sessionId
+    )
+    const journal = { stateDirectory, reads }
+    const handoff = await buildStructuredAgentSessionProviderHandoffText(journal, 'current', 2)
 
     // Over-budget allowExcerpt returns early without writing a snapshot file.
     const early = await writeContinuationContext({
@@ -584,6 +576,10 @@ it('preserves spilled diagnostic excerpts in writeContinuationContext while keep
     expect(early.status).toBe('current')
     if (early.status === 'current') {
       expect(early.transcriptPath).toBeUndefined()
+      for (const marker of ['CTX-TOOL-START', 'CTX-TOOL-END', 'CTX-DIFF-START', 'CTX-DIFF-END']) {
+        expect(handoff).toContain(marker)
+        expect(early.capturedText).toContain(marker)
+      }
     }
 
     // Full snapshot write spills compressed outputs and recovers start/end excerpts into capturedText.

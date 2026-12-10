@@ -11,131 +11,15 @@ import type {
   BrowserScreencastOptions,
   BrowserScreencastViewport
 } from './browser-screencast-stream-types'
-import type { BrowserScreencastLaneController } from './browser-screencast-lane'
-
-const MAX_REEMULATE_APPLY_ATTEMPTS = 3
-
-export type BrowserScreencastReemulateScheduler = {
-  reemulate: () => Promise<void>
-  getResizeAbortSignal: () => AbortSignal
-}
-
-/** Coalesces viewport re-emulation bursts to latest-wins (1 in-flight + at most 1 queued). */
-export function createBrowserScreencastReemulateScheduler(deps: {
-  enqueue: (work: () => Promise<void>) => Promise<void>
-  isInactive: () => boolean
-  invalidateDeviceMetrics: () => void
-  applyDeviceMetrics: (opts: {
-    maxAttempts: number
-    isCancelled: () => boolean
-    invalidate: () => void
-    throwIfUnconfirmed: boolean
-  }) => Promise<boolean>
-  getActiveLanes: () => BrowserScreencastLaneController[]
-}): BrowserScreencastReemulateScheduler {
-  let queuedReemulate: Promise<void> | null = null
-  let resizeCaptureAbort = new AbortController()
-  let epoch = 0
-  const resetResizeCaptureAbort = (): void => {
-    if (resizeCaptureAbort.signal.aborted) {
-      resizeCaptureAbort = new AbortController()
-    }
-  }
-  const reemulate = (): Promise<void> => {
-    epoch += 1
-    // Keep captures aborted until this resize applies metrics so snapshots queued ahead of it drain immediately.
-    resizeCaptureAbort.abort()
-    if (queuedReemulate) {
-      return queuedReemulate
-    }
-    let resolveMetrics!: () => void
-    let rejectMetrics!: (error: unknown) => void
-    const metricsApplied = new Promise<void>((resolve, reject) => {
-      resolveMetrics = resolve
-      rejectMetrics = reject
-    })
-    // Avoid unhandled rejection when fire-and-forget callers (e.g. guest view clamp) trigger reemulate.
-    metricsApplied.catch(() => {})
-    queuedReemulate = metricsApplied
-    void deps.enqueue(async () => {
-      let settled = false
-      const runEpoch = epoch
-      try {
-        if (queuedReemulate === metricsApplied) {
-          queuedReemulate = null
-        }
-        if (deps.isInactive()) {
-          settled = true
-          resolveMetrics()
-          return
-        }
-        // Apply metrics outside snapshot capture's catch so CDP and unconfirmed-apply failures propagate to the caller.
-        const applied = await deps.applyDeviceMetrics({
-          maxAttempts: MAX_REEMULATE_APPLY_ATTEMPTS,
-          isCancelled: () => deps.isInactive() || runEpoch !== epoch,
-          invalidate: deps.invalidateDeviceMetrics,
-          throwIfUnconfirmed: true
-        })
-        if (!applied) {
-          if (!deps.isInactive() && runEpoch !== epoch && queuedReemulate) {
-            // A superseding epoch (e.g. guest view clamp) cancelled this attempt; settle from its outcome instead of confirming early.
-            settled = true
-            queuedReemulate.then(resolveMetrics, rejectMetrics)
-            return
-          }
-          settled = true
-          resolveMetrics()
-          return
-        }
-        // Confirm once metrics land; a slow fallback snapshot capture must not delay confirmation into a stream reopen.
-        settled = true
-        resolveMetrics()
-        if (deps.isInactive() || runEpoch !== epoch) {
-          return
-        }
-        // Rearm snapshot captures only once no newer resize is pending.
-        resetResizeCaptureAbort()
-        const [first, ...rest] = deps.getActiveLanes()
-        if (!first) {
-          return
-        }
-        await first.reemulate()
-        if (deps.isInactive() || runEpoch !== epoch) {
-          return
-        }
-        for (const lane of rest) {
-          void lane.reemulate().catch(() => {})
-        }
-      } catch (error) {
-        if (!settled) {
-          settled = true
-          rejectMetrics(error)
-        }
-        if (!deps.isInactive() && runEpoch === epoch) {
-          // Options rolled back after a failed or unconfirmed write; re-assert via recovery capture.
-          for (const lane of deps.getActiveLanes()) {
-            lane.scheduleNavigationFrameCapture()
-          }
-        }
-      } finally {
-        if (runEpoch === epoch) {
-          resetResizeCaptureAbort()
-        }
-        if (!settled) {
-          resolveMetrics()
-        }
-      }
-    })
-    return metricsApplied
-  }
-  return {
-    reemulate,
-    getResizeAbortSignal: () => resizeCaptureAbort.signal
-  }
-}
+import {
+  MAX_REEMULATE_APPLY_ATTEMPTS,
+  VIEWPORT_APPLY_BUDGET_MS,
+  type BrowserScreencastReemulateSource
+} from './browser-screencast-reemulate-scheduler'
 
 export type BrowserScreencastApplyMetricsOptions = {
   maxAttempts?: number
+  deadlineAt?: number
   isCancelled?: () => boolean
   invalidate?: () => void
   throwIfUnconfirmed?: boolean
@@ -144,6 +28,8 @@ export type BrowserScreencastApplyMetricsOptions = {
 export type BrowserScreencastEmulatedViewport = {
   /** A viewer asked for this viewport; the guest view limit may shrink what is emulated. */
   request: (viewport: BrowserScreencastViewport) => void
+  /** Rolls back an unconfirmed requested viewport (e.g. queue budget timeout) so later snapshots cannot apply it silently. */
+  rollbackPendingRequest: () => void
   /** Last viewport actually applied to the page; lanes use this so unapplied resizes never relabel frames. */
   getAppliedViewport: () => BrowserScreencastViewport
   applyDeviceMetricsOverride: (opts?: BrowserScreencastApplyMetricsOptions) => Promise<boolean>
@@ -176,7 +62,7 @@ export function createBrowserScreencastEmulatedViewport(deps: {
   options: BrowserScreencastOptions
   deviceMetrics: BrowserScreencastDeviceMetrics
   onViewport: (viewport: BrowserScreencastViewport) => void
-  reemulate: () => Promise<void>
+  reemulate: (source?: BrowserScreencastReemulateSource) => Promise<void>
 }): BrowserScreencastEmulatedViewport {
   const { options, deviceMetrics } = deps
   // Preserve the client request so the viewport can grow back after the guest view limit shrinks it.
@@ -206,16 +92,35 @@ export function createBrowserScreencastEmulatedViewport(deps: {
     return changed
   }
 
+  const restoreRollbackViewport = (): void => {
+    requestedViewport = { ...rollbackViewport }
+    // Keep the observed guest-view limit so a timed-out clamp or resize never widens options past the embedder.
+    Object.assign(options, clampScreencastViewportToGuestView(rollbackViewport, guestViewSize))
+  }
+
+  const rollbackPendingRequest = (): void => {
+    requestVersion += 1
+    restoreRollbackViewport()
+    appliedEmulationGeneration = Math.max(appliedEmulationGeneration, emulationGeneration)
+  }
+
   const applyDeviceMetricsOverride = async (
     opts?: BrowserScreencastApplyMetricsOptions
   ): Promise<boolean> => {
+    if (opts?.isCancelled?.()) {
+      return false
+    }
     const version = requestVersion
     const generation = emulationGeneration
     const maxAttempts = opts?.maxAttempts ?? 1
+    const deadlineAt = opts?.deadlineAt ?? Date.now() + VIEWPORT_APPLY_BUDGET_MS
     try {
       for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
         if (opts?.isCancelled?.() || version !== requestVersion) {
           return false
+        }
+        if (Date.now() >= deadlineAt) {
+          break
         }
         opts?.invalidate?.()
         const target: BrowserScreencastViewport = {
@@ -224,8 +129,14 @@ export function createBrowserScreencastEmulatedViewport(deps: {
           deviceScaleFactor: options.deviceScaleFactor,
           mobile: options.mobile
         }
-        const applied = await deviceMetrics.apply()
+        const applied = await deviceMetrics.apply({
+          deadlineAt,
+          isCancelled: () => opts?.isCancelled?.() === true || version !== requestVersion
+        })
         if (applied) {
+          if (opts?.isCancelled?.() || version !== requestVersion) {
+            return false
+          }
           rollbackViewport = target
           if (!viewportsEqual(appliedViewport, target)) {
             appliedViewport = target
@@ -236,15 +147,16 @@ export function createBrowserScreencastEmulatedViewport(deps: {
       }
       if (opts?.throwIfUnconfirmed && !opts.isCancelled?.() && version === requestVersion) {
         throw new Error(
-          'Viewport update could not be confirmed due to a concurrent viewport change.'
+          Date.now() >= deadlineAt
+            ? 'Timed out while confirming viewport update.'
+            : 'Viewport update could not be confirmed due to a concurrent viewport change.'
         )
       }
       return false
     } catch (error) {
       // Roll back rejected metrics unless a newer request superseded this attempt, so later snapshots cannot apply it silently.
       if (version === requestVersion) {
-        requestedViewport = { ...rollbackViewport }
-        Object.assign(options, rollbackViewport)
+        restoreRollbackViewport()
       }
       throw error
     } finally {
@@ -259,11 +171,13 @@ export function createBrowserScreencastEmulatedViewport(deps: {
       requestedViewport = { ...viewport }
       applyEffectiveViewport()
     },
+    rollbackPendingRequest,
     getAppliedViewport: () => ({ ...appliedViewport }),
     applyDeviceMetricsOverride,
     applyInitialDeviceMetrics: (isCancelled) =>
       applyDeviceMetricsOverride({
         maxAttempts: MAX_REEMULATE_APPLY_ATTEMPTS,
+        deadlineAt: Date.now() + VIEWPORT_APPLY_BUDGET_MS,
         isCancelled,
         throwIfUnconfirmed: true
       }),
@@ -278,7 +192,7 @@ export function createBrowserScreencastEmulatedViewport(deps: {
         guestViewSize = size
         if (applyEffectiveViewport()) {
           requestVersion += 1
-          void deps.reemulate().catch(() => {})
+          void deps.reemulate('clamp').catch(() => {})
         }
       }
       // Reject old-layout crops until queued viewport metrics have landed.

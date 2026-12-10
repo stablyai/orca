@@ -125,6 +125,11 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
         'components.native-chat.failureWords.claudeAccountSetupFailed',
         COPY.claudeAccountSetupFailed
       ),
+    codexSystemHomeMissing: () =>
+      translate(
+        'components.native-chat.failureWords.codexSystemHomeMissing',
+        COPY.codexSystemHomeMissing
+      ),
     agentCommandNotRunnable: (values) =>
       translate(
         'components.native-chat.failureWords.agentCommandNotRunnable',
@@ -286,17 +291,6 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
       translate(
         'components.native-chat.failureWords.previousExitUnverifiable',
         COPY.previousExitUnverifiable,
-        values
-      ),
-    sessionBackendChanged: () =>
-      translate(
-        'components.native-chat.failureWords.sessionBackendChanged',
-        COPY.sessionBackendChanged
-      ),
-    sessionNotRestored: (values) =>
-      translate(
-        'components.native-chat.failureWords.sessionNotRestored',
-        COPY.sessionNotRestored,
         values
       )
   }

@@ -334,7 +334,7 @@ describe('worktree-trash legacy sweep roots', () => {
     expect(existsSync(localFile)).toBe(true)
   })
 
-  it('sweeps legacy trash inside a real nested repo folder when nestWorkspaces is on even past the 200-dir scan cap', async () => {
+  it('sweeps legacy trash beside nested worktrees past the scan cap and preserves trash-shaped files inside them', async () => {
     const repoPath = join(scratchDir, 'repos', 'zz-app')
     const workspaceRoot = join(scratchDir, 'workspaces')
     const nestedRepoRoot = join(workspaceRoot, 'zz-app')
@@ -343,7 +343,13 @@ describe('worktree-trash legacy sweep roots', () => {
       WORKTREE_TRASH_DIR_NAME,
       'wt-1700000000000-cafebabe'
     )
-    const liveWorktreeFile = join(nestedRepoRoot, 'feature-1', 'keep.txt')
+    const liveWorktreeEntry = join(
+      nestedRepoRoot,
+      'feature-1',
+      '.orca-worktree-trash',
+      'wt-1700000000001-deadbeef'
+    )
+    const liveWorktreeFile = join(liveWorktreeEntry, 'keep.txt')
 
     await mkdir(repoPath, { recursive: true })
     await Promise.all(
@@ -353,20 +359,65 @@ describe('worktree-trash legacy sweep roots', () => {
     )
     await mkdir(nestedTrashEntry, { recursive: true })
     await writeFile(join(nestedTrashEntry, 'stale.txt'), 'stale\n')
-    await mkdir(join(nestedRepoRoot, 'feature-1'), { recursive: true })
+    await mkdir(liveWorktreeEntry, { recursive: true })
     await writeFile(liveWorktreeFile, 'live\n')
 
     const roots = await collectWorktreeTrashSweepRoots([makeLocalRepo(repoPath)], {
       workspaceDir: workspaceRoot,
       nestWorkspaces: true
     })
-    expect(roots.map((root) => root.path)).toEqual([workspaceRoot, nestedRepoRoot])
 
     const result = await sweepStaleWorktreeTrash(roots)
+    expect(existsSync(liveWorktreeFile)).toBe(true)
     expect(result.removed).toBe(1)
     expect(existsSync(nestedTrashEntry)).toBe(false)
-    expect(existsSync(liveWorktreeFile)).toBe(true)
   })
+
+  it.each(['app', 'App'])(
+    'preserves nested worktree contents when another repo uses %s as its workspace base',
+    async (baseName) => {
+      const workspaceRoot = join(scratchDir, 'workspaces')
+      const sharedRoot = join(workspaceRoot, 'app')
+      const otherBase = join(workspaceRoot, baseName)
+      const liveEntry = join(
+        sharedRoot,
+        'feature',
+        '.orca-worktree-trash',
+        'wt-1700000000000-deadbeef'
+      )
+      const legacyEntry = join(
+        sharedRoot,
+        'other',
+        '.orca-worktree-trash',
+        'wt-1700000000001-cafebabe'
+      )
+      const liveFile = join(liveEntry, 'keep.txt')
+
+      await mkdir(liveEntry, { recursive: true })
+      await writeFile(liveFile, 'live\n')
+      if (!existsSync(otherBase)) {
+        // This spelling aliases the repo container only on case-insensitive filesystems.
+        return
+      }
+      await mkdir(legacyEntry, { recursive: true })
+
+      const roots = await collectWorktreeTrashSweepRoots(
+        [
+          makeLocalRepo(join(scratchDir, 'repos', 'other'), {
+            id: 'other',
+            worktreeBasePath: otherBase
+          }),
+          makeLocalRepo(join(scratchDir, 'repos', 'app'))
+        ],
+        { workspaceDir: workspaceRoot, nestWorkspaces: true }
+      )
+
+      const result = await sweepStaleWorktreeTrash(roots)
+      expect(existsSync(liveFile)).toBe(true)
+      expect(result.removed).toBe(1)
+      expect(existsSync(legacyEntry)).toBe(false)
+    }
+  )
 
   it('does not add a repo-name root when nestWorkspaces is off or when the repo folder is missing', async () => {
     const repoPath = join(scratchDir, 'repos', 'app')

@@ -67,6 +67,7 @@ export function assembleFromCachedSlots(
   return {
     output: {
       events: capped.events,
+      readOverflow: capped.readOverflow,
       liveAgentByPaneKey,
       paneEntryByPaneKey: collector.paneEntryByPaneKey
     },

@@ -136,9 +136,10 @@ function structuredLaunchCreateOptions(state: StructuredLaunchState): {
       options,
       state.selection.explicit
     )
+    const hasLaunchBase = state.selection.explicit?.model !== undefined
     return {
       ...(Object.keys(options).length ? { options } : {}),
-      ...(intent.sendSelectionSupport
+      ...(intent.sendSelectionSupport && hasLaunchBase
         ? { selection: structuredAgentSessionMessageSelection(view) }
         : {})
     }
@@ -170,9 +171,12 @@ function structuredLaunchCreateOptions(state: StructuredLaunchState): {
           ...requested,
           ...held
         }
+  const hasLaunchBase =
+    state.selection.seedPending !== true &&
+    (intent.seedOptions !== undefined || state.selection.explicit?.model !== undefined)
   return {
     ...(Object.keys(options).length ? { options } : {}),
-    ...(intent.sendSelectionSupport
+    ...(intent.sendSelectionSupport && hasLaunchBase
       ? { selection: structuredAgentSessionMessageSelection(view) }
       : {})
   }
