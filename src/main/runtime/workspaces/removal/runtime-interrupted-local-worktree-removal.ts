@@ -109,6 +109,7 @@ export function interruptedLocalWorktreeRemovalJob(
       })
       if (notifyRemoved) {
         host.onRemoved(record)
+        await host.store.flushPendingOrThrowAsync?.().catch(() => {})
       }
       return result
     },

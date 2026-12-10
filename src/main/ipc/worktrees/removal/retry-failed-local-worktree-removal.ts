@@ -70,6 +70,7 @@ export function retryFailedLocalWorktreeRemoval(
           kind: 'removed',
           worktreeId,
           path: worktreePath,
+          isReplay: true,
           ...identity
         })
       },

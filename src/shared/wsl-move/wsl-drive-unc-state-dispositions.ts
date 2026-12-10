@@ -46,6 +46,7 @@ export const WSL_DRIVE_UNC_STATE_DISPOSITIONS = {
   sshTargetGenerationCounter: 'keep',
   deletedSshConfigAliases: 'keep',
   removedSshTargetTombstones: 'keep',
+  deletedWorkspaceFolders: 'keep',
   sshRemotePtyLeases: 'keep',
   sshPtyConsumerRecoveries: 'keep',
   migrationUnsupportedPtyEntries: 'rewrite',

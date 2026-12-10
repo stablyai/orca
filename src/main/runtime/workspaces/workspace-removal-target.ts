@@ -160,7 +160,13 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
       onRemoved: ({ worktreeId, worktreePath }) => {
         const identity = purgedIdentities.get(worktreeId)
         purgedIdentities.delete(worktreeId)
-        this.emitWorktreeLifecycle({ kind: 'removed', worktreeId, path: worktreePath, ...identity })
+        this.emitWorktreeLifecycle({
+          kind: 'removed',
+          worktreeId,
+          path: worktreePath,
+          isReplay: true,
+          ...identity
+        })
       },
       publish: (repoId) => this.publishWorktreeRemovalChange(repoId)
     }

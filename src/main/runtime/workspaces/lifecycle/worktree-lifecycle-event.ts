@@ -11,7 +11,13 @@ export type RuntimeWorktreeLifecycleEvent =
       path: string
       branch: string
     } & WorktreeLifecycleIdentity)
-  | ({ kind: 'removed'; worktreeId: string; path: string } & WorktreeLifecycleIdentity)
+  | ({
+      kind: 'removed'
+      worktreeId: string
+      path: string
+      priorPaths?: string[]
+      isReplay?: boolean
+    } & WorktreeLifecycleIdentity)
 
 /** A created worktree's identity, from the row Orca just built for it. */
 export function createdWorktreeLifecycleIdentity(worktree: {
