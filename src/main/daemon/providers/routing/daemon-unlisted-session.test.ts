@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readSystemBootId } from '../../../system/system-boot'
-import { mayUnaskedDaemonRunSessions } from './daemon-unlisted-session'
+import { mayAnyDaemonRunSession, mayUnaskedDaemonRunSessions } from './daemon-unlisted-session'
 
 describe('daemons outside the inventory', () => {
   const dirs: string[] = []
@@ -45,6 +45,25 @@ describe('daemons outside the inventory', () => {
       ).resolves.toBe(true)
     }
   })
+
+  // pid 1 is another user's (EPERM) unless this runs as root or as a container's init.
+  const pidOneIsAnotherUsers = ((): boolean => {
+    try {
+      process.kill(1, 0)
+      return false
+    } catch (error) {
+      return error instanceof Error && 'code' in error && error.code === 'EPERM'
+    }
+  })()
+
+  it.skipIf(process.platform === 'win32' || !pidOneIsAnotherUsers)(
+    "reads a pid naming another user's process as no daemon",
+    async () => {
+      const dir = runtimeDir({ 'daemon-v5.pid': 1 })
+      await expect(mayUnaskedDaemonRunSessions(dir, new Set())).resolves.toBe(false)
+      await expect(mayAnyDaemonRunSession('session', dir, [])).resolves.toBe(false)
+    }
+  )
 
   it('ignores pid files that name no live process or no older protocol', async () => {
     await expect(mayUnaskedDaemonRunSessions(runtimeDir({}), new Set())).resolves.toBe(false)

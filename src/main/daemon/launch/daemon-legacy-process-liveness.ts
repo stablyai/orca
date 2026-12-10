@@ -20,17 +20,17 @@ export function legacyDaemonProcessMayBeAlive(
     process.kill(parsed.pid, 0)
     return true
   } catch (error) {
-    // EPERM: the process exists under another user; only a missing pid file or ESRCH proves it gone.
-    return hasErrorCode(error, 'EPERM')
+    // Only on Windows may EPERM still stand for this user's daemon.
+    return hasErrorCode(error, 'EPERM') && !ownedByAnotherUser(error)
   }
 }
 
 /**
  * The strict, non-blocking form, for callers that read false as "no daemon here": exit proof, and
  * discovery deciding whether a record may be deleted. Only a missing pid file (ENOENT), a whole record
- * stamped with another boot's id, or a whole record's positive pid naming no process (ESRCH) proves
- * the daemon gone; an unreadable or torn record, or one naming no positive pid, may still stand for a
- * live daemon.
+ * stamped with another boot's id, or a whole record's positive pid naming no process (ESRCH) or, on
+ * POSIX, another user's process (EPERM) proves the daemon gone; an unreadable or torn record, or one
+ * naming no positive pid, may still stand for a live daemon.
  */
 export async function legacyDaemonMayStillRun(
   runtimeDir: string,
@@ -58,8 +58,17 @@ export async function legacyDaemonMayStillRun(
     process.kill(pid, 0)
     return true
   } catch (error) {
-    return !(hasErrorCode(error, 'ENOENT') || hasErrorCode(error, 'ESRCH'))
+    return !(
+      hasErrorCode(error, 'ENOENT') ||
+      hasErrorCode(error, 'ESRCH') ||
+      ownedByAnotherUser(error)
+    )
   }
+}
+
+// Departs from "EPERM means alive": on POSIX it names another user's process, never this user's daemon.
+function ownedByAnotherUser(error: unknown): boolean {
+  return process.platform !== 'win32' && hasErrorCode(error, 'EPERM')
 }
 
 /** After a reboot the pid may name another process; a record without a boot id keeps probing. */
