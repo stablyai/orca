@@ -31,6 +31,18 @@ export function refuseUnknownAgentCopy(
   }
 }
 
+/** A fork that names a copy other than its source's refuses before the source is copied. */
+export function refuseForkAgentCopy(
+  host: Pick<StructuredAgentSessionHost, 'deps'> | null,
+  forkFrom: { sessionId: string } | undefined,
+  requested: string | undefined
+): void {
+  const source = forkFrom && requested ? host?.deps.store.getRecord(forkFrom.sessionId) : null
+  if (source) {
+    createAgentCopy(forkFrom, requested, source.agentCopy)
+  }
+}
+
 /** The copy a create runs as. A fork runs as its source's copy; a request naming another is malformed. */
 export function createAgentCopy(
   forkFrom: unknown,

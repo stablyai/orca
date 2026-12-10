@@ -11,19 +11,26 @@ const settings = {
   ]
 }
 
-/** A fork of a chat that ran as `claude.source`; the resolver returns the source record's copy. */
-function forkArgs(agentCopy?: string): PrepareArgs {
-  const host = { deps: { store: { getOperationRow: vi.fn(() => null) }, agents: {} } }
+/** A fork of a chat that ran as `claude.source`; resolving it copies the source, and returns its copy. */
+function forkArgs(agentCopy?: string): PrepareArgs & { copied: string[] } {
+  const source = { sessionId: 'source', agentCopy: 'claude.source' }
+  const store = { getOperationRow: vi.fn(() => null), getRecord: vi.fn(() => source) }
+  const host = { deps: { store, agents: {} } }
+  const copied: string[] = []
+  const resolve = vi.fn(async () => {
+    copied.push(source.sessionId)
+    return {
+      location: { workspaceId: 'ws-1' },
+      provider: 'claude',
+      agent: 'claude',
+      agentCopy: 'claude.source'
+    }
+  })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies only what a fork's prepare reads.
   return {
     runtime: {
       requireStore: () => ({ getSettings: () => settings }),
-      resolveStructuredAgentSessionCreateIntent: vi.fn(async () => ({
-        location: { workspaceId: 'ws-1' },
-        provider: 'claude',
-        agent: 'claude',
-        agentCopy: 'claude.source'
-      }))
+      resolveStructuredAgentSessionCreateIntent: resolve
     },
     ensureHost: vi.fn(async () => host),
     envelope: { sessionId: 'new', clientOperationId: 'op-1', payloadFingerprint: 'fp' },
@@ -32,8 +39,9 @@ function forkArgs(agentCopy?: string): PrepareArgs {
     caller: { callerKey: 'desktop' },
     forkFrom: { sessionId: 'source', throughItemId: 'item-1' },
     atRest: true,
-    ...(agentCopy ? { agentCopy } : {})
-  } as unknown as PrepareArgs
+    ...(agentCopy ? { agentCopy } : {}),
+    copied
+  } as unknown as PrepareArgs & { copied: string[] }
 }
 
 describe('prepareStructuredAgentSessionCreateForWorktree fork copy', () => {
@@ -44,10 +52,12 @@ describe('prepareStructuredAgentSessionCreateForWorktree fork copy', () => {
     expect(named.attachParams.agentCopy).toBe('claude.source')
   })
 
-  it("refuses a fork that names a copy other than its source's", async () => {
-    const caught = await prepareStructuredAgentSessionCreateForWorktree(
-      forkArgs('claude.other')
-    ).catch((error: unknown) => error)
+  it("refuses a fork that names a copy other than its source's before the source is copied", async () => {
+    const args = forkArgs('claude.other')
+    const caught = await prepareStructuredAgentSessionCreateForWorktree(args).catch(
+      (error: unknown) => error
+    )
     expect(isAgentSessionRefusalError(caught)).toBe(true)
+    expect(args.copied).toEqual([])
   })
 })

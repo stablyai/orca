@@ -39,6 +39,7 @@ import { structuredAgentSessionClosedBeforeCreate } from './structured-agent-ses
 import type { ChatTabPlacement } from '../../../../session-tabs/chat/agent-session-tab-layout'
 
 import { createAgentCopy, refuseUnknownAgentCopy } from './structured-agent-session-create-prepared'
+import { refuseForkAgentCopy } from './structured-agent-session-create-prepared'
 import type { PreparedStructuredAgentSessionCreate } from './structured-agent-session-create-prepared'
 export type { PreparedStructuredAgentSessionCreate } from './structured-agent-session-create-prepared'
 
@@ -88,6 +89,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
       : undefined)
   // Adoption replay may need the record loaded from disk before source discovery can be skipped.
   let host = args.resumeFrom || args.forkFrom ? await args.ensureHost() : null
+  refuseForkAgentCopy(host, fork, args.agentCopy)
   const resolved = await args.runtime.resolveStructuredAgentSessionCreateIntent({
     envelope: args.envelope,
     worktree: args.worktree,
