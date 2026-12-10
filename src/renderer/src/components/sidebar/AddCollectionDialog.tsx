@@ -19,12 +19,8 @@ import { createHostScopedRepoOf } from '../../../../shared/sidebar-list/feed/sid
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { getRepoHostIdentity } from '../../../../shared/repository/repo-host-identity'
-import {
-  canCreateInCollections,
-  canJoinCollections,
-  hostOptionFor
-} from '@/store/collections/collection-host'
-import { assignCollectionMembership } from '../../../../shared/collections'
+import { canCreateInCollections, canJoinCollections } from '@/store/collections/collection-host'
+import { addToCollection } from './use-worktree-collection-actions'
 import type { Collection } from '../../../../shared/collection-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../shared/worktree/types'
@@ -78,7 +74,6 @@ export function AddCollectionDialog({
   const createCollection = useAppStore((s) => s.createCollection)
   const createWorktree = useAppStore((s) => s.createWorktree)
   const collectionsHostId = useAppStore((s) => s.collectionsHostId)
-  const updateWorktreeMeta = useAppStore((s) => s.updateWorktreeMeta)
   const [name, setName] = useState('')
   const [selectedWorktreeIds, setSelectedWorktreeIds] = useState<ReadonlySet<string>>(new Set())
   // Keyed by host-qualified repo identity: one repo id can be registered on two hosts.
@@ -137,29 +132,6 @@ export function AddCollectionDialog({
   const selectionCount = selectedWorktreeIds.size + newWorktreeRepoIds.size
   const canSubmit = !submitting && (isAddMode ? selectionCount > 0 : trimmedName.length > 0)
 
-  const fileWorktree = useCallback(
-    async (worktree: Pick<Worktree, 'id' | 'hostId' | 'displayName'>, collectionIds: string[]) => {
-      // Why: IDs repeat across hosts, and a failed write resolves { ok: false } rather than throwing.
-      const result = await updateWorktreeMeta(
-        worktree.id,
-        { collectionIds },
-        hostOptionFor(worktree)
-      ).catch((error: unknown) => ({ ok: false as const, error: String(error) }))
-      if (!result.ok) {
-        // Why: keep filing the rest of the batch; per-worktree toasts show what failed.
-        console.error('Failed to add worktree to collection:', result.error)
-        toast.error(
-          translate(
-            'auto.components.sidebar.AddCollectionDialog.addWorktreeFailed',
-            'Could not add {{value0}} to the collection',
-            { value0: worktree.displayName }
-          )
-        )
-      }
-    },
-    [updateWorktreeMeta]
-  )
-
   const fileMembership = useCallback(
     async (collectionId: string, collectionName: string) => {
       const newWorktreeRepos = repoGroups
@@ -213,26 +185,19 @@ export function AddCollectionDialog({
         const stored = useAppStore
           .getState()
           .getKnownWorktreeById(created.worktree.id, executionHostId)
-        await fileWorktree(stored ?? { ...created.worktree, hostId: executionHostId }, [
+        await addToCollection(
+          stored ?? { ...created.worktree, hostId: executionHostId },
           collectionId
-        ])
+        )
       }
       const selected = repoGroups
         .flatMap((group) => group.worktrees)
         .filter((worktree) => selectedWorktreeIds.has(getWorktreeHostIdentity(worktree)))
       for (const worktree of selected) {
-        // Why: build on the latest stored membership, not the one captured when the dialog opened.
-        const latest =
-          useAppStore.getState().getKnownWorktreeById(worktree.id, worktree.hostId) ?? worktree
-        await fileWorktree(
-          worktree,
-          assignCollectionMembership(latest.collectionIds, collectionId, {
-            exclusive: !worktree.isMainWorktree
-          })
-        )
+        await addToCollection(worktree, collectionId)
       }
     },
-    [newWorktreeRepoIds, createWorktree, fileWorktree, repoGroups, selectedWorktreeIds]
+    [newWorktreeRepoIds, createWorktree, repoGroups, selectedWorktreeIds]
   )
 
   const handleSubmit = useCallback(

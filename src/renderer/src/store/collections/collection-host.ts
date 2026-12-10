@@ -72,20 +72,38 @@ export function canCreateInCollections(
   return owner !== null && getRuntimeTargetHostId(owner) === collectionsHostId
 }
 
-type CollectionDropWrite = {
+export type CollectionMembershipWrite = {
   worktreeId: string
   updates: { collectionIds: string[] }
   hostOption: { executionHostId: ExecutionHostId } | undefined
   displayName: string
 }
 
+/** Files `row` into a collection, addressed to its own host: a feature worktree moves (one
+ *  workstream), only the primary checkout sits in many. */
+export function collectionMembershipWrite(
+  row: Pick<Worktree, 'id' | 'hostId' | 'displayName' | 'collectionIds' | 'isMainWorktree'>,
+  collectionId: string
+): CollectionMembershipWrite {
+  return {
+    worktreeId: row.id,
+    updates: {
+      collectionIds: assignCollectionMembership(row.collectionIds, collectionId, {
+        exclusive: !row.isMainWorktree
+      })
+    },
+    hostOption: hostOptionFor(row),
+    displayName: row.displayName
+  }
+}
+
 /** Header-drop writes: worktrees only (folder workspaces never join), skipping members and rows
- *  another host owns, each addressed to its own host. */
+ *  another host owns. */
 export function collectionDropWrites(
   rows: readonly Worktree[],
   collectionId: string,
   canJoin: (worktree: Worktree) => boolean
-): CollectionDropWrite[] {
+): CollectionMembershipWrite[] {
   return rows
     .filter(
       (row) =>
@@ -93,14 +111,5 @@ export function collectionDropWrites(
         !row.collectionIds?.includes(collectionId) &&
         canJoin(row)
     )
-    .map((row) => ({
-      worktreeId: row.id,
-      updates: {
-        collectionIds: assignCollectionMembership(row.collectionIds, collectionId, {
-          exclusive: !row.isMainWorktree
-        })
-      },
-      hostOption: hostOptionFor(row),
-      displayName: row.displayName
-    }))
+    .map((row) => collectionMembershipWrite(row, collectionId))
 }
