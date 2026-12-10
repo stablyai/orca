@@ -24588,7 +24588,50 @@
       }
     },
     "import": {
-      "cookiesHost": "{{host}}(으)로 가져옴"
+      "unavailableInWeb": "웹 클라이언트에서는 브라우저 데이터를 가져올 수 없습니다.",
+      "menuItem": "브라우저 데이터 가져오기…",
+      "fileImported": "파일에서 쿠키 {{count}}개를 가져왔습니다.",
+      "category": {
+        "passwords": "저장된 비밀번호",
+        "cookies": "쿠키",
+        "history": "방문 기록",
+        "extensions": "확장 프로그램"
+      },
+      "completeTitle": "가져오기 완료",
+      "retry": "다시 시도",
+      "done": "완료",
+      "title": "브라우저에서 데이터 가져오기",
+      "subtitle": "내장 브라우저로 가져올 데이터를 선택할 수 있습니다.",
+      "fromLabel": "원본",
+      "noBrowsers": "이 기기에서 지원되는 브라우저를 찾지 못했습니다.",
+      "detectingBrowsers": "설치된 브라우저를 찾는 중…",
+      "chromiumOnly": "Chromium 기반 브라우저만 지원",
+      "fromFile": "쿠키 파일…",
+      "cancel": "취소",
+      "importing": "가져오는 중…",
+      "submit": "가져오기",
+      "result": {
+        "passwordsCount": "비밀번호 {{count}}개 추가",
+        "cookiesCount": "쿠키 {{count}}개 가져옴",
+        "historyCount": "방문 기록 {{count}}개 가져옴",
+        "extensionsCount": "{{count}}개 설치",
+        "extensionsAlready": "이미 {{count}}개 설치됨"
+      },
+      "cookieWarning": {
+        "undecryptable": "쿠키 {{count}}개를 복호화하지 못했습니다. 브라우저를 닫고 다시 시도하거나 쿠키 파일을 가져올 수 있습니다.",
+        "partitionSkipped": "쿠키 {{count}}개의 사이트 파티션을 읽을 수 없었습니다.",
+        "writeRejected": "쿠키 {{count}}개를 대상 세션에 저장하지 못했습니다."
+      },
+      "actionShort": "가져오기",
+      "completeSubtitle": "{{browser}}에서 가져온 결과",
+      "completeSubtitleGeneric": "가져오기 결과를 확인할 수 있습니다.",
+      "localProfilesOnly": "로컬 프로필만 지원",
+      "cookiesHost": "{{host}}(으)로 가져옴",
+      "status": {
+        "success": "가져옴",
+        "warning": "가져왔으나 경고가 있음",
+        "error": "실패"
+      }
     }
   },
   "runtimeRpc": {
