@@ -44,10 +44,13 @@ export async function runScenarioRapidWorkspaceSwitch(app) {
 }
 
 /**
- * 3 rounds of splitting to 4 panes, reordering panes (movePane + equalize), and closing back to 1 pane.
+ * 3 rounds of splitting to 4+ panes, reordering panes (movePane + equalize), and closing back to start.
  * Uses explicit layoutOwner selection (never error-text matching):
- * - layoutOwner='main': layout.apply RPCs (splitPane, movePane, equalizePanes, closePane).
- * - layoutOwner='window': like-for-like switch-off path (real PTY spawn/kill + setTabLayout + debounce flush).
+ * - layoutOwner='main': layout.apply RPCs for split/move/equalize and real executeClosePane user close
+ *   path so main's frame reconciles and unmounts closed panes between rounds.
+ * - layoutOwner='window': real PaneManager user paths (orca-split-terminal-pane, PaneManager.movePane,
+ *   PaneManager.equalizePaneSizes, orca-close-terminal-pane) so switch-off mounts real xterm/WebGL panes.
+ * Both paths measure action-to-drawn identically (action -> DOM settled -> 2 rAFs).
  */
 export async function runScenarioPaneSplitCloseReorder(app, { layoutOwner = 'main' } = {}) {
   await waitForLocalWorktrees(app)
@@ -56,14 +59,14 @@ export async function runScenarioPaneSplitCloseReorder(app, { layoutOwner = 'mai
     `(async () => {
       const store = window.__store;
       const useMainLayout = ${JSON.stringify(useMainLayout)};
-      const mode = useMainLayout ? 'layout-apply' : 'store-switch-off';
+      const mode = useMainLayout ? 'layout-apply' : 'pane-manager-switch-off';
+      const round1 = (ms) => Math.round(ms * 10) / 10;
       const s0 = store.getState();
       const localWts = Object.values(s0.worktreesByRepo ?? {})
         .flat()
         .filter((w) => w && (!w.hostId || w.hostId === 'local') && (s0.tabsByWorktree?.[w.id]?.length ?? 0) > 0);
       const wt = localWts[0] ?? null;
       const wtId = wt?.id || s0.activeWorktreeId || Object.keys(s0.tabsByWorktree ?? {})[0];
-      const wtPath = wt?.path;
       if (!wtId) return { skipped: true, mode, reason: 'no local worktree' };
       store.getState().setActiveWorktree(wtId);
       const waitPaint = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -72,268 +75,357 @@ export async function runScenarioPaneSplitCloseReorder(app, { layoutOwner = 'mai
 
       const st0 = store.getState();
       const tabsNow = st0.tabsByWorktree?.[wtId] ?? [];
-      const tab = tabsNow.find((t) => st0.terminalLayoutsByTabId?.[t.id]?.activeLeafId) ?? tabsNow[0];
+      const activeTabId = st0.activeTabIdByWorktree?.[wtId];
+      const tab =
+        tabsNow.find((t) => t.id === activeTabId && st0.terminalLayoutsByTabId?.[t.id]?.activeLeafId) ??
+        tabsNow.find((t) => st0.terminalLayoutsByTabId?.[t.id]?.activeLeafId) ??
+        tabsNow[0];
       const baseLeafId = tab ? st0.terminalLayoutsByTabId?.[tab.id]?.activeLeafId : null;
       if (!tab || !baseLeafId) return { skipped: true, mode, reason: 'no terminal tab/leaf' };
+      if (st0.activeTabIdByWorktree?.[wtId] !== tab.id) {
+        store.getState().setActiveTab?.(tab.id);
+        await waitPaint();
+      }
 
-      const timings = { splitMs: [], reorderMs: [], closeMs: [] };
+      const getTabRoot = () =>
+        document.querySelector('.terminal-pane-root[data-terminal-tab-id="' + CSS.escape(tab.id) + '"]');
+      const getController = () => {
+        const root = getTabRoot();
+        if (!root) return null;
+        const fiberKey = Object.keys(root).find((k) => k.startsWith('__reactFiber$'));
+        let fiber = fiberKey ? root[fiberKey] : null;
+        for (let depth = 0; fiber && depth < 12; depth += 1) {
+          const ctrl = fiber.memoizedProps?.controller;
+          if (ctrl && ctrl.managerRef && typeof ctrl.executeClosePane === 'function') {
+            return ctrl;
+          }
+          fiber = fiber.return;
+        }
+        return null;
+      };
+      const getManager = () =>
+        window.__paneManagers?.get(tab.id) ?? getController()?.managerRef?.current ?? null;
+
+      const mountDeadline = Date.now() + 10_000;
+      while (Date.now() < mountDeadline) {
+        const root = getTabRoot();
+        const mgr = getManager();
+        if (root && mgr && mgr.getPanes().length > 0 && (!useMainLayout || getController())) {
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      if (!getTabRoot() || !getManager() || (useMainLayout && !getController())) {
+        return { skipped: true, mode, reason: 'terminal pane manager not mounted' };
+      }
+
+      const waitForLeafPresence = (leafId, present, timeoutMs = 5_000) => {
+        const selector = '.pane[data-leaf-id="' + CSS.escape(leafId) + '"]';
+        const check = () => {
+          const root = getTabRoot();
+          return Boolean(root?.querySelector(selector)) === present;
+        };
+        if (check()) return Promise.resolve(true);
+        return new Promise((resolve) => {
+          let done = false;
+          const finish = (ok) => {
+            if (done) return;
+            done = true;
+            obs.disconnect();
+            clearTimeout(timer);
+            resolve(ok);
+          };
+          const obs = new MutationObserver(() => {
+            if (check()) finish(true);
+          });
+          const root = getTabRoot() ?? document.body;
+          obs.observe(root, { childList: true, subtree: true });
+          const timer = setTimeout(() => finish(check()), timeoutMs);
+        });
+      };
+
+      const countDomPanes = () => getTabRoot()?.querySelectorAll('.pane[data-leaf-id]').length ?? 0;
+      const countWebglPanes = () => {
+        const mgr = getManager();
+        if (!mgr) return 0;
+        return mgr.getPanes().filter((p) => mgr.hasWebglRenderer(p.id)).length;
+      };
+      const pickCurLeaf = () => {
+        const mgr = getManager();
+        const fromStore = store.getState().terminalLayoutsByTabId?.[tab.id]?.activeLeafId;
+        if (fromStore && mgr?.getNumericIdForLeaf(fromStore) !== null) return fromStore;
+        return mgr?.getActivePane()?.leafId ?? mgr?.getPanes()?.[0]?.leafId ?? baseLeafId;
+      };
+
+      const timings = { splitMs: [], movePaneMs: [], equalizeMs: [], reorderMs: [], closeMs: [] };
       const rpcTimings = { splitMs: [], movePaneMs: [], equalizeMs: [], reorderMs: [], closeMs: [] };
       const okCounts = { split: 0, reorder: 0, close: 0 };
+      const paneCounts = { initial: countDomPanes(), rounds: [], final: 0 };
+      let webglContextsCreated = 0;
 
-      if (useMainLayout) {
-        const applyLayout = (command) =>
-          window.api.runtime.call({
-            method: 'layout.apply',
-            params: { command: { ...command, workspace: wtId, tabId: tab.id } }
-          }).catch((e) => ({ ok: false, error: String(e) }));
-
-        for (let round = 0; round < 3; round += 1) {
-          const curLeaf = store.getState().terminalLayoutsByTabId?.[tab.id]?.activeLeafId ?? baseLeafId;
-          const createdLeaves = [];
-
-          let t0 = performance.now();
-          const s1 = await applyLayout({ type: 'splitPane', leafId: curLeaf, direction: 'vertical' });
-          rpcTimings.splitMs.push(Math.round((performance.now() - t0) * 10) / 10);
-          const leafB = s1?.result?.result?.leafId;
-          if (leafB) {
-            createdLeaves.push(leafB);
-            okCounts.split += 1;
-          }
-          await waitPaint();
-          timings.splitMs.push(Math.round((performance.now() - t0) * 10) / 10);
-
-          t0 = performance.now();
-          const s2 = await applyLayout({ type: 'splitPane', leafId: leafB ?? curLeaf, direction: 'horizontal' });
-          rpcTimings.splitMs.push(Math.round((performance.now() - t0) * 10) / 10);
-          const leafC = s2?.result?.result?.leafId;
-          if (leafC) {
-            createdLeaves.push(leafC);
-            okCounts.split += 1;
-          }
-          await waitPaint();
-          timings.splitMs.push(Math.round((performance.now() - t0) * 10) / 10);
-
-          t0 = performance.now();
-          const s3 = await applyLayout({ type: 'splitPane', leafId: curLeaf, direction: 'horizontal' });
-          rpcTimings.splitMs.push(Math.round((performance.now() - t0) * 10) / 10);
-          const leafD = s3?.result?.result?.leafId;
-          if (leafD) {
-            createdLeaves.push(leafD);
-            okCounts.split += 1;
-          }
-          await waitPaint();
-          timings.splitMs.push(Math.round((performance.now() - t0) * 10) / 10);
-
-          if (leafD && leafC && leafB) {
-            t0 = performance.now();
-            const m1 = await applyLayout({ type: 'movePane', leafId: leafD, targetLeafId: curLeaf, side: 'left' });
-            const m1Rpc = Math.round((performance.now() - t0) * 10) / 10;
-            rpcTimings.movePaneMs.push(m1Rpc);
-            rpcTimings.reorderMs.push(m1Rpc);
-            if (m1?.ok && m1?.result?.ok !== false) okCounts.reorder += 1;
-            await waitPaint();
-            timings.reorderMs.push(Math.round((performance.now() - t0) * 10) / 10);
-
-            t0 = performance.now();
-            const m2 = await applyLayout({ type: 'movePane', leafId: leafC, targetLeafId: leafB, side: 'top' });
-            const m2Rpc = Math.round((performance.now() - t0) * 10) / 10;
-            rpcTimings.movePaneMs.push(m2Rpc);
-            rpcTimings.reorderMs.push(m2Rpc);
-            if (m2?.ok && m2?.result?.ok !== false) okCounts.reorder += 1;
-            await waitPaint();
-            timings.reorderMs.push(Math.round((performance.now() - t0) * 10) / 10);
-
-            t0 = performance.now();
-            const eq = await applyLayout({ type: 'equalizePanes' });
-            const eqRpc = Math.round((performance.now() - t0) * 10) / 10;
-            rpcTimings.equalizeMs.push(eqRpc);
-            rpcTimings.reorderMs.push(eqRpc);
-            if (eq?.ok && eq?.result?.ok !== false) okCounts.reorder += 1;
-            await waitPaint();
-            timings.reorderMs.push(Math.round((performance.now() - t0) * 10) / 10);
-          }
-
-          for (const lid of [...createdLeaves].reverse()) {
-            t0 = performance.now();
-            const cl = await applyLayout({ type: 'closePane', leafId: lid });
-            rpcTimings.closeMs.push(Math.round((performance.now() - t0) * 10) / 10);
-            if (cl?.ok && cl?.result?.ok !== false) okCounts.close += 1;
-            await waitPaint();
-            timings.closeMs.push(Math.round((performance.now() - t0) * 10) / 10);
-          }
-          await new Promise((r) => setTimeout(r, 150));
+      const origGetContext = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function patchedGetContext(type, ...args) {
+        const ctx = origGetContext.call(this, type, ...args);
+        if (ctx && (type === 'webgl' || type === 'webgl2')) {
+          webglContextsCreated += 1;
         }
-      } else {
-        // Switch-off path: spawn real PTYs on split, kill on close, and wait past the 150ms debounce so session saves land in main.
-        const origLayout = structuredClone(store.getState().terminalLayoutsByTabId?.[tab.id]);
-        const waitDebounce = () => new Promise((r) => setTimeout(r, 220));
-        for (let round = 0; round < 3; round += 1) {
-          const leafB = 'rig-pane-b-' + round;
-          const leafC = 'rig-pane-c-' + round;
-          const leafD = 'rig-pane-d-' + round;
-          const baseTitles = origLayout?.titlesByLeafId ?? { [baseLeafId]: 'zsh' };
-          const ptyByLeaf = { ...(origLayout?.ptyIdsByLeafId ?? {}) };
+        return ctx;
+      };
 
-          const spawnLeaf = async (leafId) => {
-            const res = await window.api.pty.spawn({
-              cols: 120,
-              rows: 36,
-              cwd: wtPath,
-              worktreeId: wtId,
-              tabId: tab.id,
-              leafId,
-              initiallyHidden: true
-            }).catch(() => null);
-            if (res?.id) ptyByLeaf[leafId] = res.id;
-            return res?.id ?? null;
-          };
+      try {
+        if (useMainLayout) {
+          const applyLayout = (command) =>
+            window.api.runtime.call({
+              method: 'layout.apply',
+              params: { command: { ...command, workspace: wtId, tabId: tab.id } }
+            }).catch((e) => ({ ok: false, error: String(e) }));
 
-          const killLeaf = async (leafId) => {
-            const ptyId = ptyByLeaf[leafId];
-            delete ptyByLeaf[leafId];
-            if (ptyId) {
-              await window.api.pty.kill(ptyId).catch(() => {});
+          for (let round = 0; round < 3; round += 1) {
+            const curLeaf = pickCurLeaf();
+            const startCount = countDomPanes();
+            const createdLeaves = [];
+
+            let t0 = performance.now();
+            const s1 = await applyLayout({ type: 'splitPane', leafId: curLeaf, direction: 'vertical' });
+            rpcTimings.splitMs.push(round1(performance.now() - t0));
+            const leafB = s1?.result?.result?.leafId;
+            if (leafB) {
+              const mounted = await waitForLeafPresence(leafB, true);
+              if (mounted) {
+                createdLeaves.push(leafB);
+                okCounts.split += 1;
+              }
             }
-          };
-
-          const applyStoreLayout = async (root, activeLeafId, extraLeaves) => {
-            const titles = { ...baseTitles };
-            for (const l of extraLeaves) titles[l] = 'zsh';
-            store.getState().setTabLayout(tab.id, {
-              ...origLayout,
-              root,
-              activeLeafId,
-              titlesByLeafId: titles,
-              ptyIdsByLeafId: { ...ptyByLeaf }
-            });
             await waitPaint();
+            timings.splitMs.push(round1(performance.now() - t0));
+
+            t0 = performance.now();
+            const s2 = await applyLayout({ type: 'splitPane', leafId: leafB ?? curLeaf, direction: 'horizontal' });
+            rpcTimings.splitMs.push(round1(performance.now() - t0));
+            const leafC = s2?.result?.result?.leafId;
+            if (leafC) {
+              const mounted = await waitForLeafPresence(leafC, true);
+              if (mounted) {
+                createdLeaves.push(leafC);
+                okCounts.split += 1;
+              }
+            }
+            await waitPaint();
+            timings.splitMs.push(round1(performance.now() - t0));
+
+            t0 = performance.now();
+            const s3 = await applyLayout({ type: 'splitPane', leafId: curLeaf, direction: 'horizontal' });
+            rpcTimings.splitMs.push(round1(performance.now() - t0));
+            const leafD = s3?.result?.result?.leafId;
+            if (leafD) {
+              const mounted = await waitForLeafPresence(leafD, true);
+              if (mounted) {
+                createdLeaves.push(leafD);
+                okCounts.split += 1;
+              }
+            }
+            await waitPaint();
+            timings.splitMs.push(round1(performance.now() - t0));
+
+            const afterSplits = countDomPanes();
+            let maxWebglPanes = countWebglPanes();
+
+            if (leafD && leafC && leafB) {
+              t0 = performance.now();
+              const m1 = await applyLayout({ type: 'movePane', leafId: leafD, targetLeafId: curLeaf, side: 'left' });
+              const m1Rpc = round1(performance.now() - t0);
+              rpcTimings.movePaneMs.push(m1Rpc);
+              rpcTimings.reorderMs.push(m1Rpc);
+              if (m1?.ok && m1?.result?.ok !== false) okCounts.reorder += 1;
+              await waitPaint();
+              const m1Drawn = round1(performance.now() - t0);
+              timings.movePaneMs.push(m1Drawn);
+              timings.reorderMs.push(m1Drawn);
+
+              t0 = performance.now();
+              const m2 = await applyLayout({ type: 'movePane', leafId: leafC, targetLeafId: leafB, side: 'top' });
+              const m2Rpc = round1(performance.now() - t0);
+              rpcTimings.movePaneMs.push(m2Rpc);
+              rpcTimings.reorderMs.push(m2Rpc);
+              if (m2?.ok && m2?.result?.ok !== false) okCounts.reorder += 1;
+              await waitPaint();
+              const m2Drawn = round1(performance.now() - t0);
+              timings.movePaneMs.push(m2Drawn);
+              timings.reorderMs.push(m2Drawn);
+
+              t0 = performance.now();
+              const eq = await applyLayout({ type: 'equalizePanes' });
+              const eqRpc = round1(performance.now() - t0);
+              rpcTimings.equalizeMs.push(eqRpc);
+              rpcTimings.reorderMs.push(eqRpc);
+              if (eq?.ok && eq?.result?.ok !== false) okCounts.reorder += 1;
+              await waitPaint();
+              const eqDrawn = round1(performance.now() - t0);
+              timings.equalizeMs.push(eqDrawn);
+              timings.reorderMs.push(eqDrawn);
+            }
+
+            const afterReorder = countDomPanes();
+            maxWebglPanes = Math.max(maxWebglPanes, countWebglPanes());
+
+            // Drive the real user close path (executeClosePane -> expectPaneToClose + closePane RPC)
+            // so main's answering frame unmounts each closed pane and terminates its PTY.
+            for (const lid of [...createdLeaves].reverse()) {
+              const ctrl = getController();
+              const mgr = getManager();
+              const paneId = mgr?.getNumericIdForLeaf(lid) ?? null;
+              if (!ctrl || paneId === null) continue;
+              const unmountPromise = waitForLeafPresence(lid, false);
+              t0 = performance.now();
+              ctrl.executeClosePane(paneId, 'user');
+              const unmounted = await unmountPromise;
+              rpcTimings.closeMs.push(round1(performance.now() - t0));
+              if (unmounted) okCounts.close += 1;
+              await waitPaint();
+              timings.closeMs.push(round1(performance.now() - t0));
+            }
+            await new Promise((r) => setTimeout(r, 220));
+            paneCounts.rounds.push({
+              round,
+              start: startCount,
+              afterSplits,
+              afterReorder,
+              afterClose: countDomPanes(),
+              maxWebglPanes
+            });
+          }
+        } else {
+          // Switch-off path: drive real PaneManager split, move, equalize, and close commands.
+          const splitViaCommand = async (sourceLeafId, direction) => {
+            const newLeafId = crypto.randomUUID();
+            const mountPromise = waitForLeafPresence(newLeafId, true);
+            const t0 = performance.now();
+            window.dispatchEvent(new CustomEvent('orca-split-terminal-pane', {
+              detail: {
+                tabId: tab.id,
+                worktreeId: wtId,
+                sourceLeafId,
+                direction,
+                newLeafId
+              }
+            }));
+            const mounted = await mountPromise;
+            await waitPaint();
+            timings.splitMs.push(round1(performance.now() - t0));
+            if (mounted) {
+              okCounts.split += 1;
+              return newLeafId;
+            }
+            return null;
           };
 
-          let t0 = performance.now();
-          const ptyB = await spawnLeaf(leafB);
-          await applyStoreLayout(
-            { type: 'split', direction: 'vertical', ratio: 0.5, first: { type: 'leaf', leafId: baseLeafId }, second: { type: 'leaf', leafId: leafB } },
-            leafB,
-            [leafB]
-          );
-          if (ptyB) okCounts.split += 1;
-          timings.splitMs.push(Math.round((performance.now() - t0) * 10) / 10);
+          for (let round = 0; round < 3; round += 1) {
+            const curLeaf = pickCurLeaf();
+            const startCount = countDomPanes();
+            const createdLeaves = [];
 
-          t0 = performance.now();
-          const ptyC = await spawnLeaf(leafC);
-          await applyStoreLayout(
-            {
-              type: 'split',
-              direction: 'vertical',
-              ratio: 0.5,
-              first: { type: 'leaf', leafId: baseLeafId },
-              second: { type: 'split', direction: 'horizontal', ratio: 0.5, first: { type: 'leaf', leafId: leafB }, second: { type: 'leaf', leafId: leafC } }
-            },
-            leafC,
-            [leafB, leafC]
-          );
-          if (ptyC) okCounts.split += 1;
-          timings.splitMs.push(Math.round((performance.now() - t0) * 10) / 10);
+            const leafB = await splitViaCommand(curLeaf, 'vertical');
+            if (leafB) createdLeaves.push(leafB);
 
-          t0 = performance.now();
-          const ptyD = await spawnLeaf(leafD);
-          await applyStoreLayout(
-            {
-              type: 'split',
-              direction: 'vertical',
-              ratio: 0.5,
-              first: { type: 'split', direction: 'horizontal', ratio: 0.5, first: { type: 'leaf', leafId: baseLeafId }, second: { type: 'leaf', leafId: leafD } },
-              second: { type: 'split', direction: 'horizontal', ratio: 0.5, first: { type: 'leaf', leafId: leafB }, second: { type: 'leaf', leafId: leafC } }
-            },
-            leafD,
-            [leafB, leafC, leafD]
-          );
-          if (ptyD) okCounts.split += 1;
-          timings.splitMs.push(Math.round((performance.now() - t0) * 10) / 10);
-          await waitDebounce();
+            const leafC = await splitViaCommand(leafB ?? curLeaf, 'horizontal');
+            if (leafC) createdLeaves.push(leafC);
 
-          t0 = performance.now();
-          await applyStoreLayout(
-            {
-              type: 'split',
-              direction: 'vertical',
-              ratio: 0.45,
-              first: { type: 'split', direction: 'vertical', ratio: 0.5, first: { type: 'leaf', leafId: leafD }, second: { type: 'leaf', leafId: baseLeafId } },
-              second: { type: 'split', direction: 'horizontal', ratio: 0.5, first: { type: 'leaf', leafId: leafB }, second: { type: 'leaf', leafId: leafC } }
-            },
-            leafD,
-            [leafB, leafC, leafD]
-          );
-          okCounts.reorder += 1;
-          timings.reorderMs.push(Math.round((performance.now() - t0) * 10) / 10);
+            const leafD = await splitViaCommand(curLeaf, 'horizontal');
+            if (leafD) createdLeaves.push(leafD);
 
-          t0 = performance.now();
-          await applyStoreLayout(
-            {
-              type: 'split',
-              direction: 'vertical',
-              ratio: 0.55,
-              first: { type: 'split', direction: 'vertical', ratio: 0.5, first: { type: 'leaf', leafId: leafD }, second: { type: 'leaf', leafId: baseLeafId } },
-              second: { type: 'split', direction: 'horizontal', ratio: 0.5, first: { type: 'leaf', leafId: leafC }, second: { type: 'leaf', leafId: leafB } }
-            },
-            leafC,
-            [leafB, leafC, leafD]
-          );
-          okCounts.reorder += 1;
-          timings.reorderMs.push(Math.round((performance.now() - t0) * 10) / 10);
+            const afterSplits = countDomPanes();
+            let maxWebglPanes = countWebglPanes();
 
-          t0 = performance.now();
-          await applyStoreLayout(
-            {
-              type: 'split',
-              direction: 'vertical',
-              ratio: 0.5,
-              first: { type: 'split', direction: 'vertical', ratio: 0.5, first: { type: 'leaf', leafId: leafD }, second: { type: 'leaf', leafId: baseLeafId } },
-              second: { type: 'split', direction: 'horizontal', ratio: 0.5, first: { type: 'leaf', leafId: leafC }, second: { type: 'leaf', leafId: leafB } }
-            },
-            leafC,
-            [leafB, leafC, leafD]
-          );
-          okCounts.reorder += 1;
-          timings.reorderMs.push(Math.round((performance.now() - t0) * 10) / 10);
-          await waitDebounce();
+            if (leafD && leafC && leafB) {
+              const mgr1 = getManager();
+              const paneD = mgr1?.getNumericIdForLeaf(leafD) ?? null;
+              const paneCur = mgr1?.getNumericIdForLeaf(curLeaf) ?? null;
+              if (mgr1 && paneD !== null && paneCur !== null) {
+                const rootBefore = JSON.stringify(store.getState().terminalLayoutsByTabId?.[tab.id]?.root ?? null);
+                const t0 = performance.now();
+                mgr1.movePane(paneD, paneCur, 'left');
+                await waitPaint();
+                const m1Drawn = round1(performance.now() - t0);
+                timings.movePaneMs.push(m1Drawn);
+                timings.reorderMs.push(m1Drawn);
+                const rootAfter = JSON.stringify(store.getState().terminalLayoutsByTabId?.[tab.id]?.root ?? null);
+                if (rootAfter !== rootBefore) okCounts.reorder += 1;
+              }
 
-          t0 = performance.now();
-          await killLeaf(leafD);
-          await applyStoreLayout(
-            {
-              type: 'split',
-              direction: 'vertical',
-              ratio: 0.5,
-              first: { type: 'leaf', leafId: baseLeafId },
-              second: { type: 'split', direction: 'horizontal', ratio: 0.5, first: { type: 'leaf', leafId: leafC }, second: { type: 'leaf', leafId: leafB } }
-            },
-            baseLeafId,
-            [leafB, leafC]
-          );
-          okCounts.close += 1;
-          timings.closeMs.push(Math.round((performance.now() - t0) * 10) / 10);
+              const mgr2 = getManager();
+              const paneC = mgr2?.getNumericIdForLeaf(leafC) ?? null;
+              const paneB = mgr2?.getNumericIdForLeaf(leafB) ?? null;
+              if (mgr2 && paneC !== null && paneB !== null) {
+                const rootBefore = JSON.stringify(store.getState().terminalLayoutsByTabId?.[tab.id]?.root ?? null);
+                const t0 = performance.now();
+                mgr2.movePane(paneC, paneB, 'top');
+                await waitPaint();
+                const m2Drawn = round1(performance.now() - t0);
+                timings.movePaneMs.push(m2Drawn);
+                timings.reorderMs.push(m2Drawn);
+                const rootAfter = JSON.stringify(store.getState().terminalLayoutsByTabId?.[tab.id]?.root ?? null);
+                if (rootAfter !== rootBefore) okCounts.reorder += 1;
+              }
 
-          t0 = performance.now();
-          await killLeaf(leafC);
-          await applyStoreLayout(
-            { type: 'split', direction: 'vertical', ratio: 0.5, first: { type: 'leaf', leafId: baseLeafId }, second: { type: 'leaf', leafId: leafB } },
-            baseLeafId,
-            [leafB]
-          );
-          okCounts.close += 1;
-          timings.closeMs.push(Math.round((performance.now() - t0) * 10) / 10);
+              const mgr3 = getManager();
+              if (mgr3) {
+                const rootBefore = JSON.stringify(store.getState().terminalLayoutsByTabId?.[tab.id]?.root ?? null);
+                const t0 = performance.now();
+                mgr3.equalizePaneSizes();
+                await waitPaint();
+                const eqDrawn = round1(performance.now() - t0);
+                timings.equalizeMs.push(eqDrawn);
+                timings.reorderMs.push(eqDrawn);
+                const rootAfter = JSON.stringify(store.getState().terminalLayoutsByTabId?.[tab.id]?.root ?? null);
+                if (rootAfter !== rootBefore) okCounts.reorder += 1;
+              }
+            }
 
-          t0 = performance.now();
-          await killLeaf(leafB);
-          store.getState().setTabLayout(tab.id, origLayout);
-          await waitPaint();
-          okCounts.close += 1;
-          timings.closeMs.push(Math.round((performance.now() - t0) * 10) / 10);
-          await waitDebounce();
+            const afterReorder = countDomPanes();
+            maxWebglPanes = Math.max(maxWebglPanes, countWebglPanes());
+
+            for (const lid of [...createdLeaves].reverse()) {
+              const unmountPromise = waitForLeafPresence(lid, false);
+              const t0 = performance.now();
+              window.dispatchEvent(new CustomEvent('orca-close-terminal-pane', {
+                detail: {
+                  tabId: tab.id,
+                  leafId: lid,
+                  lastPaneCloseReason: 'user'
+                }
+              }));
+              const unmounted = await unmountPromise;
+              await waitPaint();
+              timings.closeMs.push(round1(performance.now() - t0));
+              if (unmounted) okCounts.close += 1;
+            }
+            // Exceeds the 150ms switch-off session-write debounce so saves land inside the scenario.
+            await new Promise((r) => setTimeout(r, 220));
+            paneCounts.rounds.push({
+              round,
+              start: startCount,
+              afterSplits,
+              afterReorder,
+              afterClose: countDomPanes(),
+              maxWebglPanes
+            });
+          }
         }
+        paneCounts.final = countDomPanes();
+      } finally {
+        HTMLCanvasElement.prototype.getContext = origGetContext;
       }
-      return { mode, worktreeId: wtId, tabId: tab.id, okCounts, timings, rpcTimings };
+
+      return {
+        mode,
+        worktreeId: wtId,
+        tabId: tab.id,
+        okCounts,
+        timings,
+        rpcTimings,
+        paneCounts,
+        webglContextsCreated
+      };
     })()`,
     { timeoutMs: 60_000 }
   )
