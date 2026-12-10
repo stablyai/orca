@@ -20759,7 +20759,8 @@
         "projectCount_one": "{{count}} 个项目",
         "selectedProjectCount_one": "{{count}} 个已选项目",
         "sourceHostCount_one": "{{count}} 台源主机",
-        "unavailableCount_one": "{{count}} 项不可用"
+        "unavailableCount_one": "{{count}} 项不可用",
+        "statusAsleep": "休眠中"
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "双击 {{value0}}"

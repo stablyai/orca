@@ -21757,7 +21757,8 @@
         "availabilityTitle": "Kullanılabilirlik: {{hosts}}",
         "statusProvisioning": "hazırlanıyor",
         "statusSuspended": "askıya alındı",
-        "statusWaking": "uyandırılıyor"
+        "statusWaking": "uyandırılıyor",
+        "statusAsleep": "uyku modunda"
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "{{value0}} tuşuna iki kez basın"

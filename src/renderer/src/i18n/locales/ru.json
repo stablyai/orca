@@ -22449,7 +22449,8 @@
         "statusConnectionIssue": "проблема с подключением",
         "statusDisconnected": "отключён",
         "hostStatus": "{{host}} {{status}}",
-        "availabilityTitle": "Доступность: {{hosts}}"
+        "availabilityTitle": "Доступность: {{hosts}}",
+        "statusAsleep": "спит"
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "Дважды нажмите {{value0}}"

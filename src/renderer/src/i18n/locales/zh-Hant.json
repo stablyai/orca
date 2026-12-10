@@ -21763,7 +21763,8 @@
         "projectCount_one": "{{count}} 個專案",
         "selectedProjectCount_one": "已選取 {{count}} 個專案",
         "sourceHostCount_one": "{{count}} 台來源主機",
-        "unavailableCount_one": "{{count}} 項無法使用"
+        "unavailableCount_one": "{{count}} 項無法使用",
+        "statusAsleep": "休眠中"
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "連按兩下 {{value0}}"

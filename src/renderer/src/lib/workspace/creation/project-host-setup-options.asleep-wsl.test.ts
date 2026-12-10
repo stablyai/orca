@@ -29,3 +29,25 @@ it('offers no setup on an asleep WSL host, and says to wake it rather than resum
     })
   ])
 })
+
+it('keeps the VM copy for a suspended VM host, never the asleep WSL copy', () => {
+  const vm = {
+    id: toRuntimeExecutionHostId('vm-recipe:dev'),
+    kind: 'runtime',
+    label: 'Dev VM',
+    detail: 'VM',
+    health: 'suspended',
+    vmState: 'suspended'
+  } satisfies ExecutionHostRegistryEntry
+  const [option] = buildProjectHostSetupOptions({
+    projectId: 'project-1',
+    projectHostSetups: [],
+    eligibleRepos: [],
+    hosts: [vm],
+    selectedSetup: null,
+    groupingSettings: undefined
+  })
+  expect(option).toMatchObject({ kind: 'needs-setup', hostId: vm.id, isAvailable: false })
+  expect(option.detail).toBe('Resume this VM to set up projects')
+  expect(option.detail).not.toContain('This WSL host is asleep')
+})

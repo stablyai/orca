@@ -21080,7 +21080,8 @@
         "availabilityTitle": "Disponibilidad: {{hosts}}",
         "statusProvisioning": "aprovisionando",
         "statusSuspended": "suspendida",
-        "statusWaking": "activándose"
+        "statusWaking": "activándose",
+        "statusAsleep": "en reposo"
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "Doble toque en {{value0}}"

@@ -23368,7 +23368,8 @@
         "availabilityTitle": "Disponibilidade: {{hosts}}",
         "statusProvisioning": "provisionando",
         "statusSuspended": "suspenso",
-        "statusWaking": "despertando"
+        "statusWaking": "despertando",
+        "statusAsleep": "em repouso"
       },
       "WorktreeBaseFallbackDialog": {
         "title": "Espaço de trabalho criado a partir de uma base local",

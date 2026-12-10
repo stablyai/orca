@@ -21785,7 +21785,8 @@
         "unavailableCount_one": "{{count}} unavailable",
         "statusProvisioning": "provisioning",
         "statusSuspended": "suspended",
-        "statusWaking": "waking"
+        "statusWaking": "waking",
+        "statusAsleep": "asleep"
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "Double-tap {{value0}}"

@@ -20759,7 +20759,8 @@
         "projectCount_one": "{{count}} 件のプロジェクト",
         "selectedProjectCount_one": "選択中のプロジェクト {{count}} 件",
         "sourceHostCount_one": "ソースホスト {{count}} 台",
-        "unavailableCount_one": "{{count}} 件利用不可"
+        "unavailableCount_one": "{{count}} 件利用不可",
+        "statusAsleep": "スリープ中"
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "{{value0}} を 2 回押す"

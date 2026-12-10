@@ -89,3 +89,22 @@ describe('a relayed WSL host’s client-event streams', () => {
     expect(relist).not.toHaveBeenCalled()
   })
 })
+
+describe('a newly listed relayed WSL host’s project refresh', () => {
+  it('waits for its stream to be admitted, so a host its machine stopped idle is never read', async () => {
+    const follow = createRelayedStreamFollower(vi.fn(), vi.fn())
+    const refresh = vi.fn()
+    follow.afterAdmission(RELAYED, refresh)
+    // Sent, then refused by its machine: no `ready`, so the untagged read never goes out.
+    await follow(RELAYED, sentStream().open)
+    expect(refresh).not.toHaveBeenCalled()
+    const admitted = sentStream()
+    await follow(RELAYED, admitted.open)
+    admitted.admit()
+    expect(refresh).toHaveBeenCalledOnce()
+    // Once admitted, a later refresh reads at once; any other host never waits.
+    follow.afterAdmission(RELAYED, refresh)
+    follow.afterAdmission('ssh-host', refresh)
+    expect(refresh).toHaveBeenCalledTimes(3)
+  })
+})

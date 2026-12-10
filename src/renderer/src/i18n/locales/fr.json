@@ -21699,7 +21699,8 @@
         "statusConnectionIssue": "problème de connexion",
         "statusDisconnected": "déconnecté",
         "hostStatus": "{{host}} {{status}}",
-        "availabilityTitle": "Disponibilité : {{hosts}}"
+        "availabilityTitle": "Disponibilité : {{hosts}}",
+        "statusAsleep": "en veille"
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "Appuyez deux fois sur {{value0}}"

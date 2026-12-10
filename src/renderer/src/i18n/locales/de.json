@@ -21754,7 +21754,8 @@
         "availabilityTitle": "Verfügbarkeit: {{hosts}}",
         "statusProvisioning": "wird bereitgestellt",
         "statusSuspended": "angehalten",
-        "statusWaking": "wird aufgeweckt"
+        "statusWaking": "wird aufgeweckt",
+        "statusAsleep": "ruht"
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "{{value0}} zweimal drücken"
