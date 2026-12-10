@@ -114,6 +114,43 @@ function worktreeRowName(
   return title.length > 0 ? title : live.path
 }
 
+/** An automation run's workspace, as the chat's own row: proven and named against the host's live
+ *  list when it has answered, the chat's title only as the naming fallback. */
+function collectRunWorktree(
+  runHandle: string,
+  runTitle: string,
+  byId: Map<string, MobileExplorerWorktree>,
+  folderHandle: string | undefined,
+  liveRows: readonly LiveExplorerWorktree[] | undefined
+): void {
+  const key =
+    folderHandle && worktreeHandlesMatch(runHandle, folderHandle) ? folderHandle : runHandle
+  if (byId.has(key)) {
+    return
+  }
+  const liveRow = liveRows?.find((entry) => worktreeHandlesMatch(entry.id, runHandle))
+  if (!liveRow && liveRows) {
+    // The catalog is in and the run's workspace is gone; the run's own row says nothing more.
+    return
+  }
+  if (liveRow) {
+    byId.set(key, {
+      id: worktreeRememberId(liveRow.id),
+      worktreeId: liveRow.id,
+      name: worktreeRowName(liveRow, runTitle),
+      branch: liveRow.branch,
+      path: liveRow.path
+    })
+    return
+  }
+  const title = runTitle.trim()
+  byId.set(key, {
+    id: worktreeRememberId(runHandle),
+    worktreeId: runHandle,
+    name: title.length > 0 ? title : folderNameOf(runHandle)
+  })
+}
+
 function workerWorktree(worker: BotChatTreeWorker): MobileExplorerWorktree | null {
   if (!worker.worktreeId) {
     return null
@@ -161,6 +198,10 @@ export function collectBotExplorerWorktrees(args: {
   const liveFor = (handle: string): LiveExplorerWorktree | undefined =>
     liveRows?.find((entry) => worktreeHandlesMatch(entry.id, handle))
   for (const chat of args.chats) {
+    // An automation run chats from its own workspace; its row names no worker.
+    if (chat.run?.worktreeId) {
+      collectRunWorktree(chat.run.worktreeId, chat.title, byId, folderHandle, liveRows)
+    }
     for (const worker of [...(chat.running ?? []), ...(chat.finished ?? [])]) {
       if (!worker.worktreeId) {
         continue

@@ -327,6 +327,43 @@ describe("collectBotExplorerWorktrees with the host's live list", () => {
     expect(resolveSelectedWorktree(undefined, worktrees, '/repo/kept')).toBe('repo-1::/repo/kept')
   })
 
+  it("collects an automation run chat's workspace, named and proven like the rest", () => {
+    const worktrees = collectBotExplorerWorktrees({
+      chats: [
+        chat({
+          title: 'Feat ai table task',
+          run: { automationId: 'a1', runId: 'r1', worktreeId: 'repo-1::/repo/kept' }
+        }),
+        chat({
+          title: 'Review report digest commits',
+          run: { automationId: 'a2', runId: 'r2', worktreeId: '/repo/named' }
+        })
+      ],
+      folderWorkspaceId: 'fw-1',
+      live
+    })
+    const kept = worktrees.find((worktree) => worktree.worktreeId === 'repo-1::/repo/kept')
+    expect(kept?.name).toBe('feat/kept')
+    expect(kept?.path).toBe('/repo/kept')
+    // A bare-path handle proves against the catalog row naming the same checkout.
+    const raw = worktrees.find((worktree) => worktree.worktreeId === 'repo-2::/repo/named')
+    expect(raw?.name).toBe('Custom name')
+  })
+
+  it('drops an automation run chat whose workspace the host tore down', () => {
+    const worktrees = collectBotExplorerWorktrees({
+      chats: [
+        chat({
+          title: 'Feat ai table task',
+          run: { automationId: 'a1', runId: 'r1', worktreeId: 'repo-1::/repo/gone' }
+        })
+      ],
+      folderWorkspaceId: 'fw-1',
+      live
+    })
+    expect(worktrees.map((worktree) => worktree.worktreeId)).toEqual(['folder:fw-1'])
+  })
+
   it('leaves a session worktree the host no longer lists out of the list', () => {
     const worktrees = collectBotExplorerWorktrees({
       chats: [],
@@ -336,6 +373,22 @@ describe("collectBotExplorerWorktrees with the host's live list", () => {
     })
     expect(worktrees.some((worktree) => worktree.worktreeId === 'repo-1::/repo/gone')).toBe(false)
     expect(resolveSelectedWorktree(undefined, worktrees, 'repo-1::/repo/gone')).toBe('folder:fw-1')
+  })
+
+  it("keeps an automation run chat's workspace by its title before the catalog answers", () => {
+    const worktrees = collectBotExplorerWorktrees({
+      chats: [
+        chat({
+          title: 'Feat ai table task',
+          run: { automationId: 'a1', runId: 'r1', worktreeId: 'repo-1::/repo/kept' }
+        })
+      ],
+      folderWorkspaceId: 'fw-1'
+    })
+    expect(worktrees[1]).toMatchObject({
+      worktreeId: 'repo-1::/repo/kept',
+      name: 'Feat ai table task'
+    })
   })
 })
 
