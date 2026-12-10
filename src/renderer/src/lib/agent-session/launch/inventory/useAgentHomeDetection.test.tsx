@@ -13,7 +13,7 @@ afterEach(() => {
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
 
-it('scans a remote host with a cached agent list at most once across repeated visits', () => {
+it('scans a remote host with a cached agent list exactly once across repeated visits', () => {
   const refresh = vi.fn(async () => [])
   const ensure = vi.fn(async () => [])
   useAppStore.setState({
@@ -36,5 +36,6 @@ it('scans a remote host with a cached agent list at most once across repeated vi
     ).unmount()
   }
 
-  expect(refresh.mock.calls.length + ensure.mock.calls.length).toBeLessThanOrEqual(1)
+  expect(refresh).toHaveBeenCalledTimes(1)
+  expect(ensure).not.toHaveBeenCalled()
 })
