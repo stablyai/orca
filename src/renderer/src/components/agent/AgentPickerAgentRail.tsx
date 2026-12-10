@@ -368,7 +368,8 @@ function AgentPickerRailTab({
           tabIndex={selected ? 0 : -1}
           aria-selected={selected}
           aria-disabled={disabledReason ? true : undefined}
-          aria-label={tooltipLabel}
+          aria-label={label}
+          aria-description={disabledReason}
           data-dim={dimmed || undefined}
           data-match={matched || undefined}
           // Why: a click keeps focus, and typing, in the search field.
