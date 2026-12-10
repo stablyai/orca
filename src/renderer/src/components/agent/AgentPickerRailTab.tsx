@@ -1,4 +1,4 @@
-import { useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { useCallback, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 
@@ -31,14 +31,17 @@ export function AgentPickerRailTab({
   const tooltipLabel = disabledReason ?? label
   const [tipOpen, setTipOpen] = useState(false)
   const buttonRef = useRef<HTMLButtonElement | null>(null)
-  const setButtonRef = (node: HTMLButtonElement | null) => {
-    buttonRef.current = node
-    if (typeof ref === 'function') {
-      ref(node)
-    } else if (ref) {
-      ref.current = node
-    }
-  }
+  const setButtonRef = useCallback(
+    (node: HTMLButtonElement | null) => {
+      buttonRef.current = node
+      if (typeof ref === 'function') {
+        ref(node)
+      } else if (ref) {
+        ref.current = node
+      }
+    },
+    [ref]
+  )
   return (
     <Tooltip
       delayDuration={disabledReason ? 0 : undefined}

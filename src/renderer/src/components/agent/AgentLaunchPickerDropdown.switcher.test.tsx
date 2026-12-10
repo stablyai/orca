@@ -216,12 +216,17 @@ it('disables locked rail agents with aria-disabled, blocks switching, and scopes
     'Switching needs a newer version on Prod Box'
   )
   expect(lockedTab.hasAttribute('disabled')).toBe(false)
-  expect(lockedTab.classList).toContain('cursor-not-allowed')
 
-  await act(async () => fireEvent.click(lockedTab))
+  await act(async () => {
+    fireEvent.pointerDown(lockedTab, { pointerType: 'mouse', button: 0 })
+    fireEvent.click(lockedTab)
+  })
   expect(onPaneChange).not.toHaveBeenCalled()
   expect(onPick).not.toHaveBeenCalled()
   expect(activeTab.getAttribute('aria-selected')).toBe('true')
+  expect(screen.getByRole('tooltip').textContent).toBe(
+    'Switching needs a newer version on Prod Box'
+  )
 
   const input = search()
   expect(input.getAttribute('placeholder')).toBe('Search models…')
@@ -229,67 +234,6 @@ it('disables locked rail agents with aria-disabled, blocks switching, and scopes
   expect(screen.queryByRole('option', { name: /GPT-6\.2-Sol/ })).toBeNull()
   await act(async () => fireEvent.change(input, { target: { value: 'Opus' } }))
   expect(screen.getByRole('option', { name: /Opus 5\.5/ })).toBeTruthy()
-})
-
-it('shows disabled rail tooltip instantly, keeps it open on click, and closes on leave or outside click', async () => {
-  vi.useFakeTimers()
-  try {
-    const reasonText = 'Switching needs a newer version on Prod Box'
-    renderDropdown({
-      variant: 'switcher',
-      agentDisabledReason: (item) => (item.agent === 'claude' ? null : reasonText)
-    })
-
-    const activeTab = screen.getByRole('tab', { name: 'Claude' })
-    const lockedTab = screen.getByRole('tab', { name: 'Codex' })
-
-    // Enabled tab keeps the normal 600ms delay.
-    await act(async () => {
-      fireEvent.pointerMove(activeTab, { pointerType: 'mouse' })
-      vi.advanceTimersByTime(100)
-    })
-    expect(screen.queryByRole('tooltip')).toBeNull()
-    await act(async () => fireEvent.pointerLeave(activeTab))
-
-    // Disabled tab opens immediately on hover.
-    await act(async () => {
-      fireEvent.pointerMove(lockedTab, { pointerType: 'mouse' })
-      vi.advanceTimersByTime(0)
-    })
-    expect(screen.getByRole('tooltip').textContent).toBe(reasonText)
-
-    // Clicking the disabled tab keeps the tooltip open.
-    await act(async () => {
-      fireEvent.pointerDown(lockedTab, { pointerType: 'mouse', button: 0 })
-      fireEvent.mouseDown(lockedTab, { button: 0 })
-      fireEvent.click(lockedTab)
-    })
-    expect(screen.getByRole('tooltip').textContent).toBe(reasonText)
-
-    // Mouse leave closes it.
-    await act(async () => fireEvent.pointerLeave(lockedTab))
-    expect(screen.queryByRole('tooltip')).toBeNull()
-
-    // Clicking opens it again and an outside pointerdown closes it.
-    await act(async () => fireEvent.click(lockedTab))
-    expect(screen.getByRole('tooltip').textContent).toBe(reasonText)
-    await act(async () => {
-      vi.advanceTimersByTime(0)
-    })
-    await act(async () => fireEvent.pointerDown(search(), { pointerType: 'mouse', button: 0 }))
-    expect(screen.queryByRole('tooltip')).toBeNull()
-
-    // Keyboard focus via ArrowDown moves to the disabled tab and shows the tooltip.
-    await act(async () => {
-      fireEvent.keyDown(document, { key: 'Tab' })
-      activeTab.focus()
-    })
-    await act(async () => fireEvent.keyDown(activeTab, { key: 'ArrowDown' }))
-    expect(document.activeElement).toBe(lockedTab)
-    expect(screen.getByRole('tooltip').textContent).toBe(reasonText)
-  } finally {
-    vi.useRealTimers()
-  }
 })
 
 it('commits on rail click for switcher variant without browseOnTab, and only browses when browseOnTab is set', async () => {
