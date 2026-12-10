@@ -127,6 +127,9 @@ const {
   isWindowsElectronBuilderTarget
 } = require('./scripts/desktop-distribution/windows/windows-pe-short-version.cjs')
 const {
+  verifyWindowsInstallerArchive
+} = require('./scripts/desktop-distribution/windows/verify-windows-installer-archive.cjs')
+const {
   buildMacShipItScheduling
 } = require('./scripts/desktop-distribution/macos/macos-shipit-scheduling.cjs')
 const {
@@ -491,9 +494,12 @@ module.exports = {
     'out/mobile-web/**',
     'resources/**'
   ],
-  artifactBuildCompleted: ({ file, arch }) => {
+  artifactBuildCompleted: async ({ file, arch, target }) => {
     if (file.endsWith('.AppImage')) {
       verifyStaticAppImagePackage(file, arch)
+    }
+    if (file.endsWith('.exe') && (!target || target.name === 'nsis')) {
+      await verifyWindowsInstallerArchive(file)
     }
   },
   // electron-builder calls this with the context alone. The second parameter is the bundle root,

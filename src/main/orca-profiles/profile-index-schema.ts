@@ -3,6 +3,7 @@ import {
   type OrcaProfileIndex,
   type OrcaProfileSummary
 } from '../../shared/orca-profiles/orca-profiles'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -52,7 +53,7 @@ export function normalizeProfileIndex(raw: unknown): OrcaProfileIndex | null {
   }
 }
 
-export function sanitizeProfileName(value: unknown): string {
+export function sanitizeProfileName(value: unknown, fallback = 'New Profile'): string {
   const trimmed = typeof value === 'string' ? value.trim() : ''
-  return trimmed.length > 0 ? trimmed.slice(0, 80) : 'New Profile'
+  return sliceAtCodeUnitLimit(trimmed || fallback, 80)
 }
