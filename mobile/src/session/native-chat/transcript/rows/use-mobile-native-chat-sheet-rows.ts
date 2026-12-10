@@ -34,10 +34,11 @@ export function useMobileNativeChatSheetRows(
   }, [messages, receipts, actionablePromptIds, working, disclosures])
 }
 
-function shallowEqualProps(a: object, b: object): boolean {
-  const keys = Object.keys(b)
+function shallowEqualProps(a: MobileNativeChatRowProps, b: MobileNativeChatRowProps): boolean {
+  const before = new Map(Object.entries(a))
+  const after = Object.entries(b)
   return (
-    keys.length === Object.keys(a).length &&
-    keys.every((key) => Reflect.get(a, key) === Reflect.get(b, key))
+    after.length === before.size &&
+    after.every(([key, value]) => before.has(key) && before.get(key) === value)
   )
 }
