@@ -106,6 +106,14 @@ export async function performThreadGoalChange(
         throw error
       }
     }
+    // A host resume joins its continue's running turn; a rejected or stopped continue left none.
+    if (
+      change.kind === 'status' &&
+      change.onlyFrom &&
+      (await ctx.journal.reads.runningTurn({ root: true })) === null
+    ) {
+      return refused('providerRejected', 'No running turn for the goal to join.')
+    }
     const withdrawObjective = async (): Promise<void> => {
       if (change.kind === 'set') {
         await ctx.journal.withdrawGoalObjective(identity, { fence: ctx.fence })
@@ -128,7 +136,7 @@ export async function performThreadGoalChange(
     })
     if (!result.ok) {
       await withdrawObjective()
-      return refused('providerRejected', result.rejected)
+      return refused(result.goalsDisabled ? 'goalsDisabled' : 'providerRejected', result.rejected)
     }
     return { ok: true, value: { change: change.kind } }
   } finally {

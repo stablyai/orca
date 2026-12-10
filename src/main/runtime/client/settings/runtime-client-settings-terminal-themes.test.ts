@@ -48,7 +48,7 @@ describe('host terminal theme settings over settings.get / settings.update', () 
   it('accepts, persists, and live-notifies mobile terminal theme subscribers', async () => {
     const { store, controller } = createHeadlessSettingsHarness()
     const onPaletteChanged = vi.fn()
-    const readMobileTheme = hostMobileTerminalTheme(store, onPaletteChanged)
+    const readMobileTheme = hostMobileTerminalTheme(store, onPaletteChanged).read
 
     expect(controller.get()).toMatchObject({
       terminalThemeDark: DEFAULT_TERMINAL_THEME_DARK,
@@ -71,6 +71,33 @@ describe('host terminal theme settings over settings.get / settings.update', () 
     })
     expect(onPaletteChanged).toHaveBeenCalledTimes(1)
     expect(readMobileTheme()?.theme.background).toBe('#282a36')
+  })
+
+  it('omits host terminal theme keys from unrelated settings.update replies while returning all three when any is updated', async () => {
+    const { controller } = createHeadlessSettingsHarness()
+
+    const unrelatedReply = await controller.update(
+      SettingsUpdate.parse({ worktreeVisibilityDefaults: { external: 'show' } })
+    )
+    expect(Object.hasOwn(unrelatedReply, 'terminalThemeDark')).toBe(false)
+    expect(Object.hasOwn(unrelatedReply, 'terminalThemeLight')).toBe(false)
+    expect(Object.hasOwn(unrelatedReply, 'terminalUseSeparateLightTheme')).toBe(false)
+
+    const partialThemeReply = await controller.update(
+      SettingsUpdate.parse({ terminalThemeDark: 'Dracula' })
+    )
+    expect(partialThemeReply).toMatchObject({
+      terminalThemeDark: 'Dracula',
+      terminalThemeLight: DEFAULT_TERMINAL_THEME_LIGHT,
+      terminalUseSeparateLightTheme: true
+    })
+
+    // settings.get still reports all three keys so upgraded clients detect support.
+    expect(controller.get()).toMatchObject({
+      terminalThemeDark: 'Dracula',
+      terminalThemeLight: DEFAULT_TERMINAL_THEME_LIGHT,
+      terminalUseSeparateLightTheme: true
+    })
   })
 
   it('accepts custom/future theme IDs while rejecting oversized or non-string payloads', () => {

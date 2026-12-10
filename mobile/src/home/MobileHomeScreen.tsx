@@ -9,10 +9,11 @@ import { useOpenMobileAccounts } from '../accounts/use-open-mobile-accounts'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { getHostListActionSheetActions } from '../host-list-action-sheet-actions'
-import { triggerMediumImpact } from '../platform/haptics/haptics'
+import { triggerError, triggerMediumImpact } from '../platform/haptics/haptics'
 import { useSoftKeyboard } from '../platform/keyboard/keyboard-occlusion'
 import { useMobileDictationClearance } from '../dictation/mobile-dictation-host-context'
 import { useAgentListRowActions } from '../agents/use-agent-list-row-actions'
+import { AgentSpinnerActiveContext } from '../agents/presentation/agent-spinner-visibility'
 import { useOpenMobileTasks } from '../tasks/use-open-mobile-tasks'
 import { useOpenMobileAutomations } from '../automations/use-open-mobile-automations'
 import { spacing } from '../theme/mobile-theme'
@@ -39,14 +40,15 @@ import { MobileHomeAutomationsTab } from './tabs/MobileHomeAutomationsTab'
 import { MobileHomeBotsTab } from './tabs/MobileHomeBotsTab'
 import { HomeNewBotSheet } from './bots/HomeNewBotSheet'
 import { homeNewBotComputers, type HomeBotRow } from './bots/home-bot-rows'
+import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import { useOpenBotHome } from '../bots/use-open-bot-home'
 import { MobileHomeFab } from './tabs/MobileHomeFab'
 import { MobileHomeFeedTab } from './tabs/MobileHomeFeedTab'
 import { MobileHomeTabBar } from './tabs/MobileHomeTabBar'
 import { MobileHomeUsageTab } from './tabs/MobileHomeUsageTab'
 
-// The floating button's height plus its gap above the tab bar.
-const FAB_CLEARANCE = 56 + spacing.lg
+// Floating button height (56), gap above the tab bar, hitSlop (6), and breathing room for trailing controls.
+const FAB_CLEARANCE = 56 + spacing.lg + 6 + spacing.md
 
 export function MobileHomeScreen() {
   const styles = useThemedStyles(stylesSheet)
@@ -72,6 +74,7 @@ export function MobileHomeScreen() {
   const openBotHome = useOpenBotHome({ standalone: true })
   const [tabBarHeight, setTabBarHeight] = useState(0)
   const [agentsBarHeight, setAgentsBarHeight] = useState(0)
+  const [botsBarHeight, setBotsBarHeight] = useState(0)
   const [focused, setFocused] = useState(true)
   useFocusEffect(
     useCallback(() => {
@@ -79,8 +82,9 @@ export function MobileHomeScreen() {
       return () => setFocused(false)
     }, [])
   )
-  // What Home's bottom chrome covers: the tab bar, plus the Agents bar above it.
-  const bottomCovered = tabBarHeight + (tab === 'agents' ? agentsBarHeight : 0)
+  // What Home's bottom chrome covers: the tab bar, plus the Agents or Bots bar above it.
+  const bottomCovered =
+    tabBarHeight + (tab === 'agents' ? agentsBarHeight : tab === 'bots' ? botsBarHeight : 0)
   // The pill floats over whatever screen is on top, so only a focused Home asks it to clear Home's bars.
   useMobileDictationClearance(focused ? bottomCovered : 0)
   const agentActions = useAgentListRowActions(
@@ -143,6 +147,10 @@ export function MobileHomeScreen() {
   }, [])
 
   const openTasks = useCallback((hostId: string) => openMobileTasks(hostId), [openMobileTasks])
+  const openAutomations = useCallback(
+    (hostId: string) => openMobileAutomations(hostId),
+    [openMobileAutomations]
+  )
 
   async function handleRemove(): Promise<void> {
     if (!confirmRemove) {
@@ -155,6 +163,7 @@ export function MobileHomeScreen() {
       data.setHostCatalog(await loadHostCatalog())
     } catch {
       setConfirmRemove(host)
+      triggerError()
       Alert.alert(
         t('home.screen.removeComputerFailed', 'Couldn’t remove computer'),
         t('home.screen.tryAgain', 'Please try again.')
@@ -173,17 +182,20 @@ export function MobileHomeScreen() {
   const openSettings = useCallback(() => router.push('/settings'), [router])
   const openBot = useCallback(
     (row: HomeBotRow) =>
-      row.offline
-        ? Alert.alert(
-            t('bots.list.cantReach', 'Can’t reach {{host}}. Its bots show when it’s back.', {
-              host: row.hostLabel
-            })
+      // A shared agent opens while its owner's computer is away: its page says so.
+      row.kind === 'shared'
+        ? router.push(
+            `/h/${encodeURIComponent(row.pairedHostId)}/shared/${encodeURIComponent(row.environmentId)}`
           )
-        : row.kind === 'bot'
-          ? openBotHome(row, row.bot)
-          : router.push(
-              `/h/${encodeURIComponent(row.pairedHostId)}/group/${encodeURIComponent(row.group.id)}`
-            ),
+        : row.offline
+          ? Alert.alert(
+              t('bots.list.cantReach', 'Can’t reach {{host}}. Its bots show when it’s back.', {
+                host: row.hostLabel
+              })
+            )
+          : row.kind === 'bot'
+            ? openBotHome(row, row.bot)
+            : router.push(botGroupRouteHref(row.pairedHostId, row.group.id, row.executionHost)),
     [openBotHome, router, t]
   )
   const { bots, allClients } = data
@@ -206,18 +218,21 @@ export function MobileHomeScreen() {
     automationsHostId != null && data.hostStates[automationsHostId] === 'connected'
   const newWorkspace = () =>
     data.router.push(newWorkspaceOverlayHref(data.connectedHosts.map((host) => host.id)))
+  const feedHasFab = data.connectedHosts.length > 0
+  const automationsHasFab = automationsHostId != null && automationsHostConnected
   // + shows only where it can work: Feed with a computer connected, Automations on a connected one.
   const fab =
-    tab === 'feed' && data.connectedHosts.length > 0
+    tab === 'feed' && feedHasFab
       ? { label: t('home.bottomBar.newWorkspace', 'New workspace'), onPress: newWorkspace }
-      : tab === 'automations' && automationsHostId && automationsHostConnected
+      : tab === 'automations' && automationsHasFab
         ? {
             label: t('home.automationsTab.newAutomation', 'New automation'),
             onPress: () => openMobileAutomations(automationsHostId, { create: true })
           }
         : null
-  // The floating button covers the last row unless the list can scroll past it.
-  const contentBottom = spacing.xl + (fab ? FAB_CLEARANCE : 0)
+  // Per-tab FAB clearance keeps scrolled controls clear without re-rendering other tabs on switch.
+  const feedBottomInset = spacing.xl + (feedHasFab ? FAB_CLEARANCE : 0)
+  const automationsBottomInset = spacing.xl + (automationsHasFab ? FAB_CLEARANCE : 0)
 
   return (
     // Agent rows swipe; no gesture root sits above Home.
@@ -226,11 +241,11 @@ export function MobileHomeScreen() {
         <View style={styles.fill}>
           {HOME_TABS.map((id) =>
             visitedTabs.has(id) ? (
-              <View key={id} style={id === tab ? styles.fill : styles.hidden}>
+              <HomeTabPane key={id} visible={id === tab} spinnerActive={focused && id === tab}>
                 {id === 'feed' ? (
                   <MobileHomeFeedTab
                     data={data}
-                    bottomInset={contentBottom}
+                    bottomInset={feedBottomInset}
                     agentHandlers={agentActions.handlers}
                     onSeeAllAgents={seeAllAgents}
                     onOpenBot={openBot}
@@ -241,11 +256,14 @@ export function MobileHomeScreen() {
                     onPastePairingCode={pastePairingCode}
                     onOpenTasks={openTasks}
                     onOpenSettings={openSettings}
+                    active={id === tab}
                   />
                 ) : id === 'bots' ? (
                   <MobileHomeBotsTab
                     data={data}
-                    bottomInset={contentBottom}
+                    bottomInset={spacing.xl}
+                    active={id === tab}
+                    onBarHeightChange={setBotsBarHeight}
                     onNewBot={canCreateBot ? openNewBot : undefined}
                     onOpenBot={openBot}
                   />
@@ -259,34 +277,36 @@ export function MobileHomeScreen() {
                   />
                 ) : id === 'usage' ? (
                   <MobileHomeUsageTab
+                    active={id === tab}
                     hosts={data.sortedHosts}
                     connectedHosts={data.connectedHosts}
                     hostStates={data.hostStates}
                     accountsByHost={data.accountsByHost}
                     stats={data.stats}
-                    bottomInset={contentBottom}
+                    bottomInset={spacing.xl}
                     onOpenAccounts={openMobileAccounts}
                   />
                 ) : (
                   <MobileHomeAutomationsTab
+                    active={id === tab}
                     hosts={data.sortedHosts}
                     connectedHosts={data.connectedHosts}
                     hostStates={data.hostStates}
-                    bottomInset={contentBottom}
-                    onOpenAutomations={(hostId) => openMobileAutomations(hostId)}
+                    bottomInset={automationsBottomInset}
+                    onOpenAutomations={openAutomations}
                     onHostChange={setAutomationsHostId}
                   />
                 )}
-              </View>
+              </HomeTabPane>
             ) : null
           )}
+          <MobileHomeFab
+            visible={fab != null}
+            accessibilityLabel={fab?.label ?? ''}
+            bottom={spacing.lg}
+            onPress={() => fab?.onPress()}
+          />
         </View>
-        <MobileHomeFab
-          visible={fab != null}
-          accessibilityLabel={fab?.label ?? ''}
-          bottom={tabBarHeight + spacing.lg}
-          onPress={() => fab?.onPress()}
-        />
         <View onLayout={(event) => setTabBarHeight(event.nativeEvent.layout.height)}>
           <HomeTabBarUnderKeyboard focused={focused}>
             <MobileHomeTabBar
@@ -375,6 +395,17 @@ export function MobileHomeScreen() {
   )
 }
 
+function HomeTabPane(props: { visible: boolean; spinnerActive: boolean; children: ReactNode }) {
+  const styles = useThemedStyles(stylesSheet)
+  return (
+    <View style={props.visible ? styles.fill : styles.hidden}>
+      <AgentSpinnerActiveContext value={props.spinnerActive}>
+        {props.children}
+      </AgentSpinnerActiveContext>
+    </View>
+  )
+}
+
 // The keyboard covers the tab bar, so it steps out and a tab's bottom search bar sits right on the keyboard.
 function HomeTabBarUnderKeyboard(props: { focused: boolean; children: ReactNode }) {
   const styles = useThemedStyles(stylesSheet)
@@ -384,7 +415,8 @@ function HomeTabBarUnderKeyboard(props: { focused: boolean; children: ReactNode 
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  container: { flex: 1, backgroundColor: colors.bgBase },
+  // Settings' grouped grey, so Home's white groups read in light.
+  container: { flex: 1, backgroundColor: colors.groupedPage },
   fill: { flex: 1 },
   hidden: { display: 'none' }
 }))

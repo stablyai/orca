@@ -166,8 +166,8 @@ export function registerPluginMarketplaceHandlers(
   })
   ipc.handle('plugins:previewMarketplaceUpdate', async (_event, args: unknown) => {
     const { pluginKey } = installedPluginSchema.parse(args)
-    // Why refresh: the review is the user checking for updates, so a stale cached catalog would
-    // offer the installed version back ("2.3.1 → 2.3.1, already installed").
+    // Why refresh: when the cache offers nothing newer, the review is the user checking for
+    // updates, and a stale catalog would offer the installed version back ("2.3.1 → 2.3.1").
     await refreshInstalledPluginCatalog(services, pluginKey)
     const preview = await services.installer.previewInstalledUpdate(pluginKey)
     const installed = pluginService.findValidPlugin(pluginKey)

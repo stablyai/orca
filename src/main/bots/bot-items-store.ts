@@ -4,12 +4,20 @@ import SyncDatabase from '../sqlite/sync-database'
 import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../shared/agent-session/agent-session-attachments'
 import { hardenSqliteDatabaseFiles } from '../sqlite/harden-database-files'
 import { BotItemError } from './bot-item-error'
-import { ensureKeptWaitingAsks } from './bot-item-waiting-ask-keep'
+import { ensureKeptWaitingAsks, hasKeptWaitingAsks } from './bot-item-waiting-ask-keep'
 import { migrateBotItems } from './bot-items-schema'
 import { BotItemsOwner } from './bot-items-owner'
+import {
+  BotPrWatchTables,
+  type BotPrWatchArmInput,
+  type BotPrWatchSyncScope
+} from './bot-pr-watch-tables'
+import type { BotPrWatchPatch } from './bot-pr-watch-triggers'
 import { ownerCommentAttachmentBody } from './bot-item-comment-attachment-body'
 import { agentSessionAttachmentReferences } from '../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { eventRecordOf } from './bot-items-rows'
+import { BotItemNeedsYouCounts } from './bot-item-needs-you-counts'
+import type { BotItemListQuery } from './bot-items-reads'
 
 export { BotItemError }
 
@@ -19,13 +27,18 @@ const OWED_ATTACHMENT_COMMENTS = `mail = 'owed' AND kind = 'commented'
     OR instr(lower(json_extract(data, '$.text')), '${AGENT_SESSION_ATTACHMENTS_DIR_NAME}') > 0)`
 
 export class BotItemsStore extends BotItemsOwner {
+  private readonly needsYouCounts = new BotItemNeedsYouCounts(this.db)
+  private readonly prWatches = new BotPrWatchTables(this.db, this.readOnly, (write) =>
+    this.transaction(write)
+  )
+
   /** The file lives in the profile folder, which exists before any runtime reads it. */
   static open(path: string): BotItemsStore {
     const db = new SyncDatabase(path)
     db.pragma('journal_mode = WAL')
     db.pragma('busy_timeout = 5000')
-    const writable = migrateBotItems(db)
-    if (writable) {
+    const access = migrateBotItems(db)
+    if (access === 'current') {
       ensureKeptWaitingAsks(db)
       db.exec(`CREATE INDEX IF NOT EXISTS idx_item_events_comment_request
         ON item_events(item_uid, json_extract(data, '$.requestId'))
@@ -33,12 +46,24 @@ export class BotItemsStore extends BotItemsOwner {
         CREATE INDEX IF NOT EXISTS idx_item_events_owed_attachment_comments
         ON item_events(id) WHERE ${OWED_ATTACHMENT_COMMENTS};
         CREATE INDEX IF NOT EXISTS idx_item_events_status_at
-        ON item_events(item_uid, created_at) WHERE kind = 'status'`)
+        ON item_events(item_uid, created_at) WHERE kind = 'status';
+        CREATE INDEX IF NOT EXISTS idx_items_owner_chat
+        ON items(owner_bot_id, chat_id)`)
     }
     if (path !== ':memory:') {
       hardenSqliteDatabaseFiles(path)
     }
-    return new BotItemsStore(db, !writable)
+    return new BotItemsStore(db, access === 'read-only', access === 'current')
+  }
+
+  /** Visible Needs you counts and newest non-owner events, plus the next time to refresh. */
+  needsYou(
+    botIds: readonly string[],
+    now: number,
+    legacyDays?: Readonly<Record<string, number | null>>,
+    people: Pick<BotItemListQuery, 'actsForAccounts'> = { actsForAccounts: null }
+  ) {
+    return this.needsYouCounts.read(botIds, now, legacyDays, people)
   }
 
   /** Accepted uploads stay with the outbox until mail has custody, even when the first chat is deleted. */
@@ -56,6 +81,51 @@ export class BotItemsStore extends BotItemsOwner {
       }
     }
     return [...uploads]
+  }
+
+  prWatchByPr = (prSubject: string) => this.prWatches.byPr(prSubject)
+  prWatchArm = (input: BotPrWatchArmInput) => this.prWatches.arm(input)
+  prWatchUpdate = (botId: string, prSubject: string, patch: BotPrWatchPatch) =>
+    this.prWatches.update(botId, prSubject, patch)
+  prWatchMarkTerminal = (
+    prSubject: string,
+    reason: 'merged' | 'closed',
+    eventKey: string | null,
+    now = Date.now()
+  ) => this.prWatches.markTerminal(prSubject, reason, eventKey, now)
+  prWatchSync = (scope: BotPrWatchSyncScope, now = Date.now()) => this.prWatches.sync(scope, now)
+  prWatchForgetBot = (botId: string) => this.prWatches.forgetBot(botId)
+
+  /** Atomically releases a deleted bot's holds, owed mail, open items, and PR watches. */
+  forgetBot(
+    botId: string,
+    now = Date.now()
+  ): { closedItems: number; clearedOwedMail: number; deletedPrWatches: boolean } {
+    if (this.readOnly) {
+      return { closedItems: 0, clearedOwedMail: 0, deletedPrWatches: false }
+    }
+    const byOwner = 'item_uid IN (SELECT uid FROM items WHERE owner_bot_id = ?)'
+    return this.transaction(() => {
+      const clearedOwedMail = Number(
+        this.db
+          .prepare(`UPDATE item_events SET mail = NULL WHERE mail = 'owed' AND ${byOwner}`)
+          .run(botId).changes
+      )
+      const closedItems = Number(
+        this.db
+          .prepare(
+            `UPDATE items SET status = 'canceled', question_event = NULL, wait_event = NULL, snoozed_until = NULL,
+               close_note = 'Bot deleted', closed_at = ?, updated_at = ?, version = version + 1
+             WHERE owner_bot_id = ? AND status NOT IN ('done', 'canceled')`
+          )
+          .run(now, now, botId).changes
+      )
+      this.db.prepare(`DELETE FROM active_item_links WHERE ${byOwner}`).run(botId)
+      if (hasKeptWaitingAsks(this.db)) {
+        this.db.prepare(`DELETE FROM item_waiting_asks WHERE ${byOwner}`).run(botId)
+      }
+      return { closedItems, clearedOwedMail, deletedPrWatches: this.prWatches.deleteBotRows(botId) }
+    })
   }
 
   shrinkMemory(): void {

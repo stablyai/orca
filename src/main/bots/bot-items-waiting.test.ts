@@ -2,7 +2,12 @@ import { afterEach, describe, expect, it } from 'vitest'
 import SyncDatabase from '../sqlite/sync-database'
 import type { BotItemBotActor, BotItemOwnerActor } from './bot-items-input'
 import { BOT_ITEMS_MIGRATIONS, migrateBotItems } from './bot-items-schema'
+import { botItemChangeMail } from './bot-items-mail-text'
 import { BotItemsStore } from './bot-items-store'
+import {
+  BOT_ITEM_WAITING_CHECK_BACK_MS,
+  BotItemWaitingCheckBacks
+} from './bot-item-waiting-check-back'
 
 const BOT: BotItemBotActor = { kind: 'bot', botId: 'bot', chatId: 'home' }
 const OWNER: BotItemOwnerActor = { kind: 'owner' }
@@ -41,7 +46,7 @@ describe('Waiting items', () => {
 
   it('keeps an older file’s items and links through the migration that adds Waiting', () => {
     const db = new SyncDatabase(':memory:')
-    for (const [step, sql] of BOT_ITEMS_MIGRATIONS.slice(0, 3).entries()) {
+    for (const [step, { sql }] of BOT_ITEMS_MIGRATIONS.slice(0, 3).entries()) {
       db.exec(sql)
       db.exec(`PRAGMA user_version = ${step + 1}`)
     }
@@ -49,7 +54,7 @@ describe('Waiting items', () => {
         last_event_id, last_activity_at, created_at, updated_at, others_last_event_id, snoozed_until)
       VALUES ('u1', 7, 'bot', 'home', '{"kind":"home"}', 'Old', 'needs_you', 3, 9, 100, 50, 100, 8, 500)`)
     db.exec(`INSERT INTO item_links VALUES ('u1', 'pr', 'acme/app#1', 2)`)
-    expect(migrateBotItems(db)).toBe(true)
+    expect(migrateBotItems(db)).toBe('current')
     const store = new BotItemsStore(db, false)
     stores.push(store)
     expect(store.get('u1')).toMatchObject({
@@ -143,5 +148,182 @@ describe('Waiting items', () => {
     expect(() => store.ownerStatus({ uids: [uid], to: 'waiting' }, owner)).toThrow(
       /^Say what it waits on\.$/
     )
+  })
+
+  it('checks back once after 3 days on note-only Waiting items without resetting stale, skipping active waits, PR watches, and snoozes, and re-arms on a new Waiting episode', () => {
+    const DAY = 24 * 60 * 60 * 1000
+    const t0 = Date.UTC(2026, 11, 1, 0, 0, 0)
+    const store = open()
+    const noteOnly = addWorking(store)
+    const withWait = addWorking(store)
+    const withPrWatch = addWorking(store)
+    const snoozed = addWorking(store)
+    const usageLimit = addWorking(store)
+
+    store.set(noteOnly, { status: 'waiting', note: 'Alice deploy' }, BOT, t0)
+    store.set(withWait, { status: 'waiting', note: 'CI wait' }, BOT, t0)
+    store.set(withPrWatch, { status: 'waiting', note: 'PR review' }, BOT, t0)
+    store.link(withPrWatch, [{ kind: 'pr', ref: 'acme/app#42' }], BOT, {}, t0)
+    expect(
+      store.prWatchArm({
+        botId: BOT.botId,
+        chatId: BOT.chatId,
+        prSubject: 'acme/app#42',
+        itemUid: withPrWatch,
+        lastEventId: store.get(withPrWatch)!.lastEventId,
+        now: t0
+      }).watch
+    ).not.toBeNull()
+    store.set(snoozed, { status: 'waiting', note: 'Snoozed wait' }, BOT, t0)
+    store.ownerSnooze(
+      {
+        items: [{ uid: snoozed, othersLastEventId: store.get(snoozed)!.lastEventId }],
+        until: t0 + 5 * DAY
+      },
+      OWNER,
+      t0
+    )
+    store.usageLimitWait(usageLimit, 'Claude usage resets tomorrow', t0)
+
+    const activityBefore = store.get(noteOnly)!.lastActivityAt
+    expect(BOT_ITEM_WAITING_CHECK_BACK_MS).toBe(3 * DAY)
+
+    // Paused / deleted bots (not in activeBotIds) are skipped completely.
+    expect(store.nextWaitingCheckBackAt(['other-bot'], [withWait])).toBeNull()
+    expect(store.waitingCheckBacks(t0 + 3 * DAY, ['other-bot'], [withWait])).toEqual([])
+
+    // Earliest due time is noteOnly at t0 + 3d.
+    expect(store.nextWaitingCheckBackAt([BOT.botId], [withWait])).toBe(t0 + 3 * DAY)
+
+    // Before 3 days: nothing checks back.
+    expect(store.waitingCheckBacks(t0 + 3 * DAY - 1, [BOT.botId], [withWait])).toEqual([])
+
+    // At 3 days: only noteOnly checks back, once; active wait, active PR watch, snoozed, and usage-limit are skipped.
+    expect(store.waitingCheckBacks(t0 + 3 * DAY, [BOT.botId], [withWait])).toEqual([
+      { uid: noteOnly, ownerBotId: BOT.botId }
+    ])
+    // Second pass in the same Waiting episode is a no-op; next due is snoozed at t0 + 5d.
+    expect(store.waitingCheckBacks(t0 + 4 * DAY, [BOT.botId], [withWait])).toEqual([])
+    expect(store.nextWaitingCheckBackAt([BOT.botId], [withWait])).toBe(t0 + 5 * DAY)
+    // Check-back never resets last_activity_at (stale clock).
+    expect(store.get(noteOnly)!.lastActivityAt).toBe(activityBefore)
+
+    // Mail text names the item, wait note, and next actions.
+    const { mails } = store.owedMail(0)
+    expect(mails).toHaveLength(1)
+    const rendered = botItemChangeMail(mails[0]!.changes)
+    expect(rendered?.body).toContain(
+      `Item ${store.get(noteOnly)!.number} has waited 3 days on 'Alice deploy' with nothing set to wake you. Check it, then set a wait, move it, or close it.`
+    )
+    store.markMailSent(mails[0]!.changes.map(({ event }) => event.id))
+
+    // Once snooze expires, the snoozed item becomes eligible; after it checks back, nothing remains due.
+    expect(store.waitingCheckBacks(t0 + 5 * DAY, [BOT.botId], [withWait])).toEqual([
+      { uid: snoozed, ownerBotId: BOT.botId }
+    ])
+    expect(store.nextWaitingCheckBackAt([BOT.botId], [withWait])).toBeNull()
+
+    // Re-setting Waiting starts a new 3-day episode that checks back once at +3d.
+    const tNew = t0 + 5 * DAY
+    store.set(noteOnly, { status: 'waiting', note: 'Bob approval' }, BOT, tNew)
+    expect(store.waitingCheckBacks(tNew + 3 * DAY - 1, [BOT.botId], [withWait])).toEqual([])
+    expect(store.waitingCheckBacks(tNew + 3 * DAY, [BOT.botId], [withWait])).toEqual([
+      { uid: noteOnly, ownerBotId: BOT.botId }
+    ])
+    expect(store.waitingCheckBacks(tNew + 4 * DAY, [BOT.botId], [withWait])).toEqual([])
+  })
+
+  it('sleeps in memory when no check-back is due and never calls waitingCheckBacks on empty passes', async () => {
+    const DAY = 24 * 60 * 60 * 1000
+    const t0 = Date.UTC(2026, 11, 1, 0, 0, 0)
+    const store = open()
+    const uid = addWorking(store)
+    store.set(uid, { status: 'waiting', note: 'Deploy' }, BOT, t0)
+
+    let paused = true
+    let existingStoreCalls = 0
+    let writeCalls = 0
+    let mailsSent = 0
+    const driver = new BotItemWaitingCheckBacks({
+      bots: () => [{ id: BOT.botId, paused }],
+      automations: () => [],
+      existingStore: async () => {
+        existingStoreCalls += 1
+        return {
+          itemsLinking: async (kind, refs) => store.itemsLinking(kind, refs),
+          nextWaitingCheckBackAt: async (bots, skip) => store.nextWaitingCheckBackAt(bots, skip),
+          waitingCheckBacks: async (now, bots, skip) => {
+            writeCalls += 1
+            return store.waitingCheckBacks(now, bots, skip)
+          }
+        }
+      },
+      changed: () => undefined,
+      sendOwedMail: async () => {
+        mailsSent += 1
+      }
+    })
+
+    // Paused bot: zero store opens.
+    await driver.tick(t0 + 4 * DAY)
+    expect(existingStoreCalls).toBe(0)
+
+    // Unpaused before 3d: one read-only probe, zero write calls; stays asleep across repeated ticks until 3d.
+    paused = false
+    await driver.tick(t0 + DAY)
+    await driver.tick(t0 + 2 * DAY)
+    expect(existingStoreCalls).toBe(1)
+    expect(writeCalls).toBe(0)
+
+    // At 3d: wakes once, writes once, sends mail once, then sleeps with zero further store opens.
+    await driver.tick(t0 + 3 * DAY)
+    await driver.tick(t0 + 4 * DAY)
+    expect(existingStoreCalls).toBe(2)
+    expect(writeCalls).toBe(1)
+    expect(mailsSent).toBe(1)
+  })
+
+  it('preserves a concurrent noteChanged invalidation during an awaited probe', async () => {
+    const DAY = 24 * 60 * 60 * 1000
+    const t0 = Date.UTC(2026, 11, 1, 0, 0, 0)
+    const store = open()
+    let releaseProbe!: () => void
+    let firstProbe = true
+    let writeCalls = 0
+    const driver = new BotItemWaitingCheckBacks({
+      bots: () => [{ id: BOT.botId, paused: false }],
+      automations: () => [],
+      existingStore: async () => ({
+        itemsLinking: async (kind, refs) => store.itemsLinking(kind, refs),
+        nextWaitingCheckBackAt: async (bots, skip) => {
+          if (firstProbe) {
+            firstProbe = false
+            await new Promise<void>((resolve) => {
+              releaseProbe = resolve
+            })
+            return null
+          }
+          return store.nextWaitingCheckBackAt(bots, skip)
+        },
+        waitingCheckBacks: async (now, bots, skip) => {
+          writeCalls += 1
+          return store.waitingCheckBacks(now, bots, skip)
+        }
+      }),
+      changed: () => undefined,
+      sendOwedMail: async () => undefined
+    })
+
+    const first = driver.tick(t0 + 4 * DAY)
+    await Promise.resolve()
+    const uid = addWorking(store)
+    store.set(uid, { status: 'waiting', note: 'New wait' }, BOT, t0)
+    driver.noteChanged()
+    releaseProbe()
+    await first
+
+    // Because noteChanged() arrived during the awaited probe, the next eligible tick still checks back.
+    await driver.tick(t0 + 4 * DAY + 15 * 60 * 1000)
+    expect(writeCalls).toBe(1)
   })
 })

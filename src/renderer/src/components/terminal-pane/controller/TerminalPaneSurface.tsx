@@ -1,13 +1,13 @@
 import { Suspense, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { TerminalRestoringPlaceholder } from '../mounting/TerminalRestoringPlaceholder'
-import { TerminalCrewPortals } from '../../orchestration-crew/TerminalCrewPortals'
 import { terminalPaneMenuAgentIdProps } from '../context-menu/terminal-pane-menu-agent-session-actions'
 import { TerminalPaneFileDropOwners } from '../input/file-drop/TerminalPaneFileDropOwner'
 import { DaemonActionDialog } from '@/components/shared/useDaemonActions'
 import { hasWorkspaceFileDragType } from '@/lib/files/drop/workspace-file-drag'
 import CloseTerminalDialog from '../layout/close/CloseTerminalDialog'
 import TerminalPaneHeaderOverlay from '../titles/TerminalPaneHeaderOverlay'
+import { showsSplitPaneHeaders } from '../titles/split-pane-header-mode'
 import { AgentLaunchPaneNoticePortal } from '../launch-outcome/AgentLaunchPaneNotice'
 import { SessionRestoredBannerPortals } from '../session-restore/SessionRestoredBannerPortals'
 import { handleInternalTerminalFileDrop } from '../input/file-drop/terminal-drop-handler'
@@ -15,7 +15,6 @@ import { TerminalPaneNativeChatPortal } from '../chat/TerminalPaneNativeChatPort
 import { TerminalPaneSleepingPortals } from '../session-restore/spawn-deferral/TerminalPaneSleepingPortals'
 import { TerminalPaneCodexRestartPortals } from './TerminalPaneCodexRestartPortals'
 import { TerminalPaneMobileDriverPortals } from '../mobile-driver/TerminalPaneMobileDriverPortals'
-import { getHeldPaneViewport } from '../mobile-driver/held-pane-viewport'
 import { TerminalPaneProcessExitPortals } from '../process-exit/TerminalPaneProcessExitPortals'
 import { TerminalPaneSshReconnectPortals } from '../pty-transport/recovery/ssh/TerminalPaneSshReconnectPortals'
 import { TerminalPaneRecoveryPortals } from '../pty-transport/remote-runtime/recovery/TerminalPaneRecoveryPortals'
@@ -28,6 +27,7 @@ import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/wo
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { useWslHostStartCardReplacesPaneError } from '../pty-transport/recovery/wsl/use-wsl-host-stopped-pane'
 import { terminalPaneMenuAddToChat } from '../clipboard/terminal-pane-menu-copy-actions'
+import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { useTranslate } from '@/i18n/use-translate'
 
 const TerminalContextMenu = lazy(() => import('../context-menu/TerminalContextMenu'))
@@ -50,16 +50,19 @@ export function TerminalPaneSurface({
     chatPane,
     contextMenu,
     contextMenuCanContinueInNewSession,
+    contextMenuCanResumeInChat,
     contextMenuCanToggleChat,
     contextMenuIsChatView,
     cwd,
     daemonActions,
     expectedLayoutLeafIdsAttr,
     expandedPaneId,
+    isolatedPaneKey,
     effectiveChatViewMode,
     handleCancelClose,
     handleConfirmClose,
     handleContextMenuToggleNativeChat,
+    handleContextMenuResumeInChat,
     handlePrimarySelectionAuxClick,
     handlePrimarySelectionMiddleMouseDown,
     handleRemoveTitle,
@@ -116,6 +119,21 @@ export function TerminalPaneSurface({
     worktreeId,
     activePaneRuntimeEnvironmentId
   )
+  const isSplit = showsSplitPaneHeaders({ paneCount, expandedPaneId, isolatedPaneKey })
+  const chatMatchesTerminal = useAppStore(
+    (state) => state.settings?.nativeChatAppearance?.matchTerminalInterface === true
+  )
+  const documentDark = useDocumentDarkTheme()
+  const chatPaneHeader =
+    effectiveChatViewMode && chatPane
+      ? {
+          paneId: chatPane.id,
+          surface: (chatMatchesTerminal ? titleUsesLightSurface : !documentDark)
+            ? ('light' as const)
+            : ('dark' as const),
+          titleBg: chatMatchesTerminal ? undefined : 'var(--chat-canvas)'
+        }
+      : null
   const [hasOpenedSearch, setHasOpenedSearch] = useState(searchOpen)
   if (searchOpen && !hasOpenedSearch) {
     setHasOpenedSearch(true)
@@ -129,7 +147,7 @@ export function TerminalPaneSurface({
     <>
       <div
         ref={setContainerRef}
-        className="absolute inset-0 min-h-0 min-w-0"
+        className="terminal-pane-root absolute inset-0 min-h-0 min-w-0"
         data-terminal-tab-id={tabId}
         data-terminal-chat-view={effectiveChatViewMode && activePaneIsChatLeaf ? 'true' : undefined}
         data-terminal-chat-pane={effectiveChatViewMode && chatPane ? '' : undefined}
@@ -176,7 +194,6 @@ export function TerminalPaneSurface({
       />
       {terminalMountPhase === 'host' && <TerminalRestoringPlaceholder />}
       <TerminalPaneFileDropOwners controller={controller} />
-      <TerminalCrewPortals controller={controller} />
       <TerminalPaneCodexRestartPortals controller={controller} />
       <AgentLaunchPaneNoticePortal
         refusal={visibleLaunchRefusal}
@@ -194,7 +211,10 @@ export function TerminalPaneSurface({
         errorReplacedByStartCard={errorReplacedByStartCard}
         hasOpenedSearch={hasOpenedSearch}
       />
-      <SessionRestoredBannerPortals panes={managedPanes} paneIds={sessionRestoredBannerPaneIds} />
+      {/* Split headers carry the restore notice themselves. */}
+      {showsSplitPaneHeaders({ paneCount, expandedPaneId, isolatedPaneKey }) ? null : (
+        <SessionRestoredBannerPortals panes={managedPanes} paneIds={sessionRestoredBannerPaneIds} />
+      )}
       <TerminalPaneNativeChatPortal controller={controller} />
       {Boolean(terminalManager) && (contextMenu.open || (isActive && hasOpenedContextMenu)) ? (
         <Suspense fallback={null}>
@@ -236,6 +256,8 @@ export function TerminalPaneSurface({
             canToggleNativeChat={contextMenuCanToggleChat}
             isNativeChatView={contextMenuIsChatView}
             onToggleNativeChat={handleContextMenuToggleNativeChat}
+            canResumeInNewNativeChat={contextMenuCanResumeInChat}
+            onResumeInNewNativeChat={handleContextMenuResumeInChat}
             onCopyAgentSessionContext={() => void contextMenu.onCopyAgentSessionContext()}
             quickCommandHosts={visibleQuickCommandHosts}
             quickCommandHostLoadFailed={quickCommandHostLoadFailed}
@@ -266,9 +288,12 @@ export function TerminalPaneSurface({
           showSplitButton={showSplitButton}
           isTabPinned={isTabPinned}
           paneCount={paneCount}
+          isSplit={isSplit}
           activePaneId={activePane?.id}
+          chatPaneHeader={chatPaneHeader}
           panes={managedPanes}
           paneTitles={paneTitles}
+          sessionRestoredBannerPaneIds={sessionRestoredBannerPaneIds}
           paneTitleOverlayRects={paneTitleOverlayRects}
           renamingPaneId={renamingPaneId}
           renameValue={renameValue}
@@ -279,7 +304,6 @@ export function TerminalPaneSurface({
           hiddenStartupStyle={hiddenStartupStyle}
           managerRef={managerRef}
           paneTransportsRef={paneTransportsRef}
-          getHeldViewport={(pane) => getHeldPaneViewport(controller, pane)}
           canShowTerminal={activePaneIsChatLeaf}
           onShowTerminal={handleToggleNativeChat}
           canResumeInNewNativeChat={activePaneCanResumeInChat}

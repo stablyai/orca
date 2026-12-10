@@ -41,6 +41,7 @@ type ProjectComboboxProps = {
 
 const ADD_PROJECT_KEY = 'add-project'
 const MANAGE_PROJECTS_KEY = 'manage-projects'
+const NON_DEFAULT_PROJECT_KEYS: ReadonlySet<string> = new Set([MANAGE_PROJECTS_KEY])
 const ROOT_ATTRIBUTE = 'data-project-combobox-root'
 
 function preventInsideControlDismiss(event: {
@@ -100,7 +101,7 @@ export default function ProjectCombobox({
     inputRef,
     listId,
     setListNode
-  } = useTypeAheadCombobox(deriveRowKeys)
+  } = useTypeAheadCombobox(deriveRowKeys, { nonDefaultKeys: NON_DEFAULT_PROJECT_KEYS })
 
   const close = useCallback((): void => {
     setCascadeOpen(false)
@@ -314,9 +315,9 @@ export default function ProjectCombobox({
           ref={contentRef}
           align="start"
           sideOffset={4}
-          // Use an opaque nonfading surface so dialog fields cannot show through during animation; match the primitive’s arbitrary background specificity.
+          collisionPadding={8}
           className={cn(
-            'flex w-[var(--radix-popover-trigger-width)] min-w-[17rem] flex-col p-0',
+            'flex w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-16px)] min-w-[17rem] flex-col',
             COMBOBOX_POPOVER_SURFACE
           )}
           // Keep focus in the search anchor; automatic open/close focus would move it away.
@@ -337,11 +338,11 @@ export default function ProjectCombobox({
             <div
               ref={setListNode}
               role="presentation"
-              className="max-h-72 min-h-0 flex-1 overflow-y-auto p-1 scrollbar-sleek"
+              className="max-h-72 min-h-0 flex-1 overflow-y-auto p-1.5 scrollbar-sleek"
             >
               {matches.length === 0 ? (
                 // Match row height so empty results stay visually neutral.
-                <p className="flex h-9 items-center justify-center px-2.5 text-[13px] leading-4 text-muted-foreground">
+                <p className="flex h-8 items-center justify-center px-2.5 text-[13px] leading-4 text-muted-foreground">
                   {options.length === 0
                     ? t(
                         'auto.components.new.workspace.ProjectCombobox.noProjects',
@@ -375,9 +376,7 @@ export default function ProjectCombobox({
                       ambiguous={ambiguous.has(scored.option.id)}
                       optionId={armedKey === scored.option.id ? `${listId}-armed` : undefined}
                       onArm={() => {
-                        if (cascadeOpen) {
-                          setCascadeOpen(false)
-                        }
+                        setCascadeOpen(false)
                         arm(scored.option.id)
                       }}
                       onCommit={() => commit(scored.option.id)}
@@ -398,9 +397,7 @@ export default function ProjectCombobox({
               onManageProjects={onManageProjects}
               onArm={() => arm(ADD_PROJECT_KEY)}
               onArmManage={() => {
-                if (cascadeOpen) {
-                  setCascadeOpen(false)
-                }
+                setCascadeOpen(false)
                 arm(MANAGE_PROJECTS_KEY)
               }}
               onCommitPlain={() => commit(ADD_PROJECT_KEY)}

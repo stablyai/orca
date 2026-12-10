@@ -34,3 +34,21 @@ export function drawsNonSuppressedUsageLimitRow(
     nativeChatUsageLimitNoticeBlock(message) === null || usageLimitNoticeDraws?.(message) === true
   )
 }
+
+/** Which pure usage-limit notices still draw outside a subagent sheet: the transcript's turn's
+ *  (`nativeChatTranscriptUsageLimitTurnItemId`), and any offering Antigravity sign-in recovery. */
+export function nativeChatUsageLimitNoticeDraws(
+  transcriptTurnItemId: string | null,
+  offersAuthRecovery?: (block: NativeChatTextBlock) => boolean
+): ((message: NativeChatMessage) => boolean) | undefined {
+  if (transcriptTurnItemId === null && offersAuthRecovery === undefined) {
+    return undefined
+  }
+  return (message) => {
+    const block = nativeChatUsageLimitNoticeBlock(message)
+    return (
+      block !== null &&
+      (block.usageLimitTurnItemId === transcriptTurnItemId || offersAuthRecovery?.(block) === true)
+    )
+  }
+}

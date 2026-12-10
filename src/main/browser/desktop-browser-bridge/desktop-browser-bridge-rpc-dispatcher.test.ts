@@ -96,7 +96,7 @@ describe('desktop browser bridge restricted dispatcher', () => {
     vi.spyOn(dispatcher, 'ensureMethodLoaded').mockImplementation(async (method) => {
       const loading = load(method)
       revoked.abort()
-      await loading
+      return await loading
     })
     const dispatchAfterLoad = vi.spyOn(dispatcher, 'dispatch')
     const outcome = await execute('browser.tabCreate', revoked.signal)
@@ -106,5 +106,73 @@ describe('desktop browser bridge restricted dispatcher', () => {
     })
     expect(dispatchAfterLoad).not.toHaveBeenCalled()
     expect(tabCreate).not.toHaveBeenCalled()
+  })
+
+  it('resolves a copied workspace tab id to its page id without leaking out-of-scope pages', async () => {
+    const { dispatch } = bridge()
+    const hostFiles = new DesktopBrowserBridgeHostFiles({
+      stagingRoot: path.join(tmpdir(), `orca-bridge-alias-test-${process.pid}`),
+      hostLabel: () => 'host'
+    })
+    const seenPages: (string | null)[] = []
+    const ok = await executeDesktopBrowserBridgeRequest(
+      {
+        type: 'request',
+        requestId: 'r-alias-ok',
+        method: 'browser.tabShow',
+        params: { page: 'tab-uuid-1' }
+      },
+      {
+        environmentId: 'env-1',
+        targetId: 'ssh-1',
+        hostLabel: 'host',
+        resolvePageAlias: async (page) => (page === 'tab-uuid-1' ? 'page-uuid-1' : page),
+        resolveWorkspace: async ({ page }) => {
+          seenPages.push(page)
+          return page === 'page-uuid-1' ? 'wt-1' : null
+        },
+        worktreeIdForPage: () => null,
+        markWorkspaceDriven: () => {},
+        isHostBrowsingRouted: () => true,
+        isGuestRoutedThroughHost: () => true,
+        dispatch: vi.fn(async (_method, params) => ({
+          id: 'req',
+          ok: true as const,
+          result: params,
+          _meta: { runtimeId: 'rt-1' }
+        })),
+        hostFiles,
+        audit: () => {}
+      }
+    )
+    expect(seenPages).toEqual(['page-uuid-1'])
+    expect(ok).toEqual({ ok: true, result: { page: 'page-uuid-1', worktree: 'id:wt-1' } })
+
+    const forbidden = await executeDesktopBrowserBridgeRequest(
+      {
+        type: 'request',
+        requestId: 'r-alias-denied',
+        method: 'browser.tabShow',
+        params: { page: 'local-tab-uuid' }
+      },
+      {
+        environmentId: 'env-1',
+        targetId: 'ssh-1',
+        hostLabel: 'host',
+        resolvePageAlias: async () => 'secret-local-page-uuid',
+        resolveWorkspace: async () => null,
+        worktreeIdForPage: () => null,
+        markWorkspaceDriven: () => {},
+        isHostBrowsingRouted: () => true,
+        isGuestRoutedThroughHost: () => true,
+        dispatch,
+        hostFiles,
+        audit: () => {}
+      }
+    )
+    expect(forbidden).toMatchObject({
+      ok: false,
+      error: { code: 'browser_tab_not_found', message: 'Browser page local-tab-uuid was not found' }
+    })
   })
 })

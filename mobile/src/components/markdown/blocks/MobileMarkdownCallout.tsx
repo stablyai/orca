@@ -10,8 +10,7 @@ import {
 import type { GitHubCalloutKind } from '../../../../../src/shared/github/markdown/github-callouts'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { stylesSheet } from '../mobile-markdown-styles'
-import { useThemedStyles } from '../../../theme/themed-styles'
+import type { MarkdownStyles } from '../mobile-markdown-styles'
 import type { MobilePalette } from '../../../theme/mobile-theme'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 
@@ -69,14 +68,16 @@ function CalloutIcon({
 /** A GitHub alert (`> [!NOTE]`): its kind's colour, icon and title over ordinary body text. */
 export function MobileMarkdownCallout({
   kind,
+  styles,
   textScale,
   children
 }: {
   kind: GitHubCalloutKind
+  /** The ramp's styles, for the title's size and the mark's. */
+  styles: MarkdownStyles
   textScale: number
   children: ReactNode
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const callout = CALLOUTS[kind]
@@ -84,7 +85,7 @@ export function MobileMarkdownCallout({
   return (
     <View style={[styles.callout, { borderLeftColor: color }]}>
       <View style={styles.calloutTitle}>
-        <CalloutIcon kind={kind} color={color} size={14 * textScale} />
+        <CalloutIcon kind={kind} color={color} size={styles.markerIcon.width * textScale} />
         <Text
           style={[
             styles.calloutTitleText,

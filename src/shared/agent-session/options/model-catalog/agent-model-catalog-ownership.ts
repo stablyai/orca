@@ -19,13 +19,20 @@ export function keepsRicherAgentModelListing(agent: string): boolean {
 }
 
 export function usesModelSpecificAcpEfforts(agent: string): boolean {
-  return agent === 'opencode' || agent === 'opencode2' || agent === 'omp' || agent === 'kilo'
+  return (
+    agent === 'opencode' ||
+    agent === 'opencode2' ||
+    agent === 'omp' ||
+    agent === 'kilo' ||
+    agent === 'dsh' ||
+    agent === 'devin'
+  )
 }
 
 /** Its listing's efforts stay unconfirmed until a chat runs the model, so a send refuses one the
  *  model lacks rather than running at the agent's default. */
 export function confirmsListedEffortAtSend(agent: string): boolean {
-  return agent === 'kiro'
+  return agent === 'kiro' || agent === 'dsh'
 }
 
 export function usesInstalledAgentModelCatalog(agent: string, coherentCatalog?: boolean): boolean {

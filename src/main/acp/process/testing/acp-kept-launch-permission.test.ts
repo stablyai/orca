@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../antigravity/antigravity-acp-launch-spec'
+import { acpPermissionModeRequiresAcquisition } from '../../options/acp-deferred-permission-mode'
+import { AcpStructuredOptions } from '../../options/acp-structured-options'
 import { keptAcpLaunchPermission } from '../acp-kept-launch-permission'
 
 // As Grok: full access is only a launch argument.
@@ -42,5 +45,54 @@ describe('kept ACP launch permission', () => {
     expect(granted).toMatchObject({ permission: 'full-access', launchArgsGrantFullAccess: true })
     const asked = await keptAcpLaunchPermission(spec, noted('ask'), chat, ask, read)
     expect(asked).toMatchObject({ permission: 'ask', launchArgsGrantFullAccess: false })
+
+    // Under `own`, a mismatch between the kept relay's flags and current settings forces a restart.
+    const own = { permissionMode: 'own' as const }
+    const staleAsk = await keptAcpLaunchPermission(spec, noted('ask'), { fullAccess: true }, own)
+    expect(staleAsk).toMatchObject({ permission: 'ask', launchArgsGrantFullAccess: false })
+    const staleFull = await keptAcpLaunchPermission(spec, noted('full-access'), chat, own)
+    expect(staleFull).toMatchObject({ permission: 'full-access', launchArgsGrantFullAccess: true })
+    const matchingOwn = await keptAcpLaunchPermission(
+      spec,
+      noted('full-access'),
+      { fullAccess: true },
+      own
+    )
+    expect(matchingOwn).toMatchObject({ permission: 'own', launchArgsGrantFullAccess: true })
+
+    // A kept Antigravity relay launched without full access requires re-acquisition once `own` grants it.
+    const agyOptions = new AcpStructuredOptions(ANTIGRAVITY_LAUNCH_SPEC.dialect)
+    agyOptions.adoptConfigOptions([
+      {
+        id: 'mode',
+        name: 'Mode',
+        category: 'mode',
+        type: 'select',
+        currentValue: 'default',
+        options: []
+      }
+    ])
+    const agyStale = await keptAcpLaunchPermission(
+      ANTIGRAVITY_LAUNCH_SPEC,
+      noted('ask'),
+      { fullAccess: true },
+      own
+    )
+    const agyMatch = await keptAcpLaunchPermission(
+      ANTIGRAVITY_LAUNCH_SPEC,
+      noted('full-access'),
+      { fullAccess: true },
+      own
+    )
+    const sessionFor = (perm: typeof agyStale) => ({
+      spec: ANTIGRAVITY_LAUNCH_SPEC,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: acpPermissionModeRequiresAcquisition reads only connection.kept.agentExited.
+      connection: { kept: { agentExited: false } } as never,
+      options: agyOptions,
+      turns: { running: false },
+      ...perm
+    })
+    expect(acpPermissionModeRequiresAcquisition(sessionFor(agyStale), 'own')).toBe(true)
+    expect(acpPermissionModeRequiresAcquisition(sessionFor(agyMatch), 'own')).toBe(false)
   })
 })

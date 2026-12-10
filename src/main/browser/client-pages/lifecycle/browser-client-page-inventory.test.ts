@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest'
 import { BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import { createBrowserClientPageInventory } from './browser-client-page-inventory'
+import {
+  createBrowserClientPageInventory,
+  updateBrowserClientPageInventoryCurrentUrl
+} from './browser-client-page-inventory'
 
 function createPageEvent(
   initialUrl: string
@@ -35,4 +38,11 @@ it('stores a redacted initial URL only when the redacted form fits the inventory
       'active'
     ).currentUrl
   ).toBe('https://kagi.com/search?q=one')
+})
+
+it('normalizes chrome-extension:// URLs to about:blank so inventory never breaks recovery or leaks extension IDs', () => {
+  const extUrl = 'chrome-extension://eiaeiblijfjekdanodkjadfinkhbfgcd/options.html'
+  const base = createBrowserClientPageInventory(createPageEvent(extUrl), 'active')
+  expect(base.currentUrl).toBe('about:blank')
+  expect(updateBrowserClientPageInventoryCurrentUrl(base, extUrl).currentUrl).toBe('about:blank')
 })

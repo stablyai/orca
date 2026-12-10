@@ -172,11 +172,11 @@ export function MobileHomeDesktopRow(props: {
       </View>
       <View style={styles.trailing}>
         {needsYou > 0 ? (
-          <View style={styles.countPill}>
-            <Text style={styles.countPillText}>{needsYou}</Text>
+          <View style={styles.countBadge}>
+            <Text style={styles.countBadgeText}>{needsYou}</Text>
           </View>
         ) : null}
-        <ChevronRight size={16} color={colors.textMuted} />
+        <ChevronRight size={15} color={colors.textMuted} strokeWidth={2.2} />
       </View>
     </Pressable>
   )

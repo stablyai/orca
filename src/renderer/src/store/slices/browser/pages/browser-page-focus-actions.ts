@@ -1,6 +1,6 @@
 import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
 import { mirrorWorkspaceFromActivePage } from './browser-page-records'
-import { isLocalBrowserPageOwner } from '../hosts/browser-host-state'
+import { isDesktopActiveTrackedBrowserPage } from '../hosts/browser-host-state'
 
 export function createBrowserPageFocusActions(
   set: BrowserSliceSet,
@@ -51,7 +51,13 @@ export function createBrowserPageFocusActions(
       // Why: notify the CDP bridge which guest webContents is active so agent commands target the correct page.
       const focusedPage = pages.find((page) => page.id === browserPageId)
       if (
-        isLocalBrowserPageOwner(get(), worktreeId, focusedPage?.browserRuntimeEnvironmentId) &&
+        isDesktopActiveTrackedBrowserPage(
+          get(),
+          worktreeId,
+          browserPageId,
+          focusedPage?.browserRuntimeEnvironmentId,
+          { surfaced: surfacePane }
+        ) &&
         typeof window !== 'undefined' &&
         window.api?.browser
       ) {

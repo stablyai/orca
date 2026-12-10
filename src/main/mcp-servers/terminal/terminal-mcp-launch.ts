@@ -1,5 +1,5 @@
-// The host list's servers for an agent's terminal, added at spawn on the host that runs it. With the
-// host's switch off, or for a launch that starts no agent of a known CLI afresh, nothing changes.
+// The host list's servers for an agent's terminal, added at spawn on the host that runs it. For a
+// launch that starts no agent of a known CLI afresh, nothing changes.
 import { createHash } from 'node:crypto'
 import type { BotToolServer } from '../../../shared/bot-tools'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
@@ -22,7 +22,6 @@ import type { McpHostListRead } from '../mcp-host-list-launch'
 import { mcpHostListFolder } from '../mcp-host-list-folder'
 import { agentOwnMcpConfig } from '../agent-own-mcp-server-names'
 import { codexArgsMcpServerNames } from '../../codex/structured/launch/codex-structured-launch-args'
-import { isMcpServersFeatureEnabled } from '../mcp-servers-feature'
 import { SessionMcpTools, withSessionMcpToolsEnv } from '../session-mcp-tools'
 import { noteTerminalMcpDelivery } from '../mcp-agent-problems'
 import {
@@ -105,7 +104,7 @@ type FingerprintedPane = Pick<TerminalMcpPaneLaunch, 'agent' | 'workspaceId' | '
 
 /**
  * The fingerprint each pane launched with these settings would have now, from one read of the host
- * list, shared by panes with the same settings; null with the switch off or the list unreadable.
+ * list, shared by panes with the same settings; null when the list can't be read.
  */
 export async function currentTerminalMcpFingerprints<Pane extends FingerprintedPane>(
   panes: readonly Pane[],
@@ -117,9 +116,7 @@ export async function currentTerminalMcpFingerprints<Pane extends FingerprintedP
   }
   const hostFolder = deps.hostFolder ?? mcpHostListFolder()
   // Fresh for each count: an edit made outside Orca moves no epoch, and a restart stops agents on it.
-  const snapshot = !isMcpServersFeatureEnabled()
-    ? null
-    : await readBotToolsSnapshot(hostFolder).catch(() => null)
+  const snapshot = await readBotToolsSnapshot(hostFolder).catch(() => null)
   const bySettings = new Map<string, Promise<string | null>>()
   for (const pane of panes) {
     const wsl = pane.wsl ? { distro: pane.wslDistro ?? null } : null
@@ -143,14 +140,9 @@ export async function currentTerminalMcpFingerprints<Pane extends FingerprintedP
 
 function adapterAndExecutable(
   input: TerminalMcpLaunchInput
-): { adapter: TerminalMcpAdapter; executable: string } | null {
-  if (
-    !input.isFreshLaunch ||
-    input.connectionId ||
-    !input.command ||
-    !input.launchAgent ||
-    !isMcpServersFeatureEnabled()
-  ) {
+): { adapter: TerminalMcpAdapter; executable: string; command: string } | null {
+  const { command } = input
+  if (!input.isFreshLaunch || input.connectionId || !command || !input.launchAgent) {
     return null
   }
   const adapter = terminalMcpAdapterFor(input.launchAgent)
@@ -158,19 +150,19 @@ function adapterAndExecutable(
     ? terminalMcpExecutable(adapter, {
         servers: [],
         token: null,
-        command: input.command,
+        command,
         shell: input.shell,
         env: input.env,
         cwd: input.cwd
       })
     : null
-  return adapter && executable ? { adapter, executable } : null
+  return adapter && executable ? { adapter, executable, command } : null
 }
 
 /**
  * Adds the host list's servers to an agent's fresh terminal launch: the command it runs and the
  * variables it gets. Answers the command and what the pane got, or none for a launch it leaves as
- * main would (switch off, a restore, an SSH relay, an agent or command it doesn't know).
+ * main would (a restore, an SSH relay, an agent or command it doesn't know).
  */
 export async function withTerminalMcpServers(
   input: TerminalMcpLaunchInput,
@@ -181,7 +173,7 @@ export async function withTerminalMcpServers(
   if (!found) {
     return unchanged
   }
-  const { adapter, executable } = found
+  const { adapter, executable, command } = found
   const wsl = input.wsl ?? null
   const workspaceId = input.worktreeId ?? null
   const pane = (fingerprint: string | null, launchFile?: string): TerminalMcpPaneLaunch => ({
@@ -213,13 +205,18 @@ export async function withTerminalMcpServers(
   // Clear Orca's managed-home markers so codexSourceHome() and readUserClaudeConfigDir() read
   // the actual home/config dir this terminal launches with rather than falling back to defaults.
   const ownEnv: NodeJS.ProcessEnv = {
-    ...effectiveLaunchEnv({ env: input.env, envToDelete: input.envToDelete }),
+    ...effectiveLaunchEnv({
+      env: input.env,
+      envToDelete: input.envToDelete,
+      command,
+      shell: input.shell
+    }),
     ...(input.codexHome ? { CODEX_HOME: input.codexHome } : {}),
     ORCA_CODEX_HOME: undefined,
     [CLAUDE_INJECTED_CONFIG_DIR_ENV]: undefined,
     [CLAUDE_USER_CONFIG_DIR_ENV]: undefined
   }
-  const commandSlice = unwrapAgentCommandSlice(input.command!, input.shell)
+  const commandSlice = unwrapAgentCommandSlice(command, input.shell)
   const resolvedCwd = resolveAgentCommandCwd(commandSlice, input.cwd)
   if (!resolvedCwd.ok) {
     return { command: input.command, pane: pane(null) }
@@ -230,10 +227,7 @@ export async function withTerminalMcpServers(
   // Codex also takes servers from `-c mcp_servers.*` on the user's own command line.
   const parsed =
     adapter.agent === 'codex'
-      ? tokenizeStartupCommand(
-          input.command!.slice(commandSlice.start, commandSlice.end),
-          input.shell
-        )
+      ? tokenizeStartupCommand(command.slice(commandSlice.start, commandSlice.end), input.shell)
       : null
   const { tools, skipped } = offered.tools.beside([
     ...(ownConfig ? [...ownConfig.names, ...ownConfig.bridged] : []),
@@ -260,7 +254,7 @@ export async function withTerminalMcpServers(
       {
         servers: tools.servers,
         token: tools.env[MCP_TOKEN_ENV] ?? null,
-        command: input.command!,
+        command,
         shell: input.shell,
         env: input.env,
         envToDelete: input.envToDelete,

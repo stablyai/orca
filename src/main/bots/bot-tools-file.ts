@@ -29,7 +29,7 @@ import {
   type BotToolCredentialsReader
 } from './bot-tool-credentials'
 import { readBotToolCredentialsReader } from './bot-tool-credentials-async'
-import { lostBotToolLogins, type BotToolLostLoginFix } from './tool-oauth/bot-tool-lost-login'
+import { knownLostBotToolLogins, type BotToolLostLoginFix } from './tool-oauth/bot-tool-lost-login'
 
 /** A credential saved with a tools change: saved or sourced headers, or a new Orca sign-in. */
 export type BotToolNewCredential = BotToolCredential | { url: string; signIn: true }
@@ -54,11 +54,14 @@ function writeServers(
     rename,
     credentials = new Map(),
     file = snapshot.file,
-    replaceSignInWithHeaders = false
+    replaceSignInWithHeaders = false,
+    committed
   }: Pick<ChangeOptions, 'rename' | 'credentials' | 'replaceSignInWithHeaders'> & {
     file?: BotToolsSnapshot['file']
+    /** Runs once the file is written, before the dropped values are cleaned up. */
+    committed?: () => void
   } = {}
-): boolean {
+): void {
   const added = new Map<string, BotToolCredential>()
   // New sign-ins start signed out, created with the file write and rolled back with it.
   const signIns = new Map<string, string>()
@@ -115,7 +118,7 @@ function writeServers(
   const text = `${JSON.stringify({ ...file, servers: stored }, null, 2)}\n`
   // A change that changes nothing (a switch already where it's set) writes nothing.
   if (text === snapshot.text && added.size === 0 && signIns.size === 0 && removed.size === 0) {
-    return false
+    return
   }
   const replaced = new Map(
     [...added.keys()].flatMap((id) => {
@@ -164,8 +167,8 @@ function writeServers(
     rollBack()
     throw stale()
   }
+  committed?.()
   revokeBotToolSignIns(changeBotToolCredentials(folder, new Map(), removed))
-  return true
 }
 
 /** The file as it stands; header values an older Orca left inline move to the credential store first. */
@@ -240,16 +243,13 @@ function changeSnapshot(
       ? { ...topLevel(snapshot.file), servers: snapshot.file.servers }
       : undefined
     await mkdir(dirname(botToolsPath(folder)), { recursive: true })
-    if (
-      writeServers(folder, snapshot, entries, {
-        rename,
-        credentials,
-        file,
-        replaceSignInWithHeaders
-      })
-    ) {
-      advanceBotToolsEpoch(folder)
-    }
+    writeServers(folder, snapshot, entries, {
+      rename,
+      credentials,
+      file,
+      replaceSignInWithHeaders,
+      committed: () => advanceBotToolsEpoch(folder)
+    })
   })
 }
 
@@ -293,14 +293,20 @@ export function botOwnTools(
   return servers.map((server) => ownTool(server, reader, unreadable))
 }
 
-/** `botOwnTools` for a tools list: a tool whose saved login is lost says how to replace it. */
+/**
+ * `botOwnTools` for a tools list: a tool whose saved login is lost says how to replace it, as its
+ * server last answered; the list never waits on a server. `unreadable` as in `botOwnTools`, so an
+ * entry that doesn't open here reads as lost whatever the server answered (a key server is also
+ * `keyMissing`), and Sign out and re-entering its values don't wait on that answer.
+ */
 export async function listedBotOwnTools(
   servers: readonly BotToolServer[],
-  folder: string
+  folder: string,
+  { unreadable = false }: { unreadable?: boolean } = {}
 ): Promise<BotOwnTool[]> {
   const reader = await readBotToolCredentialsReader(folder, servers)
-  const lost = await lostBotToolLogins(reader, servers)
-  return servers.map((server) => ownTool(server, reader, false, lost))
+  const lost = knownLostBotToolLogins(reader, servers, folder)
+  return servers.map((server) => ownTool(server, reader, unreadable, lost))
 }
 
 function ownTool(

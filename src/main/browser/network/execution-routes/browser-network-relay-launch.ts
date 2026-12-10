@@ -3,7 +3,10 @@ import { join } from 'node:path'
 import type { Readable, Writable } from 'node:stream'
 import { relayBundleCandidates } from '../../../wsl/execution/relay-bundle-paths'
 import { withWslGuestLauncherRevision } from '../../../wsl/execution/wsl-guest-launcher-revision'
-import { orcadPosixNodeRuntimeGlobs } from '../../../managed-server/install/orcad-node-runtime-globs'
+import {
+  orcadPosixNodeRuntimeGlobs,
+  orcadPosixStandaloneBinaryGlobs
+} from '../../../managed-server/install/orcad-node-runtime-globs'
 import {
   WSL_BROWSER_NETWORK_RELAY_BUNDLE_NAME,
   WSL_BROWSER_NETWORK_RELAY_NO_NODE_EXIT_CODE,
@@ -62,8 +65,9 @@ function relayDir(homeDir: string, version: string): string {
 
 /** launch.sh finds its own directory, so one script serves every host's relay home. */
 export function buildBrowserNetworkRelayLaunchScript(version: string): string {
-  // A host may have no system node but usually has orcad's pinned runtime.
+  // A host may have no system node; fall back to orcad's pinned Node or standalone Bun binary.
   const [orcadRuntime, orcadMachineRuntimes] = orcadPosixNodeRuntimeGlobs()
+  const [standaloneSlots, machineStandaloneSlots] = orcadPosixStandaloneBinaryGlobs()
   return [
     '#!/bin/sh',
     'd="${0%/*}"',
@@ -77,8 +81,18 @@ export function buildBrowserNetworkRelayLaunchScript(version: string): string {
     '    break',
     '  fi',
     'done',
-    `[ -n "$n" ] || exit ${WSL_BROWSER_NETWORK_RELAY_NO_NODE_EXIT_CODE}`,
-    `exec "$n" "$d/${WSL_BROWSER_NETWORK_RELAY_BUNDLE_NAME}"`,
+    `if [ -n "$n" ]; then exec "$n" "$d/${WSL_BROWSER_NETWORK_RELAY_BUNDLE_NAME}"; fi`,
+    'unset BUN_OPTIONS BUN_BE_BUN',
+    `for c in ${standaloneSlots} ${machineStandaloneSlots}; do`,
+    '  [ -n "$c" ] && [ -x "$c" ] || continue',
+    `  if [ -f "$(dirname "$c")/.aot" ] && [ "$(cat "$(dirname "$c")/.aot" 2>/dev/null)" = "1" ] && "$c" --version >/dev/null 2>&1; then`,
+    `    exec "$c" --orca-internal-child run-script "$d/${WSL_BROWSER_NETWORK_RELAY_BUNDLE_NAME}"`,
+    '  fi',
+    `  if BUN_BE_BUN=1 "$c" --config=/dev/null --no-env-file -e 'process.exit(Number(process.versions.node.split(".")[0])>=18?0:1)' 2>/dev/null; then`,
+    `    exec env BUN_BE_BUN=1 "$c" --config=/dev/null --no-env-file "$d/${WSL_BROWSER_NETWORK_RELAY_BUNDLE_NAME}"`,
+    '  fi',
+    'done',
+    `exit ${WSL_BROWSER_NETWORK_RELAY_NO_NODE_EXIT_CODE}`,
     ''
   ].join('\n')
 }

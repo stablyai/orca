@@ -8,10 +8,14 @@
 // - while it runs: `watchBackgroundRun(power, sessionId)` from before the start, for the
 //   awake-time limit over the start and the turn (`startWithinLimit`), `slept()` and the
 //   idle-sleep hold. `systemBackgroundRunPower()` builds the host's power, one per runner.
+import type { Delivery } from '../external-conversations/external-conversation-types'
 import type { BotRunSend, BotTurnEnd, BotTurnWatch } from './bot-run-turn-watch'
 
 /** How long a stopped run's turn gets to end before its Stop is asked again. */
 export const BACKGROUND_RUN_STOP_GRACE_MS = 10 * 1000
+const BACKGROUND_RUN_STOP_LIMIT_MS = 3 * BACKGROUND_RUN_STOP_GRACE_MS
+
+export type BackgroundRunStop = (sessionId: string, signal?: AbortSignal) => Promise<Delivery>
 
 /** Time the host lost during a run past this means it slept (or was stalled) in the run. */
 export const BACKGROUND_RUN_SLEPT_MS = 10 * 1000
@@ -150,7 +154,7 @@ export type RunStart = {
   ended: Promise<BotTurnEnd | 'timed_out'>
   timedOut: () => boolean
   /** The turn's end once the start returned; until then the start itself. */
-  turnEnd: () => Promise<unknown>
+  turnEnd: () => Promise<BotTurnEnd>
   /** Lets the turn watch go, now or whenever a late setup brings it. */
   dispose: () => void
 }
@@ -162,7 +166,7 @@ export function startWithinLimit(
     setup: () => Promise<BotTurnWatch>
     start: () => Promise<BotRunSend>
     /** Stops the run's turn; called when a start returns only after the limit. */
-    stopTurn: () => Promise<void>
+    stopTurn: () => Promise<Delivery>
   },
   ms: number
 ): RunStart {
@@ -274,7 +278,7 @@ export function runGate(
   }
 }
 
-/** The run's turn end, or 'timed_out' at its limit once its turn is stopped. The awake hold goes
+/** The run's turn end, or 'timed_out' at its limit after a bounded Stop. The awake hold goes
  *  at the limit; its sleep is still tracked through the stop. */
 export async function awaitRunEnd(
   watch: BackgroundRunWatch,
@@ -299,7 +303,7 @@ export async function stopIfKept(
   start: RunStart | undefined
 ): Promise<void> {
   if (gate.kept()) {
-    await stopUntilIdle(host, sessionId, start?.turnEnd() ?? Promise.resolve())
+    await stopUntilIdle(host, sessionId, start?.turnEnd())
   }
 }
 
@@ -308,29 +312,69 @@ export function turnFailed(ended: BotTurnEnd | 'timed_out'): boolean {
   return ended !== 'timed_out' && 'outcome' in ended && ended.outcome === 'failure'
 }
 
-/** Holds the run's slot until its host runs nothing for it, asking it to stop each grace period. */
+/** Stop has a bounded wait. The runners retain session ownership if the host still reports work. */
 export async function stopUntilIdle(
   host: {
-    stopTurn: (sessionId: string) => Promise<void>
+    stopTurn: BackgroundRunStop
     turnRunning: (sessionId: string) => boolean
   },
   sessionId: string,
-  turnEnd: Promise<unknown>
+  turnEnd?: Promise<BotTurnEnd>
 ): Promise<void> {
-  const ended = turnEnd.then(
-    () => undefined,
-    () => undefined
+  const deadline = performance.now() + BACKGROUND_RUN_STOP_LIMIT_MS
+  const stop = new AbortController()
+  let finished = false
+  let wake: (() => void) | undefined
+  let stopping = false
+  let warned = false
+  void turnEnd?.then(
+    (end) => {
+      // This watch identifies the run's turn. Published work may now describe a different turn.
+      if (
+        'outcome' in end ||
+        end.unavailable === 'removed' ||
+        end.unavailable === 'edited' ||
+        end.unavailable === 'shared'
+      ) {
+        finished = true
+        wake?.()
+      }
+    },
+    () => {}
   )
-  let stopping: Promise<void> | undefined
-  while (host.turnRunning(sessionId)) {
-    stopping ??= host
-      .stopTurn(sessionId)
-      .catch((error: unknown) => console.warn('[bots] could not stop a run at its limit', error))
-      .finally(() => (stopping = undefined))
-    const woke = await withLimit(Promise.race([ended, stopping]), BACKGROUND_RUN_STOP_GRACE_MS)
-    // Woken early but still running: wait out the grace before asking again.
-    if (woke !== 'timed_out' && host.turnRunning(sessionId)) {
-      await withLimit(new Promise<never>(() => {}), BACKGROUND_RUN_STOP_GRACE_MS)
+  try {
+    while (!finished && host.turnRunning(sessionId)) {
+      const left = deadline - performance.now()
+      if (left <= 0) {
+        break
+      }
+      if (!stopping) {
+        stopping = true
+        void host
+          .stopTurn(sessionId, stop.signal)
+          .then((delivery) => {
+            if (!stop.signal.aborted && !warned && delivery.outcome !== 'accepted') {
+              warned = true
+              console.warn(
+                '[bots] Stop could not be confirmed for a background run',
+                delivery.reason
+              )
+            }
+          })
+          .catch((error: unknown) =>
+            console.warn('[bots] could not stop a run at its limit', error)
+          )
+          .finally(() => (stopping = false))
+      }
+      let timer: ReturnType<typeof setTimeout> | undefined
+      await new Promise<void>((resolve) => {
+        wake = resolve
+        timer = setTimeout(resolve, Math.min(left, BACKGROUND_RUN_STOP_GRACE_MS))
+      })
+      wake = undefined
+      clearTimeout(timer)
     }
+  } finally {
+    stop.abort()
   }
 }

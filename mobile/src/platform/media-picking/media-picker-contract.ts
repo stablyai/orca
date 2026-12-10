@@ -13,6 +13,8 @@ export type PickedMobileImage = {
   readonly fileName?: string
   // Decode hint for formats with no byte signature the phone recognizes (SVG, HEIC).
   readonly mime?: string
+  // True when more unread items follow in the same multi-selection, so full drafts can stop without reading them.
+  readonly hasMore?: boolean
 }
 
 export type PickedMobileFile = {

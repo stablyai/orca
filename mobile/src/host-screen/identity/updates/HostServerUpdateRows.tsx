@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ActivityIndicator } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { Check, Server } from 'lucide-react-native'
@@ -7,7 +7,6 @@ import { MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../..
 import { MANAGED_SERVER_MOBILE_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/protocol/host-runtime-capabilities'
 import { ListRow } from '../../../components/list/ListGroup'
 import { ConfirmModal } from '../../../components/sheets/ConfirmModal'
-import { MobileBotTextButton } from '../../../bots/MobileBotTextButton'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
@@ -32,6 +31,7 @@ import {
   type HostOrcaUpdate
 } from './host-orca-update'
 import { HostOrcaUpdateSheet } from './HostOrcaUpdateSheet'
+import { HostServerUpdateFailedRow } from './HostServerUpdateFailedRow'
 import { hostOrcaUpdateKey } from './host-orca-update-transport'
 import { offeredOrcaVersion } from './host-orca-update-snapshot'
 import { useDueHostOrcaUpdateKeys, useHostOrcaUpdate } from './use-host-orca-update'
@@ -40,6 +40,7 @@ import {
   relaysServerUpdates,
   useReadServerUpdates
 } from './use-read-server-updates'
+import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
 
 /** A failed update the server has since reached (updated some other way): only the offer counts. */
 function failureReached(update: HostOrcaUpdate): boolean {
@@ -142,9 +143,18 @@ function ManagedServerRow(props: {
   const colors = useMobileColors()
   const { status, run } = props.update
   const leading = <Server size={18} color={colors.textPrimary} />
+  // The answer can outlast this screen; a refusal buzzes only while it is shown.
+  const shownRef = useRef(true)
+  useEffect(() => {
+    shownRef.current = true
+    return () => {
+      shownRef.current = false
+    }
+  }, [])
   const update = (pastLiveTerminals?: Parameters<typeof runManagedServerUpdate>[4]) => {
     const { client, host } = props
     if (client) {
+      triggerSelection()
       // Asked when the update ends, from the computer's list as it stands then: a reply lost to the
       // phone's own reconnect waits for that list, as the read itself would.
       const connected = async () =>
@@ -156,7 +166,11 @@ function ManagedServerRow(props: {
         environmentIdOf(host),
         connected,
         pastLiveTerminals
-      )
+      ).then((refused) => {
+        if (refused && shownRef.current) {
+          triggerError()
+        }
+      })
     }
   }
   // The computer moves the server to its own Orca, so the versions read as Orca's; only when those
@@ -190,20 +204,12 @@ function ManagedServerRow(props: {
           accessory={<Check size={17} color={colors.textSecondary} strokeWidth={2.2} />}
         />
       ) : run.phase === 'failed' ? (
-        <ListRow
+        <HostServerUpdateFailedRow
           title={props.host.label}
           leading={leading}
-          subtitle={run.reason || t('host.updates.updateFailed', 'Update failed')}
-          subtitleColor={colors.statusRed}
-          subtitleLines={3}
-          accessory={
-            <MobileBotTextButton
-              accent
-              label={t('host.updates.tryAgain', 'Try again')}
-              disabled={!props.online}
-              onPress={() => update()}
-            />
-          }
+          reason={run.reason}
+          online={props.online}
+          onTryAgain={() => update()}
         />
       ) : run.phase === 'idle' && managedServerBehindComputer(props.update, props.computerOffer) ? (
         // Nothing to deploy yet: the newer Orca comes to the server through the computer's update.

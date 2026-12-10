@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import type { JournalQueueReadCard } from '../journal-domain-queue-reads'
 import { orchestrationMailNotice } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import type * as journalTypes from '../../../../shared/agent-session/journal/agent-session-journal-types'
 // Derive pauses from journal state: failed turns, personal Stop, clear and reopen.
@@ -16,6 +18,25 @@ export type DerivedQueuePause = {
   messageIds?: readonly string[]
   /** A failure other than a usage limit lets other agents' mail run as the next turn. */
   mailRuns?: true
+}
+
+/** Edit lease renewals leave the ordered rows and pause marks untouched. */
+export function queueBatchRevision(
+  epoch: string,
+  rows: readonly JournalQueueReadCard[],
+  pauses: readonly DerivedQueuePause[]
+): string {
+  const members = rows
+    .filter((row) => row.state === 'waiting' || row.state === 'returned')
+    .map(({ messageId, position, rowRevision, holdReason }) => [
+      messageId,
+      position,
+      rowRevision,
+      holdReason
+    ])
+  return createHash('sha256')
+    .update(JSON.stringify([epoch, members, pauses]))
+    .digest('hex')
 }
 
 type QueueCard = {
@@ -137,11 +158,16 @@ function contextPauseHolds(
   )
 }
 
+/** `passesFailure`: a pick with no held card ahead skips a failure owned by the agent it leaves. */
 export function queuePauseHoldingInContext(
   context: QueuePauseContext,
-  card: QueueCard
+  card: QueueCard,
+  passesFailure = false
 ): DerivedQueuePause | undefined {
-  return context.pauses.find((pause) => contextPauseHolds(context, pause, card))
+  return context.pauses.find(
+    (pause) =>
+      !(passesFailure && pause.reason === 'failed') && contextPauseHolds(context, pause, card)
+  )
 }
 
 /** Full membership is needed only when publishing or restating the pause. */
@@ -252,6 +278,25 @@ export function resumableQueuePause(
     }
   }
   return null
+}
+
+/** A newer reopen or a clear hides the queue-wide pause banner. */
+export function visibleResumableQueuePause(
+  pauses: readonly DerivedQueuePause[],
+  cards: readonly QueueCard[]
+): DerivedQueuePause | null {
+  const visible = Math.max(
+    0,
+    ...pauses
+      .filter((pause) => pause.reason === 'stopped' || pause.reason === 'failed')
+      .map((pause) => pause.since?.sequence ?? 0)
+  )
+  const silent = pauses.some(
+    (pause) =>
+      pause.reason === 'cleared' ||
+      (pause.reason === 'restarted' && (!visible || !pause.since || visible < pause.since.sequence))
+  )
+  return silent ? null : resumableQueuePause(pauses, cards)
 }
 
 /** A turn sent after `pause` began that the agent has not answered yet: its acceptance lifts the

@@ -16,7 +16,6 @@ import MermaidBlock from '../../diagrams/MermaidBlock'
 import { useMermaidDiagramExpand } from '../../diagrams/use-mermaid-diagram-expand'
 import { DocumentMarkdownImageCarousel } from '../../document-images/MarkdownImageCarousel'
 import { resolveDocumentCarouselSrc } from '../../document-images/markdown-image-carousel-export'
-import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { useTranslate } from '@/i18n/use-translate'
 import { toCodeClipboardText } from '@/lib/clipboard/clipboard-line-endings'
 import { recomputeOn } from '@/lib/recompute-on'
@@ -94,7 +93,6 @@ export function RichMarkdownCodeBlock({
   const copiedResetTimerRef = useRef<number | null>(null)
   // Clipboard IPC may settle after unmount; do not start an orphan reset timer.
   const isMountedRef = useRef(false)
-  const isDark = useDocumentDarkTheme()
   const expandMermaidDiagram = useMermaidDiagramExpand()
 
   const isMermaid = language === 'mermaid'
@@ -206,11 +204,7 @@ export function RichMarkdownCodeBlock({
       {/* Keep Mermaid and carousel source editable; the rendered view below is read-only output. */}
       {isMermaid && node.textContent.trim() && (
         <div contentEditable={false} className="mermaid-preview">
-          <MermaidBlock
-            content={node.textContent.trim()}
-            isDark={isDark}
-            onExpand={expandMermaidDiagram}
-          />
+          <MermaidBlock content={node.textContent.trim()} onExpand={expandMermaidDiagram} />
         </div>
       )}
       {isCarousel && <RichMarkdownCarouselPreview editor={editor} source={node.textContent} />}

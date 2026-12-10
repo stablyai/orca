@@ -32,7 +32,8 @@ import {
   type ListViewerPullRequestsArgs,
   type ViewerPullRequestsResult
 } from '../../../../../shared/github/work-items/viewer-pull-requests'
-import { workItemsCacheKey } from '../cache/cache-identity'
+import { workItemsCacheKey, workItemsInflightRequestKey } from '../cache/cache-identity'
+import type { Attempt } from '../sources/source-preference-ownership'
 import { findRepoForGitHubOwner, getRuntimeRepoTarget } from '../repositories/repository-routing'
 
 export type GitHubWorkItemRequestContext = {
@@ -222,6 +223,18 @@ export function getGitHubWorkItemRequestContext(
         }
       : { kind: 'local' }
   }
+}
+
+/** fetchWorkItems' dedupe key, also awaited by count discovery. A retired owner's request delivers nothing, so it is
+ * keyed by the owner lifetime it was captured under and a later caller never joins it. */
+export function getWorkItemsInflightKey(
+  state: AppState,
+  cacheKey: string,
+  target: GitHubWorkItemRequestTarget,
+  attempt: Pick<Attempt, 'binding' | 'context'>
+): string {
+  const binding = attempt.binding ? state.githubTaskCache.bindingIdentity(attempt.binding) : ''
+  return `${workItemsInflightRequestKey(cacheKey, target)}::${binding}::${attempt.context ?? ''}`
 }
 
 export function listGitHubWorkItemsForRepo(

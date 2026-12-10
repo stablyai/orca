@@ -13,6 +13,7 @@ import { DrillRow } from '../host-screen/workspace-options/workspace-option-rows
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { useBackClaim } from '../navigation/use-back-claim'
+import { PushLevels } from '../components/bottom-drawer/BottomDrawer'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { lookAroundLine, tidyUpLine } from './bot-settings-lines'
 import type { SettingsFeature, SettingsRootPage } from './MobileBotSettingsRoot'
@@ -109,59 +110,73 @@ export function useBotScheduleSettings(
   if (page === 'tidy-up') {
     return {
       rows,
-      page: tidyPage ? (
-        <MobileTidyUpPage
-          page={tidyPage}
-          bot={bot}
-          view={tidyUp.view}
-          busy={tidyUp.busy}
-          disabled={!settings.online}
-          banner={banner}
-          save={saveTidyUp}
-          onUndo={tidyUp.undo}
-          onBack={() => setTidyPage(null)}
-        />
-      ) : (
-        <>
-          <SheetHeader title={t('bots.tidyUp.title', 'Memory upkeep')} onBack={backToSettings} />
-          {banner}
-          <MobileTidyUpSection
-            bot={bot}
-            view={tidyUp.view}
-            disabled={locked || tidyUp.busy}
-            save={saveTidyUp}
-            onOpen={setTidyPage}
-            onTidyNow={tidyUp.tidyNow}
-          />
-        </>
+      page: (
+        <PushLevels level={tidyPage ?? 'tidy-up'} depth={tidyPage ? 1 : 0}>
+          {tidyPage ? (
+            <MobileTidyUpPage
+              page={tidyPage}
+              bot={bot}
+              view={tidyUp.view}
+              busy={tidyUp.busy}
+              disabled={!settings.online}
+              banner={banner}
+              save={saveTidyUp}
+              onUndo={tidyUp.undo}
+              onBack={() => setTidyPage(null)}
+            />
+          ) : (
+            <>
+              <SheetHeader
+                title={t('bots.tidyUp.title', 'Memory upkeep')}
+                onBack={backToSettings}
+              />
+              {banner}
+              <MobileTidyUpSection
+                bot={bot}
+                view={tidyUp.view}
+                disabled={locked || tidyUp.busy}
+                save={saveTidyUp}
+                onOpen={setTidyPage}
+                onTidyNow={tidyUp.tidyNow}
+              />
+            </>
+          )}
+        </PushLevels>
       )
     }
   }
   if (page === 'look-around' && lookAround) {
     return {
       rows,
-      page: lookPage ? (
-        <MobileLookAroundPage
-          page={lookPage}
-          bot={bot}
-          save={saveLookAround}
-          onBack={() => setLookPage(null)}
-          disabled={!settings.online}
-          banner={banner}
-        />
-      ) : (
-        <>
-          <SheetHeader title={t('bots.lookAround.title', 'Look around')} onBack={backToSettings} />
-          {banner}
-          <MobileLookAroundSection
-            bot={bot}
-            upNext={activity?.upNext}
-            disabled={locked || lookAround.busy}
-            save={saveLookAround}
-            onOpen={setLookPage}
-            onLookNow={lookAround.lookNow}
-          />
-        </>
+      page: (
+        <PushLevels level={lookPage ?? 'look-around'} depth={lookPage ? 1 : 0}>
+          {lookPage ? (
+            <MobileLookAroundPage
+              page={lookPage}
+              bot={bot}
+              save={saveLookAround}
+              onBack={() => setLookPage(null)}
+              disabled={!settings.online}
+              banner={banner}
+            />
+          ) : (
+            <>
+              <SheetHeader
+                title={t('bots.lookAround.title', 'Look around')}
+                onBack={backToSettings}
+              />
+              {banner}
+              <MobileLookAroundSection
+                bot={bot}
+                upNext={activity?.upNext}
+                disabled={locked || lookAround.busy}
+                save={saveLookAround}
+                onOpen={setLookPage}
+                onLookNow={lookAround.lookNow}
+              />
+            </>
+          )}
+        </PushLevels>
       )
     }
   }

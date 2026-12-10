@@ -5,10 +5,9 @@
 // first one caused (`cause: 'answer'`) is not shown while the question is loaded. Answers recorded by
 // older hosts are replies like any other.
 import { itemWaitEnded } from '../automations/item-wait-events'
-import { botItemCommentFiles } from './bot-item-comment-files'
-import { botItemNamedAnswers, botItemWordsBesideAnswers } from './bot-item-answer-lines'
+import { botItemWordsBesideAnswers } from './bot-item-answer-lines'
+import { botItemQuestionLine } from './bot-item-ask'
 import {
-  botItemCommentImages,
   botItemLinksOnePerChain,
   type BotItem,
   type BotItemEvent,
@@ -42,8 +41,6 @@ export type BotItemActivityEntry =
       /** The owner's words sent with answers to several questions: the answers read on the ask's lines,
        *  so the card shows only these, quoting no question. */
       beside?: string
-      /** The owner's answer reads in full on its ask's lines ("Question → answer"): no card of its own. */
-      onAsk?: true
     }
   | { kind: 'worker'; key: string; at: number; phase: 'started' | 'finished'; link: DispatchLink }
 
@@ -60,33 +57,6 @@ function answeredQuestion(event: BotItemEvent): string | null {
     typeof event.data.answers === 'string'
     ? event.data.answers
     : null
-}
-
-/** An answer the ask's lines show whole: words only, no recorded picks, images or files, and where it
- *  names its lines, nothing but those lines. */
-function readsOnAsk(event: BotItemEvent, pairing: BotItemQuestionPairing): boolean {
-  const text = typeof event.data.text === 'string' ? event.data.text : ''
-  const paired = pairing.replies.get(event.id)
-  const ask = paired ? pairing.questions.get(paired.questionId) : undefined
-  if (!ask) {
-    return false
-  }
-  const { shape } = ask
-  // With several questions, a comment that named no line is a comment of its own.
-  if (
-    shape.decisions.length > 1 &&
-    ask.answers.some((answer, index) => answer?.id === event.id && ask.byOrder[index])
-  ) {
-    return false
-  }
-  const lines = text.split('\n').filter((line) => line.trim())
-  const named = botItemNamedAnswers(shape, text).filter((words) => words !== null).length
-  return (
-    (named === 0 || named === lines.length) &&
-    !Array.isArray(event.data.decisions) &&
-    botItemCommentImages(event.data).length === 0 &&
-    botItemCommentFiles(text).files.length === 0
-  )
 }
 
 /** The owner's words beside the answers a comment gave an ask of several questions by name. */
@@ -131,16 +101,6 @@ function isSnoozeMark(event: BotItemEvent): boolean {
   return event.kind === 'snoozed' || event.kind === 'unsnoozed'
 }
 
-/** The question's first line, as a reply quotes it: Markdown marks dropped, one line. */
-export function botItemQuestionFirstLine(text: string): string {
-  const line = text.split('\n').find((part) => part.trim()) ?? ''
-  return line
-    .replace(/^\s*(?:#+|>|[-*+]|\d+[.)])\s+/, '')
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/[*_`~]+/g, '')
-    .trim()
-}
-
 /** What a reply quotes: the ask's line it answered, else its loaded question's first line, else the
  *  question an older host kept with a recorded answer (`asked`). */
 function replyQuote(
@@ -150,14 +110,14 @@ function replyQuote(
 ): { eventId: string; text: string } | undefined {
   const paired = pairing.replies.get(event.id)
   if (paired) {
-    return { eventId: paired.questionId, text: botItemQuestionFirstLine(paired.decision.question) }
+    return { eventId: paired.questionId, text: botItemQuestionLine(paired.decision.question) }
   }
   const eventId = answeredQuestion(event)
   if (eventId === null) {
     return undefined
   }
   const asked = comments.get(eventId)?.data.text ?? event.data.asked
-  const text = typeof asked === 'string' ? botItemQuestionFirstLine(asked) : ''
+  const text = typeof asked === 'string' ? botItemQuestionLine(asked) : ''
   return text ? { eventId, text } : undefined
 }
 
@@ -221,8 +181,7 @@ function eventEntries(
       ...(asked ? { answers: asked.answers, byOrder: asked.byOrder } : {}),
       ...(asked?.ended ? { ended: asked.ended } : {}),
       ...(replyTo ? { replyTo } : {}),
-      ...(beside !== null ? { beside } : {}),
-      ...(readsOnAsk(event, pairing) ? { onAsk: true as const } : {})
+      ...(beside !== null ? { beside } : {})
     })
   }
   return entries
@@ -274,7 +233,5 @@ export function botItemWaitEntryKey(
 
 /** The ask the item waits on now, as its comment entry: where a replaced ask leads. */
 export function botItemLiveAskKey(entries: readonly BotItemActivityEntry[]): string | null {
-  return (
-    entries.find((entry) => entry.kind === 'comment' && entry.waiting && !entry.onAsk)?.key ?? null
-  )
+  return entries.find((entry) => entry.kind === 'comment' && entry.waiting)?.key ?? null
 }

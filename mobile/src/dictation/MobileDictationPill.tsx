@@ -24,6 +24,8 @@ import {
 } from './mobile-dictation-controls-copy'
 import { dictationAwayCopy } from './mobile-dictation-away-copy'
 import { composerInputStylesSheet } from '../components/composer-input/composer-input-styles'
+import { MotionView } from '../components/motion/css-transition'
+import { useFadePresence } from '../components/motion/use-fade-presence'
 import { MobileDictationStatusAnnouncement } from './MobileDictationStatusAnnouncement'
 import {
   useMobileDictationHost,
@@ -210,6 +212,7 @@ export function MobileDictationPillLayer(): React.JSX.Element | null {
   const insets = useSafeAreaInsets()
   const { stop } = useMobileDictationHost()
   const pill = useContext(MobileDictationPillContext)
+  const fade = useFadePresence(pill?.away === true)
   if (!pill) {
     return null
   }
@@ -217,10 +220,14 @@ export function MobileDictationPillLayer(): React.JSX.Element | null {
   const pillBottom = Math.max(insets.bottom + spacing.md, pill.clearance + spacing.sm)
   return (
     <>
-      {pill.away ? (
-        <View style={[styles.layer, { bottom: pillBottom }]} pointerEvents="box-none">
+      {fade.mounted ? (
+        <MotionView
+          ref={fade.motion.ref}
+          style={[styles.layer, { bottom: pillBottom }, fade.motion.style]}
+          pointerEvents={fade.visible ? 'box-none' : 'none'}
+        >
           <MobileDictationPill title={pill.title} onOpen={pill.open} onStop={stop} />
-        </View>
+        </MotionView>
       ) : null}
       <MobileDictationStatusAnnouncement liveText={pill.liveText} />
       <MobileDictationToast

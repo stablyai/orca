@@ -3,6 +3,8 @@ import {
   type AgentSessionMcpResult
 } from '../../../../../../shared/agent-session/options/protocol/agent-session-mcp'
 import { mcpServerWorkspaceKeyOf } from '../../../../../../shared/mcp-servers/mcp-servers'
+import { botOfHomeWorkspace } from '../../../../../../shared/bots/bot-homes'
+import { resolveBotMcpWorkspaceKey } from '../../../../../bots/bot-project-session-context'
 import { defineMethod } from '../../../core'
 import {
   refuseRemovedOrcaReconnect,
@@ -13,7 +15,6 @@ import {
   readRunningOrcaMcpMeta,
   withKnownSessionMcpServers
 } from '../../../../../mcp-servers/session-mcp-at-rest'
-import { isMcpServersFeatureEnabled } from '../../../../../mcp-servers/mcp-servers-feature'
 import { agentSessionPinnedLaunchDirectory } from '../../../../agent-session/records/agent-session-record-launch-directory'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
 import { AgentSessionMcpParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-params'
@@ -22,6 +23,7 @@ export const STRUCTURED_AGENT_SESSION_MCP_METHODS = [
   defineMethod({
     name: 'agentSession.mcp',
     permission: 'workspace',
+    share: 'not-shared',
     params: AgentSessionMcpParams,
     // MCP management talks to the running agent directly, outside the conversation's mutation queue.
     handler: async ({ sessionId, operation }, ctx): Promise<AgentSessionMcpResult> => {
@@ -29,9 +31,9 @@ export const STRUCTURED_AGENT_SESSION_MCP_METHODS = [
       const saved = host.deps.store.getRecord(sessionId)
       const manage = saved && host.deps.agents.registration(saved.provider)?.adapter.manageMcp
       const isBot = saved != null && host.deps.isBotHome?.(saved.location.workspaceId) === true
-      // With MCP servers on, Orca lists what it knows of a chat's servers where its agent can't; a
-      // bot's chat gets its own tools too, which only its launch reads.
-      const knows = isMcpServersFeatureEnabled() && saved != null && !isBot
+      // Orca lists what it knows of a chat's servers where its agent can't; a bot's chat gets its
+      // own tools too, which only its launch reads.
+      const knows = saved != null && !isBot
       if (!saved || (!manage && !knows)) {
         return { status: 'unsupported' }
       }
@@ -45,15 +47,19 @@ export const STRUCTURED_AGENT_SESSION_MCP_METHODS = [
       const record = accountHome ? { ...saved, accountHome } : saved
       // Only a running chat keeps servers Orca changed since its launch (a bot's too, when it takes
       // the host's list); one at rest reads the list.
-      const changes =
-        running && isMcpServersFeatureEnabled()
-          ? ((await host.deps.launchTools?.hostChanges?.(sessionId).catch(() => null)) ?? undefined)
-          : undefined
+      const changes = running
+        ? ((await host.deps.launchTools?.hostChanges?.(sessionId).catch(() => null)) ?? undefined)
+        : undefined
       const refused =
         operation.action === 'reconnect' && changes
           ? refuseRemovedOrcaReconnect(sessionId, operation.server, changes)
           : null
-      const workspaceKey = isBot ? null : mcpServerWorkspaceKeyOf(saved.location.workspaceId)
+      const workspaceKey = isBot
+        ? resolveBotMcpWorkspaceKey(
+            botOfHomeWorkspace(ctx.runtime.bots.list(), saved.location.workspaceId),
+            ctx.runtime
+          )
+        : mcpServerWorkspaceKeyOf(saved.location.workspaceId)
       const answer: AgentSessionMcpResult = refused
         ? refused
         : starting && operation.action === 'status'
@@ -61,14 +67,12 @@ export const STRUCTURED_AGENT_SESSION_MCP_METHODS = [
           : manage
             ? await manage(record, operation).then(
                 async (result) => {
-                  const orcaMeta = isMcpServersFeatureEnabled()
-                    ? await readRunningOrcaMcpMeta(
-                        sessionId,
-                        saved.provider,
-                        workspaceKey,
-                        result
-                      ).catch(() => undefined)
-                    : undefined
+                  const orcaMeta = await readRunningOrcaMcpMeta(
+                    sessionId,
+                    saved.provider,
+                    workspaceKey,
+                    result
+                  ).catch(() => undefined)
                   return withOrcaMcpSource(sessionId, result, orcaMeta)
                 },
                 (error: unknown) => ({

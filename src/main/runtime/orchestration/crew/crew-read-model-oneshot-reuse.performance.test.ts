@@ -44,10 +44,13 @@ describe('CrewReadModel one-shot read host reuse', () => {
     model.read('term_d')
     expect(dependencyReads).toBe(2)
 
-    // Subscribing immediately after an unfiltered one-shot read reuses the warm watched host.
+    // The first subscriber narrows wakes to its own rows: the unfiltered host, which cached other
+    // parties' rows, rebuilds once and is then reused.
     const unsub = model.subscribe(() => undefined, 'term_d')
     model.read('term_d')
-    expect(dependencyReads).toBe(2)
+    expect(dependencyReads).toBe(3)
+    model.read('term_d')
+    expect(dependencyReads).toBe(3)
     unsub()
 
     // After the grace window elapses with no subscribers, the watch and host are released.
@@ -55,7 +58,7 @@ describe('CrewReadModel one-shot read host reuse', () => {
     expect(unwatchedCount).toBe(1)
 
     model.read('term_a')
-    expect(dependencyReads).toBe(3)
+    expect(dependencyReads).toBe(4)
   })
 
   it('clears orphaned partyRelevance when an unscoped listener leaves before one-shot reads', () => {
@@ -129,10 +132,12 @@ describe('CrewReadModel one-shot read host reuse', () => {
     model.read('term_b')
     expect(dependencyReads).toBe(2)
 
-    // Now the host is freshly built and unfiltered, so subscribing for term_b reuses it.
+    // Subscribing narrows the unfiltered host to term_b's rows: it rebuilds once, then is reused.
     const unsubB = model.subscribe(() => undefined, 'term_b')
     model.read('term_b')
-    expect(dependencyReads).toBe(2)
+    expect(dependencyReads).toBe(3)
+    model.read('term_b')
+    expect(dependencyReads).toBe(3)
     unsubB()
   })
 
@@ -427,15 +432,17 @@ describe('CrewReadModel one-shot read host reuse', () => {
     expect(lastWatchScopeWasNull).toBe(true)
 
     // Scenario B: unscoped reads term_a -> term_b subscribes without reading -> both leave -> term_b reads.
+    // The unscoped listener narrows the unfiltered host, so its read rebuilds.
     const unsubU2 = model.subscribe(() => undefined)
     model.read('term_a')
+    expect(dependencyReads).toBe(3)
     const unsubB = model.subscribe(() => undefined, 'term_b')
     unsubU2()
     unsubB()
 
     // term_b was never in partyRelevance, so reading term_b MUST NOT treat it as covered by departed.
     model.read('term_b')
-    expect(dependencyReads).toBe(3)
+    expect(dependencyReads).toBe(4)
     expect(watchStarts).toBe(3)
     expect(lastWatchScopeWasNull).toBe(true)
   })

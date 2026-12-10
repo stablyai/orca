@@ -23,9 +23,20 @@ import type {
 import { resolveResumeLaunchRecipe } from '../../../../../shared/agent-launch/choices/resume-launch-recipe'
 import { resolveAgentLaunchCommand } from '../../../../../shared/agent-launch/startup/tui-agent-launch-command'
 import { resolveStartupShell } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import { withPowerShellCallOperator } from '../../../../../shared/agent-launch/startup/powershell-call-operator'
 import type { AppState } from '@/store/types'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
+export {
+  CODEX_WINDOWS_RESTART_KEPT_RUNNING,
+  CODEX_WINDOWS_RESTART_UNAVAILABLE,
+  isWindowsCodexRestartKeptRunning,
+  notifyWindowsCodexRestartKeptOldAccount,
+  readWindowsCodexRestartRefusal,
+  settleKeptWindowsCodexRestartPty,
+  showWindowsCodexRestartRefusal,
+  windowsCodexRestartRefusalText
+} from './windows-codex-restart-refusal'
 
 export type AgentAccountRestartStartup = {
   command: string
@@ -180,7 +191,7 @@ export function buildFreshAccountRestartStartup(
     throw new Error(command.error)
   }
   return {
-    command: command.command,
+    command: withPowerShellCallOperator(command.command, target.shell),
     startupCommandDelivery: 'shell-ready',
     launchAgent: agent
   }

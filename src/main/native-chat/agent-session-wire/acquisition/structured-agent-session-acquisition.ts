@@ -77,7 +77,8 @@ export async function acquireOwner(
       ...(input.eventSink ? { events: input.eventSink } : {}),
       ...(input.acquireSignal ? { signal: input.acquireSignal } : {}),
       ...(input.startupOptions ? { startupOptions: input.startupOptions } : {}),
-      ...(input.startupAttemptId ? { attemptId: input.startupAttemptId } : {})
+      ...(input.startupAttemptId ? { attemptId: input.startupAttemptId } : {}),
+      ...(input.accountFence ? { accountFence: input.accountFence } : {})
     })
     const progress = input.onStartupAttempt?.(attempt)
     const acquired = await input.adapter
@@ -90,7 +91,7 @@ export async function acquireOwner(
             sessionId: record.sessionId,
             fence,
             process,
-            placement: takeProviderRelayRunPlacement(record.sessionId),
+            placement: takeProviderRelayRunPlacement(record.sessionId, spawnToken),
             now: input.now()
           })
         }
@@ -102,7 +103,7 @@ export async function acquireOwner(
         sessionId: record.sessionId,
         fence,
         process: acquired.process,
-        placement: takeProviderRelayRunPlacement(record.sessionId),
+        placement: takeProviderRelayRunPlacement(record.sessionId, spawnToken),
         now: input.now()
       })
     } else if (!sameOwnerProcess(record.lease.ownerProcess, acquired.process)) {

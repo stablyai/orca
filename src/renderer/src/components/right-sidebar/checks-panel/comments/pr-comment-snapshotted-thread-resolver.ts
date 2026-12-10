@@ -1,3 +1,4 @@
+import type { GitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-types'
 import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type {
   PendingPRCommentAiAckGithubResolveTarget,
@@ -29,6 +30,7 @@ export type SnapshottedThreadResolverDeps = {
     discussionId: string
     resolved: boolean
     repoOwnerExecutionHostId: string
+    projectRef?: GitLabProjectRef
   }) => Promise<SnapshottedThreadResolveOutcome>
   /** False once the panel moved to another review: host calls continue, UI writes stop. */
   isPanelStillOnLaunchReview: () => boolean
@@ -69,7 +71,8 @@ async function resolveOnHost(
         iid: deps.gitlabTarget.iid,
         discussionId: threadId,
         resolved: true,
-        repoOwnerExecutionHostId: deps.gitlabTarget.ownerHostId
+        repoOwnerExecutionHostId: deps.gitlabTarget.ownerHostId,
+        projectRef: deps.gitlabTarget.projectRef
       })
     }
     if (deps.provider !== 'github' || !deps.githubResolveTarget) {

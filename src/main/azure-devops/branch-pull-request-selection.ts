@@ -164,14 +164,56 @@ export async function isStaleCompletedPullRequest(args: {
   return !isEquivalentRebase
 }
 
+export type PullRequestListStatus = 'all' | 'active'
+
+function isActivePullRequest(pr: RawAzureDevOpsPullRequest): boolean {
+  return pr.status?.trim().toLowerCase() === 'active'
+}
+
 /** Active PRs win; a full mixed page cannot prove no older active PR exists, so ask for one. */
 export function selectAzureDevOpsBranchPullRequest(
-  listPage: (status: 'all' | 'active') => Promise<RawAzureDevOpsPullRequest[]>
+  listPage: (
+    status: PullRequestListStatus,
+    sourceRepositoryId?: string
+  ) => Promise<RawAzureDevOpsPullRequest[]>,
+  source: {
+    repositoryId: string | null
+    linkedPRNumber: number | null | undefined
+    readPushRepositoryIds: () => Promise<readonly string[] | null>
+  }
 ): Promise<RawAzureDevOpsPullRequest | null> {
+  let pushRepositoryIds: Promise<readonly string[] | null> | undefined
+  const isLinked = (pr: RawAzureDevOpsPullRequest): boolean =>
+    source.linkedPRNumber != null && pr.pullRequestId === source.linkedPRNumber
+  // Azure DevOps matches the branch name across forks, so a page can hold a stranger's PRs.
+  const listOwned = async (status: PullRequestListStatus): Promise<RawAzureDevOpsPullRequest[]> => {
+    const page = await listPage(status)
+    if (page.every((pr) => !pr.forkSource)) {
+      return page
+    }
+    pushRepositoryIds ??= source.readPushRepositoryIds()
+    const pushesTo = await pushRepositoryIds
+    const owned = page.filter((pr) => {
+      const forkId = pr.forkSource?.repository?.id?.trim().toLowerCase()
+      return !pr.forkSource || (forkId !== undefined && pushesTo?.includes(forkId)) || isLinked(pr)
+    })
+    if (page.length === BRANCH_PULL_REQUEST_PAGE_SIZE) {
+      const sourceIds = [source.repositoryId, ...(pushesTo ?? [])].filter((id) => id !== null)
+      const pages = await Promise.all(sourceIds.map((id) => listPage(status, id)))
+      const ownedIds = new Set(owned.map((pr) => pr.pullRequestId))
+      owned.push(...pages.flat().filter((pr) => !ownedIds.has(pr.pullRequestId)))
+    }
+    // An unreadable push source proves nothing; only an active base-repository PR or the linked PR
+    // may outrank the unverified fork PRs.
+    const provenOwned = owned.some(
+      (pr) => isLinked(pr) || (!pr.forkSource && isActivePullRequest(pr))
+    )
+    return pushesTo === null && !provenOwned ? page : owned
+  }
   return selectBranchReview({
-    readRecent: async () => (await listPage('all')).sort(sortPullRequestsForBranch),
-    readActive: async () => (await listPage('active')).sort(sortPullRequestsForBranch)[0] ?? null,
-    isActive: (pr) => pr.status?.trim().toLowerCase() === 'active',
+    readRecent: async () => (await listOwned('all')).sort(sortPullRequestsForBranch),
+    readActive: async () => (await listOwned('active')).sort(sortPullRequestsForBranch)[0] ?? null,
+    isActive: isActivePullRequest,
     pageSize: BRANCH_PULL_REQUEST_PAGE_SIZE
   })
 }
