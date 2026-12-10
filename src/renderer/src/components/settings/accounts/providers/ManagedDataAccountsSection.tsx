@@ -92,6 +92,7 @@ export function ManagedDataAccountsSection({
   const command = `orca account add --agent ${provider}`
   return (
     <SettingsGroup
+      id={`accounts-${provider}`}
       title={
         <span className="flex items-center gap-2">
           <AgentIcon agent={provider} size={16} />

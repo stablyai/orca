@@ -102,7 +102,17 @@ function adoptRemoteRateLimits(remote: RateLimitState): RateLimitState {
   const partial: Partial<RateLimitState> = remote
   return {
     ...remote,
-    ...mapProviders((key) => partial[key] ?? null),
+    ...mapProviders((key) => {
+      if (key === 'mistralVibe' && partial[key] === undefined) {
+        // Older hosts cannot produce a reading; an explicit null still means pending.
+        return {
+          ...createPendingProviderSnapshot('mistral-vibe'),
+          status: 'unavailable',
+          usageMetadata: { failureKind: 'usage-unavailable' }
+        }
+      }
+      return partial[key] ?? null
+    }),
     minimaxCookieConfigured: partial.minimaxCookieConfigured === true,
     minimaxApiKeyConfigured: partial.minimaxApiKeyConfigured === true,
     opencodeGoApiKeyConfigured: partial.opencodeGoApiKeyConfigured === true,

@@ -117,6 +117,8 @@ export function MistralVibeAnalyticsPane(): React.JSX.Element {
   }
 
   const hasAnyData = summary?.hasAnyMistralVibeData ?? scanState.hasAnyMistralVibeData
+  const displayedScope = summary?.scope ?? scope
+  const displayedRange = summary?.range ?? range
 
   return (
     <UsageTrackingPaneShell
@@ -166,7 +168,8 @@ export function MistralVibeAnalyticsPane(): React.JSX.Element {
       ]}
       selectionSummary={
         <>
-          {SCOPE_OPTIONS.find((option) => option.value === scope)?.label} • {RANGE_LABELS[range]}
+          {SCOPE_OPTIONS.find((option) => option.value === displayedScope)?.label} •{' '}
+          {RANGE_LABELS[displayedRange]}
         </>
       }
       emptyMessage={t(

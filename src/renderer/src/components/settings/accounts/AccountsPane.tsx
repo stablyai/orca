@@ -12,12 +12,13 @@ import {
   getAccountsGrokSearchEntries,
   getAccountsAntigravitySearchEntries,
   getAccountsLocationSearchEntries,
+  getAccountsMistralVibeSearchEntries,
   getAccountsOpencodeSearchEntries
 } from './accounts-search'
 import { getRemoteAccountsPaneScope } from '../../provider-accounts/provider-account-scope'
 import { ProviderHostScopeControl } from '../../provider-accounts/ProviderHostScopeControl'
 import { SettingsSectionStack } from '../section-layout/SettingsSectionStack'
-import { matchesSettingsSearch } from '../search/settings-search'
+import { matchesSettingsSearch, type SettingsSearchEntry } from '../search/settings-search'
 import { providerAccountMatchesView } from '../../provider-accounts/provider-account-visibility'
 import { GrokAccountsSection } from './providers/GrokAccountsSection'
 import { AntigravityAccountsSection } from './providers/AntigravityAccountsSection'
@@ -300,11 +301,11 @@ export function AccountsPane({
   const model: AccountsPaneSectionModel = { ...baseModel, usageActions }
   // A desktop reads Grok/Cursor/Copilot from its own files; the web client gets its server's meter.
   const readsOwnerLocalAccounts = !isRemoteAccountScope || isWebClientLocation()
-  const managedDataShown = !searchQuery || /opencode|devin|mistral|vibe|account/i.test(searchQuery)
-  const matches = (entries: ReturnType<typeof getAccountsLocationSearchEntries>): boolean =>
+  const managedDataShown = !searchQuery || /opencode|devin|account/i.test(searchQuery)
+  const matches = (entries: SettingsSearchEntry[]): boolean =>
     matchesSettingsSearch(searchQuery, entries)
   const localSection = (
-    entries: ReturnType<typeof getAccountsLocationSearchEntries>,
+    entries: SettingsSearchEntry[],
     node: React.JSX.Element
   ): React.JSX.Element | null => (readsOwnerLocalAccounts && matches(entries) ? node : null)
   const automaticSwitchLabel = t('accounts.automaticSwitch.title', 'Switch accounts automatically')
@@ -349,7 +350,7 @@ export function AccountsPane({
     managedDataShown ? (
       <ManagedDataAccountsSection key={devinKey} provider="devin" target={accountOwner} />
     ) : null,
-    managedDataShown ? (
+    matches(getAccountsMistralVibeSearchEntries()) ? (
       <ManagedDataAccountsSection
         key={`mistral-vibe:${accountOwnerKey}`}
         provider="mistral-vibe"
