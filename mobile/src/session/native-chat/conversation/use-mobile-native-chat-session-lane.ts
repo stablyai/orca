@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 import type { MobileSessionItemLink } from '../../mobile-session-item-target'
 import type { MobileComposerWriter } from '../composer/drafts/mobile-native-chat-draft-store'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
@@ -8,7 +8,10 @@ import { useMobileWorkerDock } from '../input/tasks/use-mobile-worker-dock'
 import type { MobileNativeChatController } from '../mobile-native-chat-controller-contract'
 import type { StructuredAgentSessionHostSupport } from '../agent-session/mobile-structured-agent-session-host-support'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
-import { useMobileNativeChatSession } from './use-mobile-native-chat-session'
+import {
+  useMobileNativeChatSession,
+  type MobileNativeChatSession
+} from './use-mobile-native-chat-session'
 import { useMobileStructuredAgentSession } from '../agent-session/use-mobile-structured-agent-session'
 import { useMobileStructuredSessionCommands } from '../composer/commands/use-mobile-structured-session-commands'
 import type { MobileNativeChatResolution } from './mobile-native-chat-eligibility'
@@ -128,20 +131,20 @@ export function useMobileNativeChatSessionLane({
     sessionId: structured ? sessionId : null,
     presence: structured ? structuredSession.backgroundTasks.view.workerDock : undefined
   })
+  // The same identity the structured session reads its transcript under.
+  const transcriptKey = structuredChatTranscriptIdentity(
+    sourceIdentity ?? '',
+    structured ? agent : null,
+    structured ? sessionId : null
+  )
   const subagents = useMobileNativeChatSubagentScope({
     structured,
     rows: structured ? structuredSession.subagentRows : undefined,
     conversation: structured ? structuredSession.session.messages : bridgeSession.messages,
     paneKey: sessionTabPaneKey(activeSessionTab) ?? null,
-    // The same identity the structured session reads its transcript under.
-    sessionKey: structuredChatTranscriptIdentity(
-      sourceIdentity ?? '',
-      structured ? agent : null,
-      structured ? sessionId : null
-    ),
+    sessionKey: transcriptKey,
     epoch: structuredSession.journal.epoch,
-    settled:
-      structuredSession.session.status === 'ready' && !structuredSession.session.transcriptLoading,
+    settled: useLiveReadSettled(transcriptKey, structuredSession.session),
     link: itemLink?.subagent
   })
   // Asks from paired servers' agents wait in this agent's Home chat on its host.
@@ -164,4 +167,29 @@ export function useMobileNativeChatSessionLane({
       nativeChatSubagents: subagents
     }
   }
+}
+
+/** A ready read by this visit's own hold, with no older history left to load: only then can a
+ *  child missing from the rows be called unavailable. A retained state is `ready` on the first
+ *  render back, before its new read applies `loading`, so `ready` counts only after that. */
+function useLiveReadSettled(
+  sessionKey: string,
+  session: Pick<MobileNativeChatSession, 'status' | 'transcriptLoading' | 'hasMore'>
+): boolean {
+  const read = useRef<{ key: string; loaded: boolean }>({ key: sessionKey, loaded: false })
+  if (read.current.key !== sessionKey) {
+    read.current = { key: sessionKey, loaded: false }
+  }
+  if (session.status === 'loading') {
+    read.current.loaded = true
+  } else if (session.status !== 'ready') {
+    // A disabled or failed read starts over, so its retained state is not trusted when it returns.
+    read.current.loaded = false
+  }
+  return (
+    read.current.loaded &&
+    session.status === 'ready' &&
+    !session.transcriptLoading &&
+    !session.hasMore
+  )
 }
