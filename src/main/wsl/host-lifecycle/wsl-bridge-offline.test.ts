@@ -144,9 +144,11 @@ describe('the offline end state for leftover bridge projects', () => {
     it('covers a bridge project saved under a drive letter mapped into the distro', async () => {
       const { lastKnownWslMappedDrives } =
         await import('../filesystem/wsl-mapped-drive-last-known-read')
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(1_700_000_000_000)
       lastKnownWslMappedDrives.set('W', {
         share: '\\\\wsl.localhost\\Ubuntu\\home\\dev',
-        at: Date.now(),
+        at: 1_700_000_000_000,
         lookup: 'read'
       })
       setWslBridgeOfflineProjectRoots(() => ['W:\\mapped-app'])
@@ -159,6 +161,7 @@ describe('the offline end state for leftover bridge projects', () => {
         expect(probe).not.toHaveBeenCalled()
       } finally {
         lastKnownWslMappedDrives.delete('W')
+        vi.useRealTimers()
       }
     })
 
