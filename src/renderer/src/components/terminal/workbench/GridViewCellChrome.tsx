@@ -91,8 +91,9 @@ export function GridViewCellChrome({
   const inGrid = mode === 'grid'
   const startHeaderDrag = useGridCellHeaderDrag(rect.workspaceId)
   const highlighted = inGrid && isActive
-  // Green: an agent in a non-active cell said something since the cell was last active.
-  const unread = useGridCellUnread(rect.workspaceId) && inGrid && !isActive
+  // Green while any tab of the cell's workspace has unread agent output: a tab is read once it is the
+  // shown tab of its group in the active cell, so the active cell stays green for an unread background tab.
+  const unread = useGridCellUnread(rect.workspaceId) && inGrid
   const backShortcut = useOptionalShortcutLabel('gridView.toggleFocus')
   const sidebarOpen = useAppStore((state) => state.sidebarOpen)
   const rightSidebarOpen = useAppStore((state) => state.rightSidebarOpen)
@@ -111,10 +112,10 @@ export function GridViewCellChrome({
         className={cn(
           'absolute flex items-center gap-1.5 border-b border-l border-border px-2 text-xs select-none',
           inGrid && 'cursor-grab',
-          highlighted || !inGrid
-            ? 'bg-accent font-medium text-foreground'
-            : unread
-              ? 'bg-grid-view-unread/15 font-medium text-foreground'
+          unread
+            ? 'bg-grid-view-unread/15 font-medium text-foreground'
+            : highlighted || !inGrid
+              ? 'bg-accent font-medium text-foreground'
               : 'bg-background text-muted-foreground'
         )}
         style={{ ...box, height: headerHeight(rect) }}
@@ -146,10 +147,10 @@ export function GridViewCellChrome({
             type="button"
             className={cn(
               'flex h-4 min-w-4 shrink-0 items-center justify-center rounded px-1 text-3xs font-semibold tabular-nums',
-              highlighted
-                ? 'bg-grid-view-active text-white'
-                : unread
-                  ? 'bg-grid-view-unread text-white'
+              unread
+                ? 'bg-grid-view-unread text-white'
+                : highlighted
+                  ? 'bg-grid-view-active text-white'
                   : 'bg-muted text-muted-foreground',
               inGrid && 'hover:bg-grid-view-active hover:text-white'
             )}

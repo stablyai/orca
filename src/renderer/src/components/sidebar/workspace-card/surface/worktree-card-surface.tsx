@@ -51,7 +51,7 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
   } = card
   const isSleeping = useIsSleepingWorktree(worktree.id)
   // The active grid cell's row carries the cell's blue frame.
-  const activeGridCell = useSidebarGridCellMark(worktree.id)?.tone === 'active'
+  const activeGridCell = useSidebarGridCellMark(worktree.id)?.active === true
   const { newCardStyleV2 } = card
   const geometryFor = (statusLane: boolean) =>
     getWorktreeCardFrameGeometry({

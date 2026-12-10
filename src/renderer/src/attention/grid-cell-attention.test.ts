@@ -86,3 +86,20 @@ it('a completion in the active cell is read where it happens', () => {
   const decision = completionIn(workbench('a'), 'a')
   expect(decision).toMatchObject({ admitted: true, unread: null })
 })
+
+it('in the active cell, a tab behind another stays unread until it is the one shown', () => {
+  const state = workbench('b')
+  // b's group gets a second tab, shown in front of the agent's tab.
+  const tabs = [
+    ...state.unifiedTabsByWorktree.b,
+    stub<never>({ id: 'b-other', contentType: 'terminal', entityId: 'b-other-pty' })
+  ]
+  const behind = stub<AutoAckTargetState>({
+    ...state,
+    unifiedTabsByWorktree: { ...state.unifiedTabsByWorktree, b: tabs },
+    groupsByWorktree: { ...state.groupsByWorktree, b: [{ id: 'b-group', activeTabId: 'b-other' }] }
+  })
+  expect(isTabOnScreen(behind, 'b', 'b-pty-tab', 'terminal')).toBe(false)
+  expect(completionIn(behind, 'b')).toMatchObject({ unread: { workspaceId: 'b' } })
+  expect(isTabOnScreen(state, 'b', 'b-pty-tab', 'terminal')).toBe(true)
+})
