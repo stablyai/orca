@@ -1,0 +1,137 @@
+---
+title: Web Client
+description: Open a Remote Orca Server in a web browser, configure HTTPS and reverse-proxy prefixes, and review what works compared to the desktop app.
+---
+
+import { Callout } from '@/components/docs/prose'
+
+The Orca web client is a browser interface hosted by a running [Remote Orca Server](/docs/remote-servers) on the same port as its WebSocket runtime. You can connect to your server's projects, worktrees, terminals, and agent sessions from a browser without installing the Orca desktop app on the client device.
+
+## Prerequisites
+
+Before you connect from a browser, verify that your server meets these requirements:
+
+- **A desktop-packaged Orca install on the server.** The bundled web client ships with the desktop app (shared from the desktop window or started with `orca serve`). A Linux [server-only install](/docs/remote-servers#install-only-the-server-on-linux) does not include the bundled web client.
+- **A private network route from the browser to the server.** Keep the server on Tailscale, WireGuard, a trusted LAN, an SSH tunnel, or an authenticated reverse proxy. Do not expose the Orca port directly to the public internet.
+- **A full runtime pairing link.** Mobile-only QR codes and links (`orca pair --mobile` or `--mobile-pairing`) have limited scope and are rejected by the web client.
+
+## Open the web client from the desktop app
+
+If the server runs the Orca desktop app:
+
+1. Open **Settings → Remote Orca Servers** on the server computer.
+1. Under **This computer**, click **Share** beside **Share this computer** (or **Manage** if links already exist).
+1. Under **Who will open the link**, choose **Another device**.
+1. Select an **Address** that the browser device can reach, such as the server's Tailscale IP (`100.x.y.z`).
+1. Click **Create link**.
+1. Copy **Browser link** and open it in your browser.
+
+The browser opens `http(s)://<host>:<port>/web-index.html#pairing=...`, clears the `#pairing=...` fragment from the address bar immediately, saves the connection, and loads the workspace UI.
+
+<Callout title="Why pairing stays in the URL fragment">
+  The pairing credential lives in the `#pairing=...` URL fragment rather than a query parameter so
+  browsers do not send it to proxy access logs or in `Referer` headers. Still treat **Browser link**
+  like a password and share it only with the client you intend to pair.
+</Callout>
+
+You can also open `http(s)://<host>:<port>/` directly in a browser and paste the server's **Access link** into the connection form.
+
+## Open the web client from `orca serve` or `orca pair`
+
+When you start a server from the terminal (use `orca-ide` on Linux), pass a client-reachable `--pairing-address`:
+
+```bash
+orca serve --pairing-address 100.64.1.20
+# Linux
+orca-ide serve --pairing-address 100.64.1.20
+```
+
+When the bundled web client is present, `orca serve` prints a `Web client URL:` line alongside the runtime pairing URL. Open that URL in a browser that can reach `<pairing-address>`.
+
+To generate a new browser link without restarting a running desktop app or `orca serve` service, run `orca pair` on the server as the user running Orca:
+
+```bash
+orca pair --address 100.64.1.20
+# Linux
+orca-ide pair --address 100.64.1.20
+```
+
+The command prints the runtime access link followed by `Or open it in a browser:` and the browser URL.
+
+The runtime server serves the web client on the same port as its WebSocket RPC endpoint. Requests to `/`, `/index.html`, and `/web-index.html` all return the web client entry page.
+
+## Reverse proxies and HTTPS
+
+You can place a TLS-terminating reverse proxy (such as Tailscale Serve, Caddy, or nginx) in front of `orca serve` and bind Orca locally:
+
+```bash
+orca-ide serve --bind 127.0.0.1 --port 6768 --pairing-address https://orca.example.com/team-box
+```
+
+- **Scheme normalization.** Passing an `https://` or `wss://` URL to `--pairing-address` (or `orca pair --address`) normalizes the WebSocket endpoint to `wss://` and generates an `https://` **Browser link**. Passing `http://` or `ws://` generates an `http://` link and a `ws://` endpoint.
+- **Path prefixes.** The static web client handler strips a reverse-proxy path prefix before serving `/web-index.html` and its asset subtrees (`/assets/`, `/cmaps/`, `/standard_fonts/`, and `/wasm/`). Configure your proxy to forward both HTTP requests and WebSocket upgrades on the same prefix.
+- **No mixed content.** A web client loaded over `https://` cannot connect to a plain `ws://` server. Ensure the `--pairing-address` scheme matches how the browser loads the page.
+
+### Why HTTPS matters
+
+A browser loads and pairs over plain `http://` on a LAN or Tailscale IP, but browsers treat non-`localhost` HTTP origins as non-secure contexts (`window.isSecureContext === false`). Using HTTPS (or `localhost` through an SSH tunnel) changes three things:
+
+- **Device-bound sign-in keys.** In a secure context on a browser that supports WebCrypto Ed25519 and IndexedDB, the web client creates a non-extractable Ed25519 device key instead of keeping a reusable pairing code in `localStorage`. On a plain HTTP origin, the browser cannot create WebCrypto keys and keeps the pairing code in `localStorage` so reloads and bookmarks still work. In a secure context whose browser lacks Ed25519 support, the pairing lasts only while the tab stays open.
+- **Clipboard APIs.** Writing or reading clipboard images and full async clipboard access require a secure context. Text copy falls back when the async clipboard API is unavailable, but image clipboard operations fail on non-secure origins.
+- **Microphone access for dictation.** Browsers restrict microphone capture to secure contexts (`https://` or `localhost`).
+
+## What works in the web client
+
+Files, git operations, terminals, and agents run on the paired server. Capabilities that depend on the Electron shell, native OS dialogs, local processes, or binding ports on the client machine stay desktop-only.
+
+The table below summarizes current support in the paired web client:
+
+| Capability                                                          | Web client                                    | Details                                                                                                                                                                                                        |
+| ------------------------------------------------------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Workspaces, editor, Git, GitHub, GitLab, Linear, and Jira           | Supported                                     | Runs on the paired server. Downloading remote files or folders (native save dialog), uploading local files from the explorer, and AI commit/PR/Jira text generation helpers are desktop-only.                  |
+| Terminals and agent sessions                                        | Supported                                     | Runs on the paired server. Local desktop PTYs (**PTYs** view) and forwarding the server's `localhost` ports to the browser machine are unavailable; open server loopback links in Orca's browser pane instead. |
+| Browser panes                                                       | Supported when the host streams browser pages | Managed browser tabs stream from the server. Local browser pages, browser extensions, DevTools, cookie/data import, grab mode, profile vault, and mobile emulators are desktop-only.                           |
+| Dictation                                                           | Supported when the host supports it           | Audio streams to the paired server. Requires a secure context (`https://` or `localhost`) for microphone access.                                                                                               |
+| Notifications                                                       | Not supported                                 | Browser notification delivery is not implemented in the web client yet.                                                                                                                                        |
+| Plugins                                                             | Not supported                                 | Plugins run only in the desktop app.                                                                                                                                                                           |
+| Provider accounts, Orca Cloud sign-in, SSH targets, and app updates | Not supported                                 | Add or edit provider accounts and API keys, sign in to Orca Cloud, manage SSH targets, and update Orca from the desktop app or server CLI (`orca account`, `orca auth login`).                                 |
+| Multiple paired servers                                             | One server at a time                          | The web client stores one active server per browser origin. Opening a browser link for a different server prompts before replacing the saved server.                                                           |
+
+## Access and revoking a browser
+
+Each paired browser appears as its own paired device on the server.
+
+- On a desktop server, open **Settings → Remote Orca Servers → Share this computer** and click **Revoke** beside the entry under **Active links**.
+- On a headless server (or over SSH as the user running Orca), list and revoke devices with the CLI:
+
+```bash
+orca pair devices --environment local
+orca pair revoke <id> --environment local
+```
+
+Revoking a device disconnects active browser tabs immediately.
+
+## Troubleshooting
+
+### `This HTTPS page cannot connect to a plain ws:// Orca server`
+
+The browser loaded the web client over `https://`, while the pairing link points to `ws://`. Restart `orca serve` (or re-run `orca pair`) with an `https://` or `wss://` `--pairing-address` backed by a TLS reverse proxy that forwards WebSocket upgrades, or open the web client over `http://` when on a private network without TLS.
+
+### Mobile QR code or link is rejected
+
+The web client rejects links generated with `--mobile-pairing` or `orca pair --mobile`. Generate a full runtime link from **Settings → Remote Orca Servers → Share this computer → Create link** or by running `orca pair --address <host>` without `--mobile`.
+
+### Browser link is unavailable
+
+**Browser link** appears only when the server has the bundled web client directory (`web-index.html` and its file manifest). A Linux server-only tarball does not ship those files. Install the full desktop package on the server to use the built-in web client, or pass `--web-client-root <dir>` to `orcad` if you host a matching web client directory yourself.
+
+### Clicking a `localhost` port link cannot forward the port
+
+A browser tab cannot open a local listening port on your computer to forward traffic from the remote server. Open the link inside a server-backed Orca browser pane, or forward the port manually over SSH (for example, `ssh -L 8000:127.0.0.1:8000 <server>`).
+
+## Related
+
+- [Remote Orca Servers](/docs/remote-servers)
+- [Ways to run Orca](/docs/ways-to-run)
+- [Mobile](/docs/mobile)
+- [Orca CLI reference](/docs/cli/reference)
