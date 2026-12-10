@@ -41,23 +41,7 @@ const isLocalLivePty = (pty?: RuntimePtyWorktreeRecord): pty is RuntimePtyWorktr
   Boolean(pty?.connected && pty.connectionId === null && !pty.isWsl && !pty.wslDistro)
 
 function isCodexResumePausedGoalPickerVisible(lines: readonly string[] | null): boolean {
-  if (!lines) {
-    return false
-  }
-  let hasTitle = false
-  let hasLeavePaused = false
-  for (const line of lines) {
-    if (line.includes('Resume paused goal?')) {
-      hasTitle = true
-    }
-    if (line.includes('Leave paused')) {
-      hasLeavePaused = true
-    }
-    if (hasTitle && hasLeavePaused) {
-      return true
-    }
-  }
-  return false
+  return Boolean(lines?.some((line) => line.includes('Resume paused goal?')))
 }
 
 export function createCodexAutomaticTerminalAdapter(
