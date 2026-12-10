@@ -37,7 +37,9 @@ export const TERMINAL_SETTINGS_STORAGE_KEYS = [
   'orca:terminal-input-history',
   /** Predictive local echo mode and style, so an open terminal follows Settings. */
   'orca:terminalPredictiveEchoMode',
-  'orca:terminalPredictiveEchoStyle'
+  'orca:terminalPredictiveEchoStyle',
+  /** Per-page browser view mode choices from other pages, so mounted pages merge current choices. */
+  'orca:browserViewModes'
 ] as const
 
 export const PAGE_STORAGE_EXACT_KEYS = [

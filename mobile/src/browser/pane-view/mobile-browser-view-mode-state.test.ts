@@ -142,7 +142,7 @@ describe('mobile browser view mode defaults and persistence', () => {
     ).toBe('web')
   })
 
-  it('preserves stored choices after a failed startup read and merges out-of-band saves from other pages', async () => {
+  it('preserves stored choices after a failed startup read', async () => {
     await AsyncStorage.setItem(
       BROWSER_VIEW_MODES_STORAGE_KEY,
       JSON.stringify([['wt-1:page-existing', 'mobile']])
@@ -159,25 +159,14 @@ describe('mobile browser view mode defaults and persistence', () => {
       parseStoredMobileBrowserViewModes(await AsyncStorage.getItem(BROWSER_VIEW_MODES_STORAGE_KEY))
     ).toEqual([['wt-1:page-existing', 'mobile']])
 
-    // Another WebView page saves page-b out of band, then this page saves page-c: all entries survive.
-    await AsyncStorage.setItem(
-      BROWSER_VIEW_MODES_STORAGE_KEY,
-      JSON.stringify([
-        ['wt-1:page-existing', 'mobile'],
-        ['wt-1:page-b', 'mobile']
-      ])
-    )
+    // Once storage recovers, the next save merges the pending choice with existing entries.
     await saveMobileBrowserViewMode('wt-1', 'page-c', 'web')
-    const persisted = parseStoredMobileBrowserViewModes(
-      await AsyncStorage.getItem(BROWSER_VIEW_MODES_STORAGE_KEY)
-    )
-    expect(persisted).toEqual(
-      expect.arrayContaining([
-        ['wt-1:page-existing', 'mobile'],
-        ['wt-1:page-b', 'mobile'],
-        ['wt-1:page-a', 'mobile'],
-        ['wt-1:page-c', 'web']
-      ])
-    )
+    expect(
+      parseStoredMobileBrowserViewModes(await AsyncStorage.getItem(BROWSER_VIEW_MODES_STORAGE_KEY))
+    ).toEqual([
+      ['wt-1:page-existing', 'mobile'],
+      ['wt-1:page-a', 'mobile'],
+      ['wt-1:page-c', 'web']
+    ])
   })
 })
