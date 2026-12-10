@@ -45,6 +45,7 @@ import {
 } from './panel/use-mobile-source-control-pr-tab'
 import { openExternalLink as openMobilePrUrl } from '../platform/external-links/external-link'
 import { useThemedStyles } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
 export type MobileSourceControlPanelProps = {
   hostId: string
@@ -69,6 +70,7 @@ export function MobileSourceControlPanel({
   const styles = useThemedStyles(stylesSheet)
   const hubStyles = useThemedStyles(hubStylesSheet)
   const t = useMobileTranslation()
+  const colorScheme = useMobileColorScheme()
   const {
     screens: hubScreens,
     activeTab,
@@ -239,8 +241,13 @@ export function MobileSourceControlPanel({
       : null
   const prWebNumber =
     prController.prSidebarState.kind === 'ready' ? prController.prSidebarState.data.pr.number : null
+  // The PR tab is a grouped page: grey under its white groups in light, as Settings and Tasks are.
+  const prGrouped = activeTab === 'pr'
+  // On light grey the switch takes a sheet's white track; dark's grouped page is the screen's own black.
+  const switchOnGrey = prGrouped && colorScheme === 'light'
   const header = (
     <MobileSourceControlHeader
+      grouped={prGrouped}
       embedded={embedded}
       worktreeLabel={worktreeLabel}
       ioBusy={ioBusy}
@@ -269,7 +276,8 @@ export function MobileSourceControlPanel({
           onSelect={selectTab}
           fill
           tabs
-          style={hubStyles.segments}
+          onSheet={switchOnGrey}
+          style={[hubStyles.segments, switchOnGrey && hubStyles.segmentsOnGrey]}
         />
       }
     />
@@ -297,12 +305,13 @@ export function MobileSourceControlPanel({
   // Unmount inactive PR content to release Mermaid WebViews and avoid comment rerenders per keystroke.
   const showPrBody = ready && activeTab === 'pr'
 
+  const groupedPage = prGrouped && hubStyles.pageGrouped
   const hub = (
-    <View style={styles.container}>
+    <View style={[styles.container, groupedPage]}>
       {embedded ? (
-        <View style={styles.header}>{header}</View>
+        <View style={[styles.header, groupedPage]}>{header}</View>
       ) : (
-        <SafeAreaView style={styles.header} edges={['top']}>
+        <SafeAreaView style={[styles.header, groupedPage]} edges={['top']}>
           {header}
         </SafeAreaView>
       )}
@@ -312,6 +321,7 @@ export function MobileSourceControlPanel({
           <MobileSourceControlContent
             state={state}
             stageAllInBar={nextStep.view.kind === 'composer' && primaryAction.kind === 'stage'}
+            visible={activeTab === 'changes'}
             bottomInset={barInset}
             onOpenCommits={openCommitsScreen}
           />
@@ -328,6 +338,7 @@ export function MobileSourceControlPanel({
             bottomInset={barInset}
             onOpenChanges={() => selectTab('changes')}
             branchCompare={branchCompare}
+            grouped
           />
         </View>
       ) : activeTab === 'pr' ? (
@@ -344,6 +355,7 @@ export function MobileSourceControlPanel({
           primaryAction={primaryAction}
           keyboardLift={state.keyboardLift}
           bottomInset={insets.bottom}
+          onGroupedPage={activeTab === 'pr'}
           onHeightChange={setBarHeight}
         />
       ) : null}

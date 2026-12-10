@@ -9,7 +9,11 @@ import {
   parseWorkspaceKey,
   worktreeWorkspaceKey
 } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+import {
+  getRepoIdFromWorktreeId,
+  repoCatalogCoversWorktree
+} from '../../../../../../shared/worktree/id'
+import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import { findWslMovedProjectForWorkspace } from '../../../repos/wsl-moved-projects'
 import {
   selectDetectedWorktreesByRepo,
@@ -19,6 +23,7 @@ import { worktreeListingRefusal } from './detected-worktree-refresh-admission'
 import { worktreeCatalogVersionKey } from './worktree-catalog-version-state'
 import type { WorktreeRefreshResult } from './worktree-refresh-result'
 import type { WorktreeSliceGet, WorktreeSliceSet } from './worktree-slice-types'
+import { ownWorkspaceKeys } from '@/lib/workspace/ownership/own-workspace-entries'
 
 // Why skip, not abort like the runtime-owner guard: every repo is listed by now, so no listing will ever cover this owner; keep only its rows.
 function hasUncoveredContestedOwner(
@@ -110,6 +115,7 @@ export function purgeHydratedWorktrees(
       validIds.add(worktree.id)
     }
   }
+  const folderReposById = Map.groupBy(state.repos.filter(isFolderRepo), (repo) => repo.id)
   const staleIds = new Set<string>()
   const addStaleCandidate = (key: string): void => {
     if (validIds.has(key)) {
@@ -121,8 +127,18 @@ export function purgeHydratedWorktrees(
       return
     }
     const worktreeId = scope?.type === 'worktree' ? scope.worktreeId : key
+    const sessionHost = state.restoredRuntimeHostIdByWorkspaceSessionKey?.[key]
+    // Worktrees at other paths can be hidden by a kind change while their saved sessions still exist.
+    const outsideFolderCatalog = folderReposById
+      .get(getRepoIdFromWorktreeId(worktreeId))
+      ?.some(
+        (repo) =>
+          (!sessionHost || getRepoExecutionHostId(repo) === sessionHost) &&
+          !repoCatalogCoversWorktree(repo, worktreeId)
+      )
     if (
       validIds.has(worktreeId) ||
+      outsideFolderCatalog ||
       // Why: a WSL-moved project may keep its chats under the `worktree:` alias.
       validIds.has(worktreeWorkspaceKey(worktreeId)) ||
       hasUncoveredContestedOwner(state.contestedPrimaryHostBySessionKey, worktreeId, coveredOwners)
@@ -151,7 +167,8 @@ export function purgeHydratedWorktrees(
     if (!map) {
       continue
     }
-    for (const id of Object.keys(map)) {
+    // A viewed teammate's workspace is theirs; this window never purges it.
+    for (const id of ownWorkspaceKeys(map)) {
       addStaleCandidate(id)
     }
   }

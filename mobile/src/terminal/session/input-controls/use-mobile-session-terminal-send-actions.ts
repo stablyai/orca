@@ -19,8 +19,6 @@ import { normalizeTerminalTextInput } from '../../live-input/terminal-text-input
 import { encodeTerminalKeyForModes } from '../../key-input/terminal-key-mode-encoding'
 import { useTerminalTextFieldSubmitBinding } from '../../live-input/use-terminal-text-field-submit-binding'
 import { useAgentSendKeyboardDismissal } from './use-agent-send-keyboard-dismissal'
-import type { MobileSessionTab } from '../../../session/tabs/mobile-session-tabs'
-import { useMobileSessionTabActionSheetOpener } from '../../../session/tabs/use-mobile-session-tab-action-targets'
 import type { MobileSessionTerminalWebviewModel } from '../use-mobile-session-terminal-webview'
 import type { TerminalLiveInputSender } from '../../live-input/terminal-live-input-sender'
 import { useOptionalHostProtocolGates } from '../../../components/host-connection/host-protocol-gates-context'
@@ -33,11 +31,6 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
     terminalRefs,
     activeHandle,
     activeSessionTab,
-    setActionTarget,
-    setMarkdownActionTarget,
-    setFileActionTarget,
-    setBrowserActionTarget,
-    setAgentSessionActionTarget,
     deviceTokenRef,
     clientRef,
     connStateRef,
@@ -203,17 +196,8 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
     sessionTabActionSheetKeyboardHideSubRef.current = null
   }, [])
 
-  const openSessionTabActionSheet = useMobileSessionTabActionSheetOpener({
-    activeHandleRef,
-    setActionTarget,
-    setMarkdownActionTarget,
-    setFileActionTarget,
-    setBrowserActionTarget,
-    setAgentSessionActionTarget
-  })
-
-  const openSessionTabActionSheetAfterKeyboardDismiss = useCallback(
-    (tab: MobileSessionTab) => {
+  const openAfterKeyboardDismiss = useCallback(
+    (open: () => void) => {
       // Wait for keyboard dismissal before opening the sheet or queued refocus can race under it.
       sessionTabActionSheetRequestSeqRef.current += 1
       const requestSeq = sessionTabActionSheetRequestSeqRef.current
@@ -225,7 +209,7 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
         }
         didOpen = true
         clearSessionTabActionSheetKeyboardListener()
-        openSessionTabActionSheet(tab)
+        open()
       }
 
       clearTerminalLiveInputFocusTimer(liveInputFocusTimerRef)
@@ -245,15 +229,14 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
       Keyboard.dismiss()
       scheduleDelayedAction(openAfterDismiss, TERMINAL_KEYBOARD_DISMISS_ACTION_SHEET_FALLBACK_MS)
     },
-    [clearSessionTabActionSheetKeyboardListener, openSessionTabActionSheet, scheduleDelayedAction]
+    [clearSessionTabActionSheetKeyboardListener, scheduleDelayedAction]
   )
 
   return {
     handleAccessoryKey,
     sendLiveTerminalInput,
     clearSessionTabActionSheetKeyboardListener,
-    openSessionTabActionSheet,
-    openSessionTabActionSheetAfterKeyboardDismiss,
+    openAfterKeyboardDismiss,
     dismissSoftwareKeyboard,
     dismissKeyboardAfterAgentSend,
     bindLiveInputField,

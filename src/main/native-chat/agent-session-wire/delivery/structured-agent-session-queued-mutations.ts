@@ -1,6 +1,7 @@
 // Commit action receipts with effects so lost replies replay without ledger admission.
 // Published cards own rendered text; mutation answers carry none.
 
+import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { isSystemMailWithdrawalCaller } from '../../agent-session-journal/writing/mail-withdrawal-receipts'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -25,10 +26,8 @@ import {
   type MutationPlan
 } from '../operations/structured-agent-session-mutation-plans'
 import type { CommandReceiptResult } from '../../agent-session-journal/writing/command-receipt-schema'
-import {
-  canSteerStructuredQueuedMessage,
-  structuredQueueHold
-} from './structured-agent-session-queued-gate'
+import { structuredQueueHold } from './structured-agent-session-queued-gate'
+import * as queuedPick from './structured-agent-session-queued-send-pick'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
 import { resumeStructuredQueue } from './structured-agent-session-queued-pause'
@@ -142,35 +141,34 @@ export function sendQueuedStructuredAgentMessage(
       if (row.body.command && work.working()) {
         return invalid("A command can't be sent while the agent is working.")
       }
-      // Work that can't take input yet (starting, stopping, a different Codex choice) gets the card
-      // as a steer: the queue hands it over once it can, or as the next message after this turn.
+      const picksOtherAgent = queuedPick.queuedCardPicksOtherAgent(context, record, row)
+      const pickRefusal = picksOtherAgent
+        ? queuedPick.queuedSendPickRefusal(caller, record, row, work)
+        : null
+      if (pickRefusal) {
+        return invalid(pickRefusal)
+      }
       if (
-        (work.activeTurnId() !== null || work.queueState().owedEnteredSubmissions.length > 0) &&
-        !canSteerStructuredQueuedMessage(
-          {
-            record,
-            work,
-            child: context.sessions.get(ctx.sessionId)?.child,
-            stopping: await context.readStopping(ctx.sessionId),
-            adapter: context.deps.adapter
-          },
-          row
-        )
+        await queuedPick.queuedSendWaits(context, ctx.sessionId, record, work, row, picksOtherAgent)
       ) {
-        const card = (await ctx.journal.queuedMessages.steerWhenReady(messageId)) ?? row
+        const card =
+          (await ctx.journal.queuedMessages.steerWhenReady(messageId, picksOtherAgent)) ?? row
         return { ok: true, value: { clientMessageId: operationId, queued: queuedReceipt(card) } }
       }
       const submissionId = operationId
+      const released =
+        context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
       try {
         const owed = admitQueuedMessage(context.deps, ctx.sessionId, messageId, row.body)
+        const effectiveOptions = queuedPick.queuedSendOptions(context, record, row, picksOtherAgent)
         await ctx.journal.appendSubmission(
           {
             clientMessageId: submissionId,
-            // Personal handoffs return as cards on close/restart.
             origin: 'client',
             payloadFingerprint: row.fingerprint,
             body: row.body,
-            ...(row.options ? { options: row.options } : {}),
+            ...(effectiveOptions ? { options: effectiveOptions } : {}),
+            ...(released && row.targetSelection ? { targetSelection: row.targetSelection } : {}),
             fence: ctx.fence,
             handoverRecorded: true
           },

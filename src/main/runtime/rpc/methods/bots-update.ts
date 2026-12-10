@@ -1,0 +1,110 @@
+// `bots.update`: the owner-only fields refused to anyone else, then the update and what follows it.
+import type { BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
+import { ownerOnly } from './bots-caller-gates'
+import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
+import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
+import { releaseHeldBotMail } from '../../../bots/bot-paused-mail'
+import type { RpcContext } from '../core'
+import { relinkBotSkills } from '../../../bots/bot-skill-projects'
+import {
+  getBotProjectDisabledSkills,
+  mergeBotEffectiveSkillRepoIds
+} from '../../../bots/bot-project-runtime-env'
+import { linkBotOwnSkills } from '../../../bots/bot-own-skills'
+import { botHomeFolder } from '../../../bots/bot-home'
+import { advanceBotToolsEpoch } from '../../../bots/bot-tools-revision'
+import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
+import { syncBotLaunchOptions } from '../../../bots/bot-launch-sync'
+import { normalizeBotProjectUpdate } from '../../../../shared/bots/bot-project-context'
+import { sameBotAgentSetup } from '../../../../shared/bots/bot-agent-setup'
+import type { Bot } from '../../../../shared/bot-types'
+import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
+import { telegramConnectorOn } from '../../../telegram/telegram-switch'
+
+export async function updateBot(params: BotUpdateParams, context: RpcContext) {
+  if (params.updates.slackMirror !== undefined) {
+    ownerOnly(context, 'Only the owner can change what posts to Slack')
+  }
+  if (params.updates.telegramMirror !== undefined) {
+    ownerOnly(context, 'Only the owner can change what posts to Telegram')
+  }
+  const u = params.updates
+  if ((u.telegramBots !== undefined || u.telegramMirror !== undefined) && !telegramConnectorOn()) {
+    throw new Error(BOT_TELEGRAM_OFF)
+  }
+  if (
+    u.members !== undefined ||
+    u.addMembers !== undefined ||
+    u.permissionMode !== undefined ||
+    u.projectId !== undefined ||
+    u.projectSecretGrants !== undefined
+  ) {
+    ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
+  }
+  let projectChanged = false
+  const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
+  const bot = await context.runtime.bots.update(params.botId, (current) => {
+    prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
+    const normalized = normalizeBotProjectUpdate(current.projectId, params.updates)
+    projectChanged =
+      params.updates.projectId !== undefined && current.projectId !== normalized.projectId
+    return normalized
+  })
+  const launchChanged =
+    params.updates.launch !== undefined &&
+    prior.setup !== null &&
+    (prior.setup.agent === bot.agent
+      ? !sameBotAgentSetup(prior.setup, {
+          agent: bot.agent,
+          ...(bot.launch ? { launch: bot.launch } : {})
+        })
+      : bot.launch !== undefined)
+  if (launchChanged && prior.setup) {
+    await syncBotLaunchOptions(context.runtime, bot.id, bot.agent, prior.setup)
+  }
+  if (params.updates.skillProjects !== undefined || params.updates.projectId !== undefined) {
+    // Replies after the links and caches change, so a `/` menu opened next lists them.
+    const repos = context.runtime.listRepos()
+    const projectStore = {
+      getRepo: (repoId: string) => repos.find((entry) => entry.id === repoId),
+      getProjects: () => context.runtime.listProjects(),
+      getProjectHostSetups: () => context.runtime.listVisibleProjectHostSetups()
+    }
+    const effectiveSkillProjects = mergeBotEffectiveSkillRepoIds(bot, projectStore)
+    const disabledSkills = getBotProjectDisabledSkills(bot, projectStore)
+    await relinkBotSkills({ ...bot, skillProjects: effectiveSkillProjects }, repos, disabledSkills)
+  }
+  if (projectChanged) {
+    // Drop live host MCP reach immediately and relaunch running chats on next turn with the new project.
+    const home = botHomeFolder(bot)
+    advanceBotToolsEpoch(home)
+    await botToolRelay.revokeHostMcp(bot.id, home)
+    context.runtime.notifyMcpServersChanged()
+  }
+  if (params.updates.agent !== undefined) {
+    void linkBotOwnSkills(botHomeFolder(bot), { agent: bot.agent }).catch(() => {})
+  }
+  if (params.updates.paused === true) {
+    await dropUnreadBotRequests(context.runtime, bot.id, 'paused')
+  } else if (params.updates.paused === false && !bot.paused) {
+    // Every resume, not only a seen transition: a pause still being saved reads as unpaused here.
+    releaseHeldBotMail(context.runtime, bot)
+  }
+  const { removeMember, removeMembers = [], addMembers = [] } = params.updates
+  // Who can ask decides who may make this host run commands, so the device that changed it is kept on record.
+  const removed = [...(removeMember ? [removeMember] : []), ...removeMembers]
+  const changes = [
+    ...removed.map((key) => ({ change: 'removed', key })),
+    ...addMembers.map((member) => ({ change: 'added', key: member }))
+  ]
+  for (const { change, key } of changes) {
+    console.info(`[bots] person ${change} ${change === 'added' ? 'to' : 'from'} Who can ask`, {
+      botId: params.botId,
+      source: key.source ?? 'slack',
+      memberId: key.id,
+      deviceId: context.pairedDeviceId ?? null
+    })
+  }
+  // A teammate's copy, as their list has it: never the share list, and their own Home.
+  return { bot: botShareScopedView(context)?.['bots.list']([bot])[0] ?? bot }
+}

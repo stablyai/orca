@@ -17,8 +17,11 @@ import { createWorktreePurgeOmitters } from './worktree-purge-omitters'
 import { omitSleepingAgentSessionsForWorktrees } from './sleeping-agent-session-omission'
 import {
   cancelStructuredLaunchesForWorktrees,
+  releasePurgedChatSendEchoes,
   retirePurgedTabLaunches
 } from './purged-structured-launch-retirement'
+import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatTabsShowingConversation } from '@/components/native-chat/session/status/structured-agent-session-tabs'
 import { buildWorktreePurgeSurfacePatch } from './worktree-purge-surface-patch'
 import { noticeRemovedUnsavedFiles } from './removed-workspace-unsaved-files'
 
@@ -73,8 +76,20 @@ export function buildHostTwinPurgeState(
       ? [file.markdownPreviewSourceFileId]
       : []
   )
+  const chatPaneKeys = new Set(
+    [...removed.conversationIds].map((sessionId) => chatPaneKey(sessionId))
+  )
+  for (const paneKey of chatPaneKeys) {
+    for (const tab of chatTabsShowingConversation(s.unifiedTabsByWorktree, paneKey)) {
+      if (!removed.otherTabIds.has(tab.id)) {
+        chatPaneKeys.delete(paneKey)
+        break
+      }
+    }
+  }
   const doomed = collectSurfacePurgeDoomedIds(s, {
-    tabs: terminalTabs,
+    tabs: [...terminalTabs, ...[...removed.otherTabIds].map((id) => ({ id, ptyId: null }))],
+    chatPaneKeys,
     browserWorkspaceIds: removed.browserTabIds,
     fileIds: [...removed.fileIds, ...previewSourceIds]
   })
@@ -119,13 +134,14 @@ export function buildHostTwinPurgeState(
   // Why only then: re-deriving an untouched selection could switch the visible surface.
   const selectionRemoved =
     active !== null &&
-    ((s.activeTabId != null && removed.terminalTabIds.has(s.activeTabId)) ||
+    ((s.activeTabId != null &&
+      (removed.terminalTabIds.has(s.activeTabId) || removed.otherTabIds.has(s.activeTabId))) ||
       (s.activeFileId != null && removed.fileIds.has(s.activeFileId)) ||
       (s.activeBrowserTabId != null && removed.browserTabIds.has(s.activeBrowserTabId)) ||
       (layout.groupsByWorktree[active] ?? []).some(
         (group, index) => group.activeTabId !== s.groupsByWorktree[active]?.[index]?.activeTabId
       ))
-  return {
+  const patch: Partial<AppState> = {
     editorBufferKeepRequest,
     ...layout,
     // Why: a group may now show a surviving tab of another kind, so selection is derived again.
@@ -141,4 +157,6 @@ export function buildHostTwinPurgeState(
     ),
     ...twinSelectionPatch(s, twinHostIds, hostId)
   }
+  releasePurgedChatSendEchoes(s.unifiedTabsByWorktree, patch.unifiedTabsByWorktree, twinIds)
+  return patch
 }

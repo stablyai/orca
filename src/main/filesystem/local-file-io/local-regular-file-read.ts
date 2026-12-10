@@ -1,5 +1,6 @@
 import { constants, type Stats } from 'node:fs'
 import { open, type FileHandle } from 'node:fs/promises'
+import { openWithoutArchiveLock } from '../asar-transparent-fs'
 import { isENOENT } from './filesystem-path-containment'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import {
@@ -26,8 +27,9 @@ export function fileTooLargeError(size: number, limit: number): Error {
 export async function openLocalRegularFile(
   filePath: string
 ): Promise<{ handle: FileHandle; stats: Stats }> {
-  // A UNC drive-mount file opens only through its drive path.
-  const handle = await open(windowsFsPath(filePath), LOCAL_READ_OPEN_FLAGS)
+  // A UNC drive-mount file opens only through its drive path. Reading a *.asar must not pin it
+  // open on Windows, or deleting it fails with EBUSY until Orca exits.
+  const handle = await openWithoutArchiveLock(windowsFsPath(filePath), LOCAL_READ_OPEN_FLAGS)
   try {
     const stats = await handle.stat()
     if (!stats.isFile()) {

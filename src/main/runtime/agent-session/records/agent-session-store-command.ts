@@ -47,6 +47,10 @@ import {
   type AgentSessionChatForget,
   type AgentSessionIdleForget
 } from './agent-session-record-forget'
+import {
+  replaceAtRestAgentSessionOptionsBatch,
+  type AtRestAgentSessionOptionsReplacement
+} from './agent-session-record-options'
 import type { AgentSessionStoreState } from './agent-session-store-state'
 
 export type AgentSessionStoreCommand =
@@ -59,6 +63,7 @@ export type AgentSessionStoreCommand =
     }
   | { kind: 'failed-acquisition'; args: AgentSessionFailedAcquisitionSettlement; attached: boolean }
   | { kind: 'renew'; renewals: readonly AgentSessionLeaseRenewal[]; leaseTtlMs: number }
+  | { kind: 'replace-options-batch'; replacements: readonly AtRestAgentSessionOptionsReplacement[] }
   | { kind: 'restart'; probes: ReadonlyMap<string, AgentSessionRestartProbe>; now: number }
   | { kind: 'admit' | 'global-admit' | 'admit-launch'; args: AgentSessionOperationAdmission }
   | { kind: 'admit-mutation'; args: AgentSessionMutationOperationAdmission }
@@ -74,10 +79,16 @@ export type AgentSessionStoreCommand =
       legacyTabIds: readonly string[]
       /** Hide the tab but keep the chat open. */
       background?: true
+      now?: number
     }
   | { kind: 'tabs-background-backfill'; sessionIds: readonly string[] }
   | { kind: 'permission-backfill'; fullAccess: ReadonlyMap<string, boolean> }
-  | ({ kind: 'forget-idle'; legacyTabIds: readonly string[] } & AgentSessionIdleForget)
+  | ({
+      kind: 'forget-idle'
+      legacyTabIds: readonly string[]
+      /** Holds no tab and isn't open in the background: the writer then never loads the tab index. */
+      tabless?: boolean
+    } & AgentSessionIdleForget)
   | ({ kind: 'forget-chat'; legacyTabIds: readonly string[] } & AgentSessionChatForget)
 
 export type AgentSessionStoreCommandResult<C extends AgentSessionStoreCommand> = C extends {
@@ -100,7 +111,7 @@ export type AgentSessionStoreCommandResult<C extends AgentSessionStoreCommand> =
                 ? AgentSessionOperationClaim
                 : C extends { kind: 'tab-visibility' }
                   ? string | null
-                  : C extends { kind: 'tabs-background-backfill' }
+                  : C extends { kind: 'tabs-background-backfill' | 'replace-options-batch' }
                     ? string[]
                     : C extends { kind: 'forget-idle' | 'forget-chat' }
                       ? boolean
@@ -131,6 +142,8 @@ export function agentSessionStoreCommandSelection(command: AgentSessionStoreComm
       return { recordIds: [command.args.sessionId], operation: command.args }
     case 'renew':
       return { recordIds: command.renewals.map((renewal) => renewal.sessionId) }
+    case 'replace-options-batch':
+      return { recordIds: command.replacements.map((entry) => entry.sessionId) }
     case 'restart':
       return { recordIds: [...command.probes.keys()], pruneAt: command.now }
     case 'admit':
@@ -168,7 +181,11 @@ export function agentSessionStoreCommandSelection(command: AgentSessionStoreComm
     case 'permission-backfill':
       return { recordIds: [], missingPermission: true }
     case 'forget-idle':
-      return { recordIds: [command.sessionId], legacyRecordIds: command.legacyTabIds, tabs: true }
+      return {
+        recordIds: [command.sessionId],
+        legacyRecordIds: command.tabless === true ? [] : command.legacyTabIds,
+        tabs: command.tabless !== true
+      }
     case 'forget-chat':
       return {
         recordIds: [...command.sessionIds],
@@ -205,6 +222,8 @@ export function applyAgentSessionStoreCommand(
         : settleFailedAgentSessionAcquisition(state, command.args)
     case 'renew':
       return renewAgentSessionLeases(state, command.renewals, command.leaseTtlMs)
+    case 'replace-options-batch':
+      return replaceAtRestAgentSessionOptionsBatch(state.records, command.replacements)
     case 'restart':
       return applyAgentSessionRestartProbes(state, command.probes, command.now)
     case 'admit':
@@ -238,6 +257,14 @@ export function applyAgentSessionStoreCommand(
         command.legacyTabIds,
         command.background === true
       )
+      // Every reopen as a tab is recorded, even seconds after the last: finished-task close keeps a
+      // chat reopened after its newest item closed, and quiet-chat close restarts from it.
+      if (command.visible && retired === null && command.now !== undefined) {
+        const record = state.records.get(command.sessionId)
+        if (record) {
+          state.records.set(command.sessionId, { ...record, reopenedAt: command.now })
+        }
+      }
       return command.visible ? (state.sessionTabs?.tabIdFor(command.sessionId) ?? null) : retired
     }
     case 'tabs-background-backfill':

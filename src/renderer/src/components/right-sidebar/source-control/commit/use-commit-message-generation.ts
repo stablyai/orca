@@ -146,6 +146,7 @@ export function useSourceControlCommitMessageGeneration({
                 // Route generation through workspace ownership rather than focused runtime.
                 target: activeRepoTarget,
                 prefs: useAppStore.getState().settings,
+                repo: activeRepo,
                 worktreeId: activeWorktreeId,
                 worktreePath,
                 connectionId
@@ -189,9 +190,9 @@ export function useSourceControlCommitMessageGeneration({
             if (succeeded) {
               setCommitMessageGenerationRecord(activeCommitMessageGenerationKey, succeeded)
             }
-            // Preserve typed edits and drop cancelled runs even if the host succeeds; their message may describe obsolete changes.
+            // Preserve typed (non-whitespace) edits and drop cancelled runs even if the host succeeds; their message may describe obsolete changes.
             updateCommitDraft((current) =>
-              !succeeded || current.length > 0 ? current : result.message
+              !succeeded || current.trim().length > 0 ? current : result.message
             )
             useAppStore.getState().recordFeatureInteraction('ai-commit-generation')
             operationStore.setState({ generateError: null })
@@ -214,6 +215,7 @@ export function useSourceControlCommitMessageGeneration({
     [
       scope,
       activeCommitMessageGenerationKey,
+      activeRepo,
       activeRepoTarget,
       activeWorktreeId,
       allocateCommitMessageGenerationRequestId,
@@ -287,7 +289,7 @@ export function useSourceControlCommitMessageGeneration({
       return
     }
     updateCommitDraft((current) =>
-      current.length > 0 ? current : (activeCommitMessageGenerationRecord.message ?? '')
+      current.trim().length > 0 ? current : (activeCommitMessageGenerationRecord.message ?? '')
     )
     updateCommitMessageGenerationRecord(activeCommitMessageGenerationKey, (record) =>
       markCommitMessageGenerationHydrated(record)

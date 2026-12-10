@@ -274,8 +274,6 @@ export function backfillWorkerDockDelegations(
       .all(JSON.stringify([...written.values()]), now - WORKER_DOCK_RELATION_WINDOW_MS)
       .map((row) => String(row.source))
   })
-  if (done) {
-    backfilled.set(db, true)
-  }
+  backfilled.set(db, done)
   return wake
 }

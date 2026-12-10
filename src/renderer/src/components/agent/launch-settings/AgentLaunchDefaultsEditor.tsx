@@ -15,24 +15,34 @@ import type { AgentArgsChoice } from './agent-args-choice'
 export function AgentCommandOverrideInput({
   defaultCmd,
   cmdOverride,
-  onSaveOverride
+  onSaveOverride,
+  disabled = false,
+  note
 }: {
   defaultCmd: string
   cmdOverride: string | undefined
   onSaveOverride: (value: string) => void | Promise<void>
+  disabled?: boolean
+  note?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const draftSeed = cmdOverride ?? defaultCmd
   const [cmdDraft, setCmdDraft] = useState(draftSeed)
   const { pending, write } = useAgentLaunchFieldWrite()
+  const noteId = useId()
+  const resetCmd = (): void =>
+    write(
+      '',
+      () => onSaveOverride(''),
+      () => setCmdDraft(defaultCmd)
+    )
   const commitCmd = (): void => {
+    if (disabled || pending) {
+      return
+    }
     const trimmed = cmdDraft.trim()
     if (!trimmed || trimmed === defaultCmd) {
-      write(
-        '',
-        () => onSaveOverride(''),
-        () => setCmdDraft(defaultCmd)
-      )
+      resetCmd()
     } else {
       write(trimmed, () => onSaveOverride(trimmed))
     }
@@ -46,10 +56,14 @@ export function AgentCommandOverrideInput({
       <div className="flex items-center gap-2">
         <Input
           value={cmdDraft}
+          disabled={disabled}
           readOnly={pending}
           onChange={(event) => setCmdDraft(event.target.value)}
           onBlur={commitCmd}
           onKeyDown={(event) => {
+            if (disabled || pending) {
+              return
+            }
             if (event.key === 'Enter') {
               commitCmd()
               event.currentTarget.blur()
@@ -61,27 +75,27 @@ export function AgentCommandOverrideInput({
           }}
           placeholder={defaultCmd}
           spellCheck={false}
+          aria-describedby={note ? noteId : undefined}
           variant="code"
           className="h-7 flex-1"
         />
-        {cmdOverride && (
+        {cmdOverride && !disabled && (
           <Button
             type="button"
             variant="ghost"
             size="xs"
-            onClick={() => {
-              write(
-                '',
-                () => onSaveOverride(''),
-                () => setCmdDraft(defaultCmd)
-              )
-            }}
+            onClick={resetCmd}
             className="h-7 shrink-0 text-xs text-muted-foreground hover:text-foreground"
           >
             {t('auto.components.settings.AgentsPane.5200dac9da', 'Reset')}
           </Button>
         )}
       </div>
+      {note ? (
+        <p id={noteId} className="text-2xs text-muted-foreground">
+          {note}
+        </p>
+      ) : null}
     </div>
   )
 }

@@ -3,8 +3,8 @@
 import type { Nodes, Root } from 'mdast'
 import remarkGfm from 'remark-gfm'
 import remarkParse from 'remark-parse'
-import { remarkChatMath } from './chat-markdown-math'
-import { chatMathCodeFences } from './chat-markdown-math-nodes'
+import { remarkChatMath } from '../../../../shared/markdown/chat-markdown-math'
+import { chatMathCodeFences } from '../../../../shared/markdown/chat-markdown-math-nodes'
 import { unified } from 'unified'
 import { ownRetainedString } from '../../../../shared/text/own-retained-string'
 

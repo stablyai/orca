@@ -22,20 +22,35 @@ import {
   type ActivityTabHostIndex,
   type TabBucketChange
 } from './activity-event-builder-context'
+import type { ActivityOwnerCache } from './activity-event-owner-cache'
+import type {
+  CachedActivityEventsResult,
+  LiveBuildSnapshot,
+  LivePaneCacheSlot
+} from './activity-live-pane-slot-cache'
 import { readTabMapChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { BuildActivityEventsArgs } from './activity-event-builder'
-import { KeyedRebuildPlan } from '../../../../../shared/collections/keyed-rebuild-plan'
+import { KeyedDeadlines } from '../../../../../shared/collections/keyed-deadlines'
 
 type ActivityTabInputs = Pick<
   BuildActivityEventsArgs,
   'tabsByWorktree' | 'unifiedTabsByWorktree' | 'chatNames'
 >
 
-type ActivityTabIndexes = ActivityTabInputs & {
+export type ActivityTabIndexes = ActivityTabInputs & {
   context: Map<string, ActivityTabContext>
   hosts: ActivityTabHostIndex
+  hostsVersion: number
 }
+
+export type ResolvedActivityTabIndexes = {
+  indexes: ActivityTabIndexes
+  /** Tabs whose `context` entry changed since the prior cached build; null means any tab may have changed. */
+  changedTabIds: ReadonlySet<string> | null
+}
+
+const EMPTY_CHANGED_TAB_IDS: ReadonlySet<string> = new Set()
 
 type PaneActivityCacheEntry = {
   source: unknown
@@ -59,20 +74,36 @@ export type PaneBuild = {
 export type ActivityEventBuildCache = {
   panes: Map<string, PaneActivityCacheEntry>
   tabs?: ActivityTabIndexes
-  /** Each accepted status's last outcome; null when it had no tab to attribute. */
-  live: Map<string, { entry: AgentStatusEntry; build: PaneBuild | null }>
-  plan: KeyedRebuildPlan
+  owners?: ActivityOwnerCache
+  ownerGeneration: number
+  /** Each accepted status's last outcome and inputs; build is null when it had no tab to attribute. */
+  live: Map<string, LivePaneCacheSlot>
+  /** Reverse index from parsed tabId to paneKeys in `live`, so single-tab writes skip untouched panes. */
+  liveByTabId: Map<string, Set<string>>
+  lastLive?: LiveBuildSnapshot
+  lastResult?: CachedActivityEventsResult
+  deadlines: KeyedDeadlines
 }
 
 export function createActivityEventBuildCache(): ActivityEventBuildCache {
-  return { panes: new Map(), live: new Map(), plan: new KeyedRebuildPlan() }
+  return {
+    panes: new Map(),
+    ownerGeneration: 0,
+    live: new Map(),
+    liveByTabId: new Map(),
+    deadlines: new KeyedDeadlines()
+  }
 }
 
 export function resetActivityEventBuildCache(cache: ActivityEventBuildCache): void {
   cache.panes.clear()
   cache.tabs = undefined
+  cache.owners = undefined
   cache.live.clear()
-  cache.plan.reset()
+  cache.liveByTabId.clear()
+  cache.lastLive = undefined
+  cache.lastResult = undefined
+  cache.deadlines.clear()
 }
 
 /** The replaced buckets of an addressed write that kept the workspace set; null when it can't be read so. */
@@ -103,36 +134,51 @@ function replacedBuckets<T extends TerminalTab | Tab>(
 function patchedTabIndexes(
   args: ActivityTabInputs,
   previous: ActivityTabIndexes
-): ActivityTabIndexes | null {
-  if (
-    previous.chatNames !== args.chatNames ||
-    !previous.unifiedTabsByWorktree ||
-    !args.unifiedTabsByWorktree
-  ) {
+): ResolvedActivityTabIndexes | null {
+  if (previous.chatNames !== args.chatNames) {
     return null
   }
   const terminal = replacedBuckets(args.tabsByWorktree, previous.tabsByWorktree)
-  const unified =
-    terminal && replacedBuckets(args.unifiedTabsByWorktree, previous.unifiedTabsByWorktree)
-  if (
-    !terminal ||
-    !unified ||
-    // Only this cache holds the indexes, so patching them in place leaves no reader behind.
-    !patchActivityTabIndexes(previous.context, previous.hosts, terminal, unified, args.chatNames)
-  ) {
+  if (!terminal) {
+    return null
+  }
+  let unified: TabBucketChange<Tab>[] | null
+  if (previous.unifiedTabsByWorktree === args.unifiedTabsByWorktree) {
+    unified = []
+  } else if (previous.unifiedTabsByWorktree && args.unifiedTabsByWorktree) {
+    unified = replacedBuckets(args.unifiedTabsByWorktree, previous.unifiedTabsByWorktree)
+  } else {
+    return null
+  }
+  if (!unified) {
+    return null
+  }
+  // Only this cache holds the indexes, so patching them in place leaves no reader behind.
+  const patched = patchActivityTabIndexes(
+    previous.context,
+    previous.hosts,
+    terminal,
+    unified,
+    args.chatNames
+  )
+  if (!patched) {
     return null
   }
   return {
-    ...previous,
-    tabsByWorktree: args.tabsByWorktree,
-    unifiedTabsByWorktree: args.unifiedTabsByWorktree
+    indexes: {
+      ...previous,
+      tabsByWorktree: args.tabsByWorktree,
+      unifiedTabsByWorktree: args.unifiedTabsByWorktree,
+      hostsVersion: previous.hostsVersion + Number(patched.hostsChanged)
+    },
+    changedTabIds: patched.changedTabIds
   }
 }
 
 export function resolveActivityTabIndexes(
   args: ActivityTabInputs,
   cache: ActivityEventBuildCache | undefined
-): ActivityTabIndexes {
+): ResolvedActivityTabIndexes {
   const previous = cache?.tabs
   if (
     previous &&
@@ -140,9 +186,18 @@ export function resolveActivityTabIndexes(
     previous.unifiedTabsByWorktree === args.unifiedTabsByWorktree &&
     previous.chatNames === args.chatNames
   ) {
-    return previous
+    return { indexes: previous, changedTabIds: EMPTY_CHANGED_TAB_IDS }
   }
-  const next: ActivityTabIndexes = (previous && patchedTabIndexes(args, previous)) ?? {
+  const patched = previous ? patchedTabIndexes(args, previous) : null
+  if (patched) {
+    if (cache) {
+      cache.tabs = patched.indexes
+    }
+    return patched
+  }
+  const sameHosts =
+    previous !== undefined && previous.unifiedTabsByWorktree === args.unifiedTabsByWorktree
+  const indexes: ActivityTabIndexes = {
     tabsByWorktree: args.tabsByWorktree,
     unifiedTabsByWorktree: args.unifiedTabsByWorktree,
     chatNames: args.chatNames,
@@ -151,15 +206,13 @@ export function resolveActivityTabIndexes(
       args.unifiedTabsByWorktree,
       args.chatNames
     ),
-    hosts:
-      previous && previous.unifiedTabsByWorktree === args.unifiedTabsByWorktree
-        ? previous.hosts
-        : buildActivityTabHostIndex(args.unifiedTabsByWorktree)
+    hosts: sameHosts ? previous.hosts : buildActivityTabHostIndex(args.unifiedTabsByWorktree),
+    hostsVersion: (previous?.hostsVersion ?? 0) + (sameHosts ? 0 : 1)
   }
   if (cache) {
-    cache.tabs = next
+    cache.tabs = indexes
   }
-  return next
+  return { indexes, changedTabIds: null }
 }
 
 export type PaneBuildRequest = {

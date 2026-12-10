@@ -328,47 +328,98 @@ function usageLimitFixture(auto: boolean) {
 export const usageLimitWaiting = usageLimitFixture(false)
 export const usageLimitContinues = usageLimitFixture(true)
 
-// One chat with a worker asking, one running and one stopped on its limit; one with only a stopped worker.
-const MIXED_CHATS = [
-  chat('home', 'Home Chat', { origin: 'home', tab: true, lastActiveAt: now - 4 * min }),
-  chat('mixed', 'Ship the relay fix', {
-    tab: true,
-    running: [
-      run('ask', 'Relay auth retry', 'relay-auth-retry', 9 * min, { state: 'needs-you' }),
-      run('build', 'Relay reconnect tests', 'relay-reconnect-tests', 6 * min),
-      run('limit', 'Relay docs pass', 'relay-docs-pass', 12 * min, { worktreeId: 'wt-relay-docs' })
-    ]
-  }),
-  chat('stopped', 'Tidy the bot templates', {
-    tab: true,
-    running: [
-      run('limit-only', 'Template cleanup', 'template-cleanup', 15 * min, {
-        worktreeId: 'wt-template-cleanup'
-      })
-    ]
-  })
-]
-
-function limitMixedFixture(width: number) {
-  return defineFixture({
-    width,
-    store: chatsTab('working'),
-    setup: () => {
-      stubBotPanel(ACTIVITY, bot, MIXED_CHATS)()
-      stubUsageLimitFeed([
-        { sessionId: 'relay-docs', workspaceId: 'wt-relay-docs', resetsAt: RESET, auto: false },
-        {
-          sessionId: 'template-cleanup',
-          workspaceId: 'wt-template-cleanup',
-          resetsAt: RESET,
-          auto: false
-        }
-      ])
+// Shared with two teammates: their chats name them, and the search field ends in a person filter.
+const ALICE = { accountId: 'acc-alice', name: 'Alice Park' }
+const sharedBot = {
+  ...bot,
+  shares: [
+    {
+      kind: 'account' as const,
+      shareId: 's-alice',
+      accountId: ALICE.accountId,
+      name: ALICE.name,
+      email: 'alice@example.com',
+      addedAt: 1
     },
-    render: () => <BotPanelFrame />
-  })
+    {
+      kind: 'account' as const,
+      shareId: 's-bo',
+      accountId: 'acc-bo',
+      email: 'bo@example.com',
+      addedAt: 1
+    }
+  ]
+}
+const SHARED_CHATS = [
+  {
+    ...home,
+    preview: 'The plugin cleanup fix is ready to merge and needs your OK.',
+    running: home.running.slice(1, 3),
+    runningTotal: 2
+  },
+  draft,
+  chat('claude', 'Claude Chat', {
+    lastActiveAt: now - min,
+    person: { accountId: 'acc-bo', name: 'bo@example.com' }
+  }),
+  chat('installer', 'Why the Windows installer still asks for admin', {
+    lastActiveAt: now - 20 * min,
+    person: ALICE,
+    preview: 'Fixed in 1.4.231: a per-user install no longer asks for admin rights.'
+  }),
+  chat('crashes', 'Check the crash reports for 1.4.231', {
+    origin: 'slack',
+    originLabel: '#releases',
+    lastActiveAt: now - 50 * min,
+    person: ALICE,
+    preview: 'Three new crashes since Tuesday, all in the updater on Windows 10.'
+  }),
+  chat('notes', 'Plan the 1.4.232 cut', {
+    lastActiveAt: now - 3 * 60 * min,
+    preview: 'Three fixes are queued; the updater one goes first.'
+  }),
+  digest
+]
+const openPersonFilter = async (frame: HTMLElement): Promise<void> => {
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  frame
+    .querySelector('button[aria-label^="Filter by person"]')
+    ?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+  await new Promise((resolve) => setTimeout(resolve, 200))
 }
 
-/** Open rows' counts with a worker stopped on its limit, beside one asking and one running. */
-export const limitMixed = limitMixedFixture(350)
-export const limitMixedNarrow = limitMixedFixture(220)
+const filterOpen = (agent: Parameters<typeof stubBotPanel>[1]) =>
+  defineFixture({
+    width: 420,
+    store: chatsTab('working'),
+    setup: stubBotPanel(ACTIVITY, agent, SHARED_CHATS),
+    render: () => <BotPanelFrame />,
+    interact: openPersonFilter
+  })
+
+export const sharedFilterOpen = filterOpen(sharedBot)
+
+export const sharedPersonPicked = defineFixture({
+  width: 420,
+  store: chatsTab('working'),
+  setup: stubBotPanel(ACTIVITY, sharedBot, SHARED_CHATS),
+  render: () => <BotPanelFrame />,
+  interact: async (frame) => {
+    await openPersonFilter(frame)
+    const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (entry) => entry.textContent?.trim() === ALICE.name
+    )
+    item?.click()
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur()
+    }
+  }
+})
+
+// Alice's copy on her own computer: her host names the people, and she opens on her own.
+const BO = { accountId: 'acc-bo', name: 'Bo' }
+export const teammateFilterOpen = filterOpen({
+  ...bot,
+  shareViewer: { accountId: ALICE.accountId, ownerName: 'Sam', teammates: [ALICE, BO] }
+})

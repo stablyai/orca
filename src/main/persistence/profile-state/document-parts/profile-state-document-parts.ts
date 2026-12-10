@@ -7,11 +7,8 @@ import { WORKSPACE_SESSION_DOMAINS } from '../../workspace-session-domains'
  * entries that changed. Readers reassemble the exact original JSON, so everything above
  * this layer still sees one document per domain.
  *
- * Older builds ignore these tables and read the domain's legacy `profile_state_documents`
- * row. That row is refreshed from the parts when the writer starts, at most hourly while it
- * runs, and at graceful close; when an older build rewrites it, its revision no longer matches
- * `legacy_revision` and the legacy row becomes authoritative again until the next write
- * re-splits it.
+ * The domain's `profile_state_documents` row anchors its revision; while that revision matches
+ * `legacy_revision` in `profile_state_document_parts_meta`, the split parts are authoritative.
  */
 import {
   createProfileStateDocumentPartsTablesSql,
@@ -31,7 +28,10 @@ export const PROFILE_STATE_SPLIT_DOMAIN_DEPTHS: ReadonlyMap<string, number> = ne
   ['remoteLayoutSnapshots', 3],
   ['worktreeMeta', 1],
   ['worktreeMetaByIdentity', 1],
-  ['worktreeIdentityAliases', 1]
+  ['worktreeIdentityAliases', 1],
+  ['worktreeLineageById', 1],
+  ['workspaceLineageByChildKey', 1],
+  ['crossStoreLineageByChildKey', 1]
 ])
 
 export function isProfileStateSplitDomain(domain: string): boolean {

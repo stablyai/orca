@@ -13,6 +13,8 @@ import {
 
 import { contrastRatio, mix, over, type Rgba } from '../../../../shared/color/rgba-contrast'
 import type { ColorProbe } from '../../../../shared/color/browser-color-probe'
+import { PLUGIN_APP_THEME_REQUIRED_TOKENS } from '../../../../shared/plugins/artifacts/plugin-theme-artifact'
+import { isPaintableThemeColorValue } from '../../../../shared/theme/theme-color-value-policy'
 
 export type { ColorProbe }
 export { browserColorProbe } from '../../../../shared/color/browser-color-probe'
@@ -73,6 +75,12 @@ function themeTokenResolver(
   return effective
 }
 
+const REQUIRED_TOKENS: ReadonlySet<string> = new Set(PLUGIN_APP_THEME_REQUIRED_TOKENS)
+
+function isRequiredPair(rule: ContrastRule): boolean {
+  return REQUIRED_TOKENS.has(rule.surface) && REQUIRED_TOKENS.has(rule.text)
+}
+
 /**
  * The plugin tokens that are safe to paint over the built-in ones for the theme's base.
  * Checks run on the effective set (plugin values, else what main.css derives from them, else
@@ -95,6 +103,8 @@ export function safePluginThemeTokens(
   const effective = themeTokenResolver((token) => accepted.get(token), base, builtIns, probe)
   const drop = (...pair: string[]): boolean =>
     pair.map((token) => accepted.delete(token)).some(Boolean)
+  const rejected = (token: string): boolean =>
+    tokens[token] !== undefined && !isPaintableThemeColorValue(tokens[token])
 
   for (let changed = true; changed;) {
     changed = false
@@ -116,11 +126,15 @@ export function safePluginThemeTokens(
         rule.noWorseThanOver && beneath?.[3] === 1 && textColor?.[3] === 1
           ? Math.min(rule.min, contrastRatio(beneath, textColor))
           : rule.min
-      if (
-        surfaceColor &&
-        textColor &&
-        (surfaceColor[3] < 1 || textColor[3] < 1 || contrastRatio(surfaceColor, textColor) < min)
-      ) {
+      if (!surfaceColor || !textColor) {
+        // Why: a required pair left unresolved by a rejected value would paint its other half
+        // unchecked; one the probe can't resolve at all (no canvas) keeps today's skip.
+        if (isRequiredPair(rule) && [rule.surface, rule.text].some(rejected)) {
+          changed = drop(...dropped) || changed
+        }
+        continue
+      }
+      if (surfaceColor[3] < 1 || textColor[3] < 1 || contrastRatio(surfaceColor, textColor) < min) {
         changed = drop(...dropped) || changed
       }
     }

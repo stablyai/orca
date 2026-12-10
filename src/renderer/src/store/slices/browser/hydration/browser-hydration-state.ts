@@ -33,7 +33,11 @@ export function projectHydratedBrowserSession(
   session: WorkspaceSessionState,
   validWorktreeIds: ReadonlySet<string>,
   /** A workspace with no remembered browser tab keeps none, instead of restoring its first. */
-  options: { unchosenStaysUnset?: true } = {}
+  options: {
+    unchosenStaysUnset?: true
+    /** A tab another desktop hosts is that desktop's (or its client row's), never a blank tab here. */
+    skipsHostedTabs?: true
+  } = {}
 ) {
   const persistedTabsByWorktree = session.browserTabsByWorktree ?? {}
   const persistedPagesByWorkspace = session.browserPagesByWorkspace ?? {}
@@ -49,6 +53,9 @@ export function projectHydratedBrowserSession(
     }
     const hydratedTabs: BrowserWorkspace[] = []
     for (const tab of tabs) {
+      if (options.skipsHostedTabs && tab.clientHost) {
+        continue
+      }
       // Salvage can leave an empty page array; hydrate it like a missing array.
       const storedPages = persistedPagesByWorkspace[tab.id]
       const persistedPages: PersistedBrowserPage[] = storedPages?.length

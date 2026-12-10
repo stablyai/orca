@@ -1,14 +1,12 @@
 import { ipcMain, webContents, type IpcMainInvokeEvent } from 'electron'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
-import { isBrowserPageZoomDirection } from '../../../shared/browser/site-settings/browser-page-zoom'
+import { recordWindowPageAudioMuted } from '../../browser/guest-lifecycle/manager/window-page-rows'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
+import { registerBrowserSiteDisplayHandlers } from './browser-site-display-ipc'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import type { BrowserViewportOverride } from '../../../shared/browser/workspaces/browser-workspace-types'
 import { isValidBrowserGrabRect } from '../../../shared/browser/annotations/browser-annotation-viewport-report'
-import {
-  isBrowserSiteColorScheme,
-  type BrowserPageSiteDisplay
-} from '../../../shared/browser/site-settings/browser-site-display'
 import {
   isValidBrowserAnnotationViewportBridgeMarkers,
   isValidBrowserAnnotationViewportBridgeToken,
@@ -53,67 +51,33 @@ export function registerBrowserGuestViewHandlers(): void {
   ipcMain.removeHandler('browser:acceptDownload')
   ipcMain.removeHandler('browser:cancelDownload')
   ipcMain.removeHandler('browser:publishClientPageMetadata')
-  ipcMain.removeHandler('browser:getPageSiteDisplay')
-  ipcMain.removeHandler('browser:zoomPage')
-  ipcMain.removeHandler('browser:setPageSiteColorScheme')
   ipcMain.removeHandler('browser:setPageAudioMuted')
 
-  ipcMain.handle(
-    'browser:getPageSiteDisplay',
-    async (event, args: { browserPageId: string }): Promise<BrowserPageSiteDisplay | null> => {
-      const guestId = pageGuestId(event, args?.browserPageId)
-      if (guestId === null) {
-        return null
-      }
-      const { browserSiteDisplayController } =
-        await import('../../browser/site-settings/display/browser-site-display-controller')
-      return browserSiteDisplayController.getPageDisplay(guestId)
-    }
-  )
-
-  ipcMain.handle(
-    'browser:zoomPage',
-    async (
-      event,
-      args: { browserPageId: string; direction: unknown }
-    ): Promise<BrowserPageSiteDisplay | null> => {
-      const guestId = pageGuestId(event, args?.browserPageId)
-      const { direction } = args
-      if (guestId === null || !isBrowserPageZoomDirection(direction)) {
-        return null
-      }
-      const { browserSiteDisplayController } =
-        await import('../../browser/site-settings/display/browser-site-display-controller')
-      return browserSiteDisplayController.zoomPage(guestId, direction)
-    }
-  )
-
-  ipcMain.handle(
-    'browser:setPageSiteColorScheme',
-    async (
-      event,
-      args: { browserPageId: string; colorScheme: unknown }
-    ): Promise<BrowserPageSiteDisplay | null> => {
-      const guestId = pageGuestId(event, args?.browserPageId)
-      const { colorScheme } = args
-      if (guestId === null || (colorScheme !== null && !isBrowserSiteColorScheme(colorScheme))) {
-        return null
-      }
-      const { browserSiteDisplayController } =
-        await import('../../browser/site-settings/display/browser-site-display-controller')
-      return browserSiteDisplayController.setColorScheme(guestId, colorScheme)
-    }
-  )
+  registerBrowserSiteDisplayHandlers(pageGuestId)
 
   ipcMain.handle(
     'browser:setPageAudioMuted',
-    (event, args: { browserPageId: string; muted: unknown }): boolean => {
-      const guest = pageGuest(event, args?.browserPageId)
-      if (!guest || typeof args.muted !== 'boolean') {
+    (
+      event,
+      args: { browserPageId: string; muted: unknown; browserTabId?: unknown; worktreeId?: unknown }
+    ): boolean => {
+      if (typeof args?.muted !== 'boolean') {
         return false
       }
-      guest.setAudioMuted(args.muted)
-      return true
+      const guest = pageGuest(event, args.browserPageId)
+      guest?.setAudioMuted(args.muted)
+      if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+        return Boolean(guest)
+      }
+      // The tab's mute holds while its pages are freed; main-written rows read it from here.
+      if (!isTrustedBrowserRenderer(event.sender) || typeof args.browserPageId !== 'string') {
+        return false
+      }
+      return recordWindowPageAudioMuted(
+        browserManager,
+        { ...args, muted: args.muted },
+        Boolean(guest)
+      )
     }
   )
 

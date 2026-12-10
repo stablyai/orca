@@ -20,10 +20,10 @@ export function usageLimitStopSpan(
   if (!cut) {
     return null
   }
-  const stop =
-    cut.state === 'scheduled'
-      ? { at: cut.continueAt ?? cut.resetsAt, auto: true }
-      : { at: cut.resetsAt, auto: false }
+  const stop = {
+    at: cut.continueAt ?? cut.resetsAt,
+    auto: cut.state === 'scheduled'
+  }
   return { stop, endsAt: stop.at + (stop.auto ? AUTO_CONTINUE_GRACE_MS : 0) }
 }
 

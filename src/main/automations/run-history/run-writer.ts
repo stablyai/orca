@@ -1,4 +1,10 @@
 import type { Store } from '../../persistence/loading-store/store'
+import {
+  automationRunResultIgnored,
+  clearAutomationRunUnflushed,
+  isAutomationRunUnflushed,
+  markAutomationRunUnflushed
+} from '../../persistence/scheduling-automations/automation-run-ignored-results'
 import type { PublishAutomationsChanged } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type {
   AutomationDispatchResult,
@@ -12,6 +18,9 @@ type DurableWrite<T extends (...args: never[]) => unknown> = (
 export type AutomationRunWriter = {
   createRun: DurableWrite<Store['createAutomationRun']>
   updateRun: DurableWrite<Store['updateAutomationRun']>
+  commitRun: (
+    result: AutomationDispatchResult
+  ) => Promise<{ run: AutomationRun; committed: boolean }>
   repeatSkip: DurableWrite<Store['recordRepeatedAutomationSkip']>
   foldEvent: DurableWrite<Store['foldAutomationEvent']>
   advanceNextRun: DurableWrite<Store['advanceAutomationNextRun']>
@@ -43,30 +52,47 @@ export function createAutomationRunWriter(
     automationId: string,
     run: AutomationRun | null
   ): Promise<AutomationRun | null> => {
-    if (run) {
-      await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+    if (!run || (automationRunResultIgnored(run) && !isAutomationRunUnflushed(run))) {
+      return run
+    }
+    markAutomationRunUnflushed(run)
+    await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+    if (clearAutomationRunUnflushed(run)) {
       announce(automationId, 'run')
     }
     return run
   }
+  const commitRun = async (
+    result: AutomationDispatchResult
+  ): Promise<{ run: AutomationRun; committed: boolean }> => {
+    const run = store.updateAutomationRun(result)
+    // Skip flushing only when an ignored result's run state is already durable on disk.
+    if (automationRunResultIgnored(run) && !isAutomationRunUnflushed(run)) {
+      return { run, committed: false }
+    }
+    markAutomationRunUnflushed(run)
+    await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+    const committed = clearAutomationRunUnflushed(run)
+    if (committed) {
+      announce(run.automationId, result.usage ? 'usage' : 'run')
+    }
+    return { run, committed }
+  }
   return {
     advanceNextRun: async (id, now) => {
       const automation = store.advanceAutomationNextRun(id, now)
-      await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+      await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
       return automation
     },
     createRun: async (automation, scheduledFor, trigger, event, id): Promise<AutomationRun> => {
       const run = store.createAutomationRun(automation, scheduledFor, trigger, event, id)
-      await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+      await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
       announce(automation.id, 'run')
       return run
     },
-    updateRun: async (result: AutomationDispatchResult): Promise<AutomationRun> => {
-      const run = store.updateAutomationRun(result)
-      await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
-      announce(run.automationId, result.usage ? 'usage' : 'run')
-      return run
-    },
+    updateRun: async (result: AutomationDispatchResult): Promise<AutomationRun> =>
+      (await commitRun(result)).run,
+    commitRun,
     repeatSkip: (automationId, error, scheduledFor, event) =>
       folded(
         automationId,

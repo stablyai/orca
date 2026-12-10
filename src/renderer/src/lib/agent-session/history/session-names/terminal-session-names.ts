@@ -3,6 +3,7 @@ import {
   isAiVaultAgent,
   type AiVaultAgent
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
 
 /**
  * Names the user gave terminal tabs, remembered per agent session so Session History keeps them
@@ -36,7 +37,8 @@ const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]+/g
 
 /** One spelling for stored and compared names, so an unchanged name never rewrites storage. */
 export function normalizeTerminalSessionName(title: string | null | undefined): string {
-  return (title ?? '').replace(CONTROL_CHARACTERS, ' ').trim().slice(0, TITLE_MAX_LENGTH).trim()
+  const name = (title ?? '').replace(CONTROL_CHARACTERS, ' ').trim()
+  return sliceAtCodeUnitLimit(name, TITLE_MAX_LENGTH).trim()
 }
 
 function storage(): Storage | null {
@@ -141,6 +143,8 @@ function applyMutations(
           ? lastUsedAt(stored) > lastUsedAt(mutation.entry)
           : stored.savedAt > mutation.entry.savedAt)
       ) {
+        // Declined, so a refused write must not keep it to replay later.
+        resolved?.pop()
         continue
       }
       if (
@@ -155,8 +159,12 @@ function applyMutations(
             : mutation.entry.savedAt
         const entry = { ...mutation.entry, savedAt }
         current.set(mutation.key, entry)
-        resolved?.splice(-1, 1, { key: mutation.key, entry })
+        // Keeps a handoff's intent, so a commit against newer storage keeps the time stored then.
+        resolved?.splice(-1, 1, { ...mutation, entry })
         changed = true
+      } else {
+        // Storage already holds it: nothing to hold or retry, as an unbatched save would not.
+        resolved?.pop()
       }
     } else if (current.get(mutation.key)?.tabId === mutation.forgetOwnedBy) {
       // Only while the expected tab still owns it: another window may have moved the name since.
@@ -185,11 +193,12 @@ function notify(): void {
   }
 }
 
-/** Re-read before writing so another window's saves and forgets are kept; apply only these changes. */
-function commit(mutations: readonly Mutation[]): void {
+/** Re-read before writing so another window's saves and forgets are kept; apply only these changes.
+ *  `held`: the changes were made earlier, so a name another window saved since then stands. */
+function commit(mutations: readonly Mutation[], held = false): void {
   const current = readCurrent()
   const resolved: Mutation[] = []
-  if (!applyMutations(current, mutations, false, resolved)) {
+  if (!applyMutations(current, mutations, held, resolved)) {
     entries = current
     return
   }
@@ -211,6 +220,43 @@ function commit(mutations: readonly Mutation[]): void {
     unsaved = [...unsaved, ...resolved].slice(-TERMINAL_SESSION_NAMES_MAX_ENTRIES)
   }
   notify()
+}
+
+// Changes held while a batch runs: a pass that names a whole restored fleet rewrites the stored
+// blob once instead of once per name, reading it at its first change and again to commit.
+let batched: Mutation[] | null = null
+
+function record(mutations: readonly Mutation[]): void {
+  if (!batched) {
+    commit(mutations)
+    return
+  }
+  if (batched.length === 0) {
+    // The first change reads storage as a write would, so checks after it see other windows' names.
+    entries = readCurrent()
+  }
+  // Later reads in the batch see these, as they would after a write. Hold them as decided, so a
+  // handoff commits with the naming time it kept, not as a newer name.
+  const resolved: Mutation[] = []
+  applyMutations(loaded(), mutations, false, resolved)
+  batched.push(...resolved)
+}
+
+/** Runs `run` with every save and forget it makes written to storage together when it ends. */
+export function batchTerminalSessionNameWrites<T>(run: () => T): T {
+  if (batched) {
+    return run()
+  }
+  batched = []
+  try {
+    return run()
+  } finally {
+    const mutations = batched
+    batched = null
+    if (mutations.length > 0) {
+      commit(mutations, true)
+    }
+  }
 }
 
 export function getTerminalSessionNameEntry(
@@ -248,7 +294,7 @@ export function saveTerminalSessionName(args: {
   }
   // Handing the same name to another tab is not a newer name: keep when it was named.
   const now = Date.now()
-  commit([
+  record([
     {
       key,
       entry: { title, agent: args.agent, tabId: args.tabId, savedAt: now, usedAt: now },
@@ -265,7 +311,7 @@ export function forgetTerminalSessionNames(names: Iterable<TerminalSessionNameFo
   if (wanted.length === 0) {
     return
   }
-  commit(wanted.map(({ key, ownerTabId }) => ({ key, forgetOwnedBy: ownerTabId })))
+  record(wanted.map(({ key, ownerTabId }) => ({ key, forgetOwnedBy: ownerTabId })))
 }
 
 /** Every name this tab owns. */
@@ -297,6 +343,10 @@ export function subscribeTerminalSessionNames(listener: () => void): () => void 
     window.addEventListener('storage', onStorage)
     // Another window may have written before anything here listened.
     entries = readCurrent()
+    // An open batch's changes are not in storage yet; its later reads still see them.
+    if (batched) {
+      applyMutations(entries, batched)
+    }
   }
   return () => {
     listeners.delete(listener)

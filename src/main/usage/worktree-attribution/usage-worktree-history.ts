@@ -4,11 +4,20 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import { UsageCacheSnapshotWriter } from '../cache/usage-cache-snapshot-writer'
-import type { UsageWorktreeSource } from './usage-worktree-metadata'
+import type {
+  UsageFolderWorkspaceRef,
+  UsageProjectGroupHostRef,
+  UsageWorktreeSource
+} from './usage-worktree-metadata'
 
-type HistoryStore = Pick<UsageWorktreeSource, 'getRepos' | 'getAllWorktreeMeta'> & {
+type HistoryStore = Pick<
+  UsageWorktreeSource,
+  'getRepos' | 'getFolderWorkspaces' | 'getProjectGroups' | 'getAllWorktreeMeta'
+> & {
   onWorktreeMetaWritten: (listener: (write: { worktreeId: string }) => void) => () => void
 }
+
+const PERSIST_DEBOUNCE_MS = 250
 
 const historyFileSchema = lazyZodSchema(() =>
   z.object({
@@ -22,6 +31,10 @@ export class UsageWorktreeHistory implements UsageWorktreeSource {
   private readonly displayNames = new Map<string, string>()
   private readonly writer: UsageCacheSnapshotWriter
   private readonly loaded: Promise<void>
+  private readonly unsubscribe: () => void
+  private persistTimer: ReturnType<typeof setTimeout> | null = null
+  private dirty = false
+  private disposed = false
   private writable = true
 
   constructor(
@@ -37,10 +50,13 @@ export class UsageWorktreeHistory implements UsageWorktreeSource {
     }
     // Record on every metadata write: worktrees are often created and deleted between usage scans.
     // Read the live row, not the event: another host's write leaves the local row unchanged.
-    store.onWorktreeMetaWritten(({ worktreeId }) => {
+    this.unsubscribe = store.onWorktreeMetaWritten(({ worktreeId }) => {
+      if (this.disposed) {
+        return
+      }
       const live = store.getAllWorktreeMeta()[worktreeId]
       if (live && this.remember(worktreeId, live.displayName)) {
-        this.persist()
+        this.schedulePersist()
       }
     })
     this.loaded = readHistoryFile(file).then((saved) => {
@@ -56,7 +72,7 @@ export class UsageWorktreeHistory implements UsageWorktreeSource {
       }
       for (const [worktreeId, name] of this.displayNames) {
         if (saved.get(worktreeId) !== name) {
-          this.write()
+          this.writeNow()
           break
         }
       }
@@ -65,6 +81,14 @@ export class UsageWorktreeHistory implements UsageWorktreeSource {
 
   getRepos(): Repo[] {
     return this.store.getRepos()
+  }
+
+  getFolderWorkspaces(): UsageFolderWorkspaceRef[] {
+    return this.store.getFolderWorkspaces?.() ?? []
+  }
+
+  getProjectGroups(): UsageProjectGroupHostRef[] {
+    return this.store.getProjectGroups?.() ?? []
   }
 
   getAllWorktreeMeta(): Record<string, Pick<WorktreeMeta, 'displayName'>> {
@@ -80,8 +104,20 @@ export class UsageWorktreeHistory implements UsageWorktreeSource {
   }
 
   async flush(): Promise<void> {
+    this.clearPersistTimer()
     await this.loaded
+    while (this.dirty) {
+      this.dirty = false
+      this.writeNow()
+      await this.writer.flush()
+    }
     await this.writer.flush()
+  }
+
+  dispose(): void {
+    this.disposed = true
+    this.clearPersistTimer()
+    this.unsubscribe()
   }
 
   private remember(worktreeId: string, displayName: string | undefined): boolean {
@@ -93,15 +129,43 @@ export class UsageWorktreeHistory implements UsageWorktreeSource {
     return true
   }
 
-  private persist(): void {
-    // Wait for the saved file, or this write would drop the worktrees only it remembers.
-    void this.loaded.then(() => this.write())
+  private schedulePersist(): void {
+    this.dirty = true
+    // A fixed deadline from the first unsaved change, so steady churn cannot postpone the save.
+    if (this.persistTimer !== null) {
+      return
+    }
+    const timer = setTimeout(() => {
+      this.persistTimer = null
+      this.persist()
+    }, PERSIST_DEBOUNCE_MS)
+    timer.unref?.()
+    this.persistTimer = timer
   }
 
-  private write(): void {
+  private clearPersistTimer(): void {
+    if (this.persistTimer !== null) {
+      clearTimeout(this.persistTimer)
+      this.persistTimer = null
+    }
+  }
+
+  private persist(): void {
+    // Wait for the saved file, or this write would drop the worktrees only it remembers.
+    void this.loaded.then(() => {
+      if (!this.dirty || this.disposed) {
+        return
+      }
+      this.dirty = false
+      this.writeNow()
+    })
+  }
+
+  private writeNow(): void {
     if (!this.writable) {
       return
     }
+    // Serialized when the write runs, so writes queued behind a slow disk hold no snapshot.
     void this.writer
       .write(() => JSON.stringify({ schemaVersion: 1, worktrees: [...this.displayNames] }))
       .catch(() => {})

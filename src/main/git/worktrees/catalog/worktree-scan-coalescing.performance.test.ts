@@ -15,6 +15,10 @@ vi.mock('./worktree-list-reader', () => ({
   readTranslatedWorktreeGraph
 }))
 
+vi.mock('../../../ipc/worktrees/worktree-remote', () => ({
+  notifyWorktreesChanged: vi.fn()
+}))
+
 vi.mock('./worktree-listing', async (importOriginal) => {
   const actual = await importOriginal<typeof WorktreeListing>()
   return {
@@ -25,6 +29,7 @@ vi.mock('./worktree-listing', async (importOriginal) => {
 
 import {
   _resetWorktreeScanCacheForTests,
+  bumpPreparationWorktreeScanGeneration,
   bumpWorktreeScanGeneration,
   listWorktreeGraph,
   listWorktreeGraphSharedStrict,
@@ -38,6 +43,11 @@ import {
   patchWorktreeCatalogHeads,
   readWorktreeCatalog
 } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
+import { setWorktreeCatalogRouteResolver } from '../../../workspaces/catalog/repo-worktree-catalog-route'
+import {
+  notifyWatchedWorktreeHeadsPatched,
+  setWorktreeCatalogRemoteClientNotifier
+} from '../../../ipc/worktrees/listing/watched-worktree-catalog-notification'
 import {
   claimWorktreeCatalogHygiene,
   needsWorktreeCatalogHygieneClaim,
@@ -53,6 +63,8 @@ import {
 describe('worktree scan coalescing & catalog head-patching contract', () => {
   beforeEach(() => {
     _resetWorktreeScanCacheForTests()
+    // An earlier OrcaRuntime in this worker may leave its route resolver installed, which skips the scans.
+    setWorktreeCatalogRouteResolver(null)
     readTranslatedWorktreeGraph.mockReset()
     annotateSparseCheckoutStatus.mockClear()
   })
@@ -149,6 +161,138 @@ describe('worktree scan coalescing & catalog head-patching contract', () => {
     expect((await first)[0]?.head).toBe('1'.repeat(40))
     expect((await second)[0]?.head).toBe('2'.repeat(40))
   })
+
+  // Perf contract for #52404: pooled worktree preparations fence raw scans but never rescan the
+  // settled visible catalog, so N and 10N background preparations both cost one catalog scan.
+  it.each([10, 100])(
+    'keeps the visible catalog at one scan across %i preparation-only bumps',
+    async (preparations) => {
+      readTranslatedWorktreeGraph.mockResolvedValue([])
+      const repoPath = `/repos/prep-fence-${preparations}`
+      const repo: Repo = {
+        id: `prep-fence-repo-${preparations}`,
+        path: repoPath,
+        displayName: 'prep-fence',
+        badgeColor: 'blue',
+        addedAt: 0,
+        kind: 'git'
+      }
+      invalidateWorktreeCatalogForRepo(repo.id)
+      let catalogScans = 0
+      const row = {
+        path: repoPath,
+        head: '1'.repeat(40),
+        branch: 'refs/heads/main',
+        isBare: false,
+        isMainWorktree: true
+      }
+      const readVisible = () =>
+        readWorktreeCatalog(
+          repo,
+          'local:default',
+          { kind: 'runtime', maxAgeMs: 60_000 },
+          {
+            scan: async () => {
+              catalogScans += 1
+              return { kind: 'rows' as const, worktrees: [row] }
+            }
+          }
+        )
+      await readVisible()
+
+      for (let i = 0; i < preparations; i++) {
+        // An in-flight raw scan still moves to a fresh generation after each preparation mutation.
+        const before = listWorktreeGraphSharedStrict(repoPath)
+        bumpPreparationWorktreeScanGeneration(repoPath)
+        const after = listWorktreeGraphSharedStrict(repoPath)
+        await Promise.all([before, after])
+        const read = await readVisible()
+        expect(read.superseded).toBe(false)
+      }
+
+      expect(readTranslatedWorktreeGraph).toHaveBeenCalledTimes(preparations * 2)
+      expect(catalogScans).toBe(1)
+    }
+  )
+
+  // Perf contract for #52404: a watcher head patch (including a hidden spare's tip refresh) tells
+  // clients to refetch but keeps the patched catalog authoritative, so N and 10N moves cost one scan.
+  it.each([10, 100])(
+    'keeps the catalog at one scan across %i watcher head patches',
+    async (moves) => {
+      const repo: Repo = {
+        id: `head-patch-notify-${moves}`,
+        path: `/repos/head-patch-notify-${moves}`,
+        displayName: 'head-patch-notify',
+        badgeColor: 'blue',
+        addedAt: 0,
+        kind: 'git'
+      }
+      invalidateWorktreeCatalogForRepo(repo.id)
+      let clientRefetches = 0
+      setWorktreeCatalogRemoteClientNotifier({
+        // Mirrors the runtime: a structural catalog change invalidates the shared owner.
+        notifyWorktreeCatalogChangedForRemoteClients: (repoId) =>
+          invalidateWorktreeCatalogForRepo(repoId),
+        notifyWorktreeHeadsPatchedForRemoteClients: () => {
+          clientRefetches += 1
+        },
+        notifyGitStatusChangedForRemoteClients: () => {}
+      })
+      let scans = 0
+      const read = () =>
+        readWorktreeCatalog(
+          repo,
+          'local:default',
+          { kind: 'runtime', maxAgeMs: 60_000 },
+          {
+            scan: async () => {
+              scans += 1
+              return {
+                kind: 'rows' as const,
+                worktrees: [
+                  {
+                    path: repo.path,
+                    head: '0'.repeat(40),
+                    branch: 'refs/heads/main',
+                    isBare: false,
+                    isMainWorktree: true
+                  }
+                ]
+              }
+            }
+          }
+        )
+      try {
+        await read()
+        let last = await read()
+        for (let i = 0; i < moves; i++) {
+          const head = (i % 2 === 0 ? 'a' : 'b').repeat(40)
+          expect(
+            patchWorktreeCatalogHeads(repo.id, [
+              { worktreePath: repo.path, head, branch: `refs/heads/move-${i}` },
+              // A spare checkout's tip refresh moves a hidden row the catalog never lists.
+              {
+                worktreePath: `/repos/.orca-preparing/123-11111111-1111-4111-8111-11111111111${i % 10}`,
+                head,
+                branch: null
+              }
+            ])
+          ).toBe(true)
+          notifyWatchedWorktreeHeadsPatched(repo.id)
+          last = await read()
+        }
+        expect(scans).toBe(1)
+        expect(clientRefetches).toBe(moves)
+        expect(last.observation?.outcome).toMatchObject({
+          kind: 'rows',
+          worktrees: [{ branch: `refs/heads/move-${moves - 1}` }]
+        })
+      } finally {
+        setWorktreeCatalogRemoteClientNotifier(null)
+      }
+    }
+  )
 
   it('patches cached catalog heads in place without triggering a rescan and lets desktop reuse runtime scans for hygiene', async () => {
     vi.useFakeTimers()

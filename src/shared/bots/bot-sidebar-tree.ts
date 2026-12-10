@@ -1,5 +1,6 @@
 // A bot's chats in the left list with the workspaces their workers made: one model the desktop sidebar
 // and the phone's host list both draw, so order, folds, paging and trailing text never diverge.
+import { visibleWithOverflow } from '../list-overflow'
 import {
   CHAT_TREE_CAPS,
   chatFoldCounts,
@@ -16,8 +17,7 @@ import {
   botLiveWorkspaceIds,
   botSidebarLineNotes,
   groupBotWorkspacesByChat,
-  pageChatLines,
-  rankBotWorkspacesByLive,
+  chatLinesLimit,
   type BotSidebarLineNote
 } from './bot-sidebar-chat-groups'
 
@@ -26,19 +26,17 @@ export type BotSidebarChatTrailing =
   | { kind: 'summary'; counts: ChatFoldCounts }
   | { kind: 'time'; at: number }
 
-/** A chat's "Show more" for its workers: a full step reads "Show 8 more", a last partial one names its count. */
-export type BotSidebarWorkerPaging = { remaining: number; label: 'step' | 'count' }
+/** A chat's "Show more" for its workers: how many lines its next step adds. */
+export type BotSidebarWorkerPaging = { count: number }
 
 export function botSidebarWorkerPagingLabel(
   t: BotChatTranslate,
   paging: BotSidebarWorkerPaging
 ): string {
-  return paging.label === 'step'
-    ? t('bots.chats.showEightMoreWorkers', 'Show 8 more workers')
-    : t('bots.chats.showMoreWorkers', 'Show {{count}} more workers', {
-        count: paging.remaining,
-        defaultValue_one: 'Show {{count}} more worker'
-      })
+  return t('bots.chats.showMoreWorkers', 'Show {{count}} more workers', {
+    count: paging.count,
+    defaultValue_one: 'Show {{count}} more worker'
+  })
 }
 
 export type BotSidebarChatView<T> = {
@@ -56,8 +54,8 @@ export type BotSidebarChatView<T> = {
 
 export type BotSidebarTree<T> = {
   chats: BotSidebarChatView<T>[]
-  /** Workspaces no listed chat has (an automation run's, a closed chat's), shown after the chats while
-   *  a worker in one runs or waits, so they don't vanish once another row is open; the open one too. */
+  /** The open workspace when no listed chat has it, so the sidebar still shows where you are. A worker
+   *  lists only under a listed chat; the rest stay in the Chats tab. */
   stray: T[]
   /** Each workspace's note: handed over, or from a closed chat. */
   notes: ReadonlyMap<string, BotSidebarLineNote>
@@ -70,22 +68,27 @@ export function botListsUnderRow(row: { folded: boolean; hostDown: boolean }): b
 }
 
 /** A bot's sidebar chats from the host's read: the chats with an open tab, each with its workspaces. */
-export function buildBotSidebarTree<T extends { id: string }>(input: {
-  /** In `orderBotChats` order. */
-  chats: readonly BotChatTreeChat[]
-  /** The bot's workspaces in the list's order, hidden ones already left out. */
-  workspaces: readonly T[]
-  workspaceChats: Readonly<Record<string, string>>
-  /** This client's fold per chat id; undefined stays folded, live or not. */
-  foldOf: (chatId: string) => BotChatFold | undefined
-  /** "Show more" steps taken per chat id. */
-  stepsOf: (chatId: string) => number
-  activeLineId: string | null
-  /** Workspaces stopped on their usage limit, so a folded chat counts them as its open row does. */
-  stoppedWorkspaces?: StoppedWorkspaces
-}): BotSidebarTree<T> {
+export function buildBotSidebarTree<T extends { id: string }>(
+  input: {
+    /** In `orderBotChats` order. */
+    chats: readonly BotChatTreeChat[]
+    /** The bot's workspaces in the list's order, hidden ones already left out. */
+    workspaces: readonly T[]
+    workspaceChats: Readonly<Record<string, string>>
+    /** This client's fold per chat id; undefined stays folded, live or not. */
+    foldOf: (chatId: string) => BotChatFold | undefined
+    /** "Show more" steps taken per chat id. */
+    stepsOf: (chatId: string) => number
+    /** Workspaces stopped on their usage limit, so a folded chat counts them as its open row does. */
+    stoppedWorkspaces?: StoppedWorkspaces
+  } & ({ activeLineId: string | null } | { activeLine: T | undefined })
+): BotSidebarTree<T> {
   const groups = groupBotWorkspacesByChat(input.chats, input.workspaces, input.workspaceChats)
   const liveIds = botLiveWorkspaceIds(input.chats)
+  const isActiveLine =
+    'activeLine' in input
+      ? (line: T) => line === input.activeLine
+      : (line: T) => line.id === input.activeLineId
   const stops = input.stoppedWorkspaces
     ? chatTreeStops(input, input.stoppedWorkspaces)
     : NO_CHAT_TREE_STOPS
@@ -93,33 +96,41 @@ export function buildBotSidebarTree<T extends { id: string }>(input: {
     const foldable = workspaces.length > 0
     const open = foldable && input.foldOf(chat.chatId) === 'open'
     const steps = input.stepsOf(chat.chatId)
-    const page = pageChatLines(workspaces, liveIds, steps)
+    const limit = chatLinesLimit(workspaces, liveIds, steps)
+    const page = visibleWithOverflow(workspaces, limit, isActiveLine)
     return {
       chat,
       foldable,
       open,
       trailing: chatTrailing(chat, foldable, open, stops),
-      lines: workspaces.filter(
-        (line, index) => index < page.shown || line.id === input.activeLineId
-      ),
+      lines: page.visible,
       paging:
-        page.remaining === 0
+        page.hiddenCount === 0
           ? null
-          : {
-              remaining: page.remaining,
-              label: page.remaining > CHAT_TREE_CAPS.step ? 'step' : 'count'
-            },
+          : { count: nextStepCount(workspaces, limit, page.visible.length, isActiveLine) },
       steps
     }
   })
   const listed = new Set(groups.flatMap((group) => group.workspaces.map((line) => line.id)))
   return {
     chats,
-    stray: rankBotWorkspacesByLive(input.chats, input.workspaces).filter(
-      (line) => !listed.has(line.id) && (liveIds.has(line.id) || line.id === input.activeLineId)
-    ),
+    stray: input.workspaces.filter((line) => isActiveLine(line) && !listed.has(line.id)),
     notes: botSidebarLineNotes(input.chats)
   }
+}
+
+/** The lines a chat's next step adds: the open line kept past the cap already shows, and a step that
+ *  would leave one line hidden shows it too. */
+function nextStepCount<T>(
+  lines: readonly T[],
+  limit: number,
+  shown: number,
+  isActiveLine: (line: T) => boolean
+): number {
+  const nextLimit = limit + CHAT_TREE_CAPS.step
+  const keptPastNext = shown > limit && lines.findIndex(isActiveLine) >= nextLimit
+  const next = Math.min(lines.length, nextLimit) + (keptPastNext ? 1 : 0)
+  return (next >= lines.length - 1 ? lines.length : next) - shown
 }
 
 /** Folded: what waits, is stopped or runs, else when it last moved; so too a row with no workspace

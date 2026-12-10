@@ -3,12 +3,15 @@ import { disposeDesktopBrowserBridgeControl } from '../../ipc/browser/desktop-br
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import {
   finishQuitTeardown,
+  quitDiagnosticsDeadlineMs,
   quitTeardownDeadlineMs,
   quitWorkerStoreDeadlineMs,
   type NamedQuitTeardown
 } from './quit-teardown-deadline'
 import { quitTeardownStartGate } from './quit-teardown-start-gate'
+import { setUnreadDockBadgeCount } from '../../dock/unread-badge'
 import { destroySystemTray } from '../../tray/system-tray'
+import { waitForMacMenuBarRetirement } from '../../tray/mac-menu-bar-tray'
 import { applyTeamPolicyBeforeQuit, isQuittingForUpdate } from '../../updater/updater-service-slot'
 import { recordUpdaterLifecycle } from '../../updater/updater-lifecycle-diagnostics'
 import { stopTccPromptNotice } from '../../macos-permissions/macos-tcc-prompt-notice'
@@ -16,6 +19,8 @@ import { installWindowAllClosedHandler } from './window-all-closed-quit-handler'
 import { mainProcessState as state } from '../main-process-state'
 import { isDevParentShutdownRequested } from '../configure-process'
 import { fenceDesktopCore } from '../../core-desktop/desktop-core-quit-fence'
+import { fenceMainProcessCloudOnQuit } from '../cloud-startup/main-process-connector-startup'
+import { stopQuitService } from './quit-service-stop'
 
 // First will-quit pass awaits teardown; the re-fired pass must exit without starting writes again.
 let daemonDisconnectDone = false
@@ -32,12 +37,7 @@ function installBeforeQuitHandler(): void {
       })
     }
     state.isQuitting = true
-    fenceDesktopCore(state.core, () => {
-      state.unsubscribeAgentAwakeStatusChanges?.()
-      state.unsubscribeAgentAwakeStatusChanges = null
-      state.agentAwakeService?.dispose()
-      state.agentAwakeService = null
-    })
+    fenceDesktopCore(state.core)
   })
 }
 
@@ -59,6 +59,7 @@ function stopNativeObserversAndTray(updateQuitInProgress: boolean): void {
   }
   // Remove the Windows tray icon only after renderer vetoes are past.
   destroySystemTray()
+  setUnreadDockBadgeCount(0)
 }
 
 function retireBrowsers(): NamedQuitTeardown[] {
@@ -77,6 +78,7 @@ function retireBrowsers(): NamedQuitTeardown[] {
       .then((routes) => routes.closeAllLocalSshBrowserRoutes())
       .catch(() => {})
   browserManager.setBrowserGuestStateChangedListener(null)
+  browserManager.setWindowPageRowChangedListener(null)
   browserManager.setOffscreenTabOpener(null)
   browserManager.setServerPagePopupPresenter(null)
   return [
@@ -96,9 +98,19 @@ function installWillQuitHandler(): void {
     if (!quitTeardownStartGate.tryStart(event)) {
       return
     }
+    fenceMainProcessCloudOnQuit()
+    stopQuitService('hook status updates', () => state.core.uninstallHookStatusRepublish?.())
+    state.core.uninstallHookStatusRepublish = null
+    stopQuitService('keep-awake status updates', () => state.unsubscribeAgentAwakeStatusChanges?.())
+    state.unsubscribeAgentAwakeStatusChanges = null
+    stopQuitService('keep-awake', () => state.agentAwakeService?.dispose())
+    state.agentAwakeService = null
     // Not awaited: signals catalog git to stop without delaying quit; the startup sweep catches leftovers.
     void import('../../plugins/installation/plugin-git-repository')
       .then(({ abortPluginGitForShutdown }) => abortPluginGitForShutdown())
+      .catch(() => {})
+    void import('../../git/source-control/diffs/git-cat-file-batch-pool')
+      .then(({ shutdownGitCatFileBatchPool }) => shutdownGitCatFileBatchPool())
       .catch(() => {})
     const updateQuitInProgress = isQuittingForUpdate()
     void (async () => {
@@ -145,6 +157,8 @@ function installWillQuitHandler(): void {
         const { teardownsFulfilled } = await finishQuitTeardown({
           teardowns: [
             ...coreTeardowns,
+            // Set by afterPushStopped above; quit observes the helper's exit.
+            { name: 'menu-bar-helper', promise: waitForMacMenuBarRetirement() },
             {
               name: 'install-park',
               promise: import('../../updater/lifecycle/serve-supervisor-install-park').then(
@@ -178,21 +192,19 @@ function installWillQuitHandler(): void {
               import('../../telemetry/client'),
               import('../../observability/index')
             ])
-            await shutdownTelemetry()
-            await shutdownObservability()
-          }
+            await Promise.allSettled([shutdownTelemetry(), shutdownObservability()])
+          },
+          diagnosticsDeadlineMs: quitDiagnosticsDeadlineMs(updateQuitInProgress)
         })
-        // Last: nothing can reach the orchestration database again. Renames only, capped. Desktop quits
-        // whose teardowns all fulfilled; not Windows updates, whose exit watchdog leaves no room for it.
-        if (
-          teardownsFulfilled &&
-          !state.isServeMode &&
-          !isDevParentShutdownRequested() &&
-          !(updateQuitInProgress && process.platform === 'win32')
-        ) {
-          const { swapCompactedOrchestrationDbAtQuit } =
-            await import('../../runtime/orchestration/db/maintenance/orchestration-db-compaction-quit')
-          await swapCompactedOrchestrationDbAtQuit(state.core.runtime)
+        // Last: nothing reads the orchestration database again. Returns free pages (about 0.1 s), and on a
+        // normal desktop quit converts a small legacy file (2.5 s at most, 3 tries per file); skipped during
+        // update restarts so the update exit watchdog has room and the updating bundle is not re-spawned.
+        if (teardownsFulfilled && !isDevParentShutdownRequested()) {
+          const { maintainOrchestrationDbAtQuit } =
+            await import('../../runtime/orchestration/db/maintenance/orchestration-db-incremental-conversion')
+          await maintainOrchestrationDbAtQuit(state.core.runtime, {
+            convert: !state.isServeMode && !updateQuitInProgress
+          })
         }
       } catch (error) {
         console.error('[quit] Desktop core shutdown failed:', error)
