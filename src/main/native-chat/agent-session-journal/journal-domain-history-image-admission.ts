@@ -111,3 +111,32 @@ export function halvedJournalDomainEventLimit(total: number, fitting: number): n
   }
   return Math.max(1, total)
 }
+
+/** Drop live/hidden non-root child ids from forward events so own-agent reads never emit them as removals. */
+export function stripNonRootEventItems<T extends { rows: JournalOutcomeReadRow[] }>(
+  db: Database.Database,
+  head: JournalDomainHistoryHead,
+  since: T
+): T {
+  const allIds = [...new Set(since.rows.flatMap((row) => row.itemIds))]
+  if (allIds.length === 0) {
+    return since
+  }
+  const nonRoot = new Set(
+    db
+      .prepare(`SELECT item.item_id FROM json_each(?) wanted
+        CROSS JOIN journal_items item
+        WHERE item.session_id=? AND item.epoch=? AND item.item_id=wanted.value AND item.root=0`)
+      .all(JSON.stringify(allIds), head.sessionId, head.epoch)
+      .map((row) => String(row.item_id))
+  )
+  return nonRoot.size === 0
+    ? since
+    : {
+        ...since,
+        rows: since.rows.map((row) => ({
+          ...row,
+          itemIds: row.itemIds.filter((id) => !nonRoot.has(id))
+        }))
+      }
+}

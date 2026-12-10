@@ -14,6 +14,7 @@ import {
 } from './google/setup-cards/google-setup-run-store'
 import { botErrorMessage } from './bot-presentation'
 import { handOffConnectorSetup } from './connector-setup-handoff'
+import { useOwnedDiscordSetup } from './discord/DiscordSetupMount'
 import { useOwnedSlackSetup } from './slack/slack-setup-request'
 import type { Bot } from '../../../../shared/bot-types'
 import { googleBotConnectState } from '../../../../shared/google/google-bot-connect-state'
@@ -23,9 +24,9 @@ const BotLinearSetupDialog = lazy(() =>
     default: module.BotLinearSetupDialog
   }))
 )
-const BotDiscordSetupDialog = lazy(() =>
-  import('./discord/BotDiscordSetupDialog').then((module) => ({
-    default: module.BotDiscordSetupDialog
+const BotTelegramSetupDialog = lazy(() =>
+  import('./telegram/BotTelegramSetupDialog').then((module) => ({
+    default: module.BotTelegramSetupDialog
   }))
 )
 const GoogleAccountsDialog = lazy(() =>
@@ -47,6 +48,7 @@ export function useConnectorSetup(bot: Bot): {
 } {
   const [setupOpen, setSetupOpen] = useState<BotConnectorId | 'google-accounts' | null>(null)
   const openSlackSetup = useOwnedSlackSetup(bot)
+  const openDiscordSetup = useOwnedDiscordSetup(bot)
   const start = (connector: BotConnectorId, options: { workspace?: string } = {}): void => {
     if (handOffConnectorSetup(bot, connector)) {
       return
@@ -95,6 +97,10 @@ export function useConnectorSetup(bot: Bot): {
       openSlackSetup()
       return
     }
+    if (connector === 'discord') {
+      openDiscordSetup()
+      return
+    }
     setSetupOpen(connector)
   }
   const dialogs = (
@@ -106,11 +112,11 @@ export function useConnectorSetup(bot: Bot): {
           onOpenChange={(next) => setSetupOpen(next ? 'linear' : null)}
         />
       ) : null}
-      {setupOpen === 'discord' ? (
-        <BotDiscordSetupDialog
+      {setupOpen === 'telegram' ? (
+        <BotTelegramSetupDialog
           bot={bot}
           open
-          onOpenChange={(next) => setSetupOpen(next ? 'discord' : null)}
+          onOpenChange={(next) => setSetupOpen(next ? 'telegram' : null)}
         />
       ) : null}
       {setupOpen === 'google-accounts' ? (
