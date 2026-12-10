@@ -10,6 +10,10 @@ import {
  *  checks never scan unrelated workspace snapshots or re-scan unchanged saved teammate lists. */
 export class PersonChatTabIndex {
   private readonly liveBySession = new Map<string, Set<PersonWorkspaceKey>>()
+  private readonly liveSnapshotSessions = new WeakMap<
+    RuntimeMobileSessionTabsSnapshot,
+    ReadonlySet<string>
+  >()
   private savedUnifiedTabs: WorkspaceSessionState['unifiedTabs'] | undefined
   private savedBySession: ReadonlyMap<string, ReadonlySet<PersonWorkspaceKey>> = new Map()
 
@@ -53,7 +57,7 @@ export class PersonChatTabIndex {
     const held = new Set<PersonWorkspaceKey>()
     if (live) {
       for (const list of live) {
-        if (!hasLiveChatTab(snapshots, list, sessionId)) {
+        if (!this.hasLiveChatTab(snapshots, list, sessionId)) {
           this.untrackLive(list, sessionId)
           continue
         }
@@ -79,7 +83,7 @@ export class PersonChatTabIndex {
     const held = new Set<string>()
     for (const [sessionId, lists] of this.liveBySession) {
       for (const list of lists) {
-        if (hasLiveChatTab(snapshots, list, sessionId)) {
+        if (this.hasLiveChatTab(snapshots, list, sessionId)) {
           held.add(sessionId)
           break
         }
@@ -90,6 +94,29 @@ export class PersonChatTabIndex {
       held.add(sessionId)
     }
     return held
+  }
+
+  private hasLiveChatTab(
+    snapshots: ReadonlyMap<string, RuntimeMobileSessionTabsSnapshot>,
+    list: PersonWorkspaceKey,
+    sessionId: string
+  ): boolean {
+    const snapshot = snapshots.get(list)
+    if (!snapshot) {
+      return false
+    }
+    let sessions = this.liveSnapshotSessions.get(snapshot)
+    if (!sessions) {
+      const ids = new Set<string>()
+      for (const tab of snapshot.tabs) {
+        if (tab.type === 'agent-session') {
+          ids.add(tab.sessionId)
+        }
+      }
+      this.liveSnapshotSessions.set(snapshot, ids)
+      sessions = ids
+    }
+    return sessions.has(sessionId)
   }
 
   private savedHolders(
@@ -120,16 +147,4 @@ export class PersonChatTabIndex {
     this.savedBySession = bySession
     return bySession
   }
-}
-
-function hasLiveChatTab(
-  snapshots: ReadonlyMap<string, RuntimeMobileSessionTabsSnapshot>,
-  list: PersonWorkspaceKey,
-  sessionId: string
-): boolean {
-  return (
-    snapshots
-      .get(list)
-      ?.tabs.some((tab) => tab.type === 'agent-session' && tab.sessionId === sessionId) ?? false
-  )
 }
