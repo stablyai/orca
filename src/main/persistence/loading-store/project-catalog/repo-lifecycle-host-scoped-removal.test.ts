@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { worktreeMeta } from '../../__fixtures__/wsl-mover/wsl-mover-profile-rows'
+import { repo, worktreeMeta } from '../../__fixtures__/wsl-mover/wsl-mover-profile-rows'
 import {
   closeTrackedTopologyStores,
   emptyTerminalSessionProfile,
@@ -35,11 +35,11 @@ function sessionWith(base: WorkspaceSessionState, worktreeId: string): Workspace
   return { ...base, unifiedTabs: { [worktreeId]: [chatTab(worktreeId)] } }
 }
 
-function profile(): string {
+function profile(withLocalRow = false): string {
   const state = JSON.parse(emptyTerminalSessionProfile())
   return JSON.stringify({
     ...state,
-    repos: [],
+    repos: withLocalRow ? [repo('orphan-1', '/home/dev/local-checkout')] : [],
     worktreeMeta: {
       [LOCAL_WORKTREE_ID]: worktreeMeta('local'),
       [HOST_WORKTREE_ID]: { ...worktreeMeta('host'), hostId: HOST }
@@ -57,10 +57,10 @@ afterEach(async () => {
   }
 })
 
-async function open() {
+async function open(withLocalRow = false) {
   const dir = mkdtempSync(join(tmpdir(), 'orca-host-scoped-removal-'))
   dirs.push(dir)
-  return openTopologyStore(dir, profile())
+  return openTopologyStore(dir, profile(withLocalRow))
 }
 
 describe('removeProjectForHost with an orphaned repo ID', () => {
@@ -82,5 +82,16 @@ describe('removeProjectForHost with an orphaned repo ID', () => {
 
     expect(store.getWorktreeMeta(HOST_WORKTREE_ID)).toBeUndefined()
     expect(store.getWorkspaceSession(HOST).unifiedTabs?.[HOST_WORKTREE_ID]).toBeUndefined()
+  })
+
+  it('hostScoped also spares other hosts when the selected host row is present', async () => {
+    const store = await open(true)
+
+    store.removeProjectForHost({ id: 'orphan-1', executionHostId: 'local' }, { hostScoped: true })
+
+    expect(store.getRepos()).toEqual([])
+    expect(store.getWorktreeMeta(LOCAL_WORKTREE_ID)).toBeUndefined()
+    expect(store.getWorktreeMeta(HOST_WORKTREE_ID)?.displayName).toBe('host')
+    expect(store.getWorkspaceSession(HOST).unifiedTabs?.[HOST_WORKTREE_ID]).toHaveLength(1)
   })
 })
