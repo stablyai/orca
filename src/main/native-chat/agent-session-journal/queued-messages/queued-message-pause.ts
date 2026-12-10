@@ -280,27 +280,44 @@ export function resumableQueuePause(
   return null
 }
 
-/** A newer reopen or a clear hides the queue-wide pause banner. */
+/** A clear hides the queue-wide pause banner. A newer reopen outranks Stop and failure, and shows
+ *  only while it holds a card the person queued: held mail alone waits silently, as before. */
 export function visibleResumableQueuePause(
   pauses: readonly DerivedQueuePause[],
   cards: readonly QueueCard[]
 ): DerivedQueuePause | null {
+  if (pauses.some((pause) => pause.reason === 'cleared')) {
+    return null
+  }
   const visible = Math.max(
     0,
     ...pauses
       .filter((pause) => pause.reason === 'stopped' || pause.reason === 'failed')
       .map((pause) => pause.since?.sequence ?? 0)
   )
-  const silent = pauses.some(
+  const reopened = pauses.find(
     (pause) =>
-      pause.reason === 'cleared' ||
-      (pause.reason === 'restarted' && (!visible || !pause.since || visible < pause.since.sequence))
+      pause.reason === 'restarted' && (!visible || !pause.since || visible < pause.since.sequence)
   )
-  return silent ? null : resumableQueuePause(pauses, cards)
+  const pause = reopened ?? resumableQueuePause(pauses, cards)
+  if (pause?.reason !== 'restarted') {
+    return pause
+  }
+  return cards.some((card) => queuePauseHoldsPersonalCard(pause, card)) ? pause : null
 }
 
-/** A turn sent after `pause` began that the agent has not answered yet: its acceptance lifts the
- *  pause, whoever sent it, so the pause is not shown meanwhile; a refusal shows it again. A send
+function queuePauseHoldsPersonalCard(pause: DerivedQueuePause, card: QueueCard): boolean {
+  return (
+    card.state === 'waiting' &&
+    card.holdReason === null &&
+    card.unattended !== true &&
+    card.body?.from === undefined &&
+    queuedBefore(pause, card)
+  )
+}
+
+/** A turn sent after `pause` began that the agent has not answered yet and whose acceptance lifts
+ *  the pause (`owesSend`), so the pause is not shown meanwhile; a refusal shows it again. A send
  *  made before a Stop lifts nothing, so it never counts. */
 export function queuePauseLiftOnItsWay<
   Submission extends Pick<journalTypes.AgentJournalSubmission, 'dispatchState' | 'acceptedSequence'>
