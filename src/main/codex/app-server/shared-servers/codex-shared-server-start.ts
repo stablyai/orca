@@ -1,4 +1,5 @@
 import type { spawnCodexAppServerConnection } from '../codex-app-server-connection'
+import type { CodexAppServerExit } from '../codex-app-server-connection-types'
 import {
   providerLaunchFailed,
   providerSpawnAbsent
@@ -53,6 +54,7 @@ export async function startCodexSharedServer(
   relayed: CodexSharedServerRelayed | undefined
 ): Promise<void> {
   let initialized = false
+  let initializeExit: { error: Error; exit: CodexAppServerExit } | undefined
   const open = retiringHungCodexServers(connect, server)
   const connection = await open(server.spec.launch, {
     onNotification: (method, params) => {
@@ -97,6 +99,9 @@ export async function startCodexSharedServer(
       }
     },
     onExit: (error, exit) => {
+      if (!initialized && exit?.expected === false) {
+        initializeExit = { error, exit }
+      }
       if (
         initialized &&
         (exit?.expected !== true || exit.endedBy !== undefined) &&
@@ -131,7 +136,13 @@ export async function startCodexSharedServer(
     server.draining = true
     void connection.close()
     const spawnFailed = providerSpawnAbsent(error) || providerLaunchFailed(error)
-    throw tagCodexSharedServerJoinError(error, spawnFailed ? 'spawn' : 'initialize')
+    throw tagCodexSharedServerJoinError(
+      error,
+      spawnFailed ? 'spawn' : 'initialize',
+      !spawnFailed && initializeExit && initializeExit.error === error
+        ? initializeExit.exit
+        : undefined
+    )
   }
   if (connection.relay?.reattached) {
     // Its replay flows once the kept answer to initialize is in.

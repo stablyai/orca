@@ -30,6 +30,7 @@ import {
 } from '../pty/rust-pty-host/pty-backend'
 import { setCodexTrustGrantTelemetry } from '../codex/trust/grants/codex-trust-grant-telemetry'
 import {
+  dedupeCodexSharedServerProblemTelemetry,
   setCodexServerLaunchTelemetry,
   setCodexSharedServerProblemTelemetry
 } from '../codex/app-server/codex-server-launch-telemetry'
@@ -158,20 +159,11 @@ export function initializeMainProcessObservers(store: Store): void {
       codexModesTracked.add(key)
     }
   })
-  const codexProblemsTracked = new Set<string>()
-  setCodexSharedServerProblemTelemetry((reason, facts) => {
-    const key = `${reason}:${facts.props.stage}`
-    if (codexProblemsTracked.has(key) || !isTelemetryEnabled()) {
-      return
-    }
-    codexProblemsTracked.add(key)
-    void facts
-      .readAuthMode()
-      .then((auth_mode) => {
-        track('codex_shared_server_problem', { reason, ...facts.props, auth_mode })
-      })
-      .catch(() => {})
-  })
+  setCodexSharedServerProblemTelemetry(
+    dedupeCodexSharedServerProblemTelemetry(isTelemetryEnabled, (props) =>
+      track('codex_shared_server_problem', props)
+    )
+  )
   const profileStateStartup = state.profileStateStartup
   if (profileStateStartup) {
     track('profile_state_authority_selected', {

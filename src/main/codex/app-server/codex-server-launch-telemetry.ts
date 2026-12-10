@@ -21,6 +21,28 @@ type ProblemTracker = (
 ) => void
 let problemTelemetry: ProblemTracker | undefined
 
+export function dedupeCodexSharedServerProblemTelemetry(
+  isEnabled: () => boolean,
+  track: (props: ProblemProps) => boolean
+): ProblemTracker {
+  const tracked = new Set<string>()
+  return (reason, facts) => {
+    const key = `${reason}:${facts.props.stage}`
+    if (tracked.has(key) || !isEnabled()) {
+      return
+    }
+    tracked.add(key)
+    void facts
+      .readAuthMode()
+      .then((auth_mode) => {
+        if (!track({ reason, ...facts.props, auth_mode })) {
+          tracked.delete(key)
+        }
+      })
+      .catch(() => tracked.delete(key))
+  }
+}
+
 export function setCodexServerLaunchTelemetry(
   tracker: ((mode: CodexServerMode, reason?: CodexServerFallbackReason) => void) | undefined
 ): void {

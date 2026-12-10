@@ -11,13 +11,16 @@ import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wi
 import { codexConnectionOpener } from '../../structured/acquisition/codex-structured-connection-opener'
 import { spawnCodexAppServerConnection } from '../codex-app-server-connection'
 import {
+  dedupeCodexSharedServerProblemTelemetry,
   setCodexServerLaunchTelemetry,
   setCodexSharedServerProblemTelemetry,
   type CodexSharedServerProblemFacts,
   type CodexSharedServerProblemReason
 } from '../codex-server-launch-telemetry'
 import { CODEX_SHARED_SERVER_HUNG_MS } from './codex-shared-server-hang-watch'
+import { CodexSharedServer } from './codex-shared-server'
 import { CodexSharedServerPool } from './codex-shared-server-pool'
+import { codexSharedServerProblemFacts } from './codex-shared-server-problem-facts'
 import {
   chat,
   fakeCodex,
@@ -287,5 +290,83 @@ describe('shared Codex server isolation and telemetry', () => {
     vi.useRealTimers()
     expect(await failure).toMatchObject({ stage: 'initialize' })
     expect(reports).toMatchObject([...expected, { stage: 'initialize', error_class: 'timeout' }])
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'reports the actual signal when the child dies during initialize',
+    async () => {
+      const reports: unknown[] = []
+      setCodexSharedServerProblemTelemetry((reason, { props }) => {
+        reports.push(codexSharedServerProblemSchema.parse({ reason, ...props }))
+      })
+      const pool = withKnownVersion(
+        new CodexSharedServerPool(spawnCodexAppServerConnection, undefined, () => undefined)
+      )
+      const open = codexConnectionOpener(
+        { sharedServers: () => true },
+        'initialize-signal',
+        {},
+        {},
+        'linux',
+        () => pool
+      )
+      await expect(
+        open(
+          {
+            command: process.execPath,
+            cwd: process.cwd(),
+            args: ['-e', "process.stdin.once('data', () => process.kill(process.pid, 'SIGTERM'))"]
+          },
+          {}
+        )
+      ).rejects.toMatchObject({ stage: 'initialize' })
+      expect(reports).toMatchObject([
+        {
+          reason: 'join_failed',
+          stage: 'initialize',
+          error_class: 'signal',
+          exit_signal: 'SIGTERM'
+        }
+      ])
+    }
+  )
+
+  it('keeps the process age of a reattached server and omits it when unknown', async () => {
+    const { connect } = fakeCodex()
+    const server = new CodexSharedServer(
+      { key: 'kept', launch: launch(), chatEnv: {} },
+      () => {},
+      connect
+    )
+    await server.ready
+    Object.assign(server.connection, { relay: { reattached: true } })
+    server.keep.serverStartTimeMs = Date.now() - 7_200_000
+    expect(codexSharedServerProblemFacts(server, 'running').props.server_age).toBe('ge_1h')
+    server.keep.serverStartTimeMs = undefined
+    expect(codexSharedServerProblemFacts(server, 'running').props).not.toHaveProperty('server_age')
+  })
+
+  it('releases a dedupe reservation when telemetry declines the event', async () => {
+    const authMode = Promise.withResolvers<'unknown'>()
+    const facts = codexSharedServerProblemFacts(null, 'initialize')
+    facts.readAuthMode = () => authMode.promise
+    const attempts: unknown[] = []
+    const report = dedupeCodexSharedServerProblemTelemetry(
+      () => true,
+      (props) => {
+        attempts.push(codexSharedServerProblemSchema.parse(props))
+        return attempts.length > 1
+      }
+    )
+    report('join_failed', facts)
+    report('join_failed', facts)
+    authMode.resolve('unknown')
+    await authMode.promise
+    expect(attempts).toHaveLength(1)
+    report('join_failed', facts)
+    await authMode.promise
+    report('join_failed', facts)
+    await authMode.promise
+    expect(attempts).toHaveLength(2)
   })
 })

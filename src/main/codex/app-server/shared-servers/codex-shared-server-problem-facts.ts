@@ -30,11 +30,23 @@ const joinStages = [
 ] as const
 type JoinStage = (typeof joinStages)[number]
 const joinProblemFacts = Symbol('codexSharedJoinProblemFacts')
-type JoinError = Error & { stage?: JoinStage; [joinProblemFacts]?: CodexSharedServerProblemFacts }
+const joinExit = Symbol('codexSharedJoinExit')
+type JoinError = Error & {
+  stage?: JoinStage
+  [joinProblemFacts]?: CodexSharedServerProblemFacts
+  [joinExit]?: CodexAppServerExit
+}
 
-export function tagCodexSharedServerJoinError(error: unknown, stage: JoinStage): JoinError {
+export function tagCodexSharedServerJoinError(
+  error: unknown,
+  stage: JoinStage,
+  exit?: CodexAppServerExit
+): JoinError {
   const tagged: JoinError =
     error instanceof Error ? error : new Error(String(error), { cause: error })
+  if (exit) {
+    tagged[joinExit] ??= exit
+  }
   return joinStages.some((candidate) => tagged.stage === candidate)
     ? tagged
     : Object.assign(tagged, { stage })
@@ -55,6 +67,7 @@ export function withCodexSharedJoinProblemFacts(
   const tagged = tagCodexSharedServerJoinError(error, 'other_join')
   tagged[joinProblemFacts] ??= codexSharedServerProblemFacts(server, tagged.stage ?? 'other_join', {
     error: tagged,
+    exit: tagged[joinExit],
     readerPaused: server.pausedMs() > pausedAtJoin
   })
   return tagged
@@ -92,6 +105,8 @@ export function codexSharedServerProblemFacts(
   const leases = server?.leases.size ?? 0
   const exit = context.exit
   const signal = exit?.signal
+  const kept = server?.physicalConnection?.relay?.reattached ?? Boolean(server?.relayed?.attach)
+  const startedAt = server?.keep.serverStartTimeMs ?? (kept ? undefined : server?.startedAt)
   return {
     props: {
       stage,
@@ -110,7 +125,7 @@ export function codexSharedServerProblemFacts(
       }),
       codex_version: version && CODEX_PROBLEM_VERSION_PATTERN.test(version) ? version : 'unknown',
       ...(server?.physicalConnection && { relayed: Boolean(server.relay) }),
-      ...(server && { server_age: serverAge(Date.now() - server.startedAt) }),
+      ...(startedAt !== undefined && { server_age: serverAge(Date.now() - startedAt) }),
       ...(leases > 0 && {
         chats_on_server: leases === 1 ? '1' : leases === 2 ? '2' : leases <= 5 ? '3_5' : '6_plus'
       }),
