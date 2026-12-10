@@ -164,7 +164,7 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
     return Boolean(slot.usageMetadata?.apiKeyBilling) && target?.runtime !== 'wsl'
   }
 
-  protected async refreshApiSpend(provider: ApiSpendProvider): Promise<void> {
+  private async refreshApiSpend(provider: ApiSpendProvider): Promise<void> {
     const key = API_SPEND_SLOTS[provider]
     const before = this.state[key]
     if (!before || !this.isApiSpendReading(provider, before)) {

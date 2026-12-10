@@ -19,6 +19,7 @@ export function resolveZcodePlanCredential(
 }
 
 // No Go credential: OpenCode may still bill other API keys, so its spend can stand in for Go windows.
+// Written each skipped poll, so the spend slot is rewritten and refreshed every cycle.
 const OPENCODE_WITHOUT_GO: ProviderRateLimits = {
   ...providerDisabledUsageSnapshot('opencode-go'),
   usageMetadata: { apiKeyBilling: true }

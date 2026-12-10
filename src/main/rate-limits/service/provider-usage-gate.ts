@@ -109,6 +109,14 @@ export class ProviderUsageGate {
     return true
   }
 
+  /** Skipped now for a missing credential, as opposed to turned off. */
+  isMissingCredentialSkip(provider: 'opencode-go' | 'zcode', hasPairedViewer: boolean): boolean {
+    return (
+      this.configuredOnlySkipped.has(provider) &&
+      this.getPolicy(provider, hasPairedViewer) === 'configured-only'
+    )
+  }
+
   isConfiguredOnlySkipped(provider: 'opencode-go' | 'zcode'): boolean {
     return this.configuredOnlySkipped.has(provider)
   }

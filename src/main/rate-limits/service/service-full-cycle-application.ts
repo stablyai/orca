@@ -190,8 +190,6 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
           : this.applyStalePolicy(miniMax, previousState.minimax)
         : this.state.minimax
     })
-    // A skipped OpenCode slot stays the same object, so only this poll can refresh its spend.
-    void (prepared.opencodeSkipped && this.refreshApiSpend('opencode-go'))
 
     this.lastCodexFullGate =
       gateAt !== null && isCurrent('codex') && codexGeneration === this.codexFetchGeneration

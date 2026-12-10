@@ -8,6 +8,7 @@ import {
   hasZcodeConfiguredCredential
 } from './provider-usage-gate'
 import * as fetchers from './service-full-cycle-fetchers'
+import { applyOpenCodeGoApiKeyErrorFallback } from './opencode-go-credential-fallback'
 
 export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServiceAntigravityAccounts {
   protected async prepareFetchAllCycle(
@@ -160,7 +161,9 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
         codexFetchGated,
         codexStateBeforeFetch,
         opencodeSkipped,
-        opencodeMissingCredential,
+        opencodeMissingCredential:
+          opencodeMissingCredential ||
+          this.providerUsageGate.isMissingCredentialSkip('opencode-go', this.usageViewers > 0),
         opencodeConfigChanged,
         kimiDisabled,
         miniMaxDisabled,
@@ -264,11 +267,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     if (signal.aborted) {
       return null
     }
-    fetchers.applyOpenCodeGoApiKeyErrorFallback(
-      results[2],
-      opencodeSkipped,
-      openCodeGoConfig.apiKeyError
-    )
+    applyOpenCodeGoApiKeyErrorFallback(results[2], opencodeSkipped, openCodeGoConfig)
     return {
       claudeTarget,
       claudeGeneration,
