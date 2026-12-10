@@ -7,6 +7,8 @@ import {
   projectMobileNativeChatChildRows
 } from '../transcript/projection/mobile-native-chat-subagent-scope'
 
+const NO_ROWS: ReadonlyMap<string, readonly NativeChatMessage[]> = new Map()
+
 type ChildProjection = {
   group: readonly NativeChatMessage[]
   turns: readonly (string | undefined)[]
@@ -34,11 +36,11 @@ export function useMobileStructuredSubagentRows(
     agent: string | null
     children: Map<string, ChildProjection>
     result: ReadonlyMap<string, readonly NativeChatMessage[]>
-  }>({ agent: null, children: new Map(), result: new Map() })
+  }>({ agent: null, children: new Map(), result: NO_ROWS })
   return useMemo(() => {
     const prev = cache.current
     if (!agent) {
-      return prev.result.size === 0 ? prev.result : new Map<string, readonly NativeChatMessage[]>()
+      return NO_ROWS
     }
     // The journal's effect on a child is fully captured by its rows' turn keys, so it is not a cache key.
     const reusable = prev.agent === agent
