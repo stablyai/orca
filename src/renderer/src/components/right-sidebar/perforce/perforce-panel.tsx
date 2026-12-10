@@ -42,7 +42,7 @@ export function PerforcePanel({
 }) {
   const t = useTranslate()
   const { worktreePath } = target
-  const p4 = perforceOperationsFor(target)
+  const p4 = perforceOperationsFor(target, { wake: true })
   const settings = usePerforceSettings()
   const { status, error, busy, refresh, run } = usePerforceStatus(
     target,

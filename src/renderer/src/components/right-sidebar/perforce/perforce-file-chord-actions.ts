@@ -47,7 +47,12 @@ export function readActivePerforceFile(): PerforceChordFile | null {
 }
 
 async function openForEdit(file: PerforceChordFile): Promise<void> {
-  const result = await runPerforceOperation(file.target, 'edit', { filePaths: [file.relativePath] })
+  const result = await runPerforceOperation(
+    file.target,
+    'edit',
+    { filePaths: [file.relativePath] },
+    { wake: true }
+  )
   if (result.success) {
     toast.success(
       translate('perforce.ui.openedForEdit', 'Opened for edit: {{path}}', {
@@ -62,7 +67,7 @@ async function openForEdit(file: PerforceChordFile): Promise<void> {
 }
 
 async function revertFile(file: PerforceChordFile): Promise<void> {
-  const status = await runPerforceOperation(file.target, 'status', {})
+  const status = await runPerforceOperation(file.target, 'status', {}, { wake: true })
   const entry = status.entries.find((candidate) => candidate.path === file.relativePath)
   if (!entry) {
     toast.info(
@@ -85,7 +90,12 @@ async function revertFile(file: PerforceChordFile): Promise<void> {
   ) {
     return
   }
-  const result = await runPerforceOperation(file.target, 'discard', { entries: [entry] })
+  const result = await runPerforceOperation(
+    file.target,
+    'discard',
+    { entries: [entry] },
+    { wake: true }
+  )
   if (result.success) {
     toast.success(
       translate('perforce.ui.revertedFile', 'Reverted: {{path}}', { path: file.relativePath })

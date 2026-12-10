@@ -110,10 +110,15 @@ function desktopPerforceApi(): Window['api']['perforce'] {
   return window.api.perforce
 }
 
+/**
+ * One p4 operation where the workspace lives. `wake` is for the user's own act, which may wake an
+ * idle-stopped host; background polls leave it off.
+ */
 export async function runPerforceOperation<K extends PerforceOperationName>(
   target: PerforceWorkspaceTarget,
   operation: K,
-  params: PerforceOperationParams[K]
+  params: PerforceOperationParams[K],
+  options: { wake?: boolean } = {}
 ): Promise<PerforceOperationResult<K>> {
   const runtimeTarget = target.target
   if (runtimeTarget.kind === 'local' || !target.worktreeId) {
@@ -123,22 +128,28 @@ export async function runPerforceOperation<K extends PerforceOperationName>(
       ...(target.connectionId ? { connectionId: target.connectionId } : {})
     })
   }
-  await assertPerforceRuntime(runtimeTarget)
+  await assertPerforceRuntime(runtimeTarget, options)
   const settings = remotePerforceSettings(target.settings)
   return callRuntimeRpc<PerforceOperationResult<K>>(
     runtimeTarget,
     `perforce.${operation}`,
     { ...params, worktree: toRuntimeWorktreeSelector(target.worktreeId), settings },
-    { timeoutMs: perforceRequestTimeoutMs(settings, operation) }
+    {
+      timeoutMs: perforceRequestTimeoutMs(settings, operation),
+      ...(options.wake ? { wake: true } : {})
+    }
   )
 }
 
 /** `runPerforceOperation` bound to one workspace. */
-export function perforceOperationsFor(target: PerforceWorkspaceTarget) {
+export function perforceOperationsFor(
+  target: PerforceWorkspaceTarget,
+  options: { wake?: boolean } = {}
+) {
   return <K extends PerforceOperationName>(
     operation: K,
     params: PerforceOperationParams[K]
-  ): Promise<PerforceOperationResult<K>> => runPerforceOperation(target, operation, params)
+  ): Promise<PerforceOperationResult<K>> => runPerforceOperation(target, operation, params, options)
 }
 
 /** A Perforce folder project, routed to the host that owns it; `settings` are its owner-routed settings. */
@@ -190,7 +201,8 @@ export type PerforceDescriptionResult =
 /** Drafts a changelist description where the workspace lives, with this user's agent choices. */
 export async function generatePerforceDescription(
   target: PerforceWorkspaceTarget,
-  request: { changelist: 'default' | 'new' | number; filePaths: string[] }
+  request: { changelist: 'default' | 'new' | number; filePaths: string[] },
+  options: { wake?: boolean } = {}
 ): Promise<PerforceDescriptionResult> {
   const runtimeTarget = target.target
   if (runtimeTarget.kind === 'local' || !target.worktreeId) {
@@ -200,7 +212,7 @@ export async function generatePerforceDescription(
       ...(target.connectionId ? { connectionId: target.connectionId } : {})
     })
   }
-  await assertPerforceRuntime(runtimeTarget)
+  await assertPerforceRuntime(runtimeTarget, options)
   const { agentCmdOverrides, defaultTuiAgent } = target.settings ?? {}
   return callRuntimeRpc<PerforceDescriptionResult>(
     runtimeTarget,
@@ -213,6 +225,6 @@ export async function generatePerforceDescription(
       // Why: 'blank' (no default agent) is not an agent; leaving it out lets the host choose.
       ...(defaultTuiAgent === null || isTuiAgent(defaultTuiAgent) ? { defaultTuiAgent } : {})
     },
-    { timeoutMs: 75_000 }
+    { timeoutMs: 75_000, ...(options.wake ? { wake: true } : {}) }
   )
 }

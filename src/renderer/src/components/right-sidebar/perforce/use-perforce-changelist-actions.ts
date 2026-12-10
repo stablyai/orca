@@ -37,7 +37,8 @@ export function usePerforceChangelistActions({
   openShelvedFile: (file: PerforceShelvedFile, changelist: number, viewOnly: boolean) => void
 }) {
   const t = useTranslate()
-  const p4 = perforceOperationsFor(target)
+  // Why wake: every p4 here is the user's own act, which may wake an idle-stopped host.
+  const p4 = perforceOperationsFor(target, { wake: true })
   const ask = (question: string, enabled: boolean): boolean => !enabled || window.confirm(question)
 
   const generateDescription = async (
@@ -51,12 +52,14 @@ export function usePerforceChangelistActions({
       return null
     }
     // Why catch: a relay or handler failure rejects, and callers rely on null to re-enable their buttons.
-    const result = await generatePerforceDescription(target, { changelist, filePaths }).catch(
-      (error: unknown) => ({
-        success: false as const,
-        error: error instanceof Error ? error.message : String(error)
-      })
-    )
+    const result = await generatePerforceDescription(
+      target,
+      { changelist, filePaths },
+      { wake: true }
+    ).catch((error: unknown) => ({
+      success: false as const,
+      error: error instanceof Error ? error.message : String(error)
+    }))
     if (!result.success) {
       toast.error(result.error)
       return null
