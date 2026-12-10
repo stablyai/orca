@@ -1950,6 +1950,7 @@
         "changed_one": "변경된 파일 {{count}}개",
         "changed_other": "변경된 파일 {{count}}개",
         "partial": "부분적인 차이점",
+        "showFewerFiles": "간략히 표시",
         "showMoreFiles": "{{count}}개 더 보기"
       },
       "composer": {

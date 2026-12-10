@@ -1963,6 +1963,7 @@
         "partial": "Kısmi diff",
         "changed_one": "{{count}} dosya değişti",
         "changed_other": "{{count}} dosya değişti",
+        "showFewerFiles": "Daha az göster",
         "showMoreFiles": "{{count}} tane daha göster"
       },
       "connectorAsker": {

@@ -2013,6 +2013,7 @@
         "changed_one": "{{count}} fichier modifié",
         "changed_other": "{{count}} fichiers modifiés",
         "partial": "Diff partiel",
+        "showFewerFiles": "Afficher moins",
         "showMoreFiles": "Afficher {{count}} de plus"
       },
       "composer": {

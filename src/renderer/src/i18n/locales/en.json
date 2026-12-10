@@ -22573,6 +22573,7 @@
         "partial": "Partial diff",
         "changedFiles_one": "{{count}} changed file",
         "changedFiles_other": "{{count}} changed files",
+        "showFewerFiles": "Show fewer",
         "showMoreFiles": "Show {{count}} more",
         "hide": "Hide",
         "hidden": "Orca won't show turn diffs anymore",

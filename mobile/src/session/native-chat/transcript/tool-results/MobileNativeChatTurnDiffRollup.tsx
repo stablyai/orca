@@ -89,10 +89,11 @@ export function MobileNativeChatTurnDiffRollup({
   const turnKey = diff.files[0]?.edits[0]?.target.messageId
   const [open, setOpen] = useMobileNativeChatDisclosure(`turn-diff-open:${turnKey}`, false)
   const [showAll, setShowAll] = useMobileNativeChatDisclosure(`turn-diff-files:${turnKey}`, false)
-  const { visible: files, hiddenCount: remaining } = visibleWithOverflow(
+  const { visible: collapsedFiles, hiddenCount: remaining } = visibleWithOverflow(
     diff.files,
-    showAll ? diff.files.length : NATIVE_CHAT_TURN_DIFF_FILE_LIMIT
+    NATIVE_CHAT_TURN_DIFF_FILE_LIMIT
   )
+  const files = showAll ? diff.files : collapsedFiles
   const type = toolType(fontScale)
   return (
     <View style={styles.rollup}>
@@ -128,12 +129,15 @@ export function MobileNativeChatTurnDiffRollup({
             <Pressable
               accessibilityRole="button"
               style={({ pressed }) => [styles.file, pressed && pressedStyle]}
-              onPress={() => setShowAll(true)}
+              accessibilityState={{ expanded: showAll }}
+              onPress={() => setShowAll(!showAll)}
             >
               <Text style={[styles.label, type.meta]}>
-                {t('components.native-chat.turnDiff.showMoreFiles', 'Show {{count}} more', {
-                  count: remaining
-                })}
+                {showAll
+                  ? t('components.native-chat.turnDiff.showFewerFiles', 'Show fewer')
+                  : t('components.native-chat.turnDiff.showMoreFiles', 'Show {{count}} more', {
+                      count: remaining
+                    })}
               </Text>
             </Pressable>
           ) : null}
