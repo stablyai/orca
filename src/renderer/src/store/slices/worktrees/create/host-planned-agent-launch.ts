@@ -26,7 +26,8 @@ export async function createWorktreeOnRuntimeHost(
   request: WorktreeCreateRequest,
   attempt: WorktreeCreateAttempt,
   clientCreateSettings: ClientWorktreeCreateSettings,
-  clientHookSettings?: ShippedRepoHookSettings
+  clientHookSettings?: ShippedRepoHookSettings,
+  onHookSettingsAccepted?: () => void
 ): Promise<CreatedWorktreeResult> {
   // A host that owns these settings is edited from Settings; sending ours would override what the user set there.
   let hostOwnsCreateSettings = await hostSupportsCapability(
@@ -34,23 +35,31 @@ export async function createWorktreeOnRuntimeHost(
     WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY
   )
   // Older hosts strip hookSettings and simply warn when an explicit setup run finds no script there.
+  const shipsHookSettings = clientHookSettings !== undefined || onHookSettingsAccepted !== undefined
   let hostAcceptsHookSettings =
-    clientHookSettings !== undefined &&
+    shipsHookSettings &&
     (await hostSupportsCapability(
       environmentId,
       WORKTREE_CREATE_CLIENT_HOOK_SETTINGS_RUNTIME_CAPABILITY
     ))
-  const call = async (): Promise<CreatedWorktreeResult> => ({
-    ...(await callRuntimeRpc<RpcResultByMethod['worktree.create']>(
+  const call = async (): Promise<CreatedWorktreeResult> => {
+    const created = await callRuntimeRpc<RpcResultByMethod['worktree.create']>(
       { kind: 'environment', environmentId },
       'worktree.create',
       unanswered ? undefined : params(),
       // Creating a workspace is the user's act: it may wake an idle-stopped WSL host (#46567).
       { timeoutMs: 10 * 60_000, wake: true, ...(unanswered ? byOwnCheck : {}) }
-    )),
-    ...(hostOwnsCreateSettings ? { hostOwnsCreateSettings: true as const } : {}),
-    ...(hostPlansLaunch && !creationLaunch && !agentRefused ? { hostPlannedStartup: true } : {})
-  })
+    )
+    // Why: only a host that took the settings and created the workspace can have left a script behind.
+    if (hostAcceptsHookSettings) {
+      onHookSettingsAccepted?.()
+    }
+    return {
+      ...created,
+      ...(hostOwnsCreateSettings ? { hostOwnsCreateSettings: true as const } : {}),
+      ...(hostPlansLaunch && !creationLaunch && !agentRefused ? { hostPlannedStartup: true } : {})
+    }
+  }
   const creationLaunch = request.options?.creationAgentLaunch
   const launch = request.options?.hostAgentLaunch
   const launchCapability = creationLaunch
@@ -100,8 +109,7 @@ export async function createWorktreeOnRuntimeHost(
       hostOwnsCreateSettings = answered(WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY)
       hostPlansLaunch = launchCapability !== null && answered(launchCapability)
       hostAcceptsHookSettings =
-        clientHookSettings !== undefined &&
-        answered(WORKTREE_CREATE_CLIENT_HOOK_SETTINGS_RUNTIME_CAPABILITY)
+        shipsHookSettings && answered(WORKTREE_CREATE_CLIENT_HOOK_SETTINGS_RUNTIME_CAPABILITY)
       return params()
     }
   }

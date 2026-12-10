@@ -88,18 +88,30 @@ export function createCreateWorktree(
         target.kind === 'environment'
           ? pickClientHookSettings(
               (
-                findRepoForHost(get().repos, repoId, { hostId: LOCAL_EXECUTION_HOST_ID }) ??
-                findRepoForHost(get().repos, repoId, { hostId: creationHostId })
+                get().repos.find((repo) =>
+                  repoMatchesHostIdentity(repo, repoId, LOCAL_EXECUTION_HOST_ID)
+                ) ??
+                get().repos.find((repo) => repoMatchesHostIdentity(repo, repoId, creationHostId))
               )?.hookSettings
             )
           : { warnings: [] }
       const clientHookSettings = pickedHookSettings.hookSettings
-      for (const warning of pickedHookSettings.warnings) {
-        showWorktreeCreateWarningToast(warning)
-      }
+      // Why: shown only once a capable host accepted the create, and not again on a name-conflict retry.
+      let hookWarningsShown = false
+      const onHookSettingsAccepted =
+        pickedHookSettings.warnings.length > 0
+          ? (): void => {
+              if (hookWarningsShown) {
+                return
+              }
+              hookWarningsShown = true
+              for (const warning of pickedHookSettings.warnings) {
+                showWorktreeCreateWarningToast(warning)
+              }
+            }
+          : undefined
       if (creationHostId === 'local' && setupDecision !== 'skip') {
         request.companionSetupApprovals = localCompanionSetupApprovals(get(), repoId)
-
       }
       if (options?.branchIntent === 'create-exact') {
         if (options.provisionedRoot) {
@@ -183,7 +195,8 @@ export function createCreateWorktree(
             },
             target,
             pickClientWorktreeCreateSettings(createSettings),
-            clientHookSettings
+            clientHookSettings,
+            onHookSettingsAccepted
           )
           if (lostRequestedParent(outcome, parent, target)) {
             warnParentDroppedOnce()
