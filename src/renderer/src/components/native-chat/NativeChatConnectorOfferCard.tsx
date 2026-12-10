@@ -3,7 +3,7 @@
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { useCardBot } from '@/lib/bot-catalog'
+import { useBotHostConnectorStatus, useCardBot } from '@/lib/bot-catalog'
 import { useBotGitHub } from '@/lib/bot-github-state'
 import { slackTeamState, useBotSlack } from '@/lib/bot-slack-state'
 import { connectorDescription } from '../bots/bot-connector-descriptions'
@@ -18,6 +18,7 @@ import {
   type ConnectorOfferSource,
   type LinkedOfferSource
 } from '../../../../shared/bots/bot-connector-offer'
+import { orcaCloudNeedsSignIn } from '../../../../shared/bots/host-orca-sign-in'
 import { pairedWebChatSignInLine } from '../../../../shared/bots/paired-web-sign-in-copy'
 import { usePairedWebServerLabel } from '../bots/use-bot-host-label'
 import { googleBotConnectState } from '../../../../shared/google/google-bot-connect-state'
@@ -256,12 +257,15 @@ export function NativeChatConnectorOfferCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const server = usePairedWebServerLabel()
-  const needsSignIn = useOrcaCloudNeedsSignIn()
+  const localNeedsSignIn = useOrcaCloudNeedsSignIn()
   // The bot on the host this chat runs on: ids are random per host, so another host's may match.
   const { bot } = useCardBot(offer.botId)
+  const hostConnectorStatus = useBotHostConnectorStatus(bot?.hostId ?? LOCAL_EXECUTION_HOST_ID)
   if (!bot) {
     return <p className="text-sm text-chat-foreground-faint">{fallback}</p>
   }
+  // Paired web reads the server's bots.list state; desktop still reads this computer's sign-in state.
+  const needsSignIn = server ? orcaCloudNeedsSignIn(hostConnectorStatus) : localNeedsSignIn
   if (server && needsSignIn && (offer.signIn || offer.source === 'webhook')) {
     return (
       <p className="text-sm text-chat-foreground-faint">
