@@ -88,6 +88,26 @@ describe('clearing a chat whose workspace no longer exists', () => {
     expect(readThreads()).toEqual([])
   })
 
+  it('does not recreate a cleared orphan from the migration-blocked pane source', () => {
+    const paneKey = seedBlockedAgent('repo-gone::/wt/deleted')
+    useAppStore.setState({
+      agentStatusByPaneKey: acceptedAgentStatuses([]),
+      migrationUnsupportedByPtyId: {
+        'pty-orphan': {
+          ptyId: 'pty-orphan',
+          paneKey,
+          reason: 'legacy-numeric-pane-key',
+          source: 'local',
+          updatedAt: BASE_NOW - 1_000
+        }
+      }
+    })
+    const [thread] = readThreads()
+    expect(thread.currentAgentState).toBe('blocked')
+    expect(clearActivityThread(thread)).toBe(true)
+    expect(readThreads()).toEqual([])
+  })
+
   it('keeps a waiting floating-terminal agent out of the clearable set', () => {
     seedBlockedAgent(FLOATING_TERMINAL_WORKTREE_ID)
     const [thread] = readThreads()
