@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { runWithFinally } from '@/lib/run-with-finally'
 import type { NestedRepoScanResult } from '../../../../../../shared/project/groups/project-group-types'
 import type { NestedRepositoryStatusEntry } from '../../../../../../shared/git/status/nested-repository-status-types'
+import { createNestedRepositoryStatusReader } from './nested-repository-status-reader'
 import { useNestedRepositoryMutations } from './use-nested-repository-mutations'
 import { useNestedRepositoryStatusPolling } from './use-nested-repository-status-polling'
 import {
@@ -57,8 +58,39 @@ export function useNestedRepositories({
   useEffect(() => {
     statusesRef.current = statuses
   }, [statuses])
+  // One IPC resolves its entries in one microtask, so flush them into a single render.
+  const pendingStatusEntriesRef = useRef<NestedRepositoryStatusEntry[]>([])
+  const statusFlushScheduledRef = useRef(false)
+  const statusFlushGenerationRef = useRef(0)
+
+  const applyStatusEntry = useCallback((entry: NestedRepositoryStatusEntry): void => {
+    pendingStatusEntriesRef.current.push(entry)
+    if (statusFlushScheduledRef.current) {
+      return
+    }
+    statusFlushScheduledRef.current = true
+    const generation = statusFlushGenerationRef.current
+    queueMicrotask(() => {
+      if (statusFlushGenerationRef.current !== generation) {
+        return
+      }
+      statusFlushScheduledRef.current = false
+      const entries = pendingStatusEntriesRef.current
+      pendingStatusEntriesRef.current = []
+      if (entries.length === 0) {
+        return
+      }
+      setStatuses((previous) => {
+        const next = { ...previous }
+        for (const entry of entries) {
+          next[entry.repositoryPath] = entry
+        }
+        return next
+      })
+    })
+  }, [])
   const scanGenerationRef = useRef(0)
-  const statusGenerationRef = useRef(0)
+  const readerRef = useRef<ReturnType<typeof createNestedRepositoryStatusReader> | null>(null)
   const activeScanIdRef = useRef<string | null>(null)
   const scanInFlightRef = useRef(false)
 
@@ -67,44 +99,12 @@ export function useNestedRepositories({
       repositories: readonly NestedRepository[],
       options?: { reuseLineStats?: boolean }
     ): Promise<void> => {
-      if (!enabled || !rootPath || repositories.length === 0) {
-        return
-      }
-      const generation = ++statusGenerationRef.current
-      setIsReadingStatus(true)
-      await runWithFinally(
-        async () => {
-          try {
-            const result = await window.api.git.nestedStatuses({
-              rootPath,
-              repositoryPaths: repositories.map((repository) => repository.path),
-              ...(options?.reuseLineStats === true ? { reuseLineStats: true } : {})
-            })
-            if (statusGenerationRef.current !== generation) {
-              return
-            }
-            setStatusError(null)
-            setStatuses((previous) => {
-              const next = { ...previous }
-              for (const entry of result.entries) {
-                next[entry.repositoryPath] = entry
-              }
-              return next
-            })
-          } catch (error) {
-            if (statusGenerationRef.current === generation) {
-              setStatusError(nestedRepositoryErrorMessage(error))
-            }
-          }
-        },
-        () => {
-          if (statusGenerationRef.current === generation) {
-            setIsReadingStatus(false)
-          }
-        }
+      await readerRef.current?.read(
+        repositories.map(({ path }) => path),
+        options?.reuseLineStats
       )
     },
-    [enabled, rootPath]
+    []
   )
 
   const applyScan = useCallback(
@@ -121,7 +121,7 @@ export function useNestedRepositories({
   )
 
   const runScan = useCallback(
-    async (force: boolean): Promise<void> => {
+    async (force: boolean, knownRepositoryPaths?: ReadonlySet<string>): Promise<void> => {
       if (!enabled || !rootPath || scanInFlightRef.current) {
         return
       }
@@ -135,7 +135,7 @@ export function useNestedRepositories({
             repositories,
             error: null
           })
-          void readStatuses(repositories)
+          void readStatuses(repositories, { reuseLineStats: true })
           return
         }
       }
@@ -168,7 +168,13 @@ export function useNestedRepositories({
             }
             const repositories = applyScan(scan)
             setScanState({ status: 'ready', scan, repositories, error: null })
-            await readStatuses(repositories)
+            // A refresh already reread the repositories it knew about; only newly discovered ones need a read.
+            const toRead = knownRepositoryPaths
+              ? repositories.filter((repository) => !knownRepositoryPaths.has(repository.path))
+              : repositories
+            if (toRead.length > 0) {
+              await readStatuses(toRead, { reuseLineStats: true })
+            }
           } catch (error) {
             if (scanGenerationRef.current === generation) {
               setScanState((previous) => ({
@@ -208,7 +214,8 @@ export function useNestedRepositories({
   /** A worktree switch retires in-flight reads; their results must not land on the next scan. */
   const retireActiveReads = useCallback((): void => {
     scanGenerationRef.current++
-    statusGenerationRef.current++
+    readerRef.current?.dispose()
+    readerRef.current = null
     scanInFlightRef.current = false
     cancelActiveScan()
   }, [cancelActiveScan])
@@ -230,6 +237,9 @@ export function useNestedRepositories({
 
   useEffect(() => {
     retireActiveReads()
+    statusFlushGenerationRef.current += 1
+    pendingStatusEntriesRef.current = []
+    statusFlushScheduledRef.current = false
     repositoriesRef.current = []
     setStatuses({})
     setStatusError(null)
@@ -237,21 +247,47 @@ export function useNestedRepositories({
     setScanState({ status: 'idle', scan: null, repositories: [], error: null })
     setIsRefreshing(false)
     if (enabled && rootPath) {
+      readerRef.current = createNestedRepositoryStatusReader(
+        async (paths, reuseLineStats) => {
+          const { entries } = await window.api.git.nestedStatuses({
+            rootPath,
+            repositoryPaths: [...paths],
+            reuseLineStats
+          })
+          return entries
+        },
+        applyStatusEntry,
+        setIsReadingStatus,
+        setStatusError
+      )
       void runScanRef.current(false)
     }
     return retireActiveReads
-  }, [enabled, retireActiveReads, rootPath])
+  }, [applyStatusEntry, enabled, retireActiveReads, rootPath])
 
+  const canPoll = useCallback(
+    () => readerRef.current?.busy === false && !scanInFlightRef.current,
+    []
+  )
   useNestedRepositoryStatusPolling({
     enabled,
+    canPoll,
     repositoriesRef,
     statusesRef,
     readStatuses
   })
 
+  // Reread known repositories immediately and rescan behind it; rewalking the tree is the slow part.
   const refresh = useCallback(() => {
-    void runScan(true)
-  }, [runScan])
+    const current = repositoriesRef.current
+    if (current.length > 0) {
+      void readStatuses(current, { reuseLineStats: true })
+    }
+    void runScan(
+      true,
+      current.length > 0 ? new Set(current.map((repository) => repository.path)) : undefined
+    )
+  }, [readStatuses, runScan])
 
   const refreshRepository = useCallback(
     async (repositoryPath: string): Promise<void> => {

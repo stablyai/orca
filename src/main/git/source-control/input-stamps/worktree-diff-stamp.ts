@@ -1,10 +1,14 @@
 import { readFile, stat } from 'node:fs/promises'
 import * as path from 'node:path'
 import { joinWslUncGitPath } from '../../../../shared/file-access/wsl-paths'
+import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { gitReportedPath } from '../git-pathspec'
 import { findEnclosingGitDir, resolveGitCommonDir, resolveGitDir } from '../resolve-git-dir'
+
+// Node's fs pool is small; a whole-worktree numstat stamp can name hundreds of files.
+const STAMP_STAT_CONCURRENCY = 8
 
 /** Stamp HEAD, index, routing metadata and working-file inputs without Git; null forbids caching. */
 export type WorktreeDiffStamp = {
@@ -88,7 +92,11 @@ export async function readHostFilesStamp(
 ): Promise<WorktreeDiffStamp | null> {
   const capturedAtMs = Date.now()
   try {
-    const components = await Promise.all(filePaths.map(readWorkingTreeComponent))
+    const components = await mapWithConcurrency(
+      filePaths,
+      STAMP_STAT_CONCURRENCY,
+      readWorkingTreeComponent
+    )
     return {
       value: JSON.stringify([filePaths, ...components.map((component) => component.text)]),
       newestTimestampMs: Math.max(
@@ -118,13 +126,13 @@ async function readStamp(
     }
     // Retain distro options for non-drvfs gitdir pointers even after the worktree becomes a drive path.
     const gitDir = await resolveGitDir(hostWorktreePath, options)
-    const [head, index, gitmodules, ...workingTree] = await Promise.all([
+    const [head, index, gitmodules, workingTree, hostComponents] = await Promise.all([
       readHeadComponent(gitDir),
       // Keep index stamps even when only stat metadata changed: dropping them would make staging invisible.
       readFileStampComponent(path.join(gitDir, 'index')),
       readFileStampComponent(path.join(hostWorktreePath, '.gitmodules')),
-      ...(workingTreePaths.length > 0
-        ? workingTreePaths.map((filePath) =>
+      workingTreePaths.length > 0
+        ? mapWithConcurrency(workingTreePaths, STAMP_STAT_CONCURRENCY, (filePath) =>
             readWorkingTreeComponent(
               joinWslUncGitPath(
                 hostWorktreePath,
@@ -132,13 +140,13 @@ async function readStamp(
               ) ?? path.join(hostWorktreePath, filePath)
             )
           )
-        : [Promise.resolve(ABSENT)]),
-      ...hostFilePaths.map(readWorkingTreeComponent)
+        : Promise.resolve([ABSENT]),
+      mapWithConcurrency(hostFilePaths, STAMP_STAT_CONCURRENCY, readWorkingTreeComponent)
     ])
     if (!head) {
       return null
     }
-    const components = [head, index, gitmodules, ...workingTree]
+    const components = [head, index, gitmodules, ...workingTree, ...hostComponents]
     return {
       // Structural encoding avoids collisions when paths or refs contain separators.
       value: JSON.stringify([

@@ -10,11 +10,13 @@ const FULL_STATUS_SWEEP_EVERY_TICKS = 4
 /** Keep a visible panel's nested repository statuses current, reading changed repos on most ticks. */
 export function useNestedRepositoryStatusPolling({
   enabled,
+  canPoll,
   repositoriesRef,
   statusesRef,
   readStatuses
 }: {
   enabled: boolean
+  canPoll: () => boolean
   repositoriesRef: RefObject<NestedRepository[]>
   statusesRef: RefObject<Record<string, NestedRepositoryStatusEntry>>
   readStatuses: (
@@ -31,9 +33,10 @@ export function useNestedRepositoryStatusPolling({
       // A mounted panel already reads statuses; keep the first interval tick for the timer.
       runOnVisible: () => {},
       intervalMs: STATUS_POLL_INTERVAL_MS,
+      slowWhileUnfocused: true,
       run: () => {
         const repositories = repositoriesRef.current
-        if (repositories.length === 0) {
+        if (repositories.length === 0 || !canPoll()) {
           return
         }
         ticks += 1
@@ -54,5 +57,5 @@ export function useNestedRepositoryStatusPolling({
         }
       }
     })
-  }, [enabled, readStatuses, repositoriesRef, statusesRef])
+  }, [canPoll, enabled, readStatuses, repositoriesRef, statusesRef])
 }

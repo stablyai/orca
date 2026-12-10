@@ -15,11 +15,15 @@ const staleIndexLocks = new BoundedMap<string, string>({ maxEntries: 64 })
 /** Defer status while Git rewrites the index (e.g. an agent mid-commit) so the read sees the settled result. */
 export async function waitForIndexLockRelease(
   worktreePath: string,
-  options: Pick<GitRuntimeOptions, 'wslDistro' | 'signal'>
+  options: Pick<GitRuntimeOptions, 'wslDistro' | 'signal'>,
+  resolvedGitDir?: string
 ): Promise<void> {
   try {
     // Linked worktrees keep their index, and its lock, under the gitdir their `.git` file names.
-    const lockPath = path.join(await resolveGitDir(worktreePath, options), 'index.lock')
+    const lockPath = path.join(
+      resolvedGitDir ?? (await resolveGitDir(worktreePath, options)),
+      'index.lock'
+    )
     if (!(await pathExists(lockPath))) {
       staleIndexLocks.delete(lockPath)
       return

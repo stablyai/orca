@@ -82,18 +82,22 @@ export function repositoriesFromScan(
   )
 }
 
+/** Drop statuses for repositories no longer present; return the original object when nothing was dropped. */
 export function keepKnownStatuses(
   previous: Record<string, NestedRepositoryStatusEntry>,
   repositories: readonly NestedRepository[]
 ): Record<string, NestedRepositoryStatusEntry> {
   const next: Record<string, NestedRepositoryStatusEntry> = {}
+  let kept = 0
   for (const repository of repositories) {
     const entry = previous[repository.path]
     if (entry) {
       next[repository.path] = entry
+      kept += 1
     }
   }
-  return next
+  // Repository paths are unique, so an equal count means the same key set survived.
+  return kept === Object.keys(previous).length ? previous : next
 }
 
 export function nestedRepositoryErrorMessage(error: unknown): string {

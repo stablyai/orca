@@ -19,18 +19,20 @@ import { assertOperationRunIdentity } from './operation-run-identity'
 // HEAD detection races may yield unknown for one poll; rebase directories persist more reliably than REBASE_HEAD.
 export async function detectConflictOperation(
   worktreePath: string,
-  options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
+  options: Pick<GitRuntimeOptions, 'wslDistro'> = {},
+  resolvedGitDir?: string
 ): Promise<GitConflictOperation> {
-  const operation = await readOperationInProgress(worktreePath, options)
+  const operation = await readOperationInProgress(worktreePath, options, resolvedGitDir)
   return operation === null || operation === 'git am' ? 'unknown' : operation
 }
 
 /** The paused operation that Orca must not move HEAD under, or null when none is paused. */
 export async function readOperationInProgress(
   worktreePath: string,
-  options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
+  options: Pick<GitRuntimeOptions, 'wslDistro'> = {},
+  resolvedGitDir?: string
 ): Promise<Exclude<GitConflictOperation, 'unknown'> | 'git am' | null> {
-  const gitDir = await resolveGitDir(worktreePath, options)
+  const gitDir = resolvedGitDir ?? (await resolveGitDir(worktreePath, options))
   const mergeHead = path.join(gitDir, 'MERGE_HEAD')
   const cherryPickHead = path.join(gitDir, 'CHERRY_PICK_HEAD')
   const revertHead = path.join(gitDir, 'REVERT_HEAD')

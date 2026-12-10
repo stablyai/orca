@@ -99,12 +99,13 @@ function isWeakReading(birthtimeNs: bigint, ...timesNs: bigint[]): boolean {
 export async function readOperationRunIdentity(
   worktreePath: string,
   operation: GitConflictOperation,
-  options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
+  options: Pick<GitRuntimeOptions, 'wslDistro'> = {},
+  resolvedGitDir?: string
 ): Promise<string | null> {
   if (operation === 'unknown') {
     return null
   }
-  const gitDir = await resolveGitDir(worktreePath, options)
+  const gitDir = resolvedGitDir ?? (await resolveGitDir(worktreePath, options))
   if (operation === 'rebase') {
     return readPausedRebaseIdentity(gitDir)
   }

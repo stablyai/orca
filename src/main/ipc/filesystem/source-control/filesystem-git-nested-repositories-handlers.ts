@@ -77,6 +77,7 @@ export function registerFilesystemGitNestedRepositoryHandlers(
             const status = await getStatus(repositoryPath, {
               ...gitOptions,
               admissionTier: 'background',
+              includeUpstreamStatus: false,
               ...(args.reuseLineStats === true ? { reuseLineStats: true } : {}),
               limit: NESTED_REPOSITORY_STATUS_ENTRY_LIMIT
             })

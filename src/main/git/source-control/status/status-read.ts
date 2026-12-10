@@ -18,6 +18,8 @@ import { readIndexRowsPastLimit } from './status-index-past-limit'
 import { waitForIndexLockRelease } from './status-index-lock-wait'
 import { findExistingWorktreeSymlinkPaths } from '../../worktrees/content-paths/worktree-symlink-detection'
 import type { GetStatusOptions } from './get-status-options'
+import { resolveGitDir } from '../resolve-git-dir'
+import { readStampedGitConfig, type StampedGitConfig } from '../input-stamps/stamped-git-config'
 import { statusReadLeaseOwner } from '../git-read-cache-invalidation'
 import { readRebaseIndexObservation } from '../mutations/rebase-index-observation'
 import { detectConflictOperation } from '../mutations/git-conflict-operation'
@@ -63,6 +65,7 @@ function getStatusReadKey(worktreePath: string, options: GetStatusOptions): stri
   return `${getStatusLineStatsCacheKey(worktreePath, options)}\0${stableInFlightKey([
     options.admissionTier ?? 'status',
     options.includeIgnored === true,
+    options.includeUpstreamStatus !== false,
     options.includeLineStats !== false,
     options.reuseLineStats === true,
     // Totals for different fork points or opt-in states cannot share a lease.
@@ -95,15 +98,20 @@ async function runGetStatus(
   let readError: string | undefined
   const limit = resolveGitStatusLimit(options.limit)
 
+  // One config snapshot serves the untracked scan, line-stat stamps and submodule.recurse.
+  let stampedConfigRead: Promise<StampedGitConfig | null> | null = null
+  const readStampedConfig = (): Promise<StampedGitConfig | null> =>
+    (stampedConfigRead ??= readStampedGitConfig(worktreePath, options))
   // Inside the shared lease, so callers arriving during the wait join this read.
-  await waitForIndexLockRelease(worktreePath, options)
+  const gitDir = await resolveGitDir(worktreePath, options)
+  await waitForIndexLockRelease(worktreePath, options, gitDir)
   // Verified before the read so a link's rows (a junction's whole tree on Windows) never use up the cap;
   // directory-only Git ignore rules cannot hide a link.
   const [sharedLinks, conflictOperation] = await Promise.all([
     findExistingWorktreeSymlinkPaths(worktreePath, options.sharedLinkPaths ?? [], {
       wslDistro: options.wslDistro
     }),
-    detectConflictOperation(worktreePath, options)
+    detectConflictOperation(worktreePath, options, gitDir)
   ])
   // The paused run's identity is read before the porcelain snapshot starts and again after it ends
   // (below); equal readings bracket the snapshot, so its view and identity belong to one run,
@@ -112,13 +120,14 @@ async function runGetStatus(
   const identityBeforeSnapshot = await readOperationRunIdentity(
     worktreePath,
     conflictOperation,
-    options
+    options,
+    gitDir
   ).catch(() => null)
   const {
     parser,
     stoppedEarly,
     error: statusError
-  } = await readStatusPorcelain(worktreePath, options, limit, sharedLinks)
+  } = await readStatusPorcelain(worktreePath, options, limit, sharedLinks, readStampedConfig)
   let didHitLimit = false
   if (statusError === undefined) {
     didHitLimit = stoppedEarly
@@ -163,10 +172,17 @@ async function runGetStatus(
     entries = await reconcileDriveCheckoutSuspects(worktreePath, entries, options)
   }
   if (statusSucceeded) {
-    entries = await markRecursiveSubmoduleRestores(worktreePath, entries, options)
+    entries = await markRecursiveSubmoduleRestores(worktreePath, entries, options, () =>
+      readStampedConfig().then((config) => config?.values ?? null)
+    )
   }
 
-  if (statusSucceeded && !didHitLimit && shouldProbeEffectiveUpstreamStatus(branch, upstreamName)) {
+  if (
+    statusSucceeded &&
+    options.includeUpstreamStatus !== false &&
+    !didHitLimit &&
+    shouldProbeEffectiveUpstreamStatus(branch, upstreamName)
+  ) {
     const branchName = getShortBranchName(branch)
     if (branchName) {
       const cacheKey = getEffectiveUpstreamStatusCacheKey(
@@ -208,7 +224,7 @@ async function runGetStatus(
       writeToken: lineStatsWriteToken,
       reuse: options.reuseLineStats === true,
       isAborted: () => options.signal?.aborted === true,
-      recompute: () => attachLineStats(worktreePath, entries, options),
+      recompute: () => attachLineStats(worktreePath, entries, options, readStampedConfig),
       ...(branchLineTotalInput ? { branchLineTotal: branchLineTotalInput } : {})
     })
     branchLineTotal = lineStats.branchLineTotal
@@ -226,7 +242,7 @@ async function runGetStatus(
 
   // A different reading now means the run changed while the snapshot was taken.
   const operationRunIdentity = await readStableRunIdentity(identityBeforeSnapshot, () =>
-    readOperationRunIdentity(worktreePath, conflictOperation, options)
+    readOperationRunIdentity(worktreePath, conflictOperation, options, gitDir)
   )
   const indexObservation =
     statusSucceeded && conflictOperation === 'rebase'
@@ -245,7 +261,7 @@ async function runGetStatus(
     ...(branchLineTotal ? { branchLineTotal } : {}),
     ...(branchLineTotalUnavailable ? { branchLineTotalUnavailable } : {}),
     ...(didHitLimit ? { didHitLimit: true, statusLength: parser.statusLength } : {}),
-    ...(statusSucceeded
+    ...(statusSucceeded && options.includeUpstreamStatus !== false
       ? {
           upstreamStatus:
             effectiveUpstreamStatus ??

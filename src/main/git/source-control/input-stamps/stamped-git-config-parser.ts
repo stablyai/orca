@@ -14,14 +14,40 @@ export type StampedGitConfigKey =
   | 'status.showuntrackedfiles'
   | 'core.untrackedcache'
   | 'feature.manyfiles'
+  | 'submodule.recurse'
 
 const RETAINED_CONFIG_KEYS: ReadonlyMap<string, StampedGitConfigKey> = new Map([
   ['attr.tree', 'attr.tree'],
   ['core.attributesfile', 'core.attributesfile'],
   ['status.showuntrackedfiles', 'status.showuntrackedfiles'],
   ['core.untrackedcache', 'core.untrackedcache'],
-  ['feature.manyfiles', 'feature.manyfiles']
+  ['feature.manyfiles', 'feature.manyfiles'],
+  ['submodule.recurse', 'submodule.recurse']
 ])
+
+/** Git's boolean true spellings; a missing key reads as false. */
+export function isGitConfigTrue(value: string | undefined): boolean {
+  if (value === undefined) {
+    return false
+  }
+  const normalized = value.trim().toLowerCase()
+  return (
+    ['yes', 'true', 'on'].includes(normalized) ||
+    (/^[+-]?\d+$/.test(normalized) && Number(normalized) !== 0)
+  )
+}
+
+/** Git's boolean false spellings; a missing key is false. */
+export function isGitConfigFalse(value: string | undefined): boolean {
+  if (value === undefined) {
+    return false
+  }
+  const normalized = value.trim().toLowerCase()
+  return (
+    ['no', 'false', 'off'].includes(normalized) ||
+    (/^[+-]?\d+$/.test(normalized) && Number(normalized) === 0)
+  )
+}
 
 export type ParsedGitConfigList = {
   values: Map<StampedGitConfigKey, string>
