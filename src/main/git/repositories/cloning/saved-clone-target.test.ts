@@ -146,6 +146,18 @@ describe('reuseSavedCloneTarget', () => {
     await expect(decide(saved(path, { gitRemoteIdentity: identity }))).resolves.toBeNull()
   })
 
+  it('recreates the missing folder of a project saved from a file:// remote with a host', async () => {
+    const fileUrl = 'file://nas/share/repo.git'
+    const project = saved(join(tmpdir(), 'orca-saved-clone-target-missing-file-remote'), {
+      gitRemoteIdentity: {
+        canonicalKey: 'nas/share/repo',
+        remoteName: 'origin',
+        remoteUrl: fileUrl
+      }
+    })
+    await expect(decide(project, fileUrl)).resolves.toBeNull()
+  })
+
   it('does not reuse a clone whose origin also lists another URL', async () => {
     const path = checkout('https://github.com/me/orca.git')
     git(path, 'remote', 'set-url', '--add', 'origin', url)

@@ -130,7 +130,10 @@ export async function reuseSavedCloneTarget(
   const storedOrigin =
     saved.gitRemoteIdentity?.remoteName === 'origin' ? saved.gitRemoteIdentity : null
   // Keep settings when the same repository needs its missing folder recreated.
-  if (requestedKey && storedOrigin?.canonicalKey === requestedKey) {
+  if (
+    storedOrigin &&
+    (requestedKey ? storedOrigin.canonicalKey === requestedKey : storedOrigin.remoteUrl === url)
+  ) {
     return null
   }
   throw new Error(

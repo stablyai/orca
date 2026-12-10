@@ -71,7 +71,8 @@ export function normalizeGitRemoteUrl(remoteUrl: string): string | null {
     return null
   }
 
-  const scpMatch = trimmed.includes('://') ? null : /^([^@\s:]+@)?([^:\s]+):(.+)$/.exec(trimmed)
+  // Git reads host:path as SCP-like only when no / precedes the first colon.
+  const scpMatch = trimmed.includes('://') ? null : /^([^@\s:/]+@)?([^:\s/]+):(.+)$/.exec(trimmed)
   if (scpMatch) {
     const host = normalizeRemoteHost(scpMatch[2] ?? '')
     const path = normalizeRemotePath(scpMatch[3] ?? '')
@@ -80,6 +81,9 @@ export function normalizeGitRemoteUrl(remoteUrl: string): string | null {
 
   try {
     const parsed = new URL(trimmed)
+    if (parsed.protocol === 'file:') {
+      return null
+    }
     const host = normalizeRemoteHost(parsed.hostname)
     const path = normalizeRemotePath(parsed.pathname)
     return host && path ? `${host}/${path}` : null
