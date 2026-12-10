@@ -43,10 +43,13 @@ export function BotReportsToSelect({
   const [picked, setPicked] = useState<{ botId: string; value: string } | null>(null)
   const managers = botManagers(bots)
   const manager = managers.get(bot.id)
-  const choices = bots.filter((other) => {
+  const kept = (other: Bot): boolean => {
     const plan = planBotReportsTo(bots, bot.id, other.id)
-    return other.id === manager?.id || (plan.ok && plan.reportsTo === other.id)
-  })
+    return plan.ok && plan.reportsTo === other.id
+  }
+  // The saved manager is listed so the control can show it. When a save would refuse it or file the
+  // bot elsewhere, as under a manager on a damaged or older line, it shows but cannot be picked.
+  const choices = bots.filter((other) => other.id === manager?.id || kept(other))
   const hasReports = bots.some((other) => managers.get(other.id)?.id === bot.id)
   const stored = manager?.id ?? (bot.reportsTo === undefined ? OWNER_VALUE : UNUSABLE_VALUE)
   const title = t('bots.settingsView.reportsTo', 'Reports to')
@@ -90,7 +93,12 @@ export function BotReportsToSelect({
               {t('bots.settingsView.reportsToOwner', 'You')}
             </SelectItem>
             {choices.map((choice) => (
-              <SelectItem key={choice.id} value={choice.id} textValue={choice.name}>
+              <SelectItem
+                key={choice.id}
+                value={choice.id}
+                textValue={choice.name}
+                disabled={!kept(choice)}
+              >
                 <span className="inline-flex min-w-0 items-center gap-2">
                   <BotAvatar bot={choice} className="size-4 rounded-sm text-3xs" />
                   <span className="truncate">{choice.name}</span>

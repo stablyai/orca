@@ -9,6 +9,8 @@ const reviewer = fixtureBot('reviewer', 'Reviewer (Claude)', 'D1', { reportsTo: 
 const release = fixtureBot('release', 'Release manager', 'M1')
 // Its saved line names a bot that is gone, as a hand-edited record could.
 const tester = fixtureBot('tester', 'Tester', 'B1', { reportsTo: 'gone' })
+// Its manager is there, but that manager's own line is the damaged one.
+const helper = fixtureBot('helper', 'Helper', 'E1', { reportsTo: 'tester' })
 const BOTS = [chief, lead, reviewer, release]
 
 function Row({ bot }: { bot: typeof chief }): React.JSX.Element {
@@ -16,7 +18,7 @@ function Row({ bot }: { bot: typeof chief }): React.JSX.Element {
     <div className="settings-view-shell bg-background px-8 py-6">
       <div data-bot-settings-root className="@container/settings-view">
         <SettingsInsetGroup title="Agent">
-          <BotReportsToSelect bot={bot} bots={[...BOTS, tester]} save={async () => {}} />
+          <BotReportsToSelect bot={bot} bots={[...BOTS, tester, helper]} save={async () => {}} />
         </SettingsInsetGroup>
       </div>
     </div>
@@ -31,6 +33,15 @@ export const reportsToOwner = defineFixture({ width: 520, render: () => <Row bot
 // No choice is shown as current, so picking You is a change and clears the saved line.
 export const unusableLine = defineFixture({ width: 520, render: () => <Row bot={tester} /> })
 
+async function openMenu(frame: HTMLElement): Promise<void> {
+  const trigger = frame.querySelector<HTMLElement>('[data-slot="select-trigger"]')
+  trigger?.dispatchEvent(
+    new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' })
+  )
+  trigger?.click()
+  await new Promise((resolve) => setTimeout(resolve, 300))
+}
+
 // Release manager can pick You or Chief: PR review lead and Reviewer report to Chief already.
 export const choices = defineFixture({
   width: 520,
@@ -39,12 +50,16 @@ export const choices = defineFixture({
       <Row bot={release} />
     </div>
   ),
-  interact: async (frame) => {
-    const trigger = frame.querySelector<HTMLElement>('[data-slot="select-trigger"]')
-    trigger?.dispatchEvent(
-      new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' })
-    )
-    trigger?.click()
-    await new Promise((resolve) => setTimeout(resolve, 300))
-  }
+  interact: openMenu
+})
+
+// Helper's saved manager shows as current but cannot be picked: a save would refuse it.
+export const managerOnDamagedLine = defineFixture({
+  width: 520,
+  render: () => (
+    <div className="pb-40">
+      <Row bot={helper} />
+    </div>
+  ),
+  interact: openMenu
 })
