@@ -1,9 +1,12 @@
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import { isAbortSignalReason } from '../../../../shared/concurrency/abort-signal-reason'
+import { isWorkspaceRestoreWaitTimeoutError } from '../../checkpoints/rewind-checkpoint-workspace-scope'
 import { isAgentSessionOptionRejectedError } from '../options/structured-agent-session-option-error'
 import type { AgentSessionHandoverContext } from '../host/structured-agent-session-host-types'
 import type { AgentSessionDispatchOutcome } from '../providers/structured-agent-session-adapter'
+import type { AgentSessionPrependedContext } from '../providers/structured-agent-session-dispatch-input'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { messageWords } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import {
@@ -16,6 +19,7 @@ export async function dispatchSafely(
   ctx: AgentSessionHandoverContext,
   clientMessageId: string,
   body: AgentJournalMessageItem,
+  own: AgentJournalMessageItem,
   requestedAt: number,
   executionOptions: AgentSessionExecutionOptions | undefined,
   queued: boolean,
@@ -24,11 +28,13 @@ export async function dispatchSafely(
   signal?: AbortSignal
 ): Promise<AgentSessionDispatchOutcome> {
   const { admitFreshInput } = ctx
+  const prependedContext = prependedContextOf(own, body)
   try {
     const outcome = await ctx.adapter.dispatch({
       sessionId: ctx.sessionId,
       clientMessageId,
       body,
+      ...(prependedContext ? { prependedContext } : {}),
       ...(executionOptions ? { executionOptions } : {}),
       ...(signal ? { signal } : {}),
       ...(admitFreshInput
@@ -66,6 +72,26 @@ export async function dispatchSafely(
   }
 }
 
+/** Where Orca's context ends in `sent`: every prepend keeps the person's own blocks after it, or
+ *  merges a words-only message into one text block ending with its words. */
+export function prependedContextOf(
+  own: AgentJournalMessageItem,
+  sent: AgentJournalMessageItem
+): AgentSessionPrependedContext | undefined {
+  if (sent === own) {
+    return undefined
+  }
+  const blocks = sent.blocks.length - own.blocks.length
+  if (blocks > 0 && own.blocks.every((block, index) => sent.blocks[blocks + index] === block)) {
+    return { blocks }
+  }
+  const [merged] = sent.blocks
+  const words = messageWords(own)
+  return sent.blocks.length === 1 && merged?.type === 'text' && merged.text.endsWith(words)
+    ? { textChars: merged.text.length - words.length }
+    : undefined
+}
+
 /** Non-delivery proof applies only to queued handoffs; direct sends still owe stopped-history handling. */
 export function cancelledDispatch(
   neverReachedAgent: boolean
@@ -76,5 +102,28 @@ export function cancelledDispatch(
       agentSessionFailureFact('cancelled', neverReachedAgent ? { neverReachedAgent } : {}),
       { surface: 'rejection' }
     )
+  }
+}
+
+/** Run pre-dispatch baseline capture/restore-fence wait; fail closed with a rejected outcome on fence timeout. */
+export async function runPreDispatchBaseline(
+  ctx: Pick<AgentSessionHandoverContext, 'captureTurnBaseline' | 'failureTextContext'>,
+  clientMessageId: string,
+  signal: AbortSignal | undefined,
+  skipSnapshot: boolean
+): Promise<void> {
+  try {
+    await ctx.captureTurnBaseline?.(clientMessageId, signal, skipSnapshot)
+  } catch (error) {
+    if (isWorkspaceRestoreWaitTimeoutError(error)) {
+      throw new StructuredAgentSessionInputNotAdmitted({
+        state: 'rejected',
+        ...agentSessionFailureWords(
+          agentSessionFailureFact('hostFault', { neverReachedAgent: true }),
+          { ...ctx.failureTextContext, surface: 'rejection' }
+        )
+      })
+    }
+    throw error
   }
 }

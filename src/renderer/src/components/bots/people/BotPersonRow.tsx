@@ -1,7 +1,7 @@
 // A person on an agent's People tab, drawn on the connector row: the same actions on right-click and ⋯.
 import { Fragment, useState } from 'react'
 import { Ellipsis, Mail, Trash2, UserPlus } from 'lucide-react'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import {
   ContextMenu,
@@ -19,7 +19,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { ConnectorAvatar } from '@/components/ConnectorAvatar'
 import { cn } from '@/lib/class-names'
-import { formatShortTimeAgo } from '../../../../../shared/time-format/short-time-ago'
+import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import type { BotTeamShareList } from '../team-share/use-bot-team-share-list'
 import { teamSharePersonName, type TeamSharePerson } from '../team-share/bot-team-share-people'
 import { BotConnectorPageRow } from '../BotConnectorPageRow'
@@ -113,6 +113,7 @@ export function PersonRow({
   onOpen: (() => void) | null
   actions: readonly PersonAction[]
 }): React.JSX.Element {
+  const intlLocale = useIntlLocale()
   const t = useTranslate()
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const [contextOpen, setContextOpen] = useState(false)
@@ -148,7 +149,7 @@ export function PersonRow({
           ) : null}
           {changedAt > 0 ? (
             <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-              {formatShortTimeAgo(changedAt)}
+              {formatUiShortTimeAgo(changedAt, intlLocale)}
             </span>
           ) : null}
           {actions.length > 0 ? (

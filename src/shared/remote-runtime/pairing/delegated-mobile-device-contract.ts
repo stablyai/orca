@@ -9,6 +9,9 @@ export const DELEGATED_MOBILE_DEVICES_RUNTIME_CAPABILITY =
 // Why: older hosts' strict params refuse clientInstanceId; send it only to hosts advertising this.
 export const DELEGATED_MOBILE_DEVICE_SYNC_ORIGIN_RUNTIME_CAPABILITY =
   'pairing.delegated-mobile-devices-origin.v1' as const
+// Why: older hosts' strict params refuse `scope`; a desktop asks for runtime children only from hosts advertising this.
+export const DELEGATED_RUNTIME_DEVICES_RUNTIME_CAPABILITY =
+  'pairing.delegated-runtime-devices.v1' as const
 export const DELEGATED_MOBILE_DEVICE_SYNC_MAX_PHONES = 32
 export const DELEGATED_PHONE_NAME_MAX_CHARS = 128
 
@@ -16,7 +19,11 @@ const DelegatedPhoneSchema = lazyZodSchema(() =>
   z
     .object({
       phoneKey: z.string().min(1).max(128),
-      name: z.string().min(1).max(DELEGATED_PHONE_NAME_MAX_CHARS)
+      name: z.string().min(1).max(DELEGATED_PHONE_NAME_MAX_CHARS),
+      // A paired desktop/web client relayed to this host; absent means a phone.
+      scope: z.literal('runtime').optional(),
+      // A browser session of that client: the host marks its child so desktop-only gates refuse it.
+      browser: z.literal(true).optional()
     })
     .strict()
 )

@@ -4,13 +4,13 @@ import type {
   ClaudeRateLimitAccountsState
 } from '../../../shared/agent-accounts/managed-account-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { cancelAutomaticAccountSwitchCuts } from '../../../shared/settings/host-owned-settings'
 import {
   normalizeManagedAccountDisplayName,
   withManagedAccountDisplayName
 } from '../../../shared/agent-accounts/managed-account-display-names'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { claudeStateFile, readClaudeFolderLogin } from '../sign-in/claude-account-folder'
+import { invalidateClaudeLoginRenewalChecks } from '../runtime-auth/claude-login-renewal-due'
 import { savedWslClaudeAccountHome } from '../profiles/wsl/claude-profile-wsl-paths'
 import type { ClaudeRuntimeAuthService } from '../runtime-auth-service'
 import {
@@ -47,8 +47,7 @@ export type ClaudeAccountSettings = Pick<
   | 'activeClaudeManagedAccountId'
   | 'activeClaudeManagedAccountIdsByRuntime'
   | 'managedAccountDisplayNames'
-  | 'experimentalAccountSwitching'
-  | 'automaticAccountSwitchHistory'
+  | 'automaticAccountSwitchFloors'
 >
 
 export type ClaudeAccountStore = {
@@ -137,10 +136,7 @@ export class ClaudeAccountSelection {
     const login = readClaudeFolderLogin(claudeStateFile(home))
     if (login) {
       const settings = this.store.getSettings()
-      const observed =
-        settings.experimentalAccountSwitching === true
-          ? observedClaudeManagedLogin(settings.claudeManagedAccounts, account, login)
-          : null
+      const observed = observedClaudeManagedLogin(settings.claudeManagedAccounts, account, login)
       if (observed) {
         try {
           this.saveSettings({ claudeManagedAccounts: observed })
@@ -261,13 +257,6 @@ export class ClaudeAccountSelection {
         effectiveTarget?.runtime === 'wsl' ? nextSelection.host : accountId,
       activeClaudeManagedAccountIdsByRuntime: nextSelection
     })
-    if (
-      !beforeCommit &&
-      previous.experimentalAccountSwitching === true &&
-      normalizeClaudeRuntimeSelection(previous).host !== nextSelection.host
-    ) {
-      this.saveSettings(cancelAutomaticAccountSwitchCuts(this.store.getSettings(), ['claude']))
-    }
     this.selectionApplied('moved')
     this.refreshUsage(
       outgoingAccountId ?? hostSystemDefaultUsageId('claude', effectiveTarget),
@@ -301,6 +290,13 @@ export class ClaudeAccountSelection {
   }
 
   saveSettings(patch: Partial<ClaudeAccountSettings>): void {
+    if (
+      patch.claudeManagedAccounts ||
+      patch.activeClaudeManagedAccountId !== undefined ||
+      patch.activeClaudeManagedAccountIdsByRuntime
+    ) {
+      invalidateClaudeLoginRenewalChecks()
+    }
     this.store.updateSettings(patch, { notifyListeners: true })
   }
 
@@ -312,10 +308,14 @@ export class ClaudeAccountSelection {
       next.host !== settings.activeClaudeManagedAccountId ||
       JSON.stringify(next) !== JSON.stringify(current)
     ) {
-      this.store.updateSettings({
-        activeClaudeManagedAccountId: next.host,
-        activeClaudeManagedAccountIdsByRuntime: next
-      })
+      try {
+        this.saveSettings({
+          activeClaudeManagedAccountId: next.host,
+          activeClaudeManagedAccountIdsByRuntime: next
+        })
+      } catch (error) {
+        console.warn('[claude-accounts] Could not save pruned selection:', error)
+      }
     }
   }
 }

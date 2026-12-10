@@ -10,16 +10,17 @@ const noop = (): void => {}
 function Toolbar({
   annotationCount = 0,
   activeIntent = null,
-  drawing = false
+  drawing = false,
+  url = 'http://localhost:5173/panes'
 }: {
   annotationCount?: number
   activeIntent?: GrabIntent | null
   drawing?: boolean
+  url?: string
 }): React.JSX.Element {
   const inputRef = useRef<HTMLInputElement>(null)
   return (
     <BrowserChromeToolbar
-      closeTabOwner={{ worktreeId: 'fixture', browserPageId: 'fixture-page' }}
       controls={{
         canGoBack: true,
         canGoForward: false,
@@ -31,7 +32,7 @@ function Toolbar({
       addressSlot={
         <BrowserAddressBar
           pageId="fixture-page"
-          value="localhost:5173/settings"
+          value={url}
           inputRef={inputRef}
           onChange={noop}
           onSubmit={noop}
@@ -113,4 +114,14 @@ export const overflowMenu = defineFixture({
     )
     await settle()
   }
+})
+
+export const narrowThreeGroup = defineFixture({
+  width: 320,
+  render: () => <Toolbar />
+})
+
+export const veryNarrow = defineFixture({
+  width: 240,
+  render: () => <Toolbar />
 })

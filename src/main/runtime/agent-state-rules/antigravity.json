@@ -78,7 +78,7 @@
     },
     {
       "id": "composer_ready",
-      "why": "An idle composer over `? for shortcuts`, with 0 to 3 stacked custom statusLine rows (`stack_with_default: true`) below it via `endsWithinBottom: 4` and no dismissible announcement card above it. The hint row decides: the caret stays painted through a turn and behind the /model picker, but the hint reads `esc to cancel` mid-turn and in the palette, and the picker covers it. Quiet because a submit repaints the composer for a moment mid-turn.",
+      "why": "An idle composer over `? for shortcuts`, with 0 to 3 stacked custom statusLine rows (`stack_with_default: true`) below it via `endsWithinBottom: 4` and no dismissible announcement card above it. The hint row decides: the caret stays painted through a turn and behind the /model picker, but the hint reads `esc to cancel` mid-turn and in the palette, and the picker covers it. Quiet because a submit repaints the composer for a moment mid-turn. Narrow panes ellipsize the placeholder (`(shi...`, #61853).",
       "priority": 500,
       "when": {
         "region": "screen",
@@ -92,7 +92,35 @@
             ]
           },
           { "regex": "^─{8,}$" },
-          { "regex": "^>$|^>\\s+[a-z][a-z-]*\\s+mode:\\s", "ignoreCase": true },
+          {
+            "any": [
+              { "regex": "^>$" },
+              {
+                "regex": "^>\\s+auto mode: edits & safe commands auto-approved\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+accept-edits mode: file edits auto-approved\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+plan mode: research & plan only\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+request-review mode: file edits need approval\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+best-of-n mode: parallel arms, /model to pick models\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+(?:auto|accept-edits|plan|request-review|best-of-n)\\s+m.*\\.\\.\\.$",
+                "ignoreCase": true
+              }
+            ]
+          },
           { "regex": "^─{8,}$" },
           { "regex": "^\\? for shortcuts", "ignoreCase": true }
         ],
@@ -117,7 +145,7 @@
           },
           { "regex": "^─{8,}$" },
           {
-            "regex": "^>\\s+(?:(?:auto|accept-edits|plan|request-review|ask|best-of-n)\\s+mode:(?:\\s|$)|request-review(?:\\s+mode?)?$)",
+            "regex": "^>\\s+(?:(?:auto|accept-edits|plan|request-review|best-of-n)\\s+mode:(?:\\s|$)|request-review(?:\\s+mode?)?$)",
             "ignoreCase": true
           },
           {
@@ -171,7 +199,7 @@
           },
           { "regex": "^─{8,}$" },
           {
-            "regex": "^>\\s+(?:(?:auto|accept-edits|plan|request-review|ask|best-of-n)\\s+mode:(?:\\s|$)|request-review(?:\\s+mode?)?$)",
+            "regex": "^>\\s+(?:(?:auto|accept-edits|plan|request-review|best-of-n)\\s+mode:(?:\\s|$)|request-review(?:\\s+mode?)?$)",
             "ignoreCase": true
           },
           {
@@ -225,7 +253,7 @@
           {
             "all": [
               {
-                "regex": "^>\\s+(?:auto|accept-edits|plan|request-review|ask|best-of-n)\\s+mode:(?:\\s|$)",
+                "regex": "^>\\s+(?:auto|accept-edits|plan|request-review|best-of-n)\\s+mode:(?:\\s|$)",
                 "ignoreCase": true
               },
               {
@@ -261,7 +289,35 @@
             ]
           },
           { "regex": "^─{8,}$" },
-          { "regex": "^>$|^>\\s+[a-z][a-z-]*\\s+mode:\\s", "ignoreCase": true },
+          {
+            "any": [
+              { "regex": "^>$" },
+              {
+                "regex": "^>\\s+auto mode: edits & safe commands auto-approved\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+accept-edits mode: file edits auto-approved\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+plan mode: research & plan only\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+request-review mode: file edits need approval\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+best-of-n mode: parallel arms, /model to pick models\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+(?:auto|accept-edits|plan|request-review|best-of-n)\\s+m.*\\.\\.\\.$",
+                "ignoreCase": true
+              }
+            ]
+          },
           { "regex": "^─{8,}$" },
           { "optional": { "regex": "^[●○]\\s+\\S" } },
           { "optional": { "regex": "^[●○]\\s+\\S" } },
@@ -292,7 +348,35 @@
             ]
           },
           { "regex": "^─{8,}$" },
-          { "regex": "^>$|^>\\s+[a-z][a-z-]*\\s+mode:\\s", "ignoreCase": true },
+          {
+            "any": [
+              { "regex": "^>$" },
+              {
+                "regex": "^>\\s+auto mode: edits & safe commands auto-approved\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+accept-edits mode: file edits auto-approved\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+plan mode: research & plan only\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+request-review mode: file edits need approval\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+best-of-n mode: parallel arms, /model to pick models\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+(?:auto|accept-edits|plan|request-review|best-of-n)\\s+m.*\\.\\.\\.$",
+                "ignoreCase": true
+              }
+            ]
+          },
           { "regex": "^─{8,}$" },
           { "optional": { "regex": "^↑\\s+\\d+\\s+more$" } },
           { "optional": { "regex": "^[●○]\\s+\\S" } },
@@ -324,7 +408,35 @@
             ]
           },
           { "regex": "^─{8,}$" },
-          { "regex": "^>$|^>\\s+[a-z][a-z-]*\\s+mode:\\s", "ignoreCase": true },
+          {
+            "any": [
+              { "regex": "^>$" },
+              {
+                "regex": "^>\\s+auto mode: edits & safe commands auto-approved\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+accept-edits mode: file edits auto-approved\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+plan mode: research & plan only\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+request-review mode: file edits need approval\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+best-of-n mode: parallel arms, /model to pick models\\s+\\(shift\\+tab to cycle\\)$",
+                "ignoreCase": true
+              },
+              {
+                "regex": "^>\\s+(?:auto|accept-edits|plan|request-review|best-of-n)\\s+m.*\\.\\.\\.$",
+                "ignoreCase": true
+              }
+            ]
+          },
           { "regex": "^─{8,}$" },
           {
             "optional": {

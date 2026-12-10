@@ -69,7 +69,8 @@ async function openRealStore(directory: string, mode: 'install' | 'observe' = 'i
         : await journalDatabase.installRecords(),
     hostId: 'local',
     legacySessionTabIds: [],
-    deletedChats: await readDeletedChats(journalDatabase)
+    deletedChats: await readDeletedChats(journalDatabase),
+    teammateHomeBots: () => []
   })
   return { journalDatabase, store }
 }

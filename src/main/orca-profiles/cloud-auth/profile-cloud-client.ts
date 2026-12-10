@@ -1,3 +1,4 @@
+import { mainSessionFetch } from '../../network/main-session-fetch'
 import { cleanCloudServiceOrigin } from '../../../shared/network/cloud-service-url'
 import { collectAuthorizedDesktopReport } from './desktop-client-report'
 import type {
@@ -205,7 +206,7 @@ async function readCloudErrorCode(response: Response): Promise<string | undefine
 }
 
 async function postJson<T>(url: string, body: unknown, options?: PostJsonOptions): Promise<T> {
-  const response = await fetch(url, {
+  const response = await mainSessionFetch(url, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',

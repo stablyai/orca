@@ -168,6 +168,35 @@ export class PersonChatTabs {
     ]
   }
 
+  /** Every chat session held in any teammate's live or saved tab list, indexed once per sweep. */
+  teammateHeldSessionIds(): ReadonlySet<string> {
+    const held = new Set<string>()
+    for (const [list, snapshot] of this.host.snapshots()) {
+      if (!isPersonWorkspaceKey(list)) {
+        continue
+      }
+      for (const tab of snapshot.tabs) {
+        if (tab.type === 'agent-session') {
+          held.add(tab.sessionId)
+        }
+      }
+    }
+    const saved = this.host.savedLists()?.unifiedTabs
+    if (saved) {
+      for (const [list, tabs] of Object.entries(saved)) {
+        if (!isPersonWorkspaceKey(list)) {
+          continue
+        }
+        for (const tab of tabs) {
+          if (tab.contentType === 'agent-session') {
+            held.add(tab.entityId)
+          }
+        }
+      }
+    }
+    return held
+  }
+
   /** Closes the chat's tab for each person; `hostList` when one is the host's, which the caller closes. */
   async closeFor(people: readonly TabPerson[], sessionId: string): Promise<{ hostList: boolean }> {
     const home = homeOf(sessionId)
@@ -228,6 +257,11 @@ export class PersonChatTabs {
 
   private readonly selections = {
     forgetTabs: (list: string, tabIds: readonly string[]) => this.host.forgetTabs(list, tabIds)
+  }
+
+  /** Whether the list holds the chat's tab: live, or saved while the list is not live yet. */
+  holds(list: string, sessionId: string): boolean {
+    return this.chatTab(list, personChatTabId(sessionId)) !== null
   }
 
   /** Every teammate's list in `home` that holds the chat, live or saved. */

@@ -46,7 +46,7 @@ export function escapeHtml(value: string): string {
 
 /** An attribute value cannot carry a newline, which would end it in the markup being built. */
 export function escapeAttr(value: string): string {
-  return escapeHtml(value).replace(/\n/g, ' ')
+  return escapeHtml(value).replace(/\r\n?|\n/g, ' ')
 }
 
 const ENTITY_AT = /&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/iy

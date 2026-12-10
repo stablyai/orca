@@ -453,5 +453,8 @@ describe('bot-pr-watch policy and trigger routing', () => {
     ).toBe(true)
     expect(parseBotPrWatchTriggerId(longTriggers[8]!.id)).toEqual({ event: 'ci_passed' })
     expect(normalizePrWatchSubject('https://github.com/Acme/App/pull/99/files')).toBe('acme/app#99')
+    expect(normalizePrWatchSubject('https://github.com/Acme/App/pull/99/changes')).toBe(
+      'acme/app#99'
+    )
   })
 })

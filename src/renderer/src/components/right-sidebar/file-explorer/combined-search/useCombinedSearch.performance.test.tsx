@@ -14,7 +14,7 @@ import {
 } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import type { SearchResult } from '../../../../../../shared/file-search/code-search-types'
-import { findNameMatches } from './name-match-results'
+import { findNameMatches, prepareNameMatchCandidates } from './name-match-results'
 import { getInitialSearchDraft } from './use-search-draft-lifecycle'
 import { useCombinedSearch } from './useCombinedSearch'
 
@@ -24,7 +24,10 @@ const REPO_ID = 'repo-perf'
 const WORKTREE_ID = `${REPO_ID}::/repo`
 const ENVIRONMENT_ID = 'env-perf'
 const EMPTY: SearchResult = { files: [], totalMatches: 0, truncated: false }
-const NAME_PATHS = ['src/main/ripgrep/bundled-ripgrep-text-search.ts', 'src/cart/cart.ts']
+const NAME_CANDIDATES = prepareNameMatchCandidates(
+  ['src/main/ripgrep/bundled-ripgrep-text-search.ts', 'src/cart/cart.ts'],
+  '/repo'
+)
 
 /** Queries that reached the transport, in order. */
 const scans: string[] = []
@@ -118,7 +121,7 @@ function FieldHost(): null {
   const [query, setQuery] = useState(start.text)
   const nameMatches = query.trim()
     ? findNameMatches({
-        relativePaths: NAME_PATHS,
+        candidates: NAME_CANDIDATES,
         query,
         worktreePath: '/repo',
         displayRootPath: '/repo',

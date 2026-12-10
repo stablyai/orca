@@ -36,7 +36,6 @@ import {
   antigravityUsageUnavailable as unavailable,
   checkHostAntigravityUsageCredentials,
   checkWslAntigravityUsageCredentials,
-  ownsAntigravityQuotaCredential,
   type AntigravityCredentialPresenceCheck,
   type WslAntigravityRunner
 } from './antigravity-usage-credential-gate'
@@ -72,7 +71,6 @@ export type AntigravityUsageDependencies = {
 }
 
 export type FetchAntigravityRateLimitsOptions = AntigravityUsageDependencies & {
-  accountSwitchingEnabled?: () => boolean
   signal?: AbortSignal
   /** A WSL target reads the agy installed and signed in inside that distro. */
   target?: LocalAccountRuntimeTarget
@@ -141,7 +139,6 @@ async function readAntigravityUsage(
     )
 
   let run: AgyRun
-  let ownsQuotaCredential = false
   let verifyVersion: HostAntigravityRunner['verifyVersion'] | null = null
   const wslDistro = wsl?.wslDistro
   if (wsl) {
@@ -195,9 +192,6 @@ async function readAntigravityUsage(
     if (hostBlocked) {
       return hostBlocked
     }
-    ownsQuotaCredential =
-      options.accountSwitchingEnabled?.() === true &&
-      ownsAntigravityQuotaCredential(hostRunner.env, hostRunner.homePath, hostRunner.platform)
     run = hostRunner.run
     verifyVersion = hostRunner.verifyVersion
   }
@@ -250,8 +244,7 @@ async function readAntigravityUsage(
 
   const result = await run(ANTIGRAVITY_USAGE_ARGS, ANTIGRAVITY_USAGE_TIMEOUT_MS)
 
-  const includeEvidence = ownsQuotaCredential && options.accountSwitchingEnabled?.() === true
-  const reading = parseAntigravityUsageStdout(result.stdout, includeEvidence)
+  const reading = parseAntigravityUsageStdout(result.stdout)
   // Check valid reading before model-turn evidence (even on timeout/abort) so a billed turn latches unsupported immediately.
   if (!reading && (result.sawModelTurn || stdoutShowsModelTurn(result.stdout))) {
     unsupportedUsageRuntimes.add(runtimeKey)
@@ -286,5 +279,5 @@ async function readAntigravityUsage(
     )
   }
 
-  return projectAntigravityUsageLimits(reading, now(), includeEvidence)
+  return projectAntigravityUsageLimits(reading, now())
 }

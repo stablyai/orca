@@ -11,7 +11,10 @@ import { getSshConnectionManager } from '../../ssh/targets/ssh-target-registry'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { admitSelfInitiatedTreeKill } from '../../pty/process-retirement/own-chromium-tree-kill-guard'
 import { errorMessage } from '../../../shared/errors/error-message'
-import { decodeWindowsShellOutput } from '../../windows/windows-shell-output-decoding'
+import {
+  decodeShellOutputTail,
+  decodeWindowsShellOutput
+} from '../../windows/windows-shell-output-decoding'
 
 type AutomationPrecheckExecutionTarget =
   | {
@@ -43,16 +46,16 @@ function appendTail(buffer: TailBuffer, chunk: string): TailBuffer {
 // Four bytes per character keeps enough raw output to fill the character cap after decoding.
 const MAX_PRECHECK_OUTPUT_BYTES = MAX_AUTOMATION_PRECHECK_OUTPUT_CHARS * 4
 
-// Decode once at the end so cmd.exe messages can be decoded in its code page.
-function decodeByteTail(sink: ReturnType<typeof createOutputSink>): TailBuffer {
-  const bytes = sink.buffer()
+// Decode once at the end so characters split across chunks survive and cmd.exe messages can use its code page.
+function decodeByteTail(
+  sink: ReturnType<typeof createOutputSink>,
+  decode: (bytes: Buffer) => string
+): TailBuffer {
   const truncated = sink.truncated()
-  let start = 0
-  // Drop the rest of a UTF-8 character the cut split, or its whole line would fail UTF-8 and decode as OEM.
-  while (truncated && start < 3 && (bytes[start] & 0xc0) === 0x80) {
-    start++
-  }
-  return appendTail({ content: '', truncated }, decodeWindowsShellOutput(bytes.subarray(start)))
+  return appendTail(
+    { content: '', truncated },
+    decodeShellOutputTail(sink.buffer(), truncated, decode)
+  )
 }
 
 function createPrecheckResult(args: {
@@ -158,8 +161,8 @@ function runLocalPrecheck(
         createPrecheckResult({
           precheck,
           startedAt,
-          stdout: decodeByteTail(stdout),
-          stderr: decodeByteTail(stderr),
+          stdout: decodeByteTail(stdout, decodeWindowsShellOutput),
+          stderr: decodeByteTail(stderr, decodeWindowsShellOutput),
           exitCode,
           timedOut,
           error
@@ -169,26 +172,23 @@ function runLocalPrecheck(
 
     const timeoutError = `Precheck timed out after ${precheck.timeoutSeconds}s.`
     // Why: close can come before SIGKILL reaches a member that ignored SIGTERM, or never while a
-    // descendant in its own session holds the pipes, so a timed-out POSIX precheck settles on the kill.
+    // descendant the kill cannot reach holds the pipes, so a timed-out precheck settles on its kill.
+    const settleTimedOut = (): void => {
+      child.stdout?.destroy()
+      child.stderr?.destroy()
+      settle(null, timeoutError)
+    }
     const posixGroup =
       process.platform === 'win32' ? null : createPosixGroupTermination(child, () => undefined)
 
     timeout = setTimeout(() => {
       timedOut = true
       if (posixGroup) {
-        void posixGroup.stop().then(() => {
-          child.stdout?.destroy()
-          child.stderr?.destroy()
-          settle(null, timeoutError)
-        })
+        void posixGroup.stop().then(settleTimedOut)
         return
       }
       killWindowsPrecheckProcessTree(child)
-      // Why: on Windows an exited shell's `start /b` orphan holds the pipes and no kill reaches it.
-      if (childProcessHasExited(child)) {
-        child.stdout?.destroy()
-        child.stderr?.destroy()
-      }
+      settleTimedOut()
     }, timeoutMs)
 
     child.stdout?.on('data', stdout.write)
@@ -201,12 +201,12 @@ function runLocalPrecheck(
         settle(typeof code === 'number' ? code : null, null)
       } else if (posixGroup) {
         posixGroup.close()
-      } else {
-        settle(null, timeoutError)
       }
     })
   })
 }
+
+const decodeUtf8 = (bytes: Buffer): string => bytes.toString('utf8')
 
 function runSshChannelPrecheck(args: {
   precheck: AutomationPrecheck
@@ -216,8 +216,8 @@ function runSshChannelPrecheck(args: {
   const { precheck, channel, startedAt } = args
   const timeoutMs = precheck.timeoutSeconds * 1000
   return new Promise((resolve) => {
-    let stdout: TailBuffer = { content: '', truncated: false }
-    let stderr: TailBuffer = { content: '', truncated: false }
+    const stdout = createOutputSink(MAX_PRECHECK_OUTPUT_BYTES, 'tail')
+    const stderr = createOutputSink(MAX_PRECHECK_OUTPUT_BYTES, 'tail')
     let exitCode: number | null = null
     let timedOut = false
     let settled = false
@@ -233,7 +233,15 @@ function runSshChannelPrecheck(args: {
         timeout = null
       }
       resolve(
-        createPrecheckResult({ precheck, startedAt, stdout, stderr, exitCode, timedOut, error })
+        createPrecheckResult({
+          precheck,
+          startedAt,
+          stdout: decodeByteTail(stdout, decodeUtf8),
+          stderr: decodeByteTail(stderr, decodeUtf8),
+          exitCode,
+          timedOut,
+          error
+        })
       )
     }
 
@@ -247,12 +255,8 @@ function runSshChannelPrecheck(args: {
     }
     channel.on('error', fail)
     channel.stderr.on('error', fail)
-    channel.on('data', (data: Buffer | string) => {
-      stdout = appendTail(stdout, data.toString())
-    })
-    channel.stderr.on('data', (data: Buffer | string) => {
-      stderr = appendTail(stderr, data.toString())
-    })
+    channel.on('data', stdout.write)
+    channel.stderr.on('data', stderr.write)
     channel.on('exit', (code: number | null) => {
       exitCode = typeof code === 'number' ? code : null
     })
@@ -276,7 +280,8 @@ async function runSshPrecheck(
     return failedPrecheckResult(precheck, startedAt, 'SSH target is not connected.')
   }
   try {
-    const remoteCommand = `cd ${quotePosixShell(target.cwd)} && ${precheck.command}`
+    // Why: `cd && cmd` would still run `||`, `;` and later lines in $HOME when cd fails.
+    const remoteCommand = `cd ${quotePosixShell(target.cwd)} || exit\n${precheck.command}`
     const channel = await connection.execWithClosedStdin(remoteCommand)
     return await runSshChannelPrecheck({ precheck, channel, startedAt })
   } catch (error) {

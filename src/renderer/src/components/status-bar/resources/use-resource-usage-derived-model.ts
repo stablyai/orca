@@ -39,6 +39,7 @@ import {
   findDuplicateIds
 } from '../../../lib/workspace/ownership/unified-tab-host-ownership'
 import { useTranslate } from '../../../i18n/use-translate'
+import { getResourceSessionsErrorState } from './resource-sessions-error-state'
 
 export function useResourceUsageDerivedModel({
   open,
@@ -236,10 +237,11 @@ export function useResourceUsageDerivedModel({
       ? formatMemoryCompact(totalPrivateMemory)
       : null
 
-  // Why: memorySnapshotError null means "succeeded" OR "never fetched"; a sessions failure before any snapshot still counts as daemon-unreachable.
-  const daemonUnreachable = sessionsError && (memorySnapshotError !== null || snapshot === null)
-  // Why: sessions IPC can fail while snapshot IPC works; flag it so the empty session list isn't mistaken for healthy.
-  const sessionsOnlyError = sessionsError && memorySnapshotError === null
+  const { daemonUnreachable, sessionsOnlyError } = getResourceSessionsErrorState({
+    sessionsError,
+    memorySnapshotError,
+    snapshot
+  })
   const resourceManagerTooltipLines = getResourceManagerTooltipLines(
     {
       sessionCount: triggerSessionCount,

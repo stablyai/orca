@@ -1,0 +1,367 @@
+import { serialize } from 'node:v8'
+import { describe, expect, it } from 'vitest'
+import Database from '../../sqlite/sync-database'
+import type {
+  AgentJournalItemBody,
+  AgentJournalRenderItem
+} from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
+import { migrateJournalDomainSchema } from './journal-domain-schema'
+import { writeJournalDomainCurrentItem } from './journal-domain-current-item'
+import { runJournalTransaction } from './database/journal-database'
+import { journalSqlReads } from './journal-sql-reads'
+import { readJournalSqlPoint, type JournalSqlPointReadResult } from './journal-sql-point-read'
+import type { JournalSqlPointRead } from './journal-sql-point-read-types'
+import { journalSqlFailure, restoreJournalSqlFailure } from './journal-sql-failure'
+import { createJournalHistoryItems, type JournalHistoryItem } from './journal-history-items'
+import { journalKeyBatches } from './journal-key-batches'
+
+const target = { sessionId: 'chat', epoch: 'epoch' }
+const MiB = 2 ** 20
+const THREAD: AgentJournalTurnScope = { kind: 'thread' }
+
+type Row = { itemId: string; body: AgentJournalItemBody; turnScope?: AgentJournalTurnScope }
+
+const user = (itemId: string, turnScope: AgentJournalTurnScope = THREAD): Row => ({
+  itemId,
+  turnScope,
+  body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: itemId }] }
+})
+const reply = (itemId: string, turnScope: AgentJournalTurnScope, bytes = 8): Row => ({
+  itemId,
+  turnScope,
+  body: {
+    kind: 'message',
+    role: 'assistant',
+    state: 'completed',
+    blocks: [{ type: 'text', text: 'x'.repeat(bytes) }]
+  }
+})
+const turn = (itemId: string, userItemId: string): Row => ({
+  itemId,
+  turnScope: THREAD,
+  body: { kind: 'turn', turnId: itemId, state: 'completed', userItemId }
+})
+const inTurn = (turnItemId: string): AgentJournalTurnScope => ({ kind: 'turn', turnItemId })
+
+function openDb(rows: readonly Row[], hidden: readonly Row[] = []): Database.Database {
+  const db = new Database(':memory:')
+  migrateJournalDomainSchema(db)
+  db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+    VALUES('chat','workspace','epoch',?,1)`).run(rows.length + hidden.length + 1)
+  runJournalTransaction(db, () => {
+    for (const [index, row] of [...rows, ...hidden].entries()) {
+      const item: AgentJournalRenderItem = {
+        itemId: row.itemId,
+        revision: 1,
+        sequence: index + 1,
+        observedAt: index + 1,
+        body: row.body,
+        ...(row.turnScope ? { turnScope: row.turnScope } : {})
+      }
+      writeJournalDomainCurrentItem(db, target, {
+        item,
+        hidden: index >= rows.length,
+        ownerFence: 1
+      })
+    }
+  })
+  return db
+}
+
+/** The real point reader, as the reader worker runs it, with each history page observed. */
+function pagedReads(
+  db: Database.Database,
+  between?: (page: number) => void,
+  rewrite?: (reply: Extract<JournalSqlPointReadResult, { kind: 'history-items' }>) => unknown
+) {
+  const pages: Extract<JournalSqlPointReadResult, { kind: 'history-items' }>[] = []
+  const reads = journalSqlReads(
+    {
+      point: async (request: JournalSqlPointRead): Promise<JournalSqlPointReadResult> => {
+        let result: JournalSqlPointReadResult
+        try {
+          result = readJournalSqlPoint(db, request)
+        } catch (error) {
+          // A refusal crosses the worker boundary as a failure record.
+          throw restoreJournalSqlFailure(journalSqlFailure(error))
+        }
+        if (result.kind !== 'history-items') {
+          return result
+        }
+        pages.push(result)
+        between?.(pages.length)
+        return rewrite ? JSON.parse(JSON.stringify(rewrite(result))) : result
+      }
+    },
+    target.sessionId
+  )
+  return { reads, pages }
+}
+
+const shape = (items: readonly JournalHistoryItem[]) =>
+  items.map(({ key, canonicalItemId, item, removed, openedTurnIds }) => ({
+    key,
+    canonicalItemId,
+    itemId: item?.itemId ?? null,
+    removed,
+    openedTurnIds
+  }))
+
+function graphDb(): Database.Database {
+  const db = openDb(
+    [
+      user('u1'),
+      turn('t1', 'u1'),
+      turn('t2', 'u1'),
+      turn('t3', 'u1'),
+      reply('a1', inTurn('t1')),
+      // A discovered user row that opened turns of its own, in a turn <-> user cycle.
+      user('u2', inTurn('t4')),
+      turn('t4', 'u2'),
+      turn('t5', 'u2'),
+      reply('a2', inTurn('t4')),
+      reply('big1', THREAD, 1.5 * MiB),
+      reply('big2', THREAD, 1.5 * MiB)
+    ],
+    [reply('h1', THREAD)]
+  )
+  db.prepare(
+    `INSERT INTO journal_item_aliases(session_id,epoch,provider_item_id,item_id) VALUES(?,?,?,?)`
+  ).run(target.sessionId, target.epoch, 'p-alias', 'a1')
+  db.prepare(
+    `INSERT INTO journal_item_tombstones(session_id,epoch,item_id,revision) VALUES(?,?,?,1)`
+  ).run(target.sessionId, target.epoch, 'gone')
+  return db
+}
+
+const REQUESTED = ['u1', 'p-alias', 'big1', 'a2', 'missing', 'h1', 'u1', 'gone', 'big2']
+
+describe('history-items continuation', () => {
+  it('answers each key once in first-discovery order, in pages whose real replies fit 2 MiB', async () => {
+    const { reads, pages } = pagedReads(graphDb())
+
+    const items = await reads.historyItems(REQUESTED, { includeOpeners: true })
+
+    expect(shape(items)).toEqual([
+      {
+        key: 'u1',
+        canonicalItemId: 'u1',
+        itemId: 'u1',
+        removed: false,
+        openedTurnIds: ['t1', 't2', 't3']
+      },
+      { key: 'p-alias', canonicalItemId: 'a1', itemId: 'a1', removed: false },
+      { key: 'big1', canonicalItemId: 'big1', itemId: 'big1', removed: false },
+      { key: 'a2', canonicalItemId: 'a2', itemId: 'a2', removed: false },
+      { key: 'missing', canonicalItemId: 'missing', itemId: null, removed: false },
+      { key: 'h1', canonicalItemId: 'h1', itemId: null, removed: true },
+      { key: 'gone', canonicalItemId: 'gone', itemId: null, removed: true },
+      { key: 'big2', canonicalItemId: 'big2', itemId: 'big2', removed: false },
+      { key: 't1', canonicalItemId: 't1', itemId: 't1', removed: false },
+      { key: 't2', canonicalItemId: 't2', itemId: 't2', removed: false },
+      { key: 't3', canonicalItemId: 't3', itemId: 't3', removed: false },
+      { key: 'a1', canonicalItemId: 'a1', itemId: 'a1', removed: false },
+      { key: 't4', canonicalItemId: 't4', itemId: 't4', removed: false },
+      { key: 'u2', canonicalItemId: 'u2', itemId: 'u2', removed: false }
+    ])
+    expect(items.find(({ key }) => key === 'big1')?.item?.body).toEqual(
+      reply('big1', THREAD, 1.5 * MiB).body
+    )
+    expect(pages.map((page) => page.items.length)).toEqual([7, 6, 1])
+    for (const page of pages) {
+      const { items: entries, bytes } = page
+      expect(bytes).toEqual(entries.map((entry) => Buffer.byteLength(JSON.stringify(entry))))
+      expect(Buffer.byteLength(JSON.stringify(page), 'utf8')).toBeLessThanOrEqual(2 * MiB)
+      expect(serialize(page).byteLength).toBeLessThanOrEqual(2 * MiB)
+    }
+  })
+
+  it('refuses to adopt a read entry that grew past 16 MiB after the read', async () => {
+    const { reads } = pagedReads(openDb([reply('a', THREAD)]))
+    const [entry] = await reads.historyItems(['a'])
+    const journal = createJournalHistoryItems()
+
+    entry!.item = { ...entry!.item!, body: reply('a', THREAD, 16 * MiB).body }
+
+    expect(() => journal.adopt([entry!])).toThrow('history-workspace-too-large')
+  })
+
+  it('refuses to adopt an entry no reader measured once it is past 16 MiB', () => {
+    const { body } = reply('a', THREAD, 16 * MiB)
+    const entry: JournalHistoryItem = {
+      key: 'a',
+      canonicalItemId: 'a',
+      item: { itemId: 'a', revision: 1, sequence: 1, observedAt: 1, body },
+      removed: false
+    }
+
+    expect(() => createJournalHistoryItems().adopt([entry])).toThrow('history-workspace-too-large')
+  })
+
+  it('refuses past 4,096 keys discovered across pages, with no partial answer', async () => {
+    const rows = Array.from({ length: 2_049 }, (_, index) => [
+      turn(`t${index}`, 'nobody'),
+      reply(`r${index}`, inTurn(`t${index}`))
+    ]).flat()
+    const { reads, pages } = pagedReads(openDb(rows))
+
+    await expect(
+      reads.historyItems(rows.flatMap((row) => (row.itemId.startsWith('r') ? [row.itemId] : [])))
+    ).rejects.toThrow('history-workspace-too-large')
+    expect(pages).toHaveLength(2)
+  })
+
+  it('refuses past 16 MiB across pages', async () => {
+    const rows = Array.from({ length: 9 }, (_, index) => reply(`big${index}`, THREAD, 1.9 * MiB))
+    const { reads, pages } = pagedReads(openDb(rows))
+
+    await expect(reads.historyItems(rows.map((row) => row.itemId))).rejects.toThrow(
+      'history-workspace-too-large'
+    )
+    expect(pages).toHaveLength(8)
+  })
+
+  it('ships a lone entry past the page budget whole in its own page', async () => {
+    const { reads, pages } = pagedReads(
+      openDb([reply('small', THREAD), reply('huge', THREAD, 3 * MiB), reply('after', THREAD)])
+    )
+
+    const items = await reads.historyItems(['small', 'huge', 'after'])
+
+    expect(items.map(({ key }) => key)).toEqual(['small', 'huge', 'after'])
+    expect(pages.map((page) => page.items.map(({ key }) => key))).toEqual([
+      ['small'],
+      ['huge'],
+      ['after']
+    ])
+  })
+
+  it('sends a key over 1 MiB alone and still answers it', async () => {
+    const large = 'k'.repeat(MiB + 1)
+    expect([...journalKeyBatches(['a', large, 'b'])]).toEqual([['a'], [large], ['b']])
+    const { reads, pages } = pagedReads(openDb([reply('a', THREAD), reply('b', THREAD)]))
+
+    const items = await reads.historyItems(['a', large, 'b'])
+
+    expect(shape(items)).toEqual([
+      { key: 'a', canonicalItemId: 'a', itemId: 'a', removed: false },
+      { key: large, canonicalItemId: large, itemId: null, removed: false },
+      { key: 'b', canonicalItemId: 'b', itemId: 'b', removed: false }
+    ])
+    expect(pages).toHaveLength(3)
+  })
+
+  it('batches at 1,024 keys and 1 MiB of keys', () => {
+    const many = Array.from({ length: 2_500 }, (_, index) => `key-${index}`)
+    expect([...journalKeyBatches(many)].map((batch) => batch.length)).toEqual([1_024, 1_024, 452])
+    const wide = Array.from({ length: 5 }, (_, index) => `${index}`.repeat(300_000))
+    expect([...journalKeyBatches(wide)].map((batch) => batch.length)).toEqual([3, 2])
+  })
+
+  it('rejects an already-aborted read of no keys', async () => {
+    const { reads } = pagedReads(openDb([]))
+    await expect(reads.historyItems([], { signal: AbortSignal.abort() })).rejects.toMatchObject({
+      name: 'AbortError'
+    })
+  })
+
+  it('stops at the next page once aborted, as an abort rather than a reader failure', async () => {
+    const controller = new AbortController()
+    const { reads, pages } = pagedReads(
+      openDb([reply('big1', THREAD, 1.5 * MiB), reply('big2', THREAD, 1.5 * MiB)]),
+      () => controller.abort()
+    )
+
+    await expect(
+      reads.historyItems(['big1', 'big2'], { signal: controller.signal })
+    ).rejects.toMatchObject({ name: 'AbortError' })
+    expect(pages).toHaveLength(1)
+  })
+
+  it.each([
+    ['no entries', () => ({ kind: 'history-items', items: [], bytes: [] })],
+    ['items that are not an array', () => ({ kind: 'history-items', items: 'x', bytes: [] })],
+    [
+      'a mismatched key',
+      (page: HistoryPage) => ({ ...page, items: [{ ...page.items[0]!, key: 'other' }] })
+    ],
+    ['fewer sizes than entries', (page: HistoryPage) => ({ ...page, bytes: [] })],
+    ['a fractional size', (page: HistoryPage) => ({ ...page, bytes: [1.5] })],
+    ['a size too small for any entry', (page: HistoryPage) => ({ ...page, bytes: [1] })],
+    [
+      'openers past the requested keys',
+      (page: HistoryPage) => ({ ...page, items: [{ ...page.items[0]!, openedTurnIds: ['t1'] }] })
+    ]
+  ])('rejects a page with %s', async (_label, rewrite) => {
+    const { reads } = pagedReads(openDb([user('u1'), turn('t1', 'u1')]), undefined, rewrite)
+
+    await expect(reads.historyItems(['u1'])).rejects.toThrow(
+      'journal reader answered a malformed history-items page'
+    )
+  })
+
+  it.each([
+    ['no keys', { keys: [], openers: 0, remainingBytes: MiB }],
+    ['1,025 keys', { keys: Array.from({ length: 1_025 }, String), openers: 0, remainingBytes: 0 }],
+    ['a key that is not a string', { keys: [1], openers: 0, remainingBytes: 0 }],
+    ['more openers than keys', { keys: ['a'], openers: 2, remainingBytes: 0 }],
+    ['negative openers', { keys: ['a'], openers: -1, remainingBytes: 0 }],
+    ['a fractional budget', { keys: ['a'], openers: 0, remainingBytes: 1.5 }],
+    ['a budget past 16 MiB', { keys: ['a'], openers: 0, remainingBytes: 16 * MiB + 1 }]
+  ])(
+    'the reader refuses a request with %s, and the refusal survives transport',
+    (_label, request) => {
+      const db = openDb([reply('a', THREAD)])
+      const operation = JSON.parse(JSON.stringify({ kind: 'history-items', ...request }))
+
+      let refusal: unknown
+      try {
+        readJournalSqlPoint(db, { sessionId: target.sessionId, operation })
+      } catch (error) {
+        refusal = restoreJournalSqlFailure(journalSqlFailure(error))
+      }
+      expect(refusal).toMatchObject({ message: 'journal history-items request is malformed' })
+    }
+  )
+
+  it('the reader refuses an entry past the remaining budget, and the refusal survives transport', () => {
+    let refusal: unknown
+    try {
+      readJournalSqlPoint(openDb([reply('big', THREAD, 2 * MiB)]), {
+        sessionId: target.sessionId,
+        operation: { kind: 'history-items', keys: ['big'], openers: 0, remainingBytes: MiB }
+      })
+    } catch (error) {
+      refusal = restoreJournalSqlFailure(journalSqlFailure(error))
+    }
+    expect(refusal).toMatchObject({ message: 'history-workspace-too-large' })
+  })
+
+  it('answers a key deleted or hidden between pages once, as absent', async () => {
+    const db = openDb([
+      reply('big1', THREAD, 1.5 * MiB),
+      reply('big2', THREAD, 1.5 * MiB),
+      reply('gone-later', THREAD),
+      reply('hidden-later', THREAD)
+    ])
+    const { reads, pages } = pagedReads(db, (page) => {
+      if (page === 1) {
+        db.prepare(`DELETE FROM journal_items WHERE item_id='gone-later'`).run()
+        db.prepare(`UPDATE journal_items SET hidden=1 WHERE item_id='hidden-later'`).run()
+      }
+    })
+
+    const items = await reads.historyItems(['big1', 'big2', 'gone-later', 'hidden-later'])
+
+    expect(pages).toHaveLength(2)
+    expect(shape(items)).toEqual([
+      { key: 'big1', canonicalItemId: 'big1', itemId: 'big1', removed: false },
+      { key: 'big2', canonicalItemId: 'big2', itemId: 'big2', removed: false },
+      { key: 'gone-later', canonicalItemId: 'gone-later', itemId: null, removed: false },
+      { key: 'hidden-later', canonicalItemId: 'hidden-later', itemId: null, removed: true }
+    ])
+  })
+})
+
+type HistoryPage = Extract<JournalSqlPointReadResult, { kind: 'history-items' }>

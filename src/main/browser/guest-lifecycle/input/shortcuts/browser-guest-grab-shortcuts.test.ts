@@ -16,7 +16,7 @@ type PageReport = Message & Record<string, unknown>
 
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
 
-it('delivers a grab chord the page reports right after agent input, while the resume is still in flight', async () => {
+function startGuestPage() {
   const guards: (Message & { suspended: boolean })[] = []
   const policies: (Message & { enabled: boolean })[] = []
   const frame = {
@@ -38,10 +38,10 @@ it('delivers a grab chord the page reports right after agent input, while the re
       }
     }
   })
-  const toggles: string[] = []
+  const sent: unknown[][] = []
   const renderer = {
     isDestroyed: () => false,
-    send: (channel: string, _page: string, kind: string) => toggles.push(`${channel}:${kind}`)
+    send: (...args: unknown[]) => sent.push(args)
   }
   const fromPage = (channel: string, payload: PageReport): void => {
     guest.emit('ipc-message', { senderFrame: frame }, channel, payload)
@@ -52,7 +52,6 @@ it('delivers a grab chord the page reports right after agent input, while the re
       fromPage(BROWSER_INPUT_GUARD_ACK, latest)
     }
   }
-
   const stop = setupGrabShortcutForwarding({
     browserTabId: 'page-1',
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the session and guard use only id, mainFrame, send, isDestroyed, isLoadingMainFrame and events.
@@ -61,14 +60,23 @@ it('delivers a grab chord the page reports right after agent input, while the re
     resolveRenderer: () => renderer as unknown as Electron.WebContents,
     hasActiveGrabOp: () => true
   })
-  ackGuard()
-  await settle()
-  const live = policies.at(-1)
-  if (!live?.enabled) {
-    throw new Error('The chord policy was not published enabled')
+  const goLive = async () => {
+    ackGuard()
+    await settle()
+    const live = policies.at(-1)
+    if (!live?.enabled) {
+      throw new Error('The chord policy was not published enabled')
+    }
+    fromPage(GRAB_CHORD_REPORT, { ...live, ready: true })
+    await settle()
+    return live
   }
-  fromPage(GRAB_CHORD_REPORT, { ...live, ready: true })
-  await settle()
+  return { guest, policies, sent, fromPage, ackGuard, goLive, stop }
+}
+
+it('delivers a grab chord the page reports right after agent input, while the resume is still in flight', async () => {
+  const { guest, policies, sent, fromPage, ackGuard, goLive, stop } = startGuestPage()
+  const live = await goLive()
   const published = policies.length
 
   const injection = withAgentInputInjection(guest, async () => 'typed')
@@ -85,7 +93,26 @@ it('delivers a grab chord the page reports right after agent input, while the re
     input: { key: 'c', code: 'KeyC', meta: mod, control: !mod, alt: false, shift: false }
   })
 
-  expect(toggles).toEqual(['browser:grabModeToggle:copy'])
+  expect(sent).toEqual([['browser:grabModeToggle', 'page-1', 'copy']])
   expect(policies).toHaveLength(published)
+  stop()
+})
+
+it('hands a default worktree chord the page reports outside its text fields to the renderer', async () => {
+  const { sent, fromPage, goLive, stop } = startGuestPage()
+  const live = await goLive()
+
+  const mod = process.platform === 'darwin'
+  const input = {
+    key: 'ArrowDown',
+    code: 'ArrowDown',
+    meta: mod,
+    control: !mod,
+    alt: false,
+    shift: true
+  }
+  fromPage(GRAB_CHORD_REPORT, { token: live.token, revision: live.revision, input })
+
+  expect(sent).toEqual([['ui:browserPageTabShortcut', input]])
   stop()
 })

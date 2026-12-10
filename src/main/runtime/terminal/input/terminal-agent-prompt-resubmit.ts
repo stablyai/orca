@@ -11,10 +11,13 @@ import {
   verifyAgentPromptSubmission
 } from './agent-prompt-submission-verification'
 import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import { readCopilotBarPasteDraft } from '../../../../shared/terminal/input/copilot-composer-draft'
-import { readOpenCodeComposerDraft } from '../../../../shared/terminal/input/opencode-composer'
-import { readPiComposerDraft } from '../../../../shared/terminal/input/pi-composer'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+import {
+  readAgentComposerDraftFromScreen,
+  readRecognizedAgentComposerDraftFromContext,
+  verifyDeferredPointerOnProviderScreen,
+  type DeferredPointerComposerState
+} from './agent-composer-draft-reader'
 
 /** How often a held prompt is re-read when the agent sets no blind-retry delay. */
 const HELD_PROMPT_RECHECK_MS = 1000
@@ -96,6 +99,9 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
       }
       if (this.isPtyStopRequested(ptyId)) {
         throw new Error('terminal_not_writable')
+      }
+      if (this.isPtyBlockedForMailDelivery(ptyId)) {
+        throw new Error('agent_prompt_blocked')
       }
     }
     const held: HeldAgentPrompt = {
@@ -246,6 +252,43 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     return resubmits
   }
 
+  /** Fail-closed synchronous check run after preparePtyScreenBeforeEnter on deferred mail Enters. */
+  protected verifyDeferredMailPointerInComposer(
+    ptyId: string,
+    pointer: string
+  ): DeferredPointerComposerState {
+    const agent = this.getPaneTerminalAgent(ptyId) ?? this.getPtyAgent(ptyId)
+    const isAntigravity = agent === 'antigravity' || this.isAntigravityMailGuardTarget(ptyId)
+    if (this.providerSnapshotPreferredPtys.has(ptyId)) {
+      return verifyDeferredPointerOnProviderScreen(
+        this.readCurrentProviderVisibleState(ptyId),
+        pointer,
+        agent,
+        isAntigravity
+      )
+    }
+    const state = this.readWholeScreenModel(ptyId)
+    if (
+      !state ||
+      state.unrepaintedReflowGrid !== undefined ||
+      state.outputSequence < this.getPtyOutputSequence(ptyId) ||
+      state.emulator.isSynchronizedOutput
+    ) {
+      return 'unreadable'
+    }
+    const draft = readRecognizedAgentComposerDraftFromContext(
+      state.emulator.getCursorLineContext(),
+      agent,
+      isAntigravity
+    )
+    if (draft === null) {
+      // Unrecognised composers (cursor/droid/amp, or focus-out frames) keep pre-fix Enter instead
+      // of releasing into a blind redrive that would double-stage over the first pointer.
+      return isAntigravity ? 'unreadable' : 'matched'
+    }
+    return isHeldAgentPromptDraft(draft || undefined, pointer, 0) ? 'matched' : 'missing'
+  }
+
   /** The composer's text: undefined when empty, null when the screen could not be read. */
   private async readHeldPromptDraft(
     ptyId: string,
@@ -256,22 +299,12 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     if (!screen) {
       return null
     }
-    const readCursorContext = () =>
-      this.readWholeScreenModel(ptyId)?.emulator.getCursorLineContext()
-    if (agent === 'pi') {
-      // Why: Pi's glyph-less editor keeps a dropped Enter's brief (#54065).
-      const piDraft = readPiComposerDraft(readCursorContext())
-      return piDraft === null ? screen.draft : piDraft || undefined
-    }
-    if (agent !== 'opencode' && agent !== 'opencode2') {
-      if (screen.draft !== undefined || agent !== 'copilot') {
-        return screen.draft
-      }
-      return readCopilotBarPasteDraft(readCursorContext()) ?? undefined
-    }
-    // Why: OpenCode's composer has no prompt glyph, so read its box from the caught-up grid.
-    const context = readCursorContext()
-    return (context && readOpenCodeComposerDraft(context)) ?? undefined
+    return readAgentComposerDraftFromScreen(
+      screen,
+      this.readWholeScreenModel(ptyId)?.emulator.getCursorLineContext() ?? null,
+      agent,
+      agent === 'antigravity' || this.isAntigravityMailGuardTarget(ptyId)
+    )
   }
 }
 

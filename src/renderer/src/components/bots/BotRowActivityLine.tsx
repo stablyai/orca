@@ -13,7 +13,7 @@ import {
 } from '@/lib/bot-catalog'
 import { usePublishedBotNeedsYou } from './bot-needs-you-published'
 import { useStructuredAgentSessionsStarting } from '@/components/native-chat/session/status/structured-agent-session-status-hooks'
-import { formatShortTimeAgo } from '../../../../shared/time-format/short-time-ago'
+import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { stripInlineMarkdownForToc } from '@/components/editor/markdown/navigation/markdown-toc-text'
 import { cn } from '@/lib/class-names'
@@ -163,8 +163,14 @@ export function useBotRowLine(
 }
 
 /** How long ago the line's activity was, shown on the row's first line. */
-export function botRowLineAge(line: BotRowLine | null, now: number): string | null {
-  return line?.kind === 'activity' && line.at !== null ? formatShortTimeAgo(line.at, now) : null
+export function botRowLineAge(
+  line: BotRowLine | null,
+  now: number,
+  intlLocale: string
+): string | null {
+  return line?.kind === 'activity' && line.at !== null
+    ? formatUiShortTimeAgo(line.at, intlLocale, now)
+    : null
 }
 
 /** The second line: its text truncates first, the trailing control stays. */

@@ -85,9 +85,18 @@ export const ORCHESTRATION_TASK_UPDATE_NOTE_RUNTIME_CAPABILITY =
 /** `orchestration.send` accepts `--interrupt` to stop a busy chat worker's current turn before waking it. */
 export const ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY =
   'orchestration.send-interrupt.v1' as const
+/** `orchestration.send` accepts `--delivery immediate` to refuse busy, held, or settled workers instead of queuing. */
+export const ORCHESTRATION_SEND_DELIVERY_MODE_RUNTIME_CAPABILITY =
+  'orchestration.send-delivery-mode.v1' as const
+
+/** Interrupt mail works for any Dispatch and the receipt reports its stop outcome. */
+export const ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY =
+  'orchestration.send-interrupt.v2' as const
 
 export const ORCHESTRATION_RUNTIME_CAPABILITIES = [
+  ORCHESTRATION_SEND_DELIVERY_MODE_RUNTIME_CAPABILITY,
   ORCHESTRATION_TEAMMATE_PEER_MAIL_RUNTIME_CAPABILITY,
+  ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY,
   ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY,
   ORCHESTRATION_TASK_UPDATE_NOTE_RUNTIME_CAPABILITY,
   ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY,

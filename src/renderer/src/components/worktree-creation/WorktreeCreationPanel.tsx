@@ -11,6 +11,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import WorktreeCreationTabStrip from './WorktreeCreationTabStrip'
 import { formatElapsedTime, useWorktreeCreationClock } from './worktree-creation-clock'
 import { VmBuildSheet } from './VmBuildSheet'
+import { PaneCard } from '@/components/tab-group/panel/PaneCard'
 
 /** Debounced in-frame creation placeholder: tab strip names the workspace while body shows status, enabling same-frame handoff without duplicating labels. */
 export default function WorktreeCreationPanel({
@@ -38,7 +39,8 @@ export default function WorktreeCreationPanel({
   const checkoutProgress = getVisibleCheckoutProgress(entry)
 
   return (
-    <div className="absolute inset-0 flex flex-col bg-background">
+    // data-creation-surface: the app-rail shell paints this with the frame, like a real tab group's canvas (main.css).
+    <div data-creation-surface="" className="absolute inset-0 flex flex-col bg-background">
       <WorktreeCreationTabStrip
         title={title}
         isError={isError}
@@ -46,7 +48,7 @@ export default function WorktreeCreationPanel({
         onCancel={dismiss}
       />
 
-      <div className="min-h-0 flex-1 p-3">
+      <PaneCard surfaceClassName="bg-background p-3">
         {isVmCreation ? (
           // Keep the log fixed across provisioning/failure; swap only header and actions.
           <VmBuildSheet
@@ -90,6 +92,9 @@ export default function WorktreeCreationPanel({
                   'Something went wrong while creating the worktree.'
                 )}
             </span>
+            {entry.errorHelp ? (
+              <span className="basis-full text-muted-foreground">{entry.errorHelp}</span>
+            ) : null}
             <button
               type="button"
               onClick={() => retryBackgroundWorktreeCreation(creationId)}
@@ -124,7 +129,7 @@ export default function WorktreeCreationPanel({
             ) : null}
           </div>
         )}
-      </div>
+      </PaneCard>
     </div>
   )
 }

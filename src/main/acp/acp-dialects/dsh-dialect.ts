@@ -73,7 +73,7 @@ function resolveDshModelWireId(
 /** Resolves CLI-style `provider/model` or an unambiguous bare model id to DSH's JSON tuple id. */
 export function resolveDshUnlistedChatModel(
   value: string,
-  listed: readonly string[]
+  listed: readonly (string | { readonly id: string })[]
 ): AcpListedChatModel | null {
   const wireId = resolveDshModelWireId(value, listed)
   return wireId ? { model: wireId, fastMode: 'false', thinking: 'false' } : null
@@ -95,7 +95,7 @@ function dshErrorMessage(error: AcpAgentError): string {
 
 export const DSH_ACP_DIALECT: AcpDialect = {
   // DSH advertises model-specific reasoning_effort options and uses '' for Provider default.
-  probesModelEfforts: true,
+  probesModelEfforts: 'eager',
   wireEffortValue: {
     toOrca: (value) => (value === '' ? DSH_PROVIDER_DEFAULT_EFFORT : value),
     toWire: (value) => (value === DSH_PROVIDER_DEFAULT_EFFORT ? '' : value)
