@@ -1,4 +1,6 @@
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
+import { focusAdjacentTabGroup } from '@/lib/workspace/tabs/tab-cycle-across-groups'
+import { revealTabGroupSurface } from '../focus/reveal-tab-group-surface'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { PaneCwdMap } from '../../layout/split/resolve-split-cwd'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
@@ -149,6 +151,15 @@ export function dispatchTerminalShortcutAction(
   }
   if (action.type === 'focusPane') {
     const panes = manager.getPanes()
+    const dir = action.direction === 'next' ? 1 : -1
+    const activeIndex = panes.findIndex((pane) => pane.id === manager.getActivePane()?.id)
+    // Past the split's last (first) shell, or with one, the next (previous) tab group takes over.
+    const atEdge = panes.length < 2 || activeIndex === (dir === 1 ? panes.length - 1 : 0)
+    if (atEdge && focusAdjacentTabGroup(dir, revealTabGroupSurface)) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      return
+    }
     if (panes.length < 2) {
       return
     }
@@ -165,7 +176,6 @@ export function dispatchTerminalShortcutAction(
     if (currentIdx === -1) {
       return
     }
-    const dir = action.direction === 'next' ? 1 : -1
     manager.setActivePane(panes[(currentIdx + dir + panes.length) % panes.length].id, {
       focus: true,
       interaction: 'user'

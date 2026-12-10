@@ -209,6 +209,32 @@ function GeneralRootSettings({
               }
             />
           </SearchableSetting>
+          <SearchableSetting
+            title={t(
+              'settings.general.tabsAcrossSplits.title',
+              'Tab switching continues into the next split'
+            )}
+            description={t(
+              'settings.general.tabsAcrossSplits.description',
+              'Next and previous tab move on into the neighbouring split pane, and Focus next / previous pane step between panes too.'
+            )}
+            keywords={['tab', 'split', 'pane', 'switch', 'next', 'previous', 'cycle']}
+          >
+            <SettingsSwitchRow
+              label={t(
+                'settings.general.tabsAcrossSplits.title',
+                'Tab switching continues into the next split'
+              )}
+              description={t(
+                'settings.general.tabsAcrossSplits.description',
+                'Next and previous tab move on into the neighbouring split pane, and Focus next / previous pane step between panes too.'
+              )}
+              checked={settings.tabSwitchAcrossSplits === true}
+              onChange={() =>
+                updateSettings({ tabSwitchAcrossSplits: settings.tabSwitchAcrossSplits !== true })
+              }
+            />
+          </SearchableSetting>
         </SettingsGroup>
       ) : null}
       {showNavigation || showRuntime || showDefaultWorktreeHost ? (

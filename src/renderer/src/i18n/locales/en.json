@@ -1702,6 +1702,10 @@
         "skillTitle": "Orca skill for agents",
         "description": "Orca’s own terminals already have it."
       },
+      "tabsAcrossSplits": {
+        "title": "Tab switching continues into the next split",
+        "description": "Next and previous tab move on into the neighbouring split pane, and Focus next / previous pane step between panes too."
+      },
       "previewTabs": {
         "title": "Preview tabs",
         "description": "Single-clicking a file reuses one preview tab until you edit or pin it."
@@ -12734,6 +12738,7 @@
             "explorer": "explorer",
             "italic": "italic",
             "browsing": "browsing",
+            "pane": "pane",
             "22572e99c1": "annotations",
             "1ff67ba40c": "notes",
             "4dd5684836": "review",

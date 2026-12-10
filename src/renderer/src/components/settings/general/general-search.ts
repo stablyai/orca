@@ -137,6 +137,22 @@ export const getGeneralNavigationSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.general.search.italic', 'italic'),
       ...translateSearchKeyword('auto.components.settings.general.search.browsing', 'browsing')
     ]
+  },
+  {
+    title: translate(
+      'settings.general.tabsAcrossSplits.title',
+      'Tab switching continues into the next split'
+    ),
+    description: translate(
+      'settings.general.tabsAcrossSplits.description',
+      'Next and previous tab move on into the neighbouring split pane, and Focus next / previous pane step between panes too.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('auto.components.settings.general.search.2a254b725e', 'tab'),
+      ...translateSearchKeyword('auto.components.settings.general.search.be24c7cd67', 'split'),
+      ...translateSearchKeyword('auto.components.settings.general.search.pane', 'pane'),
+      ...translateSearchKeyword('auto.components.settings.general.search.fb84767421', 'switch')
+    ]
   }
 ])
 
