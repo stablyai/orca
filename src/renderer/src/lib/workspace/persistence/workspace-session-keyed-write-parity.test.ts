@@ -73,7 +73,7 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
           const opsInBatch = 1 + Math.floor(rng() * 3)
           const batchFns: ((store: ReturnType<typeof createTestStore>) => void)[] = []
           for (let j = 0; j < opsInBatch; j += 1) {
-            const kind = Math.floor(rng() * 9)
+            const kind = Math.floor(rng() * 10)
             const target = pick(allWorktrees)
             seq += 1
             const opId = seq
@@ -377,6 +377,29 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
                     tabsByWorktree: replaceTabBuckets(s.tabsByWorktree, [[localWt, nextTabs]]),
                     ptyIdsByTabId: ptyDraft.finish(),
                     lastKnownRelayPtyIdByTabId: relayDraft.finish()
+                  }
+                })
+              })
+            } else if (kind === 8) {
+              // A record-valued global: add or drop one environment's paired close intents.
+              batchFns.push((store) => {
+                store.setState((s) => {
+                  const env = opId % 2 === 0 ? 'env-a' : 'env-b'
+                  const { [env]: held, ...rest } =
+                    s.pairedTerminalTabCloseIntentsByEnvironment ?? {}
+                  return {
+                    pairedTerminalTabCloseIntentsByEnvironment: held
+                      ? rest
+                      : {
+                          ...rest,
+                          [env]: [
+                            {
+                              hostTabIds: [`host-tab-${opId}`],
+                              worktreeId: target.wt,
+                              closedAt: ts
+                            }
+                          ]
+                        }
                   }
                 })
               })

@@ -2,6 +2,7 @@ import type { ExecutionHostId } from '../../../../../shared/execution-host/execu
 import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
 import { isWorkspaceSessionRecord } from '../../../../../shared/workspace-session/workspace-session-host-records'
 import type { WorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { WorkspaceSessionPatch } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import type {
   WorkspaceSessionEntriesDiff,
@@ -34,12 +35,26 @@ export function diffAcknowledgedEntries(
   let hasResentKeys = false
   const sentFields: { field: string; value: unknown; hadPrevious: boolean; previous: unknown }[] =
     []
+  let recordGlobals: WorkspaceSessionFieldEntries | null = null
+  let recordGlobalRemovals: Record<string, string[]> | null = null
   if (globalFields) {
     const globals: Record<string, unknown> = globalFields
     for (const field of Object.keys(globalFields)) {
       const value = globals[field]
       const hadPrevious = Boolean(acknowledged?.has(field))
       const previous = acknowledged?.get(field)
+      if (
+        ORCA_LAYOUT_OWNER_IS_MAIN &&
+        isWorkspaceSessionRecord(value) &&
+        isWorkspaceSessionRecord(previous)
+      ) {
+        // Match the whole diff: a record main holds travels as changed keys, not a whole value.
+        ;(recordGlobals ??= {})[field] = value
+        ;(recordGlobalRemovals ??= {})[field] = Object.keys(previous).filter(
+          (key) => !Object.hasOwn(value, key)
+        )
+        continue
+      }
       if (!hadPrevious || !sameValue(previous, value)) {
         Reflect.set(patch.fields, field, value)
         sentFields.push({ field, value, hadPrevious, previous })
@@ -53,21 +68,23 @@ export function diffAcknowledgedEntries(
     previous: Record<string, unknown> | undefined
     resend?: Set<string>
   }[] = []
-  const entryFields = removals
-    ? new Set([...Object.keys(fieldEntries), ...Object.keys(removals)])
-    : Object.keys(fieldEntries)
+  const allEntries = recordGlobals ? { ...fieldEntries, ...recordGlobals } : fieldEntries
+  const allRemovals = recordGlobals ? { ...removals, ...recordGlobalRemovals } : removals
+  const entryFields = allRemovals
+    ? new Set([...Object.keys(allEntries), ...Object.keys(allRemovals)])
+    : Object.keys(allEntries)
   for (const field of entryFields) {
     const rawPrevious = acknowledged?.get(field)
     const allowImplicitEmpty =
       rawPrevious === undefined &&
       field === 'lastVisitedAtByWorktreeId' &&
-      (removals?.[field]?.length ?? 0) === 0
+      (allRemovals?.[field]?.length ?? 0) === 0
     if (!allowImplicitEmpty && !isWorkspaceSessionRecord(rawPrevious)) {
       return null
     }
     const previousRecord = isWorkspaceSessionRecord(rawPrevious) ? rawPrevious : undefined
     const previous: Record<string, unknown> = previousRecord ?? {}
-    const values = fieldEntries[field] ?? {}
+    const values = allEntries[field] ?? {}
     const set: Record<string, unknown> = {}
     let changed = false
     const resend = state.unsettled.get(hostId)?.get(field)
@@ -82,7 +99,7 @@ export function diffAcknowledgedEntries(
       }
     }
     const remove: string[] = []
-    for (const key of removals?.[field] ?? []) {
+    for (const key of allRemovals?.[field] ?? []) {
       if (Object.hasOwn(previous, key) && !Object.hasOwn(set, key)) {
         remove.push(key)
       }
