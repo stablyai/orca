@@ -18,7 +18,7 @@ import {
  * - `typeset -f`: a user's own claude function wins; `command -v` prints bare names (`-x` checks cwd).
  * - Hook plugin: only attach when the config folder has no Orca hooks yet; Windows paths split on `;`.
  * - WSL pointers start with `~/`, resolved against guest `$HOME`.
- * - `exec` + `unset -f`: keeps Claude leading the foreground group in bash and avoids zsh recursion.
+ * - `exec` + `unset -f`: keeps Claude leading the foreground group in bash (where `exec` only runs external binaries, not `command`) and avoids zsh function recursion or hijacking (`claude` or a user `env` such as grc).
  * - `mkdir -p -m 700`: matches Orca's private credentials folder mode.
  */
 export function getPosixClaudeShellFunction(): string {
@@ -63,7 +63,7 @@ if ! typeset -f claude >/dev/null 2>&1 && [[ -n "\${__orca_claude_binary:-}" && 
     fi
     case "$__orca_claude_home" in /*|[A-Za-z]:*) ;; *) return 1 ;; esac
     [ -d "$__orca_claude_home" ] || mkdir -p -m 700 -- "$__orca_claude_home" 2>/dev/null
-    ( export CLAUDE_CONFIG_DIR="$__orca_claude_home" ORCA_CLAUDE_INJECTED_CONFIG_DIR="$__orca_claude_home"; unset -f claude; exec command env -u CLAUDE_CODE_OAUTH_TOKEN claude "$@" )
+    ( unset -f env 2>/dev/null || :; exec env -u CLAUDE_CODE_OAUTH_TOKEN CLAUDE_CONFIG_DIR="$__orca_claude_home" ORCA_CLAUDE_INJECTED_CONFIG_DIR="$__orca_claude_home" claude "$@" )
   }
 fi
 unset __orca_claude_binary
