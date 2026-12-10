@@ -24,8 +24,10 @@ export const ORCA_CLI_FISH_PATH_RESTORE = `if set -q ORCA_CLI_BIN_DIR; and test 
     set -gx PATH "$ORCA_CLI_BIN_DIR" $_orca_path_rest
   end
 end
-if set -q ORCA_MANAGED_AGENT_PATH; and test -n "$ORCA_MANAGED_AGENT_PATH"
-  if not contains -- "$ORCA_MANAGED_AGENT_PATH" $PATH
-    set -gx PATH $PATH "$ORCA_MANAGED_AGENT_PATH"
+if set -q ORCA_MANAGED_AGENT_PATH
+  for _orca_agent_dir in $ORCA_MANAGED_AGENT_PATH
+    if test -n "$_orca_agent_dir"; and not contains -- "$_orca_agent_dir" $PATH
+      set -gx PATH $PATH "$_orca_agent_dir"
+    end
   end
 end`

@@ -130,7 +130,8 @@ describe('fish CLI PATH restore', () => {
     let orcaCliBinDir = ''
     let orcaCliBin = ''
     let shadowBinDir = ''
-    let managedAgentDir = ''
+    let managedAgentDirA = ''
+    let managedAgentDirB = ''
 
     beforeAll(() => {
       root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-fish-cli-path-')))
@@ -143,8 +144,10 @@ describe('fish CLI PATH restore', () => {
       orcaCliBin = makeStubOrca(orcaCliBinDir)
       shadowBinDir = join(root, 'shadow-bin')
       makeStubOrca(shadowBinDir)
-      managedAgentDir = join(root, 'managed-agents')
-      mkdirSync(managedAgentDir, { recursive: true })
+      managedAgentDirA = join(root, 'managed-agents-a')
+      managedAgentDirB = join(root, 'managed-agents-b')
+      mkdirSync(managedAgentDirA, { recursive: true })
+      mkdirSync(managedAgentDirB, { recursive: true })
     })
 
     afterAll(() => {
@@ -199,9 +202,10 @@ describe('fish CLI PATH restore', () => {
         args: ['-l', '-i'],
         env: {
           ...baseEnv,
+          PATH: `${baseEnv.PATH}:${managedAgentDirA}`,
           ...getFishXdgDataDirsLaunchEnv(wrapperRoot, undefined),
           ORCA_CLI_BIN_DIR: orcaCliBinDir,
-          ORCA_MANAGED_AGENT_PATH: managedAgentDir
+          ORCA_MANAGED_AGENT_PATH: `${managedAgentDirA}:${managedAgentDirB}`
         },
         commands: probeCommands(resultPath),
         resultPath
@@ -212,7 +216,9 @@ describe('fish CLI PATH restore', () => {
       const pathEntries = (values.PATH ?? '').split(':')
       expect(pathEntries[0]).toBe(orcaCliBinDir)
       expect(pathEntries.filter((entry) => entry === orcaCliBinDir)).toHaveLength(1)
-      expect(pathEntries.at(-1)).toBe(managedAgentDir)
+      expect(pathEntries.filter((entry) => entry === managedAgentDirA)).toHaveLength(1)
+      expect(pathEntries.filter((entry) => entry === managedAgentDirB)).toHaveLength(1)
+      expect(pathEntries.at(-1)).toBe(managedAgentDirB)
     })
 
     it('leaves PATH and $fish_user_paths unchanged when ORCA_CLI_BIN_DIR is unset or empty', async () => {
@@ -232,10 +238,11 @@ describe('fish CLI PATH restore', () => {
         resultPath: baseline.resultPath
       })
 
-      for (const variant of [
+      const variants: { name: string; extra: Record<string, string> }[] = [
         { name: 'unset-with-handoff', extra: {} },
         { name: 'empty-with-handoff', extra: { ORCA_CLI_BIN_DIR: '' } }
-      ]) {
+      ]
+      for (const variant of variants) {
         const testCase = setupFishCase(variant.name, configBody)
         const run = await runFishPty({
           fishPath,
