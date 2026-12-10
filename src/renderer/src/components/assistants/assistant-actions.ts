@@ -3,7 +3,8 @@ import type { AssistantRecord } from '../../../../shared/assistants/assistant-ty
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
-import { activateAndRevealFolderWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { activateAndRevealFolderWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
+import { reportAgentWorkspaceActivation } from '@/lib/workspace/activation/worktree-activation-outcome'
 import { captureAgentTabLaunchContext } from '@/lib/agent-session/launch/pane/agent-tab-launch-context'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import { translate } from '@/i18n/i18n'
@@ -31,8 +32,19 @@ export async function unpinAssistant(assistant: AssistantRecord): Promise<void> 
   await window.api.assistants.remove({ id: assistant.id }).catch(failed)
 }
 
+/** Shows the assistant's workspace for a chat; false when its folder can't open there (moved, say). */
+function revealAssistantWorkspace(assistant: AssistantRecord): boolean {
+  // The chat is the workspace's first surface, so no empty terminal is seeded beside it.
+  const outcome = activateAndRevealFolderWorkspaceWithOutcome(assistant.folderWorkspaceId, {
+    providesInitialSurface: true
+  })
+  return reportAgentWorkspaceActivation(outcome, assistant.agent)
+}
+
 export function newAssistantChat(assistant: AssistantRecord): void {
-  activateAndRevealFolderWorkspace(assistant.folderWorkspaceId)
+  if (!revealAssistantWorkspace(assistant)) {
+    return
+  }
   const worktreeId = folderWorkspaceKey(assistant.folderWorkspaceId)
   const { groupId, focusIntent } = captureAgentTabLaunchContext(worktreeId)
   launchAgentInNewTabWithOutcome({
@@ -50,7 +62,9 @@ export async function openAssistantChat(
   assistant: AssistantRecord,
   sessionId: string
 ): Promise<void> {
-  activateAndRevealFolderWorkspace(assistant.folderWorkspaceId)
+  if (!revealAssistantWorkspace(assistant)) {
+    return
+  }
   const worktreeId = folderWorkspaceKey(assistant.folderWorkspaceId)
   // A chat with a tab already is shown there; only a closed one goes back through its host.
   const state = useAppStore.getState()
