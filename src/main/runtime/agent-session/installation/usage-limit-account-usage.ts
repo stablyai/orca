@@ -15,7 +15,7 @@ import {
 } from '../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import { nativeChatShellEnvironmentPolicy } from '../../../../shared/native-chat/settings/native-chat-shell-environment'
 import { createStructuredAgentEnvironmentResolvers } from '../environment/structured-agent-shell-environment'
-import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
+import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude-accounts/runtime-auth/environment'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'

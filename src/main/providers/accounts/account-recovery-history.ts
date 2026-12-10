@@ -7,7 +7,7 @@ import {
   type AgentSessionAccountHome
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
-import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../claude/structured/lifecycle/claude-structured-acquisition-message'
+import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../claude-accounts/runtime-auth/environment'
 import { isCodexHistorySharedAcrossAccounts } from '../../codex-accounts/runtime-home/routing/codex-history-sharing'
 import { codexDatedRolloutRelativePath } from '../../codex/history/resume/codex-session-resume-home'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
