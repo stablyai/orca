@@ -25,11 +25,18 @@ export function splitA1(range: string): {
   row: number
   column: number
 } {
-  const bang = range.lastIndexOf('!')
-  const rawTab = bang !== -1 ? range.slice(0, bang) : undefined
-  const tab = rawTab?.startsWith("'") ? rawTab.slice(1, -1).replace(/''/g, "'") : rawTab
-  const cells = bang !== -1 ? range.slice(bang + 1) : range
-  const start = /^([A-Za-z]*)(\d*)/.exec(cells)
+  let tab: string | undefined
+  let cells: string
+  const quoted = /^'((?:''|[^'])*)'(?:!(.*))?$/.exec(range)
+  if (quoted) {
+    tab = quoted[1].replace(/''/g, "'")
+    cells = quoted[2] ?? ''
+  } else {
+    const bang = range.lastIndexOf('!')
+    tab = bang !== -1 ? range.slice(0, bang) : undefined
+    cells = bang !== -1 ? range.slice(bang + 1) : range
+  }
+  const start = /^(?:\$?([A-Za-z]+))?(?:\$?(\d+))?/.exec(cells)
   return {
     ...(tab !== undefined ? { tab } : {}),
     cells,

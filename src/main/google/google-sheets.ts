@@ -137,7 +137,7 @@ export async function readSheet(
     }
     kept++
   }
-  const end = /:([A-Za-z]*)(\d*)$/.exec(where.cells)
+  const end = /:(?:\$?([A-Za-z]+))?(?:\$?(\d+))?$/.exec(where.cells)
   const nextRow = where.row + kept
   return {
     account: api.email,
