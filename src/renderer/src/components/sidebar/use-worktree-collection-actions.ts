@@ -4,8 +4,7 @@ import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import { assignCollectionMembership, sortCollectionsByOrder } from '../../../../shared/collections'
 import type { Worktree } from '../../../../shared/worktree/types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { canJoinCollections } from '@/store/collections/collection-host'
+import { canJoinCollections, hostOptionFor } from '@/store/collections/collection-host'
 
 type MetaWriteResult = { ok: true } | { ok: false; error: string }
 
@@ -44,11 +43,8 @@ export function useWorktreeCollectionActions(worktree: Worktree) {
   )
   // Why: a feature worktree lives in one workstream (move); only the primary checkout sits in many.
   const exclusiveCollectionMembership = !worktree.isMainWorktree
-  // Why: worktree IDs repeat across hosts, so writes name this copy's host (hostless rows are local).
-  const hostOption = useMemo(
-    () => ({ executionHostId: worktree.hostId ?? LOCAL_EXECUTION_HOST_ID }),
-    [worktree.hostId]
-  )
+  // Why: worktree IDs repeat across hosts, so writes name this copy's host when it has one.
+  const hostOption = useMemo(() => hostOptionFor({ hostId: worktree.hostId }), [worktree.hostId])
 
   const handleAddToCollection = useCallback(
     async (collectionId: string): Promise<void> => {

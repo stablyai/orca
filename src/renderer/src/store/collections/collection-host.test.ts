@@ -12,17 +12,26 @@ const state = {
     { id: 'legacy-repo', connectionId: null, executionHostId: null },
     { id: 'ssh-repo', connectionId: 'box', executionHostId: 'ssh:box' },
     { id: 'runtime-repo', connectionId: null, executionHostId: 'runtime:env1' },
+    { id: 'runtime-legacy', connectionId: null, executionHostId: 'runtime:env1' },
     { id: 'twin-repo', connectionId: null, executionHostId: 'local' },
-    { id: 'twin-repo', connectionId: null, executionHostId: 'runtime:env1' }
+    { id: 'twin-repo', connectionId: null, executionHostId: 'runtime:env1' },
+    { id: 'dup-repo', connectionId: null, executionHostId: 'local' },
+    { id: 'dup-repo', connectionId: null, executionHostId: 'runtime:env1' }
   ],
   worktreesByRepo: {
     'local-repo': [{ id: 'local-repo::wt', repoId: 'local-repo', hostId: 'local' }],
     'legacy-repo': [{ id: 'legacy-repo::wt', repoId: 'legacy-repo' }],
     'ssh-repo': [{ id: 'ssh-repo::wt', repoId: 'ssh-repo', hostId: 'ssh:box' }],
     'runtime-repo': [{ id: 'runtime-repo::wt', repoId: 'runtime-repo', hostId: 'runtime:env1' }],
+    'runtime-legacy': [{ id: 'runtime-legacy::wt', repoId: 'runtime-legacy' }],
     'twin-repo': [
       { id: 'twin-repo::wt', repoId: 'twin-repo', hostId: 'local' },
       { id: 'twin-repo::wt', repoId: 'twin-repo', hostId: 'runtime:env1' }
+    ],
+    // The remote copy is indexed first; the local copy has no hostId.
+    'dup-repo': [
+      { id: 'dup-repo::wt', repoId: 'dup-repo', hostId: 'runtime:env1' },
+      { id: 'dup-repo::wt', repoId: 'dup-repo' }
     ]
   }
 } satisfies Parameters<typeof canJoinCollections>[0]
@@ -36,6 +45,9 @@ describe('canJoinCollections', () => {
     expect(join('ssh-repo::wt', 'ssh:box')).toBe(true)
     expect(join('legacy-repo::wt')).toBe(true)
     expect(join('runtime-repo::wt', 'runtime:env1')).toBe(false)
+    // A hostless row is owned by its repo's host, not assumed local; twins are refused.
+    expect(join('runtime-legacy::wt')).toBe(false)
+    expect(join('dup-repo::wt')).toBe(false)
     expect(join('twin-repo::wt', 'local')).toBe(true)
     expect(join('twin-repo::wt', 'runtime:env1')).toBe(false)
   })
@@ -83,14 +95,14 @@ describe('collectionDropWrites', () => {
       {
         worktreeId: local.id,
         updates: { collectionIds: ['c-new'] },
-        executionHostId: 'local',
+        hostOption: { executionHostId: 'local' },
         displayName: local.displayName
       },
-      // A feature worktree moves; a hostless row is addressed to this app.
+      // A feature worktree moves; a hostless row is left to the owner resolver.
       {
         worktreeId: legacy.id,
         updates: { collectionIds: ['c-new'] },
-        executionHostId: 'local',
+        hostOption: undefined,
         displayName: legacy.displayName
       }
     ])

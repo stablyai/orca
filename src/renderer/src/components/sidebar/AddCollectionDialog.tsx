@@ -17,12 +17,13 @@ import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-reco
 import { useRepoMap } from '@/store/repos/use-repository-catalog'
 import { createHostScopedRepoOf } from '../../../../shared/sidebar-list/feed/sidebar-feed-index'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
-import {
-  getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { getRepoHostIdentity } from '../../../../shared/repository/repo-host-identity'
-import { canCreateInCollections, canJoinCollections } from '@/store/collections/collection-host'
+import {
+  canCreateInCollections,
+  canJoinCollections,
+  hostOptionFor
+} from '@/store/collections/collection-host'
 import { assignCollectionMembership } from '../../../../shared/collections'
 import type { Collection } from '../../../../shared/collection-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -39,6 +40,9 @@ type AddCollectionDialogProps = {
 }
 
 type RepoGroup = { repo: Repo; worktrees: Worktree[] }
+
+// Why: a module-level read keeps React Compiler from seeing the store hook used as a value.
+const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 
 /** Branch/folder seed for worktrees started from the collection dialog. */
 function collectionWorktreeName(collectionName: string): string {
@@ -113,7 +117,7 @@ export function AddCollectionDialog({
   // start a fresh worktree in. Same-id registrations on two hosts list only their own worktrees.
   const repoGroups: RepoGroup[] = useMemo(() => {
     const repoOf = createHostScopedRepoOf(repos, repoMap)
-    const ownerState = useAppStore.getState()
+    const ownerState = getAppStoreState()
     return repos
       .filter((repo) => canCreateInCollections(collectionsHostId, repo))
       .map((repo) => ({
@@ -139,7 +143,7 @@ export function AddCollectionDialog({
       const result = await updateWorktreeMeta(
         worktree.id,
         { collectionIds },
-        { executionHostId: worktree.hostId ?? LOCAL_EXECUTION_HOST_ID }
+        hostOptionFor(worktree)
       ).catch((error: unknown) => ({ ok: false as const, error: String(error) }))
       if (!result.ok) {
         // Why: keep filing the rest of the batch; per-worktree toasts show what failed.
@@ -209,7 +213,9 @@ export function AddCollectionDialog({
         const stored = useAppStore
           .getState()
           .getKnownWorktreeById(created.worktree.id, executionHostId)
-        await fileWorktree(stored ?? created.worktree, [collectionId])
+        await fileWorktree(stored ?? { ...created.worktree, hostId: executionHostId }, [
+          collectionId
+        ])
       }
       const selected = repoGroups
         .flatMap((group) => group.worktrees)
@@ -217,10 +223,7 @@ export function AddCollectionDialog({
       for (const worktree of selected) {
         // Why: build on the latest stored membership, not the one captured when the dialog opened.
         const latest =
-          useAppStore
-            .getState()
-            .getKnownWorktreeById(worktree.id, worktree.hostId ?? LOCAL_EXECUTION_HOST_ID) ??
-          worktree
+          useAppStore.getState().getKnownWorktreeById(worktree.id, worktree.hostId) ?? worktree
         await fileWorktree(
           worktree,
           assignCollectionMembership(latest.collectionIds, collectionId, {

@@ -38,9 +38,9 @@ export function useCollectionDialogs() {
       const writes = collectionDropWrites(rows, collectionId, (row) =>
         canJoinCollections(state, state.collectionsHostId, row)
       )
-      for (const { worktreeId, updates, executionHostId, displayName } of writes) {
+      for (const { worktreeId, updates, hostOption, displayName } of writes) {
         // Why: per-row writes return { ok }, so a failed drop is reported instead of only logged.
-        void updateWorktreeMeta(worktreeId, updates, { executionHostId }).then((result) => {
+        void updateWorktreeMeta(worktreeId, updates, hostOption).then((result) => {
           if (!result.ok) {
             console.error('Failed to add worktree to collection:', result.error)
             toast.error(
