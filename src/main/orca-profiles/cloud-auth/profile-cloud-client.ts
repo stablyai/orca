@@ -15,6 +15,7 @@ import type { OrcaCloudAuthorizationCode } from './profile-cloud-pkce'
 import type { OrcaCloudSession } from '../cloud-session/profile-cloud-session-store'
 import type { OrcaCloudSessionExchangeResponse } from '../cloud-session/profile-cloud-session-exchange'
 import { readWakeToken, wakeTokenRequest } from './profile-cloud-refresh-wake-token'
+import { throwOrcaCloudTransportError } from './profile-cloud-transport'
 import { cancelUnreadResponseBody } from '../../lib/unread-response-body'
 
 type ExchangeCodeArgs = OrcaCloudAuthorizationCode & {
@@ -217,7 +218,7 @@ async function postJson<T>(url: string, body: unknown, options?: PostJsonOptions
     // Redirects could leak rotating credentials; timeout bounds renderer IPC waits.
     redirect: 'error',
     signal: AbortSignal.timeout(options?.timeoutMs ?? CLOUD_REQUEST_TIMEOUT_MS)
-  })
+  }).catch(throwOrcaCloudTransportError)
   if (!response.ok) {
     throw new OrcaCloudRequestError(response.status, await readCloudErrorCode(response))
   }
