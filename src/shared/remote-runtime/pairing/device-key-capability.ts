@@ -22,4 +22,7 @@ export const E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY =
 // Hosts that accept optional `ciphers` negotiation in E2EE v2 hello and hardware-accelerated AES-256-GCM frames.
 export const E2EE_V2_AES256GCM_RUNTIME_CAPABILITY = 'pairing.e2ee-v2-aes256gcm.v1' as const
 
+// Hosts that accept optional `kems` in E2EE v2 hello; older hosts reject unknown hello fields.
+export const E2EE_V2_MLKEM768_RUNTIME_CAPABILITY = 'pairing.e2ee-v2-mlkem768.v1' as const
+
 export const REGISTER_DEVICE_KEY_METHOD = 'pairing.registerDeviceKey' as const

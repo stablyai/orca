@@ -96,6 +96,7 @@ export type PairedE2EEClientHandshakeArgs = {
   // Runtime clients need capabilities on v2 token auth; hosts before this field answer bad_auth.
   v2TokenCapabilities?: boolean
   ciphers?: readonly MobileE2EEV2Cipher[]
+  kems?: Parameters<typeof PairedE2EEV2ClientSession.create>[0]['kems']
   clientKeyPair?: PairedE2EEKeyPair
   clientNonce?: Uint8Array
 }
@@ -194,6 +195,7 @@ function createV2Handshake(args: PairedE2EEClientHandshakeArgs): PairedE2EEClien
     transport: args.transport,
     relayHostId: args.relayHostId,
     ciphers: args.ciphers,
+    kems: args.kems,
     clientKeyPair: args.clientKeyPair,
     clientNonce: args.clientNonce
   })

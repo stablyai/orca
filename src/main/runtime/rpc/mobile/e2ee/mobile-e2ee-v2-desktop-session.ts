@@ -1,5 +1,7 @@
+import { ml_kem768 } from '@noble/post-quantum/ml-kem'
 import nacl from 'tweetnacl'
 import {
+  MLKEM768_PUBLIC_KEY_BYTES,
   encodeMobileE2EEV2Transcript,
   validateMobileE2EEV2Handshake,
   type MobileE2EETransport,
@@ -68,16 +70,22 @@ export class DesktopMobileE2EEV2Session {
         ? 'aes-256-gcm'
         : 'xsalsa20-poly1305'
       : undefined
+    const kem = encapsulateOfferedKem(hello)
+    if (kem === 'invalid') {
+      return null
+    }
     const ready: MobileE2EEV2Ready = {
       type: 'e2ee_ready',
       v: 2,
       desktopPublicKeyB64: Buffer.from(serverKeys.publicKey).toString('base64'),
       clientNonceB64: hello.clientNonceB64,
       desktopNonceB64: Buffer.from(randomBytes(32)).toString('base64'),
+      ...(kem ? { kemCiphertextB64: Buffer.from(kem.cipherText).toString('base64') } : {}),
       selection: {
         framing: 2,
         payloadKinds: ['text', 'binary'],
-        ...(selectedCipher ? { cipher: selectedCipher } : {})
+        ...(selectedCipher ? { cipher: selectedCipher } : {}),
+        ...(kem ? { kem: 'mlkem768-x25519' as const } : {})
       },
       context: hello.context
     }
@@ -88,6 +96,7 @@ export class DesktopMobileE2EEV2Session {
     const sharedSecret = deriveSharedKey(args.serverSecretKey, handshake.clientPublicKey)
     const schedule = deriveMobileE2EEV2KeySchedule({
       sharedSecret,
+      kemSharedSecret: kem?.sharedSecret,
       transcript: encodeMobileE2EEV2Transcript(handshake),
       clientNonce: handshake.clientNonce,
       desktopNonce: handshake.desktopNonce
@@ -154,6 +163,28 @@ export class DesktopMobileE2EEV2Session {
     })
     this.outboundCounter++
     return frame
+  }
+}
+
+// Null: classical v2. 'invalid': malformed offer; validation would reject the hello anyway.
+function encapsulateOfferedKem(
+  hello: MobileE2EEV2Hello
+): { cipherText: Uint8Array; sharedSecret: Uint8Array } | null | 'invalid' {
+  if (!('clientKemPublicKeyB64' in hello)) {
+    return null
+  }
+  const publicKey =
+    typeof hello.clientKemPublicKeyB64 === 'string'
+      ? decodeNodeCanonicalBase64(hello.clientKemPublicKeyB64)
+      : null
+  if (!publicKey || publicKey.byteLength !== MLKEM768_PUBLIC_KEY_BYTES) {
+    return 'invalid'
+  }
+  try {
+    return ml_kem768.encapsulate(new Uint8Array(publicKey))
+  } catch {
+    // FIPS 203 modulus check rejects non-canonical encapsulation keys.
+    return 'invalid'
   }
 }
 

@@ -1,6 +1,7 @@
 import nacl from 'tweetnacl'
 import type { PairedE2EEPrimitives } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-primitives'
 import { derivePairedE2EEV2KeySchedule } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-v2-key-schedule'
+import { NOBLE_MLKEM768 } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-mlkem768'
 import {
   decodeBase64Bytes,
   decodeCanonicalBase64Bytes,
@@ -50,5 +51,6 @@ export const MOBILE_PAIRED_E2EE_PRIMITIVES: PairedE2EEPrimitives = {
   },
   decodeCanonicalBase64: decodeMobileCanonicalBase64,
   decodeUtf8: (bytes) => pairedE2EENativeCodec()?.decodeUtf8(bytes) ?? TEXT_DECODER.decode(bytes),
-  deriveV2KeySchedule: derivePairedE2EEV2KeySchedule
+  deriveV2KeySchedule: derivePairedE2EEV2KeySchedule,
+  mlKem768: NOBLE_MLKEM768
 }
