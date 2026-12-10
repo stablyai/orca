@@ -59,10 +59,15 @@ function keySitesOf(
 /** The chat host's connected Jira sites and their project keys; null until known, or with no Jira. */
 export function useNativeChatJira(isVisible: boolean): NativeChatJira | null {
   const status = useAppStore((state) => state.jiraStatus)
-  const checked = useAppStore((state) => state.jiraStatusChecked)
+  // The status is the last host's after a host switch, until the recheck answers.
+  const current = useAppStore(
+    (state) =>
+      state.jiraStatusChecked &&
+      state.jiraStatusContextKey === getProviderRuntimeContextKey(state.settings)
+  )
   const checkJiraConnection = useAppStore((state) => state.checkJiraConnection)
   const environmentId = useAppStore((state) => state.settings?.activeRuntimeEnvironmentId)
-  const sites = status.connected ? status.sites : undefined
+  const sites = current && status.connected ? status.sites : undefined
   const preferredSiteId =
     (status.selectedSiteId !== 'all' ? status.selectedSiteId : null) ?? status.activeSiteId ?? null
   const [loaded, setLoaded] = useState<{
@@ -70,10 +75,10 @@ export function useNativeChatJira(isVisible: boolean): NativeChatJira | null {
     projects: JiraProject[]
   } | null>(null)
   useEffect(() => {
-    if (isVisible && !checked) {
+    if (isVisible && !current) {
       void checkJiraConnection()
     }
-  }, [isVisible, checked, checkJiraConnection])
+  }, [isVisible, current, checkJiraConnection])
   useEffect(() => {
     if (!isVisible || !sites?.length) {
       return

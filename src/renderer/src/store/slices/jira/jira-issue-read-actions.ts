@@ -30,7 +30,8 @@ export function createJiraIssueReadActions(
   return {
     lookupJiraIssueSummary: async (sourceContext, key, siteId, options) => {
       const scope = getJiraReadScope(get().settings, sourceContext)
-      const cacheKey = scopedJiraCacheKey(scope, `${siteId}::${key.toUpperCase()}`)
+      // A site id repeats across hosts, so a default-scope read is keyed by its host too.
+      const cacheKey = `${scope.cachePrefix ?? scope.contextKey}::${siteId}::${key.toUpperCase()}`
       const cached = get().jiraIssueSummaryCache[cacheKey]
       if (!options?.force && isFreshJiraCacheEntry(cached)) {
         return cached.data

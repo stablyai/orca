@@ -11,7 +11,7 @@ type MarkdownNode = {
 export type JiraKeySites = ReadonlyMap<string, string>
 
 // Not part of a longer word, path or file name, so `src/ABC-1.ts` and `foo-ABC-1` stay plain.
-const JIRA_KEY_PATTERN = /(?<![\w./-])([A-Z][A-Z0-9_]+)-[1-9]\d*(?!\.?[\w-])/g
+const JIRA_KEY_PATTERN = /(?<![\w./\\-])([A-Z][A-Z0-9_]+)-[1-9]\d*(?!\.?[\w/\\-])/g
 
 export function jiraBrowseUrl(siteUrl: string, issueKey: string): string {
   return `${siteUrl.replace(/\/+$/, '')}/browse/${issueKey}`
