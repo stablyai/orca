@@ -143,6 +143,9 @@ export function prepareAnswerDelivery(input: {
       footerText: input.footerText
     })
   }
+  if (serializedCardByteLength(summaryCard) > LARK_CARD_MAX_BYTES) {
+    summaryCard = buildAnswerCard({ markdown: `${truncateUtf8(input.markdown, budget)}${notice}` })
+  }
   return {
     mode: 'file_upload',
     summaryCard,

@@ -99,9 +99,13 @@ async function encodeLarkAddons(addons: {
 
 async function buildLarkRegistrationUrl(
   rawUrl: string,
-  input: { botName: string; botDesc?: string }
+  input: { botName: string; botDesc?: string },
+  userCode?: string
 ): Promise<string> {
   const url = new URL(rawUrl)
+  if (userCode) {
+    url.searchParams.set('user_code', userCode)
+  }
   url.searchParams.set('from', 'sdk')
   url.searchParams.set('source', SDK_SOURCE)
   url.searchParams.set('tp', 'sdk')
@@ -155,7 +159,12 @@ export async function beginLarkRegistration(
     throw new Error(`Lark registration begin failed (${errorCode}): ${desc}`)
   }
 
-  const verificationUriComplete = await buildLarkRegistrationUrl(rawVerificationUri, input)
+  const userCode = body.verification_uri_complete ? undefined : asLarkString(body.user_code)
+  const verificationUriComplete = await buildLarkRegistrationUrl(
+    rawVerificationUri,
+    input,
+    userCode
+  )
   const now = (options?.now ?? Date.now)()
   const expiresInSec =
     asLarkNumber(body.expires_in) ?? asLarkNumber(body.expire_in) ?? DEFAULT_EXPIRES_IN_SEC
@@ -212,6 +221,16 @@ async function pollLarkRegistrationOnce(
     options
   )
 
+  const earlyError = asLarkString(body.error)
+  if (earlyError === 'expired_token') {
+    return { status: 'expired' }
+  }
+  if (earlyError === 'access_denied') {
+    return {
+      status: 'denied',
+      message: asLarkString(body.error_description) ?? asLarkString(body.msg)
+    }
+  }
   const detectedBrand = parseTenantBrand(body)
   const clientId = asLarkString(body.client_id)
   const clientSecret = asLarkString(body.client_secret)
@@ -246,12 +265,6 @@ async function pollLarkRegistrationOnce(
   }
   if (errorCode === 'slow_down') {
     return { status: 'pending', region: session.region, nextIntervalSec: session.intervalSec + 5 }
-  }
-  if (errorCode === 'expired_token') {
-    return { status: 'expired' }
-  }
-  if (errorCode === 'access_denied') {
-    return { status: 'denied', message: errorDesc }
   }
   return { status: 'error', error: errorCode ?? `http_${status}`, message: errorDesc }
 }

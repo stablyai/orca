@@ -83,4 +83,17 @@ describe('Lark Card JSON 2.0 builder', () => {
       )
     }
   })
+
+  it('drops an oversized footer so the summary card stays within the limit', () => {
+    const delivery = prepareAnswerDelivery({
+      markdown: 'ok'.repeat(20_000),
+      footerText: 'x'.repeat(LARK_CARD_MAX_BYTES)
+    })
+    expect(delivery.mode).toBe('file_upload')
+    if (delivery.mode === 'file_upload') {
+      expect(serializedCardByteLength(delivery.summaryCard)).toBeLessThanOrEqual(
+        LARK_CARD_MAX_BYTES
+      )
+    }
+  })
 })

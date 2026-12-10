@@ -281,4 +281,28 @@ describe('lark-register-client', () => {
     const expired = await pollLarkRegistration(f2l, { ...options, now: () => f2l.expiresAt + 1 })
     expect(expired).toEqual({ status: 'expired' })
   })
+
+  it('keeps the user code without a complete URI and stops on a terminal error even across brands', async () => {
+    const server = await startRegistrationServer((params, res) => {
+      const action = params.get('action')
+      if (action === 'begin') {
+        sendJson(res, 200, {
+          device_code: 'dev_uc',
+          user_code: 'ABCD-EFGH',
+          verification_uri: 'https://accounts.feishu.cn/verify'
+        })
+        return
+      }
+      if (action === 'poll') {
+        sendJson(res, 400, { error: 'access_denied', user_info: { tenant_brand: 'lark' } })
+        return
+      }
+      sendJson(res, 200, {})
+    })
+    closers.push(server.close)
+    const options = { accountsBaseUrlByRegion: { feishu: server.baseUrl, lark: server.baseUrl } }
+    const session = await beginLarkRegistration({ region: 'feishu', botName: 'Scout' }, options)
+    expect(new URL(session.verificationUriComplete).searchParams.get('user_code')).toBe('ABCD-EFGH')
+    expect(await pollLarkRegistration(session, options)).toMatchObject({ status: 'denied' })
+  })
 })
