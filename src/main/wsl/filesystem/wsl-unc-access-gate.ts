@@ -4,7 +4,11 @@ import {
   wslDistroUnverifiableMessage
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { runAsWslUserAct as runScopedWslUserAct } from '../discovery/wsl-user-act-scope'
-import { noteWslDistroWoken, noteWslDistrosRunning } from '../discovery/wsl-background-distro-gate'
+import {
+  noteWslDistroWoken,
+  noteWslDistrosRunning,
+  wasWslDistroMayHaveStoppedSince
+} from '../discovery/wsl-background-distro-gate'
 import { wslMappedDriveDistroForPath } from './wsl-mapped-drive-last-known-read'
 import {
   recheckWslMappedDriveFromGate,
@@ -113,6 +117,25 @@ export function noteWslDistroWokenForPath(
   }
   if (distros.length > 0) {
     noteWslDistrosRunning(distros)
+  }
+}
+
+/**
+ * For background work that passed the gate for `path` and then touches its share several times:
+ * the returned check throws once any of its distros may have stopped since. A read begun before a
+ * `wsl --terminate` must not keep touching the share: a 9P touch after the stop boots it again.
+ */
+export function wslStopTripwireForPath(path: string, wslDistro?: string | null): () => void {
+  const distros = wslDistrosForPath(path, wslDistro)
+  if (distros.length === 0) {
+    return () => {}
+  }
+  const since = performance.now()
+  return () => {
+    const stopped = distros.find((distro) => wasWslDistroMayHaveStoppedSince(distro, since))
+    if (stopped) {
+      throw new WslDistroStoppedError(stopped)
+    }
   }
 }
 
