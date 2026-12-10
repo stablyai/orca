@@ -24,6 +24,7 @@ import '../../../../../../shared/rpc-contract/structured-agent-session/structure
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 import { ContinuationContextParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-identifiers'
 import { agentSessionPinnedLaunchDirectory } from '../../../../agent-session/records/agent-session-record-launch-directory'
+import { optionCatalogAgent } from '../../../../../../shared/agent-session/options/option-catalog-agent'
 import {
   clientRequestsCommands,
   clientReadsOptionsWithoutModel
@@ -121,6 +122,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
         const later = !waits && isFloatingWorkspaceSelector(worktree)
         const request = {
           ...params,
+          agent: optionCatalogAgent(params.agent),
           ...scope,
           progress:
             ctx.clientKind === undefined ||

@@ -1,5 +1,6 @@
 import type { SpawnOptions } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
+import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { withGitSpan } from '../../observability/instrumentation'
 import { createAbortError } from './process-capture/abort-error'
 import { pendingWslDriveCheckoutGitRouting } from './host-routing/wsl-drive-checkout-git-routing'
@@ -20,7 +21,11 @@ import {
   resolveGitCommandWithoutProbe
 } from './host-routing/git-command-resolution'
 import { prepareWindowsHostGitEnvironment } from './host-routing/windows-host-git-environment'
-import { nonInteractiveGitEnv } from './git-environment/git-process-env'
+import {
+  gitOptionalLocksDisabledEnv,
+  nonInteractiveGitEnv,
+  type GitEnvRecipe
+} from './git-environment/git-process-env'
 import { attachGitStreamChildTermination, spawnGitStreamChild } from './git-stream-child-spawn'
 import { acquireGitAdmission } from './admission/git-subprocess-admission'
 import {
@@ -28,6 +33,7 @@ import {
   gitCommandTimeoutMs
 } from '../../../shared/git/commands/git-command-timeout'
 import { routeLocalGitOptions, runAdmittedWslGit } from './host-routing/local-git-runtime-route'
+import { throwIfWslStopTripped } from '../../wsl/filesystem/wsl-stop-tripwire-scope'
 import { gitRunsIn } from './host-routing/git-runs-in'
 
 export type { GitStreamResult, GitStreamOptions } from './git-exec-options'
@@ -55,9 +61,14 @@ function streamInSpan(
     if (checkoutRoutingReady) {
       await checkoutRoutingReady
     }
+    // WSL command resolution forwards GIT_OPTIONAL_LOCKS from gitOptions.env into the guest command.
+    const initialEnv =
+      options.optionalLocksDisabled && (options.wslDistro || isWslUncPath(options.cwd))
+        ? gitOptionalLocksDisabledEnv(options.env)
+        : options.env
     const gitOptions: GitExecOptions = {
       cwd: options.cwd,
-      ...(options.env ? { env: options.env } : {}),
+      ...(initialEnv ? { env: initialEnv } : {}),
       ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
       ...(options.preferWslDirectGit ? { preferWslDirectGit: true } : {}),
       ...(options.signal ? { signal: options.signal } : {}),
@@ -94,12 +105,32 @@ function streamInSpan(
           return
         }
         const stdio: SpawnOptions['stdio'] = ['ignore', 'pipe', 'pipe']
+        const gitEnvRecipe: GitEnvRecipe | undefined =
+          gitOptions.env === undefined
+            ? {
+                nonInteractive: true,
+                ...(options.optionalLocksDisabled ? { optionalLocksDisabled: true } : {})
+              }
+            : undefined
+        const env =
+          gitOptions.env === undefined
+            ? undefined
+            : options.optionalLocksDisabled
+              ? gitOptionalLocksDisabledEnv(nonInteractiveGitEnv(gitOptions.env))
+              : nonInteractiveGitEnv(gitOptions.env)
         const spawnOptions = {
           cwd: options.cwd,
-          env: nonInteractiveGitEnv(gitOptions.env),
+          ...(env !== undefined ? { env } : {}),
+          ...(gitEnvRecipe ? { gitEnvRecipe } : {}),
           stdio,
           wslDistro: options.wslDistro,
           windowsHide: true
+        }
+        try {
+          throwIfWslStopTripped()
+        } catch (error) {
+          reject(error)
+          return
         }
         const spawned = spawnGitStreamChild(command, args, spawnOptions)
         const { child } = spawned

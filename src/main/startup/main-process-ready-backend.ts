@@ -1,4 +1,5 @@
-import { app, session } from 'electron'
+import { app, session, type BrowserWindow } from 'electron'
+import { PR_REFRESH_BACKEND_READY } from '../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { BackendSupervisor } from '../backend-desktop/backend-supervisor'
 import { initializeBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
 import {
@@ -12,8 +13,10 @@ import { createDetachedNativeSettingsProjection } from '../core-desktop/native-s
 import { installMainThreadHangWatchdog } from '../hang-watchdog/main-thread-hang-watchdog'
 import { preservePreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
 import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
+import { createBackendCoreIpcForwarder } from '../ipc/runtime-client/backend-core-ipc-forwarding'
 import { createBackendRuntimeForwarder } from '../ipc/runtime-client/backend-runtime-forwarding'
 import { createBackendTerminalForwarder } from '../ipc/runtime-client/backend-terminal-forwarding'
+import { sendToTrustedUIRenderer } from '../ipc/ui'
 import { configureMacMenuDeadKeyGuard } from '../menu/macos-menu-dead-key'
 import { handleElectronProxyLogin } from '../network/electron-proxy-credentials'
 import { installElectronProxyRequestGuard } from '../network/electron-proxy-request-guard'
@@ -108,15 +111,39 @@ export async function initializeBackendOwnedMainProcessReady(
   })
   state.backend = backend
   const forwarder = createBackendRuntimeForwarder(backend)
+  const coreIpcForwarder = createBackendCoreIpcForwarder(backend, {
+    trackSender: (sender) => forwarder.trackSender(sender),
+    getBackendIncarnation: () => backend.getConnectionState().incarnation,
+    noteAiVaultScanProgress: (scanKey, active) => forwarder.noteAiVaultScanProgress(scanKey, active)
+  })
   const terminalForwarder = createBackendTerminalForwarder(backend, {
     getMainWindow: () => state.mainWindow ?? undefined,
     trackSender: (sender) => forwarder.trackSender(sender)
   })
   handleRuntimeControl = forwarder.handleRuntimeControl
   forwarder.register()
+  coreIpcForwarder.register()
   terminalForwarder.register()
+  // macOS app activation skips DOM focus events, so emit the AI Vault refresh signal from main.
+  const onAiVaultWindowFocus = (_event: unknown, window: BrowserWindow): void => {
+    if (!window.isDestroyed()) {
+      window.webContents.send('aiVault:windowFocused')
+    }
+  }
+  const unsubscribeBackendState = backend.onConnectionStateChanged((next) => {
+    if (!next.connected) {
+      forwarder.clearActiveAiVaultScanProgress()
+      forwarder.advancePRRefreshSequenceEpoch()
+    } else if (next.incarnation) {
+      sendToTrustedUIRenderer(PR_REFRESH_BACKEND_READY, next.incarnation)
+    }
+  })
+  app.on('browser-window-focus', onAiVaultWindowFocus)
   app.once('will-quit', () => {
+    unsubscribeBackendState()
+    app.off('browser-window-focus', onAiVaultWindowFocus)
     terminalForwarder.dispose()
+    coreIpcForwarder.dispose()
     forwarder.dispose()
   })
   app.on('activate', options.handleMacAppActivation)

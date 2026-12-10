@@ -15,6 +15,7 @@ import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
+  getPresentStringFlag,
   getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -82,6 +83,7 @@ async function eventFields(flags: Flags, cwd: string) {
     ...optional(flags, ['calendar', 'title', 'start', 'end', 'duration', 'tz']),
     ...(body === undefined ? {} : { body }),
     with: addressList(flags, 'with'),
+    ...(on(flags, 'all-day') ? { allDay: true } : {}),
     ...(on(flags, 'meet') ? { meet: true } : {}),
     notify: !on(flags, 'no-notify')
   }
@@ -103,8 +105,11 @@ async function modify(
 export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
   'gmail draft': async ({ flags, client, json, cwd }) => {
     const body = await readTextOrFileFlag(flags, cwd, 'body', false)
-    const draft = getOptionalStringFlag(flags, 'draft')
-    if (body === undefined && !draft) {
+    // An empty ref (an unset shell variable) must fail, not fall through to a brand-new draft.
+    const draft = getPresentStringFlag(flags, 'draft')
+    const forward = getPresentStringFlag(flags, 'forward')
+    const replyTo = getPresentStringFlag(flags, 'reply-to')
+    if (body === undefined && draft === undefined) {
       throw new RuntimeClientError('invalid_argument', 'Missing --body or --body-file')
     }
     const attachments: { name: string; data: string }[] = []
@@ -123,10 +128,10 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
       to: addressList(flags, 'to'),
       cc: addressList(flags, 'cc'),
       bcc: addressList(flags, 'bcc'),
-      ...optional(flags, ['subject', 'forward', 'draft']),
-      ...(getOptionalStringFlag(flags, 'reply-to')
-        ? { replyTo: getOptionalStringFlag(flags, 'reply-to') }
-        : {}),
+      ...optional(flags, ['subject']),
+      ...(draft === undefined ? {} : { draft }),
+      ...(forward === undefined ? {} : { forward }),
+      ...(replyTo === undefined ? {} : { replyTo }),
       ...(on(flags, 'reply-all') ? { replyAll: true } : {}),
       ...(body === undefined ? {} : { body }),
       attachments
@@ -159,8 +164,7 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
   'calendar create': async ({ flags, client, json, cwd }) => {
     const result = await callGoogle<CalendarWriteView>(client, 'google.calendar.create', {
       ...(await eventFields(flags, cwd)),
-      ...optional(flags, ['where', 'repeat']),
-      ...(on(flags, 'all-day') ? { allDay: true } : {})
+      ...optional(flags, ['where', 'repeat'])
     })
     printResult(result, json, formatCalendarWrite)
   },
