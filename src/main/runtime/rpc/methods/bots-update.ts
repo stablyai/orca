@@ -19,6 +19,8 @@ import { syncBotLaunchOptions } from '../../../bots/bot-launch-sync'
 import { normalizeBotProjectUpdate } from '../../../../shared/bots/bot-project-context'
 import { sameBotAgentSetup } from '../../../../shared/bots/bot-agent-setup'
 import type { Bot } from '../../../../shared/bot-types'
+import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
+import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 
 export async function updateBot(
   params: BotUpdateParams,
@@ -27,7 +29,13 @@ export async function updateBot(
   if (params.updates.slackMirror !== undefined) {
     ownerOnly(context, 'Only the owner can change what posts to Slack')
   }
+  if (params.updates.telegramMirror !== undefined) {
+    ownerOnly(context, 'Only the owner can change what posts to Telegram')
+  }
   const u = params.updates
+  if ((u.telegramBots !== undefined || u.telegramMirror !== undefined) && !telegramConnectorOn()) {
+    throw new Error(BOT_TELEGRAM_OFF)
+  }
   if (
     u.members !== undefined ||
     u.addMembers !== undefined ||

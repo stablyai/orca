@@ -1,7 +1,7 @@
 import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 // `bots.chats`: a bot's chats that mail can reach, newest first, so a bot can pick one by title and
 // last ask and send it `--chat <id>`.
-import { isBotAgent, type Bot } from '../../../../shared/bot-types'
+import type { Bot } from '../../../../shared/bot-types'
 import type { BotChatRow } from '../../../../shared/bots/bot-chat-row'
 import { botHomeRoots, type BotHomeOf } from '../../../../shared/bots/bot-home-of'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
@@ -130,11 +130,9 @@ const BOT_CHATS_OPEN_METHOD = defineMethod({
         `${bot.name} has no chat ${chatId}. \`orca bot chats --bot ${bot.name} --all\` lists them.`
       )
     }
-    const provider = readAgentSessionRecordStore()?.getRecord(chat.sessionId)?.provider
-    const agent = provider && isBotAgent(provider) ? provider : bot.agent
     // The window follows a listed chat only when asked (#5435); a paired device's own view isn't moved.
     const focus = params.focus === true && agentLaunchMovesHostWindow(context)
-    await showBotSessionTab(runtime, { ...bot, agent }, chat.sessionId, { activate: focus })
+    await showBotSessionTab(runtime, bot, chat.sessionId, { activate: focus })
     if (focus) {
       runtime.focusLaunchedChatInHostWindow(
         folderWorkspaceKey(bot.folderWorkspaceId),
