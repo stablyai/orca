@@ -4,13 +4,9 @@ import type { Bot } from '../../shared/bot-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { botHomeRootOf, type BotHomeHost } from './bot-home-chat-name'
 import { botHomeOfChat, botWorkPersonOfChat } from './bot-conversation-acts-for'
+import { assertCallerHomeOf } from './bot-home-caller'
 import { botHome, botHomeActsFor, botHomeKey, type BotHomeOf } from '../../shared/bots/bot-home-of'
-import {
-  adoptionRefusal,
-  adoptionRefusalMessage,
-  assertCallerHomeOf,
-  botHomeLifecycle
-} from './bot-home-lifecycle'
+import { adoptionRefusal, adoptionRefusalMessage, botHomeLifecycle } from './bot-home-lifecycle'
 import { startBotSession } from './bot-chat-runtime'
 import { requireStructuredHost } from './bot-structured-host'
 import { InvalidArgumentError } from '../runtime/rpc/core'

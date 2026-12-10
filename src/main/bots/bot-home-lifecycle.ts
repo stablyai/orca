@@ -6,18 +6,15 @@ import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import {
   botHome,
   botHomeKey,
-  botHomeOfSession,
   botHomeOpenable,
   botHomes,
   botHomeAgent,
-  sameBotHome,
   type BotHomeOf
 } from '../../shared/bots/bot-home-of'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import { carryQueuedMessages, warnCarryIncomplete } from './bot-chat-queued-carry'
 import type { BotChatDependencies, BotChatHost } from './bot-chat-session'
 import { botHomeRootOf, nameNewHome } from './bot-home-chat-name'
-import { InvalidArgumentError } from '../runtime/rpc/core'
 import {
   lineageLiveSession,
   type AgentSessionRecordReader
@@ -90,23 +87,6 @@ const ADOPTION_REFUSAL_MESSAGES: Record<AdoptionRefusal, string> = {
 
 export const adoptionRefusalMessage = (refusal: AdoptionRefusal): string =>
   ADOPTION_REFUSAL_MESSAGES[refusal]
-
-/** Refuses a caller that is not that person's Home, by /clear root; people and non-bot agents pass null. */
-export function assertCallerHomeOf(
-  host: BotChatHost,
-  bot: Bot,
-  of: BotHomeOf,
-  callerSessionId: string | null,
-  action: string
-): void {
-  if (callerSessionId === null) {
-    return
-  }
-  const callerOf = botHomeOfSession(bot, callerSessionId, botHomeRootOf(host))
-  if (!callerOf || !sameBotHome(callerOf, of)) {
-    throw new InvalidArgumentError(`Only the bot’s own Home Chat can ${action}.`)
-  }
-}
 
 export function botHomeLifecycle(
   deps: Pick<
