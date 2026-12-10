@@ -84,7 +84,14 @@ async function fixture() {
   await linkBotOwnSkills(home)
   store.saveBot(bot)
   await store.flushPendingOrThrowAsync()
-  return { root, home, store, bot, quiesce: async () => () => {}, changed: () => {} }
+  return {
+    root,
+    home,
+    store,
+    bot,
+    quiesce: async () => ({ release: () => {}, rebaseLaunchDirectories: async () => {} }),
+    changed: () => {}
+  }
 }
 
 it('keeps identity, instructions and usable sealed tools through move, store reopen and move back', async () => {
@@ -302,3 +309,70 @@ it('releases a refused new admission with reused credentials but preserves inter
   )
   expect(await readBotHomeMoveJournal(host.root)).toEqual(interrupted)
 })
+
+it.each(['retry', 'rollback'])(
+  'recovers a partial chat pin write by %s without losing sealed credentials',
+  async (recovery) => {
+    const host = await fixture()
+    const after = join(host.root, 'after')
+    const chatPinsPath = join(testState.dir, 'chat-launch-directories.json')
+    writeFileSync(chatPinsPath, JSON.stringify([host.home, host.home]))
+    const credential = {
+      url: 'https://synthetic.invalid',
+      headers: { authorization: 'SYNTHETIC_ONLY' }
+    }
+    changeBotToolCredentials(host.home, new Map([['keeper', credential]]))
+    let interrupt = true
+    const migratingHost = {
+      ...host,
+      quiesce: async (_bot: unknown, homes: readonly string[] = []) => {
+        const pins: string[] = JSON.parse(readFileSync(chatPinsPath, 'utf8'))
+        expect(pins.every((pin) => homes.includes(pin))).toBe(true)
+        return {
+          release: () => {},
+          rebaseLaunchDirectories: async (to: string) => {
+            for (let index = 0; index < pins.length; index += 1) {
+              pins[index] = to
+              writeFileSync(chatPinsPath, JSON.stringify(pins))
+              if (interrupt) {
+                interrupt = false
+                throw new Error('Synthetic transient chat pin write failure')
+              }
+            }
+          }
+        }
+      }
+    }
+    await expect(
+      moveBotHome(migratingHost, { botId: host.bot.id, folder: 'after' })
+    ).rejects.toThrow('Synthetic transient chat pin write failure')
+    expect((await readBotHomeMoveJournal(host.root))?.phase).toBe('renamed')
+    expect(host.store.getBots().find((row) => row.id === host.bot.id)?.folder).toBe('after')
+    expect(JSON.parse(readFileSync(chatPinsPath, 'utf8'))).toEqual([after, host.home])
+    expect(readBotToolCredential(after, 'keeper')).toEqual(credential)
+
+    await closeTestStores()
+    const reopened = createStore()
+    await moveBotHome(
+      { ...migratingHost, store: reopened },
+      {
+        botId: host.bot.id,
+        ...(recovery === 'rollback' ? { rollback: true } : { folder: 'after' })
+      }
+    )
+    const goal = recovery === 'rollback' ? host.home : after
+    expect(await readBotHomeMoveJournal(host.root)).toBeNull()
+    expect(JSON.parse(readFileSync(chatPinsPath, 'utf8'))).toEqual([goal, goal])
+    expect(reopened.getBots().find((row) => row.id === host.bot.id)?.folder).toBe(
+      recovery === 'rollback' ? 'before' : 'after'
+    )
+    expect(
+      reopened.getFolderWorkspaces().find((row) => row.id === host.bot.folderWorkspaceId)
+        ?.folderPath
+    ).toBe(goal)
+    expect(readFileSync(join(goal, 'SOUL.md'), 'utf8')).toBe(
+      '# Owner instructions\nKeep this exact text.\n'
+    )
+    expect(readBotToolCredential(goal, 'keeper')).toEqual(credential)
+  }
+)

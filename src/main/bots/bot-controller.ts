@@ -1,3 +1,4 @@
+import type { BotHomeMoveRelease } from './bot-home-move-quiescence'
 import { BotShareNameChanges } from './bot-share-name-changes'
 import { deleteStoredBot } from './bot-deletion'
 import {
@@ -70,7 +71,11 @@ export type BotControllerDependencies = {
   /** Drops what this host keeps for a bot outside its record (its Look around), once it is deleted;
    *  the delete answers after it, so teammates' devices are ended by then. */
   forgetBot?: (botId: string) => Promise<void>
-  quiesceHomeMove?: (bot: Bot) => Promise<() => void>
+  quiesceHomeMove?: (
+    bot: Bot,
+    homes?: readonly string[],
+    recovery?: boolean
+  ) => Promise<BotHomeMoveRelease>
 }
 
 export class BotController {

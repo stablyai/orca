@@ -1,3 +1,4 @@
+import type { BotHomeMoveRelease } from './bot-home-move-quiescence'
 import type { BotControllerDependencies } from './bot-controller'
 import { lstat, readFile, realpath, unlink } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
@@ -37,7 +38,7 @@ export type BotHomeMoveInput = { botId: string; folder?: string; rollback?: bool
 type MoveHost = {
   root: string
   store: BotStore
-  quiesce: (bot: Bot) => Promise<() => void>
+  quiesce: (bot: Bot, homes?: readonly string[], recovery?: boolean) => Promise<BotHomeMoveRelease>
   changed: () => void
 }
 
@@ -148,9 +149,14 @@ export async function moveBotHome(
         requirePrivateWindowsFile: true
       })
     }
-    let release: (() => void) | undefined
+    let release: BotHomeMoveRelease | undefined
     try {
-      release = await host.quiesce(current)
+      release = await host.quiesce(
+        current,
+        [join(root, move.from), join(root, move.to)],
+        !createdMove
+      )
+      const lease = release
       const operation = move
       return await botHomeCredentialsMoveTransaction(
         join(root, move.from),
@@ -191,6 +197,7 @@ export async function moveBotHome(
           store.updateFolderWorkspace(bot.folderWorkspaceId, { folderPath: goalPath })
           store.saveBot(next)
           await persistBotStore(store)
+          await lease.rebaseLaunchDirectories(goalPath)
           await credentials?.commit()
           await savePhase('committed')
           await unlink(journalPath)
@@ -210,7 +217,7 @@ export async function moveBotHome(
       }
       throw error
     } finally {
-      release?.()
+      release?.release()
     }
   })
 }
@@ -220,11 +227,11 @@ export function moveBotHomeForController(deps: BotControllerDependencies, input:
     {
       root: deps.botsRoot(),
       store: requireBotStore(deps.getStore()),
-      quiesce: (bot) => {
+      quiesce: (bot, homes, recovery) => {
         if (!deps.quiesceHomeMove) {
           throw new Error('Home moves are unavailable on this host.')
         }
-        return deps.quiesceHomeMove(bot)
+        return deps.quiesceHomeMove(bot, homes, recovery)
       },
       changed: () => deps.notifyBotsWritten(true)
     },
