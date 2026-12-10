@@ -11,7 +11,11 @@ import { resolveRunningWslDistros } from './wsl-running-distro-cache'
 import { runAsWslUserAct } from '../filesystem/wsl-unc-access-gate'
 import { EXIT_SETTLE_MS } from '../orcad/wsl-orcad-liveness-evidence'
 
-const wsl = vi.hoisted((): { listed: string[]; lists: number } => ({ listed: [], lists: 0 }))
+const wsl = vi.hoisted((): { listed: string[]; lists: number; held: Promise<void> | null } => ({
+  listed: [],
+  lists: 0,
+  held: null
+}))
 // Only wsl.exe is faked: the running-list cache, its anchors and the gate's notes are real.
 vi.mock('./distro-catalog', async (importOriginal) => ({
   ...(await importOriginal<typeof DistroCatalog>()),
@@ -20,6 +24,7 @@ vi.mock('./distro-catalog', async (importOriginal) => ({
   ) =>
     resolveRunningWslDistros(async () => {
       wsl.lists += 1
+      await wsl.held
       return [...wsl.listed]
     }, options)
 }))
@@ -186,5 +191,22 @@ describe('a list naming a distro right after a link into it died', () => {
 
   it('lets a user act begun after the death that succeeded prove the distro started', async () => {
     expect((await actAcrossDeath('ActAfter', 100, 500, 'succeeds'))()).toBe(true)
+  })
+
+  it('keeps a running answer when a user act on the healthy distro settles mid-probe', async () => {
+    wsl.listed = ['Healthy']
+    let answerProbe: () => void = () => {}
+    wsl.held = new Promise<void>((resolve) => (answerProbe = resolve))
+    wsl.lists = 0
+    const answer = backgroundRead('Healthy')
+    await vi.advanceTimersByTimeAsync(100)
+    // An Explorer expand of the distro starts and settles while the probe is in flight.
+    await runAsWslUserAct('Healthy', async () => {})
+    await vi.advanceTimersByTimeAsync(100)
+    wsl.held = null
+    answerProbe()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(answer()).toBe(true)
+    expect(wsl.lists).toBe(1)
   })
 })
