@@ -2,9 +2,8 @@ import { loadWindowsSecurityAsync } from '../../shared/secure-storage/windows-se
 
 /**
  * Decrypts a current-user DPAPI blob (no entropy) given as single-line base64. Resolves null when
- * DPAPI refuses the blob; rejects when the native addon is unavailable. The addon load is cached for
- * the session like every windows-security consumer, so a retry recovers a DPAPI refusal, not a
- * failed addon load.
+ * DPAPI refuses the blob; rejects when the native addon is unavailable. Each call runs DPAPI again;
+ * the addon load itself is cached for the session, as for every windows-security consumer.
  *
  * Uses the windows-security native addon (CryptUnprotectData). An earlier PowerShell Add-Type path
  * failed outright on Constrained Language Mode and locked-down corporate hosts (#18670).
@@ -18,7 +17,7 @@ export async function unprotectWindowsDpapiCurrentUser(blobBase64: string): Prom
   return plaintext === null ? null : Buffer.from(plaintext)
 }
 
-/** Shares one unprotect per distinct latest blob; a rejected run is dropped so the next call retries a DPAPI refusal. */
+/** Shares one result per distinct latest blob, including a null refusal; only a rejected run is dropped and retried. */
 export function createLatestBlobDpapiUnprotect(): (blobBase64: string) => Promise<Buffer | null> {
   let latest: { blobBase64: string; result: Promise<Buffer | null> } | null = null
   return (blobBase64) => {
