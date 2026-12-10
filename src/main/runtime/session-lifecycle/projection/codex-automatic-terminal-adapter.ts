@@ -26,7 +26,7 @@ export type CodexAutomaticTerminalRuntime = Omit<AutomaticTerminalRuntime, 'stor
   codexPaneAccount(ptyId: string): CodexPaneAccountRecord | null
   /** The home a host-account Codex launches in; null is ~/.codex, undefined unknown. */
   codexLaunchHome?(): string | null | undefined
-  readLiveTerminalScreenLines?(ptyId: string): string[] | null
+  readLiveTerminalScreenLines?(ptyId: string): string[] | null | Promise<string[] | null>
   isCodexPaneAccountsWarm?(): boolean
   warmCodexPaneAccounts?(): Promise<void>
   sleepingAgentSessionForPane?(
@@ -35,6 +35,7 @@ export type CodexAutomaticTerminalRuntime = Omit<AutomaticTerminalRuntime, 'stor
   ): { agent?: string; providerSession?: AgentProviderSessionMetadata } | undefined
 }
 const GOAL_STATUS_READ_TIMEOUT_MS = 2_000
+const SCREEN_LINES_READ_TIMEOUT_MS = 500
 
 const isLocalLivePty = (pty?: RuntimePtyWorktreeRecord): pty is RuntimePtyWorktreeRecord =>
   Boolean(pty?.connected && pty.connectionId === null && !pty.isWsl && !pty.wslDistro)
@@ -131,9 +132,12 @@ export function createCodexAutomaticTerminalAdapter(
       if (status !== 'paused' && status !== 'blocked') {
         return undefined
       }
-      return isCodexResumePausedGoalPickerVisible(rt.readLiveTerminalScreenLines?.(ptyId) ?? null)
-        ? '\x1b'
-        : undefined
+      const lines = await withTimeout(
+        Promise.resolve(rt.readLiveTerminalScreenLines?.(ptyId) ?? null).catch(() => null),
+        SCREEN_LINES_READ_TIMEOUT_MS,
+        null
+      )
+      return isCodexResumePausedGoalPickerVisible(lines) ? '\x1b' : undefined
     },
     paneAccount: (pane) => {
       const record = rt.codexPaneAccount(pane.pty.ptyId)

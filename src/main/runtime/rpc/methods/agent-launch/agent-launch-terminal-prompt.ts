@@ -86,6 +86,7 @@ export async function writePrePastePrefix(args: {
   if (!beforePaste || !ptyId) {
     return
   }
+  assertAgentPromptRequestActive(signal)
   const prefix = await beforePaste(ptyId).catch(() => undefined)
   if (!prefix) {
     return

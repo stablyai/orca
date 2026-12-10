@@ -228,7 +228,11 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
             return undefined
           }
         },
-        readLiveTerminalScreenLines: (ptyId) => this.readLiveTerminalScreenLines(ptyId),
+        readLiveTerminalScreenLines: (ptyId) =>
+          this.readHeadlessVisibleTerminalState(ptyId).then(
+            (state) => state?.lines ?? null,
+            () => null
+          ),
         isCodexPaneAccountsWarm,
         warmCodexPaneAccounts,
         sleepingAgentSessionForPane: (worktreeId, paneKey) =>
