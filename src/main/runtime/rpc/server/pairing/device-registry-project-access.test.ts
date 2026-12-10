@@ -7,6 +7,7 @@ import * as secureFile from '../../../../../shared/secure-storage/secure-file'
 import { removeTreeSync } from '../../../../../shared/file-write/windows-transient-lock-removal'
 import { DeviceRegistry } from './device-registry'
 import { mergeDeviceRegistrySave } from './device-registry-disk-merge'
+import * as projectAccess from './device-project-access'
 
 let dir: string
 
@@ -133,4 +134,29 @@ it('keeps an explicit access request over a concurrent disk edit with the same o
   // A bookkeeping save that edits no access still adopts the disk's.
   const [adopted] = mergeDeviceRegistrySave([link], [link], disk)
   expect(adopted.projectAccess).toEqual({ kind: 'all' })
+})
+
+it('re-plans an access edit when another writer narrows its creator before the save', () => {
+  const here = new DeviceRegistry(dir)
+  const creator = here.addDevice('Creator', 'runtime', 'network', [], {
+    projectAccess: { kind: 'all' }
+  })
+  const minted = here.addDevice('Minted', 'runtime', 'network', [], {
+    createdByDeviceId: creator.deviceId,
+    projectAccess: { kind: 'projects', repoIds: ['x'] }
+  })
+  const plan = projectAccess.planProjectAccessChange
+  vi.spyOn(projectAccess, 'planProjectAccessChange').mockImplementationOnce((...args) => {
+    new DeviceRegistry(dir).setProjectAccess(creator.deviceId, { kind: 'projects', repoIds: ['x'] })
+    return plan(...args)
+  })
+
+  expect(here.setProjectAccess(minted.deviceId, { kind: 'projects', repoIds: ['y'] })).toEqual({
+    kind: 'limited-by-creator'
+  })
+  const reloaded = new DeviceRegistry(dir)
+  expect(reloaded.effectiveProjectAccessOf(reloaded.getDevice(minted.deviceId)!)).toEqual({
+    kind: 'projects',
+    repoIds: ['x']
+  })
 })
