@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { collectAskerImages } from '../external-conversations/connector-asker-images'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { telegramAskerImages } from './telegram-asker-images'
 import { TelegramBotApiClient } from './telegram-bot-api'
@@ -102,6 +103,42 @@ describe('Telegram files for the turn', () => {
     const paths = await turnImages(text)
     expect(paths).toEqual([join(dir, 'turn-saved-photo-10.png')])
     expect(Uint8Array.from(readFileSync(paths[0]!))).toEqual(PNG)
+  })
+
+  it('keeps a file whose name has a line break on one line, so the turn still gets it', async () => {
+    const { fake, receive, turnImages } = await setup()
+    fake.addDownloadableFile(TOKEN, 'BQAD-img_3', 'documents/file_3.png', PNG)
+    const text = await receive({
+      message_id: 11,
+      date: 1_700_000_000,
+      chat: { id: 5001, type: 'private' },
+      caption: 'two names',
+      document: {
+        file_id: 'BQAD-img_3',
+        file_unique_id: 'd3',
+        file_name: 'two\nlines.png',
+        mime_type: 'image/png'
+      }
+    })
+    expect(text.split('\n')).toHaveLength(3)
+    expect(await turnImages(text)).toHaveLength(1)
+  })
+
+  it('starts no download once the turn is already out of time', async () => {
+    let started = 0
+    const stopped = new AbortController()
+    stopped.abort()
+    const paths = await collectAskerImages({
+      requests: ['a', 'b'],
+      fetchOne: async () => {
+        started += 1
+        throw new Error('network down')
+      },
+      store: async () => '/never',
+      signal: stopped.signal
+    })
+    expect(paths).toEqual([])
+    expect(started).toBe(0)
   })
 
   it('reads only images this connector saved, not a path a person typed', async () => {

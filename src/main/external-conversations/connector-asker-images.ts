@@ -214,7 +214,8 @@ export async function collectAskerImages<R>(p: {
   const paths: string[] = []
   for (const request of p.requests.slice(0, MAX_ASKER_IMAGES)) {
     const limit = Math.min(maxImageBytes, remainingTotalBytes)
-    if (limit <= 0) {
+    // Not started once out of time: `within` would leave a started fetch's rejection unhandled.
+    if (limit <= 0 || bounded.aborted) {
       break
     }
     try {

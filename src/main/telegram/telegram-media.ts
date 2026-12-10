@@ -110,7 +110,9 @@ export async function inspectInboundTelegramMedia(
   const notices: string[] = []
   const tooLarge = (size?: number) => size !== undefined && size > TELEGRAM_MAX_INBOUND_FILE_BYTES
   for (const item of collectCandidateFiles(msg)) {
-    const meta = { filename: item.filename, mimeType: item.mimeType, fileSize: item.fileSize }
+    // One line per file: a name with a line break would split the request's list.
+    const filename = item.filename.replace(/[\r\n\u2028\u2029]+/g, ' ')
+    const meta = { filename, mimeType: item.mimeType, fileSize: item.fileSize }
     try {
       const file = tooLarge(item.fileSize) ? null : await client.getFile(item.fileId)
       const size = file?.file_size ?? item.fileSize
@@ -124,7 +126,7 @@ export async function inspectInboundTelegramMedia(
       }
       // The download URL holds the token; it stays inside the transport, and errors here are not kept.
       const bytes = Buffer.from(await client.downloadFile(file.file_path))
-      const path = await save(item.filename, bytes)
+      const path = await save(filename, bytes)
       if (TURN_IMAGE_TYPES.has(item.mimeType)) {
         rememberTelegramImage(path)
       }
