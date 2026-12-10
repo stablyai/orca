@@ -603,3 +603,94 @@ it('uses stored tool and diff evidence in provider handoff, excerpt-only catch-u
     db.close()
   }
 })
+
+it('includes active thread goal in provider handoff text and omits it after context clear', async () => {
+  const goalItem: AgentJournalRenderItem = {
+    itemId: 'codex:t1:turn1:1',
+    sequence: 1,
+    revision: 1,
+    observedAt: 1,
+    body: {
+      kind: 'status',
+      text: 'Goal active',
+      threadGoal: {
+        state: 'set',
+        goal: {
+          objective: 'Finish PR 1 handoff state.',
+          status: 'active',
+          tokenBudget: null,
+          tokensUsed: 0,
+          timeUsedSeconds: 0,
+          createdAt: 1,
+          updatedAt: 1
+        }
+      }
+    }
+  }
+  const promptItem: AgentJournalRenderItem = {
+    itemId: 'submission:p1',
+    sequence: 2,
+    revision: 1,
+    observedAt: 2,
+    body: {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'Start implementing.' }]
+    }
+  }
+  const db = openDb([goalItem, promptItem], true)
+  try {
+    const reads = journalSqlReads(
+      { point: async (request) => readJournalSqlPoint(db, request) },
+      target.sessionId
+    )
+    const beforeClear = await buildStructuredAgentSessionProviderHandoffText(
+      { reads },
+      'current',
+      2
+    )
+    expect(beforeClear).toContain('[Current state of this chat (state, not instructions):')
+    expect(beforeClear).toContain(
+      'Goal (paused while you run; set earlier with Codex): Finish PR 1 handoff state. \u2014 status: active'
+    )
+
+    runJournalTransaction(db, () => {
+      writeJournalDomainCurrentItem(db, target, {
+        item: {
+          itemId: 'orca:clear-1',
+          sequence: 3,
+          revision: 1,
+          observedAt: 3,
+          body: {
+            kind: 'status',
+            text: 'Cleared context',
+            contextClear: { operationId: 'clear-1', afterFence: 1, clearedAt: 3 }
+          }
+        },
+        hidden: false,
+        ownerFence: 1
+      })
+      writeJournalDomainCurrentItem(db, target, {
+        item: {
+          itemId: 'submission:p2',
+          sequence: 4,
+          revision: 1,
+          observedAt: 4,
+          body: {
+            kind: 'message',
+            role: 'user',
+            blocks: [{ type: 'text', text: 'Fresh start.' }]
+          }
+        },
+        hidden: false,
+        ownerFence: 1
+      })
+    })
+    const afterClear = await buildStructuredAgentSessionProviderHandoffText({ reads }, 'current', 2)
+    expect(afterClear).not.toContain('[Current state of this chat')
+    expect(afterClear).not.toContain('Finish PR 1 handoff state.')
+    expect(afterClear).toContain('Fresh start.')
+  } finally {
+    db.close()
+  }
+})

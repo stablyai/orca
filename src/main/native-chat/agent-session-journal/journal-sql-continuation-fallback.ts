@@ -4,7 +4,10 @@ import type { AgentJournalRenderItem } from '../../../shared/agent-session/journ
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { jsonBytes } from '../agent-session-wire/publication/history/json-string-shortening'
 import type { JournalContinuationBoundary, JournalContinuedPayload } from './journal-reads'
-import { readLatestDeliveredPrompt } from './journal-sql-history-existence'
+import {
+  readEarliestDeliveredPrompt,
+  readLatestDeliveredPrompt
+} from './journal-sql-history-existence'
 import {
   EXPORT_BOUNDED_PAYLOAD,
   fitOversizedItemToBudget,
@@ -32,6 +35,7 @@ type Candidate = {
   ordinal: number
 }
 
+const FIRST_PROMPT_BYTES = 16 * 1024
 const NEWEST_FIRST = 'ORDER BY sequence DESC, sequence_index DESC, ordinal DESC'
 const FENCED_ROWS = 'session_id=? AND epoch=? AND sequence>? AND owner_fence<? AND item_id<>?'
 const ASSISTANT_PROSE =
@@ -152,18 +156,7 @@ export function readHandoffContinuation(
     truncated ||= scanned >= scanLimit
   }
 
-  const newest = (role: Role): Candidate | null => {
-    const inTail = latest.get(role)
-    if (inTail) {
-      return inTail
-    }
-    const id =
-      role === 'user'
-        ? readLatestDeliveredPrompt(db, bounds)
-        : db
-            .prepare(`SELECT item_id FROM journal_items INDEXED BY journal_items_status_prose
-        WHERE hidden=0 AND ${ASSISTANT_PROSE} AND ${FENCED_ROWS} ${NEWEST_FIRST} LIMIT 1`)
-            .get(...bounds)?.item_id
+  const hydrateById = (id: unknown): Candidate | null => {
     if (typeof id !== 'string') {
       return null
     }
@@ -177,8 +170,25 @@ export function readHandoffContinuation(
     return row ? hydrate(row) : null
   }
 
+  const newest = (role: Role): Candidate | null => {
+    const inTail = latest.get(role)
+    if (inTail) {
+      return inTail
+    }
+    const id =
+      role === 'user'
+        ? readLatestDeliveredPrompt(db, bounds)
+        : db
+            .prepare(`SELECT item_id FROM journal_items INDEXED BY journal_items_status_prose
+        WHERE hidden=0 AND ${ASSISTANT_PROSE} AND ${FENCED_ROWS} ${NEWEST_FIRST} LIMIT 1`)
+            .get(...bounds)?.item_id
+    return hydrateById(id)
+  }
+
+  const earliest = (): Candidate | null => hydrateById(readEarliestDeliveredPrompt(db, bounds))
+
   const selected = truncated
-    ? selectHandoffTail(tail, newest('user'), newest('assistant'), budget)
+    ? selectHandoffTail(tail, newest('user'), newest('assistant'), earliest(), budget)
     : tail.toReversed()
   return {
     items: selected.map(({ item }) => item),
@@ -193,6 +203,7 @@ function selectHandoffTail(
   tail: Candidate[],
   user: Candidate | null,
   assistant: Candidate | null,
+  earliest: Candidate | null,
   budget: number
 ): Candidate[] {
   const selected = new Map<string, Candidate>()
@@ -212,6 +223,14 @@ function selectHandoffTail(
       selected.set(item.itemId, { ...candidate, item, bytes })
       remaining -= bytes
     }
+  }
+  const firstPrompt = earliest && earliest.item.itemId !== user?.item.itemId ? earliest : null
+  if (firstPrompt) {
+    add(
+      firstPrompt,
+      Math.min(firstPrompt.bytes, FIRST_PROMPT_BYTES, Math.floor(remaining / 3)),
+      true
+    )
   }
   // Each role gets room if both are large, and may use what the other role doesn't need.
   const userAllowance = assistant

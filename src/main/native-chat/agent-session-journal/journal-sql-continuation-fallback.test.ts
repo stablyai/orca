@@ -392,3 +392,21 @@ it('recovers an accepted prompt behind command receipts and declined prompts', (
     expect(handoff(db, 128 * 1024, 256).items[0]?.itemId).toBe('delivered')
   })
 })
+
+it('pins the earliest delivered prompt when more than 256 rows follow it', () => {
+  const first = message('first-prompt', 1, 'user', [
+    { type: 'text', text: 'Original request and constraints.' }
+  ])
+  const later = message('later-prompt', 280, 'user', [{ type: 'text', text: 'Continue step 4.' }])
+  const reply = message('later-reply', 281, 'assistant', [
+    { type: 'text', text: 'Working on step 4.' }
+  ])
+  withJournal([first, ...toolTail(2, 270), later, reply], (db) => {
+    const context = handoff(db)
+    expect(context.truncated).toBe(true)
+    expect(context.items.at(0)?.itemId).toBe('first-prompt')
+    expect(context.items.map(({ itemId }) => itemId)).toEqual(
+      expect.arrayContaining(['first-prompt', 'later-prompt', 'later-reply'])
+    )
+  })
+})

@@ -26,6 +26,7 @@ import {
 } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { projectStructuredAgentSessionMessages } from '../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { buildAgentSessionHandoffContext } from '../../../../shared/native-chat/transcript/agent-session-handoff-context'
+import { formatAgentSessionHandoffState } from '../../../../shared/native-chat/transcript/agent-session-handoff-state'
 import { projectSavedChatContextItems } from '../../conversation-context/agent-session-saved-prompt-text'
 import {
   readMissingContinuedExcerpts,
@@ -291,9 +292,28 @@ export async function buildStructuredAgentSessionProviderHandoffText(
     priorSubmissions,
     projectSavedChatContextItems
   )
-  const excerpt = buildAgentSessionHandoffContext(messages).trim()
-  if (!excerpt) {
+  const goalSource = await journal.reads.threadGoalSource()
+  const goalIdentity = goalSource.row?.identity
+  const goalProvider =
+    goalIdentity?.provider === 'legacy'
+      ? goalIdentity.agent
+      : goalIdentity && goalIdentity.provider !== 'orca'
+        ? goalIdentity.provider
+        : null
+  const stateHeader = formatAgentSessionHandoffState({
+    goal: goalSource.goal,
+    goalProvider,
+    messages
+  })
+  const reservedChars = stateHeader ? stateHeader.length + 2 : 0
+  const excerpt = buildAgentSessionHandoffContext(messages, reservedChars).trim()
+  if (!excerpt && !stateHeader) {
     return null
   }
-  return [PROVIDER_HANDOFF_PREAMBLE, excerpt, PROVIDER_HANDOFF_CLOSER].join('\n\n')
+  return [
+    PROVIDER_HANDOFF_PREAMBLE,
+    ...(stateHeader ? [stateHeader] : []),
+    ...(excerpt ? [excerpt] : []),
+    PROVIDER_HANDOFF_CLOSER
+  ].join('\n\n')
 }
