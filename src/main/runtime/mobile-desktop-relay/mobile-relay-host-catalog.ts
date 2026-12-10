@@ -25,6 +25,7 @@ import {
   describeRelayHost,
   describeRelayHosts,
   relayHostFence,
+  toMobileRelayHost,
   type DescribedRelayHost
 } from './mobile-relay-host-descriptions'
 import {
@@ -214,29 +215,7 @@ export class MobileRelayHostCatalog {
   private async describe(): Promise<MobileRelayHostsListResult> {
     return {
       hosts: (await describeRelayHosts(this.options.hosts, this.options.hostLabelOverrides())).map(
-        ({
-          hostId,
-          label,
-          health,
-          relay,
-          stoppedOnDesktop,
-          unavailableOnDesktop,
-          installationId,
-          rowChanges,
-          managedOverSsh,
-          wsl
-        }) => ({
-          hostId,
-          label,
-          health,
-          relay,
-          ...(stoppedOnDesktop ? { stoppedOnDesktop } : {}),
-          ...(unavailableOnDesktop ? { unavailableOnDesktop } : {}),
-          ...(installationId ? { installationId } : {}),
-          ...(rowChanges ? { rowChanges } : {}),
-          ...(managedOverSsh ? { managedOverSsh } : {}),
-          ...(wsl ? { wsl } : {})
-        })
+        toMobileRelayHost
       )
     }
   }
@@ -256,10 +235,21 @@ export class MobileRelayHostCatalog {
   }
 
   /** Paired servers' project catalogs for windowless/startup mobileRelay.projectSections reads. */
-  projectCatalogs(onLate?: () => void): Promise<PairedServerCatalog[]> {
+  projectCatalogs(onCatalogsChanged?: () => void): Promise<PairedServerCatalog[]> {
     const { hosts, hostLabelOverrides, now } = this.options
     this.serverCatalogs ??= new MobileRelayServerProjectCatalogs(hosts, hostLabelOverrides, now)
-    return this.serverCatalogs.read(onLate)
+    return this.serverCatalogs.read(onCatalogsChanged)
+  }
+
+  /** Pause windowless paired-server catalog watches while a live desktop window owns project sections. */
+  pauseProjectCatalogs(): void {
+    this.serverCatalogs?.pause()
+  }
+
+  /** Dispose windowless paired-server catalog watches and listeners on host replacement or shutdown. */
+  disposeProjectCatalogs(): void {
+    this.serverCatalogs?.dispose()
+    this.serverCatalogs = null
   }
 
   /**
