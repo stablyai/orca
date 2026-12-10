@@ -232,6 +232,7 @@ export async function createRig() {
       getOrchestrationDb: () => mail,
       ensureStructuredAgentSessionHost: async () => {},
       publishStructuredAgentSessionTab: async () => {},
+      chatTabPersonOf: () => 'owner',
       notifyMessageArrived: (to: string, type: string) => {
         wakes.push({ to, type })
       },
