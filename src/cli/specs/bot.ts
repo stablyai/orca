@@ -54,11 +54,12 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['bot', 'set'],
-    summary: 'Set the model or reasoning effort an existing bot uses',
-    usage: 'orca bot set --bot <name> [--model <id>] [--effort <level>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'model', 'effort'],
+    summary: 'Set the agent, model or reasoning effort an existing bot uses',
+    usage: 'orca bot set --bot <name> [--agent <agent>] [--model <id>] [--effort <level>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'agent', 'model', 'effort'],
     notes: [
-      'Pass --model, --effort or both. A choice you leave out keeps its current value.',
+      'Pass --agent, --model, --effort or any. A choice you leave out keeps its current value; a new agent starts on its own defaults.',
+      "A new agent gives the bot a fresh Home Chat next time it opens. Automations that follow the bot, and enabled ones pinned to its old agent, move too; the new agent must be signed in on the bot's host.",
       'On hosts that sync bot settings to open chats, chats using the bot’s defaults pick up the change on their next turn.'
     ]
   },

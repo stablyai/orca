@@ -23,6 +23,7 @@ it('changes only the requested launch choices and preserves them when an edit is
     launch: { model: 'fixture/old-model', options: { effort: 'low' } }
   }
   let updateRefused = false
+  const agentUpdates: { agent?: string; launch?: unknown }[] = []
   const server = createServer((socket) => {
     socket.setEncoding('utf8')
     let input = ''
@@ -38,14 +39,18 @@ it('changes only the requested launch choices and preserves them when an edit is
         return
       }
       const launch = request.params?.updates.launch
+      const agent = request.params?.updates.agent
       if (
         request.method === 'bots.update' &&
         request.params?.botId === bot.id &&
-        launch &&
+        (launch || agent) &&
         !updateRefused
       ) {
-        Object.assign(bot, { launch })
-        socket.end(`${JSON.stringify({ ...meta, ok: true, result: { bot } })}\n`)
+        agentUpdates.push({ agent, launch })
+        Object.assign(bot, { ...(agent ? { agent } : {}), launch })
+        socket.end(
+          `${JSON.stringify({ ...meta, ok: true, result: { bot, movedAutomations: 2 } })}\n`
+        )
         return
       }
       const error = { code: 'internal_error', message: 'Fixture host refused the update' }
@@ -98,6 +103,24 @@ it('changes only the requested launch choices and preserves them when an edit is
         invalidChoice
       )
     }
+    expect(await set('--agent', 'nonesuch')).toMatchObject({
+      ok: false,
+      error: { code: 'invalid_argument' }
+    })
+    agentUpdates.length = 0
+    expect(await set('--agent', 'pi')).toMatchObject({ result: { bot: { agent: 'pi' } } })
+    expect(agentUpdates).toEqual([])
+    expect(await set('--agent', 'codex')).toMatchObject({
+      ok: true,
+      result: { movedAutomations: 2 }
+    })
+    expect(agentUpdates).toEqual([{ agent: 'codex' }])
+    expect(await set('--agent', 'pi', '--model', 'fixture/new-model')).toMatchObject({ ok: true })
+    expect(agentUpdates[1]).toEqual({
+      agent: 'pi',
+      launch: { model: 'fixture/new-model' }
+    })
+    Object.assign(bot, { launch: { model: 'fixture/new-model', options: { effort: 'high' } } })
     updateRefused = true
     expect(await set('--effort', 'medium')).toMatchObject({
       ok: false,

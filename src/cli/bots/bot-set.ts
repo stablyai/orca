@@ -11,24 +11,36 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
     const selector = getRequiredStringFlag(flags, 'bot')
     const edit = getBotAgentSetupEdit(flags)
     if (edit?.kind !== 'set') {
-      throw new RuntimeClientError('invalid_argument', 'Pass --model, --effort or both.')
+      throw new RuntimeClientError('invalid_argument', 'Pass --agent, --model, --effort, or a mix.')
     }
 
     const bot = await findBot(client, selector)
+    const switching = edit.agent !== undefined && edit.agent !== bot.agent
+    if (edit.agent && !switching && edit.model === undefined && edit.effort === undefined) {
+      const note = `${bot.name} already uses ${bot.agent}; nothing changed.`
+      console.log(json ? JSON.stringify({ ok: true, result: { bot, note } }, null, 2) : note)
+      return
+    }
     const launch = applyBotAgentSetupEdit(bot, edit)?.launch
     if (
-      !launch ||
-      (flags.has('model') && launch.model !== flags.get('model')) ||
-      (flags.has('effort') && launch.options?.effort !== flags.get('effort'))
+      (launch === undefined && !switching) ||
+      (flags.has('model') && launch?.model !== flags.get('model')) ||
+      (flags.has('effort') && launch?.options?.effort !== flags.get('effort'))
     ) {
       throw new RuntimeClientError('invalid_argument', 'Invalid launch choice')
     }
 
-    const result = await callBots<{ bot: Bot }>(client, 'bots.update', {
+    const result = await callBots<{ bot: Bot; movedAutomations?: number }>(client, 'bots.update', {
       botId: bot.id,
-      updates: { launch }
+      updates: { ...(switching ? { agent: edit.agent } : {}), launch }
     })
-    printResult(result, json, ({ bot: updated }) => {
+    printResult(result, json, ({ bot: updated, movedAutomations }) => {
+      if (switching) {
+        const moved = movedAutomations
+          ? ` Moved ${movedAutomations} automation${movedAutomations === 1 ? '' : 's'}.`
+          : ''
+        return `Agent: ${bot.agent} -> ${updated.agent}. Home Chat starts fresh on ${updated.agent} next time it opens.${moved}`
+      }
       const model = updated.launch?.model ?? 'the default model'
       const effort = updated.launch?.options?.effort
       const effortNote = effort ? ` (effort ${effort})` : ''

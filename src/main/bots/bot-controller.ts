@@ -54,8 +54,9 @@ export type BotControllerDependencies = {
   deleteFolderWorkspace: (folderWorkspaceId: string) => Promise<unknown>
   /** Removes the automations that run as the bot, as their own delete does. */
   deleteBotAutomations: (botId: string) => Promise<void>
-  /** Saved on another agent: its automations that follow it record that agent. */
-  botAgentChanged?: (bot: Bot) => void
+  /** Saved on another agent: its automations that follow it, or are pinned to the old one, record
+   *  the new agent; resolves to how many pinned ones moved. */
+  botAgentChanged?: (bot: Bot, previousAgent: Bot['agent']) => Promise<number>
   /** Takes the bot out of every group room, as removing it from each would. */
   leaveBotGroups?: (botId: string) => Promise<void>
   botsRoot: () => string
@@ -203,7 +204,7 @@ export class BotController {
   }
 
   /** A function reads the bot as saved, inside the queue, so a concurrent edit is not lost. */
-  update(botId: string, edit: BotEdit): Promise<Bot> {
+  update(botId: string, edit: BotEdit, onPinnedMoved?: (moved: number) => void): Promise<Bot> {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
       const home = await readBotHomePicture(this.deps, requireStoredBot(store, botId))
@@ -241,7 +242,7 @@ export class BotController {
       this.shareNames.saved(bot, next)
       this.deps.notifyBotsWritten(next.name !== bot.name)
       if (next.agent !== bot.agent) {
-        this.deps.botAgentChanged?.(next)
+        onPinnedMoved?.((await this.deps.botAgentChanged?.(next, bot.agent)) ?? 0)
       }
       return next
     })
@@ -293,7 +294,7 @@ export class BotController {
       this.shareNames.saved(previous, next)
       this.deps.notifyBotsWritten(false)
       if (next.agent !== previous.agent) {
-        this.deps.botAgentChanged?.(next)
+        void this.deps.botAgentChanged?.(next, previous.agent)
       }
       return next
     })

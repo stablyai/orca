@@ -5,6 +5,7 @@ import type { Bot } from '../../shared/bot-types'
 import { BotAgentSetupSchema, botAutomationSetup } from '../../shared/bots/bot-agent-setup'
 
 type BotAutomationAgent = Pick<Automation, 'id' | 'agentId' | 'bot'>
+export type BotAutomationAgentPatch = Pick<Partial<Automation>, 'bot'> & { agentId: Bot['agent'] }
 
 function runAgent(automation: BotAutomationAgent, bots: readonly Bot[]): Bot['agent'] | null {
   // A row a damaged store left empty has no bot to follow.
@@ -51,19 +52,32 @@ export function withBotAutomationAgents<A extends BotAutomationAgent>(
   return next
 }
 
-/** After the bot's agent changed: each of its automations that follows it records the new agent. */
+/** After the bot's agent changed: its automations that follow it, and its enabled ones pinned to
+ *  the agent it left, record the new agent; a pin to any other agent stays. */
 export async function syncBotAutomationAgents(
-  automations: readonly BotAutomationAgent[],
-  bot: Bot,
-  update: (automationId: string, agentId: Bot['agent']) => Promise<unknown>
-): Promise<void> {
+  automations: readonly (BotAutomationAgent & Pick<Automation, 'enabled'>)[],
+  bot: Pick<Bot, 'id' | 'agent' | 'launch'>,
+  previousAgent: Bot['agent'],
+  update: (automationId: string, patch: BotAutomationAgentPatch) => Promise<unknown>
+): Promise<number> {
+  let moved = 0
   for (const automation of automations) {
-    if (automation.bot?.botId !== bot.id) {
+    const target = automation.bot
+    if (target?.botId !== bot.id) {
       continue
     }
-    const agent = runAgent(automation, [bot])
-    if (agent !== null && agent !== automation.agentId) {
-      await update(automation.id, agent)
+    const setup = botAutomationSetup(target, bot)
+    if (setup.own) {
+      if (automation.enabled && setup.agent === previousAgent && bot.agent !== previousAgent) {
+        await update(automation.id, {
+          agentId: bot.agent,
+          bot: { ...target, agentSetup: { agent: bot.agent } }
+        })
+        moved += 1
+      }
+    } else if (setup.agent !== automation.agentId) {
+      await update(automation.id, { agentId: setup.agent })
     }
   }
+  return moved
 }
