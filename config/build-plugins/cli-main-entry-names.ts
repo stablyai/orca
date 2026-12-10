@@ -1,5 +1,6 @@
 // The CLI loads these paths after electron-vite replaces out/main.
 export const CLI_MAIN_ENTRY_NAMES = [
+  'host-workloads/heavy-command-worker-client',
   'worker-threads/worker-thread-entry-path',
   'worker-threads/worker-thread-spawn',
   // The CLI-emitted environment store worker entry installs the send ledger from here.
