@@ -43,7 +43,6 @@ import type { ProjectOrderBy } from '../../../../src/shared/ui-chrome/ui-chrome-
 import type { Translate } from '../../i18n/mobile-i18n'
 import {
   indexHiddenProjects,
-  isRepoHidden,
   withoutHiddenFilterRepoIds
 } from '../../../../src/shared/project/catalog/hidden-projects'
 import { filterWorktrees, isPhoneRowInHiddenProject } from './workspace-row-filtering'
@@ -59,6 +58,7 @@ import {
   type GroupTreePlacement
 } from '../project-sections/project-group-tree-sections'
 import { buildProjectGroupSearchScope, EMPTY_COLLAPSED_GROUPS } from './workspace-list-search'
+import { placeholderReposForWorkspaceList } from './workspace-list-placeholder-repos'
 
 export type ProjectSectionCatalog = {
   /** Catalog repos of the hosts the list shows; each without rows gets an empty section. */
@@ -144,6 +144,7 @@ export function buildMobileWorkspacePlan(
     repoHostIdByRepoId,
     hiddenProjects,
     childrenByParentIdentity,
+    projectCatalog.repos,
     groupSearch.matchesRow
   )
   const isHiddenRow = (w: Worktree) =>
@@ -188,16 +189,14 @@ export function buildMobileWorkspacePlan(
         )
         const representedRepoIds = new Set(worktrees.map((w) => w.repoId))
         const placeholderRepoIds = withoutUnlistedHostPlaceholders(
-          projectCatalog.repos.filter(
-            (repo) =>
-              !representedRepoIds.has(repo.id) &&
-              !isRepoHidden(repo) &&
-              (listedFilterIds.length === 0 || listedFilterIds.includes(repo.id)) &&
-              (!query ||
-                repo.displayName.toLowerCase().includes(query) ||
-                (repo.projectGroupId != null &&
-                  groupSearch.matchedGroupIds.has(repo.projectGroupId)))
-          ),
+          placeholderReposForWorkspaceList({
+            repos: projectCatalog.repos,
+            representedRepoIds,
+            listedFilterIds,
+            filterProjectGroupIds: filters.filterProjectGroupIds,
+            query,
+            matchedGroupIds: groupSearch.matchedGroupIds
+          }),
           folderLane.projectRows,
           (w) => folderLane.groupingRootOf(w).repoId,
           projectCatalog.unlistedHostIds,

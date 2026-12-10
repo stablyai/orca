@@ -1097,7 +1097,11 @@
       "searchProjectsPlaceholder": "Search projects…",
       "searchProjects": "Search projects",
       "hover": "Hover",
-      "agentActivityLayout": "Agent activity layout"
+      "agentActivityLayout": "Agent activity layout",
+      "allGroups": "All groups",
+      "ungrouped": "Ungrouped",
+      "selectedGroups_one": "{{count}} group",
+      "selectedGroups_other": "{{count}} groups"
     },
     "workspaceOptionsSheet": {
       "projects": "Projects",
@@ -1126,7 +1130,8 @@
       "showNoBranch": "No branch",
       "saving": "Saving…",
       "stillSaving": "Still saving…",
-      "clearProjectFilter": "Clear project filter"
+      "clearProjectFilter": "Clear project filter",
+      "groups": "Groups"
     },
     "hostBottomBar": {
       "workspaceOptions": "Workspace options",
