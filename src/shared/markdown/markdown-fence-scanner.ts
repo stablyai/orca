@@ -34,8 +34,10 @@ export function hasBacktick(content: string, start: number, end: number): boolea
   return false
 }
 
-/** Tracks fenced blocks using the editor parser's closing rules. */
-export function createMarkdownFenceTracker(): MarkdownFenceTracker {
+/** Tracks fenced blocks using the editor parser's closing suffix by default. */
+export function createMarkdownFenceTracker(
+  isClosingSuffix = hasClosingFenceSuffix
+): MarkdownFenceTracker {
   let marker = ''
   let length = 0
 
@@ -60,7 +62,7 @@ export function createMarkdownFenceTracker(): MarkdownFenceTracker {
         if (
           lineMarker === marker &&
           lineLength >= length &&
-          hasClosingFenceSuffix(content, suffixStart, lineEnd)
+          isClosingSuffix(content, suffixStart, lineEnd)
         ) {
           marker = ''
           length = 0

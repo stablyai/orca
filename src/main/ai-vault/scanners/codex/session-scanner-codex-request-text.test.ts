@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { withFullFirstUserPromptCapture } from '../../prompts/session-scanner-first-user-prompt-capture'
+import { codexUserRequestContent } from './session-scanner-codex-request-text'
 import { createSnapshottableCodexResumeState } from './session-scanner-codex-resume-restore'
 
 const FILE = {
@@ -71,6 +72,60 @@ describe('Codex request context wrappers', () => {
       previewMessages: expect.arrayContaining([expect.objectContaining({ text: singleLine })])
     })
     expect(session?.previewMessages.every((message) => message.text === singleLine)).toBe(true)
+  })
+
+  it.each([
+    ['```markdown', '## My request:', '```'],
+    ['   ~~~', '## My request for Codex:', '   ~~~~\t'],
+    ['````markdown\n```', '## My request:', '```\n````']
+  ])('keeps the entire typed request when it quotes a marker inside %s', (open, marker, close) => {
+    const request = [
+      'Explain this example:',
+      open,
+      marker,
+      'quoted request',
+      close,
+      'What does it do?'
+    ].join('\n')
+    expect(codexUserRequestContent(DESKTOP_ATTACHMENT_TEXT.replace(REQUEST, request))).toBe(request)
+  })
+
+  it('keeps the original content blocks when the only marker is in a code block', () => {
+    const text = '# Example\n```markdown\n## My request:\nquoted request\n```'
+    const content = [{ type: 'input_text', text }]
+    expect(codexUserRequestContent(content)).toBe(content)
+  })
+
+  it.each([
+    ['truncated', '```ts\nconst value = 1', '## My request for Codex:'],
+    ['closed', '~~~\n## My request for Codex:\nquoted request\n~~~', '## My request:']
+  ])('extracts the request after a %s IDE selection with CRLF', (_name, selection, marker) => {
+    const text = ['# Context from my IDE setup:', selection, marker, REQUEST].join('\n')
+    expect(codexUserRequestContent(text.replaceAll('\n', '\r\n'))).toBe(
+      REQUEST.replaceAll('\n', '\r\n')
+    )
+  })
+
+  it.each([
+    'Fix this snippet:\n```ts\nconst b = 2\n```',
+    'Fix this snippet:\n```ts\nconst b = 2\n```\nExample:\n~~~\n## My request for Codex:\n~~~'
+  ])('extracts the complete request after an IDE selection ends mid-fence: %s', (request) => {
+    const selection =
+      '# Context from my IDE setup:\n## Active selection of the file:\n```ts\nconst a = 1'
+    expect(codexUserRequestContent(`${selection}\n## My request for Codex:\n${request}`)).toBe(
+      request
+    )
+  })
+
+  it('keeps a literal marker in an unfinished code block in the typed request', () => {
+    const request = 'Why does this template fail:\n```markdown\n## My request:\nquoted'
+    expect(codexUserRequestContent(DESKTOP_ATTACHMENT_TEXT.replace(REQUEST, request))).toBe(request)
+  })
+
+  it('keeps an IDE context that only quotes the IDE marker inside a closed selection', () => {
+    const text =
+      '# Context from my IDE setup:\n## Active selection of the file:\n```md\n## My request for Codex:\nquoted\n```'
+    expect(codexUserRequestContent(text)).toBe(text)
   })
 
   it('leaves text alone when the wrapper does not open the message', async () => {
