@@ -4,6 +4,7 @@ import {
   tmuxSendKeysText,
   tmuxValue
 } from '../../../../shared/agent-launch/startup/claude-agent-teams-tmux-compat'
+import { buildShellCommandFromArgv } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { describeUnconfirmedAgentStop } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import {
   formatContext,
@@ -148,7 +149,11 @@ export class ClaudeAgentTeamsTmuxDispatcher {
     if (pane.fakePaneId === team.leaderPane) {
       throw new Error('refusing to respawn leader pane')
     }
-    const command = parsed.positional.join(' ')
+    // One argument is a shell command. Several arguments are tmux's direct invocation form.
+    const command =
+      process.platform !== 'win32' && parsed.positional.length > 1
+        ? buildShellCommandFromArgv(parsed.positional, 'posix')
+        : parsed.positional.join(' ')
     if (!command) {
       return ''
     }
