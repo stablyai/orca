@@ -90,8 +90,10 @@ export default function activate(orca: OrcaWorkerApi) {
 
 Other hooks: `workspace.create.before`/`.after`, `agent.launch.before` (change the command line or
 add `env`; the agent's own environment is never shown) and `agent.prompt.before` (rewrite a prompt
-Orca submits to an agent), and `agent.tool.before`/`.after` (a tool call an agent makes; Claude
-Code waits, so `{ deny }` refuses the call and `next` can change its `input`), and
+Orca submits to an agent, including a bot's wake, a Slack, Linear or GitHub message, mail or a
+task sent into a chat), and `agent.tool.before`/`.after` (a tool call an agent makes in a terminal
+or a chat; a chat's event carries `chatId` instead of `terminalId`; Claude Code waits, in a chat
+too, so `{ deny }` refuses the call and `next` can change its `input`), and
 `editor.save.before` (format on save: return `next({ ...event, text: formatted })`, or `{ deny }` to
 stop the save; autosaves are not hooked).
 

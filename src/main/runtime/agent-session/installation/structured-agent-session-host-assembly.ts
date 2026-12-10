@@ -34,6 +34,7 @@ import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-sessi
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { observePRWatchCommittedRows } from '../lifecycle/pr-watch-runtime'
 import { toolFreeSession } from '../../../bots/bot-look-around-policy'
+import { createChatToolPluginHooks } from '../../../plugins/hooks/chat-tool-plugin-hooks'
 
 export async function installOnJournal(
   deps: StructuredAgentSessionRuntimeDeps,
@@ -83,6 +84,7 @@ export async function installOnJournal(
       void providerNaming.push(record)
     }
   }
+  const chatToolHooks = createChatToolPluginHooks((sessionId) => store.getRecord(sessionId) ?? null)
   host = new StructuredAgentSessionHost({
     store,
     adapter,
@@ -114,7 +116,10 @@ export async function installOnJournal(
     ...(deps.onRequestFailure ? { onRequestFailure: deps.onRequestFailure } : {}),
     ...(deps.onIdleProviderDeath ? { onIdleProviderDeath: deps.onIdleProviderDeath } : {}),
     ...(deps.onUserClosedProvider ? { onUserClosedProvider: deps.onUserClosedProvider } : {}),
-    observeCommittedRows: observePRWatchCommittedRows,
+    observeCommittedRows: (sessionId, journal, rows) => {
+      observePRWatchCommittedRows(sessionId, journal, rows)
+      chatToolHooks.observe(sessionId, rows)
+    },
     ...(deps.onSessionStatusChanged ? { onSessionStatusChanged: deps.onSessionStatusChanged } : {}),
     ...(deps.readWorkerDockPresence ? { readWorkerDockPresence: deps.readWorkerDockPresence } : {}),
     ...(deps.sessionMembershipCurrent

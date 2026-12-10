@@ -17,6 +17,8 @@ import {
   type DispatchPreambleSendOptions
 } from '../workers/launch/worker-dispatch-preamble'
 import type { RuntimeAgentPromptWriteOptions } from '../../terminal/input/agent-prompt-write-options'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { structuredTurnPromptPluginHook } from './structured-turn-prompt-plugin-hook'
 
 /** now steers a running turn; queue holds busy-chat input until its turn ends. */
 export type AgentTurnDelivery = 'queue' | 'now'
@@ -150,11 +152,19 @@ async function sendStructuredSessionTurn(
   send: StructuredSessionTurnSend
 ): Promise<StructuredSessionTurnOutcome> {
   const { turn } = send
+  const body = await structuredTurnPromptPluginHook({
+    sessionId: send.sessionId,
+    operationId: turn.operationId,
+    body: turn.body,
+    ...(turn.personsMessage ? { personsMessage: turn.personsMessage } : {}),
+    readRecord: (sessionId) =>
+      getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId) ?? null
+  })
   const message = structuredAgentSessionMessageSendMutation({
     sessionId: send.sessionId,
     clientOperationId: turn.operationId,
     expectedRuntimeFence: turn.expectedRuntimeFence,
-    body: turn.body,
+    body,
     delivery: turn.delivery === 'queue' ? 'queue-if-active' : undefined
   })
   const result = await send.host.send(
