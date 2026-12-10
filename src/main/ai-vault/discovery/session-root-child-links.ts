@@ -1,5 +1,5 @@
 import type { Dirent } from 'node:fs'
-import { lstat, realpath, stat } from 'node:fs/promises'
+import { lstat, readdir, realpath, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { sharedPromiseSettlementWaiters } from '../../../shared/concurrency/promise-settlement-waiters'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
@@ -87,12 +87,14 @@ export type RootChildLink =
   | { kind: 'unreadable'; error: unknown }
 
 /**
- * Decides each root child link on its own, so the full scan and the workspace pass agree without
- * sharing state. A folder that is already walked is not listed again: a root itself, a root's own
- * child, or the folder an earlier root links under the same name (Claude names folders by cwd).
+ * Decides each root child link from the folders on disk, not from what a walk has seen, so the full
+ * scan and the workspace pass agree without sharing state. A folder is listed under one path only:
+ * a root itself is skipped, a root's own child keeps that path, and a folder several links point at
+ * is listed under the first of them, by root order and then by name.
  */
 export class SessionRootChildLinks {
   private realRoots?: Promise<readonly string[]>
+  private firstLinks?: Promise<ReadonlyMap<string, string>>
 
   constructor(
     private readonly rootDirs: readonly string[],
@@ -129,23 +131,54 @@ export class SessionRootChildLinks {
     if (holder !== -1) {
       return { kind: 'list', path: join(this.rootDirs[holder], basename(linked.target)) }
     }
-    return (await this.linkedByEarlierRoot(linkPath, linked.target))
-      ? { kind: 'skip' }
-      : { kind: 'list', path: linkPath }
+    const first = (await this.firstLinkByTarget()).get(linked.target)
+    this.signal?.throwIfAborted()
+    // Roots may be configured with a trailing separator, so paths are compared resolved.
+    return { kind: 'list', path: first && resolve(first) !== resolve(linkPath) ? first : linkPath }
   }
 
-  private async linkedByEarlierRoot(linkPath: string, target: string): Promise<boolean> {
-    // Roots may be configured with a trailing separator, which `dirname` drops.
-    const root = this.rootDirs.findIndex((dir) => resolve(dir) === dirname(resolve(linkPath)))
-    for (const earlier of this.rootDirs.slice(0, Math.max(root, 0))) {
-      const sameName = join(earlier, basename(linkPath))
-      const linked = await resolveLinkedSessionFolder(sameName, this.signal)
-      this.signal?.throwIfAborted()
-      if (linked.kind === 'folder' && linked.target === target) {
-        return true
+  /** Each linked folder's first link across all roots, by root order and then by name. */
+  private firstLinkByTarget(): Promise<ReadonlyMap<string, string>> {
+    this.firstLinks ??= (async () => {
+      const first = new Map<string, string>()
+      for (const root of this.rootDirs) {
+        const links = await this.rootLinks(root)
+        const linked = await Promise.all(
+          links.map((link) => resolveLinkedSessionFolder(link, this.signal))
+        )
+        this.signal?.throwIfAborted()
+        links.forEach((link, index) => {
+          const folder = linked[index]
+          if (folder.kind === 'folder' && !first.has(folder.target)) {
+            first.set(folder.target, link)
+          }
+        })
       }
+      return first
+    })()
+    return this.firstLinks
+  }
+
+  private async rootLinks(root: string): Promise<string[]> {
+    if (isWslUncPath(root)) {
+      return []
     }
-    return false
+    try {
+      const entries = await waitBounded(
+        readdir(root, { withFileTypes: true }),
+        LINKED_SESSION_FOLDER_TIMEOUT_MS,
+        this.signal
+      )
+      // Code-unit order, so every platform picks the same first name.
+      return entries
+        .filter((entry) => entry.isSymbolicLink())
+        .map((entry) => entry.name)
+        .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+        .map((name) => join(root, name))
+    } catch {
+      // A root that cannot be listed lists none of its links either.
+      return []
+    }
   }
 
   private realRootDirs(): Promise<readonly string[]> {

@@ -84,6 +84,40 @@ describe('SessionRootChildLinks', () => {
     expect(await links.follows(firstLink, join(first, '-Users-ada-shared'))).toBe(true)
   })
 
+  it('follows only the first name when one root links a folder under two names', async () => {
+    const dir = await tempDir()
+    const store = join(dir, 'store')
+    const root = join(dir, 'projects')
+    await Promise.all([store, root].map((path) => mkdir(path)))
+    const later = await linkDir(store, join(root, '-Users-ada-work'))
+    const first = await linkDir(store, join(root, '-Users-ada-alias-work'))
+    const links = new SessionRootChildLinks([root])
+
+    expect(await links.follows(later, join(root, '-Users-ada-work'))).toBe(false)
+    expect(await links.follows(first, join(root, '-Users-ada-alias-work'))).toBe(true)
+    // The workspace pass lists the folder under the name the full scan walks.
+    expect(await links.resolve(later, join(root, '-Users-ada-work'))).toEqual({
+      kind: 'list',
+      path: join(root, '-Users-ada-alias-work')
+    })
+  })
+
+  it('skips a link that an earlier root has under another name', async () => {
+    const dir = await tempDir()
+    const store = join(dir, 'store')
+    const [first, second] = [join(dir, 'first'), join(dir, 'second')]
+    await Promise.all([store, first, second].map((path) => mkdir(path)))
+    await linkDir(store, join(first, '-Users-ada-zeta'))
+    const secondLink = await linkDir(store, join(second, '-Users-ada-alpha'))
+
+    expect(
+      await new SessionRootChildLinks([first, second]).follows(
+        secondLink,
+        join(second, '-Users-ada-alpha')
+      )
+    ).toBe(false)
+  })
+
   it('skips a link to a root that is also a child of another root, in either root order', async () => {
     const parent = await tempDir()
     const archive = join(parent, 'archive')

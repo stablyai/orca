@@ -139,7 +139,8 @@ export async function listProjectDirs(
     const linked = await rootChildLinks.resolve(entry, projectDir)
     throwIfAiVaultScanCancelled(signal)
     if (linked.kind === 'list') {
-      // May name another root child, so the full scan and this pass list the folder alike.
+      // May name another root child or the folder's first link, so the full scan and this pass
+      // list the folder alike.
       projectDirs.push(linked.path)
     } else if (linked.kind === 'unreadable') {
       recordRefusal(issues, projectDir, linked.error, layout.agent)

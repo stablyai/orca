@@ -80,7 +80,8 @@ export async function inventoryCwdBucketFiles(
   // Claude only, with the same rules as the full scan.
   const rootChildLinks =
     layout.agent === 'claude' ? new SessionRootChildLinks(rootDirs, args.signal) : undefined
-  // A link to a root's own child lists that child, which its root lists too.
+  // A link can list a folder under another path (a root's own child, or the folder's first link),
+  // which that path's own entry lists too.
   const listed = new Set<string>()
   for (const rootDir of rootDirs) {
     throwIfAiVaultScanCancelled(args.signal)

@@ -128,6 +128,48 @@ describe('scanAiVaultSessions — Claude project folders that are symlinks', () 
     expect(result.sessions.map((session) => session.sessionId)).toEqual(['sibling-session'])
   })
 
+  // One folder linked under two workspace names must still give one row.
+  it('lists a session once when one root links its folder under two names', async () => {
+    const { root, roots } = await setup('orca-ai-vault-linked-two-names-')
+    const cwd = '/Users/ada/work'
+    const store = join(root, 'elsewhere', 'work-sessions')
+    await writeClaudeSession(store, 'two-names', cwd, '2026-05-01T10:00:00.000Z')
+    await linkDir(store, join(roots.claudeProjectsDir, '-Users-ada-work'))
+    // Sorts first, so the workspace pass must list the folder under this name, not its own.
+    await linkDir(store, join(roots.claudeProjectsDir, '-Users-ada-alias-work'))
+
+    const full = await scanAiVaultSessions({ ...roots, platform: 'darwin', limit: 50 })
+    const scoped = await scanAiVaultSessions({
+      ...roots,
+      platform: 'darwin',
+      limit: 50,
+      scopePaths: [cwd],
+      scopeOnly: true
+    })
+
+    expect(full.sessions.map((session) => session.sessionId)).toEqual(['two-names'])
+    expect(scoped.sessions.map((session) => session.filePath)).toEqual(
+      full.sessions.map((session) => session.filePath)
+    )
+
+    // With the recency cap spent, only the workspace pass can still find it.
+    await writeClaudeSession(
+      join(roots.claudeProjectsDir, '-Users-ada-other'),
+      'recent-session',
+      '/Users/ada/other',
+      '2026-06-01T10:00:00.000Z'
+    )
+    const capped = await scanAiVaultSessions({
+      ...roots,
+      platform: 'darwin',
+      limit: 1,
+      scopePaths: [cwd]
+    })
+    expect(
+      capped.sessions.filter((session) => session.sessionId === 'two-names').map((s) => s.filePath)
+    ).toEqual(full.sessions.map((session) => session.filePath))
+  })
+
   it('ignores a link back to the projects folder itself', async () => {
     const { roots } = await setup('orca-ai-vault-linked-self-')
     await writeClaudeSession(
