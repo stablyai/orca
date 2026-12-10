@@ -32,15 +32,20 @@ export async function resolveStructuredClaudeAccountHomePath(
 ): Promise<string> {
   // Why only an account: System default keeps the launch-env and configured homes below.
   const router = deps.wslDistro ? undefined : getClaudeProfileRouter()
+  const pinned = router ? claudePinnedAccountId(router, { worktreeId: deps.worktreeId }) : null
   const accountHome = router
     ? await claudeRoutedHomeAsync(
         router,
         deps.purpose === 'identity' ? 'identity' : 'checked',
-        claudePinnedAccountId(router, { worktreeId: deps.worktreeId })
+        pinned
       )
     : null
   if (accountHome) {
     return accountHome
+  }
+  if (pinned) {
+    // System default holds the pinned login, so a configured launch directory must not override it.
+    return deps.getClaudeConfigDirectory({ runtime: 'host' })?.trim() || join(homedir(), '.claude')
   }
   return (
     deps.launchEnv.CLAUDE_CONFIG_DIR?.trim() ||

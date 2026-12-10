@@ -132,9 +132,6 @@ export async function startLocalWorker(args: {
   })
   let { mode } = preflight
   const { launch, warning: retryLaunchWarning } = preflight
-  if (resolvedWorktree && !createsWorktree) {
-    await saveWorkerWorkspaceAccountPin(runtime, resolvedWorktree.id, params, args.callerScope)
-  }
   if (followUp?.retainedChat) {
     await runtime.ensureStructuredAgentSessionHost()
   }
@@ -183,6 +180,12 @@ export async function startLocalWorker(args: {
     })
   }
   try {
+    // After Dispatch admission, so a refused start leaves no pin behind; before placement, so the agent launches on it.
+    if (resolvedWorktree && !createsWorktree) {
+      onStage('account_pin')
+      await saveWorkerWorkspaceAccountPin(runtime, resolvedWorktree.id, params, args.callerScope)
+      onStage('terminal_create')
+    }
     placed = await placeWorkerAgent({
       runtime,
       db,

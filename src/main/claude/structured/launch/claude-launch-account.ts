@@ -24,7 +24,9 @@ export async function followsDesktopClaudeSelection(
 /** The account a launch runs under is its workspace's or project's pin, else the current
  *  selection; the receipt records what it used. */
 export async function prepareClaudeLaunchAccount(
-  router: ClaudeProfileRouter | undefined,
+  router:
+    | Pick<ClaudeProfileRouter, 'prepareLaunch' | 'userConfigDir' | 'systemDefaultHome'>
+    | undefined,
   env: Record<string, string>,
   recordHome: string,
   followDesktopSelection = false,
@@ -35,12 +37,21 @@ export async function prepareClaudeLaunchAccount(
     return { route: 'system', home, configDir: env.CLAUDE_CONFIG_DIR ?? null }
   }
   const preparation = await router.prepareLaunch(pinTarget)
+  if (preparation.provenance === 'system' && preparation.pinnedAccountId) {
+    // System default holds the pinned login, so a configured launch directory must not override it.
+    const userConfigDir = router.userConfigDir()
+    if (userConfigDir) {
+      env.CLAUDE_CONFIG_DIR = userConfigDir
+    } else {
+      delete env.CLAUDE_CONFIG_DIR
+    }
+  }
+  // Follow the prepared pin only: rereading it could pair another account's home with this route.
   const home =
-    preparation.provenance === 'system'
+    preparation.provenance === 'system' && !preparation.pinnedAccountId
       ? await resolveStructuredClaudeAccountHomePath({
           launchEnv: env,
           wslDistro: null,
-          ...(pinTarget?.worktreeId ? { worktreeId: pinTarget.worktreeId } : {}),
           getClaudeConfigDirectory: () => router.systemDefaultHome()
         })
       : preparation.configDir

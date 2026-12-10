@@ -67,6 +67,7 @@ export function claudeHostLaunchPreparation(
     wslLinuxConfigDir: null,
     envPatch: router.launchEnv(pinnedAccountId, pointer),
     provenance: home ? `profile:${profile?.accountId}` : 'system',
+    ...(pinnedAccountId ? { pinnedAccountId } : {}),
     readingAccount: {
       accountId: home && profile ? profile.accountId : null,
       runtime: 'host',
