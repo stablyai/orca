@@ -5,6 +5,9 @@ import './assets/main.css'
 import { Activity, StrictMode, useEffect, useMemo } from 'react'
 import { PanelBottomClose } from 'lucide-react'
 import { Button } from './components/ui/button'
+import { TooltipProvider } from './components/ui/tooltip'
+import { ConfirmationDialogProvider } from './components/dismiss/confirmation/confirmation-dialog'
+import { RecoverableRenderErrorBoundary } from './components/error-boundaries/RecoverableRenderErrorBoundary'
 import { I18nProvider } from './i18n/I18nProvider'
 import { applyStartupAppTheme, useAppThemePaint } from './app-shell/appearance/use-app-theme-paint'
 import { buildAppFontFamily } from './app-shell/appearance/app-font-family'
@@ -140,36 +143,43 @@ function TabPopoutShell(): React.JSX.Element {
         </Button>
       </header>
       <main className="relative flex min-h-0 flex-1 overflow-hidden">
-        {target.kind === 'chat' && target.sessionId && runtimeTarget ? (
-          <NativeChatPaneLifetime key={`${target.executionHostId}:${target.sessionId}`} isVisible>
-            <NativeChatHostOutageOwner target={runtimeTarget}>
-              <NativeChatComposerEditorOwner>
-                <ActivityPortalContainer visible>
-                  <Activity mode="visible">
-                    <NativeChatView
-                      mode="structured"
-                      tabId={target.tabId}
-                      sessionId={target.sessionId}
-                      agent={target.agent}
-                      isVisible
-                      isFocusedGroup
-                      target={runtimeTarget}
-                    />
-                  </Activity>
-                </ActivityPortalContainer>
-              </NativeChatComposerEditorOwner>
-            </NativeChatHostOutageOwner>
-          </NativeChatPaneLifetime>
-        ) : (
-          <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-sm text-muted-foreground">
-            <p className="font-medium text-foreground">{target.title}</p>
-            <p>
-              {target.sessionId
-                ? `Session ${target.sessionId} is detached in this window.`
-                : `Tab ${target.tabId} is detached in this window.`}
-            </p>
-          </div>
-        )}
+        <RecoverableRenderErrorBoundary
+          boundaryId="tab-popout.content"
+          surface="dashboard-popout"
+          title="Floating tab hit an error."
+          description="The floating tab could not finish rendering. Retry to remount it, or dock it back to the main window."
+        >
+          {target.kind === 'chat' && target.sessionId && runtimeTarget ? (
+            <NativeChatPaneLifetime key={`${target.executionHostId}:${target.sessionId}`} isVisible>
+              <NativeChatHostOutageOwner target={runtimeTarget}>
+                <NativeChatComposerEditorOwner>
+                  <ActivityPortalContainer visible>
+                    <Activity mode="visible">
+                      <NativeChatView
+                        mode="structured"
+                        tabId={target.tabId}
+                        sessionId={target.sessionId}
+                        agent={target.agent}
+                        isVisible
+                        isFocusedGroup
+                        target={runtimeTarget}
+                      />
+                    </Activity>
+                  </ActivityPortalContainer>
+                </NativeChatComposerEditorOwner>
+              </NativeChatHostOutageOwner>
+            </NativeChatPaneLifetime>
+          ) : (
+            <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-sm text-muted-foreground">
+              <p className="font-medium text-foreground">{target.title}</p>
+              <p>
+                {target.sessionId
+                  ? `Session ${target.sessionId} is detached in this window.`
+                  : `Tab ${target.tabId} is detached in this window.`}
+              </p>
+            </div>
+          )}
+        </RecoverableRenderErrorBoundary>
       </main>
     </div>
   )
@@ -180,8 +190,12 @@ if (rootElement) {
   getOrCreateRendererRoot(rootElement).render(
     <StrictMode>
       <I18nProvider>
-        <TabPopoutSettingsSync />
-        <TabPopoutShell />
+        <TooltipProvider>
+          <ConfirmationDialogProvider>
+            <TabPopoutSettingsSync />
+            <TabPopoutShell />
+          </ConfirmationDialogProvider>
+        </TooltipProvider>
       </I18nProvider>
     </StrictMode>
   )
