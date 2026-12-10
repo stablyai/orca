@@ -4,7 +4,10 @@ import type {
   RateLimitWindow
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { stripPoolDirectionSuffix } from '../../../../shared/agent-usage/display/grouped-usage-pool'
-import { selectAntigravitySummaryBuckets } from '../../../../shared/agent-usage/rate-limits/antigravity-usage-buckets'
+import {
+  isAntigravityPrimaryBucket,
+  selectAntigravitySummaryBuckets
+} from '../../../../shared/agent-usage/rate-limits/antigravity-usage-buckets'
 import { deriveMostConstrainedWindow } from '../../rate-limit-bucket-summary'
 
 /** Parse command.data from agy print envelopes (verified 1.2.11); response text rounds fractions and loses ids/disabled flags. */
@@ -23,6 +26,7 @@ export type AntigravityUsageReading = {
   weekly: RateLimitWindow | null
   buckets: AntigravityUsageBucket[]
   description: string | null
+  incompleteGeminiQuota?: true
 }
 
 export function projectAntigravityUsageLimits(
@@ -41,7 +45,8 @@ export function projectAntigravityUsageLimits(
       source: 'cli',
       attemptedSources: ['cli'],
       lastSuccessfulSource: 'cli',
-      credentialSource: 'antigravity-cli'
+      credentialSource: 'antigravity-cli',
+      ...(reading.incompleteGeminiQuota && { incompleteGeminiQuota: true })
     }
   }
 }
@@ -116,6 +121,7 @@ function parseBucket(
     group: groupName,
     ...(windowName ? { windowName } : {}),
     usedPercent,
+    ...(fraction >= 0 && fraction <= 1 ? { exhausted: fraction === 0 } : {}),
     // Preserve unknown-window quota as a named bucket; RateLimitWindow requires numeric duration.
     windowMinutes: windowMinutesFor(readString(raw.window)) ?? 0,
     resetsAt: parseResetsAt(raw.reset_time),
@@ -123,28 +129,43 @@ function parseBucket(
   }
 }
 
-function parseGroups(groups: unknown[]): AntigravityUsageBucket[] {
+function parseGroups(groups: unknown[]): {
+  buckets: AntigravityUsageBucket[]
+  incompleteGeminiQuota: boolean
+} {
   const parsed: AntigravityUsageBucket[] = []
+  let incompleteGeminiQuota = false
   for (const group of groups) {
     if (!isRecord(group)) {
       continue
     }
     const groupName = readString(group.name)
     const buckets = Array.isArray(group.buckets) ? group.buckets : []
-    if (!groupName) {
-      continue
+    const geminiGroup = isAntigravityPrimaryBucket({ group: groupName ?? undefined })
+    if (
+      geminiGroup &&
+      (!Array.isArray(group.buckets) || buckets.some((bucket) => !isRecord(bucket)))
+    ) {
+      incompleteGeminiQuota = true
     }
     const enabled = buckets.filter(
       (bucket): bucket is RawBucket => isRecord(bucket) && bucket.disabled !== true
     )
     for (const bucket of enabled) {
-      const result = parseBucket(bucket, groupName, enabled.length)
+      const result = groupName ? parseBucket(bucket, groupName, enabled.length) : null
       if (result) {
         parsed.push(result)
+      } else if (
+        isAntigravityPrimaryBucket({
+          id: readString(bucket.id) ?? undefined,
+          group: groupName ?? undefined
+        })
+      ) {
+        incompleteGeminiQuota = true
       }
     }
   }
-  return parsed
+  return { buckets: parsed, incompleteGeminiQuota }
 }
 
 /** Null means no valid usage reply, distinct from a successful empty quota payload. */
@@ -167,7 +188,7 @@ export function parseAntigravityUsageEnvelope(value: unknown): AntigravityUsageR
   if (!isRecord(data) || !Array.isArray(data.groups)) {
     return null
   }
-  const buckets = parseGroups(data.groups)
+  const { buckets, incompleteGeminiQuota } = parseGroups(data.groups)
   if (data.groups.length > 0 && buckets.length === 0) {
     return null
   }
@@ -178,7 +199,8 @@ export function parseAntigravityUsageEnvelope(value: unknown): AntigravityUsageR
     session: deriveMostConstrainedWindow(windowsOf(SESSION_WINDOW_MINUTES)),
     weekly: deriveMostConstrainedWindow(windowsOf(WEEKLY_WINDOW_MINUTES)),
     buckets,
-    description: readString(data.description)
+    description: readString(data.description),
+    ...(incompleteGeminiQuota && { incompleteGeminiQuota: true })
   }
 }
 

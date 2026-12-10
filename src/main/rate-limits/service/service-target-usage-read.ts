@@ -8,7 +8,6 @@ import {
   type NormalizedClaudeAccountSelectionTarget
 } from '../../claude-accounts/selection/runtime-selection'
 import type {
-  AntigravityTargetUsageRead,
   ClaudeRateLimitResetResult,
   ProviderRateLimits,
   RateLimitRuntimeTarget,
@@ -20,7 +19,8 @@ import {
   antigravityTargetUsageReadError,
   executeAntigravityTargetUsageRead,
   raceDeadline,
-  resolveNormalizedAntigravityTargetKey
+  resolveNormalizedAntigravityTargetKey,
+  type InternalAntigravityTargetUsageRead
 } from './antigravity-target-usage-read'
 import { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-system-default-usage'
 import { RateLimitServiceAccountRefresh } from './service-account-refresh'
@@ -246,7 +246,7 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
   async readAntigravityUsageForTarget(
     target: RateLimitRuntimeTarget,
     explicit = false
-  ): Promise<AntigravityTargetUsageRead> {
+  ): Promise<InternalAntigravityTargetUsageRead> {
     if (target.runtime === 'wsl' && process.platform !== 'win32') {
       return {
         reading: antigravityTargetUsageReadError(new Error('WSL is not available on this device.')),

@@ -25,13 +25,15 @@ import {
 export type AntigravityAccountUsageRecorder = {
   readSnapshot(
     target: RateLimitRuntimeTarget,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    includeUnsaved?: boolean
   ): Promise<AntigravityUsageSnapshot>
   finish(
     target: RateLimitRuntimeTarget,
     before: AntigravityUsageLoginToken,
     limits: ProviderRateLimits,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    includeUnsaved?: boolean
   ): Promise<AntigravityUsageRecordResult | null>
   seedCachedUsage(
     target: RateLimitRuntimeTarget,
@@ -96,12 +98,16 @@ export function createAntigravityAccountUsageRecorderForService(
 /** Prompt-free recorder backed by the target's encrypted Antigravity vault; skips I/O when no vault exists. */
 export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsageRecorder {
   return {
-    async readSnapshot(target, signal) {
+    async readSnapshot(target, signal, includeUnsaved) {
       if (signal?.aborted) {
         return { accounts: [], login: null }
       }
       const resolved = await resolveVaultTarget(target)
-      if (signal?.aborted || !resolved || !(await credentialFileExists(resolved.vaultPath))) {
+      if (
+        signal?.aborted ||
+        !resolved ||
+        (!includeUnsaved && !(await credentialFileExists(resolved.vaultPath)))
+      ) {
         return { accounts: [], login: null }
       }
       if (signal?.aborted) {
@@ -113,12 +119,16 @@ export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsage
         signal
       )
     },
-    async finish(target, before, limits, signal) {
+    async finish(target, before, limits, signal, includeUnsaved) {
       if (signal?.aborted) {
         return null
       }
       const resolved = await resolveVaultTarget(target)
-      if (signal?.aborted || !resolved || !(await credentialFileExists(resolved.vaultPath))) {
+      if (
+        signal?.aborted ||
+        !resolved ||
+        (!includeUnsaved && !(await credentialFileExists(resolved.vaultPath)))
+      ) {
         return { switched: false, account: null, accounts: [] }
       }
       if (signal?.aborted) {

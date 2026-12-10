@@ -93,6 +93,17 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
     repeatableFlags: ['on']
   },
   {
+    path: ['automations', 'quota-wait'],
+    summary:
+      'Wake this coordinator chat when another local Gemini bot recovers its five-hour quota',
+    usage:
+      'orca automations quota-wait --bot <target> --prompt <pending handoff> | --resume <wait-id> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'prompt', 'resume'],
+    notes: [
+      'Register from the owner’s original chat, before or during exhaustion. Orca checks the same Antigravity login and Gemini pool for up to 24 hours while running. A confirmed recovery wakes this chat with a command to hand off the saved work once. A retryable registration did not create a wait.'
+    ]
+  },
+  {
     path: ['automations', 'watch-pr'],
     summary: 'Wait on a pull request until its next step is due',
     usage:

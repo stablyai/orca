@@ -1,6 +1,5 @@
 import { localAccountRuntimeTargetKey } from '../../../shared/agent-accounts/local-account-runtime'
 import type {
-  AntigravityAccountUsage,
   AntigravityTargetUsageRead,
   ProviderRateLimits,
   RateLimitRuntimeTarget
@@ -11,6 +10,7 @@ import {
   UNRESOLVED_WSL_DEFAULT
 } from '../../wsl/discovery/wsl-default-distro'
 import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
+import { antigravityUsageLoginFingerprint } from '../../antigravity/native-account-usage-reading'
 import {
   fetchAntigravityReadingForTarget,
   stampAttributedAntigravityReading
@@ -20,12 +20,16 @@ import { toErrorMessage } from './service-types'
 // Covers WSL credential gate (8 s) + version probe (5 s) + agy /usage timeout (30 s).
 const ANTIGRAVITY_TARGET_USAGE_READ_TIMEOUT_MS = 45_000
 
-const EMPTY_READ: AntigravityTargetUsageRead = { reading: null, accounts: [] }
+export type InternalAntigravityTargetUsageRead = AntigravityTargetUsageRead & {
+  loginFingerprint?: string
+}
+
+const EMPTY_READ: InternalAntigravityTargetUsageRead = { reading: null, accounts: [] }
 
 type AntigravityTargetUsageFlight = {
   controller: AbortController
-  promise: Promise<AntigravityTargetUsageRead>
-  supersededBy: Promise<AntigravityTargetUsageRead> | null
+  promise: Promise<InternalAntigravityTargetUsageRead>
+  supersededBy: Promise<InternalAntigravityTargetUsageRead> | null
 }
 
 export type AntigravityTargetUsageExecutionContext = {
@@ -85,7 +89,7 @@ export async function resolveNormalizedAntigravityTargetKey(
 export async function executeAntigravityTargetUsageRead(
   ctx: AntigravityTargetUsageExecutionContext,
   flightSignal: AbortSignal
-): Promise<AntigravityTargetUsageRead> {
+): Promise<InternalAntigravityTargetUsageRead> {
   const timeoutSignal = AbortSignal.timeout(ANTIGRAVITY_TARGET_USAGE_READ_TIMEOUT_MS)
   const combinedSignal = AbortSignal.any([timeoutSignal, ctx.providerSignal, flightSignal])
   const isAborted = (): boolean => flightSignal.aborted || ctx.isStoppedOrDisabled()
@@ -121,9 +125,11 @@ export async function executeAntigravityTargetUsageRead(
     }
   }
 
+  const verifyHostLogin = ctx.target.runtime === 'host'
+  const loginOptions: [includeUnsaved?: boolean] = verifyHostLogin ? [true] : []
   const beforeSnapshot = ctx.recorder
     ? await raceDeadline(
-        ctx.recorder.readSnapshot(ctx.target, combinedSignal),
+        ctx.recorder.readSnapshot(ctx.target, combinedSignal, ...loginOptions),
         combinedSignal
       ).catch(() => null)
     : null
@@ -159,7 +165,13 @@ export async function executeAntigravityTargetUsageRead(
   try {
     finish =
       (await raceDeadline(
-        ctx.recorder.finish(ctx.target, beforeSnapshot.login, rawReading, combinedSignal),
+        ctx.recorder.finish(
+          ctx.target,
+          beforeSnapshot.login,
+          rawReading,
+          combinedSignal,
+          ...loginOptions
+        ),
         combinedSignal
       )) ?? null
   } catch (error) {
@@ -182,11 +194,16 @@ export async function executeAntigravityTargetUsageRead(
   if (finish.switched) {
     return { reading: null, accounts: finish.accounts, switched: true }
   }
+  const loginFingerprint =
+    verifyHostLogin && finish.account
+      ? antigravityUsageLoginFingerprint(beforeSnapshot.login)
+      : null
   return {
     reading: finish.account
       ? stampAttributedAntigravityReading(rawReading, ctx.target, finish.account)
       : rawReading,
-    accounts: finish.accounts
+    accounts: finish.accounts,
+    ...(loginFingerprint && { loginFingerprint })
   }
 }
 
@@ -252,15 +269,15 @@ export class AntigravityTargetUsageCoordinator {
   run(
     targetKey: string,
     explicit: boolean,
-    execute: (signal: AbortSignal) => Promise<AntigravityTargetUsageRead>
-  ): Promise<AntigravityTargetUsageRead> {
+    execute: (signal: AbortSignal) => Promise<InternalAntigravityTargetUsageRead>
+  ): Promise<InternalAntigravityTargetUsageRead> {
     const existing = this.inFlight.get(targetKey)
     if (existing && !explicit) {
       return existing.promise
     }
 
     const controller = new AbortController()
-    const deferred = Promise.withResolvers<AntigravityTargetUsageRead>()
+    const deferred = Promise.withResolvers<InternalAntigravityTargetUsageRead>()
     const flight: AntigravityTargetUsageFlight = {
       controller,
       promise: deferred.promise,
@@ -279,7 +296,7 @@ export class AntigravityTargetUsageCoordinator {
       }
     }
 
-    let raw: Promise<AntigravityTargetUsageRead>
+    let raw: Promise<InternalAntigravityTargetUsageRead>
     try {
       raw = execute(controller.signal)
     } catch (error) {
@@ -308,5 +325,3 @@ export class AntigravityTargetUsageCoordinator {
     }
   }
 }
-
-export type { AntigravityAccountUsage }

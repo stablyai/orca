@@ -62,6 +62,7 @@ export function resetAll(this: OrchestrationDb): void {
     DELETE FROM worker_presence;
     DELETE FROM dispatch_contexts;
     DELETE FROM tasks;
+    DELETE FROM bot_quota_waits;
     DELETE FROM messages;
     DELETE FROM message_dispatch_provenance;
     DELETE FROM run_coordinator_handles;

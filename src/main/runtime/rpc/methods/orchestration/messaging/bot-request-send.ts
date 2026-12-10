@@ -61,7 +61,13 @@ export async function sendToBot(
     holdNudge?: boolean
   } & Pick<
       SendBotRequestArgs,
-      'senderSnapshot' | 'pairedSender' | 'images' | 'onAdmitted' | 'chatPicked' | 'homeOnceClosed'
+      | 'senderSnapshot'
+      | 'pairedSender'
+      | 'images'
+      | 'beforeAdmission'
+      | 'onAdmitted'
+      | 'chatPicked'
+      | 'homeOnceClosed'
     >
 ): Promise<{ receipt: unknown; nudge: () => void } | null> {
   const { runtime } = context
@@ -206,8 +212,8 @@ async function admitBotRequestMail(
     }
   }
   const messageId = args.messageId ?? generateId('msg')
-  // Checked before a conversation is made for it; the store checks again as it stores.
-  const blocked = db.botRequestBlocked(key)
+  // Guarded sends classify duplicates inside their admission transaction.
+  const blocked = args.beforeAdmission ? null : db.botRequestBlocked(key)
   if (blocked) {
     return blockedReceipt(blocked).receipt
   }
@@ -260,9 +266,17 @@ async function admitBotRequestMail(
       senderPaneKey: args.senderPaneKey,
       answerSenderSnapshot: args.senderSnapshot
     }
-    const admission: BotRequestAdmission = reserved
-      ? { kind: 'sent', message: db.admitReservedBotRequest(mail, args.onAdmitted) }
-      : db.admitBotRequest({ ...request, message: mail, onAdmitted: args.onAdmitted })
+    const admitRequest = (): BotRequestAdmission =>
+      reserved
+        ? { kind: 'sent', message: db.admitReservedBotRequest(mail, args.onAdmitted) }
+        : db.admitBotRequest({ ...request, message: mail, onAdmitted: args.onAdmitted })
+    const { beforeAdmission } = args
+    const admission = beforeAdmission
+      ? db.commitMessageMutation((): BotRequestAdmission => {
+          const prior = beforeAdmission()
+          return prior ? { kind: 'duplicate', messageId: prior } : admitRequest()
+        })
+      : admitRequest()
     if (admission.kind !== 'sent') {
       return blockedReceipt(admission)
     }

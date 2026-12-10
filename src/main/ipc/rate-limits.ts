@@ -82,7 +82,12 @@ export function registerRateLimitHandlers(
   // Isolated from Claude/Codex so slow WSL agy probes never delay fast OAuth/account reads.
   ipc.handle(
     'rateLimits:readAntigravityUsageForTarget',
-    (_event, target: RateLimitRuntimeTarget, explicit?: boolean) =>
-      rateLimits.readAntigravityUsageForTarget(target, explicit === true)
+    async (_event, target: RateLimitRuntimeTarget, explicit?: boolean) => {
+      const { reading, accounts, switched } = await rateLimits.readAntigravityUsageForTarget(
+        target,
+        explicit === true
+      )
+      return { reading, accounts, ...(switched && { switched }) }
+    }
   )
 }

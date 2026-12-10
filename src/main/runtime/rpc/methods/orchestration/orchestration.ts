@@ -13,6 +13,7 @@ import { ORCHESTRATION_ASK_METHODS } from './messaging/ask-methods'
 import { ORCHESTRATION_GATE_METHODS } from './gates/gates'
 import { ORCHESTRATION_RESET_METHODS } from './runs/reset-methods'
 import { ORCHESTRATION_CALLER_METHODS } from './caller-show'
+import { BOT_QUOTA_WAIT_METHOD } from './bot-quota-wait'
 import type { OrchestrationMethodAccessDeclaration } from './access/orchestration-method-access'
 
 // Every orchestration method reads the authority restored at startup.
@@ -30,5 +31,6 @@ export const ORCHESTRATION_METHODS = requiringOrcadFeature('orchestration', [
   ...ORCHESTRATION_ASK_METHODS,
   ...ORCHESTRATION_GATE_METHODS,
   ...ORCHESTRATION_RESET_METHODS,
+  BOT_QUOTA_WAIT_METHOD,
   ...ORCHESTRATION_CALLER_METHODS
 ] satisfies readonly { readonly orchestrationAccess: OrchestrationMethodAccessDeclaration }[])

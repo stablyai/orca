@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type {
   AntigravityAccountUsage,
   ProviderRateLimits,
@@ -52,6 +53,23 @@ export type AntigravityUsageLoginToken = (
 export type AntigravityUsageSnapshot = {
   accounts: AntigravityAccountUsage[]
   login: AntigravityUsageLoginToken | null
+}
+
+export function antigravityUsageLoginFingerprint(
+  login: AntigravityUsageLoginToken,
+  authMethod = 'oauth-personal'
+): string | null {
+  // agy may drop the ID token during refresh while retaining the OAuth refresh token.
+  const key =
+    login.accountId ??
+    (login.kind === 'credential'
+      ? (login.credential.refreshToken ?? login.credential.identity?.subject)
+      : login.oauthGrant)
+  return key
+    ? createHash('sha256')
+        .update(JSON.stringify([authMethod, login.kind, login.accountId, key]))
+        .digest('hex')
+    : null
 }
 
 export type AntigravityUsageRecordResult = {

@@ -11,7 +11,11 @@ import {
 } from './automation-trigger-options'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
-import { getOptionalStringFlag, getRepeatedStringFlag } from '../arguments/flags'
+import {
+  getOptionalStringFlag,
+  getRepeatedStringFlag,
+  getRequiredStringFlag
+} from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import { getScheduleFlag } from './automation-handler-flags'
@@ -24,6 +28,23 @@ import { orcaCloudNeedsSignIn } from '../../shared/bots/host-orca-sign-in'
 type Flags = Map<string, string | boolean>
 
 export const AUTOMATION_EVENT_TRIGGER_HANDLERS: Record<string, CommandHandler> = {
+  'automations quota-wait': async ({ flags, client, json }) => {
+    const resume = flags.has('resume') ? getRequiredStringFlag(flags, 'resume') : undefined
+    if (resume && (flags.has('bot') || flags.has('prompt'))) {
+      throw new RuntimeClientError('invalid_argument', 'Use --resume on its own.')
+    }
+    const params = resume
+      ? { resume }
+      : { bot: getRequiredStringFlag(flags, 'bot'), prompt: getRequiredStringFlag(flags, 'prompt') }
+    const result = await client.call<{ id?: string; state: string; reason?: string }>(
+      'orchestration.botQuotaWait',
+      params,
+      { timeoutMs: 90_000 }
+    )
+    printResult(result, json, (value) =>
+      [value.state, value.id, value.reason].filter(Boolean).join(' ')
+    )
+  },
   // The same on every host, so it answers without one unless --bot asks which connectors a bot has.
   'automations trigger-options': async ({ flags, client, json }) => {
     const source = parseAutomationEventSource(getOptionalStringFlag(flags, 'source'))
