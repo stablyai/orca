@@ -1,3 +1,4 @@
+import { stripAnsiControlSequences } from '../../../shared/source-control/ai/generation/commit-message-agent-output'
 import { compactRecipeOptions } from '../../../shared/source-control/ai/generation/commit-message-generation-options'
 import {
   generationOptionTokens,
@@ -24,7 +25,7 @@ export function copilotUnavailableModelRetryPlan<T extends GenerationArgument>(
     !failure ||
     failure.exitCode === 0 ||
     failure.exitCode === null ||
-    /\S/.test(failure.stdout)
+    /\S/.test(stripAnsiControlSequences(failure.stdout))
   ) {
     return null
   }
@@ -42,7 +43,7 @@ export function copilotUnavailableModelRetryPlan<T extends GenerationArgument>(
     `^Error: Model "${escapeRegex(model)}" from --model flag is not available\\.?\\r?$`,
     'm'
   )
-  if (!rejection.test(failure.stderr)) {
+  if (!rejection.test(stripAnsiControlSequences(failure.stderr))) {
     return null
   }
   // The effort level belonged to the rejected model.
