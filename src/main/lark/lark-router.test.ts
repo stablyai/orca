@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { makeTestBot } from '../bots/bot.test-fixture'
 import type { LarkAppCredential } from './lark-credential-store'
-import { larkConversationExternalId, LarkRouter, type LarkRoutedMessage } from './lark-router'
+import {
+  DEFAULT_PAIRING_CODE_TTL_MS,
+  larkConversationExternalId,
+  LarkRouter,
+  type LarkRoutedMessage
+} from './lark-router'
 import { LarkStateStore } from './lark-state-store'
 
 const APP_A = 'cli_a1b2c3d4e5f60001'
@@ -223,7 +228,7 @@ describe('LarkRouter', () => {
     })
     expect(valid.paired).toEqual([{ appId: APP_A, ownerOpenId: 'ou_owner_ada' }])
 
-    // 5) Bare 6-digit code also pairs the owner.
+    // 5) Only the shown `pair <code>` command pairs: a bare code is an ordinary message.
     const bare = setup([makeApp({ appId: APP_A, ownerOpenId: undefined })])
     bare.router.setPairingCode(APP_A, '778899')
     await bare.router.handleMessage({
@@ -237,7 +242,24 @@ describe('LarkRouter', () => {
       senderType: 'user',
       mentions: []
     })
-    expect(bare.paired).toEqual([{ appId: APP_A, ownerOpenId: 'ou_owner_maya' }])
+    expect(bare.paired).toEqual([])
+    expect(bare.router.getActivePairingCode(APP_A)).toBe('778899')
+
+    // 6) Active pairing code stays valid up to DEFAULT_PAIRING_CODE_TTL_MS (1h) and expires past it.
+    let clock = 1_700_000_000_000
+    const expiring = new LarkRouter({
+      stateStore: new LarkStateStore(':memory:'),
+      getApp: () => makeApp({ appId: APP_A, ownerOpenId: undefined }),
+      getBot: () => makeTestBot({ id: 'bot-scout', name: 'Scout' }),
+      onAuthorizedMessage: async () => undefined,
+      sendUnauthorizedNotice: async () => undefined,
+      now: () => clock
+    })
+    expiring.setPairingCode(APP_A, '112233')
+    clock += DEFAULT_PAIRING_CODE_TTL_MS - 1_000
+    expect(expiring.getActivePairingCode(APP_A)).toBe('112233')
+    clock += 2_000
+    expect(expiring.getActivePairingCode(APP_A)).toBeUndefined()
   })
 
   it('rejects Stop card clicks whose externalId belongs to a different app', async () => {

@@ -48,10 +48,3 @@ export type LarkRouterDeps = {
   onStopRequested?: (appId: string, externalId: string) => Promise<boolean>
   now?: () => number
 }
-
-export type PendingPairing = {
-  code: string
-  expiresAt: number
-  totalAttempts: number
-  senderAttempts: Map<string, number>
-}

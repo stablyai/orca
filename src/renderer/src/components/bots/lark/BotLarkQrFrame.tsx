@@ -17,7 +17,7 @@ async function createQrMatrix(value: string): Promise<QrMatrix> {
   return { size, path: commands.join('') }
 }
 
-/** Crisp 136x136 QR code on a fixed white quiet zone; lazy-loads qrcode so startup pays zero cost. */
+/** Crisp 156x156 QR code on a fixed white quiet zone; lazy-loads qrcode so startup pays zero cost. */
 export function BotLarkQrFrame({
   value,
   label
@@ -46,11 +46,11 @@ export function BotLarkQrFrame({
   }, [value])
 
   return (
-    <div className="flex size-[136px] shrink-0 items-center justify-center rounded-lg border border-border bg-white p-2 text-black">
+    <div className="flex size-[156px] shrink-0 items-center justify-center rounded-[10px] border border-border bg-white p-2.5 text-black">
       {matrix ? (
         <svg
-          width="118"
-          height="118"
+          width="134"
+          height="134"
           viewBox={`0 0 ${matrix.size} ${matrix.size}`}
           fill="currentColor"
           shapeRendering="crispEdges"
