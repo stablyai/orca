@@ -3,7 +3,11 @@ import { z } from 'zod'
 import { botOfAddress } from '../../shared/bot-roster'
 import { BOTS_REPORTS_TO_RUNTIME_CAPABILITY } from '../../shared/bot-runtime-capabilities'
 import type { Bot } from '../../shared/bot-types'
-import { BOT_REPORTS_TO_CYCLE, BOT_REPORTS_TO_UNKNOWN } from '../../shared/bots/bot-reporting-line'
+import {
+  BOT_REPORTS_TO_CYCLE,
+  BOT_REPORTS_TO_UNKNOWN,
+  botReportingLine
+} from '../../shared/bots/bot-reporting-line'
 import type { BotUpdateParams, BotUpdateResult } from '../../shared/rpc-contract/bots-params'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -25,27 +29,43 @@ export function botReportsToTarget(bots: readonly Bot[], to: string): Bot | null
   return manager
 }
 
-// The host refuses a manager whose saved line loops or names a missing bot under the same two codes, so
-// each text covers both causes; clearing the manager's own line makes it a bot a save can file under.
-function refusal(code: string, bot: Bot, manager: Bot | null): string | null {
-  const name = JSON.stringify(bot.name)
+// The host refuses with one of two codes. Which saved line caused it is read from `bots`, the list this
+// command already fetched; that list may be older than the answer, so a cause is named only when the
+// list shows it.
+function refusal(code: string, bots: readonly Bot[], bot: Bot, manager: Bot | null): string | null {
   if (!manager || (code !== BOT_REPORTS_TO_UNKNOWN && code !== BOT_REPORTS_TO_CYCLE)) {
     return null
   }
+  const name = JSON.stringify(bot.name)
   const under = JSON.stringify(manager.name)
-  const clear = `clear its line first: orca bot set --bot ${under} --reports-to owner`
-  if (code === BOT_REPORTS_TO_UNKNOWN) {
-    return `${name} was not changed: ${under} is no longer on this host, or the saved line above it names a bot that is not. Run \`orca bot list\`; if ${under} is listed, ${clear}`
+  const unchanged = `${name} was not changed:`
+  if (manager.id === bot.id) {
+    return `${unchanged} a bot cannot report to itself. Use --reports-to owner to clear it.`
   }
-  return manager.id === bot.id
-    ? `${name} was not changed: a bot cannot report to itself. Use --reports-to owner to clear it.`
-    : `${name} was not changed: under ${under} it would be saved in a loop. ${under} reports to ${name}, directly or through another bot, or the saved line above ${under} loops. To file ${name} under it, ${clear}`
+  // The command names the bot by id, and only an id made of plain characters: a name can hold `$` or
+  // a backquote, which a shell would expand in a pasted command.
+  const clear = /^[\w-]+$/.test(manager.id)
+    ? `clear the line of ${under} first: orca bot set --bot ${manager.id} --reports-to owner`
+    : `clear the line of ${under} first, with --reports-to owner.`
+  const line = botReportingLine(bots, manager.id)
+  if (code === BOT_REPORTS_TO_CYCLE && line.above.includes(bot.id)) {
+    return `${unchanged} ${under} reports to ${name}, directly or through another bot, so filing ${name} under it would make a loop. To file ${name} there, ${clear}`
+  }
+  if (line.damage === code) {
+    const damage =
+      code === BOT_REPORTS_TO_CYCLE ? 'loops' : 'names a bot that is no longer on this host'
+    return `${unchanged} the saved line above ${under} ${damage}, so no bot can be filed under ${under}. To repair it, ${clear}`
+  }
+  return code === BOT_REPORTS_TO_CYCLE
+    ? `${unchanged} under ${under} it would be saved in a loop. Run \`orca bot list\` for the lines as they are now.`
+    : `${unchanged} ${under} is no longer on this host. Run \`orca bot list\`.`
 }
 
 /** `bots.update` on a host that stores reporting lines; an older host's strict update would refuse the field. */
 export function updateBotWithReportsTo(
   client: HandlerContext['client'],
   params: BotUpdateParams,
+  bots: readonly Bot[],
   bot: Bot,
   manager: Bot | null
 ) {
@@ -72,7 +92,7 @@ export function updateBotWithReportsTo(
     })
     .catch((error: unknown) => {
       if (error instanceof RuntimeClientError) {
-        const message = refusal(error.code, bot, manager)
+        const message = refusal(error.code, bots, bot, manager)
         if (message) {
           throw new RuntimeClientError(error.code, message)
         }

@@ -14,7 +14,7 @@ export type BotReportsToChange = { id: string; reportsTo: string | undefined }
 export type BotReportsToPlan =
   /** `reportsTo` is what the bot saves; `moved` are its own reports, filed under the same manager. */
   | { ok: true; reportsTo: string | undefined; moved: BotReportsToChange[] }
-  | { ok: false; code: typeof BOT_REPORTS_TO_CYCLE | typeof BOT_REPORTS_TO_UNKNOWN }
+  | { ok: false; code: BotReportsToRefusal }
 
 export type BotReportingNode<B> = { bot: B; reports: BotReportingNode<B>[] }
 
@@ -24,11 +24,13 @@ function byId<B extends ReportingBot>(bots: readonly B[]): Map<string, B> {
 
 type BotReportsToRefusal = typeof BOT_REPORTS_TO_CYCLE | typeof BOT_REPORTS_TO_UNKNOWN
 
-/** The saved bots above `botId`, nearest first, and what stops that line short of the owner, if anything. */
+/** The saved bots above one bot, nearest first, and what stops that line short of the owner, if anything. */
+export type BotReportingLine = { above: string[]; damage: BotReportsToRefusal | null }
+
 function lineFrom<B extends ReportingBot>(
   bots: ReadonlyMap<string, B>,
   botId: string
-): { above: string[]; damage: BotReportsToRefusal | null } {
+): BotReportingLine {
   const above: string[] = []
   const seen = new Set([botId])
   let next = bots.get(botId)?.reportsTo
@@ -50,9 +52,9 @@ function chainFrom<B extends ReportingBot>(bots: ReadonlyMap<string, B>, botId: 
   return lineFrom(bots, botId).above
 }
 
-/** The bots above `botId`, nearest first. Ends at an unknown id or a repeat, so it always returns. */
-export function botManagerChain(bots: readonly ReportingBot[], botId: string): string[] {
-  return chainFrom(byId(bots), botId)
+/** The line above `botId` as saved. Ends at an unknown id or a repeat, so it always returns. */
+export function botReportingLine(bots: readonly ReportingBot[], botId: string): BotReportingLine {
+  return lineFrom(byId(bots), botId)
 }
 
 function onCycle(bots: ReadonlyMap<string, ReportingBot>, botId: string): boolean {
