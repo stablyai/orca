@@ -99,6 +99,19 @@ it("answers a live Antigravity chat's saved level id as the family row and level
   expect(host.record.options).toEqual({ model: 'gemini-4-neon-high' })
 })
 
+it("answers a resting chat's saved model fallback, and a live child's own before it", async () => {
+  const host = antigravityHost({ model: 'gemini-4-neon-high' })
+  host.record.modelFallback = {
+    from: 'gemini-4-neon-high',
+    to: 'gpt-oss-120b-medium',
+    turnItemId: 'turn-1',
+    at: 1
+  }
+  expect((await host.read()).current.fallbackModel).toBe('gpt-oss-120b-medium')
+  host.live = { models: host.models, current: { fallbackModel: 'gemini-4-neon' } }
+  expect((await host.read()).current.fallbackModel).toBe('gemini-4-neon')
+})
+
 it('narrows live steering from declared capability and never widens it', async () => {
   const queueOnly = optionRefreshHost({
     provider: 'antigravity',

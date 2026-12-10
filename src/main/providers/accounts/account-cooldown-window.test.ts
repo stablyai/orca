@@ -45,12 +45,17 @@ it('a Fable wall leaves the login eligible for an Opus conversation, not a Fable
     ['a', 'b', 'c'],
     ['a', 'b', 'c'],
     async ({ homeOf, transcriptPath, settings }) => {
-      const pick = (model: string, cooldowns: Record<string, AccountCooldown>) =>
+      const pick = (
+        model: string,
+        cooldowns: Record<string, AccountCooldown>,
+        modelFallback = false
+      ) =>
         selectNextHostAccount({
           provider: 'claude',
           settings,
           observations: undefined,
           cooldowns,
+          modelFallback,
           launchEnv: {},
           activeAccount: { id: 'a', home: homeOf('a') },
           affectedChats: [
@@ -71,6 +76,12 @@ it('a Fable wall leaves the login eligible for an Opus conversation, not a Fable
       const sharedWall: AccountCooldown = { until: NOW + 5 * HOUR, at: NOW - 10 * MINUTE }
       await expect(pick(OPUS, { b: sharedWall })).resolves.toMatchObject({ id: 'c' })
       await expect(pick(OPUS, { b: NOW + 5 * HOUR })).resolves.toMatchObject({ id: 'c' })
+      // With no login left for Fable, the walled one still serves the chat's fallback model.
+      await expect(pick(FABLE, { b: fableWall, c: sharedWall }, true)).resolves.toEqual(
+        expect.objectContaining({ id: 'b', modelFallback: true })
+      )
+      await expect(pick(FABLE, { b: fableWall, c: sharedWall })).resolves.toBeUndefined()
+      await expect(pick(FABLE, { b: sharedWall, c: NOW + 5 * HOUR }, true)).resolves.toBeUndefined()
     }
   )
 })
@@ -103,6 +114,8 @@ it('a fresh reading with room taken after the cut ends the cooldown; a stale or 
     })
     // Fresh and after the cut, but the window is still spent: it holds.
     await expect(pick(fableWall, fableReading('b', 100, NOW - MINUTE))).resolves.toBeUndefined()
+    // Fresh and after the cut, but without the walled window: it holds.
+    await expect(pick(fableWall, sessionReading('b', 30, 2, NOW - MINUTE))).resolves.toBeUndefined()
     // Room, but read before the cut: it holds.
     await expect(pick(fableWall, fableReading('b', 40, NOW - 20 * MINUTE))).resolves.toBeUndefined()
     // Room, read after the cut, but stale by now: it holds.

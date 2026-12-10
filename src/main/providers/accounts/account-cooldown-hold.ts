@@ -8,7 +8,8 @@ import {
 } from '../../../shared/settings/account-cooldown-record'
 import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
 
-/** A reading taken after the cut, still fresh, that shows room in the walled windows. */
+/** A reading taken after the cut, still fresh, that shows room in the walled windows. One that
+ *  lacks the walled model window says nothing of it. */
 function freshRoomAfter(
   reading: ProviderRateLimits | null,
   at: number,
@@ -19,6 +20,7 @@ function freshRoomAfter(
     reading?.status === 'ok' &&
     reading.updatedAt > at &&
     now - reading.updatedAt <= STALE_THRESHOLD_MS &&
+    (!window || Boolean(reading[window])) &&
     subscriptionSpentUntil(reading, window, now) === undefined
   )
 }
@@ -42,6 +44,21 @@ export function accountCooldownHolds(
     return false
   }
   return !freshRoomAfter(reading, entry.at, entry.window, now)
+}
+
+/** What a login has no room for: every model (`'all'`, a cooldown on its shared windows), or at
+ *  most the chat's own (`'model'`, a wall on that model's window or a spent reading), where the
+ *  fallback model may still run on the login's shared room. */
+export function accountRoomSpent(
+  entry: AccountCooldown | undefined,
+  modelWindow: ModelUsageWindow | undefined,
+  reading: ProviderRateLimits | null,
+  now: number
+): 'all' | 'model' | undefined {
+  if (accountCooldownHolds(entry, modelWindow, reading, now)) {
+    return typeof entry === 'object' && entry.window ? 'model' : 'all'
+  }
+  return subscriptionSpentUntil(reading, modelWindow, now) !== undefined ? 'model' : undefined
 }
 
 /** The window a cut walled: the chats' own model window when the login's fresh reading shows that

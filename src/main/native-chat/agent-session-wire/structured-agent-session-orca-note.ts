@@ -9,7 +9,7 @@ import {
   automaticSwitchMovedToSentence,
   automaticSwitchNoteClientMessageId
 } from '../../../shared/agent-session/journal/automatic-switch-note'
-import { modelFallbackNotice } from '../../../shared/agent-session/options/model-fallback/chat-model-fallback-notice'
+import { modelFallbackNotice } from '../../providers/accounts/model-fallback-notice'
 import { automaticSwitchCutIdentity } from '../../providers/accounts/automatic-account-switch'
 import type {
   AutomaticAccountSwitchCut,

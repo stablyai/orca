@@ -34,7 +34,7 @@ import {
   type SwitchAccountCheckResult
 } from '../../rate-limits/service/service-types'
 import { claudeRecoveryLogin, hasCodexSubscription } from './next-account-sign-in'
-import { accountCooldownHolds, cutWindowFound, type WalledWindow } from './account-cooldown-hold'
+import { accountRoomSpent, cutWindowFound, type WalledWindow } from './account-cooldown-hold'
 import {
   pickAutomaticSwitchSkipReason,
   type AutomaticAccountSwitchSkipReason
@@ -235,13 +235,11 @@ export async function resolveNextHostAccount(input: {
     }
     const latest = latestAccountReading(observations, login.covered ? null : account.id)
     const reading = latest && now - latest.updatedAt <= STALE_THRESHOLD_MS ? latest : null
-    if (accountCooldownHolds(cooldowns?.[candidateKey], modelWindow, reading, now)) {
-      flags.coolingDown = true
-      continue
-    }
-    let modelSpent = subscriptionSpentUntil(reading, modelWindow, now) !== undefined
-    flags.coolingDown ||= modelSpent
-    if (modelSpent && !fallbackOnly(reading)) {
+    const cooldown = cooldowns?.[candidateKey]
+    // A wall on the model's own window leaves the login's shared room for the fallback model.
+    let spent = accountRoomSpent(cooldown, modelWindow, reading, now)
+    flags.coolingDown ||= !!spent
+    if (spent === 'all' || (spent && !fallbackOnly(reading))) {
       continue
     }
     // A sign-out holds until the account signs in again, however old; a `stale-token` 401 may be a
@@ -285,9 +283,9 @@ export async function resolveNextHostAccount(input: {
         continue
       }
       if (check.kind === 'ok') {
-        modelSpent = subscriptionSpentUntil(check.reading, modelWindow, now) !== undefined
-        flags.coolingDown ||= modelSpent
-        if (modelSpent && !fallbackOnly(check.reading)) {
+        spent = accountRoomSpent(cooldown, modelWindow, check.reading, now)
+        flags.coolingDown ||= !!spent
+        if (spent === 'all' || (spent && !fallbackOnly(check.reading))) {
           continue
         }
       }
@@ -296,7 +294,7 @@ export async function resolveNextHostAccount(input: {
       id: account.id,
       label: getManagedAccountDisplayName(names, provider, account.id) ?? account.email
     }
-    if (!modelSpent) {
+    if (!spent) {
       return { candidate, ...found, ...(rejected.length ? { rejected } : {}) }
     }
     fallback = { ...candidate, modelFallback: true }

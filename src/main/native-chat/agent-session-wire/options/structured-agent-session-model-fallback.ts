@@ -4,7 +4,7 @@ import {
   chatSendModel,
   modelUsageWindow
 } from '../../../../shared/agent-session/options/model-fallback/chat-model-fallback'
-import { modelReturnNotice } from '../../../../shared/agent-session/options/model-fallback/chat-model-fallback-notice'
+import { modelReturnNotice } from '../../../providers/accounts/model-fallback-notice'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../shared/agent-session/journal/agent-session-turn-notice'
 import { subscriptionSpentUntil } from '../../../../shared/agent-accounts/next-account-in-order'

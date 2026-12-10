@@ -117,6 +117,17 @@ it('changes only the requested launch choices and preserves them when an edit is
     expect(
       await set('--fallback-model', 'fixture/backup-model', '--no-fallback-model')
     ).toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
+    // An empty operand is refused, not read as an absent flag.
+    for (const other of [['--no-fallback-model'], ['--effort', 'low']]) {
+      expect(await set('--fallback-model', '', ...other)).toMatchObject({
+        ok: false,
+        error: { code: 'invalid_argument' }
+      })
+    }
+    expect(bot).toMatchObject({
+      launch: { options: { effort: 'high' } },
+      fallbackModel: 'fixture/backup-model'
+    })
     await set('--no-fallback-model')
     expect(bot.fallbackModel).toBeUndefined()
     updateRefused = true

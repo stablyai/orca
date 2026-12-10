@@ -1,5 +1,5 @@
 import type { Bot } from '../../shared/bot-types'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import { getPresentStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { applyBotAgentSetupEdit, getBotAgentSetupEdit } from '../automations/automation-bot-create'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
@@ -9,7 +9,7 @@ import { callBots, findBot } from './bot'
 export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
   'bot set': async ({ flags, client, json }) => {
     const selector = getRequiredStringFlag(flags, 'bot')
-    const fallbackModel = getOptionalStringFlag(flags, 'fallback-model')
+    const fallbackModel = getPresentStringFlag(flags, 'fallback-model')
     const clearFallback = flags.has('no-fallback-model')
     if (fallbackModel && clearFallback) {
       throw new RuntimeClientError(
