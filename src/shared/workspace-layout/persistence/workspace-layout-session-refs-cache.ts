@@ -37,6 +37,9 @@ type SessionRefsSlot = {
 
 /** LRU-ordered slots keyed by partition id (oldest first, newest last; bounded by MAX_CACHED_SESSION_SLOTS). */
 const cachedSlots = /* @__PURE__ */ new Map<string, SessionRefsSlot>()
+/** Partitions previously cached and evicted by LRU; re-reading them counts as a fallback scan, unlike cold first-time init. */
+const evictedSlotKeys = /* @__PURE__ */ new Set<string>()
+const MAX_TRACKED_EVICTED_SLOTS = MAX_CACHED_SESSION_SLOTS * 16
 
 function sameWorkspaceMaps(left: WorkspaceSessionState, right: WorkspaceSessionState): boolean {
   return (
@@ -108,11 +111,20 @@ const lazyKeys = (slot: SessionRefsSlot): (() => readonly string[]) => {
 
 function touchSlot(slotKey: string, slot: SessionRefsSlot): CachedSessionRefs {
   cachedSlots.delete(slotKey)
+  evictedSlotKeys.delete(slotKey)
   cachedSlots.set(slotKey, slot)
   if (cachedSlots.size > MAX_CACHED_SESSION_SLOTS) {
     const oldest = cachedSlots.keys().next().value
     if (oldest !== undefined) {
       cachedSlots.delete(oldest)
+      evictedSlotKeys.delete(oldest)
+      evictedSlotKeys.add(oldest)
+      if (evictedSlotKeys.size > MAX_TRACKED_EVICTED_SLOTS) {
+        const oldestEvicted = evictedSlotKeys.values().next().value
+        if (oldestEvicted !== undefined) {
+          evictedSlotKeys.delete(oldestEvicted)
+        }
+      }
     }
   }
   return { refs: slot.refs, keys: lazyKeys(slot) }
@@ -122,8 +134,10 @@ function touchSlot(slotKey: string, slot: SessionRefsSlot): CachedSessionRefs {
 export function invalidateCachedSessionRefs(partitionId?: WorkspaceSessionPartitionId): void {
   if (partitionId === undefined) {
     cachedSlots.clear()
+    evictedSlotKeys.clear()
   } else {
     cachedSlots.delete(partitionId)
+    evictedSlotKeys.delete(partitionId)
   }
   clearLatestDeltaSession()
 }
@@ -193,7 +207,9 @@ export function cachedSessionRefs(
     const local = buildFreshSessionRefs(session, keys, refsOf)
     return local ? { refs: local, keys: () => keys } : null
   }
-  recordLayoutFallback('session_refs_cache.full_scan')
+  if (existing !== null || evictedSlotKeys.has(slotKey)) {
+    recordLayoutFallback('session_refs_cache.full_scan')
+  }
   const prevSession = existing?.session ?? null
   const refs: SessionRefsIndex = existing ? existing.refs : new ReverseIndexedMap((value) => value)
   const membership = sameMaps && existing ? existing.membership : new Map<string, number>()

@@ -1,7 +1,6 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
-  normalizeExecutionHostId,
-  type ExecutionHostId
+  normalizeExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
@@ -18,6 +17,7 @@ import type { PairedServerRowsProducer } from '../sidebar-inputs/workspace-rows/
 import type { WorkspaceRowsProducer } from '../sidebar-inputs/workspace-rows/workspace-rows-producer'
 import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'
 import type * as WorkspaceLayouts from '../terminal/surface/workspace-layout-stream'
+import { resumeQuitAbortedRuntimeProjection } from '../terminal/surface/main-terminal-surfaces'
 import { RemoteServerLayoutManager } from '../workspace-layout/remote-server-layout-client'
 import { createRuntimeWindowOwnershipCatalog } from './runtime-window-ownership-catalog'
 import {
@@ -39,7 +39,12 @@ import type {
 export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClosedTabReopen {
   readonly windowOwnership = new WindowOwnershipService(
     {},
-    { onQuitAborted: () => this.restoreHeadlessGraphIfDetached() }
+    {
+      onQuitAborted: () =>
+        resumeQuitAbortedRuntimeProjection(this, this.getOwnershipLayoutStream(), () =>
+          this.restoreHeadlessGraphIfDetached()
+        )
+    }
   )
   readonly remoteServerLayouts = ORCA_LAYOUT_OWNER_IS_MAIN
     ? new RemoteServerLayoutManager((windowKey, ws) => this.windowOwnership.shareOf(windowKey, ws))
@@ -178,8 +183,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     }
     const hostId = normalizeExecutionHostId(worktree.hostId) ?? LOCAL_EXECUTION_HOST_ID
     const normalized = worktree.hostId === hostId ? worktree : { ...worktree, hostId }
-    const identity = workspaceIdentityOf(hostId, normalized.id)
-    this.pendingCreatedWorktrees.set(identity, normalized)
+    this.pendingCreatedWorktrees.set(workspaceIdentityOf(hostId, normalized.id), normalized)
     await this.windowOwnership.reconcileCreatedWorktree(
       hostId,
       normalized.id,
@@ -275,23 +279,19 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     const next = (this.layoutReadyWindowCounts.get(windowKey) ?? 0) - 1
     if (next <= 0) {
       this.layoutReadyWindowCounts.delete(windowKey)
-    } else {
-      this.layoutReadyWindowCounts.set(windowKey, next)
+      return
     }
+    this.layoutReadyWindowCounts.set(windowKey, next)
   }
 
-  protected override getSecondaryWindowActiveWorkspaces(): readonly {
-    readonly hostId: ExecutionHostId
-    readonly workspaceKey: string
-  }[] {
-    const result: { readonly hostId: ExecutionHostId; readonly workspaceKey: string }[] = []
-    for (const win of this.windowOwnership.listWindows().windows) {
-      if (win.windowKey === MAIN_WINDOW_KEY || !win.live || !win.view.activeWorkspace) {
-        continue
-      }
-      result.push(win.view.activeWorkspace)
-    }
-    return result
+  protected override getSecondaryWindowActiveWorkspaces() {
+    return this.windowOwnership
+      .listWindows()
+      .windows.flatMap((win) =>
+        win.windowKey !== MAIN_WINDOW_KEY && win.live && win.view.activeWorkspace
+          ? [win.view.activeWorkspace]
+          : []
+      )
   }
 
   getKnownWorktreeIdForPty(ptyId: string): string | null {

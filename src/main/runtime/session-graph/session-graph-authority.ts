@@ -106,10 +106,6 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
     this.releaseAgentSenderHistoryIfUnobserved()
   }
 
-  protected isFrozenForQuit(): boolean {
-    return false
-  }
-
   protected shouldRestoreHeadlessGraph(windowId: number): boolean {
     return (
       !(ORCA_LAYOUT_OWNER_IS_MAIN && this.isFrozenForQuit()) &&

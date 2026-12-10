@@ -3,6 +3,7 @@
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { MainSurfacePublisher } from './main-terminal-surface-publisher'
 import { mainPtysForPane } from './pty-pane-query'
 import type { MainTerminalSurfaces } from './terminal-surface-index'
@@ -35,6 +36,36 @@ export function startedMainTerminalSurfaces(runtime: SurfacesOwner): MainSurface
   }
   const state = byRuntime.get(runtime)
   return state?.started ? state : null
+}
+
+/** Re-arm one reconcile on the runtime's layout stream and surface publisher if quit was aborted. */
+export function resumeQuitAbortedRuntimeProjection(
+  runtime: SurfacesOwner,
+  stream: { resumeAfterQuitAborted(): void },
+  restoreHeadlessGraph: () => void
+): void {
+  stream.resumeAfterQuitAborted()
+  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+    byRuntime.get(runtime)?.resumeAfterQuitAborted()
+  }
+  restoreHeadlessGraph()
+}
+
+export function emptyMobileSessionTabsSnapshot(
+  worktree: string,
+  worktreeInstanceId: string | undefined,
+  publicationEpoch: string
+): RuntimeMobileSessionTabsSnapshot {
+  return {
+    worktree,
+    ...(worktreeInstanceId ? { worktreeInstanceId } : {}),
+    publicationEpoch,
+    snapshotVersion: 0,
+    activeGroupId: null,
+    activeTabId: null,
+    activeTabType: null,
+    tabs: []
+  }
 }
 
 /** Capture one main-surfaces snapshot for a batch of O(1) pane-to-PTY lookups; null before init. */

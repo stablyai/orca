@@ -72,4 +72,6 @@ export type MainTerminalSurfacesHost = {
   externalRowChanges?: (
     since: unknown
   ) => { cursor: unknown; dirty: ReadonlySet<string> | null } | undefined
+  /** True while app quit is underway; suppresses projection/row refreshes until quit aborts. */
+  isQuitting?: () => boolean
 }
