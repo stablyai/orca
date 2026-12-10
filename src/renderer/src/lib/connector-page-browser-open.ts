@@ -200,8 +200,10 @@ export async function openConnectorPageIn(
       if (bot.hostId === 'local') {
         return false
       }
-      // The host opener brings workspace tabs forward before requesting the remote page.
-      if (useAppStore.getState().activeView !== 'terminal') {
+      // The host opener brings workspace tabs forward before requesting the remote page. Settings floats over the
+      // terminal view, so an open Settings is also about to give way (and unmount the caller).
+      const { activeView, settingsWindowOpen } = useAppStore.getState()
+      if (activeView !== 'terminal' || settingsWindowOpen) {
         onBeforeWorkspaceReveal?.()
       }
       const opened = await openOnBotHost(bot, parsed.href, signal)

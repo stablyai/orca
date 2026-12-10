@@ -13,7 +13,15 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 export type HttpLinkBrowserPlacement = { targetGroupId: string } | { split: TabSplitTarget }
 
 export type HttpLinkBrowserTabState = Partial<
-  Pick<AppState, 'layoutByWorktree' | 'activeGroupIdByWorktree' | 'activeView' | 'setActiveView'>
+  Pick<
+    AppState,
+    | 'layoutByWorktree'
+    | 'activeGroupIdByWorktree'
+    | 'activeView'
+    | 'setActiveView'
+    | 'settingsWindowOpen'
+    | 'leaveSettingsWindow'
+  >
 > & {
   groupsByWorktree?: Record<string, readonly Pick<TabGroup, 'id' | 'activeTabId'>[]>
   unifiedTabsByWorktree?: Record<
@@ -90,12 +98,25 @@ export function prepareRemoteHttpLinkTab(
   return placement ?? {}
 }
 
-/** A link clicked in Agents View lands in the workspace's tab layout, so bring that layout on screen. */
+/**
+ * A link clicked in Agents View lands in the workspace's tab layout, so bring that layout on screen. Settings floats
+ * over that layout, so it leaves too (after its discard check): the workspace may already be the one behind it, and
+ * then nothing else here would move Settings out of the way.
+ */
 export function showWorkspaceTabs(
-  state: Pick<HttpLinkBrowserTabState, 'activeView' | 'setActiveView'>,
+  state: Pick<
+    HttpLinkBrowserTabState,
+    'activeView' | 'setActiveView' | 'settingsWindowOpen' | 'leaveSettingsWindow'
+  >,
   worktreeId: string
 ): void {
-  if (!isFloatingWorkspaceId(worktreeId) && state.activeView !== 'terminal') {
+  if (isFloatingWorkspaceId(worktreeId)) {
+    return
+  }
+  if (state.activeView !== 'terminal') {
     state.setActiveView?.('terminal')
+  }
+  if (state.settingsWindowOpen) {
+    state.leaveSettingsWindow?.()
   }
 }

@@ -100,7 +100,12 @@ const focusInPlace = (sessionId: string) =>
 
 const homeShown = { activeWorktreeId: HOME, activeView: 'terminal' as const }
 const otherShown = { activeWorktreeId: 'repo-2::/elsewhere', activeView: 'terminal' as const }
-const settingsShown = { activeWorktreeId: HOME, activeView: 'settings' as const }
+// Settings floats over the home's terminal view.
+const settingsShown = {
+  activeWorktreeId: HOME,
+  activeView: 'terminal' as const,
+  settingsWindowOpen: true
+}
 
 it.each([
   ['shows the home', 'before', homeShown],

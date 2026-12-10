@@ -1,5 +1,6 @@
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import { isSettingsNavigationTarget } from '../../../components/settings/navigation/settings-navigation-types'
+import { leaveSettingsThen } from '../../../components/settings/page/settings-leave-guard'
 import {
   readSettingsWindowMaximized,
   writeSettingsWindowMaximized
@@ -29,6 +30,12 @@ export function createUiSettingsActions(set: UISliceSet, get: UISliceGet): Parti
       }))
     },
     closeSettingsPage: () => set({ settingsWindowOpen: false }),
+    leaveSettingsWindow: () => {
+      void leaveSettingsThen(
+        () => get().settingsWindowOpen,
+        () => set({ settingsWindowOpen: false })
+      )
+    },
     settingsNavigationTarget: null,
     openSettingsTarget: (target) => {
       if (!isSettingsNavigationTarget(target)) {

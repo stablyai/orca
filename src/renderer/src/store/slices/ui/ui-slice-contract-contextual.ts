@@ -22,6 +22,8 @@ export type UISliceContextual = {
   setSettingsWindowMaximized: (maximized: boolean) => void
   openSettingsPage: () => void
   closeSettingsPage: () => void
+  /** Closes Settings once its discard check approves (nothing unsaved, or Discard); Cancel keeps it open. */
+  leaveSettingsWindow: () => void
   settingsNavigationTarget: SettingsNavigationTarget | null
   openSettingsTarget: (target: NonNullable<UISliceContextual['settingsNavigationTarget']>) => void
   clearSettingsTarget: () => void

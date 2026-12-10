@@ -145,7 +145,9 @@ function SettingsWindowFrame(): React.JSX.Element {
       data-paints-over-native-views=""
       className={cn(
         // no-drag: over the titlebar, the OS drag region would otherwise swallow the window's pointer events.
-        'fixed z-[46] flex flex-col overflow-hidden rounded-lg border border-floating-border bg-worktree-sidebar text-foreground [-webkit-app-region:no-drag]',
+        // Why z-[44]: below the floating workspace (45) and its toggle (46), where Settings' connectors open their
+        // pages while Settings stays open; above the workspace; below dialogs, sheets and menus (50+).
+        'fixed z-[44] flex flex-col overflow-hidden rounded-lg border border-floating-border bg-worktree-sidebar text-foreground [-webkit-app-region:no-drag]',
         'shadow-[0_4px_12px_rgba(0,0,0,0.16),0_24px_64px_rgba(0,0,0,0.32)] dark:shadow-[0_8px_20px_rgba(0,0,0,0.35),0_28px_72px_rgba(0,0,0,0.58)]'
       )}
       style={style}

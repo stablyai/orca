@@ -132,7 +132,8 @@ it('keeps a paired bot connector tab on the desktop profile inside its bot works
 
 it('keeps the invoking view in place when falling back to the floating browser', async () => {
   useAppStore.setState({
-    activeView: 'settings',
+    activeView: 'terminal',
+    settingsWindowOpen: true,
     settings: { ...getDefaultSettings('/home/fixture'), floatingTerminalEnabled: false }
   })
   const controller = new AbortController()
@@ -146,7 +147,8 @@ it('keeps the invoking view in place when falling back to the floating browser',
 
   expect(result).toBe(true)
   expect(useAppStore.getState()).toMatchObject({
-    activeView: 'settings',
+    activeView: 'terminal',
+    settingsWindowOpen: true,
     floatingWorkspacePanelOpen: true
   })
 })
@@ -154,7 +156,8 @@ it('keeps the invoking view in place when falling back to the floating browser',
 it('opens a local loopback page without replacing the view that owns setup', async () => {
   const url = 'http://127.0.0.1:34123/authorize'
   useAppStore.setState({
-    activeView: 'settings',
+    activeView: 'terminal',
+    settingsWindowOpen: true,
     settings: { ...getDefaultSettings('/home/fixture'), floatingTerminalEnabled: false }
   })
 
@@ -171,11 +174,44 @@ it('opens a local loopback page without replacing the view that owns setup', asy
   ).resolves.toBe(true)
 
   const state = useAppStore.getState()
-  expect(state.activeView).toBe('settings')
+  expect(state.activeView).toBe('terminal')
+  expect(state.settingsWindowOpen).toBe(true)
   expect(state.floatingWorkspacePanelOpen).toBe(true)
   const tab = state.browserTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID]?.[0]
   assert(tab)
   expect(state.browserPagesByWorkspace[tab.id]).toMatchObject([{ url }])
+})
+
+it('hands off before opening on a paired server from Settings floating over a terminal view', async () => {
+  const hostId = 'runtime:paired'
+  const bot = triageBot()
+  setBotHostListing({ hosts: [{ hostId, state: 'live' }], updateNeeded: [] })
+  publishBots([bot], undefined, hostId)
+  useAppStore.setState({
+    activeView: 'terminal',
+    settingsWindowOpen: true,
+    folderWorkspaces: [
+      makeFolderWorkspace({
+        id: bot.folderWorkspaceId,
+        folderPath: bot.folder,
+        executionHostId: hostId
+      })
+    ],
+    runtimeEnvironments: [environment('paired')],
+    runtimeStatusByEnvironmentId: screencastRuntimeStatus()
+  })
+  const onBeforeWorkspaceReveal = vi.fn()
+
+  await openConnectorPageIn(
+    'paired',
+    { id: bot.id, hostId },
+    'https://example.com/connect',
+    new AbortController().signal,
+    { onBeforeWorkspaceReveal }
+  )
+
+  // Revealing the bot's workspace closes Settings; without the hand-off its picker aborts the open on unmount.
+  expect(onBeforeWorkspaceReveal).toHaveBeenCalledOnce()
 })
 
 it('loads a listed bot workspace missing from the catalog before opening on its paired server', async () => {
