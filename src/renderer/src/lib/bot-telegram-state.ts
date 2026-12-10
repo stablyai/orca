@@ -60,7 +60,9 @@ function followHost(hostId: ExecutionHostId): () => void {
     // The host reports a poller's state change as a settings change; a host with Telegram off is skipped.
     stop: onBotsChanged(
       () => {
-        if (telegram.read(hostId).status === 'ready') {
+        // A failed read tries again too, so the card recovers once the host answers.
+        const { status } = telegram.read(hostId)
+        if (status === 'ready' || status === 'failed') {
           void telegram.refresh(hostId)
         }
       },

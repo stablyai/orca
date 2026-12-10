@@ -71,13 +71,15 @@ export function BotTelegramSetupDialog({
     }
   }, [calls])
 
+  // Spent once a pairing replaced it: a later pairing here (Not you?) is a new link.
+  const replaceRef = useRef(replaceTelegramBotId)
   const startNewPairing = useCallback(async () => {
     cancelActive()
     const seq = startSeq.current
     dispatch({ type: 'reset' })
     const res = await calls.startPairing({
       botId: bot.id,
-      ...(replaceTelegramBotId ? { replaceTelegramBotId } : {})
+      ...(replaceRef.current ? { replaceTelegramBotId: replaceRef.current } : {})
     })
     if (seq !== startSeq.current) {
       // Closed or restarted while starting: this pairing is nobody's, so cancel it.
@@ -91,7 +93,7 @@ export function BotTelegramSetupDialog({
     pairingIdRef.current = res.value.pairingId
     setNow(Date.now())
     dispatch({ type: 'pairing_started', pairing: res.value })
-  }, [bot.id, calls, cancelActive, replaceTelegramBotId])
+  }, [bot.id, calls, cancelActive])
 
   const shouldAutoStart = initialStep.kind === 'qr' && !initialStep.pairing && !initialStep.expired
   useEffect(() => {
@@ -157,6 +159,7 @@ export function BotTelegramSetupDialog({
         } else if (res.value.status === 'connected') {
           pairingIdRef.current = null
           void refreshBotTelegram(bot.hostId)
+          replaceRef.current = undefined
           dispatch({ type: 'connected', bot: res.value.bot })
         } else {
           dispatch({ type: 'error', error: res.value.error })
@@ -187,6 +190,7 @@ export function BotTelegramSetupDialog({
       } else if (res.value.status === 'connected') {
         pairingIdRef.current = null
         void refreshBotTelegram(bot.hostId)
+        replaceRef.current = undefined
         dispatch({ type: 'connected', bot: res.value.bot })
       } else if (res.value.status === 'auth_error') {
         dispatch({ type: 'error', error: res.value.error })

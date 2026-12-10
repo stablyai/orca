@@ -17,7 +17,7 @@ import { TelegramApiError } from './telegram-api-types'
 import { TelegramBotApiClient } from './telegram-bot-api'
 import type { TelegramHostService } from './telegram-host-service'
 import {
-  saveTelegramLink,
+  commitTelegramLink,
   telegramPairingRefusal,
   telegramUnlinkEdit
 } from './telegram-link-record'
@@ -201,14 +201,10 @@ export async function finishTelegramConnect(p: {
   }
   const replace =
     p.input.replaceTelegramBotId !== telegramBotId ? p.input.replaceTelegramBotId : undefined
-  if (!(await saveTelegramLink(p.updateBot, cred, replace))) {
-    return { status: 'auth_error', error: BOT_TELEGRAM_LINK_LIMIT }
-  }
-  const status = await p.host.attachBot(cred)
-  if (replace) {
-    await p.host.detachBot(replace)
-  }
-  return { status: 'connected', bot: status }
+  const status = await commitTelegramLink(p.host, p.updateBot, cred, replace)
+  return status
+    ? { status: 'connected', bot: status }
+    : { status: 'auth_error', error: BOT_TELEGRAM_LINK_LIMIT }
 }
 
 const isFatalTokenError = (err: string): boolean =>

@@ -650,7 +650,7 @@ describe('Telegram connector offline E2E', () => {
       ]
     })
 
-    async function startReconnect() {
+    async function startReconnect(save: typeof updateBot = updateBot) {
       const pairingClient = createTelegramPairingClient({
         cloud: () => makeFakeCloud(fake.baseUrl)
       })
@@ -662,7 +662,7 @@ describe('Telegram connector offline E2E', () => {
         pollTelegramPairing({
           pairingClient,
           host,
-          updateBot,
+          updateBot: save,
           pairingId: started.value.pairingId,
           apiBaseUrl: fake.baseUrl,
           now: FIXED_NOW_MS
@@ -709,6 +709,61 @@ describe('Telegram connector offline E2E', () => {
       // A grant with no link id applies to no Telegram bot.
       expect(await canAsk(OTHER, 6003)).toBe(false)
       expect(host.getCredential(OLD)).toBeNull()
+    })
+
+    function handOver(pairingId: string, register: boolean) {
+      const username = fake.getPairing(pairingId)!.suggestedUsername
+      if (register) {
+        fake.registerBot(NEW_TOKEN, {
+          id: Number(NEW),
+          is_bot: true,
+          first_name: 'Scout',
+          username,
+          can_join_groups: true,
+          can_read_all_group_messages: true,
+          supports_inline_queries: false
+        })
+      }
+      fake.completePairing(pairingId, {
+        token: NEW_TOKEN,
+        botUsername: username,
+        ownerUserId: '5001',
+        ownerName: 'Maya Lin'
+      })
+    }
+
+    it('leaves the old link and its people as they were when Telegram rejects the new token', async () => {
+      const before = structuredClone(scout())
+      const { pairingId, poll } = await startReconnect()
+      handOver(pairingId, false)
+      expect(await poll()).toEqual({ status: 'error', error: 'unauthorized' })
+      expect(scout()).toEqual(before)
+      expect(host.getCredential(NEW)).toBeNull()
+      expect(await canAsk(OLD, 6001)).toBe(true)
+    })
+
+    it('takes the new credential back when the record cannot be saved, so no link is half made', async () => {
+      const before = structuredClone(scout())
+      const failingSave = async () => {
+        throw new Error('disk full')
+      }
+      const { pairingId, poll } = await startReconnect(failingSave)
+      handOver(pairingId, true)
+      await expect(poll()).rejects.toThrow('disk full')
+      expect(scout()).toEqual(before)
+      expect(host.getCredential(NEW)).toBeNull()
+      expect(await host.credentialStore.listBots()).toEqual([])
+      expect(await canAsk(OLD, 6001)).toBe(true)
+    })
+
+    it('leaves the record as it was when the new credential cannot be saved', async () => {
+      const before = structuredClone(scout())
+      vi.spyOn(host.credentialStore, 'saveBot').mockRejectedValueOnce(new Error('disk full'))
+      const { pairingId, poll } = await startReconnect()
+      handOver(pairingId, true)
+      await expect(poll()).rejects.toThrow('disk full')
+      expect(scout()).toEqual(before)
+      expect(await canAsk(OLD, 6001)).toBe(true)
     })
 
     it('leaves the old link and its people as they were when the pairing is cancelled', async () => {

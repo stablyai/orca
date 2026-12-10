@@ -7,8 +7,12 @@ import {
   type BotMember,
   type BotTelegramLink
 } from '../../shared/bot-types'
-import { BOT_TELEGRAM_LINK_LIMIT } from '../../shared/connector-bot-telegram-contract'
+import {
+  BOT_TELEGRAM_LINK_LIMIT,
+  type ConnectorTelegramBotStatus
+} from '../../shared/connector-bot-telegram-contract'
 import type { TelegramBotCredential } from './telegram-credential-store'
+import type { TelegramHostService } from './telegram-host-service'
 import type { UpdateBotFn } from './telegram-setup-service'
 
 /** The links the bot keeps once `telegramBotId` joins and `replace` leaves; null past the cap. */
@@ -69,7 +73,7 @@ export function telegramLinkEdit(
 
 /** One write of the saved record, so the old link keeps its people until the new one pairs and no
  *  edit made meanwhile is overwritten; false when the record has no room. */
-export async function saveTelegramLink(
+async function saveTelegramLink(
   updateBot: UpdateBotFn,
   cred: TelegramBotCredential,
   replace: string | undefined
@@ -101,4 +105,32 @@ export function telegramUnlinkEdit(saved: Bot, telegramBotId: string): Partial<B
         !(botMemberSource(m) === 'telegram' && (!m.workspaceId || m.workspaceId === telegramBotId))
     )
   }
+}
+
+/** The credential first, then the record. A record write that fails or has no room takes back a
+ *  credential this pairing added, so neither is ever left without the other; then a replaced link's
+ *  own credential goes. Null when the record had no room. */
+export async function commitTelegramLink(
+  host: Pick<TelegramHostService, 'attachBot' | 'detachBot' | 'getCredential'>,
+  updateBot: UpdateBotFn,
+  cred: TelegramBotCredential,
+  replace: string | undefined
+): Promise<ConnectorTelegramBotStatus | null> {
+  const added = !host.getCredential(cred.telegramBotId)
+  const status = await host.attachBot(cred)
+  let saved = false
+  try {
+    saved = await saveTelegramLink(updateBot, cred, replace)
+  } finally {
+    if (!saved && added) {
+      await host.detachBot(cred.telegramBotId).catch(() => undefined)
+    }
+  }
+  if (!saved) {
+    return null
+  }
+  if (replace) {
+    await host.detachBot(replace)
+  }
+  return status
 }
