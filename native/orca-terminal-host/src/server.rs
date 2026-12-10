@@ -148,7 +148,11 @@ pub struct ExitedSessionSummary {
 }
 
 enum BufferedFrame {
-    Data { fg_pgid: i32, bytes: Vec<u8> },
+    Data {
+        seq: u64,
+        fg_pgid: i32,
+        bytes: Vec<u8>,
+    },
     Event(HostEvent),
 }
 
@@ -157,6 +161,7 @@ struct SessionReconnectBuffer {
     frames: VecDeque<BufferedFrame>,
     data_bytes: usize,
     dropped_bytes: u64,
+    next_data_seq: u64,
 }
 
 impl SessionReconnectBuffer {
@@ -174,7 +179,10 @@ impl SessionReconnectBuffer {
             self.frames
                 .retain(|f| matches!(f, BufferedFrame::Event(_)));
             self.data_bytes = bytes.len() - keep_from;
+            let seq = self.next_data_seq;
+            self.next_data_seq = self.next_data_seq.saturating_add(1);
             self.frames.push_back(BufferedFrame::Data {
+                seq,
                 fg_pgid,
                 bytes: bytes[keep_from..].to_vec(),
             });
@@ -194,7 +202,10 @@ impl SessionReconnectBuffer {
             }
         }
         self.data_bytes += bytes.len();
+        let seq = self.next_data_seq;
+        self.next_data_seq = self.next_data_seq.saturating_add(1);
         self.frames.push_back(BufferedFrame::Data {
+            seq,
             fg_pgid,
             bytes: bytes.to_vec(),
         });
@@ -494,7 +505,7 @@ impl OutboundHub {
                 }
                 while let Some(frame) = buf.frames.pop_front() {
                     let res = match &frame {
-                        BufferedFrame::Data { fg_pgid, bytes } => {
+                        BufferedFrame::Data { fg_pgid, bytes, .. } => {
                             wire::write_data_frame(&mut ctrl.writer, pty_id, *fg_pgid, bytes)
                         }
                         BufferedFrame::Event(event) => {
@@ -571,7 +582,7 @@ impl OutboundHub {
             );
             return;
         };
-        let (snapshot, truncated, data_frames_to_clear) = {
+        let (snapshot, truncated, data_seq_watermark, dropped_at_snapshot) = {
             let guard = state.lock().unwrap_or_else(|e| e.into_inner());
             if !guard
                 .active
@@ -584,17 +595,12 @@ impl OutboundHub {
                 Some(buf) => (buf.snapshot(), buf.truncated),
                 None => (Vec::new(), false),
             };
-            let data_frames_to_clear = guard
+            let (watermark, dropped) = guard
                 .pending
                 .get(&pty_id)
-                .map(|b| {
-                    b.frames
-                        .iter()
-                        .filter(|f| matches!(f, BufferedFrame::Data { .. }))
-                        .count()
-                })
-                .unwrap_or(0);
-            (bytes, truncated, data_frames_to_clear)
+                .map(|b| (b.next_data_seq, b.dropped_bytes))
+                .unwrap_or((0, 0));
+            (bytes, truncated, watermark, dropped)
         };
         let payload = serde_json::json!({
             "ptyId": pty_id,
@@ -614,18 +620,18 @@ impl OutboundHub {
             }
             return;
         }
-        if data_frames_to_clear > 0 {
+        if data_seq_watermark > 0 {
             if let Some(pending_buf) = guard.pending.get_mut(&pty_id) {
-                let mut to_drop = data_frames_to_clear;
                 pending_buf.frames.retain(|f| match f {
-                    BufferedFrame::Data { bytes, .. } if to_drop > 0 => {
-                        to_drop -= 1;
+                    BufferedFrame::Data { seq, bytes, .. } if *seq < data_seq_watermark => {
                         pending_buf.data_bytes = pending_buf.data_bytes.saturating_sub(bytes.len());
                         false
                     }
                     _ => true,
                 });
-                pending_buf.dropped_bytes = 0;
+                pending_buf.dropped_bytes = pending_buf
+                    .dropped_bytes
+                    .saturating_sub(dropped_at_snapshot);
                 if pending_buf.frames.is_empty() {
                     guard.pending.remove(&pty_id);
                 }
