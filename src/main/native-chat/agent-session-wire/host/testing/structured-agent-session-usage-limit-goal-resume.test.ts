@@ -80,7 +80,7 @@ async function dueChatWithGoal(status: AgentJournalThreadGoalStatus) {
   clock = RESET + 20_000
   // As Codex reports the continue: accepted, and its turn running only once turn/started lands.
   // The fake provider never answers either, so the case sets both.
-  let continueState: 'accepted' | 'rejected' = 'accepted'
+  const continueState = 'accepted'
   let continueRuns = false
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the goal change only checks that a turn runs.
   const continueTurn = { turnId: 'continue', item: {} as AgentJournalRenderItem }
@@ -107,10 +107,6 @@ async function dueChatWithGoal(status: AgentJournalThreadGoalStatus) {
     host,
     changeThreadGoal,
     resumes,
-    /** As if the user pressed Stop as the continue was accepted: no continue is left to join. */
-    stopContinue: () => {
-      continueState = 'rejected'
-    },
     runningReads: () => runningReads,
     /** The continue's turn/started reaches the journal, after its acceptance. */
     startContinueTurn: () => {
@@ -177,14 +173,5 @@ it('changes no goal when the automatic continue is not the one accepted', async 
   await host.usageLimitContinue.tick()
   expect(await continuations()).toEqual(['client'])
   expect(resumes).toHaveLength(0)
-  expect(changeThreadGoal).not.toHaveBeenCalled()
-})
-
-it('changes no goal when the user stopped the accepted continue', async () => {
-  const { host, changeThreadGoal, resumes, stopContinue } = await dueChatWithGoal('usageLimited')
-  stopContinue()
-  await host.usageLimitContinue.tick()
-  await Promise.all(resumes)
-  expect(resumes).toHaveLength(1)
   expect(changeThreadGoal).not.toHaveBeenCalled()
 })

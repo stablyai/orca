@@ -82,21 +82,21 @@ export async function changeCodexThreadGoal(
   signal?: AbortSignal
 ): ReturnType<CodexThreadGoalChange> {
   let cleared = false
-  try {
-    if (change.kind === 'status' && change.onlyFrom) {
-      // Short and abortable: the read holds the chat's operation lane, which Stop waits behind.
-      const read = await waitForPromiseWithSignal(
-        session.connection.request(
-          'thread/goal/get',
-          { threadId: session.threadId },
-          { timeoutMs: Math.min(timeoutMs ?? GOAL_READ_TIMEOUT_MS, GOAL_READ_TIMEOUT_MS) }
-        ),
-        signal
-      )
-      if (readRecord(readRecord(read).goal).status !== change.onlyFrom) {
-        return { ok: false, rejected: `The goal is no longer ${change.onlyFrom}.` }
-      }
+  if (change.kind === 'status' && change.onlyFrom) {
+    // Short and abortable: the read holds the chat's operation lane, which Stop waits behind.
+    const read = await waitForPromiseWithSignal(
+      session.connection.request(
+        'thread/goal/get',
+        { threadId: session.threadId },
+        { timeoutMs: Math.min(timeoutMs ?? GOAL_READ_TIMEOUT_MS, GOAL_READ_TIMEOUT_MS) }
+      ),
+      signal
+    )
+    if (readRecord(readRecord(read).goal).status !== change.onlyFrom) {
+      return { ok: false, rejected: `The goal is no longer ${change.onlyFrom}.` }
     }
+  }
+  try {
     for (const request of codexThreadGoalRequests(session.threadId, change, replacesGoal)) {
       throwIfSignalAborted(signal)
       const response = await session.connection.request(request.method, request.params, {
