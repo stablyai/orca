@@ -8,13 +8,9 @@ import {
   ProviderAccountOrderUpdateSchema
 } from './provider-account-order-schema'
 import { PausedAccountsSchema } from './paused-accounts'
-import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/native-chat-idle-stop'
-import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../orchestration/workers/nested-worker-depth'
-import {
-  DEFAULT_TERMINAL_THEME_DARK,
-  DEFAULT_TERMINAL_THEME_LIGHT,
-  TERMINAL_THEME_NAME_MAX_LENGTH
-} from '../terminal-themes/terminal-theme-defaults'
+import { AntigravityAutoCompactOverrideSchema } from '../native-chat/settings/antigravity-auto-compact-override'
+import { TERMINAL_THEME_NAME_MAX_LENGTH } from '../terminal-themes/terminal-theme-defaults'
+import { HOST_OWNED_SETTING_FALLBACKS } from './host-owned-settings-fallbacks'
 
 /** Where a setting is saved: on the host the Settings picker names, or on the computer showing Settings. */
 export type SettingScope = 'host' | 'this-computer'
@@ -162,6 +158,7 @@ const HostOwnedSettingsSchema = z.object({
   nativeChatAutoContinueAfterUsageLimit: z.boolean(),
   nativeChatIdleStopMinutes: z.number().min(0),
   nativeChatIdleCompaction: z.boolean(),
+  antigravityAutoCompactOverride: AntigravityAutoCompactOverrideSchema,
   nativeChatInheritShellEnvironment: z.boolean(),
   // Names are filtered when a chat starts (normalizeNativeChatShellEnvironmentVariables).
   nativeChatShellEnvironmentVariables: z.array(z.string()),
@@ -185,40 +182,6 @@ const HostOwnedSettingsSchema = z.object({
 
 export type HostOwnedSettings = z.output<typeof HostOwnedSettingsSchema>
 export type HostOwnedSettingKey = keyof HostOwnedSettings
-
-/** What the host acts on when its profile has no value. */
-const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
-  branchPrefix: 'git-username',
-  branchPrefixCustom: '',
-  nestWorkspaces: true,
-  refreshLocalBaseRefOnWorktreeCreate: false,
-  localBaseRefSuggestionDismissed: false,
-  codexShareHistoryAcrossAccounts: true,
-  providerAccountOrder: {},
-  automaticAccountSwitching: false,
-  pausedAccounts: {},
-  deleteChatHistoryWithWorkspace: false,
-  deleteOrcaChatsWithWorkspace: false,
-  deleteAgentTranscriptsWithWorkspace: false,
-  nativeChatAutoName: true,
-  nativeChatAutoContinueAfterUsageLimit: true,
-  nativeChatIdleStopMinutes: DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES,
-  nativeChatIdleCompaction: true,
-  nativeChatInheritShellEnvironment: true,
-  nativeChatShellEnvironmentVariables: [],
-  agentDefaultSurface: 'terminal',
-  terminalThemeDark: DEFAULT_TERMINAL_THEME_DARK,
-  terminalThemeLight: DEFAULT_TERMINAL_THEME_LIGHT,
-  terminalUseSeparateLightTheme: true,
-  antigravityGoogleSignIn: 'auto',
-  antigravityServerAutoUpdateEnabled: true,
-  artifactSharingEnabled: false,
-  agentSkillSharingEnabled: false,
-  nestedWorkerMaxDepth: NESTED_WORKER_MAX_DEPTH_DEFAULT,
-  orchestrationWorkerAutoReleaseEnabled: true,
-  orchestrationCoordinatorApprovalsEnabled: false,
-  giteaApiBaseUrl: null
-}
 
 export const HOST_OWNED_SETTING_KEYS = HostOwnedSettingsSchema.keyof().options
 

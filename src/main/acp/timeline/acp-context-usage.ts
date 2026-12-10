@@ -19,6 +19,11 @@ export class AcpContextTimeline {
   private responded = false
   private reportsUsed = false
 
+  constructor(
+    private readonly dialect?: AcpDialect,
+    private readonly launchEnv?: Readonly<Record<string, string>>
+  ) {}
+
   beginLoad(hasPrompt = false): void {
     if (hasPrompt || this.loading) {
       throw new Error('ACP load overlaps a prompt or load')
@@ -120,15 +125,30 @@ export class AcpContextTimeline {
     return [{ type: 'context.usage', usage: merged, join }]
   }
 
+  usageUpdate(
+    update: UsageUpdate,
+    at: number,
+    dialect: AcpDialect,
+    join: ProviderTimelineJoin
+  ): ProviderTimelineEvent[] {
+    return this.update(
+      acpWindowUsage(update, at, dialect.usageAutoCompactAtTokens?.(update, this.launchEnv)),
+      join
+    )
+  }
+
   /** Retain only context-window information from replayed history. */
   history(
     update: SessionUpdate | undefined,
     usage: AgentSessionContextUsage | undefined,
     at: number,
-    join: ProviderTimelineJoin
+    join: ProviderTimelineJoin,
+    dialect: AcpDialect | undefined = this.dialect
   ): ProviderTimelineEvent[] {
     const windowUpdate =
-      update?.sessionUpdate === 'usage_update' ? acpWindowUsage(update, at) : undefined
+      update?.sessionUpdate === 'usage_update'
+        ? acpWindowUsage(update, at, dialect?.usageAutoCompactAtTokens?.(update, this.launchEnv))
+        : undefined
     const next = usage && windowUpdate ? { ...usage, ...windowUpdate } : (windowUpdate ?? usage)
     if (!next) {
       return []
@@ -161,17 +181,26 @@ export class AcpContextTimeline {
   }
 }
 
-export function acpWindowUsage(update: UsageUpdate, at: number): AgentSessionContextUsage {
+export function acpWindowUsage(
+  update: UsageUpdate,
+  at: number,
+  autoCompactAtTokens?: number
+): AgentSessionContextUsage {
   return {
     window: { tokens: update.size, capturedAt: at },
-    used: acpUsedEstimate(update.used, at)
+    used: acpUsedEstimate(update.used, at, autoCompactAtTokens)
   }
 }
 
-export function acpUsedEstimate(tokens: number, at: number): AgentSessionContextUsed {
+export function acpUsedEstimate(
+  tokens: number,
+  at: number,
+  autoCompactAtTokens?: number
+): AgentSessionContextUsed {
   return {
     kind: 'estimate',
     capturedAt: at,
+    ...(autoCompactAtTokens !== undefined ? { autoCompactAtTokens } : {}),
     usage: {
       inputTokens: tokens,
       cacheReadInputTokens: 0,

@@ -1,5 +1,5 @@
 import {
-  antigravityChatAuthEnvironment,
+  antigravityLaunchEnv,
   launchAntigravityChatAuth
 } from '../../antigravity/antigravity-chat-auth-environment'
 import { resolveAcpVersionedSpec } from './acp-launch-version'
@@ -154,15 +154,15 @@ async function readAcpLaunchInvocation(
   const spec = baseSpec.dialectForAuth
     ? { ...baseSpec, dialect: baseSpec.dialectForAuth(auth) }
     : baseSpec
-  const scrubbed = spec.scrubEnvironment?.(env, deps.inheritedEnv ?? process.env, auth) ?? []
-  const authEnv = auth ? await antigravityChatAuthEnvironment(auth, env) : undefined
+  const scrubbed = [...(spec.scrubEnvironment?.(env, deps.inheritedEnv ?? process.env, auth) ?? [])]
+  const agyEnv = await antigravityLaunchEnv(baseSpec, auth, commandSettings, env, scrubbed, deps)
   if (auth) {
     assertStructuredAgentResolutionCurrent(deps.operation)
   }
   const resolved = overlayLaunchEnvironment(
     { env, envToDelete: scrubbed },
     process.platform,
-    authEnv,
+    agyEnv,
     spec.env
   )
   const kept =

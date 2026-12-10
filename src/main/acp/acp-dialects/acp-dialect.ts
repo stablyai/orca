@@ -29,7 +29,8 @@ import type {
   SessionConfigOption,
   SessionNotification,
   SessionUpdate,
-  ToolCallUpdate
+  ToolCallUpdate,
+  UsageUpdate
 } from '../generated/acp-protocol.generated'
 import type { AgentSessionCompactionTokens } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 
@@ -368,6 +369,12 @@ export type AcpDialect = {
   hookBlock?(meta: unknown): AcpHookBlock | undefined
   /** Context the agent reports in the prompt result's `_meta`. */
   promptUsage?(meta: unknown, at: number): AgentSessionContextUsage | undefined
+  /** Auto-compaction threshold in tokens for a `usage_update`, preferring agent-reported `_meta`
+   *  over any launch-environment override; undefined when unknown or not below `update.size`. */
+  usageAutoCompactAtTokens?(
+    update: UsageUpdate,
+    launchEnv?: Readonly<Record<string, string>>
+  ): number | undefined
   failedTurnText?(stopReason: string): string
   compactionReply?(text: string): AcpCompactionReply | undefined
   /** Context tokens before and after a compaction, as its reply states them. */

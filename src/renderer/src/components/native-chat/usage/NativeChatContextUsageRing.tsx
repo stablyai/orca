@@ -99,14 +99,20 @@ export function NativeChatContextUsageRing({
   usage: NativeChatContextUsageSummary
 }): React.JSX.Element {
   const t = useTranslate()
-  const { filled, critical, tokens } = contextUsageRingReadout(usage)
+  const { filled, critical, tokens, autoCompact } = contextUsageRingReadout(usage)
   const percent = String(usage.percentage)
   const label = tokens
-    ? t(
-        'components.native-chat.contextUsage.label',
-        'Context {{used}} of {{window}} tokens, {{percent}}% used',
-        { ...tokens, percent }
-      )
+    ? autoCompact
+      ? t(
+          'components.native-chat.contextUsage.labelWithAutoCompact',
+          'Context {{used}} of {{window}} tokens, {{percent}}% used, compacts at {{compactsAt}}',
+          { ...tokens, percent, compactsAt: autoCompact.tokens }
+        )
+      : t(
+          'components.native-chat.contextUsage.label',
+          'Context {{used}} of {{window}} tokens, {{percent}}% used',
+          { ...tokens, percent }
+        )
     : t('components.native-chat.contextUsage.percentLabel', 'Context {{percent}}% used', {
         percent
       })
@@ -199,7 +205,28 @@ export function NativeChatContextUsageRing({
                 {tokens ? `${tokens.used}/${tokens.window}` : `${percent}%`}
               </span>
             </div>
-            <Progress value={filled} aria-label={label} className="mt-2 h-1.5" />
+            <div className="relative mt-2">
+              <Progress value={filled} aria-label={label} className="h-1.5" />
+              {autoCompact ? (
+                <span
+                  aria-hidden="true"
+                  data-native-chat-context-autocompact-tick=""
+                  className="pointer-events-none absolute top-0 bottom-0 w-0.5 -translate-x-1/2 rounded-full bg-foreground/60"
+                  style={{ left: `${autoCompact.percentage}%` }}
+                />
+              ) : null}
+            </div>
+            {autoCompact ? (
+              <div
+                data-native-chat-context-autocompact=""
+                className="mt-2.5 flex items-baseline justify-between gap-3 text-xs"
+              >
+                <span className="text-muted-foreground">
+                  {t('components.native-chat.contextUsage.compactsAt', 'Compacts at')}
+                </span>
+                <span className="tabular-nums text-foreground">{autoCompact.tokens}</span>
+              </div>
+            ) : null}
             {counted.length > 0 ? <ContextUsageRowList rows={counted} className="mt-3" /> : null}
             {deferred.length > 0 ? (
               <div className="mt-3 border-t border-border pt-3">

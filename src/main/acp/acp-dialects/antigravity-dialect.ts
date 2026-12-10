@@ -26,6 +26,7 @@ import {
   isAntigravityUnknownPlaceholderModelError,
   unwrapAntigravityWarningFrame
 } from './antigravity-executor-error'
+import { antigravityUsageAutoCompactAtTokens } from './antigravity-context-usage'
 import { antigravityQuotaFailure, isAntigravityQuotaNotice } from './antigravity-quota-notice'
 import { aliasAntigravityToolInputKeys } from './antigravity-tool-input-keys'
 import {
@@ -288,6 +289,7 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   promptSteers: true,
   // agy's compaction usage_update carries the summarization call's pre-compaction total.
   compactionUsageIsStale: true,
+  usageAutoCompactAtTokens: antigravityUsageAutoCompactAtTokens,
   structuredPlanTasks: true,
   familyEfforts: antigravityFamilyEfforts,
   modelVariantFamilies: ANTIGRAVITY_MODEL_VARIANT_FAMILIES,

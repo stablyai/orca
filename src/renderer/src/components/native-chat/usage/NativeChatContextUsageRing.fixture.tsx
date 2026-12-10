@@ -50,3 +50,44 @@ export const percentOnly = defineFixture({
     frame.querySelector<HTMLButtonElement>('button[data-native-chat-context-usage]')?.click()
   }
 })
+
+export const estimatedWithoutAutoCompact = defineFixture({
+  width: 360,
+  render: () => (
+    <div className="flex h-48 items-end justify-end bg-background p-4">
+      <NativeChatContextUsageRing
+        usage={summarizeContextUsage({
+          usedTokens: 372_718,
+          windowTokens: 1_048_576,
+          percentage: 36,
+          estimated: true,
+          categories: []
+        })}
+      />
+    </div>
+  ),
+  interact: (frame) => {
+    frame.querySelector<HTMLButtonElement>('button[data-native-chat-context-usage]')?.click()
+  }
+})
+
+export const autoCompactThreshold = defineFixture({
+  width: 360,
+  render: () => (
+    <div className="flex h-48 items-end justify-end bg-background p-4">
+      <NativeChatContextUsageRing
+        usage={summarizeContextUsage({
+          usedTokens: 372_718,
+          windowTokens: 1_048_576,
+          percentage: 36,
+          autoCompactAtTokens: 500_000,
+          estimated: true,
+          categories: []
+        })}
+      />
+    </div>
+  ),
+  interact: (frame) => {
+    frame.querySelector<HTMLButtonElement>('button[data-native-chat-context-usage]')?.click()
+  }
+})

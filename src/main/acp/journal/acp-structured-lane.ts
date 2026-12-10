@@ -43,6 +43,8 @@ export type AcpStructuredLaneDeps = {
   requestGeneration?: string
   providerSessionId: string
   dialect: AcpDialect
+  /** Launch environment passed to the ACP child process. */
+  launchEnv?: Readonly<Record<string, string>>
   logger: StructuredAgentSessionLogger
   /** First provider event confirms receipt of an Orca send. */
   onInputAccepted: (clientMessageId: string) => void
@@ -85,7 +87,8 @@ export class AcpStructuredLane {
       dialect: deps.dialect,
       agentName: deps.agentName,
       onTextDropped: (drop) => this.reportTextDrop(drop),
-      numbersMessages: deps.requestGeneration !== undefined
+      numbersMessages: deps.requestGeneration !== undefined,
+      ...(deps.launchEnv ? { launchEnv: deps.launchEnv } : {})
     })
     this.assembler = createProviderTimelineAssembler({
       sink: deps.sink,

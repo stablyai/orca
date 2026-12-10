@@ -21,6 +21,8 @@ export type StructuredAgentContextUsage = {
   windowTokens: number | null
   /** Rounded and unclamped, so an over-limit session reads above 100. */
   percentage: number
+  /** Where the provider compacts on its own, when strictly below `windowTokens`. */
+  autoCompactAtTokens?: number
   /** True when the count comes from the last response rather than a report. */
   estimated: boolean
   /** The provider's breakdown; empty for an estimate. */
@@ -115,15 +117,32 @@ function mergeLiveContextUsage(
   }
 }
 
+function validAutoCompactThreshold(
+  threshold: number | undefined,
+  windowTokens: number
+): number | undefined {
+  return threshold !== undefined &&
+    Number.isFinite(threshold) &&
+    threshold > 0 &&
+    threshold < windowTokens
+    ? threshold
+    : undefined
+}
+
 function summarizeStructuredAgentContextFacts({
   used: fact,
   window
 }: AgentSessionContextUsage): StructuredAgentContextUsage | null {
   if (fact?.kind === 'report') {
+    const autoCompactAtTokens = validAutoCompactThreshold(
+      fact.autoCompactAtTokens,
+      fact.windowTokens
+    )
     return {
       usedTokens: fact.usedTokens,
       windowTokens: fact.windowTokens,
       percentage: fact.percentage,
+      ...(autoCompactAtTokens !== undefined ? { autoCompactAtTokens } : {}),
       estimated: false,
       categories: fact.categories
     }
@@ -146,10 +165,12 @@ function summarizeStructuredAgentContextFacts({
     return null
   }
   const usedTokens = contextTokensFromUsage(fact.usage)
+  const autoCompactAtTokens = validAutoCompactThreshold(fact.autoCompactAtTokens, window.tokens)
   return {
     usedTokens,
     windowTokens: window.tokens,
     percentage: Math.round((usedTokens / window.tokens) * 100),
+    ...(autoCompactAtTokens !== undefined ? { autoCompactAtTokens } : {}),
     estimated: true,
     categories: []
   }
