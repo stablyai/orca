@@ -57,7 +57,8 @@ beforeEach(() => {
     botsRoot: () => botsRootFolder(),
     slackIconsRoot: () => join(testState.dir, 'bot-slack-icons'),
     filesystem: localBotHomeFilesystem,
-    forgetBot: vi.fn()
+    forgetBot: vi.fn(),
+    accountUserId: () => 'user-1'
   })
 })
 
@@ -154,4 +155,26 @@ it('keeps a pending open of a bot’s chat when its line moves or stays, and can
   expect(() => commitAgentSessionPublicationFence(throughRename.fence)).toThrow(
     'bot_link_target_changed'
   )
+})
+
+it('saves nothing but the pointer when an update asks only for the line', async () => {
+  const chief = await bots.create({ name: 'Chief' })
+  const lead = await bots.create({ name: 'Lead' })
+  // A GitHub link from before links recorded who made them, while an account is signed in.
+  store.saveBot({ ...lead, github: {}, updatedAt: 1_700_000_000_000 })
+  await store.flushPendingOrThrowAsync()
+  const savedLead = () => readPersistedState().bots?.find((bot) => bot.id === lead.id)
+  const before = savedLead()
+
+  const held = holdAgentSessionPublicationFence([JSON.stringify(['bot', lead.id])])
+  const answered = await bots.update(lead.id, { reportsTo: chief.id })
+  await store.flushPendingOrThrowAsync()
+  expect(before).toMatchObject({ name: 'Lead', github: {} })
+  expect(savedLead()).toEqual({ ...before, reportsTo: chief.id, updatedAt: answered.updatedAt })
+  expect(answered.github).toEqual({})
+  expect(() => commitAgentSessionPublicationFence(held.fence)).not.toThrow()
+
+  // The same line with another field is a general update, which gives the link its owner.
+  const general = await bots.update(lead.id, { reportsTo: null, paused: true })
+  expect(general.github).toEqual({ ownerUserId: 'user-1' })
 })

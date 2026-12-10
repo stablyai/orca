@@ -209,12 +209,13 @@ export class BotController {
       const plan = asked ? resolveBotReportsTo(store, botId, asked) : null
       const updates = plan?.updates
       if (!plan || !updates) {
-        // Nothing asked of the bot's own record, so it is not saved. Asking for the line it already
-        // has can still move reports off an older two-level line.
-        if (plan && saveBotReportsTo(store, plan.moved, reportsMoved)) {
+        // Only its line was asked for, so only pointers are saved: its own when the line changes,
+        // and those of reports that move. Its home, picture and link owners are left as stored.
+        const own = plan?.own ? saveBotReportsTo(store, [plan.own]) : false
+        if ((plan && saveBotReportsTo(store, plan.moved, reportsMoved)) || own) {
           this.deps.notifyBotsWritten(false)
         }
-        return home.bot
+        return own ? requireStoredBot(store, botId) : home.bot
       }
       const { moved } = plan
       const pictureChoice = [updates.avatar, updates.avatarColor, updates.avatarOutfit].some(

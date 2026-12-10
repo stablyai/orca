@@ -12,15 +12,16 @@ import type { BotReportsMoved, BotStore } from './bot-controller-store'
 type ReportsToStore = Pick<BotStore, 'getBots' | 'saveBot'>
 
 /** `updates` with its manager resolved against the saved bots, and the bot's own reports that follow
- *  it there, or that a cleared line files directly under it. `updates` is null when it asks only for
- *  the line the bot already has: its own record is not saved, since saving it unchanged would cancel
- *  a pending open of its chat. `moved` then lists only reports off an older two-level line, usually
- *  none. Throws bot_reports_to_cycle or bot_reports_to_unknown, saving nothing. */
+ *  it there, or that a cleared line files directly under it. `updates` is null when it asks for its
+ *  line and nothing else: the general update, which also reconciles the bot's home and stamps link
+ *  owners, must not run for it, since any other change would cancel a pending open of its chat.
+ *  `own` is then the bot's pointer when it changes, absent when it has that line already. Throws
+ *  bot_reports_to_cycle or bot_reports_to_unknown, saving nothing. */
 export function resolveBotReportsTo(
   store: ReportsToStore,
   botId: string,
   updates: BotHostUpdates
-): { updates: BotHostUpdates | null; moved: BotReportsToChange[] } {
+): { updates: BotHostUpdates | null; own?: BotReportsToChange; moved: BotReportsToChange[] } {
   if (updates.reportsTo === undefined) {
     return { updates, moved: [] }
   }
@@ -32,9 +33,10 @@ export function resolveBotReportsTo(
   const asksOnlyForLine = Object.entries(updates).every(
     ([field, value]) => field === 'reportsTo' || value === undefined
   )
-  const stored = bots.find((bot) => bot.id === botId)
-  if (asksOnlyForLine && stored?.reportsTo === plan.reportsTo) {
-    return { updates: null, moved: plan.moved }
+  if (asksOnlyForLine) {
+    const same = bots.find((bot) => bot.id === botId)?.reportsTo === plan.reportsTo
+    const own = same ? {} : { own: { id: botId, reportsTo: plan.reportsTo } }
+    return { updates: null, ...own, moved: plan.moved }
   }
   return { updates: { ...updates, reportsTo: plan.reportsTo ?? null }, moved: plan.moved }
 }
