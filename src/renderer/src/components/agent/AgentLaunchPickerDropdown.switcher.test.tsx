@@ -206,9 +206,13 @@ it('disables locked rail agents with aria-disabled, blocks switching, and scopes
   })
 
   const activeTab = screen.getByRole('tab', { name: 'Claude' })
-  const lockedTab = screen.getByRole('tab', { name: 'Update Orca on Prod Box to switch agents' })
+  const lockedTab = screen.getByRole('tab', { name: 'Codex' })
   expect(activeTab.getAttribute('aria-disabled')).toBeNull()
+  expect(activeTab.getAttribute('aria-description')).toBeNull()
   expect(lockedTab.getAttribute('aria-disabled')).toBe('true')
+  expect(lockedTab.getAttribute('aria-description')).toBe(
+    'Update Orca on Prod Box to switch agents'
+  )
   expect(lockedTab.hasAttribute('disabled')).toBe(false)
 
   await act(async () => fireEvent.click(lockedTab))

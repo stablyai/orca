@@ -333,9 +333,11 @@ it('adds zero host-status listeners while closed and updates all three unavailab
   await act(async () => fireEvent.keyDown(trigger, { key: 'ArrowDown' }))
 
   await waitFor(() => {
-    expect(
-      screen.getByRole('tab', { name: 'Update Orca on Build Box to switch agents' })
-    ).toBeTruthy()
+    const codexTab = screen.getByRole('tab', { name: 'Codex' })
+    expect(codexTab.getAttribute('aria-disabled')).toBe('true')
+    expect(codexTab.getAttribute('aria-description')).toBe(
+      'Update Orca on Build Box to switch agents'
+    )
     expect(screen.getByRole('status').textContent).toBe('Update Orca on Build Box to switch agents')
   })
   expect(subscribeSpy).toHaveBeenCalledTimes(1)
@@ -348,7 +350,9 @@ it('adds zero host-status listeners while closed and updates all three unavailab
     })
   })
   await waitFor(() => {
-    expect(screen.getByRole('tab', { name: "Build Box can't switch agents yet" })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: 'Codex' }).getAttribute('aria-description')).toBe(
+      "Build Box can't switch agents yet"
+    )
     expect(screen.getByRole('status').textContent).toBe("Build Box can't switch agents yet")
   })
 
@@ -357,7 +361,9 @@ it('adds zero host-status listeners while closed and updates all three unavailab
     useAppStore.setState({ runtimeEnvironments: [] })
   })
   await waitFor(() => {
-    expect(screen.getByRole('tab', { name: "This server can't switch agents yet" })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: 'Codex' }).getAttribute('aria-description')).toBe(
+      "This server can't switch agents yet"
+    )
     expect(screen.getByRole('status').textContent).toBe("This server can't switch agents yet")
   })
 
@@ -372,11 +378,9 @@ it('adds zero host-status listeners while closed and updates all three unavailab
     />
   )
   await waitFor(() => {
-    expect(
-      screen.getByRole('tab', {
-        name: "Can't reach Build Box, so agents can't be switched right now"
-      })
-    ).toBeTruthy()
+    expect(screen.getByRole('tab', { name: 'Codex' }).getAttribute('aria-description')).toBe(
+      "Can't reach Build Box, so agents can't be switched right now"
+    )
     expect(screen.getByRole('status').textContent).toBe(
       "Can't reach Build Box, so agents can't be switched right now"
     )
@@ -433,11 +437,14 @@ it('keeps ready disabled stubs in the rail on an older remote host without surfa
   expect(claudeTab.getAttribute('aria-selected')).toBe('true')
   expect(claudeTab.getAttribute('aria-disabled')).toBeNull()
 
-  const codexTab = await waitFor(() =>
-    screen.getByRole('tab', { name: 'Update Orca on Build Box to switch agents' })
-  )
-  expect(codexTab.getAttribute('aria-disabled')).toBe('true')
-  expect(screen.getByRole('status').textContent).toBe('Update Orca on Build Box to switch agents')
+  const codexTab = screen.getByRole('tab', { name: 'Codex' })
+  await waitFor(() => {
+    expect(codexTab.getAttribute('aria-disabled')).toBe('true')
+    expect(codexTab.getAttribute('aria-description')).toBe(
+      'Update Orca on Build Box to switch agents'
+    )
+    expect(screen.getByRole('status').textContent).toBe('Update Orca on Build Box to switch agents')
+  })
   expect(screen.queryByRole('tab', { name: /Grok/ })).toBeNull()
 
   await act(async () => fireEvent.change(search(), { target: { value: 'codex' } }))
