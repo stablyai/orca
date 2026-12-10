@@ -205,10 +205,20 @@ describe('projectMobileNativeChatChildRows', () => {
       role: 'system',
       blocks: [{ type: 'text', text: 'Crashed', tone: 'error' }]
     })
+    // As on desktop: rows already ending with the reply add nothing; an unmatched reply or a failure is appended.
+    const replied = [message('a', 'assistant', 'Found it, in  src/', { agentId: 'child-1' })]
+    expect(
+      mobileNativeChatSubagentSheetMessages('child-1', replied, entry('completed', 'Found it'))
+    ).toBe(replied)
     const drawn = [message('a', 'assistant', 'hello', { agentId: 'child-1' })]
     expect(
-      mobileNativeChatSubagentSheetMessages('child-1', drawn, entry('completed', 'Found it'))
-    ).toBe(drawn)
+      mobileNativeChatSubagentSheetMessages('child-1', drawn, entry('completed', 'Found it')).map(
+        (row) => row.id
+      )
+    ).toEqual(['a', 'subagent-ending:child-1'])
+    expect(
+      mobileNativeChatSubagentSheetMessages('child-1', replied, entry('failed', 'Crashed')).at(-1)
+    ).toMatchObject({ role: 'system', blocks: [{ type: 'text', text: 'Crashed', tone: 'error' }] })
   })
 
   it('splits a child fold at a parent turn the provider resumed on its own', () => {

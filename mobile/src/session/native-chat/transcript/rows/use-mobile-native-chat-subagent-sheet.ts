@@ -57,7 +57,7 @@ export function useMobileNativeChatSubagentOpenValue(
 ) {
   return useMemo(
     () => mobileNativeChatSubagentOpenValue(subagents?.onOpen, subagents?.rows),
-    [subagents]
+    [subagents?.onOpen, subagents?.rows]
   )
 }
 

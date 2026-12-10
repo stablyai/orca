@@ -52,15 +52,28 @@ function endingText(
     : null
 }
 
-/** What the sheet draws for a child: its projected rows, or, when those draw nothing, its ending
- *  row, so the sheet draws exactly what `mobileNativeChatSubagentHasDrawableRows` counted. */
+function words(text: string): string {
+  return text.replace(/\s+/g, ' ').trim()
+}
+
+/** Desktop's rule: the rows already end with the reply when the last assistant text starts with it. */
+function rowsEndWith(rows: readonly NativeChatMessage[], reply: string): boolean {
+  const last = rows.findLast((row) => row.role === 'assistant')
+  const said = words(
+    last?.blocks.map((block) => (block.type === 'text' ? block.text : '')).join('\n') ?? ''
+  )
+  return said.length > 0 && said.startsWith(words(reply))
+}
+
+/** What the sheet draws for a child: its projected rows plus, as on desktop, a failure's error or a
+ *  reply the rows do not already end with, so it draws what `mobileNativeChatSubagentHasDrawableRows` counted. */
 export function mobileNativeChatSubagentSheetMessages(
   agentId: string,
   projected: readonly NativeChatMessage[],
   entry: NativeChatSubagentEntry | undefined
 ): readonly NativeChatMessage[] {
-  const ending = projected.some(messageDraws) ? null : endingText(entry)
-  if (ending === null) {
+  const ending = endingText(entry)
+  if (ending === null || (!ending.failed && rowsEndWith(projected, ending.text))) {
     return projected
   }
   const base = {
