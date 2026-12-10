@@ -91,7 +91,12 @@ export function UsageDetailsWindowCell({
     multi && !section.anyLoading && wp.pool !== null && wp.pool.count < wp.totalAccounts
   const paceTip =
     wp.pool && wp.pool.meanElapsedShare !== null ? (
-      <WindowElapsedTooltipContent wp={wp} elapsedShare={wp.pool.meanElapsedShare} now={now} />
+      <WindowElapsedTooltipContent
+        wp={wp}
+        elapsedShare={wp.pool.meanElapsedShare}
+        loading={section.anyLoading}
+        now={now}
+      />
     ) : null
   // Why: an unmounted tick never fires mouseleave, so drop the hover when it disappears.
   if (paceTickHovered && (paceTip === null || view !== 'ring')) {
@@ -276,10 +281,12 @@ export function UsageDetailsCaption({
 function WindowElapsedTooltipContent({
   wp,
   elapsedShare,
+  loading,
   now
 }: {
   wp: UsageDetailsWindowPool
   elapsedShare: number
+  loading: boolean
   now: number
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -304,19 +311,23 @@ function WindowElapsedTooltipContent({
                 hours: Math.max(1, Math.round(minutes / 60))
               }
             )
+  // Why: the caption hides its estimate while accounts load, so the verdict waits too.
+  const kind = loading ? null : wp.estimate.kind
+  // Why: round apart so "Running fast" never shows equal numbers.
+  const out = kind === 'out'
   const values = {
-    passed: Math.round(elapsedShare * 100),
-    used: Math.round(wp.pool.pooledUsedPercent),
+    passed: (out ? Math.floor : Math.round)(elapsedShare * 100),
+    used: (out ? Math.ceil : Math.round)(wp.pool.pooledUsedPercent),
     window
   }
   const text =
-    wp.estimate.kind === 'out'
+    wp.estimate.kind === 'out' && out
       ? t(
           'auto.components.status.bar.UsageDetails.runningFastTip',
           'Running fast · {{passed}}% of {{window}} has passed and you have used {{used}}%. At this rate it runs out {{when}}.',
           { ...values, when: formatRunOutTimestamp(wp.estimate.at, now, intlLocale) }
         )
-      : wp.estimate.kind === 'lasts'
+      : kind === 'lasts'
         ? t(
             'auto.components.status.bar.UsageDetails.onTrackTip',
             'On track · {{passed}}% of {{window}} has passed and you have used {{used}}%. At this rate it lasts until the reset.',
