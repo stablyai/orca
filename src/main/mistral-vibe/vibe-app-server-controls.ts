@@ -3,13 +3,13 @@ import { forkVibeConversation } from './vibe-fork-boundary'
 import { vibeObject, vibeString, type VibeRequest } from './vibe-wire-values'
 import { randomUUID } from 'node:crypto'
 import { vibePromptBlocks, vibePromptContent } from './vibe-session-options'
-import {
-  prepareVibeRewind,
-  vibeHistoryDigest,
-  resolveVibeTurnIndex,
-  vibeSessionTurns
-} from './vibe-native-checkpoints'
+import { prepareVibeRewind, compareVibeRewindHistory } from './vibe-native-checkpoints'
 import type { VibeAppServerState } from './vibe-app-server-state'
+
+function isHistoryDigest(value: unknown): value is string {
+  return typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
+}
+
 export class VibeAppServerControls {
   constructor(
     private readonly state: VibeAppServerState,
@@ -41,7 +41,7 @@ export class VibeAppServerControls {
       if (!prepared.ok) {
         return prepared
       }
-      if (params.historyDigest && params.historyDigest !== prepared.revert.historyDigest) {
+      if (params.historyDigest !== prepared.revert.historyDigest) {
         return { ok: false }
       }
       const reply = vibeObject(
@@ -53,7 +53,13 @@ export class VibeAppServerControls {
         })
       )
       const history = await vibeSessionHistory(request, prepared.revert.threadId)
-      if (vibeHistoryDigest(history) !== prepared.revert.keptHistoryDigest) {
+      if (
+        !compareVibeRewindHistory(
+          history,
+          prepared.revert.historyDigest,
+          prepared.revert.keptHistoryDigest
+        ).ok
+      ) {
         throw new Error('Vibe did not confirm the requested rewind boundary')
       }
       this.state.adopt(vibeObject(reply.state))
@@ -61,29 +67,18 @@ export class VibeAppServerControls {
     }
     if (method === '_orca/rewind/recover') {
       const sessionId = vibeString(this.state.session.id)
-      if (params.threadId && params.threadId !== sessionId) {
-        return { ok: false }
-      }
       if (
-        typeof params.historyDigest === 'string' &&
-        typeof params.keptHistoryDigest === 'string'
+        params.threadId !== sessionId ||
+        !isHistoryDigest(params.historyDigest) ||
+        !isHistoryDigest(params.keptHistoryDigest)
       ) {
-        const digest = vibeHistoryDigest(await vibeSessionHistory(request, sessionId))
-        return {
-          ok: digest === params.keptHistoryDigest,
-          unchanged: digest === params.historyDigest
-        }
+        return { ok: false, unchanged: false }
       }
-      const turns = await vibeSessionTurns(request, sessionId)
-      return {
-        ok:
-          (await resolveVibeTurnIndex(
-            request,
-            vibeString(this.state.session.id),
-            turns,
-            vibeString(params.beforeTurnId)
-          )) < 0 && (turns.at(-1)?.id ?? null) === params.keptTurnId
-      }
+      return compareVibeRewindHistory(
+        await vibeSessionHistory(request, sessionId),
+        params.historyDigest,
+        params.keptHistoryDigest
+      )
     }
     if (method === '_session/steering') {
       const expectedTurnId = this.state.activeTurns.get(vibeString(this.state.session.id))
