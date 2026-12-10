@@ -17,24 +17,32 @@ function subscribe(listener: () => void): () => void {
 }
 
 /**
- * True when the setup moved to the bot's page, which then starts it; false to start it here. Only a setup started
- * inside Settings moves: the bot's page may already show behind the floating Settings window.
+ * True when the setup goes to the bot's page, which then starts it; false to start it here now. Only a setup started
+ * inside Settings moves: the bot's page may already show behind the floating Settings window. It moves only once
+ * Settings' discard check approves; Cancel keeps Settings open and starts nothing, and a page that can't open runs
+ * `startHere` instead.
  */
 export function handOffConnectorSetup(
   bot: Bot,
   connector: BotConnectorId,
-  fromSettings: boolean
+  fromSettings: boolean,
+  startHere: () => void
 ): boolean {
   if (
     bot.hostId === LOCAL_EXECUTION_HOST_ID ||
     (connector !== 'slack' && connector !== 'linear' && connector !== 'discord') ||
-    !fromSettings ||
-    !openBotConnectorsTab(bot)
+    !fromSettings
   ) {
     return false
   }
-  pending.set(botRefKey(bot), connector)
-  listeners.forEach((listener) => listener())
+  openBotConnectorsTab(bot, undefined, (opened) => {
+    if (!opened) {
+      startHere()
+      return
+    }
+    pending.set(botRefKey(bot), connector)
+    listeners.forEach((listener) => listener())
+  })
   return true
 }
 

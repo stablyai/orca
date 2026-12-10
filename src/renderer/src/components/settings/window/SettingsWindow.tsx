@@ -46,6 +46,10 @@ function applyGesture(
   dx: number,
   dy: number
 ): SettingsWindowBounds {
+  const view = viewport()
+  // The viewport caps the minimum too, or a narrow window would jump when a west or north resize starts.
+  const minWidth = Math.min(SETTINGS_WINDOW_MIN_WIDTH, view.width)
+  const minHeight = Math.min(SETTINGS_WINDOW_MIN_HEIGHT, view.height)
   if (gesture.kind === 'move') {
     return { ...start, x: start.x + dx, y: start.y + dy }
   }
@@ -59,12 +63,12 @@ function applyGesture(
   }
   // West and north: size first, then position from the fixed opposite edge, so the minimum stops the edge.
   if (edge.includes('w')) {
-    next.width = Math.max(SETTINGS_WINDOW_MIN_WIDTH, start.width - dx)
+    next.width = Math.min(view.width, Math.max(minWidth, start.width - dx))
     next.x = start.x + start.width - next.width
   }
   if (edge.includes('n')) {
     const bottom = start.y + start.height
-    next.height = Math.min(bottom, Math.max(SETTINGS_WINDOW_MIN_HEIGHT, start.height - dy))
+    next.height = Math.min(bottom, view.height, Math.max(minHeight, start.height - dy))
     next.y = bottom - next.height
   }
   return next

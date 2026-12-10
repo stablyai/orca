@@ -57,17 +57,35 @@ export function openBotSettings(botId: string, place?: BotSettingsPlace): void {
 }
 
 /**
- * The bot's page with its Connectors tab showing; false when its page can't open. Settings leaves (after its discard
- * check) even when the bot's page was already the view behind it, so the tab and a handed-off setup show.
+ * The bot's page with its Connectors tab showing. From Settings it waits for Settings' discard check, then leaves
+ * Settings even when the bot's page was already the view behind it; Cancel changes nothing. `then` hears whether the
+ * page opened, and never runs on Cancel. Without Settings open it all happens synchronously.
  */
-export function openBotConnectorsTab(bot: Bot, entryKey?: string): boolean {
+export function openBotConnectorsTab(
+  bot: Bot,
+  entryKey?: string,
+  then?: (opened: boolean) => void
+): void {
+  const isOnSettings = (): boolean => useAppStore.getState().settingsWindowOpen
+  void leaveSettingsThen(isOnSettings, () => {
+    // Closed before navigating, so the view change doesn't ask the discard question a second time.
+    const leftSettings = isOnSettings()
+    if (leftSettings) {
+      useAppStore.getState().closeSettingsPage()
+    }
+    const opened = showBotConnectorsTab(bot, entryKey)
+    if (!opened && leftSettings) {
+      // Nothing to go to: stay in Settings (same render, so it never unmounts).
+      useAppStore.setState({ settingsWindowOpen: true })
+    }
+    then?.(opened)
+  })
+}
+
+function showBotConnectorsTab(bot: Bot, entryKey: string | undefined): boolean {
   if (!openBotHome(bot)) {
     return false
   }
-  void leaveSettingsThen(
-    () => useAppStore.getState().settingsWindowOpen,
-    () => useAppStore.getState().closeSettingsPage()
-  )
   openBotConnectorPage(entryKey === undefined ? null : botConnectorRowKey(bot, entryKey))
   const { setRightSidebarTab, setRightSidebarOpen } = useAppStore.getState()
   setRightSidebarTab('bot-connectors')

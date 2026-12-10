@@ -52,9 +52,12 @@ export function useConnectorSetup(bot: Bot): {
   const openDiscordSetup = useOwnedDiscordSetup(bot)
   const inSettings = useInSettings()
   const start = (connector: BotConnectorId, options: { workspace?: string } = {}): void => {
-    if (handOffConnectorSetup(bot, connector, inSettings)) {
-      return
+    const here = (): void => startHere(connector, options)
+    if (!handOffConnectorSetup(bot, connector, inSettings, here)) {
+      here()
     }
+  }
+  const startHere = (connector: BotConnectorId, options: { workspace?: string }): void => {
     if (connector === 'google') {
       void refreshGoogle(botTarget(bot)).then((view) => {
         const host =
