@@ -27,7 +27,6 @@ export function mobileNativeChatSubagentSheetProps(
     nativeChatRowSpeaksOrActs(row, nativeChatRowRendersProse(row), receipts)
   )
   const latestAssistantIndex = projected.findLastIndex((row) => row.role === 'assistant')
-  const lastIndex = projected.length - 1
   return projected.map((message, index) =>
     mobileNativeChatSheetRowProps(
       index,
@@ -41,10 +40,9 @@ export function mobileNativeChatSubagentSheetProps(
       {
         disclosures: child.disclosures,
         live: {
-          activeTurnIsWorking: child.working && index >= trailingIndex,
+          activeTurnIsWorking: child.working && trailingIndex !== -1 && index >= trailingIndex,
           trailingRun: child.working && index === trailingIndex,
-          mayStillGrow: child.working && index === latestAssistantIndex,
-          reasoningIsLive: child.working && index === lastIndex && message.role === 'reasoning'
+          mayStillGrow: child.working && index === latestAssistantIndex
         }
       }
     )

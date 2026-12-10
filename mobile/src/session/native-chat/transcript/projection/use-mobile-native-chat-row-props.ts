@@ -84,7 +84,6 @@ export type MobileNativeChatSheetLive = {
   activeTurnIsWorking: boolean
   trailingRun: boolean
   mayStillGrow: boolean
-  reasoningIsLive: boolean
 }
 
 /** A sheet row's props: no turn folding, no rewind — the child's own rows as they landed. */
@@ -113,7 +112,8 @@ export function mobileNativeChatSheetRowProps(
     activeTurnIsWorking: sheet.live.activeTurnIsWorking,
     trailingRun: sheet.live.trailingRun,
     mayStillGrow: sheet.live.mayStillGrow,
-    reasoningIsLive: sheet.live.reasoningIsLive,
+    // The sheet has no live line to draw a live reasoning row, so it would vanish.
+    reasoningIsLive: false,
     reasoningExpanded:
       message.role === 'reasoning' &&
       sheet.disclosures.openReasoning.has(nativeChatReasoningDisclosureKey(message.id)),
