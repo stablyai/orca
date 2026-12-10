@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { HostInstance } from 'react-native'
 import { BOTS_GROUPS_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
@@ -72,6 +72,7 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
     pairedHostId: string
     group: BotGroup | 'new'
     hostId: ExecutionHostId
+    ticket: number
   } | null>(null)
   const [deleting, setDeleting] = useState<{
     pairedHostId: string
@@ -83,7 +84,7 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
   const [bots, setBots] = useState<PhoneBot[]>([])
   const editRequest = useRef(0)
   const hiddenRef = useRef(controller.hidden)
-  useEffect(() => {
+  useLayoutEffect(() => {
     hiddenRef.current = controller.hidden
     if (controller.hidden) {
       editRequest.current += 1
@@ -121,7 +122,7 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
     void readHostBots(scoped, hostBotsKey(targetPairedHostId, on)).then((read) => {
       if (read.kind === 'bots' && ticket === editRequest.current && !hiddenRef.current) {
         setBots(read.bots)
-        setEditing({ pairedHostId: targetPairedHostId, group, hostId: on })
+        setEditing({ pairedHostId: targetPairedHostId, group, hostId: on, ticket })
       }
     })
   }
@@ -208,11 +209,18 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
           bots={bots}
           client={editClient}
           hostName={editingHostName}
-          onClose={() => setEditing(null)}
+          onClose={() => {
+            if (currentEditing.ticket === editRequest.current) {
+              setEditing(null)
+            }
+          }}
           onSaved={(group) => {
             const on = currentEditing.hostId
-            setEditing(null)
             changed()
+            if (currentEditing.ticket !== editRequest.current) {
+              return
+            }
+            setEditing(null)
             open(group, on)
           }}
         />
