@@ -140,7 +140,9 @@ export function maybeVerifySurfaceIndexOracle(args: {
   }
   const oracleLoaded =
     args.loaded ??
-    args.views!.map((v, i) => v?.loaded ?? args.reads?.readPartition(args.hostIds[i]!) ?? null)
+    args.views!.map(
+      (v, i) => v?.loadedForOracle() ?? args.reads?.readPartition(args.hostIds[i]!) ?? null
+    )
   verifyTerminalSurfaceIndexResult(
     args.result,
     args.projectedWorkspaces,

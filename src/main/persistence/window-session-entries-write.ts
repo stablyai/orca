@@ -113,7 +113,11 @@ function entryHasTeammateView(
         typeof entry.worktreeId === 'string' &&
         isPersonWorkspaceKey(entry.worktreeId)
       )
-    default:
+    case 'global':
+    case 'hostPrivate':
+    case 'paneKeyed':
+    case 'tabKeyed':
+    case undefined:
       return false
   }
 }

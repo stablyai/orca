@@ -213,7 +213,7 @@ export function refreshProjectedPartition(args: {
     hostId,
     session,
     store,
-    reloaded: () => next.loaded!,
+    reloaded: () => next.loadedForOracle()!,
     published: next.cachedPublished(),
     written: pending && pending !== 'whole' ? pending : new Set()
   })

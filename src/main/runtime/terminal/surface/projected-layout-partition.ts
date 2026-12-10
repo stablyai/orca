@@ -101,6 +101,16 @@ export class ProjectedPartition {
     return this.materialized
   }
 
+  /** Test-only oracle read without warming `cachedLoaded()`. */
+  loadedForOracle(): LoadedWorkspaceLayoutRead | null {
+    return (
+      this.materialized ??
+      (this.overlay
+        ? this.overlay.materializeLoaded(this.previousDelta)
+        : (this.baseLoad?.loaded ?? null))
+    )
+  }
+
   /** Carried delta from the last materialized read when this partition has not materialized yet. */
   previousDeltaOf(): PreviousOverlayDelta | undefined {
     return this.previousDelta
