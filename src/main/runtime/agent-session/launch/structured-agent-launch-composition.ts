@@ -26,6 +26,7 @@ import {
   STRUCTURED_CHILD_ENV_TO_DELETE
 } from '../environment/structured-session-child-env'
 import { type LinkedSkills, NO_LINKED_SKILLS } from '../../../native-chat/native-chat-skill-roots'
+import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
 
 /** Where a launch's shared inputs come from. */
 export type StructuredAgentLaunchSources = {
@@ -39,6 +40,8 @@ export type StructuredAgentLaunchSources = {
   resolveAgentEnvironment: (agent: string) => Promise<Record<string, string>>
   resolveAgentLaunchEnv?: (agent: string) => Record<string, string>
   resolveSessionEnv?: (record: AgentSessionRecord) => Promise<Record<string, string>>
+  /** The session's own variables (a bot's), laid over the user's per-agent overlay; absent adds none. */
+  resolveSessionOwnEnv?: (record: AgentSessionRecord) => Promise<Record<string, string>>
   resolveCommandSettings?: () => StructuredAgentCommandSettings
   prepareVisuals?: PrepareNativeChatVisuals
   /** Standing instructions the agent's own system prompt carries for this session; null adds none. */
@@ -172,7 +175,10 @@ async function composedPart<L>(
 ): Promise<StructuredAgentLaunchPart<L> & { cwd: string }> {
   const read = spawnToken === undefined
   const record = admittedRecord(definition, sources.store, identity.sessionId)
-  const launchEnv = once(() => sources.resolveAgentLaunchEnv?.(definition.agent) ?? {})
+  const ownEnv = (await sources.resolveSessionOwnEnv?.(record)) ?? {}
+  const withOwnEnv = (env: Record<string, string>) =>
+    overlayEnvironmentVariables(env, ownEnv, process.platform)
+  const launchEnv = once(() => withOwnEnv(sources.resolveAgentLaunchEnv?.(definition.agent) ?? {}))
   const launchDirectory = once(() => resolveAgentSessionLaunchDirectory(sources, record))
   // The launch after one refused its daemon front gets its tools at the app's own address.
   const mayFront = !read && !takeProviderRelayFrontRefused(record.sessionId)
@@ -191,7 +197,7 @@ async function composedPart<L>(
     launchDirectory,
     baseEnvironment: () => environments.base(),
     launchEnv,
-    environment: () => environments.agent(),
+    environment: async () => withOwnEnv(await environments.agent()),
     // A read-only session gets no visuals folder, which is a place it could write.
     visuals: once(async () =>
       readOnly ? null : ((await sources.prepareVisuals?.(record.sessionId)) ?? null)
@@ -319,6 +325,7 @@ export function structuredAgentLaunchSources(
     refreshAfterMissingProgram: context.environment.refreshAfterMissingProgram,
     ...(deps.resolveAgentLaunchEnv ? { resolveAgentLaunchEnv: deps.resolveAgentLaunchEnv } : {}),
     ...(deps.resolveSessionEnv ? { resolveSessionEnv: deps.resolveSessionEnv } : {}),
+    ...(deps.resolveSessionOwnEnv ? { resolveSessionOwnEnv: deps.resolveSessionOwnEnv } : {}),
     ...(deps.resolveAgentCommandSettings
       ? { resolveCommandSettings: deps.resolveAgentCommandSettings }
       : {}),

@@ -9,6 +9,7 @@ import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
 import { BotRemoteOfferReservation } from '../../../../shared/rpc-contract/bot-remote-offer-params'
 import { BotController } from '../../../bots/bot-controller'
 import { deleteAutomationsOfBot } from '../../../bots/bot-automations-removal'
+import { useBotEnvRoot } from '../../../bots/bot-env-store'
 import { type botHomeFolder, localBotHomeFilesystem } from '../../../bots/bot-home'
 import { Store } from '../../../persistence/loading-store/store'
 import {
@@ -65,10 +66,12 @@ let root: string
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'orca-paired-offer-'))
   installFakeAppEnvironment({ getPath: () => root })
+  useBotEnvRoot(join(root, 'bot-env'))
   sendToChat.mockReset().mockResolvedValue(admitted)
 })
 afterEach(async () => {
   await closeTestStores()
+  useBotEnvRoot(null)
   rmSync(root, { recursive: true, force: true })
 })
 

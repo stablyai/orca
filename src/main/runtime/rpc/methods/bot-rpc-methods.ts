@@ -31,6 +31,7 @@ import { BOT_LINKS_METHODS } from './bots-links'
 import { BOT_CONNECTORS_METHOD } from './bots-connectors'
 import { BOT_TOOLS_METHODS } from './bots-tools'
 import { BOT_TOOLS_HOST_MCP_METHODS } from './bots-tools-host-mcp'
+import { BOT_ENV_METHODS } from './bots-env'
 import { BOT_TOOLS_OWNED_SIGN_IN_METHODS } from './bots-tools-owned-sign-in'
 import { MCP_SERVER_METHODS } from './mcp-servers'
 import { MCP_SERVER_SIGN_IN_METHODS } from './mcp-servers-sign-in'
@@ -73,6 +74,7 @@ export const BOT_RPC_METHODS = [
   BOT_CONNECTORS_METHOD,
   ...BOT_TOOLS_METHODS,
   ...BOT_TOOLS_HOST_MCP_METHODS,
+  ...BOT_ENV_METHODS,
   ...BOT_TOOLS_OWNED_SIGN_IN_METHODS,
   ...MCP_SERVER_METHODS,
   ...MCP_SERVER_SIGN_IN_METHODS,

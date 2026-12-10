@@ -2123,6 +2123,19 @@
       "teamDisabled": "Bots are turned off by your team.",
       "askRemoveAccess": "Ask before removing access",
       "askRemoveAccessDescription": "Confirm before someone you shared a bot with loses access.",
+      "env": {
+        "title": "Environment variables",
+        "saved": "Saved. {{name}}’s next chat starts with these.",
+        "description": "Only this bot’s chats start with these, over the variables every agent gets. Values are locked on the bot’s computer, never shown again, and a bot can’t change them.",
+        "discard": "Discard",
+        "save": "Save",
+        "leaveTitle": "Discard unsaved variables?",
+        "leaveDescription": "Your changes to these variables aren’t saved. Leaving discards them.",
+        "clear": "Clear variables",
+        "clearTitle": "Clear this bot’s variables?",
+        "clearDescription": "Orca still can’t open the saved values on this computer. Clearing deletes them for good so you can enter them again.",
+        "retry": "Try again"
+      },
       "discordStatus": {
         "checking": "Checking",
         "unknown": "Can’t check",

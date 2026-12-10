@@ -19,7 +19,8 @@ import { assertHostCapability, driveHostSignInAs } from '../accounts/host-sign-i
 
 const AGENT_NAMES: Readonly<Record<string, string>> = { claude: 'Claude Code', codex: 'Codex' }
 
-async function target(context: Pick<HandlerContext, 'flags' | 'client'>) {
+/** The bot named with --bot, else the one whose chat runs the command. */
+export async function botCommandTarget(context: Pick<HandlerContext, 'flags' | 'client'>) {
   const selector = getOptionalStringFlag(context.flags, 'bot')
   return {
     ...callerChat(),
@@ -190,7 +191,7 @@ async function signsInItself(
 
 export const BOT_TOOLS_HANDLERS: Record<string, CommandHandler> = {
   'bot tools': async ({ flags, client, json }) => {
-    const params = await target({ flags, client })
+    const params = await botCommandTarget({ flags, client })
     const listed = await callBots<BotTools>(client, 'bots.tools.list', params)
     const { result: checked } = await callBots<{ problems: Record<string, BotToolProblem> }>(
       client,
@@ -206,7 +207,7 @@ export const BOT_TOOLS_HANDLERS: Record<string, CommandHandler> = {
   'bot tools add': async ({ flags, client, json }) => {
     const name = getOptionalStringFlag(flags, 'name')
     const result = await callBots<{ tool: BotOwnTool }>(client, 'bots.tools.add', {
-      ...(await target({ flags, client })),
+      ...(await botCommandTarget({ flags, client })),
       source: getRequiredStringFlag(flags, 'source'),
       ...(name ? { name } : {})
     })
@@ -218,7 +219,7 @@ export const BOT_TOOLS_HANDLERS: Record<string, CommandHandler> = {
   },
   'bot tools rm': async ({ flags, client, json }) => {
     const result = await callBots<{ removed: string }>(client, 'bots.tools.remove', {
-      ...(await target({ flags, client })),
+      ...(await botCommandTarget({ flags, client })),
       name: getRequiredStringFlag(flags, 'name')
     })
     printResult(result, json, ({ removed }) => `Removed ${removed}.`)
@@ -229,7 +230,7 @@ export const BOT_TOOLS_HANDLERS: Record<string, CommandHandler> = {
     const finish = getOptionalStringFlag(flags, 'finish')
     // A paired server signs in for this device; its page's address is pasted back while this waits.
     if (client.isRemote) {
-      const bot = await target({ flags, client })
+      const bot = await botCommandTarget({ flags, client })
       if (await signsInItself(ctx, bot, name)) {
         if (finish) {
           throw new RuntimeClientError(
@@ -243,7 +244,7 @@ export const BOT_TOOLS_HANDLERS: Record<string, CommandHandler> = {
     }
     if (finish) {
       const finished = await callBots<{ finished: string }>(client, 'bots.tools.finishSignIn', {
-        ...(await target({ flags, client })),
+        ...(await botCommandTarget({ flags, client })),
         name,
         address: finish
       })
@@ -254,7 +255,7 @@ export const BOT_TOOLS_HANDLERS: Record<string, CommandHandler> = {
       client,
       'bots.tools.connect',
       {
-        ...(await target({ flags, client })),
+        ...(await botCommandTarget({ flags, client })),
         name
       }
     )
