@@ -1,5 +1,5 @@
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
-import { forgetBotToolsEpoch } from '../../../bots/bot-tools-revision'
+import { botToolsEpoch, forgetBotToolsEpoch } from '../../../bots/bot-tools-revision'
 import { join } from 'node:path'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { BotOwnTool, BotToolServer } from '../../../../shared/bot-tools'
@@ -176,9 +176,10 @@ export const BOT_TOOLS_METHODS = [
     handler: async (params, context) => {
       const bot = targetBot(params, context)
       const remote = params.scope === 'remote'
-      // Shared with every caller asking meanwhile; it stops once the last one's request ends.
+      // Shared with every caller asking meanwhile; it stops once the last one's request ends. A
+      // request after a tools write or sign-in (epoch) never joins a check of the old tools.
       const problems = await joinHostListHealthCheck(
-        `bot\0${bot.id}\0${bot.agent}\0${remote ? 'remote' : 'all'}`,
+        `bot\0${bot.id}\0${bot.agent}\0${remote ? 'remote' : 'all'}\0${botToolsEpoch(botHomeFolder(bot))}`,
         problemsClient(context, bot.id),
         context.signal,
         async (signal) => {

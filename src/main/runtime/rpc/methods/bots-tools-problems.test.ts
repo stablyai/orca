@@ -3,6 +3,8 @@ import type { WebContents } from 'electron'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BotToolProblem } from '../../../../shared/bot-tools'
 import type { Bot } from '../../../../shared/bot-types'
+import { botHomeFolder } from '../../../bots/bot-home'
+import { advanceBotToolsEpoch } from '../../../bots/bot-tools-revision'
 import { DesktopRuntimeSenderLifecycle } from '../../../ipc/runtime-client/desktop-runtime-sender-lifecycle'
 import type { RpcContext } from '../core'
 import { BOT_TOOLS_METHODS } from './bots-tools'
@@ -113,5 +115,21 @@ describe('bots.tools.problems over a window’s subscription', () => {
 
     check.finish({})
     await expect(kept).resolves.toEqual({ problems: {} })
+  })
+
+  it('starts a fresh check for a request after a tools write, leaving the earlier wait running', async () => {
+    const earlier = window(1)
+    const before = askFrom(earlier)
+    await vi.waitFor(() => expect(check.signals).toHaveLength(1))
+
+    advanceBotToolsEpoch(botHomeFolder(BOT))
+    const after = askFrom(window(2))
+    await vi.waitFor(() => expect(check.signals).toHaveLength(2))
+    expect(check.signals[0]!.aborted).toBe(false)
+
+    check.finish({ linear: { kind: 'sign-in' } })
+    await expect(after).resolves.toEqual({ problems: { linear: { kind: 'sign-in' } } })
+    earlier.emit('destroyed')
+    await expect(before).rejects.toThrow('stopped')
   })
 })
