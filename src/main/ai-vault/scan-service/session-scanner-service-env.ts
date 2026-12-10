@@ -1,4 +1,7 @@
-import { isBunCompiledExecutable } from '../../../shared/runtime/bun-compiled-executable'
+import {
+  isBunAotExecutable,
+  isBunCompiledExecutable
+} from '../../../shared/runtime/bun-compiled-executable'
 
 /** Allowlist child environments to exclude secrets and Node flags that override heap caps or load code. */
 
@@ -90,7 +93,7 @@ export function buildAiVaultServiceEnv(
     platform
   )
   env.ELECTRON_RUN_AS_NODE = '1'
-  if (isBunCompiledExecutable()) {
+  if (isBunCompiledExecutable() && !isBunAotExecutable()) {
     env.BUN_BE_BUN = '1'
   }
   return env

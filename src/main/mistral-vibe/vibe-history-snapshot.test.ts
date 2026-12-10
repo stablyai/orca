@@ -12,7 +12,7 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     const source = join(root, 'session')
     const original = join(source, 'history.jsonl')
     const home = join(root, 'scratch')
-    const destination = join(home, 'sessions', 'unified', 'session')
+    const destination = join(home, 'logs', 'session', 'unified', 'session')
     const copy = () => copyVibeHistoryStore(source, home, 'session', new AbortController().signal)
     try {
       await mkdir(source)

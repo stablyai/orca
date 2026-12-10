@@ -198,4 +198,78 @@ export { codeToTokens, createHighlighter }
       expect(chunk.code).not.toContain(BASE64_WASM_MAGIC)
     }
   })
+
+  it('builds the renderer lazy highlighter entries without base64 WASM or top-level WASM fetch', async () => {
+    const virtualEntry = '\0virtual-renderer-lazy-highlights'
+    const result = await viteBuild({
+      configFile: false,
+      logLevel: 'silent',
+      plugins: [
+        createInlinedWasmAssetsPlugin(),
+        {
+          name: 'virtual-renderer-lazy-highlights',
+          resolveId(id) {
+            return id === virtualEntry ? virtualEntry : null
+          },
+          load(id) {
+            if (id !== virtualEntry) {
+              return null
+            }
+            return `export { highlightMarkdownCodeSpans } from './src/renderer/src/lib/markdown/markdown-code-highlight.ts'
+export { loadSyntaxLanguage } from './src/renderer/src/lib/syntax-highlighting/syntax-highlighter.ts'
+`
+          }
+        }
+      ],
+      build: {
+        write: false,
+        target: 'es2022',
+        minify: 'oxc',
+        rollupOptions: {
+          input: virtualEntry,
+          preserveEntrySignatures: 'strict'
+        }
+      }
+    })
+
+    const outputs = (Array.isArray(result) ? result : [result]).flatMap((entry) =>
+      'output' in entry ? entry.output : []
+    )
+    const assets = outputs.filter((item) => item.type === 'asset')
+    const chunks = outputs.filter((item) => item.type === 'chunk')
+
+    const wasmAsset = assets.find(
+      (asset) => asset.fileName.includes('highlights-') && asset.fileName.endsWith('.wasm')
+    )
+    expect(wasmAsset?.source).toBeInstanceOf(Uint8Array)
+    if (wasmAsset?.source instanceof Uint8Array) {
+      expect(Buffer.from(wasmAsset.source.subarray(0, 4))).toEqual(WASM_MAGIC)
+      await expect(WebAssembly.compile(wasmAsset.source)).resolves.toBeInstanceOf(
+        WebAssembly.Module
+      )
+    }
+
+    expect(chunks.length).toBeGreaterThan(0)
+    for (const chunk of chunks) {
+      expect(chunk.code).not.toContain(BASE64_WASM_MAGIC)
+    }
+
+    const chunksByFile = new Map(chunks.map((chunk) => [chunk.fileName, chunk]))
+    const entry = chunks.find((chunk) => chunk.isEntry)
+    expect(entry).toBeDefined()
+    const staticClosure = new Set<string>()
+    const pending = entry ? [entry.fileName] : []
+    while (pending.length > 0) {
+      const fileName = pending.pop()!
+      if (staticClosure.has(fileName)) {
+        continue
+      }
+      staticClosure.add(fileName)
+      const chunk = chunksByFile.get(fileName)
+      expect(chunk?.code).not.toMatch(/\bawait\s+fetch\b/)
+      for (const imp of chunk?.imports ?? []) {
+        pending.push(imp)
+      }
+    }
+  })
 })

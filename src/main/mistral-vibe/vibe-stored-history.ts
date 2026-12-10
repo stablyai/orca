@@ -1,7 +1,6 @@
 import { mkdtemp, writeFile, rm } from 'node:fs/promises'
 import { tmpdir, homedir } from 'node:os'
 import { join, delimiter } from 'node:path'
-import { stringify } from 'smol-toml'
 import { copyVibeHistoryStore } from './vibe-history-snapshot'
 import type { VibeObject } from './vibe-wire-values'
 import { readVibeHistoryProcess, VibeHistoryExitUnprovenError } from './vibe-history-process'
@@ -35,14 +34,10 @@ export async function readVibeStoredHistory(
   const home = await mkdtemp(join(tmpdir(), 'orca-vibe-history-'))
   let remove = true
   try {
-    const save = await copyVibeHistoryStore(directory, home, sessionId, signal)
-    await writeFile(
-      join(home, 'config.toml'),
-      stringify({
-        session_logging: { save_dir: save, generate_titles: false }
-      }),
-      { mode: 0o600 }
-    )
+    await copyVibeHistoryStore(directory, home, sessionId, signal)
+    await writeFile(join(home, 'config.toml'), '[session_logging]\ngenerate_titles = false\n', {
+      mode: 0o600
+    })
     return await readVibeHistoryProcess(
       command,
       home,

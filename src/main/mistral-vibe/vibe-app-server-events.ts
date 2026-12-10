@@ -1,10 +1,5 @@
-import {
-  vibeObject,
-  vibeString,
-  vibeNumber,
-  applyVibePatch,
-  type VibeObject
-} from './vibe-wire-values'
+import { vibeObject, vibeString, vibeNumber, type VibeObject } from './vibe-wire-values'
+import { applyVibePatch } from './vibe-state-patch'
 import { vibeEntryUpdates } from './vibe-history-updates'
 import { AcpAgentError } from '../acp/transport/acp-errors'
 import type { VibeAppServerState } from './vibe-app-server-state'

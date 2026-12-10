@@ -35,12 +35,11 @@ export async function copyVibeHistoryStore(
   home: string,
   sessionId: string,
   signal: AbortSignal
-): Promise<string> {
+): Promise<void> {
   if (!/^[a-zA-Z0-9_-]+$/.test(sessionId) || basename(directory) !== sessionId) {
     throw new VibeStoredSessionError('Invalid Vibe history store identity')
   }
-  const save = join(home, 'sessions')
-  const unified = join(save, 'unified')
+  const unified = join(home, 'logs', 'session', 'unified')
   const snapshot = join(unified, sessionId)
   await mkdir(unified, { recursive: true })
   let bytes = 0
@@ -71,5 +70,4 @@ export async function copyVibeHistoryStore(
   if (entries.some((entry) => !entry.isDirectory() && !entry.isFile())) {
     throw new VibeStoredSessionError('Unsupported file in copied Vibe history store')
   }
-  return save
 }

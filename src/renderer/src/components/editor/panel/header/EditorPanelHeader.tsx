@@ -107,6 +107,9 @@ export function EditorPanelHeader({
   onReloadFromDisk
 }: EditorPanelHeaderProps): React.JSX.Element {
   const t = useTranslate()
+  const sideBySideToggleLabel = sideBySide
+    ? t('auto.components.editor.EditorPanelHeader.94756f08ba', 'Switch to inline diff')
+    : t('auto.components.editor.EditorPanelHeader.e836faacfa', 'Switch to side-by-side diff')
   const headerRef = useRef<HTMLDivElement>(null)
   const reloadControls = useEditorHeaderReloadControls(activeFile, headerRef, onReloadFromDisk)
   const { owner: commentOwner, comments: diffComments } = useVisibleWorktreeDiffComments(
@@ -238,17 +241,13 @@ export function EditorPanelHeader({
                 type="button"
                 className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors flex-shrink-0"
                 onClick={onToggleSideBySide}
+                aria-label={sideBySideToggleLabel}
               >
                 {sideBySide ? <Rows2 size={14} /> : <Columns2 size={14} />}
               </button>
             </TooltipTrigger>
             <TooltipContent side="bottom" sideOffset={4}>
-              {sideBySide
-                ? t('auto.components.editor.EditorPanelHeader.94756f08ba', 'Switch to inline diff')
-                : t(
-                    'auto.components.editor.EditorPanelHeader.e836faacfa',
-                    'Switch to side-by-side diff'
-                  )}
+              {sideBySideToggleLabel}
             </TooltipContent>
           </Tooltip>
           <Tooltip>

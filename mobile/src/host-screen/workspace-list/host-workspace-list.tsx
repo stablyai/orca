@@ -235,7 +235,14 @@ export function HostWorkspaceList({
               // A bot's home goes through the bot's own delete, not the workspace menu.
               onLongPress={item.botHome === true || view.botFacts ? undefined : setActionTarget}
               onToggleLineage={
-                isSearching && !view.botFacts ? ignoreSearchToggle : toggleWorktreeLineage
+                view.botFacts
+                  ? // A search lists every bot's matches open.
+                    isSearching
+                    ? undefined
+                    : bots.toggleBot
+                  : isSearching
+                    ? ignoreSearchToggle
+                    : toggleWorktreeLineage
               }
               unsavedName={unsavedRename(renameDrafts, hostId, item)}
               pairedHostId={hostId ?? null}
