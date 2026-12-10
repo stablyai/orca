@@ -81,6 +81,39 @@ function writeStore(
   )
 }
 
+// Writes the assertion store directly so tests can control the record fields donotdisturbd
+// leaves behind: per-record start timestamps and the store-wide invalidation requests.
+function writeAssertionsStore(
+  assertionsPath: string,
+  store: {
+    storeAssertionRecords?: unknown[]
+    storeInvalidationRequestRecords?: unknown[]
+  }
+): void {
+  writeFileSync(
+    assertionsPath,
+    JSON.stringify({
+      data: [
+        {
+          storeAssertionRecords: store.storeAssertionRecords ?? [],
+          storeInvalidationRecords: [],
+          storeInvalidationRequestRecords: store.storeInvalidationRequestRecords ?? []
+        }
+      ]
+    })
+  )
+}
+
+const assertionRecord = (modeId: string, start?: number): unknown => ({
+  ...(start === undefined ? {} : { assertionStartDateTimestamp: start }),
+  assertionDetails: { assertionDetailsModeIdentifier: modeId }
+})
+
+const anyInvalidationRequest = (at: number): unknown => ({
+  invalidationRequestPredicate: { invalidationPredicateType: 'any' },
+  invalidationRequestDateTimestamp: at
+})
+
 describe('isAppSilencedByMacosFocus', () => {
   let dir: string
   let paths: MacosFocusStorePaths
@@ -156,6 +189,39 @@ describe('isAppSilencedByMacosFocus', () => {
     await expect(silenced()).resolves.toBe(true)
     writeStore(paths, [WORK], { [WORK]: { listType: 0, allowed: { [ORCA]: 2 } } })
     rmSync(paths.modeConfigurations)
+    await expect(silenced()).resolves.toBe(true)
+  })
+
+  it('ignores assertion records ended by a later focus-off invalidation request', async () => {
+    writeStore(paths, [], { [WORK]: { listType: 0, allowed: { 'com.example.chat': 2 } } })
+    writeAssertionsStore(paths.assertions, {
+      storeAssertionRecords: [assertionRecord(WORK, 100)],
+      storeInvalidationRequestRecords: [anyInvalidationRequest(200)]
+    })
+    await expect(silenced()).resolves.toBe(false)
+  })
+
+  it('keeps an assertion created at the same moment a Focus replaces another', async () => {
+    writeStore(paths, [], { [WORK]: { listType: 1, silenced: ['com.example.chat'] } })
+    writeAssertionsStore(paths.assertions, {
+      storeAssertionRecords: [assertionRecord(WORK, 200)],
+      storeInvalidationRequestRecords: [anyInvalidationRequest(200)]
+    })
+    await expect(silenced()).resolves.toBe(false)
+    writeStore(paths, [], { [WORK]: { listType: 1, silenced: [ORCA] } })
+    writeAssertionsStore(paths.assertions, {
+      storeAssertionRecords: [assertionRecord(WORK, 200)],
+      storeInvalidationRequestRecords: [anyInvalidationRequest(200)]
+    })
+    await expect(silenced()).resolves.toBe(true)
+  })
+
+  it('treats an assertion without a start timestamp as still live', async () => {
+    writeStore(paths, [], { [WORK]: { listType: 1, silenced: [ORCA] } })
+    writeAssertionsStore(paths.assertions, {
+      storeAssertionRecords: [assertionRecord(WORK)],
+      storeInvalidationRequestRecords: [anyInvalidationRequest(200)]
+    })
     await expect(silenced()).resolves.toBe(true)
   })
 

@@ -98,14 +98,49 @@ function doesNotSilence(secureMode: unknown, bundleId: string): boolean {
   )
 }
 
+// Why: turning Focus off records a store-wide "any" invalidation request; the timestamp of the
+// latest one ends every assertion started before it.
+function latestFocusOffRequest(entries: unknown[]): number {
+  let latest = -Infinity
+  for (const entry of entries) {
+    const requests = readField(entry, 'storeInvalidationRequestRecords')
+    if (!Array.isArray(requests)) {
+      continue
+    }
+    for (const request of requests) {
+      const type = readField(
+        readField(request, 'invalidationRequestPredicate'),
+        'invalidationPredicateType'
+      )
+      const at = readField(request, 'invalidationRequestDateTimestamp')
+      if (type === 'any' && typeof at === 'number' && at > latest) {
+        latest = at
+      }
+    }
+  }
+  return latest
+}
+
 async function readActiveModeIds(assertionsPath: string): Promise<unknown[]> {
-  return (await readStoreEntries(assertionsPath)).flatMap((entry) => {
+  const entries = await readStoreEntries(assertionsPath)
+  const endedAt = latestFocusOffRequest(entries)
+  return entries.flatMap((entry) => {
     const records = readField(entry, 'storeAssertionRecords')
-    return Array.isArray(records)
-      ? records.map((record) =>
+    if (!Array.isArray(records)) {
+      return []
+    }
+    return (
+      records
+        // Why: macOS normally removes the assertions a focus-off ends; a leftover one started
+        // before that moment, while an assertion kept at the same moment (a Focus swap) counts.
+        .filter((record) => {
+          const start = readField(record, 'assertionStartDateTimestamp')
+          return typeof start !== 'number' || start >= endedAt
+        })
+        .map((record) =>
           readField(readField(record, 'assertionDetails'), 'assertionDetailsModeIdentifier')
         )
-      : []
+    )
   })
 }
 
