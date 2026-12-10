@@ -1,6 +1,7 @@
+import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb } from '../orchestration-db'
-import type { DispatchContextRow } from '../orchestration-records'
+import type { DispatchContextRow, TaskRow } from '../orchestration-records'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { DISPATCH_CONTEXT_COLUMNS } from '../row-column-lists'
 
@@ -115,6 +116,16 @@ function findWorkerTerminalClaim(
   return starting ? { ...starting, holder: 'remote_starting', followUpOf: null } : undefined
 }
 
+/** The task title quoted in a busy-terminal refusal; a spec fallback keeps whole code points. */
+export function workerTaskTitle(
+  task: Pick<TaskRow, 'task_title' | 'spec'> | undefined
+): string | undefined {
+  return (
+    task?.task_title ??
+    (task ? sliceAtCodeUnitLimit(task.spec.split('\n')[0] ?? '', 80) : undefined)
+  )
+}
+
 function terminalBusyError(
   db: OrchestrationDb,
   handle: string,
@@ -137,7 +148,7 @@ function terminalBusyError(
     )
   }
   const task = db.getTask(claim.taskId)
-  const title = task?.task_title ?? task?.spec.split('\n')[0]?.slice(0, 80)
+  const title = workerTaskTitle(task)
   const followUp = claim.followUpOf ? `, the follow-up of Dispatch ${claim.followUpOf}` : ''
   return new OrchestrationError(
     'terminal_busy',

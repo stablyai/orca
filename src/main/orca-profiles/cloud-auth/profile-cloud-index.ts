@@ -5,6 +5,7 @@ import type {
   OrcaProfileListState,
   OrcaProfileSummary
 } from '../../../shared/orca-profiles/orca-profiles'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { loadOrCreateProfileIndex, writeProfileIndex } from '../profile-index-store'
 import { getOrcaProfileDirectory, getOrcaProfileIndexPath } from '../profile-storage-paths'
 import {
@@ -20,7 +21,7 @@ export type CreateCloudLinkedOrcaProfileRecordResult = OrcaProfileListState & {
 
 function sanitizeProfileName(value: unknown, fallback: string): string {
   const trimmed = typeof value === 'string' ? value.trim() : ''
-  return (trimmed || fallback).slice(0, 80)
+  return sliceAtCodeUnitLimit(trimmed || fallback, 80)
 }
 
 function profileInitial(name: string): string {
