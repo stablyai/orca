@@ -107,7 +107,7 @@ export function NativeChatAutomaticSwitchDivider({
       <ArrowLeftRight aria-hidden className="size-3 shrink-0" />
       <span
         className={cn(
-          'min-w-0 text-pretty break-words text-center',
+          'min-w-0 text-pretty text-center [overflow-wrap:anywhere]',
           running && 'shimmer motion-reduce:animate-none'
         )}
       >
