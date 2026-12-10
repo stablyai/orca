@@ -150,6 +150,7 @@ export class ClaudeRuntimeAuthService {
         this.pendingProfileSettings.delete(accountId)
       } finally {
         this.removingProfileAccounts.delete(accountId)
+        this.profileDiscoveryGeneration += 1
       }
       return
     }

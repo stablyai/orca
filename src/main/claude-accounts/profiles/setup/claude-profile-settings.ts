@@ -93,10 +93,7 @@ export function syncClaudeProfileSettings(
       continue
     }
     const settings = mergeSettings(defaults, digests, current, lastSync)
-    const unchanged =
-      current.kind === 'present'
-        ? JSON.stringify(settings) === read
-        : current.kind === 'absent' && input.kind === 'absent'
+    const unchanged = current.kind === 'present' ? JSON.stringify(settings) === read : false
     if (unchanged) {
       outcome = 'unchanged'
     }
