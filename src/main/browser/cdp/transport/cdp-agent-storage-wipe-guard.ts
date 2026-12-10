@@ -109,5 +109,10 @@ export function screenAgentCdpCommand(
       inner = { ...inner, params: nested.params }
     }
   }
-  return { refusal: null, params: { ...args, message: JSON.stringify(inner) } }
+  try {
+    return { refusal: null, params: { ...args, message: JSON.stringify(inner) } }
+  } catch {
+    // Nesting JSON.parse accepts can still overflow the stack here; never throw on main.
+    return { refusal: 'Target.sendMessageToTarget message is nested too deeply.' }
+  }
 }
