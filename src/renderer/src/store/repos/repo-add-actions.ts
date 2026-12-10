@@ -29,6 +29,7 @@ import {
 import { RuntimeRpcCallError } from '../../runtime/rpc/calls/runtime-rpc-result'
 import { readWslHostWindowsDriveRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 import { showWslHostWindowsDriveRefusal } from '@/lib/workspace/creation/wsl-host-windows-drive-refusal-toast'
+import { pickDefaultWslHostFolder } from './pick-default-wsl-host-folder'
 
 export function createRepoAddActions(
   set: Parameters<StateCreator<AppState>>[0],
@@ -189,6 +190,21 @@ export function createRepoAddActions(
     addRepo: async () => {
       // Why: the OS folder picker adds a new project on the default host; there is no row yet.
       const target = defaultCreationHost(get().settings)
+      if (target.kind === 'environment') {
+        // Why: Windows' picker reaches a WSL host's distro; add its Linux path on that host (#63243).
+        const picked = await pickDefaultWslHostFolder(
+          target.environmentId,
+          get().runtimeEnvironments
+        )
+        if (picked.kind === 'picked') {
+          return get().addRepoPath(picked.linuxPath, undefined, {
+            runtimeEnvironmentId: target.environmentId
+          })
+        }
+        if (picked.kind === 'none') {
+          return null
+        }
+      }
       if (target.kind !== 'local') {
         // Why: OS folder pickers return client-local paths; remote environments need an explicit host path (Add Project dialog).
         toast.error(
