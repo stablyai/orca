@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { publishPerforceOpenedFiles } from './perforce-opened-files'
+import { beginPerforceOpenedRead, publishPerforceOpenedFiles } from './perforce-opened-files'
 import type {
   PerforceOperationResult,
   PerforceStatusResult
@@ -24,11 +24,12 @@ export function usePerforceStatus(target: PerforceWorkspaceTarget, refreshInterv
 
   const refresh = useCallback(async (): Promise<void> => {
     const id = ++requestId.current
+    const ticket = beginPerforceOpenedRead(target)
     try {
       const next = await runPerforceOperation(target, 'status', {})
       if (id === requestId.current) {
         setStatus(next)
-        publishPerforceOpenedFiles(target, next.entries)
+        publishPerforceOpenedFiles(target, next.entries, ticket)
         setError(null)
       }
       const key = perforceWorkspaceKey(target)

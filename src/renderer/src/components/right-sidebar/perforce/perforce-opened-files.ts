@@ -11,13 +11,32 @@ const EMPTY: ReadonlySet<string> = new Set()
 const openedByKey = new Map<string, ReadonlySet<string>>()
 const listeners = new Set<() => void>()
 const pollers = new Map<string, { subscribers: number; stop: () => void }>()
+const readsStarted = new Map<string, number>()
+const readPublished = new Map<string, number>()
 
-/** Records which workspace-relative paths are opened for edit; unchanged sets keep their identity. */
+/** A ticket for a status read about to start; pass it to `publishPerforceOpenedFiles`. */
+export function beginPerforceOpenedRead(target: PerforceWorkspaceTarget): number {
+  const key = perforceWorkspaceKey(target)
+  const ticket = (readsStarted.get(key) ?? 0) + 1
+  readsStarted.set(key, ticket)
+  return ticket
+}
+
+/**
+ * Records which workspace-relative paths are opened for edit; unchanged sets keep their identity.
+ * Why the ticket: the panel and the editor tabs both read status, and a read that started earlier
+ * (before a revert, say) must not overwrite one that started later.
+ */
 export function publishPerforceOpenedFiles(
   target: PerforceWorkspaceTarget,
-  entries: readonly { path: string; group: string }[]
+  entries: readonly { path: string; group: string }[],
+  ticket: number
 ): void {
   const key = perforceWorkspaceKey(target)
+  if (ticket < (readPublished.get(key) ?? 0)) {
+    return
+  }
+  readPublished.set(key, ticket)
   const next = new Set(entries.filter((e) => e.group === 'opened').map((e) => e.path))
   const previous = openedByKey.get(key)
   if (previous && previous.size === next.size && [...next].every((p) => previous.has(p))) {
@@ -29,8 +48,9 @@ export function publishPerforceOpenedFiles(
 
 async function readOpenedFiles(target: PerforceWorkspaceTarget): Promise<void> {
   try {
+    const ticket = beginPerforceOpenedRead(target)
     const status = await runPerforceOperation(target, 'status', {})
-    publishPerforceOpenedFiles(target, status.entries)
+    publishPerforceOpenedFiles(target, status.entries, ticket)
   } catch {
     // Keep the last known state; the panel surfaces status errors.
   }
