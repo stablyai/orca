@@ -1,3 +1,4 @@
+import type { AgentCopySettings } from '../../../../shared/agent-launch/catalog/agent-copies'
 import { agentSessionRecordShownName } from '../../../runtime/agent-session/records/agent-session-record-shown-name'
 import { isInheritedAgentSessionItem } from '../../../../shared/agent-session/lifecycle/records/agent-session-fork'
 import {
@@ -39,6 +40,8 @@ export type StructuredAgentSessionForkInput = {
   agent: StructuredAgentId
   location: AgentSessionExecutionLocation
   envelope: AgentSessionAttachParams['envelope']
+  /** Reads this host's saved agent copies, which must still hold the copy a source chat ran as. */
+  readAgentCopySettings?: () => AgentCopySettings
 }
 
 /** This catch ends before native copying begins; only authored admission failures prove no copy. */

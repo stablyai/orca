@@ -28,6 +28,7 @@ import type { TerminalScrollSettings } from '../terminal/appearance/terminal-scr
 import type { TerminalDividerSettings } from '../terminal/appearance/terminal-divider-settings'
 import type { WorktreeDeletionPreferences } from '../worktree/removal/worktree-deletion-preferences'
 import type { AgentPermissionGlobalSettings } from '../agent-launch/permissions/tui-agent-permission-choice'
+import type { AgentCopyGlobalSettings } from '../agent-launch/catalog/tui-agent'
 import type { TerminalColorOverrideGlobalSettings } from '../terminal-themes/terminal-color-overrides'
 import type { BotsGlobalSettings } from '../bots-global-settings'
 import type { WindowMaterialSettings } from '../app-lifecycle/windows/window-material'
@@ -89,6 +90,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   AntigravityAccountSwitchSettings &
   AutomaticAccountSwitchSettings &
   AgentPermissionGlobalSettings &
+  AgentCopyGlobalSettings &
   BrowserLinkOpeningSettings &
   BrowserExtensionGlobalSettings &
   PluginAppearanceSettings &

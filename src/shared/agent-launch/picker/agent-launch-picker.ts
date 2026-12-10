@@ -72,6 +72,13 @@ export type AgentPickerEntry = {
     permissions?: readonly AgentChatPermissionMode[]
     defaultPermission?: AgentPickerKeptDefaultPermission
   }
+  /** A saved copy of `agent`: launches run with the copy's own setup. */
+  copy?: { id: string; name: string }
+}
+
+/** Tells a copy's entry apart from its base agent's, which share `agent`. */
+export function agentPickerEntryKey(entry: Pick<AgentPickerEntry, 'agent' | 'copy'>): string {
+  return entry.copy?.id ?? entry.agent
 }
 export type AgentPickerDraft = {
   agent: TuiAgent

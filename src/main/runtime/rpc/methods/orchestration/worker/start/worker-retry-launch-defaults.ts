@@ -99,7 +99,8 @@ export async function withRetryWorkerLaunchDefaults<
       inherited = { worktree: `id:${priorWorktreeId}`, inheritedWorktree: true }
     }
   }
-  const agent = params.agent ?? prior.agent
+  // A copy's retry runs that copy, never its base agent with the copy's setup dropped.
+  const agent = params.agent ?? prior.agentCopy ?? prior.agent
   const sameAgent = matchesRetriedAgent(runtime, Boolean(params.on), agent, prior)
   const callerSpecifiedPreferences = params.model !== undefined || params.effort !== undefined
   const inheritPreferences =
@@ -245,8 +246,9 @@ function matchesRetriedAgent(
   effectiveAgent: string | undefined,
   prior: RecordedWorkerLaunchOptions
 ): boolean {
-  if (!effectiveAgent || !prior.agent) {
-    return false
+  // A copy's attempt matches only that copy.
+  if (!effectiveAgent || !prior.agent || prior.agentCopy !== undefined) {
+    return Boolean(effectiveAgent && prior.agent) && effectiveAgent === prior.agentCopy
   }
   if (
     effectiveAgent === prior.agent ||

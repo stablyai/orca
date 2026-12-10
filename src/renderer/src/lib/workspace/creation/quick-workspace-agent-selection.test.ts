@@ -7,7 +7,14 @@ import {
   PROJECT_GROUP_FOLDER_SETUP_RUNTIME_CAPABILITY,
   WORKTREE_CREATE_AGENT_OPTIONS_RUNTIME_CAPABILITY
 } from '../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import { composerAgentSetupAvailable } from './quick-workspace-agent-selection'
+import type {
+  AgentPickerDraft,
+  AgentPickerEntry
+} from '../../../../../shared/agent-launch/picker/agent-launch-picker'
+import {
+  composerAgentSetupAvailable,
+  quickWorkspaceCopyPickerInputs
+} from './quick-workspace-agent-selection'
 
 describe('composerAgentSetupAvailable', () => {
   it('enables full agent setup for local, SSH worktrees, and capable paired servers (including folder targets), and gates older/unknown/unresolved/SSH-folder remote targets', () => {
@@ -134,5 +141,46 @@ describe('composerAgentSetupAvailable', () => {
         folderTarget: null
       })
     ).toBe(false)
+  })
+})
+
+// The quick composer's Runs as pick leaves the picker on the base agent, so its Arguments are the base's.
+const claude: AgentPickerEntry = {
+  agent: 'claude',
+  label: 'Claude',
+  rows: [{ kind: 'cli', agent: 'claude', executionHostId: 'local', chat: true }],
+  surfaces: ['chat', 'terminal'],
+  defaultSurface: 'terminal',
+  terminal: {},
+  structured: {},
+  catalog: { origin: 'unknown' },
+  arguments: '--add-dir /base-only'
+}
+const unedited: AgentPickerDraft = { agent: 'claude', surface: 'terminal', choices: {} }
+
+describe('quickWorkspaceCopyPickerInputs', () => {
+  it("leaves a copy's saved arguments to the host when the Arguments field is unedited", () => {
+    const inputs = quickWorkspaceCopyPickerInputs(unedited, claude, 'local', 'claude.code-mode')
+
+    expect(inputs.legacyLaunchInputs?.agentArgs).toBeUndefined()
+    expect(inputs.launchInputs?.agentArgs).toBeUndefined()
+    expect(JSON.stringify(inputs)).not.toContain('/base-only')
+    expect(inputs.legacyLaunchInputs?.sessionOptions).toMatchObject({
+      agentCopy: 'claude.code-mode'
+    })
+  })
+
+  it('sends Arguments edited for this launch with the copy', () => {
+    const edited = { ...unedited, arguments: '--add-dir /this-launch' }
+
+    const inputs = quickWorkspaceCopyPickerInputs(edited, claude, 'local', 'claude.code-mode')
+
+    expect(inputs.legacyLaunchInputs?.agentArgs).toBe('--add-dir /this-launch')
+  })
+
+  it("keeps the base agent's own arguments for a launch without a copy", () => {
+    const inputs = quickWorkspaceCopyPickerInputs(unedited, claude, 'local', null)
+
+    expect(inputs.legacyLaunchInputs?.agentArgs).toBe('--add-dir /base-only')
   })
 })

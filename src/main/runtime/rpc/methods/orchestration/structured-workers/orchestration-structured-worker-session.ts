@@ -139,6 +139,8 @@ export async function createStructuredWorkerSession(args: {
   dispatchId: string
   /** The dispatch's model, effort and inherited chat permission seeds. */
   options?: Readonly<Record<string, string>>
+  /** `--agent <copy id>`: the named agent copy the worker's chat runs as. */
+  agentCopy?: string
   person: NewChatTabPerson
 }): Promise<{
   identity: StructuredWorkerIdentity
@@ -182,6 +184,7 @@ export async function createStructuredWorkerSession(args: {
       person: args.person,
       // Absent, the host seeds the user's saved selection — the same fallback a chat gets.
       ...(args.options ? { options: args.options } : {}),
+      ...(args.agentCopy ? { agentCopy: args.agentCopy } : {}),
       // A named model replaces the saved selection so another model's options cannot ride along.
       ...(args.options?.model ? { optionsMode: 'replace-model-selection' as const } : {}),
       // Dispatching a worker is background work; it must not pull the surface away from the user.

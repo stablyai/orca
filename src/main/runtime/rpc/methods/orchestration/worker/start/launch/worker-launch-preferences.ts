@@ -1,4 +1,3 @@
-import { z } from 'zod'
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {
   checkAgentLaunchModelPreferences,
@@ -9,7 +8,6 @@ import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../.
 import type { AgentLaunchSurface } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-surface'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { lazyZodSchema } from '../../../../../../../../shared/schema/lazy-zod-schema'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { AgentMessageSender } from '../../../../../../../../shared/agent-session/journal/agent-session-message-source'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
@@ -128,8 +126,13 @@ export function settleWorkerLaunchPreferencesForMode(
   if (!inheritedLaunchPreferences) {
     throw new OrchestrationError('capability_unsupported', message)
   }
+  // Only the model and effort are dropped: a copy still starts as itself.
+  const agentCopy = launch.preferences?.agentCopy
   return {
-    launch: { preferences: undefined, receipt: createWorkerLaunchReceipt({ agent }) },
+    launch: {
+      preferences: agentCopy ? { agentCopy } : undefined,
+      receipt: createWorkerLaunchReceipt({ agent })
+    },
     warning: joinWorkerStartWarnings(
       warning,
       formatDroppedRetryLaunchWarning(launch.preferences, message)
@@ -269,53 +272,8 @@ export function resolveFederatedWorkerLaunchReceipt(
     : requested
 }
 
-const RecordedStartOptions = lazyZodSchema(() =>
-  z.looseObject({
-    agent: z.string().nullish(),
-    resolvedWorktreeId: z.string().nullish(),
-    launch: z
-      .looseObject({
-        requested: z
-          .looseObject({
-            agent: z.string().nullish(),
-            model: z.string().nullish(),
-            effort: z.string().nullish()
-          })
-          .nullish()
-      })
-      .nullish()
-  })
-)
-
-export type RecordedWorkerLaunchOptions = {
-  agent?: string
-  requestedAgent?: string
-  model?: string
-  effort?: string
-  resolvedWorktreeId?: string
-}
-
-const nonEmptyOption = (value: string | null | undefined): string | undefined =>
-  value?.trim() || undefined
-
-export function parseRecordedWorkerLaunchOptions(raw: string): RecordedWorkerLaunchOptions {
-  let decoded: unknown
-  try {
-    decoded = JSON.parse(raw)
-  } catch {
-    return {}
-  }
-  const parsed = RecordedStartOptions.safeParse(decoded)
-  if (!parsed.success) {
-    return {}
-  }
-  const requested = parsed.data.launch?.requested
-  const requestedAgent = nonEmptyOption(requested?.agent)
-  return {
-    agent: nonEmptyOption(parsed.data.agent) ?? requestedAgent,
-    requestedAgent,
-    model: nonEmptyOption(requested?.model),
-    effort: nonEmptyOption(requested?.effort),
-    resolvedWorktreeId: nonEmptyOption(parsed.data.resolvedWorktreeId)
-  }
-}
+// Why re-exported: the retry defaults import it with the launch preferences, keeping that file within max-lines.
+export {
+  parseRecordedWorkerLaunchOptions,
+  type RecordedWorkerLaunchOptions
+} from './worker-recorded-launch-options'

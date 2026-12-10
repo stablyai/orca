@@ -4,9 +4,9 @@ import { isAbsolute } from 'node:path'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import {
   agentSessionProviderHandleChainHead,
-  type AgentSessionProviderHandleChain,
   type AgentSessionProviderHandleLink
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { piConversationFiles } from './rpc-launch-conversation-files'
 import { agentSessionProviderHandleKey } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { resolveCliCommand } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
@@ -238,6 +238,8 @@ export function piRpcLaunchPart(
       launch: {
         command,
         prefixArgs,
+        // A copy's chat runs its saved Arguments; the agent's own chat keeps none, as before.
+        ...(basis.copy?.launchArgs.length ? { extraArgs: basis.copy.launchArgs } : {}),
         fullAccess: deps.resolveFullAccess?.() ?? true,
         previous,
         ...(sessionFile || forkFile
@@ -270,21 +272,6 @@ export function piRpcLaunchPart(
       ...withPiVisualsEnv(withSessionMcpToolsEnv(withoutPiCallerEnv(env), botTools), visuals)
     }
   }
-}
-
-/** Follow resumes and directory forks to the original session; forks preserve entry IDs. */
-function piConversationFiles(chain: AgentSessionProviderHandleChain): string[] {
-  const files: string[] = []
-  for (const link of chain.toReversed()) {
-    if (link.handle.transport !== 'jsonl-rpc' || link.handle.agent !== 'pi') {
-      break
-    }
-    files.push(link.handle.nativeId)
-    if (link.origin !== 'resumed' && link.origin !== 'forked') {
-      break
-    }
-  }
-  return files
 }
 
 export function piRpcProviderLink(

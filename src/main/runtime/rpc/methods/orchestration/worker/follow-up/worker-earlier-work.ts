@@ -3,8 +3,9 @@ import { lazyZodSchema } from '../../../../../../../shared/schema/lazy-zod-schem
 import { ellipsizeCodeUnits } from '../../../../../../../shared/text/surrogate-safe-text-slice'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { agentCopyBase } from '../../../../../../../shared/agent-launch/catalog/agent-copies'
 import type { DispatchContextRow } from '../../../../../orchestration/db/orchestration-records'
-import { parseRecordedWorkerLaunchOptions } from '../start/launch/worker-launch-preferences'
+import { parseRecordedWorkerLaunchOptions } from '../start/launch/worker-recorded-launch-options'
 
 const EARLIER_WORK_CLIP = 2_000
 
@@ -24,15 +25,17 @@ function parseJson(raw: string | null): unknown {
   }
 }
 
-/** The agent and launch choices the worker first started with, for a fresh start of the same kind. */
+/** The agent and launch choices the worker first started with, for a fresh start of the same kind.
+ *  A worker that ran as an agent copy starts as that copy; one deleted since is refused at start. */
 export function parseStartOptions(raw: string): {
   agent?: string
   model?: string
   effort?: string
 } {
   const parsed = parseRecordedWorkerLaunchOptions(raw)
+  const copy = parsed.agentCopy && agentCopyBase(parsed.agentCopy) ? parsed.agentCopy : undefined
   return {
-    agent: isTuiAgent(parsed.agent) ? parsed.agent : undefined,
+    agent: copy ?? (isTuiAgent(parsed.agent) ? parsed.agent : undefined),
     model: parsed.model,
     effort: parsed.effort
   }

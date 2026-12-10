@@ -37,12 +37,22 @@ async function writeSkill(folder: string, name: string): Promise<void> {
 }
 
 async function botChatSkillArgs(readOnly: ReadOnlySessionMode | null): Promise<string[]> {
+  const args = await botChatLaunchArgs(readOnly)
+  return args.flatMap((arg, index) => (args[index - 1] === '--skill' ? [arg] : []))
+}
+
+/** `copyArgs`: the chat runs as an agent copy with these saved Arguments. */
+async function botChatLaunchArgs(
+  readOnly: ReadOnlySessionMode | null,
+  copyArgs?: string[]
+): Promise<string[]> {
   const home = join(root, 'bot-home')
   await writeSkill(join(home, 'skills'), 'mac-control')
   const record = agentSessionRecordFixture({
     sessionId: 'pi-bot-chat',
     provider: 'pi',
-    accountHome: { variable: 'PI_CODING_AGENT_DIR', path: join(root, 'pi-account') }
+    accountHome: { variable: 'PI_CODING_AGENT_DIR', path: join(root, 'pi-account') },
+    ...(copyArgs ? { agentCopy: 'pi.verbose' } : {})
   })
   const sources: StructuredAgentLaunchSources = {
     store: {
@@ -59,6 +69,16 @@ async function botChatSkillArgs(readOnly: ReadOnlySessionMode | null): Promise<s
       skill: { skillsRoot: join(root, 'visuals/skills'), pluginDir: join(root, 'visuals') }
     }),
     resolveOwnSkills: () => botOwnSkillFolders(home),
+    ...(copyArgs
+      ? {
+          resolveAgentCopyLaunch: () => ({
+            launchEnv: {},
+            commandSettings: {},
+            launchArgs: copyArgs,
+            resolveCommand: () => ({ command: join(root, 'bin', 'pi'), prefixArgs: [] })
+          })
+        }
+      : {}),
     resolveLinkedSkills: async () => ({
       root: {
         skillsRoot: join(root, 'linked/skills'),
@@ -97,8 +117,7 @@ async function botChatSkillArgs(readOnly: ReadOnlySessionMode | null): Promise<s
     agent: 'pi',
     providerHandle: null
   })
-  const { args } = buildPiRpcLaunch(launch)
-  return args.flatMap((arg, index) => (args[index - 1] === '--skill' ? [arg] : []))
+  return buildPiRpcLaunch(launch).args
 }
 
 describe('Pi bot chat launch skill folders', () => {
@@ -112,5 +131,12 @@ describe('Pi bot chat launch skill folders', () => {
 
   it('gives a reply-only run no skill folders', async () => {
     expect(await botChatSkillArgs('reply-only')).toEqual([])
+  })
+})
+
+describe('Pi chat launch as an agent copy', () => {
+  it("passes the copy's saved Arguments, and none for the agent's own chat", async () => {
+    expect(await botChatLaunchArgs(null, ['--verbose'])).toContain('--verbose')
+    expect(await botChatLaunchArgs(null)).not.toContain('--verbose')
   })
 })

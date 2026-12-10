@@ -1,5 +1,10 @@
 import { dismissVisibleSparsePresetEditor } from '@/components/sparse/sparse-preset-draft'
-import { hasComposerModalUnsavedDraft, type ComposerModalData } from './composer-modal-data'
+import {
+  composerReopenSnapshot,
+  hasComposerModalUnsavedDraft,
+  type ComposerModalData
+} from './composer-modal-data'
+import { useComposerRecoveryPicks } from './use-composer-recovery-picks'
 import { toast } from 'sonner'
 import {
   formatWorkspaceCreateError,
@@ -38,7 +43,7 @@ import {
   composerAgentSetupAvailable,
   composerFolderTarget,
   composerLaunchWorkspace,
-  quickWorkspacePickerInputs
+  quickWorkspaceCopyPickerInputs
 } from '@/lib/workspace/creation/quick-workspace-agent-selection'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import {
@@ -210,15 +215,16 @@ function QuickTabBody({
     offeredAgentIds &&
     new Set([...offeredAgentIds, ...(quickAgent && choicePending(quickAgent) ? [quickAgent] : [])])
   // Why keyed by agent: a pick repaired to another agent must not carry the old one's surface.
-  const [quickAgentPick, setQuickAgentPick] = useState<
-    Omit<NonNullable<ComposerModalData['recovery']>, 'note'>
-  >(modalData.recovery ?? { agent: null })
+  const { quickAgentPick, setQuickAgentPick, agentCopy, agentCopyProps, quickAgentSurface } =
+    useComposerRecoveryPicks(modalData.recovery, quickAgent)
   const pickerDraft =
     quickAgentPick.agent === quickAgent && quickAgentPick.contextKey === observation.contextKey
       ? quickAgentPick.draft
       : undefined
-  const quickAgentSurface = quickAgentPick.agent === quickAgent ? quickAgentPick.surface : undefined
-  const launchSelection = observation.selectionFor(quickAgent, quickAgentSurface)
+  // A picked copy opens on its own saved Chat | CLI unless a surface was picked.
+  const launchSelection = observation.selectionFor(quickAgent, quickAgentSurface, {
+    copyId: agentCopy
+  })
   const createDisabled = formDisabled || !launchSelection.ready
 
   const handleQuickAgentChange = useCallback(
@@ -231,7 +237,7 @@ function QuickTabBody({
       setQuickAgentOverride(agent)
       setQuickAgentPick({ agent, surface, draft, entry, contextKey: observation.contextKey })
     },
-    [observation.contextKey]
+    [observation.contextKey, setQuickAgentPick]
   )
 
   const handleCreate = useCallback(async (): Promise<void> => {
@@ -246,22 +252,12 @@ function QuickTabBody({
         if (isSubmissionCancelled()) {
           return
         }
-        const snapshot = {
-          ...modalData,
-          prefilledName: cardProps.name,
-          initialRepoId: cardProps.repoId,
-          initialBaseBranch: cardProps.baseBranch,
-          initialWorkspaceTarget:
-            cardProps.selectedProjectId && cardProps.selectedRepoExecutionHostId
-              ? {
-                  projectId: cardProps.selectedProjectId,
-                  hostId: cardProps.selectedRepoExecutionHostId,
-                  projectHostSetupId: cardProps.selectedProjectHostSetupId ?? null
-                }
-              : modalData.initialWorkspaceTarget,
-          linkedWorkItem: cardProps.linkedWorkItem,
-          recovery: { ...quickAgentPick, agent: quickAgent, note: cardProps.note }
-        }
+        const snapshot = composerReopenSnapshot(modalData, cardProps, {
+          ...quickAgentPick,
+          agent: quickAgent,
+          note: cardProps.note,
+          agentCopy
+        })
         toast.error(getWorkspaceCreateErrorToastMessage(formatWorkspaceCreateError(error)), {
           action: {
             label: translate('auto.lib.composerCreateHandoff.reopen', 'Reopen'),
@@ -273,10 +269,11 @@ function QuickTabBody({
           }
         })
       },
-      ...quickWorkspacePickerInputs(
+      ...quickWorkspaceCopyPickerInputs(
         pickerDraft,
         quickAgentPick.entry,
-        launchSelection.choice?.executionHostId
+        launchSelection.choice?.executionHostId,
+        agentCopy
       )
     })
   }, [
@@ -286,6 +283,7 @@ function QuickTabBody({
     submitQuick,
     pickerDraft,
     quickAgentPick,
+    agentCopy,
     isSubmissionCancelled,
     modalData,
     cardProps
@@ -375,6 +373,7 @@ function QuickTabBody({
           })
         }
         onQuickAgentChange={handleQuickAgentChange}
+        {...agentCopyProps}
         {...cardProps}
         // Chips list offered agents, keeping a pick whose chat is still being learned.
         detectedAgentIds={chipAgentIds}

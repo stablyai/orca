@@ -17,6 +17,7 @@ import { botAgentLabel, botErrorMessage } from '@/components/bots/bot-presentati
 import { useBotComputerLabel, useBotHostLabel } from '@/components/bots/use-bot-host-label'
 import { useBotDefaultPermission } from '@/components/bots/use-bot-new-chat-permission'
 import { useBotComputerName } from '@/components/bots/settings-view/BotComputerPage'
+import { BotAgentCopySetting } from './BotAgentCopySetting'
 import {
   NATIVE_CHAT_PERMISSION_MODE_ICONS,
   nativeChatPermissionModeDescription,
@@ -73,29 +74,32 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
     await openBotChat(bot).catch((error: unknown) => toast.error(botErrorMessage(error)))
   }
   return (
-    <SettingsInsetGroup>
-      <div className="flex flex-col gap-2 px-3 py-2.5">
-        <div className="min-w-0 text-[13px]">
-          <div className="font-medium leading-[18px]">{t('settings.bots.agent', 'Agent')}</div>
-          <p className="text-xs leading-4 text-muted-foreground">
-            {t(
-              'settings.bots.agentModelDescription',
-              'Used for bot conversations and automations. Model and option changes apply to existing Home Chats on their next message.'
-            )}
-          </p>
+    <>
+      <SettingsInsetGroup>
+        <div className="flex flex-col gap-2 px-3 py-2.5">
+          <div className="min-w-0 text-[13px]">
+            <div className="font-medium leading-[18px]">{t('settings.bots.agent', 'Agent')}</div>
+            <p className="text-xs leading-4 text-muted-foreground">
+              {t(
+                'settings.bots.agentModelDescription',
+                'Used for bot conversations and automations. Model and option changes apply to existing Home Chats on their next message.'
+              )}
+            </p>
+          </div>
+          <BotAgentLaunchPicker
+            model={menu.model}
+            choices={menu.choices}
+            value={{ agent: bot.agent, launch: bot.launch, permissionMode: bot.permissionMode }}
+            worktreeId={worktreeId}
+            defaultModelHint={defaultModelHint}
+            withPermission={false}
+            variant="switcher"
+            onChange={(setup) => void setAgentSetup(setup)}
+          />
         </div>
-        <BotAgentLaunchPicker
-          model={menu.model}
-          choices={menu.choices}
-          value={{ agent: bot.agent, launch: bot.launch, permissionMode: bot.permissionMode }}
-          worktreeId={worktreeId}
-          defaultModelHint={defaultModelHint}
-          withPermission={false}
-          variant="switcher"
-          onChange={(setup) => void setAgentSetup(setup)}
-        />
-      </div>
-    </SettingsInsetGroup>
+      </SettingsInsetGroup>
+      <BotAgentCopySetting bot={bot} update={update} />
+    </>
   )
 }
 

@@ -1,3 +1,4 @@
+import { listedAgentCopies } from '../../../../../shared/agent-launch/catalog/agent-copy-listing'
 import type { z } from 'zod'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS } from '../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-request-timeout'
@@ -168,6 +169,7 @@ export async function readInstalledAgentsOnHost(
     settings: {
       disabledTuiAgents: settings.disabledTuiAgents,
       defaultTuiAgent: settings.defaultTuiAgent
-    }
+    },
+    copies: listedAgentCopies(settings.agentCopies)
   }
 }

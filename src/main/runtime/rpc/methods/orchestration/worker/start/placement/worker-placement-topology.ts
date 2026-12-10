@@ -10,6 +10,7 @@ import {
   structuredLaunchModelSeedOptions
 } from '../../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
+import { applyAgentCopyById } from '../../../../../../../../shared/agent-launch/catalog/agent-copies'
 import type { CoordinatorChatPermission } from '../worker-chat-permission'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import {
@@ -141,10 +142,15 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   const selection = requested?.model
     ? supportedStructuredSeedOptions(
         args.agent,
-        structuredLaunchModelSeedOptions(args.runtime.requireStore().getSettings(), args.agent, {
-          ...requested,
-          model: requested.model
-        })
+        // A copy's own saved effort for the model, as a chat founded as that copy would seed it.
+        structuredLaunchModelSeedOptions(
+          applyAgentCopyById(
+            args.runtime.requireStore().getSettings(),
+            args.launchPreferences?.agentCopy
+          ),
+          args.agent,
+          { ...requested, model: requested.model }
+        )
       )
     : requested
   const support = agentChatPermissionModes(args.agent)
@@ -168,7 +174,8 @@ export async function createStructuredWorkerSessionForWorktree(args: {
     agent: args.agent,
     dispatchId: args.dispatchId,
     person: args.person,
-    ...(options ? { options } : {})
+    ...(options ? { options } : {}),
+    ...(args.launchPreferences?.agentCopy ? { agentCopy: args.launchPreferences.agentCopy } : {})
   })
   args.effects.push({
     kind: 'terminal',

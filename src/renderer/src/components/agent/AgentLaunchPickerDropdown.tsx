@@ -66,6 +66,8 @@ type AgentLaunchPickerDropdownProps = {
   onPaneChange: (agent: Agent) => void
   onPick: AgentLaunchPickerDropdownPick
   onClose: () => void
+  /** Where the form's agent opens when the form decides it; Enter on a model keeps it. */
+  shownSurface?: AgentPickerSurface
   /** Rows under the card that are not agents; `leading` ones go over the agent rail instead. */
   choices?: readonly AgentPickerChoice[]
   /** A tile atop the agent rail, also listed by search; current when the form holds no agent. */
@@ -310,11 +312,14 @@ function AgentLaunchPickerPane(
     }
   }
   // The surface Enter and a model pick open with: the one switched on under Open in, if offered here.
-  const openSurface = offeredSurface(entry, selected?.surface ?? setup.draft.surface)
+  // Where the form decides the surface (a picked copy), the switch shows that one.
+  const formSurface = current ? props.shownSurface : undefined
+  const openSurface = offeredSurface(entry, formSurface ?? selected?.surface ?? setup.draft.surface)
   /** A model pick applies at once; `close` (Enter) also opens it the default way, as the filled button does. */
   const pickModel = (draft: AgentPickerDraft, close: boolean) => {
     setup.change(draft)
-    commit(close, close ? openSurface : undefined)
+    // Where the form decides the surface, Enter opens there without naming one.
+    commit(close, close && !formSurface ? openSurface : undefined)
   }
   const pickSearchResult = (result: AgentPickerSetup, close: boolean) => {
     const edit = { kind: 'choice' as const, patch: result.choices }
@@ -414,7 +419,8 @@ function AgentLaunchPickerPane(
         }
       }}
       onPickModel={pickModel}
-      onUse={(draft) => commit(true, draft.surface)}
+      // Enter on the current model: where the form decides the surface, it names none.
+      onUse={(draft) => commit(true, formSurface ? undefined : draft.surface)}
     >
       {props.selectAgentOnTab || entry.textGeneration ? null : (
         <AgentLaunchOpenIn

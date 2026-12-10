@@ -5,7 +5,7 @@ import {
   isAgentSessionRewindRecord,
   type AgentSessionRewindRecord
 } from './rewind/agent-session-rewind'
-import { isAgentSessionLaunchArgs } from './records/agent-session-launch-args'
+import { isPersistedAgentSessionLaunchSetup } from './records/agent-session-launch-args'
 import {
   hasValidOptionalConversationNamingFields,
   type AgentSessionProviderConversationTitle
@@ -167,6 +167,8 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   /** Latest turn edge for lists that must not open conversation history. */
   lastTurn?: AgentSessionLastTurn
   launchArgs?: AgentSessionLaunchArgs
+  /** The named agent copy this chat runs as; every start lays the copy's launch setup over the agent's. */
+  agentCopy?: string
   /** The chat this one was forked from; the marker after its inherited history derives from it. */
   forkedFrom?: AgentSessionForkedFrom
   /** Key of the host-owned instructions this provider context was confirmed to hold; absent: unknown. */
@@ -335,7 +337,7 @@ export function isPersistedAgentSessionObservationRecord(
       (record.conversationCommand === undefined ||
         isAgentSessionConversationCommandRecord(record.conversationCommand)) &&
       hasValidOptionalConversationNamingFields(record) &&
-      (record.launchArgs === undefined || isAgentSessionLaunchArgs(record.launchArgs)) &&
+      isPersistedAgentSessionLaunchSetup(record) &&
       hasValidOptionalProviderSwitchFields(record) &&
       !Object.hasOwn(record, 'launchEnv') &&
       isPersistedAgentSessionObservationLease(record.lease) &&
