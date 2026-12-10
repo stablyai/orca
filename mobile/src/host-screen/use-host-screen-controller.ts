@@ -35,6 +35,7 @@ import { useHostDisplay } from '../host-descriptors/use-host-display'
 import { classifyConnection } from '../transport/connection/connection-health'
 import { useHostBots } from '../bots/use-host-bots'
 import type { BotsChangeScope } from '../worktree/execution-hosts/host-worktree-refresh'
+import { botServerHosts } from '../worktree/execution-hosts/server-workspaces'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 
 export type HostScreenProps = {
@@ -152,13 +153,14 @@ export function useHostScreenController({
     () => displayWorktrees.map((row) => `${row.hostId ?? ''}|${row.worktreeId}`).join('\n'),
     [displayWorktrees]
   )
+  const relayedBotHosts = botServerHosts(state.serverWorkspaces)
   const bots = useHostBots({
     client,
     pairedHostId: hostId,
     connState,
     hostCapabilities,
     hostLabel: state.hostName,
-    serverHosts: state.serverWorkspaces.hosts,
+    serverHosts: relayedBotHosts,
     rowsKey: botRowsKey,
     changeKey: botsChangeKeys['every-host'],
     pairedChangeKey:
