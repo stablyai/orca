@@ -23,6 +23,7 @@ import { useGitHubWhoCanAsk } from './use-github-who-can-ask'
 import { GhSignedOutLine, ghSignedOutStatus, useGhSignedOutHost } from './GhSignedOutLine'
 import type { BotWhoCanAskService } from '../BotWhoCanAskList'
 import { gitHubCardFace, gitHubInstallationFace, type GitHubCardFace } from './bot-github-card-face'
+import { GitHubReposSection } from './GitHubRepoChoice'
 
 export { gitHubCardFace }
 
@@ -141,6 +142,7 @@ export function BotGitHubCard({
       }
       bot={bot}
       howToAsk={gitHubHowToAsk(bot)}
+      sections={<GitHubReposSection bot={bot} />}
       people={people}
       defaultOpen={defaultOpen}
       add={

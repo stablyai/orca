@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import {
   botConnectorServices,
+  withChosenGitHubPlaces,
   type BotConnectorsView
 } from '../../../../shared/bots/bot-connectors-view'
 import { BotConnectors } from '../../../../shared/rpc-contract/bots-look-around-params'
@@ -64,7 +65,7 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
         ? PlacesResult.safeParse(places.result).data
         : undefined
     const workspaces: Workspaces = listed
-      ? { workspaces: listed.workspaces }
+      ? { workspaces: withChosenGitHubPlaces(bot, listed.workspaces) }
       : {
           workspaces: [],
           workspacesNote:

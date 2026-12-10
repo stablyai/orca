@@ -45,7 +45,7 @@ describe('desktop trigger delivery exceptFrom re-check', () => {
     const run = vi.fn(async () => ({ id: 'run-1' }))
     const deps = {
       automations: [AUTOMATION],
-      bots: [{ id: 'agent-1' }],
+      bots: [{ id: 'agent-1', github: null }],
       webhook: () => false,
       run
     }
