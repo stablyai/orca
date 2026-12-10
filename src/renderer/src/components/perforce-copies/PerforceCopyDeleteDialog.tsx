@@ -228,7 +228,7 @@ export function PerforceCopyDeleteDialog({ target, onClose, onDeleted }: Props) 
                 <TriangleAlert className="mt-0.5 size-4 shrink-0" />
                 {t(
                   'perforce.copies.closePrograms',
-                  'Close these programs first; Windows will not delete a folder they have open: {{programs}}.',
+                  'Close these programs first; they have this copy open: {{programs}}.',
                   { programs: preview.processesHoldingFolder.join(', ') }
                 )}
               </p>

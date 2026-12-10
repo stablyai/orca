@@ -87,7 +87,7 @@ async function moveFolderAside(host: WorkspaceCopyHost, plan: RemovalPlan): Prom
     const code = error instanceof Error && 'code' in error ? String(error.code) : ''
     throw new WorkspaceCopyError(
       'refused',
-      `Windows would not move ${plan.copyRoot} (${code || 'in use'}); a program has files open in it.${named || ' Look for an editor, Unity, a terminal or an Explorer window open there.'} Close it and try again. Nothing was changed.`
+      `Could not move ${plan.copyRoot} aside (${code || 'in use'}); a program may have files open in it.${named || ' Look for an editor, Unity, a terminal or an Explorer window open there.'} Close it and try again. Nothing was changed.`
     )
   }
 }

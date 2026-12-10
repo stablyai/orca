@@ -128,7 +128,7 @@ export function HoldersWarning({
     >
       {t(
         'perforce.copies.holdersWarning',
-        'These programs have this copy open, and Windows will not delete a folder in use. Close them yourself and check again, or end them here.'
+        'These programs have this copy open. Close them yourself and check again, or end them here.'
       )}
       <ul className="mt-2 flex flex-col gap-2">
         {groupCopyHolders(holders).map(({ holder, started }) => {
