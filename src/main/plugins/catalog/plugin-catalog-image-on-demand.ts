@@ -205,7 +205,11 @@ async function readCatalogCommitBlobs(
         }
       }
       const files = new Map<string, CatalogFile>()
-      await readCatalogRound(repository, reads, files, new Set())
+      const failed = new Set<string>()
+      await readCatalogRound(repository, reads, files, failed)
+      if (failed.size > 0) {
+        throw new Error('could not read catalog images from Git')
+      }
       return new Map(paths.map((path) => [path, files.get(path)?.bytes ?? null]))
     }
   )

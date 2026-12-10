@@ -183,9 +183,10 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
           if (!marketplace) {
             return null
           }
-          catalogImages ??= new (
+          const { CatalogImageLoader } =
             await import('../../plugins/catalog/plugin-catalog-image-on-demand')
-          ).CatalogImageLoader(pluginImageCache)
+          // Why after the import: concurrent first misses must share one loader and its queues.
+          catalogImages ??= new CatalogImageLoader(pluginImageCache)
           return catalogImages.loadListed(await marketplace.listCachedSnapshots(), sha256)
         },
         findValidPlugin: (pluginKey) => core.pluginService?.findValidPlugin(pluginKey) ?? null,
