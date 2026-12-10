@@ -184,7 +184,11 @@ export function AutomationRunHistory({
   React.useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {
       const input = keyboardInputRef.current
-      if (input.runs.length === 0 || input.notice || !shouldHandleAutomationRunHistoryKey(event)) {
+      if (
+        input.runs.length === 0 ||
+        input.notice ||
+        !shouldHandleAutomationRunHistoryKey(event, containerRef.current)
+      ) {
         return
       }
 

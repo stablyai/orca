@@ -7,17 +7,23 @@ export function isAutomationRunHistoryArrowKey(key: string): key is AutomationRu
   return key === 'ArrowUp' || key === 'ArrowDown'
 }
 
-export function shouldHandleAutomationRunHistoryKey(event: {
-  key: string
-  altKey: boolean
-  ctrlKey: boolean
-  metaKey: boolean
-  shiftKey: boolean
-  isComposing?: boolean
-  keyCode?: number
-  nativeEvent?: { isComposing?: boolean; keyCode?: number }
-  target?: EventTarget | null
-}): boolean {
+const INTERACTIVE_CONTROL =
+  'button, a[href], summary, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="checkbox"], [role="switch"]'
+
+export function shouldHandleAutomationRunHistoryKey(
+  event: {
+    key: string
+    altKey: boolean
+    ctrlKey: boolean
+    metaKey: boolean
+    shiftKey: boolean
+    isComposing?: boolean
+    keyCode?: number
+    nativeEvent?: { isComposing?: boolean; keyCode?: number }
+    target?: EventTarget | null
+  },
+  runList?: Element | null
+): boolean {
   if (
     (!isAutomationRunHistoryArrowKey(event.key) && event.key !== 'Enter') ||
     // The window listener receives native events, which carry no nativeEvent wrapper.
@@ -44,12 +50,11 @@ export function shouldHandleAutomationRunHistoryKey(event: {
       return false
     }
     // Enter belongs to the focused control; a focused run row is a button that opens itself on click.
-    if (
-      event.key === 'Enter' &&
-      target.closest(
-        'button, a[href], summary, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="checkbox"], [role="switch"]'
-      )
-    ) {
+    if (event.key === 'Enter' && target.closest(INTERACTIVE_CONTROL)) {
+      return false
+    }
+    // Arrows from an unrelated control (breadcrumb, header button) belong to that control, not the run list.
+    if (target.closest(INTERACTIVE_CONTROL) && !runList?.contains(target)) {
       return false
     }
   }
