@@ -140,6 +140,8 @@ export function useRepoHeaderDrag({
       }
       if (session.promoted) {
         clickSwallowTimeoutRef.current = swallowNextClickOnDragHandle(session.handleEl)
+        // Why: the press before promotion starts a native text selection that a moved header leaves behind.
+        window.getSelection()?.removeAllRanges()
       }
       const drop = commit && session.promoted ? latestDropRef.current : null
       latestDropRef.current = null

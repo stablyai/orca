@@ -98,7 +98,6 @@ export function useWorktreeSidebarHeaderDrag(args: {
   const hasProjectGroups = projectGroups.length > 0
   const canReorderRepoHeaders = groupBy === 'repo' && projectOrderBy === 'manual'
   const canReorderProjectGroupHeaders = groupBy === 'repo' && hasProjectGroups
-  const canMoveRepoHeadersBetweenGroups = groupBy === 'repo' && hasProjectGroups
   const rootProjectHeaderKeys = useMemo(
     () =>
       hasProjectGroups
@@ -237,12 +236,10 @@ export function useWorktreeSidebarHeaderDrag(args: {
     },
     [onScrollIntent]
   )
-  const groupMove = useProjectHeaderGroupMove({
-    enabled: canMoveRepoHeadersBetweenGroups,
+  const groupMove = useProjectHeaderGroupMove(canReorderProjectGroupHeaders, {
     renderRows,
     sidebarRepoHeaderIdsByBucket,
     projectGroupOwnerHostIdByGroupId,
-    moveProjectToGroup,
     onCommitRootProjectOrder: commitRootProjectOrder,
     onScrollIntent
   })
@@ -299,7 +296,6 @@ export function useWorktreeSidebarHeaderDrag(args: {
     rootProjectHeaderSectionEndByKey,
     canReorderRepoHeaders,
     canReorderProjectGroupHeaders,
-    canMoveRepoHeadersBetweenGroups,
     rootProjectHeaderKeys,
     orderedHostIds,
     hostDrag,

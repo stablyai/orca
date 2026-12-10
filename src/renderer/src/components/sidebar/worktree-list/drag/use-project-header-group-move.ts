@@ -1,30 +1,29 @@
 import { useMemo } from 'react'
+import { useAppStore } from '@/store'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { RenderRow } from '../listing/render-row'
 import { getProjectGroupAncestorsByRowIndex } from './project-group-drop-target'
 import type { ProjectHeaderGroupMove } from './project-header-group-move'
 
-export function useProjectHeaderGroupMove(args: {
-  enabled: boolean
-  renderRows: readonly RenderRow[]
-  sidebarRepoHeaderIdsByBucket: ReadonlyMap<string, readonly string[]>
-  projectGroupOwnerHostIdByGroupId: ReadonlyMap<string, ExecutionHostId | null>
-  moveProjectToGroup: (project: Repo, groupId: string | null, order?: number) => Promise<boolean>
-  onCommitRootProjectOrder: (
-    visibleKeys: readonly string[],
-    draggedKey: string,
-    dropIndex: number
-  ) => void
-  onScrollIntent: () => void
-}): ProjectHeaderGroupMove | undefined {
+export function useProjectHeaderGroupMove(
+  enabled: boolean,
+  args: {
+    renderRows: readonly RenderRow[]
+    sidebarRepoHeaderIdsByBucket: ReadonlyMap<string, readonly string[]>
+    projectGroupOwnerHostIdByGroupId: ReadonlyMap<string, ExecutionHostId | null>
+    onCommitRootProjectOrder: (
+      visibleKeys: readonly string[],
+      draggedKey: string,
+      dropIndex: number
+    ) => void
+    onScrollIntent: () => void
+  }
+): ProjectHeaderGroupMove | undefined {
   const {
-    enabled,
     renderRows,
     sidebarRepoHeaderIdsByBucket,
     projectGroupOwnerHostIdByGroupId,
-    moveProjectToGroup,
     onCommitRootProjectOrder,
     onScrollIntent
   } = args
@@ -45,6 +44,7 @@ export function useProjectHeaderGroupMove(args: {
         projectGroupOwnerHostIdByGroupId.get(groupId) === getRepoExecutionHostId(repo),
       onCommitUngroup: (repo, rootOrder) => {
         onScrollIntent()
+        const { moveProjectToGroup } = useAppStore.getState()
         void moveProjectToGroup(repo, null).then((moved) => {
           if (moved && rootOrder) {
             onCommitRootProjectOrder(rootOrder.visibleKeys, `repo:${repo.id}`, rootOrder.dropIndex)
@@ -55,7 +55,6 @@ export function useProjectHeaderGroupMove(args: {
   }, [
     ancestorsByRowIndex,
     enabled,
-    moveProjectToGroup,
     onCommitRootProjectOrder,
     onScrollIntent,
     projectGroupOwnerHostIdByGroupId,

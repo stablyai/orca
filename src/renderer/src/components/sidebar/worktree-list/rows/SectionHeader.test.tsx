@@ -21,7 +21,6 @@ function makeHeaderDrag(): SectionHeaderRowContext['headerDrag'] {
     rootProjectHeaderSectionEndByKey: new Map(),
     canReorderRepoHeaders: false,
     canReorderProjectGroupHeaders: false,
-    canMoveRepoHeadersBetweenGroups: false,
     rootProjectHeaderKeys: undefined,
     orderedHostIds: [],
     hostDrag: {

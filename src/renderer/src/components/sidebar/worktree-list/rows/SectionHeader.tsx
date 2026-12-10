@@ -114,7 +114,8 @@ export function renderWorktreeSectionHeaderRow(
   const isDraggableRepoHeader = Boolean(
     projectIdForHeader &&
     repoHeaderBucketKey &&
-    (headerDrag.canMoveRepoHeadersBetweenGroups ||
+    // Why: whenever groups exist, a project can be dragged into, out of or between them.
+    (headerDrag.canReorderProjectGroupHeaders ||
       (headerDrag.canReorderRepoHeaders &&
         (rootProjectHeaderCount !== undefined
           ? rootProjectHeaderCount > 1
@@ -131,9 +132,7 @@ export function renderWorktreeSectionHeaderRow(
   )
   const isDraggingThis =
     isDraggableRepoHeader && headerDrag.repoDrag.state.draggingRepoId === projectIdForHeader
-  const isProjectDropTarget =
-    projectGroupIdForHeader !== undefined &&
-    headerDrag.repoDrag.state.dropTargetGroupId === projectGroupIdForHeader
+  const isGroupDropTarget = headerDrag.repoDrag.state.dropTargetGroupId === projectGroupIdForHeader
   const isDraggingThisProjectGroup =
     headerDrag.canReorderProjectGroupHeaders &&
     headerDrag.projectGroupDrag.state.draggingGroupId === projectGroupDragIdForHeader
@@ -250,10 +249,8 @@ export function renderWorktreeSectionHeaderRow(
               'rounded-md bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/50',
             (isDraggingThis || isDraggingThisProjectGroup) &&
               'bg-accent/80 ring-1 ring-ring/40 shadow-md rounded-md scale-[1.01]',
-            isProjectDropTarget &&
-              'rounded-md bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/40',
-            headerWorkspaceStatus &&
-              ctx.dragOverStatus === headerWorkspaceStatus &&
+            (isGroupDropTarget ||
+              (headerWorkspaceStatus && ctx.dragOverStatus === headerWorkspaceStatus)) &&
               'rounded-md bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/40',
             isPinnedHeader &&
               ctx.pinDragOver &&
