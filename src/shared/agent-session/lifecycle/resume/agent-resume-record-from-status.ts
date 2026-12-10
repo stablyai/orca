@@ -35,6 +35,7 @@ export type ResumeRecordStatus = Pick<
   | 'mainAgent'
   | 'worktreeId'
   | 'sessionBoundary'
+  | 'resumeRetired'
 >
 
 export type ResumeRecordTab = { id: string; title?: string }
@@ -60,6 +61,7 @@ export function resumeRecordFromStatus(args: {
   const agent = args.entry.agentType
   if (
     args.entry.terminalResumeEligible === false ||
+    args.entry.resumeRetired === true ||
     args.entry.executionHost === 'shared' ||
     !isResumableTuiAgent(agent) ||
     !args.entry.providerSession

@@ -13,7 +13,8 @@ const SESSION = { key: 'session_id' as const, id: 'host-conversation' }
 
 function hostFrame(
   state: AgentStatusEntry['state'],
-  at: number
+  at: number,
+  fields: Partial<AgentStatusEntry> = {}
 ): RuntimeMobileSessionTerminalClientTab {
   return {
     type: 'terminal',
@@ -33,31 +34,54 @@ function hostFrame(
       providerSession: SESSION,
       updatedAt: at,
       stateStartedAt: at,
-      stateHistory: []
+      stateHistory: [],
+      ...fields
     }
   }
 }
 
 describe('a mirrored pane idle after a turn', () => {
   // A host's Claude pane whose turn ended between two periodic captures.
+  function applyFrame(
+    store: ReturnType<typeof createTestStore>,
+    frame: RuntimeMobileSessionTerminalClientTab
+  ): void {
+    const patch = buildMirroredAgentStatusPatch(
+      store.getState(),
+      [],
+      [frame],
+      [],
+      ENV,
+      WT,
+      new Set(),
+      NOW
+    )
+    store.setState(patch ?? {})
+  }
+
   function idleAfterTurn(): ReturnType<typeof createTestStore> {
     const store = createTestStore()
-    for (const frame of [hostFrame('working', NOW - 5_000), hostFrame('done', NOW - 1_000)]) {
-      const patch = buildMirroredAgentStatusPatch(
-        store.getState(),
-        [],
-        [frame],
-        [],
-        ENV,
-        WT,
-        new Set(),
-        NOW
-      )
-      store.setState(patch ?? {})
-    }
+    applyFrame(store, hostFrame('working', NOW - 5_000))
+    applyFrame(store, hostFrame('done', NOW - 1_000))
     expect(store.getState().agentStatusByPaneKey.get(PANE_KEY)?.state).toBe('done')
     return store
   }
+
+  // QA's case: the user quits (Ctrl+D, exit 0) and the pane's shell is back. The client sees no
+  // shell foreground for a mirrored pane; only the host's frame says the user ended the session.
+  it('forgets the session once the host marks its user ended it', () => {
+    const store = idleAfterTurn()
+    store.getState().captureAllSleepingAgentSessions('periodic')
+    expect(store.getState().sleepingAgentSessionsByPaneKey[PANE_KEY]).toBeDefined()
+
+    // The host restates the same status, marked.
+    applyFrame(store, hostFrame('done', NOW - 1_000, { resumeRetired: true }))
+    expect(store.getState().sleepingAgentSessionsByPaneKey[PANE_KEY]).toBeUndefined()
+
+    store.getState().captureAllSleepingAgentSessions('periodic')
+    store.getState().captureAllSleepingAgentSessions('quit')
+    expect(store.getState().sleepingAgentSessionsByPaneKey[PANE_KEY]).toBeUndefined()
+  })
 
   it('keeps a resume record of its session', () => {
     const store = idleAfterTurn()
@@ -96,6 +120,23 @@ describe('a mirrored pane idle after a turn', () => {
     store.getState().captureAllSleepingAgentSessions('periodic')
 
     expect(store.getState().sleepingAgentSessionsByPaneKey[PANE_KEY]).toBe(saved)
+  })
+
+  // A fresher client status wins the pane's presentation, not the host's user-end mark.
+  it('forgets it while a fresher client status holds the pane', () => {
+    const store = idleAfterTurn()
+    store.getState().captureAllSleepingAgentSessions('periodic')
+    const statuses = store.getState().agentStatusByPaneKey
+    const current = statuses.get(PANE_KEY)!
+    store.setState({
+      agentStatusByPaneKey: statuses.replace([[PANE_KEY, { ...current, updatedAt: NOW - 100 }]])
+    })
+
+    applyFrame(store, hostFrame('done', NOW - 500, { prompt: '', resumeRetired: true }))
+
+    expect(store.getState().agentStatusByPaneKey.get(PANE_KEY)?.updatedAt).toBe(NOW - 100)
+    expect(store.getState().agentStatusByPaneKey.get(PANE_KEY)?.resumeRetired).toBe(true)
+    expect(store.getState().sleepingAgentSessionsByPaneKey[PANE_KEY]).toBeUndefined()
   })
 
   // A local pane's live path keeps or clears its record; the capture must not revive one it cleared.
