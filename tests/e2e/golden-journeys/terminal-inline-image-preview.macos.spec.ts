@@ -63,6 +63,7 @@ for (const acceleration of ['off', 'on'] as const) {
     testRepoPath,
     electronApp
   }, testInfo) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
     await waitForSessionReady(page)
     await ensureTerminalVisible(page)
     await waitForActiveTerminalManager(page)
