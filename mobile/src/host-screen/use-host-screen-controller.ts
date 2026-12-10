@@ -183,13 +183,13 @@ export function useHostScreenController({
   })
   const { collapsedGroups, projectOrderBy } = sectionsResult
   const { uniqueRepos, hiddenProjects } = sectionsResult
-  const activeFilterCount = useMemo(
+  const { activeFilterCount, showClearProjectFilter } = useMemo(
     () =>
       summarizeActiveWorkspaceFilters(
         state.view.filters,
         uniqueRepos.map((repo) => repo.id),
         hiddenProjects.isProjectHidden
-      ).activeFilterCount,
+      ),
     [state.view.filters, uniqueRepos, hiddenProjects]
   )
   const existingWorktreePaths = useMemo(() => state.worktrees.map((w) => w.path), [state.worktrees])
@@ -205,6 +205,7 @@ export function useHostScreenController({
   return {
     actions,
     activeFilterCount,
+    showClearProjectFilter,
     activeWorktreeScroll,
     bots,
     catalog,

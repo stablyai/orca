@@ -1,10 +1,39 @@
 import type { WorkspaceCleanupRunTrigger } from '../../shared/workspace-cleanup/workspace-cleanup-run'
-import type { ChatHistorySweepResult } from '../workspaces/cleanup/chat-history/gone-workspace-folder-groups'
 import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
 import { track } from './client'
 
-type CountBucket = EventProps<'deleted_chats_sweep'>['orca_chats_bucket']
-type DurationBucket = EventProps<'deleted_chats_sweep'>['elapsed_ms_bucket']
+type CleanupRunProps = EventProps<'chat_history_cleanup_run'>
+type CountBucket = CleanupRunProps['nested_parents_bucket']
+type CleanupBytesBucket = CleanupRunProps['claude_bytes_bucket']
+type DurationBucket = CleanupRunProps['elapsed_ms_bucket']
+
+export type ChatHistoryCleanupOutcome = CleanupRunProps['outcome']
+export type ChatHistoryCleanupKeptReason = CleanupRunProps['top_kept_reason']
+export type ChatHistoryCleanupAgentTotals = {
+  deleted: number
+  bytes: number
+  kept: number
+  failed: number
+}
+export type ChatHistoryCleanupTelemetry = {
+  outcome: Exclude<ChatHistoryCleanupOutcome, 'timed_out' | 'failed'>
+  nestedParents: number
+  outOfScope: number
+  agents: {
+    orcaChats: ChatHistoryCleanupAgentTotals
+    claude: ChatHistoryCleanupAgentTotals
+    codex: ChatHistoryCleanupAgentTotals
+    otherAgents: ChatHistoryCleanupAgentTotals
+  }
+  topKeptReason: ChatHistoryCleanupKeptReason
+}
+
+const EMPTY_AGENT_TOTALS: ChatHistoryCleanupAgentTotals = {
+  deleted: 0,
+  bytes: 0,
+  kept: 0,
+  failed: 0
+}
 
 function countBucket(value: number): CountBucket {
   return value <= 0
@@ -47,24 +76,48 @@ function bytesBucket(bytes: number): EventProps<'deleted_chats_discard'>['bytes_
           : 'gte_10gb'
 }
 
-export function reportDeletedChatsSweep(sweep: {
+function cleanupBytesBucket(bytes: number): CleanupBytesBucket {
+  return bytes <= 0 ? '0' : bytesBucket(bytes)
+}
+
+export function reportChatHistoryCleanupRun(run: {
   trigger: WorkspaceCleanupRunTrigger | 'retry'
+  outcome: ChatHistoryCleanupOutcome
   orcaChatsOn: boolean
   transcriptsOn: boolean
-  orcaChats: ChatHistorySweepResult
-  transcripts: ChatHistorySweepResult
+  telemetry?: ChatHistoryCleanupTelemetry
   elapsedMs: number
 }): void {
-  track('deleted_chats_sweep', {
-    trigger: sweep.trigger,
-    orca_chats_on: sweep.orcaChatsOn,
-    transcripts_on: sweep.transcriptsOn,
-    orca_chats_bucket: countBucket(sweep.orcaChats.deleted),
-    orca_failed_bucket: countBucket(sweep.orcaChats.failed),
-    orca_skipped_bucket: countBucket(sweep.orcaChats.skipped?.length ?? 0),
-    transcripts_bucket: countBucket(sweep.transcripts.deleted),
-    transcripts_failed_bucket: countBucket(sweep.transcripts.failed),
-    elapsed_ms_bucket: durationBucket(sweep.elapsedMs)
+  const agents = run.telemetry?.agents
+  const orcaChats = agents?.orcaChats ?? EMPTY_AGENT_TOTALS
+  const claude = agents?.claude ?? EMPTY_AGENT_TOTALS
+  const codex = agents?.codex ?? EMPTY_AGENT_TOTALS
+  const otherAgents = agents?.otherAgents ?? EMPTY_AGENT_TOTALS
+  track('chat_history_cleanup_run', {
+    trigger: run.trigger,
+    outcome: run.outcome,
+    orca_chats_on: run.orcaChatsOn,
+    transcripts_on: run.transcriptsOn,
+    nested_parents_bucket: countBucket(run.telemetry?.nestedParents ?? 0),
+    orca_chats_deleted_bucket: countBucket(orcaChats.deleted),
+    orca_chats_bytes_bucket: cleanupBytesBucket(orcaChats.bytes),
+    orca_chats_kept_bucket: countBucket(orcaChats.kept),
+    orca_chats_failed_bucket: countBucket(orcaChats.failed),
+    claude_deleted_bucket: countBucket(claude.deleted),
+    claude_bytes_bucket: cleanupBytesBucket(claude.bytes),
+    claude_kept_bucket: countBucket(claude.kept),
+    claude_failed_bucket: countBucket(claude.failed),
+    codex_deleted_bucket: countBucket(codex.deleted),
+    codex_bytes_bucket: cleanupBytesBucket(codex.bytes),
+    codex_kept_bucket: countBucket(codex.kept),
+    codex_failed_bucket: countBucket(codex.failed),
+    other_agents_deleted_bucket: countBucket(otherAgents.deleted),
+    other_agents_bytes_bucket: cleanupBytesBucket(otherAgents.bytes),
+    other_agents_kept_bucket: countBucket(otherAgents.kept),
+    other_agents_failed_bucket: countBucket(otherAgents.failed),
+    out_of_scope_bucket: countBucket(run.telemetry?.outOfScope ?? 0),
+    top_kept_reason: run.telemetry?.topKeptReason ?? 'none',
+    elapsed_ms_bucket: durationBucket(run.elapsedMs)
   })
 }
 
