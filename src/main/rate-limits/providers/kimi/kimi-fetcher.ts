@@ -1,5 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join, win32 as pathWin32 } from 'node:path'
+import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
+import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
 import { getMainHttpClient } from '../../../network/http-client'
 import type {
   ProviderRateLimits,
@@ -8,7 +10,6 @@ import type {
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { getHostKimiHome, type KimiHomeResolution } from '../../../kimi/kimi-runtime-home'
 import { resolveKimiCodeRuntimeAuth } from '../../../kimi/kimi-code-runtime-auth'
-import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import {
   createAuthFilesystemOperation,
   type SharedAuthFilesystemOperation
@@ -94,10 +95,10 @@ function getTextRead(path: string): SharedAuthFilesystemOperation<TextReadResult
 
 async function readCredentials(
   kimiHome: string,
-  requestSignal?: AbortSignal
+  callerSignal?: AbortSignal
 ): Promise<CredentialsReadResult> {
   // Bound both stopped-distro UNC reads so one WSL account cannot stall the poll cycle.
-  const signal = abortSignalWithTimeout(requestSignal, CREDENTIALS_READ_TIMEOUT_MS)
+  const signal = abortSignalWithTimeout(callerSignal, CREDENTIALS_READ_TIMEOUT_MS)
   try {
     const config = await getTextRead(kimiHomePath(kimiHome, 'config.toml')).wait(signal)
     const auth = resolveKimiCodeRuntimeAuth(config.status === 'ok' ? config.raw : '')
@@ -170,8 +171,11 @@ export async function fetchKimiRateLimits(options?: {
     wslDistro: null,
     path: getHostKimiHome()
   }
+  const authProvenance = `${home.runtime}:${home.wslDistro ?? ''}`
   if (home.path === null) {
-    return result('error', `WSL Kimi home unavailable for ${home.wslDistro ?? 'default distro'}`)
+    return result('error', `WSL Kimi home unavailable for ${home.wslDistro ?? 'default distro'}`, {
+      authProvenance
+    })
   }
   const readResult = await readCredentials(home.path, signal)
   if (signal?.aborted) {
@@ -181,40 +185,51 @@ export async function fetchKimiRateLimits(options?: {
     return result('unavailable', 'Not signed in to Kimi Code')
   }
   if (readResult.status === 'error') {
-    return result('error', readErrorContext(home, readResult.error))
+    return result('error', readErrorContext(home, readResult.error), { authProvenance })
   }
   const creds = readResult.credentials
   if (typeof creds.access_token !== 'string' || creds.access_token.length === 0) {
-    return result('error', 'Kimi credentials file is missing an access token')
+    return result('error', 'Kimi credentials file is missing an access token', { authProvenance })
   }
   if (!isAccessTokenFresh(creds)) {
     // Let Kimi refresh on next use; transient error preserves the last good usage snapshot.
     return result('error', expiredSessionMessage(home), {
       failureKind: 'delegated-refresh-required',
-      source: 'oauth'
+      source: 'oauth',
+      authProvenance
     })
   }
 
   try {
+    const requestSignal = abortSignalWithTimeout(signal, API_TIMEOUT_MS)
     const res = await getMainHttpClient().fetch(readResult.usageUrl, {
       // Match CLI fetchManagedUsage headers; this token-authenticated endpoint needs no custom User-Agent.
       headers: { Authorization: `Bearer ${creds.access_token}`, Accept: 'application/json' },
-      signal: abortSignalWithTimeout(signal, API_TIMEOUT_MS)
+      signal: requestSignal
     })
     if (res.status === 401 || res.status === 403) {
-      return result('error', `Kimi usage request unauthorized (HTTP ${res.status})`)
+      await cancelUnreadResponseBody(res)
+      return result('error', `Kimi usage request unauthorized (HTTP ${res.status})`, {
+        authProvenance
+      })
     }
     if (!res.ok) {
-      return result('error', `Kimi usage request failed (HTTP ${res.status})`)
+      await cancelUnreadResponseBody(res)
+      return result('error', `Kimi usage request failed (HTTP ${res.status})`, { authProvenance })
     }
     const data: unknown = await res.json()
-    return mapKimiUsageResponse(typeof data === 'object' && data !== null ? data : {})
+    const mapped = mapKimiUsageResponse(typeof data === 'object' && data !== null ? data : {})
+    return {
+      ...mapped,
+      usageMetadata: { ...mapped.usageMetadata, authProvenance }
+    }
   } catch (err) {
     if (signal?.aborted) {
       return result('unavailable', null)
     }
     return result('error', err instanceof Error ? err.message : 'Kimi usage request failed', {
-      failureKind: classifyThrownUsageRequestError(err)
+      failureKind: classifyThrownUsageRequestError(err),
+      authProvenance
     })
   }
 }

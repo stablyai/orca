@@ -1,4 +1,10 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { AutomaticWorkRunMarker } from '../admission/automatic-work-run-marker-store'
+import { DaemonProcessGrowthMonitor } from '../admission/daemon-process-growth-monitor'
+import { TerminalSpawnGate } from '../admission/terminal-spawn-gate'
 import { parseArgs } from './daemon-command-arguments'
 import { buildDaemonScriptArgs } from './daemon-launched-child-spawn'
 import { liveHandoverDeclineReason } from './daemon-live-handover'
@@ -110,5 +116,72 @@ describe('daemon command arguments', () => {
     expect(liveHandoverDeclineReason('cross-protocol', 'win32')).toMatch(/Windows/)
     expect(liveHandoverDeclineReason('same-protocol', 'darwin')).toMatch(/same-protocol/)
     expect(liveHandoverDeclineReason('cross-protocol', 'darwin')).toBeNull()
+  })
+
+  it('preserves running automatic-work marker across rebind, counts adopted sessions in growth and gate', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-handover-invariants-'))
+    try {
+      const boot = { bootTimeMs: 1_000, bootId: 'boot-1' }
+      const canonical = join(dir, 'daemon.automatic-work-run.json')
+      const staging = join(dir, '.ho-1.automatic-work-run.json')
+      const noopLog = { log: () => {} }
+      const incumbent = new AutomaticWorkRunMarker(canonical, noopLog)
+      incumbent.open(2_000, boot)
+      incumbent.arm()
+      const successor = new AutomaticWorkRunMarker(staging, noopLog)
+      successor.open(2_100, boot)
+      await successor.rebind(canonical)
+      expect(JSON.parse(readFileSync(canonical, 'utf8')).state).toBe('running')
+
+      let armed = 0
+      const gate = new TerminalSpawnGate({
+        log: () => {},
+        mode: 'enforce',
+        armAutomaticWork: () => {
+          armed += 1
+        }
+      })
+      gate.adoptLiveSessions([
+        { sessionId: 'sess-adopted-1', automatic: true },
+        { sessionId: 'sess-adopted-2', automatic: false }
+      ])
+      expect(gate.snapshot()).toMatchObject({ terminals: 2, liveAutomatic: 1 })
+      expect(gate.isLiveAutomatic('sess-adopted-1')).toBe(true)
+      expect(armed).toBe(1)
+      gate.onSessionExit('sess-adopted-1')
+      gate.onSessionExit('sess-adopted-2')
+      expect(gate.snapshot()).toMatchObject({ terminals: 0, liveAutomatic: 0 })
+
+      let step = 0
+      const trips: unknown[] = []
+      const monitor = new DaemonProcessGrowthMonitor({
+        rootPid: 10,
+        listSessions: () => [
+          { sessionId: 'a', pid: 30 },
+          { sessionId: 'b', pid: 40 }
+        ],
+        recentAutomaticWork: () => true,
+        sampleWhenIdle: true,
+        onLevelChanged: () => {},
+        onTrip: (t) => trips.push(...t),
+        now: () => step * 5_000,
+        readRows: async () => [
+          { pid: 10, ppid: 1 },
+          { pid: 20, ppid: 1 },
+          { pid: 30, ppid: 20 },
+          { pid: 40, ppid: 20 },
+          ...Array.from({ length: step * 150 }, (_, i) => ({ pid: 100 + i, ppid: 30 })),
+          ...Array.from({ length: step * 150 }, (_, i) => ({ pid: 10_000 + i, ppid: 40 }))
+        ]
+      })
+      for (step = 0; step < 4; step++) {
+        await monitor.sample()
+      }
+      expect(monitor.level).toBe('critical')
+      expect(trips.length).toBeGreaterThan(0)
+      monitor.stop()
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

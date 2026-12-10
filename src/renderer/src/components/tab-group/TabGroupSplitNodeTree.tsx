@@ -62,6 +62,8 @@ function SplitNode({
         isFocused={isWorktreeActive && node.groupId === focusedGroupId}
         hasSplitGroups={hasSplitGroups}
         isTopEdge={edges.top}
+        isShellTopStrip={edges.top && reserveAppChrome}
+        outerEdges={edges}
         markdownAnnotationsEnabled={markdownAnnotationsEnabled}
         reservedRightWidth={edges.top && edges.right ? reservedTopRightWidth : undefined}
         reserveClosedExplorerToggleSpace={edges.top && edges.right && reserveAppChrome}
@@ -105,6 +107,7 @@ function SplitNode({
       </div>
       <ResizeHandle
         direction={node.direction}
+        ratio={ratio}
         // Groups resize from a 1px seam whose grab area reaches past the line.
         gutter
         // Hidden strips unmount; re-arm tab-row measurement when the workspace reveals.

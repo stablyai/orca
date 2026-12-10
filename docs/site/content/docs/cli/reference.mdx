@@ -146,6 +146,8 @@ Pass `--branch DAT-111-fix-login` to name the Git branch yourself instead of app
 
 `worktree set --unread` puts the unread dot on the workspace in the sidebar, the same one Orca shows when an agent finishes; `--read` clears it.
 
+`worktree rm` exits 1 when Orca keeps the workspace because Git lists a checkout at its path or could not be checked; `--json` still reports `removed: false` with `replacementCheckoutAtPath: true`.
+
 Agent startup flags:
 
 ```bash
@@ -538,7 +540,7 @@ orca automations create --name "Daily review" --trigger daily --time 09:00 --pro
 orca automations run <automationId> --json
 ```
 
-`--extra-agent-args` sets a model or effort for one automation's fresh runs without changing the host's defaults; see [Scheduled automations](/docs/cli/automations#extra-agent-args).
+`--extra-agent-args` sets a model or effort for one automation's fresh runs without changing the host's defaults; see [Scheduled automations](/docs/cli/automations#extra-agent-arguments).
 
 Managed SSH servers:
 

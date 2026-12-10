@@ -7,6 +7,7 @@ import {
 } from './journal-domain-fork-reads'
 import { readJournalSqlRequestFailure } from './journal-sql-request-failure-read'
 import { readJournalDomainConsumer } from './journal-domain-consumer-reads'
+import { readJournalDomainTurnAnswersConversation } from './journal-domain-turn-attribution'
 import { readJournalDomainRewindTarget } from './journal-domain-rewind-target'
 import { readJournalGeneration } from './journal-generation-read'
 import { readJournalDomainAcceptedSendUnopened } from './journal-domain-accepted-unopened'
@@ -114,6 +115,7 @@ function read(
     case 'latest-task-list':
     case 'run-mentions':
     case 'turn-ran-since':
+    case 'latest-person-accepted-at':
     case 'ended-turn-count':
     case 'send-fingerprints':
     case 'operation-sent':
@@ -124,6 +126,15 @@ function read(
       return {
         kind: operation.kind,
         items: readJournalDomainSourceItems(scope, operation.clientMessageIds)
+      }
+    case 'turn-answers-conversation':
+      return {
+        kind: operation.kind,
+        answered: readJournalDomainTurnAnswersConversation(
+          scope,
+          operation.turnId,
+          operation.conversation
+        )
       }
     case 'fork-marker-group':
     case 'projected-stop-notes':

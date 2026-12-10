@@ -3,17 +3,24 @@ import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import { MIN_REFETCH_MS } from './service-types'
 
 type FetchCycle = (signal: AbortSignal) => Promise<void>
+type BooleanQueuedFlag =
+  | 'grokOnlyFetchQueued'
+  | 'cursorOnlyFetchQueued'
+  | 'copilotOnlyFetchQueued'
+  | 'openCodeGoOnlyFetchQueued'
+  | 'zcodeOnlyFetchQueued'
+  | 'deepseekOnlyFetchQueued'
 
 export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplicitProviderCycles {
-  private kimiOnlyFetchQueued = false
+  private missingKimiFetchQueued = false
 
   protected clearQueuedKimiFetch(): void {
-    this.kimiOnlyFetchQueued = false
+    this.missingKimiFetchQueued = false
   }
 
   protected override clearSharedQueuedFetches(): void {
     super.clearSharedQueuedFetches()
-    this.kimiOnlyFetchQueued = false
+    this.missingKimiFetchQueued = false
   }
 
   protected canRunQueuedKimiFetch(): boolean {
@@ -25,12 +32,15 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       return
     }
     if (this.isFetching) {
-      this.kimiOnlyFetchQueued = true
+      this.missingKimiFetchQueued = true
       return
     }
     return this.runFetchQueue((signal) => this.runFetchKimiOnlyCycle(signal))
   }
-  protected async fetchAll(options?: { force?: boolean }): Promise<void> {
+
+  protected onFetchQueueSettled(): void {}
+
+  protected async fetchAll(options?: { force?: boolean; startedAt?: number }): Promise<void> {
     // Antigravity runs on its own lane so slow `agy` CLI probes never serialize other providers.
     // A busy shared lane makes every focus event plan a full fetch; don't spawn agy for each one.
     if (
@@ -47,126 +57,134 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       }
       return
     }
+    const startedAt = options?.startedAt ?? Date.now()
+    this.pollScheduler.markRegularPoll(startedAt)
+    for (const provider of ['claude', 'codex', 'kimi', 'grok', 'antigravity'] as const) {
+      if (
+        this.state[provider]?.status === 'error' &&
+        (options?.force || !this.shouldSkipAutomatedFetch(provider, this.state[provider])) &&
+        this.lastActiveFailureRetryAtByProvider[provider] > 0
+      ) {
+        this.lastActiveFailureRetryAtByProvider[provider] = startedAt
+      }
+    }
     // Only user-forced refreshes bypass Retry-After.
     return this.runFetchQueue((signal) =>
       this.runFetchAllCycle(signal, { force: options?.force ?? false })
     )
   }
 
-  protected async fetchCodexOnly(options?: {
-    force?: boolean
-    allowDisabled?: boolean
-  }): Promise<void> {
+  private fetchGatedProvider(
+    flag: 'codexOnlyFetchQueued' | 'claudeOnlyFetchQueued' | 'kimiOnlyFetchQueued',
+    run: FetchCycle,
+    options?: { force?: boolean; allowDisabled?: boolean }
+  ): Promise<void> {
     if (this.isFetching) {
       if (options?.force) {
-        if (this.codexOnlyFetchQueued !== 'allow-disabled') {
-          this.codexOnlyFetchQueued = options.allowDisabled ? 'allow-disabled' : 'gated'
+        if (this[flag] !== 'allow-disabled') {
+          this[flag] = options.allowDisabled ? 'allow-disabled' : 'gated'
         }
         return this.waitForFetchIdle()
       }
-      return
+      return Promise.resolve()
     }
-    return this.runFetchQueue((signal) =>
-      this.runFetchCodexOnlyCycle(signal, { allowDisabled: options?.allowDisabled ?? false })
-    )
+    return this.runFetchQueue(run)
   }
 
-  protected async fetchClaudeOnly(options?: {
+  protected fetchCodexOnly(options?: {
     force?: boolean
     allowDisabled?: boolean
   }): Promise<void> {
-    if (this.isFetching) {
-      if (options?.force) {
-        if (this.claudeOnlyFetchQueued !== 'allow-disabled') {
-          this.claudeOnlyFetchQueued = options.allowDisabled ? 'allow-disabled' : 'gated'
-        }
-        return this.waitForFetchIdle()
-      }
-      return
-    }
-    return this.runFetchQueue((signal) =>
-      this.runFetchClaudeOnlyCycle(signal, {
-        force: options?.force ?? false,
-        allowDisabled: options?.allowDisabled ?? false
-      })
+    return this.fetchGatedProvider(
+      'codexOnlyFetchQueued',
+      (s) => this.runFetchCodexOnlyCycle(s, { allowDisabled: options?.allowDisabled ?? false }),
+      options
     )
   }
 
-  protected async fetchGrokOnly(options?: { force?: boolean }): Promise<void> {
-    if (this.isFetching) {
-      if (options?.force) {
-        this.grokOnlyFetchQueued = true
-        return this.waitForFetchIdle()
-      }
-      return
-    }
-    return this.runFetchQueue((signal) =>
-      this.runFetchGrokOnlyCycle(signal, { force: options?.force ?? false })
+  protected fetchClaudeOnly(options?: {
+    force?: boolean
+    allowDisabled?: boolean
+  }): Promise<void> {
+    return this.fetchGatedProvider(
+      'claudeOnlyFetchQueued',
+      (s) =>
+        this.runFetchClaudeOnlyCycle(s, {
+          force: options?.force ?? false,
+          allowDisabled: options?.allowDisabled ?? false
+        }),
+      options
     )
   }
 
-  protected async fetchCursorOnly(options?: { force?: boolean }): Promise<void> {
+  private fetchQueuedProvider(
+    flag: BooleanQueuedFlag,
+    run: FetchCycle,
+    force?: boolean
+  ): Promise<void> {
     if (this.isFetching) {
-      if (options?.force) {
-        this.cursorOnlyFetchQueued = true
+      if (force) {
+        this[flag] = true
         return this.waitForFetchIdle()
       }
-      return
+      return Promise.resolve()
     }
-    return this.runFetchQueue((signal) =>
-      this.runFetchCursorOnlyCycle(signal, { force: options?.force ?? false })
+    return this.runFetchQueue(run)
+  }
+
+  protected fetchGrokOnly(options?: { force?: boolean }): Promise<void> {
+    return this.fetchQueuedProvider(
+      'grokOnlyFetchQueued',
+      (s) => this.runFetchGrokOnlyCycle(s, { force: options?.force ?? false }),
+      options?.force
     )
   }
 
-  protected async fetchCopilotOnly(options?: { force?: boolean }): Promise<void> {
-    if (this.isFetching) {
-      if (options?.force) {
-        this.copilotOnlyFetchQueued = true
-        return this.waitForFetchIdle()
-      }
-      return
-    }
-    return this.runFetchQueue((signal) =>
-      this.runFetchCopilotOnlyCycle(signal, { force: options?.force ?? false })
+  protected fetchKimiOnly(options?: { force?: boolean; allowDisabled?: boolean }): Promise<void> {
+    return this.fetchGatedProvider(
+      'kimiOnlyFetchQueued',
+      (s) => this.runFetchKimiOnlyCycle(s, { allowDisabled: options?.allowDisabled ?? false }),
+      options
     )
   }
 
-  protected async fetchOpenCodeGoOnly(options?: { force?: boolean }): Promise<void> {
-    if (this.isFetching) {
-      if (options?.force) {
-        this.openCodeGoOnlyFetchQueued = true
-        return this.waitForFetchIdle()
-      }
-      return
-    }
-    return this.runFetchQueue((signal) =>
-      this.runFetchOpenCodeGoOnlyCycle(signal, { force: options?.force ?? false })
+  protected fetchCursorOnly(options?: { force?: boolean }): Promise<void> {
+    return this.fetchQueuedProvider(
+      'cursorOnlyFetchQueued',
+      (s) => this.runFetchCursorOnlyCycle(s, { force: options?.force ?? false }),
+      options?.force
     )
   }
 
-  protected async fetchZcodeOnly(options?: { force?: boolean }): Promise<void> {
-    if (this.isFetching) {
-      if (options?.force) {
-        this.zcodeOnlyFetchQueued = true
-        return this.waitForFetchIdle()
-      }
-      return
-    }
-    return this.runFetchQueue((signal) =>
-      this.runFetchZcodeOnlyCycle(signal, { force: options?.force ?? false })
+  protected fetchCopilotOnly(options?: { force?: boolean }): Promise<void> {
+    return this.fetchQueuedProvider(
+      'copilotOnlyFetchQueued',
+      (s) => this.runFetchCopilotOnlyCycle(s, { force: options?.force ?? false }),
+      options?.force
     )
   }
 
-  protected async fetchDeepSeekOnly(options?: { force?: boolean }): Promise<void> {
-    if (this.isFetching) {
-      if (options?.force) {
-        this.deepseekOnlyFetchQueued = true
-        return this.waitForFetchIdle()
-      }
-      return
-    }
-    return this.runFetchQueue((signal) =>
-      this.runFetchDeepSeekOnlyCycle(signal, { force: options?.force ?? false })
+  protected fetchOpenCodeGoOnly(options?: { force?: boolean }): Promise<void> {
+    return this.fetchQueuedProvider(
+      'openCodeGoOnlyFetchQueued',
+      (s) => this.runFetchOpenCodeGoOnlyCycle(s, { force: options?.force ?? false }),
+      options?.force
+    )
+  }
+
+  protected fetchZcodeOnly(options?: { force?: boolean }): Promise<void> {
+    return this.fetchQueuedProvider(
+      'zcodeOnlyFetchQueued',
+      (s) => this.runFetchZcodeOnlyCycle(s, { force: options?.force ?? false }),
+      options?.force
+    )
+  }
+
+  protected fetchDeepSeekOnly(options?: { force?: boolean }): Promise<void> {
+    return this.fetchQueuedProvider(
+      'deepseekOnlyFetchQueued',
+      (s) => this.runFetchDeepSeekOnlyCycle(s, { force: options?.force ?? false }),
+      options?.force
     )
   }
 
@@ -209,6 +227,10 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
   }): Promise<void> {
     this.isAntigravityFetching = true
     try {
+      if (this.inactiveAntigravityQueue.inFlight) {
+        await this.inactiveAntigravityQueue.inFlight.catch(() => {})
+      }
+      this.isAntigravityCycleRunning = true
       let next: { force: boolean; allowDisabled?: boolean } | null = first
       while (next && !this.publicationStopped) {
         this.antigravityInFlightAborted = false
@@ -221,11 +243,13 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
         this.antigravityFetchQueued = null
       }
     } finally {
+      this.isAntigravityCycleRunning = false
       this.isAntigravityFetching = false
       this.antigravityInFlightAborted = false
       // A request queued after stop() or before a throw would otherwise strand its waiters.
       this.antigravityFetchQueued = null
       this.resolveAntigravityFetchIdleWaiters()
+      this.onFetchQueueSettled()
     }
   }
 
@@ -255,6 +279,7 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       // A request queued after stop() or before a throw would otherwise strand its waiters.
       this.clearSharedQueuedFetches()
       this.resolveFetchIdleWaiters()
+      this.onFetchQueueSettled()
     }
   }
 
@@ -274,32 +299,28 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       this.claudeOnlyFetchQueued = false
       return (signal) => this.runFetchClaudeOnlyCycle(signal, { force: true, allowDisabled })
     }
-    if (this.grokOnlyFetchQueued) {
-      this.grokOnlyFetchQueued = false
-      return (signal) => this.runFetchGrokOnlyCycle(signal, { force: true })
-    }
-    if (this.cursorOnlyFetchQueued) {
-      this.cursorOnlyFetchQueued = false
-      return (signal) => this.runFetchCursorOnlyCycle(signal, { force: true })
-    }
-    if (this.copilotOnlyFetchQueued) {
-      this.copilotOnlyFetchQueued = false
-      return (signal) => this.runFetchCopilotOnlyCycle(signal, { force: true })
-    }
-    if (this.openCodeGoOnlyFetchQueued) {
-      this.openCodeGoOnlyFetchQueued = false
-      return (signal) => this.runFetchOpenCodeGoOnlyCycle(signal, { force: true })
-    }
-    if (this.zcodeOnlyFetchQueued) {
-      this.zcodeOnlyFetchQueued = false
-      return (signal) => this.runFetchZcodeOnlyCycle(signal, { force: true })
-    }
-    if (this.deepseekOnlyFetchQueued) {
-      this.deepseekOnlyFetchQueued = false
-      return (signal) => this.runFetchDeepSeekOnlyCycle(signal, { force: true })
-    }
     if (this.kimiOnlyFetchQueued) {
+      const allowDisabled = this.kimiOnlyFetchQueued === 'allow-disabled'
       this.kimiOnlyFetchQueued = false
+      this.missingKimiFetchQueued = false
+      return (signal) => this.runFetchKimiOnlyCycle(signal, { allowDisabled })
+    }
+    const booleanQueued: readonly [BooleanQueuedFlag, FetchCycle][] = [
+      ['grokOnlyFetchQueued', (s) => this.runFetchGrokOnlyCycle(s, { force: true })],
+      ['cursorOnlyFetchQueued', (s) => this.runFetchCursorOnlyCycle(s, { force: true })],
+      ['copilotOnlyFetchQueued', (s) => this.runFetchCopilotOnlyCycle(s, { force: true })],
+      ['openCodeGoOnlyFetchQueued', (s) => this.runFetchOpenCodeGoOnlyCycle(s, { force: true })],
+      ['zcodeOnlyFetchQueued', (s) => this.runFetchZcodeOnlyCycle(s, { force: true })],
+      ['deepseekOnlyFetchQueued', (s) => this.runFetchDeepSeekOnlyCycle(s, { force: true })]
+    ]
+    for (const [flag, run] of booleanQueued) {
+      if (this[flag]) {
+        this[flag] = false
+        return run
+      }
+    }
+    if (this.missingKimiFetchQueued) {
+      this.missingKimiFetchQueued = false
       if (this.canRunQueuedKimiFetch()) {
         return (signal) => this.runFetchKimiOnlyCycle(signal)
       }

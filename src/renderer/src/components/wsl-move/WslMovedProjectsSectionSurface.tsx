@@ -10,6 +10,7 @@ import {
   selectListedWslMovedChatWorkspaces,
   selectWslMovedChatWorkspaces
 } from '@/store/repos/wsl-moved-projects'
+import { selectStableWslMovedTabs } from './wsl-moved-section-tabs'
 import { activateWslMovedWorkspace } from '@/lib/workspace/activation/wsl-moved-chat-activation'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -57,13 +58,17 @@ const WslMovedProjectsSectionSurface = React.memo(function WslMovedProjectsSecti
             wslMovedProjects: state.wslMovedProjects,
             worktreesByRepo: selectWorktreesByRepo(state),
             folderWorkspaces: selectFolderWorkspaces(state),
-            // oxlint-disable-next-line app-store-performance/no-whole-hot-map-selector -- lists chats across all moved WSL projects; only mounted while wslMovedProjects is non-empty
-            unifiedTabsByWorktree: state.unifiedTabsByWorktree,
             repos: state.repos,
             runtimeEnvironments: state.runtimeEnvironments,
             projectGroups: state.projectGroups
           }
     )
+  )
+  // Why: only the moved workspaces' tab lists feed the section; other tab churn keeps this object.
+  const movedTabs = useAppStore((state) =>
+    state.wslMovedProjects.length === 0
+      ? null
+      : selectStableWslMovedTabs(state.wslMovedProjects, state.unifiedTabsByWorktree)
   )
   const activeWorktreeId = useAppStore((state) => state.activeWorktreeId)
   const activeTabId = useAppStore((state) => {
@@ -73,17 +78,17 @@ const WslMovedProjectsSectionSurface = React.memo(function WslMovedProjectsSecti
       ? (state.groupsByWorktree[key]?.find((g) => g.id === groupId)?.activeTabId ?? null)
       : null
   })
-  const groups = React.useMemo(
-    () =>
+  const groups = React.useMemo(() => {
+    if (!catalog || !movedTabs) {
+      return []
+    }
+    return selectListedWslMovedChatWorkspaces(
+      selectWslMovedChatWorkspaces(catalog, movedTabs),
+      hiddenKeys,
       catalog
-        ? selectListedWslMovedChatWorkspaces(
-            selectWslMovedChatWorkspaces(catalog),
-            hiddenKeys,
-            catalog
-          ).map((entry) => ({ ...entry, canHide: canHideWslMovedEntry(catalog, entry) }))
-        : [],
-    [catalog, hiddenKeys]
-  )
+      // Why: the hide button shows only when expanded; the count needs just the hidden filter.
+    ).map((entry) => ({ ...entry, canHide: !collapsed && canHideWslMovedEntry(catalog, entry) }))
+  }, [catalog, movedTabs, hiddenKeys, collapsed])
   if (groups.length === 0) {
     return null
   }
