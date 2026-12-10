@@ -1,7 +1,8 @@
-import { readVibeStoredHistory } from './vibe-stored-history'
-import { basename, dirname, join } from 'node:path'
+import { isPathInsideOrEqual } from '../../shared/file-access/cross-platform-path'
+import { VibeStoredSessionError, isVibeSourceFileError } from './vibe-stored-session-error'
+import { basename, dirname, join, resolve } from 'node:path'
 import { vibeObject, vibeString, type VibeObject } from './vibe-wire-values'
-import { readVibePointer, readVibeStoreJson } from './vibe-store-json'
+import { checkVibeStoreDirectory, readVibePointer, readVibeStoreJson } from './vibe-store-json'
 
 export async function readVibeProjection(
   directory: string,
@@ -22,24 +23,26 @@ export async function readVibeProjection(
     if (!/^\d{16}$/.test(generation)) {
       throw new SyntaxError('Invalid Vibe session generation')
     }
+    const generations = join(directory, 'generations')
+    await checkVibeStoreDirectory(generations, signal)
+    const selected = join(generations, generation)
+    await checkVibeStoreDirectory(selected, signal)
     const projection = vibeObject(
-      await readVibeStoreJson(
-        join(directory, 'generations', generation, 'projection-state.json'),
-        64 * 1024 * 1024,
-        signal
-      )
+      await readVibeStoreJson(join(selected, 'projection-state.json'), 64 * 1024 * 1024, signal)
     )
-    if (projection.session_id !== sessionId) {
+    const snapshot = vibeObject(projection.snapshot)
+    if (projection.session_id !== sessionId || vibeObject(snapshot.session).id !== sessionId) {
       throw new SyntaxError('Vibe projection belongs to another session')
     }
     // Imported public snapshots omit session_api; Vibe resolves their cwd and history on read.
     if (
       projection.session_api !== undefined ||
-      vibeObject(projection.snapshot).format !== 'harness.public-session-state/v1'
+      snapshot.format !== 'harness.public-session-state/v1'
     ) {
       return { projection, sessionId }
     }
   }
+  const { readVibeStoredHistory } = await import('./vibe-stored-history')
   const info = await readVibeStoredHistory(directory, sessionId, signal, read)
   const session = vibeObject(info.session)
   return {
@@ -69,14 +72,22 @@ export async function readVibeStoredIdentity(
     signal,
     withEntries ? 'projection-with-entries' : 'metadata'
   )
-  const value = vibeObject(projection)
-  const session = vibeObject(vibeObject(value.snapshot).session)
-  if (value.session_id !== sessionId || session.id !== sessionId) {
-    throw new Error('Vibe conversation identity does not match its store')
-  }
   return {
     sessionId,
     ...(entries ? { entries } : {}),
-    cwd: vibeString(vibeObject(vibeObject(value.session_api).agent_config).workdir)
+    cwd: vibeString(vibeObject(vibeObject(projection.session_api).agent_config).workdir)
   }
+}
+
+export function isUnreadableVibeStore(error: unknown, directory: string): error is Error {
+  if (error instanceof SyntaxError || error instanceof VibeStoredSessionError) {
+    return true
+  }
+  // Scratch and child-process failures belong to the reader, even if they share a source errno.
+  return (
+    isVibeSourceFileError(error) &&
+    typeof error.path === 'string' &&
+    !('dest' in error) &&
+    isPathInsideOrEqual(resolve(directory), resolve(error.path))
+  )
 }

@@ -137,7 +137,7 @@ export async function readVibeHistoryProcess(
           )
         : undefined
     if (session && session.id !== sessionId) {
-      throw new Error('Vibe returned another session')
+      throw new VibeStoredSessionError('Vibe returned another session')
     }
     const turns = new Set<string>()
     const pages: VibeObject[][] = []

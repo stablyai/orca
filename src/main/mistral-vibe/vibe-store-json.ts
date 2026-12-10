@@ -1,5 +1,8 @@
 import { join } from 'node:path'
-import { openTranscriptReadStream } from '../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import {
+  openTranscriptReadStream,
+  wslGatedLstat
+} from '../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { vibeObject } from './vibe-wire-values'
 import { isVibeSourceFileError } from './vibe-stored-session-error'
 
@@ -8,6 +11,9 @@ export async function readVibeStoreJson(
   limit: number,
   signal?: AbortSignal
 ): Promise<unknown> {
+  if (!(await wslGatedLstat(path, 'scan', signal)).isFile()) {
+    throw new SyntaxError('Invalid Vibe session file')
+  }
   const chunks: Buffer[] = []
   let bytes = 0
   try {
@@ -20,6 +26,7 @@ export async function readVibeStoreJson(
       chunks.push(data)
     }
   } catch (error) {
+    signal?.throwIfAborted()
     if (isVibeSourceFileError(error)) {
       // A stream read can omit the path after a successful open.
       error.path ??= path
@@ -29,6 +36,13 @@ export async function readVibeStoreJson(
   return JSON.parse(Buffer.concat(chunks).toString('utf8'))
 }
 
+export async function checkVibeStoreDirectory(directory: string, signal?: AbortSignal) {
+  if (!(await wslGatedLstat(directory, 'scan', signal)).isDirectory()) {
+    throw new SyntaxError('Invalid Vibe session directory')
+  }
+}
+
 export async function readVibePointer(directory: string, signal?: AbortSignal) {
+  await checkVibeStoreDirectory(directory, signal)
   return vibeObject(await readVibeStoreJson(join(directory, 'CURRENT'), 64 * 1024, signal))
 }

@@ -9,11 +9,12 @@ import {
   LOCAL_READ_OPEN_FLAGS,
   readLocalFileBounded
 } from '../filesystem/local-file-io/local-regular-file-read'
-import { vibeLiveUsageRoot } from './live-usage'
 import { isVibeSourceFileError } from '../mistral-vibe/vibe-stored-session-error'
 import type { MistralVibeUsagePersistedFile } from './types'
 
 const MAX_EVENT_BYTES = 64 * 1024
+export const vibeLiveUsageRoot = (home: string): string => join(home, 'orca-usage', 'v1')
+export const vibeUsageHash = (key: string): string => createHash('sha256').update(key).digest('hex')
 const count = () => z.number().int().safe().nonnegative()
 const eventSchema = lazyZodSchema(() =>
   z
@@ -24,6 +25,10 @@ const eventSchema = lazyZodSchema(() =>
       timestamp: z.iso.datetime(),
       cwd: z.string().nullable(),
       model: z.string().nullable(),
+      previousEventHash: z
+        .string()
+        .regex(/^[a-f0-9]{64}$/)
+        .optional(),
       previousCounts: z
         .object({
           inputTokens: count(),
@@ -52,10 +57,7 @@ function fingerprint(stat: BigIntStats): string {
 function decodeEvent(bytes: Buffer, name: string): MistralVibeUsagePersistedFile['event'] {
   try {
     const row = eventSchema.safeParse(JSON.parse(bytes.toString('utf8')))
-    if (
-      row.success &&
-      `${createHash('sha256').update(row.data.eventKey).digest('hex')}.json` === name
-    ) {
+    if (row.success && `${vibeUsageHash(row.data.eventKey)}.json` === name) {
       return { ...row.data, timestamp: new Date(row.data.timestamp).toISOString() }
     }
   } catch (error) {
@@ -66,10 +68,10 @@ function decodeEvent(bytes: Buffer, name: string): MistralVibeUsagePersistedFile
   return null
 }
 
-async function readEntry(
+export async function readVibeUsageLedgerEntry(
   path: string,
   name: string,
-  previous: MistralVibeUsagePersistedFile | undefined
+  previous?: MistralVibeUsagePersistedFile
 ): Promise<MistralVibeUsagePersistedFile | null> {
   const expected = await lstat(path, { bigint: true })
   if (
@@ -124,7 +126,7 @@ export async function readVibeUsageLedger(
     }
     const path = join(root, name)
     try {
-      const entry = await readEntry(path, name, previous.get(path))
+      const entry = await readVibeUsageLedgerEntry(path, name, previous.get(path))
       if (entry) {
         entries.push(entry)
       }

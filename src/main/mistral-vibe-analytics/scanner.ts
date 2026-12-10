@@ -1,6 +1,5 @@
 import { readdir } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
-import { isPathInsideOrEqual } from '../../shared/file-access/cross-platform-path'
+import { join } from 'node:path'
 import { createUsageEventAggregation } from '../usage/rollups/usage-event-aggregation'
 import { attributeUsageEvent } from '../usage/worktree-attribution/usage-event-attribution'
 import { createUsageWorktreeResolver } from '../usage/worktree-attribution/usage-worktree-resolver'
@@ -15,11 +14,10 @@ import type {
 } from './types'
 import { readVibeSession, type VibeSessionReading } from './session-reader'
 import { readVibeUsageLedger } from './live-usage-index'
+import { reconcileVibeProjection } from './ledger-baseline'
 import { vibeSessionRoot } from '../mistral-vibe/vibe-session-paths'
-import {
-  isVibeSourceFileError,
-  VibeStoredSessionError
-} from '../mistral-vibe/vibe-stored-session-error'
+import { isVibeSourceFileError } from '../mistral-vibe/vibe-stored-session-error'
+import { isUnreadableVibeStore } from '../mistral-vibe/vibe-stored-projection'
 
 const aggregation = createUsageEventAggregation<
   MistralVibeUsageAttributedEvent,
@@ -48,19 +46,6 @@ function priorCounts(event: MistralVibeUsageParsedEvent) {
     outputTokens: Number.isSafeInteger(output) ? Math.max(0, output - event.outputTokens) : 0,
     cachedInputTokens: 0
   }
-}
-
-function unreadableSession(error: unknown, directory: string): boolean {
-  if (error instanceof SyntaxError || error instanceof VibeStoredSessionError) {
-    return true
-  }
-  // The legacy reader also uses a scratch directory and a subprocess on this host.
-  return (
-    isVibeSourceFileError(error) &&
-    typeof error.path === 'string' &&
-    !('dest' in error) &&
-    isPathInsideOrEqual(resolve(directory), resolve(error.path))
-  )
 }
 
 async function sessionDirectories(home: string): Promise<string[]> {
@@ -102,7 +87,7 @@ export async function scanMistralVibeUsage(
       try {
         reading = await readVibeSession(directory)
       } catch (error) {
-        if (!unreadableSession(error, directory)) {
+        if (!isUnreadableVibeStore(error, directory)) {
           throw error
         }
         reading = null
@@ -150,16 +135,7 @@ export async function scanMistralVibeUsage(
   }
   for (const reading of readings.values()) {
     const recorded = liveBySession.get(reading.event.sessionId) ?? []
-    for (const key of ['inputTokens', 'outputTokens', 'cachedInputTokens'] as const) {
-      let ledgerTotal = 0
-      let historical = 0
-      for (const row of recorded) {
-        // Any counter excess before this delta was already spent outside the ledger.
-        historical = Math.max(historical, row.previousCounts[key] - ledgerTotal)
-        ledgerTotal += row[key]
-      }
-      reading.event[key] = Math.max(historical, reading.event[key] - ledgerTotal)
-    }
+    reconcileVibeProjection(reading.event, recorded)
     reading.event.totalTokens = reading.event.inputTokens + reading.event.outputTokens
     reading.event.cachedInputTokens = Math.min(
       reading.event.inputTokens,

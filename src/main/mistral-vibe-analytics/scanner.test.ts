@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { copyFile, mkdtemp, mkdir, rename, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { scanMistralVibeUsage } from './scanner'
 import { readVibeSession } from './session-reader'
@@ -191,10 +191,69 @@ it('persists per-turn model usage across restarts without recounting snapshots o
   expect(continued.sessions[0]).toMatchObject({ totalTokens: 291, totalCachedInputTokens: 101 })
 
   for (const { path, event } of continued.processedFiles) {
-    await writeFile(path, JSON.stringify({ ...event, previousCounts: undefined }))
+    await writeFile(
+      path,
+      JSON.stringify({ ...event, previousCounts: undefined, previousEventHash: undefined })
+    )
   }
   const legacy = await scanMistralVibeUsage([], [home], undefined, continued.processedFiles)
   expect(legacy.sessions[0].totalTokens).toBe(291)
+})
+
+it('reconciles by observation order while billing each delta on its provider date', async () => {
+  const home = await root()
+  const create = () =>
+    new VibeLiveUsage(home, (error) => {
+      throw error
+    })
+  const counts = (inputTokens: number) => ({ inputTokens, outputTokens: 0, cachedInputTokens: 0 })
+  const record = (usage: VibeLiveUsage, turnId: string, value: number, day: number) =>
+    usage.record({
+      sessionId: 'clock',
+      turnId,
+      model: 'sample',
+      cwd: home,
+      at: new Date(2026, 11, day, 12).getTime(),
+      counts: counts(value)
+    })
+  const usage = create()
+  record(usage, 'one', 1, 4)
+  record(usage, 'two', 3, 3)
+  await usage.drain()
+  const initial = await scanMistralVibeUsage([], [home])
+  expect(initial.sessions[0].totalTokens).toBe(3)
+  expect(initial.dailyAggregates.map((d) => [d.day, d.totalTokens]).sort()).toEqual([
+    ['2026-12-03', 2],
+    ['2026-12-04', 1]
+  ])
+  const resumed = create()
+  resumed.seed('clock', counts(8))
+  record(resumed, 'three', 9, 2)
+  resumed.seed('clock', counts(0), 'rewind')
+  record(resumed, 'four', 2, 1)
+  await resumed.drain()
+  const continued = await scanMistralVibeUsage([], [home], undefined, initial.processedFiles)
+  expect(continued.sessions[0].totalTokens).toBe(11)
+  expect(continued.dailyAggregates.reduce((sum, day) => sum + day.totalTokens, 0)).toBe(11)
+  const afterRestart = create()
+  afterRestart.seed('clock', counts(0), 'rewind')
+  record(afterRestart, 'five', 2, 1)
+  afterRestart.seed('clock', counts(8))
+  record(afterRestart, 'three', 9, 2)
+  await afterRestart.drain()
+  expect((await scanMistralVibeUsage([], [home])).sessions[0].totalTokens).toBe(13)
+
+  const old = await root()
+  const oldLedger = vibeLiveUsageRoot(old)
+  await mkdir(oldLedger, { recursive: true })
+  for (const { path, event } of initial.processedFiles) {
+    await writeFile(
+      join(oldLedger, basename(path)),
+      JSON.stringify({ ...event, previousEventHash: undefined })
+    )
+  }
+  const imported = await scanMistralVibeUsage([], [old])
+  expect(imported.sessions[0].totalTokens).toBe(3)
 })
 
 it('keeps bounded, deduplicated observations across warm scans, replacement and deletion', async () => {

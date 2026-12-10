@@ -1,8 +1,7 @@
-import { dirname, join, basename } from 'node:path'
-import { homedir } from 'node:os'
-import { readVibePointer } from './vibe-store-json'
 import { isVibeSourceFileError } from './vibe-stored-session-error'
 import { TranscriptCandidateReadError } from '../native-chat/transcript-discovery/readable-transcript-candidate'
+import { dirname, join, basename } from 'node:path'
+import { homedir } from 'node:os'
 import { vibeSessionRoot } from './vibe-session-paths'
 import { getManagedDataAccountService } from '../managed-data-accounts/service'
 import { directoryTranscriptImport } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
@@ -26,25 +25,32 @@ export async function findVibeTranscript(
   cwd?: string,
   signal?: AbortSignal
 ): Promise<string | null> {
+  signal?.throwIfAborted()
   if (!/^[a-zA-Z0-9_-]+$/.test(sessionId)) {
     return null
   }
+  const { readVibeStoredIdentity, isUnreadableVibeStore } = await import('./vibe-stored-projection')
+  let directory: string | undefined
   try {
-    const path = join(await vibeSessionRoot(home, cwd), sessionId, 'CURRENT')
-    const pointer = await readVibePointer(dirname(path), signal)
-    if (pointer.session_id !== sessionId) {
-      throw new TranscriptCandidateReadError('Vibe transcript belongs to another session')
-    }
+    directory = join(await vibeSessionRoot(home, cwd), sessionId)
+    const path = join(directory, 'CURRENT')
+    await readVibeStoredIdentity(path, signal)
+    signal?.throwIfAborted()
     return path
   } catch (error) {
+    if (!isUnreadableVibeStore(error, directory ?? home)) {
+      throw error
+    }
     signal?.throwIfAborted()
-    if (isVibeSourceFileError(error) && error.code === 'ENOENT') {
+    if (
+      directory &&
+      isVibeSourceFileError(error) &&
+      error.code === 'ENOENT' &&
+      (error.path === directory || error.path === join(directory, 'CURRENT'))
+    ) {
       return null
     }
-    if (error instanceof SyntaxError || isVibeSourceFileError(error)) {
-      throw new TranscriptCandidateReadError(error.message, { cause: error })
-    }
-    throw error
+    throw new TranscriptCandidateReadError(error.message, { cause: error })
   }
 }
 
