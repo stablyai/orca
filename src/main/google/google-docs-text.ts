@@ -2,6 +2,7 @@
 // marked inline, and the doc's exact text with its positions, so edits name text instead of indexes.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { FootnoteReferenceSchema, type FootnoteReference } from './google-docs-footnote-reference'
 
 type TextRun = {
   content?: string
@@ -12,7 +13,11 @@ type Element = {
   startIndex?: number
   endIndex?: number
   paragraph?: {
-    elements?: { startIndex?: number; textRun?: TextRun }[]
+    elements?: {
+      startIndex?: number
+      textRun?: TextRun
+      footnoteReference?: FootnoteReference
+    }[]
     paragraphStyle?: { namedStyleType?: string }
     bullet?: { listId?: string; nestingLevel?: number }
   }
@@ -35,7 +40,8 @@ const ElementSchema: z.ZodType<Element> = lazyZodSchema(() =>
                     suggestedInsertionIds: z.array(z.string()).optional(),
                     suggestedDeletionIds: z.array(z.string()).optional()
                   })
-                  .optional()
+                  .optional(),
+                footnoteReference: FootnoteReferenceSchema.optional()
               })
             )
             .optional(),
@@ -104,7 +110,8 @@ export const DocumentSchema = lazyZodSchema(() =>
     revisionId: z.string().optional(),
     title: z.string().default(''),
     tabs: z.array(TabSchema).default([]),
-    body: Segment.optional()
+    body: Segment.optional(),
+    footnotes: z.record(z.string(), Segment).optional()
   })
 )
 export type GoogleDocument = z.infer<typeof DocumentSchema>
@@ -118,7 +125,8 @@ export function flatTabs(doc: GoogleDocument): Tab[] {
       walk(tab.childTabs ?? [])
     }
   }
-  walk(doc.tabs.length ? doc.tabs : [{ documentTab: { body: doc.body } }])
+  const legacy = { documentTab: { body: doc.body, footnotes: doc.footnotes } }
+  walk(doc.tabs.length ? doc.tabs : [legacy])
   return all
 }
 
@@ -128,8 +136,9 @@ const NUMBERED = /DECIMAL|ALPHA|ROMAN/
 export function renderDocument(doc: GoogleDocument): { text: string; suggestions: number } {
   const suggestions = new Set<string>()
   const tabs = flatTabs(doc)
-  const parts = tabs.map((tab) => {
+  const parts = tabs.map((tab, tabIndex) => {
     const lists = tab.documentTab?.lists ?? {}
+    const footnotes = new Map<string, string>()
     const runText = (run: TextRun) => {
       const content = (run.content ?? '').replace(/\n$/, '')
       for (const id of [
@@ -144,9 +153,26 @@ export function renderDocument(doc: GoogleDocument): { text: string; suggestions
           ? `[+${content}+]`
           : content
     }
+    const footnoteText = (reference: FootnoteReference): string => {
+      const id = reference.footnoteId
+      if (!id) {
+        return ''
+      }
+      const label =
+        footnotes.get(id) ??
+        `${tabs.length > 1 ? `${tabIndex + 1}-` : ''}${reference.footnoteNumber || footnotes.size + 1}`
+      footnotes.set(id, label)
+      return runText({ ...reference, content: `[^${label}]` })
+    }
     const paragraphText = (element: Element) =>
       (element.paragraph?.elements ?? [])
-        .map((part) => (part.textRun ? runText(part.textRun) : ''))
+        .map((part) =>
+          part.textRun
+            ? runText(part.textRun)
+            : part.footnoteReference
+              ? footnoteText(part.footnoteReference)
+              : ''
+        )
         .join('')
         .replaceAll(String.fromCharCode(11), '\n')
     const render = (content: Element[]): string[] =>
@@ -187,8 +213,19 @@ export function renderDocument(doc: GoogleDocument): { text: string; suggestions
         ]
       })
     const body = render(tab.documentTab?.body?.content ?? []).join('\n')
+    const notes = [...footnotes].map(([id, label]) => {
+      const content = tab.documentTab?.footnotes?.[id]?.content
+      const lines = (content ? render(content).join('\n') : '(footnote content unavailable)').split(
+        '\n'
+      )
+      return [
+        `[^${label}]: ${lines[0] ?? ''}`,
+        ...lines.slice(1).map((line) => `    ${line}`)
+      ].join('\n')
+    })
+    const text = [body, ...notes].join('\n\n')
     const title = tab.tabProperties?.title
-    return tabs.length > 1 && title ? `=== Tab: ${title} ===\n${body}` : body
+    return tabs.length > 1 && title ? `=== Tab: ${title} ===\n${text}` : text
   })
   return {
     text: parts
