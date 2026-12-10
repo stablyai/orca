@@ -31,7 +31,7 @@ export function useWslHostWindowsDriveFolderAdd({
   onAdded: () => void
 }): WslHostWindowsDriveFolderAdd | null {
   const parsed = parseExecutionHostId(selectedHostId)
-  const environmentId = parsed?.kind === 'runtime' ? parsed.id : null
+  const environmentId = parsed?.kind === 'runtime' ? parsed.environmentId : null
   const distro = useAppStore((s) => {
     const environment = environmentId
       ? s.runtimeEnvironments.find((entry) => entry.id === environmentId)

@@ -27478,9 +27478,8 @@
   },
   "wslHostWindowsDriveFolder": {
     "choice": "Auf {{drive}} lassen, Agenten in {{distro}} ausführen",
-    "addForAgents": "Unter Windows lassen, Agenten in {{distro}} ausführen",
     "updateHost": "Orca in {{distro}} aktualisieren, um dort Agenten in einem Ordner auf einem Windows-Laufwerk auszuführen.",
-    "warning": "Nur für Agenten und Terminals. Quellcodeverwaltung, Worktrees und Branches bleiben im Windows-Eintrag. Änderungen aus Windows erscheinen beim Aktualisieren. Suche und Schnellöffnen können bei großen Ordnern langsam sein oder abbrechen."
+    "warning": "Nur für Agenten und Terminals. Quellcodeverwaltung, Worktrees und Branches bleiben im Windows-Eintrag. Änderungen aus Windows erscheinen beim Aktualisieren. Suche und Schnellöffnen können bei großen Ordnern langsam sein oder abbrechen. Git, das Agenten dort selbst ausführen, kann falsche Zeilenende-Änderungen melden und langsam sein."
   },
   "wslDriveUnc": {
     "label": "Speicherort",

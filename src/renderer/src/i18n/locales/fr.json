@@ -27636,9 +27636,8 @@
   },
   "wslHostWindowsDriveFolder": {
     "choice": "Garder sur {{drive}}, exécuter les agents dans {{distro}}",
-    "addForAgents": "Garder sur Windows, exécuter les agents dans {{distro}}",
     "updateHost": "Mettez à jour Orca dans {{distro}} pour y exécuter des agents dans un dossier d’un lecteur Windows.",
-    "warning": "Pour les agents et les terminaux uniquement. Le contrôle de code source, les worktrees et les branches restent dans l’entrée Windows. Les modifications faites depuis Windows apparaissent à l’actualisation. La recherche et l’ouverture rapide peuvent être lentes ou expirer sur les grands dossiers."
+    "warning": "Pour les agents et les terminaux uniquement. Le contrôle de code source, les worktrees et les branches restent dans l’entrée Windows. Les modifications faites depuis Windows apparaissent à l’actualisation. La recherche et l’ouverture rapide peuvent être lentes ou expirer sur les grands dossiers. Le Git que les agents exécutent eux-mêmes à cet endroit peut signaler de faux changements de fin de ligne et être lent."
   },
   "wslDriveUnc": {
     "label": "Emplacement",

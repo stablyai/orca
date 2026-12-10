@@ -15,9 +15,9 @@ import {
   addWslHostWindowsDriveFolder,
   showWslHostWindowsDriveFolderUpdateRequired,
   wslHostServesWindowsDriveFolders,
+  wslHostWindowsDriveFolderChoiceLabel,
   wslHostWindowsDriveFolderWarning
 } from '@/lib/workspace/creation/wsl-host-windows-drive-folder'
-import { answerWslDriveRuntimeAsk, askSaveFailedToast } from './wsl-drive-runtime-ask-actions'
 
 const WINDOWS_DRIVE = /^([A-Za-z]:)[\\/]/
 
@@ -44,19 +44,22 @@ function useHostFolderTarget(
       s.repos.some((entry) => getRepoExecutionHostId(entry) === hostId && entry.path === linuxPath)
   )
   const drive = windowsPath ? WINDOWS_DRIVE.exec(windowsPath)?.[1] : undefined
-  return linuxPath && drive ? { linuxPath, drive: `${drive}\\`, added } : null
+  return linuxPath && drive ? { linuxPath, drive, added } : null
 }
 
 export function WslDriveHostFolderChoice({
   projectId,
   name,
   distro,
-  hostId
+  hostId,
+  onAdded
 }: {
   projectId: string
   name: string
   distro: string
   hostId: ExecutionHostId
+  /** The folder is on the host; the card goes on to convert the C:\ entry, never silently. */
+  onAdded: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [step, setStep] = useState<'closed' | 'confirm' | 'adding'>('closed')
@@ -65,12 +68,8 @@ export function WslDriveHostFolderChoice({
   if (!target || target.added || parsed?.kind !== 'runtime') {
     return null
   }
-  const environmentId = parsed.id
-  const label = t(
-    'wslHostWindowsDriveFolder.choice',
-    'Keep on {{drive}}, run agents in {{distro}}',
-    { drive: target.drive, distro }
-  )
+  const environmentId = parsed.environmentId
+  const label = wslHostWindowsDriveFolderChoiceLabel(target.drive, distro, t)
   const add = async (): Promise<void> => {
     setStep('adding')
     // A click is the user's act, so the add may wake the distro; nothing here runs on its own.
@@ -85,8 +84,7 @@ export function WslDriveHostFolderChoice({
     )
     setStep(repo ? 'closed' : 'confirm')
     if (repo) {
-      // Answers the card like Clone does; the Windows entry stays for Source Control.
-      void answerWslDriveRuntimeAsk(projectId).catch(askSaveFailedToast)
+      onAdded()
     }
   }
   if (step === 'closed') {

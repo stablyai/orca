@@ -249,6 +249,14 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     onWindowsDriveRefusal: windowsDrive.showRefusal
   })
 
+  // Clone and create need a host; each clears its own stale error first.
+  const openHostStep = (next: 'clone' | 'create', clearError: (error: null) => void) => () => {
+    if (hostSelection.selectedHostId) {
+      clearError(null)
+      setStep(next)
+    }
+  }
+
   const handleBack = (): void => {
     if (step === 'nested') {
       trackNestedBackAction()
@@ -352,20 +360,8 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
             browseWslHost
           })
         }
-        onOpenCloneStep={() => {
-          if (!hostSelection.selectedHostId) {
-            return
-          }
-          setCloneError(null)
-          setStep('clone')
-        }}
-        onOpenCreateStep={() => {
-          if (!hostSelection.selectedHostId) {
-            return
-          }
-          setCreateError(null)
-          setStep('create')
-        }}
+        onOpenCloneStep={openHostStep('clone', setCloneError)}
+        onOpenCreateStep={openHostStep('create', setCreateError)}
         onOpenRemoteStep={handleOpenRemoteStep}
         onStopNestedScan={handleStopNestedScan}
         onServerPathChange={setServerPath}

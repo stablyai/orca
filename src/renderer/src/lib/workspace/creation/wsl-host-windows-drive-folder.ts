@@ -70,10 +70,23 @@ export function showWslHostWindowsDriveFolderUpdateRequired(distro: string): voi
   toast.error(wslHostWindowsDriveFolderUpdateCopy(distro))
 }
 
+/** One label wherever the choice is offered; `drive` is a Windows path whose letter names the drive. */
+export function wslHostWindowsDriveFolderChoiceLabel(
+  windowsPath: string,
+  distro: string,
+  t: Translate = translate
+): string {
+  const letter = /^([A-Za-z]):/.exec(windowsPath)?.[1]?.toUpperCase() ?? 'C'
+  return t('wslHostWindowsDriveFolder.choice', 'Keep on {{drive}}, run agents in {{distro}}', {
+    drive: `${letter}:\\`,
+    distro
+  })
+}
+
 /** What the user gives up, shown before they choose: the copy is the contract for this mode. */
 export function wslHostWindowsDriveFolderWarning(t: Translate = translate): string {
   return t(
     'wslHostWindowsDriveFolder.warning',
-    'For agents and terminals only. Source Control, worktrees and branches stay in the Windows entry. Edits made from Windows appear on refresh. Search and Quick Open can be slow or time out on large folders.'
+    'For agents and terminals only. Source Control, worktrees and branches stay in the Windows entry. Edits made from Windows appear on refresh. Search and Quick Open can be slow or time out on large folders. Git that agents run there themselves can report false line-ending changes and be slow.'
   )
 }

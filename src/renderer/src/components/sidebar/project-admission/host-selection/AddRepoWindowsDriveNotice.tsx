@@ -5,7 +5,10 @@ import {
   wslHostWindowsDriveRefusalCopy
 } from '@/lib/workspace/creation/wsl-host-windows-drive-refusal-toast'
 import { useTranslate } from '@/i18n/use-translate'
-import { wslHostWindowsDriveFolderWarning } from '@/lib/workspace/creation/wsl-host-windows-drive-folder'
+import {
+  wslHostWindowsDriveFolderChoiceLabel,
+  wslHostWindowsDriveFolderWarning
+} from '@/lib/workspace/creation/wsl-host-windows-drive-folder'
 import type { WslHostWindowsDriveFolderAdd } from './use-wsl-host-windows-drive-folder-add'
 
 /** Inline, not a toast: the user must act, and toasts above the dialog take no clicks. */
@@ -50,11 +53,7 @@ export function AddRepoWindowsDriveNotice({
             disabled={addForAgents.busy}
             onClick={() => addForAgents.add(windowsPath)}
           >
-            {t(
-              'wslHostWindowsDriveFolder.addForAgents',
-              'Keep on Windows, run agents in {{distro}}',
-              { distro: addForAgents.distro }
-            )}
+            {wslHostWindowsDriveFolderChoiceLabel(windowsPath, addForAgents.distro, t)}
           </Button>
         </>
       ) : null}
