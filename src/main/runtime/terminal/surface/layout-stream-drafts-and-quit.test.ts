@@ -479,8 +479,10 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('Fix 3B & 3C: main fallback reductions
     expect(stage.staged).toEqual({ ok: true })
     expect(await stage.durable).toEqual({ ok: true })
 
-    // Direct refreshOwnedRows during quit must also be suppressed.
+    // Direct refreshOwnedRows, republish, and ownedWorkspaces (as markGraphUnavailable calls on window close) must stay suppressed during quit.
     expect(h.publisher.refreshOwnedRows()).toBe(false)
+    h.publisher.republish({ force: true })
+    expect(h.publisher.ownedWorkspaces().has(h.localWs)).toBe(true)
     await flushMicrotasks()
 
     expect(h.windowEvents.length).toBe(eventsBeforeQuit)

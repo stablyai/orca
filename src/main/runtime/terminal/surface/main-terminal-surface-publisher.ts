@@ -205,6 +205,9 @@ export class MainSurfacePublisher {
 
   /** Every workspace main lists the terminals of, read once for a batch of checks. */
   ownedWorkspaces(): ReadonlySet<string> {
+    if (this.isSuppressedForQuit() && this.installed) {
+      return this.installed.worktreeIds
+    }
     return this.index.surfaces().worktreeIds
   }
 
@@ -229,6 +232,10 @@ export class MainSurfacePublisher {
 
   /** Installs main's panes under the current authority, keeping every live window's mount facts. */
   republish(opts: { force?: boolean } = {}): void {
+    if (this.isSuppressedForQuit()) {
+      this.forceNext ||= opts.force === true
+      return
+    }
     const windowId = this.host.readyGraphPublisher()
     if (windowId === null || (!opts.force && this.index.surfaces() === this.installed)) {
       return
@@ -274,18 +281,7 @@ export class MainSurfacePublisher {
       return
     }
     // Drain pending row refreshes before republishing synchronously so the queued microtask skips a second install.
-    if (this.refreshNext !== null || this.refreshAlso.size > 0) {
-      const refresh = this.refreshNext
-      const also = this.refreshAlso
-      this.refreshNext = null
-      this.refreshAlso = new Set()
-      if (refresh) {
-        this.refreshOwnedRows(undefined, refresh === 'changed')
-      }
-      if (also.size > 0 && refresh !== 'all') {
-        this.refreshOwnedRows(also)
-      }
-    }
+    this.drainPendingRowRefreshes()
     // Registering can also move a workspace to its SSH partition, which changes main's panes.
     this.republish({ force: pane !== null && !alreadyBound })
   }
@@ -318,6 +314,21 @@ export class MainSurfacePublisher {
     return ORCA_LAYOUT_OWNER_IS_MAIN && this.host.isQuitting?.() === true
   }
 
+  private drainPendingRowRefreshes() {
+    const refresh = this.refreshNext
+    const also = this.refreshAlso
+    this.refreshNext = null
+    this.refreshAlso = new Set()
+    let rowsChanged = false
+    if (refresh) {
+      rowsChanged = this.refreshOwnedRows(undefined, refresh === 'changed') || rowsChanged
+    }
+    if (also.size > 0 && refresh !== 'all') {
+      rowsChanged = this.refreshOwnedRows(also) || rowsChanged
+    }
+    return { refresh, alsoCount: also.size, rowsChanged }
+  }
+
   /** Deferred so a connected flip, noted inside syncWindowGraph's record update, cannot recurse into it.
    *  `refresh`: 'changed' after a layout write, which re-rows only workspaces whose inputs it changed. */
   private schedule(opts: { force?: boolean; refresh?: 'all' | 'changed' } = {}): void {
@@ -332,24 +343,16 @@ export class MainSurfacePublisher {
         this.scheduled = false
         return
       }
-      const { forceNext: force, refreshNext: refresh, refreshAlso: also } = this
+      const force = this.forceNext
       this.scheduled = false
       this.forceNext = false
-      this.refreshNext = null
-      this.refreshAlso = new Set()
       // Rows first: the republished graph's status members and title authority read them.
-      let rowsChanged = false
-      if (refresh) {
-        rowsChanged = this.refreshOwnedRows(undefined, refresh === 'changed') || rowsChanged
-      }
-      if (also.size > 0 && refresh !== 'all') {
-        rowsChanged = this.refreshOwnedRows(also) || rowsChanged
-      }
+      const { refresh, alsoCount, rowsChanged } = this.drainPendingRowRefreshes()
       this.republish({ force: force || rowsChanged })
       if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
         verifyScheduledMainSurfaces({
           refresh,
-          alsoCount: also.size,
+          alsoCount,
           force: force || rowsChanged,
           verifyOwnedRows: (ctx) => this.ownedRows.verifyAll(ctx),
           readyPublisher: this.host.readyGraphPublisher() !== null,
