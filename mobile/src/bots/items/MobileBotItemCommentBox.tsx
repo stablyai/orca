@@ -201,11 +201,11 @@ export function MobileBotItemCommentBox({
   const files = useMobileNativeChatFileAttachments({
     client,
     sessionId: attachTo,
-    scopeKey: uid,
+    scopeKey: key,
     enabled: attachTo !== null,
     showToast
   })
-  const filesPicking = useMobileNativeChatDraftInputs(uid, 'pending') ?? 0
+  const filesPicking = useMobileNativeChatDraftInputs(key, 'pending') ?? 0
   const filesUploading = filesPicking > 0 || files.files.some((file) => !file.path)
   const micActive = mic?.micActive ?? false
   const micLive = micActive || Boolean(mic?.micStarting || mic?.micProcessing)
