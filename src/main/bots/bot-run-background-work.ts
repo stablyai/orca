@@ -51,7 +51,8 @@ export function resolveRunBackgroundWork(
   journal: Pick<AgentJournalSnapshot, 'items' | 'submissions'>,
   sent: { itemId: string; turn: AgentJournalTurnLifecycle },
   backgroundBlocking: boolean,
-  capExpired: boolean
+  capExpired: boolean,
+  agentName?: string
 ) {
   const { items } = journal
   const steered = new Set(
@@ -101,7 +102,7 @@ export function resolveRunBackgroundWork(
       outcome: lastOutcome,
       message: replyOf(last.itemId, lastOutcome),
       ...(lastOutcome === 'failure'
-        ? { error: structuredAgentSessionTurnFailureLine(items, last.itemId) }
+        ? { error: structuredAgentSessionTurnFailureLine(items, last.itemId, agentName) }
         : {})
     }
   }

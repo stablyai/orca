@@ -282,8 +282,11 @@ async function noteNotices(
 export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults {
   const chats = runtimeBotChats(runtime)
   return {
-    watch: async () =>
-      watchBotTurnEnds(await requireStructuredHost(runtime), { waitForBackgroundWork: true }),
+    watch: async (agentName) =>
+      watchBotTurnEnds(await requireStructuredHost(runtime), {
+        waitForBackgroundWork: true,
+        ...(agentName ? { agentName } : {})
+      }),
     couldNotStart: (bot, automation, notStarted) => {
       alertBotCouldNotStart(runtimeBotOwnerNotice(runtime), bot, automation)
       if (notStarted) {

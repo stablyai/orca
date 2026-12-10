@@ -5,6 +5,7 @@ import {
   readAgentJournalTurn,
   readAgentJournalTurnOutcome
 } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { structuredAgentSessionRefusalLine } from '../../../shared/agent-session/requests/structured-agent-session-turn-failure'
 import { createAutomationOutputSnapshotBuffer } from '../launch/automation-launch'
 import type { AutomationRunCompletionObservation } from './run-completion-watcher'
 
@@ -35,12 +36,13 @@ export function chatAutomationRunObservation(
   return resolveChatAutomationRun(snapshot, messageId, agent, queued).observation
 }
 
-function observationForResolvedRun(
+export function observationForResolvedRun(
   snapshot: AgentJournalSnapshot,
   submission: AgentJournalSnapshot['submissions'][number] | undefined,
   turnItem: AgentJournalSnapshot['items'][number] | undefined,
   agent: string,
-  queued: AgentSessionSendResult | null = null
+  queued: AgentSessionSendResult | null = null,
+  failureLine?: string | null
 ): AutomationRunCompletionObservation | null {
   if (queued && 'queued' in queued) {
     return queued.queued.state === 'withdrawn' || queued.queued.state === 'returned'
@@ -61,7 +63,15 @@ function observationForResolvedRun(
     ) {
       return { status: 'dispatch_failed', error: automationAgentDidNotStartError(agent) }
     }
-    return submission.dispatchState === 'rejected' || submission.dispatchState === 'unknown'
+    if (submission.dispatchState === 'rejected') {
+      return {
+        status: 'dispatch_failed',
+        error:
+          structuredAgentSessionRefusalLine(submission.rejection, agent) ??
+          `${agent} could not confirm this run's prompt. Open the chat before running it again.`
+      }
+    }
+    return submission.dispatchState === 'unknown'
       ? {
           status: 'dispatch_failed',
           error: `${agent} could not confirm this run's prompt. Open the chat before running it again.`
@@ -97,7 +107,7 @@ function observationForResolvedRun(
         ? null
         : outcome === 'cancellation' || turn.state === 'interrupted'
           ? `${agent} was Interrupted. Open the chat or run the automation again.`
-          : `${agent} did not complete this run. Open the chat and try again.`
+          : failureLine || `${agent} did not complete this run. Open the chat and try again.`
   }
 }
 

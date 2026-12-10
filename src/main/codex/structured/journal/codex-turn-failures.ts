@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import {
+  agentSessionFailureFact,
+  providerDiagnostic
+} from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import {
   readCodexErrorInfo,
@@ -193,6 +196,8 @@ export class CodexTurnFailures {
       // Sign-in advice must not quote provider text; the bounded frame retains diagnostics.
       return existing.kind === 'notSignedIn' ? { ...existing, detail: undefined } : existing
     }
+    const detail = text ? providerDiagnostic(text, 'log') : undefined
+    const extra = detail ? { detail } : {}
     switch (info?.error ?? 'other') {
       case 'modelNotFound':
         return agentSessionFailureFact('modelUnavailable')
@@ -200,17 +205,18 @@ export class CodexTurnFailures {
       case 'flexUnavailable':
       case 'policyCapacityUnavailable':
       case 'rateLimitExceeded':
-        return agentSessionFailureFact('providerUnavailable')
+        return agentSessionFailureFact('providerUnavailable', extra)
       case 'responseTooManyFailedAttempts':
         return agentSessionFailureFact(
-          info?.status === 429 ? 'providerUnavailable' : 'providerResponseFailed'
+          info?.status === 429 ? 'providerUnavailable' : 'providerResponseFailed',
+          extra
         )
       case 'cyberPolicy':
       case 'misalignmentPolicyViolation':
       case 'tooManyDenials':
-        return agentSessionFailureFact('providerSafetyStopped')
+        return agentSessionFailureFact('providerSafetyStopped', extra)
       default:
-        return agentSessionFailureFact('providerResponseFailed')
+        return agentSessionFailureFact('providerResponseFailed', extra)
     }
   }
 

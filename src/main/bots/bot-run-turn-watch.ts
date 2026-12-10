@@ -96,7 +96,8 @@ async function readRunTurn(
   send: BotRunSend,
   signal: AbortSignal,
   waitForBackground: boolean,
-  capExpired: boolean
+  capExpired: boolean,
+  agentName?: string
 ): Promise<BotTurnEnd | 'waiting-background' | null> {
   // Omit tool output so long chats do not decode tool payloads while keeping unsettled sends for soleInput.
   const observed = await observeStructuredSend(host, send, { withoutToolOutput: true }, { signal })
@@ -147,19 +148,15 @@ async function readRunTurn(
     return unavailable('unread')
   }
   if (waitForBackground && !shared && outcome === 'success') {
-    return resolveRunBackgroundWork(
-      observed.journal,
-      sent,
-      host.reads?.readBackgroundWork?.(send.sessionId).blocking ?? false,
-      capExpired
-    )
+    const blocking = host.reads?.readBackgroundWork?.(send.sessionId).blocking ?? false
+    return resolveRunBackgroundWork(observed.journal, sent, blocking, capExpired, agentName)
   }
   const reply = shared ? undefined : structuredAgentSessionTurnReply(items, sent.itemId)
   return {
     outcome,
     message: (outcome === 'success' ? reply?.botProse : undefined) || reply?.prose || '',
     ...(outcome === 'failure'
-      ? { error: structuredAgentSessionTurnFailureLine(items, sent.itemId) }
+      ? { error: structuredAgentSessionTurnFailureLine(items, sent.itemId, agentName) }
       : {})
   }
 }
@@ -215,6 +212,7 @@ export function watchBotTurnEnds(
     waitForBackgroundWork?: boolean
     power?: Pick<BackgroundRunPower, 'awakeNow'>
     backgroundWaitLimitMs?: number
+    agentName?: string
   }
 ): BotTurnWatch {
   const waitForBackground = options?.waitForBackgroundWork === true
@@ -313,7 +311,8 @@ export function watchBotTurnEnds(
             send,
             abort.signal,
             waitForBackground,
-            bgWait.expired()
+            bgWait.expired(),
+            options?.agentName
           ).catch(() => unavailable('unread'))
           waitingBackground = end === 'waiting-background'
           if (end === 'waiting-background') {

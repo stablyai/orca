@@ -24,6 +24,7 @@ import { captureAutomationRunMessage } from './automation-run-message-capture'
 import type { BotRunFields } from '../bots/bot-run-message-body'
 import type { AgentJournalAutomationRunNotStartedItem } from '../../shared/agent-journal-orca-card-items'
 import { BotSessionRefusedError } from '../bots/bot-session-refused-error'
+import { tuiAgentDisplayName } from '../../shared/agent-launch/catalog/tui-agent-display-names'
 import { AutomationLaunchWithdrawnError } from './launch/automation-launch-gate'
 
 /** Where a bot run's prompt goes; each resolves to the structured session and message that took it. */
@@ -69,7 +70,7 @@ export type BotAutomationSessions = {
 
 /** How a bot run ends: watch its turn from before the prompt is sent, then deliver its result. */
 export type BotRunResults = {
-  watch(): Promise<BotTurnWatch>
+  watch(agentName?: string): Promise<BotTurnWatch>
   deliver(result: BotRunResult): Promise<BotRunCompletion>
   /** Its session refused the prompt or couldn't open, so no turn began. With `notStarted`, the chat
    *  the run was meant for (else the bot's Chat) shows the card. */
@@ -165,7 +166,7 @@ export function createBotAutomationDispatcher(
   threads?: BotRunThreads
 ): AutomationBotLauncher {
   return async ({ automation, run, target, gate }) => {
-    const turns = await results.watch()
+    const turns = await results.watch(tuiAgentDisplayName(target.bot.agent) ?? undefined)
     const asker = run.event ? automationEventAsker(run.event, target.bot.members) : null
     const onceDue = onceDueAt(automation)
     const text =
@@ -311,10 +312,7 @@ export function createBotAutomationDispatcher(
                   title: run.title,
                   run: fields,
                   beforeDelivery: gate.open,
-                  actsFor: {
-                    actsFor,
-                    ...(run.triggeredBy ? { triggeredBy: run.triggeredBy } : {})
-                  }
+                  actsFor: { actsFor, ...(run.triggeredBy ? { triggeredBy: run.triggeredBy } : {}) }
                 })
     } catch (error) {
       // The run already took this launch: its turn watch reports the refused send.
