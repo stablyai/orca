@@ -37,7 +37,7 @@ function isWslLaunch(workspacePath: string, context: AgentTrustLaunchContext): b
 }
 
 /** Homes an agent on this machine may read trust under; SSH hosts check their own. */
-function localHomePaths(workspacePath: string, context: AgentTrustLaunchContext) {
+export function localHomePaths(workspacePath: string, context: AgentTrustLaunchContext) {
   const wslWorkspace = parseWslUncPath(workspacePath)
   // WSL agents need the guest’s home; an uncached home means no trust write.
   return wslWorkspace

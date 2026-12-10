@@ -172,6 +172,7 @@ export type RuntimeStore = {
     // WSL-host-only explanations and routing need the setting on (the default).
     experimentalWslHosts?: GlobalSettings['experimentalWslHosts']
     refreshLocalBaseRefOnWorktreeCreate: boolean
+    inheritMainCheckoutTrustOnWorktreeCreate?: GlobalSettings['inheritMainCheckoutTrustOnWorktreeCreate']
     localBaseRefSuggestionDismissed?: boolean
     branchPrefix: string
     branchPrefixCustom: string
