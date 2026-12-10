@@ -6,6 +6,7 @@ import { memo, Suspense } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslate } from '@/i18n/use-translate'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
+import { AppWorkspaceCreationModals } from './root-surfaces/AppWorkspaceCreationModals'
 import { CrashReportDialog } from '../components/crash-report/CrashReportDialog'
 import { MarkdownTemplatePicker } from '../components/editor/markdown/documents/MarkdownTemplatePicker'
 import RecentTabSwitcher from '../components/tab-bar/recent-switcher/RecentTabSwitcher'
@@ -32,11 +33,7 @@ import {
   usePreloadWorktreeJumpPalette,
   WorktreeJumpPalette
 } from '../components/worktree-jump/worktree-jump-palette-preload'
-import {
-  NewWorkspaceComposerModal,
-  usePreloadNewWorkspaceComposerModal
-} from '../components/new-workspace/composer/new-workspace-composer-modal-preload'
-import { NewWorkspaceComposerLoadingFallback } from '../components/new-workspace/composer/NewWorkspaceComposerLoadingFallback'
+import { usePreloadNewWorkspaceComposerModal } from '../components/new-workspace/composer/new-workspace-composer-modal-preload'
 import { AiVaultSessionHistoryDialog } from '../components/right-sidebar/ai-vault/session-list/agent-session-history-dialog-preload'
 import { usePrefetchAvatarCapability } from '../components/bots/avatar-generation-capability-store'
 import { useLocalAgentCliUpdateCheck } from '../components/agent-cli-update/use-local-agent-cli-update-check'
@@ -137,13 +134,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
           </OverlayBoundary>
         </Suspense>
       ) : null}
-      {activeModal === 'new-workspace-composer' ? (
-        <Suspense fallback={<NewWorkspaceComposerLoadingFallback />}>
-          <ModalBoundary boundaryId="modal.new-workspace-composer" resetKey>
-            <NewWorkspaceComposerModal />
-          </ModalBoundary>
-        </Suspense>
-      ) : null}
+      <AppWorkspaceCreationModals activeModal={activeModal} />
       <Suspense fallback={null}>
         {shouldMountAddRepoDialog ? (
           <ModalBoundary boundaryId="modal.add-repo" resetKey={activeModal === 'add-repo'}>

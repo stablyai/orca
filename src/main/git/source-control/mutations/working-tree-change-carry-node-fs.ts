@@ -1,0 +1,198 @@
+import { constants as fsConstants, type Stats } from 'node:fs'
+import { lstat, open, readlink, symlink } from 'node:fs/promises'
+import { join } from 'node:path'
+import { openPinnedSubdirectory } from '../../../filesystem/pinned-subdirectory'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import {
+  CARRY_MAX_UNTRACKED_BYTES,
+  CARRY_SYMLINKED_ANCESTOR_CODE
+} from '../../../../shared/git/working-tree-carry/working-tree-change-carry'
+
+// Why: git reports paths with '/', so split before joining with the host separator.
+function resolveEntryPath(root: string, relativePath: string): string {
+  const segments = relativePath.split('/')
+  if (
+    segments.some(
+      (segment) =>
+        segment === '' ||
+        segment === '.' ||
+        segment === '..' ||
+        segment.toLowerCase() === '.git' ||
+        (process.platform === 'win32' && /[\\:]/.test(segment))
+    )
+  ) {
+    throw new Error('Invalid carried path')
+  }
+  return join(root, ...segments)
+}
+
+// A symlinked parent could route a write outside the worktree.
+export async function findNodeSymlinkedAncestor(
+  root: string,
+  relativePath: string
+): Promise<string | null> {
+  resolveEntryPath(root, relativePath)
+  let current = root
+  if ((await lstat(current)).isSymbolicLink()) {
+    return current
+  }
+  for (const segment of relativePath.split('/').slice(0, -1)) {
+    current = join(current, segment)
+    try {
+      if ((await lstat(current)).isSymbolicLink()) {
+        return current
+      }
+    } catch (error) {
+      if (isDefinitiveAbsence(error)) {
+        return null
+      }
+      throw error
+    }
+  }
+  return null
+}
+
+async function assertNoSymlinkedAncestor(root: string, relativePath: string): Promise<void> {
+  const ancestor = await findNodeSymlinkedAncestor(root, relativePath)
+  if (ancestor !== null) {
+    throw Object.assign(
+      new Error(`Refusing to follow symlinked directory ${ancestor} for ${relativePath}`),
+      { code: CARRY_SYMLINKED_ANCESTOR_CODE }
+    )
+  }
+}
+
+export async function sumNodeEntrySizes(
+  root: string,
+  relativePaths: readonly string[]
+): Promise<number> {
+  let total = 0
+  for (const relativePath of relativePaths) {
+    await assertNoSymlinkedAncestor(root, relativePath)
+    total += (await lstat(resolveEntryPath(root, relativePath))).size
+  }
+  return total
+}
+
+export async function copyNodeWorkingTreeEntry(
+  fromRoot: string,
+  toRoot: string,
+  relativePath: string
+): Promise<void> {
+  await assertNoSymlinkedAncestor(fromRoot, relativePath)
+  await assertNoSymlinkedAncestor(toRoot, relativePath)
+  const segments = relativePath.split('/')
+  const leaf = segments.pop()
+  if (!leaf) {
+    throw new Error('Invalid carried path')
+  }
+  const source = await openPinnedSubdirectory(fromRoot, segments, { create: false })
+  if (!source) {
+    throw new Error('The source directory moved during the copy.')
+  }
+  try {
+    const destination = await openPinnedSubdirectory(toRoot, segments, {
+      create: true,
+      mode: 0o777
+    })
+    if (!destination) {
+      throw new Error('The destination directory moved during the copy.')
+    }
+    try {
+      await copyPinnedEntry(source, destination, leaf)
+    } finally {
+      await destination.close()
+    }
+  } finally {
+    await source.close()
+  }
+}
+
+type PinnedDirectory = NonNullable<Awaited<ReturnType<typeof openPinnedSubdirectory>>>
+
+async function copyPinnedEntry(
+  sourceDirectory: PinnedDirectory,
+  destinationDirectory: PinnedDirectory,
+  leaf: string
+): Promise<void> {
+  const from = join(sourceDirectory.dirPath, leaf)
+  const to = join(destinationDirectory.dirPath, leaf)
+  const stats = await lstat(from)
+  if (stats.isSymbolicLink()) {
+    const linkTarget = await readlink(from)
+    await sourceDirectory.assertStillContained()
+    await assertEntryIdentity(from, stats)
+    await destinationDirectory.assertStillContained()
+    await symlink(linkTarget, to)
+    return
+  }
+  if (!stats.isFile() || stats.size > CARRY_MAX_UNTRACKED_BYTES) {
+    throw new Error('The source file is unavailable or exceeds the size limit.')
+  }
+  const noFollow = fsConstants.O_NOFOLLOW ?? 0
+  const source = await open(from, fsConstants.O_RDONLY | (fsConstants.O_NONBLOCK ?? 0) | noFollow)
+  try {
+    const opened = await source.stat()
+    if (!opened.isFile() || opened.size !== stats.size || !sameEntry(opened, stats)) {
+      throw new Error('The source file changed during the copy.')
+    }
+    await sourceDirectory.assertStillContained()
+    await assertEntryIdentity(from, opened)
+    await destinationDirectory.assertStillContained()
+    const destination = await open(
+      to,
+      fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL | noFollow,
+      stats.mode
+    )
+    try {
+      // Verify the opened destination before writing data or changing permissions.
+      await destinationDirectory.assertStillContained()
+      await assertEntryIdentity(to, await destination.stat())
+      const buffer = Buffer.allocUnsafe(Math.min(opened.size, 64 * 1024))
+      for (let offset = 0; offset < opened.size;) {
+        const { bytesRead } = await source.read(
+          buffer,
+          0,
+          Math.min(buffer.length, opened.size - offset),
+          offset
+        )
+        if (bytesRead === 0) {
+          throw new Error('The source file shrank during the copy.')
+        }
+        await destination.writeFile(buffer.subarray(0, bytesRead))
+        offset += bytesRead
+      }
+      await destination.chmod(stats.mode)
+    } finally {
+      await destination.close()
+    }
+  } finally {
+    await source.close()
+  }
+}
+
+function sameEntry(first: Stats, second: Stats): boolean {
+  return first.dev === second.dev && first.ino === second.ino
+}
+
+async function assertEntryIdentity(path: string, expected: Stats): Promise<void> {
+  if (!sameEntry(await lstat(path), expected)) {
+    throw new Error('A file moved during the copy.')
+  }
+}
+
+export async function nodeWorkingTreeEntryExists(
+  root: string,
+  relativePath: string
+): Promise<boolean> {
+  await assertNoSymlinkedAncestor(root, relativePath)
+  try {
+    await lstat(resolveEntryPath(root, relativePath))
+    return true
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return false
+    }
+    throw error
+  }
+}

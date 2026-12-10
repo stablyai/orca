@@ -1,6 +1,6 @@
 import { constants } from 'node:fs'
-import { lstat, mkdir, open, realpath, rm, unlink, type FileHandle } from 'node:fs/promises'
-import { isAbsolute, join, relative } from 'node:path'
+import { lstat, open, rm } from 'node:fs/promises'
+import { join } from 'node:path'
 import { durableWriteTempPath, writeFileDurableIfCurrent } from '../filesystem/durable-file-write'
 import {
   LOCAL_READ_OPEN_FLAGS,
@@ -8,159 +8,11 @@ import {
   openLocalRegularFile,
   readLocalFileBounded
 } from '../filesystem/local-file-io/local-regular-file-read'
-import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
+import { openPinnedSubdirectory } from '../filesystem/pinned-subdirectory'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
 import { clearStaleAgyOverrideAuthStateAt } from './agy-acp-auth-state'
 import { ANTIGRAVITY_SETTINGS_MAX_BYTES } from './antigravity-cli-settings'
-
-const PINNED_DIR_FLAGS =
-  constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | (constants.O_NOFOLLOW ?? 0)
-
-const isMissingCode = (error: unknown): boolean => {
-  const code = error instanceof Error && 'code' in error ? error.code : undefined
-  return code === 'ENOENT' || code === 'ENOTDIR'
-}
-
-function assertInsideRealRoot(realRoot: string, realTarget: string, label: string): void {
-  const rel = relative(realRoot, realTarget)
-  if (!rel || rel.startsWith('..') || isAbsolute(rel)) {
-    throw new Error(`Directory escapes Orca home: ${label}`)
-  }
-}
-
-async function assertDirectoryUnchanged(
-  realHome: string,
-  segments: readonly string[],
-  expectedDev: number,
-  expectedIno: number
-): Promise<void> {
-  let current = realHome
-  for (const segment of segments) {
-    const step = join(current, segment)
-    const entry = await lstat(step)
-    if (entry.isSymbolicLink() || !entry.isDirectory()) {
-      throw new Error(`Directory changed during operation: ${step}`)
-    }
-    const resolved = await realpath(step)
-    assertInsideRealRoot(realHome, resolved, step)
-    current = resolved
-  }
-  const finalStats = await lstat(current)
-  if (finalStats.dev !== expectedDev || finalStats.ino !== expectedIno) {
-    throw new Error(`Directory identity changed during operation: ${current}`)
-  }
-}
-
-/** Opens and pins `segments` under `home` without traversing symlinks. On Linux each step walks
- *  through `/proc/self/fd/<fd>` so concurrent symlink swaps cannot redirect writes or unlinks. */
-async function openPinnedSubdirectory(
-  home: string,
-  segments: readonly string[],
-  options: { create: boolean; unlinkLeadingSymlink?: boolean }
-): Promise<{
-  dirPath: string
-  assertStillContained: () => Promise<void>
-  close: () => Promise<void>
-} | null> {
-  const realHome = await realpath(home)
-  if (process.platform === 'linux') {
-    let currentHandle: FileHandle = await open(realHome, constants.O_RDONLY | constants.O_DIRECTORY)
-    try {
-      for (const segment of segments) {
-        const stepPath = join(`/proc/self/fd/${currentHandle.fd}`, segment)
-        let nextHandle: FileHandle | null = null
-        try {
-          nextHandle = await open(stepPath, PINNED_DIR_FLAGS)
-        } catch (error: unknown) {
-          const code = error instanceof Error && 'code' in error ? error.code : undefined
-          const isSymlink =
-            code === 'ELOOP' ||
-            (code === 'ENOTDIR' && (await lstat(stepPath).catch(() => null))?.isSymbolicLink())
-          if (isSymlink) {
-            if (!options.create && !options.unlinkLeadingSymlink) {
-              await currentHandle.close().catch(() => undefined)
-              return null
-            }
-            await unlink(stepPath)
-            if (!options.create) {
-              await currentHandle.close().catch(() => undefined)
-              return null
-            }
-            await mkdir(stepPath, { mode: 0o700 })
-            nextHandle = await open(stepPath, PINNED_DIR_FLAGS)
-          } else if (code === 'ENOENT') {
-            if (!options.create) {
-              await currentHandle.close().catch(() => undefined)
-              return null
-            }
-            await mkdir(stepPath, { mode: 0o700 }).catch((mkdirError: unknown) => {
-              const mkdirCode =
-                mkdirError instanceof Error && 'code' in mkdirError ? mkdirError.code : undefined
-              if (mkdirCode !== 'EEXIST') {
-                throw mkdirError
-              }
-            })
-            nextHandle = await open(stepPath, PINNED_DIR_FLAGS)
-          } else {
-            throw error
-          }
-        }
-        await currentHandle.close().catch(() => undefined)
-        currentHandle = nextHandle
-      }
-      const pinned = currentHandle
-      return {
-        dirPath: `/proc/self/fd/${pinned.fd}`,
-        assertStillContained: async () => undefined,
-        close: () => pinned.close().catch(() => undefined)
-      }
-    } catch (error) {
-      await currentHandle.close().catch(() => undefined)
-      throw error
-    }
-  }
-
-  let currentPath = realHome
-  for (const segment of segments) {
-    const stepPath = join(currentPath, segment)
-    const entry = await lstat(stepPath).catch((error: unknown) => {
-      if (isMissingCode(error)) {
-        return null
-      }
-      throw error
-    })
-    if (!entry) {
-      if (!options.create) {
-        return null
-      }
-      await mkdir(stepPath, { mode: 0o700 })
-    } else if (entry.isSymbolicLink()) {
-      if (!options.create && !options.unlinkLeadingSymlink) {
-        return null
-      }
-      await unlink(stepPath)
-      if (!options.create) {
-        return null
-      }
-      await mkdir(stepPath, { mode: 0o700 })
-    } else if (!entry.isDirectory()) {
-      throw new Error(`Expected directory at ${stepPath}`)
-    }
-    const resolvedStep = await realpath(stepPath)
-    assertInsideRealRoot(realHome, resolvedStep, stepPath)
-    currentPath = resolvedStep
-  }
-  if ((await realFolderUnderRoot(realHome, realHome, segments)) !== 'real') {
-    throw new Error(`Directory escapes Orca home: ${join(realHome, ...segments)}`)
-  }
-  const pinnedStats = await lstat(currentPath)
-  return {
-    dirPath: currentPath,
-    assertStillContained: () =>
-      assertDirectoryUnchanged(realHome, segments, pinnedStats.dev, pinnedStats.ino),
-    close: async () => undefined
-  }
-}
 
 /** Bounded, non-symlink comparison against an existing destination regular file. */
 async function destinationEqualsBytes(destinationPath: string, expected: Buffer): Promise<boolean> {
@@ -198,7 +50,7 @@ export async function removeContainedSubdirectoryFile(
 ): Promise<void> {
   const pinned = await openPinnedSubdirectory(home, [subDir], {
     create: false,
-    unlinkLeadingSymlink: true
+    unlinkSymlink: true
   })
   if (!pinned) {
     return
@@ -215,7 +67,7 @@ export async function removeContainedSubdirectoryFile(
 /** Reads a bounded regular user file; returns null when missing. */
 export async function readBoundedUserFile(sourcePath: string): Promise<Buffer | null> {
   const opened = await openLocalRegularFile(sourcePath).catch((error: unknown) => {
-    if (isMissingCode(error)) {
+    if (isDefinitiveAbsence(error)) {
       return null
     }
     throw error
@@ -245,7 +97,7 @@ export async function writeBoundedUserBytes(
   content: Buffer,
   assertCurrent?: () => void
 ): Promise<boolean> {
-  const pinned = await openPinnedSubdirectory(home, [subDir], { create: true })
+  const pinned = await openPinnedSubdirectory(home, [subDir], { create: true, unlinkSymlink: true })
   if (!pinned) {
     return false
   }
