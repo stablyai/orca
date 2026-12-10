@@ -118,9 +118,10 @@ export function fileExplorerWakeReadToAwait(
   return Promise.race([read.outcome, timedOut]).then((outcome) => {
     clearTimeout(timeout)
     if (outcome === 'timed-out') {
-      // Stop holding later reads on a boot that has not answered; this one reads now.
+      // Stop holding later reads on a boot that has not answered; this one reads now, unless its
+      // workspace is gone — then it must not start a read in the next workspace's session.
       abandonWakeRead(waitPath, read)
-      return 'read'
+      return tracker.isSessionCurrent(session) ? 'read' : 'superseded'
     }
     if (outcome === 'failed') {
       return 'failed'
