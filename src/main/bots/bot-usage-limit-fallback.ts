@@ -240,7 +240,8 @@ export async function handleBotUsageLimitFallback(
       const switched = await deps.switchChatProvider(sessionId, {
         provider: pick.agent,
         ...(pick.model ? { model: pick.model } : {}),
-        ...(pick.effort ? { options: { effort: pick.effort } } : {})
+        ...(pick.effort ? { options: { effort: pick.effort } } : {}),
+        ...(live.permissionMode ? { permissionMode: live.permissionMode } : {})
       })
       committed = switched.ok ? switched.record : null
     } catch (error) {
