@@ -171,8 +171,19 @@ class AudioEngine (context: Context) {
         }
 
         // Android documents that the recording callback must be registered before the capture starts.
-        registerRecordingCallback(audioRecord.audioSessionId)
-        audioRecord.startRecording()
+        // isClientSilenced exists from API 29 and the module's minSdk is lower, so older phones record without it.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            registerRecordingCallback(audioRecord.audioSessionId)
+        }
+        try {
+            audioRecord.startRecording()
+        } catch (e: Exception) {
+            unregisterRecordingCallback()
+            noiseSuppressor?.release()
+            noiseSuppressor = null
+            audioRecord.release()
+            throw e
+        }
         isRecording = true
         startMicSampleTap()
     }
