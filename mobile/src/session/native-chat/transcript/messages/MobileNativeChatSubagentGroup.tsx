@@ -102,7 +102,7 @@ function SubagentRow({
             testID="subagent-open"
             accessibilityRole="button"
             accessibilityLabel={t('chat.subagentGroup.openTranscript', 'Open transcript')}
-            hitSlop={15}
+            hitSlop={{ left: 15, right: 15, top: 5, bottom: 5 }}
             onPress={() => openSubagent.open(agent.id)}
             style={({ pressed }) => pressed && styles.openPressed}
           >
