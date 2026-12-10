@@ -6,6 +6,7 @@ import type { LucideIcon } from 'lucide-react'
 import { useAppStore } from '../../../store/index'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { isCommandHighlightKey } from '@/lib/keyboard/command-highlight-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   ensureClientCreationActionAllowed,
@@ -195,7 +196,7 @@ export function SplitPaneLanding({
     } else if (event.key === 'Escape' && query !== '') {
       event.preventDefault()
       changeQuery('')
-    } else if (movesLandingHighlight(event)) {
+    } else if (isCommandHighlightKey(event)) {
       selectionDuringGestureRef.current = selected
     }
   }
@@ -208,7 +209,7 @@ export function SplitPaneLanding({
         onKeyDown: (event) => {
           // cmdk changes selection after the Command key handler, before this event bubbles here.
           if (
-            movesLandingHighlight(event) &&
+            isCommandHighlightKey(event) &&
             event.target instanceof Element &&
             event.target.closest('[data-slot="command"]')
           ) {
@@ -362,12 +363,4 @@ function listHasRow(list: HTMLElement | null, value: string): boolean {
   return Array.from(list?.querySelectorAll<HTMLElement>('[cmdk-item]') ?? []).some(
     (row) => row.dataset.value === value
   )
-}
-
-/** The keys cmdk moves its highlight with (vim bindings included). */
-function movesLandingHighlight(event: React.KeyboardEvent): boolean {
-  if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
-    return true
-  }
-  return event.ctrlKey && ['n', 'j', 'p', 'k'].includes(event.key)
 }

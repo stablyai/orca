@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { isCommandHighlightKey } from '@/lib/keyboard/command-highlight-keys'
+import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 
-const NAVIGATION_KEYS = new Set(['ArrowUp', 'ArrowDown', 'Home', 'End'])
 // Why: cmdk highlights its first row whenever its value is empty; a value no row has keeps it clear.
 const NO_HIGHLIGHT = '\u0000none'
 
@@ -76,7 +77,7 @@ export function useSetupModelHighlight(
     },
     onKeyDown: (event: KeyboardEvent) => {
       navigating.current =
-        NAVIGATION_KEYS.has(event.key) || (event.ctrlKey && 'jknp'.includes(event.key))
+        !event.defaultPrevented && !isImeCompositionKeyDown(event) && isCommandHighlightKey(event)
       if (navigating.current) {
         hovered.current = false
       }

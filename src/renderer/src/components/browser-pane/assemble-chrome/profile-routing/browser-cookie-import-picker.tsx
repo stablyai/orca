@@ -11,6 +11,7 @@ import {
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { BrowserCookieImportMachineNotice } from '@/components/settings/browser/profiles/BrowserCookieImportMachineNotice'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { isCommandHighlightKey } from '@/lib/keyboard/command-highlight-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import type { BrowserToolbarImportCookiesProps } from './browser-toolbar-import-cookies-item'
 import {
@@ -33,14 +34,6 @@ const NO_HIGHLIGHT = '\u001fnone\u001f'
 
 // About seven and a half rows, so a long list shows half of the next row as its scroll cue.
 const LIST_SCROLL_CLASS = 'max-h-[249px] space-y-[6px] overflow-y-auto scrollbar-sleek'
-
-/** Keys cmdk moves the highlight with (its vim bindings included). */
-function isHighlightKey(event: React.KeyboardEvent): boolean {
-  return (
-    ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key) ||
-    (event.ctrlKey && ['n', 'j', 'p', 'k'].includes(event.key))
-  )
-}
 
 /** As cmdk does, but for the row now highlighted: a section's first row brings its label along. */
 function scrollRowIntoView(list: HTMLElement | null, value: string): void {
@@ -188,12 +181,12 @@ function BrowserCookieImportPickerBody({
         }
       }}
       onKeyDown={(event) => {
-        if (!onlyFromFile || selected || isImeCompositionKeyDown(event)) {
+        if (event.defaultPrevented || !onlyFromFile || selected || isImeCompositionKeyDown(event)) {
           return
         }
         if (event.key === 'Enter') {
           event.preventDefault()
-        } else if (isHighlightKey(event)) {
+        } else if (isCommandHighlightKey(event)) {
           markExplicitSelection()
         }
       }}

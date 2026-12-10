@@ -1,15 +1,18 @@
 import { useEffect, type RefObject } from 'react'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { commandVimKeyFromEvent } from '@/lib/keyboard/command-highlight-keys'
 import { isCommandInputCaretKey } from '@/lib/keyboard/command-input-caret-keys'
 
 type CommandNavigationKeyEvent = {
   key: string
+  code?: string
   ctrlKey: boolean
   metaKey: boolean
   altKey: boolean
   shiftKey: boolean
   defaultPrevented: boolean
   keyCode?: number
+  getModifierState?: (key: 'AltGraph') => boolean
   nativeEvent?: { isComposing?: boolean; keyCode?: number }
 }
 
@@ -33,35 +36,28 @@ export function getWindowedCommandNavigation(
     return next < 0 || next > last ? null : next
   }
   let targetIndex: number | null
-  switch (event.key) {
-    case 'ArrowDown':
-      targetIndex = move(1)
-      break
-    case 'ArrowUp':
-      targetIndex = move(-1)
-      break
-    case 'n':
-    case 'j':
-      if (!event.ctrlKey) {
+  const vimKey = commandVimKeyFromEvent(event)
+  if (vimKey === 'n' || vimKey === 'j') {
+    targetIndex = move(1)
+  } else if (vimKey === 'p' || vimKey === 'k') {
+    targetIndex = move(-1)
+  } else {
+    switch (event.key) {
+      case 'ArrowDown':
+        targetIndex = move(1)
+        break
+      case 'ArrowUp':
+        targetIndex = move(-1)
+        break
+      case 'Home':
+        targetIndex = 0
+        break
+      case 'End':
+        targetIndex = last
+        break
+      default:
         return null
-      }
-      targetIndex = move(1)
-      break
-    case 'p':
-    case 'k':
-      if (!event.ctrlKey) {
-        return null
-      }
-      targetIndex = move(-1)
-      break
-    case 'Home':
-      targetIndex = 0
-      break
-    case 'End':
-      targetIndex = last
-      break
-    default:
-      return null
+    }
   }
   return { targetId: targetIndex === null ? null : (itemIds[targetIndex] ?? null) }
 }

@@ -1,9 +1,8 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import type React from 'react'
+import { isCommandHighlightKey } from '@/lib/keyboard/command-highlight-keys'
 
 const ENABLED_ITEM = '[cmdk-item]:not([aria-disabled="true"])'
-const MOVE_KEYS = new Set(['ArrowDown', 'ArrowUp', 'Home', 'End'])
-const VIM_MOVE_KEYS = new Set(['n', 'j', 'p', 'k'])
 
 /**
  * Keeps a keyboard-selected row in view. cmdk scrolls before our controlled value lands, so a
@@ -34,9 +33,7 @@ export function usePaletteKeyboardSelectionReveal(
     // Bubble phase on the cmdk root: keys the emoji picker or Filter menu claimed never get here.
     onKeyDown: (event) => {
       keyboardMoveRef.current =
-        !event.defaultPrevented &&
-        !event.nativeEvent.isComposing &&
-        (MOVE_KEYS.has(event.key) || (event.ctrlKey && VIM_MOVE_KEYS.has(event.key)))
+        !event.defaultPrevented && !event.nativeEvent.isComposing && isCommandHighlightKey(event)
     },
     // A key that moved nothing must not make the next hover selection scroll the list.
     onPointerMove: () => {
