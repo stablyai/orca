@@ -23,7 +23,7 @@ export type MobileNativeChatSubagentsProp = {
 /** The prompt the session waits on that the open child produced, by its journal item's producer; null otherwise. */
 export function mobileNativeChatSubagentWaitingPrompt(
   agentId: string | null,
-  prompts: { permission: MobileChatPermission | null; question: MobileChatQuestion | null }
+  prompts: { permission?: MobileChatPermission | null; question?: MobileChatQuestion | null }
 ): { kind: 'permission' | 'question' } | null {
   if (agentId === null) {
     return null
@@ -41,8 +41,8 @@ export function mobileNativeChatSubagentWaitingPrompt(
 export type MobileNativeChatSubagentPrompts = {
   receipts: ReadonlyMap<string, NativeChatResolvedPrompt> | null
   actionablePromptIds: readonly string[] | undefined
-  permission: MobileChatPermission | null
-  question: MobileChatQuestion | null
+  permission?: MobileChatPermission | null
+  question?: MobileChatQuestion | null
 }
 
 /** The open subagent's sheet, or nothing when none is open or its rows haven't loaded. */
