@@ -22,10 +22,7 @@ import {
   type WorkspaceSessionPaneIdentityRemap
 } from '../../restoring-sessions/workspace-pane-normalization'
 import { remapActivityMarkPaneKeys } from '../../restoring-sessions/pane-key-remapping'
-import {
-  deleteRemovedTerminalScrollbackSnapshots,
-  deleteReplacedRowTerminalScrollbackSnapshots
-} from './terminal-session-cleanup'
+import { deleteRemovedTerminalScrollbackSnapshots } from './terminal-session-cleanup'
 import { preserveMissingWorkspaceSessionTerminalBindings } from './workspace-session-terminal-binding-replay'
 import type { SessionSnapshotOperations } from './session-snapshot-operations'
 import { getSessionSnapshotOperationsContext } from './session-snapshot-operations-context'
@@ -130,10 +127,11 @@ export function setLocalWorkspaceSession(
   }
   // Apply group ordering after prior steps finish rebasing stored rows.
   session = orderTerminalRowsByTabGroups(session, rewrites?.worktreeIds)
+  // Pane normalization rewrites only the layouts of the tabs it names.
   const saveScope =
-    uiRemapped || normalized.changed || remappedLeases.changed || pruned
+    uiRemapped || remappedLeases.changed || pruned
       ? undefined
-      : withStoreRewrites(written, rewrites, migratedTabIds)
+      : withStoreRewrites(written, rewrites, [...migratedTabIds, ...normalized.changedTabIds])
   if (
     ORCA_LAYOUT_OWNER_IS_MAIN &&
     prior &&
@@ -228,19 +226,21 @@ export function enqueueTerminalScrollbackSnapshotWork(
   context.runtime.pendingSnapshotFileWork = work
 }
 
-/** Scrollback files of only the rows a removal-only write replaced; same result as the whole-session diff. */
+/** Scrollback files of rows a removal-only write dropped, deleted off the main thread. */
 export function deleteRetiredTerminalScrollbackSnapshots(
   owner: SessionSnapshotOperations,
   prior: WorkspaceSessionState,
   next: WorkspaceSessionState
 ): void {
   const { runtime } = getSessionSnapshotOperationsContext(owner)
-  deleteReplacedRowTerminalScrollbackSnapshots(
+  deleteRemovedTerminalScrollbackSnapshotsAsync(
     prior,
     next,
     runtime.terminalScrollbackSnapshotStorage,
-    () => retainedScrollbackRefs(runtime)
-  )
+    retainedScrollbackRefs(runtime)
+  ).catch((error) => {
+    console.error('[terminal-scrollback] Failed to delete retired snapshots:', error)
+  })
 }
 
 function retainedScrollbackRefs(runtime: {

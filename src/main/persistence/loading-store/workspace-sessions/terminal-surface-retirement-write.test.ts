@@ -6,7 +6,12 @@ import type { WorkspaceSessionState } from '../../../../shared/workspace-session
 import { rowShareRef } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 import { retireTerminalSurfaceFromPersistence } from '../../../runtime/terminal/surface/mobile-session-terminal-persistence-retirement'
 import type { RetiredTerminalSurface } from '../../../runtime/terminal/surface/mobile-session-terminal-retirement'
-import { closeTestStores, createStore, testState } from '../../persistence-test-harness'
+import {
+  closeTestStores,
+  createStore,
+  readPersistedStateJson,
+  testState
+} from '../../persistence-test-harness'
 import {
   addTerminal,
   fleet,
@@ -64,7 +69,7 @@ const EXITS: RetiredTerminalSurface[] = [
 
 type Write = 'whole' | 'retirement'
 
-function run(write: Write): { live: unknown[]; reloaded: unknown } {
+async function run(write: Write): Promise<{ live: unknown[]; reloaded: unknown[] }> {
   testState.dir = mkdtempSync(join(tmpdir(), `orca-retire-${write}-`))
   const store = createStore()
   for (const host of HOSTS) {
@@ -80,7 +85,7 @@ function run(write: Write): { live: unknown[]; reloaded: unknown } {
       const retire = (session: WorkspaceSessionState): WorkspaceSessionState =>
         retireTerminalSurfaceFromPersistence(session, exit)
       if (write === 'retirement') {
-        store.retireTerminalSurfaceRows(host, written, retire)
+        store.retireTerminalSurfaceRows(retire, written, host)
       } else {
         const current = store.getWorkspaceSession(host)
         const next = retire(current)
@@ -92,10 +97,10 @@ function run(write: Write): { live: unknown[]; reloaded: unknown } {
     }
   }
   store.flushOrThrow()
-  const reopened = createStore()
+  const saved = JSON.parse(readPersistedStateJson())
   return {
-    live,
-    reloaded: HOSTS.map((host) => structuredClone(reopened.getWorkspaceSession(host)))
+    live: JSON.parse(JSON.stringify(live)),
+    reloaded: [saved.workspaceSession, saved.workspaceSessionsByHostId[HOSTS[1]]]
   }
 }
 
@@ -109,14 +114,15 @@ describe('retireTerminalSurfaceRows', () => {
   })
 
   it('stores and saves what a whole-session write of the same retirement does', async () => {
-    const whole = run('whole')
+    const whole = await run('whole')
     dirs.push(testState.dir)
     await closeTestStores()
-    const retirement = run('retirement')
+    const retirement = await run('retirement')
     dirs.push(testState.dir)
 
     expect(retirement.live).toEqual(whole.live)
     expect(retirement.reloaded).toEqual(whole.reloaded)
+    expect(whole.reloaded).toEqual(whole.live.slice(-HOSTS.length))
     // The cases above changed the session; a no-op parity would prove nothing.
     expect(whole.live[0]).not.toEqual(whole.live.at(-1))
   })

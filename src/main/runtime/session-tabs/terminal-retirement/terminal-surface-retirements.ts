@@ -71,16 +71,8 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
       }
       try {
         // The existing catch handles a missing store setter.
-        if (this.store!.retireTerminalSurfaceRows) {
-          if (!this.store!.retireTerminalSurfaceRows(hostId, written, retire)) {
-            continue
-          }
-        } else {
-          const next = retire(current)
-          if (next === current) {
-            continue
-          }
-          this.store!.setWorkspaceSession!(next, hostId, written)
+        if (!this.store!.retireTerminalSurfaceRows!(retire, written, hostId)) {
+          continue
         }
         accepted.push(surface)
         if (ORCA_LAYOUT_OWNER_IS_MAIN && exit) {

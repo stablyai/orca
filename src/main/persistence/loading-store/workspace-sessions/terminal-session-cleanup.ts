@@ -20,33 +20,6 @@ export function workspaceSessionPatchNeedsFullNormalization(patch: WorkspaceSess
   )
 }
 
-/** deleteRemovedTerminalScrollbackSnapshots for a write that only replaced some rows: reads the
- *  rest of `next` only when a replaced row held a snapshot. */
-export function deleteReplacedRowTerminalScrollbackSnapshots(
-  prior: WorkspaceSessionState,
-  next: WorkspaceSessionState,
-  storage?: TerminalScrollbackSnapshotStorage,
-  retainedRefs: () => ReadonlySet<string> = () => new Set()
-): void {
-  const candidates: string[] = []
-  const nextLayouts = next.terminalLayoutsByTabId ?? {}
-  for (const [tabId, layout] of Object.entries(prior.terminalLayoutsByTabId ?? {})) {
-    if (nextLayouts[tabId] !== layout) {
-      candidates.push(...Object.values(layout.scrollbackRefsByLeafId ?? {}))
-    }
-  }
-  if (candidates.length === 0) {
-    return
-  }
-  const nextRefs = collectTerminalScrollbackSnapshotRefs(next)
-  const retained = retainedRefs()
-  for (const ref of new Set(candidates)) {
-    if (!nextRefs.has(ref) && !retained.has(ref)) {
-      deleteTerminalScrollbackSnapshotSync(ref, storage)
-    }
-  }
-}
-
 export function deleteRemovedTerminalScrollbackSnapshots(
   prior: WorkspaceSessionState | undefined,
   next: WorkspaceSessionState,

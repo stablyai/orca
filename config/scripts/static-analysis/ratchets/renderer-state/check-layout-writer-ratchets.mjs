@@ -86,6 +86,7 @@ export const RATCHETS = [
       'setForWorktree',
       'persistPtyBinding',
       'retirePtyBinding',
+      'retireTerminalSurfaceRows',
       'moveTerminalLeafToNewTab',
       'admitTerminalPane',
       'withdrawTerminalPane',

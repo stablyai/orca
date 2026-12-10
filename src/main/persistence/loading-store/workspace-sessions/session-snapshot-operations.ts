@@ -199,9 +199,9 @@ export class SessionSnapshotOperations {
    *  session, inside `written`, so the whole-session normalization a window snapshot needs is
    *  skipped (parity with setWorkspaceSession: terminal-surface-retirement-write.test.ts). */
   retireTerminalSurfaceRows(
-    hostId: string | null | undefined,
+    retire: (current: WorkspaceSessionState) => WorkspaceSessionState,
     written: WrittenWorkspaceScope,
-    retire: (current: WorkspaceSessionState) => WorkspaceSessionState
+    hostId?: string | null
   ): boolean {
     const resolved = resolveHostId(hostId)
     const { runtime, sessions } = this[sessionSnapshotOperationsContext]
@@ -210,14 +210,21 @@ export class SessionSnapshotOperations {
     if (retired === previous) {
       return false
     }
+    const local = resolved === LOCAL_EXECUTION_HOST_ID
+    if (local) {
+      this.assertSnapshotAdmission(true)
+    }
     if (runtime.durableMutationPhase === 'rollback') {
-      this.setWorkspaceSession(retired, resolved, written)
+      // As setWorkspaceSession does mid-rollback: no rebasing, whole-partition scope.
+      this.publishSession(
+        local ? keepWslMoveFrozenSessionsForStore(retired, previous) : retired,
+        resolved
+      )
       return true
     }
     const rewrites = membershipRewritesFor(written)
     let next = dropClosedTerminalTabs(retired, undefined, rewrites?.worktreeIds)
-    if (resolved === LOCAL_EXECUTION_HOST_ID) {
-      this.assertSnapshotAdmission(true)
+    if (local) {
       next = keepWslMoveFrozenSessionsForStore(next, previous)
       deleteRetiredTerminalScrollbackSnapshots(this, previous, next)
     }
