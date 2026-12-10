@@ -42,6 +42,19 @@ describe('findUnknownMemberBaseBranches', () => {
     expect(await remoteOnly.result).toEqual(new Set())
   })
 
+  it('finds a qualified local branch without accepting a same-named remote branch', async () => {
+    const result = await findUnknownMemberBaseBranches({
+      members,
+      overrides: { api: 'refs/heads/main', web: 'refs/heads/main' },
+      resolveHostId: () => 'local',
+      search: async (_host, repo, query) => {
+        const refs = repo === 'repo-api' ? ['refs/heads/main'] : ['refs/remotes/origin/main']
+        return refs.filter((ref) => ref.replace(/^refs\/(heads|remotes)\//, '').includes(query))
+      }
+    })
+    expect(result).toEqual(new Set(['web']))
+  })
+
   it('does not accept a mere prefix of an existing branch', async () => {
     const { result } = run({ api: 'mai' })
     expect(await result).toEqual(new Set(['api']))

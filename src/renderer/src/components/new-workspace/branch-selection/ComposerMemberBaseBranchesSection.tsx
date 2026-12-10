@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { ChevronDown, ChevronRight, GitBranch } from 'lucide-react'
+import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { ProjectMember } from '../../../../../shared/project/project-types'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { useAppStore } from '@/store/index'
@@ -51,6 +52,14 @@ export function ComposerMemberBaseBranchesSection({
 
   const anchorRepo = useMemo(() => repos.find((entry) => entry.id === repoId), [repos, repoId])
 
+  const validationHostId = useMemo(() => {
+    if (executionHostId) {
+      return executionHostId
+    }
+    const anchors = repos.filter((entry) => entry.id === repoId)
+    return anchors.length === 1 ? getRepoExecutionHostId(anchors[0]) : null
+  }, [executionHostId, repos, repoId])
+
   const gitMembers = useMemo(() => {
     if (!resolvedProject?.members) {
       return []
@@ -73,18 +82,27 @@ export function ComposerMemberBaseBranchesSection({
   useEffect(() => () => clearComposerMemberBaseBranches(activeProjectId), [activeProjectId])
 
   // Debounced per-row check; clearing a field drops it from the draft and so from the check.
-  const [unknownMemberIds, setUnknownMemberIds] = useState<ReadonlySet<string>>(new Set())
+  const [checkResult, setCheckResult] = useState<{
+    projectId: string
+    hostId: string
+    drafts: Readonly<Record<string, string>>
+    unknownMemberIds: ReadonlySet<string>
+  } | null>(null)
   useEffect(() => {
-    if (!activeProjectId || Object.keys(drafts).length === 0) {
-      setUnknownMemberIds((current) => (current.size === 0 ? current : new Set()))
+    if (!activeProjectId || !validationHostId || Object.keys(drafts).length === 0) {
       return
     }
     let stale = false
     const timer = window.setTimeout(() => {
-      void findUnknownComposerMemberBaseBranches(activeProjectId, drafts, executionHostId).then(
+      void findUnknownComposerMemberBaseBranches(activeProjectId, drafts, validationHostId).then(
         (unknown) => {
           if (!stale) {
-            setUnknownMemberIds(unknown)
+            setCheckResult({
+              projectId: activeProjectId,
+              hostId: validationHostId,
+              drafts,
+              unknownMemberIds: unknown
+            })
           }
         }
       )
@@ -93,7 +111,7 @@ export function ComposerMemberBaseBranchesSection({
       stale = true
       window.clearTimeout(timer)
     }
-  }, [activeProjectId, drafts, executionHostId])
+  }, [activeProjectId, drafts, validationHostId])
 
   if (!activeProjectId || gitMembers.length === 0) {
     return null
@@ -137,7 +155,11 @@ export function ComposerMemberBaseBranchesSection({
       {expanded ? (
         <div className="mt-2 space-y-1.5 border-t border-border/60 pt-2">
           {gitMembers.map((member) => {
-            const unknown = Boolean(drafts[member.id]?.trim()) && unknownMemberIds.has(member.id)
+            const unknown =
+              checkResult?.projectId === activeProjectId &&
+              checkResult.hostId === validationHostId &&
+              checkResult.drafts === drafts &&
+              checkResult.unknownMemberIds.has(member.id)
             return (
               <div key={member.id} className="flex flex-col gap-0.5">
                 <div className="flex items-center justify-between gap-2">

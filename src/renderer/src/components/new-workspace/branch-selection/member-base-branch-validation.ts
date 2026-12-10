@@ -38,7 +38,12 @@ export async function findUnknownMemberBaseBranches(args: FindUnknownArgs): Prom
         return
       }
       try {
-        const refs = await args.search(hostId, member.repoId, override, REPO_SEARCH_REFS_MAX_LIMIT)
+        const refs = await args.search(
+          hostId,
+          member.repoId,
+          branchRefLabel(override),
+          REPO_SEARCH_REFS_MAX_LIMIT
+        )
         if (overrideExists(refs, override, member.defaultRemote?.trim() || 'origin')) {
           return
         }
