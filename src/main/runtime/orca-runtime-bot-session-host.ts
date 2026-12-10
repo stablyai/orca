@@ -5,6 +5,7 @@ import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import { botLinkedSkillsFolder } from '../bots/bot-skill-projects'
 import { mergeBotEffectiveSkillRepoIds } from '../bots/bot-project-runtime-env'
 import { botStructuredSessionWiring, type WiredBot } from '../bots/bot-structured-session-wiring'
+import { botHomeSwitch } from '../bots/bot-home-switch'
 import { botChatJournal } from '../bots/bot-chat-reads'
 import type { RuntimeStore } from './construction/runtime-store-contract'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
@@ -67,6 +68,10 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
         pairedBotRosters: this.pairedBotRosters.read,
         clientName: (installationId) => listeningClients(this, installationId)[0]?.name ?? null,
         scrubToolSecrets: (bot) => this.scrubBotToolSecrets(bot)
+      }),
+      botHomeSwitch: botHomeSwitch({
+        bots: () => this.wiredBots(),
+        setHome: (...args) => this.bots.setHome(...args)
       }),
       assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
         this.assertStructuredQueuedMessageAllowed(sessionId, messageId),

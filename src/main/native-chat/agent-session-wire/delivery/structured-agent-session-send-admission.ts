@@ -17,6 +17,7 @@ import type {
   JournalSendAdmissionResult
 } from '../../agent-session-journal/journal-send-admission'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
+import { botHomeTargetSelection } from '../host/structured-agent-session-bot-home-switch'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import {
   type AgentSessionTurnContext,
@@ -114,6 +115,7 @@ export async function admitStructuredAgentSessionSend(
     })
     targetSelection = undefined
   }
+  targetSelection = botHomeTargetSelection(context.deps, ctx.sessionId, record, targetSelection)
   // Refused now, with a reason the composer words, rather than as a card that can never send.
   const switchesAgent = structuredAgentSessionSendSwitchesAgent(
     targetSelection?.agent,

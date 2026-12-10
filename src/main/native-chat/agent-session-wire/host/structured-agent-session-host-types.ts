@@ -65,6 +65,7 @@ import type { AgentSessionAttachParams } from '../acquisition/structured-agent-s
 import type { StructuredAgentSessionStatusSink } from '../observations/structured-agent-session-status-ownership'
 
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
+import type { BotHomeSwitch } from './structured-agent-session-bot-home-switch'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
 import type { StructuredAgentSessionStartupLimits } from '../startup/structured-agent-session-startup-attempt-contract'
@@ -333,6 +334,8 @@ export type StructuredAgentSessionHostDeps = {
   /** Whether a teammate's own workspace in a shared agent's Home holds the chat's tab, which this
    *  host's tab table never records; absent: none does. */
   teammateListsChat?: (sessionId: string, workspaceId: string) => boolean
+  /** See `BotHomeSwitch`; absent: no chat is a bot's Home. */
+  botHomeSwitch?: BotHomeSwitch
   /** Carries the user's chat name into the agent's own conversation; never delays the caller. */
   nameProviderConversation?: (record: AgentSessionRecord) => void
   /** Host-installed checkpoint coordinator, attached by StructuredAgentSessionHost for recovery paths. */

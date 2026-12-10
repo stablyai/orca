@@ -112,6 +112,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   quietTurnEnd?: StructuredAgentSessionHostDeps['quietTurnEnd']
   /** See `StructuredAgentSessionHostDeps.isBotHome`. */
   isBotHome?: StructuredAgentSessionHostDeps['isBotHome']
+  /** See `StructuredAgentSessionHostDeps.botHomeSwitch`. */
+  botHomeSwitch?: StructuredAgentSessionHostDeps['botHomeSwitch']
   /** See `StructuredAgentSessionHostDeps.teammateListsChat`. */
   teammateListsChat?: StructuredAgentSessionHostDeps['teammateListsChat']
   resolveEnvironment?: () => Promise<NodeJS.ProcessEnv>
