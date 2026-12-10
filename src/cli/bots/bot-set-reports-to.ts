@@ -41,7 +41,8 @@ function refusal(code: string, bots: readonly Bot[] | null, bot: Bot, manager: B
   }
   // In words, with no command to paste: a printed one would drop this command's host selection, and
   // a bot's name or id is not safe to put on a shell line.
-  const clear = `clear the line of ${under} first: rerun \`orca bot set\` for that bot with --reports-to owner, using the same host selection as this command.`
+  const sameHost = 'the same host selection as this command'
+  const clear = `clear the line of ${under} first: rerun \`orca bot set\` for that bot with --reports-to owner, using ${sameHost}.`
   const listed = bots?.some((entry) => entry.id === manager.id)
   const line = bots && listed ? botReportingLine(bots, manager.id) : null
   if (line && code === BOT_REPORTS_TO_CYCLE && line.above.includes(bot.id)) {
@@ -52,9 +53,9 @@ function refusal(code: string, bots: readonly Bot[] | null, bot: Bot, manager: B
     return `${unchanged} the saved line above ${under} ${damage}, so no bot can be filed under ${under}. To repair it, ${clear}`
   }
   if (listed === false && code === BOT_REPORTS_TO_UNKNOWN) {
-    return `${unchanged} ${under} is no longer on this host. Run \`orca bot list\`.`
+    return `${unchanged} ${under} is no longer on this host. Run \`orca bot list\` with ${sameHost}.`
   }
-  return `${unchanged} the host would not file it under ${under}, and its bots as listed now do not show why. The lines may have changed while this command ran. Run \`orca bot list\` for them as they are now.`
+  return `${unchanged} the host would not file it under ${under}, and its bots as listed now do not show why. The lines may have changed while this command ran. Run \`orca bot list\` with ${sameHost} to see them as they are now.`
 }
 
 /** `bots.update` on a host that stores reporting lines; an older host's strict update would refuse the
