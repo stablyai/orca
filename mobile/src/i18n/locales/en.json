@@ -444,7 +444,20 @@
       "noComputers": "No computers paired yet.",
       "pinchFooter": "Pinch in a terminal to change the size.",
       "reorderKeys": "Reorder keys",
-      "doneReordering": "Done reordering"
+      "doneReordering": "Done reordering",
+      "predictiveEchoOff": "Off",
+      "predictiveEchoOffDetail": "Wait for the host to echo every keystroke.",
+      "predictiveEchoAuto": "Auto",
+      "predictiveEchoAutoDetail": "Predict typing automatically on high-latency links.",
+      "predictiveEchoAlways": "Always",
+      "predictiveEchoAlwaysDetail": "Predict typing once the prompt confirms echo.",
+      "predictiveEchoStyleUnderline": "Underline",
+      "predictiveEchoStyleDim": "Dim",
+      "predictiveEchoStyleNone": "None",
+      "typingHeading": "Typing",
+      "predictiveEchoFooter": "Predictive local echo shows typed characters immediately on slow connections. Passwords and hidden-cursor screens stay hidden.",
+      "predictiveEcho": "Predictive local echo",
+      "predictiveEchoStyle": "Predicted text style"
     },
     "pairing": {
       "connectTimedOut": "Your computer didn’t answer in {{seconds}} seconds.",
