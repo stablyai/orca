@@ -14,6 +14,7 @@ import { Progress } from '@/components/ui/progress'
 import { useAppStore } from '@/store/index'
 import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import type { RemoteServerUpdateCheck } from '@/store/slices/runtime-host-updates/remote-server-updates'
+import type { UpdateCheckOptions } from '../../../../../../shared/updater/update-status-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { RemoteServerUpdateStatus } from './RemoteServerUpdateStatus'
 import {
@@ -22,12 +23,21 @@ import {
 } from './remote-server-update-entry-copy'
 
 let getUpdateDialogTrigger: (() => HTMLElement | null) | undefined
+// A modifier-click's release track, for the checks of the opening it started.
+let openingCheckOptions: { openingId: number; options: UpdateCheckOptions } | undefined
 
-export function openRemoteServerUpdateDialog(getTrigger: () => HTMLElement | null): void {
+export function openRemoteServerUpdateDialog(
+  getTrigger: () => HTMLElement | null,
+  checkOptions?: UpdateCheckOptions
+): void {
   const state = useAppStore.getState()
   if (!state.remoteServerUpdateDialogOpen) {
     getUpdateDialogTrigger = getTrigger
     state.setRemoteServerUpdateDialogOpen(true)
+    const { remoteServerUpdateDialogOpeningId } = useAppStore.getState()
+    openingCheckOptions = checkOptions
+      ? { openingId: remoteServerUpdateDialogOpeningId, options: checkOptions }
+      : undefined
   }
 }
 
@@ -201,7 +211,9 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
     // replace or fail the current one's.
     const stillCurrent = (): boolean =>
       useAppStore.getState().remoteServerUpdateDialogOpeningId === startedIn
-    void refresh().then(
+    const options =
+      openingCheckOptions?.openingId === startedIn ? openingCheckOptions.options : undefined
+    void refresh(options).then(
       (check) => {
         // Clearing the marker without a check would re-arm the effect and refresh in a loop.
         if (check && stillCurrent()) {

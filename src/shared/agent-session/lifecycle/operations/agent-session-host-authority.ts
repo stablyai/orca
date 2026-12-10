@@ -32,11 +32,14 @@ export const AGENT_SESSION_RPC_ERROR_CODES = [
 
 export const AGENT_SESSION_CLAIM_DIGEST_VERSION = 1 as const
 
-export const AGENT_SESSION_OPERATION_FUTURE_SKEW_MS = 5 * 60 * 1000
+/** How far ahead of the host a caller's clock may run (#39886). Its only cost is a tombstone kept that much longer; with the max age it must stay under setTimeout's 24.8 days. */
+export const AGENT_SESSION_OPERATION_FUTURE_SKEW_MS = 7 * 24 * 60 * 60 * 1000
 export const AGENT_SESSION_MAX_NEW_OPERATION_AGE_MS = 24 * 60 * 60 * 1000
+/** A tombstone outlives its id's admission window by this, so a host clock stepped back cannot reopen it. */
+export const AGENT_SESSION_OPERATION_TOMBSTONE_MARGIN_MS = 5 * 60 * 1000
 /** Oldest an operation can be when admitted, plus the host tombstone lifetime after admission. */
 export const AGENT_SESSION_MAX_OPERATION_REPLAY_AGE_MS =
-  AGENT_SESSION_MAX_NEW_OPERATION_AGE_MS * 2 + AGENT_SESSION_OPERATION_FUTURE_SKEW_MS
+  AGENT_SESSION_MAX_NEW_OPERATION_AGE_MS * 2 + AGENT_SESSION_OPERATION_TOMBSTONE_MARGIN_MS
 
 const AGENT_SESSION_OPERATION_ID_PATTERN = /^(\d{13})-[0-9a-f]{32}$/
 
