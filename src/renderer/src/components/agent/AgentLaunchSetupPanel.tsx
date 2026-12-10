@@ -84,8 +84,7 @@ export type AgentLaunchSetupPanelProps = {
 const unframed = (pane: ReactNode) => pane
 
 export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
-  const { entry, draft, getDraft, disabled, search, browsing = false } = props
-  const mode = props.mode ?? 'launch'
+  const { entry, draft, getDraft, disabled, search, browsing = false, mode = 'launch' } = props
   const frame = props.frame ?? unframed
   const density = props.density ?? 'model'
   const isSwitcher = density === 'switcher'
@@ -163,7 +162,9 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
         legacy={Boolean(modelQuery.trim() && model.legacy)}
         current={current}
         disabled={state.modelDisabled}
-        onSelect={() => model.unlisted || pickModel({ kind: 'choice', patch: { model: model.id } })}
+        onSelect={() =>
+          (!browsing && model.unlisted) || pickModel({ kind: 'choice', patch: { model: model.id } })
+        }
       />
     )
   }
@@ -369,9 +370,8 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
         <>
           <AgentLaunchSetupSelectFooter
             {...{ entry, draft, optionRows, currentModel, installed, searching, disabled }}
+            {...{ browsing, density, onEdit: editDraft }}
             effortSlot={isSwitcher ? null : props.effortSlot}
-            density={density}
-            onEdit={editDraft}
           >
             {props.children}
           </AgentLaunchSetupSelectFooter>

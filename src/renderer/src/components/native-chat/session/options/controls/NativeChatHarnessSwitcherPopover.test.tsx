@@ -504,6 +504,12 @@ it('browses on rail click without staging, then stages model and shown effort on
   await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
   expect(onSwitchWithLabel).not.toHaveBeenCalled()
   expect(document.querySelector('[data-agent-launch-setup] [data-current="true"]')).toBeNull()
+  const footer = document.querySelector<HTMLElement>(
+    '[data-agent-launch-picker] > [data-agent-launch-setup] > div:last-child'
+  )
+  expect(footer?.className).toContain('h-[38px]')
+  expect(footer?.childElementCount).toBe(0)
+  expect(screen.queryByRole('slider')).toBeNull()
   expect(screen.getByRole('button', { name: 'Sonnet 5.5, Claude' })).toBeTruthy()
 
   await act(async () => fireEvent.click(screen.getByRole('option', { name: 'GPT-6.1-Sol' })))
@@ -516,4 +522,33 @@ it('browses on rail click without staging, then stages model and shown effort on
   expect(screen.getByRole('option', { name: 'GPT-6.1-Sol' }).getAttribute('data-current')).toBe(
     'true'
   )
+  expect(footer?.childElementCount).toBeGreaterThan(0)
+})
+
+it('commits a browsed agent configured unlisted model on click', async () => {
+  const onSwitchWithLabel = vi.fn()
+  render(
+    <Harness
+      onSwitchWithLabel={onSwitchWithLabel}
+      entries={[
+        entry('claude', 'Claude'),
+        codexSettledEntry({ structured: { model: 'gpt-custom-unlisted' } })
+      ]}
+    />
+  )
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
+  expect(onSwitchWithLabel).not.toHaveBeenCalled()
+  const unlisted = screen.getByRole('option', { name: 'gpt-custom-unlisted' })
+  expect(unlisted.getAttribute('data-current')).toBe('false')
+
+  await act(async () => fireEvent.click(unlisted))
+  expect(onSwitchWithLabel).toHaveBeenLastCalledWith(
+    'codex',
+    { model: 'gpt-custom-unlisted' },
+    undefined
+  )
+  expect(screen.getByRole('button', { name: 'gpt-custom-unlisted, Codex' })).toBeTruthy()
+  expect(
+    screen.getByRole('option', { name: 'gpt-custom-unlisted' }).getAttribute('data-current')
+  ).toBe('true')
 })
