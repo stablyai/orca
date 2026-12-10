@@ -1,6 +1,7 @@
 // Reobserve the prefetch sentinel after each page/reset to keep loading until prepends move it out; the virtualizer preserves position.
 
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { NATIVE_CHAT_FOLLOW_REARM_PX } from '../scroll/native-chat-autoscroll'
 import type { NativeChatOlderPageResult } from './native-chat-pagination'
 
 export const NATIVE_CHAT_OLDER_HISTORY_PREFETCH_PX = 600
@@ -57,7 +58,7 @@ export function useNativeChatOlderHistoryAutoload({
   }
 
   const canObserve = typeof IntersectionObserver !== 'undefined'
-  const isAutoLoadEnabled = autoLoad && canObserve && failedHistoryKey !== historyKey
+  const isAutoLoadEnabled = canObserve && failedHistoryKey !== historyKey
   const shouldObserve = isAutoLoadEnabled && isVisible && hasMore && !loadingEarlier
 
   // Let the lane own in-flight state so abandoned reads cannot strand a latch; stop on no progress to prevent endless observer reloads.
@@ -80,10 +81,19 @@ export function useNativeChatOlderHistoryAutoload({
     void loadRecorded()
   }
   // Lane callbacks change identity with their state; the observer must not.
-  const loadPageFromObserver = useEffectEvent(() => {
-    if (shouldObserve) {
-      loadPage()
+  const loadPageFromObserver = useEffectEvent((root: HTMLElement) => {
+    // Fill past the follow-end rearm threshold so even touch users can scroll into browsing mode.
+    if (
+      !shouldObserve ||
+      (!autoLoad &&
+        !(
+          root.clientHeight > 0 &&
+          root.scrollHeight <= root.clientHeight + NATIVE_CHAT_FOLLOW_REARM_PX
+        ))
+    ) {
+      return
     }
+    loadPage()
   })
 
   const loadEarlierManually = (): void => {
@@ -100,20 +110,52 @@ export function useNativeChatOlderHistoryAutoload({
       return
     }
     let observing = true
+    let sentinelIntersecting = false
+    // Fill an underfilled viewport while following; prefetch 600px only while browsing or on first open.
     const observer = new IntersectionObserver(
       (entries) => {
-        if (observing && entries.at(-1)?.isIntersecting) {
-          loadPageFromObserver()
+        if (!observing) {
+          return
+        }
+        sentinelIntersecting = entries.at(-1)?.isIntersecting === true
+        if (sentinelIntersecting) {
+          loadPageFromObserver(root)
         }
       },
-      { root, rootMargin: `${NATIVE_CHAT_OLDER_HISTORY_PREFETCH_PX}px 0px 0px 0px` }
+      {
+        root,
+        rootMargin: autoLoad ? `${NATIVE_CHAT_OLDER_HISTORY_PREFETCH_PX}px 0px 0px 0px` : '0px'
+      }
     )
     observer.observe(sentinel)
+
+    let resizeObserver: ResizeObserver | null = null
+    if (!autoLoad && typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => {
+        if (observing && sentinelIntersecting) {
+          loadPageFromObserver(root)
+        }
+      })
+      const resizeTargets = new Set<Element>([root])
+      if (sentinel.parentElement && sentinel.parentElement !== root) {
+        resizeTargets.add(sentinel.parentElement)
+      }
+      for (const child of root.children) {
+        if (child !== sentinel) {
+          resizeTargets.add(child)
+        }
+      }
+      for (const target of resizeTargets) {
+        resizeObserver.observe(target)
+      }
+    }
+
     return () => {
       observing = false
       observer.disconnect()
+      resizeObserver?.disconnect()
     }
-  }, [scrollRef, sentinel, shouldObserve, historyKey])
+  }, [scrollRef, sentinel, shouldObserve, historyKey, autoLoad])
 
   return {
     sentinelRef: setSentinel,

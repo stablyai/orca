@@ -3580,6 +3580,8 @@
       "accountSwitchInProgress": "A configuração de {{agent}} está sendo alterada neste host. Tente novamente quando terminar.",
       "agentCommandNotRunnable": "O Comando de {{agent}} em Configurações → Agentes deve ser o caminho ou nome de um programa que o Orca possa encontrar, sem argumentos nem variáveis. Altere-o ou redefina-o.",
       "agentCommandFailed": "O Comando do {{agent}} em Configurações → Agentes não iniciou o {{agent}}: {{detail}}. Altere ou redefina o comando.",
+      "antigravityAccountTypeUnsupported": "O Antigravity não oferece suporte ao tipo de conta selecionado. Atualize o Antigravity ou altere o tipo de conta em Configurações.",
+      "antigravityCloudProjectMissing": "O Google Agent Platform precisa de um projeto do Google Cloud. Execute `gcloud config set project <id>` ou informe um projeto em Configurações.",
       "agentCommandNotSignedIn": "Entre na conta de {{agent}} com `{{loginCommand}}` no computador que executa este chat.",
       "agentNotSignedIn": "Entre na conta de {{agent}}.",
       "agentStarting": "O agente ainda está iniciando.",
@@ -6638,10 +6640,6 @@
       "github": "Passe trabalho ao bot mencionando-o com @ e inicie automações em eventos do GitHub.",
       "heading": "Conectar um serviço",
       "connect": "Conectar {{service}}"
-    },
-    "workspaces": {
-      "show": "Mostrar os espaços de trabalho de {{name}}",
-      "hide": "Ocultar os espaços de trabalho de {{name}}"
     },
     "groups": {
       "manageMembers": "Gerenciar membros",
