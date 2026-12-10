@@ -43,6 +43,10 @@ export function registerShellAgentIconPickHandler(ipc: IpcHandleRegistrar = ipcM
       return failure('tooLarge')
     }
     const buffer = await readFile(filePath)
+    // The file can grow between the stat and the read; the stat only spares reading a huge one.
+    if (buffer.byteLength > CUSTOM_ACP_AGENT_ICON_MAX_BYTES) {
+      return failure('tooLarge')
+    }
     return {
       dataUrl: `data:${mimeType};base64,${buffer.toString('base64')}`,
       fileName: basename(filePath)
