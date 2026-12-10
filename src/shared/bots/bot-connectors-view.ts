@@ -1,6 +1,6 @@
 // `orca bot connectors`: per service, the tool a bot uses, who it acts as, whether it is signed in on
 // this computer, and whether Orca Cloud wakes it there; with the workspaces it is in, as refs.
-import { botLinearWorkspaces, botSlackApps, type Bot } from '../bot-types'
+import { botLinearWorkspaces, botSlackApps, botTelegramBots, type Bot } from '../bot-types'
 import { CONNECTOR_OFFER_NAMES, type ConnectorOfferSource } from './bot-connector-offer'
 import type { GoogleAccountView, GoogleServiceReadiness } from '../google/google-connect-types'
 import { GOOGLE_SERVICE_INFO } from '../google/google-scopes'
@@ -58,6 +58,11 @@ export const LINEAR_NO_KEY =
 // googleDefault: this computer's default as the host reads it: an account, none, or unreadable.
 // gh: absent when gh's sign-in couldn't be read (a timeout, a locked keyring), so it isn't called signed out.
 // server: this host's name when it is a headless Orca server; null on a computer with Orca's window.
+export type TelegramLocalSignIn = {
+  enabled: boolean
+  bots: readonly { telegramBotId: string; botUsername: string; pollState: string }[]
+}
+
 export type LocalSignIns = {
   gh?: 'signed-in' | 'signed-out' | 'missing'
   server?: string | null
@@ -66,6 +71,7 @@ export type LocalSignIns = {
   google?: readonly GoogleAccountView[]
   googleApp?: boolean
   googleDefault?: GoogleDefaultRead
+  telegram?: TelegramLocalSignIn
 }
 
 const OFFER_GOOGLE = '`orca bot connectors --offer google`'
@@ -140,6 +146,34 @@ function googleService(
 const SLACK_NO_APP = 'Run `orca bot connectors --offer slack` to show your owner a Connect card.'
 const SLACK_NOT_INSTALLED =
   "Your Slack app isn't installed. Ask your owner to finish its setup, or remove it, under Slack on your page in Orca."
+const TELEGRAM_NOT_CONNECTED =
+  'Run `orca bot connectors --offer telegram` or `orca telegram connect` to connect a Telegram bot.'
+
+function telegramService(
+  bot: Pick<Bot, 'telegramBots'>,
+  info: TelegramLocalSignIn
+): BotConnectorService {
+  const linked = botTelegramBots(bot)
+  const liveById = new Map(info.bots.map((entry) => [entry.telegramBotId, entry]))
+  const connected = linked.length > 0
+  const wakes = linked.some((entry) => liveById.get(entry.telegramBotId)?.pollState === 'connected')
+  const detail = linked
+    .map((entry) => {
+      const handle = `@${entry.botUsername.replace(/^@+/, '')}`
+      const state = liveById.get(entry.telegramBotId)?.pollState
+      return state ? `${handle} (${state})` : handle
+    })
+    .join(', ')
+  return {
+    source: 'telegram',
+    tool: 'orca telegram',
+    actsAs: 'bot',
+    signedIn: connected,
+    ...(connected ? {} : { gap: TELEGRAM_NOT_CONNECTED }),
+    wakes,
+    ...(detail ? { detail } : {})
+  }
+}
 
 /** What Orca Cloud says a bot can act through; Slack is listed once its app is installed. */
 export type CloudSource = { source: string; approveUrl?: string }
@@ -151,7 +185,14 @@ export type CloudSource = { source: string; approveUrl?: string }
 export function botConnectorServices(
   bot: Pick<
     Bot,
-    'slack' | 'slackApps' | 'linear' | 'linearWorkspaces' | 'github' | 'google' | 'googleAccounts'
+    | 'slack'
+    | 'slackApps'
+    | 'linear'
+    | 'linearWorkspaces'
+    | 'github'
+    | 'google'
+    | 'googleAccounts'
+    | 'telegramBots'
   >,
   local: LocalSignIns,
   cloud?: readonly CloudSource[]
@@ -214,6 +255,9 @@ export function botConnectorServices(
             local.googleDefault ?? { email: null }
           )
         ]
+      : []),
+    ...(local.telegram && (local.telegram.enabled || botTelegramBots(bot).length > 0)
+      ? [telegramService(bot, local.telegram)]
       : [])
   ]
 }
@@ -232,7 +276,7 @@ function serviceLines(service: BotConnectorService, botName: string): string[] {
         ? (service.gap ?? '')
         : `${service.actsAs === 'bot' ? 'Not connected.' : 'Not signed in.'} ${service.gap ?? ''}`.trim()
   const wakes =
-    service.source === 'slack' || service.source === 'google'
+    service.source === 'slack' || service.source === 'google' || service.source === 'telegram'
       ? null
       : service.wakes
         ? `  Connected: Orca wakes ${botName} on @mentions and watched events here.`

@@ -15,8 +15,12 @@ export type TelegramSetupStep =
       error: string | null
     }
   | {
+      kind: 'token'
+      error: string | null
+    }
+  | {
       kind: 'webhook_conflict'
-      pairingId: string
+      pairingId?: string
       webhookUrl: string
       error: string | null
     }
@@ -28,11 +32,12 @@ export type TelegramSetupStep =
 
 export type TelegramSetupAction =
   | { type: 'reset' }
+  | { type: 'use_token' }
   | { type: 'pairing_started'; pairing: ConnectorTelegramPairingStartResult }
   | { type: 'expires_updated'; expiresAt: number }
   | { type: 'clear_error' }
   | { type: 'expired' }
-  | { type: 'webhook_conflict'; pairingId: string; webhookUrl: string }
+  | { type: 'webhook_conflict'; pairingId?: string; webhookUrl: string }
   | { type: 'connected'; bot: ConnectorTelegramBotStatus }
   | { type: 'error'; error: string }
 
@@ -50,6 +55,8 @@ export function reduceTelegramSetupStep(
   switch (action.type) {
     case 'reset':
       return INITIAL_TELEGRAM_SETUP_STEP
+    case 'use_token':
+      return { kind: 'token', error: null }
     case 'pairing_started':
       return { kind: 'qr', pairing: action.pairing, expired: false, error: null }
     case 'expires_updated':

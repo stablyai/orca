@@ -66,6 +66,18 @@ export const CONNECTOR_METHODS = [
       if (botRefusal) {
         throw new Error(botRefusal)
       }
+      if (target.key.source === 'telegram') {
+        if (target.turnId === null) {
+          throw new Error('no_current_turn')
+        }
+        const telegram =
+          context.runtime.telegramHost ?? (await context.runtime.ensureTelegramHost?.()) ?? null
+        const posted = await telegram?.deliverReply(target.key.externalId, replyId, text)
+        if (!posted) {
+          throw new Error('connector_not_connected')
+        }
+        return { ...posted, place: target.place }
+      }
       const conversation = cloudConversation(target.key)
       if (!conversation) {
         throw new Error('not_a_cloud_conversation')

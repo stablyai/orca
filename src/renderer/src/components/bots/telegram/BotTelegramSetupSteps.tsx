@@ -25,6 +25,7 @@ export function TelegramQrStep(p: {
   error: string | null
   countdown: string | null
   onRetry: () => void
+  onUseToken?: () => void
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -92,6 +93,17 @@ export function TelegramQrStep(p: {
               </span>
             </p>
           )}
+          {p.onUseToken ? (
+            <Button
+              type="button"
+              variant="link"
+              size="inlineText"
+              className="mt-1"
+              onClick={p.onUseToken}
+            >
+              {t('bots.telegram.setup.useTokenInstead', 'Use a BotFather token instead')}
+            </Button>
+          ) : null}
         </div>
       </div>
       <DialogFooter>

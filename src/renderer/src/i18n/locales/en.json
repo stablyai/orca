@@ -33366,7 +33366,19 @@
         "webhookError": "Couldn't disconnect the existing webhook. Check your connection and try again.",
         "privacyHint": "For groups, turn off Group Privacy in <code>@BotFather</code> (<code>/setprivacy</code>) or make {{name}} a group admin.",
         "done": "Done",
-        "signedOutError": "Sign in to Orca Cloud to connect Telegram."
+        "signedOutError": "Sign in to Orca Cloud to connect Telegram.",
+        "useTokenInstead": "Use a BotFather token instead",
+        "tokenInvalid": "That token does not match the BotFather format (<id>:<secret>).",
+        "tokenUnauthorized": "Telegram rejected that token. Check it in @BotFather and try again.",
+        "tokenTitle": "Connect {{name}} with a BotFather token",
+        "tokenIntro": "Create a bot with <code>@BotFather</code> and paste its token here. Orca connects directly from this host over long polling without Orca Cloud.",
+        "tokenLabel": "Bot token",
+        "tokenPlaceholder": "123456789:AAH...",
+        "ownerIdLabel": "Your numeric Telegram user ID",
+        "ownerIdPlaceholder": "123456789",
+        "ownerIdHint": "Only you and people you add to Who can ask can message this bot.",
+        "useOneTapInstead": "Use one-tap QR setup instead",
+        "connectAction": "Connect"
       },
       "serviceName": "Telegram",
       "card": {

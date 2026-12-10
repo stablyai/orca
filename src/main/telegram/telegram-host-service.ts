@@ -8,6 +8,7 @@ import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import { redactTelegramTokenFromText } from './telegram-api-types'
 import { TelegramBotApiClient } from './telegram-bot-api'
 import { TelegramBridge } from './telegram-bridge'
+import { TelegramMidTurnReplies } from './telegram-direct-send'
 import {
   defaultTelegramCredentialStorePath,
   TelegramCredentialStore,
@@ -44,6 +45,7 @@ export class TelegramHostService {
   private readonly isEnabled: () => boolean
   private readonly botsCache = new Map<string, TelegramBotCredential>()
   private readonly clients = new Map<string, TelegramBotApiClient>()
+  private readonly midTurnReplies = new TelegramMidTurnReplies()
   private started = false
 
   constructor(private readonly deps: TelegramHostServiceDeps) {
@@ -229,6 +231,12 @@ export class TelegramHostService {
   }
   deliverScheduledReply = (id: string, md: string): Promise<boolean> =>
     this.bridge.deliverScheduledReply(id, md)
+  deliverReply = (
+    externalId: string,
+    replyId: string,
+    markdown: string
+  ): Promise<{ status: 'posted'; messageId: string } | null> =>
+    this.midTurnReplies.deliver(this, externalId, replyId, markdown)
 
   toStatus(c: TelegramBotCredential): ConnectorTelegramBotStatus {
     const d = this.poller.getDiagnostics(c.telegramBotId)

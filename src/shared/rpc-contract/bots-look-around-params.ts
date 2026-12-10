@@ -70,6 +70,10 @@ export const BotConnectorOffer = lazyZodSchema(() =>
       message: 'Google takes no --workspace.',
       path: ['workspace']
     })
+    .refine((offer) => offer.source !== 'telegram' || offer.workspace === undefined, {
+      message: 'Telegram takes no --workspace.',
+      path: ['workspace']
+    })
 )
 
 export type BotConnectorOfferParams = z.infer<typeof BotConnectorOffer>

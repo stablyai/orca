@@ -54,6 +54,19 @@ describe('telegram-setup-step', () => {
 
     const reset = reduceTelegramSetupStep(connected, { type: 'reset' })
     expect(reset).toEqual(INITIAL_TELEGRAM_SETUP_STEP)
+
+    const tokenStep = reduceTelegramSetupStep(INITIAL_TELEGRAM_SETUP_STEP, { type: 'use_token' })
+    expect(tokenStep).toEqual({ kind: 'token', error: null })
+    const tokenConflict = reduceTelegramSetupStep(tokenStep, {
+      type: 'webhook_conflict',
+      webhookUrl: 'https://hooks.example.test/tg'
+    })
+    expect(tokenConflict).toEqual({
+      kind: 'webhook_conflict',
+      pairingId: undefined,
+      webhookUrl: 'https://hooks.example.test/tg',
+      error: null
+    })
   })
 
   it('shows countdown only when remaining time is strictly under 2 minutes', () => {

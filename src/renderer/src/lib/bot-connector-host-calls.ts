@@ -33,6 +33,7 @@ import type {
 import type {
   ConnectorTelegramCheckPrivacyResult,
   ConnectorTelegramDiagnosticsResult,
+  ConnectorTelegramFinishConnectInput,
   ConnectorTelegramFinishConnectResult,
   ConnectorTelegramPairingPollResult,
   ConnectorTelegramPairingStartResult,
@@ -194,6 +195,8 @@ export function botTelegramCalls(hostId: ExecutionHostId) {
     state: () => call<ConnectorTelegramState>(hostId, 'bots.telegram.state'),
     startPairing: (args: { botId: string }) =>
       call<ConnectorTelegramPairingStartResult>(hostId, 'bots.telegram.startPairing', args),
+    connect: (args: ConnectorTelegramFinishConnectInput) =>
+      call<ConnectorTelegramFinishConnectResult>(hostId, 'bots.telegram.connect', args),
     pollPairing: (args: { pairingId: string }) =>
       call<ConnectorTelegramPairingPollResult>(hostId, 'bots.telegram.pollPairing', args),
     cancelPairing: (args: { pairingId: string }) =>

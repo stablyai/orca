@@ -110,12 +110,38 @@ export const BotLinkedAccount = lazyZodSchema(() =>
 )
 
 const TelegramNumericId = lazyZodSchema(() => z.string().regex(TELEGRAM_NUMERIC_ID_PATTERN))
+const TelegramAllowlistUser = lazyZodSchema(() =>
+  z.object({
+    userId: TelegramNumericId,
+    name: z.string().trim().min(1).max(128).optional()
+  })
+)
 export const BotTelegramStartPairing = lazyZodSchema(() => z.object({ botId: Id }))
 export const BotTelegramPairingId = lazyZodSchema(() => z.object({ pairingId: Id }))
+export const BotTelegramConnect = lazyZodSchema(() =>
+  z.object({
+    botId: Id,
+    token: z.string().trim().min(1).max(256),
+    ownerUserId: TelegramNumericId,
+    ownerName: z.string().trim().min(1).max(128).optional(),
+    ownerUsername: z.string().trim().min(1).max(64).optional(),
+    allowedUsers: z.array(TelegramAllowlistUser).max(200).optional(),
+    clearExistingWebhook: z.boolean().optional()
+  })
+)
 export const BotTelegramId = lazyZodSchema(() => z.object({ telegramBotId: TelegramNumericId }))
 export const BotTelegramPeople = lazyZodSchema(() =>
   z.object({ telegramBotId: TelegramNumericId, query: Query })
 )
 export const BotTelegramDisconnect = lazyZodSchema(() =>
   z.object({ botId: Id, telegramBotId: TelegramNumericId })
+)
+export const BotTelegramSend = lazyZodSchema(() =>
+  z.object({
+    botId: Id.optional(),
+    callerSessionId: Id.optional(),
+    telegramBotId: TelegramNumericId.optional(),
+    userId: TelegramNumericId,
+    text: z.string().trim().min(1).max(32_000)
+  })
 )

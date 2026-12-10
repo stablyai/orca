@@ -6249,7 +6249,8 @@
       "linear": "Hand the bot issues by @mentioning or assigning it, and start automations on Linear events.",
       "github": "Hand the bot work by @mentioning it, and start automations on GitHub events.",
       "heading": "Connect a service",
-      "connect": "Connect {{service}}"
+      "connect": "Connect {{service}}",
+      "telegram": "Chat with the bot from Telegram direct messages and groups."
     },
     "section": {
       "title": "Bots",

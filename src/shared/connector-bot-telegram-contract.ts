@@ -97,6 +97,11 @@ export type ConnectorTelegramPairingPollResult =
   | { status: 'expired' }
   | { status: 'error'; error: string; message?: string }
 
+export type ConnectorTelegramAllowlistUserInput = {
+  userId: string
+  name?: string
+}
+
 export type ConnectorTelegramFinishConnectInput = {
   botId: string
   token: string
@@ -104,7 +109,14 @@ export type ConnectorTelegramFinishConnectInput = {
   ownerUserId: string
   ownerName?: string
   ownerUsername?: string
+  allowedUsers?: readonly ConnectorTelegramAllowlistUserInput[]
   clearExistingWebhook?: boolean
+}
+
+export type ConnectorTelegramSendResult = {
+  telegramBotId: string
+  chatId: number
+  messageId: number
 }
 
 export type ConnectorTelegramFinishConnectResult =

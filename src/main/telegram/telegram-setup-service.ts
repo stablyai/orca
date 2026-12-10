@@ -14,6 +14,7 @@ import {
 } from '../../shared/connector-bot-telegram-contract'
 import { TelegramApiError } from './telegram-api-types'
 import { TelegramBotApiClient } from './telegram-bot-api'
+import { mergeTelegramAllowlistMembers } from './telegram-direct-send'
 import type { TelegramHostService } from './telegram-host-service'
 import type { TelegramPairingClient } from './telegram-pairing-client'
 
@@ -182,19 +183,28 @@ export async function finishTelegramConnect(p: {
     updatedAt: new Date().toISOString()
   }
   const status = await p.host.attachBot(cred)
-  await p.updateBot(p.input.botId, (saved) => ({
-    telegramBots: [
-      ...(saved.telegramBots ?? []).filter((b) => b.telegramBotId !== telegramBotId),
-      {
-        telegramBotId,
-        botUsername,
-        ...(cred.botName ? { botName: cred.botName } : {}),
-        ownerTelegramUserId: p.input.ownerUserId,
-        ...(p.input.ownerName ? { ownerName: p.input.ownerName } : {}),
-        ...(ownerUsername ? { ownerUsername } : {})
-      }
-    ]
-  }))
+  await p.updateBot(p.input.botId, (saved) => {
+    const members = mergeTelegramAllowlistMembers(
+      saved.members,
+      telegramBotId,
+      p.input.ownerUserId,
+      p.input.allowedUsers
+    )
+    return {
+      telegramBots: [
+        ...(saved.telegramBots ?? []).filter((b) => b.telegramBotId !== telegramBotId),
+        {
+          telegramBotId,
+          botUsername,
+          ...(cred.botName ? { botName: cred.botName } : {}),
+          ownerTelegramUserId: p.input.ownerUserId,
+          ...(p.input.ownerName ? { ownerName: p.input.ownerName } : {}),
+          ...(ownerUsername ? { ownerUsername } : {})
+        }
+      ],
+      ...(members ? { members } : {})
+    }
+  })
   return { status: 'connected', bot: status }
 }
 

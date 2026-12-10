@@ -345,4 +345,72 @@ describe('bots.telegram.* RPCs', () => {
     expect(await credStore.getBot('777001')).not.toBeNull()
     host2.stop()
   })
+
+  it('connects directly with a BotFather token without Orca Cloud and enforces allowlist on bots.telegram.send', async () => {
+    const baseCtx = makeCtx(host)
+    const cloudFreeCtx: RpcContext = {
+      ...baseCtx,
+      runtime: {
+        ...baseCtx.runtime,
+        getConnectorCloud: () => null
+      }
+    }
+
+    fake.setWebhookUrl(TOKEN, 'https://stale.example.test/hook')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow heterogeneous RPC union in test
+    const conflict = (await method('bots.telegram.connect').handler(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
+      {
+        botId: bot.id,
+        token: TOKEN,
+        ownerUserId: '5001',
+        ownerName: 'Maya Lin',
+        allowedUsers: [{ userId: '6002', name: 'Alex' }]
+      } as never,
+      cloudFreeCtx
+    )) as { ok: true; value: { status: string; webhookUrl?: string } }
+    expect(conflict).toEqual({
+      ok: true,
+      value: { status: 'webhook_conflict', webhookUrl: 'https://stale.example.test/hook' }
+    })
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow heterogeneous RPC union in test
+    const connected = (await method('bots.telegram.connect').handler(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
+      {
+        botId: bot.id,
+        token: TOKEN,
+        ownerUserId: '5001',
+        ownerName: 'Maya Lin',
+        allowedUsers: [{ userId: '6002', name: 'Alex' }],
+        clearExistingWebhook: true
+      } as never,
+      cloudFreeCtx
+    )) as { ok: true; value: { status: string; bot?: { botUsername: string } } }
+    expect(connected.ok && connected.value.status).toBe('connected')
+    expect(bot.telegramBots).toHaveLength(1)
+    expect(bot.members.some((m) => m.source === 'telegram' && m.id === '6002')).toBe(true)
+
+    // Owner and allowlisted member succeed; non-allowlisted user is denied fail-closed.
+    const sentOwner = await method('bots.telegram.send').handler(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
+      { botId: bot.id, userId: '5001', text: 'Hello owner' } as never,
+      cloudFreeCtx
+    )
+    expect(sentOwner).toMatchObject({ ok: true, value: { chatId: 5001, telegramBotId: '777001' } })
+
+    const sentMember = await method('bots.telegram.send').handler(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
+      { botId: bot.id, userId: '6002', text: 'Hello member' } as never,
+      cloudFreeCtx
+    )
+    expect(sentMember).toMatchObject({ ok: true, value: { chatId: 6002, telegramBotId: '777001' } })
+
+    const denied = await method('bots.telegram.send').handler(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
+      { botId: bot.id, userId: '9999', text: 'Should not deliver' } as never,
+      cloudFreeCtx
+    )
+    expect(denied).toEqual({ ok: false, error: 'recipient_not_allowed' })
+  })
 })

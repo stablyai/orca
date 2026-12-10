@@ -2,13 +2,17 @@
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
 import {
+  BotTelegramConnect,
   BotTelegramDisconnect,
   BotTelegramId,
   BotTelegramPairingId,
   BotTelegramPeople,
+  BotTelegramSend,
   BotTelegramStartPairing
 } from '../../../../shared/rpc-contract/bots-connector-setup-params'
+import { botOfSession } from '../../../bots/bot-session-tabs'
 import { buildTelegramDiagnosticsBundle } from '../../../telegram/telegram-diagnostics'
+import { sendTelegramDirectMessage } from '../../../telegram/telegram-direct-send'
 import type { TelegramHostService } from '../../../telegram/telegram-host-service'
 import { createTelegramPairingClient } from '../../../telegram/telegram-pairing-client'
 import {
@@ -16,6 +20,7 @@ import {
   checkTelegramPrivacy,
   clearWebhookAndFinishPairing,
   disconnectTelegramBot,
+  finishTelegramConnect,
   listTelegramCandidatePeople,
   pollTelegramPairing,
   startTelegramPairing
@@ -23,6 +28,7 @@ import {
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 import type { RpcContext } from '../core'
 import { defineMethod } from '../core'
+import { ownerOnly } from './bots-caller-gates'
 
 type TelegramRpcResult<T> = { ok: true; value: T } | { ok: false; error: string }
 const ok = <T>(value: T): TelegramRpcResult<T> => ({ ok: true, value })
@@ -67,6 +73,57 @@ export const BOT_TELEGRAM_METHODS = [
       }
       return withHost(ctx, async (h) => ok({ bots: h.listBotStatuses() }))
     }
+  }),
+  defineMethod({
+    name: 'bots.telegram.connect',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    params: BotTelegramConnect,
+    handler: (params, ctx) =>
+      withHost(ctx, async (host) => {
+        const bot = ctx.runtime.bots.list().find((e) => e.id === params.botId)
+        if (!bot) {
+          return fail('bot_not_found')
+        }
+        return ok(
+          await finishTelegramConnect({
+            host,
+            updateBot: updateBot(ctx),
+            input: params
+          })
+        )
+      })
+  }),
+  defineMethod({
+    name: 'bots.telegram.send',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: BotTelegramSend,
+    handler: (params, ctx) =>
+      withHost(ctx, async (host) => {
+        const sessionBot =
+          params.callerSessionId && ctx.pairedDeviceId === undefined
+            ? botOfSession(ctx.runtime.bots, params.callerSessionId)
+            : null
+        let bot = sessionBot
+        if (!bot || (params.botId && params.botId !== bot.id)) {
+          ownerOnly(ctx, 'Only your owner can send Telegram messages for another bot.')
+          if (!params.botId) {
+            return fail('bot_not_found')
+          }
+          bot = ctx.runtime.bots.list().find((e) => e.id === params.botId) ?? null
+        }
+        if (!bot) {
+          return fail('bot_not_found')
+        }
+        return sendTelegramDirectMessage({
+          host,
+          bot,
+          telegramBotId: params.telegramBotId,
+          userId: params.userId,
+          text: params.text
+        })
+      })
   }),
   defineMethod({
     name: 'bots.telegram.startPairing',

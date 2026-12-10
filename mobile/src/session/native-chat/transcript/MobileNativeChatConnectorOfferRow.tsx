@@ -42,6 +42,9 @@ export function connectorOfferConnected(bot: PhoneBot | null, offer: ConnectorCa
   if (offer.source === 'google') {
     return bot?.google === true
   }
+  if (offer.source === 'telegram') {
+    return (bot?.telegramBots?.length ?? 0) > 0
+  }
   if (!bot || bot[offer.source] == null) {
     return false
   }
@@ -80,6 +83,11 @@ function connectorDescription(t: Translate, source: ConnectorOfferSource): strin
         'bots.connectorOffer.github',
         'Hand the bot work by @mentioning it, and start automations on GitHub events.'
       )
+    case 'telegram':
+      return t(
+        'bots.connectorOffer.telegram',
+        'Chat with the bot from Telegram direct messages and groups.'
+      )
   }
 }
 
@@ -97,6 +105,8 @@ function connectPage(source: ConnectorOfferSource, bot: PhoneBot | null): Connec
       return bot?.github ? { kind: 'add' } : { kind: 'github-setup', from: LIST }
     case 'google':
       return { kind: 'google-connect', from: LIST }
+    case 'telegram':
+      return { kind: 'add' }
   }
 }
 
@@ -122,7 +132,11 @@ export function MobileNativeChatConnectorOfferRow({
   // The offer is in the bot's own chat, so the chat's host runs it. Google events don't go through Orca Cloud.
   const host = useMobileBotCardHost()
   const cloudStatus = useHostBotsEntry(host?.hostKey ?? null)?.connectorStatus
-  const paused = connected && offer.source !== 'google' && cloudStatus === 'signed-out'
+  const paused =
+    connected &&
+    offer.source !== 'google' &&
+    offer.source !== 'telegram' &&
+    cloudStatus === 'signed-out'
   // The host's GitHub read, shared with its Connectors pages, says whether its gh is signed in.
   const github = usePhoneGitHubAccount(
     host?.client ?? null,

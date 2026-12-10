@@ -11,6 +11,7 @@ import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
 import { resolveGoogleConnect } from '../../../google/google-connect-slot'
 import { readGoogleDefaultAccount } from '../../../google/google-credential-store'
 import { botOfSession } from '../../../bots/bot-session-tabs'
+import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 import { defineMethod, InvalidArgumentError } from '../core'
 import { CONNECTOR_ACT_METHOD } from './connector-act'
 
@@ -91,7 +92,17 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
           linear: (await runtime.linearStatus()).connected,
           google: (await googleConnect?.accounts()) ?? [],
           googleApp: Boolean(await googleConnect?.client()),
-          googleDefault: googleConnect ? await readGoogleDefaultAccount() : { email: null }
+          googleDefault: googleConnect ? await readGoogleDefaultAccount() : { email: null },
+          telegram: {
+            enabled: telegramConnectorOn(),
+            bots: (runtime.telegramHost?.listBotStatuses() ?? [])
+              .filter((entry) => entry.botId === bot.id)
+              .map((entry) => ({
+                telegramBotId: entry.telegramBotId,
+                botUsername: entry.botUsername,
+                pollState: entry.pollState
+              }))
+          }
         },
         sources
       ),

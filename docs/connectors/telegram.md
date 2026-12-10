@@ -10,6 +10,19 @@ Connect any Orca bot to its own Telegram bot using one-tap setup (Telegram Manag
 4. Orca receives the bot token once from the pairing handoff (deleted from the cloud on first read), encrypts it locally in `~/.orca/telegram/bots.enc` (with polling offsets and thread state stored in `~/.orca/telegram/state.json`), and starts listening immediately.
 5. Verify the **Signed in as** line matches your Telegram account (click **Not you?** to disconnect and restart with another account).
 
+## Direct BotFather Token Setup (No Orca Cloud Required)
+
+You can also connect an existing `@BotFather` bot directly on this host (Desktop, `orca serve`, or headless `orcad`) without signing in to Orca Cloud:
+
+- **In Orca UI**: Open **Connectors → Add → Telegram**, click **Use a BotFather token instead**, paste your BotFather token (`<id>:<secret>`), and enter your numeric Telegram user ID.
+- **From CLI**:
+  ```sh
+  printf %s "$TELEGRAM_BOT_TOKEN" | orca telegram connect --bot <name> --token-stdin --owner <your-numeric-user-id>
+  orca telegram status
+  orca telegram allowlist add --bot <name> --user <teammate-user-id> --name "Alex"
+  orca telegram send --bot <name> --to <your-numeric-user-id> --text 'Hello from Orca'
+  ```
+
 ## Using Your Bot in Telegram
 
 - **Direct messages**: Message `@<bot_username>` directly to start or continue a conversation.
