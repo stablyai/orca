@@ -3112,8 +3112,7 @@
       "branchRequired": "Pull request oluşturmadan önce bir branch'e geçin."
     },
     "prViewPanel": {
-      "branchUnavailable": "Geçerli branch kullanılamıyor.",
-      "githubRemoteRequired": "Bu sekmede çekme isteği ayrıntılarını görmek için bir GitHub uzak deposu gerekir. Desteklenen diğer platformlarda Değişiklikler bölümünden bir inceleme oluşturup tarayıcınızda açın."
+      "branchUnavailable": "Geçerli branch kullanılamıyor."
     },
     "reviewerPickerDrawer": {
       "loadFailed": "Kişiler yüklenemedi",

@@ -11,7 +11,10 @@
  * rebinds it: a manifest taken before Sleep would carry scrollback Sleep then rewrites.
  */
 import type { WslMoveRequest, WslMoveResult } from '../../../shared/wsl-move/wsl-move-driver-types'
-import type { WslMoveCutover } from '../../../shared/wsl-move/wsl-move-cutover'
+import type {
+  WslMoveCutover,
+  WslMoveFocusBeforePause
+} from '../../../shared/wsl-move/wsl-move-cutover'
 import {
   removeWslMoveCutover,
   writeWslMoveCutover
@@ -23,7 +26,7 @@ import {
   daemonHistoryLeafOf,
   type WslMoveSleptScrollback
 } from './terminal-state/wsl-move-slept-scrollback'
-import { reportWslMoveRunEnd } from './execution/wsl-move-driver-run-end'
+import { reportWslMoveRunEnd, wslMoveFocusInScope } from './execution/wsl-move-driver-run-end'
 import { wslMoveQuiesceRefusal } from './quiescence/wsl-move-pause-refusal'
 import {
   exportRequestOf,
@@ -72,15 +75,22 @@ export async function moveProjectsToWslHost(
   }
   const migrationId = deps.newMigrationId()
   running.migrationId = migrationId
+  let pausedFocus: WslMoveFocusBeforePause | null = null
   // Anything unforeseen: back to zero without the host, which never resets a possible commit.
-  return reportWslMoveRunEnd(deps, request.distro, (tracked) =>
-    runMove(tracked, request, migrationId, running)
-      .catch((error: unknown) => putBack(tracked, null, migrationId, describe(error)))
-      .finally(() => {
-        releaseWslMoveRun(request.distro, running)
-        // Committed runs settled it in `finish`; any other end leaves the window as it was.
-        settleWslMoveWindowWriteHoldForCommit(false)
+  return reportWslMoveRunEnd(
+    deps,
+    request.distro,
+    (tracked) =>
+      runMove(tracked, request, migrationId, running, (focus) => {
+        pausedFocus = focus
       })
+        .catch((error: unknown) => putBack(tracked, null, migrationId, describe(error)))
+        .finally(() => {
+          releaseWslMoveRun(request.distro, running)
+          // Committed runs settled it in `finish`; any other end leaves the window as it was.
+          settleWslMoveWindowWriteHoldForCommit(false)
+        }),
+    () => pausedFocus
   )
 }
 
@@ -88,7 +98,8 @@ async function runMove(
   deps: WslMoveDriverDeps,
   request: WslMoveRequest,
   migrationId: string,
-  running: RunningWslMove
+  running: RunningWslMove,
+  onPausing: (focus: WslMoveFocusBeforePause | null) => void = () => {}
 ): Promise<WslMoveResult> {
   const { signal } = running.controller
   const { distro } = request
@@ -114,6 +125,9 @@ async function runMove(
   }
   const { host, scope } = prepared
   deps.progress({ distro, step: 'pausing-terminals', migrationId })
+  // Before the pause: sleeping the active workspace clears the focus the rewrite moves to the host.
+  const focusBeforePause = deps.sessionFocus()
+  onPausing(wslMoveFocusInScope(focusBeforePause, scope.workspaceIds))
   const paused = await pauseWslMoveScope(deps, scope, request.sleptPanes)
   if ('outcome' in paused) {
     return paused
@@ -129,7 +143,14 @@ async function runMove(
     prepared.plan.mappedDrives
   )
   try {
-    const journaled = await journalSleptWslMove(deps, prepared, migrationId, startedAt, slept)
+    const journaled = await journalSleptWslMove(
+      deps,
+      prepared,
+      migrationId,
+      startedAt,
+      slept,
+      focusBeforePause
+    )
     if ('outcome' in journaled) {
       return journaled
     }

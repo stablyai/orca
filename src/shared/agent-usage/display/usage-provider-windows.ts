@@ -1,3 +1,7 @@
+import {
+  CURSOR_MODELS_BUCKET_NAME,
+  CURSOR_OTHER_MODELS_BUCKET_NAME
+} from '../rate-limits/cursor-usage-buckets'
 import type {
   PrepaidAccountBalance,
   ProviderRateLimits,
@@ -73,14 +77,21 @@ export function getUsageWindowSections(p: ProviderUsageWindows): UsageWindowSect
           bucket.usedPercent === weekly.usedPercent &&
           bucket.resetsAt === weekly.resetsAt
       )
+    // Omit Cursor's duplicate monthly plan total only when model pool rows are already shown (#49904).
+    const cursorShowsModelPools =
+      p.provider === 'cursor' &&
+      p.buckets.some(
+        (bucket) =>
+          bucket.name === CURSOR_MODELS_BUCKET_NAME ||
+          bucket.name === CURSOR_OTHER_MODELS_BUCKET_NAME
+      )
     return [
       ...p.buckets.map((bucket) => ({
         kind: 'bucket' as const,
         name: bucket.name,
         window: bucket
       })),
-      // Include Cursor’s monthly plan total because pools can understate proximity to its cap.
-      ...(p.monthly
+      ...(p.monthly && !cursorShowsModelPools
         ? [
             {
               kind: p.provider === 'cursor' ? ('plan' as const) : ('monthly' as const),
