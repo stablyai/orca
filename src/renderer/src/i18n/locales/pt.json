@@ -29004,6 +29004,8 @@
     "toastFallbacks": {
       "orcaRestartedMayBeDone": "O Orca reiniciou antes de confirmar isto. A ação pode ter sido concluída.",
       "worktreeCreateFailed": "Não foi possível criar a worktree.",
+      "setupScriptNotSentTooLarge": "O script de configuração não foi enviado ao host do espaço de trabalho porque excede {{limit}} caracteres.",
+      "archiveScriptNotSentTooLarge": "O script de arquivamento não foi enviado ao host do espaço de trabalho porque excede {{limit}} caracteres.",
       "missingBaseBranchHelp": "Crie um commit inicial (por exemplo, em main) ou selecione uma branch existente em Criar a partir de e tente novamente.",
       "baseBranchLookupFailedTitle": "Não foi possível consultar a branch base",
       "baseBranchLookupFailedMessage": "O Git falhou ou expirou ao consultar a branch base padrão deste repositório.",

@@ -55,7 +55,10 @@ import {
   openWorktreeCreatePathClaim,
   type WorktreeCreatePathClaim
 } from '../../../workspaces/creation/worktree-create-in-flight'
-import { resolveRuntimeSetupDecision } from './runtime-local-worktree-setup'
+import {
+  mergeShippedHookSettings,
+  resolveRuntimeSetupDecision
+} from './runtime-local-worktree-setup'
 import { WorktreeCreateSetupChoiceRefusedError } from './worktree-create-setup-choice-refusal'
 import type { PreparationRearmHolder } from '../../../workspaces/creation/preparation/worktree-create-preparation'
 import {
@@ -136,9 +139,11 @@ async function performRuntimeLocalWorktreeCreate<T>(
     await resolveCreateWorkspaceRoot(repo, pathSettings)
   }
   // Resolve ask setup before Git work; checking after add formerly orphaned refused worktrees.
-  if ((await getEffectiveHooksAsync(repo))?.scripts.setup) {
+  // Admit against the same merged settings the setup step will run with.
+  const admissionRepo = mergeShippedHookSettings(repo, request.hookSettings)
+  if ((await getEffectiveHooksAsync(admissionRepo))?.scripts.setup) {
     try {
-      shouldRunSetupForCreate(repo, resolveRuntimeSetupDecision(request))
+      shouldRunSetupForCreate(admissionRepo, resolveRuntimeSetupDecision(request))
     } catch (error) {
       if (
         error instanceof Error &&
