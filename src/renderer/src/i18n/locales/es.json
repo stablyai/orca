@@ -27644,6 +27644,11 @@
       "repairOneWay": "Reparar no se puede deshacer: después, esos espacios de trabajo solo funcionan con Git para Windows."
     }
   },
+  "wslHostWindowsDriveFolder": {
+    "choice": "Mantener en {{drive}} y ejecutar agentes en {{distro}}",
+    "updateHost": "Actualiza Orca en {{distro}} para ejecutar agentes allí en una carpeta de una unidad de Windows.",
+    "warning": "Solo para agentes y terminales. El control de código fuente, los worktrees y las ramas permanecen en la entrada de Windows. Los cambios hechos desde Windows aparecen al actualizar. La búsqueda y la apertura rápida pueden ser lentas o agotar el tiempo en carpetas grandes. El Git que los agentes ejecutan allí por su cuenta puede informar cambios de fin de línea falsos y ser lento."
+  },
   "wslDriveUnc": {
     "label": "Ubicación",
     "description": "Orca abre este proyecto a través de WSL. Ábrelo en {{drivePath}}: Git se ejecuta en Windows, que aquí es mucho más rápido, y los terminales y agentes se quedan en {{distro}}.",
