@@ -90,12 +90,23 @@ describe.skipIf(BASHES.length === 0).each(BASHES)('bash wrapper ready marker (%s
       WSL_DISTRO_NAME: 'Ubuntu'
     })
     expect(plain).toContain('FT-OFF')
-    const userFunctrace = run(
-      'set -T\n',
+  })
+
+  it.each([
+    ['set -T', 'FT-ON'],
+    ['set -BT', 'FT-ON'],
+    ['set -o functrace', 'FT-ON'],
+    ['set -T\nset +T', 'FT-OFF'],
+    ['set -- TERM', 'FT-OFF'],
+    ['set -B -- -T', 'FT-OFF'],
+    ['set x -T', 'FT-OFF']
+  ])('leaves functrace as the profile set it: %j', (profileLine, expected) => {
+    const output = run(
+      `${profileLine}\n`,
       'case $- in *T*) echo FT-ON;; *) echo FT-OFF;; esac\nexit 0\n',
       { WSL_DISTRO_NAME: 'Ubuntu' }
     )
-    expect(userFunctrace).toContain('FT-ON')
+    expect(output).toContain(expected)
   })
 
   it('leaves non-WSL bash panes without the exec guard', () => {

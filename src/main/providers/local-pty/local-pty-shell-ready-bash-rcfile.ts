@@ -30,8 +30,30 @@ __orca_exec_ready_guard() {
   (( BASH_SUBSHELL == 0 )) || return 0
   case "$BASH_COMMAND" in
     set[[:space:]]*)
-      # The user's own functrace must survive the guard's cleanup.
-      case "$BASH_COMMAND" in *-*T*|*functrace*) __orca_exec_guard_functrace=1 ;; esac
+      # The user's own functrace must survive the guard's cleanup. Read only option words before
+      # the first operand or --, so set -- TERM leaves it alone while -eT and -o functrace count.
+      local __orca_set_words __orca_set_word __orca_set_next_is_name=""
+      read -ra __orca_set_words <<<"\${BASH_COMMAND#set}"
+      for __orca_set_word in "\${__orca_set_words[@]}"; do
+        if [[ -n "$__orca_set_next_is_name" ]]; then
+          [[ "$__orca_set_word" == functrace ]] &&
+            __orca_exec_guard_functrace=\${__orca_set_next_is_name#-}
+          __orca_set_next_is_name=""
+          continue
+        fi
+        case "$__orca_set_word" in
+          --|-) break ;;
+          -*o) __orca_set_next_is_name=1 ;;
+          +*o) __orca_set_next_is_name=- ;;
+          -*) ;;
+          +*) ;;
+          *) break ;;
+        esac
+        case "$__orca_set_word" in
+          -*T*) __orca_exec_guard_functrace=1 ;;
+          +*T*) __orca_exec_guard_functrace="" ;;
+        esac
+      done
       return 0
       ;;
   esac
