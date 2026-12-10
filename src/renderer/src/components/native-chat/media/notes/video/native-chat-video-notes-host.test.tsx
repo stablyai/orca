@@ -3,7 +3,11 @@ import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 
 vi.mock('../NativeChatMediaViewer', () => ({
-  NativeChatMediaViewer: ({ title }: { title: string }) => <div data-viewer>{title}</div>
+  NativeChatMediaViewer: ({ title, src }: { title: string; src: string | null }) => (
+    <div data-viewer data-src={src ?? ''}>
+      {title}
+    </div>
+  )
 }))
 
 import { NativeChatVideoNotesHost } from './NativeChatVideoNotesHost'
@@ -75,12 +79,10 @@ it('a video that can’t be read stays in the viewer, which says so', async () =
   expect(root.querySelector('[data-viewer]')?.textContent).toBe('gone.mp4')
 })
 
-it('a video opens in the viewer once its read has answered', async () => {
+it('a video opens in the viewer, loading, once it is known not to be a folder', async () => {
+  const stat = Promise.withResolvers<{ size: number; isDirectory: boolean; mtime: number }>()
   const read = Promise.withResolvers<unknown>()
-  const { root, anchor } = chatWithHost({
-    readFile: () => read.promise,
-    stat: async () => ({ size: 1024, isDirectory: false, mtime: 0 })
-  })
+  const { root, anchor } = chatWithHost({ readFile: () => read.promise, stat: () => stat.promise })
   act(() => {
     openNativeChatVideoNotes({
       path: '/work/demo.mp4',
@@ -92,8 +94,18 @@ it('a video opens in the viewer once its read has answered', async () => {
   })
   expect(root.querySelector('[data-viewer]')).toBeNull()
   await act(async () => {
+    stat.resolve({ size: 1024, isDirectory: false, mtime: 0 })
+    await stat.promise
+  })
+  // A slow read still shows the viewer (its loading line, and Esc), with no source yet.
+  await vi.waitFor(() =>
+    expect(root.querySelector('[data-viewer]')?.getAttribute('data-src')).toBe('')
+  )
+  await act(async () => {
     read.resolve({ mediaUrl: 'orca-media://demo' })
     await read.promise
   })
-  await vi.waitFor(() => expect(root.querySelector('[data-viewer]')?.textContent).toBe('demo.mp4'))
+  await vi.waitFor(() =>
+    expect(root.querySelector('[data-viewer]')?.getAttribute('data-src')).toBe('orca-media://demo')
+  )
 })
