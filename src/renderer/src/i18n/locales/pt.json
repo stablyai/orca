@@ -28141,6 +28141,15 @@
       "wsl1": "{{distro}} usa o WSL 1, que não consegue executar um host do Orca. Converta-o com {{command}} e depois mova os projetos para o host dele, ou remova-os do Orca.",
       "checkAgain": "Verificar novamente"
     },
+    "offline": {
+      "title": "Offline: aberto pelo Windows em {{distro}}",
+      "why": "O Orca não abre mais projetos do WSL pelo Windows. Mova este projeto para o host {{distro}} para continuar usando, ou remova-o do Orca. Seus arquivos continuam onde estão.",
+      "wsl1": "{{distro}} usa o WSL 1, que não consegue executar um host do Orca. Converta com {{command}} e depois mova este projeto para o host, ou remova-o do Orca.",
+      "copyCommand": "Copiar {{command}}",
+      "move": "Mover para o host {{distro}}…",
+      "remove": "Remover do Orca…",
+      "refusal": "Os projetos de {{distro}} abertos pelo Windows estão offline. Mova-os para o host {{distro}} ou remova-os do Orca."
+    },
     "repair": {
       "blockedUnreadable": "{{path}} (o Orca não consegue acessar a pasta)"
     }

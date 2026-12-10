@@ -27310,6 +27310,15 @@
       "wsl1": "{{distro}} 使用 WSL 1，無法執行 Orca 主機。請用 {{command}} 轉換，然後把專案移到它的主機，或從 Orca 中移除。",
       "checkAgain": "再次檢查"
     },
+    "offline": {
+      "title": "離線：在 {{distro}} 中從 Windows 開啟",
+      "why": "Orca 不再從 Windows 開啟 WSL 專案。若要繼續使用，請將此專案移到 {{distro}} 主機，或將其從 Orca 中移除。你的檔案會保留在原處。",
+      "wsl1": "{{distro}} 使用 WSL 1，無法執行 Orca 主機。請先用 {{command}} 轉換，然後將此專案移到其主機，或將其從 Orca 中移除。",
+      "copyCommand": "複製 {{command}}",
+      "move": "移到 {{distro}} 主機…",
+      "remove": "從 Orca 中移除…",
+      "refusal": "從 Windows 開啟的 {{distro}} 專案已離線。請將它們移到 {{distro}} 主機，或從 Orca 中移除。"
+    },
     "repair": {
       "blockedUnreadable": "{{path}}（Orca 無法存取其資料夾）"
     }

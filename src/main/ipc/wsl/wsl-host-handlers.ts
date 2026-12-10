@@ -29,6 +29,7 @@ import type { WslHostAutomationWake } from '../../wsl/host-lifecycle/wsl-host-au
 import { createWslHostAutomationWake } from './wsl-host-automation-wake-wiring'
 import { wslHostsAcceptNewWork } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { wslMoveAutoMovesBridgeProjectsFor } from '../../wsl/host-lifecycle/wsl-move-auto-move-policy'
+import { wslBridgeOffline } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 import {
   pushWslHostCapabilityOnNewWorkChange,
   wslHostWindowPublishers
@@ -272,7 +273,8 @@ export async function registerWslHostHandlers(args: WslHostHandlerArgs): Promise
   const capability = (): WslHostCapability => ({
     serverFiles: wsl.hasServerFiles(),
     acceptsNewWork: wslHostsAcceptNewWork(),
-    autoMovesBridgeProjects: wslMoveAutoMovesBridgeProjectsFor(args.store)
+    autoMovesBridgeProjects: wslMoveAutoMovesBridgeProjectsFor(args.store),
+    bridgeOffline: wslBridgeOffline()
   })
   handle('wslHosts:getCapability', capability)
   void ready.then(() => pushWslHostCapabilityOnNewWorkChange(capability)).catch(() => {})

@@ -1,5 +1,6 @@
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import {
+  wslBridgeOfflineMessage,
   wslDistroStoppedMessage,
   wslDistroUnverifiableMessage
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
@@ -18,6 +19,7 @@ import {
   refreshWslMappedDriveFromGate
 } from './wsl-mapped-drive-gate-checks'
 import { blockedWslDistroForPath } from './wsl-path-blocked-distro'
+import { wslBridgeOfflineDistroOfPath } from '../host-lifecycle/wsl-bridge-offline'
 
 export {
   blockedWslDistroForPath,
@@ -45,6 +47,28 @@ export class WslDistroStoppedError extends Error {
   ) {
     super(wslDistroStoppedMessage(distro, options.retryStartsIt))
     this.name = 'WslDistroStoppedError'
+  }
+}
+
+/**
+ * A local bridge project while the bridge is offline. A stopped-distro refusal to every handler
+ * (stored rows stay, nothing retries into the distro), with its own message; no act lifts it.
+ */
+export class WslBridgeOfflineError extends WslDistroStoppedError {
+  readonly bridgeOffline = true
+
+  constructor(distro: string) {
+    super(distro, { retryStartsIt: false })
+    this.message = wslBridgeOfflineMessage(distro)
+    this.name = 'WslBridgeOfflineError'
+  }
+}
+
+/** Refuses any touch of a local bridge project while the bridge is offline, user act or not. */
+export function assertWslBridgePathOnline(path: string | null | undefined): void {
+  const distro = wslBridgeOfflineDistroOfPath(path)
+  if (distro) {
+    throw new WslBridgeOfflineError(distro)
   }
 }
 
@@ -94,6 +118,7 @@ export async function guardWslUncPathAccess<T>(
   access: () => Promise<T>,
   options: { wake?: boolean; wslDistro?: string | null } = {}
 ): Promise<T> {
+  assertWslBridgePathOnline(path)
   if (options.wake) {
     await refreshWslMappedDriveFromGate(path)
     const actStartedAt = performance.now()
@@ -151,6 +176,7 @@ export async function assertWslUncPathRunning(
   path: string,
   wslDistro?: string | null
 ): Promise<void> {
+  assertWslBridgePathOnline(path)
   const blocked = await blockedWslDistroForPath(path, wslDistro)
   if (blocked?.state === 'stopped') {
     throw new WslDistroStoppedError(blocked.distro)

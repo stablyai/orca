@@ -75,7 +75,7 @@ describe('moveWslBridgeDistro', () => {
     mocks.runWslDistroAsHost.mockResolvedValue(null)
     mocks.openWslMoveDialogFor.mockImplementation(() => {})
     await moveWslBridgeDistro('Ubuntu')
-    expect(mocks.openWslMoveDialogFor).toHaveBeenCalledWith('Ubuntu')
+    expect(mocks.openWslMoveDialogFor).toHaveBeenCalledWith('Ubuntu', undefined)
     expect(mocks.toastError).not.toHaveBeenCalled()
   })
 })

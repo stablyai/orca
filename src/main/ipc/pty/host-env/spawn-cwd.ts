@@ -33,10 +33,13 @@ import {
 import { isDaemonSessionProvenLive } from '../../../runtime/terminal/stop/terminal-update-admission'
 import { wslDistroHoldMessage } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import {
+  assertWslBridgePathOnline,
   blockedWslDistroForPath,
   runAsWslUserAct,
-  wslDistroForPath
+  wslDistroForPath,
+  WslBridgeOfflineError
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { wslBridgeOfflineDistroOfPath } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 
 /**
  * A new PTY needs a workspace no WSL move is taking, and a folder that still exists. Reattaching to
@@ -61,6 +64,15 @@ export function assertWorkspaceAcceptsNewPty(
       new WslMoveProjectFencedError(wslMoveHostDistro(wslMoveProjectRefForWorkspace(worktreeId)))
     )
   }
+  // An offline bridge project starts no terminal or agent here; only a live session reattaches.
+  const offlineDistro = connectionId ? null : wslBridgeOfflineDistroOfPty(worktreeId, cwd)
+  if (offlineDistro) {
+    return isDaemonSessionProvenLive(sessionId).then((live) => {
+      if (!live) {
+        throw new WslBridgeOfflineError(offlineDistro)
+      }
+    })
+  }
   const fencedByCwd = !!cwd && isWslMoveCwdFenced(cwd)
   if (fencedByCwd || isWslMoveWorkspaceBlocked(store, worktreeId)) {
     return assertReattachesLiveSession(sessionId, worktreeId).then(() =>
@@ -68,6 +80,14 @@ export function assertWorkspaceAcceptsNewPty(
     )
   }
   return assertFolderWorkspacePtyPathUsable(store, worktreeId, passiveWslRestore, connectionId)
+}
+
+function wslBridgeOfflineDistroOfPty(
+  worktreeId: string | undefined,
+  cwd: string | undefined
+): string | null {
+  const worktreePath = worktreeId ? splitWorktreeIdForFilesystem(worktreeId)?.worktreePath : null
+  return wslBridgeOfflineDistroOfPath(cwd) ?? wslBridgeOfflineDistroOfPath(worktreePath)
 }
 
 /** Only a spawn on this machine starts in a folder a WSL move can be taking. */
@@ -128,6 +148,8 @@ async function checkFolderWorkspacePtyPath(
     assertFolderWorkspacePathUsable(await checkPath())
     return
   }
+  // Before the stat below, which would boot the distro.
+  assertWslBridgePathOnline(workspace.folderPath)
   if (passiveWslRestore) {
     const blocked = await blockedWslDistroForPath(workspace.folderPath)
     if (blocked) {

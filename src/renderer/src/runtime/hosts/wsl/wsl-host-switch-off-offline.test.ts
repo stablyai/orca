@@ -1,0 +1,76 @@
+// @vitest-environment happy-dom
+// Decision 4: once the bridge is offline, the WSL hosts switch off means no host connects. Today
+// (gate off) a saved host keeps serving with the switch off, so focusing its project connects it.
+
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store'
+import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
+import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import type { Repo } from '../../../../../shared/repository/repo-types'
+import { registerWslHostIpcBridge } from './wsl-host-ipc-bridge'
+import { selectWslHostEnvironmentUnavailableReason } from './wsl-host-availability'
+
+const wslEnvironment: PublicKnownRuntimeEnvironment = {
+  id: 'wsl-1',
+  name: 'Ubuntu',
+  createdAt: 1,
+  updatedAt: 1,
+  pairingRevision: 1,
+  lastUsedAt: null,
+  runtimeId: 'rt-wsl-1',
+  endpoints: [{ id: 'ws', kind: 'websocket', label: 'WebSocket', endpoint: 'ws://127.0.0.1:1' }],
+  preferredEndpointId: 'ws',
+  orcadDeployment: { kind: 'wsl', distro: 'Ubuntu', localPort: 1, remotePort: 1 }
+}
+
+const movedRepo: Repo = {
+  id: 'repo-1',
+  path: '/home/me/proj',
+  displayName: 'proj',
+  badgeColor: '#000',
+  addedAt: 1,
+  executionHostId: 'runtime:wsl-1'
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  useAppStore.setState(useAppStore.getInitialState(), true)
+})
+
+function focusMovedProject(bridgeOffline: boolean): ReturnType<typeof vi.fn> {
+  const focusHost = vi.fn(async () => {})
+  vi.stubGlobal('api', {
+    ...window.api,
+    runtimeEnvironments: {
+      wslHosts: {
+        onStatusChanged: () => () => {},
+        getStatuses: async () => [],
+        setVisibleWork: async () => {},
+        focusHost
+      }
+    }
+  })
+  useAppStore.setState({
+    settings: { ...getDefaultSettings('/home/test'), experimentalWslHosts: false },
+    runtimeEnvironments: [wslEnvironment],
+    repos: [movedRepo],
+    activeWorktreeId: 'repo-1::/home/me/proj',
+    wslBridgeOffline: bridgeOffline
+  })
+  const unsubs: (() => void)[] = []
+  registerWslHostIpcBridge(unsubs)
+  unsubs.forEach((unsub) => unsub())
+  return focusHost
+}
+
+describe('the WSL hosts switch off', () => {
+  it('today (gate off): a saved host still serves, so focusing its project connects it', () => {
+    expect(focusMovedProject(false)).toHaveBeenCalledWith({ environmentId: 'wsl-1' })
+    expect(selectWslHostEnvironmentUnavailableReason(useAppStore.getState())).toBeNull()
+  })
+
+  it('with the bridge offline: no host connects, and its projects read as turned off', () => {
+    expect(focusMovedProject(true)).not.toHaveBeenCalled()
+    expect(selectWslHostEnvironmentUnavailableReason(useAppStore.getState())).toBe('turned-off')
+  })
+})

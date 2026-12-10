@@ -28451,6 +28451,15 @@
       "dismiss": "Dismiss",
       "wsl1": "{{distro}} uses WSL 1, which can’t run an Orca host. Convert it with {{command}}, then move the projects to its host, or remove them from Orca.",
       "checkAgain": "Check again"
+    },
+    "offline": {
+      "title": "Offline: opened from Windows in {{distro}}",
+      "why": "Orca no longer opens WSL projects from Windows. Move this project to the {{distro}} host to keep using it, or remove it from Orca. Your files stay where they are.",
+      "wsl1": "{{distro}} uses WSL 1, which can’t run an Orca host. Convert it with {{command}}, then move this project to its host, or remove it from Orca.",
+      "copyCommand": "Copy {{command}}",
+      "move": "Move to {{distro}} host…",
+      "remove": "Remove from Orca…",
+      "refusal": "Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca."
     }
   },
   "onboarding": {

@@ -27328,6 +27328,15 @@
       "wsl1": "{{distro}} 使用 WSL 1，无法运行 Orca 主机。请用 {{command}} 转换，然后把项目移到它的主机，或从 Orca 中移除。",
       "checkAgain": "再次检查"
     },
+    "offline": {
+      "title": "离线：在 {{distro}} 中从 Windows 打开",
+      "why": "Orca 不再从 Windows 打开 WSL 项目。要继续使用，请将此项目移到 {{distro}} 主机，或将其从 Orca 中移除。你的文件会保留在原处。",
+      "wsl1": "{{distro}} 使用 WSL 1，无法运行 Orca 主机。请先用 {{command}} 转换，然后将此项目移到其主机，或将其从 Orca 中移除。",
+      "copyCommand": "复制 {{command}}",
+      "move": "移到 {{distro}} 主机…",
+      "remove": "从 Orca 中移除…",
+      "refusal": "从 Windows 打开的 {{distro}} 项目已离线。请将它们移到 {{distro}} 主机，或从 Orca 中移除。"
+    },
     "repair": {
       "blockedUnreadable": "{{path}}（Orca 无法访问其文件夹）"
     }

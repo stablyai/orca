@@ -1,10 +1,12 @@
 import { splitWorktreeId } from '../../../shared/worktree/id'
+import {
+  setWslBridgeOfflineProjectRoots,
+  wslBridgeOfflineProjectRoots,
+  type WslBridgeOfflineCatalog
+} from '../host-lifecycle/wsl-bridge-offline'
 
 /** What a launch can read a project's drive for: repos, folders, worktrees and restored terminals. */
-export type WslMappedDriveLaunchStore = {
-  getRepos(): readonly { path: string }[]
-  getFolderWorkspaces(): readonly { folderPath: string }[]
-  getAllWorktreeMeta(): Record<string, unknown>
+export type WslMappedDriveLaunchStore = WslBridgeOfflineCatalog & {
   getWorkspaceSession(): {
     tabsByWorktree?: Record<string, readonly { startupCwd?: string }[]>
   }
@@ -69,6 +71,8 @@ export async function loadWslMappedDriveStartup(
   await loadWslMappedDriveAnswers(userDataPath)
   const { classifyProjectDriveLetters } = await import('./wsl-mapped-drive-verification')
   return async (store) => {
+    // The same saved rows bound the bridge's offline state, in main and in a backend core alike.
+    setWslBridgeOfflineProjectRoots(() => wslBridgeOfflineProjectRoots(store))
     const { projects, others } = wslMappedDriveLaunchPaths(store)
     await classifyProjectDriveLetters(projects, others)
   }

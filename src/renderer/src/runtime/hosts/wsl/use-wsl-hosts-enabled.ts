@@ -28,6 +28,17 @@ export function selectWslHostsServing(state: {
   )
 }
 
+/**
+ * Whether saved hosts connect. Today a saved host keeps serving with the setting off; once the
+ * bridge is offline (decision 4) off means off: no host connects, and bridge projects stay offline
+ * with Move or Remove.
+ */
+export function selectWslHostsConnect(
+  state: Parameters<typeof selectWslHostsServing>[0] & { wslBridgeOffline?: boolean }
+): boolean {
+  return state.wslBridgeOffline ? isWslHostsSettingOn(state.settings) : selectWslHostsServing(state)
+}
+
 /** Available, and serving: the setting is on, or saved hosts keep serving with it off. */
 export function useWslHostsEnabled(): boolean {
   const serving = useAppStore(selectWslHostsServing)
