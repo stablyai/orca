@@ -10,7 +10,11 @@ import { openFilePathLinkAtBufferPosition } from './terminal-file-link-hit-testi
 import './terminal-file-open-routing'
 import { shouldOpenTerminalFileWithSystemDefault } from '../../host-files/terminal-file-path-mapping'
 import { isHtmlFilePath, localHtmlFileDestinations } from './local-html-file-destinations'
-import { fileLinkTargetExists, resolveFileLinkTarget } from './terminal-file-link-target'
+import {
+  fileLinkTargetExists,
+  mayCheckFileLinkTargetUnprompted,
+  resolveFileLinkTarget
+} from './terminal-file-link-target'
 import {
   rangeForParsedFileLink,
   type WrappedLogicalLine
@@ -111,7 +115,7 @@ export function createFilePathLinkProvider(
         rowLinks.map(async ({ logicalLine, parsed, range }): Promise<ProvidedFileLink | null> => {
           const runtimeEnvironmentId =
             deps.getRuntimeEnvironmentIdForPane?.(paneId) ?? deps.runtimeEnvironmentId ?? null
-          const target = resolveFileLinkTarget(parsed, {
+          const linkHost = {
             cwd,
             homePath: deps.terminalHomePath,
             worktreeId,
@@ -119,8 +123,9 @@ export function createFilePathLinkProvider(
             runtimeEnvironmentId,
             wslDistro: deps.wslDistro,
             homeOnHost: true
-          })
-          if (!target) {
+          }
+          const target = resolveFileLinkTarget(parsed, linkHost)
+          if (!target || !mayCheckFileLinkTargetUnprompted(target, linkHost)) {
             return null
           }
           const terminalHandle = deps.getRuntimeTerminalHandleForPane?.(paneId) ?? null

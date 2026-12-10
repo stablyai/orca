@@ -110,6 +110,8 @@ function rehypeChatMath(
         tagName: 'span',
         properties: {
           dataMathSource: source,
+          // Why: list items break their direction runs at display math, typeset or not.
+          ...(display ? { dataMathDisplay: '' } : {}),
           ...(invalid
             ? { className: ['whitespace-pre-wrap'] }
             : display

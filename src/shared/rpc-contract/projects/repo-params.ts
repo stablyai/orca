@@ -21,7 +21,9 @@ export const RepoPath = lazyZodSchema(() =>
   z.object({
     path: requiredString('Missing repo path'),
     kind: z.enum(['git', 'folder']).optional(),
-    displayName: OptionalString
+    displayName: OptionalString,
+    // A WSL host's agents-only folder on a Windows drive; hosts without the capability drop it and refuse.
+    allowWindowsDrive: OptionalBoolean
   })
 )
 
@@ -170,6 +172,12 @@ export const ProjectGroupScanNested = lazyZodSchema(() =>
 
 export const ProjectGroupImportNested = lazyZodSchema(() =>
   z.discriminatedUnion('mode', [
+    z.object({
+      parentPath: requiredString('Missing parent path'),
+      groupName: z.string().optional().default(''),
+      projectPaths: z.array(z.string()),
+      mode: z.literal('project')
+    }),
     z.object({
       parentPath: requiredString('Missing parent path'),
       groupName: z.string().optional().default(''),

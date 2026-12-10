@@ -1,5 +1,11 @@
 import type { StructuredAgentSessionHostRequest } from '../../agent-session/installation/structured-agent-session-runtime'
 import { backfillInstalledBotBackgroundChats } from '../../../bots/bot-background-chat-backfill'
+import {
+  closeFinishedBotChatsOnStart,
+  createDailyQuietBotChatSweep,
+  QUIET_BOT_CHAT_SWEEP_INTERVAL_MS
+} from '../../../bots/bot-finished-chat-sweeps'
+import type { OrcaRuntimeService } from '../../orca-runtime'
 import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-host-identity'
 import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
 import { resolveWorktreeHostRouting } from '../catalog/worktree-launch-host-repo'
@@ -30,22 +36,30 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
   )
 
   /** The task each pane was dispatched, by pane key, as `worktree.ps` rows title it. */
-  listAgentTasksByPaneKey = () => this.agentOrchestrationProjection.buildByPaneKey() ?? {}
+  listAgentTasksByPaneKey = () => this.agentOrchestrationByPaneKey() ?? {}
 
   async getWorktreePs(
     limit = 200,
     sourceDefaultsSupported = true,
     includeAgentWait = false,
     worktreeId?: string,
-    /** Whose terminals it counts: the owner's, and for a teammate their own too, in its Home's row. */
-    viewer: TabPerson = 'owner'
+    {
+      viewer = 'owner',
+      includeSidebarHidden = false
+    }: {
+      /** Whose terminals it counts: the owner's, and for a teammate their own too, in its Home's row. */
+      viewer?: TabPerson
+      /** Agent inventories keep worktrees the sidebar hides: hiding one never stops its agents. */
+      includeSidebarHidden?: boolean
+    } = {}
   ): Promise<RuntimeWorktreePsResult> {
     if (!Number.isInteger(limit) || limit <= 0) {
       throw new Error('invalid_limit')
     }
     const { worktrees: resolvedWorktrees, platformByRepoId } = this.visibleResolvedWorktreeSnapshot(
       await this.listResolvedWorktreeSnapshot(),
-      sourceDefaultsSupported
+      sourceDefaultsSupported,
+      includeSidebarHidden
     )
     const freshPtyLiveness = await this.refreshPtyWorktreeRecordsFromController(resolvedWorktrees)
     const [
@@ -111,13 +125,14 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       mirroredWorktreeIdByTabId,
       connectedPtyEvidence,
       hookSnapshots: this.paneAgentStatuses(undefined, savedAgentRecords),
-      readStructuredSummary
+      readStructuredSummary,
+      screenMayHoldDialog: (ptyId) => this.screenMayHoldAgentDialog(ptyId)
     })
     attachRuntimeWorktreeAgentRows({
       summaries,
       terminalTitleEvidenceByRow,
       rowSources,
-      orchestrationByPaneKey: this.agentOrchestrationProjection.buildByPaneKey(),
+      orchestrationByPaneKey: this.agentOrchestrationByPaneKey(),
       getSummary,
       conversationName: this.orchestrationSenderNames.agentRowNamer(),
       agentList: this.readAgentListPublication()
@@ -132,17 +147,23 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
     return includeAgentWait ? attachRuntimeWorktreeAgentRowWaits(page, rowSources, this) : page
   }
 
-  /** Match desktop visibility, including imported worktrees, through the worktree.list gate. */
+  /**
+   * Match desktop visibility, including imported worktrees, through the worktree.list gate.
+   * `includeSidebarHidden` skips only the sidebar filter; hidden repos and ambiguous owners stay out.
+   */
   protected visibleResolvedWorktreeSnapshot(
     snapshot: ResolvedWorktreeSnapshot,
-    sourceDefaultsSupported = true
+    sourceDefaultsSupported = true,
+    includeSidebarHidden = false
   ): ResolvedWorktreeSnapshot {
     const visibilitySettings = this.store?.getSettings()
-    const sourceMatchersByRepoId = this.buildRuntimeVisibilitySourceMatchersByRepoId(
-      snapshot.worktrees,
-      sourceDefaultsSupported,
-      visibilitySettings
-    )
+    const sourceMatchersByRepoId = includeSidebarHidden
+      ? undefined
+      : this.buildRuntimeVisibilitySourceMatchersByRepoId(
+          snapshot.worktrees,
+          sourceDefaultsSupported,
+          visibilitySettings
+        )
     const hiddenRepos = runtimeHiddenRepos(this.store)
     const repos = this.store?.getRepos() ?? []
     const repoOwners = createRepoRowExecutionHostLookup(repos)
@@ -153,10 +174,15 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
         if (owner.kind === 'ambiguous' || hiddenRepos.hasWorktree(worktree)) {
           return false
         }
+        if (includeSidebarHidden) {
+          return true
+        }
         return this.isRuntimeWorktreeVisible(
           worktree,
           owner.kind === 'resolved'
-            ? sourceMatchersByRepoId.get(getRepoHostIdentityForParts(worktree.repoId, owner.hostId))
+            ? sourceMatchersByRepoId?.get(
+                getRepoHostIdentityForParts(worktree.repoId, owner.hostId)
+              )
             : undefined,
           sourceDefaultsSupported,
           visibilitySettings,
@@ -275,6 +301,24 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
         // Gives installed bots' older background chats their rows once the chat host is up.
         backfillBotBackgroundChats: () =>
           backfillInstalledBotBackgroundChats(() => this.wiredBots()),
+        closeFinishedBotChatsOnStart: () => {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: OrcaRuntimeService is the concrete subclass of OrcaRuntimeWithGetWorktreePs.
+          void closeFinishedBotChatsOnStart(this as unknown as OrcaRuntimeService).catch(
+            (error: unknown) =>
+              console.warn('[bots] could not close finished task chats at host start', error)
+          )
+        },
+        onIdleSweepTick: (() => {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: OrcaRuntimeService is the concrete subclass of OrcaRuntimeWithGetWorktreePs.
+          const sweep = createDailyQuietBotChatSweep(
+            this as unknown as OrcaRuntimeService,
+            QUIET_BOT_CHAT_SWEEP_INTERVAL_MS,
+            Date.now()
+          )
+          return async (now: number) => {
+            await sweep(now)
+          }
+        })(),
         redriveRestoredStructuredMail: () => this.redriveRestoredStructuredMail()
       },
       request

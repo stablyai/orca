@@ -128,3 +128,48 @@ describe('runGenerationRequest on Cursor CLIs', () => {
     expect(result).toMatchObject({ success: true, slug: 'fix-chat-autonaming' })
   })
 })
+
+describe('runGenerationRequest on a pre-dontAsk Claude CLI under an enterprise MCP config', () => {
+  function enterpriseOldClaude() {
+    const calls: string[][] = []
+    const target: CommitMessageGenerationTarget = {
+      kind: 'remote',
+      cwd: '/repo',
+      missingBinaryLocation: 'remote host',
+      execute: async (plan) => {
+        calls.push(plan.args)
+        const refusal = plan.args.includes('--strict-mcp-config')
+          ? 'You cannot use --strict-mcp-config when an enterprise MCP config is present'
+          : plan.args.includes('dontAsk')
+            ? "error: option '--permission-mode <mode>' argument 'dontAsk' is invalid."
+            : null
+        return refusal
+          ? { stdout: '', stderr: refusal, exitCode: 1, timedOut: false }
+          : { stdout: 'Cleaned.', stderr: '', exitCode: 0, timedOut: false }
+      }
+    }
+    return { calls, target }
+  }
+
+  it('stops tool-free dictation cleanup with a coded failure instead of loading MCP tools', async () => {
+    const cli = enterpriseOldClaude()
+    const result = await runGenerationRequest({
+      params: { agentId: 'claude', model: 'haiku' },
+      prompt: 'Clean this up.',
+      target: cli.target,
+      operation: 'dictation-cleanup',
+      spawnAgent: () => {
+        throw new Error('remote targets never spawn locally')
+      }
+    })
+    expect(result).toMatchObject({ success: false, errorCode: 'claudeCliCannotRunToolFree' })
+    expect(cli.calls).toHaveLength(2)
+  })
+
+  it('runs other operations on the legacy tool policy', async () => {
+    const cli = enterpriseOldClaude()
+    const result = await generate(cli.target, {})
+    expect(result).toMatchObject({ success: true, rawOutput: 'Cleaned.' })
+    expect(cli.calls).toHaveLength(3)
+  })
+})

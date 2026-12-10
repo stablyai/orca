@@ -143,8 +143,15 @@ export function useNativeChatComposerKeyDown({
         }
         return
       }
-      // An open picker keeps Shift+Tab for focus and Enter for its own choice.
-      if (autocomplete.mode === 'none' && applyMarkdownKey(event, inputRef?.current ?? null)) {
+      // An open picker keeps Shift+Tab for focus and Enter for its own choice; active recall keeps ArrowDown.
+      const recallingDown =
+        event.key === 'ArrowDown' &&
+        Boolean(recallRef.current && isNativeChatRecallActive(recallRef.current.position, draft))
+      if (
+        autocomplete.mode === 'none' &&
+        !recallingDown &&
+        applyMarkdownKey(event, inputRef?.current ?? null)
+      ) {
         event.preventDefault()
         return
       }
@@ -230,7 +237,11 @@ function applyMarkdownKey(
   input: NativeChatComposerInput | null
 ) {
   const { key, shiftKey } = event
-  if ((key !== 'Enter' && key !== 'Tab') || !input?.applyTextEdit || input.disabled) {
+  if (
+    (key !== 'Enter' && key !== 'Tab' && key !== 'ArrowDown' && key !== 'ArrowRight') ||
+    !input?.applyTextEdit ||
+    input.disabled
+  ) {
     return false
   }
   if (event.altKey || event.metaKey || event.ctrlKey) {

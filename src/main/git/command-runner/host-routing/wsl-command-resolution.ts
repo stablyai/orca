@@ -12,6 +12,7 @@ import {
 } from '../../../../shared/shell/wsl/wsl-login-shell-command'
 import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
 import { UNTRANSLATED_GIT_OUTPUT_ENV } from '../../../../shared/git/commands/git-output-locale'
+import { withWindowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
 import type { WslGitReadEnvironment } from './wsl-git-read-environment'
 import {
   createWslProcessGroupTermination,
@@ -21,15 +22,12 @@ import { translateUncArgForWsl } from './wsl-path-translation'
 import { wslGuestShellPaths } from '../../../wsl/filesystem/wsl-guest-drive-path'
 import { resolveWslInteropSpawnCwd } from '../../../wsl/execution/wsl-interop-spawn-directory'
 import { noteWslDistroLaunched } from '../../../wsl/discovery/wsl-background-distro-gate'
-import { OFFLINE_GIT_ENV } from '../git-environment/git-process-env'
+import { OFFLINE_GIT_ENV, PATHSPEC_MODE_RESET_GIT_ENV } from '../git-environment/git-process-env'
 
 const WSL_GIT_ZERO_RESET_ENV_KEYS = [
   'GIT_OPTIONAL_LOCKS',
-  'GIT_LITERAL_PATHSPECS',
-  'GIT_GLOB_PATHSPECS',
-  'GIT_NOGLOB_PATHSPECS',
-  'GIT_ICASE_PATHSPECS'
-] as const
+  ...Object.keys(PATHSPEC_MODE_RESET_GIT_ENV)
+]
 const WSL_GIT_ZERO_RESET_ENV_KEY_SET: ReadonlySet<string> = new Set(WSL_GIT_ZERO_RESET_ENV_KEYS)
 
 const WSL_CHECKPOINT_ENV_KEYS = [
@@ -66,12 +64,13 @@ function wslGitForwardedEnvValue(key: string, env: NodeJS.ProcessEnv | undefined
 }
 
 // Forward caller-supplied Git overrides and explicit `'0'` resets into WSL without leaking non-zero host defaults.
+// The offline pins go in the command too, so a login profile cannot re-enable lazy fetches.
 function wslGitCheckpointEnvPrefix(env: NodeJS.ProcessEnv | undefined): string {
   if (!env) {
     return ''
   }
   let prefix = ''
-  for (const key of WSL_CHECKPOINT_ENV_KEYS) {
+  for (const key of WSL_DIRECT_GIT_FORWARDED_ENV) {
     const value = wslGitForwardedEnvValue(key, env)
     if (value !== null) {
       prefix += `${key}=${quotePosixShell(value)} `
@@ -108,6 +107,8 @@ function wslGitObjectStorePrefix(env: NodeJS.ProcessEnv | undefined): string {
 
 export type ResolvedCommand = {
   binary: string
+  /** Original logical command name before Windows PATH resolution. */
+  command?: string
   args: string[]
   cwd: string | undefined
   wsl: WslPathInfo | null
@@ -154,7 +155,7 @@ export function resolveCommand(
   } = {}
 ): ResolvedCommand {
   if (process.platform !== 'win32') {
-    return { binary: command, args, cwd, wsl: null, wslMode: null }
+    return { binary: command, command, args, cwd, wsl: null, wslMode: null }
   }
 
   // Distro hints route global CLI calls that have no cwd to identify a WSL guest.
@@ -164,7 +165,8 @@ export function resolveCommand(
   if (!wsl) {
     return {
       binary: resolveWindowsPathExecutable(command, options.env),
-      args,
+      command,
+      args: command === 'git' ? withWindowsLongPathGitArgs(args) : args,
       cwd,
       wsl: null,
       wslMode: null

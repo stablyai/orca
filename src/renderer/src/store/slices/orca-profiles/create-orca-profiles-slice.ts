@@ -19,6 +19,7 @@ export type OrcaProfilesSlice = OrcaProfilesAuthActions & {
   orcaProfiles: OrcaProfileSummary[]
   activeOrcaProfileId: string | null
   orcaProfileAuthStatus: OrcaProfileAuthStatus | null
+  orcaProfileAuthStatusError: string | null
   orcaProfileSignInProgress: OrcaCloudSignInProgress | null
   orcaProfilesMultiProfileUi: boolean
   orcaProfilesLoading: boolean
@@ -32,6 +33,15 @@ export type OrcaProfilesSlice = OrcaProfilesAuthActions & {
   ) => Promise<TransferOrcaProfileProjectResult | null>
 }
 
+function formatAuthStatusError(err: unknown): string {
+  return err instanceof Error && err.message.trim().length > 0
+    ? err.message
+    : translate(
+        'auto.store.slices.orca.profiles.authStatusFailed',
+        'Could not verify your organization sign-in status.'
+      )
+}
+
 export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfilesSlice> = (
   set,
   get,
@@ -40,6 +50,7 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
   orcaProfiles: [],
   activeOrcaProfileId: null,
   orcaProfileAuthStatus: null,
+  orcaProfileAuthStatusError: null,
   orcaProfileSignInProgress: null,
   orcaProfilesMultiProfileUi: false,
   orcaProfilesLoading: false,
@@ -57,21 +68,28 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
         orcaProfiles: state.profiles,
         orcaProfilesMultiProfileUi: state.multiProfileUi,
         orcaProfileAuthStatus: authStatus,
+        orcaProfileAuthStatusError: null,
         orcaProfilesLoading: false
       })
     } catch (err) {
       console.error('Failed to fetch Orca profiles:', err)
-      set({ orcaProfilesLoading: false })
+      set({
+        orcaProfilesLoading: false,
+        ...(get().orcaProfileAuthStatus === null
+          ? { orcaProfileAuthStatusError: formatAuthStatusError(err) }
+          : {})
+      })
     }
   },
 
   fetchOrcaProfileAuthStatus: async () => {
     try {
       const authStatus = await window.api.orcaProfiles.authStatus()
-      set({ orcaProfileAuthStatus: authStatus })
+      set({ orcaProfileAuthStatus: authStatus, orcaProfileAuthStatusError: null })
       return authStatus
     } catch (err) {
       console.error('Failed to fetch Orca profile auth status:', err)
+      set({ orcaProfileAuthStatusError: formatAuthStatusError(err) })
       return null
     }
   },

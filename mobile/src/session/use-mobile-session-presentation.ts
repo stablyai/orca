@@ -1,4 +1,5 @@
 import { useRelayRecoveryStatus } from '../transport/connection/client-context-connection-metrics'
+import { useHostRequestStalled } from '../query/host-request-stall'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useInitialSessionTerminalAutoCreate } from '../terminal/session/creation/use-initial-session-terminal-autocreate'
 import { mobileSessionStatusLabel } from '../transport/connection/mobile-session-connection-copy'
@@ -83,6 +84,7 @@ export function useMobileSessionPresentation(scope: MobileSessionBulkCloseModel)
 
   // Delay reconnect header changes so brief self-healing drops cannot flicker the label.
   const presentedConnState = useCalmConnectionState(connState, lastConnectedAt)
+  const hostRequestStalled = useHostRequestStalled(client, connState)
   // A session with nothing to draw says it is offline instead of showing an empty frame.
   const showOfflineState = presentedConnState !== 'connected' && nothingActive
   const statusLine = sessionStatusLine({
@@ -115,10 +117,12 @@ export function useMobileSessionPresentation(scope: MobileSessionBulkCloseModel)
   const dockBottomInset = dockShown && (sideRail || padAvailable) ? 0 : insets.bottom
   return {
     presentedConnState,
+    hostRequestStalled,
     showLoadingState,
     showEmptyState,
     showOfflineState,
     connectionVerdict,
+    connectionStatusLabel: statusLine?.label ?? null,
     showConnectionRetry,
     connectionEscalated,
     statusDot,

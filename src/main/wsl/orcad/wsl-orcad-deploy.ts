@@ -92,7 +92,7 @@ async function launchOverTransport(
   const holder = options.holder ?? createWslDistroHolder({ userDataPath: userDataPath() })
   // Read GUID alongside deploy; failure leaves the record without one.
   const distroId = (options.readRegistryId ?? readWslDistroRegistryIdShared)(name).catch(() => null)
-  options.onStage?.('starting-distro')
+  // No starting-distro stage: the Add boots a cold distro and says so before this; holding one never boots it.
   const first = await holdWslDistroWithContext(name, target, conn, holder, options)
   const { connectState, launchIdentity } = first
   let context = first.context

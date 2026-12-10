@@ -629,6 +629,38 @@ describe('what an app’s address needs', () => {
     app.metadata.issuer = `${app.base}/`
     expect(await discoverBotToolAuth(app.url)).toEqual({ kind: 'unsupported' })
   })
+
+  it('probes plain-http off-loopback servers for open MCP, refuses 401/403 and non-http schemes, and short-circuits saved-tool probes', async () => {
+    const lan = 'http://lan-mcp.internal:49374/mcp'
+    const init = JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      result: {
+        protocolVersion: '2025-06-18',
+        capabilities: {},
+        serverInfo: { name: 'lan', version: '1' }
+      }
+    })
+    const open = async () =>
+      new Response(init, { status: 200, headers: { 'content-type': 'application/json' } })
+    expect(await discoverBotToolAuth(lan, { fetch: open })).toEqual({ kind: 'none' })
+    for (const status of [401, 403]) {
+      const denied = async () => new Response('denied', { status })
+      expect(await discoverBotToolAuth(lan, { fetch: denied })).toEqual({ kind: 'unsupported' })
+    }
+    expect(
+      await discoverBotToolAuth(lan, { fetch: async () => new Response('miss', { status: 404 }) })
+    ).toEqual({ kind: 'unavailable' })
+    let called = false
+    const spy = async () => ((called = true), new Response('ok', { status: 200 }))
+    expect(await discoverBotToolAuth('ftp://lan-mcp.internal/mcp', { fetch: spy })).toEqual({
+      kind: 'unsupported'
+    })
+    expect(
+      await discoverBotToolAuth(lan, { clientRefusalIsUnsupported: true, fetch: spy })
+    ).toEqual({ kind: 'unsupported' })
+    expect(called).toBe(false)
+  })
 })
 
 describe('the fetch every sign-in request goes through', () => {
@@ -643,6 +675,16 @@ describe('the fetch every sign-in request goes through', () => {
       code: 'private-endpoint'
     })
     expect(await (await secure('https://auth.example/token')).text()).toBe('{}')
+  })
+
+  it('keeps endpoint checks for a public app that also lists a private address', async () => {
+    const fetch = async () => new Response('{}')
+    const mixed = async (host: string) =>
+      host === 'app.example' ? ['93.184.216.34', '::1'] : await lookup(host)
+    const secure = secureOAuthFetch({ resource: 'https://app.example/mcp', lookup: mixed, fetch })
+    await expect(secure('https://internal.example/token')).rejects.toMatchObject({
+      code: 'private-endpoint'
+    })
   })
 
   it('refuses to carry a body to another origin, and too many redirects', async () => {

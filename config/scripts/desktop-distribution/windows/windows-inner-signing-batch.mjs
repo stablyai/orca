@@ -14,7 +14,6 @@ import {
 import { dirname, extname, join, resolve } from 'node:path'
 
 const UNINSTALLER_REL_PATH = 'uninstaller/orca-uninstaller.exe'
-const ALWAYS_STAGE_PER_ARCH = new Set(['Orca.exe', UNINSTALLER_REL_PATH])
 const PE32_MAGIC = 0x10b
 const PE32PLUS_MAGIC = 0x20b
 
@@ -130,6 +129,38 @@ export function peMatchesUnsignedSource(unsignedBuf, signedBuf) {
 }
 
 /**
+ * Computes the unique `<sha256><ext>` signed-PE cache keys required by the staged unsigned PEs.
+ */
+export function collectInnerSigningCacheKeys({ inputDir, arches = ['x64', 'arm64'] }) {
+  const keys = new Set()
+  for (const arch of arches) {
+    const listPath = join(inputDir, arch, 'inner-signing-list.txt')
+    const stageDir = join(inputDir, arch, 'signing-stage')
+    if (!existsSync(listPath)) {
+      throw new Error(`Missing staged inner signing list for ${arch} at ${listPath}`)
+    }
+    if (!existsSync(stageDir)) {
+      throw new Error(`Missing staged inner binaries directory for ${arch} at ${stageDir}`)
+    }
+    const listedRelPaths = readSigningList(listPath).map(toPosixPath)
+    if (!listedRelPaths.includes('Orca.exe')) {
+      throw new Error(`Missing Orca.exe in ${arch} inner signing list`)
+    }
+    for (const relPath of [...listedRelPaths, UNINSTALLER_REL_PATH]) {
+      assertSafeRelativePosixPath(relPath)
+      const sourcePath = fromPosixPath(stageDir, relPath)
+      if (!existsSync(sourcePath)) {
+        throw new Error(`Missing staged PE file for ${arch}: ${sourcePath}`)
+      }
+      const digest = sha256Buffer(readFileSync(sourcePath))
+      const ext = extname(relPath).toLowerCase()
+      keys.add(`${digest}${ext}`)
+    }
+  }
+  return [...keys].sort()
+}
+
+/**
  * Combines per-architecture unsigned Windows inner PE stages into one SignPath batch,
  * reusing verified SignPath-signed cached binaries for unchanged PEs and staging remaining
  * byte-identical binaries once by SHA-256.
@@ -151,7 +182,9 @@ export function combineInnerSigningBatch({
   let cachedFiles = 0
   let cachedBytes = 0
   let stagedNodeFiles = 0
+  let stagedExeFiles = 0
   let smallestCachedNode = null
+  let smallestCachedExe = null
 
   for (const arch of arches) {
     const listPath = join(inputDir, arch, 'inner-signing-list.txt')
@@ -180,13 +213,13 @@ export function combineInnerSigningBatch({
       if (!existsSync(sourcePath)) {
         throw new Error(`Missing staged PE file for ${arch}: ${sourcePath}`)
       }
+      const stagedPath = `${arch}/${relPath}`
       const sourceBuf = readFileSync(sourcePath)
       const digest = sha256Buffer(sourceBuf)
-      const keepPerArch = ALWAYS_STAGE_PER_ARCH.has(relPath)
       const ext = extname(relPath).toLowerCase()
-      const cacheFile = keepPerArch ? null : `${digest}${ext}`
+      const cacheFile = `${digest}${ext}`
 
-      if (cacheDir && cacheFile) {
+      if (cacheDir) {
         const cachedPath = join(cacheDir, cacheFile)
         if (existsSync(cachedPath)) {
           const cachedBuf = readFileSync(cachedPath)
@@ -200,6 +233,12 @@ export function combineInnerSigningBatch({
             ) {
               smallestCachedNode = { arch, relPath, sourcePath, cacheFile, size: sourceBuf.length }
             }
+            if (
+              ext === '.exe' &&
+              (smallestCachedExe === null || sourceBuf.length < smallestCachedExe.size)
+            ) {
+              smallestCachedExe = { arch, relPath, sourcePath, cacheFile, size: sourceBuf.length }
+            }
             continue
           }
           // Cached binary does not match this unsigned PE; drop it and re-sign cleanly.
@@ -207,46 +246,68 @@ export function combineInnerSigningBatch({
         }
       }
 
-      const existingStaged = keepPerArch ? null : seenByHash.get(digest)
+      const existingStaged = seenByHash.get(digest)
       if (existingStaged) {
         archEntries[relPath] = { source: 'signed', stagedPath: existingStaged, cacheFile }
         dedupedFiles += 1
         dedupedBytes += sourceBuf.length
         continue
       }
-      const stagedPath = `${arch}/${relPath}`
       const destPath = fromPosixPath(outputDir, stagedPath)
       mkdirSync(dirname(destPath), { recursive: true })
       copyFileSync(sourcePath, destPath)
-      if (!keepPerArch) {
-        seenByHash.set(digest, stagedPath)
-      }
+      seenByHash.set(digest, stagedPath)
       archEntries[relPath] = { source: 'signed', stagedPath, cacheFile }
       uniqueFiles += 1
       if (ext === '.node') {
         stagedNodeFiles += 1
+      } else if (ext === '.exe') {
+        stagedExeFiles += 1
       }
     }
 
     entries[arch] = archEntries
   }
 
-  // SignPath's windows-inner-binaries-zip requires at least one **/*.node match (min-matches="1").
-  // When every .node addon hits the signed PE cache, stage the smallest one so the batch stays valid.
-  if (stagedNodeFiles === 0 && smallestCachedNode !== null) {
-    const { arch, relPath, sourcePath, cacheFile, size } = smallestCachedNode
-    const stagedPath = `${arch}/${relPath}`
-    const destPath = fromPosixPath(outputDir, stagedPath)
-    mkdirSync(dirname(destPath), { recursive: true })
-    copyFileSync(sourcePath, destPath)
-    entries[arch][relPath] = { source: 'signed', stagedPath, cacheFile }
-    uniqueFiles += 1
-    cachedFiles -= 1
-    cachedBytes -= size
+  // SignPath windows-inner-binaries-zip artifact config; satisfied only when an inner request will actually run:
+  //   <include path="**/*.exe" min-matches="1" max-matches="unbounded" />
+  //   <include path="**/*.node" min-matches="1" max-matches="unbounded" />
+  //   <include path="**/*.dll" min-matches="0" max-matches="unbounded" />
+  // When uniqueFiles === 0, every PE hit the verified cache and the workflow skips Request 1 entirely.
+  if (uniqueFiles > 0) {
+    // **/*.node min-matches="1": promote the smallest cached .node when none is staged.
+    if (stagedNodeFiles === 0 && smallestCachedNode !== null) {
+      const { arch, relPath, sourcePath, cacheFile, size } = smallestCachedNode
+      const stagedPath = `${arch}/${relPath}`
+      const destPath = fromPosixPath(outputDir, stagedPath)
+      mkdirSync(dirname(destPath), { recursive: true })
+      copyFileSync(sourcePath, destPath)
+      entries[arch][relPath] = { source: 'signed', stagedPath, cacheFile }
+      uniqueFiles += 1
+      cachedFiles -= 1
+      cachedBytes -= size
+    }
+    // **/*.exe min-matches="1": promote the smallest cached .exe (never 250 MB Orca.exe if a smaller helper exists).
+    if (stagedExeFiles === 0 && smallestCachedExe !== null) {
+      const { arch, relPath, sourcePath, cacheFile, size } = smallestCachedExe
+      const stagedPath = `${arch}/${relPath}`
+      const destPath = fromPosixPath(outputDir, stagedPath)
+      mkdirSync(dirname(destPath), { recursive: true })
+      copyFileSync(sourcePath, destPath)
+      entries[arch][relPath] = { source: 'signed', stagedPath, cacheFile }
+      uniqueFiles += 1
+      cachedFiles -= 1
+      cachedBytes -= size
+    }
   }
 
-  writeFileSync(manifestPath, `${JSON.stringify({ version: 2, entries }, null, 2)}\n`)
-  return { uniqueFiles, dedupedFiles, dedupedBytes, cachedFiles, cachedBytes }
+  const needsSigning = uniqueFiles > 0
+  const stats = { uniqueFiles, dedupedFiles, dedupedBytes, cachedFiles, cachedBytes }
+  writeFileSync(
+    manifestPath,
+    `${JSON.stringify({ version: 2, needsSigning, stats, entries }, null, 2)}\n`
+  )
+  return { needsSigning, ...stats }
 }
 
 /** Deletes cache entries not referenced by the current release manifest so the cache stays bounded. */
@@ -291,7 +352,7 @@ if (isCliInvocation) {
       )
       process.exit(2)
     }
-    const { uniqueFiles, dedupedFiles, dedupedBytes, cachedFiles, cachedBytes } =
+    const { needsSigning, uniqueFiles, dedupedFiles, dedupedBytes, cachedFiles, cachedBytes } =
       combineInnerSigningBatch({
         inputDir: resolve(inputDir),
         outputDir: resolve(outputDir),
@@ -300,7 +361,7 @@ if (isCliInvocation) {
         cacheDir: cacheDir ? resolve(cacheDir) : undefined
       })
     console.log(
-      `[windows-inner-signing-batch] staged ${uniqueFiles} unique PE file(s) across x64+arm64 ` +
+      `[windows-inner-signing-batch] ${needsSigning ? `staged ${uniqueFiles} unique PE file(s)` : 'all inner PE files hit cache (skipping SignPath inner request)'} across x64+arm64 ` +
         `(reused ${cachedFiles} cached signed file(s), -${(cachedBytes / (1024 * 1024)).toFixed(2)} MiB; ` +
         `deduplicated ${dedupedFiles} identical file(s), -${(dedupedBytes / (1024 * 1024)).toFixed(2)} MiB)`
     )

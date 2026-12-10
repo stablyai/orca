@@ -31,6 +31,7 @@ import { worktreePtyOwnership } from '../../../providers/pty/worktree-ownership'
 const backslashId = 'repo-1::C:\\Users\\dev\\gitproj'
 const forwardId = 'repo-1::C:/Users/dev/gitproj'
 const mixedId = 'repo-1::C:\\Users\\dev/gitproj'
+const leadingForwardMixedId = 'repo-1::C:/Users\\dev\\gitproj'
 const local = (id: string) => hostWorktreeTarget({ id, hostId: 'local' })
 const tabs = (id: string, count: number) =>
   Array.from({ length: count }, (_, i) => terminalTab(`tab-${i}`, id, null, null))
@@ -294,7 +295,7 @@ it('moves the C:\\ tabs even when the C:/ metadata row is newer and wins', async
   written.setWorktreeMeta(local(backslashId), { displayName: 'renamed-main', lastActivityAt: 100 })
   const listedRow = written.setWorktreeMeta(local(forwardId), {
     displayName: '',
-    isUnread: true,
+    comment: 'newer note',
     lastActivityAt: 999
   })
   written.setWorkspaceSession({
@@ -309,7 +310,7 @@ it('moves the C:\\ tabs even when the C:/ metadata row is newer and wins', async
   expect(store.getWorkspaceSession().tabsByWorktree?.[forwardId]).toHaveLength(4)
   expect(store.getWorkspaceSession().tabsByWorktree?.[backslashId]).toBeUndefined()
   // The newer listed row's values and identity stand.
-  expect(store.getWorktreeMeta(forwardId)?.isUnread).toBe(true)
+  expect(store.getWorktreeMeta(forwardId)?.comment).toBe('newer note')
   expect(store.getWorktreeMeta(forwardId)?.instanceId).toBe(listedRow.instanceId)
   expect(store.getWorktreeMeta(forwardId)?.sortOrder).toBe(listedRow.sortOrder)
 })
@@ -358,7 +359,8 @@ it('moves C:\\ tabs whose id has no metadata row of its own', async () => {
   await rekeyWindowsSeparatorWorktreesAtStartup(store, async () => [])
   expect(store.getWorkspaceSession().tabsByWorktree?.[forwardId]).toHaveLength(4)
   expect(store.getWorkspaceSession().tabsByWorktree?.[backslashId]).toBeUndefined()
-  // The listed row keeps its sidebar place.
+  // The listed row keeps its identity and sidebar place.
+  expect(store.getWorktreeMeta(forwardId)?.instanceId).toBe(listedRow.instanceId)
   expect(store.getWorktreeMeta(forwardId)?.sortOrder).toBe(listedRow.sortOrder)
 })
 
@@ -508,6 +510,10 @@ it('re-keys mixed-separator spellings of one checkout onto the newer row', async
   written.addRepo(makeRepo({ id: 'repo-1', path: 'C:\\Users\\dev\\repo' }))
   written.setWorktreeMeta(local(backslashId), { displayName: 'named', lastActivityAt: 200 })
   written.setWorktreeMeta(local(mixedId), { displayName: 'older', lastActivityAt: 100 })
+  written.setWorktreeMeta(local(leadingForwardMixedId), {
+    displayName: 'oldest',
+    lastActivityAt: 50
+  })
   await written.flushPendingOrThrowAsync()
   await closeTestStores()
   const store = createStore()
@@ -515,9 +521,28 @@ it('re-keys mixed-separator spellings of one checkout onto the newer row', async
   const moved = await rekeyWindowsSeparatorWorktreesAtStartup(store, async () => [])
   expect(moved.get(backslashId)).toBe(forwardId)
   expect(moved.get(mixedId)).toBe(forwardId)
+  expect(moved.get(leadingForwardMixedId)).toBe(forwardId)
   expect(store.getWorktreeMeta(forwardId)?.displayName).toBe('named')
   expect(store.getWorktreeMeta(backslashId)).toBeUndefined()
   expect(store.getWorktreeMeta(mixedId)).toBeUndefined()
+  expect(store.getWorktreeMeta(leadingForwardMixedId)).toBeUndefined()
+})
+
+it('re-keys a lone mixed-separator id that starts with a forward slash', async () => {
+  const written = createStore()
+  written.addRepo(makeRepo({ id: 'repo-1', path: 'C:\\Users\\dev\\repo' }))
+  written.setWorktreeMeta(local(leadingForwardMixedId), {
+    displayName: 'mixed',
+    lastActivityAt: 50
+  })
+  await written.flushPendingOrThrowAsync()
+  await closeTestStores()
+  const store = createStore()
+
+  const moved = await rekeyWindowsSeparatorWorktreesAtStartup(store, async () => [])
+  expect([...moved]).toEqual([[leadingForwardMixedId, forwardId]])
+  expect(store.getWorktreeMeta(forwardId)?.displayName).toBe('mixed')
+  expect(store.getWorktreeMeta(leadingForwardMixedId)).toBeUndefined()
 })
 
 // A discovery backfill is never work: it loses to a named row of the same checkout whichever is
@@ -574,6 +599,86 @@ it.each([
   )
 })
 
+// Moved row holds a superset [a, b] of the winning listed row's [a]: BASE_ONLY_FIELDS must keep
+// newerValues from overwriting [a, b] with [a] when bothPriorIds returns {}.
+it('keeps moved-row prior ids that are a superset of the winning listed row', async () => {
+  const earlierA = 'repo-1::C:/Users/dev/earlier-a'
+  const earlierB = 'repo-1::C:/Users/dev/earlier-b'
+  const written = createStore()
+  written.addRepo(makeRepo({ id: 'repo-1', path: 'C:\\Users\\dev\\repo' }))
+  written.setWorktreeMeta(local(forwardId), {
+    displayName: 'winner',
+    lastActivityAt: 300,
+    priorWorktreeIds: [earlierA]
+  })
+  written.setWorktreeMeta(local(backslashId), {
+    displayName: 'older',
+    lastActivityAt: 100,
+    priorWorktreeIds: [earlierA, earlierB]
+  })
+  await written.flushPendingOrThrowAsync()
+  await closeTestStores()
+  const store = createStore()
+
+  await rekeyWindowsSeparatorWorktreesAtStartup(store, async () => [])
+  expect([...(store.getWorktreeMeta(forwardId)?.priorWorktreeIds ?? [])].sort()).toEqual(
+    [backslashId, earlierA, earlierB].sort()
+  )
+})
+
+// Machine-set unread notifications must not blank an older named row's displayName and comment,
+// while still carrying the newer unread state and timestamp forward in either direction.
+it.each([
+  ['named moved vs unread listed', backslashId, forwardId],
+  ['named listed vs unread moved', forwardId, backslashId]
+])('keeps an older named row and newer passive unread state (%s)', async (_, namedId, unreadId) => {
+  const written = createStore()
+  written.addRepo(makeRepo({ id: 'repo-1', path: 'C:\\Users\\dev\\repo' }))
+  written.setWorktreeMeta(local(namedId), {
+    displayName: 'named',
+    comment: 'note',
+    lastActivityAt: 100
+  })
+  written.setWorktreeMeta(local(unreadId), {
+    displayName: '',
+    isUnread: true,
+    lastActivityAt: 999
+  })
+  await written.flushPendingOrThrowAsync()
+  await closeTestStores()
+  const store = createStore()
+
+  await rekeyWindowsSeparatorWorktreesAtStartup(store, async () => [])
+  const meta = store.getWorktreeMeta(forwardId)
+  expect(meta?.displayName).toBe('named')
+  expect(meta?.comment).toBe('note')
+  expect(meta?.isUnread).toBe(true)
+  expect(meta?.lastActivityAt).toBe(999)
+})
+
+// When both rows hold only backfill fields, the old row keeps its instanceId (preserving lineage)
+// while carrying forward the newer lastActivityAt in either order.
+it.each([
+  ['listed is newer', 999, 100],
+  ['moved is newer', 100, 999]
+])(
+  'keeps the old instanceId and newer lastActivityAt when two backfill-only rows merge (%s)',
+  async (_, listedAt, staleAt) => {
+    const written = createStore()
+    written.addRepo(makeRepo({ id: 'repo-1', path: 'C:\\Users\\dev\\repo' }))
+    written.setWorktreeMeta(local(forwardId), { lastActivityAt: listedAt })
+    const oldRow = written.setWorktreeMeta(local(backslashId), { lastActivityAt: staleAt })
+    await written.flushPendingOrThrowAsync()
+    await closeTestStores()
+    const store = createStore()
+
+    await rekeyWindowsSeparatorWorktreesAtStartup(store, async () => [])
+    expect(store.getWorktreeMeta(forwardId)?.instanceId).toBe(oldRow.instanceId)
+    expect(store.getWorktreeMeta(forwardId)?.lastActivityAt).toBe(999)
+    expect(store.getWorktreeMeta(backslashId)).toBeUndefined()
+  }
+)
+
 it('re-keys every old id of a large repo in one pass, each to its own checkout', async () => {
   const count = 1000
   const oldIds = Array.from({ length: count }, (_, i) => `repo-1::C:\\Work\\wt-${i}`)
@@ -599,4 +704,35 @@ it('re-keys every old id of a large repo in one pass, each to its own checkout',
     expect(session.tabsByWorktree?.[newId]).toHaveLength(1)
     expect(session.tabsByWorktree?.[id]).toBeUndefined()
   }
+})
+
+// STA-23533 W2b: the second stale spelling's move must read the row the first move wrote, or it
+// replaces that row and drops the first spelling's name, comment and links.
+it('keeps the first move’s name, comment and links when a second stale spelling follows', async () => {
+  const written = createStore()
+  written.addRepo(makeRepo({ id: 'repo-1', path: 'C:\\Users\\dev\\repo' }))
+  // Stored, so moved, first: the named, linked row.
+  written.setWorktreeMeta(local(backslashId), {
+    displayName: 'named',
+    comment: 'note',
+    linkedIssue: 42,
+    linkedPR: 7,
+    linkedLinearIssue: 'STA-1',
+    lastActivityAt: 200
+  })
+  written.setWorktreeMeta(local(mixedId), { displayName: 'older', lastActivityAt: 100 })
+  await written.flushPendingOrThrowAsync()
+  await closeTestStores()
+  const store = createStore()
+
+  await rekeyWindowsSeparatorWorktreesAtStartup(store, async () => [])
+  expect(store.getWorktreeMeta(forwardId)).toMatchObject({
+    displayName: 'named',
+    comment: 'note',
+    linkedIssue: 42,
+    linkedPR: 7,
+    linkedLinearIssue: 'STA-1'
+  })
+  expect(store.getWorktreeMeta(backslashId)).toBeUndefined()
+  expect(store.getWorktreeMeta(mixedId)).toBeUndefined()
 })

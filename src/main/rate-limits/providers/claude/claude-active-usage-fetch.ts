@@ -9,12 +9,21 @@ import {
   resolveClaudeOAuthCredentialReadOptions
 } from './claude-oauth-credentials'
 import { fetchClaudeOAuthUsage } from './claude-oauth-usage-request'
+import { fetchClaudeResetGrants } from './claude-reset-grants'
+import { summarizeClaudeResetCredits } from '../../../../shared/agent-usage/rate-limits/claude-reset-grants'
 import { classifyClaudeOAuthUsageError } from './claude-usage-error-classification'
 import { OAuthUsageError } from './claude-oauth-usage-error'
 import type { ClaudeRateLimitFetchOptions } from './claude-usage-fetch-options'
-import { abortedClaudeRateLimitResult, makeClaudeUsageResult } from './claude-usage-result'
+import {
+  abortedClaudeRateLimitResult,
+  CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE,
+  makeClaudeUsageResult
+} from './claude-usage-result'
 import { CLAUDE_PROFILE_MISSING_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { withUsageReadingAccount } from '../usage-reading-account'
+import { resolveLoginShellEnvironment } from '../../../startup/shell-environment/login-shell-environment'
+import { findCopiedSystemDefaultMismatch } from './claude-copied-system-default'
+import { claudeUsesNonSubscriptionAuth } from './claude-non-subscription-auth'
 
 /** Usage observes the account; only a user-started Claude process may refresh its login. */
 export async function fetchActiveClaudeRateLimits(
@@ -53,9 +62,30 @@ async function readActiveClaudeRateLimits(
     !credentials.token &&
     !credentials.unavailable &&
     !credentials.hasRefreshableCredentials &&
+    !credentials.hasSubscriptionRecord &&
     metadata.authProvenance === 'system'
   ) {
-    return makeClaudeUsageResult('unavailable', 'No subscription plan — API key billing', {
+    if (options?.authPreparation?.runtime !== 'wsl') {
+      const loginEnv = await resolveLoginShellEnvironment({ cachedOnly: true }).catch(() => null)
+      if (
+        loginEnv?.CLAUDE_CODE_OAUTH_TOKEN?.trim() ||
+        process.env.CLAUDE_CODE_OAUTH_TOKEN?.trim()
+      ) {
+        return makeClaudeUsageResult('error', 'Claude usage updates the next time Claude runs.', {
+          ...metadata,
+          failureKind: 'missing-scope',
+          attemptedSources: []
+        })
+      }
+      if (await claudeUsesNonSubscriptionAuth(options?.authPreparation?.configDir)) {
+        return makeClaudeUsageResult('error', CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE, {
+          ...metadata,
+          failureKind: 'usage-unavailable',
+          attemptedSources: []
+        })
+      }
+    }
+    return makeClaudeUsageResult('unavailable', CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE, {
       ...metadata,
       failureKind: 'missing-credentials',
       attemptedSources: []
@@ -74,6 +104,23 @@ async function readActiveClaudeRateLimits(
       }
     )
   }
+  if (metadata.authProvenance === 'system' && options?.authPreparation?.runtime !== 'wsl') {
+    const copiedMismatch = await findCopiedSystemDefaultMismatch(credentials, options?.signal)
+    if (options?.signal?.aborted) {
+      return abortedClaudeRateLimitResult()
+    }
+    if (copiedMismatch) {
+      return makeClaudeUsageResult(
+        'error',
+        `System default credentials match ${copiedMismatch.email}. Sign in to System default again.`,
+        {
+          ...metadata,
+          failureKind: 'missing-credentials',
+          attemptedSources: []
+        }
+      )
+    }
+  }
   // An idle login's lapsed token stays rejected; re-sending it each pass draws an hour-long 429.
   const hold =
     options?.rejectedTokensByHome && options.authPreparation
@@ -85,6 +132,7 @@ async function readActiveClaudeRateLimits(
       : null
   const rejection = hold?.byHome.get(hold.home)
   if (
+    !options?.ignoreRejectedTokenHold &&
     hold &&
     rejection?.fingerprint === hold.fingerprint &&
     Date.now() - rejection.rejectedAt < REJECTED_TOKEN_RETRY_MS
@@ -93,24 +141,36 @@ async function readActiveClaudeRateLimits(
   }
   try {
     const authPreparation = options?.authPreparation
-    const usage = await fetchClaudeOAuthUsage(
-      credentials.token,
-      options?.signal,
-      // A WSL guest's proxy address may not resolve from the Windows host.
+    // A WSL guest's proxy address may not resolve from the Windows host.
+    const proxyAccount =
       authPreparation && authPreparation.runtime !== 'wsl'
         ? {
             configDir: authPreparation.configDir,
             networkProxySettings: options?.networkProxySettings
           }
         : undefined
-    )
-    return usage.status === 'ok'
-      ? {
-          ...usage,
-          ...(credentials.planType ? { planType: credentials.planType } : {}),
-          usageMetadata: { ...usage.usageMetadata, ...metadata }
-        }
-      : usage
+    const usage = await fetchClaudeOAuthUsage(credentials.token, options?.signal, proxyAccount)
+    if (usage.status !== 'ok') {
+      return usage
+    }
+    const claudeResetGrants =
+      options?.includeResetGrants !== false && authPreparation?.runtime !== 'wsl'
+        ? await fetchClaudeResetGrants(credentials.token, options?.signal, proxyAccount)
+        : null
+    if (options?.signal?.aborted) {
+      return abortedClaudeRateLimitResult()
+    }
+    return {
+      ...usage,
+      ...(credentials.planType ? { planType: credentials.planType } : {}),
+      ...(claudeResetGrants
+        ? {
+            claudeResetGrants,
+            rateLimitResetCredits: summarizeClaudeResetCredits(claudeResetGrants)
+          }
+        : {}),
+      usageMetadata: { ...usage.usageMetadata, ...metadata }
+    }
   } catch (error) {
     // Only a token past its stored expiry stays rejected; a valid token's 401 blip retries next pass.
     if (

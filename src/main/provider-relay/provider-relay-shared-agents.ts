@@ -55,13 +55,22 @@ export function sharedProviderRelayPartEnded(chatKey: string, info: ProviderRela
   return sharedAttachedHere.has(info.relayId) && agent?.holds?.(chatKey, info.relayId) === false
 }
 
-/** Attached by another client (not this app's own shared agent, and not this client's own daemon-verified shared attachment). */
-export function providerRelayAttachedByOther(info: ProviderRelayInfo): boolean {
-  return (
-    info.attached &&
-    !sharedAttachedHere.has(info.relayId) &&
-    !(providerRelayAgentShared(info.agent) && info.attachedByCaller === true)
-  )
+/**
+ * Attached by another client (or an active local dedicated attachment). A daemon-verified
+ * caller-owned attachment with no live local dedicated binding is a lingering self-attachment
+ * after a failed hand-back detach and remains reclaimable on the next retry.
+ */
+export function providerRelayAttachedByOther(
+  info: ProviderRelayInfo,
+  locallyBound = false
+): boolean {
+  if (!info.attached || sharedAttachedHere.has(info.relayId)) {
+    return false
+  }
+  if (info.attachedByCaller === true) {
+    return !providerRelayAgentShared(info.agent) && locallyBound
+  }
+  return true
 }
 
 /** A deleted chat no relay was listed for: every shared integration hears it. */

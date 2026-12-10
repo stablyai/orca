@@ -28,6 +28,7 @@ import { WslHostVisibleWorkByWindow } from './wsl-host-visible-work-windows'
 import type { WslHostAutomationWake } from '../../wsl/host-lifecycle/wsl-host-automation-wake'
 import { createWslHostAutomationWake } from './wsl-host-automation-wake-wiring'
 import { wslHostsAcceptNewWork } from '../../wsl/host-lifecycle/wsl-host-gate'
+import { wslMoveAutoMovesBridgeProjectsFor } from '../../wsl/host-lifecycle/wsl-move-auto-move-policy'
 import {
   pushWslHostCapabilityOnNewWorkChange,
   wslHostWindowPublishers
@@ -52,6 +53,7 @@ import {
 } from './wsl-host-desktop-settings-push'
 import { wslHostConnectOptions } from '../../wsl/host-lifecycle/wsl-host-connect-request'
 import { wireWslNodeRuntimePrefetch } from '../../wsl/execution/wsl-node-runtime-prefetch'
+import { isWslHostsSettingOn } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import { wslHostRuntimeAccess } from './wsl-host-runtime-access'
 import {
   registerWslHostLaunchHandlers,
@@ -80,7 +82,7 @@ async function createService(args: WslHostHandlerArgs): Promise<WslHostService |
   }
   let automationWake: WslHostAutomationWake | null = null
   const runGate = {
-    isEnabled: () => args.store.getSettings().experimentalWslHosts === true,
+    isEnabled: () => isWslHostsSettingOn(args.store.getSettings()),
     hasServerFiles: fake ? () => fake.serverFiles !== 'missing' : hasOrcadTemplate
   }
   const created = new WslHostService({
@@ -159,22 +161,20 @@ async function startService(args: WslHostHandlerArgs): Promise<WslHostService | 
     wireWslNodeRuntimePrefetch({ store: args.store, userDataPath: args.getUserDataPath() })
   }
   args.store.onSettingsChanged((updates, settings) => {
+    const ready = (): ReturnType<typeof created.getStatuses> =>
+      created.getStatuses().filter((status) => status.state === 'ready')
     if (changesWslHostAccounts(updates)) {
-      for (const status of created.getStatuses()) {
-        if (status.state === 'ready') {
-          pushHostAccounts(args.getUserDataPath, status.environmentId, status.distro)
-        }
+      for (const status of ready()) {
+        pushHostAccounts(args.getUserDataPath, status.environmentId, status.distro)
       }
     }
     if ('nativeChatAutoName' in updates || 'antigravityChatNaming' in updates) {
-      for (const status of created.getStatuses()) {
-        if (status.state === 'ready') {
-          pushHostChatAutoName(args.getUserDataPath, status.environmentId, args.store)
-        }
+      for (const status of ready()) {
+        pushHostChatAutoName(args.getUserDataPath, status.environmentId, args.store)
       }
     }
     if ('experimentalWslHosts' in updates) {
-      void created.enabledChanged(settings.experimentalWslHosts === true).catch((error) => {
+      void created.enabledChanged(isWslHostsSettingOn(settings)).catch((error) => {
         console.warn('[wsl-hosts] Could not apply the WSL hosts setting:', error)
       })
     }
@@ -265,12 +265,14 @@ export async function registerWslHostHandlers(args: WslHostHandlerArgs): Promise
         intent?: unknown
         pastLiveTerminals?: unknown
         withdrawPendingRemoval?: unknown
+        acceptReplacedDistro?: unknown
       }
     ) => wsl.connect(request.environmentId, wslHostConnectOptions(request))
   )
   const capability = (): WslHostCapability => ({
     serverFiles: wsl.hasServerFiles(),
-    acceptsNewWork: wslHostsAcceptNewWork()
+    acceptsNewWork: wslHostsAcceptNewWork(),
+    autoMovesBridgeProjects: wslMoveAutoMovesBridgeProjectsFor(args.store)
   })
   handle('wslHosts:getCapability', capability)
   void ready.then(() => pushWslHostCapabilityOnNewWorkChange(capability)).catch(() => {})
