@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { useComposedRefs } from 'radix-ui/internal'
 import * as TooltipPrimitive from 'radix-ui/tooltip'
 
 import { cva, type VariantProps } from 'class-variance-authority'
@@ -24,18 +25,45 @@ function TooltipProvider({
   )
 }
 
+type TooltipInstanceState = {
+  open: boolean
+  trigger: Element | null
+}
+
+const TooltipInstanceContext = React.createContext<React.RefObject<TooltipInstanceState> | null>(
+  null
+)
+
 function Tooltip({ ...props }: React.ComponentProps<typeof TooltipPrimitive.Root>) {
-  return <TooltipPrimitive.Root data-slot="tooltip" {...props} />
+  const instanceRef = React.useRef<TooltipInstanceState>({ open: false, trigger: null })
+  return (
+    <TooltipInstanceContext value={instanceRef}>
+      <TooltipPrimitive.Root data-slot="tooltip" {...props} />
+    </TooltipInstanceContext>
+  )
 }
 
 function TooltipTrigger({
+  ref,
   onFocus,
   onClick,
   onPointerDown,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
+  const instanceRef = React.use(TooltipInstanceContext)
+  const trackTrigger = React.useCallback(
+    (node: HTMLButtonElement | null) => {
+      if (instanceRef) {
+        instanceRef.current.trigger = node
+      }
+    },
+    [instanceRef]
+  )
+  const composedRef = useComposedRefs(ref, trackTrigger)
+
   return (
     <TooltipPrimitive.Trigger
+      ref={composedRef}
       data-slot="tooltip-trigger"
       onFocus={(event) => {
         onFocus?.(event)
@@ -56,7 +84,7 @@ function TooltipTrigger({
         onPointerDown?.(event)
         if (
           event.currentTarget.getAttribute('aria-disabled') === 'true' &&
-          event.currentTarget.dataset.state !== 'closed'
+          Boolean(instanceRef?.current.open)
         ) {
           event.preventDefault()
         }
@@ -108,6 +136,7 @@ const tooltipArrowVariants = cva('size-2.5 rotate-45', {
 })
 
 function TooltipContent({
+  ref,
   className,
   sideOffset = 0,
   showArrow = true,
@@ -124,21 +153,34 @@ function TooltipContent({
     portalContainer?: HTMLElement | null
   }) {
   const container = usePortalContainer(portalContainer)
+  const instanceRef = React.use(TooltipInstanceContext)
+  const trackContent = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      if (instanceRef) {
+        instanceRef.current.open = node !== null
+      }
+    },
+    [instanceRef]
+  )
+  const composedRef = useComposedRefs(ref, trackContent)
+
   return (
     <PortalContainerContext value={container}>
       <TooltipPrimitive.Portal container={container ?? undefined}>
         <TooltipPrimitive.Content
+          ref={composedRef}
           data-slot="tooltip-content"
           sideOffset={sideOffset}
           onPointerDownOutside={(event) => {
             onPointerDownOutside?.(event)
-            // Why: pressing an open aria-disabled trigger counts as pointerdown outside content.
+            // Why: pressing this tooltip's open aria-disabled trigger counts as pointerdown outside content.
+            const trigger = instanceRef?.current.trigger
             const target = event.detail?.originalEvent?.target ?? event.target
             if (
-              target instanceof Element &&
-              target.closest(
-                '[data-slot="tooltip-trigger"][aria-disabled="true"][data-state]:not([data-state="closed"])'
-              )
+              trigger &&
+              target instanceof Node &&
+              trigger.contains(target) &&
+              trigger.getAttribute('aria-disabled') === 'true'
             ) {
               event.preventDefault()
             }

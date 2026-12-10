@@ -158,4 +158,71 @@ describe('TooltipTrigger aria-disabled click behavior', () => {
     expect(openClick.defaultPrevented).toBe(false)
     expect(trigger.dataset.state).toBe('closed')
   })
+
+  it('tracks open state per tooltip instance even when a child overwrites data-state', () => {
+    vi.useFakeTimers()
+
+    render(
+      <TooltipProvider delayDuration={600}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button type="button" aria-disabled="true">
+              Disabled trigger A
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>Reason A</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button type="button" aria-disabled="true" data-state="unchecked">
+              Disabled radio B
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>Reason B</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+    )
+
+    const triggerA = screen.getByRole('button', { name: 'Disabled trigger A' })
+    const triggerB = screen.getByRole('button', { name: 'Disabled radio B' })
+
+    // (b) Pressing closed trigger B with data-state="unchecked" must not preventDefault pointerdown.
+    const closedBPointerDown = new PointerEvent('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+      pointerType: 'mouse'
+    })
+    fireEvent(triggerB, closedBPointerDown)
+    expect(closedBPointerDown.defaultPrevented).toBe(false)
+
+    // Open trigger A's tooltip and flush DismissableLayer's setTimeout(..., 0).
+    fireEvent.pointerMove(triggerA, { pointerType: 'mouse' })
+    act(() => {
+      vi.advanceTimersByTime(600)
+    })
+    expect(triggerA.dataset.state).not.toBe('closed')
+    act(() => {
+      vi.advanceTimersByTime(0)
+    })
+
+    // (c) Pressing trigger A while open still keeps trigger A's tooltip open.
+    const openAPointerDown = new PointerEvent('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+      pointerType: 'mouse'
+    })
+    fireEvent(triggerA, openAPointerDown)
+    expect(openAPointerDown.defaultPrevented).toBe(true)
+    expect(triggerA.dataset.state).not.toBe('closed')
+
+    // (a) Pressing closed trigger B (with data-state="unchecked") must dismiss trigger A's tooltip.
+    const outsideBPointerDown = new PointerEvent('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+      pointerType: 'mouse'
+    })
+    fireEvent(triggerB, outsideBPointerDown)
+    expect(outsideBPointerDown.defaultPrevented).toBe(false)
+    expect(triggerA.dataset.state).toBe('closed')
+  })
 })
