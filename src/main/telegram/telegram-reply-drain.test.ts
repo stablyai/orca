@@ -273,6 +273,43 @@ describe('Telegram reply drain', () => {
     expect(h.posts().map((p) => p.text)).toEqual(['First answer', 'Second answer'])
   })
 
+  it('posts a reply whose wake lands at any point after a drain’s last read', async () => {
+    const h = await harness()
+    for (let hops = 0; hops < 12; hops += 1) {
+      const m = memoryJournal([])
+      let wake: Promise<void> | null = null
+      const journal: ConnectorReplyJournal = {
+        ...m.journal,
+        readOwed: async (...args) => {
+          const page = await m.journal.readOwed(...args)
+          if (!wake) {
+            // The reply fills just after this (empty) read; its wake comes `hops` steps later.
+            m.rows.push(row(`d-${hops}`, `a-${hops}`, `Late answer ${hops}`))
+            let later = Promise.resolve()
+            for (let i = 0; i < hops; i += 1) {
+              later = later.then(() => undefined)
+            }
+            wake = later.then(() => bridge.drainReplies(BOT_ID))
+          }
+          return page
+        }
+      }
+      const bridge = new TelegramBridge({
+        seam: () => null,
+        host: () => ({}),
+        stateStore: h.stateStore,
+        getClient: () => h.client,
+        listConnectedBotIds: () => [BOT_ID],
+        getBotForTelegramId: () => bot,
+        replyJournal: () => journal,
+        now: () => NOW
+      })
+      await bridge.drainReplies(BOT_ID)
+      await wake
+      expect(m.sentIds).toEqual([`d-${hops}`])
+    }
+  })
+
   it('takes the buttons off a Telegram prompt that was answered in Orca', async () => {
     const h = await harness()
     let emit!: (e: ConversationEvent | ConversationSnapshot) => void

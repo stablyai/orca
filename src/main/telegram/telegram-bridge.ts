@@ -209,15 +209,18 @@ export class TelegramBridge {
       return running
     }
     const run = (async () => {
-      do {
+      try {
+        do {
+          this.drainAgain.delete(id)
+          await this.drainOnce(id)
+          // A pending retry timer is this bot's retry-after deadline; it drains when it fires.
+        } while (this.drainAgain.has(id) && !this.retryTimers.has(id))
+      } finally {
+        // In the same step as the last check, so a wake after it starts a run of its own.
+        this.draining.delete(id)
         this.drainAgain.delete(id)
-        await this.drainOnce(id)
-        // A pending retry timer is this bot's retry-after deadline; it drains when it fires.
-      } while (this.drainAgain.has(id) && !this.retryTimers.has(id))
-    })().finally(() => {
-      this.draining.delete(id)
-      this.drainAgain.delete(id)
-    })
+      }
+    })()
     this.draining.set(id, run)
     return run
   }
