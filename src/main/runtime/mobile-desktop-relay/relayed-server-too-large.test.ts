@@ -31,6 +31,10 @@ function relayedServer(first: Answer) {
   let answer = first
   let runtimeId = 'rt-1'
   let capabilities: string[] = [WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY]
+  let upgradeMidRead = false
+  const upgrade = () => {
+    capabilities = [...capabilities, 'runtime.newer.v1']
+  }
   const listing = (): MobileDesktopRelayListing => ({
     environments: [{ id: 'env-1', name: 'Build box', pairingRevision: 1, runtimeId }],
     statusByEnvironmentId: new Map([
@@ -51,6 +55,10 @@ function relayedServer(first: Answer) {
     sshConnectionStates: new Map()
   })
   const call = vi.fn(async () => {
+    if (upgradeMidRead) {
+      upgradeMidRead = false
+      upgrade()
+    }
     if (answer === 'invalid-frame' || answer === 'malformed-frame') {
       // What the desktop's reader rejects every call on the link with: a reply past its JSON structure
       // limit, or any unrelated bad frame.
@@ -101,8 +109,9 @@ function relayedServer(first: Answer) {
     restart: () => {
       runtimeId = 'rt-2'
     },
-    upgrade: () => {
-      capabilities = [...capabilities, 'runtime.newer.v1']
+    upgrade,
+    upgradeDuringNextRead: () => {
+      upgradeMidRead = true
     }
   }
 }
@@ -169,6 +178,16 @@ describe('a relayed server too large for one reply', () => {
     expect(server.call).toHaveBeenCalledTimes(1)
     server[change]()
     expect(await server.noticeRead()).toEqual({ worktrees: null, tooLarge: true })
+    expect(server.call).toHaveBeenCalledTimes(2)
+    await server.noticeRead()
+    expect(server.call).toHaveBeenCalledTimes(2)
+  })
+
+  it('reads again when the server changed epoch while its too-large read was out', async () => {
+    const server = relayedServer('too-large')
+    server.upgradeDuringNextRead()
+    await server.noticeRead()
+    await server.noticeRead()
     expect(server.call).toHaveBeenCalledTimes(2)
     await server.noticeRead()
     expect(server.call).toHaveBeenCalledTimes(2)

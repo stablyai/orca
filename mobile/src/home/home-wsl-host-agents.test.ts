@@ -77,6 +77,18 @@ describe('Home WSL host agents', () => {
     expect(picks).toEqual([{ desktopHostId: 'desk-a', host: wsl }])
   })
 
+  it('reads a WSL host through its own desktop when a desktop earlier in Home pairs it as a server', () => {
+    const asServer: MobileRelayHost = { ...wsl, hostId: 'runtime:ubuntu-box', wsl: undefined }
+    const picks = pickHomeWslHosts(['desk-a', 'desk-b'], { 'desk-a': [asServer], 'desk-b': [wsl] })
+    expect(picks).toEqual([{ desktopHostId: 'desk-b', host: wsl }])
+    const info = withWslHostAgents({ 'desk-a': desktop([]), 'desk-b': desktop([]) }, picks, [
+      [row('runtime:wsl', 'theirs')]
+    ])
+    // Only its own desktop counts its workspaces.
+    expect(info['desk-b']?.totalWorktrees).toBe(2)
+    expect(info['desk-a']?.totalWorktrees).toBe(1)
+  })
+
   it('lists a WSL host’s agent beside the desktop’s own same-pane agent, labelled, with no read or clear', () => {
     const own = withWslHostAgents({ desk: desktop([]) }, [], [])
     const info = withWslHostAgents(

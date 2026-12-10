@@ -1,5 +1,6 @@
 // What a paired server pays when desktops relay its rows to phones on Home: server worktree.ps calls per
-// desktop per notice across reader kinds, and delta bases lost from the shared snapshot LRU.
+// desktop per notice across reader kinds, and delta bases lost from the shared snapshot LRU. Guards the
+// relayed server rows on Home (#63211).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // A running server answers this from its published host descriptor, in memory; so does the stub.
@@ -148,6 +149,12 @@ describe('relayed server reads per notice', () => {
 })
 
 describe('shared snapshot LRU in the realistic mix', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
   it.each([1, 2, 3])('loses no delta base with %i relaying desktops', async (desktops) => {
     const host = server(1_000)
     // Relaying desktops read on every notice; two directly paired phones, one per notice and one

@@ -33,19 +33,25 @@ export type HomeWslHostRows = readonly Worktree[] | typeof HOME_ROWS_TOO_LARGE
 /** One WSL host Home reads, and the one desktop it reads it through. */
 export type HomeWslHostPick = { desktopHostId: string; host: MobileRelayHost }
 
-/** Each WSL host once, through the first live desktop in Home's order that lists it. */
+/**
+ * Each relayed host once, through the first live desktop in Home's order that lists it; a WSL host
+ * through its own desktop, even when another desktop pairs it, since only that desktop counts it.
+ */
 export function pickHomeWslHosts(
   hostIds: readonly string[],
   reads: Readonly<Record<string, readonly MobileRelayHost[] | undefined>>
 ): HomeWslHostPick[] {
-  const picked = new Set<string>()
+  const pickedAt = new Map<string, number>()
   const picks: HomeWslHostPick[] = []
   for (const desktopHostId of hostIds) {
     for (const host of reads[desktopHostId] ?? []) {
       const identity = host.installationId ?? `${desktopHostId}\n${host.hostId}`
-      if (!picked.has(identity)) {
-        picked.add(identity)
+      const at = pickedAt.get(identity)
+      if (at === undefined) {
+        pickedAt.set(identity, picks.length)
         picks.push({ desktopHostId, host })
+      } else if (host.wsl !== undefined && picks[at]?.host.wsl === undefined) {
+        picks[at] = { desktopHostId, host }
       }
     }
   }
