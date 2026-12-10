@@ -157,7 +157,8 @@ export function interruptTurnForPick(
         logger.warn('the agent refused to interrupt its turn for a picked card', {
           scope: 'queued-send',
           sessionId,
-          refusal: outcome.refusal
+          // Flags only: a provider's own words can carry secrets.
+          turnMayOpen: outcome.refusal?.turnMayOpen === true
         })
       }
     },
