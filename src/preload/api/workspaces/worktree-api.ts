@@ -16,6 +16,7 @@ import type {
   LegacyDetectedWorktreeRequest,
   ListDetectedWorktreesArgs,
   ListKnownWorktreesForExecutionHostArgs,
+  ListKnownWorktreesForExecutionHostsArgs,
   ProviderRequestId
 } from '../../../shared/worktree/catalog/detected-worktree-provider-contract'
 import type { NestedWorktreeRemovalApproval } from '../../../shared/worktree/removal/nested-removal'
@@ -82,6 +83,9 @@ export type WorktreeApi = {
   listKnownForExecutionHost?: (
     args: ListKnownWorktreesForExecutionHostArgs
   ) => Promise<HostQualifiedKnownWorktreeResult>
+  listKnownForExecutionHosts?: (
+    args: ListKnownWorktreesForExecutionHostsArgs
+  ) => Promise<HostQualifiedKnownWorktreeResult[]>
   /** Retire metadata only after an authoritative scan proves the workspace is gone. */
   forgetRemovedForExecutionHost?: (
     args: ForgetRemovedWorktreesForExecutionHostArgs

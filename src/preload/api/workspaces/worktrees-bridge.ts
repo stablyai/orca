@@ -23,6 +23,9 @@ export const worktreesApi = {
   listKnownForExecutionHost: (args) =>
     ipcRenderer.invoke('worktrees:listKnownForExecutionHost', args),
 
+  listKnownForExecutionHosts: (args) =>
+    ipcRenderer.invoke('worktrees:listKnownForExecutionHosts', args),
+
   listKnownLocal: (args) => ipcRenderer.invoke('worktrees:listKnownLocal', args),
 
   forgetRemovedForExecutionHost: (args) =>
