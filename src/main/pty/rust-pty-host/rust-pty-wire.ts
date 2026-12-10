@@ -79,8 +79,7 @@ function encodeFrame(kind: number, payload: Buffer): Buffer {
 }
 
 export function encodeJsonCommandFrame(command: Record<string, unknown>): Buffer {
-  const payload = Buffer.from(JSON.stringify(command), 'utf8')
-  return encodeFrame(KIND_CMD_JSON, payload)
+  return encodeFrame(KIND_CMD_JSON, Buffer.from(JSON.stringify(command), 'utf8'))
 }
 
 export function encodeWriteCommandFrame(ptyId: number, data: string | Buffer): Buffer {
@@ -289,7 +288,8 @@ export class RustPtyFrameDecoder {
       this.bufferedBytes = remaining.length
 
       if (kind === KIND_EVT_JSON) {
-        frames.push({ kind: 'json', value: JSON.parse(payload.toString('utf8')) as unknown })
+        const value: unknown = JSON.parse(payload.toString('utf8'))
+        frames.push({ kind: 'json', value })
       } else if (kind === KIND_EVT_DATA && payload.length >= 8) {
         // Copy out so the slice does not retain a larger consolidated transport buffer.
         frames.push({
@@ -316,7 +316,6 @@ export class RustPtyFrameDecoder {
     }
     return len >>> 0
   }
-
   private consolidate(): Buffer {
     if (this.chunks.length === 1) {
       return this.chunks[0]

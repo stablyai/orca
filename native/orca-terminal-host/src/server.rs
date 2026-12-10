@@ -571,8 +571,8 @@ impl OutboundHub {
             );
             return;
         };
-        let (snapshot, truncated) = {
-            let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
+        let (snapshot, truncated, data_frames_to_clear) = {
+            let guard = state.lock().unwrap_or_else(|e| e.into_inner());
             if !guard
                 .active
                 .as_ref()
@@ -584,24 +584,53 @@ impl OutboundHub {
                 Some(buf) => (buf.snapshot(), buf.truncated),
                 None => (Vec::new(), false),
             };
-            if let Some(pending_buf) = guard.pending.get_mut(&pty_id) {
-                pending_buf
-                    .frames
-                    .retain(|f| matches!(f, BufferedFrame::Event(_)));
-                pending_buf.data_bytes = 0;
-                pending_buf.dropped_bytes = 0;
-                if pending_buf.frames.is_empty() {
-                    guard.pending.remove(&pty_id);
-                }
-            }
-            (bytes, truncated)
+            let data_frames_to_clear = guard
+                .pending
+                .get(&pty_id)
+                .map(|b| {
+                    b.frames
+                        .iter()
+                        .filter(|f| matches!(f, BufferedFrame::Data { .. }))
+                        .count()
+                })
+                .unwrap_or(0);
+            (bytes, truncated, data_frames_to_clear)
         };
         let payload = serde_json::json!({
             "ptyId": pty_id,
             "dataBase64": encode_base64(&snapshot),
             "truncated": truncated,
         });
-        self.send_reply(target_epoch, id, Ok(payload));
+        let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(ctrl) = guard.active.as_mut() else {
+            return;
+        };
+        if ctrl.epoch != target_epoch {
+            return;
+        }
+        if write_reply_to(&mut ctrl.writer, id, Ok(payload)).is_err() {
+            if let Some(old_ctrl) = guard.active.take() {
+                (old_ctrl.cancel)();
+            }
+            return;
+        }
+        if data_frames_to_clear > 0 {
+            if let Some(pending_buf) = guard.pending.get_mut(&pty_id) {
+                let mut to_drop = data_frames_to_clear;
+                pending_buf.frames.retain(|f| match f {
+                    BufferedFrame::Data { bytes, .. } if to_drop > 0 => {
+                        to_drop -= 1;
+                        pending_buf.data_bytes = pending_buf.data_bytes.saturating_sub(bytes.len());
+                        false
+                    }
+                    _ => true,
+                });
+                pending_buf.dropped_bytes = 0;
+                if pending_buf.frames.is_empty() {
+                    guard.pending.remove(&pty_id);
+                }
+            }
+        }
     }
 
     pub fn clear_pending_for_pty(&self, pty_id: u32) {
@@ -749,7 +778,7 @@ impl OutboundHub {
             if guard.shutting_down {
                 return true;
             }
-            if guard.active.is_some() || !sessions_empty || !in_flight_empty {
+            if guard.active.is_some() {
                 guard.last_idle_since = None;
                 return false;
             }
@@ -764,9 +793,10 @@ impl OutboundHub {
                 keep
             });
             for pty_id in expired_exits {
+                guard.pending.remove(&pty_id);
                 guard.replay_buffers.remove(&pty_id);
             }
-            if !guard.exited_unacked.is_empty() {
+            if !sessions_empty || !in_flight_empty || !guard.exited_unacked.is_empty() {
                 guard.last_idle_since = None;
                 return false;
             }

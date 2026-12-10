@@ -730,27 +730,37 @@ impl Drop for ListenClient {
 }
 
 #[cfg(unix)]
+struct ListenHostGuard {
+    child: Child,
+    dir: std::path::PathBuf,
+}
+
+#[cfg(unix)]
+impl Drop for ListenHostGuard {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+#[cfg(unix)]
 #[test]
 fn listen_preserves_meta_512k_replay_ring_and_pending_exit_across_controller_drop() {
     const REPLAY_CAP: usize = 512 * 1024;
 
-    let tmp_dir = std::env::temp_dir().join(format!(
-        "orca-host-replay-test-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
+    // Keep socket path short so macOS sun_path (104 bytes) never overflows under long TMPDIR.
+    let tmp_dir = std::path::PathBuf::from(format!("/tmp/oh-r-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp_dir);
     std::fs::create_dir_all(&tmp_dir).expect("create temp dir");
-    let socket_path = tmp_dir.join("host.sock");
-    let token_path = tmp_dir.join("host.token");
-    let exit_trigger = tmp_dir.join("exit.go");
+    let socket_path = tmp_dir.join("h.sock");
+    let token_path = tmp_dir.join("h.tok");
+    let exit_trigger = tmp_dir.join("ex.go");
     let token = "0123456789abcdef0123456789abcdef";
     std::fs::write(&token_path, format!("{token}\n")).expect("write token");
 
     let bin = env!("CARGO_BIN_EXE_orca-terminal-host");
-    let mut host = Command::new(bin)
+    let child = Command::new(bin)
         .args([
             "--listen",
             socket_path.to_str().unwrap(),
@@ -764,6 +774,10 @@ fn listen_preserves_meta_512k_replay_ring_and_pending_exit_across_controller_dro
         .stderr(Stdio::inherit())
         .spawn()
         .expect("spawn --listen host");
+    let mut host = ListenHostGuard {
+        child,
+        dir: tmp_dir,
+    };
 
     let wait_deadline = Instant::now() + Duration::from_secs(5);
     while !socket_path.exists() {
@@ -928,6 +942,5 @@ fn listen_preserves_meta_512k_replay_ring_and_pending_exit_across_controller_dro
 
     let shut = ctrl2.call(json!({ "op": "shutdown" }));
     assert_eq!(shut["ok"], true);
-    let _ = host.wait();
-    let _ = std::fs::remove_dir_all(&tmp_dir);
+    let _ = host.child.wait();
 }
