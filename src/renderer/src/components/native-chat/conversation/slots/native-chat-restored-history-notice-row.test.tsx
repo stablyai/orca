@@ -61,20 +61,20 @@ function shownRow(text: string): string {
       }
     ]
   }
-  const { result: slots } = renderHook(() =>
-    useNativeChatTranscriptSlots({
-      messages: [message],
-      turnKeys: [undefined],
-      liveTurnKey: undefined,
-      receipts: new Map(),
-      turnStatuses: { active: null, completedByTurn: {} },
-      turnDiffs: new Map(),
-      expandedTurnKeys: new Set(),
-      isWorking: false,
-      lifecycleWorking: false,
-      line: { tailRow: null, thinking: false }
-    })
-  )
+  // One input for every render, as a mounted transcript passes it.
+  const input = {
+    transcriptKey: 'restored-history-notice',
+    messages: [message],
+    turnKeys: [undefined],
+    liveTurnKey: undefined,
+    receipts: new Map(),
+    turnStatuses: { active: null, completedByTurn: {} },
+    turnDiffs: new Map(),
+    isWorking: false,
+    lifecycleWorking: false,
+    line: { tailRow: null, thinking: false } as const
+  }
+  const { result: slots } = renderHook(() => useNativeChatTranscriptSlots(input))
   const { result: context } = renderHook(() =>
     useNativeChatTranscriptRowContext({
       session: { agent: 'antigravity', sessionId: 'session-1' },

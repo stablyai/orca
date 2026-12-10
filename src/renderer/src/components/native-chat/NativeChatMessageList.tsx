@@ -29,7 +29,6 @@ import { useNativeChatTranscriptSlots } from './conversation/slots/use-native-ch
 import { useNativeChatTranscriptWindow } from './viewport/virtualization/use-native-chat-transcript-window'
 import { useNativeChatHistoryRetention } from './viewport/history/use-native-chat-history-retention'
 import { useNativeChatSubagentScope } from './subagents/use-native-chat-subagent-scope'
-import { useNativeChatExpandedTurns } from './messages/disclosure/use-native-chat-expanded-turns'
 import type { NativeChatTranscriptSlot } from './conversation/slots/native-chat-transcript-slots'
 import {
   useNativeChatSideChatForkOffer,
@@ -87,7 +86,6 @@ export function NativeChatMessageList({
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const contentRef = useRef<HTMLDivElement | null>(null)
   const transcriptKey = `${session.agent}:${session.sessionId ?? ''}:${subagentView?.agentId ?? ''}:${session.conversationKey ?? ''}`
-  const [expandedTurnIds, toggleExpandedTurn] = useNativeChatExpandedTurns(transcriptKey)
 
   const { hasMore, loadingEarlier: paging, loadEarlier } = session
   const historyRetention = useNativeChatHistoryRetention({
@@ -155,7 +153,9 @@ export function NativeChatMessageList({
     liveLine,
     forkPoint,
     botChat,
-    unfoldedForFind
+    unfoldedForFind,
+    expandedTurnIds,
+    toggleExpandedTurn
   } = useNativeChatTranscriptSlots({
     timedRows,
     typography,
@@ -169,7 +169,9 @@ export function NativeChatMessageList({
     turnStatuses,
     turnDiffs,
     openedPullRequests: openedPullRequests.byTurn,
-    expandedTurnKeys: expandedTurnIds,
+    transcriptKey,
+    // Read only here: a turn an older page would fold while its work is on screen stays open.
+    paging: { generation: session.olderHistoryGeneration, pages: session.olderPages ?? 0 },
     isWorking: working,
     lifecycleWorking: subagentId === null && session.transcriptLifecycle?.state === 'working',
     subagentHeads: scope.heads,

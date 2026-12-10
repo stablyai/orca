@@ -56,14 +56,19 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     transportEnabled = true
   } = args
   const held = useSharedBotHeldMessages(target, sessionId)
+  const transport = useStructuredAgentSessionTransport({
+    sessionId,
+    target,
+    isVisible: args.isVisible,
+    enabled: transportEnabled,
+    readable: held.readable,
+    agentName: structuredAgentLabel(agent)
+  })
   const {
     state,
     stateRef,
     readCurrent,
-    loadingOlder,
-    olderHistoryGeneration,
     initialHistoryAutoLoad,
-    loadOlder,
     retainHistory,
     trimHistory,
     mutate,
@@ -72,14 +77,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     capturePresentation,
     providerVisible,
     readVisible
-  } = useStructuredAgentSessionTransport({
-    sessionId,
-    target,
-    isVisible: args.isVisible,
-    enabled: transportEnabled,
-    readable: held.readable,
-    agentName: structuredAgentLabel(agent)
-  })
+  } = transport
   const commandMenu = useStructuredAgentSessionCommandMenu(target, sessionId, readVisible)
   // Kept with the tab: a command still in flight from a released view refuses a second one here.
   // Kept with the chat tab for this conversation and deleted when it settles, so replacements never pile up.
@@ -185,9 +183,10 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
       isWorking,
       held: held.messages,
       hasOlder: transportEnabled && state.hasOlder,
-      loadingOlder: transportEnabled && loadingOlder,
-      olderHistoryGeneration,
-      loadOlder
+      loadingOlder: transportEnabled && transport.loadingOlder,
+      olderPages: transport.olderPages,
+      olderHistoryGeneration: transport.olderHistoryGeneration,
+      loadOlder: transport.loadOlder
     }
   })
   const send = (...input: Parameters<typeof sends.send>) =>

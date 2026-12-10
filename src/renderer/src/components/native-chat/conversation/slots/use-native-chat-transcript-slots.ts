@@ -22,13 +22,10 @@ import {
   NativeChatBotAnswerContext,
   useNativeChatInBotChat
 } from '../../messages/rows/native-chat-bot-answer-context'
-import { useNativeChatAntigravityAuth } from '../../antigravity-auth/native-chat-antigravity-auth'
-import { antigravityNoticeOffersAuthRecovery } from '../../antigravity-auth/NativeChatAntigravityAuthRecovery'
 import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
-import { nativeChatUsageLimitNoticeDraws } from './native-chat-usage-limit-notice-row'
-import { useNativeChatOrcaStopView } from '../../messages/notices/native-chat-orca-stop-context'
-import { nativeChatTranscriptUsageLimitTurnItemId } from '../../usage/native-chat-usage-limit-dock-state'
-import { useUsageLimitContinueClock } from '../../usage/use-usage-limit-continue-clock'
+import { useNativeChatExpandedTurns } from '../../messages/disclosure/use-native-chat-expanded-turns'
+import { useNativeChatHeadTrack, useNativeChatHeldOpenBuild } from './use-native-chat-head-track'
+import { useNativeChatUsageLimitNoticeDraws } from './use-native-chat-usage-limit-notice-draws'
 import {
   NO_LEAVING_TURNS,
   useNativeChatQuietTurnLeave
@@ -36,15 +33,24 @@ import {
 
 /** Choose slots/activity together so reasoning shown by the activity line never also gets a transcript row. */
 
-const ALWAYS_DRAW_USAGE_LIMIT = (): boolean => true
-
 const NO_ROWS: readonly NativeChatMessage[] = []
 export function useNativeChatTranscriptSlots({
   line,
   structureMessages,
   agentName,
+  transcriptKey,
+  paging,
   ...input
-}: Omit<NativeChatTranscriptSlotsInput, 'liveReasoningId' | 'workers' | 'usageLimitNoticeDraws'> & {
+}: Omit<
+  NativeChatTranscriptSlotsInput,
+  'liveReasoningId' | 'workers' | 'usageLimitNoticeDraws' | 'expandedTurnKeys'
+> & {
+  /** Whose transcript this is: keys the reader's expanded turns, which also receive turns an
+   *  older page would have folded while the reader was looking at their work. */
+  transcriptKey: string
+  /** The older-history generation (changing it, or the transcript, starts over), and how many
+   *  older-history pages (including the mount prefetch) added rows. */
+  paging?: { generation: number; pages: number }
   /** `messages` as of their last change other than a streaming reply's text, row for row. */
   structureMessages?: readonly NativeChatMessage[]
   agentName?: string
@@ -64,77 +70,15 @@ export function useNativeChatTranscriptSlots({
   liveLine: NativeChatLiveLine | null
   botChat: boolean
   unfoldedForFind: boolean
+  /** The reader's own expanded turns, and their toggle. */
+  expandedTurnIds: ReadonlySet<string>
+  toggleExpandedTurn: (turnKey: string) => void
 } {
+  const [expandedTurnKeys, toggleExpandedTurn, setExpandedTurnKeys] =
+    useNativeChatExpandedTurns(transcriptKey)
   const visualOwner = useContext(NativeChatVisualOwnerContext)
   const inSubagentSheet = useContext(NativeChatInSubagentSheet)
-  const antigravityAuth = useNativeChatAntigravityAuth()
-  const authDetection = antigravityAuth?.detection ?? null
-  const authKeyAndAdc = antigravityAuth?.keyAndAdc ?? false
-  const orcaStopView = useNativeChatOrcaStopView()
-  const transcriptUsageLimitTurn = nativeChatTranscriptUsageLimitTurnItemId(orcaStopView)
-  const hasStopView =
-    orcaStopView.usageLimitCut !== undefined || orcaStopView.currentTurnItemId !== undefined
-  const usageLimitCutTurnId = orcaStopView.usageLimitCut?.turnItemId
-  const {
-    usageLimitTurnItemId,
-    currentTurnItemId,
-    usageLimitContinueAt,
-    usageLimitLimitedAccount
-  } = orcaStopView
-  const usageLimitContinueClockAt =
-    usageLimitLimitedAccount === undefined &&
-    usageLimitContinueAt !== undefined &&
-    Number.isFinite(usageLimitContinueAt)
-      ? usageLimitContinueAt
-      : undefined
-  const usageLimitContinueReady = useUsageLimitContinueClock(usageLimitContinueClockAt)
-  // Subagent sheets have no dock card of their own, so keep their usage-limit rows visible.
-  const usageLimitNoticeDraws = useMemo<((message: NativeChatMessage) => boolean) | undefined>(
-    () =>
-      inSubagentSheet
-        ? ALWAYS_DRAW_USAGE_LIMIT
-        : nativeChatUsageLimitNoticeDraws(
-            transcriptUsageLimitTurn,
-            authDetection
-              ? (block) =>
-                  antigravityNoticeOffersAuthRecovery(
-                    { detection: authDetection, keyAndAdc: authKeyAndAdc },
-                    agentName,
-                    block,
-                    hasStopView
-                      ? {
-                          usageLimitCut:
-                            usageLimitCutTurnId !== undefined
-                              ? { turnItemId: usageLimitCutTurnId }
-                              : null,
-                          usageLimitTurnItemId,
-                          currentTurnItemId,
-                          usageLimitContinueAt,
-                          usageLimitLimitedAccount
-                        }
-                      : undefined,
-                    usageLimitContinueReady && usageLimitContinueClockAt !== undefined
-                      ? usageLimitContinueClockAt
-                      : undefined
-                  )
-              : undefined
-          ),
-    [
-      inSubagentSheet,
-      transcriptUsageLimitTurn,
-      authDetection,
-      authKeyAndAdc,
-      agentName,
-      hasStopView,
-      usageLimitCutTurnId,
-      usageLimitTurnItemId,
-      currentTurnItemId,
-      usageLimitContinueAt,
-      usageLimitLimitedAccount,
-      usageLimitContinueReady,
-      usageLimitContinueClockAt
-    ]
-  )
+  const usageLimitNoticeDraws = useNativeChatUsageLimitNoticeDraws(agentName, inSubagentSheet)
   const workers = useNativeChatWorkers()
   const botChat = useNativeChatInBotChat()
   const botAnswers = useContext(NativeChatBotAnswerContext) || botChat
@@ -153,7 +97,6 @@ export function useNativeChatTranscriptSlots({
     turnStatuses,
     turnDiffs,
     openedPullRequests,
-    expandedTurnKeys,
     isWorking,
     lifecycleWorking,
     subagentHeads,
@@ -225,6 +168,15 @@ export function useNativeChatTranscriptSlots({
   const [leavingTurnKeys, setLeavingTurnKeys] = useState(NO_LEAVING_TURNS)
   // Built from the saved rows, so a live window that only grows a reply rebuilds no structure.
   const saved = structureRows
+  const track = useNativeChatHeadTrack(
+    {
+      transcript: paging === undefined ? undefined : transcriptKey,
+      generation: paging?.generation,
+      pages: paging?.pages ?? 0
+    },
+    expandedTurnKeys
+  )
+  const { drawnExpandedTurnKeys } = track
   const buildInput = useMemo(
     () => ({
       imageSources,
@@ -236,7 +188,7 @@ export function useNativeChatTranscriptSlots({
       turnStatuses,
       turnDiffs,
       openedPullRequests,
-      expandedTurnKeys,
+      expandedTurnKeys: drawnExpandedTurnKeys,
       isWorking,
       lifecycleWorking,
       subagentHeads,
@@ -262,7 +214,7 @@ export function useNativeChatTranscriptSlots({
       leavingTurnKeys,
       usageLimitNoticeDraws,
       workers,
-      expandedTurnKeys,
+      drawnExpandedTurnKeys,
       imageSources,
       forkOffer,
       isWorking,
@@ -280,10 +232,20 @@ export function useNativeChatTranscriptSlots({
     ]
   )
   const [streamedTranscript] = useState(createNativeChatStreamedTranscript)
-  const { slots, forkPoint, quietTurnKeys } = useMemo(
+  const built = useMemo(
     () => streamedTranscript(buildInput, saved, messages),
     [streamedTranscript, buildInput, saved, messages]
   )
+  const { slots, forkPoint, quietTurnKeys } = useNativeChatHeldOpenBuild(track, {
+    built,
+    rebuild: (expanded) =>
+      streamedTranscript({ ...buildInput, expandedTurnKeys: expanded }, saved, messages),
+    messages,
+    saved,
+    turnKeys,
+    expandedTurnKeys,
+    setExpandedTurnKeys
+  })
   useNativeChatQuietTurnLeave({
     quietTurnKeys,
     liveTurnKey,
@@ -296,6 +258,8 @@ export function useNativeChatTranscriptSlots({
     forkPoint,
     liveLine,
     botChat,
-    unfoldedForFind
+    unfoldedForFind,
+    expandedTurnIds: expandedTurnKeys,
+    toggleExpandedTurn
   }
 }
