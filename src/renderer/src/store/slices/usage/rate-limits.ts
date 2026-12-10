@@ -35,6 +35,11 @@ export type RateLimitSlice = {
   setRateLimitsFromPush: (state: RateLimitState) => void
 }
 
+// A failed refresh must not leave an earlier spend on screen as today's.
+function withoutApiSpend(limits: ProviderRateLimits | null): ProviderRateLimits | null {
+  return limits && { ...limits, apiSpend: null }
+}
+
 export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice> = (set, get) => ({
   rateLimits: createEmptyRateLimitState(),
 
@@ -180,6 +185,7 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
       set({ rateLimits: state })
     } catch (error) {
       console.error('Failed to refresh Claude usage for runtime:', error)
+      set({ rateLimits: { ...get().rateLimits, claude: withoutApiSpend(get().rateLimits.claude) } })
     }
   },
 
@@ -210,6 +216,7 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
       set({ rateLimits: state })
     } catch (error) {
       console.error('Failed to refresh Codex usage for runtime:', error)
+      set({ rateLimits: { ...get().rateLimits, codex: withoutApiSpend(get().rateLimits.codex) } })
     }
   },
 
