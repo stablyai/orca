@@ -20,6 +20,8 @@ export type RawCookieEntry = {
   session?: unknown
   partitionKey?: unknown
   partitionKeyOpaque?: unknown
+  // Playwright exports partitionKey as the top-level site string with this bit beside it.
+  _crHasCrossSiteAncestor?: unknown
 }
 
 // Require each source to report partition identity instead of silently defaulting to unpartitioned.
@@ -154,6 +156,15 @@ export function validateCookieEntry(raw: RawCookieEntry): ValidatedCookie | null
     httpOnly: raw.httpOnly === true || raw.httpOnly === 1,
     sameSite: normalizeSameSite(raw.sameSite),
     expirationDate: readExpirationDate(raw),
-    partition: readJsonCookiePartition(raw.partitionKey, raw.partitionKeyOpaque)
+    partition: readJsonCookiePartition(
+      typeof raw.partitionKey === 'string'
+        ? {
+            topLevelSite: raw.partitionKey,
+            // Playwright treats a missing bit as cross-site when it sets the cookie back.
+            hasCrossSiteAncestor: raw._crHasCrossSiteAncestor ?? true
+          }
+        : raw.partitionKey,
+      raw.partitionKeyOpaque
+    )
   }
 }

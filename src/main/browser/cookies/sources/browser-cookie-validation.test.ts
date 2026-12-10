@@ -22,3 +22,27 @@ it('maps exported expiry, domain scope and names as written', () => {
     { name: ' sid ', domain: 'github.com', expirationDate: undefined }
   ])
 })
+
+it('reads the partition Playwright writes as a site string', () => {
+  const partition = (raw: Record<string, unknown>) =>
+    validateCookieEntry({ name: 'p', value: 'v', domain: 'embed.test', secure: true, ...raw })
+      ?.partition
+  expect([
+    partition({ partitionKey: 'https://top.test', _crHasCrossSiteAncestor: false }),
+    partition({ partitionKey: 'https://top.test' }),
+    partition({ partitionKey: { topLevelSite: 'https://top.test', hasCrossSiteAncestor: true } })
+  ]).toEqual([
+    {
+      status: 'partitioned',
+      partitionKey: { topLevelSite: 'https://top.test', hasCrossSiteAncestor: false }
+    },
+    {
+      status: 'partitioned',
+      partitionKey: { topLevelSite: 'https://top.test', hasCrossSiteAncestor: true }
+    },
+    {
+      status: 'partitioned',
+      partitionKey: { topLevelSite: 'https://top.test', hasCrossSiteAncestor: true }
+    }
+  ])
+})
