@@ -68,17 +68,19 @@ export abstract class BrowserManagerViewport extends BrowserManagerDevTools {
         }
       }
       if (options?.restorePreset) {
-        const priorOp = this.viewportOpsByTabId.get(browserPageId)
-        if (priorOp) {
-          await priorOp.catch(() => {})
-        }
-        if ((this.screencastHostViewportGenByTabId.get(browserPageId) ?? 0) === restoreGen) {
+        await this.enqueueViewportOp(browserPageId, () => {
+          // Check ownership at execution time so a replacement stream cannot be clobbered by a queued restore.
+          if ((this.screencastHostViewportGenByTabId.get(browserPageId) ?? 0) !== restoreGen) {
+            return Promise.resolve(false)
+          }
           this.screencastHostViewportGenByTabId.delete(browserPageId)
           const preset = this.viewportPresetByTabId.get(browserPageId)
-          if (preset?.guestWebContentsId === guestWebContentsId && preset.requested !== null) {
-            await this.setViewportOverride(browserPageId, preset.requested).catch(() => {})
+          if (preset?.guestWebContentsId !== guestWebContentsId || preset.requested === null) {
+            return Promise.resolve(false)
           }
-        }
+          this.viewportScrollStateByTabId.delete(browserPageId)
+          return this.doSetViewportOverrideImpl(browserPageId, preset.requested, guestWebContentsId)
+        }).catch(() => false)
       }
       return true
     }
@@ -156,10 +158,17 @@ export abstract class BrowserManagerViewport extends BrowserManagerDevTools {
     }
     // Host resize precedes CDP completion; discard stale wheel bounds until the renderer updates them.
     this.viewportScrollStateByTabId.delete(browserTabId)
+    return this.enqueueViewportOp(browserTabId, () =>
+      this.doSetViewportOverrideImpl(browserTabId, override, expectedWebContentsId)
+    )
+  }
+
+  private async enqueueViewportOp(
+    browserTabId: string,
+    task: () => Promise<boolean>
+  ): Promise<boolean> {
     const prev = this.viewportOpsByTabId.get(browserTabId) ?? Promise.resolve()
-    const next = prev
-      .catch(() => {})
-      .then(() => this.doSetViewportOverrideImpl(browserTabId, override, expectedWebContentsId))
+    const next = prev.catch(() => {}).then(task)
     this.viewportOpsByTabId.set(browserTabId, next)
     try {
       return await next
