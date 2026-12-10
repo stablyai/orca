@@ -1406,7 +1406,7 @@
 2 src/main/workspaces/catalog/provisioned-root-ssh-adoption.ts
 2 src/main/workspaces/catalog/repo-worktree-catalog-owner.ts
 5 src/main/workspaces/catalog/repo-worktrees.ts
-1 src/main/workspaces/cleanup/chat-history/deleted-workspace-chat-history.ts
+1 src/main/workspaces/cleanup/chat-history/deleted-workspace-chat-history-host.ts
 3 src/main/workspaces/creation/preparation/worktree-create-preparation-pool.ts
 2 src/main/workspaces/creation/preparation/worktree-create-preparation-stale-cleanup.ts
 2 src/main/workspaces/creation/preparation/worktree-create-preparation.ts
