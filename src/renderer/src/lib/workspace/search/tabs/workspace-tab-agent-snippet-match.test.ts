@@ -67,4 +67,17 @@ describe('matchWorkspaceTabAgentSnippet', () => {
       ranges: [{ start: 0, end: 4 }]
     })
   })
+
+  it.each([
+    ['İ', 'İstanbul notes', 2],
+    ['bİ', 'BİLGİ notes', 3]
+  ])('highlights %s through the dot of decomposed (NFD) Turkish İ text', (raw, source, end) => {
+    const query = preparePaletteQuery(raw)
+    if (query.state !== 'ready') {
+      throw new Error('expected a ready query')
+    }
+    expect(
+      matchWorkspaceTabAgentSnippet(agentText(source.normalize('NFD')), query)?.ranges
+    ).toEqual([{ start: 0, end }])
+  })
 })
