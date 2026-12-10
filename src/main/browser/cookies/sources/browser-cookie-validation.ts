@@ -14,6 +14,10 @@ export type RawCookieEntry = {
   httpOnly?: unknown
   sameSite?: unknown
   expirationDate?: unknown
+  // Seconds, -1 for a session cookie, as Puppeteer, Playwright and CDP export it.
+  expires?: unknown
+  hostOnly?: unknown
+  session?: unknown
   partitionKey?: unknown
   partitionKeyOpaque?: unknown
 }
@@ -61,6 +65,37 @@ export function normalizeSameSite(
   return 'unspecified'
 }
 
+const MAX_NAME_PLUS_VALUE_BYTES = 4096
+const EDGE_WHITESPACE = /^[ \t]|[ \t]$/
+
+function hasControlCharOrSemicolon(text: string): boolean {
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index)
+    if (code < 0x20 || code === 0x7f || code === 0x3b) {
+      return true
+    }
+  }
+  return false
+}
+
+/** Mirrors Chromium's name/value checks for a CDP-set cookie (net/cookies/parsed_cookie.cc); UTF-8 is allowed. */
+export function chromiumRejectsCookiePair(name: string, value: string): boolean {
+  if (name === '' && value === '') {
+    return true
+  }
+  if (hasControlCharOrSemicolon(name) || hasControlCharOrSemicolon(value) || name.includes('=')) {
+    return true
+  }
+  if (EDGE_WHITESPACE.test(name) || EDGE_WHITESPACE.test(value)) {
+    return true
+  }
+  // A nameless cookie must not pose as a prefixed one.
+  if (name === '' && /^__(host|secure)-/i.test(value)) {
+    return true
+  }
+  return Buffer.byteLength(name) + Buffer.byteLength(value) > MAX_NAME_PLUS_VALUE_BYTES
+}
+
 export function deriveUrl(domain: string, secure: boolean): string | null {
   const normalizedDomain = normalizeCookieDomain(domain)
   if (!normalizedDomain) {
@@ -75,39 +110,50 @@ export function deriveUrl(domain: string, secure: boolean): string | null {
   }
 }
 
+function readExpirationDate(raw: RawCookieEntry): number | undefined {
+  if (raw.session === true) {
+    return undefined
+  }
+  for (const candidate of [raw.expirationDate, raw.expires]) {
+    if (typeof candidate === 'number' && Number.isFinite(candidate) && candidate > 0) {
+      return candidate
+    }
+  }
+  return undefined
+}
+
 export function validateCookieEntry(raw: RawCookieEntry): ValidatedCookie | null {
   if (typeof raw.domain !== 'string' || raw.domain.trim().length === 0) {
     return null
   }
-  if (typeof raw.name !== 'string' || raw.name.trim().length === 0) {
+  // Names keep their exact spelling; a trimmed name would import a different cookie.
+  if (typeof raw.name !== 'string') {
     return null
   }
   if (typeof raw.value !== 'string') {
     return null
   }
 
-  const domain = raw.domain.trim()
+  const trimmedDomain = raw.domain.trim()
+  // Exporters that drop the leading dot still flag domain cookies with hostOnly:false.
+  const domain =
+    raw.hostOnly === false && !trimmedDomain.startsWith('.') ? `.${trimmedDomain}` : trimmedDomain
   const secure = raw.secure === true || raw.secure === 1
   const url = deriveUrl(domain, secure)
   if (!url) {
     return null
   }
 
-  const expirationDate =
-    typeof raw.expirationDate === 'number' && raw.expirationDate > 0
-      ? raw.expirationDate
-      : undefined
-
   return {
     url,
-    name: raw.name.trim(),
+    name: raw.name,
     value: raw.value,
     domain,
     path: typeof raw.path === 'string' ? raw.path : '/',
     secure,
     httpOnly: raw.httpOnly === true || raw.httpOnly === 1,
     sameSite: normalizeSameSite(raw.sameSite),
-    expirationDate,
+    expirationDate: readExpirationDate(raw),
     partition: readJsonCookiePartition(raw.partitionKey, raw.partitionKeyOpaque)
   }
 }

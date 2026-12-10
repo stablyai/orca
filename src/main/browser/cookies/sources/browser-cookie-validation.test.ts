@@ -1,0 +1,24 @@
+import { expect, it } from 'vitest'
+import { validateCookieEntry } from './browser-cookie-validation'
+
+it('maps exported expiry, domain scope and names as written', () => {
+  const pick = (raw: Record<string, unknown>) => {
+    const cookie = validateCookieEntry({ value: 'v', path: '/', ...raw })
+    return (
+      cookie && { name: cookie.name, domain: cookie.domain, expirationDate: cookie.expirationDate }
+    )
+  }
+  expect([
+    pick({ name: 'sid', domain: '.github.com', expires: 1_830_000_000, session: false }),
+    pick({ name: 'sid', domain: '.github.com', expires: -1, session: true }),
+    pick({ name: 'sid', domain: 'github.com', hostOnly: false, expirationDate: 1_830_000_000 }),
+    pick({ name: 'sid', domain: 'github.com', hostOnly: true }),
+    pick({ name: ' sid ', domain: 'github.com' })
+  ]).toEqual([
+    { name: 'sid', domain: '.github.com', expirationDate: 1_830_000_000 },
+    { name: 'sid', domain: '.github.com', expirationDate: undefined },
+    { name: 'sid', domain: '.github.com', expirationDate: 1_830_000_000 },
+    { name: 'sid', domain: 'github.com', expirationDate: undefined },
+    { name: ' sid ', domain: 'github.com', expirationDate: undefined }
+  ])
+})

@@ -9,6 +9,17 @@ import {
 import { cookieImportTarget } from '../storage/browser-cookie-session-target'
 import { importValidatedCookies } from './import-validated-cookies'
 
+// Playwright's storageState wraps the list as {cookies: [...]}.
+function cookieFileEntries(parsed: unknown): unknown[] | null {
+  if (Array.isArray(parsed)) {
+    return parsed
+  }
+  if (typeof parsed === 'object' && parsed !== null && 'cookies' in parsed) {
+    return Array.isArray(parsed.cookies) ? parsed.cookies : null
+  }
+  return null
+}
+
 export async function importCookiesFromFile(
   filePath: string,
   targetPartition: string
@@ -27,17 +38,18 @@ export async function importCookiesFromFile(
     return browserCookieImportFailure('fileInvalidJson')
   }
 
-  if (!Array.isArray(parsed)) {
+  const entries = cookieFileEntries(parsed)
+  if (!entries) {
     return browserCookieImportFailure('fileNotArray')
   }
 
-  if (parsed.length === 0) {
+  if (entries.length === 0) {
     return browserCookieImportFailure('fileEmpty')
   }
 
   const validated: ValidatedCookie[] = []
   let skipped = 0
-  for (const entry of parsed) {
+  for (const entry of entries) {
     if (typeof entry !== 'object' || entry === null) {
       skipped++
       continue
@@ -54,5 +66,5 @@ export async function importCookiesFromFile(
     return browserCookieImportFailure('fileNoValidCookies', { count: skipped })
   }
 
-  return importValidatedCookies(validated, parsed.length, cookieImportTarget(targetPartition))
+  return importValidatedCookies(validated, entries.length, cookieImportTarget(targetPartition))
 }
