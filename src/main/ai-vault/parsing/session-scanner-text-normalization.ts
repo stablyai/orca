@@ -41,11 +41,7 @@ export function normalizeTitleText(value: string): string | null {
 
 /** A name the user typed (a rename), so harness markup in it is their text rather than a hidden block. */
 export function normalizeExplicitTitleText(value: string): string | null {
-  const builder = normalizeStringText(value, SESSION_TITLE_TEXT_LIMIT, false)
-  if (!builder.text) {
-    return null
-  }
-  return builder.truncated ? truncateWithEllipsis(builder.text, builder.limit) : builder.text
+  return finalizeNormalizedText(normalizeStringText(value, SESSION_TITLE_TEXT_LIMIT, false), false)
 }
 
 /** Remove assistant visual directives from each part before folding preview lines. */
@@ -251,11 +247,8 @@ function indexOfIgnoreCase(
   return -1
 }
 
-function finalizeNormalizedText(builder: TextBuilder): string | null {
-  if (!builder.text) {
-    return null
-  }
-  if (isSuppressedContextPrefix(builder.text)) {
+function finalizeNormalizedText(builder: TextBuilder, suppressContextPrefix = true): string | null {
+  if (!builder.text || (suppressContextPrefix && isSuppressedContextPrefix(builder.text))) {
     return null
   }
   return builder.truncated ? truncateWithEllipsis(builder.text, builder.limit) : builder.text
