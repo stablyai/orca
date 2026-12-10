@@ -54,6 +54,14 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
     return this.getAvailableAuthoritativeWindowId() !== null
   }
 
+  isAuthoritativeWindowLive(windowId: number | null): boolean {
+    const liveWindowId = this.getAvailableAuthoritativeWindowId()
+    if (liveWindowId === null || liveWindowId === HEADLESS_RUNTIME_WINDOW_ID) {
+      return false
+    }
+    return windowId === null || liveWindowId === windowId
+  }
+
   protected abstract floatingWorkspaceToResolvedWorktree(path: string): ResolvedWorktree
 
   protected abstract resolveBrowserNetworkExecutionHostForWorktree(
@@ -277,15 +285,21 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
     if (candidates.length === 0) {
       return
     }
-    const deliver = this.createMobileSessionTabsDelivery()
     const delivered: Promise<boolean>[] = []
     for (const worktree of held) {
-      const selected = this.selectMobileSessionTabsListeners(worktree, pairedDeviceId, candidates)
+      // The device's own list there: a teammate's own in their agent's Home holds their pages.
+      const list = this.sessionTabListOf(pairedDeviceId, worktree)
+      const selected = this.selectMobileSessionTabsListeners(
+        worktree,
+        pairedDeviceId,
+        candidates,
+        list
+      )
       if (selected.length === 0) {
         continue
       }
       delivered.push(
-        deliver(
+        this.createMobileSessionTabsDelivery(list)(
           await this.getMobileSessionTabsForWorktree(worktree, pairedDeviceId, {
             includeAgentSenders: false
           }),

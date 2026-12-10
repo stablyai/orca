@@ -138,7 +138,7 @@ import { subscribeAcceptedWebSessionTerminalHandle } from '@/runtime/web-session
 import { hostSnapshotAffirmsWorktreeContents } from '../../../../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import { runRemoteAgentSessionLaunch } from '@/runtime/hosted-terminals/creation/agent-launch/remote-agent-session-launch'
 import { useAppStore } from '@/store/index'
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { recordWebAgentSessionHandoff } from '@/runtime/hosted-terminals/creation/agent-launch/web-agent-session-handoff'
 import { refreshWebRuntimeSessionTabsSnapshot } from '@/runtime/web-session-tabs-sync/inventory/web-runtime-session-snapshot'
 import {
@@ -3849,7 +3849,7 @@ export function createRemoteRuntimePtyTransport(
       }
       const freshLaunch = !resumeProviderSessionToSend ? opts.freshAgentLaunch : undefined
       const promptStatus = freshLaunch
-        ? lastVerifiedRuntimeStatus(readRuntimeStatuses().get(createEnvironmentId))
+        ? lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(createEnvironmentId))
         : null
       const promptPlatform = authoritativeHostPlatform ?? promptStatus?.hostPlatform
       let promptPlan =
@@ -4342,6 +4342,14 @@ export function createRemoteRuntimePtyTransport(
       viewportBatcher.clear()
       sendViewportUpdate(cols, rows, true)
       return true
+    },
+
+    isViewportClaimInFlight(): boolean {
+      return (
+        pendingViewportClaim ||
+        (unconfirmedClaim !== null &&
+          Date.now() - unconfirmedClaim.sentAt < REMOTE_VIEWPORT_CLAIM_CONFIRM_WINDOW_MS)
+      )
     },
 
     setOutputPaused(paused: boolean): boolean {

@@ -12,7 +12,7 @@ import { pairedServerAsksFor } from './paired-server-asks-pull'
 import { tellSender } from '../../../rpc/methods/orchestration/messaging/bot-request-sender-notice'
 import { notifyPairedServerCardsChanged } from './paired-server-card-notices'
 
-/** A deleted agent's cards and admissions are declined, and nothing names it anymore. A failure is
+/** A deleted agent's waiting and admitted asks are declined. A failure is
  *  logged, never thrown: the deletion goes ahead. */
 export function forgetPairedServerAsksOf(runtime: OrcaRuntimeService, botId: string): void {
   try {
@@ -29,9 +29,8 @@ function forgetAsksOf(runtime: OrcaRuntimeService, botId: string): void {
       declineHeldPairedServerAsk(runtime, row)
     }
   }
-  db.db.prepare('DELETE FROM paired_server_introductions WHERE bot_id = ?').run(botId)
-  db.db.prepare('DELETE FROM paired_server_allowances WHERE bot_id = ?').run(botId)
-  notifyPairedServerCardsChanged(runtime, [botId])
+  // A server's prompt it showed moves to the agent the server's next waiting ask names.
+  notifyPairedServerCardsChanged(runtime)
 }
 
 /** Asks an agent here took and hasn't answered: each asker hears the pairing is gone, by the
@@ -57,13 +56,8 @@ function tellUnansweredAskers(runtime: OrcaRuntimeService, environmentId: string
   }
 }
 
-/** Runs before the pairing's credential is deleted: cards are declined, askers of admitted asks are
- *  told, and what is owed goes back once, then the pairing's rows go. A server that can't be reached
- *  now tells its askers when this computer pairs again or is removed there. */
-export async function settlePairedServerAsksOnRemoval(
-  runtime: OrcaRuntimeService,
-  environmentId: string
-): Promise<void> {
+/** Cards are declined and askers of admitted asks are told. */
+function settleHeldAsks(runtime: OrcaRuntimeService, environmentId: string): void {
   const db = runtime.getOrchestrationDb()
   for (const state of ['card', 'admit'] as const) {
     for (const row of listPairedServerAsks(db, { state, environmentId })) {
@@ -71,6 +65,27 @@ export async function settlePairedServerAsksOnRemoval(
     }
   }
   tellUnansweredAskers(runtime, environmentId)
+}
+
+/** Every way a paired server goes away ends here, once the pairing store no longer holds it: what
+ *  waits on it is settled and its switch goes, so a switch write still on its way finds it unpaired. */
+export function settleRemovedPairedServerAsks(
+  runtime: OrcaRuntimeService,
+  environmentId: string
+): void {
+  settleHeldAsks(runtime, environmentId)
+  retirePairedServerRoute(runtime, environmentId)
+}
+
+/** A person's removal, while the pairing still holds its credential: the same settling, and what is
+ *  owed goes back and the server hears this computer left. A server that can't be reached now tells
+ *  its askers when this computer pairs again or is removed there. */
+export async function settlePairedServerAsksOnRemoval(
+  runtime: OrcaRuntimeService,
+  environmentId: string
+): Promise<void> {
+  const db = runtime.getOrchestrationDb()
+  settleHeldAsks(runtime, environmentId)
   // With no loop running now, what is owed still goes back while the pairing can reach the server.
   const asks =
     activePairedServerAsks(runtime, environmentId) ??
@@ -82,9 +97,8 @@ export async function settlePairedServerAsksOnRemoval(
   retirePairedServerRoute(runtime, environmentId)
 }
 
-/** The removed pairing's rows go, never to another pairing; also when a loop finds the server
- *  removed by a path that ran no settle step. */
-export function retirePairedServerRoute(runtime: OrcaRuntimeService, environmentId: string): void {
+/** The removed pairing's rows go, never to another pairing. */
+function retirePairedServerRoute(runtime: OrcaRuntimeService, environmentId: string): void {
   const db = runtime.getOrchestrationDb()
   forgetServerRoute(db, environmentId)
   notifyPairedServerCardsChanged(runtime)

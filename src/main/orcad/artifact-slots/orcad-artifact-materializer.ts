@@ -38,6 +38,7 @@ import {
 import {
   isStandaloneBunTemplateManifest,
   OrcadTemplateManifestSchema,
+  resolveManifestTarget,
   type OrcadTemplateManifest
 } from './orcad-template-manifest'
 import { OrcadArtifactsUnavailableError } from '../diagnostics/orcad-host-unavailable'
@@ -193,9 +194,13 @@ async function verifyTemplateMarkers(
   target: NodeRuntimeTarget,
   manifest: OrcadTemplateManifest
 ): Promise<void> {
-  const targetDir = join(templateDir, ORCAD_TEMPLATE_TARGETS_DIR, target)
-  if ((await readFile(join(targetDir, ORCAD_SERVER_TARGET_FILENAME), 'utf8')).trim() !== target) {
-    throw new Error(`Packaged orcad template target identity does not match ${target}`)
+  const resolvedTarget = resolveManifestTarget(manifest, target)
+  const targetDir = join(templateDir, ORCAD_TEMPLATE_TARGETS_DIR, resolvedTarget)
+  if (
+    (await readFile(join(targetDir, ORCAD_SERVER_TARGET_FILENAME), 'utf8')).trim() !==
+    resolvedTarget
+  ) {
+    throw new Error(`Packaged orcad template target identity does not match ${resolvedTarget}`)
   }
   if (isStandaloneBunTemplateManifest(manifest)) {
     return

@@ -13,6 +13,7 @@ import {
   type BotItemActivityEntry
 } from '../../../../src/shared/bots/bot-item-activity'
 import { botItemActorName } from '../../../../src/shared/bots/bot-item-actor-name'
+import type { Bot } from '../../../../src/shared/bot-types'
 import { linkedWaitsOnly } from '../../../../src/shared/automations/item-wait-events'
 import { MobileItemWaitEndedLine, MobileItemWaitSetLine } from './MobileItemWaitLines'
 import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/bot-items'
@@ -31,9 +32,8 @@ import { formatPhoneSnoozeTime } from './bot-item-snooze-time'
 import { fieldName, statusWord, str } from './bot-item-activity-words'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
-import { spacing, typography } from '../../theme/mobile-theme'
-import { LIST_ROW_PADDING } from '../../components/list/ListGroup'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useThemedStyles } from '../../theme/themed-styles'
+import { styles as stylesSheet } from './mobile-bot-item-activity-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
@@ -79,11 +79,12 @@ function FieldChange({ by, field, change }: { by: string; field: string; change:
   )
 }
 
-function EventLine({ event, item }: { event: BotItemEvent; item: BotItem }) {
+type EventLineProps = { event: BotItemEvent; item: BotItem; viewer?: Pick<Bot, 'shareViewer'> }
+function EventLine({ event, item, viewer }: EventLineProps) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
-  const by = botItemActorName(event, item, t)
+  const by = botItemActorName(event, item, t, viewer)
   const { data } = event
   switch (event.kind) {
     case 'commented':
@@ -233,6 +234,7 @@ function WorkerLine({
 }
 
 export function MobileBotItemActivity({
+  viewer,
   item,
   events,
   botName,
@@ -243,6 +245,8 @@ export function MobileBotItemActivity({
   sent,
   asking
 }: {
+  /** The bot as this phone has it: a teammate's copy names who is looking. */
+  viewer: Pick<Bot, 'shareViewer'>
   item: BotItem
   events: readonly BotItemEvent[]
   botName: string
@@ -291,6 +295,7 @@ export function MobileBotItemActivity({
         // Its wait shows under Status.
         entry.key === waitKey ? null : entry.kind === 'comment' ? (
           <MobileBotItemCommentCard
+            viewer={viewer}
             key={entry.key}
             item={item}
             // A reply already sent for this question answers it, before the host's read says so.
@@ -333,7 +338,7 @@ export function MobileBotItemActivity({
               {entry.kind === 'worker' ? (
                 <WorkerLine entry={entry} actor={botName} />
               ) : (
-                <EventLine event={entry.event} item={item} />
+                <EventLine event={entry.event} item={item} viewer={viewer} />
               )}
             </View>
             <Text style={styles.meta} accessibilityLabel={time.full(entry.at)}>
@@ -349,6 +354,7 @@ export function MobileBotItemActivity({
         return (
           <MobileBotItemCommentCard
             key={event.id}
+            viewer={viewer}
             item={item}
             entry={beside === null ? { event, waiting: false } : { event, waiting: false, beside }}
             attachments={attachments}
@@ -372,37 +378,3 @@ export function MobileBotItemActivity({
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  event: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.sm,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: LIST_ROW_PADDING
-  },
-  workerStart: { alignItems: 'center', paddingVertical: spacing.xs },
-  // The glyph sits on the rows' text edge; its words start 8 after it.
-  eventIcon: { width: ICON, height: 20, alignItems: 'center', justifyContent: 'center' },
-  eventBody: { flex: 1, minWidth: 0 },
-  line: { fontSize: typography.bodySize, lineHeight: 20, color: colors.textMuted },
-  none: { paddingHorizontal: LIST_ROW_PADDING, paddingTop: spacing.xs },
-  actor: { fontWeight: '500', color: colors.textSecondary },
-  inline: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  chevronClosed: { transform: [{ rotate: '-90deg' }] },
-  diff: {
-    marginTop: 2,
-    paddingLeft: spacing.sm,
-    borderLeftWidth: 2,
-    borderLeftColor: colors.borderSubtle,
-    gap: 2
-  },
-  removed: {
-    fontSize: typography.bodySize,
-    lineHeight: 20,
-    color: colors.textMuted,
-    textDecorationLine: 'line-through'
-  },
-  added: { fontSize: typography.bodySize, lineHeight: 20, color: colors.textPrimary },
-  meta: { fontSize: typography.metaSize, color: colors.textMuted, fontVariant: ['tabular-nums'] }
-}))

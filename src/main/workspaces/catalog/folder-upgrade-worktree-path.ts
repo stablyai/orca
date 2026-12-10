@@ -26,7 +26,15 @@ function stillNamesRegisteredCheckout(repo: Repo, gitRoot: string): boolean {
   }
 }
 
-async function stillNamesRegisteredCheckoutAsync(repo: Repo, gitRoot: string): Promise<boolean> {
+type FolderUpgradeRepo = Pick<
+  Repo,
+  'kind' | 'path' | 'folderUpgradeGitRootPath' | 'connectionId' | 'executionHostId'
+>
+
+async function stillNamesRegisteredCheckoutAsync(
+  repo: FolderUpgradeRepo,
+  gitRoot: string
+): Promise<boolean> {
   if (areWorktreePathsEqual(repo.path, gitRoot)) {
     return true
   }
@@ -45,7 +53,7 @@ async function stillNamesRegisteredCheckoutAsync(repo: Repo, gitRoot: string): P
 }
 
 function rewriteFolderUpgradeWorktrees(
-  repo: Repo,
+  repo: FolderUpgradeRepo,
   gitRoot: string,
   worktrees: GitWorktreeInfo[]
 ): GitWorktreeInfo[] {
@@ -74,7 +82,7 @@ export function preserveFolderUpgradeWorktreePath(
 }
 
 export async function preserveFolderUpgradeWorktreePathAsync(
-  repo: Repo,
+  repo: FolderUpgradeRepo,
   worktrees: GitWorktreeInfo[]
 ): Promise<GitWorktreeInfo[]> {
   const gitRoot = repo.folderUpgradeGitRootPath

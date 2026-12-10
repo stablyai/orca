@@ -15,7 +15,8 @@ import type { UsageWidgetSyncProps } from './UsageWidgetSync'
 const SUMMARY_KEY = 'orca:usageWidgetSummary'
 
 /** Hands Home's live usage to the Android widget, which never talks to a desktop itself. */
-export function UsageWidgetSync({ hosts, hostsLoaded, accountsByHost }: UsageWidgetSyncProps) {
+export function UsageWidgetSync({ data }: UsageWidgetSyncProps) {
+  const { sortedHostCatalog: hosts, hostCatalogRead: hostsLoaded, accountsByHost } = data
   const t = useMobileTranslation()
   const display = useUsagePercentageDisplay()
   // In the background the app drops its desktop connections; that says nothing about the desktops.

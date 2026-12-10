@@ -25,6 +25,7 @@ import {
   describeRelayHost,
   describeRelayHosts,
   relayHostFence,
+  toMobileRelayHost,
   type DescribedRelayHost
 } from './mobile-relay-host-descriptions'
 import {
@@ -40,6 +41,11 @@ import {
   isPendingVmCheckout,
   type PendingVmCheckoutIndex
 } from '../../../shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
+import type { PairedServerCatalog } from '../../../shared/sidebar-list/catalog/sidebar-project-catalog'
+import {
+  MobileRelayServerProjectCatalogs,
+  withinFetchBound
+} from './mobile-relay-server-project-catalogs'
 
 export type MobileRelayRecipeEnvironmentLookup = (
   hostId: string
@@ -55,6 +61,8 @@ export type ServerWorktreeRows = {
   ) => Promise<MobileDesktopRelayListing | void>
   /** Last-fetched rows under this pairing; null before a successful fetch. */
   rows: (environmentId: string, fence: string) => readonly MobileRelayServerWorktreeRow[] | null
+  /** When the fetch behind rows() was sent (performance.now()); null when rows() is. */
+  sentAt: (environmentId: string, fence: string) => number | null
 }
 
 /** A paired server's workspace as the plugin host's active-workspace context needs it. */
@@ -65,6 +73,9 @@ export type PairedWorkspaceContext = {
   displayName: string
 }
 
+/** The phones' own floor between row reads, so reused rows are never older than a poll's would be. */
+export const RELAYED_ROWS_REUSE_MS = 3_000
+
 /** Below a plugin's 2 s readContext poll; a miss answers null instead of holding the call. */
 export const PAIRED_WORKSPACE_CONTEXT_FETCH_TIMEOUT_MS = 1_500
 /** A workspace the server does not list must not turn every poll into a worktree.ps. */
@@ -72,6 +83,8 @@ export const PAIRED_WORKSPACE_CONTEXT_MISS_REFETCH_MS = 10_000
 
 /** Desktop-known health and workspace rows remain listable for offline/old servers; never inspect relayed replies. */
 export class MobileRelayHostCatalog {
+  private serverCatalogs: MobileRelayServerProjectCatalogs | null = null
+
   constructor(
     private readonly options: {
       hosts: MobileDesktopRelayHosts
@@ -202,27 +215,7 @@ export class MobileRelayHostCatalog {
   private async describe(): Promise<MobileRelayHostsListResult> {
     return {
       hosts: (await describeRelayHosts(this.options.hosts, this.options.hostLabelOverrides())).map(
-        ({
-          hostId,
-          label,
-          health,
-          relay,
-          stoppedOnDesktop,
-          unavailableOnDesktop,
-          installationId,
-          rowChanges,
-          managedOverSsh
-        }) => ({
-          hostId,
-          label,
-          health,
-          relay,
-          ...(stoppedOnDesktop ? { stoppedOnDesktop } : {}),
-          ...(unavailableOnDesktop ? { unavailableOnDesktop } : {}),
-          ...(installationId ? { installationId } : {}),
-          ...(rowChanges ? { rowChanges } : {}),
-          ...(managedOverSsh ? { managedOverSsh } : {})
-        })
+        toMobileRelayHost
       )
     }
   }
@@ -239,6 +232,39 @@ export class MobileRelayHostCatalog {
   /** Releases all server row watches held by a phone connection that navigated away from row views. */
   releaseRowHolds(connectionId: string): void {
     this.rowsAnnouncer?.release(connectionId)
+  }
+
+  /** Paired servers' project catalogs for windowless/startup mobileRelay.projectSections reads. */
+  projectCatalogs(onCatalogsChanged?: () => void): Promise<PairedServerCatalog[]> {
+    const { hosts, hostLabelOverrides, now } = this.options
+    this.serverCatalogs ??= new MobileRelayServerProjectCatalogs(hosts, hostLabelOverrides, now)
+    return this.serverCatalogs.read(onCatalogsChanged)
+  }
+
+  /** Pause windowless paired-server catalog watches while a live desktop window owns project sections. */
+  pauseProjectCatalogs(): void {
+    this.serverCatalogs?.pause()
+  }
+
+  /** Dispose windowless paired-server catalog watches and listeners on host replacement or shutdown. */
+  disposeProjectCatalogs(): void {
+    this.serverCatalogs?.dispose()
+    this.serverCatalogs = null
+  }
+
+  /**
+   * Rows whose fetch was sent after the ready watch last heard a change, within one read floor, are
+   * reused: a change the server is still coalescing goes unheard, but its notice makes readers re-read.
+   */
+  private rowsStillCurrent(host: DescribedRelayHost): boolean {
+    const quietSince = this.rowsAnnouncer?.quietSince(host) ?? null
+    const sentAt = this.options.serverRows.sentAt(host.environmentId, relayHostFence(host.identity))
+    return (
+      quietSince !== null &&
+      sentAt !== null &&
+      sentAt > quietSince &&
+      performance.now() - sentAt < RELAYED_ROWS_REUSE_MS
+    )
   }
 
   /** `by` is the phone connection reading, so the server stays watched for it. */
@@ -261,12 +287,14 @@ export class MobileRelayHostCatalog {
     let postListing = initialListing
     if (host.health === 'available') {
       this.rowsAnnouncer?.hold(host, by)
-      const refreshedListing = await withinFetchBound(
-        this.options.serverRows.refresh(host.environmentId, host),
-        SERVER_FETCH_TIMEOUT_MS
-      )
-      this.rowsAnnouncer?.refreshed(host.environmentId)
-      postListing = refreshedListing ?? (await this.options.hosts.list())
+      if (!this.rowsStillCurrent(host)) {
+        const refreshedListing = await withinFetchBound(
+          this.options.serverRows.refresh(host.environmentId, host),
+          SERVER_FETCH_TIMEOUT_MS
+        )
+        this.rowsAnnouncer?.refreshed(host.environmentId)
+        postListing = refreshedListing ?? (await this.options.hosts.list())
+      }
     }
     const { environments, statusByEnvironmentId } = postListing
     const current = environments.find((environment) => environment.id === host.environmentId)
@@ -310,18 +338,5 @@ export class MobileRelayHostCatalog {
           )
       )
     }
-  }
-}
-
-/** Bound waiting even while the call sits in the desktop queue, before its own timeout starts. */
-async function withinFetchBound<T>(refresh: Promise<T>, timeoutMs: number): Promise<T | undefined> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const bound = new Promise<undefined>((resolve) => {
-    timer = setTimeout(() => resolve(undefined), timeoutMs)
-  })
-  try {
-    return await Promise.race([refresh, bound])
-  } finally {
-    clearTimeout(timer)
   }
 }

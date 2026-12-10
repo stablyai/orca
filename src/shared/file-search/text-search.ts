@@ -8,7 +8,11 @@ import { normalizeSearchResult } from './search-match-count'
 import { escapeRegex } from '../text/regex-escaping'
 import type { SearchFileResult, SearchOptions, SearchResult } from './code-search-types'
 import { pushSearchMatch, sortedSearchFiles } from './text-search-match-accumulator'
-import { splitSearchGlobPatterns, toGitGlobPathspecs } from './text-search-glob-patterns'
+import {
+  splitSearchGlobPatterns,
+  toGitGlobPathspecs,
+  toRgIncludeGlobs
+} from './text-search-glob-patterns'
 import {
   joinSearchRoot,
   normalizeRelativePath,
@@ -50,8 +54,6 @@ export function buildRgArgs(query: string, target: string, opts: SearchOptionsLi
     '--no-config',
     '--json',
     '--hidden',
-    '--glob',
-    '!.git',
     '--max-filesize',
     `${Math.floor(SEARCH_MAX_FILE_SIZE / 1024 / 1024)}M`
   ]
@@ -62,16 +64,16 @@ export function buildRgArgs(query: string, target: string, opts: SearchOptionsLi
     args.push('--word-regexp')
   }
   args.push(...ripgrepPatternModeArgs(query, opts.useRegex))
-  if (opts.includePattern) {
-    for (const pat of splitSearchGlobPatterns(opts.includePattern, 'rg')) {
-      args.push('--glob', pat)
-    }
+  for (const glob of toRgIncludeGlobs(opts.includePattern ?? '')) {
+    args.push('--glob', glob)
   }
   if (opts.excludePattern) {
     for (const pat of splitSearchGlobPatterns(opts.excludePattern, 'rg')) {
       args.push('--glob', `!${pat}`)
     }
   }
+  // Last so a broad include like `*` cannot re-include VCS metadata; later rg globs win.
+  args.push('--glob', '!{.git,.jj}')
   args.push('--', query, target)
   return args
 }

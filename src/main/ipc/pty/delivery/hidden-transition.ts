@@ -1,5 +1,4 @@
 import { closeStartupQueryAuthorityForPty } from '../provider/registry'
-import { redactPtyIdForDiagnostics } from '../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 import { mainDeliveryBreadcrumbs } from './debug'
 import { toDroppedOutputSentinel } from './pending'
 import {
@@ -124,9 +123,7 @@ export function updateHiddenRendererPtyClaim(
   if (typeof args.id !== 'string' || !args.id) {
     return
   }
-  mainDeliveryBreadcrumbs.record(args.hidden === true ? 'gate-mark' : 'gate-unmark', {
-    id: redactPtyIdForDiagnostics(args.id)
-  })
+  mainDeliveryBreadcrumbs.recordGate(args.hidden === true ? 'gate-mark' : 'gate-unmark', args.id)
   const wasRetainingGraphics = isRendererRetainingGraphics(args.id)
   const wasDroppable = shouldDropHiddenRendererPtyData(args.id, session.getSettings?.())
   setRendererHiddenClaim(

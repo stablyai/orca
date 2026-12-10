@@ -77,7 +77,7 @@ async function headlessServerWithOnePane() {
       `id:${WORKTREE_ID}`,
       created.tabId,
       leafId,
-      intent ? { intent } : {}
+      intent ? { intent, person: 'owner' } : { person: 'owner' }
     )
   const paneState = async () => {
     const tab = (await runtime.listMobileSessionTabs(`id:${WORKTREE_ID}`)).tabs[0]

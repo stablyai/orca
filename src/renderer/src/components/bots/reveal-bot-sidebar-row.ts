@@ -3,6 +3,7 @@ import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-k
 import { readBotsEnabled } from '@/lib/bot-catalog'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
 import { botSidebarHostShown } from '../../../../shared/bots/bot-sidebar-host-filter'
+import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
 type RevealableEntry = { kind: 'bot' | 'group'; paused: boolean; hostId: ExecutionHostId }
@@ -122,7 +123,12 @@ export function canRevealBotSidebarEntry(entry: RevealableEntry): boolean {
     (state.sidebarBody ?? 'workspaces') !== 'agents' &&
     readBotsEnabled() &&
     !(entry.kind === 'bot' && entry.paused && state.botSidebarView.hidePausedBots) &&
-    botSidebarHostShown(entry.hostId, state.botsVisibleHostIds) &&
+    !(
+      entry.kind === 'bot' &&
+      state.botSidebarView.hideSharedBots &&
+      isSharedBotHost(entry.hostId)
+    ) &&
+    botSidebarHostShown(entry.hostId, state.botsVisibleHostIds, isSharedBotHost) &&
     !sidebarSearchHasQuery
   )
 }

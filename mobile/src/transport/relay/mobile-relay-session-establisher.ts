@@ -3,9 +3,13 @@ import {
   dialRelayThroughDirectorFallback,
   RelayDialAbortedError,
   toError
-} from './mobile-relay-director-fallback'
-import { RelayHostOfflineStreak } from './relay-host-offline-streak'
-import { RelayDirectorHttpError, RelayResolveTimeoutBudget } from './mobile-relay-resume-director'
+} from '../../../../src/shared/remote-runtime/relay/client/relay-director-fallback'
+import { isPhoneDirectorResolutionFailure } from './mobile-relay-director-fallback'
+import { RelayHostOfflineStreak } from '../../../../src/shared/remote-runtime/relay/client/relay-host-offline-streak'
+import {
+  RelayDirectorHttpError,
+  RelayResolveTimeoutBudget
+} from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
 import { encodeBase64Url } from '../encryption/mobile-session-id-encoding'
 import { persistResumeConfirmation } from './mobile-relay-credential-rotation'
 import { isExplicitCredentialRejection } from './relay-credential-eligibility'
@@ -162,7 +166,8 @@ export class MobileRelaySessionEstablisher {
       resolveRelay: (input) => this.resolveRelay(input),
       // A director answer landing after a direct win is stale; direct rotation's route still goes through adoptRelay.
       persistResolvedRelay: (resolved) =>
-        directWon(this.args.logical) ? Promise.resolve() : this.adoptRelay(resolved)
+        directWon(this.args.logical) ? Promise.resolve() : this.adoptRelay(resolved),
+      isResolutionFailure: isPhoneDirectorResolutionFailure
     })
   }
 

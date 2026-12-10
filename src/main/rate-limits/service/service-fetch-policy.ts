@@ -1,3 +1,5 @@
+import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
+import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
 import { RateLimitServiceLiveUsage } from './service-live-usage'
 import {
   hasKnownProvenanceChange,
@@ -18,7 +20,6 @@ import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits
 import { claudeOAuthUsageDisabledResult } from '../providers/claude/claude-usage-result'
 import { readUserClaudeConfigDir } from '../../claude-accounts/profiles/claude-profile-paths'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { isCodexUsageSignInRequired } from '../../../shared/agent-accounts/codex/codex-auth-errors'
 
 import type {
   LiveUsageAccountResolver,
@@ -26,6 +27,7 @@ import type {
 } from '../../providers/accounts/provider-live-usage-accounts'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
+import { keepLiveClaudeOnMissingOAuthScope, mergeFetchAlongsideLive } from './service-live-merge'
 
 type LiveUsageAccount = NonNullable<ReturnType<LiveUsageAccountResolver>>
 
@@ -103,6 +105,18 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     this.providerUsageGate.abort(provider)
   }
 
+  protected isCurrentInactiveClaudeAccount(accountId: string): boolean {
+    return (this.inactiveClaudeAccountsResolver?.() ?? []).some(
+      (account) => account.id === accountId
+    )
+  }
+
+  protected isCurrentInactiveCodexAccount(accountId: string): boolean {
+    return (this.inactiveCodexAccountsResolver?.() ?? []).some(
+      (account) => account.id === accountId
+    )
+  }
+
   protected claudeUsageFetchSignal(signal: AbortSignal): AbortSignal {
     return AbortSignal.any([
       signal,
@@ -157,22 +171,79 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     this.lastClaudeCheckCompletedAt = fresh.updatedAt
     // Failed OAuth must preserve newer live display while forwarding Retry-After to the poll gate.
     const current = this.state.claude
-    if (fresh.status !== 'ok' && current && this.isLiveClaudeUsageFresh(current)) {
+    if (
+      fresh.status !== 'ok' &&
+      fresh.status !== 'unavailable' &&
+      fresh.usageMetadata?.failureKind !== 'missing-credentials' &&
+      current &&
+      !hasKnownProvenanceChange(current, fresh) &&
+      this.isLiveClaudeUsageFresh(current)
+    ) {
       const retryAtMs = fresh.usageMetadata?.retryAtMs
       return retryAtMs
         ? { ...current, usageMetadata: { ...current.usageMetadata, retryAtMs } }
         : current
     }
+    // Setup-token/no-OAuth-scope sign-ins can only update via live statusline; keep non-reset live windows.
+    const keptLive = keepLiveClaudeOnMissingOAuthScope(fresh, current, Date.now())
+    if (keptLive) {
+      return keptLive
+    }
     return this.applyFetchAlongsideLive(fresh, previous, current)
   }
 
+  /** Kept for the switcher, and a sign-out so automatic switching doesn't return to it. */
   protected hasOutgoingAccountUsage(provider: LiveUsageProvider, accountId: string): boolean {
     const reading = this.state[provider]
-    const source = reading?.usageMetadata?.readingAccount
+    const source =
+      reading?.usageMetadata?.readingAccount ?? reading?.usageMetadata?.attemptedAccount
     return (
       !!reading &&
-      hasUsageWindows(reading) &&
+      (hasUsageWindows(reading) || usageSignedOutAt(reading) !== undefined) &&
       (!source || (source.accountId ?? HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]) === accountId)
+    )
+  }
+
+  protected mergeInactiveClaudeFetch(
+    fresh: ProviderRateLimits,
+    before: ProviderRateLimits | null,
+    current: ProviderRateLimits | null,
+    startedAt: number
+  ): ProviderRateLimits {
+    if (!current || current === before) {
+      return this.applyStalePolicy(fresh, before)
+    }
+    const liveAccount = current.usageMetadata?.readingAccount
+    const fetchedAccount = fresh.usageMetadata?.readingAccount
+    if (
+      fresh.status !== 'ok' ||
+      current.status !== 'ok' ||
+      current.usageMetadata?.source !== 'live-session' ||
+      hasKnownProvenanceChange(current, fresh) ||
+      (liveAccount && fetchedAccount && !isSameUsageSlot(liveAccount, fetchedAccount))
+    ) {
+      return current
+    }
+    // Completion does not timestamp the provider's sample. A reused reading can be older still.
+    const fetchedObservedAt = Math.min(startedAt, fresh.updatedAt)
+    if (current.updatedAt < fetchedObservedAt) {
+      return this.applyStalePolicy(fresh, before)
+    }
+    const live = withoutResetWindows(current, Date.now())
+    // Native receipts only observe session/weekly. The shared merge distinguishes those changes
+    // from inherited windows and retains fetched-only fields such as Fable and the plan.
+    return this.applyFetchAlongsideLive(
+      {
+        ...fresh,
+        fableWeekly: fresh.fableWeekly === undefined ? live.fableWeekly : fresh.fableWeekly,
+        planType: fresh.planType === undefined ? live.planType : fresh.planType,
+        usageMetadata: {
+          authProvenance: live.usageMetadata?.authProvenance,
+          ...fresh.usageMetadata
+        }
+      },
+      before,
+      live
     )
   }
 
@@ -181,33 +252,14 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     before: ProviderRateLimits | null,
     current: ProviderRateLimits | null
   ): ProviderRateLimits {
-    if (
-      !current ||
-      current === before ||
-      current.status !== 'ok' ||
-      current.usageMetadata?.source !== 'live-session' ||
-      hasKnownProvenanceChange(current, fresh) ||
-      fresh.status === 'unavailable' ||
-      (fresh.provider === 'codex' && isCodexUsageSignInRequired(fresh))
-    ) {
-      return this.applyStalePolicy(fresh, before)
-    }
-    // The request was already running when the provider sent these windows.
-    const live = withoutResetWindows(current, Date.now())
-    const settled = this.applyStalePolicy(fresh, live)
-    return {
-      ...settled,
-      session: live.session && live.session !== before?.session ? live.session : settled.session,
-      weekly: live.weekly && live.weekly !== before?.weekly ? live.weekly : settled.weekly,
-      monthly: live.monthly && live.monthly !== before?.monthly ? live.monthly : settled.monthly,
-      updatedAt: live.updatedAt,
-      usageMetadata: {
-        ...settled.usageMetadata,
-        source: 'live-session',
-        lastSuccessfulSource: 'live-session',
-        readingAccount: live.usageMetadata?.readingAccount ?? settled.usageMetadata?.readingAccount
-      }
-    }
+    return mergeFetchAlongsideLive({
+      fresh,
+      before,
+      current,
+      claudeResetInFlight: this.claudeResetInFlight,
+      now: Date.now(),
+      applyStalePolicy: (next, prev) => this.applyStalePolicy(next, prev)
+    })
   }
 
   protected rememberClaudeAuthSnapshot(

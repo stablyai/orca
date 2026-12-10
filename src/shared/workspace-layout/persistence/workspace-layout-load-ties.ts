@@ -1,7 +1,7 @@
 // Tie the workspaces one partition's Loader reads together, and load a slice holding exactly those: the Loader ties
 // workspaces only through shared rows, pane ids, terminals, worktree ids (and commands through tab and group ids).
 
-import type { ExecutionHostId } from '../../execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../workspace-session/teammate-homes-session-partition'
 import { ReverseIndexedMap } from '../../collections/reverse-indexed-map'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import { loadWorkspaceLayoutWithoutReport, workspaceKeys } from './workspace-layout-load'
@@ -200,7 +200,7 @@ export function tieWorkspaces(
 
 /** Load the tied workspaces of one session; null when a minted pane id or newly resolved worktree id ties one the slice left out. */
 export function loadTiedSlice(
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
   { tied, worktreeIds, refs, orderedKeys }: TiedWorkspaces,
   context: WorkspaceLayoutLoadContext,

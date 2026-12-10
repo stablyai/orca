@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { publishBotGroups } from '@/lib/bot-group-catalog-snapshot'
-import { useBotOwnChats } from '@/lib/bot-own-chats'
+import { useBotOwnChats } from '@/lib/bot-own-work'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import { makeStructuredChatTab } from '@/store/slices/tabs/tab-group.test-fixture'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
@@ -67,6 +67,7 @@ vi.mock('@/runtime/native-chat/status/structured-agent-session-status-feed', asy
   ...(await actual<object>()),
   getStructuredAgentSessionStatusFeed: () => ({
     getSnapshot: () => host.sessions,
+    getNamingSnapshot: () => new Map(),
     subscribe: () => () => {}
   })
 }))

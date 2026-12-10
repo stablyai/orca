@@ -3,6 +3,7 @@ import type {
   PendingDaemonSpawnOperation
 } from './daemon-pty-runtime-state'
 import { reportDaemonPtyCwdVerdict } from '../../observability/daemon-adoption-telemetry-event'
+import { observeDaemonRustPtyHostLaunch } from '../../observability/daemon-rust-pty-host-telemetry-event'
 import {
   STABLE_PANE_ATTACH_ONLY_DAEMON_PROTOCOL_VERSION,
   AGENT_SESSION_CLAIM_DAEMON_PROTOCOL_VERSION
@@ -267,6 +268,7 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     }
     activeSpawnContext = context
     const result = await this.createOrAttachSpawn(context, context.historySeedSegments)
+    observeDaemonRustPtyHostLaunch(this.client.getDaemonIdentity(), result.rustPtyHostLaunch)
     if (result.isNew && !attachOnly) {
       // Not awaited: the app-side read behind it can sit on an unanswered macOS folder prompt.
       void reportDaemonPtyCwdVerdict({

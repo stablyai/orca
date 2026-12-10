@@ -103,7 +103,8 @@ describe('switch-off parity: activateMobileSessionTab', () => {
 
     await runtime.activateMobileSessionTab(`id:${WORKTREE_ID}`, tabId, leafId, {
       intent: 'user',
-      navigation: 'caller'
+      navigation: 'caller',
+      person: 'owner'
     })
 
     expect(spawn).toHaveBeenCalledTimes(1)
@@ -124,7 +125,8 @@ describe('switch-off parity: activateMobileSessionTab', () => {
     const activatePromise = runtime
       .activateMobileSessionTab(`id:${WORKTREE_ID}`, tabId, leafId, {
         intent: 'user',
-        navigation: 'caller'
+        navigation: 'caller',
+        person: 'owner'
       })
       .then(() => {
         activated = true

@@ -7,6 +7,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layo
 import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
 import type { RuntimeNotifier } from '../client/events/runtime-notifier-contract'
+import { windowOwns } from '../session-tabs/person/person-workspace-target'
 import type { RuntimeFileCommandHost } from './file-command-host'
 import { isChatScratchWorktreeId } from './chat-scratch-file-root'
 
@@ -30,7 +31,7 @@ export function createRuntimeDiffOpener(host: DiffOpenHost): RuntimeFileCommandH
     if (isChatScratchWorktreeId(worktreeId)) {
       throw new Error('chat_scratch_not_openable')
     }
-    const notifier = host.getNotifier()
+    const notifier = windowOwns(worktreeId) ? host.getNotifier() : null
     if (notifier?.openDiff) {
       notifier.openDiff(
         worktreeId,

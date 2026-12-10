@@ -1,43 +1,96 @@
+import { holderOfTabList } from '../../session-tabs/person/person-workspace-target'
 import {
   CLIENT_NAVIGATION_PUBLICATION_EPOCH_SUFFIX,
   type RuntimeMobileSessionTabsResult
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { PersistedMobileClientTabSelections } from '../../../../shared/orca-profiles/persisted-state-types'
-import { worktreeIdentityKey, worktreeIdsEqual } from '../../../../shared/worktree/id'
 import {
+  clearClosedClientIndexForClient,
+  createClosedClientWorktreeIndex,
   forgetClosedClientSessionTabsByWorktree,
-  projectWithoutClosedClientSessionTabs
+  projectWithoutClosedClientSessionTabs,
+  reopenClosedTabForAllClients,
+  reopenManyClosedTabsForAllClients,
+  reopenedClientSessionTabIds,
+  syncClosedClientWorktreeIndex,
+  unpickedClientSessionTabState
 } from './client-session-tab-closed-selection'
 import type { StoredClientSessionTabSelection } from './client-session-tab-closed-selection'
-import { normalizePersistedMobileClientTabSelections } from './client-session-tab-selection-persistence'
+import {
+  forgetClientSessionTabClient,
+  forgetClientSessionTabWorktree,
+  hydrateClientSessionTabSelections,
+  migrateClientSessionTabWorktree,
+  serializeClientSessionTabSelections
+} from './client-session-tab-selection-persistence'
+import {
+  isTeammateTabList,
+  type TabOwner,
+  type TeammateTabListKey
+} from '../../../bots/team-share/teammate-rules'
 import {
   deriveClientSessionTabSelection,
   emptyClientSessionTabSelection,
   projectClientSessionTabSelection,
   activateClientSessionTabSelection,
-  topLevelTabId,
-  type ClientSessionTabSelection
+  topLevelTabId
 } from './client-session-tab-selection-projection'
+
+/** A workspace's tab list: the host's (everyone's but teammates' in their own Home), or one teammate's. */
+export type SessionTabListName = 'host' | TeammateTabListKey
+
+export function sessionTabListName(owner: TabOwner): SessionTabListName {
+  return isTeammateTabList(owner) ? owner : 'host'
+}
 
 export class ClientSessionTabSelectionStore {
   private statesByClient = new Map<string, Map<string, StoredClientSessionTabSelection>>()
+  private closedIndex = createClosedClientWorktreeIndex()
   private persistListener: ((state: PersistedMobileClientTabSelections) => void) | null = null
+  // Whose list each client sees in a workspace (`tabOwnerOf`); a list's change touches only its clients.
+  // null: not known yet (an agent's Home before the share devices load), so no bulk change touches it.
+  private listOf: (clientNavigationId: string, worktreeId: string) => TabOwner | null = () =>
+    'shared'
+
+  setTabOwnerResolver = (
+    listOf: (clientNavigationId: string, worktreeId: string) => TabOwner | null
+  ): void => {
+    this.listOf = listOf
+  }
+
+  // Whether a client follows the list's own selection until it picks: only its holder's own devices.
+  private followsList: (clientNavigationId: string, worktreeId: string) => boolean = () => true
+
+  setListFollowerResolver = (
+    followsList: (clientNavigationId: string, worktreeId: string) => boolean
+  ): void => {
+    this.followsList = followsList
+  }
+
+  private seesList(worktreeId: string, list: SessionTabListName): (client: string) => boolean {
+    // A teammate's own workspace holds one list only, theirs, whichever list a caller names.
+    const seen = holderOfTabList(worktreeId).holder ?? list
+    return (client) => {
+      const owner = this.listOf(client, worktreeId)
+      return owner !== null && sessionTabListName(owner) === seen
+    }
+  }
+
+  private syncClosedWorktree(clientId: string, worktreeId: string, hasClosed: boolean): void {
+    syncClosedClientWorktreeIndex(this.closedIndex, clientId, worktreeId, hasClosed)
+  }
 
   // Persist across host restart so phones do not snap back to the first tab.
   hydrate(persisted: PersistedMobileClientTabSelections): void {
-    for (const [clientNavigationId, selectionsByWorktree] of Object.entries(
-      normalizePersistedMobileClientTabSelections(persisted)
-    )) {
-      const statesByWorktree = this.getStatesByWorktree(clientNavigationId)
-      for (const [worktreeId, selection] of Object.entries(selectionsByWorktree)) {
-        statesByWorktree.set(worktreeId, {
-          selection,
-          revision: 0,
-          shouldPersist: true,
-          closedTabIds: new Set()
-        })
+    hydrateClientSessionTabSelections(
+      persisted,
+      (clientId) => this.getStatesByWorktree(clientId),
+      (clientId, worktreeId) => {
+        if (this.closedIndex.identitiesByClient.has(clientId)) {
+          this.syncClosedWorktree(clientId, worktreeId, false)
+        }
       }
-    }
+    )
   }
 
   setPersistListener(listener: (state: PersistedMobileClientTabSelections) => void): void {
@@ -45,24 +98,10 @@ export class ClientSessionTabSelectionStore {
   }
 
   serialize(): PersistedMobileClientTabSelections {
-    const persisted: PersistedMobileClientTabSelections = {}
-    for (const [clientNavigationId, statesByWorktree] of this.statesByClient) {
-      const entries: Record<string, ClientSessionTabSelection> = {}
-      for (const [worktreeId, state] of statesByWorktree) {
-        if (state.shouldPersist) {
-          entries[worktreeId] = state.selection
-        }
-      }
-      if (Object.keys(entries).length > 0) {
-        persisted[clientNavigationId] = entries
-      }
-    }
-    return persisted
+    return serializeClientSessionTabSelections(this.statesByClient)
   }
 
-  private persistNow(): void {
-    this.persistListener?.(this.serialize())
-  }
+  private persistNow = (): void => this.persistListener?.(this.serialize())
 
   private getStatesByWorktree(
     clientNavigationId: string
@@ -84,12 +123,7 @@ export class ClientSessionTabSelectionStore {
     }
     const statesByWorktree = this.getStatesByWorktree(clientNavigationId)
     const existingState = statesByWorktree.get(snapshot.worktree)
-    const state = existingState ?? {
-      selection: emptyClientSessionTabSelection(),
-      revision: 0,
-      shouldPersist: false,
-      closedTabIds: new Set<string>()
-    }
+    const state = existingState ?? unpickedClientSessionTabState()
     const closed = projectWithoutClosedClientSessionTabs(snapshot, state.closedTabIds)
     if (closed.snapshot.tabs.length === 0) {
       if (existingState) {
@@ -97,6 +131,9 @@ export class ClientSessionTabSelectionStore {
           ...state,
           closedTabIds: closed.retainedClosedTabIds
         })
+        if (state.closedTabIds.size > 0 && closed.retainedClosedTabIds.size === 0) {
+          this.syncClosedWorktree(clientNavigationId, snapshot.worktree, false)
+        }
       }
       // Empty startup topology must not erase hydrated selections.
       return {
@@ -105,7 +142,9 @@ export class ClientSessionTabSelectionStore {
         snapshotVersion: snapshot.snapshotVersion + state.revision
       }
     }
-    // Follow the host until this device first picks a tab; never move it mid-visit.
+    // Follow the host until this device first picks a tab; never move it mid-visit. A device of
+    // someone else's list keeps what it first saw: another person's pick never moves its screen.
+    const pins = !state.shouldPersist && !this.followsList(clientNavigationId, snapshot.worktree)
     const selection = state.shouldPersist
       ? state.selection
       : deriveClientSessionTabSelection(closed.snapshot)
@@ -120,13 +159,16 @@ export class ClientSessionTabSelectionStore {
     statesByWorktree.set(snapshot.worktree, {
       selection: selectionSurvived ? projected.selection : selection,
       revision: state.revision,
-      shouldPersist: state.shouldPersist,
+      shouldPersist: state.shouldPersist || pins,
       closedTabIds: closed.retainedClosedTabIds,
       // Freeze missing-pick topology so close fallback remains stable across snapshots.
       topologyBeforeClose: selectionSurvived
         ? { tabGroups: closed.snapshot.tabGroups, tabGroupLayout: closed.snapshot.tabGroupLayout }
         : state.topologyBeforeClose
     })
+    if (state.closedTabIds.size > 0 && closed.retainedClosedTabIds.size === 0) {
+      this.syncClosedWorktree(clientNavigationId, snapshot.worktree, false)
+    }
     return {
       ...projected.snapshot,
       publicationEpoch: `${snapshot.publicationEpoch}${CLIENT_NAVIGATION_PUBLICATION_EPOCH_SUFFIX}`,
@@ -152,36 +194,21 @@ export class ClientSessionTabSelectionStore {
     activeTabId: string
   ): RuntimeMobileSessionTabsResult {
     const statesByWorktree = this.getStatesByWorktree(clientNavigationId)
-    const state = statesByWorktree.get(snapshot.worktree) ?? {
-      selection: emptyClientSessionTabSelection(),
-      revision: 0,
-      shouldPersist: false,
-      closedTabIds: new Set<string>()
-    }
+    const state = statesByWorktree.get(snapshot.worktree) ?? unpickedClientSessionTabState()
     const nextSelection = activateClientSessionTabSelection(snapshot, state.selection, activeTabId)
+    const closedTabIds = reopenedClientSessionTabIds(snapshot, state.closedTabIds, activeTabId)
     statesByWorktree.set(snapshot.worktree, {
       ...state,
       selection: nextSelection,
       revision: state.revision + 1,
       shouldPersist: true,
-      closedTabIds: this.reopenedTabIds(snapshot, state.closedTabIds, activeTabId)
+      closedTabIds
     })
+    if (state.closedTabIds.size > 0 && closedTabIds.size === 0) {
+      this.syncClosedWorktree(clientNavigationId, snapshot.worktree, false)
+    }
     this.persistNow()
     return this.project(snapshot, clientNavigationId)
-  }
-
-  private reopenedTabIds(
-    snapshot: RuntimeMobileSessionTabsResult,
-    previous: ReadonlySet<string>,
-    tabId: string
-  ): Set<string> {
-    const tab = snapshot.tabs.find((candidate) => candidate.id === tabId)
-    const closedTabIds = new Set(previous)
-    closedTabIds.delete(tabId)
-    if (tab) {
-      closedTabIds.delete(topLevelTabId(tab))
-    }
-    return closedTabIds
   }
 
   reopen(
@@ -194,88 +221,83 @@ export class ClientSessionTabSelectionStore {
     const states = this.getStatesByWorktree(clientNavigationId)
     const state = states.get(snapshot.worktree)
     if (state) {
+      const closedTabIds = reopenedClientSessionTabIds(snapshot, state.closedTabIds, tabId)
       states.set(snapshot.worktree, {
         ...state,
         revision: state.revision + 1,
-        closedTabIds: this.reopenedTabIds(snapshot, state.closedTabIds, tabId)
+        closedTabIds
       })
+      if (state.closedTabIds.size > 0 && closedTabIds.size === 0) {
+        this.syncClosedWorktree(clientNavigationId, snapshot.worktree, false)
+      }
     }
     return this.project(snapshot, clientNavigationId)
   }
 
   /** The host published this tab again (a chat keeps its id), so no client may keep hiding it. */
-  reopenForAllClients(worktreeId: string, tabId: string): void {
-    for (const statesByWorktree of this.statesByClient.values()) {
-      for (const [key, state] of statesByWorktree) {
-        if (
-          state.closedTabIds.size === 0 ||
-          !state.closedTabIds.has(tabId) ||
-          (key !== worktreeId && !worktreeIdsEqual(key, worktreeId))
-        ) {
-          continue
-        }
-        const closedTabIds = new Set(state.closedTabIds)
-        closedTabIds.delete(tabId)
-        statesByWorktree.set(key, { ...state, revision: state.revision + 1, closedTabIds })
-      }
-    }
+  reopenForAllClients(worktreeId: string, tabId: string, list: SessionTabListName = 'host'): void {
+    const sees = this.seesList(worktreeId, list)
+    reopenClosedTabForAllClients(this.statesByClient, this.closedIndex, worktreeId, tabId, sees)
   }
 
   /** Batch variant for startup/crash recovery: indexes recovered worktrees once and skips empty hidden sets. */
-  reopenManyForAllClients(tabIdsByWorktree: ReadonlyMap<string, ReadonlySet<string>>): void {
-    if (tabIdsByWorktree.size === 0 || this.statesByClient.size === 0) {
-      return
-    }
-    const byIdentity = new Map<string, Set<string>>()
-    for (const [worktreeId, tabIds] of tabIdsByWorktree) {
-      const identity = worktreeIdentityKey(worktreeId)
-      let merged = byIdentity.get(identity)
-      if (!merged) {
-        merged = new Set()
-        byIdentity.set(identity, merged)
-      }
-      for (const tabId of tabIds) {
-        merged.add(tabId)
-      }
-    }
-    for (const statesByWorktree of this.statesByClient.values()) {
-      for (const [key, state] of statesByWorktree) {
-        if (state.closedTabIds.size === 0) {
-          continue
-        }
-        const tabIds = byIdentity.get(worktreeIdentityKey(key))
-        if (!tabIds) {
-          continue
-        }
-        let closedTabIds: Set<string> | null = null
-        for (const tabId of tabIds) {
-          if (state.closedTabIds.has(tabId)) {
-            closedTabIds ??= new Set(state.closedTabIds)
-            closedTabIds.delete(tabId)
-          }
-        }
-        if (closedTabIds) {
-          statesByWorktree.set(key, { ...state, revision: state.revision + 1, closedTabIds })
-        }
-      }
-    }
+  reopenManyForAllClients(
+    tabIdsByWorktree: ReadonlyMap<string, ReadonlySet<string>>,
+    list: SessionTabListName = 'host'
+  ): void {
+    const sees = (key: string, client: string): boolean => this.seesList(key, list)(client)
+    reopenManyClosedTabsForAllClients(this.statesByClient, this.closedIndex, tabIdsByWorktree, sees)
   }
 
-  forgetTabs(worktreeId: string, tabIds: readonly string[]): void {
-    if (tabIds.length === 0) {
-      return
-    }
-    if (forgetClosedClientSessionTabsByWorktree(this.statesByClient, worktreeId, tabIds)) {
+  forgetTabs(
+    worktreeId: string,
+    tabIds: readonly string[],
+    list: SessionTabListName = 'host'
+  ): void {
+    if (
+      tabIds.length > 0 &&
+      forgetClosedClientSessionTabsByWorktree(
+        this.statesByClient,
+        this.closedIndex,
+        worktreeId,
+        tabIds,
+        this.seesList(worktreeId, list)
+      )
+    ) {
       this.persistNow()
     }
   }
 
+  /** After a close: every client of the list (offline ones too) moves its pick by the close rule now,
+   *  so none returns to the closed tab when it opens again. */
+  settleClosedTabs(snapshot: RuntimeMobileSessionTabsResult, list: SessionTabListName): void {
+    const sees = this.seesList(snapshot.worktree, list)
+    for (const [clientNavigationId, statesByWorktree] of this.statesByClient) {
+      const state = statesByWorktree.get(snapshot.worktree)
+      if (!state || !sees(clientNavigationId)) {
+        continue
+      }
+      if (snapshot.tabs.length === 0) {
+        // Nothing is left to hide, so a tab that opens here again shows on every device.
+        statesByWorktree.set(snapshot.worktree, {
+          ...state,
+          selection: emptyClientSessionTabSelection(),
+          closedTabIds: new Set(),
+          revision: state.revision + 1
+        })
+        if (state.closedTabIds.size > 0) {
+          this.syncClosedWorktree(clientNavigationId, snapshot.worktree, false)
+        }
+      } else {
+        this.project(snapshot, clientNavigationId)
+      }
+    }
+    this.persistNow()
+  }
+
   forgetClient(clientNavigationId: string): void {
-    const statesByWorktree = this.statesByClient.get(clientNavigationId)
-    const hadPersistedState = [...(statesByWorktree?.values() ?? [])].some(
-      (state) => state.shouldPersist
-    )
-    if (this.statesByClient.delete(clientNavigationId) && hadPersistedState) {
+    clearClosedClientIndexForClient(this.closedIndex, clientNavigationId)
+    if (forgetClientSessionTabClient(this.statesByClient, clientNavigationId)) {
       this.persistNow()
     }
   }
@@ -284,32 +306,30 @@ export class ClientSessionTabSelectionStore {
     if (oldWorktreeId === newWorktreeId) {
       return
     }
-    let changed = false
-    for (const statesByWorktree of this.statesByClient.values()) {
-      const state = statesByWorktree.get(oldWorktreeId)
-      if (!state) {
-        continue
-      }
-      statesByWorktree.set(newWorktreeId, state)
-      statesByWorktree.delete(oldWorktreeId)
-      changed = state.shouldPersist || changed
-    }
-    if (changed) {
+    if (
+      migrateClientSessionTabWorktree(
+        this.statesByClient,
+        oldWorktreeId,
+        newWorktreeId,
+        (clientId, state) => {
+          this.syncClosedWorktree(clientId, oldWorktreeId, false)
+          this.syncClosedWorktree(clientId, newWorktreeId, state.closedTabIds.size > 0)
+        }
+      )
+    ) {
       this.persistNow()
     }
   }
 
-  forgetWorktree(worktreeId: string): void {
-    let changed = false
-    for (const [clientNavigationId, statesByWorktree] of this.statesByClient) {
-      const state = statesByWorktree.get(worktreeId)
-      changed = Boolean(state?.shouldPersist) || changed
-      statesByWorktree.delete(worktreeId)
-      if (statesByWorktree.size === 0) {
-        this.statesByClient.delete(clientNavigationId)
-      }
-    }
-    if (changed) {
+  forgetWorktree(worktreeId: string, list: SessionTabListName = 'host'): void {
+    if (
+      forgetClientSessionTabWorktree(
+        this.statesByClient,
+        worktreeId,
+        this.seesList(worktreeId, list),
+        (clientId) => this.syncClosedWorktree(clientId, worktreeId, false)
+      )
+    ) {
       this.persistNow()
     }
   }

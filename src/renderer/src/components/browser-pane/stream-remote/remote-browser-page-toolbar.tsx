@@ -122,7 +122,6 @@ export function RemoteBrowserPageToolbar({
   const onOpenExternal = useServerPageOpenExternal(pageUrl, runtimeEnvironmentId, worktreeId)
   return (
     <BrowserChromeToolbar
-      closeTabOwner={{ worktreeId, browserPageId }}
       controls={{
         canGoBack: history.canGoBack,
         canGoForward: history.canGoForward,
@@ -161,6 +160,8 @@ export function RemoteBrowserPageToolbar({
           loadFailed={loadErrorCode !== null}
         />
       }
+      reloadLabel={stopHardReloadSupported ? reloadLabels.reloadButtonLabel : undefined}
+      reloadShowsStop={stopHardReloadSupported && reloadLabels.reloadButtonLabelKind === 'stop'}
       reloadControl={
         stopHardReloadSupported ? (
           <BrowserReloadControl

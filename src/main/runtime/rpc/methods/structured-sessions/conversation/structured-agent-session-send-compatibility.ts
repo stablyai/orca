@@ -8,9 +8,11 @@ import type { StructuredAgentSessionHost } from '../../../../../native-chat/agen
 import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../../../../../native-chat/agent-session-wire/delivery/structured-agent-session-send-settlement'
 import type { RpcContext } from '../../../core'
 import {
+  requireStructuredAgentAudience,
   requireStructuredSessionHost,
   structuredCallerFor
 } from '../creation/structured-agent-session-gate'
+import { isAgentSessionProviderSwitchReleased } from '../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { readsQueuedImageCards } from '../attachments/structured-agent-session-queued-image-capability'
 import { recordMobileChatSend } from '../../../../../telemetry/mobile-client-telemetry'
 import { typedByOf } from '../../../callers/rpc-caller-typed-by'
@@ -18,13 +20,19 @@ import { typedByOf } from '../../../callers/rpc-caller-typed-by'
 /** Older clients wait past acceptance until handoff/rejection because they cannot show later failure.
  * Command-queued replies avoid request timeout; clients predating pending replies still wait for provider response. */
 export async function sendStructuredAgentSessionForClient(
-  params: Parameters<StructuredAgentSessionHost['send']>[1],
+  params: Parameters<StructuredAgentSessionHost['send']>[1] & {
+    targetSelection?: { agent: string }
+  },
   context: RpcContext
 ) {
   if (params.envelope.sessionId.startsWith('bot-group-')) {
     throw new Error('Send through the group conversation to preserve its audience and provenance.')
   }
   const host = requireStructuredSessionHost(context, params.envelope.sessionId)
+  // A pick names the agent the chat will run next, so this client must be able to use it.
+  if (params.targetSelection && isAgentSessionProviderSwitchReleased()) {
+    requireStructuredAgentAudience(context, params.targetSelection.agent)
+  }
   // Person provenance lets undelivered text recover as an ordinary queued card.
   const typedBy = typedByOf(context)
   const result = await host.send(structuredCallerFor(context), {

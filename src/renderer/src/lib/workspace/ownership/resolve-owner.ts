@@ -26,18 +26,17 @@ import {
 import { resolveQualifiedIndexedRepoOwnerForHost } from './repo-owner-index'
 import {
   hostAuthorityFromOperationRoute,
-  SELF_LOCAL_AUTHORITY,
   type HostAuthority
 } from '../../../../../shared/execution-host/host-authority'
 import type { ExecutionHostOwnerMatch } from '../../../../../shared/execution-host/worktree-execution-host-resolution'
 import {
-  getFloatingWorkspaceOperationRoute,
   resolveWorktreeOperationRouteResultForHost,
   resolveWorktreeOperationRouteResult,
   type WorktreeOperationRoute,
   type WorktreeOperationRouteResolution,
   type WorktreeOperationRouteState
 } from './worktree-operation-route'
+import { getFixedWorkspaceOperationRoute } from './fixed-workspace-operation-route'
 import {
   getExplicitRuntimeEnvironmentIdForFolderWorkspace,
   getNestedSshTargetIdForFolderWorkspace
@@ -103,8 +102,11 @@ export function resolveOwner(
   state: WorktreeOperationRouteState,
   ref: WorkspaceOwnerRef
 ): ExecutionHostOwnerMatch<HostAuthority> {
-  if (getFloatingWorkspaceOperationRoute(ref.workspaceId)) {
-    return { kind: 'resolved', owner: SELF_LOCAL_AUTHORITY }
+  // The floating workspace is this app's; a viewed teammate's, its view environment's.
+  const fixed = getFixedWorkspaceOperationRoute(ref.workspaceId)
+  const fixedOwner = fixed && hostAuthorityFromOperationRoute(fixed)
+  if (fixedOwner && fixedOwner !== 'contradictory') {
+    return { kind: 'resolved', owner: fixedOwner }
   }
   const hostId = namedHostForOwnerRef(state, ref)
   const scope = parseWorkspaceKey(ref.workspaceId)

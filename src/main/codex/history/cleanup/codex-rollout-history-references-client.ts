@@ -1,6 +1,7 @@
 import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { abortSignalReason } from '../../../../shared/concurrency/abort-signal-reason'
 import { spawnWorkerThread } from '../../../worker-threads/worker-thread-spawn'
 import {
   currentWorkerEntryLayout,
@@ -140,7 +141,7 @@ export function createCodexRolloutHistoryReferencesClient(
     return started
   }
 
-  const onAbort = (): void => worker?.postMessage({ op: 'abort' })
+  const onAbort = (): void => fail(abortSignalReason(signal))
   signal.addEventListener('abort', onAbort, { once: true })
 
   const call = (body: CallBody): Promise<unknown> => {
@@ -148,9 +149,7 @@ export function createCodexRolloutHistoryReferencesClient(
       return Promise.reject(failure)
     }
     try {
-      if (body.op !== 'save') {
-        signal.throwIfAborted()
-      }
+      signal.throwIfAborted()
       worker ??= start()
     } catch (error) {
       return Promise.reject(error)
@@ -203,7 +202,7 @@ export function createCodexRolloutHistoryReferencesClient(
       return isFreedForkParents(freed) ? freed : { base: null, attachedParent: null }
     },
     save: async () => {
-      if (worker && !failure) {
+      if (worker && !failure && !signal.aborted) {
         await call({ op: 'save' }).catch((error: unknown) => {
           console.warn('[workspace-cleanup] Could not save the Codex fork scan:', error)
         })
@@ -213,7 +212,7 @@ export function createCodexRolloutHistoryReferencesClient(
       signal.removeEventListener('abort', onAbort)
       const active = worker
       worker = null
-      failure ??= new Error('Codex rollout references closed')
+      fail(new Error('Codex rollout references closed'))
       await active?.terminate()
     }
   }

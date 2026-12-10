@@ -165,11 +165,13 @@ async function admitAndRunAgentSessionMutationUnchecked<TValue>(
   try {
     admitted = await request.store.admitMutationOperation(operation)
   } catch (error) {
+    const openFailure = classifyJournalOpenFailure(error)
     if (
       isAgentSessionRefusalError(error) ||
-      classifyJournalOpenFailure(error) === 'journalCorrupt'
+      openFailure === 'journalCorrupt' ||
+      openFailure === 'journalStorageFull'
     ) {
-      // Match open-time refusal for newer records or proven SQLite corruption.
+      // Match open-time refusal for newer records, proven SQLite corruption or full storage.
       return refuseAgentSessionMutation(journalOpenRefusal(error))
     }
     throw error
