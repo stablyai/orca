@@ -8,7 +8,9 @@ import {
   startBrowserPageAttach,
   waitForBrowserPageReady,
   reserveBrowserPageDiscard,
-  closeBrowserMemoryPage
+  closeBrowserMemoryPage,
+  retainBrowserMemoryPageForAgent,
+  AGENT_PAGE_HOLD_IDLE_MS
 } from './browser-page-memory'
 
 const { caller, throttle } = vi.hoisted(() => ({
@@ -177,4 +179,21 @@ it('aborts an in-flight discard probe when the page closes explicitly', async ()
   closeBrowserMemoryPage(pageId)
 
   expect(await pending).toBe(false)
+})
+
+it('lets Memory Saver free an agent page once the agent has left it alone', async () => {
+  const first = attach(87)
+  first.finishLoad()
+  await waitForBrowserPageReady(pageId, first.guest)
+  vi.useFakeTimers()
+  caller.agent = true
+  retainBrowserMemoryPageForAgent(pageId)
+  caller.agent = false
+  const releaseThrottle = throttle.mock.results[0]?.value
+  expect(await reserveBrowserPageDiscard(pageId, first.guest)).toBe(false)
+
+  vi.advanceTimersByTime(AGENT_PAGE_HOLD_IDLE_MS)
+
+  expect(releaseThrottle).toHaveBeenCalledOnce()
+  expect(await reserveBrowserPageDiscard(pageId, first.guest)).toBe(true)
 })

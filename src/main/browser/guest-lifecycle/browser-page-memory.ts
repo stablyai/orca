@@ -101,7 +101,7 @@ export function claimBrowserMemoryPage(
   const wasHeld = claim.held
   claim.operations++
   if (ownership === 'agent' && pages.has(pageId) && isAgentRpcCaller(getActiveRpcCaller())) {
-    claim.held = true
+    holdForAgent(pageId, claim)
   }
   const page = pages.get(pageId)
   if (page) {
@@ -132,6 +132,37 @@ export function claimBrowserMemoryPage(
   }
 }
 
+// Spans an agent's pauses between steps; a page it has left alone goes back to Memory Saver.
+export const AGENT_PAGE_HOLD_IDLE_MS = 30 * 60_000
+
+function holdForAgent(pageId: string, claim: Claim): void {
+  claim.held = true
+  clearTimeout(claim.heldTimer)
+  claim.heldTimer = setTimeout(() => releaseAgentHold(pageId, claim), AGENT_PAGE_HOLD_IDLE_MS)
+  claim.heldTimer.unref?.()
+}
+
+function releaseAgentHold(pageId: string, claim: Claim): void {
+  claim.heldTimer = undefined
+  if (claims.get(pageId) !== claim) {
+    return
+  }
+  if (claim.operations) {
+    holdForAgent(pageId, claim)
+    return
+  }
+  claim.held = false
+  const page = pages.get(pageId)
+  if (page?.claim !== claim) {
+    return
+  }
+  page.releaseThrottle?.()
+  page.releaseThrottle = null
+  page.invalidation?.notify()
+  // Memory Saver's attempt during the hold was refused; without this the page waits to be shown again.
+  getBrowserPageIdleDiscard().rearm(pageId)
+}
+
 /** `creatorRendererId` null means the creating renderer is already gone, so nothing is retained. */
 export function retainBrowserMemoryPageForAgent(
   pageId: string,
@@ -145,7 +176,7 @@ export function retainBrowserMemoryPageForAgent(
   if (creatorRendererId !== undefined && !pages.has(pageId)) {
     claim.pendingRendererId = creatorRendererId
   }
-  claim.held = true
+  holdForAgent(pageId, claim)
   claims.set(pageId, claim)
   const page = pages.get(pageId)
   if (page) {
@@ -159,6 +190,7 @@ export function retainBrowserMemoryPageForAgent(
 export function closeBrowserMemoryRenderer(rendererId: number): void {
   for (const [pageId, claim] of claims) {
     if (!pages.has(pageId) && claim.pendingRendererId === rendererId) {
+      clearTimeout(claim.heldTimer)
       claims.delete(pageId)
     }
   }
@@ -205,6 +237,7 @@ export async function acknowledgeBrowserPageRemoval(
 export function closeBrowserMemoryPage(pageId: string): void {
   getBrowserPageIdleDiscard().close(pageId)
   const page = pages.get(pageId)
+  clearTimeout(claims.get(pageId)?.heldTimer)
   claims.delete(pageId)
   if (!page) {
     return

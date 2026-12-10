@@ -95,6 +95,20 @@ describe('urgent discard under memory pressure', () => {
     expect(scheduler.admit('page', 1, sent[1]!.policyToken)).toBe(true)
   })
 
+  it('asks again for a page whose refusal was lifted, not only after it is shown again', () => {
+    report('page', 1, false)
+    vi.advanceTimersByTime(4 * HOUR)
+    expect(sentIds()).toEqual(['page'])
+    scheduler.refuse('page', 1, sent[0]!.policyToken)
+    vi.advanceTimersByTime(4 * HOUR)
+    expect(sentIds()).toEqual(['page'])
+
+    scheduler.rearm('page')
+    vi.advanceTimersByTime(0)
+    expect(sentIds()).toEqual(['page', 'page'])
+    expect(scheduler.admit('page', 1, sent[1]!.policyToken)).toBe(true)
+  })
+
   it('refuses an urgent free whose pressure cleared before admission', () => {
     report('page', 1, false)
     level = 'critical'

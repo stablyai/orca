@@ -222,6 +222,18 @@ export function createBrowserPageIdleDiscard(sources: {
         schedule()
       }
     },
+    /** A protection that refused this episode's free has lifted; the page waits for its deadline again. */
+    rearm(pageId: string): void {
+      const episode = pages.get(pageId)
+      if (!episode?.consumed || pending.has(episode.guestId)) {
+        return
+      }
+      episode.consumed = false
+      episode.urgent = false
+      episode.urgentRefused = false
+      index(pageId, episode)
+      schedule()
+    },
     retired(pageId: string, guestId: number): void {
       const episode = pages.get(pageId)
       if (episode) {
