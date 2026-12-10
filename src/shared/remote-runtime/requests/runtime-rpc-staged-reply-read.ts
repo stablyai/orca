@@ -1,5 +1,5 @@
 import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
-import { parseRemoteRuntimeJsonText } from './remote-runtime-request-frames'
+import { parseRemoteRuntimeReplyText } from './remote-runtime-request-frames'
 import { RuntimeRpcEnvelopeSchema, type RuntimeRpcResponse } from '../rpc/runtime-rpc-envelope'
 import {
   RuntimeRpcStagedReplyHandleSchema,
@@ -15,7 +15,7 @@ const MAX_PARALLEL_STAGED_PARTS = 2
 const SLOW_STAGED_PART_BATCH_MS = 2_000
 
 export type RuntimeRpcStagedReplyReadOptions = {
-  /** Parses the joined reply; defaults to the remote-runtime structure budget. */
+  /** Parses the joined reply; defaults to the reply structure budget. */
   parse?: (text: string) => unknown
   /** A longer reply answers `reply_too_large` without reading its parts. */
   maxLength?: number
@@ -101,7 +101,7 @@ export async function readRuntimeRpcStagedReply<TResult>(
   }
   let raw: unknown
   try {
-    raw = (options.parse ?? parseRemoteRuntimeJsonText)(parts.join(''))
+    raw = (options.parse ?? parseRemoteRuntimeReplyText)(parts.join(''))
   } catch {
     throw invalidStagedReply()
   }
