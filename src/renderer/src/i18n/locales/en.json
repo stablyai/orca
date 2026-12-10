@@ -22591,6 +22591,8 @@
         "otherDevice": "another device"
       },
       "notices": {
+        "automaticSwitchMoved": "Moved to {{account}}",
+        "automaticSwitchOnwardMoved": "{{from}} isn't signed in. Switched to {{to}}",
         "contextCleared": "Context cleared",
         "compaction": "Context compacted",
         "idleCompaction": "Context compacted while idle",
@@ -22949,7 +22951,8 @@
         "serverBusyRetryingInAttempts": "Server busy · retrying in {{duration}} ({{attempt}}/{{maxAttempts}})",
         "serverBusyRetryingIn": "Server busy · retrying in {{duration}}",
         "serverBusyRetryingAttempts": "Server busy · retrying ({{attempt}}/{{maxAttempts}})",
-        "serverBusyRetrying": "Server busy · retrying"
+        "serverBusyRetrying": "Server busy · retrying",
+        "switchingAccounts": "{{agent}} hit its usage limit · switching accounts…"
       },
       "backgroundTasks": {
         "monitoring": "Monitoring background tasks",
