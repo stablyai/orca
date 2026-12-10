@@ -269,11 +269,15 @@ export function PaneTopBanner({
   const intlLocale = useIntlLocale()
   const titleRef = useRef<HTMLParagraphElement>(null)
   const titleTiers = tone === 'quiet' && narrowTitles?.length ? [title, ...narrowTitles] : [title]
-  const activeTier = useFitTitleTier(
+  // Tiers 0..N-1 shorten the title on one row; N wraps the action onto a second left-aligned row; N+1 lets the title wrap too.
+  const activeStep = useFitTitleTier(
     titleRef,
-    titleTiers.length,
+    tone === 'quiet' ? titleTiers.length + 2 : 1,
     `${intlLocale}:${badge ?? ''}:${titleTiers.length}`
   )
+  const activeTier = Math.min(activeStep, titleTiers.length - 1)
+  const wrapAction = tone === 'quiet' && activeStep >= titleTiers.length
+  const wrapTitle = tone === 'quiet' && activeStep > titleTiers.length
   useEffect(() => {
     onShown?.()
   }, [onShown])
@@ -281,7 +285,7 @@ export function PaneTopBanner({
     const quietBadge = badge ? (
       <Badge
         variant="paneQuietLabel"
-        className="mr-1 @max-[22rem]:mr-0"
+        className={cn('mr-1 @max-[22rem]:mr-0', wrapTitle && 'mt-0.5 self-start')}
         tabIndex={badgeTooltip ? 0 : undefined}
       >
         {badge}
@@ -292,11 +296,20 @@ export function PaneTopBanner({
         ref={ref}
         role={announcement === undefined ? 'status' : undefined}
         data-tone="quiet"
+        data-wrap-title={wrapTitle ? '' : undefined}
         className={cn(
           // Why these insets: the text starts at the terminal's first column, and the content ends where the terminal's last
-          // column does or, under floating pane controls, clear of them (the ghost action already carries horizontal padding).
-          '@container relative flex h-8 items-center overflow-hidden bg-quiet-banner-surface pr-[max(var(--pane-padding-x,4px),var(--orca-pane-top-banner-controls-inset,0px))] pl-(--pane-padding-x,4px) text-xs',
-          actionPlacement === 'start' ? 'gap-1' : 'gap-2',
+          // column does or, under floating pane controls, clear of them.
+          'group/banner @container relative overflow-hidden bg-quiet-banner-surface pl-(--pane-padding-x,4px) text-xs',
+          wrapAction
+            ? cn(
+                'grid items-center gap-x-1 gap-y-0.5 py-1.5 pr-[max(var(--pane-padding-x,4px),calc(var(--orca-pane-top-banner-controls-inset,0px)+0.25rem))] [&>button]:col-span-full [&>button]:-ml-1 [&>button]:justify-self-start',
+                badge ? 'grid-cols-[auto_minmax(0,1fr)]' : 'grid-cols-1'
+              )
+            : cn(
+                'flex h-8 items-center pr-[max(var(--pane-padding-x,4px),var(--orca-pane-top-banner-controls-inset,0px))]',
+                actionPlacement === 'start' ? 'gap-1' : 'gap-2'
+              ),
           className
         )}
       >
@@ -314,8 +327,9 @@ export function PaneTopBanner({
         <p
           ref={titleRef}
           className={cn(
-            'min-w-0 truncate text-muted-foreground',
-            actionPlacement === 'end' ? 'flex-1' : '@max-[22rem]:-mr-1'
+            'min-w-0 text-muted-foreground',
+            wrapTitle ? 'leading-4' : 'truncate',
+            !wrapAction && (actionPlacement === 'end' ? 'flex-1' : '@max-[22rem]:-mr-1')
           )}
         >
           {titleTiers[activeTier]}

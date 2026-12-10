@@ -124,10 +124,6 @@ export const workerBoundNarrow = defineFixture({
 const localizedNarrow = (language: BuiltInUiLanguage) =>
   defineFixture({
     width: 352,
-    setup: () =>
-      useAppStore.setState((s) => ({
-        settings: s.settings && { ...s.settings, uiLanguage: language }
-      })),
     interact: () => setRendererUiLanguage(language),
     render: () => (
       <>
@@ -142,15 +138,6 @@ const localizedNarrow = (language: BuiltInUiLanguage) =>
 export const workerNarrowEs = localizedNarrow('es')
 export const workerNarrowRu = localizedNarrow('ru')
 export const workerNarrowZhHant = localizedNarrow('zh-Hant')
-
-export const workerBadgeFocused = defineFixture({
-  width: 512,
-  interact: (frame) => {
-    const focus: FocusOptions & { focusVisible?: boolean } = { focusVisible: true }
-    frame.querySelector<HTMLElement>('[data-variant="paneQuietLabel"]')?.focus(focus)
-  },
-  render: () => <WorkerPane state={FINISHED} />
-})
 
 function ChatWorkerBanner({ state }: { state: WorkerAutoCloseState }): React.JSX.Element | null {
   const t = useTranslate()
@@ -171,7 +158,6 @@ export const chatWorker = defineFixture({
   )
 })
 
-export const chatWorkerNarrow = defineFixture({ width: 352, render: chatWorker.render })
 export const chatWorkerMedium = defineFixture({ width: 512, render: chatWorker.render })
 
 export const workerLightTerminal = defineFixture({

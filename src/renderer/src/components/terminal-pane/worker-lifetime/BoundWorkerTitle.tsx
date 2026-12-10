@@ -13,7 +13,7 @@ import { boundWorkerLink, findBoundWorkerTab } from './bound-worker-link'
 // Splits the translated line at the worker's name, so each language keeps its own word order.
 const NAME_SLOT = '\u0000'
 
-export type BoundWorkerTitleDensity = 'full' | 'compact' | 'icon'
+export type BoundWorkerTitleDensity = 'full' | 'compact'
 
 /** On a terminal that closes with a worker: the worker's agent icon and its tab's name, a link that
  *  focuses the worker's pane while it has one, plain text once it is gone. */
@@ -36,41 +36,32 @@ export function BoundWorkerTitle({
     t('components.orchestration.workerAutoClose.boundFallbackName', 'its worker'),
     environmentId
   )
-  const hideName = countdown !== null && density === 'icon'
   const line =
     countdown === null
       ? t('components.orchestration.workerAutoClose.boundRunning', 'Closes with {{worker}}', {
           worker: NAME_SLOT
         })
-      : hideName
+      : density === 'compact'
         ? t(
-            'components.orchestration.workerAutoClose.bannerFinishedShort',
-            'Closes in {{countdown}}',
-            { countdown }
+            'components.orchestration.workerAutoClose.boundFinishedShort',
+            '{{worker}} · closes in {{countdown}}',
+            { worker: NAME_SLOT, countdown }
           )
-        : density === 'compact'
-          ? t(
-              'components.orchestration.workerAutoClose.boundFinishedShort',
-              '{{worker}} · closes in {{countdown}}',
-              { worker: NAME_SLOT, countdown }
-            )
-          : t(
-              'components.orchestration.workerAutoClose.boundFinished',
-              '{{worker}} finished · closes in {{countdown}}',
-              { worker: NAME_SLOT, countdown }
-            )
-  const [leading, trailing = ''] = hideName ? ['', line] : line.split(NAME_SLOT)
+        : t(
+            'components.orchestration.workerAutoClose.boundFinished',
+            '{{worker}} finished · closes in {{countdown}}',
+            { worker: NAME_SLOT, countdown }
+          )
+  const [leading, trailing = ''] = line.split(NAME_SLOT)
   const icon = link.tab ? (
     <TabAgentIcon tab={link.tab} />
   ) : boundTo.agent && isTuiAgent(boundTo.agent) ? (
     <AgentIcon agent={boundTo.agent} size={12} className="shrink-0" />
   ) : null
-  const keepFullName = hideName || (countdown !== null && link.name.length <= 5)
+  const keepFullName = countdown !== null && link.name.length <= 5
   const floorWithIcon = !keepFullName && countdown !== null && icon !== null
   const floorTextOnly = !keepFullName && countdown !== null && icon === null
-  const workerContent = hideName ? (
-    icon
-  ) : (
+  const workerContent = (
     <>
       {icon}
       <span className="min-w-0 truncate" title={link.name}>
@@ -80,15 +71,13 @@ export function BoundWorkerTitle({
   )
   const reveal = link.reveal
   return (
-    <span className={cn('flex min-w-0 items-center', hideName && 'gap-0.5')}>
+    <span className="flex min-w-0 items-center group-data-[wrap-title]/banner:flex-wrap">
       {leading ? <span className="shrink-0 whitespace-pre">{leading}</span> : null}
-      {!workerContent ? null : reveal ? (
+      {reveal ? (
         <Button
           type="button"
           variant="link"
           size="inlineInherit"
-          title={hideName ? link.name : undefined}
-          aria-label={hideName ? link.name : undefined}
           className={cn(
             'max-w-64 overflow-hidden align-bottom',
             keepFullName ? 'shrink-0' : 'shrink',
@@ -102,7 +91,6 @@ export function BoundWorkerTitle({
         </Button>
       ) : (
         <span
-          title={hideName ? link.name : undefined}
           className={cn(
             'inline-flex max-w-64 items-center gap-1 overflow-hidden align-bottom',
             keepFullName ? 'shrink-0' : 'shrink',
@@ -114,7 +102,11 @@ export function BoundWorkerTitle({
           {workerContent}
         </span>
       )}
-      {trailing ? <span className="shrink-0 whitespace-pre">{trailing}</span> : null}
+      {trailing ? (
+        <span className="shrink-0 whitespace-pre group-data-[wrap-title]/banner:whitespace-normal">
+          {trailing}
+        </span>
+      ) : null}
     </span>
   )
 }

@@ -48,15 +48,15 @@ export function workerAutoCloseBannerProps(
     countdown === null
       ? undefined
       : boundTo
-        ? (['compact', 'icon'] as const).map((density) => (
+        ? [
             <BoundWorkerTitle
               key="bound-worker"
               boundTo={boundTo}
               countdown={countdown}
               environmentId={environmentId}
-              density={density}
+              density="compact"
             />
-          ))
+          ]
         : [
             t(
               'components.orchestration.workerAutoClose.bannerFinishedShort',
