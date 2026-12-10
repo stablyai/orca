@@ -77,7 +77,8 @@ export function parseLinearIssueInput(input: string): ParsedLinearIssueInput | n
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
       return null
     }
-    if (parsed.hostname !== 'linear.app') {
+    // Match parseLinearIssueUrlIntent: credentials and non-default ports are not linear.app.
+    if (parsed.host !== 'linear.app' || parsed.username !== '' || parsed.password !== '') {
       return null
     }
     const parts = parsed.pathname.split('/').filter(Boolean)

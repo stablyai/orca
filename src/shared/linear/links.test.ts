@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   buildLinearIssueLinkUpdates,
   getLinearOrganizationUrlKeyFromIssueUrl,
-  parseLinearIssueInput
+  parseLinearIssueInput,
+  parseLinearIssueUrlIntent
 } from './links'
 
 describe('linear links', () => {
@@ -47,5 +48,22 @@ describe('linear links', () => {
     expect(
       getLinearOrganizationUrlKeyFromIssueUrl('ftp://linear.app/acme/issue/ENG-123')
     ).toBeNull()
+  })
+
+  it('rejects credentials and non-default ports like parseLinearIssueUrlIntent', () => {
+    for (const url of [
+      'https://linear.app:8443/acme/issue/ENG-123',
+      'https://evil@linear.app/acme/issue/ENG-123',
+      'https://evil:secret@linear.app/acme/issue/ENG-123'
+    ]) {
+      expect(parseLinearIssueInput(url)).toBeNull()
+      expect(parseLinearIssueUrlIntent(url)).toBeNull()
+      expect(getLinearOrganizationUrlKeyFromIssueUrl(url)).toBeNull()
+    }
+    // The default port for the scheme stays valid.
+    expect(parseLinearIssueInput('https://linear.app:443/acme/issue/ENG-123')).toEqual({
+      identifier: 'ENG-123',
+      organizationUrlKey: 'acme'
+    })
   })
 })
