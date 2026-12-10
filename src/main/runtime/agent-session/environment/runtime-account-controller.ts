@@ -32,6 +32,7 @@ import {
   type ClaudeAccountSelectionTarget
 } from '../../../claude-accounts/selection/runtime-selection'
 import {
+  ACCOUNTS_MANAGED_BY_DESKTOP_ERROR_CODE,
   hostAccountsManagedByDesktopMessage,
   type HostAccountLaunchEnv
 } from '../../../../shared/agent-launch/startup/host-account-launch-env'
@@ -327,11 +328,12 @@ export class RuntimeAccountController {
 
   private requireServices(): RuntimeAccountServices {
     if (!this.services) {
-      throw new Error(
-        this.hostAccounts.current
-          ? hostAccountsManagedByDesktopMessage(this.hostAccounts.current.wslDistro)
-          : 'Account services are not configured on this runtime'
-      )
+      throw this.hostAccounts.current
+        ? Object.assign(
+            new Error(hostAccountsManagedByDesktopMessage(this.hostAccounts.current.wslDistro)),
+            { code: ACCOUNTS_MANAGED_BY_DESKTOP_ERROR_CODE }
+          )
+        : new Error('Account services are not configured on this runtime')
     }
     return this.services
   }

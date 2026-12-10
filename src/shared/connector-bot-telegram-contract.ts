@@ -2,6 +2,8 @@ import * as z from 'zod'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
 
 export const BOT_TELEGRAM_OFF = 'telegram_off'
+/** The bot already has as many Telegram bots as a record keeps. */
+export const BOT_TELEGRAM_LINK_LIMIT = 'telegram_link_limit'
 
 /** Telegram Bot API token format (`<numeric_bot_id>:<secret>`). */
 export const TELEGRAM_BOT_TOKEN_PATTERN = /^(\d{5,15}):([A-Za-z0-9_-]{30,80})$/
@@ -105,6 +107,8 @@ export type ConnectorTelegramFinishConnectInput = {
   ownerName?: string
   ownerUsername?: string
   clearExistingWebhook?: boolean
+  /** Reconnect: the link this one replaces, kept with its people until this one pairs. */
+  replaceTelegramBotId?: string
 }
 
 export type ConnectorTelegramFinishConnectResult =

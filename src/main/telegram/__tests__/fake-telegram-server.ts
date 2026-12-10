@@ -21,6 +21,7 @@ export type FakeTelegramFault = {
   errorCode: number
   description: string
   retryAfterSec?: number
+  migrateToChatId?: number
 }
 
 export type FakeTelegramRecordedCall = {
@@ -206,9 +207,7 @@ export class FakeTelegramServer {
         ok: false,
         error_code: fault.errorCode,
         description: fault.description,
-        ...(fault.retryAfterSec !== undefined
-          ? { parameters: { retry_after: fault.retryAfterSec } }
-          : {})
+        parameters: { retry_after: fault.retryAfterSec, migrate_to_chat_id: fault.migrateToChatId }
       })
     }
     await this.dispatchBotMethod(bot, method!, body, req, res)

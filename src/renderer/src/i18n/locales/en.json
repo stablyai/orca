@@ -7185,7 +7185,8 @@
               }
             },
             "rateLimitResetsAvailable_one": "{{count}} reset available",
-            "rateLimitResetsAvailable_other": "{{count}} resets available"
+            "rateLimitResetsAvailable_other": "{{count}} resets available",
+            "remoteOwnerManagedByDesktop": "Accounts for {{server}} are managed by its host desktop."
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH Host"
@@ -16186,6 +16187,18 @@
           "staleUsage": "Last known usage — the latest refresh failed: {{reason}}",
           "usageLabel": "Usage",
           "noAllowance": "Copilot reported no AI credit allowance for this account."
+        },
+        "RemoteCliUsageAccountsSection": {
+          "signedInOnHost": "Signed in on {{server}}",
+          "grokSubtitle": "Shows Grok CLI usage reported by {{server}}.",
+          "cursorSubtitle": "Shows Cursor plan usage reported by {{server}}.",
+          "copilotSubtitle": "Shows GitHub Copilot AI credit usage reported by {{server}}.",
+          "grokSignedOut": "Not signed in to Grok CLI on {{server}}",
+          "grokSignedOutHelp": "Run grok login on {{server}}, then click Refresh usage here.",
+          "cursorSignedOut": "No Cursor sign-in found on {{server}}",
+          "cursorSignedOutHelp": "Sign in with Cursor IDE or run cursor-agent login on {{server}}, then click Refresh usage here.",
+          "copilotSignedOut": "No GitHub Copilot CLI sign-in found on {{server}}",
+          "copilotSignedOutHelp": "Run copilot login on {{server}}, then click Refresh usage here."
         }
       },
       "right": {
@@ -25045,7 +25058,17 @@
           "position": "position",
           "bold": "bold",
           "bright": "bright",
-          "ansi": "ansi"
+          "ansi": "ansi",
+          "predictive": "predictive",
+          "localEcho": "local echo",
+          "echo": "echo",
+          "remote": "remote",
+          "ssh": "ssh",
+          "latency": "latency",
+          "lag": "lag",
+          "underline": "underline",
+          "dim": "dim",
+          "style": "style"
         },
         "claudeCodeThemeSync": {
           "description": "Claude Code on this computer uses your terminal colors and follows theme changes live, including outside Orca. Turning this off restores your previous Claude Code theme. Picking a theme in Claude Code stops the sync.",
@@ -25728,6 +25751,24 @@
           "mobileSingleUpdateFirst": "needs an Orca update for direct phone access.",
           "mobileSingleCantSave": "can’t save sign-in: {{reason}}"
         }
+      },
+      "TerminalPredictiveEcho": {
+        "allRemoteHosts": "All remote hosts",
+        "modeOffDescription": "Disabled. Every keystroke waits for the remote host to echo back.",
+        "modeAlwaysDescription": "Always predict typing on remote terminals once the prompt confirms echo. Passwords and hidden-cursor screens stay hidden.",
+        "modeAutoDescription": "Predicts typing automatically on high-latency remote terminals and stays off on fast links. Passwords and modals stay hidden.",
+        "title": "Remote predictive local echo",
+        "searchDescription": "Show typed characters immediately in high-latency remote SSH and remote runtime terminals before the host echoes back.",
+        "applyTo": "Apply to",
+        "reset": "Reset",
+        "modeAuto": "Auto",
+        "modeAlways": "Always",
+        "modeOff": "Off",
+        "styleTitle": "Predicted text style",
+        "styleDescription": "How unconfirmed typed characters look on remote terminals until the host confirms them.",
+        "styleUnderline": "Underline",
+        "styleDim": "Dim",
+        "styleNone": "None"
       }
     },
     "agentChildRow": {
@@ -28410,6 +28451,16 @@
       "dismiss": "Dismiss",
       "wsl1": "{{distro}} uses WSL 1, which can’t run an Orca host. Convert it with {{command}}, then move the projects to its host, or remove them from Orca.",
       "checkAgain": "Check again"
+    },
+    "offline": {
+      "title": "Offline: opened from Windows in {{distro}}",
+      "why": "Orca no longer opens WSL projects from Windows. Move this project to the {{distro}} host to keep using it, or remove it from Orca. Your files stay where they are.",
+      "folderWhy": "Orca no longer opens WSL folders from Windows. Move these folder workspaces to the {{distro}} host to keep using them, or remove them from Orca. Your files stay where they are.",
+      "wsl1": "{{distro}} uses WSL 1, which can’t run an Orca host. Convert it with {{command}}, then move this project to its host, or remove it from Orca.",
+      "copyCommand": "Copy {{command}}",
+      "move": "Move to {{distro}} host…",
+      "remove": "Remove from Orca…",
+      "refusal": "Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca."
     }
   },
   "onboarding": {
@@ -29227,6 +29278,7 @@
       "agentInterrupted": "The agent was interrupted before it finished this run.",
       "watchTimedOut": "Orca stopped watching this run after 6h without a completion signal.",
       "wslDistroStopped": "The WSL distro {{distro}} is stopped, so this scheduled run did not start it. Start the distro or use Run now; later runs go ahead while it runs.",
+      "wslBridgeOffline": "Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca.",
       "projectSetupState": {
         "notSetUp": "The project is not set up on the selected automation host.",
         "settingUp": "The project is still being set up on the selected automation host.",
@@ -29281,6 +29333,7 @@
       "listSkipped": "Setup skipped",
       "listSkippedTitle": "The last run skipped setup because its branch's orca.yaml setup commands changed. Review them from the actions menu."
     },
+    "once": "Once",
     "botTarget": {
       "chat": "{{name}}'s Chat",
       "runsIn": "Runs in",
@@ -33310,6 +33363,7 @@
         "waitingCountdown": "Waiting for Telegram · expires in {{time}}",
         "waiting": "Waiting for Telegram…",
         "startError": "Couldn't start Telegram setup. Check your connection and try again.",
+        "linkLimitError": "{{name}} already has {{count}} Telegram bots. Remove one, then try again.",
         "close": "Close",
         "copyLink": "Copy link",
         "openTelegram": "Open in Telegram",
