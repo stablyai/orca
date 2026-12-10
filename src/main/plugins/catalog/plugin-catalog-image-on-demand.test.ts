@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PluginImageCache, sha256Hex } from '../media/plugin-image-cache'
+import { catalogCommitReads } from './plugin-catalog-fetch-round'
 import {
   CatalogImageLoader,
   type CatalogCommitReader,
@@ -100,5 +101,6 @@ describe('CatalogImageLoader', () => {
     expect(await Promise.all([first, queued])).toEqual([null, null])
     expect(await loader.load(CATALOG_URL, COMMIT, coverSlot('c.png', png(800, 500, 3)))).toBeNull()
     expect(refusing).toHaveBeenCalledTimes(1)
+    expect(catalogCommitReads.get(`${CATALOG_URL}\0${COMMIT}`)).toBe(false)
   })
 })

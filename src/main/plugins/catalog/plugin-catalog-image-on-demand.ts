@@ -14,6 +14,7 @@ import type { PluginImageCache } from '../media/plugin-image-cache'
 import type { CheckedPluginImage } from '../media/plugin-image-read'
 import {
   CATALOG_FETCH_ROUND_MAX_OBJECTS,
+  catalogCommitReads,
   listCatalogBlobs,
   listCatalogObjects,
   pluginGitFetchesBlobsOnDemand,
@@ -163,6 +164,8 @@ export class CatalogImageLoader {
       }
       if (files === null) {
         this.unavailable.add(key)
+        // Why: so an unchanged refresh again restores this catalog's evicted images, as before.
+        catalogCommitReads.set(key, false)
       }
       if (!files) {
         round.push(...queue.values())

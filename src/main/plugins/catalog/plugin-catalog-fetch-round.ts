@@ -31,22 +31,14 @@ export const CATALOG_BLOB_ROUND_MAX_BYTES = 32 * 1024 * 1024
 // A size-limited fetch resends every blob of the commit up to its limit, including ones already local.
 const CATALOG_TAIL_FETCH_MAX_BYTES = 32 * 1024 * 1024
 
-const blobsOnDemand = new Map<string, Promise<boolean>>()
-
-/** Whether a catalog read of `url` can stay blobless and fetch single blobs later: HTTPS and Git
- *  2.29+. Why remembered per URL: refreshes and image reads ask often, and each check runs Git;
- *  an insteadOf rewrite changed while Orca runs applies after a restart. */
-export function pluginGitFetchesBlobsOnDemand(url: string): Promise<boolean> {
-  let known = blobsOnDemand.get(url)
-  if (!known) {
-    known = gitSupportsBlobFetch().then(
-      async (supported) => supported && (await pluginGitUrlResolvesToHttps(url))
-    )
-    blobsOnDemand.set(url, known)
-    void known.catch(() => blobsOnDemand.delete(url))
-  }
-  return known
+/** Whether a catalog read of `url` can stay blobless and fetch single blobs later: HTTPS and Git 2.29+. */
+export async function pluginGitFetchesBlobsOnDemand(url: string): Promise<boolean> {
+  return (await gitSupportsBlobFetch()) && (await pluginGitUrlResolvesToHttps(url))
 }
+
+/** How this session last read each catalog commit, keyed `url\0commit`: true when blobless, so its
+ *  uncached images load when shown; false after a full download or a refused blob fetch. */
+export const catalogCommitReads = new Map<string, boolean>()
 
 /** A regular file's size and, when it fit the largest requested limit, its bytes; null when absent. */
 export type CatalogFile = { size: number; bytes: Buffer | null } | null
