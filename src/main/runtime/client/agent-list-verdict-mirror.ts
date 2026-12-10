@@ -59,7 +59,9 @@ export class AgentListVerdictMirror {
 
   /** The whole list, or null with no window to publish it. */
   set(next: AgentListPublication | null): void {
-    const changed = !isDeepStrictEqual(this.read()?.verdicts, next?.verdicts)
+    // Dropping fallbacks can change what worktree.ps shows even when the verdicts are the same.
+    const changed =
+      this.fallbacks.size > 0 || !isDeepStrictEqual(this.read()?.verdicts, next?.verdicts)
     this.fallbacks.clear()
     this.publication = next
     this.withheld = false

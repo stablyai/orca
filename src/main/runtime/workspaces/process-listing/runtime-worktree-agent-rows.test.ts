@@ -101,6 +101,11 @@ describe('worktree.ps rows after a fallback read or clear', () => {
     mirror.noteFallback({ acknowledgedAgentsByPaneKey: { [PANE]: 1_200 } })
     mirror.noteFallback({ acknowledgedAgentsByPaneKey: { [PANE]: 1_200 } })
     expect(heard).toEqual([new Set([PANE])])
+    // The window's same list again drops the fallback, so the row is unread again: clients hear of it.
+    mirror.set({ publishedAt: 1_600, verdicts: { [PANE]: listed() } })
+    expect(heard).toEqual([new Set([PANE]), null])
+    mirror.set({ publishedAt: 1_700, verdicts: { [PANE]: listed() } })
+    expect(heard).toHaveLength(2)
   })
 
   it("goes back to the window's own verdict once it publishes the pane", () => {
