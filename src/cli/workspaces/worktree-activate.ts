@@ -6,12 +6,12 @@ import { refuseFolderWorkspaceActivation } from './folder-workspace-mutations'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { refuseRelayedWslWindowCommand } from '../hosts/relayed-wsl-refusal'
 
-type WorktreeActivateResult = {
+export type WorktreeActivateResult = {
   worktreeId: string
   hostWindow?: 'requested' | 'none' | 'unavailable'
 }
 
-function formatWorktreeActivate(
+export function formatWorktreeActivate(
   { worktreeId, hostWindow }: WorktreeActivateResult,
   remote: boolean,
   environment: string | null
