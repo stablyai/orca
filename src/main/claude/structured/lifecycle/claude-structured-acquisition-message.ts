@@ -1,7 +1,7 @@
 import type { ClaudeStreamJsonConnectionHandlers } from '../../claude-stream-json-connection'
 import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { ClaudeStatusLineWindow } from '../../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
-import { CLAUDE_AUTH_ENV_VARS } from '../../../claude-accounts/runtime-auth/environment'
+import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude-accounts/runtime-auth/environment'
 import { claudeRecord } from '../journal/claude-structured-item-translation'
 import type { ClaudeStructuredLaunch } from '../launch/claude-structured-launch-resolution'
 import type { ClaudeStructuredSessionAdapterDeps } from '../claude-structured-session-state'
@@ -12,13 +12,7 @@ import {
   readClaudeFrameString
 } from '../startup/claude-structured-init-proof'
 
-/** Billing that bypasses Claude's account subscription windows. */
-export const CLAUDE_NON_SUBSCRIPTION_ENV = [
-  ...CLAUDE_AUTH_ENV_VARS,
-  'ANTHROPIC_BASE_URL',
-  'CLAUDE_CODE_USE_BEDROCK',
-  'CLAUDE_CODE_USE_VERTEX'
-] as const
+export { CLAUDE_NON_SUBSCRIPTION_ENV }
 
 /** The stream uses fractional utilization, unlike the status line's percentage. */
 function readClaudeRateLimitEventWindows(message: Record<string, unknown>): {

@@ -1,7 +1,9 @@
 import {
   CLAUDE_AUTH_ENV_VARS,
-  applyClaudeEnvPatch
+  applyClaudeEnvPatch,
+  stripClaudeNonSubscriptionEnv
 } from '../../claude-accounts/runtime-auth/environment'
+import { CLAUDE_INJECTED_CONFIG_DIR_ENV } from '../../../shared/agent-accounts/claude/claude-profile-routing'
 import { stripInheritedAgentSessionEnv } from '../../../shared/agent-launch/startup/parent-agent-session-env'
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
@@ -76,6 +78,9 @@ export function buildClaudeChildProcessEnv(
   }
   stripInheritedAgentSessionEnv(env, { platform })
   const configured = { ...env, ...configuredEnv }
+  if (configuredEnv[CLAUDE_INJECTED_CONFIG_DIR_ENV]) {
+    stripClaudeNonSubscriptionEnv(configured, platform)
+  }
   for (const key of options.envToDelete ?? []) {
     delete configured[key]
   }

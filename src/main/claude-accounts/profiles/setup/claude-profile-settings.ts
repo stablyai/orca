@@ -3,6 +3,7 @@ import { statSync } from 'node:fs'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { readClaudeProfileObject, type ClaudeProfileRead } from '../claude-profile-paths'
 import { lstatIfPresent } from './claude-profile-prompt-history'
+import { isClaudeNonSubscriptionSetting } from '../../runtime-auth/environment'
 import {
   ClaudeProfileSurfaceError,
   type ClaudeProfileSurfaceOutcome
@@ -16,6 +17,26 @@ function digestSettings(value: Record<string, unknown>): Record<string, string> 
       createHash('sha256').update(JSON.stringify(entry)).digest('hex')
     ])
   )
+}
+
+// Why: Claude prefers keys and gateways over the profile's login, leaving the account unused.
+function withoutClaudeNonSubscriptionSettings(
+  settings: Record<string, unknown>
+): Record<string, unknown> {
+  const { apiKeyHelper: _apiKeyHelper, ...rest } = settings
+  const env = rest.env
+  if (typeof env !== 'object' || env === null || Array.isArray(env)) {
+    return rest
+  }
+  const kept = Object.fromEntries(
+    Object.entries(env).filter(([name, value]) => !isClaudeNonSubscriptionSetting(name, value))
+  )
+  if (Object.keys(kept).length > 0) {
+    rest.env = kept
+  } else {
+    delete rest.env
+  }
+  return rest
 }
 
 function mergeSettings(
@@ -62,6 +83,7 @@ export function syncClaudeProfileSettings(
   if (input.kind === 'unavailable') {
     throw new ClaudeProfileSurfaceError('unreadable', 'Personal Claude settings are unreadable')
   }
+  // Unfiltered, so digests match records written before keys were dropped.
   const defaults = input.kind === 'present' ? input.value : {}
   const lastSync = readClaudeProfileObject(record)
   const digests = digestSettings(defaults)
@@ -87,7 +109,9 @@ export function syncClaudeProfileSettings(
       outcome = 'synced'
       continue
     }
-    const settings = mergeSettings(defaults, digests, current, lastSync)
+    const settings = withoutClaudeNonSubscriptionSettings(
+      mergeSettings(defaults, digests, current, lastSync)
+    )
     const unchanged =
       current.kind === 'present'
         ? JSON.stringify(settings) === read
