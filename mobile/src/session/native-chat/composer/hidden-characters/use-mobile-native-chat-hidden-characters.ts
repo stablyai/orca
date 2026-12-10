@@ -49,8 +49,7 @@ export function useMobileNativeChatHiddenCharacters(
     report(removed)
     return text
   }
-  /** A long paste the web build attaches as a file, stripped the same way. The text becomes an
-   *  attachment, so only the draft's own script says whether a direction mark still means anything. */
+  /** A long paste becomes an attachment, so only the draft's own script still tells a needed mark. */
   const stripping = (attach: ((text: string) => void) | undefined) =>
     attach &&
     ((pasted: string): void => {
