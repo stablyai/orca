@@ -80,7 +80,6 @@ export function installExternalConversations(
       | null
     telegramHost?: {
       repliesFilled(): void
-      getClient: Parameters<typeof connectorTurnImages>[0]['telegramClient']
     } | null
   }
 ): {
@@ -156,8 +155,7 @@ export function installExternalConversations(
       onAgentPaneChange: (listener) => runtime.agentTransitions.subscribe(listener),
       onLinked: () => runtime.onConversationLinked?.(),
       askerImages: connectorTurnImages({
-        cloud: () => runtime.getConnectorCloud?.() ?? null,
-        telegramClient: (telegramBotId) => runtime.telegramHost?.getClient(telegramBotId) ?? null
+        cloud: () => runtime.getConnectorCloud?.() ?? null
       }),
       // An older cloud without refs names no channel; the row then shows Slack's name.
       nameChannel: async (botId, channelId) => {

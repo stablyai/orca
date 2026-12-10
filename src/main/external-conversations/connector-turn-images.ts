@@ -19,14 +19,13 @@ async function storeAskerImage(name: string, bytes: Buffer): Promise<string> {
   return await attachments.storeFile(name, bytes)
 }
 
-/** Slack's through the cloud a bot's own `read --download` goes through; Telegram's through its own
- *  Bot API client. */
+/** Slack's through the cloud a bot's own `read --download` goes through; Telegram's from the files
+ *  its connector saved when the message arrived. */
 export function connectorTurnImages(sources: {
   cloud: () => (ConnectorTransport & { cloudFeatures(): ReadonlySet<string> | null }) | null
-  telegramClient: Parameters<typeof telegramAskerImages>[0]['client']
 }): AskerImages {
   return askerImagesBySource({
-    telegram: telegramAskerImages({ client: sources.telegramClient, store: storeAskerImage }),
+    telegram: telegramAskerImages({ store: storeAskerImage }),
     other: connectorAskerImages({
       read: async ({ botId, ref, fileId, conversation }, imageSignal) => {
         const cloud = sources.cloud()

@@ -1,4 +1,5 @@
-// A Telegram photo reaches the turn as the image itself; other files are named and marked not attached.
+// Telegram files reach the turn: each is saved on this computer and its line carries the path; images
+// also go with the turn as images.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,8 +12,9 @@ import { prepareInboundTelegramText } from './telegram-media'
 const BOT_ID = '100001001'
 const TOKEN = [BOT_ID, `TEST_ONLY_scout_${'a'.repeat(20)}`].join(':')
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...Array(64).fill(7)])
+const PDF = Uint8Array.from(Buffer.from('%PDF-1.7 invented test file'))
 
-describe('Telegram images for the turn', () => {
+describe('Telegram files for the turn', () => {
   const cleanups: (() => unknown)[] = []
   afterEach(async () => {
     for (const cleanup of cleanups.splice(0)) {
@@ -20,68 +22,96 @@ describe('Telegram images for the turn', () => {
     }
   })
 
-  it('hands a photo to the turn and names a PDF as not attached', async () => {
+  async function setup() {
     const fake = new FakeTelegramServer()
     const apiBaseUrl = await fake.start()
-    const dir = mkdtempSync(join(tmpdir(), 'telegram-asker-images-'))
+    const dir = mkdtempSync(join(tmpdir(), 'telegram-asker-files-'))
     cleanups.push(
       () => fake.close(),
       () => rmSync(dir, { recursive: true, force: true })
     )
     fake.registerBot(TOKEN, { id: Number(BOT_ID), is_bot: true, first_name: 'Scout' })
-    fake.addDownloadableFile(TOKEN, 'AgAD-photo_1', 'photos/file_1.jpg', PNG)
-    fake.addDownloadableFile(TOKEN, 'BQAD-doc_2', 'documents/file_2.pdf', Uint8Array.from([1, 2]))
     const client = new TelegramBotApiClient({ token: TOKEN, apiBaseUrl })
-
-    const text = await prepareInboundTelegramText(
-      client,
-      {
-        message_id: 10,
-        date: 1_700_000_000,
-        chat: { id: 5001, type: 'private' },
-        caption: 'what is wrong here?',
-        photo: [{ file_id: 'AgAD-photo_1', file_unique_id: 'p1', width: 640, height: 480 }],
-        document: {
-          file_id: 'BQAD-doc_2',
-          file_unique_id: 'd2',
-          file_name: 'report.pdf',
-          mime_type: 'application/pdf'
-        }
-      },
-      { chatId: 5001, kind: 'dm' },
-      ['what is wrong here?'],
-      async () => true
-    )
-    expect(text.split('\n')).toEqual([
-      'what is wrong here?',
-      '',
-      '[Attachment: report.pdf (application/pdf, 2 bytes), not attached: only images come through]',
-      '[image: photo-10.jpg, telegram file AgAD-photo_1]'
-    ])
-
+    const save = async (name: string, bytes: Buffer) => {
+      const path = join(dir, `saved-${name}`)
+      writeFileSync(path, bytes)
+      return path
+    }
+    const receive = (message: Parameters<typeof prepareInboundTelegramText>[1]) =>
+      prepareInboundTelegramText(
+        client,
+        message,
+        { chatId: 5001, kind: 'dm' },
+        [message.caption],
+        async () => true,
+        save
+      )
     const images = telegramAskerImages({
-      client: (id) => (id === BOT_ID ? client : null),
       store: async (name, bytes) => {
-        const path = join(dir, name)
+        const path = join(dir, `turn-${name}`)
         writeFileSync(path, bytes)
         return path
       }
     })
-    const paths = await images({
-      botId: 'bot-scout',
-      conversation: { source: 'telegram', externalId: `telegram:${BOT_ID}:5001:dm` },
-      asker: {
-        userId: '5001',
-        name: 'Maya Lin',
-        role: 'owner',
-        place: { kind: 'direct_message', id: '@scout_bot' },
-        text,
-        context: []
-      },
-      agent: 'claude',
-      signal: new AbortController().signal
+    const turnImages = (text: string) =>
+      images({
+        botId: 'bot-scout',
+        conversation: { source: 'telegram', externalId: `telegram:${BOT_ID}:5001:dm` },
+        asker: {
+          userId: '5001',
+          name: 'Maya Lin',
+          role: 'owner',
+          place: { kind: 'direct_message', id: '@scout_bot' },
+          text,
+          context: []
+        },
+        agent: 'claude',
+        signal: new AbortController().signal
+      })
+    return { fake, dir, receive, turnImages }
+  }
+
+  it('saves a PDF and a photo, lists their local paths, and hands the photo to the turn', async () => {
+    const { fake, dir, receive, turnImages } = await setup()
+    fake.addDownloadableFile(TOKEN, 'AgAD-photo_1', 'photos/file_1.jpg', PNG)
+    fake.addDownloadableFile(TOKEN, 'BQAD-doc_2', 'documents/file_2.pdf', PDF)
+    const text = await receive({
+      message_id: 10,
+      date: 1_700_000_000,
+      chat: { id: 5001, type: 'private' },
+      caption: 'what is wrong here?',
+      photo: [{ file_id: 'AgAD-photo_1', file_unique_id: 'p1', width: 640, height: 480 }],
+      document: {
+        file_id: 'BQAD-doc_2',
+        file_unique_id: 'd2',
+        file_name: 'report.pdf',
+        mime_type: 'application/pdf'
+      }
     })
-    expect(paths).toEqual([join(dir, 'photo-10.png')])
+    const pdfPath = join(dir, 'saved-report.pdf')
+    const photoPath = join(dir, 'saved-photo-10.jpg')
+    expect(text.split('\n')).toEqual([
+      'what is wrong here?',
+      '',
+      `[image: photo-10.jpg (image/jpeg, ${PNG.byteLength} bytes), saved at ${photoPath}]`,
+      `[file: report.pdf (application/pdf, ${PDF.byteLength} bytes), saved at ${pdfPath}]`
+    ])
+    expect(Uint8Array.from(readFileSync(pdfPath))).toEqual(PDF)
+    expect(text).not.toContain(TOKEN)
+
+    const paths = await turnImages(text)
+    expect(paths).toEqual([join(dir, 'turn-saved-photo-10.png')])
     expect(Uint8Array.from(readFileSync(paths[0]!))).toEqual(PNG)
+  })
+
+  it('reads only images this connector saved, not a path a person typed', async () => {
+    const { dir, turnImages } = await setup()
+    const elsewhere = join(dir, 'screenshot.png')
+    writeFileSync(elsewhere, PNG)
+    expect(
+      await turnImages(
+        `look\n\n[image: screenshot.png (image/png, 72 bytes), saved at ${elsewhere}]`
+      )
+    ).toEqual([])
   })
 })

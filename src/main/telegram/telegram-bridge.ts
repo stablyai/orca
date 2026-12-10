@@ -23,10 +23,12 @@ import {
   type PendingTelegramPrompt
 } from './telegram-bridge-delivery'
 import { TelegramTurnSlots } from './telegram-bridge-slots'
-import { prepareInboundTelegramText } from './telegram-media'
+import { prepareInboundTelegramText, type SaveTelegramFile } from './telegram-media'
 import type { TelegramStateStore } from './telegram-state-store'
 
 export { telegramReplyAccount }
+
+const noFileStore: SaveTelegramFile = () => Promise.reject(new Error('no attachment store'))
 
 export type TelegramBridgeDeps = {
   seam: () => ExternalConversationSeam | null
@@ -36,6 +38,8 @@ export type TelegramBridgeDeps = {
   listConnectedBotIds: () => string[]
   getBotForTelegramId: (id: string) => Bot | null
   replyJournal?: () => ConnectorReplyJournal | null
+  /** Where a received file is saved for the turn; without one, files are named as not attached. */
+  saveFile?: SaveTelegramFile
   now?: () => number
   statusThrottleMs?: number
 }
@@ -112,7 +116,8 @@ export class TelegramBridge {
       routed.message,
       routed.target,
       [routed.contextBlock, routed.text],
-      () => this.deps.stateStore.claimMessage(telegramBotId, noticeKey, this.now())
+      () => this.deps.stateStore.claimMessage(telegramBotId, noticeKey, this.now()),
+      this.deps.saveFile ?? noFileStore
     )
     if (!text) {
       return
