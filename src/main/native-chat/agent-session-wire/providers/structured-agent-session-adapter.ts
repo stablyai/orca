@@ -244,6 +244,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   compact?(input: {
     sessionId: string
     fence: number
+    executionOptions?: AgentSessionExecutionOptions
     command: StructuredAgentSessionCommandRun
   }): Promise<AgentSessionCommandAdmission>
   /** Rejection proves refusal (goalsDisabled: the agent's config turns goals off); thrown changes have unknown effects. */
