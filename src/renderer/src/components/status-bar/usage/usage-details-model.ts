@@ -158,11 +158,13 @@ export function buildSingleProviderAccountRow(
   now: number,
   t?: Translate
 ): UsageDetailsAccountRow {
-  const email = provider.usageMetadata?.account?.email ?? ''
+  const account = provider.usageMetadata?.account
+  // Why: only Antigravity puts an opaque id there; other providers report the signed-in login.
+  const who = account?.email || (provider.provider !== 'antigravity' ? account?.id : null) || ''
   const plan = formatPlanLabel(provider.planType, provider.provider)
   return buildAccountRowFromLimits({
     id: provider.provider,
-    label: email,
+    label: who,
     sub: plan,
     active: true,
     limits: provider,
