@@ -99,7 +99,46 @@ export async function runKnownSshWorktreeFetch(
   if (typeof listKnown !== 'function') {
     return null
   }
-  const result = await listKnown({ repoId, executionHostId })
+  return admitKnownSshWorktreeResult(
+    set,
+    repoId,
+    executionHostId,
+    await listKnown({ repoId, executionHostId })
+  )
+}
+
+// Why: one IPC lets main build the persisted-metadata index once instead of once per connecting repo.
+export async function prefetchKnownSshWorktreesForRepos(
+  set: Parameters<StateCreator<AppState, [], [], WorktreeSlice>>[0],
+  requests: readonly { repoId: string; executionHostId: SshExecutionHostId }[]
+): Promise<void> {
+  if (requests.length === 0) {
+    return
+  }
+  const listKnownBatch = window.api.worktrees.listKnownForExecutionHosts
+  if (typeof listKnownBatch !== 'function') {
+    await Promise.all(
+      requests.map(({ repoId, executionHostId }) =>
+        fetchKnownSshWorktreesForRepo(set, repoId, executionHostId)
+      )
+    )
+    return
+  }
+  const results = await listKnownBatch({ requests: [...requests] })
+  requests.forEach(({ repoId, executionHostId }, index) => {
+    const result = results?.[index]
+    if (result) {
+      admitKnownSshWorktreeResult(set, repoId, executionHostId, result)
+    }
+  })
+}
+
+function admitKnownSshWorktreeResult(
+  set: Parameters<StateCreator<AppState, [], [], WorktreeSlice>>[0],
+  repoId: string,
+  executionHostId: SshExecutionHostId,
+  result: HostQualifiedKnownWorktreeResult
+): DetectedWorktreeListResult | null {
   if (!isAdmittedKnownSshWorktreeResult(result, repoId, executionHostId)) {
     return null
   }
