@@ -12,7 +12,11 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
-import { MobileOfflineState, MobileStateView } from '../components/feedback/MobileStateView'
+import {
+  MobileLoadErrorState,
+  MobileOfflineState,
+  MobileStateView
+} from '../components/feedback/MobileStateView'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { useHostConnectionInputs } from '../transport/connection/client-context-connection-metrics'
 import { classifyConnection } from '../transport/connection/connection-health'
@@ -115,6 +119,8 @@ export function MobileBotGroupChat() {
     room: string
     threadId: string | undefined
   } | null>(() => knownInitialThread)
+  const [resolutionError, setResolutionError] = useState<unknown>(null)
+  const [resolutionAttempt, setResolutionAttempt] = useState(0)
   if (pairedHostState === 'auth-failed') {
     if (resolvedInitial) {
       setResolvedInitial(null)
@@ -133,6 +139,7 @@ export function MobileBotGroupChat() {
       return
     }
     let cancelled = false
+    setResolutionError(null)
     void groupRead
       .request(roomClient, { groupId: params.groupId }, { failWhenDisconnected: true })
       .then((reply) => {
@@ -144,12 +151,16 @@ export function MobileBotGroupChat() {
           current?.room === room ? current : { room, threadId: botGroupMainThreadId(group) }
         )
       })
-      // A failed read is not a confirmed original room; leave it unresolved for a reconnect retry.
-      .catch(() => undefined)
+      // A failed read is not a confirmed original room; offer retry while connected.
+      .catch((error) => {
+        if (!cancelled) {
+          setResolutionError(error)
+        }
+      })
     return () => {
       cancelled = true
     }
-  }, [roomClient, initialRoom, params.groupId, room, connected])
+  }, [roomClient, initialRoom, params.groupId, room, connected, resolutionAttempt])
   const keptName = keptGroup?.name
   const keptServerLabel = executionHost
     ? kept?.answers.find((entry) => entry.key === computerKey)?.serverLabel
@@ -204,8 +215,18 @@ export function MobileBotGroupChat() {
         }
         title={keptName ?? t('bots.groups.group', 'Group')}
       />
-      {roomClient ? (
-        <MobileStateView loading title={t('common.loading', 'Loading…')} />
+      {connected && roomClient ? (
+        resolutionError !== null ? (
+          <MobileLoadErrorState
+            error={resolutionError}
+            onRetry={() => {
+              setResolutionError(null)
+              setResolutionAttempt((attempt) => attempt + 1)
+            }}
+          />
+        ) : (
+          <MobileStateView loading title={t('common.loading', 'Loading…')} />
+        )
       ) : state === 'connecting' || state === 'handshaking' ? (
         <MobileStateView loading title={t('common.connectingToHost', 'Connecting to host…')} />
       ) : (
