@@ -1,10 +1,18 @@
-import { failedPrecheckResult, runAutomationPrecheck } from './precheck-runner'
+import { failedPrecheckResult } from './precheck-runner'
 import { isDeepStrictEqual } from 'node:util'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type {
   AutomationRun,
   AutomationPrecheckResult
 } from '../../../shared/automations/history/automation-run'
+import {
+  PRECHECK_IDENTITY_INVALID_ERROR,
+  type AutomationPrecheckInvocation
+} from '../../../shared/automations/launch/automation-precheck'
+import {
+  runAutomationRequestPrecheck,
+  type AutomationPrecheckDispatchRequest
+} from './automation-request-precheck'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { Store } from '../../persistence/loading-store/store'
 import type { AutomationRunWriter } from '../run-history/run-writer'
@@ -35,13 +43,13 @@ import {
 } from '../ownership/orcad-fenced-automation'
 import { AutomationDispatchCancelledError } from './automation-dispatch-cancelled-error'
 
-export { AutomationDispatchCancelledError }
+export { AutomationDispatchCancelledError, runAutomationRequestPrecheck }
 
 type RunTarget = Extract<AutomationRunTargetResult, { ok: true }>
 
 type DispatchContext = Pick<
   AutomationLaunchContext,
-  'runPrecheck' | 'markDispatchResult' | 'watchRun' | 'onLaunchTimedOut'
+  'markDispatchResult' | 'watchRun' | 'onLaunchTimedOut'
 > & {
   store: Store
   runs: AutomationRunWriter
@@ -51,6 +59,7 @@ type DispatchContext = Pick<
   botDispatcher: AutomationBotLauncher | null
   chatDispatcher?: AutomationLauncher | null
   resolveTarget(automation: Automation): AutomationRunTargetResult
+  runPrecheck(request: AutomationPrecheckDispatchRequest): Promise<AutomationPrecheckResult>
   /** A claimed run skipped before launch; repeats of one refusal fold before the claim. */
   onRunRefused?(automation: Automation, error: string): void
 }
@@ -170,6 +179,12 @@ export async function requestAutomationDispatch(
   if (lateRefusal || !target.ok) {
     return refuse(lateRefusal ?? automationRunFailure('noDispatchHost'))
   }
+  // Capture the claimed precheck and row identity once, after the durable claim succeeds.
+  const claimedPrecheck = expectedDefinition.precheck
+  const precheckInvocation: AutomationPrecheckInvocation | null =
+    run.trigger === 'scheduled' && run.automationId === automation.id
+      ? { automationId: run.automationId, runId: run.id, scheduledFor: run.scheduledFor }
+      : null
   // Launch in main, rechecking what a long precheck can invalidate.
   const launchInMain = <Target extends RunTarget>(
     launchTarget: Target,
@@ -181,6 +196,22 @@ export async function requestAutomationDispatch(
       automation,
       run,
       target: launchTarget,
+      runPrecheck: () => {
+        const precheck = claimedPrecheck ?? automation.precheck
+        if (!precheck) {
+          return Promise.resolve(null)
+        }
+        if (!precheckInvocation) {
+          return Promise.resolve(
+            failedPrecheckResult(precheck, Date.now(), PRECHECK_IDENTITY_INVALID_ERROR)
+          )
+        }
+        return ctx.runPrecheck({
+          invocation: precheckInvocation,
+          precheck,
+          matchesClaim: (current) => isDeepStrictEqual(expectedDefinition, definition(current))
+        })
+      },
       // The status check and the store write share one synchronous step, so a settled run stays settled.
       transition: (result) => {
         const current = readRun()
@@ -249,34 +280,4 @@ export async function requestAutomationDispatch(
         (latest): latest is AutomationRepoRunTarget => 'repo' in latest
       )
     : refuse(automationRunFailure('noDispatchHost'))
-}
-
-export async function runAutomationRequestPrecheck(
-  store: Store,
-  automationId: string,
-  runId: string,
-  resolveTarget: (automation: Automation) => AutomationRunTargetResult
-): Promise<AutomationPrecheckResult | null> {
-  const automation = store.listAutomations().find((entry) => entry.id === automationId)
-  if (!automation) {
-    throw new Error('Automation not found.')
-  }
-  const run = store.listAutomationRuns(automationId).find((entry) => entry.id === runId)
-  if (!run) {
-    throw new Error('Automation run not found.')
-  }
-  if (run.trigger !== 'scheduled' || !automation.precheck) {
-    return null
-  }
-  const target = resolveTarget(automation)
-  if (!target.ok) {
-    return failedPrecheckResult(automation.precheck, Date.now(), target.error)
-  }
-  return await runAutomationPrecheck({
-    precheck: automation.precheck,
-    target:
-      automation.executionTargetType === 'ssh'
-        ? { type: 'ssh', cwd: target.cwd, connectionId: automation.executionTargetId }
-        : { type: 'local', cwd: target.cwd }
-  })
 }
