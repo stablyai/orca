@@ -165,8 +165,8 @@ export function journalClaudeMessage(
     ctx.assistantFailures.assistant(message, ctx.turn.id) ??
     usageLimit ??
     ctx.threadGoal.report(message, claudeMessageIdentity(envelope), observedAt) ??
-    messageBody ??
-    ordinaryFailure
+    ordinaryFailure ??
+    messageBody
   const terminalIdentity = terminal && ctx.turn.identity && usageLimit ? ctx.turn.identity : null
   const streamed =
     body && envelope.role === 'assistant' ? ctx.streamedBlocks.reconcile(envelope) : null

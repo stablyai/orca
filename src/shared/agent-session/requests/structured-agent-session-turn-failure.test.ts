@@ -141,3 +141,55 @@ it('preserves Claude api_error detail as log audience without changing the Chat 
     "Claude didn't accept this message. Claude said: API Error: 529 overloaded_error"
   )
 })
+
+it('prefers the providerRejected failure row over messageBody when a Claude api_error carries text', () => {
+  const appended: AgentJournalRenderItem['body'][] = []
+  const translator = createClaudeJournalTranslator({
+    sink: {
+      appendItem: (_identity, body) => {
+        appended.push(body)
+      },
+      appendTombstone: () => {},
+      publish: () => {}
+    }
+  })
+  const errorText =
+    'API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}'
+  translator.handle({
+    type: 'message',
+    sessionId: 'claude-session-2',
+    message: {
+      type: 'assistant',
+      session_id: 'claude-session-2',
+      uuid: 'err-uuid-2',
+      api_error: 'overloaded_error',
+      message: {
+        role: 'assistant',
+        content: [{ type: 'text', text: errorText }]
+      }
+    }
+  })
+  translator.dispose()
+  expect(appended.filter((body) => body.kind === 'message')).toHaveLength(0)
+  const statuses = appended.filter((body): body is AgentJournalStatusItem => body.kind === 'status')
+  expect(statuses).toHaveLength(1)
+  const status = statuses[0]
+  expect(status?.tone).toBe('error')
+  expect(status?.text).toBe("Claude didn't accept this message.")
+  expect(status?.failure?.kind).toBe('providerRejected')
+  expect(status?.failure?.detail).toEqual({
+    text: errorText,
+    audience: 'log'
+  })
+  const items: AgentJournalRenderItem[] = [
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields structuredAgentSessionTurnFailureLine reads
+    {
+      itemId: 'status-claude-2',
+      turnScope: { kind: 'turn', turnItemId: 'turn-c2' },
+      body: status
+    } as unknown as AgentJournalRenderItem
+  ]
+  expect(structuredAgentSessionTurnFailureLine(items, 'turn-c2', 'Claude')).toBe(
+    `Claude didn't accept this message. Claude said: ${errorText}`
+  )
+})
