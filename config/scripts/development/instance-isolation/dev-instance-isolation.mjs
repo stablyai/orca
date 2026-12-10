@@ -101,9 +101,9 @@ export function dropInheritedDevInstanceEnv(
   const hasExplicitProfile = Boolean(mode || env.ORCA_DEV_PROFILE)
   const hasInheritedUserDataPath = Boolean(
     inDevSession &&
-      env.ORCA_DEV_USER_DATA_PATH &&
-      env.ORCA_USER_DATA_PATH &&
-      sameFilesystemPath(env.ORCA_DEV_USER_DATA_PATH, env.ORCA_USER_DATA_PATH, platform)
+    env.ORCA_DEV_USER_DATA_PATH &&
+    env.ORCA_USER_DATA_PATH &&
+    sameFilesystemPath(env.ORCA_DEV_USER_DATA_PATH, env.ORCA_USER_DATA_PATH, platform)
   )
   // An explicit override differs from the parent app's own userData; an inherited one matches it.
   if (hasInheritedUserDataPath && (fromOtherCheckout || hasExplicitProfile)) {
