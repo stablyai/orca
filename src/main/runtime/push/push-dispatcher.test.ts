@@ -141,4 +141,82 @@ describe('PushDispatcher', () => {
     expect(sent[1].notificationId).toBe(sent[0].notificationId)
     expect(JSON.stringify(sent[1])).not.toContain('secret-repo')
   })
+
+  it('uses accurate redacted copy for needs-input agents and non-agent sources', () => {
+    const sent: PushSendNotification[] = []
+    const client: Pick<PushGatewayClient, 'send'> = {
+      send: async ({ registrationIds, notification }) => {
+        sent.push(notification)
+        return {
+          ok: true,
+          results: registrationIds.map((registrationId) => ({ registrationId, status: 'queued' }))
+        }
+      }
+    }
+    const devices = [
+      {
+        deviceId: 'phone-1',
+        pushRegistration: {
+          registrationId: 'reg-1',
+          filter: { onlyWhenDesktopAway: false },
+          expiresAt: NOW + 60_000
+        }
+      }
+    ]
+    const dispatcher = new PushDispatcher({
+      client,
+      registry: { listDevices: () => devices, setPushRegistration: () => true },
+      deliveryMode: 'redacted'
+    })
+    dispatcher.start()
+
+    dispatcher.enqueue({
+      type: 'notification',
+      source: 'agent-task-complete',
+      agentState: 'waiting',
+      title: 'secret-repo',
+      body: 'Approve bash command?',
+      desktopAway: true,
+      notificationSeq: 1,
+      notificationEpoch: 'epoch'
+    })
+    dispatcher.enqueue({
+      type: 'notification',
+      source: 'terminal-bell',
+      title: 'secret-repo',
+      body: 'Bell rang',
+      desktopAway: true,
+      notificationSeq: 2,
+      notificationEpoch: 'epoch'
+    })
+    dispatcher.enqueue({
+      type: 'notification',
+      source: 'plugin',
+      title: 'my-plugin: Alert',
+      body: 'Secret details',
+      desktopAway: true,
+      notificationSeq: 3,
+      notificationEpoch: 'epoch'
+    })
+
+    expect(
+      sent.map((item) => ({ source: item.source, agentState: item.agentState, body: item.body }))
+    ).toEqual([
+      {
+        source: 'agent-task-complete',
+        agentState: 'needs-input',
+        body: 'An agent needs your attention. Open Orca to view.'
+      },
+      {
+        source: 'terminal-bell',
+        agentState: null,
+        body: 'New notification. Open Orca to view.'
+      },
+      {
+        source: 'plugin',
+        agentState: null,
+        body: 'New notification. Open Orca to view.'
+      }
+    ])
+  })
 })

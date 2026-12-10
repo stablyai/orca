@@ -9,17 +9,17 @@ const SHORTENED_HEAD_CHARS = 16 * 1024
  * NULL with its size, or with `shortenColumn` (the plain column an oversized value comes from), as
  * the item with its tool output or patch head cut, keeping the original size and digest the way
  * running output is kept. Shortening starts at half the limit: a reply serializes any character
- * past U+00FF as two bytes, so only a value under half always fits it. `bytes` should measure plain
- * columns: SQLite sizes those without reading their text.
+ * past U+00FF as two bytes, so only a value under half always fits it; `shortenAbove` starts it
+ * sooner. `bytes` should measure plain columns: SQLite sizes those without reading their text.
  */
 export function boundedStoredJsonSql(
   expression: string,
   as: string,
-  options: { bytes?: string; shortenColumn?: string } = {}
+  options: { bytes?: string; shortenColumn?: string; shortenAbove?: number } = {}
 ): string {
   const bytes = options.bytes ?? `octet_length(${expression})`
   const value = options.shortenColumn
-    ? `CASE WHEN ${bytes}<=${LIMIT / 2} THEN ${expression}
+    ? `CASE WHEN ${bytes}<=${options.shortenAbove ?? LIMIT / 2} THEN ${expression}
       ELSE COALESCE(${shortenedJsonSql(options.shortenColumn)},
         CASE WHEN ${bytes}<=${LIMIT} THEN ${expression} END) END`
     : `CASE WHEN ${bytes}<=${LIMIT} THEN ${expression} END`

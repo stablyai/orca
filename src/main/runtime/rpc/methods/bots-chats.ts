@@ -1,7 +1,7 @@
 import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 // `bots.chats`: a bot's chats that mail can reach, newest first, so a bot can pick one by title and
 // last ask and send it `--chat <id>`.
-import { isBotAgent, type Bot } from '../../../../shared/bot-types'
+import type { Bot } from '../../../../shared/bot-types'
 import type { BotChatRow } from '../../../../shared/bots/bot-chat-row'
 import { botHomeRoots, type BotHomeOf } from '../../../../shared/bots/bot-home-of'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
@@ -26,9 +26,23 @@ import {
 } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
 import {
   createStructuredSessionReachContext,
-  structuredSessionMailReach,
   type StructuredSessionReachContext
 } from '../../orchestration/mailbox/routing/structured-session-mail-address'
+import {
+  botChatForOpen,
+  botChatMailReach,
+  botChatMailReachNow,
+  botChatTakingMail,
+  botChatTakingMailNow,
+  type BotChatMailReach
+} from './bots-chat-reach'
+export {
+  botChatMailReach,
+  botChatMailReachNow,
+  botChatTakingMail,
+  botChatTakingMailNow,
+  type BotChatMailReach
+}
 import { refuseUndeliverableSessionRecipientWith } from './orchestration/messaging/session-recipient'
 import { namedOrCallerBot } from './bots-caller-bot'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
@@ -92,7 +106,7 @@ function botNamed(runtime: OrcaRuntimeService, selector: string): Bot {
   return bot
 }
 
-/** Gives a chat that lost its tab (a restart can drop one) its tab back, so its owner can open it. */
+/** Gives a chat its tab back, whether it lost the tab (a restart can drop one) or was closed. */
 const BOT_CHATS_OPEN_METHOD = defineMethod({
   name: 'bots.chats.open',
   ...notShared('workspace'),
@@ -110,17 +124,15 @@ const BOT_CHATS_OPEN_METHOD = defineMethod({
     }
     const raw = params.chatId.trim()
     const chatId = raw.startsWith(BOT_CHAT_ID_PREFIX) ? raw.slice(BOT_CHAT_ID_PREFIX.length) : raw
-    const chat = await botChatTakingMail(runtime, bot, chatId)
+    const chat = await botChatForOpen(runtime, bot, chatId)
     if (!chat) {
       throw new InvalidArgumentError(
-        `${bot.name} has no open chat ${chatId}. \`orca bot chats --bot ${bot.name}\` lists them.`
+        `${bot.name} has no chat ${chatId}. \`orca bot chats --bot ${bot.name} --all\` lists them.`
       )
     }
-    const provider = readAgentSessionRecordStore()?.getRecord(chat.sessionId)?.provider
-    const agent = provider && isBotAgent(provider) ? provider : bot.agent
     // The window follows a listed chat only when asked (#5435); a paired device's own view isn't moved.
     const focus = params.focus === true && agentLaunchMovesHostWindow(context)
-    await showBotSessionTab(runtime, { ...bot, agent }, chat.sessionId, { activate: focus })
+    await showBotSessionTab(runtime, bot, chat.sessionId, { activate: focus })
     if (focus) {
       runtime.focusLaunchedChatInHostWindow(
         folderWorkspaceKey(bot.folderWorkspaceId),
@@ -138,7 +150,7 @@ export const BOT_CHATS_METHODS = [
   BOT_CHATS_OPEN_METHOD
 ]
 
-/** A bot's chats on this host; with `all`, its closed ones (earlier Home Chats) too. */
+/** A bot's chats on this host; with `all`, its closed ones too. */
 export async function readBotChats(
   runtime: Pick<
     OrcaRuntimeService,
@@ -158,20 +170,6 @@ export async function readBotChats(
     runtime.lookAround
   )
   return all ? rows : rows.filter((row) => !row.closed)
-}
-
-/** One of a bot's chats that takes mail, by the id `orca bot chats` prints, with the session running
- *  it now (a /clear moves it on); null when the bot has no such chat or it was closed. */
-export async function botChatTakingMail(
-  runtime: Pick<
-    OrcaRuntimeService,
-    'ensureStructuredAgentSessionHost' | 'getOrchestrationDb' | 'lookAround'
-  >,
-  bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
-  id: string
-): Promise<{ title: string | null; sessionId: string } | null> {
-  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
-  return botChatTakingMailNow(runtime, bot, id)
 }
 
 /** Bind a wait to the stable chat address even when its caller is a /clear successor. */
@@ -199,34 +197,6 @@ export async function callerBotChat(
   }
   const live = botChatTakingMailNow(runtime, bot, id)
   return live ? { id, sessionId: live.sessionId } : null
-}
-
-/** Recheck the named chat after an awaited attachment claim, before committing its mail. */
-export function botChatTakingMailNow(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'lookAround'>,
-  bot: Pick<Bot, 'folderWorkspaceId'>,
-  id: string
-): { title: string | null; sessionId: string } | null {
-  const store = readAgentSessionRecordStore()
-  const record = store?.getRecord(id)
-  if (!store || !record || !isOrcaSessionId(id)) {
-    return null
-  }
-  const reach = structuredSessionMailReach(store, record, runtime.getOrchestrationDb())
-  if (reach.kind !== 'reachable') {
-    return null
-  }
-  const live = reach.session
-  const root = createCanonicalOrcaSessionResolver(store)
-  if (
-    !isOrcaSessionId(live.sessionId) ||
-    root(live.sessionId) !== id ||
-    !botOfHomeWorkspace([bot], live.location.workspaceId) ||
-    isBotBackgroundRun(runtime.lookAround, live)
-  ) {
-    return null
-  }
-  return { title: live.conversationName ?? null, sessionId: live.sessionId }
 }
 
 /** `bot list`'s count of a bot's chats, naming the asking one when it is among them. */

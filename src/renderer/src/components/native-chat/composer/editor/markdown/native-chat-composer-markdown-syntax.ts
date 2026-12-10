@@ -4,7 +4,6 @@ import remarkParse from 'remark-parse'
 import remarkGfm from 'remark-gfm'
 import remarkCjkFriendly from 'remark-cjk-friendly/parseOnly'
 import {
-  closesFence,
   fencedLines,
   openingFence,
   type FencedBlock
@@ -17,7 +16,7 @@ export type MarkdownSyntax = {
   /** A styled run; its `open`/`close` markers show only while the selection touches it. */
   marks: { mark: MarkdownMark; from: number; to: number; open: number; close: number }[]
   /** A line style; `marker` shows only while the caret is on the line. */
-  lines: { line: number; style: 'h1' | 'h2' | 'h3' | 'quote' | 'rule' | 'muted'; marker?: Range }[]
+  lines: { line: number; style: 'h1' | 'h2' | 'h3' | 'quote' | 'rule'; marker?: Range }[]
   /** `-`, `*` or `+` drawn as a dot, and `[ ]`/`[x]` drawn as a checkbox, until the caret touches. */
   bullets: Range[]
   tasks: (Range & { checked: boolean })[]
@@ -26,10 +25,10 @@ export type MarkdownSyntax = {
 
 type Range = { from: number; to: number }
 
-/** A fenced block by line: the opening fence, its body, and the closing fence when there is one. */
+/** A closed fenced block by line: the opening fence, its body, and its closing fence. */
 export type CodeBlock = {
   open: number
-  close: number | null
+  close: number
   /** The line's info string, which the language picker rewrites. */
   info: Range
   language: string
@@ -39,7 +38,12 @@ export type CodeBlock = {
 /** A blank-line separated block of the text, or one fenced code block. */
 export type MarkdownChunk = { kind: 'markdown' | 'code'; line: number; from: number; to: number }
 
-const parser = unified().use(remarkParse).use(remarkGfm).use(remarkCjkFriendly)
+// Disable setext underlines so typing `-` under text to start a bullet list does not flash it into a heading.
+const parser = unified()
+  .data('micromarkExtensions', [{ disable: { null: ['setextUnderline'] } }])
+  .use(remarkParse)
+  .use(remarkGfm)
+  .use(remarkCjkFriendly)
 // Bigger blocks stay plain: parsing one costs about 3 ms per keystroke at this size.
 const MAX_PARSED_BLOCK = 5_000
 // Emphasis matching grows faster than the text with many delimiters, as does redrawing their runs.
@@ -98,30 +102,31 @@ export function readMarkdownSyntax(
   return { syntax, blocks, chunks }
 }
 
-/** Blank-line separated blocks, with every fenced code block as its own chunk. */
+/** Blank-line separated blocks, with every closed fenced code block as its own chunk. Unclosed
+ *  fences and their bodies stay plain: not framed as code and not parsed as Markdown. */
 function* markdownChunks(text: string): Generator<MarkdownChunk> {
   let open: MarkdownChunk | null = null
   let code: FencedBlock | null = null
+  let codeStart: { line: number; from: number } | null = null
   for (const { line, index, block, closes } of fencedLines(text)) {
-    // A list item's code block ends with the item, closed or not.
+    // A list item's unclosed fence ends with the item, leaving its lines plain.
     if (code && block !== code) {
-      yield open!
-      open = null
       code = null
+      codeStart = null
     }
     if (block) {
       if (block !== code) {
         if (open) {
           yield open
+          open = null
         }
-        open = { kind: 'code', line: index, from: line.start, to: line.end }
         code = block
+        codeStart = { line: index, from: line.start }
       }
-      open!.to = line.end
       if (closes) {
-        yield open!
-        open = null
+        yield { kind: 'code', line: codeStart!.line, from: codeStart!.from, to: line.end }
         code = null
+        codeStart = null
       }
     } else if (line.text.trim() === '') {
       if (open) {
@@ -134,7 +139,7 @@ function* markdownChunks(text: string): Generator<MarkdownChunk> {
       open = { kind: 'markdown', line: index, from: line.start, to: line.end }
     }
   }
-  if (open) {
+  if (!code && open) {
     yield open
   }
 }
@@ -145,16 +150,15 @@ function codeBlock(text: string, chunk: MarkdownChunk): CodeBlock {
   const fence = openingFence(first)!
   const infoStart = first.indexOf(fence.marker) + fence.marker.length
   const info = first.slice(infoStart)
-  const closed = lines.length > 1 && closesFence(lines.at(-1)!, fence)
   const bodyFrom = chunk.from + first.length + 1
   return {
     open: chunk.line,
-    close: closed ? chunk.line + lines.length - 1 : null,
+    close: chunk.line + lines.length - 1,
     info: { from: chunk.from + infoStart, to: chunk.from + first.length },
     language: info.trim().split(/\s/)[0]?.toLowerCase() ?? '',
     body: {
       from: Math.min(bodyFrom, chunk.to),
-      to: closed ? Math.max(bodyFrom, chunk.to - lines.at(-1)!.length - 1) : chunk.to
+      to: Math.max(bodyFrom, chunk.to - lines.at(-1)!.length - 1)
     }
   }
 }
@@ -200,11 +204,6 @@ function parseBlock(source: string): Omit<MarkdownSyntax, 'code'> {
       const style = node.depth === 1 ? 'h1' : node.depth === 2 ? 'h2' : 'h3'
       if (atx) {
         block.lines.push({ line: firstLine, style, marker: { from, to: from + atx[0].length } })
-      } else {
-        for (let line = firstLine; line < lastLine; line++) {
-          block.lines.push({ line, style })
-        }
-        block.lines.push({ line: lastLine, style: 'muted' })
       }
     } else if (node.type === 'blockquote') {
       for (let line = firstLine; line <= lastLine; line++) {

@@ -27,6 +27,12 @@ export type UiWindowApi = {
     forStructuredChat?: boolean
     /** Web client only: the paste event's picture, since insecure origins have no async clipboard. */
     eventImage?: Blob
+    /** A marked notes image to save in place of the clipboard's image. */
+    png?: Uint8Array
+    /** The name a marked notes image is saved under, so its chip reads as which image it is. */
+    fileName?: string
+    /** Desktop only: the paste event's PNG as bytes (IPC cannot clone a Blob), saved before any native clipboard read. */
+    eventImageBytes?: Uint8Array
   }) => Promise<string | null>
   /** Saves paste text on the execution host so the agent can read it. */
   savePastedTextAsFile: (args: {
@@ -71,6 +77,8 @@ export type UiWindowApi = {
     callback: (payload: RichMarkdownContextMenuCommandPayload) => void
   ) => () => void
   onFullscreenChanged: (callback: (isFullScreen: boolean) => void) => () => void
+  /** Fires when the user starts dragging the window (macOS/Windows). */
+  onWindowWillMove?: (callback: () => void) => () => void
   minimize: () => void
   maximize: () => void
   isMaximized: () => Promise<boolean>

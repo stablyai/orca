@@ -116,6 +116,41 @@ describe('mcp-secret-recovery', () => {
     expect(recoveryHeaderError([], null, 'X-Key', 'line1\nline2')).toBe('invalid-value')
   })
 
+  it('rejects whitespace-free tokens that overflow 4096 chars once prefixed, while allowing fitting values', () => {
+    const prefix = 'Bearer '
+    const exactFitToken = 'a'.repeat(4096 - prefix.length)
+    const overflowToken = 'a'.repeat(4096 - prefix.length + 1)
+    const alreadyPrefixedFit = `${prefix}${exactFitToken}`
+    const alreadyPrefixedOverflow = `${prefix}${overflowToken}`
+
+    expect(recoveryHeaderError([], null, 'Authorization', exactFitToken, prefix)).toBeNull()
+    expect(recoveryHeaderError([], null, 'Authorization', overflowToken, prefix)).toBe(
+      'invalid-value'
+    )
+    expect(recoveryHeaderError([], null, 'Authorization', alreadyPrefixedFit, prefix)).toBeNull()
+    expect(recoveryHeaderError([], null, 'Authorization', alreadyPrefixedOverflow, prefix)).toBe(
+      'invalid-value'
+    )
+
+    expect(canSaveRecoveryHeaders([{ key: 'Authorization', value: exactFitToken, prefix }])).toBe(
+      true
+    )
+    expect(canSaveRecoveryHeaders([{ key: 'Authorization', value: overflowToken, prefix }])).toBe(
+      false
+    )
+    expect(
+      canSaveRecoveryHeaders([{ key: 'Authorization', value: alreadyPrefixedFit, prefix }])
+    ).toBe(true)
+    expect(
+      canSaveRecoveryHeaders([{ key: 'Authorization', value: alreadyPrefixedOverflow, prefix }])
+    ).toBe(false)
+
+    const config = buildRecoveredSecretConfig(githubServer, unreadableGithubDetails, [
+      ['Authorization', exactFitToken]
+    ])
+    expect(botToolInputError(config, 'darwin')).toBeNull()
+  })
+
   it('preserves untouched env vars as keep rows for command servers', () => {
     const commandDetails: BotToolDetails = {
       version: 'v3',
