@@ -5,7 +5,7 @@ import {
   resolveMarkdownPreviewAddReviewNoteKey
 } from './markdown-preview-annotation-shortcut'
 
-function renderPreview(): { root: HTMLElement; block: HTMLElement; text: Text } {
+function renderPreview(): { root: HTMLElement; block: HTMLElement; text: Node } {
   const root = document.createElement('div')
   root.innerHTML =
     '<div data-annotation-block-key="p:3-3"><p>First one. Second one. Third one.</p>' +
@@ -13,7 +13,7 @@ function renderPreview(): { root: HTMLElement; block: HTMLElement; text: Text } 
     '<div data-annotation-block-key="p:5-5"><p>Next block.</p></div>'
   document.body.append(root)
   const block = root.querySelector<HTMLElement>('[data-annotation-block-key="p:3-3"]')!
-  return { root, block, text: block.querySelector('p')!.firstChild as Text }
+  return { root, block, text: block.querySelector('p')!.firstChild! }
 }
 
 function select(startNode: Node, startOffset: number, endNode: Node, endOffset: number): Selection {
@@ -46,6 +46,20 @@ describe('getMarkdownAnnotationSelectedText', () => {
     expect(
       getMarkdownAnnotationSelectedText(block, select(cardText, 0, cardText, 5))
     ).toBeUndefined()
+  })
+
+  it('falls back when the selection crosses a nested block note card', () => {
+    const root = document.createElement('div')
+    root.innerHTML =
+      '<div data-annotation-block-key="blockquote:1-3"><blockquote>' +
+      '<div data-annotation-block-key="p:1-1"><p>First.</p>' +
+      '<div class="markdown-annotation-controls"><span>Saved note</span></div></div>' +
+      '<div data-annotation-block-key="p:3-3"><p>Second.</p></div>' +
+      '</blockquote></div>'
+    document.body.append(root)
+    const outer = root.querySelector('[data-annotation-block-key="blockquote:1-3"]')!
+    const [first, second] = Array.from(root.querySelectorAll('p'), (p) => p.firstChild!)
+    expect(getMarkdownAnnotationSelectedText(outer, select(first, 0, second, 7))).toBeUndefined()
   })
 })
 

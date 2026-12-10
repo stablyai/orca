@@ -23,13 +23,15 @@ export function getMarkdownAnnotationSelectedText(
   if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
     return undefined
   }
-  const { startContainer, endContainer } = selection.getRangeAt(0)
-  const insideBlockText = (node: Node): boolean => {
-    const element = node instanceof Element ? node : node.parentElement
-    return block.contains(node) && !element?.closest('.markdown-annotation-controls')
-  }
-  if (!insideBlockText(startContainer) || !insideBlockText(endContainer)) {
+  const range = selection.getRangeAt(0)
+  if (!block.contains(range.startContainer) || !block.contains(range.endContainer)) {
     return undefined
+  }
+  // Note cards render inside blocks, including nested ones; their text must never become a quote.
+  for (const controls of block.querySelectorAll('.markdown-annotation-controls')) {
+    if (range.intersectsNode(controls)) {
+      return undefined
+    }
   }
   return selection.toString().trim() || undefined
 }
