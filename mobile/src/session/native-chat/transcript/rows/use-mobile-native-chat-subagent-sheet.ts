@@ -3,10 +3,7 @@ import type {
   NativeChatMessage,
   NativeChatSubagentEntry
 } from '../../../../../../src/shared/native-chat/native-chat-types'
-import {
-  mobileNativeChatChildRowGroups,
-  mobileNativeChatSubagentChain
-} from '../projection/mobile-native-chat-subagent-scope'
+import { mobileNativeChatSubagentChain } from '../projection/mobile-native-chat-subagent-scope'
 
 const EMPTY_ROWS = new Map<string, readonly NativeChatMessage[]>()
 const EMPTY_ENTRIES = new Map<string, NativeChatSubagentEntry>()
@@ -62,7 +59,7 @@ export function useMobileNativeChatSubagentSheet(args: {
   openId: string | null
   rows?: ReadonlyMap<string, readonly NativeChatMessage[]>
   entries?: ReadonlyMap<string, NativeChatSubagentEntry>
-  allMessages: readonly NativeChatMessage[]
+  allMessages?: readonly NativeChatMessage[]
   onOpen?: (agentId: string) => void
   onClose: () => void
 }) {
@@ -70,12 +67,10 @@ export function useMobileNativeChatSubagentSheet(args: {
   const entries = args.entries ?? EMPTY_ENTRIES
   const agentId = args.openId != null && rows.has(args.openId) ? args.openId : null
   const entry = agentId ? entries.get(agentId) : undefined
+  // Walks the sheet's own rows, so a parent it cannot open never appears in the chain.
   const chain = useMemo(
-    () =>
-      agentId
-        ? mobileNativeChatSubagentChain(agentId, mobileNativeChatChildRowGroups(args.allMessages))
-        : [],
-    [agentId, args.allMessages]
+    () => (agentId ? mobileNativeChatSubagentChain(agentId, rows) : []),
+    [agentId, rows]
   )
   const { onOpen, onClose } = args
   const onOpenSheetAgent = useCallback(
@@ -89,16 +84,11 @@ export function useMobileNativeChatSubagentSheet(args: {
     [onClose, onOpen]
   )
   const available = useMemo(() => new Set(rows.keys()), [rows])
-  const openValue = useMemo(
-    () => (args.onOpen ? { open: args.onOpen, available } : null),
-    [args.onOpen, available]
-  )
   return {
     agentId,
     entry,
     chain,
     available,
-    openValue,
     onOpenSheetAgent
   }
 }

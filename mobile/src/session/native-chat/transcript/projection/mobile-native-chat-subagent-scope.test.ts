@@ -3,6 +3,8 @@ import type { AgentJournalRenderItem } from '../../../../../../src/shared/agent-
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import {
   mobileNativeChatChildRowGroups,
+  mobileNativeChatChildTurnKeys,
+  projectMobileNativeChatChildRows,
   mobileNativeChatSubagentChain,
   mobileNativeChatSubagentEntries,
   mobileNativeChatSubagentHasDrawableRows,
@@ -81,6 +83,16 @@ describe('projectMobileNativeChatScopeRows', () => {
     expect(childRows.get('child-1')?.map((row) => row.id)).toEqual(['c1-ask', 'c1-work'])
     expect(childRows.get('child-2')?.map((row) => row.id)).toEqual(['c2-ask', 'c2-done'])
     expect(childRows.get('grandchild-1')?.map((row) => row.id)).toEqual(['nested-ask'])
+  })
+
+  it('projects each grouped child exactly as the whole-stream path does', () => {
+    const rows = fixture()
+    const turnById = mobileNativeChatChildTurnKeys(rows, 'claude')
+    for (const [agentId, group] of mobileNativeChatChildRowGroups(rows)) {
+      expect(projectMobileNativeChatChildRows(group, 'claude', turnById)).toEqual(
+        projectMobileNativeChatScopeRows(rows, 'claude', agentId)
+      )
+    }
   })
 
   it('names every subagent the conversation names, and derives the spawn chain', () => {

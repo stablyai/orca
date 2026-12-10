@@ -122,8 +122,19 @@ export function projectMobileNativeChatScopeRows(
       fold(prepareNativeChatMessages(foldAutomationRunCards(own), agent))
     )
   }
-  const prepared = prepareNativeChatMessages(own, agent)
-  // Only a user row the conversation draws opens a parent turn.
+  return projectMobileNativeChatChildRows(
+    own,
+    agent,
+    mobileNativeChatChildTurnKeys(messages, agent, journal)
+  )
+}
+
+/** Turn key per message id, shared by every child: only a user row the conversation draws opens a parent turn. */
+export function mobileNativeChatChildTurnKeys(
+  messages: readonly NativeChatMessage[],
+  agent: AgentType,
+  journal?: NativeChatTurnJournal | null
+): ReadonlyMap<string, string | undefined> {
   const turnStarts = new Set(
     finishMobileNativeChatMessages(
       prepareNativeChatMessages(
@@ -141,7 +152,18 @@ export function projectMobileNativeChatScopeRows(
   const { turnKeys } = nativeChatTurnMembership(messages, journal, (message) =>
     turnStarts.has(message.id)
   )
-  const turnById = new Map(messages.map((message, index) => [message.id, turnKeys[index]]))
+  return new Map(messages.map((message, index) => [message.id, turnKeys[index]]))
+}
+
+/** Project one child from its already-grouped rows; same output as `projectMobileNativeChatScopeRows`. */
+export function projectMobileNativeChatChildRows(
+  group: readonly NativeChatMessage[],
+  agent: AgentType,
+  turnById: ReadonlyMap<string, string | undefined>
+): NativeChatMessage[] {
+  const own = group.filter((message) => !isUndrawnProviderFrameMessage(message))
+  const prepared = prepareNativeChatMessages(own, agent)
+  const fold = (rows: readonly NativeChatMessage[]) => foldToolMessages(foldSubagentItems(rows))
   const folded: NativeChatMessage[] = []
   let chunk: NativeChatMessage[] = []
   let chunkTurn: string | undefined
