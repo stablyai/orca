@@ -56,44 +56,11 @@ function isExecutableBinary(path) {
   }
 }
 
-const SHARED_MOBILE_WEB_ASSETS_FILENAME = 'shared-assets.json'
-const SAFE_SHARED_RENDERER_FONT_TARGET_RE = /^\.\.\/renderer\/assets\/[A-Za-z0-9._-]+\.woff2$/
-
-function readSharedMobileWebAssets(resourcesDir) {
-  const sharedPath = join(
-    resourcesDir,
-    'app.asar.unpacked',
-    'out',
-    'mobile-web',
-    SHARED_MOBILE_WEB_ASSETS_FILENAME
-  )
-  if (!existsSync(sharedPath)) {
-    return {}
-  }
-  try {
-    const parsed = JSON.parse(readFileSync(sharedPath, 'utf8'))
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
-  } catch {
-    return {}
-  }
-}
-
-function candidateResourcesRelPath(commonFilename, sharedMobileWebAssets = {}) {
+function candidateResourcesRelPath(commonFilename) {
   if (!NON_SIGNABLE_COMMON_EXTENSIONS.has(extname(commonFilename).toLowerCase())) {
     return null
   }
-  if (commonFilename.startsWith('out/mobile-web/')) {
-    const mobileRel = commonFilename.slice('out/mobile-web/'.length)
-    const sharedTarget = sharedMobileWebAssets[mobileRel]
-    if (
-      typeof sharedTarget === 'string' &&
-      SAFE_SHARED_RENDERER_FONT_TARGET_RE.test(sharedTarget)
-    ) {
-      return `app.asar.unpacked/out/renderer/assets/${sharedTarget.slice('../renderer/assets/'.length)}`
-    }
-    return `app.asar.unpacked/${commonFilename}`
-  }
-  if (commonFilename.startsWith('out/cli/')) {
+  if (commonFilename.startsWith('out/mobile-web/') || commonFilename.startsWith('out/cli/')) {
     return `app.asar.unpacked/${commonFilename}`
   }
   if (commonFilename.startsWith('node_modules/')) {
@@ -125,14 +92,13 @@ function compactPackagedOrcadTemplate(resourcesDir) {
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
 
   const packagedCommonPaths = { ...manifest.packagedCommonPaths }
-  const sharedMobileWebAssets = readSharedMobileWebAssets(resourcesDir)
   let removedBytes = 0
   let removedCount = 0
   for (const [filename, expectedHash] of Object.entries(manifest.commonSha256 ?? {})) {
     if (Object.hasOwn(packagedCommonPaths, filename)) {
       continue
     }
-    const sharedRel = candidateResourcesRelPath(filename, sharedMobileWebAssets)
+    const sharedRel = candidateResourcesRelPath(filename)
     if (!sharedRel) {
       continue
     }

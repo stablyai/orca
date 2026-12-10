@@ -9,6 +9,18 @@ import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 
 const EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
+const MIN_TRANSFER_BYTES_PER_SEC = 256 * 1024
+
+export function computeAttemptDeadlineMs(
+  baseDeadlineMs,
+  byteLength,
+  minBytesPerSec = MIN_TRANSFER_BYTES_PER_SEC
+) {
+  if (!Number.isFinite(byteLength) || byteLength <= 0 || minBytesPerSec <= 0) {
+    return baseDeadlineMs
+  }
+  return Math.max(baseDeadlineMs, Math.ceil(byteLength / minBytesPerSec) * 1000)
+}
 
 function sha256Hex(data) {
   return createHash('sha256').update(data).digest('hex')
@@ -169,12 +181,26 @@ export async function downloadSingleR2Object({
         let settled = false
         let activeRes = null
         let activeOut = null
+        let deadlineTimer = null
+        const scheduleDeadline = (ms) => {
+          if (deadlineTimer) {
+            clearTimeout(deadlineTimer)
+          }
+          deadlineTimer = setTimeout(() => {
+            const err = new Error(`R2 GET ${cacheKey} exceeded total deadline of ${ms}ms`)
+            req.destroy(err)
+            finishReject(err)
+          }, ms)
+          deadlineTimer.unref()
+        }
         const finishResolve = (value) => {
           if (settled) {
             return
           }
           settled = true
-          clearTimeout(deadlineTimer)
+          if (deadlineTimer) {
+            clearTimeout(deadlineTimer)
+          }
           resolveReq(value)
         }
         const finishReject = (err) => {
@@ -182,7 +208,9 @@ export async function downloadSingleR2Object({
             return
           }
           settled = true
-          clearTimeout(deadlineTimer)
+          if (deadlineTimer) {
+            clearTimeout(deadlineTimer)
+          }
           if (activeRes && !activeRes.destroyed) {
             activeRes.destroy()
           }
@@ -207,6 +235,10 @@ export async function downloadSingleR2Object({
               const expectedLength = res.headers['content-length']
                 ? Number(res.headers['content-length'])
                 : null
+              const scaledDeadlineMs = computeAttemptDeadlineMs(attemptDeadlineMs, expectedLength)
+              if (scaledDeadlineMs > attemptDeadlineMs) {
+                scheduleDeadline(scaledDeadlineMs)
+              }
               let receivedBytes = 0
               res.on('data', (chunk) => {
                 receivedBytes += chunk.length
@@ -256,14 +288,7 @@ export async function downloadSingleR2Object({
             })
           }
         )
-        const deadlineTimer = setTimeout(() => {
-          const err = new Error(
-            `R2 GET ${cacheKey} exceeded total deadline of ${attemptDeadlineMs}ms`
-          )
-          req.destroy(err)
-          finishReject(err)
-        }, attemptDeadlineMs)
-        deadlineTimer.unref()
+        scheduleDeadline(attemptDeadlineMs)
 
         req.on('timeout', () => {
           req.destroy(new Error(`R2 GET ${cacheKey} timed out after ${timeoutMs}ms of inactivity`))
@@ -308,6 +333,8 @@ export async function uploadSingleR2Object({
       message: `Could not read ${cacheKey} for R2 upload: ${error.message}`
     }
   }
+
+  const effectiveDeadlineMs = computeAttemptDeadlineMs(attemptDeadlineMs, stats.size)
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     try {
@@ -378,12 +405,12 @@ export async function uploadSingleR2Object({
         )
         const deadlineTimer = setTimeout(() => {
           const err = new Error(
-            `R2 PUT ${cacheKey} exceeded total deadline of ${attemptDeadlineMs}ms`
+            `R2 PUT ${cacheKey} exceeded total deadline of ${effectiveDeadlineMs}ms`
           )
           closeSourceStream()
           req.destroy(err)
           finishReject(err)
-        }, attemptDeadlineMs)
+        }, effectiveDeadlineMs)
         deadlineTimer.unref()
 
         req.on('timeout', () => {

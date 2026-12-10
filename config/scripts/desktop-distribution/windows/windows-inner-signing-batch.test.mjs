@@ -14,7 +14,8 @@ import {
 const require = createRequire(import.meta.url)
 const {
   buildElectronBuilderExtraMetadata,
-  deriveWindowsShortVersionMetadata
+  deriveWindowsShortVersionMetadata,
+  isWindowsElectronBuilderTarget
 } = require('./windows-pe-short-version.cjs')
 
 function makeSyntheticUnsignedPe(payloadText, { pe32Plus = true, extraTailBytes = 0 } = {}) {
@@ -88,6 +89,27 @@ describe('windows-pe-short-version', () => {
       shortVersion: '1.4.0',
       shortVersionWindows: '1.4.0.0'
     })
+  })
+
+  it('scopes Windows-only electron-builder flags away from macOS and Linux builds', () => {
+    expect(isWindowsElectronBuilderTarget({ platform: 'win32', argv: ['--dir'], env: {} })).toBe(
+      true
+    )
+    expect(isWindowsElectronBuilderTarget({ platform: 'darwin', argv: ['--win'], env: {} })).toBe(
+      true
+    )
+    expect(isWindowsElectronBuilderTarget({ platform: 'darwin', argv: ['--mac'], env: {} })).toBe(
+      false
+    )
+    expect(isWindowsElectronBuilderTarget({ platform: 'linux', argv: ['--linux'], env: {} })).toBe(
+      false
+    )
+    expect(isWindowsElectronBuilderTarget({ platform: 'win32', argv: ['--linux'], env: {} })).toBe(
+      false
+    )
+    expect(
+      isWindowsElectronBuilderTarget({ platform: 'darwin', argv: ['--mac', '--win'], env: {} })
+    ).toBe(false)
   })
 })
 

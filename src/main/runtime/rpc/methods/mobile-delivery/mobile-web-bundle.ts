@@ -180,8 +180,7 @@ async function readVerifiedWindow<T>(
       bundle.root,
       source,
       params.offset,
-      windowBytes,
-      bundle.manifest.buildId
+      windowBytes
     )
     abortIfDisconnected(ctx)
     return await encode({

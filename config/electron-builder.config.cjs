@@ -123,11 +123,9 @@ const {
   signWindowsUninstallerViaSignPath
 } = require('./scripts/desktop-distribution/windows/windows-uninstaller-signing.cjs')
 const {
-  buildElectronBuilderExtraMetadata
+  buildElectronBuilderExtraMetadata,
+  isWindowsElectronBuilderTarget
 } = require('./scripts/desktop-distribution/windows/windows-pe-short-version.cjs')
-const {
-  deduplicatePackagedMobileWebFonts
-} = require('./scripts/desktop-distribution/deduplicate-packaged-mobile-web-fonts.cjs')
 const {
   buildMacShipItScheduling
 } = require('./scripts/desktop-distribution/macos/macos-shipit-scheduling.cjs')
@@ -169,6 +167,7 @@ const devChannelBuildVersion = isHourlyChannel
 const rootPackageVersion = JSON.parse(
   readFileSync(join(__dirname, '..', 'package.json'), 'utf8')
 ).version
+const isWindowsBuild = isWindowsElectronBuilderTarget()
 const extraMetadata = buildElectronBuilderExtraMetadata({
   versionOverride: devChannelBuildVersion ?? localBuildVersion,
   packageVersion: rootPackageVersion
@@ -291,23 +290,6 @@ const rpmElectronRuntimeDependencies = [
 // Mirror OS document extensions: CJS packager cannot import TS; keep startup/os-opened-documents.ts and NSIS hooks aligned.
 const MARKDOWN_FILE_EXTENSIONS = ['md', 'markdown', 'mdx']
 const TABULAR_FILE_EXTENSIONS = ['csv', 'tsv']
-// Keep Chromium .pak locales matching Orca's 11 built-in UI languages (src/shared/i18n/ui-language.ts) plus en-US.
-// Scoped to win/linux (.pak uses hyphens); macOS .lproj bundles use underscores (zh_CN, pt_BR, es_419).
-const CHROMIUM_PACKAGED_LOCALES = [
-  'en-US',
-  'zh-CN',
-  'zh-TW',
-  'ko',
-  'ja',
-  'es',
-  'es-419',
-  'fr',
-  'pt-BR',
-  'pt-PT',
-  'ru',
-  'tr',
-  'de'
-]
 
 // Config loads without unused Windows addons; beforePack enforces target natives. Only @vscode/windows-process-tree has os:win32; workspace links prove no binary exists.
 const windowsRuntimeResources = existsSync(
@@ -355,6 +337,11 @@ module.exports = {
   protocols: [{ name: 'Orca', schemes: ['orca'] }],
   releaseInfo: createUpdateManifestReleaseInfo(),
   toolsets: { appimage: '1.0.3' },
+  // Temporary while on SignPath quota: omit the INTEGRITY/ELECTRONASAR resource from Orca.exe
+  // so Orca.exe stays byte-identical across patch releases and hits the signed PE cache.
+  // Re-enable once Windows signing moves to Azure Artifact Signing.
+  // electron-builder only accepts disableAsarIntegrity at top level, so scope it to Windows builds.
+  ...(isWindowsBuild ? { disableAsarIntegrity: true } : {}),
   ...(Object.keys(extraMetadata).length > 0 ? { extraMetadata } : {}),
   directories: {
     buildResources: 'resources/build'
@@ -756,9 +743,6 @@ module.exports = {
         )
       }
     }
-    // Deduplicate identical .woff2 fonts between out/mobile-web/assets and out/renderer/assets before
-    // orcad-template compaction so both desktop and orcad-template share the single renderer copy.
-    deduplicatePackagedMobileWebFonts(resourcesDir)
     const { signedDarwinRipgrep } = await finalizePackagedOrcadTemplate(resourcesDir, {
       platform: context.electronPlatformName,
       signMacBinary: (path) =>
@@ -866,7 +850,6 @@ module.exports = {
   },
   win: {
     executableName: 'Orca',
-    electronLanguages: CHROMIUM_PACKAGED_LOCALES,
     // SignPath signs Windows installers after packaging, so set release publisherName explicitly.
     // Unsigned dev channels omit it or updater signature checks reject dev updates and return to stable.
     // Sign hook signs nothing: it relays transient NSIS uninstaller files to CI SignPath; unset relay env leaves local/dev builds inert.
@@ -1027,7 +1010,6 @@ module.exports = {
     format: 'ULFO'
   },
   linux: {
-    electronLanguages: CHROMIUM_PACKAGED_LOCALES,
     // shared-mime-info already maps md/markdown: advertise handler only, leaving mimeapps.list defaults intact.
     // Omit mdx because Ubuntu 24.04 maps it to application/x-genesis-32x-rom; claiming it would need a glob override.
     mimeTypes: ['text/markdown', 'text/csv', 'text/tab-separated-values'],

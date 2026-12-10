@@ -4,16 +4,17 @@
 // Keyed by `<sha256-of-unsigned-PE><ext>` under a private prefix/bucket (never the public orca-downloads bucket).
 // Every cache error degrades cleanly to a cache miss so releases fall back to normal SignPath signing.
 
-import { existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { collectInnerSigningCacheKeys } from './windows-inner-signing-batch.mjs'
 import {
+  computeAttemptDeadlineMs,
   createSigV4Headers,
   downloadSingleR2Object,
   uploadSingleR2Object
 } from './windows-signed-pe-r2-http.mjs'
 
-export { createSigV4Headers }
+export { computeAttemptDeadlineMs, createSigV4Headers }
 
 export const DEFAULT_CLOUDFLARE_ACCOUNT_ID = '57e6ddd3bb755dbf8e8dc7ff557e9014'
 export const DEFAULT_R2_PE_CACHE_BUCKET = 'orca-signpath-pe-cache'
@@ -31,11 +32,39 @@ export function isValidCacheKey(key) {
   return typeof key === 'string' && VALID_CACHE_KEY.test(key)
 }
 
-export function resolveR2CacheConfig(env = process.env) {
-  const accessKeyId =
-    env.SIGNPATH_PE_CACHE_R2_ACCESS_KEY_ID?.trim() || env.R2_ACCESS_KEY_ID?.trim() || ''
-  const secretAccessKey =
-    env.SIGNPATH_PE_CACHE_R2_SECRET_ACCESS_KEY?.trim() || env.R2_SECRET_ACCESS_KEY?.trim() || ''
+// Dedicated bucket-scoped credentials only (never fall back to shared R2_ACCESS_KEY_ID).
+export function resolveR2CacheConfig(env = process.env, { mode = 'read' } = {}) {
+  const readKey = env.SIGNPATH_PE_CACHE_R2_READ_ACCESS_KEY_ID?.trim() || ''
+  const readSecret = env.SIGNPATH_PE_CACHE_R2_READ_SECRET_ACCESS_KEY?.trim() || ''
+  const writeKey = env.SIGNPATH_PE_CACHE_R2_ACCESS_KEY_ID?.trim() || ''
+  const writeSecret = env.SIGNPATH_PE_CACHE_R2_SECRET_ACCESS_KEY?.trim() || ''
+
+  let accessKeyId = ''
+  let secretAccessKey = ''
+  let credentialSource = 'none'
+  if (mode === 'read') {
+    if (readKey || readSecret) {
+      if (!readKey || !readSecret) {
+        return {
+          ok: false,
+          reason:
+            'Incomplete SIGNPATH_PE_CACHE_R2_READ_ACCESS_KEY_ID / SIGNPATH_PE_CACHE_R2_READ_SECRET_ACCESS_KEY pair'
+        }
+      }
+      accessKeyId = readKey
+      secretAccessKey = readSecret
+      credentialSource = 'read'
+    } else if (writeKey || writeSecret) {
+      accessKeyId = writeKey
+      secretAccessKey = writeSecret
+      credentialSource = 'write'
+    }
+  } else {
+    accessKeyId = writeKey
+    secretAccessKey = writeSecret
+    credentialSource = writeKey && writeSecret ? 'write' : 'none'
+  }
+
   const bucket = (
     env.R2_PE_CACHE_BUCKET?.trim() ||
     env.ORCA_SIGNPATH_PE_CACHE_R2_BUCKET?.trim() ||
@@ -51,7 +80,11 @@ export function resolveR2CacheConfig(env = process.env) {
   ).replace(/\/+$/, '')
 
   if (!accessKeyId || !secretAccessKey) {
-    return { ok: false, reason: 'R2 credentials are not configured' }
+    const expected =
+      mode === 'read'
+        ? 'SIGNPATH_PE_CACHE_R2_READ_* or SIGNPATH_PE_CACHE_R2_*'
+        : 'SIGNPATH_PE_CACHE_R2_*'
+    return { ok: false, reason: `Dedicated R2 cache credentials (${expected}) are not configured` }
   }
   if (!bucket || FORBIDDEN_PUBLIC_BUCKETS.has(bucket.toLowerCase())) {
     return {
@@ -69,25 +102,31 @@ export function resolveR2CacheConfig(env = process.env) {
     return { ok: false, reason: `Invalid R2 cache prefix "${prefix}"` }
   }
   let parsedEndpoint
+  let basePathSegments
   try {
     parsedEndpoint = new URL(endpointRaw)
+    basePathSegments = parsedEndpoint.pathname
+      .split('/')
+      .filter(Boolean)
+      .map((segment) => decodeURIComponent(segment))
   } catch {
     return { ok: false, reason: 'Invalid R2 endpoint URL' }
   }
-  if (parsedEndpoint.protocol !== 'https:' && parsedEndpoint.protocol !== 'http:') {
+  const allowInsecureHttp = env.R2_PE_CACHE_ALLOW_INSECURE_HTTP === '1'
+  if (
+    parsedEndpoint.protocol !== 'https:' &&
+    !(allowInsecureHttp && parsedEndpoint.protocol === 'http:')
+  ) {
     return {
       ok: false,
-      reason: `Unsupported R2 endpoint protocol "${parsedEndpoint.protocol}"`
+      reason: `Unsupported R2 endpoint protocol "${parsedEndpoint.protocol}" (https: required)`
     }
   }
-  const basePathSegments = parsedEndpoint.pathname
-    .split('/')
-    .filter(Boolean)
-    .map((segment) => decodeURIComponent(segment))
   return {
     ok: true,
     accessKeyId,
     secretAccessKey,
+    credentialSource,
     bucket,
     prefix,
     endpoint: parsedEndpoint.origin,
@@ -134,7 +173,7 @@ export async function restoreSignedPeCacheFromR2({
   maxAttempts = DEFAULT_MAX_ATTEMPTS,
   logger = console
 }) {
-  const config = resolveR2CacheConfig(env)
+  const config = resolveR2CacheConfig(env, { mode: 'read' })
   if (!config.ok) {
     logger.warn(`[windows-signed-pe-r2-cache] Skipping R2 restore: ${config.reason}`)
     return {
@@ -241,7 +280,7 @@ export async function uploadSignedPeCacheToR2({
     return { skipped: true, reason, attempted: 0, uploaded: 0, errors: 0, bytes: 0 }
   }
 
-  const config = resolveR2CacheConfig(env)
+  const config = resolveR2CacheConfig(env, { mode: 'write' })
   if (!config.ok) {
     logger.warn(`[windows-signed-pe-r2-cache] Skipping R2 upload: ${config.reason}`)
     return { skipped: true, reason: config.reason, attempted: 0, uploaded: 0, errors: 0, bytes: 0 }
@@ -306,27 +345,54 @@ const isCliInvocation =
   Boolean(process.argv[1]) &&
   realpathSync(import.meta.filename) === realpathSync(resolve(process.argv[1]))
 
+function parseCliOptions(rawArgs) {
+  const positional = []
+  let summaryJsonPath = null
+  for (let i = 0; i < rawArgs.length; i += 1) {
+    if (rawArgs[i] === '--summary-json') {
+      summaryJsonPath = rawArgs[i + 1] ?? null
+      i += 1
+      continue
+    }
+    positional.push(rawArgs[i])
+  }
+  return { positional, summaryJsonPath }
+}
+
 if (isCliInvocation) {
-  const [command, ...args] = process.argv.slice(2)
+  const [command, ...rawArgs] = process.argv.slice(2)
+  const { positional, summaryJsonPath } = parseCliOptions(rawArgs)
   if (command === 'restore') {
-    const [inputDir, cacheDir] = args
+    const [inputDir, cacheDir] = positional
     if (!inputDir || !cacheDir) {
-      process.stderr.write('Usage: windows-signed-pe-r2-cache.mjs restore <inputDir> <cacheDir>\n')
+      process.stderr.write(
+        'Usage: windows-signed-pe-r2-cache.mjs restore <inputDir> <cacheDir> [--summary-json <path>]\n'
+      )
       process.exit(2)
     }
     const summary = await restoreSignedPeCacheFromR2({
       inputDir: resolve(inputDir),
       cacheDir: resolve(cacheDir)
     })
+    if (summaryJsonPath) {
+      writeFileSync(resolve(summaryJsonPath), `${JSON.stringify(summary, null, 2)}\n`, 'utf8')
+    }
+    if (summary.skipped || summary.fatalMessage || summary.errors > 0) {
+      const detail =
+        summary.reason || summary.fatalMessage || `${summary.errors} object restore error(s)`
+      console.log(
+        `::warning::Windows signed PE R2 cache restore degraded (${detail}); falling back to GitHub Actions cache / SignPath signing.`
+      )
+    }
     console.log(
       `[windows-signed-pe-r2-cache] restore: ${summary.hits}/${summary.requested} hit(s) ` +
         `(${(summary.bytes / (1024 * 1024)).toFixed(2)} MiB), ${summary.misses} miss(es), ${summary.errors} error(s)`
     )
   } else if (command === 'upload') {
-    const [cacheDir, listOrManifestPath] = args
+    const [cacheDir, listOrManifestPath] = positional
     if (!cacheDir || !listOrManifestPath) {
       process.stderr.write(
-        'Usage: windows-signed-pe-r2-cache.mjs upload <cacheDir> <verifiedListOrManifestPath>\n'
+        'Usage: windows-signed-pe-r2-cache.mjs upload <cacheDir> <verifiedListOrManifestPath> [--summary-json <path>]\n'
       )
       process.exit(2)
     }
@@ -337,6 +403,14 @@ if (isCliInvocation) {
       verifiedListPath: isJson ? undefined : resolvedPath,
       manifestPath: isJson ? resolvedPath : undefined
     })
+    if (summaryJsonPath) {
+      writeFileSync(resolve(summaryJsonPath), `${JSON.stringify(summary, null, 2)}\n`, 'utf8')
+    }
+    if (summary.skipped || summary.fatalMessage || summary.errors > 0) {
+      const detail =
+        summary.reason || summary.fatalMessage || `${summary.errors} object upload error(s)`
+      console.log(`::warning::Windows signed PE R2 cache upload degraded (${detail}).`)
+    }
     console.log(
       `[windows-signed-pe-r2-cache] upload: ${summary.uploaded}/${summary.attempted} uploaded ` +
         `(${(summary.bytes / (1024 * 1024)).toFixed(2)} MiB), ${summary.errors} error(s)`

@@ -25,7 +25,29 @@ function buildElectronBuilderExtraMetadata({ versionOverride, packageVersion }) 
   }
 }
 
+function isWindowsElectronBuilderTarget({
+  platform = process.platform,
+  argv = process.argv.slice(2),
+  env = process.env
+} = {}) {
+  const hasExplicitNonWinTarget = argv.some((arg) =>
+    ['--mac', '-m', '--macos', '--linux', '-l'].includes(arg)
+  )
+  if (hasExplicitNonWinTarget) {
+    return false
+  }
+  const hasExplicitWinTarget = argv.some((arg) => ['--win', '-w', '--windows'].includes(arg))
+  return (
+    hasExplicitWinTarget ||
+    env.ORCA_WIN_HOURLY === '1' ||
+    env.ORCA_WIN_ADHOC === '1' ||
+    env.ORCA_WINDOWS_ARM64_BUILD === '1' ||
+    platform === 'win32'
+  )
+}
+
 module.exports = {
   buildElectronBuilderExtraMetadata,
-  deriveWindowsShortVersionMetadata
+  deriveWindowsShortVersionMetadata,
+  isWindowsElectronBuilderTarget
 }

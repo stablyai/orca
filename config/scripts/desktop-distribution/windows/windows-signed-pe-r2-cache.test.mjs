@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  computeAttemptDeadlineMs,
   createSigV4Headers,
   isValidCacheKey,
   resolveR2CacheConfig,
@@ -41,20 +42,68 @@ describe('windows-signed-pe-r2-cache', () => {
     }
   })
 
-  it('refuses public bucket, invalid endpoints, and invalid cache keys', () => {
+  it('requires dedicated credentials, enforces https by default, and rejects public/malformed inputs', () => {
+    // Shared release bucket credentials must never be accepted for the private PE cache.
     expect(
       resolveR2CacheConfig({
-        R2_ACCESS_KEY_ID: 'key',
-        R2_SECRET_ACCESS_KEY: 'secret',
+        R2_ACCESS_KEY_ID: 'shared-key',
+        R2_SECRET_ACCESS_KEY: 'shared-secret'
+      })
+    ).toMatchObject({ ok: false })
+
+    // Read mode prefers dedicated read-only credentials; write mode ignores them.
+    expect(
+      resolveR2CacheConfig(
+        {
+          SIGNPATH_PE_CACHE_R2_READ_ACCESS_KEY_ID: 'ro-key',
+          SIGNPATH_PE_CACHE_R2_READ_SECRET_ACCESS_KEY: 'ro-secret',
+          SIGNPATH_PE_CACHE_R2_ACCESS_KEY_ID: 'rw-key',
+          SIGNPATH_PE_CACHE_R2_SECRET_ACCESS_KEY: 'rw-secret'
+        },
+        { mode: 'read' }
+      )
+    ).toMatchObject({ ok: true, accessKeyId: 'ro-key', credentialSource: 'read' })
+
+    expect(
+      resolveR2CacheConfig(
+        {
+          SIGNPATH_PE_CACHE_R2_READ_ACCESS_KEY_ID: 'ro-key',
+          SIGNPATH_PE_CACHE_R2_READ_SECRET_ACCESS_KEY: 'ro-secret'
+        },
+        { mode: 'write' }
+      )
+    ).toMatchObject({ ok: false })
+
+    expect(
+      resolveR2CacheConfig({
+        SIGNPATH_PE_CACHE_R2_ACCESS_KEY_ID: 'key',
+        SIGNPATH_PE_CACHE_R2_SECRET_ACCESS_KEY: 'secret',
         R2_PE_CACHE_BUCKET: 'orca-downloads'
       })
     ).toMatchObject({ ok: false })
 
     expect(
       resolveR2CacheConfig({
-        R2_ACCESS_KEY_ID: 'key',
-        R2_SECRET_ACCESS_KEY: 'secret',
+        SIGNPATH_PE_CACHE_R2_ACCESS_KEY_ID: 'key',
+        SIGNPATH_PE_CACHE_R2_SECRET_ACCESS_KEY: 'secret',
         R2_ENDPOINT: 'not-a-valid-url'
+      })
+    ).toMatchObject({ ok: false })
+
+    expect(
+      resolveR2CacheConfig({
+        SIGNPATH_PE_CACHE_R2_ACCESS_KEY_ID: 'key',
+        SIGNPATH_PE_CACHE_R2_SECRET_ACCESS_KEY: 'secret',
+        R2_ENDPOINT: 'https://example.r2.cloudflarestorage.com/%ZZ'
+      })
+    ).toMatchObject({ ok: false })
+
+    // Plain http: is rejected unless explicitly opted in for local testing.
+    expect(
+      resolveR2CacheConfig({
+        SIGNPATH_PE_CACHE_R2_ACCESS_KEY_ID: 'key',
+        SIGNPATH_PE_CACHE_R2_SECRET_ACCESS_KEY: 'secret',
+        R2_ENDPOINT: 'http://127.0.0.1:9000'
       })
     ).toMatchObject({ ok: false })
 
@@ -62,14 +111,18 @@ describe('windows-signed-pe-r2-cache', () => {
 
     expect(
       resolveR2CacheConfig({
-        R2_ACCESS_KEY_ID: 'key',
-        R2_SECRET_ACCESS_KEY: 'secret'
+        SIGNPATH_PE_CACHE_R2_ACCESS_KEY_ID: 'key',
+        SIGNPATH_PE_CACHE_R2_SECRET_ACCESS_KEY: 'secret'
       })
     ).toMatchObject({
       ok: true,
       bucket: 'orca-signpath-pe-cache',
       prefix: 'signpath-signed-pe-v1'
     })
+
+    // Large binaries (e.g. 250 MiB Orca.exe) get scaled deadlines instead of a fixed 180s cutoff.
+    expect(computeAttemptDeadlineMs(180_000, 1024)).toBe(180_000)
+    expect(computeAttemptDeadlineMs(180_000, 250 * 1024 * 1024)).toBe(1_000_000)
 
     expect(isValidCacheKey(`${'a'.repeat(64)}.exe`)).toBe(true)
     expect(isValidCacheKey(`${'a'.repeat(64)}.node`)).toBe(true)
@@ -167,8 +220,11 @@ describe('windows-signed-pe-r2-cache', () => {
 
     const env = {
       R2_ENDPOINT: server.endpoint,
-      R2_ACCESS_KEY_ID: 'test-key',
-      R2_SECRET_ACCESS_KEY: 'test-secret',
+      R2_PE_CACHE_ALLOW_INSECURE_HTTP: '1',
+      SIGNPATH_PE_CACHE_R2_READ_ACCESS_KEY_ID: 'test-ro-key',
+      SIGNPATH_PE_CACHE_R2_READ_SECRET_ACCESS_KEY: 'test-ro-secret',
+      SIGNPATH_PE_CACHE_R2_ACCESS_KEY_ID: 'test-rw-key',
+      SIGNPATH_PE_CACHE_R2_SECRET_ACCESS_KEY: 'test-rw-secret',
       R2_PE_CACHE_BUCKET: 'orca-signpath-pe-cache',
       R2_PE_CACHE_PREFIX: 'signpath-signed-pe-v1'
     }
@@ -190,7 +246,9 @@ describe('windows-signed-pe-r2-cache', () => {
     })
     expect(readFileSync(join(cacheDir, orcaKey))).toEqual(orcaSigned)
     expect(existsSync(join(cacheDir, uninstallerKey))).toBe(false)
-    expect(receivedAuthHeaders.every((h) => h?.startsWith('AWS4-HMAC-SHA256 '))).toBe(true)
+    expect(
+      receivedAuthHeaders.every((h) => h?.startsWith('AWS4-HMAC-SHA256 Credential=test-ro-key/'))
+    ).toBe(true)
 
     // Write verified newly signed uninstaller locally, verify upload is blocked without R2_PE_CACHE_ALLOW_WRITE=1.
     writeFileSync(join(cacheDir, uninstallerKey), uninstallerSigned)
@@ -218,6 +276,7 @@ describe('windows-signed-pe-r2-cache', () => {
       uploaded: 1,
       errors: 0
     })
+    expect(receivedAuthHeaders.at(-1)).toMatch(/^AWS4-HMAC-SHA256 Credential=test-rw-key\//)
     expect(receivedPutDigests).toEqual([
       {
         url: `/orca-signpath-pe-cache/signpath-signed-pe-v1/${uninstallerKey}`,
@@ -251,8 +310,8 @@ describe('windows-signed-pe-r2-cache', () => {
       arches: ['x64'],
       env: {
         R2_ENDPOINT: 'https://example.r2.cloudflarestorage.com',
-        R2_ACCESS_KEY_ID: 'k',
-        R2_SECRET_ACCESS_KEY: 's'
+        SIGNPATH_PE_CACHE_R2_ACCESS_KEY_ID: 'k',
+        SIGNPATH_PE_CACHE_R2_SECRET_ACCESS_KEY: 's'
       },
       logger: { warn: () => {} }
     })
@@ -272,8 +331,9 @@ describe('windows-signed-pe-r2-cache', () => {
       concurrency: 1,
       env: {
         R2_ENDPOINT: server.endpoint,
-        R2_ACCESS_KEY_ID: 'bad',
-        R2_SECRET_ACCESS_KEY: 'bad'
+        R2_PE_CACHE_ALLOW_INSECURE_HTTP: '1',
+        SIGNPATH_PE_CACHE_R2_ACCESS_KEY_ID: 'bad',
+        SIGNPATH_PE_CACHE_R2_SECRET_ACCESS_KEY: 'bad'
       },
       logger: { warn: () => {} }
     })

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { open, readFile } from 'node:fs/promises'
-import { join, posix } from 'node:path'
+import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { brotliDecompress, createBrotliDecompress } from 'node:zlib'
 import {
@@ -14,67 +14,12 @@ function isEnoent(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
 }
 
-const SHARED_ASSETS_FILENAME = 'shared-assets.json'
-const SAFE_SHARED_RENDERER_FONT_TARGET_RE = /^\.\.\/renderer\/assets\/[A-Za-z0-9._-]+\.woff2$/
-
 // Include content-hash buildId so live dev rebuilds cannot reuse verdicts for previous bytes.
 const verdicts = new Map<string, Promise<boolean>>()
-const sharedAssetMaps = new Map<string, Promise<ReadonlyMap<string, string>>>()
 
 /** Tests own the process, so they own the cache; nothing in the app may call this. */
 export function resetMobileWebBundleAssetVerdictsForTests(): void {
   verdicts.clear()
-  sharedAssetMaps.clear()
-}
-
-function loadSharedAssetMap(root: string, buildId?: string): Promise<ReadonlyMap<string, string>> {
-  const cacheKey = `${root}\0${buildId ?? ''}`
-  const cached = sharedAssetMaps.get(cacheKey)
-  if (cached) {
-    return cached
-  }
-  const promise: Promise<ReadonlyMap<string, string>> = readFile(
-    join(root, SHARED_ASSETS_FILENAME),
-    'utf8'
-  )
-    .then((raw): ReadonlyMap<string, string> => {
-      const parsed: unknown = JSON.parse(raw)
-      const map = new Map<string, string>()
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        for (const [assetPath, target] of Object.entries(parsed)) {
-          if (
-            typeof target === 'string' &&
-            SAFE_SHARED_RENDERER_FONT_TARGET_RE.test(target) &&
-            posix.normalize(target) === target
-          ) {
-            map.set(assetPath, target)
-          }
-        }
-      }
-      return map
-    })
-    .catch((): ReadonlyMap<string, string> => {
-      // Never pin a failed read/parse (e.g. mid-install write); allow the next request to retry.
-      sharedAssetMaps.delete(cacheKey)
-      return new Map()
-    })
-  sharedAssetMaps.set(cacheKey, promise)
-  return promise
-}
-
-async function openAssetOrSharedFont(root: string, assetPath: string, buildId?: string) {
-  try {
-    return await open(join(root, assetPath), 'r')
-  } catch (error) {
-    if (!isEnoent(error)) {
-      throw error
-    }
-    const sharedTarget = (await loadSharedAssetMap(root, buildId)).get(assetPath)
-    if (!sharedTarget) {
-      throw error
-    }
-    return await open(join(root, ...sharedTarget.split('/')), 'r')
-  }
 }
 
 /** Cache one passing asset hash verdict per build; store the pending promise before await so concurrent readers share the hash. */
@@ -88,7 +33,7 @@ export function verifyMobileWebBundleAsset(
   if (cached) {
     return cached
   }
-  const verdict = hashAsset(root, asset, buildId)
+  const verdict = hashAsset(root, asset)
   // Keep only a match: a package install may still be writing this build's files, and a failed read proves nothing.
   void verdict.then(
     (matches) => {
@@ -102,14 +47,10 @@ export function verifyMobileWebBundleAsset(
   return verdict
 }
 
-async function hashAsset(
-  root: string,
-  asset: MobileWebBundleAsset,
-  buildId?: string
-): Promise<boolean> {
+async function hashAsset(root: string, asset: MobileWebBundleAsset): Promise<boolean> {
   let handle
   try {
-    handle = await openAssetOrSharedFont(root, asset.path, buildId)
+    handle = await open(join(root, asset.path), 'r')
   } catch (error) {
     if (isEnoent(error) && asset.brotliByteLength !== undefined) {
       return hashBrotliAsset(root, asset)
@@ -147,8 +88,7 @@ export async function readMobileWebBundleAssetWindow(
   root: string,
   asset: Pick<MobileWebBundleAsset, 'path' | 'byteLength' | 'brotliByteLength'>,
   offset: number,
-  length: number,
-  buildId?: string
+  length: number
 ): Promise<Buffer> {
   const wanted = Math.min(length, Math.max(0, asset.byteLength - offset))
   const buffer = Buffer.alloc(wanted)
@@ -158,7 +98,7 @@ export async function readMobileWebBundleAssetWindow(
   // Use only the exact manifest member; its schema rejects absolute paths, backslashes and traversal.
   let handle
   try {
-    handle = await openAssetOrSharedFont(root, asset.path, buildId)
+    handle = await open(join(root, asset.path), 'r')
   } catch (error) {
     if (isEnoent(error) && asset.brotliByteLength !== undefined) {
       const compressed = await readFile(join(root, mobileWebBundleBrotliPath(asset.path)))

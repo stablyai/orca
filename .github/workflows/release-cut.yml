@@ -2052,25 +2052,63 @@ jobs:
           }
           Remove-Item -LiteralPath 'unpacked-stage' -Recurse -Force
 
-      # Durable Cloudflare R2 signed-PE cache (replaces evicted GitHub Actions cache). Falls back cleanly to a miss on any error.
+      # Durable Cloudflare R2 signed-PE cache (replaces evicted GitHub Actions cache). Falls back cleanly to GHA cache / miss on any error.
       - name: Restore SignPath-signed Windows PE cache from R2
+        id: restore-r2-pe-cache
         if: steps.rerun-gate.outputs.run_signing == 'true'
-        timeout-minutes: 10
+        timeout-minutes: 20
         continue-on-error: true
         shell: pwsh
         env:
-          R2_ACCESS_KEY_ID: ${{ secrets.SIGNPATH_PE_CACHE_R2_ACCESS_KEY_ID || secrets.R2_ACCESS_KEY_ID }}
-          R2_SECRET_ACCESS_KEY: ${{ secrets.SIGNPATH_PE_CACHE_R2_SECRET_ACCESS_KEY || secrets.R2_SECRET_ACCESS_KEY }}
+          SIGNPATH_PE_CACHE_R2_READ_ACCESS_KEY_ID: ${{ secrets.SIGNPATH_PE_CACHE_R2_READ_ACCESS_KEY_ID }}
+          SIGNPATH_PE_CACHE_R2_READ_SECRET_ACCESS_KEY: ${{ secrets.SIGNPATH_PE_CACHE_R2_READ_SECRET_ACCESS_KEY }}
+          SIGNPATH_PE_CACHE_R2_ACCESS_KEY_ID: ${{ secrets.SIGNPATH_PE_CACHE_R2_ACCESS_KEY_ID }}
+          SIGNPATH_PE_CACHE_R2_SECRET_ACCESS_KEY: ${{ secrets.SIGNPATH_PE_CACHE_R2_SECRET_ACCESS_KEY }}
           R2_PE_CACHE_BUCKET: ${{ vars.ORCA_SIGNPATH_PE_CACHE_R2_BUCKET || 'orca-signpath-pe-cache' }}
           R2_PE_CACHE_PREFIX: signpath-signed-pe-v1
         run: |
           $peCacheDir = Join-Path $env:LOCALAPPDATA 'orca-signpath-pe-cache'
           New-Item -ItemType Directory -Force -Path $peCacheDir | Out-Null
-          node config/scripts/desktop-distribution/windows/windows-signed-pe-r2-cache.mjs restore inner-in $peCacheDir
-          if ($LASTEXITCODE -ne 0) {
-            Write-Warning "R2 signed PE cache restore exited with code $LASTEXITCODE; continuing with cache miss."
+          $summaryPath = 'r2-pe-cache-restore-summary.json'
+          if (Test-Path -LiteralPath $summaryPath) {
+            Remove-Item -LiteralPath $summaryPath -Force
+          }
+          node config/scripts/desktop-distribution/windows/windows-signed-pe-r2-cache.mjs restore inner-in $peCacheDir --summary-json $summaryPath
+          $exitCode = $LASTEXITCODE
+          $r2Available = $false
+          $summaryLine = '**Windows signed PE cache (R2):** unavailable — falling back to GitHub Actions cache.'
+          if ($exitCode -eq 0 -and (Test-Path -LiteralPath $summaryPath -PathType Leaf)) {
+            $summary = Get-Content -LiteralPath $summaryPath -Raw | ConvertFrom-Json
+            $mib = [Math]::Round(([double]$summary.bytes) / 1MB, 2)
+            $degraded = [bool]$summary.skipped -or (-not [string]::IsNullOrWhiteSpace($summary.fatalMessage)) -or ([int]$summary.errors -gt 0)
+            if (-not $degraded) {
+              $r2Available = $true
+              $summaryLine = "**Windows signed PE cache (R2):** $($summary.hits)/$($summary.requested) hit(s) ($mib MiB), $($summary.misses) miss(es), 0 errors."
+            } else {
+              $detail = if (-not [string]::IsNullOrWhiteSpace($summary.reason)) { $summary.reason } elseif (-not [string]::IsNullOrWhiteSpace($summary.fatalMessage)) { $summary.fatalMessage } else { "$($summary.errors) error(s)" }
+              $summaryLine = "**Windows signed PE cache (R2):** degraded ($detail) — $($summary.hits)/$($summary.requested) hit(s) ($mib MiB), $($summary.misses) miss(es), $($summary.errors) error(s); falling back to GitHub Actions cache."
+            }
+          } else {
+            Write-Host "::warning::R2 signed PE cache restore exited with code $exitCode; falling back to GitHub Actions cache."
+            $summaryLine = "**Windows signed PE cache (R2):** failed (exit $exitCode) — falling back to GitHub Actions cache."
             $global:LASTEXITCODE = 0
           }
+          Add-Content -Path $env:GITHUB_OUTPUT -Value ("r2_cache_available=" + ($(if ($r2Available) { 'true' } else { 'false' })))
+          if ($env:GITHUB_STEP_SUMMARY) {
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value $summaryLine
+          }
+
+      # Fallback when R2 is unconfigured or unavailable so a missing bucket never costs more SignPath quota than today.
+      - name: Restore SignPath-signed Windows PE cache (GitHub Actions fallback)
+        id: restore-gha-pe-cache
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.restore-r2-pe-cache.outputs.r2_cache_available != 'true'
+        continue-on-error: true
+        uses: actions/cache/restore@v5
+        with:
+          path: ~\AppData\Local\orca-signpath-pe-cache
+          key: signpath-signed-pe-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            signpath-signed-pe-v1-
 
       - name: Combine unsigned inner binaries for single SignPath approval
         id: stage-inner
@@ -2109,11 +2147,15 @@ jobs:
           $needsSigning = [bool]$manifest.needsSigning
           $needsSigningValue = if ($needsSigning) { 'true' } else { 'false' }
           Add-Content -Path $env:GITHUB_OUTPUT -Value "needs_inner_signing=$needsSigningValue"
+          $stats = $manifest.stats
+          $cachedMib = [Math]::Round(([double]$stats.cachedBytes) / 1MB, 2)
           if (-not $needsSigning) {
             Write-Host 'All Windows inner PE files hit the verified signed PE cache; skipping SignPath Request 1.'
             if ($env:GITHUB_STEP_SUMMARY) {
-              Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value '**Windows inner-binary signing:** 100% cache hit — skipped SignPath inner request.'
+              Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "**Windows inner-binary signing:** 100% cache hit ($($stats.cachedFiles)/$($stats.totalFiles) cached, $cachedMib MiB) — skipped SignPath inner request."
             }
+          } elseif ($env:GITHUB_STEP_SUMMARY) {
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "**Windows inner-binary signing:** $($stats.cachedFiles) cache hit(s) ($cachedMib MiB), $($stats.uniqueFiles) file(s) staged for SignPath ($($stats.dedupedFiles) cross-arch deduped)."
           }
 
       # Cheap preflight checks run BEFORE any SignPath submission so broken payloads, NSIS/elevate/7za gaps,
@@ -2508,65 +2550,54 @@ jobs:
 
       # Only the protected main release path may write verified SignPath-signed PEs to durable R2 storage.
       - name: Upload newly signed Windows PEs to R2 cache
+        id: upload-r2-pe-cache
         if: github.repository == 'stablyai/orca' && github.ref == 'refs/heads/main' && steps.rerun-gate.outputs.run_signing == 'true' && steps.rebuild-nsis-signed.outcome == 'success' && steps.stage-inner.outputs.needs_inner_signing == 'true'
-        timeout-minutes: 10
+        timeout-minutes: 20
         continue-on-error: true
         shell: pwsh
         env:
           R2_PE_CACHE_ALLOW_WRITE: '1'
-          R2_ACCESS_KEY_ID: ${{ secrets.SIGNPATH_PE_CACHE_R2_ACCESS_KEY_ID || secrets.R2_ACCESS_KEY_ID }}
-          R2_SECRET_ACCESS_KEY: ${{ secrets.SIGNPATH_PE_CACHE_R2_SECRET_ACCESS_KEY || secrets.R2_SECRET_ACCESS_KEY }}
+          SIGNPATH_PE_CACHE_R2_ACCESS_KEY_ID: ${{ secrets.SIGNPATH_PE_CACHE_R2_ACCESS_KEY_ID }}
+          SIGNPATH_PE_CACHE_R2_SECRET_ACCESS_KEY: ${{ secrets.SIGNPATH_PE_CACHE_R2_SECRET_ACCESS_KEY }}
           R2_PE_CACHE_BUCKET: ${{ vars.ORCA_SIGNPATH_PE_CACHE_R2_BUCKET || 'orca-signpath-pe-cache' }}
           R2_PE_CACHE_PREFIX: signpath-signed-pe-v1
         run: |
           $peCacheDir = Join-Path $env:LOCALAPPDATA 'orca-signpath-pe-cache'
-          node config/scripts/desktop-distribution/windows/windows-signed-pe-r2-cache.mjs upload $peCacheDir verified-new-pe-cache-files.txt
-          if ($LASTEXITCODE -ne 0) {
-            Write-Warning "R2 signed PE cache upload exited with code $LASTEXITCODE; continuing release."
+          $summaryPath = 'r2-pe-cache-upload-summary.json'
+          if (Test-Path -LiteralPath $summaryPath) {
+            Remove-Item -LiteralPath $summaryPath -Force
+          }
+          node config/scripts/desktop-distribution/windows/windows-signed-pe-r2-cache.mjs upload $peCacheDir verified-new-pe-cache-files.txt --summary-json $summaryPath
+          $exitCode = $LASTEXITCODE
+          $uploadOk = $false
+          if ($exitCode -eq 0 -and (Test-Path -LiteralPath $summaryPath -PathType Leaf)) {
+            $summary = Get-Content -LiteralPath $summaryPath -Raw | ConvertFrom-Json
+            $mib = [Math]::Round(([double]$summary.bytes) / 1MB, 2)
+            $degraded = [bool]$summary.skipped -or (-not [string]::IsNullOrWhiteSpace($summary.fatalMessage)) -or ([int]$summary.errors -gt 0)
+            $uploadOk = -not $degraded
+            if ($env:GITHUB_STEP_SUMMARY) {
+              Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "**Windows signed PE cache upload (R2):** $($summary.uploaded)/$($summary.attempted) uploaded ($mib MiB), $($summary.errors) error(s)."
+            }
+          } else {
+            Write-Host "::warning::R2 signed PE cache upload exited with code $exitCode; continuing release."
             $global:LASTEXITCODE = 0
           }
+          Add-Content -Path $env:GITHUB_OUTPUT -Value ("r2_upload_ok=" + ($(if ($uploadOk) { 'true' } else { 'false' })))
 
-      # Guard against duplicate installer signing if this tag already completed signing in this run attempt.
-      - name: Guard against duplicate installer signing submission
-        id: guard-installer-signing
-        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.rebuild-nsis-signed.outcome == 'success'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ needs.cut.outputs.tag }}
-          RUN_ID: ${{ github.run_id }}
-        run: |
-          set -euo pipefail
-          required=(
-            orca-windows-setup.exe
-            orca-windows-setup.exe.blockmap
-            latest.yml
-            orca-windows-setup-arm64.exe
-            orca-windows-setup-arm64.exe.blockmap
-            latest-arm64.yml
-          )
-          release_assets="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\") | .assets[] | select(.size > 0 and (.state == null or .state == \"uploaded\")) | .name")"
-          missing=0
-          for asset in "${required[@]}"; do
-            if ! grep -Fxq "$asset" <<<"$release_assets"; then
-              missing=$((missing + 1))
-            fi
-          done
-          if [ "$missing" -eq 0 ]; then
-            echo "::error::Draft $TAG already has all 6 signed Windows assets; refusing duplicate SignPath installer submission."
-            exit 1
-          fi
-          prior_installer="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100" --jq ".artifacts[] | select(.expired == false and (.name == \"orca-windows-unsigned-$TAG\" or .name == \"orca-windows-unsigned-arm64-$TAG\")) | .name")"
-          if [ -n "$prior_installer" ]; then
-            echo "::error::Installer signing or completion evidence already exists for $TAG in run $RUN_ID ($prior_installer); refusing duplicate SignPath installer submission."
-            exit 1
-          fi
+      # Preserve today's GitHub Actions cache behavior if R2 upload was skipped or failed.
+      - name: Save SignPath-signed Windows PE cache (GitHub Actions fallback)
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.rebuild-nsis-signed.outcome == 'success' && steps.stage-inner.outputs.needs_inner_signing == 'true' && steps.upload-r2-pe-cache.outputs.r2_upload_ok != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v5
+        with:
+          path: ~\AppData\Local\orca-signpath-pe-cache
+          key: signpath-signed-pe-v1-${{ github.run_id }}-${{ github.run_attempt }}
 
       # SignPath's windows-inner-binaries-zip requires **/*.node (min-matches="1"), so installer-only zips
       # cannot use it. Submit each arch's orca-windows-setup.exe to github-actions-windows-installer in parallel
       # with one combined Slack notification (3 total approvals).
       - name: Upload unsigned Windows x64 installer for SignPath
-        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.rebuild-nsis-signed.outcome == 'success' && steps.guard-installer-signing.outcome == 'success'
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.rebuild-nsis-signed.outcome == 'success'
         id: upload-unsigned-windows-installer
         uses: actions/upload-artifact@v7
         with:
@@ -2576,7 +2607,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload unsigned Windows ARM64 installer for SignPath
-        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.rebuild-nsis-signed.outcome == 'success' && steps.guard-installer-signing.outcome == 'success'
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.rebuild-nsis-signed.outcome == 'success'
         id: upload-unsigned-windows-installer-arm64
         uses: actions/upload-artifact@v7
         with:
