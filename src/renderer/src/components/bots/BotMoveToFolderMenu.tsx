@@ -31,8 +31,8 @@ export function BotMoveToFolderMenu({ botKey }: { botKey: string }): React.JSX.E
         {t('bots.folders.moveTo', 'Move to folder')}
       </ContextMenuSubTrigger>
       <ContextMenuSubContent className="max-w-60 min-w-44">
-        {/* Many folders in a short window scroll here, not past the screen's edge. */}
-        <div className="max-h-(--radix-context-menu-content-available-height) overflow-y-auto scrollbar-sleek">
+        {/* Many folders in a short window scroll here; 14px leaves room for the menu's padding and border. */}
+        <div className="max-h-[calc(var(--radix-context-menu-content-available-height)-14px)] overflow-y-auto scrollbar-sleek">
           <ContextMenuRadioGroup
             value={current}
             onValueChange={(folderId) =>
