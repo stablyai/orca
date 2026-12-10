@@ -184,11 +184,15 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
       if (!previous || previous.width !== frame.width || previous.height !== frame.height) {
         state.viewportMeasuredRef.current = false
         if (visibleTerminalHandlesRef.current.includes(handle)) {
-          if (!terminalUnsubsRef.current.has(handle)) {
-            subscribeToTerminal(handle)
-          }
+          const alreadySubscribed = terminalUnsubsRef.current.has(handle)
           notifyTerminalFrameHeight(Math.round(frame.height))
           if (previous && previous.width !== frame.width) {
+            notifyTerminalFrameWidth()
+          }
+          if (!alreadySubscribed) {
+            subscribeToTerminal(handle)
+          } else if (!previous) {
+            // Handle was already subscribed before its first layout; refit in-place now that we have its frame.
             notifyTerminalFrameWidth()
           }
         }
@@ -244,7 +248,12 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
       if (!visibleTerminalHandlesRef.current.includes(handle)) {
         return
       }
+      const alreadyActive = activeHandleRef.current === handle
       handleTerminalInteraction(handle)
+      if (alreadyActive) {
+        focusTerminalTap(handle)
+        return
+      }
       focusFrameRef.current = requestAnimationFrame(() => {
         focusFrameRef.current = null
         if (activeHandleRef.current === handle) {

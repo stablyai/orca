@@ -8,14 +8,28 @@ type ExplorerOp = {
   redo: () => Promise<void>
 }
 
-const past: ExplorerOp[] = []
-const future: ExplorerOp[] = []
+type RecordedOp = ExplorerOp & { sequence: number }
+
+const past: RecordedOp[] = []
+const future: RecordedOp[] = []
+let committedOpCount = 0
 
 export function commitFileExplorerOp(op: ExplorerOp): void {
-  past.push(op)
+  committedOpCount += 1
+  past.push({ ...op, sequence: committedOpCount })
   if (past.length > MAX_STEPS) {
     past.shift()
   }
+  future.length = 0
+}
+
+export function getFileExplorerHistoryMark(): number {
+  return committedOpCount
+}
+
+// Undo must not step past an irreversible change into ops committed at or before its action's mark.
+export function dropFileExplorerHistoryThrough(mark: number): void {
+  past.splice(0, past.length, ...past.filter((op) => op.sequence > mark))
   future.length = 0
 }
 

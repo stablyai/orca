@@ -3,6 +3,7 @@
 import { setImmediate } from 'node:timers/promises'
 import { compareAgentJournalItems } from '../../shared/agent-session/journal/agent-session-journal-position'
 import {
+  agyRecordedSlashCommandPrompt,
   digestAntigravityText,
   normalizeAntigravityText
 } from './antigravity-transcript-prompt-digests'
@@ -280,12 +281,17 @@ export async function buildAntigravityJournalTurns(input: {
       .map((entry) => {
         const joinedAssist = normalizeAntigravityText(entry.assistantTexts.join('\n'))
         const normalizedUser = normalizeAntigravityText(entry.userText)
+        const agyPrompt = agyRecordedSlashCommandPrompt(normalizedUser)
         const hasAssistText = joinedAssist.length > 0
         const importedOnly = entry.importedOnly && entry.turnItemIds.size === 0
         return {
           userItemId: entry.userItemId,
           userTextDigest: entry.userItemId !== null ? digestAntigravityText(normalizedUser) : null,
           userTextLength: normalizedUser.length,
+          agyRecordedPrompt:
+            agyPrompt === null
+              ? null
+              : { digest: digestAntigravityText(agyPrompt), length: agyPrompt.length },
           userTextEmpty: normalizedUser.length === 0,
           hasNonText: entry.hasNonText,
           importedOnly,
