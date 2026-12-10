@@ -24,6 +24,7 @@ import { buildBotChatBase, orderedBaseChats, readBotChatInputs } from './bot-cha
 import { workerRecordDispatchIds } from './bot-chat-dispatches'
 import { createBotChatTreeIndex, type BotChatTreeIndex } from './bot-chat-tree-index'
 import { overlayBotChats } from './bot-chat-tree-overlay'
+import { partitionWorkerChats } from './bot-chat-tree-worker-chats'
 import type { BotChatTreeWorkerCache } from './bot-chat-tree-worker-cache'
 import { createSharedBotBuilds } from './shared-bot-builds'
 import {
@@ -188,7 +189,16 @@ export async function readBotChatTreeParts(
   const placed = everyPlaced.filter(
     ({ dispatch }) => !(dispatch.workerSessionId && host.chatDeleted?.(dispatch.workerSessionId))
   )
-  const { shown: shownChats, hidden: workerChats } = partitionWorkerChats(chats, placed, rootOf)
+  const kept = new Set([
+    ...chats.filter((chat) => chat.tab).map((chat) => chat.chatId),
+    ...[...build.chats.values()].filter((chat) => chat.named).map((chat) => chat.chatId)
+  ])
+  const { shown: shownChats, hidden: workerChats } = partitionWorkerChats(
+    chats,
+    placed,
+    rootOf,
+    kept
+  )
   const page =
     params.chatId !== undefined
       ? {
@@ -258,32 +268,6 @@ export async function readBotChatTreeParts(
       }
     : built
   return { tree, placed, workerChats, rootOf }
-}
-
-/** A worker started in the bot's home runs in a chat there too; it lists once, as the worker row under
- *  the chat that started it, unless workers of its own sit under it. The omitted chats are kept for search. */
-function partitionWorkerChats<T extends { chatId: string }>(
-  chats: readonly T[],
-  placed: ReturnType<typeof placeBotChatDispatches>,
-  rootOf: (sessionId: string) => string
-): { shown: T[]; hidden: T[] } {
-  const workerChats = new Set(
-    placed.flatMap(({ dispatch, chatId }) => {
-      const own = dispatch.workerSessionId ? rootOf(dispatch.workerSessionId) : null
-      return own && own !== chatId ? [own] : []
-    })
-  )
-  const starters = new Set(placed.map(({ chatId }) => chatId))
-  const shown: T[] = []
-  const hidden: T[] = []
-  for (const chat of chats) {
-    if (!workerChats.has(chat.chatId) || starters.has(chat.chatId)) {
-      shown.push(chat)
-    } else {
-      hidden.push(chat)
-    }
-  }
-  return { shown, hidden }
 }
 
 const sharedTreeBuilds = createSharedBotBuilds<BotChatTreeParts>()

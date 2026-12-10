@@ -113,6 +113,8 @@ export type BotChatBaseChat = Pick<
   paneKey: string
   /** A side chat nobody has written in yet; it lists only while its tab is open. */
   empty: boolean
+  /** The owner gave it a name of its own. */
+  named: boolean
 }
 
 export type BotChatBaseContext = { db: OrchestrationDb; backgroundRuns: BotBackgroundRuns }
@@ -208,7 +210,8 @@ function botChatBaseChatOfRow(
     paneKey: chatPaneKey(live?.sessionId ?? row.id),
     ...(live && live.sessionId !== row.id ? { liveSessionId: live.sessionId } : {}),
     closed,
-    empty: !origin && !row.homeOf && record.sessionId === row.id && botChatRecordEmpty(record)
+    empty: !origin && !row.homeOf && record.sessionId === row.id && botChatRecordEmpty(record),
+    named: record.conversationNameSource === 'user'
   }
 }
 
