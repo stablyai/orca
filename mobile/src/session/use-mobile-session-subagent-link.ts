@@ -1,27 +1,34 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useMemo } from 'react'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { useRouteShown } from '../navigation/route-shown'
 import { useSessionRouteRequest } from './use-session-route-request'
 import { SESSION_PANE_INTENT_PARAM, decodeSubagentRouteId } from './session-pane-intent'
+import type { SubagentTranscriptRequest } from './native-chat/subagent-transcript-request'
 
-/** The subagent a worktree-list tap asked this session to open, once per pane intent. */
-export function useMobileSessionSubagentLink(): {
-  pendingSubagentId: string | null
-  subagentOpened: (agentId: string) => void
-} {
+/** A worktree-list tap's sheet request, whether this screen is shown, and its unavailable toast. */
+export type MobileSessionSubagentLink = {
+  request: SubagentTranscriptRequest | null
+  shown: boolean
+  showUnavailable: () => void
+}
+
+/** One request per worktree-list tap, named by the pane intent that delivered it. */
+export function useMobileSessionSubagentLink(
+  showToast: (message: string) => void
+): MobileSessionSubagentLink {
   const arrival = useSessionRouteRequest('subagent', SESSION_PANE_INTENT_PARAM, 'paneKey')
-  const value = decodeSubagentRouteId(arrival?.value ?? '')
-  const [pending, setPending] = useState(value)
-  const seen = useRef(arrival)
-  useEffect(() => {
-    if (arrival === seen.current) {
-      return
-    }
-    seen.current = arrival
-    setPending(value)
-  }, [arrival, value])
-  return {
-    pendingSubagentId: pending,
-    subagentOpened: (agentId: string) => {
-      setPending((current) => (current === agentId ? null : current))
-    }
-  }
+  const shown = useRouteShown()
+  const t = useMobileTranslation()
+  const request = useMemo((): SubagentTranscriptRequest | null => {
+    const childId = decodeSubagentRouteId(arrival?.value ?? '')
+    return childId !== null && arrival?.intent
+      ? { intentId: arrival.intent, childId, paneKey: arrival.pane }
+      : null
+  }, [arrival])
+  const showUnavailable = useCallback(
+    () =>
+      showToast(t('chat.subagentGroup.transcriptUnavailable', 'Subagent transcript unavailable')),
+    [showToast, t]
+  )
+  return useMemo(() => ({ request, shown, showUnavailable }), [request, shown, showUnavailable])
 }

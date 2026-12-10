@@ -63,7 +63,7 @@ export function useMobileSessionController(): MobileSessionGroups {
   const sendLiveTerminalInput = (handle: string, bytes: string) =>
     feedbackCapabilities.sendLiveTerminalInputRef.current(handle, bytes)
   const itemLink = useMobileSessionItemLink(feedbackCapabilities.showToast)
-  const subagentLink = useMobileSessionSubagentLink()
+  const subagentLink = useMobileSessionSubagentLink(feedbackCapabilities.showToast)
   const nativeChatDictation = Object.assign(
     feedbackCapabilities,
     useMobileSessionNativeChatDictation(

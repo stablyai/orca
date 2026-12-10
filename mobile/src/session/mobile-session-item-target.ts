@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { CONNECTOR_PROMPT_LIMITS } from '../../../src/shared/connector-prompt-contract'
+import type { MobileSessionSubagentLink } from './use-mobile-session-subagent-link'
 
 const Target = z.object({
   sessionId: z.string().min(1).max(CONNECTOR_PROMPT_LIMITS.maxOpaqueIdLength),
@@ -19,8 +20,8 @@ export type MobileSessionItemLink = {
   navigation: MobileSessionItemNavigation | null
   /** An access request the route asks to review, until `reviewed`. */
   access: { requestId: string; reviewed: () => void } | null
-  /** A worktree-list tap asked for this subagent's sheet; held until its rows load. */
-  subagent?: { pendingSubagentId: string | null; subagentOpened: (agentId: string) => void }
+  /** The worktree-list tap's subagent sheet request. */
+  subagent?: MobileSessionSubagentLink
 }
 
 export function parseMobileSessionItemTarget(
