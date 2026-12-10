@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import {
   claudeStateFileAsync,
   isSameClaudeLogin,
@@ -16,9 +17,8 @@ export type CopiedSystemDefaultMismatch = {
 }
 
 const UNAVAILABLE_HOME_RETRY_MS = 60_000
-const CHECKED_HOME_TTL_MS = 15 * 60_000
 
-type HomeCheckRecord = { status: 'checked' | 'unavailable'; retryAt: number }
+type HomeCheckRecord = { status: 'checked' } | { status: 'unavailable'; retryAt: number }
 
 type HomeScanOutcome =
   | { kind: 'match'; email: string }
@@ -26,8 +26,9 @@ type HomeScanOutcome =
   | { kind: 'unavailable' }
 
 type ScanCache = {
+  router: ClaudeProfileRouter
   key: string
-  match: CopiedSystemDefaultMismatch | null
+  match: { email: string; home: string } | null
   homes: Map<string, HomeCheckRecord>
   pendingHomes: Map<string, Promise<HomeScanOutcome>>
 }
@@ -39,7 +40,7 @@ function awaitUnlessAborted<T>(
   signal: AbortSignal | undefined
 ): Promise<T | null> {
   if (!signal) {
-    return promise
+    return promise.catch(() => null)
   }
   if (signal.aborted) {
     return Promise.resolve(null)
@@ -72,6 +73,7 @@ async function scanManagedHome(
     return { kind: 'unavailable' }
   }
   if (isSameClaudeLogin(managedLogin, systemLogin)) {
+    // Signing into another account in this home mints fresh OAuth tokens; safe to cache for this tokenHash.
     return { kind: 'checked' }
   }
   const managedCredentials = await readClaudeOAuthCredentials({
@@ -107,15 +109,22 @@ export async function findCopiedSystemDefaultMismatch(
     return null
   }
   const router = getClaudeProfileRouter()
-  if (!router?.copiedLoginIntoSystemDefault()) {
+  if (!router) {
     return null
   }
-  const systemLogin = router.systemDefaultLogin(5_000)
-  if (!systemLogin) {
+  const copiedIntoSystemDefault = await awaitUnlessAborted(
+    router.copiedLoginIntoSystemDefaultAsync(),
+    signal
+  )
+  if (!copiedIntoSystemDefault || signal?.aborted) {
     return null
   }
-  const homes = await router.accountHomesAsync()
-  if (signal?.aborted || homes.length === 0) {
+  const systemLogin = await awaitUnlessAborted(router.systemDefaultLoginAsync(), signal)
+  if (!systemLogin || signal?.aborted) {
+    return null
+  }
+  const homes = await awaitUnlessAborted(router.accountHomesAsync(), signal)
+  if (!homes || signal?.aborted || homes.length === 0) {
     return null
   }
   const tokenHash = createHash('sha256')
@@ -123,29 +132,39 @@ export async function findCopiedSystemDefaultMismatch(
     .update('\0')
     .update(systemCredentials.refreshTokenHash ?? '')
     .digest('hex')
-  const sortedHomes = [...homes].sort()
   const key = JSON.stringify([
     tokenHash,
     systemLogin.email.toLowerCase(),
-    systemLogin.organizationUuid ?? '',
-    sortedHomes
+    systemLogin.organizationUuid ?? ''
   ])
-  if (scanCache?.key !== key) {
-    scanCache = { key, match: null, homes: new Map(), pendingHomes: new Map() }
+  if (scanCache?.router !== router || scanCache.key !== key) {
+    scanCache = { router, key, match: null, homes: new Map(), pendingHomes: new Map() }
   }
   const cache = scanCache
-  if (cache.match) {
-    return cache.match
+  const homeSet = new Set(homes)
+  for (const cachedHome of cache.homes.keys()) {
+    if (!homeSet.has(cachedHome)) {
+      cache.homes.delete(cachedHome)
+    }
   }
-  for (const home of sortedHomes) {
+  const currentMatch = (): CopiedSystemDefaultMismatch | null =>
+    cache.match ? { email: cache.match.email } : null
+  if (cache.match) {
+    if (homeSet.has(cache.match.home)) {
+      return { email: cache.match.email }
+    }
+    cache.match = null
+  }
+  for (const home of homes) {
     if (signal?.aborted) {
       return null
     }
-    if (cache.match) {
-      return cache.match
+    const matched = currentMatch()
+    if (matched) {
+      return matched
     }
     const existing = cache.homes.get(home)
-    if (existing && existing.retryAt > Date.now()) {
+    if (existing && (existing.status === 'checked' || existing.retryAt > Date.now())) {
       continue
     }
     let pending = cache.pendingHomes.get(home)
@@ -154,17 +173,14 @@ export async function findCopiedSystemDefaultMismatch(
         (outcome) => {
           cache.pendingHomes.delete(home)
           if (outcome.kind === 'match') {
-            cache.match = { email: outcome.email }
+            cache.match = { email: outcome.email, home }
           } else if (outcome.kind === 'unavailable') {
             cache.homes.set(home, {
               status: 'unavailable',
               retryAt: Date.now() + UNAVAILABLE_HOME_RETRY_MS
             })
           } else {
-            cache.homes.set(home, {
-              status: 'checked',
-              retryAt: Date.now() + CHECKED_HOME_TTL_MS
-            })
+            cache.homes.set(home, { status: 'checked' })
           }
           return outcome
         },
@@ -187,5 +203,5 @@ export async function findCopiedSystemDefaultMismatch(
       return { email: outcome.email }
     }
   }
-  return cache.match
+  return currentMatch()
 }

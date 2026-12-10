@@ -1,0 +1,56 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { TelegramBotApiClient } from './telegram-bot-api'
+import { TELEGRAM_MAX_CAPTION_CHARS } from './telegram-format'
+import {
+  prepareInboundTelegramText,
+  sendReplyDocument,
+  TELEGRAM_OVERSIZED_FILE_NOTICE
+} from './telegram-media'
+
+function fakeClient() {
+  const sendMessage = vi.fn(async () => ({ message_id: 1 }))
+  const sendDocument = vi.fn(async (_params: { caption?: string }) => ({ message_id: 2 }))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the two send methods are exercised
+  const client = { sendMessage, sendDocument } as unknown as TelegramBotApiClient
+  return { client, sendMessage, sendDocument }
+}
+
+describe('telegram media', () => {
+  it('posts the skip notice for a message once, however often its update is retried', async () => {
+    const { client, sendMessage } = fakeClient()
+    const message = {
+      message_id: 10,
+      date: 1_700_000_000,
+      chat: { id: 5001, type: 'private' as const },
+      caption: 'see attached',
+      document: { file_id: 'big', file_unique_id: 'u', file_size: 25 * 1024 * 1024 }
+    }
+    const claimed = new Set<string>()
+    const claimNotices = async () => !claimed.has('n') && Boolean(claimed.add('n'))
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const text = await prepareInboundTelegramText(
+        client,
+        message,
+        { chatId: 5001, kind: 'dm' },
+        ['see attached'],
+        claimNotices
+      )
+      expect(text).toBe('see attached')
+    }
+    expect(sendMessage).toHaveBeenCalledTimes(1)
+    expect(sendMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ text: TELEGRAM_OVERSIZED_FILE_NOTICE })
+    )
+  })
+
+  it('keeps the whole footer and no cut entity in a reply.md caption', async () => {
+    const { client, sendDocument } = fakeClient()
+    const footer = '\n\n<i>Scout</i>'
+    const markdown = `${'&'.repeat(105)}${'a'.repeat(13_000)}`
+    await sendReplyDocument({ client, target: { chatId: -100500 }, markdown }, footer, undefined, 7)
+    const caption = sendDocument.mock.calls[0]![0].caption ?? ''
+    expect(caption.length).toBeLessThanOrEqual(TELEGRAM_MAX_CAPTION_CHARS)
+    expect(caption.endsWith(footer)).toBe(true)
+    expect(caption.slice(0, -footer.length)).toMatch(/^(?:&amp;)+a*…$/)
+  })
+})
