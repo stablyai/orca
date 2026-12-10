@@ -10,6 +10,7 @@ import {
 import { shouldIncludeQuickOpenPath } from '../../../../../../shared/quick-open/quick-open-filter'
 import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
+import { getRepositoryGitWorktreeSearchMetadata } from '../worktrees/repository-git-worktree-search-entries'
 import { SettingsGroup, SettingsGroupSubsection } from '../../section-layout/SettingsGroup'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
@@ -142,6 +143,8 @@ export function ProjectEnvFileCopySection({
   }
 
   const checked = project.config?.copyEnvFiles === true
+  // Same descriptor as the pane's outer search gate, so translated queries match both.
+  const [searchEntry] = getRepositoryGitWorktreeSearchMetadata(repo, t).envFiles
   const title = t('settings.project.envFiles.title', 'Copy .env files')
   const description = t(
     'settings.project.envFiles.descriptionShort',
@@ -170,18 +173,9 @@ export function ProjectEnvFileCopySection({
 
   return (
     <SearchableSetting
-      title={title}
-      description={description}
-      keywords={[
-        project.displayName,
-        'env',
-        'dotenv',
-        'copy',
-        'worktree',
-        'environment',
-        '.env',
-        'env files'
-      ]}
+      title={searchEntry.title}
+      description={searchEntry.description}
+      keywords={[...(searchEntry.keywords ?? []), '.env', 'env files']}
       forceVisible={forceVisible}
     >
       <SettingsGroup

@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -54,20 +55,23 @@ describe('copyWorktreeEnvFiles', () => {
     expect(existsSync(join(worktree, '.env.d'))).toBe(false)
   })
 
-  it('never follows symlinked env files or folders', async () => {
-    writeFileSync(join(primary, 'target.txt'), 'TARGET=1\n')
-    symlinkSync(join(primary, 'target.txt'), join(primary, '.env-link'))
-    mkdirSync(join(primary, 'realdir'))
-    writeFileSync(join(primary, 'realdir/.env'), 'REAL=1\n')
-    symlinkSync(join(primary, 'realdir'), join(primary, 'linkdir'))
+  it.skipIf(process.platform === 'win32')(
+    'never follows symlinked env files or folders',
+    async () => {
+      writeFileSync(join(primary, 'target.txt'), 'TARGET=1\n')
+      symlinkSync(join(primary, 'target.txt'), join(primary, '.env-link'))
+      mkdirSync(join(primary, 'realdir'))
+      writeFileSync(join(primary, 'realdir/.env'), 'REAL=1\n')
+      symlinkSync(join(primary, 'realdir'), join(primary, 'linkdir'))
 
-    const warning = await copyWorktreeEnvFiles(primary, worktree)
+      const warning = await copyWorktreeEnvFiles(primary, worktree)
 
-    expect(warning).toBeUndefined()
-    expect(existsSync(join(worktree, '.env-link'))).toBe(false)
-    expect(existsSync(join(worktree, 'linkdir'))).toBe(false)
-    expect(readFileSync(join(worktree, 'realdir/.env'), 'utf8')).toBe('REAL=1\n')
-  })
+      expect(warning).toBeUndefined()
+      expect(existsSync(join(worktree, '.env-link'))).toBe(false)
+      expect(existsSync(join(worktree, 'linkdir'))).toBe(false)
+      expect(readFileSync(join(worktree, 'realdir/.env'), 'utf8')).toBe('REAL=1\n')
+    }
+  )
 
   it('keeps a nested file the worktree already carries and stays silent', async () => {
     mkdirSync(join(primary, 'apps/web'), { recursive: true })
@@ -92,6 +96,41 @@ describe('copyWorktreeEnvFiles', () => {
     expect(warning).toContain('apps/web/.env.local')
     expect(readFileSync(join(worktree, '.env'), 'utf8')).toBe('SECRET=1\n')
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'refuses to write through a symlinked folder in the worktree',
+    async () => {
+      mkdirSync(join(primary, 'apps'), { recursive: true })
+      writeFileSync(join(primary, 'apps/.env'), 'SECRET=1\n')
+      const outside = join(root, 'outside')
+      mkdirSync(outside)
+      symlinkSync(outside, join(worktree, 'apps'))
+
+      const warning = await copyWorktreeEnvFiles(primary, worktree)
+
+      expect(warning).toContain('apps/.env')
+      expect(existsSync(join(outside, '.env'))).toBe(false)
+    }
+  )
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'warns when a folder cannot be searched and still copies the rest',
+    async () => {
+      writeFileSync(join(primary, '.env'), 'SECRET=1\n')
+      mkdirSync(join(primary, 'locked'))
+      writeFileSync(join(primary, 'locked/.env'), 'LOCKED=1\n')
+      chmodSync(join(primary, 'locked'), 0o000)
+
+      try {
+        const warning = await copyWorktreeEnvFiles(primary, worktree)
+
+        expect(warning).toContain('"locked"')
+        expect(readFileSync(join(worktree, '.env'), 'utf8')).toBe('SECRET=1\n')
+      } finally {
+        chmodSync(join(primary, 'locked'), 0o755)
+      }
+    }
+  )
 
   it('does not copy from a worktree nested inside the primary back into itself', async () => {
     writeFileSync(join(primary, '.env'), 'SECRET=1\n')
