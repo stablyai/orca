@@ -21,6 +21,7 @@ import {
   NativeChatSaveFallbackContext,
   useNativeChatReplyReveals
 } from '../../markdown/native-chat-reply-reveals'
+import { documentHeldDrawnCount } from '../../session/structured/read/document-viewer-visibility'
 import { NativeChatImageGallery } from '../../media/images/gallery/NativeChatImageGallery'
 import type { NativeChatNavigationRequest } from '../navigation/use-native-chat-transcript-navigation'
 import { NativeChatFindLayoutAnchor } from '../find/NativeChatFindLayoutAnchor'
@@ -52,7 +53,12 @@ export function NativeChatTranscriptItems({
   // A streamed text revision draws the same rows, so its keys are its base's.
   const keySlots = stageBesideStreamedText(slots)
   const rowKeys = useMemo(() => keySlots.map(nativeChatSlotKey), [keySlots])
-  const replyReveals = useNativeChatReplyReveals(transcriptKey, rowKeys, loadedMessageIds)
+  const replyReveals = useNativeChatReplyReveals(
+    transcriptKey,
+    rowKeys,
+    loadedMessageIds,
+    documentHeldDrawnCount(context.heldTextSession)
+  )
   const placed = useNativeChatTimedRows(slots, timedRows)
   const rowContext = useMemo(
     () => (placed ? { ...context, timedRows: placed.afterMessage } : context),

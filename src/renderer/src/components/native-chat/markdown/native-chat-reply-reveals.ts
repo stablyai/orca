@@ -22,13 +22,15 @@ export const NativeChatReplyRevealsContext = createContext<NativeChatReplyReveal
 export function useNativeChatReplyReveals(
   transcriptKey: string,
   rowKeys: readonly string[],
-  loadedMessageIds: ReadonlySet<string>
+  loadedMessageIds: ReadonlySet<string>,
+  heldDrawnCount = 0
 ): NativeChatReplyReveals {
   const [held] = useState(() => createScopedNativeChatReplyRevealTracker(transcriptKey))
   return trackNativeChatReplyRows(
     nativeChatReplyRevealTrackerFor(held, transcriptKey),
     rowKeys,
-    loadedMessageIds
+    loadedMessageIds,
+    heldDrawnCount
   )
 }
 
