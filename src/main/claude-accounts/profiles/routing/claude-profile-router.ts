@@ -200,11 +200,7 @@ export class ClaudeProfileRouter {
     this.writePointer()
     const profile = this.routedProfile(pinned)
     if (profile) {
-      await prepareClaudeProfileForLaunch(
-        profile,
-        (value) => this.setUp(value),
-        this.args.refreshWaitMs
-      )
+      await prepareClaudeProfileForLaunch(profile, (p) => this.setUp(p), this.args.refreshWaitMs)
     }
     return this.preparation(pinned)
   }
@@ -248,6 +244,11 @@ export class ClaudeProfileRouter {
 
   userConfigDir(): string | undefined {
     return readUserClaudeConfigDir(this.env)
+  }
+
+  /** Trimmed but unresolved: Claude Code keys its Keychain login on the literal spelling. */
+  userConfigDirAsSet(): string | undefined {
+    return readUserClaudeConfigDirAsSet(this.env)?.trim()
   }
 
   private describe(accountId: string): ClaudeProfileDescriptor {

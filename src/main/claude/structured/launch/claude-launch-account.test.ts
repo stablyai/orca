@@ -81,7 +81,7 @@ describe('Claude launch pinned to an account System default holds', () => {
         provenance: 'system',
         pinnedAccountId: 'pinned'
       }),
-      userConfigDir: () => undefined,
+      userConfigDirAsSet: () => undefined,
       systemDefaultHome: () => '/home/user/.claude'
     }
     const env: Record<string, string> = { CLAUDE_CONFIG_DIR: '/home/user/other-account' }

@@ -25,7 +25,7 @@ export async function followsDesktopClaudeSelection(
  *  selection; the receipt records what it used. */
 export async function prepareClaudeLaunchAccount(
   router:
-    | Pick<ClaudeProfileRouter, 'prepareLaunch' | 'userConfigDir' | 'systemDefaultHome'>
+    | Pick<ClaudeProfileRouter, 'prepareLaunch' | 'userConfigDirAsSet' | 'systemDefaultHome'>
     | undefined,
   env: Record<string, string>,
   recordHome: string,
@@ -39,7 +39,7 @@ export async function prepareClaudeLaunchAccount(
   const preparation = await router.prepareLaunch(pinTarget)
   if (preparation.provenance === 'system' && preparation.pinnedAccountId) {
     // System default holds the pinned login, so a configured launch directory must not override it.
-    const userConfigDir = router.userConfigDir()
+    const userConfigDir = router.userConfigDirAsSet()
     if (userConfigDir) {
       env.CLAUDE_CONFIG_DIR = userConfigDir
     } else {
