@@ -210,6 +210,13 @@ function readBmpDimensions(bytes: Uint8Array): RasterImageDimensions | null {
   return matchesAscii(bytes, 0, 'BM') ? readDibDimensions(bytes, 14) : null
 }
 
+// A DIB embedded in an .ico counts both its XOR bitmap and its AND mask in the header height.
+function halveIcoDibHeight(dimensions: RasterImageDimensions | null): RasterImageDimensions | null {
+  return dimensions
+    ? { width: dimensions.width, height: Math.max(1, Math.floor(dimensions.height / 2)) }
+    : null
+}
+
 function readIcoDimensions(bytes: Uint8Array): RasterImageDimensions | null {
   if (!hasBytes(bytes, 0, 6) || readUint16Le(bytes, 0) !== 0 || readUint16Le(bytes, 2) !== 1) {
     return null
@@ -229,7 +236,7 @@ function readIcoDimensions(bytes: Uint8Array): RasterImageDimensions | null {
       return null
     }
     const payload = bytes.subarray(imageOffset, imageOffset + encodedSize)
-    const embedded = readPngDimensions(payload) ?? readDibDimensions(payload, 0)
+    const embedded = readPngDimensions(payload) ?? halveIcoDibHeight(readDibDimensions(payload, 0))
     const width = embedded?.width ?? (bytes[entryOffset] === 0 ? 256 : bytes[entryOffset]!)
     const height =
       embedded?.height ?? (bytes[entryOffset + 1] === 0 ? 256 : bytes[entryOffset + 1]!)

@@ -79,6 +79,30 @@ describe('readRasterImageDimensions', () => {
     })
   })
 
+  it('halves a DIB-encoded ICO image height, which counts the AND mask too', () => {
+    const dib = Buffer.alloc(40)
+    dib.writeUInt32LE(40, 0)
+    dib.writeInt32LE(32, 4)
+    dib.writeInt32LE(64, 8)
+    expect(readRasterImageDimensions(icoWithPayload(dib, 32, 32))).toEqual({
+      width: 32,
+      height: 32
+    })
+
+    const core = Buffer.alloc(16)
+    core.writeUInt32LE(12, 0)
+    core.writeUInt16LE(16, 4)
+    core.writeUInt16LE(32, 6)
+    expect(readRasterImageDimensions(icoWithPayload(core, 16, 16))).toEqual({
+      width: 16,
+      height: 16
+    })
+  })
+
+  it('keeps a standalone BMP height as written, where no AND mask is counted', () => {
+    expect(readRasterImageDimensions(bmpHeader(32, 64))).toEqual({ width: 32, height: 64 })
+  })
+
   it('reads a Uint8Array view without depending on its backing-buffer offset', () => {
     const wrapped = Buffer.concat([Buffer.from('prefix'), pngHeader(320, 240), Buffer.from('tail')])
     const view = wrapped.subarray(6, 30)
