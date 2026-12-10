@@ -1,5 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { publishBots } from '@/lib/bot-catalog-snapshot'
+import { makeTestBot } from '../../../../../shared/bots/bot.test-fixture'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
@@ -38,6 +40,7 @@ function openFolder() {
 
 describe('openFolderWorkspace', () => {
   beforeEach(seedVisitedWorktrees)
+  afterEach(() => publishBots([]))
 
   it('records the folder in back/forward history so Back returns to the previous workspace', () => {
     expect(openFolder()).toEqual({ requestId: 'request-1', ok: true })
@@ -78,5 +81,15 @@ describe('openFolderWorkspace', () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+
+  it("opens a bot's empty Home as the bot's page, without seeding a terminal", () => {
+    publishBots([makeTestBot({ folderWorkspaceId: FOLDER })])
+
+    expect(openFolder()).toEqual({ requestId: 'request-1', ok: true })
+
+    const opened = useAppStore.getState()
+    expect(opened.activeWorktreeId).toBe(folderWorkspaceKey(FOLDER))
+    expect(opened.unifiedTabsByWorktree[folderWorkspaceKey(FOLDER)] ?? []).toHaveLength(0)
   })
 })
