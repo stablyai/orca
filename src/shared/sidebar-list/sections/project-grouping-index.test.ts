@@ -9,6 +9,8 @@ import {
   getProjectGroupingForRepo,
   type ProjectSectionSetup
 } from './project-grouping-index'
+import { buildProjectSections } from './project-section-grouping'
+import { getWorktreePathBasenameFromId } from '../../worktree/id'
 
 const PROJECT = 'github:acme/orca'
 const FOLDER_PROJECT = 'repo:notes'
@@ -135,6 +137,27 @@ describe('project grouping resolver', () => {
       devbox: `project:${PROJECT}`,
       notes: `project:${FOLDER_PROJECT}`
     })
+  })
+
+  it('names an orphaned repo section from the worktree path, not Unknown', () => {
+    const orphanId = '11111111-2222-3333-4444-555555555555'
+    const sections = buildProjectSections({
+      items: [
+        { id: `${orphanId}::/Users/me/Code/orphan-checkout`, repoId: orphanId, lastActivityAt: 1 }
+      ],
+      repoIdOf: (item) => item.repoId,
+      orphanLabelOf: (item) => getWorktreePathBasenameFromId(item.id) ?? 'Unknown',
+      repoMap: new Map(),
+      projectIndex: null,
+      placeholderRepoIds: [],
+      repoOrder: undefined,
+      projectOrderBy: 'manual'
+    })
+    expect(sections).toHaveLength(1)
+    expect(sections[0][0]).toBe(`repo:${orphanId}`)
+    expect(sections[0][1].repo).toBeUndefined()
+    expect(sections[0][1].label).toBe('orphan-checkout')
+    expect(sections[0][1].repoIds).toEqual(new Set([orphanId]))
   })
 
   it('keys checkouts by host and path, keeping Windows and WSL apart', () => {

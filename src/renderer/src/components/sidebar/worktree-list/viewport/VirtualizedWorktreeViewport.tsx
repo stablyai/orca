@@ -2,6 +2,7 @@ import { useRuntimeProjectViewport } from '@/hooks/ipc-events/workspace-catalog/
 import React, { useImperativeHandle, useLayoutEffect, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { createProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import { useProjectHeaderHostContexts } from './use-project-header-host-contexts'
 import { useTranslate } from '@/i18n/use-translate'
@@ -64,6 +65,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
   nativeDragRef: React.RefObject<ReturnType<typeof useWorktreeNativeDrag> | null>
 }) {
   const t = useTranslate()
+  const removeOrphanProject = useAppStoreKey('removeOrphanProject')
   useUiLanguageRevision()
   const {
     rows,
@@ -301,6 +303,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     settings,
     ownershipIndex,
     projectActions,
+    onRemoveOrphanProject: removeOrphanProject,
     newCardStyle,
     newCardStyleV2,
     projectGroups,

@@ -18,6 +18,7 @@ import type { WorktreeListVirtualizer } from './use-virtualizer'
 import type { VirtualizedWorktreeViewportProps } from './viewport-props'
 import type { WorktreeVirtualRowContext } from '../rows/virtual-row-dispatch'
 import type { RepoHeaderProjectActions } from '../rows/repo-header-project-actions'
+import type { SectionHeaderRowContext } from '../rows/section-header-row-context'
 
 import type { ProjectHeaderHostContext } from '../rows/project-header-host-context'
 
@@ -35,6 +36,7 @@ type BuildArgs = {
   settings: AppState['settings']
   ownershipIndex: WindowOwnershipLookup
   projectActions: RepoHeaderProjectActions
+  onRemoveOrphanProject?: SectionHeaderRowContext['onRemoveOrphanProject']
   newCardStyle: boolean
   newCardStyleV2: boolean
   session: WorktreeDragSession
@@ -97,6 +99,7 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
       getCachedFolderWorkspacePathStatus: args.getCachedFolderWorkspacePathStatus,
       toggleGroupWithScrollAnchor: args.toggleGroupWithScrollAnchor,
       toggleAllProjects: props.onToggleAllProjects,
+      onRemoveOrphanProject: args.onRemoveOrphanProject,
       projectActions: args.projectActions,
       onRenameProjectGroup: props.handleRenameProjectGroup,
       onDeleteProjectGroup: props.handleDeleteProjectGroup,

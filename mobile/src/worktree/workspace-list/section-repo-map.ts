@@ -1,6 +1,16 @@
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { SectionRepo, Worktree } from './workspace-list-types'
 
+function pathBasename(path: string | undefined): string | undefined {
+  const basename = path
+    ?.trim()
+    .replace(/[\\/]+$/g, '')
+    .split(/[\\/]/)
+    .findLast(Boolean)
+    ?.trim()
+  return basename || undefined
+}
+
 export function buildSectionRepoMap(
   catalogRepos: readonly SectionRepo[],
   worktrees: readonly Worktree[],
@@ -11,7 +21,7 @@ export function buildSectionRepoMap(
     if (!repoMap.has(w.repoId)) {
       repoMap.set(w.repoId, {
         id: w.repoId,
-        displayName: w.repo || t('common.unknown', 'Unknown'),
+        displayName: w.repo || pathBasename(w.path) || t('common.unknown', 'Unknown'),
         // Why: labels key on host + path, so a shared '' would let one stand-in rename another.
         path: w.repoId,
         executionHostId: w.hostId

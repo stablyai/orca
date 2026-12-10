@@ -44,7 +44,11 @@ import {
   ProjectGroupCreateWorkspaceButton,
   ProjectGroupHeaderMenu
 } from './project-group-header-actions'
-import { RepoHeaderMenuScope, RepoHeaderRepoButtons } from './repo-header-project-actions'
+import {
+  OrphanRepoHeaderAction,
+  RepoHeaderMenuScope,
+  RepoHeaderRepoButtons
+} from './repo-header-project-actions'
 import { shouldIgnoreRepoHeaderToggle, toggleSectionHeaderCollapse } from './header-event-guards'
 import { SectionHeaderCollapseAffordance } from './SectionHeaderCollapseAffordance'
 import { getWorktreeOptionId } from './option-dom'
@@ -401,6 +405,7 @@ export function renderWorktreeSectionHeaderRow(
                     actions={ctx.projectActions}
                   />
                 ) : null}
+                <OrphanRepoHeaderAction ctx={ctx} row={row} label={label} />
               </ProjectHeaderActions>
             )}
           </div>
