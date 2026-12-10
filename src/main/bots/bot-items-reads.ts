@@ -31,7 +31,7 @@ export type BotItemListQuery = {
    *  accounts, or null for the owner's; absent: everyone's. */
   actsForAccounts?: readonly string[] | null
   /** Only items linking this: `item list --link`. */
-  link?: { kind: BotItemLinkKind; ref: string }
+  link?: { kind: BotItemLinkKind; refs: readonly string[] }
   /** Only these items; the counts stay the whole scope's. */
   uids?: readonly string[]
   /** Default: newest change first (`desc`); `asc` reads oldest first. */
@@ -159,7 +159,7 @@ export class BotItemsReads extends BotItemsTables {
   } {
     const chat = query.chatIds ? ' AND chat_id IN (SELECT value FROM json_each(?))' : ''
     const link = query.link
-      ? ' AND uid IN (SELECT item_uid FROM item_links WHERE kind = ? AND ref = ?)'
+      ? ' AND uid IN (SELECT item_uid FROM item_links WHERE kind = ? AND ref IN (SELECT value FROM json_each(?)))'
       : ''
     const person = peopleScope(query)
     const scope = `owner_bot_id = ?${chat}${person.sql}${link}`
@@ -167,7 +167,7 @@ export class BotItemsReads extends BotItemsTables {
       query.botId,
       ...(query.chatIds ? [JSON.stringify(query.chatIds)] : []),
       ...person.args,
-      ...(query.link ? [query.link.kind, query.link.ref] : [])
+      ...(query.link ? [query.link.kind, JSON.stringify(query.link.refs)] : [])
     ]
     const counts: Partial<Record<BotItemStatus, number>> = {}
     if (!query.skipCounts) {
