@@ -71,10 +71,10 @@ removed from the project menu; see [perforce-workspace-copies.md](./perforce-wor
 - `src/shared/perforce/` — everything that runs `p4`: runner, tagged-output parser, detection, status/diff,
   mutations, changelists, `PerforceBackend` (the full operation set) and `perforce-operations.ts` (the operation table
   every transport dispatches through).
-- `src/main/ipc/perforce.ts` + `src/preload/api/perforce-*.ts` — `perforce:run` IPC for this desktop's folders. An SSH
+- `src/main/ipc/perforce.ts` + `src/preload/api/source-control/perforce-api.ts` and `perforce-bridge.ts` — `perforce:run` IPC for this desktop's folders. An SSH
   folder (`connectionId`) that reaches IPC gets the refusing backend in `src/main/perforce/perforce-ssh-backend.ts`.
-- `src/main/runtime/runtime-perforce-commands.ts` + `src/main/runtime/rpc/methods/perforce.ts` — the same table as
-  `perforce.*` runtime RPC (`src/shared/rpc-contract/perforce-params.ts`), served by every Orca runtime.
+- `src/main/runtime/runtime-perforce-commands.ts` + `src/main/runtime/rpc/methods/source-control/perforce/perforce.ts` — the same table as
+  `perforce.*` runtime RPC (`src/shared/rpc-contract/source-control/perforce-params.ts`), served by every Orca runtime.
 - `src/renderer/src/runtime/runtime-perforce-client.ts` — routes a workspace the way Git routes it: IPC for this
   desktop, runtime RPC for a workspace an Orca server owns.
 - `src/renderer/src/components/right-sidebar/perforce/` — panel and detection hook.
