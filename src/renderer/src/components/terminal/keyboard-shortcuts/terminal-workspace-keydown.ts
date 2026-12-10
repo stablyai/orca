@@ -1,4 +1,9 @@
 import { reopenClosedWorkspaceTab } from '../tab-lifecycle/reopen-closed-workspace-tab'
+import {
+  acrossSplitsPaneDirection,
+  focusAdjacentTabGroup
+} from '@/lib/workspace/tabs/tab-cycle-across-groups'
+import { revealTabGroupSurface } from '@/components/terminal-pane/input/focus/reveal-tab-group-surface'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
 import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
@@ -262,6 +267,17 @@ export function handleTerminalWorkspaceKeyDown(
       scope: switchAllTypesDirection !== null ? 'all-types' : 'same-type',
       floatingPanelOwned: floatingWorkspaceFocused
     })
+  }
+  // Outside a terminal (it steps through its own split first), its pane chord steps between panes.
+  const paneDirection = acrossSplitsPaneDirection(event, context, (actionId) =>
+    keybindingMatchesAction(actionId, event, shortcutPlatform, keybindings, {
+      context: 'terminal',
+      terminalShortcutPolicy
+    })
+  )
+  if (paneDirection !== null && claimTabSwitch()) {
+    focusAdjacentTabGroup(paneDirection, revealTabGroupSurface)
+    return
   }
   const terminalTabDirection = matchShortcut('tab.nextTerminal')
     ? 1
