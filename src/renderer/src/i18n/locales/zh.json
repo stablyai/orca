@@ -23821,6 +23821,10 @@
         "sentNotesStillListed": "备注已发送，但仍在列表中。",
         "removeSentNotes": "移除"
       }
+    },
+    "paneResize": {
+      "resizeSplit": "调整分割大小",
+      "resizeSidebar": "调整侧边栏大小"
     }
   },
   "dashboardPopout": {

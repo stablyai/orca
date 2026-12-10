@@ -26040,6 +26040,10 @@
         "sentNotesStillListed": "Notas enviadas, mas ainda estão na lista.",
         "removeSentNotes": "Remover"
       }
+    },
+    "paneResize": {
+      "resizeSplit": "Redimensionar divisão",
+      "resizeSidebar": "Redimensionar barra lateral"
     }
   },
   "csv": {

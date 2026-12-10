@@ -2469,6 +2469,33 @@ html.native-shell .app-layout {
   opacity: 0;
 }
 
+/* Keyboard focus on a resize handle (role=separator) shows a 2px line on the seam, sidebar edges included. Muted
+   foreground, not --ring: it keeps 3:1 against the surface in both themes (about 5.5:1 light, 8.5:1 dark). */
+.panel-drag-handle:focus-visible,
+.tab-group-split-resize-handle:focus-visible {
+  outline: none;
+}
+
+.panel-drag-handle:is(.is-vertical, .is-horizontal, .is-edge-left):focus-visible
+  > .panel-drag-handle-band::before {
+  background-color: var(--muted-foreground);
+  opacity: 1;
+}
+
+/* A plain split handle already shows a line at rest; focus outlines the handle instead. */
+.tab-group-split-resize-handle:not(.is-gutter):focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: -1px;
+}
+
+/* Forced colors drop the themed line; keep a system focus outline. */
+@media (forced-colors: active) {
+  .panel-drag-handle:focus-visible,
+  .tab-group-split-resize-handle:focus-visible {
+    outline: 2px solid Highlight;
+  }
+}
+
 /* Crossing a thin seam or card gutter should not flash it; the highlight waits for a resting pointer, but a drag shows it at once. */
 .tab-group-split-resize-handle.is-gutter:hover > .panel-drag-handle-band,
 .tab-group-split-resize-handle.is-gutter:hover > .panel-drag-handle-band::before {

@@ -24485,6 +24485,10 @@
         "sentNotesStillListed": "備註已傳送，但仍在清單中。",
         "removeSentNotes": "移除"
       }
+    },
+    "paneResize": {
+      "resizeSplit": "調整分割大小",
+      "resizeSidebar": "調整側邊欄大小"
     }
   },
   "dashboardPopout": {

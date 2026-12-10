@@ -24861,6 +24861,10 @@
         "sentNotesStillListed": "Notizen gesendet, aber noch in der Liste.",
         "removeSentNotes": "Entfernen"
       }
+    },
+    "paneResize": {
+      "resizeSplit": "Größe der Teilung ändern",
+      "resizeSidebar": "Größe der Seitenleiste ändern"
     }
   },
   "dashboardPopout": {

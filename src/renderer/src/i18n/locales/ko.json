@@ -24088,6 +24088,10 @@
         "sentNotesStillListed": "메모를 보냈지만 목록에 남아 있습니다.",
         "removeSentNotes": "제거"
       }
+    },
+    "paneResize": {
+      "resizeSplit": "분할 크기 조정",
+      "resizeSidebar": "사이드바 크기 조정"
     }
   },
   "dashboardPopout": {

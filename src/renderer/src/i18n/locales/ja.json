@@ -23794,6 +23794,10 @@
         "sentNotesStillListed": "メモを送信しましたが、リストに残っています。",
         "removeSentNotes": "削除"
       }
+    },
+    "paneResize": {
+      "resizeSplit": "分割のサイズを変更",
+      "resizeSidebar": "サイドバーのサイズを変更"
     }
   },
   "dashboardPopout": {

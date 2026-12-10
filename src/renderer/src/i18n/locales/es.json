@@ -24505,6 +24505,10 @@
         "sentNotesStillListed": "Notas enviadas, pero siguen en la lista.",
         "removeSentNotes": "Quitar"
       }
+    },
+    "paneResize": {
+      "resizeSplit": "Cambiar el tamaño de la división",
+      "resizeSidebar": "Cambiar el tamaño de la barra lateral"
     }
   },
   "dashboardPopout": {

@@ -26298,6 +26298,10 @@
         "sentNotesStillListed": "Заметки отправлены, но остались в списке.",
         "removeSentNotes": "Убрать"
       }
+    },
+    "paneResize": {
+      "resizeSplit": "Изменить размер разделения",
+      "resizeSidebar": "Изменить размер боковой панели"
     }
   },
   "dashboardPopout": {
