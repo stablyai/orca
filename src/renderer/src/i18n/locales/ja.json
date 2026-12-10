@@ -1486,7 +1486,12 @@
       "teamDisabled": "コンピュータ操作はチームによってオフにされています。"
     },
     "browserUse": {
-      "teamDisabled": "Browser Use はチームによってオフにされています。"
+      "teamDisabled": "Browser Use はチームによってオフにされています。",
+      "importIntoRepo": "既存のログインを Orca に取り込み、Agent が認証されたページにアクセスできるようにします。このリポジトリの新しいタブが使うプロファイル {{profile}} にインポートします。",
+      "importIntoWorkspace": "既存のログインを Orca に取り込み、Agent が認証されたページにアクセスできるようにします。このワークスペースの新しいタブが使うプロファイル {{profile}} にインポートします。",
+      "importIntoNewTabs": "既存のログインを Orca に取り込み、Agent が認証されたページにアクセスできるようにします。新しいタブが使うプロファイル {{profile}} にインポートします。",
+      "importIntoProfile": "既存のログインを Orca に取り込み、Agent が認証されたページにアクセスできるようにします。{{profile}} にインポートします。",
+      "importProfileFailed": "{{profile}} を作成できませんでした。もう一度お試しください。"
     },
     "keepAwake": {
       "teamDisabled": "「コンピュータをスリープさせない」はチームによってオフにされています。"
@@ -9320,7 +9325,6 @@
         "BrowserUsePane": {
           "67d9a53f47": "プロファイルを管理",
           "112f70adc4": "{{value0}} から最後にインポート",
-          "72d4815523": "既存のログインを Orca に取り込み、Agent が認証されたページにアクセスできるようにします。デフォルトのプロファイルにインポートします。",
           "af8c83ed61": "Chrome、Edge、またはその他のブラウザから Cookie をインポートすると、Agent がログインを再利用できるようになります。",
           "68ea76eb71": "Browser Use スキルをインストールすると、Agent が Orca のブラウザを操作できるようになります。",
           "96b91c6349": "コーディング Agent がログイン情報を使用してこのブラウザを操作できるようにします。",

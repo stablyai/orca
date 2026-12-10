@@ -2352,7 +2352,12 @@
       "moreResults": "{{value0}} sonuç daha var · daraltmak için yazmaya devam edin"
     },
     "browserUse": {
-      "teamDisabled": "Ekibiniz Tarayıcı Kullanımı özelliğini kapattı."
+      "teamDisabled": "Ekibiniz Tarayıcı Kullanımı özelliğini kapattı.",
+      "importIntoRepo": "Ajanların kimlik doğrulaması gereken sayfalara erişebilmesi için mevcut girişlerinizi Orca'ya taşıyın. Bu reponun yeni sekmelerinin kullandığı {{profile}} profiline aktarır.",
+      "importIntoWorkspace": "Ajanların kimlik doğrulaması gereken sayfalara erişebilmesi için mevcut girişlerinizi Orca'ya taşıyın. Bu çalışma alanının yeni sekmelerinin kullandığı {{profile}} profiline aktarır.",
+      "importIntoNewTabs": "Ajanların kimlik doğrulaması gereken sayfalara erişebilmesi için mevcut girişlerinizi Orca'ya taşıyın. Yeni sekmelerin kullandığı {{profile}} profiline aktarır.",
+      "importIntoProfile": "Ajanların kimlik doğrulaması gereken sayfalara erişebilmesi için mevcut girişlerinizi Orca'ya taşıyın. {{profile}} profiline aktarır.",
+      "importProfileFailed": "{{profile}} oluşturulamadı. Tekrar deneyin."
     },
     "keepAwake": {
       "teamDisabled": "“Bilgisayarı uyanık tut” ekibiniz tarafından kapatıldı."
@@ -10209,7 +10214,6 @@
         "BrowserUsePane": {
           "67d9a53f47": "Profilleri yönet",
           "112f70adc4": "Son içe aktarma: {{value0}}",
-          "72d4815523": "Ajanların kimlik doğrulaması gereken sayfalara erişebilmesi için mevcut girişlerinizi Orca'ya taşıyın. Varsayılan profile aktarır.",
           "af8c83ed61": "Ajanların girişlerinizi yeniden kullanabilmesi için Chrome, Edge veya diğer tarayıcılardan çerezleri içe aktarın.",
           "68ea76eb71": "Ajanların Orca'nın tarayıcısını kullanabilmesi için Browser Use becerisini yükleyin.",
           "96b91c6349": "Kodlama ajanlarının bu tarayıcıyı sizin girişlerinizle kullanmasına izin verin.",

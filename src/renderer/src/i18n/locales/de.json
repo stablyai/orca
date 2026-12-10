@@ -2332,7 +2332,12 @@
       "teamDisabled": "Computer Use ist vom Team ausgeschaltet."
     },
     "browserUse": {
-      "teamDisabled": "Dein Team hat die Browsersteuerung durch Agenten deaktiviert."
+      "teamDisabled": "Dein Team hat die Browsersteuerung durch Agenten deaktiviert.",
+      "importIntoRepo": "Bestehende Anmeldungen in Orca übernehmen, damit Agenten auf Seiten mit erforderlicher Anmeldung zugreifen können. Der Import erfolgt in {{profile}}, das Profil, das neue Tabs in diesem Repo verwenden.",
+      "importIntoWorkspace": "Bestehende Anmeldungen in Orca übernehmen, damit Agenten auf Seiten mit erforderlicher Anmeldung zugreifen können. Der Import erfolgt in {{profile}}, das Profil, das neue Tabs in diesem Arbeitsbereich verwenden.",
+      "importIntoNewTabs": "Bestehende Anmeldungen in Orca übernehmen, damit Agenten auf Seiten mit erforderlicher Anmeldung zugreifen können. Der Import erfolgt in {{profile}}, das Profil, das neue Tabs verwenden.",
+      "importIntoProfile": "Bestehende Anmeldungen in Orca übernehmen, damit Agenten auf Seiten mit erforderlicher Anmeldung zugreifen können. Der Import erfolgt in {{profile}}.",
+      "importProfileFailed": "{{profile}} konnte nicht erstellt werden. Versuche es erneut."
     },
     "keepAwake": {
       "teamDisabled": "„Computer wach halten“ ist vom Team ausgeschaltet."
@@ -10203,7 +10208,6 @@
         "BrowserUsePane": {
           "67d9a53f47": "Profile verwalten",
           "112f70adc4": "Zuletzt aus {{value0}} importiert",
-          "72d4815523": "Bestehende Anmeldungen in Orca übernehmen, damit Agenten auf Seiten mit erforderlicher Anmeldung zugreifen können. Der Import erfolgt in das Standardprofil.",
           "af8c83ed61": "Cookies aus Chrome, Edge oder anderen Browsern importieren, damit Agenten bestehende Anmeldungen wiederverwenden können.",
           "68ea76eb71": "Den Browser Use-Skill installieren, damit Agenten den Browser von Orca bedienen können.",
           "96b91c6349": "Coding-Agenten diesen Browser mit bestehenden Anmeldungen steuern lassen.",
