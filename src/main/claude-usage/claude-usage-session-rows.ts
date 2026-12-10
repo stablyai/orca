@@ -4,7 +4,6 @@ import type {
   ClaudeUsageSessionRow
 } from '../../shared/agent-usage/analytics/claude-usage-types'
 import type { ClaudeUsagePersistedState } from './types'
-import { estimateCostUsd } from './claude-model-pricing'
 import { getSessionProjectLabel } from './usage-aggregation'
 import { getFilteredSessions } from './claude-usage-scope-filters'
 
@@ -50,7 +49,7 @@ export function buildRecentSessions(
         sessionId: session.sessionId,
         estimatedCostUsd: scopedLocations.reduce<number | null>(
           (sum, location) => {
-            const cost = estimateCostUsd(session.model, location)
+            const cost = location.estimatedCostUsd ?? null
             return sum === null || cost === null ? null : sum + cost
           },
           scopedLocations.length > 0 ? 0 : null

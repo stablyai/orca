@@ -78,7 +78,8 @@ export function OpenCodeUsageDetails({
         rows={recentSessions}
         getActivity={(row) => row.events}
         getCacheUsage={(row) => ({
-          readTokens: row.cachedInputTokens,
+          readTokens: Math.max(0, row.cachedInputTokens - (row.cacheWriteInputTokens ?? 0)),
+          writeTokens: row.cacheWriteInputTokens,
           totalInputTokens: row.inputTokens
         })}
       />

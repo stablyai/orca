@@ -166,6 +166,7 @@ export function buildOpenCodeUsageRecentSessions(
     events: session.eventCount,
     inputTokens: session.totalInputTokens,
     cachedInputTokens: session.totalCachedInputTokens,
+    cacheWriteInputTokens: session.cacheWriteInputTokens,
     outputTokens: session.totalOutputTokens,
     reasoningOutputTokens: session.totalReasoningOutputTokens,
     totalTokens: session.totalTokens
