@@ -2,10 +2,13 @@ import type { HeadlessEmulator } from '../../emulation/headless-emulator'
 
 const REPLAY_CHARS_PER_TURN = 64 * 1024
 const REPLAY_OPERATIONS_PER_TURN = 1024
+// A resize reflows the whole scrollback (milliseconds each), so counts alone held orcad's loop for seconds (#62441).
+const REPLAY_MS_PER_TURN = 16
 
 export class ColdRestoreReplayWriter {
   private chars = 0
   private operations = 0
+  private turnStartedAt: number | null = null
 
   constructor(private readonly emulator: HeadlessEmulator) {}
 
@@ -59,13 +62,20 @@ export class ColdRestoreReplayWriter {
   }
 
   private takeBudgetYield(): Promise<void> | null {
-    if (this.chars < REPLAY_CHARS_PER_TURN && this.operations < REPLAY_OPERATIONS_PER_TURN) {
+    const now = performance.now()
+    this.turnStartedAt ??= now
+    if (
+      this.chars < REPLAY_CHARS_PER_TURN &&
+      this.operations < REPLAY_OPERATIONS_PER_TURN &&
+      now - this.turnStartedAt < REPLAY_MS_PER_TURN
+    ) {
       return null
     }
     return new Promise<void>((resolve) => {
       setImmediate(() => {
         this.chars = 0
         this.operations = 0
+        this.turnStartedAt = null
         resolve()
       })
     })
