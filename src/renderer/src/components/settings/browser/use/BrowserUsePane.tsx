@@ -234,6 +234,8 @@ function BrowserUseSetupContent({
 
       {showCookieImportStep ? (
         <BrowserUseCookieImportStep
+          // Why keyed: a host switch drops a pending import so one host's profile never meets another's route.
+          key={hostId}
           cookiesImported={cookiesImported}
           profileLabel={targetProfileLabel}
           reason={target.reason}
