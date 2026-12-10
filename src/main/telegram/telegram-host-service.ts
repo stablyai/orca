@@ -6,17 +6,21 @@ import type { ExternalConversationHost } from '../external-conversations/externa
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { getAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { redactTelegramTokenFromText } from './telegram-api-types'
+import { redactTelegramTokenFromText, type TelegramUser } from './telegram-api-types'
+import { displayNameOf } from './telegram-addressing'
 import { TelegramBotApiClient } from './telegram-bot-api'
 import { TelegramBridge } from './telegram-bridge'
+import { TelegramClaimCodes } from './telegram-claim-codes'
 import {
   defaultTelegramCredentialStorePath,
   TelegramCredentialStore,
   type TelegramBotCredential
 } from './telegram-credential-store'
 import { TelegramPollerManager, type TelegramPollerDiagnosticsSnapshot } from './telegram-poller'
+import { telegramOwnerEdit } from './telegram-link-record'
 import { TelegramRecentContext } from './telegram-recent-context'
 import { TelegramRouter } from './telegram-router'
+import type { UpdateBotFn } from './telegram-setup-service'
 import { defaultTelegramStatePath, TelegramStateStore } from './telegram-state-store'
 import { telegramConnectorOn } from './telegram-switch'
 
@@ -32,6 +36,8 @@ export type TelegramHostServiceDeps = {
   apiBaseUrl?: string
   fetchFn?: typeof fetch
   now?: () => number
+  /** Writes the bot record; a claimed owner is saved on its Telegram link. */
+  updateBot?: UpdateBotFn
   onStateChanged?: () => void
 }
 
@@ -42,6 +48,7 @@ export class TelegramHostService {
   readonly poller: TelegramPollerManager
   readonly router: TelegramRouter
   readonly bridge: TelegramBridge
+  readonly claimCodes: TelegramClaimCodes
   private readonly isEnabled: () => boolean
   private readonly botsCache = new Map<string, TelegramBotCredential>()
   private readonly clients = new Map<string, TelegramBotApiClient>()
@@ -49,6 +56,7 @@ export class TelegramHostService {
 
   constructor(private readonly deps: TelegramHostServiceDeps) {
     this.isEnabled = deps.isEnabled ?? telegramConnectorOn
+    this.claimCodes = new TelegramClaimCodes(deps.now)
     this.credentialStore =
       deps.credentialStore ?? new TelegramCredentialStore(defaultTelegramCredentialStorePath())
     this.stateStore = deps.stateStore ?? new TelegramStateStore(defaultTelegramStatePath())
@@ -79,6 +87,7 @@ export class TelegramHostService {
       stateStore: this.stateStore,
       recentContext: this.recentContext,
       getBot: findBot,
+      claimOwner: (id, from, text) => this.claimOwner(id, from, text),
       now: deps.now
     })
     this.poller = new TelegramPollerManager({
@@ -199,7 +208,28 @@ export class TelegramHostService {
     return updated
   }
 
+  /** The first DM with the current pair code makes its sender the owner, here and on the record. */
+  private async claimOwner(telegramBotId: string, from: TelegramUser, text: string) {
+    const cred = this.botsCache.get(telegramBotId)
+    if (!cred || cred.ownerUserId || this.claimCodes.check(telegramBotId, text) !== 'match') {
+      return false
+    }
+    const owner = {
+      ownerUserId: String(from.id),
+      ownerName: displayNameOf(from),
+      ...(from.username ? { ownerUsername: from.username } : {})
+    }
+    if (!(await this.updateBotMetadata(telegramBotId, owner))) {
+      return false
+    }
+    await this.deps.updateBot?.(cred.botId, (saved) =>
+      telegramOwnerEdit(saved, telegramBotId, owner)
+    )
+    return true
+  }
+
   async detachBot(telegramBotId: string): Promise<void> {
+    this.claimCodes.clear(telegramBotId)
     this.bridge.clearBot(telegramBotId)
     this.clients.delete(telegramBotId)
     this.botsCache.delete(telegramBotId)

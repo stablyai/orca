@@ -1,4 +1,4 @@
-// Pure state machine and countdown helpers for Telegram one-tap Managed Bots setup.
+// Pure state machine and countdown helpers for Telegram setup: one-tap Managed Bots or a pasted token.
 import type {
   ConnectorTelegramBotStatus,
   ConnectorTelegramPairingPollResult,
@@ -20,6 +20,9 @@ export type TelegramSetupStep =
       webhookUrl: string
       error: string | null
     }
+  | { kind: 'token'; error: string | null }
+  /** Connected by token: waits for the owner to send `code` to the bot. */
+  | { kind: 'claim'; bot: ConnectorTelegramBotStatus; code: string; error: string | null }
   | {
       kind: 'connected'
       bot: ConnectorTelegramBotStatus
@@ -34,6 +37,8 @@ export type TelegramSetupAction =
   | { type: 'expired' }
   | { type: 'webhook_conflict'; pairingId: string; webhookUrl: string }
   | { type: 'connected'; bot: ConnectorTelegramBotStatus }
+  | { type: 'show_token' }
+  | { type: 'claim'; bot: ConnectorTelegramBotStatus; code: string }
   | { type: 'error'; error: string }
 
 export const INITIAL_TELEGRAM_SETUP_STEP: TelegramSetupStep = {
@@ -69,6 +74,10 @@ export function reduceTelegramSetupStep(
       }
     case 'connected':
       return { kind: 'connected', bot: action.bot, error: null }
+    case 'show_token':
+      return { kind: 'token', error: null }
+    case 'claim':
+      return { kind: 'claim', bot: action.bot, code: action.code, error: null }
     case 'error':
       return { ...step, error: action.error }
   }
