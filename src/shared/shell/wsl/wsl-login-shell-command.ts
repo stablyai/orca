@@ -3,6 +3,7 @@ import { getFishCodexShellLaunchPreflight } from '../launch/agents/codex-shell-f
 import { FISH_CWD_REPORT_BLOCK } from '../fish-cwd-report'
 import { buildPosixStdoutFence, type PosixStdoutFence } from '../launch/posix-stdout-fence'
 import { quotePosixShell } from '../launch/shell-argument-quoting'
+import { wslShellExitMarkerPrintf } from './wsl-shell-exit-marker'
 
 /** Use --exec to preserve guest argv. WSL’s -- expands $name even without a shell, corrupting scripts such as awk field references; host escaping cannot reliably prevent it. */
 export function buildWslExecArgs(
@@ -50,8 +51,16 @@ export function buildWslCapturedLoginShellCommand(
 
 /** A bridge fish pane's `-C`: run after the user's config.fish, so it adds and never replaces. */
 export function getWslFishInitCommand(): string {
-  return `${getFishCodexShellLaunchPreflight()}${getFishClaudeShellFunction()}\n${FISH_CWD_REPORT_BLOCK}`
+  return `${getFishCodexShellLaunchPreflight()}${getFishClaudeShellFunction()}\n${FISH_CWD_REPORT_BLOCK}\n${WSL_FISH_SHELL_EXIT_MARKER}`
 }
+
+// Reports the shell's own exit (fish 3+ passes its status) so the host can tell it from the distro
+// stopping; a terminate kills fish without running it.
+const WSL_FISH_SHELL_EXIT_MARKER = `function __orca_wsl_shell_exit_marker --on-event fish_exit
+    set -l __orca_status $status
+    set -q argv[1]; and set __orca_status $argv[1]
+    ${wslShellExitMarkerPrintf('$__orca_status')}
+end`
 
 // Mirrors the host scanner's OSC 777 ready marker; shared code cannot import the main-process constant.
 const WSL_SHELL_READY_MARKER_PRINTF = 'printf "\\033]777;orca-shell-ready\\007"'

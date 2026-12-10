@@ -18,6 +18,7 @@ import {
   ZSH_ZDOTDIR_HANDBACK_BLOCK
 } from './shell-templates'
 import { ZSH_CWD_REPORT_BLOCK } from './shell-cwd-report'
+import { wslShellExitMarkerPrintf } from '../../../shared/shell/wsl/wsl-shell-exit-marker'
 
 export type ZshWrapperRestoreSpec = {
   /** Local-only PATH restore; inert outside WSL. */
@@ -69,6 +70,17 @@ __orca_osc133_preexec() {
   # Declare explicitly to avoid warn_create_global output above every command.
   builtin typeset -g __orca_in_command=1
 }`
+
+// WSL: report the shell's own exit so the host can tell it from the distro stopping; a terminate
+// kills zsh without running zshexit. Registered after user startup, so it runs after theirs.
+const ZSH_WSL_SHELL_EXIT_MARKER_BLOCK = `__orca_wsl_shell_exit_marker() {
+  builtin ${wslShellExitMarkerPrintf('"$?"')}
+}`
+const ZSH_WSL_SHELL_EXIT_MARKER_REGISTRATION = `  if [[ -n "\${WSL_DISTRO_NAME:-}" ]]; then
+    builtin typeset -ga zshexit_functions
+    (( \${zshexit_functions[(Ie)__orca_wsl_shell_exit_marker]} )) ||
+      zshexit_functions+=(__orca_wsl_shell_exit_marker)
+  fi`
 
 function joinBlocks(blocks: (string | null)[]): string {
   return blocks.filter((block): block is string => block !== null).join('\n')
@@ -149,7 +161,8 @@ ${joinBlocks([
   `  if [[ -n "\${_orca_histfile:-}" ]]; then
     HISTFILE="$_orca_histfile"
   fi`,
-  lineInitRegistration
+  lineInitRegistration,
+  ZSH_WSL_SHELL_EXIT_MARKER_REGISTRATION
 ])}
 ${
   spec.osc133CommandMarkers
@@ -170,6 +183,7 @@ export function buildZshStartupHook(spec: ZshStartupHookSpec): string {
     SHELL_STARTUP_IDENTITY_MARKER_BLOCK,
     spec.osc133CommandMarkers ? ZSH_OSC133_FUNCTION_BLOCK : null,
     ZSH_CWD_REPORT_BLOCK,
+    ZSH_WSL_SHELL_EXIT_MARKER_BLOCK,
     ZSH_DEFERRED_LINE_INIT_BLOCK,
     buildDeferredInit(spec),
     ZSH_USER_ZSHENV_SOURCE_BLOCK

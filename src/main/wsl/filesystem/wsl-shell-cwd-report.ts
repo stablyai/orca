@@ -1,3 +1,4 @@
+import { wslShellExitMarkerPrintf } from '../../../shared/shell/wsl/wsl-shell-exit-marker'
 /**
  * A WSL bridge sh/dash/ash pane's ENV file (read once, by interactive shells only, after the login
  * profile). It first hands ENV back to the user's own value, so children see theirs, and sources it.
@@ -48,6 +49,15 @@ if [ -n "\${WSL_DISTRO_NAME:-}" ]; then
         PS1='$(__orca_wsl_cwd_report)'"$PS1"
       fi
       ;;
+  esac
+  # Report the shell's own exit so the host can tell it from the distro stopping; a terminate kills
+  # the shell without running this. A user's own EXIT trap is kept instead.
+  __orca_wsl_shell_exit_marker() {
+    ${wslShellExitMarkerPrintf('"$1"')}
+  }
+  case "$(trap)" in
+    *EXIT*) ;;
+    *) trap '__orca_wsl_shell_exit_marker "$?"' EXIT ;;
   esac
 fi
 `
