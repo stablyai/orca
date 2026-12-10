@@ -20,6 +20,10 @@ import type { ReadAiVaultFirstUserPromptArgs } from '../prompts/session-first-us
 import type { SessionParseCachePersistenceOptions } from '../parse-cache/session-parse-cache-persistence'
 import type { AiVaultScanOptions } from '../session-scanner-types'
 import type { AiVaultScanWork } from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
+import type {
+  DeleteSessionsIfUnchangedRequest,
+  DeleteSessionsIfUnchangedResult
+} from '../deletion/session-delete-if-unchanged'
 
 export const AI_VAULT_SERVICE_PROTOCOL_VERSION = 2
 
@@ -38,6 +42,7 @@ export type AiVaultServiceOperation =
   | 'searchStatus'
   | 'searchReconcile'
   | 'searchClear'
+  | 'deleteSessionsIfUnchanged'
 
 const AI_VAULT_SERVICE_OPERATIONS: ReadonlySet<string> = new Set<AiVaultServiceOperation>([
   'scan',
@@ -47,7 +52,8 @@ const AI_VAULT_SERVICE_OPERATIONS: ReadonlySet<string> = new Set<AiVaultServiceO
   'searchSessions',
   'searchStatus',
   'searchReconcile',
-  'searchClear'
+  'searchClear',
+  'deleteSessionsIfUnchanged'
 ])
 
 export type AiVaultServiceSubagentRequest = {
@@ -99,6 +105,11 @@ export type AiVaultServiceRequestBody =
   | { type: 'request'; operation: 'searchStatus' }
   | { type: 'request'; operation: 'searchReconcile' }
   | { type: 'request'; operation: 'searchClear' }
+  | {
+      type: 'request'
+      operation: 'deleteSessionsIfUnchanged'
+      request: DeleteSessionsIfUnchangedRequest
+    }
 
 export type AiVaultServiceRequest = AiVaultServiceRequestBody & { id: number }
 
@@ -135,6 +146,7 @@ export type AiVaultServiceResultValue =
   | { operation: 'searchStatus'; value: AiVaultSearchStatus }
   | { operation: 'searchReconcile'; value: null }
   | { operation: 'searchClear'; value: null }
+  | { operation: 'deleteSessionsIfUnchanged'; value: DeleteSessionsIfUnchangedResult }
 
 export type AiVaultServiceChildMessage =
   | { type: 'trace'; record: unknown }
@@ -155,9 +167,11 @@ export type AiVaultServiceChildMessage =
   // Reports whether background search indexing has settled so the parent can retire an idle child.
   | { type: 'searchState'; idle: boolean; status: AiVaultSearchStatus; epoch: number }
 
-/** Keep interactive requests from queueing behind scans and title reads. */
+/** Keep interactive requests from queueing behind scans, title reads, and background deletes. */
 export function aiVaultServiceLane(operation: AiVaultServiceOperation): AiVaultServiceLane {
-  return operation === 'scan' || operation === 'titles' ? 'cache' : 'interactive'
+  return operation === 'scan' || operation === 'titles' || operation === 'deleteSessionsIfUnchanged'
+    ? 'cache'
+    : 'interactive'
 }
 
 export function isAiVaultServiceRequest(value: unknown): value is AiVaultServiceRequest {

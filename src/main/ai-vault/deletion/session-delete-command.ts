@@ -59,7 +59,9 @@ export async function deleteOpenCodeSessionWithCli(args: {
   dbPath: string
   sessionId: string
   wslDistro?: string
+  signal?: AbortSignal
 }): Promise<SessionDeleteCliResult> {
+  args.signal?.throwIfAborted()
   if (!OPENCODE_DELETE_SESSION_ID_PATTERN.test(args.sessionId)) {
     return { outcome: 'failed', error: 'Invalid OpenCode session ID.' }
   }
@@ -83,6 +85,7 @@ export async function deleteOpenCodeSessionWithCli(args: {
         },
     clearInheritedEnv: defaultStore ? ['OPENCODE_DB', 'XDG_DATA_HOME'] : [],
     standalone: !defaultStore,
+    signal: args.signal,
     ...(args.wslDistro ? { wsl: { distro: args.wslDistro, dbPath: args.dbPath } } : {})
   })
 }

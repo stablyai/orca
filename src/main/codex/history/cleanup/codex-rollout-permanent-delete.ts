@@ -187,20 +187,6 @@ async function deleteRollout(
   return 'done'
 }
 
-/** Deletes one deleted workspace's Codex rollouts per workspace/thread with zero global walk. */
-export function deleteWorkspaceCodexRollouts(
-  targets: readonly RolloutTarget[],
-  shouldDelete: (target: RolloutTarget) => Promise<boolean>,
-  listHomes: () => Promise<RolloutHomes>,
-  stillAllowed: () => Promise<boolean> = async () => true,
-  options: Omit<CodexRolloutDeleteOptions, 'referenceScope'> = {}
-): Promise<DeleteResult> {
-  return deleteCodexRolloutsPermanently(targets, shouldDelete, listHomes, undefined, stillAllowed, {
-    ...options,
-    referenceScope: 'workspace'
-  })
-}
-
 /** Deletes Codex rollouts across owned homes (`workspace` local check or `backfill` one-shot scan). */
 export async function deleteCodexRolloutsPermanently(
   targets: readonly RolloutTarget[],

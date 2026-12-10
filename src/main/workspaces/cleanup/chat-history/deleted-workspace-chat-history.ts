@@ -1,10 +1,19 @@
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
-import {
-  AI_VAULT_SCOPE_PATHS_MAX_COUNT,
-  type AiVaultSession
-} from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import type { SweptSession } from './swept-transcript-eligibility'
 import { deleteHostAiVaultSessionsPermanently } from '../../../ai-vault/deletion/host-session-delete'
+import type {
+  DeleteSessionsIfUnchangedRequest,
+  DeleteSessionsIfUnchangedResult
+} from '../../../ai-vault/deletion/session-delete-if-unchanged'
+import {
+  countOtherAgentsInGoneFolders,
+  deleteHostOtherAgentSessions,
+  deleteOtherAgentsInGoneFolder,
+  isLegacyTargetEligible,
+  isOtherDeletableAgent,
+  listSessionsInScope,
+  type OtherAgentTarget,
+  type SweptSession
+} from './deleted-workspace-other-agents'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { readListedFolders, readWorkspaceParents } from './deleted-workspace-folders'
 import {
@@ -21,15 +30,12 @@ import {
   agentTotalsFor,
   buildCleanupTelemetry,
   buildSplitTranscriptResult,
-  countOtherAgentsInGoneFolders,
   emptyAgentTotals,
   emptyCleanupTelemetry,
   emptyGroupKeptCounts,
   partitionSessionsForSweep,
   recordTranscriptRemovalTotals
 } from './chat-history-cleanup-telemetry-builder'
-import { isChatStillIdleInGoneFolder } from './transcript-last-cwd'
-import { checkCodexRolloutStillIdleInGoneFolder } from './codex-rollout-last-cwd'
 import {
   createCodexRolloutDeleteKeptCounts,
   deleteCodexRolloutsPermanently,
@@ -50,6 +56,7 @@ import {
   type ChatHistorySweepSummary
 } from './chat-history-sweep-summary'
 
+export const MAX_CHAT_HISTORY_DELETES_PER_SWEEP = 1_000
 export type { ChatHistorySweepKeptCounts, ChatHistorySweepResult, ChatHistorySweepSummary }
 export type ChatHistorySweepParts = {
   transcripts: ChatHistorySweepResult
@@ -57,8 +64,11 @@ export type ChatHistorySweepParts = {
   resumeAfter?: string
   telemetry?: ChatHistoryCleanupTelemetry
 }
-export type ChatHistorySweepOptions = Pick<ChatHistorySweepDeps, 'resumeAfter' | 'budgetEndsAt'>
-export type ChatHistoryTarget = Pick<AiVaultSession, 'agent' | 'filePath'>
+export type ChatHistorySweepOptions = Pick<
+  ChatHistorySweepDeps,
+  'resumeAfter' | 'budgetEndsAt' | 'maxDeletes' | 'tombstones'
+>
+export type ChatHistoryTarget = OtherAgentTarget
 
 export type ChatHistorySweepDeps = {
   store: RuntimeStore
@@ -70,6 +80,10 @@ export type ChatHistorySweepDeps = {
     shouldDelete: (target: ChatHistoryTarget) => Promise<boolean>,
     stillGone: () => Promise<boolean>
   ) => Promise<ChatHistorySweepResult>
+  deleteOtherAgentSessions?: (
+    request: DeleteSessionsIfUnchangedRequest,
+    signal?: AbortSignal
+  ) => Promise<DeleteSessionsIfUnchangedResult>
   listNativeChats?: () => readonly AgentSessionRecord[]
   forgetNativeChats?: (
     chats: AgentSessionRecord[],
@@ -83,24 +97,8 @@ export type ChatHistorySweepDeps = {
   resumeAfter?: string
   budgetEndsAt?: number
   botsRoot?: string | null
-}
-
-async function listInScope(
-  deps: ChatHistorySweepDeps,
-  scopePaths: string[]
-): Promise<SweptSession[]> {
-  const sessions = new Map<string, SweptSession>()
-  for (let start = 0; start < scopePaths.length; start += AI_VAULT_SCOPE_PATHS_MAX_COUNT) {
-    deps.signal?.throwIfAborted()
-    const batch = scopePaths.slice(start, start + AI_VAULT_SCOPE_PATHS_MAX_COUNT)
-    for (const { agent, filePath, cwd, modifiedAt, executionHostId } of await deps.listSessions(
-      batch,
-      deps.signal
-    )) {
-      sessions.set(filePath, { agent, filePath, cwd, modifiedAt, executionHostId })
-    }
-  }
-  return [...sessions.values()]
+  maxDeletes?: number
+  tombstones?: ReadonlyMap<string, number>
 }
 
 /** Deletes Orca chats and transcripts whose Orca workspace folder is gone. */
@@ -144,67 +142,72 @@ export async function sweepDeletedWorkspaceChatHistory(
     otherAgents: emptyAgentTotals()
   }
   const groupKept = emptyGroupKeptCounts()
-  const kept = { idleGrace: 0, resumedElsewhere: 0, unreadable: 0 }
+  const kept = { idleGrace: 0, resumedElsewhere: 0, unreadable: 0, changedMidCheck: 0 }
   const scope = {
     ...deps,
     listed,
     parentIds: parents.ids,
+    maxDeletes: deps.maxDeletes ?? MAX_CHAT_HISTORY_DELETES_PER_SWEEP,
     kept: groupKept,
     onKept: (target: ChatHistoryTarget) => {
-      const totals = agentTotalsFor(agents, target.agent)
-      if (totals) {
-        totals.kept += 1
-      }
+      agentTotalsFor(agents, target.agent).kept += 1
     }
   }
   const listStarted = performance.now()
-  const sessions = deps.isEnabled() ? await listInScope(deps, parents.scopePaths) : []
+  const sessions = deps.isEnabled()
+    ? await listSessionsInScope(deps.listSessions, parents.scopePaths, deps.signal)
+    : []
   const listMs = Math.round(foldersMs + (performance.now() - listStarted))
   const transcriptsStarted = performance.now()
-  const partitioned = partitionSessionsForSweep(sessions, deps.now, agents)
+  const partitioned = partitionSessionsForSweep(
+    sessions,
+    deps.now,
+    agents,
+    (deps.tombstones?.size ?? 0) > 0
+  )
   kept.idleGrace += partitioned.idleGrace
   outOfScope += partitioned.outOfScope
   const transcripts = await sweepGoneWorkspaceFolderGroups(
     scope,
     partitioned.candidates,
     async (key, targets, stillGone) => {
-      const { byAgent, ...removed } = await deps.deleteSessions(
-        targets,
-        async (target) => {
-          if (target.agent === 'codex') {
-            const verdict = await checkCodexRolloutStillIdleInGoneFolder(
-              target.filePath,
-              key,
-              Date.now()
+      const legacyTargets = targets.filter((t) => t.agent === 'claude' || t.agent === 'codex')
+      const otherTargets = targets.filter((t) => isOtherDeletableAgent(t.agent))
+      const { byAgent, ...removed } =
+        legacyTargets.length > 0
+          ? await deps.deleteSessions(
+              legacyTargets,
+              (target) => isLegacyTargetEligible(target, key, stillGone, kept, groupKept),
+              stillGone
             )
-            if (verdict !== 'eligible') {
-              kept[verdict] += 1
-              return false
-            }
-            if (!(await stillGone())) {
-              groupKept.stillAllowedFalse += 1
-              return false
-            }
-            return true
-          }
-          if (!(await isChatStillIdleInGoneFolder(target.filePath, key, Date.now()))) {
-            kept.resumedElsewhere += 1
-            return false
-          }
-          if (!(await stillGone())) {
-            groupKept.stillAllowedFalse += 1
-            return false
-          }
-          return true
-        },
-        stillGone
-      )
-      recordTranscriptRemovalTotals(agents, targets, { ...removed, byAgent })
-      return removed
+          : { deleted: 0, failed: 0, freedBytes: 0, byAgent: undefined }
+      const other = await deleteOtherAgentsInGoneFolder({
+        store: deps.store,
+        folderKey: key,
+        targets: otherTargets,
+        removedAt: deps.tombstones?.get(key),
+        stillGone,
+        groupKept,
+        kept,
+        deleteOtherAgentSessions: deps.deleteOtherAgentSessions,
+        signal: deps.signal
+      })
+      if (legacyTargets.length > 0) {
+        recordTranscriptRemovalTotals(agents, legacyTargets, { ...removed, byAgent })
+      }
+      if (otherTargets.length > 0) {
+        recordTranscriptRemovalTotals(agents, otherTargets, other)
+      }
+      return {
+        ...removed,
+        deleted: removed.deleted + other.deleted,
+        failed: removed.failed + other.failed,
+        freedBytes: removed.freedBytes + other.freedBytes
+      }
     },
     deps.prepareTargets ? (groups) => deps.prepareTargets?.(groups.flat()) : undefined
   )
-  agents.otherAgents.kept += await countOtherAgentsInGoneFolders(
+  const unsupportedAgentCount = await countOtherAgentsInGoneFolders(
     partitioned.otherAgentCwds,
     parents.ids,
     listed,
@@ -212,6 +215,7 @@ export async function sweepDeletedWorkspaceChatHistory(
     Boolean(transcripts.resumeAfter),
     deps.signal
   )
+  agents.otherAgents.kept += unsupportedAgentCount
   const transcriptsMs = Math.round(performance.now() - transcriptsStarted)
   if (deps.isEnabled()) {
     const summary = buildChatHistorySweepSummary({
@@ -232,7 +236,7 @@ export async function sweepDeletedWorkspaceChatHistory(
     agents,
     groupKept,
     nativeGroupKept: nativePass.groupKept,
-    kept,
+    kept: { ...kept, unsupportedAgent: unsupportedAgentCount },
     nativeKept: nativePass.nativeKept,
     codexKept: deps.codexKept
   })
@@ -285,6 +289,7 @@ export function deleteChatHistoryOfDeletedWorkspaces(
           : empty
       return buildSplitTranscriptResult(others.length, swept, codex.length, rollouts)
     },
+    deleteOtherAgentSessions: deleteHostOtherAgentSessions,
     listNativeChats: onlyOrcaChats
       ? () => listHostNativeChats().filter((chat) => onlyOrcaChats.has(chat.sessionId))
       : listHostNativeChats,

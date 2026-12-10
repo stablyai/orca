@@ -1,7 +1,5 @@
-import type {
-  AiVaultAgent,
-  AiVaultSession
-} from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import { isAiVaultDeletableAgent } from '../../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
@@ -13,8 +11,6 @@ export type SweptSession = Pick<
   AiVaultSession,
   'agent' | 'filePath' | 'cwd' | 'modifiedAt' | 'executionHostId'
 >
-
-const SWEPT_AGENTS: ReadonlySet<AiVaultAgent> = new Set(['claude', 'codex'])
 
 export function classifySession(
   session: SweptSession,
@@ -28,7 +24,7 @@ export function classifySession(
   ) {
     return 'outOfScope'
   }
-  if (!SWEPT_AGENTS.has(session.agent)) {
+  if (!isAiVaultDeletableAgent(session.agent)) {
     return 'unsupportedAgent'
   }
   const modifiedAt = Date.parse(session.modifiedAt)

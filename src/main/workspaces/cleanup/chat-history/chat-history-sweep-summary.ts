@@ -64,6 +64,7 @@ export function buildChatHistorySweepSummary(input: {
   idleGrace: number
   resumedElsewhere: number
   unreadable: number
+  changedMidCheck?: number
   codexKept?: CodexRolloutDeleteKeptCounts
   listMs?: number
   transcriptsMs?: number
@@ -91,7 +92,7 @@ export function buildChatHistorySweepSummary(input: {
       emptyPlainWithCompressedSibling: codexKept?.emptyPlainWithCompressedSibling ?? 0,
       archiveRestoredDuringScan: codexKept?.archiveRestoredDuringScan ?? 0,
       protectedRoot: codexKept?.protectedRoot ?? 0,
-      changedMidCheck: codexKept?.changedMidCheck ?? 0,
+      changedMidCheck: (input.changedMidCheck ?? 0) + (codexKept?.changedMidCheck ?? 0),
       unreadable: input.unreadable + (codexKept?.unreadable ?? 0),
       invalidStem: codexKept?.invalidStem ?? 0,
       codexReconciliationSkipped: codexKept?.codexReconciliationSkipped ?? 0

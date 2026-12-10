@@ -21,7 +21,7 @@ export type ChatHistorySweepResult = {
   failed: number
   freedBytes: number
   /** Per-agent breakdown when a sweep handles multiple transcript agents in one pass. */
-  byAgent?: Partial<Record<'claude' | 'codex', ChatHistoryCleanupAgentTotals>>
+  byAgent?: Partial<Record<'claude' | 'codex' | 'otherAgents', ChatHistoryCleanupAgentTotals>>
   /** Chats left for a later try: an older Orca's copy of each is still being converted. */
   skipped?: string[]
   /** Present when Codex SQLite state reconciliation was skipped or failed for one or more rollouts. */
@@ -50,6 +50,8 @@ export type GoneFolderSweepScope<T = unknown> = {
   onKept?: (chat: T, reason: keyof GoneFolderGroupKeptCounts) => void
   resumeAfter?: string
   budgetEndsAt?: number
+  /** Cap on session deletes per sweep; ends the pass at a group boundary with `resumeAfter`. */
+  maxDeletes?: number
 }
 
 /**
@@ -172,8 +174,8 @@ export async function sweepGoneWorkspaceFolderGroups<T>(
     }
     if (
       processedGroups > 0 &&
-      scope.budgetEndsAt !== undefined &&
-      performance.now() >= scope.budgetEndsAt
+      ((scope.budgetEndsAt !== undefined && performance.now() >= scope.budgetEndsAt) ||
+        (scope.maxDeletes !== undefined && result.deleted >= scope.maxDeletes))
     ) {
       result.resumeAfter = lastFinishedKey
       return result
