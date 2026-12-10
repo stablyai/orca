@@ -54,6 +54,7 @@ import { cn } from '@/lib/class-names'
 import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
 import { handleShimmerAnimationStart } from '@/components/ui/shared-animation-clock'
 import { cardElement } from './card-template-compiler'
+import { SidebarGridCellBadge, useSidebarGridCellMark } from '../surface/sidebar-grid-cell-mark'
 
 type Card = WorktreeCardController
 const part = cardElement<Card>
@@ -88,6 +89,11 @@ function CardTitle({
       }
     />
   )
+}
+
+/** The workspace's grid cell number, as in its cell header. */
+function CardGridCellBadge({ workspaceId }: { workspaceId: string }): React.JSX.Element | null {
+  return <SidebarGridCellBadge mark={useSidebarGridCellMark(workspaceId)} />
 }
 
 function sshControl(props: Readonly<Record<string, unknown>>, card: Card): React.ReactNode {
@@ -222,7 +228,10 @@ function CardTitlePrSlot({
 
 export const CARD_IDENTITY_PARTS = {
   Title: part(['dimWhenRead', 'tooltip'], (props, _children, card) => (
-    <CardTitle props={props} card={card} />
+    <>
+      <CardGridCellBadge workspaceId={card.worktree.id} />
+      <CardTitle props={props} card={card} />
+    </>
   )),
   TitleStatus: part([], () => <WorktreeCardTitleStatus />),
   TitlePrSlot: part(['hasHoverDetails'], (props, _children, card) => (

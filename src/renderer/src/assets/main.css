@@ -3164,6 +3164,13 @@ html.native-shell .app-layout {
   box-shadow: none;
 }
 
+/* The active grid cell's sidebar row carries the cell's blue frame. An outline, because the card
+   states above own border and box-shadow. */
+[data-worktree-card-surface][data-grid-view-active-cell] {
+  outline: 2px solid var(--grid-view-active);
+  outline-offset: -2px;
+}
+
 /* #15971: the wash matches the pill's fill, so its border carries the shape. A neutral sidebar tint
    keeps the outline visible but quieter than the pill's label (#38641); app themes and the tinted
    sidebar raise the mix when their text is too dim to clear the selected wash (hostPillOutlineMixOver). */
