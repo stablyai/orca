@@ -25,22 +25,21 @@ export function botReportsToTarget(bots: readonly Bot[], to: string): Bot | null
   return manager
 }
 
-// The host also refuses a manager whose saved line loops or names a missing bot, under the same two codes.
-const CLEARS_A_LINE =
-  'A saved line is cleared with --reports-to owner on the top-level bot of that line.'
-
+// The host refuses a manager whose saved line loops or names a missing bot under the same two codes, so
+// each text covers both causes; clearing the manager's own line makes it a bot a save can file under.
 function refusal(code: string, bot: Bot, manager: Bot | null): string | null {
   const name = JSON.stringify(bot.name)
   if (!manager || (code !== BOT_REPORTS_TO_UNKNOWN && code !== BOT_REPORTS_TO_CYCLE)) {
     return null
   }
   const under = JSON.stringify(manager.name)
+  const clear = `clear its line first: orca bot set --bot ${under} --reports-to owner`
   if (code === BOT_REPORTS_TO_UNKNOWN) {
-    return `${name} was not changed: ${under} is no longer on this host, or the saved line above it names a bot that is not. Run \`orca bot list\`. ${CLEARS_A_LINE}`
+    return `${name} was not changed: ${under} is no longer on this host, or the saved line above it names a bot that is not. Run \`orca bot list\`; if ${under} is listed, ${clear}`
   }
   return manager.id === bot.id
     ? `${name} was not changed: a bot cannot report to itself. Use --reports-to owner to clear it.`
-    : `${name} was not changed: ${under} already reports to ${name}, directly or through another bot, or the saved line above ${under} loops, so this would save a loop. ${CLEARS_A_LINE}`
+    : `${name} was not changed: under ${under} it would be saved in a loop. ${under} reports to ${name}, directly or through another bot, or the saved line above ${under} loops. To file ${name} under it, ${clear}`
 }
 
 /** `bots.update` on a host that stores reporting lines; an older host's strict update would refuse the field. */
