@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentSessionOperationRow } from '../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
-import { admitAgentSessionOperationInto } from './agent-session-operation-admission'
+import {
+  admitAgentSessionOperationInto,
+  insertAcceptedAgentSessionOperationInto
+} from './agent-session-operation-admission'
 
 const MINUTE = 60 * 1000
 const HOUR = 60 * MINUTE
@@ -46,5 +49,37 @@ describe('operation ids from a client whose clock is ahead of the host', () => {
     expect(decisionsOverTime(7 * DAY + MINUTE, [HOST_NOW])).toEqual([
       'agent_session_operation_invalid'
     ])
+  })
+
+  it('keeps an id accepted by receipt out of admission, without letting a far one pin its row', () => {
+    const state = { operations: new Map<string, AgentSessionOperationRow>() }
+    const accept = (operationId: string): void =>
+      insertAcceptedAgentSessionOperationInto(state, {
+        callerKey: 'phone',
+        operationId,
+        fingerprint: 'send',
+        now: HOST_NOW,
+        outcome: { status: 'succeeded', sessionId: 'session' }
+      })
+    const sent = `${HOST_NOW + 3 * DAY}-${ENTROPY}`
+    const farAhead = `${HOST_NOW + 365 * DAY}-${ENTROPY}`
+    accept(sent)
+    accept(farAhead)
+    const admit = (now: number): string => {
+      const decision = admitAgentSessionOperationInto(state, {
+        callerKey: 'phone',
+        operationId: sent,
+        fingerprint: 'send',
+        now
+      })
+      return decision.decision === 'refused' ? decision.code : decision.decision
+    }
+    expect([admit(HOST_NOW + DAY + 6 * MINUTE), admit(HOST_NOW + 4 * DAY + 6 * MINUTE)]).toEqual([
+      'replay',
+      'agent_session_operation_expired'
+    ])
+    expect(
+      [...state.operations.values()].find((row) => row.operationId === farAhead)?.expiresAt
+    ).toBe(HOST_NOW + 8 * DAY + 5 * MINUTE)
   })
 })
