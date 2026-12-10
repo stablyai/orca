@@ -7724,7 +7724,8 @@
           "refreshAriaLabel": "Refresh Muse usage",
           "emptyMessage": "No local Muse usage found yet for this scope.",
           "noCostNote": "Muse session logs record tokens but not cost, so no cost estimate is shown.",
-          "recentSessionsDescription": "Most recent local Muse sessions in this scope."
+          "recentSessionsDescription": "Most recent local Muse sessions in this scope.",
+          "rangeToday": "Today"
         },
         "usageFormatters": {
           "notScannedYet": "Not scanned yet",
