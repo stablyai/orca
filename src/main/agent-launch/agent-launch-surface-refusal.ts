@@ -17,17 +17,33 @@ export class AgentLaunchSurfaceUnavailableError extends OrchestrationError {
 }
 
 export function chatOnlyLaunchRefusal(
-  agent: string | undefined
+  agent: string | undefined,
+  reason = 'chat_only'
 ): AgentLaunchSurfaceUnavailableError {
   return new AgentLaunchSurfaceUnavailableError(
     `${formatAgentTypeLabel(agent)} only opens as a chat, and can't open as one here.`,
-    'chat_only'
+    reason,
+    { chatOnly: true }
   )
 }
 
-/** A chat-only agent's program speaks a chat protocol: it never gets a terminal, nor is told to use one. */
-export function refuseChatOnlyTerminal<R extends { mode: string }>(
-  agent: string | undefined,
+/** The same refusal once a workspace exists for the launch, so it is never reported as effect-free. */
+export class AgentLaunchSurfaceRefusedAfterEffectsError extends OrchestrationError {
+  constructor(
+    message: string,
+    readonly reason?: string
+  ) {
+    super(AGENT_LAUNCH_SURFACE_UNAVAILABLE_CODE, message, { chatOnly: true })
+  }
+}
+
+/** A chat-only agent's program speaks a chat protocol: it never gets a terminal, nor is told to use one.
+ *  The refusal keeps the downgrade's reason (a WSL project, say) so callers can add its recovery. */
+export function refuseChatOnlyTerminal<R extends { mode: string; reason?: string }>(
+  {
+    agent,
+    phase = 'before-effects'
+  }: { agent?: string; phase?: 'before-effects' | 'created-workspace' },
   decide: () => R
 ): R {
   if (!isChatOnlyTuiAgent(agent)) {
@@ -38,7 +54,11 @@ export function refuseChatOnlyTerminal<R extends { mode: string }>(
   if (receipt.mode !== 'terminal') {
     return receipt
   }
-  throw chatOnlyLaunchRefusal(agent)
+  const refusal = chatOnlyLaunchRefusal(agent, receipt.reason ?? 'chat_only')
+  if (phase === 'created-workspace') {
+    throw new AgentLaunchSurfaceRefusedAfterEffectsError(refusal.message, refusal.reason)
+  }
+  throw refusal
 }
 
 /** Why a requested chat can't open; only an agent that also runs in a terminal is told to use one. */
