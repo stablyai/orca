@@ -17,6 +17,7 @@ import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-a
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { createMultiSelectDragGhost } from '../mutations/file-explorer-multi-drag-image'
 import { FileExplorerRowContextMenu } from './file-explorer-row-context-menu'
+import { FILE_EXPLORER_INDENT_PX, FILE_EXPLORER_ROW_INSET_PX } from './file-explorer-indent-guides'
 
 export type FileExplorerRowProps = {
   node: TreeNode
@@ -146,7 +147,9 @@ export function FileExplorerRow({
             isSelected && 'text-accent-foreground',
             isFlashing && 'bg-amber-400/20 ring-1 ring-inset ring-amber-400/70'
           )}
-          style={{ paddingLeft: `${(node.depth - displayDepthOffset) * 16 + 8}px` }}
+          style={{
+            paddingLeft: `${(node.depth - displayDepthOffset) * FILE_EXPLORER_INDENT_PX + FILE_EXPLORER_ROW_INSET_PX}px`
+          }}
           ref={setRowDragNode}
           // The OS-drop owner reads the target folder here at drop time.
           data-file-explorer-drop-dir={rowDropDir}

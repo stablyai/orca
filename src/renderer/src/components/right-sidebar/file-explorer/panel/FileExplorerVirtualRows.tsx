@@ -4,6 +4,7 @@ import { dirname } from '@/lib/path'
 import { cn } from '@/lib/class-names'
 import type { GitFileStatus } from '../../../../../../shared/git/status/git-status-types'
 import { FileExplorerRow } from './FileExplorerRow'
+import { FileExplorerIndentGuides } from './file-explorer-indent-guides'
 import { InlineInputRow, type InlineInput } from '../mutations/file-explorer-inline-input-row'
 import { STATUS_COLORS } from '../../../../lib/source-control/paths/git-path-decoration'
 import {
@@ -184,6 +185,7 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
               className="absolute left-0 right-0"
               style={{ transform: `translateY(${vItem.start}px)` }}
             >
+              <FileExplorerIndentGuides depth={inlineDepth - displayDepthOffset} />
               <InlineInputRow
                 depth={inlineDepth - displayDepthOffset}
                 inlineInput={inlineInput!}
@@ -221,6 +223,7 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
             className={cn('absolute left-0 right-0', isInDropTarget && 'bg-border')}
             style={{ transform: `translateY(${vItem.start}px)` }}
           >
+            <FileExplorerIndentGuides depth={n.depth - displayDepthOffset} />
             <FileExplorerRow
               displayDepthOffset={displayDepthOffset}
               node={n}
