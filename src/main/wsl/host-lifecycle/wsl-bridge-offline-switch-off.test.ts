@@ -81,8 +81,9 @@ describe('the WSL hosts switch off once the bridge is offline', () => {
     await service.enabledChanged(true)
     expect(connector.disconnect).not.toHaveBeenCalled()
     await service.enabledChanged(false)
-    expect(connector.disconnect).toHaveBeenCalledExactlyOnceWith('Ubuntu')
-    expect(deps.publish).toHaveBeenCalledWith(
+    // Every host's liveness watch stops (no reconnect after a drop); the connected one closes.
+    expect(connector.disconnect.mock.calls).toEqual([['Ubuntu'], ['Debian']])
+    expect(deps.publish).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ environmentId: 'wsl-ubuntu', state: 'closed' })
     )
     vi.clearAllMocks()

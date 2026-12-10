@@ -24,6 +24,18 @@ vi.mock('../../git/command-runner/host-routing/wsl-linked-worktree-git-routing',
   usesHostGitForWslLinkedWorktree: () => true
 }))
 
+// Launch wiring: the drive-letter work is out of scope here, only what it registers.
+vi.mock('../filesystem/wsl-mapped-drive-check-install', () => ({
+  installMainWslMappedDriveChecks: () => {}
+}))
+vi.mock('../filesystem/wsl-mapped-drive-answers-file', () => ({
+  loadWslMappedDriveAnswers: async () => {}
+}))
+vi.mock('../filesystem/wsl-mapped-drive-verification', () => ({
+  classifyProjectDriveLetters: async () => {}
+}))
+
+const { loadWslMappedDriveStartup } = await import('../filesystem/wsl-mapped-drive-startup')
 const { resolveGitCommand } =
   await import('../../git/command-runner/host-routing/git-command-resolution')
 const { measureReclaimableBytesViaWorker, scanLocalWorkspaceSpaceWorktreeViaWorker } =
@@ -109,6 +121,22 @@ describe('worker dispatch with the bridge offline', () => {
     ])
     expect(realpath).not.toHaveBeenCalled()
     expect(rows[0]?.path).toBe(REPO)
+  })
+
+  it("launch wiring registers main's offline check, so the catalog snapshot carries it", async () => {
+    setFolderUpgradeBridgeOfflineCheck(() => false)
+    setWslBridgeOfflineProjectRoots(() => [])
+    const catalog = {
+      getRepos: () => [repo],
+      getFolderWorkspaces: () => [],
+      getAllWorktreeMeta: () => ({}),
+      getWorkspaceSession: () => ({})
+    }
+    await (
+      await loadWslMappedDriveStartup('/tmp')
+    )(catalog)
+    expect(wslBridgeOfflineDistroOfPath(REPO)).toBe('Ubuntu')
+    expect(toDetectedListingRepoSnapshot(repo).wslBridgeOffline).toBe(true)
   })
 
   it('leaves every worker path as today with the gate off', async () => {

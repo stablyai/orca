@@ -18,8 +18,13 @@ export async function closeWslHostsOnSwitchOff(
   if (enabled || !connector || !wslBridgeOffline()) {
     return
   }
-  for (const record of records.filter((entry) => connector.get(entry.distro))) {
+  for (const record of records) {
+    const connected = connector.get(record.distro) !== null
+    // Every host, not only connected ones: stopping its liveness watch also ends a reconnect
+    // after a drop and keeps an in-flight connect from arming one (it never boots a distro).
     await connector.disconnect(record.distro).catch(() => {})
-    board.set(toWslHostStatus(record, { state: 'closed' }, null))
+    if (connected) {
+      board.set(toWslHostStatus(record, { state: 'closed' }, null))
+    }
   }
 }
