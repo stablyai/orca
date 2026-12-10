@@ -54,13 +54,20 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['bot', 'set'],
-    summary: 'Set the model or reasoning effort an existing bot uses',
-    usage: 'orca bot set --bot <name> [--model <id>] [--effort <level>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'model', 'effort'],
+    summary:
+      'Set the model or reasoning effort an existing bot uses, or pin it to one of your saved Claude accounts, whatever `orca account select` picks',
+    usage:
+      'orca bot set --bot <name> [--model <id>] [--effort <level>] [--claude-account <id|email|label|none>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'model', 'effort', 'claude-account'],
     notes: [
-      'Pass --model, --effort or both. A choice you leave out keeps its current value.',
-      'On hosts that sync bot settings to open chats, chats using the bot’s defaults pick up the change on their next turn.'
-    ]
+      ...BOT_NOTES,
+      'Pass --model, --effort, --claude-account or any of them together. A choice you leave out keeps its current value.',
+      'On hosts that sync bot settings to open chats, chats using the bot’s defaults pick up the change on their next turn.',
+      "With --claude-account, its Home Chat, its other chats and its automation runs start Claude on that account, except a WSL chat, which keeps its distro's selection; `none` makes them follow this computer's selection again.",
+      'If that account is signed out or removed, its chats refuse to start rather than run on another account. `orca account list --agent claude` shows the saved accounts.',
+      'Anyone who runs orca on this computer can change it, as with `orca account select`; a teammate the bot is shared with cannot.'
+    ],
+    examples: ['orca bot set --bot ranger --claude-account Work']
   },
   {
     path: ['bot', 'chats'],
@@ -81,19 +88,6 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'List your newest asks: pending, answered-delivered, answered, answered-not-delivered or cancelled:<cause>',
     usage: 'orca bot asks [--json]',
     allowedFlags: [...GLOBAL_FLAGS]
-  },
-  {
-    path: ['bot', 'set'],
-    summary: 'Pin a bot to one of your saved Claude accounts, whatever `orca account select` picks',
-    usage: 'orca bot set --bot <name> --claude-account <id|email|label|none> [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'claude-account'],
-    notes: [
-      ...BOT_NOTES,
-      "Its Home Chat, its other chats and its automation runs then start Claude on that account, except a WSL chat, which keeps its distro's selection; `none` makes them follow this computer's selection again.",
-      'If that account is signed out or removed, its chats refuse to start rather than run on another account. `orca account list --agent claude` shows the saved accounts.',
-      'Anyone who runs orca on this computer can change it, as with `orca account select`; a teammate the bot is shared with cannot.'
-    ],
-    examples: ['orca bot set --bot ranger --claude-account Work']
   },
   {
     path: ['bot', 'chats', 'open'],
