@@ -9,10 +9,12 @@ import '../../../native-chat/agent-session-journal/writing/journal-row-builders'
 import { journalLifecycleItemMutation } from '../../../native-chat/agent-session-journal/writing/journal-lifecycle-mutation'
 import type { JournalSqlReads } from '../../../native-chat/agent-session-journal/journal-sql-reads'
 import { journalKeyBatches } from '../../../native-chat/agent-session-journal/journal-key-batches'
+import { HISTORY_CATCH_UP_MAX_IMPORT_ROWS } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
 import {
   continuedOutsideNotice,
   continuedOutsideRecordId,
   createHistoryCatchUpBatch,
+  HISTORY_CATCH_UP_MAX_OPERATIONS,
   type HistoryCatchUpPlan
 } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 
@@ -101,7 +103,10 @@ export async function createPiHistoryImportPlan(input: {
   divider: boolean
   check: () => void
 }): Promise<HistoryCatchUpPlan | null> {
-  const batch = createHistoryCatchUpBatch()
+  // Pi advances one leaf claim. A partial first import would leave known rows without a claim,
+  // so keep one atomic plan. Count source entries as before but charge every expanded row and byte.
+  const batch = createHistoryCatchUpBatch(HISTORY_CATCH_UP_MAX_IMPORT_ROWS)
+  const maxEntries = HISTORY_CATCH_UP_MAX_OPERATIONS - (input.divider ? 1 : 0)
   // Alias writers (provider echoes, accepted-send provider ids, context replacement, imports) map a
   // Pi key only to itself: its user rows declare `echoOf`, which writes a self-alias. Since
   // canonicalItemId(k) === k through one, a direct visible-row lookup answers as a canonical one
@@ -126,6 +131,9 @@ export async function createPiHistoryImportPlan(input: {
     const parts = decodePiSessionEntryLine(JSON.stringify(entry), entry.id, identity)
     if (parts.length === 0) {
       continue
+    }
+    if (entryIds.length >= maxEntries) {
+      throw new Error('too-large')
     }
     if (entryIds.length === 0 && input.divider) {
       batch.push(

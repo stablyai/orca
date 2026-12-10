@@ -488,6 +488,40 @@ async function subagentRows(journal: AgentSessionJournal): Promise<string[]> {
 }
 
 describe('Pi import presence', () => {
+  it('imports a full batch of mixed Pi entries once, including all their reasoning rows', async () => {
+    const { journal, sink } = await openJournal()
+    const path = piEntries(1_024).map((entry) => ({
+      ...entry,
+      message: {
+        role: 'assistant',
+        content: [
+          { type: 'text', text: 'Checking.' },
+          { type: 'thinking', thinking: 'Check the result.' },
+          { type: 'text', text: entry.id }
+        ]
+      }
+    }))
+    const reconcile = () =>
+      catchUp(sink, ({ history, check }) =>
+        createPiHistoryImportPlan({
+          sessionFile: PI_FILE,
+          epoch: history.cursor().epoch,
+          reads: history.reads,
+          path,
+          rewound: false,
+          divider: false,
+          check
+        })
+      )
+
+    expect(await reconcile()).toBe('committed')
+    const rows = await readTestJournalItems(journal)
+    expect(rows).toHaveLength(3 * path.length)
+    expect(rows.at(-2)?.body).toMatchObject({ role: 'reasoning', state: 'completed' })
+    expect(rows.at(-1)?.itemId).toBe(agentJournalItemKey(piHistoryEntryIdentity(PI_FILE, 'e1023')))
+    expect(await reconcile()).toBe('nothing')
+  }, 60_000)
+
   it(
     'finds 5,000 imported entries in bounded batches and plans nothing',
     async () => {

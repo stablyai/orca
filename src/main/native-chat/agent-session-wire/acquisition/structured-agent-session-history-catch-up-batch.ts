@@ -30,7 +30,7 @@ export type HistoryCatchUpBatchEntry = {
 }
 
 /** Stage the whole bounded plan before any sink admission. */
-export function createHistoryCatchUpBatch() {
+export function createHistoryCatchUpBatch(maxOperations = HISTORY_CATCH_UP_MAX_OPERATIONS) {
   const mutations: JournalLifecycleIdentityMutationInput[] = []
   const keys: string[] = []
   const expectedItems: ExpectedHistoryItem[] = []
@@ -47,7 +47,7 @@ export function createHistoryCatchUpBatch() {
     return { expectedText, cost }
   }
   const fits = (addedAdmissions: number, addedBytes: number): boolean =>
-    admissions + addedAdmissions <= HISTORY_CATCH_UP_MAX_OPERATIONS &&
+    admissions + addedAdmissions <= maxOperations &&
     bytes + addedBytes + HISTORY_CATCH_UP_BATCH_ENVELOPE_BYTES <= HISTORY_CATCH_UP_MAX_BYTES
   const record = (
     serialized: string,
