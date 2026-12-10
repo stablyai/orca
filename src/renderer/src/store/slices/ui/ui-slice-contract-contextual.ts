@@ -15,8 +15,15 @@ import type { WslMovedProject } from '../../../../../shared/wsl-move/wsl-moved-p
 export type WorktreeCardsIntroChoice = 'classic' | 'v1' | 'v2'
 
 export type UISliceContextual = {
+  /** Settings floats over the current view in a draggable in-app window; activeView is left untouched. */
+  settingsWindowOpen: boolean
+  /** Maximized Settings fills the page area as a full page instead of floating. Remembered across opens. */
+  settingsWindowMaximized: boolean
+  setSettingsWindowMaximized: (maximized: boolean) => void
   openSettingsPage: () => void
   closeSettingsPage: () => void
+  /** Closes Settings once its discard check approves (nothing unsaved, or Discard); Cancel keeps it open. */
+  leaveSettingsWindow: () => void
   settingsNavigationTarget: SettingsNavigationTarget | null
   openSettingsTarget: (target: NonNullable<UISliceContextual['settingsNavigationTarget']>) => void
   clearSettingsTarget: () => void

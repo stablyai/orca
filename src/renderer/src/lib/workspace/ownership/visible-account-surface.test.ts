@@ -100,7 +100,7 @@ describe('visibleAccountHostId', () => {
 
   it('ignores a pending chat that is not on screen', () => {
     const hidden = state({
-      activeView: 'settings',
+      activeView: 'tasks',
       activePendingCreationId: 'c1',
       pendingWorktreeCreations: { c1: pendingChat('local-repo') }
     })

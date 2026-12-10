@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { leaveSettingsThen } from '../settings/page/settings-leave-guard'
 import { openBotHome, readBots } from '@/lib/bot-catalog'
 import { botConnectorRowKey, openBotConnectorPage } from './bot-connector-page'
 import type { Bot } from '../../../../shared/bot-types'
@@ -41,7 +42,7 @@ function openBotSettingsPanel(bot: Bot, place: BotSettingsPlace | undefined): bo
 
 /** The host a link opens the view in: Settings while Settings shows, else the bot's panel. */
 function linkHost(): BotSettingsHost {
-  return useAppStore.getState().activeView === 'settings' ? 'page' : 'panel'
+  return useAppStore.getState().settingsWindowOpen ? 'page' : 'panel'
 }
 
 /**
@@ -55,8 +56,29 @@ export function openBotSettings(botId: string, place?: BotSettingsPlace): void {
   }
 }
 
-/** The bot's page with its Connectors tab showing; false when its page can't open. */
-export function openBotConnectorsTab(bot: Bot, entryKey?: string): boolean {
+/** The bot's Connectors tab; from Settings only after its discard check (`then` never runs on Cancel). */
+export function openBotConnectorsTab(
+  bot: Bot,
+  entryKey?: string,
+  then?: (opened: boolean) => void
+): void {
+  const isOnSettings = (): boolean => useAppStore.getState().settingsWindowOpen
+  void leaveSettingsThen(isOnSettings, () => {
+    // Closed before navigating, so the view change doesn't ask the discard question a second time.
+    const leftSettings = isOnSettings()
+    if (leftSettings) {
+      useAppStore.getState().closeSettingsPage()
+    }
+    const opened = showBotConnectorsTab(bot, entryKey)
+    if (!opened && leftSettings) {
+      // Nothing to go to: stay in Settings (same render, so it never unmounts).
+      useAppStore.setState({ settingsWindowOpen: true })
+    }
+    then?.(opened)
+  })
+}
+
+function showBotConnectorsTab(bot: Bot, entryKey: string | undefined): boolean {
   if (!openBotHome(bot)) {
     return false
   }

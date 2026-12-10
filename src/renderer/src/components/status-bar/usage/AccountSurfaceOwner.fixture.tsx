@@ -94,7 +94,8 @@ function fixture(
       repos: [repo, source],
       worktreesByRepo: { preview: [worktree] },
       activeWorktreeId: worktree.id,
-      activeView: hidden ? 'settings' : 'terminal',
+      // A full page (Tasks) hides the pending chat; Settings no longer does, it floats over it.
+      activeView: hidden ? 'tasks' : 'terminal',
       activePendingCreationId: split ? null : 'creation',
       pendingWorktreeCreations: { creation: pending },
       runtimeEnvironments: [

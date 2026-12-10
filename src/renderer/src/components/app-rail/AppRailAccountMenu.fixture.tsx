@@ -7,6 +7,8 @@ import { AppRailAccountMenu } from './AppRailAccountMenu'
 import { AppRail } from './AppRail'
 import { useAppStore } from '@/store'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
+import { SettingsWindow } from '../settings/window/SettingsWindow'
+import { SettingsMount, SettingsSlot } from '../settings/window/SettingsHost'
 
 const SIGNED_OUT: OrcaProfileAuthStatus = {
   activeProfileId: 'fixture',
@@ -154,28 +156,26 @@ export const railShort = defineFixture({
   render: () => <FullRail height={170} />
 })
 
-const SettingsPage = React.lazy(() => import('../settings/Settings'))
-
-/** The rail next to the page area, mounting the real Settings page the way the app shell does. */
+/** The rail next to the page area, mounting the real Settings window the way the app shell does. */
 function RailWithPage(): React.JSX.Element {
-  const activeView = useAppStore((s) => s.activeView)
+  const maximized = useAppStore((s) => s.settingsWindowOpen && s.settingsWindowMaximized)
   return (
     <div className="flex" style={{ height: 640 }}>
       <div className="flex w-10 shrink-0 flex-col">
         <AppRail listVisible />
       </div>
-      <div data-fixture-active-view={activeView} className="flex min-w-0 flex-1 flex-col">
-        {activeView === 'settings' ? (
-          // The app shell provides the confirmation dialog Settings uses for unsaved changes.
-          <ConfirmationDialogProvider>
-            <React.Suspense fallback={null}>
-              <SettingsPage />
-            </React.Suspense>
-          </ConfirmationDialogProvider>
+      <div className="flex min-w-0 flex-1 flex-col">
+        {maximized ? (
+          <SettingsSlot />
         ) : (
           <div className="p-4 text-sm text-muted-foreground">Workspaces</div>
         )}
       </div>
+      {/* The app shell provides the confirmation dialog Settings uses for unsaved changes. */}
+      <ConfirmationDialogProvider>
+        <SettingsWindow />
+        <SettingsMount />
+      </ConfirmationDialogProvider>
     </div>
   )
 }
@@ -189,5 +189,12 @@ export const railWithPage = defineFixture({
       return { status: 'signed-out', auth: SIGNED_OUT, activeProfileId: 'fixture', profiles: [] }
     }
   },
+  render: () => <RailWithPage />
+})
+
+/** Settings open in its floating window over the page. */
+export const railWithSettingsWindow = defineFixture({
+  width: 1200,
+  store: { orcaProfileAuthStatus: ALEX, settingsWindowOpen: true, settingsWindowMaximized: false },
   render: () => <RailWithPage />
 })

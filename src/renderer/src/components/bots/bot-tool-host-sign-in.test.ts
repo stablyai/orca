@@ -78,7 +78,8 @@ it('uses paste mode for remote regular sign-in and cancels when the last paste s
     'regular',
     remoteBot,
     url,
-    expect.any(AbortSignal)
+    expect.any(AbortSignal),
+    expect.anything()
   )
   expect(hostAttempts.get(key)?.paste).toBe(true)
 
@@ -100,7 +101,13 @@ it('uses routed mode for local sign-in and keeps it running when the last holder
     name: 'vercel',
     mode: 'routed'
   })
-  expect(openConnectorPageIn).toHaveBeenCalledWith('local', localBot, url, expect.any(AbortSignal))
+  expect(openConnectorPageIn).toHaveBeenCalledWith(
+    'local',
+    localBot,
+    url,
+    expect.any(AbortSignal),
+    expect.anything()
+  )
   expect(hostAttempts.get(key)?.paste).toBe(false)
 
   release()
@@ -159,7 +166,13 @@ it('opens agent-CLI sign-in URLs through openConnectorPageIn with the chosen bro
     botId: localBot.id,
     name: 'vercel'
   })
-  expect(openConnectorPageIn).toHaveBeenCalledWith('local', localBot, url, expect.any(AbortSignal))
+  expect(openConnectorPageIn).toHaveBeenCalledWith(
+    'local',
+    localBot,
+    url,
+    expect.any(AbortSignal),
+    expect.anything()
+  )
 })
 
 it('omits browser choices on Windows only for local Claude agent-CLI tools', () => {

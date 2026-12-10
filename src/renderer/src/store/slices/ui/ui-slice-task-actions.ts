@@ -26,7 +26,8 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
     previousViewBeforeMobile: 'terminal',
     previousViewBeforePlugins: 'terminal',
     previousViewBeforeArtifacts: 'terminal',
-    setActiveView: (view) => set({ activeView: view }),
+    setActiveView: (view) =>
+      view === 'settings' ? get().openSettingsPage() : set({ activeView: view }),
     taskPageData: {},
     taskResumeState: undefined,
     taskListPosition: null,

@@ -149,8 +149,8 @@ it('keeps focus on the rail when closing the list turns More back into Customize
 })
 
 it('does not keep a focus sample from a list toggle off Workspaces', async () => {
-  // On Settings the list column is hidden, so Mod+B flips the saved list state but moves nothing on the rail.
-  act(() => useAppStore.setState({ activeView: 'settings' }))
+  // On Space the list column is hidden, so Mod+B flips the saved list state but moves nothing on the rail.
+  act(() => useAppStore.setState({ activeView: 'space' }))
   const railOnSettings = (): React.JSX.Element => (
     <TooltipProvider>
       <AppRail listVisible={false} />

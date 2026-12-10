@@ -30,13 +30,13 @@ function openMobilePairingFromMain(environmentId?: string, resumedSeq?: number):
     if (mountedMobilePairingBridgeCount <= 0) {
       return
     }
-    let sawSettingsOpen = store.activeView === 'settings'
+    let sawSettingsOpen = store.settingsWindowOpen
     deferredMobilePairingUnsub = useAppStore.subscribe((state) => {
       if (seq !== mobilePairingOpenSeq || mountedMobilePairingBridgeCount <= 0) {
         clearDeferredMobilePairing()
         return
       }
-      if (state.activeView === 'settings') {
+      if (state.settingsWindowOpen) {
         sawSettingsOpen = true
       } else if (sawSettingsOpen) {
         clearDeferredMobilePairing()
@@ -121,13 +121,13 @@ export function requestMobileQrAutoGenerate(targetKey: string): void {
   pendingAutoGenerate = { id: ++nextAutoGenerateId, targetKey }
   stopNavigationWatcher()
   // Clear unconsumed requests if Settings closes or navigates away even if the target pane never mounted.
-  let sawSettingsOpen = useAppStore.getState().activeView === 'settings'
+  let sawSettingsOpen = useAppStore.getState().settingsWindowOpen
   clearOnNavigationUnsub = useAppStore.subscribe((state) => {
     if (!pendingAutoGenerate) {
       stopNavigationWatcher()
       return
     }
-    if (state.activeView === 'settings') {
+    if (state.settingsWindowOpen) {
       sawSettingsOpen = true
       if (state.settingsNavigationTarget && state.settingsNavigationTarget.pane !== 'mobile') {
         clearPendingAutoGenerate()

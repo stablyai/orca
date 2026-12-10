@@ -59,7 +59,7 @@ const NO_EDITOR_WORKSPACE_MESSAGE =
 /** `open` may leave Settings for the workspace behind it; a capture never changes the view. */
 function showWorkspace(requestId: string, leaveSettings: boolean): Failure | null {
   const state = useAppStore.getState()
-  if (leaveSettings && state.activeView === 'settings') {
+  if (leaveSettings && state.settingsWindowOpen) {
     state.closeSettingsPage()
   }
   const shown = useAppStore.getState()
@@ -188,7 +188,7 @@ async function openEditor(
       `This window does not list ${pluginKey}/${editorId} yet.`
     )
   }
-  if (useAppStore.getState().activeView === 'settings') {
+  if (useAppStore.getState().settingsWindowOpen) {
     useAppStore.getState().closeSettingsPage()
   }
   const previousWorktreeId = useAppStore.getState().activeWorktreeId

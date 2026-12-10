@@ -10,15 +10,14 @@ import {
 import { callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { translate } from '@/i18n/i18n'
 import { openConnectorPageIn } from '@/lib/connector-page-browser-open'
+import { captureSettingsLeaveForWorkspaceTab } from '@/lib/settings-leave-for-workspace-tab'
 import { connectorBrowserChoices, type ConnectorBrowser } from '@/lib/connector-page-browser-policy'
-import { readBotHostStatus } from '@/lib/bot-host-status'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   botToolSignInPastedQuery,
   type BotToolSignInAttemptView
 } from '../../../../shared/bot-tool-sign-in'
-import { BOTS_TOOLS_OWNED_SIGN_IN_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import { changed, subscribe } from './bot-tools-revision'
+import { clearBotToolHostNames, hostSignsInForDevices } from './bot-tool-host-capability'
 import {
   begin,
   connecting,
@@ -35,6 +34,8 @@ import {
 export class BotToolPasteRefused extends Error {}
 // A dropped connection retries the wait this often; the attempt lives on the host until it expires.
 const HOST_RETRY_MS = 2_000
+
+export { botToolHostName } from './bot-tool-host-capability'
 
 export type BotToolHostSignInView = {
   state: 'waiting' | 'finishing'
@@ -59,20 +60,6 @@ export function useBotToolHostSignIn(bot: BotRef, name: string): BotToolHostSign
   }
 }
 
-/** The name of each bot host's computer as it last said it, for "Update Orca on …". */
-const hostNames = new Map<ExecutionHostId, string>()
-export function botToolHostName(hostId: ExecutionHostId): string | null {
-  return hostNames.get(hostId) ?? null
-}
-
-async function hostSignsInForDevices(hostId: ExecutionHostId): Promise<boolean> {
-  const status = await readBotHostStatus(hostId)
-  if (status?.machineName) {
-    hostNames.set(hostId, status.machineName)
-  }
-  return status?.capabilities?.includes(BOTS_TOOLS_OWNED_SIGN_IN_RUNTIME_CAPABILITY) === true
-}
-
 /**
  * Orca's own sign-in run on the bot's host for this window. `routed`: the page opens in the bot's
  * workspace browser, whose traffic goes through the host, so the app returns to the host's own
@@ -83,7 +70,9 @@ export async function signInOnHost(
   bot: BotRef,
   name: string,
   mode: 'routed' | 'paste',
-  destination?: ConnectorBrowser
+  destination?: ConnectorBrowser,
+  // Captured before the host RPCs, so Settings opened meanwhile stays open.
+  leaveSettingsForWorkspaceTab = captureSettingsLeaveForWorkspaceTab()
 ): Promise<string | null> {
   const key = startedKey(bot, name)
   if (!started.has(key)) {
@@ -167,7 +156,8 @@ export async function signInOnHost(
       target,
       bot,
       view.authorizationUrl,
-      pending.controller.signal
+      pending.controller.signal,
+      { leaveSettingsForWorkspaceTab }
     ).catch(() => false)
     if (newestStart.get(key) !== start || !opened) {
       hostLoopbacks.cancelHandle(key, loopback)
@@ -329,7 +319,7 @@ export async function finishOnHost(key: string, address: string): Promise<void> 
 
 /** Forgets the host's name, for fixtures that share one page. */
 export function resetBotToolHostName(): void {
-  hostNames.clear()
+  clearBotToolHostNames()
   holders.clear()
   starting.clear()
   hostLoopbacks.clear()

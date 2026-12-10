@@ -1,7 +1,9 @@
 import { revealFloatingWorkspacePanel } from '@/components/floating-terminal/workspace/floating-workspace-panel-reveal'
 import { useAppStore } from '@/store'
+import { captureSettingsLeaveForWorkspaceTab } from './settings-leave-for-workspace-tab'
 import { parseRoutableExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
+import { isFloatingWorkspaceId } from '../../../shared/workspace/identity/floating-workspace-worktree'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { openBotHostPageOrSay } from './bot-host-page'
 import { readBots } from './bot-catalog-snapshot'
@@ -167,12 +169,15 @@ export async function openConnectorPageIn(
   {
     keepView,
     onOpenedInOrca,
-    onBeforeWorkspaceReveal
+    onBeforeWorkspaceReveal,
+    leaveSettingsForWorkspaceTab = captureSettingsLeaveForWorkspaceTab()
   }: {
     /** Some setup dialogs belong to the current view and must survive opening the local browser. */
     keepView?: boolean
     onOpenedInOrca?: (localPage?: BrowserOpenResult) => void
     onBeforeWorkspaceReveal?: () => void
+    /** From captureSettingsLeaveForWorkspaceTab when the flow began before this call. */
+    leaveSettingsForWorkspaceTab?: () => void
   } = {}
 ): Promise<boolean> {
   if (signal.aborted) {
@@ -200,13 +205,15 @@ export async function openConnectorPageIn(
       if (bot.hostId === 'local') {
         return false
       }
-      // The host opener brings workspace tabs forward before requesting the remote page.
-      if (useAppStore.getState().activeView !== 'terminal') {
+      // The host opener can switch workspaces mid-open, which closes floating Settings and unmounts the caller.
+      const { activeView, settingsWindowOpen } = useAppStore.getState()
+      if (activeView !== 'terminal' || settingsWindowOpen) {
         onBeforeWorkspaceReveal?.()
       }
       const opened = await openOnBotHost(bot, parsed.href, signal)
       if (opened && !signal.aborted) {
         onOpenedInOrca?.()
+        leaveSettingsForWorkspaceTab()
         return true
       }
       return false
@@ -222,6 +229,9 @@ export async function openConnectorPageIn(
       return false
     }
     onOpenedInOrca?.(localPage)
+    if (!isFloatingWorkspaceId(localPage.worktreeId)) {
+      leaveSettingsForWorkspaceTab()
+    }
     return true
   } catch (error) {
     if (!signal.aborted) {

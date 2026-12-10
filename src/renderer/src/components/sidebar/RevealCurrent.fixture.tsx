@@ -238,13 +238,16 @@ export const workerRevealed = defineFixture({
   interact: clickReveal
 })
 
-/** Settings in front: nothing in the sidebar is current, so the button is off and its tooltip says why. */
-export const settingsDisabled = defineFixture({
+/**
+ * A full page in front (Tasks): nothing in the sidebar is current, so the button is off and its tooltip says why.
+ * Settings no longer counts: it floats over the workspace, and maximized it hides the sidebar.
+ */
+export const fullPageDisabled = defineFixture({
   width: 300,
   store: {
     ...BASE_STORE,
     collapsedGroups: new Set([PROJECTS_SECTION_GROUP_KEY]),
-    activeView: 'settings',
+    activeView: 'tasks',
     activeWorkspaceKey: BUILDER_KEY,
     activeWorkspaceExecutionHostId: 'local'
   },

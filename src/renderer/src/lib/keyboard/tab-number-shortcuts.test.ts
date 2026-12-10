@@ -69,7 +69,7 @@ describe('resolveTabNumberShortcutTarget', () => {
   it('targets the focused workspace over a hidden active one, as the floating panel does', () => {
     const otherView = {
       ...state,
-      activeView: 'settings' as const,
+      activeView: 'tasks' as const,
       activeWorktreeId: 'repo::/other'
     }
     expect(resolveTabNumberShortcutTarget(otherView, 0, () => null)).toBeNull()

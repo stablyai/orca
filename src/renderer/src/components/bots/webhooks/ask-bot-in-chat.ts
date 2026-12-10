@@ -4,8 +4,8 @@ import type { Bot } from '../../../../../shared/bot-types'
 
 /** Leaves Settings for the bot's Chat with `draft` typed, unsent: hooks are made and changed there. */
 export function askBotInChat(bot: Bot, draft: string): void {
-  const { activeView, closeSettingsPage } = useAppStore.getState()
-  if (activeView === 'settings') {
+  const { settingsWindowOpen, closeSettingsPage } = useAppStore.getState()
+  if (settingsWindowOpen) {
     closeSettingsPage()
   }
   void openBotHomeTab(bot, { draft })

@@ -7,7 +7,10 @@ import { useAppStore } from '../../store/index'
 export function toggleAgentDashboardFromShortcut(
   state: Pick<
     AppState,
-    'activeView' | 'agentDashboardDrawerOpen' | 'setSidebarOpen' | 'setAgentDashboardDrawerOpen'
+    | 'settingsWindowOpen'
+    | 'agentDashboardDrawerOpen'
+    | 'setSidebarOpen'
+    | 'setAgentDashboardDrawerOpen'
   > & {
     settings: Pick<
       GlobalSettings,
@@ -16,10 +19,7 @@ export function toggleAgentDashboardFromShortcut(
   },
   openPopout: () => void
 ): void {
-  if (
-    state.activeView === 'settings' ||
-    state.settings?.experimentalAgentDashboardPopout !== true
-  ) {
+  if (state.settingsWindowOpen || state.settings?.experimentalAgentDashboardPopout !== true) {
     return
   }
   if (resolveAgentDashboardMode(state.settings) === 'popout') {

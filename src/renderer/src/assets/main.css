@@ -2003,6 +2003,11 @@ body[data-modal-overlay-open]
   background-color: transparent;
 }
 
+/* Settings window: same card, inset from the window frame. */
+[data-settings-window] [data-settings-card] {
+  margin: 0 var(--shell-card-inset) var(--shell-card-inset) 0;
+}
+
 [data-shell-card] .settings-view-shell:has(> [data-settings-sidebar]) {
   background-color: var(--worktree-sidebar);
 }

@@ -249,7 +249,7 @@ export function createAppCommandHandlers(
       () => {
         // A new profile has no board, so its (user-bound) chord falls through like any unbound key.
         if (
-          activeView === 'settings' ||
+          useAppStore.getState().settingsWindowOpen ||
           !isWorkspaceBoardAvailable(useAppStore.getState().settings)
         ) {
           return false
@@ -270,7 +270,7 @@ export function createAppCommandHandlers(
       'view.tasks',
       () => {
         const store = useAppStore.getState()
-        if (activeView === 'settings' || !store.repos.some((repo) => isGitRepoKind(repo))) {
+        if (store.settingsWindowOpen || !store.repos.some((repo) => isGitRepoKind(repo))) {
           return false
         }
         return claim('view.tasks', () => store.openTaskPage())

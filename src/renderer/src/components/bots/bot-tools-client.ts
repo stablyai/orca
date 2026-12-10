@@ -17,6 +17,7 @@ import type {
 } from '../../../../shared/bot-tool-sign-in'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { openConnectorPageIn } from '@/lib/connector-page-browser-open'
+import { captureSettingsLeaveForWorkspaceTab } from '@/lib/settings-leave-for-workspace-tab'
 import { connectorBrowserChoices, type ConnectorBrowser } from '@/lib/connector-page-browser-policy'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { isMcpServerTypedFailureCode } from '../../../../shared/mcp-servers/mcp-servers'
@@ -116,15 +117,16 @@ export async function connectBotTool(
 ): Promise<string | null> {
   const key = startedKey(bot, name)
   begin(key)
+  const leaveSettingsForWorkspaceTab = captureSettingsLeaveForWorkspaceTab()
   // The web client has no Orca browser and signs in by pasting; a desktop opens a server bot's
   // page in that server's own session, or in the regular browser with paste.
   if (owned && isPairedWebClientWindow()) {
-    return signInOnHost(bot, name, 'paste')
+    return signInOnHost(bot, name, 'paste', undefined, leaveSettingsForWorkspaceTab)
   }
   if (owned) {
     const mode =
       bot.hostId !== LOCAL_EXECUTION_HOST_ID && destination === 'regular' ? 'paste' : 'routed'
-    return signInOnHost(bot, name, mode, destination)
+    return signInOnHost(bot, name, mode, destination, leaveSettingsForWorkspaceTab)
   }
   const answer = await callBotRpc<ConnectAnswer>(bot, 'bots.tools.connect', {
     botId: bot.id,
@@ -146,7 +148,9 @@ export async function connectBotTool(
   }
   if (answer.authorizationUrl) {
     const target = destination ?? connectorBrowserChoices('loopback', { hostId: bot.hostId })[0]
-    void openConnectorPageIn(target, bot, answer.authorizationUrl, new AbortController().signal)
+    void openConnectorPageIn(target, bot, answer.authorizationUrl, new AbortController().signal, {
+      leaveSettingsForWorkspaceTab
+    })
   }
   return answer.authorizationUrl
 }

@@ -132,7 +132,8 @@ it('keeps a paired bot connector tab on the desktop profile inside its bot works
 
 it('keeps the invoking view in place when falling back to the floating browser', async () => {
   useAppStore.setState({
-    activeView: 'settings',
+    activeView: 'terminal',
+    settingsWindowOpen: true,
     settings: { ...getDefaultSettings('/home/fixture'), floatingTerminalEnabled: false }
   })
   const controller = new AbortController()
@@ -146,7 +147,8 @@ it('keeps the invoking view in place when falling back to the floating browser',
 
   expect(result).toBe(true)
   expect(useAppStore.getState()).toMatchObject({
-    activeView: 'settings',
+    activeView: 'terminal',
+    settingsWindowOpen: true,
     floatingWorkspacePanelOpen: true
   })
 })
@@ -154,7 +156,8 @@ it('keeps the invoking view in place when falling back to the floating browser',
 it('opens a local loopback page without replacing the view that owns setup', async () => {
   const url = 'http://127.0.0.1:34123/authorize'
   useAppStore.setState({
-    activeView: 'settings',
+    activeView: 'terminal',
+    settingsWindowOpen: true,
     settings: { ...getDefaultSettings('/home/fixture'), floatingTerminalEnabled: false }
   })
 
@@ -171,7 +174,8 @@ it('opens a local loopback page without replacing the view that owns setup', asy
   ).resolves.toBe(true)
 
   const state = useAppStore.getState()
-  expect(state.activeView).toBe('settings')
+  expect(state.activeView).toBe('terminal')
+  expect(state.settingsWindowOpen).toBe(true)
   expect(state.floatingWorkspacePanelOpen).toBe(true)
   const tab = state.browserTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID]?.[0]
   assert(tab)

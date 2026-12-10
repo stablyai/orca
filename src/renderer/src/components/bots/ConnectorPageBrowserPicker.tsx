@@ -15,6 +15,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { BotRef } from '@/lib/bot-hosts'
 import type { BrowserOpenResult } from '@/lib/browser/navigation/browser-link-destination'
 import { cn } from '@/lib/class-names'
+import { captureSettingsLeaveForWorkspaceTab } from '@/lib/settings-leave-for-workspace-tab'
 import { openConnectorPageIn } from '@/lib/connector-page-browser-open'
 import type { ConnectorBrowser } from '@/lib/connector-page-browser-policy'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
@@ -97,6 +98,7 @@ export function ConnectorPageBrowserPicker({
     if (getUrl) {
       setResolving(true)
     }
+    const leaveSettingsForWorkspaceTab = captureSettingsLeaveForWorkspaceTab()
     let beforeWorkspaceReveal: (() => void) | undefined
     // Set up the caller's return handling before a browser can take focus.
     const opening = Promise.resolve()
@@ -121,7 +123,8 @@ export function ConnectorPageBrowserPicker({
           },
           onOpenedInOrca: (page) => {
             localPage = page
-          }
+          },
+          leaveSettingsForWorkspaceTab
         })
         if (opened && !controller.signal.aborted) {
           onOpened?.(destination, localPage)

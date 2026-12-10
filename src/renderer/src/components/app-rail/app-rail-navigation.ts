@@ -103,9 +103,14 @@ export function isListRailItemActive(
  * Re-clicking an active list item (Workspaces or Activity) toggles the list; from anywhere else it returns to the
  * list showing that body and never collapses it.
  */
-export function activateListRailItem(store: RailNavigationStore, item: ListRailItemId): void {
+export function activateListRailItem(
+  store: RailNavigationStore,
+  item: ListRailItemId,
+  fromSettings = false
+): void {
   const { getState } = store
-  if (isListRailItemActive(getState(), item)) {
+  // Leaving Settings always reveals the list: the view behind Settings may already be this item.
+  if (!fromSettings && isListRailItemActive(getState(), item)) {
     getState().toggleSidebar()
     return
   }
@@ -141,7 +146,16 @@ export function listHiddenByRailPage(): boolean {
   return selectRailPageHidesWorkspaceList(useAppStore.getState())
 }
 
-/** Every rail exit from Settings goes through Settings' discard check; Cancel leaves everything as it was. */
-export function navigateFromRail(intent: () => void): void {
-  void leaveSettingsThen(() => useAppStore.getState().activeView === 'settings', intent)
+/** Rail exits from Settings wait for its discard check, then close it first: the target may already be behind it. */
+export function navigateFromRail(intent: (leftSettings: boolean) => void): void {
+  void leaveSettingsThen(
+    () => useAppStore.getState().settingsWindowOpen,
+    () => {
+      const leftSettings = useAppStore.getState().settingsWindowOpen
+      if (leftSettings) {
+        useAppStore.getState().closeSettingsPage()
+      }
+      intent(leftSettings)
+    }
+  )
 }

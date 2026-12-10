@@ -8,8 +8,6 @@ import {
 export function openHelpLink(url: string, options: OpenAppHttpLinkOptions = {}): void {
   openAppHttpLink(
     url,
-    useAppStore.getState().activeView === 'settings'
-      ? { ...options, destination: 'system' }
-      : options
+    useAppStore.getState().settingsWindowOpen ? { ...options, destination: 'system' } : options
   )
 }
