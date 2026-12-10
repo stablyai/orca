@@ -5,7 +5,7 @@ import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { readHostBots, useBotHostConnectorStatus } from '@/lib/bot-catalog'
+import { useBotHostConnectorStatus } from '@/lib/bot-catalog'
 import type { BotHostConnectorStatus } from '@/lib/bot-catalog-snapshot'
 import {
   cancelBotHostSignIn,
@@ -27,7 +27,7 @@ import type { OrcaAccountServerStatus } from '../../../../shared/orca-account-se
 import { joinSentences } from '../../../../shared/text/sentence-joining'
 import { useBotHostLabel } from './use-bot-host-label'
 import { BotHostSignInBlocked, useBotHostSignInFromHere } from './bot-host-sign-in-from-here'
-import { openBotConnectorsTab } from './bot-settings-open'
+import { showSignInBesidePage } from './bot-host-sign-in-beside-page'
 
 /** What the notice says for a server bot; null says nothing. */
 export type BotHostNoticeState =
@@ -107,26 +107,6 @@ function linkedTo(
   return own && known.every((owner) => owner === own.userId)
     ? { email: own.email }
     : { email: null }
-}
-
-/**
- * The sign-in moves to a bot's Connectors tab first, then `startSignIn` runs. From Settings the
- * browser page leaves Settings; from a chat the setup dialog closes. The tab keeps the code, the
- * failure, and Cancel in view either way. From Settings both wait for its discard check, so Cancel
- * starts no sign-in; otherwise they run right away.
- */
-export function showSignInBesidePage(
-  hostId: ExecutionHostId,
-  bot: Bot | null,
-  startSignIn: () => void
-): void {
-  const target = bot ?? readHostBots(hostId)[0]
-  if (target) {
-    // Starts whether or not the page opened, as without Settings: only Cancel holds it back.
-    openBotConnectorsTab(target, undefined, startSignIn)
-  } else {
-    startSignIn()
-  }
 }
 
 function SignInWaiting({

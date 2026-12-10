@@ -11,7 +11,6 @@ import { resolveAppearanceAccordionDeepLink } from '../appearance/appearance-usa
 import { registerWindowCloseGuard } from '../../../app-shell/shutdown/window-close-request-coordinator'
 import { isIntentionalAppRestartInProgress } from '@/app-shell/updates/updater-beforeunload'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { translate } from '@/i18n/i18n'
 import {
   getSettingsTargetHostSelection,
   resolveSettingsTargetRepoId

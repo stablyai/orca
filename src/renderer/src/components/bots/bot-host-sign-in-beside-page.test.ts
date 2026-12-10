@@ -8,11 +8,11 @@ import {
   type UnsavedSettings
 } from '../settings/page/settings-unsaved-draft.test-fixture'
 import { PAIRED_HOST } from './bot-host-twins.test-fixture'
-import { showSignInBesidePage } from './BotConnectorsHostNotice'
+import { showSignInBesidePage } from './bot-host-sign-in-beside-page'
 
 // Only the bot page's navigation is faked: a remote bot's home needs a paired host behind it.
 const openBotHome = vi.hoisted(() => vi.fn<(bot: Bot) => boolean>())
-vi.mock('@/lib/bot-catalog', () => ({ openBotHome, readBots: () => [] }))
+vi.mock('@/lib/bot-catalog', () => ({ openBotHome, readBots: () => [], readHostBots: () => [] }))
 
 const REMOTE_BOT = stampBotHost(PAIRED_HOST, makeTestBot({ id: 'bot-remote' }))
 

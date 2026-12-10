@@ -4,7 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { useBotHostLabel } from './use-bot-host-label'
 import { startBotHostSignIn } from '@/lib/bot-host-orca-account'
-import { showSignInBesidePage } from './BotConnectorsHostNotice'
+import { showSignInBesidePage } from './bot-host-sign-in-beside-page'
 import { BotHostSignInBlocked, useBotHostSignInFromHere } from './bot-host-sign-in-from-here'
 import type { Bot } from '../../../../shared/bot-types'
 
