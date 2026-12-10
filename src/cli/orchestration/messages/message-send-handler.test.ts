@@ -5,15 +5,29 @@ import { dispatch } from '../../dispatch/dispatch'
 import { COMMAND_SPECS } from '../../specs/index'
 import { RuntimeClient } from '../../runtime/client'
 
-describe('orchestration send --type CLI handling', () => {
+function parseSend(args: string[]) {
+  const paths = COMMAND_SPECS.flatMap((spec) => specPaths(spec))
+  return normalizeCommandPositionals(
+    COMMAND_SPECS,
+    parseArgs(['orchestration', 'send', ...args], paths, COMMAND_SPECS)
+  )
+}
+
+// An empty value from a shell variable must fail before the host reads it as an absent flag.
+const EMPTY_FLAGS: [flag: string, args: string[]][] = [
+  ['--type', ['--subject', 'hi', '--to', 'bot:Other', '--type', '']],
+  ['--chat', ['--subject', 'hi', '--to', 'bot:Other', '--chat', '']],
+  // --on would otherwise check the peer runtime over RPC before the flag is validated.
+  ['--to', ['--subject', 'hi', '--on', 'peer', '--to', '']]
+]
+
+describe('orchestration send empty flags', () => {
   afterEach(() => {
     vi.restoreAllMocks()
   })
 
-  it('rejects an empty --type instead of sending an untyped status message', async () => {
-    const argv = ['orchestration', 'send', '--subject', 'hi', '--to', 'bot:Other', '--type', '']
-    const paths = COMMAND_SPECS.flatMap((spec) => specPaths(spec))
-    const parsed = normalizeCommandPositionals(COMMAND_SPECS, parseArgs(argv, paths, COMMAND_SPECS))
+  it.each(EMPTY_FLAGS)('rejects an empty %s instead of sending it', async (flag, args) => {
+    const parsed = parseSend(args)
     const client = new RuntimeClient('/tmp/orca-unused', 1_000, null, null)
     const call = vi.spyOn(client, 'call')
 
@@ -21,7 +35,7 @@ describe('orchestration send --type CLI handling', () => {
       dispatch(['orchestration', 'send'], { flags: parsed.flags, client, cwd: '/tmp', json: true })
     ).rejects.toMatchObject({
       code: 'invalid_argument',
-      message: 'Missing value for --type'
+      message: `Missing value for ${flag}`
     })
     expect(call).not.toHaveBeenCalled()
   })
