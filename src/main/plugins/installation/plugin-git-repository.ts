@@ -145,6 +145,10 @@ export async function pluginGitUrlResolvesToHttps(url: string): Promise<boolean>
   return URL.parse(resolved)?.protocol === 'https:'
 }
 
+/** Whether a read of `url` can stay blobless and fetch single blobs later: HTTPS and Git 2.29+. */
+export const pluginGitFetchesBlobsOnDemand = async (url: string): Promise<boolean> =>
+  (await gitSupportsBlobFetch()) && (await pluginGitUrlResolvesToHttps(url))
+
 export type PluginGitObjectFetcher = {
   fetchObjects: (objects: readonly string[]) => Promise<void>
   /** Fetches every blob of the commit up to `maxBytes` and returns which of `objects` are now present;

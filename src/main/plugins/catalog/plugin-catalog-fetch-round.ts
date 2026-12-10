@@ -19,7 +19,7 @@ export function catalogGitOptions(repository: string): {
 // Keep each ls-tree argv well under the Windows command-line limit.
 export const LS_TREE_PATH_CHUNK_CHARS = 16 * 1024
 // Blobs fetched per request into the blobless clone; object ids ride on the command line.
-const CATALOG_FETCH_ROUND_MAX_OBJECTS = 64
+export const CATALOG_FETCH_ROUND_MAX_OBJECTS = 64
 // Extraction's 64 MiB image budget plus one round of reads that budget later refuses; past it, read sequentially.
 export const CATALOG_BLOB_CACHE_MAX_BYTES = 96 * 1024 * 1024
 // One cat-file or image-cache batch per round; extraction spends its budget between rounds.

@@ -1,0 +1,213 @@
+import { tmpdir } from 'node:os'
+import type { PluginMarketplace } from '../../../shared/plugins/catalog/plugin-marketplace'
+import { PLUGIN_IMAGE_MIME } from '../../../shared/plugins/images/plugin-image-format'
+import {
+  PLUGIN_IMAGE_RULES,
+  type PluginImageKind
+} from '../../../shared/plugins/images/plugin-image-fields'
+import {
+  PluginGitFullDownloadRequired,
+  pluginGitFetchesBlobsOnDemand,
+  readPluginGitCommit
+} from '../installation/plugin-git-repository'
+import type { PluginGitTreeEntry } from '../installation/plugin-git-tree'
+import type { PluginImageCache } from '../media/plugin-image-cache'
+import type { CheckedPluginImage } from '../media/plugin-image-read'
+import {
+  CATALOG_FETCH_ROUND_MAX_OBJECTS,
+  listCatalogBlobs,
+  listCatalogObjects,
+  readCatalogRound,
+  type CatalogFile
+} from './plugin-catalog-fetch-round'
+import type {
+  PluginMarketplaceCachedSnapshot,
+  PluginMarketplaceRegisteredSource
+} from './plugin-marketplace-store'
+import {
+  catalogImageHeader,
+  catalogImageMatches,
+  createCatalogBufferMemo,
+  type CatalogImage
+} from './plugin-catalog-image-extraction'
+
+// Room for the commit and its trees, which every read downloads before its blobs.
+const CATALOG_TREES_MAX_BYTES = 16 * 1024 * 1024
+
+export type CatalogImageSlot = { image: CatalogImage; kind: PluginImageKind }
+
+/** Reads `limits`' paths from one catalog commit, each null when absent or over its byte limit. */
+export type CatalogCommitReader = (
+  url: string,
+  commit: string,
+  limits: ReadonlyMap<string, number>
+) => Promise<Map<string, Buffer | null>>
+
+const slotsByCatalog = new WeakMap<PluginMarketplace, Map<string, CatalogImageSlot>>()
+
+/** The image a cached catalog lists under `sha256`; each parsed catalog is indexed once. */
+export function findCatalogImage(
+  marketplace: PluginMarketplace,
+  sha256: string
+): CatalogImageSlot | undefined {
+  let slots = slotsByCatalog.get(marketplace)
+  if (!slots) {
+    const index = new Map<string, CatalogImageSlot>()
+    const add = (image: CatalogImage | undefined, kind: PluginImageKind): void => {
+      if (image && !index.has(image.sha256)) {
+        index.set(image.sha256, { image, kind })
+      }
+    }
+    for (const plugin of marketplace.plugins) {
+      for (const { images } of plugin.releases ?? []) {
+        add(images?.icon, 'icon')
+        add(images?.cover, 'cover')
+        for (const shot of images?.screenshots ?? []) {
+          add(shot, 'screenshot')
+        }
+      }
+    }
+    slotsByCatalog.set(marketplace, index)
+    slots = index
+  }
+  return slots.get(sha256)
+}
+
+type QueuedImage = {
+  slot: CatalogImageSlot
+  result: PromiseWithResolvers<CheckedPluginImage | null>
+}
+
+/** Loads listed catalog images missing from the image cache when they are shown: those a refresh's
+ *  image budget left unread, or the cache has since evicted. Each catalog commit runs one Git read at
+ *  a time, and images asked for meanwhile share the next one. */
+export class CatalogImageLoader {
+  private readonly loading = new Map<string, Promise<CheckedPluginImage | null>>()
+  private readonly queues = new Map<string, Map<string, QueuedImage>>()
+  // Why remembered: a read found these absent or wrong; a failed read is retried on the next ask.
+  private readonly unavailable = new Set<string>()
+
+  constructor(
+    private readonly cache: PluginImageCache | null,
+    private readonly readCommit: CatalogCommitReader = readCatalogCommitBlobs
+  ) {}
+
+  /** The image the first of `listed` that lists `sha256` has, else null. */
+  loadListed(
+    listed: readonly {
+      source: PluginMarketplaceRegisteredSource
+      snapshot: PluginMarketplaceCachedSnapshot
+    }[],
+    sha256: string
+  ): Promise<CheckedPluginImage | null> {
+    for (const { source, snapshot } of listed) {
+      const slot =
+        snapshot.schemaVersion === 2 ? findCatalogImage(snapshot.marketplace, sha256) : undefined
+      if (slot) {
+        return this.load(source.source.url, snapshot.marketplaceCommit, slot)
+      }
+    }
+    return Promise.resolve(null)
+  }
+
+  load(url: string, commit: string, slot: CatalogImageSlot): Promise<CheckedPluginImage | null> {
+    const sha256 = slot.image.sha256
+    const key = `${url}\0${commit}`
+    if (this.unavailable.has(`${key}\0${sha256}`)) {
+      return Promise.resolve(null)
+    }
+    let loading = this.loading.get(sha256)
+    if (!loading) {
+      const result = Promise.withResolvers<CheckedPluginImage | null>()
+      loading = result.promise.finally(() => this.loading.delete(sha256))
+      this.loading.set(sha256, loading)
+      const queue = this.queues.get(key)
+      if (queue) {
+        queue.set(sha256, { slot, result })
+      } else {
+        const started = new Map([[sha256, { slot, result }]])
+        this.queues.set(key, started)
+        void this.drain(url, commit, key, started)
+      }
+    }
+    return loading
+  }
+
+  private async drain(
+    url: string,
+    commit: string,
+    key: string,
+    queue: Map<string, QueuedImage>
+  ): Promise<void> {
+    while (queue.size > 0) {
+      const round = [...queue.values()].slice(0, CATALOG_FETCH_ROUND_MAX_OBJECTS)
+      for (const { slot } of round) {
+        queue.delete(slot.image.sha256)
+      }
+      const limits = new Map(
+        round.map(({ slot }) => [slot.image.path, PLUGIN_IMAGE_RULES[slot.kind].maxBytes])
+      )
+      const files = await this.readCommit(url, commit, limits).catch(() => null)
+      const memo = createCatalogBufferMemo()
+      await Promise.all(
+        round.map(async ({ slot, result }) => {
+          const bytes = files?.get(slot.image.path)
+          if (!files || !bytes || !catalogImageMatches(slot.image, slot.kind, bytes, memo)) {
+            if (files) {
+              this.unavailable.add(`${key}\0${slot.image.sha256}`)
+            }
+            result.resolve(null)
+            return
+          }
+          // A cache failure only costs the next view a read; it must not fail this one.
+          await this.cache?.put(bytes).catch(() => null)
+          const info = catalogImageHeader(bytes, memo)
+          result.resolve(
+            typeof info === 'string' ? null : { bytes, mimeType: PLUGIN_IMAGE_MIME[info.format] }
+          )
+        })
+      )
+    }
+    this.queues.delete(key)
+  }
+}
+
+/** One blobless read of `commit`: its trees, then only the blobs at `limits`' paths. */
+async function readCatalogCommitBlobs(
+  url: string,
+  commit: string,
+  limits: ReadonlyMap<string, number>
+): Promise<Map<string, Buffer | null>> {
+  if (!(await pluginGitFetchesBlobsOnDemand(url))) {
+    return new Map()
+  }
+  const paths = [...limits.keys()]
+  let maxDownloadBytes = CATALOG_TREES_MAX_BYTES
+  for (const limit of limits.values()) {
+    maxDownloadBytes += limit
+  }
+  const { value } = await readPluginGitCommit(
+    { url, ref: commit, workingDirectory: tmpdir(), maxDownloadBytes, blobless: true },
+    async (repository, resolved, blobFetcher) => {
+      const objects = await listCatalogObjects(repository, resolved, paths)
+      await blobFetcher
+        ?.fetchObjects([...objects.values()].filter((object) => object !== null))
+        .catch((error: unknown) => {
+          // Why not let it fall back: one image never justifies downloading the whole catalog.
+          throw error instanceof PluginGitFullDownloadRequired
+            ? new Error('catalog host refused a blob fetch', { cause: error })
+            : error
+        })
+      const reads: Extract<PluginGitTreeEntry, { kind: 'blob' }>[] = []
+      for (const [path, blob] of await listCatalogBlobs(repository, resolved, paths)) {
+        if (blob && blob.size <= limits.get(path)!) {
+          reads.push({ kind: 'blob', path, ...blob, executable: false })
+        }
+      }
+      const files = new Map<string, CatalogFile>()
+      await readCatalogRound(repository, reads, files, new Set())
+      return new Map(paths.map((path) => [path, files.get(path)?.bytes ?? null]))
+    }
+  )
+  return value
+}

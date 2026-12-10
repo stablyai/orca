@@ -35,7 +35,7 @@ import {
 import { resolvePluginGitRefCommit } from '../installation/plugin-git-ref-resolution'
 import {
   PluginGitFullDownloadRequired,
-  pluginGitUrlResolvesToHttps,
+  pluginGitFetchesBlobsOnDemand,
   readPluginGitCommit,
   type PluginGitObjectFetcher
 } from '../installation/plugin-git-repository'
@@ -72,6 +72,10 @@ export async function fetchPluginMarketplace(
   options: FetchPluginMarketplaceOptions = {}
 ): Promise<PluginMarketplaceFetchResult> {
   const cached = options.cachedSnapshot
+  // Why: preview assets dominate catalog repositories; only the blobs extraction reads are fetched.
+  // SSH, also when an insteadOf rewrite leads there, keeps one download: each blob round opens a
+  // connection, and a touch key or confirming agent prompts for every one.
+  const blobless = await pluginGitFetchesBlobsOnDemand(source.source.url)
   if (cached?.schemaVersion === 2) {
     const remoteCommit = await resolvePluginGitRefCommit({
       url: source.source.url,
@@ -79,7 +83,8 @@ export async function fetchPluginMarketplace(
     })
     if (
       remoteCommit === cached.marketplaceCommit &&
-      (await allSnapshotImagesCached(cached.marketplace, options.imageCache ?? null))
+      // A blobless catalog's uncached images load when shown, so they need no new read.
+      (blobless || (await allSnapshotImagesCached(cached.marketplace, options.imageCache ?? null)))
     ) {
       return { marketplaceCommit: cached.marketplaceCommit, marketplace: cached.marketplace }
     }
@@ -90,10 +95,7 @@ export async function fetchPluginMarketplace(
       ref: source.source.ref,
       workingDirectory: tmpdir(),
       maxDownloadBytes: MARKETPLACE_DOWNLOAD_MAX_BYTES,
-      // Why: preview assets dominate catalog repositories; only the blobs extraction reads are fetched.
-      // SSH, also when an insteadOf rewrite leads there, keeps one download: each blob round opens a
-      // connection, and a touch key or confirming agent prompts for every one.
-      blobless: await pluginGitUrlResolvesToHttps(source.source.url)
+      blobless
     },
     (repository, commit, blobFetcher) =>
       readMarketplaceAtCommit(
@@ -224,7 +226,8 @@ async function extractBatchedMarketplaceImages(
       readBlob,
       (entry, read, remainingBudget) =>
         fillMonorepoReleaseImages(entry, catalogUrl, read, state.memo, remainingBudget),
-      state.memo
+      state.memo,
+      state.blobFetcher !== undefined
     )
     if (missing.size === 0) {
       return extracted
