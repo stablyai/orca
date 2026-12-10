@@ -30,7 +30,26 @@ import type { OpenCodeWslRuntime } from '../scanners/opencode/reader-transport/s
 import type { LocalAiVaultScanProgressHandle } from '../scan-lifecycle/ai-vault-local-scan-progress'
 
 const WSL_TITLE_HOMES_TTL_MS = 60_000
+const WSL_TITLE_READERS_TIMEOUT_MS = 2_000
 let cachedWslTitleHomes: { homes: string[]; distros: Set<string>; expiresAt: number } | null = null
+
+function raceWslPrep<T>(work: Promise<T>, signal?: AbortSignal): Promise<T | undefined> {
+  if (signal?.aborted) {
+    return Promise.resolve(undefined)
+  }
+  return new Promise((resolve) => {
+    const finish = (value: T | undefined): void => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
+      resolve(value)
+    }
+    const onAbort = (): void => finish(undefined)
+    const timer = setTimeout(() => finish(undefined), WSL_TITLE_READERS_TIMEOUT_MS)
+    timer.unref?.()
+    signal?.addEventListener('abort', onAbort, { once: true })
+    work.then(finish, () => finish(undefined))
+  })
+}
 
 // Let forced refreshes retry after a local service circuit opens.
 export function clearAiVaultBackgroundRestartCircuit(): void {
@@ -51,11 +70,9 @@ async function wslAntigravityTitleReaders(
 ): Promise<readonly OpenCodeWslRuntime[] | undefined> {
   try {
     const distroOf = (p: string): string | undefined => parseWslUncPath(p)?.distro.toLowerCase()
-    const needed = requests.flatMap((r) => {
-      const d =
-        r.agent === 'antigravity' && r.transcriptPath ? distroOf(r.transcriptPath) : undefined
-      return d ? [d] : []
-    })
+    const needed = requests
+      .map((r) => (r.agent === 'antigravity' && r.transcriptPath ? distroOf(r.transcriptPath) : ''))
+      .filter((d): d is string => Boolean(d))
     let homes =
       cachedWslTitleHomes &&
       Date.now() < cachedWslTitleHomes.expiresAt &&
@@ -66,12 +83,15 @@ async function wslAntigravityTitleReaders(
       const { readRunningWslHomeDirsUnlessStopped } =
         await import('../../wsl/discovery/wsl-home-unless-stopped')
       const probe = await readRunningWslHomeDirsUnlessStopped()
-      if (!probe.confirmed || probe.homes.length === 0 || signal?.aborted) {
+      if (!probe.confirmed || probe.homes.length === 0) {
         return undefined
       }
       homes = probe.homes
-      const distros = new Set(homes.flatMap((h) => (distroOf(h) ? [distroOf(h)!] : [])))
+      const distros = new Set(homes.map(distroOf).filter((d): d is string => Boolean(d)))
       cachedWslTitleHomes = { homes, distros, expiresAt: Date.now() + WSL_TITLE_HOMES_TTL_MS }
+      if (signal?.aborted) {
+        return undefined
+      }
     }
     const { prepareOpenCodeWslReaders } =
       await import('../scanners/opencode/reader-transport/opencode-wsl-runtime-preparation')
@@ -89,18 +109,18 @@ export async function resolveAiVaultSessionTitlesInBackground(
   requests: AiVaultSessionTitleRequest[],
   signal?: AbortSignal
 ): Promise<AiVaultSessionTitlesResult> {
-  const needsWslReaders =
+  const needsWsl =
     process.platform === 'win32' &&
     !signal?.aborted &&
     requests.some(
-      (request) =>
-        request.agent === 'antigravity' &&
-        Boolean(request.transcriptPath && needsWslHostResolution(request.transcriptPath))
+      (r) =>
+        r.agent === 'antigravity' &&
+        Boolean(r.transcriptPath && needsWslHostResolution(r.transcriptPath))
     )
-  const wslOpenCodeReaders = needsWslReaders
-    ? await wslAntigravityTitleReaders(requests, signal)
+  const readers = needsWsl
+    ? await raceWslPrep(wslAntigravityTitleReaders(requests, signal), signal)
     : undefined
-  return resolveAiVaultSessionTitlesInService(requests, signal, wslOpenCodeReaders)
+  return resolveAiVaultSessionTitlesInService(requests, signal, readers)
 }
 
 export function listAiVaultSubagentSessionsInBackground(

@@ -114,31 +114,9 @@ export function createAntigravitySummaryWorkspaceSession(options?: {
     if (!(await dbExists(dbPath, Boolean(wsl)))) {
       return null
     }
-    if (wsl) {
-      return readChunkedViaWorker({
-        dbPath,
-        readerDbPath: wsl.linuxPath,
-        conversationIds,
-        signal,
-        onIssue,
-        onPreparing: () => {
-          preparingReader = true
-        },
-        onTransientFailure: () => {
-          recordTransientFailure(which, dbPath)
-        },
-        getClient: async (requestSignal) => {
-          const client = await openCodeWslClient(wsl.distro, dbPath, requestSignal)
-          touchedWslDbs.set(`${wsl.distro.toLowerCase()}\0${wsl.linuxPath}`, wsl)
-          return client
-        },
-        read: (client, readerDbPath, ids, requestSignal) =>
-          readAntigravitySummaryColumn(client, which, readerDbPath, ids, requestSignal)
-      })
-    }
     return readChunkedViaWorker({
       dbPath,
-      readerDbPath: dbPath,
+      readerDbPath: wsl ? wsl.linuxPath : dbPath,
       conversationIds,
       signal,
       onIssue,
@@ -148,7 +126,12 @@ export function createAntigravitySummaryWorkspaceSession(options?: {
       onTransientFailure: () => {
         recordTransientFailure(which, dbPath)
       },
-      getClient: async () => {
+      getClient: async (requestSignal) => {
+        if (wsl) {
+          const client = await openCodeWslClient(wsl.distro, dbPath, requestSignal)
+          touchedWslDbs.set(`${wsl.distro.toLowerCase()}\0${wsl.linuxPath}`, wsl)
+          return client
+        }
         const client = await getNativeOpenCodeSqliteClient()
         touchedNativeClient = client
         touchedNativeDbs.add(dbPath)

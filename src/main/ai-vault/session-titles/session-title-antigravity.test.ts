@@ -107,9 +107,23 @@ describe('Antigravity session title resolution and persistence', () => {
       }
     ])
 
+    const reqOf = (sessionId: string, path?: string) => ({
+      agent: 'antigravity' as const,
+      sessionId,
+      ...(path ? { transcriptPath: path } : {})
+    })
+    const namedRow = (sessionId: string, title: string) => ({
+      agent: 'antigravity',
+      sessionId,
+      title,
+      kind: 'named'
+    })
+    const pathOf = (id: string) =>
+      join(agyHome, 'brain', id, '.system_generated', 'logs', 'transcript_full.jsonl')
+    const singleReq = [reqOf(SESSION_ID, transcriptPath)]
+
     const dbPath = join(agyHome, 'conversation_summaries.db')
     await writeFile(dbPath, 'not-a-sqlite-db')
-    const singleReq = [{ agent: 'antigravity' as const, sessionId: SESSION_ID, transcriptPath }]
     titleQueryCounts.reads = 0
     expect((await readAiVaultSessionTitlesFromFiles(singleReq)).titles).toEqual(named.titles)
     expect((await readAiVaultSessionTitlesFromFiles(singleReq)).titles).toEqual(named.titles)
@@ -117,17 +131,17 @@ describe('Antigravity session title resolution and persistence', () => {
 
     closeCachedAntigravitySummaryDb(dbPath)
     await rm(dbPath, { force: true })
-    const pathOf = (id: string) =>
-      join(agyHome, 'brain', id, '.system_generated', 'logs', 'transcript_full.jsonl')
-    const meta = {
-      conversations: {
-        [SESSION_ID]: { summary: { ID: SESSION_ID, Title: 'Stale Cache Title' } },
-        [THIRD_SESSION_ID]: {
-          summary: { ID: THIRD_SESSION_ID, Title: '<system-reminder>metadata</system-reminder>' }
+    await writeFile(
+      join(cacheDir, 'conversation_metadata.json'),
+      JSON.stringify({
+        conversations: {
+          [SESSION_ID]: { summary: { ID: SESSION_ID, Title: 'Stale Cache Title' } },
+          [THIRD_SESSION_ID]: {
+            summary: { ID: THIRD_SESSION_ID, Title: '<system-reminder>metadata</system-reminder>' }
+          }
         }
-      }
-    }
-    await writeFile(join(cacheDir, 'conversation_metadata.json'), JSON.stringify(meta))
+      })
+    )
     const writer = new Database(dbPath)
     try {
       writer.pragma('journal_mode = WAL')
@@ -143,23 +157,9 @@ describe('Antigravity session title resolution and persistence', () => {
 
       const requests = [
         singleReq[0]!,
-        {
-          agent: 'antigravity' as const,
-          sessionId: SECOND_SESSION_ID,
-          transcriptPath: pathOf(SECOND_SESSION_ID)
-        },
-        {
-          agent: 'antigravity' as const,
-          sessionId: THIRD_SESSION_ID,
-          transcriptPath: pathOf(THIRD_SESSION_ID)
-        }
+        reqOf(SECOND_SESSION_ID, pathOf(SECOND_SESSION_ID)),
+        reqOf(THIRD_SESSION_ID, pathOf(THIRD_SESSION_ID))
       ]
-      const namedRow = (sessionId: string, title: string) => ({
-        agent: 'antigravity',
-        sessionId,
-        title,
-        kind: 'named'
-      })
       titleQueryCounts.reads = 0
       const renamed = await readAiVaultSessionTitlesFromFiles(requests)
       expect(renamed.titles).toEqual([
@@ -189,11 +189,9 @@ describe('Antigravity session title resolution and persistence', () => {
         get: (r) => entries.get(`${r.agent}\0${r.sessionId}`) ?? null,
         set: (t) => entries.set(`${t.agent}\0${t.sessionId}`, t)
       }
-      const idOnly = await readAiVaultSessionTitlesFromFiles(
-        [{ agent: 'antigravity', sessionId: SESSION_ID }],
-        { cache }
-      )
-      expect(idOnly.titles).toEqual([namedRow(SESSION_ID, 'Renamed While Live')])
+      expect(
+        (await readAiVaultSessionTitlesFromFiles([reqOf(SESSION_ID)], { cache })).titles
+      ).toEqual([namedRow(SESSION_ID, 'Renamed While Live')])
     } finally {
       writer.close()
     }
