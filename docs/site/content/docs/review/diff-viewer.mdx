@@ -3,7 +3,9 @@ title: Diff viewer
 description: Review AI-generated code in Orca's diff viewer with combined diffs, image comparisons, HTML previews, whitespace markers, and collapsible unchanged regions.
 ---
 
-Orca's diff viewer is designed for serious review of AI-generated code — not a quick glance. Every worktree has a built-in diff against its start-from ref.
+## Open a diff
+
+Select a worktree and open **Source Control** (`Cmd+Shift+G` on macOS, `Ctrl+Shift+G` on Windows and Linux). Click a changed file to open its diff in the editor. To review multiple files in one tab, click **View all** beside the relevant group of changes. A new Markdown file in the unstaged or untracked group opens for editing. Choose **Changes** in its editor to review the working copy. To review what is staged, open the file from **Staged** in Source Control.
 
 ## Features
 
@@ -32,4 +34,7 @@ Combined diffs can show a collapsible file tree beside the hunks. Drag the tree'
 
 ## Keyboard shortcuts
 
-- `F7` / `Shift+F7` — next / previous change in the active editor.
+- `F7` / `Shift+F7` move to the next or previous change when the diff editor has focus.
+- `Cmd+Shift+A` on macOS or `Ctrl+Shift+A` on Windows and Linux adds a review note at a commentable line on the modified side of the diff. You can also click the **+** in the gutter. See [Annotate AI Diff](/docs/review/annotate-ai-diff).
+
+`j`, `k`, and `c` are no longer default diff shortcuts. To assign modified shortcuts, such as Alt+J, look for **Go to Next Change**, **Go to Previous Change**, and **Add Review Note** in [Settings → Shortcuts](/docs/settings#shortcuts). These actions require a modifier when you assign a letter key.
