@@ -123,14 +123,13 @@ async function runBeforeProfileRelaunch(
 type ProfileRelaunchReason = Extract<AppRelaunchReason, `profile-${string}`>
 
 function scheduleProfileRelaunch(reason: ProfileRelaunchReason, sender: WebContents): void {
+  // Before committed: a failure rejects the request instead of throwing from the timer.
+  relaunchApp(reason)
   if (!sender.isDestroyed()) {
     sender.send('app:restart-committed')
   }
-  setTimeout(() => {
-    relaunchApp(reason)
-    // Normal quit preserves renderer scrollback, PTY teardown, stats flush and final daemon checkpoints.
-    quitProcess()
-  }, 150)
+  // Normal quit preserves renderer scrollback, PTY teardown, stats flush and final daemon checkpoints.
+  setTimeout(quitProcess, 150)
 }
 
 export function registerOrcaProfileActionHandlers(

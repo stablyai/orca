@@ -26,21 +26,20 @@ export function relaunchApp(
 ): void {
   // Persist the cause before relaunch can exit this process.
   recordDurableCrashBreadcrumb('app_relaunch_requested', { ...data, reason })
-  runWithLaunchPath(() => app.relaunch(options ?? defaultRelaunchOptions()))
+  try {
+    runWithLaunchPath(() => app.relaunch(options ?? defaultRelaunchOptions()))
+  } catch (error) {
+    const cause = error instanceof Error ? error.name : typeof error
+    recordDurableCrashBreadcrumb('app_relaunch_failed', { reason }, cause)
+    throw error
+  }
 }
 
+/** Commits a relaunch that relaunchApp already registered. */
 export function scheduleAppRelaunchExit(
   store: Pick<Store, 'flushPendingOrThrowAsync'>,
   beforeExit: () => void
 ): void {
-  // Before the timer: a failure rejects the renderer's call before cloud services are fenced.
-  try {
-    relaunchApp('renderer-request')
-  } catch (error) {
-    const cause = error instanceof Error ? error.name : typeof error
-    recordDurableCrashBreadcrumb('app_relaunch_failed', { reason: 'renderer-request' }, cause)
-    throw error
-  }
   setTimeout(async () => {
     await runBeforeRelaunchCleanup(beforeExit)
     // The relay can accept settings writes between the preflight save and the committed fence.
