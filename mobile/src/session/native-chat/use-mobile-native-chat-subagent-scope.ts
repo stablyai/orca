@@ -60,11 +60,14 @@ export function useMobileNativeChatSubagentScope(
   const entries = useMobileNativeChatSubagentEntries(args.conversation, allRows)
   const rows = useDrawableRows(allRows, entries)
   const drawable = useMemo(() => new Set(rows.keys()), [rows])
+  // Every named pane gets a binding: a terminal chat's pane holds no child rows, so its settled
+  // empty read ends a tap aimed at it as unavailable instead of leaving it waiting.
   const binding = useMemo(
     (): SubagentTranscriptBinding | null =>
-      structured && paneKey !== null ? { paneKey, sessionKey, epoch } : null,
-    [structured, paneKey, sessionKey, epoch]
+      paneKey !== null ? { paneKey, sessionKey, epoch } : null,
+    [paneKey, sessionKey, epoch]
   )
+  const rowsSettled = structured ? settled : true
   const [state, dispatch] = useReducer(subagentTranscriptReducer, SUBAGENT_TRANSCRIPT_IDLE)
   const request = link?.request ?? null
 
@@ -72,7 +75,7 @@ export function useMobileNativeChatSubagentScope(
   useWaitingFence(state, paneKey, link?.shown ?? true, dispatch)
   useSupersededFence(state, request === null ? (link?.intentId ?? null) : null, dispatch)
 
-  // A pane without a chat binding sends no rows, so leaving the open sheet's pane closes it here.
+  // A pane without a binding sends no rows, so leaving the open sheet's pane closes it here.
   const openPane = state.kind === 'open' ? state.binding.paneKey : null
   useEffect(() => {
     if (openPane !== null && paneKey !== openPane) {
@@ -86,9 +89,9 @@ export function useMobileNativeChatSubagentScope(
     }
     // Re-sent with each request too, so a child already loaded here opens at once.
     if (binding) {
-      dispatch({ type: 'rows', binding, drawable, settled })
+      dispatch({ type: 'rows', binding, drawable, settled: rowsSettled })
     }
-  }, [request, binding, drawable, settled])
+  }, [request, binding, drawable, rowsSettled])
 
   const showUnavailable = link?.showUnavailable
   const toasted = useRef<string | null>(null)
@@ -116,20 +119,19 @@ export function useMobileNativeChatSubagentScope(
 
   const open = useCallback(
     (agentId: string) => {
-      if (binding && drawable.has(agentId)) {
+      if (structured && binding && drawable.has(agentId)) {
         dispatch({ type: 'open', childId: agentId, binding })
       }
     },
-    [binding, drawable]
+    [structured, binding, drawable]
   )
   const close = useCallback(() => dispatch({ type: 'close' }), [])
-  return {
-    entries,
-    rows,
-    open: structured ? open : null,
-    close,
-    shownId: state.kind === 'open' ? state.childId : null
-  }
+  const shownId = state.kind === 'open' ? state.childId : null
+  // Stable across renders that change none of these, so the open context keeps its identity.
+  return useMemo(
+    () => ({ entries, rows, open: structured ? open : null, close, shownId }),
+    [entries, rows, structured, open, close, shownId]
+  )
 }
 
 /** Drops a waiting request once the user leaves its pane or the screen; a structured chat's pane

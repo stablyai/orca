@@ -362,7 +362,6 @@ export function MobileNativeChatView({
       <MobileNativeChatComposerMenuHost testID="native-chat-view" style={rootStyle}>
         <MobileNativeChatSubagentSheetHost
           subagents={subagents}
-          allMessages={messages}
           fontScale={fontScale}
           prompts={{ receipts, actionablePromptIds, permission, question }}
         />

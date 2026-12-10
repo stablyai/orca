@@ -1,6 +1,6 @@
 import { Pressable, Text, View } from 'react-native'
 import { ChevronLeft, X } from 'lucide-react-native'
-import { pressedStyle, typography } from '../../../../theme/mobile-theme'
+import { pressedStyle, spacing, type, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -77,10 +77,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingLeft: 16,
-    paddingRight: 4,
-    paddingVertical: 6,
+    gap: spacing.xs,
+    paddingLeft: spacing.lg,
+    paddingRight: spacing.xs,
+    paddingVertical: spacing.xsm,
     borderBottomWidth: 1,
     borderBottomColor: colors.borderSubtle
   },
@@ -95,9 +95,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     minWidth: 0
   },
   title: {
-    color: colors.textPrimary,
-    fontSize: 16,
-    fontWeight: '600'
+    ...type.navTitle,
+    color: colors.textPrimary
   },
   subtitle: {
     color: colors.textMuted
@@ -105,13 +104,13 @@ const stylesSheet = themedStyleSheet((colors) => ({
   parentLink: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 2,
+    gap: spacing.xxs,
     minHeight: 44,
-    paddingHorizontal: 12,
-    paddingVertical: 8
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm
   },
   parentText: {
-    color: colors.textSecondary,
-    fontSize: 13
+    ...type.footnote,
+    color: colors.textSecondary
   }
 }))
