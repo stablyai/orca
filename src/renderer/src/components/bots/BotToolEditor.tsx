@@ -326,6 +326,8 @@ export function BotToolEditor({
                   (['mode', 'url', 'command', 'args'] as const).some((k) => next[k] !== draft[k])
                 ) {
                   setSource('')
+                  setPending(false)
+                  setTyped(false)
                 }
                 setDraft(next)
                 setManual(true)
