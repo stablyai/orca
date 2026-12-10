@@ -9,7 +9,124 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const MAX_RECONNECT_BUFFER_BYTES: usize = 4 * 1024 * 1024;
+pub const REPLAY_RING_BUFFER_BYTES: usize = 512 * 1024;
 const UNACKED_EXIT_ORPHAN_TTL: Duration = Duration::from_secs(300);
+
+struct ReplayRingBuffer {
+    buf: Vec<u8>,
+    write_pos: usize,
+    full: bool,
+    cap: usize,
+    truncated: bool,
+}
+
+impl Default for ReplayRingBuffer {
+    fn default() -> Self {
+        Self::with_capacity(REPLAY_RING_BUFFER_BYTES)
+    }
+}
+
+impl ReplayRingBuffer {
+    fn with_capacity(cap: usize) -> Self {
+        Self {
+            buf: Vec::new(),
+            write_pos: 0,
+            full: false,
+            cap,
+            truncated: false,
+        }
+    }
+
+    fn push(&mut self, bytes: &[u8]) {
+        if bytes.is_empty() || self.cap == 0 {
+            return;
+        }
+        if bytes.len() >= self.cap {
+            let keep_from = bytes.len() - self.cap;
+            if keep_from > 0 || !self.buf.is_empty() {
+                self.truncated = true;
+            }
+            self.buf.clear();
+            self.buf.extend_from_slice(&bytes[keep_from..]);
+            self.write_pos = 0;
+            self.full = true;
+            return;
+        }
+        if !self.full {
+            let remaining = self.cap - self.buf.len();
+            if bytes.len() <= remaining {
+                self.buf.extend_from_slice(bytes);
+                if self.buf.len() == self.cap {
+                    self.full = true;
+                    self.write_pos = 0;
+                }
+                return;
+            }
+            self.truncated = true;
+            self.buf.extend_from_slice(&bytes[..remaining]);
+            let overflow = &bytes[remaining..];
+            self.buf[..overflow.len()].copy_from_slice(overflow);
+            self.write_pos = overflow.len();
+            self.full = true;
+            return;
+        }
+        self.truncated = true;
+        let first = (self.cap - self.write_pos).min(bytes.len());
+        self.buf[self.write_pos..self.write_pos + first].copy_from_slice(&bytes[..first]);
+        let second = bytes.len() - first;
+        if second > 0 {
+            self.buf[..second].copy_from_slice(&bytes[first..]);
+            self.write_pos = second;
+        } else {
+            self.write_pos = (self.write_pos + first) % self.cap;
+        }
+    }
+
+    fn snapshot(&self) -> Vec<u8> {
+        if !self.full || self.write_pos == 0 {
+            return self.buf.clone();
+        }
+        let mut out = Vec::with_capacity(self.cap);
+        out.extend_from_slice(&self.buf[self.write_pos..]);
+        out.extend_from_slice(&self.buf[..self.write_pos]);
+        out
+    }
+}
+
+fn encode_base64(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    if input.is_empty() {
+        return String::new();
+    }
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    let mut i = 0;
+    while i + 3 <= input.len() {
+        let n = ((input[i] as u32) << 16) | ((input[i + 1] as u32) << 8) | (input[i + 2] as u32);
+        out.push(TABLE[((n >> 18) & 0x3f) as usize] as char);
+        out.push(TABLE[((n >> 12) & 0x3f) as usize] as char);
+        out.push(TABLE[((n >> 6) & 0x3f) as usize] as char);
+        out.push(TABLE[(n & 0x3f) as usize] as char);
+        i += 3;
+    }
+    match &input[i..] {
+        [a] => {
+            let n = (*a as u32) << 16;
+            out.push(TABLE[((n >> 18) & 0x3f) as usize] as char);
+            out.push(TABLE[((n >> 12) & 0x3f) as usize] as char);
+            out.push('=');
+            out.push('=');
+        }
+        [a, b] => {
+            let n = ((*a as u32) << 16) | ((*b as u32) << 8);
+            out.push(TABLE[((n >> 18) & 0x3f) as usize] as char);
+            out.push(TABLE[((n >> 12) & 0x3f) as usize] as char);
+            out.push(TABLE[((n >> 6) & 0x3f) as usize] as char);
+            out.push('=');
+        }
+        _ => {}
+    }
+    out
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -93,6 +210,7 @@ struct ServerHubState {
     controller_epoch: u64,
     active: Option<ActiveController>,
     pending: HashMap<u32, SessionReconnectBuffer>,
+    replay_buffers: HashMap<u32, ReplayRingBuffer>,
     exited_unacked: HashMap<u32, ExitedUnackedEntry>,
     last_idle_since: Option<Instant>,
     shutting_down: bool,
@@ -103,7 +221,7 @@ pub struct OutboundHub(HubInner);
 enum HubInner {
     Stdio(Mutex<BufWriter<Stdout>>),
     Server {
-        state: Mutex<ServerHubState>,
+        state: Box<Mutex<ServerHubState>>,
         shutdown_flag: Arc<AtomicBool>,
         shutdown_cvar: Arc<(Mutex<bool>, Condvar)>,
     },
@@ -166,14 +284,15 @@ impl OutboundHub {
         shutdown_cvar: Arc<(Mutex<bool>, Condvar)>,
     ) -> Arc<Self> {
         Arc::new(Self(HubInner::Server {
-            state: Mutex::new(ServerHubState {
+            state: Box::new(Mutex::new(ServerHubState {
                 controller_epoch: 0,
                 active: None,
                 pending: HashMap::new(),
+                replay_buffers: HashMap::new(),
                 exited_unacked: HashMap::new(),
                 last_idle_since: None,
                 shutting_down: false,
-            }),
+            })),
             shutdown_flag,
             shutdown_cvar,
         }))
@@ -201,6 +320,9 @@ impl OutboundHub {
             }
             HubInner::Server { state, .. } => {
                 let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
+                if !bytes.is_empty() {
+                    guard.replay_buffers.entry(pty_id).or_default().push(bytes);
+                }
                 if let Some(ctrl) = guard.active.as_mut() {
                     if !ctrl.buffering {
                         if wire::write_data_frame(&mut ctrl.writer, pty_id, fg_pgid, bytes).is_ok()
@@ -234,6 +356,9 @@ impl OutboundHub {
                 if let Some(ctrl) = guard.active.as_mut() {
                     if !ctrl.buffering {
                         if wire::write_json_frame(&mut ctrl.writer, &event).is_ok() {
+                            if let HostEvent::Exit { pty_id, .. } = &event {
+                                guard.replay_buffers.remove(pty_id);
+                            }
                             return;
                         }
                         let old = guard.active.take();
@@ -382,6 +507,7 @@ impl OutboundHub {
                 }
                 for pty_id in delivered_exits {
                     guard.exited_unacked.remove(&pty_id);
+                    guard.replay_buffers.remove(&pty_id);
                 }
                 let old = guard.active.take();
                 if let Some(old_ctrl) = old {
@@ -391,6 +517,7 @@ impl OutboundHub {
                 ctrl.buffering = false;
                 for pty_id in delivered_exits {
                     guard.exited_unacked.remove(&pty_id);
+                    guard.replay_buffers.remove(&pty_id);
                 }
             }
         } else {
@@ -424,11 +551,54 @@ impl OutboundHub {
         }
     }
 
+    pub fn get_replay_buffer(&self, target_epoch: u64, id: Option<u64>, pty_id: u32) {
+        let HubInner::Server { state, .. } = &self.0 else {
+            self.send_reply(
+                target_epoch,
+                id,
+                Err("getReplayBuffer requires detached server mode".to_string()),
+            );
+            return;
+        };
+        let (snapshot, truncated) = {
+            let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
+            if !guard
+                .active
+                .as_ref()
+                .is_some_and(|c| c.epoch == target_epoch)
+            {
+                return;
+            }
+            let (bytes, truncated) = match guard.replay_buffers.get(&pty_id) {
+                Some(buf) => (buf.snapshot(), buf.truncated),
+                None => (Vec::new(), false),
+            };
+            if let Some(pending_buf) = guard.pending.get_mut(&pty_id) {
+                pending_buf
+                    .frames
+                    .retain(|f| matches!(f, BufferedFrame::Event(_)));
+                pending_buf.data_bytes = 0;
+                pending_buf.dropped_bytes = 0;
+                if pending_buf.frames.is_empty() {
+                    guard.pending.remove(&pty_id);
+                }
+            }
+            (bytes, truncated)
+        };
+        let payload = serde_json::json!({
+            "ptyId": pty_id,
+            "dataBase64": encode_base64(&snapshot),
+            "truncated": truncated,
+        });
+        self.send_reply(target_epoch, id, Ok(payload));
+    }
+
     pub fn clear_pending_for_pty(&self, pty_id: u32) {
         if let HubInner::Server { state, .. } = &self.0 {
             let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
             guard.pending.remove(&pty_id);
             guard.exited_unacked.remove(&pty_id);
+            guard.replay_buffers.remove(&pty_id);
         }
     }
 
@@ -574,14 +744,23 @@ impl OutboundHub {
             }
             // Expire orphaned exited-session records after TTL when no controller is attached.
             let now = Instant::now();
-            guard
-                .exited_unacked
-                .retain(|_, entry| now.duration_since(entry.exited_at) < UNACKED_EXIT_ORPHAN_TTL);
+            let mut expired_exits = Vec::new();
+            guard.exited_unacked.retain(|pty_id, entry| {
+                let keep = now.duration_since(entry.exited_at) < UNACKED_EXIT_ORPHAN_TTL;
+                if !keep {
+                    expired_exits.push(*pty_id);
+                }
+                keep
+            });
+            for pty_id in expired_exits {
+                guard.replay_buffers.remove(&pty_id);
+            }
             if !guard.exited_unacked.is_empty() {
                 guard.last_idle_since = None;
                 return false;
             }
             guard.pending.clear();
+            guard.replay_buffers.clear();
             let since = *guard.last_idle_since.get_or_insert(now);
             if now.duration_since(since) >= idle_timeout {
                 guard.shutting_down = true;

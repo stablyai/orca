@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 
 export const MAX_FRAME_PAYLOAD_BYTES = 16 * 1024 * 1024
 export const MAX_WRITE_CHUNK_BYTES = 64 * 1024
+export const MAX_SESSION_META_BYTES = 16 * 1024
 
 export const KIND_CMD_JSON = 0x01
 export const KIND_CMD_WRITE = 0x02
@@ -103,6 +104,7 @@ export type RustPtySpawnOptions = {
   name?: string
   conptyDllPath?: string
   preferSystemConpty?: boolean
+  meta?: string
   signal?: AbortSignal
   spawnTimeoutMs?: number
 }
@@ -152,6 +154,12 @@ export function buildRustPtySpawnPayload(params: {
   activeProcessLimit: number | null
 }): Record<string, unknown> {
   const { ptyId, file, args, cols, rows, options, conptyDllPath, activeProcessLimit } = params
+  if (
+    options.meta !== undefined &&
+    Buffer.byteLength(options.meta, 'utf8') > MAX_SESSION_META_BYTES
+  ) {
+    throw new RangeError(`Rust PTY session meta exceeds maximum ${MAX_SESSION_META_BYTES} bytes`)
+  }
   const envPairs = buildRustPtySpawnEnv(options)
   return {
     op: 'spawn',
@@ -164,6 +172,7 @@ export function buildRustPtySpawnPayload(params: {
     ...(activeProcessLimit ? { activeProcessLimit } : {}),
     ...(conptyDllPath ? { conptyDllPath } : {}),
     ...(options.preferSystemConpty ? { preferSystemConpty: true } : {}),
+    ...(options.meta !== undefined ? { meta: options.meta } : {}),
     cols,
     rows
   }
