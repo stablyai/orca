@@ -12,6 +12,7 @@ import type { Worktree as HostWorktree } from '../../../../src/shared/worktree/t
 import { composeWorktreeHostIdentity } from '../../../../src/shared/worktree/host-qualified-identity'
 import type {
   Section,
+  SectionRepo,
   Worktree,
   WorktreeHostContextView
 } from '../../worktree/workspace-list/workspace-list-types'
@@ -32,6 +33,9 @@ import {
   type MobileViewState
 } from '../../worktree/workspace-list/workspace-view-settings'
 import type { HiddenProjects } from '../../../../src/shared/project/catalog/hidden-projects'
+import type { ProjectGroup } from '../../../../src/shared/project/groups/project-group-types'
+import { buildProjectGroupSearchScope } from '../../worktree/workspace-list/workspace-list-search'
+import { narrowFeedSections } from './narrow-feed-sections'
 
 export type HostFeedListSources = {
   rows: readonly HostSectionRow[]
@@ -43,6 +47,8 @@ export type HostFeedListSources = {
   search: string
   /** Search matches the filters hide, listed by the plan as forced rows; tagged Hidden. */
   filterHiddenIdentities?: ReadonlySet<string>
+  projectGroups?: readonly ProjectGroup[]
+  repos?: readonly SectionRepo[]
 }
 
 // Clients name Pinned/All/PR lanes themselves; the builder names data headers.
@@ -106,14 +112,6 @@ function drawnRow(
   }
 }
 
-function matchesSearch(row: Worktree, query: string): boolean {
-  return (
-    row.displayName.toLowerCase().includes(query) ||
-    row.branch.toLowerCase().includes(query) ||
-    row.repo.toLowerCase().includes(query)
-  )
-}
-
 // Use desktop headers/order/nesting with phone live content and last-visited highlight; apply search locally because desktop search never reaches the feed.
 // Project and group headers repeat per host section but collapse as one.
 function hostSectionKeys(
@@ -157,10 +155,12 @@ export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
 
   // Why: the desktop steps folder-scanned groups' rows by the compact header step; a group's header precedes its rows.
   const folderScanGroupIds = new Set<string>()
+  const hostHeaderKeys = new Set<string>()
   for (const row of sources.rows) {
     switch (row.type) {
       case 'host-header':
         sectionHostId = row.hostId
+        hostHeaderKeys.add(row.key)
         push({ key: row.key, title: row.label, count: row.count, data: [] })
         break
       case 'header':
@@ -278,7 +278,15 @@ export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
         break
     }
   }
-  return query ? narrowSections(sections, query) : sections
+  if (!query) {
+    return sections
+  }
+  const groupSearch = buildProjectGroupSearchScope(
+    sources.projectGroups ?? [],
+    sources.repos ?? [],
+    query
+  )
+  return narrowFeedSections(sections, query, hostHeaderKeys, groupSearch.matchesRow)
 }
 
 // Older hosts with unreadable feeds still list filtered worktree.ps rows in served order without headers.
@@ -306,17 +314,4 @@ export function buildPreFeedSections(sources: {
   }))
   const rows = withFilterHiddenTags(items, filterHiddenIdentities)
   return rows.length > 0 ? [{ key: 'all', title: '', data: rows }] : []
-}
-
-function narrowSections(sections: readonly Section[], query: string): Section[] {
-  return sections.flatMap((section) => {
-    if (section.title.toLowerCase().includes(query)) {
-      return [section]
-    }
-    const data = section.data.filter((item) => matchesSearch(item.row, query))
-    // Only matching rows: a creation has no name to match yet.
-    return data.length > 0
-      ? [{ ...section, data, count: data.length, pendingCreations: undefined }]
-      : []
-  })
 }

@@ -168,15 +168,17 @@ function useFeedHostListSections({
     () => buildSidebarFeedCatalog(served, state.desktopRepos, state.hostProjectGroups),
     [served, state.desktopRepos, state.hostProjectGroups]
   )
+  const isSearching = state.search.trim().length > 0
   const view = useMemo(
     () =>
       buildHostFeedView({
         view: state.view,
         projectOrderBy,
         desktop: domains?.desktop ?? null,
-        hostPlatform
+        hostPlatform,
+        ignoreCollapsed: isSearching
       }),
-    [state.view, projectOrderBy, domains, hostPlatform]
+    [state.view, projectOrderBy, domains, hostPlatform, isSearching]
   )
   const searchHidden = useSearchHiddenRows(displayWorktrees, state, catalog, botListedIdentities)
   const built = useMemo(
@@ -205,7 +207,9 @@ function useFeedHostListSections({
             hostContextOf,
             repoHostIdByRepoId: state.repoHostIdByRepoId,
             search: state.search,
-            filterHiddenIdentities: searchHidden.filterHiddenIdentities
+            filterHiddenIdentities: searchHidden.filterHiddenIdentities,
+            projectGroups: catalog.projectGroups,
+            repos: catalog.repos
           })
         : preFeed
           ? buildPreFeedSections({
@@ -222,6 +226,8 @@ function useFeedHostListSections({
       built,
       searchHidden,
       preFeed,
+      catalog.projectGroups,
+      catalog.repos,
       hiddenProjects,
       displayWorktrees,
       hostContextOf,
