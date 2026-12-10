@@ -124,7 +124,21 @@ export function installSpawnDeferredSleep(session: ConnectPanePtySession): void 
     }
     session.deferredSpawn = null
     cancelDeferredRestoreRetry(session.cacheKey)
-    if (skipPaneResumeOwnedElsewhere(session, deferred.startupOverride)) {
+    // Rebuild fresh-spawn cold-restore startup so a newer mail-wake launchToken replaces any pre-deferral token; deferred.retry rebuilds its own plan.
+    // Why the setting check on the saved startup: it was captured before the deferral, so turning the setting off meanwhile must still open a plain shell.
+    const startup = deferred.retry
+      ? deferred.startupOverride
+      : isColdRestoreStartup(deferred.startupOverride)
+        ? (session.buildColdRestoreAgentResumeStartup() ??
+          savedColdRestoreStartupToRun(deferred.startupOverride))
+        : deferred.startupOverride
+    // Why: a plain shell resumes no agent session, so another pane holding that session must not block it.
+    const settingOpensPlainShell =
+      isColdRestoreStartup(deferred.startupOverride) && startup === null
+    if (
+      !settingOpensPlainShell &&
+      skipPaneResumeOwnedElsewhere(session, deferred.startupOverride)
+    ) {
       clearPaneSpawnDeferral(session.cacheKey)
       return Promise.resolve(null)
     }
@@ -136,14 +150,6 @@ export function installSpawnDeferredSleep(session: ConnectPanePtySession): void 
         clearPaneSpawnDeferral(session.cacheKey)
       }
     }
-    // Rebuild fresh-spawn cold-restore startup so a newer mail-wake launchToken replaces any pre-deferral token; deferred.retry rebuilds its own plan.
-    // Why the setting check on the saved startup: it was captured before the deferral, so turning the setting off meanwhile must still open a plain shell.
-    const startup = deferred.retry
-      ? deferred.startupOverride
-      : isColdRestoreStartup(deferred.startupOverride)
-        ? (session.buildColdRestoreAgentResumeStartup() ??
-          savedColdRestoreStartupToRun(deferred.startupOverride))
-        : deferred.startupOverride
     const mainStartup =
       isColdRestoreStartup(startup) && mainResumedSleepPane(session, startup) ? startup : null
     const generation = session.transportStreamGeneration
