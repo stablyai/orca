@@ -14250,7 +14250,10 @@
                   "statusUnavailable": "Unavailable",
                   "statusNotInstalled": "Not installed",
                   "statusNotAuthenticated": "Not authenticated",
-                  "scopeFollowsWorkspace": "Checked with the CLI on the host that runs the open workspace."
+                  "scopeFollowsWorkspace": "Checked with the CLI on the host that runs the open workspace.",
+                  "git_host_web_schemes_label": "Self-hosted web URL schemes",
+                  "git_host_web_schemes_help": "When git remotes use SSH but the forge web UI is HTTP-only, list one host per line as host=http (or host=https). Review/Open MR links use this scheme.",
+                  "git_host_web_schemes_placeholder": "gitlab.company.test=http"
                 }
               }
             }

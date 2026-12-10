@@ -198,7 +198,8 @@ export function ProjectPeek({
   const openSettingsPage = appStoreActions.openSettingsPage
   const autoColor = useRepoAutoMarkColor(repo)
   const hostId = getRepoExecutionHostId(repo)
-  const remote = getProjectRemoteDisplay(repo)
+  const gitHostWebSchemes = useAppStore((state) => state.settings?.gitHostWebSchemes)
+  const remote = getProjectRemoteDisplay(repo, gitHostWebSchemes)
   // Same-ID repos can exist on several hosts; write to the owner of this card's repo.
   // Why: the repo prop lags queued writes on a slow host. Every icon write from this card passes
   // here, so tab switches read the icon it last asked for until that write settles.
