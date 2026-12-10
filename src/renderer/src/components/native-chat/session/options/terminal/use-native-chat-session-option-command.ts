@@ -5,7 +5,6 @@ import {
   nativeChatComposerTargetIsRemote,
   type NativeChatResolvedTarget
 } from '../../../composer/submit/native-chat-composer-target'
-import { AGENT_TUI_CLEAR_INPUT_MAX } from '../../../../../../../shared/agent-launch/startup/agent-tui-input-clear'
 import { sendRuntimePtyInputVerified } from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
 import {
   sendNativeChatMessage,
@@ -84,14 +83,23 @@ export function useNativeChatSessionOptionCommand(args: {
             )
           )
         }
-        // Why: a verified command pastes onto whatever is already in the TUI.
-        // Ack the bounded clear before arming model confirmation, so that
-        // Ctrl+U cannot hide the dialog and a rejected clear never submits.
-        const clearAccepted = await sendRuntimePtyInputVerified(
-          target.ptyId,
-          AGENT_TUI_CLEAR_INPUT_MAX,
-          'driving'
-        )
+        // Require a host acknowledgment and reject drafts taller than the bounded clear before changing the TUI.
+        const clearInput = resolveNativeChatInputLineSend(
+          () => readTerminalDraft?.() ?? null
+        ).clearInput
+        if (clearInput === null) {
+          throw new Error(
+            translate(
+              'components.native-chat.sessionOption.commandRejected',
+              'The terminal did not accept the command.'
+            )
+          )
+        }
+        const clearAccepted =
+          clearInput === '' ||
+          (await sendRuntimePtyInputVerified(target.ptyId, clearInput, 'driving', {
+            requireWriteSettlement: true
+          }))
         if (!mountedRef.current || sendController.signal.aborted) {
           throw new Error(
             translate(
