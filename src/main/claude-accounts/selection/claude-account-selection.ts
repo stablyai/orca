@@ -75,9 +75,8 @@ export type ClaudeAccountRuntime = Pick<
 export type ClaudeAccountUsage = Pick<
   RateLimitService,
   'evictInactiveClaudeCache' | 'refreshForClaudeAccountChange'
-> & {
-  deleteAccountReadings?: RateLimitService['deleteAccountReadings']
-}
+> &
+  Partial<Pick<RateLimitService, 'deleteAccountReadings'>>
 
 export class ClaudeAccountSelection {
   constructor(
@@ -204,6 +203,7 @@ export class ClaudeAccountSelection {
     await this.runtimeAuth.syncForCurrentSelection(target)
     this.rateLimits.evictInactiveClaudeCache(accountId)
     this.refreshUsage(wasSelected ? accountId : undefined, target)
+    this.rateLimits.deleteAccountReadings?.('claude', accountId)
     return this.list()
   }
 

@@ -154,26 +154,26 @@ export class UsageReadingsStore {
     try {
       const info = await stat(this.filePath)
       if (info.size > MAX_READINGS_FILE_BYTES) {
-        console.warn('[usage-readings] Ignoring oversized readings store, starting empty')
+        throw new Error('oversized readings store')
+      }
+      const rawText = await readFile(this.filePath, 'utf-8')
+      const parsed = parseUsageReadingsSnapshot(JSON.parse(rawText))
+      if (!parsed) {
+        throw new Error('invalid readings store schema')
+      }
+      this.snapshot = parsed.snapshot
+      const pruned = this.pruneExpired(Math.floor(this.now() / 1000))
+      if (!pruned && !parsed.sanitized) {
+        this.writer.primeCommittedContent(rawText)
       } else {
-        const rawText = await readFile(this.filePath, 'utf-8')
-        const parsed = parseUsageReadingsSnapshot(JSON.parse(rawText))
-        if (!parsed) {
-          console.warn('[usage-readings] Ignoring invalid readings store schema')
-        } else {
-          this.snapshot = parsed.snapshot
-          const pruned = this.pruneExpired(Math.floor(this.now() / 1000))
-          if (!pruned && !parsed.sanitized) {
-            this.writer.primeCommittedContent(rawText)
-          } else {
-            this.markDirtyAndSchedule()
-          }
-        }
+        this.markDirtyAndSchedule()
       }
     } catch (error) {
       if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
-        console.warn('[usage-readings] Failed to load readings store, starting empty:', error)
+        console.warn('[usage-readings] Ignoring readings store, starting empty:', error)
+        // Replace the rejected file so readings deleted meanwhile can't survive in it.
         this.snapshot = createEmptyUsageReadingsSnapshot()
+        this.markDirtyAndSchedule()
       }
     }
     this.loaded = true

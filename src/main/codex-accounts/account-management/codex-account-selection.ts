@@ -117,6 +117,7 @@ export class CodexAccountSelection {
 
     await this.dependencies.removeManagedHome(account.managedHomePath, account.id)
     this.dependencies.rateLimits.evictInactiveCodexCache(accountId)
+    this.dependencies.rateLimits.deleteAccountReadings?.('codex', accountId)
     try {
       await this.dependencies.discardResetAttempts(accountId)
     } catch (error) {
