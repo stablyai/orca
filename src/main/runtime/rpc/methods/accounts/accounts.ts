@@ -80,7 +80,11 @@ async function refreshExplicitProviderUsage(
     Exclude<ExplicitUsageRefreshProvider, 'claude' | 'codex'>,
     () => Promise<unknown>
   > = {
-    antigravity: () => rateLimits.refreshAntigravity({ allowDisabled: false }),
+    antigravity: async () => {
+      await rateLimits.refreshAntigravity({ allowDisabled: false })
+      void rateLimits.fetchInactiveAntigravityAccountsOnOpen(true).catch(() => {})
+    },
+    kimi: () => rateLimits.refreshKimi(),
     grok: () => rateLimits.refreshGrok(),
     cursor: () => rateLimits.refreshCursor(),
     copilot: () => rateLimits.refreshCopilot(),

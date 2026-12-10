@@ -10,7 +10,7 @@ import type {
   MobileRelayServerWorktreeRow
 } from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { getPairedDeviceIdsByEnvironment } from '../../../shared/workspace-view/workspace-creator-visibility'
-import { stampDesktopSidebarView, stampRecipeEnvironment } from './mobile-relay-row-stamping'
+import { relayRowStamper } from './mobile-relay-row-stamping'
 import { coarsenRelayedWorktreePsRows } from '../rpc/workspace-client-views/worktree-ps-coarse-activity'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { getWorkspaceSessionTabActivityIds } from '../../../shared/workspace-session/workspace-session-tab-activity'
@@ -25,6 +25,7 @@ import {
   describeRelayHost,
   describeRelayHosts,
   relayHostFence,
+  toMobileRelayHost,
   type DescribedRelayHost
 } from './mobile-relay-host-descriptions'
 import {
@@ -40,23 +41,37 @@ import {
   isPendingVmCheckout,
   type PendingVmCheckoutIndex
 } from '../../../shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
+import type { PairedServerCatalog } from '../../../shared/sidebar-list/catalog/sidebar-project-catalog'
+import { newerServerRows } from './on-demand-server-worktree-rows'
+import {
+  MobileRelayServerProjectCatalogs,
+  withinFetchBound
+} from './mobile-relay-server-project-catalogs'
 
 export type MobileRelayRecipeEnvironmentLookup = (
   hostId: string
 ) => ReadonlyMap<string, RecipeEnvironmentDescription>
 
-/** Sidebar live rows or per-phone-request fetches, always read as the desktop. */
+/** Exact rows as the server lists them, or its coarse snapshot rows read as row deltas. */
+export type ServerRowsMode = 'exact' | 'coarse'
+
+/** Sidebar live rows or per-phone-request fetches, always read as the desktop. Mode defaults to exact. */
 export type ServerWorktreeRows = {
   sync: (listing?: MobileDesktopRelayListing) => void | Promise<void>
   /** Fetch now or join the in-flight fetch; may return the post-fetch host listing it verified. */
   refresh: (
     environmentId: string,
-    host?: DescribedRelayHost
+    host?: DescribedRelayHost,
+    mode?: ServerRowsMode
   ) => Promise<MobileDesktopRelayListing | void>
   /** Last-fetched rows under this pairing; null before a successful fetch. */
-  rows: (environmentId: string, fence: string) => readonly MobileRelayServerWorktreeRow[] | null
+  rows: (
+    environmentId: string,
+    fence: string,
+    mode?: ServerRowsMode
+  ) => readonly MobileRelayServerWorktreeRow[] | null
   /** When the fetch behind rows() was sent (performance.now()); null when rows() is. */
-  sentAt: (environmentId: string, fence: string) => number | null
+  sentAt: (environmentId: string, fence: string, mode?: ServerRowsMode) => number | null
 }
 
 /** A paired server's workspace as the plugin host's active-workspace context needs it. */
@@ -77,6 +92,8 @@ export const PAIRED_WORKSPACE_CONTEXT_MISS_REFETCH_MS = 10_000
 
 /** Desktop-known health and workspace rows remain listable for offline/old servers; never inspect relayed replies. */
 export class MobileRelayHostCatalog {
+  private serverCatalogs: MobileRelayServerProjectCatalogs | null = null
+
   constructor(
     private readonly options: {
       hosts: MobileDesktopRelayHosts
@@ -147,9 +164,10 @@ export class MobileRelayHostCatalog {
     worktreeId: string
   ): PairedWorkspaceContext | null | undefined {
     const current = listing.environments.find((environment) => environment.id === environmentId)
-    const rows = current
-      ? this.options.serverRows.rows(environmentId, relayHostFence(current))
-      : null
+    const fence = current ? relayHostFence(current) : null
+    const { serverRows } = this.options
+    // Path, branch and name are never coarsened, so either mode's rows answer; the newer fetch wins.
+    const rows = fence !== null ? newerServerRows(serverRows, environmentId, fence) : null
     if (!rows) {
       return undefined
     }
@@ -207,29 +225,7 @@ export class MobileRelayHostCatalog {
   private async describe(): Promise<MobileRelayHostsListResult> {
     return {
       hosts: (await describeRelayHosts(this.options.hosts, this.options.hostLabelOverrides())).map(
-        ({
-          hostId,
-          label,
-          health,
-          relay,
-          stoppedOnDesktop,
-          unavailableOnDesktop,
-          installationId,
-          rowChanges,
-          managedOverSsh,
-          wsl
-        }) => ({
-          hostId,
-          label,
-          health,
-          relay,
-          ...(stoppedOnDesktop ? { stoppedOnDesktop } : {}),
-          ...(unavailableOnDesktop ? { unavailableOnDesktop } : {}),
-          ...(installationId ? { installationId } : {}),
-          ...(rowChanges ? { rowChanges } : {}),
-          ...(managedOverSsh ? { managedOverSsh } : {}),
-          ...(wsl ? { wsl } : {})
-        })
+        toMobileRelayHost
       )
     }
   }
@@ -248,13 +244,32 @@ export class MobileRelayHostCatalog {
     this.rowsAnnouncer?.release(connectionId)
   }
 
+  /** Paired servers' project catalogs for windowless/startup mobileRelay.projectSections reads. */
+  projectCatalogs(onCatalogsChanged?: () => void): Promise<PairedServerCatalog[]> {
+    const { hosts, hostLabelOverrides, now } = this.options
+    this.serverCatalogs ??= new MobileRelayServerProjectCatalogs(hosts, hostLabelOverrides, now)
+    return this.serverCatalogs.read(onCatalogsChanged)
+  }
+
+  /** Pause windowless paired-server catalog watches while a live desktop window owns project sections. */
+  pauseProjectCatalogs(): void {
+    this.serverCatalogs?.pause()
+  }
+
+  /** Dispose windowless paired-server catalog watches and listeners on host replacement or shutdown. */
+  disposeProjectCatalogs(): void {
+    this.serverCatalogs?.dispose()
+    this.serverCatalogs = null
+  }
+
   /**
    * Rows whose fetch was sent after the ready watch last heard a change, within one read floor, are
    * reused: a change the server is still coalescing goes unheard, but its notice makes readers re-read.
    */
-  private rowsStillCurrent(host: DescribedRelayHost): boolean {
+  private rowsStillCurrent(host: DescribedRelayHost, mode: ServerRowsMode): boolean {
     const quietSince = this.rowsAnnouncer?.quietSince(host) ?? null
-    const sentAt = this.options.serverRows.sentAt(host.environmentId, relayHostFence(host.identity))
+    const fence = relayHostFence(host.identity)
+    const sentAt = this.options.serverRows.sentAt(host.environmentId, fence, mode)
     return (
       quietSince !== null &&
       sentAt !== null &&
@@ -280,17 +295,25 @@ export class MobileRelayHostCatalog {
     if (!host) {
       return { worktrees: null }
     }
+    const snapshotPoll = options?.coarseActivity === true
     let postListing = initialListing
     if (host.health === 'available') {
-      this.rowsAnnouncer?.hold(host, by)
-      if (!this.rowsStillCurrent(host)) {
-        const refreshedListing = await withinFetchBound(
-          this.options.serverRows.refresh(host.environmentId, host),
-          SERVER_FETCH_TIMEOUT_MS
-        )
-        this.rowsAnnouncer?.refreshed(host.environmentId)
-        postListing = refreshedListing ?? (await this.options.hosts.list())
-      }
+      this.rowsAnnouncer?.hold(host, by, !snapshotPoll)
+    }
+    // Why: a server that announces row changes also answers coarse row deltas (both shipped before it), so
+    // its snapshot polls skip the full list. Beside a phone reading exact rows, or while exact rows are
+    // current, they read those, coarsened below, so one fetch per notice serves both kinds of phone.
+    const exactBeside =
+      this.rowsAnnouncer?.heldByPlainReader(host) || this.rowsStillCurrent(host, 'exact')
+    const mode: ServerRowsMode =
+      snapshotPoll && host.rowChanges === true && !exactBeside ? 'coarse' : 'exact'
+    if (host.health === 'available' && !this.rowsStillCurrent(host, mode)) {
+      const refreshedListing = await withinFetchBound(
+        this.options.serverRows.refresh(host.environmentId, host, mode),
+        SERVER_FETCH_TIMEOUT_MS
+      )
+      this.rowsAnnouncer?.refreshed(host.environmentId)
+      postListing = refreshedListing ?? (await this.options.hosts.list())
     }
     const { environments, statusByEnvironmentId } = postListing
     const current = environments.find((environment) => environment.id === host.environmentId)
@@ -298,7 +321,11 @@ export class MobileRelayHostCatalog {
     if (!current || relayHostFence(current) !== relayHostFence(host.identity)) {
       return { worktrees: null }
     }
-    const rows = this.options.serverRows.rows(host.environmentId, relayHostFence(current))
+    const fence = relayHostFence(current)
+    // A snapshot poll takes the newer of the exact and coarse rows, so its list never steps back.
+    const rows = snapshotPoll
+      ? newerServerRows(this.options.serverRows, host.environmentId, fence)
+      : this.options.serverRows.rows(host.environmentId, fence)
     if (!current || !rows) {
       return { worktrees: null }
     }
@@ -325,27 +352,10 @@ export class MobileRelayHostCatalog {
       (row) => row.removing !== true && !(pending && isPendingVmCheckout(pending, row))
     )
     return {
-      // Why: coarsened before the desktop's stamps so the order is the server's own snapshot order; cached rows stay exact.
+      // Why: coarsened before the desktop's stamps so the order is the server's own snapshot order; exact-mode rows stay exact.
       worktrees: (options?.coarseActivity ? coarsenRelayedWorktreePsRows(listed) : listed).map(
-        (row) =>
-          stampRecipeEnvironment(
-            stampDesktopSidebarView(row, host.environmentId, desktopDeviceIds, sessionActivity),
-            recipeEnvironments
-          )
+        relayRowStamper(host.environmentId, desktopDeviceIds, sessionActivity, recipeEnvironments)
       )
     }
-  }
-}
-
-/** Bound waiting even while the call sits in the desktop queue, before its own timeout starts. */
-async function withinFetchBound<T>(refresh: Promise<T>, timeoutMs: number): Promise<T | undefined> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const bound = new Promise<undefined>((resolve) => {
-    timer = setTimeout(() => resolve(undefined), timeoutMs)
-  })
-  try {
-    return await Promise.race([refresh, bound])
-  } finally {
-    clearTimeout(timer)
   }
 }

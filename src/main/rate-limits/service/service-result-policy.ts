@@ -13,6 +13,7 @@ import {
   isCodexUsageWaitingForCodex
 } from '../../../shared/agent-usage/status-copy/usage-waiting-for-cli'
 import { RateLimitServiceFetchControl } from './service-fetch-control'
+import { isClaudeNonSubscriptionUsage } from '../providers/claude/claude-usage-result'
 import type { CopilotUsageHost } from './service-copilot-usage-fetch'
 import {
   INDIVIDUALLY_REFRESHABLE_PROVIDERS,
@@ -115,12 +116,13 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
       }
     }
 
-    // Unavailability, a signed-out Claude login, and a rejected or usage-less Codex login clear prior windows.
+    // Unavailability, a signed-out or API-key Claude setup, and a rejected or usage-less Codex login clear prior windows.
     if (
       fresh.status === 'unavailable' ||
       (fresh.provider === 'claude' && fresh.usageMetadata?.failureKind === 'missing-credentials') ||
       isCodexUsageSignInRequired(fresh) ||
-      isCodexUsageUnavailable(fresh)
+      isCodexUsageUnavailable(fresh) ||
+      isClaudeNonSubscriptionUsage(fresh)
     ) {
       return fresh
     }
@@ -133,6 +135,7 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
     // Only these lapsed tokens renew themselves when their CLI next runs; others may be a real expiry.
     const staleThresholdMs =
       failureKind === 'rate-limited' ||
+      (fresh.provider === 'kimi' && failureKind === 'delegated-refresh-required') ||
       isClaudeUsageWaitingForClaude(fresh) ||
       isCodexUsageWaitingForCodex(fresh)
         ? LONG_STALE_THRESHOLD_MS

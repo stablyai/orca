@@ -10,8 +10,8 @@ import { agentTokenUsageDailySchema } from './schemas/telemetry-agent-token-usag
 import { codexLegacyHistoryImportSchema } from './schemas/telemetry-codex-legacy-history-event-schemas'
 import { legacyJournalRetirementSchema } from './schemas/telemetry-legacy-journal-retirement-schema'
 import {
-  deletedChatsDiscardSchema,
-  deletedChatsSweepSchema
+  chatHistoryCleanupRunSchema,
+  deletedChatsDiscardSchema
 } from './schemas/telemetry-deleted-chats-event-schemas'
 import {
   agentDashboardActiveSchema,
@@ -53,6 +53,10 @@ import {
   codexSharedServerProblemSchema,
   rustNativeDaemonLaunchSchema
 } from './schemas/telemetry-daemon-runtime-event-schemas'
+import {
+  bunAotRuntimeHealthSchema,
+  bunAotRuntimeLifecycleSchema
+} from './schemas/telemetry-bun-aot-event-schemas'
 import {
   contextualTourOutcomeSchema,
   contextualTourShownSchema,
@@ -185,6 +189,8 @@ export const eventSchemas = {
 
   daemon_start_failed: daemonStartFailedSchema,
   rust_native_daemon_launch: rustNativeDaemonLaunchSchema,
+  bun_aot_runtime_lifecycle: bunAotRuntimeLifecycleSchema,
+  bun_aot_runtime_health: bunAotRuntimeHealthSchema,
   main_thread_hang_detected: mainThreadHangDetectedSchema,
   daemon_lifecycle: daemonLifecycleSchema,
   daemon_adopted: daemonAdoptedSchema,
@@ -288,7 +294,7 @@ export const eventSchemas = {
 
   codex_legacy_history_import: codexLegacyHistoryImportSchema,
   legacy_journal_retirement: legacyJournalRetirementSchema,
-  deleted_chats_sweep: deletedChatsSweepSchema,
+  chat_history_cleanup_run: chatHistoryCleanupRunSchema,
   deleted_chats_discard: deletedChatsDiscardSchema,
 
   plugin_installed: pluginInstalledSchema,

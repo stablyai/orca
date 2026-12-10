@@ -80,7 +80,7 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
           <p className="text-xs leading-4 text-muted-foreground">
             {t(
               'settings.bots.agentModelDescription',
-              'Used for bot conversations and automations. A new model applies to new conversations; the Home Chat keeps its current one.'
+              'Used for bot conversations and automations. Model and option changes apply to existing Home Chats on their next message.'
             )}
           </p>
         </div>
@@ -91,6 +91,7 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
           worktreeId={worktreeId}
           defaultModelHint={defaultModelHint}
           withPermission={false}
+          variant="switcher"
           onChange={(setup) => void setAgentSetup(setup)}
         />
       </div>

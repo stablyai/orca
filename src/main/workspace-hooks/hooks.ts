@@ -1,4 +1,5 @@
 import { readFileSync, existsSync } from 'node:fs'
+import { wslBridgeOfflineDistroOfPath } from '../wsl/host-lifecycle/wsl-bridge-offline'
 import { access, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parseOrcaYaml } from '../../shared/workspace-setup/orca-yaml'
@@ -23,6 +24,7 @@ import {
   signalProcessTree
 } from '@orca/process-host/process-tree-termination'
 import { createOutputSink } from '@orca/process-host/bounded-output-sink'
+import { decodeWindowsShellOutput } from '../windows/windows-shell-output-decoding'
 
 const HOOK_TIMEOUT = 120_000
 
@@ -61,10 +63,10 @@ const SIGTERM_GRACE_MS = 2_000
 /** Bound retained output without failing chatty hooks that otherwise succeed. */
 const HOOK_OUTPUT_LIMIT_BYTES = 10 * 1024 * 1024
 
+// cmd.exe writes its own messages in the OEM code page.
 function readSink(sink: ReturnType<typeof createOutputSink>): string {
-  return sink.truncated()
-    ? `${sink.text()}\n[output truncated at ${HOOK_OUTPUT_LIMIT_BYTES} bytes]`
-    : sink.text()
+  const text = decodeWindowsShellOutput(sink.buffer())
+  return sink.truncated() ? `${text}\n[output truncated at ${HOOK_OUTPUT_LIMIT_BYTES} bytes]` : text
 }
 
 function hookProcessError(
@@ -108,6 +110,10 @@ export function orcaYamlPath(repoPath: string): string {
 }
 
 export function loadHooks(repoPath: string): OrcaHooks | null {
+  // An offline bridge project's orca.yaml is reached only over 9P (slice 10): it has no hooks now.
+  if (wslBridgeOfflineDistroOfPath(repoPath)) {
+    return null
+  }
   const yamlPath = orcaYamlPath(repoPath)
   if (!existsSync(yamlPath)) {
     return null
@@ -123,6 +129,9 @@ export function loadHooks(repoPath: string): OrcaHooks | null {
 
 /** `loadHooks` off the main thread's sync fs: a missing or unreadable file is no hooks either way. */
 export async function loadHooksAsync(repoPath: string): Promise<OrcaHooks | null> {
+  if (wslBridgeOfflineDistroOfPath(repoPath)) {
+    return null
+  }
   try {
     return parseOrcaYaml(await readFile(orcaYamlPath(repoPath), 'utf-8'))
   } catch {

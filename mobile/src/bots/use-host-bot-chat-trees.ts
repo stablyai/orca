@@ -32,7 +32,8 @@ export function useHostBotChatListInputs(args: {
   pairedHostId: string | undefined
   hostCapabilities: readonly string[]
   listings: readonly HostBotListing[]
-  collapsedGroups: ReadonlySet<string>
+  opens: ReadonlySet<string>
+  pausedOpen: boolean
 }): Pick<HostBotSectionInputs, 'pairedHostId' | 'chatTrees' | 'chatFolds' | 'chatSteps'> {
   const chatTrees = useHostBotChatTrees(args)
   const chatFolds = useBotChatFolds()
@@ -44,16 +45,17 @@ export function useHostBotChatListInputs(args: {
   )
 }
 
-/** Each listed, unfolded bot's chats, read when it unfolds, as the desktop reads its unfolded bots'.
+/** The chats of each bot opened on this phone, which it lists; a paused bot's while the Paused section is open.
  *  The paired host's bots re-read on a botsChanged that names them, a reconnect and the foreground;
  *  another server's, with each read of its listing (it sends the phone no notices). */
 export function useHostBotChatTrees(args: {
   client: RpcClient | null
   hostCapabilities: readonly string[]
   listings: readonly HostBotListing[]
-  collapsedGroups: ReadonlySet<string>
+  opens: ReadonlySet<string>
+  pausedOpen: boolean
 }): HostBotChatTrees {
-  const { client, hostCapabilities, listings, collapsedGroups } = args
+  const { client, hostCapabilities, listings, opens, pausedOpen } = args
   const [trees, setTrees] = useState<HostBotChatTrees>(NO_TREES)
   const [reads] = useState(() => startBotChatTreeReads(setTrees))
   // The listing each server's bots were last read for: its `bots` list is new only on a read.
@@ -77,7 +79,10 @@ export function useHostBotChatTrees(args: {
         continue
       }
       for (const bot of listing.bots) {
-        if (!collapsedGroups.has(hostBotFoldKey(hostId, bot.folderWorkspaceId))) {
+        if (
+          opens.has(hostBotFoldKey(hostId, bot.folderWorkspaceId)) &&
+          (!bot.paused || pausedOpen)
+        ) {
           wanted.set(hostBotTreeKey(hostId, bot.id), { hostId, botId: bot.id, client: hostClient })
         }
       }
@@ -88,7 +93,7 @@ export function useHostBotChatTrees(args: {
     }
     reads.want(wanted)
     reads.readWhere((bot) => reread.includes(bot.hostId))
-  }, [reads, client, hostCapabilities, listings, collapsedGroups])
+  }, [reads, client, hostCapabilities, listings, opens, pausedOpen])
 
   useEffect(() => {
     if (!client) {
