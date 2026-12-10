@@ -2,8 +2,8 @@ import type { UsageProvider } from '../usage/provider-lifecycle/usage-provider-c
 import { scanCopilotUsageDatabasesViaWorker } from '../usage/scan-worker/usage-scan-worker-spawn'
 import type { CopilotUsageDailyAggregate, CopilotUsageSession } from './types'
 
-// v4: per-event long-context token subsets for Codex/Claude tiered list prices.
-export const COPILOT_USAGE_SCHEMA_VERSION = 5
+// v6: Gemini Pro long-context tiers change the persisted per-event tier subsets.
+export const COPILOT_USAGE_SCHEMA_VERSION = 6
 
 export const copilotUsageProvider = {
   id: 'copilot',

@@ -154,6 +154,10 @@ describe('copilot model pricing', () => {
     expect(resolveCopilotTokenRates('gpt-5.2-mini')).toBeNull()
     expect(normalizeModelForPricing('gpt-5.2-high')).toBe('gpt-5.2')
     expect(normalizeModelForPricing('gpt-5.4-mini')).toBe('gpt-5.4-mini')
+    expect(normalizeModelForPricing('gpt-5-codex')).toBe('gpt-5')
+    expect(normalizeModelForPricing('gpt-5-codex-high')).toBe('gpt-5')
+    expect(normalizeModelForPricing('gpt-5-codex-2025-09-15')).toBe('gpt-5')
+    expect(resolveCopilotTokenRates('gpt-5-codex')).toMatchObject({ input: 1.25, output: 10 })
   })
 
   it('does not guess gemini-4-neon or over-price gpt-5.1-codex-mini via codex prefix', () => {

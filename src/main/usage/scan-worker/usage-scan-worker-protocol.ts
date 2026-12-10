@@ -102,7 +102,19 @@ export type UsageScanWorkerResponse =
 /** Files/databases finished for one request; reset the no-progress deadline so slow advancing scans survive while wedged threads time out. */
 export type UsageScanWorkerProgress = { id: number; filesScanned: number }
 
-export type UsageScanWorkerMessage = UsageScanWorkerResponse | UsageScanWorkerProgress
+/** A helper process the worker forked; its owner kills it if the thread is terminated mid-read. */
+export type UsageScanWorkerOwnedChild = { ownedChildPid: number; owned: boolean }
+
+export type UsageScanWorkerMessage =
+  | UsageScanWorkerResponse
+  | UsageScanWorkerProgress
+  | UsageScanWorkerOwnedChild
+
+export function isUsageScanWorkerOwnedChild(
+  message: unknown
+): message is UsageScanWorkerOwnedChild {
+  return typeof message === 'object' && message !== null && 'ownedChildPid' in message
+}
 
 export function isUsageScanWorkerProgress(message: {
   id: number

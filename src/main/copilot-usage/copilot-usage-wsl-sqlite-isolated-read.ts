@@ -1,6 +1,7 @@
 import { isWslUncPath } from '../../shared/file-access/wsl-paths'
 import { WSL_TRANSCRIPT_FS_SCAN_TIMEOUT_MS } from '../native-chat/transcript-filesystem/wsl-transcript-fs-gate'
 import { admitWslTranscriptPath } from '../native-chat/transcript-filesystem/wsl-transcript-running-admission'
+import { reportUsageScanWorkerChild } from '../usage/scan-worker/usage-scan-worker-owned-child'
 import type {
   CopilotWslSqliteProcessRequest,
   CopilotWslSqliteProcessResponse
@@ -20,6 +21,7 @@ async function readCopilotWslSessionStoreViaProcess(
 ): Promise<CopilotUsageParsedEvent[]> {
   const request: CopilotWslSqliteProcessRequest = { id: 1, dbPath }
   const child = forkCopilotWslSqliteProcess()
+  reportUsageScanWorkerChild(child.pid, true)
   return new Promise<CopilotUsageParsedEvent[]>((resolve, reject) => {
     let settled = false
     const finish = (error: Error | null, events?: CopilotUsageParsedEvent[]): void => {
@@ -33,6 +35,7 @@ async function readCopilotWslSessionStoreViaProcess(
       if (!child.killed) {
         child.kill('SIGKILL')
       }
+      reportUsageScanWorkerChild(child.pid, false)
       if (error) {
         reject(error)
         return
