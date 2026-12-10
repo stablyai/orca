@@ -6,6 +6,8 @@ import {
   reduceTelegramSetupStep,
   startTelegramPairingPollLoop,
   TELEGRAM_COUNTDOWN_THRESHOLD_MS,
+  telegramTokenConnectLeftover,
+  telegramTokenNeedsEdit,
   type TelegramPollLoopResult
 } from './telegram-setup-step'
 
@@ -124,5 +126,28 @@ describe('telegram-setup-step', () => {
       await vi.advanceTimersByTimeAsync(10_000)
       expect(results).toHaveLength(reported)
     }
+  })
+})
+
+describe('pasted token', () => {
+  it('asks for an edit only after a rejected token; network errors can be sent again', () => {
+    expect(telegramTokenNeedsEdit('unauthorized')).toBe(true)
+    expect(telegramTokenNeedsEdit('connect_failed')).toBe(false)
+    expect(telegramTokenNeedsEdit('conflict')).toBe(false)
+    expect(telegramTokenNeedsEdit(null)).toBe(false)
+  })
+
+  it('names the unclaimed bot a connect left behind after its screen closed, and only that one', () => {
+    const unclaimed = { ...BOT_STATUS, ownerTelegramUserId: undefined }
+    expect(
+      telegramTokenConnectLeftover({
+        ok: true,
+        value: { status: 'pending', bot: unclaimed, code: 'pair 123456' }
+      })
+    ).toBe('777001')
+    expect(
+      telegramTokenConnectLeftover({ ok: true, value: { status: 'claimed', bot: BOT_STATUS } })
+    ).toBeNull()
+    expect(telegramTokenConnectLeftover({ ok: false, error: 'unauthorized' })).toBeNull()
   })
 })

@@ -19,6 +19,7 @@ import {
   INITIAL_TELEGRAM_SETUP_STEP,
   reduceTelegramSetupStep,
   startTelegramPairingPollLoop,
+  telegramTokenConnectLeftover,
   type TelegramSetupStep
 } from './telegram-setup-step'
 
@@ -208,13 +209,23 @@ export function BotTelegramSetupDialog({
 
   const handleConnectToken = (token: string): void => {
     const seq = startSeq.current
+    dispatch({ type: 'clear_error' })
     void runWithBusy(setBusy, async () => {
-      const res = await calls.connectToken({
-        botId: bot.id,
-        token,
-        ...(replaceRef.current ? { replaceTelegramBotId: replaceRef.current } : {})
-      })
+      const res = await calls
+        .connectToken({
+          botId: bot.id,
+          token,
+          ...(replaceRef.current ? { replaceTelegramBotId: replaceRef.current } : {})
+        })
+        .catch(() => ({ ok: false as const, error: 'connect_failed' }))
       if (seq !== startSeq.current) {
+        // Closed while checking: nobody is left to send the pair code, so take the silent bot back.
+        const leftover = telegramTokenConnectLeftover(res)
+        if (leftover) {
+          void calls
+            .disconnect({ botId: bot.id, telegramBotId: leftover })
+            .then(() => refreshBotTelegram(bot.hostId))
+        }
         return
       }
       if (!res.ok) {

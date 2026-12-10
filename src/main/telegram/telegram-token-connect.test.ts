@@ -204,28 +204,30 @@ describe('connect Telegram with a pasted token', () => {
 })
 
 describe('Telegram pair codes', () => {
-  it('replaces the code after five wrong guesses or an hour, and ignores other text', () => {
+  it('keeps one code per bot and stops reading guesses after five wrong ones in an hour', () => {
     let now = NOW_MS
     let n = 100_000
     const codes = new TelegramClaimCodes(
       () => now,
       () => String(n++)
     )
+    // The open dialog asks again every few seconds: same code each time.
+    expect(codes.current('1')).toBe('pair 100000')
     expect(codes.current('1')).toBe('pair 100000')
     expect(codes.check('1', 'hello')).toBe('not_a_guess')
     expect(codes.check('1', 'pair 100000 please')).toBe('not_a_guess')
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 5; i++) {
+      now += 1000
       expect(codes.check('1', 'pair 999999')).toBe('wrong')
+      expect(codes.current('1')).toBe('pair 100000')
     }
-    expect(codes.current('1')).toBe('pair 100000')
-    expect(codes.check('1', 'pair 999999')).toBe('wrong')
-    expect(codes.current('1')).toBe('pair 100001')
-    expect(codes.check('1', 'pair 100000')).toBe('wrong')
+    // Capped: even the right code is ignored until the hour passes.
+    expect(codes.check('1', 'pair 100000')).toBe('locked')
+    expect(codes.check('2', 'pair 999999')).toBe('wrong')
 
     now += TELEGRAM_CLAIM_CODE_TTL_MS
+    expect(codes.current('1')).toBe('pair 100001')
+    expect(codes.check('1', 'Pair  100001')).toBe('match')
     expect(codes.check('1', 'pair 100001')).toBe('wrong')
-    expect(codes.current('1')).toBe('pair 100002')
-    expect(codes.check('1', 'Pair  100002')).toBe('match')
-    expect(codes.check('1', 'pair 100002')).toBe('wrong')
   })
 })

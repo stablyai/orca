@@ -1,8 +1,10 @@
 // Pure state machine and countdown helpers for Telegram setup: one-tap Managed Bots or a pasted token.
-import type {
-  ConnectorTelegramBotStatus,
-  ConnectorTelegramPairingPollResult,
-  ConnectorTelegramPairingStartResult
+import {
+  BOT_TELEGRAM_TOKEN_REJECTED,
+  type ConnectorTelegramBotStatus,
+  type ConnectorTelegramClaimResult,
+  type ConnectorTelegramPairingPollResult,
+  type ConnectorTelegramPairingStartResult
 } from '../../../../../shared/connector-bot-telegram-contract'
 
 export const TELEGRAM_COUNTDOWN_THRESHOLD_MS = 120_000
@@ -144,4 +146,16 @@ export function startTelegramPairingPollLoop(options: {
       clearTimeout(timer)
     }
   }
+}
+
+/** Only a token Telegram rejected waits for an edit; any other error can be sent again as is. */
+export function telegramTokenNeedsEdit(error: string | null): boolean {
+  return error === BOT_TELEGRAM_TOKEN_REJECTED
+}
+
+/** A token connect that finished after its screen was left: the unclaimed bot it left behind. */
+export function telegramTokenConnectLeftover(
+  res: { ok: true; value: ConnectorTelegramClaimResult } | { ok: false; error: string }
+): string | null {
+  return res.ok && res.value.status === 'pending' ? res.value.bot.telegramBotId : null
 }

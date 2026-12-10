@@ -20,7 +20,11 @@ import {
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
 import { ConnectorSetupHeader, SignedInAs } from '../connector-connect-parts'
 import { BotTelegramQrFrame } from './BotTelegramQrFrame'
-import { formatTelegramOwnerLabel, telegramBotOpenUrl } from './telegram-setup-step'
+import {
+  formatTelegramOwnerLabel,
+  telegramBotOpenUrl,
+  telegramTokenNeedsEdit
+} from './telegram-setup-step'
 
 export const TELEGRAM_BRAND = { id: 'telegram', Icon: TelegramIcon }
 
@@ -271,7 +275,7 @@ export function TelegramTokenStep(p: {
         className="space-y-4"
         onSubmit={(event) => {
           event.preventDefault()
-          if (trimmed && !p.busy && !p.error) {
+          if (trimmed && !p.busy && !telegramTokenNeedsEdit(p.error)) {
             p.onSubmit(trimmed)
           }
         }}
@@ -333,10 +337,10 @@ export function TelegramTokenStep(p: {
           ) : null}
         </div>
         <DialogFooter>
-          <Button type="button" variant="ghost" onClick={p.onBack}>
+          <Button type="button" variant="ghost" disabled={p.busy} onClick={p.onBack}>
             {t('bots.telegram.setup.back', 'Back')}
           </Button>
-          <Button type="submit" disabled={p.busy || !trimmed || p.error !== null}>
+          <Button type="submit" disabled={p.busy || !trimmed || telegramTokenNeedsEdit(p.error)}>
             {p.busy ? <Loader2 className="size-3.5 animate-spin" /> : null}
             {p.busy
               ? t('bots.telegram.setup.checking', 'Checking…')
