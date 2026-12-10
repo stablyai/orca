@@ -15,14 +15,16 @@ import {
   parseWorkspaceKey
 } from '../../shared/workspace/identity/workspace-scope'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { closeStructuredAgentSessionChild } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
+import {
+  closeStructuredAgentSessionChild,
+  isHeldInChatTab
+} from '../runtime/agent-session/lifecycle/structured-agent-session-close'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { canonicalOrcaSessionId } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {
   readAgentSessionRecordStore,
   resolveLineageRunningSession
 } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { sessionTabPlaceCheck } from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import {
   isLocalBotHomeDirectory,
   lookupFolderWorkspace
@@ -196,11 +198,10 @@ export function createDeletedBotOrphanSweeper(
       }
       const { record, sessionId } = resolved
       const rootId = canonicalOrcaSessionId(sessionId, store)
-      const tabPlace = sessionTabPlaceCheck(store)
       if (
         isBotGroupMemberSession(sessionId) ||
         isBotGroupMemberSession(rootId) ||
-        tabPlace(sessionId) === 'closed'
+        isHeldInChatTab(host.deps.store, sessionId, runtime)
       ) {
         return false
       }
@@ -227,12 +228,7 @@ export function createDeletedBotOrphanSweeper(
           admitClose: (work) => {
             const live =
               work.state === 'idle' ? resolveLineageRunningSession(store, sessionId) : null
-            return (
-              live?.kind === 'here' &&
-              live.sessionId === sessionId &&
-              tabPlace(sessionId) !== 'closed' &&
-              eligible(live.record)
-            )
+            return live?.kind === 'here' && live.sessionId === sessionId && eligible(live.record)
           }
         })
       ).stopped
