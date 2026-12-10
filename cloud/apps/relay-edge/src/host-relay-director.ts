@@ -2,6 +2,7 @@
 // Object backend only: the object's own assignment and credential tables are the answer.
 import type { VerifyBody } from './admin'
 import { planDirectorAssign, type DirectorAsk } from './director-assign'
+import type { FrontDoorConfirm } from './front-door-director'
 import { HostRelayPhones } from './host-relay-phones'
 import { verifiesHere, verifyCredential } from './verify'
 import { directorConfig } from './director-config'
@@ -19,6 +20,10 @@ import {
 // The cell URL the director endpoints last handed out for this host (object KV, so no schema
 // change; an erasure or sweep deletes it with everything else).
 export const DIRECTOR_URL_KEY = 'directorCellUrl'
+// Set when the director drains or exports the host (it is taking the host away), cleared by its
+// next assignment of the host. While set, the front door confirms nothing (front-door-director.ts):
+// a desktop or phone that cannot reach the director must not undo a move by coming straight back.
+export const FRONT_DOOR_HOLD_KEY = 'frontDoorHold'
 
 export type DirectorAssignAnswer =
   | { outcome: 'assigned'; cellUrl: string; assignmentEpoch: number }
@@ -70,6 +75,7 @@ export abstract class HostRelayDirector extends HostRelayPhones {
       if (takingBack) { metric(this.env, 'director', 1, 'assign:take_back') }
     }
     if (handedUrl !== ask.cellUrl) { await this.ctx.storage.put(DIRECTOR_URL_KEY, ask.cellUrl) }
+    await this.ctx.storage.delete(FRONT_DOOR_HOLD_KEY)
     // Arms the daily sweep on a newly placed object (and the index write's first attempt).
     await this.reschedule()
     return { outcome: 'assigned', cellUrl: ask.cellUrl, assignmentEpoch: plan.assignmentEpoch }
@@ -86,6 +92,38 @@ export abstract class HostRelayDirector extends HostRelayPhones {
     if (result.outcome !== 'verified') { return result }
     const cellUrl = (await this.ctx.storage.get<string>(DIRECTOR_URL_KEY)) ?? fallbackCellUrl
     return { outcome: 'verified', cellUrl, assignmentEpoch: result.assignmentEpoch }
+  }
+
+  // POST /v1/assign through a front door (front-door-director.ts): read-only. The host's current
+  // placement here, for the account asking, or nothing; it never places or re-epochs a host.
+  async frontDoorConfirm(ask: { userId: string; relayHostId: string }): Promise<FrontDoorConfirm> {
+    if (!(await this.frontDoorAnswers(ask.relayHostId))) { return { outcome: 'not_here' } }
+    const current = this.store.assignment()
+    if (!current || current.userId !== ask.userId) { return { outcome: 'not_here' } }
+    return { outcome: 'confirmed', assignmentEpoch: current.assignmentEpoch }
+  }
+
+  // POST /v1/resolve through a front door: as the director's resume check, unless the director is
+  // taking the host away.
+  async frontDoorVerify(body: VerifyBody, fallbackCellUrl: string): Promise<DirectorVerifyAnswer> {
+    if (!(await this.frontDoorAnswers(body.relayHostId))) { return { outcome: 'not_here' } }
+    return this.directorVerify(body, fallbackCellUrl)
+  }
+
+  // The director's drain or export of the host: hold the front door until its next assignment.
+  // Never on an object that holds no host (a drain must not give it storage).
+  protected async holdFrontDoor(): Promise<void> {
+    if (this.pushed()) { await this.ctx.storage.put(FRONT_DOOR_HOLD_KEY, true) }
+  }
+
+  protected async releaseFrontDoor(): Promise<void> {
+    if (this.pushed()) { await this.ctx.storage.delete(FRONT_DOOR_HOLD_KEY) }
+  }
+
+  // A host placed here by the director, not moving away (frozen) and not being taken away (held).
+  private async frontDoorAnswers(relayHostId: string): Promise<boolean> {
+    if (this.config.backend !== 'object' || !this.pushed() || !verifiesHere(this.store, this.config.cellId, relayHostId)) { return false }
+    return (await this.ctx.storage.get<boolean>(FRONT_DOOR_HOLD_KEY)) !== true
   }
 
   // Only called with the director endpoints configured (directorAssign).

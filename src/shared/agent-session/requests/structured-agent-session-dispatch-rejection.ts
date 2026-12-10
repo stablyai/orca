@@ -3,6 +3,7 @@ import {
   readAgentSessionFailureFact,
   type SubmissionRejectionKind
 } from '../failures/agent-session-failure'
+import type { AgentSessionWireRefusalCode } from '../failures/agent-session-wire-refusals'
 import type { AgentJournalSubmission } from '../journal/agent-session-journal-types'
 // Rejected proves non-delivery. The host writes printable legacy reason plus typed rejection via agentSessionFailureWords;
 // classifyDispatchRejection owns interpretation. Rejected is terminal: Retry rotates message ID because the old ID never redelivers.
@@ -202,6 +203,54 @@ export function dispatchWasWithdrawn(
     submission?.dispatchState === 'rejected' &&
     classifyDispatchRejection(submission).category === 'withdrawn'
   )
+}
+
+const RETRYABLE_START_REJECTION_KINDS: ReadonlySet<SubmissionRejectionKind> = new Set([
+  'hostRestarted',
+  'notDelivered',
+  'providerExited',
+  'hostStopped',
+  'providerStartFailed',
+  'startFailed',
+  'accountSwitchInProgress',
+  'launchPreparationFailed',
+  'restartFailed',
+  'agentSwitchFailed',
+  'queueFull',
+  'writeFailed',
+  'hostFault'
+])
+
+const RETRYABLE_WIRE_REFUSAL_CODES: ReadonlySet<AgentSessionWireRefusalCode> = new Set([
+  'agent_session_ownership_unknown',
+  'agent_session_checkpoint_stale',
+  'execution_owner_reconciling',
+  'agent_session_owner_restart_failed',
+  'agent_session_operation_capacity'
+])
+
+/** Whether a structured-session wire refusal represents a transient start/ownership failure. */
+export function wireRefusalIsTransientStartFailure(refusal: {
+  code: AgentSessionWireRefusalCode
+}): boolean {
+  return RETRYABLE_WIRE_REFUSAL_CODES.has(refusal.code)
+}
+
+/** Whether a typed refusal fact represents a transient start/transport failure (not withdrawn, content, or permanent config). */
+export function refusalIsTransientStartFailure(rejection: unknown): boolean {
+  const kind = readAgentSessionFailureFact(rejection)?.kind
+  return isSubmissionRejectionKind(kind) && RETRYABLE_START_REJECTION_KINDS.has(kind)
+}
+
+/** Proven non-delivery caused by a transient start/transport failure that may succeed once the chat recovers. */
+export function dispatchRejectedByTransientStartFailure(
+  submission: Pick<AgentJournalSubmission, 'dispatchState' | 'reason' | 'rejection'> | undefined
+): boolean {
+  if (submission?.dispatchState !== 'rejected') {
+    return false
+  }
+  const { kind } = classifyDispatchRejection(submission)
+  return kind !== undefined && RETRYABLE_START_REJECTION_KINDS.has(kind)
 }
 
 /** Read write failure even on legacy journals that kept this marker under dispatchState unknown. */

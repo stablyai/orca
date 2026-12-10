@@ -74,6 +74,9 @@ export type JournalSqlReads = AgentSessionJournalReads & {
     runId: string
   ): Promise<{ items: AgentJournalRenderItem[]; sent: AgentJournalRenderItem[] }>
   turnRanSince(openedAt: number | null): Promise<boolean>
+  /** When the agent was handed (else submitted) its newest accepted send admitted as a person's;
+   *  null when none. */
+  latestPersonAcceptedAt(): Promise<number | null>
   /** How many of the chat's turns have ended, each once. */
   endedTurnCount(): Promise<number>
   sendFingerprints(): Promise<{ clientMessageId: string; fingerprint: string }[]>
