@@ -14,13 +14,14 @@ const mark = (workspaceId: string, overrides: Partial<Parameters<typeof sidebarG
   })
 
 it('marks each grid cell with its header number; the active one blue, an unread one green', () => {
-  expect(mark('a', {})).toEqual({ number: 1, tone: 'active' })
-  expect(mark('b', { unread: true })).toEqual({ number: 2, tone: 'unread' })
-  expect(mark('c', {})).toEqual({ number: 3, tone: 'plain' })
+  expect(mark('a', {})).toEqual({ number: 1, tone: 'active', active: true })
+  expect(mark('b', { unread: true })).toEqual({ number: 2, tone: 'unread', active: false })
+  expect(mark('c', {})).toEqual({ number: 3, tone: 'plain', active: false })
 })
 
-it('an unread active cell is blue: being active is what reads it', () => {
-  expect(mark('a', { unread: true })).toEqual({ number: 1, tone: 'active' })
+it('the active cell stays green while a background tab of it is unread, and keeps its frame', () => {
+  // Making the cell active reads only the tabs it shows; an unread tab behind another stays unread.
+  expect(mark('a', { unread: true })).toEqual({ number: 1, tone: 'unread', active: true })
 })
 
 it('marks nothing outside the grid, with no grid, or with the grid view off', () => {

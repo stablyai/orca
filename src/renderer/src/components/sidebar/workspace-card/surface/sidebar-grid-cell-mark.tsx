@@ -14,12 +14,20 @@ import {
   onlyWorkspaceIdOfRepoOnHost
 } from '@/lib/workspace/grid-view/grid-view-sidebar-drag'
 
-/** A sidebar row's grid cell: its number (as in the cell header and ⌥⌘1–9) and colour. */
-export type SidebarGridCellMark = { number: number; tone: 'active' | 'unread' | 'plain' }
+/**
+ * A sidebar row's grid cell: its number (as in the cell header and ⌥⌘1–9), the badge colour, and
+ * whether it is the active cell (its row then carries the cell's blue frame).
+ */
+export type SidebarGridCellMark = {
+  number: number
+  tone: 'active' | 'unread' | 'plain'
+  active: boolean
+}
 
 /**
  * While a grid view exists (shown, or in focus mode) a workspace that is one of its cells is marked:
- * blue when it is the active workspace, green when its agent output is unread, else plain.
+ * green while any of its tabs has unread agent output (the active cell too, for a background tab),
+ * else blue for the active workspace, else plain.
  */
 export function sidebarGridCellMark(input: {
   gridViewAvailable: boolean
@@ -35,9 +43,8 @@ export function sidebarGridCellMark(input: {
   if (number === undefined) {
     return null
   }
-  const tone =
-    input.workspaceId === input.activeWorkspaceId ? 'active' : input.unread ? 'unread' : 'plain'
-  return { number, tone }
+  const active = input.workspaceId === input.activeWorkspaceId
+  return { number, tone: input.unread ? 'unread' : active ? 'active' : 'plain', active }
 }
 
 export function useSidebarGridCellMark(workspaceId: string | null): SidebarGridCellMark | null {
@@ -46,9 +53,7 @@ export function useSidebarGridCellMark(workspaceId: string | null): SidebarGridC
   const activeWorkspaceId = useAppStore((state) => state.activeWorktreeId)
   const isCell = workspaceId !== null && columns.some((column) => column.includes(workspaceId))
   const unread = useAppStore((state) =>
-    isCell && workspaceId !== activeWorkspaceId
-      ? selectGridCellShowsUnread(state, workspaceId)
-      : false
+    isCell ? selectGridCellShowsUnread(state, workspaceId) : false
   )
   return React.useMemo(
     () =>
