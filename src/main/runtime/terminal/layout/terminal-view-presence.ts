@@ -155,14 +155,10 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
     ) {
       return undefined
     }
-    // The cut is where the painted snapshot ends, not where the stream attached.
-    return this.translateProviderSnapshotSequence(
-      ptyId,
-      {
-        ...providerSequence,
-        value: providerSequence.value + providerSnapshotLead(providerSequence)
-      },
-      runtimeSequenceAtSpawnStart
+    // The cut is where the painted snapshot ends; add the lead after any loss cap so the cap cannot cancel it.
+    return (
+      this.translateProviderSnapshotSequence(ptyId, providerSequence, runtimeSequenceAtSpawnStart) +
+      providerSnapshotLead(providerSequence)
     )
   }
 
