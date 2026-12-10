@@ -61,6 +61,14 @@ export function wslOwnerRateLimits(
     isSetUpHere(local, key)
       ? ownerPlaceholderSnapshot(key, copy.notShown, { unverifiableOwner: true })
       : null
+  const copilotReading = providers.copilot
+    ? resolve('copilot', providers.copilot)
+    : notShown('copilot')
+  // Why: carry the distro's own confirmed sign-in flag so signed-in unavailable rows stay visible without reusing desktop auth.
+  const copilotAuthConfigured =
+    providers.copilot?.kind === 'value' &&
+    copilotReading !== null &&
+    (copilotReading.status === 'ok' || Boolean(copilotReading.usageMetadata?.account?.id))
   return createEmptyRateLimitState({
     // Only fail closed for providers actually set up on this desktop; unconfigured ones stay absent.
     ...mapProviders(notShown),
@@ -71,7 +79,8 @@ export function wslOwnerRateLimits(
     claude: resolve('claude', providers.claude),
     codex: resolve('codex', providers.codex),
     antigravity: resolve('antigravity', providers.antigravity),
-    copilot: providers.copilot ? resolve('copilot', providers.copilot) : notShown('copilot'),
+    copilot: copilotReading,
+    copilotAuthConfigured,
     claudeTarget: target,
     codexTarget: target,
     antigravityTarget: target,

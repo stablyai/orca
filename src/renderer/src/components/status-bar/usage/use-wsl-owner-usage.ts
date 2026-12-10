@@ -10,6 +10,7 @@ import {
   type WslProviderSelection,
   type WslProviderUsageEntry
 } from '@/runtime/provider-accounts/observations/wsl-owner-usage-store'
+import { isTuiAgentEnabled } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget,
@@ -30,6 +31,15 @@ const EXPIRY_SLACK_MS = 50
 
 function isDistroTarget(target: RateLimitRuntimeTarget | undefined, distro: string): boolean {
   return target?.runtime === 'wsl' && target.wslDistro?.toLowerCase() === distro.toLowerCase()
+}
+
+function isProviderDisabledSnapshot(provider: ProviderRateLimits | null | undefined): boolean {
+  return (
+    provider?.status === 'unavailable' &&
+    provider.updatedAt === 0 &&
+    provider.error === null &&
+    provider.usageMetadata === undefined
+  )
 }
 
 function selectedAccount(
@@ -108,9 +118,21 @@ export function useWslOwnerUsage(
   const claudeKey =
     distro && !claudeLive ? wslProviderUsageKey(distro, 'claude', claudeAccount) : null
   const codexKey = distro && !codexLive ? wslProviderUsageKey(distro, 'codex', codexAccount) : null
-  // Why: Copilot is read for the distro only when it is set up here, so no other user pays a wsl.exe read.
+  // Why: mirror main's Copilot usage policy so disabled Copilot neither sends IPC nor caches a 90s skipped null.
+  const copilotEnabled = useAppStore(
+    (s) =>
+      isTuiAgentEnabled('copilot', s.settings?.disabledTuiAgents) ||
+      (s.statusBarVisible !== false &&
+        (s.statusBarItems ? s.statusBarItems.includes('copilot') : true))
+  )
+  // Why: Copilot is read for the distro only when enabled and set up here, so no other user pays a wsl.exe read.
   const copilotKey =
-    distro && isSetUpHere(local, 'copilot') ? wslProviderUsageKey(distro, 'copilot', null) : null
+    distro &&
+    copilotEnabled &&
+    !isProviderDisabledSnapshot(local.copilot) &&
+    isSetUpHere(local, 'copilot')
+      ? wslProviderUsageKey(distro, 'copilot', null)
+      : null
   const claudeEntry = useEntry(claudeKey)
   const codexEntry = useEntry(codexKey)
   const copilotEntry = useEntry(copilotKey)
@@ -181,7 +203,11 @@ export function useWslOwnerUsage(
       claude: providerState(claudeLive, local.claude, claudeEntry),
       codex: providerState(codexLive, local.codex, codexEntry),
       antigravity: antigravity.provider,
-      ...(copilotKey ? { copilot: providerState(false, null, copilotEntry) } : {})
+      ...(copilotKey
+        ? { copilot: providerState(false, null, copilotEntry) }
+        : !copilotEnabled || isProviderDisabledSnapshot(local.copilot)
+          ? { copilot: { kind: 'value' as const, reading: null } }
+          : {})
     }
     const notShown = t(
       'auto.components.status.bar.UsageRosterPanel.wslUsageNotShown',
@@ -200,6 +226,7 @@ export function useWslOwnerUsage(
     codexLive,
     claudeEntry,
     codexEntry,
+    copilotEnabled,
     copilotKey,
     copilotEntry,
     antigravity.provider,

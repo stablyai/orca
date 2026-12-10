@@ -1,16 +1,62 @@
 import { normalizeGitHubHost, type CopilotCliLogin } from './copilot-cli-config'
 
+const COPILOT_LOGIN_FIELDS_AWK = String.raw`BEGIN { in_blk = 0; pkey = ""; colon = 0 }
+{
+  line = $0; n = length(line); i = 1; in_str = 0; esc = 0; str = ""; keep = 0
+  while (i <= n) {
+    c = substr(line, i, 1)
+    if (in_blk) {
+      if (c == "*" && substr(line, i + 1, 1) == "/") { in_blk = 0; i += 2 } else { i++ }
+      continue
+    }
+    if (in_str) {
+      if (keep) { if (length(str) < 2048) { str = str c } else { keep = 0; str = "" } }
+      if (esc) { esc = 0 }
+      else if (c == "\\") { esc = 1 }
+      else if (c == "\"") {
+        in_str = 0
+        if (colon) {
+          if (keep) print "field:" pkey ":" str
+          pkey = ""; colon = 0
+        } else if (str == "\"lastLoggedInUser\"" || str == "\"loggedInUsers\"" || str == "\"logged_in_users\"" || str == "\"login\"" || str == "\"host\"") {
+          pkey = str
+        } else { pkey = "" }
+      }
+      i++; continue
+    }
+    if (c == " " || c == "\t" || c == "\r") { i++; continue }
+    if (c == "/") {
+      nxt = substr(line, i + 1, 1)
+      if (nxt == "/") break
+      if (nxt == "*") { in_blk = 1; i += 2; continue }
+    }
+    if (c == "\"") {
+      in_str = 1; esc = 0
+      keep = (!colon || pkey == "\"login\"" || pkey == "\"host\"")
+      str = keep ? "\"" : ""
+      i++; continue
+    }
+    if (c == ":") { colon = 1; i++; continue }
+    if (c == "{" || c == "[") {
+      if (colon && (pkey == "\"lastLoggedInUser\"" || pkey == "\"loggedInUsers\"" || pkey == "\"logged_in_users\"")) print "field:" pkey ":" c
+      else print "field:" c
+      pkey = ""; colon = 0; i++; continue
+    }
+    if (c == "}" || c == "]") { print "field:" c; pkey = ""; colon = 0; i++; continue }
+    pkey = ""; colon = 0; i++
+  }
+}`
+
 /**
- * Filters stdin to structure tokens from Copilot CLI's config.json: keys that open an object or
- * array, bare brackets and braces, and `login`/`host` string values. Nothing else in that file
- * leaves the distro. Bare strings are matched only so brackets inside them are not emitted.
- * Uses only POSIX ERE plus `-o`, which GNU grep, busybox and BSD grep all support.
+ * Tokenizes JSONC stdin in one POSIX awk pass and emits only structure braces/brackets, the
+ * sign-in section keys, and `login`/`host` string values prefixed with `field:`; no tokens or
+ * other config keys/values leave the distro. LC_ALL=C keeps byte indexing O(n) in GNU awk.
  */
-export const COPILOT_LOGIN_FIELDS_FILTER = `grep -oE '"[A-Za-z_]+"[[:space:]]*:[[:space:]]*([[{]|"[^"\\\\]*")|"[^"\\\\]*"|[][{}]' | grep -E '^"[A-Za-z_]+"[[:space:]]*:[[:space:]]*[[{]$|^"(login|host)"[[:space:]]*:|^[][{}]$'`
+export const COPILOT_LOGIN_FIELDS_FILTER = `LC_ALL=C awk '${COPILOT_LOGIN_FIELDS_AWK}'`
 
 const SECTIONS = ['lastLoggedInUser', 'loggedInUsers', 'logged_in_users'] as const
 type Section = (typeof SECTIONS)[number]
-const KEYED = /^"([A-Za-z_]+)"\s*:\s*(?:([[{])|"([^"\\]*)")$/
+const KEYED = /^"([A-Za-z_]+)"\s*:\s*(?:([[{])|("(?:[^"\\]|\\.)*"))$/
 
 type Frame = {
   key: string | null
@@ -21,8 +67,20 @@ type Frame = {
   host?: string
 }
 
-function asSection(key: string | null): Section | undefined {
-  return SECTIONS.find((name) => name === key)
+function asArraySection(key: string | null): Section | undefined {
+  if (key === 'loggedInUsers' || key === 'logged_in_users') {
+    return key
+  }
+  return undefined
+}
+
+function decodeJsonString(raw: string): string | null {
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return typeof parsed === 'string' ? parsed : null
+  } catch {
+    return null
+  }
 }
 
 /** The CLI's own precedence: the last signed-in user, else the first saved one. */
@@ -31,15 +89,13 @@ export function parseCopilotLoginFields(lines: readonly string[]): CopilotCliLog
   const stack: Frame[] = []
   const open = (key: string | null, kind: '{' | '['): void => {
     const parent = stack.at(-1)
-    // Why: a user is the object named lastLoggedInUser, or an object directly inside a users array.
+    // Why: lastLoggedInUser is a top-level object; saved user lists are top-level arrays of objects.
     const section =
       kind === '{'
-        ? key !== null
-          ? key === 'lastLoggedInUser' && stack.length === 1
-            ? 'lastLoggedInUser'
-            : undefined
-          : parent?.kind === '[' && stack.length === 2
-            ? asSection(parent.key)
+        ? key === 'lastLoggedInUser' && stack.length === 1
+          ? 'lastLoggedInUser'
+          : key === null && parent?.kind === '[' && stack.length === 2
+            ? asArraySection(parent.key)
             : undefined
         : undefined
     stack.push({ key, kind, section })
@@ -63,14 +119,17 @@ export function parseCopilotLoginFields(lines: readonly string[]): CopilotCliLog
     if (!match) {
       continue
     }
-    const [, key, opener, value] = match
+    const [, key, opener, rawValue] = match
     if (opener === '{' || opener === '[') {
       open(key, opener)
       continue
     }
     const frame = stack.at(-1)
     if (frame?.section && (key === 'login' || key === 'host') && frame[key] === undefined) {
-      frame[key] = value
+      const decoded = rawValue ? decodeJsonString(rawValue) : null
+      if (decoded !== null) {
+        frame[key] = decoded
+      }
     }
   }
   for (const name of SECTIONS) {

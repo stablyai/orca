@@ -148,9 +148,23 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
       return { reading: null }
     }
     if (provider === 'copilot') {
+      const combinedSignal = AbortSignal.any([signal, providerSignal])
       const { readCopilotUsageForTarget } = await import('../providers/copilot/copilot-wsl-usage')
-      const signals = [signal, this.providerUsageAbortSignal('copilot')]
-      const reading = await readCopilotUsageForTarget(target, AbortSignal.any(signals))
+      if (isBlocked()) {
+        return { reading: null, readingAccountId: null }
+      }
+      let reading: ProviderRateLimits | null
+      try {
+        // The deadline must cover the WSL running-state check as well as the distro/gh read.
+        reading =
+          (await raceDeadline(readCopilotUsageForTarget(target, combinedSignal), combinedSignal)) ??
+          null
+      } catch (error) {
+        if (providerSignal.aborted) {
+          return { reading: null, readingAccountId: null }
+        }
+        throw error
+      }
       // Why null: Copilot has no Orca-managed accounts, so its reading is the target's System default.
       return { reading: isBlocked() ? null : reading, readingAccountId: null }
     }

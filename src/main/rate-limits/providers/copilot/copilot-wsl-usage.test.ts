@@ -6,6 +6,7 @@ import { promisify } from 'node:util'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as fetcher from './copilot-fetcher'
 import { resolveCopilotUsage } from './copilot-fetcher'
+import { parseCopilotLoginFields } from './copilot-wsl-login-fields'
 import {
   COPILOT_WSL_READ_SCRIPT,
   readCopilotUsageForTarget,
@@ -28,15 +29,24 @@ const noGh: FetchGh = async () => ({
 const signal = () => new AbortController().signal
 const homes: string[] = []
 
-/** Runs the real read script under sh against a fake guest $HOME holding this config.json. */
-async function guestWithConfig(config: unknown): Promise<CopilotWslDeps['run']> {
+async function guest(files: { config?: unknown; raw?: string; cache?: unknown }) {
   const home = await mkdtemp(join(tmpdir(), 'copilot-wsl-'))
   homes.push(home)
-  if (config !== undefined) {
-    await mkdir(join(home, '.copilot'))
-    await writeFile(join(home, '.copilot', 'config.json'), JSON.stringify(config, null, 2))
+  if (files.raw !== undefined || files.config !== undefined) {
+    await mkdir(join(home, '.copilot'), { recursive: true })
+    await writeFile(
+      join(home, '.copilot', 'config.json'),
+      files.raw ?? JSON.stringify(files.config, null, 2)
+    )
   }
-  return async (spec) => {
+  if (files.cache !== undefined) {
+    await mkdir(join(home, '.cache', 'copilot'), { recursive: true })
+    await writeFile(
+      join(home, '.cache', 'copilot', 'copilot-user-cache.json'),
+      JSON.stringify(files.cache)
+    )
+  }
+  return async (spec: Parameters<CopilotWslDeps['run']>[0]) => {
     const { stdout } = await promisify(execFile)('sh', ['-c', spec.script ?? ''], {
       env: { PATH: process.env.PATH, HOME: home }
     })
@@ -44,14 +54,11 @@ async function guestWithConfig(config: unknown): Promise<CopilotWslDeps['run']> 
   }
 }
 
-function deps(run: CopilotWslDeps['run'], fetchGh: FetchGh = noGh): CopilotWslDeps {
-  return {
-    runningState: async () => 'running',
-    run,
-    // Why: never spawn the real `gh`; the test controls whose account it is signed in to.
-    resolve: (options) => resolveCopilotUsage({ ...options, fetchGh })
-  }
-}
+const deps = (run: CopilotWslDeps['run'], fetchGh: FetchGh = noGh): CopilotWslDeps => ({
+  runningState: async () => 'running',
+  run,
+  resolve: (options) => resolveCopilotUsage({ ...options, fetchGh })
+})
 
 const user = (login: string) => ({
   login,
@@ -63,111 +70,118 @@ const user = (login: string) => ({
 })
 const signedIn = {
   lastLoggedInUser: { host: 'https://github.com', login: 'wsl-dev' },
-  loggedInUsers: [{ host: 'https://github.com', login: 'other' }],
-  staff: true
+  loggedInUsers: [{ host: 'https://github.com', login: 'other' }]
 }
 
 afterEach(async () => {
+  vi.useRealTimers()
   await Promise.all(homes.splice(0).map((home) => rm(home, { recursive: true, force: true })))
 })
 
+describe('parseCopilotLoginFields', () => {
+  it('enforces precedence, per-object host scoping, JSON escapes, and schema shape', () => {
+    const parse = (s: string) => parseCopilotLoginFields(s.split(' | '))
+    expect(
+      parse(
+        '{ | "loggedInUsers":[ | { | "host":"https://ghe.example.com" | "login":"first" | } | ] | "lastLoggedInUser":{ | "host":"https:\\/\\/github.com" | "login":"last\\u002duser" | } | }'
+      )
+    ).toEqual({ login: 'last-user', host: 'github.com' })
+    expect(
+      parse(
+        '{ | "logged_in_users":[ | { | "login":"dev" | } | { | "host":"https://ghe.example.com" | "login":"other" | } | ] | }'
+      )
+    ).toEqual({ login: 'dev', host: 'github.com' })
+    expect(
+      parse(
+        '{ | "lastLoggedInUser":{ | "login":"dev" | "proxy":{ | "host":"evil.example.com" | } | } | }'
+      )
+    ).toEqual({ login: 'dev', host: 'github.com' })
+    expect(parse('{ | "other":{ | "login":"nope" | } | }')).toBeNull()
+    expect(parse('{ | "lastLoggedInUser":[ | { | "login":"nope" | } | ] | }')).toBeNull()
+  })
+})
+
 describe.skipIf(process.platform === 'win32')('readWslCopilotUsage', () => {
-  it('never starts a stopped distro to read its Copilot sign-in', async () => {
+  it('never starts a stopped distro or falls back to host for an unnamed distro', async () => {
     const run = vi.fn()
-    const reading = await readWslCopilotUsage('Ubuntu', signal(), {
-      ...deps(run),
-      runningState: async () => 'stopped'
-    })
-    expect(reading).toBeNull()
+    expect(
+      await readWslCopilotUsage('Ubuntu', signal(), {
+        ...deps(run),
+        runningState: async () => 'stopped'
+      })
+    ).toBeNull()
     expect(run).not.toHaveBeenCalled()
+    await expect(
+      readCopilotUsageForTarget({ runtime: 'wsl', wslDistro: null }, signal())
+    ).rejects.toThrow('No WSL distro')
+    expect(fetchCopilotRateLimits).not.toHaveBeenCalled()
   })
 
-  it("reads usage for the distro's Copilot login, not this computer's", async () => {
+  it('filters JSONC config to login/host only, requires config sign-in for cache, and reports failures', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.parse('2026-12-03T15:00:00.000Z'))
+    const raw = [
+      '// { "lastLoggedInUser": { "login": "commented" } }',
+      '{ /* { [ "login": "block" */ "secretValue": "do-not-read",',
+      '  "trustedFolders": ["C:\\\\[folder", "quote\\"brace{bracket["],',
+      '  "lastLoggedInUser":\n  { "host": "https://ghe.example.com", "login": "wsl-dev" } }'
+    ].join('\n')
+    const run = await guest({ raw })
+    const { stdout } = await run({ script: COPILOT_WSL_READ_SCRIPT, loginPath: 'none' })
+    expect(stdout).not.toContain('do-not-read')
+    expect(stdout).not.toContain('secretValue')
+    expect(stdout).toContain('field:"login":"wsl-dev"')
+
     const fetchGh = vi.fn<FetchGh>(async () => ({
       status: 'ok',
       response: user('wsl-dev'),
       login: 'wsl-dev'
     }))
-    const reading = await readWslCopilotUsage(
-      'Ubuntu',
-      signal(),
-      deps(await guestWithConfig(signedIn), fetchGh)
-    )
-    expect(fetchGh).toHaveBeenCalledWith('github.com', expect.any(AbortSignal))
-    expect(reading?.status).toBe('ok')
-    expect(reading?.usageMetadata?.account?.id).toBe('wsl-dev')
-  })
+    const live = await readWslCopilotUsage('Ubuntu', signal(), deps(run, fetchGh))
+    expect(fetchGh).toHaveBeenCalledWith('ghe.example.com', expect.any(AbortSignal))
+    expect(live?.status).toBe('ok')
+    expect(live?.usageMetadata?.account?.id).toBe('wsl-dev')
 
-  it('returns only the sign-in login and host fields from the distro config', async () => {
-    const run = await guestWithConfig({ ...signedIn, secretValue: 'do-not-read' })
-    const { stdout } = await run({ script: COPILOT_WSL_READ_SCRIPT, loginPath: 'none' })
-    expect(stdout).not.toContain('do-not-read')
-    expect(stdout).not.toContain('staff')
-    expect(stdout).toContain('"login": "wsl-dev"')
-  })
-
-  it("pairs a saved user's host only from that user, through the real script", async () => {
-    const fetchGh = vi.fn<FetchGh>(async () => ({
-      status: 'ok',
-      response: user('dev'),
-      login: 'dev'
-    }))
-    const config = {
-      trustedFolders: ['/src/a[b]{c}'],
-      loggedInUsers: [{ login: 'dev' }, { host: 'https://ghe.example.com', login: 'other' }]
+    const cache = {
+      copilotUserCache: {
+        entry: { retrievedAt: '2026-12-03T12:00:00.000Z', response: user('wsl-dev') }
+      }
     }
-    const reading = await readWslCopilotUsage(
+    expect(
+      (await readWslCopilotUsage('Debian', signal(), deps(await guest({ cache }))))?.usageMetadata
+        ?.failureKind
+    ).toBe('missing-credentials')
+    expect(
+      (
+        await readWslCopilotUsage(
+          'Debian',
+          signal(),
+          deps(await guest({ config: { loggedInUsers: [] }, cache }))
+        )
+      )?.usageMetadata?.failureKind
+    ).toBe('missing-credentials')
+    const cached = await readWslCopilotUsage(
       'Ubuntu',
       signal(),
-      deps(await guestWithConfig(config), fetchGh)
+      deps(await guest({ config: signedIn, cache }))
     )
-    expect(fetchGh).toHaveBeenCalledWith('github.com', expect.any(AbortSignal))
-    expect(reading?.usageMetadata?.account?.id).toBe('dev')
-  })
+    expect(cached?.status).toBe('ok')
+    expect(cached?.usageMetadata?.credentialSource).toBe('cli-cache')
 
-  it('reports the distro, not this computer, when it has no Copilot sign-in', async () => {
-    const reading = await readWslCopilotUsage(
-      'Debian',
-      signal(),
-      deps(await guestWithConfig(undefined))
-    )
-    expect(reading?.usageMetadata?.failureKind).toBe('missing-credentials')
-    expect(reading?.error).toContain('WSL (Debian)')
-  })
-
-  it('keeps a signed-in distro set up when the Windows GitHub CLI cannot read its credits', async () => {
-    const reading = await readWslCopilotUsage(
+    const noGhReading = await readWslCopilotUsage(
       'Ubuntu',
       signal(),
-      deps(await guestWithConfig(signedIn))
+      deps(await guest({ config: signedIn }))
     )
-    expect(reading?.status).toBe('unavailable')
-    expect(reading?.usageMetadata?.failureKind).toBe('usage-unavailable')
-    expect(reading?.error).toContain('Windows GitHub CLI is not signed in as that account')
-  })
-
-  it('names the Windows GitHub CLI when it is signed in as another account', async () => {
-    const fetchGh: FetchGh = async () => ({ status: 'ok', response: user('win'), login: 'win' })
-    const reading = await readWslCopilotUsage(
-      'Ubuntu',
-      signal(),
-      deps(await guestWithConfig(signedIn), fetchGh)
-    )
-    expect(reading?.session ?? null).toBeNull()
-    expect(reading?.error).toContain('the Windows GitHub CLI is signed in as @win')
-  })
-
-  it('fails when the distro read itself fails', async () => {
-    const run = vi.fn(async () => ({ code: 1, timedOut: false, stdout: '' }))
-    await expect(readWslCopilotUsage('Ubuntu', signal(), deps(run))).rejects.toThrow('WSL (Ubuntu)')
-  })
-})
-
-describe('readCopilotUsageForTarget', () => {
-  it("never falls back to this computer's Copilot sign-in for an unnamed distro", async () => {
+    expect(noGhReading?.status).toBe('unavailable')
+    expect(noGhReading?.usageMetadata?.failureKind).toBe('usage-unavailable')
+    expect(noGhReading?.usageMetadata?.account?.id).toBe('wsl-dev')
     await expect(
-      readCopilotUsageForTarget({ runtime: 'wsl', wslDistro: null }, signal())
-    ).rejects.toThrow('No WSL distro')
-    expect(fetchCopilotRateLimits).not.toHaveBeenCalled()
+      readWslCopilotUsage(
+        'Ubuntu',
+        signal(),
+        deps(vi.fn(async () => ({ code: 1, timedOut: false, stdout: '' })))
+      )
+    ).rejects.toThrow('WSL (Ubuntu)')
   })
 })

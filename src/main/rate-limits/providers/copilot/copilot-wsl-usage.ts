@@ -20,20 +20,28 @@ const MAX_FILE_BYTES = 256 * 1024
 // wsl.exe call; nothing else in config.json leaves the distro. loginPath 'none' sources no
 // profile, so only the CLI's default $HOME locations are read.
 export const COPILOT_WSL_READ_SCRIPT = `
+file_size() {
+  stat -L -c %s -- "$1" 2>/dev/null || stat -L -f %z -- "$1" 2>/dev/null || echo ${MAX_FILE_BYTES + 1}
+}
 config="$HOME/.copilot/config.json"
-if [ -f "$config" ]; then
-  (${COPILOT_LOGIN_FIELDS_FILTER}) < "$config" | sed 's/^/${FIELD}/'
+if [ ! -f "$config" ] && [ -n "\${XDG_CONFIG_HOME:-}" ] && [ -f "$XDG_CONFIG_HOME/copilot/config.json" ]; then
+  config="$XDG_CONFIG_HOME/copilot/config.json"
 fi
-cache="\${XDG_CACHE_HOME:-$HOME/.cache}/copilot/copilot-user-cache.json"
-if [ -f "$cache" ] && [ "$(stat -c %s -- "$cache" 2>/dev/null || echo ${MAX_FILE_BYTES + 1})" -le ${MAX_FILE_BYTES} ]; then
-  printf '${CACHE}:'; base64 < "$cache" | tr -d '\\n'; printf '\\n'
+if [ -f "$config" ] && [ "$(file_size "$config")" -le ${MAX_FILE_BYTES} ]; then
+  ${COPILOT_LOGIN_FIELDS_FILTER} < "$config" || exit 1
+  cache="\${XDG_CACHE_HOME:-$HOME/.cache}/copilot/copilot-user-cache.json"
+  if [ -f "$cache" ] && [ "$(file_size "$cache")" -le ${MAX_FILE_BYTES} ]; then
+    printf '${CACHE}:'; base64 < "$cache" | tr -d '\\r\\n'; printf '\\n'
+  fi
 fi
 exit 0
 `
 
 export type CopilotWslDeps = {
   runningState: (distro: string) => Promise<WslDistroRunningState>
-  run: (spec: WslSpec) => Promise<Pick<WslResult, 'code' | 'stdout' | 'timedOut'>>
+  run: (
+    spec: WslSpec
+  ) => Promise<Pick<WslResult, 'code' | 'stdout' | 'timedOut' | 'outputTruncated'>>
   resolve: typeof resolveCopilotUsage
 }
 
@@ -113,7 +121,7 @@ export async function readWslCopilotUsage(
     maxOutputBytes: 4 * MAX_FILE_BYTES,
     signal
   })
-  if (result.code !== 0 || result.timedOut) {
+  if (result.code !== 0 || result.timedOut || result.outputTruncated) {
     throw new Error(`Could not read the GitHub Copilot CLI sign-in in WSL (${distro}).`)
   }
   const { fields, cache } = parseOutput(result.stdout)
@@ -121,12 +129,15 @@ export async function readWslCopilotUsage(
   const resolved = await deps.resolve({
     signal,
     readCliLogin: () => Promise.resolve(cliLogin),
+    // Why require login: a stale cache left after `copilot logout` must not count as a distro sign-in.
     readCliCache: (login, host) =>
-      readCopilotCliUserCache(login, {
-        expectedHost: host,
-        cachePaths: [CACHE],
-        readText: () => Promise.resolve(cache)
-      })
+      login
+        ? readCopilotCliUserCache(login, {
+            expectedHost: host,
+            cachePaths: [CACHE],
+            readText: () => Promise.resolve(cache)
+          })
+        : Promise.resolve(null)
   })
   return describeForDistro(resolved, distro)
 }
