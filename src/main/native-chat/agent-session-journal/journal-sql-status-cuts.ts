@@ -13,6 +13,7 @@ import {
 import type { UsageLimitContinueIdentity } from '../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import { agentJournalSubmissionReturnedToCard } from '../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
+import { isJournalSqlNoWorkWakeTurn } from './journal-sql-wake-turn'
 import type { JournalStatusItem } from './journal-status-items'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
@@ -80,7 +81,8 @@ export function latestRequestBoundary(
       isStructuredAgentSessionNonRequestRow(item, commands) ||
       returnedToCard(state, item) ||
       (!(item.body.kind === 'message' && item.body.role === 'user') &&
-        !readAgentJournalTurn(item.body))
+        !readAgentJournalTurn(item.body)) ||
+      isJournalSqlNoWorkWakeTurn(state, item)
   )
   if (hit.kind !== 'found') {
     return hit
@@ -234,7 +236,8 @@ export function readUsageLimitChain(
       (candidate) =>
         openerKeys.has(candidate.item.itemId) ||
         isStructuredAgentSessionNonRequestRow(candidate.item, commands) ||
-        returnedToCard(state, candidate.item)
+        returnedToCard(state, candidate.item) ||
+        isJournalSqlNoWorkWakeTurn(state, candidate.item)
     )
     if (prevScan.kind === 'bounded') {
       return { bounded: true, chain }

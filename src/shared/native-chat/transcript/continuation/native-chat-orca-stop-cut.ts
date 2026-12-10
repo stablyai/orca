@@ -33,6 +33,10 @@ import {
   isStructuredAgentSessionNonRequestRow,
   type StructuredAgentSessionLatestRequest
 } from '../../../agent-session/requests/structured-agent-session-latest-request'
+import {
+  isStructuredAgentSessionWakeNoticeRow,
+  isStructuredAgentSessionWakeTurn
+} from '../../../agent-session/requests/structured-agent-session-wake-turn'
 
 // Dedupe shutdown rows by stopped child; preserve the legacy prefix so older clients add no duplicate notice.
 export function orcaShutdownRowClientMessageId(
@@ -71,6 +75,8 @@ export function latestNativeChatTurnSinceRequest(
     countCommandTurns?: boolean
     /** The host's newest turn record: a long turn's own row can predate the loaded tail. */
     latestTurn?: AgentSessionLatestTurn | null
+    /** Continuation cuts look past a wake turn the agent did no work in, as the host's cuts do. */
+    seeThroughWakeTurns?: boolean
   }
 ): { turnItem: AgentJournalRenderItem; verdict: AgentTurnOutcome | null } | null {
   const ignoreUnconfirmedPending = options?.ignoreUnconfirmedPending === true
@@ -89,9 +95,14 @@ export function latestNativeChatTurnSinceRequest(
       }
     }
   }
+  // A turn's rows follow its turn row, so the scan passes them before it reaches the turn.
+  const workedTurns = new Set<string>()
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]!
     onPassed?.(item)
+    if (item.turnScope?.kind === 'turn' && !isStructuredAgentSessionWakeNoticeRow(item)) {
+      workedTurns.add(item.turnScope.turnItemId)
+    }
     if (
       item.body.kind === 'status' &&
       item.body.presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION
@@ -111,6 +122,13 @@ export function latestNativeChatTurnSinceRequest(
       return null
     }
     const turn = readAgentJournalTurn(item.body)
+    if (
+      options?.seeThroughWakeTurns &&
+      isStructuredAgentSessionWakeTurn(item) &&
+      !workedTurns.has(item.itemId)
+    ) {
+      continue
+    }
     if (turn) {
       return turnWithVerdict(item, turn)
     }
@@ -181,7 +199,7 @@ export function latestNativeChatOrcaStopCut(
         causes.set(item.turnScope.turnItemId, cause)
       }
     },
-    { latestTurn }
+    { latestTurn, seeThroughWakeTurns: true }
   )
   if (!latest || latest.verdict !== 'interruption') {
     return null

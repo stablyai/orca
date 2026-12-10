@@ -77,7 +77,10 @@ export function latestNativeChatUsageLimitCut(
 ): NativeChatUsageLimitCut | null {
   return usageLimitCutFromLatest(
     items,
-    latestNativeChatTurnSinceRequest(items, submissions, bodyOf, undefined, { latestTurn })
+    latestNativeChatTurnSinceRequest(items, submissions, bodyOf, undefined, {
+      latestTurn,
+      seeThroughWakeTurns: true
+    })
   )
 }
 
@@ -94,7 +97,8 @@ export function latestUnresolvedNativeChatUsageLimitCut(
     items,
     latestNativeChatTurnSinceRequest(items, submissions, bodyOf, undefined, {
       ignoreUnconfirmedPending: true,
-      latestTurn
+      latestTurn,
+      seeThroughWakeTurns: true
     })
   )
 }

@@ -173,3 +173,40 @@ describe('cuts of a turn whose turn row predates the loaded tail', () => {
     ).toBeNull()
   })
 })
+
+it('keeps the usage-limit cut through a wake turn that holds only its task notice', () => {
+  const limitedTurn: AgentJournalRenderItem = {
+    itemId: TURN,
+    revision: 1,
+    sequence: 197,
+    observedAt: 1000,
+    body: { kind: 'turn', ...latestTurn('failure').turn }
+  }
+  const wakeTurn: AgentJournalRenderItem = {
+    itemId: 'wake',
+    revision: 1,
+    sequence: 201,
+    observedAt: 2000,
+    body: {
+      kind: 'turn',
+      turnId: 'wake',
+      state: 'completed',
+      outcome: 'success',
+      completedAt: 2014,
+      userItemId: 'wake'
+    }
+  }
+  const inWake = (role: 'system' | 'assistant', sequence: number): AgentJournalRenderItem => ({
+    itemId: `wake-${role}`,
+    revision: 1,
+    sequence,
+    observedAt: 2000 + sequence,
+    turnScope: { kind: 'turn', turnItemId: 'wake' },
+    body: { kind: 'message', role, blocks: [{ type: 'text', text: 'task finished' }] }
+  })
+  const items = [limitedTurn, ...tail(usageLimitRow), wakeTurn, inWake('system', 202)]
+  const cut = { turnItemId: TURN, resetsAt: 9000, turnEndedAt: 1500 }
+  expect(latestNativeChatUsageLimitCut(items, [])).toEqual(cut)
+  expect(latestUnresolvedNativeChatUsageLimitCut(items, [])).toEqual(cut)
+  expect(latestNativeChatUsageLimitCut([...items, inWake('assistant', 203)], [])).toBeNull()
+})
