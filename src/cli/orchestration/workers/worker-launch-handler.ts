@@ -55,7 +55,8 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const spec = await readTextOrFileFlag(flags, cwd, 'spec', false)
     const taskTitle = getOptionalStringFlag(flags, 'task-title')
     const deps = getOptionalStringFlag(flags, 'deps')
-    const parent = getOptionalStringFlag(flags, 'parent')
+    // An empty --parent must fail: a dropped parent silently starts a root worker.
+    const parent = getPresentStringFlag(flags, 'parent')
     const item = getOptionalStringFlag(flags, 'item')
     const forQuestion = getOptionalStringFlag(flags, 'for')
     const params = {

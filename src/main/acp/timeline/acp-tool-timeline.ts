@@ -126,10 +126,6 @@ export class AcpToolTimeline {
   /** Orca inferred this task from a call that continued past its foreground wait. */
   backgrounds = (toolCallId: string): boolean => this.backgrounded.has(toolCallId)
 
-  /** Tasks inferred at turn end (or demoted once idle) stay out of live child work. */
-  hidesBackgroundTaskFromChildWork = (taskId: string): boolean =>
-    this.backgrounded.hidesFromChildWork(taskId)
-
   /** The call belongs to a turn that already ended. */
   ended(toolCallId: string): boolean {
     return (
@@ -143,9 +139,10 @@ export class AcpToolTimeline {
   backgroundTask(
     raw: ToolCallUpdate,
     dialect: AcpDialect,
-    at: number
+    at: number,
+    isKnownTask?: (taskId: string) => boolean
   ): AcpBackgroundTaskUpdate | undefined {
-    return this.backgrounded.update(raw, dialect, at, outputText)
+    return this.backgrounded.update(raw, dialect, at, outputText, isKnownTask)
   }
 
   join(toolCallId: string): ProviderTimelineJoin {

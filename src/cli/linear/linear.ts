@@ -27,6 +27,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
+  getPresentStringFlag,
   getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -231,7 +232,8 @@ export const LINEAR_HANDLERS: Record<string, CommandHandler> = {
   },
   'linear create': async ({ flags, client, cwd, json }) => {
     rejectAllWorkspaceForWrite(flags)
-    const parentInput = getOptionalStringFlag(flags, 'parent')
+    // An empty --parent must fail: create reads a missing parent as "top-level issue".
+    const parentInput = getPresentStringFlag(flags, 'parent')
     const parentCurrent = flags.get('parent-current') === true
     if (parentInput && parentCurrent) {
       throw new RuntimeClientError(
