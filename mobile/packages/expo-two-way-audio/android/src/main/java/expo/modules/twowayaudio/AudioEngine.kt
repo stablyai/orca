@@ -170,9 +170,10 @@ class AudioEngine (context: Context) {
             }
         }
 
+        // Android documents that the recording callback must be registered before the capture starts.
+        registerRecordingCallback(audioRecord.audioSessionId)
         audioRecord.startRecording()
         isRecording = true
-        registerRecordingCallback(audioRecord.audioSessionId)
         startMicSampleTap()
     }
 
