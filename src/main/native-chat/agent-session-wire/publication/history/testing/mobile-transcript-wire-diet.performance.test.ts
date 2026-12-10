@@ -2,8 +2,7 @@ import { gzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
-  type AgentJournalItemBody,
-  type AgentJournalRenderItem
+  type AgentJournalItemBody
 } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-session/agent-session-wire'
 import { isRecord } from '../../../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
@@ -33,7 +32,7 @@ const boundBody = (body: AgentJournalItemBody) =>
       observedAt: 1_001,
       turnScope: AGENT_JOURNAL_THREAD_SCOPE,
       body
-    } satisfies AgentJournalRenderItem)
+    })
   ).item
 const append = (ordinal: number, body: AgentJournalItemBody, agentId?: string) =>
   fixture.journal.appendItem(item(ordinal), body, {
@@ -86,36 +85,25 @@ const msg = (text: string): AgentJournalItemBody => ({
 describe('mobile transcript & status wire diet', () => {
   it('trims settled tool outputs to 256 B with fullOutputItemId hydration while keeping running output intact', async () => {
     const full = 'line-of-tool-output-0123456789abcdef\n'.repeat(450)
-    await append(
-      1,
-      tool(
-        'Bash',
-        { command: `pnpm test ${'x'.repeat(2_000)}`, description: 'Run tests' },
-        full,
-        'completed',
-        'settled'
-      )
-    )
+    const bashIn = { command: `pnpm test ${'x'.repeat(2_000)}`, description: 'Run tests' }
+    await append(1, tool('Bash', bashIn, full, 'completed', 'settled'))
     await append(
       2,
       tool('Bash', { command: 'tail -f app.log' }, 'chunk\n'.repeat(400), 'running', 'running')
     )
 
     const { result: page } = await hydrateMobile()
-    const settled = page.items.find(
-      (e) => e.body.kind === 'tool-call' && e.body.callId === 'settled'
-    )!
-    const running = page.items.find(
-      (e) => e.body.kind === 'tool-call' && e.body.callId === 'running'
-    )!
+    const findCall = (id: string) =>
+      page.items.find((e) => e.body.kind === 'tool-call' && e.body.callId === id)!
+    const settled = findCall('settled')
+    const running = findCall('running')
 
     expect(settled.shortened).toBe(true)
     if (settled.body.kind !== 'tool-call') {
       throw new Error('expected tool-call')
     }
-    expect(settled.body.output?.truncated).toBe(true)
+    expect(settled.body.output).toMatchObject({ truncated: true, byteLength: utf8Len(full) })
     expect(utf8Len(settled.body.output?.head)).toBeLessThanOrEqual(256)
-    expect(settled.body.output?.byteLength).toBe(utf8Len(full))
     const input = isRecord(settled.body.input) ? settled.body.input : null
     const cmd = typeof input?.command === 'string' ? input.command : ''
     expect(utf8Len(cmd)).toBeLessThanOrEqual(512)
@@ -224,37 +212,19 @@ describe('mobile transcript & status wire diet', () => {
       ]
     })
     for (let i = 0; i < 20; i += 1) {
+      const cmd = { command: `node -e "${'const x = 1; '.repeat(120)}"`, description: `Step ${i}` }
+      const out = `tool-${i}-${`${i % 97}:`.repeat(2_000)}`
+      await append(++seq, tool('Bash', cmd, out, 'completed', `c-${i}`))
+      const subOut = `sub-${i}-${'y'.repeat(8_000)}`
       await append(
         ++seq,
-        tool(
-          'Bash',
-          { command: `node -e "${'const x = 1; '.repeat(120)}"`, description: `Step ${i}` },
-          `tool-${i}-${`${i % 97}:`.repeat(2_000)}`,
-          'completed',
-          `c-${i}`
-        )
-      )
-      await append(
-        ++seq,
-        tool(
-          'Read',
-          { file_path: `/repo/sub-${i}.ts` },
-          `sub-${i}-${'y'.repeat(8_000)}`,
-          'completed',
-          `sub-c-${i}`
-        ),
+        tool('Read', { file_path: `/repo/sub-${i}.ts` }, subOut, 'completed', `sub-c-${i}`),
         'sub-1'
       )
     }
     for (let i = 0; i < 10; i += 1) {
-      await append(
-        ++seq,
-        statusFrame(
-          'codex',
-          'notification:tokenUsage',
-          JSON.stringify({ idx: i, blob: `u${i}_`.repeat(1_500) })
-        )
-      )
+      const blob = JSON.stringify({ idx: i, blob: `u${i}_`.repeat(1_500) })
+      await append(++seq, statusFrame('codex', 'notification:tokenUsage', blob))
     }
 
     const desktopPage = (

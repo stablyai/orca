@@ -40,24 +40,11 @@ export const MOBILE_TOOL_INPUT_STRING_BYTES = 512
 const ELLIPSIS = '…'
 const ELLIPSIS_BYTES = Buffer.byteLength(ELLIPSIS, 'utf8')
 const TASK_LIST_TOOL_NAMES = new Set(['todowrite', 'update_plan', 'update_steps'])
-const PRESERVED_TOOL_INPUT_KEYS = new Set([
-  'file_path',
-  'filePath',
-  'path',
-  'notebook_path',
-  'directory',
-  'url',
-  'Url',
-  'query',
-  'pattern',
-  'description',
-  'TargetFile',
-  'AbsolutePath',
-  'DirectoryPath',
-  'SearchPath',
-  'TaskId',
-  'Action'
-])
+const PRESERVED_TOOL_INPUT_KEYS = new Set(
+  'file_path filePath path notebook_path directory url Url query pattern description TargetFile AbsolutePath DirectoryPath SearchPath TaskId Action'.split(
+    ' '
+  )
+)
 const SEMANTIC_PROVIDER_FRAMES = new Set([
   `claude:${CLAUDE_MODEL_FALLBACK_FRAME_KIND}`,
   `claude:${CLAUDE_LOCAL_COMMAND_OUTPUT_FRAME_KIND}`,

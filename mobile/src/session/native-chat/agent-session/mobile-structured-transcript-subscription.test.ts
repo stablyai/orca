@@ -9,6 +9,8 @@ import {
 } from './mobile-structured-transcript-subscription'
 
 const noop = () => {}
+const sub = (client: RpcClient, held: Promise<unknown> | null) =>
+  subscribeTranscriptAfterHold(client, held, () => false)({ sessionId: 'sess-1' }, noop, noop, noop)
 
 function makeClient(opts: {
   probed?: readonly string[] | null
@@ -58,12 +60,7 @@ describe('mobile skip-hold-RTT lifecycle', () => {
     })
     const hold = startMobileTranscriptHold(client, 'sess-1', 'holder-1', () => false)
     expect(hold.held).toBeNull()
-    const pending = subscribeTranscriptAfterHold(client, hold.held, () => false)(
-      { sessionId: 'sess-1' },
-      noop,
-      noop,
-      noop
-    )
+    const pending = sub(client, hold.held)
     expect(subscribed).toEqual(['agentSession.subscribe'])
     await pending
     hold.release()
@@ -80,12 +77,7 @@ describe('mobile skip-hold-RTT lifecycle', () => {
     expect(cachedHostSubscribeCapabilities(client)?.subscribeInstallsHost).toBe(false)
     const hold = startMobileTranscriptHold(client, 'sess-1', 'holder-1', () => false)
     expect(calls).toEqual(['agentSession.hold'])
-    const pending = subscribeTranscriptAfterHold(client, hold.held, () => false)(
-      { sessionId: 'sess-1' },
-      noop,
-      noop,
-      noop
-    )
+    const pending = sub(client, hold.held)
     expect(subscribed).toEqual([])
     resolveHold()
     await pending
@@ -99,12 +91,7 @@ describe('mobile skip-hold-RTT lifecycle', () => {
       statusCaps: [AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY]
     })
     const modernHold = startMobileTranscriptHold(modern.client, 'sess-1', 'holder-1', () => false)
-    await subscribeTranscriptAfterHold(modern.client, modernHold.held, () => false)(
-      { sessionId: 'sess-1' },
-      noop,
-      noop,
-      noop
-    )
+    await sub(modern.client, modernHold.held)
     modernHold.release()
     await Promise.resolve()
     expect(modern.calls).toEqual(['status.get'])
