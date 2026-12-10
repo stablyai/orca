@@ -100,8 +100,11 @@ it('skips sign-in keys when copying defaults and keeps the account’s own sign-
       HTTP_PROXY: 'http://127.0.0.1:8080'
     }
   })
-  const priorRecord = JSON.parse(readFileSync(record, 'utf8')) as Record<string, string>
-  write(record, { ...priorRecord, apiKeyHelper: 'legacy-digest-before-private-list' })
+  const priorRecord: unknown = JSON.parse(readFileSync(record, 'utf8'))
+  write(
+    record,
+    Object.assign({}, priorRecord, { apiKeyHelper: 'legacy-digest-before-private-list' })
+  )
 
   write(source, {
     apiKeyHelper: '/bin/updated-default-key-helper',

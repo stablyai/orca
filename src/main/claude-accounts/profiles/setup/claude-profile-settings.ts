@@ -65,21 +65,21 @@ function selectPrivateEnv(value: unknown): Record<string, unknown> {
   )
 }
 
+function digestValue(entry: unknown): string {
+  return createHash('sha256').update(JSON.stringify(entry)).digest('hex')
+}
+
 // Digests, not values, so proxy keys in settings are not stored a second time.
 function digestSettings(value: Record<string, unknown>): Record<string, string> {
-  return Object.fromEntries(
-    Object.entries(value).map(([key, entry]) => [
-      key,
-      createHash('sha256').update(JSON.stringify(entry)).digest('hex')
-    ])
-  )
+  return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, digestValue(entry)]))
 }
 
 function mergeSettings(
   defaults: Record<string, unknown>,
   digests: Record<string, string>,
   current: ClaudeProfileRead<Record<string, unknown>>,
-  lastSync: ClaudeProfileRead<Record<string, unknown>>
+  lastSync: ClaudeProfileRead<Record<string, unknown>>,
+  legacyEnvDigest?: string
 ): Record<string, unknown> {
   if (current.kind !== 'present') {
     return { ...defaults }
@@ -132,7 +132,10 @@ function mergeSettings(
   const last = lastSync.value
   const settings = { ...current.value }
   for (const key of new Set([...Object.keys(digests), ...Object.keys(last)])) {
-    if (last[key] === digests[key]) {
+    if (
+      last[key] === digests[key] ||
+      (key === 'env' && legacyEnvDigest !== undefined && last[key] === legacyEnvDigest)
+    ) {
       continue
     }
     applySharedKey(settings, key)
@@ -157,6 +160,10 @@ export function syncClaudeProfileSettings(
     throw new ClaudeProfileSurfaceError('unreadable', 'Personal Claude settings are unreadable')
   }
   const defaults = input.kind === 'present' ? selectSharedSettings(input.value) : {}
+  const legacyEnvDigest =
+    input.kind === 'present' && Object.hasOwn(input.value, 'env')
+      ? digestValue(input.value.env)
+      : undefined
   const lastSync = readClaudeProfileObject(record)
   const digests = digestSettings(defaults)
   let outcome: ClaudeProfileSurfaceOutcome | undefined
@@ -181,7 +188,7 @@ export function syncClaudeProfileSettings(
       outcome = 'synced'
       continue
     }
-    const settings = mergeSettings(defaults, digests, current, lastSync)
+    const settings = mergeSettings(defaults, digests, current, lastSync, legacyEnvDigest)
     const unchanged =
       current.kind === 'present'
         ? JSON.stringify(settings) === read
