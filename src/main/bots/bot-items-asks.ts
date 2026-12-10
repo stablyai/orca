@@ -1,4 +1,5 @@
 // A bot's open question on a Needs you item, as a withdraw names it, and the withdraw itself.
+import { botItemQuestionShape } from '../../shared/bots/bot-item-ask'
 import { BOT_ITEM_LIMITS, botItemEventId } from '../../shared/bots/bot-items'
 import { BotItemError } from './bot-item-error'
 import { waitingAskOf } from './bot-item-waiting-ask-keep'
@@ -20,18 +21,29 @@ export class BotItemsAsks extends BotItemsTables {
 
   /** The owning bot's question a Needs you item waits on, as a withdraw names it: the waiting
    *  ask, else the Needs you comment that asked nothing, else the newest move to Needs you. Null
-   *  for any other status, and when the owner, not the bot, put it on Needs you. */
+   *  for any other status, when the owner, not the bot, put it on Needs you, and when its ask was
+   *  already answered or ended while the item stayed on Needs you. */
   protected openAskOf(item: BotItemRecord): number | null {
     if (item.status !== 'needs_you') {
       return null
     }
-    const anchor = this.waitingAsk(item) ?? item.questionEvent ?? this.latestNeedsYouMove(item.uid)
+    const waiting = this.waitingAsk(item)
+    const anchor = waiting ?? item.questionEvent ?? this.latestNeedsYouMove(item.uid)
     if (anchor === null) {
       return null
     }
     const row = this.db.prepare('SELECT * FROM item_events WHERE id = ?').get(anchor)
-    const by = row === undefined ? null : eventRecordOf(row).actor
-    return by?.kind === 'bot' && by.botId === item.ownerBotId ? anchor : null
+    const event = row === undefined ? null : eventRecordOf(row)
+    const by = event?.actor
+    if (by?.kind !== 'bot' || by.botId !== item.ownerBotId) {
+      return null
+    }
+    // An ask with decisions that no longer waits was answered or ended: nothing open to take back.
+    const answered =
+      waiting === null &&
+      event?.kind === 'commented' &&
+      botItemQuestionShape(event.data).decisions.length > 0
+    return answered ? null : anchor
   }
 
   /** Each item's open ask, by uid, for the items that have one. */
@@ -59,15 +71,16 @@ export class BotItemsAsks extends BotItemsTables {
   /** The bot takes back its open question, named by `ask`, once what it asked for is no longer
    *  needed: the item returns to In progress with the reason as its line. A question already
    *  answered, replaced or closed is refused, so a late withdraw never overrides the owner. A
-   *  snooze stays. `itemChatClosed`: another chat withdrew it while the item's chat was confirmed
-   *  closed, so the mail falling back to that chat is only its own echo. */
+   *  snooze stays. `closedChatId`: another chat withdrew it while this chat, the item's chat it
+   *  checked, was confirmed closed, so the mail falling back to that chat is only its own echo. A
+   *  check of a chat the item has since left counts for nothing. */
   withdrawAsk(
     uid: string,
     ask: number,
     reason: string,
     actor: BotItemBotActor,
     now = Date.now(),
-    itemChatClosed = false
+    closedChatId: string | null = null
   ): BotItemWriteOutcome {
     const note = botItemWithdrawReason(reason)
     return this.transaction(() => {
@@ -87,6 +100,7 @@ export class BotItemsAsks extends BotItemsTables {
       }
       this.writeStatus(uid, 'working', null, actor, now)
       const mail = mailsItemChat(item, actor)
+      const itemChatClosed = closedChatId !== null && closedChatId === item.chatId
       const data = {
         from: item.status,
         to: 'working',
@@ -109,7 +123,7 @@ export function botItemWithdrawReason(reason: string): string {
       'Withdrawing needs a reason: --reason "<what is true now>". Nothing changed.'
     )
   }
-  if (/[\r\n]/.test(note) || note.length > BOT_ITEM_LIMITS.withdrawReason) {
+  if (/[\n\r\v\f\u0085\u2028\u2029]/.test(note) || note.length > BOT_ITEM_LIMITS.withdrawReason) {
     throw new BotItemError(
       'invalid_argument',
       `Keep the reason to one plain sentence about what is true now, up to ${BOT_ITEM_LIMITS.withdrawReason} characters, with no commands or output. Nothing changed.`

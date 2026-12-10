@@ -165,8 +165,6 @@ export async function sendBotItemMail(
   const withdrawn = owed.changes.some(({ event }) => event.data.cause === 'withdrawn')
   const landsIn = withdrawn ? runtime.botItems.chatRootOf(sessionId) : undefined
   const selfEcho = isSameBotSelfEcho(bot.id, owed.changes, landsIn)
-  // A withdrawal mailed here instead of the item's chat hands this chat the work it held.
-  const handedOver = landsIn !== undefined && landsIn !== owed.chatId
   if (!selfEcho) {
     const expired = new Set<string>()
     const comment = owed.changes.find(
@@ -227,6 +225,10 @@ export async function sendBotItemMail(
       // checks it is that chat (conversation-ask-answer.ts).
       ...(asker ? { askedInConversation: asker } : {})
     })
+    // The upload claim above can move the mail to Home Chat, so read where it lands now.
+    const landsAt = withdrawn ? runtime.botItems.chatRootOf(sessionId) : undefined
+    // A withdrawal mailed here instead of the item's chat hands this chat the work it held.
+    const handedOver = landsAt !== undefined && landsAt !== owed.chatId
     const to = `orca_session_id:${sessionId}`
     db.insertMessage({
       id,

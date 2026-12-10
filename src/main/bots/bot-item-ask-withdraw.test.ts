@@ -134,6 +134,7 @@ it('refuses an old ask id, another bot, and a reason that is empty, multi-line o
   refused(second, REASON, OTHER_BOT, 'not_owner')
   refused(second, '   ', THREAD, 'invalid_argument')
   refused(second, 'Signed in.\nRan agy models.', THREAD, 'invalid_argument')
+  refused(second, 'Signed in.\u2028Ran agy models.', THREAD, 'invalid_argument')
   refused(second, 'x'.repeat(141), THREAD, 'invalid_argument')
   expect(store.get(uid)).toMatchObject({ status: 'needs_you', questionEvent: second })
   store.withdrawAsk(uid, second, 'x'.repeat(140), THREAD, NOW + 3 * MIN)
@@ -159,6 +160,32 @@ it('lets whichever lands first win between an owner answer and a withdraw', () =
   ).toThrow(expect.objectContaining({ code: 'item_changed' }))
   expect(last(withdrawn).data).toMatchObject({ cause: 'withdrawn' })
   expect(store.get(withdrawn)!.status).toBe('working')
+})
+
+it('refuses an ask the owner answered while the item stayed on Needs you', () => {
+  const { store, item, ask, openAsk } = rig()
+  const uid = item()
+  const askId = ask(uid)
+  store.ownerStatus({ uids: [uid], to: 'needs_you', comment: 'Signed in' }, OWNER, NOW + MIN)
+  expect(store.get(uid)).toMatchObject({ status: 'needs_you', questionEvent: askId })
+  expect(openAsk(uid)).toBeUndefined()
+  expect(() => store.withdrawAsk(uid, askId, REASON, THREAD, NOW + 2 * MIN)).toThrow(
+    expect.objectContaining({ code: 'question_closed' })
+  )
+  expect(store.get(uid)!.status).toBe('needs_you')
+})
+
+it('marks the item chat closed only when the chat checked is still the item chat', () => {
+  const { store, item, ask, last } = rig()
+  const checked = item()
+  store.withdrawAsk(checked, ask(checked), REASON, HOME, NOW + MIN, THREAD.chatId)
+  expect(last(checked).data).toMatchObject({ cause: 'withdrawn', itemChatClosed: true })
+
+  // A check of a chat the item has since left counts for nothing.
+  const moved = item()
+  store.withdrawAsk(moved, ask(moved), REASON, HOME, NOW + MIN, 'chat-it-left')
+  expect(last(moved).data).toMatchObject({ cause: 'withdrawn' })
+  expect(last(moved).data).not.toHaveProperty('itemChatClosed')
 })
 
 it('withdraws on a snoozed item and keeps the snooze', () => {

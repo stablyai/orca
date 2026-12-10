@@ -67,5 +67,7 @@ export async function withdrawItemAsk(
     writer.actor.chatId !== item.chatId &&
     writer.bot.id === item.ownerBotId &&
     (await botChatKnownClosedToMail(runtime, item.chatId))
-  return store.withdrawAsk(item.uid, ask, reason, writer.actor, Date.now(), itemChatClosed)
+  // Names the chat it checked, so the store ignores the check if the item has moved since.
+  const closedChatId = itemChatClosed ? item.chatId : null
+  return store.withdrawAsk(item.uid, ask, reason, writer.actor, Date.now(), closedChatId)
 }
