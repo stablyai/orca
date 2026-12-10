@@ -8,14 +8,11 @@ import {
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { phoneWakeReport } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeTerminalWait } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import {
   type WorktreeStartupDraftPaste,
   type WorktreeStartupFollowup,
-  buildWorktreeStartupForAgent,
-  buildWorktreeStartupForDraft,
   resolveWorktreeStartupDraftAgent
 } from './runtime-worktree-agent-startup'
 import type { AgentLaunchPreferences } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
@@ -147,7 +144,7 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
     }
   }
 
-  /** Use buildStartupForDraft's selection so launches can name the agent before creation. */
+  /** Use the draft planner’s selection so launches can name the agent before creation. */
   async resolveStartupDraftAgent(repo: Repo, requestedAgent?: TuiAgent): Promise<TuiAgent | null> {
     if (!this.store) {
       return null
@@ -156,78 +153,6 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
       repo,
       settings: this.store.getSettings(),
       ...(requestedAgent ? { requestedAgent } : {})
-    })
-  }
-
-  protected async buildStartupForDraft(
-    repo: Repo,
-    draft: string,
-    requestedAgent?: TuiAgent,
-    launchSource?: string,
-    inputs?: {
-      createdWithAgent?: TuiAgent
-      startupAccountEnv?: Readonly<Record<string, string>>
-      startupCwd?: string
-      signal?: AbortSignal
-      startupAgentArgs?: string | null
-      startupSessionOptions?: Parameters<typeof buildWorktreeStartupForDraft>[0]['sessionOptions']
-      startupLaunchPreferences?: AgentLaunchPreferences
-    }
-  ): ReturnType<typeof buildWorktreeStartupForDraft> {
-    if (!this.store) {
-      return null
-    }
-    return buildWorktreeStartupForDraft({
-      repo,
-      draft,
-      originalAgent: inputs?.createdWithAgent ?? requestedAgent,
-      accountEnv: inputs?.startupAccountEnv,
-      startupCwd: inputs?.startupCwd,
-      signal: inputs?.signal,
-      agentArgs: inputs?.startupAgentArgs,
-      sessionOptions:
-        inputs?.startupSessionOptions ??
-        this.toAgentSessionOptions(inputs?.startupLaunchPreferences),
-      ...(requestedAgent ? { requestedAgent } : {}),
-      ...(launchSource ? { launchSource } : {}),
-      settings: this.store.getSettings(),
-      getLaunchRuntime: (agent) => this.resolveStartupAgentLaunchRuntime(repo, agent)
-    })
-  }
-
-  protected buildStartupForAgent(
-    repo: Repo,
-    agent: TuiAgent,
-    prompt: string | undefined,
-    launchPreferences?: AgentLaunchPreferences,
-    launchInputs?: {
-      accountEnv?: Readonly<Record<string, string>>
-      startupCwd?: string
-      signal?: AbortSignal
-      agentArgs?: string | null
-      sessionOptions?: Parameters<typeof buildWorktreeStartupForAgent>[0]['sessionOptions']
-      extraAgentArgs?: string
-      suppressStartupUpdatePrompt?: boolean
-      launchSource?: string
-      onPromptCarry?: (carried: boolean) => void
-      forceLine?: true
-      /** The existing workspace it starts in; absent is a new workspace of `repo`. */
-      launchScope?: TerminalWorkspaceLaunchScope
-    }
-  ): ReturnType<typeof buildWorktreeStartupForAgent> {
-    if (!this.store) {
-      throw new Error('runtime_unavailable')
-    }
-    return buildWorktreeStartupForAgent({
-      repo,
-      agent,
-      ...launchInputs,
-      ...(prompt !== undefined ? { prompt } : {}),
-      ...(launchPreferences ? { launchPreferences } : {}),
-      settings: this.store.getSettings(),
-      getLaunchRuntime: (agent) =>
-        this.resolveStartupAgentLaunchRuntime(repo, agent, launchInputs?.launchScope),
-      toSessionOptions: (preferences) => this.toAgentSessionOptions(preferences)
     })
   }
 

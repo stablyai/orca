@@ -1,5 +1,6 @@
-import { delimiter, join } from 'node:path'
+import { delimiter, isAbsolute, join } from 'node:path'
 import { homedir } from 'node:os'
+import { isWindowsAbsolutePathLike } from '../../shared/file-access/cross-platform-path'
 import type { AgentStartupPlanInputs } from '../../shared/agent-launch/startup/agent-startup-plan-inputs'
 import { resolveExecutableCommandAsync } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { applyManagedDataAccountEnvironment } from '../managed-data-accounts/launch-environment'
@@ -16,13 +17,23 @@ import { vibeListedModels } from './vibe-session-options'
 import { vibeObject } from './vibe-wire-values'
 import { requireListedVibeModel } from './vibe-model-admission'
 
-export async function prepareVibeTerminalModel(options: {
-  inputs: AgentStartupPlanInputs
+type VibeModelSelection = Pick<
+  AgentStartupPlanInputs,
+  'platform' | 'isRemote' | 'agentEnv' | 'sessionOptions'
+>
+export type PlanVibeCatalogCheck = (
+  check: (cwd?: string) => Promise<void>,
+  selection: { accountId: string; model?: string; effort?: string }
+) => Promise<void>
+
+export async function prepareVibeTerminalModel<T extends VibeModelSelection>(options: {
+  inputs: T
   cwd: string
   accountEnv?: Readonly<Record<string, string>>
+  planVibeCatalogCheck?: PlanVibeCatalogCheck
   isWsl?: boolean
   signal?: AbortSignal
-}): Promise<AgentStartupPlanInputs> {
+}): Promise<T> {
   const { inputs, cwd, signal } = options
   const model = inputs.sessionOptions?.model
   const effort = inputs.sessionOptions?.effort
@@ -30,6 +41,15 @@ export async function prepareVibeTerminalModel(options: {
     throw new OrchestrationError(
       'capability_unsupported',
       'Mistral Vibe model selection needs a catalog on the terminal execution host.'
+    )
+  }
+  if (
+    (model !== undefined && (typeof model !== 'string' || !model)) ||
+    (effort !== undefined && typeof effort !== 'string')
+  ) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      'Select a listed Mistral Vibe model and thinking level.'
     )
   }
   const env = { ...inputs.agentEnv, ...options.accountEnv }
@@ -55,29 +75,55 @@ export async function prepareVibeTerminalModel(options: {
       'Install vibe-app-server to verify Mistral Vibe launch options.'
     )
   }
-  const envToDelete = Object.keys(process.env).filter((key) => !Object.hasOwn(env, key))
-  const models = await runAgentModelCatalogSession(
-    () => connectVibeAppServer({ command, cwd, env, envToDelete, args: [] }, {}),
-    async (connection) => {
-      const response = vibeObject(
-        await connection.requestSessionFreeExtension('config/read', { cwd })
-      )
-      return vibeListedModels(vibeObject(response.config))
-    },
-    { label: 'Mistral Vibe terminal model', signal }
-  )
-  const selected = model ?? models.find((option) => option.isDefault)?.id
-  if (
-    typeof selected !== 'string' ||
-    !selected ||
-    (effort !== undefined && typeof effort !== 'string')
-  ) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      'Select a listed Mistral Vibe model and thinking level.'
+  const checkCatalog = async (destination?: string): Promise<void> => {
+    // Relative account homes can themselves select different catalogs in different checkouts.
+    const home = env.VIBE_HOME || (process.platform === 'win32' ? env.USERPROFILE : env.HOME)
+    if (
+      !destination &&
+      home &&
+      !(process.platform === 'win32' ? isWindowsAbsolutePathLike(home) : isAbsolute(home))
+    ) {
+      return
+    }
+    const catalogCwd = destination ?? homedir()
+
+    const envToDelete = Object.keys(process.env).filter((key) => !Object.hasOwn(env, key))
+    const models = await runAgentModelCatalogSession(
+      () => connectVibeAppServer({ command, cwd: catalogCwd, env, envToDelete, args: [] }, {}),
+      async (connection) => {
+        if (!destination) {
+          // A fresh Vibe process cannot read project settings when no folder is trusted.
+          const trust = vibeObject(
+            await connection
+              .requestSessionFreeExtension('workspace/trust/folders/list', {})
+              .catch(() => null)
+          )
+          if (!Array.isArray(trust.trusted) || trust.trusted.length > 0) {
+            return null
+          }
+        }
+        const response = vibeObject(
+          await connection.requestSessionFreeExtension('config/read', { cwd: catalogCwd })
+        )
+        return vibeListedModels(vibeObject(response.config))
+      },
+      { label: 'Mistral Vibe terminal model', signal }
     )
+    if (!models) {
+      return
+    }
+    const selected = model ?? models.find((option) => option.isDefault)?.id
+    if (!selected) {
+      throw new OrchestrationError(
+        'invalid_argument',
+        'Select a listed Mistral Vibe model and thinking level.'
+      )
+    }
+    requireListedVibeModel(models, selected, effort)
   }
-  requireListedVibeModel(models, selected, effort)
+  await (options.planVibeCatalogCheck
+    ? options.planVibeCatalogCheck(checkCatalog, { accountId, model, effort })
+    : checkCatalog(cwd))
   // The account can switch while a new workspace is being created.
   return {
     ...inputs,

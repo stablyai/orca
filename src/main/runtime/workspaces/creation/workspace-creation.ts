@@ -89,7 +89,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
     assertWslMoveRepoWritable(store, repo)
     const createSettings = store.getSettings()
     const [
-      { resolveManagedWorktreeCreateStartup },
+      { resolveCreatedWorktreeStartup },
       { createdWorkspaceActivationCallbacks },
       { resolveWorktreeCreateRoute }
     ] = await Promise.all([
@@ -103,9 +103,9 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       startupLaunchRuntime,
       effectiveCreatedWithAgent,
       effectiveDraftPaste
-    } = await resolveManagedWorktreeCreateStartup(args, createSettings.disabledTuiAgents, {
-      agent: (...inputs) => this.buildStartupForAgent(repo, ...inputs),
-      draft: (...inputs) => this.buildStartupForDraft(repo, ...inputs)
+    } = await resolveCreatedWorktreeStartup(args, repo, store, {
+      getLaunchRuntime: (agent) => this.resolveStartupAgentLaunchRuntime(repo, agent),
+      toSessionOptions: (preferences) => this.toAgentSessionOptions(preferences)
     })
     const activationCallbacks = createdWorkspaceActivationCallbacks(
       this.notifyActivateWorktree.bind(this),
@@ -228,6 +228,13 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
 
     extendOrcaWorktreeSettle(repo.id)
     notifyLineageRepos(this.notifyWorktreesChanged.bind(this), repo.id, lineage?.parentWorktreeId)
+    this.emitWorktreeLifecycle({
+      kind: 'created',
+      worktreeId: worktree.id,
+      path: worktree.path,
+      branch: worktree.branch,
+      ...createdWorktreeLifecycleIdentity(worktree)
+    })
     const {
       warning: terminalWarning,
       returnedSetup,
@@ -254,13 +261,6 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       ports: this.localWorktreeTerminalPorts(args, activationCallbacks.local, worktree)
     })
     warning = terminalWarning
-    this.emitWorktreeLifecycle({
-      kind: 'created',
-      worktreeId: worktree.id,
-      path: worktree.path,
-      branch: worktree.branch,
-      ...createdWorktreeLifecycleIdentity(worktree)
-    })
     return {
       worktree: {
         ...worktree,

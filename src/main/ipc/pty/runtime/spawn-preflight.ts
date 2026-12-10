@@ -155,6 +155,7 @@ export async function prepareRuntimePtySpawn(
       ? takeRuntimeCodexAccountRestart(ptySpawnPaneFromIds(args)?.paneKey)
       : undefined
   const hostEnv = await resolvePtySpawnHostEnv({
+    connectionId: args.connectionId,
     launchAgent: args.launchAgent,
     command: args.command,
     resumeProviderSession: args.resumeProviderSession,

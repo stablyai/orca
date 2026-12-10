@@ -1,6 +1,8 @@
 /** Capability-gated surface routing; callers must inspect outcome.kind and receipt for fallback reasons.
  * Keep worktree.create's PTY/handle contract for older clients.
  * operationId adds durable at-most-once execution and recorded replay; unknown outcomes refuse, while stranded-surface recovery remains separate. */
+import { CREATED_WORKSPACE_MODEL_REFUSAL } from '../../../../../shared/agent-launch/contracts/agent-launch-replay-refusal'
+import { CreatedWorkspaceModelRefusal } from '../../../workspaces/startup/worktree-model-startup-refusal'
 import { agentLaunchFeatureRequirement } from '../../startup/agent-launch-feature-requirement'
 import { AgentLaunchTabClosedError } from '../../../../../shared/agent-launch/contracts/agent-launch-tab-closed'
 import { computeAgentLaunchFingerprint } from '../../../../../shared/agent-launch/contracts/agent-launch-operation'
@@ -197,6 +199,8 @@ async function executeAdmittedAgentLaunch(
     )
     if (failedWithoutEffects) {
       await settleQuietly(admission.fail(failedWithoutEffects, error))
+    } else if (error instanceof CreatedWorkspaceModelRefusal) {
+      await settleQuietly(admission.fail(CREATED_WORKSPACE_MODEL_REFUSAL, error))
     }
     throw new AgentLaunchExecutionError(error, failedWithoutEffects)
   }

@@ -1,3 +1,4 @@
+import { reportCreatedWorkspaceModelRefusal } from '../startup/worktree-model-startup-refusal'
 import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import { readableWslDistroHoldText } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { RuntimeLineageError } from '../lineage/runtime-lineage-error'
@@ -243,6 +244,7 @@ export async function createRuntimeFolderWorktree(args: {
         surface: 'background'
       }
     } catch (error) {
+      reportCreatedWorkspaceModelRefusal(worktree, error)
       const message = readableWslDistroHoldText(
         formatTerminalStartFailure(error) ??
           (error instanceof Error ? error.message : String(error))

@@ -1,3 +1,4 @@
+import { VibeTerminalStartupRefusal } from '../mistral-vibe/vibe-worktree-startup'
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import type { ManagedDataAccountProvider } from '../../shared/agent-accounts/managed-account-types'
 import { getManagedDataAccountService, type ManagedDataAccountService } from './service'
@@ -84,7 +85,11 @@ export function managedAccountLaunchEnvironment(
   }
   // A verified Vibe terminal launch must still use the account whose catalog admitted its model.
   if (provider === 'mistral-vibe' && requestedAccountId) {
-    return service.environmentForAccount(provider, requestedAccountId)
+    try {
+      return service.environmentForAccount(provider, requestedAccountId)
+    } catch (error) {
+      throw new VibeTerminalStartupRefusal(error instanceof Error ? error.message : String(error))
+    }
   }
   if (requestedAccountId) {
     try {

@@ -34,7 +34,10 @@ import {
   OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL
 } from '../../../shared/agent-launch/choices/agent-launch-model-preferences'
 
+import type { PlanVibeCatalogCheck } from '../../mistral-vibe/vibe-terminal-model'
+
 type StartupScope = {
+  planVibeCatalogCheck?: PlanVibeCatalogCheck
   inputs: AgentStartupPlanInputs
   cwd: string
   accountEnv?: Readonly<Record<string, string>>

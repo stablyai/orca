@@ -18,7 +18,10 @@ import { resolveTerminalStartupCwd } from '../../../../shared/shell/launch/termi
 import { isWslShellName } from '../../../../shared/shell/launch/local-windows-terminal-runtime'
 import { WorktreeModelStartupRefusal } from './worktree-model-startup-refusal'
 
+import type { PlanVibeCatalogCheck } from '../../../mistral-vibe/vibe-terminal-model'
+
 export type WorktreeModelStartupEnvironment = {
+  planVibeCatalogCheck?: PlanVibeCatalogCheck
   repo: Pick<Repo, 'path' | 'connectionId' | 'executionHostId'>
   launchScope?: { path: string; connectionId: string | null }
   accountEnv?: Readonly<Record<string, string>>
@@ -39,6 +42,7 @@ export async function prepareWorktreeModelStartupInputs(
   try {
     return await prepareExecutionHostStartupInputs({
       inputs: inputs.agent === 'mistral-vibe' ? { ...inputs, isRemote } : inputs,
+      planVibeCatalogCheck: environment.planVibeCatalogCheck,
       accountEnv,
       signal,
       cwd:

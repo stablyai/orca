@@ -1,3 +1,7 @@
+import {
+  VIBE_WORKTREE_MODEL_ENV,
+  verifyVibeWorktreeSpawn
+} from '../../../mistral-vibe/vibe-worktree-startup'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
@@ -70,6 +74,7 @@ export type PtySpawnHostEnv = {
 }
 
 type PtySpawnHostEnvArgs = {
+  connectionId?: string | null
   launchAgent: TuiAgent | undefined
   command: string | undefined
   resumeProviderSession: AgentProviderSessionMetadata | undefined
@@ -121,6 +126,15 @@ export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise
 
 async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<PtySpawnHostEnv> {
   const { deps, codexSelectionTarget: target } = args
+  const launchEnv =
+    args.env && Object.hasOwn(args.env, VIBE_WORKTREE_MODEL_ENV) && !args.preAdopted
+      ? await verifyVibeWorktreeSpawn(
+          args.env,
+          args.cwd,
+          Boolean(args.connectionId),
+          target.runtime === 'wsl'
+        )
+      : args.env
   const codexResumePreparation = args.preAdopted
     ? null
     : deps.prepareCodexResumeHome({
@@ -128,7 +142,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
         providerSession: args.resumeProviderSession,
         target,
         // Client-supplied CODEX_HOME can bypass host resume preparation.
-        launchEnv: args.env,
+        launchEnv,
         ...(args.resumeOnSelectedAccount ? { useSelectedAccount: true } : {})
       })
   const codexResumeLaunch = codexResumePreparation
@@ -138,7 +152,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   args.mark?.('codex_resume')
   const codexResumeHome = codexResumeLaunch.codexResumeHome
   const launchCommand = codexResumeLaunch.command
-  const baseEnv = deps.stripSequencedStartupResumeArgv(args.env, codexResumeLaunch)
+  const baseEnv = deps.stripSequencedStartupResumeArgv(launchEnv, codexResumeLaunch)
   const launchesCodex = args.launchAgent === 'codex'
   const selectLaunchCodexHome = async (): Promise<string | null> =>
     (await deps.getSelectedCodexHomePath?.(target, baseEnv, { launchesCodex })) ?? null

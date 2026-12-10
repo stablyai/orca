@@ -3,6 +3,8 @@
 import { AGENT_LAUNCH_PANE_ALREADY_LIVE_CODE } from './agent-launch-pane-already-live'
 import { AGENT_LAUNCH_SESSION_ALREADY_EXISTS_CODE } from './agent-launch-session-already-exists'
 
+export const CREATED_WORKSPACE_MODEL_REFUSAL = 'workspace_created_agent_refused'
+
 export type AgentLaunchReplayRefusal = 'unsupported' | 'unknown' | 'failed'
 
 /** The pane or chat the launch reserved is already held. */

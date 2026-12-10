@@ -1,37 +1,38 @@
+import { stat } from 'node:fs/promises'
+import { isAbsolute } from 'node:path'
+import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
+import type { PlanVibeCatalogCheck } from '../../../mistral-vibe/vibe-terminal-model'
+import { resolveTerminalStartupCwd } from '../../../../shared/shell/launch/terminal-startup-cwd'
+import { vibeWorktreeStartupEnv } from '../../../mistral-vibe/vibe-worktree-startup'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import type { Repo } from '../../../../shared/repository/repo-types'
 import { applyRemoteViewerLaunchEnv } from '../../terminal/launch/remote-viewer-launch-env'
 import type { RuntimeManagedWorktreeCreateArgs } from '../creation/runtime-managed-worktree-create-types'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import {
-  type buildWorktreeStartupForDraft,
+  buildWorktreeStartupForAgent,
+  buildWorktreeStartupForDraft,
   resolveWorktreeCreateAgentStartup
 } from './runtime-worktree-agent-startup'
-
-type StartupBuilders = {
-  agent: Parameters<typeof resolveWorktreeCreateAgentStartup>[1]
-  draft: (
-    draft: string,
-    requestedAgent?: TuiAgent,
-    launchSource?: string,
-    inputs?: Pick<
-      RuntimeManagedWorktreeCreateArgs,
-      | 'createdWithAgent'
-      | 'startupAgentArgs'
-      | 'startupSessionOptions'
-      | 'startupLaunchPreferences'
-      | 'startupAccountEnv'
-      | 'startupCwd'
-      | 'signal'
-    >
-  ) => ReturnType<typeof buildWorktreeStartupForDraft>
-}
 
 /** What the new workspace's first terminal launches, refusing a disabled agent. */
 export async function resolveManagedWorktreeCreateStartup(
   args: Omit<RuntimeManagedWorktreeCreateArgs, 'repoSelector' | 'name'>,
-  disabledTuiAgents: Parameters<typeof isTuiAgentEnabled>[1],
-  build: StartupBuilders
+  environment: StartupEnvironment,
+  earlyCatalogCwd?: () => Promise<string | undefined>
 ) {
+  const { disabledTuiAgents } = environment.settings
+  let destinationCheckEnv: Record<string, string> | undefined
+  const planVibeCatalogCheck: PlanVibeCatalogCheck = async (check, selection) => {
+    const root = environment.launchScope?.path ?? environment.repo.path
+    await check(
+      earlyCatalogCwd ? await earlyCatalogCwd() : await knownVibeLaunchCwd(root, args.startupCwd)
+    )
+    destinationCheckEnv = vibeWorktreeStartupEnv(selection)
+    args.onStartupModelEnv?.(destinationCheckEnv)
+  }
+  const startupEnvironment = { ...environment, planVibeCatalogCheck }
   const requestedAgent = args.startupAgent ?? args.createdWithAgent
   const requestedAgentEnabled =
     requestedAgent !== undefined ? isTuiAgentEnabled(requestedAgent, disabledTuiAgents) : false
@@ -47,15 +48,32 @@ export async function resolveManagedWorktreeCreateStartup(
   }
   const agentStartup = args.startupDraft
     ? null
-    : await resolveWorktreeCreateAgentStartup(args, build.agent)
+    : await resolveWorktreeCreateAgentStartup(args, (agent, prompt, launchPreferences, inputs) =>
+        buildWorktreeStartupForAgent({
+          ...startupEnvironment,
+          ...inputs,
+          agent,
+          prompt,
+          launchPreferences
+        })
+      )
+  const draftAgent = args.startupDraftAgent ?? requestedAgent
   const draftStartup =
     !args.startup && !agentStartup && args.startupDraft
-      ? await build.draft(
-          args.startupDraft,
-          args.startupDraftAgent ?? requestedAgent,
-          args.startupLaunchSource,
-          args
-        )
+      ? await buildWorktreeStartupForDraft({
+          ...startupEnvironment,
+          draft: args.startupDraft,
+          requestedAgent: draftAgent,
+          launchSource: args.startupLaunchSource,
+          originalAgent: args.createdWithAgent ?? draftAgent,
+          accountEnv: args.startupAccountEnv,
+          startupCwd: args.startupCwd,
+          signal: args.signal,
+          agentArgs: args.startupAgentArgs,
+          sessionOptions:
+            args.startupSessionOptions ??
+            environment.toSessionOptions(args.startupLaunchPreferences)
+        })
       : null
   const resolvedStartupBase = args.startup ?? agentStartup?.startup ?? draftStartup?.startup
   const resolvedStartup =
@@ -76,6 +94,10 @@ export async function resolveManagedWorktreeCreateStartup(
           draftStartup?.agent
       )
     : undefined
+  if (effectiveStartup && destinationCheckEnv) {
+    effectiveStartup.env = { ...effectiveStartup.env, ...destinationCheckEnv }
+    effectiveStartup.launchAgent = 'mistral-vibe'
+  }
   const effectiveStartupFollowup = agentStartup?.followup
   const startupLaunchRuntime = args.startup
     ? undefined
@@ -93,4 +115,46 @@ export async function resolveManagedWorktreeCreateStartup(
     effectiveCreatedWithAgent,
     effectiveDraftPaste
   }
+}
+
+type StartupEnvironment = Pick<
+  Parameters<typeof buildWorktreeStartupForAgent>[0],
+  'repo' | 'settings' | 'launchScope' | 'getLaunchRuntime' | 'toSessionOptions'
+>
+
+async function knownVibeLaunchCwd(root: string, requested?: string): Promise<string | undefined> {
+  const cwd = resolveTerminalStartupCwd(root, requested) ?? root
+  // A missing requested directory may fall back at spawn. Defer until that choice is made.
+  return (await stat(cwd).catch(() => null))?.isDirectory() ? cwd : undefined
+}
+
+/** The host can refuse early for a known cwd or an account-wide catalog. A fresh spawn decides in the destination. */
+export async function resolveCreatedWorktreeStartup(
+  args: RuntimeManagedWorktreeCreateArgs,
+  repo: Repo,
+  store: RuntimeStore,
+  runtime: Pick<StartupEnvironment, 'getLaunchRuntime' | 'toSessionOptions'>
+) {
+  const { startupCwd } = args
+  return resolveManagedWorktreeCreateStartup(
+    args,
+    { ...runtime, repo, settings: store.getSettings() },
+    async () => {
+      const cwd = startupCwd?.trim()
+      if (
+        cwd &&
+        (process.platform === 'win32' ? isWindowsAbsolutePathLike(cwd) : isAbsolute(cwd))
+      ) {
+        return knownVibeLaunchCwd(cwd)
+      }
+      if (isFolderRepo(repo)) {
+        const { resolveProjectPrimaryMembersForWorktree } =
+          await import('../task-folder/project-worktree-companion-members')
+        if (!resolveProjectPrimaryMembersForWorktree(store, repo)) {
+          return knownVibeLaunchCwd(repo.path, cwd)
+        }
+      }
+      return undefined
+    }
+  )
 }

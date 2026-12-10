@@ -1,3 +1,4 @@
+import { reportCreatedWorkspaceModelRefusal } from './worktree-model-startup-refusal'
 import { randomUUID } from 'node:crypto'
 import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import { readableWslDistroHoldText } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
@@ -78,9 +79,8 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
   ports: RuntimeLocalWorktreeTerminalPorts
 }): Promise<RuntimeLocalWorktreeTerminalStartupResult> {
   const { request, repo, worktree, defaultTabs, startup, ports } = args
-  let { setup } = args
+  let { setup, warning } = args
   const shouldActivate = request.activate === true || request.runHooks === true
-  let warning = args.warning
   let didSpawnStartup = false
   let didSpawnSetup = false
   let setupTerminalHandle: string | null = null
@@ -153,6 +153,7 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
       startupTerminalPaneKey = terminal.paneKey ?? null
       startupTerminalPtyId = terminal.ptyId ?? null
     } catch (error) {
+      reportCreatedWorkspaceModelRefusal(worktree, error)
       warning = appendFailure(warning, worktree.path, 'startup', error)
     }
   }
@@ -170,7 +171,6 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
         request.terminalImageViewerSupported !== undefined)
     // Legacy failure hands provisioning to the window, which needs the agent tab first; main provisioning would consume that slot.
     const agentStartFailed = Boolean(sequencedStartup && ports.canSpawn && !didSpawnStartup)
-    // Main provisions even without an open window; no window takes over.
     if (!ORCA_LAYOUT_OWNER_IS_MAIN && agentStartFailed && !provisionInBackground) {
       ports.activate(repo.id, worktree.id, startup, setup, defaultTabs)
     } else {
