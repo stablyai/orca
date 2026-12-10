@@ -52,6 +52,11 @@ import {
 import type { WorktreeEventRuntime } from '../workspace-catalog/worktree-event-runtime'
 import { noteOrchestrationSessionWorkersChanged } from '@/lib/orchestration-session-workers'
 import { readPublishedSortOrders } from '../../../store/slices/worktrees/listing/worktree-sort-order-patch'
+import {
+  refreshStreamHostStatus,
+  relistOnRelayedStreamRefusal,
+  syncStreamsOnRelayedWslHostLists
+} from './relayed-wsl-host-client-events'
 
 const readSyncState = () =>
   pickRuntimeEnvironmentSyncState(useAppStore.getState(), readRuntimeStatuses())
@@ -254,12 +259,7 @@ export function registerRuntimeClientIpcBridge(
           }
           invalidateRuntimeClientEventReplay({
             getSshStateReference: () => useAppStore.getState().sshStateByEnvironment,
-            refreshRuntimeStatus: () => {
-              const snapshot = readRuntimeStatuses().get(environmentId)?.snapshot
-              if (!snapshot || snapshot.transport === 'unknown') {
-                void useAppStore.getState().refreshRuntimeEnvironmentStatus(environmentId)
-              }
-            },
+            refreshRuntimeStatus: () => refreshStreamHostStatus(environmentId),
             requestProjectRefresh: () => {
               requestProjectRefresh(environmentId)
               // Changes during the outage were lost, not queued: reads from before prove nothing now.
@@ -275,7 +275,7 @@ export function registerRuntimeClientIpcBridge(
         },
         { hostsBrowserPages: hostsBrowserPagesFor(environmentId), onClose }
       )
-      return subscription
+      return relistOnRelayedStreamRefusal(environmentId, subscription)
     },
     onEvent: handleRuntimeClientEvent
   })
@@ -309,6 +309,7 @@ export function registerRuntimeClientIpcBridge(
   const unsubscribeRuntimeEnvironmentStore = subscribeAppStoreWithStatuses(
     runtimeEnvironmentSyncWrites(handleRuntimeEnvironmentStoreWrite)
   )
+  unsubs.push(syncStreamsOnRelayedWslHostLists(readSyncState, handleRuntimeEnvironmentStoreWrite))
   // Subscribe before streams start; replay invalidation can synchronously publish SSH buckets needing exactly one replacement subscription.
   runtimeClientEventsSync.sync()
   unsubs.push(runtimeClientEventsSync.stop)

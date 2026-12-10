@@ -5,11 +5,20 @@ import { getEnvironmentSshStateGeneration } from '@/store/slices/ssh/runtime-env
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import type { AppState } from '../../../store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import {
+  isLoadableRelayedWslHost,
+  relayedWslHostsSnapshot
+} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import type { RelayedWslHostView } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 
 export type RuntimeEnvironmentStoreSyncState = Pick<
   AppState,
   'runtimeEnvironments' | 'settings' | 'sshStateByEnvironment'
-> & { runtimeStatusByEnvironmentId: RuntimeStatuses }
+> & {
+  runtimeStatusByEnvironmentId: RuntimeStatuses
+  /** Paired machines' own WSL hosts, as last listed (relayed-wsl-hosts.ts); not store state. */
+  relayedWslHosts?: ReadonlyMap<string, RelayedWslHostView>
+}
 
 export function pickRuntimeEnvironmentSyncState(
   state: AppState,
@@ -19,7 +28,8 @@ export function pickRuntimeEnvironmentSyncState(
     runtimeEnvironments: state.runtimeEnvironments,
     settings: state.settings,
     sshStateByEnvironment: state.sshStateByEnvironment,
-    runtimeStatusByEnvironmentId: statuses
+    runtimeStatusByEnvironmentId: statuses,
+    relayedWslHosts: relayedWslHostsSnapshot()
   }
 }
 
@@ -74,6 +84,16 @@ export function getRuntimeClientEventEnvironmentIds(
       ids.add(environmentId)
     }
   }
+  // A paired machine's own WSL host streams through that machine while the machine lists it as
+  // reachable and is itself in contact; a stopped host gets no stream, so nothing here starts it.
+  for (const host of state.relayedWslHosts?.values() ?? []) {
+    if (
+      isLoadableRelayedWslHost(host) &&
+      isRuntimeHostStillInContact(state, host.pairedEnvironmentId)
+    ) {
+      ids.add(host.environmentId)
+    }
+  }
   return [...ids]
 }
 
@@ -107,6 +127,7 @@ export function canSkipRuntimeEnvironmentStoreSync(
     state.runtimeEnvironments === previousState.runtimeEnvironments &&
     state.runtimeStatusByEnvironmentId === previousState.runtimeStatusByEnvironmentId &&
     state.sshStateByEnvironment === previousState.sshStateByEnvironment &&
+    state.relayedWslHosts === previousState.relayedWslHosts &&
     getActiveRuntimeEnvironmentId(state) === getActiveRuntimeEnvironmentId(previousState)
   )
 }

@@ -34,9 +34,12 @@ export function readRelayedWslHosts(): readonly RelayedWslHostView[] {
 
 /** The relayed hosts whose catalogs load now: a stopped or unrelayable one has none to read. */
 export function loadableRelayedWslHostIds(hosts: readonly RelayedWslHostView[]): string[] {
-  return hosts
-    .filter((host) => host.relay === 'ready' && !host.stopped && !host.needsUpdate)
-    .map((host) => host.environmentId)
+  return hosts.filter(isLoadableRelayedWslHost).map((host) => host.environmentId)
+}
+
+/** Whether its machine relays to it now; a stopped host is never asked, only its machine starts it. */
+export function isLoadableRelayedWslHost(host: RelayedWslHostView): boolean {
+  return host.relay === 'ready' && !host.stopped && !host.needsUpdate
 }
 
 /** The listed relayed WSL host `hostId` names; null for every other host. */
