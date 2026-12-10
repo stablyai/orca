@@ -3,6 +3,7 @@ import {
   mergeHiddenCharacterRemovals,
   stripHiddenCharactersFromEdit,
   stripHiddenPromptCharacters,
+  textAround,
   type HiddenCharacterRemoval
 } from '../../../../../../src/shared/text/prompt-hidden-characters'
 
@@ -48,11 +49,15 @@ export function useMobileNativeChatHiddenCharacters(
     report(removed)
     return text
   }
-  /** A long paste the web build attaches as a file, stripped the same way. */
+  /** A long paste the web build attaches as a file, stripped the same way. The text becomes an
+   *  attachment, so only the draft's own script says whether a direction mark still means anything. */
   const stripping = (attach: ((text: string) => void) | undefined) =>
     attach &&
     ((pasted: string): void => {
-      const { text, removed } = stripHiddenPromptCharacters(pasted)
+      const { text, removed } = stripHiddenPromptCharacters(
+        pasted,
+        textAround(draft, draft.length, draft.length)
+      )
       report(removed)
       // Nothing left to send once the hidden characters are gone.
       if (text !== '') {
