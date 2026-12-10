@@ -34,6 +34,10 @@ import { nativeChatHostStatusCopy } from '../notices/native-chat-notice-copy'
 import { pressedStyle } from '../../../../theme/mobile-theme'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { IMAGE_FILE_EXTENSIONS } from '../../../../../../src/shared/file-preview/image-mime-types'
+import { mobileAttachmentExtension } from '../../../../files/attachments/mobile-attachment-file-kind'
+import { shortAttachmentDisplayName } from '../../../../files/attachments/mobile-attachment-display-name'
+import { MobileNativeChatFileChip } from '../message-actions/MobileNativeChatFileChip'
 
 /** A user message's text as Prose draws it: a Slack message's drawn form in place of the readable
  *  text the message keeps for copy, without attachment tokens already shown as actions. */
@@ -129,7 +133,8 @@ export function Prose({
       )
     }
     if (userMessage) {
-      return text ? (
+      // A message of only attachments has no text to draw; its chips follow.
+      return text.trim() ? (
         <MobileNativeChatMarkdown
           content={text}
           tone="userMessage"
@@ -165,6 +170,24 @@ export function Prose({
     return <ImageAttachment block={block} fontScale={fontScale} onLongPress={onLongPress} />
   }
   return null
+}
+
+const IMAGE_EXTENSIONS: ReadonlySet<string> = new Set(
+  IMAGE_FILE_EXTENSIONS.map((extension) => extension.slice(1)).concat([
+    'heic',
+    'heif',
+    'avif',
+    'tif',
+    'tiff',
+    'jfif'
+  ])
+)
+
+function isNonImageFileRef(ref: string | undefined): ref is string {
+  const extension = ref ? mobileAttachmentExtension(ref) : null
+  return (
+    extension !== null && !IMAGE_EXTENSIONS.has(extension) && !/^(?:data|https?):/i.test(ref ?? '')
+  )
 }
 
 // Host paths cannot load on the phone; the chat's host reads them, and a refused read stays a placeholder.
@@ -214,8 +237,10 @@ function ImageAttachmentContent({
   const t = useMobileTranslation()
   const { openImage, imageSource } = useContext(MobileNativeChatRowOverlaysContext)
   const direct = block.url ?? block.path
-  const renderable = isRenderableImageUri(direct) ? direct : null
-  const hostPath = !renderable && imageSource && block.path ? block.path : null
+  // A pasted or picked document, video or archive is not an image: it gets a file chip, not a thumbnail.
+  const fileRef = isNonImageFileRef(direct) ? direct : null
+  const renderable = !fileRef && isRenderableImageUri(direct) ? direct : null
+  const hostPath = !fileRef && !renderable && imageSource && block.path ? block.path : null
   const [hostRead, setHostRead] = useState<{
     source: MobileNativeChatImageSource
     path: string
@@ -237,18 +262,38 @@ function ImageAttachmentContent({
     hostPath && hostRead?.path === hostPath && hostRead.source === imageSource ? hostRead : null
   const uri = renderable ?? read?.uri
   const label = block.alt ?? t('chat.nativeChatProse.attachedImage', 'Attached image')
+  if (fileRef) {
+    return (
+      <View style={styles.sentFiles}>
+        <MobileNativeChatFileChip
+          path={fileRef}
+          pastedText={t('chat.textAttachmentPreview.pastedText', 'Pasted text')}
+        />
+      </View>
+    )
+  }
   if (hostPath && !read) {
     return <View style={styles.imageThumb} accessibilityLabel={label} />
   }
   if (!uri) {
-    // Never the host's path (another person's folders on a shared agent): the desktop's label.
-    return (
+    // The host could not read it as an image (an older upload of a document or video): name it as a file.
+    // Never the host's path (another person's folders on a shared agent): the chip shows only the file name.
+    const ref = block.path ?? block.url
+    return ref ? (
+      <View style={styles.sentFiles}>
+        <MobileNativeChatFileChip
+          path={ref}
+          pastedText={t('chat.textAttachmentPreview.pastedText', 'Pasted text')}
+        />
+      </View>
+    ) : (
       <Text style={[styles.imageRef, { fontSize: TEXT_SIZE * fontScale }]}>
         🖼 {mobileNativeChatImageLabel(block, t)}
       </Text>
     )
   }
-  return (
+  const caption = shortAttachmentDisplayName(block.path ?? block.url)
+  const image = (
     <Pressable
       style={({ pressed }) => pressed && pressedStyle}
       onPress={() => openImage?.({ uri, label })}
@@ -259,5 +304,15 @@ function ImageAttachmentContent({
     >
       <Image source={{ uri }} style={styles.imageThumb} resizeMode="contain" />
     </Pressable>
+  )
+  return caption ? (
+    <View style={styles.imageWithCaption}>
+      {image}
+      <Text style={styles.imageCaption} numberOfLines={1}>
+        {caption}
+      </Text>
+    </View>
+  ) : (
+    image
   )
 }

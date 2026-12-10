@@ -132,6 +132,9 @@ export function MobileQueuedMessageComposer({
                 onAttachPastedText: context.structured.onAttachPastedText
                   ? (files.attachPastedText ?? undefined)
                   : undefined,
+                onPasteFiles: context.structured.onPasteFiles
+                  ? (files.attachPastedFiles ?? undefined)
+                  : undefined,
                 onRemoveFile: (id) => files.removeFiles([id])
               }
             : null
@@ -154,6 +157,11 @@ export function MobileQueuedMessageComposer({
             ? () => {
                 void images.attachImage('library')
               }
+            : undefined
+        }
+        fileActions={
+          editor.imagesCapable
+            ? { attach: () => void images.attachFiles(), paste: images.attachPastedFiles }
             : undefined
         }
         onPasteImages={editor.imagesCapable ? (paste) => void images.attachImage(paste) : undefined}

@@ -7,6 +7,10 @@ import {
   normalizedNativeChatUserMessageLines,
   normalizedNativeChatUserMessageText
 } from '../images/native-chat-image-transcript-markers'
+import {
+  nativeChatTextWithoutUploadedFiles,
+  nativeChatUploadedFilePaths
+} from '../../attachments/native-chat-text-attachment-references'
 import { isImageRefBlock, type NativeChatMessage } from '../../native-chat-types'
 
 export type NativeChatPendingOccurrence = {
@@ -34,10 +38,25 @@ export function nativeChatPendingContentKey(
   return imagePaths.length > 0 ? `images:${JSON.stringify(imagePaths)}` : 'empty'
 }
 
-// Some CLIs retain pasted attachment paths as prompt text, space-separated or glued.
+// Some CLIs retain pasted attachment paths as prompt text, space-separated or glued. A terminal chat
+// types a stored path with its spaces backslash-escaped, or a Windows one in double quotes.
 export function pastedImagePathPrefixes(imagePaths: readonly string[] | undefined): string[] {
   const paths = imagePaths?.map(normalizeNativeChatPendingText).filter(Boolean) ?? []
-  return paths.length === 0 ? [] : [...new Set([paths.join(' '), paths.join('')])]
+  if (paths.length === 0) {
+    return []
+  }
+  const escaped = paths.map((path) => path.replace(/ /g, '\\ '))
+  const quoted = paths.map((path) => (/\s/.test(path) ? `"${path}"` : path))
+  return [
+    ...new Set([
+      paths.join(' '),
+      paths.join(''),
+      escaped.join(' '),
+      escaped.join(''),
+      quoted.join(' '),
+      quoted.join('')
+    ])
+  ]
 }
 
 export function nativeChatUserMessageContentKeyFromText(
@@ -50,6 +69,10 @@ export function nativeChatUserMessageContentKeyFromText(
     return null
   }
   let text = normalizedText ?? ''
+  // Uploaded files draw as chips, so a send's echo carries only the words typed beside them.
+  if (nativeChatUploadedFilePaths(text).length > 0) {
+    text = normalizeNativeChatPendingText(nativeChatTextWithoutUploadedFiles(text)) || text
+  }
   for (const prefix of prefixes ?? pastedImagePathPrefixes(sentImagePaths)) {
     if (text === prefix || text.startsWith(`${prefix} `)) {
       text = text.slice(prefix.length).trimStart()

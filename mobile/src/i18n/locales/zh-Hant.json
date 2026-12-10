@@ -859,13 +859,10 @@
       "connectionChanged": "連線已變更。請重試以重新開啟附件。",
       "hostChanged": "附件所在的主機已變更。請關閉附件並重新開啟。",
       "readFailed": "無法讀取附件。請重新連線後重試。檔案可能已被移除或變更。",
-      "copyFrame": "完整複製此附件需要即將推出的手機更新。",
       "copyFailed": "無法複製附件。請重試。",
       "pastedText": "貼上的文字",
       "textAttachment": "文字附件",
       "byteSize": "{{size}} 位元組",
-      "saveUpdate": "儲存功能將在手機更新中提供。",
-      "fullCopySaveUpdate": "完整複製和儲存此附件的功能將在手機更新中提供。",
       "hostUpdateFeature": "文字附件需要較新的版本。"
     },
     "agentMessage": {
@@ -3642,7 +3639,6 @@
       "plan": "先擬定計畫",
       "goal": "設定目標",
       "files": "檔案",
-      "photos": "照片",
       "skills": "技能",
       "workspaceFile": "工作區檔案"
     },

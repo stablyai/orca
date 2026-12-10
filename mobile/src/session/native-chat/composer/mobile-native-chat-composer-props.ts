@@ -45,6 +45,11 @@ export type MobileNativeChatComposerProps = MobileNativeChatMicProps & {
   onAttachImage?: () => void
   /** Images pasted into the field attach like a Photos pick. */
   onPasteImages?: (paste: MobilePastedImages) => void
+  /** A terminal-backed chat's Files pick and pasted files; a structured chat supplies its own. */
+  fileActions?: {
+    attach?: () => void
+    paste?: (files: readonly File[]) => void
+  }
   attachments?: PendingNativeChatImage[]
   onRemoveAttachment?: (id: string) => void
   isAttaching?: boolean

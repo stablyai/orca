@@ -36,6 +36,7 @@ import type { MobileNativeChatHostOutage } from './status/mobile-native-chat-hos
 import { MobileMarkdownLinksContext } from '../../components/markdown/links/mobile-markdown-links-context'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { mobileNativeChatAttachHandlers } from './composer/attachments/mobile-native-chat-attach-handlers'
 
 export type MobileNativeChatOverlayProps = {
   controller: MobileNativeChatController
@@ -116,6 +117,7 @@ export function MobileNativeChatOverlayContent({
   accountSignIn,
   onToast
 }: MobileNativeChatOverlayProps): React.JSX.Element {
+  const attachHandlers = mobileNativeChatAttachHandlers(controller.nativeChatAcceptsImages, images)
   const session = controller.nativeChatSession
   const agent = controller.nativeChatAgent ?? ''
   const fullContent = useMobileNativeChatMessageDetail(
@@ -348,11 +350,7 @@ export function MobileNativeChatOverlayContent({
                       composerScopeKey={controller.chatComposerScopeKey}
                       draftKey={controller.chatDraftKey}
                       onComposerTextChange={controller.setChatComposerText}
-                      onAttachImage={
-                        controller.nativeChatAcceptsImages
-                          ? () => void images.attachImage('library')
-                          : undefined
-                      }
+                      {...attachHandlers}
                       onPasteImages={
                         controller.nativeChatAcceptsImages
                           ? (paste) => void images.attachImage(paste)

@@ -99,6 +99,7 @@ export function MobileNativeChatView({
   onComposerTextChange,
   onAttachImage,
   onPasteImages,
+  fileActions,
   attachments,
   onRemoveAttachment,
   isAttaching,
@@ -339,7 +340,7 @@ export function MobileNativeChatView({
           {...{ getSendCompletionGeneration, getComposerEditGeneration, inputRef, sendFollowUp }}
           steerHead={tray.steerHead}
           {...{ agent, sessionOptions, contextUsage }}
-          {...{ onAttachImage, onPasteImages, attachments, onRemoveAttachment }}
+          {...{ onAttachImage, fileActions, onPasteImages, attachments, onRemoveAttachment }}
           {...{ isAttaching, onMicPress, micActive, micStarting, micProcessing }}
           {...{ dictationMode, onMicPressIn, onMicPressOut }}
           {...offlineQueue.composerLock}

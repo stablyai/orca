@@ -17,6 +17,7 @@ import type {
 } from '../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 import type { ComponentProps } from 'react'
 import type { MobileNativeChatSendProps } from './composer/MobileNativeChatComposer'
+import type { MobileNativeChatComposerProps } from './composer/mobile-native-chat-composer-props'
 import type { MobileNativeChatPromptCard } from './input/prompts/MobileNativeChatPromptCard'
 import type { MobileNativeChatInputLockStatus } from './composer/field/MobileNativeChatInputLockStatus'
 import type { MobileNativeChatPendingItem } from './transcript/projection/mobile-native-chat-render-data'
@@ -74,6 +75,7 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     onComposerTextChange: (text: string) => void
     onAttachImage?: () => void
     onPasteImages?: (paste: MobilePastedImages) => void
+    fileActions?: MobileNativeChatComposerProps['fileActions']
     attachments?: PendingNativeChatImage[]
     onRemoveAttachment?: (id: string) => void
     isAttaching?: boolean

@@ -17,6 +17,8 @@ export type MobileNativeChatDraftInputs = {
   files: readonly PendingNativeChatFile[]
   skills: readonly AgentJournalSkillRef[]
   pending?: number
+  /** Files streaming to the host, by chip id; never persisted. */
+  uploads?: Readonly<Record<string, NonNullable<PendingNativeChatImage['upload']>>>
 }
 const empty: MobileNativeChatDraftInputs = { images: [], files: [], skills: [] }
 const drafts = new Map<string, MobileNativeChatDraftInputs>()

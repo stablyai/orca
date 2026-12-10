@@ -1199,13 +1199,10 @@
       "connectionChanged": "연결이 변경되었습니다. 첨부 파일을 다시 열어 보세요.",
       "hostChanged": "첨부 파일의 호스트가 변경되었습니다. 닫은 후 다시 여세요.",
       "readFailed": "첨부 파일을 읽을 수 없습니다. 다시 연결한 후 시도하세요. 파일이 삭제되었거나 변경되었을 수 있습니다.",
-      "copyFrame": "이 첨부 파일을 전체 복사하려면 예정된 휴대전화 업데이트가 필요합니다.",
       "copyFailed": "첨부 파일을 복사할 수 없습니다. 다시 시도하세요.",
       "pastedText": "붙여넣은 텍스트",
       "textAttachment": "텍스트 첨부 파일",
       "byteSize": "{{size}}바이트",
-      "saveUpdate": "저장 기능은 휴대전화 업데이트에서 제공될 예정입니다.",
-      "fullCopySaveUpdate": "이 첨부 파일의 전체 복사와 저장 기능은 휴대전화 업데이트에서 제공될 예정입니다.",
       "hostUpdateFeature": "텍스트 첨부 파일을 사용하려면 더 최신 버전이 필요합니다."
     },
     "agentMessage": {
@@ -3654,7 +3651,6 @@
       "plan": "먼저 계획 세우기",
       "goal": "목표 설정",
       "files": "파일",
-      "photos": "사진",
       "skills": "스킬",
       "workspaceFile": "워크스페이스 파일"
     },

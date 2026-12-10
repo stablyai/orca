@@ -5,11 +5,16 @@ import {
   createMobileChatAttachmentReader,
   TEXT_ATTACHMENT_HOST_UPDATE_ERROR
 } from './mobile-chat-attachment-read'
-import { useMemo, useState, useEffect, useCallback } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { useMemo, useState, useEffect, useCallback, useRef } from 'react'
+import { Platform, Pressable, Text, View } from 'react-native'
 import { ChevronLeft } from 'lucide-react-native'
+import * as Sharing from 'expo-sharing'
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
+import { hasBinaryFileExtension } from '../../../../src/shared/file-preview/binary-file-extensions'
+import type { AttachmentTextRead } from '../../../../src/shared/attachment-text/attachment-text-source'
+import { downloadMobileChatAttachment } from './mobile-chat-attachment-download'
+import { MobileAttachmentFileIcon } from './MobileAttachmentFileIcon'
 import { AttachmentTextScrollView } from './AttachmentTextScrollView'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-handoff'
@@ -22,6 +27,7 @@ import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { chatAttachmentPreviewStylesSheet } from '../preview/mobile-file-preview-styles'
 import type { MobileFilePreviewRouteParams } from '../preview/mobile-file-preview-route'
 import { useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { recomputeOn } from '../../hooks/recompute-on'
 
 const useAttachmentTextPreview = createAttachmentTextPreviewHook({
@@ -31,6 +37,142 @@ const useAttachmentTextPreview = createAttachmentTextPreviewHook({
 })
 
 export function MobileChatAttachmentPreview({ params }: { params: MobileFilePreviewRouteParams }) {
+  return hasBinaryFileExtension(params.absolutePath ?? '') ? (
+    <MobileBinaryAttachmentInfo params={params} />
+  ) : (
+    <MobileChatTextAttachmentPreview params={params} />
+  )
+}
+
+// The browser build has no file system to copy into, so saving is a native-app action.
+const CAN_SAVE_ATTACHMENTS = Platform.OS !== 'web'
+
+function useChatAttachmentShare(read: AttachmentTextRead, path: string) {
+  const t = useMobileTranslation()
+  const [progress, setProgress] = useState<number | null>(null)
+  const [error, setError] = useState('')
+  const active = useRef<AbortController | null>(null)
+  // Leaving the preview, or switching files, stops a download so it cannot open a share sheet afterwards.
+  useEffect(
+    () => () => {
+      active.current?.abort()
+      active.current = null
+      setProgress(null)
+    },
+    [read, path]
+  )
+  const share = async () => {
+    setError('')
+    setProgress(0)
+    const controller = new AbortController()
+    active.current = controller
+    try {
+      const uri = await downloadMobileChatAttachment(read, {
+        path,
+        onProgress: setProgress,
+        signal: controller.signal
+      })
+      if (!controller.signal.aborted) {
+        await Sharing.shareAsync(uri)
+      }
+    } catch (cause) {
+      if (active.current === controller) {
+        setError(
+          cause instanceof Error && cause.message
+            ? cause.message
+            : t('chat.textAttachmentPreview.shareFailed', 'Unable to open this file. Try again.')
+        )
+      }
+    } finally {
+      if (active.current === controller) {
+        active.current = null
+        setProgress(null)
+      }
+    }
+  }
+  return { share, progress, error }
+}
+
+// Videos, archives and documents have no text to show; they can be copied to the phone and handed to another app.
+function MobileBinaryAttachmentInfo({ params }: { params: MobileFilePreviewRouteParams }) {
+  const styles = useThemedStyles(chatAttachmentPreviewStylesSheet)
+  const colors = useMobileColors()
+  const t = useMobileTranslation()
+  const router = useWorkspaceRouteHandoff()
+  const { client, state } = useWorkspaceClient(params.hostId)
+  const connectedAt = client?.getLastConnectedAt()
+  const generation = client?.getGeneration?.()
+  const read = useMemo(
+    () =>
+      recomputeOn([connectedAt, generation, state], () => createMobileChatAttachmentReader(client)),
+    [client, connectedAt, generation, state]
+  )
+  const path = params.absolutePath ?? ''
+  const name = chatTextAttachmentName(path)
+  const { share, progress, error } = useChatAttachmentShare(read, path)
+  const saveDisabled = progress !== null || !client || !CAN_SAVE_ATTACHMENTS
+  return (
+    <SafeAreaView edges={['bottom']} style={styles.container}>
+      <SafeAreaView edges={['top']} style={styles.header}>
+        <NavBar
+          leading={
+            <NavBarButton
+              icon={ChevronLeft}
+              accessibilityLabel={t('common.back', 'Back')}
+              onPress={() => router.back()}
+            />
+          }
+          title={name}
+          subtitle={t('chat.textAttachmentPreview.fileAttachment', 'File attachment')}
+        />
+      </SafeAreaView>
+      <View style={styles.binaryBody}>
+        <MobileAttachmentFileIcon
+          name={name}
+          size={40}
+          color={colors.textSecondary}
+          strokeWidth={1.75}
+        />
+        <Text style={styles.meta}>
+          {t(
+            'chat.textAttachmentPreview.binaryInfoSave',
+            'This file is on the host and the agent can read it. It cannot be previewed here, but you can save it or open it in another app.'
+          )}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ disabled: saveDisabled }}
+          disabled={saveDisabled}
+          onPress={() => void share()}
+          style={[styles.backButton, saveDisabled && styles.saveButtonDisabled]}
+        >
+          <Text style={styles.meta}>
+            {progress === null
+              ? t('chat.textAttachmentPreview.saveOrShare', 'Save or share')
+              : t('chat.textAttachmentPreview.downloading', 'Downloading {{percent}}%', {
+                  percent: Math.min(100, Math.floor(progress * 100))
+                })}
+          </Text>
+        </Pressable>
+        {CAN_SAVE_ATTACHMENTS ? null : (
+          <Text style={styles.meta}>
+            {t(
+              'chat.textAttachmentPreview.saveNativeOnly',
+              'Saving files is not available in this view yet.'
+            )}
+          </Text>
+        )}
+        {error ? (
+          <Text accessibilityRole="alert" style={styles.errorText}>
+            {error}
+          </Text>
+        ) : null}
+      </View>
+    </SafeAreaView>
+  )
+}
+
+function MobileChatTextAttachmentPreview({ params }: { params: MobileFilePreviewRouteParams }) {
   const styles = useThemedStyles(chatAttachmentPreviewStylesSheet)
   const t = useMobileTranslation()
   const locale = intlLocaleFor(useMobileUiLocale())
@@ -47,6 +189,7 @@ export function MobileChatAttachmentPreview({ params }: { params: MobileFilePrev
   )
   const { source, revision, busy, error, setError, setBusy, demand, retry } =
     useAttachmentTextPreview(path, read)
+  const { share, progress, error: shareError } = useChatAttachmentShare(read, path)
   // Reserve envelope space, then validate actual JSON escaping before publishing to the phone clipboard.
   const smallCopy = source.size !== null && source.size + 4096 <= MOBILE_BRIDGE_MAX_FRAME_BYTES
   const copy = async () => {
@@ -61,7 +204,7 @@ export function MobileChatAttachmentPreview({ params }: { params: MobileFilePrev
         new TextEncoder().encode(JSON.stringify({ value: text })).length + 4096 >
         MOBILE_BRIDGE_MAX_FRAME_BYTES
       ) {
-        throw new Error('Full Copy for this attachment needs the upcoming phone update.')
+        throw new Error('This attachment is too large to copy. Use Save instead.')
       }
       source.assertCurrent()
       await clipboard.writeText(text)
@@ -117,17 +260,30 @@ export function MobileChatAttachmentPreview({ params }: { params: MobileFilePrev
       </SafeAreaView>
       <View style={styles.topBar}>
         {action(t('common.copy', 'Copy'), busy || !smallCopy, () => void copy())}
-        {action(t('common.save', 'Save'), true, () => {})}
+        {action(
+          progress === null
+            ? t('common.save', 'Save')
+            : t('chat.textAttachmentPreview.downloading', 'Downloading {{percent}}%', {
+                percent: Math.min(100, Math.floor(progress * 100))
+              }),
+          progress !== null || !CAN_SAVE_ATTACHMENTS,
+          () => void share()
+        )}
         {action(t('common.retry', 'Retry'), busy, retry)}
       </View>
-      <Text style={styles.meta}>
-        {smallCopy
-          ? t('chat.textAttachmentPreview.saveUpdate', 'Save will be available in a phone update.')
-          : t(
-              'chat.textAttachmentPreview.fullCopySaveUpdate',
-              'Full Copy and Save for this attachment will be available in a phone update.'
-            )}
-      </Text>
+      {smallCopy ? null : (
+        <Text style={styles.meta}>
+          {t(
+            'chat.textAttachmentPreview.fullCopyUseSave',
+            'This attachment is too large to copy in full. Use Save to get the whole file.'
+          )}
+        </Text>
+      )}
+      {shareError ? (
+        <Text accessibilityRole="alert" style={styles.errorText}>
+          {shareError}
+        </Text>
+      ) : null}
       {error === TEXT_ATTACHMENT_HOST_UPDATE_ERROR ? (
         // Announced as the error line was, so a screen reader hears why the attachment stayed empty.
         <View accessibilityRole="alert">
@@ -189,10 +345,10 @@ export function formatAttachmentPreviewError(message: string, t: Translate): str
         'chat.textAttachmentPreview.readFailed',
         'Unable to read this attachment. Reconnect and try again. The file may have been removed or changed.'
       )
-    case 'Full Copy for this attachment needs the upcoming phone update.':
+    case 'This attachment is too large to copy. Use Save instead.':
       return t(
-        'chat.textAttachmentPreview.copyFrame',
-        'Full Copy for this attachment needs the upcoming phone update.'
+        'chat.textAttachmentPreview.copyFrameUseSave',
+        'This attachment is too large to copy. Use Save instead.'
       )
     case 'Unable to copy attachment. Try again.':
       return t('chat.textAttachmentPreview.copyFailed', 'Unable to copy attachment. Try again.')
