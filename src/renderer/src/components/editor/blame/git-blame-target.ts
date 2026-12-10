@@ -26,6 +26,11 @@ export type GitBlameTarget = { git: RuntimeGitContext; relativePath: string }
  */
 export function resolveGitBlameTarget(state: AppState, file: OpenFile): GitBlameTarget | null {
   const scope = parseWorkspaceKey(file.worktreeId)
+  // A staged rename's HEAD blob lives at the old path; both paths share the workspace root.
+  const headRelativePath =
+    file.mode === 'diff' && file.diffSource === 'staged' && file.branchOldPath
+      ? file.branchOldPath
+      : file.relativePath
   try {
     if (scope?.type !== 'folder') {
       const worktreePath = file.filePath.slice(
@@ -35,7 +40,7 @@ export function resolveGitBlameTarget(state: AppState, file: OpenFile): GitBlame
       const { target, connectionId } = getEditorFileReadContext(state, file, worktreePath)
       return {
         git: { target, worktreeId: file.worktreeId, worktreePath, connectionId },
-        relativePath: file.relativePath
+        relativePath: headRelativePath
       }
     }
     const repo = getFolderFileConnectionOwnerFromState(
@@ -56,7 +61,9 @@ export function resolveGitBlameTarget(state: AppState, file: OpenFile): GitBlame
     }
     return {
       git: { target, worktreeId, worktreePath: repo.path, connectionId },
-      relativePath: file.filePath.slice(repo.path.length + 1)
+      relativePath: (
+        file.filePath.slice(0, file.filePath.length - file.relativePath.length) + headRelativePath
+      ).slice(repo.path.length + 1)
     }
   } catch {
     // The file's owner is unresolved or changed; blame stays hidden.
