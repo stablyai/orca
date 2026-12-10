@@ -26,12 +26,25 @@ describe('formatApiSpend', () => {
   })
 
   it('marks a lower bound only when part of today has no price', () => {
-    expect(formatApiSpend(spend(4.2, true), 'en-US')).toEqual({ kind: 'cost', amount: '~$4.20+' })
-    expect(formatApiSpend(spend(0.001, true), 'en-US')).toEqual({ kind: 'cost', amount: '<$0.01+' })
+    expect(formatApiSpend(spend(4.2, true), 'en-US').amount).toBe('~$4.20+')
+    expect(formatApiSpend(spend(0.001, true), 'en-US').amount).toBe('<$0.01+')
   })
 
-  it('falls back to tokens when nothing is priced, and to $0 when nothing ran', () => {
-    expect(formatApiSpend(spend(null), 'en-US')).toEqual({ kind: 'tokens', amount: '1.2M' })
-    expect(formatApiSpend(spend(null, false, 0), 'en-US')).toEqual({ kind: 'none', amount: '$0' })
+  it('falls back to tokens when nothing is priced, and to $0 or 0 tokens when nothing ran', () => {
+    expect(formatApiSpend(spend(null), 'en-US')).toEqual({
+      amount: '1.2M',
+      tokens: true,
+      idle: false
+    })
+    expect(formatApiSpend(spend(null, false, 0), 'en-US')).toEqual({
+      amount: '$0',
+      tokens: false,
+      idle: true
+    })
+    expect(formatApiSpend({ ...spend(null, false, 0), pricesKnown: false }, 'en-US')).toEqual({
+      amount: '0',
+      tokens: true,
+      idle: true
+    })
   })
 })

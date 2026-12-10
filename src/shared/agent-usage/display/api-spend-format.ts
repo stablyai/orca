@@ -1,13 +1,14 @@
 import type { ProviderApiSpend } from '../rate-limits/rate-limit-types'
 import { formatContextTokenCount } from '../../native-chat/native-chat-context-usage-summary'
 
-export type ApiSpendDisplay =
-  /** "~$4.20", "~$4.20+" when part of today has no price, "<$0.01". */
-  | { kind: 'cost'; amount: string }
-  /** "1.2M" when nothing used today has a price. */
-  | { kind: 'tokens'; amount: string }
-  /** "$0": no usage yet today. */
-  | { kind: 'none'; amount: string }
+export type ApiSpendDisplay = {
+  /** "~$4.20", "~$4.20+" when part of today has no price, "<$0.01", or tokens such as "1.2M". */
+  amount: string
+  /** The amount counts tokens because nothing used today has a price. */
+  tokens: boolean
+  /** No usage yet today. */
+  idle: boolean
+}
 
 function usd(amount: number, fractionDigits: number, locale: string | undefined): string {
   return new Intl.NumberFormat(locale, {
@@ -41,13 +42,18 @@ export function formatApiSpendUsd(costUsd: number, locale?: string): string {
 }
 
 export function formatApiSpend(spend: ProviderApiSpend, locale?: string): ApiSpendDisplay {
-  if (spend.tokens === 0 && !spend.costUsd) {
-    return { kind: 'none', amount: usd(0, 0, locale) }
+  const idle = spend.tokens === 0 && !spend.costUsd
+  if (idle && spend.pricesKnown) {
+    return { amount: usd(0, 0, locale), tokens: false, idle }
   }
-  if (spend.costUsd === null) {
-    return { kind: 'tokens', amount: formatContextTokenCount(spend.tokens) }
+  if (spend.costUsd === null || idle) {
+    return { amount: formatContextTokenCount(spend.tokens), tokens: true, idle }
   }
   const money = formatApiSpendUsd(spend.costUsd, locale)
   const plus = spend.partlyUnpriced ? '+' : ''
-  return { kind: 'cost', amount: money.startsWith('<') ? `${money}${plus}` : `~${money}${plus}` }
+  return {
+    amount: money.startsWith('<') ? `${money}${plus}` : `~${money}${plus}`,
+    tokens: false,
+    idle
+  }
 }

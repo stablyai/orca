@@ -36,11 +36,27 @@ export function formatUsageChipTitle(
   return `${subject} ${formatUsagePercentageLabel(headline.window.usedPercent, display, t)}`
 }
 
-/** The muted window label after an API-key chip's amount: "~$4.20 today", "1.2M tok today". */
-export function formatApiSpendUnit(display: ApiSpendDisplay, t: Translate): string {
-  return display.kind === 'tokens'
+/** The muted label after an API-key chip's amount; the narrow bar keeps only "tok" for tokens. */
+export function formatApiSpendUnit(display: ApiSpendDisplay, t: Translate, narrow = false): string {
+  if (narrow) {
+    return display.tokens
+      ? t('auto.components.status.bar.usageChipTitle.apiSpendTokens', 'tok')
+      : ''
+  }
+  return display.tokens
     ? t('auto.components.status.bar.usageChipTitle.apiSpendTokensToday', 'tok today')
     : t('auto.components.status.bar.usageChipTitle.apiSpendToday', 'today')
+}
+
+/** One-line spend for rows and labels: "~$4.20 today", "1.2M tok today". */
+export function formatApiSpendText(display: ApiSpendDisplay, t: Translate): string {
+  return display.tokens
+    ? t('auto.components.status.bar.usageChipTitle.apiSpendTokensText', '{{amount}} tok today', {
+        amount: display.amount
+      })
+    : t('auto.components.status.bar.usageChipTitle.apiSpendText', '{{amount}} today', {
+        amount: display.amount
+      })
 }
 
 /** Hover for an API-key chip: who bills it, today's estimate and tokens, and why it is an estimate. */
@@ -55,7 +71,7 @@ export function formatApiSpendChipTitle(
   const heading = t('auto.components.status.bar.usageChipTitle.apiKey', '{{provider}} · API key', {
     provider: providerName
   })
-  if (display.kind === 'none') {
+  if (display.idle) {
     return [
       heading,
       t('auto.components.status.bar.usageChipTitle.noUsageToday', 'Today: no usage yet')
@@ -64,10 +80,15 @@ export function formatApiSpendChipTitle(
   const tokens = t('auto.components.status.bar.usageChipTitle.tokens', '{{tokens}} tokens', {
     tokens: formatContextTokenCount(spend.tokens)
   })
-  if (display.kind === 'tokens') {
+  // Why "on this machine": the stores total every local login, not only this API key.
+  const today = (value: string): string =>
+    t('auto.components.status.bar.usageChipTitle.todayHere', 'Today on this machine: {{value}}', {
+      value
+    })
+  if (display.tokens) {
     return [
       heading,
-      t('auto.components.status.bar.usageChipTitle.today', 'Today: {{value}}', { value: tokens }),
+      today(tokens),
       spend.pricesKnown
         ? t(
             'auto.components.status.bar.usageChipTitle.noListPrice',
@@ -76,17 +97,13 @@ export function formatApiSpendChipTitle(
         : t(
             'auto.components.status.bar.usageChipTitle.logsHaveNoPrices',
             'Cost unknown: {{provider}} logs have no prices',
-            {
-              provider: providerName
-            }
+            { provider: providerName }
           )
     ].join('\n')
   }
   return [
     heading,
-    t('auto.components.status.bar.usageChipTitle.today', 'Today: {{value}}', {
-      value: `${display.amount} · ${tokens}`
-    }),
+    today(`${display.amount} · ${tokens}`),
     spend.partlyUnpriced
       ? t(
           'auto.components.status.bar.usageChipTitle.partlyPriced',

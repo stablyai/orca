@@ -9,7 +9,7 @@ import { getProviderUsageStatusLabel } from '../../../../../shared/agent-usage/s
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { formatApiSpend } from '../../../../../shared/agent-usage/display/api-spend-format'
 import { formatContextTokenCount } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
-import { formatApiSpendUnit } from './usage-chip-title'
+import { formatApiSpendText } from './usage-chip-title'
 
 export type UsageRosterRowState = {
   kind: 'usage' | 'loading' | 'sign-in' | 'unavailable' | 'error' | 'empty'
@@ -50,10 +50,7 @@ function getApiSpendRowState(
 ): UsageRosterRowState {
   const display = formatApiSpend(spend, getIntlLocale())
   if (mode !== 'verbose') {
-    return {
-      kind: 'unavailable',
-      statusLabel: `${display.amount} ${formatApiSpendUnit(display, t)}`
-    }
+    return { kind: 'unavailable', statusLabel: formatApiSpendText(display, t) }
   }
   const tokens = t('auto.components.status.bar.UsageRosterPanel.apiSpendTokens', '{{tokens}} tok', {
     tokens: formatContextTokenCount(spend.tokens)
@@ -62,10 +59,7 @@ function getApiSpendRowState(
     kind: 'unavailable',
     statusLabel: t('auto.components.status.bar.UsageRosterPanel.apiKeyEstimate', 'API key · est.'),
     detail: t('auto.components.status.bar.UsageRosterPanel.apiSpendToday', 'today {{value}}', {
-      value:
-        display.kind === 'tokens'
-          ? tokens
-          : `${display.amount}${spend.tokens ? ` · ${tokens}` : ''}`
+      value: display.tokens ? tokens : `${display.amount}${spend.tokens ? ` · ${tokens}` : ''}`
     })
   }
 }

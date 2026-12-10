@@ -7222,7 +7222,10 @@
             "resetsIn": "Resets in {{duration}}",
             "resetsNow": "Resets now",
             "refreshProvider": "Refresh {{provider}} usage",
-            "refreshing": "Refreshing…"
+            "refreshing": "Refreshing…",
+            "apiSpendTokens": "{{tokens}} tok",
+            "apiKeyEstimate": "API key · est.",
+            "apiSpendToday": "today {{value}}"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Updating {{value0}}/{{value1}}",
@@ -7404,6 +7407,21 @@
             "granted": "Granted {{amount}}",
             "splitShort": "({{toppedUp}} topped up · {{granted}} granted)",
             "insufficientShort": "Insufficient balance"
+          },
+          "usageChipTitle": {
+            "apiSpendTokens": "tok",
+            "apiSpendTokensToday": "tok today",
+            "apiSpendToday": "today",
+            "apiSpendTokensText": "{{amount}} tok today",
+            "apiSpendText": "{{amount}} today",
+            "apiKey": "{{provider}} · API key",
+            "noUsageToday": "Today: no usage yet",
+            "tokens": "{{tokens}} tokens",
+            "todayHere": "Today on this machine: {{value}}",
+            "noListPrice": "Cost unknown: no list price for this model",
+            "logsHaveNoPrices": "Cost unknown: {{provider}} logs have no prices",
+            "partlyPriced": "Estimated at API list prices. Some models have no price, so the real cost is higher.",
+            "listPrices": "Estimated at API list prices"
           }
         }
       },
@@ -7458,7 +7476,8 @@
           "rangeLast7Days": "Last 7 days",
           "rangeLast30Days": "Last 30 days",
           "rangeLast90Days": "Last 90 days",
-          "rangeAllTime": "All time"
+          "rangeAllTime": "All time",
+          "rangeToday": "Today"
         },
         "CodexUsageDailyChart": {
           "1e6f62d7e3": "Reasoning",
@@ -7508,7 +7527,8 @@
           "rangeLast30Days": "Last 30 days",
           "rangeLast90Days": "Last 90 days",
           "rangeAllTime": "All time",
-          "costExcludesUnpricedModels": "• excludes unpriced models"
+          "costExcludesUnpricedModels": "• excludes unpriced models",
+          "rangeToday": "Today"
         },
         "OpenCodeUsagePane": {
           "349f7c3f5c": "Total",
@@ -7704,7 +7724,8 @@
           "refreshAriaLabel": "Refresh Muse usage",
           "emptyMessage": "No local Muse usage found yet for this scope.",
           "noCostNote": "Muse session logs record tokens but not cost, so no cost estimate is shown.",
-          "recentSessionsDescription": "Most recent local Muse sessions in this scope."
+          "recentSessionsDescription": "Most recent local Muse sessions in this scope.",
+          "rangeToday": "Today"
         },
         "usageFormatters": {
           "notScannedYet": "Not scanned yet",

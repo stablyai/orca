@@ -21,7 +21,7 @@ export function ApiSpendChip({
   p: ProviderRateLimits
   spend: ProviderApiSpend
   className: string
-  /** Narrow bar: the amount alone. */
+  /** Narrow bar: the amount, plus "tok" when it counts tokens. */
   compact: boolean
   compactBar: boolean
   hostLabel?: string
@@ -33,16 +33,18 @@ export function ApiSpendChip({
   const title = measuring
     ? undefined
     : [formatApiSpendChipTitle(p, spend, t, locale), hostLabel].filter(Boolean).join('\n')
-  const amountClass =
-    display.kind === 'none' ? 'text-muted-foreground' : compactBar ? 'text-foreground' : undefined
+  const unit = formatApiSpendUnit(display, t, compact)
+  const amountClass = display.idle
+    ? 'text-muted-foreground'
+    : compactBar
+      ? 'text-foreground'
+      : undefined
   return (
     <span className={className} title={title}>
       <ProviderIcon provider={p.provider} size={12} />
       <span className="tabular-nums">
         <span className={amountClass}>{display.amount}</span>
-        {compact ? null : (
-          <span className="text-muted-foreground">{` ${formatApiSpendUnit(display, t)}`}</span>
-        )}
+        {unit ? <span className="text-muted-foreground">{` ${unit}`}</span> : null}
       </span>
     </span>
   )
