@@ -160,7 +160,6 @@ export function UsageDetailsAccountTable({
   const accountColorOrder = buildAccountColorOrder(section.accounts)
   const stackedWindows = visiblePools.length > 2
   const colCount = Math.max(1, visiblePools.length)
-  const accounts = section.accounts.length > 1 ? section.accounts : []
 
   return (
     <div
@@ -183,7 +182,7 @@ export function UsageDetailsAccountTable({
           ))}
         </div>
       ) : null}
-      {accounts.map((account, accountIdx) => {
+      {section.accounts.map((account, accountIdx) => {
         const rowKey = `${section.provider}:${account.id}`
         const dotClass =
           USAGE_ACCOUNT_CHART_DOT[usageAccountColorIndex(account.id, accountColorOrder, accountIdx)]
@@ -208,7 +207,7 @@ export function UsageDetailsAccountTable({
             />
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="flex min-w-0 items-center gap-1">
-                <span className="truncate">{account.label}</span>
+                <span className="truncate">{account.label || section.name}</span>
                 {account.active ? (
                   <Check aria-hidden className="size-3 shrink-0 text-muted-foreground" />
                 ) : null}

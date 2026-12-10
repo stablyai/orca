@@ -132,7 +132,7 @@ export function UsageDetailsDialog({
   }
   const waitingForRoster = owner !== null && needsAntigravityRoster && !roster
 
-  // Why: the saved roster determines half vs. full width before quota readings arrive.
+  // Why: the saved roster sizes the account list before quota readings arrive.
   useEffect(() => {
     if (!open || !owner || !waitingForRoster) {
       return
