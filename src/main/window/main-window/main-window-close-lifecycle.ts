@@ -111,6 +111,7 @@ export function installMainWindowCloseLifecycle(args: {
 
   const hideToTrayIfEnabled = (): boolean => {
     if (!['win32', 'linux'].includes(process.platform) || !canMinimizeOnClose()) {
+      cancelPendingTrayClose(mainWindow)
       return false
     }
     if (process.platform === 'linux') {

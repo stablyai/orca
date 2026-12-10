@@ -91,6 +91,7 @@ function activateWindow(
   background: boolean
 ): void {
   if (background) {
+    cancelPendingTrayClose(window)
     // A minimized window stays minimized: restoring it would pull the user's attention.
     if (
       !window.isDestroyed() &&
