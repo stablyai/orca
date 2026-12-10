@@ -98,15 +98,20 @@ describe('telegram direct send, mid-turn reply & plaintext migration', () => {
       botName: 'Scout',
       botId: bot.id,
       ownerUserId: '5001',
-      updatedAt: new Date().toISOString()
+      updatedAt: '2026-01-01T00:00:00.000Z'
     })
     const replies = new TelegramMidTurnReplies()
     const externalId = 'telegram:777010:5001:dm'
 
-    const first = await replies.deliver(host, externalId, 'reply-1', 'Progress update **1**')
-    const duplicate = await replies.deliver(host, externalId, 'reply-1', 'Progress update **1**')
+    const [first, duplicate] = await Promise.all([
+      replies.deliver(host, externalId, 'reply-1', 'Progress update **1**'),
+      replies.deliver(host, externalId, 'reply-1', 'Progress update **1**')
+    ])
     expect(first?.status).toBe('posted')
     expect(duplicate).toEqual(first)
+    expect(await replies.deliver(host, externalId, 'reply-1', 'Progress update **1**')).toEqual(
+      first
+    )
     const sent = fake.recordedCalls.filter((c) => c.token === TOKEN && c.method === 'sendMessage')
     expect(sent).toHaveLength(1)
     expect(String(sent[0]?.body.text ?? '')).toContain('<b>1</b>')

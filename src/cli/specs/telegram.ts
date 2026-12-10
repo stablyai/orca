@@ -57,24 +57,7 @@ export const TELEGRAM_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'bot', 'telegram-bot'],
     examples: ['orca telegram allowlist list --bot Scout']
   },
-  {
-    path: ['telegram', 'allowlist', 'add'],
-    summary: 'Add a numeric Telegram user ID to a bot allowlist',
-    usage:
-      'orca telegram allowlist add --bot <name|id> --user <userId> [--name <label>] [--telegram-bot <id>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'user', 'name', 'telegram-bot'],
-    notes: [OWNER_ONLY],
-    examples: ['orca telegram allowlist add --bot Scout --user 987654321 --name "Alex"']
-  },
-  {
-    path: ['telegram', 'allowlist', 'remove'],
-    summary: 'Remove a numeric Telegram user ID from a bot allowlist',
-    usage:
-      'orca telegram allowlist remove --bot <name|id> --user <userId> [--telegram-bot <id>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'user', 'telegram-bot'],
-    notes: [OWNER_ONLY],
-    examples: ['orca telegram allowlist remove --bot Scout --user 987654321']
-  },
+
   {
     path: ['telegram', 'send'],
     summary: 'Send a direct message to an allowlisted Telegram user as a connected bot',
@@ -83,7 +66,7 @@ export const TELEGRAM_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'to', 'text', 'text-file', 'bot', 'telegram-bot'],
     notes: [
       'Enforces strict allowlist checks: only the bot owner or an allowlisted Telegram user ID can receive messages.',
-      "From a bot's chat, --bot defaults to that bot."
+      "Run from the bot's chat on its host. --bot, if provided, must name that bot."
     ],
     examples: ["orca telegram send --to 123456789 --text 'Build succeeded.'"]
   }

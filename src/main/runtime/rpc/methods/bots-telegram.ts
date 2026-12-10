@@ -1,5 +1,6 @@
 // Host RPC methods for Telegram one-tap Managed Bots setup, privacy check, people lookup & disconnect.
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
 import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
 import {
   BotTelegramConnect,
@@ -10,7 +11,7 @@ import {
   BotTelegramSend,
   BotTelegramStartPairing
 } from '../../../../shared/rpc-contract/bots-connector-setup-params'
-import { botOfSession } from '../../../bots/bot-session-tabs'
+
 import { buildTelegramDiagnosticsBundle } from '../../../telegram/telegram-diagnostics'
 import { sendTelegramDirectMessage } from '../../../telegram/telegram-direct-send'
 import type { TelegramHostService } from '../../../telegram/telegram-host-service'
@@ -26,6 +27,7 @@ import {
   startTelegramPairing
 } from '../../../telegram/telegram-setup-service'
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
+import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import type { RpcContext } from '../core'
 import { defineMethod } from '../core'
 import { ownerOnly } from './bots-caller-gates'
@@ -101,10 +103,10 @@ export const BOT_TELEGRAM_METHODS = [
     params: BotTelegramSend,
     handler: (params, ctx) =>
       withHost(ctx, async (host) => {
-        const sessionBot =
-          params.callerSessionId && ctx.pairedDeviceId === undefined
-            ? botOfSession(ctx.runtime.bots, params.callerSessionId)
-            : null
+        const caller = sessionCallerOf(ctx.orchestrationCaller)
+        const sessionBot = caller
+          ? botOfHomeWorkspace(ctx.runtime.bots.list(), caller.workspaceId)
+          : null
         let bot = sessionBot
         if (!bot || (params.botId && params.botId !== bot.id)) {
           ownerOnly(ctx, 'Only your owner can send Telegram messages for another bot.')

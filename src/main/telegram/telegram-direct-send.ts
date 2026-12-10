@@ -128,6 +128,7 @@ export async function sendTelegramDirectMessage(params: {
 /** Bounded deduplicated mid-turn reply helper for `connector.reply` on Telegram conversations. */
 export class TelegramMidTurnReplies {
   private readonly sent = new Map<string, string>()
+  private readonly pending = new Map<string, Promise<string>>()
 
   async deliver(
     host: TelegramHostService,
@@ -140,6 +141,10 @@ export class TelegramMidTurnReplies {
     if (existing) {
       return { status: 'posted', messageId: existing }
     }
+    const pending = this.pending.get(dedupeKey)
+    if (pending) {
+      return { status: 'posted', messageId: await pending }
+    }
     const target = parseTelegramConversationExternalId(externalId)
     const client = target ? host.getClient(target.telegramBotId) : null
     if (!target || !client) {
@@ -147,17 +152,24 @@ export class TelegramMidTurnReplies {
     }
     const cred = host.getCredential(target.telegramBotId)
     const botName = cred?.botName ?? 'Orca'
-    const messages = await deliverTelegramAnswer({
+    const delivery = deliverTelegramAnswer({
       client,
       stateStore: host.stateStore,
       externalId,
       target,
       markdown,
       botName
+    }).then((messages) => {
+      const messageId = String(messages[0]?.message_id ?? replyId)
+      this.remember(dedupeKey, messageId)
+      return messageId
     })
-    const messageId = String(messages[0]?.message_id ?? replyId)
-    this.remember(dedupeKey, messageId)
-    return { status: 'posted', messageId }
+    this.pending.set(dedupeKey, delivery)
+    try {
+      return { status: 'posted', messageId: await delivery }
+    } finally {
+      this.pending.delete(dedupeKey)
+    }
   }
 
   private remember(key: string, messageId: string): void {

@@ -5,6 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as z from 'zod'
 import { BotSchema, type Bot } from '../../../../shared/bot-types'
 import {
+  createOrcaSessionId,
+  formatOrcaSessionAddress
+} from '../../../../shared/agent-session/identity/orca-session-address'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import {
   BOT_TELEGRAM_OFF,
   type ConnectorTelegramPairingPollResult,
   type ConnectorTelegramPairingStartResult
@@ -118,8 +123,10 @@ describe('bots.telegram.* RPCs', () => {
     await rm(dir, { recursive: true, force: true })
   })
 
-  function makeCtx(activeHost: TelegramHostService | null): RpcContext {
-    const cloud = makeFakeCloud(fake.baseUrl)
+  function makeCtx(
+    activeHost: TelegramHostService | null,
+    cloud: ReturnType<typeof makeFakeCloud> | null = makeFakeCloud(fake.baseUrl)
+  ): RpcContext {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal runtime stub for RPC unit tests
     return {
       runtime: {
@@ -347,14 +354,7 @@ describe('bots.telegram.* RPCs', () => {
   })
 
   it('connects directly with a BotFather token without Orca Cloud and enforces allowlist on bots.telegram.send', async () => {
-    const baseCtx = makeCtx(host)
-    const cloudFreeCtx: RpcContext = {
-      ...baseCtx,
-      runtime: {
-        ...baseCtx.runtime,
-        getConnectorCloud: () => null
-      }
-    }
+    const cloudFreeCtx = makeCtx(host, null)
 
     fake.setWebhookUrl(TOKEN, 'https://stale.example.test/hook')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow heterogeneous RPC union in test
@@ -399,10 +399,23 @@ describe('bots.telegram.* RPCs', () => {
     )
     expect(sentOwner).toMatchObject({ ok: true, value: { chatId: 5001, telegramBotId: '777001' } })
 
+    const sessionId = createOrcaSessionId(() => '45cb03d6-4eef-478f-82c1-5d06d2450568')
+    const agentCtx: RpcContext = {
+      ...cloudFreeCtx,
+      caller: { kind: 'local-cli' },
+      orchestrationCaller: {
+        address: formatOrcaSessionAddress(sessionId),
+        sessionId,
+        orcaSessionId: sessionId,
+        terminalHandle: null,
+        paneKey: null,
+        workspaceId: folderWorkspaceKey(bot.folderWorkspaceId)
+      }
+    }
     const sentMember = await method('bots.telegram.send').handler(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
-      { botId: bot.id, userId: '6002', text: 'Hello member' } as never,
-      cloudFreeCtx
+      { userId: '6002', text: 'Hello member' } as never,
+      agentCtx
     )
     expect(sentMember).toMatchObject({ ok: true, value: { chatId: 6002, telegramBotId: '777001' } })
 

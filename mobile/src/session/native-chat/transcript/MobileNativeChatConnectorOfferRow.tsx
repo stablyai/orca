@@ -95,7 +95,7 @@ const LIST: ConnectorPage = { kind: 'list' }
 
 /** Where the desktop card's Connect (or add access) goes on the phone: the source's setup page, or for a
  *  GitHub already linked, Add a connector, whose GitHub row adds another organization. */
-function connectPage(source: ConnectorOfferSource, bot: PhoneBot | null): ConnectorPage {
+function connectPage(source: ConnectorOfferSource, bot: PhoneBot | null): ConnectorPage | null {
   switch (source) {
     case 'slack':
       return { kind: 'slack-setup', teamId: undefined, from: LIST }
@@ -106,7 +106,7 @@ function connectPage(source: ConnectorOfferSource, bot: PhoneBot | null): Connec
     case 'google':
       return { kind: 'google-connect', from: LIST }
     case 'telegram':
-      return { kind: 'add' }
+      return null
   }
 }
 
@@ -147,7 +147,8 @@ export function MobileNativeChatConnectorOfferRow({
   const ghOut =
     offer.source === 'github' && github.view.status === 'ready' && ghSignedOut(github.view.value)
   const panel = useBotPanelOpener(offer.botId)
-  const openSetup = panel ? () => panel.open({ settings: connectPage(offer.source, bot) }) : null
+  const setupPage = connectPage(offer.source, bot)
+  const openSetup = panel && setupPage ? () => panel.open({ settings: setupPage }) : null
   // As the desktop: an offer naming another workspace of a source the bot has adds that workspace.
   const addsWorkspace =
     offer.workspace !== undefined &&

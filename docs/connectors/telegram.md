@@ -19,9 +19,10 @@ You can also connect an existing `@BotFather` bot directly on this host (Desktop
   ```sh
   printf %s "$TELEGRAM_BOT_TOKEN" | orca telegram connect --bot <name> --token-stdin --owner <your-numeric-user-id>
   orca telegram status
-  orca telegram allowlist add --bot <name> --user <teammate-user-id> --name "Alex"
-  orca telegram send --bot <name> --to <your-numeric-user-id> --text 'Hello from Orca'
+  orca telegram allowlist list --bot <name>
   ```
+  Pass `--allow <id>[,...]` to `connect` to seed the allowlist. Edit it later under **Who can ask** in Orca.
+- **From the bot's chat on its host**: Run `orca telegram send --to <user-id> --text 'Hello from Orca'`. The recipient must be the configured owner or on the allowlist and must have started a chat with the Telegram bot.
 
 ## Using Your Bot in Telegram
 

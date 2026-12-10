@@ -200,17 +200,17 @@ export function BotTelegramSetupDialog({
       return
     }
     const { pairingId } = step
+    const pendingToken = pendingTokenRef.current
     void runWithBusy(setBusy, async () => {
       const res = pairingId
         ? await calls.clearWebhookAndConnect({ pairingId })
-        : pendingTokenRef.current
-          ? await calls.connect({
-              botId: bot.id,
-              ...pendingTokenRef.current,
-              clearExistingWebhook: true
-            })
-          : { ok: false as const, error: 'pairing_expired' }
-      if (!res.ok) {
+        : pendingToken
+          ? await calls.connect({ botId: bot.id, ...pendingToken, clearExistingWebhook: true })
+          : null
+      if (!res) {
+        const error = 'pairing_expired'
+        dispatch({ type: 'error', error })
+      } else if (!res.ok) {
         dispatch({ type: 'error', error: res.error })
       } else if (res.value.status === 'connected') {
         pairingIdRef.current = null

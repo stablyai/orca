@@ -10,6 +10,7 @@ export const CONNECTOR_ACTIONS_PATH = '/v1/connector/actions'
  *  and the host verifies it, so a chat can only speak for its own turn. A reaction too: the host
  *  tells the cloud it is the owner's only for a chat it verified. */
 export const CONNECTOR_POST_METHOD_NAMES = [
+  'bots.telegram.send',
   'connector.act',
   'connector.reply',
   'connector.react',

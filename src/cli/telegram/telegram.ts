@@ -14,7 +14,6 @@ import {
   type ConnectorTelegramSendResult,
   type ConnectorTelegramState
 } from '../../shared/connector-bot-telegram-contract'
-import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
 import { decodeInputText, readStdin } from '../arguments/flag-or-stdin-payload'
 import {
@@ -242,54 +241,17 @@ export const TELEGRAM_HANDLERS: Record<string, CommandHandler> = {
     )
   },
 
-  'telegram allowlist add': async ({ flags, client, json }) => {
-    const bot = await findBot(client, getRequiredStringFlag(flags, 'bot'))
-    const link = pickTelegramLink(bot, getOptionalStringFlag(flags, 'telegram-bot'))
-    const userId = assertNumericId(getRequiredStringFlag(flags, 'user'), '--user')
-    const name = getOptionalStringFlag(flags, 'name') ?? userId
-    const res = await callBots<{ bot: Bot }>(client, 'bots.update', {
-      botId: bot.id,
-      updates: {
-        addMembers: [{ id: userId, name, source: 'telegram', workspaceId: link.telegramBotId }]
-      }
-    })
-    printResult(
-      { ...res, result: { botId: bot.id, telegramBotId: link.telegramBotId, userId, name } },
-      json,
-      () => `Added Telegram user ${userId} (${name}) to ${bot.name}'s allowlist.`
-    )
-  },
-
-  'telegram allowlist remove': async ({ flags, client, json }) => {
-    const bot = await findBot(client, getRequiredStringFlag(flags, 'bot'))
-    const link = pickTelegramLink(bot, getOptionalStringFlag(flags, 'telegram-bot'))
-    const userId = assertNumericId(getRequiredStringFlag(flags, 'user'), '--user')
-    const res = await callBots<{ bot: Bot }>(client, 'bots.update', {
-      botId: bot.id,
-      updates: {
-        removeMember: { id: userId, source: 'telegram', workspaceId: link.telegramBotId }
-      }
-    })
-    printResult(
-      { ...res, result: { botId: bot.id, telegramBotId: link.telegramBotId, userId } },
-      json,
-      () => `Removed Telegram user ${userId} from ${bot.name}'s allowlist.`
-    )
-  },
-
   'telegram send': async ({ flags, client, json, cwd }) => {
     const userId = assertNumericId(getRequiredStringFlag(flags, 'to'), '--to')
     const text = await readMessageText(flags, cwd, true)
     const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
-    const callerSessionId = readInjectedAgentSessionId()
     const telegramBotId = getOptionalStringFlag(flags, 'telegram-bot')
     const res = await callBots<TelegramRpcResult<ConnectorTelegramSendResult>>(
       client,
       'bots.telegram.send',
       {
         ...(botId ? { botId } : {}),
-        ...(callerSessionId ? { callerSessionId } : {}),
         ...(telegramBotId ? { telegramBotId } : {}),
         userId,
         text
