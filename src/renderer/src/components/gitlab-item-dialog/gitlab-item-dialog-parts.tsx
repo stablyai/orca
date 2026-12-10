@@ -3,6 +3,7 @@ import { AlertTriangle, ExternalLink, LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
+import { gitLabMarkdownExtension } from './gitlab-markdown-emoji'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -185,6 +186,7 @@ export function CommentCard({
       <CommentMarkdown
         content={comment.body}
         variant="document"
+        extension={gitLabMarkdownExtension}
         className="min-w-0 max-w-full overflow-hidden break-words text-[13px] leading-relaxed [&_a]:break-all [&_code]:break-words [&_pre]:max-w-full"
       />
     </div>

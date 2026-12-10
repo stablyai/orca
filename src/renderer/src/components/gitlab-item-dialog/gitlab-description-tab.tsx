@@ -1,5 +1,6 @@
 import { Check, LoaderCircle, Pencil, X } from 'lucide-react'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
+import { gitLabMarkdownExtension } from './gitlab-markdown-emoji'
 import { Button } from '@/components/ui/button'
 import { TabsContent } from '@/components/ui/tabs'
 import { translate } from '@/i18n/i18n'
@@ -319,6 +320,7 @@ export function GitLabDescriptionTab({ item, state, detailsEditing, reviewAction
           <CommentMarkdown
             content={details.body}
             variant="document"
+            extension={gitLabMarkdownExtension}
             className="min-w-0 max-w-full overflow-hidden break-words text-[13px] leading-relaxed [&_a]:break-all [&_code]:break-words [&_pre]:max-w-full"
           />
         </div>

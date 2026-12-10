@@ -32,6 +32,10 @@ function exactShortcodeIndex(): ReadonlyMap<string, StandardEmojiShortcodeEntry>
   return exactShortcode
 }
 
+export function emojiForShortcode(shortcode: string): string | undefined {
+  return exactShortcodeIndex().get(shortcode)?.emoji
+}
+
 // Lower tiers rank first, so `korea` surfaces `south_korea` above `dishwasher`-style incidental hits.
 const MATCH_TIER = { exact: 0, prefix: 1, wordStart: 2, substring: 3 } as const
 
