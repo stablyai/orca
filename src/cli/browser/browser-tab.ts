@@ -110,6 +110,10 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
   },
   'tab close': async ({ flags, client, cwd, json }) => {
     const index = getOptionalNonNegativeIntegerFlag(flags, 'index')
+    // An empty value, like an unset shell variable, must fail: the host would close the active tab.
+    if (flags.has('index') && index === undefined) {
+      throw new RuntimeClientError('invalid_argument', 'Missing value for --index.')
+    }
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call<{ closed: boolean }>('browser.tabClose', {
       index,
