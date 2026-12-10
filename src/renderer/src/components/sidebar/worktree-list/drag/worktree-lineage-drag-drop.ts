@@ -134,9 +134,10 @@ export function isReorderInsideFolderBounds(
 type PickedCopy = Pick<Worktree, 'id' | 'hostId'>
 
 /**
- * The rows a reorder unnests. Legacy ids (worktree parents) stay bare, as before. A row nested
- * under a folder workspace is named by its own host and kept when it stayed inside its folder; an
- * id it shares with another picked copy in the source group names that copy by host instead.
+ * The rows a reorder unnests. Legacy ids (worktree parents) stay bare, as before, and are kept
+ * when the drop stayed inside their parent workspace. A row nested under a folder workspace is
+ * named by its own host and kept when it stayed inside its folder; an id it shares with another
+ * picked copy in the source group names that copy by host instead.
  */
 export function getReorderUnnestRows(args: {
   legacyIds: readonly string[]
@@ -144,7 +145,10 @@ export function getReorderUnnestRows(args: {
   sourceGroupIdentities: readonly string[]
   /** The row's folder workspace parent identity, if its parent is a folder. */
   folderParentOf: (identity: string) => string | undefined
-  keepsFolderParent: (folderIdentity: string) => boolean
+  /** The legacy id's parent workspace identity, if it has one. */
+  worktreeParentOf?: (id: string) => string | undefined
+  /** Whether the drop stayed inside this parent (a folder or a workspace). */
+  keepsFolderParent: (parentIdentity: string) => boolean
 }): (string | PickedCopy)[] {
   const inGroup = (copy: PickedCopy): boolean =>
     args.sourceGroupIdentities.includes(getWorktreeHostIdentity(copy))
@@ -154,12 +158,18 @@ export function getReorderUnnestRows(args: {
   })
   const folderCopies = new Set(folderChildren.map(({ copy }) => copy))
   const folderChildIds = new Set(folderChildren.map(({ copy }) => copy.id))
+  const staysInWorktreeParent = (id: string): boolean => {
+    const parent = args.worktreeParentOf?.(id)
+    return parent !== undefined && args.keepsFolderParent(parent)
+  }
   const legacy = args.legacyIds.flatMap((id): (string | PickedCopy)[] =>
     folderChildIds.has(id)
       ? args.pickedCopies.filter(
           (copy) => copy.id === id && !folderCopies.has(copy) && inGroup(copy)
         )
-      : [id]
+      : staysInWorktreeParent(id)
+        ? []
+        : [id]
   )
   return [
     ...legacy,

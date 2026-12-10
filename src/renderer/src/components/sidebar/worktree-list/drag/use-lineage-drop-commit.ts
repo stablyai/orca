@@ -71,6 +71,14 @@ export function useWorktreeLineageDropCommit(args: {
     },
     [parentIdentities]
   )
+  const worktreeParentOf = useCallback(
+    (id: string) => {
+      const parentId = worktreeLineageById[id]?.parentWorktreeId
+      const parent = parentId === undefined ? undefined : worktreeMap.get(parentId)
+      return parent ? getWorktreeHostIdentity(parent) : undefined
+    },
+    [worktreeLineageById, worktreeMap]
+  )
   const { captureFolderRetention: captureGeometry } = args
   const captureFolderRetention = useCallback(
     (
@@ -82,7 +90,8 @@ export function useWorktreeLineageDropCommit(args: {
       let members: readonly string[] | undefined
       for (const copy of pickedCopies) {
         const identity = getWorktreeHostIdentity(copy)
-        const parent = folderParentOf(identity)
+        // Why: rows move after the reorder, so read both parent kinds' bounds before it.
+        const parent = folderParentOf(identity) ?? worktreeParentOf(copy.id)
         if (parent) {
           if (members === undefined) {
             members =
@@ -96,7 +105,7 @@ export function useWorktreeLineageDropCommit(args: {
       }
       return captureGeometry(point, folders)
     },
-    [captureGeometry, folderParentOf, getWorktreeDragGroups]
+    [captureGeometry, folderParentOf, getWorktreeDragGroups, worktreeParentOf]
   )
   const { assignWorktreeParent, assignCrossStoreWorktreeParent, updateWorktreeLineage } =
     getAppStoreState()
@@ -233,17 +242,19 @@ export function useWorktreeLineageDropCommit(args: {
         pickedCopies: unnestArgs.pickedCopies ?? [],
         sourceGroupIdentities: sourceGroup.worktreeIds,
         folderParentOf,
-        keepsFolderParent: (folder) => keepsFolderParent(folder, unnestArgs.dropPoint)
+        worktreeParentOf,
+        keepsFolderParent: (parent) => keepsFolderParent(parent, unnestArgs.dropPoint)
       })
       if (rows.length === 0) {
         return
       }
-      // Why: dropping a nested card on a reorder line is the un-nest escape hatch; clear only the dragged children.
+      // Why: dropping a nested card on a reorder line outside its parent is the un-nest escape hatch; clear only the dragged children.
       void unnestWorktrees(rows, updateWorktreeLineage)
     },
     [
       keepsFolderParent,
       folderParentOf,
+      worktreeParentOf,
       updateWorktreeLineage,
       getWorktreeDragGroups,
       worktreeLineageById,

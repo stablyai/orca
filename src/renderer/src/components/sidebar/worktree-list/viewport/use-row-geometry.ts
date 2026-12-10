@@ -197,7 +197,8 @@ export function useWorktreeRowGeometry(args: {
       }
       const measurements = virtualization.virtualizer.measurementsCache
       return (projection.occurrencesByIdentity.get(identity) ?? []).some((index) => {
-        if (rows[index]?.type !== 'folder-workspace') {
+        const type = rows[index]?.type
+        if (type !== 'folder-workspace' && type !== 'item') {
           return false
         }
         const frame = projection.frames[index]
