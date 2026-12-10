@@ -50,7 +50,7 @@ describe("a chat on Claude's own settings", () => {
     expect(
       build({
         ownStartsInAuto: true,
-        autoUnsettled: { kind: 'time', retryAt: Date.now() + 60_000 }
+        autoUnsettled: { kind: 'time', retryAt: Number.MAX_SAFE_INTEGER }
       })
     ).toBe('default')
     expect(build({ ownStartsInAuto: true, autoUnsettled: { kind: 'time', retryAt: 0 } })).toBe(
