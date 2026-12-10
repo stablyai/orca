@@ -2,7 +2,6 @@ import {
   isUnresolvedOwnerHostId,
   parseExecutionHostId
 } from '../../shared/execution-host/execution-host'
-import { listEnvironments } from '../../shared/remote-runtime/host-store/runtime-environment-store'
 import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { CrossStoreParentRef } from '../../shared/worktree/lineage-types'
 import { LOCAL_ENVIRONMENT } from '../hosts/local-environment-selector'
@@ -63,6 +62,9 @@ export async function describeClientEnvironment(
   if (!selector) {
     return { id: null, name: null }
   }
+  // The environment store loads only for a remote caller; a local CLI call skips its file graph.
+  const { listEnvironments } =
+    await import('../../shared/remote-runtime/host-store/runtime-environment-store.js')
   const saved = (await listEnvironments(client.userDataPath)).find(
     (environment) => environment.id === selector || environment.name === selector
   )

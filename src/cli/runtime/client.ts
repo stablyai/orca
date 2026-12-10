@@ -4,7 +4,6 @@ import type {
   CliStatusResult,
   RuntimeStatus
 } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { runtimeHostConnectionState } from '../../shared/remote-runtime/host-status/runtime-host-connection-state'
 import {
   isDurableMutation,
   isOrchestrationMutation,
@@ -12,11 +11,10 @@ import {
   orchestrationMigrationData
 } from '../../shared/orchestration/orchestration-rpc-contract'
 import type { PairedRuntimeConnection } from '../../shared/remote-runtime/pairing/paired-runtime-connection'
-import { openLocalOrca } from './app-launch/open-local-orca'
 import { getDefaultUserDataPath } from './profile/metadata'
 import { getCliStatus, getOfflineRuntimeAdmission } from './status/status'
 import type { OfflineRuntimeAdmission } from './status/status'
-import { projectRemoteAppStatus } from '../../shared/remote-runtime/session-graph/cli-app-status-projection'
+import { projectRemoteCliStatus } from '../../shared/remote-runtime/session-graph/cli-app-status-projection'
 import { RuntimeRestartWait } from './connection/runtime-restart-wait'
 import { sendLocalRuntimeRequest } from './connection/local-runtime-send'
 import { attachMutationRecovery } from './connection/client-error-recovery'
@@ -29,15 +27,18 @@ import {
   attachUnverifiedTerminalPromptRecovery,
   didAnotherRuntimeHandleTerminalPrompt
 } from './connection/terminal-prompt-mutation-recovery'
-import { recordRuntimeEnvironmentUsage } from '../../shared/remote-runtime/host-store/runtime-environment-usage-record'
 import {
   createRuntimeSourceFence,
   type RuntimeSourceFence
 } from './connection/runtime-source-fence'
-import { resolveRemoteConnection } from './pairing/runtime-remote-pairing'
 import { ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY } from '../../shared/orchestration/orchestration-runtime-capabilities'
 import { buildRuntimeRequestEnvelope } from './connection/runtime-request-envelope'
-import { RemoteRuntimeCompatGate } from './connection/remote-runtime-compat-gate'
+import type { RemoteRuntimeCompatGate } from './connection/remote-runtime-compat-gate'
+import {
+  recordRemoteEnvironmentUsage,
+  remoteCompatGateLoader,
+  resolveRemoteConnectionOnDemand
+} from './connection/remote-runtime-on-demand'
 import { OrchestrationRequestEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
 import * as requestTimeout from './connection/runtime-request-timeout'
 import {
@@ -63,7 +64,7 @@ export class RuntimeClient {
   private readonly remoteSelected: boolean
   readonly environmentSelector: string | null
   private readonly originalArgs: readonly string[] | undefined
-  private readonly remoteCompat: RemoteRuntimeCompatGate
+  private readonly loadRemoteCompat: () => Promise<RemoteRuntimeCompatGate>
   private orchestrationContractCheck: Promise<OrchestrationContractProbe> | null = null
   private readonly requestEvidence = new OrchestrationRequestEvidence(process.env)
   private readonly runtimeSourceFence: RuntimeSourceFence
@@ -83,8 +84,8 @@ export class RuntimeClient {
     this.originalArgs = originalArgs ? [...originalArgs] : undefined
     this.remoteSelected = Boolean(remotePairingCode || environmentSelector)
     this.resolveRemote = async () =>
-      await resolveRemoteConnection(userDataPath, remotePairingCode, environmentSelector)
-    this.remoteCompat = new RemoteRuntimeCompatGate(userDataPath, environmentSelector)
+      await resolveRemoteConnectionOnDemand(userDataPath, remotePairingCode, environmentSelector)
+    this.loadRemoteCompat = remoteCompatGateLoader(userDataPath, environmentSelector)
     this.runtimeSourceFence = createRuntimeSourceFence(process.env, userDataPath, requestTimeoutMs)
     this.restartWait = new RuntimeRestartWait(userDataPath)
   }
@@ -149,9 +150,10 @@ export class RuntimeClient {
     )
     if (this.remoteSelected) {
       const transport = await loadWebSocketTransport()
+      const compat = await this.loadRemoteCompat()
       let response
       try {
-        response = await this.remoteCompat.send<TResult>({
+        response = await compat.send<TResult>({
           transport,
           connection: (await (this.remote ??= this.resolveRemote()))!,
           method,
@@ -168,9 +170,11 @@ export class RuntimeClient {
         throw recover(new RuntimeRpcFailureError(response), null)
       }
       if (this.environmentSelector) {
-        recordRuntimeEnvironmentUsage(this.userDataPath, this.environmentSelector, {
-          runtimeId: response._meta.runtimeId
-        })
+        await recordRemoteEnvironmentUsage(
+          this.userDataPath,
+          this.environmentSelector,
+          response._meta.runtimeId
+        )
       }
       return response
     }
@@ -229,38 +233,9 @@ export class RuntimeClient {
   async getCliStatus(): Promise<RuntimeRpcSuccess<CliStatusResult>> {
     if (this.remoteSelected) {
       const response = await this.call<RuntimeStatus>('status.get')
-      this.remoteCompat.noteVerifiedStatus(response.result)
-      const graphState = response.result.graphStatus
-      return {
-        id: response.id,
-        ok: true,
-        result: {
-          target: {
-            kind: 'environment',
-            environment: this.environmentSelector ?? 'pairing-code'
-          },
-          app: projectRemoteAppStatus(response.result),
-          runtime: {
-            state: graphState === 'ready' ? 'ready' : 'graph_not_ready',
-            reachable: true,
-            connectionState: runtimeHostConnectionState({
-              hasStatusEntry: true,
-              status: response.result
-            }),
-            runtimeId: response.result.runtimeId,
-            ...(response.result.appVersion ? { appVersion: response.result.appVersion } : {}),
-            ...(response.result.remoteUpdateSupport
-              ? { remoteUpdateSupport: response.result.remoteUpdateSupport }
-              : {}),
-            ...(response.result.capabilities ? { capabilities: response.result.capabilities } : {}),
-            ...(response.result.degradations ? { degradations: response.result.degradations } : {})
-          },
-          graph: {
-            state: graphState
-          }
-        },
-        _meta: response._meta
-      }
+      const compat = await this.loadRemoteCompat()
+      compat.noteVerifiedStatus(response.result)
+      return projectRemoteCliStatus(response, this.environmentSelector ?? 'pairing-code')
     }
     return getCliStatus(this.userDataPath)
   }
@@ -291,7 +266,8 @@ export class RuntimeClient {
   private async checkOrchestrationContract(timeoutMs: number): Promise<OrchestrationContractProbe> {
     const response = await this.call<RuntimeStatus>('status.get', undefined, { timeoutMs })
     if (this.remoteSelected) {
-      this.remoteCompat.noteVerifiedStatus(response.result)
+      const compat = await this.loadRemoteCompat()
+      compat.noteVerifiedStatus(response.result)
     }
     const capabilities = response.result.capabilities ?? []
     if (!capabilities.includes(ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY)) {
@@ -309,6 +285,7 @@ export class RuntimeClient {
       return this.getCliStatus()
     }
     reenterPackagedElectron()
+    const { openLocalOrca } = await import('./app-launch/open-local-orca.js')
     return openLocalOrca(
       () => this.getCliStatus(),
       (options) => this.call<{ requested: boolean }>('desktop.openWindowInBackground', {}, options),
