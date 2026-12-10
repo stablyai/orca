@@ -10,6 +10,7 @@ import {
   keptListedOnOpen
 } from './activity-inbox-entry-state'
 import { clearActivityInboxEntries } from './activity-inbox-clear'
+import { isListedUnderUnreads } from './activity-inbox-filters'
 import {
   markBotItemEntriesRead,
   markBotItemEntriesUnread,
@@ -27,14 +28,15 @@ type ThreadActions = {
 }
 
 type Inputs = {
-  entries: readonly ActivityInboxEntry[]
   /** What the list shows now (Unreads applied); picks and keys act on these. */
   shownEntries: readonly ActivityInboxEntry[]
   itemsByBot: BotItemsByBot
   unreadItemRows: readonly ItemEntry[]
   threadActions: ThreadActions
   selection: ActivityInboxSelection
-  /** Keeps rows listed under Unreads after they turn read. */
+  unreadsOnly: boolean
+  keptWhileUnreadsOnly: ReadonlySet<string>
+  /** Keeps opened rows listed under Unreads after they turn read; marking a row read lets it go. */
   keepListed: (keys: readonly string[]) => void
   openedKey: string | null
   setOpened: (entry: ActivityInboxEntry | null) => void
@@ -53,14 +55,13 @@ export function useActivityInboxActions(inputs: Inputs) {
   })
 
   const markRead = useCallback((entries: readonly ActivityInboxEntry[]) => {
-    const { threadActions, itemsByBot, keepListed } = ref.current
+    const { threadActions, itemsByBot } = ref.current
     const unread = entries.filter(
       (entry) => isActivityInboxEntryNews(entry) && isActivityInboxEntryUnread(entry)
     )
     if (unread.length === 0) {
       return
     }
-    keepListed(unread.map((entry) => entry.key))
     const threads = agentThreads(unread)
     if (threads.length > 0) {
       threadActions.markThreadsRead(threads)
@@ -121,13 +122,7 @@ export function useActivityInboxActions(inputs: Inputs) {
   )
 
   const markAllRead = useCallback(() => {
-    const { threadActions, unreadItemRows, itemsByBot, entries, keepListed } = ref.current
-    // Only rows this reads: a gone row or a to-do would come back under Unreads still unread.
-    keepListed(
-      entries
-        .filter((entry) => isActivityInboxEntryNews(entry) && isActivityInboxEntryUnread(entry))
-        .map((entry) => entry.key)
-    )
+    const { threadActions, unreadItemRows, itemsByBot } = ref.current
     threadActions.markAllThreadsRead()
     markBotItemEntriesRead(unreadItemRows, itemsByBot)
   }, [])
@@ -198,12 +193,21 @@ export function useActivityInboxActions(inputs: Inputs) {
     pickAll,
     hasClearable: (entries: readonly ActivityInboxEntry[]) =>
       entries.some(isActivityInboxEntryClearable),
+    /** Returns whether the row left the list, so keyboard focus moves on. */
     toggleReadByKey: useCallback(
       (key: string) => {
         const entry = byKey(key)
-        if (entry && isActivityInboxEntryNews(entry)) {
-          toggleRead(entry)
+        if (!entry || !isActivityInboxEntryNews(entry)) {
+          return false
         }
+        const { unreadsOnly, keptWhileUnreadsOnly } = ref.current
+        const leaves =
+          unreadsOnly &&
+          entry.kind !== 'access' &&
+          !entry.read &&
+          !isListedUnderUnreads({ ...entry, read: true }, keptWhileUnreadsOnly)
+        toggleRead(entry)
+        return leaves
       },
       [toggleRead]
     ),

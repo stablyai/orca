@@ -1,5 +1,6 @@
 import type { TuiAgent } from '../catalog/tui-agent'
-import { filterEnabledTuiAgents } from '../catalog/tui-agent-selection'
+import { isTuiAgent } from '../catalog/tui-agent-config'
+import { filterEnabledTuiAgents, TUI_AGENT_AUTO_PICK_ORDER } from '../catalog/tui-agent-selection'
 import type { AgentPickerEntry } from './agent-launch-picker'
 import { agentMenuRowReady, type NewTabAgentMenuRow } from './agent-launch-picker-rows'
 import { filterAgentPickerEntries } from './agent-launch-picker-search'
@@ -34,6 +35,44 @@ export function isAgentMenuZeroReady(
 
 export function agentInstallOfferCandidates(disabled?: Iterable<unknown> | null): TuiAgent[] {
   return filterEnabledTuiAgents(AGENT_INSTALL_OFFER_AGENTS, disabled)
+}
+
+/**
+ * Enabled agents detected on the host, in `order` (default `TUI_AGENT_AUTO_PICK_ORDER`).
+ * Null-safe: null or undefined `detected` yields `[]` (plus `kept` when given).
+ */
+export function listedAgentIds(args: {
+  detected: Iterable<unknown> | null | undefined
+  disabled?: unknown
+  order?: readonly TuiAgent[]
+  kept?: TuiAgent | Iterable<TuiAgent> | null
+}): TuiAgent[] {
+  const order = args.order ?? TUI_AGENT_AUTO_PICK_ORDER
+  const detectedSet = new Set<TuiAgent>()
+  if (args.detected) {
+    for (const item of args.detected) {
+      if (isTuiAgent(item)) {
+        detectedSet.add(item)
+      }
+    }
+  }
+  const keptSet = new Set<TuiAgent>()
+  if (typeof args.kept === 'string') {
+    keptSet.add(args.kept)
+  } else if (args.kept) {
+    for (const item of args.kept) {
+      keptSet.add(item)
+    }
+  }
+  const disabled = Array.isArray(args.disabled)
+    ? args.disabled
+    : args.disabled instanceof Set
+      ? [...args.disabled]
+      : null
+  const enabledDetected = new Set(
+    filterEnabledTuiAgents(order, disabled).filter((agent) => detectedSet.has(agent))
+  )
+  return order.filter((agent) => enabledDetected.has(agent) || keptSet.has(agent))
 }
 
 function agentListed(
