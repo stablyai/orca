@@ -8,6 +8,7 @@ import { getProviderAccountsOwnerKey } from '@/runtime/provider-accounts/observa
 import { getAccountsClaudeSearchEntries } from './accounts-claude-search'
 import { getAccountsGeminiSearchEntries } from './accounts-gemini-search'
 import {
+  getAccountsAutomaticSwitchSearchEntries,
   getAccountsCodexSearchEntries,
   getAccountsGrokSearchEntries,
   getAccountsAntigravitySearchEntries,
@@ -20,6 +21,7 @@ import { SettingsSectionStack } from '../section-layout/SettingsSectionStack'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { providerAccountMatchesView } from '../../provider-accounts/provider-account-visibility'
 import { GrokAccountsSection } from './providers/GrokAccountsSection'
+import { AccountTierEditor } from './providers/AccountTierEditor'
 import { AntigravityAccountsSection } from './providers/AntigravityAccountsSection'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { renderAccountsUsageSections } from './accounts-pane-usage-sections'
@@ -308,13 +310,22 @@ export function AccountsPane({
     node: React.JSX.Element
   ): React.JSX.Element | null => (readsOwnerLocalAccounts && matches(entries) ? node : null)
   const automaticSwitchLabel = t('accounts.automaticSwitch.title', 'Switch accounts automatically')
+  const automaticSwitchShown = matchesSettingsSearch(
+    searchQuery,
+    getAccountsAutomaticSwitchSearchEntries()
+  )
   const devinKey = `devin:${accountOwnerKey}`
   const visibleSections = [
-    automaticSwitching && matchesSettingsSearch(searchQuery, { title: automaticSwitchLabel }) ? (
+    automaticSwitching && automaticSwitchShown ? (
       <AutomaticAccountSwitchingSetting
         key={`automatic-switch:${accountOwnerKey}`}
         label={automaticSwitchLabel}
         switching={automaticSwitching}
+        tiers={
+          automaticSwitching.tiers && (
+            <AccountTierEditor model={model} tiers={automaticSwitching.tiers} />
+          )
+        }
       />
     ) : null,
     wslSupportedPlatform &&

@@ -275,7 +275,20 @@ export const getAccountsZcodePlanSearchEntries = createLocalizedCatalog(() => [
   }
 ])
 
+export const getAccountsAutomaticSwitchSearchEntries = createLocalizedCatalog(
+  (): SettingsSearchEntry[] => [
+    {
+      title: translate('accounts.automaticSwitch.title', 'Switch accounts automatically'),
+      keywords: [
+        translate('accounts.tiers.name', 'Tier name'),
+        translate('accounts.tiers.reserve', 'Reserve')
+      ]
+    }
+  ]
+)
+
 export const getAccountsPaneSearchEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
+  ...getAccountsAutomaticSwitchSearchEntries(),
   ...getAccountsLocationSearchEntries(),
   ...getAccountsClaudeSearchEntries(),
   ...getAccountsCodexSearchEntries(),

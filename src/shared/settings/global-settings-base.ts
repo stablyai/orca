@@ -1,5 +1,6 @@
 import type { ProviderAccountOrder } from '../agent-accounts/provider-account-order'
 import type { PausedAccounts } from './paused-accounts'
+import type { ProviderAccountTiers, ReserveAllowed } from './provider-account-tiers'
 import type { WorkspaceChatHistorySettings } from './workspace-chat-history-settings'
 import type { ProjectGroupingClientSettings } from '../project/grouping/project-grouping-settings'
 import type { AntigravityChatAuthSettings } from '../agent-accounts/antigravity/antigravity-chat-auth-config'
@@ -130,4 +131,6 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     pausedAccounts?: PausedAccounts
     /** Why: a Claude rate-limit reset spends a saved reset grant on the live account; applies only when one kind fits. */
     skipClaudeRateLimitResetConfirm: boolean
+    providerAccountTiers?: ProviderAccountTiers
+    reserveAllowed?: ReserveAllowed
   }

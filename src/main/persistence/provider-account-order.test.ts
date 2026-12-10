@@ -46,6 +46,45 @@ describe('provider account order', () => {
     rmSync(testState.dir, { recursive: true, force: true })
   })
 
+  it('keeps the other provider’s tiers and reserve choice through a partial write and reopen', async () => {
+    const priority = { id: 'priority', name: 'Priority', reserve: false }
+    const reserve = { id: 'reserve', name: 'Reserve', reserve: true }
+    writeDataFile({
+      schemaVersion: 1,
+      settings: {
+        providerAccountTiers: {
+          claude: {
+            tiers: [priority, { ...priority, name: 'Duplicate' }],
+            accountTier: { a: 'unknown' }
+          },
+          codex: { tiers: [reserve], accountTier: { b: 'reserve' } }
+        },
+        reserveAllowed: { codex: true }
+      }
+    })
+    const store = createStore()
+    expect(store.getSettings().providerAccountTiers?.claude).toEqual({
+      tiers: [priority],
+      accountTier: {}
+    })
+    const { providerAccountTiers, reserveAllowed } = SettingsUpdate.parse({
+      providerAccountTiers: { claude: { tiers: [priority], accountTier: { a: 'priority' } } },
+      reserveAllowed: { claude: true }
+    })
+    store.updateSettings({ providerAccountTiers, reserveAllowed })
+    store.updateSettings({
+      reserveAllowed: SettingsUpdate.parse({ reserveAllowed: { claude: false } }).reserveAllowed
+    })
+    await store.flushAsync()
+    await closeTestStores()
+    const reopened = projectHostOwnedSettings(createStore().getSettings())
+    expect(reopened.providerAccountTiers).toEqual({
+      claude: { tiers: [priority], accountTier: { a: 'priority' } },
+      codex: { tiers: [reserve], accountTier: { b: 'reserve' } }
+    })
+    expect(reopened.reserveAllowed).toEqual({ codex: true })
+  })
+
   it('keeps the saved permutation through roster updates and reopen and rejects stale writes', async () => {
     const personal = claude('personal')
     const work = claude('work')

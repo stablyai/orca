@@ -10,6 +10,7 @@ import {
   type AutomaticAccountSwitchProvider
 } from '../../../../../../shared/settings/host-owned-settings'
 import type { PausedAccounts } from '../../../../../../shared/settings/paused-accounts'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { useServerSettingValue, type HostSettingsReply } from '../../host-scope/use-host-setting'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import { SettingsTitleWithBadge } from '../../form-controls/SettingsTitleWithBadge'
@@ -19,9 +20,12 @@ import type { AccountsPanePaused, AccountsPaneSectionModel } from '../accounts-p
 
 const EMPTY_PAUSED_ACCOUNTS: PausedAccounts = {}
 
+export type AccountTierSettings = Pick<GlobalSettings, 'providerAccountTiers' | 'reserveAllowed'>
+
 type HostAutomaticSwitchState = {
   enabled: boolean
   pausedAccounts?: PausedAccounts
+  tiers?: AccountTierSettings
 }
 
 const readSetting = (settings: HostSettingsReply): HostAutomaticSwitchState | undefined => {
@@ -33,6 +37,13 @@ const readSetting = (settings: HostSettingsReply): HostAutomaticSwitchState | un
     enabled,
     pausedAccounts: hostAcceptsSettingWrite(settings, 'pausedAccounts')
       ? readHostOwnedSetting(settings, 'pausedAccounts')
+      : undefined,
+    // Read here, with the switch itself, so one host change costs one settings read.
+    tiers: hostAcceptsSettingWrite(settings, 'providerAccountTiers')
+      ? {
+          providerAccountTiers: readHostOwnedSetting(settings, 'providerAccountTiers'),
+          reserveAllowed: readHostOwnedSetting(settings, 'reserveAllowed')
+        }
       : undefined
   }
 }
@@ -77,6 +88,12 @@ export function useAutomaticAccountSwitching({
       : undefined
     : (localPendingPaused ?? settings.pausedAccounts ?? EMPTY_PAUSED_ACCOUNTS)
 
+  const tierValue: AccountTierSettings | undefined = owner
+    ? setting.state === 'ready'
+      ? setting.value.tiers
+      : undefined
+    : settings
+
   const pausedAccounts: AccountsPanePaused | undefined =
     enabled && pausedValue !== undefined
       ? {
@@ -89,7 +106,7 @@ export function useAutomaticAccountSwitching({
             const nextMap: PausedAccounts = { ...pausedValue, [provider]: nextIds }
             const patch = { pausedAccounts: { [provider]: nextIds } }
             if (owner) {
-              void update(patch, { enabled, pausedAccounts: nextMap })
+              void update(patch, { enabled, pausedAccounts: nextMap, tiers: tierValue })
               return
             }
             const generation = ++localGenerationRef.current
@@ -110,6 +127,31 @@ export function useAutomaticAccountSwitching({
   return {
     enabled,
     pausedAccounts,
+    tiers: tierValue && {
+      value: tierValue,
+      save: async (patch: AccountTierSettings) => {
+        if (!owner) {
+          try {
+            await updateSettingsOrThrow(patch)
+          } catch {
+            toast.error(updateFailedMessage)
+          }
+          return
+        }
+        // Shown at once so a second edit builds on this one while the host's reply is pending.
+        await update(patch, {
+          enabled,
+          pausedAccounts: pausedValue,
+          tiers: {
+            providerAccountTiers: {
+              ...tierValue.providerAccountTiers,
+              ...patch.providerAccountTiers
+            },
+            reserveAllowed: { ...tierValue.reserveAllowed, ...patch.reserveAllowed }
+          }
+        })
+      }
+    },
     save: async (on: boolean) => {
       const patch = { automaticAccountSwitching: on }
       try {
@@ -123,9 +165,11 @@ export function useAutomaticAccountSwitching({
 
 export function AutomaticAccountSwitchingSetting({
   label,
+  tiers,
   switching: { enabled, save: saveSetting }
 }: {
   label: string
+  tiers?: React.ReactNode
   switching: Pick<NonNullable<ReturnType<typeof useAutomaticAccountSwitching>>, 'enabled' | 'save'>
 }): React.JSX.Element {
   const t = useTranslate()
@@ -143,6 +187,7 @@ export function AutomaticAccountSwitchingSetting({
             onChange={() => startTransition(() => saveSetting(!enabled))}
           />
         </SearchableSetting>
+        {enabled && tiers}
       </SettingsGroup>
     </div>
   )

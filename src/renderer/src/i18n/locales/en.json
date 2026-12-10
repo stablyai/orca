@@ -27473,6 +27473,22 @@
       "clear": "Clear search",
       "clearButton": "Clear"
     },
+    "tiers": {
+      "actions": "Actions for {{name}}",
+      "active": "Active",
+      "add": "Add tier",
+      "delete": "Delete tier",
+      "moveTo": "Move to {{name}}",
+      "name": "Tier name",
+      "organizationSuffix": "Organization ···{{suffix}}",
+      "paused": "Paused",
+      "rename": "Rename",
+      "reserve": "Reserve",
+      "reserveActive": "Reserve active",
+      "save": "Save",
+      "unassigned": "Unassigned",
+      "useReserve": "Use in a crunch"
+    },
     "automaticSwitch": {
       "saveFailed": "Could not save automatic account switching",
       "title": "Switch accounts automatically"

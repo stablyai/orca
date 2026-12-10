@@ -44,6 +44,7 @@ import {
   stripRetiredGlobalSettings
 } from './terminal-settings-migrations'
 import { chatHistoryDeletionUpdates } from '../../../shared/settings/workspace-chat-history-settings'
+import { applyProviderAccountTierSettingsUpdate } from './provider-account-tier-settings-update'
 import { applyProviderAccountOrderUpdate } from './provider-account-order-update'
 import { applyAutomaticAccountSwitchSettingsUpdate } from './automatic-account-switch-settings-update'
 
@@ -62,11 +63,14 @@ export function updateSettings(
 ): GlobalSettings {
   const sanitizedUpdates = normalizeWorkspaceDirSetting(stripRetiredGlobalSettings(updates))
   applyProviderAccountOrderUpdate(operations.state.settings, sanitizedUpdates)
+  applyProviderAccountTierSettingsUpdate(operations.state.settings, sanitizedUpdates)
   applyAutomaticAccountSwitchSettingsUpdate(operations.state.settings, updates, sanitizedUpdates)
   if (
     Object.keys(updates).length === 1 &&
     (('providerAccountOrder' in updates && sanitizedUpdates.providerAccountOrder === undefined) ||
-      ('pausedAccounts' in updates && sanitizedUpdates.pausedAccounts === undefined))
+      ('pausedAccounts' in updates && sanitizedUpdates.pausedAccounts === undefined) ||
+      ('providerAccountTiers' in updates && sanitizedUpdates.providerAccountTiers === undefined) ||
+      ('reserveAllowed' in updates && sanitizedUpdates.reserveAllowed === undefined))
   ) {
     return operations.state.settings
   }

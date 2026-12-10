@@ -19,6 +19,81 @@ import {
 const NOW = 1_800_000_000_000
 const HOUR = 60 * 60_000
 
+it('returns to the highest tier after its reset and only pulls eligible reserve accounts', async () => {
+  await withClaudeAccounts(
+    ['first', 'second', 'active', 'reserve', 'paused'],
+    ['active', 'second', 'paused', 'reserve', 'first'],
+    async ({ homeOf, transcriptPath, settings }) => {
+      settings.providerAccountTiers = {
+        claude: {
+          tiers: [
+            { id: 'primary', name: 'Primary', reserve: false },
+            { id: 'backup', name: 'Backup', reserve: false },
+            { id: 'reserve', name: 'Reserve', reserve: true }
+          ],
+          accountTier: { active: 'backup', second: 'backup', paused: 'reserve', reserve: 'reserve' }
+        }
+      }
+      settings.pausedAccounts = { claude: ['paused'] }
+      const pick = (
+        readings: [string, ProviderRateLimits][],
+        cooldowns?: Record<string, number>,
+        now = NOW
+      ) =>
+        selectNextHostAccount({
+          provider: 'claude',
+          settings,
+          observations: indexAccountUsageObservations(
+            null,
+            readings.map(([accountId, rateLimits]) => ({ accountId, rateLimits }))
+          ),
+          cooldowns,
+          launchEnv: {},
+          activeAccount: { id: 'active', home: homeOf('active') },
+          affectedChats: [
+            {
+              record: agentSessionRecordFixture({
+                sessionId: 'cut-tiered',
+                accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: homeOf('active') }
+              }),
+              transcriptPath
+            }
+          ],
+          now
+        })
+      const first: [string, ProviderRateLimits] = ['first', sessionReading('first', 100, 0.1)]
+      const second: [string, ProviderRateLimits] = ['second', sessionReading('second', 10, 1)]
+      const reserve: [string, ProviderRateLimits] = ['reserve', sessionReading('reserve', 0, 1)]
+      const paused: [string, ProviderRateLimits] = ['paused', sessionReading('paused', 0, 1)]
+      await expect(pick([first, second, reserve])).resolves.toMatchObject({ id: 'second' })
+      await expect(
+        pick([first, second, reserve], undefined, NOW + HOUR / 10)
+      ).resolves.toMatchObject({ id: 'first' })
+      // Every regular account is spent or cooling down, so the reserve opens.
+      await expect(pick([first, reserve, paused], { second: NOW + HOUR })).resolves.toMatchObject({
+        id: 'reserve'
+      })
+      // A signed-out regular account may still have room, so the reserve stays closed. That holds
+      // for the account the switch leaves too, which is no candidate.
+      const signedIn = settings.claudeManagedAccounts
+      const signedOut = (id: string) =>
+        signedIn.map((account) => (account.id === id ? { ...account, signedOutAt: NOW } : account))
+      settings.claudeManagedAccounts = signedOut('active')
+      await expect(pick([first, reserve, paused], { second: NOW + HOUR })).resolves.toBeUndefined()
+      // Paused, it is out of the rotation like any paused account.
+      settings.pausedAccounts = { claude: ['paused', 'active'] }
+      await expect(pick([first, reserve, paused], { second: NOW + HOUR })).resolves.toMatchObject({
+        id: 'reserve'
+      })
+      settings.pausedAccounts = { claude: ['paused'] }
+      settings.claudeManagedAccounts = signedOut('second')
+      await expect(pick([first, reserve])).resolves.toBeUndefined()
+      settings.reserveAllowed = { claude: true }
+      await expect(pick([first, reserve])).resolves.toMatchObject({ id: 'reserve' })
+    }
+  )
+})
+
 function sessionReading(
   accountId: string | null,
   usedPercent: number,

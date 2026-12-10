@@ -1,8 +1,10 @@
 import { join } from 'node:path'
+import { subscriptionSpentUntil } from '../../../shared/agent-accounts/next-account-in-order'
 import {
-  accountsAfterInOrder,
-  subscriptionSpentUntil
-} from '../../../shared/agent-accounts/next-account-in-order'
+  accountSwitchCandidates,
+  isAccountInReserve,
+  leftAccountMayHaveRoom
+} from '../../../shared/agent-accounts/account-tier-order'
 import {
   normalizeProviderAccountOrder,
   type OrderedAccountProvider
@@ -44,6 +46,8 @@ export type AccountCandidateSettings = Partial<
     | 'codexManagedAccounts'
     | 'providerAccountOrder'
     | 'pausedAccounts'
+    | 'providerAccountTiers'
+    | 'reserveAllowed'
     | 'managedAccountDisplayNames'
   >
 >
@@ -96,9 +100,10 @@ export type NextHostAccountResolution =
       couldNotCheck?: true
     }
 
-/** First later saved signed-in account in order that can open history and is not cooling down.
- *  A fresh existing observation may veto when it shows spent; unknown is eligible. A signed-out
- *  one vetoes until the account signs in again. */
+/** First saved signed-in account, by tier then saved order, that can open history and is not
+ *  cooling down. A fresh existing observation may veto when it shows spent; unknown is eligible.
+ *  A signed-out one vetoes until the account signs in again. A reserve account is taken only when
+ *  the reserve is allowed or every regular account is paused, spent or cooling down. */
 export async function resolveNextHostAccount(input: {
   provider: OrderedAccountProvider
   settings: AccountCandidateSettings
@@ -119,7 +124,9 @@ export async function resolveNextHostAccount(input: {
   const roster: readonly (ClaudeManagedAccount | CodexManagedAccount)[] =
     (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
   const ordered = normalizeProviderAccountOrder(roster, settings.providerAccountOrder?.[provider])
-  const candidates = accountsAfterInOrder(ordered, activeAccount.id)
+  const tiers = settings.providerAccountTiers?.[provider]
+  const reserveAllowed = settings.reserveAllowed?.[provider] === true
+  const candidates = accountSwitchCandidates(ordered, activeAccount.id, tiers)
   if (!candidates.length) {
     return { reason: 'no-other-account' }
   }
@@ -177,8 +184,16 @@ export async function resolveNextHostAccount(input: {
     return false
   }
 
+  let regularMayHaveRoom = leftAccountMayHaveRoom(tiers, roster, activeAccount.id, paused)
   for (const account of candidates) {
     input.assertCurrent?.()
+    if (!reserveAllowed && isAccountInReserve(tiers, account.id)) {
+      // Regular accounts sort first, so the flags describe only them; the seed is the one left.
+      regularMayHaveRoom ??= flags.notSignedIn || flags.couldNotCheck || flags.historyBlocked
+      if (regularMayHaveRoom) {
+        continue
+      }
+    }
     const runtime =
       'managedAuthPath' in account ? account.managedAuthRuntime : account.managedHomeRuntime
     const canReadLogin =

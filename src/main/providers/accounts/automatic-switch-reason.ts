@@ -61,6 +61,8 @@ export function sameAutomaticSwitchSettings(
     lane.hostId(latest) === lane.hostId(before) &&
     lane.accounts(latest) === lane.accounts(before) &&
     latest.providerAccountOrder?.[lane.provider] === before.providerAccountOrder?.[lane.provider] &&
+    latest.providerAccountTiers?.[lane.provider] === before.providerAccountTiers?.[lane.provider] &&
+    latest.reserveAllowed?.[lane.provider] === before.reserveAllowed?.[lane.provider] &&
     (lane.provider !== 'codex' ||
       latest.codexShareHistoryAcrossAccounts === before.codexShareHistoryAcrossAccounts)
   )

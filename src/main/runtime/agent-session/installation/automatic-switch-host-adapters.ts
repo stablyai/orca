@@ -1,4 +1,5 @@
 import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/provider-account-order'
+import { accountTierStateKey } from '../../../../shared/agent-accounts/account-tier-order'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
@@ -91,7 +92,8 @@ export function createHostAutomaticSwitchAdapters(
       label,
       after: () => automaticAccountSwitchAfter(deps.settings(), provider),
       idle: () => deps.hostAccountSelection(provider)?.accountMutationIdle() ?? true,
-      stateKey: (now) => deps.stateKey(provider, now),
+      stateKey: (now) =>
+        deps.stateKey(provider, now, accountTierStateKey(deps.settings(), provider)),
       ...onwardAdapterMethods(provider, deps.settings),
       ...(terminal ? { terminal } : {}),
       switch: async (input) => {

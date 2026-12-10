@@ -2,6 +2,13 @@ export const ORDERED_ACCOUNT_PROVIDERS = ['claude', 'codex'] as const
 export type OrderedAccountProvider = (typeof ORDERED_ACCOUNT_PROVIDERS)[number]
 export type ProviderAccountOrder = Partial<Record<OrderedAccountProvider, string[]>>
 
+/** Zod-free so the settings defaults can share it. */
+export const PROVIDER_ACCOUNT_ORDERING_DEFAULTS = {
+  providerAccountOrder: {},
+  providerAccountTiers: {},
+  reserveAllowed: {}
+}
+
 export function normalizeProviderAccountOrder<T extends { id: string }>(
   accounts: readonly T[],
   savedIds: unknown
