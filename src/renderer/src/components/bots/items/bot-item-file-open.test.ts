@@ -4,12 +4,16 @@ const {
   statUserOpenedPathMock,
   activateAndRevealWorkspaceMock,
   openFileInBrowserTabMock,
-  openLinkedFileInEditorMock
+  openLinkedFileInEditorMock,
+  sharedBotHostForMock,
+  runtimeEnvironmentSupportsCapabilitiesMock
 } = vi.hoisted(() => ({
   statUserOpenedPathMock: vi.fn(),
   activateAndRevealWorkspaceMock: vi.fn(),
   openFileInBrowserTabMock: vi.fn(),
-  openLinkedFileInEditorMock: vi.fn()
+  openLinkedFileInEditorMock: vi.fn(),
+  sharedBotHostForMock: vi.fn(),
+  runtimeEnvironmentSupportsCapabilitiesMock: vi.fn()
 }))
 
 vi.mock('sonner', () => ({
@@ -32,6 +36,14 @@ vi.mock('@/components/terminal-pane/links/files/terminal-file-link-editor-open',
   openLinkedFileInEditor: openLinkedFileInEditorMock
 }))
 
+vi.mock('@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog', () => ({
+  sharedBotHostFor: sharedBotHostForMock
+}))
+
+vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', () => ({
+  runtimeEnvironmentSupportsCapabilities: runtimeEnvironmentSupportsCapabilitiesMock
+}))
+
 import { openBotItemFile, type BotItemFileContext } from './bot-item-file-open'
 
 const context: BotItemFileContext = {
@@ -50,6 +62,8 @@ const context: BotItemFileContext = {
 beforeEach(() => {
   vi.clearAllMocks()
   statUserOpenedPathMock.mockResolvedValue({ escapesWorktree: false, isDirectory: false })
+  sharedBotHostForMock.mockReturnValue(null)
+  runtimeEnvironmentSupportsCapabilitiesMock.mockResolvedValue([true])
 })
 
 describe('openBotItemFile', () => {
@@ -106,6 +120,76 @@ describe('openBotItemFile', () => {
         relativePath: 'notes.md',
         worktreeId: 'folder:bot-1',
         runtimeEnvironmentId: null
+      },
+      null,
+      { line: null, column: null },
+      expect.any(Function)
+    )
+  })
+
+  it('falls back to the editor on an older paired host lacking files.readDocPreview', async () => {
+    runtimeEnvironmentSupportsCapabilitiesMock.mockResolvedValue([false])
+    const remoteContext: BotItemFileContext = {
+      fileLinkContext: {
+        worktreeId: 'folder:bot-remote',
+        worktreePath: '/remote/bot-folder',
+        runtimeEnvironmentId: 'env-old'
+      },
+      runtimeContext: {
+        target: { kind: 'environment', environmentId: 'env-old' },
+        worktreeId: 'folder:bot-remote',
+        worktreePath: '/remote/bot-folder'
+      }
+    }
+
+    await openBotItemFile('report/index.html', remoteContext)
+
+    expect(runtimeEnvironmentSupportsCapabilitiesMock).toHaveBeenCalledWith('env-old', [
+      'files.readDocPreview'
+    ])
+    expect(openFileInBrowserTabMock).not.toHaveBeenCalled()
+    expect(openLinkedFileInEditorMock).toHaveBeenCalledWith(
+      {
+        filePath: '/remote/bot-folder/report/index.html',
+        relativePath: 'report/index.html',
+        worktreeId: 'folder:bot-remote',
+        runtimeEnvironmentId: 'env-old'
+      },
+      null,
+      { line: null, column: null },
+      expect.any(Function)
+    )
+  })
+
+  it('falls back to the editor on a chats-only shared bot host lacking workspace-tier capability', async () => {
+    sharedBotHostForMock.mockReturnValue({ environmentId: 'env-shared', botId: 'bot-1' })
+    runtimeEnvironmentSupportsCapabilitiesMock.mockResolvedValue([true, false])
+    const sharedContext: BotItemFileContext = {
+      fileLinkContext: {
+        worktreeId: 'folder:bot-shared',
+        worktreePath: '/shared/bot-folder',
+        runtimeEnvironmentId: 'env-shared'
+      },
+      runtimeContext: {
+        target: { kind: 'environment', environmentId: 'env-shared' },
+        worktreeId: 'folder:bot-shared',
+        worktreePath: '/shared/bot-folder'
+      }
+    }
+
+    await openBotItemFile('report/index.html', sharedContext)
+
+    expect(runtimeEnvironmentSupportsCapabilitiesMock).toHaveBeenCalledWith('env-shared', [
+      'files.readDocPreview',
+      'bots.share-workspaces.v1'
+    ])
+    expect(openFileInBrowserTabMock).not.toHaveBeenCalled()
+    expect(openLinkedFileInEditorMock).toHaveBeenCalledWith(
+      {
+        filePath: '/shared/bot-folder/report/index.html',
+        relativePath: 'report/index.html',
+        worktreeId: 'folder:bot-shared',
+        runtimeEnvironmentId: 'env-shared'
       },
       null,
       { line: null, column: null },

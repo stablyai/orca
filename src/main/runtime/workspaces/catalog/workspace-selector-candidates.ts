@@ -44,12 +44,17 @@ export type WorkspaceSelectorOptions = {
 export function folderCatalogOf(
   store: {
     getFolderWorkspaces?: () => FolderWorkspace[]
+    getFolderWorkspacesById?: (id: string) => readonly FolderWorkspace[]
     getProjectGroups?: () => NonNullable<FolderCatalog['projectGroups']>
     getRepos: () => NonNullable<FolderCatalog['repos']>
-  } | null
+  } | null,
+  folderId?: string
 ): FolderCatalog {
   return {
-    folderWorkspaces: store?.getFolderWorkspaces?.() ?? [],
+    folderWorkspaces:
+      folderId !== undefined && store?.getFolderWorkspacesById
+        ? store.getFolderWorkspacesById(folderId)
+        : (store?.getFolderWorkspaces?.() ?? []),
     projectGroups: store?.getProjectGroups?.() ?? [],
     repos: store?.getRepos() ?? []
   }

@@ -17,6 +17,7 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import type { RepoHostTarget } from '../../../../shared/repository/repo-host-identity'
 import { ProjectGroupPersistenceOperations } from '../../tracking-repos/project-group-operations'
 import { FolderWorkspacePersistenceOperations } from '../../restoring-sessions/folder-workspace-operations'
+import { findFolderWorkspacesById } from '../../restoring-sessions/folder-workspace-index'
 import { ProjectHostPersistenceOperations } from '../../tracking-repos/project-host-operations'
 
 import type { StoreRuntimeState } from '../store-runtime-state'
@@ -195,6 +196,13 @@ export class ProjectCollectionOperations {
 
   getFolderWorkspace(id: string): FolderWorkspace | undefined {
     return getFolderWorkspaceOperations(this).getFolderWorkspace(id)
+  }
+
+  getFolderWorkspacesById(id: string): readonly FolderWorkspace[] {
+    return findFolderWorkspacesById(
+      this[projectCollectionOperationsContext].runtime.state.folderWorkspaces ?? [],
+      id
+    )
   }
 
   createFolderWorkspace(

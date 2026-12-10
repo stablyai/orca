@@ -21,6 +21,10 @@ import { isMissingRuntimePathError } from '@/runtime/files/metadata/runtime-file
 import { openLinkedFileInEditor } from '@/components/terminal-pane/links/files/terminal-file-link-editor-open'
 import { isHtmlFilePath } from '@/components/terminal-pane/links/files/local-html-file-destinations'
 import { openFileInBrowserTab } from '@/lib/browser/documents/file-preview'
+import { sharedBotHostFor } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { runtimeEnvironmentSupportsCapabilities } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
+import { FILE_DOC_PREVIEW_RUNTIME_CAPABILITY } from '../../../../../shared/file-access/files-runtime-capabilities'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
   isPathInsideWorktree,
@@ -118,14 +122,32 @@ export async function openBotItemFile(path: string, context: BotItemFileContext)
     toast.error(translate('bots.items.link.fileIsFolder', '{{path}} is a folder', { path }))
     return
   }
-  activateAndRevealWorkspace(worktreeId, { providesInitialSurface: true })
+  const runtimeEnvironmentId = runtimeTargetEnvironmentId(runtimeContext.target)
   if (isHtmlFilePath(filePath)) {
-    const plan = openFileInBrowserTab({ filePath, worktreeId, sandboxed: true })
-    if (plan.status !== 'unsupported') {
+    // Older paired hosts lacking files.readDocPreview and chats-only shared hosts cannot serve
+    // doc-preview reads; fall back to the editor instead of opening an unavailable preview tab.
+    const canPreviewOnHost =
+      runtimeEnvironmentId === null ||
+      (await runtimeEnvironmentSupportsCapabilities(runtimeEnvironmentId, [
+        FILE_DOC_PREVIEW_RUNTIME_CAPABILITY,
+        ...(sharedBotHostFor({ kind: 'environment', environmentId: runtimeEnvironmentId }) !== null
+          ? [BOTS_SHARE_WORKSPACES_CAPABILITY]
+          : [])
+      ])
+        .then((supported) => supported.every(Boolean))
+        .catch(() => false))
+    if (!isCurrent()) {
       return
     }
+    if (canPreviewOnHost) {
+      activateAndRevealWorkspace(worktreeId, { providesInitialSurface: true })
+      const plan = openFileInBrowserTab({ filePath, worktreeId, sandboxed: true })
+      if (plan.status !== 'unsupported') {
+        return
+      }
+    }
   }
-  const runtimeEnvironmentId = runtimeTargetEnvironmentId(runtimeContext.target)
+  activateAndRevealWorkspace(worktreeId, { providesInitialSurface: true })
   openLinkedFileInEditor(
     {
       filePath,
