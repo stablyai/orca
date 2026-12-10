@@ -30,6 +30,8 @@ function Tooltip({ ...props }: React.ComponentProps<typeof TooltipPrimitive.Root
 
 function TooltipTrigger({
   onFocus,
+  onClick,
+  onPointerDown,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
   return (
@@ -40,6 +42,22 @@ function TooltipTrigger({
         // Why: focus restored to the trigger after a mouse-closed dialog/menu/panel must not pop the
         // label; preventDefault skips Radix's open-on-focus unless keyboard or assistive tech moved focus.
         if (!isKeyboardOrVirtualFocus()) {
+          event.preventDefault()
+        }
+      }}
+      onClick={(event) => {
+        onClick?.(event)
+        // Why: a disabled control's tooltip says why; pressing it must not cancel or hide that.
+        if (event.currentTarget.getAttribute('aria-disabled') === 'true') {
+          event.preventDefault()
+        }
+      }}
+      onPointerDown={(event) => {
+        onPointerDown?.(event)
+        if (
+          event.currentTarget.getAttribute('aria-disabled') === 'true' &&
+          event.currentTarget.dataset.state !== 'closed'
+        ) {
           event.preventDefault()
         }
       }}

@@ -1,0 +1,118 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './tooltip'
+
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
+
+describe('TooltipTrigger aria-disabled click behavior', () => {
+  it('keeps the tooltip pending and open across clicks on an aria-disabled trigger via asChild', () => {
+    vi.useFakeTimers()
+
+    render(
+      <TooltipProvider delayDuration={600}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button type="button" aria-disabled="true">
+              Disabled action
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>Disabled reason</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+    )
+
+    const trigger = screen.getByRole('button', { name: 'Disabled action' })
+
+    fireEvent.pointerMove(trigger, { pointerType: 'mouse' })
+    act(() => {
+      vi.advanceTimersByTime(200)
+    })
+    expect(trigger.dataset.state).toBe('closed')
+
+    const closedPointerDown = new PointerEvent('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+      pointerType: 'mouse'
+    })
+    fireEvent(trigger, closedPointerDown)
+    expect(closedPointerDown.defaultPrevented).toBe(false)
+
+    const firstClick = new MouseEvent('click', { bubbles: true, cancelable: true })
+    fireEvent(trigger, firstClick)
+    expect(firstClick.defaultPrevented).toBe(true)
+
+    act(() => {
+      vi.advanceTimersByTime(400)
+    })
+    expect(trigger.dataset.state).not.toBe('closed')
+
+    const openPointerDown = new PointerEvent('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+      pointerType: 'mouse'
+    })
+    fireEvent(trigger, openPointerDown)
+    expect(openPointerDown.defaultPrevented).toBe(true)
+
+    const secondClick = new MouseEvent('click', { bubbles: true, cancelable: true })
+    fireEvent(trigger, secondClick)
+    expect(secondClick.defaultPrevented).toBe(true)
+    expect(trigger.dataset.state).not.toBe('closed')
+  })
+
+  it('does not preventDefault on enabled triggers so Radix still cancels and dismisses on click', () => {
+    vi.useFakeTimers()
+
+    render(
+      <TooltipProvider delayDuration={600}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button type="button">Enabled action</button>
+          </TooltipTrigger>
+          <TooltipContent>Enabled hint</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+    )
+
+    const trigger = screen.getByRole('button', { name: 'Enabled action' })
+
+    fireEvent.pointerMove(trigger, { pointerType: 'mouse' })
+    act(() => {
+      vi.advanceTimersByTime(200)
+    })
+
+    const earlyClick = new MouseEvent('click', { bubbles: true, cancelable: true })
+    fireEvent(trigger, earlyClick)
+    expect(earlyClick.defaultPrevented).toBe(false)
+
+    act(() => {
+      vi.advanceTimersByTime(400)
+    })
+    expect(trigger.dataset.state).toBe('closed')
+
+    fireEvent.pointerLeave(trigger, { pointerType: 'mouse' })
+    fireEvent.pointerMove(trigger, { pointerType: 'mouse' })
+    act(() => {
+      vi.advanceTimersByTime(600)
+    })
+    expect(trigger.dataset.state).not.toBe('closed')
+
+    const openPointerDown = new PointerEvent('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+      pointerType: 'mouse'
+    })
+    fireEvent(trigger, openPointerDown)
+    expect(openPointerDown.defaultPrevented).toBe(false)
+
+    const openClick = new MouseEvent('click', { bubbles: true, cancelable: true })
+    fireEvent(trigger, openClick)
+    expect(openClick.defaultPrevented).toBe(false)
+    expect(trigger.dataset.state).toBe('closed')
+  })
+})
