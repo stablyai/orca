@@ -58,6 +58,14 @@ export type {
   BotGroupTurn
 } from './bot-group-schema'
 
+/** A local member stays while it is the group host's last bot. */
+export function canRemoveBotGroupMember(
+  group: Pick<BotGroup, 'hostId' | 'members'>,
+  memberHostId: string
+): boolean {
+  return group.members.length > (group.hostId === memberHostId ? 1 : 0)
+}
+
 /** The group and thread behind a room tab, whose entity is the group's id or a thread's. */
 export function findBotGroupRoom(
   groups: readonly BotGroup[],

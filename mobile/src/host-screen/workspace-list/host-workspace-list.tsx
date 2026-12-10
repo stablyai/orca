@@ -236,8 +236,15 @@ export function HostWorkspaceList({
               onPress={withBotSidebarRevealOpen(view, openWorktreeSession)}
               onAgentPress={withBotSidebarRevealOpen(view, openWorktreeSession)}
               statusLive={statusLive && !view.hostContextHealthLabel}
-              // A bot's home goes through the bot's own delete, not the workspace menu.
-              onLongPress={item.botHome === true || view.botFacts ? undefined : setActionTarget}
+              // A bot's home goes through the bot's own delete, not the workspace menu; under a
+              // group chat its long press offers removing that link.
+              onLongPress={
+                view.botGroupLink
+                  ? () => bots.showBodyLinkActions(view.botGroupLink!)
+                  : item.botHome === true || view.botFacts
+                    ? undefined
+                    : setActionTarget
+              }
               onToggleLineage={
                 view.botFacts
                   ? // A search lists every bot's matches open.

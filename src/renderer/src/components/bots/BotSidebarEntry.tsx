@@ -7,6 +7,7 @@ import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
 import type { Bot } from '../../../../shared/bot-types'
+import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { isActiveSidebarWorkspace } from '../../../../shared/sidebar-list/selection/active-workspace'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
@@ -62,7 +63,9 @@ export function BotSidebarEntry({
   selectedEntryKeys,
   beginRename = false,
   onBeginRenameConsumed,
-  onNewFolder
+  onNewFolder,
+  linkGroup,
+  onRemoveLink
 }: {
   bot: Bot
   home: FolderWorkspace
@@ -75,6 +78,8 @@ export function BotSidebarEntry({
   beginRename?: boolean
   onBeginRenameConsumed?: () => void
   onNewFolder?: (entryKeys: readonly string[]) => void
+  linkGroup?: BotGroup
+  onRemoveLink?: (group: BotGroup, bot: Bot) => void
 }): React.JSX.Element {
   const offline = useBotHostOffline(bot.hostId)
   const groupKey = getLineageGroupKey(folderWorkspaceKey(home.id))
@@ -157,6 +162,8 @@ export function BotSidebarEntry({
         onBeginRenameConsumed={onBeginRenameConsumed}
         selectedEntryKeys={selectedEntryKeys}
         onNewFolder={onNewFolder}
+        linkGroup={linkGroup}
+        onRemoveLink={onRemoveLink}
         // A down host's bot is its row alone, so it has nothing to fold.
         fold={
           offline

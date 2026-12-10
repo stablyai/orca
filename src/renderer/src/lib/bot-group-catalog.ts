@@ -1,5 +1,3 @@
-import { removeBotSidebarGroup } from '../../../shared/bots/bot-sidebar-group-parents'
-import { botSidebarEntryKey } from '@/components/bots/bot-sidebar-entry-keys'
 import type { BotGroup } from '../../../shared/bots/bot-group'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { botGroupRoomLabel } from './bot-group-room-label'
@@ -151,13 +149,6 @@ export function selectActiveBotGroupRoomId(state: AppState): string | null {
 export async function deleteBotGroup(group: BotGroup): Promise<void> {
   await callBotRpc(group, 'bots.groups.delete', { groupId: group.id })
   const state = useAppStore.getState()
-  const key = botSidebarEntryKey(group)
-  await state
-    .setBotSidebarFolders((view) => {
-      const groupParents = removeBotSidebarGroup(view.groupParents, key)
-      return groupParents === view.groupParents ? view : { ...view, groupParents }
-    })
-    .catch(console.error)
   for (const roomId of [group.id, ...(group.threads ?? []).map((thread) => thread.id)]) {
     const room = roomTab(state, group, roomId)
     if (room) {

@@ -8,8 +8,6 @@ import {
   groupBotSidebarFolders,
   indexBotSidebarFolders
 } from './bot-sidebar-folders'
-import type { BotSidebarGroupParents } from './bot-sidebar-group-parents'
-
 type TreeEntry = { kind: 'bot' | 'group'; id: string }
 
 export type BotSidebarFolderRow = {
@@ -91,7 +89,6 @@ export function buildBotSidebarFolderRows<Entry extends TreeEntry>({
   entries,
   folders,
   folderPlacements,
-  groupParents = {},
   groupsByMember = new Map(),
   isExpanded,
   isGroupExpanded = () => true
@@ -99,7 +96,6 @@ export function buildBotSidebarFolderRows<Entry extends TreeEntry>({
   entries: readonly Entry[]
   folders: BotSidebarFolders
   folderPlacements: BotSidebarFolderPlacements
-  groupParents?: BotSidebarGroupParents
   groupsByMember?: ReadonlyMap<string, readonly string[]>
   isExpanded: (folderId: string) => boolean
   isGroupExpanded?: (groupId: string) => boolean
@@ -120,15 +116,12 @@ export function buildBotSidebarFolderRows<Entry extends TreeEntry>({
   for (const entry of entries) {
     if (entry.kind === 'group') {
       const placement = getBotSidebarFolderPlacement(folderPlacements[entry.id], foldersById)
-      const groupParent = groupParents[entry.id]
       const parentId =
         placement !== undefined
           ? placement === null
             ? null
             : botSidebarFolderRowId(placement)
-          : groupIds.has(groupParent)
-            ? groupParent
-            : null
+          : null
       add(parentId, { kind: 'entry', entry })
       continue
     }

@@ -80,8 +80,7 @@ describe('Bot sidebar folder compatibility', () => {
     })
     expect(reply.accepted && reply.value.botSidebarFolders).toEqual({
       folders: [{ id: 'work', name: 'Work', parentId: null }],
-      placements: { 'local/qa': 'work', 'local/root': null },
-      groupParents: {}
+      placements: { 'local/qa': 'work', 'local/root': null }
     })
   })
 

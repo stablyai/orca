@@ -3,6 +3,7 @@ import type { Bot } from '../../../src/shared/bot-types'
 import { wornBotOutfit, type BotAvatarOutfit } from '../../../src/shared/bots/bot-avatar-outfit'
 import { botFallback } from '../../../src/shared/bots/bot-avatar-fallback'
 import type { BotRowStatus } from '../../../src/shared/bots/bot-row-status'
+import type { BotSidebarBodyLocation } from '../../../src/shared/bots/bot-sidebar-body-location'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
 import type {
@@ -73,7 +74,7 @@ export type MobileBotGroupRowFacts = {
   hostKey?: string
   /** The host-qualified room key, prefixed for its fold store. */
   foldKey?: string
-  /** Present when the room has nested rooms or bots; undefined leaves no chevron. */
+  /** Present when the room has bots below it; undefined leaves no chevron. */
   expanded?: boolean
 }
 
@@ -97,10 +98,30 @@ export type MobileBotFolderRowFacts = {
   unreadCount: number
 }
 
-/** A second room membership for a bot whose full row lives elsewhere in the tree. */
-export type MobileBotMemberRowFacts = {
+/** A group chat's link to a bot, whether the link is its own row or the bot's body row. */
+export type MobileBotGroupLinkFacts = {
   botId: string
   name: string
+  /** The paired host whose device-local folds this list uses. */
+  hostKey: string
+  botHostId: ExecutionHostId
+  /** The group chat this link belongs to, and whether its last bot may leave. */
+  group: {
+    id: string
+    name: string
+    hostId: ExecutionHostId
+    canRemove: boolean
+  }
+  /** Where the bot's own row sits, for the link's label and showing that row. */
+  body: {
+    location: BotSidebarBodyLocation
+    folderIds: readonly string[]
+    groupFoldKey: string | null
+  }
+}
+
+/** A second room membership for a bot whose full row lives elsewhere in the tree. */
+export type MobileBotMemberRowFacts = MobileBotGroupLinkFacts & {
   avatar: MobileBotAvatarSource
   chatSessionId: string | null
 }
@@ -170,4 +191,19 @@ export function botStatusLine(status: BotRowStatus, paused: boolean, t: Translat
     case 'inactive':
       return t('bots.row.idle', 'Idle')
   }
+}
+
+/** The link label's bot location: the top level, a folder, or a group chat. */
+export function mobileBotBodyLocationLabel(location: BotSidebarBodyLocation, t: Translate): string {
+  if (location.kind === 'folder') {
+    return t('bots.groups.bodyLocationFolder', 'bot in folder “{{name}}”', {
+      name: location.name
+    })
+  }
+  if (location.kind === 'group') {
+    return t('bots.groups.bodyLocationGroup', 'bot in group chat “{{name}}”', {
+      name: location.name
+    })
+  }
+  return t('bots.groups.bodyLocationRoot', 'bot at the top level')
 }

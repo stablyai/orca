@@ -82,6 +82,7 @@ export const BotSidebarFolderPlaceParams = lazyZodSchema(() =>
   })
 )
 
+/** Retired group-chat nesting; old clients may still send it, and it is ignored. */
 export const BotSidebarGroupMoveParams = lazyZodSchema(() =>
   z.object({
     groupKey: EntryKey,

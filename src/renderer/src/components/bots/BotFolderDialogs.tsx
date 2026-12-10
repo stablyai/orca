@@ -15,7 +15,6 @@ import {
   renameBotSidebarFolder,
   withBotSidebarFolderPlacement
 } from '../../../../shared/bots/bot-sidebar-folders'
-import { moveBotSidebarGroup } from '../../../../shared/bots/bot-sidebar-group-parents'
 import { BotFolderNameDialog } from './BotFolderNameDialog'
 import { BotFolderBotsDialog } from './BotFolderBotsDialog'
 import { BotFolderMoveDialog, botFolderDestinations } from './BotFolderMoveDialog'
@@ -110,12 +109,10 @@ export function BotFolderDialogs({
               throw new Error(t('bots.folders.createFailed', 'Folder could not be created'))
             }
             let placements = current.placements
-            let groupParents = current.groupParents
             for (const entryKey of state.entryKeys) {
               placements = withBotSidebarFolderPlacement(placements, entryKey, folderId)
-              groupParents = moveBotSidebarGroup(groupParents, entryKey, null)
             }
-            return { ...current, folders, placements, groupParents }
+            return { ...current, folders, placements }
           })
           unfoldBotSidebarFolder(folderId)
         }}

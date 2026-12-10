@@ -21,6 +21,7 @@ import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
 import { cn } from '@/lib/class-names'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import type { Bot } from '../../../../shared/bot-types'
+import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { botErrorMessage } from './bot-presentation'
 import {
@@ -65,6 +66,8 @@ type BotRowProps = {
   onBeginRenameConsumed?: () => void
   selectedEntryKeys?: readonly string[]
   onNewFolder?: (entryKeys: readonly string[]) => void
+  linkGroup?: BotGroup
+  onRemoveLink?: (group: BotGroup, bot: Bot) => void
 }
 
 export function BotRow({
@@ -78,7 +81,9 @@ export function BotRow({
   beginRename = false,
   onBeginRenameConsumed,
   selectedEntryKeys,
-  onNewFolder
+  onNewFolder,
+  linkGroup,
+  onRemoveLink
 }: BotRowProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -188,6 +193,8 @@ export function BotRow({
               selectedEntryKeys={selectedEntryKeys}
               onNewFolder={onNewFolder}
               onShare={sharingOffered ? () => setSharing('people') : undefined}
+              linkGroup={linkGroup}
+              onRemoveLink={onRemoveLink}
             />
           )
         }

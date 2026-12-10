@@ -1,8 +1,3 @@
-import {
-  normalizeBotSidebarGroupParents,
-  type BotSidebarGroupParents
-} from './bot-sidebar-group-parents'
-
 /** A named folder in the Bots sidebar: a saved, arbitrary-depth parent/child tree. */
 export type BotSidebarFolder = {
   id: string
@@ -19,13 +14,11 @@ export type BotSidebarFolderPlacements = Readonly<Partial<Record<string, string 
 export type BotSidebarFolderState = {
   folders: BotSidebarFolders
   placements: BotSidebarFolderPlacements
-  groupParents: BotSidebarGroupParents
 }
 
 export const EMPTY_BOT_SIDEBAR_FOLDER_STATE: BotSidebarFolderState = {
   folders: [],
-  placements: {},
-  groupParents: {}
+  placements: {}
 }
 
 export function normalizeBotSidebarFolderState(value: unknown): BotSidebarFolderState {
@@ -34,8 +27,7 @@ export function normalizeBotSidebarFolderState(value: unknown): BotSidebarFolder
   }
   return {
     folders: normalizeBotSidebarFolders(value.folders),
-    placements: normalizeBotSidebarFolderPlacements(value.placements),
-    groupParents: normalizeBotSidebarGroupParents(value.groupParents)
+    placements: normalizeBotSidebarFolderPlacements(value.placements)
   }
 }
 

@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { callBotRpc } from '@/lib/bot-hosts'
-import { ChevronRight, MessageSquarePlus, Move, Trash2, Users } from 'lucide-react'
+import { ChevronRight, Trash2, Users } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { toast } from 'sonner'
@@ -41,8 +41,6 @@ export function BotGroupRow({
   isActive,
   onOpen,
   onManageMembers,
-  onMove,
-  onCreateChild,
   expanded,
   onToggle,
   onDelete,
@@ -56,8 +54,6 @@ export function BotGroupRow({
   isActive: boolean
   onOpen: () => void
   onManageMembers: () => void
-  onMove: () => void
-  onCreateChild?: () => void
   expanded?: boolean
   onToggle: () => void
   onDelete: () => void
@@ -148,14 +144,6 @@ export function BotGroupRow({
           <ContextMenuItem onSelect={onManageMembers}>
             <Users className="size-3.5" />
             {t('bots.groups.manageMembersMenu', 'Manage members…')}
-          </ContextMenuItem>
-          <ContextMenuItem disabled={!onCreateChild} onSelect={onCreateChild}>
-            <MessageSquarePlus className="size-3.5" />
-            {t('bots.groups.newSubgroup', 'New nested group chat…')}
-          </ContextMenuItem>
-          <ContextMenuItem onSelect={onMove}>
-            <Move className="size-3.5" />
-            {t('bots.groups.moveGroupMenu', 'Move group chat…')}
           </ContextMenuItem>
           <BotMoveToFolderSubMenu
             entryKeys={[botSidebarEntryKey(group)]}

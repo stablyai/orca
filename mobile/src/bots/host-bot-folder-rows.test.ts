@@ -4,7 +4,7 @@ import {
   EMPTY_BOT_SIDEBAR_FOLDER_STATE,
   getBotSidebarFolderGroupKey
 } from '../../../src/shared/bots/bot-sidebar-folders'
-import { getBotSidebarGroupFoldKey } from '../../../src/shared/bots/bot-sidebar-group-parents'
+import { getBotSidebarGroupFoldKey } from '../../../src/shared/bots/bot-sidebar-group-folds'
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../src/shared/bots/bot-sidebar-view'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -170,13 +170,10 @@ describe('mobile Bot folder projection', () => {
       { id: 'f1', name: 'Work', parentId: null },
       { id: 'f2', name: 'Mobile', parentId: 'f1' }
     ],
-    placements: { [`${LOCAL_EXECUTION_HOST_ID}/b0`]: 'f2' },
-    groupParents: {
-      [`${LOCAL_EXECUTION_HOST_ID}/g2`]: `${LOCAL_EXECUTION_HOST_ID}/g1`
-    }
+    placements: { [`${LOCAL_EXECUTION_HOST_ID}/b0`]: 'f2' }
   }
 
-  it('projects nested folders and rooms with the full parent chain', () => {
+  it('projects nested folders and top-level rooms with the full folder chain', () => {
     const units = buildMobileBotEntryRows({
       arranged,
       listings,
@@ -207,18 +204,6 @@ describe('mobile Bot folder projection', () => {
       { kind: 'entry', key: 'local/g1', depth: 0, parentKeys: [] },
       {
         kind: 'entry',
-        key: 'local/g2',
-        depth: 1,
-        parentKeys: ['local/g1']
-      },
-      {
-        kind: 'entry',
-        key: 'local/b3',
-        depth: 2,
-        parentKeys: ['local/g1', 'local/g2']
-      },
-      {
-        kind: 'entry',
         key: 'local/b1',
         depth: 1,
         parentKeys: ['local/g1']
@@ -228,6 +213,13 @@ describe('mobile Bot folder projection', () => {
         key: 'local/b2',
         depth: 1,
         parentKeys: ['local/g1']
+      },
+      { kind: 'entry', key: 'local/g2', depth: 0, parentKeys: [] },
+      {
+        kind: 'entry',
+        key: 'local/b3',
+        depth: 1,
+        parentKeys: ['local/g2']
       }
     ])
     expect(units[3]?.items[0]?.view.botGroupFacts).toMatchObject({
@@ -258,7 +250,7 @@ describe('mobile Bot folder projection', () => {
     })
   })
 
-  it('folds a room without affecting its folders or the entries beside it', () => {
+  it('folds a room without affecting its folders or the rooms beside it', () => {
     const units = buildMobileBotEntryRows({
       arranged,
       listings,
@@ -269,13 +261,15 @@ describe('mobile Bot folder projection', () => {
       },
       hierarchy: true
     })
-    expect(units.map(({ key }) => key)).not.toContain('local/g2')
+    expect(units.map(({ key }) => key)).not.toContain('local/b1')
+    expect(units.map(({ key }) => key)).not.toContain('local/b2')
     expect(units.find(({ key }) => key === 'local/g1')?.items[0]?.view.botGroupFacts).toMatchObject(
       {
         expanded: false
       }
     )
     expect(units.map(({ key }) => key)).toContain('bot-folder-row:f2')
+    expect(units.map(({ key }) => key)).toContain('local/g2')
   })
 
   it('lists a bot once in its folder and as a compact member in every other room', () => {
@@ -374,8 +368,7 @@ describe('mobile Bot folder projection', () => {
         placements: {
           [`${LOCAL_EXECUTION_HOST_ID}/working`]: 'f2',
           [`${LOCAL_EXECUTION_HOST_ID}/asking`]: 'f1'
-        },
-        groupParents: {}
+        }
       },
       folderFolds: {
         [mobileBotSidebarFoldKey('paired', getBotSidebarFolderGroupKey('f1'))]: 'folded'
@@ -410,8 +403,7 @@ describe('mobile Bot folder projection', () => {
         placements: {
           [`${LOCAL_EXECUTION_HOST_ID}/nested`]: 'f2',
           [`${LOCAL_EXECUTION_HOST_ID}/rooted`]: null
-        },
-        groupParents: {}
+        }
       },
       folderFolds: {},
       hierarchy: false

@@ -1,4 +1,5 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import { WorktreeSidebarDropIndicator } from '@/components/sidebar/worktree-list/drag/WorktreeSidebarDropIndicator'
 import { SidebarSectionHeader } from '@/components/sidebar/SidebarSectionHeader'
 import { selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
@@ -43,15 +44,15 @@ import { SidebarBotsEmptyState } from './SidebarBotsEmptyState'
 import { BotSidebarVirtualRows } from './BotSidebarVirtualRows'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
 import { BotFolderDialogs, type BotFolderDialogState } from './BotFolderDialogs'
-import { BotGroupMoveDialog } from './BotGroupMoveDialog'
-import { getBotSidebarGroupFoldKey } from '../../../../shared/bots/bot-sidebar-group-parents'
+import { getBotSidebarGroupFoldKey } from '../../../../shared/bots/bot-sidebar-group-folds'
 import { useBotSidebarFolderRows } from './use-bot-sidebar-folder-rows'
 import { getBotSidebarFolderGroupKey } from '../../../../shared/bots/bot-sidebar-folders'
-import { moveBotGroupInSidebar, unfoldBotSidebarEntry } from './unfold-bot-sidebar-folders'
-import {
-  BOT_SIDEBAR_LEAVE_GROUP_TARGET,
-  useBotSidebarDragging
-} from './use-bot-sidebar-interactions'
+import { unfoldBotSidebarEntry } from './unfold-bot-sidebar-folders'
+import { changeSidebarGroupMembership } from './bot-sidebar-group-membership'
+import { BotGroupLinkRemoveDialog } from './BotGroupLinkRemoveDialog'
+import { botErrorText } from './bot-presentation'
+import { useBotSidebarDragging } from './use-bot-sidebar-interactions'
+import { BOT_SIDEBAR_LEAVE_GROUP_TARGET } from './bot-sidebar-drop-targets'
 import { useBotSidebarSelection } from './use-bot-sidebar-selection'
 /** Lists bots from this computer and paired servers in the sidebar. */
 export function SidebarBotsSection({
@@ -87,15 +88,30 @@ export function SidebarBotsSection({
   }
   const [importOpen, setImportOpen] = useState(false)
   const [editingGroup, setEditingGroup] = useState<
-    BotGroup | { parentKey: string | null; initialMembers?: readonly Bot[] } | null
+    BotGroup | { creating: true; initialMembers?: readonly Bot[] } | null
   >(null)
-  const subgroupParent =
-    editingGroup && 'parentKey' in editingGroup
-      ? groups.find((group) => botSidebarEntryKey(group) === editingGroup.parentKey)
-      : undefined
-  const [movingGroup, setMovingGroup] = useState<BotGroup | null>(null)
+  const [removingLink, setRemovingLink] = useState<{ group: BotGroup; bot: Bot } | null>(null)
   const [folderDialog, setFolderDialog] = useState<BotFolderDialogState | null>(null)
   const [pendingRenameKey, setPendingRenameKey] = useState<string | null>(null)
+  const removeGroupLink = async (group: BotGroup, bot: Bot): Promise<void> => {
+    await changeSidebarGroupMembership(group, bot, false)
+    toast.success(
+      t('bots.groups.removedLinkToast', 'Removed {{name}} from “{{group}}”', {
+        name: bot.name,
+        group: group.name
+      }),
+      {
+        action: {
+          label: t('bots.groups.undoRemoveLink', 'Undo'),
+          onClick: () => {
+            void changeSidebarGroupMembership(group, bot, true).catch((error: unknown) =>
+              toast.error(botErrorText(error))
+            )
+          }
+        }
+      }
+    )
+  }
   // Bots and groups share one list and one order; the folded header shows bots only.
   const savedEntries = useMemo(
     () => getHostKeyedBotSidebarEntries(bots, groups, folderWorkspaces),
@@ -126,7 +142,11 @@ export function SidebarBotsSection({
     return entries.flatMap((entry) => factById.get(entry.id) ?? [])
   }, [savedFacts, entries])
   const rows = useBotSidebarFolderRows({ entries, groups, bots, facts })
-  const { treeRows, membersByGroup, folderSummaries, groupEndIndices } = rows
+  const { treeRows, membersByGroup, folderSummaries, bodyLocationByBotKey, groupEndIndices } = rows
+  const groupsByKey = useMemo(
+    () => new Map(groups.map((group) => [botSidebarEntryKey(group), group])),
+    [groups]
+  )
   const listRef = useRef<HTMLDivElement>(null)
   const leaveTargetRef = useRef<HTMLDivElement>(null)
   const getListScope = useCallback(() => listRef.current, [])
@@ -145,7 +165,8 @@ export function SidebarBotsSection({
       selectedEntryKeys,
       getListScope,
       leaveTargetRef,
-      onCreateGroup: (initialMembers) => setEditingGroup({ parentKey: null, initialMembers })
+      onCreateGroup: (initialMembers) => setEditingGroup({ creating: true, initialMembers }),
+      onRemoveLink: (group, bot) => setRemovingLink({ group, bot })
     })
   const hasEntries = savedEntries.length > 0
   // The first-bot card (whose Skip turns bots off) waits until every host has answered this session
@@ -260,7 +281,7 @@ export function SidebarBotsSection({
                 canCreateGroup={bots.length >= 2}
                 onNewBot={openNewBot}
                 onImport={() => setImportOpen(true)}
-                onNewGroup={() => setEditingGroup({ parentKey: null })}
+                onNewGroup={() => setEditingGroup({ creating: true })}
                 onNewFolder={() => setFolderDialog({ type: 'create', parentId: null })}
               />
             </>
@@ -314,12 +335,10 @@ export function SidebarBotsSection({
                       onFolderAction={setFolderDialog}
                       onToggleFolder={(id) => toggleCollapsedGroup(getBotSidebarFolderGroupKey(id))}
                       onToggleGroup={(id) => toggleCollapsedGroup(getBotSidebarGroupFoldKey(id))}
-                      onCreateSubgroup={
-                        bots.length >= 2 ? (parentKey) => setEditingGroup({ parentKey }) : undefined
-                      }
                       onManageMembers={setEditingGroup}
-                      onMoveGroup={setMovingGroup}
+                      onRemoveLink={(group, bot) => setRemovingLink({ group, bot })}
                       onDeleteGroup={(group) => void deleteGroup(group)}
+                      groupsByKey={groupsByKey}
                       membersByGroup={membersByGroup}
                       activeGroupId={activeGroupId}
                       activeWorkspaceId={activeWorkspaceId}
@@ -334,6 +353,7 @@ export function SidebarBotsSection({
                       onNewFolder={handleNewFolder}
                       folderDrag={folderDragProps(row)}
                       dropTarget={entryDrag.state.dropTargetId === row.id}
+                      bodyLocationByBotKey={bodyLocationByBotKey}
                     />
                   )}
                 />
@@ -364,24 +384,23 @@ export function SidebarBotsSection({
       {folderDialog ? (
         <BotFolderDialogs state={folderDialog} onClose={() => setFolderDialog(null)} />
       ) : null}
-      {movingGroup ? (
-        <BotGroupMoveDialog
-          group={movingGroup}
-          groups={groups}
-          onClose={() => setMovingGroup(null)}
+      {removingLink ? (
+        <BotGroupLinkRemoveDialog
+          open
+          group={removingLink.group}
+          bot={removingLink.bot}
+          onOpenChange={(open) => {
+            if (!open) {
+              setRemovingLink(null)
+            }
+          }}
+          onConfirm={() => removeGroupLink(removingLink.group, removingLink.bot)}
         />
       ) : null}
       {editingGroup ? (
         <LazyBotGroupMembersDialog
-          group={'parentKey' in editingGroup ? undefined : editingGroup}
-          initialMembers={'parentKey' in editingGroup ? editingGroup.initialMembers : undefined}
-          subgroup={
-            subgroupParent && {
-              parentName: subgroupParent.name,
-              onCreated: (group) =>
-                moveBotGroupInSidebar(botSidebarEntryKey(group), botSidebarEntryKey(subgroupParent))
-            }
-          }
+          group={'creating' in editingGroup ? undefined : editingGroup}
+          initialMembers={'creating' in editingGroup ? editingGroup.initialMembers : undefined}
           onClose={() => setEditingGroup(null)}
         />
       ) : null}

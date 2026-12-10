@@ -4,7 +4,7 @@ import { readBotGroupsOnHost } from '@/lib/bot-group-catalog-snapshot'
 import { refreshBotHostGroups } from '@/lib/bot-group-list'
 import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../shared/bot-types'
-import type { BotGroup } from '../../../../shared/bots/bot-group'
+import { canRemoveBotGroupMember, type BotGroup } from '../../../../shared/bots/bot-group'
 import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { groupMemberKeys, mixable, remoteRoster } from './bot-group-members-dialog-roster'
@@ -34,7 +34,7 @@ export function canAddSidebarGroupMember(group: BotGroup, bot: Bot): boolean {
 }
 
 export function canRemoveSidebarGroupMember(group: BotGroup, bot: Bot): boolean {
-  return group.members.length > (group.hostId === bot.hostId ? 1 : 0)
+  return canRemoveBotGroupMember(group, bot.hostId)
 }
 
 export function changeSidebarGroupMembership(

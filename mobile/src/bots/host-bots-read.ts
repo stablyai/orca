@@ -41,7 +41,7 @@ export type HostBotsRead =
       bots: PhoneBot[]
       hideBotCreated: boolean
       view: BotSidebarView
-      /** The host's Bot folders, placements and nested rooms; empty from an older host. */
+      /** The host's Bot folders and placements; empty from an older host. */
       botSidebarFolders: BotSidebarFolderState
       /** The host's Bots switch: off, it lists none and takes no new bot. */
       enabled: boolean

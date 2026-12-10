@@ -5,8 +5,7 @@ import { createUiBotPreferenceActions } from './ui-slice-bot-preference-actions'
 
 const EMPTY_FOLDERS: BotSidebarFolderState = {
   folders: [],
-  placements: {},
-  groupParents: {}
+  placements: {}
 }
 
 function harness() {

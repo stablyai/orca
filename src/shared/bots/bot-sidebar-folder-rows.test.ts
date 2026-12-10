@@ -8,15 +8,10 @@ import {
   withBotSidebarFolderPlacement,
   type BotSidebarFolder
 } from './bot-sidebar-folders'
-import {
-  getBotSidebarGroupPath,
-  moveBotSidebarGroup,
-  removeBotSidebarGroup,
-  type BotSidebarGroupParents
-} from './bot-sidebar-group-parents'
 import { buildBotSidebarFolderRows, getBotSidebarMemberships } from './bot-sidebar-folder-rows'
+import { getBotSidebarBodyLocation } from './bot-sidebar-body-location'
 
-it('places groups and standalone bots together while folder placement overrides group nesting', () => {
+it('places groups and standalone bots together while folder placement wins', () => {
   const folder = { id: 'personal', name: 'Personal', parentId: null }
   const board = 'local/board'
   const room = 'local/room'
@@ -29,7 +24,6 @@ it('places groups and standalone bots together while folder placement overrides 
     ] as const,
     folders: [folder],
     folderPlacements: { [room]: folder.id, [bot]: folder.id },
-    groupParents: { [room]: board },
     isExpanded: () => true
   })
 
@@ -137,70 +131,45 @@ it("persists an explicit root separately from a grouped bot's default placement"
   })
 })
 
-it('keeps nested rooms and direct memberships distinct through save, fold and promotion', () => {
+it('lists each bot under one group and links it from the others', () => {
   const parent = 'local/product'
-  const middle = 'local/mobile'
   const child = 'local/android'
   const coordinator = 'local/lead'
   const builder = 'local/build'
   const shared = 'runtime:office/qa'
   const entries = [
     { id: parent, kind: 'group' },
-    { id: middle, kind: 'group' },
     { id: child, kind: 'group' },
     { id: coordinator, kind: 'bot' },
     { id: builder, kind: 'bot' },
     { id: shared, kind: 'bot' }
   ] as const
-  const saved = normalizeBotSidebarFolderState(
-    JSON.parse(
-      JSON.stringify({
-        groupParents: { [child]: middle, [middle]: parent }
-      })
-    )
-  )
-  expect(getBotSidebarGroupPath(saved.groupParents, child)).toEqual([child, middle, parent])
-  expect(moveBotSidebarGroup(saved.groupParents, parent, child)).toBe(saved.groupParents)
   const groupsByMember = getBotSidebarMemberships(
     new Map([
       [parent, [coordinator, shared]],
       [child, [builder, shared]]
     ])
   )
-  const tree = {
+  const rows = buildBotSidebarFolderRows({
     entries,
     folders: [],
     folderPlacements: {},
     groupsByMember,
     isExpanded: () => true
-  }
-  const take = (parents: BotSidebarGroupParents, folded?: string) => {
-    return buildBotSidebarFolderRows({
-      ...tree,
-      groupParents: parents,
-      isGroupExpanded: (id) => id !== folded
-    }).flatMap((row) => (row.kind === 'folder' ? [] : [[row.kind, row.entry.id, row.depth]]))
-  }
-  expect(take(saved.groupParents)).toEqual([
+  })
+  expect(
+    rows.flatMap((row) => (row.kind === 'folder' ? [] : [[row.kind, row.entry.id, row.depth]]))
+  ).toEqual([
     ['entry', parent, 0],
-    ['entry', middle, 1],
-    ['entry', child, 2],
-    ['entry', builder, 3],
-    ['entry', shared, 3],
     ['entry', coordinator, 1],
-    ['member', shared, 1]
+    ['member', shared, 1],
+    ['entry', child, 0],
+    ['entry', builder, 1],
+    ['entry', shared, 1]
   ])
-  expect(take(saved.groupParents, middle)).toEqual([
-    ['entry', parent, 0],
-    ['entry', middle, 1],
-    ['entry', coordinator, 1],
-    ['member', shared, 1]
-  ])
-  const promoted = removeBotSidebarGroup(saved.groupParents, middle)
-  expect(getBotSidebarGroupPath(promoted, child)).toEqual([child, parent])
 })
 
-it('normalizes malformed folder state without losing the reachable tree or explicit roots', () => {
+it('normalizes malformed folder state and drops legacy room parents', () => {
   const saved = normalizeBotSidebarFolderState(
     JSON.parse(
       JSON.stringify({
@@ -233,7 +202,7 @@ it('normalizes malformed folder state without losing the reachable tree or expli
     { id: 'c', name: 'C', parentId: null }
   ])
   expect(saved.placements).toEqual({ 'local/ok': 'a', 'local/root': null })
-  expect(saved.groupParents).toEqual({ 'local/g1': 'local/g2' })
+  expect(saved).not.toHaveProperty('groupParents')
   expect(
     listBotSidebarFolders(saved.folders).map(({ folder, depth }) => [folder.id, depth])
   ).toEqual([
@@ -241,4 +210,107 @@ it('normalizes malformed folder state without losing the reachable tree or expli
     ['c', 0],
     ['b', 1]
   ])
+})
+
+it('keeps a bot body while its group memberships shrink', () => {
+  const alpha = 'local/alpha'
+  const beta = 'local/beta'
+  const bot = 'local/worker'
+  const entries = [
+    { id: alpha, kind: 'group' },
+    { id: beta, kind: 'group' },
+    { id: bot, kind: 'bot' }
+  ] as const
+  const rowsFor = (memberKeysByGroup: Map<string, readonly string[]>) =>
+    buildBotSidebarFolderRows({
+      entries,
+      folders: [],
+      folderPlacements: {},
+      groupsByMember: getBotSidebarMemberships(memberKeysByGroup),
+      isExpanded: () => true
+    })
+  const bodyParent = (memberKeysByGroup: Map<string, readonly string[]>) => {
+    const row = rowsFor(memberKeysByGroup).find(
+      (candidate) => candidate.kind === 'entry' && candidate.entry.id === bot
+    )
+    return row?.kind === 'entry' ? row.parentId : undefined
+  }
+
+  expect(
+    bodyParent(
+      new Map([
+        [alpha, [bot]],
+        [beta, [bot]]
+      ])
+    )
+  ).toBe(alpha)
+  expect(
+    bodyParent(
+      new Map([
+        [alpha, []],
+        [beta, [bot]]
+      ])
+    )
+  ).toBe(beta)
+  expect(
+    bodyParent(
+      new Map([
+        [alpha, []],
+        [beta, []]
+      ])
+    )
+  ).toBeNull()
+})
+
+it('keeps an explicit folder placement when group memberships change', () => {
+  const group = 'local/alpha'
+  const bot = 'local/worker'
+  const folder = { id: 'work', name: 'Work', parentId: null }
+  const rows = buildBotSidebarFolderRows({
+    entries: [
+      { id: group, kind: 'group' },
+      { id: bot, kind: 'bot' }
+    ],
+    folders: [folder],
+    folderPlacements: { [bot]: folder.id },
+    groupsByMember: getBotSidebarMemberships(new Map([[group, [bot]]])),
+    isExpanded: () => true
+  })
+  const body = rows.find((row) => row.kind === 'entry' && row.entry.id === bot)
+  expect(body?.kind === 'entry' ? body.parentId : undefined).toBe('bot-folder-row:work')
+})
+
+it('names where a bot body sits for link labels', () => {
+  const group = 'local/alpha'
+  const bot = 'local/worker'
+  const folder = { id: 'work', name: 'Work', parentId: null }
+  const groupNames = new Map([[group, 'Alpha']])
+
+  expect(
+    getBotSidebarBodyLocation({
+      botKey: bot,
+      folders: [],
+      placements: {},
+      membershipGroupKeys: [group],
+      groupNames
+    })
+  ).toEqual({ kind: 'group', name: 'Alpha' })
+  expect(
+    getBotSidebarBodyLocation({
+      botKey: bot,
+      folders: [folder],
+      placements: { [bot]: folder.id },
+      membershipGroupKeys: [group],
+      groupNames
+    })
+  ).toEqual({ kind: 'folder', name: 'Work' })
+  expect(
+    getBotSidebarBodyLocation({
+      botKey: bot,
+      folders: [],
+      placements: {},
+      membershipGroupKeys: [],
+      groupNames
+    })
+  ).toEqual({ kind: 'root' })
 })

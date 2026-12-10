@@ -1,5 +1,13 @@
 import type { CSSProperties } from 'react'
 import { Button } from '@/components/ui/button'
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger
+} from '@/components/ui/context-menu'
+import { Link2, MessageSquare, PanelLeft } from 'lucide-react'
+import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { BotSidebarEntry as Entry } from '../../../../shared/bots/bot-sidebar-entries'
@@ -13,6 +21,9 @@ import { BotSidebarDragFrame, BotSidebarEntry, type BotSidebarEntryDrag } from '
 import { BotSidebarFolderRow } from './BotSidebarFolderRow'
 import type { BotSidebarTreeRow } from '../../../../shared/bots/bot-sidebar-folder-rows'
 import type { BotSidebarFolderSummary } from './bot-sidebar-folder-summary'
+import type { BotSidebarBodyLocation } from '../../../../shared/bots/bot-sidebar-body-location'
+import { BotGroupLinkRemoveMenuItem } from './BotRowContextMenu'
+import { canRevealBotSidebarEntry, revealBotSidebarRow } from './reveal-bot-sidebar-row'
 
 type TreeRow = BotSidebarTreeRow<Entry<Bot, BotGroup, FolderWorkspace>>
 
@@ -23,10 +34,10 @@ export function BotSidebarTreeEntry({
   onFolderAction,
   onToggleFolder,
   onToggleGroup,
-  onCreateSubgroup,
   onManageMembers,
-  onMoveGroup,
+  onRemoveLink,
   onDeleteGroup,
+  groupsByKey,
   membersByGroup,
   activeGroupId,
   activeWorkspaceId,
@@ -38,7 +49,8 @@ export function BotSidebarTreeEntry({
   onSelectionContextMenu,
   onNewFolder,
   folderDrag,
-  dropTarget
+  dropTarget,
+  bodyLocationByBotKey
 }: {
   row: TreeRow
   drag?: BotSidebarEntryDrag
@@ -46,10 +58,10 @@ export function BotSidebarTreeEntry({
   onFolderAction: (state: BotFolderDialogState) => void
   onToggleFolder: (id: string) => void
   onToggleGroup: (id: string) => void
-  onCreateSubgroup?: (id: string) => void
   onManageMembers: (group: BotGroup) => void
-  onMoveGroup: (group: BotGroup) => void
+  onRemoveLink: (group: BotGroup, bot: Bot) => void
   onDeleteGroup: (group: BotGroup) => void
+  groupsByKey: ReadonlyMap<string, BotGroup>
   membersByGroup: ReadonlyMap<string, readonly Bot[]>
   activeGroupId: string | null
   activeWorkspaceId: string | null
@@ -62,7 +74,9 @@ export function BotSidebarTreeEntry({
   onNewFolder: (entryKeys: readonly string[]) => void
   folderDrag?: BotSidebarEntryDrag
   dropTarget?: boolean
+  bodyLocationByBotKey: ReadonlyMap<string, BotSidebarBodyLocation>
 }): React.JSX.Element | null {
+  const t = useTranslate()
   if (row.kind === 'folder') {
     return (
       <BotSidebarFolderRow
@@ -88,22 +102,67 @@ export function BotSidebarTreeEntry({
       return null
     }
     const { bot } = entry
+    const group = groupsByKey.get(row.parentId)
+    const location = bodyLocationLabel(t, bodyLocationByBotKey.get(entry.id))
+    const linkLabel = t('bots.groups.linkLabel', 'Link to {{name}} · {{location}}', {
+      name: bot.name,
+      location
+    })
     return (
       <div style={style}>
         <BotSidebarDragFrame id={row.id} drag={drag} dropTarget={dropTarget}>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="w-full min-w-0 justify-start"
-            onClick={() => openBotFromSidebar(bot, onOpen)}
-            title={bot.name}
-            data-bot-sidebar-drop-row=""
-            data-project-group-header-drag-handle={drag?.onPointerDown ? '' : undefined}
-          >
-            <BotAvatar bot={bot} className="size-5 shrink-0 rounded text-2xs" />
-            <span className="truncate">{bot.name}</span>
-          </Button>
+          <ContextMenu>
+            <ContextMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="group/bot-link-row w-full min-w-0 justify-start"
+                onClick={() => openBotFromSidebar(bot, onOpen)}
+                title={linkLabel}
+                aria-label={linkLabel}
+                data-bot-sidebar-drop-row=""
+                data-project-group-header-drag-handle={drag?.onPointerDown ? '' : undefined}
+              >
+                <BotAvatar bot={bot} className="size-5 shrink-0 rounded text-2xs" />
+                <Link2 className="size-3 shrink-0 text-muted-foreground" />
+                <span className="truncate text-muted-foreground group-hover/bot-link-row:text-foreground">
+                  {bot.name}
+                </span>
+              </Button>
+            </ContextMenuTrigger>
+            <ContextMenuContent className="w-52">
+              <ContextMenuItem onSelect={() => openBotFromSidebar(bot, onOpen)}>
+                <MessageSquare className="size-3.5" />
+                {t('bots.groups.openBotLink', 'Open bot')}
+              </ContextMenuItem>
+              <ContextMenuItem
+                onSelect={() =>
+                  revealBotSidebarRow({
+                    sidebarKey: entry.id,
+                    isCurrent: () =>
+                      canRevealBotSidebarEntry({
+                        kind: 'bot',
+                        paused: bot.paused,
+                        hostId: bot.hostId
+                      }),
+                    focusName: false
+                  })
+                }
+              >
+                <PanelLeft className="size-3.5" />
+                {t('bots.groups.showBodyMenu', 'Show bot in sidebar')}
+              </ContextMenuItem>
+              {group ? (
+                <BotGroupLinkRemoveMenuItem
+                  group={group}
+                  bot={bot}
+                  onRemoveLink={onRemoveLink}
+                  separator
+                />
+              ) : null}
+            </ContextMenuContent>
+          </ContextMenu>
         </BotSidebarDragFrame>
       </div>
     )
@@ -120,8 +179,6 @@ export function BotSidebarTreeEntry({
             isActive={activeGroupId === entry.id}
             onOpen={onOpen}
             onManageMembers={() => onManageMembers(group)}
-            onMove={() => onMoveGroup(group)}
-            onCreateChild={onCreateSubgroup && (() => onCreateSubgroup(entry.id))}
             expanded={row.expanded}
             onToggle={() => onToggleGroup(entry.id)}
             onDelete={() => onDeleteGroup(group)}
@@ -132,6 +189,7 @@ export function BotSidebarTreeEntry({
       </div>
     )
   }
+  const linkGroup = row.parentId ? groupsByKey.get(row.parentId) : undefined
   return (
     <div
       style={style}
@@ -150,7 +208,26 @@ export function BotSidebarTreeEntry({
         beginRename={pendingRenameKey === entry.id}
         onBeginRenameConsumed={() => onRenameConsumed(entry.id)}
         onNewFolder={onNewFolder}
+        linkGroup={linkGroup}
+        onRemoveLink={onRemoveLink}
       />
     </div>
   )
+}
+
+function bodyLocationLabel(
+  t: ReturnType<typeof useTranslate>,
+  location: BotSidebarBodyLocation | undefined
+): string {
+  if (location?.kind === 'folder') {
+    return t('bots.groups.bodyLocationFolder', 'bot in folder “{{name}}”', {
+      name: location.name
+    })
+  }
+  if (location?.kind === 'group') {
+    return t('bots.groups.bodyLocationGroup', 'bot in group chat “{{name}}”', {
+      name: location.name
+    })
+  }
+  return t('bots.groups.bodyLocationRoot', 'bot at the top level')
 }

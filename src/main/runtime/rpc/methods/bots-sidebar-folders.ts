@@ -11,11 +11,6 @@ import {
   withBotSidebarFolderPlacement,
   type BotSidebarFolderState
 } from '../../../../shared/bots/bot-sidebar-folders'
-import {
-  getBotSidebarGroupPath,
-  moveBotSidebarGroup,
-  removeBotSidebarGroup
-} from '../../../../shared/bots/bot-sidebar-group-parents'
 import { normalizeBotSidebarView } from '../../../../shared/bots/bot-sidebar-view'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import {
@@ -26,7 +21,6 @@ import {
   BotSidebarFolderRenameParams,
   BotSidebarGroupMoveParams
 } from '../../../../shared/rpc-contract/bots-sidebar-folders-params'
-import { runtimeBotGroups } from '../../../bots/bot-group-runtime'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 
 export function readRuntimeBotSidebar(runtime: RpcContext['runtime']) {
@@ -82,22 +76,6 @@ function nextFolderId(state: BotSidebarFolderState): string {
     id = `folder-${randomUUID()}`
   }
   return id
-}
-
-function localGroupId(groupKey: string): string | null {
-  const prefix = `${LOCAL_EXECUTION_HOST_ID}/`
-  return groupKey.startsWith(prefix) ? groupKey.slice(prefix.length) : null
-}
-
-function requireLocalGroup(runtime: RpcContext['runtime'], groupKey: string): void {
-  const groupId = localGroupId(groupKey)
-  if (!groupId) {
-    throw new InvalidArgumentError('Group not found')
-  }
-  const groups = runtime.bots.enabled() ? runtimeBotGroups(runtime).store.listing() : []
-  if (!groups.some((group) => group.id === groupId)) {
-    throw new InvalidArgumentError('Group not found')
-  }
 }
 
 export const BOT_SIDEBAR_FOLDER_METHODS = [
@@ -217,45 +195,10 @@ export const BOT_SIDEBAR_FOLDER_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: BotSidebarGroupMoveParams,
-    handler: (params, { runtime }) => {
-      const current = readRuntimeBotSidebarFolders(runtime)
-      const groupKey = resolveEntryKey(params.groupKey)
-      const parentKey = params.parentKey === null ? null : resolveEntryKey(params.parentKey)
-      requireLocalGroup(runtime, groupKey)
-      if (parentKey !== null) {
-        requireLocalGroup(runtime, parentKey)
-        if (getBotSidebarGroupPath(current.groupParents, parentKey).includes(groupKey)) {
-          throw new InvalidArgumentError('A group cannot move inside itself')
-        }
-      }
-      const state = saveRuntimeBotSidebarFolders(runtime, {
-        ...current,
-        groupParents: moveBotSidebarGroup(current.groupParents, groupKey, parentKey)
-      })
-      return {
-        groupKey,
-        parentKey,
-        botSidebarFolders: state
-      }
-    }
+    handler: (params, { runtime }) => ({
+      groupKey: resolveEntryKey(params.groupKey),
+      parentKey: null,
+      botSidebarFolders: readRuntimeBotSidebarFolders(runtime)
+    })
   })
 ] as const
-
-/** Deletes a room's sidebar parent links after its own record is gone. */
-export function removeDeletedBotGroupFromSidebar(
-  runtime: RpcContext['runtime'],
-  groupId: string
-): void {
-  try {
-    const current = readRuntimeBotSidebarFolders(runtime)
-    const groupParents = removeBotSidebarGroup(
-      current.groupParents,
-      `${LOCAL_EXECUTION_HOST_ID}/${groupId}`
-    )
-    if (groupParents !== current.groupParents) {
-      runtime.updateUIState({ botSidebarFolders: { ...current, groupParents } })
-    }
-  } catch {
-    // The room deletion already succeeded; stale sidebar links normalize away when state is readable.
-  }
-}

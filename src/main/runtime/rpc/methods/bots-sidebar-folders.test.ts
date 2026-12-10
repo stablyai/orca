@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { EMPTY_BOT_SIDEBAR_FOLDER_STATE } from '../../../../shared/bots/bot-sidebar-folders'
 import { BotSidebarFolderCreateParams } from '../../../../shared/rpc-contract/bots-sidebar-folders-params'
-import {
-  BOT_SIDEBAR_FOLDER_METHODS,
-  removeDeletedBotGroupFromSidebar
-} from './bots-sidebar-folders'
+import { BOT_SIDEBAR_FOLDER_METHODS } from './bots-sidebar-folders'
 import type { RpcContext } from '../core'
 
 function runtimeWith(uiState: Record<string, unknown>, writeThrows = false) {
@@ -114,19 +111,45 @@ describe('Bot sidebar folder RPC', () => {
     ).toBe(false)
   })
 
-  it('drops a deleted room from the parent chain and promotes its children', () => {
+  it('drops legacy room parents from reads and keeps folders and placements', () => {
     const { runtime, state } = runtimeWith({
       botSidebarFolders: {
-        ...EMPTY_BOT_SIDEBAR_FOLDER_STATE,
+        folders: [{ id: 'work', name: 'Work', parentId: null }],
+        placements: { 'local/g2': 'work' },
         groupParents: {
-          'local/child': 'local/deleted',
-          'local/other': 'local/child'
+          'local/g2': 'local/g1',
+          'local/g1': 'local/g2'
         }
       }
     })
-    removeDeletedBotGroupFromSidebar(runtime, 'deleted')
-    expect(state.botSidebarFolders).toMatchObject({
-      groupParents: { 'local/other': 'local/child' }
+    const listed = call<{ botSidebarFolders: Record<string, unknown> }>(
+      runtime,
+      'bots.folders.list'
+    )
+    expect(listed.botSidebarFolders).toMatchObject({
+      folders: [{ id: 'work', name: 'Work', parentId: null }],
+      placements: { 'local/g2': 'work' }
+    })
+    expect(listed.botSidebarFolders).not.toHaveProperty('groupParents')
+    call(runtime, 'bots.folders.rename', { folderId: 'work', name: 'Deep work' })
+    expect(state.botSidebarFolders).not.toHaveProperty('groupParents')
+  })
+
+  it('accepts the retired group move without changing the sidebar state', () => {
+    const { runtime, state } = runtimeWith({
+      botSidebarFolders: {
+        folders: [{ id: 'work', name: 'Work', parentId: null }],
+        placements: { 'local/g2': 'work' }
+      }
+    })
+    const result = call<{ groupKey: string; parentKey: null }>(runtime, 'bots.groups.move', {
+      groupKey: 'local/g2',
+      parentKey: 'local/g1'
+    })
+    expect(result).toMatchObject({ groupKey: 'local/g2', parentKey: null })
+    expect(state.botSidebarFolders).toEqual({
+      folders: [{ id: 'work', name: 'Work', parentId: null }],
+      placements: { 'local/g2': 'work' }
     })
   })
 

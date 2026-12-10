@@ -1,14 +1,12 @@
-import { useCallback, useMemo, useRef, type RefObject } from 'react'
+import { useCallback, useMemo, type RefObject } from 'react'
 import { toast } from 'sonner'
 import { useProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/project-group-header-drag'
 import { getProjectGroupHeaderDragBucketKey } from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { updateBot } from '@/lib/bot-catalog'
 import { readBotHostState } from '@/lib/bot-catalog-snapshot'
-import { useAppStore } from '@/store'
 import type { Bot } from '../../../../shared/bot-types'
-import { reorderBotSidebarFolders } from '../../../../shared/bots/bot-sidebar-folders'
-import { getBotSidebarGroupFoldKey } from '../../../../shared/bots/bot-sidebar-group-parents'
+import type { BotGroup } from '../../../../shared/bots/bot-group'
 import {
   botSidebarFolderRowId,
   type BotSidebarTreeRow
@@ -16,57 +14,19 @@ import {
 import type { getHostKeyedBotSidebarEntries } from './bot-sidebar-entry-keys'
 import type { useBotSidebarFolderRows } from './use-bot-sidebar-folder-rows'
 import type { BotSidebarEntryDrag } from './BotSidebarEntry'
-import { botErrorMessage, botErrorText } from './bot-presentation'
-import { moveBotSidebarEntriesToFolder, unfoldBotSidebarEntry } from './unfold-bot-sidebar-folders'
+import { botErrorMessage } from './bot-presentation'
 import {
   canAddSidebarGroupMember,
   canCreateSidebarBotGroup,
-  canRemoveSidebarGroupMember,
-  changeSidebarGroupMembership
+  canRemoveSidebarGroupMember
 } from './bot-sidebar-group-membership'
+import { BOT_SIDEBAR_LEAVE_GROUP_TARGET, botSidebarDropAction } from './bot-sidebar-drop-targets'
+import { botSidebarDropTargetKind, commitBotSidebarDrop } from './bot-sidebar-drop-actions'
+import { useBotSidebarFolderOrder } from './use-bot-sidebar-folder-order'
 
 type SidebarEntry = ReturnType<typeof getHostKeyedBotSidebarEntries>[number]
 type SidebarRow = BotSidebarTreeRow<SidebarEntry>
 type FolderRows = ReturnType<typeof useBotSidebarFolderRows<SidebarEntry>>
-
-function useFolderOrder() {
-  const setBotSidebarFolders = useAppStore((state) => state.setBotSidebarFolders)
-  const pendingOrder = useRef<Map<string, number> | null>(null)
-  return useCallback(
-    (rowId: string, tabOrder: number) => {
-      if (pendingOrder.current) {
-        pendingOrder.current.set(rowId, tabOrder)
-        return
-      }
-      const order = new Map([[rowId, tabOrder]])
-      pendingOrder.current = order
-      queueMicrotask(() => {
-        pendingOrder.current = null
-        void setBotSidebarFolders((current) => {
-          let folders = current.folders
-          const parents = new Set(
-            folders
-              .filter((folder) => order.has(botSidebarFolderRowId(folder.id)))
-              .map((folder) => folder.parentId)
-          )
-          for (const parentId of parents) {
-            const siblings = folders.filter((folder) => folder.parentId === parentId)
-            const orderedIds = siblings
-              .map((folder, index) => ({
-                id: folder.id,
-                order: order.get(botSidebarFolderRowId(folder.id)) ?? index
-              }))
-              .sort((left, right) => left.order - right.order)
-              .map(({ id }) => id)
-            folders = reorderBotSidebarFolders(folders, parentId, orderedIds)
-          }
-          return folders === current.folders ? current : { ...current, folders }
-        }).catch((error: unknown) => toast.error(botErrorMessage(error)))
-      })
-    },
-    [setBotSidebarFolders]
-  )
-}
 
 function entryBodyAt(hit: Element, clientY: number): string | undefined {
   const body = hit.closest('[data-bot-sidebar-drop-row]')
@@ -81,8 +41,6 @@ function entryBodyAt(hit: Element, clientY: number): string | undefined {
   return body.closest<HTMLElement>('[data-bot-sidebar-entry]')?.dataset.botSidebarEntry
 }
 
-export const BOT_SIDEBAR_LEAVE_GROUP_TARGET = 'leave-group'
-
 export function useBotSidebarDragging({
   rows,
   manualOrder,
@@ -90,7 +48,8 @@ export function useBotSidebarDragging({
   selectedEntryKeys,
   getListScope,
   leaveTargetRef,
-  onCreateGroup
+  onCreateGroup,
+  onRemoveLink
 }: {
   rows: FolderRows
   manualOrder: boolean
@@ -99,6 +58,7 @@ export function useBotSidebarDragging({
   getListScope: () => HTMLElement | null
   leaveTargetRef: RefObject<HTMLElement | null>
   onCreateGroup: (members: readonly Bot[]) => void
+  onRemoveLink: (group: BotGroup, bot: Bot) => void
 }) {
   const rowById = useMemo(() => new Map(rows.treeRows.map((row) => [row.id, row])), [rows.treeRows])
   const groupAt = (id: string | null) => {
@@ -151,36 +111,67 @@ export function useBotSidebarDragging({
         }
         const folderId = hit.closest<HTMLElement>('[data-bot-folder-drop-target]')?.dataset
           .botFolderDropTarget
-        if (folderId) {
-          return { id: botSidebarFolderRowId(folderId) }
-        }
-        const sort = manualOrder && row.kind === 'entry' ? null : blocked
-        if (row.entry.kind !== 'bot') {
-          return sort
-        }
-        const { bot } = row.entry
-        if (leavingGroup) {
-          const group = groupAt(source.parentGroupId)
-          return group &&
-            readBotHostState(group.hostId) === 'live' &&
-            canRemoveSidebarGroupMember(group, bot)
-            ? { id: BOT_SIDEBAR_LEAVE_GROUP_TARGET }
-            : blocked
-        }
-        const targetId = entryBodyAt(hit, point.clientY)
+        const targetId = leavingGroup || folderId ? null : entryBodyAt(hit, point.clientY)
         const target = targetId ? rowById.get(targetId) : undefined
-        if (!target || target.kind === 'folder') {
-          return sort
+        const targetKind = botSidebarDropTargetKind(Boolean(leavingGroup), folderId, target)
+        const action = botSidebarDropAction(
+          {
+            kind: row.kind,
+            entryKind: row.entry.kind,
+            underGroup: groupAt(source.parentGroupId) !== undefined
+          },
+          targetKind
+        )
+        switch (action) {
+          case 'move-to-folder':
+            return folderId ? { id: botSidebarFolderRowId(folderId) } : blocked
+          case 'remove-from-group': {
+            if (row.entry.kind !== 'bot') {
+              return blocked
+            }
+            const group = groupAt(source.parentGroupId)
+            return group &&
+              readBotHostState(group.hostId) === 'live' &&
+              canRemoveSidebarGroupMember(group, row.entry.bot)
+              ? { id: BOT_SIDEBAR_LEAVE_GROUP_TARGET }
+              : blocked
+          }
+          case 'add-to-group': {
+            if (
+              row.entry.kind !== 'bot' ||
+              !target ||
+              target.kind === 'folder' ||
+              target.entry.kind !== 'group'
+            ) {
+              return blocked
+            }
+            const { group } = target.entry
+            return readBotHostState(row.entry.bot.hostId) === 'live' &&
+              readBotHostState(group.hostId) === 'live' &&
+              canAddSidebarGroupMember(group, row.entry.bot)
+              ? { id: target.id }
+              : blocked
+          }
+          case 'create-group': {
+            if (
+              row.entry.kind !== 'bot' ||
+              !target ||
+              target.kind === 'folder' ||
+              target.entry.kind !== 'bot'
+            ) {
+              return blocked
+            }
+            return readBotHostState(row.entry.bot.hostId) === 'live' &&
+              readBotHostState(target.entry.bot.hostId) === 'live' &&
+              canCreateSidebarBotGroup(row.entry.bot, target.entry.bot)
+              ? { id: target.id }
+              : blocked
+          }
+          case 'reorder':
+            return manualOrder && row.kind === 'entry' ? null : blocked
+          case 'blocked':
+            return blocked
         }
-        const owner = target.entry.kind === 'group' ? target.entry.group : target.entry.bot
-        if (readBotHostState(bot.hostId) !== 'live' || readBotHostState(owner.hostId) !== 'live') {
-          return blocked
-        }
-        const valid =
-          target.entry.kind === 'group'
-            ? canAddSidebarGroupMember(target.entry.group, bot)
-            : canCreateSidebarBotGroup(bot, target.entry.bot)
-        return valid ? { id: target.id } : blocked
       },
       commit(source, targetId) {
         const row = rowById.get(source.groupId)
@@ -188,42 +179,23 @@ export function useBotSidebarDragging({
           return
         }
         const target = rowById.get(targetId)
-        if (target?.kind === 'folder') {
-          const keys =
-            row.kind === 'entry' && selectedEntryKeys.includes(row.entry.id)
-              ? selectedEntryKeys
-              : [row.entry.id]
-          void moveBotSidebarEntriesToFolder(keys, target.folder.id).catch((error: unknown) =>
-            toast.error(botErrorMessage(error))
-          )
-          return
-        }
-        if (row.entry.kind !== 'bot') {
-          return
-        }
-        const { bot } = row.entry
-        if (targetId === BOT_SIDEBAR_LEAVE_GROUP_TARGET) {
-          const group = groupAt(source.parentGroupId)
-          if (group) {
-            void changeSidebarGroupMembership(group, bot, false).catch((error: unknown) =>
-              toast.error(botErrorText(error))
-            )
-          }
-        } else if (target?.entry.kind === 'group') {
-          const { group } = target.entry
-          void changeSidebarGroupMembership(group, bot, true)
-            .then(() => unfoldBotSidebarEntry(target.id, [getBotSidebarGroupFoldKey(target.id)]))
-            .catch((error: unknown) => toast.error(botErrorText(error)))
-        } else if (target?.entry.kind === 'bot') {
-          onCreateGroup([target.entry.bot, bot])
-        }
+        commitBotSidebarDrop({
+          row,
+          target,
+          targetId,
+          sourceParentGroupId: source.parentGroupId ?? null,
+          sourceGroup: groupAt(source.parentGroupId),
+          selectedEntryKeys,
+          onCreateGroup,
+          onRemoveLink
+        })
       }
     }
   })
   const folderDrag = useProjectGroupHeaderDrag({
     sidebarProjectGroupHeaderIdsByBucket: rows.folderIdsByBucket,
     projectGroupById: rows.folderDragItemById,
-    onCommitProjectGroupTabOrder: useFolderOrder(),
+    onCommitProjectGroupTabOrder: useBotSidebarFolderOrder(),
     getScrollContainer: getListScope
   })
   const draggingEntryId = entryDrag.state.draggingGroupId

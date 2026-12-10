@@ -13,7 +13,8 @@ import {
   Play,
   Settings,
   Trash2,
-  UserPlus
+  UserPlus,
+  X
 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
@@ -30,6 +31,7 @@ import { updateBot } from '@/lib/bot-catalog'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../shared/bot-types'
+import { canRemoveBotGroupMember, type BotGroup } from '../../../../shared/bots/bot-group'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import {
@@ -87,7 +89,9 @@ export function BotRowMenuItems({
   offline,
   selectedEntryKeys,
   onNewFolder,
-  onShare
+  onShare,
+  linkGroup,
+  onRemoveLink
 }: {
   bot: Bot
   home: FolderWorkspace
@@ -95,6 +99,8 @@ export function BotRowMenuItems({
   selectedEntryKeys?: readonly string[]
   onNewFolder?: (entryKeys: readonly string[]) => void
   onShare?: () => void
+  linkGroup?: BotGroup
+  onRemoveLink?: (group: BotGroup, bot: Bot) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const entryKey = botSidebarEntryKey(bot)
@@ -130,11 +136,55 @@ export function BotRowMenuItems({
         onNewFolder={onNewFolder}
         disabled={offline}
       />
+      {linkGroup && onRemoveLink ? (
+        <BotGroupLinkRemoveMenuItem
+          group={linkGroup}
+          bot={bot}
+          onRemoveLink={onRemoveLink}
+          separator
+        />
+      ) : null}
       <ContextMenuSeparator />
       <ContextMenuItem onSelect={() => window.api.ui.writeClipboardText(home.folderPath)}>
         <Copy className="size-3.5" />
         {t('bots.row.copyPath', 'Copy Path')}
       </ContextMenuItem>
+    </>
+  )
+}
+
+/** Removes only a group chat's link; the bot and every other placement stay. */
+export function BotGroupLinkRemoveMenuItem({
+  group,
+  bot,
+  onRemoveLink,
+  separator = false
+}: {
+  group: BotGroup
+  bot: Bot
+  onRemoveLink: (group: BotGroup, bot: Bot) => void
+  separator?: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  const canRemove = canRemoveBotGroupMember(group, bot.hostId)
+  const reason = t('bots.groups.keepHostBot', 'Keep at least one bot on the group’s computer.')
+  return (
+    <>
+      {separator ? <ContextMenuSeparator /> : null}
+      <ContextMenuItem
+        variant="destructive"
+        disabled={!canRemove}
+        title={canRemove ? undefined : reason}
+        onSelect={() => onRemoveLink(group, bot)}
+      >
+        <X className="size-3.5" />
+        {t('bots.groups.removeLinkMenu', 'Remove from group chat…')}
+      </ContextMenuItem>
+      {canRemove ? null : (
+        <div className="px-2 py-1.5 text-xs leading-snug whitespace-normal text-destructive">
+          {reason}
+        </div>
+      )}
     </>
   )
 }

@@ -13,11 +13,7 @@ import {
   indexBotSidebarFolders,
   withBotSidebarFolderPlacement
 } from '../../../../shared/bots/bot-sidebar-folders'
-import {
-  getBotSidebarGroupFoldKey,
-  getBotSidebarGroupPath,
-  moveBotSidebarGroup
-} from '../../../../shared/bots/bot-sidebar-group-parents'
+import { getBotSidebarGroupFoldKey } from '../../../../shared/bots/bot-sidebar-group-folds'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { groupMemberKeys } from './bot-group-members-dialog-roster'
@@ -39,27 +35,7 @@ export function unfoldBotSidebarFolder(folderId: string): void {
   unfoldKeys(getBotSidebarFolderPathIds(folders, folderId).map(getBotSidebarFolderGroupKey))
 }
 
-export async function moveBotGroupInSidebar(
-  entryKey: string,
-  parentKey: string | null
-): Promise<void> {
-  await useAppStore.getState().setBotSidebarFolders((view) => {
-    const groupParents = moveBotSidebarGroup(view.groupParents, entryKey, parentKey)
-    if (parentKey !== (groupParents[entryKey] ?? null)) {
-      throw new Error(translate('bots.folders.invalidGroupParent', 'Invalid parent group'))
-    }
-    const placements = withBotSidebarFolderPlacement(view.placements, entryKey, undefined)
-    return groupParents === view.groupParents && placements === view.placements
-      ? view
-      : { ...view, groupParents, placements }
-  })
-  if (parentKey !== null) {
-    const { groupParents } = useAppStore.getState().botSidebarFolders
-    unfoldKeys(getBotSidebarGroupPath(groupParents, parentKey).map(getBotSidebarGroupFoldKey))
-  }
-}
-
-/** Moves one or more sidebar entries together; a group loses its room parent when it enters a folder. */
+/** Moves one or more sidebar entries together into a folder. */
 export async function moveBotSidebarEntriesToFolder(
   entryKeys: readonly string[],
   folderId: string | null | undefined
@@ -70,18 +46,11 @@ export async function moveBotSidebarEntriesToFolder(
         translate('bots.folders.destinationUnavailable', 'Destination folder is unavailable')
       )
     }
-    const keys = [...new Set(entryKeys)].filter((key) => key !== '__proto__')
     let placements = view.placements
-    let groupParents = view.groupParents
-    for (const entryKey of keys) {
+    for (const entryKey of [...new Set(entryKeys)].filter((key) => key !== '__proto__')) {
       placements = withBotSidebarFolderPlacement(placements, entryKey, folderId)
-      if (folderId !== undefined) {
-        groupParents = moveBotSidebarGroup(groupParents, entryKey, null)
-      }
     }
-    return placements === view.placements && groupParents === view.groupParents
-      ? view
-      : { ...view, placements, groupParents }
+    return placements === view.placements ? view : { ...view, placements }
   })
   if (typeof folderId === 'string') {
     unfoldBotSidebarFolder(folderId)
@@ -97,7 +66,7 @@ export function unfoldBotSidebarEntry(
   additionalKeys: Iterable<string> = [BOTS_GROUP_KEY]
 ): void {
   const state = useAppStore.getState()
-  const { folders, placements, groupParents } = state.botSidebarFolders
+  const { folders, placements } = state.botSidebarFolders
   const placement = getBotSidebarFolderPlacement(
     placements[entryKey],
     indexBotSidebarFolders(folders)
@@ -112,15 +81,17 @@ export function unfoldBotSidebarEntry(
 
   const homes = withKeptBotHomes(selectFolderWorkspaces(state) ?? [], readBotHostIds(), readBots())
   const groupRows = getBotHomes(readBotGroups(), homes).map(({ bot }) => bot)
-  const isGroup = groupRows.some((group) => botSidebarEntryKey(group) === entryKey)
-  const containingGroup = isGroup
-    ? groupParents[entryKey]
-    : groupRows
-        .filter((group) => groupMemberKeys(group, botSidebarEntryKey).includes(entryKey))
-        .map(botSidebarEntryKey)
-        .sort()[0]
-  const groupKeys = containingGroup
-    ? getBotSidebarGroupPath(groupParents, containingGroup).map(getBotSidebarGroupFoldKey)
-    : []
-  unfoldKeys([...additionalKeys, ...groupKeys])
+  const containingGroup = groupRows
+    .filter((group) => groupMemberKeys(group, botSidebarEntryKey).includes(entryKey))
+    .map(botSidebarEntryKey)
+    .sort()[0]
+  const groupKeys = containingGroup ? [getBotSidebarGroupFoldKey(containingGroup)] : []
+  const groupPlacement = containingGroup
+    ? getBotSidebarFolderPlacement(placements[containingGroup], indexBotSidebarFolders(folders))
+    : undefined
+  const groupFolderKeys =
+    typeof groupPlacement === 'string'
+      ? getBotSidebarFolderPathIds(folders, groupPlacement).map(getBotSidebarFolderGroupKey)
+      : []
+  unfoldKeys([...additionalKeys, ...groupFolderKeys, ...groupKeys])
 }

@@ -19,6 +19,7 @@ import { setHostBotsShownAll } from './host-bots-shown-all-store'
 import { MobileBotGroupRow } from './MobileBotHomeRow'
 import { MobileBotChatPaging, MobileBotChatRow } from './MobileBotChatRows'
 import { useMobileBotGroupEditor } from './use-mobile-bot-group-editor'
+import { useMobileBotLinkActions } from './use-mobile-bot-link-actions'
 import { MobileBotFolderRow } from './MobileBotFolderRow'
 import { MobileBotMemberRow } from './MobileBotMemberRow'
 import { openMobileBotSidebarFold, toggleMobileBotSidebarFold } from './bot-sidebar-fold-store'
@@ -66,6 +67,7 @@ export function withBotSidebarRevealOpen(
 /** The host list's bot parts: the Bots header and its "+", its end lines, group rows, and the group sheets. */
 export function useMobileBotsListParts(controller: HostScreenController) {
   const groupEditor = useMobileBotGroupEditor(controller)
+  const linkActions = useMobileBotLinkActions(controller)
   const { newBot, hostId } = controller
   /** Opens or folds a bot's chats on this phone alone. */
   const toggleBot = useCallback(
@@ -181,6 +183,7 @@ export function useMobileBotsListParts(controller: HostScreenController) {
               facts.chatSessionId ? chatPaneKey(facts.chatSessionId) : undefined
             )
           }
+          onLongPress={() => linkActions.show(facts, item)}
         />
       )
     }
@@ -197,5 +200,17 @@ export function useMobileBotsListParts(controller: HostScreenController) {
       />
     ) : null
   }
-  return { header, footer, groupRow, toggleBot, sheets: groupEditor.sheets }
+  return {
+    header,
+    footer,
+    groupRow,
+    toggleBot,
+    showBodyLinkActions: linkActions.showBody,
+    sheets: (
+      <>
+        {groupEditor.sheets}
+        {linkActions.sheets}
+      </>
+    )
+  }
 }

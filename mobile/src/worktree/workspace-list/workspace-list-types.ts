@@ -9,6 +9,7 @@ import type {
   MobileBotChatPagingFacts,
   MobileBotChatRowFacts,
   MobileBotFolderRowFacts,
+  MobileBotGroupLinkFacts,
   MobileBotGroupRowFacts,
   MobileBotMemberRowFacts,
   MobileBotRowFacts
@@ -70,6 +71,8 @@ export type WorktreeRowView = WorktreeHostContextView & {
   botSidebarReveal?: { hostKey: string; folderIds: readonly string[] }
   /** A second room membership, drawn as a compact link to the bot. */
   botMember?: MobileBotMemberRowFacts
+  /** The group chat whose link a bot's own row stands for, when membership placed it there. */
+  botGroupLink?: MobileBotGroupLinkFacts
   /** Indentation inside the Bots tree, in addition to a bot's chats' own depth. */
   botTreeDepth?: number
   botWorkspace?: true

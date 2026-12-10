@@ -1,4 +1,6 @@
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
+import { canRemoveBotGroupMember } from '../../../src/shared/bots/bot-group'
+import { getBotSidebarBodyLocation } from '../../../src/shared/bots/bot-sidebar-body-location'
 import {
   getBotSidebarFolderGroupKey,
   type BotSidebarFolderState
@@ -9,15 +11,18 @@ import {
   getBotSidebarMemberships,
   type BotSidebarTreeRow
 } from '../../../src/shared/bots/bot-sidebar-folder-rows'
-import { getBotSidebarGroupFoldKey } from '../../../src/shared/bots/bot-sidebar-group-parents'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
+import { getBotSidebarGroupFoldKey } from '../../../src/shared/bots/bot-sidebar-group-folds'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../src/shared/execution-host/execution-host'
 import type { WorkspaceListItem } from '../worktree/workspace-list/workspace-list-types'
 import type { MobileBotSidebarFold } from './bot-sidebar-fold-store'
 import { mobileBotSidebarFoldKey } from './bot-sidebar-fold-store'
 import type { DrawnBotEntry } from './host-bot-entries'
 import type { ListedBot } from './host-bots-operations'
 import type { HostBotListing } from './host-bot-listing'
-import { mobileBotAvatarSource } from './host-bot-row-facts'
+import { mobileBotAvatarSource, type MobileBotGroupLinkFacts } from './host-bot-row-facts'
 import { buildMobileBotFolderView } from './host-bot-folder-stats'
 
 export type MobileBotTreeUnit = {
@@ -33,18 +38,6 @@ export type MobileBotTreeUnit = {
 type ProjectedSidebarEntry =
   | { kind: 'bot'; id: string; bot: ListedBot; home: DrawnBotEntry }
   | { kind: 'group'; id: string; group: BotGroup; home: DrawnBotEntry }
-
-const LOCAL_PREFIX = `${LOCAL_EXECUTION_HOST_ID}/`
-
-function localGroupParents(parents: BotSidebarFolderState['groupParents']): Record<string, string> {
-  const local: Record<string, string> = {}
-  for (const [key, parentKey] of Object.entries(parents)) {
-    if (key.startsWith(LOCAL_PREFIX) && parentKey.startsWith(LOCAL_PREFIX)) {
-      local[key] = parentKey
-    }
-  }
-  return local
-}
 
 function treeRowKey(row: BotSidebarTreeRow<ProjectedSidebarEntry>): string {
   return row.kind === 'entry' ? row.entry.id : row.id
@@ -64,6 +57,7 @@ export function buildMobileBotEntryRows(args: {
   const { arranged, listings, pairedHostId, folderState, folderFolds, hierarchy } = args
   const now = args.now ?? Date.now()
   const botsByKey = new Map<string, ListedBot>()
+  const botHostByKey = new Map<string, ExecutionHostId>()
   const groupsByKey = new Map<string, BotGroup>()
   const memberKeysByGroup = new Map<string, string[]>()
   for (const listing of listings) {
@@ -71,7 +65,9 @@ export function buildMobileBotEntryRows(args: {
       continue
     }
     for (const bot of listing.bots) {
-      botsByKey.set(`${listing.hostId}/${bot.id}`, bot)
+      const key = `${listing.hostId}/${bot.id}`
+      botsByKey.set(key, bot)
+      botHostByKey.set(key, listing.hostId)
     }
     for (const group of listing.groups ?? []) {
       const groupKey = `${listing.hostId}/${group.id}`
@@ -103,12 +99,51 @@ export function buildMobileBotEntryRows(args: {
     folderState,
     now
   )
+  const groupsByMember = getBotSidebarMemberships(memberKeysByGroup)
+  const groupNames = new Map([...groupsByKey].map(([key, group]) => [key, group.name] as const))
+  const linkFactsFor = (
+    entry: Extract<ProjectedSidebarEntry, { kind: 'bot' }>,
+    group: BotGroup
+  ): MobileBotGroupLinkFacts => {
+    const botKey = entry.id
+    const folderPath = folderPathOf(botKey)
+    const membershipGroupKeys = groupsByMember.get(botKey) ?? []
+    const bodyLocation = getBotSidebarBodyLocation({
+      botKey,
+      folders: hierarchy ? folderState.folders : [],
+      placements: hierarchy ? placements : {},
+      membershipGroupKeys,
+      groupNames
+    })
+    const bodyGroupKey =
+      bodyLocation.kind === 'group'
+        ? (membershipGroupKeys.find((key) => groupsByKey.has(key)) ?? null)
+        : null
+    const bodyFolderPath = bodyGroupKey === null ? folderPath : folderPathOf(bodyGroupKey)
+    const botHostId = botHostByKey.get(botKey) ?? LOCAL_EXECUTION_HOST_ID
+    return {
+      botId: entry.bot.id,
+      name: entry.bot.name,
+      hostKey: pairedHostId,
+      botHostId,
+      group: {
+        id: group.id,
+        name: group.name,
+        hostId: group.hostId,
+        canRemove: canRemoveBotGroupMember(group, botHostId)
+      },
+      body: {
+        location: bodyLocation,
+        folderIds: bodyFolderPath?.ids ?? [],
+        groupFoldKey: bodyGroupKey ? getBotSidebarGroupFoldKey(bodyGroupKey) : null
+      }
+    }
+  }
   const rows = buildBotSidebarFolderRows({
     entries,
     folders: hierarchy ? folderState.folders : [],
     folderPlacements: hierarchy ? placements : {},
-    groupParents: hierarchy ? localGroupParents(folderState.groupParents) : {},
-    groupsByMember: hierarchy ? getBotSidebarMemberships(memberKeysByGroup) : new Map(),
+    groupsByMember: hierarchy ? groupsByMember : new Map(),
     isExpanded: (folderId) => !folded(getBotSidebarFolderGroupKey(folderId)),
     isGroupExpanded: (groupKey) => !folded(getBotSidebarGroupFoldKey(groupKey))
   })
@@ -131,10 +166,12 @@ export function buildMobileBotEntryRows(args: {
       if (row.entry.kind !== 'bot') {
         continue
       }
+      const group = groupsByKey.get(row.parentId)
       const anchor: WorkspaceListItem | undefined = row.entry.home.items[0]
-      if (!anchor) {
+      if (!anchor || !group) {
         continue
       }
+      const linkFacts = linkFactsFor(row.entry, group)
       units.push({
         key,
         kind: 'member',
@@ -147,8 +184,7 @@ export function buildMobileBotEntryRows(args: {
               sectionListKey: `bot-member:${pairedHostId}:${row.id}`,
               botTreeDepth: row.depth,
               botMember: {
-                botId: row.entry.bot.id,
-                name: row.entry.bot.name,
+                ...linkFacts,
                 avatar: mobileBotAvatarSource(row.entry.bot),
                 chatSessionId: row.entry.bot.chatSessionId ?? null
               }
@@ -159,6 +195,9 @@ export function buildMobileBotEntryRows(args: {
       continue
     }
     const revealPath = !hierarchy && row.entry.kind === 'bot' ? folderPathOf(row.entry.id) : null
+    const bodyEntry = hierarchy && row.entry.kind === 'bot' ? row.entry : null
+    const parentGroup = bodyEntry && row.parentId ? groupsByKey.get(row.parentId) : undefined
+    const groupLink = bodyEntry && parentGroup ? linkFactsFor(bodyEntry, parentGroup) : null
     const items = row.entry.home.items.map((item, index) => {
       const groupFacts =
         index === 0 && row.entry.kind === 'group' && item.view.botGroupFacts
@@ -181,6 +220,7 @@ export function buildMobileBotEntryRows(args: {
           ...(index === 0 && divider ? { botDivider: true as const } : {}),
           ...(groupFacts ? { botGroupFacts: groupFacts } : {}),
           ...(botFacts ? { botFacts } : {}),
+          ...(index === 0 && groupLink ? { botGroupLink: groupLink } : {}),
           ...(index === 0 && revealPath
             ? {
                 botSidebarReveal: {

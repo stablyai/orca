@@ -6176,10 +6176,6 @@
       "collapse": "Collapse {{name}}",
       "unreadCount": "{{count}} unread"
     },
-    "members": {
-      "openHomeChat": "Open {{name}}’s Home Chat",
-      "openHome": "Open {{name}}"
-    },
     "section": {
       "title": "Bots",
       "summary": "{{title}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working",
@@ -6188,6 +6184,21 @@
       "reorder": "Reorder…"
     },
     "groups": {
+      "linkLabel": "Link to {{name}} · {{location}}",
+      "bodyInGroupLabel": "{{name}} · bot is in this group chat",
+      "bodyLocationRoot": "bot at the top level",
+      "bodyLocationFolder": "bot in folder “{{name}}”",
+      "bodyLocationGroup": "bot in group chat “{{name}}”",
+      "openBotLink": "Open bot",
+      "showBodyMenu": "Show bot in sidebar",
+      "removeLinkMenu": "Remove from group chat…",
+      "removeLinkTitle": "Remove from group chat?",
+      "removeLinkDescription": "Remove {{name}} from “{{group}}”? This only ends its membership in this group chat; the bot, its other group chats and its folders are kept.",
+      "removeLinkConfirm": "Remove from group chat",
+      "removedLinkToast": "Removed {{name}} from “{{group}}”",
+      "undoRemoveLink": "Undo",
+      "keepHostBot": "Keep at least one bot on the group’s computer.",
+      "sidebarGroupUnavailable": "This group is unavailable.",
       "expand": "Expand {{name}}",
       "collapse": "Collapse {{name}}",
       "manageMembers": "Manage members",
