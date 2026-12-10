@@ -42,9 +42,6 @@ export function connectorOfferConnected(bot: PhoneBot | null, offer: ConnectorCa
   if (offer.source === 'google') {
     return bot?.google === true
   }
-  if (offer.source === 'telegram') {
-    return (bot?.telegramBots?.length ?? 0) > 0
-  }
   if (!bot || bot[offer.source] == null) {
     return false
   }
@@ -83,11 +80,6 @@ function connectorDescription(t: Translate, source: ConnectorOfferSource): strin
         'bots.connectorOffer.github',
         'Hand the bot work by @mentioning it, and start automations on GitHub events.'
       )
-    case 'telegram':
-      return t(
-        'bots.connectorOffer.telegram',
-        'Chat with the bot from Telegram direct messages and groups.'
-      )
   }
 }
 
@@ -95,7 +87,7 @@ const LIST: ConnectorPage = { kind: 'list' }
 
 /** Where the desktop card's Connect (or add access) goes on the phone: the source's setup page, or for a
  *  GitHub already linked, Add a connector, whose GitHub row adds another organization. */
-function connectPage(source: ConnectorOfferSource, bot: PhoneBot | null): ConnectorPage | null {
+function connectPage(source: ConnectorOfferSource, bot: PhoneBot | null): ConnectorPage {
   switch (source) {
     case 'slack':
       return { kind: 'slack-setup', teamId: undefined, from: LIST }
@@ -105,8 +97,6 @@ function connectPage(source: ConnectorOfferSource, bot: PhoneBot | null): Connec
       return bot?.github ? { kind: 'add' } : { kind: 'github-setup', from: LIST }
     case 'google':
       return { kind: 'google-connect', from: LIST }
-    case 'telegram':
-      return null
   }
 }
 
@@ -132,11 +122,7 @@ export function MobileNativeChatConnectorOfferRow({
   // The offer is in the bot's own chat, so the chat's host runs it. Google events don't go through Orca Cloud.
   const host = useMobileBotCardHost()
   const cloudStatus = useHostBotsEntry(host?.hostKey ?? null)?.connectorStatus
-  const paused =
-    connected &&
-    offer.source !== 'google' &&
-    offer.source !== 'telegram' &&
-    cloudStatus === 'signed-out'
+  const paused = connected && offer.source !== 'google' && cloudStatus === 'signed-out'
   // The host's GitHub read, shared with its Connectors pages, says whether its gh is signed in.
   const github = usePhoneGitHubAccount(
     host?.client ?? null,
@@ -147,8 +133,7 @@ export function MobileNativeChatConnectorOfferRow({
   const ghOut =
     offer.source === 'github' && github.view.status === 'ready' && ghSignedOut(github.view.value)
   const panel = useBotPanelOpener(offer.botId)
-  const setupPage = connectPage(offer.source, bot)
-  const openSetup = panel && setupPage ? () => panel.open({ settings: setupPage }) : null
+  const openSetup = panel ? () => panel.open({ settings: connectPage(offer.source, bot) }) : null
   // As the desktop: an offer naming another workspace of a source the bot has adds that workspace.
   const addsWorkspace =
     offer.workspace !== undefined &&

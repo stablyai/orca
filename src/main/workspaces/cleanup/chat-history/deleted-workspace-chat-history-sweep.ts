@@ -10,6 +10,7 @@ import {
   sweepGoneWorkspaceFolderGroups,
   type ChatHistorySweepResult
 } from './gone-workspace-folder-groups'
+import { refreshCleanupMappedDrives } from './cleanup-mapped-drive-refresh'
 import { sweepNativeChatsWithTelemetry } from './deleted-workspace-native-chats'
 import type { ChatHistoryCleanupTelemetry } from '../../../telemetry/deleted-chats-telemetry'
 import {
@@ -143,7 +144,10 @@ export async function sweepDeletedWorkspaceChatHistory(
   const sessions = deps.isEnabled() ? await listInScope(deps, parents.scopePaths) : []
   const listMs = Math.round(foldersMs + (performance.now() - listStarted))
   const transcriptsStarted = performance.now()
-  const partitioned = partitionSessionsForSweep(sessions, deps.now, agents)
+  const unverifiedDrives = await refreshCleanupMappedDrives(
+    sessions.flatMap((session) => [session.cwd, session.filePath])
+  )
+  const partitioned = partitionSessionsForSweep(sessions, deps.now, agents, unverifiedDrives)
   kept.idleGrace += partitioned.idleGrace
   outOfScope += partitioned.outOfScope
   const transcripts = await sweepGoneWorkspaceFolderGroups(

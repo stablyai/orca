@@ -3,12 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as z from 'zod'
-import { BotSchema, type Bot } from '../../../../shared/bot-types'
 import {
   createOrcaSessionId,
   formatOrcaSessionAddress
 } from '../../../../shared/agent-session/identity/orca-session-address'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { BotSchema, type Bot } from '../../../../shared/bot-types'
 import {
   BOT_TELEGRAM_OFF,
   type ConnectorTelegramPairingPollResult,
@@ -27,6 +26,7 @@ import {
 } from '../../../telegram/telegram-setup-service'
 import type { RpcContext } from '../core'
 import { BOT_TELEGRAM_METHODS } from './bots-telegram'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 
 const TOKEN = ['777001', `TEST_ONLY_scout_${'a'.repeat(20)}`].join(':')
 const ORPHAN_TOKEN = ['888002', `TEST_ONLY_orphan_${'b'.repeat(20)}`].join(':')
@@ -123,10 +123,8 @@ describe('bots.telegram.* RPCs', () => {
     await rm(dir, { recursive: true, force: true })
   })
 
-  function makeCtx(
-    activeHost: TelegramHostService | null,
-    cloud: ReturnType<typeof makeFakeCloud> | null = makeFakeCloud(fake.baseUrl)
-  ): RpcContext {
+  function makeCtx(activeHost: TelegramHostService | null): RpcContext {
+    const cloud = makeFakeCloud(fake.baseUrl)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal runtime stub for RPC unit tests
     return {
       runtime: {
@@ -151,6 +149,57 @@ describe('bots.telegram.* RPCs', () => {
       makeCtx(null)
     )
     expect(res).toEqual({ ok: false, error: BOT_TELEGRAM_OFF })
+  })
+
+  it('only sends proactive DMs from the verified bot chat and to that Telegram link’s people', async () => {
+    bot.telegramBots = [{ telegramBotId: '777001', botUsername: 'scout_a8f29c10fe_bot' }]
+    bot.members = [
+      { id: '6001', name: 'Member', source: 'telegram', workspaceId: '777001' },
+      { id: '6002', name: 'Other link', source: 'telegram', workspaceId: '888002' },
+      { id: '6003', name: 'Unscoped', source: 'telegram' }
+    ]
+    await host.attachBot({
+      telegramBotId: '777001',
+      botId: bot.id,
+      botToken: TOKEN,
+      botUsername: 'scout_a8f29c10fe_bot',
+      updatedAt: '2026-01-01T00:00:00.000Z'
+    })
+    const ctx = makeCtx(host)
+    const sessionId = createOrcaSessionId(() => '45cb03d6-4eef-478f-82c1-5d06d2450568')
+    const botContext: RpcContext = {
+      ...ctx,
+      orchestrationCaller: {
+        address: formatOrcaSessionAddress(sessionId),
+        sessionId,
+        orcaSessionId: sessionId,
+        terminalHandle: null,
+        paneKey: null,
+        workspaceId: folderWorkspaceKey(bot.folderWorkspaceId)
+      }
+    }
+    const send = (userId: string, context = botContext, botId?: string) =>
+      method('bots.telegram.send').handler(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: heterogeneous RPC handler union
+        { userId, text: 'Progress', botId } as never,
+        context
+      )
+    await expect(send('6001', ctx)).rejects.toThrow("Run this from a bot's chat")
+    await expect(send('6001', botContext, 'other-bot')).rejects.toThrow('not the bot for this chat')
+    expect(await send('6001')).toEqual({ ok: false, error: 'telegram_not_connected' })
+    await host.updateBotMetadata('777001', { ownerUserId: '5001' })
+    for (const id of ['6002', '6003']) {
+      expect(await send(id)).toEqual({ ok: false, error: 'recipient_not_allowed' })
+    }
+    expect(await send('6001')).toMatchObject({
+      ok: true,
+      value: { chatId: 6001, telegramBotId: '777001' }
+    })
+    expect(
+      fake.recordedCalls
+        .filter((call) => call.method === 'sendMessage')
+        .map((call) => call.body.chat_id)
+    ).toEqual([6001])
   })
 
   it('runs one-tap startPairing -> pollPairing -> checkPrivacy -> disconnect end-to-end', async () => {
@@ -238,7 +287,7 @@ describe('bots.telegram.* RPCs', () => {
     const updateBot = async (_id: string, updater: (saved: Bot) => Partial<Bot>) => {
       bot = { ...bot, ...updater(bot) }
     }
-    const started = await startTelegramPairing(pairingClient, bot.id, bot.name, 1_000)
+    const started = await startTelegramPairing(pairingClient, bot, undefined, 1_000)
     if (!started.ok) {
       throw new Error(started.error)
     }
@@ -263,7 +312,7 @@ describe('bots.telegram.* RPCs', () => {
 
     // Past expiry, and after another pairing swept old sessions, the created bot is still claimable.
     const late = expiresAt + 120_000
-    await startTelegramPairing(pairingClient, bot.id, bot.name, late)
+    await startTelegramPairing(pairingClient, bot, undefined, late)
     expect((await poll(late)).status).toBe('webhook_conflict')
     const finished = await clearWebhookAndFinishPairing({
       host,
@@ -351,111 +400,5 @@ describe('bots.telegram.* RPCs', () => {
     expect(await credStore.getBot('888002')).not.toBeNull()
     expect(await credStore.getBot('777001')).not.toBeNull()
     host2.stop()
-  })
-
-  it('connects directly with a BotFather token without Orca Cloud and enforces allowlist on bots.telegram.send', async () => {
-    const cloudFreeCtx = makeCtx(host, null)
-
-    fake.setWebhookUrl(TOKEN, 'https://stale.example.test/hook')
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow heterogeneous RPC union in test
-    const conflict = (await method('bots.telegram.connect').handler(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
-      {
-        botId: bot.id,
-        token: TOKEN,
-        ownerUserId: '5001',
-        ownerName: 'Maya Lin',
-        allowedUsers: [{ userId: '6002', name: 'Alex' }]
-      } as never,
-      cloudFreeCtx
-    )) as { ok: true; value: { status: string; webhookUrl?: string } }
-    expect(conflict).toEqual({
-      ok: true,
-      value: { status: 'webhook_conflict', webhookUrl: 'https://stale.example.test/hook' }
-    })
-
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow heterogeneous RPC union in test
-    const connected = (await method('bots.telegram.connect').handler(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
-      {
-        botId: bot.id,
-        token: TOKEN,
-        ownerUserId: '5001',
-        ownerName: 'Maya Lin',
-        allowedUsers: [{ userId: '6002', name: 'Alex' }],
-        clearExistingWebhook: true
-      } as never,
-      cloudFreeCtx
-    )) as { ok: true; value: { status: string; bot?: { botUsername: string } } }
-    expect(connected.ok && connected.value.status).toBe('connected')
-    expect(bot.telegramBots).toHaveLength(1)
-    expect(bot.members.some((m) => m.source === 'telegram' && m.id === '6002')).toBe(true)
-
-    // Owner and allowlisted member succeed; non-allowlisted user is denied fail-closed.
-    const sentOwner = await method('bots.telegram.send').handler(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
-      { botId: bot.id, userId: '5001', text: 'Hello owner' } as never,
-      cloudFreeCtx
-    )
-    expect(sentOwner).toMatchObject({ ok: true, value: { chatId: 5001, telegramBotId: '777001' } })
-
-    const sessionId = createOrcaSessionId(() => '45cb03d6-4eef-478f-82c1-5d06d2450568')
-    const agentCtx: RpcContext = {
-      ...cloudFreeCtx,
-      caller: { kind: 'local-cli' },
-      orchestrationCaller: {
-        address: formatOrcaSessionAddress(sessionId),
-        sessionId,
-        orcaSessionId: sessionId,
-        terminalHandle: null,
-        paneKey: null,
-        workspaceId: folderWorkspaceKey(bot.folderWorkspaceId)
-      }
-    }
-    const sentMember = await method('bots.telegram.send').handler(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
-      { userId: '6002', text: 'Hello member' } as never,
-      agentCtx
-    )
-    expect(sentMember).toMatchObject({ ok: true, value: { chatId: 6002, telegramBotId: '777001' } })
-
-    await expect(
-      method('bots.telegram.send').handler(
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
-        { userId: '6002', text: 'No chat' } as never,
-        { ...cloudFreeCtx, caller: { kind: 'local-cli' } }
-      )
-    ).rejects.toThrow("Run this from a bot's chat on its host.")
-
-    const denied = await method('bots.telegram.send').handler(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
-      { botId: bot.id, userId: '9999', text: 'Should not deliver' } as never,
-      cloudFreeCtx
-    )
-    expect(denied).toEqual({ ok: false, error: 'recipient_not_allowed' })
-
-    // Bot-chat shells cannot connect or disconnect Telegram bots; owner shells still can.
-    expect(() =>
-      method('bots.telegram.connect').handler(
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
-        { botId: bot.id, token: TOKEN, ownerUserId: '5001' } as never,
-        agentCtx
-      )
-    ).toThrow(/owner/i)
-    expect(() =>
-      method('bots.telegram.disconnect').handler(
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
-        { botId: bot.id, telegramBotId: '777001' } as never,
-        agentCtx
-      )
-    ).toThrow(/owner/i)
-
-    const ownerCliCtx: RpcContext = { ...cloudFreeCtx, caller: { kind: 'local-cli' } }
-    const ownerDisconnected = await method('bots.telegram.disconnect').handler(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
-      { botId: bot.id, telegramBotId: '777001' } as never,
-      ownerCliCtx
-    )
-    expect(ownerDisconnected).toEqual({ ok: true, value: undefined })
   })
 })

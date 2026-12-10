@@ -26,7 +26,7 @@ export function connectorOfferOpenLine(
   if (offer.source === 'google' && kind.googleAnotherAccount) {
     return 'Open Orca to add another Google account.'
   }
-  if (offer.addAccess && offer.source !== 'google' && offer.source !== 'telegram') {
+  if (offer.addAccess && offer.source !== 'google') {
     return `Open Orca to add ${addAccessWhat(offer.source)}.`
   }
   return `Open Orca to connect ${CONNECTOR_OFFER_NAMES[offer.source]}.`

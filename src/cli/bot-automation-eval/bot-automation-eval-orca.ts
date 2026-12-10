@@ -35,7 +35,6 @@ import {
   CONNECTOR_OFFER_SOURCES,
   googleOfferReply,
   connectorOfferReply,
-  telegramOfferReply,
   type ConnectorOfferSource
 } from '../../shared/bots/bot-connector-offer'
 import { googleBotConnectState } from '../../shared/google/google-bot-connect-state'
@@ -212,13 +211,11 @@ function serve(method: string, params: Record<string, unknown>): unknown {
               googleBotConnectState({ allowed: false, client: null, accounts: [] }),
               { headless: false, botName: bot.name }
             )
-          : source === 'telegram'
-            ? telegramOfferReply({}, true)
-            : connectorOfferReply(
-                bot,
-                source,
-                typeof params.workspace === 'string' ? params.workspace : undefined
-              )
+          : connectorOfferReply(
+              bot,
+              source,
+              typeof params.workspace === 'string' ? params.workspace : undefined
+            )
       // As the host answers: the card's kind is not part of the reply.
       const { addAccess: _addAccess, ...reply } = answer
       // Only a card shown is an effect worth grading.

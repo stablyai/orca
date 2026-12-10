@@ -18,7 +18,9 @@ const EMPTY_FLAGS: [flag: string, args: string[]][] = [
   ['--type', ['--subject', 'hi', '--to', 'bot:Other', '--type', '']],
   ['--chat', ['--subject', 'hi', '--to', 'bot:Other', '--chat', '']],
   // --on would otherwise check the peer runtime over RPC before the flag is validated.
-  ['--to', ['--subject', 'hi', '--on', 'peer', '--to', '']]
+  ['--to', ['--subject', 'hi', '--on', 'peer', '--to', '']],
+  ['--on', ['--subject', 'hi', '--to', 'bot:Other', '--on', '']],
+  ['--on-client', ['--subject', 'hi', '--to', 'bot:Other', '--on-client', '']]
 ]
 
 describe('orchestration send empty flags', () => {

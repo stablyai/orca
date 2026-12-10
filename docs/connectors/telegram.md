@@ -2,8 +2,6 @@
 
 Connect any Orca bot to its own Telegram bot using one-tap setup (Telegram Managed Bots). After setup, Orca connects directly from your computer or paired `orca serve` host to Telegram's official Bot API over outbound HTTPS long polling — chat messages never pass through Orca Cloud.
 
-Start the Orca host (Desktop, `orca serve`, or `orcad`) with `ORCA_TELEGRAM_CONNECTOR=1` before setup. Setting it only on a CLI command does not enable an already-running host.
-
 ## One-Tap Setup
 
 1. Open your bot in Orca and go to **Connectors → Add → Telegram**.
@@ -12,25 +10,19 @@ Start the Orca host (Desktop, `orca serve`, or `orcad`) with `ORCA_TELEGRAM_CONN
 4. Orca receives the bot token once from the pairing handoff (deleted from the cloud on first read), encrypts it locally in `~/.orca/telegram/bots.enc` (with polling offsets and thread state stored in `~/.orca/telegram/state.json`), and starts listening immediately.
 5. Verify the **Signed in as** line matches your Telegram account (click **Not you?** to disconnect and restart with another account).
 
-## Direct BotFather Token Setup (No Orca Cloud Required)
-
-You can also connect an existing `@BotFather` bot directly on this host (Desktop, `orca serve`, or headless `orcad`) without signing in to Orca Cloud:
-
-- **In Orca UI**: Open **Connectors → Add → Telegram**, click **Use a BotFather token instead**, paste your BotFather token (`<id>:<secret>`), and enter your numeric Telegram user ID.
-- **From CLI**:
-  ```sh
-  printf %s "$TELEGRAM_BOT_TOKEN" | orca telegram connect --bot <name> --token-stdin --owner <your-numeric-user-id>
-  orca telegram status
-  orca telegram allowlist list --bot <name>
-  ```
-  Pass `--allow <id>[,...]` to `connect` to seed the allowlist. Edit it later under **Who can ask** in Orca.
-- **From the bot's chat on its host**: Run `orca telegram send --to <user-id> --text 'Hello from Orca'`. The recipient must be the configured owner or on the allowlist and must have started a chat with the Telegram bot.
-
 ## Using Your Bot in Telegram
 
 - **Direct messages**: Message `@<bot_username>` directly to start or continue a conversation.
 - **Groups**: Add `@<bot_username>` to a group and mention it (`@<bot_username> ...`). Reply to any message in that reply chain to continue without mentioning it again.
 - **Forum supergroups**: Mention `@<bot_username>` inside a topic to bind that topic to a conversation; subsequent messages from authorized people in that topic continue automatically.
+
+## CLI
+
+- `orca telegram status [--bot <name|id>]` shows linked Telegram bots and polling status.
+- `orca telegram allowlist list --bot <name|id>` shows the owner and the people allowed for that link. Add `--telegram-bot <id>` if the Orca bot has multiple Telegram links.
+- From the Orca bot's chat on its host, run `orca telegram send --to <user-id> --text 'Build finished.'` to message its claimed owner or an allowlisted person. The recipient must already have started a chat with that Telegram bot.
+
+Use the connector UI to add or remove a Telegram token and to manage **Who can ask**.
 
 ## Group Privacy Mode
 

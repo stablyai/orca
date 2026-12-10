@@ -27,7 +27,6 @@ import { deepSeekApiKeyEnvelopeFile } from '../../deepseek/deepseek-api-key-stor
 import { openCodeGoApiKeyEnvelopeFile } from '../../opencode/accounts/opencode-go-api-key-store'
 import { composioKeyEnvelopeFile } from '../../composio/composio-key-store'
 import { openAiCompatibleSpeechProviderEnvelopeFile } from '../../speech/openai-compatible-speech-provider-store'
-import { defaultTelegramCredentialStorePath } from '../../telegram/telegram-credential-store'
 
 type PlaintextCredentialTarget = {
   path: string
@@ -66,8 +65,7 @@ function listPlaintextCredentialTargets(): PlaintextCredentialTarget[] {
     deepSeekApiKeyEnvelopeFile(),
     openCodeGoApiKeyEnvelopeFile(),
     composioKeyEnvelopeFile(),
-    openAiCompatibleSpeechProviderEnvelopeFile(),
-    { path: defaultTelegramCredentialStorePath(), raw: true }
+    openAiCompatibleSpeechProviderEnvelopeFile()
   ]
 }
 

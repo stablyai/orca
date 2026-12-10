@@ -1,23 +1,31 @@
 // Setup service for Telegram one-tap pairing, webhook guard, privacy check, candidate people & disconnect.
-import { botMemberSource, type Bot } from '../../shared/bot-types'
+import type { Bot } from '../../shared/bot-types'
 import {
+  BOT_TELEGRAM_LINK_LIMIT,
   extractTelegramBotIdFromToken,
+  isValidTelegramBotToken,
   normalizeTelegramUsername,
   type ConnectorTelegramCheckPrivacyResult,
   type ConnectorTelegramFinishConnectInput,
   type ConnectorTelegramFinishConnectResult,
   type ConnectorTelegramPairingPollResult,
-  type ConnectorTelegramPairingStartResult
+  type ConnectorTelegramPairingStartResult,
+  type ConnectorTelegramPeopleResult,
+  type ConnectorTelegramPerson
 } from '../../shared/connector-bot-telegram-contract'
 import { TelegramApiError } from './telegram-api-types'
-import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { TelegramBotApiClient } from './telegram-bot-api'
-import { mergeTelegramAllowlistMembers } from './telegram-direct-send'
 import type { TelegramHostService } from './telegram-host-service'
+import {
+  commitTelegramLink,
+  telegramPairingRefusal,
+  telegramUnlinkEdit
+} from './telegram-link-record'
 import type { TelegramPairingClient } from './telegram-pairing-client'
 
 type ActivePairing = {
   botId: string
+  replaceTelegramBotId?: string
   expiresAt: number
   pendingHandoff?: ConnectorTelegramFinishConnectInput
   pendingWebhook?: ConnectorTelegramFinishConnectInput
@@ -37,22 +45,30 @@ export function cancelTelegramPairing(pairingId: string): void {
 
 export async function startTelegramPairing(
   client: TelegramPairingClient,
-  botId: string,
-  botName: string,
+  bot: Pick<Bot, 'id' | 'name' | 'telegramBots'>,
+  replaceTelegramBotId?: string,
   now = Date.now()
 ): Promise<
   { ok: true; value: ConnectorTelegramPairingStartResult } | { ok: false; error: string }
 > {
+  const refused = telegramPairingRefusal(bot, replaceTelegramBotId)
+  if (refused) {
+    return { ok: false, error: refused }
+  }
   for (const [id, entry] of activePairings.entries()) {
     if (entry.expiresAt + 60_000 < now && !entry.pendingHandoff) {
       activePairings.delete(id)
     }
   }
-  const res = await client.startPairing(botName)
+  const res = await client.startPairing(bot.name)
   if (!res.ok) {
     return res
   }
-  activePairings.set(res.value.pairingId, { botId, expiresAt: res.value.expiresAt })
+  activePairings.set(res.value.pairingId, {
+    botId: bot.id,
+    expiresAt: res.value.expiresAt,
+    ...(replaceTelegramBotId ? { replaceTelegramBotId } : {})
+  })
   return { ok: true, value: res.value }
 }
 
@@ -108,7 +124,10 @@ async function runPairingPoll(
       botUsername: polled.value.botUsername,
       ownerUserId: polled.value.ownerUserId,
       ownerName: polled.value.ownerName,
-      ownerUsername: polled.value.ownerUsername
+      ownerUsername: polled.value.ownerUsername,
+      ...(session.replaceTelegramBotId
+        ? { replaceTelegramBotId: session.replaceTelegramBotId }
+        : {})
     }
     // Cache burned token in memory before local getMe/save so transient errors never orphan the bot.
     session.pendingHandoff = input
@@ -128,45 +147,21 @@ async function runPairingPoll(
   return { status: 'error', error: finished.error }
 }
 
-const connectionOperations = new Map<string, Promise<void>>()
-
-type FinishTelegramConnectParams = {
+export async function finishTelegramConnect(p: {
   host: TelegramHostService
   updateBot: UpdateBotFn
   input: ConnectorTelegramFinishConnectInput
   apiBaseUrl?: string
   fetchFn?: typeof fetch
-}
-
-export async function finishTelegramConnect(
-  p: FinishTelegramConnectParams
-): Promise<ConnectorTelegramFinishConnectResult> {
+}): Promise<ConnectorTelegramFinishConnectResult> {
   const token = p.input.token.trim()
-  const telegramBotId = extractTelegramBotIdFromToken(token)
-  if (!telegramBotId) {
+  if (!isValidTelegramBotToken(token) || !extractTelegramBotIdFromToken(token)) {
     return { status: 'auth_error', error: 'invalid_token' }
-  }
-  return runKeyedSerializedOperation(connectionOperations, telegramBotId, () =>
-    connectTelegramBot(p, telegramBotId, token)
-  )
-}
-
-async function connectTelegramBot(
-  p: FinishTelegramConnectParams,
-  telegramBotId: string,
-  token: string
-): Promise<ConnectorTelegramFinishConnectResult> {
-  const existing = await p.host.readCredential(telegramBotId)
-  if (existing && existing.botId !== p.input.botId) {
-    return { status: 'auth_error', error: 'telegram_bot_already_linked' }
   }
   const api = new TelegramBotApiClient({ token, apiBaseUrl: p.apiBaseUrl, fetchFn: p.fetchFn })
   let me
   try {
     me = await api.getMe()
-    if (String(me.id) !== telegramBotId) {
-      return { status: 'auth_error', error: 'invalid_token' }
-    }
     const webhook = await api.getWebhookInfo()
     if (webhook.url) {
       if (!p.input.clearExistingWebhook) {
@@ -185,7 +180,7 @@ async function connectTelegramBot(
             : 'connect_failed'
     }
   }
-
+  const telegramBotId = String(me.id)
   const botUsername = normalizeTelegramUsername(me.username ?? p.input.botUsername ?? '')
   const ownerUsername = p.input.ownerUsername
     ? normalizeTelegramUsername(p.input.ownerUsername)
@@ -204,29 +199,12 @@ async function connectTelegramBot(
     hasTopicsEnabled: me.has_topics_enabled,
     updatedAt: new Date().toISOString()
   }
-  await p.updateBot(p.input.botId, (saved) => {
-    const members = mergeTelegramAllowlistMembers(
-      saved.members,
-      telegramBotId,
-      p.input.ownerUserId,
-      p.input.allowedUsers
-    )
-    return {
-      telegramBots: [
-        ...(saved.telegramBots ?? []).filter((b) => b.telegramBotId !== telegramBotId),
-        {
-          telegramBotId,
-          botUsername,
-          ...(cred.botName ? { botName: cred.botName } : {}),
-          ownerTelegramUserId: p.input.ownerUserId,
-          ...(p.input.ownerName ? { ownerName: p.input.ownerName } : {}),
-          ...(ownerUsername ? { ownerUsername } : {})
-        }
-      ],
-      ...(members ? { members } : {})
-    }
-  })
-  return { status: 'connected', bot: await p.host.attachBot(cred) }
+  const replace =
+    p.input.replaceTelegramBotId !== telegramBotId ? p.input.replaceTelegramBotId : undefined
+  const status = await commitTelegramLink(p.host, p.updateBot, cred, replace)
+  return status
+    ? { status: 'connected', bot: status }
+    : { status: 'auth_error', error: BOT_TELEGRAM_LINK_LIMIT }
 }
 
 const isFatalTokenError = (err: string): boolean =>
@@ -278,21 +256,54 @@ export async function checkTelegramPrivacy(
   }
 }
 
+export async function listTelegramCandidatePeople(
+  host: TelegramHostService,
+  telegramBotId: string,
+  query: string
+): Promise<ConnectorTelegramPeopleResult> {
+  const byId = new Map<string, ConnectorTelegramPerson>(
+    host.stateStore
+      .listPeople(telegramBotId)
+      .map((p) => [p.userId, { userId: p.userId, name: p.name, username: p.username }])
+  )
+  const client = host.getClient(telegramBotId)
+  if (client) {
+    for (const chatId of host.stateStore.listGroupChats(telegramBotId)) {
+      for (const a of await client.getChatAdministrators(chatId).catch(() => [])) {
+        const uid = String(a.user.id)
+        if (!a.user.is_bot && !byId.has(uid)) {
+          const name = [a.user.first_name, a.user.last_name].filter(Boolean).join(' ').trim()
+          byId.set(uid, {
+            userId: uid,
+            name: name || (a.user.username ? `@${a.user.username}` : uid),
+            username: a.user.username
+          })
+        }
+      }
+    }
+  }
+  const ownerId = host.getCredential(telegramBotId)?.ownerUserId
+  if (ownerId) {
+    byId.delete(ownerId)
+  }
+  const q = query.trim().toLowerCase()
+  return {
+    people: [...byId.values()].filter(
+      (p) =>
+        !q ||
+        p.name.toLowerCase().includes(q) ||
+        (p.username?.toLowerCase().includes(q) ?? false) ||
+        p.userId.includes(q)
+    )
+  }
+}
+
 export async function disconnectTelegramBot(
   host: TelegramHostService,
   updateBot: UpdateBotFn,
   botId: string,
   telegramBotId: string
 ): Promise<void> {
-  await runKeyedSerializedOperation(connectionOperations, telegramBotId, async () => {
-    if ((await host.readCredential(telegramBotId))?.botId === botId) {
-      await host.detachBot(telegramBotId)
-    }
-    await updateBot(botId, (saved) => ({
-      telegramBots: (saved.telegramBots ?? []).filter((b) => b.telegramBotId !== telegramBotId),
-      members: (saved.members ?? []).filter(
-        (m) => !(botMemberSource(m) === 'telegram' && m.workspaceId === telegramBotId)
-      )
-    }))
-  })
+  await host.detachBot(telegramBotId)
+  await updateBot(botId, (saved) => telegramUnlinkEdit(saved, telegramBotId))
 }

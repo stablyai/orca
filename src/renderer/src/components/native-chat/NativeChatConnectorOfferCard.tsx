@@ -11,12 +11,7 @@ import { connectorDescription } from '../bots/bot-connector-descriptions'
 import { BotAppBrandLogo } from '../bots/apps/BotAppBrandLogo'
 import { BOT_CONNECTORS, connectorAddAccessLabel, connectorAdded } from '../bots/bot-connectors'
 import { useConnectorSetup } from '../bots/ConnectorSetupDialogs'
-import {
-  botLinearWorkspaces,
-  botSlackApps,
-  botTelegramBots,
-  type Bot
-} from '../../../../shared/bot-types'
+import { botLinearWorkspaces, botSlackApps, type Bot } from '../../../../shared/bot-types'
 import type {
   ConnectorOffer,
   ConnectorOfferSource,
@@ -89,7 +84,6 @@ function offerFootnote(source: ConnectorOfferSource): string | null {
       )
     case 'slack':
     case 'google':
-    case 'telegram':
       return null
   }
 }
@@ -129,7 +123,7 @@ function OfferCard({
       })
   const footer = connected ? (
     // Connected still adds access: GitHub repositories or organizations, or another workspace.
-    offer.source === 'google' || offer.source === 'telegram' ? undefined : (
+    offer.source === 'google' ? undefined : (
       <NativeChatCardActions>
         <Button type="button" variant="outline" size="sm" onClick={() => setup.start(offer.source)}>
           {connectorAddAccessLabel(offer.source)}
@@ -236,15 +230,6 @@ function SourceOffer(props: OfferProps): React.JSX.Element {
       return <GitHubOffer {...props} />
     case 'google':
       return <NativeChatGoogleOfferCard bot={props.bot} messageId={props.messageId} />
-    case 'telegram':
-      return (
-        <OfferCard
-          {...props}
-          names={botTelegramBots(props.bot).map(
-            (entry) => `@${entry.botUsername.replace(/^@+/, '')}`
-          )}
-        />
-      )
     case 'linear':
       return (
         <OfferCard
@@ -279,12 +264,9 @@ export function NativeChatConnectorOfferCard({
     )
   }
   const source = offer.source
-  // Google and Telegram connect directly on this host, not through Orca Cloud.
+  // Google's events come from the host's own Google sign-in, not through Orca Cloud.
   if (source === 'google') {
     return <NativeChatGoogleOfferCard bot={bot} messageId={messageId} />
-  }
-  if (source === 'telegram') {
-    return <SourceOffer bot={bot} offer={{ ...offer, source }} messageId={messageId} />
   }
   const props = { bot, offer: { ...offer, source }, messageId }
   return bot.hostId === LOCAL_EXECUTION_HOST_ID ? (

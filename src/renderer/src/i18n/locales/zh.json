@@ -27328,6 +27328,16 @@
       "wsl1": "{{distro}} 使用 WSL 1，无法运行 Orca 主机。请用 {{command}} 转换，然后把项目移到它的主机，或从 Orca 中移除。",
       "checkAgain": "再次检查"
     },
+    "offline": {
+      "title": "离线：在 {{distro}} 中从 Windows 打开",
+      "why": "Orca 不再从 Windows 打开 WSL 项目。要继续使用，请将此项目移到 {{distro}} 主机，或将其从 Orca 中移除。你的文件会保留在原处。",
+      "folderWhy": "Orca 不再从 Windows 打开 WSL 文件夹。要继续使用这些文件夹工作区，请将它们移到 {{distro}} 主机，或从 Orca 中移除。你的文件会保留在原处。",
+      "wsl1": "{{distro}} 使用 WSL 1，无法运行 Orca 主机。请先用 {{command}} 转换，然后将此项目移到其主机，或将其从 Orca 中移除。",
+      "copyCommand": "复制 {{command}}",
+      "move": "移到 {{distro}} 主机…",
+      "remove": "从 Orca 中移除…",
+      "refusal": "从 Windows 打开的 {{distro}} 项目已离线。请将它们移到 {{distro}} 主机，或从 Orca 中移除。"
+    },
     "repair": {
       "blockedUnreadable": "{{path}}（Orca 无法访问其文件夹）"
     }
@@ -27360,6 +27370,7 @@
       "agentNoCompletion": "自动化智能体未报告完成",
       "watchTimedOut": "6 小时内未收到完成信号，Orca 已停止监视此次运行",
       "wslDistroStopped": "WSL 发行版 {{distro}} 已停止，因此本次计划运行没有启动它。请启动该发行版或使用“立即运行”；它运行期间，后续运行会照常进行",
+      "wslBridgeOffline": "从 Windows 打开的 {{distro}} 项目已离线。请将它们移到 {{distro}} 主机，或从 Orca 中移除。",
       "projectSetupState": {
         "notSetUp": "项目尚未在所选自动化主机上完成设置",
         "settingUp": "项目仍在所选自动化主机上进行设置",

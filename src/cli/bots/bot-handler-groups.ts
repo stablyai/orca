@@ -166,13 +166,7 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
   },
   {
     name: 'telegram',
-    keys: [
-      'telegram status',
-      'telegram connect',
-      'telegram disconnect',
-      'telegram allowlist list',
-      'telegram send'
-    ],
+    keys: ['telegram status', 'telegram allowlist list', 'telegram send'],
     load: async () => (await import('../telegram/telegram.js')).TELEGRAM_HANDLERS
   }
 ]

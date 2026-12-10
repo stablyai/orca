@@ -28451,6 +28451,16 @@
       "dismiss": "Dismiss",
       "wsl1": "{{distro}} uses WSL 1, which can’t run an Orca host. Convert it with {{command}}, then move the projects to its host, or remove them from Orca.",
       "checkAgain": "Check again"
+    },
+    "offline": {
+      "title": "Offline: opened from Windows in {{distro}}",
+      "why": "Orca no longer opens WSL projects from Windows. Move this project to the {{distro}} host to keep using it, or remove it from Orca. Your files stay where they are.",
+      "folderWhy": "Orca no longer opens WSL folders from Windows. Move these folder workspaces to the {{distro}} host to keep using them, or remove them from Orca. Your files stay where they are.",
+      "wsl1": "{{distro}} uses WSL 1, which can’t run an Orca host. Convert it with {{command}}, then move this project to its host, or remove it from Orca.",
+      "copyCommand": "Copy {{command}}",
+      "move": "Move to {{distro}} host…",
+      "remove": "Remove from Orca…",
+      "refusal": "Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca."
     }
   },
   "onboarding": {
@@ -29268,6 +29278,7 @@
       "agentInterrupted": "The agent was interrupted before it finished this run.",
       "watchTimedOut": "Orca stopped watching this run after 6h without a completion signal.",
       "wslDistroStopped": "The WSL distro {{distro}} is stopped, so this scheduled run did not start it. Start the distro or use Run now; later runs go ahead while it runs.",
+      "wslBridgeOffline": "Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca.",
       "projectSetupState": {
         "notSetUp": "The project is not set up on the selected automation host.",
         "settingUp": "The project is still being set up on the selected automation host.",
@@ -29322,6 +29333,7 @@
       "listSkipped": "Setup skipped",
       "listSkippedTitle": "The last run skipped setup because its branch's orca.yaml setup commands changed. Review them from the actions menu."
     },
+    "once": "Once",
     "botTarget": {
       "chat": "{{name}}'s Chat",
       "runsIn": "Runs in",
@@ -33351,6 +33363,7 @@
         "waitingCountdown": "Waiting for Telegram · expires in {{time}}",
         "waiting": "Waiting for Telegram…",
         "startError": "Couldn't start Telegram setup. Check your connection and try again.",
+        "linkLimitError": "{{name}} already has {{count}} Telegram bots. Remove one, then try again.",
         "close": "Close",
         "copyLink": "Copy link",
         "openTelegram": "Open in Telegram",
@@ -33367,18 +33380,17 @@
         "privacyHint": "For groups, turn off Group Privacy in <code>@BotFather</code> (<code>/setprivacy</code>) or make {{name}} a group admin.",
         "done": "Done",
         "signedOutError": "Sign in to Orca Cloud to connect Telegram.",
-        "useTokenInstead": "Use a BotFather token instead",
-        "tokenInvalid": "That token does not match the BotFather format (<id>:<secret>).",
-        "tokenUnauthorized": "Telegram rejected that token. Check it in @BotFather and try again.",
-        "tokenTitle": "Connect {{name}} with a BotFather token",
-        "tokenIntro": "Create a bot with <code>@BotFather</code> and paste its token here. Orca connects directly from this host over long polling without Orca Cloud.",
+        "useToken": "Use a BotFather token instead",
+        "tokenLead": "Create a bot in {{link}} and paste its token.",
         "tokenLabel": "Bot token",
-        "tokenPlaceholder": "123456789:AAH...",
-        "ownerIdLabel": "Your numeric Telegram user ID",
-        "ownerIdPlaceholder": "123456789",
-        "ownerIdHint": "Only you and people you add to Who can ask can message this bot.",
-        "useOneTapInstead": "Use one-tap QR setup instead",
-        "connectAction": "Connect"
+        "tokenRejected": "Telegram didn't accept that token. Copy it again from @BotFather.",
+        "tokenInUse": "This bot is already running on another computer. Stop it there, or make a new bot with /newbot.",
+        "back": "Back",
+        "checking": "Checking…",
+        "connect": "Connect",
+        "claimLead": "Send this to {{bot}} in Telegram to finish:",
+        "openBot": "Open {{bot}}",
+        "claimWaiting": "Waiting for your message…"
       },
       "serviceName": "Telegram",
       "card": {
@@ -33406,7 +33418,9 @@
         "disconnected": "Disconnected",
         "conflict": "Polling conflict",
         "tokenRejected": "Token rejected",
-        "privacyOn": "Group privacy is on"
+        "privacyOn": "Group privacy is on",
+        "finishSetup": "Finish setup",
+        "waitingForPairCode": "Waiting for the pair code"
       },
       "whoCanAsk": {
         "loadFailed": "Could not load people from Telegram. Try again.",

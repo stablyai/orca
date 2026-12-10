@@ -37,7 +37,18 @@ describe('empty selector flags', () => {
     ['bot work list', 'bot', ['bot', 'work', 'list'], []],
     ['bot item list', 'bot', ['bot', 'item', 'list'], []],
     ['automations trigger-options', 'bot', ['automations', 'trigger-options'], []],
-    ['automations create', 'bot', ['automations', 'create'], [['trigger', 'daily']]]
+    ['automations create', 'bot', ['automations', 'create'], [['trigger', 'daily']]],
+    [
+      'cookie set',
+      'domain',
+      ['cookie', 'set'],
+      [
+        ['name', 'n'],
+        ['value', 'v']
+      ]
+    ],
+    ['cookie delete', 'domain', ['cookie', 'delete'], [['name', 'n']]],
+    ['cookie delete', 'url', ['cookie', 'delete'], [['name', 'n']]]
   ] as const)('%s rejects an empty --%s', async (_name, flag, path, base) => {
     const { client, call } = clientWithSpy()
     const flags = new Map<string, string | boolean>([...base, [flag, '']])

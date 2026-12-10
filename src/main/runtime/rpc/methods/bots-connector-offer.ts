@@ -8,10 +8,8 @@ import {
   connectorOfferReply,
   googleOfferReply,
   signInOfferReply,
-  telegramOfferReply,
   type ConnectorOffer
 } from '../../../../shared/bots/bot-connector-offer'
-import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 import { BotConnectorOffer } from '../../../../shared/rpc-contract/bots-look-around-params'
 import { hostGoogleBotState } from '../../../bots/bot-google-access'
 import { botOfSession } from '../../../bots/bot-session-tabs'
@@ -171,8 +169,6 @@ export const BOT_CONNECTOR_OFFER_METHOD = defineMethod({
       })
       // Google already on: its Connected card adds another account (googleBotAsk).
       kind = { googleAnotherAccount: google.allowed && google.host === 'connected' }
-    } else if (source === 'telegram') {
-      answer = telegramOfferReply(bot, telegramConnectorOn())
     } else {
       answer = connectorOfferReply(bot, source, workspace)
     }

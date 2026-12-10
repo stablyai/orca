@@ -5,19 +5,23 @@ import { useTranslate } from '@/i18n/use-translate'
 import { botTelegramCalls } from '@/lib/bot-connector-host-calls'
 import { refreshBotTelegram } from '@/lib/bot-telegram-state'
 import type { Bot } from '../../../../../shared/bot-types'
+import { BOT_TELEGRAM_CONNECT_FAILED } from '../../../../../shared/connector-bot-telegram-contract'
 import { ConnectorSetupDialog, useSetupStepAside } from '../connector-setup-surface'
 import {
   TELEGRAM_BRAND,
+  TelegramClaimStep,
   TelegramConnectedStep,
   TelegramQrStep,
+  TelegramTokenStep,
   TelegramWebhookStep
 } from './BotTelegramSetupSteps'
-import { TelegramTokenStep } from './BotTelegramTokenStep'
 import {
   formatTelegramCountdown,
   INITIAL_TELEGRAM_SETUP_STEP,
   reduceTelegramSetupStep,
   startTelegramPairingPollLoop,
+  telegramClaimGone,
+  telegramTokenConnectLeftover,
   type TelegramSetupStep
 } from './telegram-setup-step'
 
@@ -40,9 +44,12 @@ export function BotTelegramSetupDialog({
   bot,
   open,
   onOpenChange,
+  replaceTelegramBotId,
   initialStep = INITIAL_TELEGRAM_SETUP_STEP
 }: {
   bot: Bot
+  /** Reconnect: the link the new bot replaces once it pairs. */
+  replaceTelegramBotId?: string
   open: boolean
   onOpenChange: (open: boolean) => void
   initialStep?: TelegramSetupStep
@@ -56,7 +63,6 @@ export function BotTelegramSetupDialog({
   const pairingIdRef = useRef<string | null>(
     initialStep.kind === 'qr' ? (initialStep.pairing?.pairingId ?? null) : null
   )
-  const pendingTokenRef = useRef<{ token: string; ownerUserId: string } | null>(null)
   const calls = useMemo(() => botTelegramCalls(bot.hostId), [bot.hostId])
   const service = t('bots.telegram.serviceName', 'Telegram')
 
@@ -64,18 +70,22 @@ export function BotTelegramSetupDialog({
   const cancelActive = useCallback(() => {
     const id = pairingIdRef.current
     pairingIdRef.current = null
-    pendingTokenRef.current = null
     startSeq.current += 1
     if (id) {
       void calls.cancelPairing({ pairingId: id })
     }
   }, [calls])
 
+  // Spent once a pairing replaced it: a later pairing here (Not you?) is a new link.
+  const replaceRef = useRef(replaceTelegramBotId)
   const startNewPairing = useCallback(async () => {
     cancelActive()
     const seq = startSeq.current
     dispatch({ type: 'reset' })
-    const res = await calls.startPairing({ botId: bot.id })
+    const res = await calls.startPairing({
+      botId: bot.id,
+      ...(replaceRef.current ? { replaceTelegramBotId: replaceRef.current } : {})
+    })
     if (seq !== startSeq.current) {
       // Closed or restarted while starting: this pairing is nobody's, so cancel it.
       void (res.ok && calls.cancelPairing({ pairingId: res.value.pairingId }))
@@ -154,6 +164,7 @@ export function BotTelegramSetupDialog({
         } else if (res.value.status === 'connected') {
           pairingIdRef.current = null
           void refreshBotTelegram(bot.hostId)
+          replaceRef.current = undefined
           dispatch({ type: 'connected', bot: res.value.bot })
         } else {
           dispatch({ type: 'error', error: res.value.error })
@@ -172,57 +183,102 @@ export function BotTelegramSetupDialog({
     void startNewPairing()
   }
 
-  const handleUseToken = (): void => {
-    cancelActive()
-    dispatch({ type: 'use_token' })
-  }
-
-  const handleConnectWithToken = (input: { token: string; ownerUserId: string }): void => {
-    dispatch({ type: 'clear_error' })
-    pendingTokenRef.current = input
-    void runWithBusy(setBusy, async () => {
-      const res = await calls.connect({ botId: bot.id, ...input })
-      if (!res.ok) {
-        dispatch({ type: 'error', error: res.error })
-      } else if (res.value.status === 'connected') {
-        pendingTokenRef.current = null
-        void refreshBotTelegram(bot.hostId)
-        dispatch({ type: 'connected', bot: res.value.bot })
-      } else if (res.value.status === 'webhook_conflict') {
-        dispatch({ type: 'webhook_conflict', webhookUrl: res.value.webhookUrl })
-      } else {
-        dispatch({ type: 'error', error: res.value.error })
-      }
-    })
-  }
-
   const handleClearWebhook = (): void => {
     if (step.kind !== 'webhook_conflict') {
       return
     }
     const { pairingId } = step
-    const pendingToken = pendingTokenRef.current
     void runWithBusy(setBusy, async () => {
-      const res = pairingId
-        ? await calls.clearWebhookAndConnect({ pairingId })
-        : pendingToken
-          ? await calls.connect({ botId: bot.id, ...pendingToken, clearExistingWebhook: true })
-          : null
-      if (!res) {
-        const error = 'pairing_expired'
-        dispatch({ type: 'error', error })
-      } else if (!res.ok) {
+      const res = await calls.clearWebhookAndConnect({ pairingId })
+      if (!res.ok) {
         dispatch({ type: 'error', error: res.error })
       } else if (res.value.status === 'connected') {
         pairingIdRef.current = null
-        pendingTokenRef.current = null
         void refreshBotTelegram(bot.hostId)
+        replaceRef.current = undefined
         dispatch({ type: 'connected', bot: res.value.bot })
       } else if (res.value.status === 'auth_error') {
         dispatch({ type: 'error', error: res.value.error })
       }
     })
   }
+
+  // The one-tap pairing is dropped: only one way connects at a time.
+  const handleUseToken = (): void => {
+    cancelActive()
+    dispatch({ type: 'show_token' })
+  }
+
+  const handleConnectToken = (token: string): void => {
+    const seq = startSeq.current
+    dispatch({ type: 'clear_error' })
+    void runWithBusy(setBusy, async () => {
+      const res = await calls
+        .connectToken({
+          botId: bot.id,
+          token,
+          ...(replaceRef.current ? { replaceTelegramBotId: replaceRef.current } : {})
+        })
+        .catch(() => ({ ok: false as const, error: BOT_TELEGRAM_CONNECT_FAILED }))
+      if (seq !== startSeq.current) {
+        // Closed while checking: nobody is left to send the pair code, so take the silent bot back.
+        const leftover = telegramTokenConnectLeftover(res)
+        if (leftover) {
+          void calls
+            .disconnect({ botId: bot.id, telegramBotId: leftover })
+            .then(() => refreshBotTelegram(bot.hostId))
+        }
+        return
+      }
+      if (!res.ok) {
+        dispatch({ type: 'error', error: res.error })
+        return
+      }
+      void refreshBotTelegram(bot.hostId)
+      replaceRef.current = undefined
+      dispatch(
+        res.value.status === 'claimed'
+          ? { type: 'connected', bot: res.value.bot }
+          : { type: 'claim', bot: res.value.bot, code: res.value.code }
+      )
+    })
+  }
+
+  const claimBotId = open && step.kind === 'claim' ? step.bot.telegramBotId : null
+  useEffect(() => {
+    if (!claimBotId) {
+      return undefined
+    }
+    let timer: ReturnType<typeof setTimeout> | null = null
+    let alive = true
+    const poll = async (): Promise<void> => {
+      const res = await calls.claimState({ telegramBotId: claimBotId }).catch(() => null)
+      if (!alive) {
+        return
+      }
+      if (res?.ok && res.value.status === 'claimed') {
+        void refreshBotTelegram(bot.hostId)
+        dispatch({ type: 'connected', bot: res.value.bot })
+        return
+      }
+      if (res?.ok && res.value.status === 'pending') {
+        dispatch({ type: 'claim', bot: res.value.bot, code: res.value.code })
+      }
+      if (telegramClaimGone(res)) {
+        // Removed elsewhere (Disconnect, another window): its code can never finish, so start over.
+        dispatch({ type: 'show_token' })
+        return
+      }
+      timer = setTimeout(() => void poll(), POLL_MS)
+    }
+    timer = setTimeout(() => void poll(), POLL_MS)
+    return () => {
+      alive = false
+      if (timer) {
+        clearTimeout(timer)
+      }
+    }
+  }, [claimBotId, bot.hostId, calls])
 
   const handleNotYou = (): void => {
     if (step.kind !== 'connected' || busy) {
@@ -293,9 +349,15 @@ export function BotTelegramSetupDialog({
           botName={bot.name}
           error={step.error}
           busy={busy}
-          onConnect={handleConnectWithToken}
           onEdit={() => dispatch({ type: 'clear_error' })}
-          onBackToQr={() => void startNewPairing()}
+          onSubmit={handleConnectToken}
+          onBack={() => void startNewPairing()}
+        />
+      ) : step.kind === 'claim' ? (
+        <TelegramClaimStep
+          botName={bot.name}
+          botUsername={step.bot.botUsername}
+          code={step.code}
           onClose={handleClose}
         />
       ) : step.kind === 'webhook_conflict' ? (

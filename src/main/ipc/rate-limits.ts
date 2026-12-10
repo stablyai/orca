@@ -3,6 +3,7 @@ import type { RateLimitService } from '../rate-limits/service/rate-limit-service
 import type {
   RateLimitRuntimeTarget,
   RuntimeTargetUsageProvider,
+  TargetUsageReadProvider,
   UseClaudeResetGrantRequest
 } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import { UseClaudeResetGrantParams } from '../../shared/rpc-contract/accounts/accounts-params'
@@ -66,7 +67,7 @@ export function registerRateLimitHandlers(
     (
       _event,
       target: RateLimitRuntimeTarget,
-      providers: RuntimeTargetUsageProvider[],
+      providers: TargetUsageReadProvider[],
       explicit?: boolean
     ) =>
       rateLimits.readUsageForRuntimeTarget(

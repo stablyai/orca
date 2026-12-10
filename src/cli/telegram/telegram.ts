@@ -1,5 +1,4 @@
-// `orca telegram …`: direct BotFather setup, status, allowlist management & allowlisted DM send.
-import { readFileSync } from 'node:fs'
+// `orca telegram …`: status, allowlist inspection and proactive DMs.
 import {
   botTelegramBots,
   telegramMembersOf,
@@ -8,21 +7,17 @@ import {
 } from '../../shared/bot-types'
 import {
   BOT_TELEGRAM_OFF,
-  isValidTelegramBotToken,
   TELEGRAM_NUMERIC_ID_PATTERN,
-  type ConnectorTelegramFinishConnectResult,
   type ConnectorTelegramSendResult,
   type ConnectorTelegramState
 } from '../../shared/connector-bot-telegram-contract'
-import { resolveCallerFilePath } from '../arguments/caller-file-path'
-import { decodeInputText, readStdin } from '../arguments/flag-or-stdin-payload'
 import {
   getOptionalStringFlag,
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { callBots, findBot, type BotsListResult } from '../bots/bot'
-import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
+import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { readMessageText } from '../slack/slack-action-args'
@@ -48,59 +43,6 @@ function assertNumericId(value: string, flag: string): string {
     throw new RuntimeClientError('invalid_argument', `${flag} must be a numeric Telegram user ID.`)
   }
   return trimmed
-}
-
-function parseAllowList(raw: string | undefined): { userId: string }[] {
-  if (!raw) {
-    return []
-  }
-  const seen = new Set<string>()
-  const out: { userId: string }[] = []
-  for (const part of raw.split(',')) {
-    const id = part.trim()
-    if (!id) {
-      continue
-    }
-    assertNumericId(id, '--allow')
-    if (!seen.has(id)) {
-      seen.add(id)
-      out.push({ userId: id })
-    }
-  }
-  return out
-}
-
-async function readBotToken(flags: HandlerContext['flags'], cwd: string): Promise<string> {
-  const fromStdin = flags.has('token-stdin')
-  const fromFile = getOptionalStringFlag(flags, 'token-file')
-  if (fromStdin === Boolean(fromFile)) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      'Pass either --token-stdin or --token-file <path>.'
-    )
-  }
-  const raw = fromStdin ? await readStdin('Telegram bot token') : readTokenFile(fromFile!, cwd)
-  const token = raw.trim()
-  if (!isValidTelegramBotToken(token)) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      'Invalid Telegram bot token format (expected <numeric_id>:<secret> from @BotFather).'
-    )
-  }
-  return token
-}
-
-function readTokenFile(path: string, cwd: string): string {
-  let bytes: Buffer
-  try {
-    bytes = readFileSync(resolveCallerFilePath(path, cwd))
-  } catch {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      'Could not read --token-file. Check the path and permissions.'
-    )
-  }
-  return decodeInputText(bytes, '--token-file')
 }
 
 function pickTelegramLink(bot: Bot, explicitId: string | undefined): BotTelegramLink {
@@ -156,61 +98,6 @@ export const TELEGRAM_HANDLERS: Record<string, CommandHandler> = {
               return `@${r.botUsername} (${r.telegramBotId}) -> ${bot?.name ?? r.botId}  [${r.pollState}]  ${owner}  +${members} allowed`
             })
             .join('\n')
-    )
-  },
-
-  'telegram connect': async ({ flags, client, json, cwd }) => {
-    const bot = await findBot(client, getRequiredStringFlag(flags, 'bot'))
-    const ownerUserId = assertNumericId(getRequiredStringFlag(flags, 'owner'), '--owner')
-    const ownerName = getOptionalStringFlag(flags, 'owner-name')
-    const allowedUsers = parseAllowList(getOptionalStringFlag(flags, 'allow'))
-    const clearExistingWebhook = flags.has('clear-webhook')
-    const token = await readBotToken(flags, cwd)
-    const res = await callBots<TelegramRpcResult<ConnectorTelegramFinishConnectResult>>(
-      client,
-      'bots.telegram.connect',
-      {
-        botId: bot.id,
-        token,
-        ownerUserId,
-        ...(ownerName ? { ownerName } : {}),
-        ...(allowedUsers.length > 0 ? { allowedUsers } : {}),
-        ...(clearExistingWebhook ? { clearExistingWebhook: true } : {})
-      }
-    )
-    const outcome = unwrapRpc(res.result)
-    if (outcome.status === 'webhook_conflict') {
-      throw new RuntimeClientError(
-        'webhook_conflict',
-        `Telegram bot already has a webhook (${outcome.webhookUrl}). Re-run with --clear-webhook to replace it.`
-      )
-    }
-    if (outcome.status === 'auth_error') {
-      throw new RuntimeClientError(
-        'auth_error',
-        `Could not connect the Telegram bot (${outcome.error}).`
-      )
-    }
-    printResult(
-      { ...res, result: outcome.bot },
-      json,
-      (connected) =>
-        `Connected @${connected.botUsername} (${connected.telegramBotId}) to ${bot.name} [owner: ${connected.ownerTelegramUserId ?? ownerUserId}].`
-    )
-  },
-
-  'telegram disconnect': async ({ flags, client, json }) => {
-    const bot = await findBot(client, getRequiredStringFlag(flags, 'bot'))
-    const link = pickTelegramLink(bot, getOptionalStringFlag(flags, 'telegram-bot'))
-    const res = await callBots<TelegramRpcResult<undefined>>(client, 'bots.telegram.disconnect', {
-      botId: bot.id,
-      telegramBotId: link.telegramBotId
-    })
-    unwrapRpc(res.result)
-    printResult(
-      { ...res, result: { botId: bot.id, telegramBotId: link.telegramBotId } },
-      json,
-      () => `Disconnected @${link.botUsername} (${link.telegramBotId}) from ${bot.name}.`
     )
   },
 

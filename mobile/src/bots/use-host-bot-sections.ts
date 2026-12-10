@@ -50,6 +50,7 @@ export function useHostBotSections(args: {
     pairedHostId: args.hostId,
     hostCapabilities: args.hostCapabilities,
     listings,
+    opens,
     pausedOpen
   })
   const t = useMobileTranslation()

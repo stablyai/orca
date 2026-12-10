@@ -83,7 +83,10 @@ export async function fetchServerWorktreeSnapshot(
   }).catch(() => null)
   const reply = response?.ok ? WorktreePsSnapshotReplySchema.safeParse(response.result) : null
   if (!reply?.success) {
-    return null
+    // A reply that does not parse costs one full read, like a delta that does not rebuild.
+    return reply && afterSnapshotId !== null
+      ? fetchServerWorktreeSnapshot(environmentId, call, null)
+      : null
   }
   const data = reply.data
   if ('worktrees' in data) {

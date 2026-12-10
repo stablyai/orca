@@ -5,7 +5,6 @@
 import type { ReplyTarget } from '../external-conversations/external-conversation-types'
 import type { BotWakingPlace } from './bot-request-asker'
 import { slackPlaceOf } from '../../shared/connectors/slack-mirror-state'
-import { parseTelegramConversationExternalId } from '../telegram/telegram-addressing'
 
 /** The thread or DM, when a message of its conversation opened or joined the running turn, as that
  *  turn's own record names it, and its origin record names that same Slack channel; null otherwise. */
@@ -23,19 +22,9 @@ export async function wakeReplyPlace(
     !target ||
     target.bot?.kind !== 'bot' ||
     target.bot.botId !== botId ||
-    (target.key.source !== 'slack' && target.key.source !== 'telegram')
+    target.key.source !== 'slack'
   ) {
     return null
-  }
-  if (target.key.source === 'telegram') {
-    const tg = parseTelegramConversationExternalId(target.key.externalId)
-    if (!tg || !(await answersConversation(target.key))) {
-      return null
-    }
-    const origin = await readOrigin()
-    return origin?.source === 'telegram' && origin.placeId === String(tg.chatId)
-      ? { place: target.place, laterTurn: true }
-      : null
   }
   // A channel thread, a DM, or a thread inside a DM; a bare channel is none of them.
   const slack = slackPlaceOf(target.key.externalId)
