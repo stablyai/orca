@@ -47,8 +47,53 @@ afterEach(() => {
   }
 })
 
+function wireLocalRuntime(botFolder: string): void {
+  setDocPreviewLocalRuntime({
+    readDocPreviewFile: (
+      _worktreeSelector,
+      relativePath,
+      entryRelativePath,
+      implicitRootRelativePath,
+      authorizedRootRelativePaths
+    ) =>
+      readAuthorizedDocPreviewFile({
+        boundaryPath: botFolder,
+        entryPath: join(botFolder, entryRelativePath),
+        implicitRootPath:
+          implicitRootRelativePath === null ? null : join(botFolder, implicitRootRelativePath),
+        authorizedRootPaths: authorizedRootRelativePaths.map((root) => join(botFolder, root)),
+        targetPath: join(botFolder, relativePath),
+        maxTextBytes: 512 * 1024,
+        maxBinaryBytes: 512 * 1024
+      }),
+    readDocPreviewChunk: (
+      _worktreeSelector,
+      relativePath,
+      entryRelativePath,
+      implicitRootRelativePath,
+      authorizedRootRelativePaths,
+      offset,
+      length,
+      media
+    ) =>
+      readAuthorizedDocPreviewFileChunk(
+        {
+          boundaryPath: botFolder,
+          entryPath: join(botFolder, entryRelativePath),
+          implicitRootPath:
+            implicitRootRelativePath === null ? null : join(botFolder, implicitRootRelativePath),
+          authorizedRootPaths: authorizedRootRelativePaths.map((root) => join(botFolder, root)),
+          targetPath: join(botFolder, relativePath),
+          media
+        },
+        offset,
+        length
+      )
+  })
+}
+
 describe('local document preview boundary', () => {
-  it('serves entry and subfolder sibling while refusing traversal, symlink escape, and unauthorized parent files', async () => {
+  it('serves entry and subfolder sibling while refusing traversal, unauthorized parent files, and unready runtime', async () => {
     const base = makeTempDir('orca-doc-preview-local-')
     const botFolder = join(base, 'bot-folder')
     const subDir = join(botFolder, 'report')
@@ -59,52 +104,9 @@ describe('local document preview boundary', () => {
     writeFileSync(join(subDir, 'index.html'), '<h1>Live Report</h1>')
     writeFileSync(join(subDir, 'style.css'), 'body { color: #111; }')
     writeFileSync(join(botFolder, 'parent-secret.txt'), 'parent-only')
-    const outsideFile = join(outsideDir, 'outside.txt')
-    writeFileSync(outsideFile, 'outside-secret')
-    symlinkSync(outsideFile, join(subDir, 'escape.txt'))
+    writeFileSync(join(outsideDir, 'outside.txt'), 'outside-secret')
 
-    setDocPreviewLocalRuntime({
-      readDocPreviewFile: (
-        _worktreeSelector,
-        relativePath,
-        entryRelativePath,
-        implicitRootRelativePath,
-        authorizedRootRelativePaths
-      ) =>
-        readAuthorizedDocPreviewFile({
-          boundaryPath: botFolder,
-          entryPath: join(botFolder, entryRelativePath),
-          implicitRootPath:
-            implicitRootRelativePath === null ? null : join(botFolder, implicitRootRelativePath),
-          authorizedRootPaths: authorizedRootRelativePaths.map((root) => join(botFolder, root)),
-          targetPath: join(botFolder, relativePath),
-          maxTextBytes: 512 * 1024,
-          maxBinaryBytes: 512 * 1024
-        }),
-      readDocPreviewChunk: (
-        _worktreeSelector,
-        relativePath,
-        entryRelativePath,
-        implicitRootRelativePath,
-        authorizedRootRelativePaths,
-        offset,
-        length,
-        media
-      ) =>
-        readAuthorizedDocPreviewFileChunk(
-          {
-            boundaryPath: botFolder,
-            entryPath: join(botFolder, entryRelativePath),
-            implicitRootPath:
-              implicitRootRelativePath === null ? null : join(botFolder, implicitRootRelativePath),
-            authorizedRootPaths: authorizedRootRelativePaths.map((root) => join(botFolder, root)),
-            targetPath: join(botFolder, relativePath),
-            media
-          },
-          offset,
-          length
-        )
-    })
+    wireLocalRuntime(botFolder)
 
     const grant = mintDocPreviewGrant({
       owner: {
@@ -136,9 +138,6 @@ describe('local document preview boundary', () => {
     const traversal = await readDocPreviewFile(grant, '../outside/outside.txt')
     expect(traversal).toMatchObject({ ok: false, status: 404, reason: 'unreadable' })
 
-    const symlinkEscape = await readDocPreviewFile(grant, 'report/escape.txt')
-    expect(symlinkEscape).toMatchObject({ ok: false, status: 404, reason: 'unreadable' })
-
     const parentFile = await readDocPreviewFile(grant, 'parent-secret.txt')
     expect(parentFile).toMatchObject({ ok: false, status: 403, reason: 'authorization-required' })
 
@@ -152,6 +151,41 @@ describe('local document preview boundary', () => {
       message: 'Local document preview runtime is not ready.'
     })
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'refuses a symlink inside the bot folder that points outside it',
+    async () => {
+      const base = makeTempDir('orca-doc-preview-symlink-')
+      const botFolder = join(base, 'bot-folder')
+      const subDir = join(botFolder, 'report')
+      const outsideDir = join(base, 'outside')
+      mkdirSync(subDir, { recursive: true })
+      mkdirSync(outsideDir, { recursive: true })
+
+      writeFileSync(join(subDir, 'index.html'), '<h1>Live Report</h1>')
+      const outsideFile = join(outsideDir, 'outside.txt')
+      writeFileSync(outsideFile, 'outside-secret')
+      symlinkSync(outsideFile, join(subDir, 'escape.txt'))
+
+      wireLocalRuntime(botFolder)
+
+      const grant = mintDocPreviewGrant({
+        owner: {
+          kind: 'runtime',
+          environmentId: null,
+          worktreeSelector: 'folder:bot-1',
+          worktreeRoot: botFolder
+        },
+        requestBase: botFolder,
+        root: subDir,
+        entryRelativePath: 'report/index.html',
+        browserPageId: 'page-symlink-1'
+      })
+
+      const symlinkEscape = await readDocPreviewFile(grant, 'report/escape.txt')
+      expect(symlinkEscape).toMatchObject({ ok: false, status: 404, reason: 'unreadable' })
+    }
+  )
 
   it('rejects local grants that request terminal-artifact file access over IPC', () => {
     const handlers = new Map<string, IpcHandleListener>()

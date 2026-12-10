@@ -1,10 +1,14 @@
+// Guards #62908: keyed folder:<id> selector resolution must use O(1) indexed lookup instead of
+// copying and sorting the full folder catalog on every local document preview asset/chunk read.
 import { describe, expect, it, vi } from 'vitest'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import { findFolderWorkspacesById } from '../../persistence/restoring-sessions/folder-workspace-index'
-import {
-  folderCatalogOf,
-  resolveKeyedFolderWorkspace
+import type { RuntimeStore } from '../construction/runtime-store-contract'
+import type {
+  WorkspaceSelectorCandidate,
+  WorkspaceSelectorOptions
 } from './catalog/workspace-selector-candidates'
+import { RuntimeWorkspaceSelectors } from './workspace-selectors'
 
 function makeFolder(overrides: Partial<FolderWorkspace> & { id: string }): FolderWorkspace {
   return {
@@ -36,30 +40,51 @@ function makeFolders(count: number): FolderWorkspace[] {
   )
 }
 
+function resolveCandidateViaProduction(
+  folders: FolderWorkspace[],
+  getFolderWorkspaces: () => FolderWorkspace[],
+  selector: string,
+  options?: WorkspaceSelectorOptions
+): Promise<WorkspaceSelectorCandidate> {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RuntimeWorkspaceSelectors.resolveWorkspaceCandidate reads only store folder/group/repo getters for folder:<id> selectors.
+  const store = {
+    getFolderWorkspaces,
+    getFolderWorkspacesById: (id: string) => findFolderWorkspacesById(folders, id),
+    getProjectGroups: () => [],
+    getRepos: () => []
+  } as unknown as RuntimeStore
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: invoking the protected production method directly on a minimal receiver with `store` exercises line 208 without constructing the full runtime mixin chain.
+  const proto = RuntimeWorkspaceSelectors.prototype as unknown as {
+    resolveWorkspaceCandidate: (
+      this: { store: RuntimeStore },
+      selector: string,
+      options?: WorkspaceSelectorOptions
+    ) => Promise<WorkspaceSelectorCandidate>
+  }
+  return proto.resolveWorkspaceCandidate.call({ store }, selector, options)
+}
+
 describe('folder:<id> workspace selector lookup performance', () => {
-  it('resolves keyed folders in O(1) without calling getFolderWorkspaces at N=100 and N=1000', () => {
+  it('resolves keyed folders through resolveWorkspaceCandidate in O(1) without calling getFolderWorkspaces at N=100 and N=1000', async () => {
     for (const count of [100, 1000]) {
       const folders = makeFolders(count)
       const getFolderWorkspaces = vi.fn(() => [...folders])
-      const store = {
-        getFolderWorkspaces,
-        getFolderWorkspacesById: (id: string) => findFolderWorkspacesById(folders, id),
-        getProjectGroups: () => [],
-        getRepos: () => []
-      }
 
       for (let read = 0; read < 20; read += 1) {
         const targetId = `folder-${count - 1}`
-        const catalog = folderCatalogOf(store, targetId)
-        const resolved = resolveKeyedFolderWorkspace(catalog, `folder:${targetId}`)
-        expect(resolved?.id).toBe(targetId)
+        const candidate = await resolveCandidateViaProduction(
+          folders,
+          getFolderWorkspaces,
+          `folder:${targetId}`
+        )
+        expect(candidate).toMatchObject({ kind: 'folder', folder: { id: targetId } })
       }
 
       expect(getFolderWorkspaces).not.toHaveBeenCalled()
     }
   })
 
-  it('preserves duplicate-id ambiguity checks when using indexed lookup', () => {
+  it('preserves duplicate-id ambiguity checks through resolveWorkspaceCandidate', async () => {
     const folders: FolderWorkspace[] = [
       ...makeFolders(10),
       makeFolder({
@@ -81,18 +106,21 @@ describe('folder:<id> workspace selector lookup performance', () => {
         executionHostId: 'runtime:env-1'
       })
     ]
-    const store = {
-      getFolderWorkspacesById: (id: string) => findFolderWorkspacesById(folders, id),
-      getProjectGroups: () => [],
-      getRepos: () => []
-    }
+    const getFolderWorkspaces = vi.fn(() => [...folders])
 
-    const catalog = folderCatalogOf(store, 'dup-folder')
-    expect(() => resolveKeyedFolderWorkspace(catalog, 'folder:dup-folder')).toThrow(
-      'belongs to 2 folder workspaces'
+    await expect(
+      resolveCandidateViaProduction(folders, getFolderWorkspaces, 'folder:dup-folder')
+    ).rejects.toThrow('belongs to 2 folder workspaces')
+    const scoped = await resolveCandidateViaProduction(
+      folders,
+      getFolderWorkspaces,
+      'folder:dup-folder',
+      { requiredHostId: 'local' }
     )
-    expect(resolveKeyedFolderWorkspace(catalog, 'folder:dup-folder', 'local')?.folderPath).toBe(
-      '/tmp/bots/dup-a'
-    )
+    expect(scoped).toMatchObject({
+      kind: 'folder',
+      folder: { id: 'dup-folder', folderPath: '/tmp/bots/dup-a' }
+    })
+    expect(getFolderWorkspaces).not.toHaveBeenCalled()
   })
 })
