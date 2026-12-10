@@ -3,6 +3,7 @@ import type React from 'react'
 import type { WorkspaceStatus } from '../../../../../../shared/worktree/types'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
+import { isCollectionSectionKey } from '../../worktree-list-collections'
 import { WORKTREE_SIDEBAR_VIRTUAL_ROW_GAP } from '../viewport/virtual-rows'
 import '../../workspace-status/presentation/workspace-status'
 import { getWorkspaceStatusGroupKey } from '../../../../../../shared/workspace/status/workspace-statuses'
@@ -73,7 +74,8 @@ export function useWorktreeDragSession(args: {
       depth: number
     }[] = []
     for (const row of rows) {
-      if (row.type !== 'item') {
+      // Why: collection duplicates would repeat ids in the expanded lineage drag set.
+      if (row.type !== 'item' || isCollectionSectionKey(row.sectionKey)) {
         continue
       }
       if (row.sectionKey === PINNED_GROUP_KEY) {

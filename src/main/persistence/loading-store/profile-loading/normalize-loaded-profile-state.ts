@@ -46,6 +46,8 @@ import {
 } from './normalize-loaded-state-collections'
 import { normalizeRetiredNameRegistryMap } from '../project-catalog/retired-name-registry-normalization'
 import { hydrateWorktreeMetaAliasProjection } from '../worktree-metadata/worktree-meta-alias-projection'
+import { normalizeCollections } from '../../../../shared/collections'
+import { pruneCollectionMemberships } from '../worktree-collection-membership'
 
 export function normalizeLoadedProfileState(
   parsed: PersistedState,
@@ -144,6 +146,7 @@ export function normalizeLoadedProfileState(
       parsed.featureInteractionTelemetryBuckets
     ),
     projectGroups: normalizedProjectGroups,
+    collections: normalizeCollections(parsed.collections),
     repos: migrateExistingReposAgentWorkspaceTrust(
       migratedExternalVisibility.repos,
       parsed.settings,
@@ -237,6 +240,9 @@ export function normalizeLoadedProfileState(
   }
   // Before the Git router installs, and from the saved profile: only it shows a pre-rollout opt-in.
   if (recordWslDriveLegacyGitProjects(state, parsed.settings)) {
+    markNeedsSave()
+  }
+  if (pruneCollectionMemberships(state)) {
     markNeedsSave()
   }
   return state

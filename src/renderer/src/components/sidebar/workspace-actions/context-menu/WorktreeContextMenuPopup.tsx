@@ -16,6 +16,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { WorktreeContextMenuModel } from './use-worktree-context-menu-model'
 import { WorktreeStatusMenuItems } from '../../workspace-status/presentation/WorktreeStatusMenuItems'
 import { WorktreeWslHostStartMenuItem } from '../../workspace-card/host/WorktreeWslHostStartMenuItem'
+import { useWorktreeCollectionActions } from '../../use-worktree-collection-actions'
+import { WorktreeCollectionMenuItems } from '../../WorktreeCollectionMenuItems'
 import { WorktreeContextMenuOverlays } from './WorktreeContextMenuOverlays'
 import { WorktreeNotificationMuteMenuItem } from './WorktreeNotificationMuteMenuItem'
 import {
@@ -79,6 +81,7 @@ export function WorktreeContextMenuPopup({
     workspaceStatuses
   } = model
   const t = useTranslate()
+  const collections = useWorktreeCollectionActions(model.worktree)
   useWorktreeContextMenuDeleteShortcut({
     enabled:
       menuOpen &&
@@ -213,6 +216,9 @@ export function WorktreeContextMenuPopup({
                 // Why: the repo header's menu shows only when grouped by project (#53572).
                 <WslMoveProjectMenuItem repo={repo} />
               ) : null}
+              {folderWorkspaceId ? null : (
+                <WorktreeCollectionMenuItems actions={collections} isDeleting={isDeleting} />
+              )}
             </>
           )}
           {isMultiContext && hasAnyContextLineage ? (
@@ -232,7 +238,7 @@ export function WorktreeContextMenuPopup({
           ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
-      <WorktreeContextMenuOverlays model={model} />
+      <WorktreeContextMenuOverlays model={model} collections={collections} />
     </>
   )
 }

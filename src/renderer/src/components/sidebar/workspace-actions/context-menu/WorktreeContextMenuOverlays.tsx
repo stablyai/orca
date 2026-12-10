@@ -3,6 +3,7 @@ import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { useTranslate } from '@/i18n/use-translate'
 import type { WorktreeContextMenuModel } from './use-worktree-context-menu-model'
+import type { useWorktreeCollectionActions } from '../../use-worktree-collection-actions'
 
 const LazyProjectGroupNameDialog = lazyWithRetry(
   () =>
@@ -20,9 +21,16 @@ const LazyWorktreeParentPickerPopover = lazyWithRetry(
   { reloadKey: 'worktree-parent-picker-popover' }
 )
 
-export function WorktreeContextMenuOverlays({ model }: { model: WorktreeContextMenuModel }) {
+export function WorktreeContextMenuOverlays({
+  model,
+  collections
+}: {
+  model: WorktreeContextMenuModel
+  collections: ReturnType<typeof useWorktreeCollectionActions>
+}) {
   const t = useTranslate()
   const hasOpenedCreateGroupDialog = useLatchedOpen(model.createGroupDialogOpen)
+  const hasOpenedCreateCollectionDialog = useLatchedOpen(collections.createCollectionDialogOpen)
   return (
     <>
       {hasOpenedCreateGroupDialog ? (
@@ -46,6 +54,26 @@ export function WorktreeContextMenuOverlays({ model }: { model: WorktreeContextM
             confirmLabel={t('auto.components.sidebar.ProjectGroupNameDialog.create', 'Create')}
             onOpenChange={model.handleCreateGroupDialogOpenChange}
             onSubmit={model.handleSubmitNewProjectGroup}
+          />
+        </React.Suspense>
+      ) : null}
+      {hasOpenedCreateCollectionDialog ? (
+        <React.Suspense fallback={null}>
+          <LazyProjectGroupNameDialog
+            key={collections.createCollectionDialogSession}
+            open={collections.createCollectionDialogOpen}
+            title={t(
+              'auto.components.sidebar.WorktreeContextMenu.newCollectionTitle',
+              'New Collection'
+            )}
+            description={t(
+              'auto.components.sidebar.WorktreeContextMenu.newCollectionDescription',
+              'Create a collection and add this worktree to it.'
+            )}
+            initialName=""
+            confirmLabel={t('auto.components.sidebar.ProjectGroupNameDialog.create', 'Create')}
+            onOpenChange={collections.setCreateCollectionDialogOpen}
+            onSubmit={collections.handleSubmitNewCollection}
           />
         </React.Suspense>
       ) : null}

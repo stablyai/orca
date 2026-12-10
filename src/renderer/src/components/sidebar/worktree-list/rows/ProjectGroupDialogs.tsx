@@ -7,6 +7,7 @@ import type { AppState } from '@/store/types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { NewExternalWorktreesInboxActionState } from '../listing/new-external-worktrees-inbox-actions'
 import type { ProjectGroupDialogs } from './use-project-group-dialogs'
+import { AddCollectionDialog } from '../../AddCollectionDialog'
 
 const LazyProjectGroupNameDialog = lazyWithRetry(
   () =>
@@ -27,6 +28,14 @@ const LazyProjectGroupDeleteDialog = lazyWithRetry(
       default: module.ProjectGroupDeleteDialog
     })),
   { reloadKey: 'project-group-delete-dialog' }
+)
+
+const LazyCollectionDeleteDialog = lazyWithRetry(
+  () =>
+    import('../../CollectionDeleteDialog').then((module) => ({
+      default: module.CollectionDeleteDialog
+    })),
+  { reloadKey: 'collection-delete-dialog' }
 )
 
 export function SidebarWorktreeListDialogs({
@@ -53,6 +62,13 @@ export function SidebarWorktreeListDialogs({
   const hasOpenedNameDialog = useLatchedOpen(nameDialog !== null)
   const hasOpenedSuppressDialog = useLatchedOpen(suppressExternalWorktreeInboxRepoId !== null)
   const hasOpenedDeleteDialog = useLatchedOpen(deleteDialog !== null)
+  const collectionDialogs = dialogs.collections
+  const hasOpenedCollectionDeleteDialog = useLatchedOpen(
+    collectionDialogs.collectionDeleteDialog !== null
+  )
+  const hasOpenedAddCollectionDialog = useLatchedOpen(
+    collectionDialogs.addWorktreesCollection !== null
+  )
 
   return (
     <>
@@ -61,23 +77,33 @@ export function SidebarWorktreeListDialogs({
           <LazyProjectGroupNameDialog
             open={nameDialog !== null}
             title={
-              nameDialog?.type === 'rename'
-                ? t('auto.components.sidebar.WorktreeList.f9dc6cc5d3', 'Rename Project Group')
-                : t('auto.components.sidebar.WorktreeList.13757c053c', 'New Project Group')
+              nameDialog?.type === 'collection-rename'
+                ? t(
+                    'auto.components.sidebar.WorktreeList.collectionRenameTitle',
+                    'Rename Collection'
+                  )
+                : nameDialog?.type === 'rename'
+                  ? t('auto.components.sidebar.WorktreeList.f9dc6cc5d3', 'Rename Project Group')
+                  : t('auto.components.sidebar.WorktreeList.13757c053c', 'New Project Group')
             }
             description={
-              nameDialog?.type === 'rename'
+              nameDialog?.type === 'collection-rename'
                 ? t(
-                    'auto.components.sidebar.WorktreeList.bc1460beb3',
-                    'Update the group name shown in the sidebar.'
+                    'auto.components.sidebar.WorktreeList.collectionRenameDescription',
+                    'Update the collection name shown in the sidebar.'
                   )
-                : t(
-                    'auto.components.sidebar.WorktreeList.d880ea0744',
-                    'Create a group and move this project into it.'
-                  )
+                : nameDialog?.type === 'rename'
+                  ? t(
+                      'auto.components.sidebar.WorktreeList.bc1460beb3',
+                      'Update the group name shown in the sidebar.'
+                    )
+                  : t(
+                      'auto.components.sidebar.WorktreeList.d880ea0744',
+                      'Create a group and move this project into it.'
+                    )
             }
             initialName={
-              nameDialog?.type === 'rename'
+              nameDialog?.type === 'rename' || nameDialog?.type === 'collection-rename'
                 ? nameDialog.currentName
                 : nameDialog
                   ? t(
@@ -88,7 +114,7 @@ export function SidebarWorktreeListDialogs({
                   : ''
             }
             confirmLabel={
-              nameDialog?.type === 'rename'
+              nameDialog?.type === 'rename' || nameDialog?.type === 'collection-rename'
                 ? t('auto.components.sidebar.ProjectGroupNameDialog.rename', 'Rename')
                 : t('auto.components.sidebar.ProjectGroupNameDialog.create', 'Create')
             }
@@ -100,6 +126,31 @@ export function SidebarWorktreeListDialogs({
             onSubmit={dialogs.handleSubmitProjectGroupName}
           />
         </React.Suspense>
+      ) : null}
+      {hasOpenedCollectionDeleteDialog ? (
+        <React.Suspense fallback={null}>
+          <LazyCollectionDeleteDialog
+            open={collectionDialogs.collectionDeleteDialog !== null}
+            collectionName={collectionDialogs.collectionDeleteDialog?.name ?? ''}
+            onOpenChange={(open) => {
+              if (!open) {
+                collectionDialogs.setCollectionDeleteDialog(null)
+              }
+            }}
+            onConfirm={collectionDialogs.handleConfirmDeleteCollection}
+          />
+        </React.Suspense>
+      ) : null}
+      {hasOpenedAddCollectionDialog ? (
+        <AddCollectionDialog
+          open={collectionDialogs.addWorktreesCollection !== null}
+          collection={collectionDialogs.addWorktreesCollection}
+          onOpenChange={(open) => {
+            if (!open) {
+              collectionDialogs.setAddWorktreesCollection(null)
+            }
+          }}
+        />
       ) : null}
       {hasOpenedSuppressDialog ? (
         <React.Suspense fallback={null}>

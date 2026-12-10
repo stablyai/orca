@@ -1,0 +1,16 @@
+import { useMemo } from 'react'
+import { useAppStore } from '@/store'
+import type { Row } from '../../../../../../shared/sidebar-list/row-types'
+import { buildCollectionRows } from '../../worktree-list-collections'
+
+// Why: collections are additive sections above every grouping mode, like Pinned.
+export function useCollectionRows(
+  args: Omit<Parameters<typeof buildCollectionRows>[0], 'collections'>
+): Row[] {
+  const collections = useAppStore((s) => s.collections)
+  const { worktrees, repoOf, collapsedGroups, repoOrder } = args
+  return useMemo(
+    () => buildCollectionRows({ collections, worktrees, repoOf, collapsedGroups, repoOrder }),
+    [collections, worktrees, repoOf, collapsedGroups, repoOrder]
+  )
+}

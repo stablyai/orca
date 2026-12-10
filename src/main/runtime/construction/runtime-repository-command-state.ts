@@ -29,6 +29,7 @@ import {
   LazyRuntimeGitHubReviewMutationCommands,
   LazyRuntimeGitHubReviewQueryCommands
 } from '../integrations/github/lazy-runtime-github-review-commands'
+import { RuntimeCollectionController } from '../runtime-collection-controller'
 import { ClientHostedBrowserRowPublisher } from '../browser/client-pages/client-hosted-browser-row-publication'
 import { getRuntimeBrowserPageRegistry } from '../browser/client-pages/runtime-browser-page-registry'
 import { getBrowserHostLeaseRegistry } from '../browser-host/leases/browser-host-lease-registry-instance'
@@ -277,6 +278,12 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
     resolveRepo: (selector) => this.resolveRepoSelector(selector),
     getLocalGitArgs: (repo) => this.getLocalGitExecutionOptionArgs(repo),
     getStore: () => this.store
+  })
+
+  // Read off the runtime by the collection.* RPC methods, like runtime.bots.
+  readonly collections = new RuntimeCollectionController({
+    getStore: () => this.store,
+    notifyReposChanged: () => this.notifyReposChanged()
   })
 
   protected readonly clientHostedBrowserRows = new ClientHostedBrowserRowPublisher({
