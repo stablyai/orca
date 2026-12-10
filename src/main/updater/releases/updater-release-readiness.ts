@@ -181,16 +181,19 @@ export type RemoteServerReleaseTarget = {
   distribution?: RemoteServerUpdateDistribution
 }
 
-function normalizeDistribution(
+function parseDistribution(
   distribution: RemoteServerUpdateDistribution | undefined
-): RemoteServerUpdateDistribution | null {
+): RemoteServerUpdateDistribution | 'unknown-kind' | null {
   if (!distribution || typeof distribution !== 'object') {
     return null
   }
   const kind: unknown = distribution.kind
   const arch: unknown = distribution.arch
-  if ((kind !== 'app' && kind !== 'server') || typeof arch !== 'string' || !arch.trim()) {
+  if (typeof kind !== 'string' || !kind.trim() || typeof arch !== 'string' || !arch.trim()) {
     return null
+  }
+  if (kind !== 'app' && kind !== 'server') {
+    return 'unknown-kind'
   }
   return { kind, arch: arch.trim() }
 }
@@ -220,9 +223,12 @@ function getExplicitDistributionProbeAssets(
 export function getRemoteServerRequiredAsset(
   target: RemoteServerReleaseTarget
 ): string | undefined {
-  const distribution = normalizeDistribution(target.distribution)
-  if (distribution) {
-    return getExplicitDistributionProbeAssets(target.hostPlatform, distribution)?.[0]
+  const parsed = parseDistribution(target.distribution)
+  if (parsed === 'unknown-kind') {
+    return undefined
+  }
+  if (parsed) {
+    return getExplicitDistributionProbeAssets(target.hostPlatform, parsed)?.[0]
   }
   return target.hostPlatform === 'linux' && target.installMode === 'supervised-headless-serve'
     ? ORCA_SERVER_SHA256SUMS_ASSET
@@ -232,9 +238,12 @@ export function getRemoteServerRequiredAsset(
 export function getRemoteServerProbeAssets(
   target: RemoteServerReleaseTarget
 ): readonly string[] | null {
-  const distribution = normalizeDistribution(target.distribution)
-  if (distribution) {
-    return getExplicitDistributionProbeAssets(target.hostPlatform, distribution)
+  const parsed = parseDistribution(target.distribution)
+  if (parsed === 'unknown-kind') {
+    return null
+  }
+  if (parsed) {
+    return getExplicitDistributionProbeAssets(target.hostPlatform, parsed)
   }
   if (target.hostPlatform === 'linux' && target.installMode === 'supervised-headless-serve') {
     return [ORCA_SERVER_SHA256SUMS_ASSET]

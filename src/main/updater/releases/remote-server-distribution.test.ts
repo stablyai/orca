@@ -75,7 +75,10 @@ function stubRedirectHead(probed: string[]): void {
 describe('remote server update distribution', () => {
   const app = (arch: string): RemoteServerUpdateDistribution => ({ kind: 'app', arch })
   const srv = (arch: string): RemoteServerUpdateDistribution => ({ kind: 'server', arch })
-  const badDist: RemoteServerUpdateDistribution = JSON.parse('{"kind":"unknown","arch":"x64"}')
+  const unknownKindDist: RemoteServerUpdateDistribution = JSON.parse(
+    '{"kind":"unknown","arch":"x64"}'
+  )
+  const malformedDist: RemoteServerUpdateDistribution = JSON.parse('{"kind":123,"arch":"x64"}')
 
   const rows: [string, RemoteServerReleaseTarget, string[], 'ready' | 'not-ready'][] = [
     [
@@ -203,8 +206,14 @@ describe('remote server update distribution', () => {
       'ready'
     ],
     [
-      'Malformed/unknown distribution falls back to main',
-      { hostPlatform: 'linux', installMode: 'interactive', distribution: badDist },
+      'Unknown explicit distribution kind fails closed',
+      { hostPlatform: 'linux', installMode: 'interactive', distribution: unknownKindDist },
+      [],
+      'not-ready'
+    ],
+    [
+      'Malformed distribution shape falls back to main',
+      { hostPlatform: 'linux', installMode: 'interactive', distribution: malformedDist },
       ['latest-linux.yml', 'latest-linux-arm64.yml'],
       'ready'
     ]
