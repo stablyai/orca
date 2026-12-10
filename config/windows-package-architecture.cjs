@@ -26,10 +26,10 @@ function getWindowsUpdateChannelPublishOptions(env = process.env) {
   return isWindowsArm64Build(env) ? { channel: 'latest-arm64' } : {}
 }
 
-// Why: 7-Zip 24 auto-applies its ARM64 filter to arm64 PE files, which NSIS 3.0.4.1's nsis7z
-// cannot decode; the installer then silently skips Orca.exe and every arm64 DLL.
+// Why: 7-Zip 24 auto-applies its ARM64 filter to any arm64 PE/ELF/Mach-O .exe/.dll/.so/.dylib,
+// which NSIS 3.0.4.1's nsis7z silently skips; both x64 and arm64 installers ship arm64 binaries.
 function applyWindowsInstallerArchiveFilter(env = process.env) {
-  if (isWindowsArm64Build(env) && !env.ELECTRON_BUILDER_7Z_FILTER) {
+  if (!env.ELECTRON_BUILDER_7Z_FILTER) {
     env.ELECTRON_BUILDER_7Z_FILTER = 'BCJ2'
   }
 }

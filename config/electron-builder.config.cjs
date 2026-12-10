@@ -123,6 +123,9 @@ const {
   signWindowsUninstallerViaSignPath
 } = require('./scripts/desktop-distribution/windows/windows-uninstaller-signing.cjs')
 const {
+  verifyWindowsNsisInstallerPayload
+} = require('./scripts/desktop-distribution/windows/verify-windows-nsis-installer-payload.cjs')
+const {
   buildMacShipItScheduling
 } = require('./scripts/desktop-distribution/macos/macos-shipit-scheduling.cjs')
 const {
@@ -478,9 +481,13 @@ module.exports = {
     'out/mobile-web/**',
     'resources/**'
   ],
-  artifactBuildCompleted: ({ file, arch }) => {
+  artifactBuildCompleted: async ({ file, arch, target }) => {
     if (file.endsWith('.AppImage')) {
       verifyStaticAppImagePackage(file, arch)
+    } else if (target?.name === 'nsis' && file.endsWith('.exe')) {
+      await verifyWindowsNsisInstallerPayload(file, {
+        appOutDir: target.archs?.get(arch)
+      })
     }
   },
   // electron-builder calls this with the context alone. The second parameter is the bundle root,
