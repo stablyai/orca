@@ -27977,7 +27977,7 @@
       "deletesCopiedUpStream": "The copy's own stream {{stream}} (its work is already in {{parent}}).",
       "copyUpTo": "Copy Up to {{parent}}…",
       "copiedUp": "Submitted change {{change}} to {{parent}}",
-      "copiedUpNext": "Delete the copy once you no longer need it; its stream goes with it.",
+      "copiedUpNext": "Delete the copy once you no longer need it; its stream goes with it once everything submitted to it has reached {{parent}}.",
       "copyUpTitle": "Copy “{{name}}” up to {{parent}}?",
       "copyUpDescription": "Submits the work submitted on {{stream}} to {{parent}} in one changelist. It runs in a temporary client, so your workspace and its checked-out files are not touched.",
       "copyUpChecking": "Checking what would be copied up…",

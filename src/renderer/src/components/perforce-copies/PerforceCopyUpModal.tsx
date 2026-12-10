@@ -99,7 +99,8 @@ export default function PerforceCopyUpModal() {
           ...result.value.warnings,
           t(
             'perforce.copies.copiedUpNext',
-            'Delete the copy once you no longer need it; its stream goes with it.'
+            'Delete the copy once you no longer need it; its stream goes with it once everything submitted to it has reached {{parent}}.',
+            { parent: result.value.parent }
           )
         ].join(' ')
       }
