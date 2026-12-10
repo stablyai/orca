@@ -23,7 +23,6 @@ import {
   type PendingTelegramPrompt
 } from './telegram-bridge-delivery'
 import { TelegramTurnSlots } from './telegram-bridge-slots'
-import { prepareInboundTelegramText } from './telegram-media'
 import type { TelegramStateStore } from './telegram-state-store'
 
 export { telegramReplyAccount }
@@ -102,19 +101,8 @@ export class TelegramBridge {
   async dispatchInbound(routed: TelegramRoutedMessage): Promise<void> {
     const seam = this.deps.seam()
     const client = this.deps.getClient(routed.botRef.telegramBotId)
-    if (!seam || !client) {
-      return
-    }
-    const { chatId, telegramBotId } = routed.target
-    const noticeKey = `n:${chatId}:${routed.message.message_id}`
-    const text = await prepareInboundTelegramText(
-      client,
-      routed.message,
-      routed.target,
-      [routed.contextBlock, routed.text],
-      () => this.deps.stateStore.claimMessage(telegramBotId, noticeKey, this.now())
-    )
-    if (!text) {
+    const text = [routed.contextBlock, routed.text].filter(Boolean).join('\n\n').trim()
+    if (!seam || !client || !text) {
       return
     }
     this.startWatching()
