@@ -9,6 +9,14 @@ import type { BotUpdateParams } from '../../shared/rpc-contract/bots-params'
 import { getRuntimeMetadataPath } from '../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { runCliMain } from '../cli-main'
 
+type FixtureBot = {
+  id: string
+  name: string
+  agent: string
+  launch: { model: string; options: Record<string, string> }
+  fallbackModel?: string
+}
+
 it('changes only the requested launch choices and preserves them when an edit is refused', async () => {
   const profile = await mkdtemp(join(tmpdir(), 'orca-bot-set-'))
   const windows = process.platform === 'win32'
@@ -16,12 +24,11 @@ it('changes only the requested launch choices and preserves them when an edit is
     ? `\\\\.\\pipe\\orca-bot-set-${randomUUID()}`
     : join(profile, 'runtime.sock')
   const runtimeId = 'bot-set-test-runtime'
-  const bot = {
+  const bot: FixtureBot = {
     id: 'bot:fixture',
     name: 'Fixture bot',
     agent: 'pi',
-    launch: { model: 'fixture/old-model', options: { effort: 'low' } },
-    fallbackModel: undefined as string | undefined
+    launch: { model: 'fixture/old-model', options: { effort: 'low' } }
   }
   let updateRefused = false
   const server = createServer((socket) => {
