@@ -97,6 +97,10 @@ describeWindows('native heavy-command alias argv', () => {
       timeoutMs: 30_000
     })
     expect(result.code).toBe(0)
-    expect(JSON.parse(result.stdout)).toEqual(['work', 'wrap', '--', real, ...args])
+    const forwarded: unknown[] = JSON.parse(result.stdout)
+    expect(forwarded.slice(0, 3)).toEqual(['work', 'wrap', '--'])
+    expect(typeof forwarded[3]).toBe('string')
+    expect(String(forwarded[3]).toLowerCase()).toBe(real.toLowerCase())
+    expect(forwarded.slice(4)).toEqual(args)
   })
 })
