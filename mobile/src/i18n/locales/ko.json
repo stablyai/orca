@@ -3460,6 +3460,8 @@
       "agentCommandFailed": "설정 → 에이전트에서 {{agent}}의 명령이 {{agent}}을(를) 시작하지 못했습니다: {{detail}}. 명령을 변경하거나 초기화하세요.",
       "antigravityAccountTypeUnsupported": "Antigravity는 선택한 계정 유형을 지원하지 않습니다. Antigravity를 업데이트하거나 설정에서 계정 유형을 변경하세요.",
       "antigravityCloudProjectMissing": "Google Agent Platform에는 Google Cloud 프로젝트가 필요합니다. `gcloud config set project <id>`를 실행하거나 설정에서 프로젝트를 입력하세요.",
+      "antigravityApiKeyUnreadable": "Antigravity용으로 저장된 Gemini API 키를 이 컴퓨터에서 읽을 수 없습니다. 설정 → 계정 → Antigravity에서 다시 저장하세요.",
+      "antigravityApiKeyMissing": "Antigravity용으로 저장된 Gemini API 키가 없고 GEMINI_API_KEY도 설정되어 있지 않습니다. 설정 → 계정 → Antigravity에서 키를 추가하세요.",
       "agentCommandNotSignedIn": "이 채팅을 실행하는 컴퓨터에서 `{{loginCommand}}`으로 {{agent}}에 로그인하세요.",
       "agentNotSignedIn": "{{agent}}에 로그인하세요.",
       "agentStarting": "에이전트가 아직 시작 중입니다.",

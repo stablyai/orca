@@ -42,7 +42,15 @@ function renderHydration(fetchPRChecks: ReturnType<typeof vi.fn>, rows: GitHubWo
     () => {
       const [pages, setPages] = useState<(GitHubWorkItem[] | null)[]>([rows])
       const [query, setQuery] = useState('is:pr is:open')
+      const [refreshNonce, setRefreshNonce] = useState(0)
       const paginationGenerationRef = useRef(0)
+      // Like the task page: every filter change or refresh bumps the nonce and lands rows without checks.
+      const landQuery = (search: string, next: GitHubWorkItem[]) => {
+        paginationGenerationRef.current += 1
+        setQuery(search)
+        setRefreshNonce((current) => current + 1)
+        setPages([next])
+      }
       const patchTaskPageWorkItemRows = useCallback(
         (
           key: { id: string; repoId: string },
@@ -57,7 +65,7 @@ function renderHydration(fetchPRChecks: ReturnType<typeof vi.fn>, rows: GitHubWo
         repos: [repo],
         selectedRepos: [repo],
         selectedReposKey: repo.id,
-        taskRefreshNonce: 0,
+        taskRefreshNonce: refreshNonce,
         workItemsInvalidationNonce: 0,
         appliedTaskSearch: query,
         paginationGenerationRef,
@@ -67,7 +75,7 @@ function renderHydration(fetchPRChecks: ReturnType<typeof vi.fn>, rows: GitHubWo
         patchTaskPageWorkItemRows
       } as unknown as TaskPageJiraCreationMetadataModel
       const demand = useTaskPagePRCheckHydration(model, pages[0] ?? [], true)
-      return { rows: pages[0] ?? [], setPages, setQuery, demand }
+      return { rows: pages[0] ?? [], setPages, setQuery, landQuery, demand }
     },
     { wrapper: StrictMode }
   )
@@ -81,6 +89,7 @@ afterEach(async () => {
   })
   setLocalRuntimeCapabilitiesForTests(null)
   vi.restoreAllMocks()
+  vi.useRealTimers()
 })
 
 it.each(['legacy', 'modern'] as const)(
@@ -142,6 +151,43 @@ it.each(['legacy', 'modern'] as const)(
     expect(result.current.rows[23].checksSummary?.state).toBe('success')
   }
 )
+
+// #63047: a PR head's checks do not depend on the filter that listed it; only a same-query refresh re-reads.
+it('replays fresh check reads across filter changes and re-reads on a same-query refresh', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  setLocalRuntimeCapabilitiesForTests([GITHUB_COMPLETE_PR_CHECK_OBSERVATION_CAPABILITY])
+  const reads = vi
+    .spyOn(lookup, 'lookupGitHubWorkItemByOwnerRepoForSource')
+    .mockImplementation(async (args) => ({
+      ...row(args.number),
+      checksSummary: {
+        state: 'success' as const,
+        total: 1,
+        passed: 1,
+        failed: 0,
+        pending: 0,
+        neutral: 0
+      }
+    }))
+  const { result } = renderHydration(vi.fn(), [row(1), row(2)])
+  await act(async () => {})
+  expect(reads).toHaveBeenCalledTimes(2)
+
+  for (const search of ['is:pr is:open draft:false', 'is:pr is:open']) {
+    vi.advanceTimersByTime(5_000)
+    act(() => result.current.landQuery(search, [row(1), row(2)]))
+    await act(async () => {})
+  }
+  expect(reads).toHaveBeenCalledTimes(2)
+  expect(result.current.rows.map((item) => item.checksSummary?.state)).toEqual([
+    'success',
+    'success'
+  ])
+
+  act(() => result.current.landQuery('is:pr is:open', [row(1), row(2)]))
+  await act(async () => {})
+  expect(reads).toHaveBeenCalledTimes(4)
+})
 
 it('drops queued old-filter reads while list and count run, retaining sent permits across remount', async () => {
   setLocalRuntimeCapabilitiesForTests([])

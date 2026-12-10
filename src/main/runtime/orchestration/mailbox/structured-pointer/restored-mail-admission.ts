@@ -17,13 +17,13 @@ export function restoredMailNeedsRunningAgent(mailboxHandle: string): boolean {
   return restoredMailboxes.has(mailboxHandle)
 }
 
-/** Only an open, awake, cleanly idle-evicted worker (`dispatch:` mailbox) may resume at launch. */
-export function canResumeEvictedIdleWorker(
+/** Only an open, awake, cleanly idle-evicted worker (`dispatch:`) or coordinator (`run:`) chat may resume at launch. */
+export function canResumeEvictedIdleChat(
   host: Pick<StructuredAgentSessionHost, 'deps'>,
   sessionId: string,
   mailboxHandle: string | undefined
 ): boolean {
-  if (!mailboxHandle?.startsWith('dispatch:')) {
+  if (!mailboxHandle?.startsWith('dispatch:') && !mailboxHandle?.startsWith('run:')) {
     return false
   }
   const rec = host.deps.store.getRecord(sessionId)
@@ -38,7 +38,7 @@ export function canResumeEvictedIdleWorker(
   )
 }
 
-/** At launch only, open a cold idle-evicted worker, lift its restart hold, and stay in flight through delivery. */
+/** At launch only, open a cold idle-evicted worker or coordinator chat, lift its restart hold, and stay in flight through delivery. */
 export async function wakeStructuredMailQueue(
   host: Pick<StructuredAgentSessionHost, 'deps' | 'conversation' | 'wakeQueuedMessages'> | null,
   sessionId: string,
@@ -48,7 +48,7 @@ export async function wakeStructuredMailQueue(
     !host ||
     !mailboxHandle ||
     !restoredMailNeedsRunningAgent(mailboxHandle) ||
-    !canResumeEvictedIdleWorker(host, sessionId, mailboxHandle)
+    !canResumeEvictedIdleChat(host, sessionId, mailboxHandle)
   ) {
     host?.wakeQueuedMessages(sessionId)
     return
@@ -61,7 +61,7 @@ export async function wakeStructuredMailQueue(
     }
     await host.wakeQueuedMessages.andDeliver(sessionId)
   } catch (error) {
-    console.warn('[orchestration] waking idle-evicted worker queue failed', {
+    console.warn('[orchestration] waking idle-evicted chat queue failed', {
       sessionId,
       mailboxHandle,
       error
