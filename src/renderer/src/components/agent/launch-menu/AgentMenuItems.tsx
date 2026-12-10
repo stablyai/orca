@@ -3,6 +3,7 @@ import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { SubscribedAgentLaunchPickerMenu } from '@/components/agent/AgentLaunchPickerMenu'
 import { AgentInstallOffers } from '@/components/agent/AgentInstallOffers'
 import { isAgentMenuZeroReady } from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import React from 'react'
 import { TabAgentSurfaceChoiceRow } from './TabAgentSurfaceChoiceRow'
 import { CustomAgentMenuItems } from './CustomAgentMenuItems'
@@ -219,10 +220,11 @@ export function ProjectedAgentMenuItems({
           )
         })
       )}
-      {detectionError ? null : (
+      {detectionError || model.pickerContext?.executionHostId !== LOCAL_EXECUTION_HOST_ID ? null : (
         <CustomAgentMenuItems
           rows={rows}
           detectedIds={detectedIds}
+          executionHostId={model.pickerContext.executionHostId}
           disabled={disabled}
           runLaunch={runLaunch}
         />

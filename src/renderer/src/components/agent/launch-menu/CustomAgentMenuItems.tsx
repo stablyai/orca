@@ -1,6 +1,7 @@
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useAppStore } from '@/store/index'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { NewTabAgentMenuRow } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { customAgentMenuRow, launchableCustomAgents } from './custom-agent-menu-rows'
@@ -8,16 +9,21 @@ import { customAgentMenuRow, launchableCustomAgents } from './custom-agent-menu-
 export function CustomAgentMenuItems({
   rows,
   detectedIds,
+  executionHostId,
   disabled,
   runLaunch
 }: {
   rows: readonly NewTabAgentMenuRow[]
   detectedIds: readonly TuiAgent[] | null
+  executionHostId: string | undefined
   disabled: boolean
   runLaunch: (row: NewTabAgentMenuRow) => unknown
 }): React.JSX.Element | null {
   const customAgents = useAppStore((state) => state.settings?.customTuiAgents)
-  const launchable = launchableCustomAgents(customAgents, detectedIds, rows)
+  if (executionHostId !== LOCAL_EXECUTION_HOST_ID) {
+    return null
+  }
+  const launchable = launchableCustomAgents(customAgents, detectedIds, rows, executionHostId)
   if (launchable.length === 0) {
     return null
   }
@@ -30,7 +36,7 @@ export function CustomAgentMenuItems({
           variant="launch"
           disabled={disabled}
           title={custom.command}
-          onSelect={() => runLaunch(customAgentMenuRow(custom, rows))}
+          onSelect={() => runLaunch(customAgentMenuRow(custom, rows, LOCAL_EXECUTION_HOST_ID))}
         >
           <AgentIcon agent={custom.agent} size={14} />
           <span className="min-w-0 flex-1 truncate">{custom.name}</span>
