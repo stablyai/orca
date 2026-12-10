@@ -710,6 +710,30 @@ describe('relay edge: staging a front door country by bucket (frontDoor.countryP
     expect(h.fake.exports).toBe(0)
   })
 
+  it('frontDoor.countryPermilles stages a new country at 0 while China stays at its full rollout', async () => {
+    const KOREA = '203.0.113.9'
+    const control: EdgeControlFlags = {
+      ...flags(),
+      frontDoor: { url: DOOR, countries: ['CN', 'KR'], countryPermille: 1000, countryPermilles: { KR: 0 } }
+    }
+    const h = await harness('host', {
+      allowHosts: new Set(),
+      frontDoorUrls: new Set([DOOR]),
+      control: () => control,
+      ipCountry: parseIpCountryTable('192.0.2.0,192.0.2.255,CN\n203.0.113.0,203.0.113.255,KR\n'),
+      ipCountryTrustedProxies: new Set([BALANCER])
+    })
+    const ask = (host: string, client: string, reconnect = false) =>
+      h.assign('us-central1', viaBalancer(client), { host, reconnect }).then(async (response) => await response.json())
+    // China at 1000 maps a high bucket; Korea at 0 maps not even the lowest one.
+    expect(await ask(high, CHINA)).toMatchObject({ cellUrl: DOOR })
+    expect(await ask(low, KOREA)).toMatchObject({ cellUrl: EDGE_URL, assignmentEpoch: 1 })
+    // Raising Korea alone is the same paced switch, at its next reconnect.
+    control.frontDoor = { ...control.frontDoor!, countryPermilles: { KR: 10 } }
+    expect(await ask(low, KOREA, true)).toMatchObject({ cellUrl: DOOR, assignmentEpoch: 2 })
+    expect(h.fake.exports).toBe(0)
+  })
+
   it('lowering it to 0 leaves a host listed by id on the door, even on a reconnect', async () => {
     const h = await staged()
     const ask = (reconnect: boolean) => h.assign('us-central1', viaBalancer(CHINA), { host: listed, reconnect })

@@ -90,6 +90,44 @@ describe('director/edge.json frontDoor', () => {
     }
   })
 
+  it('frontDoor.countryPermilles: codes of `countries` to 0-1000; a bad one drops frontDoor like any bad frontDoor value', () => {
+    const countries = ['CN', 'KR']
+    expect(parse({ frontDoor: { url: DOOR, countries, countryPermilles: { kr: 0, ' CN ': 1000 } } })?.flags.frontDoor).toEqual({
+      url: DOOR,
+      countries,
+      countryPermilles: { KR: 0, CN: 1000 }
+    })
+    expect(parse({ frontDoor: { url: DOOR, countries, countryPermilles: {} } })?.flags.frontDoor).toEqual({
+      url: DOOR,
+      countries,
+      countryPermilles: {}
+    })
+    const many = Array.from({ length: 51 }, (_, i) => `${String.fromCharCode(65 + Math.floor(i / 26))}${String.fromCharCode(65 + (i % 26))}`)
+    expect(parse({ frontDoor: { url: DOOR, countries: many.slice(0, 50), countryPermilles: Object.fromEntries(many.slice(0, 50).map((c) => [c, 1])) } })?.flags.frontDoor?.countryPermilles).toHaveProperty('AX', 1)
+    const previous: EdgeControlFlags = { mode: 'on', frontDoor: { url: DOOR, countries, countryPermilles: { KR: 10 } } }
+    for (const [label, door] of [
+      ['a value under 0', { countries, countryPermilles: { KR: -1 } }],
+      ['a value over 1000', { countries, countryPermilles: { KR: 1001 } }],
+      ['a fraction', { countries, countryPermilles: { KR: 1.5 } }],
+      ['a string value', { countries, countryPermilles: { KR: '10' } }],
+      ['a null value', { countries, countryPermilles: { KR: null } }],
+      ['a three-letter code', { countries, countryPermilles: { KOR: 10 } }],
+      ['a code listed twice', { countries, countryPermilles: { kr: 10, KR: 20 } }],
+      ['a code not in countries', { countries, countryPermilles: { JP: 10 } }],
+      ['no countries', { countryPermilles: { KR: 10 } }],
+      ['an array', { countries, countryPermilles: [10] }],
+      ['null', { countries, countryPermilles: null }],
+      ['over 50 entries', { countries: many, countryPermilles: Object.fromEntries(many.map((c) => [c, 1])) }]
+    ] as const) {
+      const body = { v: 1, flags: { mode: 'on', rolloutPermille: 5, frontDoor: { url: DOOR, ...door } } }
+      expect(parseEdgeControl(body), label).toEqual({ flags: { mode: 'on', rolloutPermille: 5 }, ignoredKeys: ['frontDoor'] })
+      expect(parseEdgeControlOver(body, previous), label).toEqual({
+        flags: { mode: 'on', rolloutPermille: 5, frontDoor: previous.frontDoor },
+        ignoredKeys: ['frontDoor']
+      })
+    }
+  })
+
   it('a trailing slash on the URL is the same origin', () => {
     expect(parse({ frontDoor: { url: `${DOOR}/`, hosts: [HOST] } })?.flags.frontDoor).toEqual({ url: DOOR, hosts: [HOST] })
   })
@@ -181,6 +219,49 @@ describe('edgeFrontDoorFor', () => {
     // Where the country is not excluded, the ramp key gates nothing and countryPermille decides.
     expect(edgeFrontDoorFor(staged(10, excluded), urls, OTHER, 'us-central1', 'CN', at(50))).toBeUndefined()
     expect(edgeFrontDoorFor(staged(10, excluded), urls, OTHER, 'us-central1', 'CN', at(5))).toEqual({ url: DOOR, byCountry: true })
+  })
+
+  it('frontDoor.countryPermilles stages a listed country instead of countryPermille; others keep countryPermille', () => {
+    const at = (bucketPermille: number) => ({ bucketPermille, regionalPermille: 1000 })
+    const door = (extra: Partial<NonNullable<EdgeControlFlags['frontDoor']>>, more: Partial<EdgeControlFlags> = {}) =>
+      flags({ url: DOOR, countries: ['CN', 'KR'], hosts: [HOST], ...extra }, more)
+    const mapped = (f: EdgeControlFlags, country: string, bucket: number, id = OTHER, region: 'us-central1' | 'asia-east2' = 'us-central1') =>
+      edgeFrontDoorFor(f, urls, id, region, country, at(bucket))?.url === DOOR
+    // KR at 0 maps nobody from KR, while CN at its full rollout maps everyone.
+    const krOff = door({ countryPermille: 1000, countryPermilles: { KR: 0 } })
+    for (const bucket of [0, 500, 999]) {
+      expect(mapped(krOff, 'KR', bucket)).toBe(false)
+      expect(mapped(krOff, 'CN', bucket)).toBe(true)
+    }
+    // The same through the map alone, with no shared countryPermille.
+    const both = door({ countryPermilles: { KR: 0, CN: 1000 } })
+    expect(mapped(both, 'KR', 0)).toBe(false)
+    expect(mapped(both, 'CN', 999)).toBe(true)
+    // KR at 500 maps by the cohort bucket; CN without an entry and no countryPermille maps all.
+    const krHalf = door({ countryPermilles: { KR: 500 } })
+    expect(mapped(krHalf, 'KR', 499)).toBe(true)
+    expect(mapped(krHalf, 'KR', 500)).toBe(false)
+    expect(mapped(krHalf, 'CN', 999)).toBe(true)
+    // An entry above the shared value wins for its country only.
+    const krAbove = door({ countryPermille: 10, countryPermilles: { KR: 500 } })
+    expect(mapped(krAbove, 'KR', 100)).toBe(true)
+    expect(mapped(krAbove, 'CN', 100)).toBe(false)
+    expect(mapped(krAbove, 'CN', 9)).toBe(true)
+    // No bucket to judge by: a staged country is not mapped, an unstaged one still is.
+    expect(edgeFrontDoorFor(krHalf, urls, OTHER, 'us-central1', 'KR')).toBeUndefined()
+    expect(edgeFrontDoorFor(krHalf, urls, OTHER, 'us-central1', 'CN')).toEqual({ url: DOOR, byCountry: true })
+    // Absent map, or an empty one: exactly countryPermille.
+    for (const f of [door({ countryPermille: 10 }), door({ countryPermille: 10, countryPermilles: {} })]) {
+      expect(mapped(f, 'KR', 9)).toBe(true)
+      expect(mapped(f, 'KR', 10)).toBe(false)
+      expect(mapped(f, 'CN', 10)).toBe(false)
+    }
+    // A host listed by id ignores it.
+    expect(edgeFrontDoorFor(krOff, urls, HOST, 'us-central1', 'KR', at(999))).toEqual({ url: DOOR, byCountry: true })
+    // An excluded country is the ramp's alone (frontDoorCountryRolloutPermille), as with countryPermille.
+    const excluded = { regionExcludeCountries: { 'asia-east2': ['KR'] }, frontDoorCountryRolloutPermille: 100 }
+    expect(mapped(door({ countryPermilles: { KR: 0 } }, excluded), 'KR', 50, OTHER, 'asia-east2')).toBe(true)
+    expect(mapped(door({ countryPermilles: { KR: 1000 } }, excluded), 'KR', 100, OTHER, 'asia-east2')).toBe(false)
   })
 
   it('edgeRoute answers a ramped host the door and an unramped one nothing', () => {
