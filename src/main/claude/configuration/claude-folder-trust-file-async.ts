@@ -22,16 +22,20 @@ export type ClaudeConfigFileStat = {
 }
 
 const MAX_EXACT_NAME_CACHE = 64
-const exactLegacyNameCache = new Map<string, { revision: string; exact: boolean }>()
+const EXACT_NAME_RETRY_MS = 2_000
+const exactLegacyNameCache = new Map<
+  string,
+  { revision: string; exact: boolean; expiresAt?: number }
+>()
 const pendingExactLegacyChecks = new Map<string, Promise<boolean>>()
 
 function pathApi(style: ClaudeTrustPathStyle): typeof posix {
   return style === 'win32' ? win32 : posix
 }
 
-/** Linux and WSL guest ext4 filesystems are case-sensitive: stat already proves exact casing. */
+/** Skip directory reads over Windows-to-WSL 9P UNC paths, which always back Linux ext4. */
 function needsExactLegacyCaseCheck(legacyFile: string): boolean {
-  return process.platform !== 'linux' && parseWslUncPath(legacyFile) === null
+  return parseWslUncPath(legacyFile) === null
 }
 
 function legacyStatRevision(fileStat: ClaudeConfigFileStat): string | null {
@@ -42,17 +46,27 @@ function legacyStatRevision(fileStat: ClaudeConfigFileStat): string | null {
 
 function readCachedExactLegacyName(legacyFile: string, revision: string): boolean | undefined {
   const cached = exactLegacyNameCache.get(legacyFile)
-  return cached?.revision === revision ? cached.exact : undefined
+  if (cached?.revision !== revision) {
+    return undefined
+  }
+  return cached.expiresAt === undefined || Date.now() < cached.expiresAt ? cached.exact : undefined
 }
 
-function cacheExactLegacyName(legacyFile: string, revision: string, exact: boolean): void {
+function cacheExactLegacyName(
+  legacyFile: string,
+  revision: string,
+  exact: boolean,
+  ephemeral = false
+): void {
   if (!exactLegacyNameCache.has(legacyFile) && exactLegacyNameCache.size >= MAX_EXACT_NAME_CACHE) {
     const oldest = exactLegacyNameCache.keys().next().value
     if (oldest !== undefined) {
       exactLegacyNameCache.delete(oldest)
     }
   }
-  exactLegacyNameCache.set(legacyFile, { revision, exact })
+  // Mismatches (e.g. a renamed symlink) and listing errors expire so recovery does not need a target stat change.
+  const expiresAt = ephemeral || !exact ? Date.now() + EXACT_NAME_RETRY_MS : undefined
+  exactLegacyNameCache.set(legacyFile, { revision, exact, expiresAt })
 }
 
 /** The legacy `.config.json` and primary `.claude.json` paths Claude considers for an env. */
@@ -135,7 +149,7 @@ export function resolveClaudeGlobalConfigFile<
     const names = args.readDirNames(api.dirname(legacyFile))
     const exact = names === null ? true : names.includes(api.basename(legacyFile))
     if (revision !== null) {
-      cacheExactLegacyName(legacyFile, revision, exact)
+      cacheExactLegacyName(legacyFile, revision, exact, names === null)
     }
     return exact
   })
@@ -163,13 +177,15 @@ async function hasExactLegacyEntryAsync(
   const api = pathApi(style)
   const check = (async () => {
     let exact: boolean
+    let failed = false
     try {
       exact = (await readdir(api.dirname(legacyFile))).includes(api.basename(legacyFile))
     } catch (error) {
-      // Match Claude Code: only ENOENT/ENOTDIR drops legacy; permission errors keep it.
+      // Match Claude Code: only ENOENT/ENOTDIR drops legacy; permission or fd errors keep it.
       exact = !isDefinitiveAbsence(error)
+      failed = exact
     }
-    cacheExactLegacyName(legacyFile, revision, exact)
+    cacheExactLegacyName(legacyFile, revision, exact, failed)
     return exact
   })().finally(() => {
     if (pendingExactLegacyChecks.get(pendingKey) === check) {
