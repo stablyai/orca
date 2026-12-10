@@ -214,7 +214,7 @@ export class WslOrcadLivenessSupervisor {
 
   private async run(entry: Supervised, trigger: Trigger): Promise<void> {
     const generation = entry.generation
-    let running = await this.deps.readRunning({ distro: entry.distro })
+    let running = await this.deps.readRunning({ distro: entry.distro, trigger })
     if (entry.generation !== generation) {
       return
     }
