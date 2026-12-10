@@ -20,12 +20,15 @@ import { copyImageAsPng } from './image-png-copy'
 export function ImageContextMenu({
   src,
   mimeType,
+  label,
   size,
   panZoom,
   children
 }: {
   src: string
   mimeType: string
+  /** Accessible name for the focusable trigger element. */
+  label: string
   /** Null until the image loads. */
   size: PanZoomSize | null
   panZoom?: PanZoomViewport
@@ -33,6 +36,21 @@ export function ImageContextMenu({
   children: React.ReactElement
 }): React.JSX.Element {
   const t = useTranslate()
+  const handleTriggerKeyDown = (event: React.KeyboardEvent<HTMLElement>): void => {
+    if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) {
+      return
+    }
+    event.preventDefault()
+    const rect = event.currentTarget.getBoundingClientRect()
+    event.currentTarget.dispatchEvent(
+      new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        clientX: Math.round(rect.left + rect.width / 2),
+        clientY: Math.round(rect.top + rect.height / 2)
+      })
+    )
+  }
   return (
     <ContextMenu
       onOpenChange={() => {
@@ -40,7 +58,9 @@ export function ImageContextMenu({
         panZoom?.cancelGesture()
       }}
     >
-      <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
+      <ContextMenuTrigger asChild tabIndex={0} aria-label={label} onKeyDown={handleTriggerKeyDown}>
+        {children}
+      </ContextMenuTrigger>
       <ContextMenuContent>
         <ContextMenuItem
           disabled={!size}

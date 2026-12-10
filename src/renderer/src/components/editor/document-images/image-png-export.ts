@@ -10,7 +10,6 @@ import {
   MEDIA_PREVIEW_SCHEME,
   PREVIEW_RANGE_READ_MAX_BYTES
 } from '../../../../../shared/file-preview/media-preview-scheme'
-import { svgMarkupDataUri } from '../../../../../shared/file-preview/svg-document'
 import { blobToBase64, convertImageBlobToPng } from '../../../lib/clipboard/images/image-blob-png'
 
 const PREFERRED_PIXEL_RATIO = 2
@@ -118,9 +117,13 @@ export async function imageClipboardPngDataUrl(
     return `data:image/png;base64,${await blobToBase64(await convertImageBlobToPng(blob))}`
   }
   const vector = type === 'image/svg+xml'
-  // A source fetch can't read still draws through an <img> at natural size.
-  const drawable = blob && vector ? svgMarkupDataUri(await blob.text()) : src
+  // A source fetch can't read still draws through an <img> at natural size; base64 keeps the SVG's byte encoding.
+  const drawable = blob && vector ? await svgBlobDataUri(blob) : src
   return renderImagePngDataUrl(drawable, size, background, vector)
+}
+
+async function svgBlobDataUri(blob: Blob): Promise<string> {
+  return `data:image/svg+xml;base64,${await blobToBase64(blob)}`
 }
 
 // Chromium taints a canvas drawn from a blob-URL SVG with HTML (foreignObject) labels; a data URL does not.
@@ -129,7 +132,7 @@ async function drawableSrc(src: string): Promise<string> {
     return src
   }
   const blob = await (await fetch(src)).blob()
-  return blob.type === 'image/svg+xml' ? svgMarkupDataUri(await blob.text()) : src
+  return blob.type === 'image/svg+xml' ? svgBlobDataUri(blob) : src
 }
 
 /** Rasterizes an image, vectors included, to a PNG data URL; `background` keeps light-on-dark diagrams readable when pasted. */

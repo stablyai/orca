@@ -221,8 +221,17 @@ function FilledImage({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <ImageContextMenu src={previewSrc} mimeType={mimeType} size={imageSize} panZoom={panZoom}>
-        <div className="relative min-h-0 flex-1">
+      <ImageContextMenu
+        src={previewSrc}
+        mimeType={mimeType}
+        label={filename}
+        size={imageSize}
+        panZoom={panZoom}
+      >
+        <div
+          role="group"
+          className="relative min-h-0 flex-1 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
+        >
           <PanZoomImageSurface
             panZoom={panZoom}
             src={previewSrc}
@@ -306,11 +315,11 @@ function IntrinsicImage({
   const label = t('auto.components.editor.ImageViewer.expand', 'Expand image')
   return (
     <div className="group/image relative flex justify-center bg-muted/20 p-4">
-      <ImageContextMenu src={previewSrc} mimeType={mimeType} size={imageSize}>
+      <ImageContextMenu src={previewSrc} mimeType={mimeType} label={filename} size={imageSize}>
         <img
           src={previewSrc}
           alt={filename}
-          className="block h-auto max-h-none max-w-full object-contain"
+          className="block h-auto max-h-none max-w-full object-contain outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
           style={imageSize ? { width: imageSize.width } : undefined}
           onLoad={onLoad}
           onError={onError}
