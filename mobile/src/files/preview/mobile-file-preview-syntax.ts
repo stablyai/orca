@@ -6,17 +6,21 @@ import {
   type MobileSyntaxSegment,
   type MobileSyntaxTokenKind
 } from '../session-documents/mobile-file-syntax'
+import {
+  MAX_MOBILE_CODE_LINE_COLUMNS,
+  MAX_MOBILE_CODE_LINE_DISPLAY_CHARS,
+  mobileCodeLinePrefixBudget
+} from '../session-documents/mobile-code-line-display'
 import { editorTextOfFileText } from './mobile-file-preview-line-endings'
 import type { MobileDiffLine } from '../../source-control/review/diff-state/mobile-diff-lines'
 
 export type MobileFilePreviewDocument = {
   readonly lineCount: number
   readonly maxColumns: number
+  readonly hasLongLines: boolean
   getLine(index: number): MobileHighlightedDiffLine<MobileDiffLine>
 }
 
-// Match MobileDiffReviewLine's default tab-size so horizontal scroll widths stay identical.
-const TAB_COLUMNS = 8
 // Cap syntax lexing by line count as well as chars; dense blank lines ("x\n" + 48k "\n") stall lowlight ~775ms.
 const MAX_PREVIEW_HIGHLIGHT_LINES = 2_500
 // Larger than a 7-viewport VirtualizedList window so scroll re-renders hit the LRU cache instead of thrashing.
@@ -47,43 +51,38 @@ type HighlightSpanIndex = {
 function indexPreviewText(text: string): {
   readonly lineStarts: Int32Array
   readonly maxColumns: number
+  readonly hasLongLines: boolean
 } {
-  const length = text.length
   let lineCount = 1
   for (let pos = text.indexOf('\n'); pos !== -1; pos = text.indexOf('\n', pos + 1)) {
     lineCount += 1
   }
   const lineStarts = new Int32Array(lineCount)
-  lineStarts[0] = 0
-  let lineIndex = 1
   let maxColumns = 0
-  let columns = 0
-  for (let i = 0; i < length; i += 1) {
-    const code = text.charCodeAt(i)
-    if (code === 10) {
+  let hasLongLines = false
+  let lineStart = 0
+  for (let lineIndex = 0; lineIndex < lineCount; lineIndex += 1) {
+    lineStarts[lineIndex] = lineStart
+    const nl = text.indexOf('\n', lineStart)
+    const lineEnd = nl === -1 ? text.length : nl
+    if (lineEnd > lineStart) {
+      const { end, columns } = mobileCodeLinePrefixBudget(
+        text,
+        MAX_MOBILE_CODE_LINE_DISPLAY_CHARS,
+        MAX_MOBILE_CODE_LINE_COLUMNS,
+        lineStart,
+        lineEnd
+      )
+      if (end < lineEnd) {
+        hasLongLines = true
+      }
       if (columns > maxColumns) {
         maxColumns = columns
       }
-      columns = 0
-      lineStarts[lineIndex] = i + 1
-      lineIndex += 1
-    } else if (code === 9) {
-      columns = (Math.floor(columns / TAB_COLUMNS) + 1) * TAB_COLUMNS
-    } else {
-      columns += 1
-      // Match `for..of` code-point counting for surrogate pairs.
-      if (code >= 0xd800 && code <= 0xdbff && i + 1 < length) {
-        const next = text.charCodeAt(i + 1)
-        if (next >= 0xdc00 && next <= 0xdfff) {
-          i += 1
-        }
-      }
     }
+    lineStart = lineEnd + 1
   }
-  if (columns > maxColumns) {
-    maxColumns = columns
-  }
-  return { lineStarts, maxColumns }
+  return { lineStarts, maxColumns, hasLongLines }
 }
 
 function buildHighlightSpanIndex(
@@ -211,7 +210,7 @@ export function createMobileFilePreviewDocument(
 ): MobileFilePreviewDocument {
   // Lines break at CRLF and lone CR too, as the editor and desktop show them.
   const text = content.includes('\r') ? editorTextOfFileText(content) : content
-  const { lineStarts, maxColumns } = indexPreviewText(text)
+  const { lineStarts, maxColumns, hasLongLines } = indexPreviewText(text)
   const spans = buildHighlightSpanIndex(relativePath, text, lineStarts)
   const lineCount = lineStarts.length
   const cache = new Map<number, MobileHighlightedDiffLine<MobileDiffLine>>()
@@ -256,7 +255,7 @@ export function createMobileFilePreviewDocument(
     return row
   }
 
-  return { lineCount, maxColumns, getLine }
+  return { lineCount, maxColumns, hasLongLines, getLine }
 }
 
 /** The file as numbered lines for the diff renderer, highlighted as one document so block comments keep their colour. */
