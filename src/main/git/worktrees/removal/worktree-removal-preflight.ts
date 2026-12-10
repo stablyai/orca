@@ -8,6 +8,7 @@ import {
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { resolveGitDir } from '../../source-control/resolve-git-dir'
+import { isAtOrInsideLink } from '../../../../shared/git/paths/git-shared-link-rows'
 import type { WorktreeRemovalPreflightOptions } from '../worktree-operation-options'
 import {
   WORKTREE_REMOVAL_PREFLIGHT_TIMEOUT_MS,
@@ -140,20 +141,16 @@ function getBlockingUntrackedStatusEntries(
   status: string,
   ignoredUntrackedPaths: readonly string[]
 ): string[] {
-  const ignored = new Set(
-    ignoredUntrackedPaths
-      .map((entry) =>
-        entry
-          .trim()
-          .replace(/^[\\/]+/, '')
-          .replace(/\\/g, '/')
-      )
-      .filter((entry) => entry && !entry.split('/').includes('..'))
-  )
+  const ignored = ignoredUntrackedPaths
+    .map((entry) =>
+      entry
+        .trim()
+        .replace(/^[\\/]+/, '')
+        .replace(/\\/g, '/')
+    )
+    .filter((entry) => entry && !entry.split('/').includes('..'))
   return status
     .split('\0')
     .filter(Boolean)
-    .filter(
-      (entry) => !(entry.startsWith('?? ') && ignored.has(entry.slice(3).replace(/\\/g, '/')))
-    )
+    .filter((entry) => !entry.startsWith('?? ') || !isAtOrInsideLink(entry.slice(3), ignored))
 }

@@ -171,6 +171,7 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
     providerRelayKeep?: unknown
     providerRelayAcks?: unknown
     providerRelayTypedDialogs?: unknown
+    providerRelayUnendableCap?: unknown
     toolRelayFront?: unknown
     shellStartupPlan?: unknown
     launchSocketPath?: unknown
@@ -196,6 +197,9 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
     ...(identity.providerRelayAcks === true ? { providerRelayAcks: true as const } : {}),
     ...(identity.providerRelay === true && identity.providerRelayTypedDialogs === true
       ? { providerRelayTypedDialogs: true as const }
+      : {}),
+    ...(identity.providerRelay === true && identity.providerRelayUnendableCap === true
+      ? { providerRelayUnendableCap: true as const }
       : {}),
     ...(identity.toolRelayFront === true ? { toolRelayFront: true as const } : {}),
     ...(identity.shellStartupPlan === true ? { shellStartupPlan: true as const } : {}),

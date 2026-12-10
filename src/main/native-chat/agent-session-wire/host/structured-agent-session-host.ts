@@ -59,7 +59,7 @@ export class StructuredAgentSessionHost {
   readonly reconcileRestartLeases = () => this.startup.reconcileRestartLeases()
   private readonly lifetime: HostTypes.StructuredAgentSessionConversationLifetime
   private readonly conversationDelivery: conversation.StructuredAgentSessionConversationDelivery
-  private readonly eventRecovery: EventRecovery
+  readonly eventRecovery: EventRecovery
   private readonly background: Background
   private readonly rewindCheckpoints = createCheckpoints(() => this.collaborators())
   readonly restartResume: ReturnType<typeof resume.createStructuredAgentSessionRestartResume>
