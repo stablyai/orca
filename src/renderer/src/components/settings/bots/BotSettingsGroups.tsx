@@ -39,6 +39,7 @@ import { useSharedBotHosts } from '@/runtime/hosts/shared-bot-hosts/shared-bot-h
 import { SettingsSubsectionHeader, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { BotSettingsAccount, BotSettingsComputer } from './bot-settings-computers'
 import { useServerBotsEnabled } from './use-server-bots-enabled'
+import { botSettingsServerDetail } from './bot-settings-server-detail'
 import { PairedServerAgentAccessSection } from './PairedServerAgentAccessSwitch'
 import { PairedHostServerAccessSwitches } from './PairedHostServerAccessSwitches'
 import { usePairedServerAgentAccess } from './use-paired-server-agent-access'
@@ -273,32 +274,12 @@ function useServerAccountLine(computer: BotSettingsComputer): string | null {
 
 function ServerGroup({ computer }: { computer: BotSettingsComputer }): React.JSX.Element {
   const t = useTranslate()
-  const host = computer.name
-  if (computer.state === 'update-needed') {
-    return (
-      <SettingsGroup
-        icon={Server}
-        title={host}
-        detail={t(
-          'settings.bots.group.updateNeeded',
-          'Update Orca on {{host}} to manage its bots here',
-          {
-            host
-          }
-        )}
-      />
-    )
-  }
-  if (computer.state === 'offline') {
-    return (
-      <SettingsGroup
-        icon={Server}
-        title={host}
-        detail={t('settings.bots.group.offline', 'Can’t reach {{host}}', { host })}
-      />
-    )
-  }
-  return <LiveServerGroup computer={computer} />
+  const detail = botSettingsServerDetail(computer, t)
+  return detail === null ? (
+    <LiveServerGroup computer={computer} />
+  ) : (
+    <SettingsGroup icon={Server} title={computer.name} detail={detail} />
+  )
 }
 
 function LiveServerGroup({ computer }: { computer: BotSettingsComputer }): React.JSX.Element {

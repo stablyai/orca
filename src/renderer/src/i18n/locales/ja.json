@@ -1324,7 +1324,9 @@
         "signedOut": "Orca からサインアウトしました",
         "signInChanged": "Orca のサインインが変わりました",
         "updateNeeded": "{{host}} の Orca を更新すると、ここでそのボットを管理できます",
-        "offline": "{{host}} に接続できません"
+        "offline": "{{host}} に接続できません",
+        "relayedWslUpdateNeeded": "{{machine}} 上のこの WSL ホストの Orca を更新すると、ここでそのボットを管理できます",
+        "relayedWslStopped": "この WSL ホストは停止しています。{{machine}} の Orca で起動すると、ここでそのボットを管理できます"
       },
       "connectorsOnHost": "{{host}} のボットに連絡できる場所です。",
       "enableOnHost": "{{host}} でボットを有効にする",

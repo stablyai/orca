@@ -1136,7 +1136,9 @@
         "signedOut": "Orca에서 로그아웃됨",
         "signInChanged": "Orca 로그인이 변경됨",
         "updateNeeded": "여기서 봇을 관리하려면 {{host}}의 Orca를 업데이트하세요",
-        "offline": "{{host}}에 연결할 수 없음"
+        "offline": "{{host}}에 연결할 수 없음",
+        "relayedWslUpdateNeeded": "{{machine}}의 이 WSL 호스트에서 Orca를 업데이트하면 여기서 봇을 관리할 수 있습니다",
+        "relayedWslStopped": "이 WSL 호스트가 중지되었습니다. {{machine}}의 Orca에서 시작하면 여기서 봇을 관리할 수 있습니다"
       },
       "connectorsOnHost": "사람들이 {{host}}의 봇에게 연락할 수 있는 곳입니다.",
       "enableOnHost": "{{host}}에서 봇 활성화",

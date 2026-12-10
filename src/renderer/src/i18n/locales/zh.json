@@ -1458,7 +1458,9 @@
         "signedOut": "已从 Orca 退出登录",
         "signInChanged": "Orca 登录已变更",
         "updateNeeded": "请更新 {{host}} 上的 Orca，以便在此管理其 bots",
-        "offline": "无法连接到 {{host}}"
+        "offline": "无法连接到 {{host}}",
+        "relayedWslUpdateNeeded": "请更新 {{machine}} 上此 WSL 主机中的 Orca，以便在此管理其 bots",
+        "relayedWslStopped": "此 WSL 主机已停止。请在 {{machine}} 上的 Orca 中启动它，以便在此管理其 bots"
       },
       "connectorsOnHost": "人们可以通过这些渠道联系 {{host}} 上的 bots",
       "enableOnHost": "在 {{host}} 上启用 bots",

@@ -1981,7 +1981,9 @@
         "signedOut": "已登出 Orca",
         "signInChanged": "Orca 登入已變更",
         "updateNeeded": "請更新 {{host}} 上的 Orca，才能在此管理它的機器人",
-        "offline": "無法連線至 {{host}}"
+        "offline": "無法連線至 {{host}}",
+        "relayedWslUpdateNeeded": "請更新 {{machine}} 上此 WSL 主機中的 Orca，以便在此管理其 bots",
+        "relayedWslStopped": "此 WSL 主機已停止。請在 {{machine}} 上的 Orca 中啟動它，以便在此管理其 bots"
       },
       "connectorsOnHost": "大家可以透過哪些方式聯絡 {{host}} 上的機器人。",
       "enableOnHost": "在 {{host}} 上啟用機器人",
