@@ -46,3 +46,4 @@ export type TuiAgent =
   | 'dsh' // DeepSeek Harness (`dsh`, launched through its `dsh-tui` terminal profile)
   | 'reasonix' // Reasonix (DeepSeek-native, `reasonix` CLI)
   | 'jcode'
+  | 'zen' // ZenAgent (`zen`; the same binary serves chats with `zen acp`)

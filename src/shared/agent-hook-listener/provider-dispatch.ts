@@ -36,6 +36,7 @@ import { normalizeDshEvent } from './providers/dsh/dsh-events'
 import { normalizeZCodeEvent } from './providers/zcode/zcode-events'
 import { normalizeJcodeEvent } from './providers/jcode/jcode-events'
 import { normalizeKiroEvent } from './providers/kiro/kiro-events'
+import { normalizeZenEvent } from './providers/zen/zen-events'
 
 export type ProviderDispatchResult = {
   payload: ParsedAgentStatusPayload | null
@@ -261,6 +262,9 @@ export function normalizeProviderEvent(input: {
     }
     case 'kiro':
       payload = normalizeKiroEvent(state, eventName, promptText, paneKey, hookPayload)
+      break
+    case 'zen':
+      payload = normalizeZenEvent(state, eventName, promptText, paneKey, hookPayload)
   }
   const replyCandidate = state.eventReplyCandidate
   state.eventReplyCandidate = undefined

@@ -14,6 +14,7 @@ export const TUI_AGENT_DISPLAY_NAMES: Record<TuiAgent, string> = {
   dsh: 'DeepSeek Harness',
   reasonix: 'Reasonix',
   zcode: 'ZCode',
+  zen: 'ZenAgent',
   autohand: 'Autohand Code',
   opencode: 'OpenCode',
   opencode2: 'OpenCode 2',

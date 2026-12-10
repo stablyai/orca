@@ -101,6 +101,13 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
       homepageUrl: 'https://deepseek-harness.github.io/deepseek-harness/'
     },
     {
+      id: 'zen',
+      label: translate('auto.lib.agent.catalog.zen_label', 'ZenAgent'),
+      cmd: 'zen',
+      searchAliases: ['zen', 'zenagent', 'zen agent', 'zen-agent'],
+      homepageUrl: 'https://github.com/encyc/zen-agent'
+    },
+    {
       id: 'qoder',
       label: translate('auto.lib.agent.catalog.qoder_label', 'Qoder CLI'),
       cmd: 'qodercli',

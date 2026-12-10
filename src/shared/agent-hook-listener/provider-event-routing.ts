@@ -43,6 +43,9 @@ export function isNewTurnEvent(source: AgentHookSource, eventName: unknown): boo
     case 'dsh':
       // DSH SessionStart clears reused-pane caches before its first turn.
       return eventName === 'SessionStart' || eventName === 'UserPromptSubmit'
+    case 'zen':
+      // The bridge's SessionStart clears a reused pane's caches; UserPromptSubmit opens the turn.
+      return eventName === 'SessionStart' || eventName === 'UserPromptSubmit'
     case 'zcode':
       // SessionStart clears idle-boundary caches; UserPromptSubmit opens the actual turn.
       return eventName === 'SessionStart' || eventName === 'UserPromptSubmit'
@@ -107,6 +110,7 @@ export function isTurnEndEvent(source: AgentHookSource, eventName: unknown): boo
       return eventName === 'Stop' || eventName === 'StopFailure'
     case 'dsh':
     case 'zcode':
+    case 'zen':
     case 'codex':
     case 'antigravity':
     case 'droid':
@@ -263,6 +267,9 @@ export function extractToolFields(
       return extractClaudeToolFields(eventName, hookPayload)
     case 'jcode':
       return extractJcodeToolFields(eventName, hookPayload)
+    case 'zen':
+      // The bridge forwards Claude's tool_name/tool_input keys unchanged.
+      return extractClaudeToolFields(eventName, hookPayload)
     case 'kiro':
       return extractKiroToolFields(eventName, hookPayload)
   }

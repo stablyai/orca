@@ -341,7 +341,11 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   jcode: { detectCmd: 'jcode', launchCmd: 'jcode', expectedProcess: 'jcode', promptInjectionMode: 'stdin-after-start', suppressOscColorQueryReplies: true },
   // Bare `reasonix` opens its interactive TUI; `-p`/`run` are headless one-shots.
   // prettier-ignore
-  reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' }
+  reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' },
+  // Why: a Textual TUI repaints on a cursor blink, so its render never goes quiet; the TUI writes the
+  // OSC ready marker itself the moment its prompt can take a paste (zen 0.18+).
+  // prettier-ignore
+  zen: { detectCmd: 'zen', launchCmd: 'zen', expectedProcess: 'zen', promptInjectionMode: 'stdin-after-start', draftPasteReadySignal: 'zen-composer-prompt' }
 }
 
 export const TUI_AGENT_CONFIG: Record<TuiAgent, TuiAgentConfig> = Object.fromEntries(

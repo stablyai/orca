@@ -268,6 +268,9 @@ export function extractAgentProviderSession(
       const id = readSessionId(payload, ['session_id', 'sessionId'])
       return id ? { key: 'session_id', id } : null
     }
+    // ZenAgent's bridge reports lifecycle only: no provider session id reaches the hook payload yet.
+    case 'zen':
+      return null
     // OMP keeps id-based resume while optionally locating its native-chat transcript.
     case 'omp': {
       const id = readSessionId(payload, ['session_id'])

@@ -44,7 +44,9 @@ describe('standing instructions on every start', () => {
       devin: false,
       codebuddy: true,
       dsh: true,
-      'qoder-cn': true
+      'qoder-cn': true,
+      // zen carries Orca's brief in a generated extension module handed to every start.
+      zen: true
     })
   })
 

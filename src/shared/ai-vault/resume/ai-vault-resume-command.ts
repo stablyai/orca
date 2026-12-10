@@ -257,6 +257,9 @@ function buildAgentResumeInvocation(
       return `${baseCommand} --resume-id ${sessionArg}`
     case 'dsh':
       return `${baseCommand} --backend=dsh --resume ${sessionArg}`
+    case 'zen':
+      // zen resolves a bare id against its own stores, so no path is needed here.
+      return `${baseCommand} --resume ${sessionArg}`
   }
 }
 

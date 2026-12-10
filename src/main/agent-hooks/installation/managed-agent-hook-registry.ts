@@ -18,6 +18,7 @@ import { geminiHookService } from '../../gemini/hook-service'
 import { grokHookService } from '../../grok/hook-service'
 import { hermesHookService } from '../../hermes/hook-service'
 import { jcodeHookService } from '../../jcode/hook-service'
+import { zenHookService } from '../../zen/hook-service'
 import { kimiHookService } from '../../kimi/hook-service'
 import { kiroHookService } from '../../kiro/hook-service'
 import { museHookService } from '../../muse/hook-service'
@@ -77,6 +78,7 @@ export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[]
   ['zcode', () => zcodeHookService.install()],
   ['dsh', () => dshHookService.install()],
   ['jcode', () => jcodeHookService.install()],
+  ['zen', () => zenHookService.install()],
   ['kiro', () => kiroHookService.install()]
 ]
 
@@ -102,6 +104,7 @@ export const MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS: readonly ManagedAgentHookScri
   ['zcode', () => zcodeHookService.refreshManagedScripts()],
   ['dsh', () => dshHookService.refreshManagedScripts()],
   ['jcode', () => jcodeHookService.refreshManagedScripts()],
+  ['zen', () => zenHookService.refreshManagedScripts()],
   ['kiro', () => kiroHookService.refreshManagedScripts()]
 ]
 
@@ -128,6 +131,7 @@ export const MANAGED_AGENT_HOOK_REMOVERS: readonly ManagedAgentHookRemover[] = [
   ['zcode', () => zcodeHookService.remove()],
   ['dsh', () => dshHookService.remove()],
   ['jcode', () => jcodeHookService.remove()],
+  ['zen', () => zenHookService.remove()],
   ['kiro', () => kiroHookService.remove()]
 ]
 
@@ -158,5 +162,6 @@ export const MANAGED_AGENT_HOOK_STATUS_READERS: readonly ManagedAgentHookStatusR
   ['zcode', () => zcodeHookService.getStatus()],
   ['dsh', () => dshHookService.getStatus()],
   ['jcode', () => jcodeHookService.getStatus()],
+  ['zen', () => zenHookService.getStatus()],
   ['kiro', () => kiroHookService.getStatus()]
 ]

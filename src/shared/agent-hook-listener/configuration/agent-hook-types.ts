@@ -23,7 +23,8 @@ export const AGENT_HOOK_TARGETS = [
   'zcode',
   'dsh',
   'jcode',
-  'kiro'
+  'kiro',
+  'zen'
 ] as const
 export type AgentHookTarget = (typeof AGENT_HOOK_TARGETS)[number]
 

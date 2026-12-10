@@ -46,7 +46,10 @@ export const YOLO_TUI_AGENT_ARGS: Partial<Record<TuiAgent, string>> = {
   devin: '--permission-mode bypass --respect-workspace-trust false',
   ante: '--yolo',
   trae: '--yolo',
-  droid: '--auto high'
+  droid: '--auto high',
+  // zen-agent's --yes is its auto mode: tools run, and only catastrophic or destructive shell
+  // commands stay refused, which is the floor the other agents' bypass flags also sit above.
+  zen: '--yes'
 }
 
 export const YOLO_TUI_AGENT_ENV: Partial<Record<TuiAgent, Record<string, string>>> = {

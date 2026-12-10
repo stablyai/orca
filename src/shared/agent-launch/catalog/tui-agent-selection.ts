@@ -38,6 +38,7 @@ export const TUI_AGENT_AUTO_PICK_ORDER = [
   'muse',
   'dsh',
   'reasonix',
+  'zen',
   'qoder',
   'qoder-cn',
   'zcode',

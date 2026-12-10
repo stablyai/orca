@@ -46,7 +46,8 @@ export const SELF_CONTAINED_TRANSCRIPT_AGENTS = {
   muse: true,
   jcode: true,
   kiro: false, // A .jsonl sidecar supplies messages.
-  dsh: false // Compressed frames cannot resume from a plain byte offset.
+  dsh: false, // Compressed frames cannot resume from a plain byte offset.
+  zen: true
 } satisfies Record<AiVaultAgent, boolean>
 
 /** Proven index gaps need whole reads; declined transfers leave committed coverage unchanged. */

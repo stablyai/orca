@@ -64,6 +64,8 @@ export type AiVaultScanOptions = {
   kimiSessionsDir?: string
   museSessionsDir?: string
   jcodeSessionsDir?: string
+  // zen keeps `projects/<project>/sessions`, so the override names that root.
+  zenSessionsDir?: string
   kiroSessionsDir?: string
   kiroV3SessionsDir?: string
   dshSessionsDir?: string

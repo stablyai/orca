@@ -283,6 +283,22 @@ export const deliverDshInstructions = givenEachStart(async ({ text, emptyFolder 
   }
 })
 
+// ZenAgent takes extra system text from a Python extension module, which keeps the text out of the
+// process list and needs no new CLI surface; `--extension` reaches every frontend.
+export const deliverZenInstructions = givenEachStart(async ({ text, emptyFolder }) => {
+  const dir = await emptyFolder()
+  const release = () => rm(dir, { recursive: true, force: true }).catch(() => undefined)
+  try {
+    const modulePath = join(dir, 'orca-instructions.py')
+    const source = `def register(api):\n    api.add_system_prompt(${JSON.stringify(text)}, section="orca-instructions")\n`
+    await writeFile(modulePath, source, { mode: 0o600 })
+    return { args: ['--extension', modulePath], release }
+  } catch (error: unknown) {
+    await release()
+    throw error
+  }
+})
+
 async function instructionsRoot(dataDirectory: string, sessionId: string): Promise<string> {
   const root = join(dataDirectory, 'acp-instructions')
   await clearEarlierRunsOnce(root, sessionId, (path) => rm(path, { recursive: true, force: true }))

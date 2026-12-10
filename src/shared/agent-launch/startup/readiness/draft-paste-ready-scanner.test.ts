@@ -33,6 +33,11 @@ const LEGACY_SPECS: Record<SingleSignal, LegacySpec> = {
     marker: '❯',
     quietAnchor: '\x1b[?2004h'
   },
+  'zen-composer-prompt': {
+    markerAnchors: [{ enter: '\x1b[?1049h', exit: '\x1b[?1049l' }],
+    marker: '\x1b]1337;zen-composer-ready\x07',
+    quietAnchor: null
+  },
   'claude-composer-prompt': {
     markerAnchors: [{ enter: '\x1b[?2031h', exit: '\x1b[?2031l' }],
     marker: '❯\u00a0',
@@ -149,6 +154,7 @@ const TOKENS = [
   '\r\x1b[2K⠋ working…\r\n',
   '\x1b]0;agent title\x07',
   '\x1b]2;st title\x1b\\',
+  '\x1b]1337;zen-composer-ready\x07',
   '\x1b',
   '\x1b[',
   '\x1b[?',
@@ -191,6 +197,7 @@ const ALL_SINGLE_SIGNALS: readonly SingleSignal[] = [
   'render-cursor-after-bracketed-paste',
   'grok-composer-prompt',
   'dsh-composer-prompt',
+  'zen-composer-prompt',
   'claude-composer-prompt',
   'zcode-composer-prompt',
   'antigravity-composer-prompt',
