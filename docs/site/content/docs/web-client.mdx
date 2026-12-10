@@ -99,7 +99,7 @@ The table below summarizes current support in the paired web client:
 
 ## Access and revoking a browser
 
-Each paired browser appears as its own paired device on the server.
+A browser that signs in with its own device key (in a secure context such as `https://` or `localhost`) appears as its own paired device. Browsers that open the same **Browser link** over plain `http://` on a non-`localhost` address share one paired device entry, so revoking that entry disconnects all of them.
 
 - On a desktop server, open **Settings → Remote Orca Servers → Share this computer** and click **Revoke** beside the entry under **Active links**.
 - On a headless server (or over SSH as the user running Orca), list and revoke devices with the CLI:
@@ -115,7 +115,7 @@ Revoking a device disconnects active browser tabs immediately.
 
 ### `This HTTPS page cannot connect to a plain ws:// Orca server`
 
-The browser loaded the web client over `https://`, while the pairing link points to `ws://`. Restart `orca serve` (or re-run `orca pair`) with an `https://` or `wss://` `--pairing-address` backed by a TLS reverse proxy that forwards WebSocket upgrades, or open the web client over `http://` when on a private network without TLS.
+The browser loaded the web client over `https://`, while the pairing link points to `ws://`. Restart `orca serve` with `--pairing-address` (or re-run `orca pair` with `--address`) set to an `https://` or `wss://` URL backed by a TLS reverse proxy that forwards WebSocket upgrades, or open the web client over `http://` when on a private network without TLS.
 
 ### Mobile QR code or link is rejected
 
