@@ -1,6 +1,6 @@
 // `orca bot set --reports-to`: the capability-checked write, and its refusals and result in words.
 import { z } from 'zod'
-import { botOfAddress } from '../../shared/bot-roster'
+import { botOfAddress, parseBotAddress } from '../../shared/bot-roster'
 import { BOTS_REPORTS_TO_RUNTIME_CAPABILITY } from '../../shared/bot-runtime-capabilities'
 import type { Bot } from '../../shared/bot-types'
 import {
@@ -14,15 +14,19 @@ import { RuntimeClientError } from '../runtime/connection/types'
 
 const HostStatus = z.object({ capabilities: z.array(z.string()).optional() })
 
-/** `--reports-to owner` clears the manager; a bot named that is reached by its id. */
+/** `--reports-to owner` clears the manager, whatever a bot is called: `bot:owner` is that bot. */
 const OWNER = 'owner'
 
-/** The bot `--reports-to` names, or null for the owner. */
-export function botReportsToTarget(bots: readonly Bot[], to: string): Bot | null {
+/** The bot `--reports-to` names, or null for the owner. `bot:<name or id>` is always a bot; a value
+ *  that names none that way is tried whole, for a bot whose own name or id starts with `bot:`. */
+export function botReportsToTarget<B extends Pick<Bot, 'id' | 'name'>>(
+  bots: readonly B[],
+  to: string
+): B | null {
   if (to.toLowerCase() === OWNER) {
     return null
   }
-  const manager = botOfAddress(bots, to)
+  const manager = botOfAddress(bots, parseBotAddress(to) ?? to) ?? botOfAddress(bots, to)
   if (!manager) {
     throw new RuntimeClientError('invalid_argument', `No bot named ${to}`)
   }
