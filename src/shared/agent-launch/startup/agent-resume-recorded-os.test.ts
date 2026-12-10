@@ -174,3 +174,19 @@ it('resumes an AI Vault Pi session on a WSL share by its path, with a launch rec
   expect(startup.command).toContain('wsl.localhost')
   expect(startup.launchConfig).toBeDefined()
 })
+
+it('launches an AI Vault Hermes row from a WSL store as before', () => {
+  const startup = buildAiVaultLocalResumeStartup({
+    session: {
+      agent: 'hermes',
+      sessionId: 's-1',
+      cwd: null,
+      codexHome: null,
+      filePath: '/home/me/.hermes/state.db#s-1'
+    },
+    host: { platform: 'win32', codexHome: null, liveShell: 'powershell' },
+    settings: null,
+    embedCwd: false
+  })
+  expect(startup.launchConfig).toBeDefined()
+})
