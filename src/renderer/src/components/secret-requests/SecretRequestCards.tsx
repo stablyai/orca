@@ -97,7 +97,7 @@ export function SecretRequestCard({
           <p className="text-xs text-muted-foreground">
             {t(
               'secretRequests.card.privacy',
-              'The agent sees only that it was provided or declined, never the value.'
+              "The value stays out of the agent's chat and is masked in its command output, but the agent can still use it."
             )}
           </p>
           <div className="flex justify-end gap-2">

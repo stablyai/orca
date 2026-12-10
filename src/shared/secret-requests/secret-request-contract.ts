@@ -42,7 +42,12 @@ export const SecretRequestRespondParams = lazyZodSchema(() =>
     z.object({
       requestId: ID,
       decision: z.literal('provide'),
-      value: z.string().min(1).max(SECRET_REQUEST_VALUE_MAX_LENGTH)
+      value: z
+        .string()
+        .min(1)
+        .max(SECRET_REQUEST_VALUE_MAX_LENGTH)
+        // An environment variable can't hold NUL, and a failed spawn would echo the value.
+        .refine((value) => !value.includes('\0'), "A secret value can't contain a NUL character.")
     }),
     z.object({ requestId: ID, decision: z.literal('decline') })
   ])

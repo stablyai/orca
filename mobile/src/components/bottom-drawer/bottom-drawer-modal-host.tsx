@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Modal } from 'react-native'
 import { BottomDrawerModalHostContext } from './bottom-drawer-modal-host-scope'
+import { useNativeDrawerModalPresence } from './native-drawer-modal-presence'
 
 type Props = {
   /** Omit to show the host while any drawer inside is requested, shown or closing. */
@@ -33,6 +34,7 @@ export function BottomDrawerModalHost({ visible, onRequestClose, children }: Pro
   }, [])
   const selfShowing = visible === undefined
   const shown = selfShowing ? holds > 0 : visible
+  useNativeDrawerModalPresence(shown)
   const scope = useMemo(
     () => ({ shown, hold: selfShowing ? hold : null, claimBack }),
     [shown, selfShowing, hold, claimBack]

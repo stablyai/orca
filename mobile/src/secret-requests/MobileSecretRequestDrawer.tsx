@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
+import { useNativeDrawerModalCount } from '../components/bottom-drawer/native-drawer-modal-presence'
 import { groupFieldStylesSheet } from '../components/composer-input/composer-input-styles'
 import { TextField } from '../components/composer-input/TextField'
 import { ListGroup } from '../components/list/ListGroup'
@@ -16,7 +17,14 @@ export function MobileSecretRequestLayer({ hostId }: { hostId: string | undefine
   const { client, state } = useHostClient(hostId)
   const { open, respond } = useMobileSecretRequests(client, state)
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set())
-  const card = open.find((entry) => !hidden.has(entry.id)) ?? null
+  const [admitted, setAdmitted] = useState<string | null>(null)
+  const drawersUp = useNativeDrawerModalCount()
+  const next = open.find((entry) => !hidden.has(entry.id)) ?? null
+  // iOS can't present over another drawer's Modal: a new card waits until none is up; a shown one stays.
+  if (next && drawersUp === 0 && admitted !== next.id) {
+    setAdmitted(next.id)
+  }
+  const card = next && (drawersUp === 0 || admitted === next.id) ? next : null
   return (
     <MobileSecretRequestDrawer
       key={card?.id ?? 'none'}
@@ -129,7 +137,7 @@ function MobileSecretRequestDrawer({
       <SettingsNote>
         {t(
           'secretRequests.privacy',
-          'The agent sees only that it was provided or declined, never the value.'
+          "The value stays out of the agent's chat and is masked in its command output, but the agent can still use it."
         )}
       </SettingsNote>
     </BottomDrawer>

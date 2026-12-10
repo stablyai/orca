@@ -15,7 +15,8 @@ export const SECRET_REQUEST_FILE_TTL_MS = 10 * 60_000
 export type SecretRequestKeepers = {
   listProjects: () => Project[]
   updateProject: (projectId: string, updates: ProjectUpdateArgs['updates']) => Project
-  grantBotSecret: (botId: string, name: string) => Promise<void>
+  /** Refuses when the bot no longer belongs to `projectId`. */
+  grantBotSecret: (botId: string, projectId: string, name: string) => Promise<void>
 }
 
 export function secretRequestFolder(): string {
@@ -52,7 +53,7 @@ async function keep(
   )
   declareProjectSecret(keepers, project, name)
   if (target.scope === 'bot') {
-    await keepers.grantBotSecret(target.botId, name)
+    await keepers.grantBotSecret(target.botId, project.id, name)
   }
 }
 
@@ -88,6 +89,8 @@ export function createSecretRequestDelivery(
     target: SecretRequestTarget,
     value: string
   ): Promise<string> => {
+    // Remembered first: a delivery that fails partway may still have sealed the value.
+    rememberKnownSecret(card.name, value)
     const dir = folder()
     await sweep(dir, Date.now())
     const file = join(dir, card.id)
@@ -102,7 +105,6 @@ export function createSecretRequestDelivery(
       await rm(file, { force: true })
       throw error
     }
-    rememberKnownSecret(card.name, value)
     const forget = setTimeout(() => void rm(file, { force: true }), SECRET_REQUEST_FILE_TTL_MS)
     forget.unref?.()
     return file

@@ -17,6 +17,7 @@ import {
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { prepareMcpCommandLaunch } from '../mcp/mcp-command-launch'
+import { refuseForwardedShell } from '../slack/slack-action-files'
 import { createSecretOutputRedactor } from './secret-output-redaction'
 
 // Short waits, so a lost connection shows up and a signal withdraws the card promptly.
@@ -63,13 +64,31 @@ async function runWithSecret(
   launch: PreparedLaunch,
   cwd: string
 ): Promise<number> {
-  const child = spawnProcess({
-    program: launch.program,
-    args: launch.args,
-    cwd,
-    env: { ...launch.env, [name]: value },
-    stdio: ['inherit', 'pipe', 'pipe']
-  })
+  // Launch messages can quote the environment, so only an errno code reaches the output.
+  const couldntStart = (error: unknown): number => {
+    const code = error instanceof Error && 'code' in error ? error.code : undefined
+    const why = typeof code === 'string' && /^E[A-Z0-9]+$/.test(code) ? ` (${code})` : ''
+    process.stderr.write(`orca secret request: couldn't start ${launch.program}${why}.\n`)
+    return 1
+  }
+  if (value.includes('\0')) {
+    process.stderr.write(
+      `orca secret request: ${name} holds a NUL character, which no environment variable can.\n`
+    )
+    return 1
+  }
+  let child: ReturnType<typeof spawnProcess>
+  try {
+    child = spawnProcess({
+      program: launch.program,
+      args: launch.args,
+      cwd,
+      env: { ...launch.env, [name]: value },
+      stdio: ['inherit', 'pipe', 'pipe']
+    })
+  } catch (error) {
+    return couldntStart(error)
+  }
   const pipes = [
     [child.stdout, process.stdout],
     [child.stderr, process.stderr]
@@ -96,12 +115,7 @@ async function runWithSecret(
   process.on('SIGTERM', onSigterm)
   try {
     const code = await new Promise<number>((resolve) => {
-      child.once('error', (error) => {
-        process.stderr.write(
-          `orca secret request: couldn't start ${launch.program}: ${error.message}\n`
-        )
-        resolve(1)
-      })
+      child.once('error', (error) => resolve(couldntStart(error)))
       child.once('exit', (exitCode, signal) =>
         resolve(exitCode ?? (signal ? 128 + (constants.signals[signal] ?? 0) : 1))
       )
@@ -121,6 +135,11 @@ export const SECRET_HANDLERS: Record<string, CommandHandler> = {
     const why = getRequiredStringFlag(flags, 'why')
     const scope = scopeFlag(flags)
     const command = commandAfterDashes(rawArgs)
+    if (command.length > 0) {
+      refuseForwardedShell(
+        "This shell forwards orca to another machine, so the command after -- can't run where you are. Run it from a shell on the machine that runs Orca."
+      )
+    }
     const launch = command.length > 0 ? prepareLaunch(name, command, cwd) : null
     const timeoutMs =
       (getOptionalPositiveIntegerFlag(flags, 'timeout') ?? DEFAULT_TIMEOUT_SECONDS) * 1000

@@ -42,12 +42,18 @@ function registryFor(runtime: RpcContext['runtime']): SecretRequestRegistry {
     createSecretRequestDelivery({
       listProjects: () => runtime.listProjects(),
       updateProject: (projectId, updates) => runtime.updateProject(projectId, updates),
-      grantBotSecret: async (botId, name) => {
-        await runtime.bots.update(botId, (bot) =>
-          bot.projectSecretGrants?.includes(name)
+      grantBotSecret: async (botId, projectId, name) => {
+        await runtime.bots.update(botId, (bot) => {
+          // Checked in the bot's queue: a bot moved since the request must not get the new project's NAME.
+          if (bot.projectId !== projectId) {
+            throw new Error(
+              `${bot.name} moved to another project after asking. The value was kept in the project it asked from but not granted to it.`
+            )
+          }
+          return bot.projectSecretGrants?.includes(name)
             ? null
             : { projectSecretGrants: [...(bot.projectSecretGrants ?? []), name] }
-        )
+        })
       }
     })
   )

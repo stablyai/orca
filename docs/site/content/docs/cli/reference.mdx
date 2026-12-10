@@ -518,8 +518,9 @@ orca secret request --name DEPLOY_KEY --why "One deploy to ci-pool" --scope once
 
 - The owner gets a masked card in Orca on the desktop (bottom-right) and on the phone. The value goes to the Orca host the terminal runs on, never to the agent's transcript, logs or telemetry.
 - The command prints only `NAME provided`, `NAME declined` or `NAME expired` (exit code 1 for the last two).
-- With `-- <command>`, the command runs with `NAME` in its environment and the value is replaced with `[redacted:NAME]` in its output. Without one, `file:` names a private file holding the value, deleted after 10 minutes.
-- `--scope project` (default) seals the value as a secret of the workspace's project on that host (**Project Settings → Secrets & environment**), so later terminals and agents in it get `NAME`. A folder workspace outside any project uses `--project <id>` or `--scope once`. `--scope bot` keeps it as a secret of the asking bot's project and grants it to that bot; `--scope once` keeps nothing.
+- With `-- <command>`, the command runs with `NAME` in its environment and the exact value is replaced with `[redacted:NAME]` in its output. Redaction matches only the value as typed, within stdout or within stderr: an encoded, escaped or transformed copy (base64, JSON-escaped, URL-encoded), or one split between the two streams, passes through. Don't rely on it for commands that print the value in another form.
+- Without `-- <command>`, `file:` names a private file holding the value, deleted after 10 minutes. If Orca stops before then, the file stays until Orca handles its next secret request on that host, which removes it.
+- `--scope project` (default) seals the value as a secret of the workspace's project on that host (**Project Settings → Secrets & environment**), so later terminals and agents in it get `NAME`. A secret of that project with the same name is replaced. A folder workspace outside any project uses `--project <id>` or `--scope once`. `--scope bot` keeps it as a secret of the asking bot's project, replacing one of the same name there, and grants it to that bot; the project's terminals and agents get it too. `--scope once` keeps nothing.
 - Requests end after 30 minutes or `--timeout <seconds>`; Ctrl+C withdraws the card.
 
 ## Artifacts
