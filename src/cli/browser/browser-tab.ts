@@ -130,10 +130,22 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
       return
     }
     // `activate` selects the tab inside its worktree; this moves the window there, as `orca worktree activate` does.
-    const activation = await client.call<WorktreeActivateResult>('worktree.activate', {
-      worktree,
-      navigation: 'host'
-    })
+    const activation = await client
+      .call<WorktreeActivateResult>('worktree.activate', { worktree, navigation: 'host' })
+      .catch((error: unknown): never => {
+        // Why: the tab already exists, so running the whole command again would open a second one.
+        const { browserPageId } = result.result
+        throw new RuntimeClientError(
+          error instanceof RuntimeClientError ? error.code : 'runtime_error',
+          `Created tab ${browserPageId}, but could not switch the window to it: ${error instanceof Error ? error.message : String(error)}`,
+          {
+            browserPageId,
+            nextSteps: [
+              `To switch without opening another tab, run: orca worktree activate --worktree ${worktree}`
+            ]
+          }
+        )
+      })
     printResult(
       { ...result, result: { ...result.result, hostWindow: activation.result.hostWindow } },
       json,
