@@ -11,7 +11,7 @@ import {
 } from './bot-items-rows'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
-import { BotItemsTables } from './bot-items-tables'
+import { BotItemsAskWhile } from './bot-items-ask-while-store'
 import { BOT_ITEM_OWNER_VIEWER } from './bot-item-author'
 import { readBotItemViewRows, type BotItemViewRows } from './bot-items-view-rows'
 import {
@@ -64,7 +64,7 @@ export function peopleScope(query: Pick<BotItemListQuery, 'actsForAccounts'>): {
       }
 }
 
-export class BotItemsReads extends BotItemsTables {
+export class BotItemsReads extends BotItemsAskWhile {
   /** Links of a kind to any of these refs, across items. */
   linksTo(kind: BotItemLinkKind, refs: readonly string[]): BotItemLinkRecord[] {
     if (refs.length === 0) {

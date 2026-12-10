@@ -136,7 +136,8 @@ export class BotItemsEdits extends BotItemsReads {
             ...images,
             ...(changes.ask && changes.askedInConversation
               ? { askedInConversation: changes.askedInConversation }
-              : {})
+              : {}),
+            ...this.askWhileOfComment(item, changes)
           }
         : undefined
     // Asking again while already Needs you is a new question, and Waiting on something new a new wait;
@@ -188,6 +189,8 @@ export class BotItemsEdits extends BotItemsReads {
         changes.note && status !== 'done' && waitNote === undefined ? { note: changes.note } : {}
       eventId = this.appendEvent(uid, 'edited', actor, { fields, ...note }, mail, now)
     }
+    // Before the comment, so the ask and its move stay side by side in Activity.
+    eventId = this.linkAskWhile(item, changes, actor, mail, now) ?? eventId
     const comment =
       commentData === undefined
         ? null
@@ -251,6 +254,12 @@ export function assertBotItemSetInput(changes: BotItemSetInput): void {
   }
   if (changes.status === 'waiting') {
     botItemWaitText(changes.note, WAIT_WORDS)
+  }
+  if (changes.askWhile !== undefined && (changes.status !== 'needs_you' || !changes.ask)) {
+    throw new BotItemError(
+      'invalid_argument',
+      '--while goes with --status needs-you and an --ask: it keeps that question open.'
+    )
   }
   if (changes.ask !== undefined && changes.status !== 'needs_you') {
     throw new BotItemError('invalid_argument', '--ask goes with --status needs-you.')

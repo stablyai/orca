@@ -28,10 +28,10 @@ import { eventViewOf } from './bot-items-rows'
 import type { BotItemMail, BotItemRecord, BotItemSource } from './bot-items-schema'
 import type { BotWorkRuntime } from './bot-work-runtime'
 import type { BotsDbWorkerClient } from './db-worker/bots-db-worker-client'
-import { BotItemUsageLimitWaits } from './bot-item-usage-limit-wait'
 import { BotItemWaitingCheckBacks } from './bot-item-waiting-check-back'
 import { sendOwedBotItemMailOnce } from './bot-item-owed-mail'
 import { BotItemWriteRevisions } from './bot-item-write-revisions'
+import { BotItemMinuteChecks } from './bot-items-minute-checks'
 
 export type BotItemsHostDeps = {
   workRuntime: BotWorkRuntime
@@ -70,7 +70,7 @@ export class BotItemsHost {
   readonly join: BotItemLinkJoin
   private readonly workerLinks: BotItemWorkerLinks
   private mailing: Promise<void> | null = null
-  private readonly usageLimitWaits: BotItemUsageLimitWaits
+  private readonly minuteChecks: BotItemMinuteChecks
   private readonly waitingCheckBacks: BotItemWaitingCheckBacks
   private mailAgain = false
 
@@ -87,14 +87,12 @@ export class BotItemsHost {
       changed: (store, uids) => this.changedItems(store, uids),
       warn
     })
-    this.usageLimitWaits = new BotItemUsageLimitWaits({
-      store: () => this.openedStore(),
+    this.minuteChecks = new BotItemMinuteChecks({
+      openedStore: () => this.openedStore(),
+      sendOwedMail: () => this.sendOwedMail(),
       join: this.join,
-      sessionOf: (dispatchId) => {
-        const session = db()?.getDispatchContextById(dispatchId)?.assignee_orca_session_id
-        return session ? deps.chatRoot(session) : null
-      },
-      root: deps.chatRoot,
+      db,
+      chatRoot: deps.chatRoot,
       changed: (items) => this.notifyChanged(items)
     })
     this.waitingCheckBacks = new BotItemWaitingCheckBacks({
@@ -115,8 +113,7 @@ export class BotItemsHost {
       this.stores.set(path, store)
     }
     if (startUsageLimitWaits) {
-      // With items to move: workers stopping on a usage limit move theirs to Waiting.
-      this.usageLimitWaits.start()
+      this.minuteChecks.start()
     }
     return store.remote
   }
@@ -149,7 +146,8 @@ export class BotItemsHost {
    *  catches up worker and PR evidence, scheduler or not. */
   startRecovery(): void {
     void this.existingStore()
-      .then((store) => store && this.sendOwedMail())
+      // Then an ask whose worker ended or time passed while Orca was closed is withdrawn.
+      .then((store) => store && this.sendOwedMail().then(() => this.minuteChecks.recovered()))
       .catch(warn)
   }
 
@@ -172,7 +170,7 @@ export class BotItemsHost {
   /** Leaves the bots DB worker client alone: the runtime owns it, shared with the work record. */
   dispose(): void {
     this.itemWrites.closed()
-    this.usageLimitWaits.stop()
+    this.minuteChecks.stop()
     this.waitingCheckBacks.reset()
     this.stores.clear()
   }
@@ -231,7 +229,7 @@ export class BotItemsHost {
   changed(items: readonly Pick<BotItemRecord, 'uid' | 'ownerBotId'>[]): void {
     this.notifyChanged(items)
     if (items.length > 0) {
-      this.usageLimitWaits.recheck()
+      this.minuteChecks.itemsChanged()
       this.waitingCheckBacks.noteChanged()
     }
   }
@@ -256,9 +254,9 @@ export class BotItemsHost {
     }
   }
 
-  /** The scheduler's minute: a usage-limit stop whose time passed unannounced ends. */
-  usageLimitTick(now: number): void {
-    this.usageLimitWaits.tick(now)
+  /** The scheduler's minute: see BotItemMinuteChecks. */
+  minuteTick(now: number): void {
+    this.minuteChecks.tick(now)
   }
 
   /** The scheduler's minute: note-only Waiting items past 3 days check back once (at most every 15 min). */
@@ -350,8 +348,7 @@ export class BotItemsHost {
   dispatchChanged(dispatchId: string | null): void {
     if (dispatchId !== null) {
       this.workerLinks.dispatchChanged(dispatchId)
-      // A worker that finished can leave only stopped ones on its item.
-      this.usageLimitWaits.recheck()
+      this.minuteChecks.workerChanged()
     }
   }
 

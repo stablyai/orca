@@ -17,6 +17,11 @@ import {
   remapSentImagePromptMarkers
 } from '../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { statusOf } from './bot-items-rows'
+import {
+  BOT_ITEM_WITHDREW_NEXT,
+  botItemWithdrawalWords,
+  isBotItemWithdrawal
+} from './bot-item-withdrawal-mail'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
 import { BOT_ITEM_WAITING_CHECK_BACK_WHY } from './bot-item-waiting-check-back'
 
@@ -116,8 +121,11 @@ export function botItemChangeMail(
   const movedByReply = (event: BotItemEventRecord, item: BotItemRecord) =>
     movedWith(repliedOn, event, item) || movedWith(answeredOn, event, item)
   const replied = lines.some(({ event, item }) => movedWith(repliedOn, event, item))
+  const withdrew = lines.some(({ event }) => isBotItemWithdrawal(event))
   const tos = lines.flatMap(({ event, item }) =>
-    event.kind === 'status' && !movedByReply(event, item) ? [statusOf(event.data.to)] : []
+    event.kind === 'status' && !movedByReply(event, item) && !isBotItemWithdrawal(event)
+      ? [statusOf(event.data.to)]
+      : []
   )
   const answered = lines.some(({ event }) => isAnswer(event))
   const reassigned = lines.find((l) => l.event.kind === 'reassigned' && !l.item.assigneeKind)
@@ -135,6 +143,7 @@ export function botItemChangeMail(
     replied
       ? `${who} replied on the item, so it moved to In progress. A new set of questions replaces any earlier ones still unanswered, so include an earlier question again only if it still matters.`
       : null,
+    withdrew ? BOT_ITEM_WITHDREW_NEXT : null,
     tos.some(isClosed)
       ? 'If something linked to a closed item is still running, stop or redirect it.'
       : null,
@@ -253,6 +262,10 @@ function changeWords(event: BotItemEventRecord): string | null {
           ? `answered your question ${str(event.data.answers)}`
           : 'commented'
     case 'status': {
+      const withdrew = botItemWithdrawalWords(event)
+      if (withdrew) {
+        return withdrew
+      }
       const note = str(event.data.note)
       const words = statusWords(statusOf(event.data.from), statusOf(event.data.to))
       return `${words}${note ? `: "${inlineUntrusted(note, 400)}"` : ''}`

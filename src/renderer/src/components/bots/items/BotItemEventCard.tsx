@@ -34,6 +34,7 @@ import { BotItemStatusIcon } from './BotItemStatusIcon'
 import { BotItemLinkedRefs } from './BotItemLinkedRefs'
 import { ItemWaitEndedLine, ItemWaitSetLine } from './ItemWaitLines'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
+import { botItemEventNote } from './bot-item-withdrawn-note'
 import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 
 export const BOT_ITEM_ACTOR = 'font-medium text-foreground/80'
@@ -325,7 +326,8 @@ function OrcaEventRow({
   sentence: React.ReactNode
   openFields: ReadonlySet<string>
 }): React.JSX.Element {
-  const note = event.kind === 'status' || event.kind === 'reassigned' ? str(event.data.note) : ''
+  const t = useTranslate()
+  const note = botItemEventNote(event, t)
   return (
     <div className="relative flex min-w-0 flex-wrap items-start gap-x-2 px-4 py-[3px] text-xs leading-[18px] text-muted-foreground">
       <span
@@ -409,7 +411,7 @@ export function BotItemEventCard({
       </BotItemActivityCard>
     )
   }
-  const note = event.kind === 'status' || event.kind === 'reassigned' ? str(event.data.note) : ''
+  const note = botItemEventNote(event, t)
   const opened =
     event.kind === 'edited' && editedFields(event.data).some(([f]) => openFields.has(f))
   return (

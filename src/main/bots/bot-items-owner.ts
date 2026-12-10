@@ -11,6 +11,7 @@ import {
   type BotItemStatus
 } from '../../shared/bots/bot-items'
 import { BOT_ITEM_SNOOZE_MAX_MS } from '../../shared/bots/bot-item-snooze'
+import { assertNotWithdrawnReply } from './bot-item-withdrawal-read'
 import { BotItemError } from './bot-item-error'
 import {
   BOT_ITEM_EVENT_NOT_BY_VIEWER,
@@ -89,6 +90,8 @@ export class BotItemsOwner extends BotItemsWrites {
         if (!isOpenBotItemStatus(item.status)) {
           throw new BotItemError('item_closed', `Item ${item.number} is closed.`)
         }
+        // A reply to a question Orca withdrew would land as a plain comment the bot reads as no answer.
+        assertNotWithdrawnReply(this.db, item, !asking && !plain ? questionEventId : undefined)
         if (!asking) {
           throw new BotItemError(
             'item_changed',
