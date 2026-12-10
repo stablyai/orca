@@ -263,7 +263,7 @@ export function useLinearIssueListResult<T extends object>(
     scope,
     ({ target, value }) => {
       const previous: unknown = JSON.parse(target)
-      // 扩大同一查询的结果时保留当前页，直到新批次返回。
+      // Why: growing the same collection keeps the current page visible until the wider read arrives.
       return Array.isArray(previous) &&
         previous[0] === collectionKey &&
         typeof previous[1] === 'number' &&

@@ -1,6 +1,7 @@
 import type { LinearCollectionResult } from '../../../../../../shared/linear/workspace-types'
 import { LINEAR_ISSUE_LIST_MAX } from '../../../../../../shared/linear/issue-read-limits'
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
+import type { LinearIssueView } from '@/store/slices/linear/linear-issue-read-lifecycle'
 
 function linearIssueKey(issue: LinearIssue): string {
   return JSON.stringify([issue.workspaceId, issue.id])
@@ -42,4 +43,40 @@ export function taskPageLinearIssuesHaveMore(
   limit: number
 ): boolean {
   return !Array.isArray(result) && Boolean(result?.hasMore) && limit < LINEAR_ISSUE_LIST_MAX
+}
+
+// Why: while a wider read is pending or after it fails, keep the current rows so the page does not jump back.
+export function shouldRetainTaskPageLinearIssues(
+  retainedCount: number,
+  view: {
+    kind: LinearIssueView<unknown>['kind']
+    data: unknown[] | Pick<LinearCollectionResult<unknown>, 'items' | 'errors'> | null
+  }
+): boolean {
+  if (retainedCount === 0) {
+    return false
+  }
+  if (view.kind !== 'data') {
+    return true
+  }
+  const result = view.data
+  return (
+    result !== null &&
+    !Array.isArray(result) &&
+    Boolean(result.errors?.length) &&
+    result.items.length < retainedCount
+  )
+}
+
+/** Returns the page a pending page jump settles on, or null while the list can still grow toward it. */
+export function settleTaskPageLinearIssueTargetPage(target: {
+  page: number
+  loadedPages: number
+  canRequestMore: boolean
+  hasError: boolean
+}): number | null {
+  const maxLoadedPage = Math.max(0, target.loadedPages - 1)
+  return target.page <= maxLoadedPage || target.hasError || !target.canRequestMore
+    ? Math.min(target.page, maxLoadedPage)
+    : null
 }

@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest'
+import type { LinearWorkspaceError } from '../../../../../../shared/linear/workspace-types'
+import { LINEAR_ISSUE_LIST_MAX } from '../../../../../../shared/linear/issue-read-limits'
+import { LINEAR_ITEM_LIMIT } from '../../task-page-source-context'
+import {
+  settleTaskPageLinearIssueTargetPage,
+  shouldRetainTaskPageLinearIssues,
+  taskPageLinearIssuesHaveMore
+} from './task-page-linear-cache-selectors'
+
+const rows = (count: number): string[] => Array.from({ length: count }, (_, i) => `TEST-${i}`)
+const partialFailure: LinearWorkspaceError[] = [
+  { workspaceId: 'w', type: 'network', message: 'Linear is unavailable' }
+]
+
+describe('shouldRetainTaskPageLinearIssues', () => {
+  it('keeps the current rows while the wider read is loading or after it fails', () => {
+    expect(shouldRetainTaskPageLinearIssues(108, { kind: 'loading', data: rows(72) })).toBe(true)
+    expect(shouldRetainTaskPageLinearIssues(108, { kind: 'error', data: null })).toBe(true)
+  })
+
+  it('keeps the current rows when a partially failed read returns fewer rows', () => {
+    const shrunk = { items: rows(36), errors: partialFailure }
+    const grown = { items: rows(144), errors: partialFailure }
+    expect(shouldRetainTaskPageLinearIssues(108, { kind: 'data', data: shrunk })).toBe(true)
+    expect(shouldRetainTaskPageLinearIssues(108, { kind: 'data', data: grown })).toBe(false)
+  })
+
+  it('publishes a successful read even when it is smaller', () => {
+    expect(shouldRetainTaskPageLinearIssues(108, { kind: 'data', data: rows(36) })).toBe(false)
+    expect(shouldRetainTaskPageLinearIssues(108, { kind: 'data', data: { items: rows(36) } })).toBe(
+      false
+    )
+  })
+
+  it('has nothing to retain for an empty list', () => {
+    expect(shouldRetainTaskPageLinearIssues(0, { kind: 'error', data: null })).toBe(false)
+  })
+})
+
+describe('settleTaskPageLinearIssueTargetPage', () => {
+  it('keeps expanding while the target page is not loaded and more rows exist', () => {
+    expect(
+      settleTaskPageLinearIssueTargetPage({
+        page: 3,
+        loadedPages: 3,
+        canRequestMore: true,
+        hasError: false
+      })
+    ).toBeNull()
+  })
+
+  it('opens the target page once its rows are loaded', () => {
+    expect(
+      settleTaskPageLinearIssueTargetPage({
+        page: 3,
+        loadedPages: 4,
+        canRequestMore: true,
+        hasError: false
+      })
+    ).toBe(3)
+  })
+
+  it('stays on the last loaded page when the wider read fails', () => {
+    expect(
+      settleTaskPageLinearIssueTargetPage({
+        page: 3,
+        loadedPages: 3,
+        canRequestMore: true,
+        hasError: true
+      })
+    ).toBe(2)
+  })
+
+  it('stops paging at the 216-row cap', () => {
+    const loadedPages = LINEAR_ISSUE_LIST_MAX / LINEAR_ITEM_LIMIT
+    const canRequestMore = taskPageLinearIssuesHaveMore(
+      { items: [], hasMore: true },
+      LINEAR_ISSUE_LIST_MAX
+    )
+    expect(canRequestMore).toBe(false)
+    expect(
+      settleTaskPageLinearIssueTargetPage({
+        page: loadedPages,
+        loadedPages,
+        canRequestMore,
+        hasError: false
+      })
+    ).toBe(loadedPages - 1)
+  })
+})

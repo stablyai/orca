@@ -1,6 +1,7 @@
 import { observeLinearIssueRead } from '@/store/slices/linear/linear-issue-read-lifecycle'
 import { linearIssueReadError } from '@/lib/work-items/linear/linear-read-error'
 import { taskProviderErrorText } from '@/lib/work-items/task-provider-error-copy'
+import { shouldRetainTaskPageLinearIssues } from '../issues/task-page-linear-cache-selectors'
 import { translate } from '@/i18n/i18n'
 import type { TaskPageLinearInOrcaEffectsModel } from '../issues/use-task-page-linear-in-orca-effects'
 import { useEffect, useEffectEvent } from 'react'
@@ -185,10 +186,7 @@ export function useTaskPageLinearCollectionEffectsPrelude(model: TaskPageLinearI
           return
         }
         const collectionError = view.data?.errors?.[0]
-        const retainRows =
-          retainedIssueCount > 0 &&
-          (view.kind !== 'data' ||
-            (collectionError && view.data && view.data.items.length < retainedIssueCount))
+        const retainRows = shouldRetainTaskPageLinearIssues(retainedIssueCount, view)
         consumeLinearRead(lease, view, {
           ...(view.data && !retainRows ? { data: view.data } : {}),
           error:

@@ -6,6 +6,7 @@ import {
   LINEAR_ISSUE_LIST_MAX
 } from '../../../../../../shared/linear/issue-read-limits'
 import { compareLinearIssues } from './task-page-linear-issue-grouping'
+import { settleTaskPageLinearIssueTargetPage } from './task-page-linear-cache-selectors'
 import { LINEAR_ITEM_LIMIT } from '../../task-page-source-context'
 import { useTaskPageLinearListPresentation } from './use-task-page-linear-list-presentation'
 export function useTaskPageLinearListProjectionPrelude(model: TaskPageLinearListSelectionModel) {
@@ -174,11 +175,14 @@ export function useTaskPageLinearListProjectionPrelude(model: TaskPageLinearList
     if (activeLinearIssueLoading || activeLinearIssueLoadingTargetPage === null) {
       return
     }
-    const maxLoadedPage = Math.max(0, loadedLinearIssuePages - 1)
-    const targetPageLoaded = activeLinearIssueLoadingTargetPage <= maxLoadedPage
-    const targetPageCannotLoad = activeLinearIssueError !== null || !activeLinearIssueCanRequestMore
-    if (targetPageLoaded || targetPageCannotLoad) {
-      setActiveLinearIssuePage(Math.min(activeLinearIssueLoadingTargetPage, maxLoadedPage))
+    const settledPage = settleTaskPageLinearIssueTargetPage({
+      page: activeLinearIssueLoadingTargetPage,
+      loadedPages: loadedLinearIssuePages,
+      canRequestMore: activeLinearIssueCanRequestMore,
+      hasError: activeLinearIssueError !== null
+    })
+    if (settledPage !== null) {
+      setActiveLinearIssuePage(settledPage)
       setActiveLinearIssueLoadingTargetPage(null)
       return
     }

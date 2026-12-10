@@ -21,7 +21,8 @@ import { linearIssueAttributeFilterSignature } from '../../../../../../shared/li
 import { linearIssueReadError } from '@/lib/work-items/linear/linear-read-error'
 import {
   taskPageLinearIssuesHaveMore,
-  reconcileTaskPageLinearIssuesAfterLandingRefresh
+  reconcileTaskPageLinearIssuesAfterLandingRefresh,
+  shouldRetainTaskPageLinearIssues
 } from './task-page-linear-cache-selectors'
 import { LINEAR_ITEM_LIMIT } from '../../task-page-source-context'
 import { useTaskSearchDebouncedApply } from '../../use-task-search-debounced-apply'
@@ -228,11 +229,7 @@ export function useTaskPageLinearListEffects(model: TaskPageGlobalEffectsModel) 
           const result = view.data
           const issues = result ? (Array.isArray(result) ? result : result.items) : null
           const collectionError = result && !Array.isArray(result) ? result.errors?.[0] : undefined
-          // 扩页读取成功后再替换当前议题，等待或失败时保留旧页。
-          const retainRows =
-            retainedLinearRows.length > 0 &&
-            (view.kind !== 'data' ||
-              (collectionError && issues && issues.length < retainedLinearRows.length))
+          const retainRows = shouldRetainTaskPageLinearIssues(retainedLinearRows.length, view)
           consumeLinearRead(lease, view, {
             ...(issues && !retainRows
               ? {
