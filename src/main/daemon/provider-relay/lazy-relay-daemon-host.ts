@@ -177,12 +177,13 @@ export async function adoptExistingLazyRelayClients(
     if (epoch !== shutdownEpoch) {
       return []
     }
-    lastAdoptIncomplete = (
-      await Promise.all(versionsToConnect.map((v) => connectRelayClient(relayRuntimeDir, v, epoch)))
-    ).includes(null)
+    const results = await Promise.all(
+      versionsToConnect.map((v) => connectRelayClient(relayRuntimeDir, v, epoch))
+    )
     if (epoch !== shutdownEpoch) {
       return []
     }
+    lastAdoptIncomplete = results.includes(null)
     return connectedAdoptedClients(relayRuntimeDir)
   })().finally(() => {
     if (inFlightAdopt === adoptPromise) {
@@ -293,10 +294,9 @@ export async function shutdownLazyRelayClient(options?: {
   adoptedClients.clear()
   cachedHandle = null
   activeRuntimeDir = null
-  inFlightEnsure = null
-  inFlightRuntimeDir = null
-  inFlightAdopt = null
-  inFlightAdoptRuntimeDir = null
+  inFlightEnsure = inFlightRuntimeDir = null
+  inFlightAdopt = inFlightAdoptRuntimeDir = null
+  lastAdoptIncomplete = false
   for (const [, client] of clients) {
     client.disconnect()
   }
