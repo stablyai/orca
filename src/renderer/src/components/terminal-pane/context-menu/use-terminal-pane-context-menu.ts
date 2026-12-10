@@ -60,6 +60,7 @@ export function useTerminalPaneContextMenu({
   worktreeId,
   groupId,
   fallbackCwd,
+  expandedPaneIdRef,
   toggleExpandPane,
   onRequestClosePane,
   onClearPaneScrollback,
@@ -120,7 +121,9 @@ export function useTerminalPaneContextMenu({
     tabId,
     worktreeId,
     fallbackCwd,
-    resolveMenuPane
+    resolveMenuPane,
+    expandedPaneIdRef,
+    toggleExpandPane
   })
 
   const agentSessionContext = {

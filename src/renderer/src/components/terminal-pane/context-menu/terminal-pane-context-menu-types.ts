@@ -14,6 +14,7 @@ export type UseTerminalPaneContextMenuDeps = {
   worktreeId: string
   groupId: string | null
   fallbackCwd: string
+  expandedPaneIdRef: React.RefObject<number | null>
   toggleExpandPane: (paneId: number) => void
   onRequestClosePane: (paneId: number) => void
   onClearPaneScrollback: (pane: ManagedPane) => void
