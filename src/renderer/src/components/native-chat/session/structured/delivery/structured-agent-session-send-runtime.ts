@@ -14,6 +14,7 @@ import { nativeChatRewindReasonCopy } from '../../../messages/actions/native-cha
 import { handBackStructuredAgentSessionMessage } from './structured-agent-session-message-hand-back'
 import {
   findStructuredAgentSessionPendingSend,
+  getStructuredAgentSessionPendingSends,
   publishStructuredAgentSessionSends,
   structuredAgentSessionSendsWatched,
   updateStructuredAgentSessionPendingSend,
@@ -23,28 +24,80 @@ import {
 export const STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS = 30_000
 
 export type StructuredAgentSessionSendOutcome = 'recorded' | 'returned' | 'unconfirmed' | 'dropped'
+export type StructuredAgentSessionSendDisposition = 'queued' | 'dispatched'
+export type StructuredAgentSessionSendSettlement = {
+  outcome: StructuredAgentSessionSendOutcome
+  disposition?: StructuredAgentSessionSendDisposition
+}
 
 type SendRuntime = {
   activity: ReturnType<ReturnType<typeof getStructuredAgentSessionReadOwner>['trackSend']>
   target: RuntimeClientTarget
   abort: AbortController
   deadline: ReturnType<typeof setTimeout>
-  resolve: (outcome: StructuredAgentSessionSendOutcome) => void
+  settlement: Promise<StructuredAgentSessionSendSettlement>
+  resolve: (settlement: StructuredAgentSessionSendSettlement) => void
+}
+
+export type PendingSendReservation = {
+  stop: (reason?: 'dismiss' | 'stop') => void
+  drop: () => void
+  settlement: Promise<StructuredAgentSessionSendSettlement>
+  retry?: () => void
+  cancel?: (reason: 'dismiss' | 'stop' | 'drop') => void
 }
 
 export const runtimes = new Map<string, SendRuntime>()
+export const reservations = new Map<string, PendingSendReservation>()
+
+export function pendingStructuredAgentSessionSendSettlement(
+  clientMessageId: string
+): Promise<StructuredAgentSessionSendSettlement> | null {
+  return (
+    runtimes.get(clientMessageId)?.settlement ??
+    reservations.get(clientMessageId)?.settlement ??
+    null
+  )
+}
+
+/** Stop one unissued pending send silently; returns true if cancelled before reaching the host. */
+export function stopStructuredAgentSessionPendingSend(
+  sessionId: string,
+  clientMessageId: string
+): boolean {
+  const entry = findStructuredAgentSessionPendingSend(sessionId, clientMessageId)
+  if (!entry) {
+    return false
+  }
+  const runtime = runtimes.get(clientMessageId)
+  if (!runtime) {
+    const reservation = reservations.get(clientMessageId)
+    if (!reservation) {
+      return false
+    }
+    reservation.stop()
+    return true
+  }
+  if (!entry.issued) {
+    runtime.abort.abort()
+    handBack(entry, null)
+    return true
+  }
+  return false
+}
 
 export function finish(
   entry: StructuredAgentSessionPendingSend,
   outcome: StructuredAgentSessionSendOutcome,
-  keep?: Partial<StructuredAgentSessionPendingSend>
+  keep?: Partial<StructuredAgentSessionPendingSend>,
+  disposition?: StructuredAgentSessionSendDisposition
 ): void {
   const runtime = runtimes.get(entry.clientMessageId)
   if (runtime) {
     runtime.activity.settle(false)
     clearTimeout(runtime.deadline)
     runtimes.delete(entry.clientMessageId)
-    runtime.resolve(outcome)
+    runtime.resolve({ outcome, ...(disposition ? { disposition } : {}) })
   }
   updateStructuredAgentSessionPendingSend(entry.sessionId, entry.clientMessageId, keep ?? null)
 }
@@ -106,6 +159,7 @@ export function settleRecorded(
   from: 'reply' | 'journal',
   cursor?: AgentJournalCursor | null
 ): void {
+  const disposition: StructuredAgentSessionSendDisposition = submission ? 'dispatched' : 'queued'
   // Stop-withdrawn messages stay in host history; otherwise retain recorded echoes until rows catch up with replies.
   const keep =
     from === 'reply' &&
@@ -115,8 +169,14 @@ export function settleRecorded(
     entry,
     'recorded',
     keep
-      ? { phase: 'recorded', issued: true, ...(cursor ? { recordedCursor: cursor } : {}) }
-      : undefined
+      ? {
+          phase: 'recorded',
+          recordedDisposition: disposition,
+          issued: true,
+          ...(cursor ? { recordedCursor: cursor } : {})
+        }
+      : undefined,
+    disposition
   )
 }
 
@@ -162,6 +222,7 @@ function onDeadline(sessionId: string, clientMessageId: string): void {
 export type StructuredAgentSessionSent = {
   clientMessageId: string
   outcome: Promise<StructuredAgentSessionSendOutcome>
+  settlement: Promise<StructuredAgentSessionSendSettlement>
 }
 
 export function beginSend(
@@ -171,17 +232,25 @@ export function beginSend(
 ): StructuredAgentSessionSent {
   const { clientMessageId, sessionId } = entry
   const owner = getStructuredAgentSessionReadOwner(sessionId, target)
-  updateStructuredAgentSessionPendingSend(sessionId, clientMessageId, {
-    afterSequence: owner.getSnapshot().state.cursor?.sequence
+  const afterSequence = getStructuredAgentSessionPendingSends(sessionId).reduce<number | undefined>(
+    (max, item) =>
+      item.recordedCursor !== undefined
+        ? max === undefined
+          ? item.recordedCursor.sequence
+          : Math.max(max, item.recordedCursor.sequence)
+        : max,
+    owner.getSnapshot().state.cursor?.sequence
+  )
+  updateStructuredAgentSessionPendingSend(sessionId, clientMessageId, { afterSequence })
+  const { promise: settlement, resolve } =
+    Promise.withResolvers<StructuredAgentSessionSendSettlement>()
+  runtimes.set(clientMessageId, {
+    activity: owner.trackSend(clientMessageId),
+    target,
+    abort: new AbortController(),
+    deadline: setTimeout(() => onDeadline(sessionId, clientMessageId), budgetMs),
+    settlement,
+    resolve
   })
-  const outcome = new Promise<StructuredAgentSessionSendOutcome>((resolve) => {
-    runtimes.set(clientMessageId, {
-      activity: owner.trackSend(clientMessageId),
-      target,
-      abort: new AbortController(),
-      deadline: setTimeout(() => onDeadline(sessionId, clientMessageId), budgetMs),
-      resolve
-    })
-  })
-  return { clientMessageId, outcome }
+  return { clientMessageId, outcome: settlement.then((result) => result.outcome), settlement }
 }

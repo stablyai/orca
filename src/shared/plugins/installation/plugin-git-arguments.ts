@@ -75,7 +75,8 @@ export function pluginGitResolveUrlArgs(url: string): string[] {
   return ['ls-remote', '--get-url', '--', url]
 }
 
-export function pluginGitFetchCommitArgs(commit: string, blobless = false): string[] {
+/** `revision` is an exact commit or a full ref; FETCH_HEAD then names what it fetched. */
+export function pluginGitFetchRevisionArgs(revision: string, blobless = false): string[] {
   return [
     'fetch',
     '--quiet',
@@ -84,7 +85,7 @@ export function pluginGitFetchCommitArgs(commit: string, blobless = false): stri
     '1',
     ...(blobless ? [BLOBLESS_FILTER] : []),
     'origin',
-    commit
+    revision
   ]
 }
 

@@ -834,6 +834,7 @@ describe('the share guard', () => {
         'pairing.provisionRelay',
         'status.get',
         'bots.activity',
+        'bots.discord.state',
         'bots.github.state',
         'bots.linear.state',
         'files.list',

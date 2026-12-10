@@ -46,7 +46,7 @@ export function canRefreshProviderUsage(
 
 export function hasExhaustedUsageWindow(p: ProviderRateLimits): boolean {
   return getUsageWindowSections(p).some(
-    (section) => section.window !== null && section.window.usedPercent >= 100
+    (section) => section.window !== null && Math.round(section.window.usedPercent) >= 100
   )
 }
 
@@ -107,7 +107,11 @@ export function canOfferReset(
     return false
   }
   if (p.provider === 'codex') {
-    return !(p.status === 'error' && isCodexUsageSignInRequired(p)) && hasExhaustedUsageWindow(p)
+    return (
+      !(p.status === 'error' && isCodexUsageSignInRequired(p)) &&
+      (p.rateLimitResetCredits?.availableCount ?? 0) > 0 &&
+      hasExhaustedUsageWindow(p)
+    )
   }
   if (p.provider === 'claude') {
     return p.status !== 'unavailable' && getClaudeResetOffers(p).length > 0

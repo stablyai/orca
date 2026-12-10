@@ -1,11 +1,16 @@
 // Require wording and next steps for every new refusal reason at compile time.
 
+import { TUI_AGENT_DISPLAY_NAMES } from '../../agent-launch/catalog/tui-agent-display-names'
 import type { AgentSessionFailureKind } from './agent-session-failure'
+import type { AgentSessionFailureWordsContext } from './agent-session-failure-words'
 import type {
   AgentSessionConversationOwner,
   AgentSessionRefusalReason
 } from './agent-session-refusal-details'
-import type { AgentSessionWriteNoticeSentence } from './agent-session-write-notice-copy'
+import type {
+  AgentSessionWriteNoticeFailurePart,
+  AgentSessionWriteNoticeSentence
+} from './agent-session-write-notice-copy'
 import type { AgentSessionWireRefusalCode } from './agent-session-wire-refusals'
 import type { AgentSessionWriteKind, AgentSessionWriteRefusal } from './agent-session-write-failure'
 
@@ -104,6 +109,7 @@ const REASON_WORDS = {
     promptOwnerEnded: { fact: 'providerExited', action: 'nothingLeft' },
     optionRejected: causeWords('optionRejected', 'retry'),
     pickDropsApprovals: causeWords('pickDropsApprovals', 'actFirst'),
+    pickUnavailable: causeWords('pickUnavailable', 'actFirst'),
     providerStarting: AGENT_STARTING,
     goalsUnsupported: causeWords('goalsUnsupported', 'hostFinding'),
     goalsDisabled: causeWords('goalsDisabled', 'actFirst'),
@@ -247,4 +253,29 @@ export function agentSessionRefusalReasonWords(
   const byReason: Partial<Record<string, AgentSessionRefusalReasonWords>> | undefined =
     REASON_WORDS[failure.code]
   return reason === undefined ? undefined : byReason?.[reason]
+}
+
+/** Named switch-unavailability failure part when refusal details identify target and current agents. */
+export function agentSessionPickUnavailablePart(
+  failure: AgentSessionWriteRefusal,
+  context: AgentSessionFailureWordsContext
+): AgentSessionWriteNoticeFailurePart | undefined {
+  if (
+    failure.code !== 'agent_session_operation_invalid' ||
+    failure.details?.reason !== 'pickUnavailable'
+  ) {
+    return undefined
+  }
+  const { targetAgent, agent } = failure.details
+  const agentName = agent ? TUI_AGENT_DISPLAY_NAMES[agent] : context.agentName
+  return targetAgent && agentName
+    ? {
+        failure: {
+          kind: 'agentSwitchFailed',
+          agentSwitch: { toAgent: targetAgent, cause: 'unavailable' }
+        },
+        surface: 'rejection',
+        context: { ...context, agentName }
+      }
+    : undefined
 }

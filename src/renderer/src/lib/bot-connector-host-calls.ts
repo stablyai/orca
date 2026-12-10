@@ -22,6 +22,14 @@ import type {
   ConnectorGitHubState,
   ConnectorGitHubUsersResponse
 } from '../../../shared/connector-bot-github-contract'
+import type {
+  ConnectorDiscordDisconnectResponse,
+  ConnectorDiscordGuildsResponse,
+  ConnectorDiscordInstallResponse,
+  ConnectorDiscordJoinGuildResponse,
+  ConnectorDiscordPeopleResponse,
+  ConnectorDiscordState
+} from '../../../shared/connector-bot-discord-contract'
 import {
   CONNECT_ACCOUNT_CHANGED,
   type ConnectorConnectSource
@@ -152,6 +160,23 @@ export function botGitHubCalls(hostId: ExecutionHostId) {
     unlink: (args: { userId?: string } = {}) => call<undefined>(hostId, 'bots.github.unlink', args),
     setDefaultBot: (args: { botId: string | null; userId?: string }) =>
       call<undefined>(hostId, 'bots.github.setDefaultBot', args)
+  }
+}
+
+export function botDiscordCalls(hostId: ExecutionHostId) {
+  return {
+    state: () => call<ConnectorDiscordState>(hostId, 'bots.discord.state'),
+    install: () => call<ConnectorDiscordInstallResponse>(hostId, 'bots.discord.install'),
+    guilds: () => call<ConnectorDiscordGuildsResponse>(hostId, 'bots.discord.guilds'),
+    join: (args: { guildId: string }) =>
+      call<ConnectorDiscordJoinGuildResponse>(hostId, 'bots.discord.join', args),
+    people: (args: { guildId: string; query: string }) =>
+      call<ConnectorDiscordPeopleResponse>(hostId, 'bots.discord.people', args),
+    setDefaultBot: (args: { botId: string | null; guildId?: string; userId?: string }) =>
+      call<undefined>(hostId, 'bots.discord.setDefaultBot', args),
+    disconnect: (args: { guildId: string }) =>
+      call<ConnectorDiscordDisconnectResponse>(hostId, 'bots.discord.disconnect', args),
+    unlink: (args: { userId: string }) => call<undefined>(hostId, 'bots.discord.unlink', args)
   }
 }
 
