@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { TabGroupLayoutNode } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { collectTabGroupLayoutGroupIds } from '../../../../../shared/workspace-layout/tab-groups/tab-group-moves'
-import { stepGroup, stepTabAcrossGroups, type GroupTabs } from './tab-cycle-across-groups'
+import {
+  paneChordDirection,
+  stepGroup,
+  stepTabAcrossGroups,
+  type GroupTabs
+} from './tab-cycle-across-groups'
 
 const chat = (id: string) => ({ type: 'agent-session' as const, id, tabId: id })
 const terminal = (id: string) => ({ type: 'terminal' as const, id, tabId: id })
@@ -56,5 +61,17 @@ describe('stepGroup', () => {
     expect(stepGroup(order, 'bottom-right', 1)).toBe('left')
     expect(stepGroup(order, 'left', -1)).toBe('bottom-right')
     expect(stepGroup(['only'], 'only', 1)).toBeNull()
+  })
+})
+
+describe('paneChordDirection', () => {
+  const chord = { inTerminal: false, inCodeEditor: false, settingOn: true, previous: false }
+  it('leaves the key alone when there is no other pane to move to', () => {
+    expect(paneChordDirection({ ...chord, paneCount: 1, next: true })).toBeNull()
+    expect(paneChordDirection({ ...chord, paneCount: 2, next: true })).toBe(1)
+    expect(paneChordDirection({ ...chord, paneCount: 2, next: false, previous: true })).toBe(-1)
+    expect(
+      paneChordDirection({ ...chord, paneCount: 2, next: true, inCodeEditor: true })
+    ).toBeNull()
   })
 })

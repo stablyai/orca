@@ -133,23 +133,37 @@ export function focusAdjacentTabGroup(
   return true
 }
 
-/** The direction of a terminal pane chord pressed outside a terminal while the setting is on; a code
- *  editor keeps the chord (indent). */
+/** Whether a pane chord moves between panes: outside a terminal (which steps through its own split
+ *  first) and a code editor (indent), with the setting on, and only when there is another pane to go
+ *  to, so otherwise the key does what it did before. */
+export function paneChordDirection(input: {
+  inTerminal: boolean
+  inCodeEditor: boolean
+  settingOn: boolean
+  paneCount: number
+  next: boolean
+  previous: boolean
+}): 1 | -1 | null {
+  if (input.inTerminal || input.inCodeEditor || !input.settingOn || input.paneCount < 2) {
+    return null
+  }
+  return input.next ? 1 : input.previous ? -1 : null
+}
+
+/** {@link paneChordDirection} for a key press in the active workspace. */
 export function acrossSplitsPaneDirection(
   event: KeyboardEvent,
   context: KeybindingContext,
   matchesAsTerminal: (actionId: KeybindingActionId) => boolean
 ): 1 | -1 | null {
-  if (
-    context === 'terminal' ||
-    !tabSwitchingCrossesSplits() ||
-    (event.target instanceof Element && event.target.closest('.monaco-editor'))
-  ) {
-    return null
-  }
-  return matchesAsTerminal('terminal.focusNextPane')
-    ? 1
-    : matchesAsTerminal('terminal.focusPreviousPane')
-      ? -1
-      : null
+  const state = useAppStore.getState()
+  const worktreeId = state.activeWorktreeId
+  return paneChordDirection({
+    inTerminal: context === 'terminal',
+    inCodeEditor: event.target instanceof Element && !!event.target.closest('.monaco-editor'),
+    settingOn: tabSwitchingCrossesSplits(state),
+    paneCount: worktreeId ? orderedGroupIds(state, worktreeId).length : 0,
+    next: matchesAsTerminal('terminal.focusNextPane'),
+    previous: matchesAsTerminal('terminal.focusPreviousPane')
+  })
 }
