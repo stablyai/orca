@@ -1,0 +1,169 @@
+import type { AgentSessionStatusSummary } from '../../../shared/agent-session/agent-session-wire'
+import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { Automation } from '../../../shared/automations/automation-definition'
+import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import type { Bot } from '../../../shared/bot-types'
+import {
+  AUTOMATION_RUN_QUIET_MS,
+  describeAutomationPrompt,
+  hasAutomationRunBackgroundWork,
+  notifyAutomationRunPrompt,
+  notifyAutomationRunQuiet,
+  resolveAutomationRunNoticeRecipient,
+  type AutomationRunOwnerNoticeDeps
+} from './automation-run-owner-notice'
+
+export type ChatRunNoticeHost = {
+  currentWork(sessionId: string): Promise<{
+    working(): boolean
+    actionablePrompts?(): readonly AgentJournalRenderItem[]
+    activeTurnId?(): string | null
+  } | null>
+  readStatusSummary?(
+    sessionId: string
+  ): Pick<AgentSessionStatusSummary, 'backgroundTasks' | 'children'> | undefined
+}
+
+export type ChatRunNoticeWatcher = {
+  onPublication: (
+    kind: string,
+    publication:
+      | { items: readonly { body: { kind: string } }[]; removedItemIds?: readonly string[] }
+      | undefined
+  ) => void
+  dispose: () => void
+}
+
+/** Watches one chat automation run for pending prompts and 10-minute quiet stretches. */
+export function createAutomationChatRunNoticeWatcher(input: {
+  run: Pick<AutomationRun, 'id' | 'automationId' | 'title' | 'chatSessionId' | 'startedBy'>
+  sessionId: string
+  automation: Pick<Automation, 'name' | 'bot'> | undefined
+  bots: readonly Pick<Bot, 'id' | 'chatSessionId'>[]
+  host: ChatRunNoticeHost
+  deps: AutomationRunOwnerNoticeDeps
+  getTurnItemId: () => string | null
+  quietMs?: number
+}): ChatRunNoticeWatcher | null {
+  const recipient = resolveAutomationRunNoticeRecipient(input.run, input.automation, input.bots)
+  if (!recipient) {
+    return null
+  }
+  const automationName = input.automation?.name ?? input.run.title
+  const quietMs = input.quietMs ?? AUTOMATION_RUN_QUIET_MS
+  let disposed = false
+  let quietTimer: ReturnType<typeof setTimeout> | undefined
+  let quietArmedAt = 0
+  let hasPendingPrompt = false
+  let checking = false
+  let dirty = false
+  let quietPending = false
+
+  const clearQuiet = (): void => {
+    if (quietTimer !== undefined) {
+      clearTimeout(quietTimer)
+      quietTimer = undefined
+    }
+  }
+  const rearmQuiet = (): void => {
+    clearQuiet()
+    if (disposed || hasPendingPrompt) {
+      return
+    }
+    quietArmedAt = Date.now()
+    quietTimer = setTimeout(() => {
+      quietTimer = undefined
+      schedule(true)
+    }, quietMs)
+    quietTimer.unref?.()
+  }
+  const check = async (): Promise<void> => {
+    if (disposed || checking) {
+      return
+    }
+    checking = true
+    try {
+      do {
+        dirty = false
+        const quietElapsed = quietPending
+        quietPending = false
+        const work = await input.host.currentWork(input.sessionId)
+        if (disposed || !work) {
+          return
+        }
+        const prompts = work.actionablePrompts?.() ?? []
+        if (prompts.length > 0) {
+          hasPendingPrompt = true
+          clearQuiet()
+          for (const prompt of prompts) {
+            const described = describeAutomationPrompt(prompt)
+            if (described) {
+              notifyAutomationRunPrompt(input.deps, recipient, input.run, automationName, described)
+            }
+          }
+          continue
+        }
+        hasPendingPrompt = false
+        const summary = input.host.readStatusSummary?.(input.sessionId)
+        if (!work.working() || hasAutomationRunBackgroundWork(summary)) {
+          clearQuiet()
+          continue
+        }
+        if (quietElapsed) {
+          const activeTurnId = input.getTurnItemId() ?? work.activeTurnId?.() ?? null
+          if (activeTurnId) {
+            notifyAutomationRunQuiet(
+              input.deps,
+              recipient,
+              input.run,
+              automationName,
+              activeTurnId,
+              Math.max(quietMs, Date.now() - quietArmedAt)
+            )
+          }
+        } else {
+          rearmQuiet()
+        }
+      } while ((dirty || quietPending) && !disposed)
+    } catch {
+      // Notice checks are best-effort and must never fail run observation.
+    } finally {
+      checking = false
+      if ((dirty || quietPending) && !disposed) {
+        queueMicrotask(() => void check())
+      }
+    }
+  }
+  const schedule = (quietElapsed = false): void => {
+    if (disposed) {
+      return
+    }
+    dirty = true
+    if (quietElapsed) {
+      quietPending = true
+    }
+    queueMicrotask(() => void check())
+  }
+  return {
+    onPublication: (kind, publication) => {
+      const touchesPrompt =
+        kind !== 'commit' ||
+        Boolean(
+          publication?.items.some(
+            (item) => item.body.kind === 'approval' || item.body.kind === 'question'
+          ) ||
+          publication?.removedItemIds?.length ||
+          hasPendingPrompt
+        )
+      if (touchesPrompt) {
+        schedule()
+      } else {
+        rearmQuiet()
+      }
+    },
+    dispose: () => {
+      disposed = true
+      clearQuiet()
+    }
+  }
+}

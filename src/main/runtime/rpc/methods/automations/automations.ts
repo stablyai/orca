@@ -9,6 +9,7 @@ import {
   AutomationId,
   AutomationList,
   AutomationRunCancel,
+  AutomationRunNow,
   AutomationRuns,
   AutomationUpdate
 } from '../../../../../shared/rpc-contract/automations/automation-params'
@@ -170,13 +171,17 @@ export const AUTOMATION_METHODS = [
     name: 'automation.runNow',
     permission: 'workspace',
     share: 'not-shared',
-    params: AutomationId,
-    handler: async (params, context) => ({
-      run: await context.runtime.runAutomationNow(
-        params.id,
-        mutationOwner(params.id, params.expectedOwner, context)
-      )
-    })
+    params: AutomationRunNow,
+    handler: async (params, context) => {
+      const caller = chatOfCaller(params.callerSessionId, context)
+      return {
+        run: await context.runtime.runAutomationNow(
+          params.id,
+          mutationOwner(params.id, params.expectedOwner, context),
+          caller ? { sessionId: caller } : undefined
+        )
+      }
+    }
   }),
   defineMethod({
     name: 'automation.cancelRun',
