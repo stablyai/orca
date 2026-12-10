@@ -68,6 +68,8 @@ function UserMessageMeta({
     <div
       // Hover-only, so find skips it.
       data-native-chat-find-skip
+      // A "New" line under it leaves it room (`NativeChatTranscriptRow`).
+      data-native-chat-hover-strip={endsRow ? 'prompt' : undefined}
       className={cn(
         'flex select-none items-center gap-1',
         USER_META_REVEAL,
