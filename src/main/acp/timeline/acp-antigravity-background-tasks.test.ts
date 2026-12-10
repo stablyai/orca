@@ -423,4 +423,39 @@ describe('Antigravity in-turn background command handoff', () => {
 
     expect(published.slice(0, 3)).toEqual(['live', 'removed', 'turn-end'])
   })
+
+  it('preserves a running schedule when an unprompted turn is preempted by a new prompt', () => {
+    const h = createHarness()
+    h.update(
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'call_wakeup_sched',
+        name: 'schedule',
+        title: 'Run schedule',
+        kind: 'other',
+        status: 'in_progress',
+        rawInput: { CronExpression: '*/5 * * * *', IsDaemon: true, Prompt: 'Check CI' }
+      },
+      100
+    )
+    expect(h.translator.agentTurnCalls()?.running).toBe(true)
+
+    h.apply(h.translator.openPrompt('msg-preempt', 200).events, 200)
+    h.update(
+      { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Next turn.' } },
+      210
+    )
+    expect(h.translator.backgroundTasks.runningIds).toEqual(['call_wakeup_sched'])
+    expect(h.translator.isSyntheticBackgroundTask('call_wakeup_sched')).toBe(true)
+    expect(h.translator.backgroundTasks.hidesFromChildWork('call_wakeup_sched')).toBe(true)
+
+    const settled = h.update(
+      { sessionUpdate: 'tool_call_update', toolCallId: 'call_wakeup_sched', status: 'completed' },
+      500
+    )
+    expect(h.blocks(settled)).toEqual([
+      expect.objectContaining({ taskId: 'call_wakeup_sched', state: 'done', settledAt: 500 })
+    ])
+    expect(h.translator.backgroundTasks.runningIds).toEqual([])
+  })
 })
