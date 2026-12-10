@@ -6773,6 +6773,8 @@
         "doneNote": "已完成：",
         "links": "連結",
         "activity": "活動",
+        "showAllActivity": "顯示所有活動",
+        "showCommentsOnly": "僅顯示留言",
         "showEarlier": "顯示較早的",
         "showLess": "收合",
         "showMore": "顯示更多",

@@ -7598,6 +7598,8 @@
         "doneNote": "Tamamlandı:",
         "links": "Bağlantılar",
         "activity": "Etkinlik",
+        "showAllActivity": "Tüm etkinlikleri göster",
+        "showCommentsOnly": "Yalnızca yorumları göster",
         "showEarlier": "Öncekileri göster",
         "showLess": "Daha az göster",
         "showMore": "Daha fazla göster"

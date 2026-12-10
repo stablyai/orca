@@ -7033,6 +7033,8 @@
         "doneNote": "Done:",
         "links": "Links",
         "activity": "Activity",
+        "showAllActivity": "Show all activity",
+        "showCommentsOnly": "Show comments only",
         "showEarlier": "Show earlier",
         "showLess": "Show less",
         "showMore": "Show more",
