@@ -33309,7 +33309,43 @@
         "done": "Done",
         "signedOutError": "Sign in to Orca Cloud to connect Telegram."
       },
-      "serviceName": "Telegram"
+      "serviceName": "Telegram",
+      "card": {
+        "thisComputer": "this computer",
+        "checkPrivacyFailed": "Could not check Telegram privacy mode.",
+        "retryFailed": "Could not restart Telegram polling.",
+        "diagnosticsFailed": "Could not export diagnostics.",
+        "diagnosticsCopied": "Diagnostics copied to clipboard",
+        "removeTitle": "Remove {{handle}}?",
+        "removeNote": "Removing stops new work from Telegram and clears its token from {{host}}. It does not delete {{handle}} in Telegram.",
+        "removeConfirm": "Remove",
+        "removeFailed": "Could not remove Telegram bot.",
+        "howToAsk": "Direct message <code>{{handle}}</code>, or mention it in a group or forum topic. Reply to its messages to continue.",
+        "check": "Check",
+        "privacyStrip": "Group privacy is on. For groups, turn it off in <code>@BotFather</code> (<code>/setprivacy</code>) or make {{name}} a group admin.",
+        "retry": "Retry",
+        "conflictDetail": "Another app or computer is polling {{handle}}. Stop the other connection, then retry.",
+        "reconnect": "Reconnect",
+        "tokenRejectedDetail": "Telegram rejected the token for {{handle}}. Reconnect to continue.",
+        "exportDiagnostics": "Export diagnostics",
+        "removeAction": "Remove {{handle}}…",
+        "listensLocal": "Listens while {{host}} is awake.",
+        "listensServer": "Listens while {{host}} is running.",
+        "installedBy": "installed by {{owner}}",
+        "disconnected": "Disconnected",
+        "conflict": "Polling conflict",
+        "tokenRejected": "Token rejected",
+        "privacyOn": "Group privacy is on"
+      },
+      "whoCanAsk": {
+        "loadFailed": "Could not load people from Telegram. Try again.",
+        "search": "Search people in Telegram",
+        "heading": "People in Telegram",
+        "noMatch": "No person matching “{{query}}”",
+        "noMatchDetail": "People {{name}} has seen in Telegram appear here. Ask them to send a message in a shared group or DM first.",
+        "outsiders": "Anyone else gets a polite reply to ask you.",
+        "notYet": "Reconnect Telegram to add people."
+      }
     }
   },
   "plugins": {
