@@ -9,35 +9,17 @@ import {
 import {
   dbusArray,
   dbusBuffer,
-  dbusNumber,
   dbusString,
   dbusStringArray
 } from '../../../linux-secret-service/dbus-wire-types'
-import type { LinuxCookieKeyFailure } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import { readKWallet } from './linux-browser-kwallet'
+import {
+  addPortalSecret,
+  type LinuxBrowserSecretQuery,
+  type LinuxBrowserSecrets,
+  type Lookup
+} from './linux-browser-secret-lookup'
 
-export type LinuxBrowserSecretQuery = {
-  keychainService: string
-  keychainAccount: string
-  applications: readonly string[]
-  kwalletEntry?: { service: string; folder: string }
-  // XDG desktop portal app ids whose secret may key the browser's v12 values.
-  portalAppIds: readonly string[]
-}
-
-export type LinuxBrowserSecrets = {
-  password: Buffer | null
-  portalSecrets: Buffer[]
-  // Why the password, or every portal secret, could not be read.
-  failure?: LinuxCookieKeyFailure
-  portalFailure?: LinuxCookieKeyFailure
-}
-
-const KWALLET_SERVICES = [
-  { destination: 'org.kde.kwalletd6', path: '/modules/kwalletd6' },
-  { destination: 'org.kde.kwalletd5', path: '/modules/kwalletd5' }
-]
-const KWALLET_APP_ID = 'Orca'
-const KWALLET_PORTAL_FOLDER = 'xdg-desktop-portal'
 const CALL_TIMEOUT_MS = 5_000
 // Unlock prompts and wallet dialogs wait for the user; the whole lookup stays inside remote imports' 30 s budget.
 const LOOKUP_BUDGET_MS = 25_000
@@ -45,15 +27,6 @@ const LOOKUP_BUDGET_MS = 25_000
 export function isKdeDesktopSession(): boolean {
   const desktop = `${process.env.XDG_CURRENT_DESKTOP ?? ''} ${process.env.DESKTOP_SESSION ?? ''}`
   return process.env.KDE_FULL_SESSION === 'true' || /\bkde\b|\bplasma\b/i.test(desktop)
-}
-
-type Lookup = {
-  connection: DbusSessionConnection
-  query: LinuxBrowserSecretQuery
-  secrets: LinuxBrowserSecrets
-  deadline: number
-  // Set once the user dismisses an unlock prompt, so the Secret Service doesn't ask again.
-  promptDismissed: boolean
 }
 
 /** Reads the browser's Safe Storage password and portal secrets over D-Bus, with no helper tools installed. */
@@ -100,12 +73,6 @@ export async function readLinuxBrowserSecrets(
   secrets.portalFailure =
     secrets.portalSecrets.length > 0 ? undefined : (secrets.portalFailure ?? 'key-unavailable')
   return secrets
-}
-
-function addPortalSecret(secrets: LinuxBrowserSecrets, secret: Buffer): void {
-  if (secret.length > 0 && !secrets.portalSecrets.some((known) => known.equals(secret))) {
-    secrets.portalSecrets.push(secret)
-  }
 }
 
 async function readSecretService(lookup: Lookup): Promise<void> {
@@ -207,96 +174,4 @@ async function searchSecret(
     }
   }
   return null
-}
-
-async function nameHasOwner(connection: DbusSessionConnection, name: string): Promise<boolean> {
-  const [owned] = await connection.call({
-    destination: 'org.freedesktop.DBus',
-    path: '/org/freedesktop/DBus',
-    interface: 'org.freedesktop.DBus',
-    member: 'NameHasOwner',
-    signature: 's',
-    body: [name]
-  })
-  return owned === true
-}
-
-async function readKWallet(
-  { connection, query, secrets, deadline }: Lookup,
-  kdeSession: boolean
-): Promise<void> {
-  for (const service of KWALLET_SERVICES) {
-    // Outside KDE, never D-Bus-activate kwalletd.
-    if (!kdeSession && !(await nameHasOwner(connection, service.destination))) {
-      continue
-    }
-    const call = async (member: string, signature: string, body: unknown[], timeoutMs?: number) =>
-      (
-        await connection.call({
-          ...service,
-          interface: 'org.kde.KWallet',
-          member,
-          signature,
-          body,
-          timeoutMs,
-          // Outside KDE, a kwalletd that exits between calls must not be restarted.
-          noAutoStart: !kdeSession
-        })
-      )[0]
-    if (!(await call('isEnabled', '', []).catch(() => false))) {
-      continue
-    }
-    const wallet = dbusString(await call('networkWallet', '', []))
-    // keyDoesNotExist reads the wallet's unencrypted index, so it never prompts.
-    const exists = async (folder: string, key: string) =>
-      (await call('keyDoesNotExist', 'sss', [wallet, folder, key])) === false
-    const entry = query.kwalletEntry
-    const wantPassword = !secrets.password && entry && (await exists(entry.folder, entry.service))
-    const portalAppIds: string[] = []
-    if (kdeSession) {
-      for (const appId of query.portalAppIds) {
-        if (await exists(KWALLET_PORTAL_FOLDER, appId)) {
-          portalAppIds.push(appId)
-        }
-      }
-    }
-    // Open (which can show the unlock dialog) only for entries the wallet really has.
-    if (!wantPassword && portalAppIds.length === 0) {
-      continue
-    }
-    const handle = dbusNumber(
-      await call('open', 'sxs', [wallet, 0n, KWALLET_APP_ID], Math.max(1, deadline - Date.now()))
-    )
-    if (handle < 0) {
-      if (wantPassword) {
-        secrets.failure = 'keyring-locked'
-      }
-      if (portalAppIds.length > 0) {
-        secrets.portalFailure = 'keyring-locked'
-      }
-      return
-    }
-    try {
-      if (wantPassword && entry) {
-        const password = dbusString(
-          await call('readPassword', 'isss', [handle, entry.folder, entry.service, KWALLET_APP_ID])
-        )
-        if (password) {
-          secrets.password = Buffer.from(password, 'utf8')
-        }
-      }
-      for (const appId of portalAppIds) {
-        // KWallet's portal backend keeps each app's secret under this folder, keyed by app id.
-        addPortalSecret(
-          secrets,
-          dbusBuffer(
-            await call('readEntry', 'isss', [handle, KWALLET_PORTAL_FOLDER, appId, KWALLET_APP_ID])
-          )
-        )
-      }
-    } finally {
-      await call('close', 'ibs', [handle, false, KWALLET_APP_ID]).catch(() => {})
-    }
-    return
-  }
 }
