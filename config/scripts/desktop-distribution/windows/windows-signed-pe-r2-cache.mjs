@@ -72,7 +72,7 @@ export function resolveR2CacheConfig(env = process.env) {
   try {
     parsedEndpoint = new URL(endpointRaw)
   } catch {
-    return { ok: false, reason: `Invalid R2 endpoint URL "${endpointRaw}"` }
+    return { ok: false, reason: 'Invalid R2 endpoint URL' }
   }
   if (parsedEndpoint.protocol !== 'https:' && parsedEndpoint.protocol !== 'http:') {
     return {
@@ -80,13 +80,18 @@ export function resolveR2CacheConfig(env = process.env) {
       reason: `Unsupported R2 endpoint protocol "${parsedEndpoint.protocol}"`
     }
   }
+  const basePathSegments = parsedEndpoint.pathname
+    .split('/')
+    .filter(Boolean)
+    .map((segment) => decodeURIComponent(segment))
   return {
     ok: true,
     accessKeyId,
     secretAccessKey,
     bucket,
     prefix,
-    endpoint: parsedEndpoint.origin
+    endpoint: parsedEndpoint.origin,
+    basePathSegments
   }
 }
 

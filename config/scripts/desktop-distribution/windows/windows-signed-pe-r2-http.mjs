@@ -85,7 +85,12 @@ export function createSigV4Headers({
 }
 
 function buildObjectRequestTarget(config, cacheKey) {
-  const encodedPath = encodeRawPathSegments([config.bucket, ...config.prefix.split('/'), cacheKey])
+  const encodedPath = encodeRawPathSegments([
+    ...(config.basePathSegments ?? []),
+    config.bucket,
+    ...config.prefix.split('/'),
+    cacheKey
+  ])
   const url = new URL(config.endpoint)
   url.pathname = encodedPath
   return { url, canonicalUri: encodedPath }
@@ -181,8 +186,13 @@ export async function downloadSingleR2Object({
           if (activeRes && !activeRes.destroyed) {
             activeRes.destroy()
           }
-          if (activeOut && !activeOut.destroyed) {
-            activeOut.destroy()
+          const outStream = activeOut
+          if (outStream && !outStream.closed) {
+            outStream.once('close', () => rejectReq(err))
+            if (!outStream.destroyed) {
+              outStream.destroy()
+            }
+            return
           }
           rejectReq(err)
         }
@@ -316,9 +326,9 @@ export async function uploadSingleR2Object({
 
       const result = await new Promise((resolveReq, rejectReq) => {
         let settled = false
-        const stream = createReadStream(filePath)
+        let stream = null
         const closeSourceStream = () => {
-          if (!stream.destroyed) {
+          if (stream && !stream.destroyed) {
             stream.destroy()
           }
         }
@@ -386,6 +396,7 @@ export async function uploadSingleR2Object({
           }
         })
         req.on('error', finishReject)
+        stream = createReadStream(filePath)
         stream.on('error', (err) => {
           req.destroy(err)
           finishReject(err)

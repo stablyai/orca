@@ -27,8 +27,9 @@ export function resetMobileWebBundleAssetVerdictsForTests(): void {
   sharedAssetMaps.clear()
 }
 
-function loadSharedAssetMap(root: string): Promise<ReadonlyMap<string, string>> {
-  const cached = sharedAssetMaps.get(root)
+function loadSharedAssetMap(root: string, buildId?: string): Promise<ReadonlyMap<string, string>> {
+  const cacheKey = `${root}\0${buildId ?? ''}`
+  const cached = sharedAssetMaps.get(cacheKey)
   if (cached) {
     return cached
   }
@@ -52,19 +53,23 @@ function loadSharedAssetMap(root: string): Promise<ReadonlyMap<string, string>> 
       }
       return map
     })
-    .catch((): ReadonlyMap<string, string> => new Map())
-  sharedAssetMaps.set(root, promise)
+    .catch((): ReadonlyMap<string, string> => {
+      // Never pin a failed read/parse (e.g. mid-install write); allow the next request to retry.
+      sharedAssetMaps.delete(cacheKey)
+      return new Map()
+    })
+  sharedAssetMaps.set(cacheKey, promise)
   return promise
 }
 
-async function openAssetOrSharedFont(root: string, assetPath: string) {
+async function openAssetOrSharedFont(root: string, assetPath: string, buildId?: string) {
   try {
     return await open(join(root, assetPath), 'r')
   } catch (error) {
     if (!isEnoent(error)) {
       throw error
     }
-    const sharedTarget = (await loadSharedAssetMap(root)).get(assetPath)
+    const sharedTarget = (await loadSharedAssetMap(root, buildId)).get(assetPath)
     if (!sharedTarget) {
       throw error
     }
@@ -83,7 +88,7 @@ export function verifyMobileWebBundleAsset(
   if (cached) {
     return cached
   }
-  const verdict = hashAsset(root, asset)
+  const verdict = hashAsset(root, asset, buildId)
   // Keep only a match: a package install may still be writing this build's files, and a failed read proves nothing.
   void verdict.then(
     (matches) => {
@@ -97,10 +102,14 @@ export function verifyMobileWebBundleAsset(
   return verdict
 }
 
-async function hashAsset(root: string, asset: MobileWebBundleAsset): Promise<boolean> {
+async function hashAsset(
+  root: string,
+  asset: MobileWebBundleAsset,
+  buildId?: string
+): Promise<boolean> {
   let handle
   try {
-    handle = await openAssetOrSharedFont(root, asset.path)
+    handle = await openAssetOrSharedFont(root, asset.path, buildId)
   } catch (error) {
     if (isEnoent(error) && asset.brotliByteLength !== undefined) {
       return hashBrotliAsset(root, asset)
@@ -138,7 +147,8 @@ export async function readMobileWebBundleAssetWindow(
   root: string,
   asset: Pick<MobileWebBundleAsset, 'path' | 'byteLength' | 'brotliByteLength'>,
   offset: number,
-  length: number
+  length: number,
+  buildId?: string
 ): Promise<Buffer> {
   const wanted = Math.min(length, Math.max(0, asset.byteLength - offset))
   const buffer = Buffer.alloc(wanted)
@@ -148,7 +158,7 @@ export async function readMobileWebBundleAssetWindow(
   // Use only the exact manifest member; its schema rejects absolute paths, backslashes and traversal.
   let handle
   try {
-    handle = await openAssetOrSharedFont(root, asset.path)
+    handle = await openAssetOrSharedFont(root, asset.path, buildId)
   } catch (error) {
     if (isEnoent(error) && asset.brotliByteLength !== undefined) {
       const compressed = await readFile(join(root, mobileWebBundleBrotliPath(asset.path)))
