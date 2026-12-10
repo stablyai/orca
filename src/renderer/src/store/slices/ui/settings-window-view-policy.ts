@@ -19,25 +19,24 @@ export function settingsViewCorrection(
   next: SettingsViewState
 ): Partial<SettingsViewState> | null {
   const wasPage = prev.settingsWindowOpen && prev.activeView === 'settings'
+  const shown = next.settingsWindowOpen && next.settingsWindowMaximized
   if (next.activeView === 'settings') {
-    if (next.settingsWindowOpen && next.settingsWindowMaximized) {
+    if (shown) {
       return null
     }
-    if (wasPage && !next.settingsWindowOpen) {
+    if (wasPage) {
       return { activeView: next.previousViewBeforeSettings }
     }
     // A page closing back to 'settings' reopens it, as returning to the full page did.
     return { settingsWindowOpen: true, settingsWindowMaximized: true }
   }
-  if (
-    wasPage &&
-    next.settingsWindowOpen &&
-    next.settingsWindowMaximized === prev.settingsWindowMaximized
-  ) {
-    // Navigating off maximized Settings leaves it, as leaving the full page did.
-    return { settingsWindowOpen: false }
+  if (!shown) {
+    return null
   }
-  return null
+  // Navigating off maximized Settings leaves it, as leaving the full page did; reopening it maximized makes it the view.
+  return wasPage
+    ? { settingsWindowOpen: false }
+    : { activeView: 'settings', previousViewBeforeSettings: next.activeView }
 }
 
 export function withSettingsWindowViewPolicy(

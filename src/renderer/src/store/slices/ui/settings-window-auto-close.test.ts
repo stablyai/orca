@@ -67,4 +67,24 @@ describe('Settings window', () => {
     await settings.answer(true)
     expect(view()).toEqual({ open: false, activeView: 'terminal' })
   })
+
+  it('makes Settings reopened while maximized the settings view', () => {
+    useAppStore.setState({ settingsWindowMaximized: true })
+    settings = openSettingsWithUnsavedDraft()
+
+    useAppStore.getState().closeSettingsPage()
+    useAppStore.setState({ settingsWindowOpen: true })
+    expect(view()).toEqual({ open: true, activeView: 'settings' })
+    useAppStore.getState().closeSettingsPage()
+    expect(view()).toEqual({ open: false, activeView: 'terminal' })
+  })
+
+  it('does not close Settings maximized right after a navigation behind it', async () => {
+    settings = openSettingsWithUnsavedDraft()
+
+    useAppStore.getState().setActiveView('tasks')
+    useAppStore.getState().setSettingsWindowMaximized(true)
+    await settings.answer(true)
+    expect(view()).toEqual({ open: true, activeView: 'settings' })
+  })
 })

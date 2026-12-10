@@ -161,7 +161,7 @@ async function openOnBotHost(bot: BotRef, url: string, signal: AbortSignal): Pro
 }
 
 // Floating Settings would cover the workspace tab it just opened; the floating browser sits above it instead.
-function leaveSettingsForWorkspaceTab(): void {
+export function leaveSettingsForWorkspaceTab(): void {
   if (useAppStore.getState().settingsWindowOpen) {
     useAppStore.getState().leaveSettingsWindow()
   }
@@ -208,8 +208,9 @@ export async function openConnectorPageIn(
       if (bot.hostId === 'local') {
         return false
       }
-      // The host opener brings workspace tabs forward before requesting the remote page.
-      if (useAppStore.getState().activeView !== 'terminal') {
+      // The host opener can switch workspaces mid-open, which closes floating Settings and unmounts the caller.
+      const { activeView, settingsWindowOpen } = useAppStore.getState()
+      if (activeView !== 'terminal' || settingsWindowOpen) {
         onBeforeWorkspaceReveal?.()
       }
       const opened = await openOnBotHost(bot, parsed.href, signal)

@@ -18,7 +18,7 @@ import { assertRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { BotRef } from './bot-hosts'
 import type { HttpLinkDestination } from './browser/navigation/http-link-routing'
-import { openConnectorPageIn } from './connector-page-browser-open'
+import { leaveSettingsForWorkspaceTab, openConnectorPageIn } from './connector-page-browser-open'
 import type { ConnectorBrowser } from './connector-page-browser-policy'
 import {
   cancelPairedConnectorReturn,
@@ -192,6 +192,9 @@ export async function startConnectorConnect(
     opened = didOpen ? (destination === 'regular' ? 'system-browser' : 'orca-browser') : 'unrouted'
   } else {
     opened = openBotHostPage(hostId, started.value.authorizeUrl, { bot, local: 'system' })
+    if (opened === 'orca-browser') {
+      leaveSettingsForWorkspaceTab()
+    }
   }
   if (opened === 'unrouted') {
     forgetPairedConnectorReturn(source, pairedReturn)
