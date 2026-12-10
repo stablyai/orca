@@ -164,7 +164,26 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
       },
       appRail: getAppRailSearchEntry(),
       activityCenter: getActivityCenterSearchEntry(),
-      ephemeralVms: getEphemeralVmsSearchEntry()
+      ephemeralVms: getEphemeralVmsSearchEntry(),
+      bunAotRuntime: {
+        title: translate('settings.experimental.bunAotRuntime.title', 'Bun AOT runtime'),
+        description: translate(
+          'settings.experimental.bunAotRuntime.description',
+          'Downloads a native ahead-of-time compiled runtime on demand for background helpers (daemon, scanner, backend) to cut memory and startup time.'
+        ),
+        keywords: [
+          ...translateSearchKeyword(
+            'auto.components.settings.experimental.search.0d24759f14',
+            'experimental'
+          ),
+          'bun',
+          'aot',
+          'runtime',
+          'memory',
+          'performance',
+          'startup'
+        ]
+      }
     }) satisfies Record<string, SettingsSearchEntry>
 )
 
