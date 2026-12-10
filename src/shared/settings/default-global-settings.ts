@@ -178,7 +178,7 @@ export function buildDefaultSettings(args: {
     rightSidebarOpenByDefault: true,
     showGitIgnoredFiles: true,
     followSymlinkedDirectories: false,
-    sourceControlViewMode: 'list',
+    sourceControlViewMode: 'tree',
     sourceControlGroupOrder: DEFAULT_SOURCE_CONTROL_GROUP_ORDER,
     sourceControlCompareAgainstUpstream: false,
     prAutoRefresh: 'default',

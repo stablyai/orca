@@ -96,7 +96,7 @@ function Panel(scenario: Scenario) {
   const [filterExpanded, setFilterExpanded] = useState(scenario.filterExpanded ?? false)
   const [changeScope, setChangeScope] = useState(scenario.scope ?? ALL_CHANGES_SCOPE)
   const [menuOpen, setMenuOpen] = useState(false)
-  const [viewMode, setViewMode] = useState(scenario.viewMode ?? 'list')
+  const [viewMode, setViewMode] = useState(scenario.viewMode ?? 'tree')
   const isFolderCard = scenario.layout === 'folderCard'
   const hasGit = scenario.layout !== 'noGit'
   const files = scenario.clean ? [] : FILES
