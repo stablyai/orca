@@ -240,8 +240,9 @@ export class TerminalMultiplexLinkEstimate {
       return null
     }
     const burst = this.ackBurst.value() ?? 0
-    // Our window queues at most about 2 RTT plus a burst ahead of a paced sample.
-    if ((this.pacedSmoothedRttMs ?? 0) > PACED_RTT_DIVERGENCE_FACTOR * (3 * rtt + burst / rate)) {
+    // The minimum window can queue longer than two BDPs on a slow link.
+    const window = Math.max(PACED_WINDOW_MIN_BYTES, Math.ceil(2 * rate * rtt + burst))
+    if ((this.pacedSmoothedRttMs ?? 0) > PACED_RTT_DIVERGENCE_FACTOR * (rtt + window / rate)) {
       this.divergedAt = now
       this.pacedSmoothedRttMs = null
       this.probeRttStartedAt = null
@@ -250,7 +251,7 @@ export class TerminalMultiplexLinkEstimate {
       return null
     }
     // Twice the BDP lets a faster link show itself; the ACK burst covers client-side ack batching.
-    return Math.max(PACED_WINDOW_MIN_BYTES, Math.ceil(2 * rate * rtt + burst))
+    return window
   }
 
   /** The steady window, or 0 while probing: one chunk at a time so a drained sample can refresh the base RTT. */
