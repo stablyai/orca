@@ -221,7 +221,8 @@ export const BotSchema = lazyZodSchema(() =>
     sidebarOrder: z.number().int().nonnegative().optional(),
     /** The id of the bot on this host it reports to; absent, its owner. Read it through
      *  bot-reporting-line.ts, which shows an unknown id or a cycle as absent. Older hosts drop it. */
-    reportsTo: z.string().min(1).optional().catch(undefined),
+    // Bounded like projectId, so a damaged record cannot hold an arbitrarily long string; one reads as absent.
+    reportsTo: z.string().min(1).max(256).optional().catch(undefined),
     /** The bot's Chat, its one ongoing conversation; null until first opened. */
     chatSessionId: z.string().min(1).nullable().default(null),
     /** Look around, once changed; absent is on with the defaults. Older hosts drop it. */

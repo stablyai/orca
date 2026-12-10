@@ -163,7 +163,7 @@ export const BotUpdate = lazyZodSchema(() =>
         sidebarOrder: z.number().int().nonnegative().optional(),
         /** Another bot on the host, by id; null, its owner. A bot that itself reports to one stands
          *  for the top of its line. Refused with bot_reports_to_cycle or bot_reports_to_unknown. */
-        reportsTo: z.string().min(1).nullable().optional(),
+        reportsTo: z.string().min(1).max(256).nullable().optional(),
         /** null clears the override. */
         permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).nullable().optional(),
         /** null clears it; a new agent without one clears it too, since it belongs to the old agent. */
