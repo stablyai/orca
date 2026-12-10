@@ -55,8 +55,8 @@ export function pluginRuntimeFailure(error: unknown): unknown {
   ) {
     return error
   }
-  // A handler that rechecked approval as it committed (a queued pane rename) failed with it.
-  const refusal = approvalRefusalIn(error)
+  // A handler that rechecked the call as it committed (a queued pane rename) failed with it.
+  const refusal = callRefusalIn(error)
   if (refusal) {
     return refusal
   }
@@ -118,11 +118,14 @@ export function pluginWorkspaceSelector(workspaceId: string): string {
   return workspaceId.startsWith('identity:') ? workspaceId : `id:${workspaceId}`
 }
 
-/** The plugin's own refusal an error was caused by, if any. */
-function approvalRefusalIn(error: unknown): PluginHostCallError | null {
+/** The call's own refusal (lost approval, or cancelled) an error was caused by, if any. */
+function callRefusalIn(error: unknown): Error | null {
   let current: unknown = error
   for (let depth = 0; depth < 8 && current instanceof Error; depth += 1) {
-    if (current instanceof PluginHostCallError && !(current instanceof PluginRuntimeCallError)) {
+    if (
+      (current instanceof PluginHostCallError && !(current instanceof PluginRuntimeCallError)) ||
+      current.name === 'AbortError'
+    ) {
       return current
     }
     current = current.cause
