@@ -25,6 +25,19 @@ let repo: Repo
 let taskFolderRoot: string
 let worktreeMeta: Record<string, WorktreeMeta>
 
+const baseMeta: WorktreeMeta = {
+  displayName: 'task',
+  comment: '',
+  linkedIssue: null,
+  linkedPR: null,
+  linkedLinearIssue: null,
+  isArchived: false,
+  isUnread: false,
+  isPinned: false,
+  sortOrder: 0,
+  lastActivityAt: 0
+}
+
 function fixture(): RegisteredWorktreeRootStore {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: root authorization reads only these store members.
   return {
@@ -48,7 +61,7 @@ beforeEach(() => {
   mkdirSync(repo.path)
   mkdirSync(taskFolderRoot, { recursive: true })
   worktreeMeta = {
-    [`anchor::${repo.path}::workspace:00000000-0000-0000-0000-000000000000`]: { taskFolderRoot }
+    [`anchor::${repo.path}::workspace:00000000-0000-0000-0000-000000000000`]: { ...baseMeta, taskFolderRoot }
   }
   mocks.readGraph.mockReset()
   mocks.readGraph.mockRejectedValue(new Error('fatal: not a git repository'))
@@ -76,6 +89,7 @@ describe('Task Folder roots in registered worktree authorization', () => {
     mkdirSync(remoteRoot)
     mkdirSync(unrelated)
     worktreeMeta[`anchor::${repo.path}::workspace:11111111-1111-1111-1111-111111111111`] = {
+      ...baseMeta,
       taskFolderRoot: remoteRoot,
       hostId: 'ssh:devbox'
     }
