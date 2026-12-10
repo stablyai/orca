@@ -12,10 +12,17 @@ const INDEX_LOCK_MAX_WAIT_MS = 1_000
 /** Locks that outlived a full wait; later reads skip waiting until a different lock appears. */
 const staleIndexLocks = new BoundedMap<string, string>({ maxEntries: 64 })
 
-/** Defer status while Git rewrites the index (e.g. an agent mid-commit) so the read sees the settled result. */
+/**
+ * Defer status while Git rewrites the index (e.g. an agent mid-commit) so the read sees the settled result.
+ *
+ * A write waits even for a lock a read already saw survive its own wait: that mark only says the
+ * read may proceed without it, and a write that skipped the wait would answer `index.lock exists`
+ * to the person who pressed the button. A lock still held a full wait later is only then stale.
+ */
 export async function waitForIndexLockRelease(
   worktreePath: string,
-  options: Pick<GitRuntimeOptions, 'wslDistro' | 'signal'>
+  options: Pick<GitRuntimeOptions, 'wslDistro' | 'signal'>,
+  request: { forWrite?: boolean } = {}
 ): Promise<void> {
   try {
     // Linked worktrees keep their index, and its lock, under the gitdir their `.git` file names.
@@ -25,7 +32,7 @@ export async function waitForIndexLockRelease(
       return
     }
     const identity = await readLockIdentity(lockPath)
-    if (identity !== null && staleIndexLocks.get(lockPath) === identity) {
+    if (request.forWrite !== true && identity !== null && staleIndexLocks.get(lockPath) === identity) {
       return
     }
     const deadline = performance.now() + INDEX_LOCK_MAX_WAIT_MS

@@ -4,6 +4,7 @@ import type { PluginGitHostRelay } from '../workers/host-api/plugin-host-git-bin
 import type { PairedWorktreeResolution } from '../../runtime/mobile-desktop-relay/paired-worktree-lookup'
 import { BRANCH_SWITCH_REFUSED_CODE } from '../../../shared/git/branch-switch-target'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { SOURCE_CONTROL_GENERATION_TIMEOUT_MS } from '../../text-generation/execution/source-control-generation-limits'
 
 /** A git read of a paired server: long enough for a cold history walk, short enough to fail. */
 export const PLUGIN_GIT_HOST_RELAY_TIMEOUT_MS = 15_000
@@ -20,7 +21,14 @@ export const PLUGIN_GIT_WRITE_METHODS: ReadonlySet<string> = new Set([
   // discard of a large tree pays a write's worth of index work, not a read's.
   'git.bulkStage',
   'git.bulkUnstage',
-  'git.bulkDiscard'
+  'git.bulkDiscard',
+  // A commit pays its hooks and GPG signing, which outlast any read.
+  'git.commit'
+])
+
+/** The methods that run the owner's AI agent; a paired call waits the generation budget, not a read's. */
+export const PLUGIN_GIT_GENERATION_METHODS: ReadonlySet<string> = new Set([
+  'git.generateCommitMessage'
 ])
 
 export type PluginGitHostRelayDeps = {
@@ -74,7 +82,9 @@ export function createPluginGitHostRelay(deps: PluginGitHostRelayDeps): PluginGi
         params,
         PLUGIN_GIT_WRITE_METHODS.has(method)
           ? PLUGIN_GIT_HOST_RELAY_WRITE_TIMEOUT_MS
-          : PLUGIN_GIT_HOST_RELAY_TIMEOUT_MS,
+          : PLUGIN_GIT_GENERATION_METHODS.has(method)
+            ? SOURCE_CONTROL_GENERATION_TIMEOUT_MS
+            : PLUGIN_GIT_HOST_RELAY_TIMEOUT_MS,
         pairingRevision,
         undefined,
         signal ? { signal } : {},

@@ -1,4 +1,5 @@
 import { PLUGIN_HOST_API } from '../../../../shared/plugins/workers/plugin-host-api'
+import { PLUGIN_GIT_MESSAGE_MAX_LENGTH } from '../../../../shared/plugins/workers/plugin-host-api-git'
 import { bind } from './plugin-host-method-bind'
 import { callGitOnWorkspace } from './plugin-git-host-router'
 import { pluginGitHostDeps } from './plugin-git-host-deps'
@@ -29,7 +30,12 @@ export const PLUGIN_GIT_GENERATION_HOST_HANDLERS = {
       }
     )
     return answer.success
-      ? { success: true as const, message: answer.message }
+      ? {
+          success: true as const,
+          // The public result bounds the message at 4096; a longer generation is cut there rather
+          // than failing the whole call on the schema.
+          message: answer.message.slice(0, PLUGIN_GIT_MESSAGE_MAX_LENGTH)
+        }
       : {
           success: false as const,
           error: answer.error,
