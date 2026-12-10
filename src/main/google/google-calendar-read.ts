@@ -219,7 +219,7 @@ export function eventSummary(calendarId: string, event: CalendarEvent): Calendar
       ...(attendee.organizer ? { organizer: true } : {}),
       ...(attendee.self ? { self: true } : {})
     })),
-    recurring: event.recurringEventId !== undefined,
+    recurring: event.recurringEventId !== undefined || event.recurrence !== undefined,
     ...(event.status ? { status: event.status } : {})
   }
 }

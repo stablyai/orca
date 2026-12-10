@@ -50,7 +50,7 @@ export function createIntegrationTokenFileCache(args: {
       return null
     }
     try {
-      const token = readStoredCredentialToken(args.service, await readFile(args.filePath(id)))
+      const token = await readStoredCredentialToken(args.service, await readFile(args.filePath(id)))
       if ((await stateFor(id)) !== state) {
         return await readToken(id, force)
       }

@@ -1,37 +1,24 @@
 // A bot chat row's fold and paging controls, the same in the sidebar and the Activity panel.
-import { Fragment, useMemo } from 'react'
+import { Fragment } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../shared/bot-types'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { flashChatPaneRim } from '@/components/terminal-pane/input/focus/focused-pane-rim-flash'
 
-/** Whether a chat's tab is the one in front, its fold toggle, and a flash of its pane for a press
- *  on the row of the chat already in front, for a row whose list reads its fold. */
+/** A chat row's fold toggle, and a flash of its pane for a press on the row of the chat already in
+ *  front. Whether the chat is in front comes from its list's one front-tab read, not from the row. */
 export function useBotChatPress(
-  bot: Pick<Bot, 'hostId' | 'id' | 'folderWorkspaceId'>,
+  bot: Pick<Bot, 'hostId' | 'id'>,
   chatId: string
 ): {
-  active: boolean
   toggle: (open: boolean) => void
   highlight: () => void
 } {
-  const homeKey = useMemo(() => folderWorkspaceKey(bot.folderWorkspaceId), [bot.folderWorkspaceId])
   const setBotChatFold = useAppStore((s) => s.setBotChatFold)
-  const active = useAppStore((s) => {
-    const activeKey = s.activeWorkspaceKey ?? s.activeWorktreeId
-    if (!activeKey || physicalWorkspaceOf(activeKey) !== homeKey) {
-      return false
-    }
-    const tab = selectFrontTab(s)
-    return tab?.contentType === 'agent-session' && tab.entityId === chatId
-  })
   return {
-    active,
     toggle: (open) => setBotChatFold(bot.hostId, bot.id, chatId, open ? 'folded' : 'open'),
     highlight: () => {
       const tab = selectFrontTab(useAppStore.getState())
