@@ -4,6 +4,8 @@ import type {
 } from '../../shared/host-workloads/heavy-command-types'
 import type { HeavyCommandQueue, HeavyCommandLease } from './heavy-command-queue'
 
+export class HeavyCommandNotReadyError extends Error {}
+
 export type HeavyCommandRequestBody =
   | { kind: 'status' }
   | { kind: 'configure'; policy: HeavyCommandPolicy }
@@ -14,7 +16,7 @@ export type HeavyCommandRequestBody =
 
 export type HeavyCommandWorkerRequest = HeavyCommandRequestBody & { id: number; host: boolean }
 export type HeavyCommandWorkerResponse =
-  | { id: number; ok: false; error: string }
+  | { id: number; ok: false; error: string; notReady?: boolean }
   | ({ id: number; ok: true } & (
       | { kind: 'status' | 'configure' | 'control'; status: HeavyCommandQueueStatus }
       | { kind: 'enqueue'; lease: HeavyCommandLease }

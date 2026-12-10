@@ -83,6 +83,7 @@ describeWindows('native heavy-command alias argv', () => {
     await mkdir(wrappers, { recursive: true })
     const real = join(selected, 'cargo.exe')
     await copyFile(nativeLauncher, real)
+    await writeFile(join(selected, 'cargo.ps1'), 'exit 92')
     const dynamic = join(wrappers, 'cargo.exe')
     await copyFile(nativeLauncher, dynamic)
     await writeFile(
@@ -90,17 +91,22 @@ describeWindows('native heavy-command alias argv', () => {
       `cli=${join(directory, 'cli', 'orca.exe')}\nreal=${process.execPath}\ncommand=cargo\n`
     )
     const args = WINDOWS_ARGUMENT_CORPUS.map((entry) => entry.value)
-    const result = await runProcess({
-      program: dynamic,
-      args,
-      env: { ...process.env, PATH: [wrappers, selected, process.env.PATH].join(delimiter) },
-      timeoutMs: 30_000
-    })
-    expect(result.code).toBe(0)
-    const forwarded: unknown[] = JSON.parse(result.stdout)
-    expect(forwarded.slice(0, 3)).toEqual(['work', 'wrap', '--'])
-    expect(typeof forwarded[3]).toBe('string')
-    expect(String(forwarded[3]).toLowerCase()).toBe(real.toLowerCase())
-    expect(forwarded.slice(4)).toEqual(args)
+    for (const [path, expected] of [
+      [[wrappers, selected].join(delimiter), real],
+      [wrappers, process.execPath]
+    ]) {
+      const result = await runProcess({
+        program: dynamic,
+        args,
+        env: { ...process.env, PATH: path, PATHEXT: '.PS1;.EXE;.JS;.CMD' },
+        timeoutMs: 30_000
+      })
+      expect(result.code).toBe(0)
+      const forwarded: unknown[] = JSON.parse(result.stdout)
+      expect(forwarded.slice(0, 3)).toEqual(['work', 'wrap', '--'])
+      expect(typeof forwarded[3]).toBe('string')
+      expect(String(forwarded[3]).toLowerCase()).toBe(expected?.toLowerCase())
+      expect(forwarded.slice(4)).toEqual(args)
+    }
   })
 })

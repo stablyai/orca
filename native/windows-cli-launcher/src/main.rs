@@ -182,11 +182,11 @@ fn run_heavy_command_alias(launcher: &Path) {
     let config = fs::read_to_string(&config_path)
         .unwrap_or_else(|error| fail(&format!("Unable to read Orca command wrapper: {error}")));
     let cli = config_value(&config, "cli", &config_path);
-    let real = match optional_config_value(&config, "command") {
-        Some(name) => resolve_heavy_command(name)
-            .unwrap_or_else(|| fail(&format!("Orca: {name} is not available in the current PATH"))),
-        None => PathBuf::from(config_value(&config, "real", &config_path)),
-    };
+    let fallback = PathBuf::from(config_value(&config, "real", &config_path));
+    let real = optional_config_value(&config, "command")
+        .and_then(resolve_heavy_command)
+        .or_else(|| is_heavy_command_executable(&fallback).then_some(fallback))
+        .unwrap_or_else(|| fail("Orca: the wrapped command is no longer available"));
     let args: Vec<_> = env::args_os().skip(1).collect();
     let light_node = stem == "node"
         && !args.iter().any(|arg| {
@@ -234,7 +234,9 @@ fn resolve_heavy_command(name: &str) -> Option<PathBuf> {
         } else {
             directory
         };
-        for extension in extensions.split(';').filter(|extension| extension.starts_with('.')) {
+        for extension in extensions.split(';').filter(|extension| {
+            matches!(extension.to_ascii_lowercase().as_str(), ".com" | ".exe" | ".bat" | ".cmd")
+        }) {
             let candidate = directory.join(format!("{name}{extension}"));
             if candidate.is_file() {
                 return Some(candidate);
@@ -242,6 +244,15 @@ fn resolve_heavy_command(name: &str) -> Option<PathBuf> {
         }
     }
     None
+}
+
+fn is_heavy_command_executable(path: &Path) -> bool {
+    path.is_absolute()
+        && path.is_file()
+        && !path.to_string_lossy().to_ascii_lowercase().contains("heavy-command-shims")
+        && path.extension().and_then(|extension| extension.to_str()).is_some_and(|extension| {
+            matches!(extension.to_ascii_lowercase().as_str(), "com" | "exe" | "bat" | "cmd")
+        })
 }
 
 fn optional_config_value<'a>(config: &'a str, key: &str) -> Option<&'a str> {

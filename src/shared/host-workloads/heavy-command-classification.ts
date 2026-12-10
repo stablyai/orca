@@ -41,7 +41,7 @@ const INSPECTION_FLAGS = new Set(['--help', '-h', '--version', '-v', '-version']
 export function heavyCommandBasename(program: string): string {
   return (program.replaceAll('\\', '/').split('/').at(-1) ?? '')
     .toLowerCase()
-    .replace(/\.(?:exe|cmd|bat)$/, '')
+    .replace(/\.(?:exe|com|cmd|bat)$/, '')
 }
 
 function scriptKind(script: string): HeavyCommandKind | null {

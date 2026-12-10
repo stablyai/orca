@@ -5,6 +5,7 @@ import { heavyCommandPaths } from './heavy-command-paths'
 import { collectHeavyCommandPressure } from './heavy-command-pressure'
 import { readHeavyCommandOwner } from './heavy-command-owner'
 import { installWorkerSendLedger } from '../worker-threads/worker-send-ledger'
+import { HeavyCommandNotReadyError } from './heavy-command-worker-protocol'
 import type {
   HeavyCommandWorkerRequest,
   HeavyCommandWorkerResponse
@@ -94,6 +95,7 @@ async function handle(request: HeavyCommandWorkerRequest): Promise<HeavyCommandW
     return {
       id: request.id,
       ok: false,
+      notReady: error instanceof HeavyCommandNotReadyError,
       error: error instanceof Error ? error.message : String(error)
     }
   }

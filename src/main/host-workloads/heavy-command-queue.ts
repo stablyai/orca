@@ -12,6 +12,7 @@ import type {
 } from '../../shared/host-workloads/heavy-command-types'
 import type SyncDatabase from '../sqlite/sync-database'
 import { HeavyCommandDatabase } from './heavy-command-database'
+import { HeavyCommandNotReadyError } from './heavy-command-worker-protocol'
 import type { HeavyCommandPaths } from './heavy-command-paths'
 import { readHeavyCommandRecords as records } from './heavy-command-record'
 import { pruneExitedHeavyCommands } from './heavy-command-recovery'
@@ -30,7 +31,7 @@ export type HeavyCommandLease = { id: string; token: string }
 function policy(db: SyncDatabase): HeavyCommandPolicy {
   const value = db.prepare('SELECT payload FROM heavy_command_policy WHERE id = 1').get()?.payload
   if (typeof value !== 'string') {
-    throw new Error('The host has not initialized its command policy')
+    throw new HeavyCommandNotReadyError('The host has not initialized its command policy')
   }
   return parseHeavyCommandPolicy(JSON.parse(value))
 }

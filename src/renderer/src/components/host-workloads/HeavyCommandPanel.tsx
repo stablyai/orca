@@ -11,6 +11,7 @@ import { useSettingsHostContact } from '../settings/host-scope/use-settings-host
 import { delayUnlessAborted } from '../../../../shared/concurrency/abort-aware-delay'
 import { SettingsRow } from '../settings/form-controls/SettingsFormControls'
 import { SearchableSetting } from '../settings/section-layout/SearchableSetting'
+import { getHeavyCommandSearchKeywords } from '../settings/terminal/platform/terminal-advanced-platform-search'
 import { Button } from '../ui/button'
 import { HeavyCommandQueueView } from './HeavyCommandQueueView'
 import { HeavyCommandPolicyForm } from './HeavyCommandPolicyForm'
@@ -99,10 +100,9 @@ function HeavyCommandHostPanel({
           generation === mutationSerial.current
         ) {
           setError(true)
-          return 15_000
         }
+        return !controller.signal.aborted && isHostIdentityFenceCurrent(fence) ? 15_000 : null
       }
-      return null
     }
     void (async () => {
       for (;;) {
@@ -240,7 +240,7 @@ function HeavyCommandHostPanel({
         'heavyCommands.description',
         'Share host resources between tests, builds and installs without limiting your agents.'
       )}
-      keywords={['queue', 'build', 'test', 'memory', 'workers', 'heavy', 'concurrency']}
+      keywords={getHeavyCommandSearchKeywords(t)}
     >
       <SettingsRow
         alignTop

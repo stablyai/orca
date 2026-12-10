@@ -46,7 +46,7 @@ const COMMANDS = [
   'emulator'
 ]
 
-export function posixHeavyCommandShim(command: string, cli: string): string {
+export function posixHeavyCommandShim(command: string, cli: string, fallback: string): string {
   const direct = 'exec "$program" "$@"'
   let fast = ''
   if (command === 'node') {
@@ -65,10 +65,11 @@ while :; do
   esac
   case "$remaining" in *:*) remaining=\${remaining#*:} ;; *) break ;; esac
 done
-program=$(PATH="$search_path" command -v ${quotePosixShell(command)}) || {
+program=$(PATH="$search_path" command -v ${quotePosixShell(command)}) || program=${quotePosixShell(fallback)}
+if [ ! -f "$program" ] || [ ! -x "$program" ]; then
   printf '%s\\n' ${quotePosixShell(`Orca: ${command} is not available in the current PATH`)} >&2
   exit 127
-}
+fi
 ${fast}exec ${quotePosixShell(cli)} work wrap -- "$program" "$@"
 `
 }
@@ -94,7 +95,7 @@ async function shimDirectory(cli: string, path: string): Promise<string> {
   }
   const launcher = await lstat(cli)
   const identity = createHash('sha256')
-    .update(JSON.stringify([2, cli, launcher.size, launcher.mtimeMs, resolved]))
+    .update(JSON.stringify([3, cli, launcher.size, launcher.mtimeMs, resolved]))
     .digest('hex')
     .slice(0, 24)
   const parent = join(heavyCommandPaths().directory, 'heavy-command-shims')
@@ -128,7 +129,7 @@ async function shimDirectory(cli: string, path: string): Promise<string> {
           }
         )
       } else {
-        await writeFile(join(temporary, command), posixHeavyCommandShim(command, cli), {
+        await writeFile(join(temporary, command), posixHeavyCommandShim(command, cli, program), {
           mode: 0o700,
           flag: 'wx'
         })

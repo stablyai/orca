@@ -69,7 +69,9 @@ export async function runHeavyCommand(
   try {
     if (kind !== null) {
       queue = new HeavyCommandWorkerClient(false)
-      await queue.status()
+      await queue.waitUntilReady(cancellation.signal, () =>
+        process.stderr.write('[Orca queue] Waiting for the host to initialize its command queue.\n')
+      )
       const inherited = inheritedLease()
       if (!inherited || !(await queue.inheritedLease(inherited))) {
         lease = await queue.enqueue({
@@ -150,12 +152,22 @@ export async function runHeavyCommand(
     }
     throw error
   } finally {
-    if (lease && queue) {
-      await queue.release(lease)
+    try {
+      if (lease && queue) {
+        await queue.release(lease)
+      }
+    } catch (error) {
+      process.stderr.write(`[Orca queue] Could not release the reservation: ${String(error)}\n`)
+    } finally {
+      try {
+        await queue?.close()
+      } catch (error) {
+        process.stderr.write(`[Orca queue] Could not close the worker: ${String(error)}\n`)
+      } finally {
+        process.off('SIGINT', interrupt)
+        process.off('SIGTERM', terminate)
+      }
     }
-    await queue?.close()
-    process.off('SIGINT', interrupt)
-    process.off('SIGTERM', terminate)
   }
 }
 

@@ -261,6 +261,28 @@ function buildOrcadEntryBundle(outfile, minify) {
   })
 }
 
+export function buildOrcadChild(entryPoint, outfile) {
+  return build({
+    ...ORCAD_COMMONJS_MODULE_OPTIONS,
+    entryPoints: [join(root, entryPoint)],
+    bundle: true,
+    platform: 'node',
+    target: ORCAD_SERVER_BUILD_TARGET,
+    format: 'cjs',
+    outfile,
+    external: ORCAD_EXTERNAL_MODULES,
+    plugins: ORCAD_BUNDLE_PLUGINS,
+    metafile: true,
+    minify: true,
+    sourcemap: false,
+    define: {
+      ...ORCAD_COMMONJS_MODULE_OPTIONS.define,
+      'process.env.NODE_ENV': '"production"'
+    },
+    logLevel: 'error'
+  })
+}
+
 export function buildOrcadCli(outfile) {
   return build({
     entryPoints: [join(root, 'src/cli/index.ts')],

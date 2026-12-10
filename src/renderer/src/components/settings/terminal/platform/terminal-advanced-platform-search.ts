@@ -18,6 +18,18 @@ export function getTerminalLimitSearchKeywords(t?: Translate): string[] {
   ]
 }
 
+export function getHeavyCommandSearchKeywords(t?: Translate): string[] {
+  return [
+    ...translateSearchKeyword('heavyCommands.search.queue', 'queue', undefined, t),
+    ...translateSearchKeyword('heavyCommands.search.build', 'build', undefined, t),
+    ...translateSearchKeyword('heavyCommands.search.test', 'test', undefined, t),
+    ...translateSearchKeyword('heavyCommands.search.memory', 'memory', undefined, t),
+    ...translateSearchKeyword('heavyCommands.search.workers', 'workers', undefined, t),
+    ...translateSearchKeyword('heavyCommands.search.heavy', 'heavy', undefined, t),
+    ...translateSearchKeyword('heavyCommands.search.concurrency', 'concurrency', undefined, t)
+  ]
+}
+
 export const getTerminalAdvancedSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('heavyCommands.title', 'Heavy commands'),
@@ -25,15 +37,7 @@ export const getTerminalAdvancedSearchEntries = createLocalizedCatalog(() => [
       'heavyCommands.description',
       'Share host resources between tests, builds and installs without limiting your agents.'
     ),
-    keywords: [
-      ...translateSearchKeyword('heavyCommands.search.queue', 'queue'),
-      ...translateSearchKeyword('heavyCommands.search.build', 'build'),
-      ...translateSearchKeyword('heavyCommands.search.test', 'test'),
-      ...translateSearchKeyword('heavyCommands.search.memory', 'memory'),
-      ...translateSearchKeyword('heavyCommands.search.workers', 'workers'),
-      ...translateSearchKeyword('heavyCommands.search.heavy', 'heavy'),
-      ...translateSearchKeyword('heavyCommands.search.concurrency', 'concurrency')
-    ]
+    keywords: getHeavyCommandSearchKeywords()
   },
   {
     title: translate('settings.terminal.limit.label', 'Maximum running terminals'),

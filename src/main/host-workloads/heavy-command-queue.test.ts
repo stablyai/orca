@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from 'vitest'
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
@@ -8,6 +8,8 @@ import { defaultHeavyCommandPolicy } from '../../shared/host-workloads/heavy-com
 import { HeavyCommandQueue } from './heavy-command-queue'
 import { readHeavyCommandOwner } from './heavy-command-owner'
 import { unknownHeavyCommandPressure } from './heavy-command-pressure'
+import SyncDatabase from '../sqlite/sync-database'
+import { HeavyCommandNotReadyError } from './heavy-command-worker-protocol'
 
 const require = createRequire(import.meta.url)
 const directories: string[] = []
@@ -192,6 +194,27 @@ it('persists policy revisions and refuses stale writes or absent pressure', asyn
   expect(queue.status().waitReason).toBe('unavailable')
   await queue.control(lease.id, 'bypass')
   expect((await queue.admit(lease)).admitted).toBe(true)
+})
+
+it('lets only the host initialize and migrate a queue before clients join it', async () => {
+  const directory = join(await mkdtemp(join(tmpdir(), 'orca-heavy-ready-')), 'queue')
+  directories.push(resolve(directory, '..'))
+  const paths = { directory, database: join(directory, 'queue.sqlite'), policy: null }
+  await expect(HeavyCommandQueue.open(paths)).rejects.toBeInstanceOf(HeavyCommandNotReadyError)
+  await mkdir(directory, { mode: 0o700 })
+  const db = new SyncDatabase(paths.database)
+  db.exec('PRAGMA user_version = 1')
+  await expect(HeavyCommandQueue.open(paths)).rejects.toBeInstanceOf(HeavyCommandNotReadyError)
+  expect(db.pragma('user_version', { simple: true })).toBe(1)
+  db.exec('PRAGMA user_version = 99')
+  await expect(HeavyCommandQueue.open(paths)).rejects.not.toBeInstanceOf(HeavyCommandNotReadyError)
+  db.exec('PRAGMA user_version = 0')
+  db.close()
+  const host = await HeavyCommandQueue.open({ ...paths, policy: join(directory, 'policy.json') })
+  queues.push(host)
+  const client = await HeavyCommandQueue.open(paths)
+  queues.push(client)
+  expect(client.status().policy).toEqual(host.status().policy)
 })
 
 it('migrates a previous host database without losing queued work or policy', async () => {

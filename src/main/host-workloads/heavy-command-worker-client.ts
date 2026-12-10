@@ -1,4 +1,6 @@
 import { WorkerThreadRequestQueue } from '../worker-threads/worker-thread-request-queue'
+import { setTimeout as delay } from 'node:timers/promises'
+import { HeavyCommandNotReadyError } from './heavy-command-worker-protocol'
 import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
 import {
   currentWorkerEntryLayout,
@@ -47,12 +49,16 @@ export class HeavyCommandWorkerClient {
 
   constructor(private readonly host: boolean) {}
 
-  private async request(body: HeavyCommandRequestBody) {
+  private async request(body: HeavyCommandRequestBody, signal?: AbortSignal, timeoutMs = 10_000) {
     const response = await this.requests.dispatch(
       (id) => ({ ...body, id, host: this.host }),
-      10_000
+      timeoutMs,
+      signal
     )
     if (!response.ok) {
+      if (response.notReady) {
+        throw new HeavyCommandNotReadyError(response.error)
+      }
       throw new Error(response.error)
     }
     if (response.kind !== body.kind) {
@@ -61,12 +67,33 @@ export class HeavyCommandWorkerClient {
     return response
   }
 
-  async status() {
-    const response = await this.request({ kind: 'status' })
+  async status(signal?: AbortSignal, timeoutMs = 10_000) {
+    const response = await this.request({ kind: 'status' }, signal, timeoutMs)
     if (!('status' in response)) {
       throw new Error('Missing command queue status')
     }
     return response.status
+  }
+
+  async waitUntilReady(signal: AbortSignal, onWaiting: () => void): Promise<void> {
+    const deadline = performance.now() + 30_000
+    let announced = false
+    for (;;) {
+      signal.throwIfAborted()
+      try {
+        await this.status(signal, Math.max(1, Math.min(10_000, deadline - performance.now())))
+        return
+      } catch (error) {
+        if (!(error instanceof HeavyCommandNotReadyError) || performance.now() >= deadline) {
+          throw error
+        }
+        if (!announced) {
+          onWaiting()
+          announced = true
+        }
+        await delay(Math.min(250, Math.max(1, deadline - performance.now())), undefined, { signal })
+      }
+    }
   }
 
   async configure(policy: HeavyCommandPolicy) {

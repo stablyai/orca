@@ -55,4 +55,21 @@ it('classifies nested runner argv without treating option values as commands', (
     heavyCommandChildLimits('pnpm', ['exec', 'vitest', 'run', '--', 'file.test.ts'], {}, policy)
       .args
   ).toEqual(['exec', 'vitest', 'run', '--maxWorkers=2', '--', 'file.test.ts'])
+  expect(heavyCommandChildLimits('pnpm', ['exec', 'gradle', 'build'], {}, policy).args).toEqual([
+    'exec',
+    'gradle',
+    'build',
+    '--max-workers=2'
+  ])
+  expect(
+    heavyCommandChildLimits('pnpm', ['exec', 'gradle', 'build', '--max-workers=7'], {}, policy).args
+  ).toEqual(['exec', 'gradle', 'build', '--max-workers=7'])
+  expect(
+    heavyCommandChildLimits('npx', ['xcodebuild', '-scheme', 'App', '--', '-jobs'], {}, policy).args
+  ).toEqual(['xcodebuild', '-scheme', 'App', '-jobs', '2', '--', '-jobs'])
+  expect(heavyCommandChildLimits('npx', ['xcodebuild', '-jobs', '7'], {}, policy).args).toEqual([
+    'xcodebuild',
+    '-jobs',
+    '7'
+  ])
 })

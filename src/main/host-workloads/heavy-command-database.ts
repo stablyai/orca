@@ -4,6 +4,7 @@ import { isSafeOwnedDirectory } from '../../shared/secure-storage/owned-private-
 import { isTransientSqliteContention } from '../sqlite/sqlite-read-failure'
 import SyncDatabase, { isSqliteAvailable } from '../sqlite/sync-database'
 import { ensureHeavyCommandDirectory, type HeavyCommandPaths } from './heavy-command-paths'
+import { HeavyCommandNotReadyError } from './heavy-command-worker-protocol'
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS heavy_command_jobs (
@@ -89,16 +90,26 @@ export class HeavyCommandDatabase {
     if (host && process.platform !== 'win32') {
       await ensureHeavyCommandDirectory(dirname(paths.directory))
     }
-    if (host) {
-      await ensureHeavyCommandDirectory(paths.directory)
-    } else if (!isSafeOwnedDirectory(await lstat(paths.directory))) {
-      throw new Error('The host command queue directory is not private')
+    try {
+      if (host) {
+        await ensureHeavyCommandDirectory(paths.directory)
+      } else if (!isSafeOwnedDirectory(await lstat(paths.directory))) {
+        throw new Error('The host command queue directory is not private')
+      }
+      await ensureDatabaseFile(paths.database, host)
+    } catch (error) {
+      if (!host && error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+        throw new HeavyCommandNotReadyError('Waiting for the host to initialize its command queue')
+      }
+      throw error
     }
-    await ensureDatabaseFile(paths.database, host)
     const db = new SyncDatabase(paths.database, { timeout: 0 })
     try {
       await retryContention(() => {
         const version = db.pragma('user_version', { simple: true })
+        if (!host && (version === 0 || version === 1)) {
+          throw new HeavyCommandNotReadyError('Waiting for the host to migrate its command queue')
+        }
         if (version !== 2 && !(host && (version === 0 || version === 1))) {
           throw new Error('The shared command queue needs a newer Orca runtime')
         }

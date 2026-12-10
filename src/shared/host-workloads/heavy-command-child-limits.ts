@@ -29,6 +29,7 @@ export function heavyCommandChildLimits(
   const argv = [...args]
   const executable = heavyCommandBasename(program)
   const target = heavyCommandTarget(program, args)
+  const targetExecutable = target ? heavyCommandBasename(target.program) : executable
   const separator = args.indexOf('--', target?.argumentOffset ?? 0)
   const targetArgs =
     target?.args.slice(0, !target.args.includes('--') ? undefined : target.args.indexOf('--')) ?? []
@@ -56,15 +57,19 @@ export function heavyCommandChildLimits(
       .join(' ')
   }
   if (
-    (executable.startsWith('gradle') ||
-      (executable === 'java' &&
-        args.some((arg) => /^org\.gradle\.(?:launcher|wrapper)\./.test(arg)))) &&
-    !args.some((arg) => /^--max-workers(?:=|$)/.test(arg))
+    (targetExecutable.startsWith('gradle') ||
+      (targetExecutable === 'java' &&
+        targetArgs.some((arg) => /^org\.gradle\.(?:launcher|wrapper)\./.test(arg)))) &&
+    !targetArgs.some((arg) => /^--max-workers(?:=|$)/.test(arg))
   ) {
-    argv.push(`--max-workers=${policy.workerLimit}`)
+    argv.splice(
+      separator === -1 ? argv.length : separator,
+      0,
+      `--max-workers=${policy.workerLimit}`
+    )
   }
-  if (executable === 'xcodebuild' && !args.includes('-jobs')) {
-    argv.push('-jobs', String(policy.workerLimit))
+  if (targetExecutable === 'xcodebuild' && !targetArgs.includes('-jobs')) {
+    argv.splice(separator === -1 ? argv.length : separator, 0, '-jobs', String(policy.workerLimit))
   }
   if (
     executable === 'pnpm' &&
