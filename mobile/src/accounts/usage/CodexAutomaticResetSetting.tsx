@@ -36,7 +36,7 @@ export function CodexAutomaticResetSetting({
   const title =
     policy === 'expiry'
       ? t('accounts.screen.autoUseExpiringReset', 'Use expiring free resets automatically')
-      : t('accounts.screen.autoUseLowQuotaReset', 'Use a free reset at 3% remaining')
+      : t('accounts.screen.autoUseLowQuotaReset', 'Use a free reset at 1% remaining')
   const status = account[field]
     ? policy === 'expiry'
       ? account.expiringResetStatus
@@ -66,7 +66,7 @@ export function CodexAutomaticResetSetting({
             )
           : t(
               'accounts.screen.autoUseLowQuotaResetDescription',
-              'While this account is selected, uses a free reset when its session or weekly limit has 3% or less remaining.'
+              'While this account is selected, uses a free reset when its session or weekly limit has 1% or less remaining.'
             ))
       }
       accessory={

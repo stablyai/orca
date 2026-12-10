@@ -173,11 +173,11 @@ export function renderCodexAccountRow(
                   status: account.lowQuotaResetStatus,
                   title: t(
                     'accounts.codex.autoUseLowQuotaReset',
-                    'Use a free reset at 3% remaining'
+                    'Use a free reset at 1% remaining'
                   ),
                   description: t(
                     'accounts.codex.autoUseLowQuotaResetDescription',
-                    'While this account is selected, uses a free reset when its session or weekly limit has 3% or less remaining.'
+                    'While this account is selected, uses a free reset when its session or weekly limit has 1% or less remaining.'
                   )
                 }
               ] as const

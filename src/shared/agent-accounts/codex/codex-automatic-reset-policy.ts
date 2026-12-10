@@ -2,7 +2,7 @@ import type { ProviderRateLimits } from '../../agent-usage/rate-limits/rate-limi
 import type { CodexManagedAccountSummary } from '../managed-account-types'
 
 export const CODEX_EXPIRING_RESET_WINDOW_MS = 30 * 60_000
-export const CODEX_LOW_QUOTA_RESET_USED_PERCENT = 97
+export const CODEX_LOW_QUOTA_RESET_USED_PERCENT = 99
 export type CodexAutomaticResetKind = 'expiry' | 'low-quota'
 export type CodexAutomaticResetPolicy =
   | { kind: 'expiry'; expiresAt: number }

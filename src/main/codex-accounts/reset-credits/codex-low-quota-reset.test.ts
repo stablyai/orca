@@ -22,7 +22,7 @@ const ACCOUNT: CodexManagedAccount = {
   autoUseResetOnLowQuota: true
 }
 const target = { runtime: 'host' as const, wslDistro: null }
-function limits(usedPercent = 97): ProviderRateLimits {
+function limits(usedPercent = 99): ProviderRateLimits {
   return {
     provider: 'codex',
     status: 'ok',
@@ -76,8 +76,9 @@ it('revokes an admitted automatic spend when consent, account identity or select
   ).toBe(false)
 })
 
-it('requires separate consent, 3% remaining, a usable credit and a successful quota reading', () => {
-  expect(codexAutomaticResetPolicy(ACCOUNT, limits(96.99), NOW)).toBeNull()
+it('requires separate consent, 1% remaining, a usable credit and a successful quota reading', () => {
+  expect(codexAutomaticResetPolicy(ACCOUNT, limits(97), NOW)).toBeNull()
+  expect(codexAutomaticResetPolicy(ACCOUNT, limits(98.99), NOW)).toBeNull()
   expect(codexAutomaticResetPolicy(ACCOUNT, limits(), NOW)).toEqual({
     kind: 'low-quota',
     expiresAt: NOW + 86_400_000
@@ -188,7 +189,7 @@ it('keeps one durable attempt per quota window despite newer percentages, fetche
   current = {
     ...current,
     session: {
-      usedPercent: 97,
+      usedPercent: 99,
       windowMinutes: 300,
       resetDescription: null,
       resetsAt: NOW + 600 * 60_000
