@@ -15065,6 +15065,7 @@
             "update": "Update",
             "rollback": "Roll back",
             "recover": "Recover",
+            "updating": "Updating…",
             "cancelStop": "Cancel stop",
             "confirmStop": "Stop and remove server",
             "keep": "Keep running",
@@ -26071,6 +26072,10 @@
         "hostUnreachable": "Couldn't read Jira access from {{host}}. Nothing from this computer is shown in its place."
       },
       "statusUnavailable": "Unavailable"
+    },
+    "paneResize": {
+      "resizeSplit": "Resize split",
+      "resizeSidebar": "Resize sidebar"
     }
   },
   "dashboardPopout": {
