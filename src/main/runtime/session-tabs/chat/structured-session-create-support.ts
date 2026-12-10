@@ -24,7 +24,7 @@ import { structuredLaunchSeedOptions } from '../../../../shared/native-chat/inpu
 import { hasPersistedStructuredAgentSessionStore as hasPersistedStructuredAgentSessionStoreOnDisk } from '../../agent-session/records/agent-session-record-store-slot'
 import { ensureStructuredAgentSessionHostUnlessRefused } from '../../agent-session/installation/structured-agent-session-host-refusal'
 import { ensureStructuredAgentSessionHostAfterStartupOpen } from '../../agent-session/installation/structured-agent-session-runtime'
-import { agentCopySettingsRuntime } from '../../agent-session/installation/structured-agent-copy-launch-resolver'
+import { agentCopySettingsRuntime as copyRuntime } from '../../agent-session/installation/structured-agent-copy-launch-resolver'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import { isFloatingWorkspaceSelector } from '../../../../shared/workspace/identity/floating-workspace-worktree'
 import { folderIdOfSelector } from '../../../../shared/workspace/identity/workspace-scope'
@@ -57,8 +57,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
     options?: CreateSupportOptions
   ): ReturnType<typeof structuredAgentCreateSupportAt> {
     const accountHome = () => this.resolveStructuredAgentAccountHome(agent, 'read')
-    const runtime = agentCopySettingsRuntime(this, options?.agentCopy)
-    const at = { ...options, agent, runtime, accountHome }
+    const at = { ...options, agent, runtime: copyRuntime(this, options?.agentCopy), accountHome }
     if (typeof place === 'string') {
       const target = () => this.resolveRuntimeFileTarget(place)
       const location = await this.resolveStructuredAgentSessionLocation(place)
@@ -183,12 +182,10 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
     await this.accounts.prepareHostAgentLaunch(input.agent)
     const settings = this.requireStore().getSettings()
     // A copy's chat seeds and resolves its account from the copy's own values.
-    const seedSettings = applyAgentCopyById(settings, input.agentCopy)
-    const launchEnv = this.structuredAgentLaunchEnv(input.agent, seedSettings)
-    const options = structuredLaunchSeedOptions(
-      input.resumeFrom ? { ...seedSettings, agentLaunchChoices: undefined } : seedSettings,
-      input.agent
-    )
+    const ownSettings = applyAgentCopyById(settings, input.agentCopy)
+    const launchEnv = this.structuredAgentLaunchEnv(input.agent, ownSettings)
+    const seed = input.resumeFrom ? { ...ownSettings, agentLaunchChoices: undefined } : ownSettings
+    const options = structuredLaunchSeedOptions(seed, input.agent)
     const location = await this.resolveStructuredAgentSessionLocation(input.worktree)
     const definition = this.requireRegisteredStructuredAgent(input.agent)
     const host = getStructuredAgentSessionHost()
@@ -230,7 +227,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
               }),
             prepareCodexResume: this.prepareAiVaultSessionResumeFn ?? undefined,
             selectedAccountHome,
-            launchEnv: await resolveHostStructuredAgentLaunchEnvironment(input.agent, seedSettings),
+            launchEnv: await resolveHostStructuredAgentLaunchEnvironment(input.agent, ownSettings),
             workspaceCwd: workspaceCwd
           })
         : null

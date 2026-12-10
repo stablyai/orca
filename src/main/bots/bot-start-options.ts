@@ -38,6 +38,11 @@ export function botStartOptions(
   }
 }
 
+/** The agent a bot's chat starts, and the saved copy of it the bot runs as. */
+export function botSessionAgent(bot: Pick<Bot, 'agent' | 'agentCopy'>) {
+  return { agent: bot.agent, ...(bot.agentCopy ? { agentCopy: bot.agentCopy } : {}) }
+}
+
 export function botEffectiveLaunchOptions(
   settings: LaunchSettings,
   bot: Pick<Bot, 'agent' | 'launch'>

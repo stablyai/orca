@@ -241,14 +241,9 @@ export const AgentLaunchPicker = memo(
       const [, parsed]: [unknown, AgentPickerDraft] = JSON.parse(summaryKey)
       return agentLaunchSetupSummary(entry, parsed, pickedModel, defaultModelLabel).join(' · ')
     }, [entry, summaryKey, pickedModel, defaultModelLabel])
-    const surface =
-      entry && !setupDisabled && !selectAgentOnTab && !entry.textGeneration
-        ? cli
-          ? 'terminal'
-          : (shownSurface ?? draft?.surface ?? entry.defaultSurface)
-        : cli
-          ? 'terminal'
-          : undefined
+    const setupShown = entry && !setupDisabled && !selectAgentOnTab && !entry.textGeneration
+    const formSurface = shownSurface ?? draft?.surface ?? entry?.defaultSurface
+    const surface = cli ? 'terminal' : setupShown ? formSurface : undefined
     const selectLabel = t('agentPicker.select', 'Select agent')
     // A form field shows the surface at its right edge, so the agent name stays plain.
     const surfaceAside = inline || triggerLabel !== undefined || !agent ? undefined : surface
