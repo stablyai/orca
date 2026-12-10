@@ -15,6 +15,13 @@ function haveSameAddresses(left: readonly string[], right: readonly string[]): b
   return left.length === right.length && left.every((address, index) => address === right[index])
 }
 
+function readSavedMobilePairingInterfaceAddress(saved: unknown): string | undefined {
+  if (typeof saved !== 'object' || saved === null || !('address' in saved)) {
+    return undefined
+  }
+  return typeof saved.address === 'string' && saved.address ? saved.address : undefined
+}
+
 export type MobilePairingAddressChange = {
   address: string | undefined
   source: 'external' | 'refresh' | 'user'
@@ -36,14 +43,19 @@ export function useMobilePairingAddressPreference(args: {
   const updateSettings = useAppStore((state) => state.updateSettings)
   const savedCustomAddress = useMobilePairingCustomAddress()
   const savedCustomAddresses = useMobilePairingCustomAddresses()
-  const [selectedAddress, setSelectedAddress] = useState<string | undefined>(savedCustomAddress)
+  // Read once: the saved pick seeds the first selection, and refresh drops it if the adapter is gone.
+  const [savedInterfaceAddress] = useState(() =>
+    readSavedMobilePairingInterfaceAddress(useAppStore.getState().settings?.mobilePairingInterface)
+  )
+  const initialAddress = savedCustomAddress ?? savedInterfaceAddress
+  const [selectedAddress, setSelectedAddress] = useState<string | undefined>(initialAddress)
   const [selectedAddressIsCustom, setSelectedAddressIsCustom] = useState(
     savedCustomAddress !== undefined
   )
   const [customAddresses, setCustomAddresses] = useState(savedCustomAddresses)
   const selectedAddressRef = useRef(selectedAddress)
   const selectedAddressIsManualRef = useRef(savedCustomAddress !== undefined)
-  const selectedAddressWasExplicitlySelectedRef = useRef(savedCustomAddress !== undefined)
+  const selectedAddressWasExplicitlySelectedRef = useRef(initialAddress !== undefined)
   const customAddressesRef = useRef(savedCustomAddresses)
   const observedCustomAddressRef = useRef(savedCustomAddress)
   const pendingCustomAddressWritesRef = useRef<(string | undefined)[]>([])
@@ -88,6 +100,14 @@ export function useMobilePairingAddressPreference(args: {
       selectedAddressWasExplicitlySelectedRef.current = true
       setSelectedAddress(address)
       setSelectedAddressIsCustom(isManual)
+      const pickedInterface = isManual
+        ? undefined
+        : networkInterfaces.find((iface) => iface.address === address)
+      void updateSettings({
+        mobilePairingInterface: pickedInterface
+          ? { name: pickedInterface.name, address: pickedInterface.address }
+          : null
+      })
       const customAddress = isManual ? address : undefined
       const pendingWrites = pendingCustomAddressWritesRef.current
       const effectiveCustomAddress =
@@ -113,7 +133,7 @@ export function useMobilePairingAddressPreference(args: {
         onSelectionInvalidated({ address, source: 'user' })
       }
     },
-    [onSelectionInvalidated, updateSettings]
+    [networkInterfaces, onSelectionInvalidated, updateSettings]
   )
 
   const selectAddress = useCallback(
