@@ -1,14 +1,21 @@
 // Incremental set of workspaces whose terminals main does not list on main-owned layout builds.
 
 import type { AppState } from '@/store/types'
-import { ownWorkspaceKeys } from '@/lib/workspace/ownership/own-workspace-entries'
+import {
+  isOwnWorkspaceKey,
+  ownWorkspaceKeys
+} from '@/lib/workspace/ownership/own-workspace-entries'
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import { MAX_LAYOUT_CACHE_ORACLE_WORKSPACES } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import { isRendererLayoutCacheOracleEnabled } from '../workspace-layout/testing/renderer-open-files-oracle-harness'
 import { verifyMemoizedView } from '../workspace-layout/testing/renderer-memo-oracles'
 import { getMobileSessionWorktreeIds, graphState } from './graph-state'
 import { mainListsWorkspaceTerminals } from './main-owned-terminal-list'
-import { OWNER_FIELDS } from './mobile-session-dirty-workspaces'
+import {
+  OWNER_FIELDS,
+  sameCatalogOwnership,
+  snapshotCatalogOwnerState
+} from './catalog-owner-equality'
 import { getOpenFileIndexes } from './mobile-session-inputs'
 
 function sameOwnerSources(a: readonly unknown[], b: readonly unknown[]): boolean {
@@ -63,8 +70,8 @@ export function resolveNonMainMobileWorkspaces(
     graphState.mobileSessionPublicationSources === null ? null : graphState.mainListedWorkspacesMemo
   if (
     memo &&
-    sameOwnerSources(memo.ownerSources, ownerSources) &&
-    memo.openFilesSnapshot === state.openFiles
+    (sameOwnerSources(memo.ownerSources, ownerSources) ||
+      sameCatalogOwnership(memo.ownerState, state))
   ) {
     const touched = new Set<string>()
     const addressed =
@@ -73,6 +80,14 @@ export function resolveNonMainMobileWorkspaces(
       addAddressedKeys(memo.surfaceMaps[2], nextSurfaceMaps[2], touched) &&
       addAddressedKeys(memo.surfaceMaps[3], nextSurfaceMaps[3], touched)
     if (addressed) {
+      if (memo.openFilesSnapshot !== state.openFiles) {
+        for (const file of memo.openFilesSnapshot) {
+          touched.add(file.worktreeId)
+        }
+        for (const file of state.openFiles) {
+          touched.add(file.worktreeId)
+        }
+      }
       if (
         memo.activeWorktree !== state.activeWorktreeId ||
         memo.activeExecutionHost !== state.activeWorkspaceExecutionHostId
@@ -86,6 +101,7 @@ export function resolveNonMainMobileWorkspaces(
       }
       for (const key of touched) {
         if (
+          !isOwnWorkspaceKey(key) ||
           !hasAnyMobileSurface(state, browserTabsByWorktree, key) ||
           mainListsWorkspaceTerminals(state, key)
         ) {
@@ -95,6 +111,8 @@ export function resolveNonMainMobileWorkspaces(
           memo.nonMainWorkspaces.add(key)
         }
       }
+      memo.ownerSources = ownerSources
+      memo.ownerState = snapshotCatalogOwnerState(state)
       memo.activeWorktree = state.activeWorktreeId
       memo.activeExecutionHost = state.activeWorkspaceExecutionHostId
       memo.surfaceMaps = nextSurfaceMaps
@@ -125,6 +143,7 @@ export function resolveNonMainMobileWorkspaces(
   }
   graphState.mainListedWorkspacesMemo = {
     ownerSources,
+    ownerState: snapshotCatalogOwnerState(state),
     activeWorktree: state.activeWorktreeId,
     activeExecutionHost: state.activeWorkspaceExecutionHostId,
     surfaceMaps: nextSurfaceMaps,
