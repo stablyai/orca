@@ -18,9 +18,6 @@ import {
   getDisplayedUsagePercentage
 } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
-import { formatCurrencyAmount } from '../../../../../shared/agent-usage/display/currency-format'
-import { formatCreditCount } from '../../../../../shared/agent-usage/display/credit-count-format'
-import { formatPrepaidBalanceSummary } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
 import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { ProviderIcon } from './provider-usage-panel'
 import { USAGE_WARNING_PERCENT } from './usage-health-tone'
@@ -34,8 +31,8 @@ import {
 import { getTightestUsageSection, getUsageHeadlineSection } from './usage-headline-sections'
 import { formatBareUsagePercentage } from './usage-percentage-label'
 import { formatUsageChipTitle } from './usage-chip-title'
-import { translate } from '@/i18n/i18n'
-import { useTranslate, useIntlLocale, type Translate } from '@/i18n/use-translate'
+import { formatBalanceOnlyLabel, formatCompactExtraUsage } from './format-compact-extra-usage'
+import { useTranslate, useIntlLocale } from '@/i18n/use-translate'
 import { getStatusBarUsageSections } from '../composition/status-bar-usage-sections'
 import { GroupedPoolUsage } from './usage-grouped-pools'
 import { formatStatusBarSectionLabel } from './usage-pool-label'
@@ -183,27 +180,6 @@ function isExtraUsageActive(p: ProviderRateLimits): boolean {
   return [p.session, p.weekly, p.monthly, p.fableWeekly].some(
     (w) => w != null && clampUsedPercent(w.usedPercent) >= CAP_THRESHOLD_PERCENT
   )
-}
-
-function formatCompactExtraUsage(
-  balance: ProviderRateLimits['extraUsage'],
-  t: Translate = translate
-): string {
-  if (!balance) {
-    return ''
-  }
-  if (balance.unit === 'credits') {
-    return balance.unlimited
-      ? t('auto.components.status.bar.StatusBar.4025a6f62f', 'Unlimited')
-      : t('auto.components.status.bar.StatusBar.a95969101f', '{{value0}} credits', {
-          value0: formatCreditCount(balance.balance)
-        })
-  }
-  return balance.balance === null
-    ? ''
-    : t('auto.components.status.bar.StatusBar.4fba7dc1e7', '{{value0}} bal', {
-        value0: formatCurrencyAmount(balance.balance, balance.currencyCode)
-      })
 }
 
 function CustomUsageText({
@@ -364,9 +340,11 @@ export function ProviderSegment({
       ? createPoolGroupLabelIndex(p.buckets)
       : undefined
 
+  const balanceLabel = sections.length === 0 ? formatBalanceOnlyLabel(p, t) : ''
+
   // Why the form, not barMode: a narrow Detailed chip is a bare percent too, so it needs the name.
   const compactTitle =
-    mode === 'compact' && (tightest || p.prepaidBalance) && !measuring
+    mode === 'compact' && (tightest || balanceLabel) && !measuring
       ? [formatUsageChipTitle(p, sections[0], display, t), hostLabel].filter(Boolean).join('\n')
       : undefined
 
@@ -385,9 +363,9 @@ export function ProviderSegment({
           display={display}
           now={now}
         />
-      ) : sections.length === 0 && p.prepaidBalance ? (
+      ) : balanceLabel ? (
         <span className={compactBar ? 'tabular-nums text-foreground' : 'tabular-nums'}>
-          {formatPrepaidBalanceSummary(p.prepaidBalance)}
+          {balanceLabel}
         </span>
       ) : (
         sections.map((section, index) => (

@@ -25,6 +25,7 @@ import {
 import {
   isWslMoveCwdFenced,
   isWslMoveWorkspaceBlocked,
+  isWslMoveWorkspaceHostOwned,
   wslMoveHostDistro,
   wslMoveProjectRefForWorkspace,
   WslMoveProjectFencedError
@@ -53,6 +54,13 @@ export function assertWorkspaceAcceptsNewPty(
 ): Promise<void> | void {
   // A teammate's own workspace runs in its Home's folder.
   worktreeId = worktreeId && physicalWorkspaceOf(worktreeId)
+  // A moved project's terminals run on its host now. A session that outlived its move here (one
+  // restored after the move's gate looked) must not come back through the bridge on the old copy.
+  if (!connectionId && worktreeId && isWslMoveWorkspaceHostOwned(worktreeId)) {
+    return Promise.reject(
+      new WslMoveProjectFencedError(wslMoveHostDistro(wslMoveProjectRefForWorkspace(worktreeId)))
+    )
+  }
   const fencedByCwd = !!cwd && isWslMoveCwdFenced(cwd)
   if (fencedByCwd || isWslMoveWorkspaceBlocked(store, worktreeId)) {
     return assertReattachesLiveSession(sessionId, worktreeId).then(() =>

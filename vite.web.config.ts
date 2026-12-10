@@ -6,7 +6,7 @@ import tailwindcss from '@tailwindcss/vite'
 import { createKatexWoff2OnlyPlugin } from './config/build-plugins/katex-woff2-only'
 import { createMinifyLocaleJsonPlugin } from './config/build-plugins/minify-locale-json'
 import { createPdfjsViewerAssetsPlugin } from './config/build-plugins/pdfjs-viewer-assets'
-import { createShikiWasmAssetPlugin } from './config/build-plugins/shiki-wasm-asset'
+import { createInlinedWasmAssetsPlugin } from './config/build-plugins/inlined-wasm-assets'
 import { createViteCacheRetentionPlugin } from './config/build-plugins/vite-cache-retention'
 import {
   ignoreIneffectiveDynamicImport,
@@ -33,7 +33,7 @@ export default defineConfig({
     createKatexWoff2OnlyPlugin(),
     createMinifyLocaleJsonPlugin(),
     createPdfjsViewerAssetsPlugin(),
-    createShikiWasmAssetPlugin(),
+    createInlinedWasmAssetsPlugin(),
     createViteCacheRetentionPlugin()
   ],
   define: {
@@ -56,7 +56,7 @@ export default defineConfig({
     emptyOutDir: true,
     reportCompressedSize: false,
     chunkSizeWarningLimit: RENDERER_CHUNK_SIZE_WARNING_LIMIT_KB,
-    target: 'es2020',
+    target: 'es2022',
     rollupOptions: {
       input: resolve('src/renderer/web-index.html'),
       onwarn: ignoreIneffectiveDynamicImport,
@@ -65,7 +65,7 @@ export default defineConfig({
   },
   worker: {
     format: 'es',
-    plugins: () => [createShikiWasmAssetPlugin()],
+    plugins: () => [createInlinedWasmAssetsPlugin()],
     rollupOptions: {
       output: { charset: 'ascii' }
     }

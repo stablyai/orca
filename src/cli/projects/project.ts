@@ -34,6 +34,7 @@ import {
 import {
   getOptionalRepoKind,
   getOptionalStringFlag,
+  getOptionalStringFlagAllowingEmpty,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { findProjectSetups, resolveProjectIdSelector } from './project-selector'
@@ -209,8 +210,8 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
                 await getSetupUpdatePathHostId(client, setupId, hostId),
                 'Project setup update'
               ),
-        worktreeBasePath: getOptionalStringFlag(flags, 'worktree-base-path'),
-        gitUsername: getOptionalStringFlag(flags, 'git-username'),
+        worktreeBasePath: getOptionalStringFlagAllowingEmpty(flags, 'worktree-base-path'),
+        gitUsername: getOptionalStringFlagAllowingEmpty(flags, 'git-username'),
         kind: getOptionalRepoKind(flags),
         setupState: getOptionalSetupState(flags),
         setupMethod: getOptionalSetupMethod(flags)

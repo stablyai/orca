@@ -60,7 +60,7 @@ export type CalendarEventSummary = {
   location?: string
   meetUrl?: string
   attendees: CalendarAttendee[]
-  /** This occurrence belongs to a repeating event. */
+  /** The event is a repeating series or one of its occurrences. */
   recurring: boolean
   status?: string
 }
