@@ -76,6 +76,24 @@ const getMenuBarIconEntryCatalog = createLocalizedCatalog((): SettingsSearchEntr
         { englishOnly: true }
       )
     ]
+  },
+  {
+    title: translate(
+      'settings.appearance.menuBarAgentPanel.title',
+      'Show agents from menu bar icon'
+    ),
+    description: translate(
+      'settings.appearance.menuBarAgentPanel.description',
+      'Click the menu bar icon to see running agents by project and worktree. Right-click for the menu.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('settings.appearance.menuBarIcon.keyword.menuBar', 'menu bar', {
+        englishOnly: true
+      }),
+      ...translateSearchKeyword('settings.appearance.menuBarAgentPanel.keyword.agents', 'agents'),
+      ...translateSearchKeyword('settings.appearance.menuBarAgentPanel.keyword.panel', 'panel'),
+      ...translateSearchKeyword('settings.appearance.menuBarAgentPanel.keyword.running', 'running')
+    ]
   }
 ])
 

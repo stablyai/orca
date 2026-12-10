@@ -5,6 +5,30 @@ import { AppearanceInterfaceSection } from './AppearanceInterfaceSection'
 
 const settings = getDefaultSettings('/home/fixture')
 
+const englishSettings = { ...settings, uiLanguage: 'en' as const }
+
+export const macMenuBar = defineFixture({
+  width: 800,
+  // English copy, whatever locale the fixture browser reports.
+  store: { settings: englishSettings },
+  render: () => (
+    <SettingsGroup>
+      <AppearanceInterfaceSection
+        settings={englishSettings}
+        updateSettings={() => {}}
+        applyTheme={() => {}}
+        fontSuggestions={[]}
+        isDesktopMac
+        isDesktopWindows={false}
+      />
+    </SettingsGroup>
+  ),
+  // The menu-bar rows live in the advanced disclosure.
+  interact: (frame) => {
+    frame.querySelector<HTMLButtonElement>('[data-settings-group-disclosure] > button')?.click()
+  }
+})
+
 export const languageMenu = defineFixture({
   width: 800,
   render: () => (

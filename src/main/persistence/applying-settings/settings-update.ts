@@ -88,6 +88,9 @@ export function updateSettings(
   if ('showMenuBarIcon' in updates) {
     sanitizedUpdates.showMenuBarIcon = updates.showMenuBarIcon === true
   }
+  if ('showMenuBarAgentPanel' in updates) {
+    sanitizedUpdates.showMenuBarAgentPanel = updates.showMenuBarAgentPanel === true
+  }
   if ('linuxTilingWindowMode' in updates) {
     sanitizedUpdates.linuxTilingWindowMode = updates.linuxTilingWindowMode === true
   }
