@@ -94,7 +94,7 @@ it('mails nothing for agent mail, or for an item not in Needs you', async () => 
   expect(working.store.owedMail(0).mails).toEqual([])
 })
 
-it('wakes the chat once per ask, however many messages the owner sends the worker', async () => {
+it('wakes the chat once per Needs you wait, however many messages the owner sends the worker', async () => {
   const { store, uid } = linkedItem(true)
   const tell = async (text: string) =>
     (await noteOwnerMessageToItemWorker(remote(store), [DISPATCH], ownerTyped(text))).noted
@@ -115,17 +115,44 @@ it('adds one line when two worker chats hand over at once', async () => {
   expect(store.events(uid, 0, 200).filter((event) => event.actor.kind === 'orca')).toHaveLength(1)
 })
 
-it("skips a line for an ask replaced after the read, so the new ask's first message still goes", async () => {
-  const { store, uid } = linkedItem(true)
-  const stale = store.get(uid)!
-  const ask = { questions: [{ prompt: 'Merge it?', options: [{ label: 'Yes' }] }] }
+const askAgain = (store: BotItemsStore, uid: string) => {
+  const ask = { questions: [{ prompt: 'Go on?', options: [{ label: 'Yes' }] }] }
   store.set(uid, { status: 'needs_you', ask }, BOT, NOW)
-  const readBeforeNewAsk = { ...remote(store), get: async () => stale }
-  const late = await noteOwnerMessageToItemWorker(readBeforeNewAsk, [DISPATCH], ownerTyped('Yes.'))
-  expect(late.noted).toEqual([])
-  const next = await noteOwnerMessageToItemWorker(remote(store), [DISPATCH], ownerTyped('Merge.'))
-  expect(next.noted.map((item) => item.uid)).toEqual([uid])
-})
+}
+
+it.each([
+  { replaced: 'by asking again while Needs you', questionless: false, replace: askAgain },
+  {
+    replaced: 'with no question on either side',
+    questionless: true,
+    replace: (store: BotItemsStore, uid: string) => {
+      store.set(uid, { status: 'working' }, BOT, NOW)
+      store.set(uid, { status: 'needs_you' }, BOT, NOW)
+    }
+  }
+])(
+  "skips a wait replaced $replaced after the read, so the new wait's first message goes",
+  async ({ questionless, replace }) => {
+    const { store, uid } = linkedItem(false)
+    if (questionless) {
+      store.set(uid, { status: 'needs_you' }, BOT, NOW)
+    } else {
+      askAgain(store, uid)
+    }
+    const stale = store.get(uid)!
+    replace(store, uid)
+    expect([stale.questionEvent, store.get(uid)!.questionEvent].includes(null)).toBe(questionless)
+    const readBeforeNewWait = { ...remote(store), get: async () => stale }
+    const late = await noteOwnerMessageToItemWorker(
+      readBeforeNewWait,
+      [DISPATCH],
+      ownerTyped('Yes.')
+    )
+    expect(late.noted).toEqual([])
+    const next = await noteOwnerMessageToItemWorker(remote(store), [DISPATCH], ownerTyped('Go.'))
+    expect(next.noted.map((item) => item.uid)).toEqual([uid])
+  }
+)
 
 it('notes the first message again once a partly answered ask is back in Needs you', async () => {
   const { store, uid } = linkedItem(false)
@@ -140,4 +167,31 @@ it('notes the first message again once a partly answered ask is back in Needs yo
   store.set(uid, { status: 'needs_you' }, BOT, NOW)
   expect(store.get(uid)).toMatchObject({ status: 'needs_you', questionEvent: null })
   expect(await tell('Go ahead.')).toHaveLength(1)
+})
+
+it('adds no line to an item its bot was deleted from after the read', async () => {
+  const { store, uid } = linkedItem(true)
+  const stale = store.get(uid)!
+  store.forgetBot(BOT.botId, NOW)
+  const readBefore = { ...remote(store), get: async () => stale }
+  expect(
+    (await noteOwnerMessageToItemWorker(readBefore, [DISPATCH], ownerTyped('Yes.'))).noted
+  ).toEqual([])
+  expect(store.events(uid, 0, 200).filter((event) => event.actor.kind === 'orca')).toEqual([])
+})
+
+it('still reports a written line when reading the item again fails', async () => {
+  const { store, uid } = linkedItem(true)
+  const first = store.get(uid)!
+  let reads = 0
+  const failingReread = {
+    ...remote(store),
+    get: async () => (reads++ === 0 ? first : Promise.reject(new Error('read failed')))
+  }
+  const { noted } = await noteOwnerMessageToItemWorker(
+    failingReread,
+    [DISPATCH],
+    ownerTyped('Yes.')
+  )
+  expect(noted.map((item) => item.uid)).toEqual([uid])
 })

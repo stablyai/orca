@@ -47,7 +47,7 @@ function ownerTypedText(message: Message): string | null {
 }
 
 /** Items these Dispatches work for that wait in Needs you (`waiting`) get the owner's words, once
- *  per ask; `noted` are the ones that did. One item's failed write doesn't hold back the others. */
+ *  per Needs you wait; `noted` are the ones that did. One item's failed write holds back no other. */
 export async function noteOwnerMessageToItemWorker(
   store: Store,
   dispatchIds: readonly string[],
@@ -63,12 +63,12 @@ export async function noteOwnerMessageToItemWorker(
   const waiting = items.filter((item): item is BotItemRecord => item?.status === 'needs_you')
   const noted: BotItemRecord[] = []
   for (const item of waiting) {
-    const oncePerAsk = item.questionEvent
     try {
-      const options = { wake: true, oncePerAsk }
+      const options = { wake: true, oncePerWait: item.lastEventId }
       if (await store.orcaComment(item.uid, text, BOT_ITEM_OWNER_TOLD_WORKER_WHY, now, options)) {
         // Read again: the write may have landed after a move to another bot, whose list re-reads.
-        noted.push((await store.get(item.uid)) ?? item)
+        // A failed read keeps the earlier record, so a committed line is still published.
+        noted.push((await store.get(item.uid).catch(() => null)) ?? item)
       }
     } catch (error) {
       console.warn('[bots] noting an owner message on an item failed', item.uid, error)
@@ -115,7 +115,7 @@ export async function ownerMessagedItemWorker(
     if (noted.length > 0) {
       items.changed(noted)
     }
-    // Also sends what an earlier attempt left owed, though this ask was already noted.
+    // Also sends what an earlier attempt left owed, though this wait was already noted.
     if (waiting.length > 0) {
       await items.sendOwedMail()
     }

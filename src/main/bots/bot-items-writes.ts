@@ -320,19 +320,19 @@ export class BotItemsWrites extends BotItemsEdits {
 
   /** Orca's own line on an item, such as why a worker started for it had to start in a terminal.
    *  It mails the item's chat only when `wake`: mostly the reader already read it in a receipt.
-   *  With `oncePerAsk` (the questionEvent read before), null unless the item still waits on that ask
-   *  and no Orca line for `why` follows it: one check and write, so racing callers add one. */
+   *  With `oncePerWait` (its lastEventId when the caller read it in Needs you), null unless it is still
+   *  in that wait with no Orca line for `why` yet: one check and write, so racing callers add one. */
   orcaComment(
     uid: string,
     text: string,
     why: string,
     now = Date.now(),
-    { wake = false, oncePerAsk }: { wake?: boolean; oncePerAsk?: number | null } = {}
+    { wake = false, oncePerWait }: { wake?: boolean; oncePerWait?: number } = {}
   ): BotItemWriteOutcome | null {
     assertBotItemText('text', text)
     const add = () => this.appendEvent(uid, 'commented', { kind: 'orca', why }, { text }, wake, now)
     return this.transaction(() =>
-      mayAddOrcaLine(this.db, this.requireItem(uid), why, oncePerAsk)
+      mayAddOrcaLine(this.db, this.requireItem(uid), why, oncePerWait)
         ? { uid, eventId: add() }
         : null
     )
