@@ -1,5 +1,6 @@
 import { currentPerforceSettings } from './p4-settings-context'
 import { perforceEnvOverrides } from './perforce-settings'
+import { P4_DETECT_CALL_TIMEOUT_MS } from './perforce-timeouts'
 import type { PerforceDetectResult, PerforceWorkspaceInfo } from './perforce-types'
 import { join } from 'node:path'
 import { escapeP4FileArg, P4NotFoundError, runP4 } from './p4-command'
@@ -44,7 +45,7 @@ function toInfo(record: P4Record): PerforceWorkspaceInfo {
 type LookupOptions = { withoutDiscoveredClient?: boolean }
 
 async function readInfo(cwd: string, lookup: LookupOptions = {}): Promise<P4Record | null> {
-  const result = await runP4(['-ztag', 'info'], { cwd, timeoutMs: 15_000, ...lookup })
+  const result = await runP4(['-ztag', 'info'], { cwd, timeoutMs: P4_DETECT_CALL_TIMEOUT_MS, ...lookup })
   if (result.code !== 0) {
     throw new Error(result.stderr.trim() || 'p4 info failed')
   }
@@ -58,7 +59,7 @@ async function listUserClients(cwd: string, record: P4Record): Promise<P4Record[
   if (cached && Date.now() - cached.at < CLIENT_LIST_CACHE_TTL_MS) {
     return cached.clients
   }
-  const result = await runP4(['-ztag', 'clients', '-u', user], { cwd, timeoutMs: 15_000 })
+  const result = await runP4(['-ztag', 'clients', '-u', user], { cwd, timeoutMs: P4_DETECT_CALL_TIMEOUT_MS })
   const clients = result.code === 0 ? parseTaggedOutput(result.stdout) : []
   clientListCache.set(key, { at: Date.now(), clients })
   return clients
@@ -68,7 +69,7 @@ async function listUserClients(cwd: string, record: P4Record): Promise<P4Record[
 async function clientViewMapsFolder(cwd: string, lookup: LookupOptions): Promise<boolean> {
   const result = await runP4(['-ztag', 'where', join(escapeP4FileArg(cwd), '...')], {
     cwd,
-    timeoutMs: 15_000,
+    timeoutMs: P4_DETECT_CALL_TIMEOUT_MS,
     ...lookup
   })
   return result.code === 0 && whereMapsFolder(result.stdout)

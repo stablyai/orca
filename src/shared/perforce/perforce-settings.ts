@@ -1,5 +1,5 @@
 // Pure module: imported by the renderer, the main process, and the relay.
-import { P4_SUBMIT_TIMEOUT_MS, P4_SYNC_TIMEOUT_MS } from './perforce-timeouts'
+import { P4_DETECT_BUDGET_MS, P4_SUBMIT_TIMEOUT_MS, P4_SYNC_TIMEOUT_MS } from './perforce-timeouts'
 
 export type PerforceGroupOrder = 'default-first' | 'numbered-first' | 'unopened-first'
 export type PerforceCompareAgainst = 'have' | 'head'
@@ -225,16 +225,16 @@ export function perforceSettingsOnHost(
 
 /**
  * How long a transport (desktop IPC, Orca server) waits for Perforce operation `operation`. p4 stops
- * each command at its own limit, so this outlasts that limit: one command, then the longer of the
- * status scan and the changelist chain (changes, describe, where) beside it, or p4's longer limit
- * for submit and sync.
+ * each command at its own limit, so this outlasts that limit: workspace detection, which runs first,
+ * then one command and the longer of the status scan and the changelist chain (changes, describe,
+ * where) beside it, or p4's longer limit for submit and sync.
  */
 export function perforceRequestTimeoutMs(settings: PerforceSettings, operation: string): number {
   const p4Limit =
     operation === 'sync' ? P4_SYNC_TIMEOUT_MS : operation === 'submit' ? P4_SUBMIT_TIMEOUT_MS : 0
   const command = settings.commandTimeoutSeconds
   const status = (command + Math.max(settings.statusScanTimeoutSeconds, 3 * command)) * 1000
-  return Math.max(p4Limit, status) + 30_000
+  return P4_DETECT_BUDGET_MS + Math.max(p4Limit, status) + 30_000
 }
 
 /** The copy-excluded folders setting as a list (one per line or comma-separated). */
