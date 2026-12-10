@@ -18,6 +18,8 @@ import { relistRelayedWslHostAfterRefusal } from '../../hosts/relayed-wsl-hosts/
 
 type RuntimeRpcCallOptions = {
   timeoutMs?: number
+  /** Reply budget once the host is reachable; timeoutMs still bounds compatibility and connect. */
+  responseTimeoutMs?: number
   suppressFeatureInteraction?: boolean
   reuseRecentCompatibilityFailure?: boolean
   skipCompatibilityCheck?: boolean
@@ -208,6 +210,9 @@ async function callRuntimeRpcResponseOnce<TResult>(
           method,
           params: nextParams,
           timeoutMs: options.timeoutMs,
+          ...(options.responseTimeoutMs !== undefined
+            ? { responseTimeoutMs: options.responseTimeoutMs }
+            : {}),
           signal: options.signal,
           expectedEnvironmentPairingRevision,
           expectedEnvironmentRuntimeId:

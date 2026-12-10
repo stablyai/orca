@@ -54,7 +54,9 @@ type Armed = {
   key: string
 }
 
-export function GeneralRemoteServerUpdates(): React.JSX.Element | null {
+export function GeneralRemoteServerUpdates({
+  forceVisible = false
+}: { forceVisible?: boolean } = {}): React.JSX.Element | null {
   const t = useTranslate()
   const entryMap = useAppStore((state) => state.remoteServerUpdates)
   const entries = [...entryMap.values()]
@@ -345,6 +347,7 @@ export function GeneralRemoteServerUpdates(): React.JSX.Element | null {
         'Check and update paired Orca servers from this client.'
       )}
       keywords={['remote server', 'update all', 'paired', 'version']}
+      forceVisible={forceVisible}
       className="@container/about-servers"
     >
       <AboutDisclosureRow

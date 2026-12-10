@@ -192,7 +192,7 @@ export function getUsageHeadlineSection(
       return { ...primary, label: shortUsageLabel(p, primary, true, t) }
     }
   }
-  if (p.provider === 'antigravity' && scope === 'all') {
+  if ((p.provider === 'antigravity' || p.provider === 'claude') && scope === 'all') {
     const primary = getTightestUsageSection(p, t, 'primary')
     if (primary) {
       return primary

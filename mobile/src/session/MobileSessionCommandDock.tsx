@@ -183,7 +183,7 @@ export function MobileSessionCommandDock({
                         keyboardUp={keyboardLift > 0}
                         buttonStyle={inputStyles.ghostButton}
                         disabledButtonStyle={inputStyles.disabled}
-                        onShowKeyboard={() => controller.liveInputRef.current?.focus()}
+                        onShowKeyboard={controller.focusLiveInput}
                         onDismissKeyboard={controller.dismissSoftwareKeyboard}
                       />
                     </View>

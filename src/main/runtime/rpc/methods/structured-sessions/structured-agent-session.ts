@@ -234,15 +234,17 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     params: HistoryParams,
     handler: async (params, ctx) => {
       const host = await requireInstalledHost(ctx, params.sessionId)
+      const readsCurrentRequests = clientReadsCurrentRequests(ctx)
+      const scope = ctx.clientKind === 'mobile' && readsCurrentRequests ? 'own-agent' : undefined
       return projectReceiptDeviceHistory(
         projectTurnItemHistory(
           queuedImages.projectQueuedImageCardHistory(
             projectBackgroundTaskHistory(
               await host.history(
                 params,
-                undefined,
+                scope,
                 queuedImages.queuedImageHistoryReader(ctx),
-                clientSupportsSnapshotCatchUp(ctx) && clientReadsCurrentRequests(ctx)
+                clientSupportsSnapshotCatchUp(ctx) && readsCurrentRequests
               ),
               ctx
             ),
