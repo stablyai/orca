@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import * as secureFile from '../../../../../shared/secure-storage/secure-file'
 import { removeTreeSync } from '../../../../../shared/file-write/windows-transient-lock-removal'
 import { DeviceRegistry } from './device-registry'
+import { mergeDeviceRegistrySave } from './device-registry-disk-merge'
 
 let dir: string
 
@@ -105,4 +106,31 @@ it('takes an access save the directory sync failed after as applied', () => {
     kind: 'projects',
     repoIds: ['x']
   })
+})
+
+it('keeps an explicit access request over a concurrent disk edit with the same old value', () => {
+  const registry = new DeviceRegistry(dir)
+  const link = registry.addDevice('Link', 'runtime', 'network', [], {
+    projectAccess: { kind: 'projects', repoIds: ['x'] }
+  })
+  const requested = { ...link, projectAccess: { kind: 'projects' as const, repoIds: ['x'] } }
+  const disk = {
+    devices: [{ ...link, projectAccess: { kind: 'all' as const } }],
+    unreadable: false,
+    doubtful: false,
+    lostRows: false,
+    corruptFilePending: false
+  }
+
+  const [kept] = mergeDeviceRegistrySave(
+    [link],
+    [requested],
+    disk,
+    new Set(),
+    new Set([link.deviceId])
+  )
+  expect(kept.projectAccess).toEqual({ kind: 'projects', repoIds: ['x'] })
+  // A bookkeeping save that edits no access still adopts the disk's.
+  const [adopted] = mergeDeviceRegistrySave([link], [link], disk)
+  expect(adopted.projectAccess).toEqual({ kind: 'all' })
 })

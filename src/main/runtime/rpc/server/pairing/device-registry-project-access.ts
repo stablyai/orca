@@ -33,7 +33,12 @@ export class DeviceRegistryProjectAccess extends DeviceRegistrySightings {
     if (plan.kind !== 'changed') {
       return plan
     }
-    this.devices = this.save(plan.devices, { durable: true })
+    // Rows the plan rewrote keep the request even if another writer changed them since.
+    const current = new Map(this.devices.map((row) => [row.deviceId, row]))
+    const accessEdits = new Set(
+      plan.devices.filter((row) => current.get(row.deviceId) !== row).map((row) => row.deviceId)
+    )
+    this.devices = this.save(plan.devices, { durable: true, accessEdits })
     if (this.getDevice(deviceId) === null) {
       return { kind: 'unknown' }
     }
