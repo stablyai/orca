@@ -237,6 +237,8 @@ export async function startBrowserScreencast(
     stopWatchingDialogs()
     debuggerLease?.release()
     debuggerLease = null
+    // Release after the debugger lease so restoring a saved desktop preset does not race with detach.
+    viewport.releaseHostViewport()
     resolveDone()
   }
 
