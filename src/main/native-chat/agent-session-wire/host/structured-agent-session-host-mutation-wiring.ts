@@ -14,6 +14,7 @@ import type {
   StructuredAgentSessionConversationLifetime
 } from './structured-agent-session-host-types'
 import { readStructuredAgentSessionOptions } from '../options/structured-agent-session-options-read'
+import { applyStructuredAgentSessionLaunchOptionsBatch } from '../options/structured-agent-session-launch-options'
 
 import type { StructuredAgentSessionOptionsReader } from '../options/structured-agent-session-resting-options'
 import { IN_PROCESS_OPTIONS_READER } from '../options/structured-agent-session-option-observation'
@@ -56,7 +57,7 @@ type Inputs = {
 
 /** What mutation operations read, plus the host-only status removal the delegates expose. */
 type HostMutationContext = StructuredAgentSessionMutationContext &
-  Pick<StructuredAgentSessionClientDelivery, 'removeStatus'>
+  Pick<StructuredAgentSessionClientDelivery, 'removeStatus' | 'publishRecordNotes'>
 
 export function createStructuredAgentSessionHostMutationContext(
   input: Inputs
@@ -84,6 +85,7 @@ export function createStructuredAgentSessionHostMutationContext(
         input.runtimeState.currentEventSink(sessionId)?.sink
       ),
     publishWorkChanged: (sessionId) => input.clientDelivery.publishGenerationEnded(sessionId),
+    publishRecordNotes: input.clientDelivery.publishRecordNotes,
     removeStatus: input.clientDelivery.removeStatus,
     sealEventSink: (sessionId) => input.runtimeState.sealEventSink(sessionId),
     captureChildWorkStops: input.clientDelivery.captureChildWorkStops,
@@ -176,6 +178,10 @@ export function structuredAgentSessionMutationDelegates(
         })
       })
     },
+    applyLaunchOptionsBatch: (
+      sessionIds: readonly string[],
+      input: Parameters<typeof applyStructuredAgentSessionLaunchOptionsBatch>[2]
+    ) => applyStructuredAgentSessionLaunchOptionsBatch(context(), sessionIds, input),
     changeThreadGoal: (
       caller: StructuredAgentSessionCaller,
       params: Parameters<typeof changeStructuredAgentSessionThreadGoal>[2]

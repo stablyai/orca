@@ -100,6 +100,20 @@ export function mobileBotRowLine(
   )
 }
 
+/** A folded bot's count of the chats it would list, which leads its line; null before they are read. */
+export function mobileBotFoldedChats(
+  chatCount: number | undefined,
+  folded: boolean,
+  t: Translate
+): string | null {
+  return folded && chatCount
+    ? t('bots.list.chatCount', '{{count}} chats', {
+        count: chatCount,
+        defaultValue_one: '{{count}} chat'
+      })
+    : null
+}
+
 /** The line's words, as the desktop's row says them. */
 export function mobileBotRowLineText(line: BotRowLine, now: number, t: Translate): string {
   return botRowLineText(line, t, (by) =>

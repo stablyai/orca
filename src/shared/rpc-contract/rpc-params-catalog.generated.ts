@@ -79,6 +79,7 @@ import { DelegatedPhoneServerOfferParamsSchema } from '../remote-runtime/pairing
 import { RegisterDeviceKeyParamsSchema } from '../remote-runtime/pairing/device-key-registration-contract'
 import { DeclareOrcaAccountParamsSchema } from '../remote-runtime/pairing/paired-desktop-account-contract'
 import {
+  DesktopOpenMobilePairingParamsSchema,
   PairedDesktopCreateMobileOfferParamsSchema,
   PairedDesktopRevokeMobileParamsSchema
 } from '../remote-runtime/pairing/paired-desktop-mobile-offer-contract'
@@ -219,6 +220,11 @@ import {
   BotSlackSetUp,
   BotSlackSetUpForAccount,
   BotSlackTeam,
+  BotTelegramDisconnect,
+  BotTelegramId,
+  BotTelegramPairingId,
+  BotTelegramPeople,
+  BotTelegramStartPairing,
   ConnectorConnectCancel,
   ConnectorConnectRedeemParams,
   ConnectorConnectStart,
@@ -1551,6 +1557,16 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.teamShares.add': BotTeamSharesAdd,
   'bots.teamShares.remove': BotTeamSharesRemove,
   'bots.teamShares.resend': BotTeamSharesRemove,
+  'bots.telegram.cancelPairing': BotTelegramPairingId,
+  'bots.telegram.checkPrivacy': BotTelegramId,
+  'bots.telegram.clearWebhookAndConnect': BotTelegramPairingId,
+  'bots.telegram.disconnect': BotTelegramDisconnect,
+  'bots.telegram.exportDiagnostics': BotTelegramId,
+  'bots.telegram.people': BotTelegramPeople,
+  'bots.telegram.pollPairing': BotTelegramPairingId,
+  'bots.telegram.retry': BotTelegramId,
+  'bots.telegram.startPairing': BotTelegramStartPairing,
+  'bots.telegram.state': null,
   'bots.templates.suggest': null,
   'bots.tidyUp.get': BotTidyUpAct,
   'bots.tidyUp.now': BotTidyUpAct,
@@ -1735,6 +1751,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'connector.slackMirror.set': ConnectorSlackMirrorSet,
   'connector.slackMirror.status': ConnectorSlackMirrorStatus,
   'connector.wakeReplyPlace': ConnectorWakeReplyPlace,
+  'desktop.openMobilePairing': DesktopOpenMobilePairingParamsSchema,
   'desktop.openWindowInBackground': null,
   'desktopBrowserBridge.attach': DesktopBrowserBridgeAttachParams,
   'desktopBrowserBridge.downloadAbort': DesktopBrowserBridgeDownloadAbortParams,

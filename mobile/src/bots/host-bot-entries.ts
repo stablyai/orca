@@ -59,6 +59,8 @@ export type HostBotSectionInputs = {
   search: string
   /** The search shows paused bots the Bot options hide. */
   showPaused?: boolean
+  /** The Paused section lists its bots; folded, it is its header alone. */
+  pausedOpen?: boolean
   /** What this computer's bots are for, by id, read while searching; a bot also matches by it. */
   purposes?: ReadonlyMap<string, string>
   /** How the list draws a row, e.g. this phone's highlight. */
@@ -269,7 +271,7 @@ export function drawHostBotEntries(
     const workerCounts = countLiveBotWorkspaces(offline ? [] : workspaceStatuses)
     const botFacts = {
       botId: bot.id,
-      ...(chatItems ? { listsChats: true as const } : {}),
+      ...(chatItems ? { chatCount: chatItems.filter((item) => item.view.botChat).length } : {}),
       avatar: mobileBotAvatarSource(bot),
       status,
       dot,
