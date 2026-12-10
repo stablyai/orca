@@ -15,8 +15,10 @@ import {
 } from './drag-pointer-match'
 import {
   commitGridViewSidebarDrop,
+  endGridViewSidebarDrag,
   trackGridViewSidebarDrag
 } from '@/lib/workspace/grid-view/grid-view-sidebar-drag'
+import { isWorkspaceKanbanSidebarDropPointInBoard } from '../../workspace-board/drag/workspace-kanban-sidebar-drop'
 
 const SIDEBAR_POINTER_DRAG_THRESHOLD_PX = 4
 
@@ -55,7 +57,12 @@ export function useWorktreePointerDragWindowEvents(args: {
       }
       event.preventDefault()
       event.stopPropagation()
-      trackGridViewSidebarDrag(event.clientX, event.clientY)
+      // The board, open over the workbench, owns the pointer there: the grid stops tracking under it.
+      if (isWorkspaceKanbanSidebarDropPointInBoard(event.clientX, event.clientY)) {
+        endGridViewSidebarDrag()
+      } else {
+        trackGridViewSidebarDrag(event.clientX, event.clientY)
+      }
       scheduleWorktreePointerDragFrame(drag)
     }
 
@@ -74,6 +81,7 @@ export function useWorktreePointerDragWindowEvents(args: {
       event.stopPropagation()
       // A release over the grid view adds the workspace there instead of reordering the sidebar.
       if (
+        !isWorkspaceKanbanSidebarDropPointInBoard(event.clientX, event.clientY) &&
         commitGridViewSidebarDrop(
           event.clientX,
           event.clientY,
