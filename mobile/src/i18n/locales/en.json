@@ -3787,6 +3787,7 @@
       "terminalExplanation": "Answer this OMP question in the terminal.",
       "answerInTerminal": "Answer in terminal",
       "asks": "{{name}} asks",
+      "collapse": "Collapse",
       "queue": "{{position}} of {{total}}",
       "queueLabel": "{{position}} of {{total}} waiting",
       "stop": "Stop"

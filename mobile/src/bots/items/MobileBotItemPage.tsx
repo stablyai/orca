@@ -155,9 +155,7 @@ export function MobileBotItemPage({
     ask: openAsk,
     online: online && !view.failed,
     replying,
-    loaded: view.item !== null,
     host: view.item ? { item: view.item, events: view.events } : null,
-    onOpenWithCard: jump.top,
     send: quick,
     commentScope: `bot-item-comment:${uid}`,
     hasDraft: !boxEmpty
