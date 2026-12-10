@@ -207,12 +207,14 @@ async function fetchMRDetails(
       ? fetchMRFiles(repoPath, projectRef, iid, connectionId, localGitOptions).catch(() => [])
       : []
   ])
-  const [mrRaw, comments, pipelineJobs, [reviewers, approvalState, files]] = await Promise.all([
-    mrRequest,
-    commentsRequest,
-    pipelineJobsRequest,
-    reviewRequest
-  ])
+  const reads = [mrRequest, commentsRequest, pipelineJobsRequest, reviewRequest] as const
+  const [mrRaw, comments, pipelineJobs, [reviewers, approvalState, files]] = await Promise.all(
+    reads
+  ).catch(async (error: unknown) => {
+    // Keep the caller's admission slot until every started glab read has exited.
+    await Promise.allSettled(reads)
+    throw error
+  })
   const item: Omit<GitLabWorkItem, 'repoId'> = (() => {
     const full = mapMRToWorkItem(mrRaw, projectRef.path, projectRef)
     const { repoId: _repoId, ...rest } = full
