@@ -1,4 +1,8 @@
-import { useLayoutEffect } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
+import { hostReadClient } from '../query/host-read-client'
+import { readHostSettingsReply } from '../query/host-settings-query'
+import { terminalHostSettingsRead } from '../terminal/preferences/terminal-host-settings'
+import type { TerminalHostSettings } from '../terminal/webview/terminal-webview-messages'
 import { useRouteShown } from '../navigation/route-shown'
 import { useMobileSessionItemLink } from './use-mobile-session-item-link'
 import { useMobileStructuredSessionOpening } from './use-mobile-structured-session-opening'
@@ -39,7 +43,6 @@ import { useMobileSessionStoredChatTab } from './use-mobile-session-stored-chat-
 import { useMobileSessionPanelRouteActions } from './use-mobile-session-panel-route-actions'
 import { useMobileTerminalFind } from '../terminal/session/find/use-mobile-terminal-find'
 import { useMobileSessionBot } from './use-mobile-session-bot'
-import { useTerminalHostSettings } from '../terminal/preferences/terminal-host-settings'
 
 export function useMobileSessionController() {
   const foundation = useMobileSessionFoundation()
@@ -174,8 +177,31 @@ export function useMobileSessionController() {
     panelRouteActions,
     useMobileSessionBot(panelRouteActions, itemLink.access)
   )
+  // Read terminal preferences through the shared settings.get cache instead of a standalone RPC.
+  const [terminalHostSettings, setTerminalHostSettings] = useState<TerminalHostSettings>()
+  useEffect(() => {
+    if (!bot.client || bot.connState !== 'connected') {
+      return
+    }
+    let stale = false
+    void readHostSettingsReply(hostReadClient(bot.client))
+      .then((res) => {
+        const read = terminalHostSettingsRead.interpret(res)
+        if (!stale && read.accepted) {
+          setTerminalHostSettings((c) =>
+            c?.scrollbackRows === read.value.scrollbackRows &&
+            c.wordSeparator === read.value.wordSeparator
+              ? c
+              : read.value
+          )
+        }
+      })
+      .catch(() => {})
+    return () => {
+      stale = true
+    }
+  }, [bot.client, bot.connState])
   // The one owner of opening an existing chat, so a fork's source link follows its selection rules.
-  const terminalHostSettings = useTerminalHostSettings(bot.client, bot.connState)
   return Object.assign(bot, preferences, { openNativeSession, terminalHostSettings })
 }
 

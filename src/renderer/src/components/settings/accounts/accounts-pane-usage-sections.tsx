@@ -2,6 +2,7 @@ import type { RateLimitState } from '../../../../../shared/agent-usage/rate-limi
 import type { FeatureInteractionId } from '../../../../../shared/feature-education/interactions/feature-interaction-catalog'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { getAccountsCopilotSearchEntries } from './accounts-copilot-search'
+import { getAccountsDeepSeekBalanceRowSearchEntry } from './accounts-deepseek-search'
 import {
   getAccountsCursorSearchEntries,
   getAccountsDeepSeekSearchEntries,
@@ -22,6 +23,8 @@ export function renderAccountsUsageSections(options: {
   isRemoteAccountScope: boolean
   readsOwnerGrokCursor: boolean
   usageCredentialHost: UsageCredentialHost
+  /** Whether the remote label is the environment's real name, not the prose fallback. */
+  usageCredentialHostNamed: boolean
   usageHostSettings: UsageHostSettingsModel
   miniMaxRateLimits: RateLimitState['minimax']
   deepSeekRateLimits: RateLimitState['deepseek']
@@ -33,6 +36,7 @@ export function renderAccountsUsageSections(options: {
     isRemoteAccountScope,
     readsOwnerGrokCursor,
     usageCredentialHost,
+    usageCredentialHostNamed,
     usageHostSettings,
     miniMaxRateLimits,
     deepSeekRateLimits,
@@ -63,10 +67,14 @@ export function renderAccountsUsageSections(options: {
         usageSettings={usageHostSettings}
       />
     ) : null,
-    matchesSettingsSearch(searchQuery, getAccountsDeepSeekSearchEntries()) ? (
+    matchesSettingsSearch(searchQuery, [
+      ...getAccountsDeepSeekSearchEntries(),
+      getAccountsDeepSeekBalanceRowSearchEntry()
+    ]) ? (
       <DeepSeekAccountsSection
         key={`deepseek:${accountOwnerKey}`}
         host={usageCredentialHost}
+        hostNamed={usageCredentialHostNamed}
         deepseekRateLimits={deepSeekRateLimits}
       />
     ) : null

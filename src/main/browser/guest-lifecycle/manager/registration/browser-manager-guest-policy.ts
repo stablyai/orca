@@ -13,6 +13,7 @@ import {
 import { setupGuestEscapeForwarding } from '../../input/shortcuts/browser-guest-escape-forwarding'
 import { setupGuestShortcutForwarding } from '../../input/shortcuts/browser-guest-shortcut-forwarding'
 import { forwardGuestMousePress } from '../../input/browser-guest-mouse-press'
+import { forwardGuestWheelZoom } from '../../input/browser-guest-wheel-zoom'
 import { installGuestDevToolsCloseShortcut } from '../../devtools/browser-guest-devtools-close-shortcut'
 import {
   installBrowserGuestDiscardProtection,
@@ -271,24 +272,31 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
       hasActiveGrabOp: (browserPageId) => this.hasActiveGrabOp(browserPageId)
     })
     // Why: a focused preview swallows keys, so Orca's window shortcuts (Ctrl+Tab, close tab) are
-    // forwarded to its own host as for plugin frames; browser-page chords stay with the document.
+    // forwarded to its own host as for plugin frames; browser-page chords except zoom stay with the document.
     const disposeShortcutForwarding = setupGuestShortcutForwarding({
       browserTabId: `workspace-doc:${guest.id}`,
       guest,
       resolveRenderer: resolveHost,
       getKeybindings: () => this.settingsResolver?.().keybindings,
       getFloatingWorkspaceShortcutsActive: () => this.getFloatingWorkspaceShortcutsActive(),
-      browserPage: false
+      browserPage: false,
+      pageZoomId: () => readDocPreviewGuestBoundPageId(guest)
     })
     // Why: a press in the preview never reaches the host DOM, so its split stays inactive and
     // forwarded shortcuts like Close would act on another split (#22144). Presses only: previews
     // have no history listener for the side buttons a release would send.
-    const reportPress = (_event: Electron.Event, mouse: Electron.MouseInputEvent): void => {
-      if (mouse.type !== 'mouseDown') {
+    const reportPress = (event: Electron.Event, mouse: Electron.MouseInputEvent): void => {
+      if (mouse.type !== 'mouseWheel' && mouse.type !== 'mouseDown') {
         return
       }
       const browserPageId = readDocPreviewGuestBoundPageId(guest)
-      if (browserPageId) {
+      if (!browserPageId) {
+        return
+      }
+      if (forwardGuestWheelZoom(event, guest, mouse, browserPageId, resolveHost)) {
+        return
+      }
+      if (mouse.type === 'mouseDown') {
         forwardGuestMousePress(guest, browserPageId, resolveHost, mouse)
       }
     }

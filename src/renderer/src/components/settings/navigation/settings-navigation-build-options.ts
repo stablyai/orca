@@ -22,6 +22,8 @@ export type SettingsNavigationBuildOptions = {
   floatingWorkspaceInSettings: boolean
   /** From the keybinding snapshot, so Shortcuts search matches the listed rows. */
   floatingWorkspaceShortcutsActive: boolean
+  /** Frozen cohort: new profiles never see the Workspace board, so its shortcut row is gone too. */
+  workspaceBoardAvailable?: boolean
   isDev: boolean
   /** Opt-in-only experiments stay searchable only while the user has them on. */
   optInOnlyExperiments: OptInOnlyExperimentVisibility
@@ -30,6 +32,8 @@ export type SettingsNavigationBuildOptions = {
   accountSelfDeleteAvailable?: boolean
   /** This computer or the default host serves `mcpServers.*`. */
   mcpServersAvailable?: boolean
+  /** At least one remote host is configured or a default worktree host is saved. */
+  defaultWorktreeHostAvailable?: boolean
   projectGroups?: readonly ProjectGroupSettingsEntry[]
   repos: readonly Repo[]
   bots: readonly Bot[]

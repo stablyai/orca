@@ -1,6 +1,7 @@
 import type { AgentJournalItemBody } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { JournalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
-import { botRequestIdsOf } from './bot-request-asker'
+import { botRequestIdsOf } from './bot-turn-window'
 import { readNewestBotActingTurn } from './bot-acting-turn-read'
 
 /** The bot requests a turn answered, as its provider recorded them (journalTurnAnsweredMessages):
@@ -19,7 +20,11 @@ export async function botRequestsTurnAnswered(
     return []
   }
   const requests = messages.flatMap((item) => botRequestIdsOf(item.body, isBotRequest))
-  if (requests.length > 0 || !reportFallback || messages.some((item) => !isAgentMail(item.body))) {
+  if (
+    requests.length > 0 ||
+    !reportFallback ||
+    messages.some((item) => !isAgentMail(item.body) && !isUsageLimitContinueOpener(item.body))
+  ) {
     return requests
   }
   // Only which requests it took matters here, not whom they act for.
@@ -38,3 +43,10 @@ export async function botRequestsTurnAnswered(
 
 const isAgentMail = (body: AgentJournalItemBody): boolean =>
   body.kind === 'message' && body.from !== undefined
+
+const isUsageLimitContinueOpener = (body: AgentJournalItemBody): boolean =>
+  body.kind === 'message' &&
+  body.role === 'user' &&
+  body.blocks.length === 1 &&
+  body.blocks[0].type === 'text' &&
+  body.blocks[0].text === NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE

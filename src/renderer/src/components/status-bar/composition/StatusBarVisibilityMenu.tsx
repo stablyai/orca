@@ -96,7 +96,8 @@ export function StatusBarVisibilityMenu({
         {isAntigravityStatusBarItemAvailable(
           detectedAgentIds,
           ownerUsage.rateLimits.antigravity,
-          ownerUsage.rateLimits.antigravityTarget
+          ownerUsage.rateLimits.antigravityTarget,
+          (ownerUsage.rateLimits.antigravityAccounts?.length ?? 0) > 0
         ) && (
           <DropdownMenuCheckboxItem
             checked={statusBarItems.includes('antigravity')}

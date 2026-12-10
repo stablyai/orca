@@ -1,8 +1,7 @@
-// What a bot's chat does with each row: the owner's own item notes (comments, answers, moves) stay
-// visible and end a fold like their chat messages; the bot's own item notes (questions, comments,
-// status changes, done/cancel) and background updates (other agents' mail, worker reports and
-// starts, automation runs and notices, reporting cards) fold together; the rest (the owner's words,
-// the bot's turns, prompts, action cards, failures) draws as it always has and ends a fold.
+// What a bot's chat does with each row: item bookkeeping leaves it (the item page keeps it), an item
+// the bot asked the owner about draws as its Needs you card, background updates (other agents' mail,
+// worker reports and starts, automation runs and notices, terse cards) fold together, and the rest
+// (the owner's words, the bot's turns, prompts, failures) draws as it always has and ends a fold.
 // Mail carries no recipient, so no bot mail counts as addressed to the owner: it all folds.
 import type { NativeChatMessage } from '../../native-chat-types'
 import type { BotItemNoteEntry, BotItemNoteView } from '../../../bots/bot-item-note'
@@ -14,7 +13,7 @@ import {
 } from '../../bot-cards/native-chat-bot-card-kind'
 import { nativeChatNoticeBlock } from '../notices/native-chat-notice'
 
-export type NativeChatBotChatRowKind = 'hidden' | 'update' | 'kept'
+export type NativeChatBotChatRowKind = 'hidden' | 'ask' | 'update' | 'kept'
 
 /** Fold rule for every card kind: reports fold as updates; cards asking the owner to act stay. */
 export const NATIVE_CHAT_BOT_CARD_ROW_KIND: Record<NativeChatBotCardKind, 'update' | 'kept'> = {
@@ -96,10 +95,7 @@ export function nativeChatBotNoteAskedItems(
 export function nativeChatBotChatRowKind(message: NativeChatMessage): NativeChatBotChatRowKind {
   const note = message.botItemNote
   if (note) {
-    if (note.entries.length === 0 && !note.run?.length) {
-      return 'hidden'
-    }
-    return note.by === 'owner' ? 'kept' : 'update'
+    return nativeChatBotNoteAskedItems(note).length > 0 ? 'ask' : 'hidden'
   }
   if (message.queued || message.automationRunNotStarted) {
     return 'kept'
@@ -122,13 +118,10 @@ export function nativeChatBotChatRowKind(message: NativeChatMessage): NativeChat
     return 'kept'
   }
   const notice = nativeChatNoticeBlock(message.blocks)
-  if (notice?.failure) {
+  if (!notice || notice.failure) {
     return 'kept'
   }
-  const cardBlock =
-    notice ??
-    message.blocks.find((block) => block.type === 'text' && nativeChatBotCardOf(block) !== null)
-  const noticeCard = cardBlock && cardBlock.type === 'text' ? nativeChatBotCardOf(cardBlock) : null
+  const noticeCard = nativeChatBotCardOf(notice)
   if (noticeCard) {
     // A refused/unsent request is a failure, so it stays on its own row.
     if (
@@ -138,9 +131,6 @@ export function nativeChatBotChatRowKind(message: NativeChatMessage): NativeChat
       return 'kept'
     }
     return NATIVE_CHAT_BOT_CARD_ROW_KIND[noticeCard.kind]
-  }
-  if (!notice) {
-    return 'kept'
   }
   // A run that couldn't finish is a failure, which stays on its own row.
   return notice.automationResult?.outcome === 'finished' ? 'update' : 'kept'
