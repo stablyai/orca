@@ -7,15 +7,22 @@ const WAITING_LABEL = {
   quiet: 'no output'
 } as const
 
-export function formatAutomationRunWaiting(
-  status: string,
+export function formatAutomationRunWaitingDetail(
   waiting: NonNullable<AutomationRun['waiting']>
 ): string {
   const date = new Date(waiting.since)
   const since = Number.isFinite(date.getTime()) ? ` since ${date.toISOString()}` : ''
-  const what =
+  const safeWhat =
     waiting.on !== 'quiet' && waiting.what
-      ? `: ${terminalSafeLine(waiting.what).replaceAll(/\s+/g, ' ').trim()}`
+      ? terminalSafeLine(waiting.what).replaceAll(/\s+/g, ' ').trim()
       : ''
-  return `${status}, ${WAITING_LABEL[waiting.on]}${since}${what}`
+  const what = safeWhat ? `: ${safeWhat}` : ''
+  return `${WAITING_LABEL[waiting.on]}${since}${what}`
+}
+
+export function formatAutomationRunWaiting(
+  status: string,
+  waiting: NonNullable<AutomationRun['waiting']>
+): string {
+  return `${status}, ${formatAutomationRunWaitingDetail(waiting)}`
 }

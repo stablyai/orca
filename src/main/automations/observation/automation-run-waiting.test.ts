@@ -140,29 +140,45 @@ describe('automation-run-waiting', () => {
     ).toBeUndefined()
   })
 
-  it('derives terminal run waiting from agentWait and skips final runs without I/O', async () => {
+  it('derives terminal run waiting from real agentWait shapes and skips final runs without I/O', async () => {
     const waitSince = BASE_TIME + 15_000
-    const getTerminalInteractiveWait = vi.fn(async () => ({
-      source: 'hook' as const,
-      reason: 'agent-approval-prompt' as const,
-      since: waitSince
-    }))
+    const getTerminalInteractiveWait = vi.fn(async (handle: string) =>
+      handle === 'term-hook'
+        ? { source: 'hook' as const, since: waitSince }
+        : handle === 'term-prompt'
+          ? {
+              source: 'prompt-text' as const,
+              reason: 'agent-interactive-prompt' as const,
+              since: waitSince
+            }
+          : null
+    )
     const terminals = {
       getTerminalHandleForPaneKey: vi.fn((paneKey: string) =>
-        paneKey === 'pane-1' ? 'term-1' : null
+        paneKey === 'pane-hook' ? 'term-hook' : paneKey === 'pane-prompt' ? 'term-prompt' : null
       ),
       getTerminalInteractiveWait
     }
 
-    const terminalRun = makeRun({
+    const hookRun = makeRun({
       sessionKind: 'terminal',
       chatSessionId: null,
-      terminalPaneKey: 'pane-1'
+      terminalPaneKey: 'pane-hook'
     })
-    expect(await deriveAutomationRunWaiting(terminalRun, { terminals })).toEqual({
+    expect(await deriveAutomationRunWaiting(hookRun, { terminals })).toEqual({
       on: 'permission',
+      since: waitSince
+    })
+
+    const promptRun = makeRun({
+      sessionKind: 'terminal',
+      chatSessionId: null,
+      terminalPaneKey: 'pane-prompt'
+    })
+    expect(await deriveAutomationRunWaiting(promptRun, { terminals })).toEqual({
+      on: 'question',
       since: waitSince,
-      what: 'agent-approval-prompt'
+      what: 'agent-interactive-prompt'
     })
 
     const completedRun = makeRun({ status: 'completed' })

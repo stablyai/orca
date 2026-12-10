@@ -1,5 +1,6 @@
 import type { AgentSessionStatusSummary } from '../../../shared/agent-session/agent-session-wire'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { isLiveChildWork } from '../../../shared/agent-status/child-work/agent-status-child-work-liveness'
 import {
   isFinalAutomationRunStatus,
   type AutomationRunWaiting,
@@ -72,10 +73,8 @@ function waitingFromPrompt(prompt: AgentJournalRenderItem): AutomationRunWaiting
 function hasActiveBackgroundWork(
   summary: Pick<AgentSessionStatusSummary, 'backgroundTasks' | 'children'> | undefined
 ): boolean {
-  const activeState = (state: string | undefined): boolean => state !== 'done' && state !== 'idle'
   return Boolean(
-    summary?.backgroundTasks?.some((task) => activeState(task.state)) ||
-    summary?.children?.some((child) => activeState(child.state))
+    summary?.backgroundTasks?.some(isLiveChildWork) || summary?.children?.some(isLiveChildWork)
   )
 }
 
@@ -148,7 +147,9 @@ async function deriveTerminalRunWaiting(
   if (!wait) {
     return undefined
   }
-  const on = wait.reason && TERMINAL_PERMISSION_REASONS.has(wait.reason) ? 'permission' : 'question'
+  // Hook and title waits omit `reason` and are emitted exclusively for permission waits.
+  const on =
+    !wait.reason || TERMINAL_PERMISSION_REASONS.has(wait.reason) ? 'permission' : 'question'
   const since = wait.since ?? run.dispatchedAt ?? run.startedAt ?? run.createdAt
   const what = cleanWhat(wait.reason)
   return { on, since, ...(what ? { what } : {}) }

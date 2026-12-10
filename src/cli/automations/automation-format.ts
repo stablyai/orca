@@ -19,7 +19,10 @@ import { printResult } from '../output/command-result-output'
 import { formatLocalTime } from '../output/local-time'
 import { terminalSafeLine } from '../../shared/terminal/output/terminal-safe-text'
 import { formatAutomationResultsTo } from './automation-results-to'
-import { formatAutomationRunWaiting } from './automation-run-waiting-format'
+import {
+  formatAutomationRunWaiting,
+  formatAutomationRunWaitingDetail
+} from './automation-run-waiting-format'
 
 /** A column field on one line: a line break leaves the indent after it, which would shift the next column. */
 const columnField = (value: string): string =>
@@ -284,7 +287,7 @@ export function formatAutomationRun(
     `title: ${result.run.title}`,
     `status: ${result.run.status}`,
     ...(result.run.waiting
-      ? [`waiting: ${formatAutomationRunWaiting(result.run.status, result.run.waiting)}`]
+      ? [`waiting: ${formatAutomationRunWaitingDetail(result.run.waiting)}`]
       : []),
     `trigger: ${result.run.trigger}`,
     `scheduledFor: ${new Date(result.run.scheduledFor).toISOString()}`,
