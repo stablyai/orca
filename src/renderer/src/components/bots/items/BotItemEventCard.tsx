@@ -33,6 +33,7 @@ import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
 import { BotItemLinkedRefs } from './BotItemLinkedRefs'
 import { ItemWaitEndedLine, ItemWaitSetLine } from './ItemWaitLines'
+import { BotItemWithdrewLine } from './BotItemWithdrewLine'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
 import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 
@@ -165,6 +166,9 @@ function EventBody({
         </>
       )
     case 'status': {
+      if (data.cause === 'withdrawn') {
+        return <BotItemWithdrewLine by={by} />
+      }
       const closed = (value: unknown) => value === 'done' || value === 'canceled'
       const reopened = closed(data.from) && !closed(data.to)
       const status = BOT_ITEM_STATUSES.find((entry) => entry === data.to)

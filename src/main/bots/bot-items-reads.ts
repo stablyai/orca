@@ -11,7 +11,7 @@ import {
 } from './bot-items-rows'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
-import { BotItemsTables } from './bot-items-tables'
+import { BotItemsAsks } from './bot-items-asks'
 import { BOT_ITEM_OWNER_VIEWER } from './bot-item-author'
 import { readBotItemViewRows, type BotItemViewRows } from './bot-items-view-rows'
 import {
@@ -64,7 +64,7 @@ export function peopleScope(query: Pick<BotItemListQuery, 'actsForAccounts'>): {
       }
 }
 
-export class BotItemsReads extends BotItemsTables {
+export class BotItemsReads extends BotItemsAsks {
   /** Links of a kind to any of these refs, across items. */
   linksTo(kind: BotItemLinkKind, refs: readonly string[]): BotItemLinkRecord[] {
     if (refs.length === 0) {
@@ -312,15 +312,18 @@ export class BotItemsReads extends BotItemsTables {
     /** Also each open item's waiting ask, which reads its events: for its own view only. */
     withWaitingAsks = false,
     /** Whose unseen marks `othersLast` holds: the owner's (kept on each row), or a teammate's. */
-    viewer = BOT_ITEM_OWNER_VIEWER
-  ): BotItemViewRows {
-    return readBotItemViewRows(
+    viewer = BOT_ITEM_OWNER_VIEWER,
+    /** Also each Needs you item's open ask, as a withdraw names it: for `bot item show`. */
+    withOpenAsks = false
+  ): BotItemViewRows & { openAsks: Record<string, string> } {
+    const rows = readBotItemViewRows(
       this.db,
       uids,
       (item) => this.waitingAsk(item),
       withWaitingAsks,
       viewer
     )
+    return { ...rows, openAsks: withOpenAsks ? this.openAsksOf(rows.items) : {} }
   }
 
   showRows(
@@ -331,11 +334,21 @@ export class BotItemsReads extends BotItemsTables {
     rows: ReturnType<BotItemsReads['viewRows']>
     events: BotItemEventRecord[]
   } {
+    // The open ask is kept before the snapshot, so the read inside it (rolled back) never writes.
+    const item = this.get(uid)
+    if (item) {
+      this.openAskOf(item)
+    }
     // A version must describe the history the caller could have read.
     this.db.exec('BEGIN')
+    this.snapshot = true
     try {
-      return { rows: this.viewRows([uid]), events: this.events(uid, afterId, limit) }
+      return {
+        rows: this.viewRows([uid], false, BOT_ITEM_OWNER_VIEWER, true),
+        events: this.events(uid, afterId, limit)
+      }
     } finally {
+      this.snapshot = false
       this.db.exec('ROLLBACK')
     }
   }

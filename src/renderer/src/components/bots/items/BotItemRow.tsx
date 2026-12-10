@@ -76,6 +76,8 @@ const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
     Object.keys(a.question ?? {}).join() === Object.keys(b.question ?? {}).join(),
   // Read by the item's own view; the row never shows it.
   waitingAsk: skipped,
+  // The question a withdraw names, by its id: a new open ask is a new row.
+  openAsk: (a, b) => a.openAsk === b.openAsk,
   closeNote: (a, b) => a.closeNote === b.closeNote,
   wait: (a, b) => a.wait?.text === b.wait?.text && a.wait?.at === b.wait?.at,
   links: (a, b, now) =>
@@ -94,7 +96,7 @@ const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
 const ITEM_FIELD_EQUALS = Object.values(ITEM_FIELD_RULES)
 
 /** Equal for the row: a fresh host read decodes every item anew. */
-function sameItem(a: BotItem, b: BotItem, now: number): boolean {
+export function sameBotItemForRow(a: BotItem, b: BotItem, now: number): boolean {
   if (a === b) {
     return true
   }
@@ -116,7 +118,9 @@ function sameRowProps(prev: BotItemRowProps, next: BotItemRowProps): boolean {
   return (
     keys.length === Object.keys(before).length &&
     keys.every((key) =>
-      key === 'item' ? sameItem(prev.item, next.item, next.now) : Object.is(before[key], after[key])
+      key === 'item'
+        ? sameBotItemForRow(prev.item, next.item, next.now)
+        : Object.is(before[key], after[key])
     )
   )
 }

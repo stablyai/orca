@@ -41,7 +41,8 @@ export const BOT_ITEM_ERROR_CODES = [
   'items_unavailable',
   'item_changed',
   'item_has_open_work',
-  // From hosts that recorded answers (v1.4.265); this host no longer refuses with it.
+  // A withdraw naming a question that is no longer open (answered, replaced or closed); hosts that
+  // recorded answers (v1.4.265) refused late answers with it too.
   'question_closed'
 ] as const
 export type BotItemErrorCode = (typeof BOT_ITEM_ERROR_CODES)[number] | 'invalid_argument'
@@ -54,7 +55,8 @@ export const BOT_ITEM_WRITE_METHOD_NAMES = [
   'bots.items.done',
   'bots.items.cancel',
   'bots.items.link',
-  'bots.items.reassign'
+  'bots.items.reassign',
+  'bots.items.withdrawAsk'
 ] as const
 
 /** Item reads see only what the calling chat or worker may reach, so the CLI names its caller too. */
@@ -68,6 +70,8 @@ export const BOT_ITEM_LIMITS = {
   text: 8_000,
   /** What a Waiting item waits on: one line. */
   wait: 200,
+  /** Why a bot withdrew its question: one plain sentence for the owner. */
+  withdrawReason: 140,
   /** A sanity bound, not a budget: a busy item gathers hundreds of workers. */
   links: 1_000,
   listPage: 50,
@@ -299,6 +303,10 @@ export type BotItem = {
    *  open, and can outlast the Needs you another ask's answer ended; the item's view reads back to it.
    *  Absent from older hosts and from lists. */
   waitingAsk?: string
+  /** Needs you: the bot's question a withdraw names (`--ask`), which can differ from `question`
+   *  when a later Needs you comment asked nothing. Only in `bot item show`, from hosts that
+   *  withdraw. */
+  openAsk?: string
   closeNote: string | null
   /** Waiting: what it waits on, and when that was set. */
   wait: { text: string; at: number } | null
@@ -320,15 +328,7 @@ export function formatBotItemNumber(number: number): string {
   return `#${number}`
 }
 
-export function botItemEventId(id: number): string {
-  return `e${id}`
-}
-
-/** `e41` or `41`; null for anything else. */
-export function parseBotItemEventId(value: string): number | null {
-  const match = /^e?(\d+)$/.exec(value.trim())
-  return match ? Number(match[1]) : null
-}
+export { botItemEventId, parseBotItemEventId } from './bot-item-event-id'
 
 /** A PR ref as people write it: `owner/repo#41230`. */
 export function parseBotItemPrRef(value: string): { repo: string; number: number } | null {
