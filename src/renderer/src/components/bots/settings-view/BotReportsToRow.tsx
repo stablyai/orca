@@ -104,13 +104,15 @@ export function BotReportsToSelect({
   )
 }
 
-/** Hidden where it could not be saved: an older host, a teammate's shared agent, or a computer with one bot. */
+/** Hidden where it could not be saved: an older host, a teammate's shared agent, or a computer with
+ *  one bot. A lone bot still gets it when its stored line reads as no manager, so You can clear it. */
 export function BotReportsToRow({ bot }: { bot: Bot }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const supported = useBotHostHas(bot.hostId, BOTS_REPORTS_TO_RUNTIME_CAPABILITY)
   const bots = useHostBots(bot.hostId)
-  if (!supported || isSharedBotHost(bot.hostId) || bots.length < 2) {
+  const unusableLine = bot.reportsTo !== undefined && !botManagers(bots).has(bot.id)
+  if (!supported || isSharedBotHost(bot.hostId) || (bots.length < 2 && !unusableLine)) {
     return null
   }
   // Names the reports the host says it moved, never ones worked out from the list shown here.
