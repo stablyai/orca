@@ -1,5 +1,9 @@
 import type Database from '../../sqlite/sync-database'
-import type { ClaudeJournalSnapshot } from '../../claude/subagents/claude-subagent-journaled-identities'
+import type {
+  ClaudeJournalSnapshot,
+  ClaudeUnansweredSend
+} from '../../claude/subagents/claude-subagent-journaled-identities'
+import { MAX_RETIRED_DISPATCH_WAITERS } from '../../claude/structured/dispatch/claude-structured-dispatch-waiters'
 import {
   claudeBackgroundTaskIdentity,
   indexClaudeBackgroundTask,
@@ -162,12 +166,25 @@ export function readJournalDomainClaudeIdentities(
     }
     return [key, root]
   })
+  const unansweredSends: ClaudeUnansweredSend[] = db
+    .prepare(`SELECT message_id, submitted_at FROM journal_submission_attempts
+    INDEXED BY journal_submission_unsettled
+    WHERE session_id=? AND epoch=? AND current=1 AND dispatch_state IN ('pending','unknown')
+      AND json_extract(payload_json,'$.handedOverAt') IS NOT NULL
+    ORDER BY ordinal DESC, message_id DESC LIMIT ?`)
+    .all(...prefix, MAX_RETIRED_DISPATCH_WAITERS + 1)
+    .toReversed()
+    .map((row) => ({
+      clientMessageId: String(row.message_id),
+      requestedAt: Number(row.submitted_at)
+    }))
   return {
     canonicalByToolUse,
     attemptByAgent,
     subagents,
     backgroundSubagents: [...backgroundSubagents],
     launchOriginByKey,
+    unansweredSends,
     parents: [...parents].map(([id, runs]) => [id, [...runs]]),
     backgrounds: [...backgrounds].map(([id, index]) => [
       id,
