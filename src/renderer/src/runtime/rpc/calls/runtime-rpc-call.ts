@@ -113,9 +113,16 @@ export async function callRuntimeRpcResponse<TResult>(
   params?: unknown,
   options: RuntimeRpcCallOptions = {}
 ): Promise<RuntimeRpcSuccess<TResult>> {
+  // Captured before any await: whether a person asked for it decides what it may wake.
+  const person = options.wake ?? isPersonCall(target, params, options)
   try {
-    const response = await callRuntimeRpcResponseOnce<TResult>(target, method, params, options)
-    if (target.kind === 'environment') {
+    const response = await callRuntimeRpcResponseOnce<TResult>(target, method, params, {
+      ...options,
+      wake: person
+    })
+    // Only a person's call follows a host awake: an automatic one that reached an idle host must
+    // not set its streams and catalog reads to keep it up (E9).
+    if (target.kind === 'environment' && person) {
       void relistRelayedWslHostAfterWake(target.environmentId)
     }
     return response
@@ -133,7 +140,10 @@ export async function callRuntimeRpcResponse<TResult>(
     if (options.expectedEnvironmentRuntimeId !== undefined) {
       throw error
     }
-    return await callRuntimeRpcResponseOnce<TResult>(target, method, params, options)
+    return await callRuntimeRpcResponseOnce<TResult>(target, method, params, {
+      ...options,
+      wake: person
+    })
   }
 }
 
@@ -161,6 +171,19 @@ function relayedRuntimeMoved(
   )
 }
 
+/** Made while the user acts on this host: only such a call may boot or wake a stopped host. */
+function isPersonCall(
+  target: RuntimeClientTarget,
+  params: unknown,
+  options: RuntimeRpcCallOptions
+): boolean {
+  return (
+    !isBackgroundRuntimeCall(options.background, params) &&
+    target.kind === 'environment' &&
+    hasRecentUserGestureFor(target.environmentId)
+  )
+}
+
 async function callRuntimeRpcResponseOnce<TResult>(
   target: RuntimeClientTarget,
   method: string,
@@ -171,10 +194,7 @@ async function callRuntimeRpcResponseOnce<TResult>(
     throw createRuntimeRpcAbortError()
   }
   const background = isBackgroundRuntimeCall(options.background, params)
-  // Captured before any await: only a call made while the user acts may boot a stopped host.
-  const wake =
-    options.wake ??
-    (!background && target.kind === 'environment' && hasRecentUserGestureFor(target.environmentId))
+  const wake = options.wake ?? isPersonCall(target, params, options)
   const expectedEnvironmentPairingRevision =
     target.kind === 'environment'
       ? captureRuntimeEnvironmentRequestRevision(
