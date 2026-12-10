@@ -163,4 +163,17 @@ describe('estimateWindowRunOut', () => {
     expect(estimateFor([30, 40]).kind).toBe('lasts')
     expect(estimateFor([40, 50]).kind).toBe('out')
   })
+
+  it('says lasts at exactly even use', () => {
+    expect(
+      estimateWindowRunOut({
+        memberCount: 1,
+        pooledUsedPercent: 95,
+        windowMinutes: 300,
+        meanElapsedShare: 0.95,
+        soonestResetAt: NOW + 15 * MIN,
+        now: NOW
+      }).kind
+    ).toBe('lasts')
+  })
 })
