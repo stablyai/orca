@@ -113,7 +113,8 @@ export function EditorPanelShell({
   markdownAnnotationsEnabled
 }: EditorPanelShellProps): JSX.Element {
   const [rootNode, setRootNode] = useState<HTMLDivElement | null>(null)
-  const { goToNextDiff, goToPreviousDiff } = useDiffNavigation()
+  const { goToNextDiff, goToPreviousDiff, goToNextChangedFile, goToPreviousChangedFile } =
+    useDiffNavigation()
   const setRootRef = useCallback(
     (node: HTMLDivElement | null): void => {
       assignPanelRef(panelRef, node)
@@ -135,10 +136,19 @@ export function EditorPanelShell({
         } else {
           goToPreviousDiff()
         }
+      },
+      navigateFile: (direction) => {
+        if (direction === 'next') {
+          goToNextChangedFile()
+        } else {
+          goToPreviousChangedFile()
+        }
       }
     })
   }, [
+    goToNextChangedFile,
     goToNextDiff,
+    goToPreviousChangedFile,
     goToPreviousDiff,
     model.hasWorktreeDiffNavigation,
     model.isChangesMode,
