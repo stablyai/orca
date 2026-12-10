@@ -70,6 +70,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['bot'],
     notes: [
       'Select a bot by id or name on the receiving runtime. Use --environment for a paired server.',
+      'The receiving runtime applies its existing bot update permissions.',
       'The new name is used for name-based bot addresses; the bot id stays the same.'
     ],
     examples: ['orca bot rename Scout --name "Release Scout"']
