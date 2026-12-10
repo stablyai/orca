@@ -195,6 +195,18 @@ describe('terminal path helpers', () => {
     ])
   })
 
+  it.each([
+    ['boom at a.pl line 3.', 9, 'a.pl', 3],
+    ['boom at /home/u/lib/Foo.pm line 42, <STDIN> line 1.', 12, '/home/u/lib/Foo.pm', 42],
+    ['PHP Warning:  Undefined variable $y in /home/u/a.php on line 12', 41, '/home/u/a.php', 12],
+    ['./deploy.sh: line 7: foo: command not found', 3, './deploy.sh', 7],
+    ['see src/a.ts lines 3', 5, 'src/a.ts', null],
+    ['see src/a.ts linear 3', 5, 'src/a.ts', null],
+    ['see src/a.ts line 3x', 5, 'src/a.ts', null]
+  ])('reads the line Perl, PHP and shells print after %s', (lineText, column, pathText, line) => {
+    expect(readingsAt(lineText, column)).toContainEqual({ pathText, line, column: null })
+  })
+
   it('reads the line and column printed after a quoted path', () => {
     // Why every reading: a click keeps the first reading of a path, so none may drop the line.
     const spaced = readingsAt('"src/my file.ts":12:4', 3)
@@ -402,6 +414,35 @@ describe('terminal path helpers', () => {
         windowsPathsFirst: true,
         allowUncHost: false,
         allowedUncHost: 'fileserver'
+      })
+    ).toBeNull()
+  })
+
+  it.each([
+    ['file://Dev-Mac.local/private/tmp/demo/a.txt', '/private/tmp/demo/a.txt', null],
+    ['file://dev-mac.local/tmp/mod.py:12', '/tmp/mod.py', 12],
+    ['file://Dev-Mac.local/C:/work/a.ts#L3', 'C:/work/a.ts', 3]
+  ])('reads OSC file URL %s that names this machine as local', (target, filePath, line) => {
+    expect(
+      classifyTerminalOscLinkTarget(target, {
+        windowsPathsFirst: false,
+        allowUncHost: false,
+        localHostname: 'Dev-Mac.local'
+      })
+    ).toEqual({ kind: 'file-url', target: { filePath, line, column: null } })
+  })
+
+  it.each([
+    ['file://other-mac.local/tmp/a.txt', 'Dev-Mac.local'],
+    ['file://dev-mac/tmp/a.txt', 'Dev-Mac.local'],
+    ['file://Dev-Mac.local//attacker.example/share/a.txt', 'Dev-Mac.local'],
+    ['file://Dev-Mac.local/tmp/a.txt', null]
+  ])('keeps blocking OSC file URL %s with local hostname %s', (target, localHostname) => {
+    expect(
+      classifyTerminalOscLinkTarget(target, {
+        windowsPathsFirst: false,
+        allowUncHost: false,
+        localHostname
       })
     ).toBeNull()
   })

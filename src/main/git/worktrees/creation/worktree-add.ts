@@ -1,7 +1,6 @@
 import { GitCommandTimeoutError } from '../../../../shared/git/commands/git-command-timeout'
 import { resolveWorktreeAddBaseRef } from '../../../../shared/worktree/base-refs/base-ref'
 import type { LocalBaseRefRefreshResult } from '../../../../shared/worktree/base-refs/base-ref-drift-types'
-import { windowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
 import { checkoutWorkersGitArgs } from './checkout-workers-git-args'
 import { withRepoRefMaintenancePaused } from '../../refs/maintenance/local-repo-ref-maintenance'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
@@ -235,7 +234,7 @@ async function performAddWorktree(
   // Wait for background removal ownership to end before reusing its path or branch.
   assertNoPendingWorktreeRemovalConflict(repoPath, { worktreePath, branch })
   let baseContext: WorktreeAddBaseContext | undefined
-  const args = [...windowsLongPathGitArgs(repoPath), 'worktree', 'add']
+  const args = ['worktree', 'add']
   let effectiveBase: string | undefined
   if (options.trackRemoteBranch && !baseBranch) {
     throw new Error('Reuse branch requires a remote-tracking ref when the local branch is missing.')

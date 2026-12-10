@@ -6,6 +6,7 @@ import type { AgentJournalToolCallItem } from '../../../shared/agent-session/jou
 import type { NativeChatSubagentState } from '../../../shared/native-chat/native-chat-types'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpSubagentUpdate } from './acp-dialect'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { grokTaskResults, isGrokSubagentTask } from './grok-background-tasks'
 
 const tokenCount = lazyZodSchema(() => z.number().int().nonnegative())
@@ -85,7 +86,7 @@ function replyText(output: string | null | undefined): string | undefined {
 function promptLabel(prompt: string | undefined): string | undefined {
   const line = prompt?.trim().split('\n')[0]?.trim()
   return line && line.length > MAX_PROMPT_LABEL_CHARS
-    ? `${line.slice(0, MAX_PROMPT_LABEL_CHARS - 1)}…`
+    ? `${sliceAtCodeUnitLimit(line, MAX_PROMPT_LABEL_CHARS - 1)}…`
     : line || undefined
 }
 

@@ -100,7 +100,7 @@ function findAnnouncementLineInRows(rows: readonly string[]): number {
     const top = rules[pair - 1]
     const bottom = rules[pair]
     const innerRows = bottom - top - 1
-    // Idle composer has `>` or `> <mode> mode: ... (shift+tab to cycle)` (up to 5 wrapped rows at 20 cols).
+    // Idle composer has `>` or the mode placeholder: up to 5 wrapped rows at 20 cols, or one `...`-ellipsized row.
     if (innerRows < 1 || !COMPOSER_CARET_RE.test(rows[top + 1])) {
       continue
     }
