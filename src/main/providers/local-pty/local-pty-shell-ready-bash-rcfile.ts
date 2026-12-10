@@ -107,11 +107,10 @@ __orca_startup_file_mentions_exec() {
 }
 __orca_exec_guard_armed=""
 if [[ -n "$__orca_ready_marker" && -n "\${WSL_DISTRO_NAME:-}" ]]; then
-  __orca_login_file="$HOME/.profile"
-  [[ -f "$HOME/.bash_login" ]] && __orca_login_file="$HOME/.bash_login"
-  [[ -f "$HOME/.bash_profile" ]] && __orca_login_file="$HOME/.bash_profile"
-  # /etc/profile sources /etc/profile.d/*.sh on most distros; an unmatched glob stays literal and is skipped.
-  for __orca_login_file in /etc/profile "$__orca_login_file" "$HOME/.bashrc" /etc/profile.d/*.sh; do
+  # /etc/profile sources /etc/profile.d/*.sh on most distros, and a login file often sources another
+  # (.bash_profile sourcing .profile), so read all three. An unmatched glob stays literal and is skipped.
+  for __orca_login_file in /etc/profile "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile" \\
+    "$HOME/.bashrc" /etc/profile.d/*.sh; do
     __orca_startup_file_mentions_exec "$__orca_login_file" && __orca_exec_guard_armed=1 && break
   done
   if [[ -n "$__orca_exec_guard_armed" ]]; then

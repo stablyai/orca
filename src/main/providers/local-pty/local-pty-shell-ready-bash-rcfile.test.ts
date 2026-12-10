@@ -210,6 +210,15 @@ describe.skipIf(BASHES.length === 0).each(BASHES)('bash wrapper ready marker (%s
     expect(output).toContain('RAN:claude')
   })
 
+  it('marks readiness before an exec in ~/.profile that ~/.bash_profile sources', () => {
+    const zsh = stubShell()
+    writeFileSync(join(home, '.profile'), `exec "${zsh}"\n`)
+    const output = run('. "$HOME/.profile"\n', 'claude\n', { WSL_DISTRO_NAME: 'Ubuntu' })
+    expect(markerCount(output)).toBe(1)
+    expect(output.indexOf(MARKER)).toBeLessThan(output.indexOf('ZSH-STARTED'))
+    expect(output).toContain('RAN:claude')
+  })
+
   it('marks readiness before an exec in an /etc/profile.d script', () => {
     const zsh = stubShell()
     const profileD = join(home, 'profile.d')
