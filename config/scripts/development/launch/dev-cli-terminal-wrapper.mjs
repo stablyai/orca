@@ -23,34 +23,20 @@ function quotePosixShell(value) {
   return `'${value.replaceAll("'", "'\\''")}'`
 }
 
-function parseSwitchFlag(token, flag) {
-  if (token === flag) {
-    return true
-  }
-  if (token.startsWith(`${flag}=`)) {
-    return token.slice(flag.length + 1) !== 'false'
-  }
-  return null
-}
-
 export function isRuntimeStartingDevCliCommand(argv) {
   const commandPath = []
   let helpEnabled = false
-  let reclaimStaleLock = false
   for (let i = 0; i < argv.length; i += 1) {
     const token = argv[i]
-    if (token === '-h') {
+    if (token === '--reclaim-stale-lock' || token.startsWith('--reclaim-stale-lock=')) {
+      return false
+    }
+    if (token === '--help') {
       helpEnabled = true
       continue
     }
-    const helpFlag = parseSwitchFlag(token, '--help')
-    if (helpFlag !== null) {
-      helpEnabled = helpFlag
-      continue
-    }
-    const reclaimFlag = parseSwitchFlag(token, '--reclaim-stale-lock')
-    if (reclaimFlag !== null) {
-      reclaimStaleLock = reclaimFlag
+    if (token.startsWith('--help=')) {
+      helpEnabled = token.slice('--help='.length) !== 'false'
       continue
     }
     if (VALUE_FLAGS.has(token)) {
@@ -59,17 +45,12 @@ export function isRuntimeStartingDevCliCommand(argv) {
       }
       continue
     }
-    if (token.startsWith('-')) {
+    if (token.startsWith('--')) {
       continue
     }
     commandPath.push(token)
   }
-  return (
-    !helpEnabled &&
-    !reclaimStaleLock &&
-    commandPath.length === 1 &&
-    RUNTIME_STARTING_COMMANDS.has(commandPath[0])
-  )
+  return !helpEnabled && commandPath.length === 1 && RUNTIME_STARTING_COMMANDS.has(commandPath[0])
 }
 
 export function prepareDevCliTerminalWrappers({

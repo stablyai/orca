@@ -94,10 +94,18 @@ describe('dev-cli-terminal-wrapper quoting and shim ownership', { timeout: 60_00
     expect(isRuntimeStartingDevCliCommand(['--pairing-code', 'open', 'status'])).toBe(false)
     expect(isRuntimeStartingDevCliCommand(['--pairing-code=open', 'status'])).toBe(false)
     expect(isRuntimeStartingDevCliCommand(['serve', '--help'])).toBe(false)
+    expect(isRuntimeStartingDevCliCommand(['serve', '-h', '--help=false'])).toBe(false)
     expect(isRuntimeStartingDevCliCommand(['--help', 'serve'])).toBe(false)
     expect(isRuntimeStartingDevCliCommand(['open', '--help'])).toBe(false)
     expect(isRuntimeStartingDevCliCommand(['serve', '--reclaim-stale-lock'])).toBe(false)
     expect(isRuntimeStartingDevCliCommand(['serve', '--reclaim-stale-lock=true'])).toBe(false)
+    expect(
+      isRuntimeStartingDevCliCommand([
+        'serve',
+        '--reclaim-stale-lock',
+        '--reclaim-stale-lock=false'
+      ])
+    ).toBe(false)
     expect(isRuntimeStartingDevCliCommand(['serve', 'service', 'status'])).toBe(false)
     expect(isRuntimeStartingDevCliCommand(['serve', '--json', 'service', 'status'])).toBe(false)
     expect(isRuntimeStartingDevCliCommand(['serve', 'reset-identity'])).toBe(false)
