@@ -45,6 +45,7 @@ const search = () => document.querySelector<HTMLInputElement>('[cmdk-input]')!
 
 function renderDropdown(props: {
   variant?: 'launch' | 'switcher'
+  browseOnTab?: boolean
   entries?: AgentPickerEntry[]
   agentDisabledReason?: (entry: AgentPickerEntry) => string | null
   onPaneChange?: (agent: AgentPickerEntry['agent']) => void
@@ -58,6 +59,7 @@ function renderDropdown(props: {
         draftScope={{}}
         variant={props.variant}
         selectAgentOnTab={props.variant === 'switcher'}
+        browseOnTab={props.browseOnTab}
         agentDisabledReason={props.agentDisabledReason}
         onPaneChange={props.onPaneChange ?? vi.fn()}
         onPick={props.onPick ?? vi.fn()}
@@ -222,4 +224,23 @@ it('disables locked rail agents with aria-disabled, blocks switching, and scopes
   expect(screen.queryByRole('option', { name: /GPT-6\.2-Sol/ })).toBeNull()
   await act(async () => fireEvent.change(input, { target: { value: 'Opus' } }))
   expect(screen.getByRole('option', { name: /Opus 5\.5/ })).toBeTruthy()
+})
+
+it('commits on rail click for switcher variant without browseOnTab, and only browses when browseOnTab is set', async () => {
+  const onPick = vi.fn()
+  renderDropdown({ variant: 'switcher', onPick })
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
+  expect(onPick).toHaveBeenCalledWith('codex')
+
+  cleanup()
+  const onBrowsePick = vi.fn()
+  renderDropdown({ variant: 'switcher', browseOnTab: true, onPick: onBrowsePick })
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
+  expect(onBrowsePick).not.toHaveBeenCalled()
+  expect(document.querySelector('[data-agent-launch-setup] [data-current="true"]')).toBeNull()
+
+  await act(async () => fireEvent.change(search(), { target: { value: 'Codex' } }))
+  await act(async () => fireEvent.keyDown(search(), { key: 'Enter' }))
+  expect(onBrowsePick).not.toHaveBeenCalled()
+  expect(search().value).toBe('')
 })

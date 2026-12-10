@@ -77,6 +77,8 @@ export type AgentLaunchSetupPanelProps = {
   density?: 'model' | 'switcher'
   /** Switcher pane showing an agent other than the committed one: suppress ✓ and the option footer. */
   browsing?: boolean
+  /** Rail tabs and search agent rows only browse; empty settled catalogs offer a default row. */
+  browseOnTab?: boolean
 }
 
 const unframed = (pane: ReactNode) => pane
@@ -312,7 +314,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
                     }}
                     onPickAgent={(candidate) => {
                       const close = takeEnterPick()
-                      if (!close) {
+                      if (!close || props.browseOnTab) {
                         updateModelQuery('')
                       }
                       search?.onPickAgent(candidate, close)
@@ -326,7 +328,11 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
                       modelInArguments={modelInArguments}
                       onSelect={pickModel}
                     />
-                    {!hasModels && !catalogPending && installed && !searching && isSwitcher ? (
+                    {!hasModels &&
+                    !catalogPending &&
+                    installed &&
+                    !searching &&
+                    props.browseOnTab ? (
                       <AgentPickerModelRow
                         value={`${entry.agent}-default`}
                         label={t('agentPicker.useAgentDefault', '{{agent}} default', {

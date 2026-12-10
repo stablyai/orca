@@ -58,6 +58,8 @@ type AgentLaunchPickerDropdownProps = {
   draftScope: AgentPickerDraftOwner
   disabled?: boolean
   selectAgentOnTab?: boolean
+  /** Rail tabs and search agent rows only browse; picking a model commits. */
+  browseOnTab?: boolean
   initialQuery?: string
   searchInputRef?: Ref<HTMLInputElement>
   defaultAgent?: Agent | 'blank' | null
@@ -175,7 +177,7 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
       }
       setTerminalPane(false)
       showPane(next)
-      if (props.selectAgentOnTab && !isSwitcher && next !== agent) {
+      if (props.selectAgentOnTab && !props.browseOnTab && next !== agent) {
         props.onPick(next)
       }
     },
@@ -290,7 +292,6 @@ function AgentLaunchPickerPane(
     mode: 'select',
     open: true
   })
-  const isSwitcher = props.variant === 'switcher'
   const current = agent === entry.agent
   // Why: a form that keeps a permission apart from the agent must tell a chosen one from one only shown.
   const permissionPicked = useRef(false)
@@ -343,7 +344,7 @@ function AgentLaunchPickerPane(
   }
   // As the agent rows did: the form's setup for the agent in use, else only the agent and how it opens.
   const pickAgent = (picked: AgentPickerEntry, close: boolean) => {
-    if (isSwitcher) {
+    if (props.browseOnTab) {
       return onShowAgent(picked.agent)
     }
     const held = value?.agent === picked.agent ? value : undefined
@@ -376,7 +377,7 @@ function AgentLaunchPickerPane(
     : undefined
   return (
     <AgentLaunchSetupPanel
-      entry={entry}
+      {...{ entry, browseOnTab: props.browseOnTab }}
       mode="select"
       draft={setup.draft}
       getDraft={setup.getDraft}
@@ -390,8 +391,8 @@ function AgentLaunchPickerPane(
       searchSlot={props.searchSlot}
       effortSlot={props.effortSlot}
       effortDefault={props.effortDefault}
-      density={isSwitcher ? 'switcher' : 'model'}
-      browsing={isSwitcher && !current}
+      density={props.variant === 'switcher' ? 'switcher' : 'model'}
+      browsing={Boolean(props.browseOnTab) && !current}
       search={{
         entries: searchEntries,
         current: agent ? { agent, model: currentModel } : undefined,

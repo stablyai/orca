@@ -216,6 +216,7 @@ function HarnessSwitcherBody({
       draftScope={draftScope}
       disabled={harnessSwitch.switching || writing}
       selectAgentOnTab
+      browseOnTab
       variant="switcher"
       effortDefault={false}
       agentDisabledReason={agentDisabledReason}
