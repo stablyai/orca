@@ -7,6 +7,7 @@ import { RuntimeAccountController } from '../../agent-session/environment/runtim
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { createRootDispatch } from '../../orchestration/db/root-dispatch-test-fixture'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
+import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import {
   partialRuntimeStore,
@@ -28,7 +29,13 @@ const OTHER = {
   leafId: '22222222-2222-4222-8222-222222222222',
   terminalHandle: 'term_other'
 }
-const PANES = [WORKER, OTHER]
+const HOOKLESS = {
+  ptyId: 'pty-hookless',
+  tabId: 'tab-hookless',
+  leafId: '44444444-4444-4444-8444-444444444444',
+  terminalHandle: 'term_hookless'
+}
+const PANES = [WORKER, HOOKLESS, OTHER]
 const paneKeyOf = (pane: typeof WORKER) => `${pane.tabId}:${pane.leafId}`
 
 let folder: string
@@ -39,7 +46,7 @@ afterEach(() => {
   rmSync(folder, { recursive: true, force: true })
 })
 
-/** Two running Claude terminals on the outgoing account, each with its own conversation. */
+/** Running Claude terminals on the outgoing account, each with its own conversation. */
 function savedLayout(): WorkspaceSessionState {
   return {
     ...getDefaultWorkspaceSession(),
@@ -122,22 +129,46 @@ it('moves a dispatched worker at its turn end, never mid-turn, when the account 
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: 'tab-coordinator:33333333-3333-4333-8333-333333333333'
   })
-  createRootDispatch(
-    db,
-    db.createTask({ spec: 'work', runId: run.id }).id,
-    WORKER.terminalHandle,
-    paneKeyOf(WORKER)
-  )
-  const workerTitle = (rawTitle: string) =>
+  for (const worker of [WORKER, HOOKLESS]) {
+    createRootDispatch(
+      db,
+      db.createTask({ spec: 'work', runId: run.id }).id,
+      worker.terminalHandle,
+      paneKeyOf(worker)
+    )
+  }
+  // One worker's turn is known by its hook row, the other's only by its terminal title.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal hook status payload fixture
+  let row = {
+    paneKey: paneKeyOf(WORKER),
+    worktreeId: WORKSPACE,
+    connectionId: null,
+    agentType: 'claude',
+    state: 'working',
+    prompt: '',
+    receivedAt: 1,
+    stateStartedAt: 1,
+    updatedAt: 1
+  } as AgentStatusIpcPayload
+  let hookRowChanged = () => {}
+  runtime.agentTransitions.attach({
+    getStatusSnapshot: () => [row],
+    getStatusSnapshotForPane: (paneKey) => (paneKey === row.paneKey ? [row] : []),
+    subscribeStatusRowMutations: (listener) => {
+      hookRowChanged = () => listener({ before: row, after: row })
+      return () => {}
+    }
+  })
+  const hooklessTitle = (rawTitle: string) =>
     runtime.agentTransitions.noteTerminalSideEffects({
-      ptyId: WORKER.ptyId,
+      ptyId: HOOKLESS.ptyId,
       seq: 0,
       worktreeId: WORKSPACE,
-      paneKey: paneKeyOf(WORKER),
+      paneKey: paneKeyOf(HOOKLESS),
       connectionId: null,
       facts: [{ kind: 'title', normalizedTitle: rawTitle, rawTitle }]
     })
-  workerTitle('⠂ Claude Code')
+  hooklessTitle('⠂ Claude Code')
   const accounts = { accounts: [], activeAccountId: 'next' }
   vi.spyOn(RuntimeAccountController.prototype, 'getClaudeAccountsSnapshot').mockReturnValue(
     accounts
@@ -153,13 +184,19 @@ it('moves a dispatched worker at its turn end, never mid-turn, when the account 
     runningSessions: 'restart'
   })
 
-  expect(summary).toEqual({ restarting: 2, notMoved: 0 })
-  // Restarts run in pane order, the worker's first: the other pane's proves the worker was passed.
+  expect(summary).toEqual({ restarting: 3, notMoved: 0 })
+  // Restarts run in pane order, the workers' first: the other pane's proves both were passed.
   await vi.waitFor(() => expect(restarts()).toContainEqual([OTHER.ptyId, false]))
   expect(restarts()).toEqual([[OTHER.ptyId, false]])
 
-  workerTitle('✳ Claude Code')
+  row = { ...row, state: 'done', receivedAt: 2, stateStartedAt: 2, lastAssistantMessage: 'Done.' }
+  hookRowChanged()
   await vi.waitFor(() => expect(restarts()).toHaveLength(2))
   // At rest, so its resumed terminal is not asked to continue a turn that already ended.
   expect(restarts()[1]).toEqual([WORKER.ptyId, true])
+
+  hooklessTitle('✳ Claude Code')
+  await vi.waitFor(() => expect(restarts()).toHaveLength(3))
+  // A title proves no turn end and reports no stop: this restart may still ask the turn to go on.
+  expect(restarts()[2]).toEqual([HOOKLESS.ptyId, false])
 })

@@ -30,7 +30,7 @@ type ClaudePane = {
   paneKey: string
   session: AgentProviderSessionMetadata | null
 }
-type ClaudePaneRestart = ClaudePane & { session: AgentProviderSessionMetadata; atRest?: true }
+type ClaudePaneRestart = ClaudePane & { session: AgentProviderSessionMetadata; atRest?: boolean }
 
 /** The host moves its own running Claude terminals when its account switches: all of them on a host
  *  with no window (serve, orcad), and on a desktop the ones its window doesn't hold. */
@@ -235,11 +235,12 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
     for (const pane of panes) {
       let requeued = false
       try {
-        // A dispatched worker mid-turn stays reserved and moves, with no continue, at its turn end.
+        // A dispatched worker mid-turn stays reserved and moves at its turn end: with no continue
+        // once that end is known, else asked to go on as any restarted turn is.
         requeued =
-          this.moveAtWorkerTurnEnd(pane.pty, () => {
+          this.moveAtWorkerTurnEnd(pane.pty, (atRest) => {
             this.claudePaneRestarts = this.claudePaneRestarts.then(() =>
-              this.restartClaudePanes([{ ...pane, atRest: true }])
+              this.restartClaudePanes([{ ...pane, atRest }])
             )
           }) || (await this.restartClaudePaneOnSelectedAccount(pane))
       } catch (error) {
