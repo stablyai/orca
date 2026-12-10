@@ -1,4 +1,9 @@
 import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
+import { BRIDGE_MAX_ROUTE_PARAM_CHARS } from '../mobile-web-shell/bridge/protocol/bridge-caps'
+import {
+  decodeCanonicalBase64Bytes,
+  encodeBase64Bytes
+} from '../transport/encryption/base64-byte-codec'
 
 /** Names each accepted pane request: its page applies the request's bot item, or none, once per
  *  intent, and treats any later delivery of the same intent as an echo. */
@@ -11,23 +16,49 @@ export function nextPaneIntent(): string {
   return `${Date.now().toString(36)}-${paneIntents}`
 }
 
+const SUBAGENT_ROUTE_ID_PREFIX = 'b64.'
+const BASE64URL_PAYLOAD = /^[A-Za-z0-9_-]*$/
+
 /** A provider subagent id as one URL-safe route value; null when it would pass the bridge's
  *  route-param limit, so the caller opens the parent instead of a truncated id. */
 export function encodeSubagentRouteId(childId: string): string | null {
-  // Contract stub (T05); T09 replaces this body.
-  return childId
+  if (childId.length === 0) {
+    return null
+  }
+  // Why: base64url keeps '%' out of the value, which Expo Router would decode a second time.
+  const payload = encodeBase64Bytes(new TextEncoder().encode(childId))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '')
+  const value = `${SUBAGENT_ROUTE_ID_PREFIX}${payload}`
+  return value.length <= BRIDGE_MAX_ROUTE_PARAM_CHARS ? value : null
 }
 
 /** The provider subagent id a route value names, or null when it is not one this app encoded. */
 export function decodeSubagentRouteId(value: string): string | null {
-  // Contract stub (T05); T09 replaces this body.
-  return value
+  if (!value.startsWith(SUBAGENT_ROUTE_ID_PREFIX)) {
+    return null
+  }
+  const payload = value.slice(SUBAGENT_ROUTE_ID_PREFIX.length)
+  if (!BASE64URL_PAYLOAD.test(payload) || payload.length % 4 === 1) {
+    return null
+  }
+  const base64 = payload.replace(/-/g, '+').replace(/_/g, '/')
+  const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=')
+  const bytes = decodeCanonicalBase64Bytes(padded)
+  if (!bytes) {
+    return null
+  }
+  const text = new TextDecoder().decode(bytes)
+  // Why: a lenient decoder maps invalid UTF-8 to U+FFFD, so re-encoding would not reproduce the input.
+  return encodeBase64Bytes(new TextEncoder().encode(text)) === padded ? text : null
 }
 
 /** The query fragment for a subagent open: its id and a fresh intent, or nothing. */
 export function subagentPaneQuery(childId: string | undefined): string {
-  return childId
-    ? `&subagent=${encodeURIComponent(childId)}&${SESSION_PANE_INTENT_PARAM}=${encodeURIComponent(nextPaneIntent())}`
+  const subagent = childId ? encodeSubagentRouteId(childId) : null
+  return subagent
+    ? `&subagent=${subagent}&${SESSION_PANE_INTENT_PARAM}=${encodeURIComponent(nextPaneIntent())}`
     : ''
 }
 
