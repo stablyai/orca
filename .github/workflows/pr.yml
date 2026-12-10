@@ -954,6 +954,10 @@ jobs:
           pnpm exec electron-builder --config config/electron-builder.config.cjs --linux dir --x64 --publish never
           node config/scripts/desktop-distribution/linux/package-linux-formats.mjs
 
+      # Read from outside the build: afterPack's own check disappears with the step that flips the fuses.
+      - name: Verify Electron fuses
+        run: pnpm verify:electron-fuses dist/linux-unpacked/orca-ide
+
       - wait: shutdown-fixture-cache
 
       # The ~60s container gate overlaps the remaining package checks.
@@ -1153,6 +1157,9 @@ jobs:
         env:
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
         run: pnpm exec electron-builder --config config/electron-builder.config.cjs --dir
+
+      - name: Verify Electron fuses
+        run: pnpm verify:electron-fuses dist/win-unpacked/Orca.exe
 
       - name: Smoke packaged Windows PTY native capability
         id: win-pty-smoke
