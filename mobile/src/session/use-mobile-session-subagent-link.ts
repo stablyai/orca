@@ -8,6 +8,8 @@ import type { SubagentTranscriptRequest } from './native-chat/subagent-transcrip
 /** A worktree-list tap's sheet request, whether this screen is shown, and its unavailable toast. */
 export type MobileSessionSubagentLink = {
   request: SubagentTranscriptRequest | null
+  /** The newest route intent, with a subagent or not; a newer one ends an earlier request. */
+  intentId: string | null
   shown: boolean
   showUnavailable: () => void
 }
@@ -30,5 +32,9 @@ export function useMobileSessionSubagentLink(
       showToast(t('chat.subagentGroup.transcriptUnavailable', 'Subagent transcript unavailable')),
     [showToast, t]
   )
-  return useMemo(() => ({ request, shown, showUnavailable }), [request, shown, showUnavailable])
+  const intentId = arrival?.intent ?? null
+  return useMemo(
+    () => ({ request, intentId, shown, showUnavailable }),
+    [request, intentId, shown, showUnavailable]
+  )
 }

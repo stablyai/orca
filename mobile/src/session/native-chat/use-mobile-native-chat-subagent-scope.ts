@@ -68,6 +68,18 @@ export function useMobileNativeChatSubagentScope(
   const [state, dispatch] = useReducer(subagentTranscriptReducer, SUBAGENT_TRANSCRIPT_IDLE)
   const request = link?.request ?? null
 
+  // Fences first: they act on the last render's state, before this commit's request applies.
+  useWaitingFence(state, paneKey, link?.shown ?? true, dispatch)
+  useSupersededFence(state, request === null ? (link?.intentId ?? null) : null, dispatch)
+
+  // A pane without a chat binding sends no rows, so leaving the open sheet's pane closes it here.
+  const openPane = state.kind === 'open' ? state.binding.paneKey : null
+  useEffect(() => {
+    if (openPane !== null && paneKey !== openPane) {
+      dispatch({ type: 'close' })
+    }
+  }, [openPane, paneKey])
+
   useEffect(() => {
     if (request && !consumedIntents.has(request.intentId)) {
       dispatch({ type: 'request', request })
@@ -77,8 +89,6 @@ export function useMobileNativeChatSubagentScope(
       dispatch({ type: 'rows', binding, drawable, settled })
     }
   }, [request, binding, drawable, settled])
-
-  useWaitingFence(state, paneKey, link?.shown ?? true, dispatch)
 
   const showUnavailable = link?.showUnavailable
   const toasted = useRef<string | null>(null)
@@ -160,6 +170,22 @@ function useWaitingFence(
       drop()
     }
   }, [dispatch, paneKey, shown, waiting])
+}
+
+/** Ends a waiting request once a newer route intent that names no subagent arrives; one that
+ *  names a subagent supersedes it through the reducer. */
+function useSupersededFence(
+  state: SubagentTranscriptState,
+  intentId: string | null,
+  dispatch: (event: { type: 'close' }) => void
+): void {
+  const waitingId = state.kind === 'waiting' ? state.request.intentId : null
+  useEffect(() => {
+    if (waitingId !== null && intentId !== null && intentId !== waitingId) {
+      consumeIntent(waitingId)
+      dispatch({ type: 'close' })
+    }
+  }, [dispatch, intentId, waitingId])
 }
 
 /** The rows map limited to drawable children; keeps its identity while that set and its rows hold. */
