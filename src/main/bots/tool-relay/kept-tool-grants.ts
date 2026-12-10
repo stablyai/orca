@@ -78,5 +78,11 @@ export function serveKeptToolGrants(listed?: Iterable<{ toolGrants?: true }>): v
 
 /** True when no daemon relays needed kept grants, or every front finished serving cleanly. */
 export async function keptToolGrantsReady(): Promise<boolean> {
-  return !needed || (serving ? await serving : false)
+  if (!needed) {
+    return true
+  }
+  if (!serving && config) {
+    serveKeptToolGrants()
+  }
+  return serving ? await serving : false
 }

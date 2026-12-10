@@ -24,6 +24,8 @@ let inFlightEnsure: Promise<DaemonClient | null> | null = null
 let inFlightRuntimeDir: string | null = null
 let inFlightAdopt: Promise<DaemonClient[]> | null = null
 let inFlightAdoptRuntimeDir: string | null = null
+let lastAdoptIncomplete = false
+export const isLazyRelayAdoptionIncomplete = (): boolean => lastAdoptIncomplete
 let shutdownEpoch = 0
 let lastShutdownKillDaemon = false
 
@@ -175,11 +177,9 @@ export async function adoptExistingLazyRelayClients(
     if (epoch !== shutdownEpoch) {
       return []
     }
-    if (versionsToConnect.length > 0) {
-      await Promise.all(
-        versionsToConnect.map((version) => connectRelayClient(relayRuntimeDir, version, epoch))
-      )
-    }
+    lastAdoptIncomplete = (
+      await Promise.all(versionsToConnect.map((v) => connectRelayClient(relayRuntimeDir, v, epoch)))
+    ).includes(null)
     if (epoch !== shutdownEpoch) {
       return []
     }

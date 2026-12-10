@@ -363,6 +363,38 @@ describe('agent-home session file cleanup ownership boundary', () => {
     expect((await racingCleanup.sweep()).removed).toBe(0)
     expect(existsSync(deadAgy)).toBe(true)
 
+    // Symlinked provider-home root is never scanned or unlinked through
+    if (process.platform !== 'win32') {
+      const realLinkedHome = join(root, 'linked-hermes-target')
+      const linkedSessions = join(realLinkedHome, 'orca-sessions')
+      mkdirSync(linkedSessions, { recursive: true })
+      const linkedDeadFile = join(linkedSessions, 'sess-through-symlink.json')
+      writeFileSync(linkedDeadFile, makeOrcaSessionJson(stateDir, 'tok-linked-dead'))
+      const symlinkedHome = join(root, 'symlinked-hermes-home')
+      symlinkSync(realLinkedHome, symlinkedHome)
+      const symlinkCleanup = createChatFileCleanup({
+        stateDirectory: stateDir,
+        listHeldSessionIds: () => ['chat-linked'],
+        listRecords: () => [makeHermesRecord('chat-linked', symlinkedHome)],
+        getRecord: () => null,
+        hasLiveChild: () => false,
+        serialize: async (_id, task) => task(),
+        deleteSessionCheckpoints: async () => undefined,
+        logger: silentLogger,
+        extraEntries: [
+          createAgentHomeSessionFileEntry({
+            stateDirectory: stateDir,
+            listRecords: () => [makeHermesRecord('chat-linked', symlinkedHome)],
+            homeDir: join(root, 'empty-home'),
+            env: {},
+            isTokenLive: () => false
+          })
+        ]
+      })
+      expect((await symlinkCleanup.sweep()).removed).toBe(0)
+      expect(existsSync(linkedDeadFile)).toBe(true)
+    }
+
     // Normal sweep removes deadAgy, leaves otherAgy and non-empty agySessions dir
     const cleanup = createChatFileCleanup({
       stateDirectory: stateDir,
