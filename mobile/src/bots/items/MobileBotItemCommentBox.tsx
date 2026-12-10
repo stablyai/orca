@@ -55,7 +55,10 @@ import {
   useMobileNativeChatDictationFailed
 } from '../../session/native-chat/composer/dictation/MobileNativeChatDictationLeading'
 import { useMobileNativeChatComposerDictation } from '../../session/native-chat/composer/dictation/use-mobile-native-chat-composer-dictation'
-import { useMobileComposerFocus } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
+import {
+  useMobileComposerFocus,
+  useMobileNativeChatDraftInputs
+} from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { pressedStyle, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -63,6 +66,8 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { BotItemCommentMicContext } from './bot-item-comment-mic'
 import { MobileBotItemReplyQuote } from './MobileBotItemReplyQuote'
 import { useBotDraftImages } from '../use-bot-draft-images'
+import { useMobileNativeChatFileAttachments } from '../../session/native-chat/composer/attachments/use-mobile-native-chat-file-attachments'
+import { nativeChatTextWithFileReferences } from '../../session/native-chat/composer/attachments/mobile-native-chat-file-attachment'
 import {
   botItemCommentDraftKey,
   botItemCommentDrafts as drafts,
@@ -76,7 +81,6 @@ import { hiddenCharacterRemovalNotice } from '../../../../src/shared/text/prompt
 // Skills picked into each item's draft, by the file the comment's mail names.
 const pickedSkills = new Map<string, readonly BotItemCommentSkill[]>()
 const NO_SKILLS: readonly BotItemCommentSkill[] = []
-const NO_FILES: readonly never[] = []
 
 /** The agent's question the item waits on, and who asked it. */
 export type BotItemWaitingQuestion = BotItemWaitingLine & { asker: string }
@@ -222,6 +226,15 @@ export function MobileBotItemCommentBox({
     editText: (change) => (shownDrafts.get(key) ?? setText)(change(drafts.get(key) ?? '')),
     showToast
   })
+  const files = useMobileNativeChatFileAttachments({
+    client,
+    sessionId: attachTo,
+    scopeKey: uid,
+    enabled: attachTo !== null,
+    showToast
+  })
+  const filesPicking = useMobileNativeChatDraftInputs(uid, 'pending') ?? 0
+  const filesUploading = filesPicking > 0 || files.files.some((file) => !file.path)
   const micActive = mic?.micActive ?? false
   const micLive = micActive || Boolean(mic?.micStarting || mic?.micProcessing)
   const dictationFailed = useMobileNativeChatDictationFailed()
@@ -230,7 +243,11 @@ export function MobileBotItemCommentBox({
   // Send waits for every photo's upload, as on the desktop. A second comment queues behind one
   // still in flight: the store posts them in order.
   const canSend =
-    online && (text.trim().length > 0 || photos.images.length > 0) && !photos.uploading && !micLive
+    online &&
+    (text.trim().length > 0 || photos.images.length > 0 || files.files.length > 0) &&
+    !photos.uploading &&
+    !filesUploading &&
+    !micLive
   const send = () => {
     if (canSend) {
       let skills: BotItemCommentSkill[]
@@ -251,7 +268,10 @@ export function MobileBotItemCommentBox({
         return
       }
       const limit = onSend(
-        text.trim(),
+        nativeChatTextWithFileReferences(
+          text.trim(),
+          files.files.flatMap(({ path }) => (path ? [{ path }] : []))
+        ),
         photos.images.map((image) => image.path),
         quote?.id ?? null,
         skills
@@ -264,6 +284,7 @@ export function MobileBotItemCommentBox({
       pickedSkills.delete(key)
       setText('')
       photos.clearSent(photos.images.map((image) => image.id))
+      files.removeFiles(files.files.map((file) => file.id))
     }
   }
   const notice = !online
@@ -275,6 +296,7 @@ export function MobileBotItemCommentBox({
     : hidden.removal && hiddenCharacterRemovalNotice(hidden.removal, t)
   const hasChrome = Boolean(
     photos.images.length ||
+    files.files.length ||
     micLive ||
     dictationFailed ||
     menu.rows.length ||
@@ -304,9 +326,10 @@ export function MobileBotItemCommentBox({
         >
           <MobileNativeChatComposerAttachments
             images={photos.images}
-            files={NO_FILES}
+            files={files.files}
             imageSource={imageSource}
             onRemoveImage={photos.remove}
+            onRemoveFile={(id) => files.removeFiles([id])}
             numbered
           />
           {quote ? (
@@ -369,8 +392,10 @@ export function MobileBotItemCommentBox({
               {attachTo ? (
                 <MobileNativeChatComposerAttachButton
                   onAttachImage={() => void photos.attach()}
-                  onAttachFiles={undefined}
-                  structured={false}
+                  onAttachFiles={() => void files.attachFiles()}
+                  structured
+                  menu={menu}
+                  skillsOnly
                   isAttaching={false}
                   disabled={!online}
                 />
