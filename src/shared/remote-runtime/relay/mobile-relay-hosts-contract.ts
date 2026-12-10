@@ -21,6 +21,9 @@ export type MobileRelayHost = {
   unavailableOnDesktop?: true
   /** The server's store identity as the desktop verified it; cross-store records name it. */
   installationId?: string
+  /** The server process the desktop last verified, new on every start. Only Home's `pickHomeWslHosts` reads it,
+   *  to keep copies of one store apart; it never goes into params or fences. */
+  runtimeId?: string
   /** The server publishes worktreeRowsChanged, so phones hear its row changes as relayHostRowsChanged. */
   rowChanges?: true
   /** This desktop runs the server over SSH, so its update is the desktop's managedServer.update. */
