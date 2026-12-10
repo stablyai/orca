@@ -106,6 +106,10 @@ export function botTakesGitHubRepo(bot: Pick<Bot, 'github'>, seen: GitHubRepoSee
   return seen !== null && chosen.some((repo) => sameGitHubRepo(repo, seen))
 }
 
+/** `--offer github` with both --workspace and --repos: the org comes first, then its repositories. */
+export const GITHUB_REPOS_WITH_WORKSPACE =
+  '--workspace and --repos are separate offers: first `--offer github --workspace <org>` so your owner adds the org, then `--offer github --repos owner/name,…` once it is connected.'
+
 /** The plain refusal for work in a repository that doesn't reach the bot. */
 export function gitHubRepoNotChosen(botName: string, repo: string): string {
   return (

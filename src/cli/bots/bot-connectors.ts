@@ -1,6 +1,9 @@
 // `orca bot connectors [--offer <source> [--repos owner/name,…]]`: what a bot can use where, or a Connect card for its owner.
 import { OFFER_SOURCES } from '../../shared/bots/bot-connector-offer'
-import { parseGitHubRepoNames } from '../../shared/bots/bot-github-repos'
+import {
+  GITHUB_REPOS_WITH_WORKSPACE,
+  parseGitHubRepoNames
+} from '../../shared/bots/bot-github-repos'
 import { formatBotConnectors, type BotConnectorsView } from '../../shared/bots/bot-connectors-view'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { CommandHandler } from '../dispatch/dispatch'
@@ -38,6 +41,9 @@ export const BOT_CONNECTORS_HANDLERS: Record<string, CommandHandler> = {
     }
     if (reposFlag !== undefined && source !== 'github') {
       throw new RuntimeClientError('invalid_argument', '--repos goes with --offer github.')
+    }
+    if (reposFlag !== undefined && workspace) {
+      throw new RuntimeClientError('invalid_argument', GITHUB_REPOS_WITH_WORKSPACE)
     }
     let repos: string[] | undefined
     try {
