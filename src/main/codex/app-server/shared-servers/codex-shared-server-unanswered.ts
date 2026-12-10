@@ -2,25 +2,21 @@ import { CodexAppServerTimeoutError } from '../codex-app-server-request-error'
 import { providerRelayQuitting } from '../../../provider-relay/app-provider-relays'
 import { armReadingDeadline, CODEX_SHARED_SERVER_HUNG_MS } from './codex-shared-server-hang-watch'
 import { reportCodexSharedServerProblem } from '../codex-server-launch-telemetry'
+import { codexSharedServerProblemFacts } from './codex-shared-server-problem-facts'
+import type { CodexSharedServer } from './codex-shared-server'
 
 type UnansweredWatch = {
   readonly threadId: string | null
   readonly cancel: () => void
 }
 
-export type UnansweredServerTarget = {
-  readonly pid: number | undefined
-  readonly closed: boolean
-  draining: boolean
-  readonly keep: { readonly isHandedOff: boolean; readonly toDaemon: boolean }
-  readonly leases: ReadonlySet<{ readonly handedOff: boolean }>
-  readonly physicalConnection: { close: () => Promise<boolean> } | null
-  readonly unanswered: CodexSharedServerUnanswered
-}
-
 /** Retires a shared server whose open or turn/start went unanswered, unless already closed or
  *  handed off to its daemon for quit. */
-export function retireUnansweredCodexServer(server: UnansweredServerTarget, method: string): void {
+export function retireUnansweredCodexServer(
+  server: CodexSharedServer,
+  method: string,
+  readerPaused: boolean
+): void {
   if (
     server.closed ||
     providerRelayQuitting() ||
@@ -35,7 +31,14 @@ export function retireUnansweredCodexServer(server: UnansweredServerTarget, meth
   console.warn(
     `[codex-shared-server] pid ${server.pid ?? '?'} left ${method} unanswered for ${CODEX_SHARED_SERVER_HUNG_MS} ms; retiring it`
   )
-  reportCodexSharedServerProblem('hang_retired')
+  reportCodexSharedServerProblem(
+    'hang_retired',
+    codexSharedServerProblemFacts(
+      server,
+      method === 'turn/start' ? 'turn_start_unanswered' : 'open_unanswered',
+      { readerPaused }
+    )
+  )
   void server.physicalConnection?.close()
 }
 
@@ -47,7 +50,7 @@ export class CodexSharedServerUnanswered {
   private disposed = false
 
   constructor(
-    private readonly onUnanswered: (method: string) => void,
+    private readonly onUnanswered: (method: string, readerPaused: boolean) => void,
     private readonly pausedMs: () => number
   ) {}
 
@@ -61,11 +64,11 @@ export class CodexSharedServerUnanswered {
     }
     const entry: UnansweredWatch = {
       threadId,
-      cancel: armReadingDeadline(CODEX_SHARED_SERVER_HUNG_MS, this.pausedMs, () => {
+      cancel: armReadingDeadline(CODEX_SHARED_SERVER_HUNG_MS, this.pausedMs, (readerPaused) => {
         if (!this.drop(entry)) {
           return
         }
-        this.onUnanswered(method)
+        this.onUnanswered(method, readerPaused)
       })
     }
     this.watches.add(entry)

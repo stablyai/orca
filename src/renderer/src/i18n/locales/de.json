@@ -1505,7 +1505,17 @@
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
       "inlineBlameKeywordAuthor": "Autor",
-      "inlineBlameKeywordAnnotation": "Anmerkung"
+      "inlineBlameKeywordAnnotation": "Anmerkung",
+      "defaultWorktreeHost": {
+        "automatic": "Automatisch",
+        "automaticDetail": "Aktivem Arbeitsbereich folgen",
+        "description": "Beim Erstellen eines Worktrees unter „Ausführen auf“ vorausgewählt, sofern das Projekt dort eingerichtet ist.",
+        "keywordHost": "Standard-Host",
+        "keywordRemote": "Remote-Host",
+        "keywordRunOn": "ausführen auf",
+        "keywordServer": "Server",
+        "title": "Standard-Host für neue Worktrees"
+      }
     },
     "openInApp": {
       "preset": {
@@ -3095,7 +3105,8 @@
             "otherMachine": "Port {{port}} konnte nicht weitergeleitet werden: Dieser Arbeitsbereich läuft nicht auf {{host}} selbst.",
             "useSshPorts": "Port {{port}} von {{host}} konnte nicht weitergeleitet werden. Unter „Ports“ weiterleiten und dann erneut versuchen.",
             "restoredMoved": "Port {{port}} von {{host}} an localhost:{{localPort}} weitergeleitet",
-            "restoredMovedReason": "localhost:{{previousPort}} wird auf diesem Computer bereits verwendet."
+            "restoredMovedReason": "localhost:{{previousPort}} wird auf diesem Computer bereits verwendet.",
+            "unavailableInWeb": "Port {{port}} von {{host}} konnte nicht weitergeleitet werden. Portweiterleitung ist im Web-Client nicht verfügbar."
           },
           "forwardedUrl": {
             "openedIpv4": "127.0.0.1:{{port}} statt localhost geöffnet",
@@ -5902,6 +5913,8 @@
             "8dea9b5cdf": "Keine aktivierten Agenten",
             "terminalListNeedsServerUpdate": "Orca auf diesem Server aktualisieren, um Terminal-Agenten aufzulisten",
             "terminalListFailed": "Terminal-Agenten für diesen Arbeitsbereich konnten nicht aufgelistet werden",
+            "terminalListWslStopped": "Diese WSL-Distribution ist gestoppt. Öffne ein Terminal, um sie zu starten und ihre Agenten aufzulisten.",
+            "agentListWslStopped": "Diese WSL-Distribution ist gestoppt. Ihre Agenten werden aufgelistet, sobald sie läuft.",
             "chatNotInstalled": "Nicht installiert",
             "chatInstallRequired": "Installation erforderlich",
             "chatNotOverSsh": "Kein Chat über SSH",
@@ -14273,6 +14286,7 @@
             "update": "Aktualisieren",
             "rollback": "Zurücksetzen",
             "recover": "Wiederherstellen",
+            "updating": "Wird aktualisiert…",
             "cancelStop": "Stoppen abbrechen",
             "confirmStop": "Server stoppen und entfernen",
             "keep": "Weiterlaufen lassen",
@@ -21807,7 +21821,8 @@
         "loadingBotChats": "Chats von {{name}} werden geladen…",
         "noMatchingChats": "Keine passenden Chats",
         "noOtherChats": "Keine anderen Chats",
-        "retryChats": "Erneut versuchen"
+        "retryChats": "Erneut versuchen",
+        "uploadStalled": "Upload hängt — Verbindung prüfen und erneut versuchen"
       },
       "tool": {
         "exitCode": "Rückgabecode {{value0}}",
@@ -23327,6 +23342,7 @@
         "annotate": "Kommentieren",
         "annotateUnavailable": "Auf diesem Bild können keine Notizen gezeichnet werden.",
         "atTime": "bei {{time}}",
+        "captureFailed": "Dieses Bild konnte nicht erfasst werden. Setze die Markierung erneut.",
         "clear": "Leeren",
         "close": "Schließen",
         "closeEditor": "Editor schließen",
@@ -23353,16 +23369,21 @@
         "notSaved": "Deine Änderung an Notiz {{number}} ist nicht gespeichert.",
         "noteNumber": "Notiz {{number}}",
         "placeholder": "Notiz hinzufügen",
+        "play": "Abspielen",
         "remove": "Entfernen",
         "removeNote": "Notiz {{number}} entfernen",
         "removed_one": "{{count}} entfernt",
         "removed_other": "{{count}} entfernt",
         "save": "Speichern",
+        "seek": "Position",
         "showNotes_one": "Notizen anzeigen ({{count}})",
         "showNotes_other": "Notizen anzeigen ({{count}})",
+        "speed": "Wiedergabegeschwindigkeit {{speed}}×",
         "stepBlocked": "Schließe oder leere die Notizen, um zwischen Bildern zu wechseln",
         "title": "Notizen",
         "undo": "Rückgängig",
+        "videoLoading": "Video wird geladen…",
+        "videoUnavailable": "Dieses Video kann hier nicht abgespielt werden.",
         "zoomIn": "Vergrößern",
         "annotateTooLarge": "Dieses Bild ist zu groß, um Notizen darauf zu zeichnen (über 33 Megapixel).",
         "imageNotReady": "Das Bild ist noch nicht bereit.",
@@ -23375,7 +23396,30 @@
         "closeTooLarge": "Zu groß für Notizen.",
         "goneNotAdded": "Die Notizen zu {{name}} wurden nicht hinzugefügt.",
         "closeAdds": "Wird beim Schließen zu deiner Nachricht hinzugefügt",
-        "closeAndAdd": "Schließen und Notizen zur Nachricht hinzufügen"
+        "closeAndAdd": "Schließen und Notizen zur Nachricht hinzufügen",
+        "openInEditor": "Im Editor öffnen",
+        "pause": "Pause",
+        "noLength": "Notizen brauchen ein Video mit bekannter Länge.",
+        "videoControls": "Videosteuerung",
+        "videoNotLocal": "Notizen zu Videobildern gibt es für Videos in Workspaces auf diesem Computer, nicht auf SSH-Hosts oder gekoppelten Servern.",
+        "zoomWhileAnnotating": "Notizen gelten für das ganze Bild",
+        "seekValue": "{{time}} von {{duration}}",
+        "movedToFrame": "Zeigt das Bild bei {{time}}.",
+        "captureUnreadable": "Das Video lässt sich an dieser Stelle nicht lesen.",
+        "closeBusy": "Andere Notizen werden gerade hinzugefügt. Schließe gleich noch einmal.",
+        "addingNotes": "Notizen werden zur Nachricht hinzugefügt…",
+        "seekValueNoted": "{{position}}, Bild mit Notizen",
+        "smallFrame": "Für ein schärferes Bild das Fenster verbreitern.",
+        "captureFull": "Kein Platz für ein weiteres Bild. Schließe, um diese Notizen hinzuzufügen, und öffne das Video dann erneut für weitere.",
+        "captureCovered": "Etwas verdeckt das Bild. Schiebe es weg und setze die Markierung erneut.",
+        "capturing": "Dieses Bild wird erfasst…",
+        "notSeekable": "Notizen brauchen ein Video, in dem man springen kann.",
+        "videoNeedsDesktop": "Notizen zu Videobildern gibt es in der Desktop-App.",
+        "videoAttached": "Notizen zu Bildern sind für angehängte Videos nicht verfügbar.",
+        "openInEditorAddsNotes": "Im Editor öffnen und Notizen zur Nachricht hinzufügen",
+        "copyNotes": "Notizen kopieren",
+        "notesCopied": "Notizen kopiert. Verwerfen schließt, ohne sie zur Nachricht hinzuzufügen.",
+        "notesCopyFailed": "Die Notizen konnten nicht kopiert werden."
       },
       "harnessSwitch": {
         "pendingNextTurn": "Wechsel zu {{agent}} für deine nächste Nachricht"
@@ -24444,6 +24488,25 @@
         "serverDescription": "Terminal-Designs, die {{host}} für Smartphones und Headless-Terminals verwendet.",
         "serverLoadFailed": "Terminal-Designs konnten nicht von {{host}} geladen werden.",
         "retry": "Erneut versuchen"
+      },
+      "mobile": {
+        "remote": {
+          "localDescription": "Das Smartphone muss sich im selben Netzwerk oder Tailscale wie {{host}} befinden.",
+          "offline": "{{host}} ist offline. Verbindung zu {{host}} wiederherstellen, um ein Smartphone zu koppeln.",
+          "overview": "Dein Smartphone verbindet sich direkt mit {{host}}.",
+          "pathGroup": "Wie das Smartphone {{host}} erreicht",
+          "relayDescription": "Das Smartphone kann Mobilfunk oder ein beliebiges WLAN nutzen. Verwendet das Orca-Konto von {{host}}.",
+          "relayNotEntitled": "Orca Relay ist in dem Orca-Konto, bei dem {{host}} angemeldet ist, nicht enthalten.",
+          "relayOnlyNote": "Nur Relay: {{host}} lauscht nur lokal auf sich selbst, daher verbindet sich dein Smartphone über Orca Relay.",
+          "relaySignedOutTitle": "{{host}} muss sich für Relay bei Orca anmelden.",
+          "signInHost": "{{host}} bei Orca anmelden",
+          "signInWaiting": "Anmeldung im Browser bestätigen. Bestätigungscode: {{code}}",
+          "terminalFallback": "Bis dahin diesen Befehl in einem Terminal auf {{host}} ausführen:",
+          "title": "Smartphone mit {{host}} koppeln",
+          "updateRequired": "Orca auf {{host}} aktualisieren, um von hier aus ein Smartphone zu koppeln.",
+          "useRelay": "Relay verwenden"
+        },
+        "remoteHostDescription": "Terminals und Agenten auf {{host}} vom Smartphone aus steuern."
       }
     },
     "agentChildRow": {
@@ -24705,7 +24768,8 @@
       "fileRenameFailed": "„{{name}}“ konnte nicht umbenannt werden.",
       "dropTooManyPaths": "Die abgelegten Elemente enthalten zu viele Pfade.",
       "dropPathsTooLarge": "Die Liste der abgelegten Pfade ist zu groß.",
-      "fileOwnerResolveFailed": "Der Eigentümer der Datei konnte nicht ermittelt werden."
+      "fileOwnerResolveFailed": "Der Eigentümer der Datei konnte nicht ermittelt werden.",
+      "redoDeleteKeptChanges": "„{{name}}“ wurde nach dem Wiederherstellen durch Rückgängig geändert und beim Wiederholen daher beibehalten."
     },
     "agentNotes": {
       "targetSelected": "ausgewählte",
@@ -24798,6 +24862,10 @@
         "sentNotesStillListed": "Notizen gesendet, aber noch in der Liste.",
         "removeSentNotes": "Entfernen"
       }
+    },
+    "paneResize": {
+      "resizeSplit": "Größe der Teilung ändern",
+      "resizeSidebar": "Größe der Seitenleiste ändern"
     }
   },
   "dashboardPopout": {
@@ -26732,7 +26800,10 @@
   "wslMove": {
     "entry": {
       "hostRow": "Projekte aus dieser Distribution verschieben…",
-      "projectMenu": "Auf den {{distro}}-Host verschieben…"
+      "projectMenu": "Auf den {{distro}}-Host verschieben…",
+      "hostRowOfferMove": "Projekte verschieben…",
+      "hostRowOffer_one": "{{count}} Projekt öffnet die Dateien dieser Distribution von Windows aus.",
+      "hostRowOffer_other": "{{count}} Projekte öffnen die Dateien dieser Distribution von Windows aus."
     },
     "blockers": {
       "title": "Bevor diese Projekte verschoben werden können",
@@ -26918,7 +26989,7 @@
       "titleOne": "1 Projekt auf den Host {{distro}} verschieben",
       "titleMany": "{{n}} Projekte auf den Host {{distro}} verschieben",
       "why": "Git und Terminals werden schneller und zuverlässiger.",
-      "waits": "Läuft in diesen Projekten noch etwas, wartet das Verschieben darauf. Orca beendet es nicht für dich.",
+      "waits": "Projekte mit laufender Arbeit können erst verschoben werden, wenn sie beendet ist. Orca beendet sie nicht für dich.",
       "move": "Verschieben…",
       "notNow": "Nicht jetzt",
       "dontAskAgain": "Nicht mehr fragen",
@@ -26939,6 +27010,19 @@
       "dismiss": "Ausblenden",
       "wsl1": "{{distro}} verwendet WSL 1 und kann keinen Orca-Host ausführen. Konvertiere die Distribution mit {{command}} und verschiebe die Projekte dann auf ihren Host oder entferne sie aus Orca.",
       "checkAgain": "Erneut prüfen"
+    },
+    "offline": {
+      "title": "Offline: von Windows aus geöffnet in {{distro}}",
+      "why": "Orca öffnet WSL-Projekte nicht mehr von Windows aus. Verschiebe dieses Projekt auf den Host {{distro}}, um es weiter zu nutzen, oder entferne es aus Orca. Deine Dateien bleiben, wo sie sind.",
+      "folderWhy": "Orca öffnet WSL-Ordner nicht mehr von Windows aus. Verschiebe diese Ordner-Workspaces auf den Host {{distro}}, um sie weiter zu nutzen, oder entferne sie aus Orca. Deine Dateien bleiben, wo sie sind.",
+      "wsl1": "{{distro}} verwendet WSL 1 und kann keinen Orca-Host ausführen. Konvertiere es mit {{command}} und verschiebe dieses Projekt dann auf seinen Host, oder entferne es aus Orca.",
+      "copyCommand": "{{command}} kopieren",
+      "move": "Auf Host {{distro}} verschieben…",
+      "remove": "Aus Orca entfernen…",
+      "refusal": "Von Windows aus geöffnete Projekte in {{distro}} sind offline. Verschiebe sie auf den Host {{distro}} oder entferne sie aus Orca."
+    },
+    "repair": {
+      "blockedUnreadable": "{{path}} (Orca kann nicht auf den Ordner zugreifen)"
     }
   },
   "onboarding": {
@@ -27380,9 +27464,11 @@
     "saveFailed": "Deine Auswahl konnte nicht gespeichert werden. Versuche es erneut.",
     "notNow": "Nicht jetzt",
     "global": {
-      "title": "Windows als Standard-Laufzeit festlegen",
-      "why": "Neue Projekte laufen standardmäßig in WSL. Orca beendet die Unterstützung für Agenten in WSL bei Projekten auf Windows-Laufwerken, daher sollten neue Projekte unter Windows laufen, wo sich Agenten eventuell neu anmelden müssen. Projekte, die jetzt WSL nutzen, behalten es samt ihrer Agent-Anmeldungen, bis du für jedes einzeln entscheidest.",
+      "title": "Neue Projekte auf Windows-Laufwerken unter Windows ausführen",
+      "why": "Neue Projekte, die du auf einem Windows-Laufwerk (wie C:\\) hinzufügst, laufen standardmäßig in WSL. Orca beendet die Unterstützung dafür, daher sorgt „Windows verwenden“ dafür, dass neue Projekte auf Windows-Laufwerken unter Windows laufen, wo sich Agenten eventuell neu anmelden müssen.",
+      "unaffected": "Bestehende Projekte behalten ihre jetzige Laufzeit. Projekte in WSL (\\\\wsl.localhost) sind nicht betroffen.",
       "useWindows": "Windows verwenden",
+      "dontAskAgain": "Nicht mehr fragen",
       "movedWorkspace": "Agents im Arbeitsbereich von {{name}} in {{from}} starten dann mit der Einrichtung von {{to}}; seine Terminals starten weiter in {{from}}.",
       "movedWorkspaceFix": "Wenn du das nicht möchtest, stelle das Projekt vorher in den Einstellungen auf Windows oder auf seine eigene Distribution um."
     },
@@ -27401,6 +27487,11 @@
       "wslFolder": "Ein Teil von {{name}} liegt in {{distro}}, daher kann das Projekt nicht als Ganzes zu Windows wechseln. Klone sein Repository vom Windows-Laufwerk nach {{distro}} oder entferne zuerst den WSL-Ordner aus dem Projekt.",
       "repairOneWay": "Reparieren lässt sich nicht rückgängig machen: Diese Arbeitsbereiche funktionieren danach nur noch mit Git für Windows."
     }
+  },
+  "wslHostWindowsDriveFolder": {
+    "choice": "Auf {{drive}} lassen, Agenten in {{distro}} ausführen",
+    "updateHost": "Orca in {{distro}} aktualisieren, um dort Agenten in einem Ordner auf einem Windows-Laufwerk auszuführen.",
+    "warning": "Nur für Agenten und Terminals. Quellcodeverwaltung, Worktrees und Branches bleiben im Windows-Eintrag. Änderungen aus Windows erscheinen beim Aktualisieren. Suche und Schnellöffnen können bei großen Ordnern langsam sein oder abbrechen. Git, das Agenten dort selbst ausführen, kann falsche Zeilenende-Änderungen melden und langsam sein."
   },
   "wslDriveUnc": {
     "label": "Speicherort",
@@ -27658,6 +27749,7 @@
       "agentNoCompletion": "Der Agent der Automatisierung hat keinen Abschluss gemeldet.",
       "watchTimedOut": "Orca hat die Überwachung dieser Ausführung nach 6 Stunden ohne Abschlusssignal beendet.",
       "wslDistroStopped": "Die WSL-Distribution {{distro}} ist gestoppt, daher hat dieser geplante Lauf sie nicht gestartet. Starte die Distribution oder nutze „Jetzt ausführen“; spätere Läufe finden statt, solange sie läuft.",
+      "wslBridgeOffline": "Von Windows aus geöffnete Projekte in {{distro}} sind offline. Verschiebe sie auf den Host {{distro}} oder entferne sie aus Orca.",
       "projectSetupState": {
         "notSetUp": "Das Projekt ist auf dem ausgewählten Automatisierungs-Host nicht eingerichtet.",
         "settingUp": "Das Projekt wird auf dem ausgewählten Automatisierungs-Host noch eingerichtet.",
@@ -27753,7 +27845,8 @@
       "agent": "Agent",
       "agentInChat": "Agent dieses Chats",
       "agentInChatHelp": "Eine Ausführung in einem Chat verwendet weiterhin den Agenten dieses Chats.",
-      "agentSameAsBot": "Wie {{name}}"
+      "agentSameAsBot": "Wie {{name}}",
+      "sessionInChat": "Setzt den Chat fort"
     },
     "botEvents": {
       "label": "Ereignisse",
@@ -28274,7 +28367,7 @@
         "drop": "Zum Verwenden loslassen"
       },
       "generate": {
-        "placeholder": "Beschreibe das Aussehen deines Bots…",
+        "placeholder": "Ein Aussehen beschreiben…",
         "describe": "Bildbeschreibung",
         "button": "Generieren",
         "generating": "Wird generiert…",
@@ -28292,7 +28385,8 @@
         "unavailable": "Kein installierter Agent kann Bilder erzeugen.",
         "failed": "{{agent}} konnte kein Bild erzeugen. Versuche es erneut.",
         "face": "Bild generieren",
-        "agent": "Mit {{agent}} generieren"
+        "agent": "Mit {{agent}} generieren",
+        "needsAgent": "Erfordert Anmeldung bei Codex oder Grok."
       }
     },
     "linear": {
@@ -28783,7 +28877,8 @@
       },
       "hostSleeping": "Ruht · wird bei Nutzung aufgeweckt",
       "wslWaking": "{{distro}} wird aufgeweckt…",
-      "hostWaking": "Wird aufgeweckt…"
+      "hostWaking": "Wird aufgeweckt…",
+      "upload": "Hochladen"
     },
     "apps": {
       "close": "Schließen",
@@ -29152,7 +29247,32 @@
         "cancel": "Abbrechen",
         "done": "Als erledigt markieren",
         "more": "Mehr",
-        "select": "{{title}} auswählen"
+        "select": "{{title}} auswählen",
+        "waitingOn": {
+          "automation": "Automatisierung",
+          "calendarEvent": "Kalenderereignis",
+          "ciChecks": "CI-Checks",
+          "deploy": "Deployment",
+          "email": "E-Mail",
+          "event": "Ereignis",
+          "githubActionsBuild": "GitHub Actions-Build",
+          "githubEvent": "GitHub-Ereignis",
+          "githubIssue": "GitHub-Issue",
+          "githubReply": "GitHub-Antwort",
+          "linearIssue": "Linear-Issue",
+          "prClose": "PR-Schließung",
+          "prMerge": "PR-Merge",
+          "prReview": "PR-Review",
+          "prUpdate": "PR-Aktualisierung",
+          "securityAlert": "Sicherheitswarnung",
+          "slackReaction": "Slack-Reaktion",
+          "slackReply": "Slack-Antwort",
+          "webhook": "Webhook"
+        },
+        "waitingOnEvent": "Wartet auf: {{what}}",
+        "waitingOnReminder": "Wartet auf Erinnerung",
+        "waitingOnReminderAt": "Wartet auf Erinnerung · {{when}}",
+        "waitingOnUntil": "Wartet auf: {{what}} · bis {{when}}"
       },
       "selected": "{{count}} ausgewählt",
       "stale": {
@@ -29213,7 +29333,10 @@
         "sendOther": "Antwort senden",
         "answered": "Beantwortet",
         "answeredCount": "{{count}} von {{total}} beantwortet",
-        "change": "Ändern"
+        "change": "Ändern",
+        "answeredSkippedCount": "{{count}} beantwortet, {{skipped}} übersprungen",
+        "skip": "Überspringen",
+        "skipQuestion": "Diese Frage überspringen"
       },
       "readMoreClosedFailed": "Weitere geschlossene Einträge konnten nicht gelesen werden",
       "wait": {
@@ -31003,7 +31126,7 @@
     "sharingPage": {
       "teammates": "Teammitglieder",
       "add": "Hinzufügen",
-      "copyLink": "Kopierlink",
+      "copyLink": "Kopie teilen",
       "createCopyLink": "Kopierlink erstellen",
       "anyoneCanCopy": "Jeder mit dem Link kann eine Kopie erstellen",
       "linkActions": "Link-Aktionen",
@@ -31011,6 +31134,19 @@
       "stopSharing": "Teilen beenden…",
       "allYourLinks": "Alle deine Links",
       "alreadyUpToDate": "Der Link ist bereits aktuell"
+    },
+    "discord": {
+      "errors": {
+        "capacityReached": "Die Discord-Beta ist derzeit ausgelastet. Wir geben Bescheid, sobald wieder Plätze frei sind."
+      },
+      "setup": {
+        "preview": {
+          "ask": "heutiges Deployment zusammenfassen",
+          "label": "Erwähne {{command}} in einem Discord-Kanal, um {{name}} zu fragen. Zum Beispiel: „{{example}}“.",
+          "now": "jetzt",
+          "you": "Du"
+        }
+      }
     }
   },
   "plugins": {

@@ -4,7 +4,9 @@ import { ownerOnly } from './bots-caller-gates'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
 import { releaseHeldBotMail } from '../../../bots/bot-paused-mail'
-import type { RpcContext } from '../core'
+import { InvalidArgumentError, type RpcContext } from '../core'
+import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
+import { syncBotHomePermission } from '../../../bots/bot-home-permission-sync'
 import { relinkBotSkills } from '../../../bots/bot-skill-projects'
 import {
   getBotProjectDisabledSkills,
@@ -18,12 +20,20 @@ import { syncBotLaunchOptions } from '../../../bots/bot-launch-sync'
 import { normalizeBotProjectUpdate } from '../../../../shared/bots/bot-project-context'
 import { sameBotAgentSetup } from '../../../../shared/bots/bot-agent-setup'
 import type { Bot } from '../../../../shared/bot-types'
+import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
+import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if (params.updates.slackMirror !== undefined) {
     ownerOnly(context, 'Only the owner can change what posts to Slack')
   }
+  if (params.updates.telegramMirror !== undefined) {
+    ownerOnly(context, 'Only the owner can change what posts to Telegram')
+  }
   const u = params.updates
+  if ((u.telegramBots !== undefined || u.telegramMirror !== undefined) && !telegramConnectorOn()) {
+    throw new Error(BOT_TELEGRAM_OFF)
+  }
   if (
     u.members !== undefined ||
     u.addMembers !== undefined ||
@@ -31,7 +41,12 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     u.projectId !== undefined ||
     u.projectSecretGrants !== undefined
   ) {
-    ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
+    const refusal = 'Only your owner changes your Who can ask or permissions, in Orca.'
+    ownerOnly(context, refusal)
+    // A teammate's Orca may rename the shared agent, not change who reaches it or its permission.
+    if (botShareScopeOf(context)) {
+      throw new InvalidArgumentError(refusal)
+    }
   }
   let projectChanged = false
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
@@ -53,6 +68,9 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       : bot.launch !== undefined)
   if (launchChanged && prior.setup) {
     await syncBotLaunchOptions(context.runtime, bot.id, bot.agent, prior.setup)
+  }
+  if (params.updates.permissionMode !== undefined) {
+    await syncBotHomePermission(context.runtime, bot.id)
   }
   if (params.updates.skillProjects !== undefined || params.updates.projectId !== undefined) {
     // Replies after the links and caches change, so a `/` menu opened next lists them.

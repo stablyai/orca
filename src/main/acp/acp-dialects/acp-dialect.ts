@@ -341,6 +341,8 @@ export type AcpDialect = {
     | Pick<AcpTurnEnding, 'stopReason' | 'usageLimit' | 'providerFailure' | 'failureFrame'>
     | undefined
   authenticationRequired?(error: AcpAgentError): boolean
+  /** The configured MCP server this start rejection names as why the session could not start. */
+  startupMcpServerFailure?(error: AcpAgentError): string | undefined
   /** The agent dropped this session; only a new child can reopen it. */
   sessionLost?(error: AcpAgentError, sessionId: string): boolean
   /** A mapped failure notice says the agent dropped this session, though its prompt ends normally. */

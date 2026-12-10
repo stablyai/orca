@@ -14,7 +14,10 @@ import {
 } from '../../agent-session/ownership/agent-session-claim-identity'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { buildAgentResumeStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-resume-startup'
-import { agentLaunchQuotingShell } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
+import {
+  agentLaunchQuotingShell,
+  localAgentHostPlatform
+} from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 import { OrchestrationError } from '../../orchestration/orchestration-error'
 import { withAgentSessionAccountEnv } from '../../agent-session/environment/agent-session-account-env'
 import { resolveWslHostAgentResumeInputs } from '../../terminal/launch/wsl-host-agent-terminal-launch'
@@ -186,6 +189,9 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
         sessionOptions: this.toAgentSessionOptions(request.launchPreferences),
         sessionOptionsOverrideAgentArgs: Boolean(request.launchPreferences),
         platform,
+        agentHostPlatform: isRemote
+          ? undefined
+          : localAgentHostPlatform(platform, launchRuntime.pty.shellOverride),
         shell,
         isRemote
       })

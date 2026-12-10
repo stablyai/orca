@@ -4,7 +4,10 @@ import { parseTerminalKittyKeyboardFlags } from '../../../../shared/terminal/pro
 import { daemonSpawnResultIdentity } from './daemon-spawn-result-identity'
 import { retireUnexpectedAttachOnlySpawn } from './daemon-attach-only-retirement'
 import { DaemonPtySpawnRequest, type DaemonPtySpawnContext } from './daemon-pty-spawn-request'
-import { providerSequenceFromCreateOrAttach } from './daemon-pty-provider-sequence'
+import {
+  providerSequenceFromCreateOrAttach,
+  withSnapshotCoverage
+} from './daemon-pty-provider-sequence'
 import { takeHistoryRecoveryFreeze } from '../checkpointing/daemon-history-recovery-freeze'
 import { getRecoveredHistorySeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
 import { SessionNotFoundError } from '../../protocol/daemon-errors'
@@ -297,8 +300,10 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
             snapshotFrameRestoreAnsi: reattachSnapshot.frameRestoreAnsi
           }
         : {}),
-      // Overlay-window bytes also arrive live; the overlay's later sequence would count them twice.
-      ...(providerSequence ? { providerSequence } : {}),
+      // The stream attaches at createOrAttach's sequence; the overlay paints bytes up to its own, later one.
+      ...(providerSequence
+        ? { providerSequence: withSnapshotCoverage(providerSequence, reattachSnapshot) }
+        : {}),
       ...(kittyKeyboardFlags !== undefined
         ? { snapshotKittyKeyboardFlags: kittyKeyboardFlags }
         : {}),

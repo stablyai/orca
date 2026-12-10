@@ -1,12 +1,15 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { expect, it } from 'vitest'
 import { AGENT_STATUS_PERSISTED_HYDRATION_MODE } from '../../../agent-status/transport/agent-status-legacy-adapter'
 import { admitLegacyAgentStatus, createHookListenerState } from '../../listener-state'
 import { normalizeHookPayload } from '../../normalization/normalize-hook-payload'
 import { normalizeAntigravityEvent } from './antigravity-events'
 import { ANTIGRAVITY_TUI_CONVERSATION_EVENT } from './antigravity-event-rules'
+import { AntigravityHookTranscriptPrefetcher } from './antigravity-hook-transcript-prefetch'
+import { withPrefetchedAntigravityTranscriptReads } from './antigravity-transcript-prefetch-scope'
 
 it('tracks idle TUI conversation switches, drops replays/non-idle ticks, strips bogus transcript paths, and guards completed transcripts', () => {
   const paneKey = 'tab-1:11111111-1111-4111-8111-111111111111'
@@ -459,4 +462,150 @@ it('recovers subagentParent across restarts from a restored helper-held row or c
       error: '429 rate limited'
     })
   ).toMatchObject({ state: 'working', workingMode: undefined, mainAgent: undefined })
+})
+
+it('drops /btw side conversations via presence locks while admitting subagents, /new, /resume, and new processes', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-agy-btw-'))
+  try {
+    const presenceDir = join(dir, 'presence')
+    await mkdir(presenceDir, { recursive: true })
+    const makeSession = async (id: string, content: string, isSystem = false) => {
+      const transcriptPath = join(dir, 'brain', id, '.system_generated', 'logs', 'transcript.jsonl')
+      await mkdir(dirname(transcriptPath), { recursive: true })
+      const rec = isSystem
+        ? { source: 'SYSTEM', type: 'SYSTEM_MESSAGE', content }
+        : { source: 'USER_EXPLICIT', type: 'USER_INPUT', content }
+      await writeFile(transcriptPath, `${JSON.stringify(rec)}\n`)
+      return { conversationId: id, transcriptPath }
+    }
+    const writeLock = (id: string) => writeFile(join(presenceDir, `${id}.lock`), '')
+
+    const paneKey = 'tab-btw:11111111-1111-4111-8111-111111111111'
+    const procA = { pid: 4001, platform: 'darwin' as const, startTime: 'Mon Dec 7 02:34:39 2026' }
+    const procB = { pid: 4002, platform: 'darwin' as const, startTime: 'Mon Dec 7 02:35:10 2026' }
+    const main = await makeSession('11111111-1111-4111-8111-111111111111', 'Investigate main bug')
+    const btwWork = await makeSession('22222222-2222-4222-8222-222222222222', 'Side while working')
+    const btwIdle = await makeSession('33333333-3333-4333-8333-333333333333', 'Side while idle')
+    const resumed = await makeSession('55555555-5555-4555-8555-555555555555', 'Resumed session')
+    const headless = await makeSession('66666666-6666-4666-8666-666666666666', 'Headless process')
+    const child = await makeSession('77777777-7777-4777-8777-777777777777', 'Subagent brief', true)
+
+    const state = createHookListenerState()
+    const prefetcher = new AntigravityHookTranscriptPrefetcher()
+    const childWork = () => state.antigravityChildWorkByPaneKey.get(paneKey)
+    const status = () => state.lastStatusByPaneKey.get(paneKey)
+    const ingest = async (event: string, payload: Record<string, unknown>, proc = procA) => {
+      const body = {
+        paneKey,
+        env: 'production',
+        launchToken: 'tok-btw',
+        agentProcess: proc,
+        hook_event_name: event,
+        payload
+      }
+      const { reads, release } = await prefetcher.prefetch(state, body)
+      try {
+        const res = withPrefetchedAntigravityTranscriptReads(reads, () =>
+          normalizeHookPayload(state, 'antigravity', body, 'production')
+        )
+        if (res) {
+          admitLegacyAgentStatus(
+            state,
+            'main-status-hydration',
+            res,
+            AGENT_STATUS_PERSISTED_HYDRATION_MODE
+          )
+        }
+        return res
+      } finally {
+        release()
+      }
+    }
+
+    // agy never deletes lock files: the resumed conversation's is left from an earlier foreground run.
+    await writeLock(resumed.conversationId)
+    // 1. Main working with background command + busy Stop: same-process /btw preserves state & commands.
+    await writeLock(main.conversationId)
+    await ingest('PreInvocation', { ...main, lastUserInput: 'Investigate main bug' })
+    await ingest('PreToolUse', {
+      ...main,
+      stepIdx: 1,
+      toolCall: { name: 'run_command', args: { CommandLine: 'pnpm test' } }
+    })
+    expect(await ingest('Stop', { ...main, fullyIdle: false })).toMatchObject({
+      payload: { state: 'working' }
+    })
+    expect(
+      await ingest('PreInvocation', { ...btwWork, lastUserInput: 'Side while working' })
+    ).toBeNull()
+    expect(
+      await ingest('Stop', { ...btwWork, fullyIdle: true, last_assistant_message: 'Btw' })
+    ).toBeNull()
+    expect(status()).toMatchObject({
+      providerSession: { id: main.conversationId },
+      payload: { state: 'working', prompt: 'Investigate main bug' }
+    })
+    expect(childWork()?.commands?.has(`${main.conversationId}:1`)).toBe(true)
+
+    // 2. Real subagent (SYSTEM transcript, never creates a lock file) is still tracked.
+    expect(await ingest('PreInvocation', child)).toBeNull()
+    expect(childWork()?.openSubagents?.has(child.conversationId)).toBe(true)
+    // A subagent whose transcript is not flushed yet, or whose hook omits it, still counts as child work.
+    const unflushedChild = {
+      conversationId: '88888888-8888-4888-8888-888888888888',
+      transcriptPath: join(dir, 'brain', '88888888-8888-4888-8888-888888888888', 'missing.jsonl')
+    }
+    expect(await ingest('PreInvocation', unflushedChild)).toBeNull()
+    expect(
+      await ingest('PreInvocation', { conversationId: '99999999-9999-4999-8999-999999999999' })
+    ).toBeNull()
+    expect([...(childWork()?.openSubagents ?? [])]).toEqual([
+      child.conversationId,
+      unflushedChild.conversationId,
+      '99999999-9999-4999-8999-999999999999'
+    ])
+
+    // 3. /btw while main is idle preserves providerSession.id and lastAssistantMessage.
+    expect(
+      await ingest('Stop', { ...main, fullyIdle: true, last_assistant_message: 'Main done.' })
+    ).toMatchObject({ payload: { state: 'done', lastAssistantMessage: 'Main done.' } })
+    expect(
+      await ingest('PreInvocation', { ...btwIdle, lastUserInput: 'Side while idle' })
+    ).toBeNull()
+    expect(
+      await ingest('Stop', { ...btwIdle, fullyIdle: true, last_assistant_message: 'Idle btw' })
+    ).toBeNull()
+    expect(status()).toMatchObject({
+      providerSession: { id: main.conversationId },
+      payload: { state: 'done', lastAssistantMessage: 'Main done.' }
+    })
+
+    // 4. /new creates its own lock file beside main's, and switches providerSession.id.
+    const fresh = await makeSession('44444444-4444-4444-8444-444444444444', 'Fresh session')
+    await writeLock(fresh.conversationId)
+    expect(
+      await ingest('PreInvocation', { ...fresh, lastUserInput: 'Fresh session' })
+    ).toMatchObject({
+      providerSession: { id: fresh.conversationId },
+      payload: { state: 'working', prompt: 'Fresh session' }
+    })
+
+    // 5. /resume of a conversation with a lock file from an earlier run switches providerSession.id.
+    expect(
+      await ingest('PreInvocation', { ...resumed, lastUserInput: 'Resumed session' })
+    ).toMatchObject({
+      providerSession: { id: resumed.conversationId },
+      payload: { state: 'working' }
+    })
+
+    // 6. A different agentProcess with no lock file of its own switches providerSession.id.
+    expect(
+      await ingest('PreInvocation', { ...headless, lastUserInput: 'Headless process' }, procB)
+    ).toMatchObject({
+      providerSession: { id: headless.conversationId },
+      payload: { state: 'working' }
+    })
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 })

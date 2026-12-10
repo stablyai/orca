@@ -796,7 +796,17 @@
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
       "inlineBlameKeywordAuthor": "作成者",
-      "inlineBlameKeywordAnnotation": "注釈"
+      "inlineBlameKeywordAnnotation": "注釈",
+      "defaultWorktreeHost": {
+        "automatic": "自動",
+        "automaticDetail": "アクティブなワークスペースに従う",
+        "description": "そのホストにプロジェクトが設定されている場合、ワークツリー作成時の「実行先」で初期選択されます。",
+        "keywordHost": "デフォルトホスト",
+        "keywordRemote": "リモートホスト",
+        "keywordRunOn": "実行先",
+        "keywordServer": "サーバー",
+        "title": "新しいワークツリーのデフォルトホスト"
+      }
     },
     "openInApp": {
       "preset": {
@@ -2327,7 +2337,8 @@
             "otherMachine": "ポート {{port}} を転送できませんでした。このワークスペースは {{host}} 自体では実行されていません。",
             "useSshPorts": "{{host}} のポート {{port}} を転送できませんでした。「ポート」で転送してから、もう一度お試しください。",
             "restoredMoved": "{{host}} のポート {{port}} を localhost:{{localPort}} に転送しました",
-            "restoredMovedReason": "このコンピュータでは localhost:{{previousPort}} が使用中です。"
+            "restoredMovedReason": "このコンピュータでは localhost:{{previousPort}} が使用中です。",
+            "unavailableInWeb": "{{host}} のポート {{port}} を転送できませんでした。Web クライアントではポート転送を利用できません。"
           },
           "forwardedUrl": {
             "openedIpv4": "localhost の代わりに 127.0.0.1:{{port}} を開きました",
@@ -5110,6 +5121,8 @@
             "cliTag": "(CLI)",
             "terminalListNeedsServerUpdate": "ターミナル Agent を一覧表示するには、このサーバーの Orca を更新してください",
             "terminalListFailed": "このワークスペースのターミナル Agent を一覧表示できませんでした",
+            "terminalListWslStopped": "この WSL ディストリビューションは停止しています。ターミナルを開いて起動すると、Agent を一覧表示できます。",
+            "agentListWslStopped": "この WSL ディストリビューションは停止しています。起動すると Agent が一覧表示されます。",
             "chatNotOnWindows": "Windows ではまだチャットを利用できません",
             "chatUpdateRequired": "チャットには CLI の更新が必要"
           },
@@ -5187,7 +5200,7 @@
             "a9a564b7e7": "{{value0}} をコピー",
             "69a1441a21": "コピーする内容がありません",
             "192a4616a5": "クイックコマンドの操作",
-            "b82e237a4b": "よりクイックなコマンド",
+            "b82e237a4b": "その他のクイックコマンド",
             "85482c57bc": "クイックコマンドを実行する",
             "b775303755": "クイックコマンドを実行します: {{value0}}",
             "37e1bb90ce": "実行: {{value0}}",
@@ -13485,6 +13498,7 @@
             "update": "更新",
             "rollback": "ロールバック",
             "recover": "回復",
+            "updating": "更新中…",
             "cancelStop": "停止をキャンセル",
             "confirmStop": "サーバーを停止して削除",
             "keep": "実行を継続",
@@ -20741,7 +20755,8 @@
         "loadingBotChats": "{{name}} のチャットを読み込み中…",
         "noMatchingChats": "一致するチャットがありません",
         "noOtherChats": "ほかのチャットはありません",
-        "retryChats": "再試行"
+        "retryChats": "再試行",
+        "uploadStalled": "アップロードが停止しました — 接続を確認して再試行してください"
       },
       "tool": {
         "result": "結果",
@@ -22278,6 +22293,7 @@
         "annotate": "注釈",
         "annotateUnavailable": "この画像にはメモを描けません。",
         "atTime": "{{time}} 時点",
+        "captureFailed": "このフレームをキャプチャできませんでした。もう一度マークしてください。",
         "clear": "クリア",
         "close": "閉じる",
         "closeEditor": "エディターを閉じる",
@@ -22304,14 +22320,19 @@
         "notSaved": "メモ {{number}} の変更は保存されていません。",
         "noteNumber": "メモ {{number}}",
         "placeholder": "メモを入力",
+        "play": "再生",
         "remove": "削除",
         "removeNote": "メモ {{number}} を削除",
         "removed_other": "{{count}} 件を削除",
         "save": "保存",
+        "seek": "再生位置",
         "showNotes_other": "メモを表示（{{count}}）",
+        "speed": "再生速度 {{speed}}×",
         "stepBlocked": "画像を切り替えるには、メモを閉じるか消去してください",
         "title": "メモ",
         "undo": "元に戻す",
+        "videoLoading": "動画を読み込み中…",
+        "videoUnavailable": "この動画はここでは再生できません。",
         "zoomIn": "拡大",
         "annotateTooLarge": "この画像は大きすぎるためメモを描けません（3,300万画素超）。",
         "imageNotReady": "画像の準備がまだできていません。",
@@ -22324,7 +22345,30 @@
         "closeTooLarge": "大きすぎてメモを描けません。",
         "goneNotAdded": "{{name}} のメモは追加されませんでした。",
         "closeAdds": "閉じるとメッセージに追加されます",
-        "closeAndAdd": "閉じてメモをメッセージに追加"
+        "closeAndAdd": "閉じてメモをメッセージに追加",
+        "openInEditor": "エディタで開く",
+        "pause": "一時停止",
+        "noLength": "メモを付けるには長さが分かる動画が必要です。",
+        "videoControls": "動画コントロール",
+        "videoNotLocal": "動画フレームへのメモは、このコンピュータ上のワークスペースにある動画で使えます。SSH ホストやペアリングしたサーバー上の動画では使えません。",
+        "zoomWhileAnnotating": "メモはフレーム全体に付けます",
+        "seekValue": "{{time}} / {{duration}}",
+        "movedToFrame": "{{time}} のフレームを表示しています。",
+        "captureUnreadable": "この時点の動画を読み込めません。",
+        "closeBusy": "ほかのメモを追加中です。少ししてからもう一度閉じてください。",
+        "addingNotes": "メモをメッセージに追加しています…",
+        "seekValueNoted": "{{position}}、メモのあるフレーム",
+        "smallFrame": "ウィンドウを広げるとフレームが鮮明になります。",
+        "captureFull": "これ以上フレームを追加できません。閉じてこのメモを追加し、続けるには動画をもう一度開いてください。",
+        "captureCovered": "フレームの上に何かが重なっています。どかしてから、もう一度マークしてください。",
+        "capturing": "このフレームをキャプチャしています…",
+        "notSeekable": "メモを付けるにはシークできる動画が必要です。",
+        "videoNeedsDesktop": "動画フレームへのメモはデスクトップアプリで使えます。",
+        "videoAttached": "添付した動画のフレームにはメモを付けられません。",
+        "openInEditorAddsNotes": "エディタで開き、メモをメッセージに追加",
+        "copyNotes": "メモをコピー",
+        "notesCopied": "メモをコピーしました。破棄すると、メッセージに追加せずに閉じます。",
+        "notesCopyFailed": "メモをコピーできませんでした。"
       },
       "harnessSwitch": {
         "pendingNextTurn": "次のメッセージでは {{agent}} に切り替わります"
@@ -23377,6 +23421,25 @@
         "serverDescription": "スマートフォンやヘッドレス端末で {{host}} が使用するターミナルテーマ。",
         "serverLoadFailed": "{{host}} からターミナルテーマを読み込めませんでした。",
         "retry": "再試行"
+      },
+      "mobile": {
+        "remote": {
+          "localDescription": "スマートフォンが {{host}} と同じネットワークまたは Tailscale 上にある必要があります。",
+          "offline": "{{host}} はオフラインです。スマートフォンをペアリングするには {{host}} に再接続してください。",
+          "overview": "スマートフォンは {{host}} に直接接続します。",
+          "pathGroup": "スマートフォンから {{host}} への接続方法",
+          "relayDescription": "スマートフォンはモバイル回線または任意の Wi‑Fi を利用できます。{{host}} の Orca アカウントを使用します。",
+          "relayNotEntitled": "{{host}} がサインインしている Orca アカウントには Orca Relay が含まれていません。",
+          "relayOnlyNote": "Relay のみ: {{host}} はローカル接続のみ待ち受けているため、スマートフォンは Orca Relay 経由で接続します。",
+          "relaySignedOutTitle": "Relay を使用するには、{{host}} で Orca にサインインする必要があります。",
+          "signInHost": "{{host}} を Orca にサインイン",
+          "signInWaiting": "ブラウザでサインインを承認してください。確認コード: {{code}}",
+          "terminalFallback": "それまでは、{{host}} のターミナルで次を実行してください:",
+          "title": "スマートフォンを {{host}} にペアリング",
+          "updateRequired": "ここからスマートフォンをペアリングするには、{{host}} の Orca を更新してください。",
+          "useRelay": "Relay を使用"
+        },
+        "remoteHostDescription": "スマートフォンから {{host}} のターミナルと Agent を操作します。"
       }
     },
     "agentChildRow": {
@@ -23643,7 +23706,8 @@
       "baseBranchLookupFailedHelp": "もう一度お試しいただくか、「作成元」でベースブランチを選択してください。",
       "dropTooManyPaths": "ドロップされたパスが多すぎます。",
       "dropPathsTooLarge": "ドロップされたパスのリストが大きすぎます。",
-      "fileOwnerResolveFailed": "ファイルの所有者を解決できませんでした。"
+      "fileOwnerResolveFailed": "ファイルの所有者を解決できませんでした。",
+      "redoDeleteKeptChanges": "元に戻して復元した後に「{{name}}」が変更されたため、やり直しでも保持されました。"
     },
     "agentNotes": {
       "targetSelected": "選択中",
@@ -23731,6 +23795,10 @@
         "sentNotesStillListed": "メモを送信しましたが、リストに残っています。",
         "removeSentNotes": "削除"
       }
+    },
+    "paneResize": {
+      "resizeSplit": "分割のサイズを変更",
+      "resizeSidebar": "サイドバーのサイズを変更"
     }
   },
   "dashboardPopout": {
@@ -26716,9 +26784,11 @@
     "saveFailed": "選択を保存できませんでした。もう一度お試しください。",
     "notNow": "後で",
     "global": {
-      "title": "Windows を既定のランタイムにする",
-      "why": "新規プロジェクトは既定で WSL で実行されます。Orca は Windows ドライブ上のプロジェクトで WSL の Agent を実行するサポートを終了するため、新規プロジェクトは Windows で実行してください。Windows では Agent の再サインインが必要になる場合があります。現在 WSL を使っているプロジェクトは、個別に選ぶまで WSL と Agent のサインインをそのまま保ちます。",
+      "title": "Windows ドライブ上の新規プロジェクトを Windows で実行する",
+      "why": "Windows ドライブ（C:\\ など）に追加する新規プロジェクトは、既定で WSL で実行されます。Orca はこのサポートを終了するため、「Windows を使う」を選ぶと Windows ドライブ上の新規プロジェクトは Windows で実行されます。Windows では Agent の再サインインが必要になる場合があります。",
+      "unaffected": "既存のプロジェクトは現在のランタイムのままです。WSL 内（\\\\wsl.localhost）のプロジェクトには影響しません。",
       "useWindows": "Windows を使う",
+      "dontAskAgain": "今後表示しない",
       "movedWorkspace": "{{from}} にある {{name}} のワークスペースの Agent は {{to}} の設定で起動します。ターミナルは引き続き {{from}} で起動します。",
       "movedWorkspaceFix": "そうしたくない場合は、先に設定でそのプロジェクトを Windows か独自のディストリビューションに設定してください。"
     },
@@ -26737,6 +26807,11 @@
       "wslFolder": "{{name}} の一部が {{distro}} 内にあるため、プロジェクト全体を Windows に切り替えられません。Windows ドライブのリポジトリを {{distro}} にクローンするか、先に WSL フォルダーをプロジェクトから削除してください。",
       "repairOneWay": "修復は元に戻せません。修復後、これらのワークスペースは Git for Windows でのみ動作します。"
     }
+  },
+  "wslHostWindowsDriveFolder": {
+    "choice": "{{drive}} に置いたまま、{{distro}} で Agent を実行",
+    "updateHost": "Windows ドライブ上のフォルダーで Agent を実行するには、{{distro}} の Orca を更新してください。",
+    "warning": "Agent とターミナル専用です。ソース管理、ワークツリー、ブランチは Windows 側の項目に残ります。Windows 側での編集は更新時に反映されます。大きなフォルダーでは検索とクイックオープンが遅くなったり、タイムアウトしたりすることがあります。 Agent がそこで自ら実行する Git は、誤った改行コードの変更を報告したり、遅くなったりすることがあります。"
   },
   "wslDriveUnc": {
     "label": "場所",
@@ -27081,7 +27156,9 @@
   "wslMove": {
     "entry": {
       "hostRow": "このディストリビューションからプロジェクトを移動…",
-      "projectMenu": "{{distro}} ホストへ移動…"
+      "projectMenu": "{{distro}} ホストへ移動…",
+      "hostRowOfferMove": "プロジェクトを移動…",
+      "hostRowOffer_other": "{{count}} 件のプロジェクトがこのディストリビューションのファイルを Windows から開いています。"
     },
     "blockers": {
       "title": "これらのプロジェクトを移動する前に",
@@ -27267,7 +27344,7 @@
       "titleOne": "1 個のプロジェクトを {{distro}} ホストに移動",
       "titleMany": "{{n}} 個のプロジェクトを {{distro}} ホストに移動",
       "why": "Git とターミナルがより速く、より安定します。",
-      "waits": "これらのプロジェクトで実行中の処理がある場合、移動はその完了を待ちます。Orca が停止することはありません。",
+      "waits": "実行中の作業があるプロジェクトは、完了するまで移動できません。Orca が自動で停止することはありません。",
       "move": "移動…",
       "notNow": "後で",
       "dontAskAgain": "今後表示しない",
@@ -27288,6 +27365,19 @@
       "dismiss": "閉じる",
       "wsl1": "{{distro}} は WSL 1 を使用しているため、Orca ホストを実行できません。{{command}} で変換してからプロジェクトをホストに移動するか、Orca から削除してください。",
       "checkAgain": "再確認"
+    },
+    "offline": {
+      "title": "オフライン: {{distro}} で Windows から開いています",
+      "why": "Orca は WSL プロジェクトを Windows から開かなくなりました。引き続き使うには、このプロジェクトを {{distro}} ホストに移動するか、Orca から削除してください。ファイルはそのまま残ります。",
+      "folderWhy": "Orca は Windows から WSL のフォルダーを開かなくなりました。引き続き使うには、これらのフォルダーワークスペースを {{distro}} ホストに移動するか、Orca から削除してください。ファイルはそのまま残ります。",
+      "wsl1": "{{distro}} は WSL 1 を使用しているため、Orca ホストを実行できません。{{command}} で変換してからこのプロジェクトをホストに移動するか、Orca から削除してください。",
+      "copyCommand": "{{command}} をコピー",
+      "move": "{{distro}} ホストに移動…",
+      "remove": "Orca から削除…",
+      "refusal": "Windows から開いている {{distro}} のプロジェクトはオフラインです。{{distro}} ホストに移動するか、Orca から削除してください。"
+    },
+    "repair": {
+      "blockedUnreadable": "{{path}} (Orca がフォルダーにアクセスできません)"
     }
   },
   "automations": {
@@ -27318,6 +27408,7 @@
       "agentInterrupted": "この実行が完了する前に Agent が中断されました。",
       "watchTimedOut": "完了シグナルがないまま 6 時間が経過したため、Orca はこの実行の監視を終了しました。",
       "wslDistroStopped": "WSL ディストリビューション {{distro}} が停止しているため、このスケジュール実行では起動しませんでした。ディストリビューションを起動するか、「今すぐ実行」を使ってください。起動中は以降の実行が行われます。",
+      "wslBridgeOffline": "Windows から開いている {{distro}} のプロジェクトはオフラインです。{{distro}} ホストに移動するか、Orca から削除してください。",
       "projectSetupState": {
         "notSetUp": "選択したオートメーションのホストでは、プロジェクトがセットアップされていません。",
         "settingUp": "選択したオートメーションのホストで、プロジェクトをまだセットアップ中です。",
@@ -27412,7 +27503,8 @@
       "agent": "Agent",
       "agentInChat": "このチャットの Agent",
       "agentInChatHelp": "チャットでの実行は、そのチャットの Agent で続行されます。",
-      "agentSameAsBot": "{{name}} と同じ"
+      "agentSameAsBot": "{{name}} と同じ",
+      "sessionInChat": "このチャットを続行"
     },
     "botEvents": {
       "label": "イベント",
@@ -28071,7 +28163,7 @@
         "drop": "ドロップして使用"
       },
       "generate": {
-        "placeholder": "ボットの見た目を説明してください…",
+        "placeholder": "見た目を説明してください…",
         "describe": "画像の説明",
         "button": "生成",
         "generating": "生成中…",
@@ -28089,7 +28181,8 @@
         "unavailable": "画像を作成できる Agent がインストールされていません。",
         "failed": "{{agent}} が画像を作成できませんでした。もう一度お試しください。",
         "face": "画像を生成",
-        "agent": "{{agent}} で生成"
+        "agent": "{{agent}} で生成",
+        "needsAgent": "Codex または Grok へのサインインが必要です。"
       }
     },
     "linear": {
@@ -28568,7 +28661,8 @@
       },
       "hostSleeping": "スリープ中 · 使用時に復帰",
       "wslWaking": "{{distro}} を復帰中…",
-      "hostWaking": "復帰中…"
+      "hostWaking": "復帰中…",
+      "upload": "アップロード"
     },
     "googleSetup": {
       "receipt": {
@@ -29041,7 +29135,32 @@
         "cancel": "キャンセル",
         "done": "完了",
         "more": "その他の操作",
-        "select": "{{title}} を選択"
+        "select": "{{title}} を選択",
+        "waitingOn": {
+          "automation": "オートメーション",
+          "calendarEvent": "カレンダー予定",
+          "ciChecks": "CI チェック",
+          "deploy": "デプロイ",
+          "email": "メール",
+          "event": "イベント",
+          "githubActionsBuild": "GitHub Actions ビルド",
+          "githubEvent": "GitHub イベント",
+          "githubIssue": "GitHub Issue",
+          "githubReply": "GitHub 返信",
+          "linearIssue": "Linear イシュー",
+          "prClose": "PR クローズ",
+          "prMerge": "PR マージ",
+          "prReview": "PR レビュー",
+          "prUpdate": "PR 更新",
+          "securityAlert": "セキュリティアラート",
+          "slackReaction": "Slack リアクション",
+          "slackReply": "Slack 返信",
+          "webhook": "Webhook"
+        },
+        "waitingOnEvent": "{{what}} を待機中",
+        "waitingOnReminder": "リマインダーを待機中",
+        "waitingOnReminderAt": "リマインダーを待機中 · {{when}}",
+        "waitingOnUntil": "{{what}} を待機中 · {{when}} まで"
       },
       "selected": "{{count}} 件選択中",
       "stale": {
@@ -29100,7 +29219,10 @@
         "sendOther": "回答を送信",
         "answered": "回答済み",
         "answeredCount": "{{total}} 件中 {{count}} 件に回答済み",
-        "change": "変更"
+        "change": "変更",
+        "answeredSkippedCount": "{{count}} 件回答済み、{{skipped}} 件スキップ",
+        "skip": "スキップ",
+        "skipQuestion": "この質問をスキップ"
       },
       "readMoreClosedFailed": "クローズ済みの項目をさらに読み込めませんでした",
       "wait": {
@@ -30768,7 +30890,7 @@
     "sharingPage": {
       "teammates": "チームメイト",
       "add": "追加",
-      "copyLink": "コピー用リンク",
+      "copyLink": "コピーを共有",
       "createCopyLink": "コピー用リンクを作成",
       "anyoneCanCopy": "リンクを知っている人は誰でもコピーを作成できます",
       "linkActions": "リンクの操作",
@@ -30776,6 +30898,19 @@
       "stopSharing": "共有を停止…",
       "allYourLinks": "すべてのリンク",
       "alreadyUpToDate": "リンクはすでに最新です"
+    },
+    "discord": {
+      "errors": {
+        "capacityReached": "Discord ベータは現在定員に達しています。枠が空き次第お知らせします。"
+      },
+      "setup": {
+        "preview": {
+          "ask": "今日のデプロイを要約して",
+          "label": "Discord チャンネルで {{command}} をメンションして {{name}} に質問します。例:「{{example}}」",
+          "now": "たった今",
+          "you": "あなた"
+        }
+      }
     }
   },
   "speechModelUpdate": {

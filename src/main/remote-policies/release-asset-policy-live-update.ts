@@ -123,8 +123,13 @@ export type ReleaseAssetPolicyLiveUpdateDeps<P> = {
   /** Unpackaged dev and test runs never download. */
   isPackaged: boolean
   fetch: (url: string, init?: RequestInit) => Promise<Response>
-  /** Each successful download, with the policy now in force: the newer of it and the cache. */
-  onFetched?: (policy: P) => void
+  /**
+   * Each successful download, with the policy now in force (the newer of it and the cache) and
+   * what the download itself held, which may be older.
+   */
+  onFetched?: (policy: P, downloaded: P) => void
+  /** Each failed download: `unavailable` (network, HTTP, unpublished) or `rejected` (unparseable). */
+  onFailed?: (reason: 'unavailable' | 'rejected') => void
 }
 
 /**
@@ -212,6 +217,7 @@ export class ReleaseAssetPolicyLiveUpdater<P extends { revision: number }> {
         this.warn(`download rejected: ${parsed.error}`)
       }
       this.fetched = null
+      this.deps.onFailed?.(parsed ? 'rejected' : 'unavailable')
       return
     }
     const cached = readCachedReleaseAssetPolicy(
@@ -228,7 +234,7 @@ export class ReleaseAssetPolicyLiveUpdater<P extends { revision: number }> {
     this.newest = policy
     this.fetched = { policy, downloaded: parsed.policy, at: Date.now() }
     // Before the write, so the policy applies this run even if caching it fails.
-    this.deps.onFetched?.(policy)
+    this.deps.onFetched?.(policy, parsed.policy)
     // Against the file, not memory: a write that failed earlier is retried by the next download,
     // always with the text of the policy in force, never a same-revision download's.
     const policyText = policy === parsed.policy ? text : this.newestText

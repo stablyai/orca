@@ -158,11 +158,17 @@ function contextPauseHolds(
   )
 }
 
+/** `passesFailure`: a failed turn does not hold this card (a pick for another agent with no held
+ *  card ahead of it), since the failure belongs to the agent the pick leaves. */
 export function queuePauseHoldingInContext(
   context: QueuePauseContext,
-  card: QueueCard
+  card: QueueCard,
+  passesFailure = false
 ): DerivedQueuePause | undefined {
-  return context.pauses.find((pause) => contextPauseHolds(context, pause, card))
+  return context.pauses.find(
+    (pause) =>
+      !(passesFailure && pause.reason === 'failed') && contextPauseHolds(context, pause, card)
+  )
 }
 
 /** Full membership is needed only when publishing or restating the pause. */

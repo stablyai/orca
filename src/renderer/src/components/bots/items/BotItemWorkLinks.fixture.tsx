@@ -113,6 +113,7 @@ function Body({ shown, history }: { shown: BotItem; history: BotItemEvent[] }): 
           item: shown,
           events: history,
           eventsRead: true,
+          refreshed: true,
           hasEarlier: false,
           failed: false,
           deleted: false,

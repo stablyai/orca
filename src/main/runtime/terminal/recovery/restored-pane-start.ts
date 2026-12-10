@@ -3,6 +3,7 @@
 import { isPtyIdMintedForAnotherWorkspace } from './foreign-pane-bindings'
 import type { RuntimeMobileSessionCreateTerminalResult as CreatedTerminal } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import type { PaneResumeHint } from '../../../../shared/agent-session/lifecycle/resume/pane-resume-hint'
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../shared/terminal/daemon/newer-daemon-hold'
 
 export type StartedPty = Pick<CreatedTerminal, 'startupCwdFallback'> & { id: string }
@@ -24,6 +25,8 @@ export type RestoredPaneTrigger = {
   launchToken?: string
   /** A layout command's start (Restart, wake, startPane): the command already ruled on a spent start. */
   byLayoutCommand?: true
+  /** A user open's client-held conversation, resumed only when the host holds no record. */
+  resumeHint?: PaneResumeHint
 }
 
 export type RestoredPaneStartPorts = {

@@ -2236,7 +2236,17 @@
       "inlineBlameKeywordBlame": "追溯",
       "inlineBlameKeywordGit": "git",
       "inlineBlameKeywordAuthor": "作者",
-      "inlineBlameKeywordAnnotation": "註解"
+      "inlineBlameKeywordAnnotation": "註解",
+      "defaultWorktreeHost": {
+        "automatic": "自動",
+        "automaticDetail": "跟隨使用中的工作區",
+        "description": "建立工作樹時在「執行於」中預先選取（前提是該專案已在該主機上設定）。",
+        "keywordHost": "預設主機",
+        "keywordRemote": "遠端主機",
+        "keywordRunOn": "執行於",
+        "keywordServer": "伺服器",
+        "title": "新工作樹的預設主機"
+      }
     },
     "openInApp": {
       "preset": {
@@ -3041,7 +3051,8 @@
             "otherMachine": "無法轉送連接埠 {{port}}：此工作區並非在 {{host}} 本身上執行。",
             "useSshPorts": "無法轉送來自 {{host}} 的連接埠 {{port}}。請在「連接埠」中轉送，然後再試一次。",
             "restoredMoved": "已將來自 {{host}} 的連接埠 {{port}} 轉送到 localhost:{{localPort}}",
-            "restoredMovedReason": "這台電腦上的 localhost:{{previousPort}} 已被使用。"
+            "restoredMovedReason": "這台電腦上的 localhost:{{previousPort}} 已被使用。",
+            "unavailableInWeb": "無法轉送來自 {{host}} 的連接埠 {{port}}。網頁用戶端不支援連接埠轉送。"
           },
           "forwardedUrl": {
             "openedIpv4": "已改為開啟 127.0.0.1:{{port}}，而非 localhost",
@@ -5823,6 +5834,8 @@
             "8dea9b5cdf": "沒有啟用代理程式",
             "terminalListNeedsServerUpdate": "更新此伺服器上的 Orca，以列出終端機代理程式",
             "terminalListFailed": "無法列出此工作區的終端機代理程式",
+            "terminalListWslStopped": "此 WSL 發行版已停止。開啟終端機以啟動它並列出其代理程式。",
+            "agentListWslStopped": "此 WSL 發行版已停止。它執行後將列出其代理程式。",
             "chatNotInstalled": "未安裝",
             "chatInstallRequired": "需要安裝",
             "chatNotOverSsh": "SSH 連線不支援聊天",
@@ -6376,7 +6389,12 @@
             "updatedAgo": "更新於 {{time}}",
             "notYetUpdated": "尚未更新",
             "rateLimitResetsAvailable_other": "可重設速率限制 {{count}} 次",
-            "unsupportedOwner": "{{server}} 無法取得用量"
+            "unsupportedOwner": "{{server}} 無法取得用量",
+            "deepseek": {
+              "expired": {
+                "apiKey": "DeepSeek API 金鑰遭到拒絕。請在「設定」中更換。"
+              }
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH 主機"
@@ -14031,7 +14049,14 @@
           "08db7947d8": "內嵌影像"
         },
         "CopilotAccountsSection": {
-          "statusLoadFailed": "無法讀取 Copilot CLI 登入資訊"
+          "statusLoadFailed": "無法讀取 Copilot CLI 登入資訊",
+          "signedIn": "已登入",
+          "signedInFrom": "已登入。Orca 會從 {{source}} 讀取 AI 點數。",
+          "signedInGeneric": "已在這台電腦透過 Copilot CLI 登入。",
+          "signedOut": "在這台電腦上找不到 GitHub Copilot CLI 登入資訊",
+          "source": {
+            "cliCache": "Copilot CLI 快取"
+          }
         },
         "CursorAccountsSection": {
           "source": {
@@ -14074,6 +14099,7 @@
             "update": "更新",
             "rollback": "回復舊版",
             "recover": "恢復",
+            "updating": "正在更新…",
             "cancelStop": "取消停止",
             "confirmStop": "停止並移除伺服器",
             "keep": "保持執行",
@@ -15092,7 +15118,9 @@
           "usingEnvOnHostHelp": "Orca 會讀取 {{host}} 環境中的 DEEPSEEK_API_KEY。在下方儲存金鑰即可改用該金鑰。",
           "keyStoredOnHostHelpNoName": "金鑰儲存在遠端伺服器上，且只會從該伺服器傳送至 api.deepseek.com 以查詢餘額。已儲存的金鑰優先於 DEEPSEEK_API_KEY。",
           "usingEnvOnHostHelpNoName": "Orca 會讀取遠端伺服器環境中的 DEEPSEEK_API_KEY。在下方儲存金鑰即可改用該金鑰。",
-          "notConfiguredOnHostHelpNoName": "在下方儲存 DeepSeek API 金鑰，或在遠端伺服器上設定 DEEPSEEK_API_KEY。"
+          "notConfiguredOnHostHelpNoName": "在下方儲存 DeepSeek API 金鑰，或在遠端伺服器上設定 DEEPSEEK_API_KEY。",
+          "keySaveFailed": "DeepSeek API 金鑰更新失敗。",
+          "subtitle": "在狀態列與行動裝置上追蹤你的 DeepSeek API 預付餘額。"
         }
       },
       "right": {
@@ -21501,7 +21529,8 @@
         "loadingBotChats": "正在載入 {{name}} 的聊天…",
         "noMatchingChats": "沒有符合的聊天",
         "noOtherChats": "沒有其他聊天",
-        "retryChats": "重試"
+        "retryChats": "重試",
+        "uploadStalled": "上傳停滯 — 請檢查連線後重試"
       },
       "tool": {
         "exitCode": "結束碼 {{value0}}",
@@ -22966,6 +22995,7 @@
         "annotate": "標註",
         "annotateUnavailable": "無法在這張圖片上繪製備註。",
         "atTime": "{{time}} 處",
+        "captureFailed": "無法擷取此畫面。請重新標記以重試。",
         "clear": "清除",
         "close": "關閉",
         "closeEditor": "關閉編輯器",
@@ -22992,14 +23022,19 @@
         "notSaved": "你對備註 {{number}} 的變更尚未儲存。",
         "noteNumber": "備註 {{number}}",
         "placeholder": "新增備註",
+        "play": "播放",
         "remove": "移除",
         "removeNote": "移除備註 {{number}}",
         "removed_other": "已移除 {{count}} 則",
         "save": "儲存",
+        "seek": "位置",
         "showNotes_other": "顯示備註（{{count}}）",
+        "speed": "播放速度 {{speed}}×",
         "stepBlocked": "關閉或清除備註後才能切換圖片",
         "title": "備註",
         "undo": "復原",
+        "videoLoading": "正在載入影片…",
+        "videoUnavailable": "此影片無法在此播放。",
         "zoomIn": "放大",
         "annotateTooLarge": "這張圖片太大，無法繪製備註（超過 3300 萬像素）。",
         "imageNotReady": "圖片尚未準備好。",
@@ -23012,7 +23047,30 @@
         "closeTooLarge": "圖片太大，無法繪製備註。",
         "goneNotAdded": "{{name}} 的備註未加入。",
         "closeAdds": "關閉時會加入你的訊息",
-        "closeAndAdd": "關閉並將備註加入訊息"
+        "closeAndAdd": "關閉並將備註加入訊息",
+        "openInEditor": "在編輯器中開啟",
+        "pause": "暫停",
+        "noLength": "需要已知長度的影片才能加入備註。",
+        "videoControls": "影片控制項",
+        "videoNotLocal": "影片畫面備註適用於這台電腦上工作區中的影片，不適用於 SSH 主機或已配對伺服器上的影片。",
+        "zoomWhileAnnotating": "備註會加在整個畫面上",
+        "seekValue": "{{time}} / {{duration}}",
+        "movedToFrame": "正在顯示 {{time}} 的畫格。",
+        "captureUnreadable": "無法讀取影片的這個時間點。",
+        "closeBusy": "正在加入其他備註。請稍後再關閉。",
+        "addingNotes": "正在將備註加入訊息…",
+        "seekValueNoted": "{{position}}，有備註的畫面",
+        "smallFrame": "加寬視窗可讓畫面更清晰。",
+        "captureFull": "沒有空間再擷取畫面了。關閉以加入這些備註，然後重新開啟影片繼續加入。",
+        "captureCovered": "有東西擋住了畫面。移開後重新標記。",
+        "capturing": "正在擷取此畫面…",
+        "notSeekable": "需要可跳轉的影片才能加入備註。",
+        "videoNeedsDesktop": "影片畫面備註可在桌面應用程式中使用。",
+        "videoAttached": "附加的影片無法在畫面上加入備註。",
+        "openInEditorAddsNotes": "在編輯器中開啟並將備註加入訊息",
+        "copyNotes": "複製備註",
+        "notesCopied": "備註已複製。捨棄會關閉且不將其加入訊息。",
+        "notesCopyFailed": "無法複製備註。"
       },
       "harnessSwitch": {
         "pendingNextTurn": "下一則訊息將使用 {{agent}}"
@@ -24059,6 +24117,25 @@
         "serverDescription": "{{host}} 用於手機與無頭終端機的終端機佈景主題。",
         "serverLoadFailed": "無法從 {{host}} 載入終端機佈景主題。",
         "retry": "重試"
+      },
+      "mobile": {
+        "remote": {
+          "localDescription": "手機必須與 {{host}} 位於相同網路或 Tailscale 上。",
+          "offline": "{{host}} 目前離線。請重新連線至 {{host}} 以配對手機。",
+          "overview": "你的手機會直接連線至 {{host}}。",
+          "pathGroup": "手機連線至 {{host}} 的方式",
+          "relayDescription": "手機可使用行動網路或任意 Wi‑Fi。將使用 {{host}} 的 Orca 帳戶。",
+          "relayNotEntitled": "{{host}} 登入的 Orca 帳戶未包含 Orca Relay。",
+          "relayOnlyNote": "僅限 Relay：{{host}} 僅監聽本機位址，因此你的手機會透過 Orca Relay 連線。",
+          "relaySignedOutTitle": "{{host}} 需要登入 Orca 才能使用 Relay。",
+          "signInHost": "為 {{host}} 登入 Orca",
+          "signInWaiting": "請在瀏覽器中核准登入。確認碼：{{code}}",
+          "terminalFallback": "在此之前，請在 {{host}} 的終端機中執行以下指令：",
+          "title": "將手機配對至 {{host}}",
+          "updateRequired": "請先更新 {{host}} 上的 Orca，再從這裡配對手機。",
+          "useRelay": "使用 Relay"
+        },
+        "remoteHostDescription": "從手機控制 {{host}} 上的終端機與代理程式。"
       }
     },
     "agentChildRow": {
@@ -24320,7 +24397,8 @@
       "baseBranchLookupFailedHelp": "請重試，或在「建立來源」中選擇基準分支。",
       "dropTooManyPaths": "拖放包含過多路徑。",
       "dropPathsTooLarge": "拖放的路徑清單過大。",
-      "fileOwnerResolveFailed": "無法確認此檔案屬於哪台主機。"
+      "fileOwnerResolveFailed": "無法確認此檔案屬於哪台主機。",
+      "redoDeleteKeptChanges": "「{{name}}」在復原後已有所變更，因此重做時已保留。"
     },
     "agentNotes": {
       "targetSelected": "所選的",
@@ -24408,6 +24486,10 @@
         "sentNotesStillListed": "備註已傳送，但仍在清單中。",
         "removeSentNotes": "移除"
       }
+    },
+    "paneResize": {
+      "resizeSplit": "調整分割大小",
+      "resizeSidebar": "調整側邊欄大小"
     }
   },
   "dashboardPopout": {
@@ -26757,9 +26839,11 @@
     "saveFailed": "無法儲存你的選擇，請再試一次。",
     "notNow": "稍後再說",
     "global": {
-      "title": "將 Windows 設為預設執行環境",
-      "why": "新專案預設在 WSL 中執行。Orca 將停止支援在 WSL 中為 Windows 磁碟機上的專案執行代理程式，因此新專案應在 Windows 上執行，代理程式可能需要你重新登入。目前使用 WSL 的專案會保留 WSL 及其代理程式登入，直到你逐一做出選擇。",
+      "title": "在 Windows 上執行 Windows 磁碟機上的新專案",
+      "why": "你在 Windows 磁碟機（如 C:\\）上新增的新專案預設在 WSL 中執行。Orca 將停止支援這種方式，因此選擇「使用 Windows」後，Windows 磁碟機上的新專案將在 Windows 上執行，Agent 可能需要你重新登入。",
+      "unaffected": "現有專案保持目前的執行環境。WSL 內（\\\\wsl.localhost）的專案不受影響。",
       "useWindows": "使用 Windows",
+      "dontAskAgain": "不再詢問",
       "movedWorkspace": "{{name}} 在 {{from}} 中的工作區裡的代理程式將使用 {{to}} 的設定啟動；其終端機仍在 {{from}} 中啟動。",
       "movedWorkspaceFix": "如果不希望這樣，請先在設定中將該專案設為 Windows 或它自己的發行版。"
     },
@@ -26778,6 +26862,11 @@
       "wslFolder": "{{name}} 的一部分位於 {{distro}} 中，因此無法整體切換到 Windows。請將其 Windows 磁碟機上的存放庫複製到 {{distro}}，或先從專案中移除該 WSL 資料夾。",
       "repairOneWay": "修復無法復原：之後這些工作區只能搭配 Git for Windows 使用。"
     }
+  },
+  "wslHostWindowsDriveFolder": {
+    "choice": "保留在 {{drive}}，在 {{distro}} 中執行代理程式",
+    "updateHost": "請更新 {{distro}} 中的 Orca，以便在 Windows 磁碟機上的資料夾中執行代理程式。",
+    "warning": "僅用於代理程式和終端機。原始碼控制、工作樹和分支保留在 Windows 項目中。在 Windows 中所做的編輯會在重新整理時顯示。在大型資料夾中，搜尋和快速開啟可能較慢或逾時。 代理程式在那裡自行執行的 Git 可能會回報錯誤的換行字元變更，而且速度較慢。"
   },
   "wslDriveUnc": {
     "label": "位置",
@@ -27011,7 +27100,9 @@
   "wslMove": {
     "entry": {
       "hostRow": "從此發行版移動專案…",
-      "projectMenu": "移至 {{distro}} 主機…"
+      "projectMenu": "移至 {{distro}} 主機…",
+      "hostRowOfferMove": "移動專案…",
+      "hostRowOffer_other": "{{count}} 個專案正從 Windows 開啟此發行版的檔案。"
     },
     "blockers": {
       "title": "這些專案移動前需要處理",
@@ -27197,7 +27288,7 @@
       "titleOne": "將 1 個專案移至 {{distro}} 主機",
       "titleMany": "將 {{n}} 個專案移至 {{distro}} 主機",
       "why": "Git 和終端機會更快、更可靠。",
-      "waits": "如果這些專案中仍有程式在執行，移動會等待其完成。Orca 不會替你停止它。",
+      "waits": "有工作正在執行的專案在結束前無法移動。Orca 不會替你停止。",
       "move": "移動…",
       "notNow": "稍後再說",
       "dontAskAgain": "不要再詢問",
@@ -27218,6 +27309,19 @@
       "dismiss": "關閉",
       "wsl1": "{{distro}} 使用 WSL 1，無法執行 Orca 主機。請用 {{command}} 轉換，然後把專案移到它的主機，或從 Orca 中移除。",
       "checkAgain": "再次檢查"
+    },
+    "offline": {
+      "title": "離線：在 {{distro}} 中從 Windows 開啟",
+      "why": "Orca 不再從 Windows 開啟 WSL 專案。若要繼續使用，請將此專案移到 {{distro}} 主機，或將其從 Orca 中移除。你的檔案會保留在原處。",
+      "folderWhy": "Orca 不再從 Windows 開啟 WSL 資料夾。若要繼續使用這些資料夾工作區，請將它們移到 {{distro}} 主機，或從 Orca 中移除。你的檔案會留在原處。",
+      "wsl1": "{{distro}} 使用 WSL 1，無法執行 Orca 主機。請先用 {{command}} 轉換，然後將此專案移到其主機，或將其從 Orca 中移除。",
+      "copyCommand": "複製 {{command}}",
+      "move": "移到 {{distro}} 主機…",
+      "remove": "從 Orca 中移除…",
+      "refusal": "從 Windows 開啟的 {{distro}} 專案已離線。請將它們移到 {{distro}} 主機，或從 Orca 中移除。"
+    },
+    "repair": {
+      "blockedUnreadable": "{{path}}（Orca 無法存取其資料夾）"
     }
   },
   "automations": {
@@ -27248,6 +27352,7 @@
       "agentInterrupted": "代理程式在完成此次執行前被中斷。",
       "watchTimedOut": "6 小時內未收到完成訊號，Orca 已停止監看此次執行。",
       "wslDistroStopped": "WSL 發行版 {{distro}} 已停止，因此這次排程執行沒有啟動它。請啟動該發行版或使用「立即執行」；它執行期間，之後的排程會照常進行。",
+      "wslBridgeOffline": "從 Windows 開啟的 {{distro}} 專案已離線。請將它們移到 {{distro}} 主機，或從 Orca 中移除。",
       "projectSetupState": {
         "notSetUp": "專案尚未在所選自動化主機上完成設定。",
         "settingUp": "專案仍在所選自動化主機上進行設定。",
@@ -27342,7 +27447,8 @@
       "agent": "代理程式",
       "agentInChat": "此聊天的代理程式",
       "agentInChatHelp": "在聊天中執行時，會由該聊天的代理程式接續進行。",
-      "agentSameAsBot": "與 {{name}} 相同"
+      "agentSameAsBot": "與 {{name}} 相同",
+      "sessionInChat": "延續此聊天"
     },
     "botEvents": {
       "label": "事件",
@@ -27894,7 +28000,7 @@
         "drop": "放開即可使用"
       },
       "generate": {
-        "placeholder": "描述你的機器人的外觀…",
+        "placeholder": "描述外觀…",
         "describe": "圖片描述",
         "button": "產生",
         "generating": "產生中…",
@@ -27912,7 +28018,8 @@
         "unavailable": "已安裝的代理程式都無法產生圖片。",
         "failed": "{{agent}} 無法產生圖片。請再試一次。",
         "face": "產生圖片",
-        "agent": "使用 {{agent}} 產生"
+        "agent": "使用 {{agent}} 產生",
+        "needsAgent": "需要登入 Codex 或 Grok。"
       }
     },
     "linear": {
@@ -28391,7 +28498,8 @@
       },
       "hostSleeping": "休眠中 · 使用時喚醒",
       "wslWaking": "正在喚醒 {{distro}}…",
-      "hostWaking": "正在喚醒…"
+      "hostWaking": "正在喚醒…",
+      "upload": "上傳"
     },
     "apps": {
       "close": "關閉",
@@ -28759,7 +28867,32 @@
         "cancel": "取消",
         "done": "完成",
         "more": "更多",
-        "select": "選取 {{title}}"
+        "select": "選取 {{title}}",
+        "waitingOn": {
+          "automation": "自動化",
+          "calendarEvent": "行事曆活動",
+          "ciChecks": "CI 檢查",
+          "deploy": "部署",
+          "email": "電子郵件",
+          "event": "事件",
+          "githubActionsBuild": "GitHub Actions 建置",
+          "githubEvent": "GitHub 事件",
+          "githubIssue": "GitHub 議題",
+          "githubReply": "GitHub 回覆",
+          "linearIssue": "Linear 議題",
+          "prClose": "PR 關閉",
+          "prMerge": "PR 合併",
+          "prReview": "PR 審查",
+          "prUpdate": "PR 更新",
+          "securityAlert": "安全性警示",
+          "slackReaction": "Slack 表情符號回應",
+          "slackReply": "Slack 回覆",
+          "webhook": "Webhook"
+        },
+        "waitingOnEvent": "等待 {{what}}",
+        "waitingOnReminder": "等待提醒",
+        "waitingOnReminderAt": "等待提醒 · {{when}}",
+        "waitingOnUntil": "等待 {{what}} · 直到 {{when}}"
       },
       "selected": "已選取 {{count}} 個",
       "stale": {
@@ -28818,7 +28951,10 @@
         "sendOther": "傳送回答",
         "answered": "已回答",
         "answeredCount": "已回答 {{count}}/{{total}}",
-        "change": "變更"
+        "change": "變更",
+        "answeredSkippedCount": "已回答 {{count}} 題，已跳過 {{skipped}} 題",
+        "skip": "跳過",
+        "skipQuestion": "跳過此問題"
       },
       "readMoreClosedFailed": "無法讀取更多已關閉的項目",
       "wait": {
@@ -30560,7 +30696,7 @@
     "sharingPage": {
       "teammates": "隊友",
       "add": "新增",
-      "copyLink": "副本連結",
+      "copyLink": "分享副本",
       "createCopyLink": "建立副本連結",
       "anyoneCanCopy": "任何擁有連結的人都可以建立副本",
       "linkActions": "連結操作",
@@ -30568,6 +30704,19 @@
       "stopSharing": "停止分享…",
       "allYourLinks": "你的所有連結",
       "alreadyUpToDate": "連結已是最新"
+    },
+    "discord": {
+      "errors": {
+        "capacityReached": "Discord 測試版目前名額已滿。有新名額時我們會通知你。"
+      },
+      "setup": {
+        "preview": {
+          "ask": "摘要今天的部署",
+          "label": "在 Discord 頻道中提及 {{command}} 即可詢問 {{name}}。例如：「{{example}}」。",
+          "now": "剛剛",
+          "you": "你"
+        }
+      }
     }
   },
   "plugins": {

@@ -1,0 +1,171 @@
+// Drains a Telegram bot's owed replies: every page, one post per answer, resumable after a failure.
+import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
+import type { Bot } from '../../shared/bot-types'
+import { outcomeSentence } from '../connector-cloud/connector-reply-outcome-sentence'
+import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
+import { parseTelegramConversationExternalId } from './telegram-addressing'
+import { TelegramApiError } from './telegram-api-types'
+import type { TelegramBotApiClient } from './telegram-bot-api'
+import { deliverTelegramAnswer, telegramReplyAccount } from './telegram-bridge-delivery'
+import type { TurnSlot } from './telegram-bridge-slots'
+import type { TelegramStateStore } from './telegram-state-store'
+
+const PAGE_ROWS = 50
+const REMEMBERED_ANSWERS = 500
+// Deliberate silence, an answer posted with another message's, or a Stop that already said so: Slack
+// posts none of them either.
+const SILENT_OUTCOMES = new Set(['quiet', 'unattributed', 'stop_covered'])
+
+/** One answer's progress, kept across drains so a retry neither resends what Telegram took nor
+ *  closes another message's status. */
+type AnswerProgress = {
+  rows: Set<string>
+  slot?: TurnSlot
+  chunksSent: number
+  posted: boolean
+}
+
+/** Progress per answer; oldest forgotten first. */
+export class TelegramAnswerProgress {
+  private readonly answers = new Map<string, AnswerProgress>()
+
+  get(key: string): AnswerProgress {
+    let entry = this.answers.get(key)
+    if (!entry) {
+      entry = { rows: new Set(), chunksSent: 0, posted: false }
+      this.answers.set(key, entry)
+      if (this.answers.size > REMEMBERED_ANSWERS) {
+        this.answers.delete(this.answers.keys().next().value!)
+      }
+    }
+    return entry
+  }
+
+  clearBot(telegramBotId?: string): void {
+    const prefix = telegramBotId ? `telegram:${telegramBotId}:` : ''
+    for (const key of this.answers.keys()) {
+      if (key.startsWith(prefix)) {
+        this.answers.delete(key)
+      }
+    }
+  }
+}
+
+function isPermanentSendFailure(err: unknown): boolean {
+  return (
+    err instanceof TelegramApiError &&
+    err.kind !== 'entity_parse' &&
+    err.kind !== 'rate_limit' &&
+    err.kind !== 'network' &&
+    err.migrateToChatId === undefined &&
+    (err.httpStatus === 400 || err.httpStatus === 403 || err.httpStatus === 404)
+  )
+}
+
+export type DrainTelegramOutboxParams = {
+  journal: ConnectorReplyJournal
+  telegramBotId: string
+  client: TelegramBotApiClient
+  stateStore: TelegramStateStore
+  getBot: () => Bot | null
+  finishSlot: (id: string, count: number) => Promise<TurnSlot | undefined>
+  progress: TelegramAnswerProgress
+  onRetryAfter?: (delayMs: number) => void
+  now: () => number
+}
+
+/** Reads every page; false when a failure stopped it (a retry is then scheduled). */
+export async function drainTelegramOutboxForBot(p: DrainTelegramOutboxParams): Promise<boolean> {
+  let after: string | null = null
+  for (;;) {
+    let page: JournalConnectorReplyRow[]
+    try {
+      page = await p.journal.readOwed(telegramReplyAccount(p.telegramBotId), after, PAGE_ROWS)
+    } catch {
+      p.onRetryAfter?.(15_000)
+      return false
+    }
+    after = page.at(-1)?.deliveryId ?? after
+    const groups = new Map<string, JournalConnectorReplyRow[]>()
+    for (const row of page) {
+      if (row.fill && parseTelegramConversationExternalId(row.conversation.externalId)) {
+        const key = `${row.conversation.externalId}\0${row.fill.answerDeliveryId}`
+        groups.set(key, [...(groups.get(key) ?? []), row])
+      }
+    }
+    for (const [key, group] of groups) {
+      const outcome = await drainAnswer(p, p.progress.get(key), group)
+      if (outcome === 'stop') {
+        return false
+      }
+    }
+    if (page.length < PAGE_ROWS) {
+      return true
+    }
+  }
+}
+
+async function drainAnswer(
+  p: DrainTelegramOutboxParams,
+  progress: AnswerProgress,
+  group: JournalConnectorReplyRow[]
+): Promise<'done' | 'next' | 'stop'> {
+  const first = group[0]!
+  const externalId = first.conversation.externalId
+  const target = parseTelegramConversationExternalId(externalId)!
+  const fill = first.fill!
+  // A slot per message the answer covers, closed once: the first carries the reply target.
+  const fresh = group.filter((r) => !progress.rows.has(r.deliveryId))
+  if (fresh.length > 0) {
+    const slot = await p.finishSlot(externalId, fresh.length)
+    progress.slot ??= slot
+    fresh.forEach((r) => progress.rows.add(r.deliveryId))
+  }
+  const ack = () =>
+    p.journal.sent(group.map((r) => ({ account: r.account, deliveryId: r.deliveryId })))
+  try {
+    if (!progress.posted && !SILENT_OUTCOMES.has(fill.outcome)) {
+      const botName = p.getBot()?.name ?? 'Orca'
+      const durationSec =
+        fill.tookMs !== undefined
+          ? Math.max(1, Math.round(fill.tookMs / 1000))
+          : progress.slot
+            ? Math.max(1, Math.round((p.now() - progress.slot.startedAt) / 1000))
+            : undefined
+      await deliverTelegramAnswer({
+        client: p.client,
+        stateStore: p.stateStore,
+        externalId,
+        target,
+        markdown: fill.prose?.trim() || outcomeSentence(fill.outcome, botName),
+        botName,
+        replyToMessageId: progress.slot?.replyToMessageId,
+        durationSec,
+        fromChunk: progress.chunksSent,
+        onChunkSent: () => {
+          progress.chunksSent += 1
+        }
+      })
+    }
+    progress.posted = true
+    await ack()
+    return 'done'
+  } catch (error) {
+    console.warn('[telegram-bridge] reply delivery failed', error)
+    if (progress.posted) {
+      // Telegram has the answer; only the journal write is owed again.
+      p.onRetryAfter?.(15_000)
+      return 'next'
+    }
+    if (isPermanentSendFailure(error)) {
+      await ack().catch(() => p.onRetryAfter?.(15_000))
+      return 'next'
+    }
+    if (error instanceof TelegramApiError && error.kind === 'rate_limit') {
+      p.onRetryAfter?.(Math.max(1000, (error.retryAfterSec ?? 1) * 1000))
+      return 'stop'
+    }
+    p.onRetryAfter?.(15_000)
+    return 'next'
+  }
+}

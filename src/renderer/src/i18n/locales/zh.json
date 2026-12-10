@@ -1027,7 +1027,17 @@
       "inlineBlameKeywordBlame": "追溯",
       "inlineBlameKeywordGit": "git",
       "inlineBlameKeywordAuthor": "作者",
-      "inlineBlameKeywordAnnotation": "批注"
+      "inlineBlameKeywordAnnotation": "批注",
+      "defaultWorktreeHost": {
+        "automatic": "自动",
+        "automaticDetail": "跟随当前活动工作区",
+        "description": "创建工作树时在“运行于”中预先选中（前提是该项目已在对应主机上配置）。",
+        "keywordHost": "默认主机",
+        "keywordRemote": "远程主机",
+        "keywordRunOn": "运行于",
+        "keywordServer": "服务器",
+        "title": "新工作树的默认主机"
+      }
     },
     "openInApp": {
       "preset": {
@@ -2323,7 +2333,8 @@
             "otherMachine": "无法转发端口 {{port}}：此工作区并非直接运行在 {{host}} 上",
             "useSshPorts": "无法从 {{host}} 转发端口 {{port}}，请先在“端口”中转发，然后重试",
             "restoredMoved": "已将 {{host}} 的端口 {{port}} 转发到 localhost:{{localPort}}",
-            "restoredMovedReason": "这台电脑上的 localhost:{{previousPort}} 已被占用"
+            "restoredMovedReason": "这台电脑上的 localhost:{{previousPort}} 已被占用",
+            "unavailableInWeb": "无法从 {{host}} 转发端口 {{port}}。Web 客户端不支持端口转发。"
           },
           "forwardedUrl": {
             "openedIpv4": "已打开 127.0.0.1:{{port}}，而不是 localhost",
@@ -5078,6 +5089,8 @@
             "8dea9b5cdf": "没有启用代理",
             "terminalListNeedsServerUpdate": "更新此服务器上的 Orca 以列出终端智能体",
             "terminalListFailed": "无法列出此工作区的终端智能体",
+            "terminalListWslStopped": "此 WSL 发行版已停止。打开终端以启动它并列出其智能体。",
+            "agentListWslStopped": "此 WSL 发行版已停止。它运行后将列出其智能体。",
             "chatNotInstalled": "未安装",
             "chatInstallRequired": "需要安装",
             "startChat": "与 {{value0}} 开始聊天",
@@ -5166,7 +5179,7 @@
             "a9a564b7e7": "复制 {{value0}}",
             "69a1441a21": "无可复制内容",
             "192a4616a5": "快捷命令操作",
-            "b82e237a4b": "更快捷的命令",
+            "b82e237a4b": "更多快捷命令",
             "85482c57bc": "运行快捷命令",
             "b775303755": "运行快捷命令：{{value0}}",
             "37e1bb90ce": "运行：{{value0}}",
@@ -13481,6 +13494,7 @@
             "update": "更新",
             "rollback": "回滚",
             "recover": "恢复",
+            "updating": "正在更新…",
             "cancelStop": "取消停止",
             "confirmStop": "停止并移除服务器",
             "keep": "保持运行",
@@ -20644,7 +20658,8 @@
         "sessionAttachmentsFailed": "{{agent}} 聊天无法打开，请在聊天中点击重试，然后重新附加文件",
         "sessionAttachmentsStarting": "{{agent}} 聊天仍在打开中，请等待其打开后再重新附加文件",
         "moreControls": "更多聊天控件",
-        "exitPlanMode": "退出计划模式"
+        "exitPlanMode": "退出计划模式",
+        "uploadStalled": "上传停滞 — 请检查网络连接后重试"
       },
       "tool": {
         "result": "结果",
@@ -22184,6 +22199,7 @@
         "annotate": "标注",
         "annotateUnavailable": "无法在这张图片上绘制备注。",
         "atTime": "{{time}} 处",
+        "captureFailed": "无法截取此帧。请重新标记以重试。",
         "clear": "清除",
         "close": "关闭",
         "closeEditor": "关闭编辑器",
@@ -22210,14 +22226,19 @@
         "notSaved": "你对备注 {{number}} 的修改尚未保存。",
         "noteNumber": "备注 {{number}}",
         "placeholder": "添加备注",
+        "play": "播放",
         "remove": "移除",
         "removeNote": "移除备注 {{number}}",
         "removed_other": "已移除 {{count}} 条",
         "save": "保存",
+        "seek": "位置",
         "showNotes_other": "显示备注（{{count}}）",
+        "speed": "播放速度 {{speed}}×",
         "stepBlocked": "关闭或清除备注后才能切换图片",
         "title": "备注",
         "undo": "撤销",
+        "videoLoading": "正在加载视频…",
+        "videoUnavailable": "此视频无法在此播放。",
         "zoomIn": "放大",
         "annotateTooLarge": "这张图片太大，无法绘制备注（超过 3300 万像素）。",
         "imageNotReady": "图片尚未准备好。",
@@ -22230,7 +22251,30 @@
         "closeTooLarge": "图片太大，无法绘制备注。",
         "goneNotAdded": "{{name}} 的备注未添加。",
         "closeAdds": "关闭时会添加到你的消息",
-        "closeAndAdd": "关闭并将备注添加到消息"
+        "closeAndAdd": "关闭并将备注添加到消息",
+        "openInEditor": "在编辑器中打开",
+        "pause": "暂停",
+        "noLength": "需要已知时长的视频才能添加备注。",
+        "videoControls": "视频控件",
+        "videoNotLocal": "视频帧备注适用于这台电脑上工作区中的视频，不适用于 SSH 主机或已配对服务器上的视频。",
+        "zoomWhileAnnotating": "备注添加在整个画面上",
+        "seekValue": "{{time}} / {{duration}}",
+        "movedToFrame": "正在显示 {{time}} 的帧。",
+        "captureUnreadable": "无法读取视频的这个时间点。",
+        "closeBusy": "正在添加其他备注。请稍后再关闭。",
+        "addingNotes": "正在将备注添加到消息…",
+        "seekValueNoted": "{{position}}，有备注的帧",
+        "smallFrame": "加宽窗口可让画面更清晰。",
+        "captureFull": "没有空间再截取帧了。关闭以添加这些备注，然后重新打开视频继续添加。",
+        "captureCovered": "有东西挡住了画面。移开后重新标记。",
+        "capturing": "正在截取此帧…",
+        "notSeekable": "需要可跳转的视频才能添加备注。",
+        "videoNeedsDesktop": "视频帧备注可在桌面应用中使用。",
+        "videoAttached": "附加的视频无法在帧上添加备注。",
+        "openInEditorAddsNotes": "在编辑器中打开并将备注添加到消息",
+        "copyNotes": "复制备注",
+        "notesCopied": "备注已复制。丢弃会关闭且不将其添加到消息。",
+        "notesCopyFailed": "无法复制备注。"
       }
     },
     "tab": {
@@ -23404,6 +23448,25 @@
         "serverDescription": "{{host}} 用于手机和无头终端的终端主题。",
         "serverLoadFailed": "无法从 {{host}} 加载终端主题。",
         "retry": "重试"
+      },
+      "mobile": {
+        "remote": {
+          "localDescription": "手机必须与 {{host}} 处于同一网络或 Tailscale 中。",
+          "offline": "{{host}} 已离线。请重新连接到 {{host}} 以配对手机。",
+          "overview": "你的手机会直接连接到 {{host}}。",
+          "pathGroup": "手机连接 {{host}} 的方式",
+          "relayDescription": "手机可通过蜂窝网络或任意 Wi‑Fi 连接。使用 {{host}} 上的 Orca 账户。",
+          "relayNotEntitled": "{{host}} 登录的 Orca 账户不包含 Orca Relay。",
+          "relayOnlyNote": "仅限 Relay：{{host}} 仅监听本机回环地址，因此你的手机将通过 Orca Relay 连接。",
+          "relaySignedOutTitle": "{{host}} 需要登录 Orca 才能使用 Relay。",
+          "signInHost": "为 {{host}} 登录 Orca",
+          "signInWaiting": "请在浏览器中批准登录。确认码：{{code}}",
+          "terminalFallback": "在此之前，请在 {{host}} 的终端中运行此命令：",
+          "title": "将手机配对到 {{host}}",
+          "updateRequired": "请先更新 {{host}} 上的 Orca，再从此处配对手机。",
+          "useRelay": "使用 Relay"
+        },
+        "remoteHostDescription": "通过手机控制 {{host}} 上的终端和智能体。"
       }
     },
     "agentChildRow": {
@@ -23644,7 +23707,8 @@
       "baseBranchLookupFailedHelp": "请重试，或在“创建来源”中选择基准分支",
       "dropTooManyPaths": "拖放内容包含的路径过多",
       "dropPathsTooLarge": "拖放路径列表过大",
-      "fileOwnerResolveFailed": "解析文件所属主机失败"
+      "fileOwnerResolveFailed": "解析文件所属主机失败",
+      "redoDeleteKeptChanges": "“{{name}}”在撤销恢复后已发生更改，因此重做时已将其保留"
     },
     "agentNotes": {
       "targetSelected": "所选",
@@ -23758,6 +23822,10 @@
         "sentNotesStillListed": "备注已发送，但仍在列表中。",
         "removeSentNotes": "移除"
       }
+    },
+    "paneResize": {
+      "resizeSplit": "调整分割大小",
+      "resizeSidebar": "调整侧边栏大小"
     }
   },
   "dashboardPopout": {
@@ -27050,7 +27118,9 @@
   "wslMove": {
     "entry": {
       "hostRow": "从此发行版移动项目…",
-      "projectMenu": "移到 {{distro}} 主机…"
+      "projectMenu": "移到 {{distro}} 主机…",
+      "hostRowOfferMove": "移动项目…",
+      "hostRowOffer_other": "{{count}} 个项目正从 Windows 打开此发行版的文件。"
     },
     "blockers": {
       "title": "这些项目移动前需要处理",
@@ -27236,7 +27306,7 @@
       "titleOne": "将 1 个项目移至 {{distro}} 主机",
       "titleMany": "将 {{n}} 个项目移至 {{distro}} 主机",
       "why": "Git 和终端会更快、更可靠。",
-      "waits": "如果这些项目中仍有程序在运行，移动会等待其完成。Orca 不会替你停止它。",
+      "waits": "有工作正在运行的项目在结束前无法移动。Orca 不会替你停止。",
       "move": "移动…",
       "notNow": "以后再说",
       "dontAskAgain": "不再询问",
@@ -27257,6 +27327,19 @@
       "dismiss": "关闭",
       "wsl1": "{{distro}} 使用 WSL 1，无法运行 Orca 主机。请用 {{command}} 转换，然后把项目移到它的主机，或从 Orca 中移除。",
       "checkAgain": "再次检查"
+    },
+    "offline": {
+      "title": "离线：在 {{distro}} 中从 Windows 打开",
+      "why": "Orca 不再从 Windows 打开 WSL 项目。要继续使用，请将此项目移到 {{distro}} 主机，或将其从 Orca 中移除。你的文件会保留在原处。",
+      "folderWhy": "Orca 不再从 Windows 打开 WSL 文件夹。要继续使用这些文件夹工作区，请将它们移到 {{distro}} 主机，或从 Orca 中移除。你的文件会保留在原处。",
+      "wsl1": "{{distro}} 使用 WSL 1，无法运行 Orca 主机。请先用 {{command}} 转换，然后将此项目移到其主机，或将其从 Orca 中移除。",
+      "copyCommand": "复制 {{command}}",
+      "move": "移到 {{distro}} 主机…",
+      "remove": "从 Orca 中移除…",
+      "refusal": "从 Windows 打开的 {{distro}} 项目已离线。请将它们移到 {{distro}} 主机，或从 Orca 中移除。"
+    },
+    "repair": {
+      "blockedUnreadable": "{{path}}（Orca 无法访问其文件夹）"
     }
   },
   "automations": {
@@ -27287,6 +27370,7 @@
       "agentNoCompletion": "自动化智能体未报告完成",
       "watchTimedOut": "6 小时内未收到完成信号，Orca 已停止监视此次运行",
       "wslDistroStopped": "WSL 发行版 {{distro}} 已停止，因此本次计划运行没有启动它。请启动该发行版或使用“立即运行”；它运行期间，后续运行会照常进行",
+      "wslBridgeOffline": "从 Windows 打开的 {{distro}} 项目已离线。请将它们移到 {{distro}} 主机，或从 Orca 中移除。",
       "projectSetupState": {
         "notSetUp": "项目尚未在所选自动化主机上完成设置",
         "settingUp": "项目仍在所选自动化主机上进行设置",
@@ -27381,7 +27465,8 @@
       "agent": "智能体",
       "agentInChat": "此聊天的智能体",
       "agentInChatHelp": "在聊天中的运行会沿用该聊天的智能体",
-      "agentSameAsBot": "与 {{name}} 相同"
+      "agentSameAsBot": "与 {{name}} 相同",
+      "sessionInChat": "继续当前聊天"
     },
     "botEvents": {
       "label": "事件",
@@ -29097,7 +29182,32 @@
         "cancel": "取消事项",
         "done": "完成",
         "more": "更多",
-        "select": "选择“{{title}}”"
+        "select": "选择“{{title}}”",
+        "waitingOn": {
+          "automation": "自动化",
+          "calendarEvent": "日历事件",
+          "ciChecks": "CI 检查",
+          "deploy": "部署",
+          "email": "电子邮件",
+          "event": "事件",
+          "githubActionsBuild": "GitHub Actions 构建",
+          "githubEvent": "GitHub 事件",
+          "githubIssue": "GitHub 议题",
+          "githubReply": "GitHub 回复",
+          "linearIssue": "Linear 议题",
+          "prClose": "PR 关闭",
+          "prMerge": "PR 合并",
+          "prReview": "PR 审查",
+          "prUpdate": "PR 更新",
+          "securityAlert": "安全警报",
+          "slackReaction": "Slack 表情回应",
+          "slackReply": "Slack 回复",
+          "webhook": "Webhook"
+        },
+        "waitingOnEvent": "等待 {{what}}",
+        "waitingOnReminder": "等待提醒",
+        "waitingOnReminderAt": "等待提醒 · {{when}}",
+        "waitingOnUntil": "等待 {{what}} · 直到 {{when}}"
       },
       "selected": "已选择 {{count}} 项",
       "stale": {
@@ -29155,7 +29265,10 @@
         "changeAnswer": "{{question}}：{{answer}}。更改回答",
         "heldImagesLimit": "你的回答会作为一条评论发送，一条评论最多包含 {{max}} 张图片。请先发送目前保留的回答，或移除一些",
         "heldSkillsLimit": "你的回答会作为一条评论发送，一条评论最多包含 {{max}} 个技能。请先发送目前保留的回答，或移除一些",
-        "heldTextLimit": "你的回答会作为一条评论发送，一条评论最多包含 {{max}} 个字符。请缩短某个回答后重试"
+        "heldTextLimit": "你的回答会作为一条评论发送，一条评论最多包含 {{max}} 个字符。请缩短某个回答后重试",
+        "answeredSkippedCount": "已回答 {{count}} 题，已跳过 {{skipped}} 题",
+        "skip": "跳过",
+        "skipQuestion": "跳过此问题"
       },
       "readMoreClosedFailed": "无法读取更多已关闭的条目",
       "wait": {
@@ -31142,7 +31255,7 @@
     "sharingPage": {
       "teammates": "队友",
       "add": "添加",
-      "copyLink": "副本链接",
+      "copyLink": "分享副本",
       "createCopyLink": "创建副本链接",
       "anyoneCanCopy": "任何拥有链接的人都可以创建副本",
       "linkActions": "链接操作",
@@ -31150,6 +31263,19 @@
       "stopSharing": "停止分享…",
       "allYourLinks": "你的所有链接",
       "alreadyUpToDate": "链接已是最新"
+    },
+    "discord": {
+      "errors": {
+        "capacityReached": "Discord 测试版目前名额已满。有新名额时我们会通知你。"
+      },
+      "setup": {
+        "preview": {
+          "ask": "总结今天的部署",
+          "label": "在 Discord 频道中提及 {{command}} 即可向 {{name}} 提问。例如：“{{example}}”。",
+          "now": "刚刚",
+          "you": "你"
+        }
+      }
     }
   },
   "speechModelUpdate": {
@@ -31211,9 +31337,11 @@
     "saveFailed": "无法保存你的选择，请重试。",
     "notNow": "以后再说",
     "global": {
-      "title": "将 Windows 设为默认运行环境",
-      "why": "新项目默认在 WSL 中运行。Orca 将停止支持在 WSL 中为 Windows 驱动器上的项目运行智能体，因此新项目应在 Windows 上运行，智能体可能需要你重新登录。当前使用 WSL 的项目会保留 WSL 及其智能体登录，直到你逐个做出选择。",
+      "title": "在 Windows 上运行 Windows 驱动器上的新项目",
+      "why": "你在 Windows 驱动器（如 C:\\）上添加的新项目默认在 WSL 中运行。Orca 将停止支持这种方式，因此选择“使用 Windows”后，Windows 驱动器上的新项目将在 Windows 上运行，Agent 可能需要你重新登录。",
+      "unaffected": "现有项目保持当前的运行时。WSL 内（\\\\wsl.localhost）的项目不受影响。",
       "useWindows": "使用 Windows",
+      "dontAskAgain": "不再询问",
       "movedWorkspace": "{{name}} 在 {{from}} 中的工作区里的智能体将使用 {{to}} 的配置启动；其终端仍在 {{from}} 中启动。",
       "movedWorkspaceFix": "如果不希望这样，请先在设置中将该项目设为 Windows 或它自己的发行版。"
     },
@@ -31232,6 +31360,11 @@
       "wslFolder": "{{name}} 的一部分位于 {{distro}} 中，因此无法整体切换到 Windows。请将其 Windows 驱动器上的仓库克隆到 {{distro}}，或先从项目中移除该 WSL 文件夹。",
       "repairOneWay": "修复无法撤销：之后这些工作区只能与 Git for Windows 配合使用。"
     }
+  },
+  "wslHostWindowsDriveFolder": {
+    "choice": "保留在 {{drive}}，在 {{distro}} 中运行智能体",
+    "updateHost": "请更新 {{distro}} 中的 Orca，以便在 Windows 驱动器上的文件夹中运行智能体。",
+    "warning": "仅用于智能体和终端。源代码管理、工作树和分支保留在 Windows 条目中。在 Windows 中所做的编辑会在刷新时显示。在大型文件夹中，搜索和快速打开可能较慢或超时。 智能体在那里自行运行的 Git 可能会报告错误的换行符更改，并且速度较慢。"
   },
   "wslDriveUnc": {
     "label": "位置",
