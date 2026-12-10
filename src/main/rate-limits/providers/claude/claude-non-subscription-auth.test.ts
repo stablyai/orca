@@ -5,11 +5,14 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import { claudeUsesNonSubscriptionAuth } from './claude-non-subscription-auth'
 
-const host = vi.hoisted(() => ({
-  managedFile: '',
-  shellEnv: {} as Record<string, string>,
-  routerConfigDir: undefined as string | undefined
-}))
+const host = vi.hoisted(() => {
+  const state: {
+    managedFile: string
+    shellEnv: Record<string, string>
+    routerConfigDir: string | undefined
+  } = { managedFile: '', shellEnv: {}, routerConfigDir: undefined }
+  return state
+})
 vi.mock('../../../claude-accounts/profiles/routing/claude-profile-installed-router', () => ({
   getClaudeProfileRouter: () => ({ userConfigDir: () => host.routerConfigDir })
 }))
