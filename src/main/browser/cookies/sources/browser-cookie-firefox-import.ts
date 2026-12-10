@@ -49,6 +49,11 @@ type FirefoxCookie = {
   hasPartitionedAttribute: boolean | null
 }
 
+// Firefox 142+ counts expiry in milliseconds; seconds stay below 1e11 until the year 5138.
+function firefoxExpirySeconds(expiry: number): number {
+  return expiry > 1e11 ? expiry / 1000 : expiry
+}
+
 export async function importCookiesFromFirefox(
   browser: DetectedBrowser,
   targetPartition: string,
@@ -79,7 +84,6 @@ export async function importCookiesFromFirefox(
   try {
     let firefoxColumns: Set<string>
     let rows: FirefoxRow[]
-    let expiryInMilliseconds = false
     try {
       const db = new DatabaseSync(tmpCookiesPath, { readOnly: true })
       try {
@@ -99,11 +103,9 @@ export async function importCookiesFromFirefox(
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SELECT names exactly the FirefoxRow columns; null name/value default to empty and null host is skipped below.
         rows = db
           .prepare(
-            `SELECT name, value, host, path, ${expirySeconds} AS expiry, isSecure, isHttpOnly, sameSite${partitionColumn}${originColumn}, (SELECT user_version FROM pragma_user_version) >= 16 AS expiryInMilliseconds FROM moz_cookies`
+            `SELECT name, value, host, path, ${expirySeconds} AS expiry, isSecure, isHttpOnly, sameSite${partitionColumn}${originColumn} FROM moz_cookies`
           )
           .all() as FirefoxRow[]
-        // Session-store expiry uses the same unit; an empty database leaves it unknown, read as seconds.
-        expiryInMilliseconds = rows[0]?.expiryInMilliseconds === 1
       } finally {
         db.close()
       }
@@ -125,12 +127,7 @@ export async function importCookiesFromFirefox(
           host: cookie.host,
           path: cookie.path,
           // Imported as a session cookie, but an elapsed session deadline still drops it.
-          sessionExpiry:
-            cookie.expiry === undefined
-              ? 0
-              : expiryInMilliseconds
-                ? cookie.expiry / 1000
-                : cookie.expiry,
+          sessionExpiry: firefoxExpirySeconds(cookie.expiry ?? 0),
           expiry: 0,
           secure: cookie.secure,
           httpOnly: cookie.httpOnly,

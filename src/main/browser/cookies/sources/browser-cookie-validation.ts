@@ -116,10 +116,16 @@ function readExpirationDate(raw: RawCookieEntry): number | undefined {
   if (raw.session === true) {
     return undefined
   }
-  for (const candidate of [raw.expirationDate, raw.expires]) {
-    if (typeof candidate === 'number' && Number.isFinite(candidate) && candidate > 0) {
-      return candidate
-    }
+  if (
+    typeof raw.expirationDate === 'number' &&
+    Number.isFinite(raw.expirationDate) &&
+    raw.expirationDate > 0
+  ) {
+    return raw.expirationDate
+  }
+  // CDP-shaped exports mark a session with -1, so 0 is the epoch and the import skips it as expired.
+  if (typeof raw.expires === 'number' && Number.isFinite(raw.expires) && raw.expires >= 0) {
+    return raw.expires
   }
   return undefined
 }

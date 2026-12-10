@@ -230,7 +230,8 @@ it('imports only the default context, keeps partitions and adds session-store co
         originAttributes: { userContextId: 3, partitionKey: '' }
       },
       { host: 'sso.example.com', value: 'nameless-token' },
-      { host: 'sso.example.com', value: 'elapsed', name: 'old', expiry: 1 }
+      { host: 'sso.example.com', value: 'elapsed', name: 'old', expiry: 1 },
+      { host: 'sso.example.com', value: 'ms-deadline', name: 'live', expiry: 4_102_444_800_000 }
     ]
   })
   const payload = Buffer.from(state, 'utf8')
@@ -245,7 +246,7 @@ it('imports only the default context, keeps partitions and adds session-store co
   await importCookiesFromFirefox(firefoxBrowser(cookiesPath), 'persist:test', {})
 
   const [cookies, total] = importValidatedCookies.mock.calls[0]
-  expect(total).toBe(13)
+  expect(total).toBe(14)
   expect(cookies).toMatchObject([
     {
       name: 'JSESSIONID',
@@ -257,6 +258,13 @@ it('imports only the default context, keeps partitions and adds session-store co
     {
       name: '',
       value: 'nameless-token',
+      domain: 'sso.example.com',
+      expirationDate: undefined,
+      partition: { status: 'unpartitioned' }
+    },
+    {
+      name: 'live',
+      value: 'ms-deadline',
       domain: 'sso.example.com',
       expirationDate: undefined,
       partition: { status: 'unpartitioned' }

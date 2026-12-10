@@ -11,12 +11,14 @@ it('maps exported expiry, domain scope and names as written', () => {
   expect([
     pick({ name: 'sid', domain: '.github.com', expires: 1_830_000_000, session: false }),
     pick({ name: 'sid', domain: '.github.com', expires: -1, session: true }),
+    pick({ name: 'sid', domain: '.github.com', expires: 0 }),
     pick({ name: 'sid', domain: 'github.com', hostOnly: false, expirationDate: 1_830_000_000 }),
     pick({ name: 'sid', domain: 'github.com', hostOnly: true }),
     pick({ name: ' sid ', domain: 'github.com' })
   ]).toEqual([
     { name: 'sid', domain: '.github.com', expirationDate: 1_830_000_000 },
     { name: 'sid', domain: '.github.com', expirationDate: undefined },
+    { name: 'sid', domain: '.github.com', expirationDate: 0 },
     { name: 'sid', domain: '.github.com', expirationDate: 1_830_000_000 },
     { name: 'sid', domain: 'github.com', expirationDate: undefined },
     { name: ' sid ', domain: 'github.com', expirationDate: undefined }
