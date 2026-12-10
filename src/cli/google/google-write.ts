@@ -9,6 +9,7 @@ import type {
 } from '../../shared/google/google-write-types'
 import { GMAIL_DRAFT_ATTACH_MAX_BYTES } from '../../shared/google/gmail-draft-request-budget'
 import { PAIRED_REQUEST_PARAMS_MAX_BYTES } from '../../shared/remote-runtime/paired-request-budget'
+import { calendarAttendeeList } from '../../shared/google/calendar-attendee-list'
 import { splitAddresses } from '../../shared/google/email-address-list'
 import { readTextOrFileFlag } from '../arguments/command-body-input'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
@@ -53,6 +54,19 @@ function addressList(flags: Flags, name: string): string[] {
   return splitFlag(flags, name, splitAddresses)
 }
 
+function calendarAddresses(flags: Flags, name: string): string[] {
+  return splitFlag(flags, name, (value) => {
+    const addresses = calendarAttendeeList(value)
+    if (!addresses) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        `--${name} must list unambiguous email addresses. Copy the addresses from orca contacts find.`
+      )
+    }
+    return addresses
+  })
+}
+
 /** Label names aren't addresses, so a colon (`Work: Urgent`) stays part of the name. */
 function labelList(flags: Flags, name: string): string[] {
   return splitFlag(flags, name, (value) =>
@@ -81,7 +95,7 @@ async function eventFields(flags: Flags, cwd: string) {
     ...googleCallParams(flags),
     ...optional(flags, ['calendar', 'title', 'start', 'end', 'duration', 'tz']),
     ...(body === undefined ? {} : { body }),
-    with: addressList(flags, 'with'),
+    with: calendarAddresses(flags, 'with'),
     ...(on(flags, 'all-day') ? { allDay: true } : {}),
     ...(on(flags, 'meet') ? { meet: true } : {}),
     notify: !on(flags, 'no-notify')
@@ -169,7 +183,7 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
       ...(await eventFields(flags, cwd)),
       where: getOptionalStringFlagAllowingEmpty(flags, 'where'),
       ref: getRequiredStringFlag(flags, 'ref'),
-      without: addressList(flags, 'without'),
+      without: calendarAddresses(flags, 'without'),
       ...(on(flags, 'series') ? { series: true } : {})
     })
     printResult(result, json, formatCalendarWrite)
@@ -197,7 +211,7 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
   'calendar suggest-time': async ({ flags, client, json }) => {
     const result = await callGoogle<CalendarSuggestView>(client, 'google.calendar.suggestTime', {
       ...googleCallParams(flags),
-      with: addressList(flags, 'with'),
+      with: calendarAddresses(flags, 'with'),
       duration: getRequiredStringFlag(flags, 'duration'),
       ...optional(flags, ['hours', 'from', 'to'])
     })

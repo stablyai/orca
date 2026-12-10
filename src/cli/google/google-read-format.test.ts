@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { attendeeEmails } from '../../main/google/google-calendar-attendees'
+import { calendarAttendeeList } from '../../shared/google/calendar-attendee-list'
+import { splitAddresses } from '../../shared/google/email-address-list'
 import {
   formatCalendarEvent,
   formatCalendarList,
+  formatContacts,
   formatGmailRead,
   formatGmailSearch
 } from './google-read-format'
@@ -176,4 +180,54 @@ describe('Google read output', () => {
     )
     expect(dated).toMatch(/\ngmail:thread:t1 · \w{3} \d{1,2} \w{3} 2020 \d{2}:\d{2} · Sam · /)
   })
+})
+
+it('keeps addresses from the contact record when its name and title resemble mailboxes', () => {
+  const emails = ['sam@example.org', 'lee@example.org']
+  const output = formatContacts({
+    query: 'ops',
+    account: 'me@example.org',
+    people: [
+      {
+        name: 'Sam "Ops (<former@example.org>',
+        title: 'R&D), <title@example.org>',
+        source: 'contacts',
+        emails
+      }
+    ],
+    skipped: []
+  })
+  const row = output.split('\n').find((line) => line.includes('sam@example.org')) ?? ''
+  expect(calendarAttendeeList(row)).toEqual(emails)
+  expect(attendeeEmails(splitAddresses(row))).toEqual(emails)
+})
+
+it('separates contacts that previously printed the exact same row', () => {
+  const people = [
+    { name: 'Alex', emails: ['alex@example.org'], title: 'Team <lead@example.org>' },
+    { name: 'Alex <alex@example.org> · Team', emails: ['lead@example.org'] }
+  ]
+  const output = formatContacts({
+    account: 'me@example.org',
+    query: 'Alex',
+    skipped: [],
+    people: people.map((person) => ({ ...person, source: 'contacts' }))
+  })
+  const rows = output.split('\n').filter((line) => line.startsWith('<') && line.includes('@'))
+  expect(rows.map(calendarAttendeeList)).toEqual([['alex@example.org'], ['lead@example.org']])
+  expect(
+    calendarAttendeeList('Alex <alex@example.org> · Team <lead@example.org> · contacts')
+  ).toBeNull()
+})
+
+it('does not turn an invalid stored email into a partial list of recipients', () => {
+  const output = formatContacts({
+    account: 'me@example.org',
+    query: 'Team',
+    skipped: [],
+    people: [{ name: 'Team', emails: ['ops@example.org', 'missing address'], source: 'contacts' }]
+  })
+  const row = output.split('\n').find((line) => line.includes('invalid email address'))
+  expect(row).toBeDefined()
+  expect(calendarAttendeeList(row!)).toEqual([])
 })
