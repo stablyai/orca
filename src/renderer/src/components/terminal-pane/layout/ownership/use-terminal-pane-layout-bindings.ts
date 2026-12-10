@@ -6,6 +6,7 @@ import { shouldIgnoreStalePanePtyLayoutBinding } from '../../pty-connection/reat
 import { useExpandCollapseActions } from '../expand/expanded-pane-layout'
 import { notifyQueuedRestartPaneBound } from '../../account-restart/pane-account-restart-readiness'
 import type { TerminalPaneLayoutController } from '../persistence/use-terminal-pane-layout-persistence'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 
 export function useTerminalPaneLayoutBindings(controller: TerminalPaneLayoutController) {
   const {
@@ -60,6 +61,14 @@ export function useTerminalPaneLayoutBindings(controller: TerminalPaneLayoutCont
           ptyIdsByLeafId: { ...existingBindings, [leafId]: ptyId }
         })
         notifyQueuedRestartPaneBound(tabId, ptyId)
+        return
+      }
+      // Why: main's close frame already dropped this leaf; rewriting the layout would be a no-op save.
+      if (
+        ORCA_LAYOUT_OWNER_IS_MAIN &&
+        !Object.hasOwn(existingBindings, leafId) &&
+        !repairActiveLeafOnClear
+      ) {
         return
       }
       const nextBindings = { ...existingBindings }

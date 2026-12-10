@@ -3,8 +3,10 @@ import type { ExecutionHostId } from '../../../../../shared/execution-host/execu
 import {
   isKeyedSessionInput,
   KEYED_OUTPUT_FIELDS,
-  keyedWriteHosts
+  keyedWriteHosts,
+  TERMINAL_LAYOUTS_KEYED_FIELD
 } from './workspace-session-keyed-scopes'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { diffAcknowledgedEntries } from './workspace-session-acknowledged-entries-diff'
 import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
 import { isWorkspaceSessionRecord } from '../../../../../shared/workspace-session/workspace-session-host-records'
@@ -37,6 +39,7 @@ export class AcknowledgedWorkspaceSessionEntries {
   private generation = 0
   private readonly owned = new WeakSet<Record<string, unknown>>()
   private forgets = 0
+  private readonly fieldForgets = new Map<string, number>()
   // Inputs whose whole-path output main holds as this window built it, under `settledRouting`.
   private readonly settled = new Map<string, SettledInput>()
   private settledRouting: HostSessionRouting | null = null
@@ -130,6 +133,10 @@ export class AcknowledgedWorkspaceSessionEntries {
   ): (written: Promise<SessionWriteOutcome | void>) => void {
     const mark = this.forgets
     const outputs = new Set(Object.keys(patch))
+    const fieldMarks = new Map<string, number>()
+    for (const field of outputs) {
+      fieldMarks.set(field, this.fieldForgets.get(field) ?? 0)
+    }
     this.supersede(outputs, hostIds)
     return (written) => {
       void written.then(
@@ -142,11 +149,21 @@ export class AcknowledgedWorkspaceSessionEntries {
             }
             this.settledRouting = routing
             for (const input of inputs) {
-              if (isKeyedSessionInput(input)) {
-                const hosts = keyedWriteHosts(input, hostIds, slices)
-                if (hosts) {
-                  this.settled.set(input, { outputs, hostIds: hosts })
-                }
+              if (!isKeyedSessionInput(input)) {
+                continue
+              }
+              const inputOutputs =
+                ORCA_LAYOUT_OWNER_IS_MAIN &&
+                input !== TERMINAL_LAYOUTS_KEYED_FIELD &&
+                outputs.has(TERMINAL_LAYOUTS_KEYED_FIELD)
+                  ? new Set([...outputs].filter((field) => field !== TERMINAL_LAYOUTS_KEYED_FIELD))
+                  : outputs
+              const forgotten = [...inputOutputs].some(
+                (field) => (this.fieldForgets.get(field) ?? 0) !== (fieldMarks.get(field) ?? 0)
+              )
+              const hosts = forgotten ? null : keyedWriteHosts(input, hostIds, slices)
+              if (hosts) {
+                this.settled.set(input, { outputs: inputOutputs, hostIds: hosts })
               }
             }
           }
@@ -196,7 +213,14 @@ export class AcknowledgedWorkspaceSessionEntries {
     if (affected.length === 0) {
       return
     }
-    this.forgets += 1
+    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      // Why: per-tab layout normalizations must not void an in-flight save's unrelated (title) settlement.
+      for (const field of affected) {
+        this.fieldForgets.set(field, (this.fieldForgets.get(field) ?? 0) + 1)
+      }
+    } else {
+      this.forgets += 1
+    }
     for (const [input, settled] of this.settled) {
       if (affected.some((field) => settled.outputs.has(field))) {
         this.settled.delete(input)

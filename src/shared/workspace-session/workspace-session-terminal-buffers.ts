@@ -110,6 +110,31 @@ function layoutWithoutBuffers(layout: TerminalLayout): TerminalLayout {
   })
 }
 
+export function pruneTerminalLayoutScrollbackForTab(
+  layout: TerminalLayout,
+  tab: { worktreeId: string; ptyId: string | null } | undefined,
+  repoById: ReadonlyMap<string, RepoTerminalScrollbackOwner>
+): TerminalLayout {
+  if (!layout.buffersByLeafId && !layout.scrollbackRefsByLeafId) {
+    return layout
+  }
+  // A dormant tab has no live PTY to replay from, so its saved buffer is the only copy.
+  const preserves =
+    tab?.ptyId === null ||
+    shouldPreserveTerminalScrollbackBuffersForRepoMap(tab?.worktreeId, repoById)
+  if (preserves) {
+    const capped = capTerminalScrollbackLeafBuffers(layout.buffersByLeafId)
+    if (!capped.changed) {
+      return layout
+    }
+    return memoized(cappedLayouts, layout, () => ({
+      ...layout,
+      buffersByLeafId: capped.buffers
+    }))
+  }
+  return layoutWithoutBuffers(layout)
+}
+
 export function pruneLocalTerminalScrollbackBuffers(
   session: WorkspaceSessionState,
   repos: readonly RepoConnection[]
@@ -117,7 +142,7 @@ export function pruneLocalTerminalScrollbackBuffers(
   let repoById: Map<string, RepoConnection> | null = null
   let tabById: Map<string, { worktreeId: string; ptyId: string | null }> | null = null
   const tabsByWorktree = session.tabsByWorktree ?? {}
-  const preservesScrollback = (tabId: string): boolean => {
+  const ensureIndexes = (): void => {
     repoById ??= new Map(repos.map((repo) => [repo.id, repo] as const))
     if (!tabById) {
       tabById = new Map()
@@ -127,11 +152,14 @@ export function pruneLocalTerminalScrollbackBuffers(
         }
       }
     }
-    const tab = tabById.get(tabId)
+  }
+  const preservesScrollback = (tabId: string): boolean => {
+    ensureIndexes()
+    const tab = tabById!.get(tabId)
     // A dormant tab has no live PTY to replay from, so its saved buffer is the only copy.
     return (
       tab?.ptyId === null ||
-      shouldPreserveTerminalScrollbackBuffersForRepoMap(tab?.worktreeId, repoById)
+      shouldPreserveTerminalScrollbackBuffersForRepoMap(tab?.worktreeId, repoById!)
     )
   }
 
@@ -141,20 +169,12 @@ export function pruneLocalTerminalScrollbackBuffers(
     if (!layout.buffersByLeafId && !layout.scrollbackRefsByLeafId) {
       continue
     }
-    if (preservesScrollback(tabId)) {
-      const capped = capTerminalScrollbackLeafBuffers(layout.buffersByLeafId)
-      if (capped.changed) {
-        terminalLayoutsByTabId ??= { ...terminalLayoutsByTabIdForRead }
-        terminalLayoutsByTabId[tabId] = memoized(cappedLayouts, layout, () => ({
-          ...layout,
-          buffersByLeafId: capped.buffers
-        }))
-      }
-      continue
+    ensureIndexes()
+    const next = pruneTerminalLayoutScrollbackForTab(layout, tabById!.get(tabId), repoById!)
+    if (next !== layout) {
+      terminalLayoutsByTabId ??= { ...terminalLayoutsByTabIdForRead }
+      terminalLayoutsByTabId[tabId] = next
     }
-
-    terminalLayoutsByTabId ??= { ...terminalLayoutsByTabIdForRead }
-    terminalLayoutsByTabId[tabId] = layoutWithoutBuffers(layout)
   }
 
   // Cap the local-only home too: it stays inline rather than being externalized to refs.

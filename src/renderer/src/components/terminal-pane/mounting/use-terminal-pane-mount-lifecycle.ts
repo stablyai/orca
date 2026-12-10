@@ -182,7 +182,7 @@ function mountTerminalPane(
     requestOpenLinksInAppPreference: deps.requestOpenLinksInAppPreference,
     onShowSessionRestoredBanner: deps.onShowSessionRestoredBanner,
     releaseWebviewDragPassthrough: releaseWebviewDragPassthrough,
-    shouldPersistLayout: () => shouldPersistLayout,
+    shouldPersistLayout: () => shouldPersistLayout && !deps.suppressLayoutPersistRef?.current,
     osc7UncHost: preparation.osc7UncHost
   }
   const manager = new PaneManager(container, createTerminalPaneManagerOptions(managerContext))

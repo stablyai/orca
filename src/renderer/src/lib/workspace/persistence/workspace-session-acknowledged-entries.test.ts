@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { AcknowledgedWorkspaceSessionEntries } from './workspace-session-acknowledged-entries'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { HostSessionRouting } from './workspace-session-host-persistence'
 
 const stubRouting: HostSessionRouting = {
@@ -70,4 +71,20 @@ it('a save can acknowledge titles and still owe a normalized terminal layout', a
   expect(acknowledged.diff('local', patch).patch.entries).toEqual({
     terminalLayoutsByTabId: { set: { t: layout }, remove: [] }
   })
+})
+
+it('forgetting an unrelated keyed field voids an in-flight whole save only on switch-off', async () => {
+  const acknowledged = new AcknowledgedWorkspaceSessionEntries()
+  acknowledged.diff('local', { activeTabIdByWorktree: { w: 'tab' } }).acknowledge()
+  const patch = { activeGroupIdByWorktree: { w: 'idle' } }
+  const written = Promise.resolve()
+  acknowledged.prepareWholeWrite(stubRouting, ['tabsByWorktree'], patch, new Set(['local']), {
+    local: patch
+  })(written)
+  acknowledged.forgetEntries('local', { activeTabIdByWorktree: ['w'] })
+  await written
+  // Switch-off keeps main's global forget; switch-on forgets per field.
+  expect(acknowledged.settledHosts(stubRouting, ['tabsByWorktree'])).toEqual(
+    ORCA_LAYOUT_OWNER_IS_MAIN ? new Set(['local']) : null
+  )
 })

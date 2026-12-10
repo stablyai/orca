@@ -31,8 +31,10 @@ import {
   ACTIVE_TAB_TYPE_KEYED_FIELD,
   DEFAULT_TABS_APPLIED_KEYED_FIELD,
   GLOBAL_KEYED_SESSION_FIELDS,
-  LAST_VISITED_KEYED_FIELD
+  LAST_VISITED_KEYED_FIELD,
+  TERMINAL_LAYOUTS_KEYED_FIELD
 } from './workspace-session-keyed-scopes'
+import { buildKeyedTerminalLayoutEntries } from './main-owned-terminal-layout-keyed'
 import {
   assignKeyedGlobalField,
   directWorktreeRecordOf,
@@ -86,6 +88,14 @@ export function buildWorkspaceSessionKeyedWrite(
       }
       sanitizedTabs = sanitized
       entries[field] = sanitized
+      continue
+    }
+    if (field === TERMINAL_LAYOUTS_KEYED_FIELD) {
+      const builtLayouts = buildKeyedTerminalLayoutEntries(snapshot, scope)
+      if (!builtLayouts) {
+        return null
+      }
+      entries[field] = builtLayouts
       continue
     }
     if (field === UNIFIED_TITLE_SCOPE || field === ACTIVE_GROUP_KEYED_FIELD) {
@@ -183,6 +193,9 @@ export function buildWorkspaceSessionKeyedWrite(
   const teammateCheck: WorkspaceSessionPatch = { ...unifiedData }
   if (sanitizedTabs) {
     Reflect.set(teammateCheck, TERMINAL_TITLE_SCOPE, sanitizedTabs)
+  }
+  if (entries[TERMINAL_LAYOUTS_KEYED_FIELD]) {
+    Reflect.set(teammateCheck, TERMINAL_LAYOUTS_KEYED_FIELD, entries[TERMINAL_LAYOUTS_KEYED_FIELD])
   }
   if (collectTeammateViewTabIds(teammateCheck).size > 0) {
     return null
