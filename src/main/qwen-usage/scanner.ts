@@ -5,7 +5,11 @@ import { buildQwenSessionCwdIndex } from './qwen-session-cwd-index'
 import { resolveQwenScanRoots } from '../../shared/agent-usage/analytics/qwen-usage-path'
 import { listQwenTokenUsageFiles, type QwenTokenUsageFileRef } from './qwen-token-usage-discovery'
 import { parseQwenUsageFile } from './qwen-usage-file-parse'
-import { qwenUsageAggregation, retainPreviousProjection } from './scanner-reuse'
+import {
+  indexNowResolvesSessions,
+  qwenUsageAggregation,
+  retainPreviousProjection
+} from './scanner-reuse'
 import type {
   QwenUsageDailyAggregate,
   QwenUsagePersistedFile,
@@ -34,16 +38,6 @@ async function statTokenUsageFile(
   } catch {
     return null
   }
-}
-
-function indexNowResolvesSessions(
-  previous: QwenUsagePersistedFile,
-  cwdBySession: ReadonlyMap<string, string | null>
-): boolean {
-  return (previous.unresolvedSessionIds ?? []).some((sessionId) => {
-    const cwd = cwdBySession.get(sessionId)
-    return cwd !== undefined && cwd !== null
-  })
 }
 
 export async function scanQwenUsageFiles(

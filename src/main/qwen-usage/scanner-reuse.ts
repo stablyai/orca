@@ -1,134 +1,16 @@
-import { createUsageEventAggregation } from '../usage/rollups/usage-event-aggregation'
-import { usageDailyAggregateKey } from '../usage/rollups/usage-rollup-records'
 import type { UsageWorktreeResolver } from '../usage/worktree-attribution/usage-worktree-resolver'
 import { projectQwenUsageOwnedKeysFromFile } from './qwen-usage-file-parse'
-import type {
-  QwenUsageAttributedEvent,
-  QwenUsageDailyAggregate,
-  QwenUsageMetric,
-  QwenUsagePersistedFile,
-  QwenUsageSession
-} from './types'
+import {
+  qwenUsageAggregation,
+  subtractFileProjections,
+  type QwenUsageFileProjection
+} from './qwen-usage-projection'
+import type { QwenUsageDailyAggregate, QwenUsagePersistedFile, QwenUsageSession } from './types'
 
-/** Shared session/daily fold used by parse and scan merge paths. */
-export const qwenUsageAggregation = createUsageEventAggregation<
-  QwenUsageAttributedEvent,
-  QwenUsageMetric
->({
-  metric: { empty: () => ({}), fromEvent: () => ({}), fold: () => {} },
-  cloneSessionForMerge: (session) => ({
-    ...session,
-    locationBreakdown: session.locationBreakdown.map((entry) => ({ ...entry })),
-    modelBreakdown: session.modelBreakdown.map((entry) => ({ ...entry })),
-    locationModelBreakdown: session.locationModelBreakdown.map((entry) => ({ ...entry }))
-  })
-})
+export { qwenUsageAggregation } from './qwen-usage-projection'
 
 const { finalizeSessions, mergeSessions, mergeDailyAggregates, sortDailyAggregates } =
   qwenUsageAggregation
-
-/** Merge a resumed append onto a previously persisted file projection. */
-export function mergeFileProjections(
-  previous: QwenUsagePersistedFile,
-  appended: { sessions: QwenUsageSession[]; dailyAggregates: QwenUsageDailyAggregate[] }
-): { sessions: QwenUsageSession[]; dailyAggregates: QwenUsageDailyAggregate[] } {
-  const sessionsById = new Map<string, QwenUsageSession>()
-  mergeSessions(sessionsById, previous.sessions)
-  mergeSessions(sessionsById, appended.sessions)
-  const dailyByKey = new Map<string, QwenUsageDailyAggregate>()
-  mergeDailyAggregates(dailyByKey, previous.dailyAggregates)
-  mergeDailyAggregates(dailyByKey, appended.dailyAggregates)
-  return {
-    sessions: finalizeSessions(sessionsById),
-    dailyAggregates: sortDailyAggregates(dailyByKey)
-  }
-}
-
-type QwenUsageTokenTotals = {
-  eventCount: number
-  inputTokens: number
-  cachedInputTokens: number
-  outputTokens: number
-  reasoningOutputTokens: number
-  totalTokens: number
-}
-
-function subtractTokenTotals(target: QwenUsageTokenTotals, source: QwenUsageTokenTotals): void {
-  target.eventCount -= source.eventCount
-  target.inputTokens -= source.inputTokens
-  target.cachedInputTokens -= source.cachedInputTokens
-  target.outputTokens -= source.outputTokens
-  target.reasoningOutputTokens -= source.reasoningOutputTokens
-  target.totalTokens -= source.totalTokens
-}
-
-function subtractBreakdown<
-  T extends QwenUsageTokenTotals & { locationKey?: string; modelKey?: string }
->(target: T[], source: T[], keyFor: (entry: T) => string): void {
-  for (const entry of source) {
-    const existing = target.find((row) => keyFor(row) === keyFor(entry))
-    if (existing) {
-      subtractTokenTotals(existing, entry)
-    }
-  }
-  target.splice(
-    0,
-    target.length,
-    ...target.filter((row) => row.eventCount > 0 || row.totalTokens > 0)
-  )
-}
-
-/** Drop another shard's event contributions from a retained file projection. */
-export function subtractFileProjections(
-  base: { sessions: QwenUsageSession[]; dailyAggregates: QwenUsageDailyAggregate[] },
-  toRemove: { sessions: QwenUsageSession[]; dailyAggregates: QwenUsageDailyAggregate[] }
-): { sessions: QwenUsageSession[]; dailyAggregates: QwenUsageDailyAggregate[] } {
-  const sessionsById = new Map(base.sessions.map((session) => [session.sessionId, { ...session }]))
-  for (const session of toRemove.sessions) {
-    const existing = sessionsById.get(session.sessionId)
-    if (!existing) {
-      continue
-    }
-    existing.eventCount -= session.eventCount
-    existing.totalInputTokens -= session.totalInputTokens
-    existing.totalCachedInputTokens -= session.totalCachedInputTokens
-    existing.totalOutputTokens -= session.totalOutputTokens
-    existing.totalReasoningOutputTokens -= session.totalReasoningOutputTokens
-    existing.totalTokens -= session.totalTokens
-    subtractBreakdown(
-      existing.locationBreakdown,
-      session.locationBreakdown,
-      (entry) => entry.locationKey
-    )
-    subtractBreakdown(existing.modelBreakdown, session.modelBreakdown, (entry) => entry.modelKey)
-    subtractBreakdown(
-      existing.locationModelBreakdown,
-      session.locationModelBreakdown,
-      (entry) => `${entry.locationKey}\0${entry.modelKey}`
-    )
-    if (existing.eventCount <= 0 && existing.totalTokens <= 0) {
-      sessionsById.delete(session.sessionId)
-    }
-  }
-
-  const dailyByKey = new Map(
-    base.dailyAggregates.map((aggregate) => [usageDailyAggregateKey(aggregate), { ...aggregate }])
-  )
-  for (const aggregate of toRemove.dailyAggregates) {
-    const existing = dailyByKey.get(usageDailyAggregateKey(aggregate))
-    if (!existing) {
-      continue
-    }
-    subtractTokenTotals(existing, aggregate)
-    if (existing.eventCount <= 0 && existing.totalTokens <= 0) {
-      dailyByKey.delete(usageDailyAggregateKey(aggregate))
-    }
-  }
-  return {
-    sessions: finalizeSessions(sessionsById),
-    dailyAggregates: sortDailyAggregates(dailyByKey)
-  }
-}
 
 function partitionRetainedOwnedKeys(
   filePath: string,
@@ -153,10 +35,7 @@ async function projectConflictingOwnedKeys(
   eventOwnerByKey: Map<string, string>,
   cwdBySession: ReadonlyMap<string, string | null>,
   resolveWorktree: UsageWorktreeResolver
-): Promise<{
-  sessions: QwenUsageSession[]
-  dailyAggregates: QwenUsageDailyAggregate[]
-} | null> {
+): Promise<QwenUsageFileProjection | null> {
   const keysByOwnerPath = new Map<string, string[]>()
   for (const eventKey of conflictingKeys) {
     const ownerPath = eventOwnerByKey.get(eventKey)
@@ -188,6 +67,66 @@ async function projectConflictingOwnedKeys(
   }
 }
 
+export function indexNowResolvesSessions(
+  previous: QwenUsagePersistedFile,
+  cwdBySession: ReadonlyMap<string, string | null>
+): boolean {
+  return (previous.unresolvedSessionIds ?? []).some((sessionId) => {
+    const cwd = cwdBySession.get(sessionId)
+    return cwd !== undefined && cwd !== null
+  })
+}
+
+/**
+ * Peer rereads use today's attribution; only subtract them when the saved rows were built the same way.
+ * Reread markers mean the worktree set changed; newly resolved sessions moved off the unscoped row.
+ */
+function savedAttributionIsCurrent(
+  previous: QwenUsagePersistedFile,
+  cwdBySession: ReadonlyMap<string, string | null>
+): boolean {
+  return (
+    previous.mtimeMs >= 0 && previous.size >= 0 && !indexNowResolvesSessions(previous, cwdBySession)
+  )
+}
+
+async function trimConflictingKeys(
+  filePath: string,
+  previous: QwenUsagePersistedFile,
+  reclaimable: string[],
+  conflicting: string[],
+  eventOwnerByKey: Map<string, string>,
+  context: {
+    cwdBySession: ReadonlyMap<string, string | null>
+    resolveWorktree: UsageWorktreeResolver
+  }
+): Promise<QwenUsageFileProjection | null> {
+  const rebuilt = await projectQwenUsageOwnedKeysFromFile(
+    filePath,
+    new Set(reclaimable),
+    context.cwdBySession,
+    context.resolveWorktree
+  )
+  if (rebuilt) {
+    return rebuilt
+  }
+  if (!savedAttributionIsCurrent(previous, context.cwdBySession)) {
+    return null
+  }
+  const conflictingProjection = await projectConflictingOwnedKeys(
+    conflicting,
+    eventOwnerByKey,
+    context.cwdBySession,
+    context.resolveWorktree
+  )
+  return conflictingProjection
+    ? subtractFileProjections(
+        { sessions: previous.sessions, dailyAggregates: previous.dailyAggregates },
+        conflictingProjection
+      )
+    : null
+}
+
 /** Keep the last good projection and restore its claims after a failed reparse. */
 export async function retainPreviousProjection(
   filePath: string,
@@ -213,51 +152,39 @@ export async function retainPreviousProjection(
     return
   }
 
-  let sessions = previous.sessions
-  let dailyAggregates = previous.dailyAggregates
+  let projection: QwenUsageFileProjection = {
+    sessions: previous.sessions,
+    dailyAggregates: previous.dailyAggregates
+  }
   if (conflicting.length > 0) {
     console.warn(
       '[qwen-usage] Restoring previous projection without keys owned by other shards:',
       filePath
     )
-    const reclaimableSet = new Set(reclaimable)
-    const rebuilt = await projectQwenUsageOwnedKeysFromFile(
+    const trimmed = await trimConflictingKeys(
       filePath,
-      reclaimableSet,
-      context.cwdBySession,
-      context.resolveWorktree
+      previous,
+      reclaimable,
+      conflicting,
+      eventOwnerByKey,
+      context
     )
-    if (rebuilt) {
-      sessions = rebuilt.sessions
-      dailyAggregates = rebuilt.dailyAggregates
-    } else {
-      const conflictingProjection = await projectConflictingOwnedKeys(
-        conflicting,
-        eventOwnerByKey,
-        context.cwdBySession,
-        context.resolveWorktree
+    if (!trimmed) {
+      console.warn(
+        '[qwen-usage] Skipping previous projection restore; could not trim conflicting keys exactly:',
+        filePath
       )
-      if (!conflictingProjection) {
-        console.warn(
-          '[qwen-usage] Skipping previous projection restore; could not trim conflicting keys:',
-          filePath
-        )
-        return
-      }
-      const trimmed = subtractFileProjections(
-        { sessions: previous.sessions, dailyAggregates: previous.dailyAggregates },
-        conflictingProjection
-      )
-      sessions = trimmed.sessions
-      dailyAggregates = trimmed.dailyAggregates
+      return
     }
+    projection = trimmed
   }
 
   processedByPath.set(filePath, {
     ...previous,
-    sessions,
-    dailyAggregates,
+    ...projection,
     ownedEventKeys: reclaimable,
+    // Dropped keys are now deferred: a later reclaim must full-reread this shard from offset 0.
+    hasDeferredClaims: previous.hasDeferredClaims || conflicting.length > 0,
     cwdIndexFingerprint: previous.cwdIndexFingerprint ?? cwdIndexFingerprint,
     parseCheckpoint: conflicting.length > 0 ? null : previous.parseCheckpoint
   })
@@ -266,13 +193,4 @@ export async function retainPreviousProjection(
       eventOwnerByKey.set(eventKey, filePath)
     }
   }
-}
-
-/** Deduplicate event keys; unstable ids get an occurrence suffix. */
-export function eventKeyWithOccurrence(
-  contentKey: string,
-  occurrence: number,
-  hasStableEventId: boolean
-): string {
-  return hasStableEventId ? contentKey : `${contentKey}#${occurrence}`
 }

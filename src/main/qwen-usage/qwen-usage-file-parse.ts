@@ -8,7 +8,11 @@ import {
   resolveQwenUsageParseCheckpoint,
   validateQwenUsageJsonlReader
 } from './qwen-usage-parse-resume'
-import { eventKeyWithOccurrence, mergeFileProjections, qwenUsageAggregation } from './scanner-reuse'
+import {
+  eventKeyWithOccurrence,
+  mergeFileProjections,
+  qwenUsageAggregation
+} from './qwen-usage-projection'
 import type { QwenUsagePersistedFile, QwenUsageProcessedFile } from './types'
 
 export type QwenUsageFileParseInput = {
@@ -174,7 +178,10 @@ export async function parseQwenUsageFile(
   throw new Error(`Qwen usage shard changed while reading: ${input.info.path}`)
 }
 
-/** Re-aggregate only the owned keys still safe to reclaim from a readable shard. */
+/**
+ * Re-aggregate exactly the given owned keys with the same line rules as `parseQwenUsageFile`.
+ * Null unless every requested key is found, so callers never accept a partial rebuild.
+ */
 export async function projectQwenUsageOwnedKeysFromFile(
   filePath: string,
   ownedKeys: ReadonlySet<string>,
@@ -196,10 +203,9 @@ export async function projectQwenUsageOwnedKeysFromFile(
   try {
     const accumulator = qwenUsageAggregation.createAccumulator()
     const occurrencesByContentKey = new Map<string, number>()
-    for await (const { line, terminated } of readJsonlLinesFromOffset(filePath, 0, reader)) {
-      if (!terminated) {
-        continue
-      }
+    const foundKeys = new Set<string>()
+    // Unterminated tails count too: the normal parser accepts a valid final record without newline.
+    for await (const { line } of readJsonlLinesFromOffset(filePath, 0, reader)) {
       const parsed = parseQwenTokenUsageLine(line, cwdBySession)
       if (!parsed) {
         continue
@@ -207,15 +213,19 @@ export async function projectQwenUsageOwnedKeysFromFile(
       const occurrence = occurrencesByContentKey.get(parsed.eventKey) ?? 0
       occurrencesByContentKey.set(parsed.eventKey, occurrence + 1)
       const eventKey = eventKeyWithOccurrence(parsed.eventKey, occurrence, parsed.hasStableEventId)
-      if (!ownedKeys.has(eventKey)) {
+      if (!ownedKeys.has(eventKey) || foundKeys.has(eventKey)) {
         continue
       }
+      foundKeys.add(eventKey)
       const attributed = attributeUsageEvent(parsed, resolveWorktree)
       if (!attributed) {
         continue
       }
       const event = parsed.localDay ? { ...attributed, day: parsed.localDay } : attributed
       accumulator.add(event)
+    }
+    if (foundKeys.size !== ownedKeys.size || !(await validateQwenUsageJsonlReader(reader, null))) {
+      return null
     }
     return accumulator.finalize()
   } catch {

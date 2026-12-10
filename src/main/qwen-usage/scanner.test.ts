@@ -360,7 +360,7 @@ describe('scanQwenUsageFiles', () => {
     }
   )
 
-  it('does not double count when a new shard appears during checkpoint resume reparse', async () => {
+  it('does not double count when a new shard claims a resumed checkpoint prefix key', async () => {
     const qwenHome = join(root, 'qwen-home')
     const usageDir = join(qwenHome, 'usage')
     mkdirSync(usageDir, { recursive: true })
@@ -373,6 +373,7 @@ describe('scanQwenUsageFiles', () => {
       inputTokens: 10,
       outputTokens: 0
     }
+    const appendedEvent = { ...sharedEvent, id: 'appended-event', inputTokens: 5 }
     const line = `${JSON.stringify(sharedEvent)}\n`
     writeFileSync(laterShard, `${line}${' '.repeat(16_384)}\n`, 'utf8')
 
@@ -381,19 +382,14 @@ describe('scanQwenUsageFiles', () => {
     ]
     const first = await scanQwenUsageFiles(worktrees, [], undefined, [qwenHome])
     expect(first.sessions[0]?.totalTokens).toBe(10)
+    expect(first.processedFiles[0]?.parseCheckpoint).toBeTruthy()
 
-    writeFileSync(
-      join(qwenHome, 'usage_record.jsonl'),
-      `${JSON.stringify({ sessionId: 'sess-shared', project: join(root, 'unknown') })}\n`,
-      'utf8'
-    )
-    resetQwenSessionCwdIndexCacheForTests()
-
-    const earlierShard = join(usageDir, 'token-usage-2025-09.jsonl')
-    writeFileSync(earlierShard, line, 'utf8')
+    // The earlier shard claims the key first; the later shard then resumes past its prefix.
+    writeFileSync(join(usageDir, 'token-usage-2025-09.jsonl'), line, 'utf8')
+    appendFileSync(laterShard, `${JSON.stringify(appendedEvent)}\n`, 'utf8')
 
     const second = await scanQwenUsageFiles(worktrees, first.processedFiles, undefined, [qwenHome])
-    expect(second.sessions.reduce((sum, session) => sum + session.totalTokens, 0)).toBe(10)
+    expect(second.sessions.reduce((sum, session) => sum + session.totalTokens, 0)).toBe(15)
   })
 
   it('reclaims deferred usage when a later owner shard drops the event before the earlier shard', async () => {
