@@ -130,7 +130,7 @@ export const GRAB_GUEST_FOUNDATION_SCRIPT = `(function() {
         appendTextSeparator(acc);
         var remaining = max + 20 - acc.text.length - (acc.pendingSpace ? 1 : 0);
         if (remaining <= 0) break;
-        appendNormalizedText(acc, sliceCodeUnits(String(node.nodeValue || ''), remaining), max);
+        appendNormalizedText(acc, sliceCodeUnits(node.nodeValue || '', remaining), max);
         node = walker.nextNode();
       }
       return finishAccumulatedText(acc, max);
