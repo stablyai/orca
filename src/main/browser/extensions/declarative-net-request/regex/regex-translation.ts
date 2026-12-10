@@ -73,10 +73,11 @@ class Re2ToJs {
     const alternatives = [this.sequence(persisting)]
     while (this.peek() === '|') {
       this.pos++
+      const inherited = [...persisting]
       const next = this.sequence(persisting)
       alternatives.push({
         ...next,
-        src: persisting.reduceRight((src, f) => `(?${f}:${src})`, next.src)
+        src: inherited.reduceRight((src, f) => `(?${f}:${src})`, next.src)
       })
     }
     const cost = alternatives.reduce(
@@ -99,10 +100,11 @@ class Re2ToJs {
       if (flags !== null) {
         // RE2 applies the flags to the rest of the group, including later alternatives.
         this.pos += flags[0].length
-        persisting.push(this.modifiers(flags[1], flags[2]))
+        const modifier = this.modifiers(flags[1], flags[2])
+        persisting.push(modifier)
         const tail = this.sequence(persisting)
         result = joined(result, tail)
-        result.src += `(?${persisting.at(-1)}:${tail.src})`
+        result.src += `(?${modifier}:${tail.src})`
         result.literal = longer(longer(result.literal, run), tail.literal)
         return result
       }

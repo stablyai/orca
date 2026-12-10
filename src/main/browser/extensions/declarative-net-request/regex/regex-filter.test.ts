@@ -140,6 +140,14 @@ describe('translated regex semantics', () => {
     // Flags set mid-group carry into later alternatives only.
     ['ab(?i)C|D', true, 'xd', true],
     ['ab(?i)C|D', true, 'aC', false],
+    // Inline flags apply only from where they appear and keep their own scope across later flags.
+    ['(?s)^a.*(?i)foo', true, 'a\nFOO', true],
+    ['(?s).(?-s).', true, '\na', true],
+    ['(?s).(?-s).', true, '\n\n', false],
+    ['(?m)^a(?i)b', true, 'x\naB', true],
+    ['a|.(?s).', true, '\n\n', false],
+    ['a|.(?s).', true, 'x\n', true],
+    ['a|.(?s).|.', true, '\n', true],
     ['\\bads\\b', false, 'https://e.com/my-ads/', true],
     ['\\bads\\b', false, 'https://e.com/myads/', false],
     ['\\Ahttps:', false, 'https://e.com/', true],
