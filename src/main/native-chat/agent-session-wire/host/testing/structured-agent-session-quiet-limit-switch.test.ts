@@ -29,7 +29,6 @@ async function setupQuietSwitchRig(agent: 'claude' | 'codex') {
   let after = 0
   let asleep = false
   let idle = true
-  let otherAccount = true
   let stateVersion = 'v0'
   let switchHandler: AutomaticSwitchAdapter['switch'] = async () => undefined
   const adapter: AutomaticSwitchAdapter = {
@@ -38,7 +37,7 @@ async function setupQuietSwitchRig(agent: 'claude' | 'codex') {
     after: () => after,
     idle: () => idle,
     stateKey: () => stateVersion,
-    hasOtherAccount: () => otherAccount,
+    hasOtherAccount: () => true,
     switch: async (request) => {
       const result = await switchHandler(request)
       if (result && !('reasons' in result)) {
@@ -160,7 +159,8 @@ async function setupQuietSwitchRig(agent: 'claude' | 'codex') {
     setAfter: (v: number) => void (after = v),
     setAsleep: (v: boolean) => void (asleep = v),
     setIdle: (v: boolean) => void (idle = v),
-    setOtherAccount: (v: boolean) => void (otherAccount = v),
+    // No answer, as Antigravity's adapter gives.
+    dropOtherAccount: () => void delete adapter.hasOtherAccount,
     bumpState: () => void (stateVersion += '+'),
     setSwitch: (fn: typeof switchHandler) => void (switchHandler = fn)
   }
@@ -372,11 +372,12 @@ it('keeps published status working while switching, folds Failed after into Move
       await staysGate
       return { reasons: [{ cut: cuts[0], reason: 'no-other-account' }] }
     })
-    ctx.setOtherAccount(false)
+    // Only a known other account is announced.
+    ctx.dropOtherAccount()
     await addUser('user-stays')
     await ctx.startTurn('turn-stays')
     const staysTurnId = await ctx.failWithUsageLimit('turn-stays', NOW + 20)
-    // Held as on main, but with no other account there is no switch to announce.
+    // Held as on main, with no switch to announce.
     await eventually(() => expect(ctx.rig.host.readStatusSummary(SESSION)?.status).toBe('working'))
     expect(ctx.rig.host.readStatusSummary(SESSION)?.usageLimitSwitch).toBeUndefined()
     releaseStays()
