@@ -1,7 +1,10 @@
 import type { AppState } from '../../../store/types'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
-import { pruneTerminalLayoutScrollbackForTab } from '../../../../../shared/workspace-session/workspace-session-terminal-buffers'
+import {
+  pruneLocalOnlyScrollbackForTab,
+  pruneTerminalLayoutScrollbackForTab
+} from '../../../../../shared/workspace-session/workspace-session-terminal-buffers'
 import { ownWorkspaceEntries, ownWorkspaceValues } from '../ownership/own-workspace-entries'
 import { readRecordChanges } from '../../../store/record-transitions/keyed-record-change-reads'
 import type { WorkspaceSessionSnapshot } from './workspace-session'
@@ -99,13 +102,21 @@ export function worktreeIdForTerminalLayoutTab(
 export function buildKeyedTerminalLayoutEntries(
   snapshot: WorkspaceSessionSnapshot,
   tabIds: Iterable<string>
-): Record<string, WorkspaceSessionSnapshot['terminalLayoutsByTabId'][string]> | null {
+): {
+  entries: Record<string, WorkspaceSessionSnapshot['terminalLayoutsByTabId'][string]>
+  removals: string[]
+} | null {
   const entries: Record<string, WorkspaceSessionSnapshot['terminalLayoutsByTabId'][string]> = {}
+  const removals: string[] = []
   let tabMeta: Map<string, { worktreeId: string; ptyId: string | null }> | null = null
   let repoById: ReturnType<typeof getIndexedRepoMap> | null = null
   for (const tabId of tabIds) {
     if (!Object.hasOwn(snapshot.terminalLayoutsByTabId, tabId)) {
-      return null
+      if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+        return null
+      }
+      removals.push(tabId)
+      continue
     }
     const layout = snapshot.terminalLayoutsByTabId[tabId]!
     if (!layout.buffersByLeafId && !layout.scrollbackRefsByLeafId) {
@@ -116,7 +127,38 @@ export function buildKeyedTerminalLayoutEntries(
     repoById ??= getIndexedRepoMap(snapshot.repos)
     entries[tabId] = pruneTerminalLayoutScrollbackForTab(layout, tabMeta.get(tabId), repoById)
   }
-  return entries
+  return { entries, removals }
+}
+
+export function buildKeyedLocalOnlyScrollbackChanges(
+  snapshot: WorkspaceSessionSnapshot,
+  tabIds: Iterable<string>
+): {
+  entries: Record<string, Record<string, string>>
+  removals: string[]
+} {
+  const entries: Record<string, Record<string, string>> = {}
+  const removals: string[] = []
+  const localOnly = snapshot.localOnlyScrollbackByTabId
+  if (!localOnly) {
+    return { entries, removals }
+  }
+  let tabMeta: Map<string, { worktreeId: string; ptyId: string | null }> | null = null
+  let repoById: ReturnType<typeof getIndexedRepoMap> | null = null
+  for (const tabId of tabIds) {
+    if (!Object.hasOwn(localOnly, tabId)) {
+      continue
+    }
+    tabMeta ??= getIndexedTerminalTabMeta(snapshot.tabsByWorktree)
+    repoById ??= getIndexedRepoMap(snapshot.repos)
+    const pruned = pruneLocalOnlyScrollbackForTab(localOnly[tabId]!, tabMeta.get(tabId), repoById)
+    if (pruned) {
+      entries[tabId] = pruned
+    } else {
+      removals.push(tabId)
+    }
+  }
+  return { entries, removals }
 }
 
 export function projectPtyIdsByTabIdForSession(

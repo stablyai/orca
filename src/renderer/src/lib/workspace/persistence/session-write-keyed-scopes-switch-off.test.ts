@@ -15,7 +15,12 @@ const NON_TITLE_KEYED_FIELDS: readonly SessionRelevantField[] = [
   'defaultTerminalTabsAppliedByWorktreeId',
   'activeGroupIdByWorktree',
   'activeTabTypeByWorktree',
-  'activeFileIdByWorktree'
+  'activeFileIdByWorktree',
+  'terminalLayoutsByTabId',
+  'groupsByWorktree',
+  'layoutByWorktree',
+  'ptyIdsByTabId',
+  'lastKnownRelayPtyIdByTabId'
 ]
 
 describe('switch-off parity: non-title session scopes stay on the whole path', () => {
@@ -45,7 +50,12 @@ describe('switch-off parity: non-title session scopes stay on the whole path', (
       defaultTerminalTabsAppliedByWorktreeId: prevMap,
       activeGroupIdByWorktree: prevMap,
       activeTabTypeByWorktree: prevMap,
-      activeFileIdByWorktree: prevMap
+      activeFileIdByWorktree: prevMap,
+      terminalLayoutsByTabId: prevMap,
+      groupsByWorktree: prevMap,
+      layoutByWorktree: prevMap,
+      ptyIdsByTabId: prevMap,
+      lastKnownRelayPtyIdByTabId: prevMap
     }
     const nextFields: Record<string, unknown> = {
       ...prevFields,
@@ -57,7 +67,12 @@ describe('switch-off parity: non-title session scopes stay on the whole path', (
       defaultTerminalTabsAppliedByWorktreeId: nextMap,
       activeGroupIdByWorktree: nextMap,
       activeTabTypeByWorktree: nextMap,
-      activeFileIdByWorktree: nextMap
+      activeFileIdByWorktree: nextMap,
+      terminalLayoutsByTabId: nextMap,
+      groupsByWorktree: nextMap,
+      layoutByWorktree: nextMap,
+      ptyIdsByTabId: nextMap,
+      lastKnownRelayPtyIdByTabId: nextMap
     }
 
     const prevTabs = {

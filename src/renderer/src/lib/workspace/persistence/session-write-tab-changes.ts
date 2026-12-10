@@ -11,6 +11,11 @@ import {
   ACTIVE_TAB_TYPE_KEYED_FIELD,
   DIRECT_WORKTREE_KEYED_FIELDS,
   GLOBAL_KEYED_SESSION_FIELDS,
+  GROUPS_BY_WORKTREE_KEYED_FIELD,
+  LAST_KNOWN_RELAY_PTY_KEYED_FIELD,
+  LAYOUT_BY_WORKTREE_KEYED_FIELD,
+  PTY_IDS_BY_TAB_KEYED_FIELD,
+  SLEEPING_AGENTS_KEYED_FIELD,
   TERMINAL_LAYOUTS_KEYED_FIELD
 } from './workspace-session-keyed-scopes'
 import { TERMINAL_TITLE_SCOPE, UNIFIED_TITLE_SCOPE } from './workspace-session-title-partitions'
@@ -146,7 +151,10 @@ function addressedMapChanges(
     return 'whole'
   }
   const changes = readRecordChanges(next, previous)
-  if (changes?.kind !== 'addressed' || changes.keys.size === 0) {
+  if (changes?.kind !== 'addressed') {
+    return 'whole'
+  }
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN && changes.keys.size === 0) {
     return 'whole'
   }
   if (!allowDeletes && changes.deleted.size > 0) {
@@ -168,30 +176,39 @@ export function resolveSessionFieldChangeScope(args: {
   unifiedTabs: TabBuckets
   prevUnifiedTabsSource: Keyed | null
   unifiedTabsSource: Keyed
+  /** Raw store records behind projected pty fields; a held projection is not linked to the next source. */
+  prevPtySources?: Readonly<Record<string, unknown>> | null
+  ptySources?: Readonly<Record<string, unknown>>
 }): SessionFieldChangeScope | 'whole' {
   if (!args.persistKeyed) {
     return 'whole'
   }
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    if (args.field === TERMINAL_TITLE_SCOPE) {
+      return changedTitleBuckets(
+        'terminal',
+        args.prevTerminalTabs,
+        args.terminalTabs,
+        args.prevTabsSource,
+        args.tabsSource
+      )
+    }
+    if (args.field === UNIFIED_TITLE_SCOPE) {
+      return changedTitleBuckets(
+        'unified',
+        args.prevUnifiedTabs,
+        args.unifiedTabs,
+        args.prevUnifiedTabsSource,
+        args.unifiedTabsSource
+      )
+    }
+    return 'whole'
+  }
   if (args.field === TERMINAL_TITLE_SCOPE) {
-    return changedTitleBuckets(
-      'terminal',
-      args.prevTerminalTabs,
-      args.terminalTabs,
-      args.prevTabsSource,
-      args.tabsSource
-    )
+    return addressedMapChanges(args.prevTabsSource, args.tabsSource, true)
   }
   if (args.field === UNIFIED_TITLE_SCOPE) {
-    return changedTitleBuckets(
-      'unified',
-      args.prevUnifiedTabs,
-      args.unifiedTabs,
-      args.prevUnifiedTabsSource,
-      args.unifiedTabsSource
-    )
-  }
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return 'whole'
+    return addressedMapChanges(args.prevUnifiedTabsSource, args.unifiedTabsSource, true)
   }
   if (GLOBAL_KEYED_SESSION_FIELDS.has(args.field)) {
     return args.prevFields ? 'global' : 'whole'
@@ -199,12 +216,24 @@ export function resolveSessionFieldChangeScope(args: {
   if (
     DIRECT_WORKTREE_KEYED_FIELDS.has(args.field) ||
     args.field === ACTIVE_TAB_TYPE_KEYED_FIELD ||
-    args.field === ACTIVE_FILE_ID_KEYED_FIELD
+    args.field === ACTIVE_FILE_ID_KEYED_FIELD ||
+    args.field === ACTIVE_GROUP_KEYED_FIELD ||
+    args.field === TERMINAL_LAYOUTS_KEYED_FIELD ||
+    args.field === GROUPS_BY_WORKTREE_KEYED_FIELD ||
+    args.field === LAYOUT_BY_WORKTREE_KEYED_FIELD ||
+    args.field === SLEEPING_AGENTS_KEYED_FIELD
   ) {
     return addressedMapChanges(args.prevFields?.[args.field], args.nextFields?.[args.field], true)
   }
-  if (args.field === ACTIVE_GROUP_KEYED_FIELD || args.field === TERMINAL_LAYOUTS_KEYED_FIELD) {
-    return addressedMapChanges(args.prevFields?.[args.field], args.nextFields?.[args.field], false)
+  if (
+    args.field === PTY_IDS_BY_TAB_KEYED_FIELD ||
+    args.field === LAST_KNOWN_RELAY_PTY_KEYED_FIELD
+  ) {
+    // Keys the projection held back did not change the saved output; tab presence rebuilds re-read them.
+    if (args.prevPtySources && args.ptySources) {
+      return addressedMapChanges(args.prevPtySources[args.field], args.ptySources[args.field], true)
+    }
+    return addressedMapChanges(args.prevFields?.[args.field], args.nextFields?.[args.field], true)
   }
   return 'whole'
 }

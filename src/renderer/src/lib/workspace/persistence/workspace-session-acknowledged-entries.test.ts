@@ -47,7 +47,10 @@ it('forgetEntries unsettles keyed writes while keeping untouched keys acknowledg
   expect(acknowledged.settledHosts(stubRouting, ['tabsByWorktree'])).toEqual(new Set(['local']))
 
   acknowledged.forgetEntries('local', { activeGroupIdByWorktree: ['a'] })
-  expect(acknowledged.settledHosts(stubRouting, ['tabsByWorktree'])).toBeNull()
+  // Switch-on refuses per write instead: a keyed write must resend `a` (hasUncoveredUnsettled).
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    expect(acknowledged.settledHosts(stubRouting, ['tabsByWorktree'])).toBeNull()
+  }
   expect(acknowledged.diff('local', { activeGroupIdByWorktree: { a: '1', b: '2' } }).patch).toEqual(
     {
       fields: {},

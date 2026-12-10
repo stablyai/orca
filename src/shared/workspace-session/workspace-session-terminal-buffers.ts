@@ -135,6 +135,20 @@ export function pruneTerminalLayoutScrollbackForTab(
   return layoutWithoutBuffers(layout)
 }
 
+export function pruneLocalOnlyScrollbackForTab(
+  buffers: Record<string, string>,
+  tab: { worktreeId: string; ptyId: string | null } | undefined,
+  repoById: ReadonlyMap<string, RepoTerminalScrollbackOwner>
+): Record<string, string> | undefined {
+  const preserves =
+    tab?.ptyId === null ||
+    shouldPreserveTerminalScrollbackBuffersForRepoMap(tab?.worktreeId, repoById)
+  if (!preserves) {
+    return undefined
+  }
+  return capTerminalScrollbackLeafBuffers(buffers).buffers
+}
+
 export function pruneLocalTerminalScrollbackBuffers(
   session: WorkspaceSessionState,
   repos: readonly RepoConnection[]

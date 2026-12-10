@@ -1,18 +1,17 @@
 import type { SessionWriteOutcome } from './desktop-relay-write-plan'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import {
-  isKeyedSessionInput,
-  KEYED_OUTPUT_FIELDS,
-  keyedWriteHosts,
-  TERMINAL_LAYOUTS_KEYED_FIELD
-} from './workspace-session-keyed-scopes'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { diffAcknowledgedEntries } from './workspace-session-acknowledged-entries-diff'
+import {
+  AcknowledgedSettlementTracker,
+  type TouchedHostsSettlementCheck
+} from './workspace-session-acknowledged-entries-settlement'
 import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
 import { isWorkspaceSessionRecord } from '../../../../../shared/workspace-session/workspace-session-host-records'
 import type { WorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
 import type { WorkspaceSessionPatch } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import type { HostSessionRouting } from './workspace-session-host-persistence'
+
+export type { TouchedHostsSettlementCheck }
 
 export type WorkspaceSessionEntriesDiff = {
   patch: WorkspaceSessionEntriesPatch
@@ -26,8 +25,37 @@ function sameValue(previous: unknown, next: unknown): boolean {
   return previous === next || structuralValuesEqual(previous, next)
 }
 
+export function hasUncoveredUnsettled(
+  unsettled: ReadonlyMap<ExecutionHostId, ReadonlyMap<string, ReadonlySet<string>>>,
+  outputFields: ReadonlySet<string>,
+  args: TouchedHostsSettlementCheck
+): boolean {
+  for (const [hostId, fieldsMap] of unsettled) {
+    if (args.isSkippedHost(hostId)) {
+      continue
+    }
+    for (const field of outputFields) {
+      const resend = fieldsMap.get(field)
+      if (!resend?.size) {
+        continue
+      }
+      const coveredSet = args.entriesByHost.get(hostId)?.[field]
+      const coveredRemove = args.removalsByHost.get(hostId)?.[field]
+      if (
+        [...resend].some(
+          (k) =>
+            !(coveredSet !== undefined && Object.hasOwn(coveredSet, k)) &&
+            !coveredRemove?.includes(k)
+        )
+      ) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
 export type WorkspaceSessionFieldEntries = Record<string, Record<string, unknown>>
-type SettledInput = { outputs: ReadonlySet<string>; hostIds: ReadonlySet<ExecutionHostId> }
 
 /** What main last acknowledged from this window, per host partition and field. A field main hasn't
  *  acknowledged goes whole; after that only the keys whose values changed travel. */
@@ -38,11 +66,9 @@ export class AcknowledgedWorkspaceSessionEntries {
   // A whole-session write replaces main's copy; an acknowledgement that started before it is stale.
   private generation = 0
   private readonly owned = new WeakSet<Record<string, unknown>>()
-  private forgets = 0
-  private readonly fieldForgets = new Map<string, number>()
-  // Inputs whose whole-path output main holds as this window built it, under `settledRouting`.
-  private readonly settled = new Map<string, SettledInput>()
-  private settledRouting: HostSessionRouting | null = null
+  private readonly settlement = new AcknowledgedSettlementTracker((hostId, field) =>
+    this.hasAcknowledgedField(hostId, field)
+  )
 
   diff(hostId: ExecutionHostId, slice: WorkspaceSessionPatch): WorkspaceSessionEntriesDiff {
     const acknowledged = this.byHost.get(hostId)
@@ -99,6 +125,7 @@ export class AcknowledgedWorkspaceSessionEntries {
           host.set(field, sliceFields[field])
           unsettled?.delete(field)
         }
+        this.settlement.acknowledgeWholeFields(hostId, fields)
       }
     }
   }
@@ -115,7 +142,7 @@ export class AcknowledgedWorkspaceSessionEntries {
         unsettled: this.unsettled,
         owned: this.owned,
         getGeneration: () => this.generation,
-        unsettle: () => this.unsettle()
+        unsettle: () => this.settlement.unsettle()
       },
       hostId,
       fieldEntries,
@@ -131,125 +158,46 @@ export class AcknowledgedWorkspaceSessionEntries {
     hostIds: ReadonlySet<ExecutionHostId>,
     slices: Partial<Record<ExecutionHostId, WorkspaceSessionPatch>>
   ): (written: Promise<SessionWriteOutcome | void>) => void {
-    const mark = this.forgets
-    const outputs = new Set(Object.keys(patch))
-    const fieldMarks = new Map<string, number>()
-    for (const field of outputs) {
-      fieldMarks.set(field, this.fieldForgets.get(field) ?? 0)
-    }
-    this.supersede(outputs, hostIds)
-    return (written) => {
-      void written.then(
-        (outcome) => {
-          if (outcome?.pendingFields?.length) {
-            this.unsettle()
-          } else if (mark === this.forgets) {
-            if (routing !== this.settledRouting) {
-              this.settled.clear()
-            }
-            this.settledRouting = routing
-            for (const input of inputs) {
-              if (!isKeyedSessionInput(input)) {
-                continue
-              }
-              const inputOutputs =
-                ORCA_LAYOUT_OWNER_IS_MAIN &&
-                input !== TERMINAL_LAYOUTS_KEYED_FIELD &&
-                outputs.has(TERMINAL_LAYOUTS_KEYED_FIELD)
-                  ? new Set([...outputs].filter((field) => field !== TERMINAL_LAYOUTS_KEYED_FIELD))
-                  : outputs
-              const forgotten = [...inputOutputs].some(
-                (field) => (this.fieldForgets.get(field) ?? 0) !== (fieldMarks.get(field) ?? 0)
-              )
-              const hosts = forgotten ? null : keyedWriteHosts(input, hostIds, slices)
-              if (hosts) {
-                this.settled.set(input, { outputs: inputOutputs, hostIds: hosts })
-              }
-            }
-          }
-        },
-        () => this.unsettle()
-      )
-    }
-  }
-
-  // A narrower whole write can invalidate other inputs that share its outputs.
-  private supersede(outputs: ReadonlySet<string>, hostIds: ReadonlySet<ExecutionHostId>): void {
-    for (const [input, settled] of this.settled) {
-      if (
-        [...outputs].some((field) => settled.outputs.has(field)) &&
-        [...settled.hostIds].some((hostId) => !hostIds.has(hostId))
-      ) {
-        this.settled.delete(input)
-      }
-    }
-  }
-
-  private unsettle(): void {
-    this.forgets += 1
-    this.settled.clear()
+    return this.settlement.prepareWholeWrite(routing, inputs, patch, hostIds, slices)
   }
 
   settledHosts(
     routing: HostSessionRouting,
     inputs: readonly string[]
   ): Set<ExecutionHostId> | null {
-    if (routing !== this.settledRouting) {
-      return null
-    }
-    const hostIds = new Set<ExecutionHostId>()
-    for (const input of inputs) {
-      const settled = this.settled.get(input)
-      if (!settled) {
-        return null
-      }
-      settled.hostIds.forEach((hostId) => hostIds.add(hostId))
-    }
-    return hostIds
+    return this.settlement.settledHosts(routing, inputs)
   }
 
-  private invalidateSettlement(fields: readonly string[]): void {
-    const affected = fields.filter((field) => KEYED_OUTPUT_FIELDS.has(field))
-    if (affected.length === 0) {
-      return
-    }
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      // Why: per-tab layout normalizations must not void an in-flight save's unrelated (title) settlement.
-      for (const field of affected) {
-        this.fieldForgets.set(field, (this.fieldForgets.get(field) ?? 0) + 1)
-      }
-    } else {
-      this.forgets += 1
-    }
-    for (const [input, settled] of this.settled) {
-      if (affected.some((field) => settled.outputs.has(field))) {
-        this.settled.delete(input)
-      }
-    }
+  areTouchedHostsSettled(args: TouchedHostsSettlementCheck): boolean {
+    return this.settlement.areTouchedHostsSettled(args, (outputFields) =>
+      hasUncoveredUnsettled(this.unsettled, outputFields, args)
+    )
   }
 
   /** Main's copy can't be assumed after a failed, fenced or whole-partition write: send whole fields. */
   forget(hostId?: ExecutionHostId, fields?: readonly string[]): void {
-    if (fields) {
-      this.invalidateSettlement(fields)
-    } else {
-      this.unsettle()
-    }
     if (hostId === undefined) {
+      this.settlement.noteForgetAll()
       this.byHost.clear()
       this.unsettled.clear()
       this.generation += 1
-    } else if (fields) {
+      return
+    }
+    if (fields) {
+      this.settlement.invalidateFields(fields, hostId)
       const host = this.byHost.get(hostId)
       const unsettled = this.unsettled.get(hostId)
+      const existed = host ? fields.filter((field) => host.has(field)) : []
+      this.settlement.noteForgetHostFields(hostId, existed)
       for (const field of fields) {
         host?.delete(field)
         unsettled?.delete(field)
       }
-    } else {
-      this.byHost.delete(hostId)
-      this.unsettled.delete(hostId)
+      return
     }
+    this.settlement.noteForgetHost(hostId, this.byHost.get(hostId)?.keys())
+    this.byHost.delete(hostId)
+    this.unsettled.delete(hostId)
   }
 
   /** Only these keys of a keyed field go again; main keeps its copy of the rest. */
@@ -285,7 +233,7 @@ export class AcknowledgedWorkspaceSessionEntries {
       unsettled.set(field, resend)
     }
     if (affectedFields.length > 0) {
-      this.invalidateSettlement(affectedFields)
+      this.settlement.invalidateFields(affectedFields, hostId)
     }
   }
 
@@ -294,11 +242,28 @@ export class AcknowledgedWorkspaceSessionEntries {
     return this.byHost.get(hostId)?.get(field)
   }
 
+  hasAcknowledgedField(hostId: ExecutionHostId, field: string): boolean {
+    return this.byHost.get(hostId)?.has(field) ?? false
+  }
+
+  /** Hosts whose acknowledged record for `field` currently holds `key` (for routing deletions of gone tabs). */
+  hostsHoldingKey(field: string, key: string): ExecutionHostId[] {
+    const hosts: ExecutionHostId[] = []
+    for (const [hostId, fields] of this.byHost) {
+      const record = fields.get(field)
+      if (isWorkspaceSessionRecord(record) && Object.hasOwn(record, key)) {
+        hosts.push(hostId)
+      }
+    }
+    return hosts
+  }
+
   /** Drop hosts this window no longer routes to; forgetting a live one only makes its next write whole. */
   retainHosts(hostIds: ReadonlySet<ExecutionHostId>): void {
     for (const hostId of this.byHost.keys()) {
       if (!hostIds.has(hostId)) {
         this.forget(hostId)
+        this.settlement.clearForgottenHost(hostId)
       }
     }
   }
