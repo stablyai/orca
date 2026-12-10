@@ -1,7 +1,10 @@
 import { useEffect } from 'react'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { BROWSER_KEYBOARD_PROXY_SELECTOR } from '@/lib/text-input/focus/editable-target'
-import { keyEventBelongsToOtherAnnotatePage } from '../palette/annotate-esc-ownership'
+import {
+  annotateLetterOwner,
+  keyEventBelongsToOtherAnnotatePage
+} from '../palette/annotate-esc-ownership'
 import { browserGuestToolKeyFromEvent } from '../../../../../../shared/browser/element-grab/browser-grab-types'
 
 export type PendingText = { x: number; y: number; initial: string }
@@ -36,7 +39,8 @@ export function useMarkupKeyboardShortcuts(params: MarkupKeyboardParams): void {
         event.isComposing ||
         event.keyCode === 229 ||
         isTypingTarget(event.target) ||
-        (ownerPageId !== undefined && keyEventBelongsToOtherAnnotatePage(event.target, ownerPageId))
+        // Undo edits the drawing, so it needs Draw's positive scope, not Esc's last-used-page fallback.
+        (ownerPageId !== undefined && annotateLetterOwner(event.target) !== ownerPageId)
       ) {
         return
       }
