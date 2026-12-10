@@ -6,6 +6,7 @@ import { AgentHookServer } from '../../agent-hook-server'
 import { refusesPaneResume } from '../../pane-agent-identity'
 import { OrcaRuntimeService } from '../../../../runtime/orca-runtime'
 import { agentHookRuntimeDeps } from '../../../runtime/agent-hook-runtime-deps'
+import type { AgentProcessPresence } from '../../../../../shared/agent-status/process/agent-process-presence'
 import { buildBody, PANE, postHookEvent } from '../server.test-fixtures'
 
 vi.mock('../../../../telemetry/client', () => ({ track: vi.fn() }))
@@ -224,6 +225,35 @@ describe('an agent its user quits', () => {
     runtime.onPtyData('pty-1', `\x1b]133;D;${code}\x07`, 1)
     await settle()
     expectRetired()
+  })
+
+  // One mark records the exit twice: its recheck and its own probe both find the process gone.
+  it('stays retired when one exit is recorded twice', () => {
+    server.noteUserEndedAgent(PANE)
+    // The same process the pane's hooks reported.
+    const platform =
+      process.platform === 'win32' || process.platform === 'linux' ? process.platform : 'darwin'
+    const ended: AgentProcessPresence = {
+      agent: 'claude',
+      process: {
+        pid: 4001,
+        platform,
+        startTime: 'b'
+      },
+      ended: true
+    }
+    server.reconcileEndedProcessForPaneKeys([PANE], {
+      preserveResumeIdentity: true,
+      endedPresence: ended
+    })
+    expect(refusesPaneResume(server.paneAgentIdentity(PANE))).toBe(true)
+
+    server.reconcileEndedProcessForPaneKeys([PANE], {
+      preserveResumeIdentity: true,
+      endedPresence: ended
+    })
+    expect(refusesPaneResume(server.paneAgentIdentity(PANE))).toBe(true)
+    expect(retireSavedRecord).toHaveBeenCalledTimes(1)
   })
 
   it('retires the resume when a probe beats the mark', async () => {

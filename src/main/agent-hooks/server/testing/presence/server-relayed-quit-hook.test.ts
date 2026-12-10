@@ -41,13 +41,16 @@ describe('a relayed Claude pane’s end hook', () => {
   })
 
   const agentProcess = JSON.stringify({ pid: 4242, platform: 'linux', startTime: '100' })
-  function relayHook(fields: Record<string, unknown>): void {
+  function relayHook(fields: Record<string, unknown>, isReplay = false): void {
     const body = buildBody({ session_id: 'wsl-session', ...fields }, { agentProcess })
     const event = normalizeHookPayload(relay, 'claude', body, 'production')
     if (!event) {
       throw new Error(`no relayed event for ${String(fields.hook_event_name)}`)
     }
-    server.ingestRemote(buildRelayHookEnvelope(event, 'claude'), 'wsl:Ubuntu')
+    server.ingestRemote(
+      buildRelayHookEnvelope(event, 'claude', undefined, undefined, { isReplay }),
+      'wsl:Ubuntu'
+    )
   }
 
   it('retires the pane’s resume on the user’s quit', () => {
@@ -55,6 +58,13 @@ describe('a relayed Claude pane’s end hook', () => {
 
     expect(retireSavedRecord).toHaveBeenCalledWith(PANE, expect.any(Number))
     expect(refusesPaneResume(server.paneAgentIdentity(PANE))).toBe(true)
+  })
+
+  // A relay replays its cached rows on reconnect; a replayed quit is no news of a user's choice.
+  it('does not retire it on a replayed quit', () => {
+    relayHook({ hook_event_name: 'SessionEnd', reason: 'prompt_input_exit' }, true)
+
+    expect(retireSavedRecord).not.toHaveBeenCalled()
   })
 
   it('keeps it when a signal ended the agent', () => {

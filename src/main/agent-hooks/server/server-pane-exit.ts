@@ -2,7 +2,11 @@ import type { AgentProcessPresence } from '../../../shared/agent-status/process/
 import { recordAgentExit } from './agent-exit-evidence'
 import type { PaneAgentIdentity } from './pane-agent-identity'
 import { AgentHookServerState } from './server-state'
-import { USER_END_PROOF_WINDOW_MS, UserEndedAgents } from './user-ended-agents'
+import {
+  repeatsUserEndedExit,
+  USER_END_PROOF_WINDOW_MS,
+  UserEndedAgents
+} from './user-ended-agents'
 
 /** Records each agent exit, and retires the pane's saved resume only for one its user chose. */
 export abstract class AgentHookServerPaneExit extends AgentHookServerState {
@@ -15,11 +19,14 @@ export abstract class AgentHookServerPaneExit extends AgentHookServerState {
     const paneKeys = this.paneKeysWithAliases(paneKey)
     const exitedAt = Date.now()
     // The agent's presence ends either way; only a user's end retires its conversation.
-    const userEnded = this.userEndedAgents.take(paneKeys, exitedAt)
+    const prior = this.agentExitedAtByPaneKey.get(this.resolvePaneKeyAlias(paneKey))
+    const repeat = repeatsUserEndedExit(prior, endedPresence, exitedAt)
+    const userEnded = repeat || this.userEndedAgents.take(paneKeys, exitedAt)
     const { resumeKept: _kept, ...presence } = endedPresence
     const ended: AgentProcessPresence = userEnded ? presence : { ...presence, resumeKept: true }
     recordAgentExit(this.agentExitedAtByPaneKey, paneKeys, ended, exitedAt)
-    if (userEnded) {
+    // A repeat's resume was retired by its first record.
+    if (userEnded && !repeat) {
       this.retirePaneResume(paneKeys, status, exitedAt)
     } else {
       this.scheduleStatusPersist()

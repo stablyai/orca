@@ -75,8 +75,8 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
     this.commandStartedAtByPtyId.set(ptyId, Date.now())
   }
 
-  /** When each PTY's running command started (OSC 133;C), until its finish mark reads it. */
-  private readonly commandStartedAtByPtyId = new Map<string, number>()
+  /** When each PTY's running command started (OSC 133;C), until its finish mark or exit. */
+  protected readonly commandStartedAtByPtyId = new Map<string, number>()
 
   protected noteCommandPaintMarks(ptyId: string, marks: CommandPaintMarks): void {
     if (marks.heldFinishStarted) {
