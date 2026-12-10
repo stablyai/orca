@@ -1,5 +1,9 @@
 import { expect, it, vi } from 'vitest'
-import { getHostListActionSheetActions } from './host-list-action-sheet-actions'
+import {
+  floatingWorkspaceSupportFromStatus,
+  getHostListActionSheetActions
+} from './host-list-action-sheet-actions'
+import { mobileSessionRouteTarget } from './session/mobile-session-route'
 import type { HostProfile } from './host-catalog/host-profile'
 import type { Translate } from './i18n/mobile-i18n'
 
@@ -40,7 +44,15 @@ it('disables Open terminal on an offline host with a hint', () => {
   expect(open).toMatchObject({ disabled: true, hint: 'Connect to open a terminal' })
 })
 
-it('hides Open terminal when the host turned the floating workspace off', () => {
+it('offers the shell on a host whose floating terminal setting is off, not on one that predates it', () => {
+  // Headless orcad reports false by default yet still opens the floating selector.
+  expect(floatingWorkspaceSupportFromStatus({ floatingWorkspaceEnabled: false })).toBe('supported')
+  expect(floatingWorkspaceSupportFromStatus({ floatingWorkspaceEnabled: true })).toBe('supported')
+  expect(floatingWorkspaceSupportFromStatus({})).toBe('unsupported')
+  expect(floatingWorkspaceSupportFromStatus(null)).toBe('unsupported')
+})
+
+it('hides Open terminal on a host that cannot open the floating selector', () => {
   expect(sheet({ floatingWorkspace: 'unsupported' }).some((a) => a.id === 'openTerminal')).toBe(
     false
   )
@@ -71,4 +83,23 @@ it('opens relayed servers through their execution host', () => {
   expect(actions.some((a) => a.id === 'openTerminal:runtime:off')).toBe(false)
   actions.find((a) => a.id === 'openTerminal')?.onPress()
   expect(onOpenTerminal).toHaveBeenLastCalledWith('host-1')
+})
+
+it('opens the shell standalone with a fresh-terminal request, so Back returns to Home', () => {
+  const target = mobileSessionRouteTarget({
+    hostId: 'host-1',
+    worktreeId: 'global-floating-terminal',
+    executionHost: 'runtime:studio',
+    standalone: true,
+    newTerminal: true
+  })
+  expect(target.params).toMatchObject({
+    standalone: '1',
+    executionHost: 'runtime:studio',
+    worktreeId: 'global-floating-terminal'
+  })
+  expect(target.params.newTerminal).toMatch(/.+/)
+  expect(mobileSessionRouteTarget({ hostId: 'h', worktreeId: 'w' }).params).not.toHaveProperty(
+    'newTerminal'
+  )
 })

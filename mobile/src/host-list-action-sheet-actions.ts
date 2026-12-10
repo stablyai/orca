@@ -4,9 +4,20 @@ import type { ActionSheetAction } from './components/sheets/ActionSheetModal'
 import type { ConnectionState } from './transport/connection/connection-state'
 import type { HostProfile } from './host-catalog/host-profile'
 import type { Translate } from './i18n/mobile-i18n'
+import type { HostStatusReply } from './transport/hosts/host-status-reply-schema'
 
-/** Whether a machine runs the Floating Workspace shell; pending until its status.get answers. */
+/** Whether a machine can open a Floating Workspace shell (its floatingTerminalEnabled setting does not matter);
+ *  pending until its status.get answers. */
 export type HostFloatingWorkspaceSupport = 'supported' | 'unsupported' | 'pending'
+
+/** A runtime opens the floating selector whatever its floatingTerminalEnabled setting (terminal-workspace-scope.ts
+ *  never reads it); only a host from before mobile Floating Workspace access (#8405), whose status lacks the field,
+ *  cannot. */
+export function floatingWorkspaceSupportFromStatus(
+  status: Pick<HostStatusReply, 'floatingWorkspaceEnabled'> | null | undefined
+): HostFloatingWorkspaceSupport {
+  return typeof status?.floatingWorkspaceEnabled === 'boolean' ? 'supported' : 'unsupported'
+}
 
 /** A server the paired host relays the phone to, as its long-press sheet lists it. */
 export type HostListRelayServer = {

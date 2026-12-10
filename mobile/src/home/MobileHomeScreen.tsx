@@ -221,8 +221,7 @@ export function MobileHomeScreen() {
     actionTarget != null && data.hostStates[actionTarget.id] === 'connected'
   const terminalTargets = useHomeHostTerminalTargets({
     hostId: actionTarget?.id,
-    client: actionTarget && actionTargetConnected ? clientOf(actionTarget.id) : null,
-    router
+    client: actionTarget && actionTargetConnected ? clientOf(actionTarget.id) : null
   })
 
   const newWorkspace = () =>
