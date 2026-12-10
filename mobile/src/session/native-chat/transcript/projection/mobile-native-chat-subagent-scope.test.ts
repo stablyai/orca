@@ -146,15 +146,18 @@ describe('projectMobileNativeChatScopeRows', () => {
         blocks: [{ type: 'tool-call', callId: 'k1', name: 'Bash', input: {} }]
       })
     ]
-    const item = (id: string, turn: string, body: AgentJournalRenderItem['body']) =>
-      ({
-        itemId: id,
-        sequence: 0,
-        revision: 1,
-        observedAt: 1,
-        turnScope: { kind: 'turn', turnItemId: turn },
-        body
-      }) as AgentJournalRenderItem
+    const item = (
+      id: string,
+      turn: string,
+      body: AgentJournalRenderItem['body']
+    ): AgentJournalRenderItem => ({
+      itemId: id,
+      sequence: 0,
+      revision: 1,
+      observedAt: 1,
+      turnScope: { kind: 'turn', turnItemId: turn },
+      body
+    })
     const said = (text: string): AgentJournalRenderItem['body'] => ({
       kind: 'message',
       role: 'assistant',
