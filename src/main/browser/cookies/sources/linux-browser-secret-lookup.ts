@@ -23,7 +23,9 @@ export type Lookup = {
   query: LinuxBrowserSecretQuery
   secrets: LinuxBrowserSecrets
   deadline: number
-  // Set once the user dismisses an unlock prompt, so the Secret Service doesn't ask again.
+  // Set when an unlock prompt failed or was dismissed, so the Secret Service doesn't ask again.
+  promptFailed: boolean
+  // Set only when the user dismissed it.
   promptDismissed: boolean
 }
 

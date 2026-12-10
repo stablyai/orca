@@ -57,7 +57,14 @@ export async function readLinuxBrowserSecrets(
   // Closing rejects every pending call, so an unanswered dialog can't outlast the budget.
   const budgetTimer = setTimeout(() => connection.close(), Math.max(0, deadline - Date.now()))
   try {
-    const lookup: Lookup = { connection, query, secrets, deadline, promptDismissed: false }
+    const lookup: Lookup = {
+      connection,
+      query,
+      secrets,
+      deadline,
+      promptFailed: false,
+      promptDismissed: false
+    }
     // One backend failing must not hide the other.
     await readSecretService(lookup).catch(() => {})
     const kde = isKdeDesktopSession()
@@ -139,16 +146,17 @@ async function searchSecret(
   const locked = dbusStringArray(rawLocked)
   if (items.length === 0 && locked.length > 0) {
     secrets[failureField] = 'keyring-locked'
-    // A dismissed unlock prompt is not shown again for the remaining lookups.
-    if (lookup.promptDismissed) {
+    // A failed or dismissed unlock prompt is not shown again for the remaining lookups.
+    if (lookup.promptFailed) {
       return null
     }
-    lookup.promptDismissed = true
+    lookup.promptFailed = true
     items = await unlockSecretItems(connection, locked, lookup.deadline)
     if (items.length === 0) {
+      lookup.promptDismissed = true
       return null
     }
-    lookup.promptDismissed = false
+    lookup.promptFailed = false
     secrets[failureField] = undefined
   }
   if (items.length === 0) {
