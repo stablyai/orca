@@ -121,7 +121,7 @@ export function structuredChatNamingDeps(
           // agy would run a /goal quoted in the first request, as it would in Orca-prepended context.
           const quote =
             record.provider === 'antigravity'
-              ? (text: string) => ANTIGRAVITY_ACP_DIALECT.escapeContextCommands?.(text) ?? text
+              ? ANTIGRAVITY_ACP_DIALECT.escapeContextCommands
               : undefined
           const output = await generateText({
             agent: record.provider,
