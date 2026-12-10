@@ -9,6 +9,7 @@ import {
   HISTORY_PAGE_CONTENT_BUDGET_BYTES,
   type HistoryItemForm
 } from '../agent-session-wire/publication/history/agent-session-history-page-bounds'
+import { BOUNDED_FRAME_ROW_BYTES } from '../agent-session-wire/publication/history/agent-session-bounded-frame-item'
 import { AGENT_SESSION_WIRE_PAYLOAD_HEAD_BYTES } from '../agent-session-wire/publication/history/agent-session-item-wire-form'
 import { isStructuredAgentSessionStopNote } from '../../../shared/agent-session/view/structured-agent-session-stop-note-identity'
 import { readJournalDomainClientForms } from './journal-domain-item-presentation'
@@ -26,6 +27,8 @@ export type JournalDomainHistoryHeader = {
   /** Stored wire/payload byte length (excluding submissions) for zero-body-read lower bounds. */
   itemBytes?: number
   submissionBytes?: number
+  /** Current uncompressed wire row without owner hydration; bounded form keeps raw bytes <= BOUNDED_FRAME_ROW_BYTES. */
+  boundedExact?: boolean
 }
 
 const KNOWN_WIRE_SIZE_SQL = `(item.wire_version=${AGENT_SESSION_ITEM_WIRE_VERSION} OR (item.wire_version=${JOURNAL_COMPRESSED_WIRE_VERSION} AND item.wire_bytes IS NOT NULL))`
@@ -72,26 +75,25 @@ function selectJournalDomainHistoryHeaders(
   limit: number
 ): JournalDomainHistoryHeader[] {
   const columns = `item_id, sequence, sequence_index, ordinal, root, subagent_row, subagent_group_key,
-    CASE WHEN ${KNOWN_WIRE_SIZE_SQL} THEN 0
-      ELSE ${JOURNAL_DOMAIN_HISTORY_SUBMISSION_BYTES} END AS submission_bytes,
+    CASE WHEN ${KNOWN_WIRE_SIZE_SQL} THEN 0 ELSE ${JOURNAL_DOMAIN_HISTORY_SUBMISSION_BYTES} END AS submission_bytes,
     COALESCE(CASE WHEN ${KNOWN_WIRE_SIZE_SQL} THEN item.wire_bytes END, octet_length(item.payload_json)) AS item_bytes,
-    ${JOURNAL_DOMAIN_HISTORY_ITEM_BYTES} AS bytes`
-  const order = 'ORDER BY sequence DESC, sequence_index DESC, ordinal DESC'
-  const cap = 2 * limit
-  const rows = db
-    .prepare(
-      `SELECT ${columns} FROM journal_items item WHERE ${where} AND sequence>=? AND sequence<? ${order} LIMIT ?`
+    ${JOURNAL_DOMAIN_HISTORY_ITEM_BYTES} AS bytes,
+    CASE WHEN item.wire_version=${AGENT_SESSION_ITEM_WIRE_VERSION} AND item.item_owner_json IS NULL THEN 1 ELSE 0 END AS bounded_exact`
+  const select = (extra: string) =>
+    db.prepare(
+      `SELECT ${columns} FROM journal_items item WHERE ${where} AND ${extra} ORDER BY sequence DESC, sequence_index DESC, ordinal DESC LIMIT ?`
     )
-    .all(...prefix, from, end, cap)
+  const cap = 2 * limit
+  const rows = select('sequence>=? AND sequence<?').all(...prefix, from, end, cap)
   if (rows.length === cap) {
     const boundary = rows.at(-1)!.sequence
     const first = rows.findIndex((row) => row.sequence === boundary)
     // A source lifecycle row creates at most 200 positions; ordinary domain writes create one.
-    const group = db
-      .prepare(
-        `SELECT ${columns} FROM journal_items item WHERE ${where} AND sequence=? ${order} LIMIT ?`
-      )
-      .all(...prefix, boundary, MAX_JOURNAL_LIFECYCLE_BATCH_MUTATIONS + 1)
+    const group = select('sequence=?').all(
+      ...prefix,
+      boundary,
+      MAX_JOURNAL_LIFECYCLE_BATCH_MUTATIONS + 1
+    )
     if (group.length > MAX_JOURNAL_LIFECYCLE_BATCH_MUTATIONS) {
       throw new Error('journal history exceeds the writer sequence group bound')
     }
@@ -106,7 +108,8 @@ function selectJournalDomainHistoryHeaders(
     subagentGroupKey: row.subagent_group_key === null ? null : String(row.subagent_group_key),
     bytes: row.bytes === null ? null : Number(row.bytes),
     itemBytes: Number(row.item_bytes),
-    submissionBytes: Number(row.submission_bytes)
+    submissionBytes: Number(row.submission_bytes),
+    boundedExact: row.bounded_exact === 1
   }))
 }
 
@@ -116,16 +119,22 @@ export function minJournalDomainHistoryItemBytes(
   bounded = false
 ): number {
   const raw = header.itemBytes
-  if (raw === undefined || bounded) {
+  if (raw === undefined) {
     return 0
+  }
+  if (bounded) {
+    const exact =
+      header.boundedExact &&
+      header.bytes !== null &&
+      !isStructuredAgentSessionStopNote(header.itemId)
+    return exact && raw <= BOUNDED_FRAME_ROW_BYTES ? raw : 0
   }
   if (header.bytes !== null) {
     return raw
   }
-  if (isStructuredAgentSessionStopNote(header.itemId) || raw > HISTORY_PAGE_CONTENT_BUDGET_BYTES) {
-    return 0
-  }
-  return Math.min(raw, AGENT_SESSION_WIRE_PAYLOAD_HEAD_BYTES)
+  return isStructuredAgentSessionStopNote(header.itemId) || raw > HISTORY_PAGE_CONTENT_BUDGET_BYTES
+    ? 0
+    : Math.min(raw, AGENT_SESSION_WIRE_PAYLOAD_HEAD_BYTES)
 }
 
 /** Window by own-agent rows, retaining interleaved subagent work and its whole groups within the candidates. */
@@ -179,26 +188,20 @@ export function admitJournalDomainHistoryGroups(
     window.filter((header) => header.bytes === null).map((header) => header.itemId)
   )
   for (const group of journalDomainSequenceGroups(window)) {
-    if (groups.length > 0 && total >= budgetBytes) {
-      break
-    }
     if (groups.length > 0) {
       const minBytes = group.reduce(
-        (sum, header) =>
-          sum +
-          (header.bytes ??
-            minJournalDomainHistoryItemBytes(header) + (header.submissionBytes ?? 0)),
+        (sum, h) =>
+          sum + (h.bytes ?? minJournalDomainHistoryItemBytes(h) + (h.submissionBytes ?? 0)),
         0
       )
       if (total + minBytes > budgetBytes) {
         break
       }
     }
-    const stale = group.filter((header) => header.bytes === null)
     const current = readJournalDomainClientForms(
       db,
       target,
-      stale.map((header) => header.itemId),
+      group.filter((header) => header.bytes === null).map((header) => header.itemId),
       new Map(),
       states
     )

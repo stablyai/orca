@@ -441,7 +441,8 @@ describe('history window crossing sequence groups', () => {
   const exactBoundedReply = (
     itemId: string,
     sequence: number,
-    observedAt: number
+    observedAt: number,
+    targetBytes = BOUNDED_FRAME_ROW_BYTES
   ): SequencedRow => {
     const base: AgentJournalRenderItem = {
       itemId,
@@ -456,9 +457,18 @@ describe('history window crossing sequence groups', () => {
       },
       turnScope: THREAD
     }
-    const pad = BOUNDED_FRAME_ROW_BYTES - Buffer.byteLength(JSON.stringify(base), 'utf8')
+    const pad = targetBytes - Buffer.byteLength(JSON.stringify(base), 'utf8')
     return { ...reply(itemId, THREAD, pad), sequence }
   }
+
+  const readBoundedQueued = (db: Database.Database, itemId: string) =>
+    countBodyReads(db, () =>
+      readJournalDomainHistoryPage(db, {
+        sessionId: target.sessionId,
+        direction: 'hydrate',
+        reader: { form: 'bounded', queuedImages: { ids: [[itemId, false]], imageIds: [] } }
+      })
+    )
 
   it('keeps a 114-row crossing sequence group on hydrate after newer rows and pages older cleanly', () => {
     const olderRows: SequencedRow[] = Array.from({ length: 5 }, (_, i) => ({
@@ -591,16 +601,7 @@ describe('history window crossing sequence groups', () => {
       expect(queuedClient.decodedIds.filter((id) => id.startsWith('batch-'))).toEqual([])
       expect([...new Set(queuedClient.decodedIds)].sort()).toEqual(['sent-turn', 'sent-user'])
 
-      const queuedBounded = countBodyReads(db, () =>
-        readJournalDomainHistoryPage(db, {
-          sessionId: target.sessionId,
-          direction: 'hydrate',
-          reader: {
-            form: 'bounded',
-            queuedImages: { ids: [['sent-user', false]], imageIds: [] }
-          }
-        })
-      )
+      const queuedBounded = readBoundedQueued(db, 'sent-user')
       expect(queuedBounded.result.ok).toBe(true)
       if (!queuedBounded.result.ok) {
         return
@@ -704,16 +705,7 @@ describe('history window crossing sequence groups', () => {
         .get()
       expect(Number(storedFillBytes?.total)).toBe(BOUNDED_FRAME_CONTENT_BUDGET_BYTES)
 
-      const currentBounded = countBodyReads(db, () =>
-        readJournalDomainHistoryPage(db, {
-          sessionId: target.sessionId,
-          direction: 'hydrate',
-          reader: {
-            form: 'bounded',
-            queuedImages: { ids: [['fill-0', false]], imageIds: [] }
-          }
-        })
-      )
+      const currentBounded = readBoundedQueued(db, 'fill-0')
       expect(currentBounded.result.ok).toBe(true)
       if (!currentBounded.result.ok) {
         return
@@ -725,16 +717,7 @@ describe('history window crossing sequence groups', () => {
       db.prepare(
         'UPDATE journal_items SET wire_version = NULL, wire_bytes = NULL, wire_json = NULL'
       ).run()
-      const legacyBounded = countBodyReads(db, () =>
-        readJournalDomainHistoryPage(db, {
-          sessionId: target.sessionId,
-          direction: 'hydrate',
-          reader: {
-            form: 'bounded',
-            queuedImages: { ids: [['fill-0', false]], imageIds: [] }
-          }
-        })
-      )
+      const legacyBounded = readBoundedQueued(db, 'fill-0')
       expect(legacyBounded.result.ok).toBe(true)
       if (!legacyBounded.result.ok) {
         return
@@ -822,6 +805,45 @@ describe('history window crossing sequence groups', () => {
       expect(page.page.items[0]?.itemId).toBe('owned-1')
       expect(page.page.window.nextCursor).toEqual({ epoch: 'epoch', sequence: 1 })
       expect(page.page.hasOlder).toBe(false)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('stops decoding before an unowned 114-row group when a bounded queuedImages page is 1 byte below the cap', () => {
+    const overBudgetBatch: SequencedRow[] = Array.from({ length: 114 }, (_, i) => ({
+      ...reply(`batch-${i}`, THREAD, 10 * 1024),
+      sequence: 10,
+      sequenceIndex: i
+    }))
+    // 7 * 73,728 + 73,727 = 589,823 bytes (1 byte below BOUNDED_FRAME_CONTENT_BUDGET_BYTES).
+    const nearCapRows: SequencedRow[] = Array.from({ length: 8 }, (_, i) =>
+      exactBoundedReply(
+        `fill-${i}`,
+        11 + i,
+        overBudgetBatch.length + i + 1,
+        i === 0 ? BOUNDED_FRAME_ROW_BYTES - 1 : BOUNDED_FRAME_ROW_BYTES
+      )
+    )
+    const db = openSequencedDb([...overBudgetBatch, ...nearCapRows])
+    try {
+      const storedFillBytes = db
+        .prepare(
+          `SELECT SUM(COALESCE(wire_bytes, octet_length(payload_json))) AS total
+          FROM journal_items WHERE item_id LIKE 'fill-%'`
+        )
+        .get()
+      expect(Number(storedFillBytes?.total)).toBe(BOUNDED_FRAME_CONTENT_BUDGET_BYTES - 1)
+
+      const nearCapBounded = readBoundedQueued(db, 'fill-0')
+      expect(nearCapBounded.result.ok).toBe(true)
+      if (!nearCapBounded.result.ok) {
+        return
+      }
+      expect(nearCapBounded.result.page.items).toHaveLength(8)
+      expect(nearCapBounded.result.page.window.nextCursor).toEqual({ epoch: 'epoch', sequence: 11 })
+      expect(nearCapBounded.result.page.hasOlder).toBe(true)
+      expect(nearCapBounded.decodedIds.filter((id) => id.startsWith('batch-'))).toEqual([])
     } finally {
       db.close()
     }
