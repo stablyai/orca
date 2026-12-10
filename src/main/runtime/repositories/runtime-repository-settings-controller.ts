@@ -147,7 +147,8 @@ export class RuntimeRepositorySettingsController {
   async remove(
     target: string | Repo,
     caller?: ProjectRemovalCaller,
-    confirmation?: { isCurrent: () => boolean; retireWorkspaces: () => Promise<void> }
+    confirmation?: { isCurrent: () => boolean; retireWorkspaces: () => Promise<void> },
+    options?: { hostScoped?: boolean }
   ): Promise<{ removed: true }> {
     const store = this.deps.getStore()
     if (!store) {
@@ -178,7 +179,7 @@ export class RuntimeRepositorySettingsController {
     // A re-add of this project during the teardown below waits for it before taking its chats.
     const removalSettled = beginProjectRemoval(repo)
     try {
-      store.removeProjectForHost(repo, caller)
+      store.removeProjectForHost(repo, caller, options)
       // Retire confirmed local data before the second PTY wait, without spending its stop budget.
       if (confirmation) {
         const start = Date.now()

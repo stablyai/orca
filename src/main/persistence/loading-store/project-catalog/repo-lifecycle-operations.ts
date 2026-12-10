@@ -130,7 +130,11 @@ export class RepoLifecycleOperations {
     return this.catalog.reorderReposForHost(orderedIds, hostId)
   }
 
-  removeProjectForHost(target: RepoHostTarget, caller?: ProjectRemovalCaller): void {
+  removeProjectForHost(
+    target: RepoHostTarget,
+    caller?: ProjectRemovalCaller,
+    options?: { hostScoped?: boolean }
+  ): void {
     const id = target.id
     const hostId = getRepoExecutionHostId(target)
     const { runtime, scheduling } = this
@@ -168,20 +172,24 @@ export class RepoLifecycleOperations {
     if (removedRepo && !idStillPresent && !pairedHost) {
       bindProjectMembersToRepoPath(state.projects, removedRepo)
     }
-    const pruneHostId = idStillPresent || pairedHost ? hostId : null
+    const scopeToHost = pairedHost || options?.hostScoped === true
+    const pruneHostId = idStillPresent || scopeToHost ? hostId : null
     const removedWorktreeMetaIds = collectRemovedRepoWorktreeMetaIds(
       state.worktreeMeta,
       id,
       pruneHostId
     )
     this.pruneWorktreeState(id, pruneHostId)
-    if (!idStillPresent && !pairedHost) {
+    const clearsLocalSession = !pairedHost && (!scopeToHost || hostId === LOCAL_EXECUTION_HOST_ID)
+    if (!idStillPresent && clearsLocalSession) {
       state.workspaceSession = removeLocalRepoSession(state.workspaceSession, id)
+    }
+    if (!idStillPresent && !scopeToHost) {
       state.workspaceSessionsByHostId = removeRepoFromOwnedHostSessions(
         state.workspaceSessionsByHostId,
         id
       )
-    } else if (pairedHost) {
+    } else if (scopeToHost) {
       const session = state.workspaceSessionsByHostId?.[hostId]
       if (session) {
         const updated = removeRepoFromWorkspaceSession(session, id)
