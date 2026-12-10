@@ -124,7 +124,9 @@ describe('Copilot CLI AI credits usage provider (#47203)', () => {
               copilot_plan: 'business',
               endpoints: { api: 'https://api.ghe.example.com' },
               quota_reset_date_utc: '2027-01-01T00:00:00.000Z',
-              quota_snapshots: { premium_interactions: { percent_remaining: 7 } }
+              quota_snapshots: {
+                premium_interactions: { entitlement: '100', percent_remaining: 7 }
+              }
             }
           },
           personalNewer: {
@@ -149,6 +151,7 @@ describe('Copilot CLI AI credits usage provider (#47203)', () => {
     })
     expect(matched?.response.login).toBe('workuser')
     expect(matched?.response.quota_snapshots?.premium_interactions?.percent_remaining).toBe(7)
+    expect(matched?.response.quota_snapshots?.premium_interactions?.entitlement).toBe(100)
 
     // Once >7 days elapse, even freshWork is rejected as stale.
     const tooOld = await readCopilotCliUserCache('WorkUser', {

@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { parseUsageNumber } from '../usage-number'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import {
   COPILOT_AIC_BUCKET_NAME,
@@ -14,7 +15,7 @@ const MONTHLY_WINDOW_MINUTES = 43_200
 
 const copilotQuotaSnapshotSchema = lazyZodSchema(() =>
   z.object({
-    entitlement: z.number().optional(),
+    entitlement: z.preprocess(parseUsageNumber, z.number()).optional(),
     remaining: z.number().optional(),
     quota_remaining: z.number().optional(),
     percent_remaining: z.number().optional(),
