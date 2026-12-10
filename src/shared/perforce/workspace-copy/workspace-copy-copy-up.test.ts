@@ -18,7 +18,10 @@ const STREAM = '//s/main_wt_one'
 
 /** Just enough of a server for copy-up: one source client, the copy's client, its stream. */
 class CopyUpServer {
-  clients = new Map<string, { stream: string; root: string; opened: number }>()
+  clients = new Map<
+    string,
+    { stream: string; root: string; opened: number; owner?: string; description?: string }
+  >()
   pending = new Map<number, string>()
   istat = { integToParent: 'true', integFromParent: 'false' }
   unresolved = 0
@@ -91,7 +94,17 @@ class CopyUpServer {
         )
       case 'clients': {
         const found = this.clients.get(rest[1])
-        return ok(found ? tag({ client: rest[1], Root: found.root, Stream: found.stream }) : '')
+        return ok(
+          found
+            ? tag({
+                client: rest[1],
+                Root: found.root,
+                Stream: found.stream,
+                Owner: found.owner ?? 'me',
+                Description: found.description ?? ''
+              })
+            : ''
+        )
       }
       case 'streams':
         return ok(rest[0] === STREAM ? tag({ Stream: STREAM, Parent: '//s/main' }) : '')
@@ -181,7 +194,8 @@ class CopyUpServer {
       this.clients.set(name, {
         stream: spec.get('Stream')?.[0] ?? '',
         root: spec.get('Root')?.[0] ?? '',
-        opened: 0
+        opened: 0,
+        description: spec.get('Description')?.join(' ') ?? ''
       })
       return ok(`Client ${name} saved.\n`)
     }
@@ -325,6 +339,7 @@ describe('copyUpWorkspaceCopy', () => {
     server.clients.set('src_up_one', {
       stream: '//s/main',
       root: 'C:\\old',
+      description: `Orca copy-up of ${STREAM}; deleted when the run ends.`,
       opened: 0
     })
     await copyUpWorkspaceCopy(host, ws, 'one')
@@ -335,9 +350,25 @@ describe('copyUpWorkspaceCopy', () => {
     server.clients.set('src_up_one', {
       stream: '//s/main',
       root: 'C:\\old',
+      description: `Orca copy-up of ${STREAM}; deleted when the run ends.`,
       opened: 1
     })
     await expect(copyUpWorkspaceCopy(host, ws, 'one')).rejects.toThrow(/earlier copy-up/)
+    expect(server.submitted).toEqual([])
+  })
+
+  it('never deletes a same-named client that a copy-up did not make', async () => {
+    server.clients.set('src_up_one', {
+      stream: '//s/main',
+      root: 'C:\\theirs',
+      opened: 0,
+      owner: 'someone',
+      description: 'Created by someone.'
+    })
+    await expect(copyUpWorkspaceCopy(host, ws, 'one')).rejects.toThrow(
+      /not made by an Orca copy-up/
+    )
+    expect(server.clients.get('src_up_one')?.root).toBe('C:\\theirs')
     expect(server.submitted).toEqual([])
   })
 

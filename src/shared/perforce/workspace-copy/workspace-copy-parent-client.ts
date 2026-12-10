@@ -6,6 +6,7 @@ import { WorkspaceCopyError } from './workspace-copy-errors'
 import type { WorkspaceCopyHost } from './workspace-copy-host'
 import { findClient, openedRecords, p4OrThrow, pendingChanges } from './workspace-copy-p4'
 import type { CopySource } from './workspace-copy-source'
+import type { P4Record } from '../p4-tagged-output'
 
 /** A copy's own stream on its way up into `parent`. */
 export type CopyUpTarget = {
@@ -20,6 +21,16 @@ async function deleteClient(host: WorkspaceCopyHost, client: string, cwd: string
     await host.p4(['-c', client, 'change', '-d', String(change)], { cwd })
   }
   await p4OrThrow(host, ['client', '-d', client], cwd)
+}
+
+const COPY_UP_DESCRIPTION = 'Orca copy-up of'
+
+/** True when `record` is a temporary client a copy-up made for `user`, not someone's workspace that shares its name. */
+function isOwnCopyUpClient(record: P4Record, user: string): boolean {
+  return (
+    (record.Owner ?? '').toLowerCase() === user.toLowerCase() &&
+    (record.Description ?? '').trim().startsWith(COPY_UP_DESCRIPTION)
+  )
 }
 
 const errorDetail = (error: unknown): string =>
@@ -56,7 +67,14 @@ export async function withParentClient<T>(
 ): Promise<T> {
   const cwd = target.source.root
   const client = `${target.source.client}_up_${target.name}`
-  if (await findClient(host, client, cwd)) {
+  const existing = await findClient(host, client, cwd)
+  if (existing) {
+    if (!isOwnCopyUpClient(existing, target.source.user)) {
+      throw new WorkspaceCopyError(
+        'refused',
+        `A client named ${client} already exists and was not made by an Orca copy-up for ${target.source.user}. Rename or delete it, then copy up again.`
+      )
+    }
     if ((await openedRecords(host, client, cwd)).length > 0) {
       throw new WorkspaceCopyError(
         'refused',
@@ -77,7 +95,7 @@ export async function withParentClient<T>(
     spec.set('Client', [client])
     spec.set('Root', [root])
     spec.set('Stream', [target.parent])
-    spec.set('Description', [`Orca copy-up of ${target.stream}; deleted when the run ends.`])
+    spec.set('Description', [`${COPY_UP_DESCRIPTION} ${target.stream}; deleted when the run ends.`])
     await p4OrThrow(host, ['client', '-i'], cwd, formatP4Spec(spec))
     if (!(await findClient(host, client, cwd))) {
       throw new WorkspaceCopyError(
