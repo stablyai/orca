@@ -22,10 +22,11 @@ export const INLINE_ACTION_CLASS_NAMES = {
   actionButton: '!m-0 !self-center'
 }
 
-// Why: a two-way choice ends at the right edge, the way the Windows terminal weight notice keeps Okay
-// at the end; the global footer rule otherwise starts actions under the copy.
+// Why: a two-way choice ends at the right edge on every row it wraps to, the way the Windows terminal
+// weight notice keeps Okay at the end; ml-0 drops the icon indent main.css gives the first button.
 export const TRAILING_ACTIONS_CLASS_NAMES = {
-  cancelButton: '!ml-auto'
+  toast: '!justify-end',
+  cancelButton: '!ml-0'
 }
 
 // Why: scope to real modals; Radix menus/selects also set body pointer-events:none.
