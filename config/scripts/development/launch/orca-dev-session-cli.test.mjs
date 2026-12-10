@@ -259,5 +259,36 @@ describe.skipIf(process.platform === 'win32')(
         devInvocation: '1'
       })
     })
+
+    it('keeps checkout-local out/bin shims from overwriting an inherited profile-pinned ORCA_CLI_COMMAND', () => {
+      const profileP = path.join(root, 'checkout-local-preserve-p')
+      const pinnedShim = path.join(profileP, 'cli', 'bin', 'orca-dev')
+      const outBinShim = path.join(checkoutA, 'out', 'bin', 'orca-dev')
+
+      const run = spawnSync(nodeExecutable, [launcher, 'status'], {
+        env: {
+          PATH: basePath,
+          HOME: path.join(root, 'home'),
+          ORCA_CLI_COMMAND: sessionCli,
+          ORCA_USER_DATA_PATH: path.join(root, 'real-app-profile'),
+          ORCA_DEV_USER_DATA_PATH: profileP,
+          ORCA_APP_EXECUTABLE: path.join(checkoutA, 'Electron')
+        },
+        encoding: 'utf8'
+      })
+      expect(run.status).toBe(0)
+      expect(readFileSync(outBinShim, 'utf8')).not.toContain('ORCA_CLI_COMMAND')
+
+      const localWrapperRun = spawnSync(outBinShim, ['status'], {
+        env: {
+          PATH: basePath,
+          HOME: path.join(root, 'home'),
+          ORCA_CLI_COMMAND: pinnedShim
+        },
+        encoding: 'utf8'
+      })
+      expect(localWrapperRun.status).toBe(0)
+      expect(JSON.parse(localWrapperRun.stdout).cliCommand).toBe(pinnedShim)
+    })
   }
 )

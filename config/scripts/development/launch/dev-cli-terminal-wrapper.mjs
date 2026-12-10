@@ -1,4 +1,13 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import path from 'node:path'
 
 const VALUE_FLAGS = new Set([
@@ -53,8 +62,23 @@ export function isRuntimeStartingDevCliCommand(argv) {
   return !helpEnabled && commandPath.length === 1 && RUNTIME_STARTING_COMMANDS.has(commandPath[0])
 }
 
+function writeExecutableFileAtomically(filePath, content) {
+  const tempPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`
+  try {
+    writeFileSync(tempPath, content, { encoding: 'utf8', mode: 0o755 })
+    chmodSync(tempPath, 0o755)
+    renameSync(tempPath, filePath)
+  } catch (error) {
+    rmSync(tempPath, { force: true })
+    throw error
+  }
+}
+
 function buildPosixDevCliWrapper({ userDataPath, electronExecutable, cliPath, launcherPath }) {
-  return `#!/usr/bin/env bash\nexport ORCA_USER_DATA_PATH=${quotePosixShell(userDataPath)}\nexport ORCA_DEV_CLI_INVOCATION=1\nexport ORCA_CLI_COMMAND=${quotePosixShell(launcherPath)}\nexport ORCA_APP_EXECUTABLE=${quotePosixShell(electronExecutable)}\nexport ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT=1\nexec node ${quotePosixShell(cliPath)} "$@"\n`
+  const cliCommandLine = launcherPath
+    ? `export ORCA_CLI_COMMAND=${quotePosixShell(launcherPath)}\n`
+    : ''
+  return `#!/usr/bin/env bash\nexport ORCA_USER_DATA_PATH=${quotePosixShell(userDataPath)}\nexport ORCA_DEV_CLI_INVOCATION=1\n${cliCommandLine}export ORCA_APP_EXECUTABLE=${quotePosixShell(electronExecutable)}\nexport ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT=1\nexec node ${quotePosixShell(cliPath)} "$@"\n`
 }
 
 function refreshStalePosixDevShim(content, launcherPath) {
@@ -94,14 +118,12 @@ export function ensurePosixDevCliReplayShim({ repoRoot, userDataPath, electronEx
       cliPath: path.join(repoRoot, 'out', 'cli', 'index.js'),
       launcherPath: shimPath
     })
-    writeFileSync(shimPath, content, 'utf8')
-    chmodSync(shimPath, 0o755)
+    writeExecutableFileAtomically(shimPath, content)
     return shimPath
   }
   const refreshed = refreshStalePosixDevShim(readFileSync(shimPath, 'utf8'), shimPath)
   if (refreshed !== null) {
-    writeFileSync(shimPath, refreshed, 'utf8')
-    chmodSync(shimPath, 0o755)
+    writeExecutableFileAtomically(shimPath, refreshed)
   }
   return shimPath
 }
@@ -130,16 +152,18 @@ export function prepareDevCliTerminalWrappers({
     }
   } else {
     for (const targetDir of targetDirs) {
+      const isProfilePinnedDir = targetDir === userDataBinDir
       for (const commandName of ['orca-dev', 'orca']) {
         const wrapperPath = path.resolve(targetDir, commandName)
         const wrapperContent = buildPosixDevCliWrapper({
           userDataPath,
           electronExecutable,
           cliPath,
-          launcherPath: wrapperPath
+          // Only `<profile>/cli/bin` shims are permanently pinned to one profile; checkout-local `out/bin`
+          // shims are rewritten per run and must not overwrite an inherited profile-pinned ORCA_CLI_COMMAND.
+          launcherPath: isProfilePinnedDir ? wrapperPath : undefined
         })
-        writeFileSync(wrapperPath, wrapperContent, 'utf8')
-        chmodSync(wrapperPath, 0o755)
+        writeExecutableFileAtomically(wrapperPath, wrapperContent)
       }
     }
   }
