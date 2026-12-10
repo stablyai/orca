@@ -16,9 +16,12 @@ import {
   addPendingReviewComment,
   pendingReviewKey,
   removePendingReviewComment,
+  type PendingReviewComment,
   updatePendingReviewComment,
   usePendingReview
 } from '../review/pending-review-store'
+
+const EMPTY_PENDING_COMMENTS: PendingReviewComment[] = []
 
 const LINE_ACTION_SINGLE = 'single'
 const LINE_ACTION_REVIEW = 'review'
@@ -73,9 +76,15 @@ export function usePullRequestLineComments(args: {
   } = args
   const t = useTranslate()
   const reviewKey = pendingReviewKey({ repoId, repoPath, sourceContext, prRepo, prNumber })
-  const pendingComments = usePendingReview(reviewKey).comments
+  const pendingReview = usePendingReview(reviewKey)
+  // Why: like GitHub, a review stays on the commit it started on; after a push its lines no longer match this diff.
+  const reviewOnOtherCommit = Boolean(
+    pendingReview.commitId && headSha && pendingReview.commitId !== headSha
+  )
+  const pendingComments = reviewOnOtherCommit ? EMPTY_PENDING_COMMENTS : pendingReview.comments
   // Why: a closed or merged PR has no submit control, so comments added to its review could never be sent.
-  const reviewInProgress = canStartReview && pendingComments.length > 0
+  const canAddToReview = canStartReview && !reviewOnOtherCommit
+  const reviewInProgress = canAddToReview && pendingComments.length > 0
   const pendingLabel = t('auto.components.PullRequestPage.pendingReviewComment', 'Pending')
   const inlineComments = useMemo(
     () => [
@@ -93,7 +102,7 @@ export function usePullRequestLineComments(args: {
   // Why: GitHub's order: once a review is pending, Enter adds to it rather than posting alone.
   const actions = useMemo<DiffCommentDraftActions | undefined>(
     () =>
-      !canStartReview
+      !canAddToReview
         ? undefined
         : reviewInProgress
           ? {
@@ -104,19 +113,23 @@ export function usePullRequestLineComments(args: {
               primaryId: LINE_ACTION_SINGLE,
               secondary: { id: LINE_ACTION_REVIEW, label: reviewLabel }
             },
-    [canStartReview, reviewInProgress, reviewLabel, singleLabel]
+    [canAddToReview, reviewInProgress, reviewLabel, singleLabel]
   )
 
   const onAddLineComment = useCallback(
     async (section: DiffSection, { lineNumber, startLine, body, actionId }: LineCommentArgs) => {
       if (actionId === LINE_ACTION_REVIEW) {
-        addPendingReviewComment(reviewKey, {
-          path: section.path,
-          line: lineNumber,
-          ...(startLine !== undefined && startLine !== lineNumber ? { startLine } : {}),
-          body,
-          snippet: commentedLines(section.modifiedContent, startLine ?? lineNumber, lineNumber)
-        })
+        addPendingReviewComment(
+          reviewKey,
+          {
+            path: section.path,
+            line: lineNumber,
+            ...(startLine !== undefined && startLine !== lineNumber ? { startLine } : {}),
+            body,
+            snippet: commentedLines(section.modifiedContent, startLine ?? lineNumber, lineNumber)
+          },
+          headSha
+        )
         return true
       }
       return addPullRequestLineComment({

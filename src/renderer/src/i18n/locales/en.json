@@ -5013,6 +5013,7 @@
         "reviewChangesRequested": "Changes requested.",
         "reviewSubmitted": "Review submitted.",
         "reviewMissingHeadSha": "Unable to submit a review without the PR head SHA.",
+        "reviewOnOlderCommit": "New commits were pushed after you started this review. It is submitted on the commit you reviewed, so its comments may show as outdated.",
         "reviewSubmitFailed": "Failed to submit review.",
         "reviewBodyRequired": "Explain what needs to change before requesting changes.",
         "reviewEmpty": "Add a summary or a line comment to submit a comment review.",

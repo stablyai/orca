@@ -15,27 +15,38 @@ const REVIEW_KEY = pendingReviewKey({
   prNumber: 12
 })
 
-function seedPendingReview(): void {
+const HEAD_SHA = '0000000000000000000000000000000000000002'
+const OLDER_SHA = '0000000000000000000000000000000000000001'
+
+function seedPendingReview(commitId: string = HEAD_SHA): void {
   clearPendingReview(REVIEW_KEY)
-  addPendingReviewComment(REVIEW_KEY, {
-    path: 'src/panel/list.tsx',
-    line: 14,
-    body: 'This loop runs on every render; memoize it.',
-    snippet: {
-      startLine: 12,
-      lines: ['  const rows = items.map((item) =>', '    format(item, locale)', '  )']
-    }
-  })
-  addPendingReviewComment(REVIEW_KEY, {
-    path: 'src/panel/row.tsx',
-    line: 8,
-    startLine: 4,
-    body: 'Rename to match the other rows.',
-    snippet: {
-      startLine: 5,
-      lines: ['export function Line({', '  item', '}: Props) {', '  return null']
-    }
-  })
+  addPendingReviewComment(
+    REVIEW_KEY,
+    {
+      path: 'src/panel/list.tsx',
+      line: 14,
+      body: 'This loop runs on every render; memoize it.',
+      snippet: {
+        startLine: 12,
+        lines: ['  const rows = items.map((item) =>', '    format(item, locale)', '  )']
+      }
+    },
+    commitId
+  )
+  addPendingReviewComment(
+    REVIEW_KEY,
+    {
+      path: 'src/panel/row.tsx',
+      line: 8,
+      startLine: 4,
+      body: 'Rename to match the other rows.',
+      snippet: {
+        startLine: 5,
+        lines: ['export function Line({', '  item', '}: Props) {', '  return null']
+      }
+    },
+    commitId
+  )
   setPendingReviewSummary(REVIEW_KEY, 'Two small things before this lands.')
 }
 
@@ -52,7 +63,7 @@ function Header({
         reviewKey={REVIEW_KEY}
         isDraft={isDraft}
         viewerIsAuthor={viewerIsAuthor}
-        headSha="0000000000000000000000000000000000000002"
+        headSha={HEAD_SHA}
         repoPath="/fixture/sample-repo"
         repoId="fixture-repo"
         prNumber={12}
@@ -77,14 +88,21 @@ export const empty = defineFixture({
 
 export const pending = defineFixture({
   width: 600,
-  setup: seedPendingReview,
+  setup: () => seedPendingReview(),
+  render: () => <Header />,
+  interact: openReview
+})
+
+export const pushedSinceReviewStarted = defineFixture({
+  width: 600,
+  setup: () => seedPendingReview(OLDER_SHA),
   render: () => <Header />,
   interact: openReview
 })
 
 export const draftPullRequest = defineFixture({
   width: 600,
-  setup: seedPendingReview,
+  setup: () => seedPendingReview(),
   render: () => <Header isDraft />,
   interact: openReview
 })
@@ -92,7 +110,7 @@ export const draftPullRequest = defineFixture({
 // Why: the inline draft card caps at 420 px inside the diff.
 export const ownPullRequest = defineFixture({
   width: 600,
-  setup: seedPendingReview,
+  setup: () => seedPendingReview(),
   render: () => <Header viewerIsAuthor />,
   interact: openReview
 })

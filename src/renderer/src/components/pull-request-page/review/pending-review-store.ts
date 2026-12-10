@@ -18,6 +18,8 @@ export type PendingReviewComment = GitHubPRReviewDraftComment & {
 export type PendingReview = {
   comments: PendingReviewComment[]
   summary: string
+  /** PR head the line comments were written on; like GitHub, the review is submitted against it. */
+  commitId?: string
 }
 
 const EMPTY_REVIEW: PendingReview = { comments: [], summary: '' }
@@ -46,7 +48,10 @@ export function pendingReviewKey(args: {
 
 function updateReview(key: string, update: (review: PendingReview) => PendingReview): void {
   pendingReviewStore.setState(({ reviews }) => {
-    const next = update(reviews[key] ?? EMPTY_REVIEW)
+    const updated = update(reviews[key] ?? EMPTY_REVIEW)
+    // Why: the commit only anchors line comments, so the next first comment captures the head afresh.
+    const next =
+      updated.comments.length === 0 ? { comments: [], summary: updated.summary } : updated
     const { [key]: _previous, ...rest } = reviews
     return {
       reviews: next.comments.length === 0 && !next.summary ? rest : { ...rest, [key]: next }
@@ -56,7 +61,8 @@ function updateReview(key: string, update: (review: PendingReview) => PendingRev
 
 export function addPendingReviewComment(
   key: string,
-  comment: GitHubPRReviewDraftComment & { snippet?: PendingReviewSnippet }
+  comment: GitHubPRReviewDraftComment & { snippet?: PendingReviewSnippet },
+  headSha: string | undefined
 ): void {
   nextPendingCommentId += 1
   const entry: PendingReviewComment = {
@@ -64,7 +70,11 @@ export function addPendingReviewComment(
     id: `pending-${Date.now()}-${nextPendingCommentId}`,
     createdAt: Date.now()
   }
-  updateReview(key, (review) => ({ ...review, comments: [...review.comments, entry] }))
+  updateReview(key, (review) => ({
+    ...review,
+    commitId: review.comments.length > 0 ? review.commitId : headSha,
+    comments: [...review.comments, entry]
+  }))
 }
 
 export function updatePendingReviewComment(key: string, id: string, body: string): boolean {
@@ -100,6 +110,7 @@ export function clearPendingReview(key: string): void {
 export function completePendingReview(key: string, submitted: PendingReview): void {
   const submittedBodies = new Map(submitted.comments.map((comment) => [comment.id, comment.body]))
   updateReview(key, (review) => ({
+    ...review,
     summary: review.summary === submitted.summary ? '' : review.summary,
     comments: review.comments.filter((comment) => submittedBodies.get(comment.id) !== comment.body)
   }))
@@ -109,6 +120,7 @@ export function completePendingReview(key: string, submitted: PendingReview): vo
 export function restorePendingReview(key: string, discarded: PendingReview): void {
   updateReview(key, (review) => ({
     summary: review.summary || discarded.summary,
+    commitId: discarded.comments.length > 0 ? discarded.commitId : review.commitId,
     comments: [
       ...discarded.comments,
       ...review.comments.filter((comment) => !discarded.comments.some((d) => d.id === comment.id))

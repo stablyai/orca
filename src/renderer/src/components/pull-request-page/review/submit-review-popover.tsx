@@ -158,6 +158,10 @@ export function SubmitReviewPopover({
   const [submitting, setSubmitting] = useState(false)
   const pending = usePendingReview(reviewKey)
   const pendingCount = pending.comments.length
+  const reviewCommitId = pending.commitId ?? headSha
+  const reviewOnOlderCommit = Boolean(
+    pendingCount > 0 && pending.commitId && headSha && pending.commitId !== headSha
+  )
   // Why: GitHub refuses Approve and Request changes on drafts and from the PR's author.
   const verdictBlocked = isDraft || viewerIsAuthor
   const effectiveEvent: GitHubPRReviewEvent = verdictBlocked ? 'COMMENT' : event
@@ -172,7 +176,7 @@ export function SubmitReviewPopover({
     if (reviewKeysInFlight.has(reviewKey) || problem) {
       return
     }
-    if (!headSha) {
+    if (!reviewCommitId) {
       toast.error(
         t(
           'auto.components.PullRequestPage.reviewMissingHeadSha',
@@ -186,7 +190,7 @@ export function SubmitReviewPopover({
       reviewKey,
       event: effectiveEvent,
       request: { repoPath, repoId: repoId ?? undefined, sourceContext, prNumber, prRepo },
-      headSha
+      headSha: reviewCommitId
     })
     if (!mountedRef.current) {
       return
@@ -329,6 +333,14 @@ export function SubmitReviewPopover({
               }
             />
           </RadioGroup>
+          {reviewOnOlderCommit ? (
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'auto.components.PullRequestPage.reviewOnOlderCommit',
+                'New commits were pushed after you started this review. It is submitted on the commit you reviewed, so its comments may show as outdated.'
+              )}
+            </p>
+          ) : null}
           <PendingCommentsList
             reviewKey={reviewKey}
             comments={pending.comments}
