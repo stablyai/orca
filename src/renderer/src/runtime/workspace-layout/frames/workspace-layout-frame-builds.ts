@@ -179,7 +179,7 @@ export function layoutFrameFlushPatch(
     if (hasPatchKeys(reboundPatch)) {
       const retiredPatch = droppedTerminalTabRecordsPatch(
         current,
-        { tabsByWorktree: current.tabsByWorktree, terminalLayoutsByTabId: layouts },
+        { ...current, ...reboundPatch },
         fastPatchedKeys
       )
       const combined = { ...retiredPatch, ...reboundPatch }
