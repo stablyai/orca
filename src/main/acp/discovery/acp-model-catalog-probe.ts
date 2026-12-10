@@ -14,7 +14,7 @@ import type {
   AgentModelCatalogProbe,
   AgentModelCatalogLookup
 } from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
-import { acpModelCatalogStampWithConfig } from './acp-model-catalog-input-stamp'
+import { acpListingArgs, acpModelCatalogStampWithConfig } from './acp-model-catalog-input-stamp'
 import {
   runAgentModelCatalogListing,
   runAgentModelCatalogSession
@@ -60,6 +60,7 @@ export type AcpModelCatalogProbeDeps = AcpLaunchInvocationDeps & {
   connectSession?: AcpListingConnect<AcpModelCatalogSessionConnection>
   runListing?: typeof runAgentModelCatalogListing
   discardExitWaitMs?: number
+  resolveLaunchArgs?: () => Promise<string[]> | string[]
 }
 
 /** Uses the same binary, account and scrubbed environment as chats. */
@@ -95,9 +96,10 @@ export function createAcpModelCatalogProbe(
         resolveWorkingDirectory: () => cwd
       })
     assertStructuredAgentResolutionCurrent(operation)
+    const listingArgs = await acpListingArgs(spec, deps.resolveLaunchArgs, env, cwd)
     const { inputStamp, configEffortsInput } = await acpModelCatalogStampWithConfig(spec, {
       command,
-      prefixArgs,
+      prefixArgs: [...prefixArgs, ...listingArgs()],
       env,
       homePath: cwd,
       workspace
@@ -136,7 +138,7 @@ export function createAcpModelCatalogProbe(
           await prepareAcpListingAccount(spec, env, antigravityChatAuth, current, envToDelete)
           const launch = {
             command,
-            args: [...prefixArgs, ...spec.args({ fullAccess: false, pluginDirs: [] })],
+            args: [...prefixArgs, ...listingArgs()],
             cwd: await acpProcessCwd({ spec, cwd, env }),
             // A shared tool process started by this listing keeps its environment for later chats.
             ...(spec.sharedToolProcess
@@ -189,7 +191,7 @@ export function createAcpModelCatalogProbe(
               let listingProcess: ProviderAcquisitionConnection | undefined
               try {
                 assertStructuredAgentResolutionCurrent(operation)
-                const base = spec.args({ fullAccess: false, pluginDirs: [], model })
+                const base = listingArgs(model)
                 const auth = { env, antigravityChatAuth }
                 const listed =
                   folderArgs && folder ? await folderArgs(folder.path, base, env, auth) : base

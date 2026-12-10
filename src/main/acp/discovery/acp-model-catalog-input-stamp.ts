@@ -62,3 +62,17 @@ export async function acpModelCatalogStampWithConfig(
     }
   }
 }
+
+/** A listing starts the agent as a chat does: the spec's args, then the agent's Arguments setting. */
+export async function acpListingArgs(
+  spec: Pick<AcpLaunchSpec, 'args' | 'userLaunchArgs'>,
+  resolveLaunchArgs: (() => Promise<string[]> | string[]) | undefined,
+  env: Record<string, string>,
+  cwd: string
+): Promise<(model?: string) => string[]> {
+  const userArgs =
+    spec.userLaunchArgs && resolveLaunchArgs
+      ? spec.userLaunchArgs(await resolveLaunchArgs(), env, cwd)
+      : []
+  return (model) => [...spec.args({ fullAccess: false, pluginDirs: [], model }), ...userArgs]
+}

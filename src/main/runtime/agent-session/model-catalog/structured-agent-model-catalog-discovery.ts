@@ -99,6 +99,7 @@ export function acpModelCatalogDiscovery(
       resolveSavedEnvironment: () => environment.resolveBaseEnvironment(true),
       refreshEnvironmentAfterMiss: environment.refreshAfterMissingProgram,
       dataDirectory: deps.stateDirectory,
+      resolveLaunchArgs: () => deps.resolveLaunchArgs(spec.agent),
       ...(deps.resolveAgentLaunchEnv ? { resolveLaunchEnv: deps.resolveAgentLaunchEnv } : {}),
       ...(deps.resolveAgentCommandSettings
         ? { resolveCommandSettings: deps.resolveAgentCommandSettings }
