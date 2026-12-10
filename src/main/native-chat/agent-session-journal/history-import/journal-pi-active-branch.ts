@@ -6,7 +6,7 @@ import { timestampMs } from '../../../ai-vault/parsing/session-record-time'
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 
 import Database from '../../../sqlite/sync-database'
-import { decodeOmpTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-omp'
+import { decodePiTranscriptRecord } from '../../transcript-decoding/transcript-line-decoders-omp'
 
 function closePiImportDatabase(db: Database.Database | null): void {
   try {
@@ -167,9 +167,13 @@ export function createPiTranscriptCollector<T>(
           }
           processedRows += 1
           processedBytes += Buffer.byteLength(row.raw_line, 'utf8')
-          const message = decodePiSessionEntryLine(row.raw_line, row.fallback_id)
-          if (message) {
-            keep(toItem(message, identify(row.raw_line, row.line_index)))
+          const parts = decodePiSessionEntryLine(
+            row.raw_line,
+            row.fallback_id,
+            identify(row.raw_line, row.line_index)
+          )
+          for (const { message, identity } of parts) {
+            keep(toItem(message, identity))
           }
           if (
             processedBytes >= 1024 * 1024 ||
@@ -206,21 +210,32 @@ export function createPiTranscriptCollector<T>(
   }
 }
 
-/** Preserve branch/compaction summaries; skip system prompts and reuse the OMP decoder otherwise. */
+/** Keep the original key on the last visible part: a bounded history window trims from the front,
+ *  and RPC catch-up checks that key to decide whether the whole Pi entry was already imported. */
 export function decodePiSessionEntryLine(
   line: string,
-  fallbackId: string
-): NativeChatMessage | null {
+  fallbackId: string,
+  identity: AgentJournalItemIdentity
+): { message: NativeChatMessage; identity: AgentJournalItemIdentity }[] {
   const record = parseJsonObject(line)
   if (!record) {
-    return null
+    return []
   }
   if (record.type === 'compaction' || record.type === 'branch_summary') {
-    return piSummaryMessage(record, fallbackId)
+    const message = piSummaryMessage(record, fallbackId)
+    return message ? [{ message, identity }] : []
   }
-  return asRecord(record.message)?.role === 'system'
-    ? null
-    : decodeOmpTranscriptLine(line, fallbackId)
+  if (asRecord(record.message)?.role === 'system') {
+    return []
+  }
+  const parts = decodePiTranscriptRecord(record, fallbackId)
+  return parts.map((message, index) => {
+    if (index === parts.length - 1 || identity.provider !== 'legacy') {
+      return { message, identity }
+    }
+    const recordId = `${identity.recordId}:part:${index}`
+    return { message: { ...message, id: recordId }, identity: { ...identity, recordId } }
+  })
 }
 
 function piSummaryMessage(

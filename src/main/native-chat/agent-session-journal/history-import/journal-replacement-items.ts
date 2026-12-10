@@ -2,6 +2,7 @@ import type * as ids from '../../../../shared/agent-session/journal/agent-sessio
 import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
+import { endedJournalReasoning } from '../item-lifecycle/journal-reasoning-row'
 import {
   boundLegacyImportBlock,
   boundToolInput,
@@ -57,6 +58,9 @@ export function legacyItemBody(
   return {
     kind: 'message',
     role: message.role,
+    ...(message.role === 'reasoning' && message.state === 'completed'
+      ? endedJournalReasoning(message.completedAt)
+      : {}),
     blocks: limits
       ? message.blocks.map((block) => boundLegacyImportBlock(block, limits))
       : message.blocks
