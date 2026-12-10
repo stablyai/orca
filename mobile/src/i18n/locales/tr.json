@@ -1923,6 +1923,16 @@
       "label": "Mermaid diyagramı"
     },
     "native-chat": {
+      "reply": {
+        "action": "Yanıtla",
+        "replyingToLabel": "Yanıtlanan: {{name}}",
+        "replyingToYouLabel": "Kendi mesajınıza yanıt veriliyor",
+        "cancel": "Yanıtı iptal et",
+        "repliedTo": "Yanıt verilen: {{name}}",
+        "repliedToYou": "Kendi mesajınıza yanıt",
+        "showOriginal": "Asıl mesajı göster",
+        "originalUnavailable": "Mesaj kullanılamıyor"
+      },
       "slashCommandDescriptions": {
         "newChat": "Yeni bir sohbet başlat",
         "compactContext": "Sohbet bağlamını sıkıştır",

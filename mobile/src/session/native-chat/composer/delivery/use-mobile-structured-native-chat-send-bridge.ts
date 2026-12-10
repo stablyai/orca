@@ -88,7 +88,7 @@ export function useMobileStructuredNativeChatSendBridge(args: {
               ? [...queued.skills]
               : readMobileNativeChatPickedSkills(origin.draftKey)
             if (!queued) {
-              clearDraftForSend(origin, text)
+              clearDraftForSend(origin, intent?.originalReplyDraft ?? text)
             }
             // Saved, journal id included, in the same write as the clear, so a kill mid-send can be checked against the journal.
             const clientMessageId = structuredSessionOperationId()
@@ -106,17 +106,17 @@ export function useMobileStructuredNativeChatSendBridge(args: {
                 intent?.onCreated?.(id)
               }
             })
-            const handBack = () => {
+            const handBack = (draft: string) => {
               if (queued) {
                 return
               }
-              restoreRejectedDraft(origin, text)
+              restoreRejectedDraft(origin, draft)
               restoreMobileNativeChatPickedSkills(origin.draftDestination, skills)
             }
             if (outcome === 'unknown' && created.clientMessageId) {
               // Uncertain input stays an ordinary bubble until the journal records its id, else it returns to the composer.
               holdUnconfirmed(created.clientMessageId, () => {
-                handBack()
+                handBack(text)
                 intent?.onHandBack?.()
                 onSendError(UNCONFIRMED_SEND_RESTORED_MESSAGE)
                 settleMobileNativeChatInFlightSend(inFlightId)
@@ -135,7 +135,7 @@ export function useMobileStructuredNativeChatSendBridge(args: {
             }
             settleMobileNativeChatInFlightSend(inFlightId, outcome === 'rejected' ? 'kept' : 'sent')
             if (outcome === 'rejected') {
-              handBack()
+              handBack(intent?.originalReplyDraft ?? text)
             }
             return outcome
           }

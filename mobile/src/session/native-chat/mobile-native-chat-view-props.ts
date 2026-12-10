@@ -1,3 +1,5 @@
+import type { ComponentProps, RefObject } from 'react'
+import type { MobileNativeChatComposerReply } from './composer/mobile-native-chat-composer-props'
 import type { MobileSessionItemNavigation } from '../mobile-session-item-target'
 import type { NativeChatSkillDiscoverySnapshot } from '../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
 import type { NativeChatMessage } from '../../../../src/shared/native-chat/native-chat-types'
@@ -15,7 +17,6 @@ import type {
   NativeChatLiveTurnIndicator,
   NativeChatSettledTurns
 } from '../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
-import type { ComponentProps } from 'react'
 import type { MobileNativeChatSendProps } from './composer/MobileNativeChatComposer'
 import type { MobileNativeChatPromptCard } from './input/prompts/MobileNativeChatPromptCard'
 import type { MobileNativeChatInputLockStatus } from './composer/field/MobileNativeChatInputLockStatus'
@@ -62,6 +63,9 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     onLoadEarlier?: () => void
     // Fence send completion by route identity after tab/view switches.
     sendSurfaceId: string
+    reply?: MobileNativeChatComposerReply
+    replyComposerAvailable?: RefObject<boolean>
+    onReplySourceUnavailable?: () => void
     /** The structured session this chat shows, where its cards' answers go; null before it has one. */
     sessionId?: string | null
     getSendCompletionGeneration: () => number

@@ -2000,6 +2000,16 @@
       "viewedFile": "{{path}} consulté"
     },
     "native-chat": {
+      "reply": {
+        "action": "Répondre",
+        "replyingToLabel": "Réponse à {{name}}",
+        "replyingToYouLabel": "Réponse à votre message",
+        "cancel": "Annuler la réponse",
+        "repliedTo": "Réponse à {{name}}",
+        "repliedToYou": "Réponse à votre message",
+        "showOriginal": "Afficher le message d’origine",
+        "originalUnavailable": "Message indisponible"
+      },
       "slashCommandDescriptions": {
         "newChat": "Démarrer un nouveau chat",
         "compactContext": "Compacter le contexte de la conversation",

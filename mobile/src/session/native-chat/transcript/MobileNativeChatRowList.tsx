@@ -23,6 +23,10 @@ import {
   mobileNativeChatRowAnchor,
   type MobileNativeChatTailFollow
 } from './viewport/use-mobile-native-chat-tail-follow'
+import {
+  MobileNativeChatReplySourceContext,
+  type MobileNativeChatReplyQuote
+} from './message-actions/mobile-native-chat-reply-source'
 
 type PageProps = ComponentProps<typeof MobileNativeChatPageList>
 type ChatRow = PageProps['rows'][number]
@@ -58,12 +62,15 @@ type Props = Pick<
   pinchGesture: LegacyComposedGesture
   /** The answer card's state, for the rows that would repeat its question. */
   promptCardState: MobileNativeChatPromptCardState | null
+  replySource?: (messageId: string, quote: MobileNativeChatReplyQuote) => void
 }
 
 export function MobileNativeChatRowList(props: Props): ReactElement {
   return (
     <MobileNativeChatPromptCardStateContext value={props.promptCardState}>
-      <MobileNativeChatRows {...props} />
+      <MobileNativeChatReplySourceContext value={props.replySource ?? null}>
+        <MobileNativeChatRows {...props} />
+      </MobileNativeChatReplySourceContext>
     </MobileNativeChatPromptCardStateContext>
   )
 }

@@ -2025,6 +2025,16 @@
       "label": "Диаграмма Mermaid"
     },
     "native-chat": {
+      "reply": {
+        "action": "Ответить",
+        "replyingToLabel": "Ответ для {{name}}",
+        "replyingToYouLabel": "Ответ на ваше сообщение",
+        "cancel": "Отменить ответ",
+        "repliedTo": "Ответ для {{name}}",
+        "repliedToYou": "Ответ на ваше сообщение",
+        "showOriginal": "Показать исходное сообщение",
+        "originalUnavailable": "Сообщение недоступно"
+      },
       "slashCommandDescriptions": {
         "newChat": "Начать новый чат",
         "compactContext": "Сжать контекст переписки",

@@ -1947,6 +1947,16 @@
       "viewedFile": "{{path}} angesehen"
     },
     "native-chat": {
+      "reply": {
+        "action": "Antworten",
+        "replyingToLabel": "Antwort an {{name}}",
+        "replyingToYouLabel": "Antwort auf deine Nachricht",
+        "cancel": "Antwort abbrechen",
+        "repliedTo": "Antwort an {{name}}",
+        "repliedToYou": "Antwort auf deine Nachricht",
+        "showOriginal": "Ursprüngliche Nachricht anzeigen",
+        "originalUnavailable": "Nachricht nicht verfügbar"
+      },
       "slashCommandDescriptions": {
         "newChat": "Neuen Chat starten",
         "compactContext": "Gesprächskontext komprimieren",

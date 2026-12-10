@@ -1941,6 +1941,16 @@
       "viewedFile": "{{path}} 已檢視"
     },
     "native-chat": {
+      "reply": {
+        "action": "回覆",
+        "replyingToLabel": "正在回覆 {{name}}",
+        "replyingToYouLabel": "正在回覆你的訊息",
+        "cancel": "取消回覆",
+        "repliedTo": "已回覆 {{name}}",
+        "repliedToYou": "已回覆你的訊息",
+        "showOriginal": "顯示原始訊息",
+        "originalUnavailable": "訊息無法使用"
+      },
       "turnDiff": {
         "changed_one": "{{count}} 個已變更的檔案",
         "changed_other": "{{count}} 個已變更的檔案",

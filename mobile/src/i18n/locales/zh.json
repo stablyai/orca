@@ -1929,6 +1929,16 @@
       "viewedFile": "{{path}} 已查看"
     },
     "native-chat": {
+      "reply": {
+        "action": "回复",
+        "replyingToLabel": "正在回复 {{name}}",
+        "replyingToYouLabel": "正在回复你的消息",
+        "cancel": "取消回复",
+        "repliedTo": "回复了 {{name}}",
+        "repliedToYou": "回复了你的消息",
+        "showOriginal": "显示原消息",
+        "originalUnavailable": "消息不可用"
+      },
       "slashCommandDescriptions": {
         "newChat": "开始新聊天",
         "compactContext": "压缩对话上下文",

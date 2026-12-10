@@ -45,6 +45,8 @@ export type MobileNativeChatSendOutcome = 'accepted' | 'rejected' | 'unknown' | 
 export type MobileNativeChatSendIntent = {
   alternate?: true
   goal?: true
+  /** Composer text before its reply quote was added to the outgoing message. */
+  originalReplyDraft?: string
   /** Words as typed, never read as a command (an approval's reply). */
   message?: true
   /** Continues this usage-limit cut; the host refuses it once the chat has moved on. */

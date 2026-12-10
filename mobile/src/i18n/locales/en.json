@@ -1830,6 +1830,16 @@
       "viewedFile": "{{path}} viewed"
     },
     "native-chat": {
+      "reply": {
+        "action": "Reply",
+        "replyingToLabel": "Replying to {{name}}",
+        "replyingToYouLabel": "Replying to your message",
+        "cancel": "Cancel reply",
+        "repliedTo": "Replied to {{name}}",
+        "repliedToYou": "Replied to your message",
+        "showOriginal": "Show the original message",
+        "originalUnavailable": "Message unavailable"
+      },
       "turnDiff": {
         "partial": "Partial diff",
         "changed_one": "Changed {{count}} file",
