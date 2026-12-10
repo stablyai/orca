@@ -129,15 +129,12 @@ async function openPanel(
     return fail(requestId, PLUGIN_VIEW_NO_WORKSPACE_CODE, NO_WORKSPACE_MESSAGE)
   }
   const generation = ++openPanelGeneration
-  if (pendingOpenRollback === null) {
-    pendingOpenRollback = {
-      tab: before.rightSidebarTab,
-      open: before.rightSidebarOpen
-    }
-  }
+  pendingOpenRollback ??= { tab: before.rightSidebarTab, open: before.rightSidebarOpen }
   let shown = false
+  let writtenRouteRequestId: number | null = null
   try {
     before.setRightSidebarTab(tabKey)
+    writtenRouteRequestId = useAppStore.getState().rightSidebarRouteRequestId
     before.setRightSidebarOpen(true)
     shown = await waitForPluginPanelShown({
       store: useAppStore,
@@ -147,15 +144,19 @@ async function openPanel(
       signal
     })
   } finally {
-    if (!shown && generation === openPanelGeneration && pendingOpenRollback !== null) {
+    if (generation === openPanelGeneration) {
       const rollback = pendingOpenRollback
       pendingOpenRollback = null
-      useAppStore.setState({
-        rightSidebarTab: rollback.tab,
-        rightSidebarOpen: rollback.open
-      })
-    } else if (shown && generation === openPanelGeneration) {
-      pendingOpenRollback = null
+      const current = useAppStore.getState()
+      // Why: skip rollback if the user switched tabs during the wait so their choice is preserved.
+      if (
+        !shown &&
+        rollback !== null &&
+        current.rightSidebarTab === tabKey &&
+        current.rightSidebarRouteRequestId === writtenRouteRequestId
+      ) {
+        useAppStore.setState({ rightSidebarTab: rollback.tab, rightSidebarOpen: rollback.open })
+      }
     }
   }
   if (!shown) {

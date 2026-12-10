@@ -639,4 +639,36 @@ describe('handlePluginViewRequest open-panel', () => {
     expect(activeStoreSubscriptions).toBe(0)
     expect(vi.getTimerCount()).toBe(0)
   })
+
+  it('does not overwrite a user tab switch made during the openPanel wait on not_shown', async () => {
+    useAppStore.setState({
+      activeView: 'terminal',
+      activeWorktreeId: 'folder:group-1',
+      rightSidebarOpen: false,
+      rightSidebarTab: 'explorer',
+      rightSidebarEffectiveTab: 'bot-activity'
+    })
+
+    const pending = handlePluginViewRequest(openPanelRequest('req-user-switch'))
+    await vi.advanceTimersByTimeAsync(100)
+    expect(useAppStore.getState().rightSidebarTab).toBe(TAB_P1)
+
+    // User clicks another tab during the 1s wait.
+    useAppStore.getState().setRightSidebarTab('source-control')
+    useAppStore.getState().setRightSidebarEffectiveTab('source-control')
+
+    await vi.advanceTimersByTimeAsync(PLUGIN_PANEL_SHOW_WAIT_MS)
+    const reply = await pending
+
+    expect(reply).toEqual({
+      requestId: 'req-user-switch',
+      ok: false,
+      code: PLUGIN_VIEW_NOT_SHOWN_CODE,
+      message: 'This page does not show plugin panels.'
+    })
+    expect(useAppStore.getState().rightSidebarTab).toBe('source-control')
+    expect(useAppStore.getState().rightSidebarOpen).toBe(true)
+    expect(activeStoreSubscriptions).toBe(0)
+    expect(vi.getTimerCount()).toBe(0)
+  })
 })

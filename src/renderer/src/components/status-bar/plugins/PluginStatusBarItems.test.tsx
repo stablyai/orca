@@ -3,6 +3,11 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { releaseTerminalFocusForOutsidePointerDown } from '@/components/terminal-pane/input/focus/regular-terminal-focus-ownership'
+import {
+  isFocusKeepingPress,
+  KEEPS_FOCUS_ATTRIBUTE
+} from '@/lib/overlay-interaction/focus-keeping-press'
 import type { ActivePluginCommand } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import type { ActivePluginStatusBarItem } from '@/store/plugins/status-bar/plugin-status-bar-items'
 import { PluginStatusBarItems } from './PluginStatusBarItems'
@@ -157,5 +162,87 @@ describe('PluginStatusBarItems', () => {
     await user.keyboard(' ')
     expect(mocks.executePluginCommand).toHaveBeenCalledTimes(2)
     expect(mocks.executePluginCommand).toHaveBeenLastCalledWith(command, 'plugin-palette')
+  })
+
+  it('marks both pressable and unavailable buttons with data-keeps-focus while leaving commandless spans untouched', () => {
+    mocks.state.activeWorktreeId = null
+    mocks.items = [
+      makeItem({
+        key: 'sample.plugin/available',
+        text: 'Global',
+        tooltip: 'Run global action',
+        command: makeCommand({ id: 'globalAction', context: 'global' })
+      }),
+      makeItem({
+        key: 'sample.plugin/unavailable',
+        text: 'Workspace',
+        tooltip: 'Run workspace action',
+        command: makeCommand({ id: 'workspaceAction', context: 'workspace' })
+      }),
+      makeItem({
+        key: 'sample.plugin/status',
+        text: 'Synced',
+        tooltip: 'Sync status',
+        command: null
+      })
+    ]
+    renderStatusBarItems()
+
+    const availableButton = screen.getByRole('button', { name: 'Global, Run global action' })
+    expect(availableButton.hasAttribute(KEEPS_FOCUS_ATTRIBUTE)).toBe(true)
+    expect(isFocusKeepingPress(availableButton)).toBe(true)
+
+    const unavailableButton = screen.getByRole('button', {
+      name: 'Workspace, Run workspace action · Needs an open workspace'
+    })
+    expect(unavailableButton.hasAttribute(KEEPS_FOCUS_ATTRIBUTE)).toBe(true)
+    expect(isFocusKeepingPress(unavailableButton)).toBe(true)
+
+    const statusSpan = screen.getByLabelText('Sync status')
+    expect(statusSpan.tagName).toBe('SPAN')
+    expect(statusSpan.hasAttribute(KEEPS_FOCUS_ATTRIBUTE)).toBe(false)
+    expect(isFocusKeepingPress(statusSpan)).toBe(false)
+  })
+
+  it('does not release regular terminal focus on outside pointerdown targeting the button or its child', () => {
+    mocks.items = [makeItem()]
+    renderStatusBarItems()
+
+    const button = screen.getByRole('button', { name: 'Drafts, Open drafts' })
+    const nestedLabel = screen.getByText('Drafts')
+    expect(button.contains(nestedLabel)).toBe(true)
+
+    const terminalContainer = document.createElement('div')
+    const helperTextarea = document.createElement('textarea')
+    helperTextarea.className = 'xterm-helper-textarea'
+    terminalContainer.appendChild(helperTextarea)
+    document.body.appendChild(terminalContainer)
+
+    try {
+      helperTextarea.focus()
+      expect(document.activeElement).toBe(helperTextarea)
+
+      const syncFocused = vi.fn()
+      expect(
+        releaseTerminalFocusForOutsidePointerDown({
+          container: terminalContainer,
+          activeElement: document.activeElement,
+          pointerTarget: button,
+          syncFocused
+        })
+      ).toBe(false)
+      expect(
+        releaseTerminalFocusForOutsidePointerDown({
+          container: terminalContainer,
+          activeElement: document.activeElement,
+          pointerTarget: nestedLabel,
+          syncFocused
+        })
+      ).toBe(false)
+      expect(syncFocused).not.toHaveBeenCalled()
+      expect(document.activeElement).toBe(helperTextarea)
+    } finally {
+      terminalContainer.remove()
+    }
   })
 })

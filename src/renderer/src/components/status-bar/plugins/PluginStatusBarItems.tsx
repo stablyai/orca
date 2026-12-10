@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { PluginDeclarativeIconGlyph } from '@/components/plugins/declarative/plugin-declarative-icons'
 import { executePluginCommand } from '@/lib/plugins/commands/plugin-command-execution'
+import { keepFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
@@ -56,8 +57,8 @@ function PluginStatusBarItem({ item }: { item: ActivePluginStatusBarItem }): Rea
             data-pressable={unavailable ? 'false' : 'true'}
             aria-disabled={unavailable ? true : undefined}
             aria-label={item.text ? `${item.text}, ${tooltip}` : tooltip}
-            // Why: preventing mousedown focus transfer keeps the caret in the chat box or terminal so typing or pasting still lands there.
-            onMouseDown={(event) => event.preventDefault()}
+            // Why: keeps focus in chat boxes and regular terminals via data-keeps-focus + mousedown preventDefault.
+            {...keepFocusPressProps}
             onClick={() => {
               if (!unavailable) {
                 runItemCommand(item)
