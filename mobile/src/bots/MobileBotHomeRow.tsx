@@ -364,12 +364,8 @@ export function MobileBotRowView({
               >
                 {title}
               </Text>
-              {titleMark ? (
-                <>
-                  {titleMark}
-                  <View style={styles.fill} />
-                </>
-              ) : null}
+              {titleMark || null}
+              {titleMark ? <View style={styles.fill} /> : null}
               {titleTrailing}
             </View>
             <View style={styles.activity}>

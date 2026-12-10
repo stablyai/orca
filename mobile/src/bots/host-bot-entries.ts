@@ -121,9 +121,6 @@ function phonePurposeSnippet(
     : cut
 }
 
-const matches = (row: Worktree, query: string): boolean =>
-  row.displayName.toLowerCase().includes(query)
-
 /** A worker line on a server other than its bot's names it; one on a down server dims. */
 function placeWorkerLine(
   line: WorkspaceListItem,
@@ -225,7 +222,6 @@ export function drawHostBotEntries(
     })
     const status = foldBotStatus(preview.status, bot.paused)
     const upNext = offline ? 0 : (listing.unseen?.[bot.id] ?? 0)
-    const needsYou = listing.needsYou?.[bot.id] ?? 0
     // A down host's requests are its last read, so its line leaves them out.
     const access = offline
       ? []
@@ -288,7 +284,7 @@ export function drawHostBotEntries(
         waits: listing.waits?.[bot.id] ?? [],
         workers: workerCounts,
         // As the desktop's line counts them: its items and the people asking, beside its rows' asks.
-        itemsNeedingYou: needsYou + access.length
+        itemsNeedingYou: (listing.needsYou?.[bot.id] ?? 0) + access.length
       },
       ...(access[0] ? { askedForAccess: accessRequestPerson(access[0]) } : {}),
       statusLine: botStatusLine(dot, bot.paused, inputs.t),
@@ -314,7 +310,9 @@ export function drawHostBotEntries(
       }
     }
     const placed = chatItems ?? lines.map(place)
-    const shownLines = query ? placed.filter((line) => matches(line.row, query)) : placed
+    const shownLines = query
+      ? placed.filter((line) => line.row.displayName.toLowerCase().includes(query))
+      : placed
     if (!nameMatches && !purposeMatch && shownLines.length === 0) {
       continue
     }
