@@ -3,7 +3,10 @@ import {
   wslDistroStoppedMessage,
   wslDistroUnverifiableMessage
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
-import { runAsWslUserAct as runScopedWslUserAct } from '../discovery/wsl-user-act-scope'
+import {
+  isWslUserActFor,
+  runAsWslUserAct as runScopedWslUserAct
+} from '../discovery/wsl-user-act-scope'
 import {
   noteWslDistroWoken,
   noteWslDistrosRunning,
@@ -124,6 +127,7 @@ export function noteWslDistroWokenForPath(
  * For background work that passed the gate for `path` and then touches its share several times:
  * the returned check throws once any of its distros may have stopped since. A read begun before a
  * `wsl --terminate` must not keep touching the share: a 9P touch after the stop boots it again.
+ * A user act may start the distro, so a check made inside one for that distro never throws.
  */
 export function wslStopTripwireForPath(path: string, wslDistro?: string | null): () => void {
   const distros = wslDistrosForPath(path, wslDistro)
@@ -132,9 +136,12 @@ export function wslStopTripwireForPath(path: string, wslDistro?: string | null):
   }
   const since = performance.now()
   return () => {
-    const stopped = distros.find((distro) => wasWslDistroMayHaveStoppedSince(distro, since))
+    const stopped = distros.find(
+      (distro) => !isWslUserActFor(distro) && wasWslDistroMayHaveStoppedSince(distro, since)
+    )
     if (stopped) {
-      throw new WslDistroStoppedError(stopped)
+      // Background work refused: a retry would be background work too, so it starts nothing.
+      throw new WslDistroStoppedError(stopped, { retryStartsIt: false })
     }
   }
 }

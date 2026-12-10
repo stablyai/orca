@@ -68,3 +68,17 @@ it('still lists a running distro from one read when no stop is pending', async (
   await vi.advanceTimersByTimeAsync(0)
   expect(await read).toEqual({ homes: [`\\\\wsl.localhost\\${distro}\\home\\me`], confirmed: true })
 })
+
+it("does not hold a running distro's paths for another distro's stop", async () => {
+  // A link into `distro` died; the watched path is in another distro, which keeps running.
+  const other = `Steady${distroId}`
+  noteWslDistroMayHaveStopped(distro)
+  wsl.listed = [distro, other]
+  const path = `\\\\wsl.localhost\\${other}\\home\\me\\.codex\\sessions\\a.jsonl`
+  const kept: string[][] = []
+  const filtered = filterPathsToRunningWslDistrosAsync([path]).then((paths) => kept.push(paths))
+  await vi.advanceTimersByTimeAsync(100)
+  expect(kept).toEqual([[path]])
+  await vi.advanceTimersByTimeAsync(20_000)
+  await filtered
+})

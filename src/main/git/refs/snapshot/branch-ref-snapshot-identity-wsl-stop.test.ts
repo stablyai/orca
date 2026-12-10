@@ -23,10 +23,14 @@ vi.mock('node:fs/promises', async (importOriginal) => ({
     return { isDirectory: () => true, dev: 1n, ino: 1n, birthtimeNs: 1n }
   }
 }))
+// Stats `.git`, then reads `commondir`: each is its own touch of the share.
 vi.mock('../../../../shared/git/metadata/git-common-directory', () => ({
-  resolveGitCommonDirectory: async (root: string) => {
-    fake.touches.push(`commonDir ${root}`)
+  resolveGitCommonDirectory: async (root: string, options?: { beforeTouch?: () => void }) => {
+    options?.beforeTouch?.()
+    fake.touches.push(`stat ${root}\\.git`)
     fake.onCommonDirRead()
+    options?.beforeTouch?.()
+    fake.touches.push(`commondir ${root}`)
     return `${root}\\.git`
   }
 }))
@@ -76,12 +80,13 @@ it('stops touching the share once the distro may have stopped mid-read', async (
   await expect(resolveBranchSnapshotIdentity(REPO, {})).rejects.toMatchObject({
     code: 'WSL_DISTRO_STOPPED'
   })
-  expect(fake.touches).toEqual([`realpath ${REPO}`, `commonDir ${REPO}`])
+  // The stop lands between two touches inside the common-dir read: the second never runs.
+  expect(fake.touches).toEqual([`realpath ${REPO}`, `stat ${REPO}\\.git`])
 })
 
 it('reads the whole identity while the distro keeps running', async () => {
   const REPO = repoIn('Running')
   const identity = await resolveBranchSnapshotIdentity(REPO, {})
   expect(identity?.gitDir).toBe(`${REPO}\\.git`)
-  expect(fake.touches).toHaveLength(8)
+  expect(fake.touches).toHaveLength(9)
 })

@@ -16,6 +16,7 @@ import {
 import { readCapturedGitBuffer } from './process-capture/captured-git-output'
 import { runUnlessGitCwdKnownMissing } from './host-routing/missing-git-spawn-cwd'
 import { routeLocalGitOptions, runAdmittedWslGit } from './host-routing/local-git-runtime-route'
+import { throwIfWslStopTripped } from '../../wsl/filesystem/wsl-stop-tripwire-scope'
 import { gitRunsIn } from './host-routing/git-runs-in'
 
 async function gitExecFileAsyncBufferInSpan(
@@ -62,6 +63,7 @@ async function gitExecFileAsyncBufferInSpan(
       termination = new Promise<void>((resolve) => {
         reportTerminated = resolve
       })
+      throwIfWslStopTripped()
       const { stdout } = await execFileCapture(resolved.binary, resolved.args, {
         cwd: resolved.cwd,
         ownedPosixGroup: process.platform !== 'win32' && !resolved.wsl,

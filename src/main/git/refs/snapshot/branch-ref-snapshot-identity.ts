@@ -42,14 +42,16 @@ export async function resolveBranchSnapshotIdentity(
     : wslDistroForCommand(cwd, routed.wslDistro)
   const runtime = distro ? `wsl:${distro.toLowerCase()}` : 'host'
   let hostRoot = await touch(() => realpath(resolveWorktreeHostPath(cwd, routed) ?? cwd))
-  let commonDir = await touch(() => resolveGitCommonDirectory(hostRoot, routed))
+  // Up to three touches each: the tripwire runs before every one.
+  const adminRead = { ...routed, beforeTouch: unlessStopped }
+  let commonDir = await touch(() => resolveGitCommonDirectory(hostRoot, adminRead))
   while (!commonDir) {
     const parent = dirname(hostRoot)
     if (parent === hostRoot) {
       return null
     }
     hostRoot = parent
-    commonDir = await touch(() => resolveGitCommonDirectory(parent, routed))
+    commonDir = await touch(() => resolveGitCommonDirectory(parent, adminRead))
   }
   const foundCommonDir = commonDir
   const foundRoot = hostRoot

@@ -2,7 +2,13 @@
 // share. A distro whose link died since (`wsl -t` mid-read) must not be read again: it would boot.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-const fake = vi.hoisted(() => ({ headReads: 0, gitReads: 0, stopAfterIdentity: (): void => {} }))
+const fake = vi.hoisted(() => ({
+  headReads: 0,
+  gitReads: 0,
+  gitExecs: 0,
+  stopAfterIdentity: (): void => {},
+  beforeGitExec: (): void => {}
+}))
 
 vi.mock('node:fs/promises', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -33,12 +39,19 @@ vi.mock('./branch-ref-snapshot-store', () => ({
     }
   }
 }))
-vi.mock('../../worktrees/catalog/worktree-list-reader', () => ({
-  readTranslatedWorktreeGraph: async () => {
-    fake.gitReads += 1
-    return []
+// The worktree read runs Git: like the real runner, it checks the read's tripwire right before.
+vi.mock('../../worktrees/catalog/worktree-list-reader', async () => {
+  const { throwIfWslStopTripped } = await import('../../../wsl/filesystem/wsl-stop-tripwire-scope')
+  return {
+    readTranslatedWorktreeGraph: async () => {
+      fake.gitReads += 1
+      fake.beforeGitExec()
+      throwIfWslStopTripped()
+      fake.gitExecs += 1
+      return []
+    }
   }
-}))
+})
 vi.mock('../../repository-git-cause', () => ({
   withRepositoryGitCause: (_path: string, _git: unknown, _cause: unknown, run: () => unknown) =>
     run()
@@ -54,7 +67,9 @@ beforeEach(() => {
   Object.defineProperty(process, 'platform', { value: 'win32' })
   fake.headReads = 0
   fake.gitReads = 0
+  fake.gitExecs = 0
   fake.stopAfterIdentity = () => {}
+  fake.beforeGitExec = () => {}
 })
 
 afterEach(() => {
@@ -77,4 +92,14 @@ it('reads HEAD and the branches while the distro keeps running', async () => {
   const metadata = await snapshotLocalBranchMetadata(`\\\\wsl.localhost\\${distro}\\home\\me\\repo`)
   expect(metadata.refs).toEqual([])
   expect(fake.headReads).toBe(1)
+})
+
+it('starts no Git exec of the read once the distro may have stopped while it ran', async () => {
+  const distro = `Branches${++distroId}`
+  fake.beforeGitExec = () => noteWslDistroMayHaveStopped(distro)
+
+  await expect(
+    snapshotLocalBranchMetadata(`\\\\wsl.localhost\\${distro}\\home\\me\\repo`)
+  ).rejects.toMatchObject({ code: 'WSL_DISTRO_STOPPED' })
+  expect(fake.gitExecs).toBe(0)
 })
