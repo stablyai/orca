@@ -4,9 +4,10 @@ import { getPlatformManifestStatus, type PlatformManifestStatus } from './update
 import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
 import { isHeldForDaemonProtocol } from './updater-daemon-protocol-hold'
 
+import type { UpdaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import {
   applyReleaseDelay,
-  fetchOlderReleaseTags,
+  fetchOlderReleaseTagsWithStatus,
   isReleaseOldEnough,
   mergeDatedReleaseTags,
   type DatedReleaseTag,
@@ -65,7 +66,12 @@ type FetchNewerReleaseTagsBaseResult =
       hadChannelCandidates?: boolean
     }
   | { tags: string[]; state: 'not-ready'; lastGoodTag?: string }
-  | { tags: string[]; state: 'unavailable'; unavailableReason: 'feed' | 'manifest' }
+  | {
+      tags: string[]
+      state: 'unavailable'
+      unavailableReason: 'feed' | 'manifest'
+      codedFailure?: UpdaterCodedMessage
+    }
 
 export type FetchNewerReleaseTagsResult = FetchNewerReleaseTagsBaseResult & {
   releaseDelay?: ReleaseDelayResult
@@ -122,16 +128,24 @@ export async function fetchNewerReleaseTagsWithReadiness(
     if (channelCandidates.length || !minimum) {
       return resolveNewerReleaseTags(channelCandidates, currentVersion, maxTags, resolveOptions)
     }
-    const older = await fetchOlderReleaseTags(
+    const older = await fetchOlderReleaseTagsWithStatus(
       (list) => candidates(list).length > 0,
       options.now ?? Date.now(),
       options
     )
-    if (signal?.aborted || (older === null && options.failOnHistoryError)) {
-      return { tags: [], state: 'unavailable', unavailableReason: 'feed' }
+    if (
+      signal?.aborted ||
+      ((older.tags === null || older.truncated) && options.failOnHistoryError)
+    ) {
+      return {
+        tags: [],
+        state: 'unavailable',
+        unavailableReason: 'feed',
+        ...(older.codedFailure ? { codedFailure: older.codedFailure } : {})
+      }
     }
     return resolveNewerReleaseTags(
-      candidates(mergeDatedReleaseTags(tags, older ?? [])),
+      candidates(mergeDatedReleaseTags(tags, older.tags ?? [])),
       currentVersion,
       maxTags,
       resolveOptions
@@ -152,16 +166,17 @@ export async function fetchNewerReleaseTagsWithReadiness(
   // Atom keeps only ~10 entries, so an aged-out release may predate it.
   // Judge REST pages through the merge so Atom's later `updated` time wins, as it does below.
   const needsOlderTags = !settlesDelay(tags)
-  const olderTags = needsOlderTags
-    ? await fetchOlderReleaseTags(
+  const olderResult = needsOlderTags
+    ? await fetchOlderReleaseTagsWithStatus(
         (older) => settlesDelay(mergeDatedReleaseTags(tags, older)),
         now,
         options
       )
     : null
-  if (signal?.aborted || (needsOlderTags && olderTags === null && options.failOnHistoryError)) {
+  if (signal?.aborted) {
     return { tags: [], state: 'unavailable', unavailableReason: 'feed' }
   }
+  const olderTags = olderResult?.tags ?? null
   const allTags = olderTags ? mergeDatedReleaseTags(tags, olderTags) : tags
   const allCandidates = candidates(allTags)
   const { eligible, releaseDelay } = applyReleaseDelay(
@@ -178,6 +193,21 @@ export async function fetchNewerReleaseTagsWithReadiness(
     bypassDelayForMinimum ? 1 : maxTags,
     resolveOptions
   )
+  const historyIncomplete =
+    needsOlderTags && (olderResult === null || olderResult.tags === null || olderResult.truncated)
+  const hasUsableTarget =
+    result.tags.length > 0 ||
+    (result.state === 'not-ready' &&
+      result.lastGoodTag !== undefined &&
+      compareVersions(normalizeTagToVersion(result.lastGoodTag), currentVersion) > 0)
+  if (historyIncomplete && options.failOnHistoryError && !hasUsableTarget) {
+    return {
+      tags: [],
+      state: 'unavailable',
+      unavailableReason: 'feed',
+      ...(olderResult?.codedFailure ? { codedFailure: olderResult.codedFailure } : {})
+    }
+  }
   return { ...result, releaseDelay }
 }
 

@@ -242,12 +242,13 @@ export async function listMainRepoReleaseBuildsUntil(
   hasEnough: (builds: ReleaseBuild[]) => boolean,
   platform: NodeJS.Platform = process.platform,
   arch: string | undefined = platform === process.platform ? process.arch : undefined,
-  options?: { signal?: AbortSignal; requiredAsset?: string }
+  options?: { signal?: AbortSignal; requiredAsset?: string; onTruncated?: () => void }
 ): Promise<ReleaseBuild[]> {
   const builds: ReleaseBuild[] = []
   const budget = options?.signal
     ? AbortSignal.any([AbortSignal.timeout(DELAY_LOOKUP_BUDGET_MS), options.signal])
     : AbortSignal.timeout(DELAY_LOOKUP_BUDGET_MS)
+  let complete = false
   for (let page = 1; page * DELAY_LOOKUP_PAGE_SIZE <= MAX_LISTED_BUILDS; page++) {
     if (budget.aborted) {
       break
@@ -262,8 +263,12 @@ export async function listMainRepoReleaseBuildsUntil(
     )
     builds.push(...result.builds)
     if (result.isLastPage || hasEnough(builds)) {
+      complete = true
       break
     }
+  }
+  if (!complete) {
+    options?.onTruncated?.()
   }
   return builds
 }
