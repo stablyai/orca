@@ -111,9 +111,11 @@ export function refreshSavedAntigravityLogin(
   const matched = vault.accounts.filter(matches)
   const subject = current.identity?.subject ?? null
   const account =
-    matched.length === 1 || (matched.length > 1 && matched[0].subject === null && subject !== null)
+    matched.length === 1
       ? matched[0]
-      : undefined
+      : subject !== null
+        ? matched.find((entry) => entry.subject === null)
+        : undefined
   // An unchanged login still names a saved account Google hadn't named when it was saved.
   const named = account?.subject === null && subject !== null
   if (!account || (account.credentials === current.contents && !named)) {
@@ -182,7 +184,13 @@ export function antigravityLoginView(
   accountSwitchingEnabled: boolean
 ): AntigravityLoginView {
   const matched = vault.accounts.filter((entry) => matches(entry, current, vault.accounts))
-  const active = matched.length === 1 ? matched[0] : undefined
+  const active =
+    matched.length === 1 ||
+    (matched.length > 1 &&
+      Boolean(current.identity?.subject) &&
+      matched.some((entry) => entry.subject === current.identity?.subject))
+      ? matched[0]
+      : undefined
   return {
     email: resolveAntigravityLoginEmail(current, active),
     subject: current.identity?.subject ?? active?.subject ?? null,

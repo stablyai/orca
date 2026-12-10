@@ -751,6 +751,17 @@ describe('protected Antigravity account snapshots', () => {
     ])
     await h.service.prepareForLaunch()
     expect(h.getNative()).toBe(credential('a', 1))
+
+    // Also merges when the unnamed row was appended after the already-named owner.
+    const hAfter = harness(credential('a', 1))
+    const ownerId = (await hAfter.service.addCurrentAccount()).activeAccountId!
+    hAfter.setNative(refreshedWithoutIdToken(2, 'refresh-2', null))
+    await hAfter.service.addCurrentAccount({ keepUnidentified: true })
+    hAfter.setNative(credential('a', 2))
+    expect(await hAfter.service.listAccounts()).toMatchObject({ activeAccountId: ownerId })
+    expect(hAfter.getVault().accounts).toMatchObject([
+      { id: ownerId, subject: 'a', credentials: credential('a', 2) }
+    ])
   })
 
   it('lists a keychain login saved without a name as its saved account after a restart', async () => {
