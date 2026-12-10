@@ -3,15 +3,17 @@ import type { TerminalDocumentScope } from '../document-scope'
 import type { TerminalDocumentCell } from '../document-terminal-shape'
 import { getCellHeight, getCellWidth } from '../viewport/cell-metrics'
 import {
-  paintBox,
   paintDocumentCursor,
   readDocumentCursorCell,
-  resolveAnsiColor,
   resolveDocumentBarCursorWidth,
   resolveDocumentCursorStyle,
-  resolveOpaqueBg,
-  resolveStyledFg,
   subscribeDocumentOverlayFocusChanges
+} from './predictive-echo-overlay-cursor'
+import {
+  paintBox,
+  resolveAnsiColor,
+  resolveOpaqueBg,
+  resolveStyledFg
 } from './predictive-echo-overlay-style'
 
 export type DocumentPredictiveEchoOverlay = {
@@ -177,9 +179,17 @@ export function createDocumentPredictiveEchoOverlay(
       }
       const cursorCell = needsCursorCell
         ? readDocumentCursorCell(term, state, predRow, predCol, reusableCell, isBlock)
-        : { drawCol: predCol, width: 1, char: '', bold: false, italic: false }
+        : {
+            drawCol: predCol,
+            width: 1,
+            char: '',
+            bold: false,
+            italic: false,
+            decoration: '',
+            dottedUnderline: false
+          }
       const blockGlyphKey = isBlock
-        ? `${cursorCell.char}:${cursorCell.bold ? 1 : 0}:${cursorCell.italic ? 1 : 0}`
+        ? `${cursorCell.char}:${cursorCell.bold ? 1 : 0}:${cursorCell.italic ? 1 : 0}:${cursorCell.decoration}:${cursorCell.dottedUnderline ? 1 : 0}`
         : ''
       const cursorKey = `${cursorStyle}:${barWidth}:${cursorColor}:${cursorAccent}:${cursorCell.drawCol}:${cursorCell.width}:${blockGlyphKey}`
       const maskKey = showMask
@@ -250,11 +260,7 @@ export function createDocumentPredictiveEchoOverlay(
           cellW,
           cellH,
           row: predRow,
-          drawCol: cursorCell.drawCol,
-          widthCells: cursorCell.width,
-          char: cursorCell.char,
-          bold: cursorCell.bold,
-          italic: cursorCell.italic,
+          cell: cursorCell,
           fontWeightBold: opts.fontWeightBold || 'bold',
           cursorColor,
           cursorAccent

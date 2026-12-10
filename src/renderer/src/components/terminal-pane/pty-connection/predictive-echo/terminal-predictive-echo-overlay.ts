@@ -217,9 +217,17 @@ export function createTerminalPredictiveEchoOverlay(
             (reusableCell ??= buf.getNullCell()),
             isBlock
           )
-        : { drawCol: clampedCol, width: 1, char: '', bold: false, italic: false }
+        : {
+            drawCol: clampedCol,
+            width: 1,
+            char: '',
+            bold: false,
+            italic: false,
+            decoration: '',
+            dottedUnderline: false
+          }
       const blockGlyphKey = isBlock
-        ? `${cursorCell.char}|${cursorCell.bold ? 1 : 0}|${cursorCell.italic ? 1 : 0}`
+        ? `${cursorCell.char}|${cursorCell.bold ? 1 : 0}|${cursorCell.italic ? 1 : 0}|${cursorCell.decoration}|${cursorCell.dottedUnderline ? 1 : 0}`
         : ''
       const renderKey = `${state.revision}|${buf.cursorY}|${buf.cursorX}|${buf.baseY}|${colors.fg}|${colors.bg}|${colors.cursorColor}|${colors.cursorAccent}|${cursorStyle}|${barWidth}|${cursorCell.drawCol}|${cursorCell.width}|${blockGlyphKey}`
       if (visible && metrics !== null && renderKey === lastRenderKey) {
@@ -265,11 +273,7 @@ export function createTerminalPredictiveEchoOverlay(
           cellWidth: m.cellWidth,
           cellHeight: m.cellHeight,
           row: clampedRow,
-          drawCol: cursorCell.drawCol,
-          widthCells: cursorCell.width,
-          char: cursorCell.char,
-          bold: cursorCell.bold,
-          italic: cursorCell.italic,
+          cell: cursorCell,
           fontWeightBold: String(terminal.options.fontWeightBold ?? 'bold'),
           cursorColor: colors.cursorColor,
           cursorAccent: colors.cursorAccent
