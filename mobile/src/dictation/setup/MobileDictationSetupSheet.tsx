@@ -72,7 +72,9 @@ function formatSize(bytes: number | null | undefined, t: Translate, locale: stri
 
 function modelMetadata(model: MobileSpeechModel, t: Translate, locale: string): string {
   const details =
-    model.provider === 'openai' ? 'OpenAI API' : formatSize(model.sizeBytes, t, locale)
+    model.provider === 'openai'
+      ? t('dictation.setup.cloudTranscription', 'Cloud transcription')
+      : formatSize(model.sizeBytes, t, locale)
   if (isModelInFlight(model) && model.progress != null) {
     return t('components.dictationSetupSheet.modelProgress', '{{details}} · {{progress}}%', {
       details,

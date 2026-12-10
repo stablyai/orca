@@ -1,14 +1,14 @@
 import { UnsealedCredentialNotice } from '../../provider-accounts/UnsealedCredentialNotice'
-import type { SecretAtRestProtection } from '../../../../../shared/secure-storage/secret-at-rest-protection'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { getDefaultVoiceSettings } from '../../../../../shared/orca-profiles/constants'
 import type { SpeechModelManifest, VoiceSettings } from '../../../../../shared/speech/speech-types'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
-import { OpenAiTranscriptionKeyDialog } from './OpenAiTranscriptionKeyDialog'
+import { TranscriptionKeyDialog } from './TranscriptionKeyDialog'
+import { useTranscriptionKeys } from './use-transcription-keys'
 import { OpenAiCompatibleProviderDialog } from './OpenAiCompatibleProviderDialog'
-import { OpenAiTranscriptionSettingsRow } from './OpenAiTranscriptionSettingsRow'
+import { TranscriptionSettingsRow } from './TranscriptionSettingsRow'
 import {
   handleVoiceDictationToggle,
   voiceDictationPermissionToasts
@@ -56,12 +56,6 @@ export function VoicePane({
   const [loadedCatalog, setCatalog] = useState<SpeechModelManifest[] | null>(null)
   const catalog = loadedCatalog ?? []
   const [permissionPending, setPermissionPending] = useState(false)
-  const [openAiDialogOpen, setOpenAiDialogOpen] = useState(false)
-  const [openAiApiKeyDraft, setOpenAiApiKeyDraft] = useState('')
-  const [openAiKeyPending, setOpenAiKeyPending] = useState(false)
-  const [openAiKeyProtection, setOpenAiKeyProtection] = useState<SecretAtRestProtection | null>(
-    null
-  )
   const [pendingCloudModelId, setPendingCloudModelId] = useState<string | null>(null)
   const [compatibleDialogOpen, setCompatibleDialogOpen] = useState(false)
   const mountedRef = useRef(true)
@@ -98,23 +92,10 @@ export function VoicePane({
         }
       })
       .catch(() => {})
-    void window.api.speech
-      .getOpenAiApiKeyStatus()
-      .then((status) => {
-        if (cancelled) {
-          return
-        }
-        setOpenAiKeyProtection(status.protection)
-        if (status.configured !== voiceSettings.openAiApiKeyConfigured) {
-          updateVoiceSettings({ openAiApiKeyConfigured: status.configured })
-          refreshModelStates()
-        }
-      })
-      .catch(() => {})
     return () => {
       cancelled = true
     }
-  }, [refreshModelStates, updateVoiceSettings, voiceSettings.openAiApiKeyConfigured])
+  }, [refreshModelStates])
 
   useEffect(() => {
     const cleanup = window.api.speech.onDownloadProgress(() => {
@@ -138,27 +119,32 @@ export function VoicePane({
 
   const selectedModel = catalog.find((m) => m.id === voiceSettings.sttModel)
 
-  const compatibleModel = catalog.find((m) => m.provider === 'openai-compatible')
-  const compatibleConfigured =
-    compatibleModel !== undefined &&
-    modelStates.some((s) => s.id === compatibleModel.id && s.status === 'ready')
+  const providerReady = (provider: SpeechModelManifest['provider']): boolean =>
+    catalog.some(
+      (model) =>
+        model.provider === provider &&
+        modelStates.some((state) => state.id === model.id && state.status === 'ready')
+    )
 
-  const openOpenAiDialog = (modelId: string | null = null): void => {
-    setPendingCloudModelId(modelId)
-    setOpenAiApiKeyDraft('')
-    setOpenAiDialogOpen(true)
-  }
-
+  const keys = useTranscriptionKeys({
+    openAiConfigured: voiceSettings.openAiApiKeyConfigured,
+    elevenLabsConfigured: providerReady('elevenlabs'),
+    readSelectedProvider: () =>
+      catalog.find((model) => model.id === voiceSettingsRef.current.sttModel)?.provider,
+    updateVoiceSettings,
+    refreshModelStates
+  })
   const openCompatibleDialog = (modelId: string | null): void => {
     setPendingCloudModelId(modelId)
     setCompatibleDialogOpen(true)
   }
 
   const openCloudSetup = (modelId: string): void => {
-    if (catalog.find((m) => m.id === modelId)?.provider === 'openai-compatible') {
+    const provider = catalog.find((m) => m.id === modelId)?.provider
+    if (provider === 'openai-compatible') {
       openCompatibleDialog(modelId)
-    } else {
-      openOpenAiDialog(modelId)
+    } else if (provider === 'openai' || provider === 'elevenlabs') {
+      keys.open(provider, modelId)
     }
   }
 
@@ -185,57 +171,6 @@ export function VoicePane({
             'Could not update the provider'
           )
       )
-    }
-  }
-
-  const saveOpenAiApiKey = async (): Promise<void> => {
-    setOpenAiKeyPending(true)
-    try {
-      await window.api.speech.saveOpenAiApiKey(openAiApiKeyDraft)
-      updateVoiceSettings({
-        openAiApiKeyConfigured: true,
-        sttModel: pendingCloudModelId ?? voiceSettings.sttModel
-      })
-      await refreshModelStates()
-      setOpenAiDialogOpen(false)
-      setOpenAiApiKeyDraft('')
-      setPendingCloudModelId(null)
-      toast.success(t('auto.components.settings.VoicePane.506df81ba6', 'OpenAI API key saved'))
-    } catch (err) {
-      toast.error(
-        readIpcErrorMessage(err) ??
-          t('auto.components.settings.VoicePane.8572bbb537', 'Failed to save OpenAI API key')
-      )
-    } finally {
-      if (mountedRef.current) {
-        setOpenAiKeyPending(false)
-      }
-    }
-  }
-
-  const clearOpenAiApiKey = async (): Promise<void> => {
-    setOpenAiKeyPending(true)
-    try {
-      await window.api.speech.clearOpenAiApiKey()
-      updateVoiceSettings({
-        openAiApiKeyConfigured: false,
-        sttModel: selectedModel?.provider === 'openai' ? '' : voiceSettings.sttModel
-      })
-      await refreshModelStates()
-      setOpenAiDialogOpen(false)
-      setOpenAiApiKeyDraft('')
-      setPendingCloudModelId(null)
-      toast.success(t('auto.components.settings.VoicePane.37aba8bb63', 'OpenAI API key cleared'))
-    } catch (err) {
-      toast.error(
-        err instanceof Error
-          ? err.message
-          : t('auto.components.settings.VoicePane.62d2a84d31', 'Failed to clear OpenAI API key')
-      )
-    } finally {
-      if (mountedRef.current) {
-        setOpenAiKeyPending(false)
-      }
     }
   }
 
@@ -300,27 +235,37 @@ export function VoicePane({
           onRefreshModelStates={refreshModelStates}
           cloudSettings={
             <>
-              {voiceSettings.openAiApiKeyConfigured ? (
-                <>
-                  <div data-settings-row="" className="py-3 empty:hidden">
-                    <UnsealedCredentialNotice
-                      protection={openAiKeyProtection}
-                      credentialName={t(
-                        'auto.components.settings.VoicePane.openAiKeyName',
-                        'Your OpenAI transcription key'
-                      )}
+              {(['openai', 'elevenlabs'] as const).map((provider) =>
+                keys.configured[provider] ? (
+                  <Fragment key={provider}>
+                    <div data-settings-row="" className="py-3 empty:hidden">
+                      <UnsealedCredentialNotice
+                        protection={keys.protection[provider]}
+                        credentialName={
+                          provider === 'elevenlabs'
+                            ? t(
+                                'components.settings.voice.elevenLabs.keyName',
+                                'Your ElevenLabs transcription key'
+                              )
+                            : t(
+                                'auto.components.settings.VoicePane.openAiKeyName',
+                                'Your OpenAI transcription key'
+                              )
+                        }
+                      />
+                    </div>
+                    <TranscriptionSettingsRow
+                      variant={provider}
+                      configured
+                      disabled={keys.pending}
+                      onConfigure={() => keys.open(provider)}
+                      onClear={() => void keys.clear(provider)}
                     />
-                  </div>
-                  <OpenAiTranscriptionSettingsRow
-                    configured
-                    disabled={openAiKeyPending}
-                    onConfigure={() => openOpenAiDialog(null)}
-                    onClear={() => void clearOpenAiApiKey()}
-                  />
-                </>
-              ) : null}
-              {compatibleConfigured ? (
-                <OpenAiTranscriptionSettingsRow
+                  </Fragment>
+                ) : null
+              )}
+              {providerReady('openai-compatible') ? (
+                <TranscriptionSettingsRow
                   variant="compatible"
                   configured
                   disabled={false}
@@ -369,16 +314,7 @@ export function VoicePane({
         onSaved={handleCompatibleSaved}
       />
 
-      <OpenAiTranscriptionKeyDialog
-        open={openAiDialogOpen}
-        configured={voiceSettings.openAiApiKeyConfigured}
-        apiKeyDraft={openAiApiKeyDraft}
-        pending={openAiKeyPending}
-        onOpenChange={setOpenAiDialogOpen}
-        onApiKeyDraftChange={setOpenAiApiKeyDraft}
-        onSave={() => void saveOpenAiApiKey()}
-        onClear={() => void clearOpenAiApiKey()}
-      />
+      {keys.dialog ? <TranscriptionKeyDialog {...keys.dialog} /> : null}
     </div>
   )
 }

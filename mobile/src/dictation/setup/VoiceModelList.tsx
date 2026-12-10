@@ -37,7 +37,7 @@ function formatSize(bytes: number | null | undefined, t: Translate, intlLocale: 
 
 function modelMeta(model: MobileSpeechModel, t: Translate, intlLocale: string): string {
   if (model.provider === 'openai') {
-    return 'OpenAI API'
+    return t('dictation.setup.cloudTranscription', 'Cloud transcription')
   }
   const inFlight = isModelInFlight(model)
   if (inFlight && model.progress != null) {

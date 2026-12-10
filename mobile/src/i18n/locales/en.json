@@ -802,6 +802,7 @@
       "deleteFailed": "Failed to delete model",
       "updateFailed": "Failed to update dictation settings",
       "cloudModelNeedsKey": "Needs an OpenAI key",
+      "cloudTranscription": "Cloud transcription",
       "inUseNeedsUpdate": "Dictation is already in use on another device. {{update}} to dictate from both."
     },
     "controls": {

@@ -3,6 +3,7 @@ import {
   DICTATION_LANGUAGES,
   NEMOTRON_DICTATION_LANGUAGES,
   PARAKEET_V3_LANGUAGES,
+  SCRIBE_LANGUAGES,
   SENSE_VOICE_DICTATION_LANGUAGES,
   WHISPER_LANGUAGES
 } from '../../shared/speech/models/dictation-language'
@@ -204,6 +205,17 @@ export const SPEECH_MODEL_CATALOG: SpeechModelManifest[] = [
     language: 'multilingual',
     dictationLanguages: DICTATION_LANGUAGES,
     languages: DICTATION_LANGUAGES,
+    sampleRate: 16000,
+    streaming: false
+  },
+  {
+    id: 'elevenlabs-scribe-v3',
+    label: 'ElevenLabs Scribe v3',
+    type: 'elevenlabs',
+    provider: 'elevenlabs',
+    language: 'multilingual',
+    dictationLanguages: SCRIBE_LANGUAGES,
+    languages: SCRIBE_LANGUAGES,
     sampleRate: 16000,
     streaming: false
   },

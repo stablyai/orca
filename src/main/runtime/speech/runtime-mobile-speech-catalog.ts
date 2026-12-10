@@ -30,7 +30,7 @@ import {
   getOpenAiSpeechApiKeyProtection,
   hasOpenAiSpeechApiKey
 } from '../../speech/openai-api-key-store'
-import { saveVerifiedOpenAiSpeechApiKey } from '../../speech/openai-api-key-verification'
+import { saveVerifiedOpenAiSpeechApiKey } from '../../speech/speech-api-key-verification'
 import type { SecretAtRestProtection } from '../../../shared/secure-storage/secret-at-rest-protection'
 
 export type OpenAiSpeechKeyStatus = {
@@ -71,7 +71,8 @@ export class RuntimeMobileSpeechCatalog {
         isOfferedSpeechModel(manifest) &&
         (!isLocalSpeechModel(manifest) || hasLocalSpeechRecognizer()) &&
         // Phones offer an unready cloud row as "add an OpenAI key", which can't set this one up.
-        (manifest.provider !== 'openai-compatible' ||
+        (manifest.provider === 'local' ||
+          manifest.provider === 'openai' ||
           stateById.get(manifest.id)?.status === 'ready')
     )
     const recommendedId = recommendedSpeechModelId(voice, locale)
@@ -80,7 +81,7 @@ export class RuntimeMobileSpeechCatalog {
       return {
         id: manifest.id,
         label: manifest.label,
-        // Older phones know only these two; both cloud providers transcribe on this host.
+        // Older phones know only these two; all cloud providers transcribe on this host.
         provider: isLocalSpeechModel(manifest) ? 'local' : 'openai',
         sizeBytes: manifest.sizeBytes ?? null,
         recommended: manifest.id === recommendedId,
