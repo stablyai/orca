@@ -68,12 +68,27 @@ describe('Copilot usage on a WSL host', () => {
     const { result } = renderHook(() => useOwnerUsageRateLimits(local))
     expect(mocks.readUsageForRuntimeTarget).toHaveBeenCalledWith(WSL_TARGET('Ubuntu'), [
       'claude',
-      'codex',
-      'copilot'
+      'codex'
     ])
+    expect(mocks.readUsageForRuntimeTarget).toHaveBeenCalledWith(WSL_TARGET('Ubuntu'), ['copilot'])
     await act(async () => {})
     expect(result.current.rateLimits.copilot?.session?.usedPercent).toBe(42)
     expect(result.current.rateLimits.copilot?.usageMetadata?.unverifiableOwner).toBeUndefined()
+  })
+
+  it("never holds the distro's Claude reading behind a slow Copilot read", async () => {
+    mocks.distro = 'Alma'
+    const claude: ProviderRateLimits = { ...copilot(66), provider: 'claude' }
+    mocks.readUsageForRuntimeTarget.mockImplementation((_target: unknown, providers: string[]) =>
+      providers.includes('copilot')
+        ? new Promise(() => {})
+        : Promise.resolve({ claude: { accountId: null, reading: claude } })
+    )
+    const local = createEmptyRateLimitState({ copilot: copilot(20) })
+    const { result } = renderHook(() => useOwnerUsageRateLimits(local))
+    await act(async () => {})
+    expect(result.current.rateLimits.claude?.session?.usedPercent).toBe(66)
+    expect(result.current.rateLimits.copilot?.status).toBe('fetching')
   })
 
   it('says Copilot is not set up on the distro rather than showing Windows numbers', async () => {

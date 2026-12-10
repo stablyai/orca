@@ -142,8 +142,14 @@ export function requestWslOwnerUsage(
       }
     }
   }
+  // Why separate reads: Copilot's distro probe plus `gh` call is slower and must not hold Claude/Codex.
+  const copilotKey = due.get('copilot')
+  due.delete('copilot')
   if (due.size > 0) {
     waiting.add(readWslUsageBatch(distro, due, force))
+  }
+  if (copilotKey) {
+    waiting.add(readWslUsageBatch(distro, new Map([['copilot', copilotKey]]), force))
   }
   if (waiting.size === 0) {
     return Promise.resolve()
