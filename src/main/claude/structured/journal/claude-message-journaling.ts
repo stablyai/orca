@@ -168,6 +168,9 @@ export function journalClaudeMessage(
       writeClaudeTerminalFailure(ctx.sink, terminalIdentity, body)
     } else {
       ctx.sink.appendItem(identity, body, { ...stamp(identity, body), lifecycle: true })
+      if (producerRef === null) {
+        ctx.assistantFailures.noteRootWritten(ctx.turn.id, identity, body)
+      }
       if (!streamed && envelope.messageId && message[CLAUDE_RELAY_CONTINUATION_KEY]) {
         ctx.streamedBlocks.holdUnplaced({ ...envelope, messageId: envelope.messageId }, (row) => {
           ctx.sink.appendItem(row, body, { ...stamp(row, body), lifecycle: true })
