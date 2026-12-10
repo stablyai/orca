@@ -6,9 +6,9 @@ import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { NativeChatNoteMark } from './native-chat-media-notes'
 
-const video = vi.hoisted(() => ({
-  place: null as null | ((mark: NativeChatNoteMark, time: number) => void)
-}))
+const video = vi.hoisted(
+  (): { place: ((mark: NativeChatNoteMark, time: number) => void) | null } => ({ place: null })
+)
 vi.mock('./video/use-native-chat-video-notes', () => ({
   useNativeChatVideoNotes: (args: { place: (mark: NativeChatNoteMark, time: number) => void }) => {
     video.place = args.place
