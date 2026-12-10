@@ -29,7 +29,11 @@ export function resolveWindowsCliShell(
 
 export function quoteCliCommandArgument(value: string): string {
   if (/^[a-zA-Z0-9._:/@-]+$/.test(value)) {
-    return value
+    return value.startsWith('@') &&
+      process.platform === 'win32' &&
+      resolveWindowsCliShell(process.env) === 'powershell'
+      ? quotePowerShellLiteral(value)
+      : value
   }
   if (process.platform === 'win32') {
     const shell = resolveWindowsCliShell(process.env)

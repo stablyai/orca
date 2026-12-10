@@ -53,6 +53,15 @@ describe('quoteCliCommandArgument on Windows', () => {
     expect(quoteCliCommandArgument('{"a": 1}')).toBe(`'{"a": 1}'`)
   })
 
+  it('keeps a leading @ literal instead of splatting in PowerShell', () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    clearShellEnv()
+
+    expect(quoteCliCommandArgument('@prod')).toBe("'@prod'")
+    expect(quoteCliCommandArgument('prod@host')).toBe('prod@host')
+    expect(quoteCliCommandArgument('local')).toBe('local')
+  })
+
   it('uses POSIX quoting in Git Bash on Windows', () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
     clearShellEnv()
