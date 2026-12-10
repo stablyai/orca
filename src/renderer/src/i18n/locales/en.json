@@ -2378,7 +2378,7 @@
         "foundCommand": "Command · {{line}}",
         "title": "Custom server",
         "sourceLabel": "Server URL, start command or config",
-        "sourceHint": "Paste a server URL, start command or config, or enter the details yourself.",
+        "sourceHint": "Paste a server URL, start command or config, or enter the details yourself. Press Enter to read it, Shift+Enter for a new line.",
         "nameTaken": "A server named {{name}} already exists. Choose another name.",
         "line": "A URL, a start command or a config",
         "foundTaken": "Already added",
