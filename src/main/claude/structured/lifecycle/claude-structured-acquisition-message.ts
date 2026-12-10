@@ -17,8 +17,7 @@ export const CLAUDE_NON_SUBSCRIPTION_ENV = [
   ...CLAUDE_AUTH_ENV_VARS,
   'ANTHROPIC_BASE_URL',
   'CLAUDE_CODE_USE_BEDROCK',
-  'CLAUDE_CODE_USE_VERTEX',
-  'CLAUDE_CODE_USE_FOUNDRY'
+  'CLAUDE_CODE_USE_VERTEX'
 ] as const
 
 /** The stream uses fractional utilization, unlike the status line's percentage. */
