@@ -228,7 +228,7 @@ export function createBrowserPageIdleDiscard(sources: {
     rearm(pageId: string): void {
       const episode = pages.get(pageId)
       const request = episode && pending.get(episode.guestId)
-      if (!episode?.consumed || request?.retired) {
+      if (!(episode?.consumed || episode?.urgentRefused) || request?.retired) {
         return
       }
       if (request) {
