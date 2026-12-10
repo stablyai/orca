@@ -29,7 +29,7 @@ function ResolvedJiraPersonAvatar({
   className
 }: JiraPersonAvatarProps): React.JSX.Element {
   const reference = target ? jiraImageReference(user?.avatarImageUrl) : null
-  const image = useJiraImageSrc(target, reference)
+  const image = useJiraImageSrc(target, reference, 'avatar')
   const [rawFailed, setRawFailed] = useState(false)
   const shape = 'shrink-0 rounded-full'
   if (reference && !image.failed) {
@@ -45,7 +45,7 @@ function ResolvedJiraPersonAvatar({
     }
     return <AvatarInitial user={user} className={cn(shape, className)} />
   }
-  // Main's unauthenticated URL still works on sites that allow anonymous avatars.
+  // Without an authenticated image, Jira's own avatar URL still loads on sites that allow anonymous avatars.
   if (user?.avatarUrl && !rawFailed) {
     return (
       <AvatarImage

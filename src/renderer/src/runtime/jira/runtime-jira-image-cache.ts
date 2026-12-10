@@ -1,9 +1,10 @@
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { RuntimeHostStatusSnapshot } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
 import {
+  JIRA_IMAGE_BUDGETS,
   JIRA_IMAGE_MAX_BYTES,
   JIRA_IMAGE_MAX_REFERENCES,
-  JIRA_IMAGE_MAX_PENDING_READS
+  type JiraImageKind
 } from '../../../../shared/jira/jira-attachment-image'
 import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
@@ -16,15 +17,19 @@ import {
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import { decodeBase64Bytes } from '@/lib/base64-bytes'
 
-const MAX_CACHE_BYTES = 24 * 1024 * 1024
-const MAX_CACHE_ENTRIES = 96
 const CACHE_TTL_MS = 30 * 60_000
 const downloads = new PrioritySemaphore(3)
-type ImageEntry = { url: string; bytes: number; users: number; expiresAt: number }
+type ImageEntry = {
+  url: string
+  kind: JiraImageKind
+  bytes: number
+  users: number
+  expiresAt: number
+}
 const entries = new Map<string, ImageEntry>()
 const pending = new Map<
   string,
-  { promise: Promise<void>; controller: AbortController; users: number }
+  { promise: Promise<void>; controller: AbortController; kind: JiraImageKind; users: number }
 >()
 const invalidationListeners = new Set<(environmentId: string | null) => void>()
 const disconnectedHosts = new Set<string>()
@@ -54,7 +59,7 @@ function scheduleExpiry(): void {
   expiryTimer = Number.isFinite(expiresAt)
     ? setTimeout(
         () => {
-          evictUnused()
+          removeExpired()
           scheduleExpiry()
         },
         Math.max(1, expiresAt - Date.now())
@@ -62,32 +67,49 @@ function scheduleExpiry(): void {
     : undefined
 }
 
-function evictUnused(requiredBytes = 0): boolean {
+function removeExpired(): void {
   for (const [key, entry] of entries) {
     if (entry.users === 0 && entry.expiresAt <= Date.now()) {
       removeEntry(key, entry)
     }
   }
-  let bytes = [...entries.values()].reduce((total, entry) => total + entry.bytes, 0)
+}
+
+// Mounted images pin their entries, so each kind is bounded on its own and avatars cannot fill attachment slots.
+function evictUnused(kind: JiraImageKind, requiredBytes = 0): boolean {
+  removeExpired()
+  const budget = JIRA_IMAGE_BUDGETS[kind]
+  let count = 0
+  let bytes = 0
+  for (const entry of entries.values()) {
+    if (entry.kind === kind) {
+      count += 1
+      bytes += entry.bytes
+    }
+  }
+  const fits = (): boolean =>
+    bytes + requiredBytes <= budget.maxCacheBytes && count < budget.maxCacheEntries
   for (const [key, entry] of entries) {
-    if (bytes + requiredBytes <= MAX_CACHE_BYTES && entries.size < MAX_CACHE_ENTRIES) {
+    if (fits()) {
       break
     }
-    if (entry.users > 0) {
+    if (entry.kind !== kind || entry.users > 0) {
       continue
     }
     removeEntry(key, entry)
+    count -= 1
     bytes -= entry.bytes
   }
-  return bytes + requiredBytes <= MAX_CACHE_BYTES && entries.size < MAX_CACHE_ENTRIES
+  return fits()
 }
 
-function saveImage(key: string, blob: Blob): boolean {
-  if (!evictUnused(blob.size)) {
+function saveImage(key: string, blob: Blob, kind: JiraImageKind): boolean {
+  if (!evictUnused(kind, blob.size)) {
     return false
   }
   entries.set(key, {
     url: URL.createObjectURL(blob),
+    kind,
     bytes: blob.size,
     users: 0,
     expiresAt: Date.now() + CACHE_TTL_MS
@@ -96,35 +118,48 @@ function saveImage(key: string, blob: Blob): boolean {
   return true
 }
 
+function pendingReads(kind: JiraImageKind): number {
+  let count = 0
+  for (const loading of pending.values()) {
+    if (loading.kind === kind) {
+      count += 1
+    }
+  }
+  return count
+}
+
 export async function acquireJiraImageUrl(
   target: RuntimeClientTarget,
   reference: string,
+  kind: JiraImageKind,
   signal: AbortSignal
 ): Promise<{ url: string; release: () => void }> {
   if (signal.aborted) {
     throw signal.reason
   }
-  evictUnused()
+  const budget = JIRA_IMAGE_BUDGETS[kind]
+  evictUnused(kind)
   const key = imageKey(target, reference)
   let entry = entries.get(key)
   if (!entry) {
     let loading = pending.get(key)
     if (!loading || loading.controller.signal.aborted) {
-      if (pending.size >= JIRA_IMAGE_MAX_PENDING_READS) {
+      if (pendingReads(kind) >= budget.maxPendingReads) {
         throw new Error('Jira image queue is full.')
       }
       const controller = new AbortController()
       loading = {
         controller,
+        kind,
         users: 0,
         promise: (async () => {
-          const release = await downloads.acquire(0, controller.signal)
+          const release = await downloads.acquire(budget.priority, controller.signal)
           try {
             const blob = await readRuntimeJiraImage(target, reference, controller.signal)
             if (controller.signal.aborted || key !== imageKey(target, reference)) {
               return
             }
-            if (!saveImage(key, blob)) {
+            if (!saveImage(key, blob, kind)) {
               throw new Error('Jira image cache is full.')
             }
           } finally {
@@ -167,7 +202,7 @@ export async function acquireJiraImageUrl(
       }
       released = true
       owned.users -= 1
-      evictUnused()
+      evictUnused(owned.kind)
       scheduleExpiry()
     }
   }
@@ -190,7 +225,8 @@ export function migrateLegacyJiraImages(content: string, target: RuntimeClientTa
           return `${prefix}${suffix}`
         }
         const reference = createBrowserUuid()
-        if (!saveImage(imageKey(target, reference), new Blob([bytes], { type: mimeType }))) {
+        const blob = new Blob([bytes], { type: mimeType })
+        if (!saveImage(imageKey(target, reference), blob, 'attachment')) {
           return `${prefix}${suffix}`
         }
         return `${prefix}orca-jira-image://attachment/${reference}${suffix}`
@@ -202,7 +238,6 @@ export function migrateLegacyJiraImages(content: string, target: RuntimeClientTa
 }
 
 export function hasCachedJiraImage(target: RuntimeClientTarget, reference: string): boolean {
-  evictUnused()
   return entries.has(imageKey(target, reference))
 }
 

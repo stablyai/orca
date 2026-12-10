@@ -1,5 +1,5 @@
 import { requireStrictJiraSite } from './jira-read-failure'
-import type { JiraComment } from '../../shared/jira/jira-types'
+import type { JiraComment, JiraSite } from '../../shared/jira/jira-types'
 import {
   JIRA_IMAGE_MAX_BYTES,
   JIRA_IMAGE_MAX_REFERENCES,
@@ -27,7 +27,7 @@ import {
 import { asRecord, asString, fetchPagedRecords, type JiraRecord } from './jira-record-pages'
 
 function mapComment(
-  site: JiraClientForSite['site'],
+  site: JiraSite,
   raw: JiraRecord,
   adfOptions?: AdfToMarkdownOptions
 ): JiraComment {

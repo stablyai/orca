@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { JiraImageKind } from '../../../../../shared/jira/jira-attachment-image'
 import {
   acquireJiraImageUrl,
   hasCachedJiraImage,
@@ -17,7 +18,8 @@ type JiraImageSrc = {
 
 export function useJiraImageSrc(
   target: RuntimeClientTarget | null,
-  reference: string | null
+  reference: string | null,
+  kind: JiraImageKind
 ): JiraImageSrc {
   const [resolved, setResolved] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
@@ -28,8 +30,9 @@ export function useJiraImageSrc(
   const environmentId = target?.kind === 'environment' ? target.environmentId : null
   const localProtocol = local && !!reference && !hasCachedJiraImage({ kind: 'local' }, reference)
   const src = reference && localProtocol ? jiraImageProtocolUrl(reference) : resolved
+  const subscribed = !!reference && (local || !!environmentId)
   useEffect(() => {
-    if (!local && !environmentId) {
+    if (!subscribed) {
       return
     }
     return onJiraImageCacheInvalidated((invalidated) => {
@@ -40,7 +43,7 @@ export function useJiraImageSrc(
         setGeneration((value) => value + 1)
       }
     })
-  }, [local, environmentId])
+  }, [subscribed, environmentId])
   useEffect(() => {
     if (!reference || localProtocol || (!local && !environmentId)) {
       return
@@ -51,7 +54,7 @@ export function useJiraImageSrc(
     const controller = new AbortController()
     activeRequest.current = controller
     let release: (() => void) | undefined
-    void acquireJiraImageUrl(owner, reference, controller.signal)
+    void acquireJiraImageUrl(owner, reference, kind, controller.signal)
       .then((image) => {
         if (controller.signal.aborted) {
           image.release()
@@ -72,6 +75,6 @@ export function useJiraImageSrc(
       }
       release?.()
     }
-  }, [generation, local, localProtocol, reference, environmentId])
+  }, [generation, kind, local, localProtocol, reference, environmentId])
   return { src, failed, markFailed: () => setFailed(true), generation }
 }

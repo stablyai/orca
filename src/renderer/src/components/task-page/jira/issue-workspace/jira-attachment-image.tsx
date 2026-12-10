@@ -22,7 +22,7 @@ function ResolvedJiraAttachmentImage({
   compact
 }: JiraAttachmentImageProps): React.JSX.Element {
   const t = useTranslate()
-  const { src, failed, markFailed, generation } = useJiraImageSrc(target, reference)
+  const { src, failed, markFailed, generation } = useJiraImageSrc(target, reference, 'attachment')
   if (!src || failed) {
     return <span>{alt || t('auto.components.sidebar.MarkdownImageLightbox.image', 'Image')}</span>
   }
