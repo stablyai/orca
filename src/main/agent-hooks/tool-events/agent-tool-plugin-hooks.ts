@@ -7,7 +7,32 @@ import {
   pluginHookWanted,
   runPluginHook
 } from '../../plugins/hooks/plugin-hook-dispatch'
-import { readAgentToolCall, type AgentToolCallOwner } from './agent-tool-call-reader'
+import {
+  readAgentToolCall,
+  type AgentToolCall,
+  type AgentToolCallOwner
+} from './agent-tool-call-reader'
+
+export type RemoteAgentToolCallSink = {
+  wants(): boolean
+  emit(event: {
+    phase: AgentToolCall['phase']
+    paneKey: string
+    payload: AgentToolCall['payload']
+  }): void
+}
+let remoteSink: RemoteAgentToolCallSink | null = null
+export function setRemoteAgentToolCallSink(sink: RemoteAgentToolCallSink | null): () => void {
+  remoteSink = sink
+  return () => {
+    if (remoteSink === sink) {
+      remoteSink = null
+    }
+  }
+}
+function remoteWantsToolHooks(): boolean {
+  return remoteSink?.wants() ?? false
+}
 
 /** Sent by hook scripts that print Orca's answer as Claude Code's PreToolUse decision. */
 export const AGENT_TOOL_DECISION_HEADER = 'x-orca-hook-decision'
@@ -37,12 +62,15 @@ export async function answerAgentToolPluginHooks(
   owner: AgentToolCallOwner
 ): Promise<string | null> {
   const wantsBefore = pluginHookWanted('agent.tool.before')
-  if (!wantsBefore && !pluginHookWanted('agent.tool.after')) {
+  if (!wantsBefore && !pluginHookWanted('agent.tool.after') && !remoteWantsToolHooks()) {
     return null
   }
   const call = readAgentToolCall(source, body, owner)
   if (!call) {
     return null
+  }
+  if (remoteSink?.wants()) {
+    remoteSink.emit({ phase: call.phase, paneKey: owner.paneKey, payload: call.payload })
   }
   if (call.phase === 'after') {
     notifyPluginHook('agent.tool.after', call.payload)
@@ -99,15 +127,17 @@ export async function respondAfterAgentToolPluginHooks(
   owner: AgentToolCallOwner | null
 ): Promise<void> {
   // The usual case: no plugin listens, so answer at once without reading the call.
-  const wantsToolHooks =
-    pluginHookWanted('agent.tool.before') || pluginHookWanted('agent.tool.after')
+  const wantsLocal = pluginHookWanted('agent.tool.before') || pluginHookWanted('agent.tool.after')
+  const wantsToolHooks = wantsLocal || remoteWantsToolHooks()
   if (!owner || !wantsToolHooks) {
     res.writeHead(204, wantsToolHooks ? TOOL_HOOKS_ENABLED_HEADERS : TOOL_HOOKS_DISABLED_HEADERS)
     res.end()
     return
   }
   // Why: the body is read, so the slowloris cap must not cut off a plugin still deciding.
-  res.socket?.setTimeout(0)
+  if (wantsLocal) {
+    res.socket?.setTimeout(0)
+  }
   const answer = await answerAgentToolPluginHooks(source, body, headers, owner)
   if (answer) {
     res.writeHead(200, {

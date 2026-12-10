@@ -1,3 +1,4 @@
+import { installRemoteAgentToolHookBridge } from '../../plugins/hooks/remote-agent-tool-hook-bridge'
 import { join } from 'node:path'
 import { PluginImageCache } from '../../plugins/media/plugin-image-cache'
 import { PLUGIN_IMAGE_SCHEME } from '../../../shared/plugins/images/plugin-image-url'
@@ -222,6 +223,8 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
   })
   // Bound here, not in the IPC handlers: a headless serve never opens a window to register them.
   const pluginDelegate = bindPluginRuntime(pluginService, runtime, agentHookServer)
+  core.stopRemoteToolHookBridge?.()
+  core.stopRemoteToolHookBridge = installRemoteAgentToolHookBridge(pluginService)
   bindPluginRpcServices(store, pluginService, ensureMarketplaceServices)
   bindPluginDesktopViews(state.isServeMode, pluginService, () => state.mainWindow)
   // Initialization discovers manifests only; workers/panel reads wait for explicit triggers.

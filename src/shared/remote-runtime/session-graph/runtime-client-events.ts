@@ -108,6 +108,37 @@ export type RuntimeClientEvent =
       navigation?: RuntimeNavigationTarget
     }
 
+export type RemoteAgentToolCallClientEvent = {
+  type: 'agentToolCall'
+  phase: 'before' | 'after'
+  eventId: string
+  payload: {
+    agent: string
+    workspaceId: string | null
+    terminalId?: string
+    tool: string
+    input: unknown
+    callId?: string
+    output?: unknown
+  }
+}
+
+export function isRemoteAgentToolCallClientEvent(
+  value: unknown
+): value is RemoteAgentToolCallClientEvent {
+  if (typeof value !== 'object' || value === null) {
+    return false
+  }
+  return (
+    'type' in value &&
+    value.type === 'agentToolCall' &&
+    'phase' in value &&
+    (value.phase === 'before' || value.phase === 'after') &&
+    'eventId' in value &&
+    typeof value.eventId === 'string'
+  )
+}
+
 export type RuntimeClientEventStreamMessage =
   | ({ type: 'ready'; subscriptionId: string } & {
       snapshot?: {
@@ -120,6 +151,7 @@ export type RuntimeClientEventStreamMessage =
   | RuntimeClientEvent
   // Addressed to this subscriber only, never broadcast.
   | BrowserClientHostRequestEvent
+  | RemoteAgentToolCallClientEvent
   | { type: 'end' }
 
 export type RuntimeActivateWorktreeEvent = Extract<RuntimeClientEvent, { type: 'activateWorktree' }>

@@ -109,5 +109,10 @@ proceeds as if Orca were not there. Every other script discards the reply, so fo
 | Gemini (BeforeTool/AfterTool), Cursor (preToolUse, beforeShellExecution, …), Kiro, Jcode (pre_tool, posted in the background) | their own names                  | no                                                  |
 | Amp, Hermes (plugins)                                                                                                         | tool.call / pre_tool_call        | no: posts are not awaited for a decision            |
 
-SSH and WSL agents post to a relay on their host, which answers locally and forwards status
-only, so their tool calls are not hooked yet.
+Agents on a paired `orcad` host (SSH, or WSL running `orcad`) post to a relay on that host, which
+answers locally, so those agents are never blocked. The relay also forwards each tool call to the
+Desktop over a hook-only `runtime.clientEvents.subscribe` stream, and the Desktop runs
+`agent.tool.before` and `.after` on it as observe-only hooks (`plugins/hooks/remote-agent-tool-hook-bridge.ts`).
+The Desktop subscribes only to a verified host that advertises `orcad.agent-tool-hook-events.v1`, never to
+a `sharedHost`, and only while a plugin wants these hooks. Calls made while the connection to the host is
+down are missed, so the feed is not a complete record. The legacy Windows WSL bridge is not hooked yet.
