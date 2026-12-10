@@ -30016,7 +30016,7 @@
         "answered": "Respondida",
         "answeredCount": "Respondidas: {{count}} de {{total}}",
         "change": "Cambiar",
-        "answeredSkippedCount": "{{count}} respondidas, {{skipped}} omitidas",
+        "answeredSkippedCount": "Respondidas: {{count}}, omitidas: {{skipped}}",
         "skip": "Omitir",
         "skipQuestion": "Omitir esta pregunta"
       },

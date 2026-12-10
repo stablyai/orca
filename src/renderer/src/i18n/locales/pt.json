@@ -29920,7 +29920,7 @@
         "answered": "Respondida",
         "answeredCount": "{{count}} de {{total}} respondidas",
         "change": "Alterar",
-        "answeredSkippedCount": "{{count}} respondidas, {{skipped}} puladas",
+        "answeredSkippedCount": "Respondidas: {{count}}, puladas: {{skipped}}",
         "skip": "Pular",
         "skipQuestion": "Pular esta pergunta"
       },

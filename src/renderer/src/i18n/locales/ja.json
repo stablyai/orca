@@ -800,7 +800,7 @@
       "defaultWorktreeHost": {
         "automatic": "自動",
         "automaticDetail": "アクティブなワークスペースに従う",
-        "description": "プロジェクトが設定済みの場合、ワークツリー作成時の「実行先」で初期選択されます。",
+        "description": "そのホストにプロジェクトが設定されている場合、ワークツリー作成時の「実行先」で初期選択されます。",
         "keywordHost": "デフォルトホスト",
         "keywordRemote": "リモートホスト",
         "keywordRunOn": "実行先",

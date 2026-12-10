@@ -29745,7 +29745,7 @@
         "answered": "Répondue",
         "answeredCount": "Réponses : {{count}} sur {{total}}",
         "change": "Modifier",
-        "answeredSkippedCount": "{{count}} répondues, {{skipped}} ignorées",
+        "answeredSkippedCount": "Réponses : {{count}}, ignorées : {{skipped}}",
         "skip": "Ignorer",
         "skipQuestion": "Ignorer cette question"
       },
