@@ -205,7 +205,7 @@ export function sessionSlashCommandSuggestions(
 
 export type NativeChatSessionSkill = Pick<
   AgentSessionSlashCommand,
-  'name' | 'description' | 'path' | 'argumentHint' | 'unavailableReason' | 'mcp'
+  'name' | 'description' | 'displayName' | 'path' | 'argumentHint' | 'unavailableReason' | 'mcp'
 >
 
 function isSessionSkill(entry: AgentSessionSlashCommand, agent?: AgentType): boolean {
@@ -225,6 +225,7 @@ export function sessionReportedSkills(
           {
             name: entry.name,
             ...(entry.description ? { description: entry.description } : {}),
+            ...(entry.displayName ? { displayName: entry.displayName } : {}),
             ...(entry.path ? { path: entry.path } : {}),
             ...(entry.argumentHint ? { argumentHint: entry.argumentHint } : {}),
             ...(entry.unavailableReason ? { unavailableReason: entry.unavailableReason } : {}),
