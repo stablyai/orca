@@ -6,7 +6,7 @@ import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalItemBody
 } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { isAntigravityOrcaContextPrefix } from '../../shared/agent-session/view/messages/antigravity-orca-context-prefix'
+import { isAntigravityReconcileContextPrefix } from '../../shared/agent-session/view/messages/antigravity-orca-context-prefix'
 import type { HistoryCatchUpPlan } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import { createHistoryCatchUpBatches } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
 import type {
@@ -24,6 +24,14 @@ export function normalizeAntigravityText(text: string): string {
 
 export function digestAntigravityText(text: string): string {
   return createHash('sha256').update(text, 'utf8').digest('hex')
+}
+
+const LEADING_SLASH_COMMANDS = /^(?:\/\S+\s+)+(?=\S)/
+
+/** agy records a prompt's leading slash commands as `/a /b rest`, dropping the composer's extra whitespace. */
+export function agyRecordedSlashCommandPrompt(text: string): string | null {
+  const rewritten = text.replace(LEADING_SLASH_COMMANDS, (lead) => lead.replace(/\s+/g, ' '))
+  return rewritten === text ? null : rewritten
 }
 
 /**
@@ -51,7 +59,7 @@ export function matchesAntigravityPromptText(
   const hasBoundary = allowSingleNewline
     ? offset >= 1 && transcriptText[offset - 1] === '\n'
     : offset >= 2 && transcriptText.startsWith('\n\n', offset - 2)
-  if (!hasBoundary && !isAntigravityOrcaContextPrefix(transcriptText, offset)) {
+  if (!hasBoundary && !isAntigravityReconcileContextPrefix(transcriptText, offset)) {
     return false
   }
   return digestAntigravityText(transcriptText.slice(offset)) === journalDigest

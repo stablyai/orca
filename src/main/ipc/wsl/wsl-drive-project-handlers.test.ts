@@ -3,6 +3,8 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 const state = vi.hoisted(() => ({
   handlers: new Map<string, (...args: unknown[]) => unknown>(),
   optedIn: true,
+  noWsl: false,
+  classify: vi.fn(async (): Promise<unknown[]> => []),
   repair: vi.fn(async () => ({ outcome: 'repaired', repaired: 1 }))
 }))
 
@@ -24,8 +26,12 @@ vi.mock('../../wsl/filesystem/wsl-drive-project-worktree-repair', () => ({
 }))
 // This session's classifier named N: another machine's share, which the saved answers keep as null.
 vi.mock('../../wsl/filesystem/drive-letter-kinds', () => ({
-  classifyDriveLetters: async () => [],
+  classifyDriveLetters: state.classify,
   settledDriveLetterKinds: () => [{ letter: 'N', share: '\\\\nas\\projects' }]
+}))
+
+vi.mock('../../wsl/filesystem/wsl-mapped-drive-verification', () => ({
+  noWslForMappedDrives: () => state.noWsl
 }))
 
 import { registerWslDriveProjectHandlers } from './wsl-drive-project-handlers'
@@ -75,5 +81,21 @@ describe('the mapped-drives IPC', () => {
     registerWslDriveProjectHandlers(store as never, {} as never)
     const answers = await state.handlers.get('wslDriveProject:mappedDrives')!({}, ['N'])
     expect(answers).toEqual([{ letter: 'N', share: '\\\\nas\\projects' }])
+  })
+
+  // STA-25539: a right-click on a D: workspace launched the PowerShell classifier without WSL.
+  it('runs no classifier for an unanswered letter on a machine without WSL', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: registration reads only these store methods
+    registerWslDriveProjectHandlers(store as never, {} as never)
+    const ask = () => state.handlers.get('wslDriveProject:mappedDrives')!({}, ['D'])
+    state.classify.mockClear()
+    state.noWsl = true
+    // Answered as a Windows drive, so a WSL-runtime project there gets its "Use Windows" card.
+    expect(await ask()).toContainEqual({ letter: 'D', share: null })
+    expect(state.classify).not.toHaveBeenCalled()
+    state.noWsl = false
+    await ask()
+    expect(state.classify).toHaveBeenCalledWith(['D'])
   })
 })
