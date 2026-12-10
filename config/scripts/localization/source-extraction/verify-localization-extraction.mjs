@@ -169,8 +169,11 @@ async function extractToTemporaryCatalog(root, tempDir) {
       import('../../tool-invocation/process-failure-message.mjs'),
       import('../../tool-invocation/pinned-bun-executable.mjs')
     ])
-  // Missing or unusable optional Bun keeps the existing parent runtime.
-  const program = resolvePinnedBunExecutable(root, runProcessSync) ?? process.execPath
+  // Windows SWC Node-API initialization fails under Bun; keep the same extraction on Node.
+  const program =
+    process.platform === 'win32'
+      ? process.execPath
+      : (resolvePinnedBunExecutable(root, runProcessSync) ?? process.execPath)
   const result = runProcessSync({
     program,
     args: [cliPath, '--config', 'config/i18next.config.ts', 'extract', '--sync-primary', '--quiet'],
