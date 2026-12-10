@@ -38,6 +38,23 @@
     "refreshingDetails": "체크 세부 정보 새로고침 중…"
   },
   "settings": {
+    "projectAction": {
+      "pullRequest": "풀 리퀘스트 세부 정보",
+      "fixCommitFailure": "커밋 실패 수정",
+      "fixPushFailure": "푸시 실패 수정",
+      "fixChecks": "실패한 검사 수정",
+      "resolveConflicts": "충돌 해결",
+      "resolveComments": "리뷰 댓글 해결",
+      "repoScope": "이 저장소에 맞게 설정됨",
+      "globalScope": "전역 설정 사용",
+      "repoPrompt": "저장소 사용자 지정 프롬프트",
+      "defaultPrompt": "Orca 기본 프롬프트",
+      "globalPrompt": "전역 사용자 지정 프롬프트",
+      "noArgs": "인수 없음",
+      "repoArgs": "저장소 사용자 지정 인수",
+      "globalArgs": "전역 사용자 지정 인수",
+      "issueCommandSaveError": "GitHub 이슈 명령을 저장할 수 없습니다."
+    },
     "chat": {
       "permissionsAgentsLink": "설정 → 에이전트",
       "permissionsTitle": "새 채팅의 권한",
@@ -1207,7 +1224,8 @@
     "breadcrumb": {
       "settings": "설정",
       "label": "설정 이동 경로",
-      "close": "설정 닫기"
+      "close": "설정 닫기",
+      "projectSettings": "프로젝트 설정"
     },
     "search": {
       "clear": "검색 지우기",
@@ -1556,8 +1574,20 @@
         "on": "이 저장소에서 사용",
         "add": "이 저장소에 서버 추가",
         "files": "이 저장소 파일에 있는 서버",
-        "open": "{{file}} 열기"
-      }
+        "open": "{{file}} 열기",
+        "inheritedDescription": "{{host}}의 모든 워크스페이스에 활성화된 전역 MCP 서버를 상속합니다. 아래에서 이 프로젝트에 사용할 서버를 개별적으로 설정하세요.",
+        "manageGlobal": "전역 설정 관리",
+        "scopeInherited": "상속됨",
+        "scopeOffHere": "이 프로젝트에서 끔",
+        "scopeOnlyHere": "프로젝트별 설정"
+      },
+      "folder": {
+        "add": "이 폴더에 서버 추가",
+        "files": "이 폴더의 파일에서 가져옴",
+        "on": "이 폴더에서 사용"
+      },
+      "refresh": "새로 고침",
+      "unreachable": "{{host}}에 연결할 수 없습니다. 호스트가 온라인이고 연결되어 있는지 확인한 후 다시 시도하세요."
     },
     "pairedServerAccess": {
       "thisServer": "이 서버",
@@ -1650,6 +1680,198 @@
         "loadFailed": "이 호스트에 저장된 Gitea 서버 URL을 불러올 수 없습니다.",
         "retryLoad": "다시 시도"
       }
+    },
+    "project": {
+      "header": {
+        "repoCount_one": "저장소 {{count}}개",
+        "repoCount_other": "저장소 {{count}}개",
+        "folderCount_one": "폴더 {{count}}개",
+        "folderCount_other": "폴더 {{count}}개"
+      },
+      "dangerZone": "위험 영역",
+      "connectors": {
+        "awsRequired": "AWS 리전을 입력하세요.",
+        "awsTitle": "AWS Secrets Manager",
+        "connectAwsTitle": "AWS Secrets Manager 연결",
+        "awsLocalHelp": "이 컴퓨터에 로그인한 AWS CLI를 사용합니다.",
+        "awsRegionShort": "리전",
+        "awsRegionPlaceholder": "us-east-1",
+        "awsProfileShort": "프로필(선택 사항)",
+        "awsProfilePlaceholder": "default",
+        "verifyCliLabel": "CLI 연결 확인",
+        "awsVerifyHelp": "터미널에서 다음 명령을 실행해 AWS CLI 로그인 상태를 확인하세요.",
+        "copyVerifyCmd": "확인 명령 복사",
+        "disconnect": "연결 해제",
+        "opTitle": "1Password",
+        "connectOpTitle": "1Password 연결",
+        "opLocalHelp": "이 컴퓨터에 로그인한 1Password CLI(op)를 사용합니다.",
+        "installOpCli": "CLI 문서",
+        "opVaultLabel": "기본 보관함(선택 사항)",
+        "opVaultPlaceholder": "Engineering",
+        "opAccountShort": "계정(선택 사항)",
+        "opAccountPlaceholder": "my.1password.com",
+        "opVerifyHelp": "터미널에서 다음 명령을 실행해 1Password CLI 로그인 상태를 확인하세요.",
+        "providersTitle": "시크릿 공급자",
+        "providersDesc": "Orca에 값을 저장하는 대신 시크릿 관리자에서 가져옵니다.",
+        "cloudSandboxesRole": "클라우드 샌드박스 역할",
+        "notSetUp": "설정되지 않음",
+        "manage": "관리",
+        "setUp": "설정",
+        "cloudSandboxesConnect": "클라우드 샌드박스:"
+      },
+      "env": {
+        "keyPlaceholder": "ENV_NAME",
+        "valuePlaceholder": "값",
+        "emptyPlain": "비어 있음",
+        "editValue": "값 편집",
+        "remove": "환경 변수 제거",
+        "removeShort": "변수 제거",
+        "importEmpty": ".env 텍스트에서 유효한 KEY=VALUE 쌍을 찾을 수 없습니다.",
+        "importedOne": "변수 1개 추가됨",
+        "importedMany": "변수 {{count}}개 추가됨",
+        "invalidNameShort": "A–Z, 0–9, _만 사용하세요",
+        "duplicateName": "{{key}} 키가 이미 있습니다",
+        "removedToast": "{{key}} 제거됨",
+        "title": "환경 변수",
+        "descriptionShort": "터미널, 에이전트 및 훅에서 사용하는 비밀이 아닌 값입니다.",
+        "importDotenv": ".env 가져오기",
+        "emptyState": "아직 변수가 없습니다",
+        "addVariable": "변수 추가",
+        "edit": "편집"
+      },
+      "members": {
+        "anchorRemoveDisabled": "처음 추가한 저장소는 프로젝트의 기준 저장소이므로 제거할 수 없습니다.",
+        "lastMemberRemoveDisabled": "프로젝트에는 저장소나 폴더가 하나 이상 있어야 합니다.",
+        "badgeFolder": "폴더",
+        "badgeGit": "Git",
+        "badgeInitial": "최초",
+        "localOnlyRemote": "로컬 Git 저장소(원격 저장소 없음)",
+        "defaultRemoteLabel": "원격 저장소",
+        "defaultRemoteAria": "기본 Git 원격 저장소",
+        "defaultRemotePlaceholder": "origin",
+        "defaultBaseBranchLabel": "기준 브랜치",
+        "defaultBaseBranchAria": "기본 기준 브랜치",
+        "defaultBasePlaceholder": "기본값",
+        "saveFailed": "프로젝트 구성원을 저장하지 못했습니다. 다시 시도하세요.",
+        "remove": "구성원 제거",
+        "upgradedToGit": "Git 저장소를 감지해 {{name}}을(를) Git 저장소로 추가했습니다",
+        "refreshNoneFound": "폴더에서 새 저장소를 찾지 못했습니다",
+        "refreshAdded_one": "폴더에서 저장소 {{count}}개를 추가했습니다",
+        "refreshAdded_other": "폴더에서 저장소 {{count}}개를 추가했습니다",
+        "title": "저장소 및 폴더",
+        "description": "새 워크스페이스에 이 저장소와 폴더가 포함됩니다. 연결된 폴더의 변경 사항은 공유됩니다.",
+        "addMenu": "추가",
+        "addPlainFolder": "디스크에서 저장소 또는 폴더 추가…",
+        "refreshFolderRepos": "폴더에서 저장소 검색…",
+        "connectGitHubRepo": "GitHub 저장소 연결…",
+        "connectGitHubRepoSoon": "GitHub App · 클라우드 버전에서 제공 예정",
+        "linkExistingSubmenu": "기존 저장소 연결"
+      },
+      "secrets": {
+        "duplicateName": "{{name}} 이름이 이미 있습니다",
+        "whitespaceValueError": "시크릿 값은 공백만으로 구성할 수 없습니다.",
+        "addSecret": "시크릿 추가",
+        "editDialogTitle": "{{name}} 편집",
+        "setDialogTitle": "{{name}} 설정",
+        "savedOnHost": "{{host}}에 저장됨",
+        "nameLabel": "이름",
+        "addPlaceholder": "DATABASE_URL",
+        "sourceShort": "출처",
+        "sourceValue": "값",
+        "providerAws": "AWS Secrets Manager",
+        "providerOnePassword": "1Password",
+        "valueOptionalLabel": "값(선택 사항)",
+        "placeholderVaultShort": "시크릿 값 붙여넣기",
+        "hideValue": "값 숨기기",
+        "showValue": "값 표시",
+        "awsNotSetup": "이 프로젝트에 AWS Secrets Manager가 설정되지 않았습니다.",
+        "setupAws": "AWS 설정",
+        "awsSecretIdLabel": "시크릿 이름 또는 ARN",
+        "placeholderAws": "prod/app/secrets 또는 arn:aws:secretsmanager:…",
+        "optionsLabel": "옵션",
+        "placeholderAwsJsonKey": "JSON 키(선택 사항)",
+        "placeholderAwsRegion": "AWS 리전(선택 사항)",
+        "opNotSetup": "이 프로젝트에 1Password가 설정되지 않았습니다.",
+        "setupOp": "1Password 설정",
+        "opRefLabelShort": "시크릿 참조",
+        "placeholderOnePasswordVault": "op://{{vault}}/item/field",
+        "placeholderOnePassword": "op://vault/item/field",
+        "opRefFormatHint": "op://<vault>/<item>/<field> 형식을 사용하세요",
+        "localHost": "이 기기",
+        "notSet": "설정되지 않음",
+        "savedOnThisDevice": "이 기기에 저장됨",
+        "hostEnvPrefix": "호스트 환경 변수",
+        "yamlSourceBadge": "orca.yaml",
+        "statusReady": "준비됨",
+        "statusFailed": "실패",
+        "setValue": "값 설정",
+        "moreActions": "시크릿 작업",
+        "clearValue": "값 지우기",
+        "removeSecret": "시크릿 제거",
+        "removeFailed": "{{name}} 시크릿을 제거하지 못했습니다. 다시 시도하세요.",
+        "removePartialHosts": "{{name}}을(를) 제거했지만 다음 호스트에 저장된 값을 지우지 못했습니다: {{hosts}}",
+        "saveFailed": "{{name}} 시크릿을 저장하지 못했습니다. 다시 시도하세요.",
+        "providerDisconnected": "연결 해제됨",
+        "declaredInYaml": "orca.yaml에 선언됨",
+        "secretsTitle": "시크릿",
+        "descriptionShort": "터미널 또는 에이전트를 시작할 때 각 호스트에서 값을 가져옵니다.",
+        "readySummary": "{{total}}개 중 {{ready}}개 준비됨",
+        "docsLink": "문서",
+        "targetHost": "바인딩을 관리할 호스트",
+        "checkShort": "확인",
+        "emptyState": "아직 시크릿이 없습니다"
+      },
+      "hub": {
+        "newTabAgent": "새 탭의 기본 에이전트",
+        "followGlobal": "전역 설정 따르기",
+        "general": "일반",
+        "members": "저장소 및 폴더",
+        "secrets": "시크릿 및 환경 변수",
+        "hooks": "훅 및 정리",
+        "worktrees": "워크트리 및 파일",
+        "hosts": "호스트 및 런타임",
+        "agents": "에이전트 신뢰 및 브라우저",
+        "mcp": "MCP 서버",
+        "sourceControl": "소스 제어 및 GitHub",
+        "memberCount_one": "구성원 {{count}}개",
+        "memberCount_other": "구성원 {{count}}개",
+        "envCount": "환경 변수 {{count}}개",
+        "secretCount_one": "시크릿 {{count}}개",
+        "secretCount_other": "시크릿 {{count}}개",
+        "none": "없음",
+        "generalDesc": "표시 이름, 아이콘, Jira 프로젝트 및 사이드바 표시 여부",
+        "contextGroup": "프로젝트 컨텍스트",
+        "contextGroupDesc": "워크스페이스, 봇 및 샌드박스에 제공할 코드, 시크릿, MCP 서버 및 설정 훅입니다.",
+        "membersDesc": "이 프로젝트에 포함된 Git 저장소와 일반 폴더",
+        "secretsDesc": "선언된 시크릿 이름 및 각 호스트의 보관함 바인딩",
+        "mcpDesc": "전역 MCP 서버 설정을 상속합니다. 이 프로젝트에서 사용할 서버를 개별적으로 지정할 수 있습니다.",
+        "hooksDesc": "설정 및 보관 스크립트, orca.yaml 및 워크스페이스 정리",
+        "workspaceHostsGroup": "워크스페이스 및 호스트",
+        "workspaceHostsGroupDesc": "호스트별 체크아웃, 워크트리 기본값 및 로컬 설정입니다.",
+        "worktreesDesc": "공유 경로, 부분 체크아웃 프리셋 및 포매터",
+        "hostsDesc": "호스트 설정 및 로컬 런타임 기본 설정",
+        "agentsDesc": "폴더 신뢰 정책 및 공유 브라우저 프로필",
+        "sourceControlDesc": "포크 동기화, GitHub 계정 및 AI 커밋 설정"
+      },
+      "general": {
+        "identityDesc": "이름, 아이콘 및 프로젝트 전체의 기본값입니다."
+      },
+      "worktrees": {
+        "defaultsTitle": "워크트리 기본값",
+        "defaultsDesc": "새 워크트리의 기본 브랜치, 디렉터리 및 표시 여부입니다."
+      }
+    },
+    "projectGroup": {
+      "upgradeBannerDescription": "이 폴더 그룹을 여러 저장소가 포함된 하나의 프로젝트로 변환해 워크트리와 소스 제어를 함께 관리합니다. 기존 사용자 지정 훅과 워크스페이스는 유지됩니다.",
+      "upgradeBannerTitle": "다중 저장소 프로젝트로 업그레이드",
+      "upgradeButton": "다중 저장소 프로젝트로 업그레이드",
+      "upgradeUnavailable": "이 그룹에는 업그레이드할 로컬 저장소가 없습니다.",
+      "upgradedToMultiRepo": "“{{name}}”을(를) 다중 저장소 프로젝트로 업그레이드했습니다"
+    },
+    "projects": {
+      "overviewDescription": "프로젝트를 선택해 저장소, 시크릿, 훅 및 워크스페이스 기본값을 설정하세요.",
+      "scripts": "스크립트",
+      "showCheckouts": "{{name}}의 체크아웃 표시"
     }
   },
   "menu": {
@@ -23415,7 +23637,15 @@
         "folderSetupDescription": "새 워크스페이스를 만든 뒤 실행되는 로컬 및 공유 스크립트입니다.",
         "folderArchiveDescription": "워크스페이스를 제거하기 전에 실행되는 로컬 및 공유 스크립트입니다.",
         "folderSetupFieldDescription": "새 워크스페이스를 만든 뒤 실행됩니다. 하위 워크트리 생성, 의존성 설치, env 파일 복사 등에 사용합니다.",
-        "folderArchiveFieldDescription": "워크스페이스를 제거하기 전에 실행됩니다."
+        "folderArchiveFieldDescription": "워크스페이스를 제거하기 전에 실행됩니다.",
+        "approveOrcaYaml": "승인",
+        "approveOrcaYamlAria": "orca.yaml 스크립트 승인",
+        "orcaYamlApprovalDescription": "공유 저장소 스크립트를 매번 묻지 않고 실행하도록 승인합니다.",
+        "orcaYamlApprovalTitle": "orca.yaml 스크립트",
+        "orcaYamlApproved": "승인됨",
+        "orcaYamlNeedsApproval": "승인 필요",
+        "revokeOrcaYamlApproval": "승인 취소",
+        "revokeOrcaYamlApprovalAria": "orca.yaml 스크립트 승인 취소"
       },
       "workspaceCleanup": {
         "title": "워크스페이스 정리",
@@ -23626,7 +23856,10 @@
           "rulesDescription": "이 프로젝트에 적용할 워크스페이스 정리 규칙입니다.",
           "keywordCleanup": "정리",
           "keywordDelete": "삭제",
-          "keywordMerged": "병합됨"
+          "keywordMerged": "병합됨",
+          "dialogRuleTitle": "{{name}} 정리 규칙",
+          "followingGlobal": "전역 규칙을 따릅니다: {{rules}}.",
+          "paused": "{{name}}의 자동 정리가 일시 중지되었습니다."
         }
       },
       "bitbucket": {
@@ -25586,7 +25819,9 @@
     "cancel": "취소",
     "unassigned": "할당되지 않음",
     "copy": "복사",
-    "delete": "삭제"
+    "delete": "삭제",
+    "save": "저장",
+    "undo": "실행 취소"
   },
   "fileExplorer": {
     "root": {

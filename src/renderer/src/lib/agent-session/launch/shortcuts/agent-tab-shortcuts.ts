@@ -1,3 +1,4 @@
+import { projectNewTabAgent } from './project-new-tab-agent'
 import { acquireAgentLaunchChoices } from '../inventory/host-chat-program-acquisition'
 import { agentTabActionId } from '../../../../../../shared/keybindings/definitions'
 import type {
@@ -52,16 +53,27 @@ export function listBoundAgentTabActions(
 
 /** Use the enabled/detected or chat-capable default, then auto-pick; blank applies only to workspace creation, so explicit agent chords still launch. */
 export function resolveDefaultAgentForNewTab(args: {
+  projectAgent?: TuiAgent | null
   defaultTuiAgent: TuiAgent | 'blank' | null | undefined
   detectedAgentIds: readonly TuiAgent[] | null | undefined
   disabledTuiAgents: readonly TuiAgent[] | null | undefined
   chatIn?: { store: AgentLaunchRouteStore; worktreeId: string }
 }): TuiAgent | null {
-  const { chatIn } = args
-  return resolveDefaultAgentForWorkspace({
+  const { chatIn, projectAgent } = args
+  const workspaceArgs = {
     ...args,
-    defaultTuiAgent: args.defaultTuiAgent === 'blank' ? null : args.defaultTuiAgent,
     chatIn: chatIn && { store: chatIn.store, workspace: worktreeLaunchWorkspace(chatIn.worktreeId) }
+  }
+  if (
+    projectAgent &&
+    resolveDefaultAgentForWorkspace({ ...workspaceArgs, defaultTuiAgent: projectAgent }) ===
+      projectAgent
+  ) {
+    return projectAgent
+  }
+  return resolveDefaultAgentForWorkspace({
+    ...workspaceArgs,
+    defaultTuiAgent: args.defaultTuiAgent === 'blank' ? null : args.defaultTuiAgent
   })
 }
 
@@ -101,6 +113,7 @@ export async function resolveDefaultAgentForWorktreeNewTab(
     })
   ])
   return resolveDefaultAgentForNewTab({
+    projectAgent: projectNewTabAgent(getState(), worktreeId),
     ...preferences,
     detectedAgentIds,
     chatIn: { store: getState(), worktreeId }

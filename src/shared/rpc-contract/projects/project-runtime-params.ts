@@ -123,6 +123,7 @@ const ProjectConfigRpc = lazyZodSchema(() =>
       .optional(),
     agentDefaults: z
       .object({
+        newTabAgent: OptionalString,
         agent: OptionalString,
         model: OptionalString,
         effort: OptionalString,

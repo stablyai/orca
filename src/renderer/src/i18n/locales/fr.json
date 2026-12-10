@@ -453,6 +453,23 @@
     "refreshingDetails": "Actualisation des détails de la vérification…"
   },
   "settings": {
+    "projectAction": {
+      "pullRequest": "Détails de la pull request",
+      "fixCommitFailure": "Correction des échecs de commit",
+      "fixPushFailure": "Correction des échecs de push",
+      "fixChecks": "Correction des vérifications en échec",
+      "resolveConflicts": "Résolution des conflits",
+      "resolveComments": "Résolution des commentaires de revue",
+      "repoScope": "Personnalisé pour ce dépôt",
+      "globalScope": "Utilise les paramètres globaux",
+      "repoPrompt": "Invite personnalisée du dépôt",
+      "defaultPrompt": "Invite par défaut d’Orca",
+      "globalPrompt": "Invite globale personnalisée",
+      "noArgs": "Aucun argument",
+      "repoArgs": "Arguments personnalisés du dépôt",
+      "globalArgs": "Arguments globaux personnalisés",
+      "issueCommandSaveError": "Impossible d’enregistrer la commande pour les tickets GitHub."
+    },
     "chat": {
       "permissionsAgentsLink": "Paramètres → Agents",
       "permissionsTitle": "Autorisations pour les nouveaux chats",
@@ -1225,10 +1242,196 @@
       "keywordSkills": "skills",
       "keywordShare": "partager"
     },
+    "project": {
+      "header": {
+        "repoCount_one": "{{count}} dépôt",
+        "repoCount_other": "{{count}} dépôts",
+        "folderCount_one": "{{count}} dossier",
+        "folderCount_other": "{{count}} dossiers",
+        "repoCount_many": "{{count}} dépôts",
+        "folderCount_many": "{{count}} dossiers"
+      },
+      "dangerZone": "Zone de danger",
+      "connectors": {
+        "awsRequired": "Indiquez une région AWS.",
+        "awsTitle": "AWS Secrets Manager",
+        "connectAwsTitle": "Connecter AWS Secrets Manager",
+        "awsLocalHelp": "Utilise la session de la CLI AWS ouverte sur cette machine.",
+        "awsRegionShort": "Région",
+        "awsRegionPlaceholder": "us-east-1",
+        "awsProfileShort": "Profil (facultatif)",
+        "awsProfilePlaceholder": "default",
+        "verifyCliLabel": "Vérifier la connexion de la CLI",
+        "awsVerifyHelp": "Exécutez cette commande dans un terminal pour vérifier que la CLI AWS est connectée :",
+        "copyVerifyCmd": "Copier la commande de vérification",
+        "disconnect": "Déconnecter",
+        "opTitle": "1Password",
+        "connectOpTitle": "Connecter 1Password",
+        "opLocalHelp": "Utilise la session de la CLI 1Password (op) ouverte sur cette machine.",
+        "installOpCli": "Documentation de la CLI",
+        "opVaultLabel": "Coffre par défaut (facultatif)",
+        "opVaultPlaceholder": "Ingénierie",
+        "opAccountShort": "Compte (facultatif)",
+        "opAccountPlaceholder": "my.1password.com",
+        "opVerifyHelp": "Exécutez cette commande dans un terminal pour vérifier que la CLI 1Password est connectée :",
+        "providersTitle": "Fournisseurs de secrets",
+        "providersDesc": "Récupérez les secrets auprès d’un gestionnaire sans enregistrer leurs valeurs dans Orca.",
+        "cloudSandboxesRole": "Bacs à sable cloud : rôle",
+        "notSetUp": "Non configuré",
+        "manage": "Gérer",
+        "setUp": "Configurer",
+        "cloudSandboxesConnect": "Bacs à sable cloud :"
+      },
+      "env": {
+        "keyPlaceholder": "ENV_NAME",
+        "valuePlaceholder": "Valeur",
+        "emptyPlain": "Vide",
+        "editValue": "Modifier la valeur",
+        "remove": "Supprimer la variable d’environnement",
+        "removeShort": "Supprimer la variable",
+        "importEmpty": "Aucune paire CLÉ=VALEUR valide dans le texte .env.",
+        "importedOne": "1 variable ajoutée",
+        "importedMany": "{{count}} variables ajoutées",
+        "invalidNameShort": "Utilisez A–Z, 0–9 et _",
+        "duplicateName": "{{key}} existe déjà",
+        "removedToast": "{{key}} a été supprimée",
+        "title": "Variables d’environnement",
+        "descriptionShort": "Valeurs non confidentielles pour les terminaux, les agents et les hooks.",
+        "importDotenv": "Importer un .env",
+        "emptyState": "Aucune variable pour le moment",
+        "addVariable": "Ajouter une variable",
+        "edit": "Modifier"
+      },
+      "members": {
+        "anchorRemoveDisabled": "Le dépôt initial sert de base à ce projet et ne peut pas être retiré.",
+        "lastMemberRemoveDisabled": "Le projet doit inclure au moins un dépôt ou un dossier.",
+        "badgeFolder": "Dossier",
+        "badgeGit": "Git",
+        "badgeInitial": "Initial",
+        "localOnlyRemote": "Dépôt Git local (sans dépôt distant)",
+        "defaultRemoteLabel": "Dépôt distant",
+        "defaultRemoteAria": "Dépôt Git distant par défaut",
+        "defaultRemotePlaceholder": "origin",
+        "defaultBaseBranchLabel": "Branche de base",
+        "defaultBaseBranchAria": "Branche de base par défaut",
+        "defaultBasePlaceholder": "Par défaut",
+        "saveFailed": "Impossible d’enregistrer les membres du projet. Réessayez.",
+        "remove": "Retirer le membre",
+        "upgradedToGit": "Un dépôt Git a été détecté et {{name}} a été ajouté en tant que dépôt Git",
+        "refreshNoneFound": "Aucun nouveau dépôt trouvé dans le dossier",
+        "refreshAdded_one": "{{count}} dépôt du dossier a été ajouté",
+        "refreshAdded_other": "{{count}} dépôts du dossier ont été ajoutés",
+        "title": "Dépôts et dossiers",
+        "description": "Les nouveaux espaces de travail incluent ces membres. Les modifications des dossiers liés sont partagées.",
+        "addMenu": "Ajouter",
+        "addPlainFolder": "Ajouter un dépôt ou un dossier depuis le disque…",
+        "refreshFolderRepos": "Rechercher des dépôts dans le dossier…",
+        "connectGitHubRepo": "Connecter un dépôt GitHub…",
+        "connectGitHubRepoSoon": "GitHub App · Bientôt disponible avec Cloud",
+        "linkExistingSubmenu": "Lier un dépôt existant",
+        "refreshAdded_many": "{{count}} dépôts du dossier ont été ajoutés"
+      },
+      "secrets": {
+        "duplicateName": "{{name}} existe déjà",
+        "whitespaceValueError": "La valeur du secret ne peut pas contenir uniquement des espaces.",
+        "addSecret": "Ajouter un secret",
+        "editDialogTitle": "Modifier {{name}}",
+        "setDialogTitle": "Définir {{name}}",
+        "savedOnHost": "Enregistré sur {{host}}",
+        "nameLabel": "Nom",
+        "addPlaceholder": "DATABASE_URL",
+        "sourceShort": "Source",
+        "sourceValue": "Valeur",
+        "providerAws": "AWS Secrets Manager",
+        "providerOnePassword": "1Password",
+        "valueOptionalLabel": "Valeur (facultative)",
+        "placeholderVaultShort": "Collez la valeur du secret",
+        "hideValue": "Masquer la valeur",
+        "showValue": "Afficher la valeur",
+        "awsNotSetup": "AWS Secrets Manager n’est pas configuré pour ce projet.",
+        "setupAws": "Configurer AWS",
+        "awsSecretIdLabel": "Nom ou ARN du secret",
+        "placeholderAws": "prod/app/secrets ou arn:aws:secretsmanager:…",
+        "optionsLabel": "Options",
+        "placeholderAwsJsonKey": "Clé JSON (facultative)",
+        "placeholderAwsRegion": "Région AWS (facultative)",
+        "opNotSetup": "1Password n’est pas configuré pour ce projet.",
+        "setupOp": "Configurer 1Password",
+        "opRefLabelShort": "Référence du secret",
+        "placeholderOnePasswordVault": "op://{{vault}}/item/field",
+        "placeholderOnePassword": "op://vault/item/field",
+        "opRefFormatHint": "Utilisez op://<vault>/<item>/<field>",
+        "localHost": "Cet appareil",
+        "notSet": "Non défini",
+        "savedOnThisDevice": "Enregistré sur cet appareil",
+        "hostEnvPrefix": "Environnement de l’hôte",
+        "yamlSourceBadge": "orca.yaml",
+        "statusReady": "Prêt",
+        "statusFailed": "Échec",
+        "setValue": "Définir la valeur",
+        "moreActions": "Actions sur le secret",
+        "clearValue": "Effacer la valeur",
+        "removeSecret": "Supprimer le secret",
+        "removeFailed": "Impossible de supprimer le secret {{name}}. Réessayez.",
+        "removePartialHosts": "{{name}} a été supprimé, mais les valeurs enregistrées sur {{hosts}} n’ont pas pu être effacées",
+        "saveFailed": "Impossible d’enregistrer le secret {{name}}. Réessayez.",
+        "providerDisconnected": "Déconnecté",
+        "declaredInYaml": "Déclaré dans orca.yaml",
+        "secretsTitle": "Secrets",
+        "descriptionShort": "Chaque hôte récupère les valeurs au démarrage d’un terminal ou d’un agent.",
+        "readySummary": "{{ready}} sur {{total}} prêts",
+        "docsLink": "Documentation",
+        "targetHost": "Liaisons sur l’hôte",
+        "checkShort": "Vérifier",
+        "emptyState": "Aucun secret pour le moment"
+      },
+      "hub": {
+        "newTabAgent": "Agent des nouveaux onglets",
+        "followGlobal": "Utiliser le réglage global",
+        "general": "Général",
+        "members": "Dépôts et dossiers",
+        "secrets": "Secrets et environnement",
+        "hooks": "Hooks et nettoyage",
+        "worktrees": "Worktrees et fichiers",
+        "hosts": "Hôtes et environnement d’exécution",
+        "agents": "Autorisations de l’agent et navigateur",
+        "mcp": "Serveurs MCP",
+        "sourceControl": "Gestion de versions et GitHub",
+        "memberCount_one": "{{count}} membre",
+        "memberCount_other": "{{count}} membres",
+        "envCount": "{{count}} var. d’env.",
+        "secretCount_one": "{{count}} secret",
+        "secretCount_other": "{{count}} secrets",
+        "none": "Aucun",
+        "generalDesc": "Nom affiché, icône, projet Jira et visibilité dans la barre latérale",
+        "contextGroup": "Contexte du projet",
+        "contextGroupDesc": "Code, secrets, serveurs MCP et hooks de configuration fournis aux espaces de travail, aux bots et aux bacs à sable.",
+        "membersDesc": "Dépôts Git et dossiers sans Git inclus dans ce projet",
+        "secretsDesc": "Noms des secrets déclarés et liaisons avec les coffres locaux de chaque hôte",
+        "mcpDesc": "Le projet hérite des serveurs MCP globaux. Vous pouvez activer ou désactiver les exceptions.",
+        "hooksDesc": "Scripts de configuration et d’archivage, orca.yaml et nettoyage des espaces de travail",
+        "workspaceHostsGroup": "Espace de travail et hôtes",
+        "workspaceHostsGroupDesc": "Copies de travail propres à chaque hôte, réglages par défaut des worktrees et préférences locales.",
+        "worktreesDesc": "Chemins partagés, préréglages de sparse checkout et outil de formatage",
+        "hostsDesc": "Configuration des hôtes et préférences locales d’exécution",
+        "agentsDesc": "Politique de confiance des dossiers et profil de navigateur partagé",
+        "sourceControlDesc": "Synchronisation des forks, compte GitHub et paramètres des commits par IA",
+        "memberCount_many": "{{count}} membres",
+        "secretCount_many": "{{count}} secrets"
+      },
+      "general": {
+        "identityDesc": "Nom, icône et valeurs par défaut de l’ensemble du projet."
+      },
+      "worktrees": {
+        "defaultsTitle": "Réglages par défaut des worktrees",
+        "defaultsDesc": "Branche, répertoire et visibilité par défaut des nouveaux worktrees."
+      }
+    },
     "breadcrumb": {
       "settings": "Paramètres",
       "label": "Fil d'Ariane des paramètres",
-      "close": "Fermer les paramètres"
+      "close": "Fermer les paramètres",
+      "projectSettings": "Paramètres du projet"
     },
     "search": {
       "clear": "Effacer la recherche",
@@ -2011,8 +2214,20 @@
         "on": "Activé dans ce dépôt",
         "add": "Ajouter un serveur pour ce dépôt",
         "files": "Issus des fichiers de ce dépôt",
-        "open": "Ouvrir {{file}}"
-      }
+        "open": "Ouvrir {{file}}",
+        "inheritedDescription": "Ce projet hérite des serveurs MCP globaux activés pour tous les espaces de travail sur {{host}}. Activez ou désactivez un serveur ci-dessous pour modifier son état dans ce projet.",
+        "manageGlobal": "Gérer les serveurs globaux",
+        "scopeInherited": "Hérité",
+        "scopeOffHere": "Désactivé ici",
+        "scopeOnlyHere": "Réglage propre au projet"
+      },
+      "folder": {
+        "add": "Ajouter un serveur pour ce dossier",
+        "files": "Fournis par les fichiers de ce dossier",
+        "on": "Activé dans ce dossier"
+      },
+      "refresh": "Actualiser",
+      "unreachable": "Impossible de joindre {{host}}. Vérifiez que l’hôte est en ligne et connecté, puis réessayez."
     },
     "pairedServerAccess": {
       "thisServer": "ce serveur",
@@ -2105,6 +2320,18 @@
         "loadFailed": "Impossible de charger l’URL du serveur Gitea enregistrée pour cet hôte.",
         "retryLoad": "Réessayer"
       }
+    },
+    "projectGroup": {
+      "upgradeBannerDescription": "Convertissez ce groupe de dossiers en un seul projet multidépôt avec des worktrees coordonnés et une gestion de versions unifiée. Vos hooks personnalisés et vos espaces de travail seront conservés.",
+      "upgradeBannerTitle": "Convertir en projet multidépôt",
+      "upgradeButton": "Convertir en projet multidépôt",
+      "upgradeUnavailable": "Ce groupe ne contient aucun dépôt local à convertir.",
+      "upgradedToMultiRepo": "« {{name}} » a été converti en projet multidépôt"
+    },
+    "projects": {
+      "overviewDescription": "Choisissez un projet pour configurer ses dépôts, ses secrets, ses hooks et les réglages par défaut de ses espaces de travail.",
+      "scripts": "Scripts",
+      "showCheckouts": "Afficher les copies de travail de {{name}}"
     }
   },
   "menu": {
@@ -24219,7 +24446,15 @@
         "folderSetupDescription": "Scripts locaux et partagés exécutés après la création d'un espace de travail.",
         "folderArchiveDescription": "Scripts locaux et partagés exécutés avant la suppression d'un espace de travail.",
         "folderSetupFieldDescription": "S'exécute après la création d'un espace de travail : créer des worktrees enfants, installer les dépendances, copier les fichiers d'environnement.",
-        "folderArchiveFieldDescription": "S'exécute avant la suppression d'un espace de travail."
+        "folderArchiveFieldDescription": "S'exécute avant la suppression d'un espace de travail.",
+        "approveOrcaYaml": "Approuver",
+        "approveOrcaYamlAria": "Approuver les scripts d’orca.yaml",
+        "orcaYamlApprovalDescription": "Autorisez l’exécution des scripts partagés du dépôt sans demande de confirmation.",
+        "orcaYamlApprovalTitle": "Scripts d’orca.yaml",
+        "orcaYamlApproved": "Approuvé",
+        "orcaYamlNeedsApproval": "Approbation requise",
+        "revokeOrcaYamlApproval": "Révoquer",
+        "revokeOrcaYamlApprovalAria": "Révoquer l’approbation des scripts d’orca.yaml"
       },
       "workspaceCleanup": {
         "title": "Nettoyage des espaces de travail",
@@ -24441,7 +24676,10 @@
           "rulesDescription": "Règles de nettoyage des espaces de travail qui s'appliquent à ce projet.",
           "keywordCleanup": "nettoyage",
           "keywordDelete": "supprimer",
-          "keywordMerged": "fusionné"
+          "keywordMerged": "fusionné",
+          "dialogRuleTitle": "règles de nettoyage de {{name}}",
+          "followingGlobal": "Les règles globales s’appliquent : {{rules}}.",
+          "paused": "Le nettoyage automatique est suspendu pour {{name}}."
         }
       },
       "bitbucket": {
@@ -26038,7 +26276,9 @@
     "cancel": "Annuler",
     "unassigned": "Non assigné",
     "copy": "Copier",
-    "delete": "Supprimer"
+    "delete": "Supprimer",
+    "save": "Enregistrer",
+    "undo": "Annuler"
   },
   "fileExplorer": {
     "root": {

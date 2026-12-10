@@ -41,8 +41,12 @@ export const JA_PHRASE_FIXES = [
     pattern: /エージェント/g,
     replacement: 'Agent',
     whenEnIncludes: 'agent',
-    // Skills filters and metadata are Japanese UI labels, not agent product prose.
-    skipKeyPrefixes: ['auto.components.skills.', 'components.native-chat.tool.row.subagent']
+    // Preserve the generic agent label in settings, skills filters, and subagent metadata.
+    skipKeyPrefixes: [
+      'auto.components.skills.',
+      'components.native-chat.tool.row.subagent',
+      'settings.project.'
+    ]
   },
   { pattern: /解雇/g, replacement: '閉じる', whenEnIncludes: 'Dismiss' },
   { pattern: /却下/g, replacement: '閉じる', whenEnIncludes: 'Dismiss' },
