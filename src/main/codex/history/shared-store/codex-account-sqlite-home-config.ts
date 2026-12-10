@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import {
   applyCodexSharedSqliteHome,
+  hasCodexSqliteHomeConfig,
   readCodexSharedSqliteHome
 } from '../../configuration/toml/config-toml-shared-sqlite-home'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
@@ -35,11 +36,14 @@ export async function codexHomeUsesSharedStore(
   signal?: AbortSignal
 ): Promise<boolean> {
   const storeHome = getSystemCodexHomePath()
-  if (accountHome === null || accountHome === storeHome || process.env.CODEX_SQLITE_HOME?.trim()) {
+  if (accountHome === null || accountHome === storeHome) {
     return true
   }
   const config = await readConfig(join(accountHome, 'config.toml'), signal)
-  return readCodexSharedSqliteHome(config) === storeHome
+  // The home's own sqlite_home outranks CODEX_SQLITE_HOME, so only Orca's line to the store counts.
+  return hasCodexSqliteHomeConfig(config)
+    ? readCodexSharedSqliteHome(config) === storeHome
+    : Boolean(process.env.CODEX_SQLITE_HOME?.trim())
 }
 
 /** Orca's sqlite_home line in the home's own config; never the user's ~/.codex config. */

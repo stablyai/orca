@@ -163,6 +163,10 @@ it('reads the target config fresh and stops a move whose goal was paused meanwhi
   // A user's own sqlite_home is a private store, not the shared one.
   writeFileSync(join(target, 'config.toml'), 'sqlite_home = "/tmp/private-goals"\n')
   expect(await codex.continuePrompt?.(pane)).toBeUndefined()
+  // It outranks CODEX_SQLITE_HOME too.
+  vi.stubEnv('CODEX_SQLITE_HOME', '/tmp/common-goals')
+  expect(await codex.continuePrompt?.(pane)).toBeUndefined()
+  vi.stubEnv('CODEX_SQLITE_HOME', '')
   // The history pass links the home after that first check; the next move sees it.
   writeFileSync(join(target, 'config.toml'), '')
   await writeSharedSqliteHome(target, getSystemCodexHomePath())
