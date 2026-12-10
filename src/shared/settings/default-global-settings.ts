@@ -1,4 +1,5 @@
 import type { GlobalSettings } from './global-settings-types'
+import { DEFAULT_EXPERIMENTAL_SETTINGS } from './default-experimental-settings'
 import type { NotificationSettings } from '../notifications/notification-settings-types'
 import type { VoiceSettings } from '../speech/speech-types'
 import { DEFAULT_TERMINAL_FONT_WEIGHT_BOLD } from '../terminal/appearance/terminal-fonts'
@@ -159,10 +160,10 @@ export function buildDefaultSettings(args: {
     browserExtensionsEnabled: true,
     agentDefaultSurface: 'terminal',
     nativeChatResumeWorkOnRestart: true,
-    nativeChatQueueFollowUps: true,
     nativeChatAutoContinueAfterUsageLimit: true,
     nativeChatAutoContinueAfterUsageLimitDefaultedOn: true,
     nativeChatIdleStopMinutes: DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES,
+    nativeChatIdleCompaction: true,
     nativeChatInlineVisuals: true,
     nativeChatLinkPreviews: true,
     nativeChatOpenedPullRequests: true,
@@ -195,14 +196,15 @@ export function buildDefaultSettings(args: {
     orchestrationCoordinatorApprovalsEnabled: false,
     showArtifactsButton: false,
     showSkillsButton: false,
-    showMobileButton: true,
+    showPluginsButton: false,
+    // New profiles only; saved profiles without a choice keep it shown (keepMobileButtonForExistingProfiles).
+    showMobileButton: false,
     showPinnedWorktreesInGroups: false,
     ctrlTabOrderMode: 'mru',
     // Why: Orca-first keeps core shortcuts working from a focused terminal; TUI-ownership users opt in.
     terminalShortcutPolicy: 'orca-first',
-    floatingTerminalEnabled: true,
+    floatingTerminalEnabled: false,
     browserClientHostedRemoteEnabled: true,
-    antigravityManagedAgyEnabled: true,
     antigravityServerAutoUpdateEnabled: true,
     floatingTerminalDefaultedForAllUsers: true,
     floatingTerminalCwd: '~',
@@ -211,6 +213,8 @@ export function buildDefaultSettings(args: {
     floatingTerminalTriggerLocation: 'floating-button',
     notifications: args.notifications,
     diffDefaultView: 'inline',
+    diffGuessFileEncoding: true,
+    diffFileEncoding: 'utf8',
     diffWordWrap: false,
     diffShowWhitespace: false,
     diffCollapseUnchangedRegions: false,
@@ -222,6 +226,7 @@ export function buildDefaultSettings(args: {
     activeCodexManagedAccountId: null,
     activeCodexManagedAccountIdsByRuntime: { host: null, wsl: {} },
     claudeManagedAccounts: [],
+    providerAccountOrder: {},
     activeClaudeManagedAccountId: null,
     terminalScopeHistoryByWorktree: true,
     terminalHiddenViewParking: true,
@@ -230,9 +235,12 @@ export function buildDefaultSettings(args: {
     terminalHiddenWorktreeRetentionBudget: true,
     browserGuestWorktreeRetentionBudget: true,
     browserMemorySaverHours: DEFAULT_BROWSER_MEMORY_SAVER_HOURS,
+    agentBrowserUseEnabled: true,
+    giteaApiBaseUrl: null,
     terminalMainSideEffectAuthority: true,
     terminalHiddenDeliveryGate: true,
     terminalModelQueryAuthority: true,
+    terminalHiddenOutputTailReplay: true,
     defaultTuiAgent: null,
     disabledTuiAgents: [...DEFAULT_DISABLED_TUI_AGENTS],
     pluginSystemEnabled: true,
@@ -250,6 +258,7 @@ export function buildDefaultSettings(args: {
     skipDeleteArtifactConfirm: false,
     skipDeleteChatConfirm: false,
     skipCodexRateLimitResetConfirm: false,
+    skipClaudeRateLimitResetConfirm: false,
     defaultTaskViewPreset: 'all',
     defaultTaskSource: 'github',
     visibleTaskProviders: [...TASK_PROVIDERS],
@@ -298,21 +307,12 @@ export function buildDefaultSettings(args: {
     mobilePairingCustomAddress: null,
     mobilePairingCustomAddresses: [],
     machineName: '',
-    // Why: off keeps the cosmetic overlay unmounted for users who never opt in.
-    experimentalPet: false,
-    experimentalActivity: false,
-    experimentalActivityDefaultedOffForAllUsers: true,
-    experimentalTerminalAttention: false,
-    experimentalAgentHibernation: false,
-    experimentalSharedCodexServers: false,
-    agentHibernationIdleMs: 30 * 60 * 1000,
-    experimentalNewWorktreeCardStyle: true,
-    experimentalEphemeralVms: false,
-    experimentalWslHosts: false,
-    experimentalOrchestrationPanel: false,
+    ...DEFAULT_EXPERIMENTAL_SETTINGS,
     compactWorktreeCards: false,
     // Why: local desktop stays the default until the user picks a saved runtime environment.
     activeRuntimeEnvironmentId: null,
+    // Why: null keeps Automatic host selection (follow active workspace) until the user pins a default host.
+    defaultWorktreeHostId: null,
     // Why: hydrate a stable empty shape so renderer optional-chained reads never hit undefined.
     githubProjects: { pinned: [], recent: [], lastViewByProject: {}, activeProject: null },
     // Why: keep agent/model maps empty so first use follows the default agent's model, not a frozen stale choice.

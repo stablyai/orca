@@ -12,12 +12,13 @@ import { DISABLED_CHROMIUM_FEATURES } from './chromium-policy/disabled-chromium-
 import { readHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
 import { checkServeUserDataPath } from './serve-launch/serve-user-data-path-guard'
 import { stampRuntimeSourceEnv } from '../../shared/remote-runtime/host-catalog/runtime-source-env'
-import { isLinuxWaylandSession } from '../../shared/app-lifecycle/launch/linux-wayland-session'
+import { isCurrentLinuxWaylandSession } from './linux-display/current-linux-wayland-session'
 import {
   hasMissingProfileStateDatabaseWithRetainedAuthority,
   readActiveProfileId,
   readPersistedHttp1CompatibilityMode
 } from './network-compatibility/http1-compatibility-profile-state'
+import { declineBackgroundClientCertificates } from './network-compatibility/background-client-certificate-guard'
 
 const DEV_PARENT_SHUTDOWN_GRACE_MS = 3000
 const HTTP1_COMPATIBILITY_ENV_VAR = 'ORCA_DISABLE_HTTP2'
@@ -73,6 +74,7 @@ export function configureElectronNetworkCompatibility(
   options: NetworkCompatibilityOptions = {}
 ): void {
   installBestEffortSocketTypeOfService()
+  declineBackgroundClientCertificates(app)
   if (!shouldDisableHttp2ForElectronNetworking(options)) {
     return
   }
@@ -167,7 +169,8 @@ export function patchPackagedProcessPath(): void {
         // GUI PATH omits agent-specific install directories (#829).
         join(home, '.opencode/bin'),
         join(home, '.vite-plus/bin'),
-        join(home, '.grok/bin')
+        join(home, '.grok/bin'),
+        join(home, '.minimax-code/bin')
       )
     }
 
@@ -332,19 +335,12 @@ export function enableMainProcessGpuFeatures(): void {
     return
   }
 
-  if (process.platform === 'darwin') {
-    // Graphite can retain corrupt Metal tiles after idle. Keep this macOS fix unconditional if GPU fallback ever expands beyond win32.
-    app.commandLine.appendSwitch('disable-skia-graphite')
-  }
+  // #50940: Chromium 156 has no Ganesh/GL hardware mode on macOS, so disable-skia-graphite forces software compositing and disables WebGL.
 
   // Each terminal consumes WebGL context capacity; raise the default 16 limit while keeping leaks bounded.
   app.commandLine.appendSwitch('max-active-webgl-contexts', '128')
 
-  const waylandSession = isLinuxWaylandSession({
-    platform: process.platform,
-    env: process.env,
-    ozonePlatform: app.commandLine.getSwitchValue('ozone-platform')
-  })
+  const waylandSession = isCurrentLinuxWaylandSession()
   if (waylandSession) {
     // #5319: drop the Wayland GPU sandbox so Chromium opens the lost eager channel lazily.
     app.commandLine.appendSwitch('disable-gpu-sandbox')

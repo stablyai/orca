@@ -101,7 +101,8 @@ export const mainProcessState = {
   activeGpuFallbackMarker: null as GpuFallbackMarker | null,
   gpuFallbackActiveThisLaunch: false,
   gpuFeatureStatus: null as Electron.GPUFeatureStatus | null,
-  gpuCrashDiagnostics: null as GpuCrashDiagnosticsRecorder | null,
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: initial null slot populated during preflight on Windows.
+  gpuCrashDiagnostics: null as Pick<GpuCrashDiagnosticsRecorder, 'warm' | 'record'> | null,
   localPtyStartupReady: Promise.resolve(),
   localPtyProviderStartupReady: Promise.resolve(),
   isServeMode: false,

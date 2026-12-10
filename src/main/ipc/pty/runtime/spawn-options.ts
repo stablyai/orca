@@ -8,13 +8,10 @@ import {
   beginPtySpawnForWorktree
 } from '../host-env/fresh-spawn-routing'
 import { makePaneSpawnReservationKey } from '../pane/spawn-reservation'
-import {
-  assemblePtySpawnEnvDeletions,
-  assemblePtySpawnLaunchOptions,
-  seedPtySpawnSize
-} from '../spawn/spawn-options-assembly'
+import { assemblePtySpawnLaunchOptions, seedPtySpawnSize } from '../spawn/spawn-options-assembly'
+import { assemblePtySpawnEnvDeletions } from '../spawn/spawn-env-deletions'
 import { isRuntimeWslBackgroundStart, type RuntimePtySpawnState } from './spawn-state'
-import { prepareAntigravityAccountForLaunch } from '../../../antigravity/native-account-launch'
+import { prepareAntigravityAccountForSpawnOptions } from '../../../antigravity/native-account-launch'
 
 export async function buildRuntimePtySpawnOptions(
   ctx: RuntimePtySpawnState
@@ -45,14 +42,6 @@ export async function buildRuntimePtySpawnOptions(
     settings
   })
   ctx.env = deletions.env
-  await prepareAntigravityAccountForLaunch({
-    launchAgent: args.launchAgent,
-    command: ctx.launchCommand,
-    connectionId: args.connectionId,
-    isWsl: ctx.codexSelectionTarget.runtime === 'wsl',
-    env: ctx.env,
-    envToDelete: deletions.envToDelete
-  })
   ctx.materializedPaneKey = ctx.hostSessionBinding
     ? makePaneKey(ctx.hostSessionBinding.tabId, ctx.hostSessionBinding.leafId)
     : null
@@ -81,6 +70,7 @@ export async function buildRuntimePtySpawnOptions(
     requestedAgentTeamsPath: ctx.requestedAgentTeamsPath,
     selectedCodexHomePath: ctx.selectedCodexHomePath,
     shellOverride: ctx.daemonShellOverride,
+    gitBashAvailable: ctx.gitBashAvailable,
     paneKey: ctx.spawnIdentityPaneKey,
     sessionId: ctx.sessionId,
     spawnIntent: ctx.preAdoptedStablePane ? undefined : args.spawnIntent,
@@ -92,13 +82,38 @@ export async function buildRuntimePtySpawnOptions(
   })
   ctx.spawnOptions = launch.spawnOptions
   ctx.env = launch.env
+  if (launch.env) {
+    ctx.deps.runtime?.shareClaudeAgentTeamsLeadMcpEnv(launch.env)
+  }
   ctx.launchCommand = launch.launchCommand
+  ctx.terminalMcp = launch.terminalMcp
+  ctx.antigravityAccountNotice = ctx.preAdoptedStablePane
+    ? undefined
+    : await prepareAntigravityAccountForSpawnOptions({
+        launchAgent: args.launchAgent,
+        command:
+          launch.spawnOptions.command ??
+          args.command ??
+          launch.launchCommand ??
+          args.launchConfig?.agentCommand,
+        connectionId: args.connectionId,
+        isWsl: ctx.codexSelectionTarget.runtime === 'wsl',
+        env: launch.env,
+        envToDelete: deletions.envToDelete,
+        isDaemonHostSpawn: ctx.isDaemonHostSpawn,
+        spawnOptions: launch.spawnOptions,
+        onAccountPrepared: (accountId, selectionRevision) => {
+          ctx.antigravityLaunchAccountId = accountId
+          ctx.antigravityLaunchSelectionRevision = selectionRevision
+        }
+      })
   ctx.provisionalPtySize = seedPtySpawnSize({
     sessionId: ctx.sessionId,
     sessionAppId: ctx.effectiveSessionAppId,
     isFreshSessionId: ctx.ownsNewIncarnation,
     // Host requests, including defaults, are intentional; only a live cached grid outranks them.
     requestIsUnmeasured: false,
+    startGridUnmeasured: args.startGridUnmeasured === true,
     cols: args.cols,
     rows: args.rows
   })

@@ -1,3 +1,4 @@
+import { keptProviderRelayUnreachableWithin } from '../../../provider-relay/provider-relay-kept-rebind'
 import {
   isAgentSessionWireRefusalCode,
   refuse,
@@ -37,7 +38,8 @@ import {
 import { structuredAgentSessionFailureWordsContext } from '../operations/structured-agent-session-send-preparation'
 import {
   providerExecutableMissing,
-  providerLaunchFolderMissing
+  providerLaunchFolderMissing,
+  providerSpawnAbsent
 } from '../../../provider-process/provider-executable-missing'
 import { argumentProblemOf } from '../../agent-launch/structured-agent-arguments-error'
 import { agentCliInstallationProblemOf } from '../../agent-launch/agent-cli-installation-error'
@@ -83,13 +85,16 @@ export function failedAcquisitionSettlement(
     }
     return { exitProof: 'unproven', outcome: { status: 'failed', ...outcome } }
   }
-  const exitProof = isAgentSessionPreSpawnError(error)
-    ? 'processless'
-    : error instanceof AgentSessionAcquisitionRootExitObservedError
-      ? error.deathEvidenceKind === 'kill-delivered'
-        ? 'kill-delivered'
-        : 'root-exit-observed'
-      : 'exit-proven'
+  // An unreachable kept agent is unknown, not exited: no death evidence may resettle its last run.
+  const exitProof = keptProviderRelayUnreachableWithin(error)
+    ? 'unproven'
+    : isAgentSessionPreSpawnError(error)
+      ? 'processless'
+      : error instanceof AgentSessionAcquisitionRootExitObservedError
+        ? error.deathEvidenceKind === 'kill-delivered'
+          ? 'kill-delivered'
+          : 'root-exit-observed'
+        : 'exit-proven'
   const raw = error instanceof Error ? error.message : String(error)
   const details = failedAcquisitionDetails(error)
   const message =
@@ -116,7 +121,12 @@ function isExitProvenAcquisitionFailure(error: unknown): error is Error {
   )
 }
 
-/** Only typed refusal or observed provider exit identifies cause; cleanup absence alone cannot. */
+/** No agent outlives the start: its exit was observed, or the spawn never started one. */
+function isSpawnSettledAcquisitionFailure(error: unknown): error is Error {
+  return isExitProvenAcquisitionFailure(error) || isAgentSessionPreSpawnError(error)
+}
+
+/** Only a typed refusal, observed exit or empty spawn names a cause; cleanup absence cannot. */
 function failedAcquisitionDetails(
   error: unknown
 ): AgentSessionRefusalDetailsByCode['agent_session_operation_invalid'] | undefined {
@@ -135,10 +145,10 @@ function failedAcquisitionDetails(
   if (isAgentSessionPreSpawnError(error) && error.reason) {
     return { reason: error.reason }
   }
-  if (isExitProvenAcquisitionFailure(error) && providerExecutableMissing(error)) {
+  if (isSpawnSettledAcquisitionFailure(error) && providerExecutableMissing(error)) {
     return { reason: 'cliMissing' }
   }
-  if (isExitProvenAcquisitionFailure(error) && providerLaunchFolderMissing(error)) {
+  if (isSpawnSettledAcquisitionFailure(error) && providerLaunchFolderMissing(error)) {
     return { reason: 'launchFolderMissing' }
   }
   if (isExitProvenAcquisitionFailure(error) && providerExitObserved(error)) {
@@ -156,7 +166,10 @@ export function failedAcquisitionRefusal(
     error instanceof AgentSessionAcquisitionRefusal ||
     isExitProvenAcquisitionFailure(error) ||
     (isAgentSessionPreSpawnError(error) &&
-      (error.reason || argumentProblemOf(error) || agentCliInstallationProblemOf(error)))
+      (error.reason ||
+        argumentProblemOf(error) ||
+        agentCliInstallationProblemOf(error) ||
+        providerSpawnAbsent(error)))
   ) {
     return {
       ok: false,

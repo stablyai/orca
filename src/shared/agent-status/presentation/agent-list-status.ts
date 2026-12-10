@@ -32,6 +32,11 @@ export const AGENT_LIST_STATUS_RANK: Record<AgentListStatus, number> = {
   idle: 10
 }
 
+/** Waiting on the user, as desktop's rows and Needs You badge mean it; Failed and Couldn't confirm are outcomes. */
+export function agentListStatusNeedsYou(status: AgentListStatus): boolean {
+  return status === 'waiting' || status === 'blocked' || status === 'permission'
+}
+
 /** How the desktop Agents list shows one agent pane; unlisted panes are not in the list at all. */
 export type AgentListVerdict =
   /** `unread`: a closed chat's finished turn not yet read, for its chat row. */
@@ -71,6 +76,8 @@ export type AgentListVerdictUpdate =
 export type AgentPaneActivityChange = {
   kind: 'read' | 'unread' | 'clear'
   paneKeys: string[]
+  /** When set on a `read`, skip panes that already received a newer turn than this timestamp. */
+  upToTimestamp?: number
 }
 
 export type AgentPaneActivityRequest = AgentPaneActivityChange & { requestId: string }

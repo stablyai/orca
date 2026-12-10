@@ -1,6 +1,7 @@
 import { getOmpModelCommandSourceLines } from './omp-model-command-source'
 import { getPiPrefillHandlerSourceLines } from '../prefill-extension-source'
 import { getAgentStatusInputRedactionSourceLines } from './agent-status-input-redaction-source'
+import { getPiAgentStatusToolHandlersSourceLines } from './agent-status-tool-handlers-source'
 import type { PiAgentKind } from '../../../../shared/agent-launch/catalog/pi-agent-kind'
 import { getOmpSessionOwnerHandlerSourceLines } from './omp-session-status-owner-source'
 import { getOmpPlanReviewHandlerSourceLines } from './omp-plan-review-source'
@@ -22,8 +23,10 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
           "  onStatus('session_start', (event, ctx) => {",
           '    updateSessionMetadata(ctx)',
           ...(kind === 'pi' ? ['    piUiPromptDepth = 0', '    captureNativeChatUi(ctx)'] : []),
+          '    syncHeldTurnRepostCheck()',
           '    // Reload replaces registration without ending the turn; preserve status and unread state.',
           "    if (event.reason === 'reload') return",
+          '    clearToolCallInputState()',
           "    post('session_start')",
           ...(kind === 'pi'
             ? [
@@ -42,6 +45,8 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
   const ctxParam = ', ctx'
   const bareCtxParams = '_event, ctx'
   const captureSessionMetadata = ['    updateRuntimeOmpSessionMetadata(ctx)']
+  // OMP auto-learn runs capture tools after agent_end with no agent_start; they must not reopen a done pane.
+  const skipOmpToolOutsideTurn = ['    if (isOmpRuntime() && !isTurnInFlight()) return']
   const primeDaemonWorkerGuard =
     kind === 'prime-agent'
       ? [
@@ -69,9 +74,11 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
           `  onStatus('tool_approval_resolved', (event${ctxParam}) => {`,
           ...captureSessionMetadata,
           '    if (!isOmpRuntime()) return',
+          // Auto-learn capture approvals resolve after agent_end, and no later end returns the pane to done.
           "    post('tool_approval_resolved', {",
           '      tool_name: event.toolName,',
           '      approved: event.approved,',
+          '      is_idle: !isTurnInFlight() && !isHeldByChildren(),',
           '    })',
           '  })',
           ''
@@ -153,29 +160,11 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
     "    post('agent_start')",
     '  })',
     '',
-    `  onStatus('tool_execution_start', (event${ctxParam}) => {`,
-    ...captureSessionMetadata,
-    "    post('tool_execution_start', {",
-    '      tool_name: event.toolName,',
-    '      tool_input: sanitizeStatusToolInput(event.args),',
-    '    })',
-    '  })',
-    '',
-    `  onStatus('tool_call', (event${ctxParam}) => {`,
-    ...captureSessionMetadata,
-    "    post('tool_call', {",
-    '      tool_name: event.toolName,',
-    '      tool_input: sanitizeStatusToolInput(event.input),',
-    '    })',
-    '  })',
-    '',
-    `  onStatus('tool_execution_end', (event${ctxParam}) => {`,
-    ...captureSessionMetadata,
-    "    post('tool_execution_end', {",
-    '      tool_name: event.toolName,',
-    '    })',
-    '  })',
-    '',
+    ...getPiAgentStatusToolHandlersSourceLines(
+      ctxParam,
+      captureSessionMetadata,
+      skipOmpToolOutsideTurn
+    ),
     ...approvalHandlers,
     ...(kind === 'prime-agent' ? [] : getOmpPlanReviewHandlerSourceLines()),
     ...getPiAgentStatusUiPromptHandlerSourceLines(kind),
@@ -222,6 +211,7 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
     '    lifecycleState.waiting = false',
     '    if (lifecycleState.completionPostedGeneration === lifecycleState.endedRunGeneration) return false',
     '    lifecycleState.completionPostedGeneration = lifecycleState.endedRunGeneration',
+    '    clearToolCallInputState()',
     // Separate from completion generation: a fresh pane without a turn is idle.
     ...(kind === 'pi' ? ['    piTurnInFlight = false'] : []),
     // Session boundary is not successful completion; record it quietly.

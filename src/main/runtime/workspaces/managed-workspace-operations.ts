@@ -48,19 +48,26 @@ export abstract class OrcaRuntimeWithListManagedWorktrees extends RuntimeWorkspa
   async listDetectedManagedWorktrees(
     repoSelector: string,
     connectionId?: string | null,
-    sourceDefaultsSupported = true
+    sourceDefaultsSupported = true,
+    acceptRepoCatalogKind = true
   ): Promise<DetectedWorktreeListResult> {
     return this.listDetectedWorktreesForResolvedRepo(
       await this.resolveRepoSelectorForConnection(repoSelector, connectionId),
-      sourceDefaultsSupported
+      sourceDefaultsSupported,
+      acceptRepoCatalogKind
     )
   }
 
   protected listDetectedWorktreesForResolvedRepo(
     repo: Repo,
-    sourceDefaultsSupported = true
+    sourceDefaultsSupported = true,
+    acceptRepoCatalogKind = true
   ): Promise<DetectedWorktreeListResult> {
-    return this.managedWorktreeQueries.listDetected(repo, sourceDefaultsSupported)
+    return this.managedWorktreeQueries.listDetected(
+      repo,
+      sourceDefaultsSupported,
+      acceptRepoCatalogKind
+    )
   }
 
   async teardownMissingManagedWorktreeTerminals(

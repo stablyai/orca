@@ -1,7 +1,8 @@
+import { getSystem32ExePath } from '../../../windows/windows-command-paths'
+
 // Absolute forward-slash paths prevent PATH hijacking and survive cmd.exe and Git Bash.
 export function getWindowsSystem32Path(relativePath: string): string {
-  const systemRoot = process.env.SystemRoot || 'C:\\Windows'
-  return `${systemRoot.replaceAll('\\', '/')}/System32/${relativePath}`
+  return getSystem32ExePath(relativePath).replaceAll('\\', '/')
 }
 
 export function getWindowsPowerShellExecutablePath(): string {
@@ -36,5 +37,7 @@ export function wrapWindowsPowerShellEncodedCommand(
   command: string,
   options: WindowsPowerShellHookOptions = {}
 ): string {
-  return `${getWindowsPowerShellExecutablePath()} ${WINDOWS_POWERSHELL_HOOK_SWITCHES} -EncodedCommand ${encodeWindowsPowerShellHookCommand(command, options)}`
+  const exe = getWindowsPowerShellExecutablePath()
+  const launcher = /\s/.test(exe) ? `"${exe}"` : exe
+  return `${launcher} ${WINDOWS_POWERSHELL_HOOK_SWITCHES} -EncodedCommand ${encodeWindowsPowerShellHookCommand(command, options)}`
 }

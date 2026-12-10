@@ -10,7 +10,9 @@ import type {
   ProviderTimelineTextItem
 } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH } from '../../../shared/agent-status/child-work/agent-status-child-work'
+import type { NativeChatSubagentState } from '../../../shared/native-chat/native-chat-types'
 import type {
   AcpChildSessionReport,
   AcpDialect,
@@ -18,13 +20,14 @@ import type {
 } from '../acp-dialects/acp-dialect'
 import type { SessionNotification } from '../generated/acp-protocol.generated'
 import { acpNotificationEnvelopeSchema } from '../protocol/acp-session-events'
+import { AcpChildActiveCalls } from './acp-child-active-calls'
 import { acpSubagentOutcome, type AcpSubagents } from './acp-subagents'
 import type { AcpToolTimeline } from './acp-tool-timeline'
 import { acpNamedTextKey } from './acp-turn-messages'
 
 const textKey = (item: ProviderTimelineTextItem): string => ('id' in item ? item.id : item.stream)
 
-const sessionSchema = z.object({ sessionId: z.string() })
+const sessionSchema = lazyZodSchema(() => z.object({ sessionId: z.string() }))
 
 export class AcpChildSessions {
   /** ACP has no message end; a child's text closes at the next message on its channel, or when it ends. */
@@ -35,13 +38,16 @@ export class AcpChildSessions {
   private readonly running = new Set<string>()
   /** Live children whose execution has started, so closing their session interrupts it. */
   private readonly executing = new Set<string>()
+  private readonly activeCalls: AcpChildActiveCalls
 
   constructor(
     private readonly rootSessionId: string,
     private readonly dialect: AcpDialect,
     private readonly subagents: AcpSubagents,
     private readonly tools: AcpToolTimeline
-  ) {}
+  ) {
+    this.activeCalls = new AcpChildActiveCalls(dialect, subagents, tools)
+  }
 
   live(): readonly string[] {
     return [...this.running]
@@ -49,6 +55,34 @@ export class AcpChildSessions {
 
   started(id: string): boolean {
     return this.executing.has(id)
+  }
+
+  /** Children a kept agent still ran when the earlier app quit: a user's Stop ends them too. */
+  carryRunning(ids: readonly string[]): void {
+    if (this.dialect.childSessionStop) {
+      for (const id of ids) {
+        this.running.add(id)
+        this.executing.add(id)
+      }
+    }
+  }
+
+  hasActiveCalls = (): boolean => this.activeCalls.hasActive()
+
+  reconcile(id: string, state: NativeChatSubagentState, at: number): ProviderTimelineEvent[] {
+    const events = this.subagents.reconcile(id, state, this.rootSessionId, at)
+    if (this.subagents.isEnded(id)) {
+      this.activeCalls.clearChild(id)
+    }
+    return events
+  }
+
+  dispose(): void {
+    this.openText.clear()
+    this.replies.clear()
+    this.running.clear()
+    this.executing.clear()
+    this.activeCalls.clear()
   }
 
   /** A child session's events, or undefined when the notification is the root's own. */
@@ -70,6 +104,9 @@ export class AcpChildSessions {
         return []
       }
       const state = this.dialect.subagentSessionEnd?.(method, params)
+      if (state) {
+        this.activeCalls.clearChild(id)
+      }
       return state ? this.subagents.reconcile(id, state, this.rootSessionId, at) : []
     }
     if (extension?.disposition !== 'map' || !extension.child) {
@@ -95,14 +132,19 @@ export class AcpChildSessions {
     const reply = child.state === 'completed' && latest?.final ? latest.text : undefined
     // Plain frames for a known child carry no lifecycle, so they publish no evidence.
     const events =
-      known && child.state === undefined
+      child.updateOnly || (known && child.state === undefined && child.tokens === undefined)
         ? []
         : subagents.translate(
             [
               {
                 id: child.agentId,
-                state: child.state ?? 'working',
+                ...(child.state !== undefined
+                  ? { state: child.state }
+                  : known
+                    ? {}
+                    : { state: 'working' }),
                 ...(child.label ? { label: child.label } : {}),
+                ...(child.tokens !== undefined ? { tokens: child.tokens } : {}),
                 ...(child.started ? { restart: true as const } : {}),
                 ...(child.error ? { error: child.error } : {}),
                 ...(reply ? { reply } : {}),
@@ -121,7 +163,11 @@ export class AcpChildSessions {
         })
       )
     }
+    if (child.updateOnly) {
+      return events
+    }
     if (child.state === undefined || acpSubagentOutcome(child.state) === undefined) {
+      this.activeCalls.promote(child.agentId)
       if (child.state !== undefined || !known) {
         this.running.add(child.agentId)
       }
@@ -133,6 +179,7 @@ export class AcpChildSessions {
       this.running.delete(child.agentId)
       this.executing.delete(child.agentId)
       this.replies.delete(child.agentId)
+      this.activeCalls.clearChild(child.agentId)
       events.push(
         ...this.closeText(`${child.agentId}:assistant`),
         ...this.closeText(`${child.agentId}:reasoning`)
@@ -184,6 +231,16 @@ export class AcpChildSessions {
       }
       // An unscoped join keeps partial tool context between updates.
       events = this.tools.translate(update, this.dialect, join)
+      const first = events[0]
+      const toolBody =
+        first &&
+        (first.type === 'item.open' ||
+          first.type === 'item.update' ||
+          first.type === 'item.close') &&
+        first.body.kind === 'tool-call'
+          ? first.body
+          : undefined
+      this.activeCalls.observe(producer.agentId, update, toolBody)
     } else {
       return []
     }
@@ -191,11 +248,10 @@ export class AcpChildSessions {
       event.type === 'item.open' ||
       event.type === 'item.update' ||
       event.type === 'item.close' ||
-      event.type === 'text.delta'
+      event.type === 'text.delta' ||
+      event.type === 'provider.frame'
         ? { ...event, join: placed, producer }
-        : event.type === 'provider.frame'
-          ? { ...event, join: placed }
-          : event
+        : event
     )
   }
 

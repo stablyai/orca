@@ -24,6 +24,7 @@ import {
   adoptsCliConversations,
   CLI_CONVERSATION_ADOPTING_AGENTS,
   cliConversationRowsShareAgent,
+  hostSupportsCliConversationResume,
   type CliConversationRowAgent
 } from '../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import { agentForksConversations } from '../../../../../shared/agent-launch/startup/agent-resume-argv'
@@ -45,7 +46,6 @@ import '../../right-sidebar/ai-vault/scanning/ai-vault-session-refresh'
 import { claimAiVaultForcedRescan } from '../../right-sidebar/ai-vault/scanning/ai-vault-forced-rescan-budget'
 import { structuredAgentSessionLaunchFeasible } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import { hostCapabilitiesFrom } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
-import { STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
@@ -115,12 +115,12 @@ export function resolvePaneResumeInNewChatOffer(
   if (conversation.executionHostId === LOCAL_EXECUTION_HOST_ID) {
     return 'available'
   }
-  // Older hosts' create schemas reject resumeFrom; unverified capabilities offer nothing yet.
+  // Older hosts' create schemas reject resumeFrom or lack the agent's importer; unverified capabilities offer nothing yet.
   const capabilities = hostCapabilitiesFrom(statuses, conversation.executionHostId)
   if (!capabilities) {
     return null
   }
-  return capabilities.includes(STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY)
+  return hostSupportsCliConversationResume(conversation.agent, capabilities)
     ? 'available'
     : 'host-update-required'
 }
@@ -206,8 +206,9 @@ export function resolveTabSessionHistorySubject(
         adoptsCliConversations
       )
     : (collectAgentPaneConversations(state, adoptsCliConversations, {
-        runningAgentsOnly: true
-      }).find((candidate) => candidate.tabId === args.tab.id) ?? null)
+        runningAgentsOnly: true,
+        tab: { worktreeId: args.tab.worktreeId, tabId: args.tab.id }
+      })[0] ?? null)
   const target = conversation ? workspace(conversation.worktreeId) : null
   return conversation && target
     ? {

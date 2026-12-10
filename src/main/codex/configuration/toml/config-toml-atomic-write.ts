@@ -9,10 +9,13 @@ import {
   writeFileSync
 } from 'node:fs'
 import { dirname, join } from 'node:path'
-import '../../../filesystem/atomic-file-publication'
+import { publishFileWithoutOverwrite } from '../../../filesystem/atomic-file-publication'
+import { resolvesIntoWslShare } from '../../../wsl/filesystem/wsl-share-path-resolution'
 import { renameFileWithWindowsRetry } from '../../../../shared/file-write/windows-retry-file-operations'
 import { stageRollingFileBackup } from '../../../filesystem/rolling-file-backup'
 import { assertGuardedFileCurrent } from '../../../filesystem/concurrent-file-edit-guard'
+import { isHardLinkUnsupported } from '../../../filesystem/hard-link-unsupported-error'
+import { isPermissionError } from '../../../filesystem/permission-errors'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import {
   observeFilePublication,
@@ -41,9 +44,13 @@ export function writeTomlConfigAtomically(
   configPath: string,
   contents: string,
   computedFrom: string | null,
-  options: { backup: boolean } = { backup: true }
+  options: { backup: boolean; refuseWslTarget?: boolean } = { backup: true }
 ): boolean {
   const writePath = resolveTomlWritePath(configPath)
+  // The path can become a link into a WSL guest after the caller checked it; the caller retries.
+  if (options.refuseWslTarget && resolvesIntoWslShare(writePath)) {
+    return false
+  }
   const directory = dirname(writePath)
   mkdirSync(directory, { recursive: true })
   const temporaryPath = join(directory, `.${Date.now()}-${randomUUID()}.tmp`)
@@ -78,14 +85,30 @@ export function writeTomlConfigAtomically(
       }
       backup.commit()
     }
-    if (!renameFileWithWindowsRetry(temporaryPath, writePath, stillCurrent)) {
-      return false
+    if (computedFrom === null) {
+      // Publish a fresh config without replacing a file created after the check.
+      try {
+        if (!publishFileWithoutOverwrite(temporaryPath, writePath, { repairWindowsAcl: false })) {
+          return false
+        }
+        observeFilePublication(writePath, contents)
+        return true
+      } catch (error) {
+        const sharingViolation =
+          process.platform === 'win32' && (error as NodeJS.ErrnoException).code === 'EBUSY'
+        if (!isHardLinkUnsupported(error) && !isPermissionError(error) && !sharingViolation) {
+          throw error
+        }
+        // Keep the rename retry for unavailable links and Windows sharing violations.
+      }
     }
-    observeFilePublication(writePath, contents)
-    renamed = true
-    return true
+    renamed = renameFileWithWindowsRetry(temporaryPath, writePath, stillCurrent)
+    if (renamed) {
+      observeFilePublication(writePath, contents)
+    }
+    return renamed
   } finally {
-    if (!renamed && existsSync(temporaryPath)) {
+    if (!renamed) {
       try {
         unlinkSync(temporaryPath)
       } catch {

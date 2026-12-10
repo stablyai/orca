@@ -3,17 +3,23 @@ import { BotAvatarSync } from './bot-avatar-sync'
 import { withBotsCloudClient } from './bots-cloud-client'
 import { createConnectorCloud } from './connector-cloud-install'
 import { ConnectorGitHubInstallations } from './connector-github-installations'
+import { ConnectorBotGoogle } from './connector-bot-google'
+import { getGoogleConnect } from '../google/google-connect'
+import { onGoogleAccountWritten } from '../google/google-credential-store'
 import type { ConnectorRuntimeKind } from './connector-machine'
-import { connectorAccount } from './connector-token-mint'
+import { connectorAccount, connectorAccountCloudCall } from './connector-token-mint'
 import { botAccessHost } from '../bots/bot-access-host'
 import { botAccessSeenFile, createBotAccessRequestWatch } from '../bots/bot-access-request-watch'
 import { notifyBotCouldNotFinish, runtimeBotOwnerNotice } from '../bots/bot-could-not-finish'
 import { WebhookHostService } from '../webhooks/webhook-host-service'
 import { installComposioUpkeep } from '../runtime/rpc/methods/bots-composio-upkeep'
-import { refreshDueLinearLogins } from '../linear/accounts/linear-login-refresh'
+import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { Store } from '../persistence/loading-store/store'
-import { splitBotsByOlderBuildSupport, withGitHubMembersTagged } from '../../shared/bot-types'
+import { withGitHubMembersTagged } from '../../shared/bot-types'
+import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
+import { installTelegramHost } from '../telegram/telegram-host-install'
+import { splitBotsByOlderBuildSupport } from '../../shared/bots/bot-older-build-support'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
 
@@ -49,10 +55,20 @@ export function installConnectorHost({
   kind,
   isFenced
 }: ConnectorHostOptions): ConnectorHost {
+  const account = () => connectorAccount(userDataPath)
+  // The connector's own account sends a share's invite email too, so every host kind emails it.
+  const authConfig = getOrcaCloudAuthConfig()
+  runtime.botCloudAuth = authConfig.configured
+    ? connectorAccountCloudCall(authConfig.config, userDataPath)
+    : null
   const gitHubInstallations = new ConnectorGitHubInstallations({
-    account: () => connectorAccount(userDataPath),
+    account,
     fetchState: () =>
       withBotsCloudClient(runtime.getConnectorCloud(), (client) => client.githubState())
+  })
+  const google = new ConnectorBotGoogle({
+    bots: () => store.getBots(),
+    accounts: () => getGoogleConnect()?.accounts() ?? null
   })
   const warnDropped = (error: unknown) =>
     console.warn('[webhooks] could not drop a deleted hook from its automation', error)
@@ -64,7 +80,7 @@ export function installConnectorHost({
   }
   const webhooks = new WebhookHostService({
     userDataPath,
-    account: () => connectorAccount(userDataPath),
+    account,
     cloud: () => runtime.getConnectorCloud(),
     automations: {
       list: () => store.listAutomations(),
@@ -91,6 +107,10 @@ export function installConnectorHost({
     runForEvent: (automationId, event, gate) =>
       runtime.runAutomationForEvent(automationId, event, gate)
   })
+  const avatars = new BotAvatarSync({
+    bots: runtime.bots,
+    cloud: () => runtime.getConnectorCloud()
+  })
   runtime.setConnectorCloud(
     createConnectorCloud({
       runtime,
@@ -99,7 +119,9 @@ export function installConnectorHost({
       kind,
       isFenced,
       gitHubInstallations,
-      webhooks
+      webhooks,
+      google,
+      onHelloAnswered: () => avatars.changed()
     })
   )
   const stops: (() => void)[] = []
@@ -111,6 +133,8 @@ export function installConnectorHost({
     stops.push(
       () => webhooks.stop(),
       () => composio.stop(),
+      // A sign-in or sign-out writes an account; Google on, its accounts or a share is a bot write.
+      onGoogleAccountWritten(() => void google.refresh()),
       onTeamFeatureBlockChanged(ORCA_CLOUD_TEAM_POLICY_FLAGS.bots, () => {
         connector.helloInputsChanged()
         runtime.notifyBotsChanged({ kinds: ['settings', 'bot'] })
@@ -142,11 +166,25 @@ export function installConnectorHost({
       }
     }
   })
-  const avatars = new BotAvatarSync({
-    bots: runtime.bots,
-    cloud: () => runtime.getConnectorCloud()
-  })
   runtime.onBotsWritten(() => avatars.changed())
+  stops.push(runtime.bots.slackIcons.onStored((botId) => avatars.iconStored(botId)))
+  // Turning bots on or off runs a pass of the pictures.
+  stops.push(
+    store.onSettingsChanged((updates) => {
+      // On, what was owed goes; off, the bytes kept for retries are let go. Clients hear it too, so a
+      // window that this host told its bots were off asks for their drawings again.
+      if (updates.botsEnabled !== undefined) {
+        avatars.changed()
+        runtime.notifyBotsChanged({ kinds: ['settings'] })
+      }
+    })
+  )
+  // A team turning bots on or off, Orca Cloud answering again, or a sign-in: each is a real step for the
+  // pictures, so one that failed to send goes then.
+  stops.push(onTeamFeatureBlockChanged(ORCA_CLOUD_TEAM_POLICY_FLAGS.bots, () => avatars.changed()))
+  if (connector) {
+    stops.push(connector.onBack((why) => avatars.retryOwed(why)))
+  }
   avatars.changed()
   // The host's store of Request access asks for its bots: their list, and the phones' push of new ones.
   const accessWatch = createBotAccessRequestWatch({
@@ -160,11 +198,29 @@ export function installConnectorHost({
   runtime.botAccessWatch = accessWatch
   runtime.connectorGitHubInstallations = gitHubInstallations
   stops.push(accessWatch.start())
+  const telegramInstall = installTelegramHost({
+    deps: {
+      userDataPath,
+      getBots: () => store.getBots(),
+      seam: () => runtime.getExternalConversationSeam(),
+      host: () => runtimeConversationHost(runtime),
+      updateBot: (id, updater) => runtime.bots.update(id, updater),
+      onStateChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] })
+    },
+    onInstance: (service) => {
+      runtime.telegramHost = service
+    }
+  })
+  runtime.ensureTelegramHost = telegramInstall.ensureStarted
+  stops.push(() => {
+    runtime.ensureTelegramHost = null
+    telegramInstall.stop()
+  })
   // Connect Linear's login lasts a day: refresh it after startup's rush, and on wake where the host says.
   const refreshLinearLogins = () => {
-    refreshDueLinearLogins().catch((error: unknown) =>
-      console.warn('[linear] login refresh failed', error)
-    )
+    void import('../linear/accounts/linear-login-refresh')
+      .then(({ refreshDueLinearLogins }) => refreshDueLinearLogins())
+      .catch((error: unknown) => console.warn('[linear] login refresh failed', error))
   }
   setTimeout(refreshLinearLogins, LINEAR_LOGIN_REFRESH_DELAY_MS).unref?.()
   return {

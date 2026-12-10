@@ -11,7 +11,8 @@ import { getRepoExecutionHostId } from '../../../../shared/execution-host/execut
 import { isRemovedRuntimeHostId } from '../host-catalog/removed-runtime-host-rows'
 import {
   claimHostCatalogFence,
-  isHostCatalogFenceCurrent
+  isHostCatalogFenceCurrent,
+  withHostCatalogIdentity
 } from '../host-catalog/host-catalog-fence'
 import type { RepoSlice } from './repo-state'
 import {
@@ -26,6 +27,7 @@ import { mergeFetchedHostProjectCatalog } from '../../../../shared/project/catal
 import { scheduleSafeAutoForkSync } from './safe-auto-fork-sync'
 import { noteLiveRepoCatalogApplied } from './saved-host-catalog-rows'
 import { pruneStaleRemoteProjectGroupMembers } from '../project-groups/project-group-remote-members'
+import { dropReplacedDistroSessionBindings } from './live-catalog-stale-bindings'
 import {
   withWslMovedRepoIds,
   withWslMovedSetupScriptDismissals
@@ -82,8 +84,14 @@ export function createRuntimeRepoCatalogActions(
             (repo) => getRepoExecutionHostId(repo) === result.hostId
           )
           applied = true
+          const repoCatalogByHost = withHostCatalogIdentity(
+            s.repoCatalogByHost,
+            catalog.hostId,
+            fence
+          )
           return {
             repos: finalizedRepos,
+            ...(repoCatalogByHost === s.repoCatalogByHost ? {} : { repoCatalogByHost }),
             ...(visibilityDefaults === undefined
               ? {}
               : {
@@ -140,6 +148,7 @@ export function createRuntimeRepoCatalogActions(
           }
         })
         noteLiveRepoCatalogApplied(get, targetHostId)
+        dropReplacedDistroSessionBindings(set, get, targetHostId, catalog.repos)
         if (applied) {
           pruneStaleRemoteProjectGroupMembers(get(), catalog)
         }

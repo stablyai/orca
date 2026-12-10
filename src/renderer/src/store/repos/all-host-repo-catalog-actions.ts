@@ -20,6 +20,7 @@ import {
   claimHostCatalogFence,
   isHostCatalogFenceCurrent,
   loadRuntimeHostCatalogs,
+  withHostCatalogIdentity,
   type HostCatalogFence
 } from '../host-catalog/host-catalog-fence'
 import {
@@ -35,6 +36,7 @@ import { mergeFetchedHostProjectCatalog } from '../../../../shared/project/catal
 import { scheduleSafeAutoForkSync } from './safe-auto-fork-sync'
 import { noteLiveRepoCatalogApplied } from './saved-host-catalog-rows'
 import { pruneStaleRemoteProjectGroupMembers } from '../project-groups/project-group-remote-members'
+import { dropReplacedDistroSessionBindings } from './live-catalog-stale-bindings'
 import {
   withWslMovedRepoIds,
   withWslMovedSetupScriptDismissals
@@ -90,8 +92,14 @@ export function createAllHostRepoCatalogActions(
             (repo) => getRepoExecutionHostId(repo) === result.hostId
           )
           applied = true
+          const repoCatalogByHost = withHostCatalogIdentity(
+            s.repoCatalogByHost,
+            catalog.hostId,
+            fence
+          )
           return {
             repos: finalizedRepos,
+            ...(repoCatalogByHost === s.repoCatalogByHost ? {} : { repoCatalogByHost }),
             pendingSshRepoReadoptions: reconciliation.pendingReadoptions,
             ...reconcileFetchedCatalogWorktreeState(
               s,
@@ -109,6 +117,7 @@ export function createAllHostRepoCatalogActions(
           }
         })
         noteLiveRepoCatalogApplied(get, catalog.hostId)
+        dropReplacedDistroSessionBindings(set, get, catalog.hostId, catalog.repos)
         if (applied) {
           pruneStaleRemoteProjectGroupMembers(get(), catalog)
         }

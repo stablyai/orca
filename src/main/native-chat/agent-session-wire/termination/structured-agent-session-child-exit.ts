@@ -1,6 +1,10 @@
 // First-hand writer death evidence ends the child record in finally. Attempt/report every bookkeeping step;
 // expected changes presentation, never whether the dead child remains recorded.
 
+import {
+  providerRelayHandedOffAtQuit,
+  takeProviderRelayHandedBack
+} from '../../../provider-relay/app-provider-relays'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { PROVIDER_EXIT_ROW_PREFIX } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stop-row-identity'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
@@ -152,6 +156,9 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
         ? ('hostRestarted' as const)
         : ('chatClosed' as const)
       : undefined
+  const outcomeLost = Boolean(
+    exit.outcomeLost || child.outcomeLost || providerRelayHandedOffAtQuit(sessionId)
+  )
   // Publish death before drain/settlement so no frame shows working or answerable prompts; keep the sink to drain tail.
   recordProviderChildEnd(session, {
     generation: child.generation,
@@ -160,8 +167,11 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
     reason: expected ? (close?.reason ?? null) : exit.reason,
     ...(startFailure ? { failure: startFailure } : {}),
     duringStartup: exitedDuringStartup,
+    ...(exit.endedBeforeAcquire ? { endedBeforeAcquire: true as const } : {}),
     rootGone: true,
+    observedAt,
     ...(exit.deathEvidenceKind ? { deathEvidenceKind: exit.deathEvidenceKind } : {}),
+    ...(outcomeLost ? { outcomeLost: true as const } : {}),
     ...(expected && close ? { endedAt: close.requestedAt } : {})
   })
   logProviderChildExit(context.logger, sessionId, child, {
@@ -192,7 +202,8 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
     }
   }
   const record = context.store.getRecord(sessionId)
-  if (!record || record.lease.handoffStage !== null) {
+  // A kept agent handed back to the daemon unopened runs on: nothing of it ended or is settled.
+  if (!record || record.lease.handoffStage !== null || takeProviderRelayHandedBack(sessionId)) {
     endChild()
     await wakeQueuedDelivery()
     return
@@ -221,9 +232,11 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
       submissions: () => before.submissions,
       itemFence: (id) => beforeFences.get(id)
     })
-    // Quiet idle starts owe no failure row unless work was handed to them.
+    // Quiet idle starts owe no failure row unless work was handed to them; nothing reached a
+    // kept agent that had ended before its acquisition.
     const startFailed =
       exitedDuringStartup &&
+      !exit.endedBeforeAcquire &&
       (!expected || (startClose === 'host-stop' && unfinishedWork.hadUnsettledSubmissions))
     // Fold Stop before fallback turn-end classification.
     await close?.recorded
@@ -282,6 +295,7 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
   } finally {
     // Settle at the child’s own fence, then release on proven root exit even if writes fail; next open retries recovery.
     let released = false
+    let settledCleanly = false
     if (settlement) {
       const settled = await settleStructuredAgentSessionLeftovers({
         store: context.store,
@@ -292,14 +306,20 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
       })
       if (!settled.ok) {
         logExitFailure(context, sessionId, 'exit-settlement', settled.error)
+      } else {
+        settledCleanly = settled.planned === 0
       }
     }
+    const cleanIdleEvict =
+      expected && !exitedDuringStartup && (close?.cause ?? 'evict') === 'evict' && settledCleanly
     released = await releaseExitedStructuredAgentSessionOwner(
       context,
       sessionId,
       child.fence,
-      exit,
-      observedAt
+      { ...exit, expected, ...(outcomeLost ? { outcomeLost: true as const } : {}) },
+      observedAt,
+      exitedDuringStartup ? undefined : session.journal,
+      cleanIdleEvict
     )
     endChild()
     // Unexpected death rebaselines fences; requested close preserves outstanding Stop replies.

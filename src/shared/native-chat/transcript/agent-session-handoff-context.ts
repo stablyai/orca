@@ -88,10 +88,12 @@ function prioritizeConversation(messages: readonly NativeChatMessage[]): Convers
     return [{ messageIndex, message, entries }]
   })
   const delivered = candidates.filter(({ message }) => !message.queued && !message.unsent)
+  const firstUser = delivered.find(({ message }) => message.role === 'user')
   const latestUser = delivered.findLast(({ message }) => message.role === 'user')
   const latestAssistant = delivered.findLast(({ message }) => message.role === 'assistant')
   const priority = (candidate: ConversationMessage): number => {
-    if (candidate === latestUser || candidate === latestAssistant) {
+    // The original request frames everything after it, so it is kept beside the latest exchange.
+    if (candidate === latestUser || candidate === latestAssistant || candidate === firstUser) {
       return 0
     }
     return candidate.message.queued || candidate.message.unsent ? 2 : 1

@@ -1,5 +1,4 @@
-import { githubTaskKey } from '../item-detail/github-task-identity'
-import { taskItemIdentity } from '../item-detail/task-draft-rows'
+import { githubTaskKey, taskItemIdentity } from '../item-detail/github-task-identity'
 import { translate } from '../../i18n/mobile-i18n'
 import type { ProjectLoadingActionsModel } from '../project-board/use-mobile-tasks-project-loading-actions'
 import { clearMobileTaskCopyFeedbackTimer } from '../screen/mobile-task-copy-feedback-timer'
@@ -292,7 +291,7 @@ export function useMobileTasksListAndDetailEffects(model: ProjectLoadingActionsM
       model.detailPayload.targetKey !== githubTaskKey(actionItem.source))
       ? null
       : model.detailPayload
-  return Object.assign(model, { detailPayload, refreshGitHubProject, setTaskCopyFeedbackRootRef })
+  return { ...model, detailPayload, refreshGitHubProject, setTaskCopyFeedbackRootRef }
 }
 
 export type ListAndDetailEffectsModel = ReturnType<typeof useMobileTasksListAndDetailEffects>

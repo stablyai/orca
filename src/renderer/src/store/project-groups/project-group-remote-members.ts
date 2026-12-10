@@ -9,7 +9,10 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { getProjectGroupRemoteMemberKey } from '../../../../shared/project/groups/project-group-remote-members'
-import { getDistinctProjectGroups } from '../../../../shared/project/groups/project-groups'
+import {
+  getDistinctProjectGroups,
+  getNextProjectGroupOrder
+} from '../../../../shared/project/groups/project-groups'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 
 type GroupOwnerFields = Pick<ProjectGroup, 'connectionId' | 'executionHostId'>
@@ -195,4 +198,35 @@ export function pruneStaleRemoteProjectGroupMembers(
   if (mutations.length > 0) {
     void state.updateProjectGroups(mutations)
   }
+}
+
+/** Moves a remote project through client groups; null means the project's own host still has to move it. */
+export async function moveProjectThroughClientGroups(
+  state: {
+    repos: readonly Repo[]
+    projectGroups: readonly ProjectGroup[]
+    updateProjectGroups: (mutations: readonly RemoteMemberGroupMutation[]) => Promise<boolean>
+  },
+  repo: Repo,
+  groupId: string | null,
+  order: number | undefined,
+  joinsHostGroup: boolean
+): Promise<boolean | null> {
+  // Why: a client group keeps remote members itself; nothing is written to the project's host.
+  const joinsClientGroup =
+    !joinsHostGroup &&
+    state.projectGroups.some((group) => group.id === groupId && isClientProjectGroup(group))
+  if (!joinsClientGroup && !findRemoteProjectGroupMembership(state.projectGroups, repo)) {
+    return null
+  }
+  const mutations = planRemoteProjectGroupMove(
+    state.projectGroups,
+    repo,
+    joinsClientGroup ? groupId : null,
+    joinsClientGroup
+      ? (order ?? getNextProjectGroupOrder(selectSidebarRepos(state), groupId))
+      : undefined
+  )
+  const saved = await state.updateProjectGroups(mutations)
+  return !saved || joinsClientGroup || !groupId ? saved : null
 }

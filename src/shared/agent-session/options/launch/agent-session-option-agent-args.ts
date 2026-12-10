@@ -1,5 +1,6 @@
 import { findOptionOccurrence } from '../../../cli/command-option-occurrence'
 import type { AgentType } from '../../../agent-status/contracts/agent-status-types'
+import { optionCatalogAgent } from '../option-catalog-agent'
 
 // Required values consume dash-leading text; boolean and optional-valued options are excluded.
 // Codex (clap) and OpenCode (yargs) never take a dash-leading value, so they have no entry.
@@ -83,6 +84,49 @@ const AGENT_REQUIRED_VALUE_OPTIONS: Partial<Record<AgentType, readonly string[]>
     '--add-dir',
     '--plugin-dir',
     '--worktree-base'
+  ],
+  // Go flags accept single- and double-dash spellings and always consume the next token for non-bool flags.
+  antigravity: [
+    '-add-dir',
+    '--add-dir',
+    '-agent',
+    '--agent',
+    '-conversation',
+    '--conversation',
+    '-effort',
+    '--effort',
+    '-i',
+    '--i',
+    '-input-format',
+    '--input-format',
+    '-json-schema',
+    '--json-schema',
+    '-log-file',
+    '--log-file',
+    '-mode',
+    '--mode',
+    '-model',
+    '--model',
+    '-output-format',
+    '--output-format',
+    '-p',
+    '--p',
+    '-print',
+    '--print',
+    '-print-timeout',
+    '--print-timeout',
+    '-project',
+    '--project',
+    '-prompt',
+    '--prompt',
+    '-prompt-interactive',
+    '--prompt-interactive',
+    '-r',
+    '--r',
+    '-resume',
+    '--resume',
+    '-settings',
+    '--settings'
   ]
 }
 
@@ -129,7 +173,7 @@ export function removeAgentArgOption(
 export function agentRequiredValueOptions(agent: string): readonly string[] {
   const value: unknown = Object.getOwnPropertyDescriptor(
     AGENT_REQUIRED_VALUE_OPTIONS,
-    agent === 'claude-agent-teams' ? 'claude' : agent
+    optionCatalogAgent(agent)
   )?.value
   return Array.isArray(value) && value.every((item): item is string => typeof item === 'string')
     ? value

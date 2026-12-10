@@ -1,5 +1,6 @@
-import { existsSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { expect, it, vi } from 'vitest'
+import { spawnProcess } from '@orca/process-host'
 import { journalDomainImportState } from './journal-domain-import-rows'
 import {
   cleanup,
@@ -13,11 +14,12 @@ import { journalDomainDatabasePath } from './database/journal-host-database'
 import { initializeJournalDomainDatabase } from './database/journal-domain-database'
 import {
   LegacyJournalRetirementReporter,
-  legacyProofFailureOutcome,
   setLegacyJournalRetirementHost,
   type LegacyJournalRetirementEvent
 } from './journal-legacy-retirement-outcome'
 import { legacyJournalRetirementSchema } from '../../../shared/telemetry/schemas/telemetry-legacy-journal-retirement-schema'
+import { acquireJournalLegacyFileLock } from './journal-legacy-file-lock'
+import { legacyProofFailureOutcome } from './journal-legacy-retention-error'
 
 const companions = (filename: string) =>
   [filename, `${filename}-wal`, `${filename}-shm`].filter((name) => existsSync(name))
@@ -64,18 +66,74 @@ it('a build that keeps the file proves once and keeps it; a build that deletes p
   }
 })
 
-it('reports a store that never had the file as absent, with counts unknown rather than zero', async () => {
-  const events = recordEvents()
-  const none = await profile()
-  for (const name of companions(none.filename)) {
-    rmSync(name)
+it.each(['1.0.1', null])(
+  'reports a store that never had the file as absent, with counts unknown rather than zero (version %s)',
+  async (version) => {
+    const events = recordEvents()
+    const none = await profile()
+    for (const name of companions(none.filename)) {
+      rmSync(name)
+    }
+    await none.launch(version, true).run()
+    expect(events).toMatchObject([
+      { outcome: 'absent', chats_bucket: 'unknown', drafts_bucket: 'unknown', artifact: 'unknown' }
+    ])
+    expect(legacyJournalRetirementSchema.safeParse(events[0]).success).toBe(true)
   }
-  await none.launch().run()
-  expect(events).toMatchObject([
-    { outcome: 'absent', chats_bucket: 'unknown', drafts_bucket: 'unknown', artifact: 'unknown' }
-  ])
-  expect(legacyJournalRetirementSchema.safeParse(events[0]).success).toBe(true)
-})
+)
+
+it.each([
+  { version: '1.0.1', owns: false, defer: 'not_owner' },
+  { version: null, owns: true, defer: 'no_version' }
+])(
+  'reports $defer once per launch without store writes or later reports',
+  async ({ version, owns, defer }) => {
+    const held = await profile()
+    const snapshot = () =>
+      companions(journalDomainDatabasePath(held.root)).map((name) => readFileSync(name))
+    const before = snapshot()
+    const events: LegacyJournalRetirementEvent[] = []
+    let accepts = false
+    setLegacyJournalRetirementHost({
+      report: async (event) => {
+        events.push(event)
+        return accepts
+      },
+      accepting: () => accepts
+    })
+    cleanup.push(() => setLegacyJournalRetirementHost(undefined))
+    const log = vi
+      .spyOn(console, 'warn')
+      .mockImplementation(() => {})
+      .mockClear()
+    const launch = held.launch(version, owns, undefined, undefined, false)
+    await launch.run()
+    expect(events).toMatchObject([{ outcome: 'deferred', defer, deletes: false }])
+    expect(log.mock.calls).toEqual([
+      [expect.stringContaining(`old chat journal: deferred (reason none, defer ${defer},`)]
+    ])
+    expect(snapshot()).toEqual(before)
+    await launch.run()
+    accepts = true
+    await launch.run()
+    await launch.run()
+    expect(events).toHaveLength(1)
+    expect(log.mock.calls).toHaveLength(1)
+    expect(snapshot()).toEqual(before)
+    await held.launch(version, owns, undefined, undefined, false).run()
+    expect(events).toHaveLength(2)
+    expect(log.mock.calls).toHaveLength(2)
+    for (const event of events) {
+      expect(legacyJournalRetirementSchema.parse(event)).toMatchObject({
+        outcome: 'deferred',
+        defer,
+        deletes: false
+      })
+    }
+    expect(snapshot()).toEqual(before)
+    expect(held.errors).toEqual([])
+  }
+)
 
 it('reports a refusal an older build saved, and full counts for a walk that resumed', async () => {
   const events = recordEvents()
@@ -152,6 +210,47 @@ it('rechecks a finished proof when a deletion that failed is tried again in the 
   await retirement.run()
   expect(companions(retried.filename)).toContain(retried.filename)
   expect(String(retried.errors.at(-1))).toContain('could not be kept')
+})
+
+it.each([
+  ['EBUSY', 'EBUSY', 'unlink'],
+  ['EPERM', 'EPERM', 'unlink'],
+  ['EACCES', 'EACCES', 'unlink'],
+  ['ENOENT', 'ENOENT', 'unlink'],
+  ['EROFS', 'EROFS', 'unlink'],
+  ['EIO', 'EIO', 'unlink'],
+  ['ENOSPC', 'ENOSPC', 'unlink'],
+  ['EINVAL', 'EINVAL', 'unlink'],
+  ['other', 'other', 'unlink'],
+  ['PRIVATE', 'other', 'helper'],
+  ['secret/path', 'other', 'helper']
+] as const)('reports a bounded native failure for %s', async (reply, errno, step) => {
+  const events = recordEvents()
+  const held = await profile()
+  const retirement = held.launch('1.0.1', true, (filename, signal) =>
+    acquireJournalLegacyFileLock(filename, signal, () =>
+      spawnProcess({
+        program: process.execPath,
+        args: [
+          '-e',
+          `process.stdout.write('locked\\n'); process.stdin.resume(); process.stdin.on('end', () => {
+            process.stdout.write('failed unlink ' + process.argv[1] + '\\n'); process.exitCode = 8;
+          });`,
+          reply
+        ],
+        stdio: 'pipe'
+      })
+    )
+  )
+
+  await retirement.run()
+
+  expect(companions(held.filename)).toContain(held.filename)
+  expect(events).toMatchObject([
+    { outcome: 'delete_failed', completeness: 'partial', delete_step: step, delete_errno: errno }
+  ])
+  expect(legacyJournalRetirementSchema.safeParse(events[0]).success).toBe(true)
+  expect(JSON.stringify(events)).not.toMatch(/secret\/path|PRIVATE/)
 })
 
 it('sends an outcome the usage client dropped once it takes reports, then never again', async () => {
@@ -371,11 +470,11 @@ it('never sends a refused report once a later one returned to what was already s
       return true
     }
   }
-  const first = new LegacyJournalRetirementReporter(writer, '1.0.1', false)
+  const first = new LegacyJournalRetirementReporter(writer, '1.0.1', () => false)
   first.saved(null)
   await first.report({ outcome: 'proof_complete' })
   // A later launch: a passing storage error while reports are refused, then the saved proof again.
-  const later = new LegacyJournalRetirementReporter(writer, '1.0.1', false)
+  const later = new LegacyJournalRetirementReporter(writer, '1.0.1', () => false)
   later.saved(saved)
   accepts = false
   await later.report({ outcome: 'proving', error: 'storage' })

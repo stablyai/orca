@@ -6,8 +6,14 @@ import type {
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
 import { buildSleepingAgentLaunchConfig } from '../../agent-session/lifecycle/resume/sleeping-agent-launch-config'
 import { resolveAgentLaunchCommand, withAgentTerminalInputArgs } from './tui-agent-launch-command'
+import { startupUpdatePromptSuppression } from './agent-startup-update-prompt'
 import type { AgentStartupPlan } from './tui-agent-startup'
-import { resolveStartupShell, type AgentStartupShell } from './tui-agent-startup-shell'
+import {
+  quoteStartupArg,
+  resolveStartupShell,
+  type AgentStartupShell
+} from './tui-agent-startup-shell'
+import { withPowerShellCallOperator } from './powershell-call-operator'
 import { TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import type { TuiAgent } from '../catalog/tui-agent'
 import { buildAgentResumeLaunchCommand } from './agent-resume-launch-command'
@@ -15,6 +21,14 @@ import { buildAiVaultResumeShellCommand } from '../../ai-vault/resume/ai-vault-r
 import { normalizeRuntimePathForComparison } from '../../file-access/cross-platform-path'
 import { parseWslUncPath } from '../../file-access/wsl-paths'
 import { dropRecordedAgentPermissionArgs } from '../permissions/tui-agent-permission-lift'
+import { claudeResumeFolderPrefix, type ClaudeResumeFolder } from './claude-resume-folder'
+import {
+  agentSessionRecordedOnAnotherOs,
+  sessionPathUnopenableOnHost
+} from './agent-resume-recorded-os'
+
+// These open their session by path (Hermes by store), which reads across the WSL boundary.
+const OPENS_SESSION_BY_PATH: ReadonlySet<TuiAgent> = new Set(['pi', 'prime-agent', 'omp', 'hermes'])
 
 export function buildAgentResumeStartupPlan(args: {
   agent: ResumableTuiAgent
@@ -37,11 +51,33 @@ export function buildAgentResumeStartupPlan(args: {
   fork?: boolean
   /** OS that runs the agent when `platform` only picks quoting; null when unreported. */
   agentHostPlatform?: NodeJS.Platform | null
+  /** Claude only: the folder this one launch runs in, over the pane's selected account. */
+  claudeResumeFolder?: ClaudeResumeFolder
+  /** The shell typing the launch line, by name (`zsh`, `fish`); unset when unknown. */
+  typedLineShell?: string
 }): AgentStartupPlan | null {
   const resumeArgv = args.fork
     ? getAgentForkArgv(args.agent, args.providerSession)
     : getAgentResumeArgv(args.agent, args.providerSession, args.ompResumeFilePath)
   if (!resumeArgv) {
+    return null
+  }
+  // Why: WSL and Windows chats can't resume on each other by id, nor open the other's Linux session path.
+  const { cwd, transcriptPath } = args.providerSession
+  const agentHostPlatform =
+    args.agentHostPlatform === undefined ? args.platform : args.agentHostPlatform
+  const opensByPath = OPENS_SESSION_BY_PATH.has(args.agent)
+  const openedPath =
+    args.agent === 'omp' ? args.ompResumeFilePath?.trim() || transcriptPath : transcriptPath
+  if (
+    agentSessionRecordedOnAnotherOs(
+      { cwd, transcriptPath: opensByPath ? undefined : transcriptPath },
+      agentHostPlatform
+    ) ||
+    (opensByPath &&
+      args.agent !== 'hermes' &&
+      sessionPathUnopenableOnHost(openedPath, agentHostPlatform))
+  ) {
     return null
   }
   // Codex otherwise asks for its old folder, even if deleted (#17745). Keep before resume so argv removal preserves the folder choice.
@@ -88,7 +124,18 @@ export function buildAgentResumeStartupPlan(args: {
     agentArgs: recorded.agentArgs,
     ...baseCommand.resumeLaunch
   })
-  const resumeCommand = buildAgentResumeLaunchCommand(args.agent, baseCommand.command, argv, shell)
+  // Orca starts every resume and often types into it, so an update screen must not take that Enter.
+  const suppression = startupUpdatePromptSuppression(args.agent)
+  const suppressedCommand = suppression.args.length
+    ? `${baseCommand.command} ${suppression.args.map((arg) => quoteStartupArg(arg, shell)).join(' ')}`
+    : baseCommand.command
+  // Last step on the agent line, so the head-parsing steps above see the program, not `&`.
+  const agentLaunch = withPowerShellCallOperator(
+    buildAgentResumeLaunchCommand(args.agent, suppressedCommand, argv, shell),
+    args.shell
+  )
+  const resumeCommand = `${claudeResumeFolderPrefix(args.claudeResumeFolder, shell, args.typedLineShell)}${agentLaunch}`
+  const env = suppression.env ? { ...args.agentEnv, ...suppression.env } : args.agentEnv
   const agentCwd = args.providerSession.cwd
   const launchCommand =
     agentCwd && args.launchCwd && !args.resumeInLaunchCwd && !isSameFolder(agentCwd, args.launchCwd)
@@ -108,7 +155,7 @@ export function buildAgentResumeStartupPlan(args: {
     launchConfig,
     ...(args.agent === 'codex' ? { startupCommandDelivery: 'shell-ready' as const } : {}),
     ...(Object.keys(applied).length > 0 ? { sessionOptions: { ...applied } } : {}),
-    ...(args.agentEnv ? { env: { ...args.agentEnv } } : {})
+    ...(env ? { env: { ...env } } : {})
   }
 }
 

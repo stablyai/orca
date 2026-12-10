@@ -14,7 +14,11 @@ import {
   type GoogleSetupBlocker
 } from '../../shared/google/google-setup-blocker'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import {
+  getOptionalStringFlag,
+  getPresentStringFlag,
+  getRequiredStringFlag
+} from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callBots } from './bot'
@@ -129,7 +133,8 @@ export const BOT_GOOGLE_SETUP_HANDLERS: Record<string, CommandHandler> = {
       action: 'start',
       ...defined({
         mode: getOptionalStringFlag(context.flags, 'mode'),
-        browserPageId: getOptionalStringFlag(context.flags, 'page')
+        browserPageId: getOptionalStringFlag(context.flags, 'page'),
+        newApp: context.flags.has('new-app') ? true : undefined
       })
     })(context),
   'bot google-setup step': (context) =>
@@ -147,7 +152,7 @@ export const BOT_GOOGLE_SETUP_HANDLERS: Record<string, CommandHandler> = {
     })(context),
   'bot google-setup set': (context) => {
     const fields = defined({
-      account: getOptionalStringFlag(context.flags, 'account'),
+      account: getPresentStringFlag(context.flags, 'account'),
       accounts: list(getOptionalStringFlag(context.flags, 'accounts')),
       kind: getOptionalStringFlag(context.flags, 'kind'),
       projectId: getOptionalStringFlag(context.flags, 'project'),
