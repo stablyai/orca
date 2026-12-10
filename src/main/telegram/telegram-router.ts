@@ -247,11 +247,12 @@ export class TelegramRouter {
     if (botRef.ownerUserId && senderId === botRef.ownerUserId) {
       return 'owner' as const
     }
+    // A grant is one Telegram bot's: one with no link id applies to none.
     const ok = bot.members.some(
       (m) =>
         botMemberSource(m) === 'telegram' &&
         m.id === senderId &&
-        (!m.workspaceId || m.workspaceId === botRef.telegramBotId)
+        m.workspaceId === botRef.telegramBotId
     )
     return ok ? ('member' as const) : null
   }

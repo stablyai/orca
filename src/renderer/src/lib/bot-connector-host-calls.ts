@@ -192,7 +192,7 @@ export function botDiscordCalls(hostId: ExecutionHostId) {
 export function botTelegramCalls(hostId: ExecutionHostId) {
   return {
     state: () => call<ConnectorTelegramState>(hostId, 'bots.telegram.state'),
-    startPairing: (args: { botId: string }) =>
+    startPairing: (args: { botId: string; replaceTelegramBotId?: string }) =>
       call<ConnectorTelegramPairingStartResult>(hostId, 'bots.telegram.startPairing', args),
     pollPairing: (args: { pairingId: string }) =>
       call<ConnectorTelegramPairingPollResult>(hostId, 'bots.telegram.pollPairing', args),

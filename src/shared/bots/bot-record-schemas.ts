@@ -20,6 +20,7 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { DISCORD_SNOWFLAKE_PATTERN } from '../connector-bot-discord-contract'
 import { BOT_AGENTS } from './bot-agents'
 import { TELEGRAM_NUMERIC_ID_PATTERN } from '../connector-bot-telegram-contract'
+import { LarkRegionSchema } from '../connector-bot-lark-contract'
 
 export { BOT_AGENTS, BOT_HELD_BACK_AGENTS } from './bot-agents'
 
@@ -114,6 +115,18 @@ export const BotTelegramBotSchema = lazyZodSchema(() =>
   })
 )
 
+/** A local Feishu/Lark Custom App bound 1:1 to this bot (contains zero secrets). */
+export const BotLarkAppSchema = lazyZodSchema(() =>
+  z.object({
+    appId: z.string().min(1),
+    region: LarkRegionSchema,
+    botName: z.string().optional(),
+    tenantName: z.string().optional(),
+    ownerOpenId: z.string().optional(),
+    ownerName: z.string().optional()
+  })
+)
+
 /** The account a link was made under; absent on links made before owners were recorded. */
 const createBotLinkOwner = () => ({ ownerUserId: z.string().min(1).optional() })
 
@@ -128,6 +141,7 @@ const BotDiscordLinkSchema = lazyZodSchema(() =>
   BotDiscordServerSchema.extend(createBotLinkOwner())
 )
 const BotTelegramLinkSchema = lazyZodSchema(() => BotTelegramBotSchema.extend(createBotLinkOwner()))
+const BotLarkLinkSchema = lazyZodSchema(() => BotLarkAppSchema.extend(createBotLinkOwner()))
 
 /** Its choices in order, as Settings offers them. */
 export const BOT_ITEMS_STALE_CHOICES = [3, 5, 7, 14, 'never'] as const
@@ -191,6 +205,12 @@ export const BotSchema = lazyZodSchema(() =>
       .catch(undefined),
     /** Whether Orca Home-chat turns mirror to the owner's Telegram DM; absent is off. */
     telegramMirror: z.boolean().optional().catch(undefined),
+    /** Connected local Feishu/Lark apps; absent on older records, dropped cleanly if malformed. */
+    larkApps: z
+      .array(BotLarkLinkSchema)
+      .max(BOT_MAX_CONNECTOR_WORKSPACES)
+      .optional()
+      .catch(undefined),
     /** Whether a new Slack thread's chat posts the owner's Orca messages back to it; absent is on.
      *  Teammates' DMs and group DMs start off whatever this says. */
     slackMirror: z.boolean().optional().catch(undefined),
@@ -276,8 +296,10 @@ export type BotLinear = z.infer<typeof BotLinearSchema>
 export type BotGitHub = z.infer<typeof BotGitHubSchema>
 export type BotDiscordServer = z.infer<typeof BotDiscordServerSchema>
 export type BotTelegramBot = z.infer<typeof BotTelegramBotSchema>
+export type BotLarkApp = z.infer<typeof BotLarkAppSchema>
 export type Bot = z.infer<typeof BotSchema>
 export type BotSlackLink = z.infer<typeof BotSlackLinkSchema>
 export type BotLinearLink = z.infer<typeof BotLinearLinkSchema>
 export type BotDiscordLink = z.infer<typeof BotDiscordLinkSchema>
 export type BotTelegramLink = z.infer<typeof BotTelegramLinkSchema>
+export type BotLarkLink = z.infer<typeof BotLarkLinkSchema>

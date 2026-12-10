@@ -117,6 +117,12 @@ export type McpServer = {
   remote: boolean
   /** Present only on a server Orca signs in to itself. */
   signIn?: BotToolSignInStatus
+  /**
+   * Its saved key is missing or doesn't open on this computer, and its server offers no sign-in.
+   * One that doesn't open also has `signIn` lost and unreadable, for clients that predate this:
+   * read this first.
+   */
+  keyMissing?: true
   /** Agents it's off for; on for every other agent. */
   agentsOff: string[]
   workspaces: McpServerWorkspaces
