@@ -125,6 +125,8 @@ export type ReleaseAssetPolicyLiveUpdateDeps<P> = {
   fetch: (url: string, init?: RequestInit) => Promise<Response>
   /** Each successful download, with the policy now in force: the newer of it and the cache. */
   onFetched?: (policy: P) => void
+  /** Each failed download: `unavailable` (network, HTTP, unpublished) or `rejected` (unparseable). */
+  onFailed?: (reason: 'unavailable' | 'rejected') => void
 }
 
 /**
@@ -212,6 +214,7 @@ export class ReleaseAssetPolicyLiveUpdater<P extends { revision: number }> {
         this.warn(`download rejected: ${parsed.error}`)
       }
       this.fetched = null
+      this.deps.onFailed?.(parsed ? 'rejected' : 'unavailable')
       return
     }
     const cached = readCachedReleaseAssetPolicy(

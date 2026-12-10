@@ -28,7 +28,8 @@ export async function configureWslHostsGateFromDisk(
     policy: () => wslHostsPolicyState(readPolicy()),
     movedProjects: () => wslHostsPolicyMovedProjects(readPolicy())
   })
-  // Stage 2 stays off unless the launch opened the gate and the cached policy turns it on.
+  // Stage 2 stays off unless the launch opened the gate and the cached policy turns it on; even
+  // then it waits for this run's download to confirm it (see wsl-move-auto-move-policy).
   let autoMove: ReturnType<typeof wslHostsPolicyAutoMove> = false
   try {
     autoMove = isWslHostsInternalGateOpen(process.env) && wslHostsPolicyAutoMove(readPolicy())

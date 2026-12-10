@@ -18,7 +18,10 @@ import {
   type ReleaseAssetPolicySpec
 } from '../../remote-policies/release-asset-policy-live-update'
 import { noteWslHostsLivePolicyBlock } from './wsl-host-gate'
-import { noteWslMoveAutoMoveLive } from './wsl-move-auto-move-policy'
+import {
+  noteWslMoveAutoMoveDownloadFailed,
+  noteWslMoveAutoMoveLive
+} from './wsl-move-auto-move-policy'
 
 export type WslHostsPolicyChannel = ReleaseAssetPolicyChannel
 
@@ -50,8 +53,10 @@ export type WslHostsPolicyLiveUpdateDeps = Omit<
 > & {
   /** The newest known policy blocks; new work stops this run, the rest waits for the next launch. */
   onBlock?: () => void
-  /** The newest policy's Stage 2 rollout; it can turn automatic moves off this run, never on. */
+  /** The newest policy's Stage 2 rollout: it confirms this run's (never wider than at launch) or narrows it. */
   onAutoMove?: (rollout: WslHostsAutoMove) => void
+  /** A failed download; an unreadable one turns automatic moves off this run. */
+  onAutoMoveDownloadFailed?: (reason: 'unavailable' | 'rejected') => void
 }
 
 /**
@@ -59,11 +64,18 @@ export type WslHostsPolicyLiveUpdateDeps = Omit<
  * pull a running host or an in-flight move out from under the user. Failures keep the cache.
  */
 export class WslHostsPolicyLiveUpdater extends ReleaseAssetPolicyLiveUpdater<WslHostsPolicy> {
-  constructor({ onBlock, onAutoMove, ...deps }: WslHostsPolicyLiveUpdateDeps) {
+  // The Stage 2 notes are the defaults, so every updater feeds this run's switch.
+  constructor({
+    onBlock,
+    onAutoMove = noteWslMoveAutoMoveLive,
+    onAutoMoveDownloadFailed = noteWslMoveAutoMoveDownloadFailed,
+    ...deps
+  }: WslHostsPolicyLiveUpdateDeps) {
     super(WSL_HOSTS_POLICY, {
       ...deps,
+      onFailed: onAutoMoveDownloadFailed,
       onFetched: (policy) => {
-        onAutoMove?.(wslHostsPolicyAutoMove(policy))
+        onAutoMove(wslHostsPolicyAutoMove(policy))
         if (policy.wslHosts === 'block') {
           onBlock?.()
         }
@@ -83,8 +95,7 @@ export function startWslHostsPolicyLiveUpdates(): void {
     appVersion: environment.getVersion(),
     isPackaged: environment.isPackaged(),
     fetch: (url, init) => getMainHttpClient().fetch(url, init),
-    onBlock: noteWslHostsLivePolicyBlock,
-    onAutoMove: noteWslMoveAutoMoveLive
+    onBlock: noteWslHostsLivePolicyBlock
   })
   void updater.start()
   environment.onWillQuit(() => updater.stop())
