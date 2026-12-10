@@ -114,6 +114,8 @@ jobs:
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: electron
+      # The phone feed-list helper imports mobile code that resolves mobile-only packages.
+      - uses: ./.github/actions/install-mobile-dependencies
       # Built to a path the app does not look at by default; the spec helpers point the app at it.
       - name: Build the linux-x64-glibc orcad template
         env:

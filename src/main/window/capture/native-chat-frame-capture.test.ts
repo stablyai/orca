@@ -269,18 +269,13 @@ describe('registerNativeChatFrameCaptureChannel', () => {
       handle: (channel, listener) => handlers.set(channel, listener)
     })
     const handler = handlers.get('nativeChat:captureFrame')!
+    const mainWindowStub = {
+      webContents: { id: 1, once: () => {}, isDestroyed: () => false },
+      once: () => {},
+      isDestroyed: () => false
+    }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the registry reads only these window members.
-    registerAppWindow(
-      {
-        webContents: { id: 1, once: () => {}, isDestroyed: () => false },
-        once: () => {},
-        isDestroyed: () => false
-      } as unknown as BrowserWindow,
-      {
-        kind: 'main',
-        restore: 'none'
-      }
-    )
+    registerAppWindow(mainWindowStub as unknown as BrowserWindow, { kind: 'main', restore: 'none' })
     const from = (id: number) =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the trust check reads only these sender members.
       ({
