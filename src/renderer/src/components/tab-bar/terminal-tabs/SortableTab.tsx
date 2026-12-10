@@ -29,7 +29,7 @@ import {
   terminalTabHasUnreadActivity
 } from './terminal-tab-activity-status'
 import { useTerminalTabActivity } from './use-terminal-tab-activity'
-import { tabUnreadWashClassName } from './tab-unread-wash'
+import { gridTabHasUnread, tabUnreadWashClassName } from './tab-unread-wash'
 import { GridViewCellContext } from '@/lib/workspace/grid-view/grid-view-cell-context'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 
@@ -86,6 +86,7 @@ export default function SortableTab({
   const naming = useNativeChatNamingFailure(namingFailure)
   // A chat's status and unread rows name it by its conversation's pane address.
   const statusTabId = nativeChat ? chatPaneAddressTabId(nativeChat.sessionId) : tab.id
+  const inGridCell = useContext(GridViewCellContext)
   // Why: agent-completion unread exists even with terminal-attention off; collapse both sources to one primitive so unrelated tabs don't re-render.
   const hasUnreadActivity = useAppStore(
     (s) =>
@@ -95,7 +96,9 @@ export default function SortableTab({
         completionTabId: statusTabId,
         unreadTerminalTabs: s.unreadTerminalTabs,
         unreadAgentCompletionPanes: s.unreadAgentCompletionPanes
-      })
+      }) ||
+      // A grid cell's tab follows its header: an unacknowledged finished turn is unread too.
+      (inGridCell && gridTabHasUnread(s, tab.worktreeId, statusTabId))
   )
   const { activityStatus, programProgress } = useTerminalTabActivity({
     id: statusTabId,
@@ -145,7 +148,6 @@ export default function SortableTab({
   // Why: a live working/needs-input state is newer than a prior-turn unread, so it owns the icon until the turn ends.
   const showUnreadActivity =
     hasUnreadActivity && !isEditing && !isTerminalTabActivityLive(activityStatus)
-  const inGridCell = useContext(GridViewCellContext)
 
   const leadingIcon: TabLeadingIconSpec = {
     kind: 'terminal',
