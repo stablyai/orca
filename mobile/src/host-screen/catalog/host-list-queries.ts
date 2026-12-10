@@ -145,9 +145,18 @@ const serverRowSnapshots = {
   full: new ServerRowSnapshots(false)
 }
 
-/** The next server read asks the desktop to read once more any server it marked too large for one reply. */
-export function retryTooLargeServers(client: RpcClient): void {
+/**
+ * The screen's next server read asks the desktop to read once more any server it marked too large for one
+ * reply; returns the servers marked so before it.
+ */
+export function retryTooLargeServers(client: RpcClient): ExecutionHostId[] {
   serverRowSnapshots.deltas.retryTooLarge(client)
+  return serverRowSnapshots.deltas.tooLargeHostIds(client)
+}
+
+/** The servers whose rows the desktop last answered too large for one reply. */
+export function tooLargeServers(client: RpcClient): ExecutionHostId[] {
+  return serverRowSnapshots.deltas.tooLargeHostIds(client)
 }
 
 /**

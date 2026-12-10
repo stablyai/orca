@@ -2,6 +2,7 @@ import * as z from 'zod'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { readViewBase } from '../../query/host-read-client'
 import { relayHostsFeed } from './relay-hosts-feed'
 import {
   relayHostWorktreeSnapshotRead,
@@ -80,6 +81,9 @@ function serverCatalogRequest(
   }
 }
 
+// Servers each connection's desktop last answered too large for one reply; Home and the host screen share it.
+const tooLargeByConnection = new WeakMap<RpcClient, Set<ExecutionHostId>>()
+
 /** Per-server catalog snapshots; row deltas only when the desktop advertises them. */
 export class ServerRowSnapshots {
   // Per client, so a slow read on a replaced client can never take a snapshot back from the new one.
@@ -87,8 +91,7 @@ export class ServerRowSnapshots {
     RpcClient,
     Map<ExecutionHostId, WorktreeCatalogSnapshotClient>
   >()
-  // Per client: servers its desktop last answered too large for one reply, and those whose next read retries.
-  private readonly tooLargeHosts = new WeakMap<RpcClient, Set<ExecutionHostId>>()
+  // Per connection (a query's fail-fast view keys as its base client): servers whose next read retries.
   private readonly retryRequested = new WeakSet<RpcClient>()
   private readonly retrying = new WeakMap<RpcClient, Set<ExecutionHostId>>()
 
@@ -96,7 +99,12 @@ export class ServerRowSnapshots {
 
   /** The desktop's last answer for this server: its rows do not fit one reply, so it no longer reads them. */
   isTooLarge(client: RpcClient, hostId: ExecutionHostId): boolean {
-    return this.tooLargeHosts.get(client)?.has(hostId) === true
+    return tooLargeByConnection.get(readViewBase(client))?.has(hostId) === true
+  }
+
+  /** The servers this connection's desktop last answered too large, on Home or the host screen. */
+  tooLargeHostIds(client: RpcClient): ExecutionHostId[] {
+    return [...(tooLargeByConnection.get(readViewBase(client)) ?? [])]
   }
 
   /**
@@ -104,19 +112,20 @@ export class ServerRowSnapshots {
    * desktop advertising MOBILE_RELAY_HOST_ROWS_TOO_LARGE_RUNTIME_CAPABILITY: other desktops' params are strict.
    */
   retryTooLarge(client: RpcClient): void {
-    this.retryRequested.add(client)
+    this.retryRequested.add(readViewBase(client))
   }
 
   takeRetry(client: RpcClient, hostId: ExecutionHostId): boolean {
-    return this.retrying.get(client)?.delete(hostId) === true
+    return this.retrying.get(readViewBase(client))?.delete(hostId) === true
   }
 
   noteTooLarge(client: RpcClient, hostId: ExecutionHostId, tooLarge: boolean): void {
-    let marked = this.tooLargeHosts.get(client)
+    const connection = readViewBase(client)
+    let marked = tooLargeByConnection.get(connection)
     if (tooLarge) {
       marked ??= new Set()
       marked.add(hostId)
-      this.tooLargeHosts.set(client, marked)
+      tooLargeByConnection.set(connection, marked)
     } else {
       marked?.delete(hostId)
     }
@@ -127,8 +136,8 @@ export class ServerRowSnapshots {
     if (hosts.length === 0) {
       return []
     }
-    if (this.retryRequested.delete(client)) {
-      this.retrying.set(client, new Set(hosts.map((host) => host.hostId)))
+    if (this.retryRequested.delete(readViewBase(client))) {
+      this.retrying.set(readViewBase(client), new Set(hosts.map((host) => host.hostId)))
     }
     const byHost = this.hostsOf(client)
     return Promise.all(hosts.map((host) => this.readHost(client, byHost, host.hostId)))

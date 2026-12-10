@@ -76,7 +76,7 @@ type Added = {
   agents: HomeAgentEntry[]
   totalWorktrees: number
   activeCount: number
-  tooLargeHosts?: string[]
+  tooLargeHosts?: { hostId: string; label: string }[]
 }
 
 /** Each desktop's live agents with its relayed hosts' added, and its WSL hosts' counts; unchanged when none. */
@@ -100,7 +100,7 @@ export function withWslHostAgents(
     }
     added.set(desktopHostId, sum)
     if (hostRows === HOME_ROWS_TOO_LARGE) {
-      sum.tooLargeHosts = [...(sum.tooLargeHosts ?? []), host.label]
+      sum.tooLargeHosts = [...(sum.tooLargeHosts ?? []), { hostId: host.hostId, label: host.label }]
       continue
     }
     sum.agents.push(...wslHostAgentEntries(hostRows, host))

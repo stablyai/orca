@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RUNTIME_PROTOCOL_VERSION } from '../../../shared/remote-runtime/protocol/protocol-version'
 import { WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
+import { parseRemoteRuntimeRpcFrame } from '../../../shared/remote-runtime/requests/remote-runtime-request-frames'
 import type { RuntimeEnvironmentStatus } from '../../../shared/remote-runtime/host-status/runtime-host-status'
 import type {
   MobileDesktopRelayHosts,
@@ -13,9 +13,19 @@ import { MobileRelayHostCatalog, RELAYED_ROWS_REUSE_MS } from './mobile-relay-ho
 import { OnDemandServerWorktreeRows } from './on-demand-server-worktree-rows'
 
 type WatchCallbacks = Parameters<MobileDesktopRelayHosts['watchChanges']>[2]
-type Answer = 'rows' | 'too-large' | 'invalid-frame'
+type Answer = 'rows' | 'too-large' | 'invalid-frame' | 'malformed-frame'
 
 const ROWS = [{ worktreeId: 'repo::/wt', repoId: 'repo', agents: [{ state: 'idle' }] }]
+// A well-formed reply with more JSON structure than the reader admits.
+const OVER_STRUCTURE_LIMIT = `{"id":"call","ok":true,"result":{"worktrees":[${'0,'.repeat(300_000)}0]}}`
+
+function frameError(frame: string): Error {
+  const parsed = parseRemoteRuntimeRpcFrame(frame)
+  if (parsed.type !== 'error') {
+    throw new Error('expected the reader to reject the frame')
+  }
+  return parsed.error
+}
 
 function relayedServer(first: Answer) {
   let answer = first
@@ -41,12 +51,10 @@ function relayedServer(first: Answer) {
     sshConnectionStates: new Map()
   })
   const call = vi.fn(async () => {
-    if (answer === 'invalid-frame') {
-      // What the desktop's reader throws for a reply past its JSON structure limit.
-      throw new RemoteRuntimeClientError(
-        'invalid_runtime_response',
-        'Remote Orca runtime returned an invalid response frame.'
-      )
+    if (answer === 'invalid-frame' || answer === 'malformed-frame') {
+      // What the desktop's reader rejects every call on the link with: a reply past its JSON structure
+      // limit, or any unrelated bad frame.
+      throw frameError(answer === 'invalid-frame' ? OVER_STRUCTURE_LIMIT : '{"id":')
     }
     return answer === 'rows'
       ? { id: 'call', ok: true as const, result: { worktrees: ROWS }, _meta: { runtimeId } }
@@ -85,6 +93,8 @@ function relayedServer(first: Answer) {
   return {
     call,
     noticeRead,
+    retryNow: () =>
+      catalog.worktrees('runtime:env-1', phone, { coarseActivity: true, retryTooLarge: true }),
     answer: (next: Answer) => {
       answer = next
     },
@@ -116,6 +126,14 @@ describe('a relayed server too large for one reply', () => {
     }
   )
 
+  it('keeps reading a server whose call failed on an unrelated bad frame', async () => {
+    const server = relayedServer('malformed-frame')
+    for (let notice = 0; notice < 3; notice += 1) {
+      expect(await server.noticeRead()).toEqual({ worktrees: null })
+    }
+    expect(server.call).toHaveBeenCalledTimes(3)
+  })
+
   it('reads once more for a phone retry, and lists rows again once they fit', async () => {
     const server = relayedServer('too-large')
     await server.noticeRead()
@@ -132,6 +150,16 @@ describe('a relayed server too large for one reply', () => {
     // Fitting again clears the mark, so later notices read as usual.
     await server.noticeRead()
     expect(server.call).toHaveBeenCalledTimes(4)
+  })
+
+  it('reads a marked server on a retry at once, with no notice and inside the reuse window', async () => {
+    const server = relayedServer('rows')
+    await server.noticeRead()
+    server.answer('too-large')
+    await server.noticeRead()
+    expect(server.call).toHaveBeenCalledTimes(2)
+    expect(await server.retryNow()).toEqual({ worktrees: null, tooLarge: true })
+    expect(server.call).toHaveBeenCalledTimes(3)
   })
 
   it.each(['restart', 'upgrade'] as const)('reads again after a %s', async (change) => {

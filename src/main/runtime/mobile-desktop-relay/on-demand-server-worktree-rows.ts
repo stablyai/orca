@@ -2,6 +2,7 @@ import type { MobileRelayServerWorktreeRow } from '../../../shared/remote-runtim
 import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
 import { lastVerifiedRuntimeStatus } from '../../../shared/remote-runtime/host-status/runtime-host-status'
 import { RUNTIME_RPC_REPLY_TOO_LARGE_CODE } from '../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
+import { isJsonStructureLimitError } from '../../../shared/remote-runtime/requests/remote-runtime-request-frames'
 import {
   SERVER_FETCH_TIMEOUT_MS,
   fetchServerWorktreeRows,
@@ -31,7 +32,7 @@ function serverRowsEpoch(listing: MobileDesktopRelayListing, host: DescribedRela
 /** The server built its whole list and could not send it: over the reply size or the reader's JSON limit. */
 function isTooLargeReply(outcome: unknown): boolean {
   return outcome instanceof RemoteRuntimeClientError
-    ? outcome.code === 'invalid_runtime_response'
+    ? isJsonStructureLimitError(outcome)
     : (outcome as { error?: { code?: string } }).error?.code === RUNTIME_RPC_REPLY_TOO_LARGE_CODE
 }
 
@@ -168,6 +169,11 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
             host.environmentId,
             serverRowsEpoch(await this.hosts.list(), host)
           )
+          // Its rows from before it outgrew one reply can't update, so they are never listed or reused:
+          // a retry always reads the server.
+          for (const cached of Object.values(this.slots)) {
+            cached.delete(host.environmentId)
+          }
         }
         return undefined
       }

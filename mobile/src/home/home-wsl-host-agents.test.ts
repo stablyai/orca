@@ -145,7 +145,7 @@ describe('Home WSL host agents', () => {
       ],
       [HOME_ROWS_TOO_LARGE, [row('runtime:wsl', 'wsl-wt')]]
     )
-    expect(info.desk?.tooLargeHosts).toEqual(['Build Mac'])
+    expect(info.desk?.tooLargeHosts).toEqual([{ hostId: 'runtime:mac', label: 'Build Mac' }])
     expect(info.desk?.agents?.map((entry) => entry.executionHost?.id)).toEqual(['runtime:wsl'])
     expect(info.desk?.totalWorktrees).toBe(2)
   })

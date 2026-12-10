@@ -114,12 +114,17 @@ export function MobileHomeDesktopRow(props: {
   const verdictDetail =
     credentialHint === null && 'detail' in props.verdict ? (props.verdict.detail ?? null) : null
   // A relayed server whose rows can't be sent in one reply: its agents aren't listed, so say why.
-  const tooLarge = (connected ? (props.worktreeInfo?.tooLargeHosts ?? []) : []).map((name) =>
-    t('components.hostCard.serverTooLarge', '{{name}}: too many workspaces to list', { name })
-  )
-  const details = [credentialHint, verdictDetail, ...tooLarge].filter((line): line is string =>
-    Boolean(line)
-  )
+  const tooLarge = (connected ? (props.worktreeInfo?.tooLargeHosts ?? []) : []).map((server) => ({
+    key: server.hostId,
+    text: t('components.hostCard.serverTooLarge', '{{name}}: too many workspaces to list', {
+      name: server.label
+    })
+  }))
+  // Keyed by what each line is about, so two servers sharing a label never collide.
+  const details = [
+    ...[credentialHint, verdictDetail].flatMap((text) => (text ? [{ key: text, text }] : [])),
+    ...tooLarge
+  ]
   const statusLine = connected && worktreeSummary.visual ? worktreeSummary.visual : statusLabel
   const needsYou = connected ? props.needsYou : 0
   const needsYouLabel =
@@ -135,7 +140,7 @@ export function MobileHomeDesktopRow(props: {
     connected ? mobileConnectionPathAccessibilityLabel(props.path, t) : null,
     connected ? worktreeSummary.accessibility : null,
     needsYouLabel,
-    ...details
+    ...details.map((line) => line.text)
   ]
     .filter(Boolean)
     .join(', ')
@@ -171,8 +176,8 @@ export function MobileHomeDesktopRow(props: {
           {display.machineLine ? ` · ${display.machineLine}` : ''}
         </Text>
         {details.map((line) => (
-          <Text key={line} style={styles.detail} numberOfLines={3}>
-            {line}
+          <Text key={line.key} style={styles.detail} numberOfLines={3}>
+            {line.text}
           </Text>
         ))}
       </View>

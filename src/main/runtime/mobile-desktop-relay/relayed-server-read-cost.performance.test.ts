@@ -1,7 +1,5 @@
 // What a paired server pays when desktops relay its rows to phones on Home: server worktree.ps calls per
-// desktop per notice across reader kinds, delta bases lost from the shared snapshot LRU, and (on demand,
-// ORCA_MEASURE_WORKTREE_PS=1) the handler's CPU per call: plain against snapshot unchanged, one-row delta
-// and evicted base.
+// desktop per notice across reader kinds, and delta bases lost from the shared snapshot LRU.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // A running server answers this from its published host descriptor, in memory; so does the stub.
@@ -166,62 +164,4 @@ describe('shared snapshot LRU in the realistic mix', () => {
       callers.map((caller) => [caller.name, 0])
     )
   })
-})
-
-// One-off measurement, not a standing gate: timings depend on the machine and its load.
-describe.runIf(process.env.ORCA_MEASURE_WORKTREE_PS === '1')('worktree.ps CPU per call', () => {
-  const cpuMs = (run: () => Promise<unknown>) => async () => {
-    const start = process.cpuUsage()
-    await run()
-    const used = process.cpuUsage(start)
-    return (used.user + used.system) / 1000
-  }
-  const median = (values: number[]) => [...values].sort((a, b) => a - b)[values.length >> 1]!
-  const p95 = (values: number[]) =>
-    [...values].sort((a, b) => a - b)[Math.floor(values.length * 0.95)]!
-
-  it.each([1_000, 7_500])(
-    'plain, snapshot unchanged, one-row delta and evicted base at %i rows',
-    async (count) => {
-      const host = server(count)
-      const calls = count > 1_000 ? 60 : 200
-      // Serialized as the transport sends it, in every arm.
-      const send = async (params: Record<string, unknown>) =>
-        JSON.stringify(await host.call(params))
-      let base = (await host.call({ afterSnapshotId: null, acceptRowDelta: true }))
-        .snapshotId as string
-      const arms: Record<string, () => Promise<string>> = {
-        plain: () => send({}),
-        S0: () => send({ afterSnapshotId: base, acceptRowDelta: true }),
-        S1: async () => {
-          const text = await send({ afterSnapshotId: base, acceptRowDelta: true })
-          base = (JSON.parse(text) as Reply).snapshotId as string
-          return text
-        },
-        Sfull: () => send({ afterSnapshotId: 'evicted', acceptRowDelta: true })
-      }
-      const results: Record<string, { median: number; p95: number; bytes: number }> = {}
-      for (const [arm, run] of Object.entries(arms)) {
-        const samples: number[] = []
-        let bytes = 0
-        for (let at = 0; at < calls + 10; at += 1) {
-          if (arm === 'S1') {
-            host.change()
-          }
-          const ms = await cpuMs(async () => {
-            bytes = (await run()).length
-          })()
-          // The first ten warm the JIT and the row-hash memo.
-          if (at >= 10) {
-            samples.push(ms)
-          }
-        }
-        results[arm] = { median: median(samples), p95: p95(samples), bytes }
-      }
-      console.log(`worktree.ps at ${count} rows`, JSON.stringify(results))
-      expect(results.S0!.median).toBeLessThanOrEqual(results.plain!.median)
-      expect(results.S1!.median).toBeLessThanOrEqual(results.plain!.median)
-    },
-    600_000
-  )
 })
