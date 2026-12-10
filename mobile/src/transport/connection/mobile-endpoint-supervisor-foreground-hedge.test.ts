@@ -85,8 +85,8 @@ describe('foreground relay hedge and direct probe preemption', () => {
       supervisor.setForeground(false)
       await vi.advanceTimersByTimeAsync(5_000)
       supervisor.setForeground(true)
-      // Simulate authenticated probe reply arriving at 400ms (inside the 750ms hedge window).
-      await vi.advanceTimersByTimeAsync(400)
+      // The authenticated probe reply arrives inside the hedge window.
+      await vi.advanceTimersByTimeAsync(RELAY_FOREGROUND_HEDGE_MS - 100)
       logical.lastInboundAt = 2_000
       await vi.advanceTimersByTimeAsync(RELAY_FOREGROUND_HEDGE_MS + 100)
 
@@ -637,8 +637,8 @@ describe('foreground relay hedge and direct probe preemption', () => {
       expect(logical.getState()).toBe('connected')
 
       // Retained socket answers the foreground probe within the hedge window -> zero reconnect.
-      await vi.advanceTimersByTimeAsync(200)
-      logical.emitInbound(clock + 200)
+      await vi.advanceTimersByTimeAsync(RELAY_FOREGROUND_HEDGE_MS - 100)
+      logical.emitInbound(clock + RELAY_FOREGROUND_HEDGE_MS - 100)
       await vi.advanceTimersByTimeAsync(RELAY_FOREGROUND_HEDGE_MS + 100)
 
       expect(openRelay).not.toHaveBeenCalled()

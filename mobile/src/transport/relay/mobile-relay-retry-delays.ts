@@ -10,6 +10,8 @@ export const RELAY_HOST_OFFLINE_RETRY_CEILING_MS = 60_000
 // Allow one jittered attach-timeout redial because the desktop’s control is seated; avoid synchronizing phones after a cell-wide event.
 const RELAY_ATTACH_TIMEOUT_REDIAL_MIN_MS = 1_000
 const RELAY_ATTACH_TIMEOUT_REDIAL_MAX_MS = 2_000
+// A cell going away redials at once, spread so phones on a restarted cell do not arrive together.
+const RELAY_GOING_AWAY_REDIAL_MAX_MS = 500
 // Keep slow reprobes under gates so relay-only phones can recover; escalate/jitter to bound revoked-device traffic and fleet synchronization.
 const RELAY_GATE_REPROBE_BASE_MS = 60_000
 const RELAY_GATE_REPROBE_CEILING_MS = 15 * 60_000
@@ -25,8 +27,11 @@ export class RelayRetryDelays {
   }
 
   failureDelayMs(hostOffline: boolean, failures: number, redial: boolean, floorMs: number): number {
-    return hostOffline
-      ? this.hostOfflineDelayMs(failures, redial)
+    if (hostOffline) {
+      return this.hostOfflineDelayMs(failures, redial)
+    }
+    return redial
+      ? Math.max(floorMs, Math.floor(RELAY_GOING_AWAY_REDIAL_MAX_MS * this.jitterFraction()))
       : this.transportDelayMs(failures, floorMs)
   }
 

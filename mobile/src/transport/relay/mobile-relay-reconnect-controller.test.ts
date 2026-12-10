@@ -44,9 +44,13 @@ describe('RelayReconnectController offline backoff', () => {
     return { reconnect, onRetry, onRetryPaused }
   }
 
-  function waitBeforeRetry(reconnect: Reconnect, onRetry: ReturnType<typeof vi.fn>): number {
+  function waitBeforeRetry(
+    reconnect: Reconnect,
+    onRetry: ReturnType<typeof vi.fn>,
+    failure: Error = hostOffline()
+  ): number {
     const before = onRetry.mock.calls.length
-    reconnect.registerFailure(hostOffline())
+    reconnect.registerFailure(failure)
     let waited = 0
     while (onRetry.mock.calls.length === before && waited < 10 * 60_000) {
       vi.advanceTimersByTime(100)
@@ -59,6 +63,16 @@ describe('RelayReconnectController offline backoff', () => {
     const { reconnect, onRetry } = controller()
     const waits = Array.from({ length: 7 }, () => waitBeforeRetry(reconnect, onRetry))
     expect(waits).toEqual([10_000, 20_000, 40_000, 60_000, 60_000, 60_000, 60_000])
+  })
+
+  it('redials a cell going away promptly once per streak, then keeps backing off', () => {
+    const { reconnect, onRetry } = controller()
+    const dropped = () => new RelayOuterError(1006)
+    const goingAway = () => new RelayOuterError(1001)
+    const waits = [dropped(), dropped(), goingAway(), goingAway(), dropped()].map((failure) =>
+      waitBeforeRetry(reconnect, onRetry, failure)
+    )
+    expect(waits).toEqual([500, 1_000, 500, 4_000, 8_000])
   })
 
   function backedOff() {
