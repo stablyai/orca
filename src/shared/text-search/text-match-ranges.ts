@@ -28,19 +28,16 @@ export function findTextMatchRanges(
     return []
   }
 
-  const ranges = options.matchCase
-    ? findCaseSensitiveMatchRanges(text, query)
-    : findCaseInsensitiveMatchRanges(text, query, options.foldSearchVariants)
-
-  if (!options.wholeWord) {
-    return ranges
-  }
-  return ranges.filter((range) => isWholeWordMatch(text, range.start, range.end))
+  const wholeWord = options.wholeWord === true
+  return options.matchCase
+    ? findCaseSensitiveMatchRanges(text, query, wholeWord)
+    : findCaseInsensitiveMatchRanges(text, query, options.foldSearchVariants, wholeWord)
 }
 
 function findCaseSensitiveMatchRanges(
   text: string,
-  query: string
+  query: string,
+  wholeWord: boolean
 ): { start: number; end: number }[] {
   const matches: { start: number; end: number }[] = []
   let searchStart = 0
@@ -50,8 +47,13 @@ function findCaseSensitiveMatchRanges(
     if (matchStart === -1) {
       break
     }
-    matches.push({ start: matchStart, end: matchStart + query.length })
-    searchStart = matchStart + query.length
+    const matchEnd = matchStart + query.length
+    if (!wholeWord || isWholeWordMatch(text, matchStart, matchEnd)) {
+      matches.push({ start: matchStart, end: matchEnd })
+      searchStart = matchEnd
+    } else {
+      searchStart = nextWholeWordSearchStart(text, matchStart)
+    }
   }
 
   return matches
@@ -60,7 +62,8 @@ function findCaseSensitiveMatchRanges(
 function findCaseInsensitiveMatchRanges(
   text: string,
   query: string,
-  foldSearchVariants: boolean | undefined
+  foldSearchVariants: boolean | undefined,
+  wholeWord: boolean
 ): { start: number; end: number }[] {
   const buildIndex = foldSearchVariants ? buildSearchFoldIndex : buildLocaleLowercaseIndex
   const normalizedText = buildIndex(text)
@@ -75,12 +78,15 @@ function findCaseInsensitiveMatchRanges(
     }
 
     const matchEnd = matchStart + normalizedQuery.length
-    matches.push({
-      start: normalizedText.originalStartByNormalizedOffset?.[matchStart] ?? matchStart,
-      end: normalizedText.originalEndByNormalizedOffset?.[matchEnd - 1] ?? matchEnd
-    })
-    // Advance at least one even if future locale normalization yields an empty query.
-    searchStart = matchEnd + (normalizedQuery.length === 0 ? 1 : 0)
+    const start = normalizedText.originalStartByNormalizedOffset?.[matchStart] ?? matchStart
+    const end = normalizedText.originalEndByNormalizedOffset?.[matchEnd - 1] ?? matchEnd
+    if (!wholeWord || isWholeWordMatch(text, start, end)) {
+      matches.push({ start, end })
+      // Advance at least one even if future locale normalization yields an empty query.
+      searchStart = matchEnd + (normalizedQuery.length === 0 ? 1 : 0)
+    } else {
+      searchStart = nextWholeWordSearchStart(normalizedText.text, matchStart)
+    }
   }
 
   return matches
@@ -88,8 +94,22 @@ function findCaseInsensitiveMatchRanges(
 
 // Combining marks stay attached to their letters when checking whole-word boundaries.
 const WORD_CHARACTER = /[\p{L}\p{M}\p{N}_]/u
+const BASE_WORD_CHARACTER = /[\p{L}\p{N}_]/u
 const COMBINING_MARK = /\p{M}/u
 const ENCLOSING_MARK = /\p{Me}/u
+
+// No whole-word match can start immediately after a base word character; skip the run to stay linear.
+function nextWholeWordSearchStart(text: string, rejectedStart: number): number {
+  let cursor = rejectedStart
+  while (cursor < text.length) {
+    const char = codePointAt(text, cursor)
+    if (!char || !BASE_WORD_CHARACTER.test(char)) {
+      break
+    }
+    cursor += char.length
+  }
+  return Math.max(rejectedStart + 1, cursor)
+}
 
 function isWordCharacter(char: string | undefined): boolean {
   return char !== undefined && WORD_CHARACTER.test(char)
