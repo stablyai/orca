@@ -47,7 +47,8 @@ export async function pathExists(path: string): Promise<boolean> {
   }
 }
 
-export const P4CLIENT_FROM_CONFIG = /^P4CLIENT=(\S+)\s+\(config '([^']+)'\s*\)/
+// Why greedy to the line's end: a config path can itself contain an apostrophe (O'Connor).
+export const P4CLIENT_FROM_CONFIG = /^P4CLIENT=(\S+)\s+\(config '(.+)'\s*\)$/
 
 async function missingConfigMessage(
   host: WorkspaceCopyHost,

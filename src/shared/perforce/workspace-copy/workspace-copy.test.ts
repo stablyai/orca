@@ -270,6 +270,19 @@ describe('createWorkspaceCopy (other streams)', () => {
 })
 
 describe('createWorkspaceCopy readiness', () => {
+  it('resolves a workspace whose path has an apostrophe in it', async () => {
+    const quoted = join(base, "O'Connor", 'ws')
+    server.addSyncedClient('quoted', quoted, STREAM)
+    await put(join(quoted, 'p4config.txt'), 'P4PORT=srv:1666\nP4CLIENT=quoted\n')
+
+    const result = await createWorkspaceCopy(createFakeCopyHost(server, base), quoted, {
+      name: 'one',
+      stream: { kind: 'same-stream' }
+    })
+
+    expect(result.source.root).toBe(quoted)
+  })
+
   it('refuses a workspace whose P4CONFIG sits below its root, before copying anything', async () => {
     await rm(join(ws, 'p4config.txt'))
     await put(join(ws, 'Game', 'p4config.txt'), 'P4PORT=srv:1666\nP4CLIENT=src\n')
