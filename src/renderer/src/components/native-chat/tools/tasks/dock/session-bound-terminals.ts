@@ -9,12 +9,18 @@ import { resolveTerminalTabTitle } from '../../../../../../../shared/workspace-l
 import type { TerminalTab } from '../../../../../../../shared/workspace-layout/terminal-tab-types'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { parseOrcaSessionReference } from '../../../../../../../shared/agent-session/identity/orca-session-address'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../../shared/execution-host/execution-host'
+import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
 import { resolveStructuredSessionOrcaSessionId } from '@/runtime/native-chat/orchestration/structured-session-orca-session-id'
 
 export type SessionBoundTerminalTarget = {
   tabId: string
   worktreeId: string
   leafId: string | null
+  executionHostId?: ExecutionHostId
 }
 
 export type SessionBoundTerminal = SessionBoundTerminalTarget & {
@@ -31,7 +37,7 @@ const liveSessionByCanonicalRoot = new Map<string, string>()
 const canonicalRootByLiveSession = new Map<string, string>()
 const lineageListeners = new Set<() => void>()
 
-function recordSessionLineageAlias(canonicalRoot: string, liveSessionId: string): void {
+export function recordSessionLineageAlias(canonicalRoot: string, liveSessionId: string): void {
   if (
     canonicalRootByLiveSession.get(liveSessionId) === canonicalRoot &&
     liveSessionByCanonicalRoot.get(canonicalRoot) === liveSessionId
@@ -61,12 +67,15 @@ export function useLiveSessionIdForParentRoot(
   )
 }
 
+const MAX_ROOT_LOOKUP_RETRIES = 4
+
 function useCanonicalSessionRoot(
   sessionId: string,
   target: RuntimeClientTarget | undefined
 ): string | null {
+  const workspaceSessionReady = useAppStore((state) => state.workspaceSessionReady)
   const hasAnyBoundTerminal = useAppStore((state) => {
-    for (const tabs of Object.values(state.tabsByWorktree)) {
+    for (const tabs of ownWorkspaceValues(state.tabsByWorktree)) {
       for (const tab of tabs) {
         if (tab.parentSessionId) {
           return true
@@ -79,6 +88,11 @@ function useCanonicalSessionRoot(
     const cached = canonicalRootByLiveSession.get(sessionId)
     return cached ? { sessionId, root: cached } : null
   })
+  const [retry, setRetry] = useState<{ sessionId: string; attempt: number }>({
+    sessionId,
+    attempt: 0
+  })
+  const attempt = retry.sessionId === sessionId ? retry.attempt : 0
   useEffect(() => {
     if (!target || !hasAnyBoundTerminal) {
       return
@@ -89,6 +103,7 @@ function useCanonicalSessionRoot(
       return
     }
     let cancelled = false
+    let retryTimer: ReturnType<typeof setTimeout> | null = null
     void resolveStructuredSessionOrcaSessionId(target, sessionId)
       .then((address) => {
         if (cancelled) {
@@ -100,11 +115,26 @@ function useCanonicalSessionRoot(
           setResolved({ sessionId, root })
         }
       })
-      .catch(() => undefined)
+      .catch(() => {
+        if (cancelled || attempt >= MAX_ROOT_LOOKUP_RETRIES) {
+          return
+        }
+        retryTimer = setTimeout(
+          () => {
+            if (!cancelled) {
+              setRetry({ sessionId, attempt: attempt + 1 })
+            }
+          },
+          1_500 * 2 ** attempt
+        )
+      })
     return () => {
       cancelled = true
+      if (retryTimer !== null) {
+        clearTimeout(retryTimer)
+      }
     }
-  }, [sessionId, target, hasAnyBoundTerminal])
+  }, [sessionId, target, hasAnyBoundTerminal, workspaceSessionReady, attempt])
   return resolved?.sessionId === sessionId
     ? resolved.root
     : (canonicalRootByLiveSession.get(sessionId) ?? null)
@@ -129,7 +159,7 @@ function matchingBoundTabs(
   canonicalRoot: string | null
 ): TerminalTab[] {
   const matched: TerminalTab[] = []
-  for (const tabs of Object.values(tabsByWorktree)) {
+  for (const tabs of ownWorkspaceValues(tabsByWorktree)) {
     for (const tab of tabs) {
       if (matchesSessionOrRoot(tab.parentSessionId, sessionId, canonicalRoot)) {
         matched.push(tab)
@@ -153,6 +183,7 @@ function sameBoundTerminals(
       left.tabId !== right.tabId ||
       left.worktreeId !== right.worktreeId ||
       left.leafId !== right.leafId ||
+      left.executionHostId !== right.executionHostId ||
       left.title !== right.title ||
       left.running !== right.running ||
       left.isPinned !== right.isPinned ||
@@ -182,11 +213,15 @@ function selectSessionBoundTerminals(
       const leafId =
         layout?.activeLeafId ?? (layout?.root?.type === 'leaf' ? layout.root.leafId : null)
       const title = resolveTerminalTabTitle(tab, generatedTitlesEnabled, tab.title)
-      const running = Boolean(tab.ptyId) || tabHasLivePty(state.ptyIdsByTabId, tab.id)
+      const running = tabHasLivePty(state.ptyIdsByTabId, tab.id)
+      const unified = state.unifiedTabsByWorktree[tab.worktreeId]?.find(
+        (candidate) => candidate.contentType === 'terminal' && candidate.entityId === tab.id
+      )
       return {
         tabId: tab.id,
         worktreeId: tab.worktreeId,
         leafId,
+        ...(unified?.executionHostId ? { executionHostId: unified.executionHostId } : {}),
         title,
         running,
         isPinned: tab.isPinned === true,
@@ -201,7 +236,7 @@ export function useHasSessionBoundTerminals(
 ): boolean {
   const canonicalRoot = useCanonicalSessionRoot(sessionId, target)
   return useAppStore((state) => {
-    for (const tabs of Object.values(state.tabsByWorktree)) {
+    for (const tabs of ownWorkspaceValues(state.tabsByWorktree)) {
       for (const tab of tabs) {
         if (matchesSessionOrRoot(tab.parentSessionId, sessionId, canonicalRoot)) {
           return true
@@ -235,7 +270,12 @@ export function useSessionBoundTerminals(
 }
 
 export function openSessionBoundTerminal(target: SessionBoundTerminalTarget): void {
-  if (activateAndRevealWorkspace(target.worktreeId) === false) {
+  if (
+    activateAndRevealWorkspace(
+      target.worktreeId,
+      target.executionHostId ? { executionHostId: target.executionHostId } : undefined
+    ) === false
+  ) {
     return
   }
   const state = useAppStore.getState()
@@ -244,12 +284,14 @@ export function openSessionBoundTerminal(target: SessionBoundTerminalTarget): vo
     target.leafId ??
     layout?.activeLeafId ??
     (layout?.root?.type === 'leaf' ? layout.root.leafId : null)
+  const parsedHost = target.executionHostId ? parseExecutionHostId(target.executionHostId) : null
+  const ownerEnvironmentId = parsedHost?.kind === 'runtime' ? parsedHost.environmentId : undefined
   if (leafId) {
     activateTabAndFocusPane(target.tabId, leafId, {
       flashFocusedPane: true,
       scrollToBottomIfOutputSinceLastView: true
     })
-    activateTerminalTabOnOwner(target.worktreeId, target.tabId, leafId)
+    activateTerminalTabOnOwner(target.worktreeId, target.tabId, leafId, ownerEnvironmentId)
     return
   }
   state.setActiveTab(target.tabId)
@@ -258,7 +300,7 @@ export function openSessionBoundTerminal(target: SessionBoundTerminalTarget): vo
 
 export function closeSessionBoundTerminal(tabId: string): void {
   const state = useAppStore.getState()
-  for (const tabs of Object.values(state.tabsByWorktree)) {
+  for (const tabs of ownWorkspaceValues(state.tabsByWorktree)) {
     const tab = tabs.find((candidate) => candidate.id === tabId)
     if (tab?.isPinned) {
       return

@@ -1,4 +1,5 @@
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import { inheritParentSessionFromSource } from '../ownership/terminal-parent-session'
 import { OrcaRuntimeWithSplitTerminal } from './terminal-split'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { TerminalPaneSplitSource } from '../../../../shared/feature-education/feature-education-telemetry'
@@ -143,6 +144,13 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
         spawnSurfaceClaimSequence(this.graphSequence)
       )
       createdPty.runtimeSessionOwned = pty.runtimeSessionOwned
+      inheritParentSessionFromSource(
+        createdPty,
+        pty,
+        this.getWorkspaceSessionForWorktree(list),
+        list,
+        parentTabId
+      )
       createdPty.launchCommandAgent = resolveLaunchCommandPaneAgent(opts.command)
       if (!result.isReattach) {
         recordFreshLaunch(createdPty)

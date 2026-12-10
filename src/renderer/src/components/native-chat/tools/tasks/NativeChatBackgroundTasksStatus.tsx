@@ -172,7 +172,8 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
         boundTerminal: {
           tabId: terminal.tabId,
           worktreeId: terminal.worktreeId,
-          leafId: terminal.leafId
+          leafId: terminal.leafId,
+          ...(terminal.executionHostId ? { executionHostId: terminal.executionHostId } : {})
         }
       })),
     [props.boundTerminals, props.sessionId, t]

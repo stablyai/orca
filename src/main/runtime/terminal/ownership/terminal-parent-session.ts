@@ -216,23 +216,12 @@ export function parentSessionSpawnArgs(opts: {
   }
 }
 
-export function applyParentSessionToPtyRecord(
-  pty: Pick<
-    RuntimePtyWorktreeRecord,
-    'parentSessionId' | 'parentSessionTitle' | 'parentSessionKeepOpen'
-  >,
-  opts: { parentSessionId?: string; parentSessionTitle?: string; parentSessionKeepOpen?: true }
-): void {
-  if (opts.parentSessionId) {
-    pty.parentSessionId = opts.parentSessionId
-  }
-  if (opts.parentSessionTitle) {
-    pty.parentSessionTitle = opts.parentSessionTitle
-  }
-  if (opts.parentSessionKeepOpen) {
-    pty.parentSessionKeepOpen = true
-  }
-}
+export {
+  applyParentSessionToPtyRecord,
+  hydratePtyParentSession,
+  inheritParentSessionFromSource,
+  rememberPendingDesktopParentSession
+} from './terminal-parent-session-pty'
 
 export async function finalizeTerminalCreateParentSession<
   T extends {

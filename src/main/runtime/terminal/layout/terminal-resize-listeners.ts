@@ -34,7 +34,9 @@ import {
   type ParentSessionBoundCleanupTarget,
   type ParentSessionBoundCloseResult
 } from '../ownership/terminal-parent-session-cleanup'
+import { applyParentSessionToPtyRecord } from '../ownership/terminal-parent-session'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { HOST_STATE_PERSON } from '../../../bots/team-share/teammate-rules'
 import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
 import type { ExplicitCloseStop } from '../../session-tabs/terminal-retirement/explicit-terminal-close-pty-stops'
 
@@ -84,6 +86,28 @@ export abstract class OrcaRuntimeWithSubscribeToTerminalResize extends OrcaRunti
     } = {}
   ): Promise<RuntimeTerminalListResult> {
     return this.terminalList.list(worktreeSelector, limit, opts)
+  }
+
+  applyParentSessionToTabPtys(
+    tabId: string,
+    ptyId: string | null | undefined,
+    opts: { parentSessionId?: string; parentSessionTitle?: string; parentSessionKeepOpen?: true }
+  ): void {
+    if (!opts.parentSessionId) {
+      return
+    }
+    const direct = ptyId ? this.ptysById.get(ptyId) : undefined
+    if (direct) {
+      applyParentSessionToPtyRecord(direct, opts)
+    }
+    for (const leaf of this.leaves.values()) {
+      if (leaf.tabId === tabId && leaf.ptyId) {
+        const pty = this.ptysById.get(leaf.ptyId)
+        if (pty) {
+          applyParentSessionToPtyRecord(pty, opts)
+        }
+      }
+    }
   }
 
   listParentSessionBoundCleanupTargets(
@@ -140,6 +164,7 @@ export abstract class OrcaRuntimeWithSubscribeToTerminalResize extends OrcaRunti
           return { closed: true }
         }
         const outcome = await this.closeMobileSessionTab(`id:${worktreeId}`, tabId, {
+          person: HOST_STATE_PERSON,
           reason: 'user'
         })
         return outcome.refusalReason
@@ -147,7 +172,8 @@ export abstract class OrcaRuntimeWithSubscribeToTerminalResize extends OrcaRunti
           : { closed: true }
       },
       getLivePtyForHandle: (handle) => this.getLivePtyForHandle(handle),
-      closeMobileSessionTab: (ws, tabId, opts) => this.closeMobileSessionTab(ws, tabId, opts),
+      closeMobileSessionTab: (ws, tabId, opts) =>
+        this.closeMobileSessionTab(ws, tabId, { person: HOST_STATE_PERSON, ...opts }),
       removeTeamForLeaderHandle: (handle) => this.claudeAgentTeams.removeTeamForLeaderHandle(handle)
     })
   }

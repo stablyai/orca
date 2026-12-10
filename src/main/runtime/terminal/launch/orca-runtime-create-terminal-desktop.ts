@@ -5,7 +5,10 @@ import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-sur
 import { ownerSurfacing } from './terminal-presentation'
 import type { OrcaRuntimeWithCreateTerminal } from './terminal-create'
 import type { RuntimeTerminalPresentation } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { resolveTerminalParentSessionTitle } from '../ownership/terminal-parent-session'
+import {
+  rememberPendingDesktopParentSession,
+  resolveTerminalParentSessionTitle
+} from '../ownership/terminal-parent-session'
 
 // Without a window, the missing piece the caller can supply is the workspace, so name that.
 const NO_WORKSPACE_OR_WINDOW_MESSAGE =
@@ -60,8 +63,14 @@ export async function createDesktopTerminal(
     throw new Error(response.error)
   }
   const reply = { tabId: response.tabId!, title: response.title ?? opts.title ?? '' }
+  if (opts.parentSessionId) {
+    rememberPendingDesktopParentSession(reply.tabId, opts)
+  }
   const handle = await runtime.waitForTerminalHandle(reply.tabId)
   const handleRecord = runtime.handles.get(handle)
+  if (opts.parentSessionId) {
+    runtime.applyParentSessionToTabPtys(reply.tabId, handleRecord?.ptyId, opts)
+  }
   return {
     handle,
     tabId: reply.tabId,

@@ -26,6 +26,7 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { TerminalCreateOptions } from './terminal-create-options'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import { readPtyParentSessionFields } from '../ownership/terminal-parent-session'
 
 export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRuntimeWithCreateAgentSession {
   /** A create's scope: its `wslUserAct` lets the folder check start a stopped WSL distro (E9). */
@@ -151,9 +152,15 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
     this.mainDaemonAttachments.reconcile(session.id)
     return {
       handle: adoptedHandle,
+      isReattach: true as const,
       ptyId: session.id,
       worktreeId,
       title: session.title || null,
+      ...readPtyParentSessionFields(
+        pty,
+        this.getWorkspaceSessionForWorktree(worktreeId),
+        this.paneOfPty(pty).tabId
+      ),
       surface: 'background'
     }
   }

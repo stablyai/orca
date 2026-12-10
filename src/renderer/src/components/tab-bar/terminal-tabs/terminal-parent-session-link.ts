@@ -1,12 +1,22 @@
-import { useCallback } from 'react'
+import { useCallback, useEffect } from 'react'
 import { useAppStore } from '@/store'
 import { useStructuredChatTabNaming } from '@/runtime/native-chat/naming/structured-conversation-name'
 import { structuredAgentSessionTargetForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { resolveStructuredSessionOrcaSessionId } from '@/runtime/native-chat/orchestration/structured-session-orca-session-id'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
+import {
+  ownWorkspaceEntries,
+  ownWorkspaceValues
+} from '@/lib/workspace/ownership/own-workspace-entries'
+import type { TabBarItem } from '../model/tab-bar-item-model'
+import { parseOrcaSessionReference } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { defaultAgentChatLabel } from '../../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { useLiveSessionIdForParentRoot } from '../../native-chat/tools/tasks/dock/session-bound-terminals'
+import {
+  recordSessionLineageAlias,
+  useLiveSessionIdForParentRoot
+} from '../../native-chat/tools/tasks/dock/session-bound-terminals'
 
 export type TerminalParentSessionLink = {
   sessionId: string
@@ -31,7 +41,7 @@ function findParentChatTab(
   if (inWorktree) {
     return inWorktree
   }
-  for (const tabs of Object.values(unifiedTabsByWorktree)) {
+  for (const tabs of ownWorkspaceValues(unifiedTabsByWorktree)) {
     const found = tabs.find(
       (tab): tab is Tab & { contentType: 'agent-session' } =>
         tab.contentType === 'agent-session' && candidateIds.includes(tab.entityId)
@@ -46,7 +56,7 @@ function findParentChatTab(
 /** Convenience wrapper accepting a TabBarItem so callers stay concise. */
 export function useTerminalParentSessionLinkForItem(
   worktreeId: string,
-  item: { type: string; data: { parentSessionId?: string; parentSessionTitle?: string } }
+  item: TabBarItem
 ): TerminalParentSessionLink | undefined {
   return useTerminalParentSessionLink(
     worktreeId,
@@ -72,6 +82,51 @@ export function useTerminalParentSessionLink(
         : [parentSessionId]
     return findParentChatTab(state.unifiedTabsByWorktree, worktreeId, candidates)
   })
+  const openChatCount = useAppStore((state) => {
+    if (!parentSessionId || parentTab) {
+      return 0
+    }
+    let count = 0
+    for (const tabs of ownWorkspaceValues(state.unifiedTabsByWorktree)) {
+      for (const tab of tabs) {
+        if (tab.contentType === 'agent-session') {
+          count += 1
+        }
+      }
+    }
+    return count
+  })
+  useEffect(() => {
+    if (!parentSessionId || parentTab || openChatCount === 0) {
+      return
+    }
+    let cancelled = false
+    const state = useAppStore.getState()
+    const preferred = state.unifiedTabsByWorktree[worktreeId] ?? []
+    const otherTabs = ownWorkspaceEntries(state.unifiedTabsByWorktree)
+      .filter(([id]) => id !== worktreeId)
+      .flatMap(([, tabs]) => tabs)
+    const chatTabs = [...preferred, ...otherTabs].filter(
+      (tab): tab is Tab & { contentType: 'agent-session' } => tab.contentType === 'agent-session'
+    )
+    for (const tab of chatTabs) {
+      const target = structuredAgentSessionTargetForTab(state, tab) ?? { kind: 'local' as const }
+      void resolveStructuredSessionOrcaSessionId(target, tab.entityId)
+        .then((address) => {
+          if (cancelled) {
+            return
+          }
+          const root = parseOrcaSessionReference(address)
+          if (root) {
+            recordSessionLineageAlias(root, tab.entityId)
+          }
+        })
+        .catch(() => undefined)
+    }
+    return () => {
+      cancelled = true
+    }
+  }, [worktreeId, parentSessionId, parentTab, openChatCount])
   const chatNaming = useStructuredChatTabNaming(parentTab)
   const onJump = useCallback(() => {
     if (!parentSessionId) {

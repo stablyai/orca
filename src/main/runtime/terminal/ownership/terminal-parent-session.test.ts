@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { TerminalCreateParams } from '../../../../shared/rpc-contract/terminal/terminal-unary-params'
 import { TerminalListParams } from '../../../../shared/rpc-contract/terminal/terminal-handle-params'
+import { CreateTerminalTabCommand } from '../../../../shared/rpc-contract/workspace-layout/workspace-layout-terminal-tab-params'
 import {
   beginParentSessionCloseFence,
   beginParentSessionCloseForSession,
@@ -16,7 +17,10 @@ import {
 } from './terminal-parent-session-cleanup'
 import {
   finalizeTerminalCreateParentSession,
-  readTerminalParentSessionFields
+  hydratePtyParentSession,
+  inheritParentSessionFromSource,
+  readTerminalParentSessionFields,
+  rememberPendingDesktopParentSession
 } from './terminal-parent-session'
 import { revealCreatedTerminal } from '../launch/terminal-create-reveal'
 import { applyLayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-commands'
@@ -48,6 +52,14 @@ describe('terminal parent-session invariants', () => {
     expect(TerminalListParams.parse({ parentSessionId: SESSION_ROOT }).parentSessionId).toBe(
       SESSION_ROOT
     )
+    const parsedLayoutCmd = CreateTerminalTabCommand.parse({
+      type: 'createTerminalTab',
+      workspace: WS,
+      tabId: '11111111-1111-4111-8111-111111111113',
+      leafId: '11111111-1111-4111-8111-111111111112',
+      creation: { parentSessionId: `orca_session_id:${SESSION_ROOT}` }
+    })
+    expect(parsedLayoutCmd.creation?.parentSessionId).toBe(SESSION_ROOT)
     expect(() => TerminalCreateParams.parse({ parentSessionId: 'term_abc123' })).toThrow()
     expect(() => TerminalListParams.parse({ parentSessionId: 'bad id!' })).toThrow()
     expect(() => TerminalListParams.parse({ parentSessionId: 'orca_session_id:short' })).toThrow()
@@ -188,6 +200,30 @@ describe('terminal parent-session invariants', () => {
     )
     expect(successorClose?.sessionIds).toEqual(new Set([SESSION_ROOT, SESSION_CLEARED]))
     successorClose?.release()
+
+    rememberPendingDesktopParentSession('tab-desk', {
+      parentSessionId: SESSION_ROOT,
+      parentSessionTitle: 'Desktop Chat',
+      parentSessionKeepOpen: true
+    })
+    const desktopPty: {
+      parentSessionId?: string
+      parentSessionTitle?: string
+      parentSessionKeepOpen?: true
+    } = {}
+    hydratePtyParentSession(desktopPty, null, WS, 'tab-desk')
+    expect(desktopPty).toEqual({
+      parentSessionId: SESSION_ROOT,
+      parentSessionTitle: 'Desktop Chat',
+      parentSessionKeepOpen: true
+    })
+    const splitPty: {
+      parentSessionId?: string
+      parentSessionTitle?: string
+      parentSessionKeepOpen?: true
+    } = {}
+    inheritParentSessionFromSource(splitPty, desktopPty, null, WS, 'tab-desk')
+    expect(splitPty).toEqual(desktopPty)
   })
 
   it('collects live, orphaned, and saved-only bound targets while skipping --keep-open and pinned tabs', () => {

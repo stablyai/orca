@@ -1,4 +1,5 @@
 // Main writes and starts its owned splits under the proposed pane id; every view attaches to that terminal.
+import { inheritParentSessionFromSource } from '../ownership/terminal-parent-session'
 import { OrcaRuntimeWithSplitPtyBackedTerminal } from './terminal-split-surface'
 import type { RuntimeTerminalSplit } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { mainOwnsTabLayout } from './main-owned-tab-layout'
@@ -217,6 +218,14 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
       source.tabId,
       makePaneKey(source.tabId, leafId),
       spawnSurfaceClaimSequence(this.graphSequence)
+    )
+    const sourcePty = opts.inheritCwd?.ptyId ? this.ptysById.get(opts.inheritCwd.ptyId) : undefined
+    inheritParentSessionFromSource(
+      createdPty,
+      sourcePty,
+      this.getWorkspaceSessionForWorktree(source.worktreeId),
+      source.worktreeId,
+      source.tabId
     )
     this.publishPtyBackedMobileSessionTerminal(source.worktreeId, createdPty, {
       tabId: source.tabId,
