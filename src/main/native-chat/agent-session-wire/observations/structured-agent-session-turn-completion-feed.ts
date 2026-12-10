@@ -46,7 +46,7 @@ export type StructuredAgentSessionTurnCompletionFeedDeps = {
   switchHoldsEnd?: (
     sessionId: string,
     cut: HostUsageLimitCut | null | undefined
-  ) => boolean | 'pending' | 'moved'
+  ) => boolean | 'pending' | 'switched' | 'moved'
 }
 
 type RequestMark = Pick<StructuredAgentSessionLatestRequest, 'kind' | 'id'>

@@ -11,7 +11,8 @@ import type {
 export { eligibleAccountSwitchCut }
 
 export type AccountSwitchVerdict = 'moved' | 'stays'
-export type AccountSwitchHold = boolean | 'pending' | 'moved'
+/** `switched`: the account moved and its note is written; the verdict waits on the continuation. */
+export type AccountSwitchHold = boolean | 'pending' | 'switched' | 'moved'
 
 export type AccountSwitchRuntimeHooks = {
   running: () => boolean
@@ -187,7 +188,8 @@ export function createAccountSwitchVerdicts(
     const key = automaticSwitchCutIdentity(id, cut)
     const existing = entries.get(key)
     if (existing) {
-      return existing.verdict === 'stays' ? false : (existing.verdict ?? 'pending')
+      const unsettled = existing.switched ? 'switched' : 'pending'
+      return existing.verdict === 'stays' ? false : (existing.verdict ?? unsettled)
     }
     // Once a continuation is accepted, the journal no longer reports a usage-limit cut, so match by turn id.
     const byTurnKey = byTurn.get(turnKey(id, cut.turnItemId))

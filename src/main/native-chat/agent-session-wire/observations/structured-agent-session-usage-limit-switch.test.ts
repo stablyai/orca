@@ -1,6 +1,8 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { expect, it } from 'vitest'
+import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import { heldStatusSummaries } from './structured-agent-session-status-summary'
 
 const ROOT = join(__dirname, '../../../../..')
 // The field explains a held chat to renderer display only; it must never steer main, plugins or mobile.
@@ -33,4 +35,23 @@ it('keeps usageLimitSwitch out of every non-renderer reader', () => {
     .filter((path) => !ALLOWED.has(path))
     .filter((path) => /\busageLimitSwitch\b/.test(readFileSync(join(ROOT, path), 'utf8')))
   expect(readers).toEqual([])
+})
+
+it('names the held cut to clients only while the switch is undecided, never on main', () => {
+  const failed = {
+    sessionId: 's',
+    status: 'idle',
+    turnOutcome: 'failure',
+    latestPrompt: 'fix it'
+  } as AgentSessionStatusSummary
+  const cut = { turnItemId: 'orca:t1' }
+  const pending = heldStatusSummaries(failed, true, 'pending', cut)
+  expect(pending.summary).toMatchObject({ status: 'working', usageLimitSwitch: cut })
+  expect(pending.held.status).toBe('working')
+  expect(pending.held.usageLimitSwitch).toBeUndefined()
+  // Moved: the note says so; main keeps the row working until the continuation is accepted.
+  const switched = heldStatusSummaries(failed, true, 'switched', cut)
+  expect(switched.summary).toBe(switched.held)
+  expect(switched.held.status).toBe('working')
+  expect(heldStatusSummaries(failed, false, false, cut).summary).toBe(failed)
 })

@@ -20,7 +20,7 @@ import {
   releasedStructuredStatusSummary,
   retainedStructuredStatusSummaries,
   structuredAgentSessionStatusSummary,
-  switchHeldStructuredStatusSummary,
+  heldStatusSummaries,
   withoutUsageLimitSwitch
 } from './structured-agent-session-status-summary'
 import { structuredStatusChildWorkFields } from './structured-agent-session-status-child-work'
@@ -191,7 +191,7 @@ export class StructuredAgentSessionStatusFeed {
     const record = this.deps.getConversation(sessionId)
     this.retireSettledChildrenOnNewTurn(sessionId, session, projection.acceptedSendKey)
     const switchHold = this.deps.switchHoldsEnd?.(sessionId, projection.usageLimitCut) ?? false
-    const pendingSwitch = switchHold === 'pending' || switchHold === true
+    const pendingSwitch = switchHold !== false && switchHold !== 'moved'
     const usageLimitContinue = pendingSwitch
       ? undefined
       : this.deps.readUsageLimitContinue?.(sessionId, projection.usageLimitCut)
@@ -215,8 +215,8 @@ export class StructuredAgentSessionStatusFeed {
       namingFailure: this.deps.namingFailure?.(sessionId),
       now: this.deps.now
     })
-    const cut = pendingSwitch ? projection.usageLimitCut : null
-    const { held, summary } = switchHeldStructuredStatusSummary(rawSummary, switchHeld, cut)
+    const cut = projection.usageLimitCut
+    const { held, summary } = heldStatusSummaries(rawSummary, switchHeld, switchHold, cut)
     notifyStructuredStatusPublication(this.deps, held)
     const publication = this.published.get(sessionId)
     const previous = publication?.summary
