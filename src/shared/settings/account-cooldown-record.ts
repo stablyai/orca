@@ -10,7 +10,7 @@ export type AccountCooldownCut = { at: number; window?: ModelUsageWindow }
 /** When a saved cooldown ends; 0 for none or an unreadable value. */
 export function accountCooldownUntil(entry: unknown): number {
   const until =
-    typeof entry === 'object' && entry !== null ? (entry as { until?: unknown }).until : entry
+    typeof entry === 'object' && entry !== null && 'until' in entry ? entry.until : entry
   return typeof until === 'number' && Number.isFinite(until) ? until : 0
 }
 
@@ -35,8 +35,7 @@ export function mergeCooldown(
   }
   // A narrower wall never narrows a wider one: a shared or older-form cooldown stays shared.
   const priorRecord = typeof prior === 'object' ? prior : undefined
-  const window =
-    prior === undefined || priorRecord?.window === cut.window ? cut.window : undefined
+  const window = prior === undefined || priorRecord?.window === cut.window ? cut.window : undefined
   if (prior !== undefined && !priorRecord) {
     return end
   }

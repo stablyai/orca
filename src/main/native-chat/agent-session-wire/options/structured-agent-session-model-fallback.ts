@@ -98,3 +98,21 @@ export async function structuredSendFallbackModel(
     )
   return undefined
 }
+
+type SendOptions = Readonly<Record<string, string>> | undefined
+
+/** A send's options and selection with the chat's fallback model in place of the chosen model. */
+export async function withStructuredSendFallback(
+  deps: Deps,
+  ctx: Pick<AgentSessionTurnContext, 'journal' | 'fence' | 'logger'>,
+  record: AgentSessionRecord | null | undefined,
+  send: { options?: SendOptions; selection?: SendOptions },
+  now: () => number
+): Promise<{ options: SendOptions; selection: SendOptions }> {
+  const chosen = send.selection ?? send.options
+  const model = await structuredSendFallbackModel(deps, ctx, record, chosen?.model, now)
+  const withFallback = model ? { ...chosen, model } : chosen
+  return send.selection
+    ? { options: send.options, selection: withFallback }
+    : { options: withFallback, selection: undefined }
+}

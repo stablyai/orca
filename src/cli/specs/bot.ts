@@ -58,7 +58,14 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       "Set a bot's model, reasoning effort, and the model its chats fall back to at a usage limit",
     usage:
       'orca bot set --bot <name> [--model <id>] [--effort <level>] [--fallback-model <id> | --no-fallback-model] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'model', 'effort', 'fallback-model', 'no-fallback-model'],
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'bot',
+      'model',
+      'effort',
+      'fallback-model',
+      'no-fallback-model'
+    ],
     booleanFlags: ['no-fallback-model'],
     notes: [
       'Pass --model, --effort, a fallback choice or any mix. A choice you leave out keeps its current value.',

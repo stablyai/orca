@@ -140,3 +140,12 @@ export function markAgentSessionModelFallback(
     ? { ...rest, updatedAt: now }
     : null
 }
+
+/** A model-fallback record command's outcome: the marked record, or null and the record as it was. */
+export function modelFallbackCommandResult(
+  record: AgentSessionRecord,
+  command: AgentSessionModelFallbackCommand
+): { record: AgentSessionRecord; result: AgentSessionRecord | null } {
+  const marked = markAgentSessionModelFallback(record, command)
+  return { record: marked ?? record, result: marked }
+}

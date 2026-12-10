@@ -41,34 +41,38 @@ const fableWall: AccountCooldown = {
 }
 
 it('a Fable wall leaves the login eligible for an Opus conversation, not a Fable one', async () => {
-  await withClaudeAccounts(['a', 'b', 'c'], ['a', 'b', 'c'], async ({ homeOf, transcriptPath, settings }) => {
-    const pick = (model: string, cooldowns: Record<string, AccountCooldown>) =>
-      selectNextHostAccount({
-        provider: 'claude',
-        settings,
-        observations: undefined,
-        cooldowns,
-        launchEnv: {},
-        activeAccount: { id: 'a', home: homeOf('a') },
-        affectedChats: [
-          {
-            record: agentSessionRecordFixture({
-              sessionId: 'cut-chat',
-              accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: homeOf('a') },
-              options: { model }
-            }),
-            transcriptPath
-          }
-        ],
-        now: NOW
-      })
-    await expect(pick(OPUS, { b: fableWall })).resolves.toMatchObject({ id: 'b' })
-    await expect(pick(FABLE, { b: fableWall })).resolves.toMatchObject({ id: 'c' })
-    // A shared wall and the older bare-number form still hold every conversation.
-    const sharedWall: AccountCooldown = { until: NOW + 5 * HOUR, at: NOW - 10 * MINUTE }
-    await expect(pick(OPUS, { b: sharedWall })).resolves.toMatchObject({ id: 'c' })
-    await expect(pick(OPUS, { b: NOW + 5 * HOUR })).resolves.toMatchObject({ id: 'c' })
-  })
+  await withClaudeAccounts(
+    ['a', 'b', 'c'],
+    ['a', 'b', 'c'],
+    async ({ homeOf, transcriptPath, settings }) => {
+      const pick = (model: string, cooldowns: Record<string, AccountCooldown>) =>
+        selectNextHostAccount({
+          provider: 'claude',
+          settings,
+          observations: undefined,
+          cooldowns,
+          launchEnv: {},
+          activeAccount: { id: 'a', home: homeOf('a') },
+          affectedChats: [
+            {
+              record: agentSessionRecordFixture({
+                sessionId: 'cut-chat',
+                accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: homeOf('a') },
+                options: { model }
+              }),
+              transcriptPath
+            }
+          ],
+          now: NOW
+        })
+      await expect(pick(OPUS, { b: fableWall })).resolves.toMatchObject({ id: 'b' })
+      await expect(pick(FABLE, { b: fableWall })).resolves.toMatchObject({ id: 'c' })
+      // A shared wall and the older bare-number form still hold every conversation.
+      const sharedWall: AccountCooldown = { until: NOW + 5 * HOUR, at: NOW - 10 * MINUTE }
+      await expect(pick(OPUS, { b: sharedWall })).resolves.toMatchObject({ id: 'c' })
+      await expect(pick(OPUS, { b: NOW + 5 * HOUR })).resolves.toMatchObject({ id: 'c' })
+    }
+  )
 })
 
 it('a fresh reading with room taken after the cut ends the cooldown; a stale or earlier one does not', async () => {
@@ -148,23 +152,50 @@ it('names the walled model window when only it is spent, and records it on the c
     expect(shared).not.toHaveProperty('cutWindow')
   })
 
-  const saved = nextAutomaticAccountSwitchState({}, 'claude', 'a', NOW + 5 * HOUR, ['cut'], NOW, undefined, {
-    at: NOW - MINUTE,
-    window: 'fableWeekly'
-  })
+  const saved = nextAutomaticAccountSwitchState(
+    {},
+    'claude',
+    'a',
+    NOW + 5 * HOUR,
+    ['cut'],
+    NOW,
+    undefined,
+    {
+      at: NOW - MINUTE,
+      window: 'fableWeekly'
+    }
+  )
   expect(saved.accountCooldowns?.claude?.a).toEqual({
     until: NOW + 5 * HOUR,
     at: NOW - MINUTE,
     window: 'fableWeekly'
   })
   // A later shared wall widens it; a Fable wall never narrows a shared one.
-  const widened = nextAutomaticAccountSwitchState(saved, 'claude', 'a', NOW + 6 * HOUR, [], NOW, undefined, {
-    at: NOW
-  })
+  const widened = nextAutomaticAccountSwitchState(
+    saved,
+    'claude',
+    'a',
+    NOW + 6 * HOUR,
+    [],
+    NOW,
+    undefined,
+    {
+      at: NOW
+    }
+  )
   expect(widened.accountCooldowns?.claude?.a).toEqual({ until: NOW + 6 * HOUR, at: NOW })
-  const kept = nextAutomaticAccountSwitchState(widened, 'claude', 'a', NOW + HOUR, [], NOW, undefined, {
-    at: NOW,
-    window: 'fableWeekly'
-  })
+  const kept = nextAutomaticAccountSwitchState(
+    widened,
+    'claude',
+    'a',
+    NOW + HOUR,
+    [],
+    NOW,
+    undefined,
+    {
+      at: NOW,
+      window: 'fableWeekly'
+    }
+  )
   expect(kept.accountCooldowns?.claude?.a).toEqual({ until: NOW + 6 * HOUR, at: NOW })
 })

@@ -24,7 +24,7 @@ import {
   agentSessionAdmissionWriteRefusal
 } from '../operations/structured-agent-session-turns'
 import { captureStructuredExecutionOptions } from '../options/structured-agent-session-execution-options'
-import { structuredSendFallbackModel } from '../options/structured-agent-session-model-fallback'
+import { withStructuredSendFallback } from '../options/structured-agent-session-model-fallback'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
@@ -181,21 +181,13 @@ export async function admitStructuredAgentSessionSend(
     }
   }
   // Never bake the outgoing harness's model/effort onto a send composed for a previous harness.
-  const skipsOptions = Boolean(staleOptionsAgent || staleSwitchFence)
-  const chosen = params.selection ?? params.options
-  const fallbackModel = skipsOptions
-    ? undefined
-    : await structuredSendFallbackModel(context.deps, ctx, record, chosen?.model, () =>
-        context.now()
-      )
-  const withFallback = fallbackModel ? { ...chosen, model: fallbackModel } : chosen
-  const captured = skipsOptions
-    ? { options: undefined }
-    : captureStructuredExecutionOptions(
-        ctx,
-        params.selection ? params.options : withFallback,
-        params.selection ? withFallback : undefined
-      )
+  const send =
+    staleOptionsAgent || staleSwitchFence
+      ? undefined
+      : await withStructuredSendFallback(context.deps, ctx, record, params, () => context.now())
+  const captured = send
+    ? captureStructuredExecutionOptions(ctx, send.options, send.selection)
+    : { options: undefined }
   if ('refusal' in captured) {
     return { ok: false as const, refusal: captured.refusal }
   }
