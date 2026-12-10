@@ -134,3 +134,64 @@ test('adds workspace chats to a grid without replacing drafts, then removes a vi
   await expect(chats).toHaveCount(4)
   await expect(editor(2)).toHaveText('Folder workspace draft')
 })
+
+async function createBotHome(page: Page, name: string): Promise<string> {
+  const reply = await page.evaluate(
+    (name) => window.api.runtime.call({ method: 'bots.create', params: { name, agent: 'claude' } }),
+    name
+  )
+  if (!reply.ok) {
+    throw new Error(`Could not create a bot: ${JSON.stringify(reply)}`)
+  }
+  return `folder:${z.object({ bot: z.object({ folderWorkspaceId: z.string() }) }).parse(reply.result).bot.folderWorkspaceId}`
+}
+
+test('shows two bots chats side by side from the bot row menu @golden', async ({
+  orcaPage: page
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await waitForSessionReady(page)
+  await dismissSetupScriptPrompts(page)
+  await configureGoldenStubAgent(page, { agent: 'claude' })
+  await page.evaluate(() => window.__store!.getState().updateSettings({ uiLanguage: 'en' }))
+  const homes = [await createBotHome(page, 'Jesus'), await createBotHome(page, 'Edith')]
+  // Bots are listed in the Bots section, not as workspace rows.
+  const botRow = (name: string) =>
+    page.locator('[data-bot-sidebar-entry]').getByText(name, { exact: true }).first()
+  const tabIds: string[] = []
+  for (const [index, name] of ['Jesus', 'Edith'].entries()) {
+    const tabId = await createChat(page, homes[index]!)
+    tabIds.push(tabId)
+    await botRow(name).click()
+    await page.locator(`[data-tab-id="${tabId}"]:visible`).click()
+  }
+  const workspaceRow = page.locator('[role="option"][data-worktree-id]').first()
+  const chats = page.locator('[data-native-chat-root="true"]:visible')
+  const editor = (index: number) =>
+    page
+      .locator(`[data-structured-agent-session-overlay-tab-id="${tabIds[index]}"]:visible`)
+      .getByRole('textbox')
+
+  await botRow('Jesus').click()
+  await botRow('Edith').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'View chats side by side', exact: true }).click()
+  await expect(chats).toHaveCount(2)
+  await editor(0).fill('Jesus draft')
+  await editor(1).fill('Edith draft')
+
+  // Clicking either bot in the split keeps both chats on screen.
+  await botRow('Edith').click()
+  await expect(chats).toHaveCount(2)
+  await botRow('Jesus').click()
+  await expect(chats).toHaveCount(2)
+  await expect(editor(0)).toHaveText('Jesus draft')
+  await expect(editor(1)).toHaveText('Edith draft')
+
+  // A workspace outside the split hides it, as for workspace rows.
+  const split = page.locator('[data-workspace-chat-split]')
+  await workspaceRow.click()
+  await expect(split).toHaveCount(0)
+  await botRow('Edith').click()
+  await expect(split).toBeVisible()
+  await expect(chats).toHaveCount(2)
+})
