@@ -111,7 +111,9 @@ export function useMobileNativeChatSessionLane({
     onCommandsChanged: sessionCommands.invalidate,
     onSendError,
     onQueuedEditNotice,
-    showsPromptSuggestions: true,
+    // Asked only while this chat is on screen: the host has the agent write suggestions only while
+    // a reader asks. A change reopens the read, as a reconnect does.
+    showsPromptSuggestions: onScreen,
     ...(onActionResolved ? { onActionResolved } : {})
   })
   // A coordinator's workers report to its session, on the host that runs them.
