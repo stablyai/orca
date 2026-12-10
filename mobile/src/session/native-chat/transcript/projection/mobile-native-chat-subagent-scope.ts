@@ -12,7 +12,6 @@ import {
 import { normalizeSubagentState } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import { isAgentSessionReplyBoundary } from '../../../../../../src/shared/agent-session/journal/agent-session-reply-boundary'
 import { isTaskListControlFrameMessage } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-frames'
-import { foldAutomationRunCards } from '../../../../../../src/shared/native-chat/transcript/native-chat-transcript-projection'
 import { foldSubagentItems } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-items'
 import { prepareNativeChatMessages } from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-message-preparation'
 import {
@@ -33,18 +32,47 @@ function messageDraws(message: NativeChatMessage): boolean {
   return message.blocks.some((block) => block.type !== 'text' || block.text.trim() !== '')
 }
 
-/** Whether a child's projected rows give the sheet something to draw, or a retained terminal
- *  reply/summary stands in for them; a child without either counts as unavailable. */
+/** Whether a child's projected rows give the sheet something to draw, or its ending row stands
+ *  in for them; a child without either counts as unavailable. */
 export function mobileNativeChatSubagentHasDrawableRows(
   projected: readonly NativeChatMessage[],
   entry: NativeChatSubagentEntry | undefined
 ): boolean {
-  if (projected.some(messageDraws)) {
-    return true
-  }
-  // Desktop's ending row shows the retained reply (completed) or error (failed).
+  return projected.some(messageDraws) || endingText(entry) !== null
+}
+
+/** The retained reply (completed) or error (failed), as desktop's ending row shows it. */
+function endingText(
+  entry: NativeChatSubagentEntry | undefined
+): { failed: boolean; text: string } | null {
   const state = entry === undefined ? null : normalizeSubagentState(entry.state)
-  return (state === 'completed' || state === 'failed') && !!entry?.lastMessage?.trim()
+  const text = entry?.lastMessage?.trim()
+  return (state === 'completed' || state === 'failed') && text
+    ? { failed: state === 'failed', text }
+    : null
+}
+
+/** What the sheet draws for a child: its projected rows, or, when those draw nothing, its ending
+ *  row, so the sheet draws exactly what `mobileNativeChatSubagentHasDrawableRows` counted. */
+export function mobileNativeChatSubagentSheetMessages(
+  agentId: string,
+  projected: readonly NativeChatMessage[],
+  entry: NativeChatSubagentEntry | undefined
+): readonly NativeChatMessage[] {
+  const ending = projected.some(messageDraws) ? null : endingText(entry)
+  if (ending === null) {
+    return projected
+  }
+  const base = {
+    id: `subagent-ending:${agentId}`,
+    timestamp: entry?.settledAt ?? null,
+    source: 'transcript'
+  } as const
+  // A reply reads as the child's own prose; a failure as an error notice.
+  const row: NativeChatMessage = ending.failed
+    ? { ...base, role: 'system', blocks: [{ type: 'text', text: ending.text, tone: 'error' }] }
+    : { ...base, role: 'assistant', blocks: [{ type: 'text', text: ending.text }] }
+  return [...projected, row]
 }
 
 /** Every subagent the folded conversation names, plus any the child rows themselves name. */
@@ -76,7 +104,7 @@ export function mobileNativeChatSubagentEntries(
 }
 
 /** The subagent that spawned this one, when its rows are loaded; null for the session's own agent. */
-export function mobileNativeChatSubagentParent(
+function mobileNativeChatSubagentParent(
   agentId: string,
   childRows: ReadonlyMap<string, readonly NativeChatMessage[]>
 ): string | null {
@@ -98,35 +126,6 @@ export function mobileNativeChatSubagentChain(
     chain.unshift(parent)
   }
   return chain
-}
-
-/**
- * Project one scope's rows from the raw stream: the conversation (agentId null) or one
- * subagent's own rows. As on desktop, only the conversation folds automation run cards, and a
- * subagent's folds split at the parent's turn boundaries.
- */
-export function projectMobileNativeChatScopeRows(
-  messages: readonly NativeChatMessage[],
-  agent: AgentType,
-  agentId: string | null,
-  /** Names turns the provider resumed on its own, which no user row opens. */
-  journal?: NativeChatTurnJournal | null
-): NativeChatMessage[] {
-  const own = messages.filter(
-    (message) =>
-      !isUndrawnProviderFrameMessage(message) && mobileNativeChatMessageAgentId(message) === agentId
-  )
-  const fold = (rows: readonly NativeChatMessage[]) => foldToolMessages(foldSubagentItems(rows))
-  if (agentId === null) {
-    return finishMobileNativeChatMessages(
-      fold(prepareNativeChatMessages(foldAutomationRunCards(own), agent))
-    )
-  }
-  return projectMobileNativeChatChildRows(
-    own,
-    agent,
-    mobileNativeChatChildTurnKeys(messages, agent, journal)
-  )
 }
 
 /** Turn key per message id, shared by every child: only a user row the conversation draws opens a parent turn. */
@@ -155,7 +154,7 @@ export function mobileNativeChatChildTurnKeys(
   return new Map(messages.map((message, index) => [message.id, turnKeys[index]]))
 }
 
-/** Project one child from its already-grouped rows; same output as `projectMobileNativeChatScopeRows`. */
+/** Project one child from its already-grouped rows; the sheet's rows for that child. */
 export function projectMobileNativeChatChildRows(
   group: readonly NativeChatMessage[],
   agent: AgentType,

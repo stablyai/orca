@@ -11,6 +11,7 @@ import { useMobileNativeChatSubagentSheet } from './use-mobile-native-chat-subag
 
 const EMPTY_ROWS = new Map<string, readonly NativeChatMessage[]>()
 const EMPTY_ENTRIES = new Map<string, NativeChatSubagentEntry>()
+const NO_CLOSE = (): void => {}
 
 export type MobileNativeChatSubagentsProp = {
   rows: ReadonlyMap<string, readonly NativeChatMessage[]>
@@ -48,12 +49,10 @@ export type MobileNativeChatSubagentPrompts = {
 /** The open subagent's sheet, or nothing when none is open or its rows haven't loaded. */
 export function MobileNativeChatSubagentSheetHost({
   subagents,
-  allMessages,
   fontScale,
   prompts
 }: {
   subagents?: MobileNativeChatSubagentsProp
-  allMessages: readonly NativeChatMessage[]
   fontScale: number
   prompts: MobileNativeChatSubagentPrompts
 }): React.JSX.Element | null {
@@ -62,9 +61,8 @@ export function MobileNativeChatSubagentSheetHost({
     openId: subagents?.openId ?? null,
     rows: subagents?.rows ?? EMPTY_ROWS,
     entries: subagents?.entries ?? EMPTY_ENTRIES,
-    allMessages,
     onOpen: subagents?.onOpen,
-    onClose: () => subagents?.onClose()
+    onClose: subagents?.onClose ?? NO_CLOSE
   })
   if (!sheet.agentId || !subagents) {
     return null
@@ -78,7 +76,7 @@ export function MobileNativeChatSubagentSheetHost({
           ? [entry.agentType, entry.model, entry.effort].filter(Boolean).join(' · ') || undefined
           : undefined
       }
-      messages={subagents.rows.get(sheet.agentId) ?? []}
+      messages={sheet.messages}
       fontScale={fontScale}
       entry={entry}
       chain={sheet.chain}
@@ -87,7 +85,7 @@ export function MobileNativeChatSubagentSheetHost({
       receipts={prompts.receipts}
       actionablePromptIds={prompts.actionablePromptIds}
       waitingPrompt={mobileNativeChatSubagentWaitingPrompt(sheet.agentId, prompts)}
-      onClose={() => subagents.onClose()}
+      onClose={subagents.onClose}
       onOpen={sheet.onOpenSheetAgent}
     />
   )

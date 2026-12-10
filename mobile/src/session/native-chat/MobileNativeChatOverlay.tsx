@@ -40,7 +40,7 @@ import { MobileMarkdownLinksContext } from '../../components/markdown/links/mobi
 import type { MobileAgentInstall } from './install/use-mobile-agent-install'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { mobileNativeChatSubagentViewProp } from './transcript/rows/use-mobile-native-chat-subagent-sheet'
+import { useMobileNativeChatSubagentViewProp } from './transcript/rows/use-mobile-native-chat-subagent-sheet'
 
 export type MobileNativeChatOverlayProps = {
   controller: MobileNativeChatController
@@ -126,7 +126,7 @@ export function MobileNativeChatOverlayContent({
 }: MobileNativeChatOverlayProps): React.JSX.Element {
   const session = controller.nativeChatSession
   const agent = controller.nativeChatAgent ?? ''
-  const subagents = mobileNativeChatSubagentViewProp(controller.nativeChatSubagents)
+  const subagents = useMobileNativeChatSubagentViewProp(controller.nativeChatSubagents)
   const fullContent = useMobileNativeChatMessageDetail(
     session.messages,
     controller.nativeChatItemSource

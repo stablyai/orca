@@ -3,13 +3,16 @@ import type {
   NativeChatMessage,
   NativeChatSubagentEntry
 } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { mobileNativeChatSubagentChain } from '../projection/mobile-native-chat-subagent-scope'
+import {
+  mobileNativeChatSubagentChain,
+  mobileNativeChatSubagentSheetMessages
+} from '../projection/mobile-native-chat-subagent-scope'
 
 const EMPTY_ROWS = new Map<string, readonly NativeChatMessage[]>()
 const EMPTY_ENTRIES = new Map<string, NativeChatSubagentEntry>()
 
 /** Ids whose rows this chat holds — the only subagents a row may open. */
-export function mobileNativeChatSubagentAvailable(
+function mobileNativeChatSubagentAvailable(
   rows: ReadonlyMap<string, readonly NativeChatMessage[]> | undefined
 ): ReadonlySet<string> {
   return new Set(rows?.keys() ?? [])
@@ -23,21 +26,25 @@ export function mobileNativeChatSubagentOpenValue(
   return onOpen ? { open: onOpen, available: mobileNativeChatSubagentAvailable(rows) } : null
 }
 
-/** The view prop the overlay hands down, named as the view names it. */
-export function mobileNativeChatSubagentViewProp(scope: {
+/** The view prop the overlay hands down, named as the view names it; stable while the scope
+ *  holds, so the in-chat open context keeps its identity across frames. */
+export function useMobileNativeChatSubagentViewProp(scope: {
   rows: ReadonlyMap<string, readonly NativeChatMessage[]>
   entries: ReadonlyMap<string, NativeChatSubagentEntry>
   open: ((agentId: string) => void) | null
   shownId: string | null
   close: () => void
 }) {
-  return {
-    rows: scope.rows,
-    entries: scope.entries,
-    openId: scope.shownId,
-    onOpen: scope.open ?? undefined,
-    onClose: scope.close
-  }
+  return useMemo(
+    () => ({
+      rows: scope.rows,
+      entries: scope.entries,
+      openId: scope.shownId,
+      onOpen: scope.open ?? undefined,
+      onClose: scope.close
+    }),
+    [scope]
+  )
 }
 
 export function useMobileNativeChatSubagentOpenValue(
@@ -54,12 +61,11 @@ export function useMobileNativeChatSubagentOpenValue(
   )
 }
 
-/** What the sheet draws for the open subagent: its name line, spawn chain, and rows. */
+/** What the sheet draws for the open subagent: its name line, spawn chain, and rows with any ending row. */
 export function useMobileNativeChatSubagentSheet(args: {
   openId: string | null
   rows?: ReadonlyMap<string, readonly NativeChatMessage[]>
   entries?: ReadonlyMap<string, NativeChatSubagentEntry>
-  allMessages?: readonly NativeChatMessage[]
   onOpen?: (agentId: string) => void
   onClose: () => void
 }) {
@@ -84,9 +90,15 @@ export function useMobileNativeChatSubagentSheet(args: {
     [onClose, onOpen]
   )
   const available = useMemo(() => new Set(rows.keys()), [rows])
+  const own = agentId ? rows.get(agentId) : undefined
+  const messages = useMemo(
+    () => (agentId && own ? mobileNativeChatSubagentSheetMessages(agentId, own, entry) : []),
+    [agentId, own, entry]
+  )
   return {
     agentId,
     entry,
+    messages,
     chain,
     available,
     onOpenSheetAgent
