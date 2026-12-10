@@ -1,4 +1,5 @@
-// Each desktop's own WSL hosts' agents and workspace counts on Home, listed under that desktop and labelled with the host.
+// Agents of the servers a desktop relays to on Home, listed under that desktop and labelled with the server.
+// Its own WSL hosts also add their workspace counts to its card.
 import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import {
   homeAgentEntries,
@@ -8,33 +9,49 @@ import {
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { isWorktreeActive } from '../worktree/workspace-list/workspace-row-filtering'
 
-/** Only the desktop's own WSL hosts that are up and announce row changes; no other relayed server. */
-export function homeWslHosts(hosts: readonly MobileRelayHost[]): MobileRelayHost[] {
+/**
+ * Relayed hosts that are up and announce row changes: the desktop's own WSL hosts, plus its other paired
+ * servers when `servers` (the desktop reads their rows by server delta, so a per-notice read is cheap).
+ */
+export function homeWslHosts(
+  hosts: readonly MobileRelayHost[],
+  servers: boolean
+): MobileRelayHost[] {
   return hosts.filter(
     (host) =>
-      host.wsl !== undefined &&
+      (host.wsl !== undefined || servers) &&
       host.health === 'available' &&
       host.rowChanges === true &&
       host.relay === 'ready'
   )
 }
 
+/** A relayed host whose rows its desktop can't send in one reply: Home shows it unavailable. */
+export const HOME_ROWS_TOO_LARGE = 'too-large'
+export type HomeWslHostRows = readonly Worktree[] | typeof HOME_ROWS_TOO_LARGE
+
 /** One WSL host Home reads, and the one desktop it reads it through. */
 export type HomeWslHostPick = { desktopHostId: string; host: MobileRelayHost }
 
-/** Each WSL host once, through the first live desktop in Home's order that lists it. */
+/**
+ * Each relayed host once, through the first live desktop in Home's order that lists it; a WSL host
+ * through its own desktop, even when another desktop pairs it, since only that desktop counts it.
+ */
 export function pickHomeWslHosts(
   hostIds: readonly string[],
   reads: Readonly<Record<string, readonly MobileRelayHost[] | undefined>>
 ): HomeWslHostPick[] {
-  const picked = new Set<string>()
+  const pickedAt = new Map<string, number>()
   const picks: HomeWslHostPick[] = []
   for (const desktopHostId of hostIds) {
     for (const host of reads[desktopHostId] ?? []) {
       const identity = host.installationId ?? `${desktopHostId}\n${host.hostId}`
-      if (!picked.has(identity)) {
-        picked.add(identity)
+      const at = pickedAt.get(identity)
+      if (at === undefined) {
+        pickedAt.set(identity, picks.length)
         picks.push({ desktopHostId, host })
+      } else if (host.wsl !== undefined && picks[at]?.host.wsl === undefined) {
+        picks[at] = { desktopHostId, host }
       }
     }
   }
@@ -61,13 +78,18 @@ function wslHostAgentEntries(
   return entries
 }
 
-type Added = { agents: HomeAgentEntry[]; totalWorktrees: number; activeCount: number }
+type Added = {
+  agents: HomeAgentEntry[]
+  totalWorktrees: number
+  activeCount: number
+  tooLargeHosts?: { hostId: string; label: string }[]
+}
 
-/** Each desktop's live agents and workspace counts with its WSL hosts' added; unchanged when none. */
+/** Each desktop's live agents with its relayed hosts' added, and its WSL hosts' counts; unchanged when none. */
 export function withWslHostAgents(
   worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>,
   picks: readonly HomeWslHostPick[],
-  rows: readonly (readonly Worktree[] | undefined)[]
+  rows: readonly (HomeWslHostRows | undefined)[]
 ): Readonly<Record<string, HostWorktreeInfo>> {
   const added = new Map<string, Added>()
   for (const [at, { desktopHostId, host }] of picks.entries()) {
@@ -82,13 +104,21 @@ export function withWslHostAgents(
       totalWorktrees: info.totalWorktrees,
       activeCount: info.activeCount
     }
+    added.set(desktopHostId, sum)
+    if (hostRows === HOME_ROWS_TOO_LARGE) {
+      sum.tooLargeHosts = [...(sum.tooLargeHosts ?? []), { hostId: host.hostId, label: host.label }]
+      continue
+    }
     sum.agents.push(...wslHostAgentEntries(hostRows, host))
+    // A paired server is another computer; only a WSL host holds the desktop's own projects.
+    if (host.wsl === undefined) {
+      continue
+    }
     // After the WSL move the host owns the desktop's projects, so its card must count them too.
     // Bot homes are listed as bots, so like the desktop's own count this leaves them out.
     const listed = hostRows.filter((row) => row.isArchived !== true && row.botHome !== true)
     sum.totalWorktrees += listed.length
     sum.activeCount += listed.filter(isWorktreeActive).length
-    added.set(desktopHostId, sum)
   }
   if (added.size === 0) {
     return worktreeInfo

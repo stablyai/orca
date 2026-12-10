@@ -7,6 +7,7 @@ import { printResult } from '../output/command-result-output'
 import {
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
+  getPresentStringFlag,
   getRequiredFiniteNumber,
   getRequiredPositiveNumber,
   getRequiredStringFlag,
@@ -62,7 +63,7 @@ export const BROWSER_ENV_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, () => `Device emulation set to ${name}`)
   },
   'set offline': async ({ flags, client, cwd, json }) => {
-    const state = getOptionalStringFlag(flags, 'state')
+    const state = getPresentStringFlag(flags, 'state')
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call<unknown>('browser.setOffline', { state, ...target })
     printResult(result, json, () => `Offline mode ${state ?? 'toggled'}`)

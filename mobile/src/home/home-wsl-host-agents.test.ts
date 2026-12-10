@@ -4,7 +4,7 @@ import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catal
 import type { HostWorktreeInfo } from '../worktree/catalog/home-worktree-info'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { hostAgents } from '../agents/agent-list-rows'
-import { pickHomeWslHosts, withWslHostAgents } from './home-wsl-host-agents'
+import { HOME_ROWS_TOO_LARGE, pickHomeWslHosts, withWslHostAgents } from './home-wsl-host-agents'
 
 const wsl: MobileRelayHost = {
   hostId: 'runtime:wsl',
@@ -14,6 +14,14 @@ const wsl: MobileRelayHost = {
   rowChanges: true,
   installationId: 'install-wsl',
   wsl: { distro: 'Ubuntu' }
+}
+const paired: MobileRelayHost = {
+  hostId: 'runtime:mac',
+  label: 'Build Mac',
+  health: 'available',
+  relay: 'ready',
+  rowChanges: true,
+  installationId: 'install-mac'
 }
 const agent: RuntimeWorktreeAgentRow = {
   paneKey: 'pane-1',
@@ -57,9 +65,28 @@ const desktop = (agents: HostWorktreeInfo['agents']): HostWorktreeInfo => ({
 })
 
 describe('Home WSL host agents', () => {
+  // Known limit: copies of one store (a cloned machine image) share an installation id and list as one.
+  it('lists hosts that share an installation id once, even when they are different machines', () => {
+    const twin: MobileRelayHost = { ...paired, hostId: 'runtime:mac-clone', label: 'Clone Mac' }
+    const picks = pickHomeWslHosts(['desk-a', 'desk-b'], { 'desk-a': [paired], 'desk-b': [twin] })
+    expect(picks).toEqual([{ desktopHostId: 'desk-a', host: paired }])
+  })
+
   it('reads a WSL host two desktops relay through the first one only', () => {
     const picks = pickHomeWslHosts(['desk-a', 'desk-b'], { 'desk-a': [wsl], 'desk-b': [wsl] })
     expect(picks).toEqual([{ desktopHostId: 'desk-a', host: wsl }])
+  })
+
+  it('reads a WSL host through its own desktop when a desktop earlier in Home pairs it as a server', () => {
+    const asServer: MobileRelayHost = { ...wsl, hostId: 'runtime:ubuntu-box', wsl: undefined }
+    const picks = pickHomeWslHosts(['desk-a', 'desk-b'], { 'desk-a': [asServer], 'desk-b': [wsl] })
+    expect(picks).toEqual([{ desktopHostId: 'desk-b', host: wsl }])
+    const info = withWslHostAgents({ 'desk-a': desktop([]), 'desk-b': desktop([]) }, picks, [
+      [row('runtime:wsl', 'theirs')]
+    ])
+    // Only its own desktop counts its workspaces.
+    expect(info['desk-b']?.totalWorktrees).toBe(2)
+    expect(info['desk-a']?.totalWorktrees).toBe(1)
   })
 
   it('lists a WSL host’s agent beside the desktop’s own same-pane agent, labelled, with no read or clear', () => {
@@ -101,5 +128,37 @@ describe('Home WSL host agents', () => {
     expect(withWslHostAgents(offline, [{ desktopHostId: 'desk', host: wsl }], [[busy]])).toBe(
       offline
     )
+  })
+
+  it('lists a paired server’s agents under its name, without read or clear, and adds no counts', () => {
+    const busy = { ...row('runtime:mac', 'busy'), status: 'working' as const }
+    const info = withWslHostAgents(
+      { desk: desktop([]) },
+      [{ desktopHostId: 'desk', host: paired }],
+      [[busy, { ...row('runtime:mac', 'idle'), agents: [] }]]
+    )
+    expect(info.desk).toMatchObject({ totalWorktrees: 1, activeCount: 1 })
+    const rows = hostAgents(
+      { hosts: [{ id: 'desk' }], hostStates: { desk: 'connected' }, worktreeInfo: info, now: 0 },
+      'desk'
+    ).roots
+    expect(rows.map((r) => [r.key, r.entry.executionHost?.label])).toEqual([
+      ['desk:runtime:mac:pane-1', 'Build Mac']
+    ])
+    expect(rows[0]).toMatchObject({ clearable: false, unread: undefined })
+  })
+
+  it('names a server too large for one reply on its desktop’s card, with no agents or counts', () => {
+    const info = withWslHostAgents(
+      { desk: desktop([]) },
+      [
+        { desktopHostId: 'desk', host: paired },
+        { desktopHostId: 'desk', host: wsl }
+      ],
+      [HOME_ROWS_TOO_LARGE, [row('runtime:wsl', 'wsl-wt')]]
+    )
+    expect(info.desk?.tooLargeHosts).toEqual([{ hostId: 'runtime:mac', label: 'Build Mac' }])
+    expect(info.desk?.agents?.map((entry) => entry.executionHost?.id)).toEqual(['runtime:wsl'])
+    expect(info.desk?.totalWorktrees).toBe(2)
   })
 })

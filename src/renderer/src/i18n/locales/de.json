@@ -10046,7 +10046,6 @@
           "2e3dd0bc29": "Gerätezugriff widerrufen",
           "711231348f": "Kopplungscode konnte nicht kopiert werden",
           "e3c427e020": "Erstellen des QR-Codes fehlgeschlagen",
-          "cb9067c1c1": "WebSocket-Transport läuft nicht",
           "d714614dbf": "Aktualisieren der Netzwerkschnittstellen fehlgeschlagen",
           "ff865419dc": "Nach 30 Minuten",
           "d4ba07d914": "Nach 5 Minuten",
@@ -17294,7 +17293,6 @@
           "6a66e38943": "Kopplungscode konnte nicht kopiert werden",
           "3c1f7168bb": "Kopplungscode kopiert",
           "4c8bd11c1a": "Kopplungscode konnte nicht generiert werden",
-          "b353e18de1": "WebSocket-Transport läuft nicht",
           "4e1eb5d55c": "Gerätezugriff konnte nicht widerrufen werden",
           "255372e6e8": "Gerätezugriff widerrufen",
           "diagnosticsCopied": "Diagnosedaten kopiert",
@@ -24664,6 +24662,7 @@
     "orchestration": {
       "workerAutoClose": {
         "keepOpen": "Offen halten",
+        "badge": "Worker",
         "bannerRunning": "Schließt {{minutes}} Min. nach Abschluss",
         "bannerFinished": "Abgeschlossen · schließt in {{countdown}}",
         "bannerFinishedStatus": "Worker abgeschlossen · schließt bald",
@@ -31573,9 +31572,7 @@
       "turnOnMemorySaver": "Speichersparmodus aktivieren"
     },
     "disk": {
-      "title": "Deine Festplatte ist fast voll",
-      "description": "Finde nicht mehr benötigte Arbeitsbereiche unter Einstellungen > Bereinigung von Arbeitsbereichen.",
-      "reviewOld": "Alte Arbeitsbereiche prüfen"
+      "title": "Deine Festplatte ist fast voll"
     },
     "dontShowAgain": "Nicht mehr anzeigen"
   },
