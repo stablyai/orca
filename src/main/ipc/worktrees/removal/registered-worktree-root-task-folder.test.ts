@@ -61,7 +61,10 @@ beforeEach(() => {
   mkdirSync(repo.path)
   mkdirSync(taskFolderRoot, { recursive: true })
   worktreeMeta = {
-    [`anchor::${repo.path}::workspace:00000000-0000-0000-0000-000000000000`]: { ...baseMeta, taskFolderRoot }
+    [`anchor::${repo.path}::workspace:00000000-0000-0000-0000-000000000000`]: {
+      ...baseMeta,
+      taskFolderRoot
+    }
   }
   mocks.readGraph.mockReset()
   mocks.readGraph.mockRejectedValue(new Error('fatal: not a git repository'))
