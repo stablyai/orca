@@ -496,6 +496,19 @@ it('resumes a cleanly idle-evicted coordinator (run:) chat at launch to deliver 
     'queue-if-active'
   )
   expect(await mixedPersonDraft.result).toMatchObject({ ok: true })
+  const [mixedPersonCard] = await evictedWithPersonCard.current.journal().queuedMessages.list()
+  expect(mixedPersonCard).toBeDefined()
+  const mixedHold = await evictedWithPersonCard.current.host.queuedMessageEditHold(
+    { callerKey: 'client-test' },
+    {
+      sessionId: SESSION,
+      action: 'acquire',
+      editId: 'edit-coordinator-mixed',
+      messageId: mixedPersonCard!.messageId,
+      expectedBodyFingerprint: mixedPersonCard!.fingerprint
+    }
+  )
+  expect(mixedHold).toMatchObject({ status: 'held' })
   evictedWithPersonCard.insertMail('Worker status queued alongside person card', mixedRunMailbox)
   await new Promise<void>((resolve) => {
     evictedWithPersonCard
@@ -520,6 +533,12 @@ it('resumes a cleanly idle-evicted coordinator (run:) chat at launch to deliver 
   ).toBe(true)
   expect(await mixedJournal.queuedMessages.list()).toHaveLength(2)
 
+  // A new unread mail row in the orchestration DB must also be refused by restored-mail send
+  // admission instead of being queued after the restart mark and waking the coordinator.
+  evictedWithPersonCard.insertMail(
+    'Unread mail after restart must not bypass held person card',
+    mixedRunMailbox
+  )
   const mixedStartsBefore = evictedWithPersonCard.current.starts.mock.calls.length
   const mixedDispatchesBefore = evictedWithPersonCard.current.dispatch.mock.calls.length
   const { offered: mixedOffered, passes: mixedPasses } =
@@ -529,9 +548,103 @@ it('resumes a cleanly idle-evicted coordinator (run:) chat at launch to deliver 
 
   expect(evictedWithPersonCard.current.starts.mock.calls.length).toBe(mixedStartsBefore)
   expect(evictedWithPersonCard.current.dispatch.mock.calls.length).toBe(mixedDispatchesBefore)
+  offerRestoredMailOnlyToRunningAgent(mixedRunMailbox)
+  const directMixedOutcome = await createStructuredMailboxPointerHost().send({
+    sessionId: SESSION,
+    dispatchId: null,
+    mailboxHandle: mixedRunMailbox,
+    operationId: `op-mixed-${Date.now()}`,
+    expectedRuntimeFence: createStructuredMailboxPointerHost().currentFence(SESSION)!,
+    body: {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'Direct restored mail behind held person card' }]
+    },
+    stillOwed: () => true
+  })
+  expect(directMixedOutcome).toEqual({ kind: 'refused' })
+  // 4. Even if the lease has evictedIdle: true and only a person-authored card is held behind
+  // the restart pause (no pre-quit mail send row), a new unread mail row in the orchestration DB
+  // must be refused by restored-mail send admission instead of queuing after the restart mark.
+  const evictedWithPersonOnly = await startWorker()
+  const personOnlyRunMailbox = `run:${evictedWithPersonOnly.run.id}`
+  evictedWithPersonOnly.current.adapter.steeringMode = () => 'queue'
+  const personOnlyDraft = evictedWithPersonOnly.current.send(
+    'Person message waiting alone across restart',
+    'queue-if-active'
+  )
+  expect(await personOnlyDraft.result).toMatchObject({ ok: true })
+  const [personOnlyCard] = await evictedWithPersonOnly.current.journal().queuedMessages.list()
+  expect(personOnlyCard).toBeDefined()
+  const personOnlyHold = await evictedWithPersonOnly.current.host.queuedMessageEditHold(
+    { callerKey: 'client-test' },
+    {
+      sessionId: SESSION,
+      action: 'acquire',
+      editId: 'edit-coordinator-person-only',
+      messageId: personOnlyCard!.messageId,
+      expectedBodyFingerprint: personOnlyCard!.fingerprint
+    }
+  )
+  expect(personOnlyHold).toMatchObject({ status: 'held' })
+  await evictedWithPersonOnly.finishTurn('success')
+  await releaseStoredAgentSessionOwnerAfterSurfaceClose(evictedWithPersonOnly.current.store, {
+    sessionId: SESSION,
+    expectedFence: evictedWithPersonOnly.record().lease.runtimeFence,
+    now: NOW + 1,
+    evictedIdle: true
+  })
+  await evictedWithPersonOnly.current.crashRestartHostFromDisk()
+  setStructuredAgentSessionHost(evictedWithPersonOnly.current.host)
+
+  expect(evictedWithPersonOnly.record().lease.deathEvidence?.evictedIdle).toBe(true)
+  const personOnlyJournal = (await evictedWithPersonOnly.current.host.conversation(SESSION)).journal
   expect(
-    (await mixedJournal.queuedMessages.pauses()).some((pause) => pause.reason === 'restarted')
+    (await personOnlyJournal.queuedMessages.pauses()).some((pause) => pause.reason === 'restarted')
   ).toBe(true)
+  expect(await personOnlyJournal.queuedMessages.list()).toHaveLength(1)
+
+  evictedWithPersonOnly.database.insertMessage({
+    from: 'term_worker',
+    to: personOnlyRunMailbox,
+    subject: 'Worker question',
+    body: 'New unread mail after restart must not bypass held person card',
+    type: 'question',
+    runId: evictedWithPersonOnly.run.id
+  })
+  const personOnlyStartsBefore = evictedWithPersonOnly.current.starts.mock.calls.length
+  const personOnlyDispatchesBefore = evictedWithPersonOnly.current.dispatch.mock.calls.length
+  const { offered: personOnlyOffered, passes: personOnlyPasses } =
+    evictedWithPersonOnly.runBootRedrive(personOnlyRunMailbox)
+  expect(personOnlyOffered).toEqual([personOnlyRunMailbox])
+  await Promise.all(personOnlyPasses)
+
+  expect(evictedWithPersonOnly.current.starts.mock.calls.length).toBe(personOnlyStartsBefore)
+  expect(evictedWithPersonOnly.current.dispatch.mock.calls.length).toBe(personOnlyDispatchesBefore)
+  expect(
+    (await personOnlyJournal.queuedMessages.pauses()).some((pause) => pause.reason === 'restarted')
+  ).toBe(true)
+  expect(await personOnlyJournal.queuedMessages.list()).toHaveLength(1)
+  expect(evictedWithPersonOnly.database.getStructuredMailSends(personOnlyRunMailbox)).toHaveLength(
+    0
+  )
+
+  offerRestoredMailOnlyToRunningAgent(personOnlyRunMailbox)
+  const directPersonOnlyOutcome = await createStructuredMailboxPointerHost().send({
+    sessionId: SESSION,
+    dispatchId: null,
+    mailboxHandle: personOnlyRunMailbox,
+    operationId: `op-person-only-${Date.now()}`,
+    expectedRuntimeFence: createStructuredMailboxPointerHost().currentFence(SESSION)!,
+    body: {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'Direct restored mail behind held person card' }]
+    },
+    stillOwed: () => true
+  })
+  expect(directPersonOnlyOutcome).toEqual({ kind: 'refused' })
+  expect(await personOnlyJournal.queuedMessages.list()).toHaveLength(1)
 })
 
 it('keeps personal, user-stopped, closed, mid-turn, crashed, failed, asleep, and pre-existing records without evictedIdle stopped at launch', async () => {
