@@ -17,9 +17,9 @@ export class WslShellExitMarkerScanner {
   private charsSince = 0
 
   observe(data: string): void {
-    // One search of the chunk; only a marker split at its start needs the tail joined on.
+    // lastIndexOf is the one pass over the chunk; a marker split into it starts with ESC in the tail.
     let found = findMarker(data)
-    if (!found && this.tail) {
+    if (!found && this.tail.includes('\x1b')) {
       const head = findMarker(this.tail + data.slice(0, TAIL_CHARS))
       found = head && { status: head.status, end: head.end - this.tail.length }
     }

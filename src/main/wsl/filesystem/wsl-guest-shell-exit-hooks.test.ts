@@ -112,3 +112,40 @@ describe.skipIf(!has('bash'))('a user EXIT trap in bash', () => {
     }
   })
 })
+
+// Ubuntu's /bin/sh. dash lists no traps inside $(...), so a user's EXIT trap can't be seen there.
+// dash has no --version; find it on PATH instead.
+const DASH =
+  process.platform === 'win32'
+    ? ''
+    : spawnSync('sh', ['-c', 'command -v dash'], { encoding: 'utf8' }).stdout.trim()
+
+describe.skipIf(!DASH)('dash in a WSL bridge pane', () => {
+  const dash = DASH
+
+  it("keeps a user's EXIT trap from their ENV file", () => {
+    const userEnv = join(home, 'user-env.sh')
+    writeFileSync(userEnv, "trap 'echo USER-TRAP' EXIT\n")
+    try {
+      const result = spawnSync(dash, ['-i'], {
+        input: 'exit 2\n',
+        encoding: 'utf8',
+        timeout: 5000,
+        env: {
+          PATH: process.env.PATH ?? '/usr/bin:/bin',
+          HOME: home,
+          ENV: join(root, 'sh', 'env'),
+          ORCA_WSL_USER_ENV: userEnv,
+          WSL_DISTRO_NAME: 'Ubuntu'
+        }
+      })
+      expect(result.stdout).toContain('USER-TRAP')
+    } finally {
+      rmSync(userEnv, { force: true })
+    }
+  })
+
+  it('reports no exit of its own, so the pane keeps the full stop wait', () => {
+    expect(run(dash, LAUNCHES.sh(3), true)).toEqual({ status: 3, markers: [] })
+  })
+})

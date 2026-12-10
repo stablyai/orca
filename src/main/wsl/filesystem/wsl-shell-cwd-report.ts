@@ -51,13 +51,16 @@ if [ -n "\${WSL_DISTRO_NAME:-}" ]; then
       ;;
   esac
   # Report the shell's own exit so the host can tell it from the distro stopping; a terminate kills
-  # the shell without running this. A user's own EXIT trap is kept instead.
-  __orca_wsl_shell_exit_marker() {
-    ${wslShellExitMarkerPrintf('"$1"')}
-  }
-  case "$(trap)" in
-    *EXIT*) ;;
-    *) trap '__orca_wsl_shell_exit_marker "$?"' EXIT ;;
-  esac
+  # the shell without running this. A user's own EXIT trap is kept instead: only bash lists traps
+  # inside $(...) (dash prints none there), so other shells skip the marker and keep the full wait.
+  if [ -n "\${BASH_VERSION:-}" ]; then
+    __orca_wsl_shell_exit_marker() {
+      ${wslShellExitMarkerPrintf('"$1"')}
+    }
+    case "$(trap)" in
+      *EXIT*) ;;
+      *) trap '__orca_wsl_shell_exit_marker "$?"' EXIT ;;
+    esac
+  fi
 fi
 `
