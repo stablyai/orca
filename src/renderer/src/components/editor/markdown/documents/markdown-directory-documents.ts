@@ -1,10 +1,15 @@
 import type { DirEntry } from '../../../../../../shared/file-listing/directory-entry'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import {
+  FILE_READ_DIR_MAX_PAGE_ENTRIES,
+  type DirEntryCursor
+} from '../../../../../../shared/file-listing/file-dir-page'
+import {
   createMarkdownDocumentListingBudget,
   MARKDOWN_DOCUMENT_LISTING_ERROR_MESSAGE,
   MarkdownDocumentListingCapacityError,
   retainMarkdownDocument,
+  type MarkdownDocumentListingBudget,
   type MarkdownDocumentListingLimits
 } from '../../../../../../shared/file-listing/markdown-document-listing-limits'
 import {
@@ -14,7 +19,7 @@ import {
 } from '../../../../../../shared/file-access/cross-platform-path'
 import { dirname, joinPath } from '@/lib/path'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
+import { readRuntimeDirectoryPage } from '@/runtime/files/reads/runtime-directory-page-client'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { hasMarkdownExtension } from '../link-routing/markdown-internal-links'
 import { stripMarkdownExtension } from './markdown-doc-links'
@@ -112,6 +117,44 @@ function isSafeEntryName(name: string, windowsPath: boolean): boolean {
   return !(windowsPath && name.includes('\\'))
 }
 
+function appendDirectoryMarkdownDocument(
+  documents: MarkdownDocument[],
+  budget: MarkdownDocumentListingBudget,
+  entry: DirEntry,
+  dirPath: string,
+  dirRelativePath: string,
+  windowsPath: boolean
+): 'skipped' | 'added' | 'exhausted' {
+  if (
+    entry.isDirectory ||
+    !isSafeEntryName(entry.name, windowsPath) ||
+    !hasMarkdownExtension(entry.name)
+  ) {
+    return 'skipped'
+  }
+  const relativePath = dirRelativePath ? `${dirRelativePath}/${entry.name}` : entry.name
+  const document: MarkdownDocument = {
+    filePath: joinPath(dirPath, entry.name),
+    relativePath,
+    basename: entry.name,
+    name: stripMarkdownExtension(entry.name)
+  }
+  try {
+    retainMarkdownDocument(budget, document)
+  } catch (error) {
+    if (error instanceof MarkdownDocumentListingCapacityError) {
+      return 'exhausted'
+    }
+    throw error
+  }
+  documents.push(document)
+  return 'added'
+}
+
+function sortMarkdownDocuments(documents: MarkdownDocument[]): MarkdownDocument[] {
+  return documents.sort((a, b) => a.relativePath.localeCompare(b.relativePath))
+}
+
 export function markdownDocumentsFromDirectoryEntries(
   entries: readonly DirEntry[],
   dirPath: string,
@@ -124,31 +167,66 @@ export function markdownDocumentsFromDirectoryEntries(
 
   for (const entry of entries) {
     if (
-      entry.isDirectory ||
-      !isSafeEntryName(entry.name, windowsPath) ||
-      !hasMarkdownExtension(entry.name)
+      appendDirectoryMarkdownDocument(
+        documents,
+        budget,
+        entry,
+        dirPath,
+        dirRelativePath,
+        windowsPath
+      ) === 'exhausted'
     ) {
-      continue
+      break
     }
-    const relativePath = dirRelativePath ? `${dirRelativePath}/${entry.name}` : entry.name
-    const document: MarkdownDocument = {
-      filePath: joinPath(dirPath, entry.name),
-      relativePath,
-      basename: entry.name,
-      name: stripMarkdownExtension(entry.name)
-    }
-    try {
-      retainMarkdownDocument(budget, document)
-    } catch (error) {
-      if (error instanceof MarkdownDocumentListingCapacityError) {
-        break
-      }
-      throw error
-    }
-    documents.push(document)
   }
 
-  return documents.sort((a, b) => a.relativePath.localeCompare(b.relativePath))
+  return sortMarkdownDocuments(documents)
+}
+
+// A remote host rejects one unpaged listing past its reply cap. Local and older hosts still return the whole folder.
+export async function readContainingDirectoryMarkdownDocuments(
+  context: RuntimeFileOperationArgs,
+  dirPath: string,
+  dirRelativePath: string,
+  limits?: Partial<MarkdownDocumentListingLimits>
+): Promise<MarkdownDocument[]> {
+  const budget = createMarkdownDocumentListingBudget(limits)
+  const windowsPath = isWindowsAbsolutePathLike(dirPath)
+  const documents: MarkdownDocument[] = []
+  let after: DirEntryCursor | undefined
+
+  for (;;) {
+    const page = await readRuntimeDirectoryPage(context, dirPath, {
+      limit: FILE_READ_DIR_MAX_PAGE_ENTRIES,
+      ...(after ? { after } : {})
+    })
+    for (const entry of page.entries) {
+      if (
+        appendDirectoryMarkdownDocument(
+          documents,
+          budget,
+          entry,
+          dirPath,
+          dirRelativePath,
+          windowsPath
+        ) === 'exhausted'
+      ) {
+        return sortMarkdownDocuments(documents)
+      }
+    }
+    if (!page.hasMore || page.entries.length === 0) {
+      return sortMarkdownDocuments(documents)
+    }
+    const last = page.entries.at(-1)
+    if (!last) {
+      return sortMarkdownDocuments(documents)
+    }
+    const nextAfter = { name: last.name, isDirectory: last.isDirectory }
+    if (after?.name === nextAfter.name && after.isDirectory === nextAfter.isDirectory) {
+      return sortMarkdownDocuments(documents)
+    }
+    after = nextAfter
+  }
 }
 
 async function listContainingDirectoryFallback(
@@ -160,14 +238,14 @@ async function listContainingDirectoryFallback(
     return { kind: 'capacity-overflow-empty', overflowStartedAt }
   }
   try {
-    const entries = await readRuntimeDirectory(context, activeDirectory.dirPath)
+    const documents = await readContainingDirectoryMarkdownDocuments(
+      context,
+      activeDirectory.dirPath,
+      activeDirectory.dirRelativePath
+    )
     return {
       kind: 'directory-fallback',
-      documents: markdownDocumentsFromDirectoryEntries(
-        entries,
-        activeDirectory.dirPath,
-        activeDirectory.dirRelativePath
-      ),
+      documents,
       fallbackDirKey: activeDirectory.dirKey,
       overflowStartedAt
     }
