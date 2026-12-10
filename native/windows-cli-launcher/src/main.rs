@@ -22,14 +22,19 @@ const SERVER_CONFIG_FILENAME: &str = "orca-launcher.cfg";
 
 #[cfg(windows)]
 mod administrator_status;
+#[cfg(windows)]
+mod host_memory_status;
 
 fn main() {
     #[cfg(windows)]
     administrator_status::run_if_requested();
+    #[cfg(windows)]
+    host_memory_status::run_if_requested();
     let launcher = match env::current_exe() {
         Ok(path) => path,
         Err(error) => fail(&format!("Unable to start the Orca CLI: {error}")),
     };
+    run_heavy_command_alias(&launcher);
     if let Some(config) = launcher
         .parent()
         .map(|directory| directory.join(SERVER_CONFIG_FILENAME))
@@ -163,6 +168,47 @@ fn run_server_cli(config_path: &Path) -> ! {
     } else {
         env::remove_var("BUN_BE_BUN");
         run_cli(&node_path, &cli_path)
+    }
+}
+
+fn run_heavy_command_alias(launcher: &Path) {
+    let Some(stem) = launcher.file_stem().and_then(|name| name.to_str()) else {
+        return;
+    };
+    let config_path = launcher.with_file_name(format!("{stem}.heavy.cfg"));
+    if !config_path.is_file() {
+        return;
+    }
+    let config = fs::read_to_string(&config_path)
+        .unwrap_or_else(|error| fail(&format!("Unable to read Orca command wrapper: {error}")));
+    let cli = config_value(&config, "cli", &config_path);
+    let real = config_value(&config, "real", &config_path);
+    let args: Vec<_> = env::args_os().skip(1).collect();
+    let light_node = stem == "node"
+        && !args.iter().any(|arg| {
+            let value = arg.to_string_lossy().replace('\\', "/");
+            [
+                "vitest", "jest", "/tsc", "pnpm.cjs", "npm-cli.js", "npx-cli.js", "eslint",
+                "oxlint", "webpack", "rollup", "next",
+            ]
+            .iter()
+            .any(|part| value.contains(part))
+        });
+    let light_python = (stem == "python" || stem == "python3")
+        && !args.iter().any(|arg| {
+            let value = arg.to_string_lossy();
+            value.contains("pytest") || value.contains("pip")
+        });
+    let mut command = if light_node || light_python {
+        Command::new(real)
+    } else {
+        let mut command = Command::new(cli);
+        command.args(["work", "wrap", "--", real]);
+        command
+    };
+    match command.args(args).status() {
+        Ok(status) => exit(status.code().unwrap_or(1)),
+        Err(error) => fail(&format!("Unable to start command through Orca: {error}")),
     }
 }
 

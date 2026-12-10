@@ -10,4 +10,10 @@ if [ -n "\${ORCA_MANAGED_AGENT_PATH:-}" ]; then
     *":$ORCA_MANAGED_AGENT_PATH:"*) ;;
     *) export PATH="\${PATH:+$PATH:}$ORCA_MANAGED_AGENT_PATH" ;;
   esac
+fi
+if [ -n "\${ORCA_HEAVY_COMMAND_BIN:-}" ]; then
+  case "\${PATH:-}" in
+    "$ORCA_HEAVY_COMMAND_BIN"|"$ORCA_HEAVY_COMMAND_BIN":*) ;;
+    *) export PATH="$ORCA_HEAVY_COMMAND_BIN\${PATH:+:$PATH}" ;;
+  esac
 fi`

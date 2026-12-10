@@ -1,0 +1,73 @@
+import { heavyCommandBasename } from './heavy-command-classification'
+import type { HeavyCommandPolicy } from './heavy-command-types'
+import { overlayEnvironmentVariables } from '../shell/launch/environment-overlay'
+
+export function heavyCommandChildLimits(
+  program: string,
+  args: readonly string[],
+  env: NodeJS.ProcessEnv,
+  policy: HeavyCommandPolicy,
+  platform: NodeJS.Platform = process.platform
+): { args: string[]; env: NodeJS.ProcessEnv } {
+  const overrides: NodeJS.ProcessEnv = {}
+  for (const name of [
+    'NODE_OPTIONS',
+    'PYTEST_XDIST_AUTO_NUM_WORKERS',
+    'CARGO_BUILD_JOBS',
+    'CMAKE_BUILD_PARALLEL_LEVEL',
+    'MAKEFLAGS'
+  ]) {
+    const key =
+      platform === 'win32'
+        ? Object.keys(env)
+            .sort()
+            .find((key) => key.toUpperCase() === name)
+        : name
+    overrides[name] = key ? env[key] : undefined
+  }
+  const next = overlayEnvironmentVariables(env, overrides, platform)
+  const argv = [...args]
+  const executable = heavyCommandBasename(program)
+  const words = [executable, ...args.map(heavyCommandBasename)]
+  if (
+    words.some((word) => /^(vitest|vitest\.mjs|jest|jest\.js)$/.test(word)) &&
+    !args.some(
+      (arg) =>
+        /^--(maxWorkers|minWorkers|runInBand|poolOptions)(=|\.|$)/.test(arg) ||
+        /^-w(\d|$)/.test(arg)
+    )
+  ) {
+    argv.push(`--maxWorkers=${policy.workerLimit}`)
+  }
+  next.PYTEST_XDIST_AUTO_NUM_WORKERS ??= String(policy.workerLimit)
+  next.CARGO_BUILD_JOBS ??= String(policy.workerLimit)
+  next.CMAKE_BUILD_PARALLEL_LEVEL ??= String(policy.workerLimit)
+  next.MAKEFLAGS ??= `-j${policy.workerLimit}`
+  if (
+    !/(?:--max[-_]old[-_]space[-_]size)(?:=|\s)/.test(next.NODE_OPTIONS ?? '') &&
+    !args.some((arg) => /^--max[-_]old[-_]space[-_]size(?:=|$)/.test(arg))
+  ) {
+    next.NODE_OPTIONS = [next.NODE_OPTIONS, `--max-old-space-size=${policy.nodeHeapMiB}`]
+      .filter(Boolean)
+      .join(' ')
+  }
+  if (
+    (executable.startsWith('gradle') ||
+      (executable === 'java' &&
+        args.some((arg) => /^org\.gradle\.(?:launcher|wrapper)\./.test(arg)))) &&
+    !args.some((arg) => /^--max-workers(?:=|$)/.test(arg))
+  ) {
+    argv.push(`--max-workers=${policy.workerLimit}`)
+  }
+  if (executable === 'xcodebuild' && !args.includes('-jobs')) {
+    argv.push('-jobs', String(policy.workerLimit))
+  }
+  if (
+    executable === 'pnpm' &&
+    args.some((arg) => arg === '-r' || arg === '--recursive') &&
+    !args.some((arg) => /^--workspace-concurrency(?:=|$)/.test(arg))
+  ) {
+    argv.unshift(`--workspace-concurrency=1`)
+  }
+  return { args: argv, env: next }
+}

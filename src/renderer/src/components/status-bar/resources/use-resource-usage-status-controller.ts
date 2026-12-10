@@ -30,7 +30,7 @@ import { useResourceMemorySnapshot } from './use-resource-memory-snapshot'
 import { trackResourceManagerOpen } from './resource-manager-open-request'
 import { useTranslate } from '@/i18n/use-translate'
 
-let lastSelectedResourceTab: 'resources' | 'ptys' = 'resources'
+let lastSelectedResourceTab: 'resources' | 'ptys' | 'commands' = 'resources'
 
 const POLL_MS = 2_000
 
@@ -52,7 +52,7 @@ export function useResourceUsageStatusController() {
   const [selectedTab, setSelectedTabState] = useState(lastSelectedResourceTab)
   useEffect(() => (open ? trackResourceManagerOpen() : undefined), [open])
   const setSelectedTab = (tab: string): void => {
-    if (tab !== 'resources' && tab !== 'ptys') {
+    if (tab !== 'resources' && tab !== 'ptys' && tab !== 'commands') {
       return
     }
     lastSelectedResourceTab = tab
@@ -61,6 +61,7 @@ export function useResourceUsageStatusController() {
   const windowVisible = useResourceViewVisible()
   const resourceViewActive = windowVisible && open && selectedTab === 'resources'
   const ptyViewActive = windowVisible && open && selectedTab === 'ptys'
+  const commandViewActive = windowVisible && open && selectedTab === 'commands'
   const viewActive = resourceViewActive || ptyViewActive
   const fetchSnapshot = useResourceMemorySnapshot(resourceViewActive)
   const localPtyInventory = useResourceSessionInventory(workspaceSessionReady, ptyViewActive, true)
@@ -280,6 +281,7 @@ export function useResourceUsageStatusController() {
     selectedTab,
     setSelectedTab,
     ptyViewActive,
+    commandViewActive,
     resourceViewActive,
     localPtyInventory,
     resourcesObservedAt,

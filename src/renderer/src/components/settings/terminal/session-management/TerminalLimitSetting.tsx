@@ -8,10 +8,8 @@ import { Button } from '../../../ui/button'
 import { SettingsRow } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import type { SettingsHostScope } from '../../host-scope/settings-host-scope'
+import { useSettingsHostContact } from '../../host-scope/use-settings-host-contact'
 import { readTerminalLimit, saveTerminalLimit } from './terminal-limit-transport'
-import { useAppStore } from '@/store/index'
-import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import {
   captureHostIdentityFence,
   isHostIdentityFenceCurrent,
@@ -19,33 +17,11 @@ import {
 } from '@/runtime/rpc/environment-revisions/host-identity-fence'
 import type { HostRoute } from '@/runtime/rpc/targets/runtime-client-target'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { runtimeHostContactForEntry } from '../../../../../../shared/remote-runtime/host-status/runtime-host-contact'
 import { getTerminalLimitSearchKeywords } from '../platform/terminal-advanced-platform-search'
 
 export function TerminalLimitSetting({ scope }: { scope: SettingsHostScope }): React.JSX.Element {
-  const environmentId = scope.target.kind === 'environment' ? scope.target.environmentId : null
-  const pairing = useAppStore((state) => {
-    const host = state.runtimeEnvironments.find((item) => item.id === environmentId)
-    return host?.pairingRevision ?? host?.createdAt ?? 0
-  })
-  // The connection generation advances with this host's status writes, so it is read with its entry.
-  const contact = useRuntimeHostStatusSelector(
-    environmentId,
-    (entry) =>
-      `${environmentId ? getRuntimeEnvironmentConnectionGeneration(environmentId) : 0}:${entry?.hostContactEpoch ?? 0}`
-  )
-  const revision = `${pairing}:${contact}`
-  const contacted = useRuntimeHostStatusSelector(
-    environmentId,
-    (entry) => environmentId === null || runtimeHostContactForEntry(entry).verdict === 'live'
-  )
-  const available = scope.available && contacted
-  return (
-    <TerminalLimitField
-      key={`${environmentId ?? 'local'}:${revision}:${available}`}
-      scope={{ ...scope, available }}
-    />
-  )
+  const contact = useSettingsHostContact(scope)
+  return <TerminalLimitField key={contact.key} scope={contact.scope} />
 }
 
 function TerminalLimitField({ scope }: { scope: SettingsHostScope }): React.JSX.Element {
