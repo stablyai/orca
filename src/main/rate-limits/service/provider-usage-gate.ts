@@ -270,7 +270,8 @@ export class ProviderUsageGate {
       if (
         policy === 'configured-only' &&
         (provider === 'opencode-go' || provider === 'zcode') &&
-        this.isConfiguredOnlySkipped(provider)
+        this.isConfiguredOnlySkipped(provider) &&
+        !(state[slot] === disabledSnapshot && this.peekSuspendedReading(provider))
       ) {
         continue
       }

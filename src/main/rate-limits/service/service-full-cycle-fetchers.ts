@@ -64,7 +64,6 @@ export function hashZcodePlanConfig(result: ZcodePlanResolvedConfig): string {
     : (result.error ?? '')
 }
 
-/** Fill an undiagnosed empty OpenCode Go reading with its decryption error while keeping cookie errors. */
 function makeMiniMaxCredentialError(message: string): ProviderRateLimits {
   return {
     provider: 'minimax',
