@@ -3,6 +3,9 @@ import { RefreshCw } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { resolveAccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { useAppStore } from '../../store'
+import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { DEFAULT_AI_VAULT_SESSION_LIMIT } from '../right-sidebar/ai-vault/session-list/ai-vault-session-limit'
+import { useAiVaultSessionRefresh } from '../right-sidebar/ai-vault/scanning/ai-vault-session-refresh'
 import { AntigravitySessionUsage } from './AntigravitySessionUsage'
 import { formatUpdatedAt } from './usage-formatters'
 import { normalizeUsagePercentageDisplay } from '../../../../shared/agent-usage/display/usage-percentage-display'
@@ -11,6 +14,8 @@ import { ProviderPanel } from '../status-bar/usage/provider-usage-panel'
 import { useAccountOwnerUsage } from '../status-bar/usage/use-owner-usage-rate-limits'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../shared/agent-accounts/managed-account-display-names'
+
+const ALL_WORKSPACES: readonly string[] = []
 
 export function AntigravityUsagePane({
   target,
@@ -34,6 +39,11 @@ export function AntigravityUsagePane({
   })
   const [refreshing, setRefreshing] = useState(false)
   const localTarget = target.kind === 'local'
+  const sessionScan = useAiVaultSessionRefresh(
+    ALL_WORKSPACES,
+    target.kind === 'environment' ? toRuntimeExecutionHostId(target.environmentId) : 'local',
+    DEFAULT_AI_VAULT_SESSION_LIMIT
+  )
 
   useEffect(() => {
     if (localTarget) {
@@ -55,7 +65,9 @@ export function AntigravityUsagePane({
     const request = refreshRemote
       ? refreshRemote(undefined, 'antigravity')
       : refreshProviderUsage('antigravity')
-    void request.finally(() => setRefreshing(false))
+    void Promise.allSettled([request, sessionScan.refresh({ force: true })]).then(() =>
+      setRefreshing(false)
+    )
   }
 
   return (
@@ -114,7 +126,7 @@ export function AntigravityUsagePane({
             )}
           </div>
         ))}
-      <AntigravitySessionUsage target={target} />
+      <AntigravitySessionUsage scan={sessionScan} />
     </section>
   )
 }

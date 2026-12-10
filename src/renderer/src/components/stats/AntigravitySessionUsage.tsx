@@ -1,25 +1,15 @@
 import { useTranslate } from '@/i18n/use-translate'
-import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { AiVaultScanIssueBanners } from '../right-sidebar/ai-vault/scanning/AiVaultScanIssueBanners'
-import { useAiVaultSessionRefresh } from '../right-sidebar/ai-vault/scanning/ai-vault-session-refresh'
-import { DEFAULT_AI_VAULT_SESSION_LIMIT } from '../right-sidebar/ai-vault/session-list/ai-vault-session-limit'
+import type { useAiVaultSessionRefresh } from '../right-sidebar/ai-vault/scanning/ai-vault-session-refresh'
 import { ClaudeUsageLoadingState } from './ClaudeUsageLoadingState'
 import { UsageRecentSessionsTable } from './UsageRecentSessionsTable'
 
-const ALL_WORKSPACES: readonly string[] = []
-
 export function AntigravitySessionUsage({
-  target
+  scan: { sessions, loading, error, scanResult }
 }: {
-  target: RuntimeClientTarget
+  scan: ReturnType<typeof useAiVaultSessionRefresh>
 }): React.JSX.Element {
   const t = useTranslate()
-  const { sessions, loading, error, scanResult } = useAiVaultSessionRefresh(
-    ALL_WORKSPACES,
-    target.kind === 'environment' ? toRuntimeExecutionHostId(target.environmentId) : 'local',
-    DEFAULT_AI_VAULT_SESSION_LIMIT
-  )
   const title = t('auto.components.stats.CodexUsagePane.0cb0983c07', 'Recent sessions')
   const rows = sessions
     .flatMap((session) => {

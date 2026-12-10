@@ -89,6 +89,10 @@ export function UsageRecentSessionsTable<Row extends UsageRecentSession>({
             ) : null}
             {rows.map((row) => {
               const cache = getCacheUsage(row)
+              const uncachedInputTokens = Math.max(
+                0,
+                cache.totalInputTokens - cache.readTokens - (cache.writeTokens ?? 0)
+              )
               const hitRate =
                 cache.totalInputTokens > 0
                   ? Math.min(cache.readTokens / cache.totalInputTokens, 1)
@@ -108,7 +112,7 @@ export function UsageRecentSessionsTable<Row extends UsageRecentSession>({
                   </td>
                   <td className="px-2 py-2 text-muted-foreground">{getActivity(row)}</td>
                   <td className="px-2 py-2 text-muted-foreground">
-                    {formatTokens(row.inputTokens, intlLocale)}
+                    {formatTokens(uncachedInputTokens, intlLocale)}
                   </td>
                   <td className="px-2 py-2 text-muted-foreground">
                     {formatTokens(row.outputTokens, intlLocale)}
