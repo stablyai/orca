@@ -85,7 +85,7 @@ function setup() {
         headers: { 'x-edge-kind': 'control', 'x-edge-origin': EDGE_URL, 'x-edge-claims': JSON.stringify(claims) }
       })
     )
-    return sockets[sockets.length - 1]
+    return sockets.at(-1)!
   }
   const hello = (ws: ObjectSocket, assignmentEpoch: number) =>
     relay.webSocketMessage(
