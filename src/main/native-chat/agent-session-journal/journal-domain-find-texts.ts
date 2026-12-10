@@ -6,11 +6,13 @@ import {
   nativeChatFindText
 } from '../../../shared/native-chat/find/native-chat-find-text'
 import { scanNativeChatFindMatches } from '../../../shared/native-chat/find/native-chat-find-match-count'
+import { botRequestMail } from '../../../shared/agent-session/view/messages/bot-request-mail'
 import { hasJournalTextTailTable, hydrateJournalTextTail } from './journal-text-tail'
 import type { JournalSqlScope } from './journal-sql-scope'
 import { JOURNAL_READER_REPLY_BYTE_LIMIT } from './journal-sql-reader-reply-limit'
 import {
   JOURNAL_FIND_TEXTS_PAGE,
+  type JournalFindBotRequest,
   type JournalFindTextsRead,
   type JournalFindTextsResult
 } from './journal-find-reads'
@@ -58,19 +60,27 @@ export function readJournalFindTexts(
       break
     }
     const revision = Number(header.revision)
-    const text =
+    const found =
       bytes <= FIND_SINGLE_SOURCE_BYTES
         ? foldFindText(scope, payload.get(...prefix, itemId)?.payload_json, foldSearchVariants)
         : null
+    const text = found?.text ?? null
+    const shown = found?.request
     sourceBytes += bytes
     replyBytes += entryBytes
-    if (text !== null && replyBytes + 2 * text.length <= replyLimit) {
-      texts.push({ itemId, revision, text })
-      replyBytes += 2 * text.length
+    const textBytes = text === null ? 0 : 2 * (text.length + (shown?.text.length ?? 0))
+    if (text !== null && replyBytes + textBytes <= replyLimit) {
+      texts.push({ itemId, revision, text, ...(shown ? { request: shown } : {}) })
+      replyBytes += textBytes
     } else {
       // Keep the count from this parse even when the projected string cannot cross the wire.
       const count = text === null ? null : scanNativeChatFindMatches(text, foldedQuery).count
-      texts.push({ itemId, revision, count })
+      const request: JournalFindBotRequest | undefined = shown && {
+        messageId: shown.messageId,
+        mailbox: shown.mailbox,
+        count: scanNativeChatFindMatches(shown.text, foldedQuery).count
+      }
+      texts.push({ itemId, revision, count, ...(request ? { request } : {}) })
     }
     consumed++
     if (large || replyBytes > FIND_PAGE_REPLY_BYTES) {
@@ -96,14 +106,36 @@ function findTextPayloadStatement({ db }: JournalSqlScope) {
   )
 }
 
+type FoldedFindText = {
+  text: string
+  /** Another bot's request: its text without Orca's notes, as a chat that confirms it shows it. */
+  request?: { messageId: string; mailbox: string; text: string }
+}
+
 function foldFindText(
   { db, prefix }: JournalSqlScope,
   payload: unknown,
   foldSearchVariants: boolean
-): string {
+): FoldedFindText {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the admitted payload holds the stored render item.
   const item = JSON.parse(String(payload)) as AgentJournalRenderItem
   const message = projectStructuredItemToNativeChat(hydrateJournalTextTail(db, prefix, item))
   const source = message && nativeChatFindSource(message)
-  return source ? findFoldedText(nativeChatFindText(source), foldSearchVariants) : ''
+  if (!message || !source) {
+    return { text: '' }
+  }
+  const foldText = (text: string): string =>
+    findFoldedText(nativeChatFindText(text), foldSearchVariants)
+  const text = foldText(source)
+  const request = botRequestMail(message.blocks, message.from, message.shortened)
+  return request
+    ? {
+        text,
+        request: {
+          messageId: request.messageId,
+          mailbox: request.mailbox,
+          text: foldText(request.text)
+        }
+      }
+    : { text }
 }

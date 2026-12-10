@@ -24,7 +24,7 @@ export const BOT_REQUEST_OUTCOME_METHOD = defineMethod({
     const botRequest = db.getBotRequest(messageId)
     const request = botRequest ? db.getMessageById(messageId) : undefined
     if (!botRequest || !request) {
-      return { outcome: null, answer: null, mailIds: [], chatId: null }
+      return { outcome: null, answer: null, mailIds: [], chatId: null, admitted: false }
     }
     const replies = db.getThreadMessagesFor(request.thread_id ?? request.id, request.from_handle)
     // The newest answer: an acceptance first, then the result, which the card shows once it lands.
@@ -36,7 +36,9 @@ export const BOT_REQUEST_OUTCOME_METHOD = defineMethod({
       // project chat keeps it as the rows its agent was woken by, so a late answer lands at the bottom.
       mailIds: botRequest.from_bot_id ? replies.map((reply) => reply.id) : [],
       // A request is mailed to the chat it runs in: the bot's Chat, a named one, or one made for it.
-      chatId: parseOrcaSessionAddress(request.to_handle)
+      chatId: parseOrcaSessionAddress(request.to_handle),
+      // Orca wrote this message's notes and record as it admitted it; a chat it reached hides them.
+      admitted: true
     }
   }
 })
