@@ -1,4 +1,6 @@
+import { PANEL_MESSAGE_MAX_BYTES } from '../../shared/plugins/frames/plugin-frame-bridge'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
+import { RuntimeClientError } from '../runtime/connection/types'
 import { getOptionalPositiveIntegerFlag } from '../arguments/flags'
 import { printPluginResult, requirePluginPathArg } from './plugin-cli-output'
 import { parseDataFlag } from './plugin-dev-emit'
@@ -16,6 +18,15 @@ async function requestHandler(
   target: Record<string, string>
 ): Promise<void> {
   const name = requirePluginPathArg(ctx, 'name')
+  const raw = ctx.flags.get('data')
+  // Why before parsing: parsing and re-serializing can shrink or grow it, so count what the caller passed.
+  if (
+    method === 'plugins.request' &&
+    typeof raw === 'string' &&
+    Buffer.byteLength(raw, 'utf8') > PANEL_MESSAGE_MAX_BYTES
+  ) {
+    throw new RuntimeClientError('invalid_argument', 'Pass at most 64 KiB of JSON in --data.')
+  }
   const input = parseDataFlag(ctx)
   const timeoutMs = getOptionalPositiveIntegerFlag(ctx.flags, 'timeout-ms')
   const panel = method === 'plugins.devRequest' ? { panel: stringFlag(ctx, 'panel') } : {}
