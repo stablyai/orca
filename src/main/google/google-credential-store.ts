@@ -83,7 +83,7 @@ async function readJson<T>(path: string, schema: z.ZodType<T>): Promise<Read<T>>
       : { unreadable: DAMAGED }
   }
   try {
-    const text = readStoredCredentialToken('Google', raw)
+    const text = await readStoredCredentialToken('Google', raw)
     if (text === null) {
       return { value: null }
     }

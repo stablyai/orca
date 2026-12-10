@@ -4,6 +4,7 @@ import type { ProjectSectionRepo } from '../../../../src/shared/sidebar-list/sec
 import type { WorkspaceRowFilters } from '../../../../src/shared/workspace-view/workspace-row-filters'
 import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
 import type {
+  MobileBotAvatarSource,
   MobileBotChatLineFacts,
   MobileBotChatPagingFacts,
   MobileBotChatRowFacts,
@@ -80,6 +81,14 @@ export type WorktreeRowView = WorktreeHostContextView & {
   botChatPaging?: MobileBotChatPagingFacts
   /** The Bots list's "Show {n} more" row after its first bots, drawn over the first bot's home row. */
   botsShowMore?: { hidden: number }
+  /** The Bots list's one Paused header after its active bots, drawn over the first paused bot's home row. */
+  botsPaused?: {
+    count: number
+    open: boolean
+    faces: readonly { id: string; avatar: MobileBotAvatarSource }[]
+    /** Each paused bot's Needs you facts, which the folded header adds up. */
+    needs: readonly NonNullable<Section['botPreview']>[number]['needs'][]
+  }
   /** A bot worker's workspace under its chat, drawn as one line. */
   botChatLine?: MobileBotChatLineFacts
   /** Drawn faded, as a paused bot and its workspaces are. */

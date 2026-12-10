@@ -25,7 +25,8 @@
     "opencode": {
       "updateRequired": "OpenCode cannot safely start with a chosen model on this version. Update OpenCode to a supported release, or omit the model choice.",
       "invalidConfig": "OpenCode could not apply this model choice to the launch configuration. Check the OpenCode launch configuration and try again, or omit the model choice.",
-      "unsupportedLaunch": "OpenCode cannot apply this model choice to this launch. Start a fresh local terminal with supported launch arguments, or omit the model choice."
+      "unsupportedLaunch": "OpenCode cannot apply this model choice to this launch. Start a fresh local terminal with supported launch arguments, or omit the model choice.",
+      "notFound": "OpenCode could not be found. Install OpenCode or set the OpenCode command in Settings to its full path, or omit the model choice."
     }
   },
   "csv": {
@@ -1756,7 +1757,18 @@
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
       "inlineBlameKeywordAuthor": "author",
-      "inlineBlameKeywordAnnotation": "annotation"
+      "inlineBlameKeywordAnnotation": "annotation",
+      "defaultWorktreeHost": {
+        "title": "Default host for new worktrees",
+        "description": "Pre-selected in Run on when creating a worktree, if the project is set up there.",
+        "automatic": "Automatic",
+        "automaticDetail": "Follow active workspace",
+        "keywordHost": "default host",
+        "keywordRemote": "remote host",
+        "keywordRunOn": "run on",
+        "keywordSsh": "ssh",
+        "keywordServer": "server"
+      }
     },
     "openInApp": {
       "preset": {
@@ -1799,7 +1811,7 @@
       "fileChangedOnDisk": "{{file}} changed on disk.",
       "pictureCurrent": "Current picture",
       "agent": "Agent",
-      "agentModelDescription": "Used for bot conversations and automations. A new model applies to new conversations; the Home Chat keeps its current one.",
+      "agentModelDescription": "Used for bot conversations and automations. Model and option changes apply to existing Home Chats on their next message.",
       "permissions": "Permissions",
       "permissionsDescription": "The starting permission for new sessions. Anything beyond it asks in the session.",
       "active": "Active",
@@ -2952,6 +2964,42 @@
       "upgradeBannerTitle": "Upgrade to Multi-Repo Project",
       "upgradeBannerDescription": "Convert this folder group into a single Multi-Repo Project with coordinated worktrees and unified Source Control. Your custom hooks and workspaces are preserved.",
       "upgradeButton": "Upgrade to Multi-Repo Project"
+    },
+    "experimental": {
+      "bunAotRuntime": {
+        "title": "Bun AOT runtime",
+        "description": "Downloads a native ahead-of-time compiled runtime on demand for background helpers (daemon, scanner, backend) to cut memory and startup time.",
+        "copy": "Downloads a compiled Bun AOT helper runtime on demand (~88 MB) and runs Orca background helpers natively to reduce RAM usage and startup latency. Requires a restart; turn off anytime to revert to the standard Electron runtime.",
+        "active": "Active in this session.",
+        "toggleLabel": "Toggle Bun AOT runtime",
+        "restartBanner": "Restart Orca to apply the runtime change.",
+        "restarting": "Restarting…",
+        "restartNow": "Restart now",
+        "dialog": {
+          "disableTitle": "Restart to restore standard runtime",
+          "readyTitle": "Bun AOT runtime ready",
+          "downloadTitle": "Downloading Bun AOT runtime",
+          "disableDesc": "Orca will switch back to the standard Electron helper runtime on restart.",
+          "readyDesc": "Restart Orca to launch background helpers with the compiled Bun AOT runtime.",
+          "downloadDesc": "Fetching the native Bun AOT helper binary for your machine. You can cancel anytime to stay on the standard runtime."
+        },
+        "verifying": "Verifying checksum…",
+        "stalled": "Download stalled — no data received for {{seconds}}s.",
+        "failed": "Download failed.",
+        "downloading": "Downloading…",
+        "stalledHint": "The download has stopped making progress. You can retry or cancel now and keep using the standard runtime.",
+        "later": "Restart later",
+        "escapeHatch": "Cancel & use standard runtime",
+        "retry": "Retry download",
+        "kw": {
+          "bun": "bun",
+          "aot": "aot",
+          "runtime": "runtime",
+          "memory": "memory",
+          "performance": "performance",
+          "startup": "startup"
+        }
+      }
     }
   },
   "menu": {
@@ -6521,6 +6569,8 @@
             "8dea9b5cdf": "No enabled agents",
             "terminalListNeedsServerUpdate": "Update Orca on this server to list terminal agents",
             "terminalListFailed": "Couldn’t list terminal agents for this workspace",
+            "terminalListWslStopped": "This WSL distro is stopped. Open a terminal to start it and list its agents.",
+            "agentListWslStopped": "This WSL distro is stopped. Its agents are listed once it runs.",
             "hostChecking": "Checking this host…",
             "chatNotInstalled": "Not installed",
             "chatInstallRequired": "Install required",
@@ -22264,6 +22314,7 @@
         "sendAgainToTryOnceMore": "Send your message again to try once more.",
         "couldNotStart": "{{agent}} couldn't start.",
         "couldNotRestart": "{{agent}} couldn't restart.",
+        "mcpServerFailed": "The {{server}} MCP server failed to connect. Reconnect it or remove it.",
         "cliTooOld": "Your {{agent}} CLI on {{host}} is {{installedVersion}}. Chats need {{minimumVersion}} or newer.",
         "startTimedOut": "{{agent}} took too long to start (no response to {{method}} after {{seconds}}s).",
         "startTimedOutKeepsHappening": "If this keeps happening, the computer running this chat may be overloaded.",
@@ -24435,7 +24486,36 @@
         "closeTooLarge": "Too large to draw notes on.",
         "goneNotAdded": "Notes on {{name}} weren’t added.",
         "closeAdds": "Added to your message when you close",
-        "closeAndAdd": "Close and add notes to message"
+        "closeAndAdd": "Close and add notes to message",
+        "captureFailed": "Couldn’t capture this frame. Pin again to retry.",
+        "openInEditor": "Open in editor",
+        "videoUnavailable": "This video can’t be played here.",
+        "videoLoading": "Loading video…",
+        "pause": "Pause",
+        "play": "Play",
+        "seek": "Position",
+        "speed": "Playback speed {{speed}}×",
+        "noLength": "Notes need a video with a known length.",
+        "videoControls": "Video controls",
+        "videoNotLocal": "Notes on video frames work for videos in workspaces on this computer, not on SSH hosts or paired servers.",
+        "zoomWhileAnnotating": "Notes go on the whole frame",
+        "seekValue": "{{time}} of {{duration}}",
+        "movedToFrame": "Showing the frame at {{time}}.",
+        "captureUnreadable": "Can’t read the video at this time.",
+        "closeBusy": "Busy adding other notes. Close again in a moment.",
+        "addingNotes": "Adding notes to the message…",
+        "seekValueNoted": "{{position}}, noted frame",
+        "smallFrame": "Widen the window for a sharper frame.",
+        "captureFull": "No room for another frame. Close to add these notes, then open the video again for more.",
+        "captureCovered": "Something is covering the frame. Move it away, then pin again.",
+        "capturing": "Capturing this frame…",
+        "notSeekable": "Notes need a seekable video.",
+        "videoNeedsDesktop": "Notes on video frames work in the desktop app.",
+        "videoAttached": "Notes on frames aren’t available for attached videos.",
+        "openInEditorAddsNotes": "Open in editor and add notes to message",
+        "copyNotes": "Copy notes",
+        "notesCopied": "Notes copied. Discard closes without adding them to the message.",
+        "notesCopyFailed": "Couldn’t copy the notes."
       },
       "media": {
         "remoteImageCopied": "Copied URL",
@@ -25248,8 +25328,23 @@
         "localOnlyNotice": "Low-level compatibility settings for troubleshooting. These settings are saved on this computer, not on {{host}}."
       },
       "mobile": {
-        "localOnlyNotice": "Control terminals and agents from your phone. These settings apply to this computer, not {{host}}.",
-        "pairingLocalOnlyNotice": "This QR code is for this computer, not {{host}}."
+        "remoteHostDescription": "Control terminals and agents on {{host}} from your phone.",
+        "remote": {
+          "title": "Pair a phone to {{host}}",
+          "overview": "Your phone connects directly to {{host}}.",
+          "offline": "{{host}} is offline. Reconnect to {{host}} to pair a phone.",
+          "updateRequired": "Update Orca on {{host}} to pair a phone from here.",
+          "terminalFallback": "Until then, run this in a terminal on {{host}}:",
+          "pathGroup": "How the phone reaches {{host}}",
+          "relayDescription": "Phone can be on cellular or any Wi‑Fi. Uses {{host}}’s Orca account.",
+          "localDescription": "Phone must be on the same network or Tailscale as {{host}}.",
+          "relaySignedOutTitle": "{{host}} needs to sign in to Orca for Relay.",
+          "signInWaiting": "Approve the sign-in in your browser. Confirmation code: {{code}}",
+          "signInHost": "Sign {{host}} in to Orca",
+          "relayNotEntitled": "Orca Relay isn’t included with the Orca account {{host}} is signed in to.",
+          "useRelay": "Use Relay",
+          "relayOnlyNote": "Relay only: {{host}} only listens on itself, so your phone connects through Orca Relay."
+        }
       },
       "repositoryHooks": {
         "availableEnvVars": "Available environment variables"
@@ -28058,7 +28153,10 @@
   "wslMove": {
     "entry": {
       "hostRow": "Move projects from this distro…",
-      "projectMenu": "Move to {{distro}} host…"
+      "projectMenu": "Move to {{distro}} host…",
+      "hostRowOffer_one": "{{count}} project opens this distro's files from Windows.",
+      "hostRowOffer_other": "{{count}} projects open this distro's files from Windows.",
+      "hostRowOfferMove": "Move projects…"
     },
     "blockers": {
       "title": "Before these projects can move",
@@ -32686,7 +32784,32 @@
         "cancel": "Cancel",
         "done": "Done",
         "more": "More",
-        "select": "Select {{title}}"
+        "select": "Select {{title}}",
+        "waitingOn": {
+          "ciChecks": "CI checks",
+          "githubActionsBuild": "GitHub Actions build",
+          "deploy": "deploy",
+          "prMerge": "PR merge",
+          "prClose": "PR close",
+          "prReview": "PR review",
+          "githubReply": "GitHub reply",
+          "prUpdate": "PR update",
+          "githubIssue": "GitHub issue",
+          "securityAlert": "security alert",
+          "githubEvent": "GitHub event",
+          "slackReply": "Slack reply",
+          "slackReaction": "Slack reaction",
+          "linearIssue": "Linear issue",
+          "email": "email",
+          "calendarEvent": "calendar event",
+          "webhook": "webhook",
+          "event": "event",
+          "automation": "automation"
+        },
+        "waitingOnReminder": "Waiting on reminder",
+        "waitingOnUntil": "Waiting on {{what}} · until {{when}}",
+        "waitingOnReminderAt": "Waiting on reminder · {{when}}",
+        "waitingOnEvent": "Waiting on {{what}}"
       },
       "selected": "{{count}} selected",
       "stale": {
@@ -33059,7 +33182,7 @@
     "sharingPage": {
       "teammates": "Teammates",
       "add": "Add",
-      "copyLink": "Copy link",
+      "copyLink": "Share a copy",
       "createCopyLink": "Create copy link",
       "anyoneCanCopy": "Anyone with the link can make a copy",
       "linkActions": "Link actions",
@@ -33710,6 +33833,9 @@
       "needAttention_other": "{{count}} need attention",
       "busy": "Busy",
       "busyOn": "Busy: {{names}}"
+    },
+    "plugins": {
+      "unavailableOnPage": "Not available on this page"
     }
   },
   "files": {

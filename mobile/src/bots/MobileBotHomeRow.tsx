@@ -6,6 +6,7 @@ import { BoldMatches } from './MobileBotPreviewMatches'
 import type { Worktree, WorktreeRowView } from '../worktree/workspace-list/workspace-list-types'
 import { formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
 import {
+  mobileBotFoldedChats,
   mobileBotGroupLine,
   mobileBotRowLimitText,
   mobileBotRowLine,
@@ -97,7 +98,9 @@ export function MobileBotHomeRow({
   // The desktop's mark before a thread's label, which leads an activity line.
   const placeSource =
     !down && !limitText && line?.kind === 'activity' ? (line.place?.source ?? null) : null
-  const count = view.lineageChildCount ?? 0
+  // Folded, its line counts its chats once read; else its fold counts its workspaces.
+  const chats = mobileBotFoldedChats(bot.chatCount, !down && view.lineageCollapsed === true, t)
+  const count = bot.chatCount === undefined ? (view.lineageChildCount ?? 0) : 0
   const Chevron = view.lineageCollapsed ? ChevronRight : ChevronDown
   // As on the desktop, every bot folds; a down host's bot is its row alone.
   const fold =
@@ -123,8 +126,10 @@ export function MobileBotHomeRow({
       preview={preview}
       previewBold={down ? undefined : bot.searchPurpose?.ranges}
       asking={asking}
+      accessibilityContext={chats ?? undefined}
       previewLeading={
         <>
+          {chats ? <Text style={styles.chats}>{`${chats} ·`}</Text> : null}
           {bot.host ? (
             <HostContextPill
               hostId={bot.host.id}
@@ -416,6 +421,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   // Paused or offline: greyer text at full opacity, the line naming the state.
   titleDimmed: { color: colors.textSecondary },
   count: { ...type.meta, color: colors.textMuted },
+  chats: { ...type.rowSubtitle, color: colors.textSecondary },
   activity: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.xxs },
   folderPath: { ...type.meta, maxWidth: '50%', color: colors.textMuted },
   preview: { ...type.rowSubtitle, flex: 1, color: colors.textSecondary },
