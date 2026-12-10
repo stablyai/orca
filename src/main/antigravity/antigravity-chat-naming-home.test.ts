@@ -36,7 +36,8 @@ async function nameChat(
   presence: 'present' | 'locked',
   agySettings?: unknown,
   /** A folder in the home no one can delete from, as one a scanner holds open. */
-  heldFolder?: string
+  heldFolder?: string,
+  spec = ANTIGRAVITY_LAUNCH_SPEC
 ) {
   vi.mocked(agyCredentialPresence).mockResolvedValue(presence)
   const dataDirectory = await mkdtemp(join(tmpdir(), 'orca-agy-naming-data-'))
@@ -51,8 +52,9 @@ async function nameChat(
   }
   const children: FakeAcpChild[] = []
   const installationIds: (string | null)[] = []
+  const prompts: unknown[] = []
   const tasks = new AcpTextTasks({
-    spec: ANTIGRAVITY_LAUNCH_SPEC,
+    spec,
     dataDirectory,
     textTaskLaunch: {
       resolveEnvironment: async () => ({ HOME: user, USERPROFILE: user, PATH: '' }),
@@ -74,6 +76,7 @@ async function nameChat(
       })
       agent.on('session/set_config_option', (frame) => agent.reply(frame, { configOptions: [] }))
       agent.on('session/prompt', async (frame) => {
+        prompts.push(frame.params)
         // What agy keeps for any session it runs: the conversation and its summaries index.
         const appData = join(home, ANTIGRAVITY_ACP_HOME)
         await mkdir(join(appData, 'conversations'), { recursive: true })
@@ -100,10 +103,10 @@ async function nameChat(
   const title = await tasks.generate({
     agent: 'antigravity',
     accountHome: antigravityHostAccountHome(user),
-    prompt: 'Name this chat: the login button does nothing'
+    prompt: 'Name this chat: /goal fix the login button'
   })
   const homes = join(dataDirectory, 'acp-text-task-homes', 'antigravity')
-  return { title, children, homes, user, dataDirectory, installationIds }
+  return { title, children, homes, user, dataDirectory, installationIds, prompts }
 }
 
 describe('Antigravity chat naming', () => {
@@ -118,6 +121,18 @@ describe('Antigravity chat naming', () => {
     expect(home.startsWith(join(user, '.gemini'))).toBe(false)
     expect(children[0]!.exited).toBe(true)
     await vi.waitFor(async () => expect(await readdir(homes)).toEqual([]))
+  })
+
+  it('keeps a slash command in the first request from running in the naming turn', async () => {
+    const { prompts } = await nameChat('present')
+    expect(JSON.stringify(prompts)).toContain('Name this chat: /\u200bgoal fix')
+
+    const { escapeContextCommands: _, ...dialect } = ANTIGRAVITY_LAUNCH_SPEC.dialect
+    const plain = await nameChat('present', undefined, undefined, {
+      ...ANTIGRAVITY_LAUNCH_SPEC,
+      dialect
+    })
+    expect(JSON.stringify(plain.prompts)).toContain('Name this chat: /goal fix')
   })
 
   it("gives each run the chat home's installation_id, never creating agy's folder for it", async () => {

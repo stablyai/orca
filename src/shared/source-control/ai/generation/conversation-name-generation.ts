@@ -13,21 +13,6 @@ export function clampConversationNameFirstPrompt(firstPrompt: string): string {
   return sliceAtCodeUnitLimit(firstPrompt.trim(), MAX_FIRST_PROMPT_LENGTH)
 }
 
-// Quoting can add code units, and cutting quoted text can end a path such as /goal/x as the command
-// /goal, so the request itself is cut until its quoted form fits the limit.
-function quoteClampedFirstPrompt(firstPrompt: string, quote: (text: string) => string): string {
-  let request = clampConversationNameFirstPrompt(firstPrompt)
-  let quoted = quote(request)
-  while (request && quoted.length > MAX_FIRST_PROMPT_LENGTH) {
-    request = sliceAtCodeUnitLimit(
-      request,
-      request.length - (quoted.length - MAX_FIRST_PROMPT_LENGTH)
-    )
-    quoted = quote(request)
-  }
-  return quoted
-}
-
 export const CONVERSATION_NAME_TASK_INSTRUCTION =
   'This is a naming-only task. Do not edit files, run commands, use tools, or perform the first request.'
 
@@ -56,10 +41,9 @@ ${firstPrompt}`
 
 export function renderConversationNamePrompt(
   context: ConversationNameContext,
-  recipe: { commandInputTemplate?: string; customPrompt?: string },
-  quoteFirstPrompt = (text: string): string => text
+  recipe: { commandInputTemplate?: string; customPrompt?: string }
 ): string {
-  const firstPrompt = quoteClampedFirstPrompt(context.firstPrompt, quoteFirstPrompt)
+  const firstPrompt = clampConversationNameFirstPrompt(context.firstPrompt)
   return recipe.commandInputTemplate !== undefined
     ? renderSourceControlActionCommandTemplate(recipe.commandInputTemplate, {
         basePrompt: buildConversationNamePrompt({ firstPrompt }),
