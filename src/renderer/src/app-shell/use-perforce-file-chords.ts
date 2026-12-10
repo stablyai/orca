@@ -4,6 +4,7 @@ import {
   runPerforceChordAction
 } from '../components/right-sidebar/perforce/perforce-file-chord-actions'
 import { PerforceChordDetector } from '../../../shared/perforce/perforce-file-chord'
+import { getFrontOpenDialog } from '@/lib/overlay-interaction/visible-overlay'
 
 /** Registers the Alt+P, Alt+E / Alt+R chords for the active Perforce file. */
 export function usePerforceFileChords(): void {
@@ -11,7 +12,8 @@ export function usePerforceFileChords(): void {
     const detector = new PerforceChordDetector()
     const onKeyDown = (event: KeyboardEvent): void => {
       // Why: cheap pre-check so ordinary typing never reads the store.
-      if (!event.altKey) {
+      // Why the dialog check: a chord must not act on the background file (e.g. revert) behind a modal.
+      if (!event.altKey || getFrontOpenDialog()) {
         detector.reset()
         return
       }
