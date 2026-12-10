@@ -1,4 +1,5 @@
-import { open } from 'node:fs/promises'
+import { createReadStream } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { record } from '../../../../shared/agent-hook-listener/providers/codex/codex-rollout-jsonl-format'
 import { isCodexParentStatusTranscriptLine } from '../../../../shared/agent-hook-listener/providers/codex/codex-status-transcript-line'
 import { codexRolloutEndsAtLimitCut } from '../../../../shared/agent-hook-listener/providers/codex/codex-turn-transcript'
@@ -40,30 +41,32 @@ const GOAL_READ_TIMEOUT_MS = 5_000
 const ROLLOUT_TAIL_BYTES = 256 * 1024
 
 /** The row's goal flag is from the cut's end; a /goal pause or clear typed since leaves it stale. */
-async function rolloutStillAtLimitCut(path: string): Promise<boolean> {
-  const handle = await open(path, 'r')
-  try {
-    const { size } = await handle.stat()
-    const start = Math.max(0, size - ROLLOUT_TAIL_BYTES)
-    const tail = Buffer.alloc(size - start)
-    await handle.read(tail, 0, tail.length, start)
-    const lines = tail
-      .toString('utf8')
-      .split('\n')
-      .slice(start > 0 ? 1 : 0)
-    return codexRolloutEndsAtLimitCut(
-      lines.filter(isCodexParentStatusTranscriptLine).flatMap((line) => {
-        try {
-          return [record(JSON.parse(line)) ?? {}]
-        } catch {
-          return []
-        }
-      })
-    )
-  } finally {
-    await handle.close()
+async function rolloutStillAtLimitCut(path: string, signal: AbortSignal): Promise<boolean> {
+  const { size } = await stat(path)
+  if (size === 0) {
+    return false
   }
+  const start = Math.max(0, size - ROLLOUT_TAIL_BYTES)
+  const chunks: Buffer[] = []
+  // A timed-out read is aborted, so a stalled disk keeps no handle open.
+  for await (const chunk of createReadStream(path, { start, end: size - 1, signal })) {
+    chunks.push(Buffer.from(chunk))
+  }
+  const lines = Buffer.concat(chunks)
+    .toString('utf8')
+    .split('\n')
+    .slice(start > 0 ? 1 : 0)
+  return codexRolloutEndsAtLimitCut(
+    lines.filter(isCodexParentStatusTranscriptLine).flatMap((line) => {
+      try {
+        return [record(JSON.parse(line)) ?? {}]
+      } catch {
+        return []
+      }
+    })
+  )
 }
+
 const isLocalLivePty = (pty?: RuntimePtyWorktreeRecord): pty is RuntimePtyWorktreeRecord =>
   Boolean(pty?.connected && pty.connectionId === null && !pty.isWsl && !pty.wslDistro)
 
@@ -90,18 +93,17 @@ export function createCodexAutomaticTerminalAdapter(
     return { agent: 'codex', pty, paneKey, session, ...(!session && { cannotFollow: true }) }
   }
   const settings = () => rt.store()?.getSettings() ?? {}
-  // The home check reads the filesystem synchronously, so panes moving to one account share it.
-  let sharedStore: { key: string; shares: Promise<boolean> } | undefined
-  const targetSharesGoalStore = (): Promise<boolean> => {
+  // Resolving the home reads the filesystem synchronously, so panes moving to one account share it;
+  // its config is read again each time, since the history pass may link it after the first move.
+  let launchHome: { key: string; home: string | null | undefined } | undefined
+  // Panes told to type `/goal resume`, so a pause typed while the move prepares stops the move.
+  const resuming = new WeakMap<AutomaticSwitchTerminalPane, string>()
+  const targetHome = (): string | null | undefined => {
     const key = `${hostSelectionId('codex', settings())}\0${isCodexHistorySharedAcrossAccounts(settings())}`
-    if (sharedStore?.key !== key) {
-      const home = rt.codexLaunchHome?.()
-      sharedStore = {
-        key,
-        shares: home === undefined ? Promise.resolve(false) : codexHomeUsesSharedStore(home)
-      }
+    if (launchHome?.key !== key) {
+      launchHome = { key, home: rt.codexLaunchHome?.() }
     }
-    return sharedStore.shares
+    return launchHome.home
   }
   return {
     agents: ['codex'],
@@ -138,10 +140,19 @@ export function createCodexAutomaticTerminalAdapter(
         return Promise.resolve(undefined)
       }
       // Another home's goal store has no such goal, and Codex would answer that none exists.
-      const prompt = (async () =>
-        (await rolloutStillAtLimitCut(rollout)) && (await targetSharesGoalStore())
-          ? '/goal resume'
-          : undefined)()
+      const signal = AbortSignal.timeout(GOAL_READ_TIMEOUT_MS)
+      const prompt = (async () => {
+        const home = targetHome()
+        if (
+          home === undefined ||
+          !(await rolloutStillAtLimitCut(rollout, signal)) ||
+          !(await codexHomeUsesSharedStore(home, signal))
+        ) {
+          return undefined
+        }
+        resuming.set(pane, rollout)
+        return '/goal resume'
+      })()
       return withTimeout(prompt, GOAL_READ_TIMEOUT_MS, undefined)
     },
     paneAccount: (pane) => {
@@ -149,6 +160,13 @@ export function createCodexAutomaticTerminalAdapter(
       return record?.selectionKey === 'host' ? record.accountId : undefined
     },
     paneStillMoves: async (pane) => {
+      const rollout = resuming.get(pane)
+      const stillCut = rollout
+        ? rolloutStillAtLimitCut(rollout, AbortSignal.timeout(GOAL_READ_TIMEOUT_MS))
+        : Promise.resolve(true)
+      if (!(await withTimeout(stillCut, GOAL_READ_TIMEOUT_MS, false))) {
+        return false
+      }
       const pty = rt.ptysById.get(pane.pty.ptyId)
       const current = pty?.connected ? codexPaneOf(pty) : null
       return (

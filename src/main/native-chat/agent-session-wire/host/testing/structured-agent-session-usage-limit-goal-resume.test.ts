@@ -92,7 +92,7 @@ async function dueChatWithGoal(status: AgentJournalThreadGoalStatus) {
     resumes,
     /** As if the user pressed Stop as the continue was accepted: no continue is left to join. */
     stopContinue: () => {
-      journal.reads.pendingSubmissions = async () => []
+      journal.reads.submission = async () => undefined
       journal.reads.runningTurn = async () => null
     },
     submitted,

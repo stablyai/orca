@@ -32,7 +32,7 @@ export type UsageLimitContinueDeps = UsageLimitCutReads & {
     params: Parameters<typeof sendStructuredAgentSessionTurn>[2]
   ) => ReturnType<typeof sendStructuredAgentSessionTurn>
   publish: (id: string) => void
-  /** Runs after an automatic continue of the cut's turn was accepted; never rejects. */
-  resumeStoppedGoal?: (id: string, turnItemId: string) => Promise<void>
+  /** Runs after the automatic continue `continueId` was accepted; never rejects. */
+  resumeStoppedGoal?: (id: string, continueId: string) => Promise<void>
   now: () => number
 }

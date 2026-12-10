@@ -2,12 +2,15 @@ import { randomUUID } from 'node:crypto'
 import { readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { applyCodexSharedSqliteHome } from '../../configuration/toml/config-toml-shared-sqlite-home'
+import {
+  applyCodexSharedSqliteHome,
+  readCodexSharedSqliteHome
+} from '../../configuration/toml/config-toml-shared-sqlite-home'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 
-async function readConfig(configPath: string): Promise<string> {
+async function readConfig(configPath: string, signal?: AbortSignal): Promise<string> {
   try {
-    return await readFile(configPath, 'utf8')
+    return await readFile(configPath, { encoding: 'utf8', signal })
   } catch (error) {
     if (isDefinitiveAbsence(error)) {
       return ''
@@ -26,13 +29,17 @@ export async function hasExpectedSharedSqliteHome(
 }
 
 /** Whether Codex in `accountHome` (null: ~/.codex) reads its goals from the shared store, as the
- *  history pass points it (`codex-account-history-passes`). */
-export async function codexHomeUsesSharedStore(accountHome: string | null): Promise<boolean> {
+ *  history pass points it (`codex-account-history-passes`); a user's own sqlite_home does not. */
+export async function codexHomeUsesSharedStore(
+  accountHome: string | null,
+  signal?: AbortSignal
+): Promise<boolean> {
   const storeHome = getSystemCodexHomePath()
   if (accountHome === null || accountHome === storeHome || process.env.CODEX_SQLITE_HOME?.trim()) {
     return true
   }
-  return hasExpectedSharedSqliteHome(accountHome, storeHome)
+  const config = await readConfig(join(accountHome, 'config.toml'), signal)
+  return readCodexSharedSqliteHome(config) === storeHome
 }
 
 /** Orca's sqlite_home line in the home's own config; never the user's ~/.codex config. */

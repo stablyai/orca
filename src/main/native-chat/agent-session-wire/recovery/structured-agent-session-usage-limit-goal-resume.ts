@@ -11,7 +11,12 @@ type GoalHost = Pick<
 >
 
 const CALLER = { callerKey: 'trusted-local:usage-limit-continue' }
-const ACTIVE: AgentSessionThreadGoalChange = { kind: 'status', status: 'active' }
+// Codex re-reads the goal in the change's lane, so a pause that landed first is kept.
+const ACTIVE: AgentSessionThreadGoalChange = {
+  kind: 'status',
+  status: 'active',
+  onlyFrom: 'usageLimited'
+}
 
 /** The automatic continue's calls into the host, made as Orca's own usage-limit caller. */
 export function usageLimitContinueHostCalls(
@@ -20,8 +25,8 @@ export function usageLimitContinueHostCalls(
 ): Pick<UsageLimitContinueDeps, 'send' | 'resumeStoppedGoal'> {
   return {
     send: (params) => host.send(CALLER, params),
-    resumeStoppedGoal: (id, turnItemId) =>
-      resumeUsageLimitedThreadGoal(host, id, turnItemId, now()).catch((error: unknown) =>
+    resumeStoppedGoal: (id, continueId) =>
+      resumeUsageLimitedThreadGoal(host, id, continueId, now()).catch((error: unknown) =>
         host.deps.logger.warn('resuming the usage-limited goal failed', {
           scope: 'usage-limit-continue',
           sessionId: id,
@@ -36,7 +41,7 @@ export function usageLimitContinueHostCalls(
 async function resumeUsageLimitedThreadGoal(
   host: GoalHost,
   sessionId: string,
-  turnItemId: string,
+  continueId: string,
   now: number
 ): Promise<void> {
   const { store, adapter, agents, logger } = host.deps
@@ -49,14 +54,15 @@ async function resumeUsageLimitedThreadGoal(
     return
   }
   // A continue the user stopped meanwhile leaves no run to join; the goal would restart work.
+  const sent = (await reads.submission(continueId))?.dispatchState
   const continuing =
-    (await reads.pendingSubmissions()).some((s) => s.origin === 'host') ||
-    (await reads.runningTurn({ root: true })) !== null
+    sent === 'pending' ||
+    (sent === 'accepted' && (await reads.runningTurn({ root: true })) !== null)
   if (!continuing) {
     return
   }
-  // Entropy names the cut, so each continued cut owns one goal operation.
-  const entropy = createHash('sha256').update(`${sessionId}\0${turnItemId}`).digest('hex')
+  // Entropy names the continue, so each accepted continue owns one goal operation.
+  const entropy = createHash('sha256').update(`${sessionId}\0${continueId}`).digest('hex')
   const result = await host.changeThreadGoal(CALLER, {
     envelope: {
       sessionId,

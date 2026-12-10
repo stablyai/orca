@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -136,4 +136,37 @@ it('reads the target home once for every pane moving to the same account', async
   const moved = await moveLimitedPanes({ ...LIMIT, goalStopped: true }, null, undefined, 10)
   expect(moved.typed).toEqual(Array(10).fill('/goal resume'))
   expect(moved.homeReads).toBe(1)
+})
+
+it('reads the target config fresh and stops a move whose goal was paused meanwhile', async () => {
+  vi.stubEnv('CODEX_SQLITE_HOME', '')
+  const target = home()
+  const file = rollout([CUT])
+  const pane: AutomaticSwitchTerminalPane = {
+    agent: 'codex',
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: continuePrompt and the rollout check read only the pane's session.
+    pty: { ptyId: 'p1' } as RuntimePtyWorktreeRecord,
+    paneKey: 't1:l1',
+    session: { key: 'session_id', id: 'thread-1', transcriptPath: file }
+  }
+  const failure = { ...LIMIT, goalStopped: true }
+  const runtime = {
+    store: () => ({ getSettings: () => ({}) }),
+    getAgentStatusRowsForPane: () => [
+      { agentType: 'codex', mainAgent: { state: 'done', outcome: 'failure', failure } }
+    ],
+    codexLaunchHome: () => target
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these calls read only these three members.
+  const rt = runtime as unknown as CodexAutomaticTerminalRuntime
+  const codex = createCodexAutomaticTerminalAdapter(rt)
+  // A user's own sqlite_home is a private store, not the shared one.
+  writeFileSync(join(target, 'config.toml'), 'sqlite_home = "/tmp/private-goals"\n')
+  expect(await codex.continuePrompt?.(pane)).toBeUndefined()
+  // The history pass links the home after that first check; the next move sees it.
+  writeFileSync(join(target, 'config.toml'), '')
+  await writeSharedSqliteHome(target, getSystemCodexHomePath())
+  expect(await codex.continuePrompt?.(pane)).toBe('/goal resume')
+  appendFileSync(file, `${JSON.stringify(USER_CLEARED_GOAL)}\n`)
+  expect(await codex.paneStillMoves?.(pane)).toBe(false)
 })

@@ -8,6 +8,7 @@ import {
   isCodexGoalsDisabledError
 } from '../../app-server/codex-app-server-request-error'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
+import { readRecord } from '../../app-server/codex-item-field-readers'
 
 type CodexThreadGoalChange = NonNullable<StructuredAgentSessionAdapter['changeThreadGoal']>
 type CodexThreadGoalRequest = {
@@ -77,6 +78,16 @@ export async function changeCodexThreadGoal(
 ): ReturnType<CodexThreadGoalChange> {
   let cleared = false
   try {
+    if (change.kind === 'status' && change.onlyFrom) {
+      const read = await session.connection.request(
+        'thread/goal/get',
+        { threadId: session.threadId },
+        { timeoutMs }
+      )
+      if (readRecord(readRecord(read).goal).status !== change.onlyFrom) {
+        return { ok: false, rejected: `The goal is no longer ${change.onlyFrom}.` }
+      }
+    }
     for (const request of codexThreadGoalRequests(session.threadId, change, replacesGoal)) {
       throwIfSignalAborted(signal)
       const response = await session.connection.request(request.method, request.params, {
