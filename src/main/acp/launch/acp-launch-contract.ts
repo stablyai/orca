@@ -6,6 +6,7 @@ import type { AcpAccountBinding } from './acp-account-binding'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentChatPermissionMode } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { ManagedRuntime } from '../../node-runtime/managed-runtime-release'
+import type { AgentCliMinimumVersionPolicy } from '../../agent-launch/preflight/agent-cli-minimum-version'
 import type { AcpSkillRootsLoader } from './acp-skill-roots'
 import type { AcpInstructionsDelivery } from './acp-instructions'
 import type {
@@ -13,37 +14,35 @@ import type {
   StructuredAgentTranscriptImport
 } from '../../native-chat/conversation-adoption/structured-agent-cli-conversations'
 
+import type { StructuredAgentSessionGoneRun } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import type { AcpSignInWatch } from '../process/acp-agent-connection'
 import type { AcpLaunchGate } from './acp-launch-gate'
-import type { PublishSharedToolProcessSessionEnv } from '../../runtime/agent-session/environment/shared-tool-process-session-env'
-import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { AcpModelDiscovery } from '../discovery/acp-model-discovery-policy'
-import type { AcpSessionStarted } from '../protocol/acp-session-setup'
-import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
 import type {
-  Implementation,
-  InitializeResponse,
-  McpServer
-} from '../generated/acp-protocol.generated'
+  PublishSharedToolProcessSessionEnv,
+  SharedToolProcessSessionEnvGap
+} from '../../runtime/agent-session/environment/shared-tool-process-session-env'
+import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type * as discoveryPolicy from '../discovery/acp-model-discovery-policy'
+import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
+import type * as acpProtocol from '../generated/acp-protocol.generated'
+import type { AcpConversationBackend } from './acp-conversation-backend-contract'
 
-export type AcpConversationBackend = {
-  record(
-    launch: Pick<AcpStructuredLaunch, 'antigravityChatAuth'>,
-    response: AcpSessionStarted['response'],
-    resumedCursor?: string,
-    reattach?: { kept: boolean; effectiveModel?: string }
-  ): string | undefined
-  withModel?(cursor: string | undefined, model: string | undefined): string | undefined
-  movedBeforeResume?(
-    cursor: string | undefined,
-    launch: Pick<AcpStructuredLaunch, 'antigravityChatAuth'>
-  ): boolean
-  movedAfterResume?(cursor: string | undefined, response: AcpSessionStarted['response']): boolean
-  offeredResumeModel?(
-    cursor: string | undefined,
-    response: AcpSessionStarted['response']
-  ): string | undefined
+/** Per-chat session store fields carried on an ACP launch across preparation and spawn refresh. */
+export type AcpSessionStoreLaunchFields = {
+  sessionId?: string
+  dataDirectory?: string
+  preparedDirectLoginRevision?: number
+  sessionStoreArgs?: readonly string[]
+  commitSessionMigration?: () => Promise<void>
+  discardSessionMigration?: () => Promise<void>
 }
+
+export type {
+  AcpConversationBackend,
+  AcpConversationBackendLaunch,
+  AcpConversationBackendReplacementDetail,
+  AcpConversationBackendReplacementReason
+} from './acp-conversation-backend-contract'
 
 /** Where preparation left a login several saved accounts share (`AcpLaunchAccount`): `key` is the
  *  account the launch runs on, `target` the selection it prepared for, `failure` why they differ. */
@@ -57,6 +56,33 @@ export type AcpSharedServerRetireScope =
   | 'all'
   | { accountKey: string }
   | { exceptAccountKey: string }
+
+/** Whether a process login identity falls under a login-invalidation retirement scope. */
+export function matchesSharedServerRetireIdentity(
+  accountKey: string | undefined,
+  hasLoginRevision: boolean,
+  scope: AcpSharedServerRetireScope
+): boolean {
+  if (scope === 'direct') {
+    return hasLoginRevision
+  }
+  if (scope === 'all') {
+    return accountKey !== undefined || hasLoginRevision
+  }
+  if ('accountKey' in scope) {
+    return accountKey === scope.accountKey
+  }
+  return (accountKey !== undefined || hasLoginRevision) && accountKey !== scope.exceptAccountKey
+}
+
+export type AcpSharedServerArgsResolver = (input: {
+  command: string
+  prefixArgs: readonly string[]
+  args: readonly string[]
+  env: Readonly<Record<string, string>>
+  cwd?: string
+  signal?: AbortSignal
+}) => Promise<readonly string[]> | readonly string[]
 
 /** Opaque saved-account keys, where several share one login. A launch records the account its
  *  preparation left the login on (`AcpPreparedAccount`), else `current()` as it spawns. */
@@ -104,6 +130,12 @@ export type AcpLaunchSpec = {
   ): string[]
   /** Whether `permissionMode === 'own'` launches with full-access flags per the agent's own config. */
   ownPermissionGrantsFullAccess?(env: Readonly<Record<string, string>>): Promise<boolean>
+  /** The model (name or id) the agent's own settings start it on, which its ACP server does not
+   *  apply to a new session. */
+  configuredModel?(
+    env: Readonly<Record<string, string>>,
+    antigravityChatAuth?: AntigravityChatAuthConfig
+  ): Promise<string | undefined>
   /** The ACP model option cannot name every selection the CLI resolves, so the launch line carries it. */
   launchesWithModel?: true
   /** Applied after the account and user environment. */
@@ -124,7 +156,7 @@ export type AcpLaunchSpec = {
   /** Dialect override when a host-home launch runs under a saved auth method. */
   dialectForAuth?(auth?: AntigravityChatAuthConfig): AcpDialect
   /** Initialize's fixed identity for an agent that needs one; absent sends Orca's. */
-  clientInfo?: Implementation
+  clientInfo?: acpProtocol.Implementation
   loginCommand: readonly string[]
   /** Selects authentication from the execution host's resolved launch inputs. */
   authMethod?(input: {
@@ -156,8 +188,8 @@ export type AcpLaunchSpec = {
    *  like the managed server's; set for a host program run on Orca's own home for it. */
   readsAntigravityChatAuth?: boolean
   account: AcpAccountBinding
-  /** Ascending release-line minimums, checked before creation and at every launch. */
-  minimumVersions?: readonly string[]
+  /** Release floors or a family selector, checked before creation and at every launch. */
+  minimumVersions?: AgentCliMinimumVersionPolicy
   /** Arguments before `--version` when the bare flag is slow or not the chat server's version. */
   versionArgs?: readonly string[]
   /** Searched after PATH. */
@@ -189,22 +221,26 @@ export type AcpLaunchSpec = {
   /** How the agent names each turn its reopen replays, when a reopened chat catches up on the
    *  turns made outside it; absent, the replay is only dropped. */
   historyCatchUp?: AcpHistoryTurnIdentity
-  modelDiscovery: AcpModelDiscovery
+  /** Reconciles an at-rest journal with external provider transcript changes on disk (no child). */
+  reconcileAtRestHistory?: (input: StructuredAgentSessionGoneRun) => Promise<void>
+  modelDiscovery: discoveryPolicy.AcpModelDiscovery
   /** Config files whose edits can change what a listing in `directory` returns; read only when
    *  the model catalog resolves. */
-  modelConfigFiles?(input: {
-    env: Readonly<Record<string, string>>
-    homePath: string
-    directory: string
-  }): string[]
+  modelConfigFiles?: discoveryPolicy.AcpModelConfigFiles
+  /** Per-model efforts declared in the agent's config files, filling unobserved models without probing. */
+  modelConfigEfforts?: discoveryPolicy.AcpModelConfigEfforts
   /** Loads Orca's visuals skill and linked projects' skills; absent loads none. */
   skillRoots?: AcpSkillRootsLoader
-  /** The agent's own MCP servers, for an agent whose ACP mode connects only the client's; absent,
-   *  the agent loads its own. */
+  /** The agent's own MCP servers to pass at session open (for agents that omit or skip them in ACP). */
   ownMcpServers?: AcpOwnMcpServersLoader
+  /** Deliver synced host-list bridge entries directly at session open and silence the synced file bridges. */
+  directBridgedMcp?: true
   /** Why a bot's own tools never reach this agent (its ACP server ignores a session's MCP servers):
    *  its chats start without them and are told so, and its Tools rows show them off. */
   botToolsOff?: string
+  /** The agent rejects a session's stdio MCP server whose `command` is not an absolute path, so
+   *  Orca sends the path it finds and leaves out a server whose command it can't find. */
+  absoluteMcpCommands?: true
   /** How a session's standing instructions reach the agent's system prompt; absent, a session
    *  with any cannot start. */
   instructions?: AcpInstructionsDelivery
@@ -214,11 +250,22 @@ export type AcpLaunchSpec = {
   sessionHistory: StructuredAgentSessionHistory
   /** Multiplexes concurrent chats onto one ACP server process per launch key instead of spawning
    *  overlapping processes against the same conversation store. */
-  sharedServer?: true | { readonly stripArgs?: readonly string[] }
+  sharedServer?:
+    | true
+    | {
+        readonly stripArgs?: readonly string[]
+        readonly resolveArgs?: AcpSharedServerArgsResolver
+        /** Spawn the shared server in a dedicated empty subfolder of its private temp dir instead of `$HOME`. */
+        readonly isolatedCwd?: true
+      }
   /** Tools run in a process other chats share, which keeps the environment of the chat that
    *  started it, so no chat's process carries caller identity. Each session's tools get theirs from
    *  `publishSessionEnv`; without it, Orca's CLI there refuses to guess one. */
-  sharedToolProcess?: { publishSessionEnv: PublishSharedToolProcessSessionEnv }
+  sharedToolProcess?: {
+    publishSessionEnv: PublishSharedToolProcessSessionEnv
+    /** Read before a chat that must run Orca commands as itself starts. */
+    sessionEnvGap: SharedToolProcessSessionEnvGap
+  }
   /** Isolate processes whose agent temp files collide. */
   privateTempDirectory?: true
   /** Prefer session/resume even when loading is supported. */
@@ -228,7 +275,7 @@ export type AcpLaunchSpec = {
   sessionMeta?: Readonly<Record<string, unknown>>
   /** Conversation-only configuration, resolved again when a process reopens its session. */
   resolveSessionMeta?(input: {
-    initialized: InitializeResponse
+    initialized: acpProtocol.InitializeResponse
     cwd: string
     env: Readonly<Record<string, string>>
     signal?: AbortSignal
@@ -250,6 +297,39 @@ export type AcpLaunchSpec = {
   /** Observes out-of-band child-session state (such as local transcripts or swarm metadata) and
    *  emits extension notifications into the session lane; absent for protocol-only agents. */
   observeChildSessions?: AcpChildSessionObserverFactory
+  /** Prepares a per-chat session store (such as a derived `--app-data-dir` slot and lazy migration).
+   *  Runs during launch preparation and again right before spawn if the account or direct login changed. */
+  prepareSessionStore?(input: {
+    sessionId: string
+    dataDirectory: string
+    accountHome?: AgentSessionAccountHome
+    env: Readonly<Record<string, string>>
+    antigravityChatAuth?: AntigravityChatAuthConfig
+    resumeNativeId?: string
+    assertCurrent: () => void
+  }): Promise<
+    | {
+        args?: readonly string[]
+        commitMigration?: () => Promise<void>
+        discardMigration?: () => Promise<void>
+      }
+    | undefined
+  >
+  /** Prepares an isolated store for `session/fork` or CLI copy without touching a live chat slot. */
+  prepareCopyStore?(input: {
+    dataDirectory: string
+    sourceSessionId: string
+    targetSessionId?: string
+    providerSessionId: string
+    accountHome?: AgentSessionAccountHome
+    env: Readonly<Record<string, string>>
+    antigravityChatAuth?: AntigravityChatAuthConfig
+    assertCurrent: () => void
+  }): Promise<{
+    args: readonly string[]
+    finalize: (copiedSessionId: string) => Promise<void>
+    cleanup: () => Promise<void>
+  }>
 }
 
 export type AcpChildSessionObserver = {
@@ -278,7 +358,7 @@ export type AcpOwnMcpServersLoader = (input: {
   cwd: string
   env: Readonly<Record<string, string>>
   version: string | null
-}) => Promise<McpServer[]>
+}) => Promise<acpProtocol.McpServer[]>
 
 export type ManagedCopySettings = Partial<
   Pick<GlobalSettings, 'antigravityServerAutoUpdateEnabled'>

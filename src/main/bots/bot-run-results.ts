@@ -42,7 +42,12 @@ import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 import { automationHome } from './bot-conversation-acts-for'
 import { writeStructuredAgentSessionOrcaNote } from '../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import { resultPlaceValue } from '../automations/bot-automation-place-refs'
-import { watchBotTurnEnds, type BotRunUnavailable, type BotTurnEnd } from './bot-run-turn-watch'
+import {
+  botTurnStartFailureFlags,
+  watchBotTurnEnds,
+  type BotRunUnavailable,
+  type BotTurnEnd
+} from './bot-run-turn-watch'
 import { orcaSignInServer } from './orca-sign-in-server'
 import {
   hostNotSignedIn,
@@ -126,6 +131,8 @@ const COPY = {
   chatFailed: "The result couldn't be sent to the bot's Chat.",
   notInThread:
     "Orca Cloud didn't link this event to a thread, so the result stayed in this run's conversation.",
+  backgroundTimedOut:
+    'Background work did not finish within 30 minutes, so this run finished with its latest update.',
   unavailable: {
     removed:
       "This run's message was removed from the Chat before it was sent, so no result was sent.",
@@ -168,14 +175,15 @@ export async function deliverBotRunResult(
     const why =
       ended.error ??
       structuredAgentSessionRefusalLine(ended.refusal, tuiAgentDisplayName(bot.agent) ?? undefined)
-    return { status: 'dispatch_failed', error: why ?? error }
+    return { status: 'dispatch_failed', error: why ?? error, ...botTurnStartFailureFlags(ended) }
   }
   const message = quietBotResultText(ended.message.trim())
   const completed: BotRunCompletion = {
     status: 'completed',
     outputSnapshot: message
       ? { format: 'plain_text', content: message, capturedAt: Date.now(), truncated: false }
-      : null
+      : null,
+    ...(ended.backgroundTimedOut ? { error: COPY.backgroundTimedOut } : {})
   }
   const { resultsTo } = target
   if (message && missedItsThread(automation, result.run, resultsTo)) {
@@ -274,7 +282,8 @@ async function noteNotices(
 export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults {
   const chats = runtimeBotChats(runtime)
   return {
-    watch: async () => watchBotTurnEnds(await requireStructuredHost(runtime)),
+    watch: async () =>
+      watchBotTurnEnds(await requireStructuredHost(runtime), { waitForBackgroundWork: true }),
     couldNotStart: (bot, automation, notStarted) => {
       alertBotCouldNotStart(runtimeBotOwnerNotice(runtime), bot, automation)
       if (notStarted) {

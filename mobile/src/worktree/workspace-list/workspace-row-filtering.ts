@@ -9,8 +9,10 @@ import {
   type WorkspaceRowFactReader
 } from '../../../../src/shared/workspace-view/workspace-row-filters'
 import {
-  filterByNameSearch,
-  prepareNameSearchQuery
+  nameSearchMatches,
+  prepareNameSearchQuery,
+  withNameSearchTypos,
+  type NameSearchQuery
 } from '../../../../src/shared/palette-match/name-search-match'
 import type { FilterState, Worktree } from './workspace-list-types'
 import { resolveWorktreeHostId } from '../row-presentation/worktree-host-context-labels'
@@ -85,7 +87,8 @@ export function filterWorktrees(
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId> = new Map(),
   hiddenProjects: HiddenProjects = NO_HIDDEN_PROJECTS,
   /** The list's nesting; a hidden project's row under a folder workspace stays listed. */
-  childrenByParentIdentity?: ReadonlyMap<string, readonly Worktree[]>
+  childrenByParentIdentity?: ReadonlyMap<string, readonly Worktree[]>,
+  extraSearchMatch?: (worktree: Worktree) => boolean
 ): Worktree[] {
   const result = filterWorkspaceRows(
     worktrees,
@@ -96,5 +99,27 @@ export function filterWorktrees(
   if (!q) {
     return result
   }
-  return filterByNameSearch(result, q, (w) => [w.displayName, w.branch, w.repo])
+  const extraDescendants = new Set<string>()
+  if (extraSearchMatch && childrenByParentIdentity?.size) {
+    const queue = result.filter(extraSearchMatch).map(getWorktreeRowIdentity)
+    while (queue.length > 0) {
+      for (const child of childrenByParentIdentity.get(queue.pop()!) ?? []) {
+        const id = getWorktreeRowIdentity(child)
+        if (!extraDescendants.has(id)) {
+          extraDescendants.add(id)
+          queue.push(id)
+        }
+      }
+    }
+  }
+  const matches = (query: NameSearchQuery) =>
+    result.filter(
+      (w) =>
+        nameSearchMatches(query, [w.displayName, w.branch, w.repo]) ||
+        extraSearchMatch?.(w) === true ||
+        extraDescendants.has(getWorktreeRowIdentity(w))
+    )
+  const exact = matches(q)
+  const typoQuery = exact.length === 0 ? withNameSearchTypos(q) : null
+  return typoQuery ? matches(typoQuery) : exact
 }

@@ -11,9 +11,9 @@ import { PR_GROUP_LABELS } from '../../../../src/shared/workspace-view/workspace
 import type { Worktree as HostWorktree } from '../../../../src/shared/worktree/types'
 import { composeWorktreeHostIdentity } from '../../../../src/shared/worktree/host-qualified-identity'
 import { prepareNameSearchQuery } from '../../../../src/shared/palette-match/name-search-match'
-import { narrowHostFeedSections } from './host-feed-search-narrowing'
 import type {
   Section,
+  SectionRepo,
   Worktree,
   WorktreeHostContextView
 } from '../../worktree/workspace-list/workspace-list-types'
@@ -31,6 +31,9 @@ import {
   type MobileViewState
 } from '../../worktree/workspace-list/workspace-view-settings'
 import type { HiddenProjects } from '../../../../src/shared/project/catalog/hidden-projects'
+import type { ProjectGroup } from '../../../../src/shared/project/groups/project-group-types'
+import { buildProjectGroupSearchScope } from '../../worktree/workspace-list/workspace-list-search'
+import { narrowFeedSections } from './narrow-feed-sections'
 
 export type HostFeedListSources = {
   rows: readonly HostSectionRow[]
@@ -40,6 +43,8 @@ export type HostFeedListSources = {
   hostContextOf: WorktreeHostContextOf
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId>
   search: string
+  projectGroups?: readonly ProjectGroup[]
+  repos?: readonly SectionRepo[]
 }
 
 // Clients name Pinned/All/PR lanes themselves; the builder names data headers.
@@ -155,11 +160,13 @@ export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
 
   // Why: the desktop steps folder-scanned groups' rows by the compact header step; a group's header precedes its rows.
   const folderScanGroupIds = new Set<string>()
+  const hostHeaderKeys = new Set<string>()
   for (const row of sources.rows) {
     switch (row.type) {
       case 'host-header':
         sectionHostId = row.hostId
         hostTitle = row.label
+        hostHeaderKeys.add(row.key)
         push({ key: row.key, title: row.label, count: row.count, data: [] })
         break
       case 'header':
@@ -275,10 +282,17 @@ export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
   if (!query) {
     return sections
   }
-  return narrowHostFeedSections(
+  const groupSearch = buildProjectGroupSearchScope(
+    sources.projectGroups ?? [],
+    sources.repos ?? [],
+    query
+  )
+  return narrowFeedSections(
     sections,
     query,
-    (section) => headerTitlesOf.get(section) ?? [section.title]
+    hostHeaderKeys,
+    (section) => headerTitlesOf.get(section) ?? [section.title],
+    groupSearch.matchesRow
   )
 }
 

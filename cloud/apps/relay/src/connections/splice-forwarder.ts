@@ -5,6 +5,7 @@ import type { RawData } from 'ws'
 import { closeRelayWebSocket } from './relay-websocket-close.js'
 
 type QueuedFrame = { data: RawData; binary: boolean; bytes: number }
+type WedgeWindow = { since: number; startBuffered: number; sentBytes: number }
 
 export class ProcessQueuedByteBudget {
   private queued = 0
@@ -87,7 +88,7 @@ export function wireSplice(input: {
     let queueHead = 0
     let queuedFrames = 0
     let queuedBytes = 0
-    let wedgedSince: number | null = null
+    let wedgeWindow: WedgeWindow | null = null
     let drainPending = false
     let flushTimer: NodeJS.Timeout | null = null
     const targetSocket = transport(target)
@@ -138,6 +139,9 @@ export function wireSplice(input: {
         queuedBytes -= frame.bytes
         input.budget.release(frame.bytes + RELAY_ADMISSION_BUDGETS.queuedFrameOverheadBytes)
         target.send(frame.data, { binary: frame.binary })
+        if (wedgeWindow !== null) {
+          wedgeWindow.sentBytes += frame.bytes
+        }
       }
       if (queueHead >= 64 && queueHead * 2 >= queue.length) {
         queue.splice(0, queueHead)
@@ -146,16 +150,35 @@ export function wireSplice(input: {
       if (queuedFrames === 0) {
         queueHead = 0
         queue.length = 0
-        wedgedSince = null
+        wedgeWindow = null
         transport(source)?.resume()
         return
       }
+      const now = Date.now()
+      const currentBuffered = target.bufferedAmount
+      const window = (wedgeWindow ??= { since: now, startBuffered: currentBuffered, sentBytes: 0 })
+      const elapsedMs = now - window.since
+      const drainedBytes = window.startBuffered + window.sentBytes - currentBuffered
+      // Reset the wedge window only once real drain meets the minimum rate floor.
       if (
-        wedgedSince !== null &&
-        Date.now() - wedgedSince >= RELAY_ADMISSION_BUDGETS.spliceWedgedTimeoutMs
+        drainedBytes >= RELAY_ADMISSION_BUDGETS.spliceMinProgressBytes &&
+        drainedBytes * 1000 >= elapsedMs * RELAY_ADMISSION_BUDGETS.spliceMinDrainBytesPerSec
       ) {
-        close(RELAY_CLOSE_CODE.LIMIT_EXCEEDED, 'wedged relay link', 'wedged')
-        return
+        window.since = now
+        window.startBuffered = currentBuffered
+        window.sentBytes = 0
+      } else {
+        const deadlineMs = Math.max(
+          RELAY_ADMISSION_BUDGETS.spliceWedgedTimeoutMs,
+          Math.ceil(
+            ((window.startBuffered + window.sentBytes) * 1000) /
+              RELAY_ADMISSION_BUDGETS.spliceMinDrainBytesPerSec
+          )
+        )
+        if (elapsedMs >= deadlineMs) {
+          close(RELAY_CLOSE_CODE.LIMIT_EXCEEDED, 'wedged relay link', 'wedged')
+          return
+        }
       }
       if (targetSocket?.once && !drainPending) {
         drainPending = true
@@ -212,7 +235,7 @@ export function wireSplice(input: {
       queuedFrames += 1
       queuedBytes += bytes
       input.onForwardedBytes?.(bytes)
-      wedgedSince ??= Date.now()
+      wedgeWindow ??= { since: Date.now(), startBuffered: target.bufferedAmount, sentBytes: 0 }
       transport(source)?.pause()
       if (queuedFrames === 1) {
         flush()

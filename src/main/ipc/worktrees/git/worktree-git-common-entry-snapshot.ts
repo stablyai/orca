@@ -142,7 +142,8 @@ export function snapshotGitCommonEntry(
     {
       priority: BACKGROUND_WORKTREE_FS_PRIORITY.background,
       scopeKey: dirname(dirname(entryPath)),
-      signal
+      signal,
+      boundStallReleases: true
     }
   )
 }

@@ -50,7 +50,11 @@ export function providerRelaySpawnSpec(
   launch: ProviderProcessLaunch,
   client: DaemonClient,
   appVersion: ProviderRelaySpawnSpec['appVersion'],
-  { inheritedEnv, keep }: { inheritedEnv?: Record<string, string>; keep?: unknown } = {}
+  {
+    inheritedEnv,
+    keep,
+    exclusive
+  }: { inheritedEnv?: Record<string, string>; keep?: unknown; exclusive?: true } = {}
 ): ProviderRelaySpawnSpec | null {
   const identity = client.getDaemonIdentity()
   // A daemon kept from another bundle relays too, when it speaks the relay protocol. Without kept
@@ -80,7 +84,8 @@ export function providerRelaySpawnSpec(
     env,
     ownerExecutable: resolveProviderExecPath(),
     appVersion,
-    ...(identity.entryPath ? { entryPath: identity.entryPath } : {})
+    ...(identity.entryPath ? { entryPath: identity.entryPath } : {}),
+    ...(exclusive ? { exclusive } : {})
   }
 }
 

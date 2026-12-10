@@ -324,6 +324,8 @@ export function startActivityMarkHostSync(onSent: (environmentId: string) => voi
     generation += 1
     pendingByHost.clear()
     inFlightByHost.clear()
+    // A seed whose send was cut off by this stop never lands; the next session seeds the host again.
+    seedingHosts.clear()
     retries.clear()
     sendTimers.forEach((timer) => clearTimeout(timer))
     sendTimers.clear()

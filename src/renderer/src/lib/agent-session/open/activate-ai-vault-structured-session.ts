@@ -30,6 +30,7 @@ import {
   type LocatedBotGroupMember
 } from './open-bot-group-member-room'
 import { openingPairedHostId, selectsOtherHost } from './structured-session-open-host'
+import { focusOpenSessionInTwinRow } from './twin-row-session-focus'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 
 type StructuredSessionActivationDeps = StructuredSessionOpenAdapterDeps &
@@ -111,6 +112,17 @@ export async function activateAiVaultStructuredSession(
   )
   const current = () => !intent.moved()
   try {
+    if (
+      !isBotGroupMemberSession(session.structuredSession.sessionId) &&
+      current() &&
+      options?.deps?.current?.() !== false &&
+      focusOpenSessionInTwinRow(
+        session.structuredSession.workspaceId,
+        session.structuredSession.sessionId
+      )
+    ) {
+      return true
+    }
     if (isBotGroupMemberSession(session.structuredSession.sessionId)) {
       const outcome = await openBotGroupMemberRoom(session, host, {
         current: () => current() && options?.deps?.current?.() !== false,

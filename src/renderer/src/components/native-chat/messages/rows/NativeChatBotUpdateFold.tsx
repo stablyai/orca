@@ -1,31 +1,15 @@
-// Back-to-back background updates in a bot's chat as one row: stacked distinct marks (up to 3,
-// newest on top, in a fixed 3-mark slot), "N updates", the newest line and a chevron. Clicking opens
-// the updates in place on a rail, where they stay until clicked again. The row is one line whatever
+// Back-to-back background updates in a bot's chat as one row: a stack of up to 3 distinct kind
+// icons (most recent on top), "N updates", the newest line and a chevron. Clicking opens the
+// updates in place on a rail, where they stay until clicked again. The row is one line whatever
 // arrives, and changes calmly: at most once every 1.5s, latest wins, its number fading up and its
 // line crossfading, with no movement.
-import {
-  memo,
-  useCallback,
-  useContext,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useState,
-  useSyncExternalStore
-} from 'react'
-import { Bot, ChevronRight, Zap } from 'lucide-react'
-import { useTranslate } from '@/i18n/use-translate'
+import { memo, useCallback, useContext, useId, useLayoutEffect, useMemo, useState } from 'react'
+import { Brain, ChevronRight, ListTodo, Send, Wrench, Zap } from 'lucide-react'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { readBots, subscribeToBotChanges } from '@/lib/bot-catalog'
-import { BotAvatar } from '@/components/bots/BotAvatar'
-import { useBotForWorkspace } from '@/components/bots/bot-workspace'
-import type { Bot as BotRecord } from '../../../../../../shared/bot-types'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
-import { REQUEST_ICON } from '../events/NativeChatSentSessionRequest'
 import { NativeChatToolRunMembers } from '../../tools/runs/NativeChatToolRunMembers'
-import { useNativeChatVisualOwner } from '../../media/visuals/native-chat-visual-owner'
-import { useNativeChatWorkers } from '../../native-chat-workers-context'
 import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
 import {
   nativeChatBotFoldCount,
@@ -33,12 +17,15 @@ import {
   botUpdateMemberIds
 } from '../../conversation/slots/native-chat-bot-chat-folds'
 import { NativeChatAgentMessageMark } from './NativeChatAgentMessageCard'
+import { FoldedIconStack } from './NativeChatFoldedMailIcons'
 import {
-  nativeChatBotFoldMarks,
-  type NativeChatBotFoldMarkEntry
-} from './native-chat-bot-fold-marks'
-import { nativeChatBotUpdateLine } from './native-chat-bot-update-line'
-import { useNativeChatCalmFoldHead } from './use-native-chat-calm-fold-head'
+  nativeChatBotUpdateLine,
+  type NativeChatBotUpdateMark
+} from './native-chat-bot-update-line'
+import {
+  useNativeChatCalmFoldHead,
+  type NativeChatBotFoldMark
+} from './use-native-chat-calm-fold-head'
 
 type FoldMember = { key: string; message: NativeChatMessage; focusable: true }
 const membersByMessage = new WeakMap<NativeChatMessage, FoldMember>()
@@ -52,78 +39,50 @@ function memberOf(message: NativeChatMessage): FoldMember {
   return member
 }
 
+const MAX_FOLD_MARKS = 3
+
+/** Up to 3 most recent distinct update kinds, ordered oldest-to-newest so the newest sits on top. */
+function foldMarks(updates: readonly NativeChatMessage[], t: Translate): NativeChatBotFoldMark[] {
+  const seen = new Set<NativeChatBotUpdateMark>()
+  const picked: NativeChatBotFoldMark[] = []
+  for (let index = updates.length - 1; index >= 0; index -= 1) {
+    const message = updates[index]!
+    const kind = nativeChatBotUpdateLine(message, t).mark
+    if (seen.has(kind)) {
+      continue
+    }
+    seen.add(kind)
+    picked.push({ kind, message })
+    if (picked.length >= MAX_FOLD_MARKS) {
+      break
+    }
+  }
+  return picked.toReversed()
+}
+
 function UpdateMark({
-  entry,
-  chatBot
+  message,
+  kind
 }: {
-  entry: NativeChatBotFoldMarkEntry
-  chatBot: BotRecord | null
+  message: NativeChatMessage
+  kind: NativeChatBotUpdateMark
 }): React.JSX.Element {
-  const { message, kind } = entry
   if (kind === 'agent' && message.from) {
     return <NativeChatAgentMessageMark message={message} from={message.from} />
   }
-  if (kind === 'automation') {
-    return <Zap aria-hidden className="size-3.5 text-chat-foreground-faint" />
+  switch (kind) {
+    case 'automation':
+      return <Zap aria-hidden className="size-3.5 text-chat-foreground-faint" />
+    case 'tool':
+      return <Wrench aria-hidden className="size-3.5 text-chat-foreground-faint" />
+    case 'memory':
+      return <Brain aria-hidden className="size-3.5 text-chat-foreground-faint" />
+    case 'request':
+      return <Send aria-hidden className="size-3.5 text-chat-foreground-faint" />
+    case 'agent':
+    case 'item':
+      return <ListTodo aria-hidden className="size-3.5 text-chat-foreground-faint" />
   }
-  if (kind === 'request') {
-    return REQUEST_ICON
-  }
-  return chatBot ? (
-    <BotAvatar bot={chatBot} className="size-3.5 rounded-sm border-0 text-3xs" />
-  ) : (
-    <Bot aria-hidden className="size-3.5 text-chat-foreground-faint" />
-  )
-}
-
-function FoldMarkStack({
-  marks,
-  chatBot
-}: {
-  marks: readonly NativeChatBotFoldMarkEntry[]
-  chatBot: BotRecord | null
-}): React.JSX.Element {
-  if (marks.length <= 1) {
-    const only = marks[0]
-    return (
-      <span
-        aria-hidden
-        data-native-chat-bot-fold-marks=""
-        className="pointer-events-none relative flex min-h-lh w-[37px] shrink-0 items-center"
-      >
-        {only ? (
-          <span
-            data-native-chat-bot-fold-mark={only.key}
-            className="relative flex size-3.5 items-center justify-center"
-          >
-            <UpdateMark entry={only} chatBot={chatBot} />
-          </span>
-        ) : null}
-      </span>
-    )
-  }
-  return (
-    <span
-      aria-hidden
-      data-native-chat-bot-fold-marks=""
-      className="pointer-events-none relative flex min-h-lh w-[37px] shrink-0 items-center"
-    >
-      {marks.map((entry, index) => (
-        <span
-          key={entry.key}
-          data-native-chat-bot-fold-mark={entry.key}
-          style={{ zIndex: index + 1 }}
-          className={cn(
-            'relative flex size-[15px] shrink-0 items-center justify-center overflow-hidden rounded-full bg-chat-canvas ring-[1.5px] ring-chat-canvas',
-            'group-hover/agent-row:bg-[color-mix(in_srgb,var(--accent)_20%,var(--chat-canvas))] group-hover/agent-row:ring-[color-mix(in_srgb,var(--accent)_20%,var(--chat-canvas))]',
-            index > 0 && '-ml-1'
-          )}
-        >
-          <UpdateMark entry={entry} chatBot={chatBot} />
-        </span>
-      ))}
-    </span>
-  )
 }
 
 export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
@@ -144,17 +103,9 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
   const disclosureKey = foldKey ? `bot-fold:${foldKey}` : nativeChatBotFoldKey(updates)
   const { open: disclosed, setOpen } = useNativeChatDisclosure(disclosureKey, false)
   const transcriptScroll = useContext(NativeChatTranscriptScrollContext)
-  const workers = useNativeChatWorkers()
-  const owner = useNativeChatVisualOwner()
-  const chatBot = useBotForWorkspace(owner?.worktreeId ?? null)
-  const bots = useSyncExternalStore(subscribeToBotChanges, readBots, readBots)
   const count = useMemo(() => nativeChatBotFoldCount(updates), [updates])
-  const head = useNativeChatCalmFoldHead(count, updates.at(-1)!)
-  const marks = useMemo(() => {
-    const headIndex = updates.lastIndexOf(head.newest)
-    const shown = headIndex !== -1 ? updates.slice(0, headIndex + 1) : updates
-    return nativeChatBotFoldMarks(shown, { workers, bots, chatBot })
-  }, [updates, head.newest, workers, bots, chatBot])
+  const liveMarks = useMemo(() => foldMarks(updates, t), [updates, t])
+  const head = useNativeChatCalmFoldHead(count, updates.at(-1)!, liveMarks)
   const [shownMember, setShownMember] = useState<string>()
   const revealKey =
     revealedMember || shownMember
@@ -191,6 +142,14 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
   const previous = head.previous && nativeChatBotUpdateLine(head.previous, t)
   const previousLine =
     previous && (previous.sender ? `${previous.sender}: ${previous.line}` : previous.line)
+  const stackItems = useMemo(
+    () =>
+      head.marks.map((entry) => ({
+        key: entry.kind,
+        icon: <UpdateMark message={entry.message} kind={entry.kind} />
+      })),
+    [head.marks]
+  )
   return (
     <div data-native-chat-bot-fold="" className="@container/agent-row w-full">
       <div
@@ -215,7 +174,12 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
         >
           <span className="sr-only">{`${countText}: ${lineText}`}</span>
         </button>
-        <FoldMarkStack marks={marks} chatBot={chatBot} />
+        <span
+          aria-hidden
+          className="pointer-events-none relative flex min-h-lh shrink-0 items-center"
+        >
+          <FoldedIconStack items={stackItems} unit="var(--spacing)" />
+        </span>
         <span
           key={`count:${head.count}`}
           aria-hidden

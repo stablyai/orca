@@ -6,21 +6,72 @@ import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-out
 import { releaseHeldBotMail } from '../../../bots/bot-paused-mail'
 import type { RpcContext } from '../core'
 import { relinkBotSkills } from '../../../bots/bot-skill-projects'
+import {
+  getBotProjectDisabledSkills,
+  mergeBotEffectiveSkillRepoIds
+} from '../../../bots/bot-project-runtime-env'
 import { linkBotOwnSkills } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
+import { advanceBotToolsEpoch } from '../../../bots/bot-tools-revision'
+import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
+import { syncBotLaunchOptions } from '../../../bots/bot-launch-sync'
+import { normalizeBotProjectUpdate } from '../../../../shared/bots/bot-project-context'
+import { sameBotAgentSetup } from '../../../../shared/bots/bot-agent-setup'
+import type { Bot } from '../../../../shared/bot-types'
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if (params.updates.slackMirror !== undefined) {
     ownerOnly(context, 'Only the owner can change what posts to Slack')
   }
-  const { members, addMembers: added, permissionMode } = params.updates
-  if (members !== undefined || added !== undefined || permissionMode !== undefined) {
+  const u = params.updates
+  if (
+    u.members !== undefined ||
+    u.addMembers !== undefined ||
+    u.permissionMode !== undefined ||
+    u.projectId !== undefined ||
+    u.projectSecretGrants !== undefined
+  ) {
     ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
   }
-  const bot = await context.runtime.bots.update(params.botId, params.updates)
-  if (params.updates.skillProjects !== undefined) {
+  let projectChanged = false
+  const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
+  const bot = await context.runtime.bots.update(params.botId, (current) => {
+    prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
+    const normalized = normalizeBotProjectUpdate(current.projectId, params.updates)
+    projectChanged =
+      params.updates.projectId !== undefined && current.projectId !== normalized.projectId
+    return normalized
+  })
+  const launchChanged =
+    params.updates.launch !== undefined &&
+    prior.setup !== null &&
+    (prior.setup.agent === bot.agent
+      ? !sameBotAgentSetup(prior.setup, {
+          agent: bot.agent,
+          ...(bot.launch ? { launch: bot.launch } : {})
+        })
+      : bot.launch !== undefined)
+  if (launchChanged && prior.setup) {
+    await syncBotLaunchOptions(context.runtime, bot.id, bot.agent, prior.setup)
+  }
+  if (params.updates.skillProjects !== undefined || params.updates.projectId !== undefined) {
     // Replies after the links and caches change, so a `/` menu opened next lists them.
-    await relinkBotSkills(bot, context.runtime.listRepos())
+    const repos = context.runtime.listRepos()
+    const projectStore = {
+      getRepo: (repoId: string) => repos.find((entry) => entry.id === repoId),
+      getProjects: () => context.runtime.listProjects(),
+      getProjectHostSetups: () => context.runtime.listVisibleProjectHostSetups()
+    }
+    const effectiveSkillProjects = mergeBotEffectiveSkillRepoIds(bot, projectStore)
+    const disabledSkills = getBotProjectDisabledSkills(bot, projectStore)
+    await relinkBotSkills({ ...bot, skillProjects: effectiveSkillProjects }, repos, disabledSkills)
+  }
+  if (projectChanged) {
+    // Drop live host MCP reach immediately and relaunch running chats on next turn with the new project.
+    const home = botHomeFolder(bot)
+    advanceBotToolsEpoch(home)
+    await botToolRelay.revokeHostMcp(bot.id, home)
+    context.runtime.notifyMcpServersChanged()
   }
   if (params.updates.agent !== undefined) {
     void linkBotOwnSkills(botHomeFolder(bot), { agent: bot.agent }).catch(() => {})

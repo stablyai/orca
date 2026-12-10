@@ -50,7 +50,8 @@ const exchangeSupported =
 let root: string
 
 beforeEach(async () => {
-  vi.stubEnv('ORCA_DISABLE_MACOS_LOGIN_SHELL', '1')
+  // Match the fixture's file-backed login on hosts with a keyring.
+  vi.stubEnv('SSH_CONNECTION', '192.0.2.10 54000 192.0.2.20 22')
   root = await mkdtemp(join(tmpdir(), 'orca-agy-automatic-'))
   setAppEnvironment({
     getPath: () => root,
@@ -115,6 +116,8 @@ async function createAgyHarness(
     keychainReadbackTimeout?: boolean
     onVaultRead?: () => void
     onSwitched?: () => void
+    onFlushState?: () => void
+    now?: () => number
   } = {}
 ) {
   const home = antigravityHostAccountHome(root)
@@ -218,7 +221,7 @@ async function createAgyHarness(
     switchAntigravityAfterLimit(
       {
         provider: 'antigravity',
-        hostId: cuts[0].record.location.executionHostId,
+        hostId: cuts[0].record?.location.executionHostId ?? 'local',
         cuts,
         isCurrent: () => true,
         commitAtCut: async (_, run) => run()
@@ -237,9 +240,9 @@ async function createAgyHarness(
         saveState: (patch) => {
           settings = { ...settings, ...patch }
         },
-        flushState: async () => {},
+        flushState: async () => options.onFlushState?.(),
         launchEnvironment: async () => ({ HOME: root }),
-        now: () => now,
+        now: options.now ?? (() => now),
         service
       }
     )
@@ -248,6 +251,9 @@ async function createAgyHarness(
     makeCut,
     runSwitch,
     settings: () => settings,
+    setPaused: (ids: string[]) => {
+      settings = { ...settings, pausedAccounts: { antigravity: ids } }
+    },
     vault: () => vault,
     tokenContents: () => readFile(path, 'utf8')
   }
@@ -261,20 +267,22 @@ it('switches on any model without usage evidence and scopes cooldowns per Antigr
   })
   const geminiCutOnA = await h.makeCut('chat-gemini-a', 'a', 'gemini-4-neon-high')
   const first = await h.runSwitch([geminiCutOnA])
-  expect(first?.movedTo).toBe('b@example.invalid')
+  expect(first && !('reasons' in first) ? first.movedTo : undefined).toBe('b@example.invalid')
   expect(h.vault().selectedAccountId).toBe('b')
   expect(await h.tokenContents()).toBe(DESTINATION)
   expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'a:gemini': RESET })
 
   // A Gemini cut on b cannot bounce back to a while a:gemini is cooling down.
   const geminiCutOnB = await h.makeCut('chat-gemini-b', 'b', 'gemini-pro-orchestrator-argon')
-  expect(await h.runSwitch([geminiCutOnB])).toBeUndefined()
+  expect(await h.runSwitch([geminiCutOnB])).toMatchObject({
+    reasons: [{ cut: geminiCutOnB, reason: 'all-cooling-down' }]
+  })
   expect(h.vault().selectedAccountId).toBe('b')
 
   // A 3p (Claude) cut on b CAN select a because only a:gemini is cooling down.
   const claudeCutOnB = await h.makeCut('chat-claude-b', 'b', 'claude-opus-5-5-high')
   const second = await h.runSwitch([claudeCutOnB])
-  expect(second?.movedTo).toBe('a@example.invalid')
+  expect(second && !('reasons' in second) ? second.movedTo : undefined).toBe('a@example.invalid')
   expect(h.vault().selectedAccountId).toBe('a')
   expect(h.settings().accountCooldowns?.antigravity).toEqual({
     'a:gemini': RESET,
@@ -284,7 +292,9 @@ it('switches on any model without usage evidence and scopes cooldowns per Antigr
   // An unknown-model cut on a (with no resetsAt) uses conservative fixed expiry and cools a:all,
   // blocking both gemini and 3p on a; here b:3p is cooling so a:all cannot pick b for unknown model.
   const unknownCutOnA = await h.makeCut('chat-unknown-a', 'a', undefined, null)
-  expect(await h.runSwitch([unknownCutOnA])).toBeUndefined()
+  expect(await h.runSwitch([unknownCutOnA])).toMatchObject({
+    reasons: [{ cut: unknownCutOnA, reason: 'all-cooling-down' }]
+  })
 })
 
 it('uses 5-hour fallback cooldown on missing resetsAt, skips expired no-refresh backups, accepts unexpired no-refresh backups, and records all spent groups on source', async () => {
@@ -309,7 +319,7 @@ it('uses 5-hour fallback cooldown on missing resetsAt, skips expired no-refresh 
   const claudeCut = await h.makeCut('chat-3p', 'a', 'claude-opus-5-5-high', RESET)
   const moved = await h.runSwitch([unknownCut, claudeCut])
   // Skips expired no-refresh b, picks unexpired no-refresh c, and records both a:all (5h fallback) and a:3p.
-  expect(moved?.movedTo).toBe('c@example.invalid')
+  expect(moved && !('reasons' in moved) ? moved.movedTo : undefined).toBe('c@example.invalid')
   expect(h.vault().selectedAccountId).toBe('c')
   expect(h.settings().accountCooldowns?.antigravity).toEqual({
     'a:all': NOW - 1 + DEFAULT_ACCOUNT_COOLDOWN_MS,
@@ -332,7 +342,9 @@ it('skips vault reads for expired cuts and reads the vault once across 100 eligi
   const cuts = await Promise.all(
     Array.from({ length: 100 }, (_, i) => h.makeCut(`chat-${i}`, 'a', 'gemini-4-neon-high'))
   )
-  expect(await h.runSwitch(cuts)).toBeUndefined()
+  const res = await h.runSwitch(cuts)
+  expect(res && 'reasons' in res ? res.reasons : []).toHaveLength(100)
+  expect(res && 'reasons' in res ? res.reasons[0].reason : undefined).toBe('no-other-account')
   expect(reads).toBe(1)
 })
 
@@ -413,7 +425,7 @@ it('uses real agy Gemini Models / 3p bucket ids (no disabled field) only as an o
   const geminiCut = await h.makeCut('chat-gemini', 'a', 'gemini-4-carbon-high')
   const moved = await h.runSwitch([geminiCut])
   // Skips b (vetoed by fresh gemini-weekly=0) and selects unknown c!
-  expect(moved?.movedTo).toBe('c@example.invalid')
+  expect(moved && !('reasons' in moved) ? moved.movedTo : undefined).toBe('c@example.invalid')
   expect(h.vault().selectedAccountId).toBe('c')
 })
 
@@ -425,4 +437,170 @@ it('rolls back persisted cooldown and handled cut when credential write fails', 
   expect(h.vault().pendingAutomaticSelection).toBeUndefined()
   expect(h.settings().accountCooldowns).toBeUndefined()
   expect(h.settings().automaticAccountSwitchHandledCuts).toBeUndefined()
+})
+
+it('skips paused Antigravity backups, switches away from a paused active account, stops when all backups are paused, and restores on resume', async () => {
+  const h = await createAgyHarness()
+  // Pausing b skips it and picks c, even when active a is also paused.
+  h.setPaused(['a', 'b'])
+  const cutA = await h.makeCut('chat-paused-a', 'a', 'gemini-4-neon-high')
+  const moved = await h.runSwitch([cutA])
+  expect(moved && !('reasons' in moved) ? moved.movedTo : undefined).toBe('c@example.invalid')
+  expect(h.vault().selectedAccountId).toBe('c')
+
+  // With both other accounts (a, b) paused, no backup is eligible.
+  const cutC = await h.makeCut('chat-paused-c', 'c', 'claude-opus-5-5-high')
+  expect(await h.runSwitch([cutC])).toMatchObject({
+    reasons: [{ cut: cutC, reason: 'all-paused' }]
+  })
+  expect(h.vault().selectedAccountId).toBe('c')
+
+  // Resuming b makes it eligible again.
+  h.setPaused(['a'])
+  const resumed = await h.runSwitch([cutC])
+  expect(resumed && !('reasons' in resumed) ? resumed.movedTo : undefined).toBe('b@example.invalid')
+  expect(h.vault().selectedAccountId).toBe('b')
+})
+
+it('reports not-signed-in and history-cannot-move skip reasons for Antigravity', async () => {
+  const expired = JSON.stringify({
+    access_token: 'expired-tok',
+    expiry: new Date(NOW - 60_000).toISOString(),
+    email: 'b@example.invalid'
+  })
+  const unsigned = await createAgyHarness({
+    accounts: [storedAccount('a', SOURCE), storedAccount('b', expired)]
+  })
+  const cutUnsigned = await unsigned.makeCut('chat-unsigned', 'a', 'gemini-4-neon-high')
+  expect(await unsigned.runSwitch([cutUnsigned])).toMatchObject({
+    reasons: [{ cut: cutUnsigned, reason: 'not-signed-in' }]
+  })
+
+  const noHistory = await createAgyHarness({
+    accounts: [storedAccount('a', SOURCE), storedAccount('b', DESTINATION)]
+  })
+  const cutNoHistory = await noHistory.makeCut('chat-no-history', 'a', 'gemini-4-neon-high')
+  await rm(join(root, '.gemini', 'antigravity-cli', 'brain', 'chat-no-history'), {
+    recursive: true,
+    force: true
+  })
+  expect(await noHistory.runSwitch([cutNoHistory])).toMatchObject({
+    reasons: [{ cut: cutNoHistory, reason: 'history-cannot-move' }]
+  })
+
+  // A skipped Gemini cut's reason is preserved alongside a later 3p cut that switches to b.
+  const mixed = await createAgyHarness({
+    accounts: [storedAccount('a', SOURCE), storedAccount('b', DESTINATION)]
+  })
+  mixed.settings().accountCooldowns = { antigravity: { 'b:gemini': RESET } }
+  const blockedGemini = await mixed.makeCut('chat-mixed-gemini', 'a', 'gemini-4-neon-high')
+  const moving3p = await mixed.makeCut('chat-mixed-3p', 'a', 'claude-opus-5-5-high')
+  expect(await mixed.runSwitch([blockedGemini, moving3p])).toMatchObject({
+    id: 'chat-mixed-3p',
+    movedTo: 'b@example.invalid',
+    handled: [moving3p],
+    skippedReasons: [{ cut: blockedGemini, reason: 'all-cooling-down' }]
+  })
+})
+
+function makeTerminalCut(
+  id: string,
+  accountId: string,
+  model?: string,
+  resetsAt: number | null = RESET
+): HostAutomaticAccountSwitchRequest['cuts'][number] {
+  return {
+    id: `terminal:${id}`,
+    subject: {
+      kind: 'terminal',
+      paneKey: id,
+      ptyId: `pty-${id}`,
+      ...(model ? { model } : {}),
+      resumes: true
+    },
+    home: antigravityHostAccountHome(root),
+    launchedAccountId: accountId,
+    cut: {
+      chain: 0,
+      turnItemId: String(NOW - 1),
+      turnEndedAt: NOW - 1,
+      ...(resetsAt !== null ? { resetsAt } : {})
+    }
+  }
+}
+
+it('switches once for concurrent chat and terminal cuts and preserves every quota group reset', async () => {
+  const onSwitched = vi.fn<() => void>()
+  const h = await createAgyHarness({ onSwitched })
+  const chatCutOnA = await h.makeCut('chat-d2-a', 'a', 'gemini-4-neon-high')
+  const paneCutOnA = makeTerminalCut('tab-1:leaf-1', 'a', 'claude-opus-5-5-high', RESET + 60_000)
+  let cooldownsAtSwitch: ReturnType<typeof h.settings>['accountCooldowns']
+  let lateCut: ReturnType<typeof h.runSwitch> | undefined
+  onSwitched.mockImplementationOnce(() => {
+    cooldownsAtSwitch = h.settings().accountCooldowns
+    lateCut = h.runSwitch([
+      makeTerminalCut('tab-1:leaf-3', 'a', 'claude-opus-5-5-high', RESET + 120_000)
+    ])
+  })
+  const [chatOutcome, paneOutcome] = await Promise.all([
+    h.runSwitch([chatCutOnA]),
+    h.runSwitch([paneCutOnA])
+  ])
+  await expect(lateCut).resolves.toBeUndefined()
+  expect(onSwitched).toHaveBeenCalledTimes(1)
+  const movedOutcomes = [chatOutcome, paneOutcome].filter(
+    (entry) => entry && 'movedTo' in entry && entry.movedTo !== undefined
+  )
+  expect(movedOutcomes).toHaveLength(1)
+  expect(
+    movedOutcomes[0] && 'movedTo' in movedOutcomes[0] ? movedOutcomes[0].movedTo : undefined
+  ).toBe('b@example.invalid')
+  expect(h.vault().selectedAccountId).toBe('b')
+  expect(await h.tokenContents()).toBe(DESTINATION)
+  expect(cooldownsAtSwitch?.antigravity).toEqual({ 'a:gemini': RESET, 'a:3p': RESET + 60_000 })
+  expect(h.settings().accountCooldowns?.antigravity).toEqual({
+    'a:gemini': RESET,
+    'a:3p': RESET + 120_000
+  })
+
+  h.setPaused(['c'])
+  const thirdPartyCutOnB = makeTerminalCut('tab-1:leaf-4', 'b', 'claude-opus-5-5-high')
+  expect(await h.runSwitch([thirdPartyCutOnB])).toEqual({
+    reasons: [{ cut: thirdPartyCutOnB, reason: 'all-cooling-down' }]
+  })
+  h.setPaused([])
+
+  // A standalone terminal cut on b with unknown model cools b:all and switches b -> c (no chat transcript required).
+  const paneCutOnB = makeTerminalCut('tab-1:leaf-2', 'b', undefined, RESET)
+  const second = await h.runSwitch([paneCutOnB])
+  expect(second && !('reasons' in second) ? second.movedTo : undefined).toBe('c@example.invalid')
+  expect(h.vault().selectedAccountId).toBe('c')
+  expect(h.settings().accountCooldowns?.antigravity).toEqual({
+    'a:gemini': RESET,
+    'a:3p': RESET + 120_000,
+    'b:all': RESET
+  })
+})
+
+it('rechecks a waiting terminal cut after an expired chat selection rolls back', async () => {
+  let now = NOW
+  const onFlushState = vi.fn<() => void>()
+  const h = await createAgyHarness({ now: () => now, onFlushState })
+  const chatCut = await h.makeCut('chat-expiring', 'a', 'gemini-4-neon-high')
+  const paneCut = makeTerminalCut(
+    'tab-rollback:leaf-1',
+    'a',
+    'claude-opus-5-5-high',
+    RESET + 60_000
+  )
+  let waiting: ReturnType<typeof h.runSwitch> | undefined
+  onFlushState.mockImplementationOnce(() => {
+    waiting = h.runSwitch([paneCut])
+    now = RESET
+  })
+
+  await expect(h.runSwitch([chatCut])).resolves.toBeUndefined()
+  await expect(waiting).resolves.toMatchObject({ id: paneCut.id, movedTo: 'b@example.invalid' })
+  expect(h.vault().selectedAccountId).toBe('b')
+  expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'a:3p': RESET + 60_000 })
 })

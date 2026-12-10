@@ -1,6 +1,10 @@
 import { terminalPendingReason } from './new-tab-agent-menu-model'
-import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { SubscribedAgentLaunchPickerMenu } from '@/components/agent/AgentLaunchPickerMenu'
+import { AgentInstallOffers } from '@/components/agent/AgentInstallOffers'
+import {
+  isAgentMenuZeroReady,
+  listAgentMenuRows
+} from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import React from 'react'
 import { TabAgentSurfaceChoiceRow } from './TabAgentSurfaceChoiceRow'
 import { OpenAgentSettingsMenuItem } from './OpenAgentSettingsMenuItem'
@@ -10,11 +14,13 @@ import {
   DropdownMenuShortcut
 } from '@/components/ui/dropdown-menu'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useAgentMenuShortcutLabels } from './agent-menu-shortcut-labels'
 import type { AgentPickerEntry } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { NewTabAgentMenuRow } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+import {
+  agentMenuRowReady,
+  type NewTabAgentMenuRow
+} from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import type { AgentPickerInventorySource } from '../agent-picker-inventory-source'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -49,6 +55,7 @@ function QuickLaunchAgentMenuItemsInner(props: QuickLaunchAgentMenuItemsProps): 
 
 export function ProjectedAgentMenuItems({
   disabled = false,
+  prompt,
   model,
   runLaunch,
   pickerInventory,
@@ -56,6 +63,7 @@ export function ProjectedAgentMenuItems({
   hidePickerSearch
 }: {
   disabled?: boolean
+  prompt?: string
   model: NewTabAgentMenuModel
   runLaunch: React.ComponentProps<typeof SubscribedAgentLaunchPickerMenu>['runLaunch']
   pickerInventory?: AgentPickerInventorySource
@@ -63,9 +71,7 @@ export function ProjectedAgentMenuItems({
   hidePickerSearch?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const desktopDefaultAgent = useAppStateValue((s) => s.settings?.defaultTuiAgent)
-  const newAgentShortcut = useOptionalShortcutLabel('tab.newAgent')
-  const shortcutLabels = useAgentMenuShortcutLabels(pickerInventory ? model : undefined)
+  const shortcutLabels = useAgentMenuShortcutLabels(prompt === undefined ? model : undefined)
   if (model.state === 'loading') {
     // Why: rows fill in once when every answer is known, instead of reshuffling under the pointer.
     return (
@@ -91,12 +97,19 @@ export function ProjectedAgentMenuItems({
   }
   const {
     rows,
-    detection: { detectedIds, detectionFailed, needsServerUpdate }
+    detection: {
+      detectedIds,
+      detectionFailed,
+      needsServerUpdate,
+      hostUnavailableReason,
+      hostChecking
+    }
   } = model
-  const defaultAgent = 'defaultTuiAgent' in model ? model.defaultTuiAgent : desktopDefaultAgent
+  const detectionError = needsServerUpdate || (detectedIds === null && detectionFailed)
+  const zeroReady = isAgentMenuZeroReady(model)
   return (
     <>
-      {(detectedIds === null && (detectionFailed || needsServerUpdate)) || rows.length === 0 ? (
+      {detectionError || (!zeroReady && rows.length === 0) ? (
         <DropdownMenuItem variant="launch" disabled>
           <span className="font-normal text-muted-foreground">
             {needsServerUpdate
@@ -104,32 +117,47 @@ export function ProjectedAgentMenuItems({
                   'auto.components.tab.bar.QuickLaunchButton.terminalListNeedsServerUpdate',
                   'Update Orca on this server to list terminal agents'
                 )
-              : detectionFailed
-                ? t(
-                    'auto.components.tab.bar.QuickLaunchButton.terminalListFailed',
-                    'Couldn’t list terminal agents for this workspace'
-                  )
-                : detectedIds && detectedIds.length > 0
-                  ? t('auto.components.tab.bar.QuickLaunchButton.8dea9b5cdf', 'No enabled agents')
-                  : t('auto.components.tab.bar.QuickLaunchButton.e518f544b1', 'No agents detected')}
+              : detectionFailed && hostChecking
+                ? t('auto.components.tab.bar.QuickLaunchButton.hostChecking', 'Checking this host…')
+                : detectionFailed
+                  ? (hostUnavailableReason ??
+                    t(
+                      'auto.components.tab.bar.QuickLaunchButton.terminalListFailed',
+                      'Couldn’t list terminal agents for this workspace'
+                    ))
+                  : detectedIds && detectedIds.length > 0
+                    ? t('auto.components.tab.bar.QuickLaunchButton.8dea9b5cdf', 'No enabled agents')
+                    : t(
+                        'auto.components.tab.bar.QuickLaunchButton.e518f544b1',
+                        'No agents detected'
+                      )}
           </span>
         </DropdownMenuItem>
       ) : null}
-      {pickerInventory ? (
+      {detectionError && rows.length === 0 ? null : pickerInventory ? (
         <SubscribedAgentLaunchPickerMenu
           shortcutLabels={shortcutLabels}
           model={model}
+          disabled={disabled}
           inventory={pickerInventory}
           runLaunch={runLaunch}
           onSelectAgent={onSelectPickerAgent}
           hideSearch={hidePickerSearch}
         />
+      ) : zeroReady ? (
+        <AgentInstallOffers
+          model={model}
+          disabled={disabled}
+          runLaunch={runLaunch}
+          hideAgentSettings
+        />
       ) : (
-        rows.map((row, index) => {
+        listAgentMenuRows(rows).map((row, index, listedRows) => {
           const { agent } = row
           const label = getCatalogEntry(agent)?.label ?? agent
           // Chat rows come first; the rows that open a terminal start their own group.
-          const startsCliGroup = row.kind === 'cli' && index > 0 && rows[index - 1]?.kind !== 'cli'
+          const startsCliGroup =
+            row.kind === 'cli' && index > 0 && listedRows[index - 1]?.kind !== 'cli'
           if (row.kind === 'chat-unavailable') {
             return (
               <DropdownMenuItem key={rowId(row)} variant="launch" disabled>
@@ -141,8 +169,7 @@ export function ProjectedAgentMenuItems({
               </DropdownMenuItem>
             )
           }
-          const showsDefaultAgentShortcut =
-            newAgentShortcut !== null && defaultAgent !== 'blank' && agent === defaultAgent
+          const shortcutLabel = agentMenuRowReady(row) ? shortcutLabels?.get(agent) : undefined
           const pendingReason = terminalPendingReason(model.terminalPending, row, t)
           const rowContent = (
             <>
@@ -155,9 +182,7 @@ export function ProjectedAgentMenuItems({
               ) : rowStatusLabel(row, t) ? (
                 <span className="text-xs text-muted-foreground">{rowStatusLabel(row, t)}</span>
               ) : null}
-              {showsDefaultAgentShortcut ? (
-                <DropdownMenuShortcut>{newAgentShortcut}</DropdownMenuShortcut>
-              ) : null}
+              {shortcutLabel ? <DropdownMenuShortcut>{shortcutLabel}</DropdownMenuShortcut> : null}
             </>
           )
           const other = otherSurfaceRow(row, detectedIds)
