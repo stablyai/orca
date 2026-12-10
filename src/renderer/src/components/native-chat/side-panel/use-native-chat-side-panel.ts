@@ -229,8 +229,10 @@ export function useNativeChatSidePanel(args: {
       void callStructuredAgentSession(target, 'agentSession.close', {
         sessionId: previousSideSessionId
       }).catch(() => {})
+    } else {
+      void ensureSideSession()
     }
-  }, [available, parentSessionId, target])
+  }, [available, ensureSideSession, parentSessionId, target])
 
   const retryCreate = useCallback(() => {
     setError(null)

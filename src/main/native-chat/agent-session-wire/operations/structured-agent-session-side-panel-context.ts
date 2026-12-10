@@ -167,12 +167,26 @@ export async function buildSidePanelParentContextDelta(args: {
   parentJournal: Pick<AgentSessionJournal, 'reads'>
   lastSyncedCursor?: AgentJournalCursor
   parentWorking?: boolean
+  /** Sequence of the parent's in-flight turn item; keeps the saved cursor before it so streaming revisions re-sync on completion. */
+  runningTurnSequence?: number
   maxReplyBytes?: number
   maxScanRows?: number
 }): Promise<SidePanelParentContextSync | null> {
-  const { parentJournal, lastSyncedCursor, parentWorking } = args
+  const { parentJournal, lastSyncedCursor, parentWorking, runningTurnSequence } = args
   const currentCursor = await parentJournal.reads.cursor()
+  const stableCursorFor = (cursor: AgentJournalCursor): AgentJournalCursor => {
+    if (!parentWorking) {
+      return cursor
+    }
+    if (runningTurnSequence !== undefined) {
+      return { epoch: cursor.epoch, sequence: Math.max(0, runningTurnSequence - 1) }
+    }
+    return lastSyncedCursor && lastSyncedCursor.epoch === cursor.epoch
+      ? lastSyncedCursor
+      : { epoch: cursor.epoch, sequence: 0 }
+  }
   if (
+    !parentWorking &&
     lastSyncedCursor &&
     lastSyncedCursor.epoch === currentCursor.epoch &&
     lastSyncedCursor.sequence >= currentCursor.sequence
@@ -186,9 +200,10 @@ export async function buildSidePanelParentContextDelta(args: {
     excludeStatus: true,
     maxScanRows: args.maxScanRows ?? SIDE_PANEL_SYNC_MAX_SCAN_ROWS
   })
+  const committedCursor = stableCursorFor(context.cursor)
   const isIncremental = Boolean(lastSyncedCursor && lastSyncedCursor.epoch === context.cursor.epoch)
   if (context.items.length === 0) {
-    return { text: null, cursor: context.cursor, kind: 'noop' }
+    return { text: null, cursor: committedCursor, kind: 'noop' }
   }
   const items = [...context.items]
   for (const [partIndex, excerpt] of await readMissingContinuedExcerpts(
@@ -208,7 +223,7 @@ export async function buildSidePanelParentContextDelta(args: {
     return isIncremental ? item.sequence > lastSyncedCursor!.sequence : true
   })
   if (filteredItems.length === 0) {
-    return { text: null, cursor: context.cursor, kind: 'noop' }
+    return { text: null, cursor: committedCursor, kind: 'noop' }
   }
   const messages = projectStructuredAgentSessionMessages(
     filteredItems,
@@ -218,7 +233,7 @@ export async function buildSidePanelParentContextDelta(args: {
   )
   const excerpt = buildAgentSessionHandoffContext(messages).trim()
   if (!excerpt) {
-    return { text: null, cursor: context.cursor, kind: 'noop' }
+    return { text: null, cursor: committedCursor, kind: 'noop' }
   }
   const preamble = isIncremental ? DELTA_PREAMBLE : INITIAL_PREAMBLE
   const parts = [preamble, excerpt]
@@ -228,7 +243,7 @@ export async function buildSidePanelParentContextDelta(args: {
   parts.push(SIDE_PANEL_CONTEXT_CLOSER)
   return {
     text: parts.join('\n\n'),
-    cursor: context.cursor,
+    cursor: committedCursor,
     kind: isIncremental ? 'delta' : 'initial'
   }
 }
@@ -236,6 +251,7 @@ export async function buildSidePanelParentContextDelta(args: {
 export function createHostSidePanelContextHooks(args: {
   deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'logger'>
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
+  serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
   openConversation: (sessionId: string) => Promise<StructuredAgentSessionHostSession | null>
 }): SidePanelSyncHooks {
   return {
@@ -245,17 +261,22 @@ export function createHostSidePanelContextHooks(args: {
       if (!sidePanelOf || !args.deps.store.getRecord(sidePanelOf.parentSessionId)) {
         return null
       }
+      const parentId = sidePanelOf.parentSessionId
       const parentSession =
-        args.sessions.get(sidePanelOf.parentSessionId) ??
-        (await args.openConversation(sidePanelOf.parentSessionId))
+        args.sessions.get(parentId) ??
+        (await args.serialize(
+          parentId,
+          async () => args.sessions.get(parentId) ?? (await args.openConversation(parentId))
+        ))
       if (!parentSession) {
         return null
       }
-      const parentWorking = Boolean(await parentSession.journal.reads.runningTurn({ root: true }))
+      const runningTurn = await parentSession.journal.reads.runningTurn({ root: true })
       return buildSidePanelParentContextDelta({
         parentJournal: parentSession.journal,
         lastSyncedCursor: sidePanelOf.syncedCursor,
-        parentWorking
+        parentWorking: Boolean(runningTurn),
+        runningTurnSequence: runningTurn?.item.sequence
       })
     },
     commit: async (sessionId: string, cursor: AgentJournalCursor): Promise<void> => {

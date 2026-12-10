@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { MessageSquareDashed } from 'lucide-react'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { nativeChatQueueFollowUps } from '../../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
+import { pendingPromptsAllUnanswerableHere } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
@@ -9,16 +10,22 @@ import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { NativeChatPaneFileDropSurface } from '../attachments/intake/NativeChatPaneFileDropSurface'
+import { NativeChatComposerEditorOwner } from '../composer/editor/native-chat-composer-editor-owner'
 import { NativeChatComposer } from '../composer/NativeChatComposer'
 import type { NativeChatComposerHandle } from '../composer/native-chat-composer-types'
 import { useNativeChatComposerError } from '../composer/controls/use-native-chat-composer-notice'
 import { useNativeChatStructuredComposerTransport } from '../composer/submit/use-native-chat-structured-composer-transport'
 import { structuredAgentSessionDraftScopeKey } from '../drafts/native-chat-draft-scope'
 import { NativeChatMessageList } from '../NativeChatMessageList'
-import type { NativeChatMessageListHandle } from '../messages/actions/use-native-chat-reveal-latest'
+import { useStructuredNativeChatSubmitReveal } from '../pane/actions/use-structured-native-chat-submit-reveal'
+import { NativeChatViewTabContext } from '../pane/ownership/native-chat-view-memory'
+import { NativeChatStructuredPromptCard } from '../prompts/NativeChatStructuredPromptCard'
+import { useStructuredPromptResponseHold } from '../prompts/use-structured-prompt-response-hold'
+import { NativeChatQueuedMessageList } from '../queue/NativeChatQueuedMessageList'
 import { useStructuredAgentSessionDeliveryNotices } from '../session/structured/delivery/use-structured-agent-session-delivery-notices'
 import { useStructuredAgentSession } from '../session/structured/use-structured-agent-session'
 import { useStructuredChatLiveSession } from '../session/structured/use-structured-chat-live-session'
+import { cancelStructuredPrompt } from '../session/structured/writes/native-chat-structured-stop-controls'
 import { useStructuredAgentSessionHostExecution } from '../session/status/structured-agent-session-status-hooks'
 import { useNativeChatHostOutage } from '../host-access/use-native-chat-host-outage'
 import { useNativeChatHostSendGate } from '../host-access/use-native-chat-host-send-gate'
@@ -26,20 +33,9 @@ import type { NativeChatOptionPickerRequest } from '../session/options/controls/
 
 const EMPTY_FORKS = { fork: undefined, sideChat: undefined }
 const NO_START_FAILURES = [] as const
+const noopRetry = (): void => {}
 
-export function NativeChatSidePanelBody({
-  sideSessionId,
-  parentTabId,
-  worktreeId,
-  target,
-  agent,
-  isVisible,
-  imageRuntimeContext,
-  composerRef,
-  pendingQuote,
-  onConsumePendingQuote,
-  onMessageSent
-}: {
+type NativeChatSidePanelBodyProps = {
   sideSessionId: string
   parentTabId: string
   worktreeId: string
@@ -51,9 +47,42 @@ export function NativeChatSidePanelBody({
   pendingQuote: string | null
   onConsumePendingQuote: () => void
   onMessageSent: () => void
-}): React.JSX.Element {
+}
+
+/** Isolates editor ownership and retained view guards so the side composer never collides with the main chat. */
+export function NativeChatSidePanelBody(props: NativeChatSidePanelBodyProps): React.JSX.Element {
+  const sideViewTab = useMemo(
+    () => ({
+      tabId: `side-panel:${props.sideSessionId}`,
+      worktreeId: props.worktreeId,
+      conversation: `side-panel:${props.sideSessionId}`
+    }),
+    [props.sideSessionId, props.worktreeId]
+  )
+  return (
+    <NativeChatViewTabContext value={sideViewTab}>
+      <NativeChatComposerEditorOwner>
+        <NativeChatSidePanelSessionContent {...props} sideTabId={sideViewTab.tabId} />
+      </NativeChatComposerEditorOwner>
+    </NativeChatViewTabContext>
+  )
+}
+
+function NativeChatSidePanelSessionContent({
+  sideSessionId,
+  sideTabId,
+  worktreeId,
+  target,
+  agent,
+  isVisible,
+  imageRuntimeContext,
+  composerRef,
+  pendingQuote,
+  onConsumePendingQuote,
+  onMessageSent
+}: NativeChatSidePanelBodyProps & { sideTabId: string }): React.JSX.Element {
   const t = useTranslate()
-  const messageListRef = useRef<NativeChatMessageListHandle | null>(null)
+  const questionAnswerInputRef = useRef<HTMLTextAreaElement>(null)
   const paneKey = chatPaneKey(sideSessionId)
   const draftScopeKey = structuredAgentSessionDraftScopeKey(sideSessionId)
   const hostExecution = useStructuredAgentSessionHostExecution(sideSessionId, target)
@@ -61,8 +90,13 @@ export function NativeChatSidePanelBody({
   const queueFollowUps = useAppStore((store) => nativeChatQueueFollowUps(store.settings))
   const hostOutage = useNativeChatHostOutage(target)
   const hostSendGate = useNativeChatHostSendGate(target, activeAgent, hostOutage)
+  const hostHeld = hostSendGate.sendBlockedReason !== null
   const [optionPickerRequest, setOptionPickerRequest] =
     useState<NativeChatOptionPickerRequest | null>(null)
+
+  const focusSideComposer = useCallback(() => {
+    composerRef.current?.focus()
+  }, [composerRef])
 
   const controller = useStructuredAgentSession({
     sessionId: sideSessionId,
@@ -77,6 +111,17 @@ export function NativeChatSidePanelBody({
     providerRunning: hostExecution.phase === 'ready',
     transportEnabled: true
   })
+
+  const submits = useStructuredNativeChatSubmitReveal(
+    controller,
+    noopRetry,
+    hostHeld,
+    focusSideComposer
+  )
+  const promptResponse = useStructuredPromptResponseHold(submits.respond)
+  const activePrompt = controller.prompts[0] ?? null
+  const promptsUnanswerable = pendingPromptsAllUnanswerableHere(controller.prompts)
+  const composerShown = activePrompt === null || promptsUnanswerable
 
   const { composerError, reportComposerError } = useNativeChatComposerError(
     controller.commandRefusalCauses,
@@ -96,22 +141,10 @@ export function NativeChatSidePanelBody({
     agentName: agentLabel
   })
 
-  const revealLatest = useCallback(() => {
-    messageListRef.current?.revealLatest?.()
-  }, [])
-
-  const reveal = useMemo(
-    () => ({
-      revealLatest,
-      captureRevealLatest: () => revealLatest
-    }),
-    [revealLatest]
-  )
-
   const sendThroughLaunch = useCallback(
     (_text: string, _requiresSession: boolean, send: () => boolean | 'queued') => {
       const outcome = send()
-      if (outcome) {
+      if (outcome === true) {
         onMessageSent()
       }
       return outcome
@@ -123,7 +156,7 @@ export function NativeChatSidePanelBody({
     props: {
       agent: activeAgent,
       sessionId: sideSessionId,
-      tabId: parentTabId,
+      tabId: sideTabId,
       target,
       isVisible
     },
@@ -136,7 +169,7 @@ export function NativeChatSidePanelBody({
     optionPickerRequest,
     setOptionPickerRequest,
     onError: reportComposerError,
-    reveal,
+    reveal: submits,
     sendBlockedReason: hostSendGate.sendBlockedReason
   })
 
@@ -149,10 +182,10 @@ export function NativeChatSidePanelBody({
   }, [composerRef, onConsumePendingQuote, pendingQuote])
 
   useEffect(() => {
-    if (isVisible) {
+    if (isVisible && composerShown) {
       composerRef.current?.focus()
     }
-  }, [composerRef, isVisible, sideSessionId])
+  }, [composerRef, composerShown, isVisible, sideSessionId])
 
   const notices = useMemo(
     () =>
@@ -180,7 +213,7 @@ export function NativeChatSidePanelBody({
           </div>
         ) : (
           <NativeChatMessageList
-            ref={messageListRef}
+            ref={submits.messageListRef}
             session={session}
             journalItems={controller.journalItems}
             journalSubmissions={controller.submissions}
@@ -192,6 +225,7 @@ export function NativeChatSidePanelBody({
             expandSignal={false}
             workingStartedAt={controller.workingStartedAt}
             settledTurns={controller.settledTurns}
+            awaitingInput={activePrompt === null ? null : 'shown'}
             turnActivity={controller.turnActivity}
             structuredAttachments
             runtimeContext={imageRuntimeContext}
@@ -200,19 +234,49 @@ export function NativeChatSidePanelBody({
         )}
       </div>
       <div className="shrink-0">
-        <NativeChatComposer
-          ref={composerRef}
-          terminalTabId={parentTabId}
-          paneKey={paneKey}
-          draftScopeKey={draftScopeKey}
-          targetPtyId={null}
-          agent={activeAgent}
-          isWorking={controller.isWorking}
-          onStop={() => void controller.cancel(controller.turnId ?? undefined)}
-          structuredTransport={transport}
-          notices={notices}
-          recallSource={{ messages: session.messages, withoutImageMarkers: true }}
+        {activePrompt ? (
+          <NativeChatStructuredPromptCard
+            key={`${activePrompt.itemId}:${activePrompt.revision}`}
+            prompt={activePrompt}
+            promptResponse={promptResponse}
+            declineReply={{ send: transport.send, sessionId: sideSessionId, agentLabel }}
+            onCancel={() => cancelStructuredPrompt(controller, activePrompt)}
+            shouldFocus={!promptsUnanswerable && isVisible}
+            answerInputRef={questionAnswerInputRef}
+            attachTo={{
+              target,
+              paneKey,
+              tabId: sideTabId,
+              worktreeId,
+              sessionId: sideSessionId,
+              runtimeEnvironmentId: transport.runtimeEnvironmentId
+            }}
+          />
+        ) : null}
+        <NativeChatQueuedMessageList
+          controller={submits.queuedMessages}
+          chatWorktreeId={worktreeId}
+          agentName={agentLabel}
+          statedFailures={NO_START_FAILURES}
+          steerHeld={hostHeld}
+          focusComposer={focusSideComposer}
+          editAttachTo={{ terminalTabId: sideTabId, agent: activeAgent, transport }}
         />
+        {composerShown ? (
+          <NativeChatComposer
+            ref={composerRef}
+            terminalTabId={sideTabId}
+            paneKey={paneKey}
+            draftScopeKey={draftScopeKey}
+            targetPtyId={null}
+            agent={activeAgent}
+            isWorking={controller.isWorking}
+            onStop={() => void controller.cancel(controller.turnId ?? undefined)}
+            structuredTransport={transport}
+            notices={notices}
+            recallSource={{ messages: session.messages, withoutImageMarkers: true }}
+          />
+        ) : null}
       </div>
     </NativeChatPaneFileDropSurface>
   )

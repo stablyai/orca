@@ -56,6 +56,7 @@ export function NativeChatSelectionQuote({
           : null
       }
       onSelectionSettled={copyTranscriptSelectionOnSelect}
+      showPrimary={composerRef.current?.acceptsText() === true}
       onAdd={(text) => composerRef.current?.appendText(formatNativeChatQuote(text))}
       secondaryAction={
         onQuoteToSidePanel

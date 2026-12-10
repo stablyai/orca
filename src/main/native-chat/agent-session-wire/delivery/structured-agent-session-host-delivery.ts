@@ -156,7 +156,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
       structuredAgentSessionChildOnOtherAccount(deps, sessions, sessionId),
     switchForSubmission: switchHooks.switchForSubmission,
     clearProviderHandoff,
-    sidePanelSync: createHostSidePanelContextHooks({ deps, sessions, openConversation }),
+    sidePanelSync: createHostSidePanelContextHooks(switchDeps),
     ...(deps.onMessageAdmitted ? { onMessageAdmitted: deps.onMessageAdmitted } : {}),
     immediatePermission: (sessionId) => {
       const record = deps.store.getRecord(sessionId)

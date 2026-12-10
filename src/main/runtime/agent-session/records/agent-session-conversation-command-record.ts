@@ -45,10 +45,14 @@ export function commitConversationClearRecord(
     providerConversationTitle: _clearedProviderTitle,
     ...kept
   } = withoutAgentSessionInstructionsKey(source)
+  const resetSidePanel = kept.sidePanelOf
+    ? { sidePanelOf: { parentSessionId: kept.sidePanelOf.parentSessionId } }
+    : {}
   state.records.set(clear.sessionId, {
     ...(kept.conversationNameSource === 'user'
       ? kept
       : setAgentSessionRecordConversationName(kept, null, clear.now)),
+    ...resetSidePanel,
     providerHandleChain: [],
     lease: { ...source.lease, provenHandleLinkId: null },
     conversationCommand: clear.command,

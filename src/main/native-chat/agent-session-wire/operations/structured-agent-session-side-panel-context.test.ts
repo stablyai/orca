@@ -95,14 +95,24 @@ describe('buildSidePanelParentContextDelta', () => {
       const delta = await buildSidePanelParentContextDelta({
         parentJournal: parent.journal,
         lastSyncedCursor: initial!.cursor,
-        parentWorking: true
+        parentWorking: true,
+        runningTurnSequence: 3
       })
       expect(delta?.kind).toBe('delta')
-      expect(delta?.cursor).toEqual({ epoch: 'epoch-1', sequence: 4 })
+      // Mid-turn sync keeps the committed cursor before the in-flight turn so later revisions re-sync.
+      expect(delta?.cursor).toEqual({ epoch: 'epoch-1', sequence: 2 })
       expect(delta?.text).toContain('Now add rate limiting')
       expect(delta?.text).toContain('Added sliding-window limiter on /api.')
       expect(delta?.text).not.toContain('Refactor auth middleware')
       expect(delta?.text).toContain('currently running an in-progress turn')
+
+      const settledDelta = await buildSidePanelParentContextDelta({
+        parentJournal: parent.journal,
+        lastSyncedCursor: delta!.cursor
+      })
+      expect(settledDelta?.kind).toBe('delta')
+      expect(settledDelta?.cursor).toEqual({ epoch: 'epoch-1', sequence: 4 })
+      expect(settledDelta?.text).toContain('Added sliding-window limiter on /api.')
     } finally {
       parent.close()
     }

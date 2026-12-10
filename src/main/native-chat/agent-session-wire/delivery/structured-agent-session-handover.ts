@@ -290,7 +290,7 @@ export async function beginSubmissionHandover(
           if (outcome?.state === 'accepted' && providerHandoffPending) {
             await ctx.clearProviderHandoff?.()
           }
-          if (outcome?.state === 'accepted' && sidePanelSync) {
+          if ((outcome?.state === 'accepted' || outcome?.state === 'admitted') && sidePanelSync) {
             await ctx.sidePanelSync?.commit(sidePanelSync.cursor)
           }
         })

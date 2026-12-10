@@ -37,6 +37,7 @@ export function SelectionAddToChatPopover({
   readQuotable,
   onSelectionSettled,
   onAdd,
+  showPrimary = true,
   secondaryAction
 }: {
   rootRef: RefObject<HTMLElement | null>
@@ -46,6 +47,8 @@ export function SelectionAddToChatPopover({
   onSelectionSettled?: (root: HTMLElement) => void
   /** `button` is where the offer was clicked, for a surface that opens a menu from it. */
   onAdd: (text: string, button: DOMRect) => void
+  /** Hide the primary "Add to chat" button when the main composer cannot accept text. */
+  showPrimary?: boolean
   secondaryAction?: SelectionPopoverSecondaryAction
 }): React.JSX.Element {
   const t = useTranslate()
@@ -168,18 +171,20 @@ export function SelectionAddToChatPopover({
           data-focus-behavior="page"
         >
           <div className="flex items-center gap-0.5 p-0.5">
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={(event) => {
-                // Taken or not (the composer may have locked since), the offer is spent.
-                setRequest(null)
-                onAdd(request.text, event.currentTarget.getBoundingClientRect())
-              }}
-            >
-              <Quote />
-              {t('components.native-chat.addSelectionToChat', 'Add to chat')}
-            </Button>
+            {showPrimary ? (
+              <Button
+                variant="ghost"
+                size="xs"
+                onClick={(event) => {
+                  // Taken or not (the composer may have locked since), the offer is spent.
+                  setRequest(null)
+                  onAdd(request.text, event.currentTarget.getBoundingClientRect())
+                }}
+              >
+                <Quote />
+                {t('components.native-chat.addSelectionToChat', 'Add to chat')}
+              </Button>
+            ) : null}
             {secondaryAction ? (
               <Button
                 variant="ghost"
