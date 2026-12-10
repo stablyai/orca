@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { StashDialog } from './stash-dialog'
 import { SourceControlBranchPicker } from '../branches/SourceControlBranchPicker'
 import { BulkActionBar } from '../commit/bulk-action-bar'
 import { SourceControlHeaderToolbar } from './header-toolbar'
@@ -86,7 +88,13 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
       placementWorkspaceId
     )
   }
+  const [stash, setStash] = useState<{ mode: 'save' | 'apply'; worktreeId: string } | null>(null)
+  const canStash =
+    model.activeRepoTarget?.kind === 'local' &&
+    !model.activeConnectionId &&
+    Boolean(window.api?.git?.stash)
   const panelActions: SourceControlPanelActions = {
+    onStash: canStash ? (mode) => setStash({ mode, worktreeId: currentWorktreeId }) : undefined,
     sourceControlViewMode,
     viewModeToggleDisabled: settings === null,
     onToggleViewMode: handleToggleSourceControlViewMode,
@@ -127,6 +135,15 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
 
   return (
     <>
+      {canStash && stash?.worktreeId === currentWorktreeId ? (
+        <StashDialog
+          key={currentWorktreeId}
+          mode={stash.mode}
+          worktreePath={worktreePath}
+          onClose={() => setStash(null)}
+          onRefresh={model.refreshActiveGitStatusAfterMutation}
+        />
+      ) : null}
       <div
         ref={setSourceControlRoot}
         className={

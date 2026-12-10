@@ -1,4 +1,17 @@
 {
+  "stashMenu": {
+    "save": "Stash changes…",
+    "apply": "Restore stash…",
+    "note": "Optional message",
+    "include": "Include untracked files",
+    "empty": "No stashes in this repository",
+    "loading": "Loading stashes…",
+    "restore": "Restore and keep stash",
+    "create": "Stash",
+    "saved": "Changes stashed",
+    "restored": "Stash restored",
+    "select": "Choose a stash"
+  },
   "queueBatch": {
     "changed": "The queue changed. Check the latest messages and try again.",
     "stopping": "Wait for the agent to stop before sending the queue.",

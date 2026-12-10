@@ -32,6 +32,7 @@ import type { PreloadApi } from '../../api-types'
 type AbortArgs = { worktreePath: string; connectionId?: string } & GitAbortOperationRequest
 
 export const gitApi = {
+  stash: (args) => ipcRenderer.invoke('git:stash', args),
   status: (args: {
     worktreePath: string
     connectionId?: string

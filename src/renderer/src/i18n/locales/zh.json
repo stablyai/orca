@@ -1,4 +1,17 @@
 {
+  "stashMenu": {
+    "save": "贮藏当前改动…",
+    "apply": "恢复贮藏…",
+    "note": "备注（可选）",
+    "include": "包含新建的未跟踪文件",
+    "empty": "当前仓库没有贮藏记录",
+    "loading": "正在读取贮藏记录…",
+    "restore": "恢复并保留记录",
+    "create": "贮藏",
+    "saved": "改动已贮藏",
+    "restored": "贮藏已恢复",
+    "select": "选择一条贮藏记录"
+  },
   "agentLaunch": {
     "connectSsh": "连接到此工作区的 SSH 主机，然后重试",
     "sshUnavailable": "此 SSH 主机无法启动终端会话。请在工作区中打开终端，并在那里启动智能体",

@@ -1,4 +1,10 @@
 import { ipcMain } from 'electron'
+import { runStash, type StashRequest } from '../../../../shared/git/commands/git-stash'
+import { runWithGitWorktreeOperationLock } from '../../../../shared/git/worktrees/git-worktree-operation-lock'
+import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
+import { gitOptionsForWorktree } from '../../../git/command-runner/git-runtime-options'
+import { trackGitOperationWriters } from '../../../git/command-runner/git-writer-lifetime'
+import { invalidateGitReadCaches } from '../../../git/source-control/git-read-cache-invalidation'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import {
   resolveConflict,
@@ -33,6 +39,27 @@ export function registerFilesystemGitIndexHandlers(
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
   const { store } = context
+  ipc.handle('git:stash', async (_event, args: { worktreePath: string; request: StashRequest }) => {
+    const root = await resolveRegisteredWorktreePath(args.worktreePath, store)
+    const options = getLocalGitOptionsForRegisteredWorktree(store, args.worktreePath, root)
+    const writers = trackGitOperationWriters({ ...options, admissionTier: 'interactive' })
+    const run = () =>
+      runStash(args.request, async (argv) => {
+        const { stdout } = await gitExecFileAsync(
+          argv,
+          gitOptionsForWorktree(root, writers.options)
+        )
+        return stdout
+      })
+    if (args.request.action === 'list') {
+      return run()
+    }
+    try {
+      return await runWithGitWorktreeOperationLock(root, undefined, run, writers.waitForWriters)
+    } finally {
+      invalidateGitReadCaches()
+    }
+  })
   ipc.handle(
     'git:stage',
     async (

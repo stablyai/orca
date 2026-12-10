@@ -15,6 +15,7 @@ import type {
   RebaseFromBaseResult
 } from '../../../shared/git/status/git-status-types'
 import type { GitPushTarget } from '../../../shared/worktree/types'
+import type { StashRequest, StashResult } from '../../../shared/git/commands/git-stash'
 import type { GitStageWorktreeScope } from '../../../shared/git/paths/git-stage-worktree-scope'
 import type { ConflictResolution } from '../../../shared/source-control/listing/source-control-entry-actions'
 import type { HostedReviewProvider } from '../../../shared/source-control/hosted-review/hosted-review-contracts'
@@ -23,6 +24,7 @@ import type { SourceControlAiSettings } from '../../../shared/source-control/ai/
 import type { TextGenerationFailureFields } from '../../../shared/text-generation/text-generation-failure-copy'
 
 export type GitOperationApi = {
+  stash?: (args: { worktreePath: string; request: StashRequest }) => Promise<StashResult>
   appendGitignore: (args: { worktreePath: string; folderName: string }) => Promise<boolean>
   abortMerge: (
     args: { worktreePath: string; connectionId?: string } & GitAbortOperationRequest

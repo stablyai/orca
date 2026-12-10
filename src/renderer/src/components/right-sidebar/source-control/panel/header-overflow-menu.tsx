@@ -27,6 +27,7 @@ export type SourceControlPanelActions = {
   onExpandNotes: () => void
   /** Absent where the context has no Git history (folders). */
   onOpenGitGraph?: () => void
+  onStash?: (mode: 'save' | 'apply') => void
   gitGraphDisabled: boolean
 }
 
@@ -72,6 +73,17 @@ export function SourceControlHeaderOverflowMenu({
       <DropdownMenuContent align="end" className="min-w-[180px]">
         {panelActions ? (
           <>
+            {panelActions.onStash ? (
+              <>
+                <DropdownMenuItem onSelect={() => panelActions.onStash?.('save')}>
+                  {t('stashMenu.save', 'Stash changes…')}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => panelActions.onStash?.('apply')}>
+                  {t('stashMenu.apply', 'Restore stash…')}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </>
+            ) : null}
             {panelActions.onOpenGitGraph ? (
               <DropdownMenuItem
                 disabled={panelActions.gitGraphDisabled}
