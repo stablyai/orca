@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
-import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { selectFocusedChatTab } from '@/lib/focused-chat-workers'
 import type { PendingWorktreeCreation } from '@/lib/workspace/creation/pending-worktree-creation'
@@ -31,7 +30,8 @@ const building: PendingWorktreeCreation = {
     note: '',
     startupPlan: null,
     quickPrompt: '',
-    quickTelemetry: null
+    quickTelemetry: null,
+    agent: null
   }
 }
 
@@ -75,7 +75,7 @@ describe('opening a bot chat over a VM build sheet', () => {
     showBuildSheet()
     expect(selectWorktreeCreationSurfaceShown(useAppStore.getState())).toBe(true)
 
-    openBotSession(makeTestBot({ folderWorkspaceId: 'home-1', hostId }), sessionId)
+    openBotSession({ id: 'bot-1', folderWorkspaceId: 'home-1', hostId }, sessionId)
     await vi.waitFor(() => expect(useAppStore.getState().activePendingCreationId).toBeNull())
 
     const state = useAppStore.getState()
