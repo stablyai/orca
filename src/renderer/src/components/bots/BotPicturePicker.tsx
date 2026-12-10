@@ -308,8 +308,9 @@ export function BotPicturePicker({
           }
           onIndexChange={(index) => select(order[index])}
         />
-        {/* The description field takes the swatches' place; the rows cross-fade. */}
-        <BotPictureRowFold open={!generating}>
+        {/* The description field takes the swatches' place; the rows cross-fade. They stay folded
+            under a run's progress, as a color picked there would drop its picture. */}
+        <BotPictureRowFold open={!generating && !running}>
           {onColorChange || onOutfitChange ? (
             <BotPictureRowFold open={pictureTakesLook(value, custom)}>
               <BotPictureLook

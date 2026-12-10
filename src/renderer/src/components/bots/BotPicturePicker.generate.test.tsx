@@ -68,8 +68,9 @@ describe('BotPicturePicker Generate', () => {
     expect(screen.getByRole('button', { name: 'Cancel generating' })).toBeTruthy()
 
     fireEvent.click(toggle(true))
-    expect(toggle(false)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Cancel generating' })).toBeTruthy()
+    // No color can be picked under the run: it would drop the picture made.
+    expect(screen.queryByRole('group', { name: 'Background color' })).toBeNull()
     fireEvent.click(toggle(false))
     expect(screen.getByRole('button', { name: 'Cancel generating' })).toBeTruthy()
   })
