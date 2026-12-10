@@ -123,7 +123,7 @@ export function AddCollectionDialog({
   const canSubmit = !submitting && (isAddMode ? selectionCount > 0 : trimmedName.length > 0)
 
   const fileWorktree = useCallback(
-    async (worktree: Worktree, collectionIds: string[]) => {
+    async (worktree: Pick<Worktree, 'id' | 'hostId' | 'displayName'>, collectionIds: string[]) => {
       // Why: IDs repeat across hosts, and a failed write resolves { ok: false } rather than throwing.
       const result = await updateWorktreeMeta(
         worktree.id,
@@ -168,7 +168,9 @@ export function AddCollectionDialog({
           )
           continue
         }
-        await fileWorktree(created.worktree, [collectionId])
+        // Why: the result row carries the server's own hostId; the stored copy has this client's.
+        const stored = useAppStore.getState().getKnownWorktreeById(created.worktree.id)
+        await fileWorktree(stored ?? created.worktree, [collectionId])
       }
       const selected = repoGroups
         .flatMap((group) => group.worktrees)
