@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { vibeUserBounds } from './vibe-fork-mapping'
 import { vibeHistoryPages, vibeSessionHistory } from './vibe-history-pages'
-import { vibeString, type VibeObject } from './vibe-wire-values'
+import { isVibeObject, vibeString, type VibeObject } from './vibe-wire-values'
 import { canonicalAgentSessionDigest } from '../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 
 type Request = (method: string, params: unknown) => Promise<unknown>
@@ -42,23 +42,43 @@ function expectedMarker(sessionId: string, entryId: string): VibeObject {
 }
 
 function isGoalNotice(entry: VibeObject): boolean {
-  const detail = entry.detail
-  return (
-    entry.type === 'notice' &&
-    detail !== null &&
-    typeof detail === 'object' &&
-    'kind' in detail &&
-    detail.kind === 'goal'
-  )
+  return entry.type === 'notice' && isVibeObject(entry.detail) && entry.detail.kind === 'goal'
+}
+
+function turnPublicStart(history: VibeObject[], anchor: number): number {
+  const turn = history[anchor]!.turnId
+  let start = anchor
+  let sawNamedHook = false
+  for (let index = anchor - 1; index >= 0; index--) {
+    const entry = history[index]!
+    // Vibe overlays goal notices on the harness history after cutting it.
+    if (isGoalNotice(entry)) {
+      continue
+    }
+    if (
+      entry.type !== 'notice' ||
+      !isVibeObject(entry.detail) ||
+      entry.detail.scope !== 'pre_agent'
+    ) {
+      break
+    }
+    if (entry.turnId == null ? sawNamedHook : entry.turnId !== turn) {
+      break
+    }
+    sawNamedHook ||= entry.turnId != null
+    start = index
+  }
+  return start
 }
 
 function keptHistory(history: VibeObject[], boundary: VibeObject): VibeObject[] {
-  const cut = history.indexOf(boundary)
+  const anchor = history.indexOf(boundary)
+  const cut = turnPublicStart(history, anchor)
   const keptTurns = new Set<string>()
   const removedTurns = new Set<string>()
   for (const [index, entry] of history.entries()) {
     if (!isGoalNotice(entry) && typeof entry.turnId === 'string') {
-      const turns = index < cut ? keptTurns : removedTurns
+      const turns = index < anchor ? keptTurns : removedTurns
       turns.add(entry.turnId)
     }
   }

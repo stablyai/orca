@@ -82,7 +82,27 @@ it('confirms the saved prefix only with its ordered results, outcomes, notices a
   const boundary = { id: 'selected', type: 'message', role: 'user', turnId: 'two', createdAt: 7 }
   const ownedByRemovedTurn = { ...notice, id: 'continued', turnId: 'two', createdAt: 6 }
   const tied = { ...notice, id: 'tied', turnId: null, createdAt: 7 }
-  const source = [prior, callback, result, reply, notice, ownedByRemovedTurn, tied, boundary]
+  const hook = {
+    type: 'notice',
+    detail: { kind: 'hook_completed', scope: 'pre_agent' },
+    turnId: null
+  }
+  const earlierHook = { ...hook, id: 'earlier-hook' }
+  const selectedHook = { ...hook, id: 'selected-hook', turnId: 'two' }
+  const legacyHook = { ...hook, id: 'legacy-hook' }
+  const source = [
+    prior,
+    callback,
+    result,
+    reply,
+    notice,
+    earlierHook,
+    selectedHook,
+    ownedByRemovedTurn,
+    legacyHook,
+    tied,
+    boundary
+  ]
   const prepared = await prepareVibeRewind(
     async (method) => ({ items: method === 'session/history/list' ? source : [] }),
     'session',
@@ -98,7 +118,7 @@ it('confirms the saved prefix only with its ordered results, outcomes, notices a
       prepared.revert.keptHistoryDigest
     )
   const latest = marker('selected', 10)
-  const kept = [prior, callback, result, reply, notice, latest]
+  const kept = [prior, callback, result, reply, notice, earlierHook, latest]
   expect(compare(source)).toEqual({ ok: false, unchanged: true })
   expect(compare(kept)).toEqual({ ok: true, unchanged: false })
   for (const damaged of [
@@ -108,7 +128,9 @@ it('confirms the saved prefix only with its ordered results, outcomes, notices a
     kept.map((row) => (row === reply ? { ...row, outcome: { type: 'discarded' } } : row)),
     kept.map((row) => (row === callback ? { ...row, state: { status: 'cancelled' } } : row)),
     kept.filter((row) => row !== notice),
-    [prior, result, callback, reply, notice, latest],
+    [prior, result, callback, reply, notice, earlierHook, latest],
+    kept.filter((row) => row !== earlierHook),
+    [...kept.slice(0, -1), selectedHook, latest],
     kept.filter((row) => row !== prior),
     kept.map((row) => (row === prior ? marker('previous', 2) : row)),
     kept.slice(0, -1),
