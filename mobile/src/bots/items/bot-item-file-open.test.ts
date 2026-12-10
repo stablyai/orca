@@ -15,8 +15,8 @@ function open(
     hostId: 'host-1',
     executionHost,
     worktreeId: 'bot-home',
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the opener only calls t(key, fallback, vars).
-    t: ((_key: string, fallback: string) => fallback) as never,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the opener accepts an identity translator for these path checks.
+    t: ((key: string) => key) as never,
     toast: (message) => toasts.push(message),
     onRequestClose: () => {}
   })
@@ -49,6 +49,7 @@ it('opens Windows-separated links in the folder and refuses drive and UNC paths'
   expect(nested.pushed[0]?.params).toMatchObject({ relativePath: 'docs\\plan.md', name: 'plan.md' })
 
   for (const outside of [
+    '/workspace/report.md',
     'C:\\bots\\home\\notes.md',
     'c:/bots/notes.md',
     '\\\\srv\\share\\a.md',
@@ -56,7 +57,7 @@ it('opens Windows-separated links in the folder and refuses drive and UNC paths'
   ]) {
     const refused = open(outside)
     expect(refused.pushed).toEqual([])
-    expect(refused.toasts).toHaveLength(1)
+    expect(refused.toasts).toEqual(['bots.items.link.filePathGuidance'])
   }
 
   // A POSIX name with a colon is not a drive path.
