@@ -14,6 +14,8 @@ export type BotItemViewRead = {
   events: BotItemEvent[]
   /** False while the item shows from its list row and its Activity is still being read. */
   eventsRead: boolean
+  /** True once this view's own read has landed; a reopened item paints first from an older read. */
+  refreshed: boolean
   /** Older events wait behind Show earlier. */
   hasEarlier: boolean
   failed: boolean
@@ -66,6 +68,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
   )
   const [failed, setFailed] = useState(false)
   const [deleted, setDeleted] = useState(false)
+  const [refreshed, setRefreshed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const current = useRef<Loaded | null>(null)
   useLayoutEffect(() => {
@@ -117,6 +120,10 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
         }
         if (live) {
           setFailed(false)
+          // Why: a change during this read is read next; until then this read may be stale.
+          if (!again) {
+            setRefreshed(true)
+          }
         }
       } catch (error) {
         if (live && isItemGone(error)) {
@@ -183,6 +190,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
     item: loaded?.item ?? null,
     events: loaded?.events ?? [],
     eventsRead: loaded?.eventsRead ?? false,
+    refreshed,
     hasEarlier: Boolean(loaded?.earlierCursor),
     failed: failed && !deleted,
     deleted,

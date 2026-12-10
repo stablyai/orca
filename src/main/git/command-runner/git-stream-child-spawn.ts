@@ -5,7 +5,7 @@ import { recordSubprocessSpawn } from '../../diagnostics/main-thread-churn-probe
 import type { ResolvedCommand } from './host-routing/wsl-command-resolution'
 import {
   applyGitEnvRecipe,
-  untranslatedGitOutputEnv,
+  baseGitProcessEnv,
   type GitEnvRecipe
 } from './git-environment/git-process-env'
 import { gitSpawn, type GitSpawnOptions } from './git-spawn'
@@ -38,7 +38,7 @@ function resolveMainStreamEnv(spawnOptions: GitStreamSpawnOptions): NodeJS.Proce
   }
   return spawnOptions.gitEnvRecipe
     ? applyGitEnvRecipe(spawnOptions.gitEnvRecipe)
-    : untranslatedGitOutputEnv()
+    : baseGitProcessEnv()
 }
 
 /** Starts a streamed Git child; ownedGroupChild / ownedWorkerGroupChild is set when it leads its own POSIX group. */
