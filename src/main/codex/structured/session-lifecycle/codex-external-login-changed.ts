@@ -2,8 +2,45 @@ import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { readCodexAuthIdentity } from '../../../codex-accounts/credentials/codex-auth-identity'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
+import type { CodexSession, CodexStructuredLaunch } from './codex-structured-session-state'
 
 const ACCOUNT_READ_TIMEOUT_MS = 1_500
+
+export function codexExternalLoginCheck({
+  account,
+  launch,
+  connection,
+  processStartedAt
+}: {
+  account: CodexSession['account']
+  launch: CodexStructuredLaunch
+  connection: CodexAppServerConnection
+  processStartedAt: number | null
+}): (() => Promise<boolean>) | undefined {
+  return account === 'system' &&
+    !launch.customCommand &&
+    !launch.ephemeral &&
+    launch.codexHome &&
+    processStartedAt !== null
+    ? codexExternalLoginChanged(connection, launch.codexHome, processStartedAt)
+    : undefined
+}
+
+export async function codexSessionLaunchOutgrown(
+  session: CodexSession | undefined,
+  toolsOutdated: boolean,
+  owesWork: () => Promise<boolean>
+): Promise<boolean | 'pending' | undefined> {
+  if (!session || session.ended) {
+    return undefined
+  }
+  const changedLogin = (await session.externalLoginChanged?.()) === true
+  const checkReplay = session.connection.relay?.launchOutgrown
+  if (checkReplay) {
+    return checkReplay(toolsOutdated, owesWork, changedLogin)
+  }
+  return changedLogin && !(await owesWork()) ? true : undefined
+}
 
 /** A dedicated app-server can keep its old ChatGPT login even after Orca reattaches it. */
 export function codexExternalLoginChanged(

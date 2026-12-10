@@ -43,6 +43,7 @@ import { openCodexStart, recoverCodexRewindAtStart } from './codex-structured-st
 import { CodexComposerPredictions } from '../turns/codex-composer-predictions'
 import { codexHoldsLiveProviderProcess } from './codex-live-provider-process'
 import { prepareCodexSessionDelete } from './codex-structured-session-close'
+import { codexSessionLaunchOutgrown } from './codex-external-login-changed'
 
 export class CodexStructuredSessionAdapter implements SessionAdapter {
   private readonly sessions = new Map<string, CodexSession>()
@@ -186,22 +187,8 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     this.sessions.get(sessionId)?.backgroundTasks.state
 
   relayOpenWork = backgroundStops.codexRelayOpenWork(this.sessions)
-  keptLaunchOutgrown: NonNullable<SessionAdapter['keptLaunchOutgrown']> = async (
-    id,
-    outdated,
-    owes
-  ) => {
-    const session = this.sessions.get(id)
-    if (!session || session.ended) {
-      return undefined
-    }
-    const changedLogin = (await session.externalLoginChanged?.()) === true
-    const checkReplay = session.connection.relay?.launchOutgrown
-    if (checkReplay) {
-      return checkReplay(outdated, owes, changedLogin)
-    }
-    return changedLogin && !(await owes()) ? true : undefined
-  }
+  keptLaunchOutgrown: NonNullable<SessionAdapter['keptLaunchOutgrown']> = (id, outdated, owes) =>
+    codexSessionLaunchOutgrown(this.sessions.get(id), outdated, owes)
   heldSends = (id: string) => this.sessions.get(id)?.dispatchEchoes.heldSends()
 
   holdsLiveProviderProcess = codexHoldsLiveProviderProcess(this.sessions, this.acquisitions)
