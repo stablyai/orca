@@ -99,7 +99,7 @@ The table below summarizes current support in the paired web client:
 
 ## Access and revoking a browser
 
-A browser that signs in with its own device key (in a secure context such as `https://` or `localhost`) appears as its own paired device. Browsers that open the same **Browser link** over plain `http://` on a non-`localhost` address share one paired device entry, so revoking that entry disconnects all of them.
+A browser that signs in with its own device key (in a secure context such as `https://` or `localhost`) appears as its own paired device. Browsers that open the same **Browser link** in a non-secure context (such as plain `http://` over a LAN or Tailscale IP) share one paired device entry, so revoking that entry disconnects all of them.
 
 - On a desktop server, open **Settings → Remote Orca Servers → Share this computer** and click **Revoke** beside the entry under **Active links**.
 - On a headless server (or over SSH as the user running Orca), list and revoke devices with the CLI:
