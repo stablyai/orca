@@ -1,0 +1,38 @@
+import remarkParse from 'remark-parse'
+import { unified } from 'unified'
+import type { Nodes } from 'mdast'
+import { expect, it } from 'vitest'
+import { nativeChatBlockquoteCopyText } from './native-chat-blockquote-copy-text'
+
+function firstBlockquote(node: Nodes): Nodes | undefined {
+  if (node.type === 'blockquote') {
+    return node
+  }
+  return 'children' in node
+    ? node.children.map(firstBlockquote).find((found) => found !== undefined)
+    : undefined
+}
+
+function copyFirstQuote(markdown: string): string {
+  const quote = firstBlockquote(unified().use(remarkParse).parse(markdown))
+  return nativeChatBlockquoteCopyText(markdown, quote?.position)
+}
+
+it('copies the Markdown a quote holds without its markers, wherever the quote sits', () => {
+  const draft = [
+    'Thanks! It works on our side.',
+    '',
+    '1. **Paging.** `nextCursor` is always `null`.',
+    '   It should be a string.',
+    '',
+    '> A nested quote stays quoted.'
+  ].join('\n')
+  const quoted = draft
+    .split('\n')
+    .map((line) => (line ? `> ${line}` : '>'))
+    .join('\n')
+
+  expect(copyFirstQuote(`Send him this:\n\n${quoted}\n\nAfter the quote.`)).toBe(draft)
+  // A quote inside a list item carries the item's indentation on every line.
+  expect(copyFirstQuote(`- Step one:\n\n  > Line one\n  > Line two\n`)).toBe('Line one\nLine two')
+})

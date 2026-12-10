@@ -30,7 +30,10 @@ import {
   linkNativeChatFilePaths,
   type FileLinkExists
 } from '../../../../shared/native-chat/file-access/native-chat-file-link-tree'
-import { CommentMarkdownBlockLineContext } from './comment-markdown-code-renderers'
+import {
+  CommentMarkdownBlockLineContext,
+  CommentMarkdownBlockSourceContext
+} from './comment-markdown-code-renderers'
 import { MARKDOWN_CLOSING_FENCE, remarkMarkdownClosingFence } from './comment-markdown-code-fence'
 import { htmlRendersAsText } from '../../../../shared/markdown/comment-markdown-unknown-html-as-text'
 import {
@@ -300,32 +303,35 @@ const CommentMarkdown = React.memo(
                     ? Math.min(block.text.length, Math.max(0, fadeFrom - block.start))
                     : undefined
                 const displayed = repaired && index === blocks.length - 1 ? repaired : block
+                const drawn = markdownBlockContent(displayed)
                 return (
                   <CommentMarkdownBlockLineContext.Provider key={block.start} value={block.line}>
-                    <MemoizedMarkdown
-                      block={displayed.tree ? displayed : undefined}
-                      remarkPlugins={activeRemarkPlugins}
-                      rehypePlugins={activeRehypePlugins}
-                      math={math}
-                      fadeFrom={blockFadeFrom}
-                      fadeSettled={!held && index < blocks.length - 1}
-                      fadeBase={block.start}
-                      authoredCodeFenceSource={trackCodeFences ? block.text : undefined}
-                      {...(held
-                        ? {
-                            fadeHoldFrom: fadeHold.from - block.start,
-                            fadeHoldTo: fadeHold.to - block.start
-                          }
-                        : {})}
-                      components={blockComponents}
-                      urlTransform={
-                        allowFileUriLinks
-                          ? commentMarkdownFileUriUrlTransform
-                          : commentMarkdownUrlTransform
-                      }
-                    >
-                      {markdownBlockContent(displayed)}
-                    </MemoizedMarkdown>
+                    <CommentMarkdownBlockSourceContext.Provider value={drawn}>
+                      <MemoizedMarkdown
+                        block={displayed.tree ? displayed : undefined}
+                        remarkPlugins={activeRemarkPlugins}
+                        rehypePlugins={activeRehypePlugins}
+                        math={math}
+                        fadeFrom={blockFadeFrom}
+                        fadeSettled={!held && index < blocks.length - 1}
+                        fadeBase={block.start}
+                        authoredCodeFenceSource={trackCodeFences ? block.text : undefined}
+                        {...(held
+                          ? {
+                              fadeHoldFrom: fadeHold.from - block.start,
+                              fadeHoldTo: fadeHold.to - block.start
+                            }
+                          : {})}
+                        components={blockComponents}
+                        urlTransform={
+                          allowFileUriLinks
+                            ? commentMarkdownFileUriUrlTransform
+                            : commentMarkdownUrlTransform
+                        }
+                      >
+                        {drawn}
+                      </MemoizedMarkdown>
+                    </CommentMarkdownBlockSourceContext.Provider>
                   </CommentMarkdownBlockLineContext.Provider>
                 )
               })}
