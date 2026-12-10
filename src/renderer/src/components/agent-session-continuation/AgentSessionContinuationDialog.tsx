@@ -236,6 +236,7 @@ export function AgentSessionContinuationDialog({
       ...(request.source.sourceSessionId
         ? { continuedFrom: { sessionId: request.source.sourceSessionId } }
         : {}),
+      ...(request.replacedSessionId ? { replacedSessionId: request.replacedSessionId } : {}),
       signal
     })
     setStartingFor((current) => (current === start ? null : current))

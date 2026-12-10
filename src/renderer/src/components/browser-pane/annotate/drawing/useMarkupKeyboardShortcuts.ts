@@ -1,7 +1,10 @@
 import { useEffect } from 'react'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { BROWSER_KEYBOARD_PROXY_SELECTOR } from '@/lib/text-input/focus/editable-target'
-import { keyEventBelongsToOtherAnnotatePage } from '../palette/annotate-esc-ownership'
+import {
+  annotateEditOwner,
+  keyEventBelongsToOtherAnnotatePage
+} from '../palette/annotate-esc-ownership'
 import { browserGuestToolKeyFromEvent } from '../../../../../../shared/browser/element-grab/browser-grab-types'
 
 export type PendingText = { x: number; y: number; initial: string }
@@ -20,7 +23,7 @@ export type MarkupKeyboardParams = {
   undo: () => void
   redo: () => void
   onCancel: () => void
-  /** The page this drawing belongs to; Esc from another page's pane or palette is left alone. */
+  /** The page this drawing belongs to; Undo/Redo and Esc act only for keys that resolve to it. */
   ownerPageId?: string
 }
 
@@ -36,7 +39,7 @@ export function useMarkupKeyboardShortcuts(params: MarkupKeyboardParams): void {
         event.isComposing ||
         event.keyCode === 229 ||
         isTypingTarget(event.target) ||
-        (ownerPageId !== undefined && keyEventBelongsToOtherAnnotatePage(event.target, ownerPageId))
+        (ownerPageId !== undefined && annotateEditOwner(event.target) !== ownerPageId)
       ) {
         return
       }

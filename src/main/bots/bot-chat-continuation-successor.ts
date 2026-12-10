@@ -17,6 +17,7 @@ import { isBotBackgroundRun } from './bot-background-run-records'
 import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemRecord } from './bot-items-schema'
+import { clipTitle } from './bot-side-chat-active-runs'
 
 export type BotChatContinuationSuccessor = {
   chatId: OrcaSessionId
@@ -148,11 +149,6 @@ export async function rebindItemsToContinuationSuccessor(
   }
 }
 
-const clipNoticeText = (s: string | null | undefined, max = 80) => {
-  const t = s?.replace(/\s+/g, ' ').trim()
-  return !t ? null : t.length > max ? `${t.slice(0, max - 1)}…` : t
-}
-
 /** Builds the subject, body, and JSON payload for a side-chat handover notice. */
 export function buildSideChatHandoverNotice(input: {
   botId: string
@@ -171,12 +167,13 @@ export function buildSideChatHandoverNotice(input: {
     input
   const isRep = reason === 'replaced'
   const runIds = [...input.runIds].sort()
-  const label = clipNoticeText(chatTitle)
-    ? `"${clipNoticeText(chatTitle)}" (chat:${chatId})`
-    : `chat:${chatId}`
+  const title = clipTitle(chatTitle)
+  const label = title ? `"${title}" (chat:${chatId})` : `chat:${chatId}`
   const extra = totalItems > items.length ? ` (+${totalItems - items.length} more)` : ''
-  const fmtItem = (x: BotItemRecord) =>
-    `#${x.number}${clipNoticeText(x.title) ? ` "${clipNoticeText(x.title)}"` : ''} (${x.status === 'working' ? 'in progress' : x.status.replace('_', ' ')})`
+  const fmtItem = (x: BotItemRecord) => {
+    const itemTitle = clipTitle(x.title)
+    return `#${x.number}${itemTitle ? ` "${itemTitle}"` : ''} (${x.status === 'working' ? 'in progress' : x.status.replace('_', ' ')})`
+  }
   const fmtWorker = (w: { id: string; title: string | null }) =>
     w.title ? `dispatch:${w.id} ("${w.title}")` : `dispatch:${w.id}`
   const wLine = input.workers.length
@@ -192,12 +189,13 @@ export function buildSideChatHandoverNotice(input: {
         ? `Side chat ${label} was deleted. Orca handed its active Runs and waits over to this chat, but could not move its open items automatically; run \`orca bot item set <id> --chat here\` for any item you want routed here.`
         : `Side chat ${label} was deleted. Orca handed its custody over to this chat, so open items, worker reports, item mail, and linked waits now route here.`
   const aLine = input.activeAutos.length
-    ? `Active waits/automations routed here: ${input.activeAutos.map((a) => `"${clipNoticeText(a.name) ?? a.id}"`).join(', ')}.`
+    ? `Active waits/automations routed here: ${input.activeAutos.map((a) => `"${clipTitle(a.name) ?? a.id}"`).join(', ')}.`
     : ''
   const iLine = items.length ? `Open items: ${items.map(fmtItem).join(', ')}${extra}.` : ''
+  const subjectTitle = clipTitle(chatTitle, 50)
   const subject = isRep
     ? 'Inherited active work from replaced Home Chat'
-    : `Side chat ${clipNoticeText(chatTitle, 50) ? `"${clipNoticeText(chatTitle, 50)}"` : chatId.slice(0, 8)} ${reason === 'deleted' ? 'was deleted' : 'closed'}`
+    : `Side chat ${subjectTitle ? `"${subjectTitle}"` : chatId.slice(0, 8)} ${reason === 'deleted' ? 'was deleted' : 'closed'}`
   const payload = JSON.stringify({
     sideChatHandover: chatId,
     botId,
