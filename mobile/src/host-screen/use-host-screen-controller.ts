@@ -66,8 +66,13 @@ export function useHostScreenController({
   const relayRecovery = useRelayRecoveryStatus(hostId)
   const forgetHostClient = useForgetHostClient()
   const forceReconnectHost = useForceReconnect()
-  const { hostCapabilities, statusReadable, floatingWorkspaceEnabled, hostInstallationId } =
-    useHostProtocolGates()
+  const {
+    hostCapabilities,
+    statusPending,
+    statusReadable,
+    floatingWorkspaceEnabled,
+    hostInstallationId
+  } = useHostProtocolGates()
   const storedHost = peekStoredHost(hostId)
   const state = useHostScreenState(hostId, storedHost)
   const settings = useHostViewSettings({ client, connState, state })
@@ -107,6 +112,7 @@ export function useHostScreenController({
     embedded,
     hostCapabilities,
     hostStatusReadable: statusReadable,
+    hostStatusPending: statusPending,
     hostId,
     sidebarFeed: sidebarFeed?.triggers ?? null,
     state,
