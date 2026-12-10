@@ -64,7 +64,9 @@ function registerUsageQueries<Scope extends string, Range extends string, Kind e
       if (!store.getScanState().enabled) {
         return null
       }
-      return { day: formatLocalDay(new Date()), ...(await readTodaySpend()) }
+      const spend = { day: formatLocalDay(new Date()), ...(await readTodaySpend()) }
+      // Tracking may have been turned off while the summary scanned.
+      return store.getScanState().enabled ? spend : null
     })
   }
   handlers.set(`${prefix}:setEnabled`, (raw) =>
