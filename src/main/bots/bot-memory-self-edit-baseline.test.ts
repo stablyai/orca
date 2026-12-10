@@ -149,7 +149,7 @@ describe('bot memory self-edit baseline (#63318)', () => {
 
     expect(files.get(MEMORY)).toContain('- 2026-12-10 bot self fact')
     const nextPlan = await chat.startTurn()
-    expect(nextPlan?.text ?? '').toContain('MEMORY.md changed outside this chat')
+    expect(nextPlan?.text ?? '').not.toContain('MEMORY.md changed outside this chat')
     expect(nextPlan?.text ?? '').not.toContain('memory/ topic files changed outside this chat')
     expect(nextPlan?.note).toBeUndefined()
   })
