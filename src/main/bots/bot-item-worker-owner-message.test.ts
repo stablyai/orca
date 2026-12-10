@@ -126,3 +126,18 @@ it("skips a line for an ask replaced after the read, so the new ask's first mess
   const next = await noteOwnerMessageToItemWorker(remote(store), [DISPATCH], ownerTyped('Merge.'))
   expect(next.noted.map((item) => item.uid)).toEqual([uid])
 })
+
+it('notes the first message again once a partly answered ask is back in Needs you', async () => {
+  const { store, uid } = linkedItem(false)
+  const prompts = ['Use these hosts?', 'Go ahead?']
+  const ask = { questions: prompts.map((prompt) => ({ prompt, options: [{ label: 'Yes' }] })) }
+  store.set(uid, { status: 'needs_you', ask }, BOT, NOW)
+  const tell = async (text: string) =>
+    (await noteOwnerMessageToItemWorker(remote(store), [DISPATCH], ownerTyped(text))).noted
+  expect(await tell('Yes to the hosts.')).toHaveLength(1)
+  const asked = store.get(uid)!.questionEvent!
+  store.ownerComment(uid, 'Use these hosts? → Yes', { kind: 'owner' }, [], NOW, undefined, asked)
+  store.set(uid, { status: 'needs_you' }, BOT, NOW)
+  expect(store.get(uid)).toMatchObject({ status: 'needs_you', questionEvent: null })
+  expect(await tell('Go ahead.')).toHaveLength(1)
+})

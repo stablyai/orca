@@ -67,7 +67,8 @@ export async function noteOwnerMessageToItemWorker(
     try {
       const options = { wake: true, oncePerAsk }
       if (await store.orcaComment(item.uid, text, BOT_ITEM_OWNER_TOLD_WORKER_WHY, now, options)) {
-        noted.push(item)
+        // Read again: the write may have landed after a move to another bot, whose list re-reads.
+        noted.push((await store.get(item.uid)) ?? item)
       }
     } catch (error) {
       console.warn('[bots] noting an owner message on an item failed', item.uid, error)
