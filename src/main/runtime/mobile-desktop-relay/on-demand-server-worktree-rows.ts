@@ -52,6 +52,9 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
   // Why: such a server pays a full scan per read and still answers nothing, so a notice must not read it again.
   // Only a new epoch or a phone's retryTooLarge (its user opened the server's screen) reads it once more.
   private readonly tooLargeEpochs = new Map<string, string>()
+  // The reader fails every call on a link for one frame past its JSON structure limit, so that refusal marks a
+  // server only when its next read in the same epoch gets it too.
+  private readonly structureRefusals = new Map<string, string>()
 
   constructor(private readonly hosts: MobileDesktopRelayHosts) {}
 
@@ -59,7 +62,11 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
   async sync(listing?: MobileDesktopRelayListing): Promise<void> {
     const resolved = listing ?? (await this.hosts.list())
     const configured = new Set(resolved.environments.map((environment) => environment.id))
-    for (const cached of [...Object.values(this.slots), this.tooLargeEpochs]) {
+    for (const cached of [
+      ...Object.values(this.slots),
+      this.tooLargeEpochs,
+      this.structureRefusals
+    ]) {
       for (const environmentId of cached.keys()) {
         if (!configured.has(environmentId)) {
           cached.delete(environmentId)
@@ -130,7 +137,7 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
     const held = slot.get(host.environmentId)
     // A too-large refusal applies to the epoch the read was sent under only.
     const epoch = serverRowsEpoch(await this.hosts.list(), host)
-    let tooLarge = false
+    let refusal: 'size' | 'structure' | undefined
     try {
       const call = (method: 'worktree.ps', params: unknown) =>
         this.hosts
@@ -143,11 +150,13 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
             // The server built its whole list and could not send it: over its reply size, or over
             // this reader's JSON limit.
             (response) => {
-              tooLarge ||= !response.ok && response.error.code === RUNTIME_RPC_REPLY_TOO_LARGE_CODE
+              if (!response.ok && response.error.code === RUNTIME_RPC_REPLY_TOO_LARGE_CODE) {
+                refusal = 'size'
+              }
               return response
             },
             (error: unknown) => {
-              tooLarge ||= isJsonStructureLimitError(error)
+              refusal ??= isJsonStructureLimitError(error) ? 'structure' : undefined
               throw error
             }
           )
@@ -161,7 +170,11 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
           : await fetchServerWorktreeRows(host.environmentId, call)
       if (!fetched) {
         // A refusal from an epoch that has since changed says nothing about the server now.
-        if (tooLarge && serverRowsEpoch(await this.hosts.list(), host) === epoch) {
+        if (refusal && serverRowsEpoch(await this.hosts.list(), host) === epoch) {
+          if (refusal === 'structure' && this.structureRefusals.get(host.environmentId) !== epoch) {
+            this.structureRefusals.set(host.environmentId, epoch)
+            return undefined
+          }
           this.tooLargeEpochs.set(host.environmentId, epoch)
           // Its rows from before it outgrew one reply can't update, so they are never listed or reused:
           // a retry always reads the server.
@@ -171,8 +184,18 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
         }
         return undefined
       }
-      this.tooLargeEpochs.delete(host.environmentId)
       const postListing = await this.hosts.list()
+      const marked = this.tooLargeEpochs.get(host.environmentId)
+      // A refusal in a newer epoch than this read was sent under stands over its rows.
+      if (
+        marked !== undefined &&
+        marked !== epoch &&
+        marked === serverRowsEpoch(postListing, host)
+      ) {
+        return postListing
+      }
+      this.tooLargeEpochs.delete(host.environmentId)
+      this.structureRefusals.delete(host.environmentId)
       // Removed servers must not repopulate rows with late replies.
       if (
         !postListing.environments.some(

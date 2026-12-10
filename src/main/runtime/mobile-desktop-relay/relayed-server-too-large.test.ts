@@ -10,6 +10,7 @@ import type {
   MobileDesktopRelayListing
 } from './mobile-desktop-relay-hosts'
 import { MobileRelayHostCatalog, RELAYED_ROWS_REUSE_MS } from './mobile-relay-host-catalog'
+import { describeRelayHost, relayHostFence } from './mobile-relay-host-descriptions'
 import { OnDemandServerWorktreeRows } from './on-demand-server-worktree-rows'
 
 type WatchCallbacks = Parameters<MobileDesktopRelayHosts['watchChanges']>[2]
@@ -32,6 +33,7 @@ function relayedServer(first: Answer) {
   let runtimeId = 'rt-1'
   let capabilities: string[] = [WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY]
   let upgradeMidRead = false
+  let holdNext = false
   const upgrade = () => {
     capabilities = [...capabilities, 'runtime.newer.v1']
   }
@@ -54,7 +56,12 @@ function relayedServer(first: Answer) {
     sshTargetLabels: new Map(),
     sshConnectionStates: new Map()
   })
+  const held: ((value: unknown) => void)[] = []
   const call = vi.fn(async () => {
+    if (holdNext) {
+      holdNext = false
+      return new Promise((resolve) => held.push(resolve))
+    }
     if (upgradeMidRead) {
       upgradeMidRead = false
       upgrade()
@@ -84,9 +91,10 @@ function relayedServer(first: Answer) {
     },
     onStatusChanged: () => () => {}
   } as unknown as MobileDesktopRelayHosts
+  const serverRows = new OnDemandServerWorktreeRows(hosts)
   const catalog = new MobileRelayHostCatalog({
     hosts,
-    serverRows: new OnDemandServerWorktreeRows(hosts),
+    serverRows,
     hostLabelOverrides: () => new Map(),
     getWorkspaceSession: () => null
   })
@@ -101,6 +109,13 @@ function relayedServer(first: Answer) {
   return {
     call,
     noticeRead,
+    serverRows,
+    listing,
+    holdNextRead: () => {
+      holdNext = true
+    },
+    releaseHeldRead: () =>
+      held.shift()?.({ id: 'call', ok: true, result: { worktrees: ROWS }, _meta: { runtimeId } }),
     retryNow: () =>
       catalog.worktrees('runtime:env-1', phone, { coarseActivity: true, retryTooLarge: true }),
     answer: (next: Answer) => {
@@ -124,16 +139,51 @@ describe('a relayed server too large for one reply', () => {
     vi.useRealTimers()
   })
 
-  it.each(['too-large', 'invalid-frame'] as const)(
-    'makes at most one server read for 10 notices (%s)',
-    async (answer) => {
-      const server = relayedServer(answer)
-      for (let notice = 0; notice < 10; notice += 1) {
-        expect(await server.noticeRead()).toEqual({ worktrees: null, tooLarge: true })
-      }
-      expect(server.call).toHaveBeenCalledTimes(1)
+  it('makes one server read for 10 notices when the server refuses the reply for size', async () => {
+    const server = relayedServer('too-large')
+    for (let notice = 0; notice < 10; notice += 1) {
+      expect(await server.noticeRead()).toEqual({ worktrees: null, tooLarge: true })
     }
-  )
+    expect(server.call).toHaveBeenCalledTimes(1)
+  })
+
+  // The reader fails every call on the link for one such frame, so a second read confirms it was this one.
+  it('makes two server reads for 10 notices when the reader refuses the reply past its JSON limit', async () => {
+    const server = relayedServer('invalid-frame')
+    expect(await server.noticeRead()).toEqual({ worktrees: null })
+    for (let notice = 1; notice < 10; notice += 1) {
+      expect(await server.noticeRead()).toEqual({ worktrees: null, tooLarge: true })
+    }
+    expect(server.call).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps reading and listing a server whose one call failed with another reply past the JSON limit', async () => {
+    const server = relayedServer('rows')
+    await server.noticeRead()
+    server.answer('invalid-frame')
+    expect((await server.noticeRead()).worktrees).toHaveLength(1)
+    server.answer('rows')
+    expect((await server.noticeRead()).worktrees).toHaveLength(1)
+    server.answer('invalid-frame')
+    expect((await server.noticeRead()).worktrees).toHaveLength(1)
+    expect(server.call).toHaveBeenCalledTimes(4)
+  })
+
+  it('keeps a newer epoch’s too-large mark over rows from a read sent before it', async () => {
+    const server = relayedServer('too-large')
+    server.holdNextRead()
+    const older = server.serverRows.refresh('env-1', undefined, 'coarse')
+    while (server.call.mock.calls.length === 0) {
+      await Promise.resolve()
+    }
+    server.upgrade()
+    await server.serverRows.refresh('env-1', undefined, 'exact')
+    server.releaseHeldRead()
+    await older
+    expect(server.serverRows.tooLarge('env-1', server.listing())).toBe(true)
+    const host = describeRelayHost(server.listing(), 'env-1')!
+    expect(server.serverRows.rows('env-1', relayHostFence(host.identity), 'coarse')).toBeNull()
+  })
 
   it('keeps reading a server whose call failed on an unrelated bad frame', async () => {
     const server = relayedServer('malformed-frame')
