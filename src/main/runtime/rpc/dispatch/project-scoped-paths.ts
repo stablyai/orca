@@ -3,13 +3,14 @@
 // Git directory: its config can hold credentials, and its config and hooks run code on the next
 // Git command (this host's own status polling included). A write also never touches Orca's own
 // hook files, which this host runs the same way.
-import { lstat, realpath } from 'node:fs/promises'
+import { lstat, readdir, realpath } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { isDescendantOrEqualExact } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { relativePathInsideRoot } from '../../../../shared/file-access/cross-platform-path'
 import type { RpcMethod } from '../core'
 import { runConfinedToCheckout } from '../../files/project-checkout-confinement'
+import { PATH_ACCESS_DENIED_MESSAGE } from '../../../ipc/filesystem/access/filesystem-auth'
 
 /** A path as the call may run it: the checkout's real path, and the path in it with no symlink. */
 export type ConfinedPath = { realRoot: string; relativePath: string }
@@ -198,18 +199,79 @@ export async function confineProjectWritePath(
   return confined && !confined.relativePath.split('/').some(isHostRunName) ? confined : null
 }
 
-/** A write whose every authorized path must still resolve inside the checkout when it runs. */
+// Past this many entries a subtree is refused rather than walked further.
+const PROTECTED_WALK_LIMIT = 50_000
+
+function isProtectedName(segment: string): boolean {
+  return isGitDirectoryName(segment) || isHostRunName(segment)
+}
+
+/** False when the directory at `path` holds a Git directory or a host-run name anywhere below it,
+ *  is too large to tell, or cannot be read. Links are matched by name and never followed. */
+async function subtreeFreeOfProtectedNames(path: string): Promise<boolean> {
+  try {
+    if (!(await lstat(path)).isDirectory()) {
+      return true
+    }
+  } catch (error) {
+    return isDefinitiveAbsence(error)
+  }
+  const pending = [path]
+  let seen = 0
+  while (pending.length > 0) {
+    const dir = pending.pop()!
+    let entries
+    try {
+      entries = await readdir(dir, { withFileTypes: true })
+    } catch {
+      return false
+    }
+    seen += entries.length
+    if (seen > PROTECTED_WALK_LIMIT) {
+      return false
+    }
+    for (const entry of entries) {
+      if (isProtectedName(entry.name)) {
+        return false
+      }
+      if (entry.isDirectory()) {
+        pending.push(join(dir, entry.name))
+      }
+    }
+  }
+  return true
+}
+
+// A recursive delete or a directory rename moves everything below its path, not only the path.
+const MOVES_SUBTREE = new Set(['files.delete', 'files.rename'])
+
+/** A write whose every authorized path must still resolve inside the checkout, outside any Git
+ *  directory or host-run name, when it runs. */
 export function confinedWrite(
   method: RpcMethod,
   paths: { single: ReadonlyMap<string, ConfinedPath> }
 ): RpcMethod | null {
-  const realRoot = [...paths.single.values()][0]?.realRoot
+  const confined = [...paths.single.values()]
+  const realRoot = confined[0]?.realRoot
   if (!realRoot) {
     return null
   }
   return {
     ...method,
     handler: (params, context) =>
-      runConfinedToCheckout(realRoot, async () => method.handler(params, context))
+      runConfinedToCheckout(
+        realRoot,
+        async () => {
+          if (MOVES_SUBTREE.has(method.name)) {
+            for (const path of confined) {
+              if (!(await subtreeFreeOfProtectedNames(join(path.realRoot, path.relativePath)))) {
+                throw new Error(PATH_ACCESS_DENIED_MESSAGE)
+              }
+            }
+          }
+          return method.handler(params, context)
+        },
+        isProtectedName
+      )
   }
 }

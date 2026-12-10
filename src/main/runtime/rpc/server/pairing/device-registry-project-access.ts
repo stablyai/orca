@@ -25,7 +25,8 @@ export class DeviceRegistryProjectAccess extends DeviceRegistrySightings {
   }
 
   /** Sets the projects of the link `deviceId` belongs to (planProjectAccessChange), durably before
-   *  returning, and names every row whose effective access changed. */
+   *  returning, and names every row whose effective access changed. A link another writer removed
+   *  meanwhile stays removed and reads as unknown. */
   setProjectAccess(deviceId: string, access: RuntimeProjectAccess): ProjectAccessUpdate {
     this.adoptExternalEdits({ fresh: true })
     const plan = planProjectAccessChange(this.devices, deviceId, access)
@@ -33,6 +34,9 @@ export class DeviceRegistryProjectAccess extends DeviceRegistrySightings {
       return plan
     }
     this.devices = this.save(plan.devices, { durable: true })
+    if (this.getDevice(deviceId) === null) {
+      return { kind: 'unknown' }
+    }
     return {
       kind: 'changed',
       deviceIds: plan.changedIds.filter((id) => this.getDevice(id) !== null)

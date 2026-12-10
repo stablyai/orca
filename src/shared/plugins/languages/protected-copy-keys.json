@@ -446,6 +446,7 @@
     "auto.components.settings.RuntimeProjectAccessDialog.title",
     "auto.components.settings.RuntimeProjectAccessPicker.fullAccess",
     "auto.components.settings.RuntimeProjectAccessPicker.fullAccessHelp",
+    "auto.components.settings.RuntimeProjectAccessPicker.hiddenProject",
     "auto.components.settings.RuntimeProjectAccessPicker.label",
     "auto.components.settings.RuntimeProjectAccessPicker.limitsHelp",
     "auto.components.settings.RuntimeProjectAccessPicker.noProjects",

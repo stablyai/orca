@@ -62,7 +62,8 @@ export const PROJECT_SCOPED_METHOD_NAMES = [
   'files.delete',
   'files.rename',
   'runtime.clientEvents.subscribe',
-  'runtime.clientEvents.unsubscribe'
+  'runtime.clientEvents.unsubscribe',
+  'workspaceCleanup.reportUnsavedEditors'
 ] as const
 
 export type ProjectScopedMethodName = (typeof PROJECT_SCOPED_METHOD_NAMES)[number]

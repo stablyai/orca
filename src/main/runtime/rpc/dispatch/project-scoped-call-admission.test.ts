@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
+import { PROJECT_SCOPE_DENIAL } from '../../../../shared/remote-runtime/pairing/project-scoped-method-names'
 import type { RuntimeClientEvent } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import { addLocalRepoFromPath } from '../../../ipc/repos/local-repo-registration'
 import { Store } from '../../../persistence/loading-store/store'
@@ -101,15 +102,19 @@ function stream(device: DeviceEntry, method: string, params: unknown = {}) {
 
 const FORBIDDEN = { code: 'forbidden' }
 
+// Links a collaborator could plant (or find) inside a shared project, pointing at its sibling. Only
+// the tests that read them make them: Windows needs a privilege to create symlinks.
+async function plantLinksToSibling() {
+  await symlink(join(sandbox, 'beta', 'b.txt'), join(sandbox, 'alpha', 'link.txt'))
+  await symlink(join(sandbox, 'beta'), join(sandbox, 'alpha', 'escape'))
+}
+
 beforeEach(async () => {
   sandbox = await realpath(await mkdtemp(join(tmpdir(), 'orca-project-sharing-')))
   await mkdir(join(sandbox, 'alpha', 'src'), { recursive: true })
   await mkdir(join(sandbox, 'beta'), { recursive: true })
   await writeFile(join(sandbox, 'alpha', 'src', 'a.txt'), 'alpha source')
   await writeFile(join(sandbox, 'beta', 'b.txt'), 'beta secret')
-  // Links a collaborator could plant (or find) inside a shared project, pointing at its sibling.
-  await symlink(join(sandbox, 'beta', 'b.txt'), join(sandbox, 'alpha', 'link.txt'))
-  await symlink(join(sandbox, 'beta'), join(sandbox, 'alpha', 'escape'))
 
   store = createSqliteTestStore(Store, { dataFile: join(sandbox, 'profile', 'data.json') })
   runtime = new OrcaRuntimeService(store)
@@ -155,6 +160,7 @@ describe('two pairings, each given one project', () => {
   })
 
   it('refuses every path that leaves the shared checkout or reaches its git metadata', async () => {
+    await plantLinksToSibling()
     const read = (relativePath: string) =>
       call(alice, 'files.read', { worktree: alpha.worktree, relativePath })
     const write = (relativePath: string) =>
@@ -183,12 +189,14 @@ describe('two pairings, each given one project', () => {
       // Files the host runs on its own: its hook scripts and runners.
       'orca.yaml',
       'ORCA.YAML',
-      '.orca/issue-command',
-      // A backslash is a separator only on Windows; elsewhere it is never rewritten into one.
-      ...(process.platform === 'win32' ? [] : ['src\\slash.txt'])
+      '.orca/issue-command'
     ]) {
       expect(await write(path), path).toMatchObject(FORBIDDEN)
     }
+    // A backslash is a separator only on Windows; elsewhere it is never rewritten into one.
+    expect(await write('src\\slash.txt')).toMatchObject(
+      process.platform === 'win32' ? { ok: true } : FORBIDDEN
+    )
     expect(existsSync(join(sandbox, 'alpha', 'orca.yaml'))).toBe(false)
     expect(existsSync(join(sandbox, 'alpha', 'src', 'slash.txt'))).toBe(
       process.platform === 'win32'
@@ -350,6 +358,7 @@ describe('what a limited pairing never reaches through another path', () => {
   })
 
   it('tells nothing about a link target outside, whether or not it exists', async () => {
+    await plantLinksToSibling()
     await symlink(join(sandbox, 'missing-outside'), join(sandbox, 'alpha', 'gone'))
     const ask = (method: string, params: Record<string, unknown>) =>
       call(alice, method, { worktree: alpha.worktree, ...params })
@@ -406,15 +415,42 @@ describe('what a limited pairing never reaches through another path', () => {
     expect(existsSync(join(sandbox, 'beta', 'notes.txt'))).toBe(false)
   })
 
-  it('relays no call to another host', async () => {
-    const admission = await admitRuntimeClientRelay({
-      request: { method: 'files.read', executionHost: 'runtime:other-host', params: {} },
-      device: alice,
-      callerScope: optionsOf(alice).callerScope,
-      encrypted: true,
-      isOwnWslHost: async () => false,
-      methodPolicy: async () => ({ permission: 'workspace' })
+  it('lists no checkout of a same-id project registered on an SSH host', async () => {
+    store.addRepo({ ...store.getRepo(alpha.id)!, connectionId: 'ssh-1' })
+    const local = { id: `${alpha.id}::${alpha.path}`, repoId: alpha.id, hostId: 'local' }
+    const remote = { id: `${alpha.id}::/remote/alpha`, repoId: alpha.id, hostId: 'ssh:ssh-1' }
+    const list = eraseRpcMethods(ALL_RPC_METHODS).find((entry) => entry.name === 'worktree.list')!
+    const scanned: typeof list = { ...list, handler: async () => ({ worktrees: [remote, local] }) }
+    const admitted = await admitProjectScopedCall(
+      runtime,
+      projectScopeOfDevice(registry, alice)!,
+      { method: scanned, params: {} },
+      { connectionId: 'c' }
+    )
+    if ('refusal' in admitted || isStreamingMethod(admitted.method)) {
+      throw new Error('list not admitted')
+    }
+    expect(await admitted.method.handler(admitted.params, { runtime })).toEqual({
+      worktrees: [local]
     })
-    expect(admission).toMatchObject({ kind: 'refused', code: 'forbidden' })
+  })
+
+  it('relays no call to another host, though a full pairing’s same call is relayed', async () => {
+    const relay = (device: DeviceEntry) =>
+      admitRuntimeClientRelay({
+        request: { method: 'files.read', executionHost: 'runtime:own-wsl', params: {} },
+        device,
+        callerScope: optionsOf(device).callerScope,
+        encrypted: true,
+        isOwnWslHost: async () => true,
+        methodPolicy: async () => ({ permission: 'workspace' })
+      })
+    const legacy = registry.addDevice('Older pairing', 'runtime')
+    expect(await relay(legacy)).toEqual({ kind: 'relay', environmentId: 'own-wsl' })
+    expect(await relay(alice)).toEqual({
+      kind: 'refused',
+      code: 'forbidden',
+      message: PROJECT_SCOPE_DENIAL
+    })
   })
 })

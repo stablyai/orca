@@ -269,6 +269,16 @@ export function RuntimePairingUrlGenerator({
     generatedAddress === selectedAddress &&
     grantStatus !== 'removed' &&
     linkExpiry?.kind !== 'expired'
+  const handleAccessSaved = (deviceId: string, access: RuntimeProjectAccess | null): void => {
+    // Keep the cached access in step, so a failed grant reload can't pair the link with stale access.
+    if (access && deviceId === runtimePairingLinkCache.runtimePairingDeviceId) {
+      runtimePairingLinkCache.generatedProjectAccess = access
+      if (mountedRef.current) {
+        setGeneratedProjectAccess(access)
+      }
+    }
+    void loadRuntimeAccessGrants()
+  }
   const updateProjectAccess = (access: RuntimeProjectAccess): void => {
     runtimePairingLinkCache.projectAccess = access
     setProjectAccess(access)
@@ -400,7 +410,7 @@ export function RuntimePairingUrlGenerator({
           isLoading={false}
           revokingGrantId={revokingGrantId}
           projects={projects}
-          onAccessSaved={() => void loadRuntimeAccessGrants()}
+          onAccessSaved={handleAccessSaved}
           onRevoke={(grant) => void revokeRuntimeAccess(grant)}
         />
       ) : null}

@@ -24,7 +24,14 @@ import {
   confineProjectWritePath,
   confinedWrite
 } from './project-scoped-paths'
-import { confinePaths, pinnedParams, refusedRowsRestored } from './project-scoped-path-params'
+import {
+  confinePaths,
+  pinnedParams,
+  refusedRowsRestored,
+  type ConfinedPaths
+} from './project-scoped-path-params'
+import type { ConfinedPath } from './project-scoped-paths'
+import { sharedWorktreeRows } from './project-scoped-worktree-list'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { isFloatingWorkspaceSelector } from '../../../../shared/workspace/identity/floating-workspace-worktree'
@@ -36,7 +43,7 @@ type Row = Record<string, unknown>
 const isRow = (value: unknown): value is Row => typeof value === 'object' && value !== null
 
 /** The repo, when it is shared with this pairing and lives on this host. */
-function sharedRepoId(
+export function sharedRepoId(
   runtime: OrcaRuntimeService,
   allowed: ReadonlySet<string>,
   repoId: string
@@ -44,7 +51,10 @@ function sharedRepoId(
   if (!allowed.has(repoId)) {
     return null
   }
-  const repo = runtime.requireStore().getRepo(repoId)
+  const store = runtime.requireStore()
+  const repo = store.getRepoForHost
+    ? store.getRepoForHost(repoId, 'local')
+    : store.getRepos().find((row) => row.id === repoId && getRepoExecutionHostId(row) === 'local')
   return repo && getRepoExecutionHostId(repo) === 'local' ? repo.id : null
 }
 
@@ -102,62 +112,58 @@ async function sharedCheckout(
     : null
 }
 
-/** A read answers only if every path still resolves to what admission confined after it ran. */
+const relativePathOf = (path: ConfinedPath | null | undefined) => path?.relativePath ?? null
+
+/** A read answers only if every path still resolves to what admission confined after it ran; in a
+ *  one-row-per-path answer, only the changed path's row is refused. */
 function rereadAfter(
   method: RpcMethod,
   checkout: SharedCheckout,
-  rule: { paths?: readonly string[]; pathLists?: readonly string[] },
-  admittedParams: Row
+  rule: { paths?: readonly string[]; pathLists?: readonly string[]; rowPerPath?: string },
+  admittedParams: Row,
+  admitted: ConfinedPaths
 ): RpcMethod {
   return {
     ...method,
     handler: async (params, context) => {
       const result = await method.handler(params, context)
       const again = await confinePaths(checkout.root, admittedParams, rule, confineProjectReadPath)
-      const pinnedAgain = again ? pinnedParams(admittedParams, checkout, again) : null
-      const ran: Row = isRow(params) ? params : {}
-      const unchanged =
-        pinnedAgain !== null &&
-        [...(rule.paths ?? []), ...(rule.pathLists ?? [])].every(
-          (field) => JSON.stringify(pinnedAgain[field]) === JSON.stringify(ran[field])
-        )
-      if (!unchanged) {
+      if (!again) {
         throw new Error('path_not_found')
       }
-      return result
-    }
-  }
-}
-
-/** `worktree.list` rows of shared projects only, its `limit` applied after filtering. */
-function sharedWorktreeRows(method: RpcMethod, allowed: ReadonlySet<string>): RpcMethod {
-  return {
-    ...method,
-    handler: async (params, context) => {
-      const row: Row = isRow(params) ? params : {}
-      const limit = typeof row.limit === 'number' ? row.limit : undefined
-      const widened = limit === undefined ? params : { ...row, limit: Number.MAX_SAFE_INTEGER }
-      const result = await method.handler(widened, context)
-      if (!isRow(result) || !Array.isArray(result.worktrees)) {
+      const singleUnchanged = [...admitted.single].every(
+        ([field, path]) => relativePathOf(again.single.get(field)) === path.relativePath
+      )
+      const changedAt = (field: string) => {
+        const before = admitted.lists.get(field) ?? []
+        const after = again.lists.get(field) ?? []
+        return before.map(
+          (path, index) =>
+            after.length !== before.length || relativePathOf(after[index]) !== relativePathOf(path)
+        )
+      }
+      const listsUnchanged = [...admitted.lists.keys()]
+        .filter((field) => field !== rule.rowPerPath)
+        .every((field) => !changedAt(field).includes(true))
+      if (!singleUnchanged || !listsUnchanged) {
+        throw new Error('path_not_found')
+      }
+      const rowPaths = rule.rowPerPath ? admitted.lists.get(rule.rowPerPath) : undefined
+      if (!rule.rowPerPath || !rowPaths) {
         return result
       }
-      const kept = result.worktrees.filter(
-        (row) =>
-          isRow(row) &&
-          typeof row.id === 'string' &&
-          typeof row.repoId === 'string' &&
-          allowed.has(row.repoId) &&
-          getRepoIdFromWorktreeId(row.id) === row.repoId
-      )
-      const page = limit === undefined ? kept : kept.slice(0, limit)
-      return {
-        ...result,
-        worktrees: page,
-        ...('totalCount' in result ? { totalCount: kept.length } : {}),
-        ...('truncated' in result || page.length < kept.length
-          ? { truncated: page.length < kept.length }
-          : {})
+      const changed = changedAt(rule.rowPerPath)
+      if (!changed.includes(true)) {
+        return result
       }
+      // The handler answered only the admitted entries, in order.
+      const changedRows = changed.filter((_, index) => rowPaths[index] !== null)
+      if (!Array.isArray(result) || result.length !== changedRows.length) {
+        throw new Error('path_not_found')
+      }
+      return result.map((row, index) =>
+        changedRows[index] ? { error: PROJECT_SCOPE_REFUSAL } : row
+      )
     }
   }
 }
@@ -178,7 +184,9 @@ async function admitByRule<A extends Admitted>(
       return admitted
     case 'repo': {
       const repoId = sharedRepoSelector(runtime, allowed, params)
-      return repoId ? { ...admitted, params: { ...params, repo: `id:${repoId}` } } : null
+      return repoId
+        ? { ...admitted, params: { ...params, repo: `id:${repoId}`, repoHostId: 'local' } }
+        : null
     }
     case 'worktree-list': {
       if (isStreamingMethod(method)) {
@@ -191,11 +199,11 @@ async function admitByRule<A extends Admitted>(
         }
         return {
           ...admitted,
-          method: sharedWorktreeRows(method, allowed),
+          method: sharedWorktreeRows(method, runtime, allowed),
           params: { ...params, repo: `id:${repoId}` }
         }
       }
-      return { ...admitted, method: sharedWorktreeRows(method, allowed) }
+      return { ...admitted, method: sharedWorktreeRows(method, runtime, allowed) }
     }
     case 'worktree':
     case 'read':
@@ -238,7 +246,7 @@ async function admitByRule<A extends Admitted>(
           params: pinned
         }
       }
-      const reread = reads ? rereadAfter(method, checkout, rule, params) : method
+      const reread = reads ? rereadAfter(method, checkout, rule, params, paths) : method
       const rowPaths =
         'rowPerPath' in rule && rule.rowPerPath ? paths.lists.get(rule.rowPerPath) : null
       const runs = rowPaths ? refusedRowsRestored(reread, rowPaths) : reread

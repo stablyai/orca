@@ -108,7 +108,9 @@ const RULES: Readonly<Record<ProjectScopedMethodName, ProjectScopedRule>> = {
   'runtime.clientEvents.unsubscribe': {
     kind: 'own-subscription',
     prefix: 'runtime-client-events-'
-  }
+  },
+  // Only keeps a checkout from cleanup; its handler drops ids outside the shared projects.
+  'workspaceCleanup.reportUnsavedEditors': connection
 }
 
 export function projectScopedMethodRule(methodName: string): ProjectScopedRule | null {
