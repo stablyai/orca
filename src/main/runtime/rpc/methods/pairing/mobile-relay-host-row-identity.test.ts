@@ -79,10 +79,9 @@ describe('relayed row identity through the phone-facing hashes', () => {
   })
 
   it('keeps a stamped row while its desktop inputs hold, and restamps when they change', async () => {
-    let session: WorkspaceSessionState | null = {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only browser tab activity is read.
-      browserTabsByWorktree: { 'repo::/wt-002': [{}] }
-    } as unknown as WorkspaceSessionState
+    const openTab = { browserTabsByWorktree: { 'repo::/wt-002': [{}] } }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only browser tab activity is read.
+    let session = openTab as unknown as WorkspaceSessionState | null
     const server = relayedServer({ rowChanges: true, session: () => session })
     const first = await server.read(true)
     expect(first[2]).toMatchObject({ hasHostSidebarActivity: true })
