@@ -50,7 +50,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       ...BOT_NOTES,
       "What each is for is the first paragraph of its SOUL.md. `orca orchestration send --to bot:<name>` mails that bot's Chat.",
       '"Reports to" names the bot it reports to on its computer, and "Reports" the bots that report to it; a bot with no "Reports to" line reports to its owner.',
-      'Change a line with `orca bot set --bot <name> --reports-to <bot|owner>`. It changes a bot on the Orca that command reaches: this machine unless --environment, ORCA_ENVIRONMENT or a pairing code selects another. A bot listed with an "On:" line lives on that paired server: to change it, add `--environment <server>` with the server its --on names. Without it the name is looked up on the Orca the command reaches, where a different bot may have it.',
+      'Change a line with `orca bot set --bot <name> --reports-to <bot|owner>`. `bot set` changes a bot on the Orca it reaches, so give it the same host selection this list was read with. A bot shown with an "On:" line lives on that paired server instead: to change it, that server must be the one `bot set` selects.',
       "It also lists paired servers' bots (`--on <server>`) and, on a paired server, its connected paired computers with the bots each lets this Orca ask (`--on-client <computer>`)."
     ]
   },
@@ -62,7 +62,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'bot', 'model', 'effort', 'reports-to'],
     notes: [
       'Pass --model, --effort, --reports-to or several. A choice you leave out keeps its current value.',
-      '--bot and --reports-to are looked up on the Orca this command reaches: this machine unless --environment, ORCA_ENVIRONMENT or a pairing code selects another. For a bot `orca bot list` shows with an "On:" line, add `--environment <server>` with the server its --on names; without it a different bot with that name may be changed.',
+      '--bot and --reports-to are looked up on the Orca this command reaches: this machine unless --environment, ORCA_ENVIRONMENT or a pairing code selects another. Keep the host selection `orca bot list` was read with. A bot that list shows with an "On:" line lives on that paired server: select that server instead, or a different bot with the same name may be changed.',
       'On hosts that sync bot settings to open chats, chats using the bot’s defaults pick up the change on their next turn.',
       '--reports-to takes another bot on the same computer, by name or id, or `owner` to clear it; reach a bot named owner by its id. `orca bot list` shows the result as "Reports to" and "Reports".',
       'Lines stay one level deep: a bot set to report to one that itself reports to another is filed under the top of that line, and its own reports move there with it. A loop, such as a bot reporting to one of its own reports, is refused.',
