@@ -443,6 +443,21 @@ describe('the managed CLI, which follows its latest release', () => {
     expect(state).toMatchObject({ available: true, version: null, installedVersion: null })
   })
 
+  it('skips a latest-release lookup when updates are disabled during the status read', async () => {
+    await seedRelease(OLD)
+    let reads = 0
+    const refreshPin = vi.fn(async () => undefined)
+    const subject = installation(serve(), {
+      runtime: runtime({ updatesToPin: undefined, refreshPin }),
+      updatesEnabled: () => reads++ === 0
+    })
+
+    await subject.status()
+
+    expect(reads).toBeGreaterThanOrEqual(2)
+    expect(refreshPin).not.toHaveBeenCalled()
+  })
+
   it('keeps explicit Install available while latest-runtime updates are disabled', async () => {
     let pin: ManagedRuntimePin | null = null
     const refreshPin = vi.fn(async () => {
