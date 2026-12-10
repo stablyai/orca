@@ -3,7 +3,7 @@ import type {
   HostAccountIdentities,
   HostAccountIdentity
 } from '../../../../shared/agent-accounts/host-account-identities'
-import type { AccountsSnapshot } from './runtime-account-controller'
+import type { AccountsSnapshot } from './runtime-account-services'
 
 function email(value: string | null | undefined): string | null {
   const trimmed = value?.trim().toLowerCase()

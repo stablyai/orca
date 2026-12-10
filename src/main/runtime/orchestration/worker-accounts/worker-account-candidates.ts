@@ -4,7 +4,7 @@ import type {
   RateLimitWindow
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { WorkerAccountAgent } from '../../../../shared/orchestration/worker-accounts/worker-account-grant'
-import type { AccountsSnapshot } from '../../agent-session/environment/runtime-account-controller'
+import type { AccountsSnapshot } from '../../agent-session/environment/runtime-account-services'
 import type { WorkerAccountCandidate } from './worker-account-pick'
 
 type Reading = Pick<WorkerAccountCandidate, 'usedPercent' | 'exhaustedUntil'>
