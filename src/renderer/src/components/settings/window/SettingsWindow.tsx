@@ -6,6 +6,8 @@ import {
   clampSettingsWindowBounds,
   defaultSettingsWindowBounds,
   readSettingsWindowBounds,
+  SETTINGS_WINDOW_MIN_HEIGHT,
+  SETTINGS_WINDOW_MIN_WIDTH,
   writeSettingsWindowBounds,
   type SettingsWindowBounds
 } from './settings-window-bounds'
@@ -55,13 +57,15 @@ function applyGesture(
   if (edge.includes('s')) {
     next.height = start.height + dy
   }
+  // West and north: size first, then position from the fixed opposite edge, so the minimum stops the edge.
   if (edge.includes('w')) {
-    next.width = start.width - dx
-    next.x = start.x + dx
+    next.width = Math.max(SETTINGS_WINDOW_MIN_WIDTH, start.width - dx)
+    next.x = start.x + start.width - next.width
   }
   if (edge.includes('n')) {
-    next.height = start.height - dy
-    next.y = start.y + dy
+    const bottom = start.y + start.height
+    next.height = Math.min(bottom, Math.max(SETTINGS_WINDOW_MIN_HEIGHT, start.height - dy))
+    next.y = bottom - next.height
   }
   return next
 }

@@ -4,6 +4,7 @@ import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { InSettingsProvider } from './in-settings-context'
 
 const Settings = lazy(() => import('../Settings'))
 
@@ -61,7 +62,9 @@ export function SettingsMount(): React.JSX.Element | null {
           'Retry the page or navigate to another Orca surface.'
         )}
       >
-        <Settings />
+        <InSettingsProvider value>
+          <Settings />
+        </InSettingsProvider>
       </RecoverableRenderErrorBoundary>
     </Suspense>,
     settingsHost()

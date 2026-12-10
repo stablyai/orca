@@ -2,7 +2,6 @@
 // first: its sign-in page opens in the bot's workspace, which leaves Settings and would take a
 // dialog open there with it. The tab's Add connector takes the setup up when it mounts.
 import { useSyncExternalStore } from 'react'
-import { useAppStore } from '@/store'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { Bot } from '../../../../shared/bot-types'
@@ -17,12 +16,19 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-/** True when the setup moved to the bot's page, which then starts it; false to start it here. */
-export function handOffConnectorSetup(bot: Bot, connector: BotConnectorId): boolean {
+/**
+ * True when the setup moved to the bot's page, which then starts it; false to start it here. Only a setup started
+ * inside Settings moves: the bot's page may already show behind the floating Settings window.
+ */
+export function handOffConnectorSetup(
+  bot: Bot,
+  connector: BotConnectorId,
+  fromSettings: boolean
+): boolean {
   if (
     bot.hostId === LOCAL_EXECUTION_HOST_ID ||
     (connector !== 'slack' && connector !== 'linear' && connector !== 'discord') ||
-    !useAppStore.getState().settingsWindowOpen ||
+    !fromSettings ||
     !openBotConnectorsTab(bot)
   ) {
     return false

@@ -8,6 +8,7 @@ import { BotAppsCatalog, type BotAppsStep } from './apps/BotAppsCatalog'
 import type { Bot } from '../../../../shared/bot-types'
 import { GoogleAccountsStep, useGoogleSignedInFor } from './google/GoogleAccountsChoice'
 import { type BotConnectorId, manageConnectors } from './bot-connector-descriptions'
+import { useInSettings } from '../settings/window/in-settings-context'
 
 export {
   connectorDescription,
@@ -27,6 +28,8 @@ export function AddConnectorDialog({
   onAdd: (connector: BotConnectorId) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  // Inside Settings, which lists connectors too, Manage only closes this dialog.
+  const inSettings = useInSettings()
   const [step, setStep] = useState<BotAppsStep | null>(null)
   // Google signed in on the bot's host: its Add continues here, on which accounts the bot may use.
   const [googleStep, setGoogleStep] = useState(false)
@@ -75,7 +78,9 @@ export function AddConnectorDialog({
             onManage={() => {
               onOpenChange(false)
               setStep(null)
-              manageConnectors(bot)
+              if (!inSettings) {
+                manageConnectors(bot)
+              }
             }}
             onAdd={(connector) =>
               connector === 'google' && googleSignedIn ? setGoogleStep(true) : onAdd(connector)

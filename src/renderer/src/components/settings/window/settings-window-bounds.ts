@@ -12,12 +12,16 @@ type Viewport = { width: number; height: number }
 export function defaultSettingsWindowBounds(viewport: Viewport): SettingsWindowBounds {
   const width = Math.min(1000, Math.max(SETTINGS_WINDOW_MIN_WIDTH, viewport.width - 120))
   const height = Math.min(720, Math.max(SETTINGS_WINDOW_MIN_HEIGHT, viewport.height - 120))
-  return {
-    x: Math.round((viewport.width - width) / 2),
-    y: Math.round((viewport.height - height) / 2),
-    width,
-    height
-  }
+  // Clamped: on a viewport smaller than the minimum size, centering alone would push the title bar off screen.
+  return clampSettingsWindowBounds(
+    {
+      x: Math.round((viewport.width - width) / 2),
+      y: Math.round((viewport.height - height) / 2),
+      width,
+      height
+    },
+    viewport
+  )
 }
 
 export function clampSettingsWindowBounds(

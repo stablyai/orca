@@ -8,7 +8,7 @@ import { AppRail } from './AppRail'
 import { useAppStore } from '@/store'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 import { SettingsWindow } from '../settings/window/SettingsWindow'
-import { SettingsMount } from '../settings/window/SettingsHost'
+import { SettingsMount, SettingsSlot } from '../settings/window/SettingsHost'
 
 const SIGNED_OUT: OrcaProfileAuthStatus = {
   activeProfileId: 'fixture',
@@ -158,13 +158,18 @@ export const railShort = defineFixture({
 
 /** The rail next to the page area, mounting the real Settings window the way the app shell does. */
 function RailWithPage(): React.JSX.Element {
+  const maximized = useAppStore((s) => s.settingsWindowOpen && s.settingsWindowMaximized)
   return (
     <div className="flex" style={{ height: 640 }}>
       <div className="flex w-10 shrink-0 flex-col">
         <AppRail listVisible />
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="p-4 text-sm text-muted-foreground">Workspaces</div>
+        {maximized ? (
+          <SettingsSlot />
+        ) : (
+          <div className="p-4 text-sm text-muted-foreground">Workspaces</div>
+        )}
       </div>
       {/* The app shell provides the confirmation dialog Settings uses for unsaved changes. */}
       <ConfirmationDialogProvider>
@@ -190,6 +195,6 @@ export const railWithPage = defineFixture({
 /** Settings open in its floating window over the page. */
 export const railWithSettingsWindow = defineFixture({
   width: 1200,
-  store: { orcaProfileAuthStatus: ALEX, settingsWindowOpen: true },
+  store: { orcaProfileAuthStatus: ALEX, settingsWindowOpen: true, settingsWindowMaximized: false },
   render: () => <RailWithPage />
 })

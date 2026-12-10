@@ -14,6 +14,7 @@ import {
 } from './google/setup-cards/google-setup-run-store'
 import { botErrorMessage } from './bot-presentation'
 import { handOffConnectorSetup } from './connector-setup-handoff'
+import { useInSettings } from '../settings/window/in-settings-context'
 import { useOwnedDiscordSetup } from './discord/DiscordSetupMount'
 import { useOwnedSlackSetup } from './slack/slack-setup-request'
 import type { Bot } from '../../../../shared/bot-types'
@@ -49,8 +50,9 @@ export function useConnectorSetup(bot: Bot): {
   const [setupOpen, setSetupOpen] = useState<BotConnectorId | 'google-accounts' | null>(null)
   const openSlackSetup = useOwnedSlackSetup(bot)
   const openDiscordSetup = useOwnedDiscordSetup(bot)
+  const inSettings = useInSettings()
   const start = (connector: BotConnectorId, options: { workspace?: string } = {}): void => {
-    if (handOffConnectorSetup(bot, connector)) {
+    if (handOffConnectorSetup(bot, connector, inSettings)) {
       return
     }
     if (connector === 'google') {

@@ -80,9 +80,6 @@ export const selectCurrentRailDestination = (s: AppState): AppRailDestinationId 
  */
 export function activateRailDestination(id: AppRailDestinationId): void {
   navigateFromRail(() => {
-    if (useAppStore.getState().settingsWindowOpen) {
-      useAppStore.getState().closeSettingsPage()
-    }
     const state = useAppStore.getState()
     if (state.activeView === id) {
       return

@@ -367,7 +367,7 @@ export function AppRail({
               }
               tabStop={tabStopItem === 'workspaces'}
               onClick={() =>
-                navigateFromRail(() => activateListRailItem(useAppStore, 'workspaces'))
+                navigateFromRail((left) => activateListRailItem(useAppStore, 'workspaces', left))
               }
             />
           </RailItem>
@@ -379,7 +379,9 @@ export function AppRail({
                 !listShowsWorkspaces && listRegionPresent ? WORKSPACE_LIST_REGION_ID : undefined
               }
               tabStop={tabStopItem === 'activity'}
-              onClick={() => navigateFromRail(() => activateListRailItem(useAppStore, 'activity'))}
+              onClick={() =>
+                navigateFromRail((left) => activateListRailItem(useAppStore, 'activity', left))
+              }
             />
           ) : null}
           {railDestinations.map((id) => (

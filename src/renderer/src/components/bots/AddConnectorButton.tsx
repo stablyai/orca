@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { useAppStore } from '@/store'
+import { useInSettings } from '../settings/window/in-settings-context'
 import { LazyAddConnectorDialog } from './lazy-bot-dialogs'
 import { useConnectorSetup } from './ConnectorSetupDialogs'
 import { takeConnectorSetup, useConnectorSetupWaiting } from './connector-setup-handoff'
@@ -18,7 +18,7 @@ export function AddConnectorButton({
   // A setup started in Settings for this bot continues here, on its page.
   const handedOff = useConnectorSetupWaiting(bot)
   // Settings' own button for the bot stays mounted a moment after the page opens; it never takes it.
-  const inSettings = useAppStore((state) => state.settingsWindowOpen)
+  const inSettings = useInSettings()
   const { start } = setup
   useEffect(() => {
     const connector = handedOff && !inSettings ? takeConnectorSetup(bot) : null
