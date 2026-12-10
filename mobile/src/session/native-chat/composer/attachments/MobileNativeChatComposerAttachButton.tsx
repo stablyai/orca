@@ -45,7 +45,8 @@ export function MobileNativeChatComposerAttachButton({
   disabled,
   menu,
   plan,
-  onGoal
+  onGoal,
+  skillsOnly
 }: {
   onAttachImage: (() => void) | undefined
   onAttachFiles: (() => void) | undefined
@@ -57,6 +58,8 @@ export function MobileNativeChatComposerAttachButton({
   plan?: MobileNativeChatPlanSwitch
   /** Enters goal mode; absent while it is on or where the chat has none. */
   onGoal?: (() => void) | undefined
+  /** Hides Commands, which act on a chat. */
+  skillsOnly?: boolean
 }): React.JSX.Element | null {
   const inputStyles = useThemedStyles(inputStylesSheet)
   const colors = useMobileColors()
@@ -100,6 +103,7 @@ export function MobileNativeChatComposerAttachButton({
           onFiles={onAttachFiles}
           plan={plan}
           onGoal={onGoal}
+          skillsOnly={skillsOnly}
         />
       ) : null}
     </>
@@ -113,7 +117,8 @@ function AddToMessageSheet({
   onPhotos,
   onFiles,
   plan,
-  onGoal
+  onGoal,
+  skillsOnly
 }: {
   visible: boolean
   onClose: () => void
@@ -122,6 +127,7 @@ function AddToMessageSheet({
   onFiles: (() => void) | undefined
   plan: MobileNativeChatPlanSwitch | undefined
   onGoal: (() => void) | undefined
+  skillsOnly: boolean | undefined
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -189,12 +195,14 @@ function AddToMessageSheet({
           {...(sheet.skillCount > 0 ? { value: String(sheet.skillCount) } : {})}
           onPress={closeThen(() => sheet.openSlashMenu('skill'))}
         />
-        <ListRow
-          key="commands"
-          title={t('session.nativeChatAttachActions.commands', 'Commands')}
-          leading={icon(Terminal)}
-          onPress={closeThen(() => sheet.openSlashMenu('command'))}
-        />
+        {skillsOnly ? null : (
+          <ListRow
+            key="commands"
+            title={t('session.nativeChatAttachActions.commands', 'Commands')}
+            leading={icon(Terminal)}
+            onPress={closeThen(() => sheet.openSlashMenu('command'))}
+          />
+        )}
       </ListGroup>
       {plan || onGoal ? (
         <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.group}>
