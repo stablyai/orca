@@ -1,4 +1,5 @@
 import * as path from 'node:path'
+import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import type { GitUpstreamStatus } from '../../../../shared/git/status/git-status-types'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { findEnclosingGitDir } from '../resolve-git-dir'
@@ -21,19 +22,45 @@ export const effectiveUpstreamStatusWriteGeneration = new Map<string, number>()
 let writeGenerationSequence = 0
 let evictedWriteGeneration = 0
 
-export async function resolveEffectiveUpstreamRepoKey(
+const repoKeyLookups = new BoundedMap<string, Promise<string | null>>({
+  maxEntries: MAX_EFFECTIVE_UPSTREAM_NEGATIVE_CACHE_ENTRIES
+})
+
+// A worktree's common dir is fixed for its lifetime; resolve it once, not on every status poll.
+export function resolveEffectiveUpstreamRepoKey(
   worktreePath: string,
   options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
 ): Promise<string | null> {
-  const enclosing = await findEnclosingGitDir(worktreePath, options)
-  if (!enclosing) {
-    return null
+  const memoKey = `${options.wslDistro ?? 'host'}\0${worktreePath}`
+  const memoized = repoKeyLookups.get(memoKey)
+  if (memoized) {
+    return memoized
   }
-  const normalizedCommonDir =
-    process.platform === 'win32'
-      ? path.resolve(enclosing.commonDir).toLowerCase()
-      : path.resolve(enclosing.commonDir)
-  return `${options.wslDistro ?? 'host'}\0${normalizedCommonDir}`
+  const dropLookup = (): void => {
+    if (repoKeyLookups.peek(memoKey) === lookup) {
+      repoKeyLookups.delete(memoKey)
+    }
+  }
+  const lookup = findEnclosingGitDir(worktreePath, options).then(
+    (enclosing) => {
+      if (!enclosing) {
+        // Failures are not remembered so a repaired checkout is seen on the next read.
+        dropLookup()
+        return null
+      }
+      const normalizedCommonDir =
+        process.platform === 'win32'
+          ? path.resolve(enclosing.commonDir).toLowerCase()
+          : path.resolve(enclosing.commonDir)
+      return `${options.wslDistro ?? 'host'}\0${normalizedCommonDir}`
+    },
+    (error: unknown) => {
+      dropLookup()
+      throw error
+    }
+  )
+  repoKeyLookups.set(memoKey, lookup)
+  return lookup
 }
 
 export function registerEffectiveUpstreamStatusRepoKey(
@@ -77,6 +104,7 @@ export function clearEffectiveUpstreamStatusCaches(): void {
   effectiveUpstreamStatusCache.clear()
   effectiveUpstreamStatusInFlight.clear()
   effectiveUpstreamStatusRepoKeys.clear()
+  repoKeyLookups.clear()
   // A branch tracking origin/main may now have origin/<branch>; re-resolve instead of revalidating the old name.
   resolvedUpstreamNameCache.clear()
   // Probes begun before this point carry an older generation and must not write their stale answer back.

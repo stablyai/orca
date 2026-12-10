@@ -5,7 +5,12 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as gitRunner from '../../command-runner/git-exec-file'
 import { gitFetch, gitPull } from '../../remotes/remote'
+import * as resolveGitDirModule from '../resolve-git-dir'
 import { getStatus } from '../status/status-read'
+import {
+  clearEffectiveUpstreamStatusCaches,
+  resolveEffectiveUpstreamRepoKey
+} from './effective-upstream-status-cache'
 
 let root = ''
 let work = ''
@@ -76,6 +81,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  clearEffectiveUpstreamStatusCaches()
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
   await rm(root, { recursive: true, force: true })
@@ -149,5 +155,35 @@ describe('no-upstream status cache after Pull', () => {
     await gitPull(work)
 
     expect(await poll(sibling)).toMatchObject({ hasUpstream: true, upstreamName: 'origin/feat' })
+  })
+})
+
+describe('repository identity memoization', () => {
+  it('resolves the enclosing Git directory once across repeated status polls for branches tracking another origin branch', async () => {
+    git(sibling, ['branch', '-q', '--set-upstream-to=origin/main'])
+    const findSpy = vi.spyOn(resolveGitDirModule, 'findEnclosingGitDir')
+
+    expect(await poll(sibling)).toMatchObject({ hasUpstream: true, upstreamName: 'origin/main' })
+    expect(await poll(sibling)).toMatchObject({ hasUpstream: true, upstreamName: 'origin/main' })
+    expect(await poll(sibling)).toMatchObject({ hasUpstream: true, upstreamName: 'origin/main' })
+    expect(findSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('retries repository identity lookup after a null or rejected lookup', async () => {
+    git(sibling, ['branch', '-q', '--set-upstream-to=origin/main'])
+    const findSpy = vi
+      .spyOn(resolveGitDirModule, 'findEnclosingGitDir')
+      .mockResolvedValueOnce(null)
+      .mockRejectedValueOnce(new Error('transient fs error'))
+
+    expect(await poll(sibling)).toMatchObject({ hasUpstream: true, upstreamName: 'origin/main' })
+    expect(findSpy).toHaveBeenCalledTimes(1)
+
+    await expect(resolveEffectiveUpstreamRepoKey(sibling)).rejects.toThrow('transient fs error')
+    expect(findSpy).toHaveBeenCalledTimes(2)
+
+    expect(await poll(sibling)).toMatchObject({ hasUpstream: true, upstreamName: 'origin/main' })
+    expect(await poll(sibling)).toMatchObject({ hasUpstream: true, upstreamName: 'origin/main' })
+    expect(findSpy).toHaveBeenCalledTimes(3)
   })
 })
