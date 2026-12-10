@@ -6519,6 +6519,8 @@
             "8dea9b5cdf": "Etkinleştirilmiş ajan yok",
             "terminalListNeedsServerUpdate": "Terminal ajanlarını listelemek için bu sunucudaki Orca'yı güncelleyin",
             "terminalListFailed": "Bu çalışma alanındaki terminal ajanları listelenemedi",
+        "terminalListWslStopped": "Bu WSL dağıtımı durdurulmuş. Ajanlarını listelemek için bir terminal açarak dağıtımı başlatın.",
+        "agentListWslStopped": "Bu WSL dağıtımı durdurulmuş. Dağıtım çalıştığında ajanları listelenir.",
             "chatNotInstalled": "Yüklü değil",
             "chatInstallRequired": "Yükleme gerekli",
             "chatNotOverSsh": "SSH üzerinden sohbet kullanılamıyor",
