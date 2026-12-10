@@ -157,7 +157,7 @@ it('requires both bot-home and folder tombstone checks to allow deletion', async
   const kept = join(botsRoot, 'kept')
   const gone = join(botsRoot, 'gone')
   mkdirSync(kept, { recursive: true })
-  const now = Date.now()
+  const now = Date.parse('2026-06-01T12:00:00.000Z')
   const oldAt = now - WORKSPACE_CLEANUP_RULE_GRACE_MS - 60_000
   const removedAt = now - 30_000
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sweep reads only these catalog methods.

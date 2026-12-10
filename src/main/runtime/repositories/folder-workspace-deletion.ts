@@ -1,6 +1,6 @@
-import { isRepoOnCatalogHost } from '../../../shared/execution-host/execution-host'
 import {
   getConnectionExecutionHostId,
+  isRepoOnCatalogHost,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'

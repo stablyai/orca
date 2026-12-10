@@ -46,7 +46,7 @@ export function normalizeDeletedWorkspaceFolderTombstones(
     if (!raw || typeof raw !== 'object') {
       continue
     }
-    const candidate = raw as Record<string, unknown>
+    const candidate: Record<string, unknown> = raw
     if (
       typeof candidate.path !== 'string' ||
       !isAbsoluteCrossPlatformPath(candidate.path) ||
