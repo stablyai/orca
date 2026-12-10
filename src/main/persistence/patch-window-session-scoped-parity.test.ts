@@ -17,7 +17,7 @@ import { readSavedPartition } from '../runtime/terminal/surface/saved-partition-
 import { resolveTerminalSessionWorktreeId } from '../runtime/workspaces/catalog/runtime-worktree-path-identity'
 import { fenceWindowSessionEntriesPatch } from '../runtime/window-ownership/window-view-entries-fence'
 import { fenceWindowViewRecordByWorkspace } from '../runtime/window-ownership/window-view-record-fence'
-import { isNoopWindowSessionPatch } from './window-session-patch-noop'
+import { buildChangedKeysByField, isNoopWindowSessionPatch } from './window-session-patch-noop'
 import { windowSessionEntriesWrite } from './window-session-entries-write'
 import { withoutTeammateWorkspaces } from './window-session-write'
 import { getDefaultPersistedState } from '../../shared/orca-profiles/constants'
@@ -207,6 +207,68 @@ describe('scoped patchWindowSession parity and regression invariants', () => {
       false
     )
     expect(untouchedReads).toBe(0)
+  })
+
+  it('buildChangedKeysByField scoped no-op answer matches the full comparison over randomized entries patches and main-side touched rewrites', () => {
+    let seed = 0x9e3779b9
+    const rand = (n: number): number => {
+      seed = (Math.imul(seed ^ (seed >>> 15), 0x2c1b3c6d) + 0x6d2b79f5) >>> 0
+      return seed % n
+    }
+    const fields = ['activeTabIdByWorktree', 'lastVisitedAtByWorktreeId'] as const
+    let noops = 0
+    let writes = 0
+    for (let iter = 0; iter < 400; iter++) {
+      const stored = makeLargeSession(12)
+      const recordOf = (session: object, field: string): Record<string, unknown> =>
+        (Reflect.get(session, field) as Record<string, unknown> | undefined) ?? {}
+      const entries: WorkspaceSessionEntriesPatch = { fields: {}, entries: {} }
+      for (const field of fields) {
+        if (rand(3) === 0) {
+          continue
+        }
+        const set: Record<string, unknown> = {}
+        const remove: string[] = []
+        for (let k = rand(4); k > 0; k--) {
+          const key = `repo-1::/tmp/ws-${rand(16)}`
+          const roll = rand(3)
+          if (roll === 0) {
+            remove.push(key)
+          } else {
+            // Half the sets resend the stored value, so whole patches can still be no-ops.
+            set[key] = roll === 1 ? recordOf(stored, field)[key] : `v-${rand(5)}`
+          }
+        }
+        entries.entries[field] = { set, remove }
+      }
+      const save = applyWorkspaceSessionEntriesPatch(stored, entries)
+      const touched = new Map<string, Set<string> | null>()
+      if (rand(2) === 0) {
+        const field = fields[rand(fields.length)]!
+        const key = `repo-1::/tmp/ws-${rand(16)}`
+        const next = {
+          ...(Object.hasOwn(save, field) ? recordOf(save, field) : recordOf(stored, field))
+        }
+        if (rand(2) === 0) {
+          delete next[key]
+        } else {
+          next[key] = `main-${rand(3)}`
+        }
+        Reflect.set(save, field, next)
+        touched.set(field, rand(5) === 0 ? null : new Set([key]))
+      }
+      const changed = buildChangedKeysByField(entries, save, touched)
+      const full = isNoopWindowSessionPatch(stored, save)
+      expect(isNoopWindowSessionPatch(stored, save, changed)).toBe(full)
+      if (full) {
+        noops++
+      } else {
+        writes++
+      }
+    }
+    // Both answers must actually occur, or the parity above proves nothing.
+    expect(noops).toBeGreaterThan(20)
+    expect(writes).toBeGreaterThan(20)
   })
 
   it('fencing entries and view records with warm cacheOwner matches cold recompute and skips full stored scans', () => {

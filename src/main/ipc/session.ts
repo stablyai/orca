@@ -30,7 +30,8 @@ import type { DesktopRelayHostWrite } from '../../shared/workspace-session/deskt
 import {
   buildChangedKeysByField,
   createMainWindowViewTranslators,
-  isNoopWindowSessionPatch
+  isNoopWindowSessionPatch,
+  isNoopWindowSessionPatchScoped
 } from '../persistence/window-session-patch-noop'
 import { noteWindowSessionSaveUnchanged } from '../browser/extensions/tabs-and-windows/browser-extension-discarded-tabs'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
@@ -179,7 +180,7 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     if (
       ORCA_LAYOUT_OWNER_IS_MAIN
         ? Object.keys(save).length === 0 ||
-          isNoopWindowSessionPatch(stored, save, changedKeysByField)
+          isNoopWindowSessionPatchScoped(stored, save, changedKeysByField, hostId)
         : isNoopWindowSessionPatch(stored, save, changedKeysByField)
     ) {
       if (applied?.patch) {

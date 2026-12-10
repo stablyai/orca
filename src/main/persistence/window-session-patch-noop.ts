@@ -15,6 +15,10 @@ import {
   type ReconnectFactsFor
 } from './window-save-view'
 import { windowWrittenWorkspaces } from './window-session-written-workspaces'
+import {
+  failMainLayoutCacheOracle,
+  isMainLayoutCacheOracleEnabled
+} from '../runtime/terminal/surface/layout-cache-oracle-gate'
 
 export function createMainWindowViewTranslators(
   store: Store,
@@ -136,4 +140,23 @@ export function isNoopWindowSessionPatch(
     }
     return structuralValuesEqual(storedField.value, value)
   })
+}
+
+/** Scoped no-op check; the test-mode oracle asserts it agrees with the full comparison. */
+export function isNoopWindowSessionPatchScoped(
+  stored: WorkspaceSessionState,
+  patch: WorkspaceSessionPatch,
+  changedKeysByField: ReadonlyMap<string, ReadonlySet<string>> | undefined,
+  hostId: string | null | undefined
+): boolean {
+  const scoped = isNoopWindowSessionPatch(stored, patch, changedKeysByField)
+  if (changedKeysByField && isMainLayoutCacheOracleEnabled()) {
+    const full = isNoopWindowSessionPatch(stored, patch)
+    if (full !== scoped) {
+      failMainLayoutCacheOracle('window-session-patch-noop', String(hostId ?? 'local'), [
+        `scoped=${scoped} full=${full} fields=${Object.keys(patch).join(',')}`
+      ])
+    }
+  }
+  return scoped
 }

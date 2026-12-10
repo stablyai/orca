@@ -136,13 +136,11 @@ export function scheduleSplitScrollRestore(
       live.pendingSplitScrollTimerId = null
       live.pendingSplitScrollRafIds = []
     }
-    if (isDestroyed()) {
-      if (live) {
-        live.webglReparentReattachPending = false
-      }
-      return
+    if (live) {
+      // Settle ends the publish-time block even when deferring to the normal buffer, so fits can heal WebGL under a long-running TUI.
+      live.webglReparentReattachPending = false
     }
-    if (!live) {
+    if (isDestroyed() || !live) {
       return
     }
     // Alt-screen TUIs own cursor position and have no scrollback; restore/refresh races their drawing (#1298). Defer WebGL reattach too, since it refreshes, until the alternate buffer exits.
@@ -150,13 +148,9 @@ export function scheduleSplitScrollRestore(
       clearPendingSplitScrollBufferDisposable(live)
       live.pendingSplitScrollState = null
       if (live.terminal.buffer.active.type === 'alternate' && reattachWebgl) {
-        runAfterNormalBuffer(live, getPaneById, paneId, isDestroyed, (normalPane) => {
-          normalPane.webglReparentReattachPending = false
-          reattachWebgl(normalPane)
-        })
+        runAfterNormalBuffer(live, getPaneById, paneId, isDestroyed, reattachWebgl)
         return
       }
-      live.webglReparentReattachPending = false
       if (reattachWebgl) {
         reattachWebgl(live)
       }
