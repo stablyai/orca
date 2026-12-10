@@ -9,7 +9,7 @@ import { findVisibleBrowserLinkTarget } from './visible-browser-link-target'
 import { isLiveLinkOpenGroup, liveLinkOpenGroupIds } from '../../links/placement/link-open-intent'
 import type { LinkOpenIntent } from '../../links/placement/link-open-intent'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../../workspace/ownership/worktree-runtime-owner'
-import { resolveLinkOpenSidePlacement } from '../../links/placement/adjacent-link-open-group'
+import { resolveWorkspaceLinkOpenSidePlacement } from '../../links/placement/adjacent-link-open-group'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '@/store/types'
 import type {
@@ -298,11 +298,7 @@ export function selectBrowserLinkDestination(
         : focusedGroupId && liveGroups.has(focusedGroupId)
           ? focusedGroupId
           : [...liveGroups][0]
-    const placement = resolveLinkOpenSidePlacement({
-      layout: state.layoutByWorktree[worktreeId],
-      groups,
-      sourceGroupId
-    })
+    const placement = resolveWorkspaceLinkOpenSidePlacement(state, worktreeId, sourceGroupId)
     return { status: 'ready', ...placement, match: null }
   }
   const group = groups.find((item) => item.id === groupId)
