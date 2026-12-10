@@ -58,6 +58,7 @@ export function createReadOwner(
   } = store
   let stageTimer: ReturnType<typeof setTimeout> | null = null
   let stageCurrentSeen = false
+  let stageDeadline = 0
   const clearStageTimer = (): void => {
     if (stageTimer !== null) {
       clearTimeout(stageTimer)
@@ -73,11 +74,13 @@ export function createReadOwner(
       clearStageTimer()
     }
     stageCurrentSeen = false
+    stageDeadline = 0
     releaseStore(markHeldDrawn ? () => markDocumentHeldDrawn(sessionId) : undefined)
   }
   const beginStaging = (): void => {
     clearStageTimer()
     stageCurrentSeen = false
+    stageDeadline = Date.now() + CATCHUP_STAGE_CAP_MS
     beginStoreStaging()
     stageTimer = setTimeout(() => {
       stageTimer = null
@@ -89,10 +92,18 @@ export function createReadOwner(
     if (isStaging() && !stageCurrentSeen && getWorkingSnapshot().current) {
       stageCurrentSeen = true
       clearStageTimer()
-      stageTimer = setTimeout(() => {
-        stageTimer = null
+      const remaining = Math.min(
+        STRUCTURED_AGENT_SESSION_CLIENT_COALESCE_MS,
+        Math.max(0, stageDeadline - Date.now())
+      )
+      if (remaining === 0) {
         releaseStaging(true)
-      }, STRUCTURED_AGENT_SESSION_CLIENT_COALESCE_MS)
+      } else {
+        stageTimer = setTimeout(() => {
+          stageTimer = null
+          releaseStaging(true)
+        }, remaining)
+      }
     }
   }
   const activity = createStructuredAgentSessionReadActivity(

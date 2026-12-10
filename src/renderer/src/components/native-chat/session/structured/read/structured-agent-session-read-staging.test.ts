@@ -12,9 +12,20 @@ import {
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AppState } from '@/store/types'
 import { documentHeldDrawnCount } from './document-viewer-visibility'
+import { getStructuredAgentSessionReadOwner } from './structured-agent-session-read-owner'
 import { createReadOwner } from './structured-agent-session-read-owner-create'
 import { resetStructuredAgentSessionReadOwnersForTests } from './structured-agent-session-read-owner-registry'
 import type { startStructuredAgentSessionReadTransport } from './structured-agent-session-read-transport'
+import {
+  clearStructuredAgentSessionPendingSends,
+  findStructuredAgentSessionPendingSend,
+  publishStructuredAgentSessionSends,
+  type StructuredAgentSessionPendingSend
+} from '../delivery/structured-agent-session-pending-sends'
+import {
+  beginSend,
+  stopStructuredAgentSessionPendingSend
+} from '../delivery/structured-agent-session-send-runtime'
 
 type TransportOptions = Parameters<typeof startStructuredAgentSessionReadTransport>[0]
 
@@ -318,5 +329,62 @@ describe('warm read owner catch-up staging', () => {
 
     stopWarm()
     unsubscribe()
+  })
+
+  it('caps staging strictly at 1 s even when the first current frame arrives near the deadline', () => {
+    const sessionId = 'stage-strict-cap'
+    const owner = warmOwner(sessionId)
+    const listener = vi.fn()
+    const unsubscribe = owner.subscribe(listener)
+
+    const stopWarm = owner.activate(EFFECTS)
+    vi.advanceTimersByTime(990)
+    transportMock.current!.applyEvent(batchEvent(sessionId, 2, 'late-current'))
+    expect(listener).not.toHaveBeenCalled()
+
+    vi.advanceTimersByTime(9)
+    expect(listener).not.toHaveBeenCalled()
+
+    // Must release at t=1000 ms (remaining 10 ms), not t=1038 ms.
+    vi.advanceTimersByTime(1)
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(owner.getSnapshot().state.items.map((item) => item.sequence)).toEqual([1, 2])
+    expect(vi.getTimerCount()).toBe(0)
+
+    stopWarm()
+    unsubscribe()
+  })
+
+  it('releases staging before beginSend captures afterSequence so sends anchor after staged rows', () => {
+    const sessionId = 'stage-send-anchor'
+    const owner = getStructuredAgentSessionReadOwner(sessionId, TARGET)
+    const stopCold = owner.activate(EFFECTS)
+    transportMock.current!.applyEvent(snapshotEvent(sessionId, 1, 'initial'))
+    stopCold()
+
+    const stopWarm = owner.activate(EFFECTS)
+    transportMock.current!.applyEvent(batchEvent(sessionId, 10, 'missed-row'))
+    expect(owner.getSnapshot().state.cursor?.sequence).toBe(1)
+
+    const entry: StructuredAgentSessionPendingSend = {
+      clientMessageId: 'send-anchor-1',
+      sessionId,
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'hello' }] },
+      previewUris: [],
+      queuedAt: Date.now(),
+      phase: 'sending',
+      issued: false
+    }
+    publishStructuredAgentSessionSends(sessionId, { entries: [entry] })
+    try {
+      beginSend(entry, TARGET)
+      expect(
+        findStructuredAgentSessionPendingSend(sessionId, entry.clientMessageId)?.afterSequence
+      ).toBe(10)
+    } finally {
+      stopStructuredAgentSessionPendingSend(sessionId, entry.clientMessageId)
+      clearStructuredAgentSessionPendingSends(sessionId)
+      stopWarm()
+    }
   })
 })
