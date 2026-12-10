@@ -73,7 +73,7 @@ describe('the WSL hosts switch off once the bridge is offline', () => {
     await expect(runtimeCall()).resolves.toBeUndefined()
   })
 
-  it('disconnects connected hosts when the switch turns off mid-run, and only then', async () => {
+  it('disconnects and closes every saved host when the switch turns off mid-run, and only then', async () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the switch-off path uses only these members.
     const service = new WslHostService(deps as never)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above.
@@ -81,10 +81,14 @@ describe('the WSL hosts switch off once the bridge is offline', () => {
     await service.enabledChanged(true)
     expect(connector.disconnect).not.toHaveBeenCalled()
     await service.enabledChanged(false)
-    // Every host's liveness watch stops (no reconnect after a drop); the connected one closes.
+    // Every host's liveness watch stops (no reconnect after a drop), and every saved host shows
+    // closed, the unconnected one (Debian) included.
     expect(connector.disconnect.mock.calls).toEqual([['Ubuntu'], ['Debian']])
-    expect(deps.publish).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ environmentId: 'wsl-ubuntu', state: 'closed' })
+    expect(deps.publish.mock.calls.map(([status]) => [status.environmentId, status.state])).toEqual(
+      [
+        ['wsl-ubuntu', 'closed'],
+        ['wsl-debian', 'closed']
+      ]
     )
     vi.clearAllMocks()
     noteWslBridgeOffline(false)

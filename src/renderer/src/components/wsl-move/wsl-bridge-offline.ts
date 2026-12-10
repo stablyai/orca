@@ -1,6 +1,6 @@
 /**
- * The bridge's end state in the window: a local `\\wsl.localhost` project that was never moved is
- * offline, and offers the one next step that can bring it back, or Remove. Pure, from state the
+ * The bridge's end state in the window: a local `\\wsl.localhost` (or mapped-drive) project that was
+ * never moved is offline, and offers the one next step that can bring it back, or Remove. Pure, from state the
  * window already holds; deciding it never touches the distro (E9).
  */
 import type { AppState } from '@/store/types'
@@ -9,53 +9,73 @@ import {
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../shared/execution-host/execution-host'
 import { wslHostMovableDistroOfPath } from '../../../../shared/file-access/wsl-paths'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import { wslMappedDrivePathToShare } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+import { wslMappedDriveLetterOf } from './wsl-mapped-drive-share-store'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { WslMoveRowRef } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import type { WslBridgeDistroRegistry } from './wsl-bridge-removal-notice-eligibility'
 import { wslMoveOrchestratorDistroKey } from './wsl-move-orchestrator-status'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 
-/** The distro of a local bridge repo while the bridge is offline; null otherwise (gate off: always). */
+/** A project row that may sit under the bridge: a repo, or a folder-backed project group. */
+export type WslBridgeOfflineOwner = {
+  path: string | null
+  connectionId?: string | null
+  executionHostId?: string | null
+}
+
+/** The local path of a project while the bridge is offline; null otherwise (gate off: always). */
+export function selectWslBridgeOfflineLocalPath(
+  state: Pick<AppState, 'wslBridgeOffline'>,
+  owner: WslBridgeOfflineOwner
+): string | null {
+  if (!state.wslBridgeOffline || owner.connectionId || !owner.path) {
+    return null
+  }
+  return getRepoExecutionHostId(owner) === LOCAL_EXECUTION_HOST_ID ? owner.path : null
+}
+
+/** The distro of a local `\\wsl.localhost` project while the bridge is offline. */
 export function selectWslBridgeOfflineRepoDistro(
   state: Pick<AppState, 'wslBridgeOffline'>,
-  repo: Pick<Repo, 'path' | 'connectionId' | 'executionHostId'>
+  owner: WslBridgeOfflineOwner
 ): string | null {
-  if (!state.wslBridgeOffline || repo.connectionId) {
-    return null
-  }
-  if (getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID) {
-    return null
-  }
-  return wslHostMovableDistroOfPath(repo.path)
+  const path = selectWslBridgeOfflineLocalPath(state, owner)
+  return path ? wslHostMovableDistroOfPath(path) : null
 }
 
-/** The distro of a local folder-backed project group under the bridge while it is offline. */
-export function selectWslBridgeOfflineFolderGroupDistro(
-  state: Pick<AppState, 'wslBridgeOffline'>,
-  group: Pick<ProjectGroup, 'parentPath' | 'connectionId' | 'executionHostId'>
+/**
+ * The distro a drive-letter path reaches through the share its letter maps to, as main last
+ * answered; null for an unmapped letter or a share outside WSL. Main decides offline the same way.
+ */
+export function wslBridgeOfflineMappedDistro(
+  path: string | null,
+  share: string | null
 ): string | null {
-  if (!state.wslBridgeOffline || group.connectionId || !group.parentPath) {
+  const letter = path ? wslMappedDriveLetterOf(path) : null
+  if (!path || !letter || !share) {
     return null
   }
-  if (getRepoExecutionHostId(group) !== LOCAL_EXECUTION_HOST_ID) {
-    return null
-  }
-  return wslHostMovableDistroOfPath(group.parentPath)
+  const unc = wslMappedDrivePathToShare(path, { letter, share })
+  return unc ? wslHostMovableDistroOfPath(unc) : null
 }
 
-/** The group's folder workspaces in that distro, read when the user picks Move. */
+/** The group's folder workspaces under the bridge, read when the user picks Move. */
 export function wslBridgeOfflineFolderGroupRows(
   state: Pick<AppState, 'folderWorkspaces'>,
-  group: Pick<ProjectGroup, 'id'>,
+  group: Pick<ProjectGroup, 'id' | 'parentPath'>,
   distro: string
 ): WslMoveRowRef[] {
   const key = wslMoveOrchestratorDistroKey(distro)
+  const groupLetter = group.parentPath ? wslMappedDriveLetterOf(group.parentPath) : null
   return selectFolderWorkspaces(state)
     .filter((workspace) => workspace.projectGroupId === group.id)
     .filter((workspace) => {
       const own = wslHostMovableDistroOfPath(workspace.folderPath)
-      return own !== null && wslMoveOrchestratorDistroKey(own) === key
+      // A mapped-drive group: its folders on the same letter reach the same share.
+      return own !== null
+        ? wslMoveOrchestratorDistroKey(own) === key
+        : groupLetter !== null && wslMappedDriveLetterOf(workspace.folderPath) === groupLetter
     })
     .map((workspace) => ({ kind: 'folder', id: workspace.id }))
 }

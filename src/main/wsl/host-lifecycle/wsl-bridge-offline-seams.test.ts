@@ -46,6 +46,7 @@ vi.mock('../../../shared/file-content/node-bounded-file-reader', () => ({
 const { getLocalProjectGhExecOptions } =
   await import('../../workspaces/execution-host/project-runtime-git-options')
 const { localGitOptionArgs } = await import('../../ipc/source-control/gitlab-repo-access')
+const { githubRepoContext } = await import('../../github/repositories/github-repository-identity')
 const { assertBundledRipgrepRootDistroRunning } =
   await import('../../ripgrep/bundled-ripgrep-wsl-distro-gate')
 const { describeStoppedWslDistroRefusal } =
@@ -95,6 +96,15 @@ describe('the offline bridge at its seams', () => {
     expect(() => localGitOptionArgs(store, repo)).toThrow(WslBridgeOfflineError)
     expect(() => getLocalProjectGhExecOptions({}, moved)).not.toThrow()
     expect(() => localGitOptionArgs(store, moved)).not.toThrow()
+  })
+
+  it('refuses a distro-routed gh repo context (PR watch, refresh, head check) by its path', () => {
+    // getLocalProjectWorktreeGitOptions callers pass only a distro to gh; the context is shared.
+    const ubuntu = { wslDistro: 'Ubuntu' }
+    expect(() => githubRepoContext(REPO, null, ubuntu)).toThrow(WslBridgeOfflineError)
+    expect(() => githubRepoContext(moved.path, null, ubuntu)).not.toThrow()
+    noteWslBridgeOffline(false)
+    expect(() => githubRepoContext(REPO, null, ubuntu)).not.toThrow()
   })
 
   it('refuses quick open and search with the offline kind, not "retry in a moment"', async () => {

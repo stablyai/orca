@@ -4,10 +4,8 @@ import { useAppStore } from '@/store/index'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import { WslBridgeOfflineIndicator } from '@/components/wsl-move/WslBridgeOfflineIndicator'
-import {
-  selectWslBridgeOfflineFolderGroupDistro,
-  wslBridgeOfflineFolderGroupRows
-} from '@/components/wsl-move/wsl-bridge-offline'
+import { wslBridgeOfflineFolderGroupRows } from '@/components/wsl-move/wsl-bridge-offline'
+import { useWslBridgeOfflineDistro } from '@/components/wsl-move/use-wsl-bridge-offline-distro'
 
 /**
  * A folder-backed project group's offline bridge state (slice 10): Move preselects the group's
@@ -25,9 +23,7 @@ export function FolderGroupWslBridgeOfflineIndicator({
   onDelete: (groupId: string, groupName: string, hostId?: ExecutionHostId) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const distro = useAppStore((s) =>
-    group ? selectWslBridgeOfflineFolderGroupDistro(s, group) : null
-  )
+  const distro = useWslBridgeOfflineDistro(group && { ...group, path: group.parentPath })
   if (!group || !distro) {
     return null
   }

@@ -124,7 +124,8 @@ async function createService(args: WslHostHandlerArgs): Promise<WslHostService |
         onChange,
         hasUserVisibleWork: async (distro) => await created.hasUserVisibleWork(distro),
         isKnownDistro,
-        runtime
+        runtime,
+        isEnabled: runGate.isEnabled
       })
   created.attach(connector)
   setWslHostPhoneGate(

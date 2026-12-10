@@ -30,8 +30,15 @@ afterEach(() => {
   useWslBridgeDistroRegistry.setState({ registry: null })
 })
 
+const mappedDrives = vi.hoisted(() =>
+  vi.fn(async (letters: string[]) =>
+    letters.map((letter) => ({ letter, share: '\\\\wsl.localhost\\Ubuntu\\home\\me' }))
+  )
+)
+
 function renderRepo(state: {
   offline: boolean
+  path?: string
   settingOn?: boolean
   acceptsNewWork?: boolean
   wsl1?: boolean
@@ -41,6 +48,7 @@ function renderRepo(state: {
     ...window.api,
     runtimeEnvironments: { wslHosts: {} },
     wslMove: { distroRegistrations },
+    wslDriveProject: { mappedDrives },
     ui: { writeClipboardText: vi.fn(async () => {}) }
   })
   const openModal = vi.fn()
@@ -61,7 +69,7 @@ function renderRepo(state: {
   }
   render(
     <TooltipProvider>
-      <RepoScanUnavailableIndicator repo={repo} />
+      <RepoScanUnavailableIndicator repo={state.path ? { ...repo, path: state.path } : repo} />
     </TooltipProvider>
   )
   return { openModal }
@@ -84,6 +92,20 @@ describe('a leftover bridge project', () => {
   it('shows offline, and Move routes to the existing move for this project', async () => {
     renderRepo({ offline: true, wsl1: false })
     await openMenu()
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Move to Ubuntu host…' }))
+    expect(moveWslBridgeDistro).toHaveBeenCalledWith('Ubuntu', { kind: 'repo', id: 'repo-1' })
+  })
+
+  it('shows a mapped-drive bridge project offline too, by the share main says its letter maps to', async () => {
+    renderRepo({ offline: false, path: 'W:\\proj', wsl1: false })
+    await act(async () => {})
+    // Gate off: nothing asks main about the drive, and nothing shows.
+    expect(mappedDrives).not.toHaveBeenCalled()
+    expect(document.querySelector('[data-repo-wsl-bridge-offline]')).toBeNull()
+    cleanup()
+    renderRepo({ offline: true, path: 'W:\\proj', wsl1: false })
+    await openMenu()
+    expect(mappedDrives).toHaveBeenCalledWith(['W'])
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Move to Ubuntu host…' }))
     expect(moveWslBridgeDistro).toHaveBeenCalledWith('Ubuntu', { kind: 'repo', id: 'repo-1' })
   })
