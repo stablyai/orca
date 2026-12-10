@@ -165,6 +165,19 @@ describe('DiffNavigationProvider', () => {
     expect(onNavigateFile).toHaveBeenCalledTimes(2)
   })
 
+  it('hops to the changed file immediately, even with hunks left in this one', () => {
+    const onNavigateFile = vi.fn(() => true)
+    mount({ canNavigateFile: true, onNavigateFile })
+    const diffEditor = createFakeEditor([change(10), change(20)])
+    diffEditor.setPosition(1)
+    act(() => registration?.registerDiffEditor(diffEditor))
+
+    act(() => captured?.goToNextChangedFile())
+
+    expect(onNavigateFile).toHaveBeenCalledWith('next')
+    expect(diffEditor.goToDiff).not.toHaveBeenCalled()
+  })
+
   it('hands previous navigation to the file callback before the first hunk', () => {
     const onNavigateFile = vi.fn(() => true)
     mount({ canNavigateFile: true, onNavigateFile })

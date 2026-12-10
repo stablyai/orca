@@ -11,6 +11,8 @@ export type DiffEditorRegistrationContextValue = {
 export type DiffNavigationContextValue = {
   goToPreviousDiff: () => void
   goToNextDiff: () => void
+  goToPreviousChangedFile: () => void
+  goToNextChangedFile: () => void
   changeCount: number
   canNavigate: boolean
 }
@@ -39,6 +41,8 @@ const DiffEditorRegistrationContext = createContext<DiffEditorRegistrationContex
 const DiffNavigationContext = createContext<DiffNavigationContextValue>({
   goToPreviousDiff: noop,
   goToNextDiff: noop,
+  goToPreviousChangedFile: noop,
+  goToNextChangedFile: noop,
   changeCount: 0,
   canNavigate: false
 })
@@ -133,6 +137,17 @@ export function DiffNavigationProvider({
     pendingRevealDirectionRef.current = direction
   }, [])
 
+  const navigateFile = useCallback((direction: WorktreeDiffNavigationDirection): void => {
+    const didNavigateFile =
+      canNavigateFileRef.current && onNavigateFileRef.current?.(direction) === true
+    if (!didNavigateFile) {
+      // Keep the same-file wrap when the worktree file sweep cannot run.
+      editorRef.current?.goToDiff(direction)
+      return
+    }
+    pendingRevealDirectionRef.current = direction
+  }, [])
+
   const registerDiffEditor = useCallback(
     (diffEditor: editor.IStandaloneDiffEditor) => {
       editorRef.current = diffEditor
@@ -149,7 +164,8 @@ export function DiffNavigationProvider({
       shortcutCleanupRef.current?.()
       shortcutCleanupRef.current = installMonacoDiffChangeNavigationShortcut({
         getContainerDomNode: () => diffEditor.getContainerDomNode(),
-        navigate
+        navigate,
+        navigateFile
       })
       const initialChangeCount = countChanges(diffEditor)
       setChangeCount(initialChangeCount)
@@ -157,7 +173,7 @@ export function DiffNavigationProvider({
         revealPendingDiff(diffEditor)
       }
     },
-    [navigate, revealPendingDiff]
+    [navigate, navigateFile, revealPendingDiff]
   )
 
   const unregisterDiffEditor = useCallback((diffEditor: editor.IStandaloneDiffEditor) => {
@@ -180,6 +196,12 @@ export function DiffNavigationProvider({
   const goToNextDiff = useCallback(() => {
     navigate('next')
   }, [navigate])
+  const goToPreviousChangedFile = useCallback(() => {
+    navigateFile('previous')
+  }, [navigateFile])
+  const goToNextChangedFile = useCallback(() => {
+    navigateFile('next')
+  }, [navigateFile])
 
   useEffect(() => {
     return () => {
@@ -200,10 +222,19 @@ export function DiffNavigationProvider({
     () => ({
       goToPreviousDiff,
       goToNextDiff,
+      goToPreviousChangedFile,
+      goToNextChangedFile,
       changeCount,
       canNavigate
     }),
-    [goToPreviousDiff, goToNextDiff, changeCount, canNavigate]
+    [
+      goToPreviousDiff,
+      goToNextDiff,
+      goToPreviousChangedFile,
+      goToNextChangedFile,
+      changeCount,
+      canNavigate
+    ]
   )
 
   return (

@@ -50,6 +50,8 @@ export function installEditorFindShortcut(target: HTMLElement, onFind: () => voi
 type MonacoDiffNavigationTarget = {
   getContainerDomNode: () => HTMLElement
   navigate: (target: 'next' | 'previous') => void
+  /** Hop to the adjacent changed file, skipping this file's remaining hunks. */
+  navigateFile: (target: 'next' | 'previous') => void
 }
 
 export function installMonacoDiffChangeNavigationShortcut(
@@ -57,10 +59,17 @@ export function installMonacoDiffChangeNavigationShortcut(
 ): () => void {
   const handleKeyDown = (event: KeyboardEvent): void => {
     let direction: 'next' | 'previous' | null = null
+    let isFileHop = false
     if (editorShortcutMatches('editor.nextChange', event)) {
       direction = 'next'
     } else if (editorShortcutMatches('editor.previousChange', event)) {
       direction = 'previous'
+    } else if (editorShortcutMatches('editor.nextChangedFile', event)) {
+      direction = 'next'
+      isFileHop = true
+    } else if (editorShortcutMatches('editor.previousChangedFile', event)) {
+      direction = 'previous'
+      isFileHop = true
     }
     if (!direction) {
       return
@@ -70,7 +79,11 @@ export function installMonacoDiffChangeNavigationShortcut(
     event.stopPropagation()
     // Consume matched repeats but navigate once per press (matches find shortcut).
     if (!event.repeat) {
-      target.navigate(direction)
+      if (isFileHop) {
+        target.navigateFile(direction)
+      } else {
+        target.navigate(direction)
+      }
     }
   }
 
