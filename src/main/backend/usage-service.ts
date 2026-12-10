@@ -127,7 +127,15 @@ export function createUsageService(host: UsageStoreHost) {
     }
   })
   registerUsageQueries(handlers, 'openCodeUsage', stores.openCodeUsage)
-  registerUsageQueries(handlers, 'museUsage', stores.museUsage)
+  registerUsageQueries(handlers, 'museUsage', stores.museUsage, async () => {
+    const { lastScanCompletedAt } = stores.museUsage.getScanState()
+    // Muse rereads a growing log from its start, so its spend rescans at most hourly.
+    if (lastScanCompletedAt === null || Date.now() - lastScanCompletedAt >= 60 * 60_000) {
+      await stores.museUsage.refresh(false)
+    }
+    const s = stores.museUsage.getSnapshot('all', 'today', 0).summary
+    return { costUsd: null, partlyUnpriced: false, tokens: s.totalTokens, pricesKnown: false }
+  })
   let accepting = true
   const active = new Set<Promise<unknown>>()
   const stop = async (): Promise<void> => {

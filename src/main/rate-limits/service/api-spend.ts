@@ -11,13 +11,14 @@ import { hostUsageCacheFile, invokeHostUsageAnalytics } from '../../usage/host-u
 // One row per agent whose API-key reading can show today's spend from its local usage store.
 const API_SPEND_SOURCES = {
   claude: { key: 'claudeUsage', cacheFile: 'orca-claude-usage.json' },
-  codex: { key: 'codexUsage', cacheFile: 'orca-codex-usage.json' }
+  codex: { key: 'codexUsage', cacheFile: 'orca-codex-usage.json' },
+  muse: { key: 'museUsage', cacheFile: 'orca-muse-usage.json' }
 } as const satisfies Partial<
   Record<ProviderRateLimits['provider'], { key: UsageProviderKey; cacheFile: string }>
 >
 
 export type ApiSpendProvider = keyof typeof API_SPEND_SOURCES
-export const API_SPEND_PROVIDERS: readonly ApiSpendProvider[] = ['claude', 'codex']
+export const API_SPEND_PROVIDERS: readonly ApiSpendProvider[] = ['claude', 'codex', 'muse']
 
 // A first scan after tracking is turned on can be slow; a later poll asks again.
 const API_SPEND_READ_TIMEOUT_MS = 60_000

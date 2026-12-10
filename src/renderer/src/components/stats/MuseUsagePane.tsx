@@ -31,6 +31,9 @@ const SCOPE_OPTIONS: { value: MuseUsageScope; label: string }[] = [
   }
 ]
 const RANGE_LABELS: Record<MuseUsageRange, string> = {
+  get today() {
+    return translate('auto.components.stats.MuseUsagePane.rangeToday', 'Today')
+  },
   get '7d'() {
     return translate('auto.components.stats.OpenCodeUsagePane.rangeLast7Days', 'Last 7 days')
   },
