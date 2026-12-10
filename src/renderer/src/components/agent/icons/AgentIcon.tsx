@@ -37,7 +37,7 @@ export function AgentIcon({
   }
   // Its name is the user's or the agent's own, so its icon doesn't follow the name's first letter.
   if (agent === 'custom-acp') {
-    return <CustomAcpAgentIcon size={size} className={className} />
+    return <CustomAcpAgentIcon size={size} className={mutedClass} />
   }
   if (agent === 'codex') {
     return <OpenAIIcon size={size} className={className} />
