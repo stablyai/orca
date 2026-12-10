@@ -23,6 +23,7 @@ import {
   signalProcessTree
 } from '@orca/process-host/process-tree-termination'
 import { createOutputSink } from '@orca/process-host/bounded-output-sink'
+import { decodeWindowsShellOutput } from '../windows/windows-shell-output-decoding'
 
 const HOOK_TIMEOUT = 120_000
 
@@ -61,10 +62,10 @@ const SIGTERM_GRACE_MS = 2_000
 /** Bound retained output without failing chatty hooks that otherwise succeed. */
 const HOOK_OUTPUT_LIMIT_BYTES = 10 * 1024 * 1024
 
+// cmd.exe writes its own messages in the OEM code page.
 function readSink(sink: ReturnType<typeof createOutputSink>): string {
-  return sink.truncated()
-    ? `${sink.text()}\n[output truncated at ${HOOK_OUTPUT_LIMIT_BYTES} bytes]`
-    : sink.text()
+  const text = decodeWindowsShellOutput(sink.buffer())
+  return sink.truncated() ? `${text}\n[output truncated at ${HOOK_OUTPUT_LIMIT_BYTES} bytes]` : text
 }
 
 function hookProcessError(
