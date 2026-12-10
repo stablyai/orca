@@ -15,7 +15,10 @@ export function readSavedPairingInterface(saved: unknown): PairingInterfaceChoic
     : null
 }
 
-/** The saved adapter as discovered now: by address, else by name after a renumber; undefined while unlisted. */
+/**
+ * The saved adapter as discovered now: by address, else by name after a renumber; undefined while
+ * unlisted. Tunnel names (utunN, tun0) are reused by unrelated VPNs, so tunnels match by address only.
+ */
 export function findSavedPairingInterface(
   saved: PairingInterfaceChoice | null,
   interfaces: readonly PairingNetworkInterface[]
@@ -25,7 +28,7 @@ export function findSavedPairingInterface(
   }
   return (
     interfaces.find((iface) => iface.address === saved.address) ??
-    interfaces.find((iface) => iface.name === saved.name)
+    interfaces.find((iface) => iface.name === saved.name && !iface.tunnel)
   )
 }
 

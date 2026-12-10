@@ -40,9 +40,6 @@ export function useMobilePairingAddressPreference(args: {
   const updateSettings = useAppStore((state) => state.updateSettings)
   const savedCustomAddress = useMobilePairingCustomAddress()
   const savedCustomAddresses = useMobilePairingCustomAddresses()
-  const savedInterfaceSetting = useAppStore((state) => state.settings?.mobilePairingInterface)
-  // First value only; applied once discovery lists the adapter, so a stale pick never mints a QR.
-  const savedInterfaceRef = useRef(readSavedPairingInterface(savedInterfaceSetting))
   const [selectedAddress, setSelectedAddress] = useState<string | undefined>(savedCustomAddress)
   const [selectedAddressIsCustom, setSelectedAddressIsCustom] = useState(
     savedCustomAddress !== undefined
@@ -57,12 +54,15 @@ export function useMobilePairingAddressPreference(args: {
 
   const selectAddressAfterRefresh = useCallback(
     (interfaces: readonly PairingNetworkInterface[]): void => {
-      const saved = selectedAddressIsManualRef.current ? null : savedInterfaceRef.current
+      // Read at refresh time: another window may have changed the pick since mount.
+      const saved = selectedAddressIsManualRef.current
+        ? null
+        : readSavedPairingInterface(useAppStore.getState().settings?.mobilePairingInterface)
       const savedInterface = findSavedPairingInterface(saved, interfaces)
       if (saved && savedInterface && savedInterface.address !== saved.address) {
-        const followed = { name: savedInterface.name, address: savedInterface.address }
-        savedInterfaceRef.current = followed
-        void updateSettings({ mobilePairingInterface: followed })
+        void updateSettings({
+          mobilePairingInterface: { name: savedInterface.name, address: savedInterface.address }
+        })
       }
       const nextAddress =
         savedInterface?.address ??
@@ -114,10 +114,11 @@ export function useMobilePairingAddressPreference(args: {
       const pickedInterface = isManual
         ? undefined
         : networkInterfaces.find((iface) => iface.address === address)
-      savedInterfaceRef.current = pickedInterface
-        ? { name: pickedInterface.name, address: pickedInterface.address }
-        : null
-      void updateSettings({ mobilePairingInterface: savedInterfaceRef.current })
+      void updateSettings({
+        mobilePairingInterface: pickedInterface
+          ? { name: pickedInterface.name, address: pickedInterface.address }
+          : null
+      })
       const customAddress = isManual ? address : undefined
       const pendingWrites = pendingCustomAddressWritesRef.current
       const effectiveCustomAddress =

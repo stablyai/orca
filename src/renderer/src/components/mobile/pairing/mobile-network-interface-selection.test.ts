@@ -30,6 +30,12 @@ describe('findSavedPairingInterface', () => {
     expect(findSavedPairingInterface(eth, [wifi, renumbered])).toBe(renumbered)
   })
 
+  it('never follows a tunnel by name, since unrelated VPNs reuse tunnel names', () => {
+    const savedVpn = { name: 'utun4', address: '10.8.0.2' }
+    const otherVpn = { name: 'utun4', address: '10.66.0.7', tunnel: true }
+    expect(findSavedPairingInterface(savedVpn, [wifi, otherVpn])).toBeUndefined()
+  })
+
   it('finds nothing while the saved adapter is unlisted', () => {
     expect(findSavedPairingInterface(eth, [wifi])).toBeUndefined()
     expect(findSavedPairingInterface(null, [wifi])).toBeUndefined()

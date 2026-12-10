@@ -74,4 +74,14 @@ describe('useMobilePairingAddressPreference saved adapter', () => {
     expect(hook.result.current.selectedAddress).toBeUndefined()
     expect(onSelectionInvalidated).not.toHaveBeenCalled()
   })
+
+  it('uses the pick saved by another window after mount', () => {
+    const { hook } = renderPreference(null)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook reads only the mobile pairing address settings
+    act(() => useAppStore.setState({ settings: { mobilePairingInterface: eth } as never }))
+
+    act(() => hook.result.current.selectAddressAfterRefresh([wifi, eth]))
+
+    expect(hook.result.current.selectedAddress).toBe(eth.address)
+  })
 })
