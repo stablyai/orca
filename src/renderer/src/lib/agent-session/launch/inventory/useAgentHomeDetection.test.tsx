@@ -24,7 +24,7 @@ it('scans a remote host with a cached agent list at most once across repeated vi
     runtimeDetectedAgentIds: { [getRuntimeAgentInventoryKey(ENV, WORKSPACE)]: ['claude'] },
     refreshRuntimeDetectedAgents: refresh,
     ensureRuntimeDetectedAgents: ensure
-  } as never)
+  })
 
   for (let visit = 0; visit < 3; visit += 1) {
     renderHook(() =>
