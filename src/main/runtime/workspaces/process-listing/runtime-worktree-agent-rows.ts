@@ -66,14 +66,15 @@ function agentListVerdict(
  */
 export function withFallbackActivity(
   verdict: AgentListVerdict,
-  source: Pick<RuntimeWorktreeAgentSource, 'stateStartedAt'>,
+  source: Pick<RuntimeWorktreeAgentSource, 'state' | 'stateStartedAt'>,
   fallback: AgentListFallbackMarks | undefined
 ): AgentListVerdict {
   if (!fallback || !verdict.listed) {
     return verdict
   }
   const through = Math.max(verdict.sortAt, source.stateStartedAt)
-  if (verdict.clearable && (fallback.cleared ?? 0) >= through) {
+  // The window's verdict may predate a turn it never published: only a settled agent is cleared.
+  if (verdict.clearable && source.state === 'done' && (fallback.cleared ?? 0) >= through) {
     return UNLISTED
   }
   return verdict.unread && (fallback.read ?? 0) >= through ? { ...verdict, unread: false } : verdict

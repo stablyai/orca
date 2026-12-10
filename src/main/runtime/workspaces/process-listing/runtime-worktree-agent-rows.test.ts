@@ -15,7 +15,7 @@ const listed = (overrides: Partial<Extract<AgentListVerdict, { listed: true }>> 
   title: 'Fix the build',
   ...overrides
 })
-const settled = { stateStartedAt: 900 }
+const settled = { state: 'done' as const, stateStartedAt: 900 }
 
 describe('withFallbackActivity', () => {
   it('reads a row once the fallback read covers its newest event, and only then', () => {
@@ -30,11 +30,14 @@ describe('withFallbackActivity', () => {
     expect(withFallbackActivity(listed(), settled, { cleared: 2_000 })).toEqual({ listed: false })
     const live = listed({ clearable: false, status: 'working', unread: false })
     expect(withFallbackActivity(live, settled, { cleared: 2_000 })).toBe(live)
+    // The silent window's verdict is still clearable, but the agent started working again since.
+    const working = { state: 'working' as const, stateStartedAt: 1_100 }
+    expect(withFallbackActivity(listed(), working, { cleared: 1_200 })).toEqual(listed())
   })
 
   it('keeps a turn the window has not published yet', () => {
     // Read and cleared at 2,000; the agent started a new turn at 3,000 that the silent window never published.
-    const next = { stateStartedAt: 3_000 }
+    const next = { state: 'done' as const, stateStartedAt: 3_000 }
     expect(withFallbackActivity(listed(), next, { read: 2_000, cleared: 2_000 })).toEqual(listed())
   })
 
@@ -89,6 +92,15 @@ describe('worktree.ps rows after a fallback read or clear', () => {
     const cleared = published()
     cleared.noteFallback({ activityClearedAtByPaneKey: { [PANE]: 1_200 } })
     expect(rowActivity(cleared)).toEqual({ listed: false })
+  })
+
+  it('tells listed clients once per fallback that moves a mark', () => {
+    const mirror = published()
+    const heard: (ReadonlySet<string> | null)[] = []
+    mirror.subscribe((paneKeys) => heard.push(paneKeys))
+    mirror.noteFallback({ acknowledgedAgentsByPaneKey: { [PANE]: 1_200 } })
+    mirror.noteFallback({ acknowledgedAgentsByPaneKey: { [PANE]: 1_200 } })
+    expect(heard).toEqual([new Set([PANE])])
   })
 
   it("goes back to the window's own verdict once it publishes the pane", () => {

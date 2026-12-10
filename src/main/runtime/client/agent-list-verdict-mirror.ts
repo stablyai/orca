@@ -31,12 +31,14 @@ export class AgentListVerdictMirror {
     return this.fallbacks
   }
 
-  /** Keeps a read or clear the host's marks took while the window didn't answer. */
+  /** Keeps a read or clear the host's marks took while the window didn't answer; listed clients hear of it. */
   noteFallback(patch: ActivityMarkPatch): void {
+    const paneKeys = new Set<string>()
     const note = (paneKey: string, field: keyof AgentListFallbackMarks, at: number | null) => {
       const marks = this.fallbacks.get(paneKey) ?? {}
       if (at !== null && at > (marks[field] ?? 0)) {
         this.fallbacks.set(paneKey, { ...marks, [field]: at })
+        paneKeys.add(paneKey)
       }
     }
     for (const [paneKey, at] of Object.entries(patch.acknowledgedAgentsByPaneKey ?? {})) {
@@ -44,6 +46,9 @@ export class AgentListVerdictMirror {
     }
     for (const [paneKey, at] of Object.entries(patch.activityClearedAtByPaneKey ?? {})) {
       note(paneKey, 'cleared', at)
+    }
+    if (paneKeys.size > 0 && this.read()) {
+      this.emit(paneKeys)
     }
   }
 
