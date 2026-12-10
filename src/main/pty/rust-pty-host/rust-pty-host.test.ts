@@ -61,6 +61,30 @@ describe('RustPtyFrameDecoder', () => {
     expect(encodeJsonCommandFrame({ op: 'ping' }).readUInt8(4)).toBe(0x01)
   })
 
+  it('defers Buffer.concat until a full multi-chunk frame arrives', () => {
+    const decoder = new RustPtyFrameDecoder()
+    const payload = Buffer.from(
+      JSON.stringify({ id: 7, ok: true, payload: { dataBase64: 'A'.repeat(699_052) } }),
+      'utf8'
+    )
+    const header = Buffer.alloc(5)
+    header.writeUInt32BE(payload.length, 0)
+    header.writeUInt8(KIND_EVT_JSON, 4)
+    const frame = Buffer.concat([header, payload])
+
+    const concatSpy = vi.spyOn(Buffer, 'concat')
+    try {
+      const decoded: ReturnType<RustPtyFrameDecoder['push']> = []
+      for (let i = 0; i < frame.length; i += 16 * 1024) {
+        decoded.push(...decoder.push(frame.subarray(i, Math.min(frame.length, i + 16 * 1024))))
+      }
+      expect(decoded).toHaveLength(1)
+      expect(concatSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      concatSpy.mockRestore()
+    }
+  })
+
   it('encodes optional bounded meta on spawn payloads and parses it from hello snapshots', () => {
     const withMeta = buildRustPtySpawnPayload({
       ptyId: 1,

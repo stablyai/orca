@@ -271,17 +271,17 @@ export class RustPtyFrameDecoder {
 
     const frames: DecodedHostFrame[] = []
     while (this.bufferedBytes >= 5) {
-      const buf = this.consolidate()
-      const payloadLen = buf.readUInt32BE(0)
+      const payloadLen = this.peekPayloadLength()
       if (payloadLen > MAX_FRAME_PAYLOAD_BYTES) {
         this.chunks = []
         this.bufferedBytes = 0
         throw new Error(`Rust PTY host frame payload ${payloadLen} exceeds limit`)
       }
       const totalLen = 5 + payloadLen
-      if (buf.length < totalLen) {
+      if (this.bufferedBytes < totalLen) {
         break
       }
+      const buf = this.consolidate()
       const kind = buf.readUInt8(4)
       const payload = buf.subarray(5, totalLen)
       const remaining = buf.subarray(totalLen)
@@ -289,17 +289,32 @@ export class RustPtyFrameDecoder {
       this.bufferedBytes = remaining.length
 
       if (kind === KIND_EVT_JSON) {
-        const value: unknown = JSON.parse(payload.toString('utf8'))
-        frames.push({ kind: 'json', value })
+        frames.push({ kind: 'json', value: JSON.parse(payload.toString('utf8')) as unknown })
       } else if (kind === KIND_EVT_DATA && payload.length >= 8) {
-        const ptyId = payload.readUInt32BE(0)
-        const fgPgid = payload.readInt32BE(4)
         // Copy out so the slice does not retain a larger consolidated transport buffer.
-        const data = Buffer.from(payload.subarray(8))
-        frames.push({ kind: 'data', ptyId, fgPgid, data })
+        frames.push({
+          kind: 'data',
+          ptyId: payload.readUInt32BE(0),
+          fgPgid: payload.readInt32BE(4),
+          data: Buffer.from(payload.subarray(8))
+        })
       }
     }
     return frames
+  }
+
+  private peekPayloadLength(): number {
+    if (this.chunks[0].length >= 4) {
+      return this.chunks[0].readUInt32BE(0)
+    }
+    let len = 0
+    let remaining = 4
+    for (let c = 0; c < this.chunks.length && remaining > 0; c++) {
+      for (let i = 0; i < this.chunks[c].length && remaining > 0; i++, remaining--) {
+        len = len * 256 + this.chunks[c][i]
+      }
+    }
+    return len >>> 0
   }
 
   private consolidate(): Buffer {

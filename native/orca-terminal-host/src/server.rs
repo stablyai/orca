@@ -47,7 +47,9 @@ impl ReplayRingBuffer {
                 self.truncated = true;
             }
             self.buf.clear();
+            self.buf.reserve_exact(self.cap);
             self.buf.extend_from_slice(&bytes[keep_from..]);
+            self.buf.shrink_to(self.cap);
             self.write_pos = 0;
             self.full = true;
             return;
@@ -55,15 +57,24 @@ impl ReplayRingBuffer {
         if !self.full {
             let remaining = self.cap - self.buf.len();
             if bytes.len() <= remaining {
+                let target_len = self.buf.len() + bytes.len();
+                if target_len > self.buf.capacity()
+                    && self.buf.capacity().saturating_mul(2) > self.cap
+                {
+                    self.buf.reserve_exact(self.cap - self.buf.len());
+                }
                 self.buf.extend_from_slice(bytes);
                 if self.buf.len() == self.cap {
+                    self.buf.shrink_to(self.cap);
                     self.full = true;
                     self.write_pos = 0;
                 }
                 return;
             }
             self.truncated = true;
+            self.buf.reserve_exact(remaining);
             self.buf.extend_from_slice(&bytes[..remaining]);
+            self.buf.shrink_to(self.cap);
             let overflow = &bytes[remaining..];
             self.buf[..overflow.len()].copy_from_slice(overflow);
             self.write_pos = overflow.len();
@@ -1591,3 +1602,32 @@ mod win_pipe {
 
 #[cfg(windows)]
 pub use win_pipe::PlatformListener;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn replay_ring_buffer_caps_vec_capacity_to_512k_across_non_power_of_two_chunks() {
+        let mut ring = ReplayRingBuffer::default();
+        let mut all = Vec::with_capacity(1024 * 1024);
+        let mut chunk = [0u8; 63];
+        for i in 0u32..(1024 * 1024 / 63 + 1) {
+            for (j, byte) in chunk.iter_mut().enumerate() {
+                *byte = ((i as usize + j) % 251) as u8;
+            }
+            ring.push(&chunk);
+            all.extend_from_slice(&chunk);
+            assert!(
+                ring.buf.capacity() <= REPLAY_RING_BUFFER_BYTES,
+                "capacity {} exceeded {}",
+                ring.buf.capacity(),
+                REPLAY_RING_BUFFER_BYTES
+            );
+        }
+        assert!(ring.truncated);
+        let snap = ring.snapshot();
+        assert_eq!(snap.len(), REPLAY_RING_BUFFER_BYTES);
+        assert_eq!(snap.as_slice(), &all[all.len() - REPLAY_RING_BUFFER_BYTES..]);
+    }
+}
