@@ -9,6 +9,10 @@ import type { CreateWorktreeArgs } from '../../../../shared/worktree/create-type
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { resolveWorktreeIncludePaths } from '../../../git/worktrees/content-paths/worktree-include-file'
 import { formatWorktreeIncludeCopyWarning } from '../../../ipc/worktrees/linked-paths/worktree-include-copy-budget'
+import {
+  copyWorktreeEnvFiles,
+  projectCopiesEnvFiles
+} from '../../../ipc/worktrees/linked-paths/worktree-env-file-copy'
 import { getWorktreeCreationLayout } from '../../../ipc/worktrees/paths/worktree-logic'
 import { mergeWorktree } from '../../../ipc/worktrees/metadata/worktree-metadata-merge'
 import { resolveWorktreeCreateDisplayNameMeta } from '../../../ipc/worktrees/creation/worktree-display-name'
@@ -53,7 +57,11 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
   taskFolderRootPath?: string
   onMetadataPersisted: (worktree: Worktree) => T
   timing: WorktreeCreateTimingRecorder
-}): Promise<{ worktree: Worktree; metadataResult: T; includeCopyWarning?: string }> {
+}): Promise<{
+  worktree: Worktree
+  metadataResult: T
+  contentCopyWarning?: string
+}> {
   const {
     request,
     repo,
@@ -206,22 +214,28 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
     hostId: meta.hostId ?? getRepoExecutionHostId(repo)
   }
   const metadataResult = args.onMetadataPersisted(worktree)
-  const { includeCopyWarning } = await materializeWorktreeContentPaths(
+  const { contentCopyWarning } = await materializeWorktreeContentPaths(
     repo,
     created.path,
     localWorktreeGitOptions,
-    timing
+    timing,
+    { copyEnvFiles: projectCopiesEnvFiles(store, repo.id) }
   )
-  return { worktree, metadataResult, ...(includeCopyWarning ? { includeCopyWarning } : {}) }
+  return {
+    worktree,
+    metadataResult,
+    ...(contentCopyWarning ? { contentCopyWarning } : {})
+  }
 }
 
-/** Repo-configured files a fresh checkout lacks: symlinks, shared directories and .worktreeinclude copies. */
+/** Repo-configured files a fresh checkout lacks: symlinks, shared directories, .worktreeinclude copies, and project-requested .env* copies. */
 export async function materializeWorktreeContentPaths(
   repo: Repo,
   worktreePath: string,
   localWorktreeGitOptions: LocalGitExecOptions,
-  timing: Pick<WorktreeCreateTimingRecorder, 'time'>
-): Promise<{ includeCopyWarning?: string }> {
+  timing: Pick<WorktreeCreateTimingRecorder, 'time'>,
+  options: { copyEnvFiles?: boolean } = {}
+): Promise<{ contentCopyWarning?: string }> {
   if ((repo.symlinkPaths ?? []).length > 0) {
     await timing.time('create_symlinks', () =>
       createWorktreeLinkedPaths(repo.path, worktreePath, repo.symlinkPaths ?? [])
@@ -242,15 +256,25 @@ export async function materializeWorktreeContentPaths(
       createWorktreeSharedPaths(repo.path, worktreePath, sharedDirectories)
     )
   }
-  if (worktreeIncludePaths.length === 0) {
-    return {}
+  let includeCopyWarning: string | undefined
+  if (worktreeIncludePaths.length > 0) {
+    const skippedIncludePaths = await timing.time('copy_worktreeinclude', () =>
+      createWorktreeCopiedPaths(repo.path, worktreePath, worktreeIncludePaths)
+    )
+    includeCopyWarning = formatWorktreeIncludeCopyWarning(skippedIncludePaths)
+    if (includeCopyWarning) {
+      console.warn(`[worktree-include] ${includeCopyWarning}`)
+    }
   }
-  const skippedIncludePaths = await timing.time('copy_worktreeinclude', () =>
-    createWorktreeCopiedPaths(repo.path, worktreePath, worktreeIncludePaths)
-  )
-  const includeCopyWarning = formatWorktreeIncludeCopyWarning(skippedIncludePaths)
-  if (includeCopyWarning) {
-    console.warn(`[worktree-include] ${includeCopyWarning}`)
+  let envFileCopyWarning: string | undefined
+  if (options.copyEnvFiles) {
+    envFileCopyWarning = await timing.time('copy_env_files', () =>
+      copyWorktreeEnvFiles(repo.path, worktreePath)
+    )
+    if (envFileCopyWarning) {
+      console.warn(`[worktree-env] ${envFileCopyWarning}`)
+    }
   }
-  return includeCopyWarning ? { includeCopyWarning } : {}
+  const contentCopyWarning = [includeCopyWarning, envFileCopyWarning].filter(Boolean).join(' ')
+  return contentCopyWarning ? { contentCopyWarning } : {}
 }

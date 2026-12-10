@@ -37,6 +37,7 @@ import type {
   RuntimeWorktreeRemovalTarget
 } from '../catalog/runtime-worktree-selection'
 import { materializeWorktreeContentPaths } from '../creation/runtime-local-worktree-materialization'
+import { projectCopiesEnvFiles } from '../../../ipc/worktrees/linked-paths/worktree-env-file-copy'
 
 /** Archive only a live, linked Git checkout on a branch; anything else has nothing to restore. */
 export async function resolveArchivableCheckout(
@@ -153,7 +154,7 @@ export async function recreateArchivedCheckout(
   worktreeId: string,
   path: string,
   branch: string
-): Promise<{ includeCopyWarning?: string }> {
+): Promise<{ contentCopyWarning?: string }> {
   const gitOptions = getLocalProjectWorktreeGitOptions(store, repo)
   let registered = await listWorktreesStrict(repo.path, gitOptions)
   let atPath = registered.find((worktree) => areWorktreePathsEqual(worktree.path, path))
@@ -181,7 +182,9 @@ export async function recreateArchivedCheckout(
         `The checkout at ${path} is incomplete or changed. Move it away and restore again.`
       )
     }
-    return materializeWorktreeContentPaths(repo, path, gitOptions, untimed)
+    return materializeWorktreeContentPaths(repo, path, gitOptions, untimed, {
+      copyEnvFiles: projectCopiesEnvFiles(store, repo.id)
+    })
   }
   const holder = registered.find((worktree) => normalizeLocalBranchRef(worktree.branch) === branch)
   if (holder) {
@@ -200,7 +203,9 @@ export async function recreateArchivedCheckout(
     ? addSparseWorktree(repo.path, path, branch, sparse, undefined, false, addOptions)
     : addWorktree(repo.path, path, branch, undefined, false, false, addOptions))
   runWorktreeChangeInvalidators(repo.id)
-  return materializeWorktreeContentPaths(repo, path, gitOptions, untimed)
+  return materializeWorktreeContentPaths(repo, path, gitOptions, untimed, {
+    copyEnvFiles: projectCopiesEnvFiles(store, repo.id)
+  })
 }
 
 const untimed = { time: <T>(_phase: string, operation: () => Promise<T>) => operation() }

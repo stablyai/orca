@@ -146,6 +146,24 @@ function getRepositoryGitWorktreeSearchParts(repo: Repo, t: Translate = translat
           'node_modules'
         )
       ]
+    },
+    envFiles: {
+      title: t('settings.project.envFiles.searchTitle', 'Copy .env files'),
+      description: t(
+        'settings.project.envFiles.searchDescription',
+        'Copy all .env* files in the primary checkout, at any depth, into newly created worktrees.'
+      ),
+      keywords: [
+        repo.displayName,
+        ...translateSearchKeyword('auto.components.settings.repository.search.0a3a582794', 'env'),
+        ...translateSearchKeyword('settings.project.envFiles.keywordDotenv', 'dotenv'),
+        ...translateSearchKeyword('settings.project.envFiles.keywordEnvironment', 'environment'),
+        ...translateSearchKeyword('auto.components.settings.repository.search.copy', 'copy'),
+        ...translateSearchKeyword(
+          'auto.components.settings.repository.search.f1c53f2820',
+          'worktree'
+        )
+      ]
     }
   } satisfies Record<string, SettingsSearchEntry>
   return entries
@@ -160,6 +178,7 @@ export function getRepositoryGitWorktreeSearchEntries(
     entries.externalWorktrees,
     entries.base,
     entries.location,
+    entries.envFiles,
     entries.sparsePresets,
     entries.sharedPaths
   ]
@@ -169,6 +188,7 @@ export function getRepositoryGitWorktreeSearchMetadata(repo: Repo, t: Translate 
   const entries = getRepositoryGitWorktreeSearchParts(repo, t)
   return {
     identity: [entries.externalWorktrees, entries.base, entries.location],
+    envFiles: [entries.envFiles],
     sparsePresets: [entries.sparsePresets],
     sharedPaths: [entries.sharedPaths]
   }

@@ -2947,7 +2947,7 @@
         "hooksDesc": "Setup and archive scripts, orca.yaml, and workspace cleanup",
         "workspaceHostsGroup": "Workspace & hosts",
         "workspaceHostsGroupDesc": "Host-specific checkouts, worktree defaults, and local preferences.",
-        "worktreesDesc": "Shared paths, sparse checkout presets, and formatter",
+        "worktreesDesc": "Shared paths, .env file copies, sparse checkout presets, and formatter",
         "hostsDesc": "Host setups and local runtime preferences",
         "agentsDesc": "Folder trust policy and shared browser profile",
         "sourceControlDesc": "Fork sync, GitHub account, and AI commit settings"
@@ -2958,6 +2958,21 @@
       "worktrees": {
         "defaultsTitle": "Worktree defaults",
         "defaultsDesc": "Default branch, directory, and visibility for new worktrees."
+      },
+      "envFiles": {
+        "title": "Copy .env files",
+        "descriptionShort": "Copy all .env* files in the primary checkout, at any depth, into each new worktree.",
+        "saveFailed": "Could not save the setting. Try again.",
+        "copyRow": "Copy into new worktrees",
+        "copyRowDescription": "Files that the branch already carries are kept as they are.",
+        "searchTitle": "Copy .env files",
+        "searchDescription": "Copy all .env* files in the primary checkout, at any depth, into newly created worktrees.",
+        "keywordDotenv": "dotenv",
+        "keywordEnvironment": "environment",
+        "listTitle": "Env files in the primary checkout",
+        "fileCountOne": "1 file",
+        "fileCountMany": "{{value0}} files",
+        "emptyState": "No .env* files found in the primary checkout."
       }
     },
     "projectGroup": {

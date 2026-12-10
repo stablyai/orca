@@ -92,6 +92,8 @@ export type ProjectConfig = {
   secretDeclarations?: ProjectSecretDeclaration[]
   /** OIDC / vault connector metadata for resolving project secrets without static keys. */
   secretConnectors?: ProjectSecretConnectorsConfig
+  /** Copy root `.env*` files from the primary checkout into newly created worktrees. */
+  copyEnvFiles?: boolean
 }
 
 export type ProjectConfigSource = 'project' | 'host' | 'orca.yaml' | 'default'

@@ -202,8 +202,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       rearm,
       timing
     })
-    const { worktree, worktreePath, includeCopyWarning, created, addResult, metadataResult } =
-      localCreate
+    const { worktree, worktreePath, created, addResult, metadataResult } = localCreate
     const { lineage, workspaceLineage } = metadataResult
 
     const preparedSetup = await prepareRuntimeLocalWorktreeSetup({
@@ -214,7 +213,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       runtimeTarget: this.getLocalGitExecutionOptionArgs(repo)[0],
       shouldUseSetupRunner: this.canUseSetupRunner(effectiveStartup),
       warning:
-        [localCreate.staleBaseWarning, includeCopyWarning, addResult.upstreamWarning]
+        [localCreate.staleBaseWarning, localCreate.contentCopyWarning, addResult.upstreamWarning]
           .filter(Boolean)
           .join(' ') || undefined
     })

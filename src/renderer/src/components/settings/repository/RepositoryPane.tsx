@@ -30,6 +30,7 @@ import type { RepositoryPaneRepoUpdate } from './repository-pane-repo-update'
 import { useTranslate } from '@/i18n/use-translate'
 import { matchesRepositoryIdentitySearch } from './identity/repository-identity-search'
 import { ProjectConfigurationSections } from './project/ProjectConfigurationSections'
+import { ProjectEnvFileCopySection } from './project/ProjectEnvFileCopySection'
 import { ProjectSettingsHub, type ProjectSettingsSubpage } from './project/ProjectSettingsHub'
 import { ProjectSettingsSubpageView } from './project/ProjectSettingsSubpageView'
 import { RepositoryIdentitySearchRows } from './RepositoryIdentitySearchRows'
@@ -168,6 +169,7 @@ export function RepositoryPane({
     hooks: hooksEntries,
     mcp: mcpEntries,
     sharedPaths: symlinkEntries,
+    envFiles: envFileEntries,
     sourceControlAi: sourceControlAiEntries,
     projectRuntime: projectRuntimeEntries,
     removeProject: removeProjectEntry,
@@ -276,6 +278,17 @@ export function RepositoryPane({
     !repo.connectionId &&
     (forceFullPaneForRepoMatch || matchesSettingsSearch(searchQuery, symlinkEntries)) ? (
       <WorktreeSymlinksSection key="symlinks" repo={repo} updateRepo={updateSelectedRepo} />
+    ) : null,
+    !isFolder &&
+    project &&
+    (forceFullPaneForRepoMatch || matchesSettingsSearch(searchQuery, envFileEntries)) ? (
+      <ProjectEnvFileCopySection
+        key="env-file-copy"
+        repo={repo}
+        project={project}
+        updateProject={updateProject}
+        forceVisible={forceFullPaneForRepoMatch}
+      />
     ) : null,
     !isFolder &&
     (forceFullPaneForRepoMatch || matchesSettingsSearch(searchQuery, sparsePresetEntries)) ? (

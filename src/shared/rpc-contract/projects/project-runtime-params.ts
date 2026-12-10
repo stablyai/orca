@@ -100,6 +100,7 @@ const ProjectConfigRpc = lazyZodSchema(() =>
   z.object({
     instructionsPath: OptionalString,
     envVars: z.record(z.string(), z.string()).optional(),
+    copyEnvFiles: z.boolean().optional(),
     secretDeclarations: z.array(ProjectSecretDeclarationRpc).max(100).optional(),
     secretConnectors: z
       .object({
