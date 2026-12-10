@@ -3,17 +3,15 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import type { Collection } from '../../../../../../shared/collection-types'
-import type { WorktreeMetaBatchUpdate } from '@/store/slices/worktrees/metadata/worktree-meta-update-options'
-import { assignCollectionMembership } from '../../../../../../shared/collections'
+import { canJoinCollections, collectionDropWrites } from '@/store/collections/collection-host'
 import { dropWriteRows, type DraggedWorktreeCopies } from '../drag/dragged-worktree-copies'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 
 export type CollectionDialogs = ReturnType<typeof useCollectionDialogs>
 
 // Delete/add-worktrees flows for collections, plus the drop-on-header membership commit.
 export function useCollectionDialogs() {
   const deleteCollection = useAppStore((s) => s.deleteCollection)
-  const updateWorktreesMeta = useAppStore((s) => s.updateWorktreesMeta)
+  const updateWorktreeMeta = useAppStore((s) => s.updateWorktreeMeta)
   const [collectionDeleteDialog, setCollectionDeleteDialog] = useState<{
     collectionId: string
     name: string
@@ -34,28 +32,29 @@ export function useCollectionDialogs() {
       collectionId: string,
       draggedCopies?: DraggedWorktreeCopies
     ) => {
+      const state = useAppStore.getState()
       // Why: IDs repeat across hosts; write only the dragged copies, each to its own host.
-      const rowsFor = dropWriteRows(useAppStore.getState(), draggedCopies)
-      const updates: WorktreeMetaBatchUpdate[] = []
-      for (const worktree of worktreeIds.flatMap(rowsFor.status)) {
-        if (worktree.collectionIds?.includes(collectionId)) {
-          continue
-        }
-        updates.push({
-          worktreeId: worktree.id,
-          updates: {
-            collectionIds: assignCollectionMembership(worktree.collectionIds, collectionId, {
-              exclusive: !worktree.isMainWorktree
-            })
-          },
-          executionHostId: worktree.hostId ?? LOCAL_EXECUTION_HOST_ID
+      const rows = worktreeIds.flatMap(dropWriteRows(state, draggedCopies).status)
+      const writes = collectionDropWrites(rows, collectionId, (row) =>
+        canJoinCollections(state, state.collectionsHostId, row)
+      )
+      for (const { worktreeId, updates, executionHostId, displayName } of writes) {
+        // Why: per-row writes return { ok }, so a failed drop is reported instead of only logged.
+        void updateWorktreeMeta(worktreeId, updates, { executionHostId }).then((result) => {
+          if (!result.ok) {
+            console.error('Failed to add worktree to collection:', result.error)
+            toast.error(
+              translate(
+                'auto.components.sidebar.AddCollectionDialog.addWorktreeFailed',
+                'Could not add {{value0}} to the collection',
+                { value0: displayName }
+              )
+            )
+          }
         })
       }
-      if (updates.length > 0) {
-        void updateWorktreesMeta(updates)
-      }
     },
-    [updateWorktreesMeta]
+    [updateWorktreeMeta]
   )
 
   const handleConfirmDeleteCollection = useCallback(async (): Promise<boolean> => {

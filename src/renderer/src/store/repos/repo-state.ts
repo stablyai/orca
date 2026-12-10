@@ -190,6 +190,8 @@ export type RepoSlice = {
   projectHostSetups: readonly ProjectHostSetup[]
   projectGroups: readonly ProjectGroup[]
   collections: readonly Collection[]
+  /** The host whose catalog `collections` came from; null before the first fetch. */
+  collectionsHostId: ExecutionHostId | null
   folderWorkspaces: readonly FolderWorkspace[]
   repoCatalogByHost: Partial<Record<ExecutionHostId, HostCatalogIdentity>>
   folderWorkspaceCatalogByHost: Partial<Record<ExecutionHostId, HostCatalogIdentity>>

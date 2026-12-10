@@ -5,6 +5,7 @@ import { translate } from '@/i18n/i18n'
 import { assignCollectionMembership, sortCollectionsByOrder } from '../../../../shared/collections'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { canJoinCollections } from '@/store/collections/collection-host'
 
 type MetaWriteResult = { ok: true } | { ok: false; error: string }
 
@@ -21,7 +22,16 @@ export function useWorktreeCollectionActions(worktree: Worktree) {
   const collections = useAppStore((s) => s.collections)
   const createCollection = useAppStore((s) => s.createCollection)
   const updateWorktreeMeta = useAppStore((s) => s.updateWorktreeMeta)
-  const [createCollectionDialogOpen, setCreateCollectionDialogOpen] = useState(false)
+  const canJoin = useAppStore((s) => canJoinCollections(s, s.collectionsHostId, worktree))
+  // Why: each open gets a fresh dialog instance (keyed by session), so a slow earlier submit
+  // can't close a dialog reopened after it was cancelled.
+  const [createDialog, setCreateDialog] = useState({ open: false, session: 0 })
+  const setCreateCollectionDialogOpen = useCallback((open: boolean) => {
+    setCreateDialog((current) => ({
+      open,
+      session: open && !current.open ? current.session + 1 : current.session
+    }))
+  }, [])
 
   const sortedCollections = useMemo(() => sortCollectionsByOrder(collections), [collections])
   const memberCollections = useMemo(
@@ -101,7 +111,9 @@ export function useWorktreeCollectionActions(worktree: Worktree) {
 
   return {
     addableCollections,
-    createCollectionDialogOpen,
+    canJoin,
+    createCollectionDialogOpen: createDialog.open,
+    createCollectionDialogSession: createDialog.session,
     exclusiveCollectionMembership,
     handleAddToCollection,
     handleRemoveFromCollection,

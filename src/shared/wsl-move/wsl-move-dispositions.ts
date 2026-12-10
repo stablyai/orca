@@ -43,6 +43,7 @@ export const PERSISTED_STATE_DISPOSITIONS = {
   projectHostSetups: { disposition: 'rederive', item: 4 },
   projectGroups: moveDisposition(5),
   folderWorkspaces: moveDisposition(6),
+  // TODO: recreate (same id) or report memberships whose collection the destination lacks.
   collections: notApplicableDisposition(
     62,
     'Desktop-global catalog; memberships ride in worktreeMeta.collectionIds.'

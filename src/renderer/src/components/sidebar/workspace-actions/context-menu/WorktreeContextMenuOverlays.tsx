@@ -60,6 +60,7 @@ export function WorktreeContextMenuOverlays({
       {hasOpenedCreateCollectionDialog ? (
         <React.Suspense fallback={null}>
           <LazyProjectGroupNameDialog
+            key={collections.createCollectionDialogSession}
             open={collections.createCollectionDialogOpen}
             title={t(
               'auto.components.sidebar.WorktreeContextMenu.newCollectionTitle',

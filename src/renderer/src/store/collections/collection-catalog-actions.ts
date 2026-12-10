@@ -18,6 +18,7 @@ export function createCollectionCatalogActions(
     fetchCollections: async () => {
       const target = defaultScopeHost(get().settings)
       const fence = claimHostCatalogFence(get, 'collections', target)
+      const collectionsHostId = getRuntimeTargetHostId(target)
       // Why: state is replace-not-merge, so the focused host must still be the fetched one.
       const isFetchCurrent = (): boolean =>
         isHostCatalogFenceCurrent(get, fence) &&
@@ -35,11 +36,11 @@ export function createCollectionCatalogActions(
                   { timeoutMs: 15_000, reuseRecentCompatibilityFailure: true }
                 )
               ).collections
-        set((current) => (isFetchCurrent() ? { collections } : current))
+        set((current) => (isFetchCurrent() ? { collections, collectionsHostId } : current))
       } catch (err) {
         // Why: older paired runtimes predate collection.* methods; show none, not the last host's.
         console.warn('Failed to fetch collections:', err)
-        set((current) => (isFetchCurrent() ? { collections: [] } : current))
+        set((current) => (isFetchCurrent() ? { collections: [], collectionsHostId } : current))
       }
     }
   }

@@ -17,7 +17,12 @@ import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-reco
 import { useRepoMap } from '@/store/repos/use-repository-catalog'
 import { createHostScopedRepoOf } from '../../../../shared/sidebar-list/feed/sidebar-feed-index'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../shared/execution-host/execution-host'
+import { getRepoHostIdentity } from '../../../../shared/repository/repo-host-identity'
+import { canCreateInCollections, canJoinCollections } from '@/store/collections/collection-host'
 import { assignCollectionMembership } from '../../../../shared/collections'
 import type { Collection } from '../../../../shared/collection-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -68,9 +73,11 @@ export function AddCollectionDialog({
   const worktreesByRepo = useAppStore(selectWorktreesByRepo)
   const createCollection = useAppStore((s) => s.createCollection)
   const createWorktree = useAppStore((s) => s.createWorktree)
+  const collectionsHostId = useAppStore((s) => s.collectionsHostId)
   const updateWorktreeMeta = useAppStore((s) => s.updateWorktreeMeta)
   const [name, setName] = useState('')
   const [selectedWorktreeIds, setSelectedWorktreeIds] = useState<ReadonlySet<string>>(new Set())
+  // Keyed by host-qualified repo identity: one repo id can be registered on two hosts.
   const [newWorktreeRepoIds, setNewWorktreeRepoIds] = useState<ReadonlySet<string>>(new Set())
   const [submitting, setSubmitting] = useState(false)
   const [wasOpen, setWasOpen] = useState(open)
@@ -102,20 +109,24 @@ export function AddCollectionDialog({
     [submitting, onOpenChange]
   )
 
-  // Why: list every repo; empty and main-only repos are the ones you start a fresh worktree in.
-  // Same-id registrations on two hosts each list only their own host's worktrees.
+  // Why: list every repo on the collections' host; empty and main-only repos are the ones you
+  // start a fresh worktree in. Same-id registrations on two hosts list only their own worktrees.
   const repoGroups: RepoGroup[] = useMemo(() => {
     const repoOf = createHostScopedRepoOf(repos, repoMap)
-    return repos.map((repo) => ({
-      repo,
-      worktrees: (worktreesByRepo?.[repo.id] ?? []).filter(
-        (worktree) =>
-          repoOf(worktree) === repo &&
-          !worktree.isArchived &&
-          !(collection && worktree.collectionIds?.includes(collection.id))
-      )
-    }))
-  }, [repos, repoMap, worktreesByRepo, collection])
+    const ownerState = useAppStore.getState()
+    return repos
+      .filter((repo) => canCreateInCollections(collectionsHostId, repo))
+      .map((repo) => ({
+        repo,
+        worktrees: (worktreesByRepo?.[repo.id] ?? []).filter(
+          (worktree) =>
+            repoOf(worktree) === repo &&
+            !worktree.isArchived &&
+            !(collection && worktree.collectionIds?.includes(collection.id)) &&
+            canJoinCollections(ownerState, collectionsHostId, worktree)
+        )
+      }))
+  }, [repos, repoMap, worktreesByRepo, collection, collectionsHostId])
 
   const trimmedName = name.trim()
   const isAddMode = collection !== null
@@ -147,44 +158,78 @@ export function AddCollectionDialog({
 
   const fileMembership = useCallback(
     async (collectionId: string, collectionName: string) => {
-      for (const repoId of newWorktreeRepoIds) {
+      const newWorktreeRepos = repoGroups
+        .map((group) => group.repo)
+        .filter((repo) => newWorktreeRepoIds.has(getRepoHostIdentity(repo)))
+      for (const repo of newWorktreeRepos) {
+        const executionHostId = getRepoExecutionHostId(repo)
         let created: Awaited<ReturnType<typeof createWorktree>>
         try {
+          // Why: name the repo's host, as twin registrations leave the owner ambiguous otherwise.
           created = await createWorktree(
-            repoId,
+            repo.id,
             collectionWorktreeName(collectionName),
             undefined,
-            'inherit'
+            'inherit',
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            { executionHostId }
           )
         } catch (error) {
-          const repoName = repos.find((repo) => repo.id === repoId)?.displayName ?? repoId
           console.error('Failed to create worktree for collection:', error)
           toast.error(
             translate(
               'auto.components.sidebar.AddCollectionDialog.createWorktreeFailed',
               'Could not create a worktree in {{value0}}',
-              { value0: repoName }
+              { value0: repo.displayName }
             )
           )
           continue
         }
         // Why: the result row carries the server's own hostId; the stored copy has this client's.
-        const stored = useAppStore.getState().getKnownWorktreeById(created.worktree.id)
+        const stored = useAppStore
+          .getState()
+          .getKnownWorktreeById(created.worktree.id, executionHostId)
         await fileWorktree(stored ?? created.worktree, [collectionId])
       }
       const selected = repoGroups
         .flatMap((group) => group.worktrees)
         .filter((worktree) => selectedWorktreeIds.has(getWorktreeHostIdentity(worktree)))
       for (const worktree of selected) {
+        // Why: build on the latest stored membership, not the one captured when the dialog opened.
+        const latest =
+          useAppStore
+            .getState()
+            .getKnownWorktreeById(worktree.id, worktree.hostId ?? LOCAL_EXECUTION_HOST_ID) ??
+          worktree
         await fileWorktree(
           worktree,
-          assignCollectionMembership(worktree.collectionIds, collectionId, {
+          assignCollectionMembership(latest.collectionIds, collectionId, {
             exclusive: !worktree.isMainWorktree
           })
         )
       }
     },
-    [newWorktreeRepoIds, createWorktree, fileWorktree, repos, repoGroups, selectedWorktreeIds]
+    [newWorktreeRepoIds, createWorktree, fileWorktree, repoGroups, selectedWorktreeIds]
   )
 
   const handleSubmit = useCallback(
@@ -287,7 +332,7 @@ export function AddCollectionDialog({
               ) : (
                 repoGroups.map((group, index) => (
                   <div
-                    key={group.repo.id}
+                    key={getRepoHostIdentity(group.repo)}
                     className={index > 0 ? 'border-t border-border/70' : undefined}
                   >
                     <div className="flex h-8 items-center gap-2 px-3">
@@ -301,9 +346,11 @@ export function AddCollectionDialog({
                     </div>
                     <label className="flex h-8 cursor-pointer items-center gap-2.5 pl-8 pr-3 transition-colors hover:bg-accent/50">
                       <Checkbox
-                        checked={newWorktreeRepoIds.has(group.repo.id)}
+                        checked={newWorktreeRepoIds.has(getRepoHostIdentity(group.repo))}
                         onCheckedChange={() =>
-                          setNewWorktreeRepoIds((current) => toggleId(current, group.repo.id))
+                          setNewWorktreeRepoIds((current) =>
+                            toggleId(current, getRepoHostIdentity(group.repo))
+                          )
                         }
                       />
                       <span className="flex items-center gap-1.5 text-[13px] text-muted-foreground">

@@ -237,6 +237,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
         : effectiveCollapsedGroups,
     [effectiveCollapsedGroups, hostScopedGroups, hostSectionsMayDraw]
   )
+  // TODO: with two hosts selected, keep collection blocks whole through addHostSectionRows.
   const collectionRows = useCollectionRows({
     worktrees,
     repoOf: repoOfWorktree,
