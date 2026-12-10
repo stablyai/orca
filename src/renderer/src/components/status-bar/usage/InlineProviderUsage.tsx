@@ -159,7 +159,8 @@ export function InlineUsageSignInAction({
   disabled,
   accountLabel,
   onSignIn,
-  showBusyLabel = false
+  showBusyLabel = false,
+  filled = false
 }: {
   isSigningIn: boolean
   disabled: boolean
@@ -167,6 +168,8 @@ export function InlineUsageSignInAction({
   onSignIn: () => void
   /** Say "Signing in…" while busy instead of keeping the "Sign in" label beside the spinner. */
   showBusyLabel?: boolean
+  /** A soft filled button instead of the accent link, for the account card. */
+  filled?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -181,8 +184,10 @@ export function InlineUsageSignInAction({
     >
       <Button
         type="button"
-        variant="theme-accent-link"
+        variant={filled ? 'soft-fill' : 'theme-accent-link'}
         size="xs"
+        // Why here: the menu item's row classes would override a variant's radius and padding.
+        className={filled ? 'rounded-sm has-[>svg]:px-2.5' : undefined}
         disabled={disabled}
         aria-label={`${t('auto.components.status.bar.StatusBar.c35af53b73', 'Sign in')}: ${accountLabel}`}
       >
