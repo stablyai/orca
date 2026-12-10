@@ -14,7 +14,7 @@ export function FileExplorerIndentGuides({ depth }: { depth: number }): React.JS
         <span
           key={level}
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 w-px bg-border"
+          className="pointer-events-none absolute inset-y-0 w-px bg-muted-foreground/15"
           style={{
             left: `${level * FILE_EXPLORER_INDENT_PX + FILE_EXPLORER_ROW_INSET_PX + CHEVRON_HALF_WIDTH_PX}px`
           }}
