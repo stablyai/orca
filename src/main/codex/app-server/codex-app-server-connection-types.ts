@@ -4,12 +4,19 @@ export type CodexAppServerServerRequest = {
   params: unknown
 }
 
+export type CodexAppServerExit = {
+  expected: boolean
+  endedBy?: 'protocol' | 'stdin'
+  code?: number | null
+  signal?: NodeJS.Signals | null
+}
+
 export type CodexAppServerConnectionHandlers = {
   onNotification?: (method: string, params: unknown) => void
   onServerRequest?: (request: CodexAppServerServerRequest) => void
   onUnhandledFrame?: (kind: string, payload: unknown) => void
   /** Root exit, reported once; expected if close began, including after an unproven close. */
-  onExit?: (error: Error, exit?: { expected: boolean }) => void
+  onExit?: (error: Error, exit?: CodexAppServerExit) => void
   /** No later request can run; process exit proof may still be pending. */
   onClose?: (error: Error) => void
   /** Awaited once the child has a pid and before the handshake; a rejection reaps the child. */
