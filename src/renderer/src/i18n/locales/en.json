@@ -29883,8 +29883,7 @@
       "avatarInvalid": "That picture could not be used. Pick a PNG or JPG image.",
       "avatarTooBusy": "That image has too much detail to send. Try a simpler one.",
       "unsavedDrafts": "Its folder has unsaved editor changes. Save or close them, then delete again.",
-      "reportsToCycle": "Couldn't save that reporting line. The lines on its computer may have changed, or one of them loops. Run `orca bot list` to see them as they are now.",
-      "reportsToUnknown": "Couldn't save that reporting line. That bot, or one above it in its line, may no longer be on its computer. Run `orca bot list` to see the lines as they are now."
+      "reportsToRefused": "Couldn't save that reporting line. Nothing was changed. Choose again under Reports to."
     },
     "slack": {
       "setup": {
@@ -32585,6 +32584,7 @@
       "reportsToOwner": "You",
       "reportsToReportsFollow": "Bots that report to it follow it to the bot you pick.",
       "reportsToMoved": "{{names}} moved with {{name}}.",
+      "reportsToMovedUnder": "{{names}} moved directly under {{name}}.",
       "reportsToUnusableDetail": "The saved line loops or names a bot that is gone. Pick You or a bot to replace it.",
       "reportsToUnusable": "Unavailable"
     },

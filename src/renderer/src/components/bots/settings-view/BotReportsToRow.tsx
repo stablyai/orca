@@ -119,13 +119,22 @@ export function BotReportsToRow({ bot }: { bot: Bot }): React.JSX.Element | null
   const save = async (reportsTo: string | null): Promise<void> => {
     const moved = await updateBotReportsTo(bot, reportsTo)
     if (moved.length > 0) {
+      const names = {
+        names: new Intl.ListFormat(intlLocale, { type: 'conjunction' }).format(
+          moved.map((report) => report.name)
+        ),
+        name: bot.name
+      }
       toast.message(
-        t('bots.settingsView.reportsToMoved', '{{names}} moved with {{name}}.', {
-          names: new Intl.ListFormat(intlLocale, { type: 'conjunction' }).format(
-            moved.map((report) => report.name)
-          ),
-          name: bot.name
-        })
+        // Cleared to You, its reports stay where they are. The host names only bots further down a
+        // damaged or older line, which it filed directly under this one.
+        reportsTo === null
+          ? t(
+              'bots.settingsView.reportsToMovedUnder',
+              '{{names}} moved directly under {{name}}.',
+              names
+            )
+          : t('bots.settingsView.reportsToMoved', '{{names}} moved with {{name}}.', names)
       )
     }
   }

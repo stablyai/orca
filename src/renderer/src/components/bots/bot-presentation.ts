@@ -140,16 +140,15 @@ export function botErrorMessage(error: unknown): string {
   if (error instanceof Error && error.message === BOT_MEMORY_NO_FACT) {
     return translate('settings.bots.memoryNoFact', 'Add some words first.')
   }
-  if (error instanceof Error && error.message === BOT_REPORTS_TO_CYCLE) {
+  if (
+    error instanceof Error &&
+    (error.message === BOT_REPORTS_TO_CYCLE || error.message === BOT_REPORTS_TO_UNKNOWN)
+  ) {
+    // No cause: the code does not say which saved line the host refused, and the app has not read
+    // that host again. No command: a shell picks its own host, which need not be this bot's computer.
     return translate(
-      'bots.errors.reportsToCycle',
-      "Couldn't save that reporting line. The lines on its computer may have changed, or one of them loops. Run `orca bot list` to see them as they are now."
-    )
-  }
-  if (error instanceof Error && error.message === BOT_REPORTS_TO_UNKNOWN) {
-    return translate(
-      'bots.errors.reportsToUnknown',
-      "Couldn't save that reporting line. That bot, or one above it in its line, may no longer be on its computer. Run `orca bot list` to see the lines as they are now."
+      'bots.errors.reportsToRefused',
+      "Couldn't save that reporting line. Nothing was changed. Choose again under Reports to."
     )
   }
   if (error instanceof Error && error.message === 'bot_folder_not_owned') {
