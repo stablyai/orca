@@ -1,4 +1,5 @@
 import { spawnProcess } from '@orca/process-host'
+import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { buildWindowsCmdShimCommandLine } from '@orca/process-host/windows-command-line'
 import { withCliRuntimeOnPath } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import {
@@ -296,7 +297,7 @@ function resolveClaudeInvocation(
         }
       : process.platform === 'win32'
         ? {
-            command: process.env.ComSpec ?? 'cmd.exe',
+            command: process.env.ComSpec?.trim() || windowsSystem32Binary('cmd.exe'),
             args: [buildWindowsCmdShimCommandLine(hostClaudeCommand(), args)],
             env: withCliRuntimeOnPath(hostClaudeCommand(), {
               ...inheritedEnv,
