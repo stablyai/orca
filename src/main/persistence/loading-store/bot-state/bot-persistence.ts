@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import type { Bot } from '../../../../shared/bot-types'
 import { splitBotsByOlderBuildSupport } from '../../../../shared/bots/bot-older-build-support'
 import {
@@ -18,6 +19,16 @@ import { revokeAgentSessionPublicationFences } from '../../../runtime/agent-sess
 import type { BotOfferRows } from '../../../../shared/rpc-contract/bot-remote-offer-params'
 
 type BotRuntime = Pick<StoreRuntimeState, 'state'>
+
+/** Whether `next` changes who the stored bot reports to and nothing else about it. */
+function changesOnlyReportsTo(stored: Bot | undefined, next: Bot): boolean {
+  if (!stored || stored.reportsTo === next.reportsTo) {
+    return false
+  }
+  const { reportsTo: _from, updatedAt: _before, ...kept } = stored
+  const { reportsTo: _to, updatedAt: _after, ...saved } = next
+  return isDeepStrictEqual(kept, saved)
+}
 
 /** The profile domains a bot write changes. */
 const BOT_SAVE_DOMAINS = [
@@ -221,9 +232,13 @@ export class BotPersistence {
 
   /** Replaces by id in place, or appends: the cloud's older hello takes the first bots in this order. */
   saveBot(bot: Bot): void {
-    revokeAgentSessionPublicationFences([JSON.stringify(['bot', bot.id])])
     const { runtime, scheduling } = this[botPersistenceContext]
     const bots = this.getBots()
+    const stored = bots.find((entry) => entry.id === bot.id)
+    // A reporting line gives a bot no authority, so a save of only that keeps a pending open of its chat.
+    if (!changesOnlyReportsTo(stored, bot)) {
+      revokeAgentSessionPublicationFences([JSON.stringify(['bot', bot.id])])
+    }
     this.setBots(
       bots.some((entry) => entry.id === bot.id)
         ? bots.map((entry) => (entry.id === bot.id ? bot : entry))

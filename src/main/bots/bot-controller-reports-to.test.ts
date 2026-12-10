@@ -9,6 +9,10 @@ import {
   testState
 } from '../persistence/persistence-test-harness'
 import type { Store } from '../persistence/loading-store/store'
+import {
+  commitAgentSessionPublicationFence,
+  holdAgentSessionPublicationFence
+} from '../runtime/agent-session/agent-session-publication-fence'
 import { RuntimeProjectGroupController } from '../runtime/repositories/runtime-project-group-controller'
 import { BotController } from './bot-controller'
 import { botsRootFolder, localBotHomeFilesystem } from './bot-home'
@@ -96,4 +100,23 @@ it('saves a move with its reports, and leaves no saved bot reporting to a delete
   // No flush here: the delete's own write must carry its reports with it.
   await bots.delete({ botId: chief.id, deleteFolder: true })
   expect(savedReportingLines()).toEqual({ Lead: null, Reviewer: null, Tester: null })
+})
+
+it('keeps a pending open of a report’s chat when its line moves, and cancels one on any other change', async () => {
+  const chief = await bots.create({ name: 'Chief' })
+  const lead = await bots.create({ name: 'Lead' })
+  const reviewer = await bots.create({ name: 'Reviewer' })
+  await bots.update(reviewer.id, { reportsTo: lead.id })
+  const key = JSON.stringify(['bot', reviewer.id])
+
+  const throughMove = holdAgentSessionPublicationFence([key])
+  await bots.update(lead.id, { reportsTo: chief.id })
+  expect(bots.list().find((bot) => bot.id === reviewer.id)?.reportsTo).toBe(chief.id)
+  expect(() => commitAgentSessionPublicationFence(throughMove.fence)).not.toThrow()
+
+  const throughRename = holdAgentSessionPublicationFence([key])
+  await bots.update(reviewer.id, { name: 'Reviewer 2', reportsTo: null })
+  expect(() => commitAgentSessionPublicationFence(throughRename.fence)).toThrow(
+    'bot_link_target_changed'
+  )
 })
