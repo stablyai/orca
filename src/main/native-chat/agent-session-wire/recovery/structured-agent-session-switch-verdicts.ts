@@ -2,6 +2,7 @@ import type { StructuredAgentSessionMutationContext } from '../operations/struct
 import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
 import { usageLimitCutContinuable } from './structured-agent-session-usage-limit-disposition'
 import { eligibleAccountSwitchCut } from './structured-agent-session-switch-eligibility'
+import { undecidedSwitchHold } from './structured-agent-session-switch-eligibility'
 import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
 import type {
   AutomaticAccountSwitchCut,
@@ -11,8 +12,7 @@ import type {
 export { eligibleAccountSwitchCut }
 
 export type AccountSwitchVerdict = 'moved' | 'stays'
-/** `switched`: the account moved and its note is written; the verdict waits on the continuation. */
-export type AccountSwitchHold = boolean | 'pending' | 'switched' | 'moved'
+export type AccountSwitchHold = boolean | 'pending' | 'quiet' | 'moved'
 
 export type AccountSwitchRuntimeHooks = {
   running: () => boolean
@@ -181,6 +181,7 @@ export function createAccountSwitchVerdicts(
       ? Promise.resolve(entry.verdict)
       : new Promise((resolve) => entry.waiters.add(resolve))
 
+  const undecided = (id: string, entry?: SwitchVerdictEntry) => undecidedSwitchHold(deps, id, entry)
   const holdsEnd = (id: string, cut: HostUsageLimitCut | null | undefined): AccountSwitchHold => {
     if (!cut) {
       return false
@@ -188,8 +189,7 @@ export function createAccountSwitchVerdicts(
     const key = automaticSwitchCutIdentity(id, cut)
     const existing = entries.get(key)
     if (existing) {
-      const unsettled = existing.switched ? 'switched' : 'pending'
-      return existing.verdict === 'stays' ? false : (existing.verdict ?? unsettled)
+      return existing.verdict === 'stays' ? false : (existing.verdict ?? undecided(id, existing))
     }
     // Once a continuation is accepted, the journal no longer reports a usage-limit cut, so match by turn id.
     const byTurnKey = byTurn.get(turnKey(id, cut.turnItemId))
@@ -205,7 +205,7 @@ export function createAccountSwitchVerdicts(
     dropSettledForSession(id, key)
     insert(key, { sessionId: id, turnItemId: cut.turnItemId, waiters: new Set() })
     hooks.onHold(id)
-    return 'pending'
+    return undecided(id)
   }
 
   const awaitSwitch = async (

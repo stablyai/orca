@@ -17,6 +17,8 @@ import type {
   AutomaticSwitchProvider
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { onwardAdapterMethods } from '../../../providers/accounts/automatic-switch-onward'
+import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
+import { accountsAfterInOrder } from '../../../../shared/agent-accounts/next-account-in-order'
 import type { AntigravityAccountSelectResult } from '../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import type { RuntimeAccountController } from '../environment/runtime-account-controller'
@@ -92,6 +94,12 @@ export function createHostAutomaticSwitchAdapters(
       after: () => automaticAccountSwitchAfter(deps.settings(), provider),
       idle: () => deps.hostAccountSelection(provider)?.accountMutationIdle() ?? true,
       stateKey: (now) => deps.stateKey(provider, now),
+      hasOtherAccount: () => {
+        const s = deps.settings()
+        const roster: readonly { id: string }[] =
+          (provider === 'claude' ? s.claudeManagedAccounts : s.codexManagedAccounts) ?? []
+        return accountsAfterInOrder(roster, hostSelectionId(provider, s)).length > 0
+      },
       ...onwardAdapterMethods(provider, deps.settings),
       ...(terminal ? { terminal } : {}),
       switch: async (input) => {

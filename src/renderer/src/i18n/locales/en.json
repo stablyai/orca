@@ -22895,8 +22895,7 @@
         "serverBusyRetryingIn": "Server busy · retrying in {{duration}}",
         "serverBusyRetryingAttempts": "Server busy · retrying ({{attempt}}/{{maxAttempts}})",
         "serverBusyRetrying": "Server busy · retrying",
-        "switchingAccounts": "{{agent}} hit its usage limit · switching accounts…",
-        "switchingAccountsRow": "Switching accounts…"
+        "switchingAccounts": "{{agent}} hit its usage limit · switching accounts…"
       },
       "backgroundTasks": {
         "monitoring": "Monitoring background tasks",

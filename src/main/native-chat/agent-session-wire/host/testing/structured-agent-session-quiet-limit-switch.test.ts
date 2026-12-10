@@ -29,6 +29,7 @@ async function setupQuietSwitchRig(agent: 'claude' | 'codex') {
   let after = 0
   let asleep = false
   let idle = true
+  let otherAccount = true
   let stateVersion = 'v0'
   let switchHandler: AutomaticSwitchAdapter['switch'] = async () => undefined
   const adapter: AutomaticSwitchAdapter = {
@@ -37,6 +38,7 @@ async function setupQuietSwitchRig(agent: 'claude' | 'codex') {
     after: () => after,
     idle: () => idle,
     stateKey: () => stateVersion,
+    hasOtherAccount: () => otherAccount,
     switch: async (request) => {
       const result = await switchHandler(request)
       if (result && !('reasons' in result)) {
@@ -158,6 +160,7 @@ async function setupQuietSwitchRig(agent: 'claude' | 'codex') {
     setAfter: (v: number) => void (after = v),
     setAsleep: (v: boolean) => void (asleep = v),
     setIdle: (v: boolean) => void (idle = v),
+    setOtherAccount: (v: boolean) => void (otherAccount = v),
     bumpState: () => void (stateVersion += '+'),
     setSwitch: (fn: typeof switchHandler) => void (switchHandler = fn)
   }
@@ -363,10 +366,20 @@ it('keeps published status working while switching, folds Failed after into Move
       expect(selectStructuredAgentSettledTurns(items).get(userKey('user-silent'))).toBeNull()
     })
     ctx.bumpState()
-    ctx.setSwitch(async ({ cuts }) => ({ reasons: [{ cut: cuts[0], reason: 'no-other-account' }] }))
+    let releaseStays!: () => void
+    const staysGate = new Promise<void>((r) => (releaseStays = r))
+    ctx.setSwitch(async ({ cuts }) => {
+      await staysGate
+      return { reasons: [{ cut: cuts[0], reason: 'no-other-account' }] }
+    })
+    ctx.setOtherAccount(false)
     await addUser('user-stays')
     await ctx.startTurn('turn-stays')
     const staysTurnId = await ctx.failWithUsageLimit('turn-stays', NOW + 20)
+    // Held as on main, but with no other account there is no switch to announce.
+    await eventually(() => expect(ctx.rig.host.readStatusSummary(SESSION)?.status).toBe('working'))
+    expect(ctx.rig.host.readStatusSummary(SESSION)?.usageLimitSwitch).toBeUndefined()
+    releaseStays()
     expect(await ctx.rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, staysTurnId)).toBe(
       'stays'
     )

@@ -49,9 +49,9 @@ it('names the held cut to clients only while the switch is undecided, never on m
   expect(pending.summary).toMatchObject({ status: 'working', usageLimitSwitch: cut })
   expect(pending.held.status).toBe('working')
   expect(pending.held.usageLimitSwitch).toBeUndefined()
-  // Moved: the note says so; main keeps the row working until the continuation is accepted.
-  const switched = heldStatusSummaries(failed, true, 'switched', cut)
-  expect(switched.summary).toBe(switched.held)
-  expect(switched.held.status).toBe('working')
+  // Moved already, or no other account: main keeps the row working, with nothing to announce.
+  const quiet = heldStatusSummaries(failed, true, 'quiet', cut)
+  expect(quiet.summary).toBe(quiet.held)
+  expect(quiet.held.status).toBe('working')
   expect(heldStatusSummaries(failed, false, false, cut).summary).toBe(failed)
 })

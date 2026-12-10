@@ -28,7 +28,6 @@ import {
 import { agentMainAgentVerdict } from '../../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import type { AgentStatusBatchTransaction } from '@/store/slices/agent-status/contracts/agent-status-contract'
 import type { StructuredTab } from './structured-agent-session-tabs'
-import { translate } from '@/i18n/i18n'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 
@@ -110,29 +109,13 @@ function keptRowStateStartedAt(
   return keeps ? current.stateStartedAt : undefined
 }
 
-/** Display only: the row and tab of a chat another saved account may take over say so. */
-function switchingAccountsSummary(
-  summary: AgentSessionStatusSummary | null
-): AgentSessionStatusSummary | null {
-  if (!summary?.usageLimitSwitch) {
-    return summary
-  }
-  const { toolInput: _input, ...shown } = summary
-  const label = translate(
-    'components.native-chat.status.switchingAccountsRow',
-    'Switching accounts…'
-  )
-  return { ...shown, toolName: label }
-}
-
 export function projectStatus(
   transaction: AgentStatusBatchTransaction,
   tab: StructuredTab,
-  published: AgentSessionStatusSummary | null,
+  summary: AgentSessionStatusSummary | null,
   observation: 'live' | 'unverifiable',
   launchFailedAt: number | null
 ): void {
-  const summary = switchingAccountsSummary(published)
   const paneKey = chatPaneKey(tab.entityId)
   const store = transaction.getState()
   if (!summary?.status && launchFailedAt !== null) {
