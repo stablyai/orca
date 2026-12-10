@@ -4,6 +4,7 @@ import { LoaderCircle } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { WINDOW_MARKER_ROW_SURFACE_CLASS_NAME } from '@/components/window-ownership/WindowMarkerBadge'
 import WorktreeContextMenu from '../../workspace-actions/context-menu/WorktreeContextMenu'
+import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { useIsSleepingWorktree } from '../../workspace-actions/sleep/use-worktree-sleep-state'
 import { getWorktreeCardFrameGeometry } from './worktree-card-frame-geometry'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
@@ -55,7 +56,9 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
   const isWindowMarker = Boolean(windowMarkerOwnerKey || windowMarkerLabel)
   const isSleeping = useIsSleepingWorktree(worktree.id) && !isWindowMarker
   // The active grid cell's row carries the cell's blue frame.
-  const activeGridCell = useSidebarGridCellMark(worktree.id)?.active === true
+  const activeGridCell =
+    useSidebarGridCellMark(worktree.id, getWorktreeExecutionHostId(worktree, card.repo))?.active ===
+    true
   const { newCardStyleV2 } = card
   const geometryFor = (statusLane: boolean) =>
     getWorktreeCardFrameGeometry({

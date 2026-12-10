@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 vi.mock('@/attention/orca-window-foreground-focus', () => ({
   isOrcaWindowForegroundFocused: () => true
@@ -12,6 +12,7 @@ import {
 } from './agent-auto-ack-targets'
 import { resolveAgentAttention } from './agent-attention-policy'
 import {
+  CLOSED,
   gridViewStore,
   renderedGridCellsStore
 } from '@/lib/workspace/grid-view/grid-view-core-store'
@@ -102,4 +103,10 @@ it('in the active cell, a tab behind another stays unread until it is the one sh
   expect(isTabOnScreen(behind, 'b', 'b-pty-tab', 'terminal')).toBe(false)
   expect(completionIn(behind, 'b')).toMatchObject({ unread: { workspaceId: 'b' } })
   expect(isTabOnScreen(state, 'b', 'b-pty-tab', 'terminal')).toBe(true)
+})
+
+// Shared-worker files keep module state: leave the grid closed for the next file.
+afterEach(() => {
+  gridViewStore.setState(CLOSED, true)
+  renderedGridCellsStore.setState({ ids: null })
 })

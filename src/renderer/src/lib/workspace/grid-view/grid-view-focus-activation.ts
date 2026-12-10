@@ -2,7 +2,7 @@ import { useAppStore } from '@/store'
 import { activateGridCell } from './grid-view-activation'
 import { getShownWorkspaceIds, gridViewStore } from './grid-view-core-store'
 
-/** Focus this soon after a trusted press or key (a click, Tab) is the user's own move into a cell. */
+/** Focus this soon after a trusted press or Tab is the user's own move into a cell. */
 const USER_INPUT_WINDOW_MS = 1000
 
 let lastUserInputAt = Number.NEGATIVE_INFINITY
@@ -11,9 +11,22 @@ export function noteGridUserInput(at: number = Date.now()): void {
   lastUserInputAt = at
 }
 
+/**
+ * Input that moves focus between cells on purpose: a press, or Tab / Shift+Tab. Typing in one cell
+ * must not let another cell's late autofocus (an editor finishing its load) take over.
+ */
+export function isCellNavigationInput(event: {
+  type: string
+  isTrusted: boolean
+  key?: string
+}): boolean {
+  return event.isTrusted && (event.type === 'pointerdown' || event.key === 'Tab')
+}
+
 if (typeof window !== 'undefined') {
   const note = (event: Event): void => {
-    if (event.isTrusted) {
+    const key = event instanceof KeyboardEvent ? event.key : undefined
+    if (isCellNavigationInput({ type: event.type, isTrusted: event.isTrusted, key })) {
       noteGridUserInput()
     }
   }

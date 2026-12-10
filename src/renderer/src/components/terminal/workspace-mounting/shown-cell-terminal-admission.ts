@@ -67,24 +67,6 @@ export function admitShownCellTerminals(args: {
     pendingStartupByTabId: args.pendingStartupByTabId
   })
   const allTabIds = tabs.map((tab) => tab.id)
-  if (args.mountedWorktreeIds.has(id)) {
-    if (!args.deferredMountTabIdsByWorktree.has(id)) {
-      // A targeted background mount (one requested tab) restricts without an activation deferral; the
-      // cell's visible tabs join it. An unrestricted mount is left as it is.
-      applyBackgroundMountTabRestriction(args.restrictions, args.mountedWorktreeIds, id, [
-        ...immediateTabIds
-      ])
-      return
-    }
-    revealActivationDeferredTabs({
-      restrictions: args.restrictions,
-      deferredMountTabIdsByWorktree: args.deferredMountTabIdsByWorktree,
-      worktreeId: id,
-      allTabIds,
-      immediateTabIds
-    })
-    return
-  }
   const hostCanPark =
     args.parkingEnabled &&
     canDeferColdActivationTabsForHost({
@@ -96,20 +78,44 @@ export function admitShownCellTerminals(args: {
       ? isParkRestorableTerminalPty(ptyId, id, { pairedRuntimeParkingEnvironmentIds })
       : terminalProviderAllowsParking(ptyId)
   const tabById = new Map(tabs.map((tab) => [tab.id, tab]))
+  const isTabDeferrable = (tabId: string): boolean => {
+    const tab = tabById.get(tabId)
+    return (
+      tab !== undefined &&
+      (isUnboundRestoredTerminalTab(tab, storeState) ||
+        (hostCanPark && canWatcherCoverParkedTerminalTab(id, tab, isPtyParkable)))
+    )
+  }
+  if (args.mountedWorktreeIds.has(id)) {
+    if (!args.deferredMountTabIdsByWorktree.has(id)) {
+      // A targeted background mount (one requested tab) restricts without an activation deferral; the
+      // cell's visible tabs join it. An unrestricted mount is left as it is.
+      applyBackgroundMountTabRestriction(args.restrictions, args.mountedWorktreeIds, id, [
+        ...immediateTabIds
+      ])
+      return
+    }
+    // As for the active workspace: a hidden tab that may no longer wait (parking turned off, a host
+    // that can't park) is admitted now; unbound restored tabs keep waiting until shown.
+    revealActivationDeferredTabs({
+      restrictions: args.restrictions,
+      deferredMountTabIdsByWorktree: args.deferredMountTabIdsByWorktree,
+      worktreeId: id,
+      allTabIds,
+      immediateTabIds: new Set([
+        ...immediateTabIds,
+        ...allTabIds.filter((tabId) => !isTabDeferrable(tabId))
+      ])
+    })
+    return
+  }
   planColdActivationTabDeferral({
     restrictions: args.restrictions,
     deferredMountTabIdsByWorktree: args.deferredMountTabIdsByWorktree,
     worktreeId: id,
     allTabIds,
     isTabLive: (tabId, worktreeId) => hasRegisteredRuntimeTerminalTab(tabId, worktreeId),
-    isTabDeferrable: (tabId) => {
-      const tab = tabById.get(tabId)
-      return (
-        tab !== undefined &&
-        (isUnboundRestoredTerminalTab(tab, storeState) ||
-          (hostCanPark && canWatcherCoverParkedTerminalTab(id, tab, isPtyParkable)))
-      )
-    },
+    isTabDeferrable,
     immediateTabIds
   })
   args.mountedWorktreeIds.add(id)
