@@ -9,7 +9,8 @@
     "opencode": {
       "updateRequired": "此版本的 OpenCode 無法使用所選模型安全啟動。請將 OpenCode 更新至受支援的版本，或不要指定模型。",
       "invalidConfig": "OpenCode 無法將所選模型套用至啟動設定。請檢查 OpenCode 的啟動設定後重試，或不要指定模型。",
-      "unsupportedLaunch": "OpenCode 無法將所選模型套用至此次啟動。請使用受支援的啟動引數開啟新的本機終端機，或不要指定模型。"
+      "unsupportedLaunch": "OpenCode 無法將所選模型套用至此次啟動。請使用受支援的啟動引數開啟新的本機終端機，或不要指定模型。",
+      "notFound": "找不到 OpenCode。請安裝 OpenCode，或在設定中將其完整路徑設為 OpenCode 指令，或不要指定模型。"
     },
     "terminalPreparationFailed": "無法為 {{value0}} 開啟終端機。請檢查工作區連線與代理程式設定，然後再試一次。",
     "terminalPromptFailed": "Orca 已為 {{value0}} 開啟終端機，但無法傳遞你的提示。請在該終端機中傳送提示。"
@@ -573,6 +574,7 @@
       "clearNotes": "清除註解",
       "resetZoom": "重設縮放比例",
       "resetViewport": "重設檢視區大小",
+      "stopFitWidth": "停止符合寬度",
       "findOnPage": "在頁面中尋找",
       "profile": "設定檔",
       "annotateModeWithShortcut": "標註、擷取或繪圖（{{value0}}）",
@@ -1506,7 +1508,7 @@
       "fileChangedOnDisk": "{{file}} 已在磁碟上變更。",
       "pictureCurrent": "目前的圖片",
       "agent": "代理程式",
-      "agentModelDescription": "用於機器人對話與自動化。新模型適用於新的對話；Home Chat 會維持目前的模型。",
+      "agentModelDescription": "用於機器人對話與自動化。模型與選項變更會在現有 Home Chat 的下一則訊息時生效。",
       "permissions": "權限",
       "permissionsDescription": "新工作階段的初始權限。超出此權限的操作會在工作階段中詢問。",
       "active": "使用中",
@@ -19079,6 +19081,7 @@
             "appearanceMatchOrca": "與 Orca 一致",
             "appearanceLight": "淺色",
             "appearanceDark": "深色",
+            "fitWidth": "符合寬度",
             "zoomPercent": "縮放 {{value0}}%"
           },
           "GrabConfirmationSheet": {
@@ -21065,6 +21068,10 @@
         "codexManagedNotSignedIn": "此 Codex 帳戶尚未登入。請在 Codex 帳戶設定中重新登入。",
         "antigravityNotSignedIn": "Antigravity 尚未登入。請前往「設定 → 帳戶 → Antigravity」登入，再重新傳送訊息。",
         "antigravitySystemNotSignedIn": "Antigravity 尚未登入。請在執行此聊天的電腦上執行 `agy` 登入，然後再次傳送訊息。",
+        "antigravityAccountTypeUnsupported": "Antigravity 不支援所選的帳戶類型。請更新 Antigravity，或在「設定」中變更帳戶類型。",
+        "antigravityCloudProjectMissing": "Google Agent Platform 需要 Google Cloud 專案。請執行 `gcloud config set project <id>`，或在「設定」中輸入專案。",
+        "antigravityApiKeyUnreadable": "無法在這台電腦上讀取為 Antigravity 儲存的 Gemini API 金鑰。請在「設定 → 帳戶 → Antigravity」中重新儲存。",
+        "antigravityApiKeyMissing": "尚未為 Antigravity 儲存 Gemini API 金鑰，也未設定 GEMINI_API_KEY。請在「設定 → 帳戶 → Antigravity」中新增金鑰。",
         "cliMissing": "在執行此聊天的電腦上找不到 {{agent}}。請安裝它，或檢查「設定 → 代理程式」中的命令。",
         "cliMissingInWslDistro": "WSL 發行版 {{distro}} 中未安裝 {{agent}}。請在 {{distro}} 中安裝它，或檢查「設定 → 代理程式」中的命令。",
         "signInFirst": "請先登入。",
@@ -31050,6 +31057,11 @@
     "removal": {
       "gitUnconfirmed": "無法透過 Git 確認，因此未能完成清理",
       "replacementCheckoutKept": "新的檢出副本正在使用此資料夾，因此保留了該資料夾"
+    }
+  },
+  "statusBar": {
+    "plugins": {
+      "unavailableOnPage": "在此頁面無法使用"
     }
   }
 }
