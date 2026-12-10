@@ -239,7 +239,8 @@ describe('BotUsageLimitFallbackCoordinator and handleBotUsageLimitFallback', () 
     expect(handled).toBe(true)
     expect(switchChatProvider).toHaveBeenCalledWith(record.sessionId, {
       provider: 'codex',
-      model: 'gpt-5.4'
+      model: 'gpt-5.4',
+      keepPermissionMode: true
     })
     expect(send).toHaveBeenCalledTimes(1)
     expect(appendItem).not.toHaveBeenCalled()
