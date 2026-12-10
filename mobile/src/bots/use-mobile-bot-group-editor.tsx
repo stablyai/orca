@@ -91,8 +91,8 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
     }
   }, [controller.hidden])
   if (controller.hidden) {
-    if (newMenu?.visible) {
-      setNewMenu((menu) => menu && { ...menu, visible: false })
+    if (newMenu !== null) {
+      setNewMenu(null)
     }
     if (reordering) {
       setReordering(false)

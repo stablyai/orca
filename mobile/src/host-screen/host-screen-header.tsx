@@ -264,12 +264,14 @@ export function HostScreenHeader({
           />
         }
       />
-      <PullDownMenu
-        visible={menuOpen}
-        anchorRef={moreRef}
-        groups={[navigationGroup, hostGroup]}
-        onClose={() => setMenuOpen(false)}
-      />
+      {!hidden ? (
+        <PullDownMenu
+          visible={menuOpen}
+          anchorRef={moreRef}
+          groups={[navigationGroup, hostGroup]}
+          onClose={() => setMenuOpen(false)}
+        />
+      ) : null}
       {listsBots ? (
         <HostSharedLinksSheet
           controller={controller}
