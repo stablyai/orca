@@ -36,7 +36,10 @@ export function writeRuntimeRestartMarkerSync(
     writeFileSync(tempPath, JSON.stringify(marker), { mode: 0o600 })
     renameSync(tempPath, markerPath)
   } catch (error) {
-    rmSync(tempPath, { force: true })
+    // Cleanup failure must not escape: the caller arms the exit watchdogs right after this publish.
+    try {
+      rmSync(tempPath, { force: true })
+    } catch {}
     console.warn('[runtime] Could not write the restart marker:', error)
   }
 }

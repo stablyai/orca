@@ -430,6 +430,7 @@
 1 src/main/runtime/rpc/server/pairing/device-registry-file-read.ts
 3 src/main/runtime/rpc/server/pairing/e2ee-keypair.ts
 3 src/main/runtime/rpc/server/runtime-metadata.ts
+3 src/main/runtime/rpc/server/runtime-restart-marker-file.ts # one-shot sync publish at update commit: marker must be on disk before JS yields during quit, so the update exit watchdog can arm
 2 src/main/runtime/rpc/server/runtime-rpc-socket-metadata.ts
 5 src/main/runtime/rpc/transports/unix-socket-transport.ts
 3 src/main/runtime/rpc/transports/websocket/ws-fallback-port-store.ts
@@ -481,6 +482,7 @@
 1 src/main/updater/linux-package/linux-package-install-command.ts
 2 src/main/updater/linux-package/linux-update-package-type.ts
 6 src/main/updater/serve-update-handoff.ts
+1 src/main/updater/update-install-exit-watchdog.ts # one-shot sync record write only when the update exit watchdog fires during shutdown
 1 src/main/usage/scan-worker/usage-scan-worker-spawn.ts
 1 src/main/warp-themes/discovery.ts
 1 src/main/webhooks/webhook-call-file.ts
