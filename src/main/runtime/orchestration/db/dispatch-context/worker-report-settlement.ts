@@ -4,6 +4,7 @@ import type { OrchestrationDb } from '../orchestration-db'
 import { settleActiveDispatchesForTask } from './dispatch-completion'
 import { getActiveDispatchForTask } from './task-dispatch-reconciliation'
 import { currentRemoteAttempt } from '../remote-owned/remote-placements'
+import { isRemoteDispatchActive } from '../remote-owned/remote-dispatch-records'
 import {
   findConflictingActiveAttempt,
   inactiveDispatchAlreadySettledReason,
@@ -27,9 +28,12 @@ type WorkerReportObservation = {
 }
 
 function currentDispatchIdForTask(db: OrchestrationDb, taskId: string): string | undefined {
-  return (
-    getActiveDispatchForTask(db, taskId)?.id ?? currentRemoteAttempt(db, taskId)?.dispatch_id
-  )
+  const local = getActiveDispatchForTask(db, taskId)
+  if (local) {
+    return local.id
+  }
+  const remote = currentRemoteAttempt(db, taskId)
+  return remote && isRemoteDispatchActive(remote) ? remote.dispatch_id : undefined
 }
 
 type WorkerReportSettlementParams = {

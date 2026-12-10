@@ -6,6 +6,7 @@ import '../dispatch-row-writer'
 import '../attempt-outcome-projection'
 import { createRootDispatch } from '../root-dispatch-test-fixture'
 import type { OrchestrationWorkerServer } from '../../federation/environment-transport'
+import { recordRemoteDispatchState } from '../remote-owned/remote-dispatch-records'
 import { recordRemoteStart, reserveRemotePlacement } from '../remote-owned/remote-placements'
 import { openRemoteRunLink } from '../remote-owned/remote-run-links'
 
@@ -138,5 +139,31 @@ describe('OrchestrationDb worker Dispatch settlement reasons', () => {
     expect(
       staleRemoteSettlement.action === 'rejected' ? staleRemoteSettlement.reason : ''
     ).toContain(`The current dispatch is ${remoteDispatch.id}.`)
+
+    recordRemoteDispatchState(d, remoteDispatch.id, {
+      status: 'completed',
+      worker_state: 'succeeded',
+      last_failure: null,
+      agent: null
+    })
+    const completedRemoteSettlement = d.settleRemoteAttemptResult({
+      taskId: task.id,
+      dispatchId: remoteDispatch.id,
+      outcome: 'succeeded',
+      result: '{}',
+      correctedUnobservedPrompt: false
+    })
+    expect(completedRemoteSettlement).toMatchObject({ action: 'settled', outcome: 'succeeded' })
+
+    const lateLocalSettlement = d.settleWorkerReport({
+      taskId: task.id,
+      dispatchId: first.dispatch.id,
+      outcome: 'succeeded',
+      result: '{}'
+    })
+    expect(lateLocalSettlement).toMatchObject({ action: 'rejected', code: 'inactive_dispatch' })
+    expect(lateLocalSettlement.action === 'rejected' ? lateLocalSettlement.reason : '').not.toContain(
+      `The current dispatch is ${remoteDispatch.id}.`
+    )
   })
 })
