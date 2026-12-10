@@ -50,12 +50,14 @@ export class WebTokenFraming {
       !this.checkingLatchedHost &&
       (isWebHostLatchedToE2EEV2(this.hostPublicKeyB64) ||
         (this.mayTryV2Token && this.policy.framingForNextDial() === 'v2'))
+    const framing = !token || this.tokenOverV2 ? 'v2' : 'legacy'
     const kems = pairedE2EEKemOffer(WEB_E2EE_KEM_HOSTS, this.hostPublicKeyB64)
-    this.kemOffered = kems !== undefined
+    // Legacy hellos carry no KEM fields.
+    this.kemOffered = framing === 'v2' && kems !== undefined
     const handshake = createPairedE2EEClientHandshake({
       primitives: WEB_PAIRED_E2EE_PRIMITIVES,
       hostPublicKeyB64: this.hostPublicKeyB64,
-      framing: !token || this.tokenOverV2 ? 'v2' : 'legacy',
+      framing,
       transport: 'direct',
       kems,
       ...(this.checkingLatchedHost ? {} : { legacyGate: this.policy }),
