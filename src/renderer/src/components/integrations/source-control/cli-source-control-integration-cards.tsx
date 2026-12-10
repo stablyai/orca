@@ -235,8 +235,7 @@ function GitHostWebSchemesField(): React.JSX.Element {
   const updateSettings = useAppStoreKey('updateSettings')
   const [draft, setDraft] = useState(() => formatGitHostWebSchemesText(schemes))
   const dirtyRef = useRef(false)
-  const draftRef = useRef(draft)
-  draftRef.current = draft
+  const editGenerationRef = useRef(0)
 
   // A completed save returns a fresh object; never clobber text typed after that save started.
   useEffect(() => {
@@ -272,6 +271,7 @@ function GitHostWebSchemesField(): React.JSX.Element {
         )}
         onChange={(event) => {
           dirtyRef.current = true
+          editGenerationRef.current += 1
           setDraft(event.target.value)
         }}
         onFocus={() => {
@@ -283,10 +283,11 @@ function GitHostWebSchemesField(): React.JSX.Element {
           const submitted = draft
           const next = parseGitHostWebSchemesText(submitted)
           dirtyRef.current = true
+          const generation = editGenerationRef.current
           void updateSettings({ gitHostWebSchemes: next })
             .then(() => {
               // Normalization can rewrite the text; adopt it unless the user kept typing.
-              if (draftRef.current === submitted) {
+              if (editGenerationRef.current === generation) {
                 dirtyRef.current = false
                 setDraft(formatGitHostWebSchemesText(next))
               }
