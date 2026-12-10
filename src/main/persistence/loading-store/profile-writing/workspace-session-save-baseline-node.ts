@@ -1,5 +1,6 @@
 import { types } from 'node:util'
 import type { ProfileStateDomainPatchOperation } from '../../profile-state/documents/profile-state-domain-patches'
+import { savedEntryJsonEqual } from './saved-entry-json-equality'
 
 /** One saved value; published sessions replace every container on the edited path so unchanged
  *  subtrees can be reused by identity under main-owned layout. A content-compared domain keeps only
@@ -225,6 +226,18 @@ export function diffSavedNodes(
       throw new Error(
         `Saved session entry ${JSON.stringify(path)} was edited in place; replace it or clear the save baseline`
       )
+    }
+    if (
+      !current.keys &&
+      !previous.keys &&
+      previous.entryHash !== undefined &&
+      !Object.is(current.value, previous.value) &&
+      savedEntryJsonEqual(current.value, previous.value)
+    ) {
+      // A fresh copy of a stored entry (IPC clones every entry): nothing to write. Keeping the stored
+      // hash means an in-place edit of the old copy still fails the idle audit.
+      current.entryHash = previous.entryHash
+      return
     }
     if (current.keys || previous.keys || !Object.is(current.value, previous.value)) {
       if (entryHashState) {
