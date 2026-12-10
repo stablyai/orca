@@ -34,6 +34,8 @@ type Props = {
   unvisited: boolean
   childRow?: AgentChildRowModel
   isReadOnly?: boolean
+  /** A child row opens its own transcript inside the parent session, not a new pane. */
+  onChildPress?: (childId: string) => void
   onPress?: (paneKey: string) => void
   onLongPress?: () => void
   trailing?: ReactNode
@@ -47,6 +49,7 @@ function WorktreeAgentRowComponent({
   unvisited,
   childRow,
   isReadOnly,
+  onChildPress,
   onPress,
   onLongPress,
   trailing
@@ -120,14 +123,19 @@ function WorktreeAgentRowComponent({
       <Text style={styles.time}>{ts}</Text>
     </View>
   )
-  return onPress ? (
+  const pressable = childRow && onChildPress ? true : onPress !== undefined
+  return pressable ? (
     <Pressable
       style={({ pressed }) => pressed && pressedStyle}
       disabled={isReadOnly}
       accessibilityRole="button"
       onPress={(event) => {
         event.stopPropagation()
-        onPress(agent.paneKey)
+        if (childRow && onChildPress) {
+          onChildPress(childRow.id)
+        } else {
+          onPress?.(agent.paneKey)
+        }
       }}
       onLongPress={onLongPress}
       delayLongPress={400}

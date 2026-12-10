@@ -21,6 +21,7 @@ import {
   projectAutomationSavedItem,
   projectBotItemNoteItem
 } from '#shared/structured-automation-saved-projection'
+import { useMobileStructuredSubagentRows } from '../../agent-session/use-mobile-structured-subagent-rows'
 
 const mobileStructuredTranscript = createStructuredQuestionProjection(
   (item) =>
@@ -78,21 +79,19 @@ export function useMobileStructuredTranscript(
     []
   )
   const questionTranscript = useMemo(() => mobileStructuredTranscript.stream(), [])
-  const messages = useMemo(() => {
-    const projected = projectMessages(transcriptItems, optimistic, state.submissions)
-    return noteStreamedTextDerivation(
-      projectMessages,
-      projected,
-      [],
-      // The composer has a separate goal strip.
-      omitNativeChatThreadGoalRows(projected)
-    )
-  }, [transcriptItems, optimistic, state.submissions, projectMessages])
+  const messages = useMemo(
+    () =>
+      // The goal strip on the composer shows goal state, as on desktop.
+      omitNativeChatThreadGoalRows(projectMessages(transcriptItems, optimistic, state.submissions)),
+    [transcriptItems, optimistic, state.submissions, projectMessages]
+  )
+  const subagentRows = useMobileStructuredSubagentRows(agent, messages)
   return {
     clearing,
     onClearSent,
     transcriptItems,
     messages,
+    subagentRows,
     receipts: questionTranscript(transcriptItems).receipts
   }
 }

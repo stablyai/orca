@@ -119,9 +119,8 @@ export function useMobileStructuredAgentSession(
     sendsWait,
     confirmRecorded: useMobileStructuredSendRecorded(client, sessionId, hostSupport)
   })
-  const optimistic = sends.optimistic
-  const transcript = useMobileStructuredTranscript(effectiveAgent, state, optimistic, sessionKey)
-  const { clearing, transcriptItems, messages, receipts } = transcript
+  const transcript = useMobileStructuredTranscript(agent, state, sends.optimistic, sessionKey)
+  const { clearing, transcriptItems, messages, receipts, subagentRows } = transcript
   const timing = useMobileStructuredAgentTurnTiming({ ...state, items: transcriptItems }, turnId)
   const backgroundTasks = useMobileStructuredBackgroundTasks({
     sessionKey,
@@ -316,10 +315,6 @@ export function useMobileStructuredAgentSession(
       enabled: statusFeedEnabled
     }),
     promptSuggestion: sessionState.promptSuggestion,
-    preWorkAgent: preWorkAgent(sessionState, transcript, busy, queued, harnessSwitchBase),
-    harnessSwitch: {
-      ...harnessSwitchBase,
-      queuedSwitchAgent: queuedAgentSwitch(queued.cards)?.agent ?? null
-    }
+    subagentRows
   }
 }

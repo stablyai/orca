@@ -1,8 +1,8 @@
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { useMobileBotUpdateList } from './transcript/projection/use-mobile-bot-update-list'
 import { MobileBotFirstScreen, useMobileBotFirstScreen } from './MobileBotFirstScreen'
-import { useMobileBotQuestionAnswering } from './transcript/bot-questions/use-mobile-bot-question-answering'
-import { MobileBotCardContexts } from './transcript/bot-cards/MobileBotCardContexts'
+import { mobileNativeChatOtherBotCard } from './transcript/bot-cards/mobile-native-chat-bot-cards'
+import type { NativeChatDirectiveBotCard } from '#shared/native-chat/bot-cards/native-chat-bot-card-kind'
 import type { MobileNativeChatViewProps } from './mobile-native-chat-view-props'
 import { useMobileNativeChatItemNavigation } from './transcript/viewport/use-mobile-native-chat-item-navigation'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
@@ -38,23 +38,19 @@ import { MobileNativeChatFloatingControls } from './lower-region/MobileNativeCha
 import { MobileNativeChatDraftComposer } from './composer/MobileNativeChatDraftComposer'
 import { MobileNativeChatComposerSlot } from './composer/MobileNativeChatComposerSlot'
 import { MobileNativeChatPromptCard } from './input/prompts/MobileNativeChatPromptCard'
-import {
-  MobileWorkerApprovalReceiptsContext,
-  useMobileWorkerApprovalReceiptPlacement
-} from './transcript/messages/MobileNativeChatWorkerApprovalReceipts'
+import { useMobileWorkerApprovalReceiptPlacement } from './transcript/messages/MobileNativeChatWorkerApprovalReceipts'
+import { useMobileNativeChatSubagentOpenValue } from './transcript/rows/use-mobile-native-chat-subagent-sheet'
 import type { MobileNativeChatMicProps } from './composer/dictation/MobileNativeChatComposerMic'
 import {
   NO_COMPOSER_TRAY,
   type ComposerTrayProps
 } from './composer/menus/use-mobile-native-chat-composer-tray'
-import { MobileNativeChatScrollRootsBoundary } from './transcript/viewport/MobileNativeChatScrollRootsBoundary'
-import { useMobileNativeChatUnderfill } from './transcript/ingestion/use-mobile-native-chat-underfill'
 import { MobileNativeChatRowList } from './transcript/MobileNativeChatRowList'
 import { useMobileNativeChatRowRenderer } from './transcript/projection/use-mobile-native-chat-row-renderer'
 import { MobileNativeChatDeliveryContext } from './transcript/notices/mobile-native-chat-delivery'
 import { useMobileNativeChatRefusedSends } from './transcript/notices/use-mobile-native-chat-refused-sends'
 import { MobileNativeChatOpenFileContext } from './links/mobile-native-chat-open-file-context'
-import { MobileNativeChatChangedFilesCardContext } from './transcript/tool-results/mobile-native-chat-changed-files-card-context'
+import { MobileNativeChatSubagentSheetHost } from './transcript/rows/MobileNativeChatSubagentSheetHost'
 import { MobileNativeChatDockMotion } from './lower-region/MobileNativeChatDockMotion'
 import { MobileNativeChatLowerRegion } from './lower-region/MobileNativeChatLowerRegion'
 import { MobileNativeChatQueueAbovePromptContext } from './lower-region/mobile-native-chat-lower-region-context'
@@ -170,7 +166,8 @@ export function MobileNativeChatView({
     ...tray
   } = NO_COMPOSER_TRAY,
   onOpenFile,
-  keyboardInset = 0
+  keyboardInset = 0,
+  subagents
 }: Props): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const underlay = useMobileNativeChatUnderlay()
@@ -305,6 +302,7 @@ export function MobileNativeChatView({
   })
 
   const workerReceipts = useMobileWorkerApprovalReceiptPlacement(turns, workerApprovals?.receipts)
+  const openSubagentValue = useMobileNativeChatSubagentOpenValue(subagents)
   const rowKeys = useMobileNativeChatRowKeys(folded, messages, sendSurfaceId, turns.presentation)
   const disclosures = useMobileNativeChatDisclosures(sendSurfaceId)
   const taskListPredecessors = useMemo(() => nativeChatTaskListPredecessors(data), [data])
@@ -490,34 +488,65 @@ export function MobileNativeChatView({
 
   return (
     <MobileNativeChatOpenFileContext value={onOpenFile}>
-      <GestureHandlerRootView style={styles.gestureRoot}>
-        <MobileNativeChatRidingColumn
-          testID="native-chat-view"
-          style={styles.root}
-          keyboardLift={keyboardInset}
-          floor={insets.bottom}
-          isFollowing={tail.pageListProps.isFollowing}
-        >
-          {readFailedFinally && emptyStateView ? (
-            emptyStateView
-          ) : (
-            <>
-              {body}
-              <MobileNativeChatDockMotion
-                scope={sendSurfaceId}
-                dock={dockKey}
-                markRows={tail.markRows}
+      <MobileNativeChatComposerMenuHost testID="native-chat-view" style={rootStyle}>
+        <MobileNativeChatSubagentSheetHost
+          subagents={subagents}
+          allMessages={messages}
+          fontScale={fontScale}
+        />
+        {status === 'loading' && messages.length === 0 ? (
+          <MobileStateView
+            loading
+            title={t('session.nativeChatView.loading', 'Loading conversation…')}
+          />
+        ) : firstScreen ? (
+          <MobileBotFirstScreen firstScreen={firstScreen} />
+        ) : (
+          <GestureHandlerRootView style={styles.listWrap}>
+            <MobileNativeChatListProviders
+              disclosures={disclosures}
+              drawReplyCard={drawReplyCard}
+              layoutKey={layoutKey}
+              openSubagent={openSubagentValue}
+              rowKeys={rowKeys}
+              sendFromCard={sendFromCard}
+              workerReceipts={workerReceipts}
+            >
+              <MobileNativeChatRowList
+                {...{
+                  tail,
+                  rowKeys,
+                  renderItem,
+                  footer,
+                  emptyStateView,
+                  onScroll,
+                  layoutKey
+                }}
+                {...{ header, hasHeader: hasMore === true, onNearTop: loadEarlierNearTop }}
+                rows={turns.listMessages}
+                runs={turns.presentation.workRuns.heads}
+                roots={disclosures.roots}
+                contentContainerStyle={styles.listContent}
+                {...{ itemJump, pinchGesture }}
+                promptCardState={promptCardState}
               />
-              <MobileNativeChatLowerRegion
-                scopeKey={sendSurfaceId}
-                composerPresent={!promptOwnsInput}
-              >
-                {lowerContent}
-              </MobileNativeChatLowerRegion>
-            </>
-          )}
-        </MobileNativeChatRidingColumn>
-      </GestureHandlerRootView>
+            </MobileNativeChatListProviders>
+            <MobileNativeChatFloatingControls
+              canvasFades
+              showJumpToTail={tail.showJumpToTail}
+              onJumpToTail={jumpToTail}
+            />
+          </GestureHandlerRootView>
+        )}
+        <MobileNativeChatDockMotion
+          scope={sendSurfaceId}
+          dock={dockKey}
+          markRows={tail.markRows}
+        />
+        <MobileNativeChatLowerRegion scopeKey={sendSurfaceId} composerPresent={!promptOwnsInput}>
+          {lowerContent}
+        </MobileNativeChatLowerRegion>
+      </MobileNativeChatComposerMenuHost>
     </MobileNativeChatOpenFileContext>
   )
 }

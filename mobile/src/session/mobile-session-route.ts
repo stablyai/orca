@@ -16,6 +16,8 @@ export type MobileSessionRouteParams = {
   worktreeId: string
   paneKey?: string
   botItem?: string
+  /** A provider subagent to open in the chat's sheet once its rows load. */
+  subagent?: string
   /** Added once to the bot's Home Chat draft, as its Ask in chat does. */
   homeDraft?: string
   name?: string
@@ -42,6 +44,7 @@ export function mobileSessionRouteTarget({
   name,
   paneKey,
   botItem,
+  subagent,
   homeDraft,
   executionHost,
   expectedPeerFingerprint,
@@ -62,6 +65,7 @@ export function mobileSessionRouteTarget({
       ...(paneKey ? { paneKey } : {}),
       ...(guard || paneKey ? { [SESSION_PANE_INTENT_PARAM]: guard ?? nextPaneIntent() } : {}),
       ...(botItem ? { botItem } : {}),
+      ...(subagent ? { subagent } : {}),
       ...(homeDraft ? { homeDraft } : {}),
       ...(executionHost ? { executionHost } : {}),
       ...(expectedPeerFingerprint ? { expectedPeerFingerprint } : {}),

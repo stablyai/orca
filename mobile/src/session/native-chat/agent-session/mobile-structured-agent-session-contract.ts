@@ -44,6 +44,7 @@ import type { MobileStructuredMcpPanel } from '../mcp/use-mobile-structured-mcp-
 import type { MobileStructuredAccountUsage } from '../usage/use-mobile-structured-account-usage'
 import type { MobileChatAttentionRead } from '../status/use-mobile-chat-attention-read'
 import type { MobileStructuredAsyncQuestionSkip } from './use-mobile-structured-async-questions'
+import type { NativeChatMessage } from '../../../../../src/shared/native-chat/native-chat-types'
 
 type HarnessSwitchOptions = Readonly<Record<string, string>>
 export type MobileStructuredHarnessSwitch = {
@@ -132,8 +133,8 @@ export type StructuredMobileSession = Omit<
     startFailureId: string | null
     /** The agent's suggested next message for an empty, idle composer; null when unavailable. */
     promptSuggestion: string | null
-    preWorkAgent: string | null
-    harnessSwitch: MobileStructuredHarnessSwitch
+    /** Raw projected rows by subagent id, for the subagent sheet; empty on an older host. */
+    subagentRows: ReadonlyMap<string, readonly NativeChatMessage[]>
   }
 
 export type MobileStructuredAgentSessionArgs = {

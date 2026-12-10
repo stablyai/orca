@@ -19,6 +19,8 @@ export type MobileSessionItemLink = {
   navigation: MobileSessionItemNavigation | null
   /** An access request the route asks to review, until `reviewed`. */
   access: { requestId: string; reviewed: () => void } | null
+  /** A worktree-list tap asked for this subagent's sheet; held until its rows load. */
+  subagent?: { pendingSubagentId: string | null; subagentOpened: (agentId: string) => void }
 }
 
 export function parseMobileSessionItemTarget(
