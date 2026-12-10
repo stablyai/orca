@@ -116,6 +116,7 @@ export function TabBarStaticCreateMenu({
     icon: <Server className={ICON_CLASS} />,
     actionId: remoteTerminalActionId(environment.id),
     run: () => {
+      queueNewActiveTerminalFocusAfterNewTabMenuClose()
       void openRemoteTerminal(environment.id)
     }
   }))
