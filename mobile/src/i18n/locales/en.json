@@ -6820,9 +6820,7 @@
       "showMoreBots_one": "Show {{count}} more bot",
       "showMoreBots_other": "Show {{count}} more bots",
       "paused": "Paused",
-      "pausedSummary": "{{title}}, {{count}} bots, {{attention}} need you",
-      "chatCount_one": "{{count}} chat",
-      "chatCount_other": "{{count}} chats"
+      "pausedSummary": "{{title}}, {{count}} bots, {{attention}} need you"
     },
     "chats": {
       "replying": "Replying…",
