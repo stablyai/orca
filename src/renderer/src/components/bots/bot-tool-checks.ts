@@ -182,7 +182,8 @@ function holdCheck(read: BotToolReads, scope: CheckScope): [Check, () => void] {
         read.bot,
         'bots.tools.problems',
         { botId: read.bot.id, scope },
-        { signal: request.signal, abortableLocal: true }
+        // A paired host's reply keeps the bound a one-shot call has; the subscription has none.
+        { signal: request.signal, abortableLocal: true, responseTimeoutMs: 15_000 }
       ).then((answer) => answer.problems),
       settled: null,
       users: 0,
