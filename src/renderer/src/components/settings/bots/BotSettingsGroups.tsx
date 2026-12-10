@@ -21,7 +21,6 @@ import {
   slackWorkspaces,
   SlackWorkspacesSettings
 } from '@/components/bots/slack/SlackWorkspacesSettings'
-import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -41,7 +40,6 @@ import {
   subscribeRelayedWslHosts
 } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import { useSharedBotHosts } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import { wakeRelayedWslHost } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-wake'
 import { SettingsSubsectionHeader, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { BotSettingsAccount, BotSettingsComputer } from './bot-settings-computers'
 import { useServerBotsEnabled } from './use-server-bots-enabled'
@@ -286,19 +284,10 @@ function ServerGroup({ computer }: { computer: BotSettingsComputer }): React.JSX
     () => relayedWslHostOf(computer.hostId)
   )
   const detail = botSettingsServerDetail(computer, t, relayed)
-  if (detail === null) {
-    return <LiveServerGroup computer={computer} />
-  }
-  return (
-    <SettingsGroup icon={Server} title={computer.name} detail={detail}>
-      {relayed?.idle && computer.state === 'offline' && !relayed.stopped ? (
-        <div>
-          <Button variant="outline" size="sm" onClick={() => void wakeRelayedWslHost(relayed)}>
-            {t('hosts.relayedWsl.wake', 'Wake')}
-          </Button>
-        </div>
-      ) : null}
-    </SettingsGroup>
+  return detail === null ? (
+    <LiveServerGroup computer={computer} />
+  ) : (
+    <SettingsGroup icon={Server} title={computer.name} detail={detail} />
   )
 }
 

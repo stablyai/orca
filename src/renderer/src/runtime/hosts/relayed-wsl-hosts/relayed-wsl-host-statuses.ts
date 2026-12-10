@@ -5,7 +5,7 @@ import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-r
 import type { RelayedWslHostView } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
-  followableRelayedWslHostIds,
+  loadableRelayedWslHostIds,
   relayedWslHostOf
 } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -27,9 +27,7 @@ export type RelayedWslHostStatusStore = {
 }
 
 /** Reads every loadable listed host's status; a host no longer listed loses its entry. A failed read
- *  keeps the last answer, since its machine's listing already says whether the host is reachable.
- *  A host its machine stopped idle is never read: the read would wake it, and its listing already
- *  says it sleeps. */
+ *  keeps the last answer, since its machine's listing already says whether the host is reachable. */
 export async function syncRelayedWslHostStatuses(
   views: readonly RelayedWslHostView[],
   store: RelayedWslHostStatusStore,
@@ -42,7 +40,7 @@ export async function syncRelayedWslHostStatuses(
     }
   }
   await Promise.all(
-    followableRelayedWslHostIds(views).map(async (environmentId) => {
+    loadableRelayedWslHostIds(views).map(async (environmentId) => {
       const status = await readStatus(environmentId).catch(() => null)
       if (status) {
         store.publish(environmentId, status)

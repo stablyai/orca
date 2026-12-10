@@ -1327,7 +1327,7 @@
         "offline": "{{host}} に接続できません",
         "relayedWslUpdateNeeded": "{{machine}} 上のこの WSL ホストの Orca を更新すると、ここでそのボットを管理できます",
         "relayedWslStopped": "この WSL ホストは停止しています。{{machine}} の Orca で起動すると、ここでそのボットを管理できます",
-        "relayedWslIdle": "この WSL ホストは {{machine}} でスリープ中です。起動するか、ワークスペースのいずれかを開くと、ここでそのボットを管理できます"
+        "relayedWslIdle": "この WSL ホストはスリープ中です。ワークスペースのいずれかを開くと起動し、ここでそのボットを管理できます"
       },
       "connectorsOnHost": "{{host}} のボットに連絡できる場所です。",
       "enableOnHost": "{{host}} でボットを有効にする",
