@@ -45,7 +45,7 @@ function resumeInLocalPane(
 
 describe('resuming a WSL chat in a local Windows pane without a project runtime', () => {
   it('resumes it when the pane itself runs WSL', () => {
-    for (const shell of [{ tab: 'wsl.exe' }, { setting: 'wsl.exe' }, { tab: 'bash.exe' }]) {
+    for (const shell of [{ tab: 'wsl.exe' }, { setting: 'wsl.exe' }]) {
       expect(resumeInLocalPane(shell)!.launchCommand).toMatch(/^cd '\/home\/me\/repo' && /)
     }
     const mntC = resumeInLocalPane({ setting: 'wsl.exe' }, undefined, '/mnt/c/repo/app')
@@ -54,6 +54,9 @@ describe('resuming a WSL chat in a local Windows pane without a project runtime'
 
   it('resumes a Git Bash chat recorded in MSYS form', () => {
     expect(resumeInLocalPane({ setting: 'git-bash' }, undefined, '/c/repo/app')).not.toBeNull()
+    for (const tab of ['bash.exe', 'bash', 'C:\\Program Files\\Git\\bin\\bash.exe']) {
+      expect(resumeInLocalPane({ tab }, undefined, 'C:\\repo')).not.toBeNull()
+    }
   })
 
   it('refuses it in a Windows shell, including a WSL setting a host runtime replaces', () => {

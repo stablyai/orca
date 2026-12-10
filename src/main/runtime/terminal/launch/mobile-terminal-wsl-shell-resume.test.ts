@@ -40,6 +40,9 @@ describe('main resume in a local Windows pane keyed on its shell', () => {
     expect(new LocalWindowsPaneRuntime('git-bash').resume('/c/repo')?.command).toContain(
       "'--resume'"
     )
+    for (const shell of ['bash.exe', 'C:\\Program Files\\Git\\bin\\bash.exe']) {
+      expect(new LocalWindowsPaneRuntime(shell).resume('C:\\repo')?.command).toContain("'--resume'")
+    }
     expect(new LocalWindowsPaneRuntime('powershell.exe').resume('/home/me/repo')).toBeNull()
   })
 })
