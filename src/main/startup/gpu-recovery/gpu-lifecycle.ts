@@ -168,11 +168,12 @@ export async function presentGpuFallbackRecoveredLaunchPrompt(
         crashesInWindow: marker.crashesInWindow
       }),
     restartWithHardware: () => {
-      state.isQuitting = true
+      // Register first: a failure must not leave this process marked as quitting.
       relaunchApp('gpu-fallback', {
         mode: 'hardware-retry',
         crashesInWindow: marker.crashesInWindow
       })
+      state.isQuitting = true
       destroySystemTray()
       app.exit(0)
     }
@@ -270,8 +271,9 @@ export async function handleGpuChildCrash(
       onRestartDeferred: () =>
         recordDurableCrashBreadcrumb('gpu_fallback_restart_deferred', fallbackData),
       restartIntoSafeGraphics: () => {
-        state.isQuitting = true
+        // Register first: a failure must not leave this process marked as quitting.
         relaunchApp('gpu-fallback', fallbackData)
+        state.isQuitting = true
         destroySystemTray()
         app.exit(0)
       }

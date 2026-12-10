@@ -81,7 +81,11 @@ export function registerWslDriveUncConversionHandlers(
             }
             // Quit, not exit: the window and the store flush the slept panes on the way out.
             setTimeout(() => {
-              relaunchApp('wsl-drive-conversion')
+              try {
+                relaunchApp('wsl-drive-conversion')
+              } catch {
+                // Already recorded as app_relaunch_failed; still quit normally so the window flushes.
+              }
               quitProcess()
             }, 150)
           },
