@@ -5,6 +5,13 @@ import type * as FsPromises from 'node:fs/promises'
 
 const spawnHeavyWorker = vi.hoisted(() => vi.fn())
 vi.mock('../../utility-worker-host/heavy-worker-spawn', () => ({ spawnHeavyWorker }))
+// Every hand-off to the disk-space worker goes through its request queue.
+const dispatch = vi.hoisted(() => vi.fn(async () => ({ id: 1, ok: true, row: { scanned: true } })))
+vi.mock('../../worker-threads/worker-thread-request-queue', () => ({
+  WorkerThreadRequestQueue: class {
+    dispatch = dispatch
+  }
+}))
 const realpath = vi.hoisted(() => vi.fn())
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
@@ -21,6 +28,8 @@ const { resolveGitCommand } =
   await import('../../git/command-runner/host-routing/git-command-resolution')
 const { measureReclaimableBytesViaWorker, scanLocalWorkspaceSpaceWorktreeViaWorker } =
   await import('../../workspaces/space-analysis/workspace-space-scan-worker-client')
+const { classifyWorkspaceSpaceError } =
+  await import('../../workspaces/space-analysis/workspace-space-scan-control')
 const { toDetectedListingRepoSnapshot } =
   await import('../../workspaces/catalog/worker/worktree-catalog-worker-protocol')
 const { preserveFolderUpgradeWorktreePathAsync, setFolderUpgradeBridgeOfflineCheck } =
@@ -77,6 +86,17 @@ describe('worker dispatch with the bridge offline', () => {
       measureReclaimableBytesViaWorker({ path: REPO, excludePaths: [] }, 5_000, signal)
     ).resolves.toBeNull()
     expect(spawnHeavyWorker).not.toHaveBeenCalled()
+    expect(dispatch).not.toHaveBeenCalled()
+    // Settings > Disk space lists it as unavailable (not scanned), never as a failed scan.
+    expect(classifyWorkspaceSpaceError(new WslBridgeOfflineError('Ubuntu')).status).toBe(
+      'unavailable'
+    )
+    noteWslBridgeOffline(false)
+    // Gate off: the same worktree goes to the worker as today.
+    await expect(
+      scanLocalWorkspaceSpaceWorktreeViaWorker(repo, worktree, 1, null)
+    ).resolves.toEqual({ scanned: true })
+    expect(dispatch).toHaveBeenCalledOnce()
   })
 
   it('tells the catalog worker, which then reads no path over 9P', async () => {
