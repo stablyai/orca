@@ -26509,6 +26509,8 @@
       "fileMoveFailed": "Failed to move '{{name}}'.",
       "fileRenameFailed": "Failed to rename '{{name}}'.",
       "worktreeCreateFailed": "Failed to create worktree.",
+      "setupScriptNotSentTooLarge": "The setup script was not sent to the workspace host because it exceeds {{limit}} characters.",
+      "archiveScriptNotSentTooLarge": "The archive script was not sent to the workspace host because it exceeds {{limit}} characters.",
       "missingBaseBranchHelp": "Create an initial commit (for example on main), or select an existing branch in Create From, then try again.",
       "baseBranchLookupFailedTitle": "Could not look up the base branch",
       "baseBranchLookupFailedMessage": "Git failed or timed out while looking up this repo's default base branch.",

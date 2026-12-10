@@ -21,6 +21,7 @@ import {
 } from '../../../workspace-hooks/created-worktree-setup-trust'
 import type { HookWorkspaceIdentity } from '../../../workspace-hooks/setup-hook-env-vars'
 import type { ShippedRepoHookSettings } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
+import { resolveHookCommandSourcePolicy } from '../../../../shared/workspace-setup/hooks/hook-command-source-policy'
 import { getDefaultRepoHookSettings } from '../../../../shared/workspace-setup/repo-hook-settings-defaults'
 import { scopeHooksToRepoKind } from '../../../../shared/folder-workspaces/folder-workspace-hooks'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
@@ -28,7 +29,7 @@ import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktre
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 /** One-shot merge for this create only; this host's own local setup script always wins over a client's. */
-function mergeShippedHookSettings(
+export function mergeShippedHookSettings(
   repo: WorkspaceHookOwner,
   shipped: ShippedRepoHookSettings | undefined
 ): WorkspaceHookOwner {
@@ -59,7 +60,17 @@ function mergeShippedHookSettings(
           : (repo.hookSettings?.scripts.archive ?? defaults.scripts.archive)
       },
       ...(shipped.setupRunPolicy ? { setupRunPolicy: shipped.setupRunPolicy } : {}),
-      ...(shipped.commandSourcePolicy ? { commandSourcePolicy: shipped.commandSourcePolicy } : {})
+      // A shipped setup script is this host's only local one, so the client's effective policy
+      // (unset resolves to local-only) must replace a host policy chosen for a repo without one.
+      ...(shipped.scripts?.setup?.trim()
+        ? {
+            commandSourcePolicy: resolveHookCommandSourcePolicy(shipped.commandSourcePolicy, {
+              hasLocalScript: true
+            })
+          }
+        : shipped.commandSourcePolicy
+          ? { commandSourcePolicy: shipped.commandSourcePolicy }
+          : {})
     }
   }
 }
@@ -163,10 +174,8 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
         )
       } catch (error) {
         console.error(`[hooks] Failed to prepare setup runner for ${worktreePath}:`, error)
-        if (isFolderRepo(repo)) {
-          const failed = `Setup did not run: Orca could not write its setup file in ${worktreePath}.`
-          warning = warning ? `${warning} Also ${failed}` : failed
-        }
+        const failed = `Setup did not run: Orca could not write its setup file in ${worktreePath}.`
+        warning = warning ? `${warning} Also ${failed}` : failed
       }
     } else {
       didStartInProcessSetupHook = true

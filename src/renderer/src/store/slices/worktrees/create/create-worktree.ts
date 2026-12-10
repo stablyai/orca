@@ -4,6 +4,7 @@ import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-c
 import { repoHostId } from '../listing/worktree-host-ownership'
 import {
   isUnresolvedOwnerHostId,
+  LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { adoptFromEndpoint } from '../../../host-catalog/endpoint-catalog-adoption'
@@ -28,7 +29,7 @@ import {
 import { showCreatedWorktreeBaseRefNotices } from './created-worktree-base-ref-notices'
 import { applyCreatedWorktree } from './created-worktree-state-merge'
 import { pickClientHookSettings, type WorktreeCreateRequest } from './worktree-create-payload'
-import { repoMatchesHostIdentity } from '../../../repos/repo-host-identity'
+import { findRepoForHost } from '../../../repos/repo-host-identity'
 import { holdCreatedSidebarWorkspace } from '@/components/sidebar/sidebar-feed/sidebar-pending-layer'
 import { resolveCreateCrossStoreParent } from './worktree-create-cross-store-parent'
 import { runCreateAttempt } from './worktree-create-attempt'
@@ -121,11 +122,14 @@ export function createCreateWorktree(
       })
       const createSettings = get().settings
       // Runtime creates run on the host, whose store never saw this machine's local Settings scripts.
+      // Why: Settings edits land on the desktop-owned row, not the destination runtime's catalog copy.
       const pickedHookSettings =
         target.kind === 'environment'
           ? pickClientHookSettings(
-              get().repos.find((repo) => repoMatchesHostIdentity(repo, repoId, creationHostId))
-                ?.hookSettings
+              (
+                findRepoForHost(get().repos, repoId, { hostId: LOCAL_EXECUTION_HOST_ID }) ??
+                findRepoForHost(get().repos, repoId, { hostId: creationHostId })
+              )?.hookSettings
             )
           : { warnings: [] }
       const clientHookSettings = pickedHookSettings.hookSettings
