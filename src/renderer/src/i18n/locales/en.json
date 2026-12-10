@@ -22537,6 +22537,8 @@
         "otherDevice": "another device"
       },
       "notices": {
+        "automaticSwitchMoved": "Moved to {{account}}",
+        "automaticSwitchOnwardMoved": "{{from}} isn't signed in. Switched to {{to}}",
         "contextCleared": "Context cleared",
         "compaction": "Context compacted",
         "idleCompaction": "Context compacted while idle",

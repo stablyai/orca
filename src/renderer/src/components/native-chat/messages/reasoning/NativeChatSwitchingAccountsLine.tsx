@@ -1,6 +1,5 @@
 import { useMemo } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import { getIntlLocaleForCopy } from '@/i18n/i18n'
 import { formatUsageLimitResetClock } from '../../../../../../shared/agent-session/failures/agent-session-usage-limit'
@@ -15,9 +14,10 @@ import type { NativeChatSettledTurns } from '../../../../../../shared/native-cha
 import { structuredAgentTurnAnchors } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { sayAgentSessionFailureTranslated } from '../notices/agent-session-failure-words-text'
 import { useNativeChatOrcaStopView } from '../notices/native-chat-orca-stop-context'
+import { NativeChatAutomaticSwitchDivider } from '../notices/NativeChatAutomaticSwitchRow'
 
-/** While another saved account may take a usage-limit turn over, the line under it says so, as a
- *  provider retry does; hovering reads the limit and its reset. */
+/** While another saved account may take a usage-limit turn over, a divider under it says so, where
+ *  "Moved to" lands next; hovering reads the limit and its reset. */
 export function NativeChatSwitchingAccountsLine({ agent }: { agent: string }) {
   const t = useTranslate()
   const cut = useNativeChatOrcaStopView().usageLimitSwitchHold
@@ -43,32 +43,30 @@ export function NativeChatSwitchingAccountsLine({ agent }: { agent: string }) {
     sayAgentSessionFailureTranslated
   )
   return (
-    <div
-      className="flex min-h-6 items-center gap-1.5 text-sm leading-relaxed text-chat-foreground-faint"
-      data-native-chat-turn-activity="true"
-      aria-live="polite"
-      aria-atomic="true"
-    >
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span
-            tabIndex={0}
-            className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <LoadingSpinner className="size-4 shrink-0" />
-            <span className="min-w-0 truncate text-chat-foreground">
-              {t(
-                'components.native-chat.status.switchingAccounts',
-                '{{agent}} hit its usage limit · switching accounts…',
-                { agent: agentName }
-              )}
-            </span>
-          </span>
-        </TooltipTrigger>
-        <TooltipContent side="right" sideOffset={8} className="max-w-sm break-words">
-          {limit}
-        </TooltipContent>
-      </Tooltip>
+    <div data-native-chat-turn-activity="true" aria-live="polite" aria-atomic="true">
+      <NativeChatAutomaticSwitchDivider
+        running
+        label={t(
+          'components.native-chat.status.switchingAccounts',
+          '{{agent}} hit its usage limit · switching accounts…',
+          { agent: agentName }
+        )}
+        wrap={(content) => (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span
+                tabIndex={0}
+                className="inline-flex min-w-0 items-center gap-1 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {content}
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={6} className="max-w-sm break-words">
+              {limit}
+            </TooltipContent>
+          </Tooltip>
+        )}
+      />
     </div>
   )
 }
