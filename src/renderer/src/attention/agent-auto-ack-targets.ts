@@ -87,12 +87,27 @@ export function resolveAutoAckTabTargets(state: AutoAckTargetState): AutoAckTabT
   return targets
 }
 
-/** The workbench's workspaces on screen: the active one, or every cell of the grid view showing it. */
+/**
+ * The workbench workspace whose agent output counts as read: the active one. Other grid cells are on
+ * screen too, but their output stays unread (and their header green) until the cell is made active.
+ */
 function shownTerminalWorkspaceIds(state: AutoAckTargetState): readonly string[] {
   if (state.activeView !== 'terminal' || !state.activeWorktreeId) {
     return []
   }
-  return onScreenGridWorkspaceIds(state.activeWorktreeId)
+  return [state.activeWorktreeId]
+}
+
+/** The active workspace or a grid cell drawn beside it: in sight, so no desktop notification for it. */
+export function isWorkspaceInSight(
+  state: Pick<AutoAckTargetState, 'activeView' | 'activeWorktreeId'>,
+  workspaceId: string
+): boolean {
+  return (
+    state.activeWorktreeId === workspaceId ||
+    (state.activeView === 'terminal' &&
+      onScreenGridWorkspaceIds(state.activeWorktreeId).includes(workspaceId))
+  )
 }
 
 export function onScreenWorkspaceIds(state: AutoAckTargetState): string[] {

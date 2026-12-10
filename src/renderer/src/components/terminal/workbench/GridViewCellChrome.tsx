@@ -18,6 +18,7 @@ import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/work
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useGridCellHeaderDrag } from './use-grid-cell-header-drag'
 import { focusActiveGridCell } from './focus-active-grid-cell'
+import { useGridCellUnread } from './use-grid-cell-unread'
 
 export const GRID_VIEW_CELL_HEADER_PX = 28
 
@@ -90,6 +91,8 @@ export function GridViewCellChrome({
   const inGrid = mode === 'grid'
   const startHeaderDrag = useGridCellHeaderDrag(rect.workspaceId)
   const highlighted = inGrid && isActive
+  // Green: an agent in a non-active cell said something since the cell was last active.
+  const unread = useGridCellUnread(rect.workspaceId) && inGrid && !isActive
   const backShortcut = useOptionalShortcutLabel('gridView.toggleFocus')
   const sidebarOpen = useAppStore((state) => state.sidebarOpen)
   const rightSidebarOpen = useAppStore((state) => state.rightSidebarOpen)
@@ -110,11 +113,14 @@ export function GridViewCellChrome({
           inGrid && 'cursor-grab',
           highlighted || !inGrid
             ? 'bg-accent font-medium text-foreground'
-            : 'bg-background text-muted-foreground'
+            : unread
+              ? 'bg-grid-view-unread/15 font-medium text-foreground'
+              : 'bg-background text-muted-foreground'
         )}
         style={{ ...box, height: headerHeight(rect) }}
         data-grid-view-cell-header={rect.workspaceId}
         data-current={highlighted ? 'true' : undefined}
+        data-unread={unread ? 'true' : undefined}
         onPointerDown={(event) => {
           activateGridCell(rect.workspaceId)
           if (inGrid) {
@@ -140,7 +146,11 @@ export function GridViewCellChrome({
             type="button"
             className={cn(
               'flex h-4 min-w-4 shrink-0 items-center justify-center rounded px-1 text-3xs font-semibold tabular-nums',
-              highlighted ? 'bg-grid-view-active text-white' : 'bg-muted text-muted-foreground',
+              highlighted
+                ? 'bg-grid-view-active text-white'
+                : unread
+                  ? 'bg-grid-view-unread text-white'
+                  : 'bg-muted text-muted-foreground',
               inGrid && 'hover:bg-grid-view-active hover:text-white'
             )}
             data-grid-view-cell-number={number}
