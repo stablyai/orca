@@ -14,13 +14,23 @@ export async function refuseWindowsDriveProject(
   await refuseWslHostWindowsDrivePath(path)
 }
 
-/** Git members run `git worktree add` in their source; a WSL host's Windows drive never hosts one. */
+/**
+ * Git members run `git worktree add` in their source; a WSL host's Windows drive never hosts one.
+ * A member may name its source by path or by linked repo, so both are checked.
+ */
 export async function refuseWindowsDriveGitMembers(
-  members: readonly { kind: 'git' | 'folder'; sourcePath?: string }[] | undefined
+  members: readonly { kind: 'git' | 'folder'; sourcePath?: string; repoId?: string }[] | undefined,
+  repoPath: (repoId: string) => string | undefined
 ): Promise<void> {
   for (const member of members ?? []) {
-    if (member.kind === 'git' && member.sourcePath) {
-      await refuseWslHostWindowsDrivePath(member.sourcePath)
+    if (member.kind !== 'git') {
+      continue
+    }
+    const linked = member.repoId ? repoPath(member.repoId) : undefined
+    for (const path of [member.sourcePath, linked]) {
+      if (path) {
+        await refuseWslHostWindowsDrivePath(path)
+      }
     }
   }
 }

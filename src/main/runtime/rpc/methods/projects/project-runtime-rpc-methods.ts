@@ -35,7 +35,10 @@ export const PROJECT_RUNTIME_METHODS = [
     handler: async (params, context) => {
       ownerOnly(context, 'Only the host owner can update project configuration.')
       // Members are validated before any write; a Git member never sources from a Windows drive.
-      await refuseWindowsDriveGitMembers(params.updates.members)
+      await refuseWindowsDriveGitMembers(
+        params.updates.members,
+        (repoId) => context.runtime.requireStore?.().getRepo(repoId)?.path
+      )
       return {
         project: context.runtime.updateProject(params.projectId, params.updates)
       }

@@ -18,6 +18,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 })
 
 import { materializePlainFolderTaskFolder } from './plain-folder-task-folder'
+import { runTaskFolderGit } from './task-folder-git'
 
 let sandbox: string
 let restore: () => void
@@ -65,4 +66,22 @@ it('never adds a Git worktree in a repo on a WSL host Windows drive', async () =
   ).rejects.toThrow(/Windows drive/)
   const worktrees = execFileSync('git', ['worktree', 'list'], { cwd: api, encoding: 'utf8' })
   expect(worktrees.trim().split('\n')).toHaveLength(1)
+})
+
+it('refuses every member worktree add on the drive, including a Git-anchored companion', async () => {
+  const repo = path.join(sandbox, 'mnt-c', 'web')
+  await mkdir(repo, { recursive: true })
+  execFileSync('git', ['init', '-b', 'main'], { cwd: repo, stdio: 'ignore' })
+  restore = simulateWslHostDrive(path.join(sandbox, 'mnt-c'))
+  await expect(
+    runTaskFolderGit(repo, [
+      'worktree',
+      'add',
+      '-b',
+      'x',
+      '--end-of-options',
+      path.join(sandbox, 'wt')
+    ])
+  ).rejects.toThrow(/Windows drive/)
+  expect(await runTaskFolderGit(repo, ['worktree', 'list'])).not.toContain(path.join(sandbox, 'wt'))
 })

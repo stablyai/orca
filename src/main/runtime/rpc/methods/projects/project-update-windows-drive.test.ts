@@ -32,12 +32,17 @@ describe('project.update members on a WSL host', () => {
     await rm(sandbox, { recursive: true, force: true })
   })
 
-  const update = async (kind: 'git' | 'folder') => {
+  const update = async (kind: 'git' | 'folder', source: 'path' | 'repo' = 'path') => {
     const updateProject = vi.fn(() => ({ id: 'p' }))
+    const drivePath = join(sandbox, 'mnt-c', 'api')
+    const store = {
+      getRepo: (id: string) => (id === 'drive-repo' ? { path: drivePath } : undefined)
+    }
     const dispatcher = new RpcDispatcher({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: project.update reaches only updateProject.
       runtime: {
         updateProject,
+        requireStore: () => store,
         getRuntimeId: () => 'runtime-test'
       } as unknown as OrcaRuntimeService,
       methods: PROJECT_RUNTIME_METHODS
@@ -51,7 +56,9 @@ describe('project.update members on a WSL host', () => {
           projectId: 'p',
           updates: {
             members: [
-              { id: 'm', displayName: 'api', kind, sourcePath: join(sandbox, 'mnt-c', 'api') }
+              source === 'path'
+                ? { id: 'm', displayName: 'api', kind, sourcePath: drivePath }
+                : { id: 'm', displayName: 'api', kind, repoId: 'drive-repo' }
             ]
           }
         }
@@ -63,6 +70,12 @@ describe('project.update members on a WSL host', () => {
 
   it('refuses a Git member sourced from the Windows drive before writing', async () => {
     const { response, updateProject } = await update('git')
+    expect(response).toMatchObject({ ok: false })
+    expect(updateProject).not.toHaveBeenCalled()
+  })
+
+  it('refuses a Git member that names the drive folder only by its linked repo', async () => {
+    const { response, updateProject } = await update('git', 'repo')
     expect(response).toMatchObject({ ok: false })
     expect(updateProject).not.toHaveBeenCalled()
   })

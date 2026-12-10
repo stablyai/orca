@@ -17,7 +17,6 @@ import type {
   ResolvedWorktreeMember
 } from './project-worktree-companion-members'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
-import { refuseWslHostWindowsDrivePath } from '../../terminal/launch/wsl-host-windows-drive-guard'
 
 function pathsOverlap(left: string, right: string): boolean {
   const a = left.toLowerCase()
@@ -206,8 +205,6 @@ export async function materializePlainFolderTaskFolder(args: {
               resolvedBase
             ]
           : ['worktree', 'add', '-b', safeBranchName, '--end-of-options', checkoutPath]
-      // Defence in depth: a WSL host's Windows drive never gets a Git worktree, whatever the catalog says.
-      await refuseWslHostWindowsDrivePath(companion.sourcePath)
       await runTaskFolderGit(companion.sourcePath, addArgs)
       rollbacks.push({
         kind: 'git',
