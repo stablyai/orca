@@ -203,6 +203,18 @@ vi.mock('../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host
 vi.mock('../../ports/paired-forwards/paired-port-forwards', () => ({
   closeAllPairedPortForwards: async () => {}
 }))
+// Same for install and the profile switch: nothing here installs leave lines, runs ref
+// maintenance or history GC, or transfers a project between profiles.
+vi.mock('../../external-conversations/external-conversation-leave-lines', () => ({
+  installedLeaveLines: () => null
+}))
+vi.mock('../../git/refs/maintenance/local-repo-ref-maintenance', () => ({
+  awaitPackedRefsLockRelease: async () => {}
+}))
+vi.mock('../../pty/history/terminal-history-gc', () => ({ cancelHistoryGc: () => {} }))
+vi.mock('../../orca-profiles/project-transfer/profile-project-transfer', () => ({}))
+vi.mock('../../orca-profiles/project-transfer/profile-active-transfer', () => ({}))
+vi.mock('../../orca-profiles/catalog/profile-project-presence', () => ({}))
 
 let wire: FakeConnectorCloud
 let seam: ReturnType<typeof fakeSeam>
