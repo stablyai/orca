@@ -200,8 +200,7 @@ async function launchWorkerAgent(
           startupAgent,
           promisedAgentChat,
           onWorkspaceCreated,
-          startupPrompt,
-          onStartupPromptCarry
+          startupPrompt
         }) => {
           created = await createWorkerWorktree({
             runtime: args.runtime,

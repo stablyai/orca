@@ -379,15 +379,21 @@ describe('a named custom agent dispatched through the real orchestration.workerS
       // The CLI exited with its visible-failure code; the dispatch must not read as success.
       const exit = await pane.fixture.worker.exited
       expect(exit.code).toBe(3)
+      // The carried-exit watcher records the stopped process-turn fact from its own poll, so it
+      // can land just after the child's exit resolves.
+      await vi.waitFor(
+        () =>
+          expect(
+            fx.db.getAttemptObservationFacts(started.dispatchId).some(
+              (fact) =>
+                fact.facet === 'process_turn' &&
+                fact.payload.process === 'stopped' &&
+                fact.payload.turn === 'finished'
+            )
+          ).toBe(true),
+        { timeout: 10_000, interval: 250 }
+      )
       const facts = fx.db.getAttemptObservationFacts(started.dispatchId)
-      expect(
-        facts.some(
-          (fact) =>
-            fact.facet === 'process_turn' &&
-            fact.payload.process === 'stopped' &&
-            fact.payload.turn === 'finished'
-        )
-      ).toBe(true)
       expect(
         projectAttemptOutcome({
           dispatchId: started.dispatchId,

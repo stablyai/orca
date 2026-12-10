@@ -97,7 +97,6 @@ export async function createExistingWorktreeWorkerTerminal(args: {
   reportDispatchId?: string
   /** Env-carrier agents (doubao) carry the task on the launch command, not typed after readiness. */
   startupEnv?: Record<string, string>
-  onStartupPromptCarry?: (carried: boolean) => void
   effects: WorkerEffect[]
   /** Whom the worker's tab is for (`workerTabPerson`): a teammate's joins their own workspace. */
   person: NewChatTabPerson

@@ -197,8 +197,10 @@ const child = (() => {
   if (cliShell === 'powershell') {
     // A quoted executable head is a string expression in PowerShell, not an invocation; the call
     // operator makes it run. -EncodedCommand carries the script without a second quoting pass
-    // through cmd.exe, which is where the single quotes used to be lost.
-    const script = /^\s*["']/.test(cliCommand) ? `& ${cliCommandLine}` : cliCommandLine
+    // through cmd.exe, which is where the single quotes used to be lost. -Command alone does not
+    // propagate a native CLI's exit code, so exit with the CLI's own $LASTEXITCODE.
+    const head = /^\s*["']/.test(cliCommand) ? `& ${cliCommandLine}` : cliCommandLine
+    const script = `${head}; exit $LASTEXITCODE`
     const encoded = Buffer.from(script, 'utf16le').toString('base64')
     return spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], cliSpawnOptions)
   }

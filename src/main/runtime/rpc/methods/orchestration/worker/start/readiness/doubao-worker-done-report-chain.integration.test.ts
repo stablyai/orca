@@ -386,7 +386,9 @@ describe('doubao structured completion — layer A: adapter really sends through
       REPORT_WRAPPER_OUT: wrapperOut
     })
     expect(result.code).toBe(0)
-    expect(result.stderr).toMatch(/worker_done report NOT sent/)
+    // A failed send cannot prove the runtime rejected the report (it may commit before its own
+    // process exits, or retry after our timeout), so the adapter reports the outcome as unknown.
+    expect(result.stderr).toMatch(/worker_done report outcome unknown \(send-failed\)/)
     expect(existsSync(wrapperOut)).toBe(true)
   })
 })

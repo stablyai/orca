@@ -383,18 +383,23 @@ describe('doubao worker dispatch state chain (production persistence + settlemen
     expect(liveProjection.outcomeSource).toBe('observation')
   })
 
-  it('rehydrates the doubao agent from a prior start_options via the production retry defaults', () => {
+  it('rehydrates the doubao agent from a prior start_options via the production retry defaults', async () => {
     const { db, taskId, dispatchId } = doubaoStartingDispatch()
-    const params = withRetryWorkerLaunchDefaults<Pick<WorkerStartInput, 'retryOf' | 'agent'>>(
-      {},
-      db,
-      taskId,
-      { retryOf: dispatchId }
-    )
+    // The workspace is chosen here; this test is about the inherited agent, and the retry
+    // defaults now require a reusable workspace when none is passed.
+    const params = await withRetryWorkerLaunchDefaults<
+      Pick<WorkerStartInput, 'retryOf' | 'agent' | 'worktree'>
+    >({}, db, taskId, {
+      retryOf: dispatchId,
+      worktree: 'current'
+    })
     expect(params.agent).toBe('doubao')
     // A caller-named agent wins over the inherited one.
-    const overridden = withRetryWorkerLaunchDefaults({}, db, taskId, {
+    const overridden = await withRetryWorkerLaunchDefaults<
+      Pick<WorkerStartInput, 'retryOf' | 'agent' | 'worktree'>
+    >({}, db, taskId, {
       retryOf: dispatchId,
+      worktree: 'current',
       agent: 'codex'
     })
     expect(overridden.agent).toBe('codex')
