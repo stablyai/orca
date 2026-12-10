@@ -63,7 +63,13 @@ export function subagentTranscriptReducer(
     case 'rows':
       return reduceRows(state, event)
     case 'open':
-      if (state.kind === 'unavailable') {
+      if (
+        state.kind === 'unavailable' ||
+        (state.kind === 'open' &&
+          state.intentId === null &&
+          state.childId === event.childId &&
+          sameBinding(state.binding, event.binding))
+      ) {
         return state
       }
       return {
