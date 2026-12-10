@@ -69,7 +69,9 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   'orca:terminal-direction-pad',
   /** Predictive local echo mode and predicted text style. */
   'orca:terminalPredictiveEchoMode',
-  'orca:terminalPredictiveEchoStyle'
+  'orca:terminalPredictiveEchoStyle',
+  /** Explicit per-page Desktop site / Mobile view choices in the browser pane. */
+  'orca:browserViewModes'
 ] as const
 
 /**
@@ -87,6 +89,7 @@ export const NEGOTIATED_PAGE_STORAGE_KEYS = [
   'orca:terminal-direction-pad',
   'orca:terminalPredictiveEchoMode',
   'orca:terminalPredictiveEchoStyle',
+  'orca:browserViewModes',
   CLOSED_BOT_GROUP_THREADS_PREFIX
 ] as const
 

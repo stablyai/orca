@@ -114,6 +114,15 @@ describe('closed bot group thread preferences', () => {
   })
 })
 
+describe('persisted browser view mode storage key', () => {
+  it('allows session pages to read/write orca:browserViewModes only when negotiated', () => {
+    expect(isPageStorageKey('orca:browserViewModes')).toBe(true)
+    expect(isPageStorageKeyForRoute('orca:browserViewModes', 'host-1', SESSION_ROUTE)).toBe(true)
+    expect(pageReadsStorageKey('orca:browserViewModes', null)).toBe(false)
+    expect(pageReadsStorageKey('orca:browserViewModes', ['orca:browserViewModes'])).toBe(true)
+  })
+})
+
 describe('what init may carry', () => {
   it('keeps an ordinary value and names the oversized value it drops', () => {
     const held = {
