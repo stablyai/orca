@@ -13,6 +13,7 @@ import {
   PI_RPC_SUBAGENTS_CHANNEL,
   PiRpcChildWorkRoster
 } from './rpc-child-work-roster'
+import { formatPiNotifyMessage } from './rpc-notify-format'
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 
 type Callback = { presentation: PiRpcDialogPresentation; claimed: boolean; bytes: number }
@@ -133,10 +134,11 @@ export class PiRpcDialogCallbacks {
   }
 
   private receiveNotify(frame: JsonlRpcRecord, id: string | number | null): void {
-    const message = typeof frame.message === 'string' ? frame.message.trim() : ''
-    if (!message) {
+    const raw = typeof frame.message === 'string' ? frame.message.trim() : ''
+    if (!raw) {
       return
     }
+    const message = formatPiNotifyMessage(raw)
     const tone =
       frame.notifyType === 'warning' || frame.notifyType === 'error' ? frame.notifyType : 'info'
     const text =
