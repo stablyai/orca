@@ -6,6 +6,7 @@ export type NativeMethod =
   | 'listApps'
   | 'launchApp'
   | 'listWindows'
+  | 'captureWindow'
   | 'getAppState'
   | 'click'
   | 'performSecondaryAction'
@@ -20,7 +21,13 @@ export type NativeMethod =
 
 export type NativeActionMethod = Exclude<
   NativeMethod,
-  'handshake' | 'listApps' | 'launchApp' | 'listWindows' | 'getAppState' | 'terminate'
+  | 'handshake'
+  | 'listApps'
+  | 'launchApp'
+  | 'listWindows'
+  | 'captureWindow'
+  | 'getAppState'
+  | 'terminate'
 >
 
 export type NativeResponse =

@@ -72,6 +72,7 @@ import {
   NativeChatWorkerApprovalTimeline,
   nativeChatWorkerApprovalParty
 } from './worker-approvals/NativeChatWorkerApprovals'
+import { NativeChatComputerUseLivePreview } from './computer-use/NativeChatComputerUseLivePreview'
 
 export function NativeChatStructuredSession(props: Omit<NativeChatStructuredViewProps, 'mode'>) {
   const { ownerWorktreeId, turnBot, bot: chatBot } = useBotChatOwner(props)
@@ -332,6 +333,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
             <NativeChatUsageLimitActionsProvider {...usageProviderProps}>
               {subagents.dock}
               <NativeChatPairedServerAskStack bot={chatBot} sessionId={props.sessionId} />
+              <NativeChatComputerUseLivePreview pane={props} chat={controller} />
               {prompt ? null : (
                 <NativeChatStructuredComposerTabStrips
                   runtimeContext={imageRuntimeContext}

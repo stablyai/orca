@@ -343,7 +343,7 @@
 1 src/main/computer/macos-permissions/macos-computer-use-permission-status-gate.ts
 6 src/main/computer/macos-permissions/macos-computer-use-permission-status.ts
 5 src/main/computer/macos-permissions/macos-computer-use-permissions.ts
-7 src/main/computer/sidecar-transport/sidecar-client.ts
+8 src/main/computer/sidecar-transport/sidecar-client.ts # live-preview capture reuses the running sidecar; its entry-path existsSync runs once per sidecar start
 2 src/main/connector-cloud/connector-cloud-install.ts
 1 src/main/connector-cloud/connector-cloud.ts
 3 src/main/connector-cloud/connector-host-install.ts
@@ -1184,7 +1184,7 @@
 1 src/main/runtime/rpc/methods/bots-tools-owned-sign-in.ts
 7 src/main/runtime/rpc/methods/bots-tools.ts # +1 botOwnTool now reads the credential store in its own file; it always did, through botToolSignInState
 1 src/main/runtime/rpc/methods/browser/browser-identity-rpc.ts
-15 src/main/runtime/rpc/methods/computer/computer.ts
+8 src/main/runtime/rpc/methods/computer/computer.ts
 1 src/main/runtime/rpc/methods/google-files.ts
 1 src/main/runtime/rpc/methods/host-management/environment-doctor.ts
 1 src/main/runtime/rpc/methods/host-management/host-capabilities.ts

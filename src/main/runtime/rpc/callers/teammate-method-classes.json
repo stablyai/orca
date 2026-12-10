@@ -866,6 +866,7 @@
     "computer.launchApp",
     "computer.listApps",
     "computer.listWindows",
+    "computer.livePreview",
     "computer.pasteText",
     "computer.performSecondaryAction",
     "computer.permissions",

@@ -14,22 +14,11 @@ import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecy
 import { RuntimeClientError } from '../runtime-client-error'
 import { COMPUTER_SIDECAR_DEV_BUILD_ENV } from './computer-sidecar-dev-build-env'
 import { isComputerSidecarDiagnostic, logComputerDiagnostic } from './computer-sidecar-diagnostics'
+import type { NativeMethod } from '../macos-native/macos-native-provider-contract'
 
 export type ComputerSidecarMethod =
+  | Exclude<NativeMethod, 'handshake' | 'terminate'>
   | 'capabilities'
-  | 'listApps'
-  | 'launchApp'
-  | 'listWindows'
-  | 'getAppState'
-  | 'click'
-  | 'performSecondaryAction'
-  | 'scroll'
-  | 'drag'
-  | 'typeText'
-  | 'pressKey'
-  | 'hotkey'
-  | 'pasteText'
-  | 'setValue'
 
 type ComputerSidecarRequest = {
   id: number

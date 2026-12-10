@@ -21,7 +21,9 @@ export const ComputerTarget = lazyZodSchema(() =>
   z.object({
     app: requiredString('Missing app'),
     session: OptionalString,
-    worktree: OptionalString
+    worktree: OptionalString,
+    // The chat whose agent ran the command, for that chat's live preview; older runtimes strip it.
+    callerSessionId: OptionalString
   })
 )
 

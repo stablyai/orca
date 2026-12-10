@@ -24541,6 +24541,26 @@
       },
       "steer": {
         "unread": "Steer · waiting to be read"
+      },
+      "computer-use-preview": {
+        "strip-label": "Computer use",
+        "hide": "Hide live preview",
+        "show": "Show live preview",
+        "window-closed": "This window closed or can't be found.",
+        "window-hidden": "This window isn't on screen right now.",
+        "permission": "Screen Recording is off for Orca Computer Use.",
+        "unsupported": "Live preview isn't available on this platform.",
+        "capture-failed": "Couldn't capture this window.",
+        "ended": "Computer use ended.",
+        "connecting": "Connecting to {{app}}…",
+        "switching": "Switching to {{app}}…",
+        "waiting": "Waiting for a new frame…",
+        "region": "Live preview of {{app}}",
+        "badge-live": "Live",
+        "badge-ended": "Ended",
+        "open-settings": "Open Computer Use settings",
+        "show-window": "Show only the app window",
+        "show-screen": "Show the whole screen"
       }
     },
     "tab": {

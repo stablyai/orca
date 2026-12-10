@@ -3,6 +3,8 @@ import type {
   ComputerLaunchAppResult,
   ComputerListAppsResult,
   ComputerListWindowsResult,
+  ComputerLivePreviewScope,
+  ComputerWindowCapture,
   ComputerProviderCapabilities,
   ComputerSnapshotResult
 } from '../../../shared/computer/computer-use-runtime-types'
@@ -13,11 +15,8 @@ import {
 import { validateComputerSidecarPasteText } from '../action-contracts/computer-sidecar-paste-validation'
 import { assertTeamAllowsComputerUse } from '../computer-team-policy'
 import { getForkedChildEntryPath } from '../../worker-threads/forked-child-entry-path'
-import {
-  ComputerSidecarProcess,
-  computerSidecarMissingMessage,
-  type ComputerSidecarMethod
-} from './computer-sidecar-process'
+import type { NativeActionMethod } from '../macos-native/macos-native-provider-contract'
+import { ComputerSidecarProcess, computerSidecarMissingMessage } from './computer-sidecar-process'
 
 // Bundled beside orcad.js on servers and under out/main on desktop.
 export const COMPUTER_SIDECAR_ENTRY_FILENAME = 'computer-sidecar.js'
@@ -46,6 +45,16 @@ export async function callComputerSidecarListWindows(
   return (await getComputerSidecar().call('listWindows', params)) as ComputerListWindowsResult
 }
 
+export async function callComputerSidecarCaptureWindow(params: {
+  pid: number
+  windowId: number
+  maxEdge: number
+  scope: ComputerLivePreviewScope
+}): Promise<ComputerWindowCapture> {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sidecar returns the helper's captureWindow result unchanged, like its sibling calls.
+  return (await getComputerSidecar().call('captureWindow', params)) as ComputerWindowCapture
+}
+
 export async function callComputerSidecarSnapshot(
   params: unknown
 ): Promise<ComputerSnapshotResult> {
@@ -53,10 +62,7 @@ export async function callComputerSidecarSnapshot(
 }
 
 export async function callComputerSidecarAction(
-  method: Exclude<
-    ComputerSidecarMethod,
-    'capabilities' | 'listApps' | 'launchApp' | 'listWindows' | 'getAppState'
-  >,
+  method: NativeActionMethod,
   params: unknown
 ): Promise<ComputerActionResult> {
   const validation = validateComputerSidecarPasteText(method, params)

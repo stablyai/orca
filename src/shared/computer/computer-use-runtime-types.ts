@@ -116,6 +116,8 @@ export type ComputerActionMetadata = {
   fallbackReason?: string | null
   targetWindowId?: number | null
   targetWindowIndex?: number | null
+  /** Window-local points at pointer delivery; an AX action without a pointer has no location. */
+  clickPoint?: ComputerClickPoint
   // Absent from providers that predate background input (Linux, older Windows and macOS helpers).
   delivery?: 'background' | 'foreground'
   // Present when scroll observed a scroll bar before and after the action.
@@ -242,3 +244,69 @@ export type ComputerListAppsResult = {
     useCount: number | null
   })[]
 }
+
+/** What a live preview shows: the target window alone, or the whole display showing it. */
+export type ComputerLivePreviewScope = 'window' | 'display'
+
+type ComputerRect = { x: number; y: number; width: number; height: number }
+/** A fraction of a frame, 0 to 1 on each axis. */
+export type ComputerFrameRect = ComputerRect
+
+export type ComputerClickPoint = {
+  x: number
+  y: number
+  windowId: number
+  windowWidth: number
+  windowHeight: number
+  at: number
+}
+
+export const COMPUTER_PREVIEW_CLICK_MS = 1_000
+export type ComputerPreviewClick = { x: number; y: number; at: number }
+
+/** The macOS helper's live-preview capture: the window without its native title bar, or its whole display; none when it is off screen. */
+export type ComputerWindowCapture = {
+  title: string
+  isOffscreen: boolean
+  screenshot?: Pick<ComputerScreenshotData, 'format' | 'width' | 'height'> & { data: string }
+  /** Display captures only: where the window sits in the frame. */
+  windowFrame?: ComputerFrameRect
+  /** Actual encoded area in window-local points, before downsampling. It can extend outside the window. */
+  captureArea?: ComputerRect & { windowWidth: number; windowHeight: number }
+}
+
+/** The window a chat's agent last used through `orca computer`, as its host saw it. */
+export type ComputerLivePreviewTarget = {
+  /** Changes only when the chat moves to another window, so a frame names the target it shows. */
+  revision: number
+  appName: string
+  windowTitle: string
+  /** How long ago, on the host's clock, the agent last used this window. */
+  ageMs: number
+}
+
+export type ComputerLivePreviewState =
+  /** This chat has not used computer use on this host, or its target expired. */
+  | { state: 'idle' }
+  /** `frame` is absent when only the target was asked for, or the target just moved. */
+  | {
+      state: 'live'
+      target: ComputerLivePreviewTarget
+      frame?: {
+        src: string
+        width: number
+        height: number
+        windowFrame?: ComputerFrameRect
+        click?: ComputerPreviewClick
+      }
+    }
+  | {
+      state: 'unavailable'
+      target: ComputerLivePreviewTarget
+      reason:
+        | 'window_closed'
+        | 'window_hidden'
+        | 'permission_denied'
+        | 'unsupported'
+        | 'capture_failed'
+    }

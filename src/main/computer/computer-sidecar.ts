@@ -65,6 +65,15 @@ async function dispatch(method: string, params: Record<string, unknown>): Promis
     case 'listWindows': {
       return await provider.listWindows(params)
     }
+    case 'captureWindow': {
+      if (!('captureWindow' in provider)) {
+        throw new RuntimeClientError(
+          'unsupported_capability',
+          "this computer-use provider can't capture a window for a live preview"
+        )
+      }
+      return await provider.captureWindow(params)
+    }
     case 'getAppState': {
       return treeBaselines.apply(params, await provider.snapshot(params))
     }

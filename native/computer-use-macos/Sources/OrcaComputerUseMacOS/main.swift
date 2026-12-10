@@ -308,6 +308,7 @@ final class Provider {
     private var manualAccessibilityRequests: [pid_t: (launched: Date?, at: Date)] = [:]
     /// Per window and axis, whether AXScroll*ByPage moves the scroll bar opposite its name (#56322).
     private var invertedScrollAxes: [ScrollDirectionCacheKey: Bool] = [:]
+    private var untrimmedPreviewSizes: [CGWindowID: CGSize] = [:]
 
     init() {
         // Why: the system-wide element sets the wait for every AX call in this process, so a hung app costs one bounded timeout whatever the macOS default.
@@ -324,6 +325,8 @@ final class Provider {
             return try launchApp(params: params)
         case "listWindows":
             return try listWindows(params: params)
+        case "captureWindow":
+            return try captureWindow(params: params)
         case "getAppState":
             let params = isForegroundRequest(params) ? try recoverRequestedWindow(params: params) : params
             return try renderSnapshot(observe(params: params))
@@ -983,6 +986,95 @@ final class Provider {
         ]
     }
 
+    /// A live preview frame: the window without its native title bar, or with `scope: display` everything on the display
+    /// showing it and where the window sits there. No tree walk or snapshot cache, and nothing is raised.
+    private func captureWindow(params: [String: JSONValue]) throws -> [String: Any] {
+        let rawPid = try requiredInteger(params, "pid")
+        guard let windowId = try requestedWindowId(params) else {
+            throw ProviderError.coded("invalid_argument", "missing windowId")
+        }
+        guard let pid = pid_t(exactly: rawPid), let app = appByPid(pid) else {
+            throw ProviderError.coded("app_not_found", "app pid:\(rawPid) is not running")
+        }
+        try rejectBlockedApp(app)
+        // Why: apps keep closed windows off screen, outside every Space; minimized and other-Space ones stay in one.
+        guard let candidate = WindowCapture.candidate(windowId: windowId, pid: app.pid),
+              candidate.isOnScreen || WindowSpaces.windowsInAnySpace([windowId])?.contains(windowId) != false
+        else {
+            throw ProviderError.coded("window_not_found", "window \(Int(windowId)) of \(app.name) is closed")
+        }
+        // Why: probing image APIs before the TCC preflight can raise a Screen Recording prompt.
+        guard screenCaptureTrustedSettled() else {
+            throw ProviderError.coded("permission_denied", "Screen Recording permission is required for Orca Computer Use to show this window.")
+        }
+        let maxEdge = min(max(try optionalInteger(params, "maxEdge") ?? 960, 160), 1600)
+        let options = ScreenshotOptions(format: .jpeg, maxEdge: maxEdge)
+        var result: [String: Any] = ["title": candidate.title ?? "", "isOffscreen": !candidate.isOnScreen]
+        let screenshot = { (encoded: EncodedScreenshot) -> [String: Any] in
+            ["data": encoded.data.base64EncodedString(), "format": encoded.format.rawValue, "width": encoded.width, "height": encoded.height]
+        }
+        guard candidate.isOnScreen else {
+            return result
+        }
+        if params["scope"]?.string == "display" {
+            guard let display = Self.displayBounds(showing: candidate.bounds),
+                  // Nominal resolution: a preview is far smaller than the display, and Retina pixels cost twice the capture.
+                  let image = CGWindowListCreateImage(display, .optionOnScreenOnly, kCGNullWindowID, .nominalResolution),
+                  let encoded = ScreenshotEncoding.encode(image, windowWidth: display.width, options: options)
+            else {
+                return result
+            }
+            let window = candidate.bounds.intersection(display)
+            result["screenshot"] = screenshot(encoded)
+            result["captureArea"] = PreviewCaptureArea.area(display, window: candidate.bounds)
+            result["windowFrame"] = [
+                "x": (window.minX - display.minX) / display.width,
+                "y": (window.minY - display.minY) / display.height,
+                "width": window.width / display.width,
+                "height": window.height / display.height,
+            ]
+            return result
+        }
+        let nominal = max(candidate.bounds.width, candidate.bounds.height) >= CGFloat(maxEdge)
+        guard let image = CGWindowListCreateImage(.null, .optionIncludingWindow, windowId, nominal ? [.boundsIgnoreFraming, .nominalResolution] : [.boundsIgnoreFraming, .bestResolution]) else {
+            return result
+        }
+        // The image spans the window's bounds exactly, so the trim scales from points to its pixels.
+        let trim = Int((previewTitleBarHeight(app, candidate) * CGFloat(image.height) / max(candidate.bounds.height, 1)).rounded())
+        guard let content = trim > 0 ? image.cropping(to: CGRect(x: 0, y: trim, width: image.width, height: image.height - trim)) : image,
+              let encoded = ScreenshotEncoding.encode(content, windowWidth: candidate.bounds.width, options: options)
+        else {
+            return result
+        }
+        result["screenshot"] = screenshot(encoded)
+        result["captureArea"] = PreviewCaptureArea.window(candidate.bounds, imageHeight: image.height, trimmedPixels: trim)
+        return result
+    }
+
+    /// The display holding most of a window, in the global coordinates window bounds use.
+    private static func displayBounds(showing window: CGRect) -> CGRect? {
+        var displays = [CGDirectDisplayID](repeating: 0, count: 16)
+        var count: UInt32 = 0
+        guard CGGetDisplaysWithRect(window, UInt32(displays.count), &displays, &count) == .success else { return nil }
+        return displays.prefix(Int(count)).map(CGDisplayBounds).max { lhs, rhs in
+            let left = lhs.intersection(window), right = rhs.intersection(window)
+            return left.width * left.height < right.width * right.height
+        }
+    }
+
+    private func previewTitleBarHeight(_ app: AppDescriptor, _ window: WindowCandidate) -> CGFloat {
+        if untrimmedPreviewSizes[window.windowId] == window.bounds.size { return 0 }
+        // Observe already resolved this exact window; never search the app's AX windows on the preview queue.
+        guard let element = otherSpaceLookups[app.pid]?.elements[window.windowId] else { return 0 }
+        let height = PreviewTitleBar.height(of: element, window: window.bounds)
+        // A toolbar can become unified without a resize. Cache only the safe full-window fallback.
+        if height == 0 {
+            if untrimmedPreviewSizes.count >= 32 { untrimmedPreviewSizes.removeAll() }
+            untrimmedPreviewSizes[window.windowId] = window.bounds.size
+        }
+        return height
+    }
+
     private func appByPid(_ pid: pid_t) -> AppDescriptor? {
         guard let app = NSRunningApplication(processIdentifier: pid),
               !app.isTerminated,
@@ -1195,6 +1287,14 @@ final class Provider {
         }
         let modifiers = try parseClickModifiers(params["modifiers"]?.string)
         let foreground = isForegroundRequest(params)
+        func deliver(at point: CGPoint, element: AXUIElement? = nil) throws -> [String: Any] {
+            unfocusedTargetClick = try clickPointer(at: point, button: button, count: count, modifiers: modifiers, snapshot: snapshot, foreground: foreground, element: element)
+            return [
+                "windowId": Int(snapshot.windowId), "windowWidth": snapshot.windowBounds.width, "windowHeight": snapshot.windowBounds.height,
+                "x": point.x - snapshot.windowBounds.minX, "y": point.y - snapshot.windowBounds.minY,
+                "at": Int64(Date().timeIntervalSince1970 * 1000),
+            ]
+        }
         if let elementIndex = try optionalInteger(params, "elementIndex") {
             let record = try element(snapshot, elementIndex)
             try requireEnabled(record, snapshot: snapshot)
@@ -1221,29 +1321,23 @@ final class Provider {
                 try requireBackgroundInputReachable(snapshot, input: "pointer click")
             }
             let point = try pointerTarget(record, snapshot: snapshot)
-            unfocusedTargetClick = try clickPointer(at: point, button: button, count: count, modifiers: modifiers, snapshot: snapshot, foreground: foreground, element: record.element)
-            guard unselectedRow else {
-                return actionMetadata(
-                    path: "synthetic",
-                    fallbackReason: "actionUnsupported",
-                    verification: unverifiedAction(reason: "synthetic_input")
-                )
-            }
-            return rowClickMetadata(
-                try RowSelectionClick.confirm(record.element, ax: rowSelection),
-                path: "synthetic",
-                actionName: nil
-            )
+            let clickPoint = try deliver(at: point, element: record.element)
+            var action = unselectedRow
+                ? try rowClickMetadata(RowSelectionClick.confirm(record.element, ax: rowSelection), path: "synthetic", actionName: nil)
+                : actionMetadata(path: "synthetic", fallbackReason: "actionUnsupported", verification: unverifiedAction(reason: "synthetic_input"))
+            action["clickPoint"] = clickPoint
+            return action
         }
         if !foreground {
             try requireBackgroundInputReachable(snapshot, input: "pointer click")
         }
         let point = try coordinatePoint(params: params, xKey: "x", yKey: "y", snapshot: snapshot)
-        unfocusedTargetClick = try clickPointer(at: point, button: button, count: count, modifiers: modifiers, snapshot: snapshot, foreground: foreground)
-        return actionMetadata(
+        var action = actionMetadata(
             path: "synthetic",
             verification: unverifiedAction(reason: "synthetic_input")
         )
+        action["clickPoint"] = try deliver(at: point)
+        return action
     }
 
     /// The selection reading back on verifies a row click; a row it never selected stays unverified.
@@ -3739,6 +3833,16 @@ private struct WindowCapture {
         } else {
             self.image = nil
         }
+    }
+
+    /// One window of the process, read without listing every window on the system.
+    static func candidate(windowId: CGWindowID, pid: pid_t) -> WindowCandidate? {
+        // The array holds raw CGWindowIDs, not CFNumbers, so it is built without value callbacks.
+        var ids: [UnsafeRawPointer?] = [UnsafeRawPointer(bitPattern: UInt(windowId))]
+        guard let array = CFArrayCreate(kCFAllocatorDefault, &ids, 1, nil) else { return nil }
+        let infos = CGWindowListCreateDescriptionFromArray(array) as? [[String: Any]] ?? []
+        guard let info = infos.first, info[kCGWindowOwnerPID as String] as? pid_t == pid else { return nil }
+        return candidate(info, includeOffScreen: true)
     }
 
     /// Off-screen windows include minimized, hidden and other-Space ones, but also closed windows apps keep; see `windowInventory`.
