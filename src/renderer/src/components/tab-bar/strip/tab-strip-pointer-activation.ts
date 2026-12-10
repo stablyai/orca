@@ -20,6 +20,7 @@ export function useTabStripPointerActivation({
     event: React.PointerEvent,
     dragListener?: (event: React.PointerEvent<Element>) => void
   ) => void
+  onKeyDown: (event: React.KeyboardEvent) => void
 } {
   const onActivateRef = useRef(onActivate)
   useLayoutEffect(() => {
@@ -100,5 +101,22 @@ export function useTabStripPointerActivation({
     [disabled]
   )
 
-  return { onPointerDown, retirePendingActivation }
+  // The tab root is a focusable role=button, so Enter and Space must activate it like a click.
+  const onKeyDown = useCallback(
+    (event: React.KeyboardEvent) => {
+      if (
+        disabled ||
+        event.target !== event.currentTarget ||
+        event.repeat ||
+        (event.key !== 'Enter' && event.key !== ' ')
+      ) {
+        return
+      }
+      event.preventDefault()
+      onActivateRef.current()
+    },
+    [disabled]
+  )
+
+  return { onPointerDown, retirePendingActivation, onKeyDown }
 }

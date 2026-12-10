@@ -126,9 +126,11 @@ export default function BrowserTab({
   }, [menuOpen])
 
   // Activate on pointer-up so drag gestures cannot switch tabs mid-drag.
-  const { onPointerDown: onTabPointerDown, retirePendingActivation } = useTabStripPointerActivation(
-    { onActivate }
-  )
+  const {
+    onPointerDown: onTabPointerDown,
+    retirePendingActivation,
+    onKeyDown: onTabKeyDown
+  } = useTabStripPointerActivation({ onActivate })
   const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)
   const slotProps = useTabStripSlotProps(tab.id, isActive)
 
@@ -141,6 +143,7 @@ export default function BrowserTab({
       {...attributes}
       {...listeners}
       className={`w-full group relative flex items-center h-pill px-2 text-xs cursor-pointer select-none ${getDropIndicatorClasses(dropIndicator ?? null)} ${getTabRootStateClasses(isActive)}`}
+      onKeyDown={onTabKeyDown}
       onPointerDown={(e) => {
         onTabPointerDown(
           e,
