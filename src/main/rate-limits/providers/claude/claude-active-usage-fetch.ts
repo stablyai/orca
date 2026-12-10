@@ -17,6 +17,8 @@ import type { ClaudeRateLimitFetchOptions } from './claude-usage-fetch-options'
 import { abortedClaudeRateLimitResult, makeClaudeUsageResult } from './claude-usage-result'
 import { CLAUDE_PROFILE_MISSING_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { withUsageReadingAccount } from '../usage-reading-account'
+import { resolveLoginShellEnvironment } from '../../../startup/shell-environment/login-shell-environment'
+import { findCopiedSystemDefaultMismatch } from './claude-copied-system-default'
 
 /** Usage observes the account; only a user-started Claude process may refresh its login. */
 export async function fetchActiveClaudeRateLimits(
@@ -55,8 +57,22 @@ async function readActiveClaudeRateLimits(
     !credentials.token &&
     !credentials.unavailable &&
     !credentials.hasRefreshableCredentials &&
+    !credentials.hasSubscriptionRecord &&
     metadata.authProvenance === 'system'
   ) {
+    if (options?.authPreparation?.runtime !== 'wsl') {
+      const loginEnv = await resolveLoginShellEnvironment({ cachedOnly: true }).catch(() => null)
+      if (
+        loginEnv?.CLAUDE_CODE_OAUTH_TOKEN?.trim() ||
+        process.env.CLAUDE_CODE_OAUTH_TOKEN?.trim()
+      ) {
+        return makeClaudeUsageResult('error', 'Claude usage updates the next time Claude runs.', {
+          ...metadata,
+          failureKind: 'missing-scope',
+          attemptedSources: []
+        })
+      }
+    }
     return makeClaudeUsageResult('unavailable', 'No subscription plan — API key billing', {
       ...metadata,
       failureKind: 'missing-credentials',
@@ -76,6 +92,23 @@ async function readActiveClaudeRateLimits(
       }
     )
   }
+  if (metadata.authProvenance === 'system' && options?.authPreparation?.runtime !== 'wsl') {
+    const copiedMismatch = await findCopiedSystemDefaultMismatch(credentials, options?.signal)
+    if (options?.signal?.aborted) {
+      return abortedClaudeRateLimitResult()
+    }
+    if (copiedMismatch) {
+      return makeClaudeUsageResult(
+        'error',
+        `System default credentials match ${copiedMismatch.email}. Sign in to System default again.`,
+        {
+          ...metadata,
+          failureKind: 'missing-credentials',
+          attemptedSources: []
+        }
+      )
+    }
+  }
   // An idle login's lapsed token stays rejected; re-sending it each pass draws an hour-long 429.
   const hold =
     options?.rejectedTokensByHome && options.authPreparation
@@ -87,6 +120,7 @@ async function readActiveClaudeRateLimits(
       : null
   const rejection = hold?.byHome.get(hold.home)
   if (
+    !options?.ignoreRejectedTokenHold &&
     hold &&
     rejection?.fingerprint === hold.fingerprint &&
     Date.now() - rejection.rejectedAt < REJECTED_TOKEN_RETRY_MS

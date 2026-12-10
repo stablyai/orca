@@ -3,6 +3,7 @@ import type {
   CrashReportBreadcrumbInput,
   CrashReportDetailValue
 } from './crash-reporting'
+import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 
 const MAX_STRING_DETAIL_LENGTH = 240
 const MAX_STACK_DETAIL_LENGTH = 4_000
@@ -77,7 +78,9 @@ export function sanitizeCrashReportString(
   for (const pattern of SECRET_PATTERNS) {
     sanitized = sanitized.replace(pattern, '[redacted-secret]')
   }
-  return sanitized.length > maxLength ? `${sanitized.slice(0, maxLength)}...` : sanitized
+  return sanitized.length > maxLength
+    ? `${sliceAtCodeUnitLimit(sanitized, maxLength)}...`
+    : sanitized
 }
 
 export function sanitizeCrashReportDetails(

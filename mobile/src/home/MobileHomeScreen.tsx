@@ -13,6 +13,7 @@ import { triggerError, triggerMediumImpact } from '../platform/haptics/haptics'
 import { useSoftKeyboard } from '../platform/keyboard/keyboard-occlusion'
 import { useMobileDictationClearance } from '../dictation/mobile-dictation-host-context'
 import { useAgentListRowActions } from '../agents/use-agent-list-row-actions'
+import { AgentSpinnerActiveContext } from '../agents/presentation/agent-spinner-visibility'
 import { useOpenMobileTasks } from '../tasks/use-open-mobile-tasks'
 import { useOpenMobileAutomations } from '../automations/use-open-mobile-automations'
 import { spacing } from '../theme/mobile-theme'
@@ -46,8 +47,8 @@ import { MobileHomeFeedTab } from './tabs/MobileHomeFeedTab'
 import { MobileHomeTabBar } from './tabs/MobileHomeTabBar'
 import { MobileHomeUsageTab } from './tabs/MobileHomeUsageTab'
 
-// The floating button's height plus its gap above the tab bar.
-const FAB_CLEARANCE = 56 + spacing.lg
+// Floating button height (56), gap above the tab bar, hitSlop (6), and breathing room for trailing controls.
+const FAB_CLEARANCE = 56 + spacing.lg + 6 + spacing.md
 
 export function MobileHomeScreen() {
   const styles = useThemedStyles(stylesSheet)
@@ -146,6 +147,10 @@ export function MobileHomeScreen() {
   }, [])
 
   const openTasks = useCallback((hostId: string) => openMobileTasks(hostId), [openMobileTasks])
+  const openAutomations = useCallback(
+    (hostId: string) => openMobileAutomations(hostId),
+    [openMobileAutomations]
+  )
 
   async function handleRemove(): Promise<void> {
     if (!confirmRemove) {
@@ -213,18 +218,21 @@ export function MobileHomeScreen() {
     automationsHostId != null && data.hostStates[automationsHostId] === 'connected'
   const newWorkspace = () =>
     data.router.push(newWorkspaceOverlayHref(data.connectedHosts.map((host) => host.id)))
+  const feedHasFab = data.connectedHosts.length > 0
+  const automationsHasFab = automationsHostId != null && automationsHostConnected
   // + shows only where it can work: Feed with a computer connected, Automations on a connected one.
   const fab =
-    tab === 'feed' && data.connectedHosts.length > 0
+    tab === 'feed' && feedHasFab
       ? { label: t('home.bottomBar.newWorkspace', 'New workspace'), onPress: newWorkspace }
-      : tab === 'automations' && automationsHostId && automationsHostConnected
+      : tab === 'automations' && automationsHasFab
         ? {
             label: t('home.automationsTab.newAutomation', 'New automation'),
             onPress: () => openMobileAutomations(automationsHostId, { create: true })
           }
         : null
-  // The floating button covers the last row unless the list can scroll past it.
-  const contentBottom = spacing.xl + (fab ? FAB_CLEARANCE : 0)
+  // Per-tab FAB clearance keeps scrolled controls clear without re-rendering other tabs on switch.
+  const feedBottomInset = spacing.xl + (feedHasFab ? FAB_CLEARANCE : 0)
+  const automationsBottomInset = spacing.xl + (automationsHasFab ? FAB_CLEARANCE : 0)
 
   return (
     // Agent rows swipe; no gesture root sits above Home.
@@ -233,11 +241,11 @@ export function MobileHomeScreen() {
         <View style={styles.fill}>
           {HOME_TABS.map((id) =>
             visitedTabs.has(id) ? (
-              <View key={id} style={id === tab ? styles.fill : styles.hidden}>
+              <HomeTabPane key={id} visible={id === tab} spinnerActive={focused && id === tab}>
                 {id === 'feed' ? (
                   <MobileHomeFeedTab
                     data={data}
-                    bottomInset={contentBottom}
+                    bottomInset={feedBottomInset}
                     agentHandlers={agentActions.handlers}
                     onSeeAllAgents={seeAllAgents}
                     onOpenBot={openBot}
@@ -253,7 +261,7 @@ export function MobileHomeScreen() {
                 ) : id === 'bots' ? (
                   <MobileHomeBotsTab
                     data={data}
-                    bottomInset={contentBottom}
+                    bottomInset={spacing.xl}
                     active={id === tab}
                     onBarHeightChange={setBotsBarHeight}
                     onNewBot={canCreateBot ? openNewBot : undefined}
@@ -275,7 +283,7 @@ export function MobileHomeScreen() {
                     hostStates={data.hostStates}
                     accountsByHost={data.accountsByHost}
                     stats={data.stats}
-                    bottomInset={contentBottom}
+                    bottomInset={spacing.xl}
                     onOpenAccounts={openMobileAccounts}
                   />
                 ) : (
@@ -284,21 +292,21 @@ export function MobileHomeScreen() {
                     hosts={data.sortedHosts}
                     connectedHosts={data.connectedHosts}
                     hostStates={data.hostStates}
-                    bottomInset={contentBottom}
-                    onOpenAutomations={(hostId) => openMobileAutomations(hostId)}
+                    bottomInset={automationsBottomInset}
+                    onOpenAutomations={openAutomations}
                     onHostChange={setAutomationsHostId}
                   />
                 )}
-              </View>
+              </HomeTabPane>
             ) : null
           )}
+          <MobileHomeFab
+            visible={fab != null}
+            accessibilityLabel={fab?.label ?? ''}
+            bottom={spacing.lg}
+            onPress={() => fab?.onPress()}
+          />
         </View>
-        <MobileHomeFab
-          visible={fab != null}
-          accessibilityLabel={fab?.label ?? ''}
-          bottom={tabBarHeight + spacing.lg}
-          onPress={() => fab?.onPress()}
-        />
         <View onLayout={(event) => setTabBarHeight(event.nativeEvent.layout.height)}>
           <HomeTabBarUnderKeyboard focused={focused}>
             <MobileHomeTabBar
@@ -384,6 +392,17 @@ export function MobileHomeScreen() {
         />
       </SafeAreaView>
     </GestureHandlerRootView>
+  )
+}
+
+function HomeTabPane(props: { visible: boolean; spinnerActive: boolean; children: ReactNode }) {
+  const styles = useThemedStyles(stylesSheet)
+  return (
+    <View style={props.visible ? styles.fill : styles.hidden}>
+      <AgentSpinnerActiveContext value={props.spinnerActive}>
+        {props.children}
+      </AgentSpinnerActiveContext>
+    </View>
   )
 }
 

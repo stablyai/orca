@@ -195,9 +195,9 @@ export async function initializeReadyFoundation(): Promise<void> {
   setNodeDistMirrorSettingReader(() => store.getSettings().nodeDistMirrorUrl)
   // Main-process-ready waits on interrupted moves being reset or finished, bounded.
   state.wslMoveStartupRewriteReady = wslHostsServing()
-    ? import('../persistence/moving-wsl-projects/startup/wsl-move-startup').then(
-        ({ startWslMoveStartup }) =>
-          startWslMoveStartup(getAppEnvironment().getPath('userData'), store)
+    ? import('../persistence/moving-wsl-projects/startup/wsl-move-main-startup').then(
+        ({ startWslMoveStartupInMain }) =>
+          startWslMoveStartupInMain(getAppEnvironment().getPath('userData'), store)
       )
     : Promise.resolve()
   // Publish proxy readiness before guarding default-session requests; network awaits it, while window creation can proceed.

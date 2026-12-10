@@ -1,6 +1,6 @@
 import type { CdpCommandSender } from '../debugger/cdp-command-sender'
 import type { BrowserSnapshotRef } from '../../../../shared/browser/runtime/runtime-browser-contracts'
-import { walkTree, type AXNode, type SnapshotEntry } from './snapshot-ax-tree-walk'
+import { walkAXNodes, type AXNode, type SnapshotEntry } from './snapshot-ax-tree-walk'
 import { findCursorInteractiveElements } from './snapshot-cursor-interactive-elements'
 
 export type RefEntry = {
@@ -8,7 +8,7 @@ export type RefEntry = {
   role: string
   name: string
   sessionId?: string
-  // One-based role/name occurrence for stale-reference recovery.
+  // One-based role/name occurrence within the ref's frame, set only when that frame has duplicates.
   nth?: number
 }
 
@@ -26,20 +26,13 @@ export async function buildSnapshot(
   await sendCommand('Accessibility.enable')
   const { nodes } = (await sendCommand('Accessibility.getFullAXTree')) as { nodes: AXNode[] }
 
-  const nodeById = new Map<string, AXNode>()
-  for (const node of nodes) {
-    nodeById.set(node.nodeId, node)
+  if (nodes.length === 0) {
+    return { snapshot: '', refs: [], refMap: new Map() }
   }
 
   const entries: SnapshotEntry[] = []
   let refCounter = 1
-
-  const root = nodes[0]
-  if (!root) {
-    return { snapshot: '', refs: [], refMap: new Map() }
-  }
-
-  walkTree(root, nodeById, 0, entries, () => refCounter++)
+  walkAXNodes(nodes, 0, entries, () => refCounter++)
 
   const cursorInteractiveEntries = await findCursorInteractiveElements(sendCommand, entries)
   for (const cie of cursorInteractiveEntries) {
@@ -57,20 +50,10 @@ export async function buildSnapshot(
         const { nodes: iframeNodes } = (await iframeSender('Accessibility.getFullAXTree')) as {
           nodes: AXNode[]
         }
-        if (iframeNodes.length === 0) {
-          continue
-        }
-        const iframeNodeById = new Map<string, AXNode>()
-        for (const n of iframeNodes) {
-          iframeNodeById.set(n.nodeId, n)
-        }
-        const iframeRoot = iframeNodes[0]
-        if (iframeRoot) {
-          const startRef = refCounter
-          walkTree(iframeRoot, iframeNodeById, 1, entries, () => refCounter++)
-          for (let i = startRef; i < refCounter; i++) {
-            iframeRefSessions.set(`@e${i}`, sessionId)
-          }
+        const startRef = refCounter
+        walkAXNodes(iframeNodes, 1, entries, () => refCounter++)
+        for (let i = startRef; i < refCounter; i++) {
+          iframeRefSessions.set(`@e${i}`, sessionId)
         }
       } catch {
         // Iframe session may be stale — skip silently
@@ -82,35 +65,36 @@ export async function buildSnapshot(
   const refs: BrowserSnapshotRef[] = []
   const lines: string[] = []
 
-  const nameCounts = new Map<string, number>()
   const nameOccurrence = new Map<string, number>()
-  for (const entry of entries) {
-    if (entry.ref) {
-      const key = `${entry.role}:${entry.name}`
-      nameCounts.set(key, (nameCounts.get(key) ?? 0) + 1)
-    }
-  }
-
+  // Recovery only reads the ref's own frame, so nth counts within that frame and stays unset when the
+  // frame has one match. Frames are walked one after another, so the latest same-named ref shares
+  // this ref's frame only when this ref is a duplicate there.
+  const lastRefByName = new Map<string, RefEntry>()
   for (const entry of entries) {
     const indent = '  '.repeat(entry.depth)
     if (entry.ref) {
       const key = `${entry.role}:${entry.name}`
-      const total = nameCounts.get(key) ?? 1
       let displayName = entry.name
       const nth = (nameOccurrence.get(key) ?? 0) + 1
       nameOccurrence.set(key, nth)
-      if (total > 1 && nth > 1) {
+      if (nth > 1) {
         displayName = `${entry.name} (${ordinal(nth)})`
       }
-      lines.push(`${indent}[${entry.ref}] ${entry.role} "${displayName}"`)
-      refs.push({ ref: entry.ref, role: entry.role, name: displayName })
-      refMap.set(entry.ref, {
+      const refEntry: RefEntry = {
         backendDOMNodeId: entry.backendDOMNodeId,
         role: entry.role,
         name: entry.name,
-        sessionId: iframeRefSessions.get(entry.ref),
-        nth: total > 1 ? nth : undefined
-      })
+        sessionId: iframeRefSessions.get(entry.ref)
+      }
+      const previous = lastRefByName.get(key)
+      if (previous && previous.sessionId === refEntry.sessionId) {
+        previous.nth ??= 1
+        refEntry.nth = previous.nth + 1
+      }
+      lastRefByName.set(key, refEntry)
+      lines.push(`${indent}[${entry.ref}] ${entry.role} "${displayName}"`)
+      refs.push({ ref: entry.ref, role: entry.role, name: displayName })
+      refMap.set(entry.ref, refEntry)
     } else {
       lines.push(`${indent}${entry.role} "${entry.name}"`)
     }
