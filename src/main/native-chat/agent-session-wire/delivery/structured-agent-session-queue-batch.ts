@@ -12,6 +12,7 @@ import { captureHostStructuredAgentSessionWork } from '../observations/structure
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import { journalRowReceiptResult } from '../operations/structured-agent-session-mutation-plans'
 import { mutateQueued } from './structured-agent-session-queued-mutations'
+import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 
 function invalid(message: string) {
   return {
@@ -53,7 +54,8 @@ export function sendAllQueuedStructuredAgentMessages(
             ctx.sessionId,
             ctx.journal
           ),
-        ctx.operationReceipt
+        ctx.operationReceipt,
+        context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
       )
       return { ok: true, value: { clientMessageId } }
     },

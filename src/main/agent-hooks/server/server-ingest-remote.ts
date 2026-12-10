@@ -107,10 +107,14 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
       providerPromptId,
       opensTurn,
       compactTrigger,
-      worktreeId,
+      worktreeId: reportedWorktreeId,
       providerSession,
       agentPresence
     } = envelopeFields
+    const worktreeId = this.filedHookWorkspace(paneKey, reportedWorktreeId, trimmedConnectionId)
+    if (worktreeId === null) {
+      return
+    }
     if (envelope.statusUnavailable === true && envelope.payload === null) {
       const previous = this.state.lastStatusByPaneKey.get(paneKey)
       if (
@@ -172,18 +176,22 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
           worktreeId,
           connectionId: trimmedConnectionId
         })
-    const statusDisposition = this.getAgentStatusDisposition(paneKey, {
-      source: effectiveSource,
-      rawSource: envelope.source,
-      hookEventName,
-      isReplay: envelope.isReplay === true,
-      hasExplicitPrompt: envelope.hasExplicitPrompt === true,
-      opensTurn,
-      launchToken: envelope.launchToken,
-      // Relays strip unproven processes, so a missing process is not proof the host is rootless.
-      processRooted: remoteRootProof.rooted === true,
-      retainedLaunchTokenHash
-    })
+    const { disposition: statusDisposition, liftRestartTokenFence } =
+      this.resolveHookStatusDisposition(paneKey, {
+        source: effectiveSource,
+        rawSource: envelope.source,
+        hookEventName,
+        isReplay: envelope.isReplay === true,
+        hasExplicitPrompt: envelope.hasExplicitPrompt === true,
+        opensTurn,
+        launchToken: envelope.launchToken,
+        payloadAgentType: normalizedPayload.agentType,
+        agentPresence,
+        shownRow,
+        // Relays strip unproven processes, so a missing process is not proof the host is rootless.
+        remoteRooted: remoteRootProof.rooted === true,
+        retainedLaunchTokenHash
+      })
     if (statusDisposition === 'suppress') {
       return
     }
@@ -260,6 +268,7 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
       ...envelopeFields,
       ...hostTurnEnd,
       ...remoteRootProof,
+      ...(liftRestartTokenFence ? { liftRestartTokenFence } : {}),
       ...(claudeSettledRequests ? { claudeSettledRequests } : {}),
       paneKey,
       source: effectiveSource,

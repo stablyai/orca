@@ -43,6 +43,18 @@ function findParentChatTab(
   return undefined
 }
 
+/** Convenience wrapper accepting a TabBarItem so callers stay concise. */
+export function useTerminalParentSessionLinkForItem(
+  worktreeId: string,
+  item: { type: string; data: { parentSessionId?: string; parentSessionTitle?: string } }
+): TerminalParentSessionLink | undefined {
+  return useTerminalParentSessionLink(
+    worktreeId,
+    item.type === 'terminal' ? item.data.parentSessionId : undefined,
+    item.type === 'terminal' ? item.data.parentSessionTitle : undefined
+  )
+}
+
 /** Resolve the owning chat session's live name (or saved snapshot) and jump action for a `--parent-session` terminal tab. */
 export function useTerminalParentSessionLink(
   worktreeId: string,

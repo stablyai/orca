@@ -8,6 +8,8 @@ import { SettingsDisabledControlTooltip } from './SettingsDisabledControlTooltip
 import { normalizeColor } from '@/lib/terminal/appearance/terminal-theme'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
+import { SettingScopeLabel } from '../host-scope/setting-scope-label'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 
 export { SettingsSegmentedControl } from './SettingsSegmentedControl'
 
@@ -21,6 +23,8 @@ type SettingsRowProps = {
   labelAccessory?: React.ReactNode
   alignTop?: boolean
   id?: string
+  /** The setting the row edits; its declared scope labels the row while Settings shows another host. */
+  setting?: keyof GlobalSettings
 }
 
 export function SettingsRow({
@@ -32,7 +36,8 @@ export function SettingsRow({
   htmlFor,
   labelAccessory,
   alignTop,
-  id
+  id,
+  setting
 }: SettingsRowProps): React.JSX.Element {
   const labelElement = (
     <Label id={labelId} htmlFor={htmlFor} className="select-text">
@@ -52,10 +57,11 @@ export function SettingsRow({
       )}
     >
       <div className={cn('min-w-0 grow basis-32', description ? 'space-y-1' : 'space-y-0.5')}>
-        {labelAccessory ? (
-          <div className="flex items-center gap-1.5">
+        {labelAccessory || setting ? (
+          <div className="flex flex-wrap items-center gap-1.5">
             {labelElement}
             {labelAccessory}
+            <SettingScopeLabel setting={setting} />
           </div>
         ) : (
           labelElement
@@ -77,6 +83,7 @@ type SettingsSwitchRowProps = {
   className?: string
   ariaLabel?: string
   disabled?: boolean
+  setting?: keyof GlobalSettings
 }
 
 export function SettingsSwitchRow({
@@ -86,13 +93,15 @@ export function SettingsSwitchRow({
   onChange,
   className,
   ariaLabel,
-  disabled
+  disabled,
+  setting
 }: SettingsSwitchRowProps): React.JSX.Element {
   return (
     <SettingsRow
       label={label}
       description={description}
       className={className}
+      setting={setting}
       control={
         <Switch
           checked={checked}

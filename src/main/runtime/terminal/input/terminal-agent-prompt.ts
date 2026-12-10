@@ -31,7 +31,6 @@ import {
 import { OrcaRuntimeWithAgentPromptWriteGuards } from './terminal-agent-prompt-guards'
 import type { OrcaRuntimeWithCreateAgentPromptRenderGate } from './terminal-agent-prompt-render'
 import {
-  discardWindowsAntigravityPromptFile,
   prepareWindowsAntigravityPromptWrite,
   type ResolvedTerminalAgentPromptWrite
 } from './windows-antigravity-prompt-file'
@@ -122,7 +121,6 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
         permission.assertSafe()
       }
       // Build renderGate after prompt rewrite so it waits on the actual written bytes and prompt text.
-      // A ready Claude composer never settles this gate, adding its full 8s cap; desktop paste submits in about 2s.
       renderGate = options.composerReady
         ? null
         : this.createAgentPromptRenderGate(ptyId, activeWrite.pasteIngestMs, activeWrite.prompt)
@@ -136,6 +134,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
         throw new Error('terminal_not_writable')
       }
       pastedAt = Date.now()
+      this.windowsAntigravityPromptFiles.track(ptyId, stagedFilePath)
       if (submitWithPaste) {
         enteredAt = pastedAt
         options.onSubmitWritten?.()
@@ -196,8 +195,8 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
         }
       }
     } catch (error) {
-      if (stagedFilePath && pastedAt === 0) {
-        void discardWindowsAntigravityPromptFile(stagedFilePath)
+      if (stagedFilePath && (pastedAt === 0 || lifecycleSignal.aborted)) {
+        void this.windowsAntigravityPromptFiles.discardFile(stagedFilePath)
       }
       this.assertAgentPromptGeneration(ptyId, generation)
       throw error
@@ -238,6 +237,8 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
         timeoutMs: effectTimeoutMs,
         signal: observationSignal
       })
+      const turnStarted = !withheldFor && baseline.status !== 'working'
+      this.windowsAntigravityPromptFiles.markTurnStarted(stagedFilePath, turnStarted)
       return { submits, bytesWritten }
     }
     const binding = this.getTerminalPromptRequestBinding(handle)
@@ -283,6 +284,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
         timeoutMs: options.observationTimeoutMs ?? effectTimeoutMs
       })
       this.forgetAgentPromptRequest(ptyId, generation, options.requestId)
+      this.windowsAntigravityPromptFiles.markTurnStarted(stagedFilePath)
       return {
         submits,
         bytesWritten,

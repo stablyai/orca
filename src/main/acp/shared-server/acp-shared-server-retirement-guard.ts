@@ -1,8 +1,19 @@
 // Tracks retired and stopping shared ACP servers per launch key until real root exit is proven.
 import { AcpConnectionClosedError } from '../transport/acp-errors'
-import type { AcpSharedServerSpec } from './acp-shared-server-key'
+import type { AcpSharedServerRetireScope } from '../launch/acp-launch-contract'
+import {
+  matchesSharedServerRetireIdentity,
+  type AcpSharedServerSpec
+} from './acp-shared-server-key'
 import type { AcpSharedServer } from './acp-shared-server'
 import { awaitWithAbort } from './acp-shared-server-process'
+
+export type ActiveSharedServerOpen = {
+  accountKey: string | undefined
+  hasLoginRevision: boolean
+  refreshing: boolean
+  retired: boolean
+}
 
 export class AcpSharedServerRetirementGuard {
   private readonly retired = new Set<AcpSharedServer>()
@@ -10,6 +21,81 @@ export class AcpSharedServerRetirementGuard {
   private readonly failedStops = new Set<AcpSharedServer>()
   private readonly retiredWaiters = new Map<AcpSharedServer, Set<() => void>>()
   private readonly stopping = new Map<AcpSharedServer, Promise<boolean>>()
+  private readonly activeOpens = new Set<ActiveSharedServerOpen>()
+
+  beginOpen(accountKey: string | undefined, hasLoginRevision: boolean): ActiveSharedServerOpen {
+    const open: ActiveSharedServerOpen = {
+      accountKey,
+      hasLoginRevision,
+      refreshing: false,
+      retired: false
+    }
+    this.activeOpens.add(open)
+    return open
+  }
+
+  endOpen(open: ActiveSharedServerOpen): void {
+    this.activeOpens.delete(open)
+  }
+
+  resetOpen(
+    open: ActiveSharedServerOpen,
+    accountKey: string | undefined,
+    hasLoginRevision: boolean,
+    refreshing = false
+  ): void {
+    open.accountKey = accountKey
+    open.hasLoginRevision = hasLoginRevision
+    open.refreshing = refreshing
+    open.retired = false
+  }
+
+  setOpenIdentity(
+    open: ActiveSharedServerOpen,
+    accountKey: string | undefined,
+    hasLoginRevision: boolean
+  ): void {
+    open.accountKey = accountKey
+    open.hasLoginRevision = hasLoginRevision
+    open.refreshing = false
+  }
+
+  recordRetire(scope: AcpSharedServerRetireScope): void {
+    for (const open of this.activeOpens) {
+      if (
+        !open.retired &&
+        (open.refreshing ||
+          matchesSharedServerRetireIdentity(open.accountKey, open.hasLoginRevision, scope))
+      ) {
+        open.retired = true
+      }
+    }
+  }
+
+  /** Refreshes `accountKey` on retry, repeating if another retirement lands mid-refresh. */
+  async refreshOpenAccount(
+    open: ActiveSharedServerOpen,
+    accountKey: string | undefined,
+    readLoginRevision: () => number | undefined,
+    refreshAccountKey: (() => Promise<string | undefined>) | undefined,
+    assertOpen: () => void,
+    signal?: AbortSignal
+  ): Promise<string | undefined> {
+    if (!refreshAccountKey) {
+      this.resetOpen(open, accountKey, readLoginRevision() !== undefined)
+      return accountKey
+    }
+    let next = accountKey
+    for (;;) {
+      this.resetOpen(open, next, readLoginRevision() !== undefined, true)
+      next = await awaitWithAbort(refreshAccountKey(), signal)
+      assertOpen()
+      if (!open.retired) {
+        this.setOpenIdentity(open, next, readLoginRevision() !== undefined)
+        return next
+      }
+    }
+  }
 
   markRetired(server: AcpSharedServer): void {
     if (!server.exited) {
@@ -31,7 +117,7 @@ export class AcpSharedServerRetirementGuard {
   drainMatching(predicate: (spec: AcpSharedServerSpec) => boolean): void {
     for (const server of Array.from(this.retired)) {
       if (predicate(server.spec) && !server.closed && server.hasActiveLeases) {
-        server.drain()
+        server.drain(true)
       }
     }
     this.wakeMatching(predicate)

@@ -3,6 +3,7 @@ import { normalizeUsageLimitAutoContinueDefaultOn } from '../../../../shared/nat
 import { normalizeNativeChatAppearanceSettings } from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { getDefaultVoiceSettings } from '../../../../shared/orca-profiles/constants'
 import { normalizePRBotAuthorOverrides } from '../../../../shared/source-control/review-comments/pr-bot-author-overrides'
+import { normalizeGiteaApiBaseUrlSetting } from '../../../../shared/source-control/gitea-settings'
 import { normalizeNewTabMenuLayout } from '../../../../shared/new-tab-menu/new-tab-menu-layout'
 import { normalizeTerminalQuickCommands } from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
 import { normalizeOpenInApplications } from '../../../../shared/editor/launch/open-in-applications'
@@ -25,6 +26,7 @@ import {
 } from '../../applying-settings/terminal-settings-migrations'
 import { readLegacySidekickFlag } from '../../applying-settings/onboarding-normalization'
 import { normalizeDefaultTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { normalizeDefaultWorktreeHostId } from '../../../../shared/execution-host/default-worktree-host'
 import { normalizeMachineName } from '../../../../shared/remote-runtime/host-metadata/machine-name'
 import { normalizeWorkspaceCleanupRules } from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { replaceRetiredSpeechModelId } from '../../../speech/model-catalog'
@@ -33,6 +35,11 @@ import type { VoiceSettings } from '../../../../shared/speech/speech-types'
 import { dictationShortcutModeSettings } from '../../../../shared/speech/dictation/dictation-shortcut-mode'
 import type { PreparedLoadedTerminalSettings } from './prepare-loaded-terminal-settings'
 import type { PreparedLoadedProfileSettings } from './prepare-loaded-profile-settings'
+import { normalizeWslHostsDefaultOn } from '../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import { ONE_SHOT_MIGRATION_MARKERS } from './new-profile-cohort-seeds'
+import { isTaskViewPresetId } from '../../../../shared/work-items/task-preset-query'
+import { normalizeAllowedUncHosts } from '../../../../shared/file-access/unc-host'
+import { normalizePausedAccounts } from '../../../../shared/settings/paused-accounts'
 
 export function normalizeLoadedGlobalSettings(
   parsed: PersistedState,
@@ -44,6 +51,7 @@ export function normalizeLoadedGlobalSettings(
     migratedExternalVisibility,
     migratedTerminalScrollback,
     migratedTerminalFontWeight,
+    migratedTerminalAttentionNotice,
     migratedTerminalTuiScrollSensitivity,
     migratedSourceControlAi,
     migratedOptionAsAlt,
@@ -89,6 +97,7 @@ export function normalizeLoadedGlobalSettings(
     pluginAppThemeDark: pluginOwnedSettings.pluginAppThemeDark,
     leftSidebarAppearanceMode: parsed.settings?.leftSidebarAppearanceMode
   }
+  const loadedTaskViewPreset: unknown = parsed.settings?.defaultTaskViewPreset
 
   return {
     ...defaults.settings,
@@ -98,6 +107,7 @@ export function normalizeLoadedGlobalSettings(
       defaults.settings
     ),
     defaultTuiAgent: normalizeDefaultTuiAgent(parsed.settings?.defaultTuiAgent),
+    defaultWorktreeHostId: normalizeDefaultWorktreeHostId(parsed.settings?.defaultWorktreeHostId),
     agentDefaultSurface: normalizeAgentDefaultSurface(parsed.settings?.agentDefaultSurface),
     nativeChatAppearance: normalizeNativeChatAppearanceSettings(
       parsed.settings?.nativeChatAppearance
@@ -121,11 +131,13 @@ export function normalizeLoadedGlobalSettings(
       primarySelectionDefaultedForTerminalDefaults || stampPrimarySelectionTerminalDefaults,
     ...migratedAutoRenameBranchFromWork,
     ...migratedPluginSystemEnabled,
+    ...normalizeWslHostsDefaultOn(parsed.settings),
     ...normalizeUsageLimitAutoContinueDefaultOn(parsed.settings),
     ...migratedNestedWorkerMaxDepth,
     ...migratedTerminalCursorStyle,
     terminalLineHeight: migratedTerminalLineHeight,
     ...migratedTerminalFontWeight,
+    ...migratedTerminalAttentionNotice,
     // False was always explicit; the old true default may be reset once.
     terminalRightClickToPaste: terminalRightClickToPasteDefaultedForPlatform
       ? (parsed.settings?.terminalRightClickToPaste ?? defaults.settings.terminalRightClickToPaste)
@@ -139,10 +151,15 @@ export function normalizeLoadedGlobalSettings(
     agentsSidebarMigratedFromExperimental:
       parsed.settings?.agentsSidebarMigratedFromExperimental === true ||
       migratedExperimentalActivity,
+    experimentalAgentDashboardEverEnabled:
+      parsed.settings?.experimentalAgentDashboardEverEnabled === true ||
+      parsed.settings?.experimentalAgentDashboardPopout === true ||
+      // Only 'popout' proves a choice: v1.4.156-v1.4.175 saved 'in-window' as the default.
+      parsed.settings?.experimentalAgentDashboardMode === 'popout',
     compactWorktreeCards: loadedCompactWorktreeCards,
     experimentalCompactWorktreeCards: undefined,
     terminalMacOptionAsAlt: migratedOptionAsAlt,
-    terminalMacOptionAsAltMigrated: true,
+    ...ONE_SHOT_MIGRATION_MARKERS.settings,
     localWindowsRuntimeDefault: migratedWindowsRuntimeDefault,
     localAccountRuntime: migratedLocalAccountRuntime,
     localAccountRuntimeDefaultedToAutoForAllUsers: true,
@@ -186,6 +203,9 @@ export function normalizeLoadedGlobalSettings(
       ...migratedAgentPermission
     }),
     defaultTaskSource: taskProviderSettings.defaultTaskSource,
+    defaultTaskViewPreset: isTaskViewPresetId(loadedTaskViewPreset)
+      ? loadedTaskViewPreset
+      : defaults.settings.defaultTaskViewPreset,
     visibleTaskProviders: taskProviderSettings.visibleTaskProviders,
     visibleTaskProvidersDefaultedForJira: true,
     terminalShortcutPolicy: normalizeTerminalShortcutPolicy(
@@ -200,9 +220,15 @@ export function normalizeLoadedGlobalSettings(
     openInApplications: normalizeOpenInApplications(parsed.settings?.openInApplications, {
       seedDefaults: true
     }),
+    allowedUncHosts: normalizeAllowedUncHosts(parsed.settings?.allowedUncHosts),
+    pausedAccounts: normalizePausedAccounts(parsed.settings?.pausedAccounts, {
+      claude: parsed.settings?.claudeManagedAccounts,
+      codex: parsed.settings?.codexManagedAccounts
+    }),
     notifications: normalizedNotifications,
     sourceControlAi: migratedSourceControlAi,
     sourceControlGroupOrder: normalizedSourceControlGroupOrder,
+    giteaApiBaseUrl: normalizeGiteaApiBaseUrlSetting(parsed.settings?.giteaApiBaseUrl),
     // Refresh the legacy projection for rollback builds that still read commitMessageAi.
     commitMessageAi: projectSourceControlAiToLegacyCommitMessageAi(
       migratedSourceControlAi,

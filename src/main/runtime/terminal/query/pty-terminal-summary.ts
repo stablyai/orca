@@ -1,11 +1,13 @@
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import {
   TerminalIdentityRawInputs,
   TerminalIdentityReadContext
 } from './terminal-identity-read-context'
 import { OrcaRuntimeWithMailboxTerminalIdentity } from '../../orchestration/mailbox/routing/mailbox-terminal-identity'
-import type {
-  RuntimeLeafRecord,
-  RuntimePtyWorktreeRecord
+import {
+  type RuntimeLeafRecord,
+  type RuntimePtyWorktreeRecord,
+  teammateOfPty
 } from '../records/runtime-terminal-state-records'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import { worktreeIdentityKey } from '../../../../shared/worktree/id'
@@ -35,7 +37,8 @@ import { structuredWorkerTerminalRefusal } from '../../orchestration/terminal-au
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isLaunchStarting } from '../launch/launch-evidence'
-import { readTerminalParentSessionFields } from '../ownership/terminal-parent-session'
+import { readPtyParentSessionFields } from '../ownership/terminal-parent-session'
+import { unshownPtyTitle } from './unshown-pty-title'
 
 export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntimeWithMailboxTerminalIdentity {
   protected abstract bindPtyIncarnationHandle(
@@ -64,13 +67,15 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
     pty: RuntimePtyWorktreeRecord,
     worktreesById: Map<string, ResolvedWorktree>
   ): RuntimeTerminalSummary {
-    const worktree = worktreesById.get(pty.worktreeId)
+    const worktree = worktreesById.get(physicalWorkspaceOf(pty.worktreeId))
 
     const recorded = this.paneOfPty(pty)
     const pane = parsePaneKey(recorded.paneKey ?? '')
     const orphaned = !ptyHoldsRecordedSurface(pty.ptyId, recorded, this.ptySurfaceTopology())
     const processTitle = getLatestPtyTitle(this.getPtyDisplayRecord(pty))
-    const title = this.getPtyManualTitle(pty, orphaned) ?? processTitle
+    const title = orphaned
+      ? unshownPtyTitle(this, pty, processTitle, this.store)
+      : (this.getPtyManualTitle(pty) ?? processTitle)
     const paneTitle =
       orphaned || !recorded.tabId || !pane
         ? null
@@ -78,6 +83,7 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
     // A live process awaiting its pane binding is not evidence of an orphan.
     if (
       orphaned &&
+      !teammateOfPty(pty) &&
       (this.pendingPtyRegistrationIncarnations.has(pty.ptyId) ||
         this.terminalMutationLock.hasActiveSpawns(worktreeIdentityKey(pty.worktreeId)))
     ) {
@@ -91,7 +97,8 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
       ...(orphaned && pane && pane.tabId === recorded.tabId && recorded.paneKey
         ? { recordedPaneKey: recorded.paneKey }
         : {}),
-      worktreeId: pty.worktreeId,
+      // A teammate's own terminal is named by the Home it runs in, as their devices address it.
+      worktreeId: physicalWorkspaceOf(pty.worktreeId),
       worktreePath: worktree?.path ?? '',
       branch: worktree?.branch ?? '',
       tabId: orphaned ? `pty:${pty.ptyId}` : recorded.tabId!,
@@ -99,18 +106,17 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
       leafId: orphaned ? `pty:${pty.ptyId}` : pane!.leafId,
       title,
       ...(paneTitle ? { paneTitle } : {}),
-      ...readTerminalParentSessionFields({
+      ...readPtyParentSessionFields(
         pty,
-        session: orphaned ? null : this.getWorkspaceSessionForWorktree(pty.worktreeId),
-        worktreeId: pty.worktreeId,
-        tabId: orphaned ? null : recorded.tabId
-      }),
+        orphaned ? null : this.getWorkspaceSessionForWorktree(pty.worktreeId),
+        orphaned ? null : recorded.tabId
+      ),
       connected: pty.connected,
       writable: pty.connected,
       lastOutputAt: pty.lastOutputAt,
       preview: readTerminalTailPreview(pty),
       ...(pty.lastExitCause ? { exitCause: pty.lastExitCause } : {}),
-      ...this.terminalExecutionHostField(pty.ptyId, pty.worktreeId),
+      ...this.terminalExecutionHostField(pty.ptyId, physicalWorkspaceOf(pty.worktreeId)),
       ...this.resolvePaneAgentIdentityField(
         pty.launchAgent ?? pty.launchCommandAgent,
         pty.foregroundAgent,
@@ -121,12 +127,10 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
   }
 
   /** The terminal's manual name: its saved tab's, or the rename's while no saved tab holds it. */
-  protected getPtyManualTitle(pty: RuntimePtyWorktreeRecord, orphaned: boolean): string | null {
-    const tab = orphaned
-      ? undefined
-      : this.getWorkspaceSessionForWorktree(pty.worktreeId)?.tabsByWorktree[pty.worktreeId]?.find(
-          (candidate) => candidate.id === this.paneOfPty(pty).tabId
-        )
+  protected getPtyManualTitle(pty: RuntimePtyWorktreeRecord): string | null {
+    const tab = this.getWorkspaceSessionForWorktree(pty.worktreeId)?.tabsByWorktree[
+      pty.worktreeId
+    ]?.find((candidate) => candidate.id === this.paneOfPty(pty).tabId)
     return tab ? tab.customTitle?.trim() || null : (pty.manualTitle ?? null)
   }
 

@@ -176,6 +176,19 @@ describe('document bridge verb schema boundary', () => {
       }).success
     ).toBe(false)
 
+    // A chat attachment opens only from the host's attachment store, and only as its verb's type.
+    const store = '/Users/me/Library/agent-session-attachments/12345678-1234-1234-1234-123456789abc'
+    const attachment = (attachmentPath: string) => ({ action: 'open', attachmentPath })
+    expect(pdfViewParamsSchema.safeParse(attachment(`${store}/spec.pdf`)).success).toBe(true)
+    expect(documentViewParamsSchema.safeParse(attachment(`${store}/deck.pptx`)).success).toBe(true)
+    for (const attachmentPath of [
+      '/Users/me/Downloads/spec.pdf',
+      `${store}/../../secrets/spec.pdf`,
+      `${store}/deck.pptx`
+    ]) {
+      expect(pdfViewParamsSchema.safeParse(attachment(attachmentPath)).success).toBe(false)
+    }
+
     // Ungranted shells refuse native.document.view explicitly without touching native.pdf.view.
     expect(
       readBridgeNativeVerbCall({

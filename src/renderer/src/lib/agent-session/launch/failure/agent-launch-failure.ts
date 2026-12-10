@@ -36,6 +36,13 @@ export function agentLaunchRecoveryMessage(recovery: Recovery): string {
   }
 }
 
+/** What to do about a withheld host: its own message when it gives one, else its recovery kind's. */
+export function withheldHostRecoveryMessage(
+  unavailable: Extract<ExecutionHostPlatformFact, { kind: 'withheld' }>
+): string {
+  return unavailable.recoveryMessage ?? agentLaunchRecoveryMessage(unavailable.recovery)
+}
+
 export function agentLaunchCheckSettingsMessage(): string {
   return translate(
     'agentLaunch.checkSettings',

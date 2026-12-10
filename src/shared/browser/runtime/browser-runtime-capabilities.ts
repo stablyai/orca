@@ -9,6 +9,8 @@ export const BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY = 'browser.certificate
 // The element picker for streamed pages; only hosts that render pages can run it.
 // v2: captureSelection requires selectionId and pickedPresent exists; v1 peers lack both, so neither side offers Grab to them.
 export const BROWSER_GRAB_RUNTIME_CAPABILITY = 'browser.grab.v2' as const
+// Hosts without this capability (including v1.4.287 lacking browser.grab.navigate) hide DOM stepping controls on streamed panes.
+export const BROWSER_GRAB_NAVIGATE_RUNTIME_CAPABILITY = 'browser.grab.navigate.v1' as const
 // Older hosts drop tabCreate.page; trust preallocated IDs only when advertised.
 export const BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY =
   'browser.tab-create-known-id.v1' as const
@@ -52,6 +54,8 @@ export const BROWSER_PAGE_ZOOM_RUNTIME_CAPABILITY = 'browser.page-zoom.v1' as co
 
 // Older hosts have no browser.siteDisplay or browser.setSiteColorScheme, so streamed panes hide the zoom row, zoom chip and Appearance.
 export const BROWSER_SITE_DISPLAY_RUNTIME_CAPABILITY = 'browser.site-display.v1' as const
+// Older hosts have no browser.setSiteFitWidth, so streamed panes hide Fit to Width.
+export const BROWSER_SITE_FIT_WIDTH_RUNTIME_CAPABILITY = 'browser.site-fit-width.v1' as const
 
 // Older hosts have no browser.stop and drop browser.reload's ignoreCache, so streamed panes offer only plain reload.
 export const BROWSER_STOP_HARD_RELOAD_RUNTIME_CAPABILITY = 'browser.stop-hard-reload.v1' as const

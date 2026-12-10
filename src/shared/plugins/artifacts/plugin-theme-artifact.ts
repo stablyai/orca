@@ -68,6 +68,7 @@ export const PLUGIN_APP_THEME_TOKENS = [
   '--tab-bar',
   '--tab-active',
   '--tab-active-foreground',
+  // Deprecated: ignored, kept so existing plugin themes load without errors.
   '--tab-active-indicator',
   '--tab-inactive',
   '--tab-inactive-foreground',

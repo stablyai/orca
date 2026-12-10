@@ -12,7 +12,8 @@ import { resolveSubmoduleWorktreePath } from './submodule-paths'
 import {
   readGitlinkOidFromIndex,
   readGitlinkOidFromTree,
-  readWorkingSubmoduleHead
+  readWorkingSubmoduleHead,
+  subprojectCommitText
 } from './submodule-gitlink-oid'
 
 /** Feed gitlink OIDs to the text differ as Subproject commit lines. */
@@ -40,8 +41,8 @@ export async function buildSubmodulePointerDiff(
     rightOid = await readWorkingSubmoduleHead(submoduleWorktreePath, options)
   }
   return buildDiffResult(
-    leftOid ? `Subproject commit ${leftOid}\n` : '',
-    rightOid ? `Subproject commit ${rightOid}\n` : '',
+    leftOid ? subprojectCommitText(leftOid) : '',
+    rightOid ? subprojectCommitText(rightOid) : '',
     false,
     false,
     submodulePath

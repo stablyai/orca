@@ -27,6 +27,9 @@ import { useAppStore } from '@/store'
 import { noteWorktreeAgentActivity } from '@/store/slices/worktrees/session/worktree-agent-activity'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { readBots } from '@/lib/bot-catalog'
+import { readStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
+import { findBotByWorkspace } from '@/components/bots/bot-workspace'
+import { isOwnBotHome } from '../../../../../../shared/bots/bot-home-of'
 import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import {
   botGroupRoomMembers,
@@ -38,6 +41,8 @@ import {
   parseWorkspaceKey
 } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { isBotAttentionSilenced } from '../../../../../../shared/bot-notifications'
+import { agentSessionPendingQuestionFields } from '../../../../../../shared/notifications/agent-turn-notification-fields'
+import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { isWorktreeNotificationDeliveryMuted } from '@/attention/worktree-notification-mute'
 import { canonicalOrchestrationForRow } from '@/runtime/agent-orchestration/visible-agent-orchestration'
 import { isCoordinatorOnlyChatNews } from '../../../../../../shared/orchestration/workers/dispatched-worker-attention'
@@ -55,7 +60,7 @@ import { getNotificationWorkspaceLabels } from '@/attention/notification-workspa
 import { createStructuredAttentionSurface } from './structured-attention-surface'
 import { readBotBackgroundSessionTabs } from '../../../bots/bot-background-sessions'
 import { isBotBackgroundChatNews } from '../../../bots/bot-background-chat-news'
-import { readBotOwnChats } from '@/lib/bot-own-chats'
+import { readBotOwnChats } from '@/lib/bot-own-work'
 import { ownBotHost } from '@/lib/bot-hosts'
 import type { StructuredTab } from '../status/structured-agent-session-tabs'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
@@ -154,6 +159,13 @@ function dispatchStructuredAttention(
     return
   }
   const row = state.agentStatusByPaneKey.get(paneKey)
+  // The viewer's own Home is "Home"; every other chat, a teammate's Home too, by the host's name.
+  const tabLabel = isOwnBotHome(
+    findBotByWorkspace(readBots(), tab.worktreeId, tab.executionHostId),
+    tab.entityId
+  )
+    ? 'Home'
+    : readStructuredChatTabName(tab, state)
   const sound = readAgentAttentionNotificationSound(state.settings ?? {})
   applyAgentAttention(decision, {
     unread: state.markAgentAttentionUnread,
@@ -190,9 +202,9 @@ function dispatchStructuredAttention(
           workspaceExecutionHostId: notificationWorkspaceExecutionHostForOwner(owner),
           ...(executionHost ? { executionHost } : {}),
           paneKey: request.subjectKey ?? undefined,
-          ...getNotificationWorkspaceLabels(state, request.workspaceId, tab.label),
+          ...getNotificationWorkspaceLabels(state, request.workspaceId, tabLabel),
           notificationSourceId: notificationSourceForOwner(owner, state),
-          terminalTitle: tab.label,
+          terminalTitle: tabLabel,
           isActiveWorktree: request.workspaceIsActive,
           ...(row?.agentType ? { agentType: row.agentType } : {}),
           agentState: news.agentState,
@@ -201,6 +213,11 @@ function dispatchStructuredAttention(
             ? { agentFailure: edge.completion.failure }
             : {}),
           ...(row?.prompt ? { agentPrompt: row.prompt } : {}),
+          ...(news.agentState === 'blocked' && subscriptionTarget
+            ? agentSessionPendingQuestionFields(
+                getStructuredAgentSessionStatusFeed(subscriptionTarget).getSnapshot().get(sessionId)
+              )
+            : {}),
           ...(row?.lastAssistantMessage
             ? { agentLastAssistantMessage: row.lastAssistantMessage }
             : {}),

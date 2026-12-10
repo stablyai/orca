@@ -23,7 +23,8 @@ const BOT_A = {
   folderWorkspaceId: 'ws-a',
   agent: 'codex' as const,
   paused: false,
-  chatSessionId: '11111111-1111-4111-8111-111111111111'
+  chatSessionId: '11111111-1111-4111-8111-111111111111',
+  chatAgent: 'codex' as const
 }
 const BOT_B = {
   id: 'bot-b',
@@ -31,7 +32,8 @@ const BOT_B = {
   folderWorkspaceId: 'ws-b',
   agent: 'codex' as const,
   paused: false,
-  chatSessionId: '22222222-2222-4222-8222-222222222222'
+  chatSessionId: '22222222-2222-4222-8222-222222222222',
+  chatAgent: 'codex' as const
 }
 const SIDE_B = '33333333-3333-4333-8333-333333333333'
 
@@ -84,6 +86,40 @@ describe('bot item reassignment', () => {
     store.comment(uid, 'Captured trace logs.', ACTOR_A, [], 2_000)
     return uid
   }
+
+  it("keeps an owner-assigned item in its bot's Activity mark facts, and drops it from the old bot's once moved", () => {
+    const { store } = openStore()
+    const uid = seedItem(store)
+    store.set(uid, { status: 'needs_you', comment: 'Which branch?' }, ACTOR_A, 2_500)
+
+    // Assigned to the owner, the item is still the bot's Needs you row, so its marks must not be pruned.
+    store.reassign(uid, { kind: 'owner' }, OWNER, {}, 3_000)
+    expect(store.get(uid)).toMatchObject({ ownerBotId: BOT_A.id, assigneeKind: 'owner' })
+    expect(store.needsYou([BOT_A.id, BOT_B.id], 3_000).counts).toEqual({ [BOT_A.id]: 1 })
+    expect(store.markFacts(BOT_A.id, [uid])).toEqual([
+      expect.objectContaining({ uid, status: 'needs_you' })
+    ])
+
+    // Moved to another bot, it is no longer the first bot's item: its old marks are left to prune.
+    store.reassign(
+      uid,
+      {
+        kind: 'bot',
+        botId: BOT_B.id,
+        name: BOT_B.name,
+        chatId: BOT_B.chatSessionId,
+        source: { kind: 'home', title: 'Home Chat' }
+      },
+      OWNER,
+      {},
+      4_000
+    )
+    expect(store.markFacts(BOT_A.id, [uid])).toEqual([])
+    expect(store.needsYou([BOT_A.id, BOT_B.id], 4_000).counts).toEqual({ [BOT_B.id]: 1 })
+    expect(store.markFacts(BOT_B.id, [uid])).toEqual([
+      expect.objectContaining({ uid, status: 'needs_you' })
+    ])
+  })
 
   it('reassigns between bots preserving links, comments, status and routing future mail to the new bot', () => {
     const { store } = openStore()

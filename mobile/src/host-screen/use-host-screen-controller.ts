@@ -97,7 +97,7 @@ export function useHostScreenController({
       ...keys,
       [scope]: keys[scope] + 1
     }),
-    { host: 0, 'host-threads': 0, 'every-host': 0 }
+    { host: 0, 'host-threads': 0, 'host-own-work': 0, 'every-host': 0 }
   )
   // The computer New bot starts on, while it is open.
   const [newBotHostId, setNewBotHostId] = useState<ExecutionHostId | null>(null)
@@ -161,8 +161,10 @@ export function useHostScreenController({
     serverHosts: state.serverWorkspaces.hosts,
     rowsKey: botRowsKey,
     changeKey: botsChangeKeys['every-host'],
-    pairedChangeKey: botsChangeKeys.host + botsChangeKeys['host-threads'],
-    pairedThreadsKey: botsChangeKeys['host-threads']
+    pairedChangeKey:
+      botsChangeKeys.host + botsChangeKeys['host-threads'] + botsChangeKeys['host-own-work'],
+    pairedThreadsKey: botsChangeKeys['host-threads'],
+    pairedOwnWorkKey: botsChangeKeys['host-threads'] + botsChangeKeys['host-own-work']
   })
   const sectionsResult = useHostListSections({
     client,
@@ -181,13 +183,13 @@ export function useHostScreenController({
   })
   const { collapsedGroups, projectOrderBy } = sectionsResult
   const { uniqueRepos, hiddenProjects } = sectionsResult
-  const activeFilterCount = useMemo(
+  const { activeFilterCount, showClearProjectFilter } = useMemo(
     () =>
       summarizeActiveWorkspaceFilters(
         state.view.filters,
         uniqueRepos.map((repo) => repo.id),
         hiddenProjects.isProjectHidden
-      ).activeFilterCount,
+      ),
     [state.view.filters, uniqueRepos, hiddenProjects]
   )
   const existingWorktreePaths = useMemo(() => state.worktrees.map((w) => w.path), [state.worktrees])
@@ -203,6 +205,7 @@ export function useHostScreenController({
   return {
     actions,
     activeFilterCount,
+    showClearProjectFilter,
     activeWorktreeScroll,
     bots,
     catalog,

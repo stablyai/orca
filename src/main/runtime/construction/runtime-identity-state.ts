@@ -1,5 +1,5 @@
 import type { TerminalIdentitySource } from '../terminal/identity/terminal-identity-source'
-import * as savedChatOpen from '../agent-session/records/local-agent-session-record-store-startup-open'
+import type * as savedChatOpen from '../agent-session/records/local-agent-session-record-store-startup-open'
 import type { MainSessionTabRows } from '../session-tabs/layout/main-session-tab-rows'
 import type {
   AcceptedRendererMobileSnapshot,
@@ -64,7 +64,10 @@ import {
   type TerminalSpawnCommit
 } from '../terminal/lifecycle/terminal-run-facts'
 import type { TuiIdleEvidenceSource } from '../terminal/wait/tui-idle-evidence-source'
-import { hasTerminalCommandPainted } from '../terminal/input/terminal-command-paint-record'
+import {
+  awaitsTerminalLaunchPaint,
+  hasTerminalCommandPainted
+} from '../terminal/input/terminal-command-paint-record'
 import {
   TUI_IDLE_POLL_INTERVAL_MS,
   TUI_IDLE_QUIESCENCE_MS
@@ -165,16 +168,6 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
 
   protected structuredAgentSessionStartupOpen?: savedChatOpen.AgentSessionRecordStoreStartupOpen
 
-  /** Starts the saved-chat open early; the next startup restoration consumes this attempt. */
-  beginStructuredAgentSessionStartupOpen(
-    maintenanceAfter: Promise<void>,
-    open?: savedChatOpen.AgentSessionRecordStoreStartupOpen
-  ): void {
-    const legacyTabIds = this.legacyStructuredSessionTabIds
-    this.structuredAgentSessionStartupOpen =
-      open ?? savedChatOpen.startLocalAgentSessionRecordStoreOpen(legacyTabIds, maintenanceAfter)
-  }
-
   protected mobileSessionTabsChangeSequence = 0
 
   protected sessionTabsInventoryPublicationEpoch: number | null = null
@@ -263,7 +256,8 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
   protected readonly mobileSessionTabsAgentStatusHeartbeat =
     createMobileSessionTabsAgentStatusHeartbeat(
       (ptyId) => this.mobileSessionTabsByWorktree.worktreeIdsForPty(ptyId),
-      (worktreeId) => this.touchMobileSessionTabsForWorktree(worktreeId)
+      // Agent status is shown in the host's list alone (`scheduleSessionTabListAgentStatusHeartbeat`).
+      (worktreeId) => this.touchSessionTabList({ workspaceId: worktreeId, holder: undefined })
     )
 
   // Concurrent focus requests share one host reveal; the latest pane wins.
@@ -379,6 +373,7 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
       intervalMs: TUI_IDLE_POLL_INTERVAL_MS,
       getForegroundProcess: (ptyId) => this.ptyController?.getForegroundProcess(ptyId) ?? null,
       hasCommandPainted: (ptyId) => hasTerminalCommandPainted(this.ptysById.get(ptyId) ?? {}),
+      awaitsLaunchPaint: (ptyId) => awaitsTerminalLaunchPaint(this.ptysById.get(ptyId) ?? {}),
       // Runtime emulator reads avoid a provider round trip on every poll.
       readVisibleScreen: (ptyId) =>
         this.headlessTerminals.has(ptyId)

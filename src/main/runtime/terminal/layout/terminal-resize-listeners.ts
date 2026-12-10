@@ -79,6 +79,7 @@ export abstract class OrcaRuntimeWithSubscribeToTerminalResize extends OrcaRunti
       parentSessionIds?: ReadonlySet<string>
       requireFreshPtyLiveness?: boolean
       includeVisualLayouts?: boolean
+      takes?: (filedIn: string) => boolean
       alternateScreenGridPreviews?: boolean
     } = {}
   ): Promise<RuntimeTerminalListResult> {

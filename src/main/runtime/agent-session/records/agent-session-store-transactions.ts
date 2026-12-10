@@ -1,4 +1,5 @@
 import { AgentSessionConversationKeyIndexes } from './agent-session-conversation-key-index'
+import { drainSerializedPromiseQueue } from '../../../../shared/concurrency/keyed-serialized-operations'
 import { AgentSessionRecordsChanged } from './agent-session-records-changed'
 import { AgentSessionLeaseHolderIndex } from './agent-session-lease-holder-index'
 import type { AgentSessionClearIndex } from './agent-session-record-lineage'
@@ -104,6 +105,8 @@ export class AgentSessionStoreTransactions {
   }
 
   admittedSendCount = (sessionId: string): number => this.admittedSends.get(sessionId) ?? 0
+  queueTail = (): Promise<unknown> => this.queue
+  drain = (): Promise<void> => drainSerializedPromiseQueue(() => this.queue)
 
   readCommandReceipt(
     scope: CommandReceiptScope,
@@ -150,10 +153,7 @@ export class AgentSessionStoreTransactions {
       }
       assertJournalChatReadable(this.readOnly)
       const [result] = await this.journalDatabase.effects([
-        {
-          kind: 'store',
-          mutation: { input, runtime: this.runtimeStamp() }
-        }
+        { kind: 'store', mutation: { input, runtime: this.runtimeStamp() } }
       ])
       const [store] = this.publishResults([result])
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the store effect returns the result of this exact typed mutation.

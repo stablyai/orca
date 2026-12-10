@@ -8,6 +8,7 @@ import { translate } from '@/i18n/i18n'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { createWebGitAtRiskLocalFilesApi } from './web-git-at-risk-local-files-api'
 import { mutateGitPath, mutateGitPaths, resolveGitConflict } from './web-git-mutations'
+import { GIT_NETWORK_RPC_TIMEOUT_MS } from '../../../../../shared/git/remotes/git-remote-rpc-timeout'
 import { requireGitStageWorktreeScopeReceipt } from '../../../../../shared/git/paths/git-stage-worktree-scope'
 import {
   requireActiveEnvironment,
@@ -46,6 +47,20 @@ export async function callAbortableRuntimeStatus<TResult>(
       webGitStatusAbortControllers.delete(requestToken)
     }
   }
+}
+
+async function callGitNetworkRpc(
+  method: string,
+  worktreePath: string,
+  params: Record<string, unknown>
+): Promise<void> {
+  const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
+  await callRuntimeResult(
+    method,
+    { worktree: toRuntimeWorktreeSelector(worktree.id), ...params },
+    undefined,
+    GIT_NETWORK_RPC_TIMEOUT_MS
+  )
 }
 
 export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
@@ -150,13 +165,8 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
         pushTarget
       })
     },
-    fetch: async ({ worktreePath, pushTarget }) => {
-      const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
-      await callRuntimeResult('git.fetch', {
-        worktree: toRuntimeWorktreeSelector(worktree.id),
-        pushTarget
-      })
-    },
+    fetch: ({ worktreePath, pushTarget }) =>
+      callGitNetworkRpc('git.fetch', worktreePath, { pushTarget }),
     syncFork: async ({ worktreePath, expectedUpstream }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
       return callRuntimeResult(
@@ -168,29 +178,12 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
         60_000
       )
     },
-    push: async ({ worktreePath, publish, forceWithLease, pushTarget }) => {
-      const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
-      await callRuntimeResult('git.push', {
-        worktree: toRuntimeWorktreeSelector(worktree.id),
-        publish,
-        forceWithLease,
-        pushTarget
-      })
-    },
-    pull: async ({ worktreePath, pushTarget }) => {
-      const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
-      await callRuntimeResult('git.pull', {
-        worktree: toRuntimeWorktreeSelector(worktree.id),
-        pushTarget
-      })
-    },
-    fastForward: async ({ worktreePath, pushTarget }) => {
-      const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
-      await callRuntimeResult('git.fastForward', {
-        worktree: toRuntimeWorktreeSelector(worktree.id),
-        pushTarget
-      })
-    },
+    push: ({ worktreePath, publish, forceWithLease, pushTarget }) =>
+      callGitNetworkRpc('git.push', worktreePath, { publish, forceWithLease, pushTarget }),
+    pull: ({ worktreePath, pushTarget }) =>
+      callGitNetworkRpc('git.pull', worktreePath, { pushTarget }),
+    fastForward: ({ worktreePath, pushTarget }) =>
+      callGitNetworkRpc('git.fastForward', worktreePath, { pushTarget }),
     rebaseFromBase: async ({ worktreePath, baseRef }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
       return callRuntimeResult('git.rebaseFromBase', {

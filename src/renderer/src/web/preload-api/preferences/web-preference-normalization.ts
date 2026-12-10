@@ -81,7 +81,10 @@ export function stripBrowserLocalRuntimeSettings(
     'floatingTerminalNewTabMenuLayout',
     'terminalThemeDark',
     'terminalThemeLight',
-    'terminalUseSeparateLightTheme'
+    'terminalUseSeparateLightTheme',
+    'defaultWorktreeHostId',
+    // What the host accepts from a desktop; a browser never writes those, so it keeps no copy.
+    'hostSettingWrites'
   ]) {
     Reflect.deleteProperty(current, key)
   }

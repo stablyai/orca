@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { PersistedMobileClientTabSelections } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeWorktreePsSummary } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { OrcaRuntimeService } from '../../orca-runtime'
@@ -13,6 +14,8 @@ import {
 import { setRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { createSessionTabsCensusBuffer } from '../../rpc/methods/session-tabs/session-tabs-inventory-census-buffer'
 import { projectStructuredSessionTab } from './structured-session-tab-publication'
+import { structuredConversationTabNamer } from './structured-conversation-tab-namer'
+import { structuredChatDisplayName } from '../../../../shared/agent-session/view/structured-chat-row-name'
 
 vi.mock('electron', () => ({
   BrowserWindow: { fromId: vi.fn(() => null) },
@@ -76,7 +79,11 @@ function publishRendererGraph(runtime: OrcaRuntimeService, worktree: string): vo
   })
 }
 
-function createRuntime(connectionId?: string): OrcaRuntimeService {
+function createRuntime(
+  connectionId?: string,
+  initialPersistedSelections: PersistedMobileClientTabSelections = {},
+  onPersistSelections?: (state: PersistedMobileClientTabSelections) => void
+): OrcaRuntimeService {
   const repo = {
     id: 'repo-1',
     path: `/v/${NFC_DIR}`,
@@ -85,10 +92,13 @@ function createRuntime(connectionId?: string): OrcaRuntimeService {
     addedAt: 0,
     ...(connectionId ? { connectionId } : {})
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only repo lookup methods are read by session-tab snapshot alias routing.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only repo lookup and mobile selection persistence methods are read by session-tab snapshot alias routing.
   const runtime = new OrcaRuntimeService({
     getRepo: (id: string) => (id === repo.id ? repo : undefined),
-    getRepos: () => [repo]
+    getRepos: () => [repo],
+    getMobileClientTabSelections: () => initialPersistedSelections,
+    setMobileClientTabSelections: (next: PersistedMobileClientTabSelections) =>
+      onPersistSelections?.(next)
   } as never)
   runtime.attachWindow(1)
   return runtime
@@ -253,6 +263,80 @@ describe('structured session snapshot worktree alias unification', () => {
     expect(byNfd.tabs.map((tab) => tab.type)).toEqual(['agent-session', 'terminal'])
   })
 
+  it('migrates phone tab selections across alias absorption instead of clearing them when retiring the alias', async () => {
+    let persisted: PersistedMobileClientTabSelections = {
+      'phone-canonical': {
+        [NFC_WORKTREE]: {
+          activeTabId: TERMINAL_TAB,
+          activeGroupId: null,
+          activeTabIdByGroupId: {}
+        }
+      }
+    }
+    const runtime = createRuntime(undefined, persisted, (next) => {
+      persisted = next
+    })
+    const secondSessionId = 'sess-claude-2'
+    const secondChatTabId = `agent-session:${secondSessionId}`
+
+    projectStructuredSessionTab(
+      runtime,
+      { workspaceId: NFD_WORKTREE, sessionId: SESSION_ID, agent: 'claude', activate: false },
+      () => {}
+    )
+    projectStructuredSessionTab(
+      runtime,
+      { workspaceId: NFD_WORKTREE, sessionId: secondSessionId, agent: 'claude', activate: false },
+      () => {}
+    )
+
+    // phone-alias explicitly selects the second chat tab while only the NFD alias exists.
+    await runtime.activateMobileSessionTab(`id:${NFD_WORKTREE}`, secondChatTabId, undefined, {
+      navigation: 'caller',
+      clientNavigationId: 'phone-alias',
+      person: 'owner'
+    })
+    // phone-canonical views the NFD alias without picking, while holding a persisted NFC pick.
+    await runtime.listMobileSessionTabs(`id:${NFD_WORKTREE}`, 'phone-canonical')
+
+    const phoneFrames: { worktree: string; activeTabId: string | null; removed?: boolean }[] = []
+    const unsub = runtime.onMobileSessionTabsChanged(
+      (frame) => {
+        phoneFrames.push({
+          worktree: frame.worktree,
+          activeTabId: frame.activeTabId,
+          ...('removed' in frame && frame.removed === true ? { removed: true } : {})
+        })
+      },
+      'phone-alias',
+      'mobile'
+    )
+    try {
+      publishRendererGraph(runtime, NFC_WORKTREE)
+      await vi.waitFor(() => {
+        expect(phoneFrames).toEqual([
+          { worktree: NFC_WORKTREE, activeTabId: secondChatTabId },
+          { worktree: NFD_WORKTREE, activeTabId: null, removed: true }
+        ])
+      })
+    } finally {
+      unsub()
+    }
+
+    const afterAlias = await runtime.listMobileSessionTabs(`id:${NFC_WORKTREE}`, 'phone-alias')
+    expect(afterAlias.activeTabId).toBe(secondChatTabId)
+
+    const afterCanonical = await runtime.listMobileSessionTabs(
+      `id:${NFC_WORKTREE}`,
+      'phone-canonical'
+    )
+    expect(afterCanonical.activeTabId).toBe(TERMINAL_TAB)
+
+    expect(persisted['phone-alias']?.[NFD_WORKTREE]).toBeUndefined()
+    expect(persisted['phone-alias']?.[NFC_WORKTREE]?.activeTabId).toBe(secondChatTabId)
+    expect(persisted['phone-canonical']?.[NFC_WORKTREE]?.activeTabId).toBe(TERMINAL_TAB)
+  })
+
   it('never merges a local structured chat tab into an SSH workspace snapshot with an equivalent path', () => {
     const runtime = createRuntime('ssh-box')
     publishRendererGraph(runtime, NFC_WORKTREE)
@@ -404,6 +488,57 @@ describe('structured session snapshot worktree alias unification', () => {
       }
     } finally {
       setRuntimeDesktopSurface(null)
+      setStructuredAgentSessionHost(previousHost)
+    }
+  })
+
+  it('lets a host user rename outrank a retained desktop customLabel alias while keeping pre-migration precedence for auto names', () => {
+    expect(structuredChatDisplayName('Old Alias', 'Phone Name', 'Claude', 'user')).toBe(
+      'Phone Name'
+    )
+    expect(structuredChatDisplayName('Old Alias', 'Auto Name', 'Claude', undefined)).toBe(
+      'Old Alias'
+    )
+
+    const previousHost = getStructuredAgentSessionHost()
+    let record: {
+      sessionId: string
+      provider: string
+      location: { workspaceId: string; executionHostId: string }
+      conversationName?: string
+      conversationNameSource?: 'user'
+    } = {
+      sessionId: SESSION_ID,
+      provider: 'claude',
+      location: { workspaceId: NFC_WORKTREE, executionHostId: 'local' },
+      conversationName: 'Auto Name'
+    }
+    const store = {
+      getConversation: (id: string) => (id === SESSION_ID ? record : undefined),
+      getRecord: (id: string) => (id === SESSION_ID ? record : undefined)
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: structuredConversationTabNamer reads only store.getConversation and store.getRecord.
+    setStructuredAgentSessionHost({ deps: { store } } as never)
+    try {
+      const savedTabs = () => [
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: structuredConversationTabNamer reads only contentType, entityId, and customLabel.
+        {
+          id: `agent-session:${SESSION_ID}`,
+          contentType: 'agent-session' as const,
+          entityId: SESSION_ID,
+          customLabel: 'Old Alias'
+        } as never
+      ]
+      // Before user rename, the retained desktop alias still outranks Orca's auto-generated name.
+      expect(structuredConversationTabNamer(NFC_WORKTREE, savedTabs)(SESSION_ID)).toBe('Old Alias')
+      // After a phone/host user rename, the host name wins even while the legacy alias remains on disk.
+      record = {
+        ...record,
+        conversationName: 'Phone Name',
+        conversationNameSource: 'user'
+      }
+      expect(structuredConversationTabNamer(NFC_WORKTREE, savedTabs)(SESSION_ID)).toBe('Phone Name')
+    } finally {
       setStructuredAgentSessionHost(previousHost)
     }
   })

@@ -1,7 +1,10 @@
 import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { AgentCliInstallationError } from '../../native-chat/agent-launch/agent-cli-installation-error'
 import type { StructuredAgentResolutionOperation } from '../../native-chat/agent-launch/structured-agent-command-resolution'
-import { keptRunningProviderRelayPid } from '../../provider-relay/app-provider-relays'
+import {
+  keptRunningProviderRelayPid,
+  settleListedEndedProviderRelay
+} from '../../provider-relay/app-provider-relays'
 import {
   checkAgentCliVersion,
   type AgentCliVersionCheck,
@@ -29,9 +32,12 @@ export async function checkAcpLaunchVersion(
   wantVersion: boolean,
   read?: AgentCliVersionReader
 ): Promise<AgentCliVersionCheck> {
-  if (launch.chat !== undefined && keptRunningProviderRelayPid(launch.chat) !== null) {
-    skippedForKept.add(launch.chat)
-    return { status: 'unknown', version: null }
+  if (launch.chat !== undefined) {
+    if (keptRunningProviderRelayPid(launch.chat) !== null) {
+      skippedForKept.add(launch.chat)
+      return { status: 'unknown', version: null }
+    }
+    await settleListedEndedProviderRelay(launch.chat)
   }
   // A launch that skipped and then stopped before spawning left its mark; this one checks.
   if (launch.chat !== undefined) {

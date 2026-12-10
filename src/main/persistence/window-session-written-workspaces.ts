@@ -55,6 +55,7 @@ const KEYED_BY = {
   desktopRelayOwnerByTabId: 'none',
   desktopRelayAdoptionVersion: 'none',
   lastVisitedAtByWorktreeId: 'none',
+  tabListChangedAtByWorktree: 'none',
   defaultTerminalTabsAppliedByWorktreeId: 'none',
   sleepingAgentSessionsByPaneKey: 'pane',
   terminalPtyIncarnationsByPaneKey: 'pane',

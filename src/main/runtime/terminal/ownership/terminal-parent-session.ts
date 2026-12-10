@@ -158,6 +158,14 @@ function findSavedTerminalTab(
     : undefined
 }
 
+export function readPtyParentSessionFields(
+  pty: Pick<RuntimePtyWorktreeRecord, 'worktreeId' | 'parentSessionId' | 'parentSessionTitle'>,
+  session: Pick<WorkspaceSessionState, 'tabsByWorktree'> | null | undefined,
+  tabId: string | null | undefined
+): { parentSessionId: string; parentSessionTitle: string | null } | Record<string, never> {
+  return readTerminalParentSessionFields({ pty, session, worktreeId: pty.worktreeId, tabId })
+}
+
 /** Read durable parent-session ownership from either the live PTY record or the persisted terminal tab. */
 export function readTerminalParentSessionFields(args: {
   pty?: Pick<RuntimePtyWorktreeRecord, 'parentSessionId' | 'parentSessionTitle'> | null
@@ -280,6 +288,17 @@ export function parentSessionReplyForCreate(
     ? pty?.parentSessionTitle
     : (pty?.parentSessionTitle ?? launchOpts.parentSessionTitle)
   return parentSessionReplyFields(id, null, title)
+}
+
+export const resolveOptionalParent = (
+  runtime: { ensureStructuredAgentSessionHost(): Promise<unknown> },
+  parentSessionId: OrcaSessionId | undefined
+): Promise<ResolvedTerminalParentSession | null> =>
+  parentSessionId ? resolveTerminalParentSession(runtime, parentSessionId) : Promise.resolve(null)
+
+export {
+  finalizeTerminalCreateParentSession as finalizeCreate,
+  parentSessionReplyForCreate as replyForCreate
 }
 
 export function parentSessionReplyFields(

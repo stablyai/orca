@@ -1,6 +1,7 @@
 import type {
   PrepaidAccountBalance,
   ProviderRateLimits,
+  RateLimitBucket,
   RateLimitWindow
 } from '../rate-limits/rate-limit-types'
 
@@ -18,7 +19,7 @@ type ProviderUsageWindows = {
 }
 
 export type UsageWindowSection =
-  | { kind: 'bucket'; name: string; window: RateLimitWindow }
+  | { kind: 'bucket'; name: string; window: RateLimitBucket }
   | {
       kind: 'session' | 'weekly' | 'fableWeekly' | 'monthly' | 'plan' | 'mcp'
       window: RateLimitWindow | null
@@ -28,6 +29,7 @@ export type UsageWindowSection =
 const PROVIDER_DISPLAY_NAMES: Readonly<Record<string, string>> = {
   claude: 'Claude',
   codex: 'Codex',
+  gemini: 'Gemini',
   'opencode-go': 'OpenCode Go',
   kimi: 'Kimi',
   minimax: 'MiniMax',

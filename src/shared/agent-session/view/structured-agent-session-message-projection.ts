@@ -30,6 +30,7 @@ import {
   automationResultMarks,
   withAutomationResultMarks
 } from '../../bots/bot-automation-result-marks'
+import { structuredAgentSessionUnreadSteers } from './structured-agent-session-unread-steers'
 import { isActionableStructuredAgentSessionPrompt } from './structured-agent-session-live-turn'
 import {
   agentSessionContextSequenceFor,
@@ -49,6 +50,8 @@ export type StructuredAgentSessionOptimisticMessage = {
   options?: Readonly<Record<string, string>>
   /** Sent while the chat read Stopping: drawn after the turn being stopped. */
   sentWhileStopping?: true
+  /** A steer the host holds until the running turn takes it in. */
+  steers?: true
 }
 
 export function structuredAgentSessionCommandItemIds(
@@ -210,6 +213,7 @@ export function projectStructuredAgentSessionMessageRows(
       submission
     ])
   )
+  const unreadSteers = structuredAgentSessionUnreadSteers(visibleItems, submissions)
   const marks = automationResultMarks(visibleItems)
   const delivered: NativeChatMessage[] = []
   const held: NativeChatMessage[] = []
@@ -222,6 +226,7 @@ export function projectStructuredAgentSessionMessageRows(
         ? {
             ...row,
             deliveryState: submission.dispatchState,
+            ...(unreadSteers.has(row.id) ? { unreadSteer: true as const } : {}),
             ...(submission.queuedMessageId ? { queuedMessageId: submission.queuedMessageId } : {})
           }
         : submission?.queuedMessageId && row.from

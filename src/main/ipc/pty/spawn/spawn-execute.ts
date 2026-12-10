@@ -3,10 +3,6 @@ import { noteTerminalRuntimeReleaseUser } from '../../../node-runtime/managed-ru
 import { ptyIncarnationById } from '../provider/ownership-state'
 import { ensureWslHookRelayForReattach } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-reattach'
 import {
-  noteWslDistroWoken,
-  noteWslDistrosRunning
-} from '../../../wsl/discovery/wsl-background-distro-gate'
-import {
   agentSessionOwners,
   assertSpawnReplyWasLive,
   assertSpawnRegistrationAllowed,
@@ -30,8 +26,7 @@ import { failPtySpawnExecute } from './spawn-execute-failure'
 import type { PtySpawnOperationState, PtySpawnExecutionFacts } from './spawn-operation-state'
 import { excludeReplacedPaneOwner } from '../pane/replaced-pane-owner'
 import { attachViewWithoutOwner } from '../pane/attach-only-view'
-import { wslBridgePtyPresence } from '../../../agent-hooks/wsl-relay/wsl-bridge-pty-presence'
-import { isWslTerminalSpawn } from '../host-env/wsl-terminal-spawn'
+import { noteLocalWslTerminalSpawn } from './spawn-wsl-distro-notes'
 
 export async function executePtySpawn(
   ctx: PtySpawnOperationState,
@@ -40,6 +35,8 @@ export async function executePtySpawn(
 ): Promise<void> {
   const args = ctx.args
   let awaitingAnotherStart = false
+  // A terminal start proves its distro started only if it began after any stop of it.
+  const spawnStartedAt = performance.now()
   try {
     if (facts.preAllocatedHandle) {
       ctx.deps.trustedTerminalHandleEnv.add(facts.preAllocatedHandle)
@@ -240,6 +237,11 @@ export async function executePtySpawn(
     if (ctx.result.providerSequence) {
       const runtimeSequenceBeforeReconcile =
         ctx.deps.runtime?.getPtyOutputSequence?.(ctx.result.id) ?? 0
+      const continuedSnapshotSeq = ctx.deps.runtime?.resolveProviderSnapshotSequence?.(
+        ctx.result.id,
+        ctx.result.providerSequence,
+        sequenceBeforeProviderSpawn
+      )
       // Keyboard flags require the snapshot boundary translated into the renderer sequence domain.
       const translatedSnapshotSeq =
         ctx.deps.runtime?.synchronizePtyOutputSequenceFromProvider?.(
@@ -248,26 +250,24 @@ export async function executePtySpawn(
           sequenceBeforeProviderSpawn
         ) ?? null
       ctx.provedSnapshotSeq =
-        runtimeSequenceBeforeReconcile <= sequenceBeforeProviderSpawn &&
+        continuedSnapshotSeq ??
+        (runtimeSequenceBeforeReconcile <= sequenceBeforeProviderSpawn &&
         typeof ctx.result.snapshotKittyKeyboardFlags === 'number'
           ? (translatedSnapshotSeq ?? undefined)
-          : undefined
+          : undefined)
     }
     ensureWslHookRelayForReattach(ctx.result)
     const spawnedWslDistro =
       ctx.result.wslDistro === undefined ? ctx.expectedWslDistro : ctx.result.wslDistro
-    if (spawnedWslDistro && !args.connectionId) {
-      // A local WSL terminal is user-initiated, so background work held for this distro may run.
-      noteWslDistroWoken(spawnedWslDistro)
-      noteWslDistrosRunning([spawnedWslDistro])
-      wslBridgePtyPresence.noteLive(ctx.result.id, spawnedWslDistro)
-    } else if (
-      !args.connectionId &&
-      isWslTerminalSpawn(ctx.spawnOptions.shellOverride, ctx.spawnOptions.cwd)
-    ) {
-      // A WSL shell whose distro the spawn didn't report runs in the default distro.
-      wslBridgePtyPresence.noteLive(ctx.result.id, null)
-    }
+    noteLocalWslTerminalSpawn({
+      ptyId: ctx.result.id,
+      wslDistro: spawnedWslDistro,
+      reattach: ctx.result.isReattach === true || ctx.spawnOptions.attachOnly === true,
+      spawnStartedAt,
+      connectionId: args.connectionId,
+      shellOverride: ctx.spawnOptions.shellOverride,
+      cwd: ctx.spawnOptions.cwd
+    })
     ctx.deps.runtime?.preparePtyExecutionContext?.(ctx.result.id, spawnedWslDistro)
     ctx.spawnTiming?.mark('provider_spawn')
   } catch (err) {
