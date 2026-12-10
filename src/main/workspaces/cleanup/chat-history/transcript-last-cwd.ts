@@ -74,6 +74,10 @@ export async function checkStillIdleInGoneFolder(
   now: number,
   readLastCwd: (filePath: string) => Promise<string | null> = readLastRecordedCwd
 ): Promise<IdleInGoneFolderVerdict> {
+  // Rechecked at deletion time: the drive may have been remapped since the sweep listed it.
+  if (!isSafeCleanupPath(filePath, wslMappedDriveAnswers())) {
+    return 'unreadable'
+  }
   try {
     if (now - (await stat(filePath)).mtimeMs < WORKSPACE_CLEANUP_RULE_GRACE_MS) {
       return 'idleGrace'
@@ -136,6 +140,9 @@ export async function isChatStillIdleInGoneFolder(
   folderKey: string,
   now: number
 ): Promise<boolean> {
+  if (!isSafeCleanupPath(filePath, wslMappedDriveAnswers())) {
+    return false
+  }
   const before = await fileVersion(filePath)
   if (before === null || !(await isStillIdleInGoneFolder(filePath, folderKey, now))) {
     return false

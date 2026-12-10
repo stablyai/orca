@@ -1,6 +1,20 @@
+import type * as fsPromises from 'node:fs/promises'
 import { expect, it, vi } from 'vitest'
 import type { WslMappedDriveAnswer } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { areSafeCleanupPaths, isSafeCleanupPath } from './folder-presence'
+import { checkStillIdleInGoneFolder, isChatStillIdleInGoneFolder } from './transcript-last-cwd'
+
+const touched: string[] = []
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const real = await importOriginal<typeof fsPromises>()
+  const spy =
+    <A extends unknown[], R>(fn: (...args: A) => R) =>
+    (...args: A): R => {
+      touched.push(String(args[0]))
+      return fn(...args)
+    }
+  return { ...real, stat: spy(real.stat), open: spy(real.open), lstat: spy(real.lstat) }
+})
 
 const NOW = 1_000_000_000
 const WSL_SHARE = '\\\\wsl.localhost\\Ubuntu\\home\\me'
@@ -39,4 +53,17 @@ it('lets cleanup touch only paths whose drive is proven outside WSL', () => {
   expect(areSafeCleanupPaths(['C:\\work\\wt', 'E:\\a.jsonl'], answers)).toBe(false)
   expect(areSafeCleanupPaths(['C:\\work\\wt', null], answers)).toBe(false)
   vi.useRealTimers()
+})
+
+it('keeps a transcript on an unverified drive without touching it at deletion time', async () => {
+  const readLastCwd = vi.fn(async () => 'C:\\work\\gone')
+  for (const filePath of [
+    '\\\\wsl.localhost\\Ubuntu\\home\\me\\.claude\\projects\\a.jsonl',
+    'K:\\claude\\projects\\a.jsonl'
+  ]) {
+    expect(await checkStillIdleInGoneFolder(filePath, 'key', NOW, readLastCwd)).toBe('unreadable')
+    expect(await isChatStillIdleInGoneFolder(filePath, 'key', NOW)).toBe(false)
+  }
+  expect(readLastCwd).not.toHaveBeenCalled()
+  expect(touched).toEqual([])
 })
