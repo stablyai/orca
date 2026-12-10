@@ -378,6 +378,8 @@ export default function ActivityInbox({
   )
   const pickedEntries = pickableEntries.filter((entry) => pickedKeys.has(entry.key))
   const readCount = pickableEntries.filter((entry) => entry.kind !== 'access' && entry.read).length
+  // With no rows at all, a saved filter is not what hides them: say caught up, not "no match".
+  const filtersApplied = statusFilter !== 'all' || searchQuery.trim().length > 0
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {headerActions}
@@ -433,12 +435,7 @@ export default function ActivityInbox({
           </ActivityInboxRowHandlersContext.Provider>
         ) : itemsPending ? null : (
           <ActivityInboxEmpty
-            onClearFilters={
-              // With no rows at all, a saved filter is not what hides them: say caught up, not "no match".
-              hasRows && (statusFilter !== 'all' || searchQuery.trim().length > 0)
-                ? clearFilters
-                : undefined
-            }
+            onClearFilters={hasRows && filtersApplied ? clearFilters : undefined}
             onShowRead={unreadsOnly && hasRows ? () => setUnreadsOnly(false) : undefined}
           />
         )}
