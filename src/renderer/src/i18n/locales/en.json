@@ -23,6 +23,7 @@
     "terminalPreparationFailed": "Couldn't open a terminal for {{value0}}. Check the workspace connection and agent settings, then try again.",
     "terminalPromptFailed": "Orca opened a terminal for {{value0}}, but could not pass it your prompt. Send the prompt in that terminal.",
     "opencode": {
+      "versionUnreadable": "Orca could not read the OpenCode version. Run the configured OpenCode command with --version to check its output, or omit the model choice.",
       "updateRequired": "OpenCode cannot safely start with a chosen model on this version. Update OpenCode to a supported release, or omit the model choice.",
       "invalidConfig": "OpenCode could not apply this model choice to the launch configuration. Check the OpenCode launch configuration and try again, or omit the model choice.",
       "unsupportedLaunch": "OpenCode cannot apply this model choice to this launch. Start a fresh local terminal with supported launch arguments, or omit the model choice.",
@@ -2128,7 +2129,8 @@
         "linkDiscord": "Link Discord",
         "notInstalled": "Not installed"
       },
-      "noDiscordBots": "No bots on Discord yet"
+      "noDiscordBots": "No bots on Discord yet",
+      "noTelegramBots": "No bots on Telegram yet"
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",
@@ -2964,6 +2966,42 @@
       "upgradeBannerTitle": "Upgrade to Multi-Repo Project",
       "upgradeBannerDescription": "Convert this folder group into a single Multi-Repo Project with coordinated worktrees and unified Source Control. Your custom hooks and workspaces are preserved.",
       "upgradeButton": "Upgrade to Multi-Repo Project"
+    },
+    "experimental": {
+      "bunAotRuntime": {
+        "title": "Bun AOT runtime",
+        "description": "Downloads a native ahead-of-time compiled runtime on demand for background helpers (daemon, scanner, backend) to cut memory and startup time.",
+        "copy": "Downloads a compiled Bun AOT helper runtime on demand (~88 MB) and runs Orca background helpers natively to reduce RAM usage and startup latency. Requires a restart; turn off anytime to revert to the standard Electron runtime.",
+        "active": "Active in this session.",
+        "toggleLabel": "Toggle Bun AOT runtime",
+        "restartBanner": "Restart Orca to apply the runtime change.",
+        "restarting": "Restarting…",
+        "restartNow": "Restart now",
+        "dialog": {
+          "disableTitle": "Restart to restore standard runtime",
+          "readyTitle": "Bun AOT runtime ready",
+          "downloadTitle": "Downloading Bun AOT runtime",
+          "disableDesc": "Orca will switch back to the standard Electron helper runtime on restart.",
+          "readyDesc": "Restart Orca to launch background helpers with the compiled Bun AOT runtime.",
+          "downloadDesc": "Fetching the native Bun AOT helper binary for your machine. You can cancel anytime to stay on the standard runtime."
+        },
+        "verifying": "Verifying checksum…",
+        "stalled": "Download stalled — no data received for {{seconds}}s.",
+        "failed": "Download failed.",
+        "downloading": "Downloading…",
+        "stalledHint": "The download has stopped making progress. You can retry or cancel now and keep using the standard runtime.",
+        "later": "Restart later",
+        "escapeHatch": "Cancel & use standard runtime",
+        "retry": "Retry download",
+        "kw": {
+          "bun": "bun",
+          "aot": "aot",
+          "runtime": "runtime",
+          "memory": "memory",
+          "performance": "performance",
+          "startup": "startup"
+        }
+      }
     }
   },
   "menu": {
@@ -15029,6 +15067,7 @@
             "update": "Update",
             "rollback": "Roll back",
             "recover": "Recover",
+            "updating": "Updating…",
             "cancelStop": "Cancel stop",
             "confirmStop": "Stop and remove server",
             "keep": "Keep running",
@@ -26035,6 +26074,10 @@
         "hostUnreachable": "Couldn't read Jira access from {{host}}. Nothing from this computer is shown in its place."
       },
       "statusUnavailable": "Unavailable"
+    },
+    "paneResize": {
+      "resizeSplit": "Resize split",
+      "resizeSidebar": "Resize sidebar"
     }
   },
   "dashboardPopout": {
@@ -30125,7 +30168,8 @@
       "add": "Add",
       "needYou_one": "{{count}} needs you",
       "needYou_other": "{{count}} need you",
-      "addAnotherServer": "Add another server"
+      "addAnotherServer": "Add another server",
+      "telegram": "Chat with the bot from Telegram groups, forum topics, and direct messages."
     },
     "files": {
       "tab": "Files"
@@ -30379,7 +30423,8 @@
         "notInstalled": "The Orca app is not on any of your repositories yet.",
         "connected": "GitHub connected.",
         "pickRepositories": "Sign in and choose which repositories {{name}} can work in.",
-        "readsOnly": "Orca only reads your GitHub username and id."
+        "readsOnly": "Orca only reads your GitHub username and id.",
+        "ipAllowList": "Your organization's IP allow list blocks Orca. In your GitHub organization settings, under IP allow list, turn on \"Enable IP allow list configuration for installed GitHub Apps\"."
       },
       "allRepositoriesShort": "all repositories",
       "signOut": {
@@ -30514,6 +30559,7 @@
       "reachLinear": "Comment on, update and create Linear issues as you",
       "reachSlack": "Post in Slack as {{name}}",
       "reachDiscord": "Post in Discord as {{name}}",
+      "reachTelegram": "Post in Telegram as {{name}}",
       "reachGitHub": "Comment, review and push on GitHub as you",
       "trust": "Add only people you’d trust at your keyboard.",
       "adviceHeading": "Before you share",
@@ -32098,7 +32144,8 @@
         "zapier": "Run actions in the apps you set up in Zapier",
         "granola": "Search meeting notes and transcripts",
         "intercom": "Search conversations, contacts and articles",
-        "discord": "Channels, threads, and direct messages"
+        "discord": "Channels, threads, and direct messages",
+        "telegram": "Groups, topics, and direct messages"
       },
       "mcp": {
         "adding": "Adding {{app}}…",
@@ -33218,6 +33265,71 @@
         "title": "Sign out of Discord as @{{username}}?",
         "one": "{{bots}} answers on Discord now. It stops until you sign in as @{{username}} again.",
         "many": "{{bots}} answer on Discord now. They stop until you sign in as @{{username}} again."
+      }
+    },
+    "telegram": {
+      "setup": {
+        "title": "Connect {{name}} to Telegram",
+        "qrAria": "QR code to connect {{name}} to Telegram",
+        "qrLead": "Scan with your phone, or open it in Telegram.",
+        "linkExpired": "Link expired.",
+        "tryAgain": "Try again",
+        "waitingCountdown": "Waiting for Telegram · expires in {{time}}",
+        "waiting": "Waiting for Telegram…",
+        "startError": "Couldn't start Telegram setup. Check your connection and try again.",
+        "close": "Close",
+        "copyLink": "Copy link",
+        "openTelegram": "Open in Telegram",
+        "webhookTitle": "Disconnect existing webhook?",
+        "webhookBody": "This Telegram bot already delivers updates to {{url}}. Disconnect that webhook to connect it to {{name}}?",
+        "cancel": "Cancel",
+        "disconnectWebhook": "Disconnect webhook & connect",
+        "connectedTitle": "{{name}} is on Telegram",
+        "notYouTitle": "Disconnect and switch Telegram account?",
+        "notYouBody": "This disconnects the current Telegram bot and starts a new link for {{name}}.",
+        "notYouConfirm": "Switch account",
+        "connectError": "Couldn't finish connecting to Telegram. Check your connection and try again.",
+        "webhookError": "Couldn't disconnect the existing webhook. Check your connection and try again.",
+        "privacyHint": "For groups, turn off Group Privacy in <code>@BotFather</code> (<code>/setprivacy</code>) or make {{name}} a group admin.",
+        "done": "Done",
+        "signedOutError": "Sign in to Orca Cloud to connect Telegram."
+      },
+      "serviceName": "Telegram",
+      "card": {
+        "thisComputer": "this computer",
+        "checkPrivacyFailed": "Could not check Telegram privacy mode.",
+        "retryFailed": "Could not restart Telegram polling.",
+        "diagnosticsFailed": "Could not export diagnostics.",
+        "diagnosticsCopied": "Diagnostics copied to clipboard",
+        "removeTitle": "Remove {{handle}}?",
+        "removeNote": "Removing stops new work from Telegram and clears its token from {{host}}. It does not delete {{handle}} in Telegram.",
+        "removeConfirm": "Remove",
+        "removeFailed": "Could not remove Telegram bot.",
+        "howToAsk": "Direct message <code>{{handle}}</code>, or mention it in a group or forum topic. Reply to its messages to continue.",
+        "check": "Check",
+        "privacyStrip": "Group privacy is on. For groups, turn it off in <code>@BotFather</code> (<code>/setprivacy</code>) or make {{name}} a group admin.",
+        "retry": "Retry",
+        "conflictDetail": "Another app or computer is polling {{handle}}. Stop the other connection, then retry.",
+        "reconnect": "Reconnect",
+        "tokenRejectedDetail": "Telegram rejected the token for {{handle}}. Reconnect to continue.",
+        "exportDiagnostics": "Export diagnostics",
+        "removeAction": "Remove {{handle}}…",
+        "listensLocal": "Listens while {{host}} is awake.",
+        "listensServer": "Listens while {{host}} is running.",
+        "installedBy": "installed by {{owner}}",
+        "disconnected": "Disconnected",
+        "conflict": "Polling conflict",
+        "tokenRejected": "Token rejected",
+        "privacyOn": "Group privacy is on"
+      },
+      "whoCanAsk": {
+        "loadFailed": "Could not load people from Telegram. Try again.",
+        "search": "Search people in Telegram",
+        "heading": "People in Telegram",
+        "noMatch": "No person matching “{{query}}”",
+        "noMatchDetail": "People {{name}} has seen in Telegram appear here. Ask them to send a message in a shared group or DM first.",
+        "outsiders": "Anyone else gets a polite reply to ask you.",
+        "notYet": "Reconnect Telegram to add people."
       }
     }
   },

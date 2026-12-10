@@ -119,8 +119,10 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   ChatDeleteSettings &
   FloatingWorkspaceRolloutSettings &
   WorkspaceBoardRolloutSettings &
-  WslDriveLegacyGitSetting &
-  WslDriveRuntimeAskSetting &
+  WslDriveLegacyGitSetting & {
+    /** Experimental: download and run Desktop helper processes via the compiled Bun AOT runtime. */
+    experimentalBunAotRuntime?: boolean
+  } & WslDriveRuntimeAskSetting &
   WslBridgeRemovalNoticeSetting & {
     /** On by default: compact a long idle Claude chat before its prompt cache expires. */
     nativeChatIdleCompaction?: boolean

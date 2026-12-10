@@ -4,10 +4,12 @@ import type Database from '../../sqlite/sync-database'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { JournalWriterCommand } from './journal-writer-command'
 import { journalSqlFailure } from './journal-sql-failure'
-import type {
-  JournalStepsResult,
-  JournalStepOutcome,
-  JournalWriterStep
+import {
+  journalHistoryResolutionBytes,
+  parseJournalHistoryMutations,
+  type JournalStepsResult,
+  type JournalStepOutcome,
+  type JournalWriterStep
 } from './writing/journal-writer-step'
 import { resolveJournalTimelineItem } from './writing/journal-timeline-resolution'
 import { resolveProviderTimelineSettlement } from '../agent-session-timeline/provider-timeline-writer-resolution'
@@ -142,13 +144,10 @@ function writeStep(
         return { outcome: { kind: 'dropped' } }
       }
       const bytes =
-        Buffer.byteLength(
-          JSON.stringify({
-            settlementId: step.settlementId,
-            mutations: resolution.mutations,
-            ...(resolution.expectedItems.length ? { expectedItems: resolution.expectedItems } : {})
-          }),
-          'utf8'
+        journalHistoryResolutionBytes(
+          step.settlementId,
+          resolution.serializedMutations,
+          resolution.expectedItems
         ) + 512
       if (bytes > step.reservedBytes) {
         throw new Error('structured agent-session transition step exceeded its reserved size')
@@ -166,8 +165,9 @@ function writeStep(
         }
         verified.add(expected.key)
       }
+      const historyMutations = parseJournalHistoryMutations(resolution.serializedMutations)
       const seen = new Set<string>()
-      for (const mutation of resolution.mutations) {
+      for (const mutation of historyMutations) {
         const key = agentJournalItemKey(mutation.identity)
         const canonical = canonicalItemId(db, target, key)
         if (seen.has(canonical) || (!verified.has(key) && view.item(canonical))) {
@@ -175,7 +175,7 @@ function writeStep(
         }
         seen.add(canonical)
       }
-      mutations = resolution.mutations
+      mutations = historyMutations
     } else {
       mutations = resolveProviderTimelineSettlement(view, resolution)
       const seen = new Set<string>()
