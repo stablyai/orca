@@ -33,6 +33,8 @@ export const TERMINAL_SETTINGS_STORAGE_KEYS = [
   'orca:nativeChatText',
   /** Used or remaining on usage bars, so an open Accounts page follows Settings. */
   'orca:usagePercentageDisplay',
+  /** The session's opt-in top tab strip, so an open session follows Settings. */
+  'orca:sessionTabStrip',
   /** Dictation and chat sends from other pages, so an open terminal's History shows them. */
   'orca:terminal-input-history',
   /** Predictive local echo mode and style, so an open terminal follows Settings. */
@@ -69,7 +71,9 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   'orca:terminal-direction-pad',
   /** Predictive local echo mode and predicted text style. */
   'orca:terminalPredictiveEchoMode',
-  'orca:terminalPredictiveEchoStyle'
+  'orca:terminalPredictiveEchoStyle',
+  /** The opt-in top tab strip and its size on landscape phones and tablets (Chat settings). */
+  'orca:sessionTabStrip'
 ] as const
 
 /**
@@ -87,6 +91,7 @@ export const NEGOTIATED_PAGE_STORAGE_KEYS = [
   'orca:terminal-direction-pad',
   'orca:terminalPredictiveEchoMode',
   'orca:terminalPredictiveEchoStyle',
+  'orca:sessionTabStrip',
   CLOSED_BOT_GROUP_THREADS_PREFIX
 ] as const
 

@@ -17,6 +17,11 @@ import {
 } from '../session/native-chat/preferences/native-chat-text-settings'
 import { useMobileDefaultSessionViewPreference } from '../session/use-mobile-default-session-view-preference'
 import {
+  updateSessionTabStripSettings,
+  useSessionTabStripSettings,
+  type SessionTabStripSize
+} from '../session/tabs/session-tab-strip-settings'
+import {
   nativeChatLineSpacingSegments,
   NativeChatTextSizeSlider,
   nativeChatTextSizeLabel,
@@ -48,6 +53,14 @@ function fontOptions(t: Translate): PickerOption<NativeChatFont>[] {
   ]
 }
 
+function tabSizeSegments(t: Translate): { value: SessionTabStripSize; label: string }[] {
+  return [
+    { value: 'compact', label: t('settings.nativeChatSettingsScreen.tabSizeCompact', 'Small') },
+    { value: 'regular', label: t('settings.nativeChatSettingsScreen.tabSizeRegular', 'Medium') },
+    { value: 'large', label: t('settings.nativeChatSettingsScreen.tabSizeLarge', 'Large') }
+  ]
+}
+
 export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => void }) {
   const settingsScreenStyles = useThemedStyles(settingsScreenStylesSheet)
   const t = useMobileTranslation()
@@ -60,6 +73,8 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
   const fonts = fontOptions(t)
 
   const { defaultView, setDefaultView } = useMobileDefaultSessionViewPreference()
+  const tabStrip = useSessionTabStripSettings()
+  const tabStripLabel = t('settings.nativeChatSettingsScreen.tabStrip', 'Tab strip')
   const chatDefault = defaultView === 'chat'
   const label = t('settings.nativeChatSettingsScreen.openInChat', 'Open agent sessions in chat')
 
@@ -144,6 +159,39 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
               />
             }
           />
+        </SettingsSection>
+
+        <SettingsSection
+          footer={t(
+            'settings.nativeChatSettingsScreen.tabStripFooter',
+            'Shows the tabs across the top bar with the phone sideways or on a tablet.'
+          )}
+        >
+          <ListRow
+            key="tabStrip"
+            title={tabStripLabel}
+            accessory={
+              <MobileSwitch
+                accessibilityLabel={tabStripLabel}
+                value={tabStrip.shown}
+                onValueChange={(shown) => void updateSessionTabStripSettings({ shown })}
+              />
+            }
+          />
+          {tabStrip.shown ? (
+            <StackedRow
+              key="tabSize"
+              title={t('settings.nativeChatSettingsScreen.tabSize', 'Tab size')}
+            >
+              <MobileSegmentedControl
+                segments={tabSizeSegments(t)}
+                selected={tabStrip.size}
+                onSelect={(size) => void updateSessionTabStripSettings({ size })}
+                fill
+                testIDPrefix="session-tab-size-"
+              />
+            </StackedRow>
+          ) : null}
         </SettingsSection>
 
         {stored ? (

@@ -1,10 +1,10 @@
-import { useRef, useSyncExternalStore } from 'react'
+import { useMemo, useRef, useSyncExternalStore } from 'react'
 import { StyleSheet, View, type HostInstance } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { GestureDetector } from 'react-native-gesture-handler'
+import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import { ChevronLeft, ListChecks, MoreHorizontal, PanelLeftOpen } from 'lucide-react-native'
 import { MobileBotAvatar } from '../bots/MobileBotAvatar'
-import { NavBar, NavBarRefreshLine } from '../components/nav-bar/NavBar'
+import { NAV_BAR_HEIGHT, NavBar, NavBarRefreshLine } from '../components/nav-bar/NavBar'
 import { useRefreshHint } from '../query/refresh-hint'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { MobileSessionHeaderMoreMenu } from './MobileSessionHeaderMoreMenu'
@@ -12,6 +12,10 @@ import { mobileSessionHeaderMenuScopeKey } from './mobile-header-menu-target'
 import { MobileSessionTitleBlock } from './MobileSessionTitleBlock'
 import { MobileSessionTabMark } from './tabs/MobileSessionTabMark'
 import { MobileSessionTabsButton } from './tabs/MobileSessionTabsButton'
+import { MobileSessionTabStrip } from './tabs/MobileSessionTabStrip'
+import { useSessionTabStripSettingsFollowingShell } from './tabs/session-tab-strip-settings'
+import { useResponsiveLayout } from '../layout/responsive-layout'
+import { spacing } from '../theme/mobile-theme'
 import { isForkedChatTab } from './tabs/mobile-session-tab-rows'
 import { useMobileSessionTabSwipe } from './tabs/use-mobile-session-tab-swipe'
 import {
@@ -31,7 +35,10 @@ import type { MobileSessionController } from './use-mobile-session-controller'
 import { useTopChromeSpace } from '../layout/use-top-chrome-space'
 import { useKeyboardPersistingTaps } from '../platform/keyboard/keyboard-persisting-taps'
 
-/** One 52 pt bar: back, the open tab (the workspace under it), ⋯ (a bot's Items), and the tab count that opens the sidebar. */
+/**
+ * One 52 pt bar: back, the open tab (the workspace under it), ⋯ (a bot's Items), and the tab count
+ * that opens the sidebar. Opted in, a sideways phone or a tablet shows the tabs themselves instead.
+ */
 export function MobileSessionHeader({
   controller,
   summaries,
@@ -76,6 +83,9 @@ export function MobileSessionHeader({
   const showRefreshLine = useRefreshHint(catchingUp && connState === 'connected')
   const moreRef = useRef<HostInstance>(null)
   const titleRef = useRef<HostInstance>(null)
+  const layout = useResponsiveLayout()
+  const tabStripSettings = useSessionTabStripSettingsFollowingShell()
+  const tabStrip = tabStripSettings.shown && (layout.isLandscapePhone || layout.isTabletLayout)
   // A bot's home trades ⋯ for its Items; the title still opens the menu, centred under it.
   const botItems = itemsOnPhone && routeBot ? routeBot : null
   const openMenu = () => {
@@ -158,44 +168,72 @@ export function MobileSessionHeader({
       void forceReconnectHost(hostId)
     }
   }
+  const itemsButton = botItems ? (
+    <NavBarButton
+      icon={ListChecks}
+      active={activePanel === 'items'}
+      accessibilityLabel={
+        botItems.needsYou > 0
+          ? t('session.header.itemsNeedYou', 'Items, {{count}} need you', {
+              count: botItems.needsYou
+            })
+          : t('session.header.items', 'Items')
+      }
+      badge={{ count: botItems.needsYou, color: colors.agentQuestion }}
+      // Docked and open, it closes again as the sidebar row does.
+      onPress={press(() =>
+        activePanel === 'items' ? handlePanelTap('items') : openBotPanel({ tab: 'items' })
+      )}
+    />
+  ) : null
+  const moreButton = (
+    <NavBarButton
+      ref={moreRef}
+      accessibilityLabel={t('session.header.moreActions', 'More session actions')}
+      icon={MoreHorizontal}
+      onPress={press(openMenu)}
+    />
+  )
+  const tabsButton = (
+    <MobileSessionTabsButton
+      tabs={tabs}
+      activeTabId={activeSessionTabId}
+      active={sidebar.docked && sidebar.open}
+      onPress={press(sidebar.toggle)}
+    />
+  )
   const trailing = (
     <>
-      {botItems ? (
-        <NavBarButton
-          icon={ListChecks}
-          active={activePanel === 'items'}
-          accessibilityLabel={
-            botItems.needsYou > 0
-              ? t('session.header.itemsNeedYou', 'Items, {{count}} need you', {
-                  count: botItems.needsYou
-                })
-              : t('session.header.items', 'Items')
-          }
-          badge={{ count: botItems.needsYou, color: colors.agentQuestion }}
-          // Docked and open, it closes again as the sidebar row does.
-          onPress={press(() =>
-            activePanel === 'items' ? handlePanelTap('items') : openBotPanel({ tab: 'items' })
-          )}
-        />
-      ) : (
-        <NavBarButton
-          ref={moreRef}
-          accessibilityLabel={t('session.header.moreActions', 'More session actions')}
-          icon={MoreHorizontal}
-          onPress={press(openMenu)}
-        />
-      )}
-      <MobileSessionTabsButton
-        tabs={tabs}
-        activeTabId={activeSessionTabId}
-        active={sidebar.docked && sidebar.open}
-        onPress={press(sidebar.toggle)}
-      />
+      {itemsButton ?? moreButton}
+      {tabsButton}
     </>
+  )
+  const stripBar =
+    tabStrip && tabs.length > 0 ? (
+      <View style={barStyles.stripBar}>
+        <View style={barStyles.stripSide}>{leading}</View>
+        <MobileSessionTabStrip
+          tabs={tabs}
+          activeTabId={activeSessionTabId}
+          size={tabStripSettings.size}
+          onPick={(tab) => controller.switchSessionTab(tab)}
+        />
+        <View style={barStyles.stripSide}>
+          {itemsButton}
+          {/* With no title to open it, the menu keeps its own button. */}
+          {moreButton}
+          {tabsButton}
+        </View>
+      </View>
+    ) : null
+  const noSwipe = useMemo(() => Gesture.Pan().enabled(false), [])
+  const bar = stripBar ?? (
+    <NavBar leading={leading} center={title} trailing={trailing} style={barStyles.inChrome} />
   )
   return (
     <View ref={topChrome.ref} onLayout={topChrome.onLayout}>
-      <GestureDetector gesture={swipe.gesture} touchAction="pan-y">
+      {/* The strip scrolls sideways itself, so the bar's tab swipe is off while it shows. */}
+      <GestureDetector gesture={stripBar ? noSwipe : swipe.gesture} touchAction="pan-y">
         <View ref={keepsKeyboard}>
           <SafeAreaView
             style={[
@@ -209,20 +247,16 @@ export function MobileSessionHeader({
             ]}
             edges={topChrome.space ? [] : ['top']}
           >
-            <NavBar
-              leading={leading}
-              center={title}
-              trailing={trailing}
-              style={barStyles.inChrome}
-            />
+            {bar}
             {showRefreshLine ? <NavBarRefreshLine /> : null}
           </SafeAreaView>
         </View>
       </GestureDetector>
       <MobileSessionHeaderMoreMenu
         controller={controller}
-        anchorRef={botItems ? titleRef : moreRef}
-        align={botItems ? 'center' : 'end'}
+        // Under a bot's Items the menu hangs from the title, which opens it.
+        anchorRef={botItems && !stripBar ? titleRef : moreRef}
+        align={botItems && !stripBar ? 'center' : 'end'}
       />
     </View>
   )
@@ -233,5 +267,14 @@ const barStyles = StyleSheet.create({
   inChrome: {
     backgroundColor: 'transparent',
     borderBottomWidth: 0
-  }
+  },
+  // NavBar's band, with the tabs taking every point the buttons leave.
+  stripBar: {
+    height: NAV_BAR_HEIGHT,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md
+  },
+  stripSide: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm }
 })
