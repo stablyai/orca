@@ -18,7 +18,10 @@ import { assertRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { BotRef } from './bot-hosts'
 import type { HttpLinkDestination } from './browser/navigation/http-link-routing'
-import { leaveSettingsForWorkspaceTab, openConnectorPageIn } from './connector-page-browser-open'
+import {
+  captureSettingsLeaveForWorkspaceTab,
+  openConnectorPageIn
+} from './connector-page-browser-open'
 import type { ConnectorBrowser } from './connector-page-browser-policy'
 import {
   cancelPairedConnectorReturn,
@@ -103,6 +106,7 @@ export async function startConnectorConnect(
 ): Promise<void> {
   const trip = tripOf(hostId, source)
   const request = ++trip.latest
+  const leaveSettingsForWorkspaceTab = captureSettingsLeaveForWorkspaceTab()
   cancelPairedConnectorReturn(source, hostId)
   trip.owner = options.owner ?? null
   setConnectorTrip(trip, { status: 'waiting' })

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
+import { captureSettingsLeaveForWorkspaceTab } from '@/lib/connector-page-browser-open'
 import {
   openSettingsWithUnsavedDraft,
   type UnsavedSettings
@@ -86,5 +87,17 @@ describe('Settings window', () => {
     useAppStore.getState().setSettingsWindowMaximized(true)
     await settings.answer(true)
     expect(view()).toEqual({ open: true, activeView: 'settings' })
+  })
+
+  it('lets a workspace tab close only the Settings visit it was opened from', async () => {
+    const leaveBefore = captureSettingsLeaveForWorkspaceTab()
+    settings = openSettingsWithUnsavedDraft()
+    leaveBefore()
+    await settings.answer(true)
+    expect(view()).toEqual({ open: true, activeView: 'terminal' })
+
+    captureSettingsLeaveForWorkspaceTab()()
+    await settings.answer(true)
+    expect(view()).toEqual({ open: false, activeView: 'terminal' })
   })
 })

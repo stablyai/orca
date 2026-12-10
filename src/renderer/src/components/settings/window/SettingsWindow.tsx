@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { cn } from '@/lib/class-names'
@@ -90,6 +90,8 @@ function SettingsWindowFrame(): React.JSX.Element {
   const t = useTranslate()
   const [bounds, setBounds] = useState(initialBounds)
   const setMaximized = useAppStore((s) => s.setSettingsWindowMaximized)
+  // One gesture at a time: a second pointer would move the window from its own origin.
+  const gestureActive = useRef(false)
 
   useEffect(() => {
     const onResize = (): void => setBounds((b) => clampSettingsWindowBounds(b, viewport()))
@@ -99,24 +101,33 @@ function SettingsWindowFrame(): React.JSX.Element {
 
   const startGesture = useCallback(
     (gesture: Gesture) => (event: React.PointerEvent<HTMLElement>) => {
-      if (event.button !== 0) {
+      if (event.button !== 0 || gestureActive.current) {
         return
       }
       event.preventDefault()
+      gestureActive.current = true
       const target = event.currentTarget
-      target.setPointerCapture(event.pointerId)
+      const pointerId = event.pointerId
+      target.setPointerCapture(pointerId)
       const start = bounds
       let latest = bounds
       const originX = event.clientX
       const originY = event.clientY
       const onMove = (move: PointerEvent): void => {
+        if (move.pointerId !== pointerId) {
+          return
+        }
         latest = clampSettingsWindowBounds(
           applyGesture(start, gesture, move.clientX - originX, move.clientY - originY),
           viewport()
         )
         setBounds(latest)
       }
-      const onEnd = (): void => {
+      const onEnd = (end: PointerEvent): void => {
+        if (end.pointerId !== pointerId) {
+          return
+        }
+        gestureActive.current = false
         target.removeEventListener('pointermove', onMove)
         target.removeEventListener('pointerup', onEnd)
         target.removeEventListener('pointercancel', onEnd)

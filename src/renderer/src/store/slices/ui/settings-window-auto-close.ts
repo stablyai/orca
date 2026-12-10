@@ -2,10 +2,20 @@ import type { StoreApi } from 'zustand'
 import type { AppState } from '../../types'
 import { leaveSettingsThen } from '../../../components/settings/page/settings-leave-guard'
 
+let opens = 0
+
+/** Counts Settings opens, so a request can tell the visit it started in from a later one. */
+export function settingsWindowOpenCount(): number {
+  return opens
+}
+
 /** Switching the view or workspace behind floating Settings leaves it after its discard check; Cancel keeps it open. */
 export function installSettingsWindowAutoClose(store: StoreApi<AppState>): () => void {
   let visit = 0
   return store.subscribe((state, prev) => {
+    if (state.settingsWindowOpen && !prev.settingsWindowOpen) {
+      opens += 1
+    }
     if (
       state.settingsWindowOpen !== prev.settingsWindowOpen ||
       state.settingsWindowMaximized !== prev.settingsWindowMaximized
