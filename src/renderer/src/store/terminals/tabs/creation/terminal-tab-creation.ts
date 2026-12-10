@@ -22,6 +22,7 @@ import {
 import { tryCreateTerminalTabMainFirst } from './terminal-tab-main-first-create'
 import { normalizeTabStartupCommand } from './terminal-startup-queues'
 import {
+  linkRecordWrite,
   replaceRecordEntries,
   replaceTabBuckets
 } from '../../../record-transitions/keyed-record-transitions'
@@ -201,10 +202,14 @@ export function createTerminalTabCreationActions(
               shouldActivate && ownsGlobalSelection(s, worktreeId)
                 ? tab.id
                 : orphanCleanupPatch.activeTabId,
-            activeTabIdByWorktree: {
-              ...orphanCleanupPatch.activeTabIdByWorktree,
-              [worktreeId]: nextActiveTabIdForWorktree
-            },
+            activeTabIdByWorktree: linkRecordWrite(
+              {
+                ...orphanCleanupPatch.activeTabIdByWorktree,
+                [worktreeId]: nextActiveTabIdForWorktree
+              },
+              orphanCleanupPatch.activeTabIdByWorktree,
+              [worktreeId]
+            ),
             ptyIdsByTabId: applyRecordOperations(current.ptyIdsByTabId, [
               ...orphanDeletes,
               [tab.id, options?.initialPtyId ? [options.initialPtyId] : []]

@@ -2,6 +2,7 @@ import type { ExecutionHostId } from '../../../../../shared/execution-host/execu
 import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
 import { isWorkspaceSessionRecord } from '../../../../../shared/workspace-session/workspace-session-host-records'
 import type { WorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { WorkspaceSessionPatch } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import type {
   WorkspaceSessionEntriesDiff,
@@ -40,6 +41,17 @@ export function diffAcknowledgedEntries(
       const value = globals[field]
       const hadPrevious = Boolean(acknowledged?.has(field))
       const previous = acknowledged?.get(field)
+      // A record main already holds goes as entries, as the whole diff sends it.
+      if (
+        ORCA_LAYOUT_OWNER_IS_MAIN &&
+        isWorkspaceSessionRecord(value) &&
+        isWorkspaceSessionRecord(previous)
+      ) {
+        const removed = Object.keys(previous).filter((key) => !Object.hasOwn(value, key))
+        fieldEntries = { ...fieldEntries, [field]: { ...fieldEntries[field], ...value } }
+        removals = { ...removals, [field]: [...(removals?.[field] ?? []), ...removed] }
+        continue
+      }
       if (!hadPrevious || !sameValue(previous, value)) {
         Reflect.set(patch.fields, field, value)
         sentFields.push({ field, value, hadPrevious, previous })
@@ -80,6 +92,14 @@ export function diffAcknowledgedEntries(
           hasResentKeys = true
         }
       }
+    }
+    if (!previousRecord && ORCA_LAYOUT_OWNER_IS_MAIN) {
+      // Main holds none of this field: it goes whole, as the whole diff sends an unacknowledged field.
+      if (changed) {
+        Reflect.set(patch.fields, field, set)
+        sentFields.push({ field, value: set, hadPrevious: false, previous: undefined })
+      }
+      continue
     }
     const remove: string[] = []
     for (const key of removals?.[field] ?? []) {

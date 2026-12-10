@@ -1,19 +1,13 @@
 import type { SessionRelevantField } from './workspace-session'
 import {
   LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import { isWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
 import { withoutRedundantGlobalFields } from '../../../../../shared/workspace-session/workspace-session-host-field-ownership'
-import { normalizeWorkspaceSessionKeyToWorkspaceId as normalizeWorkspaceSessionKeyToWorktreeId } from '../../../../../shared/workspace/identity/workspace-scope'
-import { contestedPartitionHosts } from '../../../../../shared/workspace-session/workspace-session-contested-primary-host'
-import { isWorkspaceSessionRecord } from '../../../../../shared/workspace-session/workspace-session-host-records'
 import type { WorkspaceSessionPatch } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import {
   buildHostSessionRouting,
   type HostPersistenceState,
-  type HostSessionRouting,
   type SessionApi
 } from './workspace-session-host-persistence'
 import {
@@ -42,49 +36,14 @@ import {
   completeSecondarySelectionFields,
   isSkippedMainOwnedPartition
 } from './secondary-window-session-patch'
-import { TERMINAL_LAYOUTS_KEYED_FIELD } from './workspace-session-keyed-scopes'
-import { worktreeIdForTerminalLayoutTab } from './main-owned-terminal-layout-keyed'
 import { verifyKeyedSessionWriteOracle } from './workspace-session-keyed-write-oracle'
 
-function isContestedWorkspace(
-  state: HostPersistenceState,
-  routing: HostSessionRouting,
-  field: string,
-  worktreeId: string,
-  entryKey = worktreeId
-): boolean {
-  const rawWorktreeId = normalizeWorkspaceSessionKeyToWorktreeId(worktreeId)
-  if (contestedPartitionHosts(routing.claims.get(rawWorktreeId) ?? []).length > 1) {
-    return true
-  }
-  return Object.values(state.contestedHostWorkspaceSessions ?? {}).some((slice) => {
-    const parkedFields: Record<string, unknown> = slice ?? {}
-    const parked = parkedFields[field]
-    return isWorkspaceSessionRecord(parked) && Object.hasOwn(parked, entryKey)
-  })
-}
-
-function resolveKeyedEntryOwner(
-  field: string,
-  key: string,
-  state: HostPersistenceState,
-  hostIdByWorktreeId: (worktreeId: string) => ExecutionHostId
-): { hostId: ExecutionHostId; worktreeId: string } | null {
-  if (field === TERMINAL_LAYOUTS_KEYED_FIELD) {
-    const worktreeId = worktreeIdForTerminalLayoutTab(state, key)
-    if (!worktreeId) {
-      return null
-    }
-    return { hostId: hostIdByWorktreeId(worktreeId), worktreeId }
-  }
-  if (field === 'lastVisitedAtByWorktreeId' && isWorktreeHostIdentity(key)) {
-    return {
-      hostId: parseExecutionHostId(key.slice(0, key.indexOf('|')))?.id ?? LOCAL_EXECUTION_HOST_ID,
-      worktreeId: key
-    }
-  }
-  return { hostId: hostIdByWorktreeId(key), worktreeId: key }
-}
+import {
+  isContestedWorkspace,
+  resolveKeyedEntryOwner,
+  splitTerminalPresence
+} from './workspace-session-keyed-host-routing'
+import { LAST_VISITED_KEYED_FIELD } from './workspace-session-keyed-scopes'
 
 const declineKeyedWrite = (): null => {
   recordLayoutFallback('renderer_save.keyed_write_declined')
@@ -159,7 +118,14 @@ export function patchWorkspaceSessionEntriesByHost(
       continue
     }
     for (const [key, value] of Object.entries(values)) {
-      const owner = resolveKeyedEntryOwner(field, key, state, hostIdByWorktreeId)
+      const owner = resolveKeyedEntryOwner(
+        field,
+        key,
+        state,
+        hostIdByWorktreeId,
+        acknowledged,
+        value
+      )
       if (!owner) {
         return declineKeyedWrite()
       }
@@ -169,7 +135,9 @@ export function patchWorkspaceSessionEntriesByHost(
       }
       if (
         isTeammateViewHostId(hostId) ||
-        !hostIds.has(hostId) ||
+        // Main-owned, diffEntries declines fields a host holds no copy of; an implicitly empty visit record needs a settled host.
+        (!hostIds.has(hostId) &&
+          (!ORCA_LAYOUT_OWNER_IS_MAIN || field === LAST_VISITED_KEYED_FIELD)) ||
         isContestedWorkspace(state, routing, field, worktreeId, key)
       ) {
         return declineKeyedWrite()
@@ -185,7 +153,7 @@ export function patchWorkspaceSessionEntriesByHost(
   }
   for (const [field, keys] of Object.entries(built.removals ?? {})) {
     for (const key of keys) {
-      const owner = resolveKeyedEntryOwner(field, key, state, hostIdByWorktreeId)
+      const owner = resolveKeyedEntryOwner(field, key, state, hostIdByWorktreeId, acknowledged)
       if (!owner) {
         return declineKeyedWrite()
       }
@@ -195,7 +163,9 @@ export function patchWorkspaceSessionEntriesByHost(
       }
       if (
         isTeammateViewHostId(hostId) ||
-        !hostIds.has(hostId) ||
+        // Main-owned, diffEntries declines fields a host holds no copy of; an implicitly empty visit record needs a settled host.
+        (!hostIds.has(hostId) &&
+          (!ORCA_LAYOUT_OWNER_IS_MAIN || field === LAST_VISITED_KEYED_FIELD)) ||
         isContestedWorkspace(state, routing, field, worktreeId, key)
       ) {
         return declineKeyedWrite()
@@ -212,6 +182,10 @@ export function patchWorkspaceSessionEntriesByHost(
   if (hasGlobals) {
     touchedHosts.add(LOCAL_EXECUTION_HOST_ID)
   }
+  const presenceByHost = built.terminalPresence
+    ? splitTerminalPresence(built.terminalPresence, state, routing)
+    : new Map<ExecutionHostId, WorkspaceSessionPatch>()
+  presenceByHost.forEach((_slice, hostId) => touchedHosts.add(hostId))
 
   // Under main-owned layout, `local` carries global focus/history/close-intent fields once (matching
   // `withoutNonLocalMainOwnedGlobals` in the whole path). Switch-off never enters keyed globals.
@@ -232,12 +206,14 @@ export function patchWorkspaceSessionEntriesByHost(
     if (ORCA_LAYOUT_OWNER_IS_MAIN && mainOwnsLayoutOf(hostId) && !hasWindowLayoutCopy(hostId)) {
       return declineKeyedWrite()
     }
-    const hostGlobals =
+    const ownGlobals =
       hostId === LOCAL_EXECUTION_HOST_ID
         ? globalFields
         : nonLocalGlobals && Object.keys(nonLocalGlobals).length > 0
           ? nonLocalGlobals
           : undefined
+    const presence = presenceByHost.get(hostId)
+    const hostGlobals = presence ? { ...ownGlobals, ...presence } : ownGlobals
     const diff = acknowledged.diffEntries(
       hostId,
       entriesByHost.get(hostId) ?? {},

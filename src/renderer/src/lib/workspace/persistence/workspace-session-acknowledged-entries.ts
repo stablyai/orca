@@ -289,6 +289,14 @@ export class AcknowledgedWorkspaceSessionEntries {
     }
   }
 
+  /** Hosts whose acknowledged copy of `field` holds `key`; routes removals of keys the store no longer has. */
+  hostsHoldingKey(field: string, key: string): ExecutionHostId[] {
+    return [...this.byHost].flatMap(([hostId, fields]) => {
+      const value = fields.get(field)
+      return isWorkspaceSessionRecord(value) && Object.hasOwn(value, key) ? [hostId] : []
+    })
+  }
+
   /** Last value acknowledged by main for a single host partition field (used by write-parity oracle). */
   acknowledgedField(hostId: ExecutionHostId, field: string): unknown {
     return this.byHost.get(hostId)?.get(field)

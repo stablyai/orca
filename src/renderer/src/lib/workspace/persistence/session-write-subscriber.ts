@@ -215,37 +215,48 @@ export function createSessionWriteSubscriber({
                 state
               })
           )
+    let queuedAnyField = false
     for (const field of changedFields) {
-      runner.markPending(
+      const scope = resolveSessionFieldChangeScope({
         field,
-        resolveSessionFieldChangeScope({
-          field,
-          persistKeyed: Boolean(persistKeyed),
-          prevFields: prev,
-          nextFields: projected.next,
-          prevTerminalTabs,
-          terminalTabs: projected.terminalTabs,
-          prevTabsSource,
-          tabsSource: state.tabsByWorktree,
-          prevUnifiedTabs,
-          unifiedTabs: projected.unifiedTabs,
-          prevUnifiedTabsSource,
-          unifiedTabsSource: state.unifiedTabsByWorktree
-        })
-      )
+        persistKeyed: Boolean(persistKeyed),
+        prevFields: prev,
+        nextFields: projected.next,
+        prevTerminalTabs,
+        terminalTabs: projected.terminalTabs,
+        prevTabsSource,
+        tabsSource: state.tabsByWorktree,
+        prevUnifiedTabs,
+        unifiedTabs: projected.unifiedTabs,
+        prevUnifiedTabsSource,
+        unifiedTabsSource: state.unifiedTabsByWorktree,
+        prevPtySources: prev && {
+          [PTY_IDS_SESSION_FIELD]: prevPtyIdsSource,
+          lastKnownRelayPtyIdByTabId: prevLastKnownRelaySource
+        },
+        ptySources: {
+          [PTY_IDS_SESSION_FIELD]: state.ptyIdsByTabId,
+          lastKnownRelayPtyIdByTabId: state.lastKnownRelayPtyIdByTabId
+        }
+      })
+      if (ORCA_LAYOUT_OWNER_IS_MAIN && scope instanceof Set && scope.size === 0) {
+        continue
+      }
+      queuedAnyField = true
+      runner.markPending(field, scope)
     }
     // Equivalent projections still consume the new source identities.
     recordBaselineSources(state, projected)
-    if (changedFields.length === 0 && !runner.hasPending()) {
+    if (!queuedAnyField && !runner.hasPending()) {
       prev = projected.next
       return
     }
     prev = projected.next
-    if (changedFields.length > 0) {
+    if (queuedAnyField) {
       runner.carryDeferredFields()
     }
     // Unrelated updates may wake deferred writes but must not reset an armed debounce and recreate reset storms.
-    if (runner.hasTimer() && changedFields.length === 0) {
+    if (runner.hasTimer() && !queuedAnyField) {
       return
     }
     runner.armFlushTimer()

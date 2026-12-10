@@ -1,4 +1,5 @@
 import {
+  linkRecordWrite,
   replaceTabBuckets,
   replaceRecordEntries
 } from '@/store/record-transitions/keyed-record-transitions'
@@ -170,12 +171,13 @@ export function buildOrphanTerminalCompanionCleanupPatch(
     nativeChatLaunchDraftByTabId: nextNativeChatLaunchDraftByTabId,
     tabBarOrderByWorktree: nextTabBarOrderByWorktree,
     cacheTimerByKey: nextCacheTimerByKey,
-    activeTabIdByWorktree: {
-      ...state.activeTabIdByWorktree,
-      [worktreeId]: orphanTerminalIds.has(state.activeTabIdByWorktree[worktreeId] ?? '')
-        ? (firstKeptTab?.id ?? null)
-        : state.activeTabIdByWorktree[worktreeId]
-    },
+    activeTabIdByWorktree: orphanTerminalIds.has(state.activeTabIdByWorktree[worktreeId] ?? '')
+      ? linkRecordWrite(
+          { ...state.activeTabIdByWorktree, [worktreeId]: firstKeptTab?.id ?? null },
+          state.activeTabIdByWorktree,
+          [worktreeId]
+        )
+      : state.activeTabIdByWorktree,
     activeTabId:
       state.activeTabId && orphanTerminalIds.has(state.activeTabId) ? null : state.activeTabId
   }
