@@ -53,7 +53,9 @@ async function linuxCwdHolders(prefixes: readonly string[]): Promise<number[]> {
   for (let i = 0; i < pids.length; i += PROC_BATCH) {
     const batch = pids.slice(i, i + PROC_BATCH)
     // Another user's process or one that just exited cannot be read; Orca could not end it either.
-    const cwds = await Promise.all(batch.map((pid) => readlink(`/proc/${pid}/cwd`).catch(() => null)))
+    const cwds = await Promise.all(
+      batch.map((pid) => readlink(`/proc/${pid}/cwd`).catch(() => null))
+    )
     cwds.forEach((cwd, index) => {
       if (cwd && inside(cwd, prefixes)) {
         found.push(Number(batch[index]))
