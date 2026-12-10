@@ -10,7 +10,10 @@ import {
   isTeammateViewOwner
 } from '../../shared/workspace/identity/teammate-view-owner-name'
 import { isTeammateHomesSessionPartition } from '../../shared/workspace-session/teammate-homes-session-partition'
-import { sessionEntryWorkspaceId } from '../../shared/workspace-session/workspace-session-entry-workspace'
+import {
+  sessionEntryWorkspaceId,
+  type SessionEntryOwnerIndex
+} from '../../shared/workspace-session/workspace-session-entry-workspace'
 import {
   SESSION_FOCUS_FIELDS,
   WORKSPACE_SESSION_FIELD_OWNERSHIP
@@ -105,14 +108,20 @@ export function withoutTeammateWorkspaces<T extends Partial<WorkspaceSessionStat
   save: T,
   stored?: Partial<WorkspaceSessionState>
 ): T {
-  const index = {
-    worktreeIdByTabId: buildWorktreeIdByTabId({
-      tabsByWorktree: { ...stored?.tabsByWorktree, ...save.tabsByWorktree },
-      unifiedTabs: { ...stored?.unifiedTabs, ...save.unifiedTabs }
-    }),
-    worktreeIdByFileId: buildWorktreeIdByFileId({
-      openFilesByWorktree: { ...stored?.openFilesByWorktree, ...save.openFilesByWorktree }
-    })
+  let tabIdIndex: Map<string, string> | null = null
+  let fileIdIndex: Map<string, string> | null = null
+  const index: SessionEntryOwnerIndex = {
+    get worktreeIdByTabId() {
+      return (tabIdIndex ??= buildWorktreeIdByTabId({
+        tabsByWorktree: { ...stored?.tabsByWorktree, ...save.tabsByWorktree },
+        unifiedTabs: { ...stored?.unifiedTabs, ...save.unifiedTabs }
+      }))
+    },
+    get worktreeIdByFileId() {
+      return (fileIdIndex ??= buildWorktreeIdByFileId({
+        openFilesByWorktree: { ...stored?.openFilesByWorktree, ...save.openFilesByWorktree }
+      }))
+    }
   }
   const leakedTabIds = collectTeammateViewTabIds(save, stored)
   const base = stripTeammateViewSessionTabs(save, leakedTabIds)

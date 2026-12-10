@@ -73,6 +73,26 @@ describe('workspace view report precedence', () => {
     expect(reports.viewOf('wsB', true)).toBeNull()
   })
 
+  it('excludes unchanged workspaces when another window reports identical views while preserving window tracking', () => {
+    const reports = new WorkspaceViewReports()
+    reports.recordWindow(1, 'gen-1', { wsA: windowView, wsB: secondWindowView })
+    const identicalCopy = {
+      activeGroupId: 'g-window',
+      editorFiles: { 'file-a': { isDirty: true as const } }
+    }
+    const res = reports.recordWindow(2, 'gen-2', {
+      wsA: identicalCopy,
+      wsB: windowView
+    })
+    expect(res.reset).toBe(true)
+    expect(res.changedWorkspaces).toEqual(['wsB'])
+    expect(reports.viewOf('wsA', true)?.view).toBe(windowView)
+    expect(reports.windowIdFor('wsA')).toBe(2)
+    expect(reports.dropWindow(2).sort()).toEqual(['wsA', 'wsB'])
+    expect(reports.viewOf('wsA', true)?.view).toBe(windowView)
+    expect(reports.viewOf('wsB', true)?.view).toBe(secondWindowView)
+  })
+
   it('ranks a live client report over a refresh, then the later live one', () => {
     const reports = new WorkspaceViewReports()
     reports.reportFromClient('a', { ws: 'g-a' }, undefined)
