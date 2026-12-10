@@ -199,7 +199,7 @@ it('disables locked rail agents with aria-disabled, blocks switching, and scopes
   const onPaneChange = vi.fn()
   const onPick = vi.fn()
   const reason = (item: AgentPickerEntry) =>
-    item.agent === 'claude' ? null : `Update Orca on Prod Box to switch to ${item.label}`
+    item.agent === 'claude' ? null : 'Update Orca on Prod Box to switch agents'
   renderDropdown({
     variant: 'switcher',
     agentDisabledReason: reason,
@@ -208,9 +208,13 @@ it('disables locked rail agents with aria-disabled, blocks switching, and scopes
   })
 
   const activeTab = screen.getByRole('tab', { name: 'Claude' })
-  const lockedTab = screen.getByRole('tab', { name: 'Update Orca on Prod Box to switch to Codex' })
+  const lockedTab = screen.getByRole('tab', { name: 'Codex' })
   expect(activeTab.getAttribute('aria-disabled')).toBeNull()
+  expect(activeTab.getAttribute('aria-description')).toBeNull()
   expect(lockedTab.getAttribute('aria-disabled')).toBe('true')
+  expect(lockedTab.getAttribute('aria-description')).toBe(
+    'Update Orca on Prod Box to switch agents'
+  )
   expect(lockedTab.hasAttribute('disabled')).toBe(false)
 
   await act(async () => fireEvent.click(lockedTab))
