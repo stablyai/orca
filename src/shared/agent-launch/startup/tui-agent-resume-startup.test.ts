@@ -17,3 +17,20 @@ it('resumes Codex with its startup update screen off, from a recorded command to
     )
   }
 })
+
+it("puts a Claude resume's own folder on the claude invocation, after a cd to its recorded folder", () => {
+  const resumed = buildAgentResumeStartupPlan({
+    agent: 'claude',
+    providerSession: { key: 'session_id', id: 's-1', cwd: '/work/app' },
+    cmdOverrides: {},
+    platform: 'linux',
+    shell: 'posix',
+    launchCwd: '/work',
+    claudeResumeFolder: { kind: 'config-dir', configDir: '/home/me/.claude-a' },
+    typedLineShell: 'zsh'
+  })
+  expect(resumed!.launchCommand).toBe(
+    "cd '/work/app' && CLAUDE_CONFIG_DIR='/home/me/.claude-a' claude '--resume' 's-1'"
+  )
+  expect(resumed!.env).toEqual({ DISABLE_AUTOUPDATER: '1' })
+})

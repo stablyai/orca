@@ -7,7 +7,11 @@ import {
   probeRustPtyHostBinary,
   resolveRustPtyHostBinary
 } from './rust-pty-binary-path'
-import { getSharedRustPtyHostClient, shutdownSharedRustPtyHostClient } from './pty-backend'
+import {
+  getLastRustPtyHostLaunchStatus,
+  getSharedRustPtyHostClient,
+  shutdownSharedRustPtyHostClient
+} from './pty-backend'
 import {
   KIND_EVT_DATA,
   KIND_EVT_JSON,
@@ -114,12 +118,20 @@ describe.skipIf(process.platform === 'win32')('RustPtyHostClient live bridge', (
     }
     const client = await getSharedRustPtyHostClient()
     expect(client).toBeTruthy()
+    expect(getLastRustPtyHostLaunchStatus()).toMatchObject({
+      outcome: 'launched',
+      reason: 'ok'
+    })
     if (!client) {
       return
     }
     // Setting ORCA_USE_RUST_PTY_HOST=0 stops routing new terminals to the live shared client without tearing it down.
     process.env.ORCA_USE_RUST_PTY_HOST = '0'
     expect(await getSharedRustPtyHostClient()).toBeNull()
+    expect(getLastRustPtyHostLaunchStatus()).toMatchObject({
+      outcome: 'fallback_node',
+      reason: 'disabled_env'
+    })
     delete process.env.ORCA_USE_RUST_PTY_HOST
 
     // Fast-exit command verifies early-event buffering never drops immediate exit frames.

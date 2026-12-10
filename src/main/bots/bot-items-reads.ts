@@ -237,7 +237,7 @@ export class BotItemsReads extends BotItemsTables {
     return { items: [...sameAt, ...afterAt].map(itemRecordOf), counts }
   }
 
-  /** Which of `chatIds` hold any of `botId`'s items, and which hold an open one, in one read. */
+  /** Which of `chatIds` hold an open item of `botId`'s, and when each one's newest closed item closed. */
   chatsHoldingItems(botId: string, chatIds: readonly string[]) {
     return readChatsHoldingItems(this.db, this.canMutateSchema, botId, chatIds)
   }

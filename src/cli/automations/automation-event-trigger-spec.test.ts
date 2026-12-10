@@ -28,6 +28,13 @@ describe('--on trigger specs', () => {
     const trigger = parseAutomationEventTrigger('slack.message subject=T:C:1 contains="a b"')
     expect(formatAutomationEventTrigger(trigger)).toBe('slack.message contains="a b" subject=T:C:1')
     expect(parseAutomationEventTrigger(formatAutomationEventTrigger(trigger))).toEqual(trigger)
+    const spaced = parseAutomationEventTrigger(
+      'linear.issue_created in="Core Platform,Mobile Apps"'
+    )
+    expect(formatAutomationEventTrigger(spaced)).toBe(
+      'linear.issue_created in="Core Platform,Mobile Apps"'
+    )
+    expect(parseAutomationEventTrigger(formatAutomationEventTrigger(spaced))).toEqual(spaced)
   })
 
   it('says "1 minute" for a calendar rule one minute before an event', () => {
@@ -95,6 +102,8 @@ describe('--on trigger specs', () => {
     ['gmail.new_email to=,', 'needs to= to list addresses'],
     ['webhook.call in=C0123', 'Unknown filter "in="'],
     ['webhook.call where="body.action ~ x"', 'where= takes "<path> <op> <value>"'],
+    ['webhook.call where="body.draft exists false"', 'where="body.draft exists" takes no value'],
+    ['webhook.call where="body.draft !exists true"', 'where="body.draft !exists" takes no value'],
     ['webhook.call pick=a pick=b', 'needs one value for pick=']
   ])('refuses %j', (spec, message) => {
     expect(() => parseAutomationEventTrigger(spec)).toThrow(message)
