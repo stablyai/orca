@@ -125,14 +125,17 @@ export function createUsageService(host: UsageStoreHost) {
     )
   })
   registerUsageQueries(handlers, 'openCodeUsage', stores.openCodeUsage, async () => {
-    const s = await stores.openCodeUsage.getSummary('all', 'today')
+    const t = await stores.openCodeUsage.getTodayTotals()
     // OpenCode records each message's cost; a model it can't price counts as $0, not unpriced.
-    return {
-      costUsd: s.estimatedCostUsd,
-      partlyUnpriced: false,
-      tokens: s.totalTokens,
-      pricesKnown: true
-    }
+    return (
+      t && {
+        day: t.day,
+        costUsd: t.estimatedCostUsd,
+        partlyUnpriced: false,
+        tokens: t.tokens,
+        pricesKnown: true
+      }
+    )
   })
   registerUsageQueries(handlers, 'museUsage', stores.museUsage)
   let accepting = true
