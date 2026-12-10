@@ -269,10 +269,13 @@ export function combineInnerSigningBatch({
     entries[arch] = archEntries
   }
 
-  // Only satisfy SignPath artifact-config min-matches rules when an inner signing request will actually run.
+  // SignPath windows-inner-binaries-zip artifact config; satisfied only when an inner request will actually run:
+  //   <include path="**/*.exe" min-matches="1" max-matches="unbounded" />
+  //   <include path="**/*.node" min-matches="1" max-matches="unbounded" />
+  //   <include path="**/*.dll" min-matches="0" max-matches="unbounded" />
   // When uniqueFiles === 0, every PE hit the verified cache and the workflow skips Request 1 entirely.
   if (uniqueFiles > 0) {
-    // SignPath's windows-inner-binaries-zip requires at least one **/*.node match (min-matches="1").
+    // **/*.node min-matches="1": promote the smallest cached .node when none is staged.
     if (stagedNodeFiles === 0 && smallestCachedNode !== null) {
       const { arch, relPath, sourcePath, cacheFile, size } = smallestCachedNode
       const stagedPath = `${arch}/${relPath}`
@@ -284,7 +287,7 @@ export function combineInnerSigningBatch({
       cachedFiles -= 1
       cachedBytes -= size
     }
-    // Guard against a **/*.exe min-matches="1" rule by promoting the smallest cached .exe (never 250 MB Orca.exe if a smaller helper exists).
+    // **/*.exe min-matches="1": promote the smallest cached .exe (never 250 MB Orca.exe if a smaller helper exists).
     if (stagedExeFiles === 0 && smallestCachedExe !== null) {
       const { arch, relPath, sourcePath, cacheFile, size } = smallestCachedExe
       const stagedPath = `${arch}/${relPath}`

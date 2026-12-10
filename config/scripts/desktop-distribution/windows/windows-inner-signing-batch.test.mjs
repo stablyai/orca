@@ -421,6 +421,50 @@ describe('windows-inner-signing-batch', () => {
     expect(existsSync(join(outputDir, 'x64', 'resources', 'changed.node'))).toBe(true)
   })
 
+  it('promotes a cached .exe and .node when only a .dll misses cache', () => {
+    rootDir = mkdtempSync(join(tmpdir(), 'orca-win-inner-batch-'))
+    const inputDir = join(rootDir, 'inner-in')
+    const outputDir = join(rootDir, 'combined-inner-stage')
+    const cacheDir = join(rootDir, 'pe-cache')
+    mkdirSync(cacheDir, { recursive: true })
+
+    const files = {
+      'Orca.exe': makeSyntheticUnsignedPe('x'.repeat(2048)),
+      'resources/elevate.exe': makeSyntheticUnsignedPe('tiny'),
+      'resources/addon.node': makeSyntheticUnsignedPe('cached-node-addon'),
+      'uninstaller/orca-uninstaller.exe': makeSyntheticUnsignedPe('uninstaller-medium-size')
+    }
+    for (const [relPath, content] of Object.entries(files)) {
+      const ext = relPath.slice(relPath.lastIndexOf('.'))
+      writeFileSync(join(cacheDir, `${sha256(content)}${ext}`), makeSyntheticSignedPe(content))
+    }
+    files['resources/changed.dll'] = makeSyntheticUnsignedPe('new-dll')
+    for (const [relPath, content] of Object.entries(files)) {
+      const fullPath = join(inputDir, 'x64', 'signing-stage', ...relPath.split('/'))
+      mkdirSync(join(fullPath, '..'), { recursive: true })
+      writeFileSync(fullPath, content)
+    }
+    writeFileSync(
+      join(inputDir, 'x64', 'inner-signing-list.txt'),
+      'Orca.exe\nresources\\elevate.exe\nresources\\addon.node\nresources\\changed.dll\n'
+    )
+
+    const result = combineInnerSigningBatch({
+      inputDir,
+      outputDir,
+      manifestPath: join(rootDir, 'inner-signing-manifest.json'),
+      cacheDir,
+      arches: ['x64']
+    })
+
+    expect(result.needsSigning).toBe(true)
+    expect(result.uniqueFiles).toBe(3)
+    expect(existsSync(join(outputDir, 'x64', 'resources', 'changed.dll'))).toBe(true)
+    expect(existsSync(join(outputDir, 'x64', 'resources', 'elevate.exe'))).toBe(true)
+    expect(existsSync(join(outputDir, 'x64', 'resources', 'addon.node'))).toBe(true)
+    expect(existsSync(join(outputDir, 'x64', 'Orca.exe'))).toBe(false)
+  })
+
   it('rejects path traversal entries in inner-signing-list.txt', () => {
     rootDir = mkdtempSync(join(tmpdir(), 'orca-win-inner-batch-'))
     const inputDir = join(rootDir, 'inner-in')
