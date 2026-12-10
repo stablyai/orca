@@ -1,4 +1,8 @@
-import { useMemo } from 'react'
+import { useMemo, type ReactNode } from 'react'
+import { ArrowLeftRight } from 'lucide-react'
+import { cn } from '@/lib/class-names'
+import { NativeChatDividerRow } from '../../NativeChatDividerRow'
+import type { NativeChatNoticeLook } from '../../../../../../shared/native-chat/transcript/notices/native-chat-notice'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { getIntlLocaleForCopy } from '@/i18n/i18n'
@@ -14,7 +18,6 @@ import type { NativeChatSettledTurns } from '../../../../../../shared/native-cha
 import { structuredAgentTurnAnchors } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { sayAgentSessionFailureTranslated } from '../notices/agent-session-failure-words-text'
 import { useNativeChatOrcaStopView } from '../notices/native-chat-orca-stop-context'
-import { NativeChatAutomaticSwitchDivider } from '../notices/NativeChatAutomaticSwitchRow'
 
 /** While another saved account may take a usage-limit turn over, a divider under it says so, where
  *  "Moved to" lands next; hovering reads the limit and its reset. */
@@ -86,4 +89,50 @@ export function useNativeChatHeldSettledTurns(
       ? new Map(settledTurns).set(anchor, null)
       : settledTurns
   }, [held, rows, submissions, settledTurns])
+}
+
+/** An automatic account switch across the transcript: shimmering while Orca switches, then where
+ *  the chat moved, in the same place. `wrap` puts the label inside a hover target. */
+export function NativeChatAutomaticSwitchDivider({
+  label,
+  running = false,
+  wrap
+}: {
+  label: string
+  running?: boolean
+  wrap?: (content: ReactNode) => ReactNode
+}): React.JSX.Element {
+  const content = (
+    <>
+      <ArrowLeftRight aria-hidden className="size-3 shrink-0" />
+      <span
+        className={cn(
+          'min-w-0 text-pretty break-words text-center',
+          running && 'shimmer motion-reduce:animate-none'
+        )}
+      >
+        {label}
+      </span>
+    </>
+  )
+  return <NativeChatDividerRow label={label}>{wrap ? wrap(content) : content}</NativeChatDividerRow>
+}
+
+export function NativeChatAutomaticSwitchRow({
+  look
+}: {
+  look: Extract<NativeChatNoticeLook, { kind: 'automatic-switch' }>
+}): React.JSX.Element {
+  const t = useTranslate()
+  const label =
+    look.from === undefined
+      ? t('components.native-chat.notices.automaticSwitchMoved', 'Moved to {{account}}', {
+          account: look.to
+        })
+      : t(
+          'components.native-chat.notices.automaticSwitchOnwardMoved',
+          "{{from}} isn't signed in. Switched to {{to}}",
+          { from: look.from, to: look.to }
+        )
+  return <NativeChatAutomaticSwitchDivider label={label} />
 }
