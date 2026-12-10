@@ -107,13 +107,13 @@ export function MobileBotItemPage({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
-  const view = usePhoneBotItemView({ client, uid, reads })
+  // One item on one host: its view, its pending comments and its asks' held answers.
+  const itemKey = botItemAskCardKey(hostKey, bot.id, uid)
+  const view = usePhoneBotItemView({ client, itemKey, uid, reads })
   const now = useNow(60_000)
   const lastEventId = view.events.at(-1)?.id ?? ''
   const takesImages = useRouteCapability(BOTS_ITEM_COMMENT_ATTACHMENTS_RUNTIME_CAPABILITY)
   const stagesImages = useRouteCapability(BOTS_ITEM_ATTACHMENT_STAGING_RUNTIME_CAPABILITY)
-  // One item on one host: its pending comments and its asks' held answers.
-  const itemKey = botItemAskCardKey(hostKey, bot.id, uid)
   const pending = usePhoneBotItemPendingComments({
     client,
     key: itemKey,
@@ -122,7 +122,6 @@ export function MobileBotItemPage({
     hostName,
     showToast,
     draftKey: botItemCommentDraftKey(hostId, uid),
-    refresh: view.retry,
     shareViewer: bot.shareViewer
   })
   // From the comment box or the answer card: shown at once, then sent to the host.
