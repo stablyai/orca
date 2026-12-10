@@ -108,6 +108,24 @@ export function createCopilotAccountsApi(): NonNullable<Partial<PreloadApi>['cop
   }
 }
 
+export function createKiroAccountsApi(): NonNullable<Partial<PreloadApi>['kiroAccounts']> {
+  // Kiro CLI/IDE login is host-owned and unreadable in the web client.
+  return {
+    getStatus: () =>
+      Promise.resolve({
+        signedIn: false,
+        planType: null,
+        region: null,
+        credentialSource: null,
+        tokenFresh: false,
+        error: translate(
+          'auto.components.web.preloadApi.kiroAccounts.hostOnly',
+          'Kiro sign-in details are only readable on the computer running Orca.'
+        )
+      })
+  }
+}
+
 export function createOpenCodeGoCredentialsApi(): PreloadApi['opencodeGoCredentials'] {
   const notConfigured = { apiKeyConfigured: false }
   return {

@@ -8,6 +8,7 @@ import {
   createCursorAccountsApi,
   createDeepSeekCredentialsApi,
   createGrokAccountsApi,
+  createKiroAccountsApi,
   createZcodePlanCredentialsApi,
   createOpenCodeGoCredentialsApi,
   createMiniMaxCredentialsApi
@@ -141,6 +142,7 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     grokAccounts: createGrokAccountsApi(),
     cursorAccounts: createCursorAccountsApi(),
     copilotAccounts: createCopilotAccountsApi(),
+    kiroAccounts: createKiroAccountsApi(),
     codexAccounts: createCodexAccountsApi(),
     claudeAccounts: createClaudeAccountsApi(),
     cli: createCliApi(),

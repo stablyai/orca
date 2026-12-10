@@ -10,6 +10,12 @@ export type RateLimitWindow = {
   resetsAt: number | null
   /** Human-readable reset description, e.g. "2:30 PM" or "Thu". */
   resetDescription: string | null
+  /** Optional consumed amount when the provider reports exact units (e.g. Kiro credits). */
+  usedAmount?: number
+  /** Optional window allowance limit paired with `usedAmount`. */
+  limitAmount?: number
+  /** Optional unit for `usedAmount` / `limitAmount`. */
+  unit?: 'credits'
 }
 
 export type ProviderRateLimitStatus = 'idle' | 'fetching' | 'ok' | 'error' | 'unavailable'
@@ -137,6 +143,7 @@ export type ProviderRateLimits = {
     | 'zcode'
     | 'muse'
     | 'deepseek'
+    | 'kiro'
   /** 5-hour session window, null if not available. */
   session: RateLimitWindow | null
   /** 7-day weekly window, null if not available. */
@@ -245,6 +252,16 @@ export type CopilotAccountStatus = {
   error: string | null
 }
 
+export type KiroAccountStatus = {
+  signedIn: boolean
+  planType: string | null
+  region: string | null
+  /** Which local store provided the session: kiro-cli SQLite DB or Kiro IDE SSO cache. */
+  credentialSource: 'kiro-cli' | 'kiro-ide' | null
+  tokenFresh: boolean
+  error: string | null
+}
+
 export type RateLimitState = {
   claude: ProviderRateLimits | null
   codex: ProviderRateLimits | null
@@ -259,6 +276,8 @@ export type RateLimitState = {
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
   deepseek: ProviderRateLimits | null
+  /** Older hosts omit this slot; readers treat a missing value as null. */
+  kiro: ProviderRateLimits | null
   /** Cookie is stored outside GlobalSettings; this durable flag keeps MiniMax visible across reloads/snapshot refreshes. */
   minimaxCookieConfigured: boolean
   /** Expose API-key presence only; main retains the secret. Combined with cookie presence, keeps MiniMax visible across reloads. */
@@ -271,6 +290,8 @@ export type RateLimitState = {
   cursorAuthConfigured: boolean
   /** Presence of GitHub Copilot CLI login or verified allowance only; no OAuth tokens are used. */
   copilotAuthConfigured: boolean
+  /** Presence of Kiro CLI SQLite or Kiro IDE login only; tokens never leave main. */
+  kiroAuthConfigured: boolean
   /** Expose GLM Coding Plan key presence only; retain secret in main and keep ZCode visible across reloads/refreshes. */
   zcodePlanApiKeyConfigured?: boolean
   /** Expose DeepSeek API key presence (saved or env) only; retain secret in main and keep DeepSeek visible across reloads. */

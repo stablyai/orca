@@ -306,6 +306,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
         grokAuthConfigured: this.grokAuthConfigured,
         cursorAuthConfigured: this.cursorAuthConfigured,
         copilotAuthConfigured: this.copilotAuthConfigured,
+        kiroAuthConfigured: this.kiroAuthConfigured,
         claudeTarget: this.claudeFetchTarget,
         codexTarget: this.codexFetchTarget,
         antigravityTarget: this.antigravityFetchTarget,

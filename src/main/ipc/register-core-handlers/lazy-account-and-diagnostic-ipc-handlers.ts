@@ -55,6 +55,8 @@ const CURSOR_ACCOUNT_CHANNELS = ['cursorAccounts:getStatus'] as const
 
 const COPILOT_ACCOUNT_CHANNELS = ['copilotAccounts:getStatus'] as const
 
+const KIRO_ACCOUNT_CHANNELS = ['kiroAccounts:getStatus'] as const
+
 export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimitService): void {
   registerLazyIpcHandleGroup(DIAGNOSTICS_CHANNELS, async (ipc) => {
     const { registerDiagnosticsHandlers } = await import('../diagnostics')
@@ -112,5 +114,10 @@ export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimi
   registerLazyIpcHandleGroup(COPILOT_ACCOUNT_CHANNELS, async (ipc) => {
     const { registerCopilotAccountHandlers } = await import('../accounts/copilot-accounts')
     registerCopilotAccountHandlers(ipc)
+  })
+
+  registerLazyIpcHandleGroup(KIRO_ACCOUNT_CHANNELS, async (ipc) => {
+    const { registerKiroAccountHandlers } = await import('../accounts/kiro-accounts')
+    registerKiroAccountHandlers(ipc)
   })
 }

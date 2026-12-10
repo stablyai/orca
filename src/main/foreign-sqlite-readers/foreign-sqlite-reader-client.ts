@@ -24,6 +24,11 @@ import {
   type CursorDesktopProfileReadResult
 } from './cursor-profile-result'
 import {
+  kiroCliCredentialsReadFailure,
+  parseKiroCliCredentialsReadResult,
+  type KiroCliCredentialsReadResult
+} from './kiro-cli-credentials-result'
+import {
   openCodeBinderSessionsFailure,
   parseOpenCodeBinderSessions,
   type BinderSessionRow,
@@ -51,6 +56,7 @@ import {
 const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
   // Allow margin beyond observed 4–6s WAL-index rebuilds.
   cursorProfile: 10_000,
+  kiroCliCredentials: 10_000,
   openCodeBinderSessions: 60_000,
   openCodePromptFailure: 2_000,
   // Same WAL-rebuild margin as Cursor; the usage poll waits on this read.
@@ -65,6 +71,7 @@ const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
 // Keep workers alive across nearby reads without pinning an idle isolate permanently.
 const DEFAULT_IDLE_TEARDOWN_MS: Record<ForeignSqliteReaderKind, number> = {
   cursorProfile: 30_000,
+  kiroCliCredentials: 30_000,
   // Unchanged binder polls skip the worker via file stats, so 30s covers active bursts.
   openCodeBinderSessions: 30_000,
   openCodePromptFailure: 30_000,
@@ -76,6 +83,7 @@ const DEFAULT_IDLE_TEARDOWN_MS: Record<ForeignSqliteReaderKind, number> = {
 }
 export class ForeignSqliteReaderClient {
   private readonly cursorProfile: ForeignSqliteReaderLane<CursorDesktopProfileReadResult>
+  private readonly kiroCliCredentials: ForeignSqliteReaderLane<KiroCliCredentialsReadResult>
   private readonly openCodeBinderSessions: ForeignSqliteReaderLane<BinderSessionRow[]>
   private readonly openCodePromptFailure: ForeignSqliteReaderLane<OpenCodePromptFailureResult>
   private readonly openCodeGoCredential: ForeignSqliteReaderLane<OpenCodeGoStoredCredentialRead>
@@ -105,6 +113,12 @@ export class ForeignSqliteReaderClient {
       parseCursorProfileReadResult,
       cursorProfileReadFailure,
       settings('cursorProfile')
+    )
+    this.kiroCliCredentials = new ForeignSqliteReaderLane(
+      'kiroCliCredentials',
+      parseKiroCliCredentialsReadResult,
+      kiroCliCredentialsReadFailure,
+      settings('kiroCliCredentials')
     )
     this.openCodeBinderSessions = new ForeignSqliteReaderLane(
       'openCodeBinderSessions',
@@ -165,6 +179,19 @@ export class ForeignSqliteReaderClient {
     }))
   }
 
+  readKiroCliCredentials(
+    dbPath: string,
+    stamp?: string | null
+  ): Promise<KiroCliCredentialsReadResult> {
+    // Include the file stamp in the dedupe key so a read started before a file change cannot satisfy a newer stamp.
+    const key = stamp ? `${dbPath}|${stamp}` : dbPath
+    return this.kiroCliCredentials.read(key, (id) => ({
+      id,
+      kind: 'kiroCliCredentials',
+      dbPath
+    }))
+  }
+
   /** Return oldest-first sessions after cursor, or [] if the worker cannot answer. */
   readOpenCodeBinderSessions(
     dbPath: string,
@@ -189,6 +216,7 @@ export class ForeignSqliteReaderClient {
 
   dispose(): void {
     this.cursorProfile.dispose()
+    this.kiroCliCredentials.dispose()
     this.openCodeBinderSessions.dispose()
     this.openCodePromptFailure.dispose()
     this.openCodeGoCredential.dispose()

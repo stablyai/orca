@@ -30,6 +30,7 @@ import {
   getProviderUsageErrorMessage,
   getProviderUsageStatusLabel
 } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
+import { formatCreditCount } from '../../../../../shared/agent-usage/display/credit-count-format'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { recomputeOn } from '@/lib/recompute-on'
@@ -88,7 +89,8 @@ const AGENT_ICON_PROVIDERS = [
   'zcode',
   'muse',
   'cursor',
-  'copilot'
+  'copilot',
+  'kiro'
 ] as const
 
 export function ProviderIcon({
@@ -181,6 +183,14 @@ function ProviderRateLimitWindowSection({
     return null
   }
   const caption = formatResetsInCaption(window.resetsAt, now, intlLocale, t)
+  const hasCreditCounts =
+    window.unit === 'credits' &&
+    typeof window.usedAmount === 'number' &&
+    typeof window.limitAmount === 'number' &&
+    window.limitAmount > 0
+  const remainingCredits = hasCreditCounts
+    ? Math.max(0, (window.limitAmount ?? 0) - (window.usedAmount ?? 0))
+    : null
 
   return (
     <div className="space-y-1.5" data-usage-window={label}>
@@ -203,6 +213,18 @@ function ProviderRateLimitWindowSection({
         className="h-[6px] w-full"
         trackClassName={emptyBarClass}
       />
+      {remainingCredits !== null ? (
+        <div className={`text-[11px] tabular-nums ${mutedClass}`}>
+          {t(
+            'auto.components.status.bar.tooltip.kiro.creditsRemaining',
+            '{{remaining}} / {{limit}} credits left',
+            {
+              remaining: formatCreditCount(remainingCredits),
+              limit: formatCreditCount(window.limitAmount ?? 0)
+            }
+          )}
+        </div>
+      ) : null}
     </div>
   )
 }

@@ -7,6 +7,7 @@ import type {
   CursorAccountsApi,
   DeepSeekCredentialsApi,
   GrokAccountsApi,
+  KiroAccountsApi,
   MinimaxCredentialsApi,
   ZcodePlanCredentialsApi
 } from './api/agent-accounts/agent-account-api'
@@ -202,6 +203,7 @@ export type PreloadApi = {
   grokAccounts: GrokAccountsApi
   cursorAccounts: CursorAccountsApi
   copilotAccounts: CopilotAccountsApi
+  kiroAccounts: KiroAccountsApi
   ssh: SshApi
   /** Desktop only: an unmanaged ssh login to a host whose move is blocked. */
   plainSsh?: PlainSshTerminalApi

@@ -33,7 +33,8 @@ export function collectActiveProviderStates(
     copilot: state.copilot,
     zcode: state.zcode,
     muse: state.muse,
-    deepseek: state.deepseek
+    deepseek: state.deepseek,
+    kiro: state.kiro
   }
   return Object.entries(byProvider)
     .filter(([provider]) => isProviderActive(provider as ActiveRateLimitProvider))
@@ -79,7 +80,8 @@ export function planActiveWindowRefresh(args: {
       limits.status === 'error' &&
       !args.isRetryAfterActive(limits) &&
       !(
-        provider === 'kimi' && limits.usageMetadata?.failureKind === 'delegated-refresh-required'
+        (provider === 'kimi' || provider === 'kiro') &&
+        limits.usageMetadata?.failureKind === 'delegated-refresh-required'
       ) &&
       args.failureRetryDue(provider)
     ) {

@@ -135,19 +135,14 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     return this.getState()
   }
 
-  refreshGrok = (): Promise<RateLimitState> =>
-    this.refreshAndRead(this.fetchGrokOnly({ force: true }))
-  refreshKimi = (): Promise<RateLimitState> =>
-    this.refreshAndRead(this.fetchKimiOnly({ force: true, allowDisabled: true }))
-  refreshCursor = (): Promise<RateLimitState> =>
-    this.refreshAndRead(this.fetchCursorOnly({ force: true }))
-  refreshCopilot = (): Promise<RateLimitState> =>
-    this.refreshAndRead(this.fetchCopilotOnly({ force: true }))
-  refreshOpenCodeGo = (): Promise<RateLimitState> =>
-    this.refreshAndRead(this.fetchOpenCodeGoOnly({ force: true }))
-  refreshZcode = (): Promise<RateLimitState> =>
-    this.refreshAndRead(this.fetchZcodeOnly({ force: true }))
-  refreshAntigravity = (options?: { allowDisabled?: boolean }): Promise<RateLimitState> =>
+  refreshGrok = () => this.refreshAndRead(this.fetchGrokOnly({ force: true }))
+  refreshKimi = () => this.refreshAndRead(this.fetchKimiOnly({ force: true, allowDisabled: true }))
+  refreshCursor = () => this.refreshAndRead(this.fetchCursorOnly({ force: true }))
+  refreshCopilot = () => this.refreshAndRead(this.fetchCopilotOnly({ force: true }))
+  refreshKiro = () => this.refreshAndRead(this.fetchKiroOnly({ force: true }))
+  refreshOpenCodeGo = () => this.refreshAndRead(this.fetchOpenCodeGoOnly({ force: true }))
+  refreshZcode = () => this.refreshAndRead(this.fetchZcodeOnly({ force: true }))
+  refreshAntigravity = (options?: { allowDisabled?: boolean }) =>
     this.refreshAndRead(
       this.fetchAntigravityOnly({ force: true, allowDisabled: options?.allowDisabled ?? true })
     )

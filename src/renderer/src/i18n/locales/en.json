@@ -1071,7 +1071,8 @@
         "gitBlameToggleDescription": "Show the author and age of the cursor line. Click it to open the commit.",
         "antigravityToggleDescription": "Show Antigravity subscription usage for the active workspace.",
         "deepseekToggleDescription": "Show DeepSeek API prepaid balance.",
-        "copilotToggleDescription": "Show remaining AI credits for your GitHub Copilot CLI account."
+        "copilotToggleDescription": "Show remaining AI credits for your GitHub Copilot CLI account.",
+        "kiroToggleDescription": "Show monthly credit usage for your Kiro account."
       },
       "menuBarIcon": {
         "description": "Keep an Orca shortcut and activity indicator in the macOS menu bar.",
@@ -6951,7 +6952,8 @@
             "claudeUseMultiKindTooltip_one": "Uses 1 of {{count}} reset",
             "claudeUseMultiKindTooltip_other": "Uses 1 of {{count}} resets",
             "claudeLimitResetsAvailable_one": "{{count}} reset available",
-            "claudeLimitResetsAvailable_other": "{{count}} resets available"
+            "claudeLimitResetsAvailable_other": "{{count}} resets available",
+            "kiroUsageMenu": "Kiro Usage"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connect an account",
@@ -7183,7 +7185,15 @@
               }
             },
             "rateLimitResetsAvailable_one": "{{count}} reset available",
-            "rateLimitResetsAvailable_other": "{{count}} resets available"
+            "rateLimitResetsAvailable_other": "{{count}} resets available",
+            "kiro": {
+              "overage": "Overage credits",
+              "refresh": {
+                "label": "Run Kiro to refresh",
+                "message": "Run kiro-cli in a terminal on the computer running Orca (or open Kiro), then retry usage."
+              },
+              "creditsRemaining": "{{remaining}} / {{limit}} credits left"
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH Host"
@@ -12036,6 +12046,14 @@
                 "aic": "aic",
                 "credits": "ai credits"
               }
+            },
+            "kiro": {
+              "title": "Kiro usage",
+              "description": "Monthly credits read from your Kiro CLI or Kiro IDE sign-in on this computer.",
+              "kw": {
+                "kiro": "kiro",
+                "credits": "credits"
+              }
             }
           }
         },
@@ -12332,6 +12350,14 @@
                 "copilot": "copilot",
                 "github": "github",
                 "aic": "ai credits"
+              }
+            },
+            "kiro": {
+              "title": "Kiro usage",
+              "description": "Show monthly Kiro credit usage in the status bar.",
+              "kw": {
+                "kiro": "kiro",
+                "credits": "credits"
               }
             }
           }
@@ -16183,6 +16209,33 @@
           "staleUsage": "Last known usage — the latest refresh failed: {{reason}}",
           "usageLabel": "Usage",
           "noAllowance": "Copilot reported no AI credit allowance for this account."
+        },
+        "KiroAccountsSection": {
+          "source": {
+            "cli": "Kiro CLI",
+            "ide": "Kiro IDE"
+          },
+          "title": "Kiro",
+          "subtitle": "Shows monthly credit usage for your Kiro CLI or Kiro IDE sign-in on this computer. Orca reads your login read-only and never refreshes tokens.",
+          "plansLink": "Kiro plans",
+          "loading": "Loading…",
+          "signedIn": "Signed in",
+          "signedInFrom": "Signed in. Orca reads monthly credits from {{source}}.",
+          "signedInGeneric": "Signed in via Kiro on this computer.",
+          "signedOut": "No Kiro sign-in found on this computer",
+          "signedOutHelp": "Run kiro-cli login in a terminal (or sign in to Kiro IDE), then click Refresh usage here.",
+          "refreshUsage": "Refresh usage",
+          "usageTitle": "Monthly credits",
+          "usageDescription": "The status bar shows your monthly Kiro credit allowance and next reset date.",
+          "monthlyUsed": "Monthly credits used",
+          "overageAvailable": "{{value0}} overage credits remaining",
+          "resets": "Resets {{when}}",
+          "staleUsage": "Last known usage — the latest refresh failed: {{reason}}",
+          "usageLabel": "Usage",
+          "noAllowance": "Kiro reported no credit allowance for this account.",
+          "statusLoadFailed": "Unable to read Kiro sign-in",
+          "statusReadErrorTitle": "Unable to verify Kiro sign-in",
+          "monthlyCreditsRemaining": "{{remaining}} / {{limit}} credits left"
         }
       },
       "right": {
@@ -21737,6 +21790,9 @@
           },
           "copilotAccounts": {
             "hostOnly": "Copilot CLI sign-in details are only readable on the computer running Orca."
+          },
+          "kiroAccounts": {
+            "hostOnly": "Kiro sign-in details are only readable on the computer running Orca."
           }
         }
       },
