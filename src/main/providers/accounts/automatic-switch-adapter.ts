@@ -84,6 +84,10 @@ export type AutomaticSwitchTerminalAdapter = {
     now: number
   ): boolean
   resumes: boolean
+  continueBeforePaste?(
+    pane: AutomaticSwitchTerminalPane,
+    ptyId: string
+  ): Promise<string | undefined>
   paneStillMoves?(pane: AutomaticSwitchTerminalPane): boolean | Promise<boolean>
   noteRestarted?(
     ptyId: string,

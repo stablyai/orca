@@ -22,6 +22,8 @@ import {
 const AGENT_READY_TIMEOUT_MS = 60_000
 /** How often a launch re-checks a blocking prompt the user may still dismiss. */
 const BLOCKED_RECHECK_MS = 1_000
+/** Allow a pre-paste keystroke (such as Esc dismissing a modal picker) to settle before pasting. */
+const PRE_PASTE_KEY_SETTLE_MS = 100
 
 export type TerminalPromptRuntime = LaunchedAgentReadinessRuntime &
   LaunchedAgentWriteGuardRuntime &
@@ -72,6 +74,29 @@ async function waitThroughBlockingPrompts(
   }
 }
 
+export async function writePrePastePrefix(args: {
+  beforePaste?: (ptyId: string) => Promise<string | undefined>
+  ptyId: string | null
+  write: (ptyId: string, data: string) => void
+  beforeWrite: (ptyId: string) => Promise<void> | void
+  clock?: ReadinessClock
+  signal?: AbortSignal
+}): Promise<void> {
+  const { beforePaste, ptyId, signal } = args
+  if (!beforePaste || !ptyId) {
+    return
+  }
+  const prefix = await beforePaste(ptyId).catch(() => undefined)
+  if (!prefix) {
+    return
+  }
+  assertAgentPromptRequestActive(signal)
+  await args.beforeWrite(ptyId)
+  args.write(ptyId, prefix)
+  await (args.clock ?? REAL_CLOCK).sleep(PRE_PASTE_KEY_SETTLE_MS)
+  assertAgentPromptRequestActive(signal)
+}
+
 /** Report whether text reached the pane without failing an already-running launch.
  * A stalled post-write verification still means delivered; reporting not-delivered invites a duplicate turn. */
 export async function deliverTerminalAgentLaunchPrompt(args: {
@@ -87,6 +112,9 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
   clock?: ReadinessClock
   /** Aborting ends the readiness wait and refuses the paste; text already handed over stays so. */
   signal?: AbortSignal
+  beforePaste?: (ptyId: string) => Promise<string | undefined>
+  getPtyId?: () => string | null
+  writeBeforePaste?: (ptyId: string, data: string) => void
   assertBeforePromptWrite?: () => void
 }): Promise<boolean> {
   if (args.text.trim().length === 0) {
@@ -124,6 +152,14 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
       )
       return false
     }
+    await writePrePastePrefix({
+      beforePaste: args.beforePaste,
+      ptyId: args.getPtyId?.() ?? null,
+      write: (ptyId, data) => args.writeBeforePaste?.(ptyId, data),
+      beforeWrite,
+      clock: args.clock,
+      signal: args.signal
+    })
     const sent = await args.runtime.sendTerminalAgentPrompt(args.handle, args.text, {
       inputKind: 'launch',
       // A fresh launch's composer was just seen ready; a reused pane's state is only inferred.
