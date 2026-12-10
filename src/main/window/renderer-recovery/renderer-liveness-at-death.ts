@@ -1,6 +1,7 @@
 import type { BrowserWindow } from 'electron'
 import { rendererCrashBreadcrumbOrigin } from '../../../shared/crash-reporting/crash-breadcrumb-origin'
 import { recordCoalescedDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
+import { RendererRecoveryCircuitBreaker } from '../../crash-reporting/recovery/renderer-recovery-circuit-breaker'
 import {
   capturePtyTreeMemoryAtIncident,
   renamePtyTreeMemoryDetails
@@ -33,7 +34,8 @@ const PROLONGED_UNRESPONSIVE_MS = 30_000
 
 export function trackRendererLivenessAtDeath(
   window: BrowserWindow,
-  now: () => number = Date.now
+  now: () => number = Date.now,
+  canRecoverInput: () => boolean = () => false
 ): RendererLivenessTracker {
   const contents = window.webContents
   let unresponsiveSince: number | null = null
@@ -43,6 +45,10 @@ export function trackRendererLivenessAtDeath(
   let captureEpoch = 0
   let capture: { stop: () => void } | null = null
   let prolongedUnresponsiveTimer: ReturnType<typeof setTimeout> | null = null
+  const inputRecoveryBreaker = new RendererRecoveryCircuitBreaker({
+    windowMs: 10 * 60_000,
+    maxRecoveries: 1
+  })
   const clearProlongedUnresponsiveTimer = (): void => {
     if (prolongedUnresponsiveTimer) {
       clearTimeout(prolongedUnresponsiveTimer)
@@ -59,6 +65,34 @@ export function trackRendererLivenessAtDeath(
     if (unresponsiveSince === null) {
       const epoch = ++captureEpoch
       unresponsiveSince = now()
+      if (documentLoaded && canRecoverInput()) {
+        const isCurrent = (): boolean =>
+          epoch === captureEpoch &&
+          unresponsiveSince !== null &&
+          documentLoaded &&
+          canRecoverInput() &&
+          !window.isDestroyed()
+        void import('./renderer-input-stall-recovery')
+          .then(({ recoverRendererInputStall }) => {
+            if (!isCurrent()) {
+              return
+            }
+            return recoverRendererInputStall(window, isCurrent, () => {
+              const attempt = inputRecoveryBreaker.registerRecoveryAttempt(now())
+              if (attempt.allowed) {
+                recordCoalescedDurableCrashBreadcrumb({
+                  name: 'renderer_input_stall_recovery_reload',
+                  origin: rendererCrashBreadcrumbOrigin(contents.id),
+                  coalesceKey: `renderer-input-stall-recovery:${contents.id}`,
+                  minIntervalMs: UNRESPONSIVE_CRUMB_MIN_INTERVAL_MS,
+                  flushMode: 'async'
+                })
+              }
+              return attempt.allowed
+            })
+          })
+          .catch((error: unknown) => console.warn('[window] Input recovery failed:', error))
+      }
       void import('../../hang-watchdog/renderer-hang-capture')
         .then((collector) => {
           if (epoch === captureEpoch && unresponsiveSince !== null && !window.isDestroyed()) {

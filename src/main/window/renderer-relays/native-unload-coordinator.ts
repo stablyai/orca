@@ -9,7 +9,7 @@ type BeforeReload = (options: { webContentsId: number; ignoreCache: boolean }) =
 /** saved: durable; failed: renderer refused (cancel); unreachable: reload as before; superseded: document already gone. */
 type PrepareOutcome = 'saved' | 'failed' | 'unreachable' | 'superseded'
 type NativeUnload = {
-  prepare(purpose?: 'update'): Promise<PrepareOutcome>
+  prepare(purpose?: 'update' | 'recovery'): Promise<PrepareOutcome>
   /** Tells the last prepared document that main will not reload it after all. */
   cancelPrepared(): void
   beforeReload?: BeforeReload
@@ -19,8 +19,13 @@ type NativeUnload = {
 const NATIVE_UNLOAD_PREPARE_DEADLINE_MS =
   QUIT_RENDERER_ACK_TIMEOUT_MS + WILL_QUIT_TEARDOWN_DEADLINE_MS
 
-type ReloadOptions = { ignoreCache: boolean; replacedByClose?: boolean }
-const reloads = new WeakMap<WebContents, { options: ReloadOptions; promise: Promise<void> }>()
+type ReloadOptions = {
+  ignoreCache: boolean
+  requireSaved: boolean
+  canReload?: () => boolean
+  replacedByClose?: boolean
+}
+const reloads = new WeakMap<WebContents, { options: ReloadOptions; promise: Promise<boolean> }>()
 const coordinators = new WeakMap<WebContents, NativeUnload>()
 const updatesInFlight = new WeakMap<WebContents, Promise<void>>()
 // Value is whether the close is part of a quit.
@@ -99,9 +104,7 @@ export function installNativeUnloadCoordinator(
           }
         }
         const giveUp = (reason: string): void => {
-          console.warn(
-            `[window] Renderer ${reason}${purpose === 'update' ? '' : '; reloading anyway'}`
-          )
+          console.warn(`[window] Renderer ${reason}${purpose ? '' : '; reloading anyway'}`)
           // A slow renderer gets its ordinary unload guards back before the reload's beforeunload.
           cancelPreparedUnload(frame, requestId)
           settle('unreachable')
@@ -131,7 +134,7 @@ export function installNativeUnloadCoordinator(
       const prepared = pending
       // Sent after `pending` is assigned so a throwing send clears it instead of caching 'unreachable'.
       try {
-        if (purpose === 'update') {
+        if (purpose) {
           frame.send('app:prepare-native-unload', requestId, purpose)
         } else {
           frame.send('app:prepare-native-unload', requestId)
@@ -199,28 +202,56 @@ export async function reloadWithRendererCheckpoint(
   ignoreCache = false,
   beforeReload?: BeforeReload
 ): Promise<void> {
+  await scheduleRendererReload(contents, { ignoreCache, requireSaved: false }, beforeReload)
+}
+
+/** Automatic recovery must never discard a live document without its durable checkpoint. */
+export async function recoverInputWithRendererCheckpoint(
+  contents: WebContents,
+  canReload: () => boolean
+): Promise<boolean> {
+  if (reloads.has(contents)) {
+    return false
+  }
+  return scheduleRendererReload(contents, { ignoreCache: false, requireSaved: true, canReload })
+}
+
+async function scheduleRendererReload(
+  contents: WebContents,
+  options: ReloadOptions,
+  beforeReload?: BeforeReload
+): Promise<boolean> {
   // A reload would discard the quit close the renderer is still answering, silently dropping the quit.
   if (closesInFlight.get(contents) === true || updatesInFlight.has(contents)) {
-    return
+    return false
   }
   const existing = reloads.get(contents)
   if (existing) {
-    existing.options.ignoreCache ||= ignoreCache
+    existing.options.ignoreCache ||= options.ignoreCache
+    // An explicit Reload keeps its escape hatch even when it joins automatic recovery.
+    if (!options.requireSaved) {
+      existing.options.requireSaved = false
+      existing.options.canReload = undefined
+    }
     return existing.promise
   }
-  const options: ReloadOptions = { ignoreCache }
   const coordinator = coordinators.get(contents)
   const reload = (async () => {
-    const outcome = (await coordinator?.prepare()) ?? 'unreachable'
+    const outcome =
+      (await coordinator?.prepare(options.requireSaved ? 'recovery' : undefined)) ?? 'unreachable'
+    if (options.requireSaved && outcome !== 'saved') {
+      coordinator?.cancelPrepared()
+      return false
+    }
     if (outcome === 'failed') {
       throw new Error('Renderer reload was canceled because its state could not be saved.')
     }
     if (outcome === 'superseded' || contents.isDestroyed()) {
-      return
+      return false
     }
-    if (options.replacedByClose) {
+    if (options.replacedByClose || options.canReload?.() === false) {
       coordinator?.cancelPrepared()
-      return
+      return false
     }
     ;(beforeReload ?? coordinator?.beforeReload)?.({
       webContentsId: contents.id,
@@ -231,6 +262,7 @@ export async function reloadWithRendererCheckpoint(
     } else {
       contents.reload()
     }
+    return true
   })().finally(() => reloads.delete(contents))
   reloads.set(contents, { options, promise: reload })
   return reload
@@ -249,5 +281,8 @@ export function settleRendererPreparationBeforeClose(
     return undefined
   }
   pending.options.replacedByClose = true
-  return pending.promise.catch(() => {})
+  return pending.promise.then(
+    () => {},
+    () => {}
+  )
 }
