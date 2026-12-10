@@ -15,6 +15,7 @@ import { acpLaunchInstructions } from '../../launch/acp-instructions'
 import { AcpStructuredOptions } from '../../options/acp-structured-options'
 import { setupAcpSession, type AcpSessionStartOptions } from '../../protocol/acp-session-setup'
 import { AcpAgentError } from '../../transport/acp-errors'
+import { AgentSessionStartFailure } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import { initializeAcpStructuredSession } from './acp-structured-handshake'
 import { FakeAcpChild } from '../../process/testing/acp-scripted-connection.test-fixture'
 import { AcpScriptedAgent } from '../../process/testing/acp-scripted-agent.test-support'
@@ -287,24 +288,19 @@ async function openAntigravityChat(
 }
 
 describe('an Antigravity chat open', () => {
-  it('abandons a resume whose catalog lost the recorded model even when currentModelId is offered', async () => {
-    const { link, frames } = await openAntigravityChat({
+  it('abandons a resume whose catalog lost the recorded model and fails with modelUnavailable instead of running the replacement default', async () => {
+    const failure = await openAntigravityChat({
       cursor: '{"v":1,"auth":"agy-login","model":"gemini-4-carbon-medium","mcp":[]}',
       currentModelId: 'gemini-4-neon-high'
-    })
-    expect(frames.map(({ method }) => method)).toEqual([
-      'initialize',
-      'session/resume',
-      'session/new',
-      'session/prompt'
-    ])
-    expect(frames.at(-1)?.params).toMatchObject({ sessionId: 'replacement-session' })
-    expect(link).toMatchObject({
-      handle: {
-        nativeId: 'replacement-session',
-        resumeCursor: '{"v":1,"auth":"agy-login","model":"gemini-4-neon-high","mcp":[]}'
-      },
-      replaces: { key: 'earlier-key', reason: 'backend-changed' }
+    }).catch((error: unknown) => error)
+    expect(failure).toBeInstanceOf(AgentSessionStartFailure)
+    if (!(failure instanceof AgentSessionStartFailure)) {
+      throw new Error('expected AgentSessionStartFailure')
+    }
+    expect(failure.retry).toBe('never')
+    expect(failure.fact).toEqual({
+      kind: 'modelUnavailable',
+      detail: { text: 'gemini-4-carbon-medium', audience: 'log' }
     })
   })
 
@@ -392,7 +388,7 @@ describe('an Antigravity chat open', () => {
         )
         expect(durablePoisoned).toBe(true)
 
-        const reopened = await openAntigravityChat({ durablePoisoned })
+        const reopened = await openAntigravityChat({ durablePoisoned, modelOffered: true })
         expect(reopened.link?.replaces?.reason).toBe('poisoned')
         expect(reopened.frames.map(({ method }) => method)).toEqual([
           'initialize',
@@ -411,7 +407,7 @@ describe('an Antigravity chat open', () => {
     const resumed = await openAntigravityChat({ modelOffered: true })
     expect(resumed.lost).toHaveLength(1)
     expect(ANTIGRAVITY_LAUNCH_SPEC.dialect.replacesPoisonedSession?.(resumed.lost[0]!)).toBe(true)
-    const replaced = await openAntigravityChat({ poisoned: true })
+    const replaced = await openAntigravityChat({ poisoned: true, modelOffered: true })
     expect(replaced.link?.replaces?.reason).toBe('poisoned')
     expect(replaced.lost).toEqual([])
     expect(replaced.acceptsRequests).toBe(true)
@@ -428,16 +424,19 @@ describe('an Antigravity chat open', () => {
     )
   })
 
-  it('preserves replacedBackend across reopen so a stale unavailable model stays skipped', async () => {
-    const { options } = await openAntigravityChat({
+  it('preserves replacedBackend across reopen only for mcp-servers-changed, not backend-changed', async () => {
+    const mcp = await openAntigravityChat({
       currentModelId: 'gemini-4-neon-high',
       cursor: '{"v":1,"auth":"agy-login","model":"gemini-4-neon-high","mcp":[]}',
-      lossKeys: [{ key: 'prior-key', reason: 'backend-changed' }]
+      lossKeys: [{ key: 'prior-key', reason: 'mcp-servers-changed' }]
     })
-    expect(options.replacedBackend).toBe(true)
+    expect(mcp.options.replacedBackend).toBe(true)
     const writes: string[] = []
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option application reads only spec and options.
-    const session = { spec: ANTIGRAVITY_LAUNCH_SPEC, options } as unknown as AcpStructuredSession
+    const session = {
+      spec: ANTIGRAVITY_LAUNCH_SPEC,
+      options: mcp.options
+    } as unknown as AcpStructuredSession
     await expect(
       applyAcpMessageOptions(
         session,
@@ -447,6 +446,13 @@ describe('an Antigravity chat open', () => {
       )
     ).resolves.toBe(true)
     expect(writes).toEqual([])
+
+    const backend = await openAntigravityChat({
+      currentModelId: 'gemini-4-neon-high',
+      cursor: '{"v":1,"auth":"agy-login","model":"gemini-4-neon-high","mcp":[]}',
+      lossKeys: [{ key: 'prior-key', reason: 'backend-changed' }]
+    })
+    expect(backend.options.replacedBackend).toBe(false)
   })
 
   it('replaces a resumed session with mcp-servers-changed, preserves listed models, and drops models absent from the replacement catalog', async () => {

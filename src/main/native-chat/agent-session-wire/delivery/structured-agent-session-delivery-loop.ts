@@ -195,13 +195,6 @@ export class StructuredAgentSessionDeliveryLoop {
     if (switched === 'stop' || switched === 'continue') {
       return switched === 'stop' ? this.stop(sessionId) : 'continue'
     }
-    if (
-      (await this.deps.commitPendingProviderSwitch?.(sessionId)) ||
-      (this.deps.record(sessionId)?.pendingProviderSwitch &&
-        this.deps.sessions.get(sessionId)?.child)
-    ) {
-      return this.stop(sessionId)
-    }
     await this.deps.retireOutgrownChild(sessionId, undefined, oldest)
     const child = this.deps.sessions.get(sessionId)?.child
     if (!child || child.close) {
@@ -259,7 +252,8 @@ export class StructuredAgentSessionDeliveryLoop {
       session,
       awaitedChild.fence,
       this.deps.readWork(sessionId),
-      work
+      work,
+      this.deps.adapter.takesSendNow?.(sessionId)
     )
     if (!next) {
       return this.stop(sessionId)

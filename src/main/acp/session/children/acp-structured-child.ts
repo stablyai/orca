@@ -51,6 +51,11 @@ export function isAcpReadySession(
   return session != null && session.lane !== null && session.turns !== null
 }
 
+/** A ready child whose agent takes a send now, reading it with the messages already waiting. */
+export function takesSteer(session: AcpStructuredChild | undefined): boolean {
+  return isAcpReadySession(session) && session.turns.takesPromptSteer
+}
+
 export function canSetAcpOptionWhileIdle(
   session: AcpStructuredChild | undefined,
   input: StructuredAgentSessionSetOptionInput

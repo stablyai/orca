@@ -7,7 +7,7 @@ import { readShellApprovalDetail } from '../../../../../../src/shared/agent-sess
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { useMobilePendingControl } from '../../../../components/controls/use-mobile-pending-control'
 import { MobileNativeChatMarkdown } from '../../transcript/message-content/MobileNativeChatMarkdown'
-import { ListGroup, LIST_ROW_PADDING } from '../../../../components/list/ListGroup'
+import { LIST_ROW_PADDING } from '../../../../components/list/ListGroup'
 import { pressedStyle, radii, spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -42,7 +42,7 @@ import {
 const CANCEL = '\0cancel'
 
 /** Every approval on the phone (the agent's own, a worker's, a paired server's): the ask card's
- *  anatomy, the request in the chat's code style, and the answers as rows of one group. */
+ *  anatomy, the request in an inset code box, and the answers as filled rows apart. */
 function MobileNativeChatPermissionImpl({
   permission,
   onRespond,
@@ -101,7 +101,7 @@ function MobileNativeChatPermissionImpl({
   return (
     <View
       testID="native-chat-approval-card"
-      style={askStyles.card}
+      style={[askStyles.card, styles.card]}
       onLayout={answersFloor.onCardLayout}
     >
       <ScrollView style={askStyles.scroll} nestedScrollEnabled>
@@ -130,24 +130,31 @@ function MobileNativeChatPermissionImpl({
       >
         {decline.hint}
         {!decline.typed && (permission.options.length > 0 || onAnswerInTerminal) ? (
-          <ListGroup style={askStyles.group}>
-            {permission.options.map((option) => {
+          <View style={styles.options}>
+            {permission.options.map((option, index) => {
               const opensUrl =
                 url !== null &&
                 structuredApprovalOptionId(option.send) === URL_APPROVAL_OPEN_OPTION_ID
+              // The first choice is the filled primary unless the agent shows its choices as equals.
+              const primary = index === 0 && !permission.neutralOptions && !option.declines
               return (
                 <MobilePendingButton
                   key={`${option.send}:${option.label}`}
                   label={optionLabel(option)}
-                  style={askStyles.row}
+                  style={[askStyles.row, styles.option, primary && styles.optionPrimary]}
                   contentStyle={askStyles.rowBody}
-                  spinnerColor={colors.textPrimary}
+                  spinnerColor={primary ? colors.bgBase : colors.textPrimary}
                   pending={pending === option.send}
                   disabled={submitting || newerSubject || (opensUrl && !canOpenUrlRequestPage(url))}
                   onPress={() => respond(option, opensUrl)}
                 >
                   <Text
-                    style={[askStyles.rowTitle, option.declines && askStyles.rowTitleDestructive]}
+                    style={[
+                      askStyles.rowTitle,
+                      styles.optionTitle,
+                      primary && styles.optionTitlePrimary,
+                      option.declines && styles.optionTitleDestructive
+                    ]}
                   >
                     {optionLabel(option)}
                   </Text>
@@ -158,15 +165,15 @@ function MobileNativeChatPermissionImpl({
               <Pressable
                 key="terminal"
                 accessibilityRole="button"
-                style={({ pressed }) => [askStyles.row, pressed && pressedStyle]}
+                style={({ pressed }) => [askStyles.row, styles.option, pressed && pressedStyle]}
                 onPress={onAnswerInTerminal}
               >
-                <Text style={askStyles.rowTitle}>
+                <Text style={[askStyles.rowTitle, styles.optionTitle]}>
                   {t('chat.promptCard.answerInTerminal', 'Answer in terminal')}
                 </Text>
               </Pressable>
             ) : null}
-          </ListGroup>
+          </View>
         ) : null}
       </ScrollView>
       {(!decline.typed && (onCollapse || cancel)) || notice ? (
@@ -361,11 +368,17 @@ function MobileNativeChatPermissionDetail({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
+  // A full edge and its own surface, so the card reads apart from the chat behind it.
+  card: {
+    backgroundColor: colors.answerCardSurface,
+    borderWidth: 1,
+    borderColor: colors.answerCardBorder
+  },
   content: { gap: spacing.xsm, marginTop: spacing.xxs },
   // Words sit on the title's text edge; the command and a plan take the card's width.
   line: {
     ...type.rowSubtitle,
-    color: colors.textSecondary,
+    color: colors.answerCardTextSecondary,
     paddingLeft: PROMPT_CARD_TEXT_INSET,
     paddingRight: LIST_ROW_PADDING
   },
@@ -376,7 +389,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.md,
     borderRadius: radii.control,
-    backgroundColor: colors.bgRaised
+    backgroundColor: colors.answerCardInset
   },
   code: { ...type.codeDense, color: colors.textPrimary },
   otherArguments: { ...type.codeDense, color: colors.textMuted },
@@ -397,6 +410,13 @@ const stylesSheet = themedStyleSheet((colors) => ({
   openWorker: { ...type.buttonCompact, color: colors.textPrimary },
   answersScroll: { flexGrow: 0, flexShrink: 1 },
   answers: { paddingHorizontal: ASK_CARD_PADDING },
+  // Separate filled rows: gaps, not hairlines, keep the choices apart.
+  options: { marginTop: spacing.sm, gap: spacing.xsm },
+  option: { borderRadius: radii.control, backgroundColor: colors.answerCardRow },
+  optionPrimary: { backgroundColor: colors.surfaceBright },
+  optionTitle: { textAlign: 'center' },
+  optionTitlePrimary: { color: colors.bgBase, fontWeight: '600' },
+  optionTitleDestructive: { color: colors.answerCardDestructiveText },
   // The bar's own gap above the rows' group is the answers' scroll edge.
   footer: { marginTop: spacing.sm },
   bottomPad: { height: ASK_CARD_PADDING }

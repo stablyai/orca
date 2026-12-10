@@ -11,7 +11,7 @@ import {
   readJournalDomainQueuePauseContext,
   readJournalDomainQueueStopState
 } from './journal-domain-queue-pauses'
-import { readJournalSqlUsageLimitCut } from './journal-sql-status-cuts'
+import { readJournalSqlSweepCut } from './journal-sql-signed-out-continue'
 import { isJournalSqlLatestFailedTurn } from './journal-sql-failed-turn-continuation'
 import { failureHoldsMail } from './queued-messages/queued-message-pause'
 import { journalQueueStopHolds } from './queued-messages/queued-message-pause-marks'
@@ -212,7 +212,7 @@ export function applyJournalSqlSendAdmission(
     !failedTurn &&
     operation.continuationOfTurnItemId !== undefined &&
     (queue ||
-      readJournalSqlUsageLimitCut(eligibility.context)?.turnItemId !==
+      readJournalSqlSweepCut(eligibility.context)?.turnItemId !==
         operation.continuationOfTurnItemId)
   ) {
     return superseded()
@@ -245,6 +245,9 @@ export function applyJournalSqlSendAdmission(
           messageId: id,
           body: input.body,
           options: input.options,
+          ...(input.options && eligibility.record
+            ? { optionsAgent: eligibility.record.provider }
+            : {}),
           targetSelection: input.targetSelection,
           deliveryMode: operation.deliveryMode,
           unattended: !operation.fromPerson,

@@ -12,6 +12,7 @@ import {
 } from '../../../../shared/shell/wsl/wsl-login-shell-command'
 import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
 import { UNTRANSLATED_GIT_OUTPUT_ENV } from '../../../../shared/git/commands/git-output-locale'
+import { withWindowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
 import type { WslGitReadEnvironment } from './wsl-git-read-environment'
 import {
   createWslProcessGroupTermination,
@@ -66,12 +67,13 @@ function wslGitForwardedEnvValue(key: string, env: NodeJS.ProcessEnv | undefined
 }
 
 // Forward caller-supplied Git overrides and explicit `'0'` resets into WSL without leaking non-zero host defaults.
+// The offline pins go in the command too, so a login profile cannot re-enable lazy fetches.
 function wslGitCheckpointEnvPrefix(env: NodeJS.ProcessEnv | undefined): string {
   if (!env) {
     return ''
   }
   let prefix = ''
-  for (const key of WSL_CHECKPOINT_ENV_KEYS) {
+  for (const key of WSL_DIRECT_GIT_FORWARDED_ENV) {
     const value = wslGitForwardedEnvValue(key, env)
     if (value !== null) {
       prefix += `${key}=${quotePosixShell(value)} `
@@ -167,7 +169,7 @@ export function resolveCommand(
     return {
       binary: resolveWindowsPathExecutable(command, options.env),
       command,
-      args,
+      args: command === 'git' ? withWindowsLongPathGitArgs(args) : args,
       cwd,
       wsl: null,
       wslMode: null

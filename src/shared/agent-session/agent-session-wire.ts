@@ -27,11 +27,6 @@ import type {
 } from './journal/agent-session-journal-types'
 import type { AgentTurnOutcome } from '../agent-status/lifecycle/agent-turn-outcome'
 import type { AgentSessionRecord } from './lifecycle/agent-session-record'
-import type {
-  AgentSessionPendingProviderSwitchSummary,
-  AgentSessionSwitchProviderResult
-} from './lifecycle/provider-switch/agent-session-provider-switch'
-export type { AgentSessionPendingProviderSwitchSummary, AgentSessionSwitchProviderResult }
 import type { AgentProviderSessionMetadata } from './lifecycle/agent-session-resume'
 import type { NativeChatSubagentEntry } from '../native-chat/native-chat-types'
 import type { AgentSessionStatusPermissionFields } from './options/permissions/agent-session-status-permission-fields'
@@ -225,8 +220,6 @@ export type AgentSessionStatusSummary = {
   sessionId: string
   workspaceId: string
   agent: AgentSessionRecord['provider']
-  /** Target harness staged while the active turn finishes; absent when none is pending. */
-  pendingProviderSwitch?: AgentSessionPendingProviderSwitchSummary
   /** Null until the journal holds a persisted user or assistant message. */
   status: StructuredAgentSessionProjectedStatus | null
   /** Present only while this host has the provider child executing the session. */
@@ -443,6 +436,10 @@ export type AgentSessionSlashCommand = {
   builtin?: true
   /** The skill file the provider selects this skill by; two skills may share a name. */
   path?: string
+  /** Shown but not pickable, and why (e.g. an MCP server still connecting or needing sign-in). */
+  unavailableReason?: string
+  /** Served by an MCP server; offered only at the start of a prompt. */
+  mcp?: true
 }
 
 /** Per-session provider commands; older hosts return method_not_found and clients retain their curated catalog. */

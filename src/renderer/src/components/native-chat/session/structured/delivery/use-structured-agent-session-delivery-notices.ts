@@ -98,11 +98,14 @@ function sameNoticesKept(
     const before = previous.get(id)
     const same =
       before !== undefined &&
+      before.sending === notice.sending &&
+      before.targetAgent === notice.targetAgent &&
       before.text === notice.text &&
       before.failureKind === notice.failureKind &&
       before.signIn?.agentName === notice.signIn?.agentName &&
       before.signIn?.account === notice.signIn?.account &&
       before.waiting === notice.waiting &&
+      (before.onRetry === undefined) === (notice.onRetry === undefined) &&
       (before.onSendAgain === undefined) === (notice.onSendAgain === undefined) &&
       (before.onDismiss === undefined) === (notice.onDismiss === undefined)
     allKept &&= same

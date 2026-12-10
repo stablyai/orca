@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { acquireWebviewsDragPassthrough } from '../browser-pane/host-guest/drag/webview-drag-passthrough'
-import { getDraggedSplitRatio, measureSplitRatio, readSplitRatio } from './pane-split-drag-ratio'
+import {
+  getDraggedSplitRatio,
+  measureSplitRatio,
+  MIN_SPLIT_RATIO,
+  readSplitRatio
+} from './pane-split-drag-ratio'
 import {
   getThinSeamGrabSegments,
   rowReachesSeam,
@@ -98,6 +103,7 @@ export function ResizeHandle({
   direction,
   gutter = false,
   avoidTabRows = false,
+  secondPaneMinWidth,
   layoutKey,
   onResizeStart,
   onResizeEnd,
@@ -108,6 +114,8 @@ export function ResizeHandle({
   gutter?: boolean
   /** Vertical seams: keep the grab area off attached tab rows on the right, so tabs keep their presses. */
   avoidTabRows?: boolean
+  /** Px the second pane keeps (its CSS min-width), so the seam tracks the pointer and commits the painted ratio. */
+  secondPaneMinWidth?: number
   /** Changes when the layout beside the seam changes, so tab rows are found again. */
   layoutKey?: unknown
   onResizeStart: () => void
@@ -152,26 +160,32 @@ export function ResizeHandle({
       const handleRect = handle.getBoundingClientRect()
       const handleSize = isHorizontal ? handleRect.width : handleRect.height
       const startPos = isHorizontal ? event.clientX : event.clientY
+      // A min-width can hold the painted seam away from the stored ratio, so start from what is painted.
       const startRatio =
-        readSplitRatio(firstPane, secondPane) ??
+        (secondPaneMinWidth === undefined ? readSplitRatio(firstPane, secondPane) : null) ??
         measureSplitRatio(firstPane, secondPane, isHorizontal)
       let draggedRatio: number | null = null
 
       const followPointer = (pointerEvent: PointerEvent): void => {
         // Why: read the container each event so a mid-drag move or resize (sidebar, window, dock) keeps the seam under the pointer.
         const rect = container.getBoundingClientRect()
-        const clamped = getDraggedSplitRatio({
+        const availablePx = (isHorizontal ? rect.width : rect.height) - handleSize
+        const dragged = getDraggedSplitRatio({
           startRatio,
           startPos,
           pos: isHorizontal ? pointerEvent.clientX : pointerEvent.clientY,
           startContainerPos: isHorizontal ? startRect.left : startRect.top,
           containerPos: isHorizontal ? rect.left : rect.top,
           startAvailablePx: (isHorizontal ? startRect.width : startRect.height) - handleSize,
-          availablePx: (isHorizontal ? rect.width : rect.height) - handleSize
+          availablePx
         })
-        if (clamped === null) {
+        if (dragged === null) {
           return
         }
+        const clamped =
+          secondPaneMinWidth === undefined
+            ? dragged
+            : Math.min(dragged, Math.max(MIN_SPLIT_RATIO, 1 - secondPaneMinWidth / availablePx))
         draggedRatio = clamped
         // Write pane styles during drag to avoid 60–120 global store updates per second; commit once on release.
         firstPane.style.flex = `${clamped} 1 0%`
@@ -270,7 +284,7 @@ export function ResizeHandle({
       window.addEventListener('pointerdown', onNextPointerDown, true)
       activeResizeCleanupRef.current = cleanup
     },
-    [isHorizontal, onRatioChange, onResizeStart, onResizeEnd]
+    [isHorizontal, onRatioChange, onResizeStart, onResizeEnd, secondPaneMinWidth]
   )
 
   const tabRowSegments = useTabRowGrabSegments(
