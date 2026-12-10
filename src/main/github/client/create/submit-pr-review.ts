@@ -143,9 +143,9 @@ async function submitIntoGitHubPendingReview(
   if (!Number.isSafeInteger(reviewId) || reviewId < 1 || !nodeId) {
     return codeHostFailure('github.reviewPendingElsewhere')
   }
-  // Why: a pending review keeps its original commit, so submitting it would record the verdict on stale code.
+  // Why: a pending review keeps the commit it started on, so finishing it would record the verdict on code other than what is shown.
   if (commitId !== review.commitId) {
-    return codeHostFailure('github.reviewPendingOnOlderCommit')
+    return codeHostFailure('github.reviewPendingOnOtherCommit')
   }
   // Why: a retry after a failed event POST must not re-add threads GitHub already accepted.
   const alreadyAdded = await reviewThreadKeysInReview(pullPath, reviewId, ghOptions)
@@ -174,8 +174,22 @@ async function submitIntoGitHubPendingReview(
   return reviewResult(stdout, true)
 }
 
-function reviewThreadKey(comment: { path: string; line: number | null; body: string }): string {
-  return JSON.stringify([comment.path, comment.line, comment.body.replace(/\r\n/g, '\n').trim()])
+function reviewThreadKey(comment: {
+  path: string
+  line: number | null
+  startLine?: number | null
+  body: string
+}): string {
+  const start =
+    typeof comment.startLine === 'number' && comment.startLine !== comment.line
+      ? comment.startLine
+      : null
+  return JSON.stringify([
+    comment.path,
+    start,
+    comment.line,
+    comment.body.replace(/\r\n/g, '\n').trim()
+  ])
 }
 
 async function reviewThreadKeysInReview(
@@ -189,7 +203,7 @@ async function reviewThreadKeysInReview(
       `${pullPath}/reviews/${reviewId}/comments?per_page=100`,
       '--paginate',
       '--jq',
-      '.[] | [.path, (.line // .original_line), .body] | @json'
+      '.[] | [.path, (.line // .original_line), (.start_line // .original_start_line), .body] | @json'
     ],
     ghOptions
   )
@@ -198,9 +212,16 @@ async function reviewThreadKeysInReview(
     if (!row.trim()) {
       continue
     }
-    const [path, line, body]: unknown[] = JSON.parse(row)
+    const [path, line, startLine, body]: unknown[] = JSON.parse(row)
     if (typeof path === 'string' && typeof body === 'string') {
-      keys.add(reviewThreadKey({ path, line: typeof line === 'number' ? line : null, body }))
+      keys.add(
+        reviewThreadKey({
+          path,
+          line: typeof line === 'number' ? line : null,
+          startLine: typeof startLine === 'number' ? startLine : null,
+          body
+        })
+      )
     }
   }
   return keys

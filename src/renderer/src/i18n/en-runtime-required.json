@@ -2554,7 +2554,7 @@
         "reviewEmpty": "Add a summary or a line comment to submit a comment review.",
         "reviewOwnPullRequest": "GitHub doesn't let you approve or request changes on your own pull request.",
         "reviewPendingElsewhere": "You have a review in progress on GitHub for this pull request. Submit or discard it on GitHub first.",
-        "reviewPendingOnOlderCommit": "You have a review in progress on GitHub that was started on an older commit. Submit or discard it on GitHub first.",
+        "reviewPendingOnOtherCommit": "Your review in progress on GitHub is on a different commit than the one shown here. Refresh the pull request, or submit or discard that review on GitHub.",
         "reviewTooManyComments": "This review has too many pending comments to submit at once.",
         "reviewerRequired": "Enter at least one reviewer",
         "stackAutoMergeUnsupported": "GitHub does not support auto-merge for stacked pull requests.",

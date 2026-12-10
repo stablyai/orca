@@ -40,10 +40,10 @@ const COPY: Record<CodeHostFailureCode, (detail: string | null) => string | null
     translate('codeHost.errors.github.reviewOwnPullRequest', EN['github.reviewOwnPullRequest']),
   'github.reviewPendingElsewhere': () =>
     translate('codeHost.errors.github.reviewPendingElsewhere', EN['github.reviewPendingElsewhere']),
-  'github.reviewPendingOnOlderCommit': () =>
+  'github.reviewPendingOnOtherCommit': () =>
     translate(
-      'codeHost.errors.github.reviewPendingOnOlderCommit',
-      EN['github.reviewPendingOnOlderCommit']
+      'codeHost.errors.github.reviewPendingOnOtherCommit',
+      EN['github.reviewPendingOnOtherCommit']
     ),
   'github.reviewBodyRequired': () =>
     translate('codeHost.errors.github.reviewBodyRequired', EN['github.reviewBodyRequired']),

@@ -16,6 +16,7 @@ import type {
   GitHubPRReviewSubmitResult
 } from '../../../../shared/github/comments/comment-types'
 import { notifyWorkItemDetailsMutation } from './github-work-item-comment-mutations'
+import { emitGitHubWorkItemDetailsCacheMutation } from '@/lib/work-items/github/github-work-item-details-cache-events'
 
 /** Submits the review, with its pending line comments, on the host that owns the repo. */
 export async function submitPRReviewForRepo(args: {
@@ -62,10 +63,10 @@ export async function submitPRReviewForRepo(args: {
           { local: false }
         )
       }
-      return result
+      return invalidateDetailsAfterSubmit(args, result)
     })
   }
-  return window.api.gh.submitPRReview({
+  const result = await window.api.gh.submitPRReview({
     repoPath: args.repoPath,
     repoId: args.repoId,
     sourceContext: args.sourceContext,
@@ -76,4 +77,22 @@ export async function submitPRReviewForRepo(args: {
     body: args.body,
     comments: args.comments
   })
+  return invalidateDetailsAfterSubmit(args, result)
+}
+
+// Why: the page may unmount mid-submit, and main's mutation broadcast skips this renderer, so drop cached details here.
+function invalidateDetailsAfterSubmit(
+  args: Parameters<typeof submitPRReviewForRepo>[0],
+  result: GitHubPRReviewSubmitResult
+): GitHubPRReviewSubmitResult {
+  if (result.ok) {
+    emitGitHubWorkItemDetailsCacheMutation({
+      repoPath: args.repoPath,
+      repoId: args.repoId,
+      sourceContext: args.sourceContext,
+      type: 'pr',
+      number: args.prNumber
+    })
+  }
+  return result
 }
