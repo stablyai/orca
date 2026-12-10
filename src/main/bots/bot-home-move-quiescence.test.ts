@@ -1,6 +1,10 @@
 import { expect, it, vi } from 'vitest'
 import { rebaseAgentSessionRecordBotHome } from '../runtime/agent-session/records/agent-session-record-launch-directory'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+import {
+  agentSessionLeaseFixture,
+  agentSessionRecordFixture
+} from '../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { botHomeMoveQuiescence } from './bot-home-move-quiescence'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { Bot } from '../../shared/bot-types'
@@ -26,14 +30,11 @@ vi.mock('../native-chat/agent-session-wire/host/structured-agent-session-registr
 }))
 
 it('refuses a completed-turn chat whose runtime still owns its lease and identifies it', async () => {
-  const release = vi.fn()
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the refusal fields are read.
-  records.splice(0, records.length, {
-    sessionId: 'pinned-home-id',
-    conversationName: 'Home',
-    location: { workspaceId: folderWorkspaceKey('workspace') },
-    lease: { claimStatus: 'claimed', ownerProcess: 'still-alive' }
-  } as AgentSessionRecord)
+  const release = vi.fn<() => void>()
+  const home = homeRecord()
+  home.lease = agentSessionLeaseFixture({ sessionId: home.sessionId })
+  home.conversationName = 'Home'
+  records.splice(0, records.length, home)
   const guard = botHomeMoveQuiescence({
     acquire: async () => release,
     ensureHost: async () => {},
@@ -42,31 +43,28 @@ it('refuses a completed-turn chat whose runtime still owns its lease and identif
     store: () => ({}) as RuntimeStore
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: This refusal reads only folderWorkspaceId and optional shares.
-  await expect(guard({ folderWorkspaceId: 'workspace' } as Bot)).rejects.toThrow(
-    'Home (pinned-home-id)'
-  )
+  await expect(guard({ folderWorkspaceId: 'workspace' } as Bot)).rejects.toThrow('Home (home)')
   expect(release).toHaveBeenCalledOnce()
   records.splice(0)
 })
 
 function homeRecord(path = '/bots/before'): AgentSessionRecord {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only location, lease, provider lineage and pin are read by the move guard.
+  const record = agentSessionRecordFixture(
+    agentSessionLeaseFixture({ sessionId: 'home', claimStatus: 'released', ownerProcess: null })
+  )
   return {
-    sessionId: 'home',
+    ...record,
     location: {
+      ...record.location,
       workspaceId: folderWorkspaceKey('workspace'),
-      executionHostId: 'local',
-      workspaceKind: 'folder',
-      wslDistro: null
+      workspaceKind: 'folder'
     },
-    lease: { claimStatus: 'released', ownerProcess: null, unreconciled: false },
-    providerHandleChain: [],
     launchDirectory: path
-  } as AgentSessionRecord
+  }
 }
 function moveGuard() {
   return botHomeMoveQuiescence({
-    acquire: async () => vi.fn(),
+    acquire: async () => vi.fn<() => void>(),
     ensureHost: async () => {},
     ptys: () => ptys,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Optional open-file accessors suffice for this guard.
@@ -118,8 +116,7 @@ it('preserves the root pin when another quiescence gate refuses', async () => {
 })
 it('revalidates ownership and the expected path at the durable write', () => {
   const record = homeRecord()
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the owner presence is tested.
-  record.lease.ownerProcess = {} as AgentSessionRecord['lease']['ownerProcess']
+  record.lease.ownerProcess = agentSessionLeaseFixture().ownerProcess
   expect(() =>
     rebaseAgentSessionRecordBotHome(record, {
       workspaceId: record.location.workspaceId,
@@ -149,8 +146,7 @@ it('admits the destination pin only during journal recovery and rejects a foreig
 })
 it('refuses an adopted root pin without changing it', async () => {
   const record = homeRecord()
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the origin is read by admission.
-  record.providerHandleChain = [{ origin: 'adopted' }] as AgentSessionRecord['providerHandleChain']
+  record.providerHandleChain[0] = { ...record.providerHandleChain[0], origin: 'adopted' }
   records.splice(0, records.length, record)
   updateRecord.mockReset()
   await expect(moveGuard()(homeBot, ['/bots/before', '/bots/after'])).rejects.toThrow(
