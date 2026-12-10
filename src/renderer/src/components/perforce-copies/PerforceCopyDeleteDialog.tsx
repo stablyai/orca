@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { LoaderCircle, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -48,6 +48,8 @@ export function PerforceCopyDeleteDialog({ target, onClose, onDeleted }: Props) 
   const [checking, setChecking] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Why: a refused delete re-reads the copy, and its reason must stay on screen while it does.
+  const keepErrorOnCheck = useRef(false)
 
   const [shownTarget, setShownTarget] = useState(target)
   if (shownTarget !== target) {
@@ -61,7 +63,10 @@ export function PerforceCopyDeleteDialog({ target, onClose, onDeleted }: Props) 
   // Why not reset above: Check again re-reads the copy without undoing the user's other choices.
   useEffect(() => {
     setLoadError(null)
-    setError(null)
+    if (!keepErrorOnCheck.current) {
+      setError(null)
+    }
+    keepErrorOnCheck.current = false
     // The consent covers the programs on screen; a re-check may list others.
     setEndHolders(false)
     if (!target) {
@@ -123,6 +128,9 @@ export function PerforceCopyDeleteDialog({ target, onClose, onDeleted }: Props) 
       onClose()
     } else {
       setError(result.error)
+      // The host refuses on what changed since this preview (newly checked-out files, a new program).
+      keepErrorOnCheck.current = true
+      setChecks((count) => count + 1)
     }
   }
 
