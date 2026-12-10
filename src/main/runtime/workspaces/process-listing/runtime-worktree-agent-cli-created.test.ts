@@ -9,6 +9,11 @@ import { OrcaRuntimeService } from '../../orca-runtime'
 import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
 import { RpcDispatcher } from '../../rpc/dispatcher'
 import { TERMINAL_LIFECYCLE_METHODS } from '../../rpc/methods/terminal/terminal-lifecycle-methods'
+import { bindTerminalToCallingWorker } from '../../orchestration/workers/lifecycle/worker-created-terminal-owner'
+
+vi.mock('../../orchestration/workers/lifecycle/worker-created-terminal-owner', () => ({
+  bindTerminalToCallingWorker: vi.fn()
+}))
 
 const WORKTREE_ID = 'repo-1::/workspace/demo'
 
@@ -216,5 +221,54 @@ describe('worktree.ps agent row cliCreated provenance', () => {
     )
     expect(desktopReply.ok).toBe(true)
     expect(markTerminalCliCreated).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not mark a reconciled existing PTY cliCreated, and still binds it', async () => {
+    const markTerminalCliCreated = vi.fn()
+    const runtime = new OrcaRuntimeService(partialRuntimeStore())
+    Object.assign(runtime, {
+      tabListHolderOf: async () => undefined,
+      dedupeTerminalCreate: async () => ({
+        handle: 'term_adopted',
+        ptyId: 'pty-adopted',
+        worktreeId: WORKTREE_ID,
+        title: 'Adopted',
+        surface: 'background' as const,
+        reconciledExisting: true as const
+      }),
+      createTerminal: vi.fn(),
+      markTerminalCliCreated,
+      getExistingOrchestrationDb: () => null
+    })
+
+    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_LIFECYCLE_METHODS })
+    const reply = await dispatcher.dispatch(
+      {
+        id: 'create-cli-adopted',
+        authToken: 'local',
+        method: 'terminal.create',
+        params: {
+          worktree: `id:${WORKTREE_ID}`,
+          title: 'Adopted',
+          reconcileExisting: true,
+          clientMutationId: 'mutation-adopted'
+        }
+      },
+      { caller: { kind: 'local-cli' } }
+    )
+
+    expect(reply.ok).toBe(true)
+    expect(markTerminalCliCreated).not.toHaveBeenCalled()
+    expect(bindTerminalToCallingWorker).toHaveBeenCalledWith(
+      runtime,
+      expect.objectContaining({ caller: { kind: 'local-cli' } }),
+      'term_adopted',
+      false
+    )
+    if (!reply.ok) {
+      return
+    }
+    expect(reply.result.terminal).not.toHaveProperty('reconciledExisting')
+    expect(reply.result.terminal.handle).toBe('term_adopted')
   })
 })
