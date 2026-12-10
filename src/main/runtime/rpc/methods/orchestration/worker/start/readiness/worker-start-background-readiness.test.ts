@@ -216,9 +216,10 @@ describe('a follow-up waiting on a retained terminal whose agent is mid-turn', (
               }),
             turnEndsAt - Date.now()
           )
+          // A real waiter settles a moment after its abort.
           signal?.addEventListener('abort', () => {
             clearTimeout(ready)
-            reject(new Error('request_aborted'))
+            setTimeout(() => reject(new Error('request_aborted')), 5)
           })
         })
     )

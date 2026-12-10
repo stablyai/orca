@@ -151,7 +151,9 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
     }
     await failNeverReady(
       start,
-      extended ? durationText(Date.now() - start.launchedAt) : deadlineText()
+      extended
+        ? durationText(Math.min(Date.now() - start.launchedAt, RETAINED_TURN_WAIT_MAX_MS))
+        : deadlineText()
     )
     return true
   }
