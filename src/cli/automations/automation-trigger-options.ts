@@ -23,7 +23,7 @@ import {
 } from './automation-event-words'
 import { WEBHOOK_TRIGGER_OPTIONS } from '../webhooks/webhook-trigger-spec'
 import { googleTriggerOptions } from '../google/google-event-trigger-spec'
-import { GOOGLE_EVENT_SOURCES, isGoogleTrigger } from '../../shared/automation-google-triggers'
+import { GOOGLE_EVENT_SOURCES } from '../../shared/automation-google-triggers'
 import { cliCommand } from '../../shared/cli/invoked-cli-command'
 
 // Offered only for a bot whose host's Orca Cloud takes webhooks.
@@ -57,7 +57,7 @@ export function formatAutomationTriggerOptions(
     if (source === 'webhook') {
       return WEBHOOK_TRIGGER_OPTIONS
     }
-    if (isGoogleTrigger({ source })) {
+    if (source === 'gmail' || source === 'calendar') {
       return bot && !heard?.includes(source)
         ? `${source}: none of these start ${bot.name}: Google is off for it. Its owner can turn it on with \`${cliCommand()} google bot "${bot.name}" --on\`.`
         : googleTriggerOptions()[source]

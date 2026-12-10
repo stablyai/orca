@@ -3,6 +3,7 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { ToolCallContent, ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpAgentError } from '../transport/acp-errors'
 import type { AcpCompactionReply, AcpDialect, AcpModelCommandReply } from './acp-dialect'
+import { ompAsyncInputSchema, ompToolBackgroundState, ompToolIdleWork } from './omp-idle-work'
 import type { AgentSessionCompactionTokens } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 
 // Read raw result text instead of the repeated command echo in content.
@@ -11,6 +12,7 @@ const textBlockSchema = lazyZodSchema(() =>
   z.looseObject({ type: z.literal('text'), text: z.string() })
 )
 const promptErrorDataSchema = lazyZodSchema(() => z.looseObject({ details: z.string() }))
+const busyDataSchema = lazyZodSchema(() => z.looseObject({ reason: z.literal('session_busy') }))
 // "No model selected" is not one: a launch selector OMP never resolved says it too (modelNotSelected).
 const SIGNED_OUT_DETAIL_PREFIXES = ['No API key found for ']
 const CANCEL_CLEANUP_TIMED_OUT = 'ACP cancel cleanup timed out'
@@ -29,7 +31,6 @@ const toolResultSchema = lazyZodSchema(() =>
       .optional()
   })
 )
-const asyncInputSchema = lazyZodSchema(() => z.looseObject({ async: z.literal(true) }))
 const steeringSupportSchema = lazyZodSchema(() =>
   z.looseObject({ steering: z.looseObject({ supported: z.literal(true) }) })
 )
@@ -92,7 +93,7 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
     (details?.signal === undefined || details.signal === null) &&
     details?.async === undefined &&
     details?.service === undefined &&
-    !asyncInputSchema.safeParse(update.rawInput).success
+    !ompAsyncInputSchema.safeParse(update.rawInput).success
       ? 0
       : undefined)
   return {
@@ -161,8 +162,14 @@ export const OMP_ACP_DIALECT: AcpDialect = {
   // OMP offers its `ask` tool and extension dialogs only to clients that answer forms.
   clientCapabilities: { elicitation: { form: {} } },
   normalizeToolUpdate,
+  toolIdleWork: ompToolIdleWork,
+  toolBackgroundState: ompToolBackgroundState,
+  promptBusy: (error) => error.code === -32003 && busyDataSchema.safeParse(error.data).success,
   compactionReply,
   compactionReplyTokens,
+  // Skills arrive as `skill:<name>` when `skills.enableSkillCommands` is enabled.
+  skillDescription: ({ name, description }) =>
+    name.startsWith('skill:') && name.length > 'skill:'.length ? (description ?? '') : null,
   modelCommand: {
     // #setModelById (acp-agent.ts) takes listed provider/id values only.
     refusedByOption: (error) => errorDetails(error)?.startsWith('Unknown ACP model: ') === true,

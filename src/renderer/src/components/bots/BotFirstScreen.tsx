@@ -22,7 +22,7 @@ import {
   type NativeChatSignInNoticeView
 } from '../native-chat/host-access/native-chat-sign-in-notice'
 import { useNativeChatVisualOwner } from '../native-chat/media/visuals/native-chat-visual-owner'
-import { useBotForWorkspace } from './bot-workspace'
+import { useBotForChat } from './bot-workspace'
 import { BotAvatar } from './BotAvatar'
 import { StepIcon } from '../worktree-creation/WorktreeSetupSteps'
 import { NativeChatDetailsDisclosure } from '../native-chat/messages/diagnostics/NativeChatProviderDetails'
@@ -226,7 +226,7 @@ export function BotFirstScreen({
   isVisible: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const bot = useBotForWorkspace(useNativeChatVisualOwner()?.worktreeId ?? null)
+  const bot = useBotForChat(useNativeChatVisualOwner())
   const failed = firstScreen.phase === 'failed'
   const rows = useMemo(() => firstLookRows(firstScreen.turn, failed), [firstScreen.turn, failed])
   if (!bot) {

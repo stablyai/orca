@@ -4,6 +4,7 @@
 // in the comment box to add to first; Other… sends typed words. Several: every line at once
 // (BotItemQuestionStep), picks held until Send. Answered, a line reads "Question → answer", muted,
 // and the answer's own card is not drawn again.
+import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import {
@@ -28,7 +29,7 @@ import {
   BotItemQuickReplyRows
 } from './BotItemQuickReplyRows'
 import { BotItemHeldAnswerAttachments, botItemShownAnswer } from './BotItemFoldedAnswer'
-import { useBotItemHeldAnswers } from './bot-item-held-answers'
+import { botItemHeldAnswersLimitNotice, useBotItemHeldAnswers } from './bot-item-held-answers'
 import type { BotItemQuickReplyActions } from './use-bot-item-question-steps'
 
 const NO_ANSWERS: readonly (BotItemEvent | null)[] = []
@@ -83,6 +84,14 @@ export function BotItemQuestionLines({
     return words ? { words, markdown: false } : null
   })
   const answered = lines.map((line) => line?.words ?? null)
+  const sendQuick = (text: string): boolean => {
+    const over = actions?.send(text)
+    if (over) {
+      toast.error(botItemHeldAnswersLimitNotice(t, over))
+      return false
+    }
+    return true
+  }
   const spacing = shape.body.trim() ? 'mt-4' : undefined
   if (waiting && several && steps && actions) {
     return (
@@ -165,10 +174,10 @@ export function BotItemQuestionLines({
                       if (edit) {
                         actions.edit(text)
                       } else {
-                        actions.send(text)
+                        sendQuick(text)
                       }
                     }}
-                    onOther={actions.send}
+                    onOther={sendQuick}
                     onAnswerInBox={(words) => actions.type(words)}
                   />
                 </div>

@@ -1,6 +1,7 @@
 import type { RuntimeClient } from '../runtime/client'
 import { normalizeTypedName } from '../../shared/text/typed-name-normalization'
 import { cliCommand } from '../../shared/cli/invoked-cli-command'
+import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 
 export type SshTargetSummary = {
   id: string
@@ -86,7 +87,7 @@ export function crossKindNextSteps(
   }
   if (requested !== 'environment' && environment) {
     steps.push(
-      `"${name}" is a paired Orca server, not an SSH target. Use --environment ${environment.name}.`
+      `"${name}" is a paired Orca server, not an SSH target. Use --environment ${quoteCliCommandArgument(environment.name)}.`
     )
   }
   return steps
@@ -157,7 +158,8 @@ export async function resolveSshHostTargetId(
   flagSpelling = `--host ssh:${targetId}`,
   bareName = false
 ): Promise<string> {
-  const { targets, legacy } = await readSshTargetSummaries(client)
+  // Strict listing: an unreachable host must not read as "no such target".
+  const { targets, legacy } = await fetchSshTargetSummaries<SshTargetSummary>(client)
   const matched = findSshTargetByName(targets, targetId)
   if (matched) {
     return matched.id

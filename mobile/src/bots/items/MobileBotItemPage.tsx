@@ -122,7 +122,8 @@ export function MobileBotItemPage({
     hostName,
     showToast,
     draftKey: botItemCommentDraftKey(hostId, uid),
-    refresh: view.retry
+    refresh: view.retry,
+    shareViewer: bot.shareViewer
   })
   // From the comment box or the answer card: shown at once, then sent to the host.
   const jump = useBotItemActivityFollow({
@@ -154,9 +155,7 @@ export function MobileBotItemPage({
     ask: openAsk,
     online: online && !view.failed,
     replying,
-    loaded: view.item !== null,
     host: view.item ? { item: view.item, events: view.events } : null,
-    onOpenWithCard: jump.top,
     send: quick,
     commentScope: `bot-item-comment:${uid}`,
     hasDraft: !boxEmpty

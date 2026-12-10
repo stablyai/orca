@@ -12,6 +12,7 @@ import {
   type NativeChatUsageLimitAutoContinueKind
 } from '../../../../../src/shared/native-chat/transcript/continuation/native-chat-usage-limit-auto-continue'
 import type { AgentJournalRenderItem } from '../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionLatestTurn } from '../../../../../src/shared/agent-session/agent-session-wire'
 import type { AgentJournalCardSubmission } from '../../../../../src/shared/agent-session/requests/agent-session-queued-submission'
 import type { AgentSessionOptionsResult } from '../../../../../src/shared/agent-session/options/protocol/agent-session-options-result'
 import type { AgentJournalCursor } from '../../../../../src/shared/agent-session/journal/agent-session-journal-identity'
@@ -59,17 +60,19 @@ export function useMobileNativeChatUsageLimit(
     items: readonly AgentJournalRenderItem[]
     submissions: readonly AgentJournalCardSubmission[]
     cursor?: AgentJournalCursor | null
+    latestTurn?: AgentSessionLatestTurn | null
   },
   /** Busy: working or sending, when the cut is not the chat's last word. */
   turn: { busy: boolean; send: StructuredMobileSession['sendWithOutcome'] }
 ): MobileNativeChatUsageLimit | null {
   const { client, sessionId, hostSupport } = chat
   const live = chat.enabled && chat.connected
-  const { items, submissions } = journal
+  const { items, submissions, latestTurn } = journal
   // While the chat works or sends no cut is actionable, so skip the transcript scan per chunk.
   const read = useMemo(
-    () => (turn.busy ? null : latestNativeChatUsageLimitCut(items, submissions)),
-    [turn.busy, items, submissions]
+    () =>
+      turn.busy ? null : latestNativeChatUsageLimitCut(items, submissions, undefined, latestTurn),
+    [turn.busy, items, submissions, latestTurn]
   )
   const turnItemId = read?.turnItemId ?? null
   // The host alone continues the chat at its reset, or after an account switch when the reset is

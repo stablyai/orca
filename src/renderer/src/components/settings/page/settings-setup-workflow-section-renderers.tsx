@@ -152,18 +152,29 @@ export function renderMobileSettingsSection(
   t: Translate = translate
 ): React.JSX.Element | null {
   const { model, navigation, view } = context
+  const serverName = getSettingsHostServerName(model, t)
   return model.showDesktopOnlySettings ? (
     <SettingsSection
       id="mobile"
       title={t('auto.components.settings.Settings.c40dadaac8', 'Mobile')}
       badge="Beta"
-      description={t(
-        'auto.components.settings.Settings.c6c01ac209',
-        'Control terminals and agents from your phone.'
-      )}
+      description={
+        serverName === null
+          ? t(
+              'auto.components.settings.Settings.c6c01ac209',
+              'Control terminals and agents from your phone.'
+            )
+          : t(
+              'components.settings.mobile.remoteHostDescription',
+              'Control terminals and agents on {{host}} from your phone.',
+              { host: serverName }
+            )
+      }
       searchEntries={navigation.getSectionSearchEntries('mobile')}
     >
-      {view.isSectionMounted('mobile') ? <MobileSettingsPane /> : null}
+      {view.isSectionMounted('mobile') ? (
+        <MobileSettingsPane hostScope={model.settingsHostScope} />
+      ) : null}
     </SettingsSection>
   ) : null
 }

@@ -1,6 +1,9 @@
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
+import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agent-status-epoch-selector'
 import {
   NO_ACTIVITY_STAMPS,
   selectActivityStampsFor,
@@ -8,17 +11,26 @@ import {
 } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { useWorktreeActivityStatuses } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-statuses'
-import { useBotWorkerWorkspaceStatuses } from './use-bot-worker-statuses'
+import {
+  selectBotStoreInstallationId,
+  selectStampedBotWorktrees,
+  useBotWorkerWorkspaceStatuses
+} from './use-bot-worker-statuses'
 import { useBotsStatusWorkers } from '@/lib/bot-own-work'
 import type { BotRef } from '@/lib/bot-hosts'
 import { useOrderHeldWhileEngaged } from '@/components/sidebar/worktree-list/listing/use-order-hold'
-import { getFolderWorkspaceChildWorktrees } from '../../../../shared/folder-workspace-child-worktrees'
+import { getBotWorkerWorktrees } from '../../../../shared/bots/bot-homes'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
-import { botStatusNeedsAttention } from '../../../../shared/bots/bot-collapsed-preview'
+import {
+  botPreviewFacts,
+  botPreviewSignal,
+  type BotPreviewSignal
+} from '../../../../shared/bots/bot-collapsed-preview'
+import { botGroupStatus } from '../../../../shared/bots/bot-group-status'
 import {
   arrangeBotSidebarEntries,
   withoutSharedBots
@@ -47,15 +59,32 @@ export function useBotHomeWorkers(
   homes: readonly { home: FolderWorkspace; bot: BotRef | null }[]
 ): BotHomeWorkersEntry[] {
   const childrenByParent = useAppStoreWithHostStatuses(selectSidebarChildrenByParentIdentity)
-  const workersByHome = useMemo(
-    () =>
-      homes.map(
-        ({ home }) =>
-          getFolderWorkspaceChildWorktrees(getFolderWorkspaceHostIdentity(home), childrenByParent)
-            .childWorktrees
-      ),
-    [homes, childrenByParent]
+  const stampedRows = useAppStore(selectStampedBotWorktrees)
+  const installationKey = useAppStoreWithHostStatuses((s, statuses) =>
+    homes
+      .map(({ bot }) => (bot ? (selectBotStoreInstallationId(s, statuses, bot.hostId) ?? '') : ''))
+      .join('\n')
   )
+  const workersByHome = useMemo(() => {
+    const installationIds = installationKey.split('\n')
+    return homes.map(
+      ({ home, bot }, index) =>
+        getBotWorkerWorktrees(
+          home,
+          childrenByParent,
+          bot
+            ? {
+                rows: stampedRows,
+                owner: {
+                  botId: bot.id,
+                  hostId: bot.hostId,
+                  installationId: installationIds[index] || undefined
+                }
+              }
+            : undefined
+        ).childWorktrees
+    )
+  }, [homes, childrenByParent, stampedRows, installationKey])
   const statusInputs = useMemo(
     () => homes.map(({ bot }, index) => ({ bot, workers: workersByHome[index]! })),
     [homes, workersByHome]
@@ -82,12 +111,30 @@ export function useBotHomeWorkers(
 }
 
 type Entry = BotSidebarEntry<Bot, BotGroup, FolderWorkspace>
+type GroupEntry = Extract<Entry, { kind: 'group' }>
 
-/** The Bots section's entries as Bot options list them, held still while the pointer is on the list. */
+type RoomStatus = NonNullable<ReturnType<typeof botGroupStatus>>
+const NO_ROOM_STATUSES: ReadonlyMap<string, RoomStatus> = new Map()
+const createRoomStatusesSelector = () =>
+  createAgentStatusEpochSelector((state: AppState, groups: readonly GroupEntry[]) => {
+    const now = Date.now()
+    const statuses = new Map<string, RoomStatus>()
+    for (const { id, group } of groups) {
+      const status = botGroupStatus(group, state.agentStatusByPaneKey, now)
+      if (status) {
+        statuses.set(id, status)
+      }
+    }
+    return statuses
+  })
+
+/** The Bots section's entries as Bot options list them, held still while the pointer is on the list.
+ *  `sortSignals` is each bot's Agent Activity rank: what its row shows, so a down host ranks quiet. */
 export function useBotSidebarArrangement(
   entries: readonly Entry[],
   homeWorkers: readonly BotHomeWorkersEntry[],
-  asleepIds: ReadonlySet<string>
+  asleepIds: ReadonlySet<string>,
+  sortSignals: ReadonlyMap<string, BotPreviewSignal>
 ): Entry[] {
   const view = useAppStore((s) => s.botSidebarView)
   // Read so a share coming or going re-arranges the list.
@@ -103,6 +150,20 @@ export function useBotSidebarArrangement(
   const folderActivityStamps = useAppStore((s) =>
     readsActivity ? s.folderActivityStamps : NO_ACTIVITY_STAMPS
   )
+  // A group's row dot is its room members' turns, which its home's status doesn't hold. Compared
+  // shallowly, so another agent's turn doesn't re-render the section.
+  const groups = useMemo(
+    () => entries.flatMap((entry) => (entry.kind === 'group' ? [entry] : [])),
+    [entries]
+  )
+  const [selectRoomStatuses] = useState(createRoomStatusesSelector)
+  const roomStatuses = useAppStore(
+    useShallow((s) =>
+      view.sortBy === 'smart' && groups.length > 0
+        ? selectRoomStatuses(s, groups)
+        : NO_ROOM_STATUSES
+    )
+  )
   const activityStamps = { worktreeActivityStamps, folderActivityStamps }
   const ranked = arrangeBotSidebarEntries(
     withoutSharedBots(
@@ -117,9 +178,20 @@ export function useBotSidebarArrangement(
     view,
     ({ index, ...entry }) => {
       const { own, workers, workerStatuses } = homeWorkers[index]!
+      const room = roomStatuses.get(entry.id)
       return {
         asleep: asleepIds.has(entry.id),
-        needsYou: [own, ...workerStatuses].some(botStatusNeedsAttention),
+        signal:
+          entry.kind === 'bot'
+            ? (sortSignals.get(entry.id) ?? null)
+            : botPreviewSignal(
+                botPreviewFacts({
+                  own,
+                  workspaces: room ? [...workerStatuses, room] : workerStatuses,
+                  homeUnread: entry.home.isUnread,
+                  paused: false
+                })
+              ),
         activityAt: Math.max(
           selectWorkspaceLastActivityAt(
             folderActivityStamps,

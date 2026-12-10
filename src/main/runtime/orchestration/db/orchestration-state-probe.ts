@@ -6,6 +6,7 @@ const RECEIPT_ONLY_AND_MARKER_TABLES: ReadonlySet<string> = new Set([
   'mutation_caller_identities',
   'mutation_receipt_ledger',
   'orchestration_maintenance',
+  'orchestration_cache_revisions',
   'removed_orchestration_work_coverage',
   'worker_dock_authority',
   'worker_dock_revision',

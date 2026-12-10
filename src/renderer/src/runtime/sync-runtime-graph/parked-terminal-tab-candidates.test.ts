@@ -114,4 +114,30 @@ describe('parked-terminal-tab-candidates', () => {
     const removed = indexTerminalTabIdsByPtyId({ 'tab-1': focused['tab-1'] })
     expect([...removed.keys()]).toEqual(['pty-1'])
   })
+
+  it('lists candidates in workspace/tab order whatever order their PTYs went live in', () => {
+    const first = makeTab({ id: 'tab-a', worktreeId: 'wt-1' })
+    const second = makeTab({ id: 'tab-b', worktreeId: 'wt-1' })
+    const third = makeTab({ id: 'tab-c', worktreeId: 'wt-2' })
+    const layout = (ptyId: string) => ({
+      root: null,
+      activeLeafId: 'leaf',
+      expandedLeafId: null,
+      ptyIdsByLeafId: { leaf: ptyId }
+    })
+    const state = {
+      tabsByWorktree: { 'wt-1': [first, second], 'wt-2': [third] },
+      terminalLayoutsByTabId: {
+        'tab-a': layout('pty-a'),
+        'tab-b': layout('pty-b'),
+        'tab-c': layout('pty-c')
+      }
+    }
+    const ids = (watcherPtys: string[], eagerPtys: string[]) =>
+      collectLiveUnmountedTerminalTabs(state, new Set(watcherPtys), eagerPtys, new Set()).map(
+        (match) => match.tab.id
+      )
+    expect(ids(['pty-c', 'pty-a'], ['pty-b'])).toEqual(['tab-a', 'tab-b', 'tab-c'])
+    expect(ids(['pty-b'], ['pty-c', 'pty-a'])).toEqual(['tab-a', 'tab-b', 'tab-c'])
+  })
 })
