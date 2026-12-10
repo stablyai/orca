@@ -54,6 +54,41 @@ async function secretServiceIsKWallet(
   return false
 }
 
+type WalletCall = (
+  member: string,
+  signature: string,
+  body: unknown[],
+  timeoutMs?: number
+) => Promise<unknown>
+
+/** Which wanted entries the network wallet holds, without opening it; null if there is nothing to open for. */
+async function probeWallet(
+  call: WalletCall,
+  query: Lookup['query'],
+  havePassword: boolean,
+  kdeSession: boolean
+): Promise<{ wallet: string; wantPassword: boolean; portalAppIds: string[] } | null> {
+  if (!(await call('isEnabled', '', []).catch(() => false))) {
+    return null
+  }
+  const wallet = dbusString(await call('networkWallet', '', []))
+  // keyDoesNotExist reads the wallet's unencrypted index, so it never prompts.
+  const exists = async (folder: string, key: string) =>
+    (await call('keyDoesNotExist', 'sss', [wallet, folder, key])) === false
+  const entry = query.kwalletEntry
+  const wantPassword = !havePassword && !!entry && (await exists(entry.folder, entry.service))
+  const portalAppIds: string[] = []
+  if (kdeSession) {
+    for (const appId of query.portalAppIds) {
+      if (await exists(KWALLET_PORTAL_FOLDER, appId)) {
+        portalAppIds.push(appId)
+      }
+    }
+  }
+  // Open (which can show the unlock dialog) only for entries the wallet really has.
+  return wantPassword || portalAppIds.length > 0 ? { wallet, wantPassword, portalAppIds } : null
+}
+
 export async function readKWallet(
   { connection, query, secrets, deadline, promptDismissed }: Lookup,
   kdeSession: boolean
@@ -63,7 +98,7 @@ export async function readKWallet(
     if (!kdeSession && !(await nameHasOwner(connection, service.destination))) {
       continue
     }
-    const call = async (member: string, signature: string, body: unknown[], timeoutMs?: number) =>
+    const call: WalletCall = async (member, signature, body, timeoutMs) =>
       (
         await connection.call({
           ...service,
@@ -76,27 +111,15 @@ export async function readKWallet(
           noAutoStart: !kdeSession
         })
       )[0]
-    if (!(await call('isEnabled', '', []).catch(() => false))) {
+    // A probe that fails (for example kwalletd exiting mid-lookup) moves on to the next service.
+    const probe = await probeWallet(call, query, secrets.password !== null, kdeSession).catch(
+      () => null
+    )
+    if (!probe) {
       continue
     }
-    const wallet = dbusString(await call('networkWallet', '', []))
-    // keyDoesNotExist reads the wallet's unencrypted index, so it never prompts.
-    const exists = async (folder: string, key: string) =>
-      (await call('keyDoesNotExist', 'sss', [wallet, folder, key])) === false
+    const { wallet, wantPassword, portalAppIds } = probe
     const entry = query.kwalletEntry
-    const wantPassword = !secrets.password && entry && (await exists(entry.folder, entry.service))
-    const portalAppIds: string[] = []
-    if (kdeSession) {
-      for (const appId of query.portalAppIds) {
-        if (await exists(KWALLET_PORTAL_FOLDER, appId)) {
-          portalAppIds.push(appId)
-        }
-      }
-    }
-    // Open (which can show the unlock dialog) only for entries the wallet really has.
-    if (!wantPassword && portalAppIds.length === 0) {
-      continue
-    }
     // The user already dismissed this wallet's unlock prompt through the Secret Service.
     if (promptDismissed && (await secretServiceIsKWallet(connection, service.destination))) {
       return

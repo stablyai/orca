@@ -1,7 +1,4 @@
-import {
-  DbusSessionConnection,
-  sessionBusSocketPath
-} from '../../../linux-secret-service/dbus-session-connection'
+import { openSessionBus } from '../../../linux-secret-service/dbus-session-connection'
 import {
   SECRET_SERVICE,
   unlockSecretItems
@@ -40,17 +37,8 @@ export async function readLinuxBrowserSecrets(
     failure: 'key-unavailable',
     portalFailure: 'key-unavailable'
   }
-  const socketPath = await sessionBusSocketPath()
-  if (!socketPath) {
-    return unavailable
-  }
-  let connection: DbusSessionConnection
-  try {
-    connection = await DbusSessionConnection.open(
-      socketPath,
-      Math.min(CALL_TIMEOUT_MS, LOOKUP_BUDGET_MS)
-    )
-  } catch {
+  const connection = await openSessionBus(Math.min(deadline, Date.now() + CALL_TIMEOUT_MS))
+  if (!connection) {
     return unavailable
   }
   const secrets: LinuxBrowserSecrets = { password: null, portalSecrets: [] }
@@ -91,30 +79,29 @@ async function readSecretService(lookup: Lookup): Promise<void> {
     body: ['plain', ['s', '']]
   })
   const session = dbusString(rawSession)
+  const passwordQueries: Record<string, string>[] = [
+    { service: query.keychainService, account: query.keychainAccount },
+    ...query.applications.map((application) => ({ application }))
+  ]
+  // gnome-keyring's RetrieveSecret store; its items are readable only through Service.GetSecrets.
+  const portalQueries = query.portalAppIds.map((appId) => ({
+    'xdg:schema': 'org.freedesktop.portal.Secret',
+    app_id: appId
+  }))
   try {
-    if (!secrets.password) {
-      const passwordQueries: Record<string, string>[] = [
-        { service: query.keychainService, account: query.keychainAccount },
-        ...query.applications.map((application) => ({ application }))
-      ]
+    // Read whatever is already unlocked first, so an unanswered prompt can't cost a readable key.
+    for (const allowPrompt of [false, true]) {
       for (const attributes of passwordQueries) {
-        const secret = await searchSecret(lookup, session, attributes, 'failure')
-        if (secret) {
-          secrets.password = secret
+        if (secrets.password) {
           break
         }
+        secrets.password = await searchSecret(lookup, session, attributes, 'failure', allowPrompt)
       }
-    }
-    for (const appId of query.portalAppIds) {
-      // gnome-keyring's RetrieveSecret store; its items are readable only through Service.GetSecrets.
-      const secret = await searchSecret(
-        lookup,
-        session,
-        { 'xdg:schema': 'org.freedesktop.portal.Secret', app_id: appId },
-        'portalFailure'
-      )
-      if (secret) {
-        addPortalSecret(secrets, secret)
+      for (const attributes of portalQueries) {
+        const secret = await searchSecret(lookup, session, attributes, 'portalFailure', allowPrompt)
+        if (secret) {
+          addPortalSecret(secrets, secret)
+        }
       }
     }
   } finally {
@@ -129,11 +116,28 @@ async function readSecretService(lookup: Lookup): Promise<void> {
   }
 }
 
+/** One query's failure is recorded and never stops the remaining queries. */
 async function searchSecret(
   lookup: Lookup,
   session: string,
   attributes: Record<string, string>,
-  failureField: 'failure' | 'portalFailure'
+  failureField: 'failure' | 'portalFailure',
+  allowPrompt: boolean
+): Promise<Buffer | null> {
+  try {
+    return await searchSecretOrThrow(lookup, session, attributes, failureField, allowPrompt)
+  } catch {
+    lookup.secrets[failureField] ??= 'key-unavailable'
+    return null
+  }
+}
+
+async function searchSecretOrThrow(
+  lookup: Lookup,
+  session: string,
+  attributes: Record<string, string>,
+  failureField: 'failure' | 'portalFailure',
+  allowPrompt: boolean
 ): Promise<Buffer | null> {
   const { connection, secrets } = lookup
   const [rawUnlocked, rawLocked] = await connection.call({
@@ -147,16 +151,20 @@ async function searchSecret(
   if (items.length === 0 && locked.length > 0) {
     secrets[failureField] = 'keyring-locked'
     // A failed or dismissed unlock prompt is not shown again for the remaining lookups.
-    if (lookup.promptFailed) {
+    if (!allowPrompt || lookup.promptFailed) {
       return null
     }
     lookup.promptFailed = true
-    items = await unlockSecretItems(connection, locked, lookup.deadline)
-    if (items.length === 0) {
+    const unlock = await unlockSecretItems(connection, locked, lookup.deadline)
+    items = unlock.items
+    if (unlock.dismissed) {
       lookup.promptDismissed = true
+    } else {
+      lookup.promptFailed = false
+    }
+    if (items.length === 0) {
       return null
     }
-    lookup.promptFailed = false
     secrets[failureField] = undefined
   }
   if (items.length === 0) {
