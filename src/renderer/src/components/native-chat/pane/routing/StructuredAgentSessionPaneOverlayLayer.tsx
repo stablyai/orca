@@ -18,6 +18,9 @@ import { isStructuredTab } from '../../../../../../shared/agent-session/view/str
 import { NativeChatViewTabContext } from '../ownership/native-chat-view-memory'
 import { forgetChatLayer, reportChatLayerTabs } from './native-chat-closed-tab-release'
 import { appStoreActions } from '@/store/actions'
+import { useIsTabPoppedOut } from '@/lib/window/tab-popout-state'
+import { Button } from '@/components/ui/button'
+import { ExternalLink, PanelBottomClose } from 'lucide-react'
 
 const NativeChatView = lazy(() => import('../../NativeChatView'))
 const BotGroupChat = lazy(() =>
@@ -62,6 +65,7 @@ const StructuredAgentSessionOverlaySlot = memo(function StructuredAgentSessionOv
     (pane: HTMLElement) => takePendingChatPaneFlash(tab.id, pane),
     [tab.id]
   )
+  const isPoppedOut = useIsTabPoppedOut(tab.id)
   if (!target) {
     return null
   }
@@ -75,32 +79,54 @@ const StructuredAgentSessionOverlaySlot = memo(function StructuredAgentSessionOv
       onFocusOwningGroup={onFocusOwningGroup}
       onShown={takeChatPaneFlash}
     >
-      <PaneCard>
-        <NativeChatViewTabContext value={viewTab}>
-          <NativeChatPaneLifetime key={`${owner}:${tab.entityId}`} isVisible={effectsConnected}>
-            <NativeChatHostOutageOwner target={target}>
-              <NativeChatComposerEditorOwner>
-                <ActivityPortalContainer visible={isActive}>
-                  <Activity mode={effectsConnected ? 'visible' : 'hidden'}>
-                    <Suspense fallback={null}>
-                      <NativeChatView
-                        mode="structured"
-                        tabId={tab.id}
-                        groupId={groupId}
-                        sessionId={tab.entityId}
-                        agent={tab.agentSessionAgent}
-                        isVisible={isActive}
-                        isFocusedGroup={isFocusedGroup}
-                        target={target}
-                      />
-                    </Suspense>
-                  </Activity>
-                </ActivityPortalContainer>
-              </NativeChatComposerEditorOwner>
-            </NativeChatHostOutageOwner>
-          </NativeChatPaneLifetime>
-        </NativeChatViewTabContext>
-      </PaneCard>
+      {isPoppedOut ? (
+        <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-background p-6 text-center">
+          <ExternalLink className="size-6 text-muted-foreground" />
+          <div className="space-y-1">
+            <p className="text-sm font-medium text-foreground">
+              {tab.label || 'Agent Chat'} is open in a floating window
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Close the floating window or dock it back here to resume in this tab.
+            </p>
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => void window.api?.tabPopout?.dock(tab.id)}
+          >
+            <PanelBottomClose className="mr-1.5 size-3.5" />
+            Dock back here
+          </Button>
+        </div>
+      ) : (
+        <PaneCard>
+          <NativeChatViewTabContext value={viewTab}>
+            <NativeChatPaneLifetime key={`${owner}:${tab.entityId}`} isVisible={effectsConnected}>
+              <NativeChatHostOutageOwner target={target}>
+                <NativeChatComposerEditorOwner>
+                  <ActivityPortalContainer visible={isActive}>
+                    <Activity mode={effectsConnected ? 'visible' : 'hidden'}>
+                      <Suspense fallback={null}>
+                        <NativeChatView
+                          mode="structured"
+                          tabId={tab.id}
+                          groupId={groupId}
+                          sessionId={tab.entityId}
+                          agent={tab.agentSessionAgent}
+                          isVisible={isActive}
+                          isFocusedGroup={isFocusedGroup}
+                          target={target}
+                        />
+                      </Suspense>
+                    </Activity>
+                  </ActivityPortalContainer>
+                </NativeChatComposerEditorOwner>
+              </NativeChatHostOutageOwner>
+            </NativeChatPaneLifetime>
+          </NativeChatViewTabContext>
+        </PaneCard>
+      )}
     </RetainedPaneHost>
   )
 })
