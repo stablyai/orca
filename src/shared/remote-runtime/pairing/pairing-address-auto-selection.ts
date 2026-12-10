@@ -8,6 +8,14 @@ export type PairingNetworkInterface = {
   tunnel?: boolean
 }
 
+// Other VPNs (e.g. WARP) also use 100.64/10; macOS names every tunnel utunN, Tailscale included.
+const TAILSCALE_INTERFACE_NAME_PATTERN = /^tailscale|^utun\d+$/i
+
+/** A Tailscale address: reachable from a phone on the same tailnet across networks. */
+export function isTailnetPairingInterface(iface: { name: string; address: string }): boolean {
+  return isTailnetIPv4Address(iface.address) && TAILSCALE_INTERFACE_NAME_PATTERN.test(iface.name)
+}
+
 // Why: known bridge labels are host-local, while vEthernet needs positive route evidence because
 // External Switch management adapters are reachable; subnets overlap real corporate LANs.
 const VIRTUAL_BRIDGE_INTERFACE_PATTERN =
@@ -36,7 +44,7 @@ export function selectAutoAdvertisedPairingAddress(
     (iface) => !isVirtualBridgeInterface(iface.name, iface.hasDefaultRoute)
   )
   return (
-    advertisable.find((iface) => isTailnetIPv4Address(iface.address))?.address ??
+    advertisable.find(isTailnetPairingInterface)?.address ??
     advertisable.find((iface) => !iface.tunnel)?.address ??
     advertisable[0]?.address
   )

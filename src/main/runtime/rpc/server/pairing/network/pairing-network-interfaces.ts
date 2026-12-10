@@ -1,11 +1,11 @@
 import { isIP } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import {
+  isTailnetPairingInterface,
   isVirtualBridgeInterface,
   selectAutoAdvertisedPairingAddress
 } from '../../../../../../shared/remote-runtime/pairing/pairing-address-auto-selection'
 import { isLinkLocalAddress } from '../../../../../../shared/network/link-local-address'
-import { isTailnetIPv4Address } from '../../../../../../shared/network/tailnet-address'
 import { isPairingWildcardHostname } from '../../../../../../shared/network/pairing-url'
 import { classifyRemotePairingHostname } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-address'
 import { getWindowsDefaultRouteInterfaceNames } from './windows-default-route-interfaces'
@@ -19,7 +19,7 @@ export type NetworkInterface = {
 
 // VPN/TUN adapters by their usual names on macOS, Linux and Windows.
 const TUNNEL_INTERFACE_NAME_PATTERN =
-  /^(?:utun|tun|tap|wg|ppp|ipsec|gpd)\d|^zt[0-9a-z]+$|^(?:nordlynx|wintun|CloudflareWARP|Mullvad|ProtonVPN)|wireguard|openvpn|tap-windows|sing-?box|clash|mihomo|v2ray|xray|(?:^|[\s_-])tun$/i
+  /^(?:utun|tun|tap|wg|ppp|ipsec|gpd)\d+$|^zt[0-9a-z]{8}$|^(?:ZeroTier One|OpenVPN|NordLynx|CloudflareWARP|Mullvad|ProtonVPN)\b|(?:^|[\s_-])tun\d*$/i
 const NO_HARDWARE_ADDRESS = '00:00:00:00:00:00'
 
 /**
@@ -95,7 +95,8 @@ export async function getPairingNetworkInterfaces(
         ...(normalizedDefaultRouteInterfaceNames?.has(name.toLowerCase())
           ? { hasDefaultRoute: true }
           : {}),
-        ...(!isTailnetIPv4Address(addr.address) && isTunnelPairingInterface(name, addr.mac)
+        ...(!isTailnetPairingInterface({ name, address: addr.address }) &&
+        isTunnelPairingInterface(name, addr.mac)
           ? { tunnel: true }
           : {})
       })
@@ -104,15 +105,16 @@ export async function getPairingNetworkInterfaces(
   return result.sort((a, b) => rankInterface(a) - rankInterface(b))
 }
 
-function rankInterface({ name, address, hasDefaultRoute, tunnel }: NetworkInterface): number {
-  if (isTailnetIPv4Address(address)) {
+function rankInterface(iface: NetworkInterface): number {
+  const { name, address, hasDefaultRoute, tunnel } = iface
+  if (isTailnetPairingInterface(iface)) {
     return 0
   }
-  // Tunnels rank after real adapters but before bridges, which are never auto-advertised.
-  const virtualPenalty = isVirtualBridgeInterface(name, hasDefaultRoute) ? 2 : tunnel ? 1.5 : 0
-  // The default-route adapter is the one the LAN reaches; it wins ties with idle or VPN adapters.
+  // Adapter class before family: real, then tunnels, then bridges (never auto-advertised).
+  const classRank = isVirtualBridgeInterface(name, hasDefaultRoute) ? 4 : tunnel ? 2 : 0
+  // The default-route adapter is the one the LAN reaches; it wins ties within its class.
   const defaultRouteBonus = hasDefaultRoute ? 0.5 : 0
-  return (address.includes(':') ? 2 : 1) + virtualPenalty - defaultRouteBonus
+  return classRank + (address.includes(':') ? 2 : 1) - defaultRouteBonus
 }
 
 // Every spelling of an IPv6 literal (`::`, `0:0:0:0:0:0:0:1`, `::ffff:127.0.0.1`) compares alike.
