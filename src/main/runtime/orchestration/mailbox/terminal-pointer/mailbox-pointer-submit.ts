@@ -36,10 +36,10 @@ type PointerSubmitDependencies = {
   resolveSubmitTarget: (ptyId: string) => OrchestrationMailboxPointerSubmitTarget | null
   isLeafPtyProvenAbsent: (ptyId: string) => Promise<boolean>
   isPtyAwaitingUserInput: (ptyId: string) => boolean
-  readLastDrivingInputAt?: (ptyId: string) => number | null
   preparePtyScreenBeforeEnter?: (ptyId: string, options?: { deferred?: boolean }) => Promise<void>
   isPtyBlockedBeforeEnter?: (ptyId: string) => boolean
   canResumeDeferredEnter?: (ptyId: string) => boolean
+  readTypedInputRevision?: (ptyId: string) => number
   verifyDeferredPointerInComposer?: (ptyId: string, pointer: string) => DeferredPointerComposerState
   armDeliveryRecheck?: (ptyId: string) => void
   writePty: (ptyId: string, data: string) => WriteSettlement | Promise<WriteSettlement>
@@ -112,18 +112,18 @@ export function submitOrchestrationMailboxPointer(
       const sameMailbox =
         terminal && deps.mailboxOwner.resolve(terminal, input.mailboxHandle) === input.mailboxHandle
       const queueSafe = !!terminal && isMailboxTerminalTakingInput(terminal)
-      // A deferred resume verifies the composer itself, so only a first Enter checks the clock.
-      const typedSincePointer =
-        !(input.resumedFromDeferral && deps.verifyDeferredPointerInComposer) &&
-        input.flight.pointerWriteStartedAt !== undefined &&
-        (deps.readLastDrivingInputAt?.(input.ptyId) ?? -Infinity) >=
-          input.flight.pointerWriteStartedAt
+      const typedSinceWrite =
+        !input.resumedFromDeferral &&
+        deps.readTypedInputRevision !== undefined &&
+        input.flight.typedInputRevisionAtWrite !== undefined &&
+        deps.readTypedInputRevision(input.ptyId) !== input.flight.typedInputRevisionAtWrite
       const blockedBeforeEnter =
-        input.resumedFromDeferral && deps.canResumeDeferredEnter
+        typedSinceWrite ||
+        (input.resumedFromDeferral && deps.canResumeDeferredEnter
           ? !deps.canResumeDeferredEnter(input.ptyId)
           : deps.isPtyBlockedBeforeEnter
             ? deps.isPtyBlockedBeforeEnter(input.ptyId)
-            : deps.isPtyAwaitingUserInput(input.ptyId)
+            : deps.isPtyAwaitingUserInput(input.ptyId))
       const deferEnter = (unreadableResumes = input.unreadableResumes ?? 0): void => {
         deps.state.deferFlightUntilIdle(input.ptyId)
         input.flight.submitEnter = () =>
@@ -136,10 +136,6 @@ export function submitOrchestrationMailboxPointer(
         deps.armDeliveryRecheck?.(input.ptyId)
       }
       if (!terminal || !sameMailbox) {
-        clearAndRedrive = true
-      } else if (typedSincePointer) {
-        // The person typed into the line holding the pointer: Enter would send their words with
-        // it. Release the mail; the redrive is held while their draft stands.
         clearAndRedrive = true
       } else if (
         (terminal.lastAgentStatusObservedLive && terminal.lastAgentStatus === null) ||

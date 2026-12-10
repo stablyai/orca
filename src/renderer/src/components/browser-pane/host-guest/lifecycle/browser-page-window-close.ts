@@ -41,7 +41,7 @@ export function handleGuestWindowCloseMessage(
     state.closeBrowserPage(pageId)
     return
   }
-  // Why the tab itself: the floating panel's shortcut bridge only reaches its focused split.
+  // Why the tab itself: the page may sit in an unfocused split.
   dispatchWorkspaceTabCommand({
     type: 'close',
     target: tab

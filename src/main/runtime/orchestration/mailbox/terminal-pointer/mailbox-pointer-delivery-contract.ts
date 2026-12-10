@@ -47,8 +47,6 @@ export type PointerDeliveryDependencies<TWaiter extends OrchestrationMessageWait
 /** How delivery writes a pointer into its PTY and times the Enter after it. */
 export type OrchestrationPointerPty = {
   writePty: (ptyId: string, data: string) => WriteSettlement | Promise<WriteSettlement>
-  /** When the person last typed into the PTY; Orca's own writes don't count. */
-  readLastDrivingInputAt?: (ptyId: string) => number | null
   /** The agent's own prompt channel; with one, mail is never typed into the terminal. */
   resolvePromptChannel?: (terminal: OrchestrationMailboxTerminal) => AgentPromptChannel | null
   /** Enter's delay after `pointer` when the PTY's host is Windows; null keeps the default. */
@@ -61,6 +59,8 @@ export type OrchestrationPointerPty = {
   verifyDeferredPointerInComposer?: (ptyId: string, pointer: string) => DeferredPointerComposerState
   /** Whether a deferred Enter may retry now (no open prompt, caught-up screen, no live typing). */
   canResumeDeferredEnter?: (ptyId: string) => boolean
+  /** Monotonic typed-input count so Enter defers even if typing finished during a long Windows delay. */
+  readTypedInputRevision?: (ptyId: string) => number
   /** Re-arms delivery recheck when Enter is deferred so title-silent panes cannot strand a flight. */
   armDeliveryRecheck?: (ptyId: string) => void
 } & OrchestrationPointerSubmitCheck

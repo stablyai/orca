@@ -110,14 +110,19 @@ function runsGitInWsl(worktreePath: string, options: GitRuntimeOptions): boolean
 /** Read config once and reuse it while every stamped input is unchanged, so polls spawn nothing; null when unstampable. */
 export async function readStampedGitConfig(
   worktreePath: string,
-  options: GitRuntimeOptions
+  options: GitRuntimeOptions,
+  readOptions: { revalidateAgedByStat?: boolean } = {}
 ): Promise<StampedGitConfig | null> {
   if (runsGitInWsl(worktreePath, options)) {
     return null
   }
   const key = worktreePath
   const cached = cachedConfigs.get(key)
-  if (cached?.stamp && performance.now() - cached.atMs < STAMPED_GIT_CONFIG_MAX_AGE_MS) {
+  if (
+    cached?.stamp &&
+    (readOptions.revalidateAgedByStat ||
+      performance.now() - cached.atMs < STAMPED_GIT_CONFIG_MAX_AGE_MS)
+  ) {
     const [locations, stamp] = await Promise.all([
       readConfigLocations(worktreePath, options),
       readConfigFilesStamp(key, cached.config.files)
@@ -125,11 +130,11 @@ export async function readStampedGitConfig(
     if (!locations || !stamp) {
       return null
     }
-    if (
+    const unchanged =
       configFileKey(locations.gitDir) === configFileKey(cached.gitDir) &&
       configFileKey(locations.commonDir) === configFileKey(cached.commonDir) &&
       stamp.value === cached.stamp.value
-    ) {
+    if (unchanged) {
       return cached.config
     }
   }
@@ -190,18 +195,12 @@ async function readConfig(
   const allowRepoSharing = !hasRelativeConfigEnvOverride()
   const repoKey = repoConfigCacheKey(locations.commonDir)
   if (allowRepoSharing) {
-    // Only await reuse when a shared entry exists so cold-start callers register sharedRepoReads without yielding.
     for (let attempt = 0; attempt <= 2; attempt += 1) {
-      if (cachedRepoConfigs.has(repoKey)) {
-        const reused = await tryReuseSharedRepoConfig(
-          worktreePath,
-          locations,
-          repoKey,
-          worktreeConfigPath
-        )
-        if (reused) {
-          return reused
-        }
+      const reused = cachedRepoConfigs.has(repoKey)
+        ? await tryReuseSharedRepoConfig(worktreePath, locations, repoKey, worktreeConfigPath)
+        : null
+      if (reused) {
+        return reused
       }
       const inFlightRepoRead = attempt < 2 ? sharedRepoReads.get(repoKey) : undefined
       if (!inFlightRepoRead) {
