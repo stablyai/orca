@@ -194,9 +194,6 @@ export async function startConnectorConnect(
     opened = didOpen ? (destination === 'regular' ? 'system-browser' : 'orca-browser') : 'unrouted'
   } else {
     opened = openBotHostPage(hostId, started.value.authorizeUrl, { bot, local: 'system' })
-    if (opened === 'orca-browser') {
-      leaveSettingsForWorkspaceTab()
-    }
   }
   if (opened === 'unrouted') {
     forgetPairedConnectorReturn(source, pairedReturn)
