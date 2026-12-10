@@ -11,11 +11,19 @@ export function nextPaneIntent(): string {
   return `${Date.now().toString(36)}-${paneIntents}`
 }
 
+/** The query fragment for a subagent open: its id and a fresh intent, or nothing. */
+export function subagentPaneQuery(childId: string | undefined): string {
+  return childId
+    ? `&subagent=${encodeURIComponent(childId)}&${SESSION_PANE_INTENT_PARAM}=${encodeURIComponent(nextPaneIntent())}`
+    : ''
+}
+
 /** A session screen's per-request params: forwarded to its page, never part of its remount identity. */
 export const SESSION_REQUEST_PARAMS = [
   'paneKey',
   'botItem',
   'homeDraft',
+  'subagent',
   BRIDGE_OPEN_INTENT_ROUTE_PARAM,
   SESSION_PANE_INTENT_PARAM
 ] as const

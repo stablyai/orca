@@ -4143,7 +4143,11 @@
       "started_other": "Kicked off {{count}} subagents",
       "ran_one": "Ran {{count}} subagent",
       "ran_other": "Ran {{count}} subagents",
-      "tokens": "{{value0}} tokens"
+      "tokens": "{{value0}} tokens",
+      "unnamed": "Subagent",
+      "openTranscript": "Open transcript",
+      "backToParent": "Back to {{name}}",
+      "noSteps": "No steps yet"
     },
     "textAttachmentPreview": {
       "unreadableReply": "Unreadable attachment reply. Try again.",

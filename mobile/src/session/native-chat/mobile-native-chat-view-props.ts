@@ -1,6 +1,9 @@
 import type { MobileSessionItemNavigation } from '../mobile-session-item-target'
 import type { NativeChatSkillDiscoverySnapshot } from '../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
-import type { NativeChatMessage } from '../../../../src/shared/native-chat/native-chat-types'
+import type {
+  NativeChatMessage,
+  NativeChatSubagentEntry
+} from '../../../../src/shared/native-chat/native-chat-types'
 import type { NativeChatTurnJournal } from '../../../../src/shared/native-chat/transcript/turns/native-chat-turn-membership'
 import type { NativeChatResolvedPrompt } from '../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
 import type { NativeChatContextUsageSummary } from '../../../../src/shared/native-chat/native-chat-context-usage-summary'
@@ -99,4 +102,12 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     promptKey?: string | null
     onOpenFile?: (relativePath: string) => void
     keyboardInset?: number
+    /** The sheet's subagent rows and names, from the structured session's journal. */
+    subagents?: {
+      rows: ReadonlyMap<string, readonly NativeChatMessage[]>
+      entries: ReadonlyMap<string, NativeChatSubagentEntry>
+      openId: string | null
+      onOpen?: (agentId: string) => void
+      onClose: () => void
+    }
   }

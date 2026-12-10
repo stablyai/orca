@@ -62,6 +62,8 @@ type Props = {
   status: WorktreeStatus | null
   onPress: (item: Worktree) => void
   onAgentPress?: (item: Worktree, paneKey: string) => void
+  /** Open a provider subagent's transcript inside its parent session. */
+  onSubagentPress?: (item: Worktree, paneKey: string, childId: string) => void
   statusLive?: boolean
   onLongPress?: (item: Worktree) => void
   onToggleLineage?: (item: WorkspaceListItem) => void
@@ -89,6 +91,7 @@ function WorktreeListRowComponent({
   status: rowStatus,
   onPress,
   onAgentPress,
+  onSubagentPress,
   statusLive,
   onLongPress,
   onToggleLineage,
@@ -364,6 +367,12 @@ function WorktreeListRowComponent({
                 onAgentPress={
                   onAgentPress
                     ? (paneKey) => guardPress(() => onAgentPress(item, paneKey))()
+                    : undefined
+                }
+                onSubagentPress={
+                  onSubagentPress
+                    ? (paneKey, childId) =>
+                        guardPress(() => onSubagentPress(item, paneKey, childId))()
                     : undefined
                 }
                 onAgentLongPress={openActions}

@@ -17,6 +17,7 @@ import {
   projectAutomationSavedItem,
   projectBotItemNoteItem
 } from '../../../../../../src/shared/structured-automation-saved-projection'
+import { useMobileStructuredSubagentRows } from '../../agent-session/use-mobile-structured-subagent-rows'
 
 const mobileStructuredTranscript = createStructuredQuestionProjection(
   (item) =>
@@ -82,11 +83,13 @@ export function useMobileStructuredTranscript(
       omitNativeChatThreadGoalRows(projectMessages(transcriptItems, optimistic, state.submissions)),
     [transcriptItems, optimistic, state.submissions, projectMessages]
   )
+  const subagentRows = useMobileStructuredSubagentRows(agent, messages)
   return {
     clearing,
     onClearSent,
     transcriptItems,
     messages,
+    subagentRows,
     receipts: questionTranscript(transcriptItems).receipts
   }
 }

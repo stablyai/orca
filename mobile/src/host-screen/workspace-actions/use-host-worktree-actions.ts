@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../src/shared/sidebar-list/feed/sidebar-inputs-switch'
 import type { useRouter } from 'expo-router'
 import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
+import { subagentPaneQuery } from '../../session/session-pane-intent'
 import { floatingWorkspaceSessionPath } from '../../session/floating-workspace'
 import { holdSessionLeave } from '../../session/session-leave-guard'
 import { savePinnedIds } from '../../storage/preferences'
@@ -30,6 +31,9 @@ import { useHostWorktreeDelete } from './use-host-worktree-delete'
 import { useHostWorktreeRowWrites } from './use-host-worktree-row-writes'
 import { useHostMutation, type HostMutationPhase } from '../../query/host-mutation'
 import { workspaceRename } from './workspace-rename-mutation'
+
+/** The row fields an open needs; a bot's home just made opens from these alone. */
+export type WorktreeOpenItem = Pick<Worktree, 'worktreeId' | 'hostId' | 'displayName' | 'repo'>
 
 export function useHostWorktreeActions(args: {
   client: RpcClient | null
@@ -262,7 +266,7 @@ export function useHostWorktreeActions(args: {
 
   const openWorktreeSession = useCallback(
     // A row not listed yet (a bot's home just made) opens from these fields alone.
-    (item: Pick<Worktree, 'worktreeId' | 'hostId' | 'displayName' | 'repo'>, paneKey?: string) => {
+    (item: WorktreeOpenItem, paneKey?: string, childId?: string) => {
       const server = serverWorkspaces.hosts.find((host) => host.hostId === item.hostId)
       if (server?.relay === 'update-needed') {
         setServerNotice(serverUpdateNeededNotice(server.label))
@@ -274,7 +278,9 @@ export function useHostWorktreeActions(args: {
       }
       // Use an empty missing hostId: the shell refuses /h//session, whereas the string undefined would name an accepted host.
       const executionHost = routeHost ? `&executionHost=${encodeURIComponent(routeHost)}` : ''
-      const pane = paneKey ? `&paneKey=${encodeURIComponent(paneKey)}` : ''
+      const pane = paneKey
+        ? `&paneKey=${encodeURIComponent(paneKey)}${subagentPaneQuery(childId)}`
+        : ''
       const target = `/h/${encodeURIComponent(hostId ?? '')}/session/${encodeURIComponent(item.worktreeId)}?name=${encodeURIComponent(item.displayName || item.repo)}${executionHost}${pane}&${BRIDGE_OPEN_INTENT_ROUTE_PARAM}=1`
       navigateFromHostList(target, Boolean(paneKey), () => {
         // Record this phone’s visit before navigation; a session opened in another page cannot publish its stored write back here.

@@ -70,6 +70,36 @@ export type MobileNativeChatRowLookups = {
   actionablePromptIds: readonly string[] | undefined
 }
 
+/** A sheet row's props: no turn folding, no rewind — the child's own rows as they landed. */
+export function mobileNativeChatSheetRowProps(
+  index: number,
+  message: NativeChatMessage,
+  lookups: Pick<MobileNativeChatRowLookups, 'rowKeyOf' | 'taskListPredecessors'>
+): MobileNativeChatRowProps {
+  const predecessors = lookups.taskListPredecessors.get(message.id)
+  return {
+    message,
+    rowKey: lookups.rowKeyOf(message),
+    previousTodoWrite: predecessors?.todowrite,
+    previousUpdatePlan: predecessors?.update_plan,
+    unsentNotice: undefined,
+    unsentHostUpdate: false,
+    receipt: undefined,
+    awaiting: false,
+    runOwner: undefined,
+    turnStatus: null,
+    turnExpanded: false,
+    activeTurnIsWorking: false,
+    trailingRun: false,
+    mayStillGrow: false,
+    reasoningIsLive: false,
+    reasoningExpanded: false,
+    onToggleReasoning: () => {},
+    userMessageOpen: false,
+    onToggleUserMessage: () => {}
+  }
+}
+
 /** One row's props: its turn's, plus what the chat's lookups hold for it. */
 export function resolveMobileNativeChatRowProps(
   index: number,

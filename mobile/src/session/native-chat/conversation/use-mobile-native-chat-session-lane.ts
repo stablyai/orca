@@ -13,6 +13,7 @@ import { useMobileStructuredAgentSession } from '../agent-session/use-mobile-str
 import { useMobileStructuredSessionCommands } from '../composer/commands/use-mobile-structured-session-commands'
 import type { MobileNativeChatResolution } from './mobile-native-chat-eligibility'
 import type { MobileNativeChatSendErrorReporter } from '../composer/delivery/use-mobile-native-chat-send-error'
+import { useMobileNativeChatSubagentScopeFor } from '../use-mobile-native-chat-subagent-scope'
 
 // Run both hooks in fixed order and starve the inactive lane’s identity so flips preserve cached transcripts.
 export function useMobileNativeChatSessionLane({
@@ -60,6 +61,7 @@ export function useMobileNativeChatSessionLane({
     | 'nativeChatWorkerDock'
     | 'nativeChatPromptSuggestion'
     | 'nativeChatRewindUnavailable'
+    | 'nativeChatSubagents'
   >
 } {
   const appendComposerText: MobileComposerWriter = Object.assign(
@@ -121,6 +123,12 @@ export function useMobileNativeChatSessionLane({
     sessionId: structured ? sessionId : null,
     presence: structured ? structuredSession.backgroundTasks.view.workerDock : undefined
   })
+  const subagents = useMobileNativeChatSubagentScopeFor({
+    structured,
+    link: itemLink?.subagent,
+    structuredRows: structuredSession.subagentRows,
+    conversation: structured ? structuredSession.session.messages : bridgeSession.messages
+  })
   // Asks from paired servers' agents wait in this agent's Home chat on its host.
   const pairedServerAsks = useMobilePairedServerAsks({
     client,
@@ -137,7 +145,8 @@ export function useMobileNativeChatSessionLane({
       nativeChatWorkerApprovals: { ...workerApprovals, pairedServerAsks },
       nativeChatWorkerDock: workerDock,
       nativeChatPromptSuggestion: structured ? structuredSession.promptSuggestion : null,
-      nativeChatRewindUnavailable: structured ? structuredSession.rewindUnavailable : null
+      nativeChatRewindUnavailable: structured ? structuredSession.rewindUnavailable : null,
+      nativeChatSubagents: subagents
     }
   }
 }

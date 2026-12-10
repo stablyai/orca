@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
-import { Text, View } from 'react-native'
-import { Bot } from 'lucide-react-native'
+import { Pressable, Text, View } from 'react-native'
+import { Bot, ChevronRight } from 'lucide-react-native'
+import { useMobileNativeChatOpenSubagent } from './mobile-native-chat-open-subagent'
 import { nativeChatSubagentGroupHeader } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-group-header'
 import { formatContextTokenCount } from '../../../../../../src/shared/native-chat/native-chat-context-usage-summary'
 import { mobileNativeChatSubagentGroupSay } from './native-chat-subagent-group-copy'
@@ -67,7 +68,8 @@ function Elapsed({
 }
 
 /** One subagent as a status row: the agent mark with a spinner while it works and a red ✕ when it
- *  failed, then its name. Opens to what it is doing or its result. */
+ *  failed, then its name. Opens to what it is doing or its result, and to its own transcript
+ *  when this chat holds the child's rows. */
 function SubagentRow({
   agent,
   groupId,
@@ -80,9 +82,11 @@ function SubagentRow({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const openSubagent = useMobileNativeChatOpenSubagent()
   const state = normalizeSubagentState(agent.state)
   const details = subagentDetails(agent, t)
   const type = scaledType(typography.bodySize, fontScale)
+  const canOpen = openSubagent?.available.has(agent.id) === true
   return (
     <MobileNativeChatEventRow
       testID="subagent-row"
@@ -92,6 +96,19 @@ function SubagentRow({
       timestamp={agent.startedAt ?? null}
       disclosureKey={`subagent:${groupId}:${agent.id}`}
       fontScale={fontScale}
+      action={
+        canOpen && openSubagent ? (
+          <Pressable
+            testID="subagent-open"
+            accessibilityRole="button"
+            accessibilityLabel={t('chat.subagentGroup.openTranscript', 'Open transcript')}
+            onPress={() => openSubagent.open(agent.id)}
+            style={({ pressed }) => pressed && styles.openPressed}
+          >
+            <ChevronRight size={14} color={colors.textMuted} strokeWidth={2} />
+          </Pressable>
+        ) : undefined
+      }
       details={
         details ? (
           <>
@@ -174,5 +191,6 @@ export function MobileNativeChatSubagentGroup({
 const stylesSheet = themedStyleSheet((colors) => ({
   group: { gap: spacing.xs },
   text: { color: colors.textPrimary },
-  facts: { color: colors.textMuted }
+  facts: { color: colors.textMuted },
+  openPressed: { opacity: 0.6 }
 }))

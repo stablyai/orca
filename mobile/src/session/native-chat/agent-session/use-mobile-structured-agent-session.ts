@@ -120,7 +120,7 @@ export function useMobileStructuredAgentSession(
     confirmRecorded: useMobileStructuredSendRecorded(client, sessionId, hostSupport)
   })
   const transcript = useMobileStructuredTranscript(agent, state, sends.optimistic, sessionKey)
-  const { clearing, transcriptItems, messages, receipts } = transcript
+  const { clearing, transcriptItems, messages, receipts, subagentRows } = transcript
   const timing = useMobileStructuredAgentTurnTiming({ ...state, items: transcriptItems }, turnId)
   const isWorking = mobileStructuredAgentSessionWorking(state)
   const queueSendsNext = structuredAgentSessionQueueSendsNext(state.nextQueuedMessageId, isWorking)
@@ -304,6 +304,7 @@ export function useMobileStructuredAgentSession(
     accountUsage: useMobileStructuredAccountUsage(args, accountUsageReported),
     usageLimit,
     unresolvedFailureRows,
-    promptSuggestion: sessionState.promptSuggestion
+    promptSuggestion: sessionState.promptSuggestion,
+    subagentRows
   }
 }

@@ -38,6 +38,7 @@ import type { MobileNativeChatUsageLimit } from '../status/use-mobile-native-cha
 import type { MobileStructuredMcpPanel } from '../mcp/use-mobile-structured-mcp-panel'
 import type { MobileStructuredAccountUsage } from '../usage/use-mobile-structured-account-usage'
 import type { MobileStructuredAsyncQuestionSkip } from './use-mobile-structured-async-questions'
+import type { NativeChatMessage } from '../../../../../src/shared/native-chat/native-chat-types'
 
 export type StructuredMobileSession = Omit<
   ReturnType<typeof useMobileStructuredAgentOptions>,
@@ -96,6 +97,8 @@ export type StructuredMobileSession = Omit<
     unresolvedFailureRows: ReadonlySet<string>
     /** The agent's suggested next message for an empty, idle composer; null when unavailable. */
     promptSuggestion: string | null
+    /** Raw projected rows by subagent id, for the subagent sheet; empty on an older host. */
+    subagentRows: ReadonlyMap<string, readonly NativeChatMessage[]>
   }
 
 export type MobileStructuredAgentSessionArgs = {
