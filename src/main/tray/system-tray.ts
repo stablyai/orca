@@ -2,10 +2,17 @@ import { Menu, Tray, nativeTheme, type NativeImage } from 'electron'
 import { deferAppKitSceneMutation } from '../window/desktop-integration/appkit-scene-mutation'
 import { createAppIconImage } from '../window/desktop-integration/app-icon'
 import { translateMain } from '../i18n/main-i18n'
-import { quitAndStopAllSessionsMenuText } from '../menu/app-menu-quit-item'
 import { composeTrayAttentionIcon, tintTrayTemplateForAttention } from './tray-attention-icon'
 import { createMacMenuBarImage, stampMacDevBadge } from './mac-menu-bar-image'
-import { MacMenuBarTray, waitForMacMenuBarRetirement, type TrayMenuItem } from './mac-menu-bar-tray'
+import { MacMenuBarTray, waitForMacMenuBarRetirement } from './mac-menu-bar-tray'
+import { destroyTrayAgentPanel, trayAgentPanelEnabled } from './tray-agent-panel-window'
+import {
+  attachTrayAgentPanelClicks,
+  attachWindowsTrayAgentPanelClicks,
+  configureTrayAgentPanelMenu,
+  helperTrayAgentPanelCallbacks
+} from './tray-agent-panel-clicks'
+import { buildTrayMenu, safeMenuAction } from './tray-menu-items'
 
 import type { MenuBarQACommand } from './mac-menu-bar-protocol'
 import {
@@ -57,6 +64,11 @@ let devIndicator: { label: string | null } | null = null
 let nativeThemeUpdatedListener: (() => void) | null = null
 
 // Per-worktree tooltips distinguish concurrent dev instances.
+// Label dev trays by worktree/branch to distinguish concurrent instances.
+function trayDevLabel(): string | null {
+  return devIndicator ? baseTooltip() : null
+}
+
 function baseTooltip(): string {
   if (!devIndicator) {
     return 'Orca'
@@ -149,17 +161,6 @@ function stopWatchingMacAppearance(): void {
   nativeThemeUpdatedListener = null
 }
 
-// Tray/menu listeners lack IPC promise guards; contain action failures rather than throw fatally into main.
-function safeMenuAction(action: () => void): () => void {
-  return () => {
-    try {
-      action()
-    } catch (error) {
-      console.error('[system-tray] menu action failed', error)
-    }
-  }
-}
-
 /** Create at most one Windows/macOS tray; Linux has none. */
 export function createSystemTray(opts: SystemTrayOptions): SystemTray | null {
   if (process.platform !== 'win32' && process.platform !== 'darwin') {
@@ -201,7 +202,8 @@ export function createSystemTray(opts: SystemTrayOptions): SystemTray | null {
         // Recorded now so a toggle before the deferred swap can't relaunch the helper with fresh strikes.
         markMacMenuBarHelperUnavailable(reason === 'fallback' ? 'in-process' : 'off')
         deferAppKitSceneMutation(() => replaceFailedHelperTray(helperTray, reason))
-      }
+      },
+      ...helperTrayAgentPanelCallbacks(trayAgentPanelEnabled())
     })
     tray = helperTray
   } else {
@@ -209,6 +211,10 @@ export function createSystemTray(opts: SystemTrayOptions): SystemTray | null {
   }
   applyTrayImage()
   trayOptions = opts
+  configureTrayAgentPanelMenu(
+    () => (trayOptions ? buildTrayMenu(trayOptions, trayDevLabel()) : null),
+    opts.onOpen
+  )
   setTrayMenu(opts)
   if (process.platform === 'win32') {
     tray.setToolTip(baseTooltip())
@@ -225,15 +231,51 @@ function createNativeTray(image: NativeImage, opts: SystemTrayOptions): Tray {
   }
   const nativeTray = new Tray(image)
   if (process.platform === 'win32') {
-    // Windows left-click restores the app; macOS uses its attached menu.
-    nativeTray.on(
-      'click',
-      safeMenuAction(() => opts.onOpen())
-    )
-  } else {
-    markMacIconShown(true)
+    wireWindowsTrayClicks(nativeTray, opts)
+    return nativeTray
   }
+  if (trayAgentPanelEnabled()) {
+    attachTrayAgentPanelClicks(nativeTray, currentTrayMenu)
+  }
+  markMacIconShown(true)
   return nativeTray
+}
+
+function currentTrayMenu(): ReturnType<typeof buildTrayMenu> | null {
+  return trayOptions ? buildTrayMenu(trayOptions, trayDevLabel()) : null
+}
+
+// Windows: the panel setting decides what the left click does; a change rewires the live icon.
+function wireWindowsTrayClicks(nativeTray: Tray, opts: SystemTrayOptions): void {
+  for (const event of ['click', 'double-click', 'right-click'] as const) {
+    nativeTray.removeAllListeners(event)
+  }
+  if (trayAgentPanelEnabled()) {
+    attachWindowsTrayAgentPanelClicks(nativeTray, currentTrayMenu, opts.onOpen)
+    return
+  }
+  // Windows left-click restores the app; right click opens the attached menu.
+  nativeTray.on(
+    'click',
+    safeMenuAction(() => opts.onOpen())
+  )
+}
+
+/** Windows: applies the agents-panel setting to the live icon, rewired in place rather than recreated. */
+export function applyWindowsTrayAgentPanelSetting(): void {
+  if (
+    process.platform !== 'win32' ||
+    !(tray instanceof Tray) ||
+    tray.isDestroyed() ||
+    !trayOptions
+  ) {
+    return
+  }
+  if (!trayAgentPanelEnabled()) {
+    destroyTrayAgentPanel()
+  }
+  wireWindowsTrayClicks(tray, trayOptions)
+  setTrayMenu(trayOptions)
 }
 
 // A helper that can't start falls back to the in-process icon; one that starts and keeps hanging
@@ -254,60 +296,16 @@ function replaceFailedHelperTray(failed: MacMenuBarTray, reason: 'fallback' | 'o
 }
 
 function setTrayMenu(opts: SystemTrayOptions): void {
-  const menu = buildTrayMenu(opts)
+  const menu = buildTrayMenu(opts, trayDevLabel())
   if (tray instanceof MacMenuBarTray) {
     tray.setMenu(menu)
-  } else {
+  } else if (!trayAgentPanelEnabled()) {
+    // An attached context menu would swallow the left click the panel needs.
     tray?.setContextMenu(Menu.buildFromTemplate(menu))
+  } else if (process.platform === 'win32') {
+    // Turned on in place: drop the menu attached while off, so right click first closes the panel.
+    tray?.setContextMenu(null)
   }
-}
-
-function buildTrayMenu(opts: SystemTrayOptions): TrayMenuItem[] {
-  return [
-    ...(devIndicator
-      ? ([
-          // Label dev trays by worktree/branch to distinguish concurrent instances.
-          { label: baseTooltip(), enabled: false },
-          { type: 'separator' }
-        ] satisfies TrayMenuItem[])
-      : []),
-    {
-      id: 'open',
-      label: translateMain('tray.openOrca', 'Open Orca'),
-      click: safeMenuAction(() => opts.onOpen())
-    },
-    { type: 'separator' },
-    // Share app-menu translation keys so tray labels cannot drift.
-    ...(process.platform === 'darwin'
-      ? ([
-          {
-            id: 'settings',
-            label: translateMain('menu.settings', 'Settings'),
-            click: safeMenuAction(() => opts.onOpenSettings())
-          },
-          {
-            id: 'updates',
-            label: translateMain('menu.checkForUpdates', 'Check for Updates...'),
-            click: safeMenuAction(() => opts.onCheckForUpdates())
-          },
-          { type: 'separator' }
-        ] satisfies TrayMenuItem[])
-      : []),
-    ...(opts.onQuitAndStopAllSessions
-      ? ([
-          {
-            id: 'quit-completely',
-            ...quitAndStopAllSessionsMenuText(),
-            click: safeMenuAction(opts.onQuitAndStopAllSessions)
-          }
-        ] satisfies TrayMenuItem[])
-      : []),
-    {
-      id: 'quit',
-      label: translateMain('tray.quit', 'Quit'),
-      click: safeMenuAction(() => opts.onQuit())
-    }
-  ]
 }
 
 /** Refreshes translated labels without recreating the tray or its actions. */
@@ -349,6 +347,7 @@ export function setTrayAttention(active: boolean): void {
 
 export function destroySystemTray(): Promise<void> {
   stopWatchingMacAppearance()
+  destroyTrayAgentPanel()
   if (tray) {
     reportMenuBarHost(null)
     markMacIconShown(false)

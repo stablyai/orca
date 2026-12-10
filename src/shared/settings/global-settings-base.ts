@@ -63,6 +63,10 @@ type DesktopWindowSettings = {
   minimizeToTrayOnClose?: boolean
   /** macOS: toggles the additive menu-bar entry (Orca survives last-window close); doesn't change Dock behavior. */
   showMenuBarIcon?: boolean
+  /** macOS: clicking the menu-bar icon opens the running-agents panel; right click keeps the classic menu. */
+  showMenuBarAgentPanel?: boolean
+  /** Windows, opt-in: clicking the tray icon opens the running-agents panel; double click opens Orca. */
+  showTrayAgentPanel?: boolean
   /** Linux: disables titlebar dragging and keeps only the close button. */
   linuxTilingWindowMode?: boolean
 }

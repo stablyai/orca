@@ -94,8 +94,10 @@ export function AppearanceInterfaceSection({
   const isSearching = normalizeSettingsSearchQuery(searchQuery).length > 0
   const zoomInKeyCombos = useShortcutKeyComboDetails('zoom.in')
   const zoomOutKeyCombos = useShortcutKeyComboDetails('zoom.out')
-  const menuBarIconEntry = getMenuBarIconEntries({ showMenuBarIcon: true })[0]
-  const systemTrayEntry = getSystemTrayEntries({ showSystemTray: true })[0]
+  const [menuBarIconEntry, menuBarAgentPanelEntry] = getMenuBarIconEntries({
+    showMenuBarIcon: true
+  })
+  const [systemTrayEntry, trayAgentPanelEntry] = getSystemTrayEntries({ showSystemTray: true })
   const themeEntry = getThemeEntries()[0]
   const themeLabel = t('auto.components.settings.AppearancePane.932ff1fbff', 'Theme')
   const titlebarEntry = getTitlebarEntries()[0]
@@ -340,6 +342,27 @@ export function AppearanceInterfaceSection({
             </SearchableSetting>
           ) : null}
 
+          {isDesktopWindows ? (
+            <SearchableSetting
+              title={t('settings.appearance.trayAgentPanel.title', 'Show agents from tray icon')}
+              description={trayAgentPanelEntry?.description}
+              keywords={trayAgentPanelEntry?.keywords ?? ['tray', 'agents', 'panel']}
+            >
+              <SettingsSwitchRow
+                label={t('settings.appearance.trayAgentPanel.title', 'Show agents from tray icon')}
+                description={t(
+                  'settings.appearance.trayAgentPanel.description',
+                  'Click the tray icon to see running agents by project and worktree. Double-click to open Orca. Right-click for the menu.'
+                )}
+                // Off by default: on Windows a click on the tray icon already brings Orca back.
+                checked={settings.showTrayAgentPanel === true}
+                onChange={() =>
+                  updateSettings({ showTrayAgentPanel: settings.showTrayAgentPanel !== true })
+                }
+              />
+            </SearchableSetting>
+          ) : null}
+
           {isDesktopMac ? (
             <SearchableSetting
               title={t('settings.appearance.menuBarIcon.026624e2ec', 'Show menu bar icon')}
@@ -356,6 +379,36 @@ export function AppearanceInterfaceSection({
                 checked={settings.showMenuBarIcon !== false}
                 onChange={() =>
                   updateSettings({ showMenuBarIcon: settings.showMenuBarIcon === false })
+                }
+              />
+            </SearchableSetting>
+          ) : null}
+
+          {isDesktopMac ? (
+            <SearchableSetting
+              title={t(
+                'settings.appearance.menuBarAgentPanel.title',
+                'Show agents from menu bar icon'
+              )}
+              description={menuBarAgentPanelEntry?.description}
+              keywords={menuBarAgentPanelEntry?.keywords ?? ['menu bar', 'agents', 'panel']}
+            >
+              <SettingsSwitchRow
+                label={t(
+                  'settings.appearance.menuBarAgentPanel.title',
+                  'Show agents from menu bar icon'
+                )}
+                description={t(
+                  'settings.appearance.menuBarAgentPanel.description',
+                  'Click the menu bar icon to see running agents by project and worktree. Right-click for the menu.'
+                )}
+                // The panel opens from the icon, so it has nothing to attach to while the icon is hidden.
+                disabled={settings.showMenuBarIcon === false}
+                checked={settings.showMenuBarAgentPanel !== false}
+                onChange={() =>
+                  updateSettings({
+                    showMenuBarAgentPanel: settings.showMenuBarAgentPanel === false
+                  })
                 }
               />
             </SearchableSetting>
