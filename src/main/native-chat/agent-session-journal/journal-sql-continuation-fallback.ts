@@ -9,6 +9,7 @@ import {
   readLatestDeliveredPrompt
 } from './journal-sql-history-existence'
 import {
+  CONTINUED_ROW_BYTES,
   EXPORT_BOUNDED_PAYLOAD,
   fitOversizedItemToBudget,
   ITEM_CLIPPED_SQL
@@ -40,13 +41,21 @@ const NEWEST_FIRST = 'ORDER BY sequence DESC, sequence_index DESC, ordinal DESC'
 const FENCED_ROWS = 'session_id=? AND epoch=? AND sequence>? AND owner_fence<? AND item_id<>?'
 const ASSISTANT_PROSE =
   "root=1 AND message_role='assistant' AND command_entry=0 AND assistant_prose=1"
+const TASK_LIST_STATUS_FRAME = `(kind='status' AND octet_length(payload_json)<=${CONTINUED_ROW_BYTES} AND (
+  (json_extract(payload_json,'$.body.providerFrame.provider')='codex'
+    AND json_extract(payload_json,'$.body.providerFrame.kind')='notification:turn/plan/updated')
+  OR (json_extract(payload_json,'$.body.providerFrame.provider')='antigravity'
+    AND json_extract(payload_json,'$.body.providerFrame.kind') IN ('plan','plan_update','plan_removed'))
+))`
 const HANDOFF_COLUMNS = `item_id, ordinal, kind, message_role, item_owner_json,
   CASE WHEN prompt=1 AND EXISTS (
     SELECT 1 FROM journal_delivered_prompts AS prompt
     WHERE prompt.session_id=items.session_id AND prompt.epoch=items.epoch AND prompt.item_id=items.item_id
   ) THEN 'user'
     WHEN ${ASSISTANT_PROSE} THEN 'assistant' END AS priority_role,
-  CASE WHEN kind='status' OR message_role='reasoning' THEN NULL
+  CASE WHEN ${TASK_LIST_STATUS_FRAME} THEN 1 ELSE 0 END AS task_list_frame,
+  CASE WHEN kind='status' THEN CASE WHEN ${TASK_LIST_STATUS_FRAME} THEN payload_json END
+    WHEN message_role='reasoning' THEN NULL
     WHEN kind='message' THEN CASE WHEN octet_length(payload_json)<=? THEN payload_json END
     ELSE ${EXPORT_BOUNDED_PAYLOAD} END AS payload_json,
   CASE WHEN kind NOT IN ('status','message') THEN ${ITEM_CLIPPED_SQL} ELSE 0 END AS clipped,
@@ -114,7 +123,10 @@ export function readHandoffContinuation(
       .iterate(budget, ...bounds, scanLimit)
     for (const row of rows) {
       scanned++
-      if (row.kind === 'status' || row.message_role === 'reasoning') {
+      if (
+        (row.kind === 'status' && row.task_list_frame !== 1) ||
+        row.message_role === 'reasoning'
+      ) {
         continue
       }
       const role = row.priority_role

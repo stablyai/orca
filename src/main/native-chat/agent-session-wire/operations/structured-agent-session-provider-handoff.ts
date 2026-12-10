@@ -286,27 +286,30 @@ export async function buildStructuredAgentSessionProviderHandoffText(
   const priorSubmissions = context.submissions.filter(
     (submission) => submission.clientMessageId !== currentClientMessageId
   )
-  const messages = projectStructuredAgentSessionMessages(
-    priorItems,
-    [],
-    priorSubmissions,
-    projectSavedChatContextItems
-  )
+  const project = (entries: typeof priorItems) =>
+    projectStructuredAgentSessionMessages(
+      entries,
+      [],
+      priorSubmissions,
+      projectSavedChatContextItems
+    )
+  const stateMessages = project(priorItems)
+  const excerptItems = priorItems.filter((item) => item.body.kind !== 'status')
+  const excerptMessages =
+    excerptItems.length === priorItems.length ? stateMessages : project(excerptItems)
   const goalSource = await journal.reads.threadGoalSource()
-  const goalIdentity = goalSource.row?.identity
+  const id = goalSource.row?.identity
   const goalProvider =
-    goalIdentity?.provider === 'legacy'
-      ? goalIdentity.agent
-      : goalIdentity && goalIdentity.provider !== 'orca'
-        ? goalIdentity.provider
-        : null
+    id?.provider === 'legacy' ? id.agent : id && id.provider !== 'orca' ? id.provider : null
   const stateHeader = formatAgentSessionHandoffState({
     goal: goalSource.goal,
     goalProvider,
-    messages
+    messages: stateMessages
   })
-  const reservedChars = stateHeader ? stateHeader.length + 2 : 0
-  const excerpt = buildAgentSessionHandoffContext(messages, reservedChars).trim()
+  const excerpt = buildAgentSessionHandoffContext(
+    excerptMessages,
+    stateHeader ? stateHeader.length + 2 : 0
+  ).trim()
   if (!excerpt && !stateHeader) {
     return null
   }

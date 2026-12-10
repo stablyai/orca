@@ -3,6 +3,7 @@ import { formatAgentTypeLabel } from '../../agent-status/presentation/agent-type
 import type { AgentJournalThreadGoal } from '../../agent-session/journal/agent-session-journal-types'
 import { clipAtWord, sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import { nativeChatTaskLabel } from '../input/task-lists/native-chat-task-list'
+import { projectNativeChatTaskListFrames } from '../input/task-lists/native-chat-task-list-frames'
 import { nativeChatDockedTaskList } from '../input/task-lists/native-chat-task-list-state'
 import type { NativeChatMessage } from '../native-chat-types'
 
@@ -31,7 +32,7 @@ export function formatAgentSessionHandoffState(args: {
       lines.push(`Goal (${origin}): ${objective} \u2014 status: ${args.goal.status}`)
     }
   }
-  const docked = nativeChatDockedTaskList(args.messages)
+  const docked = nativeChatDockedTaskList(projectNativeChatTaskListFrames(args.messages))
   if (docked && docked.tasks.length > 0) {
     const prefix = 'Task list: '
     const items: string[] = []
