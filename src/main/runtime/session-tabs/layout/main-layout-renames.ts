@@ -64,8 +64,26 @@ export abstract class OrcaRuntimeWithMainLayoutRenames extends OrcaRuntimeWithMa
     return panes.length > 0 ? panes : null
   }
 
-  private async applyMainRename(command: WindowLayoutCommand): Promise<void> {
-    const reply = await this.applyLayoutCommand(command)
+  /** `assertActive` runs again as the write commits: a caller that lost its approval while
+   *  queued behind earlier writes is refused with its own error and nothing changes. */
+  private async applyMainRename(
+    command: WindowLayoutCommand,
+    assertActive?: () => void
+  ): Promise<void> {
+    let refusal: unknown = null
+    const admit = () => {
+      try {
+        assertActive?.()
+        return true
+      } catch (error) {
+        refusal = error
+        return false
+      }
+    }
+    const reply = await this.applyLayoutCommand(command, assertActive ? { admit } : undefined)
+    if (refusal !== null) {
+      throw refusal
+    }
     if (!reply.ok) {
       // A pane a concurrent close took is a stale handle, as today's rename of it is.
       throw new Error(
@@ -112,20 +130,24 @@ export abstract class OrcaRuntimeWithMainLayoutRenames extends OrcaRuntimeWithMa
   /** `terminal.setPaneTitle` of a pane main owns: names that pane in main's layout. */
   protected async setPaneTitleInMainLayout(
     handle: string,
-    title: string | null
+    title: string | null,
+    assertActive?: () => void
   ): Promise<RuntimeTerminalSetPaneTitle | null> {
     const pane = this.mainOwnedPaneOfHandle(handle)
     if (!pane) {
       return null
     }
     const normalizedTitle = title?.trim() || null
-    await this.applyMainRename({
-      type: 'renamePane',
-      workspace: pane.worktreeId,
-      tabId: pane.tabId,
-      leafId: pane.leafId,
-      title: normalizedTitle
-    })
+    await this.applyMainRename(
+      {
+        type: 'renamePane',
+        workspace: pane.worktreeId,
+        tabId: pane.tabId,
+        leafId: pane.leafId,
+        title: normalizedTitle
+      },
+      assertActive
+    )
     return { handle, tabId: pane.tabId, leafId: pane.leafId, title: normalizedTitle }
   }
 

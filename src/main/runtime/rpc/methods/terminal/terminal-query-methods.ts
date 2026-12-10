@@ -203,8 +203,8 @@ export const TERMINAL_QUERY_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: TerminalSetPaneTitle,
-    handler: async (params, { runtime }) => ({
-      paneTitle: await runtime.setPaneTitle(params.terminal, params.title)
+    handler: async (params, { runtime, plugin }) => ({
+      paneTitle: await runtime.setPaneTitle(params.terminal, params.title, plugin?.assertActive)
     })
   }),
   defineMethod({

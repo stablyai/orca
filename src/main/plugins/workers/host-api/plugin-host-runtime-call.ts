@@ -55,6 +55,11 @@ export function pluginRuntimeFailure(error: unknown): unknown {
   ) {
     return error
   }
+  // A handler that rechecked approval as it committed (a queued pane rename) failed with it.
+  const refusal = approvalRefusalIn(error)
+  if (refusal) {
+    return refusal
+  }
   const detail = error instanceof Error ? error.message : String(error)
   // The runtime answers a code (`selector_not_found`); some refusals arrive as a bare message.
   const code =
@@ -111,6 +116,18 @@ export function pluginHostEffect(
  */
 export function pluginWorkspaceSelector(workspaceId: string): string {
   return workspaceId.startsWith('identity:') ? workspaceId : `id:${workspaceId}`
+}
+
+/** The plugin's own refusal an error was caused by, if any. */
+function approvalRefusalIn(error: unknown): PluginHostCallError | null {
+  let current: unknown = error
+  for (let depth = 0; depth < 8 && current instanceof Error; depth += 1) {
+    if (current instanceof PluginHostCallError && !(current instanceof PluginRuntimeCallError)) {
+      return current
+    }
+    current = current.cause
+  }
+  return null
 }
 
 /** Whether `error`, or an error it was caused by, is an instance of `type`. */
