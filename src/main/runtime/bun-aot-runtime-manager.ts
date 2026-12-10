@@ -12,7 +12,6 @@ import { track } from '../telemetry/client'
 import { downloadAndVerifyBunAotBinary } from './bun-aot-runtime-download'
 
 export const BUN_AOT_STALL_TIMEOUT_MS = 15_000
-const STALL_TICK_MS = 1_000
 
 type SupportedPlatform = 'darwin' | 'linux' | 'win32'
 type SupportedArch = 'arm64' | 'x64'
@@ -192,8 +191,31 @@ export class BunAotRuntimeManager {
     const controller = new AbortController()
     this.abortController = controller
     const startedAt = Date.now()
-    let lastChunkAt = startedAt
+    let stallTimer: ReturnType<typeof setTimeout> | null = null
     let stallTracked = false
+
+    const clearStallTimer = (): void => {
+      if (stallTimer !== null) {
+        clearTimeout(stallTimer)
+        stallTimer = null
+      }
+    }
+    const armStallTimer = (): void => {
+      clearStallTimer()
+      stallTimer = setTimeout(() => {
+        if (!stallTracked) {
+          stallTracked = true
+          trackLifecycle('download_stalled', {
+            duration_ms: Date.now() - startedAt,
+            bytes: this.current.downloadedBytes
+          })
+        }
+        this.publish({
+          state: 'stalled',
+          stalledSeconds: Math.round(BUN_AOT_STALL_TIMEOUT_MS / 1000)
+        })
+      }, BUN_AOT_STALL_TIMEOUT_MS)
+    }
 
     trackLifecycle('download_started')
     this.publish({
@@ -204,20 +226,7 @@ export class BunAotRuntimeManager {
       binaryPath: null,
       stalledSeconds: 0
     })
-
-    const stallInterval = setInterval(() => {
-      const idleMs = Date.now() - lastChunkAt
-      if (idleMs >= BUN_AOT_STALL_TIMEOUT_MS) {
-        if (!stallTracked) {
-          stallTracked = true
-          trackLifecycle('download_stalled', {
-            duration_ms: Date.now() - startedAt,
-            bytes: this.current.downloadedBytes
-          })
-        }
-        this.publish({ state: 'stalled', stalledSeconds: Math.floor(idleMs / 1000) })
-      }
-    }, STALL_TICK_MS)
+    armStallTimer()
 
     try {
       const { downloadedBytes, totalBytes } = await downloadAndVerifyBunAotBinary({
@@ -225,7 +234,7 @@ export class BunAotRuntimeManager {
         installPath,
         signal: controller.signal,
         onProgress: (bytes, total) => {
-          lastChunkAt = Date.now()
+          armStallTimer()
           this.publish({
             state: 'downloading',
             downloadedBytes: bytes,
@@ -234,6 +243,7 @@ export class BunAotRuntimeManager {
           })
         },
         onVerifying: (bytes, total) => {
+          clearStallTimer()
           this.publish({ state: 'verifying', downloadedBytes: bytes, totalBytes: total })
         }
       })
@@ -272,7 +282,7 @@ export class BunAotRuntimeManager {
       })
       return this.publish({ state: 'error', error: message, stalledSeconds: 0 })
     } finally {
-      clearInterval(stallInterval)
+      clearStallTimer()
       if (this.abortController === controller) {
         this.abortController = null
       }

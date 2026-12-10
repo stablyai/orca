@@ -157,7 +157,7 @@ export function BunAotRuntimeExperimentalSetting({
               )}
             </p>
             {status?.activeInSession ? (
-              <p className="text-xs text-emerald-600 dark:text-emerald-400">
+              <p className="text-xs text-status-success">
                 {t('settings.experimental.bunAotRuntime.active', 'Active in this session.')}
               </p>
             ) : null}
@@ -174,8 +174,8 @@ export function BunAotRuntimeExperimentalSetting({
         </div>
 
         {restartPending && !dialogOpen ? (
-          <div className="flex items-center justify-between gap-3 rounded-md border border-yellow-500/50 bg-yellow-500/10 px-3 py-2">
-            <p className="text-xs text-yellow-700 dark:text-yellow-300">
+          <div className="flex items-center justify-between gap-3 rounded-md border border-status-warning-border bg-status-warning-background px-3 py-2">
+            <p className="text-xs text-status-warning-text">
               {t(
                 'settings.experimental.bunAotRuntime.restartBanner',
                 'Restart Orca to apply the runtime change.'
@@ -184,7 +184,7 @@ export function BunAotRuntimeExperimentalSetting({
             <Button
               size="sm"
               variant="default"
-              className="shrink-0 gap-1.5"
+              className="shrink-0"
               disabled={relaunching}
               onClick={() => void handleRelaunch()}
             >
@@ -209,28 +209,30 @@ export function BunAotRuntimeExperimentalSetting({
       >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              {status?.state === 'ready' || dialogMode === 'disable' ? (
-                <CheckCircle2 className="size-4 text-emerald-500" />
-              ) : status?.state === 'stalled' || status?.state === 'error' ? (
-                <AlertTriangle className="size-4 text-yellow-500" />
-              ) : (
-                <Download className="size-4 text-primary" />
-              )}
-              {dialogMode === 'disable'
-                ? t(
-                    'settings.experimental.bunAotRuntime.dialog.disableTitle',
-                    'Restart to restore standard runtime'
-                  )
-                : status?.state === 'ready'
+            <DialogTitle>
+              <span className="inline-flex items-center gap-2">
+                {status?.state === 'ready' || dialogMode === 'disable' ? (
+                  <CheckCircle2 className="size-4 text-status-success" />
+                ) : status?.state === 'stalled' || status?.state === 'error' ? (
+                  <AlertTriangle className="size-4 text-status-warning" />
+                ) : (
+                  <Download className="size-4 text-primary" />
+                )}
+                {dialogMode === 'disable'
                   ? t(
-                      'settings.experimental.bunAotRuntime.dialog.readyTitle',
-                      'Bun AOT runtime ready'
+                      'settings.experimental.bunAotRuntime.dialog.disableTitle',
+                      'Restart to restore standard runtime'
                     )
-                  : t(
-                      'settings.experimental.bunAotRuntime.dialog.downloadTitle',
-                      'Downloading Bun AOT runtime'
-                    )}
+                  : status?.state === 'ready'
+                    ? t(
+                        'settings.experimental.bunAotRuntime.dialog.readyTitle',
+                        'Bun AOT runtime ready'
+                      )
+                    : t(
+                        'settings.experimental.bunAotRuntime.dialog.downloadTitle',
+                        'Downloading Bun AOT runtime'
+                      )}
+              </span>
             </DialogTitle>
             <DialogDescription>
               {dialogMode === 'disable'
@@ -279,7 +281,7 @@ export function BunAotRuntimeExperimentalSetting({
               </div>
 
               {status.state === 'stalled' ? (
-                <div className="rounded-md border border-yellow-500/50 bg-yellow-500/10 px-3 py-2 text-xs text-yellow-700 dark:text-yellow-300">
+                <div className="rounded-md border border-status-warning-border bg-status-warning-background px-3 py-2 text-xs text-status-warning-text">
                   {t(
                     'settings.experimental.bunAotRuntime.stalledHint',
                     'The download has stopped making progress. You can retry or cancel now and keep using the standard runtime.'
@@ -295,7 +297,7 @@ export function BunAotRuntimeExperimentalSetting({
             </div>
           ) : null}
 
-          <DialogFooter className="gap-2 sm:justify-end">
+          <DialogFooter className="sm:justify-end">
             {dialogMode === 'disable' || status?.state === 'ready' ? (
               <>
                 <Button variant="outline" onClick={() => setDialogOpen(false)}>

@@ -2990,7 +2990,15 @@
         "stalledHint": "The download has stopped making progress. You can retry or cancel now and keep using the standard runtime.",
         "later": "Restart later",
         "escapeHatch": "Cancel & use standard runtime",
-        "retry": "Retry download"
+        "retry": "Retry download",
+        "kw": {
+          "bun": "bun",
+          "aot": "aot",
+          "runtime": "runtime",
+          "memory": "memory",
+          "performance": "performance",
+          "startup": "startup"
+        }
       }
     }
   },

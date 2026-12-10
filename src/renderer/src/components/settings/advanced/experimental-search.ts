@@ -176,12 +176,15 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
             'auto.components.settings.experimental.search.0d24759f14',
             'experimental'
           ),
-          'bun',
-          'aot',
-          'runtime',
-          'memory',
-          'performance',
-          'startup'
+          ...translateSearchKeyword('settings.experimental.bunAotRuntime.kw.bun', 'bun'),
+          ...translateSearchKeyword('settings.experimental.bunAotRuntime.kw.aot', 'aot'),
+          ...translateSearchKeyword('settings.experimental.bunAotRuntime.kw.runtime', 'runtime'),
+          ...translateSearchKeyword('settings.experimental.bunAotRuntime.kw.memory', 'memory'),
+          ...translateSearchKeyword(
+            'settings.experimental.bunAotRuntime.kw.performance',
+            'performance'
+          ),
+          ...translateSearchKeyword('settings.experimental.bunAotRuntime.kw.startup', 'startup')
         ]
       }
     }) satisfies Record<string, SettingsSearchEntry>
