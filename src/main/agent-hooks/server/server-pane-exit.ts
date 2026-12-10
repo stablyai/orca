@@ -42,7 +42,7 @@ export abstract class AgentHookServerPaneExit extends AgentHookServerState {
     const prior = this.agentExitedAtByPaneKey.get(this.resolvePaneKeyAlias(paneKey))
     const repeat = repeatsUserEndedExit(prior, endedPresence, exitedAt)
     const userEnded =
-      !this.isEnding(exitedAt) && (repeat || this.userEndedAgents.take(paneKeys, exitedAt))
+      repeat || (!this.isEnding(exitedAt) && this.userEndedAgents.take(paneKeys, exitedAt))
     const { resumeKept: _kept, ...presence } = endedPresence
     const ended: AgentProcessPresence = userEnded ? presence : { ...presence, resumeKept: true }
     recordAgentExit(this.agentExitedAtByPaneKey, paneKeys, ended, exitedAt)

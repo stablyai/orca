@@ -391,4 +391,30 @@ describe('an agent ending during host or OS shutdown', () => {
     expect(server.paneAgentIdentity(PANE)?.ended).toBe(true)
     expect(refusesPaneResume(server.paneAgentIdentity(PANE))).toBe(true)
   })
+
+  it('stays retired when a duplicate exit arrives during shutdown for an agent the user already quit', () => {
+    server.noteUserEndedAgent(PANE)
+    const platform =
+      process.platform === 'win32' || process.platform === 'linux' ? process.platform : 'darwin'
+    const ended: AgentProcessPresence = {
+      agent: 'claude',
+      process: { pid: 4001, platform, startTime: 'b' },
+      ended: true
+    }
+    server.reconcileEndedProcessForPaneKeys([PANE], {
+      preserveResumeIdentity: true,
+      endedPresence: ended
+    })
+    expect(refusesPaneResume(server.paneAgentIdentity(PANE))).toBe(true)
+    expect(server.paneAgentIdentity(PANE)?.resumeKept).toBeUndefined()
+
+    shutdownState.systemSessionEnding = true
+    server.reconcileEndedProcessForPaneKeys([PANE], {
+      preserveResumeIdentity: true,
+      endedPresence: ended
+    })
+    expect(refusesPaneResume(server.paneAgentIdentity(PANE))).toBe(true)
+    expect(server.paneAgentIdentity(PANE)?.resumeKept).toBeUndefined()
+    expect(retireSavedRecord).toHaveBeenCalledTimes(1)
+  })
 })
