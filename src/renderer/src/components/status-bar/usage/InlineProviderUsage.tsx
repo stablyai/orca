@@ -186,8 +186,6 @@ export function InlineUsageSignInAction({
         type="button"
         variant={filled ? 'soft-fill' : 'theme-accent-link'}
         size="xs"
-        // Why here: the menu item's row classes would override a variant's radius and padding.
-        className={filled ? 'rounded-sm has-[>svg]:px-2.5' : undefined}
         disabled={disabled}
         aria-label={`${t('auto.components.status.bar.StatusBar.c35af53b73', 'Sign in')}: ${accountLabel}`}
       >
