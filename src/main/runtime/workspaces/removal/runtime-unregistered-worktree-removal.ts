@@ -89,16 +89,6 @@ export async function removeRuntimeUnregisteredWorktree(args: {
         .markerOptions
     }
 
-    if (removedMeta?.taskFolderRoot && removedMeta.taskFolderMembers) {
-      await cleanupCompanionMembersForWorktree({
-        taskFolderRoot: removedMeta.taskFolderRoot,
-        members: removedMeta.taskFolderMembers,
-        anchorCheckoutPath: target.path,
-        force: args.force,
-        deleteBranch: removedMeta.preserveBranchOnDelete !== true,
-        nestedOnly: true
-      })
-    }
     await deleteUnregisteredDirectory(args, deletionGuard)
     return (await hasEffectiveArchiveScriptAsync(repo))
       ? { archiveHookSkipped: { reason: 'not-attempted' } }
@@ -209,6 +199,16 @@ async function deleteUnregisteredDirectory(
   try {
     await args.stopPtys(args.target.id, args.allowUnverifiedPtyStop)
     await assertRuntimeWorktreeRemovalTargetUnchanged(args.store, args.target)
+    if (args.removedMeta?.taskFolderRoot && args.removedMeta.taskFolderMembers) {
+      await cleanupCompanionMembersForWorktree({
+        taskFolderRoot: args.removedMeta.taskFolderRoot,
+        members: args.removedMeta.taskFolderMembers,
+        anchorCheckoutPath: args.target.path,
+        force: args.force,
+        deleteBranch: args.removedMeta.preserveBranchOnDelete !== true,
+        nestedOnly: true
+      })
+    }
     await (usesNativeWindowsRemoval(args.target.path, args.localOptions)
       ? removeWorktree(args.repo.path, args.target.path, args.force, {
           ...args.localOptions,
