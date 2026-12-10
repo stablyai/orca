@@ -2,6 +2,7 @@ import {
   useEffectEvent,
   useLayoutEffect,
   useRef,
+  useState,
   type PointerEvent as ReactPointerEvent
 } from 'react'
 import { createPortal } from 'react-dom'
@@ -11,10 +12,12 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type {
-  ComputerLivePreviewScope,
-  ComputerLivePreviewState,
-  ComputerLivePreviewTarget
+import {
+  COMPUTER_PREVIEW_CLICK_MS,
+  type ComputerLivePreviewScope,
+  type ComputerLivePreviewState,
+  type ComputerLivePreviewTarget,
+  type ComputerPreviewClick
 } from '../../../../../shared/computer/computer-use-runtime-types'
 
 const HEADER_HEIGHT = 32
@@ -43,6 +46,23 @@ export function clampComputerUsePreviewPosition(
 
 // The panel never takes focus, so typing stays in the composer while it opens, updates or moves.
 const keepFocus = (event: { preventDefault: () => void }): void => event.preventDefault()
+
+function PreviewClickRing({ click }: { click: ComputerPreviewClick }): React.JSX.Element {
+  const [age] = useState(() => Math.max(0, Date.now() - click.at))
+  return (
+    <span
+      aria-hidden
+      data-computer-use-click=""
+      className="pointer-events-none absolute size-4 -translate-1/2 animate-out rounded-full border border-agent-working ring-1 ring-media-canvas fade-out-0 fill-mode-forwards motion-reduce:[animation-timing-function:step-end]"
+      style={{
+        left: `${click.x * 100}%`,
+        top: `${click.y * 100}%`,
+        animationDelay: `${-age}ms`,
+        animationDuration: `${COMPUTER_PREVIEW_CLICK_MS}ms`
+      }}
+    />
+  )
+}
 
 /** A read-only, draggable picture-in-picture of the window a chat's agent operates, or of the whole display showing it. */
 export function NativeChatComputerUsePreview(props: {
@@ -231,7 +251,7 @@ export function NativeChatComputerUsePreview(props: {
         {frame ? (
           <div
             className={cn(
-              'relative mx-auto',
+              'relative mx-auto overflow-hidden',
               retired && 'opacity-40 grayscale',
               props.late && 'opacity-60'
             )}
@@ -258,6 +278,9 @@ export function NativeChatComputerUsePreview(props: {
                   height: `${frame.windowFrame.height * 100}%`
                 }}
               />
+            ) : null}
+            {frame.click && !retired ? (
+              <PreviewClickRing key={frame.click.at} click={frame.click} />
             ) : null}
           </div>
         ) : null}

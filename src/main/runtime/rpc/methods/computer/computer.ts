@@ -45,7 +45,7 @@ async function targeted(
     method === 'getAppState'
       ? await callComputerSidecarSnapshot(params)
       : await callComputerSidecarAction(method, params)
-  livePreview.note(callerSessionId, ctx, result)
+  livePreview.note(callerSessionId, ctx, result, method === 'click')
   return result
 }
 

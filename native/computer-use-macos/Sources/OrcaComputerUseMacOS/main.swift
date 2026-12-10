@@ -1026,6 +1026,7 @@ final class Provider {
             }
             let window = candidate.bounds.intersection(display)
             result["screenshot"] = screenshot(encoded)
+            result["captureArea"] = PreviewCaptureArea.area(display, window: candidate.bounds)
             result["windowFrame"] = [
                 "x": (window.minX - display.minX) / display.width,
                 "y": (window.minY - display.minY) / display.height,
@@ -1046,6 +1047,7 @@ final class Provider {
             return result
         }
         result["screenshot"] = screenshot(encoded)
+        result["captureArea"] = PreviewCaptureArea.window(candidate.bounds, imageHeight: image.height, trimmedPixels: trim)
         return result
     }
 
@@ -1285,6 +1287,14 @@ final class Provider {
         }
         let modifiers = try parseClickModifiers(params["modifiers"]?.string)
         let foreground = isForegroundRequest(params)
+        func deliver(at point: CGPoint, element: AXUIElement? = nil) throws -> [String: Any] {
+            unfocusedTargetClick = try clickPointer(at: point, button: button, count: count, modifiers: modifiers, snapshot: snapshot, foreground: foreground, element: element)
+            return [
+                "windowId": Int(snapshot.windowId), "windowWidth": snapshot.windowBounds.width, "windowHeight": snapshot.windowBounds.height,
+                "x": point.x - snapshot.windowBounds.minX, "y": point.y - snapshot.windowBounds.minY,
+                "at": Int64(Date().timeIntervalSince1970 * 1000),
+            ]
+        }
         if let elementIndex = try optionalInteger(params, "elementIndex") {
             let record = try element(snapshot, elementIndex)
             try requireEnabled(record, snapshot: snapshot)
@@ -1311,29 +1321,23 @@ final class Provider {
                 try requireBackgroundInputReachable(snapshot, input: "pointer click")
             }
             let point = try pointerTarget(record, snapshot: snapshot)
-            unfocusedTargetClick = try clickPointer(at: point, button: button, count: count, modifiers: modifiers, snapshot: snapshot, foreground: foreground, element: record.element)
-            guard unselectedRow else {
-                return actionMetadata(
-                    path: "synthetic",
-                    fallbackReason: "actionUnsupported",
-                    verification: unverifiedAction(reason: "synthetic_input")
-                )
-            }
-            return rowClickMetadata(
-                try RowSelectionClick.confirm(record.element, ax: rowSelection),
-                path: "synthetic",
-                actionName: nil
-            )
+            let clickPoint = try deliver(at: point, element: record.element)
+            var action = unselectedRow
+                ? try rowClickMetadata(RowSelectionClick.confirm(record.element, ax: rowSelection), path: "synthetic", actionName: nil)
+                : actionMetadata(path: "synthetic", fallbackReason: "actionUnsupported", verification: unverifiedAction(reason: "synthetic_input"))
+            action["clickPoint"] = clickPoint
+            return action
         }
         if !foreground {
             try requireBackgroundInputReachable(snapshot, input: "pointer click")
         }
         let point = try coordinatePoint(params: params, xKey: "x", yKey: "y", snapshot: snapshot)
-        unfocusedTargetClick = try clickPointer(at: point, button: button, count: count, modifiers: modifiers, snapshot: snapshot, foreground: foreground)
-        return actionMetadata(
+        var action = actionMetadata(
             path: "synthetic",
             verification: unverifiedAction(reason: "synthetic_input")
         )
+        action["clickPoint"] = try deliver(at: point)
+        return action
     }
 
     /// The selection reading back on verifies a row click; a row it never selected stays unverified.

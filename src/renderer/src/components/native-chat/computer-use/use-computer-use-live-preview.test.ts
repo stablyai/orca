@@ -71,3 +71,23 @@ it('metadata for B replaces A’s identity and revokes A’s pixels even if a hi
   await act(async () => pending.resolve(display))
   expect(hook.result.current).toMatchObject({ target: b, answer: null, late: false })
 })
+
+it('a still-fresh click can mark a live frame but cannot replay across closing and reopening the same target', async () => {
+  let at = 0
+  const hook = mount(async (frame) => ({
+    state: 'live',
+    target: a,
+    frame: frame
+      ? { src: 'form', width: 400, height: 300, click: { x: 0.25, y: 0.5, at } }
+      : undefined
+  }))
+  await act(async () => {})
+  await act(() => vi.advanceTimersByTimeAsync(10))
+  at = Date.now()
+  await act(() => vi.advanceTimersByTimeAsync(300))
+  expect(hook.result.current.answer).toMatchObject({ frame: { click: { x: 0.25, y: 0.5, at } } })
+  hook.rerender({ active: true, scope: null })
+  hook.rerender({ active: true, scope: 'display' })
+  await act(async () => {})
+  expect(hook.result.current.answer).toMatchObject({ frame: { src: 'form', click: undefined } })
+})

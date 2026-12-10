@@ -1,10 +1,13 @@
-import type {
-  ComputerAppInfo,
-  ComputerWindowCapture,
-  ComputerLivePreviewScope,
-  ComputerLivePreviewState,
-  ComputerLivePreviewTarget,
-  ComputerSnapshotResult
+import {
+  COMPUTER_PREVIEW_CLICK_MS,
+  type ComputerActionResult,
+  type ComputerAppInfo,
+  type ComputerClickPoint,
+  type ComputerWindowCapture,
+  type ComputerLivePreviewScope,
+  type ComputerLivePreviewState,
+  type ComputerLivePreviewTarget,
+  type ComputerPreviewClick
 } from '../../shared/computer/computer-use-runtime-types'
 
 type CaptureWindow = (params: {
@@ -20,6 +23,7 @@ type TrackedTarget = {
   windowTitle: string
   revision: number
   updatedAt: number
+  click?: ComputerClickPoint
 }
 
 type Unavailable = Extract<ComputerLivePreviewState, { state: 'unavailable' }>['reason']
@@ -32,6 +36,27 @@ const UNAVAILABLE_BY_CODE: Readonly<Record<string, Unavailable>> = {
   screen_locked: 'window_hidden',
   permission_denied: 'permission_denied',
   unsupported_capability: 'unsupported'
+}
+
+function projectClick(
+  click: ComputerClickPoint | undefined,
+  area: ComputerWindowCapture['captureArea'],
+  now: number
+): ComputerPreviewClick | undefined {
+  if (
+    !click ||
+    !area ||
+    !(click.at <= now && now - click.at < COMPUTER_PREVIEW_CLICK_MS) ||
+    click.windowWidth !== area.windowWidth ||
+    click.windowHeight !== area.windowHeight ||
+    !(click.x >= 0 && click.x < area.windowWidth && click.y >= 0 && click.y < area.windowHeight) ||
+    !(area.width > 0 && area.height > 0)
+  ) {
+    return undefined
+  }
+  const x = (click.x - area.x) / area.width
+  const y = (click.y - area.y) / area.height
+  return x >= 0 && x < 1 && y >= 0 && y < 1 ? { x, y, at: click.at } : undefined
 }
 
 /** Each chat's latest computer-use window on this host, in memory only, and fresh frames of that window or its display. */
@@ -48,7 +73,8 @@ export class ComputerLivePreview {
   note(
     sessionId: string | undefined,
     from: { caller?: { kind: string }; pairedDeviceId?: string },
-    { snapshot }: ComputerSnapshotResult
+    { snapshot, action }: ComputerActionResult,
+    clicked = false
   ): void {
     const windowId = snapshot.window.id
     // A session id names a chat only on its own host, so only this host's CLI may claim one.
@@ -69,7 +95,14 @@ export class ComputerLivePreview {
       windowId,
       windowTitle: snapshot.window.title,
       revision: sameWindow ? previous.revision : ++this.lastRevision,
-      updatedAt: this.now()
+      updatedAt: this.now(),
+      click: clicked
+        ? action?.clickPoint?.windowId === windowId
+          ? action.clickPoint
+          : undefined
+        : sameWindow
+          ? previous.click
+          : undefined
     })
     for (const oldest of this.targets.keys()) {
       if (this.targets.size <= MAX_TRACKED_CHATS) {
@@ -128,7 +161,12 @@ export class ComputerLivePreview {
         src: `data:image/${format};base64,${data}`,
         width,
         height,
-        windowFrame: capture.windowFrame
+        windowFrame: capture.windowFrame,
+        // A click delivered during this capture belongs on a later frame.
+        click:
+          latest.click === target.click
+            ? projectClick(target.click, capture.captureArea, this.now())
+            : undefined
       }
     }
   }

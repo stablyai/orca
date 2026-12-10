@@ -1,10 +1,11 @@
 import { useLayoutEffect, useMemo, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { delayUnlessAborted } from '../../../../../shared/concurrency/abort-aware-delay'
-import type {
-  ComputerLivePreviewScope,
-  ComputerLivePreviewState,
-  ComputerLivePreviewTarget
+import {
+  COMPUTER_PREVIEW_CLICK_MS,
+  type ComputerLivePreviewScope,
+  type ComputerLivePreviewState,
+  type ComputerLivePreviewTarget
 } from '../../../../../shared/computer/computer-use-runtime-types'
 
 const TARGET_POLL_MS = 2_000
@@ -67,6 +68,7 @@ export function useComputerUseLivePreview(
       return
     }
     const stop = new AbortController()
+    const watchingSince = Date.now()
     void (async () => {
       while (!stop.signal.aborted) {
         const started = Date.now()
@@ -83,9 +85,16 @@ export function useComputerUseLivePreview(
         if (late && !stop.signal.aborted) {
           setPoll((current) => (current.run === run ? { ...current, late: true } : current))
         }
-        const answer = await request
+        let answer = await request
         if (stop.signal.aborted) {
           return
+        }
+        if (answer?.state === 'live' && answer.frame?.click) {
+          const at = answer.frame.click.at
+          const now = Date.now()
+          if (!(at > watchingSince && at <= now && now - at < COMPUTER_PREVIEW_CLICK_MS)) {
+            answer = { ...answer, frame: { ...answer.frame, click: undefined } }
+          }
         }
         const turnAgeMs = workingStartedAt ? Date.now() - workingStartedAt : Infinity
         const target =

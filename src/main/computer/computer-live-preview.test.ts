@@ -33,6 +33,59 @@ function display(pid: number, windowId: number): ComputerWindowCapture {
 }
 
 describe('ComputerLivePreview', () => {
+  it('projects a delivered point into the actual crop or display, never into missing or resized geometry', async () => {
+    let now = 5_000
+    let windowWidth = 400
+    const preview = new ComputerLivePreview(
+      async ({ pid, windowId, scope }) => ({
+        ...display(pid, windowId),
+        captureArea: {
+          windowWidth,
+          windowHeight: 300,
+          ...(scope === 'display'
+            ? { x: 50, y: -164, width: 1200, height: 656 }
+            : { x: 0, y: 28, width: 400, height: 272 })
+        }
+      }),
+      () => now
+    )
+    const noteClick = (x: number, y: number, windowId = 101): void =>
+      preview.note(
+        'a',
+        CLI,
+        {
+          ...observed(11, 101),
+          action: {
+            path: 'synthetic',
+            clickPoint: { x, y, windowWidth: 400, windowHeight: 300, windowId, at: 5_000 }
+          }
+        },
+        true
+      )
+    const click = async (scope: 'window' | 'display' = 'window') => {
+      const state = await preview.read('a', true, scope)
+      return state.state === 'live' ? state.frame?.click : undefined
+    }
+    noteClick(200, 164)
+    expect(await click()).toEqual({ x: 0.5, y: 0.5, at: 5_000 })
+    expect(await click('display')).toEqual({ x: 0.125, y: 0.5, at: 5_000 })
+    windowWidth = 450
+    expect(await click()).toBeUndefined()
+    windowWidth = 400
+    noteClick(20, 12)
+    expect(await click()).toBeUndefined()
+    expect(await click('display')).toBeUndefined()
+    noteClick(200, 164, 99)
+    expect(await click()).toBeUndefined()
+    noteClick(200, 164)
+    preview.note('a', CLI, observed(11, 102))
+    preview.note('a', CLI, observed(11, 101))
+    expect(await click()).toBeUndefined()
+    noteClick(200, 164)
+    now += 1_500
+    expect(await click()).toBeUndefined()
+  })
+
   it('lets only this host’s CLI name a chat, and shows each chat only its own window', async () => {
     const asked: string[] = []
     const preview = new ComputerLivePreview(async ({ pid, windowId, scope }) => {
