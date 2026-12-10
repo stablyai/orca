@@ -13,6 +13,7 @@ import {
 } from '../../../../../shared/keybindings/macos-symbolic-hotkeys'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { ActivePluginCommand } from '@/store/plugins/catalog/plugin-contribution-catalog'
+import { remoteTerminalKeybindingDefinition } from '../../../../../shared/keybindings/remote-terminal-actions'
 import { buildPluginCommandKeybindingDefinitions } from '@/lib/plugins/commands/plugin-command-keybindings'
 import { isPluginCommandInactiveFloatingWorkspaceAlias } from '@/lib/plugins/commands/plugin-command-floating-workspace'
 import { isPluginCommandUnavailableBoardAlias } from '@/lib/plugins/commands/plugin-command-board-alias'
@@ -33,6 +34,8 @@ export function buildShortcutDefinitionCatalog(
   options: {
     disabledTuiAgents: readonly TuiAgent[]
     pluginCommands: readonly ActivePluginCommand[]
+    /** Paired Orca servers; each gets a New Terminal row. */
+    runtimeEnvironments?: readonly { id: string; name: string }[]
     keybindings: KeybindingOverrides
     platform: NodeJS.Platform
     macCapturedDigitChords?: readonly MacCapturedDigitChord[]
@@ -55,12 +58,24 @@ export function buildShortcutDefinitionCatalog(
         !isPluginCommandUnavailableBoardAlias(command, options.workspaceBoardAvailable !== false)
     )
   )
+  const remoteTerminalDefinitions = (options.runtimeEnvironments ?? []).map((environment) =>
+    remoteTerminalKeybindingDefinition(environment, {
+      title: t('remoteTerminal.newTerminalOn', 'New Terminal on {{server}}', {
+        server: environment.name
+      }),
+      group: t('remoteTerminal.shortcutGroup', 'Remote Orca Servers')
+    })
+  )
   const inactiveActionIds: readonly KeybindingActionId[] = [
     ...inactiveFloatingWorkspaceActionIds(options.floatingWorkspaceShortcutsActive),
     ...(options.workspaceBoardAvailable === false ? (['workspace.openBoard'] as const) : [])
   ]
   // Rows, conflicts and the live map agree: an inactive action is neither listed nor checked.
-  const groups = groupDefinitions(options.disabledTuiAgents, pluginDefinitions, inactiveActionIds)
+  const groups = groupDefinitions(
+    options.disabledTuiAgents,
+    [...pluginDefinitions, ...remoteTerminalDefinitions],
+    inactiveActionIds
+  )
   const definitions = groups.flatMap((group) => group.items)
   const definitionsByAction = new Map(definitions.map((definition) => [definition.id, definition]))
   const ignoredConflictActionIds = [
@@ -75,7 +90,9 @@ export function buildShortcutDefinitionCatalog(
     {
       ignoredActionIds: ignoredConflictActionIds,
       // Plugin defaults can conflict with the static registry before any user customization.
-      relevantActionIds: pluginDefinitions.map((definition) => definition.id),
+      relevantActionIds: [...pluginDefinitions, ...remoteTerminalDefinitions].map(
+        (definition) => definition.id
+      ),
       // Warn when main intercepts a custom chord before the renderer receives it.
       includeMainProcessInterception: true
     }
