@@ -54,7 +54,7 @@ function getOrCreateEntry(key: string): Entry {
   return entry
 }
 
-function pruneIfUnused(key: string, entry: Entry): void {
+const pruneIfUnused = (key: string, entry: Entry): void => {
   if (entry.listeners.size === 0 && entry.inFlight === null) {
     entries.delete(key)
   }
@@ -68,13 +68,13 @@ const withDisplayName = (
   current.accounts.some((a) => a.id === accountId)
     ? {
         ...current,
-        accounts: current.accounts.map((a) => {
-          if (a.id !== accountId) {
-            return a
-          }
-          const { displayName: _prev, ...rest } = a
-          return displayName ? { ...rest, displayName } : rest
-        })
+        accounts: current.accounts.map((a) =>
+          a.id !== accountId
+            ? a
+            : displayName
+              ? { ...a, displayName }
+              : (({ displayName: _prev, ...rest }) => rest)(a)
+        )
       }
     : current
 
@@ -86,13 +86,11 @@ function reconcileRenames(
   if (committedRenames.size === 0 || startedAt === undefined) {
     return state
   }
-  let reconciled = state
-  for (const [accountId, rename] of committedRenames) {
-    if (startedAt <= rename.afterSequence) {
-      reconciled = withDisplayName(reconciled, accountId, rename.displayName)
-    }
-  }
-  return reconciled
+  return [...committedRenames].reduce(
+    (acc, [id, rename]) =>
+      startedAt <= rename.afterSequence ? withDisplayName(acc, id, rename.displayName) : acc,
+    state
+  )
 }
 
 function commit(entry: Entry, next: AgyAccountListSnapshot): void {
@@ -103,10 +101,15 @@ function commit(entry: Entry, next: AgyAccountListSnapshot): void {
   entry.listeners.forEach((listener) => listener())
 }
 
+export type AgyAccountListSequence = { write: number; rename: number }
+
 export const captureAgyAccountListSequence = (
   owner: RuntimeClientTarget,
   target: AntigravityAccountTarget
-): number => entries.get(agyAccountListKey(owner, target))?.renameSequence ?? 0
+): AgyAccountListSequence => {
+  const entry = entries.get(agyAccountListKey(owner, target))
+  return { write: entry?.writeSequence ?? 0, rename: entry?.renameSequence ?? 0 }
+}
 
 export function refreshAgyAccountList(
   owner: RuntimeClientTarget,
@@ -173,17 +176,25 @@ export function applyAgyAccountList(
   owner: RuntimeClientTarget,
   target: AntigravityAccountTarget,
   state: AntigravityAccountState,
-  startedAtSequence?: number
+  startedAt?: AgyAccountListSequence
 ): void {
   const key = agyAccountListKey(owner, target)
   const entry = getOrCreateEntry(key)
-  const reconciled = reconcileRenames(state, startedAtSequence, entry.committedRenames)
+  const overlapped =
+    entry.inFlight !== null ||
+    entry.rereadQueued ||
+    (startedAt !== undefined && startedAt.write !== entry.writeSequence)
+  const reconciled = reconcileRenames(state, startedAt?.rename, entry.committedRenames)
   entry.writeSequence += 1
   entry.inFlight = null
   entry.rereadQueued = false
   entry.rereadQuiet = true
   commit(entry, { state: reconciled, error: null })
-  pruneIfUnused(key, entry)
+  if (overlapped && entry.listeners.size > 0) {
+    void refreshAgyAccountList(owner, target, { quiet: true })
+  } else {
+    pruneIfUnused(key, entry)
+  }
 }
 
 export function applyAgyAccountRename(
@@ -229,35 +240,26 @@ const resolveAccountIds = (
 export function useAgyAccountList(
   owner: RuntimeClientTarget,
   target: AntigravityAccountTarget,
-  {
-    follow,
-    quiet = true,
-    onLoginChange,
-    fallback
-  }: {
+  options: {
     follow: boolean
     quiet?: boolean
     onLoginChange?: () => void
     fallback?: AgyAccountIdFallback
   }
 ) {
-  const ownerKind = owner.kind
+  const { follow, quiet = true, onLoginChange, fallback } = options
   const environmentId = owner.kind === 'environment' ? owner.environmentId : null
-  const targetRuntime = target.runtime
   const targetWslDistro = target.wslDistro ?? null
   const stableOwner = useMemo<RuntimeClientTarget>(
-    () =>
-      ownerKind === 'environment' && environmentId
-        ? { kind: 'environment', environmentId }
-        : { kind: 'local' },
-    [ownerKind, environmentId]
+    () => (environmentId ? { kind: 'environment', environmentId } : { kind: 'local' }),
+    [environmentId]
   )
   const stableTarget = useMemo<AntigravityAccountTarget>(
     () =>
-      targetRuntime === 'wsl'
+      target.runtime === 'wsl'
         ? { runtime: 'wsl', wslDistro: targetWslDistro }
         : { runtime: 'host' },
-    [targetRuntime, targetWslDistro]
+    [target.runtime, targetWslDistro]
   )
   const key = agyAccountListKey(stableOwner, stableTarget)
   const subscribe = useCallback(
@@ -277,13 +279,12 @@ export function useAgyAccountList(
   )
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
   const refresh = useCallback(
-    (options?: RefreshAgyAccountListOptions) =>
-      refreshAgyAccountList(stableOwner, stableTarget, options),
+    (opts?: RefreshAgyAccountListOptions) => refreshAgyAccountList(stableOwner, stableTarget, opts),
     [stableOwner, stableTarget]
   )
   const apply = useCallback(
-    (next: AntigravityAccountState, startedAtSequence?: number) =>
-      applyAgyAccountList(stableOwner, stableTarget, next, startedAtSequence),
+    (next: AntigravityAccountState, startedAt?: AgyAccountListSequence) =>
+      applyAgyAccountList(stableOwner, stableTarget, next, startedAt),
     [stableOwner, stableTarget]
   )
   const captureSequence = useCallback(
@@ -297,7 +298,7 @@ export function useAgyAccountList(
   }, [follow, quiet, refresh])
   const shown = useAgyLoginChange(
     stableOwner,
-    follow && targetRuntime === 'host',
+    follow && target.runtime === 'host',
     snapshot.state,
     () => void refresh({ fresh: true, quiet: true }),
     onLoginChange ?? noop,
