@@ -7,6 +7,7 @@ import { useBotDiscord, type BotDiscordView } from '@/lib/bot-discord-state'
 import { useBotGitHub } from '@/lib/bot-github-state'
 import { useBotLinear } from '@/lib/bot-linear-state'
 import { useBotSlack } from '@/lib/bot-slack-state'
+import { useBotTelegram, type BotTelegramView } from '@/lib/bot-telegram-state'
 import type { Bot } from '../../../../shared/bot-types'
 import {
   botConnectorEntries as sharedBotConnectorEntries,
@@ -37,6 +38,7 @@ export type BotConnectorSources = {
   slack: BotSlackView
   linear: BotLinearView
   discord?: BotDiscordView
+  telegram?: BotTelegramView
   github: BotGitHubView
   google: GoogleHostView
   composio: ComposioBotView
@@ -71,6 +73,7 @@ export function useBotConnectorInventory(
   const hostId = bot?.hostId ?? ownBotHost().hostId
   const linear = useBotLinear(hostId, shown)
   const discord = useBotDiscord(hostId, shown)
+  const telegram = useBotTelegram(hostId, shown)
   const github = useBotGitHub(hostId, shown)
   // No bot shown (or one without Google) reads nothing, so the host it would read is only a placeholder.
   const google = useGoogleHost(bot ? botTarget(bot) : ownBotHost().target, bot?.google === true)
@@ -99,12 +102,12 @@ export function useBotConnectorInventory(
     return {
       entries: botConnectorEntries(
         bot,
-        { slack, linear, discord, github, google, composio, tools },
+        { slack, linear, discord, telegram, github, google, composio, tools },
         t
       ),
       unresolved
     }
-  }, [bot, slack, linear, discord, github, google, composio, tools, t])
+  }, [bot, slack, linear, discord, telegram, github, google, composio, tools, t])
 }
 
 /** The list itself, from the bot and its sources. */
@@ -114,6 +117,7 @@ export function botConnectorEntries(
     slack,
     linear,
     discord = { status: 'off' },
+    telegram = { status: 'off' },
     github,
     google,
     composio,
@@ -135,6 +139,13 @@ export function botConnectorEntries(
       linearCardFace(workspace, linear, null).status?.tone === 'attention',
     discordNeedsOwner: (server) =>
       discordCardFace(server, discord, null).status?.tone === 'attention',
+    telegramNeedsOwner: (tg) => {
+      if (telegram.status !== 'ready') {
+        return false
+      }
+      const live = telegram.telegram.bots.find((b) => b.telegramBotId === tg.telegramBotId)
+      return live?.pollState === 'conflict' || live?.pollState === 'auth_error'
+    },
     github: {
       installations:
         github.status === 'ready' && github.github.account ? github.github.installations : [],

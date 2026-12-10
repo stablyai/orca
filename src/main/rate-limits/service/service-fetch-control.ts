@@ -19,6 +19,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
       !this.codexOnlyFetchQueued &&
       !this.claudeOnlyFetchQueued &&
       !this.grokOnlyFetchQueued &&
+      !this.kimiOnlyFetchQueued &&
       !this.cursorOnlyFetchQueued &&
       !this.copilotOnlyFetchQueued &&
       !this.openCodeGoOnlyFetchQueued &&
@@ -40,6 +41,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
       this.codexOnlyFetchQueued ||
       this.claudeOnlyFetchQueued ||
       this.grokOnlyFetchQueued ||
+      this.kimiOnlyFetchQueued ||
       this.cursorOnlyFetchQueued ||
       this.copilotOnlyFetchQueued ||
       this.openCodeGoOnlyFetchQueued ||
@@ -123,6 +125,8 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
     this.inactiveAntigravityQueue.forceQueued = false
     this.inactiveAntigravityQueue.signInHolds.clear()
     this.inactiveAntigravityQueue.lastReadAt.clear()
+    this.inactiveClaudeQueuedForce?.deferred.resolve()
+    this.inactiveClaudeQueuedForce = null
   }
 
   protected clearSharedQueuedFetches(): void {
@@ -130,6 +134,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
     this.codexOnlyFetchQueued = false
     this.claudeOnlyFetchQueued = false
     this.grokOnlyFetchQueued = false
+    this.kimiOnlyFetchQueued = false
     this.cursorOnlyFetchQueued = false
     this.copilotOnlyFetchQueued = false
     this.openCodeGoOnlyFetchQueued = false

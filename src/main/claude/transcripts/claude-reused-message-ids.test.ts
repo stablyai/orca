@@ -11,6 +11,7 @@ import {
 } from './claude-reused-message-ids'
 import { createClaudeTranscriptImportPlan } from './claude-transcript-import-plan'
 import { createClaudeTranscriptItemReader } from './claude-transcript-item-reader'
+import { parseJournalHistoryMutations } from '../../native-chat/agent-session-journal/writing/journal-writer-step'
 
 let uuid = 0
 const assistant = (id: string, apiBlockIndex: number, thinking = false) => ({
@@ -121,7 +122,10 @@ it("restores a reused id's reply onto its own saved frame row, not the source bl
   }
   await items.loadRow(msg2, 'session')
   await plan.restore(msg2)
-  const mutations = (await plan.finish())?.flatMap((entry) => entry.mutations) ?? []
+  const mutations =
+    (await plan.finish())?.flatMap((entry) =>
+      parseJournalHistoryMutations(entry.serializedMutations)
+    ) ?? []
   plan.dispose()
   expect(
     mutations.flatMap((row) =>

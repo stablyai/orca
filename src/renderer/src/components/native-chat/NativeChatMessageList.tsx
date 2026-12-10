@@ -145,6 +145,7 @@ export function NativeChatMessageList({
     shown,
     liveTurnKey,
     deliveryNotices,
+    journalSubmissions,
     inSubagent: subagentId !== null,
     agent: session.agent
   })
@@ -238,6 +239,7 @@ export function NativeChatMessageList({
   const toolRunScroll = useToolRunScroll(scrollRef, isVisible, transcriptWindow, transcriptScroll)
   const olderHistory = useNativeChatOlderHistoryAutoload({
     scrollRef,
+    contentRef,
     historyKey: `${session.agent}:${session.sessionId ?? ''}:${session.olderHistoryGeneration}`,
     isVisible,
     hasMore: showOlderHistory,

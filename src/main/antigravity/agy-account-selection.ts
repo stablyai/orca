@@ -97,6 +97,11 @@ export class AgyAccountSelection {
     return this.updatedAts.get(accountId)
   }
 
+  /** Monotonic counter bumped on every host selection or login change. */
+  selectionRevision(): number {
+    return this.revision
+  }
+
   /** Marks an account ID as removed while any live tracked invocation still references it. */
   noteRemoved(accountId: string): void {
     this.savedIds.delete(accountId)

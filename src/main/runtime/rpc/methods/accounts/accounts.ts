@@ -67,7 +67,7 @@ async function refreshExplicitProviderUsage(
       provider === 'claude'
         ? [
             rateLimits.refreshClaudeForTarget(state.claudeTarget, true),
-            rateLimits.fetchInactiveClaudeAccountsOnOpen(false)
+            rateLimits.fetchInactiveClaudeAccountsOnOpen(false, true)
           ]
         : [
             rateLimits.refreshCodexForTarget(state.codexTarget, true),
@@ -84,6 +84,7 @@ async function refreshExplicitProviderUsage(
       await rateLimits.refreshAntigravity({ allowDisabled: false })
       void rateLimits.fetchInactiveAntigravityAccountsOnOpen(true).catch(() => {})
     },
+    kimi: () => rateLimits.refreshKimi(),
     grok: () => rateLimits.refreshGrok(),
     cursor: () => rateLimits.refreshCursor(),
     copilot: () => rateLimits.refreshCopilot(),
