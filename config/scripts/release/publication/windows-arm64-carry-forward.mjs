@@ -135,14 +135,15 @@ export async function inspectDraftWindowsArm64Assets({
   if (!assets) {
     return null
   }
+  // Propagate GitHub transport errors so a transient 5xx cannot misclassify fresh draft assets as carried-forward.
+  const res = await githubFetch(
+    fetchImpl,
+    `https://api.github.com/repos/${repo}/releases/assets/${assets.manifest.id}`,
+    token,
+    'application/octet-stream'
+  )
+  const manifestText = await res.text()
   try {
-    const res = await githubFetch(
-      fetchImpl,
-      `https://api.github.com/repos/${repo}/releases/assets/${assets.manifest.id}`,
-      token,
-      'application/octet-stream'
-    )
-    const manifestText = await res.text()
     const manifest = validateWindowsArm64ManifestForRelease({
       manifestText,
       targetTag,

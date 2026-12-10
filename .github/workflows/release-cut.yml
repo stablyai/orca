@@ -1862,15 +1862,23 @@ jobs:
           release_assets="$(jq -r --arg tag "$TAG" '.[] | select(.tag_name == $tag) | .assets[] | select(.size > 0 and (.state == null or .state == "uploaded")) | .name' <<<"$releases_json")"
           expected_version="${TAG#v}"
 
-          read_draft_manifest_version() {
+          read_draft_manifest_meta() {
             local manifest_name="$1"
-            local asset_id
+            local asset_id manifest_text version size
             asset_id="$(jq -r --arg tag "$TAG" --arg name "$manifest_name" '.[] | select(.tag_name == $tag) | .assets[] | select(.name == $name and .size > 0 and (.state == null or .state == "uploaded")) | .id' <<<"$releases_json" | head -n 1)"
             if [ -z "$asset_id" ]; then
+              printf '\t\n'
               return 0
             fi
-            gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id" \
-              | awk -F': ' '/^version:[[:space:]]*/ { v=$2; gsub(/[\r\n"'\'' ]/, "", v); print v; exit }'
+            manifest_text="$(gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id")"
+            version="$(awk -F': ' '/^version:[[:space:]]*/ { v=$2; gsub(/[\r\n"'\'' ]/, "", v); print v; exit }' <<<"$manifest_text")"
+            size="$(awk -F': ' '/^[[:space:]]+size:[[:space:]]*/ { s=$2; gsub(/[\r\n"'\'' ]/, "", s); print s; exit }' <<<"$manifest_text")"
+            printf '%s\t%s\n' "$version" "$size"
+          }
+
+          read_draft_asset_size() {
+            local asset_name="$1"
+            jq -r --arg tag "$TAG" --arg name "$asset_name" '.[] | select(.tag_name == $tag) | .assets[] | select(.name == $name and .size > 0 and (.state == null or .state == "uploaded")) | .size' <<<"$releases_json" | head -n 1
           }
 
           missing_x64=()
@@ -1880,10 +1888,14 @@ jobs:
             fi
           done
           if [ "${#missing_x64[@]}" -eq 0 ]; then
-            x64_manifest_version="$(read_draft_manifest_version "latest.yml")"
+            IFS=$'\t' read -r x64_manifest_version x64_manifest_size < <(read_draft_manifest_meta "latest.yml")
+            x64_exe_size="$(read_draft_asset_size "orca-windows-setup.exe")"
             if [ "$x64_manifest_version" != "$expected_version" ]; then
               echo "Draft $TAG has stale latest.yml version '${x64_manifest_version:-<missing>}' (expected $expected_version); treating x64 assets as missing."
               missing_x64+=("latest.yml(stale:${x64_manifest_version:-missing})")
+            elif [ -z "$x64_manifest_size" ] || [ "$x64_manifest_size" != "$x64_exe_size" ]; then
+              echo "Draft $TAG has mismatched latest.yml size '${x64_manifest_size:-<missing>}' vs orca-windows-setup.exe '${x64_exe_size:-<missing>}'; treating x64 assets as missing."
+              missing_x64+=("orca-windows-setup.exe(size-mismatch)")
             fi
           fi
 
@@ -1901,12 +1913,16 @@ jobs:
           fi
 
           if [ "$RELEASE_WINDOWS_ARM64" = "true" ]; then
-            # Opt-in recovery must replace carried-forward ARM64 assets whose manifest version predates $TAG.
+            # Opt-in recovery must replace carried-forward or partially-clobbered ARM64 assets on draft $TAG.
             if [ "${#missing_arm64[@]}" -eq 0 ]; then
-              arm64_manifest_version="$(read_draft_manifest_version "latest-arm64.yml")"
+              IFS=$'\t' read -r arm64_manifest_version arm64_manifest_size < <(read_draft_manifest_meta "latest-arm64.yml")
+              arm64_exe_size="$(read_draft_asset_size "orca-windows-setup-arm64.exe")"
               if [ "$arm64_manifest_version" != "$expected_version" ]; then
                 echo "Draft $TAG has stale latest-arm64.yml version '${arm64_manifest_version:-<missing>}' (expected $expected_version); treating ARM64 assets as missing so opt-in signing replaces them."
                 missing_arm64+=("latest-arm64.yml(stale:${arm64_manifest_version:-missing})")
+              elif [ -z "$arm64_manifest_size" ] || [ "$arm64_manifest_size" != "$arm64_exe_size" ]; then
+                echo "Draft $TAG has mismatched latest-arm64.yml size '${arm64_manifest_size:-<missing>}' vs orca-windows-setup-arm64.exe '${arm64_exe_size:-<missing>}'; treating ARM64 assets as missing so opt-in signing replaces them."
+                missing_arm64+=("orca-windows-setup-arm64.exe(size-mismatch)")
               fi
             fi
             if [ "${#missing_arm64[@]}" -gt 0 ]; then

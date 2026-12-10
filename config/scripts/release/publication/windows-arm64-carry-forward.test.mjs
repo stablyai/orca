@@ -444,14 +444,16 @@ describe('windows-arm64-carry-forward', () => {
       ]
     })
 
-    const runRecoveryWithDraftTriple = async (draftTriple) => {
+    const runRecoveryWithDraftTriple = async (draftTriple, { manifestStatus = 200 } = {}) => {
       const draftRelease = makeDraftRelease(draftTriple)
       const fetchImpl = async (url, options = {}) => {
         if (url.endsWith('/releases?per_page=100&page=1')) {
           return makeMockResponse([draftRelease], { isJson: true })
         }
         if (url.endsWith('/releases/assets/303')) {
-          return makeMockResponse(draftTriple.manifestBytes)
+          return manifestStatus === 200
+            ? makeMockResponse(draftTriple.manifestBytes)
+            : makeMockResponse('service unavailable', { status: manifestStatus })
         }
         if (url.endsWith('/git/ref/tags/v1.4.306')) {
           return makeMockResponse(
@@ -491,7 +493,7 @@ describe('windows-arm64-carry-forward', () => {
         if (url.endsWith('/releases')) {
           return makeMockResponse([draftRelease], { isJson: true })
         }
-        throw new Error(`Unexpected fetch URL: ${url}`)
+        throw new Error(`Unexpected fetch URL: ${String(url)}`)
       }
       return createDraftRelease({
         repo: 'stablyai/orca',
@@ -515,6 +517,11 @@ describe('windows-arm64-carry-forward', () => {
     expect(carriedResult.windowsArm64CarryForward).toEqual({ sourceTag: '', version: '1.4.304' })
     expect(patchedBodies[1].startsWith(formatWindowsArm64CarryForwardReleaseNote('1.4.304'))).toBe(
       true
+    )
+
+    // Transport error (e.g. 503) inspecting draft's existing latest-arm64.yml must fail rather than mislabel notes.
+    await expect(runRecoveryWithDraftTriple(freshTriple, { manifestStatus: 503 })).rejects.toThrow(
+      /GitHub request failed 503/
     )
   })
 
