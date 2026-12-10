@@ -2255,7 +2255,8 @@
         "updateNeeded": "Update Orca on {{host}} to manage its bots here",
         "offline": "Can’t reach {{host}}",
         "relayedWslUpdateNeeded": "Update Orca in this WSL host on {{machine}} to manage its bots here",
-        "relayedWslStopped": "This WSL host is stopped. Start it in Orca on {{machine}} to manage its bots here"
+        "relayedWslStopped": "This WSL host is stopped. Start it in Orca on {{machine}} to manage its bots here",
+        "relayedWslIdle": "This WSL host is asleep. Open one of its workspaces to wake it and manage its bots here"
       },
       "connectorsOnHost": "Where people can reach the bots on {{host}}.",
       "enableOnHost": "Enable bots on {{host}}",

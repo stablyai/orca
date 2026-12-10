@@ -14,7 +14,10 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import { ensureRuntimeEnvironmentCompatible } from '../compatibility/runtime-compatibility-probe'
 import { clearRuntimeCompatibilityCache } from '../compatibility/runtime-compatibility-cache'
 import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
-import { relistRelayedWslHostAfterRefusal } from '../../hosts/relayed-wsl-hosts/relayed-wsl-host-catalog'
+import {
+  relistRelayedWslHostAfterRefusal,
+  relistRelayedWslHostAfterWake
+} from '../../hosts/relayed-wsl-hosts/relayed-wsl-host-catalog'
 
 type RuntimeRpcCallOptions = {
   timeoutMs?: number
@@ -111,7 +114,11 @@ export async function callRuntimeRpcResponse<TResult>(
   options: RuntimeRpcCallOptions = {}
 ): Promise<RuntimeRpcSuccess<TResult>> {
   try {
-    return await callRuntimeRpcResponseOnce<TResult>(target, method, params, options)
+    const response = await callRuntimeRpcResponseOnce<TResult>(target, method, params, options)
+    if (target.kind === 'environment') {
+      void relistRelayedWslHostAfterWake(target.environmentId)
+    }
+    return response
   } catch (error) {
     if (relayedHostRefused(target, error)) {
       void relistRelayedWslHostAfterRefusal(target.environmentId)

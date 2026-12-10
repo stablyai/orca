@@ -153,6 +153,12 @@ describe('relayed WSL host calls', () => {
             label: 'Old',
             relay: 'ready',
             wsl: { distro: 'Debian', clientsNeedUpdate: true }
+          },
+          {
+            hostId: 'runtime:wsl-idle',
+            label: 'Idle',
+            relay: 'ready',
+            wsl: { distro: 'Alpine', idle: true }
           }
         ]
       }
@@ -177,6 +183,18 @@ describe('relayed WSL host calls', () => {
         distro: 'Debian',
         relay: 'ready',
         needsUpdate: true
+      },
+      {
+        environmentId: toRelayedWslHostEnvironmentId({
+          pairedEnvironmentId: 'windows',
+          hostEnvironmentId: 'wsl-idle'
+        }),
+        pairedEnvironmentId: 'windows',
+        pairedName: 'Windows',
+        label: 'Idle',
+        distro: 'Alpine',
+        relay: 'ready',
+        idle: true
       }
     ])
     expect(parseRelayedWslHostEnvironmentId(rows[0]!.environmentId)).toEqual(target)

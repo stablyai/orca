@@ -3,7 +3,7 @@ import {
   refreshDefaultLinkedLinearIssue
 } from '../../../lib/work-items/linear/linear-linked-issue-refresh'
 import { enqueueTerminalSideEffectBatch } from '@/components/terminal-pane/pty-transport/output/terminal-side-effect-facts-handler'
-import { emitPairedBotsChanged, emitPairedBotsStreamCameBack } from '@/lib/bot-host-listing'
+import { emitPairedBotsChanged } from '@/lib/bot-host-listing'
 import { readBotChangeScopeWithItems } from '../../../../../shared/bots/bot-change-scope'
 import { emitRuntimeClientWindowEvent } from './runtime-client-window-events'
 import { applyHostWorkspaceRowEvent } from '../workspace-catalog/worktree-metadata-set-events'
@@ -53,8 +53,9 @@ import type { WorktreeEventRuntime } from '../workspace-catalog/worktree-event-r
 import { noteOrchestrationSessionWorkersChanged } from '@/lib/orchestration-session-workers'
 import { readPublishedSortOrders } from '../../../store/slices/worktrees/listing/worktree-sort-order-patch'
 import {
+  catchUpHostAfterGap,
+  createRelayedStreamFollower,
   refreshStreamHostStatus,
-  relistOnRelayedStreamRefusal,
   syncStreamsOnRelayedWslHostLists,
   withRelayedStreamErrorRelist
 } from './relayed-wsl-host-client-events'
@@ -234,6 +235,8 @@ export function registerRuntimeClientIpcBridge(
   if (stopCatalogChanged) {
     unsubs.push(stopCatalogChanged)
   }
+  const catchUpAfterGap = (id: string): void => catchUpHostAfterGap(id, requestProjectRefresh)
+  const followRelayedStream = createRelayedStreamFollower(catchUpAfterGap)
   const runtimeClientEventsSync = createRuntimeClientEventsSync({
     getDesiredEnvironmentIds: () => getRuntimeClientEventEnvironmentIds(readSyncState()),
     getSubscriptionKey: (environmentId) => buildRuntimeClientEventEnvironmentKey([environmentId]),
@@ -261,12 +264,7 @@ export function registerRuntimeClientIpcBridge(
           invalidateRuntimeClientEventReplay({
             getSshStateReference: () => useAppStore.getState().sshStateByEnvironment,
             refreshRuntimeStatus: () => refreshStreamHostStatus(environmentId),
-            requestProjectRefresh: () => {
-              requestProjectRefresh(environmentId)
-              // Changes during the outage were lost, not queued: reads from before prove nothing now.
-              emitPairedBotsStreamCameBack(environmentId)
-              useAppStore.getState().recheckAgentCliUpdates({ kind: 'environment', environmentId })
-            },
+            requestProjectRefresh: () => catchUpAfterGap(environmentId),
             markEnvironmentSshStateStale: () =>
               useAppStore.getState().markEnvironmentSshStateStale(environmentId),
             hydrateEnvironmentSshState: () =>
@@ -276,7 +274,7 @@ export function registerRuntimeClientIpcBridge(
         },
         { hostsBrowserPages: hostsBrowserPagesFor(environmentId), onClose }
       )
-      return relistOnRelayedStreamRefusal(environmentId, subscription)
+      return followRelayedStream(environmentId, subscription)
     },
     onEvent: handleRuntimeClientEvent
   })

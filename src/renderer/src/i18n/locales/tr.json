@@ -2409,7 +2409,8 @@
         "updateNeeded": "Botları buradan yönetmek için {{host}} üzerindeki Orca’yı güncelleyin",
         "offline": "{{host}} adresine ulaşılamıyor",
         "relayedWslUpdateNeeded": "Botlarını buradan yönetmek için {{machine}} üzerindeki bu WSL ana bilgisayarında Orca’yı güncelleyin",
-        "relayedWslStopped": "Bu WSL ana bilgisayarı durduruldu. Botlarını buradan yönetmek için {{machine}} üzerindeki Orca’da başlatın"
+        "relayedWslStopped": "Bu WSL ana bilgisayarı durduruldu. Botlarını buradan yönetmek için {{machine}} üzerindeki Orca’da başlatın",
+        "relayedWslIdle": "Bu WSL ana bilgisayarı uykuda. Uyandırıp botlarını buradan yönetmek için çalışma alanlarından birini açın"
       },
       "connectorsOnHost": "İnsanların {{host}} üzerindeki botlara ulaşabileceği yerler.",
       "enableOnHost": "{{host}} üzerindeki botları etkinleştir",

@@ -99,6 +99,8 @@ describe('bots on a paired machine’s own WSL host', () => {
     expect(listing(view({ stopped: true }), stale, true).state).toBe('offline')
     expect(listing(view({ stopped: true }), stale, false).state).toBeNull()
     expect(listing(view({ relay: 'unavailable' }), stale, true).state).toBe('offline')
+    // Idle-stopped: a bot read would wake it, booting the distro with no one asking (E9).
+    expect(listing(view({ idle: true }), stale, true).state).toBe('offline')
     expect(listing(view(), statuses([BOTS_MOBILE_RUNTIME_CAPABILITY], false), true).state).toBe(
       'offline'
     )

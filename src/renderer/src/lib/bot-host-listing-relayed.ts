@@ -6,7 +6,7 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import { lastVerifiedRuntimeStatus } from '../../../shared/remote-runtime/host-status/runtime-host-status'
 import { parseRelayedWslHostEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
-import { isLoadableRelayedWslHost } from '../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { isFollowableRelayedWslHost } from '../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import type { RelayedWslHostView } from '../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
@@ -44,8 +44,9 @@ export function listRelayedWslBotHosts(
     const machine = runtimeHostConnectionStateForEntry(
       input.runtimeStatusByEnvironmentId?.get(host.pairedEnvironmentId)
     )
+    // A stopped or idle-stopped host is never read: a read would start it with no one asking (E9).
     const reachable =
-      isLoadableRelayedWslHost(host) &&
+      isFollowableRelayedWslHost(host) &&
       (machine === 'connected' || machine === 'workspace-window-closed')
     const status = reachable
       ? lastVerifiedRuntimeStatus(input.runtimeStatusByEnvironmentId?.get(host.environmentId))

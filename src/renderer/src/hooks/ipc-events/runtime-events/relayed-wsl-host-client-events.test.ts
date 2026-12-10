@@ -65,7 +65,9 @@ describe('client events from a paired machine’s own WSL host', () => {
   it.each([
     ['stopped', view({ stopped: true })],
     ['not relayable', view({ relay: 'unavailable' })],
-    ['too old to relay to', view({ needsUpdate: true })]
+    ['too old to relay to', view({ needsUpdate: true })],
+    // Its machine would wake it for the stream, booting the distro with no one asking (E9).
+    ['stopped idle by its machine', view({ idle: true })]
   ])('never opens a stream to a host that is %s', (_label, host) => {
     setRelayedWslHosts([host])
     expect(getRuntimeClientEventEnvironmentIds(syncState())).toEqual([])

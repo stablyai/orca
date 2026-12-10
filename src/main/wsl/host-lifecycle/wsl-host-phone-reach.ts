@@ -16,6 +16,19 @@ export type PhoneWake = 'never' | 'status' | 'call'
 // Longer than the 5 min idle timeout, so a phone's status probes cannot keep a host awake.
 const PHONE_STATUS_WAKE_INTERVAL_MS = 15 * 60_000
 
+// Opened by a client on its own to follow a host, never because a person asked: like no method
+// at all, they never wake an idle-stopped host (E9). A person's next call does.
+const FOLLOWING_STREAMS: ReadonlySet<string> = new Set(['runtime.clientEvents.subscribe'])
+
+/** What a relayed request opening `method` may do to an idle-stopped host. */
+export function phoneWakeFor(method: string | undefined): PhoneWake {
+  // No method (a grant resync) is nobody asking, so it never wakes.
+  if (method === undefined || FOLLOWING_STREAMS.has(method)) {
+    return 'never'
+  }
+  return method === 'status.get' ? 'status' : 'call'
+}
+
 /** What a paired phone may know of a host: `stopped` only once a stop was confirmed. */
 export type WslHostPhoneReach = 'hidden' | 'ready' | 'stopped' | 'unavailable'
 

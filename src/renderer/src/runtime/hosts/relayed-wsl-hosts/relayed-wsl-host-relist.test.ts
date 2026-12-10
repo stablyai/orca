@@ -5,6 +5,7 @@ import type { RelayedWslHostView } from '../../../../../shared/remote-runtime/re
 import {
   refreshRelayedWslHosts,
   relistRelayedWslHostAfterRefusal,
+  relistRelayedWslHostAfterWake,
   setRelayedWslHostStatusStore
 } from './relayed-wsl-host-catalog'
 
@@ -78,5 +79,18 @@ describe('re-reading the host list after a relayed WSL host is refused', () => {
     setRelayedWslHosts([{ ...view, relay: 'unavailable' }])
     expect(relistRelayedWslHostAfterRefusal(view.environmentId)).toBeNull()
     expect(list).not.toHaveBeenCalled()
+  })
+})
+
+describe('re-reading the host list after a person’s call woke an idle host', () => {
+  it('re-reads once, so its streams and bots follow it awake; an awake host costs no read', async () => {
+    const list = vi.fn(async () => [{ pairedEnvironmentId: 'windows', hosts: [view] }])
+    vi.stubGlobal('window', { api: { runtimeEnvironments: { listRelayedWslHosts: list } } })
+    setRelayedWslHosts([view])
+    expect(relistRelayedWslHostAfterWake(view.environmentId)).toBeNull()
+    setRelayedWslHosts([{ ...view, idle: true }])
+    await relistRelayedWslHostAfterWake(view.environmentId)
+    expect(relistRelayedWslHostAfterWake(view.environmentId)).toBeNull()
+    expect(list).toHaveBeenCalledTimes(1)
   })
 })

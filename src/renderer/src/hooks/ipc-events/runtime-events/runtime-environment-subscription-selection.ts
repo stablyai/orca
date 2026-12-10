@@ -6,7 +6,7 @@ import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtim
 import type { AppState } from '../../../store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {
-  isLoadableRelayedWslHost,
+  isFollowableRelayedWslHost,
   relayedWslHostsSnapshot
 } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import type { RelayedWslHostView } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
@@ -85,10 +85,11 @@ export function getRuntimeClientEventEnvironmentIds(
     }
   }
   // A paired machine's own WSL host streams through that machine while the machine lists it as
-  // reachable and is itself in contact; a stopped host gets no stream, so nothing here starts it.
+  // reachable and awake and is itself in contact; a stopped or idle-stopped host gets no stream,
+  // since opening one would start it with no one asking.
   for (const host of state.relayedWslHosts?.values() ?? []) {
     if (
-      isLoadableRelayedWslHost(host) &&
+      isFollowableRelayedWslHost(host) &&
       isRuntimeHostStillInContact(state, host.pairedEnvironmentId)
     ) {
       ids.add(host.environmentId)

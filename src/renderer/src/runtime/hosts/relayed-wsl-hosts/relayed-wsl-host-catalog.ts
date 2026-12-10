@@ -131,9 +131,20 @@ export function relistRelayedWslHostAfterRefusal(
   environmentId: string
 ): Promise<readonly RelayedWslHostView[]> | null {
   const view = relayedWslHostOf(toRuntimeExecutionHostId(environmentId))
-  if (!view || loadableRelayedWslHostIds([view]).length === 0) {
-    return null
-  }
+  return view && loadableRelayedWslHostIds([view]).length > 0 ? relistOnce(view) : null
+}
+
+/** A person's call just answered on a host its machine listed as stopped idle, so the call woke
+ *  it: read the list again, once per listing, so its streams and bots follow it awake. */
+export function relistRelayedWslHostAfterWake(
+  environmentId: string
+): Promise<readonly RelayedWslHostView[]> | null {
+  const view = relayedWslHostOf(toRuntimeExecutionHostId(environmentId))
+  return view?.idle ? relistOnce(view) : null
+}
+
+function relistOnce(view: RelayedWslHostView): Promise<readonly RelayedWslHostView[]> | null {
+  const { environmentId } = view
   // Why: a list read while the machine is offline omits it, dropping the host's label and status.
   if (!statusStore?.machineConnected(view.pairedEnvironmentId)) {
     return null

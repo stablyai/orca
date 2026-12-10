@@ -1748,7 +1748,8 @@
         "updateNeeded": "Mettez à jour Orca sur {{host}} pour gérer ses bots ici",
         "offline": "Impossible de joindre {{host}}",
         "relayedWslUpdateNeeded": "Mettez à jour Orca dans cet hôte WSL sur {{machine}} pour gérer ses bots ici",
-        "relayedWslStopped": "Cet hôte WSL est arrêté. Démarrez-le dans Orca sur {{machine}} pour gérer ses bots ici"
+        "relayedWslStopped": "Cet hôte WSL est arrêté. Démarrez-le dans Orca sur {{machine}} pour gérer ses bots ici",
+        "relayedWslIdle": "Cet hôte WSL est en veille. Ouvrez l’un de ses espaces de travail pour le réveiller et gérer ses bots ici"
       },
       "connectorsOnHost": "Où l’on peut joindre les bots sur {{host}}.",
       "enableOnHost": "Activer les bots sur {{host}}",
