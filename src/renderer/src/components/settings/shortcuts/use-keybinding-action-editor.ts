@@ -58,6 +58,7 @@ export function useKeybindingActionEditor() {
   const setKeybindingOverride = useAppStore((state) => state.setKeybindingOverride)
   const resetKeybindingOverride = useAppStore((state) => state.resetKeybindingOverride)
   const pluginCommands = useEditableRunnablePluginCommands()
+  const runtimeEnvironments = useAppStore((state) => state.runtimeEnvironments)
   const mountedRef = useMountedRef()
   const [errors, setErrors] = useState<KeybindingActionErrors>({})
   const macCapturedDigitChords = useMacCapturedDigitChords({ enabled: isMac })
@@ -72,6 +73,7 @@ export function useKeybindingActionEditor() {
         {
           disabledTuiAgents,
           pluginCommands,
+          runtimeEnvironments,
           keybindings,
           platform,
           macCapturedDigitChords,
@@ -90,6 +92,7 @@ export function useKeybindingActionEditor() {
       missionControlConflictMessage,
       platform,
       pluginCommands,
+      runtimeEnvironments,
       t
     ]
   )

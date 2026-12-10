@@ -1,5 +1,5 @@
 import React from 'react'
-import { FilePlus, FileText, Globe, Smartphone, TerminalSquare } from 'lucide-react'
+import { FilePlus, FileText, Globe, Server, Smartphone, TerminalSquare } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { MobileEmulatorTabIntroCallout } from '../../emulator-pane/tab-intro/MobileEmulatorTabIntroCallout'
 import { NewTabMenuTipSlot } from '../menu-fit/NewTabMenuTipSlot'
@@ -7,6 +7,8 @@ import { ShellIcon } from '../../terminal/shells/ShellIcon'
 import { useAppStore } from '@/store/index'
 import { usePluginNewFiles } from '@/store/plugins/file-creation/plugin-new-files'
 import { PluginContributionIcon } from '../../plugins/PluginContributionIcon'
+import { openRemoteTerminal } from '@/lib/remote-terminal/open-remote-terminal'
+import { remoteTerminalActionId } from '../../../../../shared/keybindings/remote-terminal-actions'
 import type { WindowsShellMenuEntry } from './tab-bar-windows-shell-options'
 import { isMacOs } from '../model/use-tab-bar-runtime-model'
 import type { TabBarCreateMenuController } from './tab-bar-create-menu-contract'
@@ -73,6 +75,7 @@ export function TabBarStaticCreateMenu({
     onOpenFileTab
   } = props
   const pluginNewFiles = usePluginNewFiles()
+  const runtimeEnvironments = useAppStore((state) => state.runtimeEnvironments)
   // A teammate's emulator streams the host's simulator to their own tab, as a paired desktop's does.
   const emulatorOffered = !terminalOnly && mobileEmulatorCreationEnabled
   const simulatorAvailable = emulatorOffered && mobileEmulatorEnabled
@@ -104,6 +107,19 @@ export function TabBarStaticCreateMenu({
             }
           }
         ]
+  // One row per paired Orca server: a focused terminal in that server's last-used workspace.
+  const remoteTerminalItems: TabBarCreateRowItem[] = runtimeEnvironments.map((environment) => ({
+    id: `remote-terminal:${environment.id}`,
+    label: t('remoteTerminal.newTerminalOn', 'New Terminal on {{server}}', {
+      server: environment.name
+    }),
+    icon: <Server className={ICON_CLASS} />,
+    actionId: remoteTerminalActionId(environment.id),
+    run: () => {
+      queueNewActiveTerminalFocusAfterNewTabMenuClose()
+      void openRemoteTerminal(environment.id)
+    }
+  }))
   const browserItems: TabBarCreateRowItem[] =
     !terminalOnly && managedBrowserCreationEnabled
       ? [
@@ -189,11 +205,13 @@ export function TabBarStaticCreateMenu({
           ...markdownItems,
           ...openMarkdownItems,
           ...terminalItems,
+          ...remoteTerminalItems,
           ...browserItems,
           ...simulatorItems
         ]
       : [
           ...terminalItems,
+          ...remoteTerminalItems,
           ...browserItems,
           ...markdownItems,
           ...openMarkdownItems,

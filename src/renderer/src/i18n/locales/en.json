@@ -33893,5 +33893,10 @@
       "alwaysAllow": "Always allow {{host}}",
       "cancel": "Cancel"
     }
+  },
+  "remoteTerminal": {
+    "newTerminalOn": "New Terminal on {{server}}",
+    "shortcutGroup": "Remote Orca Servers",
+    "noWorkspace": "Open a workspace on {{server}} first, then try again."
   }
 }

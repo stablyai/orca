@@ -26,6 +26,8 @@ export type KeybindingMatchOptions = {
 
 export type AgentTabActionId = `tab.newAgent.${TuiAgent}`
 export type PluginKeybindingActionId = `plugin:${string}`
+/** New terminal on one paired Orca server, keyed by its environment id. */
+export type RemoteTerminalActionId = `remoteTerminal:${string}`
 
 export type KeybindingActionId =
   | 'worktree.quickOpen'
@@ -135,6 +137,7 @@ export type KeybindingActionId =
   | 'botItem.previous'
   | 'botItem.next'
   | PluginKeybindingActionId
+  | RemoteTerminalActionId
 
 export type KeybindingOverrides = Partial<Record<KeybindingActionId, string[]>>
 
