@@ -170,18 +170,21 @@ export async function browserRootPath(def: ChromiumBrowserDef): Promise<string |
       : []),
     ...(def.linuxSnapRoots ?? []).map((root) => join(home, root))
   ]
-  // Flatpak and Snap installs keep their profiles inside the sandbox; the most recently used install wins.
-  let newest: { root: string; mtimeMs: number } | null = null
+  // Flatpak and Snap installs keep their profiles inside the sandbox. A fixed order keeps every
+  // import category (cookies, passwords, history, extensions) on the same install.
   for (const root of [nativeRoot, ...sandboxedRoots]) {
-    const mtimeMs = await stat(join(root, 'Local State')).then(
-      (info) => info.mtimeMs,
-      () => null
-    )
-    if (mtimeMs !== null && (!newest || mtimeMs > newest.mtimeMs)) {
-      newest = { root, mtimeMs }
+    if (await isFile(join(root, 'Local State'))) {
+      return root
     }
   }
-  return newest?.root ?? nativeRoot
+  return nativeRoot
+}
+
+async function isFile(path: string): Promise<boolean> {
+  return stat(path).then(
+    (info) => info.isFile(),
+    () => false
+  )
 }
 
 export function isSafeBrowserProfileDirectory(directory: string): boolean {

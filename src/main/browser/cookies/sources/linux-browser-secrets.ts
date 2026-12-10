@@ -27,7 +27,9 @@ export type LinuxBrowserSecretQuery = {
 export type LinuxBrowserSecrets = {
   password: Buffer | null
   portalSecrets: Buffer[]
+  // Why the password, or every portal secret, could not be read.
   failure?: LinuxCookieKeyFailure
+  portalFailure?: LinuxCookieKeyFailure
 }
 
 const KWALLET_SERVICES = [
@@ -49,48 +51,54 @@ type Lookup = {
   connection: DbusSessionConnection
   query: LinuxBrowserSecretQuery
   secrets: LinuxBrowserSecrets
-  remainingMs: () => number
+  deadline: number
+  // Set once the user dismisses an unlock prompt, so the Secret Service doesn't ask again.
+  promptDismissed: boolean
 }
 
 /** Reads the browser's Safe Storage password and portal secrets over D-Bus, with no helper tools installed. */
 export async function readLinuxBrowserSecrets(
   query: LinuxBrowserSecretQuery
 ): Promise<LinuxBrowserSecrets> {
-  const secrets: LinuxBrowserSecrets = { password: null, portalSecrets: [] }
+  const deadline = Date.now() + LOOKUP_BUDGET_MS
+  const unavailable: LinuxBrowserSecrets = {
+    password: null,
+    portalSecrets: [],
+    failure: 'key-unavailable',
+    portalFailure: 'key-unavailable'
+  }
   const socketPath = await sessionBusSocketPath()
   if (!socketPath) {
-    return { ...secrets, failure: 'key-unavailable' }
+    return unavailable
   }
   let connection: DbusSessionConnection
   try {
-    connection = await DbusSessionConnection.open(socketPath, CALL_TIMEOUT_MS)
+    connection = await DbusSessionConnection.open(
+      socketPath,
+      Math.min(CALL_TIMEOUT_MS, LOOKUP_BUDGET_MS)
+    )
   } catch {
-    return { ...secrets, failure: 'key-unavailable' }
+    return unavailable
   }
-  const deadline = Date.now() + LOOKUP_BUDGET_MS
+  const secrets: LinuxBrowserSecrets = { password: null, portalSecrets: [] }
   // Closing rejects every pending call, so an unanswered dialog can't outlast the budget.
-  const budgetTimer = setTimeout(() => connection.close(), LOOKUP_BUDGET_MS)
+  const budgetTimer = setTimeout(() => connection.close(), Math.max(0, deadline - Date.now()))
   try {
-    const lookup = { connection, query, secrets, remainingMs: () => deadline - Date.now() }
+    const lookup: Lookup = { connection, query, secrets, deadline, promptDismissed: false }
     // One backend failing must not hide the other.
     await readSecretService(lookup).catch(() => {})
     const kde = isKdeDesktopSession()
-    // KWallet's portal backend serves KDE sessions only; a dismissed unlock prompt is not shown again.
-    if (
-      (!secrets.password || (kde && secrets.portalSecrets.length === 0)) &&
-      secrets.failure !== 'keyring-locked'
-    ) {
+    // KWallet's portal backend serves KDE sessions only.
+    if (!secrets.password || (kde && secrets.portalSecrets.length === 0)) {
       await readKWallet(lookup, kde).catch(() => {})
     }
   } finally {
     clearTimeout(budgetTimer)
     connection.close()
   }
-  if (!secrets.password) {
-    secrets.failure ??= 'key-unavailable'
-  } else {
-    secrets.failure = undefined
-  }
+  secrets.failure = secrets.password ? undefined : (secrets.failure ?? 'key-unavailable')
+  secrets.portalFailure =
+    secrets.portalSecrets.length > 0 ? undefined : (secrets.portalFailure ?? 'key-unavailable')
   return secrets
 }
 
@@ -116,7 +124,7 @@ async function readSecretService(lookup: Lookup): Promise<void> {
         ...query.applications.map((application) => ({ application }))
       ]
       for (const attributes of passwordQueries) {
-        const secret = await searchSecret(lookup, session, attributes)
+        const secret = await searchSecret(lookup, session, attributes, 'failure')
         if (secret) {
           secrets.password = secret
           break
@@ -125,10 +133,12 @@ async function readSecretService(lookup: Lookup): Promise<void> {
     }
     for (const appId of query.portalAppIds) {
       // gnome-keyring's RetrieveSecret store; its items are readable only through Service.GetSecrets.
-      const secret = await searchSecret(lookup, session, {
-        'xdg:schema': 'org.freedesktop.portal.Secret',
-        app_id: appId
-      })
+      const secret = await searchSecret(
+        lookup,
+        session,
+        { 'xdg:schema': 'org.freedesktop.portal.Secret', app_id: appId },
+        'portalFailure'
+      )
       if (secret) {
         addPortalSecret(secrets, secret)
       }
@@ -146,10 +156,12 @@ async function readSecretService(lookup: Lookup): Promise<void> {
 }
 
 async function searchSecret(
-  { connection, secrets, remainingMs }: Lookup,
+  lookup: Lookup,
   session: string,
-  attributes: Record<string, string>
+  attributes: Record<string, string>,
+  failureField: 'failure' | 'portalFailure'
 ): Promise<Buffer | null> {
+  const { connection, secrets } = lookup
   const [rawUnlocked, rawLocked] = await connection.call({
     ...SECRET_SERVICE,
     member: 'SearchItems',
@@ -158,15 +170,19 @@ async function searchSecret(
   })
   let items = dbusStringArray(rawUnlocked)
   const locked = dbusStringArray(rawLocked)
-  // A dismissed unlock prompt is not shown again for the remaining lookups.
-  if (items.length === 0 && locked.length > 0 && secrets.failure !== 'keyring-locked') {
-    // Stays set if the prompt is dismissed or times out.
-    secrets.failure = 'keyring-locked'
-    items = await unlockSecretItems(connection, locked, remainingMs())
+  if (items.length === 0 && locked.length > 0) {
+    secrets[failureField] = 'keyring-locked'
+    // A dismissed unlock prompt is not shown again for the remaining lookups.
+    if (lookup.promptDismissed) {
+      return null
+    }
+    lookup.promptDismissed = true
+    items = await unlockSecretItems(connection, locked, lookup.deadline)
     if (items.length === 0) {
       return null
     }
-    secrets.failure = undefined
+    lookup.promptDismissed = false
+    secrets[failureField] = undefined
   }
   if (items.length === 0) {
     return null
@@ -206,7 +222,7 @@ async function nameHasOwner(connection: DbusSessionConnection, name: string): Pr
 }
 
 async function readKWallet(
-  { connection, query, secrets, remainingMs }: Lookup,
+  { connection, query, secrets, deadline }: Lookup,
   kdeSession: boolean
 ): Promise<void> {
   for (const service of KWALLET_SERVICES) {
@@ -222,7 +238,9 @@ async function readKWallet(
           member,
           signature,
           body,
-          timeoutMs
+          timeoutMs,
+          // Outside KDE, a kwalletd that exits between calls must not be restarted.
+          noAutoStart: !kdeSession
         })
       )[0]
     if (!(await call('isEnabled', '', []).catch(() => false))) {
@@ -244,13 +262,18 @@ async function readKWallet(
     }
     // Open (which can show the unlock dialog) only for entries the wallet really has.
     if (!wantPassword && portalAppIds.length === 0) {
-      return
+      continue
     }
     const handle = dbusNumber(
-      await call('open', 'sxs', [wallet, 0n, KWALLET_APP_ID], Math.max(1, remainingMs()))
+      await call('open', 'sxs', [wallet, 0n, KWALLET_APP_ID], Math.max(1, deadline - Date.now()))
     )
     if (handle < 0) {
-      secrets.failure = 'keyring-locked'
+      if (wantPassword) {
+        secrets.failure = 'keyring-locked'
+      }
+      if (portalAppIds.length > 0) {
+        secrets.portalFailure = 'keyring-locked'
+      }
       return
     }
     try {

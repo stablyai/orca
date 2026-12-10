@@ -118,7 +118,7 @@ export async function getLinuxEncryptionKey(
     ...(secrets.password
       ? portalKeys.length > 0
         ? {}
-        : { keyringFailure: 'key-unavailable' }
+        : { keyringFailure: secrets.portalFailure ?? 'key-unavailable' }
       : { keyringUnavailable: true, keyringFailure: secrets.failure ?? 'key-unavailable' })
   }
 }
