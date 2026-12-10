@@ -1,19 +1,20 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { cn } from '@/lib/class-names'
-import { acquireJiraImageUrl } from '@/runtime/jira/runtime-jira-image-cache'
 import { jiraImageReference } from '../../../../../shared/jira/jira-attachment-image'
 import type { JiraUser } from '../../../../../shared/jira/jira-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { avatarInitialFor } from '../../../../../shared/text/avatar-initial'
+import { useJiraImageSrc } from './use-jira-image-src'
 
 type JiraPersonAvatarProps = {
   user?: JiraUser
-  target?: RuntimeClientTarget | null
+  target: RuntimeClientTarget | null
   className: string
 }
 
 export function JiraPersonAvatar(props: JiraPersonAvatarProps): React.JSX.Element {
-  const owner = props.target?.kind === 'environment' ? props.target.environmentId : 'local'
+  const owner =
+    props.target?.kind === 'environment' ? props.target.environmentId : props.target?.kind
   return (
     <ResolvedJiraPersonAvatar
       key={`${owner}:${props.user?.avatarImageUrl ?? props.user?.avatarUrl ?? ''}`}
@@ -27,65 +28,68 @@ function ResolvedJiraPersonAvatar({
   target,
   className
 }: JiraPersonAvatarProps): React.JSX.Element {
-  const [resolved, setResolved] = useState<string>()
-  const [failed, setFailed] = useState(false)
-  const reference = jiraImageReference(user?.avatarImageUrl)
-  // Callers rebuild the target object on each render, so the fetch is keyed by its id.
-  const environmentId = target?.kind === 'environment' ? target.environmentId : null
-  const src = reference
-    ? environmentId
-      ? resolved
-      : user?.avatarImageUrl
-    : /^https?:\/\//i.test(user?.avatarUrl ?? '')
-      ? user?.avatarUrl
-      : undefined
-
-  useEffect(() => {
-    if (!reference || !environmentId) {
-      return
-    }
-    const controller = new AbortController()
-    let release: (() => void) | undefined
-    const owner: RuntimeClientTarget = { kind: 'environment', environmentId }
-    void acquireJiraImageUrl(owner, reference, controller.signal).then(
-      (image) => {
-        if (controller.signal.aborted) {
-          image.release()
-          return
-        }
-        release = image.release
-        setResolved(image.url)
-      },
-      () => {
-        if (!controller.signal.aborted) {
-          setFailed(true)
-        }
-      }
-    )
-    return () => {
-      controller.abort()
-      release?.()
-    }
-  }, [reference, environmentId])
-
+  const reference = target ? jiraImageReference(user?.avatarImageUrl) : null
+  const image = useJiraImageSrc(target, reference)
+  const [rawFailed, setRawFailed] = useState(false)
   const shape = 'shrink-0 rounded-full'
-  if (src && !failed) {
+  if (reference && !image.failed) {
+    if (image.src) {
+      return (
+        <AvatarImage
+          key={image.generation}
+          src={image.src}
+          onError={image.markFailed}
+          className={cn(shape, className)}
+        />
+      )
+    }
+    return <AvatarInitial user={user} className={cn(shape, className)} />
+  }
+  // Main's unauthenticated URL still works on sites that allow anonymous avatars.
+  if (user?.avatarUrl && !rawFailed) {
     return (
-      <img
-        src={src}
-        alt=""
-        loading="lazy"
-        referrerPolicy="no-referrer"
-        onError={() => setFailed(true)}
-        className={cn(shape, 'object-cover', className)}
+      <AvatarImage
+        src={user.avatarUrl}
+        onError={() => setRawFailed(true)}
+        className={cn(shape, className)}
       />
     )
   }
+  return <AvatarInitial user={user} className={cn(shape, className)} />
+}
+
+function AvatarImage({
+  src,
+  onError,
+  className
+}: {
+  src: string
+  onError: () => void
+  className: string
+}): React.JSX.Element {
+  return (
+    <img
+      src={src}
+      alt=""
+      loading="lazy"
+      referrerPolicy="no-referrer"
+      onError={onError}
+      className={cn('object-cover', className)}
+    />
+  )
+}
+
+function AvatarInitial({
+  user,
+  className
+}: {
+  user?: JiraUser
+  className: string
+}): React.JSX.Element {
   return (
     <span
       aria-hidden="true"
       className={cn(
-        shape,
         'flex items-center justify-center border border-border/50 bg-muted/40 text-3xs',
         className
       )}

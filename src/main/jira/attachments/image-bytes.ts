@@ -1,6 +1,5 @@
 import { jiraRequestBinary, type JiraClientForSite } from '../authenticated-request'
-import type { AttachmentMeta } from './meta'
-import type { JiraAvatarImageSource } from './avatar-image-source'
+import type { JiraImageSource } from './image-grants'
 import { attachmentContentUrl } from './content-url'
 import {
   loadAttachmentBytesWithCache,
@@ -17,12 +16,13 @@ import { withJiraDeadline } from '../jira-read-failure'
 import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 
+const JIRA_AVATAR_MAX_BYTES = 512 * 1024
 const downloads = new PrioritySemaphore(3)
 const interests = new Map<string, { controller: AbortController; readers: number }>()
 
 export async function readJiraImageBytes(
   client: JiraClientForSite,
-  meta: AttachmentMeta | JiraAvatarImageSource,
+  meta: JiraImageSource,
   signal?: AbortSignal
 ): Promise<AttachmentImageBytes | null> {
   if (signal?.aborted) {
@@ -73,10 +73,10 @@ export async function readJiraImageBytes(
 
 async function downloadJiraImage(
   client: JiraClientForSite,
-  meta: AttachmentMeta | JiraAvatarImageSource,
+  meta: JiraImageSource,
   signal: AbortSignal
 ): Promise<AttachmentImageBytes | null> {
-  const avatar = 'url' in meta
+  const avatar = meta.kind === 'avatar'
   const url = avatar ? meta.url : attachmentContentUrl(client.site, meta)?.href
   if (!url) {
     return null
@@ -84,7 +84,7 @@ async function downloadJiraImage(
   const binary = await withJiraDeadline(signal, 30_000, (deadline) =>
     waitForPromiseWithSignal(
       jiraRequestBinary(client, url, {
-        maxBytes: avatar ? 512 * 1024 : JIRA_IMAGE_MAX_BYTES,
+        maxBytes: avatar ? JIRA_AVATAR_MAX_BYTES : JIRA_IMAGE_MAX_BYTES,
         signal: deadline,
         rejectRedirects: avatar
       }),

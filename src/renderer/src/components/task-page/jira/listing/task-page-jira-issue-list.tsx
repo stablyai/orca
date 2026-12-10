@@ -27,7 +27,7 @@ type TaskPageJiraIssueListProps = {
   columns: readonly JiraListColumn[]
   formatUpdatedAt: (updatedAt: string) => string
   getStatusTone: (categoryKey: string) => string
-  imageTarget?: RuntimeClientTarget | null
+  imageTarget: RuntimeClientTarget | null
   issues: JiraIssue[]
   onOpenIssue: (issue: JiraIssue) => void
   onStartWorkspace: (issue: JiraIssue) => void
@@ -110,7 +110,7 @@ function JiraIssueRow({
 }: {
   formatUpdatedAt: (updatedAt: string) => string
   getStatusTone: (categoryKey: string) => string
-  imageTarget?: RuntimeClientTarget | null
+  imageTarget: RuntimeClientTarget | null
   issue: JiraIssue
   onOpenIssue: (issue: JiraIssue) => void
   onStartWorkspace: (issue: JiraIssue) => void

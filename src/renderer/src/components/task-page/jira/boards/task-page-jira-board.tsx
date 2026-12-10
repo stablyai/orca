@@ -41,7 +41,7 @@ function matchesDragRef(issue: JiraIssue, ref: JiraBoardIssueDragRef): boolean {
 type TaskPageJiraBoardProps = {
   /** Identifies the board whose saved lane order applies. */
   columnOrderScopeKey: string
-  imageTarget?: RuntimeClientTarget | null
+  imageTarget: RuntimeClientTarget | null
   formatUpdatedAt: (updatedAt: string) => string
   getStatusTone?: (categoryKey: string) => string
   issues: JiraIssue[]

@@ -66,7 +66,7 @@ function AssigneeCell({
   imageTarget
 }: {
   issue: JiraIssue
-  imageTarget?: RuntimeClientTarget | null
+  imageTarget: RuntimeClientTarget | null
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -87,7 +87,7 @@ export function JiraIssueCell({
 }: {
   column: JiraListColumnId
   issue: JiraIssue
-  imageTarget?: RuntimeClientTarget | null
+  imageTarget: RuntimeClientTarget | null
   formatUpdatedAt: (updatedAt: string) => string
   getStatusTone: (categoryKey: string) => string
 }): React.JSX.Element | null {

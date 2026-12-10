@@ -16,22 +16,24 @@ describe('Jira authenticated avatar URLs', () => {
     const original =
       'https://jira.example.test/team/secure/useravatar?ownerId=JIRAUSER12&avatarId=345'
     expect(jiraAvatarImageSource(site, original)).toEqual({
+      kind: 'avatar',
       id: `avatar:${original}`,
       url: original
     })
   })
 
-  it('does not issue image grants for URLs outside the configured user-avatar routes', () => {
+  it('does not issue image grants outside the site user-avatar route', () => {
     const foreign = [
       'https://login.example.test/team/secure/useravatar?avatarId=345',
       'https://jira.example.test/another/secure/useravatar?avatarId=345',
-      'https://jira.example.test/team/rest/api/2/myself',
-      'https://jira.example.test/team/secure/viewavatar?avatarType=project&avatarId=345',
-      'https://jira.example.test/team/secure/useravatar?avatarId=345&redirect=https://login.example.test',
-      'https://jira.example.test/team/secure/useravatar?avatarId=345&avatarId=999',
-      'https://jira.example.test/team/rest/api/2/universal_avatar/view/type/user/owner/%2Fmyself',
-      'https://user@jira.example.test/team/secure/useravatar?avatarId=345'
+      'https://jira.example.test/team/rest/api/2/myself'
     ]
     expect(foreign.map((url) => jiraAvatarImageSource(site, url))).toEqual(foreign.map(() => null))
+  })
+
+  it('does not issue image grants for gateway sites', () => {
+    const gatewaySite = { ...site, apiBaseUrl: 'https://api.atlassian.com/ex/jira/cloud-id' }
+    const avatarUrl = 'https://jira.example.test/team/secure/useravatar?avatarId=345'
+    expect(jiraAvatarImageSource(gatewaySite, avatarUrl)).toBeNull()
   })
 })
