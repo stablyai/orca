@@ -52,10 +52,11 @@ export function withBotAutomationAgents<A extends BotAutomationAgent>(
   return next
 }
 
-/** After the bot's agent changed: its automations that follow it, and its enabled ones pinned to
- *  the agent it left, record the new agent; a pin to any other agent stays. */
+/** After the bot's agent changed: its automations that follow it, and those pinned to the agent it
+ *  left (enabled or not), record the new agent; a pin to any other agent stays. Each moves on its
+ *  own, so one refused write leaves the rest moving; resolves to how many pins really moved. */
 export async function syncBotAutomationAgents(
-  automations: readonly (BotAutomationAgent & Pick<Automation, 'enabled'>)[],
+  automations: readonly BotAutomationAgent[],
   bot: Pick<Bot, 'id' | 'agent' | 'launch'>,
   previousAgent: Bot['agent'],
   update: (automationId: string, patch: BotAutomationAgentPatch) => Promise<unknown>
@@ -67,16 +68,23 @@ export async function syncBotAutomationAgents(
       continue
     }
     const setup = botAutomationSetup(target, bot)
-    if (setup.own) {
-      if (automation.enabled && setup.agent === previousAgent && bot.agent !== previousAgent) {
-        await update(automation.id, {
-          agentId: bot.agent,
-          bot: { ...target, agentSetup: { agent: bot.agent } }
-        })
-        moved += 1
-      }
-    } else if (setup.agent !== automation.agentId) {
-      await update(automation.id, { agentId: setup.agent })
+    const pinMoves = setup.own && setup.agent === previousAgent && bot.agent !== previousAgent
+    const patch: BotAutomationAgentPatch | null = pinMoves
+      ? { agentId: bot.agent, bot: { ...target, agentSetup: { agent: bot.agent } } }
+      : !setup.own && setup.agent !== automation.agentId
+        ? { agentId: setup.agent }
+        : null
+    if (!patch) {
+      continue
+    }
+    try {
+      await update(automation.id, patch)
+      moved += pinMoves ? 1 : 0
+    } catch (error) {
+      console.warn(
+        `[bots] could not move automation ${automation.id} to its bot's new agent`,
+        error
+      )
     }
   }
   return moved

@@ -33,9 +33,13 @@ it('moves followers and enabled pins to the old agent, and leaves other pins alo
       patches[id] = patch
     }
   )
-  expect(moved).toBe(1)
+  expect(moved).toBe(2)
   expect(patches).toEqual({
     follows: { agentId: 'antigravity' },
+    'pinned-old-off': {
+      agentId: 'antigravity',
+      bot: { botId: bot.id, runsIn: 'new', resultsTo: 'none', agentSetup: { agent: 'antigravity' } }
+    },
     'pinned-old': {
       agentId: 'antigravity',
       bot: { botId: bot.id, runsIn: 'new', resultsTo: 'none', agentSetup: { agent: 'antigravity' } }
@@ -54,4 +58,24 @@ it('moves nothing when the agent did not change', async () => {
     }
   )
   expect([moved, patches]).toEqual([0, []])
+})
+
+it('keeps moving the rest, and counts only real moves, when one write is refused', async () => {
+  const written: string[] = []
+  const moved = await syncBotAutomationAgents(
+    [
+      automation('refused', 'codex', true, 'codex'),
+      automation('follows', 'codex', true),
+      automation('pinned-old', 'codex', true, 'codex')
+    ],
+    bot,
+    'codex',
+    async (id) => {
+      if (id === 'refused') {
+        throw new Error('refused')
+      }
+      written.push(id)
+    }
+  )
+  expect([moved, written]).toEqual([1, ['follows', 'pinned-old']])
 })

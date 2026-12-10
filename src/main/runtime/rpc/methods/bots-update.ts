@@ -1,5 +1,6 @@
 // `bots.update`: the owner-only fields refused to anyone else, then the update and what follows it.
 import type { BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
+import { hostOffersNewChatAgent } from './bots-agent-choices'
 import { ownerOnly } from './bots-caller-gates'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
@@ -46,6 +47,15 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     // A teammate's Orca may rename the shared agent, not change who reaches it or its permission.
     if (botShareScopeOf(context)) {
       throw new InvalidArgumentError(refusal)
+    }
+  }
+  if (
+    u.agent !== undefined &&
+    u.agent !== context.runtime.bots.list().find((entry) => entry.id === params.botId)?.agent
+  ) {
+    // Settings only offers agents this computer can start; a command line asks the same list.
+    if (!(await hostOffersNewChatAgent(context.runtime, u.agent))) {
+      throw new InvalidArgumentError(`${u.agent} isn't installed or can't start on this computer.`)
     }
   }
   let projectChanged = false

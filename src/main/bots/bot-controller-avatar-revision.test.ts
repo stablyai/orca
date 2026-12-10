@@ -6,7 +6,7 @@ import { closeTestStores, createStore, testState } from '../persistence/persiste
 import type { Store } from '../persistence/loading-store/store'
 import { BOT_AVATAR_FILE, mascotAvatar } from '../../shared/bot-avatar'
 import { RuntimeProjectGroupController } from '../runtime/repositories/runtime-project-group-controller'
-import { BotController } from './bot-controller'
+import { BotController, type BotControllerDependencies } from './bot-controller'
 import { botsRootFolder, localBotHomeFilesystem } from './bot-home'
 
 /** A PNG header for a square image; `salt` changes the bytes without changing the size. */
@@ -34,6 +34,7 @@ vi.mock('../telemetry/client', () => ({ track: vi.fn() }))
 describe('BotController', () => {
   let store: Store
   let bots: BotController
+  let deps: BotControllerDependencies
   const botsRoot = () => botsRootFolder()
 
   beforeEach(() => {
@@ -50,7 +51,7 @@ describe('BotController', () => {
       cleanupRemovedFolderWorkspaceState: vi.fn(),
       emitWorktreeLifecycle: vi.fn()
     })
-    bots = new BotController({
+    deps = {
       getStore: () => store,
       notifyBotsWritten: vi.fn(),
       createFolderWorkspace: async (input) =>
@@ -62,13 +63,35 @@ describe('BotController', () => {
       slackIconsRoot: () => join(testState.dir, 'bot-slack-icons'),
       filesystem: localBotHomeFilesystem,
       forgetBot: vi.fn()
-    })
+    }
+    bots = new BotController(deps)
   })
 
   afterEach(async () => {
     await closeTestStores()
     rmSync(testState.dir, { recursive: true, force: true })
     rmSync(osHome.dir, { recursive: true, force: true })
+  })
+
+  describe('agent change', () => {
+    it('tells the automations which agent the bot left, and hands back how many pins moved', async () => {
+      const changed = vi.fn(async () => 2)
+      const withHook = new BotController({
+        ...deps,
+        botAgentChanged: changed
+      })
+      const bot = await withHook.create({
+        name: 'Mover',
+        avatar: mascotAvatar('A1'),
+        agent: 'codex'
+      })
+      const moved = vi.fn()
+      await withHook.update(bot.id, { agent: 'claude' }, moved)
+      expect(changed).toHaveBeenCalledWith(expect.objectContaining({ agent: 'claude' }), 'codex')
+      expect(moved).toHaveBeenCalledWith(2)
+      await withHook.update(bot.id, { agent: 'claude' }, moved)
+      expect(changed).toHaveBeenCalledTimes(1)
+    })
   })
 
   describe('avatar revision', () => {
