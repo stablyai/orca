@@ -40,6 +40,7 @@ import { renameBotGroupRoom } from '@/lib/bot-group-room-rename'
 import { botGroupRenameErrorMessage } from '../../bots/bot-presentation'
 import { toast } from 'sonner'
 import { terminalTabHasUnreadActivity } from '../terminal-tabs/terminal-tab-activity-status'
+import { useTerminalParentSessionLink } from '../terminal-tabs/terminal-parent-session-link'
 import { useTranslate } from '@/i18n/use-translate'
 
 // Why only values and `actions`: anything a tab draws must be a compared prop, or a skipped render shows it stale.
@@ -116,6 +117,11 @@ function TabBarItemRow({
             : item
   const chatNaming = useStructuredChatTabNaming(
     item.type === 'agent-session' ? item.data : undefined
+  )
+  const parentSession = useTerminalParentSessionLink(
+    worktreeId,
+    effectiveItem.type === 'terminal' ? effectiveItem.data.parentSessionId : undefined,
+    effectiveItem.type === 'terminal' ? effectiveItem.data.parentSessionTitle : undefined
   )
   const namingFailure = useStructuredChatTabNamingFailure(
     item.type === 'agent-session' ? item.data : undefined
@@ -195,6 +201,7 @@ function TabBarItemRow({
         isChatView={isChatView}
         onToggleViewMode={viewModeTabId ? () => actions.toggleViewMode(viewModeTabId) : undefined}
         isExpanded={isExpanded}
+        parentSession={parentSession}
         onActivate={actions.activateTerminal}
         onToggleExpand={actions.togglePaneExpand}
       />

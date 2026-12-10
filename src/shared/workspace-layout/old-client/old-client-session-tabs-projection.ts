@@ -273,6 +273,11 @@ function terminalRows(tab: LayoutTerminalTab, scope: Scope): RuntimeMobileSessio
       ...(leaf?.ptyId ? { ptyId: leaf.ptyId } : {}),
       ...(leaf?.incarnationId ? { incarnationId: leaf.incarnationId } : {}),
       ...(tabWide && tab.terminal.launchAgent ? { launchAgent: tab.terminal.launchAgent } : {}),
+      ...(tab.terminal.parentSessionId ? { parentSessionId: tab.terminal.parentSessionId } : {}),
+      ...(tab.terminal.parentSessionTitle
+        ? { parentSessionTitle: tab.terminal.parentSessionTitle }
+        : {}),
+      ...(tab.terminal.parentSessionKeepOpen ? { parentSessionKeepOpen: true as const } : {}),
       ...(tab.terminal.startupCwd ? { startupCwd: tab.terminal.startupCwd } : {}),
       parentLayout,
       ...tabProps(tab),

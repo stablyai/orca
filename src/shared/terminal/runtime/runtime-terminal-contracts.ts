@@ -1,6 +1,4 @@
 import type { TerminalLaunchResult } from '../../agent-session/lifecycle/agent-session-resume'
-import type * as AgentSessionResume from '../../agent-session/lifecycle/agent-session-resume'
-import type { StartupCommandDelivery } from '../../agent-launch/startup/codex-startup-delivery'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { PtyIncarnationId } from '../pty/lifecycle/pty-incarnation'
 import type { PtyLivenessVerdict } from '../pty/lifecycle/pty-liveness-verdict'
@@ -10,7 +8,10 @@ import type { TabGroupLayoutNode } from '../../workspace-layout/tab-groups/tab-t
 import type { TerminalExitCause } from '../pty/lifecycle/terminal-exit-cause'
 import type { TerminalPaneLayoutNode } from '../../workspace-layout/terminal-tab-types'
 import type { TerminalAgent } from '../../agent-status/identity/terminal-agent'
-import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
+export type {
+  RuntimeTerminalCreateRequestPayload,
+  RuntimeTerminalPresentation
+} from './runtime-terminal-create-contract'
 
 export type RuntimeTerminalSummary = {
   handle: string
@@ -27,6 +28,8 @@ export type RuntimeTerminalSummary = {
   title: string | null
   /** A user's name for this pane from the host's saved layout; absent when unset or the host predates it. */
   paneTitle?: string
+  parentSessionId?: string | null
+  parentSessionTitle?: string | null
   connected: boolean
   writable: boolean
   lastOutputAt: number | null
@@ -257,39 +260,6 @@ export type RuntimeTerminalAgentStatus = {
   isRunningAgent: boolean
   status: RuntimeTerminalAgentStatusState
 }
-
-export type RuntimeTerminalPresentation = 'background' | 'focused'
-
-type RuntimeTerminalCreateBaseRequestPayload = {
-  requestId: string
-  worktreeId?: string
-  afterTabId?: string
-  targetGroupId?: string
-  command?: string
-  cwd?: string
-  env?: Record<string, string>
-  envToDelete?: string[]
-  launchConfig?: AgentSessionResume.SleepingAgentLaunchConfig
-  resumeProviderSession?: AgentSessionResume.AgentProviderSessionMetadata
-  launchToken?: string
-  launchAgent?: TuiAgent
-  trustWorktreeId?: string
-  viewMode?: 'terminal' | 'chat'
-  startupCommandDelivery?: StartupCommandDelivery
-  title?: string
-  activate?: boolean
-  presentation?: RuntimeTerminalPresentation
-  surfaceOwner?: false
-  /** Windows shell the created tab spawns AS, instead of the host default. */
-  shellOverride?: string
-}
-
-export type RuntimeTerminalCreateRequestPayload =
-  | (RuntimeTerminalCreateBaseRequestPayload & { source?: undefined })
-  | (RuntimeTerminalCreateBaseRequestPayload & {
-      worktreeId: string
-      source: 'runtime-session'
-    })
 
 export type RuntimeTerminalSplit = {
   handle: string

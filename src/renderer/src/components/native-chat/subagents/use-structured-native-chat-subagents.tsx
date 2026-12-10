@@ -6,6 +6,7 @@ import type { StructuredPromptItem } from '../../../../../shared/agent-session/v
 import { NativeChatStructuredSessionStatus } from '../tools/tasks/NativeChatStructuredSessionStatus'
 import { useStructuredSessionTaskStop } from '../tools/tasks/use-structured-session-task-stop'
 import { useWorkerDockColdSeed } from '../tools/tasks/dock/worker-dock-feed'
+import { useHasSessionBoundTerminals } from '../tools/tasks/dock/session-bound-terminals'
 import { NativeChatStructuredDock } from './NativeChatStructuredDock'
 import { useNativeChatOpenSubagent } from './native-chat-open-subagent'
 import { NativeChatStructuredSubagentStop } from './NativeChatStructuredSubagentStop'
@@ -38,12 +39,14 @@ export function useStructuredNativeChatSubagents({
   const stop = useStructuredSessionTaskStop(sessionId, controller)
   const prompt = controller.prompts[0]
   const background = controller.backgroundTasks
+  const hasBoundTerminals = useHasSessionBoundTerminals(sessionId, target)
   useWorkerDockColdSeed(target, sessionId, isVisible, background.workerDock)
   const hasWork = Boolean(
     background.workerDock?.open ||
     background.tasks.length ||
     background.children?.length ||
-    background.incomplete
+    background.incomplete ||
+    hasBoundTerminals
   )
   const strip = (
     <NativeChatStructuredSessionStatus

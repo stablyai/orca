@@ -23834,7 +23834,8 @@
         "elsewhereSpoken_one": "{{count}} worker running in other chats",
         "elsewhereSpoken_other": "{{count}} workers running in other chats",
         "otherChats": "Other chats",
-        "untitledChat": "Untitled chat"
+        "untitledChat": "Untitled chat",
+        "terminal": "Terminal"
       },
       "webhookSetup": {
         "heading": "Set up a webhook",
@@ -23885,7 +23886,8 @@
         "SortableTabContextMenu": {
           "switchToTerminalView": "Continue in terminal",
           "switchToChatView": "Continue in chat",
-          "allowAutoClose": "Allow Auto-Close"
+          "allowAutoClose": "Allow Auto-Close",
+          "goToParentSession": "Go to {{session}}"
         },
         "BrowserTab": {
           "closeOthers": "Close Others",
@@ -23911,6 +23913,10 @@
         "chatRename": {
           "empty": "A chat name can't be empty",
           "failed": "Couldn't rename this chat"
+        },
+        "SortableTab": {
+          "parentSession": "From {{session}}",
+          "goToParentSession": "Go to {{session}}"
         }
       }
     },

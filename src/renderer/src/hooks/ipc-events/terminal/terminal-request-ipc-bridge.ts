@@ -87,9 +87,17 @@ export function registerTerminalRequestIpcBridge(unsubs: (() => void)[]): void {
               }
             : undefined
         const createOptions =
-          tabOptions || pendingStartup || (ORCA_LAYOUT_OWNER_IS_MAIN && data.afterTabId)
+          tabOptions ||
+          pendingStartup ||
+          data.parentSessionId ||
+          data.parentSessionTitle ||
+          data.parentSessionKeepOpen ||
+          (ORCA_LAYOUT_OWNER_IS_MAIN && data.afterTabId)
             ? {
                 ...tabOptions,
+                ...(data.parentSessionId ? { parentSessionId: data.parentSessionId } : {}),
+                ...(data.parentSessionTitle ? { parentSessionTitle: data.parentSessionTitle } : {}),
+                ...(data.parentSessionKeepOpen ? { parentSessionKeepOpen: true as const } : {}),
                 ...(pendingStartup ? { pendingStartup } : {}),
                 ...(ORCA_LAYOUT_OWNER_IS_MAIN && data.afterTabId
                   ? { afterTabId: data.afterTabId }

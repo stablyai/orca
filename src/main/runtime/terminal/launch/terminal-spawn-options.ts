@@ -4,6 +4,7 @@ import type { PaneSpawnOperation } from '../../../ipc/pty/pane/pane-spawn-operat
 import type { TerminalOscColorQueryReplyColors } from '../../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
 import type { PairedLauncherSpawnArgs } from '../view/terminal-view-attribute-store'
 import { newTabIn } from '../layout/runtime-terminal-spawn-placement'
+import { parentSessionSpawnArgs } from '../ownership/terminal-parent-session'
 
 // No renderer exists yet; main must answer startup queries or agents such as Muse silently exit.
 const BACKGROUND_TERMINAL_SPAWN_FLAGS = {
@@ -90,6 +91,13 @@ export function terminalSpawnOptions({
     ...(launchOpts.afterTabId ? { afterTabId: launchOpts.afterTabId } : {}),
     ...(launchOpts.sessionId ? { sessionId: launchOpts.sessionId } : {}),
     ...(launchOpts.isNewSession ? { isNewSession: true } : {}),
+    launchAgent: launchOpts.launchAgent,
+    ...(launchOpts.trustWorktreeId ? { trustWorktreeId: launchOpts.trustWorktreeId } : {}),
+    startupCommandDelivery: launchOpts.startupCommandDelivery,
+    resumeProviderSession: launchOpts.resumeProviderSession,
+    ...(launchOpts.resumeOrigin ? { resumeOrigin: launchOpts.resumeOrigin } : {}),
+    telemetry: launchOpts.telemetry,
+    ...parentSessionSpawnArgs(launchOpts),
     ...BACKGROUND_TERMINAL_SPAWN_FLAGS
   }
 }

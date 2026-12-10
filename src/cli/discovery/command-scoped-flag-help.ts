@@ -215,6 +215,16 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     y: '--y <n>                Optional viewport CSS pixel y coordinate (requires --x)',
     button: '--button <btn>         Mouse button: left (default), right, middle, back, or forward'
   },
+  'terminal list': {
+    'parent-session':
+      '--parent-session <id|auto> List only terminals bound to this Orca session (auto reads ORCA_AGENT_SESSION_ID)'
+  },
+  'terminal create': {
+    'parent-session':
+      '--parent-session <id|auto> Bind the new terminal to this Orca session (auto reads ORCA_AGENT_SESSION_ID)',
+    'keep-open':
+      '--keep-open            Stay open when the calling worker or --parent-session closes'
+  },
   'mouse up': {
     x: '--x <n>                Optional viewport CSS pixel x coordinate (requires --y)',
     y: '--y <n>                Optional viewport CSS pixel y coordinate (requires --x)',

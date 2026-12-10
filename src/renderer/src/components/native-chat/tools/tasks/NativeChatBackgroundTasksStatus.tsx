@@ -19,6 +19,10 @@ import { useWorkerDockStructuralValue } from './dock/NativeChatWorkerDockFrame'
 import { WorkerDockRoster } from './dock/WorkerDockRoster'
 import type { WorkerDockElsewhereEntry } from '../../../../../../shared/orchestration/dock/worker-dock'
 import type { WorkerDockRowView } from './dock/WorkerDockRow'
+import type {
+  SessionBoundTerminal,
+  SessionBoundTerminalTarget
+} from './dock/session-bound-terminals'
 
 /** A provider row's dock state, one projection for its row and the chip's count alike. */
 function providerRowState(row: AgentChildRowModel): WorkerDockRowView['state'] {
@@ -91,6 +95,10 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
   /** Work running in chats this chat handed work to (read-only rows). */
   elsewhere?: readonly WorkerDockElsewhereEntry[]
   onOpenElsewhere?: (entry: WorkerDockElsewhereEntry, opener: HTMLElement) => void
+  /** Terminal tabs explicitly bound to this session via --parent-session. */
+  boundTerminals?: readonly SessionBoundTerminal[]
+  onOpenBoundTerminal?: (target: SessionBoundTerminalTarget) => void
+  onCloseBoundTerminal?: (tabId: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const props = useWorkerDockStructuralValue(liveProps)
@@ -127,6 +135,10 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
   const countIdentities = useMemo(
     () => [
       ...(liveProps.workerIdentities ?? []),
+      ...(liveProps.boundTerminals ?? []).map((terminal) => {
+        const state: WorkerDockRowView['state'] = terminal.running ? 'running' : 'idle'
+        return { id: `bound-terminal:${terminal.tabId}`, kind: 'command', state }
+      }),
       ...countGroups.flatMap((group) =>
         group.tasks
           .flatMap(({ row }) => workerChildren(row))
@@ -137,7 +149,33 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
           }))
       )
     ],
-    [liveProps.workerIdentities, countGroups]
+    [liveProps.workerIdentities, liveProps.boundTerminals, countGroups]
+  )
+  const boundTerminalRows = useMemo(
+    (): WorkerDockRowView[] =>
+      (props.boundTerminals ?? []).map((terminal) => ({
+        id: `bound-terminal:${terminal.tabId}`,
+        dispatchId: terminal.tabId,
+        source: props.sessionId ?? '',
+        kind: 'command',
+        name: t('components.native-chat.workerDock.terminal', 'Terminal'),
+        title: terminal.title,
+        model: null,
+        state: terminal.running ? 'running' : 'idle',
+        changedAt: terminal.createdAt,
+        startedAt: terminal.createdAt,
+        reason: null,
+        settlement: null,
+        resultId: null,
+        stoppable: !terminal.isPinned,
+        ownerActionsAvailable: true,
+        boundTerminal: {
+          tabId: terminal.tabId,
+          worktreeId: terminal.worktreeId,
+          leafId: terminal.leafId
+        }
+      })),
+    [props.boundTerminals, props.sessionId, t]
   )
   const providerRows = useMemo(() => {
     const views = new Map(props.childViews?.map((view) => [view.id, view]))
@@ -185,12 +223,19 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
   }, [groups, props.childViews, props.sessionId, props.supportsTaskStop, t])
   const rows = useMemo(
     () =>
-      new Map([...(props.workerRows ?? []), ...providerRows.map((row) => [row.id, row] as const)]),
-    [props.workerRows, providerRows]
+      new Map([
+        ...(props.workerRows ?? []),
+        ...boundTerminalRows.map((row) => [row.id, row] as const),
+        ...providerRows.map((row) => [row.id, row] as const)
+      ]),
+    [props.workerRows, boundTerminalRows, providerRows]
   )
   const identities = useMemo(
-    () => [...(props.workerIdentities ?? []), ...providerRows].sort(compareWorkerDockEntries),
-    [props.workerIdentities, providerRows]
+    () =>
+      [...(props.workerIdentities ?? []), ...boundTerminalRows, ...providerRows].sort(
+        compareWorkerDockEntries
+      ),
+    [props.workerIdentities, boundTerminalRows, providerRows]
   )
   return (
     <WorkerDockRoster
@@ -218,7 +263,9 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
         ])
       }
       onOpen={(row, opener) => {
-        if (row.kind === 'worker') {
+        if (row.boundTerminal) {
+          props.onOpenBoundTerminal?.(row.boundTerminal)
+        } else if (row.kind === 'worker') {
           props.onOpenWorker?.(row, opener)
         } else if (row.kind !== 'agent' || row.settlement) {
           // Only an agent's activity streams into the conversation, filed under the provider's id.
@@ -228,7 +275,9 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
         }
       }}
       onAction={(row, action) => {
-        if (row.kind === 'worker' || action === 'clear') {
+        if (row.boundTerminal && action === 'stop') {
+          props.onCloseBoundTerminal?.(row.boundTerminal.tabId)
+        } else if (row.kind === 'worker' || action === 'clear') {
           props.onWorkerAction?.(row, action)
         } else if (action === 'stop' && row.providerId) {
           props.onStop(row.providerId)

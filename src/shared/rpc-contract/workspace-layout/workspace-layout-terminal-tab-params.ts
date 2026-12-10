@@ -26,7 +26,10 @@ const TerminalCreation = lazyZodSchema(() =>
     forceHostRuntime: z.literal(true).optional(),
     launchAgent: z
       .custom<TuiAgent>((value) => typeof value === 'string' && isTuiAgent(value))
-      .optional()
+      .optional(),
+    parentSessionId: z.string().min(1).optional(),
+    parentSessionTitle: z.string().min(1).optional(),
+    parentSessionKeepOpen: z.literal(true).optional()
   })
 )
 

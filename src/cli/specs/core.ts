@@ -122,10 +122,17 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     path: ['terminal', 'list'],
     summary: 'List live Orca-managed terminals',
     usage:
-      'orca terminal list [--worktree <selector>] [--limit <n>] [--include-visual-layouts] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'limit', 'include-visual-layouts'],
+      'orca terminal list [--worktree <selector>] [--parent-session <id|auto>] [--limit <n>] [--include-visual-layouts] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'worktree',
+      'parent-session',
+      'limit',
+      'include-visual-layouts'
+    ],
     notes: [
-      'JSON omits visualLayouts by default; pass --include-visual-layouts when machine-readable tab and pane topology is required.'
+      'JSON omits visualLayouts by default; pass --include-visual-layouts when machine-readable tab and pane topology is required.',
+      'Pass --parent-session <orcaSessionId|orca_session_id:<id>|auto> to list only terminals bound to that Orca agent session (`auto` reads ORCA_AGENT_SESSION_ID).'
     ]
   },
   {
@@ -182,11 +189,21 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     path: ['terminal', 'create'],
     summary: 'Create a terminal session in the current worktree',
     usage:
-      'orca terminal create [--worktree <selector>] [--title <name>] [--command <text>] [--shell <shell>] [--focus] [--keep-open] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'command', 'shell', 'title', 'focus', 'keep-open'],
+      'orca terminal create [--worktree <selector>] [--parent-session <id|auto>] [--title <name>] [--command <text>] [--shell <shell>] [--focus] [--keep-open] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'worktree',
+      'parent-session',
+      'command',
+      'shell',
+      'title',
+      'focus',
+      'keep-open'
+    ],
     notes: [
       'Creates a visible terminal tab without switching focus when possible; falls back to a background handle if the UI cannot adopt it. Pass --focus to switch to it.',
       'This creates a terminal and runs --command in it. To start an agent, use `orca agent launch` (or `orca worktree create --agent` for a new checkout), which follows your Chat | CLI choice.',
+      'Pass --parent-session <orcaSessionId|orca_session_id:<id>|auto> to bind the terminal to an owning Orca agent session (`auto` reads ORCA_AGENT_SESSION_ID). Bound terminals stay alive across agent turns and close when the parent session is explicitly closed or deleted unless --keep-open is passed.',
       'Run from an orchestration worker, the terminal closes when that worker closes; pass --keep-open to keep it.',
       '--shell picks the shell the terminal IS on a Windows host (cmd.exe, powershell.exe, pwsh.exe, wsl.exe, bash.exe, git-bash); --command is typed into whatever shell the host started, so `--command cmd.exe` leaves a cmd running INSIDE the default shell and exiting it drops back to that shell.',
       'A host that cannot apply --shell refuses the create rather than quietly spawning its default shell: macOS and Linux execution hosts spawn the login shell, terminals routed over SSH resolve their shell on the SSH host, a --shell that contradicts the project execution runtime (WSL vs Windows host) is refused, and an Orca host older than --shell is refused by the CLI.'
@@ -194,6 +211,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     examples: [
       'orca terminal create --json',
       'orca terminal create --worktree active --command "pnpm dev" --json',
+      'orca terminal create --worktree active --parent-session auto --title "PR watcher" --command "exec node watch.mjs" --json',
       'orca terminal create --worktree path:/projects/myapp --title "RUNNER" --command "npm test"',
       'orca terminal create --worktree path:/projects/myapp --command "pnpm dev" --focus',
       'orca terminal create --worktree path:C:/src/app --shell cmd.exe --json'

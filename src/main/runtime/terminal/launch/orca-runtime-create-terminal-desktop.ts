@@ -5,6 +5,7 @@ import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-sur
 import { ownerSurfacing } from './terminal-presentation'
 import type { OrcaRuntimeWithCreateTerminal } from './terminal-create'
 import type { RuntimeTerminalPresentation } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import { resolveTerminalParentSessionTitle } from '../ownership/terminal-parent-session'
 
 // Without a window, the missing piece the caller can supply is the workspace, so name that.
 const NO_WORKSPACE_OR_WINDOW_MESSAGE =
@@ -47,6 +48,9 @@ export async function createDesktopTerminal(
       ...(opts.viewMode ? { viewMode: opts.viewMode } : {}),
       startupCommandDelivery: opts.startupCommandDelivery,
       title: opts.title,
+      ...(opts.parentSessionId ? { parentSessionId: opts.parentSessionId } : {}),
+      ...(opts.parentSessionTitle ? { parentSessionTitle: opts.parentSessionTitle } : {}),
+      ...(opts.parentSessionKeepOpen ? { parentSessionKeepOpen: true as const } : {}),
       activate: presentation === 'focused',
       ...(presentation ? { presentation } : {}),
       ...ownerSurfacing(opts.surfaceOwner !== false)
@@ -57,12 +61,22 @@ export async function createDesktopTerminal(
   }
   const reply = { tabId: response.tabId!, title: response.title ?? opts.title ?? '' }
   const handle = await runtime.waitForTerminalHandle(reply.tabId)
+  const handleRecord = runtime.handles.get(handle)
   return {
     handle,
     tabId: reply.tabId,
-    worktreeId: '',
+    worktreeId: handleRecord?.worktreeId ?? '',
     title: reply.title,
-    ...runtime.getPtyExecutionHostMetadata(runtime.handles.get(handle)?.ptyId ?? null),
+    ...(opts.parentSessionId
+      ? {
+          parentSessionId: opts.parentSessionId,
+          parentSessionTitle: resolveTerminalParentSessionTitle(
+            opts.parentSessionId,
+            opts.parentSessionTitle
+          )
+        }
+      : {}),
+    ...runtime.getPtyExecutionHostMetadata(handleRecord?.ptyId ?? null),
     surface: 'visible'
   }
 }

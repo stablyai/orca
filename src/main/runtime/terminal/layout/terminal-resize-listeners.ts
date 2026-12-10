@@ -9,10 +9,12 @@ import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeou
 import { DEFAULT_TERMINAL_LIST_LIMIT } from '../query/terminal-list-limit'
 import { PTY_CONTROLLER_LIST_TIMEOUT_MS } from '../lifecycle/pty-controller-inventory-budget'
 import type {
+  RuntimeTerminalClose,
   RuntimeTerminalListResult,
   RuntimeTerminalOrphanAdoptionRequest,
   RuntimeTerminalOrphanAdoptionResult
 } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { PtySurfaceTopology } from '../surface/pty-recorded-surface-topology'
 import {
   classifyIndexedWorkerTerminalProcessIncarnation,
   indexWorkerTerminalProcesses,
@@ -26,9 +28,24 @@ import {
   toSshExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import {
+  collectParentSessionBoundCleanupTargets,
+  executeParentSessionBoundClose,
+  type ParentSessionBoundCleanupTarget,
+  type ParentSessionBoundCloseResult
+} from '../ownership/terminal-parent-session-cleanup'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
+import type { ExplicitCloseStop } from '../../session-tabs/terminal-retirement/explicit-terminal-close-pty-stops'
 
 export abstract class OrcaRuntimeWithSubscribeToTerminalResize extends OrcaRuntimeWithApplyMobileDisplayMode {
   private readonly inProcessWorkerExits = new InProcessWorkerExitEvidence()
+  protected abstract ptySurfaceTopology(): PtySurfaceTopology
+  protected abstract stopExplicitlyClosedTabPtys(
+    ptyIds: readonly string[],
+    addressedPtyId: string
+  ): Promise<ExplicitCloseStop>
+  abstract closeTerminalTab(handle: string): Promise<RuntimeTerminalClose>
   subscribeToTerminalResize(
     ptyId: string,
     listener: (event: {
@@ -58,12 +75,80 @@ export abstract class OrcaRuntimeWithSubscribeToTerminalResize extends OrcaRunti
     limit = DEFAULT_TERMINAL_LIST_LIMIT,
     opts: {
       handles?: readonly string[]
+      parentSessionId?: string
+      parentSessionIds?: ReadonlySet<string>
       requireFreshPtyLiveness?: boolean
       includeVisualLayouts?: boolean
       alternateScreenGridPreviews?: boolean
     } = {}
   ): Promise<RuntimeTerminalListResult> {
     return this.terminalList.list(worktreeSelector, limit, opts)
+  }
+
+  listParentSessionBoundCleanupTargets(
+    parentSessionIds: ReadonlySet<string>
+  ): ParentSessionBoundCleanupTarget[] {
+    const workspaceSessions = (this.store?.getWorkspaceSessionHostIds?.() ?? ['local']).flatMap(
+      (hostId) => {
+        const session = this.store?.getWorkspaceSession?.(hostId)
+        return session ? [session] : []
+      }
+    )
+    return collectParentSessionBoundCleanupTargets(parentSessionIds, {
+      leaves: this.leaves.values(),
+      ptysById: this.ptysById,
+      topology: this.ptySurfaceTopology(),
+      paneOfPty: (pty) => this.paneOfPty(pty),
+      getWorkspaceSessionForWorktree: (worktreeId) =>
+        this.getWorkspaceSessionForWorktree(worktreeId),
+      workspaceSessions,
+      issuePtyHandle: (pty) => this.issuePtyHandle(pty),
+      issueLeafHandle: (leaf) => this.issueHandle(leaf)
+    })
+  }
+
+  closeParentSessionBoundTerminal(
+    target: ParentSessionBoundCleanupTarget
+  ): Promise<ParentSessionBoundCloseResult> {
+    return executeParentSessionBoundClose(target, {
+      closeTerminal: (handle) => this.closeTerminal(handle),
+      closeTerminalTab: (handle) => this.closeTerminalTab(handle),
+      closeSavedTab: async (worktreeId, tabId) => {
+        if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+          const remoteSessionId =
+            this.getWorkspaceSessionForWorktree(worktreeId)?.remoteSessionIdsByTabId?.[tabId]
+          const dormant =
+            remoteSessionId && parseAppSshPtyId(remoteSessionId) ? [remoteSessionId] : []
+          const reply = await this.applyLayoutCommand({
+            type: 'closeTabs',
+            workspace: worktreeId,
+            tabIds: [tabId],
+            refusePinned: true,
+            recordClose: 'user'
+          })
+          const refusal = reply.ok ? reply.result.refused?.[0]?.code : reply.code
+          if (refusal) {
+            return { closed: false, refusalReason: refusal }
+          }
+          if (dormant.length > 0) {
+            const stop = await this.stopExplicitlyClosedTabPtys(dormant, dormant[0]!)
+            if (!stop.stopped) {
+              return { closed: false, refusalReason: 'dormant-ssh-not-stopped' }
+            }
+          }
+          return { closed: true }
+        }
+        const outcome = await this.closeMobileSessionTab(`id:${worktreeId}`, tabId, {
+          reason: 'user'
+        })
+        return outcome.refusalReason
+          ? { closed: false, refusalReason: outcome.refusalReason }
+          : { closed: true }
+      },
+      getLivePtyForHandle: (handle) => this.getLivePtyForHandle(handle),
+      closeMobileSessionTab: (ws, tabId, opts) => this.closeMobileSessionTab(ws, tabId, opts),
+      removeTeamForLeaderHandle: (handle) => this.claudeAgentTeams.removeTeamForLeaderHandle(handle)
+    })
   }
 
   /** `inventories`, shared across one sweep's calls, lists each host once instead of once per call. */

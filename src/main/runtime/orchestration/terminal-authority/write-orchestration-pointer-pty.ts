@@ -27,6 +27,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import { mainPaneVerdict } from '../../terminal/surface/main-pane-verdict'
 import { readTerminalTailPreview } from '../../terminal/output/tail/terminal-tail-state'
+import { readTerminalParentSessionFields } from '../../terminal/ownership/terminal-parent-session'
 
 export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness {
   protected abstract issueHandle(
@@ -163,6 +164,12 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
       leafId: leaf.leafId,
       title,
       ...(paneTitle ? { paneTitle } : {}),
+      ...readTerminalParentSessionFields({
+        pty,
+        session: this.getWorkspaceSessionForWorktree(leaf.worktreeId),
+        worktreeId: leaf.worktreeId,
+        tabId: leaf.tabId
+      }),
       connected: slept !== undefined ? true : provenAbsent ? false : leaf.connected,
       writable: slept !== undefined ? true : provenAbsent ? false : leaf.writable,
       // A pane with a status is never connected; its verdict says what the host knows. A slept agent's

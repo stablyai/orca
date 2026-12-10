@@ -28,6 +28,11 @@ import { codexPooledRunFromRecord } from '../../codex/app-server/shared-servers/
 import { sharedCodexServerPool } from '../../codex/app-server/shared-servers/codex-shared-server-pool'
 import { holdClosedStructuredAgentSessionSends } from '../agent-session-wire/delivery/structured-agent-session-queued-pause'
 import { unsettledQueuedMessages } from '../agent-session-wire/delivery/structured-agent-session-queued-stop'
+import {
+  beginParentSessionCloseFence,
+  closeTerminalsBoundToParentSessions,
+  expandParentSessionLineageIds
+} from '../../runtime/terminal/ownership/terminal-parent-session'
 
 type ChatHost = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
 
@@ -219,32 +224,44 @@ export async function deleteOrcaChat(
   if (ownsOpenDispatch(host, chat.records)) {
     return { outcome: 'refused', reason: 'workers' }
   }
-  let committed: Commit = 'reopened'
-  for (let attempt = 0; attempt < STOP_ATTEMPTS && committed === 'reopened'; attempt++) {
-    if (!(await stopChat(runtime, host, chat.records))) {
-      return { outcome: 'refused', reason: 'unavailable' }
-    }
-    committed = await commitChatDeletion(host, chat.root, chat.records)
-  }
-  if (committed !== 'forgotten') {
-    return { outcome: 'refused', reason: committed === 'worker' ? 'workers' : 'unavailable' }
-  }
-  // What it asked agents on paired computers is withdrawn: no one is left to read the answers.
-  withdrawClientAsksOf(
-    runtime,
-    chat.records.map((record) => `${ORCA_SESSION_ADDRESS_PREFIX}${record.sessionId}`)
+  const deleteSessionIds = expandParentSessionLineageIds(
+    chat.records.map((record) => record.sessionId)
   )
-  for (const record of chat.records) {
-    // It never reads for its Runs again: their open worker asks are told now.
-    retireChatRuns(runtime, record.sessionId)
-    // An agent the terminal host still keeps for it (or its kept output) goes with it.
-    dropListedProviderRelay(record.sessionId)
-  }
-  if (bot) {
-    for (const record of chat.records) {
-      // Mail it never read goes unanswered, and its senders hear so.
-      await dropUnreadBotRequests(runtime, bot.id, 'chat-deleted', record.sessionId)
+  const parentFence = beginParentSessionCloseFence(deleteSessionIds)
+  try {
+    let committed: Commit = 'reopened'
+    for (let attempt = 0; attempt < STOP_ATTEMPTS && committed === 'reopened'; attempt++) {
+      if (!(await stopChat(runtime, host, chat.records))) {
+        return { outcome: 'refused', reason: 'unavailable' }
+      }
+      committed = await commitChatDeletion(host, chat.root, chat.records)
     }
+    if (committed !== 'forgotten') {
+      return { outcome: 'refused', reason: committed === 'worker' ? 'workers' : 'unavailable' }
+    }
+    parentFence.markClosed()
+    // What it asked agents on paired computers is withdrawn: no one is left to read the answers.
+    withdrawClientAsksOf(
+      runtime,
+      chat.records.map((record) => `${ORCA_SESSION_ADDRESS_PREFIX}${record.sessionId}`)
+    )
+    for (const record of chat.records) {
+      // It never reads for its Runs again: their open worker asks are told now.
+      retireChatRuns(runtime, record.sessionId)
+      // An agent the terminal host still keeps for it (or its kept output) goes with it.
+      dropListedProviderRelay(record.sessionId)
+    }
+    await closeTerminalsBoundToParentSessions(runtime, [...deleteSessionIds], {
+      preExpandedIds: deleteSessionIds
+    })
+    if (bot) {
+      for (const record of chat.records) {
+        // Mail it never read goes unanswered, and its senders hear so.
+        await dropUnreadBotRequests(runtime, bot.id, 'chat-deleted', record.sessionId)
+      }
+    }
+    return { outcome: 'deleted' }
+  } finally {
+    parentFence.release()
   }
-  return { outcome: 'deleted' }
 }

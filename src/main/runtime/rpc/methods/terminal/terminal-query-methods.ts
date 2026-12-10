@@ -1,5 +1,6 @@
 import { defineMethod } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
+import { resolveTerminalParentSessionFilter } from '../../../terminal/ownership/terminal-parent-session'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { remoteFileContentBudget } from '../files/files-remote-content-budget'
 import { remoteRpcResultExceedsContentBudget } from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
@@ -34,8 +35,12 @@ export const TERMINAL_QUERY_METHODS = [
         await runtime.placeUnshownLiveTerminalsOf(params.worktree)
       }
       const includePreview = params.includePreview !== false
+      const parentSessionIds = params.parentSessionId
+        ? await resolveTerminalParentSessionFilter(runtime, params.parentSessionId)
+        : undefined
       const result = await runtime.listTerminals(params.worktree, params.limit, {
         handles: params.handles,
+        parentSessionIds,
         requireFreshPtyLiveness: params.requireFreshPtyLiveness,
         includeVisualLayouts: params.includeVisualLayouts,
         alternateScreenGridPreviews: includePreview

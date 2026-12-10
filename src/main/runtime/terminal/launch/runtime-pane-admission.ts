@@ -43,6 +43,9 @@ type AdmittedSpawnArgs = Parameters<Spawn>[0] & {
   /** The group a new tab joins; a split stays in its parent's. */
   groupId?: string
   afterTabId?: string
+  parentSessionId?: string
+  parentSessionTitle?: string
+  parentSessionKeepOpen?: true
 }
 /** Spawn inputs looked up only once the pane is written, so main's frame shows it without waiting on them. */
 type AfterAdmission = () => Promise<Partial<Parameters<Spawn>[0]>>
@@ -71,14 +74,22 @@ function admissionFor(args: AdmittedSpawnArgs): TerminalPaneAdmission {
     ...(args.afterTabId ? { afterTabId: args.afterTabId } : {}),
     ...(row?.viewMode ? { viewMode: row.viewMode } : {}),
     ...(row?.customTitle ? { title: row.customTitle } : {}),
-    ...(args.cwd || args.launchAgent || args.launchRuntime?.pty.shellOverride
+    ...(args.cwd ||
+    args.launchAgent ||
+    args.launchRuntime?.pty.shellOverride ||
+    args.parentSessionId ||
+    args.parentSessionTitle ||
+    args.parentSessionKeepOpen
       ? {
           creation: {
             ...(args.cwd ? { startupCwd: args.cwd } : {}),
             ...(args.launchAgent ? { launchAgent: args.launchAgent } : {}),
             ...(args.launchRuntime?.pty.shellOverride
               ? { shellOverride: args.launchRuntime.pty.shellOverride }
-              : {})
+              : {}),
+            ...(args.parentSessionId ? { parentSessionId: args.parentSessionId } : {}),
+            ...(args.parentSessionTitle ? { parentSessionTitle: args.parentSessionTitle } : {}),
+            ...(args.parentSessionKeepOpen ? { parentSessionKeepOpen: true as const } : {})
           }
         }
       : {})

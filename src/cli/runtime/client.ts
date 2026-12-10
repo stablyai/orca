@@ -157,9 +157,8 @@ export class RuntimeClient {
           method,
           params,
           timeoutMs: effectiveTimeoutMs,
-          signal: options?.signal,
           envelope,
-          requestSelection: options?.requestSelection
+          options
         })
       } catch (error) {
         throw recover(error, null)

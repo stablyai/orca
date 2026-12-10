@@ -9,6 +9,7 @@ import {
   isSupportedWindowsShellOverride,
   listSupportedWindowsShellOverrides
 } from '../../shell/launch/windows-terminal-shell'
+import { ParentSessionIdParam } from './terminal-handle-params'
 
 export * from './terminal-handle-params'
 
@@ -86,7 +87,9 @@ export const TerminalCreateParams = lazyZodSchema(() =>
     // Local layout-owner window already wrote tabId/leafId to main; main starts its first pane.
     windowTab: z.literal(true).optional(),
     ...windowTabStartInputParams(),
-    cwd: OptionalString
+    cwd: OptionalString,
+    // Bind the created terminal to an owning Orca agent session (bare UUID or orca_session_id:<id>).
+    parentSessionId: ParentSessionIdParam.optional()
   })
 )
 

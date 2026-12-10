@@ -1,0 +1,108 @@
+import { useCallback } from 'react'
+import { useAppStore } from '@/store'
+import { useStructuredChatTabNaming } from '@/runtime/native-chat/naming/structured-conversation-name'
+import { structuredAgentSessionTargetForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
+import { defaultAgentChatLabel } from '../../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
+import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { useLiveSessionIdForParentRoot } from '../../native-chat/tools/tasks/dock/session-bound-terminals'
+
+export type TerminalParentSessionLink = {
+  sessionId: string
+  title: string
+  canJump: boolean
+  onJump: () => void
+}
+
+function findParentChatTab(
+  unifiedTabsByWorktree: Record<string, Tab[]>,
+  preferredWorktreeId: string,
+  candidateIds: readonly string[]
+): (Tab & { contentType: 'agent-session' }) | undefined {
+  if (candidateIds.length === 0) {
+    return undefined
+  }
+  const preferred = unifiedTabsByWorktree[preferredWorktreeId]
+  const inWorktree = preferred?.find(
+    (tab): tab is Tab & { contentType: 'agent-session' } =>
+      tab.contentType === 'agent-session' && candidateIds.includes(tab.entityId)
+  )
+  if (inWorktree) {
+    return inWorktree
+  }
+  for (const tabs of Object.values(unifiedTabsByWorktree)) {
+    const found = tabs.find(
+      (tab): tab is Tab & { contentType: 'agent-session' } =>
+        tab.contentType === 'agent-session' && candidateIds.includes(tab.entityId)
+    )
+    if (found) {
+      return found
+    }
+  }
+  return undefined
+}
+
+/** Resolve the owning chat session's live name (or saved snapshot) and jump action for a `--parent-session` terminal tab. */
+export function useTerminalParentSessionLink(
+  worktreeId: string,
+  parentSessionId: string | undefined,
+  savedParentTitle?: string
+): TerminalParentSessionLink | undefined {
+  const liveAliasId = useLiveSessionIdForParentRoot(parentSessionId)
+  const parentTab = useAppStore((state) => {
+    if (!parentSessionId) {
+      return undefined
+    }
+    const candidates =
+      liveAliasId && liveAliasId !== parentSessionId
+        ? [liveAliasId, parentSessionId]
+        : [parentSessionId]
+    return findParentChatTab(state.unifiedTabsByWorktree, worktreeId, candidates)
+  })
+  const chatNaming = useStructuredChatTabNaming(parentTab)
+  const onJump = useCallback(() => {
+    if (!parentSessionId) {
+      return
+    }
+    const state = useAppStore.getState()
+    const candidates =
+      liveAliasId && liveAliasId !== parentSessionId
+        ? [liveAliasId, parentSessionId]
+        : [parentSessionId]
+    const currentParentTab = findParentChatTab(state.unifiedTabsByWorktree, worktreeId, candidates)
+    if (!currentParentTab) {
+      return
+    }
+    const target = structuredAgentSessionTargetForTab(state, currentParentTab)
+    if (
+      activateAndRevealWorkspace(currentParentTab.worktreeId, {
+        executionHostId: currentParentTab.executionHostId
+      }) !== false
+    ) {
+      activateStructuredAgentSessionTab({
+        worktreeId: currentParentTab.worktreeId,
+        tabId: currentParentTab.id,
+        ...(target ? { target } : {}),
+        flashPane: true
+      })
+    }
+  }, [worktreeId, parentSessionId, liveAliasId])
+
+  if (!parentSessionId) {
+    return undefined
+  }
+  const title =
+    parentTab?.customLabel?.trim() ||
+    chatNaming.name?.trim() ||
+    parentTab?.label?.trim() ||
+    (parentTab ? defaultAgentChatLabel(parentTab.agentSessionAgent) : undefined) ||
+    savedParentTitle?.trim() ||
+    parentSessionId.slice(0, 8)
+  return {
+    sessionId: parentSessionId,
+    title,
+    canJump: parentTab !== undefined,
+    onJump
+  }
+}

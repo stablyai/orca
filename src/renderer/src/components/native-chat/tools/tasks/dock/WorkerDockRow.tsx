@@ -26,6 +26,7 @@ import {
   workerActivityBadgeLabel,
   workerDockActivityBadge
 } from '../../../../../../../shared/orchestration/workers/worker-activity-badge'
+import type { SessionBoundTerminalTarget } from './session-bound-terminals'
 
 export type WorkerDockRowView = WorkerDockEntry & {
   retired?: boolean
@@ -34,6 +35,8 @@ export type WorkerDockRowView = WorkerDockEntry & {
   commandDetail?: AgentSessionCommandDetailTuple
   /** The open question a needs-you worker asked: the row's title while it waits. */
   question?: string
+  /** A terminal tab bound to this chat session via --parent-session. */
+  boundTerminal?: SessionBoundTerminalTarget
 }
 
 /** What a row and the pill call the worker: its question while it waits on you, else its title. */
@@ -181,7 +184,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
           // A command reads as mono; a loading row is muted.
           <span
             className={cn(
-              row?.kind === 'command' && 'font-mono text-xs font-normal',
+              row?.kind === 'command' && !row.boundTerminal && 'font-mono text-xs font-normal',
               !row && 'text-muted-foreground'
             )}
           >

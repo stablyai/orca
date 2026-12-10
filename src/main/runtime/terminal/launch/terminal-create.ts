@@ -36,6 +36,7 @@ import { seedPtyLaunchTitle } from './pty-launch-title'
 import { migratedPaneRestoreHint } from '../recovery/migrated-pane-restore-cwd'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import * as dependenciesOwner1 from '../../../../shared/workspace-layout/stable-pane-id'
+import * as parentSessionOwnership from '../ownership/terminal-parent-session'
 
 export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTerminalCreateDeduplication {
   protected abstract paneStartStatusArgs: PaneStartArgsOf
@@ -120,14 +121,9 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
         effectiveLaunchConfig = agentTeams.effectiveLaunchConfig
         const env = this.buildTerminalWorkspaceEnv(
           workspace,
-          {
-            ...baseEnv,
-            ...(sequencedStartupCommand
-              ? {
-                  [SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]: sequencedStartupCommand
-                }
-              : {})
-          },
+          sequencedStartupCommand
+            ? { ...baseEnv, [SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]: sequencedStartupCommand }
+            : baseEnv,
           agentTeamsPlan?.env
         )
         const terminalColorQueryReplies = getTerminalViewerColors()
@@ -135,28 +131,24 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
           throw new Error('client_disconnected')
         }
         try {
-          const { launchAgent } = launchOpts
-          launchOpts.onPtySpawnDispatched?.({ launchConfig: effectiveLaunchConfig, launchAgent })
+          launchOpts.onPtySpawnDispatched?.({
+            launchConfig: effectiveLaunchConfig,
+            launchAgent: launchOpts.launchAgent
+          })
           result = await spawnInAdmittedPane(this.store, ptyController, {
             ...initialSize,
             cwd,
             command: sequencedStartupCommand
               ? launchOpts.command
               : (agentTeamsPlan?.command ?? launchOpts.command),
-            launchAgent: launchOpts.launchAgent,
-            ...(launchOpts.trustWorktreeId ? { trustWorktreeId: launchOpts.trustWorktreeId } : {}),
             launchConfig: effectiveLaunchConfig,
-            ...(launchToken ? { launchToken } : {}),
+            ...(launchToken && { launchToken }),
             commandDelivery: 'provider',
-            startupCommandDelivery: launchOpts.startupCommandDelivery,
             env,
             envToDelete: mergeTerminalEnvDeletionKeys(
               launchOpts.envToDelete,
               agentTeamsPlan?.envToDelete
             ),
-            resumeProviderSession: launchOpts.resumeProviderSession,
-            ...(launchOpts.resumeOrigin ? { resumeOrigin: launchOpts.resumeOrigin } : {}),
-            telemetry: launchOpts.telemetry,
             connectionId: workspace.connectionId,
             worktreeId: workspace.id,
             resolvedWorkspace: workspace,
@@ -244,6 +236,7 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
           const id = this.terminalIdentity
           const launched = recordTerminalLaunchMetadata(pty, result, launch, launchOpts.command, id)
           if (!launch.adoptedStablePane) {
+            parentSessionOwnership.applyParentSessionToPtyRecord(pty, launchOpts)
             seedPtyLaunchTitle(pty, launch.effectiveTitle, launchTitleAt, (title, at) =>
               this.setPtyManagementTitleFromObservedTitle(pty, title, at)
             )
@@ -261,7 +254,8 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
             activate: presentation === 'focused',
             selectIfNoActiveTab: presentation !== 'background',
             ...(launch.effectiveViewMode ? { viewMode: launch.effectiveViewMode } : {}),
-            ...(savedStartupCwd !== workspace.path ? { startupCwd: savedStartupCwd } : {})
+            ...(savedStartupCwd !== workspace.path ? { startupCwd: savedStartupCwd } : {}),
+            ...parentSessionOwnership.parentSessionSpawnArgs(launchOpts)
           })
         }
         const reveal = revealCreatedTerminal({
@@ -279,6 +273,7 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
           effectiveLaunchConfig: pty?.launchConfig ?? undefined,
           launchToken: pty?.launchToken ?? undefined,
           adoptedStablePane: launch.adoptedStablePane,
+          adoptedParentSession: pty,
           presentation,
           opts,
           tabId,
@@ -294,10 +289,15 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
           ptyId: result.id,
           worktreeId: workspace.id,
           title: pty?.title ?? launch.effectiveTitle ?? null,
+          ...parentSessionOwnership.parentSessionReplyForCreate(
+            launch.adoptedStablePane,
+            pty,
+            launchOpts
+          ),
           ...this.getPtyExecutionHostMetadata(result.id),
           surface,
-          ...(result.startupCwdFallback ? { startupCwdFallback: result.startupCwdFallback } : {}),
-          ...(warning ? { warning } : {})
+          ...(result.startupCwdFallback && { startupCwdFallback: result.startupCwdFallback }),
+          ...(warning && { warning })
         }
       } finally {
         teamAllocation.release()

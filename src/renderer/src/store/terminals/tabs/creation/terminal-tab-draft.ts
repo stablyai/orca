@@ -94,6 +94,9 @@ export function buildTerminalTabDraft(
     ...(startupCwd && startupCwd.length > 0 ? { startupCwd } : {}),
     ...(options?.forceHostRuntime ? { forceHostRuntime: true } : {}),
     ...(options?.launchAgent ? { launchAgent: options.launchAgent } : {}),
+    ...(options?.parentSessionId ? { parentSessionId: options.parentSessionId } : {}),
+    ...(options?.parentSessionTitle ? { parentSessionTitle: options.parentSessionTitle } : {}),
+    ...(options?.parentSessionKeepOpen ? { parentSessionKeepOpen: true as const } : {}),
     ...(options?.agentLaunchPane ? { agentLaunchPane: options.agentLaunchPane } : {}),
     // Tag click-driven spawn so bind cannot reorder Recent/Smart via activity/sortEpoch.
     ...(options?.pendingActivationSpawn ? { pendingActivationSpawn: true } : {})

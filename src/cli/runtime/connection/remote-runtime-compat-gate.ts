@@ -8,7 +8,6 @@ import {
   RUNTIME_PROTOCOL_VERSION
 } from '../../../shared/remote-runtime/protocol/protocol-version'
 import type {
-  RuntimeRequestSelection,
   RuntimeOrchestrationEnvelope,
   RuntimeRpcResponse
 } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -16,7 +15,7 @@ import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph
 import { recordRuntimeEnvironmentUsage } from '../../../shared/remote-runtime/host-store/runtime-environment-usage-record'
 import { prepareRecipeVmEnvironmentCall } from '../pairing/recipe-vm-wake-gate'
 import { resolveRemoteConnection } from '../pairing/runtime-remote-pairing'
-import { RuntimeClientError, RuntimeRpcFailureError } from './types'
+import { RuntimeClientError, RuntimeRpcFailureError, type RuntimeCallOptions } from './types'
 
 import type {
   sendWebSocketRequest,
@@ -43,9 +42,11 @@ export class RemoteRuntimeCompatGate {
     method: string
     params: unknown
     timeoutMs: number
-    signal?: AbortSignal
     envelope?: RuntimeOrchestrationEnvelope
-    requestSelection?: RuntimeRequestSelection
+    options?: Pick<
+      RuntimeCallOptions,
+      'signal' | 'requestSelection' | 'preflightRuntimeId' | 'terminalPromptPreflight'
+    >
   }): Promise<RuntimeRpcResponse<TResult>> {
     // A recipe VM's server is gone while the VM sleeps; only the desktop that owns it can wake it.
     if (
@@ -64,14 +65,21 @@ export class RemoteRuntimeCompatGate {
       )
     }
     const connection = this.connectionAfterWake ?? args.connection
-    if (!args.requestSelection && (this.checked || args.method === 'status.get')) {
+    const rawPinned =
+      args.options?.preflightRuntimeId ?? args.options?.terminalPromptPreflight?.runtimeId
+    const pinnedRuntimeId = typeof rawPinned === 'string' && rawPinned.length > 0 ? rawPinned : null
+    if (
+      !args.options?.requestSelection &&
+      !pinnedRuntimeId &&
+      (this.checked || args.method === 'status.get')
+    ) {
       return args.transport.sendWebSocketRequest<TResult>(
         connection,
         args.method,
         args.params,
         args.timeoutMs,
         args.envelope,
-        args.signal
+        args.options?.signal
       )
     }
     return args.transport.sendWebSocketRequestWithStatusPreflight<TResult>(
@@ -83,6 +91,12 @@ export class RemoteRuntimeCompatGate {
         if (response.ok === false) {
           throw new RuntimeRpcFailureError(response)
         }
+        if (pinnedRuntimeId && response._meta.runtimeId !== pinnedRuntimeId) {
+          throw new RuntimeClientError(
+            'runtime_environment_changed',
+            'The paired Orca runtime changed after capability preflight; retry the command.'
+          )
+        }
         this.noteVerifiedStatus(response.result)
         if (this.environmentSelector) {
           recordRuntimeEnvironmentUsage(this.userDataPath, this.environmentSelector, {
@@ -91,8 +105,8 @@ export class RemoteRuntimeCompatGate {
         }
       },
       args.envelope,
-      args.requestSelection,
-      args.signal
+      args.options?.requestSelection,
+      args.options?.signal
     )
   }
 

@@ -247,9 +247,10 @@ function applyMove(
     : movedLayout
 
   const latestStore = args.getStore()
-  const sourceShellOverride = latestStore.tabsByWorktree[worktreeId]?.find(
+  const sourceTab = latestStore.tabsByWorktree[worktreeId]?.find(
     (candidate) => candidate.id === sourceTabId
-  )?.shellOverride
+  )
+  const sourceShellOverride = sourceTab?.shellOverride
   // Switch point: the reply runs after the frame with main's new tab, which may have drawn it.
   const frameDrawn =
     ORCA_LAYOUT_OWNER_IS_MAIN && mainMoved
@@ -262,6 +263,11 @@ function applyMove(
       ...(isWebTerminalSurfaceTabId(targetTabId) ? { mirroredHostTab: true } : {}),
       activate: true,
       ...(detachedLayout.chatLeafId ? { viewMode: 'chat' as const } : {}),
+      ...(sourceTab?.parentSessionId ? { parentSessionId: sourceTab.parentSessionId } : {}),
+      ...(sourceTab?.parentSessionTitle
+        ? { parentSessionTitle: sourceTab.parentSessionTitle }
+        : {}),
+      ...(sourceTab?.parentSessionKeepOpen ? { parentSessionKeepOpen: true as const } : {}),
       initialPtyId: ptyId ?? undefined,
       ...(!ptyId
         ? {

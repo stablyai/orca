@@ -35,6 +35,7 @@ import { structuredWorkerTerminalRefusal } from '../../orchestration/terminal-au
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isLaunchStarting } from '../launch/launch-evidence'
+import { readTerminalParentSessionFields } from '../ownership/terminal-parent-session'
 
 export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntimeWithMailboxTerminalIdentity {
   protected abstract bindPtyIncarnationHandle(
@@ -98,6 +99,12 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
       leafId: orphaned ? `pty:${pty.ptyId}` : pane!.leafId,
       title,
       ...(paneTitle ? { paneTitle } : {}),
+      ...readTerminalParentSessionFields({
+        pty,
+        session: orphaned ? null : this.getWorkspaceSessionForWorktree(pty.worktreeId),
+        worktreeId: pty.worktreeId,
+        tabId: orphaned ? null : recorded.tabId
+      }),
       connected: pty.connected,
       writable: pty.connected,
       lastOutputAt: pty.lastOutputAt,

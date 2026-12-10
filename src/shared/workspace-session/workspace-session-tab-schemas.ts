@@ -47,7 +47,10 @@ export const terminalTabSchema = lazyZodSchema(() =>
     launchAgent: z
       .custom<TuiAgent>((v) => isTuiAgent(v))
       .optional()
-      .catch(undefined)
+      .catch(undefined),
+    parentSessionId: z.string().min(1).optional().catch(undefined),
+    parentSessionTitle: z.string().min(1).optional().catch(undefined),
+    parentSessionKeepOpen: z.literal(true).optional().catch(undefined)
   })
 )
 

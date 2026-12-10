@@ -92,6 +92,9 @@ export function useTabGroupItemProjections({
             startupCwd: terminalTab?.startupCwd,
             // Why: rebuilt from the unified-tab model, so copy store-only launchAgent or the provider icon is missing until the first hook.
             launchAgent: terminalTab?.launchAgent,
+            parentSessionId: terminalTab?.parentSessionId,
+            parentSessionTitle: terminalTab?.parentSessionTitle,
+            parentSessionKeepOpen: terminalTab?.parentSessionKeepOpen,
             pendingActivationSpawn: terminalTab?.pendingActivationSpawn
           }
         }),

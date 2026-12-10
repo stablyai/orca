@@ -2,7 +2,8 @@ import {
   windowTabCreateReply,
   windowTabStartOptions
 } from '../../../terminal/launch/window-tab-start-inputs'
-import { bindTerminalToCallingWorker } from '../../../orchestration/workers/lifecycle/worker-created-terminal-owner'
+import { tryBindTerminalToCallingWorker } from '../../../orchestration/workers/lifecycle/worker-created-terminal-owner'
+import * as parentSessionOwnership from '../../../terminal/ownership/terminal-parent-session'
 import { terminalCreateFeatureRequirement } from '../../startup/agent-launch-feature-requirement'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 import { TERMINAL_WORKSPACE_STOP_METHODS } from './terminal-workspace-stop-methods'
@@ -87,6 +88,10 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         // One call writes the tab and starts it: its refusal or failed start answers with a frame.
         return windowTabCreateReply(started)
       }
+      const keepOpen = params.keepOpen === true
+      const parentSession = params.parentSessionId
+        ? await parentSessionOwnership.resolveTerminalParentSession(runtime, params.parentSessionId)
+        : null
       const terminal = await runtime.dedupeTerminalCreate(
         pairedDeviceId ?? clientId ?? 'local',
         params.worktree,
@@ -94,7 +99,6 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         params.reconcileExisting === true,
         (canonicalWorktreeSelector, preAllocatedHandle) =>
           runtime.createTerminal(canonicalWorktreeSelector, {
-            // A CLI command (typed or an agent's) or a window's create is the user's act.
             wslUserAct: true,
             command: params.command,
             terminalImageViewerSupported: terminalImageViewerSupported(context),
@@ -102,37 +106,34 @@ export const TERMINAL_LIFECYCLE_METHODS = [
             startupCommandDelivery: params.startupCommandDelivery,
             env: params.env,
             envToDelete: params.envToDelete,
-            ...(params.launchConfig ? { launchConfig: params.launchConfig } : {}),
-            ...(params.resumeProviderSession
-              ? { resumeProviderSession: params.resumeProviderSession }
-              : {}),
-            ...(params.resumeOrigin ? { resumeOrigin: params.resumeOrigin } : {}),
-            ...(params.launchToken ? { launchToken: params.launchToken } : {}),
-            ...(params.launchAgent ? { launchAgent: params.launchAgent } : {}),
-            ...(params.trustWorktreeId ? { trustWorktreeId: params.trustWorktreeId } : {}),
-            ...(params.terminalKittyKeyboardProtocol === true
-              ? { terminalKittyKeyboardProtocol: true }
-              : {}),
-            ...(params.terminalColorQueryReplies
-              ? {
-                  terminalColorQueryReplies: params.terminalColorQueryReplies,
-                  terminalViewAttributes: params.terminalViewAttributes
-                }
-              : {}),
+            ...(params.launchConfig && { launchConfig: params.launchConfig }),
+            ...(params.resumeProviderSession && {
+              resumeProviderSession: params.resumeProviderSession
+            }),
+            ...(params.resumeOrigin && { resumeOrigin: params.resumeOrigin }),
+            ...(params.launchToken && { launchToken: params.launchToken }),
+            ...(params.launchAgent && { launchAgent: params.launchAgent }),
+            ...(params.trustWorktreeId && { trustWorktreeId: params.trustWorktreeId }),
+            ...(params.terminalKittyKeyboardProtocol === true && {
+              terminalKittyKeyboardProtocol: true
+            }),
+            ...(params.terminalColorQueryReplies && {
+              terminalColorQueryReplies: params.terminalColorQueryReplies,
+              terminalViewAttributes: params.terminalViewAttributes
+            }),
             title: params.title,
+            ...parentSessionOwnership.parentSessionCreateOptions(parentSession, keepOpen),
             focus,
             activate,
             presentation,
             tabId: params.tabId,
             leafId: params.leafId,
-            ...(params.spawnIntent ? { spawnIntent: params.spawnIntent } : {}),
-            // A paired window starts its mounted panes here, activation spawns included, and can't tell them apart.
-            ...(clientKind === 'runtime' ? { reopensPane: true as const } : {}),
-            ...(preAllocatedHandle ? { preAllocatedHandle } : {})
+            ...(params.spawnIntent && { spawnIntent: params.spawnIntent }),
+            ...(clientKind === 'runtime' && { reopensPane: true as const }),
+            ...(preAllocatedHandle && { preAllocatedHandle })
           }),
         { wslUserAct: true }
       )
-      // Switch point. A CLI start is work in the workspace; a window or phone tab is a person opening one.
       if (
         ORCA_SIDEBAR_INPUTS_IS_MAIN &&
         context.caller?.kind === 'local-cli' &&
@@ -143,11 +144,15 @@ export const TERMINAL_LIFECYCLE_METHODS = [
           terminal.executionHostId
         )
       }
+      const publicTerminal = await parentSessionOwnership.finalizeTerminalCreateParentSession(
+        runtime,
+        parentSession,
+        keepOpen,
+        terminal
+      )
       if (!terminal.isReattach) {
-        bindCreatedTerminal(runtime, context, terminal.handle, params.keepOpen === true)
+        tryBindTerminalToCallingWorker(runtime, context, terminal.handle, keepOpen)
       }
-      const publicTerminal = { ...terminal }
-      delete publicTerminal.savedStartupCwd
       return { terminal: publicTerminal }
     }
   }),
@@ -188,7 +193,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         ...(caller?.kind === 'local-cli' ? { activate: false } : {}),
         wslUserAct: true
       })
-      bindCreatedTerminal(runtime, context, split.handle, params.keepOpen === true)
+      tryBindTerminalToCallingWorker(runtime, context, split.handle, params.keepOpen === true)
       return { split }
     }
   }),
@@ -302,12 +307,3 @@ export const TERMINAL_LIFECYCLE_METHODS = [
     })
   })
 ]
-
-// Binding is best effort: a terminal that could not be bound still opens, as it always has.
-function bindCreatedTerminal(...args: Parameters<typeof bindTerminalToCallingWorker>): void {
-  try {
-    bindTerminalToCallingWorker(...args)
-  } catch (error) {
-    console.warn('[terminal] could not bind a worker-created terminal', args[2], error)
-  }
-}

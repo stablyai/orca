@@ -98,6 +98,9 @@ export type RuntimeNotifier = {
       targetGroupId?: string
       afterTabId?: string
       shellOverride?: string
+      parentSessionId?: string
+      parentSessionTitle?: string
+      parentSessionKeepOpen?: true
       activate?: boolean
       presentation?: RuntimeTerminalPresentation
       surfaceOwner?: false

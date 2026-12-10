@@ -4,6 +4,7 @@ import type { TabDragItemData } from '../../tab-group/drag/tab-drag-data'
 import type { DropIndicator } from '../strip/drop-indicator'
 import type { NativeChatTabSession } from '../session-actions/tab-session-history-switch'
 import type { StructuredChatTabNamingFailure } from '@/runtime/native-chat/naming/structured-conversation-name'
+import type { TerminalParentSessionLink } from './terminal-parent-session-link'
 
 /** What the strip draws for a terminal or native chat tab; never a source of agent identity. */
 type SortableTabModel = Pick<
@@ -62,4 +63,6 @@ export type SortableTabProps = {
   unread?: boolean
   /** A forked chat: the title carries the fork mark; the hover card names the source. */
   fork?: { describeSource: () => string; markedTitle: string }
+  /** Owning parent chat session bound via --parent-session; shows indicator, hover link, and menu jump. */
+  parentSession?: TerminalParentSessionLink
 }

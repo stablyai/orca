@@ -50,6 +50,9 @@ export abstract class OrcaRuntimeWithPublishPtyBackedMobileSessionTerminal exten
       selectIfNoActiveTab?: boolean
       startupCwd?: string
       viewMode?: 'terminal' | 'chat'
+      parentSessionId?: string
+      parentSessionTitle?: string
+      parentSessionKeepOpen?: true
       split?: { splitFromLeafId: string; direction: 'horizontal' | 'vertical' }
       notify?: boolean
     }
@@ -122,6 +125,15 @@ export abstract class OrcaRuntimeWithPublishPtyBackedMobileSessionTerminal exten
       title,
       ...(customTitle !== undefined ? { customTitle } : {}),
       ...(pty.launchAgent ? { launchAgent: pty.launchAgent } : {}),
+      ...((args.parentSessionId ?? pty.parentSessionId)
+        ? { parentSessionId: (args.parentSessionId ?? pty.parentSessionId)! }
+        : {}),
+      ...((args.parentSessionTitle ?? pty.parentSessionTitle)
+        ? { parentSessionTitle: (args.parentSessionTitle ?? pty.parentSessionTitle)! }
+        : {}),
+      ...(args.parentSessionKeepOpen || pty.parentSessionKeepOpen
+        ? { parentSessionKeepOpen: true as const }
+        : {}),
       ...(args.startupCwd ? { startupCwd: args.startupCwd } : {}),
       ...(viewMode ? { viewMode } : {}),
       parentLayout,

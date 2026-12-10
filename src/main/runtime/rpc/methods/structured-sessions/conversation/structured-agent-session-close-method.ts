@@ -15,6 +15,11 @@ import {
   captureStructuredSessionSurface,
   retireCapturedStructuredSessionSurface
 } from '../../../../agent-session/lifecycle/structured-agent-session-close'
+import {
+  beginParentSessionCloseFence,
+  closeTerminalsBoundToParentSessions,
+  resolveParentSessionIdsForClose
+} from '../../../../terminal/ownership/terminal-parent-session'
 
 export const STRUCTURED_AGENT_SESSION_CLOSE_METHOD = defineLayoutWriteMethod({
   // Close only provider/in-memory state, preserving record/journal for future attachment.
@@ -34,6 +39,11 @@ export const STRUCTURED_AGENT_SESSION_CLOSE_METHOD = defineLayoutWriteMethod({
       )
     }
     const host = requireStructuredCleanupHost(ctx)
+    const boundSessionIds = keepRunning
+      ? new Set<string>()
+      : resolveParentSessionIdsForClose(params.sessionId)
+    const parentFence =
+      boundSessionIds.size > 0 ? beginParentSessionCloseFence(boundSessionIds) : null
     const surface = captureStructuredSessionSurface(host, params.sessionId, ctx.runtime)
     try {
       const result = await retireCapturedStructuredSessionSurface(
@@ -47,8 +57,18 @@ export const STRUCTURED_AGENT_SESSION_CLOSE_METHOD = defineLayoutWriteMethod({
         throw result.error
       }
     } finally {
-      if (!keepRunning) {
-        await host.close(params.sessionId, 'user-close')
+      try {
+        if (!keepRunning) {
+          await host.close(params.sessionId, 'user-close')
+          if (boundSessionIds.size > 0) {
+            parentFence?.markClosed()
+            await closeTerminalsBoundToParentSessions(ctx.runtime, [...boundSessionIds], {
+              preExpandedIds: boundSessionIds
+            })
+          }
+        }
+      } finally {
+        parentFence?.release()
       }
     }
     return { ok: true as const }

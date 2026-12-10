@@ -35,7 +35,7 @@ export function formatTerminalList(
   const body = result.terminals
     .map(
       (terminal) =>
-        `${terminal.handle}  ${terminal.paneTitle ?? terminal.title ?? '(untitled)'}  ${terminal.connected ? 'connected' : 'disconnected'}${terminal.orphaned ? '  orphaned' : ''}  host=${terminal.executionHostId ?? 'unverifiable'}  ${terminal.worktreePath}\n${terminal.preview ? `preview: ${terminal.preview}` : 'preview: <empty>'}`
+        `${terminal.handle}  ${terminal.paneTitle ?? terminal.title ?? '(untitled)'}  ${terminal.connected ? 'connected' : 'disconnected'}${terminal.orphaned ? '  orphaned' : ''}${terminal.parentSessionId ? `  parent=${terminal.parentSessionTitle ? `${terminal.parentSessionTitle} (${terminal.parentSessionId})` : terminal.parentSessionId}` : ''}  host=${terminal.executionHostId ?? 'unverifiable'}  ${terminal.worktreePath}\n${terminal.preview ? `preview: ${terminal.preview}` : 'preview: <empty>'}`
     )
     .join('\n\n')
   const visualLayout = formatTerminalVisualLayouts(result.visualLayouts)
@@ -106,6 +106,8 @@ export function formatTerminalShow(result: { terminal: RuntimeTerminalShow }): s
     `handle: ${terminal.handle}`,
     `title: ${terminal.title ?? '(untitled)'}`,
     ...(terminal.paneTitle ? [`paneTitle: ${terminal.paneTitle}`] : []),
+    ...(terminal.parentSessionId ? [`parentSessionId: ${terminal.parentSessionId}`] : []),
+    ...(terminal.parentSessionTitle ? [`parentSessionTitle: ${terminal.parentSessionTitle}`] : []),
     `worktree: ${terminal.worktreePath}`,
     `branch: ${terminal.branch}`,
     `leaf: ${terminal.leafId}`,
@@ -241,9 +243,12 @@ export function formatTerminalSetPaneTitle(result: {
 
 export function formatTerminalCreate(result: { terminal: RuntimeTerminalCreate }): string {
   const titleNote = result.terminal.title ? ` (title: "${result.terminal.title}")` : ''
+  const parentNote = result.terminal.parentSessionId
+    ? ` (parent: ${result.terminal.parentSessionTitle ? `"${result.terminal.parentSessionTitle}" [${result.terminal.parentSessionId}]` : result.terminal.parentSessionId})`
+    : ''
   const surfaceNote = result.terminal.surface ? ` [${result.terminal.surface}]` : ''
   const warningNote = result.terminal.warning ? `\nwarning: ${result.terminal.warning}` : ''
-  return `Created terminal ${result.terminal.handle}${titleNote}${surfaceNote}${warningNote}`
+  return `Created terminal ${result.terminal.handle}${titleNote}${parentNote}${surfaceNote}${warningNote}`
 }
 
 export function formatTerminalSplit(result: { split: RuntimeTerminalSplit }): string {

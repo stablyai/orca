@@ -8,6 +8,11 @@ import {
   observeStructuredSession,
   structuredSessionCloseSettled
 } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import {
+  beginParentSessionCloseForSession,
+  completeParentSessionClose,
+  type ParentSessionTerminalCleanupRuntime
+} from '../../terminal/ownership/terminal-parent-session'
 
 export type StructuredAgentSessionCloseOutcome = {
   stopped: boolean
@@ -271,31 +276,41 @@ export async function closeCapturedStructuredSession(
   sessionId: string,
   cause: StructuredAgentSessionCloseCause,
   surface: StructuredSessionSurface | null,
-  runtime: StructuredSessionSurfaceRuntime & Partial<Pick<OrcaRuntimeService, 'bots'>>
+  runtime: StructuredSessionSurfaceRuntime &
+    Partial<Pick<OrcaRuntimeService, 'bots'>> &
+    Partial<ParentSessionTerminalCleanupRuntime>
 ): Promise<boolean> {
   if (surface && !structuredSessionSurfaceIsCurrent(host, sessionId, surface, runtime)) {
     return false
   }
-  // A bot's thread or run keeps working when its tab closes; it waits in the bot's Activity.
   const keepRunning =
     cause === 'user-close' && runtime.bots !== undefined && runsForBot(runtime.bots, sessionId)
-  const result = await retireCapturedStructuredSessionSurface(
-    host,
+  const parentClose = beginParentSessionCloseForSession(
     sessionId,
-    surface,
-    runtime,
-    keepRunning
+    cause === 'user-close' && !keepRunning
   )
-  if (
-    surface &&
-    !structuredSessionSurfaceIsCurrent(host, sessionId, surface, runtime, result.committed)
-  ) {
-    return false
+  try {
+    const result = await retireCapturedStructuredSessionSurface(
+      host,
+      sessionId,
+      surface,
+      runtime,
+      keepRunning
+    )
+    if (
+      surface &&
+      !structuredSessionSurfaceIsCurrent(host, sessionId, surface, runtime, result.committed)
+    ) {
+      return false
+    }
+    if (!keepRunning) {
+      await host.close(sessionId, cause)
+      await completeParentSessionClose(runtime, parentClose)
+    }
+    return result.committed
+  } finally {
+    parentClose?.release()
   }
-  if (!keepRunning) {
-    await host.close(sessionId, cause)
-  }
-  return result.committed
 }
 
 export function captureInstalledStructuredSessionSurface(

@@ -153,6 +153,12 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   titleObservedAtEpochMs?: number | null
   /** The name a rename gave this terminal: display only, never title evidence (#20626). */
   manualTitle?: string | null
+  /** Owning Orca agent session ID when bound via --parent-session. */
+  parentSessionId?: string | null
+  /** Display-name snapshot of the owning parent session for fallback after deletion. */
+  parentSessionTitle?: string | null
+  /** Created with --keep-open: stays independent when the owning parent session closes. */
+  parentSessionKeepOpen?: true
   lastOutputAt: number | null
   /** When main began receiving a stream that had printed nothing yet; silence since then is measured quiet. */
   outputObservedSince?: number | null

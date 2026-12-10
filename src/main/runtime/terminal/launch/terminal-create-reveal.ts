@@ -25,6 +25,12 @@ export function revealCreatedTerminal(args: {
   launchToken: string | undefined
   /** An adopted pane already ran; its recipe and spent launch token must not be re-registered. */
   adoptedStablePane: boolean
+  /** Existing PTY ownership to preserve on adopted-pane reveals instead of the caller's requested owner. */
+  adoptedParentSession?: {
+    parentSessionId?: string | null
+    parentSessionTitle?: string | null
+    parentSessionKeepOpen?: boolean | null
+  } | null
   presentation: RuntimeTerminalPresentation | undefined
   opts: TerminalCreateOptions
   tabId: string
@@ -42,6 +48,7 @@ export function revealCreatedTerminal(args: {
     effectiveLaunchConfig,
     launchToken,
     adoptedStablePane,
+    adoptedParentSession,
     presentation,
     opts,
     tabId,
@@ -61,6 +68,7 @@ export function revealCreatedTerminal(args: {
   }
   // Why: background skips focus, not the tab; only a pane minted here, not caller-named or adopted, needs one (#40721).
   const background = presentation === 'background'
+  const owner = adoptedStablePane ? adoptedParentSession : launchOpts
   if ((!background || (opts.leafId === undefined && !adoptedStablePane)) && reveal) {
     return (async () => {
       try {
@@ -72,6 +80,9 @@ export function revealCreatedTerminal(args: {
           ...(launchToken ? { launchToken } : {}),
           ...(launchOpts.launchAgent ? { launchAgent: launchOpts.launchAgent } : {}),
           ...(launchOpts.viewMode ? { viewMode: launchOpts.viewMode } : {}),
+          ...(owner?.parentSessionId ? { parentSessionId: owner.parentSessionId } : {}),
+          ...(owner?.parentSessionTitle ? { parentSessionTitle: owner.parentSessionTitle } : {}),
+          ...(owner?.parentSessionKeepOpen ? { parentSessionKeepOpen: true as const } : {}),
           activate: presentation === 'focused',
           ...(presentation ? { presentation } : {}),
           ...terminalRevealViewerOptions(opts),

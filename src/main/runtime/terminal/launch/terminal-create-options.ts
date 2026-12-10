@@ -69,6 +69,12 @@ export type TerminalCreateOptions = {
   /** Attribute host-built startupAgent launches by surface; missing/unknown surface becomes unknown. Ignore without startupAgent. */
   launchSource?: string
   title?: string
+  /** Owning Orca agent session ID bound via --parent-session. */
+  parentSessionId?: string
+  /** Display-name snapshot of the owning parent session for fallback after deletion. */
+  parentSessionTitle?: string
+  /** Created with --keep-open: stays open when the owning parent session explicitly closes. */
+  parentSessionKeepOpen?: true
   focus?: boolean
   activate?: boolean
   presentation?: RuntimeTerminalPresentation

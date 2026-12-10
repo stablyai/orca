@@ -239,7 +239,12 @@ export function movePaneToNewTab(
     terminal: {
       defaultTitle: `Terminal ${ordinal}`,
       ...(startupCwd ? { startupCwd } : {}),
-      ...(tab.terminal.shellOverride ? { shellOverride: tab.terminal.shellOverride } : {})
+      ...(tab.terminal.shellOverride ? { shellOverride: tab.terminal.shellOverride } : {}),
+      ...(tab.terminal.parentSessionId ? { parentSessionId: tab.terminal.parentSessionId } : {}),
+      ...(tab.terminal.parentSessionTitle
+        ? { parentSessionTitle: tab.terminal.parentSessionTitle }
+        : {}),
+      ...(tab.terminal.parentSessionKeepOpen ? { parentSessionKeepOpen: true as const } : {})
     },
     panes: {
       root: { type: 'leaf', leafId },

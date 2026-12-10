@@ -66,6 +66,17 @@ export function bindTerminalToCallingWorker(
   })
 }
 
+/** Best-effort wrapper: a terminal that could not be bound still opens. */
+export function tryBindTerminalToCallingWorker(
+  ...args: Parameters<typeof bindTerminalToCallingWorker>
+): void {
+  try {
+    bindTerminalToCallingWorker(...args)
+  } catch (error) {
+    console.warn('[terminal] could not bind a worker-created terminal', args[2], error)
+  }
+}
+
 function workerResourceForPane(
   db: OrchestrationDb,
   paneKey: string
