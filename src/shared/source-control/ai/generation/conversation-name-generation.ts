@@ -24,9 +24,10 @@ export function conversationNameTaskPrompt(prompt: string): string {
 
 export function buildConversationNamePrompt(
   context: ConversationNameContext,
-  customPrompt = ''
+  customPrompt = '',
+  quoteFirstPrompt = (text: string): string => text
 ): string {
-  const firstPrompt = clampConversationNameFirstPrompt(context.firstPrompt)
+  const firstPrompt = quoteFirstPrompt(clampConversationNameFirstPrompt(context.firstPrompt))
   const basePrompt = `${CONVERSATION_NAME_PROMPT_OPENING}
 Write a short, specific title of at most ${MAX_GENERATED_NAME_LENGTH} characters.
 Output only the title, with no heading, quotes, or explanation.
@@ -41,15 +42,16 @@ ${firstPrompt}`
 
 export function renderConversationNamePrompt(
   context: ConversationNameContext,
-  recipe: { commandInputTemplate?: string; customPrompt?: string }
+  recipe: { commandInputTemplate?: string; customPrompt?: string },
+  quoteFirstPrompt = (text: string): string => text
 ): string {
   const firstPrompt = clampConversationNameFirstPrompt(context.firstPrompt)
   return recipe.commandInputTemplate !== undefined
     ? renderSourceControlActionCommandTemplate(recipe.commandInputTemplate, {
-        basePrompt: buildConversationNamePrompt({ firstPrompt }),
-        firstPrompt
+        basePrompt: buildConversationNamePrompt({ firstPrompt }, '', quoteFirstPrompt),
+        firstPrompt: quoteFirstPrompt(firstPrompt)
       })
-    : buildConversationNamePrompt({ firstPrompt }, recipe.customPrompt ?? '')
+    : buildConversationNamePrompt({ firstPrompt }, recipe.customPrompt ?? '', quoteFirstPrompt)
 }
 
 export function sanitizeGeneratedConversationName(raw: string): string | null {

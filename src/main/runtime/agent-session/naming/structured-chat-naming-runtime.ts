@@ -20,6 +20,7 @@ import { getStructuredAgentSessionHost } from '../../../native-chat/agent-sessio
 import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from '../../../../shared/source-control/ai/generation/commit-message-host-key'
 import type { resolveCommitMessageSettings as resolveTextGenerationParams } from '../../../text-generation/commit-message-text-generation'
 import { resolveGenerationTarget } from '../../../agent-hooks/first-work/first-work-generation-target'
+import { ANTIGRAVITY_ACP_DIALECT } from '../../../acp/acp-dialects/antigravity-dialect'
 
 type StructuredChatNamingRuntime = {
   resolveWorkspace: (
@@ -117,10 +118,15 @@ export function structuredChatNamingDeps(
           if (!recipe.commandInputTemplate?.trim()) {
             throw new Error('Chat name template is empty')
           }
+          // agy would run a /goal quoted in the first request, as it would in Orca-prepended context.
+          const quote =
+            record.provider === 'antigravity'
+              ? (text: string) => ANTIGRAVITY_ACP_DIALECT.escapeContextCommands?.(text) ?? text
+              : undefined
           const output = await generateText({
             agent: record.provider,
             accountHome: record.accountHome,
-            prompt: renderConversationNamePrompt({ firstPrompt }, recipe),
+            prompt: renderConversationNamePrompt({ firstPrompt }, recipe, quote),
             // Turning it off stops a run that hasn't sent its prompt yet.
             shouldExecute:
               record.provider === 'antigravity'
