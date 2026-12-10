@@ -1,3 +1,4 @@
+import { findBlockingDirectoryProcesses } from '../filesystem/blocking-directory-processes'
 import { removeHostTree } from '../filesystem/host-tree-removal'
 import { copyPlatformOf } from '../../shared/perforce/workspace-copy/workspace-copy-platform'
 import { readProcessesHoldingFolder } from '../windows/windows-folder-holders'
@@ -12,15 +13,25 @@ import { SshHostNotServedError } from '../providers/ssh-host-not-served-error'
 
 let localBackend: WorkspaceCopyBackend | null = null
 
+// Why: a shell or agent working in a copy names no path on its command line; macOS and Linux show it by its cwd.
+async function posixFolderHolders(root: string): Promise<Map<number, string>> {
+  const found = await findBlockingDirectoryProcesses(root)
+  return new Map(found.map((holder) => [holder.pid, root]))
+}
+
 function createLocalBackend(): WorkspaceCopyBackend {
   const windows = process.platform === 'win32'
-  // Why every copy platform: Unity editors and holders show in its process table; only Windows can name a folder's open handles.
+  // Why every copy platform: Unity editors and holders show in its process table.
   const processTable = copyPlatformOf(process.platform) !== null
   return createLocalWorkspaceCopyBackend(
     createWorkspaceCopyHost({
       removeTree: removeHostTree,
       listProcesses: processTable ? listCopyHostProcesses : undefined,
-      listFolderHolders: windows ? readProcessesHoldingFolder : undefined,
+      listFolderHolders: windows
+        ? readProcessesHoldingFolder
+        : processTable
+          ? posixFolderHolders
+          : undefined,
       endProcess: processTable ? endWorkspaceCopyHolder : undefined
     })
   )

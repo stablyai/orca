@@ -75,8 +75,9 @@ agent working there, an Explorer window, Unity Hub's watcher). The second asks t
 list (`FileProcessIdsUsingFileInformation`, what Restart Manager uses) through
 `getProcessIdsUsingPaths` in Orca's patch of `@vscode/windows-process-tree`; it opens only the
 folders, never another process, so it is not the handle walk security software scores as an attack.
-On macOS and Linux only the command line names a program (`ps`); a shell working in the copy does
-not hold it, since both delete a folder a program has open. Each folder costs the kernel a walk of every handle on the system (about 50 ms at 200,000 handles,
+On macOS and Linux the command line comes from `ps`, and the second way is a working directory inside
+the copy (`lsof -d cwd` on macOS, `/proc/<pid>/cwd` on Linux, through `findBlockingDirectoryProcesses`);
+neither system refuses to delete such a folder, so these are named as a warning. On Windows each folder costs the kernel a walk of every handle on the system (about 50 ms at 200,000 handles,
 on NTFS and ReFS alike), so the check stops at 64 folders, shallowest first, and asks them on up to
 eight threads: about 0.8 s for a Unity project's top two levels. A program holding only a deeper
 folder is not named; the delete then refuses before touching Perforce and says a program has the
