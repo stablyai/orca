@@ -26,6 +26,10 @@ export function homeWslHosts(
   )
 }
 
+/** A relayed host whose rows its desktop can't send in one reply: Home shows it unavailable. */
+export const HOME_ROWS_TOO_LARGE = 'too-large'
+export type HomeWslHostRows = readonly Worktree[] | typeof HOME_ROWS_TOO_LARGE
+
 /** One WSL host Home reads, and the one desktop it reads it through. */
 export type HomeWslHostPick = { desktopHostId: string; host: MobileRelayHost }
 
@@ -68,13 +72,18 @@ function wslHostAgentEntries(
   return entries
 }
 
-type Added = { agents: HomeAgentEntry[]; totalWorktrees: number; activeCount: number }
+type Added = {
+  agents: HomeAgentEntry[]
+  totalWorktrees: number
+  activeCount: number
+  tooLargeHosts?: string[]
+}
 
 /** Each desktop's live agents with its relayed hosts' added, and its WSL hosts' counts; unchanged when none. */
 export function withWslHostAgents(
   worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>,
   picks: readonly HomeWslHostPick[],
-  rows: readonly (readonly Worktree[] | undefined)[]
+  rows: readonly (HomeWslHostRows | undefined)[]
 ): Readonly<Record<string, HostWorktreeInfo>> {
   const added = new Map<string, Added>()
   for (const [at, { desktopHostId, host }] of picks.entries()) {
@@ -89,8 +98,12 @@ export function withWslHostAgents(
       totalWorktrees: info.totalWorktrees,
       activeCount: info.activeCount
     }
-    sum.agents.push(...wslHostAgentEntries(hostRows, host))
     added.set(desktopHostId, sum)
+    if (hostRows === HOME_ROWS_TOO_LARGE) {
+      sum.tooLargeHosts = [...(sum.tooLargeHosts ?? []), host.label]
+      continue
+    }
+    sum.agents.push(...wslHostAgentEntries(hostRows, host))
     // A paired server is another computer; only a WSL host holds the desktop's own projects.
     if (host.wsl === undefined) {
       continue

@@ -145,6 +145,11 @@ const serverRowSnapshots = {
   full: new ServerRowSnapshots(false)
 }
 
+/** The next server read asks the desktop to read once more any server it marked too large for one reply. */
+export function retryTooLargeServers(client: RpcClient): void {
+  serverRowSnapshots.deltas.retryTooLarge(client)
+}
+
 /**
  * The server rows' input. Before the host's status is read it names the key a current desktop stores them
  * under, so they paint from the store: the page came from that desktop, which sends the deltas capability.

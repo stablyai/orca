@@ -1,6 +1,7 @@
 import {
   MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY,
   MOBILE_RELAY_HOST_ROWS_SERVER_DELTA_RUNTIME_CAPABILITY,
+  MOBILE_RELAY_HOST_ROWS_TOO_LARGE_RUNTIME_CAPABILITY,
   MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY
 } from '../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
@@ -10,8 +11,7 @@ import { decodeHostStatusReply, readHostStatusReply } from '../query/host-status
 import { relaysToServers } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import { relayHostsFeed } from '../worktree/execution-hosts/relay-hosts-feed'
 import { ServerRowSnapshots } from '../worktree/execution-hosts/server-workspaces'
-import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
-import { homeWslHosts } from './home-wsl-host-agents'
+import { HOME_ROWS_TOO_LARGE, homeWslHosts, type HomeWslHostRows } from './home-wsl-host-agents'
 
 // Same pace as the workspace list's poll; a busy agent's notices can arrive many times a second.
 export const HOME_WSL_REFRESH_FLOOR_MS = 3000
@@ -39,8 +39,11 @@ export const homeWslHostsQuery = defineHostQuery<
     if (listed === null) {
       return previous ?? []
     }
-    // An older desktop re-reads a paired server's whole list per notice, so only its WSL hosts list.
-    const servers = capabilities.includes(MOBILE_RELAY_HOST_ROWS_SERVER_DELTA_RUNTIME_CAPABILITY)
+    // An older desktop re-reads a paired server's whole list per notice, or one too large for a reply,
+    // so only its WSL hosts list.
+    const servers =
+      capabilities.includes(MOBILE_RELAY_HOST_ROWS_SERVER_DELTA_RUNTIME_CAPABILITY) &&
+      capabilities.includes(MOBILE_RELAY_HOST_ROWS_TOO_LARGE_RUNTIME_CAPABILITY)
     const hosts = homeWslHosts(listed, servers)
     homeWslRowSnapshots.retain(client, hosts)
     return hosts
@@ -52,26 +55,28 @@ export const homeWslHostsQuery = defineHostQuery<
 })
 
 /** One WSL host's rows as a delta: read only after its notice, never again on focus alone. */
-export const homeWslHostRowsQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, readonly Worktree[]>(
-  {
-    family: 'relayHosts.homeWslHostRows',
-    fetch: async (client, target) => {
-      const rows = await homeWslRowSnapshots.readOne(client, target.exec)
-      // A failed read errors, so the query stays stale and retries while the last rows stay shown.
-      if (rows === null) {
-        throw new Error('The WSL host’s rows could not be read.')
-      }
-      return rows
-    },
-    // Fresh until its notice: one heard while Home was blurred marks it stale, so focus reads only then.
-    staleTime: Infinity,
-    gcTime: 30 * 60_000,
-    refetchOnWindowFocus: true,
-    signal: {
-      events: ['relayHostRowsChanged'],
-      floorMs: HOME_WSL_REFRESH_FLOOR_MS,
-      matches: (event, target) =>
-        event.type === 'relayHostRowsChanged' && event.hostId === target.exec
+export const homeWslHostRowsQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, HomeWslHostRows>({
+  family: 'relayHosts.homeWslHostRows',
+  fetch: async (client, target) => {
+    const rows = await homeWslRowSnapshots.readOne(client, target.exec)
+    // The desktop answers this without reading the server; Home shows the server unavailable, not failed.
+    if (rows === null && homeWslRowSnapshots.isTooLarge(client, target.exec)) {
+      return HOME_ROWS_TOO_LARGE
     }
+    // A failed read errors, so the query stays stale and retries while the last rows stay shown.
+    if (rows === null) {
+      throw new Error('The WSL host’s rows could not be read.')
+    }
+    return rows
+  },
+  // Fresh until its notice: one heard while Home was blurred marks it stale, so focus reads only then.
+  staleTime: Infinity,
+  gcTime: 30 * 60_000,
+  refetchOnWindowFocus: true,
+  signal: {
+    events: ['relayHostRowsChanged'],
+    floorMs: HOME_WSL_REFRESH_FLOOR_MS,
+    matches: (event, target) =>
+      event.type === 'relayHostRowsChanged' && event.hostId === target.exec
   }
-)
+})
