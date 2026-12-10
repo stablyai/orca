@@ -1,6 +1,18 @@
 import { describe, expect, it, vi } from 'vitest'
 import { buildAgentResumeStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-resume-startup'
 import { resolveAgentResumeLaunchTarget } from './agent-resume-launch-target'
+import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
+
+const WINDOWS_HOST: ProjectExecutionRuntimeResolution = {
+  status: 'resolved',
+  runtime: {
+    kind: 'windows-host',
+    hostPlatform: 'win32',
+    projectId: 'p',
+    reason: 'project-override',
+    cacheKey: 'p'
+  }
+}
 
 vi.mock('@/lib/workspace/creation/new-workspace', () => ({ CLIENT_PLATFORM: 'win32' }))
 vi.mock('@/runtime/hosts/capabilities/local-git-bash-availability', () => ({
@@ -9,9 +21,7 @@ vi.mock('@/runtime/hosts/capabilities/local-git-bash-availability', () => ({
 
 function resumeInLocalPane(shell: { tab?: string; setting?: string }, runtime?: 'windows-host') {
   const target = resolveAgentResumeLaunchTarget({
-    projectRuntime: runtime
-      ? ({ status: 'resolved', runtime: { kind: runtime } } as never)
-      : undefined,
+    projectRuntime: runtime ? WINDOWS_HOST : undefined,
     connectionId: null,
     executionHostId: 'local',
     worktreePath: 'C:\\repo',
