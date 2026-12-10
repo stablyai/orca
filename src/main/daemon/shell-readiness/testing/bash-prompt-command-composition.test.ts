@@ -284,7 +284,10 @@ PROMPT_COMMAND='printf "PROMPT_REMATCH:<%s>\\n" "\${BASH_REMATCH[1]-unset}"'
 
   // Why: macOS /bin/bash 3.2 also reverts DEBUG traps set inside functions.
   const legacyBashes = process.platform === 'darwin' ? ['bash', '/bin/bash'] : ['bash']
-  itWithBash.each(legacyBashes.flatMap((bash) => ['', 'set -T'].map((profile) => [bash, profile])))(
+  const legacyBashProfiles = legacyBashes.flatMap((bash) =>
+    ['', 'set -T'].map((profile) => [bash, profile])
+  )
+  itWithBash.each(legacyBashProfiles)(
     'brackets the local startup command after its echo (%s, profile `%s`)',
     (bash, profile) => {
       const startup = String.raw`printf '%s\n' "$ORCA_TEST_STARTUP_VALUE"; false`
@@ -321,7 +324,7 @@ PROMPT_COMMAND='printf "PROMPT_REMATCH:<%s>\\n" "\${BASH_REMATCH[1]-unset}"'
     }
   )
   // Why: /bin/bash 3.2 leaves FUNCNAME[1] naming the hook after an interrupt aborts it.
-  itWithBash.each(legacyBashes.flatMap((bash) => ['', 'set -T'].map((profile) => [bash, profile])))(
+  itWithBash.each(legacyBashProfiles)(
     'marks commands typed after an interrupted startup command (%s, profile `%s`)',
     (bash, profile) => {
       const output = runInteractiveBash(

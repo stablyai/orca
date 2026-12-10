@@ -22,7 +22,6 @@ vi.mock('electron', () => ({
 describe('tui-idle on a fresh explicit-command launch', () => {
   afterEach(() => {
     vi.useRealTimers()
-    vi.restoreAllMocks()
   })
 
   it('waits past control-only output after the command start until the command paints', async () => {
