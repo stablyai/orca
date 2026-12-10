@@ -114,12 +114,14 @@ const WORK_HANDED_OVER =
 /** Every change is this bot's own, from another of its chats, so that chat only notes it. A
  *  reassignment is no echo. Nor is a withdrawn question, since the work it held waits in the item's
  *  chat, which wakes for it; unless that mail lands (`landsIn`, a chat root) in the very chat that
- *  withdrew it, and the item's chat was confirmed closed when it did. A chat that closed after, or
- *  one unread then, leaves its work there. */
+ *  withdrew it, and the item's chat was confirmed closed when it did and is still `itemChatId`, the
+ *  chat the mail is for. A chat that closed after, one unread then, or one the item moved to since,
+ *  leaves its work there. */
 export function isSameBotSelfEcho(
   botId: string,
   changes: BotItemMail['changes'],
-  landsIn?: string
+  landsIn?: string,
+  itemChatId?: string
 ): boolean {
   return (
     changes.length > 0 &&
@@ -129,7 +131,9 @@ export function isSameBotSelfEcho(
         event.actor.kind === 'bot' &&
         event.actor.botId === botId &&
         (event.data.cause !== 'withdrawn' ||
-          (event.actor.chatId === landsIn && event.data.itemChatClosed === true))
+          (event.actor.chatId === landsIn &&
+            event.data.itemChatClosed === true &&
+            event.data.closedChatId === itemChatId))
     )
   )
 }
@@ -164,7 +168,7 @@ export async function sendBotItemMail(
   // Home Chat that withdrew it.
   const withdrawn = owed.changes.some(({ event }) => event.data.cause === 'withdrawn')
   const landsIn = withdrawn ? runtime.botItems.chatRootOf(sessionId) : undefined
-  const selfEcho = isSameBotSelfEcho(bot.id, owed.changes, landsIn)
+  const selfEcho = isSameBotSelfEcho(bot.id, owed.changes, landsIn, owed.chatId)
   if (!selfEcho) {
     const expired = new Set<string>()
     const comment = owed.changes.find(

@@ -179,7 +179,19 @@ it('marks the item chat closed only when the chat checked is still the item chat
   const { store, item, ask, last } = rig()
   const checked = item()
   store.withdrawAsk(checked, ask(checked), REASON, HOME, NOW + MIN, THREAD.chatId)
-  expect(last(checked).data).toMatchObject({ cause: 'withdrawn', itemChatClosed: true })
+  expect(last(checked).data).toMatchObject({
+    cause: 'withdrawn',
+    itemChatClosed: true,
+    closedChatId: THREAD.chatId
+  })
+  // Delivered for the chat it checked, it is only an echo where it lands; for a chat the item moved
+  // to since, it is news.
+  const [owed] = store
+    .owedMail(0)
+    .mails.filter((mail) => mail.chatId === THREAD.chatId)
+    .slice(-1)
+  expect(isSameBotSelfEcho(THREAD.botId, owed!.changes, HOME.chatId, THREAD.chatId)).toBe(true)
+  expect(isSameBotSelfEcho(THREAD.botId, owed!.changes, HOME.chatId, 'chat-moved-to')).toBe(false)
 
   // A check of a chat the item has since left counts for nothing.
   const moved = item()

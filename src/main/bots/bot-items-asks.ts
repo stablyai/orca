@@ -107,7 +107,8 @@ export class BotItemsAsks extends BotItemsTables {
         cause: 'withdrawn',
         note,
         ask,
-        ...(mail && itemChatClosed ? { itemChatClosed: true } : {})
+        // The chat checked rides along, so delivery can tell if the item has moved on since.
+        ...(mail && itemChatClosed ? { itemChatClosed: true, closedChatId } : {})
       }
       return { uid, eventId: this.appendEvent(uid, 'status', actor, data, mail, now) }
     })
