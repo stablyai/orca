@@ -6,6 +6,7 @@ import {
 import type { WorkspaceCopyListResult } from '../../../shared/perforce/workspace-copy/workspace-copy-types'
 import { adoptCopyAtPath, resolveWithCopyAdoption } from '../../perforce/perforce-copy-worktrees'
 import type { ResolvedWorktree } from './catalog/runtime-worktree-path-identity'
+import type { ScopedWorktreeReads } from './catalog/scoped-worktree-row-resolution'
 import { RuntimeWorkspaceSelectors } from './workspace-selectors'
 
 /**
@@ -16,11 +17,12 @@ export abstract class RuntimeWorkspaceSelectorsWithCopyAdoption extends RuntimeW
   // Why this resolver: agent launches and workspace lookups both reach it, so every caller adopts.
   protected override resolveGitWorktreeSelector(
     selector: string,
-    requiredHostId?: ExecutionHostId
+    requiredHostId?: ExecutionHostId,
+    reads?: ScopedWorktreeReads
   ): Promise<ResolvedWorktree> {
     return resolveWithCopyAdoption(
       selector,
-      () => super.resolveGitWorktreeSelector(selector, requiredHostId),
+      () => super.resolveGitWorktreeSelector(selector, requiredHostId, reads),
       async (path) => {
         const adopted = await adoptCopyAtPath(path, this.store?.getRepos() ?? [], {
           requiredHostId,
