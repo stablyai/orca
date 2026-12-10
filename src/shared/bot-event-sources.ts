@@ -91,7 +91,7 @@ export function cloudEventRules<Rule extends EventRule>(triggers: readonly Rule[
 }
 
 /** The rules a signed-out host can't hear: those that come through Orca Cloud, less webhooks the host takes itself. */
-function signedOutRules<Rule extends EventRule>(
+export function signedOutRules<Rule extends EventRule>(
   bot: BotConnectors,
   triggers: readonly Rule[]
 ): Rule[] {
