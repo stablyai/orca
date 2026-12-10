@@ -78,7 +78,7 @@ const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
     a.question?.eventId === b.question?.eventId &&
     Object.keys(a.question ?? {}).join() === Object.keys(b.question ?? {}).join(),
   // Read by the item's own view; the row never shows it.
-  waitingAsk: skipped,
+  waitingAsk: (a, b) => a.waitingAsk === b.waitingAsk,
   closeNote: (a, b) => a.closeNote === b.closeNote,
   wait: (a, b) => a.wait?.text === b.wait?.text && a.wait?.at === b.wait?.at,
   links: (a, b, now) =>

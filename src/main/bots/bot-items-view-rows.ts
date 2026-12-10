@@ -13,6 +13,8 @@ export type BotItemViewRows = {
   waits: Record<string, BotItemEventRecord>
   othersLast: Record<string, number>
   waitingAsks: Record<string, string>
+  /** True when `waitingAsks` was computed, so absence means "no pending ask" rather than "not read". */
+  waitingAsksComputed?: true
 }
 
 export function readBotItemViewRows(
@@ -73,5 +75,13 @@ export function readBotItemViewRows(
       waitingAsks[item.uid] = botItemEventId(ask)
     }
   }
-  return { items, links, questions, waits, othersLast, waitingAsks }
+  return {
+    items,
+    links,
+    questions,
+    waits,
+    othersLast,
+    waitingAsks,
+    ...(withWaitingAsks ? { waitingAsksComputed: true as const } : {})
+  }
 }

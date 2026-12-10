@@ -9,7 +9,13 @@ export const BOT_ITEM_ROW_HOVER_ACTIONS = `${BOT_ITEM_ROW_ACTION_OVERLAY} hidden
 export function hasUnansweredItemQuestion(
   item: Pick<BotItem, 'status' | 'question' | 'waitingAsk'>
 ): boolean {
-  return item.status === 'needs_you' && (item.question !== null || Boolean(item.waitingAsk))
+  if (item.status !== 'needs_you') {
+    return false
+  }
+  if (item.waitingAsk !== undefined) {
+    return Boolean(item.waitingAsk)
+  }
+  return item.question !== null
 }
 
 /** Open items without an unanswered Needs-you question can be marked Done directly from the list row. */

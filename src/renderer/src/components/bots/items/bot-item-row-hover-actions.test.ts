@@ -9,6 +9,7 @@ describe('Needs-you row quick-complete guard', () => {
   it('blocks quick-ticking a Needs-you item with an unanswered --ask question', () => {
     const item = makeTestBotItem(1, {
       status: 'needs_you',
+      waitingAsk: 'e12',
       question: {
         eventId: 'e12',
         text: 'Which target should I deploy?',
@@ -27,7 +28,7 @@ describe('Needs-you row quick-complete guard', () => {
     expect(canQuickCompleteNeedsYouItem(item)).toBe(false)
   })
 
-  it('blocks quick-ticking when waitingAsk is present even if question is cleared', () => {
+  it('blocks quick-ticking on a partial answer (question null, host waitingAsk truthy)', () => {
     const item = makeTestBotItem(2, {
       status: 'needs_you',
       question: null,
@@ -37,28 +38,46 @@ describe('Needs-you row quick-complete guard', () => {
     expect(canQuickCompleteNeedsYouItem(item)).toBe(false)
   })
 
-  it('allows quick-ticking a Needs-you item with an answered question or no question', () => {
-    const noQuestion = makeTestBotItem(3, { status: 'needs_you', question: null })
-    const answeredMovedToWorking = makeTestBotItem(4, {
-      status: 'working',
-      question: { eventId: 'e12', text: 'Earlier ask' }
-    })
-    const answeredClearedNeedsYou = makeTestBotItem(5, {
+  it('allows quick-ticking when host explicitly reports no pending ask (waitingAsk: null) even if question is present', () => {
+    const item = makeTestBotItem(3, {
       status: 'needs_you',
-      question: null,
-      waitingAsk: undefined
+      waitingAsk: null,
+      question: { eventId: 'e12', text: 'Answered ask still attached' }
     })
-
-    for (const item of [noQuestion, answeredMovedToWorking, answeredClearedNeedsYou]) {
-      expect(hasUnansweredItemQuestion(item)).toBe(false)
-      expect(canQuickCompleteNeedsYouItem(item)).toBe(true)
-    }
+    expect(hasUnansweredItemQuestion(item)).toBe(false)
+    expect(canQuickCompleteNeedsYouItem(item)).toBe(true)
   })
 
-  it('never marks closed items as quick-completable', () => {
+  it('falls back to item.question when host omits waitingAsk (legacy host)', () => {
+    const unansweredLegacy = makeTestBotItem(4, {
+      status: 'needs_you',
+      waitingAsk: undefined,
+      question: { eventId: 'e12', text: 'Legacy ask' }
+    })
+    expect(hasUnansweredItemQuestion(unansweredLegacy)).toBe(true)
+    expect(canQuickCompleteNeedsYouItem(unansweredLegacy)).toBe(false)
+
+    const noQuestionLegacy = makeTestBotItem(5, {
+      status: 'needs_you',
+      waitingAsk: undefined,
+      question: null
+    })
+    expect(hasUnansweredItemQuestion(noQuestionLegacy)).toBe(false)
+    expect(canQuickCompleteNeedsYouItem(noQuestionLegacy)).toBe(true)
+  })
+
+  it('allows non-needs_you open items and blocks closed items', () => {
+    const working = makeTestBotItem(6, {
+      status: 'working',
+      waitingAsk: 'e12',
+      question: { eventId: 'e12', text: 'Earlier ask' }
+    })
+    expect(hasUnansweredItemQuestion(working)).toBe(false)
+    expect(canQuickCompleteNeedsYouItem(working)).toBe(true)
+
     for (const status of ['done', 'canceled'] as const) {
-      const item = makeTestBotItem(6, { status, question: null })
-      expect(canQuickCompleteNeedsYouItem(item)).toBe(false)
+      const closed = makeTestBotItem(7, { status, question: null, waitingAsk: null })
+      expect(canQuickCompleteNeedsYouItem(closed)).toBe(false)
     }
   })
 })
