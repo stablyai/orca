@@ -46,7 +46,10 @@ async function macCwdHolders(prefixes: readonly string[]): Promise<number[]> {
   return parseLsofCwdHolders(result.stdout, prefixes)
 }
 
-const errorCode = (error: unknown): string | undefined => (error as NodeJS.ErrnoException).code
+const errorCode = (error: unknown): string | undefined =>
+  error instanceof Error && 'code' in error && typeof error.code === 'string'
+    ? error.code
+    : undefined
 
 /** The process's working folder, or null when it has exited or belongs to another user. */
 async function linuxCwd(pid: string): Promise<string | null> {
