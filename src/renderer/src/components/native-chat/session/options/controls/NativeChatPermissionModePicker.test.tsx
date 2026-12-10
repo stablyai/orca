@@ -1,13 +1,19 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import {
+  AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
+  AGENT_CHAT_PERMISSION_MODES
+} from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type {
   SessionOptionDescriptor,
   SessionOptionsSurface
 } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
-import { NativeChatComposerPermissionPicker } from './NativeChatPermissionModePicker'
+import {
+  NativeChatComposerPermissionPicker,
+  NativeChatPermissionModePicker
+} from './NativeChatPermissionModePicker'
 
 afterEach(() => {
   cleanup()
@@ -78,5 +84,27 @@ describe('NativeChatComposerPermissionPicker', () => {
     )
 
     expect(screen.getByRole('button', { name: 'Permissions Ask for approval' })).toBeTruthy()
+  })
+
+  it('marks the reported mode alone in an own-settings chat menu', async () => {
+    render(
+      <TooltipProvider>
+        <NativeChatPermissionModePicker
+          current="own"
+          reported="auto"
+          modes={AGENT_CHAT_PERMISSION_MODES}
+          agent="claude"
+          onSelect={vi.fn()}
+        />
+      </TooltipProvider>
+    )
+
+    fireEvent.keyDown(screen.getByRole('button'), { key: 'ArrowDown' })
+    await screen.findByRole('menu')
+    const checked = screen
+      .getAllByRole('menuitemradio')
+      .filter((row) => row.getAttribute('aria-checked') === 'true')
+    expect(checked).toHaveLength(1)
+    expect(checked[0].textContent).toContain('Approve for me')
   })
 })
