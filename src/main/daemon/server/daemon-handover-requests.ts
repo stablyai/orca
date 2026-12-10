@@ -100,7 +100,11 @@ export class DaemonHandoverController {
     this.exportingCtx = null
   }
 
-  private armExportLease(clientId: string, ctx: DaemonHandoverContext): void {
+  private armExportLease(
+    clientId: string,
+    ctx: DaemonHandoverContext,
+    timeoutMs = EXPORT_ABANDON_TIMEOUT_MS
+  ): void {
     if (this.exportAbandonTimer) {
       clearTimeout(this.exportAbandonTimer)
     }
@@ -108,7 +112,7 @@ export class DaemonHandoverController {
     this.exportingCtx = ctx
     this.exportAbandonTimer = setTimeout(() => {
       void this.abortAbandonedExport('lease_timeout')
-    }, EXPORT_ABANDON_TIMEOUT_MS)
+    }, timeoutMs)
     this.exportAbandonTimer.unref?.()
   }
 
@@ -138,11 +142,15 @@ export class DaemonHandoverController {
       return { ok: false, reason: 'provider_relays_active' }
     }
     this.exporting = true
+    this.exportingClientId = clientId
+    this.exportingCtx = ctx
     this.exportedRustClient = getActiveRustPtyHostClient()
     try {
       const result = await exportTerminalHostHandover(ctx.hostHandover(), dirname(ctx.tokenPath()))
       if (!result.ok) {
         this.exporting = false
+        this.exportingClientId = null
+        this.exportingCtx = null
         this.exportedRustClient = null
       } else {
         this.armExportLease(clientId, ctx)
@@ -151,6 +159,8 @@ export class DaemonHandoverController {
       return result
     } catch (error) {
       this.exporting = false
+      this.exportingClientId = null
+      this.exportingCtx = null
       this.exportedRustClient = null
       this.clearExportLease()
       throw error
@@ -162,19 +172,26 @@ export class DaemonHandoverController {
     abandonedReason?: string
   ): Promise<{ ok: true }> {
     const clientId = this.exportingClientId
-    if (this.exportedRustClient?.isClosed && (await isDetachedRustPtyHostOwnedByAnotherDaemon())) {
-      this.retired = true
-      this.clearExportLease()
-      this.exporting = false
-      this.exportedRustClient = null
-      const serverClose = ctx.lifecycle().beginOrdinaryShutdownFence()
-      detachTerminalHostSessionsForHandover(ctx.hostHandover())
-      await detachSharedRustPtyHostClient().catch(() => {})
-      ctx.lifecycle().finishRpcShutdownWithoutReply(serverClose)
-      ctx
-        .log()
-        .log('handover-retired-after-commit', abandonedReason ? { abandonedReason } : undefined)
-      return { ok: true }
+    if (this.exportedRustClient?.isClosed) {
+      if (await isDetachedRustPtyHostOwnedByAnotherDaemon()) {
+        this.retired = true
+        this.clearExportLease()
+        this.exporting = false
+        this.exportedRustClient = null
+        const serverClose = ctx.lifecycle().beginOrdinaryShutdownFence()
+        detachTerminalHostSessionsForHandover(ctx.hostHandover())
+        await detachSharedRustPtyHostClient().catch(() => {})
+        ctx.lifecycle().finishRpcShutdownWithoutReply(serverClose)
+        ctx
+          .log()
+          .log('handover-retired-after-commit', abandonedReason ? { abandonedReason } : undefined)
+        return { ok: true }
+      }
+      // Controller was evicted by an importing daemon that may not have renamed the owner file yet; re-check shortly.
+      if (this.exporting && !this.retired && clientId) {
+        this.armExportLease(clientId, ctx, 2_000)
+        return { ok: true }
+      }
     }
     try {
       await abortTerminalHostHandover()

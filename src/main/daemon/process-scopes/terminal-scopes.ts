@@ -1,21 +1,30 @@
 /** Keep terminal cgroups beside the daemon to isolate resource-limit failures; bind their slice to its lifetime. */
 import { accessSync, constants, existsSync } from 'node:fs'
 import { basename, delimiter, dirname, isAbsolute, join } from 'node:path'
+import { runProcessSync } from '@orca/process-host'
 import { userManagerEnv } from './daemon-cgroup-scope'
 import {
-  defaultTerminalScopeRunner,
-  ensureBoundTerminalSlice,
+  ensureBoundTerminalSlice as ensureBoundTerminalSliceWithRunner,
   ensureBoundTerminalSliceAsync,
+  type EnsureBoundTerminalSliceResult,
   type TerminalScopeAsyncRunner,
   type TerminalScopeRunner
 } from './terminal-slice-binding'
 
-export {
-  ensureBoundTerminalSlice,
-  ensureBoundTerminalSliceAsync,
-  type TerminalScopeAsyncRunner,
-  type TerminalScopeRunner
+// Bound synchronous user-manager calls within the launcher's pre-readiness startup wait.
+const defaultTerminalScopeRunner: TerminalScopeRunner = (program, args, env) =>
+  runProcessSync({ program, args, env, timeoutMs: 1_500 })
+
+export function ensureBoundTerminalSlice(
+  slice: string,
+  boundScope: string,
+  managerEnv: NodeJS.ProcessEnv,
+  run: TerminalScopeRunner = defaultTerminalScopeRunner
+): EnsureBoundTerminalSliceResult {
+  return ensureBoundTerminalSliceWithRunner(slice, boundScope, managerEnv, run)
 }
+
+export { ensureBoundTerminalSliceAsync, type TerminalScopeAsyncRunner, type TerminalScopeRunner }
 import {
   enforcedTerminalMemoryLimits,
   requestedTerminalMemoryLimits,

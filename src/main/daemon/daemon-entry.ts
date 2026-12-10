@@ -84,7 +84,7 @@ async function main(): Promise<void> {
     daemonLog.log(event, details)
   const processCeiling = initializeTerminalScopes(daemonScope, log)
   const runtimeDir = dirname(tokenPath)
-  const ownerFilePath = daemonScope ? terminalHostOwnerFilePath(runtimeDir) : null
+  const ownerFilePath = process.platform === 'linux' ? terminalHostOwnerFilePath(runtimeDir) : null
   startDaemonScopeDeathWatch({ daemonScope, ownerFilePath, log })
   // Detached orca-terminal-host lives alongside daemon endpoints in its own scope so PTYs survive upgrades.
   const hostScopeController = createTerminalHostScopeController({

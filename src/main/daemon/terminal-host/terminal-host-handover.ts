@@ -298,7 +298,9 @@ export async function importTerminalHostHandover(
       access.sessions.get(sessionId)?.detachForHandover()
       access.sessions.delete(sessionId)
     }
-    await detachSharedRustPtyHostClient().catch(() => {})
+    if (rustClient && getActiveRustPtyHostClient() === rustClient) {
+      await detachSharedRustPtyHostClient().catch(() => {})
+    }
     throw error
   } finally {
     lines.close()

@@ -1,4 +1,4 @@
-import { runProcess, runProcessSync } from '@orca/process-host'
+import { runProcess } from '@orca/process-host'
 
 export type TerminalScopeCommandResult = {
   code: number | null
@@ -19,10 +19,6 @@ export type TerminalScopeAsyncRunner = (
 ) => Promise<TerminalScopeCommandResult>
 
 const USER_MANAGER_TIMEOUT_MS = 1_500
-
-// Bound synchronous user-manager calls within the launcher's pre-readiness startup wait.
-export const defaultTerminalScopeRunner: TerminalScopeRunner = (program, args, env) =>
-  runProcessSync({ program, args, env, timeoutMs: USER_MANAGER_TIMEOUT_MS })
 
 export const defaultTerminalScopeAsyncRunner: TerminalScopeAsyncRunner = (program, args, env) =>
   runProcess({
@@ -72,7 +68,7 @@ export function ensureBoundTerminalSlice(
   slice: string,
   boundScope: string,
   managerEnv: NodeJS.ProcessEnv,
-  run: TerminalScopeRunner = defaultTerminalScopeRunner
+  run: TerminalScopeRunner
 ): EnsureBoundTerminalSliceResult {
   try {
     const created = run('busctl', startTransientSliceArgs(slice, boundScope), managerEnv)
