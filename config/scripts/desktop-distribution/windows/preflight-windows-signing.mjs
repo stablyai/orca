@@ -6,12 +6,23 @@
 
 import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { parse as parseYaml } from 'yaml'
 
 const UNINSTALLER_REL_PATH = 'uninstaller/orca-uninstaller.exe'
 
 const DEFAULT_ARCH_LAYOUTS = [
-  { arch: 'x64', unpackedDir: 'dist/win-unpacked', updateManifest: 'dist/latest.yml' },
-  { arch: 'arm64', unpackedDir: 'dist/win-arm64-unpacked', updateManifest: 'dist/latest-arm64.yml' }
+  {
+    arch: 'x64',
+    unpackedDir: 'dist/win-unpacked',
+    updateManifest: 'dist/latest.yml',
+    installerName: 'orca-windows-setup.exe'
+  },
+  {
+    arch: 'arm64',
+    unpackedDir: 'dist/win-arm64-unpacked',
+    updateManifest: 'dist/latest-arm64.yml',
+    installerName: 'orca-windows-setup-arm64.exe'
+  }
 ]
 
 const REQUIRED_UNPACKED_FILES = [
@@ -61,21 +72,51 @@ function walkFiles(dir, predicate, results = []) {
   return results
 }
 
-function validateUpdateManifestYaml(manifestPath, errors) {
+function isNonEmptyString(value) {
+  return typeof value === 'string' && value.trim().length > 0
+}
+
+function validateUpdateManifestYaml(manifestPath, expectedInstaller, errors) {
   if (!existsSync(manifestPath)) {
     errors.push(`Missing Windows updater manifest: ${manifestPath}`)
     return
   }
-  const content = readFileSync(manifestPath, 'utf8')
-  for (const [label, pattern] of [
-    ['version', /^version:\s+\S+/m],
-    ['sha512', /^\s*sha512:\s+\S+/m],
-    ['size', /^    size:\s+\d+$/m],
-    ['blockMapSize', /^    blockMapSize:\s+\d+$/m]
-  ]) {
-    if (!pattern.test(content)) {
-      errors.push(`Updater manifest ${manifestPath} is missing expected ${label} field`)
-    }
+  let parsed
+  try {
+    parsed = parseYaml(readFileSync(manifestPath, 'utf8'))
+  } catch (error) {
+    errors.push(`Invalid YAML in updater manifest ${manifestPath}: ${error.message}`)
+    return
+  }
+  if (!parsed || typeof parsed !== 'object') {
+    errors.push(`Updater manifest ${manifestPath} is empty or not an object`)
+    return
+  }
+  if (!isNonEmptyString(parsed.version)) {
+    errors.push(`Updater manifest ${manifestPath} is missing expected version field`)
+  }
+  if (!isNonEmptyString(parsed.sha512)) {
+    errors.push(`Updater manifest ${manifestPath} is missing top-level sha512 field`)
+  }
+  const files = Array.isArray(parsed.files) ? parsed.files : []
+  const fileEntry = expectedInstaller
+    ? files.find((item) => item && typeof item === 'object' && item.url === expectedInstaller)
+    : files[0]
+  if (!fileEntry || typeof fileEntry !== 'object') {
+    errors.push(
+      `Updater manifest ${manifestPath} is missing files entry for ${expectedInstaller ?? 'installer'}`
+    )
+    return
+  }
+  if (!isNonEmptyString(fileEntry.sha512)) {
+    errors.push(
+      `Updater manifest ${manifestPath} files entry for ${fileEntry.url ?? 'installer'} is missing a populated sha512`
+    )
+  }
+  if (!Number.isSafeInteger(fileEntry.size) || fileEntry.size <= 0) {
+    errors.push(
+      `Updater manifest ${manifestPath} files entry for ${fileEntry.url ?? 'installer'} is missing a positive integer size`
+    )
   }
 }
 
@@ -127,10 +168,10 @@ export function runWindowsSigningPreflight({
 
   let hasSignedEntries = false
 
-  for (const { arch, unpackedDir, updateManifest } of archLayouts) {
+  for (const { arch, unpackedDir, updateManifest, installerName } of archLayouts) {
     const absUnpackedDir = fromPosix(workspaceDir, unpackedDir)
     const absUpdateManifest = fromPosix(workspaceDir, updateManifest)
-    validateUpdateManifestYaml(absUpdateManifest, errors)
+    validateUpdateManifestYaml(absUpdateManifest, installerName, errors)
 
     for (const reqRel of REQUIRED_UNPACKED_FILES) {
       if (!existsSync(fromPosix(absUnpackedDir, reqRel))) {
@@ -199,7 +240,19 @@ export function runWindowsSigningPreflight({
     }
   }
 
-  const needsSigning = manifest?.needsSigning ?? hasSignedEntries
+  let needsSigning = hasSignedEntries
+  if (manifest && Object.hasOwn(manifest, 'needsSigning')) {
+    if (typeof manifest.needsSigning !== 'boolean') {
+      errors.push(`Manifest needsSigning must be a boolean, got ${typeof manifest.needsSigning}`)
+    } else if (manifest.needsSigning !== hasSignedEntries) {
+      errors.push(
+        `Manifest needsSigning (${String(manifest.needsSigning)}) contradicts manifest entries (hasSignedEntries=${String(hasSignedEntries)})`
+      )
+    } else {
+      needsSigning = manifest.needsSigning
+    }
+  }
+
   if (needsSigning) {
     const stagedFiles = walkFiles(combinedStageDir, () => true)
     if (stagedFiles.length === 0) {

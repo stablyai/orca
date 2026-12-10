@@ -2,7 +2,7 @@
 
 // NSIS repack recopies cached elevate.exe over signed resource; replace toolset cache first. Old <cache>/nsis search missed actual layouts and shipped unsigned helpers.
 
-import { copyFileSync, readdirSync, statSync } from 'node:fs'
+import { copyFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { homedir, platform as osPlatform, tmpdir } from 'node:os'
 import { join, parse, resolve } from 'node:path'
@@ -255,8 +255,12 @@ export function summarizeCheck({ found, cacheDir, toolsetPath, toolsetError, too
   return { annotations: [], exitCode: 0 }
 }
 
+const isCliInvocation =
+  Boolean(process.argv[1]) &&
+  realpathSync(import.meta.filename) === realpathSync(resolve(process.argv[1]))
+
 // Exit nonzero before repack can restore unsigned helper. Workflow continue-on-error preserves release progress while surfacing the missed swap.
-if (import.meta.filename === process.argv[1]) {
+if (isCliInvocation) {
   const arg = process.argv[2]
   if (!arg) {
     process.stderr.write(

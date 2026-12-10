@@ -41,12 +41,20 @@ describe('windows-signed-pe-r2-cache', () => {
     }
   })
 
-  it('refuses the public orca-downloads bucket and validates cache keys', () => {
+  it('refuses public bucket, invalid endpoints, and invalid cache keys', () => {
     expect(
       resolveR2CacheConfig({
         R2_ACCESS_KEY_ID: 'key',
         R2_SECRET_ACCESS_KEY: 'secret',
         R2_PE_CACHE_BUCKET: 'orca-downloads'
+      })
+    ).toMatchObject({ ok: false })
+
+    expect(
+      resolveR2CacheConfig({
+        R2_ACCESS_KEY_ID: 'key',
+        R2_SECRET_ACCESS_KEY: 'secret',
+        R2_ENDPOINT: 'not-a-valid-url'
       })
     ).toMatchObject({ ok: false })
 
@@ -69,18 +77,29 @@ describe('windows-signed-pe-r2-cache', () => {
     expect(isValidCacheKey(`${'a'.repeat(64)}.txt`)).toBe(false)
   })
 
-  it('produces deterministic AWS SigV4 Authorization headers', () => {
+  it('produces deterministic AWS SigV4 Authorization headers without double-encoding paths', () => {
+    const url = new URL(
+      'https://example.r2.cloudflarestorage.com/orca-signpath-pe-cache/pe%20cache/file.exe'
+    )
     const headers = createSigV4Headers({
       method: 'GET',
-      url: new URL(
-        'https://example.r2.cloudflarestorage.com/orca-signpath-pe-cache/signpath-signed-pe-v1/file.exe'
-      ),
+      url,
+      accessKeyId: 'AKIAEXAMPLE',
+      secretAccessKey: 'SECRETKEY',
+      payloadHash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+      now: new Date('2026-12-09T12:00:00.000Z')
+    })
+    const explicitCanonical = createSigV4Headers({
+      method: 'GET',
+      url,
+      canonicalUri: '/orca-signpath-pe-cache/pe%20cache/file.exe',
       accessKeyId: 'AKIAEXAMPLE',
       secretAccessKey: 'SECRETKEY',
       payloadHash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
       now: new Date('2026-12-09T12:00:00.000Z')
     })
     expect(headers['x-amz-date']).toBe('20261209T120000Z')
+    expect(headers.Authorization).toBe(explicitCanonical.Authorization)
     expect(headers.Authorization).toMatch(
       /^AWS4-HMAC-SHA256 Credential=AKIAEXAMPLE\/20261209\/auto\/s3\/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=[0-9a-f]{64}$/
     )
@@ -111,6 +130,7 @@ describe('windows-signed-pe-r2-cache', () => {
       [`/orca-signpath-pe-cache/signpath-signed-pe-v1/${orcaKey}`, orcaSigned]
     ])
     const receivedAuthHeaders = []
+    const receivedPutDigests = []
 
     server = await startMockR2Server((req, res) => {
       receivedAuthHeaders.push(req.headers.authorization)
@@ -130,7 +150,11 @@ describe('windows-signed-pe-r2-cache', () => {
         req.on('data', (chunk) => chunks.push(chunk))
         req.on('end', () => {
           const payload = Buffer.concat(chunks)
-          expect(req.headers['x-amz-content-sha256']).toBe(sha256(payload))
+          receivedPutDigests.push({
+            url: req.url,
+            headerHash: req.headers['x-amz-content-sha256'],
+            actualHash: sha256(payload)
+          })
           store.set(req.url, payload)
           res.writeHead(200)
           res.end()
@@ -194,12 +218,19 @@ describe('windows-signed-pe-r2-cache', () => {
       uploaded: 1,
       errors: 0
     })
+    expect(receivedPutDigests).toEqual([
+      {
+        url: `/orca-signpath-pe-cache/signpath-signed-pe-v1/${uninstallerKey}`,
+        headerHash: sha256(uninstallerSigned),
+        actualHash: sha256(uninstallerSigned)
+      }
+    ])
     expect(store.get(`/orca-signpath-pe-cache/signpath-signed-pe-v1/${uninstallerKey}`)).toEqual(
       uninstallerSigned
     )
   })
 
-  it('degrades cleanly to a cache miss on 403/NoSuchBucket errors without throwing', async () => {
+  it('degrades cleanly on 403 errors, trickling deadline timeouts, and unwritable cacheDir', async () => {
     rootDir = mkdtempSync(join(tmpdir(), 'orca-r2-pe-cache-err-'))
     const inputDir = join(rootDir, 'inner-in')
     const cacheDir = join(rootDir, 'pe-cache')
@@ -210,6 +241,22 @@ describe('windows-signed-pe-r2-cache', () => {
       'u'
     )
     writeFileSync(join(inputDir, 'x64', 'inner-signing-list.txt'), 'Orca.exe\n')
+
+    // Unwritable cacheDir (existing file) returns skipped fallback without throwing.
+    const blockingFile = join(rootDir, 'not-a-dir')
+    writeFileSync(blockingFile, 'file')
+    const dirErr = await restoreSignedPeCacheFromR2({
+      inputDir,
+      cacheDir: blockingFile,
+      arches: ['x64'],
+      env: {
+        R2_ENDPOINT: 'https://example.r2.cloudflarestorage.com',
+        R2_ACCESS_KEY_ID: 'k',
+        R2_SECRET_ACCESS_KEY: 's'
+      },
+      logger: { warn: () => {} }
+    })
+    expect(dirErr).toMatchObject({ skipped: true, errors: 1, hits: 0 })
 
     let requestCount = 0
     server = await startMockR2Server((_req, res) => {

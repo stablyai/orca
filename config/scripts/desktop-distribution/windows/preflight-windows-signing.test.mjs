@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -10,9 +10,9 @@ function seedValidWorkspace(rootDir, { needsSigning = true, includeNodeInStage =
   mkdirSync(cacheDir, { recursive: true })
   const manifestEntries = {}
 
-  for (const [arch, unpackedName, updateManifest] of [
-    ['x64', 'win-unpacked', 'latest.yml'],
-    ['arm64', 'win-arm64-unpacked', 'latest-arm64.yml']
+  for (const [arch, unpackedName, updateManifest, installerName] of [
+    ['x64', 'win-unpacked', 'latest.yml', 'orca-windows-setup.exe'],
+    ['arm64', 'win-arm64-unpacked', 'latest-arm64.yml', 'orca-windows-setup-arm64.exe']
   ]) {
     const unpacked = join(rootDir, 'dist', unpackedName)
     for (const rel of [
@@ -28,9 +28,10 @@ function seedValidWorkspace(rootDir, { needsSigning = true, includeNodeInStage =
       writeFileSync(full, `${arch}-${rel}`)
     }
 
+    // Monolithic NSIS manifests written by electron-builder omit blockMapSize.
     writeFileSync(
       join(rootDir, 'dist', updateManifest),
-      'version: 1.4.302\nfiles:\n  - url: orca-windows-setup.exe\n    sha512: abc123\n    size: 1000\n    blockMapSize: 100\nsha512: abc123\n'
+      `version: 1.4.302\nfiles:\n  - url: ${installerName}\n    sha512: abc123==\n    size: 1000\npath: ${installerName}\nsha512: abc123==\n`
     )
 
     const listRelPaths = [
@@ -91,7 +92,7 @@ describe('preflight-windows-signing', () => {
     }
   })
 
-  it('passes when payload layout, updater manifests, and cached/staged entries are complete', () => {
+  it('passes when payload layout, NSIS updater manifests without blockMapSize, and cached/staged entries are complete', () => {
     rootDir = mkdtempSync(join(tmpdir(), 'orca-win-preflight-'))
     const { cacheDir } = seedValidWorkspace(rootDir, { needsSigning: true })
     const result = runWindowsSigningPreflight({
@@ -111,6 +112,31 @@ describe('preflight-windows-signing', () => {
       checkRepoScripts: false
     })
     expect(result).toEqual({ ok: true, needsSigning: false, errors: [] })
+  })
+
+  it('rejects bare file-level sha512 and contradictory needsSigning flags before SignPath submission', () => {
+    rootDir = mkdtempSync(join(tmpdir(), 'orca-win-preflight-'))
+    const { cacheDir } = seedValidWorkspace(rootDir, { needsSigning: true })
+
+    // Corrupt files[0].sha512 to null while keeping top-level sha512 populated.
+    writeFileSync(
+      join(rootDir, 'dist', 'latest.yml'),
+      'version: 1.4.302\nfiles:\n  - url: orca-windows-setup.exe\n    sha512:\n    size: 1000\npath: orca-windows-setup.exe\nsha512: abc123==\n'
+    )
+    // Flip needsSigning to false even though signed entries exist.
+    const manifestPath = join(rootDir, 'inner-signing-manifest.json')
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+    manifest.needsSigning = false
+    writeFileSync(manifestPath, JSON.stringify(manifest, null, 2))
+
+    const result = runWindowsSigningPreflight({
+      workspaceDir: rootDir,
+      cacheDir,
+      checkRepoScripts: false
+    })
+    expect(result.ok).toBe(false)
+    expect(result.errors.some((e) => e.includes('missing a populated sha512'))).toBe(true)
+    expect(result.errors.some((e) => e.includes('contradicts manifest entries'))).toBe(true)
   })
 
   it('fails before SignPath submission when combined-inner-stage has no .node file or cached PE is missing', () => {

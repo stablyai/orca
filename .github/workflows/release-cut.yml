@@ -1874,7 +1874,7 @@ jobs:
             exit 0
           fi
 
-          prior_signing="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100" --jq ".artifacts[] | select(.expired == false and (.name == \"orca-windows-inner-unsigned-$TAG\" or .name == \"orca-windows-unsigned-$TAG\" or .name == \"orca-windows-unsigned-arm64-$TAG\" or .name == \"orca-windows-inner-signing-evidence-$TAG\")) | .name")"
+          prior_signing="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100" --jq ".artifacts[] | select(.expired == false and (.name == \"orca-windows-inner-unsigned-$TAG\" or .name == \"orca-windows-unsigned-$TAG\" or .name == \"orca-windows-unsigned-arm64-$TAG\")) | .name")"
           if [ -n "$prior_signing" ]; then
             echo "::error::Windows signing already submitted artifacts or completed signing for $TAG in run $RUN_ID ($prior_signing), while draft $TAG is still missing: ${missing[*]}. Refusing duplicate SignPath submission."
             exit 1
@@ -1891,7 +1891,7 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
-          git checkout "$WORKFLOW_SHA" -- config/scripts/release/publication/assert-github-release-is-draft.mjs config/scripts/release/operations/run-release-mac-build-workflow.mjs config/scripts/desktop-distribution/nsis/replace-cached-nsis-elevate.mjs config/scripts/desktop-distribution/windows/preflight-windows-signing.mjs config/scripts/desktop-distribution/windows/verify-windows-payload-signatures.mjs config/scripts/desktop-distribution/windows/windows-inner-signing-batch.mjs config/scripts/desktop-distribution/windows/windows-signed-pe-r2-cache.mjs .github/actions/install-signpath-module .github/actions/wait-for-run-artifact
+          git checkout "$WORKFLOW_SHA" -- config/scripts/release/publication/assert-github-release-is-draft.mjs config/scripts/release/operations/run-release-mac-build-workflow.mjs config/scripts/desktop-distribution/nsis/replace-cached-nsis-elevate.mjs config/scripts/desktop-distribution/windows/preflight-windows-signing.mjs config/scripts/desktop-distribution/windows/verify-windows-payload-signatures.mjs config/scripts/desktop-distribution/windows/windows-inner-signing-batch.mjs config/scripts/desktop-distribution/windows/windows-signed-pe-r2-cache.mjs config/scripts/desktop-distribution/windows/windows-signed-pe-r2-http.mjs .github/actions/install-signpath-module .github/actions/wait-for-run-artifact
 
       - name: Setup pnpm
         if: steps.rerun-gate.outputs.run_signing == 'true'
@@ -2055,6 +2055,8 @@ jobs:
       # Durable Cloudflare R2 signed-PE cache (replaces evicted GitHub Actions cache). Falls back cleanly to a miss on any error.
       - name: Restore SignPath-signed Windows PE cache from R2
         if: steps.rerun-gate.outputs.run_signing == 'true'
+        timeout-minutes: 10
+        continue-on-error: true
         shell: pwsh
         env:
           R2_ACCESS_KEY_ID: ${{ secrets.SIGNPATH_PE_CACHE_R2_ACCESS_KEY_ID || secrets.R2_ACCESS_KEY_ID }}
@@ -2067,6 +2069,7 @@ jobs:
           node config/scripts/desktop-distribution/windows/windows-signed-pe-r2-cache.mjs restore inner-in $peCacheDir
           if ($LASTEXITCODE -ne 0) {
             Write-Warning "R2 signed PE cache restore exited with code $LASTEXITCODE; continuing with cache miss."
+            $global:LASTEXITCODE = 0
           }
 
       - name: Combine unsigned inner binaries for single SignPath approval
@@ -2506,6 +2509,8 @@ jobs:
       # Only the protected main release path may write verified SignPath-signed PEs to durable R2 storage.
       - name: Upload newly signed Windows PEs to R2 cache
         if: github.repository == 'stablyai/orca' && github.ref == 'refs/heads/main' && steps.rerun-gate.outputs.run_signing == 'true' && steps.rebuild-nsis-signed.outcome == 'success' && steps.stage-inner.outputs.needs_inner_signing == 'true'
+        timeout-minutes: 10
+        continue-on-error: true
         shell: pwsh
         env:
           R2_PE_CACHE_ALLOW_WRITE: '1'
@@ -2518,6 +2523,7 @@ jobs:
           node config/scripts/desktop-distribution/windows/windows-signed-pe-r2-cache.mjs upload $peCacheDir verified-new-pe-cache-files.txt
           if ($LASTEXITCODE -ne 0) {
             Write-Warning "R2 signed PE cache upload exited with code $LASTEXITCODE; continuing release."
+            $global:LASTEXITCODE = 0
           }
 
       # Guard against duplicate installer signing if this tag already completed signing in this run attempt.
@@ -2550,7 +2556,7 @@ jobs:
             echo "::error::Draft $TAG already has all 6 signed Windows assets; refusing duplicate SignPath installer submission."
             exit 1
           fi
-          prior_installer="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100" --jq ".artifacts[] | select(.expired == false and (.name == \"orca-windows-unsigned-$TAG\" or .name == \"orca-windows-unsigned-arm64-$TAG\" or .name == \"orca-windows-inner-signing-evidence-$TAG\")) | .name")"
+          prior_installer="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100" --jq ".artifacts[] | select(.expired == false and (.name == \"orca-windows-unsigned-$TAG\" or .name == \"orca-windows-unsigned-arm64-$TAG\")) | .name")"
           if [ -n "$prior_installer" ]; then
             echo "::error::Installer signing or completion evidence already exists for $TAG in run $RUN_ID ($prior_installer); refusing duplicate SignPath installer submission."
             exit 1

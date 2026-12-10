@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { brotliDecompressSync, gunzipSync } from 'node:zlib'
@@ -202,5 +203,59 @@ describe('mobileWeb.bundle.brotliRange', () => {
 
     expect(response.ok).toBe(false)
     expect(response.ok ? null : response.error.message).toBe('mobile_web_bundle_asset_unknown')
+  })
+
+  it('serves a deduplicated .woff2 font from sibling out/renderer/assets via shared-assets.json and rejects tampered or unsafe targets', async () => {
+    const require = createRequire(import.meta.url)
+    const {
+      deduplicatePackagedMobileWebFonts
+    } = require('../../../../../../config/scripts/desktop-distribution/deduplicate-packaged-mobile-web-fonts.cjs')
+    const fontBytes = randomBytes(4096)
+    const fontAsset: SyntheticAsset = {
+      path: `assets/${sha256Hex(fontBytes).slice(0, 16)}.woff2`,
+      bytes: fontBytes,
+      contentType: 'font/woff2'
+    }
+    // Mirror the real packaged app.asar.unpacked layout:
+    //   resources/app.asar.unpacked/out/mobile-web/
+    //   resources/app.asar.unpacked/out/renderer/assets/
+    const resourcesDir = join(scratch, 'resources')
+    const unpackedOutDir = join(resourcesDir, 'app.asar.unpacked', 'out')
+    const mobileWebRoot = join(unpackedOutDir, 'mobile-web')
+    const rendererAssetsDir = join(unpackedOutDir, 'renderer', 'assets')
+    mkdirSync(rendererAssetsDir, { recursive: true })
+    const rendererFontPath = join(rendererAssetsDir, 'SymbolsNerdFontMono-Regular-TEST.woff2')
+    writeFileSync(rendererFontPath, fontBytes)
+
+    const fontBundle = writeSyntheticMobileWebBundle(mobileWebRoot, 77, [fontAsset])
+    installMobileWebBundleAppPath(join(resourcesDir, 'app.asar'))
+
+    const dedupe = deduplicatePackagedMobileWebFonts(resourcesDir)
+    expect(dedupe.deduplicatedFiles).toBe(1)
+    expect(dedupe.savedBytes).toBe(fontBytes.byteLength)
+    expect(existsSync(join(mobileWebRoot, fontAsset.path))).toBe(false)
+    resetMobileWebBundleAssetVerdictsForTests()
+
+    const okResult = body(
+      await range({ buildId: fontBundle.buildId, path: fontAsset.path, offset: 0 })
+    )
+    expect(decoded(okResult).equals(fontBytes)).toBe(true)
+
+    // Tampering the shared renderer font fails the SHA-256 check cleanly.
+    writeFileSync(rendererFontPath, randomBytes(4096))
+    resetMobileWebBundleAssetVerdictsForTests()
+    const tampered = await range({ buildId: fontBundle.buildId, path: fontAsset.path, offset: 0 })
+    expect(tampered.ok).toBe(false)
+    expect(tampered.ok ? null : tampered.error.message).toBe('mobile_web_bundle_asset_changed')
+
+    // Traversal target in shared-assets.json is rejected.
+    writeFileSync(
+      join(mobileWebRoot, 'shared-assets.json'),
+      JSON.stringify({ [fontAsset.path]: '../../secrets.woff2' })
+    )
+    resetMobileWebBundleAssetVerdictsForTests()
+    const traversal = await range({ buildId: fontBundle.buildId, path: fontAsset.path, offset: 0 })
+    expect(traversal.ok).toBe(false)
+    expect(traversal.ok ? null : traversal.error.message).toBe('mobile_web_bundle_asset_changed')
   })
 })
