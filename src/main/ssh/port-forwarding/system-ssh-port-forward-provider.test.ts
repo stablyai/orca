@@ -543,5 +543,58 @@ describe.skipIf(process.platform === 'win32')(
         provider.start(makeConnection(BASE_TARGET), startOptions('pf-refused'))
       ).rejects.toThrow('Port forwarding failed')
     })
+
+    it('retains failed cleanup handle and propagates error when startup completes during teardown', async () => {
+      let releaseStart!: () => void
+      let closeCalls = 0
+      const manager = new SshPortForwardManager({}, [
+        {
+          canHandle: () => true,
+          start: async (_conn, opts) => {
+            await new Promise<void>((resolve) => {
+              releaseStart = resolve
+            })
+            return {
+              entry: {
+                id: opts.id,
+                connectionId: opts.connectionId,
+                localHost: opts.localHost,
+                localPort: 4234,
+                remoteHost: opts.remoteHost,
+                remotePort: opts.remotePort,
+                createdAt: Date.now()
+              },
+              close: async () => {
+                closeCalls += 1
+                if (closeCalls === 1) {
+                  throw new Error('late-start cancel failed')
+                }
+              },
+              dispose: () => {}
+            }
+          }
+        }
+      ])
+
+      const starting = manager.addForward(
+        'conn-late',
+        makeConnection(BASE_TARGET),
+        0,
+        '127.0.0.1',
+        8000
+      )
+      const teardown = manager.removeAllForwards('conn-late')
+      releaseStart()
+
+      await expect(starting).rejects.toThrow('late-start cancel failed')
+      await expect(teardown).rejects.toThrow('late-start cancel failed')
+      expect(manager.listForwards('conn-late')).toEqual([])
+      expect(manager.heldLocalPorts()).toEqual([4234])
+
+      await expect(manager.removeAllForwards('conn-late')).resolves.toBeUndefined()
+      expect(closeCalls).toBe(2)
+      expect(manager.listForwards('conn-late')).toEqual([])
+      expect(manager.heldLocalPorts()).toEqual([])
+    })
   }
 )

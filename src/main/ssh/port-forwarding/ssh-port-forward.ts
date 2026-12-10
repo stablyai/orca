@@ -7,8 +7,7 @@ import type {
   StartedPortForward
 } from './ssh-port-forward-provider'
 
-// Bound waiting for slow starts; their closed flag cleans up late results. Wait for closes because rebind needs the port.
-const TEARDOWN_START_WAIT_MS = 3_000
+import { settleTeardownOperations, type ForwardInTransit } from './ssh-port-forward-teardown'
 
 /** Overtaken starts hold nothing; do not roll back an edit after connection teardown. */
 export class PortForwardTornDownError extends Error {
@@ -16,17 +15,6 @@ export class PortForwardTornDownError extends Error {
     super('The connection closed while this port forward was starting.')
     this.name = 'PortForwardTornDownError'
   }
-}
-
-/** Track pending starts/closes until settled because either may still hold its port. */
-type ForwardInTransit = {
-  kind: 'starting' | 'closing'
-  connectionId: string
-  /** 0 while the OS picks a port for a start. */
-  localPort: number
-  closed: boolean
-  tornDown?: boolean
-  settled: Promise<unknown>
 }
 
 type SshPortForwardManagerCallbacks = {
@@ -119,7 +107,12 @@ export class SshPortForwardManager<TConnection extends PortForwardConnection = S
       })
       // Check during registration so teardown cannot miss this forward.
       if (starting.closed || conn.isDisposed()) {
-        await started.close()
+        try {
+          await this.closeTrackedForward(id, started, true)
+        } catch (error) {
+          starting.cleanupFailed = true
+          throw error
+        }
         throw new PortForwardTornDownError()
       }
       forward = started
@@ -301,27 +294,7 @@ export class SshPortForwardManager<TConnection extends PortForwardConnection = S
       this.pendingCleanup.delete(id)
       return this.closeTrackedForward(id, forward, true)
     })
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const startWait = new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, TEARDOWN_START_WAIT_MS)
-    })
-    const settled = inTransit.map((forward) =>
-      forward.kind === 'starting'
-        ? Promise.race([forward.settled.catch(() => undefined), startWait])
-        : forward.settled
-    )
-    let results: PromiseSettledResult<unknown>[]
-    try {
-      results = await Promise.allSettled([...removals, ...retries, ...settled])
-    } finally {
-      clearTimeout(timer)
-    }
-    const firstFailure = results.find(
-      (result): result is PromiseRejectedResult => result.status === 'rejected'
-    )
-    if (firstFailure) {
-      throw firstFailure.reason
-    }
+    await settleTeardownOperations(inTransit, [...removals, ...retries])
   }
 
   dispose(): void {
