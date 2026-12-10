@@ -5,7 +5,6 @@ import type { RelayControlClient } from '../control-channel/relay-control-client
 import type { RelayDrainMessage } from '../control-channel/relay-control-protocol'
 import type { RelayHostCloseReason } from '../../../../shared/remote-runtime/relay/relay-host-close-reason'
 import { RelayRetrySchedule } from '../authentication/relay-retry-schedule'
-import type { RelayUnavailableReason } from '../authentication/relay-readiness'
 import {
   RelayHttpError,
   requestRelayAssignment,
@@ -82,7 +81,7 @@ export class RelayOriginPool {
   }
 
   /** Why the control went down (close code or failed recovery), while it is not live. */
-  get controlFailure(): RelayUnavailableReason | null {
+  get controlFailure(): RelayRecoveryEpisode['failure'] {
     return this.hasLiveControl() ? null : this.recovery.failure
   }
 
