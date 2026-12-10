@@ -555,6 +555,18 @@ describe('protected Antigravity account snapshots', () => {
     expect(await h.service.prepareForLaunch()).toBe(idA)
     expect(h.getNative()).toBe(credential('sub-a', 1, 'shared@example.invalid'))
 
+    // When neither row strongly matches (rotated refresh token) and both share the email,
+    // reconciliation must not overwrite A or B, and launch must block as ambiguous.
+    const rotatedShared = refreshedWithoutIdToken(4, 'refresh-rotated-b', 'shared@example.invalid')
+    h.setNative(rotatedShared)
+    expect((await h.service.listAccounts()).activeAccountId).toBeNull()
+    expect(h.getVault().accounts).toMatchObject([
+      { id: idA, subject: 'sub-a', credentials: credential('sub-a', 1, 'shared@example.invalid') },
+      { id: idB, subject: 'sub-b', credentials: refreshedB }
+    ])
+    await expect(h.service.prepareForLaunch()).rejects.toThrow('native Antigravity account changed')
+    expect(h.getNative()).toBe(rotatedShared)
+
     // Windows case-insensitive ID_TOKEN_EMAIL is accepted when saving without an id_token.
     const upperEmailCred = JSON.stringify({
       auth_method: 'consumer',

@@ -147,15 +147,15 @@ async function prepareLogin(
     const { vault, current, fingerprint } = await deps.reconcile(undefined, quietNow)
     seen.login = current
     const selected = vault.accounts.find((account) => account.id === vault.selectedAccountId)
-    if (
-      !vault.selectedAccountId ||
-      (selected && current && deps.matches(selected, current, vault.accounts))
-    ) {
-      return vault.selectedAccountId ?? ''
-    }
     const holders = current
       ? vault.accounts.filter((entry) => deps.matches(entry, current, vault.accounts))
       : []
+    if (
+      !vault.selectedAccountId ||
+      (selected && current && holders.length === 1 && holders[0].id === selected.id)
+    ) {
+      return vault.selectedAccountId ?? ''
+    }
     const warn = (outcome: string, login = current) =>
       logNativeAccountMismatch(vault.selectedAccountId, selected, login, holders.length, outcome)
     if (!selected || !current || holders.length > 1 || !deps.launchRestore) {
