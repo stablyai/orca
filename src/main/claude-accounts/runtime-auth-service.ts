@@ -14,6 +14,7 @@ import {
 } from './profiles/routing/claude-profile-installed-router'
 import { ClaudeObservedConfigDirs } from './profiles/routing/claude-observed-config-dirs'
 import { watchClaudeProfileSettings } from './profiles/setup/claude-profile-settings-watch'
+import { listClaudeProfileHomesWithCompletenessAsync } from './profiles/claude-profile-homes'
 import type { ClaudeAccountSelectionTarget } from './selection/runtime-selection'
 import type { ClaudeRuntimeAuthPreparation } from './runtime-auth/runtime-auth-types'
 
@@ -26,6 +27,7 @@ export class ClaudeRuntimeAuthService {
   private readonly stopSettingsWatch: () => void
   private readonly dataRoot = getAppEnvironment().getPath('userData')
   private readonly pendingProfileSettings = new Set<string>()
+  private pendingProfileDiscovery = false
   private mutationQueue: Promise<unknown> = Promise.resolve()
 
   constructor(
@@ -39,7 +41,11 @@ export class ClaudeRuntimeAuthService {
       source: () => join(this.router.systemDefaultHome(), 'settings.json'),
       refresh: () => this.serializeMutation(() => this.refreshProfileSettings()),
       retry: () =>
-        this.serializeMutation(() => this.refreshProfileSettings(this.pendingProfileSettings))
+        this.serializeMutation(() =>
+          this.refreshProfileSettings(
+            this.pendingProfileDiscovery ? undefined : this.pendingProfileSettings
+          )
+        )
     })
     installClaudeProfileRouter(this.router)
     installClaudeObservedConfigDirs(
@@ -193,10 +199,12 @@ export class ClaudeRuntimeAuthService {
   }
 
   private async refreshProfileSettings(accountIds?: Iterable<string>): Promise<void> {
-    const ids =
+    const discovery =
       accountIds === undefined
-        ? (await this.router.accountHomesAsync()).map((home) => basename(dirname(home)))
-        : [...accountIds]
+        ? await listClaudeProfileHomesWithCompletenessAsync(this.dataRoot)
+        : null
+    this.pendingProfileDiscovery = discovery !== null && !discovery.complete
+    const ids = discovery ? discovery.homes.map((home) => basename(dirname(home))) : [...accountIds]
     let failed = false
     await Promise.all(
       ids.map(async (accountId) => {
@@ -210,7 +218,7 @@ export class ClaudeRuntimeAuthService {
         }
       })
     )
-    if (failed) {
+    if (failed || this.pendingProfileDiscovery) {
       throw new Error('Some Claude profile settings could not be refreshed')
     }
   }

@@ -24,7 +24,7 @@ export function listClaudeProfileHomes(dataRoot: string): string[] {
   return ids.map((id) => join(root, id, 'home')).filter(isDirectory)
 }
 
-async function listClaudeProfileHomesWithCompletenessAsync(
+export async function listClaudeProfileHomesWithCompletenessAsync(
   dataRoot: string
 ): Promise<{ homes: string[]; complete: boolean }> {
   const root = join(dataRoot, 'claude-profiles')
@@ -39,13 +39,15 @@ async function listClaudeProfileHomesWithCompletenessAsync(
         return null
       }
       const home = join(root, entry.name, 'home')
-      const info = await lstat(home).catch(() => null)
-      if (!info?.isDirectory()) {
-        // An account dir without home yet can gain one without touching claude-profiles's mtime.
-        complete = false
+      try {
+        const info = await lstat(home)
+        return info.isDirectory() ? home : null
+      } catch (error) {
+        if (!isDefinitiveAbsence(error)) {
+          complete = false
+        }
         return null
       }
-      return home
     })
   )
   return { homes: homes.filter((home) => home !== null), complete }
@@ -64,7 +66,7 @@ export class ClaudeProfileHomesCache {
   private pendingHomes: {
     generation: number
     signature: string
-    promise: Promise<string[]>
+    promise: Promise<{ homes: string[]; complete: boolean }>
   } | null = null
 
   constructor(private readonly dataRoot: string) {}
@@ -106,14 +108,26 @@ export class ClaudeProfileHomesCache {
   }
 
   async accountHomesAsync(): Promise<string[]> {
+    return (await this.accountHomesWithCompletenessAsync()).homes
+  }
+
+  async accountHomesWithCompletenessAsync(): Promise<{
+    homes: string[]
+    complete: boolean
+  }> {
     const generation = this.generation
     const root = join(this.dataRoot, 'claude-profiles')
-    const dirInfo = await stat(root, { bigint: true }).catch(() => null)
+    let dirInfo
+    try {
+      dirInfo = await stat(root, { bigint: true })
+    } catch (error) {
+      return { homes: [], complete: isDefinitiveAbsence(error) }
+    }
     if (!dirInfo?.isDirectory()) {
       if (this.generation === generation) {
         this.cachedHomes = null
       }
-      return []
+      return { homes: [], complete: true }
     }
     const signature = `${fileStatSignature(dirInfo)}:${dirInfo.nlink}`
     if (
@@ -121,18 +135,18 @@ export class ClaudeProfileHomesCache {
       this.cachedHomes.generation === generation &&
       this.cachedHomes.signature === signature
     ) {
-      return [...this.cachedHomes.homes]
+      return { homes: [...this.cachedHomes.homes], complete: true }
     }
     if (this.pendingHomes?.generation === generation && this.pendingHomes.signature === signature) {
-      return [...(await this.pendingHomes.promise)]
+      return await this.pendingHomes.promise
     }
     const promise = listClaudeProfileHomesWithCompletenessAsync(this.dataRoot)
-      .then(({ homes, complete }) => {
+      .then(({ homes, complete }): { homes: string[]; complete: boolean } => {
         const sorted = homes.sort()
         if (this.generation === generation) {
           this.cachedHomes = complete ? { generation, signature, homes: sorted } : null
         }
-        return sorted
+        return { homes: sorted, complete }
       })
       .finally(() => {
         if (this.pendingHomes?.promise === promise) {
@@ -140,6 +154,6 @@ export class ClaudeProfileHomesCache {
         }
       })
     this.pendingHomes = { generation, signature, promise }
-    return [...(await promise)]
+    return await promise
   }
 }
