@@ -95,6 +95,12 @@ function CreateButton({
           aria-label={t(labelKey, label)}
           aria-disabled={!enabled}
           // Native disabled buttons suppress Radix tooltip triggers in Chromium.
+          // Block mousedown focus so a disabled click doesn't blur the inline input.
+          onMouseDown={(event) => {
+            if (!enabled) {
+              event.preventDefault()
+            }
+          }}
           onClick={(event) => {
             if (!enabled) {
               event.preventDefault()
