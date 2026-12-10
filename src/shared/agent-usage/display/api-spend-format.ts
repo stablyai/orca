@@ -10,15 +10,6 @@ export type ApiSpendDisplay = {
   idle: boolean
 }
 
-/** Spend kept through a refresh shows only while it is still for today (the viewer's local day). */
-export function isTodayApiSpend(
-  spend: ProviderApiSpend | null | undefined,
-  now = new Date()
-): boolean {
-  const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-  return spend?.day === day
-}
-
 function usd(amount: number, fractionDigits: number, locale: string | undefined): string {
   return new Intl.NumberFormat(locale, {
     style: 'currency',
