@@ -8,6 +8,7 @@ import { withResolvedNextCommands } from '../recovery/orchestration-mutation-rec
 import {
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
+  getPresentStringFlag,
   getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../../arguments/flags'
@@ -56,7 +57,8 @@ function rejectLifecycleGroupRecipient(type: string | undefined, to: string): vo
 export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
   'orchestration send': async (ctx) => {
     const { flags, client, cwd, json } = ctx
-    const type = getOptionalStringFlag(flags, 'type')
+    // An empty --type must fail, not fall back to the host's `status` default.
+    const type = getPresentStringFlag(flags, 'type')
     const body = await readTextOrFileFlag(flags, cwd, 'body', false)
     // Older runtimes read '' as no body and complete the Task without its report.
     if (type === 'worker_done' && body?.trim() === '') {

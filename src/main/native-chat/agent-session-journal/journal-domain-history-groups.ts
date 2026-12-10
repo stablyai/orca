@@ -20,10 +20,11 @@ import { readJournalDomainClientItems } from './journal-domain-item-presentation
 import { readJournalDomainStopStates } from './journal-domain-item-display'
 import { itemSubmissions } from './journal-domain-history-after'
 import type { JournalDomainHistoryHead } from './journal-domain-history-page'
+import { CLIENT_HISTORY_READER } from '../agent-session-wire/publication/history/agent-session-item-wire-form'
 import {
   admitJournalDomainHistoryGroups,
   journalDomainSequenceGroups,
-  readJournalDomainHistoryEnvelope,
+  minJournalDomainHistoryItemBytes,
   type JournalDomainHistoryHeader
 } from './journal-domain-history-window'
 
@@ -65,8 +66,21 @@ export function formJournalDomainHistoryGroups(
   if (bodies) {
     itemSubmissions(db, head, ids, undefined, ordinals, byItem)
   }
+  const bounded = reader.form !== CLIENT_HISTORY_READER.form
   let total = 0
   for (const group of groups) {
+    if (kept.length > 0 && total >= reader.budgetBytes) {
+      break
+    }
+    if (!bodies && kept.length > 0) {
+      const minBytes = group.reduce(
+        (sum, header) => sum + minJournalDomainHistoryItemBytes(header, bounded),
+        0
+      )
+      if (total + minBytes > reader.budgetBytes) {
+        break
+      }
+    }
     const sends = bodies
       ? group.flatMap((header) => byItem.get(header.itemId) ?? [])
       : itemSubmissions(
@@ -101,7 +115,7 @@ export function formJournalDomainHistoryGroups(
     kept.push(formed.map(({ item }) => (bytes > maxItemBytes ? oversizedHistoryItem(item) : item)))
     submissions.push(...sends)
     total += bytes
-    if (bytes > reader.budgetBytes) {
+    if (total >= reader.budgetBytes) {
       break
     }
   }
@@ -148,4 +162,23 @@ export function materializeJournalDomainHistoryGroups(
     forms,
     reader.budgetBytes
   )
+}
+
+/** An oversized group's placeholders keep each row's identity and placement, never its body. */
+function readJournalDomainHistoryEnvelope(
+  db: Database.Database,
+  prefix: readonly [string, string],
+  itemId: string
+): AgentJournalRenderItem {
+  const row = db
+    .prepare(`SELECT placement_json AS envelope,revision,sequence,sequence_index FROM journal_items
+      WHERE session_id=? AND epoch=? AND item_id=?`)
+    .get(...prefix, itemId)!
+  // The placeholder replaces the omitted body.
+  return {
+    ...JSON.parse(String(row.envelope)),
+    revision: Number(row.revision),
+    sequence: Number(row.sequence),
+    sequenceIndex: Number(row.sequence_index)
+  }
 }

@@ -14,8 +14,10 @@ export type MarkdownHeadingSection = {
 const MAX_HEADING_LINE_LENGTH = 1000
 const ATX_HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/
 const SETEXT_UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/
-const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/
+// Backtick fence info strings cannot contain backticks (CommonMark §4.5), so ```x``` is inline.
+const FENCE_OPEN = /^ {0,3}(`{3,}(?![^`]*`)|~{3,})/
 const FRONT_MATTER_FENCE = /^(---|\+\+\+)[ \t]*$/
+const HTML_COMMENT_OPEN = /^ {0,3}<!--/
 // Lines that cannot be a setext heading's text: they open their own block.
 const NON_PARAGRAPH_START = /^ {0,3}(?:[-+*>|]|\d{1,9}[.)]|#{1,6}(?:[ \t]|$)|<)|^(?: {4}|\t)/
 
@@ -48,6 +50,7 @@ type FlatHeading = Omit<MarkdownHeadingSection, 'endLine' | 'children'>
 function scanHeadings(lines: readonly string[]): FlatHeading[] {
   const headings: FlatHeading[] = []
   let fence: string | null = null
+  let inHtmlComment = false
   let previousIsParagraph = false
   for (let index = frontMatterEnd(lines); index < lines.length; index += 1) {
     const line = lines[index]
@@ -55,6 +58,11 @@ function scanHeadings(lines: readonly string[]): FlatHeading[] {
       if (isFenceClose(line, fence)) {
         fence = null
       }
+      previousIsParagraph = false
+      continue
+    }
+    if (inHtmlComment || HTML_COMMENT_OPEN.test(line)) {
+      inHtmlComment = !line.includes('-->')
       previousIsParagraph = false
       continue
     }

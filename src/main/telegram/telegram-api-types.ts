@@ -1,0 +1,193 @@
+// Typed Telegram Bot API wire models and sanitized error classification.
+
+export type TelegramUser = {
+  id: number
+  is_bot: boolean
+  first_name: string
+  last_name?: string
+  username?: string
+}
+
+export type TelegramBotFullInfo = TelegramUser & {
+  can_join_groups?: boolean
+  can_read_all_group_messages?: boolean
+  supports_inline_queries?: boolean
+  has_topics_enabled?: boolean
+}
+
+export type TelegramChatType = 'private' | 'group' | 'supergroup' | 'channel'
+
+export type TelegramChat = {
+  id: number
+  type: TelegramChatType
+  title?: string
+  username?: string
+  first_name?: string
+  last_name?: string
+  is_forum?: boolean
+}
+
+export type TelegramMessageEntity = {
+  type: string
+  offset: number
+  length: number
+  url?: string
+  user?: TelegramUser
+}
+
+export type TelegramPhotoSize = {
+  file_id: string
+  file_unique_id: string
+  width: number
+  height: number
+  file_size?: number
+}
+export type TelegramMediaFile = {
+  file_id: string
+  file_unique_id: string
+  file_name?: string
+  mime_type?: string
+  file_size?: number
+}
+export type TelegramDocument = TelegramMediaFile
+
+export type TelegramMessage = {
+  message_id: number
+  message_thread_id?: number
+  from?: TelegramUser
+  chat: TelegramChat
+  date: number
+  is_topic_message?: boolean
+  reply_to_message?: TelegramMessage
+  text?: string
+  caption?: string
+  entities?: TelegramMessageEntity[]
+  caption_entities?: TelegramMessageEntity[]
+  photo?: TelegramPhotoSize[]
+  document?: TelegramDocument
+  voice?: TelegramMediaFile
+  audio?: TelegramMediaFile
+  video_note?: TelegramMediaFile
+  forum_topic_created?: { name?: string }
+  migrate_to_chat_id?: number
+  migrate_from_chat_id?: number
+}
+
+export type TelegramCallbackQuery = {
+  id: string
+  from: TelegramUser
+  message?: TelegramMessage
+  data?: string
+}
+
+export type TelegramUpdate = {
+  update_id: number
+  message?: TelegramMessage
+  edited_message?: TelegramMessage
+  channel_post?: TelegramMessage
+  callback_query?: TelegramCallbackQuery
+}
+
+export type TelegramWebhookInfo = {
+  url: string
+  has_custom_certificate?: boolean
+  pending_update_count?: number
+  last_error_message?: string
+}
+
+export type TelegramInlineButtonStyle = 'danger' | 'success' | 'primary'
+
+export type TelegramInlineKeyboardButton = {
+  text: string
+  callback_data?: string
+  url?: string
+  style?: TelegramInlineButtonStyle
+}
+
+export type TelegramInlineKeyboardMarkup = {
+  inline_keyboard: TelegramInlineKeyboardButton[][]
+}
+
+export type TelegramChatMember = {
+  status: string
+  user: TelegramUser
+}
+
+export type TelegramFile = {
+  file_id: string
+  file_unique_id: string
+  file_size?: number
+  file_path?: string
+}
+
+export type TelegramApiResponse<T> = {
+  ok: boolean
+  result?: T
+  error_code?: number
+  description?: string
+  parameters?: { retry_after?: number; migrate_to_chat_id?: number }
+}
+
+export type TelegramApiErrorKind =
+  | 'rate_limit'
+  | 'conflict'
+  | 'unauthorized'
+  | 'entity_parse'
+  | 'file_too_large'
+  | 'network'
+  | 'api_error'
+
+export function redactTelegramTokenFromText(text: string): string {
+  return text
+    .replace(/bot\d{5,15}:[A-Za-z0-9_-]{20,}/g, 'bot[REDACTED]')
+    .replace(/\b\d{5,15}:[A-Za-z0-9_-]{20,}\b/g, '[REDACTED]')
+}
+
+export function classifyTelegramApiError(
+  httpStatus: number,
+  errorCode: number | undefined,
+  description: string
+): TelegramApiErrorKind {
+  const code = errorCode ?? httpStatus
+  if (code === 429) {
+    return 'rate_limit'
+  }
+  if (code === 409) {
+    return 'conflict'
+  }
+  if (code === 401) {
+    return 'unauthorized'
+  }
+  return code === 400 && /can'?t parse entities/i.test(description) ? 'entity_parse' : 'api_error'
+}
+
+export class TelegramApiError extends Error {
+  readonly method: string
+  readonly httpStatus: number
+  readonly errorCode: number | undefined
+  readonly description: string
+  readonly retryAfterSec: number | undefined
+  readonly migrateToChatId: number | undefined
+  readonly kind: TelegramApiErrorKind
+
+  constructor(params: {
+    method: string
+    httpStatus: number
+    errorCode?: number
+    description: string
+    retryAfterSec?: number
+    migrateToChatId?: number
+    kind?: TelegramApiErrorKind
+  }) {
+    const safe = redactTelegramTokenFromText(params.description)
+    super(`Telegram ${params.method} failed (${params.errorCode ?? params.httpStatus}): ${safe}`)
+    this.name = 'TelegramApiError'
+    this.method = params.method
+    this.httpStatus = params.httpStatus
+    this.errorCode = params.errorCode
+    this.description = safe
+    this.retryAfterSec = params.retryAfterSec
+    this.migrateToChatId = params.migrateToChatId
+    this.kind = params.kind ?? classifyTelegramApiError(params.httpStatus, params.errorCode, safe)
+  }
+}
