@@ -9412,7 +9412,6 @@
           "2e3dd0bc29": "Dispositivo revocado",
           "711231348f": "No se pudo copiar el código de emparejamiento",
           "e3c427e020": "No se pudo generar el código QR",
-          "cb9067c1c1": "El transporte WebSocket no está en ejecución",
           "d714614dbf": "No se pudieron actualizar las interfaces de red",
           "ff865419dc": "Después de 30 minutos",
           "d4ba07d914": "Después de 5 minutos",
@@ -16766,7 +16765,6 @@
           "6a66e38943": "No se pudo copiar el código de emparejamiento",
           "3c1f7168bb": "Código de emparejamiento copiado",
           "4c8bd11c1a": "No se pudo generar el código de emparejamiento",
-          "b353e18de1": "El transporte WebSocket no está en ejecución",
           "4e1eb5d55c": "No se pudo revocar el dispositivo",
           "255372e6e8": "Dispositivo revocado",
           "diagnosticsCopied": "Diagnóstico copiado",
@@ -24303,6 +24301,7 @@
     "orchestration": {
       "workerAutoClose": {
         "keepOpen": "Mantener abierto",
+        "badge": "Trabajador",
         "bannerRunning": "Se cierra {{minutes}} min después de terminar",
         "bannerFinished": "Finalizado · se cierra en {{countdown}}",
         "bannerFinishedStatus": "Trabajador finalizado · se cerrará pronto",
@@ -32071,9 +32070,7 @@
       "turnOnMemorySaver": "Activar el Ahorro de memoria"
     },
     "disk": {
-      "title": "Tu disco está casi lleno",
-      "description": "Encuentra los espacios de trabajo que ya no necesitas en Ajustes > Limpieza de espacios de trabajo.",
-      "reviewOld": "Revisar espacios de trabajo antiguos"
+      "title": "Tu disco está casi lleno"
     },
     "dontShowAgain": "No volver a mostrar"
   },

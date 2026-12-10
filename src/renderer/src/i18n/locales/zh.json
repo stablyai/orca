@@ -9146,7 +9146,6 @@
           "2e3dd0bc29": "设备已撤销",
           "711231348f": "复制配对码失败",
           "e3c427e020": "生成二维码失败",
-          "cb9067c1c1": "WebSocket 传输未运行",
           "d714614dbf": "刷新网络接口失败",
           "ff865419dc": "30分钟后",
           "d4ba07d914": "5分钟后",
@@ -16456,7 +16455,6 @@
           "6a66e38943": "复制配对码失败",
           "3c1f7168bb": "配对码已复制",
           "4c8bd11c1a": "生成配对码失败",
-          "b353e18de1": "WebSocket 传输未运行",
           "4e1eb5d55c": "撤销设备失败",
           "255372e6e8": "设备已撤销",
           "diagnosticsCopied": "诊断信息已复制",
@@ -23690,6 +23688,7 @@
     "orchestration": {
       "workerAutoClose": {
         "keepOpen": "保持打开",
+        "badge": "工作代理",
         "bannerRunning": "完成后 {{minutes}} 分钟关闭",
         "bannerFinished": "已完成 · {{countdown}}后关闭",
         "bannerFinishedStatus": "工作代理已完成 · 即将关闭",
@@ -31715,9 +31714,7 @@
       "turnOnMemorySaver": "开启内存节省"
     },
     "disk": {
-      "title": "磁盘空间即将用尽",
-      "description": "在“设置 > 工作区清理”中查找你不再需要的工作区",
-      "reviewOld": "查看旧工作区"
+      "title": "磁盘空间即将用尽"
     },
     "dontShowAgain": "不再显示"
   },
