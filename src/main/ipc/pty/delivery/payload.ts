@@ -8,6 +8,7 @@ import { recordPtyRendererDeliveryPressure } from './accounting'
 import type { PtyDataPayload, PtyIpcSession } from '../session'
 import { escapeBoundaryFields, type PtyEscapeBoundary } from './pty-escape-boundary'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
+import { listOpenTabPopoutWindows } from '../../../window/tab-popout-window'
 
 export function makePtyDataPayload(
   id: string,
@@ -121,6 +122,11 @@ export function sendPtyDataToRenderer(
   recordPtyRendererDeliveryPressure(session, id)
   try {
     session.mainWindow.webContents.send('pty:data', payload)
+    for (const win of listOpenTabPopoutWindows()) {
+      if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
+        win.webContents.send('pty:data', payload)
+      }
+    }
   } catch (error) {
     const current = session.rendererDeliveryAccountingByPty.get(id)
     if (current) {

@@ -10,6 +10,13 @@ export function popOutTabById(worktreeId: string, unifiedTabId: string): boolean
     return false
   }
   const executionHostId = structuredAgentSessionOwnerForTab(state, unified) ?? undefined
+  const termTab =
+    unified.contentType === 'terminal'
+      ? state.tabsByWorktree[worktreeId]?.find(
+          (candidate) => candidate.id === unified.id || candidate.id === unified.entityId
+        )
+      : undefined
+  const ptyId = termTab?.ptyId ?? undefined
   void window.api?.tabPopout?.open({
     tabId: unified.id,
     worktreeId,
@@ -17,7 +24,8 @@ export function popOutTabById(worktreeId: string, unifiedTabId: string): boolean
     kind: unified.contentType === 'agent-session' ? 'chat' : 'terminal',
     ...(unified.agentSessionAgent ? { agent: unified.agentSessionAgent } : {}),
     ...(executionHostId ? { executionHostId } : {}),
-    ...(unified.contentType === 'agent-session' ? { sessionId: unified.entityId } : {})
+    ...(unified.contentType === 'agent-session' ? { sessionId: unified.entityId } : {}),
+    ...(ptyId ? { ptyId } : {})
   })
   return true
 }
