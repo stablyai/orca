@@ -93,6 +93,11 @@ export function publishHostBotOthersWork(
   notify()
 }
 
+/** A host's bots as last read, for a handler that needs them once rather than on each change. */
+export function readListedHostBots(key: string): readonly PhoneBot[] {
+  return entries.get(key)?.bots ?? []
+}
+
 export function useHostBotsEntry(key: string | null): HostBotsEntry | null {
   return useSyncExternalStore(
     subscribe,

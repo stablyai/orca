@@ -82,7 +82,8 @@ export function filterWorktrees(
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId> = new Map(),
   hiddenProjects: HiddenProjects = NO_HIDDEN_PROJECTS,
   /** The list's nesting; a hidden project's row under a folder workspace stays listed. */
-  childrenByParentIdentity?: ReadonlyMap<string, readonly Worktree[]>
+  childrenByParentIdentity?: ReadonlyMap<string, readonly Worktree[]>,
+  extraSearchMatch?: (worktree: Worktree) => boolean
 ): Worktree[] {
   const result = filterWorkspaceRows(
     worktrees,
@@ -98,10 +99,25 @@ export function filterWorktrees(
       (w) => !isPhoneRowInHiddenProject(w, repoHostIdByRepoId, hiddenProjects)
     )
   }
+  const extraDescendants = new Set<string>()
+  if (extraSearchMatch && childrenByParentIdentity?.size) {
+    const queue = result.filter(extraSearchMatch).map(getWorktreeRowIdentity)
+    while (queue.length > 0) {
+      for (const child of childrenByParentIdentity.get(queue.pop()!) ?? []) {
+        const id = getWorktreeRowIdentity(child)
+        if (!extraDescendants.has(id)) {
+          extraDescendants.add(id)
+          queue.push(id)
+        }
+      }
+    }
+  }
   return result.filter(
     (w) =>
       w.displayName.toLowerCase().includes(q) ||
       w.branch.toLowerCase().includes(q) ||
-      w.repo.toLowerCase().includes(q)
+      w.repo.toLowerCase().includes(q) ||
+      extraSearchMatch?.(w) === true ||
+      extraDescendants.has(getWorktreeRowIdentity(w))
   )
 }

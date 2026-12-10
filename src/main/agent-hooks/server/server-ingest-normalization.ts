@@ -4,8 +4,10 @@ import {
 } from './cli-writer-observation'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { AgentHookAttributionDiagnostics } from '../../../shared/agent-hook-listener/state/agent-hook-attribution-diagnostics'
-import { buildSpoolHookBody } from '../../../shared/agent-hook-listener/transport/agent-hook-spool'
-import type { SpoolRecord } from '../../../shared/agent-hook-listener/transport/agent-hook-spool'
+import {
+  buildSpoolHookBody,
+  type SpoolRecord
+} from '../../../shared/agent-hook-listener/transport/agent-hook-spool'
 import {
   checkHookOwnerPresence,
   restateHookRoot
@@ -130,7 +132,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
     const { value, skipped } = withStopTranscriptReadsSkipped(() =>
       this.normalizeLocalHookPayloadNow(source, body, isReplay)
     )
-    const event = value.event && this.fileHookRow(value.event)
+    const event = this.fileLocalHookRow(value.event, source, body)
     retainTmuxHookWriterTopology(event, body)
     const droidVerdictTranscriptPath = droidStopTranscriptPath(source, event, body)
     return { ...value, event, stopTranscriptPath: skipped.at(-1), droidVerdictTranscriptPath }
@@ -143,6 +145,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
   ): NormalizedLocalHook {
     if (source !== 'claude' || typeof body !== 'object' || body === null) {
       const event = normalizeHookPayload(this.state, source, body, this.env, {
+        isReplay,
         admitOpenCodeTui: (identity) => {
           const disposition = this.getAgentStatusDisposition(identity.paneKey, {
             ...identity,
@@ -156,11 +159,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
         }
       })
       retainOpenCodeWriterTopology(event, source, body)
-      if (
-        event &&
-        event.hookEventName === 'SessionStart' &&
-        isOpenCodeSharedServerPost(source, body)
-      ) {
+      if (event?.hookEventName === 'SessionStart' && isOpenCodeSharedServerPost(source, body)) {
         this.kickOpenCodeBinder()
       }
       return {
@@ -204,18 +203,13 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
     if (source === 'muse' && !normalized.event) {
       this.rearmIgnoredMuseHook(aliasedBody)
     }
-    const statusDisposition = normalized.event
-      ? this.getAgentStatusDisposition(normalized.event.paneKey, {
+    const { disposition: statusDisposition, liftRestartTokenFence } = normalized.event
+      ? this.resolveLocalHookStatusDisposition(
           source,
-          hookEventName: normalized.event.hookEventName,
-          isReplay: normalized.event.isReplay,
-          hasExplicitPrompt: normalized.event.hasExplicitPrompt,
-          opensTurn: normalized.event.opensTurn,
-          launchToken: normalized.event.launchToken,
-          localProcess: normalized.event.agentPresence?.process,
-          rootEvidenceUnavailable: this.readHookRootEvidence === undefined
-        })
-      : 'suppress'
+          normalized.event,
+          this.readHookRootEvidence === undefined
+        )
+      : { disposition: 'suppress' as const, liftRestartTokenFence: undefined }
     let toolCallOwner: NormalizedLocalHook['event'] = null
     if (normalized.event && statusDisposition !== 'suppress') {
       const restartedAuthority =
@@ -241,7 +235,12 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
       }
       this.recordCurrentAuthorityObservation(event)
       toolCallOwner = event
-      const enriched = this.applyLocalHookAndReply(source, aliasedBody, event, normalized)
+      const enriched = this.applyLocalHookAndReply(
+        source,
+        aliasedBody,
+        liftRestartTokenFence ? { ...event, liftRestartTokenFence } : event,
+        normalized
+      )
       if (enriched) {
         this.checkAgentPresenceAfterHook(event, enriched)
         this.scheduleTranscriptPoll(source, aliasedBody, enriched)
