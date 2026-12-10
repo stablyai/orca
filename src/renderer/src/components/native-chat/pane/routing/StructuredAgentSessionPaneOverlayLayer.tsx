@@ -123,6 +123,7 @@ const RoomOverlaySlot = memo(function RoomOverlaySlot({
       worktreeId={tab.worktreeId}
       groupId={tab.groupId}
       isVisible={isActive}
+      keepLayoutWhileHidden
       unfocusedSplitGroup={hasSplitGroups && !isFocusedGroup}
       data-room-overlay-tab-id={tab.id}
       onFocusOwningGroup={onFocusOwningGroup}
