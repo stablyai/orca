@@ -154,7 +154,14 @@ function collectRuntimeClosure(outDir, artifactRoot = dirname(outDir)) {
         .filter((file) => file.endsWith('-worker-entry.js'))
         .map((file) => join(sharedDir, file))
     : []
-  const pending = [entry, ...workerEntries]
+  const queueWorker = [
+    join(outDir, 'main', 'heavy-command-worker-entry.js'),
+    join(outDir, 'main', 'host-workloads', 'heavy-command-worker-entry.js')
+  ].find(existsSync)
+  if (!queueWorker) {
+    throw new Error('[verify-skills-cli-runtime] missing heavy command queue worker')
+  }
+  const pending = [entry, queueWorker, ...workerEntries]
   const visited = new Set()
 
   while (pending.length > 0) {
