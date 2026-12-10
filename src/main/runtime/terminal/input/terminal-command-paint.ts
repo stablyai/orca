@@ -100,7 +100,8 @@ export class TerminalCommandPaint {
       this.retiredStatus = reports.lastExplicitAgentStatus ?? null
     }
     this.markerEndInChunk = -1
-    this.nextStartBeginsPaintSpan = true
+    this.paintStartInChunk = 0
+    this.nextStartBeginsPaintSpan = !this.startSeen
     let finishEnd = this.scanner.scan(data)
     const marks: CommandPaintMarks = { finishHeld: false, heldFinishStarted: false }
     // A command start before the read answers: the held finish counts, as before.
@@ -147,7 +148,7 @@ export class TerminalCommandPaint {
       }
       // A later start in the same command can come from the app. Preserve earlier paint in this
       // read, but keep the latest start as the composer's boundary.
-      this.runCommand(data)
+      this.runCommand(data, normalizedText)
       return marks
     }
     // Between commands too: a prompt after the finish paints, as it does in the finish's read.
@@ -185,15 +186,16 @@ export class TerminalCommandPaint {
     this.composers = EMPTY_COMPOSER_GROUP
   }
 
-  private runCommand(data: string): void {
+  /** A span from the read's start uses the carry-normalized read, so a split escape is no paint. */
+  private runCommand(data: string, normalizedText: string): void {
     const commandOutput = data.slice(this.markerEndInChunk)
-    const paintOutput =
-      this.paintStartInChunk === this.markerEndInChunk
-        ? commandOutput
-        : data.slice(this.paintStartInChunk)
+    const paintText =
+      this.paintStartInChunk === 0
+        ? normalizedText
+        : normalizeTerminalChunk(data.slice(this.paintStartInChunk)).text
     this.betweenCommands = false
     this.repaintRequestable = false
-    this.settlePaint(!hasVisibleText(normalizeTerminalChunk(paintOutput).text), true)
+    this.settlePaint(!hasVisibleText(paintText), true)
     this.composers = createDraftPasteReadyScannerGroup(AGENT_PAINT_SIGNALS)
     this.observeComposers(commandOutput)
   }

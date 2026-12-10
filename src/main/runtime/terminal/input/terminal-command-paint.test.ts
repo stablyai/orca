@@ -71,16 +71,31 @@ describe('a fresh explicit-command launch', () => {
     expect(restarted.awaitsLaunchPaint()).toBe(true)
   })
 
-  it.each([false, true])('keeps coalesced paint from the current command (early: %j)', (early) => {
+  it.each([
+    { early: false, reads: [`${START}Ready${START}`] },
+    { early: true, reads: [`${START}Ready${START}`] },
+    { early: false, reads: [START, `Ready${START}`] },
+    { early: true, reads: [START, `Ready${START}`] }
+  ])('keeps coalesced paint from the current command (%j)', ({ early, reads }) => {
     const terminal = pane()
     if (!early) {
       terminal.launch()
     }
-    terminal.feed(`${START}Ready${START}`)
+    terminal.feed(...reads)
     if (early) {
       terminal.launch()
     }
     expect(terminal.awaitsLaunchPaint()).toBe(false)
+  })
+
+  it.each([
+    { escape: 'CSI', reads: [START, '\x1b[?25', `l${START}`] },
+    { escape: 'OSC title', reads: [START, '\x1b]0;my ti', `tle\x07${START}`] }
+  ])('does not take a split $escape before a coalesced start as paint', ({ reads }) => {
+    const terminal = pane()
+    terminal.launch()
+    terminal.feed(...reads)
+    expect(terminal.awaitsLaunchPaint()).toBe(true)
   })
 
   it('does not borrow coalesced paint from before the first start or across a finish', () => {

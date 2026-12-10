@@ -15,6 +15,7 @@ import { randomUUID } from 'node:crypto'
 import { paneStartFailure } from '../surface/pane-start-statuses'
 import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import { recordFreshLaunch } from './launch-evidence'
+import { awaitTerminalLaunchPaint } from '../input/terminal-command-paint-record'
 import type { TerminalCreateOptions } from './terminal-create-options'
 import { applyRemoteViewerLaunchEnv } from './remote-viewer-launch-env'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
@@ -208,6 +209,9 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
     }
     if (!result.isReattach) {
       recordFreshLaunch(createdPty)
+      if (opts.command?.trim()) {
+        awaitTerminalLaunchPaint(createdPty)
+      }
     }
     recordPtySurface(
       this.terminalIdentity,
