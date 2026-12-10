@@ -2,28 +2,27 @@
 // reads and checked each read against one batched fingerprint of their rows, so the item views and the
 // usage-limit pass re-read only running workers and workers whose rows changed.
 import type { WorkerLineage } from '../runtime/orchestration/db/dispatch-context/worker-follow-up-lineage'
-import { readWorkerDockReasons } from '../runtime/orchestration/dock/worker-dock-read'
 import type { BotWorkRuntime } from './bot-work-runtime'
 import type { BotWorkWorker } from './bot-work-types'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { readWorkers } from './bot-work-workers-read'
 import {
-  batchDispatchReports,
   DispatchWriteSequenceTracker,
   dockRevision,
   linkedWorkerRevision,
-  printKey,
-  readPrints
+  printKey
 } from './bot-items-linked-worker-prints'
 import {
   collectReadStatesAndFinished,
   finishedDispatchIds,
   partitionChangedHits,
-  prepareKeepSlice,
-  type Finished,
-  type KeptWorkerEntry as Kept,
-  type PendingFinished
+  type KeptWorkerEntry as Kept
 } from './bot-items-linked-worker-admission'
+import {
+  LinkedWorkerKeepQueue,
+  readLinkedWorkerPrintsOffThread,
+  readLinkedWorkerReportsAndReasonsOffThread
+} from './bot-items-linked-worker-keep-queue'
 
 export type LinkedWorkerState = {
   worker: BotWorkWorker | null
@@ -54,14 +53,24 @@ export class LinkedWorkerStates {
   private unscopedWrites = 0
   private readonly dispatchWrites = new DispatchWriteSequenceTracker()
   /** Finished workers reads found, kept a slice per turn once their callers replied. */
-  private pending: {
-    db: OrchestrationDb
-    barrier: string
-    items: Map<string, PendingFinished>
-  } | null = null
-  private draining = false
+  private readonly keepQueue: LinkedWorkerKeepQueue
 
-  constructor(private readonly workRuntime: BotWorkRuntime) {}
+  constructor(private readonly workRuntime: BotWorkRuntime) {
+    this.keepQueue = new LinkedWorkerKeepQueue({
+      getDb: () => this.workRuntime.getOrchestrationDb(),
+      barrierOf: (db) => this.barrierOf(db),
+      stampOf: (db) => this.stampOf(db),
+      hasWriteSince: (ids, sinceSeq) => this.dispatchWrites.hasWriteSince(ids, sinceSeq),
+      keptKeys: () => new Set(this.kept.keys()),
+      getKeptChars: () => this.keptChars,
+      onKeep: (ref, kept) => this.keep(ref, kept),
+      limits: {
+        sliceSize: KEEP_SLICE,
+        maxWorkerChars: KEPT_WORKER_MAX_CHARS,
+        maxReportChars: KEPT_REPORT_MAX_CHARS
+      }
+    })
+  }
 
   /** Any write to a Dispatch's rows, or a paired server's verdict on one: kept reads ending at it go, since
    *  a fingerprint shows only the length and ends of long text such as a rewritten report. */
@@ -72,7 +81,7 @@ export class LinkedWorkerStates {
       this.unscopedWrites += 1
       if (deleted) {
         this.forgetAll()
-        this.pending = null
+        this.keepQueue.reset()
       }
     }
     for (const dispatchId of dispatchIds) {
@@ -91,7 +100,7 @@ export class LinkedWorkerStates {
   ): Promise<{
     states: Map<string, LinkedWorkerState | null>
     keep: () => void
-    stale: () => boolean
+    stale: () => Promise<boolean>
   }> {
     const db = this.workRuntime.getOrchestrationDb()
     if (db !== this.source) {
@@ -105,13 +114,18 @@ export class LinkedWorkerStates {
       const kept = this.kept.get(ref)
       return kept ? [[ref, kept] as const] : []
     })
-    const prints = readPrints(
+    const candidateRefs = new Set(candidates.map(([ref]) => ref))
+    const prints = await readLinkedWorkerPrintsOffThread(
       db,
       candidates.flatMap(([, kept]) => (kept.checkedAt === stamp ? [] : [kept]))
     )
-    const missing = unique.filter((ref) => !this.kept.has(ref))
+    const missing = unique.filter((ref) => !candidateRefs.has(ref))
     const hits: [string, Kept][] = []
     for (const [ref, kept] of candidates) {
+      if (this.kept.get(ref) !== kept) {
+        missing.push(ref)
+        continue
+      }
       if (kept.checkedAt !== stamp) {
         const now = prints.get(printKey(kept))
         if (stamp === null || now?.print !== kept.print) {
@@ -131,7 +145,7 @@ export class LinkedWorkerStates {
     const workers =
       missing.length > 0 ? await readWorkers(this.workRuntime, missing, lineageOf) : new Map()
     let used = hits
-    const [changedRefs, checked] = this.changedSince(db, stamp, hits)
+    const [changedRefs, checked] = await this.changedSince(db, stamp, hits)
     if (changedRefs.size > 0) {
       const partitioned = partitionChangedHits(hits, changedRefs, workers, lineageOf)
       used = partitioned.used
@@ -144,21 +158,23 @@ export class LinkedWorkerStates {
       }
     }
     const vals = includeReports ? [...workers.values()] : []
-    const reports = batchDispatchReports(
-      db,
-      includeReports
-        ? [
-            ...used.flatMap(([, k]) => (k.report === undefined ? [k.worker.dispatchId] : [])),
-            ...vals.flatMap((w) => (w?.host === 'local' ? [w.dispatchId] : []))
-          ]
-        : []
-    )
+    const reportDispatchIds = includeReports
+      ? [
+          ...used.flatMap(([, k]) => (k.report === undefined ? [k.worker.dispatchId] : [])),
+          ...vals.flatMap((w) => (w?.host === 'local' ? [w.dispatchId] : []))
+        ]
+      : []
     const ids = vals.flatMap((w) => w?.dispatchId ?? [])
+    const { reports, reasons } = await readLinkedWorkerReportsAndReasonsOffThread(
+      db,
+      reportDispatchIds,
+      ids
+    )
     const { states, finished } = collectReadStatesAndFinished({
       used,
       workers,
       reports,
-      reasons: readWorkerDockReasons(db, ids),
+      reasons,
       lineageOf,
       keptChars: this.keptChars,
       maxReportChars: KEPT_REPORT_MAX_CHARS,
@@ -173,25 +189,25 @@ export class LinkedWorkerStates {
             (item) => !this.dispatchWrites.hasWriteSince(finishedDispatchIds(item), readStartSeq)
           )
           if (untouched.length > 0) {
-            this.queue(db, barrier, untouched, readStartSeq)
+            this.keepQueue.enqueue(db, barrier, untouched, readStartSeq)
           }
         }
       },
-      stale: () => this.changedSince(db, checked, used)[0].size > 0
+      stale: async () => (await this.changedSince(db, checked, used))[0].size > 0
     }
   }
 
   /** Kept refs changed by a write since `stamp`, and the stamp checked at; changed ones are dropped. */
-  private changedSince(
+  private async changedSince(
     db: OrchestrationDb,
     stamp: string | null,
     hits: readonly (readonly [string, Kept])[]
-  ): [Set<string>, string | null] {
+  ): Promise<[Set<string>, string | null]> {
     const now = this.syncStamp(db)
     if (now === stamp || hits.length === 0) {
       return [new Set(), now]
     }
-    const prints = readPrints(
+    const prints = await readLinkedWorkerPrintsOffThread(
       db,
       hits.map(([, kept]) => kept)
     )
@@ -209,69 +225,6 @@ export class LinkedWorkerStates {
       kept.checkedAt = now
     }
     return [changed, now]
-  }
-
-  private queue(
-    db: OrchestrationDb,
-    barrier: string,
-    finished: readonly Finished[],
-    readStartSeq: number
-  ): void {
-    if (this.pending?.db !== db || this.pending.barrier !== barrier) {
-      this.pending = { db, barrier, items: new Map() }
-    }
-    for (const item of finished) {
-      this.pending.items.set(item.ref, { item, readStartSeq })
-    }
-    if (!this.draining) {
-      this.draining = true
-      setImmediate(() => this.keepLater())
-    }
-  }
-
-  /** Keeps a slice of the queue per turn while the global barrier holds; skips any item written meanwhile. */
-  private keepLater(): void {
-    const pending = this.pending
-    const db = this.workRuntime.getOrchestrationDb()
-    if (!pending || pending.db !== db || this.barrierOf(db) !== pending.barrier) {
-      this.pending = null
-      this.draining = false
-      return
-    }
-    const slice = prepareKeepSlice(
-      db,
-      pending.items,
-      (ids, sinceSeq) => this.dispatchWrites.hasWriteSince(ids, sinceSeq),
-      new Set(this.kept.keys()),
-      this.keptChars,
-      {
-        sliceSize: KEEP_SLICE,
-        maxWorkerChars: KEPT_WORKER_MAX_CHARS,
-        maxReportChars: KEPT_REPORT_MAX_CHARS
-      }
-    )
-    const prints = readPrints(
-      db,
-      slice.map(([, kept]) => kept)
-    )
-    const nowStamp = this.stampOf(db)
-    if (nowStamp !== null && this.barrierOf(db) === pending.barrier) {
-      for (const [ref, kept, readStartSeq] of slice) {
-        if (this.dispatchWrites.hasWriteSince(kept.notedBy, readStartSeq)) {
-          continue
-        }
-        const entry = prints.get(printKey(kept))
-        if (entry && !entry.hasFollowUp) {
-          this.keep(ref, { ...kept, print: entry.print, reason: entry.reason, checkedAt: nowStamp })
-        }
-      }
-    }
-    if (pending.items.size > 0) {
-      setImmediate(() => this.keepLater())
-    } else {
-      this.pending = null
-      this.draining = false
-    }
   }
 
   private syncStamp(db: OrchestrationDb): string | null {

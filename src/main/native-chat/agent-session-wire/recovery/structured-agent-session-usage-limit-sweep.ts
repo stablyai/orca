@@ -5,9 +5,10 @@ import {
 } from './structured-agent-session-usage-limit-chain'
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
-import type {
-  UsageLimitContinueSendCut as Cut,
-  UsageLimitTrackedAttempt as Attempt
+import {
+  sendDueUsageLimitContinues,
+  type UsageLimitContinueSendCut as Cut,
+  type UsageLimitTrackedAttempt as Attempt
 } from './structured-agent-session-usage-limit-send'
 
 export async function runUsageLimitContinueSweep(args: {
@@ -17,7 +18,7 @@ export async function runUsageLimitContinueSweep(args: {
   attempts: Map<string, Attempt>
   candidates: Iterable<string>
   scopedIds?: ReadonlySet<string>
-  sendsPerPass: number
+  sendsPerPass?: number
   activeCut: (id: string, read: HostUsageLimitCut | null) => HostUsageLimitCut | null
   noteLimitedCut: (id: string, read: HostUsageLimitCut | null) => void
   continuable: (id: string, cut: HostUsageLimitCut) => boolean
@@ -100,9 +101,15 @@ export async function runUsageLimitContinueSweep(args: {
   } else {
     await publishScheduled()
   }
-  due.sort((a, b) => a.at - b.at || a.cut.resetsAt - b.cut.resetsAt)
-  for (const next of due.slice(0, sendsPerPass)) {
-    await send(next.id, next.cut)
-  }
+  await sendDueUsageLimitContinues({
+    due,
+    deps,
+    holds,
+    cold,
+    attempts,
+    eligible,
+    sendsPerPass,
+    send
+  })
   return movedAny
 }

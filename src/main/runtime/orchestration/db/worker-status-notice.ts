@@ -3,6 +3,8 @@ import { sharedTaskResultSql } from './dispatch-context/dispatch-worker-result'
 
 const NOTICE_FUNCTION = 'orca_worker_status_changed'
 const ARMED_AUTO_RELEASE_FUNCTION = 'orca_armed_auto_release_changed'
+const WORKER_INCARNATION_PRESENT_FUNCTION = 'orca_worker_incarnation_present'
+const RECORDED_WORKER_SESSION_PRESENT_FUNCTION = 'orca_recorded_worker_session_present'
 const SHARED_RESULT_CHANGED = `(${sharedTaskResultSql('OLD.result')}) IS NOT (${sharedTaskResultSql('NEW.result')})`
 const TASK_DISPLAY_CHANGED = `OLD.spec IS NOT NEW.spec OR OLD.task_title IS NOT NEW.task_title
   OR OLD.display_name IS NOT NEW.display_name OR (${SHARED_RESULT_CHANGED})`
@@ -19,7 +21,11 @@ export type DispatchRowChange = 'inserted' | 'written' | 'progress' | 'deleted'
 export function installWorkerStatusNotice(
   db: Database.Database,
   notice: (dispatchId: string | null, change: DispatchRowChange) => void,
-  onArmedAutoReleaseChanged?: () => void
+  onArmedAutoReleaseChanged?: () => void,
+  onStructuredWorkerPresence?: {
+    onIncarnationPresent: (incarnation: string) => void
+    onRecordedSessionPresent: (session: string, process: string) => void
+  }
 ): void {
   db.function(NOTICE_FUNCTION, (dispatchId: unknown, change: unknown) => {
     try {
@@ -41,13 +47,46 @@ export function installWorkerStatusNotice(
     }
     return null
   })
+  db.function(WORKER_INCARNATION_PRESENT_FUNCTION, (incarnation: unknown) => {
+    try {
+      if (typeof incarnation === 'string') {
+        onStructuredWorkerPresence?.onIncarnationPresent(incarnation)
+      }
+    } catch (error) {
+      console.warn('[orchestration] worker incarnation presence notice failed', error)
+    }
+    return null
+  })
+  db.function(RECORDED_WORKER_SESSION_PRESENT_FUNCTION, (session: unknown, process: unknown) => {
+    try {
+      if (typeof session === 'string' && typeof process === 'string') {
+        onStructuredWorkerPresence?.onRecordedSessionPresent(session, process)
+      }
+    } catch (error) {
+      console.warn('[orchestration] recorded worker session presence notice failed', error)
+    }
+    return null
+  })
   db.exec(`
     CREATE TEMP TRIGGER IF NOT EXISTS orca_dispatch_insert_notice
     AFTER INSERT ON main.dispatch_contexts
-    BEGIN SELECT ${NOTICE_FUNCTION}(NEW.id, 'inserted'); END;
+    BEGIN
+      SELECT ${RECORDED_WORKER_SESSION_PRESENT_FUNCTION}(NEW.assignee_orca_session_id, NEW.process_incarnation)
+        WHERE NEW.assignee_orca_session_id IS NOT NULL AND NEW.process_incarnation IS NOT NULL;
+      SELECT ${NOTICE_FUNCTION}(NEW.id, 'inserted');
+    END;
     CREATE TEMP TRIGGER IF NOT EXISTS orca_dispatch_update_notice
     AFTER UPDATE ON main.dispatch_contexts
-    BEGIN SELECT ${NOTICE_FUNCTION}(NEW.id, 'written'); END;
+    BEGIN
+      SELECT ${RECORDED_WORKER_SESSION_PRESENT_FUNCTION}(NEW.assignee_orca_session_id, NEW.process_incarnation)
+        WHERE NEW.assignee_orca_session_id IS NOT NULL
+          AND NEW.process_incarnation IS NOT NULL
+          AND (
+            OLD.assignee_orca_session_id IS NOT NEW.assignee_orca_session_id
+            OR OLD.process_incarnation IS NOT NEW.process_incarnation
+          );
+      SELECT ${NOTICE_FUNCTION}(NEW.id, 'written');
+    END;
     CREATE TEMP TRIGGER IF NOT EXISTS orca_dispatch_delete_notice
     AFTER DELETE ON main.dispatch_contexts
     BEGIN SELECT ${NOTICE_FUNCTION}(OLD.id, 'deleted'); END;
@@ -63,6 +102,8 @@ export function installWorkerStatusNotice(
     CREATE TEMP TRIGGER IF NOT EXISTS orca_worker_resource_insert_notice
     AFTER INSERT ON main.worker_terminal_resources
     BEGIN
+      SELECT ${WORKER_INCARNATION_PRESENT_FUNCTION}(NEW.process_incarnation)
+        WHERE NEW.process_incarnation IS NOT NULL;
       SELECT ${ARMED_AUTO_RELEASE_FUNCTION}()
         WHERE NEW.auto_release_dispatch_id = NEW.owner_dispatch_id
           AND NEW.ownership_state = 'owned'
@@ -72,6 +113,9 @@ export function installWorkerStatusNotice(
     CREATE TEMP TRIGGER IF NOT EXISTS orca_worker_resource_update_notice
     AFTER UPDATE ON main.worker_terminal_resources
     BEGIN
+      SELECT ${WORKER_INCARNATION_PRESENT_FUNCTION}(NEW.process_incarnation)
+        WHERE NEW.process_incarnation IS NOT NULL
+          AND OLD.process_incarnation IS NOT NEW.process_incarnation;
       SELECT ${ARMED_AUTO_RELEASE_FUNCTION}()
         WHERE (
             (

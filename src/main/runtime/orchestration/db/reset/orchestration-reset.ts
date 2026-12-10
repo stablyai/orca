@@ -73,6 +73,8 @@ export function resetAll(this: OrchestrationDb): void {
     { removesDispatches: true }
   )
   this.hasAnyDispatchContextsCache = undefined
+  this.absentWorkerIncarnations.clear()
+  this.absentRecordedStructuredWorkerSessions.clear()
 }
 
 export function resetTasks(this: OrchestrationDb): ResetRemovedWork | undefined {
@@ -105,6 +107,8 @@ export function resetTasks(this: OrchestrationDb): ResetRemovedWork | undefined 
     { removesDispatches: true }
   )
   this.hasAnyDispatchContextsCache = undefined
+  this.absentWorkerIncarnations.clear()
+  this.absentRecordedStructuredWorkerSessions.clear()
   return summarizeRemovedWorkSince(this.db, watermark)
 }
 

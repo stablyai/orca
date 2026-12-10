@@ -30,17 +30,31 @@ const ASSIGNEE_SQL = {
   latest: assigneeLookups('')
 }
 
+const MAX_ABSENT_RECORDED_WORKER_SESSIONS = 32_768
+
 export function hasRecordedStructuredWorkerSession(
   this: OrchestrationDbConnection,
   session: string,
   process: string
 ): boolean {
-  return Boolean(
+  const absent = this.absentRecordedStructuredWorkerSessions
+  const cacheKey = absent ? `${session}\0${process}` : ''
+  if (absent?.has(cacheKey)) {
+    return false
+  }
+  const found = Boolean(
     this.db
       .prepare(`SELECT 1 FROM dispatch_contexts
     WHERE assignee_orca_session_id = ? AND process_incarnation = ? LIMIT 1`)
       .get(session, process)
   )
+  if (!found && absent && !this.db.isTransaction) {
+    if (absent.size >= MAX_ABSENT_RECORDED_WORKER_SESSIONS) {
+      absent.clear()
+    }
+    absent.add(cacheKey)
+  }
+  return found
 }
 
 export function getActiveDispatchForTerminal(

@@ -67,7 +67,8 @@ export function eligibleAccountSwitchCut(
     cancelling(id, cut) ||
     !isUsageLimitChatOpen(store, id) ||
     cancelsCut(record.usageLimitContinueCancel, cut) ||
-    auto.isWorkspaceAsleep(record.location.workspaceId, record.location.executionHostId)
+    auto.isWorkspaceAsleep(record.location.workspaceId, record.location.executionHostId) ||
+    auto.isSupersededAutomationSession?.(id) === true
   ) {
     return null
   }

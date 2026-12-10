@@ -1,0 +1,153 @@
+import { orchestrationReader } from '../runtime/orchestration/db/reader-worker/orchestration-reader-client'
+import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import {
+  printKey,
+  type LinkedWorkerPrintEntry,
+  type PrintedRows
+} from './bot-items-linked-worker-prints'
+import {
+  prepareKeepSlice,
+  type Finished,
+  type KeptWorkerEntry,
+  type PendingFinished
+} from './bot-items-linked-worker-admission'
+import type { LinkedWorkerState } from './bot-items-linked-worker-states'
+
+export async function readLinkedWorkerPrintsOffThread(
+  db: OrchestrationDb,
+  kept: readonly PrintedRows[]
+): Promise<Map<string, LinkedWorkerPrintEntry>> {
+  if (kept.length === 0) {
+    return new Map()
+  }
+  return orchestrationReader()
+    .read(db, 'linkedWorkerPrints', {
+      kept: kept.map(({ dispatchId, resourceId }) => ({ dispatchId, resourceId }))
+    })
+    .catch(() => new Map())
+}
+
+export async function readLinkedWorkerReportsAndReasonsOffThread(
+  db: OrchestrationDb,
+  reportDispatchIds: string[],
+  reasonDispatchIds: string[]
+): Promise<{
+  reports: Map<string, LinkedWorkerState['report']>
+  reasons: Map<string, string>
+}> {
+  if (reportDispatchIds.length === 0 && reasonDispatchIds.length === 0) {
+    return {
+      reports: new Map<string, LinkedWorkerState['report']>(),
+      reasons: new Map<string, string>()
+    }
+  }
+  return orchestrationReader()
+    .read(db, 'linkedWorkerReportsAndReasons', { reportDispatchIds, reasonDispatchIds })
+    .catch(() => ({
+      reports: new Map<string, LinkedWorkerState['report']>(),
+      reasons: new Map<string, string>()
+    }))
+}
+
+export class LinkedWorkerKeepQueue {
+  private pending: {
+    db: OrchestrationDb
+    barrier: string
+    items: Map<string, PendingFinished>
+  } | null = null
+  private draining = false
+
+  constructor(
+    private readonly deps: {
+      getDb: () => OrchestrationDb
+      barrierOf: (db: OrchestrationDb) => string | null
+      stampOf: (db: OrchestrationDb) => string | null
+      hasWriteSince: (ids: readonly string[], sinceSeq: number) => boolean
+      keptKeys: () => Set<string>
+      getKeptChars: () => number
+      onKeep: (ref: string, kept: KeptWorkerEntry) => void
+      limits: { sliceSize: number; maxWorkerChars: number; maxReportChars: number }
+    }
+  ) {}
+
+  reset(): void {
+    this.pending = null
+  }
+
+  enqueue(
+    db: OrchestrationDb,
+    barrier: string,
+    finished: readonly Finished[],
+    readStartSeq: number
+  ): void {
+    if (this.pending?.db !== db || this.pending.barrier !== barrier) {
+      this.pending = { db, barrier, items: new Map() }
+    }
+    for (const item of finished) {
+      this.pending.items.set(item.ref, { item, readStartSeq })
+    }
+    if (!this.draining) {
+      this.draining = true
+      setImmediate(() => void this.keepLater())
+    }
+  }
+
+  /** Keeps a slice of the queue per turn while the global barrier holds; skips any item written meanwhile. */
+  private async keepLater(): Promise<void> {
+    const pending = this.pending
+    const db = this.deps.getDb()
+    if (!pending || pending.db !== db || this.deps.barrierOf(db) !== pending.barrier) {
+      this.pending = null
+      this.draining = false
+      return
+    }
+    const slice = prepareKeepSlice(
+      db,
+      pending.items,
+      this.deps.hasWriteSince,
+      this.deps.keptKeys(),
+      this.deps.getKeptChars(),
+      this.deps.limits
+    )
+    const prints = await readLinkedWorkerPrintsOffThread(
+      db,
+      slice.map(([, kept]) => kept)
+    )
+    if (this.pending !== pending) {
+      if (this.pending) {
+        setImmediate(() => void this.keepLater())
+      } else {
+        this.draining = false
+      }
+      return
+    }
+    if (this.deps.getDb() !== db) {
+      this.pending = null
+      this.draining = false
+      return
+    }
+    const nowStamp = this.deps.stampOf(db)
+    if (nowStamp !== null && this.deps.barrierOf(db) === pending.barrier) {
+      for (const [ref, kept, readStartSeq] of slice) {
+        if (this.deps.hasWriteSince(kept.notedBy, readStartSeq)) {
+          continue
+        }
+        const entry = prints.get(printKey(kept))
+        if (entry && !entry.hasFollowUp) {
+          this.deps.onKeep(ref, {
+            ...kept,
+            print: entry.print,
+            reason: entry.reason,
+            checkedAt: nowStamp
+          })
+        }
+      }
+    }
+    if (pending.items.size > 0 && this.deps.barrierOf(db) === pending.barrier) {
+      setImmediate(() => void this.keepLater())
+    } else {
+      this.pending = null
+      this.draining = false
+    }
+  }
+}

@@ -139,10 +139,16 @@ export function getWorkerTerminalResourceByHandle(
     .get(terminalHandle) as WorkerTerminalResourceRow | undefined
 }
 
+const MAX_ABSENT_INCARNATIONS_CACHE = 32_768
+
 export function getWorkerTerminalResourceByProcessIncarnation(
   this: OrchestrationDbConnection,
   processIncarnation: string
 ): WorkerTerminalResourceRow | undefined {
+  const absent = this.absentWorkerIncarnations
+  if (absent?.has(processIncarnation)) {
+    return undefined
+  }
   // An explicit projection, so SyncDatabase keeps this hot statement compiled; `SELECT *` is never cached.
   const row = this.db
     .prepare(
@@ -150,6 +156,12 @@ export function getWorkerTerminalResourceByProcessIncarnation(
         WHERE process_incarnation = ? ORDER BY updated_at DESC LIMIT 1`
     )
     .get(processIncarnation)
+  if (row === undefined && absent && !this.db.isTransaction) {
+    if (absent.size >= MAX_ABSENT_INCARNATIONS_CACHE) {
+      absent.clear()
+    }
+    absent.add(processIncarnation)
+  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list is checked against WorkerTerminalResourceRow, and projected-row-getters.test.ts verifies the returned row.
   return row as WorkerTerminalResourceRow | undefined
 }

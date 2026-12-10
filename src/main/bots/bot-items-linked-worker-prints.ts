@@ -1,6 +1,9 @@
 // One batched fingerprint of the rows a finished worker's read rests on, so a kept read is checked in
 // one query instead of walked again.
-import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import type {
+  OrchestrationDb,
+  OrchestrationDbConnection
+} from '../runtime/orchestration/db/orchestration-db'
 import { readOrchestrationCacheExternalVersion } from '../runtime/orchestration/db/cache-revisions/orchestration-cache-revisions'
 import { batchReadDispatchResults } from '../runtime/orchestration/db/dispatch-context/batch-worker-lineage'
 import { sharedTaskResultSql } from '../runtime/orchestration/db/dispatch-context/dispatch-worker-result'
@@ -12,7 +15,8 @@ import {
 } from '../runtime/orchestration/db/row-column-lists'
 
 /** A worker's newest Dispatch and its resource. */
-type PrintedRows = { dispatchId: string; resourceId: string | null }
+export type PrintedRows = { dispatchId: string; resourceId: string | null }
+export type LinkedWorkerPrintEntry = { print: number; reason: string | null; hasFollowUp: boolean }
 
 /** Text that can be long counts by its length and ends; every other column by its value. */
 const LONG_COLUMNS = new Set([
@@ -64,9 +68,9 @@ export function printKey(kept: PrintedRows): string {
 
 /** Each kept worker's rows as one number, and its stop reason, in one read; a missing row reads as none. */
 export function readPrints(
-  db: OrchestrationDb,
+  db: OrchestrationDbConnection,
   kept: readonly PrintedRows[]
-): Map<string, { print: number; reason: string | null; hasFollowUp: boolean }> {
+): Map<string, LinkedWorkerPrintEntry> {
   const keys = [...new Set(kept.map(printKey))]
   if (keys.length === 0) {
     return new Map()
@@ -171,7 +175,7 @@ export class DispatchWriteSequenceTracker {
 
 /** Batch-read task reports for a set of tasks in one query; unreadable DB leaves entries undefined. */
 export function batchDispatchReports(
-  db: OrchestrationDb,
+  db: OrchestrationDbConnection,
   dispatchIds: readonly string[]
 ): Map<string, LinkedWorkerState['report']> {
   const out = new Map<string, LinkedWorkerState['report']>()

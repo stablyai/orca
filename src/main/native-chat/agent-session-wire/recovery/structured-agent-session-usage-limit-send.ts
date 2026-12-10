@@ -13,6 +13,11 @@ import {
   type UsageLimitContinueAttempt
 } from './structured-agent-session-usage-limit-disposition'
 
+/** Sends per 10 s pass; 64 limited chats freed by one reset start over about 5 minutes. */
+export const USAGE_LIMIT_CONTINUE_SENDS_PER_PASS = 2
+/** Pause cold auto-continue launches once this many provider children are already live on this host. */
+export const USAGE_LIMIT_CONTINUE_MAX_LIVE_AGENTS = 12
+
 export type UsageLimitContinueSendCut = HostUsageLimitCut & {
   resetsAt: number
   turnEndedAt: number
@@ -137,4 +142,36 @@ export async function sendUsageLimitContinue(args: {
     }
   }
   deps.publish(id)
+}
+
+/** Sends up to USAGE_LIMIT_CONTINUE_SENDS_PER_PASS due continuations while respecting the live-agent cap. */
+export async function sendDueUsageLimitContinues(args: {
+  due: { id: string; cut: UsageLimitContinueSendCut; at: number }[]
+  deps: UsageLimitContinueDeps
+  holds: UsageLimitAccountHolds
+  cold: UsageLimitColdCuts
+  attempts: Map<string, UsageLimitTrackedAttempt>
+  eligible: (id: string, cut: HostUsageLimitCut) => cut is UsageLimitContinueSendCut
+  sendsPerPass?: number
+  send?: (id: string, cut: UsageLimitContinueSendCut) => Promise<void>
+}): Promise<void> {
+  const { due, deps, sendsPerPass = USAGE_LIMIT_CONTINUE_SENDS_PER_PASS, send } = args
+  due.sort((a, b) => a.at - b.at || a.cut.resetsAt - b.cut.resetsAt)
+  // One at a time, since a cold send can start an agent process; the rest stay due for later
+  // passes, so a reset that frees many chats does not start their agents all at once.
+  const maxLiveAgents = deps.maxLiveAgents ?? USAGE_LIMIT_CONTINUE_MAX_LIVE_AGENTS
+  let sent = 0
+  for (const next of due) {
+    if (sent >= sendsPerPass) {
+      break
+    }
+    const alreadyLive = deps.hasLiveAgent?.(next.id) === true
+    if (!alreadyLive && deps.liveAgentCount && deps.liveAgentCount() >= maxLiveAgents) {
+      continue
+    }
+    await (send
+      ? send(next.id, next.cut)
+      : sendUsageLimitContinue({ ...args, id: next.id, cut: next.cut }))
+    sent += 1
+  }
 }

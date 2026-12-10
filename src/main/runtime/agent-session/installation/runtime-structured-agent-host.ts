@@ -43,6 +43,7 @@ import type { AutomaticAccountSwitchProvider } from '../../../../shared/settings
 import { continuesAfterUsageLimit } from '../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import { hostSleepKey } from '../../terminal/stop/worktree-terminal-sleep-key'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
+import { collectSupersededScheduledAutomationSessionIds } from '../../../native-chat/agent-session-wire/recovery/superseded-scheduled-automation-sessions'
 import type { AutomaticSwitchProvider } from '../../../providers/accounts/automatic-switch-adapter'
 import {
   AutomaticPaneMover,
@@ -258,6 +259,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
   /** Read the setting live so turning it off stops every pending automatic continuation. */
   protected usageLimitAutoContinueHostDeps(): StructuredAgentSessionHostDeps['usageLimitAutoContinue'] {
     const { adapters: automaticSwitchAdapters, accountSources } = this.getAutomaticSwitchRuntime()
+    let supersededCache: { expiresAt: number; sessions: Set<string> } | null = null
     return {
       ...usageLimitAutoContinueSwitchDeps(
         () => this.requireStore().getSettings(),
@@ -270,6 +272,22 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         hostId === undefined
           ? this.isWorktreeTerminalSleepHeld(workspaceId)
           : this.terminalSleepStateByHostWorktree.has(hostSleepKey(hostId, workspaceId)),
+      isSupersededAutomationSession: (sessionId) => {
+        const listRuns = this.requireStore().listAutomationRuns
+        if (!listRuns) {
+          return false
+        }
+        const now = Date.now()
+        if (!supersededCache || now >= supersededCache.expiresAt) {
+          supersededCache = {
+            expiresAt: now + 5_000,
+            sessions: collectSupersededScheduledAutomationSessionIds(
+              listRuns.call(this.requireStore())
+            )
+          }
+        }
+        return supersededCache.sessions.has(sessionId)
+      },
       automaticSwitchAdapters,
       ...accountSources
     }

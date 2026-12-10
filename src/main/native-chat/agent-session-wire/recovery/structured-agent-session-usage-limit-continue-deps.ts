@@ -34,5 +34,11 @@ export type UsageLimitContinueDeps = UsageLimitCutReads & {
   publish: (id: string) => void
   /** Runs after the automatic continue `continueId` was accepted; never rejects. */
   resumeStoppedGoal?: (id: string, continueId: string) => Promise<void>
+  /** Live provider child count on this host; when set, caps cold auto-continue launches. */
+  liveAgentCount?: () => number
+  /** True when the session already owns a live provider child (so continuing spawns no new process). */
+  hasLiveAgent?: (id: string) => boolean
+  /** Override for USAGE_LIMIT_CONTINUE_MAX_LIVE_AGENTS in tests. */
+  maxLiveAgents?: number
   now: () => number
 }
