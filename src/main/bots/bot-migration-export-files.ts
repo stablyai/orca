@@ -1,4 +1,4 @@
-// File-tree and MCP tool export helpers for Orca-to-Orca bot migration (strictly read-only).
+// File-tree export helpers for Orca-to-Orca bot migration (strictly read-only).
 import { lstat, readdir, readFile, realpath } from 'node:fs/promises'
 import { isAbsolute, join, relative } from 'node:path'
 import {
@@ -6,21 +6,25 @@ import {
   BOT_MIGRATION_MAX_FILES,
   BOT_MIGRATION_MAX_TOTAL_BYTES,
   BOT_MIGRATION_ORCA_OWNED_FILES,
-  sanitizeMigrationToolUrl,
   type BotMigrationFile,
   type BotMigrationSecretRequirement,
-  type BotMigrationTool,
   type BotMigrationWarning
 } from '../../shared/bots/bot-migration-bundle'
 import { redactBotText } from '../../shared/bots/bot-text-scan'
-import { botToolCredentialHeaderNames } from './bot-tool-credentials'
-import { readRawBotToolsSnapshot } from './bot-tools-snapshot'
 
 const REFUSED_SECRET_FILE =
   /^(\.env.*|auth\.json|(openclaw|clawdbot|moltbot)\.json|auth-profiles.*|.*\.(pem|key|p12|keychain|keychain-db|sqlite|db|db-wal|db-shm)|.*(secret|token|credential|password).*)$/i
 
+const REFUSED_BINARY_OR_LOG_FILE =
+  /^.*\.(log|log\.\d+|mp4|mov|avi|mkv|webm|zip|tar|tar\.gz|tgz|7z|dmg|iso|exe|dll|dylib|so|wasm|bin)$/i
+
 const REFUSED_FOLDER =
-  /^(credentials|devices|identity|sessions|vault|mcp-tokens|logs|sandboxes|codex-home|\.git|node_modules)$/i
+  /^(credentials|devices|identity|sessions|vault|mcp-tokens|logs|log|sandboxes|codex-home|\.git|node_modules|cache|\.cache|tmp|temp|dist|build|artifacts|recordings|videos|media|attachments)$/i
+
+export type ExportFileBudget = {
+  totalBytes: number
+  maxFileBytes?: number
+}
 
 export function isWithinHome(root: string, candidate: string): boolean {
   const rel = relative(root, candidate)
@@ -53,7 +57,7 @@ export async function readSingleHomeFile(
   files: BotMigrationFile[],
   secretsRequired: BotMigrationSecretRequirement[],
   warnings: BotMigrationWarning[],
-  budget: { totalBytes: number }
+  budget: ExportFileBudget
 ): Promise<string | null> {
   if (BOT_MIGRATION_ORCA_OWNED_FILES.has(relativePath)) {
     return null
@@ -86,11 +90,12 @@ export async function readSingleHomeFile(
     })
     return null
   }
-  if (realInfo.size > BOT_MIGRATION_MAX_FILE_BYTES) {
+  const maxFileBytes = budget.maxFileBytes ?? BOT_MIGRATION_MAX_FILE_BYTES
+  if (realInfo.size > maxFileBytes) {
     warnings.push({
       kind: 'file',
       name: relativePath,
-      reason: `file exceeds ${BOT_MIGRATION_MAX_FILE_BYTES} bytes`
+      reason: `file exceeds ${maxFileBytes} bytes (${realInfo.size} bytes)`
     })
     return null
   }
@@ -139,7 +144,7 @@ export async function walkHomeSubtree(
   files: BotMigrationFile[],
   secretsRequired: BotMigrationSecretRequirement[],
   warnings: BotMigrationWarning[],
-  budget: { totalBytes: number },
+  budget: ExportFileBudget,
   visitedDirs = new Set<string>()
 ): Promise<void> {
   const dirFull = join(homeReal, ...subDir.split('/'))
@@ -230,77 +235,14 @@ export async function walkHomeSubtree(
       })
       continue
     }
+    if (REFUSED_BINARY_OR_LOG_FILE.test(entry.name)) {
+      warnings.push({
+        kind: 'file',
+        name: relPath,
+        reason: 'excluded binary, archive, or log file'
+      })
+      continue
+    }
     await readSingleHomeFile(homeReal, relPath, files, secretsRequired, warnings, budget)
   }
-}
-
-export async function exportMigrationTools(
-  homePath: string,
-  secretsRequired: BotMigrationSecretRequirement[],
-  warnings: BotMigrationWarning[]
-): Promise<BotMigrationTool[]> {
-  const servers = (await readRawBotToolsSnapshot(homePath).catch(() => ({ servers: [] }))).servers
-  const tools: BotMigrationTool[] = []
-  for (const server of servers) {
-    if ('url' in server) {
-      const { url, strippedCredentialsOrQuery } = sanitizeMigrationToolUrl(server.url)
-      const headerNames = [
-        ...new Set(
-          server.credential
-            ? botToolCredentialHeaderNames(homePath, server.credential)
-            : Object.keys(server.headers ?? {})
-        )
-      ].sort()
-      if (strippedCredentialsOrQuery) {
-        warnings.push({
-          kind: 'tool',
-          name: server.name,
-          reason: 'stripped URL credentials or query parameters from MCP server URL'
-        })
-      }
-      addSecretRequirement(secretsRequired, {
-        scope: 'mcp-tool',
-        target: server.name,
-        names: headerNames,
-        note: 'Re-enter HTTP header values or reconnect OAuth on target'
-      })
-      tools.push({
-        kind: 'http',
-        name: server.name,
-        url,
-        ...(server.transport ? { transport: server.transport } : {}),
-        requiredHeaders: headerNames
-      })
-    } else {
-      const requiredEnv = Object.keys(server.env ?? {}).sort()
-      addSecretRequirement(secretsRequired, {
-        scope: 'mcp-tool',
-        target: server.name,
-        names: requiredEnv,
-        note: 'Re-enter MCP server environment variables on target'
-      })
-      let redactedArgs = 0
-      const safeArgs = server.args.map((arg) => {
-        const { text, leftOut } = redactBotText(arg)
-        redactedArgs += leftOut
-        return text
-      })
-      if (redactedArgs > 0) {
-        addSecretRequirement(secretsRequired, {
-          scope: 'mcp-tool',
-          target: server.name,
-          names: [`${redactedArgs} redacted CLI argument${redactedArgs === 1 ? '' : 's'}`],
-          note: 'Secret-looking CLI arguments were redacted from MCP tool command args'
-        })
-      }
-      tools.push({
-        kind: 'command',
-        name: server.name,
-        command: server.command,
-        args: safeArgs,
-        requiredEnv
-      })
-    }
-  }
-  return tools
 }

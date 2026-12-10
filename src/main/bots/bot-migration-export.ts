@@ -1,11 +1,10 @@
 // Host-side Orca-to-Orca bot export: packages a bot's files, custom skills (with scripts),
 // MCP tools config, automations, and open items (with comments) into a secret-free bundle.
 import { readFile, realpath } from 'node:fs/promises'
+import { homedir, hostname } from 'node:os'
 import { join } from 'node:path'
+import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { Automation } from '../../shared/automations/automation-definition'
-import { botResultsPlace } from '../../shared/automation-bot-target'
-import { isConnectorTrigger } from '../../shared/automation-event-triggers'
-import { isGoogleTrigger } from '../../shared/automation-google-triggers'
 import {
   BOT_AVATAR_FILE,
   isBotAvatarImage,
@@ -13,36 +12,45 @@ import {
   parseBotAvatar
 } from '../../shared/bot-avatar'
 import { soulDescription } from '../../shared/bot-soul'
-import {
-  botDiscordServers,
-  botLinearWorkspaces,
-  botSlackApps,
-  type Bot
-} from '../../shared/bot-types'
+import type { Bot } from '../../shared/bot-types'
 import {
   BOT_MIGRATION_BUNDLE_KIND,
   BOT_MIGRATION_SCHEMA_VERSION,
   BotMigrationBundleV1Schema,
-  type BotMigrationAutomation,
   type BotMigrationBundleV1,
   type BotMigrationFile,
-  type BotMigrationResultsTarget,
+  type BotMigrationHandoff,
+  type BotMigrationLookAround,
   type BotMigrationSecretRequirement,
   type BotMigrationWarning
 } from '../../shared/bots/bot-migration-bundle'
-import { redactBotText } from '../../shared/bots/bot-text-scan'
+import {
+  redactMigrationText,
+  rewriteLocalPaths,
+  type LocalPathRewriteOptions
+} from '../../shared/bots/bot-migration-sanitize'
 import { botHomeFolder } from './bot-home'
 import {
+  exportMigrationAutomations,
+  recordConnectorRequirements
+} from './bot-migration-export-automations'
+import {
   addSecretRequirement,
-  exportMigrationTools,
   isWithinHome,
   readSingleHomeFile,
-  walkHomeSubtree
+  walkHomeSubtree,
+  type ExportFileBudget
 } from './bot-migration-export-files'
 import {
   exportMigrationOpenItems,
   type BotMigrationExportItemsStore
 } from './bot-migration-export-items'
+import { exportMigrationTools } from './bot-migration-export-tools'
+import {
+  buildMigrationHandoffSummary,
+  formatHomeChatTranscript,
+  type ActiveChatBrief
+} from './bot-migration-transcript'
 import { stripPngMetadata } from './sharing/png-metadata-strip'
 
 export type { BotMigrationExportItemsStore }
@@ -52,167 +60,14 @@ export type BotMigrationExportInput = {
   home?: string
   automations: readonly Automation[]
   itemsStore?: BotMigrationExportItemsStore | null
+  homeChatItems?: readonly AgentJournalRenderItem[] | null
+  activeChats?: readonly ActiveChatBrief[]
+  maxFileBytes?: number
+  sourceHost?: string
+  sourcePlatform?: string
+  homeDir?: string
+  worktreeRoots?: readonly string[]
   exportedAt?: string
-}
-
-function exportResultsTarget(
-  resultsTo: NonNullable<Automation['bot']>['resultsTo']
-): BotMigrationResultsTarget {
-  if (typeof resultsTo === 'string') {
-    return resultsTo
-  }
-  return 'channel' in resultsTo
-    ? { kind: 'slack', label: botResultsPlace(resultsTo) }
-    : { kind: 'linear', label: botResultsPlace(resultsTo) }
-}
-
-function exportAutomations(
-  bot: Bot,
-  automations: readonly Automation[],
-  secretsRequired: BotMigrationSecretRequirement[],
-  warnings: BotMigrationWarning[]
-): {
-  exported: BotMigrationAutomation[]
-  automationIdToBundleId: Map<string, { bundleId: string; portable: boolean }>
-} {
-  const exported: BotMigrationAutomation[] = []
-  const automationIdToBundleId = new Map<string, { bundleId: string; portable: boolean }>()
-  for (const automation of automations) {
-    if (automation.bot?.botId !== bot.id) {
-      continue
-    }
-    if (automation.once) {
-      warnings.push({
-        kind: 'automation',
-        name: automation.name,
-        reason: 'one-shot wait automation is host-bound and was not exported'
-      })
-      continue
-    }
-    const bundleId = `a${exported.length + 1}`
-    const nonPortableReasons: string[] = []
-    const eventTriggers: { source: string; event: string }[] = []
-
-    for (const trigger of automation.on ?? []) {
-      if (isConnectorTrigger(trigger) || isGoogleTrigger(trigger)) {
-        eventTriggers.push({ source: trigger.source, event: trigger.event })
-        nonPortableReasons.push(
-          `event trigger (${trigger.source}:${trigger.event}) requires connector setup on target`
-        )
-      } else {
-        eventTriggers.push({ source: 'webhook', event: 'call' })
-        nonPortableReasons.push('webhook trigger is bound to the source host')
-      }
-    }
-    if (automation.projectId || automation.runContext?.repoId || automation.workspaceId) {
-      nonPortableReasons.push('bound to a local repository or workspace')
-    }
-    if (automation.executionTargetType === 'ssh') {
-      nonPortableReasons.push('bound to an SSH execution target')
-    }
-
-    const promptRedacted = redactBotText(automation.prompt)
-    if (promptRedacted.leftOut > 0) {
-      addSecretRequirement(secretsRequired, {
-        scope: 'file',
-        target: `automation:${automation.name}`,
-        names: [
-          `${promptRedacted.leftOut} redacted secret line${promptRedacted.leftOut === 1 ? '' : 's'}`
-        ],
-        note: 'Lines looking like secrets were redacted from automation prompt'
-      })
-    }
-
-    let precheck: BotMigrationAutomation['precheck'] = automation.precheck
-    if (precheck) {
-      const precheckRedacted = redactBotText(precheck.command)
-      if (precheckRedacted.leftOut > 0) {
-        addSecretRequirement(secretsRequired, {
-          scope: 'file',
-          target: `automation:${automation.name}:precheck`,
-          names: [
-            `${precheckRedacted.leftOut} redacted secret line${precheckRedacted.leftOut === 1 ? '' : 's'}`
-          ]
-        })
-      }
-      precheck = { ...precheck, command: precheckRedacted.text }
-    }
-
-    const portable = nonPortableReasons.length === 0
-    automationIdToBundleId.set(automation.id, { bundleId, portable })
-    exported.push({
-      bundleId,
-      name: automation.name,
-      prompt: promptRedacted.text,
-      rrule: automation.rrule,
-      timezone: automation.timezone,
-      ...(automation.timezoneExplicit ? { timezoneExplicit: true } : {}),
-      enabled: automation.enabled,
-      runsIn: automation.bot?.runsIn ?? 'new',
-      resultsTo: exportResultsTarget(automation.bot?.resultsTo ?? 'chat'),
-      ...(automation.bot?.letBotReact !== undefined
-        ? { letBotReact: automation.bot.letBotReact }
-        : {}),
-      ...(precheck !== undefined ? { precheck } : {}),
-      ...(automation.extraAgentArgs ? { extraAgentArgs: automation.extraAgentArgs } : {}),
-      ...(automation.missedRunGraceMinutes !== undefined
-        ? { missedRunGraceMinutes: automation.missedRunGraceMinutes }
-        : {}),
-      portable,
-      nonPortableReasons,
-      ...(eventTriggers.length > 0 ? { eventTriggers } : {})
-    })
-  }
-  return { exported, automationIdToBundleId }
-}
-
-function recordConnectorRequirements(
-  bot: Bot,
-  secretsRequired: BotMigrationSecretRequirement[]
-): void {
-  const slack = botSlackApps(bot)
-  if (slack.length > 0) {
-    addSecretRequirement(secretsRequired, {
-      scope: 'connector',
-      target: 'slack',
-      names: slack.map((_, index) => `Slack workspace ${index + 1}`),
-      note: 'Reconnect Slack on the target Orca; host-bound connector account refs are not exported'
-    })
-  }
-  const linear = botLinearWorkspaces(bot)
-  if (linear.length > 0) {
-    addSecretRequirement(secretsRequired, {
-      scope: 'connector',
-      target: 'linear',
-      names: linear.map((ws) => ws.workspaceName || 'Linear workspace'),
-      note: 'Reconnect Linear on the target Orca'
-    })
-  }
-  if (bot.github !== null) {
-    addSecretRequirement(secretsRequired, {
-      scope: 'connector',
-      target: 'github',
-      names: ['GitHub connector'],
-      note: 'Reconnect GitHub on the target Orca'
-    })
-  }
-  const discord = botDiscordServers(bot)
-  if (discord.length > 0) {
-    addSecretRequirement(secretsRequired, {
-      scope: 'connector',
-      target: 'discord',
-      names: discord.map((server) => server.guildName || 'Discord server'),
-      note: 'Reconnect Discord on the target Orca'
-    })
-  }
-  if (bot.google === true) {
-    addSecretRequirement(secretsRequired, {
-      scope: 'connector',
-      target: 'google',
-      names: ['Google connector'],
-      note: 'Reconnect Google on the target Orca'
-    })
-  }
 }
 
 async function readAvatarImageBase64(bot: Bot, homeReal: string): Promise<string | undefined> {
@@ -228,15 +83,54 @@ async function readAvatarImageBase64(bot: Bot, homeReal: string): Promise<string
   return stripped ? stripped.toString('base64') : undefined
 }
 
+function exportLookAroundConfig(
+  bot: Bot,
+  pathOptions: LocalPathRewriteOptions,
+  secretsRequired: BotMigrationSecretRequirement[]
+): BotMigrationLookAround | undefined {
+  if (!bot.lookAround) {
+    return undefined
+  }
+  const pathClean = rewriteLocalPaths(bot.lookAround.focus, pathOptions)
+  const secretClean = redactMigrationText(pathClean.text)
+  if (secretClean.redactedCount > 0) {
+    addSecretRequirement(secretsRequired, {
+      scope: 'file',
+      target: 'look-around:focus',
+      names: [
+        `${secretClean.redactedCount} redacted secret${secretClean.redactedCount === 1 ? '' : 's'}`
+      ],
+      note: 'Secret-like text was redacted from Look Around focus'
+    })
+  }
+  return {
+    on: bot.lookAround.on,
+    every: bot.lookAround.every,
+    weekdaysOnly: bot.lookAround.weekdaysOnly,
+    focus: secretClean.text.slice(0, 500)
+  }
+}
+
 /** Packages an Orca bot into a secret-free, host-independent migration bundle. */
 export async function exportBotMigrationBundle(
   input: BotMigrationExportInput
 ): Promise<BotMigrationBundleV1> {
   const homeReal = await realpath(input.home ?? botHomeFolder(input.bot))
+  const exportedAt = input.exportedAt ?? new Date().toISOString()
+  const sourceHost = input.sourceHost ?? hostname()
+  const sourcePlatform = input.sourcePlatform ?? process.platform
   const files: BotMigrationFile[] = []
   const secretsRequired: BotMigrationSecretRequirement[] = []
   const warnings: BotMigrationWarning[] = []
-  const budget = { totalBytes: 0 }
+  const budget: ExportFileBudget = {
+    totalBytes: 0,
+    ...(input.maxFileBytes !== undefined ? { maxFileBytes: input.maxFileBytes } : {})
+  }
+  const pathOptions: LocalPathRewriteOptions = {
+    homeDir: input.homeDir ?? homedir(),
+    botHomeDir: homeReal,
+    ...(input.worktreeRoots ? { worktreeRoots: input.worktreeRoots } : {})
+  }
 
   const soulText = await readSingleHomeFile(
     homeReal,
@@ -252,7 +146,7 @@ export async function exportBotMigrationBundle(
   files.sort((left, right) => left.path.localeCompare(right.path, 'en-US'))
 
   const tools = await exportMigrationTools(homeReal, secretsRequired, warnings)
-  const { exported: automations, automationIdToBundleId } = exportAutomations(
+  const { exported: automations, automationIdToBundleId } = exportMigrationAutomations(
     input.bot,
     input.automations,
     secretsRequired,
@@ -275,6 +169,39 @@ export async function exportBotMigrationBundle(
     })
   }
 
+  const lookAround = exportLookAroundConfig(input.bot, pathOptions, secretsRequired)
+  const transcript = formatHomeChatTranscript({
+    botName: input.bot.name,
+    items: input.homeChatItems ?? [],
+    pathOptions,
+    exportedAt
+  })
+  const summary = buildMigrationHandoffSummary({
+    botName: input.bot.name,
+    agent: input.bot.agent,
+    exportedAt,
+    sourceHost,
+    sourcePlatform,
+    transcript,
+    openItems,
+    activeChats: input.activeChats,
+    automations,
+    lookAround: lookAround ?? null,
+    tools,
+    secretsRequired,
+    warnings,
+    pathOptions
+  })
+  const handoff: BotMigrationHandoff = {
+    ...(transcript.markdown ? { homeChatTranscript: transcript.markdown } : {}),
+    summary,
+    messageCount: transcript.messageCount,
+    sourceHost,
+    sourcePlatform,
+    rewrittenPathCount: transcript.rewrittenPathCount,
+    redactedSecretCount: transcript.redactedSecretCount
+  }
+
   const parsedAvatar = parseBotAvatar(input.bot.avatar)
   const avatarImageBase64 = await readAvatarImageBase64(input.bot, homeReal)
   const purpose = soulText ? (soulDescription(soulText)?.slice(0, 500) ?? undefined) : undefined
@@ -282,20 +209,24 @@ export async function exportBotMigrationBundle(
   return BotMigrationBundleV1Schema.parse({
     schemaVersion: BOT_MIGRATION_SCHEMA_VERSION,
     kind: BOT_MIGRATION_BUNDLE_KIND,
-    exportedAt: input.exportedAt ?? new Date().toISOString(),
+    exportedAt,
     bot: {
       name: input.bot.name,
       agent: input.bot.agent,
-      ...(parsedAvatar?.kind === 'mascot' && input.bot.avatar ? { avatar: input.bot.avatar } : {}),
+      ...((parsedAvatar?.kind === 'mascot' || parsedAvatar?.kind === 'emoji') && input.bot.avatar
+        ? { avatar: input.bot.avatar }
+        : {}),
       ...(input.bot.avatarColor ? { avatarColor: input.bot.avatarColor } : {}),
       ...(input.bot.avatarOutfit ? { avatarOutfit: input.bot.avatarOutfit } : {}),
       ...(avatarImageBase64 ? { avatarImageBase64 } : {}),
-      ...(purpose ? { purpose } : {})
+      ...(purpose ? { purpose } : {}),
+      ...(lookAround ? { lookAround } : {})
     },
     files,
     tools,
     automations,
     openItems,
+    handoff,
     secretsRequired,
     exportWarnings: warnings
   })

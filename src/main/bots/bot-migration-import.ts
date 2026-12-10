@@ -1,6 +1,6 @@
 // Host-side Orca-to-Orca bot import: recreates a bot on the target Orca from a migration bundle,
 // regenerating Orca-owned files, remapping references, and returning a structured import report.
-import { chmod, mkdir, writeFile } from 'node:fs/promises'
+import { access, chmod, mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { AutomationBotResultsTo } from '../../shared/automation-bot-target'
 import type { BotToolServer } from '../../shared/bot-tools'
@@ -15,9 +15,10 @@ import {
 } from '../../shared/bots/bot-migration-bundle'
 import type { BotController } from './bot-controller'
 import { botHomeFolder } from './bot-home'
-import type { BotItemLinkInput } from './bot-items-input'
 import type { BotItemsStore } from './bot-items-store'
-import { buildMigrationDryRunReport, resolveTargetResultsTo } from './bot-migration-dry-run'
+import { buildMigrationDryRunReport } from './bot-migration-dry-run'
+import { applyBotMigrationHandoff, readBotMigrationState } from './bot-migration-handoff-import'
+import { importMigrationAutomations, importMigrationOpenItems } from './bot-migration-import-items'
 import { changeBotToolServers } from './bot-tools-file'
 
 type MaybePromise<T> = T | Promise<T>
@@ -63,11 +64,14 @@ export type BotMigrationCreateAutomationInput = {
 }
 
 export type BotMigrationImportDeps = {
-  bots: Pick<BotController, 'create' | 'delete' | 'setAvatarImage'>
+  bots: Pick<BotController, 'create' | 'delete' | 'setAvatarImage'> &
+    Partial<Pick<BotController, 'list' | 'update' | 'endFirstRun'>>
   botsRoot: () => string
   createAutomation: (input: BotMigrationCreateAutomationInput) => Promise<{ id: string }>
   itemsStore?: BotMigrationImportItemsStore | null
   homeChatId?: (bot: Bot) => string
+  hasHandoffBeenPosted?: (bot: Bot, message: string) => Promise<boolean>
+  postHandoffToHomeChat?: (bot: Bot, message: string) => Promise<void>
 }
 
 export type BotMigrationImportOptions = {
@@ -75,6 +79,30 @@ export type BotMigrationImportOptions = {
   agent?: BotAgent
   enableAutomations?: boolean
   dryRun?: boolean
+  noHandoff?: boolean
+}
+
+async function findReimportTargetBot(
+  deps: BotMigrationImportDeps,
+  name: string,
+  bundleExportedAt: string,
+  sourceBotName: string
+): Promise<Bot | null> {
+  const existing = deps.bots
+    .list?.()
+    .find((entry) => entry.name.toLowerCase() === name.toLowerCase())
+  if (!existing) {
+    return null
+  }
+  const state = await readBotMigrationState(botHomeFolder(existing, deps.botsRoot()))
+  if (
+    state &&
+    state.bundleExportedAt === bundleExportedAt &&
+    state.sourceBotName === sourceBotName
+  ) {
+    return existing
+  }
+  return null
 }
 
 /** Recreates a bot on the target Orca from a validated migration bundle. */
@@ -87,19 +115,24 @@ export async function importBotMigrationBundle(
   const name = (options.name ?? bundle.bot.name).trim()
   const agent = options.agent ?? bundle.bot.agent
   const enableAutomations = options.enableAutomations === true
+  const noHandoff = options.noHandoff === true
 
   if (options.dryRun) {
-    return buildMigrationDryRunReport(bundle, name, agent, enableAutomations)
+    return buildMigrationDryRunReport(bundle, name, agent, enableAutomations, noHandoff)
   }
 
   const skipped: BotMigrationSkippedEntry[] = []
-  const bot = await deps.bots.create({
-    name,
-    agent,
-    ...(bundle.bot.avatar ? { avatar: bundle.bot.avatar } : {}),
-    ...(bundle.bot.avatarColor ? { avatarColor: bundle.bot.avatarColor } : {}),
-    ...(bundle.bot.avatarOutfit ? { avatarOutfit: bundle.bot.avatarOutfit } : {})
-  })
+  const existingTarget = await findReimportTargetBot(deps, name, bundle.exportedAt, bundle.bot.name)
+  const reimported = existingTarget !== null
+  const bot =
+    existingTarget ??
+    (await deps.bots.create({
+      name,
+      agent,
+      ...(bundle.bot.avatar ? { avatar: bundle.bot.avatar } : {}),
+      ...(bundle.bot.avatarColor ? { avatarColor: bundle.bot.avatarColor } : {}),
+      ...(bundle.bot.avatarOutfit ? { avatarOutfit: bundle.bot.avatarOutfit } : {})
+    }))
 
   try {
     const home = botHomeFolder(bot, deps.botsRoot())
@@ -119,6 +152,18 @@ export async function importBotMigrationBundle(
         continue
       }
       const targetPath = join(home, ...file.path.split('/'))
+      // On idempotent re-import, preserve an existing MEMORY.md so target-side notes and the
+      // migration pointer line are not overwritten.
+      if (reimported && file.path === 'MEMORY.md') {
+        const exists = await access(targetPath)
+          .then(() => true)
+          .catch(() => false)
+        if (exists) {
+          writtenFiles += 1
+          memoryFiles += 1
+          continue
+        }
+      }
       await mkdir(dirname(targetPath), { recursive: true })
       await (file.encoding === 'base64'
         ? writeFile(targetPath, Buffer.from(file.content, 'base64'))
@@ -138,8 +183,36 @@ export async function importBotMigrationBundle(
       }
     }
 
+    let avatarKind: BotMigrationImportReport['migrated']['avatar'] = bundle.bot.avatar?.startsWith(
+      'mascot:'
+    )
+      ? 'mascot'
+      : bundle.bot.avatar
+        ? 'emoji'
+        : undefined
     if (bundle.bot.avatarImageBase64) {
       await deps.bots.setAvatarImage(bot.id, Buffer.from(bundle.bot.avatarImageBase64, 'base64'))
+      avatarKind = 'upload'
+    }
+
+    let migratedLookAround: BotMigrationImportReport['migrated']['lookAround']
+    if (bundle.bot.lookAround) {
+      if (deps.bots.update) {
+        await deps.bots.update(bot.id, {
+          lookAround: {
+            on: false,
+            every: bundle.bot.lookAround.every,
+            weekdaysOnly: bundle.bot.lookAround.weekdaysOnly,
+            focus: bundle.bot.lookAround.focus
+          }
+        })
+      }
+      migratedLookAround = {
+        imported: true,
+        paused: true,
+        every: bundle.bot.lookAround.every,
+        weekdaysOnly: bundle.bot.lookAround.weekdaysOnly
+      }
     }
 
     const migratedTools: string[] = []
@@ -155,131 +228,47 @@ export async function importBotMigrationBundle(
       migratedTools.push(...servers.map((server) => server.name))
     }
 
-    const bundleAutomationToTargetId = new Map<string, string>()
-    const migratedAutomations: BotMigrationImportReport['migrated']['automations'] = []
-    for (const automation of bundle.automations) {
-      if (!automation.portable) {
-        skipped.push({
-          kind: 'automation',
-          name: automation.name,
-          reason: automation.nonPortableReasons.join('; ') || 'non-portable automation'
+    const { migratedAutomations, bundleAutomationToTargetId } = reimported
+      ? {
+          migratedAutomations: [] as BotMigrationImportReport['migrated']['automations'],
+          bundleAutomationToTargetId: new Map<string, string>()
+        }
+      : await importMigrationAutomations({
+          bot,
+          agent,
+          automations: bundle.automations,
+          enableAutomations,
+          createAutomation: deps.createAutomation,
+          skipped
         })
-        continue
-      }
-      const { resultsTo, remappedToChat } = resolveTargetResultsTo(automation, skipped)
-      const enabled = enableAutomations ? automation.enabled : false
-      const created = await deps.createAutomation({
-        name: automation.name,
-        prompt: automation.prompt,
-        agentId: agent,
-        bot: {
-          botId: bot.id,
-          runsIn: automation.runsIn,
-          resultsTo,
-          ...(automation.letBotReact !== undefined ? { letBotReact: automation.letBotReact } : {})
-        },
-        rrule: automation.rrule,
-        dtstart: Date.now(),
-        timezone: automation.timezone,
-        ...(automation.timezoneExplicit ? { timezoneExplicit: true } : {}),
-        enabled,
-        ...(automation.precheck !== undefined ? { precheck: automation.precheck } : {}),
-        ...(automation.extraAgentArgs ? { extraAgentArgs: automation.extraAgentArgs } : {}),
-        ...(automation.missedRunGraceMinutes !== undefined
-          ? { missedRunGraceMinutes: automation.missedRunGraceMinutes }
-          : {})
-      })
-      bundleAutomationToTargetId.set(automation.bundleId, created.id)
-      migratedAutomations.push({
-        bundleId: automation.bundleId,
-        id: created.id,
-        name: automation.name,
-        enabled,
-        ...(remappedToChat ? { resultsRemappedToChat: true } : {})
-      })
+
+    const migratedItems =
+      !reimported && deps.itemsStore && bundle.openItems.length > 0
+        ? await importMigrationOpenItems({
+            bot,
+            items: bundle.openItems,
+            itemsStore: deps.itemsStore,
+            homeChatId: deps.homeChatId,
+            bundleAutomationToTargetId,
+            skipped
+          })
+        : []
+
+    if (deps.bots.endFirstRun) {
+      await deps.bots.endFirstRun(bot.id)
     }
 
-    const migratedItems: BotMigrationImportReport['migrated']['items'] = []
-    if (deps.itemsStore && bundle.openItems.length > 0) {
-      const chatId = deps.homeChatId ? deps.homeChatId(bot) : `bot-home:${bot.id}`
-      const actor = { kind: 'bot' as const, botId: bot.id, chatId }
-      for (const item of bundle.openItems) {
-        for (const dropped of item.droppedLinks) {
-          skipped.push({
-            kind: 'item-link',
-            name: `item #${item.sourceNumber} (${dropped.kind})`,
-            reason: dropped.reason
+    const handoffReport =
+      bundle.handoff?.homeChatTranscript?.trim() || bundle.handoff?.summary?.trim()
+        ? await applyBotMigrationHandoff({
+            bot,
+            home,
+            bundle,
+            noHandoff,
+            hasHandoffBeenPosted: deps.hasHandoffBeenPosted,
+            postHandoffToHomeChat: deps.postHandoffToHomeChat
           })
-        }
-        const links: BotItemLinkInput[] = []
-        let remappedAutomationLinks = 0
-        for (const link of item.links) {
-          if (link.kind === 'automation') {
-            const targetId = bundleAutomationToTargetId.get(link.bundleAutomationId)
-            if (targetId) {
-              links.push({ kind: 'automation', ref: targetId })
-              remappedAutomationLinks += 1
-            } else {
-              skipped.push({
-                kind: 'item-link',
-                name: `item #${item.sourceNumber} (automation:${link.bundleAutomationId})`,
-                reason: 'referenced automation was not carried over'
-              })
-            }
-          } else {
-            links.push(link)
-          }
-        }
-        const added = await deps.itemsStore.add(
-          {
-            ownerBotId: bot.id,
-            chatId,
-            source: { kind: 'home', title: null },
-            title: item.title,
-            ...(item.description !== undefined ? { description: item.description } : {}),
-            ...(item.doneMeans !== undefined ? { doneMeans: item.doneMeans } : {}),
-            status: item.status === 'working' ? 'working' : 'planned',
-            links
-          },
-          actor
-        )
-        let replayedComments = 0
-        for (const comment of item.comments) {
-          const text =
-            comment.authorKind === 'owner'
-              ? `[owner] ${comment.text}`
-              : comment.authorKind === 'system'
-                ? `[system] ${comment.text}`
-                : comment.text
-          if (text.trim()) {
-            await deps.itemsStore.comment(added.uid, text, actor, [], comment.createdAt)
-            replayedComments += 1
-          }
-        }
-        if (item.status === 'waiting') {
-          await deps.itemsStore.set(
-            added.uid,
-            { status: 'waiting', note: item.waitNote ?? 'Migrated waiting item' },
-            actor
-          )
-        } else if (item.status === 'needs_you') {
-          await deps.itemsStore.set(
-            added.uid,
-            { status: 'needs_you', comment: 'Migrated item awaiting owner input.' },
-            actor
-          )
-        }
-        const stored = await deps.itemsStore.get(added.uid)
-        migratedItems.push({
-          bundleId: item.bundleId,
-          sourceNumber: item.sourceNumber,
-          targetNumber: stored?.number ?? null,
-          title: item.title,
-          comments: replayedComments,
-          remappedAutomationLinks
-        })
-      }
-    }
+        : undefined
 
     for (const secret of bundle.secretsRequired) {
       if (secret.scope === 'connector') {
@@ -293,12 +282,16 @@ export async function importBotMigrationBundle(
 
     return {
       dryRun: false,
+      ...(reimported ? { reimported: true } : {}),
       bot: { id: bot.id, name: bot.name, agent: bot.agent, folder: bot.folder },
       migrated: {
         files: writtenFiles,
         skills: [...skillSet].sort(),
         memoryFiles,
         tools: migratedTools,
+        ...(avatarKind ? { avatar: avatarKind } : {}),
+        ...(migratedLookAround ? { lookAround: migratedLookAround } : {}),
+        ...(handoffReport ? { handoff: handoffReport } : {}),
         automations: migratedAutomations,
         items: migratedItems
       },
@@ -307,13 +300,15 @@ export async function importBotMigrationBundle(
       warnings: bundle.exportWarnings
     }
   } catch (error) {
-    await deps.bots.delete({ botId: bot.id, deleteFolder: true }).catch((cleanup: unknown) => {
-      const why = (value: unknown) => (value instanceof Error ? value.message : String(value))
-      throw new Error(
-        `${why(error)} Orca couldn't remove the partly imported bot "${bot.name}" (${why(cleanup)}).`,
-        { cause: error }
-      )
-    })
+    if (!reimported) {
+      await deps.bots.delete({ botId: bot.id, deleteFolder: true }).catch((cleanup: unknown) => {
+        const why = (value: unknown) => (value instanceof Error ? value.message : String(value))
+        throw new Error(
+          `${why(error)} Orca couldn't remove the partly imported bot "${bot.name}" (${why(cleanup)}).`,
+          { cause: error }
+        )
+      })
+    }
     throw error
   }
 }

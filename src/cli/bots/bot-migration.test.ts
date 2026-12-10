@@ -74,21 +74,51 @@ function parseCli(argv: string[]) {
 
 describe('bot export/import CLI argument parsing', () => {
   it('parses bot export and bot import without stealing existing bot import subcommands', () => {
-    const exp = parseCli(['bot', 'export', 'ranger', '--out', 'ranger.json.gz'])
+    const exp = parseCli([
+      'bot',
+      'export',
+      'ranger',
+      '--out',
+      'ranger.json.gz',
+      '--max-file-size',
+      '512kb'
+    ])
     expect(exp.commandPath).toEqual(['bot', 'export'])
     expect(exp.flags.get('bot')).toBe('ranger')
     expect(exp.flags.get('out')).toBe('ranger.json.gz')
+    expect(exp.flags.get('max-file-size')).toBe('512kb')
 
-    const impFile = parseCli(['bot', 'import', 'ranger.json.gz', '--dry-run', '--name', 'Ranger 2'])
+    const impFile = parseCli([
+      'bot',
+      'import',
+      'ranger.json.gz',
+      '--dry-run',
+      '--no-handoff',
+      '--name',
+      'Ranger 2'
+    ])
     expect(impFile.commandPath).toEqual(['bot', 'import'])
     expect(impFile.flags.get('file')).toBe('ranger.json.gz')
     expect(impFile.flags.get('dry-run')).toBe(true)
+    expect(impFile.flags.get('no-handoff')).toBe(true)
     expect(impFile.flags.get('name')).toBe('Ranger 2')
 
-    const impRemote = parseCli(['bot', 'import', '--from-orca', 'prod-mac', '--bot', 'ranger'])
+    const impRemote = parseCli([
+      'bot',
+      'import',
+      '--from-orca',
+      'prod-mac',
+      '--bot',
+      'ranger',
+      '--max-file-size',
+      '1mb',
+      '--no-handoff'
+    ])
     expect(impRemote.commandPath).toEqual(['bot', 'import'])
     expect(impRemote.flags.get('from-orca')).toBe('prod-mac')
     expect(impRemote.flags.get('bot')).toBe('ranger')
+    expect(impRemote.flags.get('max-file-size')).toBe('1mb')
+    expect(impRemote.flags.get('no-handoff')).toBe(true)
 
     // Existing subcommands remain intact
     expect(parseCli(['bot', 'import', 'sources']).commandPath).toEqual(['bot', 'import', 'sources'])
