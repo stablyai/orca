@@ -14,7 +14,7 @@ import { OrchestrationError } from '../runtime/orchestration/orchestration-error
 import { resolvePathEnvKey } from '../pty/environment/windows-path-segment-merge'
 import { connectVibeAppServer } from './vibe-app-server-connection'
 import { vibeListedModels } from './vibe-session-options'
-import { vibeObject } from './vibe-wire-values'
+import { isVibeObject, vibeObject } from './vibe-wire-values'
 import { requireListedVibeModel } from './vibe-model-admission'
 
 type VibeModelSelection = Pick<
@@ -93,12 +93,11 @@ export async function prepareVibeTerminalModel<T extends VibeModelSelection>(opt
       async (connection) => {
         if (!destination) {
           // A fresh Vibe process cannot read project settings when no folder is trusted.
-          const trust = vibeObject(
-            await connection
-              .requestSessionFreeExtension('workspace/trust/folders/list', {})
-              .catch(() => null)
-          )
-          if (!Array.isArray(trust.trusted) || trust.trusted.length > 0) {
+          const trust = await connection
+            .requestSessionFreeExtension('workspace/trust/folders/list', {})
+            .catch(() => null)
+          signal?.throwIfAborted()
+          if (!isVibeObject(trust) || !Array.isArray(trust.trusted) || trust.trusted.length > 0) {
             return null
           }
         }
