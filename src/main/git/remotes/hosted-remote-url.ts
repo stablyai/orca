@@ -115,7 +115,7 @@ export function buildHostedRemoteFileUrl(
   }
 
   const encodedRepoPath = encodeRemotePath(remote.path)
-  const encodedBranch = encodeURIComponent(branch)
+  const encodedBranch = encodeRemotePath(branch)
   const encodedFilePath = encodeRelativePath(relativePath)
   const filePathSuffix = encodedFilePath ? `/${encodedFilePath}` : ''
   const baseUrl = `https://${remote.host}/${encodedRepoPath}`
