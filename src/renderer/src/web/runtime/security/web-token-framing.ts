@@ -30,6 +30,7 @@ export class WebTokenFraming {
   private tokenOverV2 = false
   private latchedHostCheckPending = false
   private checkingLatchedHost = false
+  private kemOffered = false
   private readonly policy: PairedE2EEFramingPolicy
 
   constructor(
@@ -49,12 +50,14 @@ export class WebTokenFraming {
       !this.checkingLatchedHost &&
       (isWebHostLatchedToE2EEV2(this.hostPublicKeyB64) ||
         (this.mayTryV2Token && this.policy.framingForNextDial() === 'v2'))
+    const kems = pairedE2EEKemOffer(WEB_E2EE_KEM_HOSTS, this.hostPublicKeyB64)
+    this.kemOffered = kems !== undefined
     const handshake = createPairedE2EEClientHandshake({
       primitives: WEB_PAIRED_E2EE_PRIMITIVES,
       hostPublicKeyB64: this.hostPublicKeyB64,
       framing: !token || this.tokenOverV2 ? 'v2' : 'legacy',
       transport: 'direct',
-      kems: pairedE2EEKemOffer(WEB_E2EE_KEM_HOSTS, this.hostPublicKeyB64),
+      kems,
       ...(this.checkingLatchedHost ? {} : { legacyGate: this.policy }),
       // Why token sockets only: a migration's token auth stays the shape older key hosts accept.
       v2TokenCapabilities: this.tokenOverV2
@@ -80,7 +83,11 @@ export class WebTokenFraming {
 
   /** A hybrid hello refused before ready (rolled-back host); true when the redial should stay classical v2. */
   noteKemHelloRefused(): boolean {
-    return forgetPairedE2EEKemAfterRefusal(WEB_E2EE_KEM_HOSTS, this.hostPublicKeyB64)
+    return forgetPairedE2EEKemAfterRefusal(
+      WEB_E2EE_KEM_HOSTS,
+      this.hostPublicKeyB64,
+      this.kemOffered
+    )
   }
 
   /** A v2 hello or v2 token auth was refused; true when reconnecting is the right response. */

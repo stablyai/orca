@@ -53,6 +53,7 @@ export class RpcClientSocketSession {
   private framingKind: PairedE2EEFraming | null = null
   private authenticatedDeviceKeyId: string | null = null
   private readyAccepted = false
+  private kemOffered = false
   private authenticated = false
   private lastInboundAt: number | null = null
   private readonly deadlines: RpcSocketDeadlineTimers
@@ -185,7 +186,7 @@ export class RpcClientSocketSession {
       return closeCode
     }
     // A rolled-back host refuses the hybrid hello; redial classical v2 instead of counting an auth failure.
-    if (forgetMobileE2EEKemAfterRefusal(this.options.serverPublicKeyB64)) {
+    if (forgetMobileE2EEKemAfterRefusal(this.options.serverPublicKeyB64, this.kemOffered)) {
       return undefined
     }
     const policy = this.options.framingPolicy
@@ -266,6 +267,7 @@ export class RpcClientSocketSession {
         }
       }
     })
+    this.kemOffered = this.framing.kemOffered === true
     try {
       this.framing.start()
     } catch {

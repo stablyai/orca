@@ -28,19 +28,21 @@ export const MOBILE_E2EE_KEM_HOSTS = createPairedE2EEKemHostStore({
 export const mobileE2EEKemOffer = (hostPublicKeyB64: string) =>
   pairedE2EEKemOffer(MOBILE_E2EE_KEM_HOSTS, hostPublicKeyB64)
 
-export const forgetMobileE2EEKemAfterRefusal = (hostPublicKeyB64: string) =>
-  forgetPairedE2EEKemAfterRefusal(MOBILE_E2EE_KEM_HOSTS, hostPublicKeyB64)
+export const forgetMobileE2EEKemAfterRefusal = (hostPublicKeyB64: string, offered: boolean) =>
+  forgetPairedE2EEKemAfterRefusal(MOBILE_E2EE_KEM_HOSTS, hostPublicKeyB64, offered)
 
 /** Relay failures carry no hello-refusal code, so any failure before ready drops the record; the next status re-learns it. */
 export function mobileE2EEKemRefusalTracker(hostPublicKeyB64: string) {
   let ready = false
+  const offer = mobileE2EEKemOffer(hostPublicKeyB64)
   return {
+    offer,
     readyAccepted: () => {
       ready = true
     },
     failed: () => {
       if (!ready) {
-        forgetMobileE2EEKemAfterRefusal(hostPublicKeyB64)
+        forgetMobileE2EEKemAfterRefusal(hostPublicKeyB64, offer !== undefined)
       }
     }
   }

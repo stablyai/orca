@@ -35,17 +35,18 @@ export function observePairedE2EEKemStatus(
 
 /**
  * A KEM hello refused before ready (e.g. the host was rolled back) drops the record, so the next dial is
- * classical v2 and its authenticated status re-learns support. True when a KEM had been offered.
+ * classical v2 and its authenticated status re-learns support. Keyed on that hello's own offer, not the
+ * shared store, which another connection may have changed meanwhile.
  */
 export function forgetPairedE2EEKemAfterRefusal(
   store: PairedE2EEKemHostStore,
-  hostPublicKeyB64: string
+  hostPublicKeyB64: string,
+  offered: boolean
 ): boolean {
-  if (store.supports(hostPublicKeyB64) !== true) {
-    return false
+  if (offered) {
+    store.record(hostPublicKeyB64, false)
   }
-  store.record(hostPublicKeyB64, false)
-  return true
+  return offered
 }
 
 /** A bounded, persisted host-key set; `load`/`save` adapt localStorage or AsyncStorage. */
