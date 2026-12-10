@@ -79,3 +79,21 @@ describe('resuming a chat after its project runtime flipped', () => {
     ).not.toBeNull()
   })
 })
+
+describe('judging the recorded OS by transcript when no folder was recorded', () => {
+  it('refuses a Windows transcript in a WSL pane', () => {
+    expect(
+      buildAgentResumeStartupPlan({
+        agent: 'claude',
+        providerSession: {
+          key: 'session_id',
+          id: 's-1',
+          transcriptPath: 'C:\\Users\\me\\.claude\\projects\\C--repo\\s-1.jsonl'
+        },
+        cmdOverrides: {},
+        platform: 'linux',
+        shell: 'posix'
+      })
+    ).toBeNull()
+  })
+})

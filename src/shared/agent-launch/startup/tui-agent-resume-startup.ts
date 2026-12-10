@@ -58,7 +58,7 @@ export function buildAgentResumeStartupPlan(args: {
   // Why: a chat started in WSL cannot resume on Windows, or the reverse.
   if (
     agentSessionRecordedOnAnotherOs(
-      args.providerSession.cwd,
+      args.providerSession,
       args.agentHostPlatform === undefined ? args.platform : args.agentHostPlatform
     )
   ) {

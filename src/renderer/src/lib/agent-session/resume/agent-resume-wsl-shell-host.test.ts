@@ -134,3 +134,43 @@ describe('a Windows-host resume quotes for the shell its pane spawns', () => {
     }
   })
 })
+
+describe('a bridge chat restored after Run on Windows, with its saved wsl.exe tab', () => {
+  function resumeBridgeChat(providerSession: { cwd?: string; transcriptPath?: string }) {
+    const target = resolveAgentResumeLaunchTarget({
+      projectRuntime: WINDOWS_HOST,
+      connectionId: null,
+      executionHostId: 'local',
+      worktreePath: 'C:\\repo',
+      terminalWindowsShell: 'powershell.exe',
+      tabShellOverride: 'wsl.exe'
+    })
+    return buildAgentResumeStartupPlan({
+      agent: 'claude',
+      providerSession: { key: 'session_id', id: 's-1', ...providerSession },
+      cmdOverrides: {},
+      platform: target.platform,
+      agentHostPlatform: target.agentHostPlatform,
+      shell: target.shell,
+      launchCwd: 'C:\\repo'
+    })
+  }
+
+  it('refuses it by its WSL transcript when no launch folder was recorded', () => {
+    expect(
+      resumeBridgeChat({ transcriptPath: '/home/me/.claude/projects/-mnt-c-repo/s-1.jsonl' })
+    ).toBeNull()
+    expect(
+      resumeBridgeChat({
+        transcriptPath: '\\\\wsl.localhost\\Ubuntu\\home\\me\\.claude\\projects\\s-1.jsonl'
+      })
+    ).toBeNull()
+    expect(resumeBridgeChat({ cwd: '/mnt/c/repo' })).toBeNull()
+  })
+
+  it('still resumes a chat Windows recorded', () => {
+    expect(
+      resumeBridgeChat({ transcriptPath: 'C:\\Users\\me\\.claude\\projects\\C--repo\\s-1.jsonl' })
+    ).not.toBeNull()
+  })
+})
