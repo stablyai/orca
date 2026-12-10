@@ -8,8 +8,10 @@ import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environm
 import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   WORKTREE_CREATE_AGENT_OPTIONS_RUNTIME_CAPABILITY,
+  WORKTREE_CREATE_CLIENT_HOOK_SETTINGS_RUNTIME_CAPABILITY,
   WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY
 } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import type { ShippedRepoHookSettings } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { ClientWorktreeCreateSettings } from './client-worktree-create-settings'
 import {
   buildRuntimeWorktreeCreateParams,
@@ -23,13 +25,21 @@ export async function createWorktreeOnRuntimeHost(
   environmentId: string,
   request: WorktreeCreateRequest,
   attempt: WorktreeCreateAttempt,
-  clientCreateSettings: ClientWorktreeCreateSettings
+  clientCreateSettings: ClientWorktreeCreateSettings,
+  clientHookSettings?: ShippedRepoHookSettings
 ): Promise<CreatedWorktreeResult> {
   // A host that owns these settings is edited from Settings; sending ours would override what the user set there.
   let hostOwnsCreateSettings = await hostSupportsCapability(
     environmentId,
     WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY
   )
+  // Older hosts strip hookSettings and simply warn when an explicit setup run finds no script there.
+  let hostAcceptsHookSettings =
+    clientHookSettings !== undefined &&
+    (await hostSupportsCapability(
+      environmentId,
+      WORKTREE_CREATE_CLIENT_HOOK_SETTINGS_RUNTIME_CAPABILITY
+    ))
   const call = async (): Promise<CreatedWorktreeResult> => ({
     ...(await callRuntimeRpc<RpcResultByMethod['worktree.create']>(
       { kind: 'environment', environmentId },
@@ -53,17 +63,33 @@ export async function createWorktreeOnRuntimeHost(
   let agentRefused = false
   let legacyRequest: WorktreeCreateRequest | undefined
   const withLegacy = (): WorktreeCreateRequest => (legacyRequest ??= withLegacyStartup(request))
-  const params = (): Record<string, unknown> => ({
-    ...(hostPlansLaunch && !agentRefused
-      ? creationLaunch
-        ? buildRuntimeWorktreeCreateParams(request, attempt, undefined, creationLaunch)
-        : buildRuntimeWorktreeCreateParams(withLegacy(), attempt, launch)
-      : buildRuntimeWorktreeCreateParams(withLegacy(), attempt)),
-    // Why: an older host's own store defaults would otherwise override the user's choices.
-    ...(hostOwnsCreateSettings ? {} : clientCreateSettings)
-  })
+  const params = (): Record<string, unknown> => {
+    const hookSettings = hostAcceptsHookSettings ? clientHookSettings : undefined
+    const planned = hostPlansLaunch && !agentRefused
+    return {
+      ...(planned && creationLaunch
+        ? buildRuntimeWorktreeCreateParams(
+            request,
+            attempt,
+            undefined,
+            creationLaunch,
+            hookSettings
+          )
+        : buildRuntimeWorktreeCreateParams(
+            withLegacy(),
+            attempt,
+            planned ? launch : undefined,
+            undefined,
+            hookSettings
+          )),
+      // Why: an older host's own store defaults would otherwise override the user's choices.
+      ...(hostOwnsCreateSettings ? {} : clientCreateSettings)
+    }
+  }
   const unanswered =
-    hostOwnsCreateSettings === null || (launchCapability !== null && hostPlansLaunch === null)
+    hostOwnsCreateSettings === null ||
+    hostAcceptsHookSettings === null ||
+    (launchCapability !== null && hostPlansLaunch === null)
   // Without an answer the create's own check decides its form, under one pairing; lost once more, nothing is sent.
   const byOwnCheck = {
     expectedEnvironmentPairingRevision: captureRuntimeEnvironmentRequestRevision(environmentId),
@@ -73,6 +99,9 @@ export async function createWorktreeOnRuntimeHost(
         status?.capabilities?.includes(capability) === true
       hostOwnsCreateSettings = answered(WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY)
       hostPlansLaunch = launchCapability !== null && answered(launchCapability)
+      hostAcceptsHookSettings =
+        clientHookSettings !== undefined &&
+        answered(WORKTREE_CREATE_CLIENT_HOOK_SETTINGS_RUNTIME_CAPABILITY)
       return params()
     }
   }
