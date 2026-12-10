@@ -20,6 +20,7 @@ import {
   selectCarryForwardCandidateReleases,
   validateBlockmapBuffer,
   validateWindowsArm64ManifestForRelease,
+  verifyDraftWindowsArm64Triple,
   verifyLocalWindowsArm64Triple
 } from './windows-arm64-carry-forward.mjs'
 
@@ -294,6 +295,52 @@ describe('windows-arm64-carry-forward', () => {
     expect(readFileSync(join(rootDir, WINDOWS_ARM64_MANIFEST_ASSET))).toEqual(triple.manifestBytes)
   })
 
+  const makeArm64AssetList = (triple, baseId) => [
+    {
+      id: baseId,
+      name: WINDOWS_ARM64_INSTALLER_ASSET,
+      size: triple.exeBytes.length,
+      state: 'uploaded'
+    },
+    {
+      id: baseId + 1,
+      name: WINDOWS_ARM64_BLOCKMAP_ASSET,
+      size: triple.blockmapBytes.length,
+      state: 'uploaded'
+    },
+    {
+      id: baseId + 2,
+      name: WINDOWS_ARM64_MANIFEST_ASSET,
+      size: triple.manifestBytes.length,
+      state: 'uploaded'
+    }
+  ]
+
+  const matchCommonDraftUrls = (url, { commitSha, sourceSha, tagObjectSha, notesBody }) => {
+    if (url.endsWith('/git/ref/tags/v1.4.306')) {
+      return makeMockResponse(
+        { ref: 'refs/tags/v1.4.306', object: { type: 'tag', sha: tagObjectSha } },
+        { isJson: true }
+      )
+    }
+    if (url.endsWith(`/git/tags/${tagObjectSha}`)) {
+      return makeMockResponse(
+        { sha: tagObjectSha, object: { type: 'commit', sha: commitSha } },
+        { isJson: true }
+      )
+    }
+    if (url.endsWith(`/git/commits/${commitSha}`)) {
+      return makeMockResponse({ sha: commitSha, parents: [{ sha: sourceSha }] }, { isJson: true })
+    }
+    if (url.endsWith('/repos/stablyai/orca')) {
+      return makeMockResponse({ default_branch: 'main' }, { isJson: true })
+    }
+    if (url.endsWith('/releases/generate-notes')) {
+      return makeMockResponse({ name: 'v1.4.306', body: notesBody }, { isJson: true })
+    }
+    return null
+  }
+
   it('prepends the Windows ARM64 carry-forward note in createDraftRelease when off and omits it when on', async () => {
     const triple = makeArm64Triple({ version: '1.4.304' })
     const commitSha = 'a'.repeat(40)
@@ -303,6 +350,15 @@ describe('windows-arm64-carry-forward', () => {
     let createdRelease = null
 
     const fetchImpl = async (url, options = {}) => {
+      const common = matchCommonDraftUrls(url, {
+        commitSha,
+        sourceSha,
+        tagObjectSha,
+        notesBody: `## What's Changed\n${'x'.repeat(MAX_RELEASE_BODY_LENGTH)}`
+      })
+      if (common) {
+        return common
+      }
       if (url.endsWith('/releases?per_page=100&page=1')) {
         return makeMockResponse(
           [
@@ -311,26 +367,7 @@ describe('windows-arm64-carry-forward', () => {
               tag_name: 'v1.4.305',
               draft: false,
               prerelease: false,
-              assets: [
-                {
-                  id: 201,
-                  name: WINDOWS_ARM64_INSTALLER_ASSET,
-                  size: triple.exeBytes.length,
-                  state: 'uploaded'
-                },
-                {
-                  id: 202,
-                  name: WINDOWS_ARM64_BLOCKMAP_ASSET,
-                  size: triple.blockmapBytes.length,
-                  state: 'uploaded'
-                },
-                {
-                  id: 203,
-                  name: WINDOWS_ARM64_MANIFEST_ASSET,
-                  size: triple.manifestBytes.length,
-                  state: 'uploaded'
-                }
-              ]
+              assets: makeArm64AssetList(triple, 201)
             }
           ],
           { isJson: true }
@@ -338,30 +375,6 @@ describe('windows-arm64-carry-forward', () => {
       }
       if (url.endsWith('/releases/assets/203')) {
         return makeMockResponse(triple.manifestBytes)
-      }
-      if (url.endsWith('/git/ref/tags/v1.4.306')) {
-        return makeMockResponse(
-          { ref: 'refs/tags/v1.4.306', object: { type: 'tag', sha: tagObjectSha } },
-          { isJson: true }
-        )
-      }
-      if (url.endsWith(`/git/tags/${tagObjectSha}`)) {
-        return makeMockResponse(
-          { sha: tagObjectSha, object: { type: 'commit', sha: commitSha } },
-          { isJson: true }
-        )
-      }
-      if (url.endsWith(`/git/commits/${commitSha}`)) {
-        return makeMockResponse({ sha: commitSha, parents: [{ sha: sourceSha }] }, { isJson: true })
-      }
-      if (url.endsWith('/repos/stablyai/orca')) {
-        return makeMockResponse({ default_branch: 'main' }, { isJson: true })
-      }
-      if (url.endsWith('/releases/generate-notes')) {
-        return makeMockResponse(
-          { name: 'v1.4.306', body: `## What's Changed\n${'x'.repeat(MAX_RELEASE_BODY_LENGTH)}` },
-          { isJson: true }
-        )
       }
       if (url.endsWith('/releases') && options.method === 'POST') {
         const parsed = JSON.parse(options.body)
@@ -372,19 +385,19 @@ describe('windows-arm64-carry-forward', () => {
       if (url.endsWith('/releases')) {
         return makeMockResponse([createdRelease], { isJson: true })
       }
-      throw new Error(`Unexpected fetch URL: ${url}`)
+      throw new Error(`Unexpected fetch URL: ${String(url)}`)
     }
 
-    const offResult = await createDraftRelease({
+    const baseArgs = {
       repo: 'stablyai/orca',
       tag: 'v1.4.306',
       token: 'test-token',
       targetCommitish: commitSha,
       sourceSha,
-      releaseWindowsArm64: false,
       fetchImpl,
       log: () => {}
-    })
+    }
+    const offResult = await createDraftRelease({ ...baseArgs, releaseWindowsArm64: false })
     expect(offResult.windowsArm64CarryForward).toEqual({
       sourceTag: 'v1.4.305',
       version: '1.4.304'
@@ -394,21 +407,12 @@ describe('windows-arm64-carry-forward', () => {
     )
     expect(createdBodies[0].length).toBeLessThanOrEqual(MAX_RELEASE_BODY_LENGTH)
 
-    const onResult = await createDraftRelease({
-      repo: 'stablyai/orca',
-      tag: 'v1.4.306',
-      token: 'test-token',
-      targetCommitish: commitSha,
-      sourceSha,
-      releaseWindowsArm64: true,
-      fetchImpl,
-      log: () => {}
-    })
+    const onResult = await createDraftRelease({ ...baseArgs, releaseWindowsArm64: true })
     expect(onResult.windowsArm64CarryForward).toBeNull()
     expect(createdBodies[1]).not.toContain('Windows ARM64 stays on version')
   })
 
-  it('preserves fresh ARM64 release notes during on->off recovery when draft already has fresh ARM64 assets', async () => {
+  it('preserves fresh ARM64 release notes during on->off recovery and validates full draft ARM64 triples', async () => {
     const freshTriple = makeArm64Triple({ version: '1.4.306' })
     const olderTriple = makeArm64Triple({ version: '1.4.304' })
     const commitSha = 'a'.repeat(40)
@@ -416,71 +420,45 @@ describe('windows-arm64-carry-forward', () => {
     const tagObjectSha = 'c'.repeat(40)
     const patchedBodies = []
 
-    const makeDraftRelease = (triple) => ({
-      id: 99,
-      tag_name: 'v1.4.306',
-      draft: true,
-      prerelease: false,
-      body: 'old body',
-      assets: [
-        {
-          id: 301,
-          name: WINDOWS_ARM64_INSTALLER_ASSET,
-          size: triple.exeBytes.length,
-          state: 'uploaded'
-        },
-        {
-          id: 302,
-          name: WINDOWS_ARM64_BLOCKMAP_ASSET,
-          size: triple.blockmapBytes.length,
-          state: 'uploaded'
-        },
-        {
-          id: 303,
-          name: WINDOWS_ARM64_MANIFEST_ASSET,
-          size: triple.manifestBytes.length,
-          state: 'uploaded'
-        }
-      ]
-    })
-
-    const runRecoveryWithDraftTriple = async (draftTriple, { manifestStatus = 200 } = {}) => {
-      const draftRelease = makeDraftRelease(draftTriple)
+    const runRecoveryWithDraftTriple = (
+      draftTriple,
+      {
+        manifestStatus = 200,
+        exeBytes = draftTriple.exeBytes,
+        blockmapBytes = draftTriple.blockmapBytes
+      } = {}
+    ) => {
+      const draftRelease = {
+        id: 99,
+        tag_name: 'v1.4.306',
+        draft: true,
+        prerelease: false,
+        body: 'old body',
+        assets: makeArm64AssetList(draftTriple, 301)
+      }
       const fetchImpl = async (url, options = {}) => {
-        if (url.endsWith('/releases?per_page=100&page=1')) {
+        const common = matchCommonDraftUrls(url, {
+          commitSha,
+          sourceSha,
+          tagObjectSha,
+          notesBody: "## What's Changed\n* fix"
+        })
+        if (common) {
+          return common
+        }
+        if (url.endsWith('/releases?per_page=100&page=1') || url.endsWith('/releases')) {
           return makeMockResponse([draftRelease], { isJson: true })
+        }
+        if (url.endsWith('/releases/assets/301')) {
+          return makeMockResponse(exeBytes)
+        }
+        if (url.endsWith('/releases/assets/302')) {
+          return makeMockResponse(blockmapBytes)
         }
         if (url.endsWith('/releases/assets/303')) {
           return manifestStatus === 200
             ? makeMockResponse(draftTriple.manifestBytes)
             : makeMockResponse('service unavailable', { status: manifestStatus })
-        }
-        if (url.endsWith('/git/ref/tags/v1.4.306')) {
-          return makeMockResponse(
-            { ref: 'refs/tags/v1.4.306', object: { type: 'tag', sha: tagObjectSha } },
-            { isJson: true }
-          )
-        }
-        if (url.endsWith(`/git/tags/${tagObjectSha}`)) {
-          return makeMockResponse(
-            { sha: tagObjectSha, object: { type: 'commit', sha: commitSha } },
-            { isJson: true }
-          )
-        }
-        if (url.endsWith(`/git/commits/${commitSha}`)) {
-          return makeMockResponse(
-            { sha: commitSha, parents: [{ sha: sourceSha }] },
-            { isJson: true }
-          )
-        }
-        if (url.endsWith('/repos/stablyai/orca')) {
-          return makeMockResponse({ default_branch: 'main' }, { isJson: true })
-        }
-        if (url.endsWith('/releases/generate-notes')) {
-          return makeMockResponse(
-            { name: 'v1.4.306', body: "## What's Changed\n* fix" },
-            { isJson: true }
-          )
         }
         if (url.endsWith('/releases/99') && options.method === 'PATCH') {
           const parsed = JSON.parse(options.body)
@@ -490,39 +468,58 @@ describe('windows-arm64-carry-forward', () => {
         if (url.endsWith('/releases/99')) {
           return makeMockResponse(draftRelease, { isJson: true })
         }
-        if (url.endsWith('/releases')) {
-          return makeMockResponse([draftRelease], { isJson: true })
-        }
         throw new Error(`Unexpected fetch URL: ${String(url)}`)
       }
-      return createDraftRelease({
-        repo: 'stablyai/orca',
-        tag: 'v1.4.306',
-        token: 'test-token',
-        targetCommitish: commitSha,
-        sourceSha,
-        releaseWindowsArm64: false,
+      return {
         fetchImpl,
-        log: () => {}
-      })
+        create: () =>
+          createDraftRelease({
+            repo: 'stablyai/orca',
+            tag: 'v1.4.306',
+            token: 'test-token',
+            targetCommitish: commitSha,
+            sourceSha,
+            releaseWindowsArm64: false,
+            fetchImpl,
+            log: () => {}
+          })
+      }
     }
 
-    // On -> Off recovery: draft already carries fresh 1.4.306 ARM64 -> do not add stale carry-forward note.
-    const freshResult = await runRecoveryWithDraftTriple(freshTriple)
+    const freshResult = await runRecoveryWithDraftTriple(freshTriple).create()
     expect(freshResult.windowsArm64CarryForward).toBeNull()
     expect(patchedBodies[0]).not.toContain('Windows ARM64 stays on version')
 
-    // Off -> Off recovery: draft already carries 1.4.304 ARM64 -> keep accurate carry-forward note.
-    const carriedResult = await runRecoveryWithDraftTriple(olderTriple)
+    const carriedResult = await runRecoveryWithDraftTriple(olderTriple).create()
     expect(carriedResult.windowsArm64CarryForward).toEqual({ sourceTag: '', version: '1.4.304' })
     expect(patchedBodies[1].startsWith(formatWindowsArm64CarryForwardReleaseNote('1.4.304'))).toBe(
       true
     )
 
-    // Transport error (e.g. 503) inspecting draft's existing latest-arm64.yml must fail rather than mislabel notes.
-    await expect(runRecoveryWithDraftTriple(freshTriple, { manifestStatus: 503 })).rejects.toThrow(
-      /GitHub request failed 503/
-    )
+    const wrongExe = Buffer.from(freshTriple.exeBytes)
+    wrongExe[0] ^= 0xff
+    const verify = (triple, opts) =>
+      verifyDraftWindowsArm64Triple({
+        repo: 'stablyai/orca',
+        targetTag: 'v1.4.306',
+        token: 'test-token',
+        fetchImpl: runRecoveryWithDraftTriple(triple, opts).fetchImpl
+      })
+    expect(await verify(freshTriple, { exeBytes: wrongExe })).toMatchObject({
+      valid: false,
+      reason: expect.stringMatching(/sha512/)
+    })
+    expect(
+      await verify(freshTriple, { blockmapBytes: makeBlockmap(freshTriple.exeBytes.length + 1) })
+    ).toMatchObject({ valid: false, reason: expect.stringMatching(/blockmap covers/i) })
+    expect(await verify(olderTriple)).toMatchObject({
+      valid: true,
+      version: '1.4.304',
+      carriedForward: true
+    })
+    await expect(
+      runRecoveryWithDraftTriple(freshTriple, { manifestStatus: 503 }).create()
+    ).rejects.toThrow(/GitHub request failed 503/)
   })
 
   it('accepts a valid carried-forward ARM64 triple in verifyRequiredReleaseAssets and rejects mismatches', async () => {

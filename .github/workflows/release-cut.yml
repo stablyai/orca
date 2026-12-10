@@ -1932,25 +1932,17 @@ jobs:
             fi
             missing_signed=("${missing_x64[@]}" "${missing_arm64[@]}")
             carry_forward="false"
+            verify_draft_arm64="false"
           else
             sign_arm64="false"
             missing_signed=("${missing_x64[@]}")
-            # Repair an inconsistent draft ARM64 triple (e.g., interrupted opt-in upload) while reusing a consistent carried-forward or fresh triple.
-            if [ "${#missing_arm64[@]}" -eq 0 ]; then
-              IFS=$'\t' read -r arm64_manifest_version arm64_manifest_size < <(read_draft_manifest_meta "latest-arm64.yml")
-              arm64_exe_size="$(read_draft_asset_size "orca-windows-setup-arm64.exe")"
-              if [ -z "$arm64_manifest_version" ]; then
-                echo "Draft $TAG has invalid latest-arm64.yml (missing version); treating ARM64 assets as missing so carry-forward replaces them."
-                missing_arm64+=("latest-arm64.yml(invalid-version)")
-              elif [ -z "$arm64_manifest_size" ] || [ "$arm64_manifest_size" != "$arm64_exe_size" ]; then
-                echo "Draft $TAG has mismatched latest-arm64.yml size '${arm64_manifest_size:-<missing>}' vs orca-windows-setup-arm64.exe '${arm64_exe_size:-<missing>}'; treating ARM64 assets as missing so carry-forward replaces them."
-                missing_arm64+=("orca-windows-setup-arm64.exe(size-mismatch)")
-              fi
-            fi
             if [ "${#missing_arm64[@]}" -gt 0 ]; then
               carry_forward="true"
+              verify_draft_arm64="false"
             else
+              # Validate the full existing triple (manifest, blockmap, streamed exe SHA-512) before reusing it.
               carry_forward="false"
+              verify_draft_arm64="true"
             fi
           fi
 
@@ -1964,11 +1956,12 @@ jobs:
             echo "sign_arm64=$sign_arm64"
             echo "signing_arches=$signing_arches"
             echo "carry_forward_arm64=$carry_forward"
+            echo "verify_draft_arm64=$verify_draft_arm64"
           } >> "$GITHUB_OUTPUT"
 
           if [ "${#missing_signed[@]}" -eq 0 ]; then
             echo "All required signed Windows assets are already uploaded on draft $TAG; skipping SignPath signing on attempt $GITHUB_RUN_ATTEMPT."
-            echo "Windows signing skipped (attempt $GITHUB_RUN_ATTEMPT): required signed Windows assets are already present on draft $TAG (carry_forward_arm64=$carry_forward)." >> "$GITHUB_STEP_SUMMARY"
+            echo "Windows signing skipped (attempt $GITHUB_RUN_ATTEMPT): required signed Windows assets are already present on draft $TAG (carry_forward_arm64=$carry_forward, verify_draft_arm64=$verify_draft_arm64)." >> "$GITHUB_STEP_SUMMARY"
             echo "run_signing=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -1979,11 +1972,11 @@ jobs:
             exit 1
           fi
 
-          echo "Draft $TAG is missing signed Windows assets (${missing_signed[*]}) and run $RUN_ID has no prior signing submission. Running signing ($signing_arches, carry_forward_arm64=$carry_forward) on attempt $GITHUB_RUN_ATTEMPT."
+          echo "Draft $TAG is missing signed Windows assets (${missing_signed[*]}) and run $RUN_ID has no prior signing submission. Running signing ($signing_arches, carry_forward_arm64=$carry_forward, verify_draft_arm64=$verify_draft_arm64) on attempt $GITHUB_RUN_ATTEMPT."
           echo "run_signing=true" >> "$GITHUB_OUTPUT"
 
       - name: Restore release scripts and composite actions from the workflow ref
-        if: steps.rerun-gate.outputs.run_signing == 'true' || steps.rerun-gate.outputs.carry_forward_arm64 == 'true'
+        if: steps.rerun-gate.outputs.run_signing == 'true' || steps.rerun-gate.outputs.carry_forward_arm64 == 'true' || steps.rerun-gate.outputs.verify_draft_arm64 == 'true'
         shell: bash
         env:
           WORKFLOW_SHA: ${{ github.workflow_sha }}
@@ -1993,13 +1986,13 @@ jobs:
           git checkout "$WORKFLOW_SHA" -- config/scripts/release/publication/assert-github-release-is-draft.mjs config/scripts/release/publication/windows-arm64-carry-forward.mjs config/scripts/release/publication/windows-arm64-manifest.mjs config/scripts/release/operations/run-release-mac-build-workflow.mjs config/scripts/desktop-distribution/nsis/replace-cached-nsis-elevate.mjs config/scripts/desktop-distribution/windows/preflight-windows-signing.mjs config/scripts/desktop-distribution/windows/verify-windows-payload-signatures.mjs config/scripts/desktop-distribution/windows/windows-inner-signing-batch.mjs config/scripts/desktop-distribution/windows/windows-signed-pe-r2-cache.mjs config/scripts/desktop-distribution/windows/windows-signed-pe-r2-http.mjs .github/actions/install-signpath-module .github/actions/wait-for-run-artifact
 
       - name: Setup pnpm
-        if: steps.rerun-gate.outputs.run_signing == 'true' || steps.rerun-gate.outputs.carry_forward_arm64 == 'true'
+        if: steps.rerun-gate.outputs.run_signing == 'true' || steps.rerun-gate.outputs.carry_forward_arm64 == 'true' || steps.rerun-gate.outputs.verify_draft_arm64 == 'true'
         uses: pnpm/setup@v2
         with:
           install: false
 
       - name: Setup Node.js
-        if: steps.rerun-gate.outputs.run_signing == 'true' || steps.rerun-gate.outputs.carry_forward_arm64 == 'true'
+        if: steps.rerun-gate.outputs.run_signing == 'true' || steps.rerun-gate.outputs.carry_forward_arm64 == 'true' || steps.rerun-gate.outputs.verify_draft_arm64 == 'true'
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
@@ -2009,17 +2002,47 @@ jobs:
             pnpm-lock.yaml
             mobile/pnpm-lock.yaml
 
-      # Download and strictly verify carried-forward ARM64 assets (digest, sha512, blockmap, Authenticode)
-      # BEFORE any SignPath submission so a carry-forward failure can never waste a signed x64 installer.
+      # Verify any existing draft ARM64 triple (or download and strictly verify a carried-forward triple:
+      # digest, sha512, blockmap, Authenticode) BEFORE any SignPath submission so an ARM64 failure can never waste a signed x64 installer.
       - name: Carry forward previous Windows ARM64 release assets
         id: carry-forward-arm64
-        if: steps.rerun-gate.outputs.carry_forward_arm64 == 'true'
+        if: steps.rerun-gate.outputs.carry_forward_arm64 == 'true' || steps.rerun-gate.outputs.verify_draft_arm64 == 'true'
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.cut.outputs.tag }}
           WINDOWS_ARM64_SOURCE_TAG: ${{ needs.create-release.outputs.windows_arm64_source_tag }}
+          VERIFY_DRAFT_ARM64: ${{ steps.rerun-gate.outputs.verify_draft_arm64 }}
         run: |
+          if ($env:VERIFY_DRAFT_ARM64 -eq 'true') {
+            $verifyArgs = @('config/scripts/release/publication/windows-arm64-carry-forward.mjs', 'verify-draft', $env:TAG)
+            $verifyState = 'error'
+            for ($attempt = 1; $attempt -le 3; $attempt++) {
+              & node @verifyArgs
+              $verifyExitCode = $LASTEXITCODE
+              if ($verifyExitCode -eq 0) {
+                $verifyState = 'valid'
+                break
+              }
+              if ($verifyExitCode -eq 2) {
+                $verifyState = 'invalid'
+                break
+              }
+              if ($attempt -lt 3) {
+                Write-Host "::warning::Draft Windows ARM64 verification attempt $attempt failed with transport error (exit $verifyExitCode); retrying in $($attempt * 10)s..."
+                Start-Sleep -Seconds ($attempt * 10)
+              }
+            }
+            if ($verifyState -eq 'error') {
+              throw "Failed to verify existing draft Windows ARM64 triple after 3 attempts."
+            }
+            if ($verifyState -eq 'valid') {
+              Add-Content -Path $env:GITHUB_OUTPUT -Value 'prepared=false'
+              return
+            }
+            Write-Host "::warning::Existing draft Windows ARM64 triple on $env:TAG is invalid; carrying forward a verified replacement."
+          }
+
           if (Test-Path -LiteralPath 'carried-arm64') {
             Remove-Item -LiteralPath 'carried-arm64' -Recurse -Force
           }
@@ -2070,6 +2093,7 @@ jobs:
           if ($env:GITHUB_STEP_SUMMARY) {
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "**Windows ARM64:** carried forward version ``$carriedVersion`` unchanged from ``$carriedSource`` (0 SignPath bytes)."
           }
+          Add-Content -Path $env:GITHUB_OUTPUT -Value 'prepared=true'
 
       - name: Resolve electron-builder download versions
         if: steps.rerun-gate.outputs.run_signing == 'true'
@@ -3256,7 +3280,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish carried-forward Windows ARM64 release artifacts
-        if: steps.rerun-gate.outputs.carry_forward_arm64 == 'true'
+        if: steps.carry-forward-arm64.outputs.prepared == 'true'
         uses: nick-fields/retry@v4
         with:
           timeout_minutes: 10
@@ -3267,7 +3291,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Verify release remains draft after artifact upload
-        if: steps.rerun-gate.outputs.run_signing == 'true' || steps.rerun-gate.outputs.carry_forward_arm64 == 'true'
+        if: steps.rerun-gate.outputs.run_signing == 'true' || steps.carry-forward-arm64.outputs.prepared == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

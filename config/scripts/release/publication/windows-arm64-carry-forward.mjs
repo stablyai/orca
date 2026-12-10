@@ -4,6 +4,7 @@
 // (orca-windows-setup-arm64.exe, .blockmap, latest-arm64.yml) when Windows ARM64 is off.
 // Uses only Node built-ins so jobs without pnpm install can execute it directly.
 
+import { createHash } from 'node:crypto'
 import { appendFileSync, createWriteStream, mkdirSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { Readable } from 'node:stream'
@@ -123,6 +124,138 @@ export async function fetchAllRepoReleases(repo, token, fetchImpl = fetch) {
   return releases
 }
 
+async function findReleaseByTag(repo, targetTag, token, fetchImpl) {
+  for (let page = 1; ; page += 1) {
+    const res = await githubFetch(
+      fetchImpl,
+      `https://api.github.com/repos/${repo}/releases?per_page=100&page=${page}`,
+      token
+    )
+    const pageReleases = await res.json()
+    if (!Array.isArray(pageReleases)) {
+      throw new Error(`GitHub releases response page ${page} for ${repo} was not an array`)
+    }
+    const found = pageReleases.find((candidate) => candidate?.tag_name === targetTag)
+    if (found) {
+      return found
+    }
+    if (pageReleases.length < 100) {
+      return null
+    }
+  }
+}
+
+async function streamAssetHashesAndSize(repo, asset, token, fetchImpl) {
+  const res = await githubFetch(
+    fetchImpl,
+    `https://api.github.com/repos/${repo}/releases/assets/${asset.id}`,
+    token,
+    'application/octet-stream'
+  )
+  const sha512 = createHash('sha512')
+  const sha256 = createHash('sha256')
+  let bytes = 0
+  if (res.body && typeof res.body.getReader === 'function') {
+    const reader = res.body.getReader()
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) {
+        break
+      }
+      sha512.update(value)
+      sha256.update(value)
+      bytes += value.byteLength
+    }
+  } else {
+    const buf = Buffer.from(await res.arrayBuffer())
+    sha512.update(buf)
+    sha256.update(buf)
+    bytes = buf.length
+  }
+  const actualSha256 = sha256.digest('hex')
+  if (typeof asset.digest === 'string' && asset.digest.startsWith('sha256:')) {
+    const expectedSha256 = asset.digest.slice('sha256:'.length).toLowerCase()
+    if (actualSha256 !== expectedSha256) {
+      throw new Error(
+        `Streamed ${asset.name} sha256 (${actualSha256}) does not match GitHub asset digest (${expectedSha256})`
+      )
+    }
+  }
+  return { sha512: sha512.digest('base64'), bytes }
+}
+
+/** Validates a draft release's existing ARM64 triple (manifest, blockmap, streamed exe SHA-512). */
+export async function verifyDraftWindowsArm64Triple({
+  repo,
+  release,
+  targetTag,
+  token,
+  fetchImpl = fetch
+}) {
+  const draftRelease = release ?? (await findReleaseByTag(repo, targetTag, token, fetchImpl))
+  const assets = extractArm64Assets(draftRelease)
+  if (!assets) {
+    return { valid: false, reason: 'missing required ARM64 assets on draft' }
+  }
+  // Propagate GitHub transport errors so a transient 5xx cannot misclassify or clobber valid draft assets.
+  const manifestRes = await githubFetch(
+    fetchImpl,
+    `https://api.github.com/repos/${repo}/releases/assets/${assets.manifest.id}`,
+    token,
+    'application/octet-stream'
+  )
+  const manifestText = await manifestRes.text()
+  let manifest
+  try {
+    manifest = validateWindowsArm64ManifestForRelease({
+      manifestText,
+      targetTag,
+      requireFresh: false,
+      exeSize: assets.exe.size,
+      blockmapSize: assets.blockmap.size
+    })
+  } catch (error) {
+    return { valid: false, reason: error instanceof Error ? error.message : String(error) }
+  }
+
+  const blockmapRes = await githubFetch(
+    fetchImpl,
+    `https://api.github.com/repos/${repo}/releases/assets/${assets.blockmap.id}`,
+    token,
+    'application/octet-stream'
+  )
+  const blockmapBuffer = Buffer.from(await blockmapRes.arrayBuffer())
+  let blockmap
+  try {
+    blockmap = validateBlockmapBuffer(blockmapBuffer, manifest.size)
+  } catch (error) {
+    return { valid: false, reason: error instanceof Error ? error.message : String(error) }
+  }
+
+  const exe = await streamAssetHashesAndSize(repo, assets.exe, token, fetchImpl)
+  if (exe.bytes !== manifest.size) {
+    return {
+      valid: false,
+      reason: `${WINDOWS_ARM64_INSTALLER_ASSET} streamed size (${exe.bytes}) does not match ${WINDOWS_ARM64_MANIFEST_ASSET} size (${manifest.size})`
+    }
+  }
+  if (exe.sha512 !== manifest.sha512) {
+    return {
+      valid: false,
+      reason: `${WINDOWS_ARM64_INSTALLER_ASSET} sha512 (${exe.sha512}) does not match ${WINDOWS_ARM64_MANIFEST_ASSET} (${manifest.sha512})`
+    }
+  }
+
+  return {
+    valid: true,
+    version: manifest.version,
+    carriedForward: manifest.carriedForward,
+    size: manifest.size,
+    sha512: manifest.sha512,
+    chunkCount: blockmap.chunkCount
+  }
+}
+
 /** Inspects a draft release's existing ARM64 triple, returning null when absent or invalid. */
 export async function inspectDraftWindowsArm64Assets({
   repo,
@@ -131,32 +264,19 @@ export async function inspectDraftWindowsArm64Assets({
   token,
   fetchImpl = fetch
 }) {
-  const assets = extractArm64Assets(release)
-  if (!assets) {
+  const verified = await verifyDraftWindowsArm64Triple({
+    repo,
+    release,
+    targetTag,
+    token,
+    fetchImpl
+  })
+  if (!verified.valid) {
     return null
   }
-  // Propagate GitHub transport errors so a transient 5xx cannot misclassify fresh draft assets as carried-forward.
-  const res = await githubFetch(
-    fetchImpl,
-    `https://api.github.com/repos/${repo}/releases/assets/${assets.manifest.id}`,
-    token,
-    'application/octet-stream'
-  )
-  const manifestText = await res.text()
-  try {
-    const manifest = validateWindowsArm64ManifestForRelease({
-      manifestText,
-      targetTag,
-      requireFresh: false,
-      exeSize: assets.exe.size,
-      blockmapSize: assets.blockmap.size
-    })
-    return {
-      version: manifest.version,
-      carriedForward: manifest.carriedForward
-    }
-  } catch {
-    return null
+  return {
+    version: verified.version,
+    carriedForward: verified.carriedForward
   }
 }
 
@@ -358,8 +478,33 @@ async function main() {
     return
   }
 
+  if (command === 'verify-draft') {
+    const [targetTag] = rest
+    if (!targetTag) {
+      throw new Error(
+        'Usage: node config/scripts/release/publication/windows-arm64-carry-forward.mjs verify-draft <targetTag>'
+      )
+    }
+    const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN
+    if (!token) {
+      throw new Error('GH_TOKEN or GITHUB_TOKEN must be set')
+    }
+    const repo = process.env.GITHUB_REPOSITORY || 'stablyai/orca'
+    const result = await verifyDraftWindowsArm64Triple({ repo, targetTag, token })
+    if (!result.valid) {
+      console.error(`Existing draft ${targetTag} Windows ARM64 triple is invalid: ${result.reason}`)
+      process.exitCode = 2
+      return
+    }
+    const mode = result.carriedForward ? `carried forward on ${targetTag}` : `matches ${targetTag}`
+    console.log(
+      `Verified existing draft Windows ARM64 triple (version ${result.version}, ${mode}, ${result.size} bytes, ${result.chunkCount} blockmap chunks)`
+    )
+    return
+  }
+
   throw new Error(
-    'Usage: node config/scripts/release/publication/windows-arm64-carry-forward.mjs <download|verify-local> ...'
+    'Usage: node config/scripts/release/publication/windows-arm64-carry-forward.mjs <download|verify-local|verify-draft> ...'
   )
 }
 
