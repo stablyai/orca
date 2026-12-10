@@ -5919,6 +5919,7 @@
         "unsupported": "所选自动化主机不支持此项目"
       },
       "wslDistroStopped": "WSL 发行版 {{distro}} 已停止，因此本次计划运行没有启动它。请启动该发行版或使用“立即运行”；它运行期间，后续运行会照常进行",
+      "wslBridgeOffline": "从 Windows 打开的 {{distro}} 项目已离线。请将它们移到 {{distro}} 主机，或从 Orca 中移除。",
       "botsOff": "设置中已关闭机器人，因此 Orca 跳过了这次运行",
       "botsOffByTeam": "你的团队已关闭 Bots，因此 Orca 跳过了此次运行",
       "botMissing": "运行这个自动化的机器人已不存在",
