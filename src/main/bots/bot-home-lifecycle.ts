@@ -208,12 +208,12 @@ export function botHomeLifecycle(
     if (!record) {
       return replace(host, bot, of)
     }
+    const switchedInChat = record.providerSwitchedAtFence !== undefined
     const recordedAgent = botHomeAgent(bot, of)
-    if (recordedAgent === bot.agent) {
+    if (recordedAgent === bot.agent && (record.provider === bot.agent || switchedInChat)) {
       return record.sessionId
     }
-    const legacySwitchedInChat =
-      recordedAgent === undefined && record.providerSwitchedAtFence !== undefined
+    const legacySwitchedInChat = recordedAgent === undefined && switchedInChat
     if (record.provider !== bot.agent && !legacySwitchedInChat) {
       return replace(host, bot, of)
     }
