@@ -195,7 +195,11 @@ export function useGitHubTextareaImages(
     },
     onPaste: (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
       // Office copies carry a picture of their text; in a text field the text wins over the image rendition.
-      if (!clipboardEventHasRealText(event) && events.paste(event)) {
+      if (
+        event.clipboardData.files.length > 0 &&
+        !clipboardEventHasRealText(event) &&
+        events.paste(event)
+      ) {
         event.preventDefault()
       }
     }

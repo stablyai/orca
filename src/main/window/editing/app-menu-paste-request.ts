@@ -1,37 +1,21 @@
-import { randomUUID } from 'node:crypto'
 import type { WebContents } from 'electron'
 
-// Covers the renderer's bounded clipboard read; a request it never answers cannot paste later.
-const APP_MENU_PASTE_REQUEST_TTL_MS = 10_000
+// Covers the renderer's bounded clipboard read; a paste it never answers cannot be replayed later.
+const PENDING_NATIVE_PASTE_TTL_MS = 10_000
 
 type PasteRequestTarget = Pick<WebContents, 'send'>
 
-const pendingRequests = new WeakMap<PasteRequestTarget, Map<string, number>>()
+// One record per renderer: a newer paste replaces an unanswered one instead of piling up.
+const pendingNativePasteExpiry = new WeakMap<PasteRequestTarget, number>()
 
-/** Ask the renderer to route a user paste; the id lets a dashboard popout answer it with native paste once. */
+/** Ask the renderer to route a user paste, and let it answer with one native paste. */
 export function sendAppMenuPasteRequest(webContents: PasteRequestTarget): void {
-  const now = performance.now()
-  const requests = pendingRequests.get(webContents) ?? new Map<string, number>()
-  for (const [id, expiresAtMs] of requests) {
-    if (expiresAtMs < now) {
-      requests.delete(id)
-    }
-  }
-  const nativePasteRequestId = randomUUID()
-  requests.set(nativePasteRequestId, now + APP_MENU_PASTE_REQUEST_TTL_MS)
-  pendingRequests.set(webContents, requests)
-  webContents.send('ui:appMenuPaste', { nativePasteRequestId })
+  pendingNativePasteExpiry.set(webContents, performance.now() + PENDING_NATIVE_PASTE_TTL_MS)
+  webContents.send('ui:appMenuPaste')
 }
 
-export function consumeAppMenuPasteRequest(
-  webContents: PasteRequestTarget,
-  nativePasteRequestId: unknown
-): boolean {
-  const requests = pendingRequests.get(webContents)
-  if (typeof nativePasteRequestId !== 'string' || !requests) {
-    return false
-  }
-  const expiresAtMs = requests.get(nativePasteRequestId)
-  requests.delete(nativePasteRequestId)
+export function consumePendingNativePaste(webContents: PasteRequestTarget): boolean {
+  const expiresAtMs = pendingNativePasteExpiry.get(webContents)
+  pendingNativePasteExpiry.delete(webContents)
   return expiresAtMs !== undefined && performance.now() <= expiresAtMs
 }

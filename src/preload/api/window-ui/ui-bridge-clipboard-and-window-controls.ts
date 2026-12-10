@@ -13,7 +13,6 @@ import type { RuntimeNavigationTarget } from '../../../shared/remote-runtime/ses
 import type { TerminalSurfaceCloseTarget } from '../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
 import type { ClipboardImageThumbnail } from '../../../shared/clipboard/clipboard-image'
 import type { ReadClipboardTextOptions } from '../../../shared/clipboard/clipboard-text'
-import type { NativePasteOptions } from '../../../shared/clipboard/native-paste-request'
 import type {
   ClipboardPasteContent,
   ReadClipboardPasteContentOptions
@@ -153,10 +152,9 @@ export const uiClipboardAndWindowControlsApi = {
     ipcRenderer.invoke('clipboard:writeSelectionText', text),
   writeClipboardImage: (dataUrl: string): Promise<void> =>
     ipcRenderer.invoke('clipboard:writeImage', dataUrl),
-  performNativePaste: (options?: NativePasteOptions): void => {
+  performNativePaste: (options?: { mode?: 'paste' | 'paste-and-match-style' }): void => {
     ipcRenderer.send('ui:performNativePaste', {
-      mode: options?.mode === 'paste-and-match-style' ? 'paste-and-match-style' : 'paste',
-      nativePasteRequestId: options?.nativePasteRequestId
+      mode: options?.mode === 'paste-and-match-style' ? 'paste-and-match-style' : 'paste'
     })
   },
   performNativeSelectionAction: (action: 'copy' | 'select-all'): void => {

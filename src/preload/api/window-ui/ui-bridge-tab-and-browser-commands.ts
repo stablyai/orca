@@ -7,7 +7,6 @@ import type {
   BrowserPageTabShortcut
 } from '../../../shared/browser/guest-lifecycle/browser-page-command-target'
 import type { BrowserPageZoomCommand } from '../../../shared/browser/site-settings/browser-page-zoom'
-import type { AppMenuPasteRequest } from '../../../shared/clipboard/native-paste-request'
 import type {
   WorktreeDefaultTabsLaunch,
   WorktreeSetupLaunch
@@ -180,9 +179,8 @@ export const uiTabAndBrowserCommandsApi = {
     ipcRenderer.on('export:requestPdf', listener)
     return () => ipcRenderer.removeListener('export:requestPdf', listener)
   },
-  onAppMenuPaste: (callback: (request: AppMenuPasteRequest) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, request?: AppMenuPasteRequest): void =>
-      callback({ nativePasteRequestId: request?.nativePasteRequestId })
+  onAppMenuPaste: (callback: () => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent) => callback()
     ipcRenderer.on('ui:appMenuPaste', listener)
     return () => ipcRenderer.removeListener('ui:appMenuPaste', listener)
   },

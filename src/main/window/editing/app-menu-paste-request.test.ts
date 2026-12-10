@@ -1,32 +1,23 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { consumeAppMenuPasteRequest, sendAppMenuPasteRequest } from './app-menu-paste-request'
+import { consumePendingNativePaste, sendAppMenuPasteRequest } from './app-menu-paste-request'
 
 afterEach(() => {
   vi.useRealTimers()
 })
 
-function popoutRenderer() {
-  const ids: string[] = []
-  const send = (_channel: string, request: { nativePasteRequestId: string }): void => {
-    ids.push(request.nativePasteRequestId)
-  }
-  return { ids, webContents: { send } }
-}
-
-it('accepts only an unexpired id main sent to that renderer, once', () => {
+it('grants one unexpired native paste to the renderer main asked to paste', () => {
   vi.useFakeTimers({ toFake: ['performance'] })
-  const popout = popoutRenderer()
-  const other = popoutRenderer()
-  expect(consumeAppMenuPasteRequest(popout.webContents, undefined)).toBe(false)
+  const popout = { send: vi.fn() }
+  const other = { send: vi.fn() }
+  expect(consumePendingNativePaste(popout)).toBe(false)
 
-  sendAppMenuPasteRequest(popout.webContents)
-  const [id] = popout.ids
-  expect(consumeAppMenuPasteRequest(other.webContents, id)).toBe(false)
-  expect(consumeAppMenuPasteRequest(popout.webContents, `${id}x`)).toBe(false)
-  expect(consumeAppMenuPasteRequest(popout.webContents, id)).toBe(true)
-  expect(consumeAppMenuPasteRequest(popout.webContents, id)).toBe(false)
+  sendAppMenuPasteRequest(popout)
+  expect(popout.send).toHaveBeenCalledWith('ui:appMenuPaste')
+  expect(consumePendingNativePaste(other)).toBe(false)
+  expect(consumePendingNativePaste(popout)).toBe(true)
+  expect(consumePendingNativePaste(popout)).toBe(false)
 
-  sendAppMenuPasteRequest(popout.webContents)
+  sendAppMenuPasteRequest(popout)
   vi.advanceTimersByTime(10_001)
-  expect(consumeAppMenuPasteRequest(popout.webContents, popout.ids[1])).toBe(false)
+  expect(consumePendingNativePaste(popout)).toBe(false)
 })
