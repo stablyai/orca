@@ -285,7 +285,7 @@ describe('retireTerminalSurfaceRows', () => {
     }
     expect(store.getWorkspaceSession(host).terminalLayoutsByTabId[tab]).toBeUndefined()
 
-    store.setWorkspaceSession(staleWindowSave as WorkspaceSessionState, host)
+    store.setWorkspaceSession(staleWindowSave, host)
 
     const after = store.getWorkspaceSession(host)
     expect(after.terminalLayoutsByTabId[tab]).toBeUndefined()
