@@ -228,11 +228,15 @@ export function UsageRosterPanel({
   const panelId = React.useId()
   // Why: one boundary-scheduled clock keeps every open row current without per-provider timers.
   const now = useResetCountdownClock(
-    providers.flatMap((provider) =>
-      getUsageWindowSections(provider).flatMap((section) =>
+    providers.flatMap((provider) => {
+      const resets = getUsageWindowSections(provider).flatMap((section) =>
         section.window ? [section.window.resetsAt] : []
       )
-    )
+      const retryAtMs = provider.status === 'error' ? provider.usageMetadata?.retryAtMs : undefined
+      return typeof retryAtMs === 'number' && Number.isFinite(retryAtMs)
+        ? [...resets, retryAtMs]
+        : resets
+    })
   )
   // Why primary-only: a spent Fable/MCP window must not push a healthy provider to the top.
   const sorted = sortUsageRosterProviders(providers)
