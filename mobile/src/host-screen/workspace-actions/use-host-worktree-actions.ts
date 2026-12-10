@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../src/shared/sidebar-list/feed/sidebar-inputs-switch'
 import type { useRouter } from 'expo-router'
@@ -72,6 +72,8 @@ export function useHostWorktreeActions(args: {
     setWorktrees,
     worktrees
   } = state
+  // A later navigation drops a bot open that is still waiting on its home chat.
+  const botOpenEpoch = useRef(0)
 
   // Route server-workspace actions through the desktop to their owning server.
   const clientForRow = useCallback(
@@ -83,7 +85,7 @@ export function useHostWorktreeActions(args: {
   // A removed host leaves unconditionally; this is the user's own leave, which a recording session holds first.
   const leaveHost = useCallback(() => {
     if (!holdSessionLeave()) {
-      leaveHostRoute(router)
+      leaveHostRoute(((botOpenEpoch.current += 1), router))
     }
   }, [router])
 
@@ -240,7 +242,7 @@ export function useHostWorktreeActions(args: {
     (target: string, selectPane = false, beforeNavigate?: () => void) => {
       if (!embedded) {
         beforeNavigate?.()
-        router.push(target)
+        router.push(((botOpenEpoch.current += 1), target))
         return
       }
       // In the page every replace remounts the open session, even a pane tap, so only a no-op is not a leave.
@@ -253,10 +255,10 @@ export function useHostWorktreeActions(args: {
         return
       }
       if (pathname === `/h/${hostId}`) {
-        router.push(target)
+        router.push(((botOpenEpoch.current += 1), target))
         return
       }
-      router.replace(target)
+      router.replace(((botOpenEpoch.current += 1), target))
     },
     [embedded, hostId, pathname, router]
   )
@@ -307,7 +309,8 @@ export function useHostWorktreeActions(args: {
     ]
   )
 
-  const sessionOpens = useSidebarBotHomeOpen({ ...args, clientForRow, openWorktreeSession })
+  // prettier-ignore
+  const sessionOpens = useSidebarBotHomeOpen({ ...args, clientForRow, openWorktreeSession, epochRef: botOpenEpoch })
 
   const openFloatingWorkspace = useCallback(() => {
     // The floating sentinel has no worktree record to activate; tabs.list hydrates its host-owned tabs.

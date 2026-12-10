@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, type MutableRefObject } from 'react'
 import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
 import { ensureBotHomeChat } from '../../bots/host-bots-read'
 import { serverUpdateNeededNotice } from '../../host-route-notice'
@@ -46,6 +46,8 @@ export function useSidebarBotHomeOpen(args: {
   hostCapabilities: readonly string[]
   openWorktreeSession: (item: SidebarBotHomeRow, paneKey?: string) => void
   state: { serverWorkspaces: ServerWorkspaces; setServerNotice: (notice: string | null) => void }
+  /** Shared with other navigation so a home-chat reply cannot reopen over a later route. */
+  epochRef?: MutableRefObject<number>
 }) {
   const {
     client,
@@ -55,7 +57,8 @@ export function useSidebarBotHomeOpen(args: {
     openWorktreeSession,
     state: { serverWorkspaces, setServerNotice }
   } = args
-  const openSeqRef = useRef(0)
+  const localEpoch = useRef(0)
+  const openSeqRef = args.epochRef ?? localEpoch
   useEffect(
     () => () => {
       openSeqRef.current += 1
