@@ -47,6 +47,7 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import { observePRWatchCommittedRows } from '../lifecycle/pr-watch-runtime'
 import { wslMovedChatCheckpointFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { createHostSidecarPromptSuggestions } from '../../../native-chat/prompt-suggestions/structured-prompt-suggestion-host-factory'
+import { createChatToolPluginHooks } from '../../../plugins/hooks/chat-tool-plugin-hooks'
 
 export async function installOnJournal(
   deps: StructuredAgentSessionRuntimeDeps,
@@ -96,6 +97,7 @@ export async function installOnJournal(
       void providerNaming.push(record, inheritance)
     }
   }
+  const chatToolHooks = createChatToolPluginHooks((sessionId) => store.getRecord(sessionId) ?? null)
   host = new StructuredAgentSessionHost({
     store,
     adapter,
@@ -141,7 +143,10 @@ export async function installOnJournal(
       const record = store.getRecord(sessionId)
       return record && chatFileCleanup ? chatFileCleanup.chatAgentEnded(record) : Promise.resolve()
     },
-    observeCommittedRows: observePRWatchCommittedRows,
+    observeCommittedRows: (sessionId, journal, rows) => {
+      observePRWatchCommittedRows(sessionId, journal, rows)
+      chatToolHooks.observe(sessionId, rows)
+    },
     onSessionStatusChanged: structuredQuestionStatusObserver(deps, store),
     onSessionAtRest: deps.onSessionAtRest,
     readDetachedJobs: readProviderDetachedJobs,
