@@ -29,7 +29,7 @@ type Props = {
   isReadOnly?: boolean
   onAgentPress?: (paneKey: string) => void
   /** Open a provider subagent's transcript inside its parent session. */
-  onSubagentPress?: (paneKey: string, childId: string) => void
+  onSubagentPress?: (paneKey: string, transcriptAgentId: string) => void
   onAgentLongPress?: () => void
   /** The desktop's "Full list" agent activity layout: every row, no summary. */
   fullList?: boolean
@@ -85,7 +85,7 @@ export function WorktreeAgentList({
       isReadOnly={isReadOnly}
       onChildPress={
         onSubagentPress
-          ? (childId: string) => onSubagentPress(node.row.paneKey, childId)
+          ? (transcriptAgentId: string) => onSubagentPress(node.row.paneKey, transcriptAgentId)
           : undefined
       }
       onPress={onAgentPress}
