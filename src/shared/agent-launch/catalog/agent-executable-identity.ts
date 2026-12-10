@@ -20,8 +20,39 @@ const STEP_CODE_CLI_MARKER = /\bAI coding assistant\b|\bstep\s+auth\s+<command>/
 const STEP_CODE_IDENTITY_MARKER =
   /\.stepcode(?:\/|\\)config\.toml\b|\bSTEP_CODING_AGENT_DIR\b|\bSign in with the Step account\b|--provider\b[^\n]*\(default:\s*step\)/i
 const CONTROL_CHAR_PATTERN = /[\0\r\n]/
-// Inline eval flags in wrapper commands (e.g. `node -e ...`) must never execute during passive detection.
-const UNSAFE_WRAPPER_FLAGS = new Set(['-e', '--eval', '-c', '-p', '--print'])
+const ENV_ASSIGNMENT_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*=/
+const SCRIPT_WRAPPER_RUNTIMES = new Set(['node', 'nodejs', 'bun', 'tsx', 'ts-node'])
+const SHELL_BINARIES = new Set([
+  'sh',
+  'bash',
+  'zsh',
+  'dash',
+  'fish',
+  'ksh',
+  'csh',
+  'tcsh',
+  'ash',
+  'cmd',
+  'powershell',
+  'pwsh'
+])
+const SAFE_RUNTIME_BOOLEAN_FLAGS = new Set([
+  '--no-warnings',
+  '--no-deprecation',
+  '--trace-warnings',
+  '--enable-source-maps',
+  '--experimental-strip-types',
+  '--no-experimental-strip-types',
+  '--experimental-vm-modules',
+  '--smol',
+  '--bun'
+])
+const SAFE_RUNTIME_VALUE_FLAGS = new Set([
+  '--conditions',
+  '--max-old-space-size',
+  '--env-file',
+  '--env-file-if-exists'
+])
 
 /** Distinguish StepFun Step Code from Smallstep's `step` CLI and unrelated agents sharing the Pi help template. */
 export function isStepCodeHelpOutput(output: string): boolean {
@@ -83,11 +114,74 @@ export function parseAgentIdentityOverrideCommand(
   }
 }
 
-/** Wrapper invocations like `node /path/to/step.js` need their target script passed before `--help`. */
-export function canProbeOverrideWithPrefixArgs(prefixArgs: readonly string[]): boolean {
-  return (
-    prefixArgs.length > 0 &&
-    !prefixArgs[0].startsWith('-') &&
-    !prefixArgs.some((arg) => UNSAFE_WRAPPER_FLAGS.has(arg))
-  )
+function normalizeCommandBasename(command: string): string {
+  const base = command.split(/[\\/]/).pop() ?? command
+  return base.toLowerCase().replace(/\.(?:exe|cmd|bat|ps1)$/i, '')
+}
+
+function resolveScriptRuntimePrefixArgs(
+  runtime: string,
+  prefixArgs: readonly string[]
+): string[] | null {
+  let index = 0
+  while (index < prefixArgs.length) {
+    const arg = prefixArgs[index]
+    if (runtime === 'bun' && arg === 'run' && index + 1 < prefixArgs.length) {
+      index += 1
+      continue
+    }
+    if (!arg.startsWith('-')) {
+      return arg.length > 0 ? prefixArgs.slice(0, index + 1) : null
+    }
+    if (SAFE_RUNTIME_BOOLEAN_FLAGS.has(arg)) {
+      index += 1
+      continue
+    }
+    const eqIndex = arg.indexOf('=')
+    if (eqIndex > 0 && SAFE_RUNTIME_VALUE_FLAGS.has(arg.slice(0, eqIndex))) {
+      index += 1
+      continue
+    }
+    if (SAFE_RUNTIME_VALUE_FLAGS.has(arg) && index + 1 < prefixArgs.length) {
+      index += 2
+      continue
+    }
+    return null
+  }
+  return null
+}
+
+/** Return safe wrapper prefix args for probing (e.g. `node --no-warnings /path/to/step.js`); reject shells and eval flags. */
+export function resolveWrapperProbePrefixArgs(
+  command: string,
+  prefixArgs: readonly string[]
+): string[] | null {
+  if (prefixArgs.length === 0) {
+    return null
+  }
+  const basename = normalizeCommandBasename(command)
+  if (SCRIPT_WRAPPER_RUNTIMES.has(basename)) {
+    return resolveScriptRuntimePrefixArgs(basename, prefixArgs)
+  }
+  if (basename !== 'env') {
+    return null
+  }
+  let index = 0
+  while (index < prefixArgs.length && ENV_ASSIGNMENT_PATTERN.test(prefixArgs[index])) {
+    index += 1
+  }
+  const innerCommand = prefixArgs[index]
+  if (!innerCommand || innerCommand.startsWith('-')) {
+    return null
+  }
+  const innerBase = normalizeCommandBasename(innerCommand)
+  if (innerBase === 'env' || SHELL_BINARIES.has(innerBase)) {
+    return null
+  }
+  const innerPrefix = prefixArgs.slice(index + 1)
+  if (SCRIPT_WRAPPER_RUNTIMES.has(innerBase)) {
+    const scriptPrefix = resolveScriptRuntimePrefixArgs(innerBase, innerPrefix)
+    return scriptPrefix ? [...prefixArgs.slice(0, index + 1), ...scriptPrefix] : null
+  }
+  return prefixArgs.slice(0, index + 1)
 }

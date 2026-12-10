@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
-  canProbeOverrideWithPrefixArgs,
   isStepCodeHelpOutput,
-  parseAgentIdentityOverrideCommand
+  parseAgentIdentityOverrideCommand,
+  resolveWrapperProbePrefixArgs
 } from './agent-executable-identity'
 
 const STEP_CODE_HELP = `\u001b[1mstep\u001b[22m - AI coding assistant with read, bash, edit, write tools
@@ -81,9 +81,36 @@ describe('parseAgentIdentityOverrideCommand', () => {
     expect(parseAgentIdentityOverrideCommand('   ', 'darwin')).toBeNull()
   })
 
-  it('allows wrapper script probing while blocking inline eval flags and plain CLI flags', () => {
-    expect(canProbeOverrideWithPrefixArgs(['/opt/step-code/dist/step.js'])).toBe(true)
-    expect(canProbeOverrideWithPrefixArgs(['--model', 'step-5'])).toBe(false)
-    expect(canProbeOverrideWithPrefixArgs(['step.js', '-e', 'process.exit(0)'])).toBe(false)
+  it('allows safe script wrapper options while rejecting shells, eval flags, and plain agent flags', () => {
+    expect(resolveWrapperProbePrefixArgs('node', ['/opt/step-code/dist/step.js'])).toEqual([
+      '/opt/step-code/dist/step.js'
+    ])
+    expect(
+      resolveWrapperProbePrefixArgs('node', [
+        '--no-warnings',
+        '/opt/step-code/dist/step.js',
+        '--model',
+        'step-5'
+      ])
+    ).toEqual(['--no-warnings', '/opt/step-code/dist/step.js'])
+    expect(resolveWrapperProbePrefixArgs('bun', ['run', '/opt/step-code/step.ts'])).toEqual([
+      'run',
+      '/opt/step-code/step.ts'
+    ])
+    expect(
+      resolveWrapperProbePrefixArgs('env', [
+        'FOO=bar',
+        'node',
+        '--no-warnings',
+        '/opt/step-code/dist/step.js'
+      ])
+    ).toEqual(['FOO=bar', 'node', '--no-warnings', '/opt/step-code/dist/step.js'])
+
+    expect(resolveWrapperProbePrefixArgs('step', ['--model', 'step-5'])).toBeNull()
+    expect(resolveWrapperProbePrefixArgs('node', ['-e', 'process.exit(0)'])).toBeNull()
+    expect(resolveWrapperProbePrefixArgs('node', ['-pe', '1', 'step.js'])).toBeNull()
+    expect(resolveWrapperProbePrefixArgs('sh', ['-lc', 'step'])).toBeNull()
+    expect(resolveWrapperProbePrefixArgs('env', ['FOO=bar', 'sh', '-lc', 'step'])).toBeNull()
+    expect(resolveWrapperProbePrefixArgs('env', ['-S', 'sh -lc step'])).toBeNull()
   })
 })
