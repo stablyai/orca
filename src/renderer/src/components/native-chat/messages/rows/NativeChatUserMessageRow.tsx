@@ -143,6 +143,8 @@ export function NativeChatUserMessageRow({
       data-native-chat-reply-unavailable={from || replyable ? undefined : ''}
       data-native-chat-rewind-item={rewind && !sending ? message.id : undefined}
       data-native-chat-slack-posted={slackPost?.state === 'posted' ? message.id : undefined}
+      // A "New" line right after it leaves room for its hover actions (`NativeChatTranscriptRow`).
+      data-native-chat-prompt-row
       className={cn(
         'group relative flex flex-col gap-0.5',
         NATIVE_CHAT_ROW_LANDING_RING,

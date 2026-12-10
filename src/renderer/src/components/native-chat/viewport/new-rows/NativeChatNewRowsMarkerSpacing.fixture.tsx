@@ -62,6 +62,19 @@ const scenes = {
     worked: true,
     marker: { key: 'ask', place: 'above-turn-bar' }
   },
+  // The same under a prompt the owner handed over with the workspace, drawn under its divider.
+  tookOver: {
+    messages: [
+      {
+        ...row('ask', 'user', 'Finish the parser fix and open the PR.', 0),
+        orcaNotice: 'took-over',
+        tookOver: { workspace: 'parser-fix', goal: 'Finish the parser fix and open the PR.' }
+      },
+      row('reply', 'assistant', 'The parser fix is in and the PR is open.', 4)
+    ],
+    worked: true,
+    marker: { key: 'ask', place: 'above-turn-bar' }
+  },
   // The "New" line opens a woken turn's reply, under the earlier turn's reply and its actions.
   reply: {
     messages: [
@@ -140,6 +153,9 @@ export const promptHoveredNarrow = scene('prompt', 320, true)
 export const turnBarRest = scene('turnBar', 560, false)
 export const turnBarHovered = scene('turnBar', 560, true)
 export const turnBarHoveredNarrow = scene('turnBar', 320, true)
+/** A handed-over prompt under its divider, then the "New" line above its turn's bar. */
+export const tookOverRest = scene('tookOver', 560, false)
+export const tookOverHovered = scene('tookOver', 560, true)
 /** An earlier reply, then the "New" line opening a later one. */
 export const replyRest = scene('reply', 560, false)
 export const replyHovered = scene('reply', 560, true)
