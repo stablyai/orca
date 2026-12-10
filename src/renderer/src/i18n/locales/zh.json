@@ -5374,7 +5374,11 @@
             "ariaLabel": "{{title}}，{{status}}",
             "onDescription": "始终防止此电脑进入睡眠状态",
             "autoDescription": "代理工作时防止电脑进入睡眠状态",
-            "offDescription": "允许系统正常进入睡眠状态"
+            "offDescription": "允许系统正常进入睡眠状态",
+            "tooltipOn": "保持电脑处于唤醒状态：开启",
+            "tooltipOff": "保持电脑处于唤醒状态：关闭",
+            "tooltipAutoActive": "保持电脑处于唤醒状态：生效中",
+            "tooltipAutoIdle": "保持电脑处于唤醒状态：闲置"
           },
           "StatusBar": {
             "9659e38343": "端口",
