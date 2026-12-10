@@ -32062,9 +32062,7 @@
       "turnOnMemorySaver": "Activer l'Économiseur de mémoire"
     },
     "disk": {
-      "title": "Votre disque est presque plein",
-      "description": "Trouvez les espaces de travail dont vous n'avez plus besoin dans Paramètres > Nettoyage des espaces de travail.",
-      "reviewOld": "Passer en revue les anciens espaces de travail"
+      "title": "Votre disque est presque plein"
     },
     "dontShowAgain": "Ne plus afficher"
   },

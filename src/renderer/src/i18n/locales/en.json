@@ -24412,7 +24412,7 @@
         "pendingNextTurn": "Switches to {{agent}} for your next message",
         "queuedMessageSwitchesTo": "Queued message switches to {{agent}}",
         "thisServer": "this server",
-        "updateHostToSwitch": "Update Orca on {{host}} to switch to {{agent}}",
+        "updateHostToSwitchAgents": "Update Orca on {{host}} to switch agents",
         "hostOff": "{{host}} can't switch agents yet",
         "serverOff": "This server can't switch agents yet",
         "hostUnreachable": "Can't reach {{host}}, so agents can't be switched right now"
@@ -33810,8 +33810,8 @@
     },
     "disk": {
       "title": "Your disk is almost full",
-      "description": "Find workspaces you no longer need in Settings > Workspace Cleanup.",
-      "reviewOld": "Review old workspaces"
+      "descriptionWithFreeSpace": "Your disk has {{size}} left. Delete workspaces you no longer need to free up space.",
+      "reviewWorkspaces": "Review workspaces"
     },
     "dontShowAgain": "Don't show again",
     "orcaChatHistory": {
