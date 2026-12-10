@@ -82,12 +82,11 @@ export function CopyFieldRow(p: { text: string; label: string }): React.JSX.Elem
 function RegionPicker(p: {
   region: LarkRegion
   onPick: (r: LarkRegion) => void
-  stacked?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   return (
     <div
-      className={p.stacked ? 'flex flex-col gap-2' : 'grid grid-cols-2 gap-2'}
+      className="flex flex-col gap-2"
       role="radiogroup"
       aria-label={t('bots.lark.setup.step1Title', 'Choose Feishu or Lark')}
     >
@@ -147,7 +146,7 @@ export function LarkRegionAndQrSteps(
           <p className="mb-2 text-xs font-medium text-muted-foreground">
             {t('bots.lark.setup.step1Title', 'Choose Feishu or Lark')}
           </p>
-          <RegionPicker region={p.step.region} onPick={p.onPickRegion} stacked />
+          <RegionPicker region={p.step.region} onPick={p.onPickRegion} />
         </div>
       ) : (
         <div className="flex flex-col items-center gap-3.5 px-3 pt-1.5 pb-1 text-center">

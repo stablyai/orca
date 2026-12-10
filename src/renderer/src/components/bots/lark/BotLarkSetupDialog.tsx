@@ -339,7 +339,9 @@ export function BotLarkSetupDialog({
       <ConnectorSetupHeader
         connector={LARK}
         title={title}
-        intro={who || isCompactStep ? '' : connectorSetupFor(bot, hostName)}
+        intro={
+          who || isCompactStep || step.kind === 'manual' ? '' : connectorSetupFor(bot, hostName)
+        }
         done={step.kind === 'connected'}
         line={
           who ? (
