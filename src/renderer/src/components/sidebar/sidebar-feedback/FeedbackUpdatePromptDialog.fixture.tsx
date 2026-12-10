@@ -1,0 +1,46 @@
+import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { FeedbackUpdatePromptDialog } from './FeedbackUpdatePromptDialog'
+import { SidebarFeedbackDialog } from './SidebarFeedbackDialog'
+
+const noop = (): void => {}
+
+export const overFeedback = defineFixture({
+  width: 720,
+  store: {
+    updateStatus: { state: 'available', version: '1.4.246', changelog: null },
+    feedbackDraft: {
+      feedback: 'Terminal tabs flicker after waking from sleep.',
+      submitAnonymously: false
+    }
+  },
+  render: () => (
+    <div className="h-[760px]">
+      <SidebarFeedbackDialog open onOpenChange={noop} />
+    </div>
+  ),
+  interact: async () => {
+    const send = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Send')
+    send?.click()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+  }
+})
+
+export const downloading = defineFixture({
+  width: 480,
+  store: { updateStatus: { state: 'downloading', version: '1.4.246', percent: 42 } },
+  render: () => (
+    <div className="h-[260px]">
+      <FeedbackUpdatePromptDialog hasImages={false} onSendAnyway={noop} onClose={noop} />
+    </div>
+  )
+})
+
+export const readyWithScreenshots = defineFixture({
+  width: 480,
+  store: { updateStatus: { state: 'downloaded', version: '1.4.246' } },
+  render: () => (
+    <div className="h-[260px]">
+      <FeedbackUpdatePromptDialog hasImages onSendAnyway={noop} onClose={noop} />
+    </div>
+  )
+})

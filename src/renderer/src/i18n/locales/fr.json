@@ -7711,7 +7711,11 @@
           "attachWhileSending": "Attendez la fin de l'envoi du commentaire en cours avant de joindre d'autres images.",
           "imagesNotDelivered": "Commentaire envoyé, mais la livraison des images n'a pas pu être confirmée.",
           "imagesNotIncluded": "Commentaire envoyé. Vos captures d'écran n'ont pas pu être téléversées et n'ont pas été incluses.",
-          "imagesRejected": "Commentaire envoyé. Vos captures d'écran étaient trop volumineuses pour être téléversées et n'ont pas été incluses."
+          "imagesRejected": "Commentaire envoyé. Vos captures d'écran étaient trop volumineuses pour être téléversées et n'ont pas été incluses.",
+          "updateFirstTitle": "Mettre à jour Orca d'abord ?",
+          "updateFirstDescription": "La version {{version}} est disponible et corrige peut-être déjà ce problème.",
+          "updateFirstScreenshotsLost": "Les captures d'écran ne seront pas conservées après le redémarrage.",
+          "sendAnyway": "Envoyer quand même"
         },
         "SidebarFilter": {
           "e3b3898218": "Ajouter un projet",
