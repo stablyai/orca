@@ -20,6 +20,7 @@ export function useMarkdownPreviewViewport({
   foundation,
   scrollCacheKey,
   initialAnchor,
+  onInitialAnchorSettled,
   content,
   markdownAnnotationsEnabled,
   largePreview = false,
@@ -29,6 +30,7 @@ export function useMarkdownPreviewViewport({
   foundation: MarkdownPreviewFoundation
   scrollCacheKey: string
   initialAnchor: string | null
+  onInitialAnchorSettled?: () => void
   content: string
   largePreview?: boolean
   largeDocument?: MarkdownPreviewDocument | null
@@ -180,7 +182,12 @@ export function useMarkdownPreviewViewport({
   useMarkdownPreviewDomSearch(foundation, largePreview)
 
   useLayoutEffect(() => {
-    if (!initialAnchor || initialAnchor === lastAppliedInitialAnchorRef.current) {
+    if (!initialAnchor) {
+      // Why: a cleared anchor ends that request, so asking for the same heading again reveals it again.
+      lastAppliedInitialAnchorRef.current = null
+      return
+    }
+    if (initialAnchor === lastAppliedInitialAnchorRef.current) {
       return
     }
 
@@ -190,18 +197,28 @@ export function useMarkdownPreviewViewport({
     const tryRevealAnchor = (): void => {
       if (scrollToAnchor(initialAnchor)) {
         lastAppliedInitialAnchorRef.current = initialAnchor
+        onInitialAnchorSettled?.()
         return
       }
 
       attempts += 1
       if (attempts < 30) {
         frameId = window.requestAnimationFrame(tryRevealAnchor)
+      } else {
+        onInitialAnchorSettled?.()
       }
     }
 
     tryRevealAnchor()
     return () => window.cancelAnimationFrame(frameId)
-  }, [content, initialAnchor, largeDocument, lastAppliedInitialAnchorRef, scrollToAnchor])
+  }, [
+    content,
+    initialAnchor,
+    largeDocument,
+    lastAppliedInitialAnchorRef,
+    onInitialAnchorSettled,
+    scrollToAnchor
+  ])
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {

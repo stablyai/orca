@@ -18,11 +18,13 @@ import type { BotItemRecord } from './bot-items-schema'
 import { botOfSession } from './bot-session-tabs'
 import {
   readSideChatRuns,
+  sideChatBoundAutomations,
+  sideChatOwesNoRunsOrAutomations,
   unbindFinishedRuns,
   type SideChatRuns
 } from './bot-side-chat-active-runs'
 
-export { BOT_SIDE_CHAT_NOTICE_SENDER }
+export { BOT_SIDE_CHAT_NOTICE_SENDER, sideChatBoundAutomations, sideChatOwesNoRunsOrAutomations }
 const LIMIT = 10
 const EMPTY = { handedOver: false, targetSessionId: null, notified: false } as const
 const suppressed = new Map<string, number>()
@@ -151,13 +153,7 @@ export async function handOverBotChatToHome(
         fromIds.filter((f) => f !== to && handOverCoordinatorChatRuns(activeDb, f, to)).length > 0
       )
     }
-    const autosOf = () =>
-      (rt.listAutomations?.() ?? []).filter(
-        (a) =>
-          a.bot?.botId === bot.id &&
-          a.bot.runsIn === 'chat' &&
-          matchIds.has(a.bot.chat?.sessionId ?? '')
-      )
+    const autosOf = () => sideChatBoundAutomations(rt.listAutomations?.() ?? [], bot.id, matchIds)
     const isHome = !isRep && reason !== 'deleted' && botHomeOfSession(bot, chatId, rootOf) !== null
     let resolvedHome: BotHomeOf | undefined = input.homeOf
     const resolveHomeOf = (): BotHomeOf => {

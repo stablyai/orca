@@ -110,7 +110,7 @@ export function restoreAutomaticAccountSwitchProviderMap<T>(
 export function nextAutomaticAccountSwitchState(
   settings: AutomaticAccountSwitchSettings,
   provider: AutomaticAccountSwitchProvider,
-  cooldownKey: string,
+  cooldownKey: string | undefined,
   resetAt: number,
   handledCutIds: readonly string[],
   now: number,
@@ -123,7 +123,7 @@ export function nextAutomaticAccountSwitchState(
       nextCooldowns[key] = until
     }
   }
-  if (Number.isFinite(resetAt) && resetAt > now) {
+  if (cooldownKey && Number.isFinite(resetAt) && resetAt > now) {
     nextCooldowns[cooldownKey] = Math.max(nextCooldowns[cooldownKey] ?? 0, resetAt)
   }
   for (const [key, until] of Object.entries(extraCooldowns ?? {})) {
@@ -152,7 +152,6 @@ const HostOwnedSettingsSchema = z.object({
   refreshLocalBaseRefOnWorktreeCreate: z.boolean(),
   localBaseRefSuggestionDismissed: z.boolean(),
   codexShareHistoryAcrossAccounts: z.boolean(),
-  experimentalRustTerminalHost: z.boolean(),
   providerAccountOrder: ProviderAccountOrderSchema,
   automaticAccountSwitching: z.boolean(),
   pausedAccounts: PausedAccountsSchema,
@@ -195,7 +194,6 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   refreshLocalBaseRefOnWorktreeCreate: false,
   localBaseRefSuggestionDismissed: false,
   codexShareHistoryAcrossAccounts: true,
-  experimentalRustTerminalHost: false,
   providerAccountOrder: {},
   automaticAccountSwitching: false,
   pausedAccounts: {},
@@ -203,7 +201,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   deleteOrcaChatsWithWorkspace: false,
   deleteAgentTranscriptsWithWorkspace: false,
   nativeChatAutoName: true,
-  nativeChatAutoContinueAfterUsageLimit: false,
+  nativeChatAutoContinueAfterUsageLimit: true,
   nativeChatIdleStopMinutes: DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES,
   nativeChatIdleCompaction: true,
   nativeChatInheritShellEnvironment: true,

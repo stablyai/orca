@@ -1,8 +1,16 @@
 // The runtime's own chats, bots and workers, as the conversation seam reaches them.
+import type { AgentChildWorkRecord } from '../../shared/agent-status/child-work/agent-status-child-work'
+import { summarizeLiveBackgroundWork } from '../../shared/agent-status/child-work/agent-background-work'
 import { runtimeBotConversations } from '../bots/bot-conversations'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { runtimeChatHost } from './external-conversation-chat'
 import type { ExternalConversationHost } from './external-conversation-host'
+
+/** Live top-level Claude background commands and subagents, excluding monitors and worker commands. */
+export function countClaudeBackgroundTasks(records: readonly AgentChildWorkRecord[]): number {
+  return summarizeLiveBackgroundWork(records).count
+}
 
 export function runtimeConversationHost(runtime: OrcaRuntimeService): ExternalConversationHost {
   return {
@@ -14,6 +22,10 @@ export function runtimeConversationHost(runtime: OrcaRuntimeService): ExternalCo
         const { readConnectorWorkerActivity } =
           await import('../runtime/rpc/methods/orchestration/worker/connector-worker-activity')
         return readConnectorWorkerActivity(runtime, sessionIds)
+      },
+      readTasks: (sessionIds) => {
+        const host = getStructuredAgentSessionHost()
+        return new Map(sessionIds.map((id) => [id, host?.reads.readBackgroundWork(id).count ?? 0]))
       }
     }
   }

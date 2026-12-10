@@ -3,6 +3,7 @@ import {
   isAiVaultAgent,
   type AiVaultAgent
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
 
 /**
  * Names the user gave terminal tabs, remembered per agent session so Session History keeps them
@@ -36,7 +37,8 @@ const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]+/g
 
 /** One spelling for stored and compared names, so an unchanged name never rewrites storage. */
 export function normalizeTerminalSessionName(title: string | null | undefined): string {
-  return (title ?? '').replace(CONTROL_CHARACTERS, ' ').trim().slice(0, TITLE_MAX_LENGTH).trim()
+  const name = (title ?? '').replace(CONTROL_CHARACTERS, ' ').trim()
+  return sliceAtCodeUnitLimit(name, TITLE_MAX_LENGTH).trim()
 }
 
 function storage(): Storage | null {
