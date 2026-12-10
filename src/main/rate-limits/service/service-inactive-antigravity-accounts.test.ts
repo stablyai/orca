@@ -309,21 +309,6 @@ describe.skipIf(process.platform === 'win32')(
       expect(saved.slice(1)).toEqual([bobRefreshed, carol.credentials, dave.credentials])
     })
 
-    it('keeps saved tokens and probes nothing while the active login is unreadable', async () => {
-      const active = makeAccount('active')
-      const bob = makeAccount('bob', fakeCred('bob', 'ref-bob', 'access-old'))
-      const harness = createHarness([active, bob], active.credentials)
-      vi.mocked(fetchInactiveAntigravityAccountUsage).mockImplementation(async () => {
-        harness.setActiveCredential('unreadable')
-        return okRead(20, fakeCred('bob', 'ref-bob', 'access-new'))
-      })
-      await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
-      expect(harness.getVault().accounts[1]?.credentials).toBe(bob.credentials)
-      vi.advanceTimersByTime(MIN_REFETCH_MS + 1_000)
-      await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
-      expect(fetchInactiveAntigravityAccountUsage).toHaveBeenCalledTimes(1)
-    })
-
     it('aborts in-flight inactive pass on account switch and skips agy older than 1.5.16', async () => {
       const active = makeAccount('active')
       const bob = makeAccount('bob')
