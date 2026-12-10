@@ -1,3 +1,6 @@
+import { stat } from 'node:fs/promises'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { AgentSessionPreSpawnError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { setProviderRelayRunPlacement } from '../../provider-relay/app-provider-relays'
 import {
   launchProviderRelayFrontPin,
@@ -36,6 +39,27 @@ export function checkSharedRelayFrontPin(
     const chat = { chatKey: input.sessionId }
     refuseUnrelayedFront(chat, launchProviderRelayFrontPin(chat, input.launch.env), null)
   }
+}
+
+/** Shared ACP servers spawn in a neutral folder instead of the chat's cwd, so check the chat's
+ *  folder before starting or reusing a server. Only definitive absence blames the folder. */
+export async function assertSharedServerLaunchFolder(cwd: string | undefined): Promise<void> {
+  if (!cwd) {
+    return
+  }
+  try {
+    if ((await stat(cwd)).isDirectory()) {
+      return
+    }
+  } catch (error) {
+    if (!isDefinitiveAbsence(error)) {
+      return
+    }
+  }
+  throw new AgentSessionPreSpawnError(
+    new Error(`the folder this chat ran in no longer exists: ${cwd}`),
+    { reason: 'launchFolderMissing' }
+  )
 }
 
 export function attachSharedServerLease(

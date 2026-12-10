@@ -27,6 +27,7 @@ import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-
 import { acpRunRequests } from '../acp-tool-free-run'
 import type { AcpStructuredChild } from '../children/acp-structured-child'
 import type { AcpSharedServerPool } from '../../shared-server/acp-shared-server-pool'
+import { assertSharedServerLaunchFolder } from '../../shared-server/acp-shared-server-start'
 
 type SpawnSlot = {
   lane: AcpStructuredLane | null
@@ -196,6 +197,7 @@ export async function spawnAcpStructuredConnection(input: {
                 get: () => pendingRefresh
               }
               try {
+                await assertSharedServerLaunchFolder(spawning.cwd)
                 opened = await input.sharedServers.open({
                   launch: { ...processLaunch, args: spawning.args, cwd },
                   sessionId,
