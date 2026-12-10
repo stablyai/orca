@@ -407,3 +407,28 @@ describe('deleted folder-workspace captured terminal-agent session cleanup', () 
     expect(pass2.resumeAfter).toBeUndefined()
   })
 })
+
+it('keeps Windows paths that match only through a symlink without resolving them', async () => {
+  const fs = await import('node:fs/promises')
+  const realpathProbe = vi.spyOn(fs, 'realpath')
+  const platform = process.platform
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-06-01T12:00:00Z'))
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  try {
+    const answers = [
+      { letter: 'C', share: null, at: Date.parse('2026-06-01T12:00:00Z'), lookup: 'read' as const }
+    ]
+    expect(await isCwdInsideExistingFolder('C:\\alias\\chat', 'C:\\work', undefined, answers)).toBe(
+      false
+    )
+    expect(
+      await isCwdInsideExistingFolder('C:\\vanished\\chat', 'C:\\vanished', undefined, answers)
+    ).toBe(false)
+    expect(realpathProbe).not.toHaveBeenCalled()
+  } finally {
+    Object.defineProperty(process, 'platform', { value: platform })
+    vi.useRealTimers()
+    realpathProbe.mockRestore()
+  }
+})

@@ -119,11 +119,14 @@ export async function collectMatchedFolderSessions(input: {
     if (input.signal?.aborted || input.budgetExpired()) {
       return { matchedByEntry, realFolders }
     }
-    if (!isSafeCleanupPath(entry.folderPath, wslMappedDrives)) continue
+    if (!isSafeCleanupPath(entry.folderPath, wslMappedDrives)) {
+      continue
+    }
     const needPrimary = !scopeSet.has(entry.folderPath)
     let real = realFolders.get(entry.folderPath)
     if (real === undefined) {
-      real = process.platform === 'win32' ? null : await realpath(entry.folderPath).catch(() => null)
+      real =
+        process.platform === 'win32' ? null : await realpath(entry.folderPath).catch(() => null)
       realFolders.set(entry.folderPath, real)
     }
     const needReal = Boolean(real && real !== entry.folderPath && !scopeSet.has(real))
@@ -166,7 +169,9 @@ export async function collectMatchedFolderSessions(input: {
       return { matchedByEntry, realFolders }
     }
     if (
-      !session.cwd || !isSafeCleanupPath(session.cwd, wslMappedDrives) || !isSafeCleanupPath(session.filePath, wslMappedDrives) ||
+      !session.cwd ||
+      !isSafeCleanupPath(session.cwd, wslMappedDrives) ||
+      !isSafeCleanupPath(session.filePath, wslMappedDrives) ||
       normalizeExecutionHostId(session.executionHostId) !== LOCAL_EXECUTION_HOST_ID ||
       parseWslUncPath(session.filePath) ||
       (session.cwd ? parseWslUncPath(session.cwd) : false) ||

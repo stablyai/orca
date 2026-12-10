@@ -55,7 +55,7 @@ export function normalizeCapturedDeletedWorkspaceSessions(
     if (!raw || typeof raw !== 'object') {
       continue
     }
-    const candidate = raw as Record<string, unknown>
+    const candidate: Record<string, unknown> = raw
     const agent = typeof candidate.agent === 'string' ? candidate.agent.trim() : ''
     const providerSessionId =
       typeof candidate.providerSessionId === 'string' ? candidate.providerSessionId.trim() : ''

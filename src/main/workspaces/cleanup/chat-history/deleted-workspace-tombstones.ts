@@ -13,8 +13,11 @@ import {
   type CapturedDeletedWorkspaceSession,
   type DeletedWorkspaceFolderTombstone
 } from '../../../../shared/workspace-cleanup/deleted-workspace-folder-tombstone'
-import { wslMappedDriveAnswers, type WslMappedDriveAnswer } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
-import { isSafeCleanupPath } from './folder-presence'
+import {
+  wslMappedDriveAnswers,
+  type WslMappedDriveAnswer
+} from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
+import { isSafeCleanupPath, presence } from './folder-presence'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import type { RuntimeWorktreeLifecycleEvent } from '../../../runtime/workspaces/lifecycle/worktree-lifecycle-event'
 
@@ -145,11 +148,22 @@ export async function isCwdInsideExistingFolder(
   realFolder?: string | null,
   answers: readonly WslMappedDriveAnswer[] | undefined = wslMappedDriveAnswers()
 ): Promise<boolean> {
-  if (!cwd || !folderPath || !isSafeCleanupPath(cwd, answers) || !isSafeCleanupPath(folderPath, answers) || cwd.split(/[\\/]+/).includes('..')) {
+  if (
+    !cwd ||
+    !folderPath ||
+    !isSafeCleanupPath(cwd, answers) ||
+    !isSafeCleanupPath(folderPath, answers) ||
+    cwd.split(/[\\/]+/).includes('..')
+  ) {
     return false
   }
   if (process.platform === 'win32') {
-    return win32.isAbsolute(cwd) && win32.isAbsolute(folderPath) && isPathInsideOrEqual(win32.resolve(folderPath), win32.resolve(cwd))
+    return (
+      win32.isAbsolute(cwd) &&
+      win32.isAbsolute(folderPath) &&
+      (await presence(folderPath)) === 'present' &&
+      isPathInsideOrEqual(win32.resolve(folderPath), win32.resolve(cwd))
+    )
   }
   const canonicalFolder =
     realFolder !== undefined ? realFolder : await realpath(folderPath).catch(() => null)

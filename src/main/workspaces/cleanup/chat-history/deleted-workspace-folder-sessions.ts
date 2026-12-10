@@ -188,7 +188,10 @@ export async function sweepDeletedFolderWorkspaceSessions(
         removedAt: entry.removedAt
       }
       try {
-        const r = await deleteOther({ targets: [reqTarget], now: deps.now, wslMappedDrives }, deps.signal)
+        const r = await deleteOther(
+          { targets: [reqTarget], now: deps.now, wslMappedDrives },
+          deps.signal
+        )
         recordTranscriptRemovalTotals(agents, [t], r)
         transcripts.deleted += r.deleted
         transcripts.failed += r.failed
