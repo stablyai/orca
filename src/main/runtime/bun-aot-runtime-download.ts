@@ -3,6 +3,28 @@ import { createWriteStream } from 'node:fs'
 import { chmod, mkdir, rename, rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import process from 'node:process'
+import {
+  getReleaseRepoForChannel,
+  getVersionChannel,
+  MAIN_RELEASE_REPO,
+  normalizeTagToVersion
+} from '../../shared/updater/release-channel'
+
+export function bunAotRuntimeDownloadUrl(
+  appVersion: string,
+  platform: 'darwin' | 'linux' | 'win32',
+  arch: 'arm64' | 'x64'
+): string {
+  const override = process.env.ORCA_BUN_AOT_RUNTIME_URL?.trim()
+  if (override) {
+    return override
+  }
+  const channel = getVersionChannel(appVersion)
+  const repo = channel ? getReleaseRepoForChannel(channel) : MAIN_RELEASE_REPO
+  const normalizedVersion = normalizeTagToVersion(appVersion)
+  const exeSuffix = platform === 'win32' ? '.exe' : ''
+  return `https://github.com/${repo}/releases/download/v${normalizedVersion}/orca-runtime-${platform}-${arch}${exeSuffix}`
+}
 
 export async function downloadAndVerifyBunAotBinary(options: {
   url: string
