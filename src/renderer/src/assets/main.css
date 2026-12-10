@@ -2945,18 +2945,19 @@ html.native-shell .app-layout {
   color: var(--accent-foreground);
 }
 
-/* Why: the split-pane landing card and the agent picker's pane are flat surfaces, so their highlight
-   is a plain fill on --popover with no ring; these out-rank the palette rules above in both themes. */
+/* Why: the split-pane landing card and the agent picker's pane are flat surfaces (some inside
+   bg-muted/55 cards), so their highlight is a translucent foreground fill with no ring; these
+   out-rank the palette rules above in both themes and stay visible over tinted surfaces. */
 .split-pane-landing [data-slot='command-item'].jump-palette-item[data-selected='true'],
 [data-agent-launch-setup] [data-slot='command-item'].jump-palette-item[data-selected='true'] {
-  --jump-palette-selection-surface: color-mix(in srgb, var(--foreground) 12%, var(--popover));
+  --jump-palette-selection-surface: color-mix(in srgb, var(--foreground) 12%, transparent);
   background: var(--jump-palette-selection-surface);
   box-shadow: none;
 }
 
 .dark .split-pane-landing [data-slot='command-item'].jump-palette-item[data-selected='true'],
 .dark [data-agent-launch-setup] [data-slot='command-item'].jump-palette-item[data-selected='true'] {
-  --jump-palette-selection-surface: color-mix(in srgb, var(--foreground) 8%, var(--popover));
+  --jump-palette-selection-surface: color-mix(in srgb, var(--foreground) 14%, transparent);
   background: var(--jump-palette-selection-surface);
   box-shadow: none;
 }
