@@ -12,7 +12,12 @@ import {
   type LinearIssueLease
 } from './linear-issue-read-lifecycle'
 import { pendingLinearIssueWrites, projectLinearIssue } from './linear-issue-write-publication'
-import { createLinearIssueReconciler, rows, replaceRows } from './linear-issue-read-reconciliation'
+import {
+  createLinearIssueReconciler,
+  patchLinearIssueData,
+  rows,
+  replaceRows
+} from './linear-issue-read-reconciliation'
 
 export type LinearIssueData =
   | LinearIssue
@@ -115,18 +120,16 @@ export function openLinearIssueRead<T extends LinearIssueData>(args: {
   const lifecycle = {
     scope: args.scope,
     patch: (id: string, patch: Partial<LinearIssue>) => {
-      if (view.kind === 'abandoned' || warm === null || !rows(warm).some((row) => row.id === id)) {
+      const patched = patchLinearIssueData(warm, id, patch)
+      if (view.kind === 'abandoned' || warm === patched) {
         return
       }
-      warm = replaceRows(
-        warm,
-        rows(warm).map((row) => (row.id === id ? { ...row, ...patch } : row))
-      )
+      warm = patched
       view = { ...view, data: warm }
       notify()
     },
     edge: (id: string, confirmed = false) => {
-      if (!active) {
+      if (view.kind === 'abandoned') {
         return
       }
       if (confirmed) {
@@ -148,12 +151,7 @@ export function openLinearIssueRead<T extends LinearIssueData>(args: {
           rows(warm).map((row) => projectLinearIssue(args.scope, row))
         )
       }
-      view =
-        warm !== null
-          ? view.kind === 'error'
-            ? { ...view, data: warm }
-            : { kind: 'data', data: warm }
-          : { kind: 'loading', data: null }
+      view = warm === null ? { kind: 'loading', data: null } : { ...view, data: warm }
       notify()
     },
     drain: () => {

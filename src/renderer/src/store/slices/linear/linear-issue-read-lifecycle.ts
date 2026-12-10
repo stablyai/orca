@@ -37,6 +37,21 @@ export type IssueReadLifecycle = {
   abandon: () => void
 }
 export const reads = new Map<string, Set<IssueReadLifecycle>>()
+type IssuePatchListener = (id: string, patch: Partial<LinearIssue>) => void
+const issuePatchListeners = new Map<string, Set<IssuePatchListener>>()
+
+export function subscribeLinearIssuePatches(contextKey: string, listener: IssuePatchListener) {
+  const listeners = issuePatchListeners.get(contextKey) ?? new Set<IssuePatchListener>()
+  issuePatchListeners.set(contextKey, listeners)
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+    if (listeners.size === 0) {
+      issuePatchListeners.delete(contextKey)
+    }
+  }
+}
+
 export function scopedReads(scope: LinearReadScope) {
   return reads.get(scope.contextKey) ?? []
 }
@@ -64,6 +79,9 @@ export function publishLinearIssuePatch(
 ) {
   for (const read of scopedReads(scope)) {
     read.patch(id, patch)
+  }
+  for (const listener of issuePatchListeners.get(scope.contextKey) ?? []) {
+    notifyPublication(() => listener(id, patch))
   }
 }
 

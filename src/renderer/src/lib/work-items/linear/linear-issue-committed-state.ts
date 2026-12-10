@@ -1,9 +1,13 @@
 import { useCallback, useLayoutEffect, useMemo, useReducer, useRef } from 'react'
+import type { LinearIssue } from '../../../../../shared/linear/issue-types'
+import type { LinearCollectionResult } from '../../../../../shared/linear/workspace-types'
 import type { LinearReadScope } from '@/store/slices/linear/linear-slice-scope'
-import type {
-  LinearIssueLease,
-  LinearIssueView
+import {
+  subscribeLinearIssuePatches,
+  type LinearIssueLease,
+  type LinearIssueView
 } from '@/store/slices/linear/linear-issue-read-lifecycle'
+import { patchLinearIssueData } from '@/store/slices/linear/linear-issue-read-reconciliation'
 
 type Receipt<T> = {
   target: string
@@ -61,11 +65,15 @@ export function useLinearCommittedState<T>(
         if (!fields.length) {
           return previous
         }
+        const value = action.apply(previous.value, fields)
+        if (value === previous.value) {
+          return previous
+        }
         const origins = { ...previous.origins }
         for (const field of fields) {
           origins[field] = action
         }
-        return { ...previous, value: action.apply(previous.value, fields), origins }
+        return { ...previous, value, origins }
       }
       if (
         !reconstructWhole &&
@@ -148,7 +156,8 @@ export function useLinearIssueResult<T extends object | null>(
   target: string,
   data: T,
   scope: LinearReadScope,
-  projectSeed?: (previous: { target: string; value: IssueResult<T> }) => Partial<IssueResult<T>>
+  projectSeed?: (previous: { target: string; value: IssueResult<T> }) => Partial<IssueResult<T>>,
+  patchData?: (data: T, id: string, patch: Partial<LinearIssue>) => T
 ) {
   const seed: IssueResult<T> = {
     data,
@@ -164,6 +173,23 @@ export function useLinearIssueResult<T extends object | null>(
     projectSeed && ((previous) => ({ ...seed, ...projectSeed(previous) }))
   )
   const { publish, read: consumeRead } = saved
+  const { contextKey } = scope
+  useLayoutEffect(() => {
+    if (!patchData) {
+      return
+    }
+    return subscribeLinearIssuePatches(contextKey, (id, patch) => {
+      // 补丁不覆盖整批数据的读取凭据，React 重放时仍能恢复原有列表。
+      publish(
+        (previous) => {
+          const data = patchData(previous.data, id, patch)
+          return data === previous.data ? previous : { ...previous, data }
+        },
+        undefined,
+        { fields: ['issuePatches'] }
+      )
+    })
+  }, [contextKey, patchData, publish])
   const setData = useCallback(
     (data: T) =>
       publish(
@@ -251,12 +277,9 @@ export function useLinearIssueResult<T extends object | null>(
   }
 }
 
-export function useLinearIssueListResult<T extends object>(
-  collectionKey: string,
-  limit: number,
-  data: T,
-  scope: LinearReadScope
-) {
+export function useLinearIssueListResult<
+  T extends LinearIssue[] | LinearCollectionResult<LinearIssue>
+>(collectionKey: string, limit: number, data: T, scope: LinearReadScope) {
   return useLinearIssueResult(
     JSON.stringify([collectionKey, limit]),
     data,
@@ -270,6 +293,7 @@ export function useLinearIssueListResult<T extends object>(
         previous[1] < limit
         ? { data: value.data, hasMore: value.hasMore, loading: true }
         : {}
-    }
+    },
+    patchLinearIssueData
   )
 }
