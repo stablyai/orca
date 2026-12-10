@@ -1,17 +1,18 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
-import {
-  FlatList,
-  Platform,
-  Text,
-  View,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent
-} from 'react-native'
+import { FlatList, Platform, Text, View, type ViewStyle } from 'react-native'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { MobileNativeChatRowProps } from '../projection/use-mobile-native-chat-row-props'
 import { MobileNativeChatMessage } from '../messages/MobileNativeChatMessage'
 import { MobileNativeChatOpenSubagentContext } from '../messages/mobile-native-chat-open-subagent'
+import {
+  pickSubagentSheetAnchor,
+  subagentSheetAnchorShift,
+  type SubagentSheetAnchor,
+  type SubagentSheetCell
+} from './mobile-native-chat-subagent-sheet-anchor'
+
+const ROW_ID = 'subagent-sheet-row:'
 
 function MobileNativeChatSubagentSheetRow({
   item,
@@ -20,7 +21,11 @@ function MobileNativeChatSubagentSheetRow({
   item: MobileNativeChatRowProps
   fontScale: number
 }): React.JSX.Element {
-  return <MobileNativeChatMessage {...item} fontScale={fontScale} />
+  return (
+    <View testID={`${ROW_ID}${item.rowKey}`}>
+      <MobileNativeChatMessage {...item} fontScale={fontScale} />
+    </View>
+  )
 }
 
 const MemoSubagentSheetRow = memo(MobileNativeChatSubagentSheetRow)
@@ -37,6 +42,74 @@ const KEEP_TAIL_WHEN_NEAR = { minIndexForVisible: 0, autoscrollToTopThreshold: N
 const IS_WEB = Platform.OS === 'web'
 // Consecutive pages that add no rows for this child before we stop asking.
 const MAX_EMPTY_PAGES = 8
+// RN Web passes it through to CSS; ViewStyle doesn't name it.
+type NoBrowserAnchoring = ViewStyle & { overflowAnchor: 'none' }
+// Chromium would anchor too and double our correction; WKWebView has no CSS anchoring, so we are the only owner.
+const WEB_SCROLLER: NoBrowserAnchoring = { overflowAnchor: 'none' }
+
+function domElementOf(node: unknown): HTMLElement | null {
+  return typeof HTMLElement !== 'undefined' && node instanceof HTMLElement ? node : null
+}
+
+// Layout offsets ignore the inverted list's scaleY(-1), so tops count from the newest end like scrollTop.
+function topWithin(el: Element, scroller: Element): number | undefined {
+  let top = 0
+  let at: Element | null = el
+  while (at instanceof HTMLElement && at !== scroller) {
+    top += at.offsetTop
+    at = at.offsetParent
+  }
+  return at === scroller ? top : undefined
+}
+
+function drawnCells(scroller: HTMLElement): SubagentSheetCell[] {
+  return Array.from(scroller.querySelectorAll(`[data-testid^="${ROW_ID}"]`), (el) => ({
+    key: el.getAttribute('data-testid')?.slice(ROW_ID.length) ?? '',
+    top: topWithin(el, scroller) ?? Number.NaN,
+    height: el instanceof HTMLElement ? el.offsetHeight : 0
+  })).filter((c) => Number.isFinite(c.top))
+}
+
+// RN Web lacks maintainVisibleContentPosition: keep the reader's row in place when the newest end grows while they are scrolled up.
+function useWebNewestEndAnchor(
+  list: React.RefObject<FlatList<MobileNativeChatRowProps> | null>
+): void {
+  useEffect(() => {
+    const scroller = domElementOf(list.current?.getScrollableNode())
+    const content = scroller?.firstElementChild
+    if (!IS_WEB || !scroller || !content || typeof ResizeObserver === 'undefined') {
+      return
+    }
+    let anchor: SubagentSheetAnchor | null = null
+    const remember = (offset: number): void => {
+      anchor = offset > NEAR_TAIL_PX ? pickSubagentSheetAnchor(drawnCells(scroller), offset) : null
+    }
+    const onScroll = (): void => remember(scroller.scrollTop)
+    // Runs after layout and before paint, so the reader never sees the shifted frame.
+    const observer = new ResizeObserver(() => {
+      const row = anchor
+        ? scroller.querySelector(`[data-testid="${ROW_ID}${CSS.escape(anchor.key)}"]`)
+        : null
+      const shift = subagentSheetAnchorShift(
+        anchor,
+        row ? topWithin(row, scroller) : undefined,
+        NEAR_TAIL_PX
+      )
+      const offset = scroller.scrollTop + shift
+      if (shift !== 0) {
+        list.current?.scrollToOffset({ offset, animated: false })
+      }
+      // Track the offset we wrote so a second resize before the scroll event does not count the shift twice.
+      remember(offset)
+    })
+    observer.observe(content)
+    scroller.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      observer.disconnect()
+      scroller.removeEventListener('scroll', onScroll)
+    }
+  }, [list])
+}
 
 export function MobileNativeChatSubagentSheetList({
   rows,
@@ -59,8 +132,7 @@ export function MobileNativeChatSubagentSheetList({
   )
   const newestFirst = useMemo(() => rows.toReversed(), [rows])
   const listRef = useRef<FlatList<MobileNativeChatRowProps>>(null)
-  const offsetRef = useRef(0)
-  const sizeRef = useRef({ height: 0, newest: '' })
+  useWebNewestEndAnchor(listRef)
   const [pausedAtRows, setPausedAtRows] = useState<number | null>(null)
   // New rows for this child lift the pause by changing the count.
   const paused = pausedAtRows === rows.length
@@ -98,24 +170,6 @@ export function MobileNativeChatSubagentSheetList({
     emptyPages.current += 1
     requestPage(onLoadEarlier)
   }, [onLoadEarlier, requestPage, rows.length])
-  const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    offsetRef.current = e.nativeEvent.contentOffset.y
-  }, [])
-  // RN Web lacks maintainVisibleContentPosition: when a new row lands while the reader is up, shift by its height.
-  const onContentSizeChange = useCallback(
-    (_w: number, height: number) => {
-      const prev = sizeRef.current
-      const newest = newestFirst[0]?.rowKey ?? ''
-      sizeRef.current = { height, newest }
-      if (IS_WEB && prev.height > 0 && prev.newest !== newest && offsetRef.current > NEAR_TAIL_PX) {
-        listRef.current?.scrollToOffset({
-          offset: offsetRef.current + (height - prev.height),
-          animated: false
-        })
-      }
-    },
-    [newestFirst]
-  )
   const renderItem = useCallback(
     ({ item }: { item: MobileNativeChatRowProps }) => (
       <MemoSubagentSheetRow item={item} fontScale={fontScale} />
@@ -141,10 +195,8 @@ export function MobileNativeChatSubagentSheetList({
         contentContainerStyle={styles.listContent}
         initialNumToRender={20}
         windowSize={7}
+        style={IS_WEB ? WEB_SCROLLER : undefined}
         maintainVisibleContentPosition={IS_WEB ? undefined : KEEP_TAIL_WHEN_NEAR}
-        onScroll={IS_WEB ? onScroll : undefined}
-        scrollEventThrottle={16}
-        onContentSizeChange={IS_WEB ? onContentSizeChange : undefined}
         ListFooterComponent={paused ? undefined : (history?.header ?? undefined)}
         ListEmptyComponent={history?.header && !paused ? undefined : empty}
         onEndReached={onLoadEarlier && !paused ? () => requestPage(onLoadEarlier) : undefined}
