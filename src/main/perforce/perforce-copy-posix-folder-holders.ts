@@ -1,4 +1,4 @@
-import { readdir, readlink, realpath } from 'node:fs/promises'
+import { readdir, readlink, realpath, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { LSOF_NONBLOCKING_ARGS } from '../../shared/process-observation/lsof-nonblocking-args'
@@ -46,16 +46,37 @@ async function macCwdHolders(prefixes: readonly string[]): Promise<number[]> {
   return parseLsofCwdHolders(result.stdout, prefixes)
 }
 
+const errorCode = (error: unknown): string | undefined => (error as NodeJS.ErrnoException).code
+
+/** The process's working folder, or null when it has exited or belongs to another user. */
+async function linuxCwd(pid: string): Promise<string | null> {
+  try {
+    return await readlink(`/proc/${pid}/cwd`)
+  } catch (error) {
+    const code = errorCode(error)
+    if (code === 'ENOENT' || code === 'ESRCH') {
+      return null
+    }
+    // Why: another user's process (every root one) is unreadable and Orca could not end it either;
+    // one of the user's own that cannot be read may hold the copy, so removal must not go ahead.
+    const owner = await stat(`/proc/${pid}`).then(
+      (stats) => stats.uid,
+      (statError: unknown) => (errorCode(statError) === 'ENOENT' ? null : undefined)
+    )
+    if (owner === null || (owner !== undefined && owner !== process.getuid?.())) {
+      return null
+    }
+    throw new Error(`could not read the working folder of process ${pid} (${code})`)
+  }
+}
+
 async function linuxCwdHolders(prefixes: readonly string[]): Promise<number[]> {
   // Why it may throw: without /proc nothing can be checked, and removal must not read that as "free".
   const pids = (await readdir('/proc')).filter((entry) => PID.test(entry))
   const found: number[] = []
   for (let i = 0; i < pids.length; i += PROC_BATCH) {
     const batch = pids.slice(i, i + PROC_BATCH)
-    // Another user's process or one that just exited cannot be read; Orca could not end it either.
-    const cwds = await Promise.all(
-      batch.map((pid) => readlink(`/proc/${pid}/cwd`).catch(() => null))
-    )
+    const cwds = await Promise.all(batch.map(linuxCwd))
     cwds.forEach((cwd, index) => {
       if (cwd && inside(cwd, prefixes)) {
         found.push(Number(batch[index]))
