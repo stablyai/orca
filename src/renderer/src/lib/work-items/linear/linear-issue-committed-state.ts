@@ -148,20 +148,20 @@ export function useLinearIssueResult<T extends object | null>(
   target: string,
   data: T,
   scope: LinearReadScope,
-  projectDataSeed?: (data: T, previousTarget: string) => T
+  projectSeed?: (previous: { target: string; value: IssueResult<T> }) => Partial<IssueResult<T>>
 ) {
+  const seed: IssueResult<T> = {
+    data,
+    loading: false,
+    error: null,
+    hasMore: false,
+    settledUrl: null
+  }
   const saved = useLinearCommittedState<IssueResult<T>>(
     target,
-    { data, loading: false, error: null, hasMore: false, settledUrl: null },
+    seed,
     scope,
-    projectDataSeed &&
-      ((previous) => ({
-        data: projectDataSeed(previous.value.data, previous.target),
-        loading: false,
-        error: null,
-        hasMore: false,
-        settledUrl: null
-      }))
+    projectSeed && ((previous) => ({ ...seed, ...projectSeed(previous) }))
   )
   const { publish, read: consumeRead } = saved
   const setData = useCallback(
@@ -249,4 +249,27 @@ export function useLinearIssueResult<T extends object | null>(
     setSettledUrl,
     isCurrent: saved.isCurrent
   }
+}
+
+export function useLinearIssueListResult<T extends object>(
+  collectionKey: string,
+  limit: number,
+  data: T,
+  scope: LinearReadScope
+) {
+  return useLinearIssueResult(
+    JSON.stringify([collectionKey, limit]),
+    data,
+    scope,
+    ({ target, value }) => {
+      const previous: unknown = JSON.parse(target)
+      // 扩大同一查询的结果时保留当前页，直到新批次返回。
+      return Array.isArray(previous) &&
+        previous[0] === collectionKey &&
+        typeof previous[1] === 'number' &&
+        previous[1] < limit
+        ? { data: value.data, hasMore: value.hasMore, loading: true }
+        : {}
+    }
+  )
 }

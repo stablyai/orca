@@ -6,7 +6,7 @@ import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
 import type { LinearCollectionResult } from '../../../../../../shared/linear/workspace-types'
 import { taskProviderErrorText } from '@/lib/work-items/task-provider-error-copy'
 import type { TaskPageGlobalEffectsModel } from '../../use-task-page-global-effects'
-import { useEffect } from 'react'
+import { useEffect, useEffectEvent } from 'react'
 import { isIntegrationCredentialDecryptionError } from '../../../../../../shared/secure-storage/integration-credential-errors'
 import { saveLinearIssueView } from '../filters/linear-issue-view-storage'
 import { serializeLinearIssueViewResumeState } from '../../../../../../shared/linear/issue-view-resume-state'
@@ -39,17 +39,15 @@ export function useTaskPageLinearListEffects(model: TaskPageGlobalEffectsModel) 
     linearViewPersistReadyRef,
     taskResumeApplied,
     linearMode,
-    setLinearIssues,
     linearIssueResult: {
       read: consumeLinearRead,
       setLoading: finishLinearLoading,
-      data: retainedLinearRows
+      data: linearRows
     },
     linearIssueLimit,
     setLinearIssueLimit,
     setLinearIssuePage,
     setLinearIssueLoadingTargetPage,
-    setLinearIssuesHasMore,
     setLinearLoading,
     setLinearError,
     linearSearchInput,
@@ -70,6 +68,7 @@ export function useTaskPageLinearListEffects(model: TaskPageGlobalEffectsModel) 
     lastLinearRequestRef,
     landingLinearRefreshKeysRef
   } = model
+  const getLinearRows = useEffectEvent(() => linearRows)
   // Why: debounce the Linear search input so we don't fire a request per keystroke (matching GitHub search).
   useTaskSearchDebouncedApply(linearSearchInput, taskResumeApplied, setAppliedLinearSearch)
   useEffect(() => {
@@ -141,6 +140,7 @@ export function useTaskPageLinearListEffects(model: TaskPageGlobalEffectsModel) 
     if (!linearConnected) {
       return
     }
+    const retainedLinearRows = getLinearRows()
     let cancelled = false
     // Why: keep an unreadable-login error up during the re-read so the Reconnect card doesn't flash.
     setLinearError((current) =>
@@ -227,17 +227,21 @@ export function useTaskPageLinearListEffects(model: TaskPageGlobalEffectsModel) 
           }
           const result = view.data
           const issues = result ? (Array.isArray(result) ? result : result.items) : null
+          const collectionError = result && !Array.isArray(result) ? result.errors?.[0] : undefined
+          // 扩页读取成功后再替换当前议题，等待或失败时保留旧页。
+          const retainRows =
+            retainedLinearRows.length > 0 &&
+            (view.kind !== 'data' ||
+              (collectionError && issues && issues.length < retainedLinearRows.length))
           consumeLinearRead(lease, view, {
-            ...(issues
+            ...(issues && !retainRows
               ? {
                   data: shouldProbeOnLanding
                     ? reconcileTaskPageLinearIssuesAfterLandingRefresh(retainedLinearRows, issues)
                     : issues
                 }
-              : view.kind === 'loading'
-                ? { data: [] }
-                : {}),
-            ...(result
+              : {}),
+            ...(result && !retainRows
               ? { hasMore: taskPageLinearIssuesHaveMore(result, effectiveLinearIssueLimit) }
               : {}),
             ...(view.kind === 'data' || view.kind === 'error'
@@ -245,12 +249,12 @@ export function useTaskPageLinearListEffects(model: TaskPageGlobalEffectsModel) 
                   error:
                     view.kind === 'error'
                       ? taskProviderErrorText(linearIssueReadError(view.error))
-                      : result && !Array.isArray(result) && result.errors?.length
-                        ? taskProviderErrorText(linearIssueReadError(result.errors[0].message))
+                      : collectionError
+                        ? taskProviderErrorText(linearIssueReadError(collectionError.message))
                         : null
                 }
               : {}),
-            loading: view.kind === 'loading' && (forceRefresh || result === null)
+            loading: view.kind === 'loading' && (retainRows || forceRefresh || result === null)
           })
         }
       )
@@ -274,7 +278,6 @@ export function useTaskPageLinearListEffects(model: TaskPageGlobalEffectsModel) 
       cancelled = true
       release()
     }
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- Why: the descriptor captures landing rows; publishing a result must not restart its own read.
   }, [
     taskSource,
     linearMode,
@@ -296,8 +299,6 @@ export function useTaskPageLinearListEffects(model: TaskPageGlobalEffectsModel) 
     consumeLinearRead,
     finishLinearLoading,
     setLinearError,
-    setLinearIssues,
-    setLinearIssuesHasMore,
     setLinearLoading
   ])
 
