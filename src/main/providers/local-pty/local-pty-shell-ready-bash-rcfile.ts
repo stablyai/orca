@@ -97,7 +97,7 @@ __orca_exec_ready_guard() {
   return 0
 }
 # The guard costs a trap call per startup command, so arm it only when a startup file bash reads
-# mentions exec (a builtin read, no fork). An exec only in a deeper file is missed, and the host then
+# mentions exec (a builtin read, no fork). An exec only in a deeper file, such as one ~/.bashrc sources, is missed, and the host then
 # releases the held command at its bounded timeout.
 __orca_startup_file_mentions_exec() {
   local __orca_text=""
@@ -110,10 +110,11 @@ if [[ -n "$__orca_ready_marker" && -n "\${WSL_DISTRO_NAME:-}" ]]; then
   __orca_login_file="$HOME/.profile"
   [[ -f "$HOME/.bash_login" ]] && __orca_login_file="$HOME/.bash_login"
   [[ -f "$HOME/.bash_profile" ]] && __orca_login_file="$HOME/.bash_profile"
-  if __orca_startup_file_mentions_exec /etc/profile ||
-    __orca_startup_file_mentions_exec "$__orca_login_file" ||
-    __orca_startup_file_mentions_exec "$HOME/.bashrc"; then
-    __orca_exec_guard_armed=1
+  # /etc/profile sources /etc/profile.d/*.sh on most distros; an unmatched glob stays literal and is skipped.
+  for __orca_login_file in /etc/profile "$__orca_login_file" "$HOME/.bashrc" /etc/profile.d/*.sh; do
+    __orca_startup_file_mentions_exec "$__orca_login_file" && __orca_exec_guard_armed=1 && break
+  done
+  if [[ -n "$__orca_exec_guard_armed" ]]; then
     __orca_exec_guard_functrace=""
     [[ -o functrace ]] && __orca_exec_guard_functrace=1
     # Commands in sourced startup files reach a DEBUG trap only under functrace.
