@@ -1,11 +1,19 @@
 import { getCompiledSchema } from '../../../schema-validation/zod-schema-compilation'
-import { REMOTE_SERVER_UPDATE_PINNED_CAPABILITY } from '../../../../shared/remote-runtime/host-catalog/remote-server-update'
+import {
+  REMOTE_SERVER_UPDATE_PINNED_CAPABILITY,
+  type RemoteServerUpdaterSnapshot
+} from '../../../../shared/remote-runtime/host-catalog/remote-server-update'
+import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   UpdaterCheckParams,
   UpdaterInstallParams
 } from '../../../../shared/rpc-contract/updater/updater-params'
-import { updaterCodedMessage } from '../../../../shared/updater/updater-failure-copy'
+import {
+  updaterCodedMessage,
+  updaterFailureText
+} from '../../../../shared/updater/updater-failure-copy'
+import type { UpdateStatus } from '../../../../shared/updater/update-status-types'
 import { isValidVersion } from '../../../updater/releases/updater-fallback'
 import { isPerfPrereleaseTag } from '../../../updater/releases/updater-prerelease-feed'
 import {
@@ -14,10 +22,8 @@ import {
 } from '../../../updater/releases/updater-release-policy'
 import {
   effectiveTeamPolicyForServer,
-  getRemoteServerReleaseAssets,
   readDesktopRemoteServerPolicyContext,
   readTeamRemoteServerPolicyContext,
-  remoteServerReleaseTargetFromStatus,
   resolveRemoteServerReleaseTarget,
   validatePinnedInstallPolicy,
   type RemoteServerPolicyContext,
@@ -27,20 +33,54 @@ import {
 import { isPinnedInstallAllowedByDelay } from '../../../updater/releases/updater-pinned-remote-target'
 import { getRuntimeEnvironmentStatusSnapshot } from '../connections/runtime-environment-request-connections'
 import { callRuntimeEnvironment } from '../requests/runtime-environment-transport-routing'
-import {
-  blockedByPolicy,
-  cancelled,
-  fail,
-  snap,
-  notAvailable,
-  type RemoteServerUpdaterPolicyDecision,
-  type RemoteServerUpdaterPolicyMethod
-} from './remote-server-updater-policy-responses'
 
-export type {
-  RemoteServerUpdaterPolicyDecision,
-  RemoteServerUpdaterPolicyMethod
-} from './remote-server-updater-policy-responses'
+export type RemoteServerUpdaterPolicyMethod =
+  | 'updater.check'
+  | 'updater.download'
+  | 'updater.install'
+
+export type RemoteServerUpdaterPolicyDecision =
+  | { kind: 'forward'; params: unknown; validatedRuntimeId?: string }
+  | { kind: 'respond'; response: RuntimeRpcResponse<unknown> }
+
+const fail = (
+  method: string,
+  code: string,
+  message: string,
+  runtimeId: string | null
+): RemoteServerUpdaterPolicyDecision => ({
+  kind: 'respond',
+  response: { id: method, ok: false, error: { code, message }, _meta: { runtimeId } }
+})
+
+const blockedByPolicy = (method: string, runtimeId: string | null) =>
+  fail(method, 'remote_update_policy_blocked', updaterFailureText('teamUpdatePolicy'), runtimeId)
+
+const cancelled = (method: string, runtimeId: string | null) =>
+  fail(method, 'remote_runtime_unavailable', 'The update request was cancelled.', runtimeId)
+
+const snap = (
+  method: string,
+  status: RuntimeStatus,
+  updaterStatus: UpdateStatus
+): RemoteServerUpdaterPolicyDecision => ({
+  kind: 'respond',
+  response: {
+    id: method,
+    ok: true,
+    result: {
+      appVersion: status.appVersion?.trim() ?? '',
+      runtimeId: status.runtimeId,
+      support: status.remoteUpdateSupport ?? {
+        installMode: 'interactive',
+        automatic: true,
+        reason: 'available'
+      },
+      status: updaterStatus
+    } satisfies RemoteServerUpdaterSnapshot,
+    _meta: { runtimeId: status.runtimeId }
+  }
+})
 
 /** Client-held policy gate shared by desktop IPC and phone-relayed updates. Holds zero state. */
 export async function enforceRemoteServerUpdaterPolicy(options: {
@@ -82,7 +122,6 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
   const teamManaged = managesUpdates(effectiveTeam)
   const supportsPinned =
     hostStatus.capabilities?.includes(REMOTE_SERVER_UPDATE_PINNED_CAPABILITY) === true
-  const hostTarget = remoteServerReleaseTargetFromStatus(hostStatus)
   const hostRuntimeId = hostStatus.runtimeId
 
   if (isTeamUpdatesDisabled(effectiveTeam, currentVersion)) {
@@ -114,21 +153,13 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
       return blockedByPolicy(method, hostRuntimeId)
     }
     if (
-      getRemoteServerReleaseAssets(
-        hostTarget.hostKind,
-        hostTarget.hostPlatform,
-        hostTarget.hostArch
-      ) === null
-    ) {
-      return notAvailable(method, hostRuntimeId)
-    }
-    if (
       teamManaged &&
       expectedVersion &&
       !(await isPinnedInstallAllowedByDelay({
         currentVersion,
         expectedVersion,
-        ...hostTarget,
+        hostPlatform: hostStatus.hostPlatform,
+        installMode: hostStatus.remoteUpdateSupport?.installMode,
         team: effectiveTeam,
         memberChannel: policyContext.memberChannel,
         getUpdateDelayDays: policyContext.getUpdateDelayDays,
@@ -155,8 +186,13 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
     )
   }
 
-  const resolved = await (options.resolveTarget ?? resolveRemoteServerReleaseTarget)(
-    { currentVersion, ...hostTarget },
+  const resolveTarget = options.resolveTarget ?? resolveRemoteServerReleaseTarget
+  const resolved = await resolveTarget(
+    {
+      currentVersion,
+      hostPlatform: hostStatus.hostPlatform,
+      installMode: hostStatus.remoteUpdateSupport?.installMode
+    },
     {
       includePrerelease: parsed.data.includePrerelease,
       includePerfPrerelease: parsed.data.includePerfPrerelease,
@@ -172,18 +208,20 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
   if (resolved.kind === 'disabled') {
     return blockedByPolicy(method, hostRuntimeId)
   }
-  if (resolved.kind === 'not-available' || resolved.kind === 'not-ready') {
+  if (resolved.kind === 'not-available') {
     return snap(method, hostStatus, {
       state: 'not-available',
       userInitiated: true,
-      ...(resolved.kind === 'not-available' && resolved.delayedUpdate
-        ? { delayedUpdate: resolved.delayedUpdate }
-        : {})
+      ...(resolved.delayedUpdate ? { delayedUpdate: resolved.delayedUpdate } : {})
     })
   }
-  if (resolved.kind !== 'target') {
-    const coded = updaterCodedMessage('updateServerUnreachable')
-    return snap(method, hostStatus, { state: 'error', ...coded, userInitiated: true })
+  if (resolved.kind === 'not-ready' || resolved.kind === 'unavailable') {
+    const code = resolved.kind === 'not-ready' ? 'releaseNotReady' : 'updateServerUnreachable'
+    return snap(method, hostStatus, {
+      state: 'error',
+      ...updaterCodedMessage(code),
+      userInitiated: true
+    })
   }
   return {
     kind: 'forward',

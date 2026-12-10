@@ -4,7 +4,8 @@ import {
   agentInstallOfferCandidates,
   isAgentMenuZeroReady,
   listAgentMenuRows,
-  listAgentPickerEntries
+  listAgentPickerEntries,
+  listedAgentIds
 } from './agent-launch-picker-listing'
 import { agentPickerEntriesFromRows, type AgentPickerEntry } from './agent-launch-picker'
 import { buildNewTabAgentMenuRows, type NewTabAgentMenuRow } from './agent-launch-picker-rows'
@@ -135,4 +136,42 @@ it('omits setup-only chats unsearched and agrees agent-for-agent with listAgentP
   ]
   expect(listAgentMenuRows(mixed, '', 'cline').map((row) => row.agent)).toEqual(['claude', 'cline'])
   expect(listAgentMenuRows(mixed, '', 'grok').map((row) => row.agent)).toEqual(['claude'])
+})
+
+it('listedAgentIds returns enabled detected agents, is null-safe, keeps kept, and agrees with menu/picker listing', () => {
+  const detected = ['codex', 'claude', 'goose', 'unknown-agent']
+  const disabled: TuiAgent[] = ['goose']
+
+  expect(listedAgentIds({ detected, disabled })).toEqual(['claude', 'codex'])
+  expect(listedAgentIds({ detected: null, disabled })).toEqual([])
+  expect(listedAgentIds({ detected: undefined, disabled })).toEqual([])
+  expect(listedAgentIds({ detected: ['claude'], disabled: ['claude'], kept: 'claude' })).toEqual([
+    'claude'
+  ])
+  expect(listedAgentIds({ detected: null, disabled, kept: 'cline' })).toEqual(['cline'])
+  expect(listedAgentIds({ detected: ['claude'], disabled, kept: ['claude', 'goose'] })).toEqual([
+    'claude',
+    'goose'
+  ])
+
+  // Agrees with listAgentMenuRows and listAgentPickerEntries when CLI-installed agents are listed.
+  const rows = buildNewTabAgentMenuRows({
+    settings: { agentDefaultSurface: 'terminal', disabledTuiAgents: disabled },
+    detectedOnHost: ['codex', 'claude', 'goose'],
+    chatAgents: ['claude', 'codex', 'copilot', 'goose'],
+    chatProgram: (agent) => (agent === 'claude' || agent === 'codex' ? 'available' : 'installable'),
+    hostChatAnswer: () => 'yes',
+    offerAgentSetup: true,
+    hostPlatform: 'linux'
+  })
+  const entries = agentPickerEntriesFromRows(
+    rows,
+    ['codex', 'claude', 'goose'],
+    () => ({ terminal: {}, structured: {} }),
+    (agent) => agent,
+    undefined
+  )
+  const listed = listedAgentIds({ detected, disabled })
+  expect(listed).toEqual([...new Set(listAgentMenuRows(rows).map((row) => row.agent))])
+  expect(listed).toEqual(listAgentPickerEntries(entries, '').map((entry) => entry.agent))
 })

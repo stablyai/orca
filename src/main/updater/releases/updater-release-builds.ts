@@ -129,21 +129,12 @@ function readAssetNames(assets: unknown): string[] {
     .filter((name): name is string => typeof name === 'string')
 }
 
-function hasRequiredAsset(
-  assetNames: readonly string[],
-  requiredAsset: string | readonly string[]
-): boolean {
-  return typeof requiredAsset === 'string'
-    ? assetNames.includes(requiredAsset)
-    : requiredAsset.some((name) => assetNames.includes(name))
-}
-
 function parseReleaseEntry(
   entry: GitHubReleaseEntry,
   repo: string,
   platform: NodeJS.Platform,
   arch: string | undefined,
-  requiredAsset?: string | readonly string[]
+  requiredAsset?: string
 ): ReleaseBuild | null {
   if (typeof entry.tag_name !== 'string' || entry.draft === true) {
     return null
@@ -158,7 +149,7 @@ function parseReleaseEntry(
   const assetNames = readAssetNames(entry.assets)
   if (
     requiredAsset
-      ? !hasRequiredAsset(assetNames, requiredAsset)
+      ? !assetNames.includes(requiredAsset)
       : !hasInstallableArtifactForPlatform(platform, assetNames, arch)
   ) {
     return null
@@ -187,8 +178,8 @@ async function fetchReleaseBuildsPage(
   platform: NodeJS.Platform,
   page: ReleasePage,
   budget?: AbortSignal,
-  arch?: string,
-  requiredAsset?: string | readonly string[]
+  arch: string | undefined = platform === process.platform ? process.arch : undefined,
+  requiredAsset?: string
 ): Promise<{ builds: ReleaseBuild[]; isLastPage: boolean }> {
   const repo = getReleaseRepoForChannel(channel)
   // Skip a known-exhausted token bucket and try the separate per-IP quota.
@@ -250,8 +241,8 @@ export async function listReleaseBuilds(
 export async function listMainRepoReleaseBuildsUntil(
   hasEnough: (builds: ReleaseBuild[]) => boolean,
   platform: NodeJS.Platform = process.platform,
-  arch?: string,
-  options?: { signal?: AbortSignal; requiredAsset?: string | readonly string[] }
+  arch: string | undefined = platform === process.platform ? process.arch : undefined,
+  options?: { signal?: AbortSignal; requiredAsset?: string }
 ): Promise<ReleaseBuild[]> {
   const builds: ReleaseBuild[] = []
   const budget = options?.signal

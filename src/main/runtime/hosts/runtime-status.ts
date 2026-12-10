@@ -303,7 +303,6 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
       worktreeCreateIdempotency: { dedupeTtlMs: WORKTREE_CREATE_MIN_RETENTION_MS },
       ...(windowsProcessStartTimeAvailable ? { windowsProcessStartTimeAvailable } : {}),
       hostPlatform: process.platform,
-      hostArch: process.arch,
       machineName: this.readMachineName(),
       terminalWindowsShell,
       ...(gitBashAvailable !== undefined ? { gitBashAvailable } : {}),

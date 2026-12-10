@@ -109,23 +109,14 @@ export function getDelayedUpdateWakeDelayMs(
 export async function fetchOlderReleaseTags(
   settlesDelay: (tags: DatedReleaseTag[]) => boolean,
   now: number,
-  options: {
-    platform?: NodeJS.Platform
-    arch?: string
-    requiredAsset?: string | readonly string[]
-    signal?: AbortSignal
-  } = {}
+  options: { platform?: NodeJS.Platform; requiredAsset?: string; signal?: AbortSignal } = {}
 ): Promise<DatedReleaseTag[] | null> {
   if (options.signal?.aborted) {
     return null
   }
   const targetPlatform = options.platform ?? process.platform
-  const targetArch = options.platform ? options.arch : (options.arch ?? process.arch)
-  const requiredAssetKey =
-    typeof options.requiredAsset === 'string'
-      ? options.requiredAsset
-      : (options.requiredAsset?.join(',') ?? '')
-  const cacheKey = `${targetPlatform}\0${targetArch ?? ''}\0${requiredAssetKey}`
+  const targetArch = targetPlatform === process.platform ? process.arch : undefined
+  const cacheKey = `${targetPlatform}\0${targetArch ?? ''}\0${options.requiredAsset ?? ''}`
   for (;;) {
     const cached = olderReleasesCache.get(cacheKey)
     if (cached && cached.expiresAt > now && (cached.exhaustive || settlesDelay(cached.tags))) {
