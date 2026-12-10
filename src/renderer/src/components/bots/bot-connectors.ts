@@ -7,9 +7,15 @@ import {
 import type { ComponentType } from 'react'
 import { Webhook } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
+import { useBotDiscord } from '@/lib/bot-discord-state'
 import { useBotGitHub } from '@/lib/bot-github-state'
 import { useBotLinear } from '@/lib/bot-linear-state'
-import { botLinearWorkspaces, botSlackApps, type Bot } from '../../../../shared/bot-types'
+import {
+  botDiscordServers,
+  botLinearWorkspaces,
+  botSlackApps,
+  type Bot
+} from '../../../../shared/bot-types'
 import { DiscordIcon } from '../icons/DiscordIcon'
 import { GitHubIcon } from '../icons/GitHubIcon'
 import { GoogleIcon } from '../icons/GoogleIcon'
@@ -30,7 +36,7 @@ export type BotConnector = {
 /** Where people can reach a bot, in the order every connector list shows them. */
 export const BOT_CONNECTORS: readonly BotConnector[] = [
   { id: 'slack', label: 'Slack', Icon: SlackIcon, available: true, add: 'link' },
-  { id: 'discord', label: 'Discord', Icon: DiscordIcon, available: false, add: 'link' },
+  { id: 'discord', label: 'Discord', Icon: DiscordIcon, available: true, add: 'link' },
   { id: 'google', label: 'Google', Icon: GoogleIcon, available: true, add: 'link' },
   { id: 'linear', label: 'Linear', Icon: LinearIcon, available: true, add: 'link' },
   { id: 'github', label: 'GitHub', Icon: GitHubIcon, available: true, add: 'link' },
@@ -48,23 +54,31 @@ export const BOT_CONNECTORS: readonly BotConnector[] = [
 /** The connectors that link an account, for lists of linked accounts across bots. */
 export const ACCOUNT_CONNECTORS = BOT_CONNECTORS.filter((connector) => connector.add === 'link')
 
-/** Whether an account connector can be added now on the host: Linear and GitHub also wait for its cloud. */
+/** Whether an account connector can be added now on the host: Linear, GitHub and Discord also wait for its cloud. */
 export function useBotConnectorAvailable(
   hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
 ): (connector: BotConnector) => boolean {
   const linear = useBotLinear(hostId)
   const github = useBotGitHub(hostId)
-  const cloudOn = { linear: cloudHasIt(linear.status), github: cloudHasIt(github.status) }
+  const discord = useBotDiscord(hostId)
+  const cloudOn = {
+    linear: cloudHasIt(linear.status),
+    github: cloudHasIt(github.status),
+    discord: discord.status === 'ready' && discord.discord.allowed
+  }
   return (connector) =>
     connector.available &&
     connector.add === 'link' &&
-    (connector.id === 'linear' || connector.id === 'github' ? cloudOn[connector.id] : true)
+    (connector.id === 'linear' || connector.id === 'github' || connector.id === 'discord'
+      ? cloudOn[connector.id]
+      : true)
 }
 
 /** The same test the bot's Connectors settings use, for connectors a bot's own record shows. */
 export function connectorAdded(bot: Bot, id: BotConnector['id']): boolean {
   return (
     (id === 'slack' && botSlackApps(bot).length > 0) ||
+    (id === 'discord' && botDiscordServers(bot).length > 0) ||
     (id === 'linear' && botLinearWorkspaces(bot).length > 0) ||
     (id === 'github' && bot.github !== null) ||
     (id === 'google' && bot.google === true)
@@ -102,8 +116,12 @@ function cloudHasIt(status: 'loading' | 'off' | 'ready' | 'failed'): boolean {
 
 /** The action that adds access to a connected account connector, on its chat card and its row: GitHub's
  *  install page adds repositories or organizations, Slack and Linear another workspace. */
-export function connectorAddAccessLabel(id: 'slack' | 'linear' | 'github'): string {
-  return id === 'github'
-    ? translate('bots.connectors.addGitHubAccess', 'Add repositories or organizations')
-    : translate('bots.connectors.addAnotherWorkspace', 'Add another workspace')
+export function connectorAddAccessLabel(id: 'slack' | 'linear' | 'github' | 'discord'): string {
+  if (id === 'github') {
+    return translate('bots.connectors.addGitHubAccess', 'Add repositories or organizations')
+  }
+  if (id === 'discord') {
+    return translate('bots.connectors.addAnotherServer', 'Add another server')
+  }
+  return translate('bots.connectors.addAnotherWorkspace', 'Add another workspace')
 }

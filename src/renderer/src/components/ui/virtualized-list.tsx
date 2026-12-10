@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual'
 
 // Small lists stay in natural flow; windowing pays off only at larger sizes.
@@ -67,7 +67,9 @@ export function VirtualizedList<TRow>({
   revealActiveRowOnKeyChangeOnly = false,
   minimumRows = VIRTUALIZED_LIST_MIN_ROWS,
   announceListPosition = false,
-  hasUnloadedRows
+  hasUnloadedRows,
+  stickyRowKeys,
+  stickyRowHeightPx = 0
 }: {
   rows: readonly TRow[]
   getRowKey: (row: TRow) => string
@@ -85,6 +87,10 @@ export function VirtualizedList<TRow>({
   announceListPosition?: boolean
   // Paged callers cannot announce loaded count as total; ARIA represents unknown totals as -1.
   hasUnloadedRows?: boolean
+  // Group headings that pin to the scroller top; the windowed path keeps the current one mounted in flow.
+  stickyRowKeys?: ReadonlySet<string>
+  // Height a pinned heading covers, so revealing a row never parks it underneath.
+  stickyRowHeightPx?: number
 }): React.JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null)
   // The row last revealed, and in which scroller, so a list that reattaches reveals again.
@@ -93,16 +99,44 @@ export function VirtualizedList<TRow>({
   const virtualize = rows.length >= minimumRows
   const activeIndex =
     activeRowKey === undefined ? -1 : rows.findIndex((row) => getRowKey(row) === activeRowKey)
+  const stickyIndexes = useMemo(() => {
+    if (!stickyRowKeys || stickyRowKeys.size === 0) {
+      return []
+    }
+    const indexes: number[] = []
+    rows.forEach((row, index) => {
+      if (stickyRowKeys.has(getRowKey(row))) {
+        indexes.push(index)
+      }
+    })
+    return indexes
+  }, [getRowKey, rows, stickyRowKeys])
+  // Written by rangeExtractor during measurement, read by the same render's row loop.
+  const pinnedIndexRef = useRef(-1)
   const rangeExtractor = useCallback(
     (range: Parameters<typeof defaultRangeExtractor>[0]) => {
       const indexes = defaultRangeExtractor(range)
-      if (activeIndex >= 0 && !indexes.includes(activeIndex)) {
-        indexes.push(activeIndex)
-        indexes.sort((a, b) => a - b)
+      const extra: number[] = []
+      if (activeIndex >= 0) {
+        extra.push(activeIndex)
       }
-      return indexes
+      let pinned = -1
+      for (const index of stickyIndexes) {
+        if (index > range.startIndex) {
+          break
+        }
+        pinned = index
+      }
+      pinnedIndexRef.current = pinned
+      if (pinned >= 0) {
+        extra.push(pinned)
+      }
+      if (extra.every((index) => indexes.includes(index))) {
+        return indexes
+      }
+      return [...new Set([...indexes, ...extra])].sort((a, b) => a - b)
     },
-    [activeIndex]
+    [activeIndex, stickyIndexes]
   )
 
   // Shared scrollers need this list’s offset; measure on attachment/layout shifts, never ordinary renders.
@@ -133,6 +167,7 @@ export function VirtualizedList<TRow>({
     overscan: VIRTUALIZED_LIST_OVERSCAN,
     rangeExtractor,
     scrollMargin,
+    scrollPaddingStart: stickyIndexes.length > 0 ? stickyRowHeightPx : 0,
     // Threshold crossing first attaches the virtualizer; preserve current scroll position instead of its initial zero.
     initialOffset: () => scrollElement?.scrollTop ?? 0,
     // Stable keys preserve item identity across status polls instead of remounting rows.
@@ -194,6 +229,7 @@ export function VirtualizedList<TRow>({
         if (row === undefined) {
           return null
         }
+        const pinned = item.index === pinnedIndexRef.current
         return (
           <div
             key={item.key}
@@ -202,9 +238,10 @@ export function VirtualizedList<TRow>({
             role={announceListPosition ? 'listitem' : undefined}
             aria-setsize={announceListPosition ? announcedSetSize : undefined}
             aria-posinset={announceListPosition ? item.index + 1 : undefined}
-            className="absolute top-0 left-0 w-full"
+            className={pinned ? 'sticky top-0 z-10 w-full' : 'absolute top-0 left-0 w-full'}
             // Item positions include scroller-wide scrollMargin; subtract it for container-relative placement.
-            style={{ transform: `translateY(${item.start - scrollMargin}px)` }}
+            // The pinned heading stays in flow at the container top so `sticky` holds it against the scroller.
+            style={pinned ? undefined : { transform: `translateY(${item.start - scrollMargin}px)` }}
           >
             {renderRow(row)}
           </div>

@@ -1,5 +1,6 @@
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { withoutNativeChatVisualDirectiveLines } from '../../../shared/native-chat/visuals/native-chat-visual-directive'
+import { isClaudeToolResultContent } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
 
 const SESSION_TITLE_TEXT_LIMIT = 96
 const SESSION_PREVIEW_TEXT_LIMIT = 220
@@ -97,7 +98,8 @@ function contentItemText(item: unknown): string | null {
   }
 
   const record = objectRecord(item)
-  if (!record) {
+  // Tool output rides in user turns but is not the user's words, so it never titles a session.
+  if (!record || isClaudeToolResultContent(record)) {
     return null
   }
 
@@ -176,38 +178,44 @@ function appendVisibleText(builder: TextBuilder, value: string): void {
   builder.truncated = builder.text.length > builder.limit
 }
 
-function hiddenTextBlockEnd(value: string, index: number): number | null {
+function hiddenTextBlockAt(
+  value: string,
+  index: number
+): (typeof HIDDEN_TEXT_BLOCKS)[number] | null {
   if (value.charCodeAt(index) !== 60) {
     return null
   }
-
+  const nameStart = index + 1
   for (const block of HIDDEN_TEXT_BLOCKS) {
-    const nameStart = index + 1
-    if (!startsWithIgnoreCase(value, block.name, nameStart)) {
-      continue
+    if (
+      startsWithIgnoreCase(value, block.name, nameStart) &&
+      isTagBoundary(value.charCodeAt(nameStart + block.name.length))
+    ) {
+      return block
     }
+  }
+  return null
+}
 
-    const afterName = nameStart + block.name.length
-    if (!isTagBoundary(value.charCodeAt(afterName))) {
-      continue
-    }
-
-    const openEnd = tagEndIndex(value, afterName)
-    if (openEnd === null) {
-      // Suppress malformed hidden context rather than leaking it into titles or previews.
-      return value.length
-    }
-
-    const closeStart = indexOfIgnoreCase(
-      value,
-      block.closeTag,
-      openEnd + 1,
-      openEnd + 1 + HIDDEN_BLOCK_CLOSE_SCAN_LIMIT
-    )
-    return closeStart === -1 ? value.length : closeStart + block.closeTag.length
+function hiddenTextBlockEnd(value: string, index: number): number | null {
+  const block = hiddenTextBlockAt(value, index)
+  if (!block) {
+    return null
   }
 
-  return null
+  const openEnd = tagEndIndex(value, index + 1 + block.name.length)
+  if (openEnd === null) {
+    // Suppress malformed hidden context rather than leaking it into titles or previews.
+    return value.length
+  }
+
+  const closeStart = indexOfIgnoreCase(
+    value,
+    block.closeTag,
+    openEnd + 1,
+    openEnd + 1 + HIDDEN_BLOCK_CLOSE_SCAN_LIMIT
+  )
+  return closeStart === -1 ? value.length : closeStart + block.closeTag.length
 }
 
 function tagEndIndex(value: string, fromIndex: number): number | null {
@@ -245,12 +253,17 @@ function finalizeNormalizedText(builder: TextBuilder): string | null {
   return builder.truncated ? truncateWithEllipsis(builder.text, builder.limit) : builder.text
 }
 
-function isSuppressedContextPrefix(value: string): boolean {
+function isSuppressedContextPrefix(value: string, fromIndex = 0): boolean {
   return (
-    (startsWithIgnoreCase(value, AGENTS_INSTRUCTIONS_PREFIX, 0) &&
-      isWordBoundary(value.charCodeAt(AGENTS_INSTRUCTIONS_PREFIX.length))) ||
-    startsWithIgnoreCase(value, XML_INSTRUCTIONS_PREFIX, 0)
+    (startsWithIgnoreCase(value, AGENTS_INSTRUCTIONS_PREFIX, fromIndex) &&
+      isWordBoundary(value.charCodeAt(fromIndex + AGENTS_INSTRUCTIONS_PREFIX.length))) ||
+    startsWithIgnoreCase(value, XML_INSTRUCTIONS_PREFIX, fromIndex)
   )
+}
+
+/** Context that opens at fromIndex and is never shown: AGENTS.md, <INSTRUCTIONS>, hidden blocks. */
+export function isHiddenContextOpening(value: string, fromIndex: number): boolean {
+  return isSuppressedContextPrefix(value, fromIndex) || hiddenTextBlockAt(value, fromIndex) !== null
 }
 
 function truncateWithEllipsis(value: string, limit: number): string {

@@ -286,7 +286,7 @@ function promptTextPositions(
 /** Puts prompt content in place of the selection as a paste, which undoes on its own. */
 export function pastePromptContent(view: EditorView, content: ProseMirrorNode): void {
   const tr = view.state.tr.replaceSelection(new Slice(content.content, 1, 1))
-  view.dispatch(tr.setMeta('uiEvent', 'paste'))
+  view.dispatch(tr.scrollIntoView().setMeta('uiEvent', 'paste'))
 }
 
 /** Replaces prompt-text ranges and sets the selection as one undo step. False, changing nothing,

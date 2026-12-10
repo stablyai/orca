@@ -14,7 +14,7 @@ import type { JournalSqlReads } from '../native-chat/agent-session-journal/journ
 import { requireStructuredHost } from './bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import type { BotActingTurn } from './bot-request-asker'
-import { mailRoot, mailTurnRan, ownRequestMail, rootOf } from './bot-group-mail-root'
+import { mailRoot, mailTurnRan, ownRequestMail, peerAskTurn, rootOf } from './bot-group-mail-root'
 
 export type GroupPeerScope = NonNullable<Awaited<ReturnType<typeof groupPeerScope>>>
 
@@ -170,11 +170,12 @@ export function reserveGroupMailTurn(
   const ownRequest = ownRequestMail(first, member)
   const fromItems = ownRequest === 'items'
   const asker = first.sourceSessionId === member.sessionId
+  // Mail settling what the member's turn started: a worker's report, or a paired computer's answer.
   const mailFollowUp =
     fromItems ||
     (asker &&
       first.targetSessionId === member.sessionId &&
-      mails.every((mail) => mail.type === 'worker_done'))
+      mails.every((mail) => mail.type === 'worker_done' || peerAskTurn(groups, mail) !== null))
   const replay = groups.store.operationMessage(input.operationId)
   if (replay?.turns.some((turn) => turn.operationId === input.operationId)) {
     if (mailFollowUp && !replay.mailFollowUp) {
@@ -277,11 +278,13 @@ async function turnGroupOperation(
   if (!groups.store.memberOf(sessionId)) {
     return null
   }
+  // Attribution walks back from the turn, so the window ends where the turn after it opens: its cost
+  // never grows with what the chat ran since. It holds the turn before, the room turn a wake follows.
   const { snapshot } = await reads.operationWindow({
     itemIds: [turnItemId],
+    throughAnchoredTurns: true,
     withoutToolOutput: true
   })
-  // The turn's own window holds the turn before it, the room turn a single wake follows.
   const operationId =
     botGroupLatestOperation(snapshot, turnItemId) ?? (await wokenTurnOperation(reads, turnItemId))
   const owned = operationId

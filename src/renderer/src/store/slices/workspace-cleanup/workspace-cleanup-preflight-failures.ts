@@ -37,6 +37,7 @@ export function hasWorkspaceCleanupRiskEscalated(
   return (
     (shouldForceWorkspaceCleanupRemoval(candidate) &&
       !shouldForceWorkspaceCleanupRemoval(approvedCandidate)) ||
+    (approvedCandidate.git.missingCheckout === true && candidate.git.missingCheckout !== true) ||
     WORKSPACE_CLEANUP_CONCRETE_RISK_BLOCKERS.some(
       (blocker) =>
         candidate.blockers.includes(blocker) && !approvedCandidate.blockers.includes(blocker)
@@ -118,9 +119,12 @@ export function getWorkspaceCleanupGitUnavailableFailure(
   }
 }
 
-// Unlike unknown-base and git-status-error, these facts prove known work is at risk.
+// Unlike unknown-base and git-status-error, these facts prove known work or bot holds are at risk.
 const WORKSPACE_CLEANUP_CONCRETE_RISK_BLOCKERS = [
   'dirty-files',
   'ignored-files',
-  'unpushed-commits'
+  'unpushed-commits',
+  'bot-work-active',
+  'bot-workspace-shared',
+  'bot-storage-unverified'
 ] as const

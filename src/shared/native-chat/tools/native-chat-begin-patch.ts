@@ -9,47 +9,53 @@ const MOVE_HEADER = /^\*\*\* Move to: (.+)$/
 const CONTROL_LINE = /^\*\*\* (?:End of File|Environment ID:)/
 
 /** Recover envelopes from patch/command arguments, including argv words. Caller must restrict eligible tools: file contents can quote patches.
- * General command tools requireApplyCommand because a quoted envelope alone proves no edit occurred. */
+ * General command tools requireApplyCommand because a quoted envelope alone proves no edit occurred.
+ * Decode JSON-string payloads only in this structural consumer; other readers retain provider input unchanged. */
 export function unwrapBeginPatch(
   input: unknown,
   options?: { requireApplyCommand?: boolean }
 ): string | null {
-  const source = envelopeSource(input, options?.requireApplyCommand === true)
-  if (!source) {
-    return null
-  }
-  const start = source.indexOf(BEGIN)
-  if (start === -1) {
-    return null
-  }
-  const end = source.indexOf(END, start)
-  if (end === -1) {
-    // Require the end marker so trailing shell syntax cannot become fictitious file content.
-    return null
-  }
-  return source.slice(start, end + END.length)
-}
-
-/** Search only patch/command arguments; other values may be file data quoting an unrelated patch. */
-const ENVELOPE_ARGUMENTS = ['input', 'command', 'patch', 'arguments', 'script'] as const
-/** Accepted apply-command spellings distinguish applying from quoting an envelope. */
-const APPLY_COMMAND = /apply_?patch/
-
-/** Decode JSON-string payloads only in this structural consumer; other readers retain provider input unchanged. */
-function envelopeSource(input: unknown, requireApplyCommand: boolean): string | null {
+  const requireApplyCommand = options?.requireApplyCommand === true
   if (typeof input === 'string') {
     const record = jsonRecord(input)
     return record
       ? envelopeArgument(record, requireApplyCommand)
-      : applied(input, requireApplyCommand)
+      : appliedEnvelope([input], requireApplyCommand)
   }
   return typeof input === 'object' && input !== null
     ? envelopeArgument(input as Record<string, unknown>, requireApplyCommand)
     : null
 }
 
-function applied(value: string, requireApplyCommand: boolean): string | null {
-  return !requireApplyCommand || APPLY_COMMAND.test(value) ? value : null
+/** Search only patch/command arguments; other values may be file data quoting an unrelated patch.
+ * `cmd` is the shell line of Codex's exec_command. */
+const ENVELOPE_ARGUMENTS = ['input', 'command', 'cmd', 'patch', 'arguments', 'script'] as const
+/** Accepted apply-command spellings distinguish applying from quoting an envelope. */
+const APPLY_COMMAND = /apply_?patch/
+
+/** Returns the envelope from the first word that contains one, when the command applies it. An
+ * apply_patch mention inside the envelope is patch content (e.g. a printed heredoc body); one
+ * anywhere else, such as a `| apply_patch` pipe or another argv word, applies it. */
+function appliedEnvelope(words: readonly string[], requireApplyCommand: boolean): string | null {
+  for (const [index, word] of words.entries()) {
+    const start = word.indexOf(BEGIN)
+    if (start === -1) {
+      continue
+    }
+    const end = word.indexOf(END, start)
+    if (end === -1) {
+      // Require the end marker so trailing shell syntax cannot become fictitious file content.
+      return null
+    }
+    const after = end + END.length
+    const applies =
+      !requireApplyCommand ||
+      APPLY_COMMAND.test(word.slice(0, start)) ||
+      APPLY_COMMAND.test(word.slice(after)) ||
+      words.some((other, otherIndex) => otherIndex !== index && APPLY_COMMAND.test(other))
+    return applies ? word.slice(start, after) : null
+  }
+  return null
 }
 
 function jsonRecord(value: string): Record<string, unknown> | null {
@@ -79,12 +85,9 @@ function envelopeArgument(
         : Array.isArray(value)
           ? value.filter((entry): entry is string => typeof entry === 'string')
           : []
-    if (requireApplyCommand && !words.some((word) => APPLY_COMMAND.test(word))) {
-      continue
-    }
-    const word = words.find((entry) => entry.includes(BEGIN))
-    if (word) {
-      return word
+    const envelope = appliedEnvelope(words, requireApplyCommand)
+    if (envelope) {
+      return envelope
     }
   }
   return null

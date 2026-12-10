@@ -2,6 +2,7 @@ import { resolve } from 'node:path'
 import {
   findRegisteredWorktreeRoot,
   hasDirtyRegisteredOwner,
+  isRecordedLocalRoot,
   resolveRegisteredRootPath
 } from './registered-worktree-root-match'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -19,8 +20,11 @@ import {
   shouldRelistOwner
 } from './registered-worktree-root-relist-policy'
 import {
+  applyOwnerListing,
   createRegisteredOwner,
   getLocalWorktreeRootOwners,
+  pruneCoveredRecoveredRoots,
+  recordRecoveredWorktreeRoot,
   resolveWorktreeRootOwner,
   type RegisteredOwner
 } from './registered-worktree-root-owner'
@@ -133,15 +137,12 @@ export async function rebuildAuthorizedRootsCache(store: Store, onlyDirty = fals
   synchronizeOwners(store)
   for (const entry of pruned) {
     // A fresh create or ownership change makes both the graph and absence probes obsolete.
-    // A deferred owner is left as it was and stays dirty, so it is listed once its distro runs.
-    if (!entry || !entry.owner || !isCurrent(entry) || entry.deferred) {
+    if (!entry || !entry.owner || !isCurrent(entry)) {
       continue
     }
-    entry.owner.listed = entry.roots
-    entry.owner.listedWslDistro = entry.wslDistro
-    entry.owner.dirty = false
-    entry.owner.recovered = entry.recovered
-    advanceOwner(entry.owner)
+    if (applyOwnerListing(entry.owner, entry)) {
+      advanceOwner(entry.owner)
+    }
   }
   refreshRegisteredWorktreeRoots()
   registeredWorktreeRootsDirty = hasDirtyRegisteredOwner(registeredOwners.values())
@@ -174,6 +175,7 @@ export function registerWorktreeRootsForRepo(
   }
   owner.listed = listed
   owner.listedWslDistro = listing.wslDistro
+  pruneCoveredRecoveredRoots(owner.recovered, listed)
   owner.dirty = false
   advanceOwner(owner)
   refreshRegisteredWorktreeRoots()
@@ -190,14 +192,12 @@ export function registerCreatedWorktreeRoot(
   if (!owner) {
     return
   }
-  const root = resolve(worktreeRoot)
-  if (!owner.recovered.has(root) && owner.recovered.size >= CREATED_WORKTREE_ROOTS_MAX) {
-    console.warn(
-      `[filesystem-auth] recovered-root layer full for repo ${owner.repoId}; not authorizing ${root}`
-    )
-    return
-  }
-  owner.recovered.add(root)
+  recordRecoveredWorktreeRoot(
+    owner.recovered,
+    owner.listed,
+    resolve(worktreeRoot),
+    CREATED_WORKTREE_ROOTS_MAX
+  )
   owner.dirty = true
   advanceOwner(owner)
   refreshRegisteredWorktreeRoots()
@@ -240,7 +240,7 @@ export async function resolveRegisteredWorktreePath(
   const resolvedTarget = resolve(worktreePath)
   if (
     registeredWorktreeRoots.has(resolvedTarget) ||
-    [...currentOwners.values()].some((repo) => resolve(repo.path) === resolvedTarget)
+    isRecordedLocalRoot(resolvedTarget, currentOwners.values(), store)
   ) {
     return resolvedTarget
   }

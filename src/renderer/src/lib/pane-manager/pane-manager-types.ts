@@ -108,6 +108,7 @@ export type PaneStyleOptions = {
   inactivePaneOpacity?: number
   activePaneOpacity?: number
   opacityTransitionMs?: number
+  dividerThicknessPx?: number
   // Use the existing runtime-settings bag for this behavior flag; split behavior/style types when another flag warrants it (focus-follows-mouse-design.md).
   focusFollowsMouse?: boolean
   paddingX?: number

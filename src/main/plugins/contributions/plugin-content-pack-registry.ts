@@ -13,6 +13,7 @@ import {
 } from './plugin-theme-registries'
 import { PluginVmRecipeRegistry } from './plugin-vm-recipe-registry'
 import { PluginCommandRegistry } from '../commands/plugin-command-registry'
+import { settleAllOrThrowFirst } from '../../../shared/concurrency/map-with-concurrency'
 import { verifyDeclarativePluginContent } from '../artifacts/plugin-declarative-content-integrity'
 import type { KeybindingOverrides } from '../../../shared/keybindings/types'
 import type { PluginAppearanceService } from '../appearance/plugin-appearance-service'
@@ -63,6 +64,20 @@ export class PluginContentPackRegistry {
     isApproved: (plugin: ValidDiscoveredPlugin) => boolean,
     keybindings: KeybindingOverrides = {}
   ): Promise<void> {
+    // Why: every rollback pass of one reconcile must see the same English source outcome.
+    this.languagePacks.beginReconcile()
+    try {
+      await this.reconcilePasses(discovered, isApproved, keybindings)
+    } finally {
+      this.languagePacks.endReconcile()
+    }
+  }
+
+  private async reconcilePasses(
+    discovered: readonly DiscoveredPlugin[],
+    isApproved: (plugin: ValidDiscoveredPlugin) => boolean,
+    keybindings: KeybindingOverrides
+  ): Promise<void> {
     const floatingWorkspaceShortcutsActive = this.floatingWorkspaceShortcutsActive()
     const workspaceBoardAvailable = this.workspaceBoardAvailable()
     this.appearance?.reconcile(discovered)
@@ -102,7 +117,8 @@ export class PluginContentPackRegistry {
         approvedKeys.has(plugin.pluginKey) &&
         !excluded.has(plugin.pluginKey) &&
         !this.isKilled(plugin.pluginKey)
-      await Promise.all(
+      // Why drain: a throwing family must not release the serialized queue while others still write.
+      await settleAllOrThrowFirst(
         this.families(keybindings, floatingWorkspaceShortcutsActive, workspaceBoardAvailable).map(
           (family) => family.reconcile(discovered, approveAtomically)
         )

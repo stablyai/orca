@@ -47,7 +47,7 @@
 1 src/renderer/src/components/integrations/source-control/source-control-preflight-card-status.ts
 2 src/renderer/src/components/integrations/source-control/token-source-control-integration-cards.tsx
 1 src/renderer/src/components/integrations/task-trackers/jira-connect-dialog.tsx
-3 src/renderer/src/components/integrations/task-trackers/jira-integration-card.tsx
+2 src/renderer/src/components/integrations/task-trackers/jira-integration-card.tsx
 1 src/renderer/src/components/integrations/task-trackers/linear-api-key-dialog.tsx
 2 src/renderer/src/components/integrations/task-trackers/linear-integration-card.tsx
 1 src/renderer/src/components/native-chat/media/visuals/NativeChatVisualFrame.tsx

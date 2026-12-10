@@ -2,6 +2,7 @@
 // publishes it in its hello; Orca Cloud mirrors it, resolves invites and relays teammates' accepts.
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { BOT_AGENTS } from './bot-agents'
 
 /** One bot's hello lists at most this many, as the connector contract's maxBotShares caps them. */
 export const BOT_MAX_SHARES = 50
@@ -36,8 +37,13 @@ export const BotShareSchema = lazyZodSchema(() =>
       acceptedAt: z.number().optional(),
       /** When the teammate declined it: it stays listed for the owner, as declined, never offered again. */
       declinedAt: z.number().optional(),
-      /** The teammate's Home Chat with the agent; absent until they first open it. Older hosts drop it. */
-      homeSessionId: z.string().min(1).optional()
+      /** The teammate's Home Chat with the agent; absent until they first open it. */
+      homeSessionId: z.string().min(1).optional(),
+      /** As Bot.chatAgent; counts only while sessionId is homeSessionId, which older hosts move alone. */
+      homeAgent: z
+        .object({ sessionId: z.string().min(1), agent: z.enum(BOT_AGENTS) })
+        .optional()
+        .catch(undefined)
     }),
     z.object({
       kind: z.literal('invite'),
@@ -82,13 +88,16 @@ export const BotSharePeopleFields = {
     z
       .object({
         accountId: z.string(),
-        ownerName: z.string().nullable(),
+        ownerName: z
+          .string()
+          .nullable()
+          .transform((value) => value?.trim() || null),
         /** The owner's Home Chat, once opened, so a view of his workspace knows its Home tab. */
         ownerHomeSessionId: z.string().optional(),
         teammates: z.array(
           z.object({
             accountId: z.string(),
-            name: z.string(),
+            name: z.string().transform((value) => value.trim()),
             /** They accepted, so their workspace opens; older hosts drop it. */
             joined: z.literal(true).optional(),
             /** Their Home Chat, once opened, so a view of their workspace knows its Home tab. */
