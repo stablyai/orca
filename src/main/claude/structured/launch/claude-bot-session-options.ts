@@ -41,7 +41,15 @@ export async function claudeBotSessionOptions(
     : own
   return {
     ...(instructions
-      ? { systemPrompt: { type: 'preset', preset: 'claude_code', append: instructions } }
+      ? {
+          // Move per-bot cwd/memory/git sections out of the system prompt so bots share the cached prefix through Tools and Rules.
+          systemPrompt: {
+            type: 'preset',
+            preset: 'claude_code',
+            append: instructions,
+            excludeDynamicSections: true
+          }
+        }
       : {}),
     ...(basis.readOnly ? claudeReadOnlyOptions(basis.readOnly) : {}),
     ...(tools.servers.length > 0 && !toolsOff

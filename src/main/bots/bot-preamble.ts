@@ -177,6 +177,9 @@ export function botSessionAgent(botAgent: BotAgent, provider: string | undefined
 export const botNameLine = (name: string): string =>
   `Your name is ${name}. If SOUL.md names you differently, use ${name}.`
 
+// Static across every bot on the same provider so KV prefix caching shares Tools and Rules before per-bot state.
+const BOT_PREAMBLE_INTRO = 'You are a bot that runs in Orca. Your home is the current folder.'
+
 export function buildBotPreamble(input: {
   name: string
   /** The bot's own agent, which its workers start on. */
@@ -184,14 +187,13 @@ export function buildBotPreamble(input: {
   soul: string | null
   memory: string | null
 }): string {
-  const { tools, rules } = botRulesSections(input.agent)
+  const { block } = botRulesSections(input.agent)
   return [
-    `You are ${input.name}, a bot that runs in Orca. Your home is the current folder.`,
-    tools,
+    BOT_PREAMBLE_INTRO,
+    block,
     `## SOUL.md\n\n${input.soul?.trim() || '(empty)'}`,
     botNameLine(input.name),
-    `## MEMORY.md\n\n${quotedBotMemory(input.memory)}`,
-    rules
+    `## MEMORY.md\n\n${quotedBotMemory(input.memory)}`
   ].join('\n\n')
 }
 
