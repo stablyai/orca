@@ -99,7 +99,8 @@ export function createHostAutomaticSwitchAdapters(
           (provider === 'claude' ? s.claudeManagedAccounts : s.codexManagedAccounts) ?? []
         const selected = hostSelectionId(provider, s)
         // Same answer as accountsAfterInOrder(...).length > 0, without building the list.
-        return roster.some((account) => account.id !== selected)
+        const index = selected ? roster.findIndex((account) => account.id === selected) : -1
+        return index >= 0 ? roster.length > 1 : roster.some((account) => account.id !== selected)
       },
       ...onwardAdapterMethods(provider, deps.settings),
       ...(terminal ? { terminal } : {}),
