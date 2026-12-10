@@ -1,5 +1,4 @@
 import type { MobileRelayServerWorktreeRow } from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
-import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
 import { lastVerifiedRuntimeStatus } from '../../../shared/remote-runtime/host-status/runtime-host-status'
 import { RUNTIME_RPC_REPLY_TOO_LARGE_CODE } from '../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 import { isJsonStructureLimitError } from '../../../shared/remote-runtime/requests/remote-runtime-request-frames'
@@ -27,13 +26,6 @@ function serverRowsEpoch(listing: MobileDesktopRelayListing, host: DescribedRela
   const status = lastVerifiedRuntimeStatus(listing.statusByEnvironmentId.get(host.environmentId))
   const capabilities = [...(status?.capabilities ?? [])].sort()
   return [relayHostFence(host.identity), status?.runtimeProtocolVersion, ...capabilities].join('\0')
-}
-
-/** The server built its whole list and could not send it: over the reply size or the reader's JSON limit. */
-function isTooLargeReply(outcome: unknown): boolean {
-  return outcome instanceof RemoteRuntimeClientError
-    ? isJsonStructureLimitError(outcome)
-    : (outcome as { error?: { code?: string } }).error?.code === RUNTIME_RPC_REPLY_TOO_LARGE_CODE
 }
 
 /** The rows under this pairing fetched last, exact or coarse; exact on a tie. */
@@ -146,12 +138,14 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
             expected: host.identity
           })
           .then(
+            // The server built its whole list and could not send it: over its reply size, or over
+            // this reader's JSON limit.
             (response) => {
-              tooLarge ||= !response.ok && isTooLargeReply(response)
+              tooLarge ||= !response.ok && response.error.code === RUNTIME_RPC_REPLY_TOO_LARGE_CODE
               return response
             },
             (error: unknown) => {
-              tooLarge ||= isTooLargeReply(error)
+              tooLarge ||= isJsonStructureLimitError(error)
               throw error
             }
           )

@@ -43,9 +43,13 @@ export function useRetryTooLargeServers(
         return fits.size === 0
           ? undefined
           : queryClient.invalidateQueries({
-              predicate: (query) =>
-                query.queryKey[2] === homeWslHostRowsQuery.family &&
-                fits.has((query.queryKey[3] as { exec?: string } | undefined)?.exec ?? '')
+              predicate: ({ queryKey: [, , family, target] }) =>
+                family === homeWslHostRowsQuery.family &&
+                typeof target === 'object' &&
+                target !== null &&
+                'exec' in target &&
+                typeof target.exec === 'string' &&
+                fits.has(target.exec)
             })
       })
   }, [client, hostId, retries, queryClient])

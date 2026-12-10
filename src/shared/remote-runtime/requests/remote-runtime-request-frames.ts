@@ -75,9 +75,15 @@ export function unparsedRemoteRuntimeFrameError(
 
 /** A whole reply was refused for exceeding the reader's JSON structure limit. */
 export function isJsonStructureLimitError(error: unknown): boolean {
+  if (!(error instanceof RemoteRuntimeClientError)) {
+    return false
+  }
+  const data = error.data
   return (
-    error instanceof RemoteRuntimeClientError &&
-    (error.data as { reason?: unknown } | undefined)?.reason === JSON_STRUCTURE_LIMIT_REASON
+    typeof data === 'object' &&
+    data !== null &&
+    'reason' in data &&
+    data.reason === JSON_STRUCTURE_LIMIT_REASON
   )
 }
 

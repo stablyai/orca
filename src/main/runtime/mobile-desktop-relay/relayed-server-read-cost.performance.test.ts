@@ -9,16 +9,16 @@ vi.mock('../hosts/platform-probe/host-descriptor', () => ({
 
 import { WORKTREE_CATALOG_METHODS } from '../rpc/methods/workspaces/worktree-catalog-methods'
 import { WorktreePsParams } from '../../../shared/rpc-contract/workspaces/worktree-params'
+import type { RpcContext } from '../rpc/core'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { relayedServer } from './relayed-row-delta-server.test-fixture'
-
-type Reply = Record<string, unknown>
 
 const worktreePs = WORKTREE_CATALOG_METHODS.find((method) => method.name === 'worktree.ps')!
 
 // Fields as a server's own rows carry them; agents and a linked PR on some, so rows are not trivially small.
 function serverRow(index: number, version: number): RuntimeWorktreePsSummary {
   const name = `wt-${String(index).padStart(5, '0')}`
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: worktree.ps passes agent rows through unread.
   return {
     workspaceKind: 'git',
     worktreeId: `repo-${index % 12}::/srv/projects/repo-${index % 12}/${name}`,
@@ -77,13 +77,23 @@ function server(count: number) {
     }),
     getRuntimeId: () => 'rt-server'
   }
-  const context = { runtime, clientCapabilities: [], clientKind: 'desktop' } as never
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: worktree.ps reads only these.
+  const context = {
+    runtime,
+    clientCapabilities: [],
+    clientKind: 'desktop'
+  } as unknown as RpcContext
   return {
-    call: async (params: Record<string, unknown>) =>
-      (await worktreePs.handler(
+    call: async (params: Record<string, unknown>): Promise<object> => {
+      const reply = await worktreePs.handler(
         WorktreePsParams.parse({ limit: 10_000, ...params }),
         context
-      )) as Reply,
+      )
+      if (typeof reply !== 'object' || reply === null) {
+        throw new Error('worktree.ps returned no reply object')
+      }
+      return reply
+    },
     // One agent changes state: one row's coarse content moves.
     change: () => {
       version += 1
@@ -146,7 +156,13 @@ describe('shared snapshot LRU in the realistic mix', () => {
       ...Array.from({ length: desktops }, (_, at) => ({ name: `desktop-${at}`, every: 1 })),
       { name: 'phone-live', every: 1 },
       { name: 'phone-backstop', every: 5 }
-    ].map((caller) => ({ ...caller, snapshotId: null as string | null, evicted: 0 }))
+    ].map(
+      (caller): { name: string; every: number; snapshotId: string | null; evicted: number } => ({
+        ...caller,
+        snapshotId: null,
+        evicted: 0
+      })
+    )
     for (let round = 0; round < 40; round += 1) {
       host.change()
       for (const caller of callers) {
@@ -157,7 +173,8 @@ describe('shared snapshot LRU in the realistic mix', () => {
         if (caller.snapshotId !== null && 'worktrees' in reply) {
           caller.evicted += 1
         }
-        caller.snapshotId = reply.snapshotId as string
+        caller.snapshotId =
+          'snapshotId' in reply && typeof reply.snapshotId === 'string' ? reply.snapshotId : null
       }
     }
     expect(callers.map((caller) => [caller.name, caller.evicted])).toEqual(
