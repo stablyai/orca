@@ -50,6 +50,7 @@ export async function switchStructuredAgentSessionProvider(
     model?: string
     options?: Readonly<Record<string, string>>
     permissionMode?: string
+    keepPermissionMode?: boolean
   }
 ): Promise<ChatProviderSwitchOutcome> {
   if (!ctx.sessions.has(sessionId)) {
@@ -138,7 +139,7 @@ export async function switchStructuredAgentSessionProvider(
     }
     const permissionMode = resolveCompatiblePermissionMode(
       target.provider,
-      target.permissionMode,
+      target.keepPermissionMode ? record.permissionMode : target.permissionMode,
       record.permissionMode
     )
     const resolveHome = ctx.deps.resolveSwitchAccountHome
@@ -193,7 +194,7 @@ export async function switchStructuredAgentSessionProvider(
       options: filteredOptions,
       permissionMode: resolveCompatiblePermissionMode(
         target.provider,
-        target.permissionMode,
+        target.keepPermissionMode ? latest.permissionMode : target.permissionMode,
         latest.permissionMode
       )
     })

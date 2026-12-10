@@ -241,7 +241,7 @@ export async function handleBotUsageLimitFallback(
         provider: pick.agent,
         ...(pick.model ? { model: pick.model } : {}),
         ...(pick.effort ? { options: { effort: pick.effort } } : {}),
-        ...(live.permissionMode ? { permissionMode: live.permissionMode } : {})
+        keepPermissionMode: true
       })
       committed = switched.ok ? switched.record : null
     } catch (error) {

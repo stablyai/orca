@@ -179,6 +179,7 @@ export function structuredAgentSessionMutationDelegates(
         model?: string
         options?: Readonly<Record<string, string>>
         permissionMode?: string
+        keepPermissionMode?: boolean
       }
     ) => switchStructuredAgentSessionProvider(context(), sessionId, target),
     removeStatus: (sessions: readonly RemovedStatusSession[]) => context().removeStatus(sessions)

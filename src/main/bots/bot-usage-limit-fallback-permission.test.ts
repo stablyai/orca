@@ -94,24 +94,11 @@ async function fallBackFrom(record: AgentSessionRecord) {
 }
 
 describe('usage-limit fallback permission mode', () => {
-  it('keeps full-access when the fallback moves the chat to another provider', async () => {
+  it('asks the switch to keep the chat permission mode', async () => {
     const switchChatProvider = await fallBackFrom(makeRecord({ permissionMode: 'full-access' }))
     expect(switchChatProvider).toHaveBeenCalledWith('orca_session_id:chat-1', {
       provider: 'antigravity',
-      permissionMode: 'full-access'
+      keepPermissionMode: true
     })
-  })
-
-  it.each(['ask', 'auto', 'accept-edits'])(
-    'keeps the lower mode %s without escalating',
-    async (mode) => {
-      const switchChatProvider = await fallBackFrom(makeRecord({ permissionMode: mode }))
-      expect(switchChatProvider.mock.calls[0]![1]).toMatchObject({ permissionMode: mode })
-    }
-  )
-
-  it('names no permission mode when the chat has none recorded', async () => {
-    const switchChatProvider = await fallBackFrom(makeRecord())
-    expect(switchChatProvider.mock.calls[0]![1]).not.toHaveProperty('permissionMode')
   })
 })

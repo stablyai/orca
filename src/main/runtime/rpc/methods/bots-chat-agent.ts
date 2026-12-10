@@ -180,10 +180,9 @@ const BOT_CHAT_SET_AGENT_METHOD = defineMethod({
       ...params.options,
       ...(params.effort !== undefined ? { effort: params.effort } : {})
     }
-    const permissionMode = host.deps.store.getRecord(chat.sessionId)?.permissionMode
     const outcome = await host.switchChatProvider(chat.sessionId, {
       provider: params.agent,
-      ...(permissionMode ? { permissionMode } : {}),
+      keepPermissionMode: true,
       ...(params.model !== undefined ? { model: params.model } : {}),
       ...(Object.keys(nextOptions).length > 0 ? { options: nextOptions } : {})
     })

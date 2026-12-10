@@ -41,19 +41,11 @@ describe('bots.chat.setAgent permission mode', () => {
     getRecord.mockReset()
   })
 
-  it.each(['full-access', 'ask', 'auto'])(
-    'keeps the chat mode %s across the switch',
-    async (mode) => {
-      await setAgent(mode)
-      expect(switchChatProvider).toHaveBeenCalledWith('orca_session_id:chat-1', {
-        provider: 'antigravity',
-        permissionMode: mode
-      })
-    }
-  )
-
-  it('names no permission mode when the chat has none recorded', async () => {
-    await setAgent(undefined)
-    expect(switchChatProvider.mock.calls[0]![1]).not.toHaveProperty('permissionMode')
+  it('asks the switch to keep the chat permission mode', async () => {
+    await setAgent('full-access')
+    expect(switchChatProvider).toHaveBeenCalledWith('orca_session_id:chat-1', {
+      provider: 'antigravity',
+      keepPermissionMode: true
+    })
   })
 })
