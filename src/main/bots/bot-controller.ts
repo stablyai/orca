@@ -295,7 +295,7 @@ export class BotController {
       this.shareNames.saved(previous, next)
       this.deps.notifyBotsWritten(false)
       if (next.agent !== previous.agent) {
-        void this.deps.botAgentChanged?.(next, previous.agent)
+        await this.deps.botAgentChanged?.(next, previous.agent)
       }
       return next
     })

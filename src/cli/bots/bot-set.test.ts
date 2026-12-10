@@ -109,6 +109,7 @@ it('changes only the requested launch choices and preserves them when an edit is
     })
     agentUpdates.length = 0
     for (const blank of [
+      ['--agent', 'bot'],
       ['--agent', ''],
       ['--agent', 'pi', '--model', ''],
       ['--agent', 'pi', '--effort', '']

@@ -1,4 +1,4 @@
-import type { Bot } from '../../shared/bot-types'
+import { BOT_AGENTS, type Bot } from '../../shared/bot-types'
 import { getRequiredStringFlag } from '../arguments/flags'
 import { applyBotAgentSetupEdit, getBotAgentSetupEdit } from '../automations/automation-bot-create'
 import type { CommandHandler } from '../dispatch/dispatch'
@@ -9,6 +9,12 @@ import { callBots, findBot } from './bot'
 export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
   'bot set': async ({ flags, client, json }) => {
     const selector = getRequiredStringFlag(flags, 'bot')
+    if (flags.get('agent') === 'bot') {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        `--agent bot is for automations; use one of: ${BOT_AGENTS.join(', ')}.`
+      )
+    }
     if (flags.get('agent') === '') {
       throw new RuntimeClientError('invalid_argument', '--agent needs a value.')
     }
@@ -40,7 +46,7 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, ({ bot: updated, movedAutomations }) => {
       if (switching) {
         const moved = movedAutomations
-          ? ` Moved ${movedAutomations} automation${movedAutomations === 1 ? '' : 's'}.`
+          ? ` Moved ${movedAutomations} pinned automation${movedAutomations === 1 ? '' : 's'}.`
           : ''
         return `Agent: ${bot.agent} -> ${updated.agent}. Home Chat starts fresh on ${updated.agent} next time it opens.${moved}`
       }
