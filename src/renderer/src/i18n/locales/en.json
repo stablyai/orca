@@ -16187,6 +16187,18 @@
           "staleUsage": "Last known usage — the latest refresh failed: {{reason}}",
           "usageLabel": "Usage",
           "noAllowance": "Copilot reported no AI credit allowance for this account."
+        },
+        "RemoteCliUsageAccountsSection": {
+          "signedInOnHost": "Signed in on {{server}}",
+          "grokSubtitle": "Shows Grok CLI usage reported by {{server}}.",
+          "cursorSubtitle": "Shows Cursor plan usage reported by {{server}}.",
+          "copilotSubtitle": "Shows GitHub Copilot AI credit usage reported by {{server}}.",
+          "grokSignedOut": "Not signed in to Grok CLI on {{server}}",
+          "grokSignedOutHelp": "Run grok login on {{server}}, then click Refresh usage here.",
+          "cursorSignedOut": "No Cursor sign-in found on {{server}}",
+          "cursorSignedOutHelp": "Sign in with Cursor IDE or run cursor-agent login on {{server}}, then click Refresh usage here.",
+          "copilotSignedOut": "No GitHub Copilot CLI sign-in found on {{server}}",
+          "copilotSignedOutHelp": "Run copilot login on {{server}}, then click Refresh usage here."
         }
       },
       "right": {
