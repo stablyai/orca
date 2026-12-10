@@ -351,11 +351,13 @@ it('keeps published status working while switching, folds Failed after into Move
       const s = ctx.rig.host.readStatusSummary(SESSION)
       expect(s?.status).toBe('working')
       expect(s?.turnOutcome ?? s?.usageLimitContinue).toBeUndefined()
+      expect(s?.usageLimitSwitch).toEqual({ turnItemId: turnId })
     })
     const verdict = ctx.rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, turnId)
     releaseSwitch()
     expect(await verdict).toBe('moved')
     await ctx.settleContinuations()
+    expect(ctx.rig.host.readStatusSummary(SESSION)?.usageLimitSwitch).toBeUndefined()
     await eventually(async () => {
       const { items } = await readTestJournalSnapshot(ctx.rig.journal())
       expect(selectStructuredAgentSettledTurns(items).get(userKey('user-silent'))).toBeNull()

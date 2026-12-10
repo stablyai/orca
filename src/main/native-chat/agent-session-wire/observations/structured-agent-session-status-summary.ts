@@ -238,9 +238,37 @@ export function releasedStructuredStatusSummary(
     hostExecutionPhase: _hostExecutionPhase,
     stopping: _stopping,
     restartResume: _restartResume,
+    usageLimitSwitch: _usageLimitSwitch,
     reportedModel: _reportedModel,
     fallbackModel: _fallbackModel,
     ...retained
   } = previous
   return { ...retained, runtimePermission: null }
+}
+
+export function withoutUsageLimitSwitch<T extends AgentSessionStatusSummary | undefined>(
+  summary: T
+): T {
+  if (!summary?.usageLimitSwitch) {
+    return summary
+  }
+  const { usageLimitSwitch: _usageLimitSwitch, ...rest } = summary
+  return rest as T
+}
+
+/** A chat held on an automatic switch reads working. Only `summary`, for clients, names the cut;
+ *  the sink and observers get `held`, main's row. */
+export function switchHeldStructuredStatusSummary(
+  raw: AgentSessionStatusSummary,
+  switchHeld: boolean,
+  pendingCut: { turnItemId: string } | null
+): { held: AgentSessionStatusSummary; summary: AgentSessionStatusSummary } {
+  if (!switchHeld || raw.status !== 'idle') {
+    return { held: raw, summary: raw }
+  }
+  const held = { ...raw, status: 'working' as const, turnOutcome: undefined }
+  const summary = pendingCut
+    ? { ...held, usageLimitSwitch: { turnItemId: pendingCut.turnItemId } }
+    : held
+  return { held, summary }
 }

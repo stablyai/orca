@@ -19,7 +19,9 @@ import {
   renamedStructuredStatusSummary,
   releasedStructuredStatusSummary,
   retainedStructuredStatusSummaries,
-  structuredAgentSessionStatusSummary
+  structuredAgentSessionStatusSummary,
+  switchHeldStructuredStatusSummary,
+  withoutUsageLimitSwitch
 } from './structured-agent-session-status-summary'
 import { structuredStatusChildWorkFields } from './structured-agent-session-status-child-work'
 import type { StructuredAgentSessionJournalProjection } from './structured-agent-session-status-journal-projection'
@@ -213,11 +215,9 @@ export class StructuredAgentSessionStatusFeed {
       namingFailure: this.deps.namingFailure?.(sessionId),
       now: this.deps.now
     })
-    const summary =
-      switchHeld && rawSummary.status === 'idle'
-        ? { ...rawSummary, status: 'working' as const, turnOutcome: undefined }
-        : rawSummary
-    notifyStructuredStatusPublication(this.deps, summary)
+    const cut = pendingSwitch ? projection.usageLimitCut : null
+    const { held, summary } = switchHeldStructuredStatusSummary(rawSummary, switchHeld, cut)
+    notifyStructuredStatusPublication(this.deps, held)
     const publication = this.published.get(sessionId)
     const previous = publication?.summary
     const summaryChanged = !previous || !structuredStatusSummariesEqual(previous, summary)
@@ -230,7 +230,7 @@ export class StructuredAgentSessionStatusFeed {
         publication.work = projection.work ?? publication.work
       }
       if (!this.ownership.matchesLocation(sessionId, session.params.location)) {
-        this.sink(summary, this.deps.rowRetired?.(sessionId) ? undefined : session.params.location)
+        this.sink(held, this.deps.rowRetired?.(sessionId) ? undefined : session.params.location)
       }
       return
     }
@@ -241,11 +241,11 @@ export class StructuredAgentSessionStatusFeed {
     })
     if (summaryChanged) {
       if (!reportOnly || !this.ownership.matchesLocation(sessionId, session.params.location)) {
-        this.sink(summary, this.deps.rowRetired?.(sessionId) ? undefined : session.params.location)
+        this.sink(held, this.deps.rowRetired?.(sessionId) ? undefined : session.params.location)
       }
       this.broadcast({ type: 'status', session: summary })
     }
-    notifyStructuredStatusObservers(this.deps, summary, previous, {
+    notifyStructuredStatusObservers(this.deps, held, withoutUsageLimitSwitch(previous), {
       reportOnly,
       replay: options?.replay === true,
       firstInputSubmissionKey: projection.firstInputSubmissionKey
