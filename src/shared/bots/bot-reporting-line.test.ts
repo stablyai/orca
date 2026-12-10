@@ -106,14 +106,15 @@ function run(steps: number, damage: boolean): Outcomes {
         outcomes.refused += 1
       }
     }
-    // Every bot the write saved, and every bot whose line was whole before it, is one step from the owner.
+    // Every bot the write saved, and every bot that had at most one bot above it on a line that
+    // reached the owner before it, has at most one bot above it.
     for (const id of new Set([...written, ...whole])) {
       if (bots.some((bot) => bot.id === id)) {
         expect(managersAbove(bots, id)).toBeLessThanOrEqual(1)
       }
     }
-    // The whole tree as a read shows it, bots the write never saved included: none ends up a second
-    // level down, and one that a stored line already had deeper is not pushed further.
+    // The whole tree as a read shows it, bots the write never saved included: no bot ends up more than
+    // one level down unless a stored line already had it deeper, and such a bot is not pushed further.
     for (const [id, depth] of shownDepths(bots)) {
       expect(depth).toBeLessThanOrEqual(Math.max(shownBefore.get(id) ?? 0, 1))
     }
