@@ -10,20 +10,23 @@ import type { WslOrcadLivenessDependencies } from './wsl-orcad-liveness-state'
 
 /**
  * The liveness supervisor's running read. An exit or re-verify always lists afresh. A heartbeat
- * (every 30 s while no desktop socket proves orcad, else 120 s) first takes proof the distro runs
- * that a background UNC read would also trust: a live WSL watcher's output, or a settled list
- * naming it, within the same lease. Only a positive answer is reused, never a stale "stopped".
+ * first takes recent proof the distro runs: a live WSL watcher's output within the UNC lease, or,
+ * only while a held watch proves orcad, a settled list naming it within that lease. Without a
+ * proving watch nothing would have reported a `wsl --terminate` since that list, and the full
+ * verify's identity exec would boot the distro again (E9). Never reuses a stale "stopped".
  */
 export function readWslOrcadLivenessRunning({
   distro,
   exitedAt,
   probedAfter,
-  trigger
+  trigger,
+  watchProving
 }: Parameters<WslOrcadLivenessDependencies['readRunning']>[0]): Promise<WslRunningDistrosRead> {
   if (
     trigger === 'heartbeat' &&
     (wasWslDistroSeenRunningWithin(distro, WSL_UNC_RUNNING_LEASE_MS) ||
-      wasWslDistroLastSeenRunningSettled(distro, { maxAgeMs: WSL_UNC_RUNNING_LEASE_MS }))
+      (watchProving === true &&
+        wasWslDistroLastSeenRunningSettled(distro, { maxAgeMs: WSL_UNC_RUNNING_LEASE_MS })))
   ) {
     return Promise.resolve({ status: 'confirmed', distros: [distro] })
   }

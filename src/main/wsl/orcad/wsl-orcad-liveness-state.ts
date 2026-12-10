@@ -31,6 +31,8 @@ export type WslOrcadLivenessDependencies = {
     probedAfter?: number
     /** What asked. A routine heartbeat may take recent proof the distro runs instead of a fresh list. */
     trigger?: Trigger
+    /** A held watch proves orcad, so a stop since the last list would have fired it. */
+    watchProving?: boolean
   }) => Promise<WslRunningDistrosRead>
   readIdentity: (distro: string, orcadPid: number | null) => Promise<WslGuestIdentity | null>
   openWatch: (connection: WslOrcadConnection) => Promise<WslOrcadWatch>

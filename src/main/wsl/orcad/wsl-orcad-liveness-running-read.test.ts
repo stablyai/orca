@@ -58,15 +58,27 @@ describe('readWslOrcadLivenessRunning', () => {
     await vi.advanceTimersByTimeAsync(WSL_UNC_RUNNING_LEASE_MS + 1_000)
   })
 
-  it('answers a heartbeat from a list another read took within the lease', async () => {
+  it('answers a heartbeat from a list another read took within the lease while a watch proves orcad', async () => {
     await listNow(['Ubuntu'])
     await vi.advanceTimersByTimeAsync(5_000)
     wsl.lists = 0
 
-    const answer = await read({ distro: 'Ubuntu', trigger: 'heartbeat' })
+    const answer = await read({ distro: 'Ubuntu', trigger: 'heartbeat', watchProving: true })
 
     expect(answer).toEqual({ status: 'confirmed', distros: ['Ubuntu'] })
     expect(wsl.lists).toBe(0)
+  })
+
+  // E9: with no proving watch, nothing reports a `wsl --terminate` since that list.
+  it('lists afresh for a heartbeat with no proving watch, however recent the list', async () => {
+    await listNow(['Unwatched'])
+    wsl.listed = []
+    wsl.lists = 0
+
+    const answer = await read({ distro: 'Unwatched', trigger: 'heartbeat', watchProving: false })
+
+    expect(answer).toEqual({ status: 'confirmed', distros: [] })
+    expect(wsl.lists).toBe(1)
   })
 
   it('answers a heartbeat from a live WSL watcher without any list', async () => {
@@ -87,7 +99,7 @@ describe('readWslOrcadLivenessRunning', () => {
     await vi.advanceTimersByTimeAsync(WSL_UNC_RUNNING_LEASE_MS + 1)
     wsl.lists = 0
 
-    await read({ distro: 'Ubuntu', trigger: 'heartbeat' })
+    await read({ distro: 'Ubuntu', trigger: 'heartbeat', watchProving: true })
 
     expect(wsl.lists).toBe(1)
   })
@@ -98,7 +110,7 @@ describe('readWslOrcadLivenessRunning', () => {
     wsl.listed = ['Ubuntu']
     wsl.lists = 0
 
-    const answer = await read({ distro: 'Ubuntu', trigger: 'heartbeat' })
+    const answer = await read({ distro: 'Ubuntu', trigger: 'heartbeat', watchProving: true })
 
     expect(answer).toEqual({ status: 'confirmed', distros: ['Ubuntu'] })
     expect(wsl.lists).toBe(1)
@@ -111,7 +123,7 @@ describe('readWslOrcadLivenessRunning', () => {
     wsl.listed = []
     wsl.lists = 0
 
-    const answer = await read({ distro: 'Stopping', trigger: 'heartbeat' })
+    const answer = await read({ distro: 'Stopping', trigger: 'heartbeat', watchProving: true })
 
     expect(answer).toEqual({ status: 'confirmed', distros: [] })
     expect(wsl.lists).toBe(1)
