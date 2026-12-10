@@ -140,7 +140,8 @@ describe('RRULE parts the scheduler drops', () => {
     ['FREQ=WEEKLY;BYDAY=MO;BYDAY=WE;BYHOUR=9;COUNT=3', 'FREQ=WEEKLY;BYDAY=WE;BYHOUR=9;BYMINUTE=0'],
     ['FREQ=DAILY;BYDAY=MO;BYHOUR=9=10;UNTIL=20270101T000000Z', 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0'],
     ['FREQ=HOURLY;BYHOUR=9;BYMINUTE=15;INTERVAL=3', 'FREQ=HOURLY;INTERVAL=3;BYMINUTE=15'],
-    ['FREQ=WEEKLY;INTERVAL=2;BYDAY=MO;BYHOUR=9;WKST=SU', 'FREQ=WEEKLY;BYDAY=MO;BYHOUR=9;BYMINUTE=0']
+    ['FREQ=WEEKLY;INTERVAL=2;BYDAY=MO;BYHOUR=9;WKST=SU', 'FREQ=WEEKLY;BYDAY=MO;BYHOUR=9;BYMINUTE=0'],
+    ['FREQ=DAILY;BYHOUR=0x10;BYMINUTE=1e1', 'FREQ=DAILY;BYHOUR=16;BYMINUTE=10']
   ])('rebuilds stored %s for a move with the same runs', (stored, rebuilt) => {
     expect(withoutIgnoredRruleParts(stored)).toBe(rebuilt)
     expect(getAutomationScheduleInputError(rebuilt)).toBeNull()
@@ -192,9 +193,27 @@ describe('schedule refusal text', () => {
       'FREQ=DAILY;COUNT=1',
       `Bad. RRULE part "COUNT=1" is not supported. ${limits} For a single run, use --once. ${accepted}`
     ],
-    ['FREQ=DAILY;INTERVAL=0', `Bad. RRULE part "INTERVAL=0" is not supported. ${accepted}`]
+    ['FREQ=DAILY;INTERVAL=0', `Bad. RRULE part "INTERVAL=0" is not supported. ${accepted}`],
+    [
+      'FREQ=DAILY;BYHOUR=0x10;BYMINUTE=0',
+      `Bad. RRULE part "BYHOUR=0X10" is not supported. ${accepted}`
+    ]
   ])('refuses %j naming what is accepted', (schedule, message) => {
     expect(getAutomationScheduleInputError(schedule, 'Bad.', hints)).toBe(message)
+  })
+
+  it.each([
+    'BYHOUR=1e1;BYMINUTE=0',
+    'BYHOUR=+9;BYMINUTE=0',
+    'BYHOUR=9;BYMINUTE=5.0',
+    'BYMINUTE=0b11'
+  ])('refuses the time %s written in JavaScript notation', (time) => {
+    expect(isValidAutomationSchedule(`FREQ=DAILY;${time}`)).toBe(false)
+    expect(isRunnableAutomationSchedule(`FREQ=DAILY;${time}`)).toBe(true)
+  })
+
+  it('accepts a zero-padded RRULE time', () => {
+    expect(getAutomationScheduleInputError('FREQ=DAILY;BYHOUR=09;BYMINUTE=05')).toBeNull()
   })
 
   it('accepts the cron interval example it gives', () => {
