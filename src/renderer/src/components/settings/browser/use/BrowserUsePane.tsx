@@ -107,6 +107,12 @@ function BrowserUseSetupContent({
     : undefined
   const cookiesImported = !!targetProfile?.source
   const targetProfileLabel = translateBrowserSessionProfileLabel(target.label, target.profileId)
+  // Why the owner, not the id: a managed profile gaining its id mid-import is the same target.
+  const importStepKey = `${hostId}|${
+    target.managedOwnerKind
+      ? `${target.managedOwnerKind}:${target.managedOwnerId}`
+      : `profile:${target.profileId}`
+  }`
   const prepareImport = useCallback(
     () => ensureBrowserUseImportProfile(useAppStore.getState, useAppStore.subscribe, hostId),
     [hostId]
@@ -234,8 +240,8 @@ function BrowserUseSetupContent({
 
       {showCookieImportStep ? (
         <BrowserUseCookieImportStep
-          // Why keyed: a host switch drops a pending import so one host's profile never meets another's route.
-          key={hostId}
+          // Why keyed: a new host or target drops a pending import, so the dialog only opens where the text says.
+          key={importStepKey}
           cookiesImported={cookiesImported}
           profileLabel={targetProfileLabel}
           reason={target.reason}
