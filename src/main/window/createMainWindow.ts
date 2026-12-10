@@ -185,8 +185,11 @@ export function createMainWindow(
   // Native paste fallback is privileged; trust only the top-level renderer.
   setTrustedUIRendererWebContentsId(rendererWebContentsId)
 
-  // Unlike query-session-end, session-end cannot be canceled before this signal is recorded.
+  // query-session-end can be canceled, so only pause resume retirement briefly here; session-end latches crash suppression and flushes.
   if (process.platform === 'win32') {
+    mainWindow.on('query-session-end', () => {
+      agentHookServer.noteSystemSessionQueryEnding()
+    })
     mainWindow.on('session-end', (event) => {
       markSystemSessionEnding()
       // Record positive OS shutdown evidence; task-kill and shutdown tree deaths otherwise look identical.

@@ -373,4 +373,22 @@ describe('an agent ending during host or OS shutdown', () => {
     })
     expectKept()
   })
+
+  it('keeps the resume on a 0 mark within the query-session-end window', async () => {
+    server.noteSystemSessionQueryEnding()
+    probe.mockResolvedValue('exited')
+    runtime.onPtyData('pty-1', '\x1b]133;D;0\x07', 1)
+    await settle()
+    expectKept()
+  })
+
+  it('retires the resume again once a cancelled query-session-end window expires', async () => {
+    server.noteSystemSessionQueryEnding(Date.now() - 60_000)
+    probe.mockResolvedValue('exited')
+    runtime.onPtyData('pty-1', '\x1b]133;D;0\x07', 1)
+    await settle()
+    expect(retireSavedRecord).toHaveBeenCalledWith(PANE, expect.any(Number))
+    expect(server.paneAgentIdentity(PANE)?.ended).toBe(true)
+    expect(refusesPaneResume(server.paneAgentIdentity(PANE))).toBe(true)
+  })
 })

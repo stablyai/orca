@@ -10,10 +10,26 @@ import {
   UserEndedAgents
 } from './user-ended-agents'
 
-const isHostOrSystemEnding = (): boolean => isHostShuttingDown() || isSystemSessionEnding()
+// Windows sends query-session-end before session-end; expire the pause so a canceled shutdown recovers.
+const SYSTEM_SESSION_QUERY_END_WINDOW_MS = 60_000
 
 /** Records each agent exit, and retires the pane's saved resume only for one its user chose. */
 export abstract class AgentHookServerPaneExit extends AgentHookServerState {
+  private systemSessionQueryEndedAt = 0
+
+  noteSystemSessionQueryEnding(now = Date.now()): void {
+    this.systemSessionQueryEndedAt = now
+  }
+
+  private isEnding(now = Date.now()): boolean {
+    return (
+      isHostShuttingDown() ||
+      isSystemSessionEnding() ||
+      (this.systemSessionQueryEndedAt > 0 &&
+        now >= this.systemSessionQueryEndedAt &&
+        now - this.systemSessionQueryEndedAt < SYSTEM_SESSION_QUERY_END_WINDOW_MS)
+    )
+  }
   /** Answers the ended presence to save, marked when the exit kept the pane's resume. */
   protected recordPaneAgentExit(
     paneKey: string,
@@ -26,7 +42,7 @@ export abstract class AgentHookServerPaneExit extends AgentHookServerState {
     const prior = this.agentExitedAtByPaneKey.get(this.resolvePaneKeyAlias(paneKey))
     const repeat = repeatsUserEndedExit(prior, endedPresence, exitedAt)
     const userEnded =
-      !isHostOrSystemEnding() && (repeat || this.userEndedAgents.take(paneKeys, exitedAt))
+      !this.isEnding(exitedAt) && (repeat || this.userEndedAgents.take(paneKeys, exitedAt))
     const { resumeKept: _kept, ...presence } = endedPresence
     const ended: AgentProcessPresence = userEnded ? presence : { ...presence, resumeKept: true }
     recordAgentExit(this.agentExitedAtByPaneKey, paneKeys, ended, exitedAt)
@@ -100,11 +116,11 @@ export abstract class AgentHookServerPaneExit extends AgentHookServerState {
    *  `commandStartedAt`: when the marked command started; one started after the exit (`ls` after
    *  a kill) is not the agent's. Answers whether it took back a kept resume. */
   noteUserEndedAgent(paneKey: string, commandStartedAt = 0): boolean {
+    const now = Date.now()
     // An end while the app or OS session is ending is not its user's.
-    if (isHostOrSystemEnding()) {
+    if (this.isEnding(now)) {
       return false
     }
-    const now = Date.now()
     const exit = this.agentExitedAtByPaneKey.get(this.resolvePaneKeyAlias(paneKey))
     if (
       exit?.resumeKept &&
