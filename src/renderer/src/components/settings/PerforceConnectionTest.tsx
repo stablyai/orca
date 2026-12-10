@@ -89,7 +89,7 @@ async function testPerforceConnection(
   target: PerforceWorkspaceTarget
 ): Promise<{ failed: boolean; text: string }> {
   try {
-    const outcome = await runPerforceOperation(target, 'info', {})
+    const outcome = await runPerforceOperation(target, 'info', {}, { wake: true })
     return outcome.success
       ? {
           failed: false,
