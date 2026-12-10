@@ -150,11 +150,22 @@ export function interruptTurnForPick(
     currentWork: async () => null,
     sessionId,
     turnId
-  }).catch((error: unknown) =>
-    logger.warn('interrupting the turn for a picked card failed', {
-      scope: 'queued-send',
-      sessionId,
-      error
-    })
+  }).then(
+    // Refused, the card keeps its place and its button, and still goes when the turn ends.
+    (outcome) => {
+      if (!outcome.cancelled && !outcome.refusal?.turnNotRunning) {
+        logger.warn('the agent refused to interrupt its turn for a picked card', {
+          scope: 'queued-send',
+          sessionId,
+          refusal: outcome.refusal
+        })
+      }
+    },
+    (error: unknown) =>
+      logger.warn('interrupting the turn for a picked card failed', {
+        scope: 'queued-send',
+        sessionId,
+        error
+      })
   )
 }

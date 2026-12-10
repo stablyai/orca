@@ -125,19 +125,20 @@ export function projectQueuedMessageCards(
   const handedOff = handedOffQueuedMessageIds(
     submissions.filter((submission) => submission.dispatchState !== 'rejected')
   )
-  const ordered = [...(queuedMessages ?? [])]
+  const sorted = [...(queuedMessages ?? [])].sort((left, right) => left.position - right.position)
+  // Only the first card the queue would send can interrupt the running turn for itself; work drawn
+  // elsewhere (mail, Orca's own sends) still goes first, so it counts.
+  const leading = sorted.find(
+    (message) => message.state === 'waiting' && !message.paused && !handedOff.has(message.messageId)
+  )?.messageId
+  const ordered = sorted
     .filter((message) => !session.steersInTranscript || !queuedMessageSteersIn(message, session))
     // Orca's own sends draw nothing in the chat, so they wait unseen; one on hold needs the person, so it shows.
     .filter((message) => queuedMessageShowsAsCard(message, session.queuePaused === true))
-    .sort((left, right) => left.position - right.position)
   // Establish semantic membership before handoff filtering, including during catch-up.
   let agent = session.chatAgent
-  let eligibleAhead = false
   const cards = ordered.map((message) => {
     const resumeEligible = message.state === 'waiting' && !message.paused
-    // Only the first card the queue would send can interrupt the running turn for itself.
-    const leads = resumeEligible && !eligibleAhead
-    eligibleAhead ||= resumeEligible
     const targetsOtherAgent =
       message.targetAgent !== undefined &&
       session.chatAgent !== undefined &&
@@ -188,7 +189,8 @@ export function projectQueuedMessageCards(
       ...(resumeEligible ? { resumeEligible: true as const } : {}),
       ...(queuedMessageEditableText(message.body) === null ? { notEditable: true as const } : {}),
       ...(message.body.command !== undefined ? { command: true as const } : {}),
-      ...((message.body.command !== undefined || (targetsOtherAgent && !leads)) &&
+      ...((message.body.command !== undefined ||
+        (targetsOtherAgent && message.messageId !== leading)) &&
       session.agentWorking
         ? { waitsForAgent: true as const }
         : {}),

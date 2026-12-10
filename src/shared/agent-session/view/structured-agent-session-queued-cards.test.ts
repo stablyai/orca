@@ -61,6 +61,23 @@ it('never steers consecutive cross-agent cards targeting the same other agent; t
   expect(queuedMessageCardSendNowAction(cards[1]!, false, false)).toBe('send')
 })
 
+it('offers Interrupt & send only on a pick that goes next, counting work drawn outside the queue', () => {
+  const working = { chatAgent: 'claude', agentWorking: true }
+  const alone = projectQueuedMessageCards([message('m1', 0, 'codex')], [], working)
+  expect(alone.map((card) => card.waitsForAgent)).toEqual([undefined])
+  // An answer Orca sends goes first though it draws no card, so the pick behind it waits.
+  const answer = message('a1', 0, undefined, {
+    body: {
+      kind: 'message',
+      role: 'user',
+      origin: 'card-answer',
+      blocks: [{ type: 'text', text: 'yes' }]
+    }
+  })
+  const behindAnswer = projectQueuedMessageCards([answer, message('m1', 1, 'codex')], [], working)
+  expect(behindAnswer.map((card) => [card.messageId, card.waitsForAgent])).toEqual([['m1', true]])
+})
+
 it('does not let returned or paused cards advance the agent cursor or determine queuedAgentSwitch', () => {
   const sameTargetAfterReturned = projectQueuedMessageCards(
     [message('m1', 0, 'codex', { state: 'returned' }), message('m2', 1, 'codex')],
