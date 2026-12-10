@@ -1318,8 +1318,8 @@
       "newAgentsTitle": "新代理程式",
       "defaultSurfaceServerDescription": "{{host}} 自行啟動代理程式時的預設開啟方式，例如透過它的 CLI 或編排工作行程啟動。你從這台電腦開啟的代理程式，則依照本機的設定。",
       "cliUpdateCheck": {
-        "title": "檢查 agent CLI 更新",
-        "description": "定期檢查已安裝的編碼 agent CLI 是否有新版本。",
+        "title": "檢查代理程式 CLI 更新",
+        "description": "定期檢查已安裝的程式開發代理程式 CLI 是否有新版本。",
         "keywordCli": "cli",
         "keywordUpdate": "更新",
         "keywordUpdates": "更新",
@@ -1371,7 +1371,10 @@
       "serverCount_other": "{{count}} 個伺服器",
       "stdioServer": "stdio 伺服器",
       "unreadable": "無法讀取",
-      "workspace": "工作區"
+      "workspace": "工作區",
+      "connectSshToInspect": "請先連線此 SSH 存放庫，再檢查或新增 MCP 設定檔。",
+      "workspacePathUnavailable": "無法從此主機存取該工作區路徑。",
+      "workspacePathMissing": "磁碟上找不到該工作區路徑。"
     },
     "shortcuts": {
       "parseFailed": "無法解析快速鍵。",
@@ -1752,7 +1755,9 @@
           "unconfirmed": "未確認",
           "checkAgain": "重新檢查",
           "executionContextOnHost": "{{agent}} · {{host}}",
-          "commandWarningOnHost": "此命令會在 {{host}} 上這個機器人的主資料夾中執行。新增或儲存時，可能會在原生檢查期間啟動它。請只新增你信任的軟體。"
+          "commandWarningOnHost": "此命令會在 {{host}} 上這個機器人的主資料夾中執行。新增或儲存時，可能會在原生檢查期間啟動它。請只新增你信任的軟體。",
+          "hideValue": "隱藏值",
+          "showValue": "顯示值"
         },
         "hostMcpNone": "這台主機上還沒有",
         "hostMcp": "你的 MCP 伺服器",
@@ -1995,7 +2000,7 @@
         "copying": "正在複製…",
         "copyNote": "從 {{host}} 複製位址與指令。已儲存的金鑰與登入資訊不會被複製。",
         "copied_other": "已從 {{host}} 複製 {{count}} 個伺服器",
-        "copiedPartial": "複製到 {{copied}}/{{total}} 個伺服器時發生錯誤：{{reason}}",
+        "copiedPartial": "發生錯誤前已複製 {{copied}}/{{total}} 個伺服器：{{reason}}",
         "copyProgress": "正在從 {{host}} 複製伺服器（{{done}}/{{total}}）… 已儲存的金鑰與登入資訊不會被複製。"
       },
       "addServer": "新增伺服器",
@@ -2024,8 +2029,8 @@
         "someOn_other": "{{name}} 已為 {{count}} 個代理程式開啟",
         "someOff_other": "{{name}} 已為 {{count}} 個代理程式關閉",
         "addedMany_other": "已新增 {{count}} 個伺服器",
-        "newSessionsAllBusy_other": "僅對新工作階段生效。{{count}} 個執行中的工作階段仍在運作。",
-        "newSessionsSomeBusy_other": "僅對新工作階段生效。{{count}} 個仍在運作。",
+        "newSessionsAllBusy_other": "套用至新工作階段。{{count}} 個執行中的工作階段仍在運作。",
+        "newSessionsSomeBusy_other": "套用至新工作階段。{{count}} 個仍在運作。",
         "staleTerminalsAllBusy_other": "{{count}} 個執行中的工作階段仍在運作。閒置後重新啟動即可重新連線 Orca 的 MCP 伺服器。",
         "staleTerminalsRestartSomeAndBusy_other": "{{restartable}} 個閒置的可在此恢復，{{busy}} 個仍在運作，另有 {{count}} 個需要你手動重新啟動。",
         "staleTerminalsRestartIdleBusy_other": "{{restartable}} 個閒置的可在此恢復。{{count}} 個仍在運作。",
@@ -2056,8 +2061,8 @@
         "command": "指令",
         "args": "引數",
         "env": "環境",
-        "loading": "正在讀取伺服器詳細資料…",
-        "argsFixedHint": "這些參數包含特殊字元或換行，無法在此內嵌編輯。",
+        "loading": "正在讀取伺服器詳情…",
+        "argsFixedHint": "這些引數包含特殊字元或換行，無法在此直接編輯。",
         "name": "名稱",
         "argsInvalid": "請檢查是否有未閉合的引號或不支援的 shell 運算子。"
       },
@@ -2101,9 +2106,9 @@
         "title": "在你的代理程式中",
         "summary": "在 {{agents}} 中找到 {{count}} 個伺服器",
         "moveAll": "全部移至 Orca",
-        "moved": "已將 {{name}} 移入 Orca",
-        "movedMany_other": "已將 {{count}} 個伺服器移入 Orca",
-        "movedPartial": "移動到 {{moved}}/{{total}} 個伺服器時發生錯誤：{{reason}}",
+        "moved": "已將 {{name}} 移至 Orca",
+        "movedMany_other": "已將 {{count}} 個伺服器移至 Orca",
+        "movedPartial": "發生錯誤前已移動 {{moved}}/{{total}} 個伺服器：{{reason}}",
         "summary_other": "在 {{agents}} 中找到 {{count}} 個伺服器"
       },
       "signedInToast": "已登入 {{name}}",
@@ -2134,7 +2139,7 @@
         "line": "Orca 會將它從 {{agents}} 的設定中移除，並保留備份。",
         "allLine": "Orca 會將它們從 {{agents}} 的設定中移除，並保留備份。",
         "confirm": "移動",
-        "allTitle_other": "將 {{count}} 個伺服器移入 Orca？"
+        "allTitle_other": "要將 {{count}} 個伺服器移至 Orca 嗎？"
       },
       "yours": "你的伺服器",
       "fromPlugins": "來自外掛",
@@ -2149,22 +2154,22 @@
         "open": "開啟 {{file}}",
         "inheritedDescription": "繼承 {{host}} 上為所有工作區啟用的全域 MCP 伺服器。在下方切換某個伺服器即可在此覆寫。",
         "manageGlobal": "管理全域",
-        "scopeInherited": "繼承",
+        "scopeInherited": "已繼承",
         "scopeOffHere": "在此關閉",
         "scopeOnlyHere": "專案覆寫"
       },
       "refresh": "重新整理",
-      "unreadableOnHost": "已儲存的登入資訊或金鑰無法在 {{host}} 上開啟",
+      "unreadableOnHost": "無法在 {{host}} 上讀取已儲存的登入資訊或金鑰",
       "checkingConnection": "正在檢查連線…",
       "checkConnection": "檢查連線",
       "serverFallbackTitle": "MCP 伺服器",
       "backToList": "返回 MCP 伺服器清單",
       "openServer": "開啟 {{name}}",
-      "signInStarting": "正在開始登入…",
+      "signInStarting": "正在啟動登入…",
       "signInChecking": "正在檢查 {{app}}…",
-      "unreachable": "無法連線 {{host}}。請確認它已上線並連線，然後再試一次。",
+      "unreachable": "無法連線至 {{host}}。請確認它已上線並連線，然後再試一次。",
       "folder": {
-        "on": "在此資料夾中開啟",
+        "on": "已在此資料夾中開啟",
         "add": "為此資料夾新增伺服器",
         "files": "來自此資料夾的檔案"
       }
@@ -25840,8 +25845,22 @@
       "saveFailed": "無法儲存帳戶順序"
     },
     "automaticSwitch": {
-      "saveFailed": "無法儲存自動切換帳號設定",
-      "title": "自動切換帳號"
+      "saveFailed": "無法儲存自動切換帳戶設定",
+      "title": "自動切換帳戶"
+    },
+    "automaticSwitchReason": {
+      "noOtherAccount": "{{agent}} 用量已用完。你只儲存了一個 {{agent}} 帳戶，因此沒有可切換的其他帳戶。",
+      "allCoolingDown": "所有已儲存的 {{agent}} 帳戶用量皆已用完。任一帳戶重設後，此對話會繼續。",
+      "allPaused": "{{agent}} 用量已用完，且你的其他帳戶已暫停。請在設定中恢復其中一個帳戶以進行切換。",
+      "notSignedIn": "{{agent}} 用量已用完。請先重新登入你的其他帳戶，Orca 才能切換。",
+      "couldNotCheck": "無法檢查其他 {{agent}} 帳戶，因此此對話維持使用目前帳戶。",
+      "historyCannotMove": "{{agent}} 用量已用完，但此對話無法切換到其他帳戶繼續。請開始新對話以使用其他帳戶。",
+      "onwardMoved": "{{from}} 尚未登入，已切換至 {{to}}。",
+      "onwardStopped": "{{from}} 尚未登入，且沒有其他可用的 {{agent}} 帳戶。請登入 {{from}} 以繼續。"
+    },
+    "pause": {
+      "pause": "暫停將此帳戶用於自動切換",
+      "resume": "恢復將此帳戶用於自動切換"
     }
   },
   "fileSearch": {
