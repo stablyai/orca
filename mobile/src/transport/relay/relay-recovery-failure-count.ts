@@ -6,6 +6,7 @@ export class RelayRecoveryFailureCount {
   private count = 0
   private attachTimeoutRedialSpent = false
   private goingAwayRedialSpent = false
+  private spareFailures = 0
   private reporter: ((count: number) => void) | null = null
   /** The connectivity handoffs this streak was counted across (STA-20052). */
   readonly handoffs = new RelayConnectivityHandoff()
@@ -13,6 +14,15 @@ export class RelayRecoveryFailureCount {
   staleDial = false
 
   constructor(private readonly stableConnectionMs: number) {}
+
+  /** The failed spare-dial streak, kept apart from the live session's; any relay connection ends it. */
+  noteSpareFailure(): number {
+    return ++this.spareFailures
+  }
+
+  resetSpareFailures(): void {
+    this.spareFailures = 0
+  }
 
   current(): number {
     return this.count

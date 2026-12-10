@@ -1,3 +1,7 @@
+import { MOBILE_RELAY_CLOSE_CODE } from '../../../../src/shared/remote-runtime/relay/mobile-relay-close-codes'
+import { RelayOuterError } from '../../../../src/shared/remote-runtime/relay/client/relay-e2ee-link'
+import { isRelayHostOffline } from './relay-credential-eligibility'
+
 // Back off resume closes and silent NAT rebinds to avoid connected/disconnected churn.
 const RELAY_BACKOFF_MIN_MS = 250
 const RELAY_BACKOFF_BASE_MS = 500
@@ -11,6 +15,12 @@ export const RELAY_HOST_OFFLINE_RETRY_CEILING_MS = 60_000
 // relay restart, spread so phones do not arrive together after a cell-wide event.
 const RELAY_QUICK_REDIAL_MIN_MS = 1_000
 const RELAY_QUICK_REDIAL_MAX_MS = 2_000
+// Spare dials (foreground hedge, lease rotation) back off on their own streak, apart from the live
+// session's: each wait lands in [ceiling/2, ceiling] as the ceiling doubles from 5 s (15 s when the
+// host is offline or the cell is draining) to 60 s.
+const RELAY_SPARE_DIAL_BASE_MS = 5_000
+const RELAY_SPARE_DIAL_SLOW_BASE_MS = 15_000
+const RELAY_SPARE_DIAL_CEILING_MS = 60_000
 // Keep slow reprobes under gates so relay-only phones can recover; escalate/jitter to bound revoked-device traffic and fleet synchronization.
 const RELAY_GATE_REPROBE_BASE_MS = 60_000
 const RELAY_GATE_REPROBE_CEILING_MS = 15 * 60_000
@@ -42,6 +52,15 @@ export class RelayRetryDelays {
       RELAY_HOST_OFFLINE_RETRY_CEILING_MS,
       RELAY_HOST_OFFLINE_RETRY_BASE_MS * 2 ** Math.min(Math.max(0, consecutiveFailures - 1), 8)
     )
+    return Math.floor((ceiling / 2) * (1 + this.jitterFraction()))
+  }
+
+  spareDialDelayMs(streak: number, error: Error | null): number {
+    const slow =
+      isRelayHostOffline(error) ||
+      (error instanceof RelayOuterError && error.code === MOBILE_RELAY_CLOSE_CODE.DRAINING)
+    const base = slow ? RELAY_SPARE_DIAL_SLOW_BASE_MS : RELAY_SPARE_DIAL_BASE_MS
+    const ceiling = Math.min(RELAY_SPARE_DIAL_CEILING_MS, base * 2 ** Math.min(streak - 1, 8))
     return Math.floor((ceiling / 2) * (1 + this.jitterFraction()))
   }
 

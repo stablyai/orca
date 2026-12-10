@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MobileEndpointSupervisor } from './mobile-endpoint-supervisor'
+import { RelayReconnectController } from '../relay/mobile-relay-reconnect-controller'
+import { RelayOuterError } from '../../../../src/shared/remote-runtime/relay/client/relay-e2ee-link'
 import {
   RELAY_BACKGROUND_GRACE_MS,
   RELAY_FOREGROUND_HEDGE_MS
@@ -130,6 +132,68 @@ describe('foreground relay hedge and direct probe preemption', () => {
     expect(await run(null)).toBe(1)
     expect(codes).toContain('relay-hedge-fired')
     expect(codes).not.toContain('relay-hedge-aborted')
+  })
+
+  it('books a failed hedge dial as a spare beside the live relay', async () => {
+    vi.useFakeTimers()
+    const registerFailure = vi.spyOn(RelayReconnectController.prototype, 'registerFailure')
+    const logical = new TrackedInboundLogicalClient('connected', 'relay')
+    const openRelay = vi.fn(() => new FakeRelaySession('disconnected', new RelayOuterError(1006)))
+    const supervisor = new MobileEndpointSupervisor(
+      logical,
+      host.id,
+      relay,
+      dependencies({ openRelay, directUnavailable: true })
+    )
+    await supervisor.start()
+    try {
+      supervisor.setForeground(false)
+      await vi.advanceTimersByTimeAsync(5_000)
+      supervisor.setForeground(true)
+      await vi.advanceTimersByTimeAsync(RELAY_FOREGROUND_HEDGE_MS)
+      expect(openRelay).toHaveBeenCalled()
+      expect(registerFailure).toHaveBeenCalledWith(
+        expect.any(RelayOuterError),
+        false,
+        expect.objectContaining({ spare: true })
+      )
+      expect(logical.getState()).toBe('connected')
+    } finally {
+      supervisor.stop()
+      registerFailure.mockRestore()
+    }
+  })
+
+  it('backs failed lease-rotation dials off instead of retrying every 5 s', async () => {
+    vi.useFakeTimers()
+    const registerFailure = vi.spyOn(RelayReconnectController.prototype, 'registerFailure')
+    const logical = new FakeLogicalClient('disconnected', 'relay')
+    const openRelay = vi
+      .fn(() => new FakeRelaySession('disconnected', new RelayOuterError(4503)))
+      // A lease expiring at 90 s brings the rotation due at 60 s.
+      .mockReturnValueOnce(new FakeRelaySession('connected', null, Date.now() + 90_000))
+    const supervisor = new MobileEndpointSupervisor(
+      logical,
+      host.id,
+      relay,
+      dependencies({ openRelay, directUnavailable: true })
+    )
+    try {
+      await supervisor.start()
+      expect(logical.getState()).toBe('connected')
+      // The lease rotation comes due at 60 s; the cell then refuses every spare dial while the splice stays up.
+      await vi.advanceTimersByTimeAsync(60_000)
+      // Each attempt is a dial plus one director-resolved redial for the draining cell.
+      expect(registerFailure).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(120_000)
+      // A flat 5 s retry would make 24 more attempts; the 15 s -> 60 s spare backoff (low jitter) makes 5.
+      expect(registerFailure).toHaveBeenCalledTimes(6)
+      expect(registerFailure.mock.calls.every(([, , dial]) => dial?.spare === true)).toBe(true)
+      expect(logical.getState()).toBe('connected')
+    } finally {
+      supervisor.stop()
+      registerFailure.mockRestore()
+    }
   })
 
   it('still allows direct return probes to recover LAN while relay is disconnected', async () => {

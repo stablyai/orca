@@ -121,14 +121,50 @@ describe('RelayReconnectController offline backoff', () => {
     })
   })
 
-  it('a failed spare dial beside a live session books no failure', () => {
-    const { reconnect, onRetry } = controller()
-    reconnect.setActiveSession({ getFailure: () => null, notifyForeground: vi.fn() })
-    reconnect.registerFailure(new RelayOuterError(1001), false, { spare: true })
-    reconnect.registerFailure(new RelayOuterError(1006), false, { spare: true })
-    expect(onRetry).not.toHaveBeenCalled()
-    expect(reconnect.retryDelayMs(0)).toBe(0)
-    expect(waitBeforeRetry(reconnect, onRetry, new RelayOuterError(1001))).toBe(2_000)
+  describe('failed spare dial beside a live session', () => {
+    const spare = { spare: true }
+    function liveController() {
+      const made = controller()
+      made.reconnect.setActiveSession({ getFailure: () => null, notifyForeground: vi.fn() })
+      return made
+    }
+    const spareWaits = (reconnect: Reconnect, failure: () => Error, count: number) =>
+      Array.from({ length: count }, () => {
+        reconnect.registerFailure(failure(), false, spare)
+        const wait = reconnect.retryDelayMs(0)
+        vi.advanceTimersByTime(wait ?? 0)
+        return wait
+      })
+
+    it('backs off on its own jittered streak up to 60 s', () => {
+      const { reconnect, onRetry } = liveController()
+      expect(spareWaits(reconnect, () => new RelayOuterError(1006), 6)).toEqual([
+        4_999, 9_999, 19_999, 39_999, 59_999, 59_999
+      ])
+      expect(onRetry).not.toHaveBeenCalled()
+    })
+
+    it('starts slower when the host is offline or the cell is draining', () => {
+      const { reconnect } = liveController()
+      expect(spareWaits(reconnect, () => new RelayOuterError(4503), 3)).toEqual([
+        14_999, 29_999, 59_999
+      ])
+    })
+
+    it('never retries ahead of a Retry-After', () => {
+      const { reconnect } = liveController()
+      reconnect.registerFailure(new RelayDirectorHttpError(429, 60_000), false, spare)
+      expect(reconnect.retryDelayMs(5_000)).toBe(60_000)
+    })
+
+    it('restarts its streak after a relay connection and leaves the live streak alone', () => {
+      const { reconnect, onRetry } = liveController()
+      spareWaits(reconnect, () => new RelayOuterError(1006), 3)
+      reconnect.failureCount.resetSpareFailures()
+      expect(spareWaits(reconnect, () => new RelayOuterError(1006), 1)).toEqual([4_999])
+      // The live session's own first failure still takes the first transport step and its 1001 allowance.
+      expect(waitBeforeRetry(reconnect, onRetry, new RelayOuterError(1001))).toBe(2_000)
+    })
   })
 
   it('a failed spare dial still lets a credential refusal gate recovery', () => {

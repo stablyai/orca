@@ -44,15 +44,14 @@ export class RelayReconnectController {
   private recoveryGate: RecoveryGate | null = null
   private readonly reprobe: RelayGateReprobe
   private readonly retryTimer: RelayRetryTimer
-  private readonly credentials: RelayCredentialEligibility
-  private readonly delays: RelayRetryDelays
+  private readonly credentials = new RelayCredentialEligibility(() => this.dependencies.now())
+  private readonly delays = new RelayRetryDelays((length) => this.dependencies.randomBytes(length))
 
   constructor(
     private readonly dependencies: RelayReconnectDependencies,
     private readonly onRetry: (forceReplacement?: boolean) => void,
     onRetryPaused: () => void = () => {}
   ) {
-    this.delays = new RelayRetryDelays(dependencies.randomBytes)
     this.retryTimer = new RelayRetryTimer(dependencies, onRetryPaused)
     this.reprobe = new RelayGateReprobe(
       this.retryTimer,
@@ -61,7 +60,6 @@ export class RelayReconnectController {
       () => this.onRetry(),
       () => this.nextAttemptAt
     )
-    this.credentials = new RelayCredentialEligibility(dependencies.now)
     this.failureCount.handoffs.useClock(dependencies)
   }
 
@@ -259,8 +257,12 @@ export class RelayReconnectController {
       error instanceof PairedE2EEAuthenticationError,
       credentialRejected
     )
-    // A failed spare dial is no verdict on the live session beside it: only Retry-After and refusals stand.
+    // A failed spare dial is no verdict on the live session beside it: it backs off on its own streak,
+    // never ahead of Retry-After, and only refusals reach the session's gates.
     if (dial.spare && !nextGate) {
+      const spareAt =
+        now + this.delays.spareDialDelayMs(this.failureCount.noteSpareFailure(), error)
+      this.nextAttemptAt = Math.max(this.nextAttemptAt, this.retryAfterUntil, spareAt)
       return
     }
     const failureCount = this.failureCount.recordAfterConnection(this.activeRelayConnectedAt, now)

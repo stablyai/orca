@@ -49,6 +49,7 @@ export function createSupervisorSessionEstablisher(args: {
     adoptBundle: args.adoptBundle,
     recordMigration: () => {
       args.controller.failureCount.handoffs.noteConnected()
+      args.controller.failureCount.resetSpareFailures()
       args.clearRotationPending()
       args.hysteresis.recordMigration(args.dependencies.now())
       relayDiagnosticLog.logRelayConnected(args.logRelay)
@@ -170,7 +171,10 @@ export async function executeRelayRecoveryDial(args: {
   }
   const scheduleRetry = (!args.forceReplacement || args.ownsRecovery) && args.isActive()
   const spare =
-    args.forceReplacement && !args.ownsRecovery && args.logical.getState() === 'connected'
+    args.forceReplacement &&
+    !args.ownsRecovery &&
+    args.logical.getActivePath() === 'relay' &&
+    args.logical.getState() === 'connected'
   args.relayReconnect.registerFailure(dialed.error, scheduleRetry, { ...dialed, spare })
   recoveryPresentation.clearIfCredentialBlocked(args.logical, args.relayReconnect)
   if (args.ownsRecovery) {
