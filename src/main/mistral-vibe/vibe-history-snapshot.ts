@@ -1,7 +1,33 @@
 import { constants } from 'node:fs'
-import { cp, lstat, mkdir, readdir } from 'node:fs/promises'
+import { cp, lstat, mkdir, open, readdir } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { VibeStoredSessionError } from './vibe-stored-session-error'
+import { LOCAL_READ_OPEN_FLAGS } from '../filesystem/local-file-io/local-regular-file-read'
+import { isVibeSourceFileError, VibeStoredSessionError } from './vibe-stored-session-error'
+
+async function rethrowSnapshotCopyError(error: unknown, signal: AbortSignal): Promise<never> {
+  signal.throwIfAborted()
+  if (
+    isVibeSourceFileError(error) &&
+    error.syscall === 'copyfile' &&
+    typeof error.path === 'string' &&
+    'dest' in error
+  ) {
+    // copyfile reports both endpoints. Only a separate failed source open identifies an unreadable input.
+    const source = await open(
+      error.path,
+      LOCAL_READ_OPEN_FLAGS | (constants.O_NOFOLLOW ?? 0)
+    ).catch((cause: unknown) => {
+      signal.throwIfAborted()
+      if (isVibeSourceFileError(cause)) {
+        throw new VibeStoredSessionError(cause.message, { cause })
+      }
+      throw cause
+    })
+    await source.close()
+    signal.throwIfAborted()
+  }
+  throw error
+}
 
 /** Vibe may rebuild indexes and listing summaries even on a stored-history read. */
 export async function copyVibeHistoryStore(
@@ -35,7 +61,7 @@ export async function copyVibeHistoryStore(
       }
       return true
     }
-  })
+  }).catch((error: unknown) => rethrowSnapshotCopyError(error, signal))
   // Check the private copy after cloning so a concurrent source rename cannot introduce a link.
   if (!(await lstat(snapshot)).isDirectory()) {
     throw new VibeStoredSessionError('Invalid copied Vibe history directory')
