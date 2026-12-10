@@ -94,13 +94,13 @@ export function canShowWorkspaceDeleteQuickAction(args: {
   deleteModifierPressed: boolean
   isDeleting: boolean
   isMainWorktree: boolean
-  isRuntimeDisconnected: boolean
+  isRuntimeUnreachable: boolean
 }): boolean {
-  // Why: an offline paired host cannot delete, and its placeholder rows never report a main worktree.
+  // Why: an unreachable paired host cannot delete, and its placeholder rows never report a main worktree.
   return (
     args.deleteModifierPressed &&
     !args.isDeleting &&
     !args.isMainWorktree &&
-    !args.isRuntimeDisconnected
+    !args.isRuntimeUnreachable
   )
 }
