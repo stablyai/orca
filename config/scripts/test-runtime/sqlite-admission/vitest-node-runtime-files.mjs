@@ -24,6 +24,7 @@ const NODE_RUNTIME_INCLUDE = [
   'src/shared/network/websocket/env-proxy-websocket-agent.test.ts',
   // Node https.request honors custom Agent.createConnection and tls.setDefaultCACertificates (matching orcad); Bun's does not.
   'src/main/network/node-env-proxy-fetch.test.ts',
+  'src/main/network/node-env-proxy-fetch.performance.test.ts',
   // Electron main's spawn finds a bare name in the cwd through an empty PATH entry; Bun's skips it.
   'src/main/agent-launch/preflight/agent-cli-version-probe.test.ts',
   // Exercises the packaged Node transport and a blocked Node fs stream close.
