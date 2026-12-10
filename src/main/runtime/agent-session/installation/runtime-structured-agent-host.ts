@@ -218,6 +218,12 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         snapshotAgyHostPtys: () => this.snapshotAgyHostPtys(),
         claudePaneOf: (pty) => this.claudePaneOf(pty),
         codexPaneAccount: (ptyId) => peekCodexPaneAccount(ptyId),
+        codexLaunchHome: () => {
+          const codex = this.accounts.hostAccountSelection('codex')
+          return codex && 'runtimeHomeService' in codex
+            ? codex.runtimeHomeService.resolveHostCodexHomePathForLaunchReadOnly()
+            : undefined
+        },
         isCodexPaneAccountsWarm,
         warmCodexPaneAccounts,
         sleepingAgentSessionForPane: (worktreeId, paneKey) =>

@@ -252,7 +252,7 @@ export class AutomaticPaneMover {
         isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey))
       const followupPrompt =
         continueAfterLimit && this.deps.continuesAfterUsageLimit?.() === true
-          ? NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
+          ? ((await terminal.continuePrompt?.(pane)) ?? NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE)
           : undefined
       const limitMove = this.notedLimitedByProvider.get(provider)?.get(pane.paneKey)
       if (!continueAfterLimit && !limitMove) {

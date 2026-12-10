@@ -116,6 +116,48 @@ describe('codex rollout turn-end failure and rate-limit reset', () => {
     })
   })
 
+  it('marks the goal stopped only when the limit cut a goal-started turn that changed no goal', () => {
+    // Codex 0.172 records the goal sets the user or host makes, never the limit's own stop.
+    const limited = (turnId: string) =>
+      ev({
+        type: 'task_complete',
+        turn_id: turnId,
+        error: { message: 'Usage limit', codex_error_info: 'usage_limit_exceeded' }
+      })
+    const started = (turnId: string, trigger: 'goal' | 'user') =>
+      ev({ type: 'task_started', turn_id: turnId, turn_attribution: { turn_trigger: trigger } })
+    const goalSet = (status: string) =>
+      ev({ type: 'thread_goal_updated', threadId: 't', goal: { objective: 'Ship', status } })
+    const rollout = writeRollout([
+      goalSet('active'),
+      started('goal-cut', 'goal'),
+      limited('goal-cut'),
+      started('user-cut', 'user'),
+      limited('user-cut'),
+      started('paused-cut', 'goal'),
+      goalSet('paused'),
+      limited('paused-cut'),
+      started('done-cut', 'goal'),
+      {
+        type: 'response_item',
+        timestamp: TURN_TS,
+        payload: { type: 'function_call', name: 'update_goal', arguments: '{}' }
+      },
+      limited('done-cut')
+    ])
+
+    const transcript = createCodexSubagentTranscriptState()
+    reconcileCodexSubagentTranscript(transcript, new Map(), rollout)
+
+    const stopped = (turnId: string) =>
+      codexTranscriptTurnEnd(transcript, turnId)?.failure?.goalStopped
+    expect(stopped('goal-cut')).toBe(true)
+    // A turn the user typed falls back to the plain continue message.
+    expect(stopped('user-cut')).toBeUndefined()
+    expect(stopped('paused-cut')).toBeUndefined()
+    expect(stopped('done-cut')).toBeUndefined()
+  })
+
   it('only decodes token_count rate_limits on parent rollouts without triggering poll churn', () => {
     const withLimits =
       '{"type":"event_msg","payload":{"type":"token_count","rate_limits":{"limit_id":"codex","primary":{"used_percent":100,"resets_at":1800000000}}}}'

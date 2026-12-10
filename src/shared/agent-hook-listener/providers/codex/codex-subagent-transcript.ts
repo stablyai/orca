@@ -13,6 +13,8 @@ import {
   readCodexSubagentActivity,
   readTurnEnd,
   reconcileCodexTranscriptTurn,
+  trackCodexGoalTurn,
+  type CodexGoalTurn,
   type CodexRolloutRateLimitsSnapshot,
   type CodexTranscriptTurn,
   type CodexTurnEnd
@@ -64,6 +66,7 @@ export type CodexSubagentTranscriptState = {
   rootTurn: CodexTranscriptTurn
   turnEnds: Map<string, CodexTrackedTurnEnd>
   rateLimits?: CodexRolloutRateLimitsSnapshot
+  goalTurn?: CodexGoalTurn
   subagents: Map<string, TrackedTranscriptSubagent>
   /** Children retired by an interrupt, kept so a later message can show them working again. */
   interruptedSubagents: Map<string, InterruptedCodexSubagent>
@@ -126,6 +129,7 @@ function beginCodexTranscriptReconcile(
   state.rootTurn = { interrupted: false }
   state.turnEnds.clear()
   state.rateLimits = undefined
+  state.goalTurn = undefined
   state.subagents.clear()
   state.interruptedSubagents.clear()
   state.reviewerCursorsByPath.clear()
@@ -163,7 +167,8 @@ export function applyCodexParentTranscript(
       continue
     }
     changed = true
-    const turnEnd = readTurnEnd(recordValue, state.rateLimits)
+    state.goalTurn = trackCodexGoalTurn(state.goalTurn, recordValue)
+    const turnEnd = readTurnEnd(recordValue, state.rateLimits, state.goalTurn)
     if (turnEnd) {
       const { turnId, ...tracked } = turnEnd
       state.turnEnds.delete(turnId)

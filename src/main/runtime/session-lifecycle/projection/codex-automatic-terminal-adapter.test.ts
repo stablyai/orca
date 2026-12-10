@@ -1,0 +1,88 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, it, vi } from 'vitest'
+import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import type { AgentTurnFailure } from '../../../../shared/agent-status/lifecycle/main-agent-status'
+import { writeSharedSqliteHome } from '../../../codex/history/shared-store/codex-account-sqlite-home-config'
+import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
+import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
+import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+import { AutomaticPaneMover } from './automatic-pane-move'
+import {
+  createCodexAutomaticTerminalAdapter,
+  type CodexAutomaticTerminalRuntime
+} from './codex-automatic-terminal-adapter'
+
+const dirs: string[] = []
+afterEach(() => {
+  vi.unstubAllEnvs()
+  dirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true }))
+})
+
+function home(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-codex-goal-home-'))
+  dirs.push(dir)
+  return dir
+}
+
+/** Moves one usage-limited Codex pane to a home and returns the follow-up Orca types there. */
+async function followupAfterMove(
+  failure: AgentTurnFailure,
+  launchHome: string | null
+): Promise<string | undefined> {
+  const pty = { ptyId: 'p1', worktreeId: 'wt' } as RuntimePtyWorktreeRecord
+  const pane: AutomaticSwitchTerminalPane = {
+    agent: 'codex',
+    pty,
+    paneKey: 't1:l1',
+    session: { key: 'session_id', id: 'thread-1' }
+  }
+  const codex = createCodexAutomaticTerminalAdapter({
+    store: () => ({ getSettings: () => ({}) }),
+    getAgentStatusRowsForPane: () => [
+      { agentType: 'codex', mainAgent: { state: 'done', outcome: 'failure', failure } }
+    ],
+    codexLaunchHome: () => launchHome
+  } as unknown as CodexAutomaticTerminalRuntime)
+  let typed: string | undefined
+  const mover = new AutomaticPaneMover({
+    isSwitchingEnabled: () => true,
+    continuesAfterUsageLimit: () => true,
+    phaseOf: () => 'done',
+    restartRefusalBeforeStop: () => null,
+    restartAgentPaneInPlace: async (ptyId, session) => {
+      typed = session.followupPrompt
+      return { ok: true, ptyId: `${ptyId}-next` }
+    }
+  })
+  mover.noteLimitedPane('codex', pane.paneKey)
+  await mover.moveAfterSwitch(
+    'codex',
+    {
+      ...codex,
+      resumes: true,
+      hostAccount: () => 'acct-b',
+      panes: async () => [pane],
+      paneAccount: () => 'acct-a'
+    },
+    'acct-a'
+  )
+  return typed
+}
+
+const LIMIT = { error: 'usage_limit_exceeded' }
+
+it('types /goal resume only for a goal the limit stopped, on a home sharing the goal store', async () => {
+  vi.stubEnv('CODEX_SQLITE_HOME', '')
+  const shared = home()
+  await writeSharedSqliteHome(shared, getSystemCodexHomePath())
+  expect(await followupAfterMove({ ...LIMIT, goalStopped: true }, shared)).toBe('/goal resume')
+  expect(await followupAfterMove({ ...LIMIT, goalStopped: true }, null)).toBe('/goal resume')
+  // A private home has no such goal: Codex would answer that none exists.
+  expect(await followupAfterMove({ ...LIMIT, goalStopped: true }, home())).toBe(
+    NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
+  )
+  // A turn the user typed, or one that paused or finished its goal, keeps today's message.
+  expect(await followupAfterMove(LIMIT, shared)).toBe(NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE)
+})

@@ -265,7 +265,7 @@ function normalizeAgentTurnFailure(value: unknown): AgentTurnFailure | undefined
   if (typeof value !== 'object' || value === null) {
     return undefined
   }
-  const { error, message, resetsAt } = value as Record<string, unknown>
+  const { error, message, resetsAt, goalStopped } = value as Record<string, unknown>
   if (typeof error !== 'string' || !/^[a-z][a-z0-9_]{0,63}$/.test(error)) {
     return undefined
   }
@@ -275,7 +275,8 @@ function normalizeAgentTurnFailure(value: unknown): AgentTurnFailure | undefined
   return {
     error,
     ...(text ? { message: text } : {}),
-    ...(reset !== undefined ? { resetsAt: reset } : {})
+    ...(reset !== undefined ? { resetsAt: reset } : {}),
+    ...(goalStopped === true ? { goalStopped: true as const } : {})
   }
 }
 

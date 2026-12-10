@@ -1,3 +1,4 @@
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { usageLimitResetsAt } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
 import {
   normalizeAgentProviderSession,
@@ -6,6 +7,7 @@ import {
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import type { CodexPaneAccountRecord } from '../../../codex/configuration/homes/codex-pane-account-registry-types'
 import { codexUsageLimitResetFromText } from '../../../codex/structured/catalog/codex-usage-limits'
+import { codexHomeUsesSharedStore } from '../../../codex/history/shared-store/codex-account-sqlite-home-config'
 import { isCodexHistorySharedAcrossAccounts } from '../../../codex-accounts/runtime-home/routing/codex-history-sharing'
 import type {
   AutomaticSwitchTerminalAdapter,
@@ -21,6 +23,8 @@ type CodexSettings = Parameters<typeof isCodexHistorySharedAcrossAccounts>[0] &
 export type CodexAutomaticTerminalRuntime = Omit<AutomaticTerminalRuntime, 'store'> & {
   readonly store: () => { getSettings(): CodexSettings } | undefined
   codexPaneAccount(ptyId: string): CodexPaneAccountRecord | null
+  /** The home a host-account Codex launches in; null is ~/.codex, undefined unknown. */
+  codexLaunchHome?(): string | null | undefined
   isCodexPaneAccountsWarm?(): boolean
   warmCodexPaneAccounts?(): Promise<void>
   sleepingAgentSessionForPane?(
@@ -28,6 +32,7 @@ export type CodexAutomaticTerminalRuntime = Omit<AutomaticTerminalRuntime, 'stor
     paneKey: string
   ): { agent?: string; providerSession?: AgentProviderSessionMetadata } | undefined
 }
+const GOAL_STORE_READ_TIMEOUT_MS = 5_000
 const isLocalLivePty = (pty?: RuntimePtyWorktreeRecord): pty is RuntimePtyWorktreeRecord =>
   Boolean(pty?.connected && pty.connectionId === null && !pty.isWsl && !pty.wslDistro)
 
@@ -81,6 +86,20 @@ export function createCodexAutomaticTerminalAdapter(
     panes: async () => {
       await rt.warmCodexPaneAccounts?.()
       return rt.snapshotAgyHostPtys().flatMap((pty) => codexPaneOf(pty) ?? [])
+    },
+    continuePrompt: (pane) => {
+      const row = rt.getAgentStatusRowsForPane(pane.paneKey).find((c) => c.agentType === 'codex')
+      if (!row?.mainAgent?.failure?.goalStopped) {
+        return Promise.resolve(undefined)
+      }
+      // Another home's goal store has no such goal, and Codex would answer that none exists.
+      const prompt = (async () => {
+        const home = rt.codexLaunchHome?.()
+        return home !== undefined && (await codexHomeUsesSharedStore(home))
+          ? '/goal resume'
+          : undefined
+      })()
+      return withTimeout(prompt, GOAL_STORE_READ_TIMEOUT_MS, undefined)
     },
     paneAccount: (pane) => {
       const record = rt.codexPaneAccount(pane.pty.ptyId)

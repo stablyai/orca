@@ -1,0 +1,133 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { agentSessionMessagePayload } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalThreadGoalStatus
+} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { StructuredAgentSessionAdapter } from '../../providers/structured-agent-session-adapter'
+import {
+  HOST_TEST_NOW as NOW,
+  HOST_TEST_SESSION as SESSION,
+  hostTestMessage,
+  hostTestOperationId
+} from './structured-agent-session-host-test-data.test-fixture'
+import {
+  createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER,
+  type QueuedMessageTestRig
+} from './structured-agent-session-queued-message-rig.test-fixture'
+import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
+
+const RESET = NOW + 60_000
+let rig: QueuedMessageTestRig | undefined
+afterEach(async () => rig?.dispose())
+
+/** A visible Codex chat whose goal reads `status` and whose usage-limit reset has passed. */
+async function dueChatWithGoal(status: AgentJournalThreadGoalStatus) {
+  let clock = NOW
+  const submitted: unknown[][] = []
+  let continuations = async (): Promise<unknown[]> => []
+  const changeThreadGoal = vi.fn<NonNullable<StructuredAgentSessionAdapter['changeThreadGoal']>>(
+    async () => {
+      submitted.push(await continuations())
+      return { ok: true }
+    }
+  )
+  rig = await createQueuedMessageTestRig({
+    now: () => clock,
+    restartable: true,
+    usageLimitAutoContinue: {
+      isEnabled: () => true,
+      isWorkspaceAsleep: () => false,
+      subscribe: () => () => {}
+    },
+    wrapAdapter: (scripted) => ({ ...scripted, changeThreadGoal })
+  })
+  const current = rig
+  const { host, store } = current
+  await eventually(() =>
+    expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+  )
+  await store.setSessionTabVisibility(SESSION, true)
+  const { journal } = await host.conversation(SESSION)
+  const fence = store.getRecord(SESSION)!.lease.runtimeFence
+  await journal.appendItem(
+    { provider: 'orca', clientMessageId: 'goal' },
+    {
+      kind: 'status',
+      text: 'Goal stopped',
+      threadGoal: {
+        state: 'set',
+        goal: {
+          objective: 'Ship it',
+          status,
+          tokenBudget: null,
+          tokensUsed: 10,
+          timeUsedSeconds: 5,
+          createdAt: NOW,
+          updatedAt: NOW
+        }
+      }
+    },
+    { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  await appendUsageLimitedTurn(journal, { fence, resetsAt: RESET })
+  const cut = (await journal.reads.usageLimitCut())!
+  continuations = async () => (await journal.reads.pendingSubmissions()).map(({ origin }) => origin)
+  clock = RESET + 20_000
+  return {
+    host,
+    changeThreadGoal,
+    submitted,
+    continuations,
+    clickContinue: () => {
+      const fields = {
+        body: agentSessionMessagePayload(hostTestMessage(NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE)),
+        usageLimitContinuationOfTurnItemId: cut.turnItemId
+      }
+      return host.send(QUEUED_RIG_CALLER, {
+        envelope: current.envelope(fields, 'agentSession.send', hostTestOperationId()),
+        ...fields,
+        body: hostTestMessage(NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE),
+        userSend: true
+      })
+    }
+  }
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 50))
+
+it('resumes a usage-limited goal once, after the automatic continue is accepted', async () => {
+  const { host, changeThreadGoal, submitted } = await dueChatWithGoal('usageLimited')
+  await host.usageLimitContinue.tick()
+  await eventually(() => expect(changeThreadGoal).toHaveBeenCalledTimes(1))
+  expect(changeThreadGoal.mock.calls[0][0]).toMatchObject({
+    sessionId: SESSION,
+    change: { kind: 'status', status: 'active' }
+  })
+  // The continue message was admitted before the goal changed.
+  expect(submitted).toEqual([['host']])
+  await host.usageLimitContinue.tick()
+  await settle()
+  expect(changeThreadGoal).toHaveBeenCalledTimes(1)
+})
+
+it('leaves a goal the user paused alone', async () => {
+  const { host, changeThreadGoal, continuations } = await dueChatWithGoal('paused')
+  await host.usageLimitContinue.tick()
+  expect(await continuations()).toEqual(['host'])
+  await settle()
+  expect(changeThreadGoal).not.toHaveBeenCalled()
+})
+
+it('changes no goal when the automatic continue is not the one accepted', async () => {
+  const { host, changeThreadGoal, continuations, clickContinue } =
+    await dueChatWithGoal('usageLimited')
+  expect(await clickContinue()).toMatchObject({ ok: true })
+  await host.usageLimitContinue.tick()
+  expect(await continuations()).toEqual(['client'])
+  await settle()
+  expect(changeThreadGoal).not.toHaveBeenCalled()
+})

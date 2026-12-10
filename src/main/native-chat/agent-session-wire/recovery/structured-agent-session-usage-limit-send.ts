@@ -102,6 +102,7 @@ export async function sendUsageLimitContinue(args: {
     })
     if (result.ok) {
       onAccepted?.()
+      void deps.resumeStoppedGoal?.(id, cut.turnItemId)
       return
     }
     if (result.refusal.details?.reason === 'continuationSuperseded') {
