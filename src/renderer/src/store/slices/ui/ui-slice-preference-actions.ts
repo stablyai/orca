@@ -20,6 +20,7 @@ import {
   DEFAULT_USAGE_PERCENTAGE_DISPLAY,
   normalizeUsagePercentageDisplay
 } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import { createUsageDetailsViewActions } from './ui-slice-usage-details-actions'
 import {
   DEFAULT_STATUS_BAR_USAGE_MODE,
   normalizeStatusBarUsageMode
@@ -314,6 +315,7 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
       }
       window.api.ui.set(updates).catch(console.error)
       set(updates)
-    }
+    },
+    ...createUsageDetailsViewActions(set)
   }
 }
