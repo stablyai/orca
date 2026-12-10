@@ -1,4 +1,5 @@
-import { useBotWebhooks, useBotWebhooksLocal } from '@/lib/bot-catalog'
+import { useBotWebhooks } from '@/lib/bot-catalog'
+import { useBotWebhooksLocal } from '@/lib/bot-catalog-webhooks'
 import type { Translate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../shared/bot-types'
 import { automationWontFire } from '../automations/details/automation-wont-fire'
