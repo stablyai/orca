@@ -5179,7 +5179,7 @@
             "a9a564b7e7": "复制 {{value0}}",
             "69a1441a21": "无可复制内容",
             "192a4616a5": "快捷命令操作",
-            "b82e237a4b": "更快捷的命令",
+            "b82e237a4b": "更多快捷命令",
             "85482c57bc": "运行快捷命令",
             "b775303755": "运行快捷命令：{{value0}}",
             "37e1bb90ce": "运行：{{value0}}",
@@ -13494,6 +13494,7 @@
             "update": "更新",
             "rollback": "回滚",
             "recover": "恢复",
+            "updating": "正在更新…",
             "cancelStop": "取消停止",
             "confirmStop": "停止并移除服务器",
             "keep": "保持运行",
@@ -23821,6 +23822,10 @@
         "sentNotesStillListed": "备注已发送，但仍在列表中。",
         "removeSentNotes": "移除"
       }
+    },
+    "paneResize": {
+      "resizeSplit": "调整分割大小",
+      "resizeSidebar": "调整侧边栏大小"
     }
   },
   "dashboardPopout": {

@@ -14212,6 +14212,7 @@
             "update": "Mettre à jour",
             "rollback": "Revenir en arrière",
             "recover": "Récupérer",
+            "updating": "Mise à jour…",
             "cancelStop": "Annuler l'arrêt",
             "confirmStop": "Arrêter et supprimer le serveur",
             "keep": "Laisser en marche",
@@ -24913,6 +24914,10 @@
         "sentNotesStillListed": "Notes envoyées, mais toujours dans la liste.",
         "removeSentNotes": "Retirer"
       }
+    },
+    "paneResize": {
+      "resizeSplit": "Redimensionner la division",
+      "resizeSidebar": "Redimensionner la barre latérale"
     }
   },
   "dashboardPopout": {

@@ -14286,6 +14286,7 @@
             "update": "Aktualisieren",
             "rollback": "Zurücksetzen",
             "recover": "Wiederherstellen",
+            "updating": "Wird aktualisiert…",
             "cancelStop": "Stoppen abbrechen",
             "confirmStop": "Server stoppen und entfernen",
             "keep": "Weiterlaufen lassen",
@@ -24861,6 +24862,10 @@
         "sentNotesStillListed": "Notizen gesendet, aber noch in der Liste.",
         "removeSentNotes": "Entfernen"
       }
+    },
+    "paneResize": {
+      "resizeSplit": "Größe der Teilung ändern",
+      "resizeSidebar": "Größe der Seitenleiste ändern"
     }
   },
   "dashboardPopout": {
