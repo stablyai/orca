@@ -275,7 +275,7 @@ export function ProviderSegment({
   const chipClass = compactBar
     ? 'inline-flex items-center gap-[5px]'
     : 'inline-flex items-center gap-1.5'
-  const hasData = p ? hasUsageData(p) : false
+  const hasData = p ? hasUsageData(p) || Boolean(p.apiSpend) : false
 
   // Why static: unfocused windows never poll, so a pending chip's pulse would redraw the compositor indefinitely.
   if (!p || p.status === 'idle' || (p.status === 'fetching' && !hasData)) {

@@ -64,7 +64,8 @@ export function isProviderConfigured(
   if (provider.status === 'unavailable') {
     return Boolean(provider.apiSpend)
   }
-  if (provider.status === 'fetching' && !hasUsageData(provider)) {
+  // A refresh keeps the settled spend, which stays visible while it runs.
+  if (provider.status === 'fetching' && !hasUsageData(provider) && !provider.apiSpend) {
     return false
   }
   return true

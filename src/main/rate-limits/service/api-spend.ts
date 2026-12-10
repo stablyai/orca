@@ -49,10 +49,15 @@ export async function readApiSpend(
 ): Promise<ProviderApiSpend | null | undefined> {
   const { cacheFile } = API_SPEND_SOURCES[provider]
   const path = hostUsageCacheFile(cacheFile)
-  const file = path ? await stat(path).catch(() => null) : null
-  // No cache file: tracking was never turned on here.
-  if (!path || !file) {
+  if (!path) {
     return null
+  }
+  // No cache file means tracking was never turned on here; any other stat failure is unknown.
+  const file = await stat(path).catch((error: NodeJS.ErrnoException) =>
+    error.code === 'ENOENT' ? null : undefined
+  )
+  if (!file) {
+    return file
   }
   if (trackingOffAt.get(provider) === file.mtimeMs) {
     return null
