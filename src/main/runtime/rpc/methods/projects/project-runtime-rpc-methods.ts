@@ -1,5 +1,6 @@
 import { defineMethod } from '../../core'
 import { ownerOnly } from '../bots-caller-gates'
+import { refuseWindowsDriveGitMembers } from '../../../repositories/windows-drive-folder-exemption'
 import { projectRepoResultVisibilityForClient } from '../../workspace-client-views/repo-visibility-projection'
 import { getHostProjectSecretBindingStore } from '../../../../credentials/project-secrets/host-project-secret-binding-store'
 import {
@@ -31,8 +32,13 @@ export const PROJECT_RUNTIME_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: ProjectUpdate,
-    handler: (params, context) => {
+    handler: async (params, context) => {
       ownerOnly(context, 'Only the host owner can update project configuration.')
+      // Members are validated before any write; a Git member never sources from a Windows drive.
+      await refuseWindowsDriveGitMembers(
+        params.updates.members,
+        (repoId) => context.runtime.requireStore?.().getRepo(repoId)?.path
+      )
       return {
         project: context.runtime.updateProject(params.projectId, params.updates)
       }
