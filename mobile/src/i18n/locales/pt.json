@@ -3194,8 +3194,7 @@
       "branchRequired": "Faça checkout de uma branch antes de criar um pull request."
     },
     "prViewPanel": {
-      "branchUnavailable": "Branch atual indisponível.",
-      "githubRemoteRequired": "Esta aba precisa de um remoto do GitHub para mostrar os detalhes dos pull requests. Para outras plataformas compatíveis, crie uma revisão em Alterações e abra no navegador."
+      "branchUnavailable": "Branch atual indisponível."
     },
     "reviewerPickerDrawer": {
       "loadFailed": "Falha ao carregar pessoas",

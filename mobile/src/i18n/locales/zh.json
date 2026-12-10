@@ -3240,8 +3240,7 @@
       "refreshOrCreate": "刷新以重新检查，或为此分支创建新的 PR"
     },
     "prViewPanel": {
-      "branchUnavailable": "当前分支不可用",
-      "githubRemoteRequired": "此标签页需要 GitHub 远程仓库才能显示拉取请求详情。对于其他受支持的平台，请在“更改”中创建审查，然后在浏览器中打开"
+      "branchUnavailable": "当前分支不可用"
     },
     "reviewerPickerDrawer": {
       "loadFailed": "加载人员失败",
