@@ -4123,6 +4123,7 @@
       "youAnswered": "You answered <tool>{{tool}}</tool>: <answer>{{answer}}</answer>"
     },
     "subagentGroup": {
+      "transcriptUnavailable": "Subagent transcript unavailable",
       "stateCompleted": "completed",
       "stateWorking": "working",
       "stateIdle": "idle",

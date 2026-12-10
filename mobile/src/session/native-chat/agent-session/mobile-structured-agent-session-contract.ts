@@ -45,7 +45,8 @@ export type StructuredMobileSession = Omit<
   'contextUsageSupport' | 'accountUsageReported'
 > &
   ReturnType<typeof useMobileStructuredAgentTurnTiming> & {
-    journal: Pick<AgentJournalSnapshot, 'items' | 'submissions'>
+    /** `epoch` is the journal generation this chat reads; a new one is a different transcript. */
+    journal: Pick<AgentJournalSnapshot, 'items' | 'submissions'> & { epoch: string | null }
     /** The composer ring's readout; null until the session reports usage. */
     contextUsage: NativeChatContextUsageSummary | null
     submissions: readonly AgentJournalSubmission[]

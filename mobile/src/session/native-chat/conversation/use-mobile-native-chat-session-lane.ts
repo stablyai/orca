@@ -13,7 +13,9 @@ import { useMobileStructuredAgentSession } from '../agent-session/use-mobile-str
 import { useMobileStructuredSessionCommands } from '../composer/commands/use-mobile-structured-session-commands'
 import type { MobileNativeChatResolution } from './mobile-native-chat-eligibility'
 import type { MobileNativeChatSendErrorReporter } from '../composer/delivery/use-mobile-native-chat-send-error'
-import { useMobileNativeChatSubagentScopeFor } from '../use-mobile-native-chat-subagent-scope'
+import { useMobileNativeChatSubagentScope } from '../use-mobile-native-chat-subagent-scope'
+import { structuredChatTranscriptIdentity } from '../transcript/persistence/mobile-native-chat-transcript-store'
+import { sessionTabPaneKey } from '../../../../../src/shared/remote-runtime/session-graph/session-tab-pane-key'
 
 // Run both hooks in fixed order and starve the inactive lane’s identity so flips preserve cached transcripts.
 export function useMobileNativeChatSessionLane({
@@ -31,9 +33,12 @@ export function useMobileNativeChatSessionLane({
   onSendError,
   onQueuedEditNotice,
   onActionResolved,
-  itemLink
+  itemLink,
+  activeSessionTab
 }: {
   itemLink?: MobileSessionItemLink
+  /** The tab this chat shows; names the pane a subagent sheet request is bound to. */
+  activeSessionTab?: Parameters<typeof sessionTabPaneKey>[0]
   client: RpcClient | null
   pairedHostClient: RpcClient | null
   hostId: string
@@ -123,11 +128,21 @@ export function useMobileNativeChatSessionLane({
     sessionId: structured ? sessionId : null,
     presence: structured ? structuredSession.backgroundTasks.view.workerDock : undefined
   })
-  const subagents = useMobileNativeChatSubagentScopeFor({
+  const subagents = useMobileNativeChatSubagentScope({
     structured,
-    link: itemLink?.subagent,
-    structuredRows: structuredSession.subagentRows,
-    conversation: structured ? structuredSession.session.messages : bridgeSession.messages
+    rows: structured ? structuredSession.subagentRows : undefined,
+    conversation: structured ? structuredSession.session.messages : bridgeSession.messages,
+    paneKey: sessionTabPaneKey(activeSessionTab) ?? null,
+    // The same identity the structured session reads its transcript under.
+    sessionKey: structuredChatTranscriptIdentity(
+      sourceIdentity ?? '',
+      structured ? agent : null,
+      structured ? sessionId : null
+    ),
+    epoch: structuredSession.journal.epoch,
+    settled:
+      structuredSession.session.status === 'ready' && !structuredSession.session.transcriptLoading,
+    link: itemLink?.subagent
   })
   // Asks from paired servers' agents wait in this agent's Home chat on its host.
   const pairedServerAsks = useMobilePairedServerAsks({

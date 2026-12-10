@@ -1,98 +1,190 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react'
 import type {
   NativeChatMessage,
   NativeChatSubagentEntry
 } from '../../../../src/shared/native-chat/native-chat-types'
 import {
   mobileNativeChatMessageAgentId,
-  mobileNativeChatSubagentEntries
+  mobileNativeChatSubagentEntries,
+  mobileNativeChatSubagentHasDrawableRows
 } from './transcript/projection/mobile-native-chat-subagent-scope'
+import {
+  SUBAGENT_TRANSCRIPT_IDLE,
+  subagentTranscriptReducer,
+  type SubagentTranscriptBinding,
+  type SubagentTranscriptState
+} from './subagent-transcript-request'
+import type { MobileSessionSubagentLink } from '../use-mobile-session-subagent-link'
 
 const EMPTY_ROWS: ReadonlyMap<string, readonly NativeChatMessage[]> = new Map()
+const CONSUMED_LIMIT = 50
+// Module-wide so a remount, which resets the reducer, cannot replay a route intent already handled.
+const consumedIntents = new Set<string>()
 
-/** The scope hook's inputs from the controller's own args. */
-export type MobileNativeChatSubagentLink = {
-  pendingSubagentId: string | null
-  subagentOpened: (agentId: string) => void
-}
-
-export function mobileNativeChatSubagentScopeInput(
-  link: MobileNativeChatSubagentLink | undefined,
-  structured: boolean,
-  structuredRows: ReadonlyMap<string, readonly NativeChatMessage[]> | undefined,
-  conversation: readonly NativeChatMessage[]
-) {
-  return { structured, link, structuredRows, conversation }
-}
-
-/** The scope for one chat, built where the structured session and route request meet. */
-export function useMobileNativeChatSubagentScopeFor(args: {
-  structured: boolean
-  link: { pendingSubagentId: string | null; subagentOpened: (agentId: string) => void } | undefined
-  structuredRows: ReadonlyMap<string, readonly NativeChatMessage[]> | undefined
-  conversation: readonly NativeChatMessage[]
-}): MobileNativeChatSubagentScope {
-  const { structured, link, structuredRows, conversation } = args
-  return useMobileNativeChatSubagentScope({
-    structured,
-    rows: structured ? structuredRows : undefined,
-    pendingSubagentId: link?.pendingSubagentId,
-    onSubagentOpened: link?.subagentOpened,
-    conversation
-  })
+function consumeIntent(intentId: string): void {
+  consumedIntents.delete(intentId)
+  consumedIntents.add(intentId)
+  if (consumedIntents.size > CONSUMED_LIMIT) {
+    consumedIntents.delete(consumedIntents.values().next().value ?? '')
+  }
 }
 
 export type MobileNativeChatSubagentScopeArgs = {
   structured: boolean
   rows: ReadonlyMap<string, readonly NativeChatMessage[]> | undefined
-  pendingSubagentId?: string | null
-  onSubagentOpened?: (agentId: string) => void
   conversation: readonly NativeChatMessage[]
+  /** The pane this chat shows, structured or not; null when it names none. */
+  paneKey: string | null
+  sessionKey: string
+  epoch: string | null
+  /** A ready live read, so a child absent from the rows is not still loading. */
+  settled: boolean
+  link: MobileSessionSubagentLink | undefined
 }
 
 export type MobileNativeChatSubagentScope = {
   entries: ReadonlyMap<string, NativeChatSubagentEntry>
+  /** Only children the sheet can draw. */
   rows: ReadonlyMap<string, readonly NativeChatMessage[]>
   open: ((agentId: string) => void) | null
   shownId: string | null
   close: () => void
 }
 
-/** The open-subagent sheet's state: which child is shown, once its rows have loaded. */
+/** The open-subagent sheet's state, held only by the transcript request reducer. */
 export function useMobileNativeChatSubagentScope(
   args: MobileNativeChatSubagentScopeArgs
 ): MobileNativeChatSubagentScope {
-  const rows = args.structured ? (args.rows ?? EMPTY_ROWS) : EMPTY_ROWS
-  const [openId, setOpenId] = useState<string | null>(null)
+  const { structured, paneKey, sessionKey, epoch, settled, link } = args
+  const allRows = structured ? (args.rows ?? EMPTY_ROWS) : EMPTY_ROWS
+  const entries = useMobileNativeChatSubagentEntries(args.conversation, allRows)
+  const rows = useDrawableRows(allRows, entries)
+  const drawable = useMemo(() => new Set(rows.keys()), [rows])
+  const binding = useMemo(
+    (): SubagentTranscriptBinding | null =>
+      structured && paneKey !== null ? { paneKey, sessionKey, epoch } : null,
+    [structured, paneKey, sessionKey, epoch]
+  )
+  const [state, dispatch] = useReducer(subagentTranscriptReducer, SUBAGENT_TRANSCRIPT_IDLE)
+  const request = link?.request ?? null
+
+  useEffect(() => {
+    if (request && !consumedIntents.has(request.intentId)) {
+      dispatch({ type: 'request', request })
+    }
+    // Re-sent with each request too, so a child already loaded here opens at once.
+    if (binding) {
+      dispatch({ type: 'rows', binding, drawable, settled })
+    }
+  }, [request, binding, drawable, settled])
+
+  useWaitingFence(state, paneKey, link?.shown ?? true, dispatch)
+
+  const showUnavailable = link?.showUnavailable
+  const toasted = useRef<string | null>(null)
+  const consumedId =
+    state.kind === 'open'
+      ? state.intentId
+      : state.kind === 'unavailable'
+        ? state.request.intentId
+        : null
+  useEffect(() => {
+    if (consumedId !== null) {
+      consumeIntent(consumedId)
+    }
+    if (state.kind !== 'unavailable') {
+      return
+    }
+    const { intentId } = state.request
+    if (toasted.current !== intentId) {
+      toasted.current = intentId
+      showUnavailable?.()
+    }
+    // Acknowledge even when no toast host showed it, so in-chat taps are never blocked.
+    dispatch({ type: 'acknowledge', intentId })
+  }, [consumedId, showUnavailable, state])
+
   const open = useCallback(
     (agentId: string) => {
-      if (rows.has(agentId)) {
-        setOpenId(agentId)
+      if (binding && drawable.has(agentId)) {
+        dispatch({ type: 'open', childId: agentId, binding })
       }
     },
-    [rows]
+    [binding, drawable]
   )
-  const close = useCallback(() => setOpenId(null), [])
-  const shownId = openId !== null && rows.has(openId) ? openId : null
-  const pendingId =
-    shownId === null && args.pendingSubagentId != null && rows.has(args.pendingSubagentId)
-      ? args.pendingSubagentId
-      : null
-  const announced = useRef<string | null>(null)
-  useLayoutEffect(() => {
-    if (pendingId !== null && announced.current !== pendingId) {
-      announced.current = pendingId
-      args.onSubagentOpened?.(pendingId)
-    }
-  }, [args.onSubagentOpened, pendingId])
-  const entries = useMobileNativeChatSubagentEntries(args.conversation, rows)
+  const close = useCallback(() => dispatch({ type: 'close' }), [])
   return {
     entries,
     rows,
-    open: args.structured ? open : null,
+    open: structured ? open : null,
     close,
-    shownId: shownId ?? pendingId
+    shownId: state.kind === 'open' ? state.childId : null
   }
+}
+
+/** Drops a waiting request once the user leaves its pane or the screen; a structured chat's pane
+ *  names its session, so a different session is a different pane. */
+function useWaitingFence(
+  state: SubagentTranscriptState,
+  paneKey: string | null,
+  shown: boolean,
+  dispatch: (event: { type: 'close' }) => void
+): void {
+  const seen = useRef<{ intentId: string; paneKey: string } | null>(null)
+  const wasShown = useRef(shown)
+  const waiting = state.kind === 'waiting' ? state.request : null
+  useEffect(() => {
+    // Only a screen that was shown and then hid ends it; a tap may land before its screen shows.
+    const hid = wasShown.current && !shown
+    wasShown.current = shown
+    if (!waiting) {
+      seen.current = null
+      return
+    }
+    const drop = () => {
+      consumeIntent(waiting.intentId)
+      dispatch({ type: 'close' })
+    }
+    if (hid) {
+      drop()
+      return
+    }
+    if (seen.current?.intentId !== waiting.intentId) {
+      seen.current = null
+    }
+    const target = waiting.paneKey ?? seen.current?.paneKey ?? paneKey
+    if (paneKey !== null && paneKey === target) {
+      seen.current = { intentId: waiting.intentId, paneKey }
+    } else if (seen.current !== null) {
+      // Only after its pane has been shown, so the tap's own pane switch does not end it.
+      drop()
+    }
+  }, [dispatch, paneKey, shown, waiting])
+}
+
+/** The rows map limited to drawable children; keeps its identity while that set and its rows hold. */
+function useDrawableRows(
+  rows: ReadonlyMap<string, readonly NativeChatMessage[]>,
+  entries: ReadonlyMap<string, NativeChatSubagentEntry>
+): ReadonlyMap<string, readonly NativeChatMessage[]> {
+  const previous = useRef<ReadonlyMap<string, readonly NativeChatMessage[]>>(EMPTY_ROWS)
+  return useMemo(() => {
+    const next = new Map<string, readonly NativeChatMessage[]>()
+    for (const [id, childRows] of rows) {
+      if (mobileNativeChatSubagentHasDrawableRows(childRows, entries.get(id))) {
+        next.set(id, childRows)
+      }
+    }
+    const prior = previous.current
+    if (
+      next.size === prior.size &&
+      Array.from(next).every(([id, childRows]) => prior.get(id) === childRows)
+    ) {
+      return prior
+    }
+    previous.current = next.size === 0 ? EMPTY_ROWS : next
+    return previous.current
+  }, [rows, entries])
 }
 
 function useMobileNativeChatSubagentEntries(
