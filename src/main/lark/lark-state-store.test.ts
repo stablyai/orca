@@ -172,4 +172,26 @@ describe('LarkStateStore', () => {
       await rm(dir, { recursive: true, force: true })
     }
   })
+
+  it('persists the 100th accepted message and writes after a load that raced a mutation', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'lark-state-'))
+    const filePath = join(dir, 'lark-state.json')
+    try {
+      const store = new LarkStateStore(filePath, { persistDebounceMs: 5 })
+      stores.push(store)
+      const loading = store.load()
+      store.markMessageSeen('cli_a1b2c3d4e5f60001', 'om_early', 1_700_000_000_000)
+      await loading
+      for (let i = 1; i < 99; i += 1) {
+        store.markMessageSeen('cli_a1b2c3d4e5f60001', `om_${i}`, 1_700_000_000_000)
+      }
+      await store.flush()
+      await rm(filePath)
+      store.markMessageSeen('cli_a1b2c3d4e5f60001', 'om_last', 1_700_000_000_000)
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      expect(await readFile(filePath, 'utf8')).toContain('om_last')
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
 })

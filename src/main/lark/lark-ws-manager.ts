@@ -14,6 +14,7 @@ import {
 } from './lark-ws-events'
 
 const MAX_HISTORY_ENTRIES = 20
+const LARK_APP_ID_PATTERN = /^cli_[0-9a-fA-F]{16}$/ // The SDK silently skips start() for other ids.
 // Stay strictly inside Feishu/Lark's 3-second callback ACK budget.
 const CARD_ACTION_ACK_BUDGET_MS = 2_500
 // Unset, the SDK waits forever on a stuck handshake and on a socket that died silently (sleep/wake).
@@ -99,6 +100,10 @@ export class LarkWsManager {
     if (!this.isEnabled()) {
       return false
     }
+    if (!LARK_APP_ID_PATTERN.test(config.appId)) {
+      console.warn('[lark-ws] refusing to connect: malformed app id')
+      return false
+    }
     this.disconnectApp(config.appId)
 
     const history = this.historyByApp.get(config.appId) ?? []
@@ -157,9 +162,11 @@ export class LarkWsManager {
           return
         }
         // Detach work immediately so the WS frame ACKs well inside the 3-second budget.
-        void Promise.resolve(this.handlers.onMessage?.(decoded)).catch((error: unknown) => {
-          console.warn('[lark-ws] inbound message handler error', error)
-        })
+        void Promise.resolve()
+          .then(() => this.handlers.onMessage?.(decoded))
+          .catch((error: unknown) => {
+            console.warn('[lark-ws] inbound message handler error', error)
+          })
       },
       'card.action.trigger': async (raw: unknown) => {
         const decoded = decodeCardActionEvent(config.appId, raw)
@@ -171,13 +178,17 @@ export class LarkWsManager {
       'im.chat.member.bot.added_v1': (raw: unknown) => {
         const decoded = decodeBotChatEvent(config.appId, 'added', raw)
         if (decoded) {
-          void Promise.resolve(this.handlers.onBotChat?.(decoded)).catch(() => undefined)
+          void Promise.resolve()
+            .then(() => this.handlers.onBotChat?.(decoded))
+            .catch(() => undefined)
         }
       },
       'im.chat.member.bot.deleted_v1': (raw: unknown) => {
         const decoded = decodeBotChatEvent(config.appId, 'deleted', raw)
         if (decoded) {
-          void Promise.resolve(this.handlers.onBotChat?.(decoded)).catch(() => undefined)
+          void Promise.resolve()
+            .then(() => this.handlers.onBotChat?.(decoded))
+            .catch(() => undefined)
         }
       }
     })
@@ -242,12 +253,12 @@ export class LarkWsManager {
   ): Promise<LarkCardActionResponse | undefined> {
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
-      const work = Promise.resolve(this.handlers.onCardAction?.(event)).catch(
-        (error: unknown): undefined => {
+      const work = Promise.resolve()
+        .then(() => this.handlers.onCardAction?.(event))
+        .catch((error: unknown): undefined => {
           console.warn('[lark-ws] card action handler error', error)
           return undefined
-        }
-      )
+        })
       const timeout = new Promise<undefined>((resolve) => {
         timer = setTimeout(() => resolve(undefined), this.cardActionTimeoutMs)
         timer.unref?.()

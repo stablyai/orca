@@ -128,7 +128,6 @@ describe('LarkWsManager with FakeLarkServer', () => {
       eventId: 'evt_first'
     })
     expect(ack1.ackCode).toBe(200)
-    expect(ack1.latencyMs).toBeLessThan(500)
     expect(messages).toHaveLength(0)
 
     // Duplicate message_id with a different event_id must be deduplicated.

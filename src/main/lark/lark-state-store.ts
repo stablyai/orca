@@ -46,6 +46,13 @@ export class LarkStateStore {
     if (this.filePath === ':memory:') {
       return
     }
+    await this.readSnapshot()
+    if (this.loaded && this.dirty) {
+      this.schedulePersist()
+    }
+  }
+
+  private async readSnapshot(): Promise<void> {
     let raw: string
     try {
       raw = await readFile(this.filePath, 'utf8')
@@ -74,9 +81,6 @@ export class LarkStateStore {
       this.seenMessages.set(pairKey(seen.appId, seen.messageId), seen)
     }
     this.loaded = true
-    if (this.dirty) {
-      this.schedulePersist()
-    }
   }
 
   /** Returns true on first sight of `(appId, messageId)`, false on duplicate within 7-day TTL. */
@@ -87,6 +91,7 @@ export class LarkStateStore {
     if (existing && existing.seenAt >= cutoff) {
       return false
     }
+    this.seenMessages.delete(key)
     this.seenMessages.set(key, { appId, messageId, seenAt: now })
     for (const oldest of this.seenMessages.keys()) {
       if (this.seenMessages.size <= MAX_SEEN_MESSAGES) {
@@ -95,11 +100,10 @@ export class LarkStateStore {
       this.seenMessages.delete(oldest)
     }
     this.insertsSincePrune += 1
+    this.schedulePersist()
     if (this.insertsSincePrune >= PRUNE_EVERY_INSERTS) {
       this.insertsSincePrune = 0
       this.pruneSeenMessages(now)
-    } else {
-      this.schedulePersist()
     }
     return true
   }
