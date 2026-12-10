@@ -22,7 +22,6 @@ function makePool(key: string, label: string, remaining: number | null): UsageDe
             displayedPercent: remaining,
             meanElapsedShare: 0.5,
             soonestResetAt: null,
-            meanResetRemainingMs: null,
             oldestUpdatedAt: 1_775_000_000_000,
             segments: []
           }

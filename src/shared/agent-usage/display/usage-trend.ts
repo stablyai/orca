@@ -137,7 +137,7 @@ export function buildUsageWindowTrend(input: {
     .map((a) => a.resetsAt)
     .filter((v): v is number => v !== null && v > nowMs)
     .sort((a, b) => a - b)
-  // Mean reset matches estimateWindowRunOut's meanResetRemainingMs so projection and caption agree.
+  // Mean reset anchors the window so projection and caption agree.
   const endMs =
     validResets.length > 0
       ? Math.round(validResets.reduce((sum, value) => sum + value, 0) / validResets.length)
@@ -224,7 +224,6 @@ export function buildUsageWindowTrend(input: {
         windowMinutes,
         meanElapsedShare: meanElapsed,
         soonestResetAt: validResets[0] ?? null,
-        meanResetRemainingMs: endMs - nowMs,
         now: nowMs
       })
     const pushLinear = (targetMs: number, targetUsed: number): void => {
