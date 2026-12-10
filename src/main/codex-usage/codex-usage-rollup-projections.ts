@@ -19,8 +19,11 @@ import {
   getScopedSessionModels
 } from './codex-usage-scope-filters'
 
-/** Shared by Stats & Usage and the today read so both price rows the same way. */
-export function priceCodexDailyRows(rows: readonly CodexUsageDailyAggregate[]): {
+/** Shared pricing for Stats & Usage and the today read; `visit` lets a caller total its own fields in the same pass. */
+export function priceCodexDailyRows(
+  rows: readonly CodexUsageDailyAggregate[],
+  visit?: (row: CodexUsageDailyAggregate) => void
+): {
   estimatedCostUsd: number | null
   hasUnpricedModels: boolean
 } {
@@ -28,6 +31,7 @@ export function priceCodexDailyRows(rows: readonly CodexUsageDailyAggregate[]): 
   let hasAnyBillableCost = false
   let hasUnpricedModels = false
   for (const row of rows) {
+    visit?.(row)
     const cost = estimateCostUsd(row.model, row)
     if (cost !== null) {
       hasAnyBillableCost = true
@@ -56,7 +60,7 @@ export function buildSummary(
   const byModel = new Map<string, number>()
   const byProject = new Map<string, number>()
 
-  for (const row of filteredDaily) {
+  const price = priceCodexDailyRows(filteredDaily, (row) => {
     inputTokens += row.inputTokens
     cachedInputTokens += row.cachedInputTokens
     outputTokens += row.outputTokens
@@ -68,7 +72,7 @@ export function buildSummary(
       (byModel.get(row.model ?? 'Unknown model') ?? 0) + row.totalTokens
     )
     byProject.set(row.projectLabel, (byProject.get(row.projectLabel) ?? 0) + row.totalTokens)
-  }
+  })
 
   const topModel = highestUsageKey(byModel)
   const topProject = highestUsageKey(byProject)
@@ -83,7 +87,7 @@ export function buildSummary(
     outputTokens,
     reasoningOutputTokens,
     totalTokens,
-    ...priceCodexDailyRows(filteredDaily),
+    ...price,
     topModel,
     topProject,
     hasAnyCodexData: filteredSessions.length > 0 || filteredDaily.length > 0
