@@ -263,6 +263,19 @@ describe('bot worker-start launch inheritance', () => {
         state: 'ready',
         launch: { effective: { agent: 'codex', model: 'gpt-6.2-sol', effort: null } }
       })
+      const returnToBotAgent = await startWorker(
+        {
+          from: parentCaller.address,
+          spec: 'Helper returns explicitly to bot Claude',
+          worktree: `id:${WORKER_WORKSPACE}`,
+          agent: 'claude'
+        },
+        { runtime: h.runtime, orchestrationCaller: parentCaller }
+      )
+      expect(returnToBotAgent).toMatchObject({
+        state: 'ready',
+        launch: { effective: { agent: 'claude', model: 'Qwen4-Max', effort: 'high' } }
+      })
     })
 
     await withBotHarness(
@@ -310,24 +323,26 @@ describe('bot worker-start launch inheritance', () => {
       })
     })
 
+    const autoConfig = [
+      {
+        id: 'auto-1',
+        bot: {
+          botId: 'bot-1',
+          runsIn: 'new',
+          agentSetup: {
+            agent: 'codex',
+            launch: { model: 'gpt-6.2-sol', options: { effort: 'xhigh' } }
+          }
+        }
+      }
+    ]
     await withBotHarness(
       {
         bot,
         sessionId: AUTO_SESSION,
+        sessionProvider: 'codex',
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies only automation bot setup fields.
-        automations: [
-          {
-            id: 'auto-1',
-            bot: {
-              botId: 'bot-1',
-              runsIn: 'new',
-              agentSetup: {
-                agent: 'codex',
-                launch: { model: 'gpt-6.2-sol', options: { effort: 'xhigh' } }
-              }
-            }
-          }
-        ] as never,
+        automations: autoConfig as never,
         runsByAutomation: new Map([['auto-1', [{ chatSessionId: AUTO_SESSION }]]])
       },
       async (h) => {
@@ -338,6 +353,27 @@ describe('bot worker-start launch inheritance', () => {
         expect(autoStarted).toMatchObject({
           state: 'ready',
           launch: { effective: { agent: 'codex', model: 'gpt-6.2-sol', effort: 'xhigh' } }
+        })
+      }
+    )
+
+    await withBotHarness(
+      {
+        bot,
+        sessionId: AUTO_SESSION,
+        sessionProvider: 'claude',
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies only automation bot setup fields.
+        automations: autoConfig as never,
+        runsByAutomation: new Map([['auto-1', [{ chatSessionId: AUTO_SESSION }]]])
+      },
+      async (h) => {
+        const staleAuto = await startWorker(
+          { from: AUTO_ADDRESS, spec: 'Prior-provider run', worktree: `id:${WORKER_WORKSPACE}` },
+          { runtime: h.runtime, orchestrationCaller: h.caller }
+        )
+        expect(staleAuto).toMatchObject({
+          state: 'ready',
+          launch: { effective: { agent: 'claude', model: null, effort: null } }
         })
       }
     )

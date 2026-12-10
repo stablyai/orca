@@ -155,7 +155,7 @@ export async function prepareWorkerStart(
   ctx: Omit<WorkerStartContext, 'orchestrationMutation'>,
   followUp?: WorkerFollowUp
 ) {
-  const { runtime, orchestrationCompatibilityEvidence, orchestrationCaller } = ctx
+  const { runtime, orchestrationCompatibilityEvidence, orchestrationCaller: caller } = ctx
   if (!isWorkerStartTimeoutWithinTimerLimit(params.timeoutMs)) {
     throw new OrchestrationError(
       'invalid_argument',
@@ -170,7 +170,7 @@ export async function prepareWorkerStart(
       { effectsApplied: false }
     )
   }
-  if (params.adoptTaskId !== undefined && orchestrationCaller?.kind !== 'peer') {
+  if (params.adoptTaskId !== undefined && caller?.kind !== 'peer') {
     throw new OrchestrationError(
       'invalid_argument',
       'Only the paired Orca coordinating a Run names its Task IDs. No effects were applied.',
@@ -178,17 +178,14 @@ export async function prepareWorkerStart(
     )
   }
   const placement = params.worktree ?? 'current'
-  if (
-    params.crossStoreParent &&
-    (orchestrationCaller?.kind !== 'peer' || placement !== 'new-child')
-  ) {
+  if (params.crossStoreParent && (caller?.kind !== 'peer' || placement !== 'new-child')) {
     throw new OrchestrationError(
       'invalid_argument',
       "Only the paired Orca coordinating a Run names its own workspace as a new-child's parent. No effects were applied.",
       { effectsApplied: false }
     )
   }
-  if (params.botOwner && orchestrationCaller?.kind !== 'peer') {
+  if (params.botOwner && caller?.kind !== 'peer') {
     throw new OrchestrationError(
       'invalid_argument',
       'Only the paired Orca coordinating a Run stamps its agent owner on a worker workspace. No effects were applied.',
@@ -198,13 +195,13 @@ export async function prepareWorkerStart(
   // A paired Orca's new-child nests under its own workspace, named by the parent it sends.
   // A retry without --worktree may inherit the retried Dispatch's workspace below.
   if (params.worktree !== undefined || !params.retryOf) {
-    assertPeerWorkerPlacement(orchestrationCaller, followUp, params, placement)
+    assertPeerWorkerPlacement(caller, followUp, params, placement)
   }
   const db = runtime.getOrchestrationDb()
   const coordinator = resolveOrchestrationCaller(runtime, {
     callerTerminalHandle: params.from,
     callerEvidence: orchestrationCompatibilityEvidence,
-    callerSession: orchestrationCaller
+    callerSession: caller
   })
   if (params.spec) {
     // Before the Run resolves, so a refused spec cannot leave a new Run bound.
@@ -212,21 +209,14 @@ export async function prepareWorkerStart(
   }
   const taskDeps = parseTaskDeps(params.deps)
   const qualified = followUp
-    ? qualifyLiveWorkerFollowUp(
-        runtime,
-        coordinator,
-        params.from,
-        orchestrationCaller,
-        params.run!,
-        followUp
-      )
+    ? qualifyLiveWorkerFollowUp(runtime, coordinator, params.from, caller, params.run!, followUp)
     : undefined
   const { bindRun, helperCreator } = qualified
     ? { bindRun: () => ({ run: qualified.run, created: false }), helperCreator: qualified.creator }
     : resolveWorkerStartRun(runtime, {
         coordinator,
         from: params.from,
-        callerSession: orchestrationCaller,
+        callerSession: caller,
         runId: params.run,
         // The Run takes the title its first Task gets.
         objective: params.spec
@@ -254,11 +244,7 @@ export async function prepareWorkerStart(
     )
   }
   if (helperCreator && !followUp) {
-    assertHelperStartScope(db, helperCreator, {
-      task: existingTask,
-      params,
-      ...(followUp ? { followUp } : {})
-    })
+    assertHelperStartScope(db, helperCreator, { task: existingTask, params })
   }
   if (existingTask) {
     await assertWorkerStartTaskSpecWithinPromptBudget(existingTask.spec)
@@ -267,9 +253,8 @@ export async function prepareWorkerStart(
     const placement = await followUp.place(() => {
       if (
         helperCreator &&
-        db.resolveCreatorDispatchId(
-          resolveDispatchCreator(runtime, params.from, orchestrationCaller)
-        ) !== helperCreator.id
+        db.resolveCreatorDispatchId(resolveDispatchCreator(runtime, params.from, caller)) !==
+          helperCreator.id
       ) {
         throw new OrchestrationError(
           'consumer_fenced',
@@ -296,16 +281,9 @@ export async function prepareWorkerStart(
   } else {
     const explicit = params.model !== undefined || params.effort !== undefined
     params = await withRetryWorkerLaunchDefaults(runtime, db, existingTask?.id, params)
-    params = withBotWorkerLaunchDefaults(
-      runtime,
-      db,
-      orchestrationCaller,
-      helperCreator,
-      params,
-      explicit
-    )
+    params = withBotWorkerLaunchDefaults(runtime, db, caller, helperCreator, params, explicit)
     if (params.worktree === undefined && params.retryOf) {
-      assertPeerWorkerPlacement(orchestrationCaller, followUp, params, 'current')
+      assertPeerWorkerPlacement(caller, followUp, params, 'current')
     }
   }
   return {

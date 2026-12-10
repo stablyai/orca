@@ -35,6 +35,7 @@ export const PARENT_INCARNATION = 'pty-parent:22222222-2222-4222-8222-2222222222
 export type BotHarnessOptions = {
   bot: Bot
   sessionId?: typeof BOT_SESSION
+  sessionProvider?: Bot['agent']
   settings?: Partial<
     Pick<
       GlobalSettings,
@@ -92,7 +93,7 @@ export async function withBotHarness<T>(
   const base = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: activeSession }))
   const botRecord: AgentSessionRecord = {
     ...base,
-    provider: args.bot.agent,
+    provider: args.sessionProvider ?? args.bot.agent,
     location: { ...base.location, workspaceId: BOT_WORKSPACE, workspaceKind: 'folder' },
     permissionMode: args.bot.permissionMode ?? 'ask',
     ...(args.clearedToProvider

@@ -3,10 +3,9 @@ import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui
 import { isOrcaSessionId } from '../../../../../../../shared/agent-session/identity/orca-session-address'
 import { getAgentSessionOptionLaunchCatalog } from '../../../../../../../shared/agent-session/options/agent-session-option-catalog'
 import type { Bot } from '../../../../../../../shared/bot-types'
-import { botAutomationSetup } from '../../../../../../../shared/bots/bot-agent-setup'
+import { botAutomationSetup, botOnSetup } from '../../../../../../../shared/bots/bot-agent-setup'
 import { botHomes } from '../../../../../../../shared/bots/bot-home-of'
 import { botLaunchSeedOptions } from '../../../../../../../shared/bots/bot-launch'
-import { botOnAgent } from '../../../../../../bots/bot-chat-replacement'
 import { botHomeRootOf } from '../../../../../../bots/bot-home-chat-name'
 import { botOfHome } from '../../../../../../bots/bot-home-membership'
 import { botSessionAgent } from '../../../../../../bots/bot-preamble'
@@ -150,11 +149,13 @@ function inheritFromParentHelperDispatch<T extends BotDefaultableParams>(
     return undefined
   }
   const agent = params.agent ?? parent.agent
+  if (resolveTargetAgent(runtime, params.on, agent) !== resolvedParent) {
+    return undefined
+  }
   const withAgent = agent === params.agent ? params : { ...params, agent }
   if (
     callerSpecifiedPreferences ||
     params.inheritedLaunchPreferences ||
-    resolveTargetAgent(runtime, params.on, agent) !== resolvedParent ||
     (!parent.model && !parent.effort)
   ) {
     return withAgent
@@ -209,10 +210,7 @@ function resolveEffectiveBotSetup(
   }
   const host = getStructuredAgentSessionHost()
   const store = host?.deps?.store
-  const automationSetup = findAutomationSessionSetup(runtime, host, bot, sessionId)
-  if (automationSetup) {
-    return automationSetup
-  }
+  const baseSetup = findAutomationSessionSetup(runtime, host, bot, sessionId) ?? bot
   const liveId =
     store &&
     typeof store.getConversation === 'function' &&
@@ -223,7 +221,8 @@ function resolveEffectiveBotSetup(
         })(sessionId)
       : sessionId
   const record = store?.getRecord?.(liveId) ?? store?.getRecord?.(sessionId) ?? null
-  return botOnAgent(bot, botSessionAgent(bot.agent, record?.provider))
+  const liveAgent = botSessionAgent(baseSetup.agent, record?.provider)
+  return liveAgent !== baseSetup.agent ? botOnSetup(baseSetup, { agent: liveAgent }) : baseSetup
 }
 
 function findAutomationSessionSetup(

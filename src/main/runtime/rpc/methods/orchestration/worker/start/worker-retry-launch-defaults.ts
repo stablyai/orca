@@ -275,10 +275,11 @@ async function inheritRemoteRetryWorktree(
   }
 ): Promise<{ worktree?: string; inheritedWorktree?: true }> {
   if (!on) {
+    const resolveServer = runtime.resolveOrchestrationWorkerServer
     const serverName =
-      typeof runtime.resolveOrchestrationWorkerServer === 'function'
+      typeof resolveServer === 'function'
         ? await remoteServerName(
-            { resolveOrchestrationWorkerServer: runtime.resolveOrchestrationWorkerServer },
+            { resolveOrchestrationWorkerServer: (s) => resolveServer.call(runtime, s) },
             prior.environmentId,
             prior.recordedName
           )
