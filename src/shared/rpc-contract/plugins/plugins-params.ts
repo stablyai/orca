@@ -117,7 +117,8 @@ export const PluginRequestParams = lazyZodSchema(() =>
   z.object({
     pluginKey: z.string().refine(isQualifiedPluginKey, 'invalid qualified plugin key'),
     name: pluginBridgeNameSchema,
-    input: z.json().optional(),
+    // Why a string: the host limits input by the JSON bytes the caller wrote, which parsing loses.
+    inputJson: z.string().optional(),
     timeoutMs: z.number().int().min(1).max(PLUGIN_PANEL_REQUEST_MAX_TIMEOUT_MS).optional()
   })
 )

@@ -3,7 +3,10 @@ import {
   PluginDevRequestParams,
   PluginRequestParams
 } from '../../../../../shared/rpc-contract/plugins/plugins-params'
-import { requestPluginPanelHandler } from '../../../../plugins/development/plugin-dev-panel-request'
+import {
+  parseCliRequestInput,
+  requestPluginPanelHandler
+} from '../../../../plugins/development/plugin-dev-panel-request'
 import { requirePluginService } from './plugins'
 
 export const PLUGIN_DEV_REQUEST_METHODS = [
@@ -45,7 +48,7 @@ export const PLUGIN_DEV_REQUEST_METHODS = [
         service,
         target: { installed: params.pluginKey },
         name: params.name,
-        input: params.input,
+        input: parseCliRequestInput(params.inputJson),
         timeoutMs: params.timeoutMs,
         signal: ctx.signal
       })

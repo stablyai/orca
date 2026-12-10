@@ -108,17 +108,18 @@ it('runs only the exact handler an approved installed plugin grants the CLI', as
   await expect(
     method('plugins.devRequest').handler({ pluginKey, name: 'notes.list' }, context)
   ).rejects.toThrow()
-  await expect(
-    request.handler({ pluginKey, name: 'notes.list', input: `é${'x'.repeat(65_533)}` }, context)
-  ).rejects.toThrow(/at most 64 KiB/)
+  const send = (inputJson: string) =>
+    request.handler({ pluginKey, name: 'notes.list', inputJson }, context)
+  await expect(send(`"é${'x'.repeat(65_533)}"`)).rejects.toThrow(/at most 64 KiB/)
+  await expect(send('{')).rejects.toThrow(/not JSON/)
   expect(factory).not.toHaveBeenCalled()
   // Why: 65,534 chars plus quotes is exactly 64 KiB of JSON, the largest --data accepted.
-  await expect(
-    request.handler({ pluginKey, name: 'notes.list', input: 'x'.repeat(65_534) }, context)
-  ).resolves.toMatchObject({ pluginKey, name: 'notes.list' })
-  await expect(
-    request.handler({ pluginKey, name: 'notes.list', input: false }, context)
-  ).resolves.toEqual({
+  await expect(send(`"${'x'.repeat(65_534)}"`)).resolves.toMatchObject({ pluginKey })
+  // Why: 54,616 bytes as sent, though re-serialized as 1e+21 it would be 65,539.
+  await expect(send(`[${Array(10_923).fill('1E21').join(',')}]`)).resolves.toMatchObject({
+    pluginKey
+  })
+  await expect(send('false')).resolves.toEqual({
     pluginKey,
     name: 'notes.list',
     result: { name: 'notes.list', input: false, caller: 'orca-cli' }

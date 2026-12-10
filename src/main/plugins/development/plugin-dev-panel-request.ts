@@ -36,7 +36,7 @@ function requestNextStep(code: PluginErrorCode, name: string, dev: boolean): str
     return `Register it in the worker with orca.panels.handle('${name}', …)${reload}.`
   }
   if (code === 'timeout') {
-    return 'The handler did not answer in time; its signal was aborted, but if it ignores the signal it may still finish, so check its effect before retrying. Pass a larger --timeout-ms (at most 120000) or make it answer sooner.'
+    return "The handler did not answer in time, or threw its own timeout. When --timeout-ms passes, Orca aborts the handler's signal, but a handler that ignores it may still finish, so check its effect before retrying. Pass a larger --timeout-ms (at most 120000) or make it answer sooner."
   }
   if (code === 'unavailable') {
     return `The worker did not start or stopped. ${logs}`
@@ -66,11 +66,7 @@ async function devPluginKey(
 }
 
 /** Refuses an installed plugin's request unless consent covers this exact handler. */
-function assertCliRequestGrant(
-  plugin: ValidDiscoveredPlugin,
-  name: string,
-  input: PluginJsonValue | undefined
-): void {
+function assertCliRequestGrant(plugin: ValidDiscoveredPlugin, name: string): void {
   const key = plugin.pluginKey
   if (
     plugin.isDev ||
@@ -85,11 +81,27 @@ function assertCliRequestGrant(
       { nextSteps: [] }
     )
   }
-  // Why JSON bytes: --data is JSON, so the limit is the size the caller wrote, not a clone estimate.
-  if (Buffer.byteLength(JSON.stringify(input ?? null), 'utf8') > PANEL_MESSAGE_MAX_BYTES) {
+}
+
+/** Parses `plugins.request` input, limited by the JSON bytes the caller sent. */
+export function parseCliRequestInput(inputJson: string | undefined): PluginJsonValue | undefined {
+  if (inputJson === undefined) {
+    return undefined
+  }
+  // Why raw bytes: re-serializing can grow parsed JSON (1E21 becomes 1e+21).
+  if (Buffer.byteLength(inputJson, 'utf8') > PANEL_MESSAGE_MAX_BYTES) {
     throw new PluginCliError('invalid_argument', 'Pass at most 64 KiB of JSON in --data.', {
       nextSteps: []
     })
+  }
+  try {
+    return JSON.parse(inputJson)
+  } catch (error) {
+    throw new PluginCliError(
+      'invalid_argument',
+      `--data is not JSON: ${error instanceof Error ? error.message : String(error)}`,
+      { nextSteps: [] }
+    )
   }
 }
 
@@ -144,7 +156,7 @@ export async function requestPluginPanelHandler(input: {
       input: input.input ?? null,
       timeoutMs: input.timeoutMs ?? PLUGIN_PANEL_REQUEST_DEFAULT_TIMEOUT_MS,
       // Why at dispatch: an update approved meanwhile must not run a handler this version never granted.
-      authorize: dev ? undefined : (reached) => assertCliRequestGrant(reached, name, input.input),
+      authorize: dev ? undefined : (reached) => assertCliRequestGrant(reached, name),
       // Why own signal: the bridge would otherwise keep a lifetime for a panel that never closes.
       signal: input.signal ?? new AbortController().signal
     })
