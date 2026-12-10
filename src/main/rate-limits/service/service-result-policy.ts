@@ -3,6 +3,7 @@ import type {
   ProviderRateLimits
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
+import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
 import {
   isCodexUsageSignInRequired,
   isCodexUsageUnavailable
@@ -12,6 +13,7 @@ import {
   isCodexUsageWaitingForCodex
 } from '../../../shared/agent-usage/status-copy/usage-waiting-for-cli'
 import { RateLimitServiceFetchControl } from './service-fetch-control'
+import { isClaudeNonSubscriptionUsage } from '../providers/claude/claude-usage-result'
 import type { CopilotUsageHost } from './service-copilot-usage-fetch'
 import {
   INDIVIDUALLY_REFRESHABLE_PROVIDERS,
@@ -68,8 +70,38 @@ export function withoutResetWindows(limits: ProviderRateLimits, now: number): Pr
   }
 }
 
+/** Only an ok reading or a new sign-out replaces a login's sign-out; a later network error keeps it. */
+export function withSignOutVerdict(
+  result: ProviderRateLimits,
+  fresh: ProviderRateLimits,
+  previous: ProviderRateLimits | null
+): ProviderRateLimits {
+  const signedOutAt =
+    fresh.status === 'ok'
+      ? undefined
+      : (usageSignedOutAt(fresh) ??
+        (previous && !hasKnownProvenanceChange(previous, fresh)
+          ? usageSignedOutAt(previous)
+          : undefined))
+  if (signedOutAt !== undefined) {
+    return { ...result, usageMetadata: { ...result.usageMetadata, signedOutAt } }
+  }
+  if (result.usageMetadata?.signedOutAt === undefined) {
+    return result
+  }
+  const { signedOutAt: _dropped, ...metadata } = result.usageMetadata
+  return { ...result, usageMetadata: metadata }
+}
+
 export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetchControl {
   protected applyStalePolicy(
+    fresh: ProviderRateLimits,
+    previous: ProviderRateLimits | null
+  ): ProviderRateLimits {
+    return withSignOutVerdict(this.mergeWithPrevious(fresh, previous), fresh, previous)
+  }
+
+  private mergeWithPrevious(
     fresh: ProviderRateLimits,
     previous: ProviderRateLimits | null
   ): ProviderRateLimits {
@@ -84,11 +116,13 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
       }
     }
 
-    // Unavailability and a rejected or usage-less Codex login clear the prior reading and its provenance.
+    // Unavailability, a signed-out or API-key Claude setup, and a rejected or usage-less Codex login clear prior windows.
     if (
       fresh.status === 'unavailable' ||
+      (fresh.provider === 'claude' && fresh.usageMetadata?.failureKind === 'missing-credentials') ||
       isCodexUsageSignInRequired(fresh) ||
-      isCodexUsageUnavailable(fresh)
+      isCodexUsageUnavailable(fresh) ||
+      isClaudeNonSubscriptionUsage(fresh)
     ) {
       return fresh
     }
@@ -101,6 +135,7 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
     // Only these lapsed tokens renew themselves when their CLI next runs; others may be a real expiry.
     const staleThresholdMs =
       failureKind === 'rate-limited' ||
+      (fresh.provider === 'kimi' && failureKind === 'delegated-refresh-required') ||
       isClaudeUsageWaitingForClaude(fresh) ||
       isCodexUsageWaitingForCodex(fresh)
         ? LONG_STALE_THRESHOLD_MS

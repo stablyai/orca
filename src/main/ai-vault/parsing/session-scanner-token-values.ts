@@ -49,19 +49,6 @@ export function copilotModelMetricsTotal(metrics: Record<string, unknown>): numb
   return total
 }
 
-export function claudeUsageTotal(value: unknown): number {
-  const usage = asRecord(value)
-  if (!usage) {
-    return 0
-  }
-  return (
-    numberValue(usage.input_tokens) +
-    numberValue(usage.output_tokens) +
-    numberValue(usage.cache_read_input_tokens) +
-    numberValue(usage.cache_creation_input_tokens)
-  )
-}
-
 export function normalizeCodexUsage(value: unknown): CodexUsageSnapshot | null {
   const usage = asRecord(value)
   if (!usage) {

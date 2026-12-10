@@ -3,6 +3,8 @@ import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
+import { FoldedIconStack, FoldedMailIconStack } from './NativeChatFoldedMailIcons'
+import { nativeChatBotUpdateLine } from './native-chat-bot-update-line'
 import { NativeChatBotUpdateFold } from './NativeChatBotUpdateFold'
 import { useNativeChatCalmFoldHead } from './use-native-chat-calm-fold-head'
 
@@ -126,4 +128,135 @@ it('shows the latest same-ID edit at the existing calm deadline', () => {
   expect(preview()).toBe('Quill: Update edited')
   act(() => vi.advanceTimersByTime(1))
   expect(preview()).toBe('Quill: Latest edit')
+})
+
+it('translates request fold previews and derives distinct kind marks', () => {
+  const sentRequest: NativeChatMessage = {
+    id: 'req1',
+    role: 'system',
+    source: 'transcript',
+    timestamp: 6,
+    blocks: [
+      {
+        type: 'text',
+        text: 'Handed to Search',
+        presentation: 'bot-request',
+        botRequest: {
+          toBotId: 'b2',
+          toBotName: 'Search',
+          purpose: 'handoff',
+          subject: 'Webhook retry: review fixes',
+          messageId: 'msg-sent'
+        }
+      }
+    ]
+  }
+  const sentSessionRequest: NativeChatMessage = {
+    id: 'sreq1',
+    role: 'system',
+    source: 'transcript',
+    timestamp: 7,
+    blocks: [
+      {
+        type: 'text',
+        text: 'Handed to Audit · Check logs',
+        presentation: 'sent-session-request',
+        sentSessionRequest: {
+          purpose: 'handoff',
+          recipient: 'Audit',
+          subject: 'Check logs'
+        }
+      }
+    ]
+  }
+  const germanT = (key: string, fallback: string) =>
+    key === 'components.native-chat.botRequest.handedTo' ? 'Übergeben an' : fallback
+  expect(nativeChatBotUpdateLine(sentRequest, germanT)).toEqual({
+    sender: null,
+    line: 'Übergeben an Search · Webhook retry: review fixes',
+    mark: 'request'
+  })
+  expect(nativeChatBotUpdateLine(sentSessionRequest, germanT)).toEqual({
+    sender: null,
+    line: 'Übergeben an Audit · Check logs',
+    mark: 'request'
+  })
+})
+
+it('keeps fixed-px slots and bg-chat-pane on FoldedMailIconStack while scaling var(--spacing) callers', () => {
+  const sender = (id: string) => ({
+    party: { address: `term_${id}`, terminalHandle: null, orcaSessionId: null },
+    name: id
+  })
+  const mailView = render(
+    <FoldedMailIconStack
+      senders={[sender('Quill'), sender('Harbor')]}
+      overflow={0}
+      worktreeId={null}
+    />
+  )
+  const mailStack = mailView.getByTestId('folded-mail-icon-stack')
+  expect(mailStack.style.width).toBe('31px')
+  const [firstMailSlot, secondMailSlot] = [...mailStack.children]
+  expect(firstMailSlot?.className).toContain('bg-chat-pane')
+  expect(firstMailSlot instanceof HTMLElement ? firstMailSlot.style.maskImage : '').toBe(
+    'radial-gradient(circle at 22px 9px, transparent 10.5px, #000 11px)'
+  )
+  expect(secondMailSlot instanceof HTMLElement ? secondMailSlot.style.maskImage : '').toBe('')
+  mailView.unmount()
+
+  const scaledView = render(
+    <FoldedIconStack
+      unit="var(--spacing)"
+      testId="scaled-stack"
+      items={[
+        { key: 'a', icon: <span /> },
+        { key: 'b', icon: <span /> }
+      ]}
+    />
+  )
+  const scaledStack = scaledView.getByTestId('scaled-stack')
+  expect(scaledStack.style.width).toBe('calc(7.75 * var(--spacing))')
+  const [firstScaledSlot] = [...scaledStack.children]
+  expect(firstScaledSlot?.className).not.toContain('bg-chat-pane')
+  expect(firstScaledSlot instanceof HTMLElement ? firstScaledSlot.style.maskImage : '').toContain(
+    'var(--spacing)'
+  )
+  scaledView.unmount()
+})
+
+it('holds the icon stack steady during the calm window even if the displayed row id is replaced', () => {
+  vi.useFakeTimers()
+  const toolAdded: NativeChatMessage = {
+    id: 't1',
+    role: 'system',
+    source: 'transcript',
+    timestamp: 4,
+    blocks: [],
+    toolAdded: {
+      botId: 'b1',
+      tool: { name: 'metrics-probe', detail: 'Queue lag', remote: false },
+      addedAt: 4
+    }
+  }
+  const { container, update } = renderFold([mail('s1'), mail('start-row')])
+  const stack = () => container.querySelector('[data-native-chat-bot-fold-toggle] + span > span')
+  expect(stack()?.children.length).toBe(1)
+
+  // Worker mail replaces the worker-start row and a new tool update arrives before the calm deadline.
+  update([mail('s1'), mail('merged-mail'), toolAdded])
+  act(() => vi.advanceTimersByTime(500))
+  expect(container.querySelector('[data-native-chat-bot-fold-count]')?.textContent).toBe(
+    '2 updates'
+  )
+  expect(stack()?.children.length).toBe(1)
+
+  act(() => vi.advanceTimersByTime(1000))
+  expect(container.querySelector('[data-native-chat-bot-fold-count]')?.textContent).toBe(
+    '3 updates'
+  )
+  expect(container.querySelector('[data-native-chat-bot-fold-line]')?.textContent).toBe(
+    'Tool added'
+  )
+  expect(stack()?.children.length).toBe(2)
 })

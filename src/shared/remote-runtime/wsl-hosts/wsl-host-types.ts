@@ -100,6 +100,8 @@ export type WslHostCapability = {
   serverFiles: boolean
   /** False in serve-only or after a live policy block: saved hosts work, but nothing is added or moved. Absent from older mains. */
   acceptsNewWork?: boolean
+  /** Stage 2 (remote policy): bridge projects move on their own. Absent from older mains, so off. */
+  autoMovesBridgeProjects?: boolean
 }
 
 /**

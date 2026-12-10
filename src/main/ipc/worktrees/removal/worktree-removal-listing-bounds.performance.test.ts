@@ -395,6 +395,8 @@ describe.skipIf(process.platform === 'win32')('worktree removal listing bounds',
     const result = await deleteBranchAfterWorktreeRemoval(repoPath, 'target', staleHead, {})
 
     expect(result).toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'preserved',
       preservedBranch: { branchName: 'target', head: liveHead }
     })
   })
