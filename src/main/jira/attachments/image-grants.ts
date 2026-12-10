@@ -85,7 +85,12 @@ export function registerAttachmentImageGrant(
 /** Restores a grant a previous backend incarnation minted; main sends it only to a fresh grant table. */
 export function restoreAttachmentImageGrant(snapshot: AttachmentImageGrantSnapshot): void {
   revokeExpired()
-  if (snapshot.expiresAt <= Date.now() || grants.has(snapshot.reference)) {
+  // A site cleared in this backend (disconnect or reconnect) revokes every earlier reference too.
+  if (
+    snapshot.expiresAt <= Date.now() ||
+    grants.has(snapshot.reference) ||
+    attachmentImagesEpoch(snapshot.siteId) !== 0
+  ) {
     return
   }
   evictOldestGrants()

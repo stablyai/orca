@@ -91,4 +91,14 @@ describe('backend Jira image reader', () => {
 
     expect(await reader.read(reference)).toBeNull()
   })
+
+  it('does not restore a grant into a backend that already cleared its site', async () => {
+    const reader = createReader()
+    const reference = jiraImageReference(backend.grants.registerAttachmentImageGrant(client, meta))!
+    backend = await startBackend()
+    incarnation = 'incarnation-b'
+    backend.cache.clearAttachmentImagesForSite('site-1')
+
+    expect(await reader.read(reference)).toBeNull()
+  })
 })
