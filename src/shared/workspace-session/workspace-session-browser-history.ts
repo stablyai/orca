@@ -12,11 +12,11 @@ export function normalizeBrowserHistoryUrl(url: string): string {
     const parsed = new URL(redactKagiSessionToken(url))
     parsed.hostname = parsed.hostname.toLowerCase()
     parsed.protocol = parsed.protocol.toLowerCase()
-    let normalized = parsed.toString()
-    if (normalized.endsWith('/')) {
-      normalized = normalized.slice(0, -1)
-    }
-    return normalized
+    const normalized = parsed.toString()
+    // Only the bare origin's slash is cosmetic; servers may serve /docs and /docs/ differently.
+    return parsed.pathname === '/' && normalized.endsWith('/') && !parsed.search && !parsed.hash
+      ? normalized.slice(0, -1)
+      : normalized
   } catch {
     return redactKagiSessionToken(url).toLowerCase()
   }
