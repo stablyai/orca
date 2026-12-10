@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { clearRuntimeCompatibilityCache } from '../rpc/compatibility/runtime-compatibility-cache'
+import { createCompatibleRuntimeStatusResponse } from '../rpc/testing/runtime-compatibility-test-fixture'
 import { readMcpServerProblems } from './mcp-servers-client'
 
 afterEach(() => {
@@ -30,6 +32,49 @@ describe('readMcpServerProblems on this computer', () => {
     controller.abort()
     await expect(read).rejects.toMatchObject({ name: 'AbortError' })
     // Closing the subscription aborts the host request; the host drops this caller's interest.
+    expect(unsubscribe).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('readMcpServerProblems on a paired host', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    clearRuntimeCompatibilityCache()
+  })
+
+  it('gives up after 15 seconds when the host never replies, as its one-shot call did', async () => {
+    vi.useFakeTimers()
+    const unsubscribe = vi.fn()
+    const opened: string[] = []
+    vi.stubGlobal('window', {
+      api: {
+        runtimeEnvironments: {
+          call: async (request: { method: string }) =>
+            request.method === 'status.get'
+              ? createCompatibleRuntimeStatusResponse()
+              : { id: request.method, ok: false, error: { code: 'unexpected', message: '' } },
+          // Connected, but the reply never comes.
+          subscribe: async (request: { method: string }) => {
+            opened.push(request.method)
+            return { unsubscribe }
+          },
+          cancelSubscription: async () => {}
+        }
+      }
+    })
+    const read = readMcpServerProblems(
+      { kind: 'environment', environmentId: 'paired' },
+      { ids: ['a'], signal: new AbortController().signal }
+    )
+    const settled = read.catch((error: unknown) => error)
+    // No waitFor here: under fake timers it advances the clock itself.
+    await vi.advanceTimersByTimeAsync(0)
+    expect(opened).toEqual(['mcpServers.problems'])
+
+    await vi.advanceTimersByTimeAsync(14_999)
+    expect(unsubscribe).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    await expect(settled).resolves.toMatchObject({ name: 'RuntimeRpcDeadlineError' })
     expect(unsubscribe).toHaveBeenCalledTimes(1)
   })
 })

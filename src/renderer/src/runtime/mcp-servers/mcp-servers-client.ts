@@ -179,6 +179,8 @@ export async function allowMcpAgentFile(
   ).agentFiles
 }
 
+const MCP_PROBLEMS_REPLY_DEADLINE_MS = 15_000
+
 /** What each server's check found, by server id; starts the servers, so once per page. */
 /**
  * `agent`: whose CLI runs the check (Claude Code or Codex; the host picks Claude Code otherwise).
@@ -199,7 +201,8 @@ export async function readMcpServerProblems(
       target,
       'mcpServers.problems',
       params,
-      { signal, abortableLocal: true }
+      // A paired host's subscription has no reply deadline of its own: keep the one-shot call's 15s.
+      { signal, abortableLocal: true, responseTimeoutMs: MCP_PROBLEMS_REPLY_DEADLINE_MS }
     )
   ).problems
 }
