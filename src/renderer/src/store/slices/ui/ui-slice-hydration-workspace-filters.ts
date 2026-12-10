@@ -59,6 +59,7 @@ export function hydrateWorkspaceFilters(
       validRepoIds.size === 0
         ? persistedFilterRepoIds
         : persistedFilterRepoIds.filter((repoId) => validRepoIds.has(repoId)),
+    filterProjectGroupIds: ui.filterProjectGroupIds ?? [],
     agentsVisibleHostIds: preserveStringArrayIdentity(
       s.agentsVisibleHostIds,
       normalizeVisibleExecutionHostIds(ui.agentsVisibleHostIds)
