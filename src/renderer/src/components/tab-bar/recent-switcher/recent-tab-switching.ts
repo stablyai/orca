@@ -16,10 +16,8 @@ import { readLiveTabLabel } from '@/store/keyed-subscriptions/live-tab-title-sto
 import { readStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import type { AppState } from '../../../store/types'
 import { sanitizeRecentTabIds } from '../../../store/slices/tabs/tab-selection-history'
-import {
-  getActiveTabNavOrder,
-  type VisibleTabRef
-} from '../../../lib/workspace/tabs/order/group-tab-order'
+import type { VisibleTabRef } from '../../../lib/workspace/tabs/order/group-tab-order'
+import { displayedTabNavOrder } from '@/components/bots/bot-home-tab-order'
 import {
   getActiveEntityIdForTabType,
   type TypeCyclableTab
@@ -192,7 +190,7 @@ export function buildRecentTabSwitcherModel(
   mode: CtrlTabOrderMode,
   otherWindowTabs: readonly OtherWindowTabOverview[] = []
 ): RecentTabSwitcherModel | null {
-  const visibleEntries = getActiveTabNavOrder(state, worktreeId)
+  const visibleEntries = displayedTabNavOrder(state, worktreeId).refs
   const localTabIds = new Set(visibleEntries.flatMap((entry) => (entry.tabId ? [entry.tabId] : [])))
   const remoteItems: RecentTabSwitcherItem[] = otherWindowTabs
     .filter((entry) => entry.workspaceKey === worktreeId && !localTabIds.has(entry.tabId))

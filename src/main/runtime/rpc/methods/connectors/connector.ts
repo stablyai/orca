@@ -19,6 +19,10 @@ import { botTurnFor } from '../../../../bots/bot-turn-for'
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
 import { CONNECTOR_ACT_METHOD } from '../connector-act'
 import { connectorPostAttempts } from '../../../../external-conversations/connector-post-attempts'
+import {
+  connectorAcknowledgement,
+  observeSlackAction
+} from '../../../../external-conversations/connector-acknowledgement'
 import { CONNECTOR_REACT_METHOD } from '../connector-react'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { CONNECTOR_LEAVE_THREAD_METHOD } from '../connector-leave-thread'
@@ -69,6 +73,11 @@ export const CONNECTOR_METHODS = [
       if (target.turnId === null) {
         throw new Error('no_current_turn')
       }
+      const cloud = context.runtime.getConnectorCloud()
+      const acknowledge =
+        cloud && 'sessionId' in params
+          ? connectorAcknowledgement(params.sessionId, target)
+          : undefined
       const turnFor =
         'sessionId' in params
           ? await botTurnFor(context.runtime, params.sessionId, {
@@ -76,7 +85,6 @@ export const CONNECTOR_METHODS = [
             })
           : // A terminal pane's reply names no chat whose turn Orca can read.
             'someone_else'
-      const cloud = context.runtime.getConnectorCloud()
       // Slack shows a whole page as an .html file; a caller that asked resends it with the page attached.
       const features = cloud?.cloudFeatures()
       if (
@@ -99,21 +107,33 @@ export const CONNECTOR_METHODS = [
           ? { answerDeliveryId: target.answerDeliveryId }
           : {}
       const refused = connectorPostAttempts.attempted(paneKey, replyId, target.key.externalId)
-      const sent = await cloud?.reply({
-        replyId,
-        conversation,
-        turnId: target.turnId,
-        text,
-        turnFor,
-        ...(review ? { review } : {}),
-        ...keyed
-      })
+      const refusedAcknowledgement = await acknowledge?.()
+      let observed: ReturnType<typeof observeSlackAction> | undefined
+      const sent = await cloud?.reply(
+        {
+          replyId,
+          conversation,
+          turnId: target.turnId,
+          text,
+          turnFor,
+          ...(review ? { review } : {}),
+          ...keyed
+        },
+        undefined,
+        refusedAcknowledgement
+          ? (transport) => (observed = observeSlackAction(transport)).transport
+          : undefined
+      )
       // Never sent, or refused outright: nothing reached the thread. A lost answer may have posted.
-      if (
+      const certain =
         !sent ||
         (!sent.ok && sent.status !== null && sent.status < 500 && sent.error !== 'post_uncertain')
-      ) {
+      if (certain) {
         refused()
+      }
+      // A stopped client's reply never left; only a request that may have reached Slack keeps it.
+      if (!observed?.uncertain() && (certain || (observed && !observed.delivered()))) {
+        await refusedAcknowledgement?.()
       }
       if (!sent) {
         throw new Error('connector_not_connected')

@@ -162,12 +162,8 @@ export async function launchCreatedWorktreeInWindow(args: {
     }
   }
 
-  if (
-    !crossWindowHandoff &&
-    !shouldActivateOnCompletion &&
-    useAppStore.getState().pendingWorktreeCreations[creationId]
-  ) {
-    showWorktreeCreationReadyToast(worktree, creationHostId)
+  if (!crossWindowHandoff && !shouldActivateOnCompletion) {
+    showWorktreeCreationReadyToast(worktree, creationHostId, creationId, preparedRequest)
   }
 
   await completeWorktreeCreation({

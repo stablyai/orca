@@ -121,6 +121,8 @@ export const uiClipboardAndWindowControlsApi = {
     forStructuredChat?: boolean
     /** A marked notes image to save in place of the clipboard's image. */
     png?: Uint8Array
+    /** The name `png` is saved under. */
+    fileName?: string
     eventImageBytes?: Uint8Array
   }): Promise<string | null> => ipcRenderer.invoke('clipboard:saveImageAsTempFile', args),
   savePastedTextAsFile: (args: {

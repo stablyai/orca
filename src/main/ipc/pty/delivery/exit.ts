@@ -126,7 +126,7 @@ function preparePtyExitForRenderer(
 
 function finalizePtyExitForRenderer(
   session: PtyIpcSession,
-  payload: { id: string; code: number; incarnationId?: string }
+  payload: { id: string; code: number; incarnationId?: string; hostLost?: true }
 ): void {
   const slot = session.ptyWindowHolders.resolveLiveSlot(payload.id)
   const hadReleasableRendererCredit =
@@ -184,7 +184,7 @@ function finalizePtyExitForRenderer(
 
 export function sendPtyExitToRenderer(
   session: PtyIpcSession,
-  payload: { id: string; code: number; incarnationId?: string }
+  payload: { id: string; code: number; incarnationId?: string; hostLost?: true }
 ): void {
   session.announcedSpawnedIncarnationByPty.delete(payload.id)
   session.options?.onPtyExit?.(payload.id, allocatePtyLifecycleSequence())

@@ -1,3 +1,5 @@
+import { join } from 'node:path'
+import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { installProviderAccountCatalogWarmup } from '../../providers/accounts/provider-account-catalog-warmup'
 import { createDesktopCodexSessionMigration } from '../../codex/history/backfill/desktop-codex-session-migration'
 import { KeybindingService } from '../../keybindings/keybinding-service'
@@ -44,7 +46,8 @@ export async function initializeMainProcessAccountServices(
     codexAccountLifecycle: { onHostSystemDefaultSelected: core.codexSessionMigration.requestRun },
     setClaudeStatusLineListener: (listener) =>
       agentHookServer.setClaudeStatusLineListener(listener),
-    statusBarVisibility: createDesktopStatusBarVisibilitySource()
+    statusBarVisibility: createDesktopStatusBarVisibilitySource(),
+    readingsFilePath: join(getCanonicalUserDataPath(), 'orca-usage-readings.json')
   })
   core.rateLimits = services.rateLimits
   core.codexRuntimeHome = services.codexRuntimeHome

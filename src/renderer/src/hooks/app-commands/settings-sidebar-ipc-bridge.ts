@@ -14,6 +14,7 @@ import { showWorkspaceListThen } from '../../components/app-rail/app-rail-naviga
 import { openPluginInstallLink } from '../../store/plugins/navigation/plugin-preview-request'
 import { emitProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { registerMobilePairingIpcBridge } from '@/components/settings/mobile/pairing/mobile-qr-auto-generate'
 
 function getShortcutPlatform(): NodeJS.Platform {
   if (navigator.userAgent.includes('Mac')) {
@@ -31,6 +32,7 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
       useAppStore.getState().openSettingsPage()
     })
   )
+  registerMobilePairingIpcBridge(unsubs)
 
   const unsubscribeOpenSkillShare = window.api.ui.onOpenSkillShare?.((shareId) => {
     useAppStore.getState().openSkillShare(shareId)

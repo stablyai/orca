@@ -31,6 +31,7 @@ import {
   createMobileTerminalPtyLookup,
   type MobileTerminalPtyLookup
 } from './mobile-terminal-pty-lookup'
+import { endedByUser } from '../../../agent-hooks/server/pane-agent-identity'
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredWorkerHandleAgentStatus } from '../../orchestration/addressing/groups/structured-worker-group-addressing'
@@ -190,6 +191,7 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
       },
       buildPtyStatus: (pty, tab, terminalHandle, retained, getRows) =>
         this.buildPtyMobileAgentStatus(pty, tab, terminalHandle, retained, getRows),
+      paneResumeRetired: (paneKey) => endedByUser(this.readPaneAgentIdentity(paneKey)),
       sanitizeGroups: sanitizeMobileSessionTabGroups,
       pruneGroupLayout: (layout, validGroupIds) =>
         this.pruneMobileSessionTabGroupLayout(layout, validGroupIds),

@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { ipcMain, type WebContents } from 'electron'
 import { resolveNativeChatAppearanceSettings } from '../../shared/native-chat/settings/native-chat-appearance-settings'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import {
@@ -23,6 +23,7 @@ import {
   type FullTrustRendererSender
 } from './renderer-requests/main-renderer-sender-trust'
 import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
+import { consumePendingNativePaste } from '../window/editing/app-menu-paste-request'
 import { activityMarkRegistryFor } from '../runtime/client/activity-marks/activity-mark-registry'
 import type { ActivityMarkPatch } from '../../shared/agent-status/activity-marks/activity-mark-patch'
 
@@ -139,14 +140,19 @@ export function registerUIHandlers(
     return store.recordFeatureInteraction(id)
   })
 
+  // A popout's native paste can reach images and files, so it may only answer a paste main requested.
+  const canRunNativePaste = (sender: WebContents): boolean =>
+    isFullTrustUIRenderer(sender) ||
+    (senderIs(sender, 'dashboard') && consumePendingNativePaste(sender))
+
   ipcMain.removeAllListeners('ui:performNativePaste')
-  ipcMain.on('ui:performNativePaste', (event, options?: { mode?: unknown }) => {
-    if (!isFullTrustUIRenderer(event.sender)) {
+  ipcMain.on('ui:performNativePaste', (event, payload?: { mode?: unknown }) => {
+    if (!canRunNativePaste(event.sender)) {
       return
     }
     // Unclaimed app-menu paste falls back only to the requesting window.
     const webContents = resolveSenderWindow(event.sender)?.webContents
-    if (options?.mode === 'paste-and-match-style') {
+    if (payload?.mode === 'paste-and-match-style') {
       webContents?.pasteAndMatchStyle()
       return
     }

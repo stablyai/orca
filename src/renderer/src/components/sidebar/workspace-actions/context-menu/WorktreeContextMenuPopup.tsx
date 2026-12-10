@@ -22,7 +22,10 @@ import { WorktreeWindowMenuItems } from './WorktreeWindowMenuItems'
 import { WorktreeBatchWindowMenuItems } from './WorktreeBatchWindowMenuItems'
 import type { WorkspaceWindowClaim } from '../../../../../../shared/window-ownership/window-claims'
 import type { WindowMoveDestinationsResult } from '../../../../../../shared/window-ownership/window-ownership-contracts'
-import { WslMoveFolderWorkspaceMenuItem } from '@/components/wsl-move/WslMoveProjectMenuItem'
+import {
+  WslMoveFolderWorkspaceMenuItem,
+  WslMoveProjectMenuItem
+} from '@/components/wsl-move/WslMoveProjectMenuItem'
 import { WorktreeContextMenuDeleteItems } from './WorktreeContextMenuDeleteItems'
 import {
   WorktreeCopySubMenu,
@@ -227,6 +230,9 @@ export function WorktreeContextMenuPopup({
               <WorktreeProjectGroupSubMenu model={model} />
               {folderWorkspaceId ? (
                 <WslMoveFolderWorkspaceMenuItem folderWorkspaceId={folderWorkspaceId} />
+              ) : repo ? (
+                // Why: the repo header's menu shows only when grouped by project (#53572).
+                <WslMoveProjectMenuItem repo={repo} />
               ) : null}
             </>
           )}

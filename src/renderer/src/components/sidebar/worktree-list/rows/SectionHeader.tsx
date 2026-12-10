@@ -396,6 +396,7 @@ export function renderWorktreeSectionHeaderRow(
                     hostRepos={row.hostRepos}
                     label={label}
                     pinHost={isSingleHostProjectHeader(row)}
+                    hostLocalized={row.hostId !== undefined}
                     projectGroups={ctx.projectGroups}
                     actions={ctx.projectActions}
                   />

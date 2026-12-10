@@ -1,19 +1,16 @@
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { fetchPairedServerCatalog } from '../../../shared/sidebar-list/catalog/paired-server-catalog'
-import type { PairedServerCatalog } from '../../../shared/sidebar-list/catalog/sidebar-project-catalog'
 import { relayHostFence, type DescribedRelayHost } from './mobile-relay-host-descriptions'
-import { SERVER_FETCH_TIMEOUT_MS } from './server-worktree-fetch'
-import { PairedServerCatalogCache } from './mobile-relay-server-catalog-cache'
+import { SERVER_FETCH_TIMEOUT_MS, withinFetchBound } from './server-worktree-fetch'
 import {
-  RelayServerCatalogHostTracker,
-  withinFetchBound,
+  fetchPairedServerCatalog,
+  PairedServerCatalogCache,
+  type PairedServerCatalog,
   type ProjectCatalogRelayHosts
-} from './mobile-relay-server-catalog-listing'
+} from './mobile-relay-server-catalog-cache'
+import { RelayServerCatalogHostTracker } from './mobile-relay-server-catalog-listing'
 
-export {
-  withinFetchBound,
-  type ProjectCatalogRelayHosts
-} from './mobile-relay-server-catalog-listing'
+export { withinFetchBound } from './server-worktree-fetch'
+export type { ProjectCatalogRelayHosts } from './mobile-relay-server-catalog-cache'
 
 type FetchTarget = { host: DescribedRelayHost; fence: string; previous: PairedServerCatalog | null }
 
@@ -86,10 +83,11 @@ export class MobileRelayServerProjectCatalogs {
     for (const host of snapshot.described) {
       const fence = relayHostFence(host.identity)
       if (host.health !== 'available') {
-        this.tracker.closeWatch(host.environmentId)
+        if (this.tracker.closeWatch(host.environmentId)) {
+          this.cache.bumpDirty(host.environmentId)
+        }
         continue
       }
-      this.tracker.ensureWatch(host, fence)
       const readyWatch = this.tracker.readyWatch(host.environmentId, fence)
       if (this.cache.needsFetch(host.environmentId, fence, readyWatch, now, this.ttlMs)) {
         this.enqueueForHost(host, fence)
@@ -152,7 +150,6 @@ export class MobileRelayServerProjectCatalogs {
       return
     }
     const fence = relayHostFence(host.identity)
-    this.tracker.ensureWatch(host, fence)
     const readyWatch = this.tracker.readyWatch(environmentId, fence)
     if (this.cache.needsFetch(environmentId, fence, readyWatch, this.now(), this.ttlMs)) {
       this.enqueueForHost(host, fence)
@@ -205,77 +202,79 @@ export class MobileRelayServerProjectCatalogs {
     const environmentId = host.environmentId
     const previous = this.cache.get(environmentId, fence)?.catalog ?? target.previous
     const seq = ++this.nextSeq
-    const startedAt = this.now()
-    const startedWatch = this.tracker.readyWatch(environmentId, fence)
-    const startedDirtyVersion = this.cache.dirtyVersionOf(environmentId)
     const abortController = new AbortController()
     this.refreshing.set(key, seq)
     this.inFlightAborts.add(abortController)
-    const opts = {
-      timeoutMs: SERVER_FETCH_TIMEOUT_MS,
-      expected: host.identity,
-      signal: abortController.signal
-    }
-    let partialFailure = false
-    const call = async (method: string) => {
-      try {
-        const response = await this.hosts.call(host, method, undefined, opts)
-        // Older servers may omit project/setup RPCs; only transient errors or group-read failures withhold watch coverage.
-        if (
-          !response.ok &&
-          (method === 'projectGroup.list' || response.error.code !== 'method_not_found')
-        ) {
-          partialFailure = true
-        }
-        return response
-      } catch (error) {
-        partialFailure = true
-        throw error
+    const release = (): void => {
+      this.inFlightAborts.delete(abortController)
+      if (this.refreshing.get(key) === seq) {
+        this.refreshing.delete(key)
       }
     }
-    const bounded = await withinFetchBound(
-      fetchPairedServerCatalog(environmentId, call, previous).catch(() => null),
-      SERVER_FETCH_TIMEOUT_MS
-    )
-    if (bounded === undefined) {
-      abortController.abort()
+    try {
+      // Open watches inside the bounded worker pool so cold reads do not fan out concurrently.
+      const watchOpening = this.tracker.ensureWatch(host, fence)
+      if (watchOpening) {
+        const opened = await withinFetchBound(
+          watchOpening.opening.then(() => true),
+          SERVER_FETCH_TIMEOUT_MS,
+          abortController.signal
+        )
+        if (!opened && !abortController.signal.aborted) {
+          watchOpening.cancel()
+        }
+      }
+      if (!this.isEpochActive(epoch)) {
+        return
+      }
+      const startedAt = this.now()
+      const startedWatch = this.tracker.readyWatch(environmentId, fence)
+      const startedDirtyVersion = this.cache.dirtyVersionOf(environmentId)
+      const { fetched, partialFailure } = await fetchPairedServerCatalog(
+        this.hosts,
+        host,
+        previous,
+        abortController
+      )
+      if (!this.isEpochActive(epoch)) {
+        return
+      }
+      const postSnapshot = await this.tracker.ensureListing()
+      if (!postSnapshot || !this.isEpochActive(epoch)) {
+        return
+      }
+      if (
+        this.cache.commit({
+          environmentId,
+          fence,
+          fallbackPrevious: previous,
+          seq,
+          startedDirtyVersion,
+          startedWatch: partialFailure ? null : startedWatch,
+          fetched,
+          postFences: postSnapshot.fences,
+          now: startedAt
+        })
+      ) {
+        this.markNotifyPending()
+      }
+      const currentHost =
+        fetched !== null &&
+        this.cache.dirtyVersionOf(environmentId) !== startedDirtyVersion &&
+        postSnapshot.fences.get(environmentId) === fence
+          ? postSnapshot.byId.get(environmentId)
+          : undefined
+      release()
+      if (currentHost?.health === 'available') {
+        this.enqueueForHost(currentHost, fence)
+      }
+    } finally {
+      release()
     }
-    const fetched = bounded ?? null
-    this.inFlightAborts.delete(abortController)
-    if (this.refreshing.get(key) === seq) {
-      this.refreshing.delete(key)
-    }
-    if (this.tracker.epoch !== epoch || !this.tracker.isActive || this.disposed) {
-      return
-    }
-    const postSnapshot = await this.tracker.ensureListing()
-    if (!postSnapshot || this.tracker.epoch !== epoch || !this.tracker.isActive || this.disposed) {
-      return
-    }
-    if (
-      this.cache.commit({
-        environmentId,
-        fence,
-        fallbackPrevious: previous,
-        seq,
-        startedDirtyVersion,
-        startedWatch: partialFailure ? null : startedWatch,
-        fetched,
-        postFences: postSnapshot.fences,
-        now: startedAt
-      })
-    ) {
-      this.markNotifyPending()
-    }
-    const currentHost =
-      fetched !== null &&
-      this.cache.dirtyVersionOf(environmentId) !== startedDirtyVersion &&
-      postSnapshot.fences.get(environmentId) === fence
-        ? postSnapshot.byId.get(environmentId)
-        : undefined
-    if (currentHost?.health === 'available') {
-      this.enqueueForHost(currentHost, fence)
-    }
+  }
+
+  private isEpochActive(epoch: number): boolean {
+    return this.tracker.epoch === epoch && this.tracker.isActive && !this.disposed
   }
 
   private markNotifyPending(): void {

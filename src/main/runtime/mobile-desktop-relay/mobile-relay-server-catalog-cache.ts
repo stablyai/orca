@@ -1,7 +1,66 @@
 import { isDeepStrictEqual } from 'node:util'
+import { fetchPairedServerCatalog as fetchSharedPairedServerCatalog } from '../../../shared/sidebar-list/catalog/paired-server-catalog'
 import type { PairedServerCatalog } from '../../../shared/sidebar-list/catalog/sidebar-project-catalog'
+import type { MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
 import { relayHostFence, type DescribedRelayHost } from './mobile-relay-host-descriptions'
-import type { ReadyWatchHandle } from './mobile-relay-server-catalog-listing'
+import { SERVER_FETCH_TIMEOUT_MS, withinFetchBound } from './server-worktree-fetch'
+
+export type { PairedServerCatalog } from '../../../shared/sidebar-list/catalog/sidebar-project-catalog'
+
+export type ProjectCatalogRelayHosts = Pick<
+  MobileDesktopRelayHosts,
+  'list' | 'call' | 'onStatusChanged' | 'onEnvironmentRetired' | 'onCatalogChanged' | 'watchChanges'
+>
+
+export type CachedRelayListing = {
+  described: DescribedRelayHost[]
+  byId: Map<string, DescribedRelayHost>
+  fences: Map<string, string>
+  storeWrites: number
+}
+
+export type ReadyWatchHandle = { readonly fence: string }
+export type WatchOpeningHandle = { opening: Promise<void>; cancel: () => void }
+
+/** Bounded catalog RPC fetch for one paired server, reporting partial failures that withhold watch coverage. */
+export async function fetchPairedServerCatalog(
+  hosts: Pick<ProjectCatalogRelayHosts, 'call'>,
+  host: DescribedRelayHost,
+  previous: PairedServerCatalog | null,
+  abortController: AbortController
+): Promise<{ fetched: PairedServerCatalog | null; partialFailure: boolean }> {
+  const opts = {
+    timeoutMs: SERVER_FETCH_TIMEOUT_MS,
+    expected: host.identity,
+    signal: abortController.signal
+  }
+  let partialFailure = false
+  const call = async (method: string) => {
+    try {
+      const response = await hosts.call(host, method, undefined, opts)
+      // Older servers may omit project/setup RPCs; only transient errors or group-read failures withhold watch coverage.
+      if (
+        !response.ok &&
+        (method === 'projectGroup.list' || response.error.code !== 'method_not_found')
+      ) {
+        partialFailure = true
+      }
+      return response
+    } catch (error) {
+      partialFailure = true
+      throw error
+    }
+  }
+  const bounded = await withinFetchBound(
+    fetchSharedPairedServerCatalog(host.environmentId, call, previous).catch(() => null),
+    SERVER_FETCH_TIMEOUT_MS,
+    abortController.signal
+  )
+  if (bounded === undefined) {
+    abortController.abort()
+  }
+  return { fetched: bounded ?? null, partialFailure }
+}
 
 export type CachedServerCatalog = {
   fence: string

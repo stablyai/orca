@@ -1,19 +1,55 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
+import type * as BotHomeOpenModule from '@/lib/bot-home-open'
+import type * as SharedBotChatOpenModule from '@/lib/agent-session/open/shared-bot-chat-open'
 import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import { endSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
 
-const mocks = vi.hoisted(() => ({
-  rpc: vi.fn<(host: unknown, method: string, params?: unknown) => Promise<unknown>>(),
-  error: vi.fn(),
-  revealHome: vi.fn()
-}))
+const mocks = vi.hoisted(() => {
+  const openBotWorkspacePromises: Promise<boolean>[] = []
+  return {
+    rpc: vi.fn<(host: unknown, method: string, params?: unknown) => Promise<unknown>>(),
+    error: vi.fn(),
+    revealHome: vi.fn(),
+    openSharedBotChat: vi.fn(),
+    openBotWorkspacePromises
+  }
+})
+
+vi.mock('@/lib/bot-home-open', async (importOriginal) => {
+  const actual = await importOriginal<typeof BotHomeOpenModule>()
+  return {
+    ...actual,
+    openBotWorkspace: (...args: Parameters<typeof actual.openBotWorkspace>) => {
+      const opening = actual.openBotWorkspace(...args)
+      mocks.openBotWorkspacePromises.push(opening)
+      return opening
+    }
+  }
+})
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: (host: unknown, method: string, params?: unknown) =>
-    mocks.rpc(host, method, params)
+    mocks.rpc(host, method, params),
+  callRuntimeRpcResponse: async (host: unknown, method: string, params?: unknown) => ({
+    id: 'rpc-1',
+    ok: true as const,
+    result: await mocks.rpc(host, method, params)
+  })
 }))
+vi.mock('@/lib/agent-session/open/shared-bot-chat-open', async (importOriginal) => {
+  const actual = await importOriginal<typeof SharedBotChatOpenModule>()
+  return {
+    ...actual,
+    openSharedBotChat: (...args: Parameters<typeof actual.openSharedBotChat>) => {
+      mocks.openSharedBotChat(...args)
+      return actual.openSharedBotChat(...args)
+    }
+  }
+})
 vi.mock('sonner', () => ({ toast: { error: mocks.error } }))
 vi.mock('./BotHoverNeedsYou', () => ({ revealBotHome: mocks.revealHome }))
 
@@ -83,8 +119,16 @@ beforeEach(() => {
   mocks.error.mockReset()
   mocks.revealHome.mockReset()
   setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
+  mocks.openSharedBotChat.mockReset()
+  mocks.openBotWorkspacePromises.length = 0
+  clearRuntimeCompatibilityCache()
   useAppStore.setState(useAppStore.getInitialState(), true)
   seedHomeWorkspace()
+})
+
+afterEach(() => {
+  endSharedBotPendingOpen()
+  clearRuntimeCompatibilityCache()
 })
 
 describe('bot sidebar and workspace open', () => {

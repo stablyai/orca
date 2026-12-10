@@ -131,7 +131,12 @@ export type PtyIpcSession = {
     },
     outputSeq: number | undefined
   ) => void
-  sendPtyExitToRenderer: (payload: { id: string; code: number; incarnationId?: string }) => void
+  sendPtyExitToRenderer: (payload: {
+    id: string
+    code: number
+    incarnationId?: string
+    hostLost?: true
+  }) => void
   sendPtySpawnedToRenderer: (id: string) => void
   requestSerializedBuffer: (
     ptyId: string,

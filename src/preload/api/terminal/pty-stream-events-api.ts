@@ -36,6 +36,8 @@ export type PtyStreamEventsApi = {
       ptySourceDisowned?: true
       /** Main stopped this PTY so a new process could take its pane; the pane is not dying. */
       replacedByRestart?: true
+      /** Its terminal host went away unexpectedly; keep the pane and cold-restore on reveal. */
+      hostLost?: true
     }) => void
   ) => () => void
   onSpawned: (callback: (data: PtySessionLifecycle) => void) => () => void

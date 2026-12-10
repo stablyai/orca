@@ -18,6 +18,7 @@ import {
 } from './secondary-window-zoom'
 import { sharedPreloadWindowArguments } from './shared-preload-window-arguments'
 import { isMacAppPasteInput } from './editing/mac-app-paste-input'
+import { sendAppMenuPasteRequest } from './editing/app-menu-paste-request'
 import { getBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
 import { formatBrowserClientHostIdArgument } from '../../shared/browser/client-hosting/browser-client-host-id-argument'
 import { isSignInRequiredByManagedPolicy } from '../orca-profiles/managed-policy/managed-policy-state'
@@ -263,7 +264,7 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
     window.webContents.on('before-input-event', (event, input) => {
       if (isMacAppPasteInput(input)) {
         event.preventDefault()
-        window.webContents.send('ui:appMenuPaste')
+        sendAppMenuPasteRequest(window.webContents)
       }
     })
   }
