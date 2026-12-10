@@ -126,7 +126,14 @@ export function KiroAccountsSection(): React.JSX.Element {
         : null
       : null
   const staleUsageError =
-    signedIn && kiroUsage?.status === 'error' && hasReadings ? (kiroUsage.error ?? null) : null
+    kiroUsage?.status === 'error' && hasReadings ? (kiroUsage.error ?? null) : null
+  const monthlyRemainingCredits =
+    monthly?.unit === 'credits' &&
+    typeof monthly.usedAmount === 'number' &&
+    typeof monthly.limitAmount === 'number' &&
+    monthly.limitAmount > 0
+      ? Math.max(0, monthly.limitAmount - monthly.usedAmount)
+      : null
 
   return (
     <div id={ACCOUNTS_SECTION_IDS.kiro} className="scroll-mt-6">
@@ -190,6 +197,13 @@ export function KiroAccountsSection(): React.JSX.Element {
                       )}
                 </p>
               </>
+            ) : status?.error ? (
+              <p className="text-xs font-medium">
+                {t(
+                  'auto.components.settings.KiroAccountsSection.statusReadErrorTitle',
+                  'Unable to verify Kiro sign-in'
+                )}
+              </p>
             ) : (
               <>
                 <p className="text-xs font-medium">
@@ -236,17 +250,26 @@ export function KiroAccountsSection(): React.JSX.Element {
           >
             <div className="space-y-1.5">
               {monthly ? (
-                <div className="flex items-center gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
                   <Badge variant="secondary">
                     <span className="tabular-nums">
                       {Math.round(clampUsedPercent(monthly.usedPercent))}%
                     </span>
                   </Badge>
                   <span className="text-muted-foreground">
-                    {t(
-                      'auto.components.settings.KiroAccountsSection.monthlyUsed',
-                      'Monthly credits used'
-                    )}
+                    {monthlyRemainingCredits !== null
+                      ? t(
+                          'auto.components.settings.KiroAccountsSection.monthlyCreditsRemaining',
+                          '{{remaining}} / {{limit}} credits left',
+                          {
+                            remaining: formatCreditCount(monthlyRemainingCredits),
+                            limit: formatCreditCount(monthly.limitAmount ?? 0)
+                          }
+                        )
+                      : t(
+                          'auto.components.settings.KiroAccountsSection.monthlyUsed',
+                          'Monthly credits used'
+                        )}
                   </span>
                 </div>
               ) : null}

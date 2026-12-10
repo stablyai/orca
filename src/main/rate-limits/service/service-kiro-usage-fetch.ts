@@ -25,24 +25,37 @@ export type KiroUsageHost = {
 export type KiroUsageFetchTask = {
   promise: Promise<SettledProviderResult>
   abort: () => void
+  restoreIfAborted: () => void
   resolve: (settled: SettledProviderResult) => ProviderRateLimits | null
 }
 
-export function startKiroUsageFetch(host: KiroUsageHost, signal: AbortSignal): KiroUsageFetchTask {
+export function startKiroUsageFetch(
+  host: KiroUsageHost,
+  signal: AbortSignal,
+  options?: { force?: boolean; rateLimitedUntilMs?: number }
+): KiroUsageFetchTask {
   const enabledAtStart = host.isEnabled()
   const providerSignal = host.providerSignal()
   const previous = host.getCurrent()
+  const rateLimited =
+    enabledAtStart &&
+    !options?.force &&
+    typeof options?.rateLimitedUntilMs === 'number' &&
+    options.rateLimitedUntilMs > Date.now()
   const cycle = new AbortController()
   const fetchSignal = AbortSignal.any([signal, providerSignal, cycle.signal])
-  const beforeFetch = enabledAtStart
-    ? host.withFetchingStatus(previous)
-    : providerDisabledUsageSnapshot('kiro')
+  const beforeFetch = !enabledAtStart
+    ? providerDisabledUsageSnapshot('kiro')
+    : rateLimited
+      ? previous
+      : host.withFetchingStatus(previous)
   if (beforeFetch !== previous) {
     host.setCurrent(beforeFetch)
   }
   const promise = settleSiblingProviderFetch(
-    enabledAtStart
-      ? import('../providers/kiro/kiro-usage-fetcher').then(async ({ fetchKiroRateLimits }) => {
+    !enabledAtStart || rateLimited
+      ? Promise.resolve(beforeFetch ?? providerDisabledUsageSnapshot('kiro'))
+      : import('../providers/kiro/kiro-usage-fetcher').then(async ({ fetchKiroRateLimits }) => {
           if (fetchSignal.aborted) {
             return providerDisabledUsageSnapshot('kiro')
           }
@@ -52,20 +65,32 @@ export function startKiroUsageFetch(host: KiroUsageHost, signal: AbortSignal): K
           }
           return result.rateLimits
         })
-      : Promise.resolve(beforeFetch)
   )
   return {
     promise,
     abort: () => cycle.abort(),
+    restoreIfAborted: () => {
+      if (
+        enabledAtStart &&
+        !rateLimited &&
+        beforeFetch !== previous &&
+        host.getCurrent() === beforeFetch
+      ) {
+        host.setCurrent(host.isEnabled() ? previous : providerDisabledUsageSnapshot('kiro'))
+      }
+    },
     resolve: (settled) => {
       const enabledNow = host.isEnabled()
-      const shouldApply = enabledAtStart && enabledNow && !providerSignal.aborted
+      if (!enabledNow) {
+        return providerDisabledUsageSnapshot('kiro')
+      }
+      if (rateLimited) {
+        return host.getCurrent()
+      }
+      const shouldApply = enabledAtStart && !providerSignal.aborted
       const kiro = settleSiblingProviderResult('kiro', settled)
       if (shouldApply) {
         host.trackFailureStreak(kiro)
-      }
-      if (!enabledNow) {
-        return providerDisabledUsageSnapshot('kiro')
       }
       if (!shouldApply) {
         return host.getCurrent()

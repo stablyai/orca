@@ -51,7 +51,13 @@ function parseTokenRecord(rawText: string): {
   region: string | null
   profileArn: string | null
 } | null {
-  const parsed = tokenSchema.safeParse(JSON.parse(rawText))
+  let raw: unknown
+  try {
+    raw = JSON.parse(rawText)
+  } catch {
+    return null
+  }
+  const parsed = tokenSchema.safeParse(raw)
   if (!parsed.success) {
     return null
   }

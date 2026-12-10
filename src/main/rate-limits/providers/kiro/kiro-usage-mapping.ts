@@ -95,7 +95,10 @@ function mapFreeTrialBucket(raw: unknown): RateLimitBucket | null {
     usedPercent: clampPercent(used, limit),
     windowMinutes: MONTHLY_WINDOW_MINUTES,
     resetsAt: parseKiroResetTimestampMs(raw.freeTrialExpiry),
-    resetDescription: null
+    resetDescription: null,
+    usedAmount: used,
+    limitAmount: limit,
+    unit: 'credits'
   }
 }
 
@@ -143,7 +146,10 @@ function mapBonusBucket(rawBonuses: unknown): {
       usedPercent: clampPercent(totalUsed, totalLimit),
       windowMinutes: MONTHLY_WINDOW_MINUTES,
       resetsAt: earliestReset,
-      resetDescription: null
+      resetDescription: null,
+      usedAmount: totalUsed,
+      limitAmount: totalLimit,
+      unit: 'credits'
     },
     hasOpaqueBonus
   }
@@ -211,14 +217,20 @@ export function mapKiroUsageLimits(
           usedPercent: clampPercent(planUsed, limit),
           windowMinutes: MONTHLY_WINDOW_MINUTES,
           resetsAt,
-          resetDescription: null
+          resetDescription: null,
+          usedAmount: planUsed,
+          limitAmount: limit,
+          unit: 'credits'
         }
       : !hasPlanLimit && freeTrialBucket
         ? {
             usedPercent: freeTrialBucket.usedPercent,
             windowMinutes: MONTHLY_WINDOW_MINUTES,
             resetsAt: freeTrialBucket.resetsAt ?? resetsAt,
-            resetDescription: null
+            resetDescription: null,
+            usedAmount: freeTrialBucket.usedAmount,
+            limitAmount: freeTrialBucket.limitAmount,
+            unit: 'credits'
           }
         : null
 

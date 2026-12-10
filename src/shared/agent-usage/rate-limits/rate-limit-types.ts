@@ -10,6 +10,12 @@ export type RateLimitWindow = {
   resetsAt: number | null
   /** Human-readable reset description, e.g. "2:30 PM" or "Thu". */
   resetDescription: string | null
+  /** Optional consumed amount when the provider reports exact units (e.g. Kiro credits). */
+  usedAmount?: number
+  /** Optional window allowance limit paired with `usedAmount`. */
+  limitAmount?: number
+  /** Optional unit for `usedAmount` / `limitAmount`. */
+  unit?: 'credits'
 }
 
 export type ProviderRateLimitStatus = 'idle' | 'fetching' | 'ok' | 'error' | 'unavailable'

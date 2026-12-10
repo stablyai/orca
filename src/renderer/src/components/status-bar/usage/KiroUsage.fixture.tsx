@@ -14,7 +14,10 @@ const KIRO_MONTHLY: ProviderRateLimits = {
     usedPercent: 42.5,
     windowMinutes: 43_200,
     resetsAt: RESET_IN_12D,
-    resetDescription: null
+    resetDescription: null,
+    usedAmount: 850,
+    limitAmount: 2000,
+    unit: 'credits'
   },
   extraUsage: {
     unit: 'credits',

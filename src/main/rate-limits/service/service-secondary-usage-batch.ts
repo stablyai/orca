@@ -66,7 +66,15 @@ export function startSecondaryUsageBatch(host: SecondaryProviderBatchHost) {
   })
 
   const copilotTask = startCopilotUsageFetch(host.copilotHost, host.signal)
-  const kiroTask = startKiroUsageFetch(host.kiroHost, host.signal)
+  const kiroTask = startKiroUsageFetch(host.kiroHost, host.signal, {
+    force: host.force,
+    rateLimitedUntilMs: host.kiroHost.getCurrent()?.usageMetadata?.retryAtMs
+  })
+
+  const restoreIfAborted = (): void => {
+    deepseekTask.restoreIfAborted()
+    kiroTask.restoreIfAborted()
+  }
 
   return {
     async abortAndSettle(): Promise<void> {
@@ -80,27 +88,38 @@ export function startSecondaryUsageBatch(host: SecondaryProviderBatchHost) {
         copilotTask.promise,
         kiroTask.promise
       ])
-      deepseekTask.restoreIfAborted()
+      restoreIfAborted()
     },
-    restoreIfAborted(): void {
-      deepseekTask.restoreIfAborted()
-    },
-    async settle(): Promise<{
-      muse: ProviderRateLimits | null
-      deepseek: ProviderRateLimits | null
-      copilot: ProviderRateLimits | null
-      kiro: ProviderRateLimits | null
-    } | null> {
-      const [museSettled, deepseekFetch, copilotSettled, kiroSettled] = await Promise.all([
+    restoreIfAborted,
+    // Await raw results first so provider enablement/cancellation is resolved after sibling waits (e.g. Grok).
+    awaitSettled() {
+      return Promise.all([
         museResultPromise,
         deepseekTask.promise,
         copilotTask.promise,
         kiroTask.promise
       ])
-      if (host.signal.aborted) {
-        deepseekTask.restoreIfAborted()
-        return null
-      }
+    },
+    resolve(
+      settled: Awaited<
+        ReturnType<
+          typeof Promise.all<
+            [
+              typeof museResultPromise,
+              typeof deepseekTask.promise,
+              typeof copilotTask.promise,
+              typeof kiroTask.promise
+            ]
+          >
+        >
+      >
+    ): {
+      muse: ProviderRateLimits | null
+      deepseek: ProviderRateLimits | null
+      copilot: ProviderRateLimits | null
+      kiro: ProviderRateLimits | null
+    } {
+      const [museSettled, deepseekFetch, copilotSettled, kiroSettled] = settled
       const muse = resolveMuseCycleState({
         museEnabledAtStart: museEnabled,
         museEnabledNow: host.isEnabled('muse'),

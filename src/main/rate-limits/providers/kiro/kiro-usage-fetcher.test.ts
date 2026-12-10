@@ -1,7 +1,9 @@
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { resolveKiroCliDatabasePaths, resolveKiroIdeTokenPath } from './kiro-auth'
 import { mapKiroUsageLimits, parseKiroResetTimestampMs } from './kiro-usage-mapping'
-import { readProfileRegion, resolveKiroUsage } from './kiro-usage-fetcher'
+import { readKiroAccountStatus, readProfileRegion, resolveKiroUsage } from './kiro-usage-fetcher'
+import { withoutResetWindows } from '../../service/service-result-policy'
 
 const NOW = Date.parse('2026-12-10T12:00:00.000Z')
 const FUTURE_EXPIRY = '2026-12-10T13:00:00.000Z'
@@ -17,23 +19,20 @@ describe('Kiro credential paths and ARN parsing', () => {
         'C:\\Users\\dev',
         'win32'
       )
-    ).toEqual([
-      'C:\\Users\\dev\\AppData\\Local/kiro-cli/data.sqlite3'.replaceAll(
-        '/',
-        process.platform === 'win32' ? '\\' : '/'
-      )
-    ])
+    ).toEqual([join('C:\\Users\\dev\\AppData\\Local', 'kiro-cli', 'data.sqlite3')])
 
     expect(resolveKiroCliDatabasePaths({}, '/Users/dev', 'darwin')).toEqual([
-      '/Users/dev/Library/Application Support/kiro-cli/data.sqlite3',
-      '/Users/dev/.local/share/kiro-cli/data.sqlite3'
+      join('/Users/dev', 'Library', 'Application Support', 'kiro-cli', 'data.sqlite3'),
+      join('/Users/dev', '.local', 'share', 'kiro-cli', 'data.sqlite3')
     ])
 
     expect(
       resolveKiroCliDatabasePaths({ XDG_DATA_HOME: '/srv/xdg' }, '/home/dev', 'linux')
-    ).toEqual(['/srv/xdg/kiro-cli/data.sqlite3'])
+    ).toEqual([join('/srv/xdg', 'kiro-cli', 'data.sqlite3')])
 
-    expect(resolveKiroIdeTokenPath('/home/dev')).toContain('.aws')
+    expect(resolveKiroIdeTokenPath('/home/dev')).toBe(
+      join('/home/dev', '.aws', 'sso', 'cache', 'kiro-auth-token.json')
+    )
   })
 
   it('validates CodeWhisperer profile ARNs strictly and rejects whitespace or foreign ARNs', () => {
@@ -75,7 +74,10 @@ describe('mapKiroUsageLimits', () => {
       usedPercent: 100,
       windowMinutes: 43_200,
       resetsAt: Date.parse(resetIso),
-      resetDescription: null
+      resetDescription: null,
+      usedAmount: 1000,
+      limitAmount: 1000,
+      unit: 'credits'
     })
     expect(mapped.extraUsage).toEqual({
       unit: 'credits',
@@ -126,7 +128,10 @@ describe('mapKiroUsageLimits', () => {
         usedPercent: 20,
         windowMinutes: 43_200,
         resetsAt: Date.parse('2027-02-01T00:00:00.000Z'),
-        resetDescription: null
+        resetDescription: null,
+        usedAmount: 20,
+        limitAmount: 100,
+        unit: 'credits'
       }
     ])
   })
@@ -279,5 +284,102 @@ describe('resolveKiroUsage', () => {
     const rateLimited = await resolveKiroUsage(baseOpts)
     expect(rateLimited.rateLimits.usageMetadata?.failureKind).toBe('rate-limited')
     expect(rateLimited.rateLimits.usageMetadata?.retryAtMs).toBe(NOW + 120_000)
+  })
+
+  it('distinguishes no-profile logins in authProvenance, reads account status locally, and drops expired overage on reset', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            nextDateReset: '2027-01-01T00:00:00.000Z',
+            usageBreakdownList: [
+              {
+                resourceType: 'CREDIT',
+                currentUsageWithPrecision: 100,
+                usageLimitWithPrecision: 1000
+              }
+            ]
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+    )
+    const loginA = await resolveKiroUsage({
+      nowMs: NOW,
+      dbPaths: ['/fake/a'],
+      readCliCredentials: async () => ({
+        status: 'ok',
+        credentials: {
+          accessToken: 'social-token-A',
+          expiresAt: FUTURE_EXPIRY,
+          profileArn: null,
+          region: 'us-east-1',
+          authKind: 'social'
+        }
+      }),
+      fetchImpl
+    })
+    const loginB = await resolveKiroUsage({
+      nowMs: NOW,
+      dbPaths: ['/fake/b'],
+      readCliCredentials: async () => ({
+        status: 'ok',
+        credentials: {
+          accessToken: 'social-token-B',
+          expiresAt: FUTURE_EXPIRY,
+          profileArn: null,
+          region: 'us-east-1',
+          authKind: 'social'
+        }
+      }),
+      fetchImpl
+    })
+    expect(loginA.rateLimits.usageMetadata?.authProvenance).not.toBe(
+      loginB.rateLimits.usageMetadata?.authProvenance
+    )
+
+    const localStatus = await readKiroAccountStatus({
+      nowMs: NOW,
+      dbPaths: ['/fake/a'],
+      readCliCredentials: async () => ({
+        status: 'ok',
+        credentials: {
+          accessToken: 'social-token-A',
+          expiresAt: FUTURE_EXPIRY,
+          profileArn: US_PROFILE,
+          region: 'us-east-1',
+          authKind: 'odic'
+        }
+      })
+    })
+    expect(localStatus).toEqual({
+      signedIn: true,
+      planType: null,
+      region: 'us-east-1',
+      credentialSource: 'kiro-cli',
+      tokenFresh: true,
+      error: null
+    })
+
+    const pruned = withoutResetWindows(
+      {
+        provider: 'kiro',
+        session: null,
+        weekly: null,
+        monthly: null,
+        extraUsage: {
+          unit: 'credits',
+          enabled: true,
+          disabledReason: null,
+          resetsAt: NOW - 1_000,
+          balance: 200,
+          unlimited: false
+        },
+        updatedAt: NOW - 60_000,
+        error: null,
+        status: 'ok'
+      },
+      NOW
+    )
+    expect(pruned.extraUsage).toBeNull()
   })
 })

@@ -141,7 +141,7 @@ export async function readKiroCliCredentials(
       return cached.result
     }
   }
-  const result = await sharedClient.readKiroCliCredentials(dbPath)
+  const result = await sharedClient.readKiroCliCredentials(dbPath, triplet.token)
   if (result.status === 'ok' && triplet.token !== null && triplet.settled) {
     lastKiroCliCredentialsByPath.set(dbPath, { stamp: triplet.token, result })
   } else {

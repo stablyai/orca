@@ -61,13 +61,20 @@ export function withoutResetWindows(limits: ProviderRateLimits, now: number): Pr
     typeof window.resetsAt !== 'number' || window.resetsAt > now
   const current = (window: RateLimitWindow | null | undefined): RateLimitWindow | null =>
     window && isCurrent(window) ? window : null
+  const extraUsage =
+    limits.extraUsage &&
+    typeof limits.extraUsage.resetsAt === 'number' &&
+    limits.extraUsage.resetsAt <= now
+      ? null
+      : limits.extraUsage
   return {
     ...limits,
     session: current(limits.session),
     weekly: current(limits.weekly),
     ...(limits.fableWeekly ? { fableWeekly: current(limits.fableWeekly) } : {}),
     ...(limits.monthly ? { monthly: current(limits.monthly) } : {}),
-    ...(limits.buckets ? { buckets: limits.buckets.filter(isCurrent) } : {})
+    ...(limits.buckets ? { buckets: limits.buckets.filter(isCurrent) } : {}),
+    ...(limits.extraUsage ? { extraUsage } : {})
   }
 }
 

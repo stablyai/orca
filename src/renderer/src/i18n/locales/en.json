@@ -7153,7 +7153,8 @@
               "refresh": {
                 "label": "Run Kiro to refresh",
                 "message": "Run kiro-cli in a terminal on the computer running Orca (or open Kiro), then retry usage."
-              }
+              },
+              "creditsRemaining": "{{remaining}} / {{limit}} credits left"
             }
           },
           "SshTargetStatusRow": {
@@ -16194,7 +16195,9 @@
           "staleUsage": "Last known usage — the latest refresh failed: {{reason}}",
           "usageLabel": "Usage",
           "noAllowance": "Kiro reported no credit allowance for this account.",
-          "statusLoadFailed": "Unable to read Kiro sign-in"
+          "statusLoadFailed": "Unable to read Kiro sign-in",
+          "statusReadErrorTitle": "Unable to verify Kiro sign-in",
+          "monthlyCreditsRemaining": "{{remaining}} / {{limit}} credits left"
         }
       },
       "right": {

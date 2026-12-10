@@ -29,7 +29,10 @@ export const signedIn = defineFixture({
           usedPercent: 42.5,
           windowMinutes: 43_200,
           resetsAt: RESETS_AT,
-          resetDescription: null
+          resetDescription: null,
+          usedAmount: 850,
+          limitAmount: 2000,
+          unit: 'credits'
         },
         extraUsage: {
           unit: 'credits',

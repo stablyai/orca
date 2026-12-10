@@ -10,15 +10,20 @@ import { getMainHttpClient } from '../../../network/http-client'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
 import {
   isKiroTokenExpired,
+  kiroExpiredRefreshMessage,
+  readKiroAccountStatus,
   readKiroAuthSession,
+  readProfileRegion,
+  resolveRegionForSession,
   type KiroAuthReadOptions,
   type KiroAuthSession,
   type KiroCredentialSource
 } from './kiro-auth'
 import { mapKiroUsageLimits } from './kiro-usage-mapping'
 
+export { readKiroAccountStatus, readProfileRegion }
+
 const API_TIMEOUT_MS = 10_000
-const DEFAULT_REGION = 'us-east-1'
 // Allowlist only Kiro's known CodeWhisperer/Q regional endpoints to prevent SSRF via untrusted profile ARNs.
 const USAGE_ENDPOINTS: Readonly<Record<string, string>> = {
   'us-east-1': 'https://codewhisperer.us-east-1.amazonaws.com/',
@@ -37,21 +42,10 @@ export type KiroUsageFetchOptions = KiroAuthReadOptions & {
   fetchImpl?: (url: string, init?: RequestInit) => Promise<Response>
 }
 
-export function readProfileRegion(profileArn: string): string | null {
-  // arn:aws:codewhisperer:<region>:<account>:profile/<id>
-  const parts = profileArn.split(':')
-  const isProfileArn =
-    parts.length === 6 &&
-    parts[0] === 'arn' &&
-    parts[2] === 'codewhisperer' &&
-    parts[5].startsWith('profile/') &&
-    !/\s/.test(profileArn)
-  return isProfileArn ? parts[3] : null
-}
-
 function buildAuthProvenance(session: KiroAuthSession, region: string | null): string {
   const identity =
-    session.profileArn ?? `${session.source}:${session.authKind}:${region ?? 'unknown'}`
+    session.profileArn ??
+    `${session.source}:${session.authKind}:${region ?? 'unknown'}:${session.accessToken}`
   return createHmac('sha256', CREDENTIAL_IDENTITY_KEY).update(identity).digest('hex')
 }
 
@@ -113,27 +107,17 @@ function needsKiroRefresh(
   region: string | null,
   authProvenance: string
 ): KiroUsageResolution {
-  const message =
-    session.source === 'kiro-ide'
-      ? 'Kiro sign-in expired. Open Kiro or run kiro-cli on this computer, then retry usage.'
-      : 'Kiro CLI sign-in expired. Run kiro-cli on the computer running Orca, then retry usage.'
   return failureResolution({
     configured: true,
     signedIn: true,
     tokenFresh: false,
     status: 'error',
-    error: message,
+    error: kiroExpiredRefreshMessage(session.source),
     failureKind: 'delegated-refresh-required',
     credentialSource: session.source,
     region,
     authProvenance
   })
-}
-
-function resolveRegionForSession(session: KiroAuthSession): string | null {
-  return session.profileArn
-    ? readProfileRegion(session.profileArn)
-    : (session.region ?? DEFAULT_REGION)
 }
 
 /** Read Kiro monthly credit usage using kiro-cli's SQLite login or Kiro IDE's SSO token cache. */
@@ -285,11 +269,4 @@ export async function fetchKiroRateLimits(
 ): Promise<Pick<KiroUsageResolution, 'configured' | 'rateLimits'>> {
   const { configured, rateLimits } = await resolveKiroUsage(options)
   return { configured, rateLimits }
-}
-
-export async function readKiroAccountStatus(
-  options: KiroUsageFetchOptions = {}
-): Promise<KiroAccountStatus> {
-  const resolved = await resolveKiroUsage(options)
-  return resolved.accountStatus
 }

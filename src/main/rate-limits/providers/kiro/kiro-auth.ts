@@ -9,6 +9,9 @@ import type {
   KiroCliAuthKind,
   KiroCliCredentialsReadResult
 } from '../../../foreign-sqlite-readers/kiro-cli-credentials-result'
+import type { KiroAccountStatus } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+
+const DEFAULT_REGION = 'us-east-1'
 
 export type KiroCredentialSource = 'kiro-cli' | 'kiro-ide'
 
@@ -160,4 +163,66 @@ export async function readKiroAuthSession(
     return ideRead
   }
   return { status: 'missing' }
+}
+
+export function readProfileRegion(profileArn: string): string | null {
+  // arn:aws:codewhisperer:<region>:<account>:profile/<id>
+  const parts = profileArn.split(':')
+  const isProfileArn =
+    parts.length === 6 &&
+    parts[0] === 'arn' &&
+    parts[2] === 'codewhisperer' &&
+    parts[5].startsWith('profile/') &&
+    !/\s/.test(profileArn)
+  return isProfileArn ? parts[3] : null
+}
+
+export function resolveRegionForSession(session: KiroAuthSession): string | null {
+  return session.profileArn
+    ? readProfileRegion(session.profileArn)
+    : (session.region ?? DEFAULT_REGION)
+}
+
+export function kiroExpiredRefreshMessage(source: KiroCredentialSource): string {
+  return source === 'kiro-ide'
+    ? 'Kiro sign-in expired. Open Kiro or run kiro-cli on this computer, then retry usage.'
+    : 'Kiro CLI sign-in expired. Run kiro-cli on the computer running Orca, then retry usage.'
+}
+
+/** Read local Kiro sign-in state without making a network request (respects usage opt-out). */
+export async function readKiroAccountStatus(
+  options: KiroAuthReadOptions = {}
+): Promise<KiroAccountStatus> {
+  const read = await readKiroAuthSession(options)
+  if (read.status === 'missing') {
+    return {
+      signedIn: false,
+      planType: null,
+      region: null,
+      credentialSource: null,
+      tokenFresh: false,
+      error: null
+    }
+  }
+  if (read.status === 'error') {
+    return {
+      signedIn: false,
+      planType: null,
+      region: null,
+      credentialSource: null,
+      tokenFresh: false,
+      error: read.error
+    }
+  }
+  const { session } = read
+  const region = resolveRegionForSession(session)
+  const tokenFresh = !isKiroTokenExpired(session.expiresAt, options.nowMs)
+  return {
+    signedIn: true,
+    planType: null,
+    region,
+    credentialSource: session.source,
+    tokenFresh,
+    error: tokenFresh ? null : kiroExpiredRefreshMessage(session.source)
+  }
 }

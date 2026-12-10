@@ -248,11 +248,11 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     })
 
     // Published separately so slow CLI probes never delay the sibling batch above.
-    const [grokSettled, settledSecondary] = await Promise.all([
+    const [grokSettled, rawSecondary] = await Promise.all([
       prepared.grokResultPromise,
-      secondary.settle()
+      secondary.awaitSettled()
     ])
-    if (signal.aborted || !settledSecondary) {
+    if (signal.aborted) {
       secondary.restoreIfAborted()
       return
     }
@@ -264,6 +264,6 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     const nextGrok = shouldApplyGrok
       ? this.applyStalePolicy(grok, previousState.grok)
       : this.state.grok
-    this.updateState({ ...this.state, grok: nextGrok, ...settledSecondary })
+    this.updateState({ ...this.state, grok: nextGrok, ...secondary.resolve(rawSecondary) })
   }
 }

@@ -127,4 +127,27 @@ describe('readKiroCliCredentials', () => {
       error: 'Unable to read the Kiro CLI login'
     })
   })
+
+  it('skips malformed JSON in one token row when another valid token row exists', () => {
+    const dbPath = join(dir, 'partial-corrupt.sqlite3')
+    writeKiroDb(dbPath, {
+      auth: {
+        'kirocli:odic:token': '{invalid-json',
+        'kirocli:social:token': JSON.stringify({
+          access_token: 'valid-social-token',
+          expires_at: '2031-01-01T00:00:00.000Z'
+        })
+      }
+    })
+    expect(readKiroCliCredentials(dbPath)).toEqual({
+      status: 'ok',
+      credentials: {
+        accessToken: 'valid-social-token',
+        expiresAt: '2031-01-01T00:00:00.000Z',
+        profileArn: null,
+        region: null,
+        authKind: 'social'
+      }
+    })
+  })
 })

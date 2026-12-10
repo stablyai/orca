@@ -179,8 +179,13 @@ export class ForeignSqliteReaderClient {
     }))
   }
 
-  readKiroCliCredentials(dbPath: string): Promise<KiroCliCredentialsReadResult> {
-    return this.kiroCliCredentials.read(dbPath, (id) => ({
+  readKiroCliCredentials(
+    dbPath: string,
+    stamp?: string | null
+  ): Promise<KiroCliCredentialsReadResult> {
+    // Include the file stamp in the dedupe key so a read started before a file change cannot satisfy a newer stamp.
+    const key = stamp ? `${dbPath}|${stamp}` : dbPath
+    return this.kiroCliCredentials.read(key, (id) => ({
       id,
       kind: 'kiroCliCredentials',
       dbPath
