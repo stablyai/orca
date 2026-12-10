@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   performance:
-    name: Performance section
+    name: Required sections
     runs-on: ubuntu-slim
     timeout-minutes: 2
     steps:
@@ -21,7 +21,7 @@ jobs:
         with:
           fetch-depth: 1
           filter: blob:none
-          sparse-checkout: .github/scripts/check-pr-performance-section.mjs
+          sparse-checkout: .github/scripts/check-pr-sections.mjs
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Check Performance answer
@@ -29,4 +29,4 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
           PR_EVENT_ACTION: ${{ github.event.action }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: node .github/scripts/check-pr-performance-section.mjs
+        run: node .github/scripts/check-pr-sections.mjs
