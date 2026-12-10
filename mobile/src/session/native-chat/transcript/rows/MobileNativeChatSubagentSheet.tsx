@@ -11,6 +11,7 @@ import { mobileNativeChatSubagentSheetProps } from './mobile-native-chat-subagen
 import { MobileNativeChatSubagentSheetHeader } from './MobileNativeChatSubagentSheetHeader'
 import { MobileNativeChatSubagentSheetBanner } from './MobileNativeChatSubagentSheetBanner'
 import { MobileNativeChatSubagentSheetList } from './MobileNativeChatSubagentSheetList'
+import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
 
 export function MobileNativeChatSubagentSheet({
   title,
@@ -20,6 +21,9 @@ export function MobileNativeChatSubagentSheet({
   chain,
   entries,
   available,
+  receipts,
+  actionablePromptIds,
+  waitingPrompt,
   onClose,
   onOpen
 }: {
@@ -32,10 +36,16 @@ export function MobileNativeChatSubagentSheet({
   entries: ReadonlyMap<string, NativeChatSubagentEntry>
   /** Ids whose rows this chat holds, so nested groups in the sheet stay tappable. */
   available: ReadonlySet<string>
+  receipts: ReadonlyMap<string, NativeChatResolvedPrompt> | null
+  actionablePromptIds: readonly string[] | undefined
+  waitingPrompt: { kind: 'permission' | 'question' } | null
   onClose: () => void
   onOpen: (agentId: string | null) => void
 }): React.JSX.Element {
-  const rows = useMemo(() => mobileNativeChatSubagentSheetProps(sheetMessages), [sheetMessages])
+  const rows = useMemo(
+    () => mobileNativeChatSubagentSheetProps(sheetMessages, { receipts, actionablePromptIds }),
+    [sheetMessages, receipts, actionablePromptIds]
+  )
   const styles = useThemedStyles(stylesSheet)
   const insets = useSafeAreaInsets()
   const parentId = chain.length > 1 ? chain[chain.length - 2]! : null
@@ -67,7 +77,11 @@ export function MobileNativeChatSubagentSheet({
           onClose={onClose}
           onOpen={onOpen}
         />
-        <MobileNativeChatSubagentSheetBanner />
+        <MobileNativeChatSubagentSheetBanner
+          waitingPrompt={waitingPrompt}
+          childLabel={title}
+          onShowParent={onClose}
+        />
         <MobileNativeChatSubagentSheetList
           rows={rows}
           fontScale={fontScale}
