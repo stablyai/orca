@@ -557,5 +557,14 @@ describe('windows-inner-signing-batch', () => {
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
     expect(manifest.arches).toEqual(['x64'])
     expect(Object.keys(manifest.entries)).toEqual(['x64'])
+
+    // Partial-arch manifests skip cache pruning so ARM64-only signed PEs remain in the fallback cache.
+    const cacheDir = join(rootDir, 'pe-cache')
+    mkdirSync(cacheDir, { recursive: true })
+    const arm64OnlyCached = join(cacheDir, `${'f'.repeat(64)}.exe`)
+    writeFileSync(arm64OnlyCached, 'signed-arm64-orca')
+    const pruned = pruneSignedPeCache({ manifestPath, cacheDir })
+    expect(pruned).toEqual({ removedFiles: 0, keptFiles: 1, skipped: true })
+    expect(existsSync(arm64OnlyCached)).toBe(true)
   })
 })

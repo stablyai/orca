@@ -160,16 +160,35 @@ describe('preflight-windows-signing', () => {
     expect(result.errors.some((e) => e.includes('missing from cacheDir'))).toBe(true)
   })
 
-  it('passes in x64-only mode without arm64 unpacked trees or manifests when release_windows_arm64 is off', () => {
-    rootDir = mkdtempSync(join(tmpdir(), 'orca-win-preflight-x64-'))
-    const { cacheDir } = seedValidWorkspace(rootDir, { needsSigning: true, arches: ['x64'] })
-    const result = runWindowsSigningPreflight({
-      workspaceDir: rootDir,
-      cacheDir,
-      archLayouts: resolveArchLayouts('x64'),
-      checkRepoScripts: false
+  it('passes in x64-only and arm64-only modes for default-off cuts and off->on recoveries', () => {
+    rootDir = mkdtempSync(join(tmpdir(), 'orca-win-preflight-single-'))
+    const x64Dir = join(rootDir, 'x64-only')
+    const { cacheDir: x64Cache } = seedValidWorkspace(x64Dir, {
+      needsSigning: true,
+      arches: ['x64']
     })
-    expect(result).toEqual({ ok: true, needsSigning: true, errors: [] })
+    expect(
+      runWindowsSigningPreflight({
+        workspaceDir: x64Dir,
+        cacheDir: x64Cache,
+        archLayouts: resolveArchLayouts('x64'),
+        checkRepoScripts: false
+      })
+    ).toEqual({ ok: true, needsSigning: true, errors: [] })
+
+    const arm64Dir = join(rootDir, 'arm64-only')
+    const { cacheDir: arm64Cache } = seedValidWorkspace(arm64Dir, {
+      needsSigning: true,
+      arches: ['arm64']
+    })
+    expect(
+      runWindowsSigningPreflight({
+        workspaceDir: arm64Dir,
+        cacheDir: arm64Cache,
+        archLayouts: resolveArchLayouts('arm64'),
+        checkRepoScripts: false
+      })
+    ).toEqual({ ok: true, needsSigning: true, errors: [] })
   })
 
   it('verifies elevate.exe cache preflight dry-run passes only when authoritative toolset copy exists', async () => {

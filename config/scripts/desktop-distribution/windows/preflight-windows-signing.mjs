@@ -276,6 +276,12 @@ export function runWindowsSigningPreflight({
         'combined-inner-stage contains no .node files; SignPath windows-inner-binaries-zip requires at least 1 **/*.node match'
       )
     }
+    const stagedExes = stagedFiles.filter((file) => file.toLowerCase().endsWith('.exe'))
+    if (stagedExes.length === 0) {
+      errors.push(
+        'combined-inner-stage contains no .exe files; SignPath windows-inner-binaries-zip requires at least 1 **/*.exe match'
+      )
+    }
   }
 
   return { ok: errors.length === 0, needsSigning, errors }

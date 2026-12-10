@@ -123,6 +123,42 @@ export async function fetchAllRepoReleases(repo, token, fetchImpl = fetch) {
   return releases
 }
 
+/** Inspects a draft release's existing ARM64 triple, returning null when absent or invalid. */
+export async function inspectDraftWindowsArm64Assets({
+  repo,
+  release,
+  targetTag,
+  token,
+  fetchImpl = fetch
+}) {
+  const assets = extractArm64Assets(release)
+  if (!assets) {
+    return null
+  }
+  try {
+    const res = await githubFetch(
+      fetchImpl,
+      `https://api.github.com/repos/${repo}/releases/assets/${assets.manifest.id}`,
+      token,
+      'application/octet-stream'
+    )
+    const manifestText = await res.text()
+    const manifest = validateWindowsArm64ManifestForRelease({
+      manifestText,
+      targetTag,
+      requireFresh: false,
+      exeSize: assets.exe.size,
+      blockmapSize: assets.blockmap.size
+    })
+    return {
+      version: manifest.version,
+      carriedForward: manifest.carriedForward
+    }
+  } catch {
+    return null
+  }
+}
+
 export async function resolveCarryForwardWindowsArm64({
   repo,
   targetTag,

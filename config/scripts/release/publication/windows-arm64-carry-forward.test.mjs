@@ -408,6 +408,116 @@ describe('windows-arm64-carry-forward', () => {
     expect(createdBodies[1]).not.toContain('Windows ARM64 stays on version')
   })
 
+  it('preserves fresh ARM64 release notes during on->off recovery when draft already has fresh ARM64 assets', async () => {
+    const freshTriple = makeArm64Triple({ version: '1.4.306' })
+    const olderTriple = makeArm64Triple({ version: '1.4.304' })
+    const commitSha = 'a'.repeat(40)
+    const sourceSha = 'b'.repeat(40)
+    const tagObjectSha = 'c'.repeat(40)
+    const patchedBodies = []
+
+    const makeDraftRelease = (triple) => ({
+      id: 99,
+      tag_name: 'v1.4.306',
+      draft: true,
+      prerelease: false,
+      body: 'old body',
+      assets: [
+        {
+          id: 301,
+          name: WINDOWS_ARM64_INSTALLER_ASSET,
+          size: triple.exeBytes.length,
+          state: 'uploaded'
+        },
+        {
+          id: 302,
+          name: WINDOWS_ARM64_BLOCKMAP_ASSET,
+          size: triple.blockmapBytes.length,
+          state: 'uploaded'
+        },
+        {
+          id: 303,
+          name: WINDOWS_ARM64_MANIFEST_ASSET,
+          size: triple.manifestBytes.length,
+          state: 'uploaded'
+        }
+      ]
+    })
+
+    const runRecoveryWithDraftTriple = async (draftTriple) => {
+      const draftRelease = makeDraftRelease(draftTriple)
+      const fetchImpl = async (url, options = {}) => {
+        if (url.endsWith('/releases?per_page=100&page=1')) {
+          return makeMockResponse([draftRelease], { isJson: true })
+        }
+        if (url.endsWith('/releases/assets/303')) {
+          return makeMockResponse(draftTriple.manifestBytes)
+        }
+        if (url.endsWith('/git/ref/tags/v1.4.306')) {
+          return makeMockResponse(
+            { ref: 'refs/tags/v1.4.306', object: { type: 'tag', sha: tagObjectSha } },
+            { isJson: true }
+          )
+        }
+        if (url.endsWith(`/git/tags/${tagObjectSha}`)) {
+          return makeMockResponse(
+            { sha: tagObjectSha, object: { type: 'commit', sha: commitSha } },
+            { isJson: true }
+          )
+        }
+        if (url.endsWith(`/git/commits/${commitSha}`)) {
+          return makeMockResponse(
+            { sha: commitSha, parents: [{ sha: sourceSha }] },
+            { isJson: true }
+          )
+        }
+        if (url.endsWith('/repos/stablyai/orca')) {
+          return makeMockResponse({ default_branch: 'main' }, { isJson: true })
+        }
+        if (url.endsWith('/releases/generate-notes')) {
+          return makeMockResponse(
+            { name: 'v1.4.306', body: "## What's Changed\n* fix" },
+            { isJson: true }
+          )
+        }
+        if (url.endsWith('/releases/99') && options.method === 'PATCH') {
+          const parsed = JSON.parse(options.body)
+          patchedBodies.push(parsed.body)
+          return makeMockResponse({ ...draftRelease, body: parsed.body }, { isJson: true })
+        }
+        if (url.endsWith('/releases/99')) {
+          return makeMockResponse(draftRelease, { isJson: true })
+        }
+        if (url.endsWith('/releases')) {
+          return makeMockResponse([draftRelease], { isJson: true })
+        }
+        throw new Error(`Unexpected fetch URL: ${url}`)
+      }
+      return createDraftRelease({
+        repo: 'stablyai/orca',
+        tag: 'v1.4.306',
+        token: 'test-token',
+        targetCommitish: commitSha,
+        sourceSha,
+        releaseWindowsArm64: false,
+        fetchImpl,
+        log: () => {}
+      })
+    }
+
+    // On -> Off recovery: draft already carries fresh 1.4.306 ARM64 -> do not add stale carry-forward note.
+    const freshResult = await runRecoveryWithDraftTriple(freshTriple)
+    expect(freshResult.windowsArm64CarryForward).toBeNull()
+    expect(patchedBodies[0]).not.toContain('Windows ARM64 stays on version')
+
+    // Off -> Off recovery: draft already carries 1.4.304 ARM64 -> keep accurate carry-forward note.
+    const carriedResult = await runRecoveryWithDraftTriple(olderTriple)
+    expect(carriedResult.windowsArm64CarryForward).toEqual({ sourceTag: '', version: '1.4.304' })
+    expect(patchedBodies[1].startsWith(formatWindowsArm64CarryForwardReleaseNote('1.4.304'))).toBe(
+      true
+    )
+  })
+
   it('accepts a valid carried-forward ARM64 triple in verifyRequiredReleaseAssets and rejects mismatches', async () => {
     const tag = 'v1.4.306'
     const triple = makeArm64Triple({ version: '1.4.304' })

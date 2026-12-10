@@ -334,12 +334,25 @@ export function combineInnerSigningBatch({
   return { needsSigning, ...stats }
 }
 
-/** Deletes cache entries not referenced by the current release manifest so the cache stays bounded. */
+/**
+ * Deletes cache entries not referenced by the current release manifest when all supported
+ * architectures are active. Partial-arch manifests (e.g. x64-only when Windows ARM64 is off)
+ * skip pruning so cached signed PEs for the inactive architecture remain available in the GHA fallback cache.
+ */
 export function pruneSignedPeCache({ manifestPath, cacheDir }) {
   if (!existsSync(cacheDir)) {
     return { removedFiles: 0, keptFiles: 0 }
   }
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+  if (
+    Array.isArray(manifest.arches) &&
+    ![...SUPPORTED_ARCHES].every((arch) => manifest.arches.includes(arch))
+  ) {
+    const keptFiles = readdirSync(cacheDir, { withFileTypes: true }).filter((e) =>
+      e.isFile()
+    ).length
+    return { removedFiles: 0, keptFiles, skipped: true }
+  }
   const activeCacheFiles = new Set()
   for (const archEntries of Object.values(manifest.entries ?? {})) {
     for (const entry of Object.values(archEntries ?? {})) {
@@ -411,12 +424,14 @@ if (isCliInvocation) {
       )
       process.exit(2)
     }
-    const { removedFiles, keptFiles } = pruneSignedPeCache({
+    const { removedFiles, keptFiles, skipped } = pruneSignedPeCache({
       manifestPath: resolve(manifestPath),
       cacheDir: resolve(cacheDir)
     })
     console.log(
-      `[windows-inner-signing-batch] pruned ${removedFiles} stale cached PE file(s); kept ${keptFiles} active file(s)`
+      skipped
+        ? `[windows-inner-signing-batch] skipped pruning partial-arch cache (${keptFiles} cached file(s) preserved)`
+        : `[windows-inner-signing-batch] pruned ${removedFiles} stale cached PE file(s); kept ${keptFiles} active file(s)`
     )
   } else {
     process.stderr.write('Usage: windows-inner-signing-batch.mjs <combine|prune-cache> ...\n')

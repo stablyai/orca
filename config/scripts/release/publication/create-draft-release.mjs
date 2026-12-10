@@ -5,6 +5,7 @@ import { appendFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import {
   formatWindowsArm64CarryForwardReleaseNote,
+  inspectDraftWindowsArm64Assets,
   resolveCarryForwardWindowsArm64
 } from './windows-arm64-carry-forward.mjs'
 
@@ -233,16 +234,36 @@ export async function createDraftRelease({
 
   let windowsArm64CarryForward = null
   if (!releaseWindowsArm64) {
-    const resolved = await resolveCarryForwardWindowsArm64({
-      repo,
-      targetTag: tag,
-      token,
-      releases,
-      fetchImpl
-    })
-    windowsArm64CarryForward = {
-      sourceTag: resolved.sourceTag,
-      version: resolved.version
+    const draftArm64 = existingRelease
+      ? await inspectDraftWindowsArm64Assets({
+          repo,
+          release: existingRelease,
+          targetTag: tag,
+          token,
+          fetchImpl
+        })
+      : null
+    if (draftArm64 && !draftArm64.carriedForward) {
+      log(
+        `Draft ${tag} already has fresh Windows ARM64 ${draftArm64.version} assets; preserving them and omitting the carry-forward note.`
+      )
+    } else if (draftArm64 && draftArm64.carriedForward) {
+      windowsArm64CarryForward = {
+        sourceTag: '',
+        version: draftArm64.version
+      }
+    } else {
+      const resolved = await resolveCarryForwardWindowsArm64({
+        repo,
+        targetTag: tag,
+        token,
+        releases,
+        fetchImpl
+      })
+      windowsArm64CarryForward = {
+        sourceTag: resolved.sourceTag,
+        version: resolved.version
+      }
     }
   }
 
@@ -375,8 +396,11 @@ export async function createDraftRelease({
     )
   }
   if (windowsArm64CarryForward) {
+    const sourceDetail = windowsArm64CarryForward.sourceTag
+      ? ` from ${windowsArm64CarryForward.sourceTag}`
+      : ' (already staged on draft)'
     log(
-      `Windows ARM64 toggled off: release notes record carry-forward of ${windowsArm64CarryForward.version} from ${windowsArm64CarryForward.sourceTag}.`
+      `Windows ARM64 toggled off: release notes record carry-forward of ${windowsArm64CarryForward.version}${sourceDetail}.`
     )
   }
   return { tagObject, releaseSha: targetCommitish, windowsArm64CarryForward }
