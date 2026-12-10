@@ -20,6 +20,23 @@ export async function copyNativeChatNotesText(
   }
 }
 
+/** Copy notes on a line beside Discard: `onCopied` says how it went only if nothing changed while
+ *  the clipboard was written, the line Copy was pressed on still shown and the notes still copying
+ *  to the same text. Otherwise "copied" beside Discard would cover notes placed or typed since. */
+export function copyNativeChatNotesIfUnchanged(
+  read: () => { title: string; notes: readonly NativeChatMediaNote[]; status: unknown },
+  onCopied: (copied: boolean) => void
+): void {
+  const from = read()
+  const text = nativeChatNotesText(from.title, from.notes, null)
+  void copyNativeChatNotesText(from.title, from.notes).then((copied) => {
+    const now = read()
+    if (now.status === from.status && nativeChatNotesText(now.title, now.notes, null) === text) {
+      onCopied(copied)
+    }
+  })
+}
+
 /** What the panel says after Copy notes: copied, and Discard still closes without them. */
 export function nativeChatNotesCopiedText(t: Translate, copied: boolean): string {
   return copied

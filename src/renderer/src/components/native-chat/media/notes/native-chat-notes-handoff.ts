@@ -124,7 +124,11 @@ let mediaWork: Promise<unknown> = Promise.resolve()
 /** Runs `work` after every earlier marked-image job has finished. */
 export function queueNativeChatMediaWork<T>(work: () => Promise<T>): Promise<T> {
   const run = mediaWork.then(work)
-  mediaWork = run.catch(() => undefined)
+  // The tail keeps neither the result (a frame's PNG bytes) nor the error, only when it settled.
+  mediaWork = run.then(
+    () => undefined,
+    () => undefined
+  )
   return run
 }
 

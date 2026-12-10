@@ -2,6 +2,7 @@
 // so zoom, pan and window size never move a mark.
 
 import { GENERATED_NOTE_IMAGE_MAX_EDGE } from '../../../../../../shared/native-chat/media-notes/generated-note-image'
+import { AGENT_SESSION_ATTACHMENT_NAME_MAX_BYTES } from '../../../../../../shared/agent-session/agent-session-attachments'
 
 export type NativeChatNoteMark =
   | { kind: 'pin'; x: number; y: number }
@@ -227,7 +228,36 @@ export function nativeChatNotesImageName(
   const generation = marked ? Number(marked[2] ?? 1) + 1 : 1
   const frame =
     time === undefined ? '' : `-${formatNativeChatNoteTime(time, digits).replace(':', '_')}s`
-  return `${base}${frame}-notes${generation > 1 ? `-${generation}` : ''}.png`
+  const tail = `${frame}-notes${generation > 1 ? `-${generation}` : ''}.png`
+  // The store cuts a long name to its byte limit from the end, which would take the frame's time
+  // and any `-N` with it: the media's name is shortened instead, leaving room for a `-N` to come.
+  const room = AGENT_SESSION_ATTACHMENT_NAME_MAX_BYTES - utf8Bytes(tail) - NOTES_GENERATION_ROOM
+  return `${fitUtf8(base, room)}${tail}`
+}
+
+/** Bytes kept free in a notes image's name for the `-N` a repeat of its frame takes. */
+const NOTES_GENERATION_ROOM = 8
+
+const utf8 = new TextEncoder()
+function utf8Bytes(text: string): number {
+  return utf8.encode(text).byteLength
+}
+
+/** Whole characters from the start of `text` within `maxBytes` of UTF-8. */
+function fitUtf8(text: string, maxBytes: number): string {
+  if (utf8Bytes(text) <= maxBytes) {
+    return text
+  }
+  let kept = ''
+  let bytes = 0
+  for (const character of text) {
+    bytes += utf8Bytes(character)
+    if (bytes > maxBytes) {
+      break
+    }
+    kept += character
+  }
+  return kept
 }
 
 /** `name`, or the next free `-notes-N` of it when the message already holds an image by that name

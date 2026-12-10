@@ -26,6 +26,7 @@ import {
   nativeChatFileOpenDeps
 } from './native-chat-link-target-actions'
 import {
+  nativeChatLinkRoot,
   nativeChatVideoLinkRoute,
   openNativeChatVideoLink,
   withVideoPrimary
@@ -142,6 +143,7 @@ export function useNativeChatFileLinkClick(
         return
       }
       const anchor = event.currentTarget
+      const chatRoot = nativeChatLinkRoot(anchor)
       const openInEditor = (): void =>
         openNativeChatFileHref(href, context, { openWithSystemDefault: event.shiftKey })
       const resolved = resolveNativeChatFileLink(href, context)
@@ -167,6 +169,7 @@ export function useNativeChatFileLinkClick(
         openNativeChatVideoLink({
           route: videoRoute,
           absolutePath: videoPath,
+          root: chatRoot,
           anchor,
           openInEditor
         })

@@ -6,7 +6,11 @@ vi.mock('@/lib/workspace/ownership/worktree-runtime-owner', () => ({
   getKnownExecutionHostIdForWorktree: () => owner.host
 }))
 
-import { nativeChatVideoLinkRoute, openNativeChatVideoLink } from './native-chat-video-link'
+import {
+  nativeChatLinkRoot,
+  nativeChatVideoLinkRoute,
+  openNativeChatVideoLink
+} from './native-chat-video-link'
 import {
   closeNativeChatVideoNotes,
   holdNativeChatVideoNotesHost,
@@ -41,6 +45,56 @@ it('opens notes only for a video whose workspace is known to be on this computer
   expect(nativeChatVideoLinkRoute(STATE, link('/work/demo.mp4'), false)).toBe('not-local')
 })
 
+it('an attached video opens as any attached file does, whatever the click', () => {
+  const attached = '/data/agent-session-attachments/0a1b2c3d-0a1b-0a1b-0a1b-0a1b2c3d4e5f/clip.mp4'
+  expect(nativeChatVideoLinkRoute(STATE, link(attached), false)).toBe('attached')
+  const openInEditor = vi.fn()
+  const root = document.createElement('div')
+  root.dataset.nativeChatRoot = 'true'
+  const anchor = document.createElement('a')
+  root.append(anchor)
+  document.body.append(root)
+  const notes = renderHook(() => useNativeChatVideoNotesRequest({ current: root }))
+  act(() => {
+    openNativeChatVideoLink({
+      route: 'attached',
+      absolutePath: attached,
+      root,
+      anchor,
+      openInEditor
+    })
+  })
+  expect(openInEditor).toHaveBeenCalledTimes(1)
+  expect(notes.result.current).toBeNull()
+})
+
+it('the popover’s Open still opens notes after the link’s row left the transcript', () => {
+  const root = document.createElement('div')
+  root.dataset.nativeChatRoot = 'true'
+  const row = document.createElement('div')
+  const anchor = document.createElement('a')
+  row.append(anchor)
+  root.append(row)
+  document.body.append(root)
+  const notes = renderHook(() => useNativeChatVideoNotesRequest({ current: root }))
+  // Found at the click; the row then scrolls away before Open is chosen in the popover.
+  const clickedIn = nativeChatLinkRoot(anchor)
+  row.remove()
+  const openInEditor = vi.fn()
+  act(() => {
+    openNativeChatVideoLink({
+      route: 'notes',
+      absolutePath: '/work/demo.mp4',
+      root: clickedIn,
+      anchor,
+      openInEditor
+    })
+  })
+  expect(openInEditor).not.toHaveBeenCalled()
+  expect(notes.result.current?.path).toBe('/work/demo.mp4')
+  act(() => closeNativeChatVideoNotes(notes.result.current!))
+})
+
 it('the viewer stays with its chat after the link row that opened it is gone', () => {
   const root = document.createElement('div')
   root.dataset.nativeChatRoot = 'true'
@@ -58,6 +112,7 @@ it('the viewer stays with its chat after the link row that opened it is gone', (
     openNativeChatVideoLink({
       route: 'notes',
       absolutePath: '/work/demo.mp4',
+      root: nativeChatLinkRoot(anchor),
       anchor,
       openInEditor: () => {}
     })
@@ -84,6 +139,7 @@ it('a chat that goes drops its open video, but a host that remounts at once keep
     openNativeChatVideoLink({
       route: 'notes',
       absolutePath: '/work/demo.mp4',
+      root: nativeChatLinkRoot(anchor),
       anchor,
       openInEditor: () => {}
     })

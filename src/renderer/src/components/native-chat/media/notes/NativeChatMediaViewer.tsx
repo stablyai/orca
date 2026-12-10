@@ -164,7 +164,13 @@ function ViewerBody({
     active: isVideo,
     src,
     editor,
-    place: (mark, time) => place(mark, time),
+    // A capture that lands after annotating ended (Escape while it ran) places nothing: no note
+    // the panel isn't there to show.
+    place: (mark, time) => {
+      if (annotating) {
+        place(mark, time)
+      }
+    },
     showPanel: () => setPanelHidden(false)
   })
   const loaded = isVideo ? video.loaded : imageLoaded

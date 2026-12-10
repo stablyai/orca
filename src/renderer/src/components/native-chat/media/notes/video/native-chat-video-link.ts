@@ -5,12 +5,14 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { filePreviewForPath } from '../../../../../../../shared/file-preview/file-preview-kind'
+import { isChatAttachmentStorePath } from '../../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { openNativeChatVideoNotes } from './native-chat-video-notes-request'
 
 /** How a chat link to a video opens: in the notes viewer when the file is provably on this
  *  computer; otherwise as before (the editor), with the reason said once: 'web' in the web client,
- *  'not-local' for a workspace elsewhere. Not a video: null. */
-export type NativeChatVideoLinkRoute = 'notes' | 'not-local' | 'web' | null
+ *  'not-local' for a workspace elsewhere, 'attached' for a video in the chat's attachment store.
+ *  Not a video: null. */
+export type NativeChatVideoLinkRoute = 'notes' | NativeChatVideoNotesUnavailable | null
 
 export function nativeChatVideoLinkRoute(
   state: WorktreeRuntimeOwnerState,
@@ -22,6 +24,11 @@ export function nativeChatVideoLinkRoute(
   }
   if (webClient) {
     return 'web'
+  }
+  // An attached video opens as any attached file does (any click, modified or not): notes are made
+  // from a link in a reply.
+  if (isChatAttachmentStorePath(link.absolutePath)) {
+    return 'attached'
   }
   // Only a workspace whose owner is known to be this computer: an SSH host, a paired server, or an
   // owner not yet known keeps the editor route, which knows how to reach the file there.
@@ -94,17 +101,24 @@ export function withVideoPrimary<T extends { primary: { run: () => void } }>(
   return { ...actions, primary: { ...actions.primary, run } }
 }
 
-/** Opens a chat's video link, from a click or the link popover's Open:the notes viewer for a video
+/** The chat a link is in, found when the link is clicked: the popover's Open may run after the
+ *  link's row has left the transcript, when the link no longer finds it. */
+export function nativeChatLinkRoot(anchor: HTMLElement): HTMLElement | null {
+  return anchor.closest<HTMLElement>('[data-native-chat-root]')
+}
+
+/** Opens a chat's video link, from a click or the link popover's Open: the notes viewer for a video
  *  on this computer, else `openInEditor`, saying (once per session) why notes aren't offered. False
  *  when the link isn't to a video. */
 export function openNativeChatVideoLink(args: {
   route: NativeChatVideoLinkRoute
   absolutePath: string
+  /** The chat the link was clicked in (`nativeChatLinkRoot`, read at the click). */
+  root: HTMLElement | null
   anchor: HTMLElement
   openInEditor: () => void
 }): boolean {
-  const root =
-    args.route === 'notes' ? args.anchor.closest<HTMLElement>('[data-native-chat-root]') : null
+  const { root } = args
   if (args.route === 'notes' && root) {
     openNativeChatVideoNotes({
       path: args.absolutePath,

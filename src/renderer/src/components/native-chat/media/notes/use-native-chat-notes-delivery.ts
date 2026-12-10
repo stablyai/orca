@@ -4,9 +4,13 @@ import { NATIVE_CHAT_NOTES_ERROR_ID } from './NativeChatMediaNotesPanel'
 import { useTranslate } from '@/i18n/use-translate'
 import { translate } from '@/i18n/i18n'
 import { showNativeChatNotesNotice } from './native-chat-notes-notice'
-import { copyNativeChatNotesText, nativeChatNotesCopiedText } from './native-chat-notes-copy'
+import { useNativeChatNotesClosePromptTurnedDown } from './use-native-chat-notes-close-prompt'
+import { copyNativeChatNotesIfUnchanged, nativeChatNotesCopiedText } from './native-chat-notes-copy'
 import type { NativeChatMediaNote } from './native-chat-media-notes'
-import type { useNativeChatNotesEditor } from './use-native-chat-notes-editor'
+import type {
+  NativeChatNotesStatus,
+  useNativeChatNotesEditor
+} from './use-native-chat-notes-editor'
 import { observeNativeChatPrimaryComposerIn } from '../../composer/focus/native-chat-composer-destination'
 import {
   attachNativeChatNotes,
@@ -109,16 +113,18 @@ export function useNativeChatNotesDelivery({
   // replaced as output arrives), or something closes it past the guard. Its added notes then go to
   // the chat's message box as Close would put them, or the box says they couldn't. A note still
   // being typed goes with them: nothing the user wrote is dropped without a word.
-  const latest = useRef<GoneViewer>({
+  const latest = useRef<GoneViewer & { status: NativeChatNotesStatus | null }>({
     notes: nativeChatNotesWithUnadded(editor),
     loaded,
-    title
+    title,
+    status: editor.status
   })
   useLayoutEffect(() => {
     latest.current = {
       notes: nativeChatNotesWithUnadded(editor),
       loaded,
-      title
+      title,
+      status: editor.status
     }
     if (scopeKeyRef.current !== null) {
       stopObservingPrimary()
@@ -170,16 +176,18 @@ export function useNativeChatNotesDelivery({
   }, [])
   const showError = useCallback(
     (message: string, discard?: () => void): void => {
+      const line = (text: string): NativeChatNotesStatus => ({
+        kind: 'error',
+        message: text,
+        ...(discard ? { discard, copy } : {})
+      })
       // Wherever Discard is offered, Copy notes is too: their text leaves with the user.
       const copy = (): void =>
-        void copyNativeChatNotesText(latest.current.title, latest.current.notes).then((copied) =>
-          editor.setStatus({
-            kind: 'error',
-            message: nativeChatNotesCopiedText(translate, copied),
-            ...(discard ? { discard, copy } : {})
-          })
+        copyNativeChatNotesIfUnchanged(
+          () => latest.current,
+          (copied) => editor.setStatus(line(nativeChatNotesCopiedText(translate, copied)))
         )
-      editor.setStatus({ kind: 'error', message, ...(discard ? { discard, copy } : {}) })
+      editor.setStatus(line(message))
       // The failure is shown where the notes are: back to annotating, the panel open, the error focused.
       onRestored()
       showPanel()
@@ -218,6 +226,14 @@ export function useNativeChatNotesDelivery({
     editor.setLocked(false)
     return handed
   }
+
+  // A Close turned down at its question (Keep editing) drops where it was going after, so a later
+  // Discard closes without opening the editor.
+  useNativeChatNotesClosePromptTurnedDown(editor, () => {
+    if (!busyRef.current) {
+      afterClose.current = null
+    }
+  })
 
   /** Close as the user asked it: × and Esc go nowhere after, Open in editor goes to the editor.
    *  Asked while notes are being handed off, Open in editor runs once that hand-off closes the

@@ -158,8 +158,12 @@ export function NativeChatMediaViewerDock({
         }
       : undefined
   const zoomClickZoomsIn = panZoom.isFitted || panZoom.zoom < 1 - 1e-3
+  // Held still under the pointer only where the dock follows the picture (an image). A video's
+  // dock (the one with a notice line) stays at the bottom with its taller stack; held, a stage
+  // that shrinks (the notes sheet opening) would leave the stack over the sheet.
+  const followsPicture = notice === undefined
   const lockDockPosition = (): void => {
-    if (frozenTop === null && dockWrapperRef.current) {
+    if (frozenTop === null && followsPicture && dockWrapperRef.current) {
       onFreezeTop?.(dockWrapperRef.current.offsetTop)
     }
   }

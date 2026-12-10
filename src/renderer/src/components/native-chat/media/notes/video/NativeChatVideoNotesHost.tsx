@@ -32,8 +32,15 @@ export function NativeChatVideoNotesHost({
     const scopeKey = request ? nativeChatNotesPrimaryDestination(request.root)?.scopeKey : null
     return scopeKey ? nativeChatSentNotesNumberMax(readNativeChatComposerDraft(scopeKey).text) : 0
   }, [request])
-  const { src, failed } = useNativeChatVideoSrc(request?.path ?? null)
-  if (!request) {
+  const { src, failed, folder } = useNativeChatVideoSrc(request?.path ?? null)
+  // A folder named like a video opens where the link would have taken it: as a folder.
+  useEffect(() => {
+    if (request && folder) {
+      closeNativeChatVideoNotes(request)
+      request.openInEditor()
+    }
+  }, [request, folder])
+  if (!request || folder) {
     return null
   }
   return (
