@@ -5,7 +5,7 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 export const DESKTOP_JIRA_HTTP_FETCH_METHOD = 'jira.http'
 export const DESKTOP_HTTP_DEFAULT_MAX_BYTES = 32 * 1024 * 1024
 
-const HeaderListSchema = z.array(z.tuple([z.string().max(256), z.string().max(16_384)])).max(256)
+const headerList = () => z.array(z.tuple([z.string().max(256), z.string().max(16_384)])).max(256)
 
 export const DesktopHttpFetchParamsSchema = lazyZodSchema(() =>
   z
@@ -15,7 +15,7 @@ export const DesktopHttpFetchParamsSchema = lazyZodSchema(() =>
         .max(16_384)
         .refine((url) => /^https?:\/\//i.test(url), 'Only http and https URLs are allowed'),
       method: z.string().min(1).max(16),
-      headers: HeaderListSchema,
+      headers: headerList(),
       body: z.string().nullable(),
       redirect: z.enum(['follow', 'error', 'manual']),
       maxBytes: z.number().int().positive().max(DESKTOP_HTTP_DEFAULT_MAX_BYTES)
@@ -32,7 +32,7 @@ export const DesktopHttpFetchResultSchema = lazyZodSchema(() =>
       statusText: z.string(),
       url: z.string(),
       redirected: z.boolean(),
-      headers: HeaderListSchema,
+      headers: headerList(),
       body: z.string(),
       bodyEncoding: z.enum(['text', 'base64'])
     })

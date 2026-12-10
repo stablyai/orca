@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { BackendRuntimeJiraImageParamsSchema } from '../../../shared/backend/backend-runtime-contract'
 import { jiraImageReference } from '../../../shared/jira/jira-attachment-image'
 import type { JiraClientForSite } from '../authenticated-request'
 import { createBackendJiraImageReader } from './backend-image-reader'
@@ -8,10 +9,17 @@ import type * as ImageGrants from './image-grants'
 type GrantsModule = typeof ImageGrants
 type CacheModule = typeof ImageCache
 
-const client = {
-  site: { id: 'site-1', siteUrl: 'https://example.atlassian.net', authType: 'cloud' },
+const client: JiraClientForSite = {
+  site: {
+    id: 'site-1',
+    siteUrl: 'https://example.atlassian.net',
+    email: 'qa@example.test',
+    displayName: 'QA',
+    accountId: 'qa',
+    authType: 'cloud'
+  },
   authorization: 'Bearer x'
-} as unknown as JiraClientForSite
+}
 const meta = { id: '10001', filename: 'shot.png', mimeType: 'image/png', size: 4 }
 
 // One backend incarnation: its own grant table, as after a backend process restart.
@@ -33,10 +41,7 @@ describe('backend Jira image reader', () => {
     const reader = createBackendJiraImageReader({
       getIncarnation: () => incarnation,
       callRuntimeControl: async (_method, params) => {
-        const { reference, fallback } = params as {
-          reference: string
-          fallback?: Parameters<GrantsModule['restoreAttachmentImageGrant']>[0]
-        }
+        const { reference, fallback } = BackendRuntimeJiraImageParamsSchema.parse(params)
         if (fallback) {
           backend.grants.restoreAttachmentImageGrant(fallback)
         }
