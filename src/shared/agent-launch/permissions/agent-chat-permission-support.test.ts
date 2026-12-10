@@ -35,7 +35,9 @@ const FALLBACKS: Partial<
   gemini: { 'accept-edits': 'ask', auto: 'ask' },
   cline: { 'accept-edits': 'ask', auto: 'ask' },
   dsh: { 'accept-edits': 'ask', auto: 'ask' },
-  'qoder-cn': { 'accept-edits': 'ask', auto: 'ask' }
+  'qoder-cn': { 'accept-edits': 'ask', auto: 'ask' },
+  // zcode reserves Auto: its runtime denies it, so a saved auto reads as ask.
+  zcode: { auto: 'ask' }
 }
 
 describe('savedChatPermissionMode', () => {
@@ -56,7 +58,7 @@ describe('savedChatPermissionMode', () => {
       }
     }
 
-    expect(agentsWithModes).toHaveLength(23)
+    expect(agentsWithModes).toHaveLength(24)
     expect(agentsWithoutModes).toEqual(['pi', 'aug'])
   })
 })
