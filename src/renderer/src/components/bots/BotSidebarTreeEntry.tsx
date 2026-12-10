@@ -38,7 +38,7 @@ export function BotSidebarTreeEntry({
   onSelectionContextMenu,
   onNewFolder,
   folderDrag,
-  folderDropTarget
+  dropTarget
 }: {
   row: TreeRow
   drag?: BotSidebarEntryDrag
@@ -61,7 +61,7 @@ export function BotSidebarTreeEntry({
   onSelectionContextMenu: (entryKey: string) => void
   onNewFolder: (entryKeys: readonly string[]) => void
   folderDrag?: BotSidebarEntryDrag
-  folderDropTarget?: boolean
+  dropTarget?: boolean
 }): React.JSX.Element | null {
   if (row.kind === 'folder') {
     return (
@@ -74,7 +74,7 @@ export function BotSidebarTreeEntry({
         onToggle={() => onToggleFolder(row.folder.id)}
         onAction={onFolderAction}
         drag={folderDrag}
-        dropTarget={folderDropTarget}
+        dropTarget={dropTarget}
       />
     )
   }
@@ -90,17 +90,21 @@ export function BotSidebarTreeEntry({
     const { bot } = entry
     return (
       <div style={style}>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="w-full min-w-0 justify-start"
-          onClick={() => openBotFromSidebar(bot, onOpen)}
-          title={bot.name}
-        >
-          <BotAvatar bot={bot} className="size-5 shrink-0 rounded text-2xs" />
-          <span className="truncate">{bot.name}</span>
-        </Button>
+        <BotSidebarDragFrame id={row.id} drag={drag} dropTarget={dropTarget}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="w-full min-w-0 justify-start"
+            onClick={() => openBotFromSidebar(bot, onOpen)}
+            title={bot.name}
+            data-bot-sidebar-drop-row=""
+            data-project-group-header-drag-handle={drag?.onPointerDown ? '' : undefined}
+          >
+            <BotAvatar bot={bot} className="size-5 shrink-0 rounded text-2xs" />
+            <span className="truncate">{bot.name}</span>
+          </Button>
+        </BotSidebarDragFrame>
       </div>
     )
   }
@@ -108,7 +112,7 @@ export function BotSidebarTreeEntry({
     const { group } = entry
     return (
       <div style={style}>
-        <BotSidebarDragFrame id={entry.id} drag={drag}>
+        <BotSidebarDragFrame id={row.id} drag={drag} dropTarget={dropTarget}>
           <BotGroupRow
             group={group}
             home={entry.home}
@@ -140,6 +144,7 @@ export function BotSidebarTreeEntry({
         isActive={activeWorkspaceId === folderWorkspaceKey(entry.home.id)}
         onOpen={onOpen}
         drag={drag}
+        dropTarget={dropTarget}
         selected={selectedEntryKeys.includes(entry.id)}
         selectedEntryKeys={selectedEntryKeys}
         beginRename={pendingRenameKey === entry.id}

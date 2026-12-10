@@ -109,19 +109,23 @@ export function useBotSidebarFolderRows<Entry extends SortableEntry>({
       const rowId = botSidebarFolderRowId(folder.id)
       const item = { parentGroupId, tabOrder }
       folderItems.set(rowId, item)
+      items.set(rowId, item)
       const bucket = getProjectGroupHeaderDragBucketKey(item)
       const siblings = folderBuckets.get(bucket) ?? []
       siblings.push(rowId)
       folderBuckets.set(bucket, siblings)
     }
     for (const row of treeRows) {
-      if (row.kind !== 'entry') {
+      if (row.kind === 'folder') {
         continue
       }
       const { entry, parentId } = row
       const owner = entry.kind === 'bot' ? entry.bot : entry.group
       const item = { parentGroupId: parentId, tabOrder: owner.sidebarOrder ?? -1 }
-      items.set(entry.id, item)
+      items.set(row.id, item)
+      if (row.kind === 'member') {
+        continue
+      }
       const bucket = getProjectGroupHeaderDragBucketKey(item)
       const siblings = buckets.get(bucket) ?? []
       siblings.push(entry.id)

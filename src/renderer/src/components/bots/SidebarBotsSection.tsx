@@ -8,6 +8,7 @@ import { useBotHomeWorkspaces, useBots } from '@/lib/bot-catalog'
 import { useKnownNoBot } from '@/lib/bot-known-no-bot'
 import { useAppStore } from '@/store'
 import { cn } from '@/lib/class-names'
+import type { Bot } from '../../../../shared/bot-types'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import { getActiveSidebarWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
 import { botSidebarEntryKey, getHostKeyedBotSidebarEntries } from './bot-sidebar-entry-keys'
@@ -47,7 +48,11 @@ import { getBotSidebarGroupFoldKey } from '../../../../shared/bots/bot-sidebar-g
 import { useBotSidebarFolderRows } from './use-bot-sidebar-folder-rows'
 import { getBotSidebarFolderGroupKey } from '../../../../shared/bots/bot-sidebar-folders'
 import { moveBotGroupInSidebar, unfoldBotSidebarEntry } from './unfold-bot-sidebar-folders'
-import { useBotSidebarDragging, useBotSidebarSelection } from './use-bot-sidebar-interactions'
+import {
+  BOT_SIDEBAR_LEAVE_GROUP_TARGET,
+  useBotSidebarDragging
+} from './use-bot-sidebar-interactions'
+import { useBotSidebarSelection } from './use-bot-sidebar-selection'
 /** Lists bots from this computer and paired servers in the sidebar. */
 export function SidebarBotsSection({
   onOpenBot,
@@ -81,9 +86,9 @@ export function SidebarBotsSection({
     setNewBotOpen(true)
   }
   const [importOpen, setImportOpen] = useState(false)
-  const [editingGroup, setEditingGroup] = useState<BotGroup | { parentKey: string | null } | null>(
-    null
-  )
+  const [editingGroup, setEditingGroup] = useState<
+    BotGroup | { parentKey: string | null; initialMembers?: readonly Bot[] } | null
+  >(null)
   const subgroupParent =
     editingGroup && 'parentKey' in editingGroup
       ? groups.find((group) => botSidebarEntryKey(group) === editingGroup.parentKey)
@@ -123,6 +128,7 @@ export function SidebarBotsSection({
   const rows = useBotSidebarFolderRows({ entries, groups, bots, facts })
   const { treeRows, membersByGroup, folderSummaries, groupEndIndices } = rows
   const listRef = useRef<HTMLDivElement>(null)
+  const leaveTargetRef = useRef<HTMLDivElement>(null)
   const getListScope = useCallback(() => listRef.current, [])
   // Search shows the list in place and nothing drags while it is open. Its toggle lives only in the
   // unfolded header, so a search always starts unfolded.
@@ -131,14 +137,15 @@ export function SidebarBotsSection({
   const { selectedEntryKeys, multiselectable, handleSelectionGesture, handleSelectionContextMenu } =
     useBotSidebarSelection(treeRows, getListScope, searchOpen)
   const manualOrder = useAppStore((s) => s.botSidebarView.sortBy === 'manual')
-  const { entryDrag, folderDrag, folderDropTargetId, entryDragProps, folderDragProps } =
+  const { entryDrag, folderDrag, entryDragProps, folderDragProps, leaveGroup } =
     useBotSidebarDragging({
-      entries,
       rows,
       manualOrder,
       searchOpen,
       selectedEntryKeys,
-      getListScope
+      getListScope,
+      leaveTargetRef,
+      onCreateGroup: (initialMembers) => setEditingGroup({ parentKey: null, initialMembers })
     })
   const hasEntries = savedEntries.length > 0
   // The first-bot card (whose Skip turns bots off) waits until every host has answered this session
@@ -205,7 +212,25 @@ export function SidebarBotsSection({
           onToggle: toggleBots
         }}
         titleAccessory={
-          !collapsed && collapseAll && !searchOpen ? (
+          !collapsed && leaveGroup ? (
+            <div
+              ref={leaveTargetRef}
+              data-bot-sidebar-leave-group=""
+              className={cn(
+                'absolute inset-0 z-10 flex items-center rounded-md border border-dashed border-sidebar-border bg-sidebar px-2 text-xs text-muted-foreground',
+                entryDrag.state.dropTargetId === BOT_SIDEBAR_LEAVE_GROUP_TARGET &&
+                  'border-sidebar-ring bg-sidebar-accent text-sidebar-accent-foreground'
+              )}
+            >
+              <span className="truncate">
+                {leaveGroup.enabled
+                  ? t('bots.groups.dropToRemoveMember', 'Drop here to remove from {{name}}', {
+                      name: leaveGroup.name
+                    })
+                  : t('bots.groups.keepHostBot', 'Keep at least one bot on the group’s computer.')}
+              </span>
+            </div>
+          ) : !collapsed && collapseAll && !searchOpen ? (
             <BotsCollapseAllButton collapseAll={collapseAll} />
           ) : null
         }
@@ -308,15 +333,12 @@ export function SidebarBotsSection({
                       onSelectionContextMenu={handleSelectionContextMenu}
                       onNewFolder={handleNewFolder}
                       folderDrag={folderDragProps(row)}
-                      folderDropTarget={
-                        row.kind === 'folder' && folderDropTargetId === row.folder.id
-                      }
+                      dropTarget={entryDrag.state.dropTargetId === row.id}
                     />
                   )}
                 />
                 {entryDrag.state.draggingGroupId !== null &&
-                entryDrag.state.dropIndicatorY !== null &&
-                folderDropTargetId === null ? (
+                entryDrag.state.dropIndicatorY !== null ? (
                   <WorktreeSidebarDropIndicator y={entryDrag.state.dropIndicatorY} />
                 ) : null}
                 {folderDrag.state.draggingGroupId !== null &&
@@ -352,6 +374,7 @@ export function SidebarBotsSection({
       {editingGroup ? (
         <LazyBotGroupMembersDialog
           group={'parentKey' in editingGroup ? undefined : editingGroup}
+          initialMembers={'parentKey' in editingGroup ? editingGroup.initialMembers : undefined}
           subgroup={
             subgroupParent && {
               parentName: subgroupParent.name,

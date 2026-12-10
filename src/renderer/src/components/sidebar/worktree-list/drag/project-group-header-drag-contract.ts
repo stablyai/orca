@@ -7,11 +7,13 @@ import type {
   ProjectGroupHeaderDragRect
 } from './project-group-header-drop'
 import { REPO_HEADER_ACTION_SELECTOR } from './project-header-drag-contract'
+import type { WorktreeSidebarDragPoint } from './worktree-sidebar-drag-autoscroll'
 
 export type ProjectGroupDragState = {
   draggingGroupId: string | null
   dropIndex: number | null
   dropIndicatorY: number | null
+  dropTargetId?: string
   /** How far each other row slides to open the drop gap; only with a floating preview. */
   previewOffsetsById?: ReadonlyMap<string, number>
 }
@@ -21,6 +23,13 @@ export const INITIAL_PROJECT_GROUP_DRAG_STATE: ProjectGroupDragState = {
   dropIndex: null,
   dropIndicatorY: null
 }
+
+type ProjectGroupHeaderDragSource = {
+  groupId: string
+  parentGroupId: string | null
+}
+
+export type ProjectGroupHeaderDropTarget = { id: string; disabled?: boolean }
 
 export type UseProjectGroupHeaderDragArgs = RootProjectHeaderDrag & {
   sidebarProjectGroupHeaderIdsByBucket: ReadonlyMap<
@@ -32,8 +41,15 @@ export type UseProjectGroupHeaderDragArgs = RootProjectHeaderDrag & {
   getScrollContainer: () => HTMLElement | null
   /** Drag a floating copy of the row, as workspace rows do, rather than lifting it in place. */
   floatingPreview?: boolean
-  /** Cross-folder drops need a source even when it is the only row in its bucket. */
+  /** Target drops need a source even when it is the only row in its bucket. */
   allowSingleItemDrag?: boolean
+  targetDrop?: {
+    resolve: (
+      source: ProjectGroupHeaderDragSource,
+      point: WorktreeSidebarDragPoint
+    ) => ProjectGroupHeaderDropTarget | null
+    commit: (source: ProjectGroupHeaderDragSource, targetId: string) => void
+  }
 }
 
 export type ProjectGroupHeaderDragController = {
@@ -41,8 +57,7 @@ export type ProjectGroupHeaderDragController = {
   onHandlePointerDown: (event: PointerEvent<HTMLElement>, groupId: string) => void
 }
 
-export type ProjectGroupHeaderDragSession = {
-  groupId: string
+export type ProjectGroupHeaderDragSession = ProjectGroupHeaderDragSource & {
   bucketKey: ProjectGroupHeaderDragBucketKey
   sidebarProjectGroupHeaderIds: readonly string[]
   rootProjectHeaderKeys?: readonly string[]
@@ -52,7 +67,7 @@ export type ProjectGroupHeaderDragSession = {
   handleEl: HTMLElement
   startX: number
   startY: number
-  latestPointerY: number
+  point: WorktreeSidebarDragPoint
   promoted: boolean
 }
 
@@ -80,5 +95,10 @@ export function isProjectGroupHeaderActionTarget(
   if (!(target instanceof Element) || target === currentTarget) {
     return false
   }
-  return currentTarget.contains(target) && target.closest(REPO_HEADER_ACTION_SELECTOR) !== null
+  const action = target.closest(REPO_HEADER_ACTION_SELECTOR)
+  return (
+    currentTarget.contains(target) &&
+    action !== null &&
+    !action.matches(PROJECT_GROUP_HEADER_DRAG_HANDLE_SELECTOR)
+  )
 }

@@ -45,10 +45,10 @@ const BOT_WORKSPACE_LINE_INDENT_NEW_CARD_STYLE = 27
 /** The Bots section's reorder, which measures each entry, workspaces included, by these attributes. */
 export type BotSidebarEntryDrag = {
   bucket: string
-  index: number
+  index?: number
   dragging: boolean
   sectionBottom?: number
-  onPointerDown: (event: React.PointerEvent<HTMLElement>) => void
+  onPointerDown?: (event: React.PointerEvent<HTMLElement>) => void
 }
 
 export function BotSidebarEntry({
@@ -57,6 +57,7 @@ export function BotSidebarEntry({
   isActive,
   onOpen,
   drag,
+  dropTarget,
   selected = false,
   selectedEntryKeys,
   beginRename = false,
@@ -68,15 +69,14 @@ export function BotSidebarEntry({
   isActive: boolean
   onOpen: () => void
   drag?: BotSidebarEntryDrag
+  dropTarget?: boolean
   selected?: boolean
   selectedEntryKeys?: readonly string[]
   beginRename?: boolean
   onBeginRenameConsumed?: () => void
   onNewFolder?: (entryKeys: readonly string[]) => void
 }): React.JSX.Element {
-  // A disconnected server's row keeps its place in a drag but can't start one: nothing can save it.
   const offline = useBotHostOffline(bot.hostId)
-  const frameDrag = drag && offline ? { ...drag, onPointerDown: ignorePointerDown } : drag
   const groupKey = getLineageGroupKey(folderWorkspaceKey(home.id))
   const folded = useAppStore((s) => s.collapsedGroups.has(groupKey))
   const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
@@ -145,13 +145,13 @@ export function BotSidebarEntry({
     }
   }, [activeLineId, groupKey, listedOnlyHere, toggleCollapsedGroup])
   return (
-    <BotSidebarDragFrame id={botSidebarEntryKey(bot)} drag={frameDrag}>
+    <BotSidebarDragFrame id={entryKey} drag={drag} dropTarget={dropTarget}>
       <BotRow
         bot={bot}
         home={home}
         isActive={isActive}
         onOpen={onOpen}
-        dragHandle={drag !== undefined && !offline}
+        dragHandle={drag?.onPointerDown !== undefined}
         selected={selected}
         beginRename={beginRename}
         onBeginRenameConsumed={onBeginRenameConsumed}
@@ -306,8 +306,6 @@ function BotSidebarList({
   )
 }
 
-function ignorePointerDown(): void {}
-
 /** Whether the open workspace is nested anywhere under `line`. */
 function lineHoldsActive(
   line: Worktree,
@@ -335,17 +333,24 @@ function lineHoldsActive(
 export function BotSidebarDragFrame({
   id,
   drag,
+  dropTarget,
   children
 }: {
   id: string
   drag: BotSidebarEntryDrag | undefined
+  dropTarget?: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   return (
     <div
-      className={cn('flex flex-col', drag?.dragging && 'pointer-events-none opacity-60')}
+      className={cn(
+        'flex flex-col',
+        drag?.dragging && 'pointer-events-none opacity-60',
+        dropTarget &&
+          '[&>[data-bot-sidebar-drop-row]]:bg-sidebar-accent [&>[data-bot-sidebar-drop-row]]:ring-1 [&>[data-bot-sidebar-drop-row]]:ring-sidebar-ring [&>[data-bot-sidebar-drop-row]]:ring-inset'
+      )}
       data-bot-sidebar-entry={id}
-      data-project-group-header-id={drag ? id : undefined}
+      data-project-group-header-id={drag?.index === undefined ? undefined : id}
       data-project-group-header-index={drag?.index}
       data-project-group-header-bucket={drag?.bucket}
       data-project-group-header-section-end={drag?.sectionBottom}

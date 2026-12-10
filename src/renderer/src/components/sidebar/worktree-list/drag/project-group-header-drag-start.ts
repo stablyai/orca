@@ -64,6 +64,7 @@ export function createProjectGroupHeaderDragSession(args: {
   // Delay pointer capture until promotion so ordinary clicks can still toggle collapse.
   return {
     groupId: args.groupId,
+    parentGroupId: group.parentGroupId,
     bucketKey,
     sidebarProjectGroupHeaderIds,
     pointerId: args.event.pointerId,
@@ -82,7 +83,7 @@ export function createProjectGroupHeaderDragSession(args: {
     handleEl,
     startX: args.event.clientX,
     startY: args.event.clientY,
-    latestPointerY: args.event.clientY,
+    point: { clientX: args.event.clientX, clientY: args.event.clientY },
     promoted: false
   }
 }

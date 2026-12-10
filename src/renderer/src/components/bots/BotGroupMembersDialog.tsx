@@ -50,10 +50,12 @@ import {
 export function BotGroupMembersDialog({
   group,
   subgroup,
+  initialMembers,
   onClose
 }: {
   group?: BotGroup
   subgroup?: CreatedSubgroupPlacement
+  initialMembers?: readonly Bot[]
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -73,9 +75,11 @@ export function BotGroupMembersDialog({
     [allBots]
   )
   const savedKeys = useMemo(() => (group ? groupMemberKeys(group) : []), [group])
-  const [name, setName] = useState(group?.name ?? '')
+  const [name, setName] = useState(
+    () => group?.name ?? suggestGroupName(initialMembers?.map((bot) => bot.name) ?? []) ?? ''
+  )
   // In pick order, by host-qualified key: the picture and the suggested name follow it.
-  const [selected, setSelected] = useState<string[]>(savedKeys)
+  const [selected, setSelected] = useState(() => initialMembers?.map(botRefKey) ?? savedKeys)
   const [query, setQuery] = useState('')
   const [filterUsed, setFilterUsed] = useState(false)
   const [popped, setPopped] = useState<string | null>(null)

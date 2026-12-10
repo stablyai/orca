@@ -134,6 +134,7 @@ export function BotSidebarRow({
           data-worktree-card-active={isActive ? 'primary' : undefined}
           data-worktree-card-selected={(selected && !isActive) || undefined}
           aria-expanded={expanded}
+          data-bot-sidebar-drop-row=""
           data-project-group-header-drag-handle={dragHandle ? '' : undefined}
           className={cn(
             BOT_SIDEBAR_ROW_CLASS_NAME,

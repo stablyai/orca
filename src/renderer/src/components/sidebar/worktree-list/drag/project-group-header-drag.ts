@@ -19,7 +19,10 @@ import {
   type UseProjectGroupHeaderDragArgs
 } from './project-group-header-drag-contract'
 import { createProjectGroupHeaderDragSession } from './project-group-header-drag-start'
-import { getWorktreeSidebarDragAutoscroll } from './worktree-sidebar-drag-autoscroll'
+import {
+  getWorktreeSidebarDragAutoscroll,
+  type WorktreeSidebarDragPoint
+} from './worktree-sidebar-drag-autoscroll'
 import { hasPointerBeenReleased } from './header-drag-pointer-release'
 import { swallowNextClickOnDragHandle } from './header-drag-click-swallow'
 import { shiftHeaderDrop } from './project-group-header-drag-preview'
@@ -35,7 +38,8 @@ export function useProjectGroupHeaderDrag({
   onCommitRootProjectOrder,
   getScrollContainer,
   floatingPreview = false,
-  allowSingleItemDrag = false
+  allowSingleItemDrag = false,
+  targetDrop
 }: UseProjectGroupHeaderDragArgs): ProjectGroupHeaderDragController {
   const [state, setState] = useState<ProjectGroupDragState>(INITIAL_PROJECT_GROUP_DRAG_STATE)
   const [sessionArmed, setSessionArmed] = useState(false)
@@ -47,10 +51,12 @@ export function useProjectGroupHeaderDrag({
   projectGroupByIdRef.current = projectGroupById
   const onCommitProjectGroupTabOrderRef = useRef(onCommitProjectGroupTabOrder)
   onCommitProjectGroupTabOrderRef.current = onCommitProjectGroupTabOrder
+  const targetDropRef = useRef(targetDrop)
   const rootDragRef = useRef({ rootProjectHeaderKeys, onCommitRootProjectOrder })
   useLayoutEffect(() => {
+    targetDropRef.current = targetDrop
     rootDragRef.current = { rootProjectHeaderKeys, onCommitRootProjectOrder }
-  }, [rootProjectHeaderKeys, onCommitRootProjectOrder])
+  }, [rootProjectHeaderKeys, onCommitRootProjectOrder, targetDrop])
   const getContainerRef = useRef(getScrollContainer)
   getContainerRef.current = getScrollContainer
   const autoscrollLastFrameTimeRef = useRef<number | null>(null)
@@ -100,21 +106,27 @@ export function useProjectGroupHeaderDrag({
   )
 
   const applyDrop = useCallback(
-    (groupId: string, drop: { dropIndex: number; dropIndicatorY: number } | null) => {
+    (session: ProjectGroupHeaderDragSession) => {
+      const target = targetDropRef.current?.resolve(session, session.point)
+      const drop = target ? null : computeDrop(session.point.clientY)
       latestDropIndexRef.current = drop?.dropIndex ?? null
-      const session = dragSessionRef.current
-      const nextState: ProjectGroupDragState = drop
-        ? { draggingGroupId: groupId, ...shiftHeaderDrop(floatingPreview, session, drop) }
-        : { draggingGroupId: groupId, dropIndex: null, dropIndicatorY: null }
+      const nextState: ProjectGroupDragState = {
+        draggingGroupId: session.groupId,
+        ...(drop
+          ? shiftHeaderDrop(floatingPreview, session, drop)
+          : { dropIndex: null, dropIndicatorY: null }),
+        ...(target && !target.disabled && { dropTargetId: target.id })
+      }
       setState((prev) =>
         prev.draggingGroupId === nextState.draggingGroupId &&
         prev.dropIndex === nextState.dropIndex &&
-        prev.dropIndicatorY === nextState.dropIndicatorY
+        prev.dropIndicatorY === nextState.dropIndicatorY &&
+        prev.dropTargetId === nextState.dropTargetId
           ? prev
           : nextState
       )
     },
-    [floatingPreview]
+    [computeDrop, floatingPreview]
   )
 
   const cancelAutoscroll = useCallback(() => {
@@ -126,7 +138,7 @@ export function useProjectGroupHeaderDrag({
   }, [])
 
   const endDrag = useCallback(
-    (commit: boolean) => {
+    (point?: WorktreeSidebarDragPoint) => {
       cancelAutoscroll()
       const session = dragSessionRef.current
       if (!session) {
@@ -142,26 +154,31 @@ export function useProjectGroupHeaderDrag({
       if (session.promoted) {
         clickSwallowTimeoutRef.current = swallowNextClickOnDragHandle(session.handleEl)
       }
+      const targetDrop = targetDropRef.current
+      const target = point && session.promoted ? targetDrop?.resolve(session, point) : null
       const sidebarDropIndex =
-        commit && session.promoted && latestDropIndexRef.current !== null
-          ? latestDropIndexRef.current
+        point && session.promoted && !target
+          ? targetDrop
+            ? (computeDrop(point.clientY)?.dropIndex ?? null)
+            : latestDropIndexRef.current
           : null
       dragSessionRef.current = null
       setState(INITIAL_PROJECT_GROUP_DRAG_STATE)
       setSessionArmed(false)
-      if (sidebarDropIndex === null) {
-        return
+      if (target && !target.disabled) {
+        targetDrop?.commit(session, target.id)
       }
-
-      commitProjectGroupHeaderDragDrop({
-        session,
-        sidebarDropIndex,
-        onCommitRootProjectOrder: rootDragRef.current.onCommitRootProjectOrder,
-        projectGroupById: projectGroupByIdRef.current,
-        onCommitProjectGroupTabOrder: onCommitProjectGroupTabOrderRef.current
-      })
+      if (sidebarDropIndex !== null) {
+        commitProjectGroupHeaderDragDrop({
+          session,
+          sidebarDropIndex,
+          onCommitRootProjectOrder: rootDragRef.current.onCommitRootProjectOrder,
+          projectGroupById: projectGroupByIdRef.current,
+          onCommitProjectGroupTabOrder: onCommitProjectGroupTabOrderRef.current
+        })
+      }
     },
-    [cancelAutoscroll]
+    [cancelAutoscroll, computeDrop]
   )
 
   const runAutoscrollFrame = useCallback(
@@ -178,7 +195,7 @@ export function useProjectGroupHeaderDrag({
       autoscrollLastFrameTimeRef.current = frameTime
       const containerRect = container.getBoundingClientRect()
       const autoscroll = getWorktreeSidebarDragAutoscroll({
-        point: { clientX: containerRect.left, clientY: session.latestPointerY },
+        point: { clientX: containerRect.left, clientY: session.point.clientY },
         containerRect,
         scrollTop: container.scrollTop,
         scrollHeight: container.scrollHeight,
@@ -192,11 +209,11 @@ export function useProjectGroupHeaderDrag({
         refreshHeaderRects()
       }
 
-      applyDrop(session.groupId, computeDrop(session.latestPointerY))
+      applyDrop(session)
 
       autoscrollFrameIdRef.current = window.requestAnimationFrame(runFrame)
     },
-    [applyDrop, cancelAutoscroll, computeDrop, refreshHeaderRects]
+    [applyDrop, cancelAutoscroll, refreshHeaderRects]
   )
 
   const ensureAutoscroll = useCallback(() => {
@@ -217,10 +234,10 @@ export function useProjectGroupHeaderDrag({
         return
       }
       if (hasPointerBeenReleased(event)) {
-        endDrag(false)
+        endDrag()
         return
       }
-      session.latestPointerY = event.clientY
+      session.point = { clientX: event.clientX, clientY: event.clientY }
       if (!session.promoted) {
         const dx = event.clientX - session.startX
         const dy = event.clientY - session.startY
@@ -237,33 +254,28 @@ export function useProjectGroupHeaderDrag({
             session.handleEl.setPointerCapture(session.pointerId)
           } catch {}
         }
-        refreshHeaderRects()
         setState({ draggingGroupId: session.groupId, dropIndex: null, dropIndicatorY: null })
       }
       refreshHeaderRects()
-      applyDrop(session.groupId, computeDrop(event.clientY))
+      applyDrop(session)
       ensureAutoscroll()
     }
     const onPointerUp = (event: PointerEvent): void => {
-      const session = dragSessionRef.current
-      if (!session || event.pointerId !== session.pointerId) {
-        return
+      if (event.pointerId === dragSessionRef.current?.pointerId) {
+        endDrag(event)
       }
-      endDrag(true)
     }
     const onPointerCancel = (event: PointerEvent): void => {
-      const session = dragSessionRef.current
-      if (!session || event.pointerId !== session.pointerId) {
-        return
+      if (event.pointerId === dragSessionRef.current?.pointerId) {
+        endDrag()
       }
-      endDrag(false)
     }
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
-        endDrag(false)
+        endDrag()
       }
     }
-    const onBlur = (): void => endDrag(false)
+    const onBlur = (): void => endDrag()
 
     window.addEventListener('pointermove', onPointerMove)
     window.addEventListener('pointerup', onPointerUp)
@@ -282,15 +294,7 @@ export function useProjectGroupHeaderDrag({
         clickSwallowTimeoutRef.current = null
       }
     }
-  }, [
-    applyDrop,
-    cancelAutoscroll,
-    computeDrop,
-    endDrag,
-    ensureAutoscroll,
-    refreshHeaderRects,
-    sessionArmed
-  ])
+  }, [applyDrop, cancelAutoscroll, endDrag, ensureAutoscroll, refreshHeaderRects, sessionArmed])
 
   useHeaderDragBodyCursor(state.draggingGroupId !== null)
 
