@@ -5,6 +5,11 @@ import {
   type NativeChatMessage,
   type NativeChatSubagentEntry
 } from '../../../../../../src/shared/native-chat/native-chat-types'
+import { nativeChatTurnMembership } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-membership'
+import { normalizeSubagentState } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+import { isAgentSessionReplyBoundary } from '../../../../../../src/shared/agent-session/journal/agent-session-reply-boundary'
+import { isTaskListControlFrameMessage } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-frames'
+import { foldAutomationRunCards } from '../../../../../../src/shared/native-chat/transcript/native-chat-transcript-projection'
 import { foldSubagentItems } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-items'
 import { prepareNativeChatMessages } from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-message-preparation'
 import {
@@ -18,15 +23,25 @@ export function mobileNativeChatMessageAgentId(message: NativeChatMessage): stri
   return agentJournalItemSubagentId(message)
 }
 
+function messageDraws(message: NativeChatMessage): boolean {
+  if (isAgentSessionReplyBoundary(message) || isTaskListControlFrameMessage(message)) {
+    return false
+  }
+  return message.blocks.some((block) => block.type !== 'text' || block.text.trim() !== '')
+}
+
 /** Whether a child's projected rows give the sheet something to draw, or a retained terminal
  *  reply/summary stands in for them; a child without either counts as unavailable. */
 export function mobileNativeChatSubagentHasDrawableRows(
   projected: readonly NativeChatMessage[],
   entry: NativeChatSubagentEntry | undefined
 ): boolean {
-  // Contract stub (T05); T08 replaces this body.
-  void entry
-  return projected.length > 0
+  if (projected.some(messageDraws)) {
+    return true
+  }
+  // Desktop's ending row shows the retained reply (completed) or error (failed).
+  const state = entry === undefined ? null : normalizeSubagentState(entry.state)
+  return (state === 'completed' || state === 'failed') && !!entry?.lastMessage?.trim()
 }
 
 /** Every subagent the folded conversation names, plus any the child rows themselves name. */
@@ -84,27 +99,58 @@ export function mobileNativeChatSubagentChain(
 
 /**
  * Project one scope's rows from the raw stream: the conversation (agentId null) or one
- * subagent's own rows, through the same folds either way.
+ * subagent's own rows. As on desktop, only the conversation folds automation run cards, and a
+ * subagent's folds split at the parent's turn boundaries.
  */
 export function projectMobileNativeChatScopeRows(
   messages: readonly NativeChatMessage[],
   agent: AgentType,
   agentId: string | null
 ): NativeChatMessage[] {
-  return finishMobileNativeChatMessages(
-    foldToolMessages(
-      foldSubagentItems(
-        prepareNativeChatMessages(
-          messages.filter(
-            (message) =>
-              !isUndrawnProviderFrameMessage(message) &&
-              mobileNativeChatMessageAgentId(message) === agentId
-          ),
-          agent
-        )
+  const own = messages.filter(
+    (message) =>
+      !isUndrawnProviderFrameMessage(message) && mobileNativeChatMessageAgentId(message) === agentId
+  )
+  const fold = (rows: readonly NativeChatMessage[]) => foldToolMessages(foldSubagentItems(rows))
+  if (agentId === null) {
+    return finishMobileNativeChatMessages(
+      fold(prepareNativeChatMessages(foldAutomationRunCards(own), agent))
+    )
+  }
+  const prepared = prepareNativeChatMessages(own, agent)
+  // Only a user row the conversation draws opens a parent turn.
+  const turnStarts = new Set(
+    finishMobileNativeChatMessages(
+      prepareNativeChatMessages(
+        messages.filter(
+          (message) =>
+            !isUndrawnProviderFrameMessage(message) &&
+            mobileNativeChatMessageAgentId(message) === null
+        ),
+        agent
       )
     )
+      .filter((message) => message.role === 'user')
+      .map((message) => message.id)
   )
+  const { turnKeys } = nativeChatTurnMembership(messages, undefined, (message) =>
+    turnStarts.has(message.id)
+  )
+  const turnById = new Map(messages.map((message, index) => [message.id, turnKeys[index]]))
+  const folded: NativeChatMessage[] = []
+  let chunk: NativeChatMessage[] = []
+  let chunkTurn: string | undefined
+  for (const row of prepared) {
+    const turn = turnById.get(row.id)
+    if (chunk.length > 0 && turn !== chunkTurn) {
+      folded.push(...fold(chunk))
+      chunk = []
+    }
+    chunkTurn = turn
+    chunk.push(row)
+  }
+  folded.push(...fold(chunk))
+  return finishMobileNativeChatMessages(folded)
 }
 
 /** Group the raw stream's rows by the subagent that produced them, without projecting. */

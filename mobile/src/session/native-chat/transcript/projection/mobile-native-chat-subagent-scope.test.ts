@@ -4,6 +4,7 @@ import {
   mobileNativeChatChildRowGroups,
   mobileNativeChatSubagentChain,
   mobileNativeChatSubagentEntries,
+  mobileNativeChatSubagentHasDrawableRows,
   projectMobileNativeChatScopeRows
 } from './mobile-native-chat-subagent-scope'
 
@@ -94,5 +95,43 @@ describe('projectMobileNativeChatScopeRows', () => {
       'grandchild-1'
     ])
     expect(mobileNativeChatSubagentChain('child-1', groups)).toEqual(['child-1'])
+  })
+
+  it('normalizes a child image turn the way the conversation does', () => {
+    const source = (id: string, agentId?: string) =>
+      message(id, 'user', '[Image: source: /tmp/shot.png]', agentId ? { agentId } : {})
+    const child = projectMobileNativeChatScopeRows(
+      [source('img-c', 'child-1')],
+      'claude',
+      'child-1'
+    )
+    const parent = projectMobileNativeChatScopeRows([source('img-p')], 'claude', null)
+
+    expect(child[0]?.blocks).toEqual([{ type: 'image-ref', path: '/tmp/shot.png' }])
+    expect(child[0]?.blocks).toEqual(parent[0]?.blocks)
+  })
+
+  it('counts only rows the sheet draws, or a retained reply on the entry', () => {
+    const blank = message('r1', 'reasoning', '   ', { agentId: 'child-1' })
+    const projected = projectMobileNativeChatScopeRows([blank], 'claude', 'child-1')
+    const finished = { id: 'child-1', label: 'Explore', state: 'completed' } as const
+
+    expect(mobileNativeChatSubagentHasDrawableRows(projected, finished)).toBe(false)
+    expect(
+      mobileNativeChatSubagentHasDrawableRows(projected, { ...finished, lastMessage: 'Found it' })
+    ).toBe(true)
+    expect(
+      mobileNativeChatSubagentHasDrawableRows(projected, {
+        ...finished,
+        state: 'working',
+        lastMessage: 'Found it'
+      })
+    ).toBe(false)
+    expect(
+      mobileNativeChatSubagentHasDrawableRows(
+        [message('a', 'assistant', 'hello', { agentId: 'child-1' })],
+        undefined
+      )
+    ).toBe(true)
   })
 })
