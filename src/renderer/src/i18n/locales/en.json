@@ -21718,6 +21718,10 @@
           "attention": "Needs attention",
           "active": "Active",
           "paused": "Paused"
+        },
+        "AutomationAgentHint": {
+          "hint": "You can also ask an AI agent to create or edit automations for you.",
+          "link": "Scheduled automations docs"
         }
       },
       "agent": {
