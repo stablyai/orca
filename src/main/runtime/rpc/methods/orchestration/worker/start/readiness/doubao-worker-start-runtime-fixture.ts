@@ -108,6 +108,12 @@ export function launchDoubaoWorkerTerminalFixture(args: {
       if (exit && 'spawnError' in exit) {
         return { status: 'unverifiable', reason: exit.spawnError }
       }
+      // A rejected spawn leaves `exit` null, but the launch never happened: reporting 'live'
+      // would let readiness accept a process that does not exist. Keep it unverifiable so the
+      // caller falls back to the exit wait (which rejects with this same error) or its deadline.
+      if (spawnError) {
+        return { status: 'unverifiable', reason: spawnError.message }
+      }
       return { status: 'live', ptyIds: [ptyId] }
     },
     getTerminalPtyIdForHandle: (h: string) => (h === handle ? ptyId : null),
