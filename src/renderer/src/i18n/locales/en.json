@@ -1,5 +1,6 @@
 {
   "usageSessions": {
+    "uncachedInput": "Uncached input",
     "cacheHitRate": "Cache hit rate",
     "cacheWrite": "{{formatted}} written",
     "antigravityQuotaScope": "Token and cache counts come from recorded model steps. Antigravity subscriptions do not provide per-session prices.",
@@ -7373,7 +7374,6 @@
         },
         "ClaudeUsagePane": {
           "a8b7487ff7": "Output",
-          "faf3444859": "Input",
           "0f03975d59": "Turns",
           "1afc25eb06": "Model",
           "c17bed0416": "Project",
@@ -7424,7 +7424,6 @@
         },
         "CodexUsagePane": {
           "bbd20344b8": "Output",
-          "3acc582214": "Input",
           "bd0822ca47": "Events",
           "c2478bcc3c": "Model",
           "1a65900aea": "Project",
@@ -7464,7 +7463,6 @@
         },
         "OpenCodeUsagePane": {
           "dfc4513657": "Output",
-          "0f2f266c9d": "Input",
           "d416f5cf92": "Events",
           "08c78441b7": "Model",
           "a4738de041": "Project",

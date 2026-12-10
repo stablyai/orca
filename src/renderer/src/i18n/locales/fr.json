@@ -1,5 +1,6 @@
 {
   "usageSessions": {
+    "uncachedInput": "Entrée hors cache",
     "cacheHitRate": "Taux de réussite du cache",
     "cacheWrite": "{{formatted}} écrits",
     "antigravityQuotaScope": "Les jetons et le cache proviennent des étapes de modèle enregistrées. Les abonnements Antigravity ne proposent pas de tarifs par session.",
@@ -6454,7 +6455,6 @@
         },
         "ClaudeUsagePane": {
           "a8b7487ff7": "Sortie",
-          "faf3444859": "Entrée",
           "0f03975d59": "Tours",
           "1afc25eb06": "Modèle",
           "c17bed0416": "Projet",
@@ -6505,7 +6505,6 @@
         },
         "CodexUsagePane": {
           "bbd20344b8": "Sortie",
-          "3acc582214": "Entrée",
           "bd0822ca47": "Événements",
           "c2478bcc3c": "Modèle",
           "1a65900aea": "Projet",
@@ -6545,7 +6544,6 @@
         },
         "OpenCodeUsagePane": {
           "dfc4513657": "Sortie",
-          "0f2f266c9d": "Entrée",
           "d416f5cf92": "Événements",
           "08c78441b7": "Modèle",
           "a4738de041": "Projet",

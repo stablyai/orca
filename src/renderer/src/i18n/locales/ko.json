@@ -1,5 +1,6 @@
 {
   "usageSessions": {
+    "uncachedInput": "캐시되지 않은 입력",
     "cacheHitRate": "캐시 적중률",
     "cacheWrite": "{{formatted}} 쓰기",
     "antigravityQuotaScope": "토큰 및 캐시 사용량은 기록된 모델 단계에서 가져옵니다. Antigravity 구독은 세션별 요금을 제공하지 않습니다.",
@@ -5937,7 +5938,6 @@
         },
         "ClaudeUsagePane": {
           "a8b7487ff7": "출력",
-          "faf3444859": "입력",
           "0f03975d59": "턴",
           "1afc25eb06": "모델",
           "c17bed0416": "프로젝트",
@@ -5988,7 +5988,6 @@
         },
         "CodexUsagePane": {
           "bbd20344b8": "출력",
-          "3acc582214": "입력",
           "bd0822ca47": "이벤트",
           "c2478bcc3c": "모델",
           "1a65900aea": "프로젝트",
@@ -6028,7 +6027,6 @@
         },
         "OpenCodeUsagePane": {
           "dfc4513657": "출력",
-          "0f2f266c9d": "입력",
           "d416f5cf92": "이벤트",
           "08c78441b7": "모델",
           "a4738de041": "프로젝트",

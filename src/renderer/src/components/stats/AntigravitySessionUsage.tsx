@@ -53,7 +53,7 @@ export function AntigravitySessionUsage({
           t('auto.components.status.bar.tooltip.94038ad2fa', 'Session'),
           t('auto.components.stats.ClaudeUsagePane.1afc25eb06', 'Model'),
           t('usageSessions.modelSteps', 'Model steps'),
-          t('auto.components.stats.ClaudeUsagePane.faf3444859', 'Input'),
+          t('usageSessions.uncachedInput', 'Uncached input'),
           t('auto.components.stats.ClaudeUsagePane.a8b7487ff7', 'Output'),
           t('auto.components.stats.share.card.utils.cc28cb965e', 'Cache read')
         ]}

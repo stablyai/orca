@@ -1,5 +1,6 @@
 {
   "usageSessions": {
+    "uncachedInput": "Önbelleksiz girdi",
     "cacheHitRate": "Önbellek isabet oranı",
     "cacheWrite": "{{formatted}} yazıldı",
     "antigravityQuotaScope": "Belirteç ve önbellek sayıları kaydedilen model adımlarından alınır. Antigravity aboneliklerinde oturum başına fiyat bulunmaz.",
@@ -6719,7 +6720,6 @@
         },
         "ClaudeUsagePane": {
           "a8b7487ff7": "Çıktı",
-          "faf3444859": "Girdi",
           "0f03975d59": "Tur",
           "1afc25eb06": "Model",
           "c17bed0416": "Proje",
@@ -6770,7 +6770,6 @@
         },
         "CodexUsagePane": {
           "bbd20344b8": "Çıktı",
-          "3acc582214": "Girdi",
           "bd0822ca47": "Olay",
           "c2478bcc3c": "Model",
           "1a65900aea": "Proje",
@@ -6810,7 +6809,6 @@
         },
         "OpenCodeUsagePane": {
           "dfc4513657": "Çıktı",
-          "0f2f266c9d": "Girdi",
           "d416f5cf92": "Olay",
           "08c78441b7": "Model",
           "a4738de041": "Proje",

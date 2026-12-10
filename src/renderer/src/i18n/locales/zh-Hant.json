@@ -1,5 +1,6 @@
 {
   "usageSessions": {
+    "uncachedInput": "未快取輸入",
     "cacheHitRate": "快取命中率",
     "cacheWrite": "寫入 {{formatted}}",
     "antigravityQuotaScope": "Token 和快取用量來自轉錄中的模型步驟。Antigravity 訂閱不提供個別工作階段定價。",
@@ -6589,7 +6590,6 @@
         },
         "ClaudeUsagePane": {
           "a8b7487ff7": "輸出",
-          "faf3444859": "輸入",
           "0f03975d59": "輪次",
           "1afc25eb06": "模型",
           "c17bed0416": "專案",
@@ -6640,7 +6640,6 @@
         },
         "CodexUsagePane": {
           "bbd20344b8": "輸出",
-          "3acc582214": "輸入",
           "bd0822ca47": "事件",
           "c2478bcc3c": "模型",
           "1a65900aea": "專案",
@@ -6680,7 +6679,6 @@
         },
         "OpenCodeUsagePane": {
           "dfc4513657": "輸出",
-          "0f2f266c9d": "輸入",
           "d416f5cf92": "事件",
           "08c78441b7": "模型",
           "a4738de041": "專案",

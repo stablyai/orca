@@ -1,5 +1,6 @@
 {
   "usageSessions": {
+    "uncachedInput": "Entrada sin caché",
     "cacheHitRate": "Tasa de aciertos de caché",
     "cacheWrite": "{{formatted}} escritos",
     "antigravityQuotaScope": "Los tokens y la caché proceden de los pasos registrados del modelo. Las suscripciones de Antigravity no tienen precios por sesión.",
@@ -6041,7 +6042,6 @@
         },
         "ClaudeUsagePane": {
           "a8b7487ff7": "Salida",
-          "faf3444859": "Entrada",
           "0f03975d59": "turnos",
           "1afc25eb06": "Modelo",
           "c17bed0416": "Proyecto",
@@ -6092,7 +6092,6 @@
         },
         "CodexUsagePane": {
           "bbd20344b8": "Salida",
-          "3acc582214": "Entrada",
           "bd0822ca47": "Eventos",
           "c2478bcc3c": "Modelo",
           "1a65900aea": "Proyecto",
@@ -6132,7 +6131,6 @@
         },
         "OpenCodeUsagePane": {
           "dfc4513657": "Salida",
-          "0f2f266c9d": "Entrada",
           "d416f5cf92": "Eventos",
           "08c78441b7": "Modelo",
           "a4738de041": "Proyecto",

@@ -1,5 +1,6 @@
 {
   "usageSessions": {
+    "uncachedInput": "未缓存输入",
     "cacheHitRate": "缓存命中率",
     "cacheWrite": "写入 {{formatted}}",
     "antigravityQuotaScope": "Token 和缓存用量来自转录中的模型步骤。Antigravity 订阅不提供逐会话定价。",
@@ -5857,7 +5858,6 @@
         },
         "ClaudeUsagePane": {
           "a8b7487ff7": "输出",
-          "faf3444859": "输入",
           "0f03975d59": "轮次",
           "1afc25eb06": "模型",
           "c17bed0416": "项目",
@@ -5908,7 +5908,6 @@
         },
         "CodexUsagePane": {
           "bbd20344b8": "输出",
-          "3acc582214": "输入",
           "bd0822ca47": "事件",
           "c2478bcc3c": "模型",
           "1a65900aea": "项目",
@@ -5948,7 +5947,6 @@
         },
         "OpenCodeUsagePane": {
           "dfc4513657": "输出",
-          "0f2f266c9d": "输入",
           "d416f5cf92": "活动",
           "08c78441b7": "模型",
           "a4738de041": "项目",

@@ -1,5 +1,6 @@
 {
   "usageSessions": {
+    "uncachedInput": "未キャッシュ入力",
     "cacheHitRate": "キャッシュヒット率",
     "cacheWrite": "{{formatted}} 書き込み",
     "antigravityQuotaScope": "トークンとキャッシュは記録済みのモデルステップに基づきます。Antigravity ではセッション単位の料金は提供されません。",
@@ -5881,7 +5882,6 @@
         },
         "ClaudeUsagePane": {
           "a8b7487ff7": "出力",
-          "faf3444859": "入力",
           "0f03975d59": "ターン",
           "1afc25eb06": "モデル",
           "c17bed0416": "プロジェクト",
@@ -5932,7 +5932,6 @@
         },
         "CodexUsagePane": {
           "bbd20344b8": "出力",
-          "3acc582214": "入力",
           "bd0822ca47": "イベント",
           "c2478bcc3c": "モデル",
           "1a65900aea": "プロジェクト",
@@ -5972,7 +5971,6 @@
         },
         "OpenCodeUsagePane": {
           "dfc4513657": "出力",
-          "0f2f266c9d": "入力",
           "d416f5cf92": "イベント",
           "08c78441b7": "モデル",
           "a4738de041": "プロジェクト",
