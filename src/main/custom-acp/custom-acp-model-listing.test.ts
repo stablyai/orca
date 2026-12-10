@@ -28,6 +28,7 @@ const MODEL_OPTION: SessionConfigOption = {
 
 function fakeAgent(options: { deletes: boolean; configOptions: SessionConfigOption[] }) {
   const calls: string[] = []
+  const launches: (readonly string[])[] = []
   const connection = {
     initialize: async () => ({
       protocolVersion: 1,
@@ -52,19 +53,24 @@ function fakeAgent(options: { deletes: boolean; configOptions: SessionConfigOpti
     },
     onExit: (handler: () => void) => handler()
   }
-  return { calls, connection }
+  return { calls, launches, connection }
 }
 
-async function listWith(agent: ReturnType<typeof fakeAgent>) {
+async function listWith(agent: ReturnType<typeof fakeAgent>, launchArgs: string[] = []) {
   const home = await mkdtemp(join(tmpdir(), 'orca-custom-acp-models-'))
   roots.push(home)
   const probe = createAcpModelCatalogProbe(CUSTOM_ACP_LAUNCH_SPEC, {
     dataDirectory: home,
     homePath: home,
     resolveEnvironment: async () => ({ PATH: '/usr/bin' }),
-    resolveCommand: () => '/usr/local/bin/my-acp-agent',
+    // The agent runs only from its Command setting; any real program stands in for it here.
+    resolveCommandSettings: () => ({ agentCmdOverrides: { 'custom-acp': process.execPath } }),
     probeVersion: async () => ({ version: '1.0.0' }),
-    connectSession: () => agent.connection
+    resolveLaunchArgs: () => launchArgs,
+    connectSession: (launch) => {
+      agent.launches.push(launch.args)
+      return agent.connection
+    }
   })
   return probe({ variable: 'ORCA_ACP_AGENT_HOME', path: home }, { workspacePath: home })
 }
@@ -75,6 +81,12 @@ describe('Custom ACP agent model listing', () => {
     const result = await listWith(agent)
     expect(result.models.map((model) => model.id)).toEqual(['fast', 'deep'])
     expect(agent.calls).toEqual(['session/new', 'session/delete probe-1', 'close'])
+  })
+
+  it('starts the listing with the Arguments a chat starts with', async () => {
+    const agent = fakeAgent({ deletes: true, configOptions: [MODEL_OPTION] })
+    await listWith(agent, ['--profile', 'work'])
+    expect(agent.launches).toEqual([['--profile', 'work']])
   })
 
   it('opens no session in an agent that cannot delete one', async () => {
