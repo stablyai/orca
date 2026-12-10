@@ -47,7 +47,7 @@ export function syncBotLaunchOptions(
   runtime: OrcaRuntimeService,
   botId: string,
   expectedAgent: Bot['agent'],
-  previousSetup?: Pick<Bot, 'agent' | 'launch'>
+  previousSetup?: Pick<Bot, 'agent' | 'launch' | 'agentCopy'>
 ): Promise<void> {
   return runKeyedSerializedOperation(launchSyncQueues, botId, async () => {
     try {

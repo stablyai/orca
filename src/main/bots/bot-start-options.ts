@@ -45,7 +45,7 @@ export function botSessionAgent(bot: Pick<Bot, 'agent' | 'agentCopy'>) {
 
 export function botEffectiveLaunchOptions(
   settings: LaunchSettings,
-  bot: Pick<Bot, 'agent' | 'launch'>
+  bot: Pick<Bot, 'agent' | 'launch' | 'agentCopy'>
 ): Record<string, string> {
   return supportedStructuredSeedOptions(
     bot.agent,

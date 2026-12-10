@@ -34,9 +34,14 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
   }
   let projectChanged = false
-  const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
+  const prior: { setup: Pick<Bot, 'agent' | 'launch' | 'agentCopy'> | null } = { setup: null }
   const bot = await context.runtime.bots.update(params.botId, (current) => {
-    prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
+    // The copy rides along: a copy-backed bot's previous options are the copy's.
+    prior.setup = {
+      agent: current.agent,
+      ...(current.launch ? { launch: current.launch } : {}),
+      ...(current.agentCopy ? { agentCopy: current.agentCopy } : {})
+    }
     const normalized = normalizeBotProjectUpdate(current.projectId, params.updates)
     projectChanged =
       params.updates.projectId !== undefined && current.projectId !== normalized.projectId
