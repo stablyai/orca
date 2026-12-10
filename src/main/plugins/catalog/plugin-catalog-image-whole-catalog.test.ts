@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sha256Hex } from '../media/plugin-image-cache'
+import type { CheckedPluginImage } from '../media/plugin-image-read'
 import {
   PLUGIN_GIT_DOWNLOAD_TOO_LARGE,
   readPluginGitCommit,
@@ -44,7 +45,7 @@ const SLOT: CatalogImageSlot = {
 }
 
 /** Loads the cover twice, past the retry pause, with no cache so the second load must read again. */
-async function loadTwice(): Promise<(unknown | null)[]> {
+async function loadTwice(): Promise<(CheckedPluginImage | null)[]> {
   const loader = new CatalogImageLoader(null)
   const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
   const first = await loader.load(CATALOG_URL, COMMIT, SLOT)
@@ -97,10 +98,7 @@ describe('on-demand catalog reads from a host sending every blob', () => {
 
     const loads = await loadTwice()
 
-    expect(loads.map((image) => (image as { mimeType: string } | null)?.mimeType)).toEqual([
-      'image/png',
-      'image/png'
-    ])
+    expect(loads.map((image) => image?.mimeType)).toEqual(['image/png', 'image/png'])
     expect(readPluginGitCommit).toHaveBeenCalledTimes(2)
   })
 })
