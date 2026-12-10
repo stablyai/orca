@@ -18,6 +18,7 @@ export function usePerforceStatus(target: PerforceWorkspaceTarget, refreshInterv
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const requestId = useRef(0)
+  const mutationsInFlight = useRef(0)
   const waitingForScan = useRef<string | null>(null)
   const latestRefresh = useRef<() => Promise<void>>(async () => undefined)
 
@@ -68,9 +69,12 @@ export function usePerforceStatus(target: PerforceWorkspaceTarget, refreshInterv
   /** Runs a p4 mutation, surfaces failures as a toast, and refreshes afterwards. */
   const run = useCallback(
     async (operation: () => Promise<PerforceOperationResult>, successMessage?: string) => {
+      // Why a count: a file-menu action can start while another runs; the first to finish must not clear busy.
+      mutationsInFlight.current += 1
       setBusy(true)
       const succeeded = await runPerforceMutation(operation, successMessage)
-      setBusy(false)
+      mutationsInFlight.current -= 1
+      setBusy(mutationsInFlight.current > 0)
       void refresh()
       return succeeded
     },
