@@ -156,6 +156,19 @@ export function HoldersWarning({
               {closeYourself ? (
                 <div className="text-xs text-destructive">{closeYourself}</div>
               ) : null}
+              {/* Why: a child Orca cannot end keeps the delete disabled even when its shell can be ended. */}
+              {started.map((child) => {
+                const childCloseYourself = closeYourselfText(child)
+                return childCloseYourself ? (
+                  <div key={child.pid} className="text-xs text-destructive">
+                    {t('perforce.copies.programPid', '{{name}} (pid {{pid}})', {
+                      name: child.name,
+                      pid: child.pid
+                    })}
+                    : {childCloseYourself}
+                  </div>
+                ) : null
+              })}
             </li>
           )
         })}
