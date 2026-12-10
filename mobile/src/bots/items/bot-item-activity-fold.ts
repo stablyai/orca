@@ -28,22 +28,18 @@ export function splitBotItemActivityBeforeLiveAsk(
     return { earlier: [], recent: [...entries] }
   }
   const liveEntry = entries[liveIndex]!
-  let cut = liveIndex
-  if (liveEntry.kind === 'comment') {
-    const shape = botItemQuestionShape(liveEntry.event.data)
-    const hasOwnContext =
-      shape.body.trim().length > 0 || botItemCommentImages(liveEntry.event.data).length > 0
-    if (!hasOwnContext) {
-      const prev = entries[liveIndex - 1]
-      if (
-        prev?.kind === 'comment' &&
-        prev.event.actor.kind !== 'owner' &&
-        botItemQuestionShape(prev.event.data).decisions.length === 0
-      ) {
-        cut = liveIndex - 1
-      }
-    }
-  }
+  const prev = entries[liveIndex - 1]
+  const hasOwnContext =
+    liveEntry.kind === 'comment' &&
+    (botItemQuestionShape(liveEntry.event.data).body.trim().length > 0 ||
+      botItemCommentImages(liveEntry.event.data).length > 0)
+  const keepPrevContext =
+    liveEntry.kind === 'comment' &&
+    !hasOwnContext &&
+    prev?.kind === 'comment' &&
+    prev.event.actor.kind !== 'owner' &&
+    botItemQuestionShape(prev.event.data).decisions.length === 0
+  const cut = keepPrevContext ? liveIndex - 1 : liveIndex
   return { earlier: entries.slice(0, cut), recent: entries.slice(cut) }
 }
 
@@ -63,24 +59,24 @@ export function botItemFoldedAskSummary(
   const answers = entry.answers ?? []
   const byOrder = entry.byOrder
   let answeredCount = 0
-  let firstAnsweredIndex = -1
+  let leadIndex = -1
   let firstAnswer: string | null = null
   for (let index = 0; index < shape.decisions.length; index += 1) {
     const reply = several && byOrder?.[index] ? null : answers[index]
     const words = reply ? botItemAnswerWords(shape, index, reply.data) : null
-    if (words) {
-      answeredCount += 1
-      if (firstAnsweredIndex === -1) {
-        firstAnsweredIndex = index
-        firstAnswer = words
-      }
+    if (!words) {
+      continue
+    }
+    answeredCount += 1
+    if (leadIndex === -1) {
+      leadIndex = index
+      firstAnswer = words
     }
   }
-  const leadIndex = firstAnsweredIndex === -1 ? 0 : firstAnsweredIndex
   return {
     total: shape.decisions.length,
     answeredCount,
-    question: botItemQuestionLine(shape.decisions[leadIndex]!.question),
+    question: botItemQuestionLine(shape.decisions[leadIndex === -1 ? 0 : leadIndex]!.question),
     answer: firstAnswer,
     ended: entry.ended ?? null
   }

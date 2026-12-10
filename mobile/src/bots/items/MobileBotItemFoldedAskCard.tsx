@@ -9,8 +9,6 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { BotItemFoldedAskSummary } from './bot-item-activity-fold'
 import { styles as stylesSheet } from './mobile-bot-item-activity-styles'
 
-const ICON = 14
-
 export function MobileBotItemFoldedAskCard({
   summary,
   at,
@@ -30,9 +28,10 @@ export function MobileBotItemFoldedAskCard({
       : summary.ended === 'skipped'
         ? t('bots.items.ask.skipped', 'Skipped')
         : null
+  const endedNote = summary.answeredCount < summary.total ? statusLabel : null
   const pair =
     summary.answer !== null
-      ? `${summary.question} → ${summary.answer}`
+      ? `${summary.question} → ${summary.answer}${endedNote ? ` · ${endedNote}` : ''}`
       : statusLabel
         ? `${summary.question} · ${statusLabel}`
         : summary.question
@@ -63,9 +62,9 @@ export function MobileBotItemFoldedAskCard({
     >
       <View style={styles.foldedAskIcon}>
         {answered ? (
-          <Check size={ICON} color={colors.textMuted} strokeWidth={2.2} />
+          <Check size={14} color={colors.textMuted} strokeWidth={2.2} />
         ) : (
-          <Minus size={ICON} color={colors.textMuted} strokeWidth={2.2} />
+          <Minus size={14} color={colors.textMuted} strokeWidth={2.2} />
         )}
       </View>
       <Text style={styles.foldedAskText} numberOfLines={2} ellipsizeMode="tail">
@@ -73,6 +72,7 @@ export function MobileBotItemFoldedAskCard({
           <>
             {`${summary.question} → `}
             <Text style={styles.foldedAskAnswer}>{summary.answer}</Text>
+            {endedNote ? ` · ${endedNote}` : null}
             {summary.total > 1
               ? ` · ${t('bots.needs.questions', '{{count}} questions', { count: summary.total })}`
               : null}
@@ -84,7 +84,7 @@ export function MobileBotItemFoldedAskCard({
       <Text style={styles.meta} accessibilityLabel={time.full(at)}>
         {time.label(at)}
       </Text>
-      <ChevronRight size={ICON} color={colors.textMuted} strokeWidth={2} />
+      <ChevronRight size={14} color={colors.textMuted} strokeWidth={2} />
     </Pressable>
   )
 }

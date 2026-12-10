@@ -85,9 +85,8 @@ export function MobileBotItemActivity({
   const still = useReducedMotionEnabled() === true
   const cards = useRef(new Map<string, HostInstance>())
   const [flash, setFlash] = useState<{ id: string; at: number } | null>(null)
-  // Decide once on first loaded activity whether this visit folds earlier entries before a live ask,
-  // so a new ask arriving while reading history does not collapse the reader's view.
-  const [foldVisit, setFoldVisit] = useState<'pending' | 'folded' | 'open'>('pending')
+  // Latch fold once initial activity (and any paged-back waiting ask) loads; open once that ask stops waiting.
+  const [foldVisit, setFoldVisit] = useState<'pending' | 'open' | { askId: string }>('pending')
   const [expandedAsks, setExpandedAsks] = useState<ReadonlySet<string>>(() => new Set())
   const [pendingReveal, setPendingReveal] = useState<{ id: string; at: number } | null>(null)
   const endFlash = useCallback(() => setFlash(null), [])
@@ -97,19 +96,24 @@ export function MobileBotItemActivity({
   const visibleEntries = waitKey ? entries.filter((entry) => entry.key !== waitKey) : entries
   const liveAsk = botItemLiveAskKey(visibleEntries)
   const { earlier, recent } = splitBotItemActivityBeforeLiveAsk(visibleEntries, liveAsk)
-  const nextFold: 'pending' | 'folded' | 'open' =
-    foldVisit === 'open' || (foldVisit === 'folded' && liveAsk === null)
+  const waitingOn = item.waitingAsk ?? item.question?.eventId
+  const waitingLoading =
+    hasEarlier === true &&
+    waitingOn !== undefined &&
+    !events.some((event) => event.id === waitingOn)
+  const nextFold: 'pending' | 'open' | { askId: string } =
+    foldVisit === 'open' || (typeof foldVisit === 'object' && liveAsk !== foldVisit.askId)
       ? 'open'
-      : foldVisit === 'pending' && events.length > 0
+      : foldVisit === 'pending' && events.length > 0 && !waitingLoading
         ? liveAsk !== null && earlier.length > 0
-          ? 'folded'
+          ? { askId: liveAsk }
           : 'open'
         : foldVisit
   if (nextFold !== foldVisit) {
     setFoldVisit(nextFold)
   }
   const earlierKeys = new Set(earlier.map((entry) => entry.key))
-  const earlierFolded = nextFold === 'folded' && earlier.length > 0
+  const earlierFolded = typeof nextFold === 'object' && earlier.length > 0
   const shownEntries = earlierFolded ? recent : visibleEntries
   const comments = new Set(
     visibleEntries.flatMap((entry) => (entry.kind === 'comment' ? [entry.key] : []))
