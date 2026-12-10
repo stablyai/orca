@@ -86,6 +86,7 @@ describe('dev-cli-terminal-wrapper quoting and shim ownership', { timeout: 60_00
     expect(isRuntimeStartingDevCliCommand(['--pairing-code', 'abc123', 'open'])).toBe(true)
     expect(isRuntimeStartingDevCliCommand(['--port', '6768', 'serve'])).toBe(true)
     expect(isRuntimeStartingDevCliCommand(['serve', '--port', '6768'])).toBe(true)
+    expect(isRuntimeStartingDevCliCommand(['serve', '--help', '--help=false'])).toBe(true)
 
     expect(isRuntimeStartingDevCliCommand([])).toBe(false)
     expect(isRuntimeStartingDevCliCommand(['status'])).toBe(false)
