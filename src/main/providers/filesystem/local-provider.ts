@@ -191,10 +191,13 @@ export function createLocalFilesystemProvider(
         onSpawn: () => () => undefined
       })
     },
-    listMarkdownDocuments: (rootPath) =>
-      listMarkdownDocuments(
+    listMarkdownDocuments: async (rootPath) => {
+      const store = options.requireStore()
+      await assertBundledRipgrepRootDistroRunning(rootPath, store)
+      return listMarkdownDocuments(
         rootPath,
-        getLocalGitOptionsForRegisteredWorktree(options.requireStore(), rootPath, rootPath)
+        getLocalGitOptionsForRegisteredWorktree(store, rootPath, rootPath)
       )
+    }
   }
 }

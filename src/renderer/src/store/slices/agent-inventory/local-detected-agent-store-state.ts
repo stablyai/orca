@@ -30,8 +30,8 @@ export type LocalDetectedAgentState = {
   /** Re-reads this computer's own agents; under WSL the workspace refresh does not reach them. */
   refreshNativeDetectedAgents: () => Promise<TuiAgent[]>
   ensureDetectedAgents: (worktreeId?: string | null) => Promise<TuiAgent[]>
-  /** The focused (or given) workspace's last agent probe was refused because its WSL distro was not running. */
-  isLocalAgentInventoryRefused: (worktreeId?: string | null) => boolean
+  /** Why the focused (or given) workspace's last agent probe was refused by the WSL gate, if it was. */
+  readLocalAgentInventoryRefusal: (worktreeId?: string | null) => 'stopped' | 'unverifiable' | null
   refreshDetectedAgents: (
     worktreeId?: string | null,
     options?: LocalAgentRefreshOptions

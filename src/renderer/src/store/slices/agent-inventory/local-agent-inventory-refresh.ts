@@ -5,7 +5,10 @@ import { getLocalAgentPreflightContext } from '@/runtime/hosts/preflight/local-p
 import { localAgentInventoryContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
 import * as contextEviction from './local-agent-context-eviction'
 import { getLegacyLoadingPatch, getSupersededDetectPatch } from './local-agent-legacy-loading'
-import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import {
+  isWslDistroNotRunningRefusal,
+  isWslDistroStoppedRefusal
+} from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import type { StoreApi } from 'zustand'
 import type { AppState } from '../../types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
@@ -19,6 +22,8 @@ export type LocalAgentInventoryLifecycle = {
   explicitRefreshes: WeakSet<Promise<TuiAgent[]>>
   /** Contexts whose last probe the E9 gate refused (distro not running), not a real failure. */
   refusedContextKeys: Set<string>
+  /** Of those, the ones WSL said are stopped, rather than not answering whether they run. */
+  stoppedContextKeys: Set<string>
   keptThroughFailure: WeakSet<TuiAgent[]>
   failedDetectContextKeys: Set<string>
   detectedContextKey: string | null
@@ -235,7 +240,7 @@ export function refreshLocalAgentInventory(
 
 /** Records whether a context's failed probe was an E9 refusal: a stopped distro, not a missing agent. */
 export function markLocalAgentRefusal(
-  lifecycle: Pick<LocalAgentInventoryLifecycle, 'refusedContextKeys'>,
+  lifecycle: Pick<LocalAgentInventoryLifecycle, 'refusedContextKeys' | 'stoppedContextKeys'>,
   contextKey: string,
   error: unknown
 ): void {
@@ -243,5 +248,10 @@ export function markLocalAgentRefusal(
     lifecycle.refusedContextKeys.add(contextKey)
   } else {
     lifecycle.refusedContextKeys.delete(contextKey)
+  }
+  if (isWslDistroStoppedRefusal(error)) {
+    lifecycle.stoppedContextKeys.add(contextKey)
+  } else {
+    lifecycle.stoppedContextKeys.delete(contextKey)
   }
 }

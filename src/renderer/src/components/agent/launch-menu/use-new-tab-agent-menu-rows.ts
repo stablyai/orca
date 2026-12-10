@@ -14,13 +14,13 @@ import { nativeChatPreferenceFor } from '../../../../../shared/agent-launch/choi
 import type { AgentMenuRowsTarget, NewTabAgentMenuModel } from './new-tab-agent-menu-model'
 
 import { useMemo } from 'react'
-import { useShallow } from 'zustand/react/shallow'
 import { readRuntimeStatusesForView } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { STRUCTURED_AGENT_SESSION_AVAILABILITY_RUNTIME_CAPABILITY as AVAILABILITY } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import * as ExecutionHost from '../../../../../shared/execution-host/execution-host'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { useWslStoppedAgentListReason } from './use-wsl-stopped-agent-list'
+import { useAgentMenuDetection } from './use-agent-menu-detection'
+import { useAgentMenuSettingsSubscription } from './use-agent-menu-settings-subscription'
 import { workspaceKindForWorktreeId } from '../../../../../shared/agent-launch/contracts/workspace-launch-kind'
 import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/chat-provider-agents'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
@@ -41,7 +41,6 @@ import {
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import type { AgentDetectionTarget } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import type { AgentMenuObservationOptions } from './agent-menu-observation-options'
-import { readDetectedAgentsForTarget } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import { useChatProgramFacts } from '@/lib/agent-session/launch/inventory/host-chat-program-acquisition'
 import { readChatProgram } from '@/lib/agent-session/launch/inventory/host-chat-program'
 import { resolveAgentMenuSelection } from '@/lib/agent-session/launch/routing/agent-menu-selection'
@@ -57,7 +56,7 @@ export function useNewTabAgentMenuRows(
   options?: AgentMenuObservationOptions
 ): NewTabAgentMenuModel {
   // Only the new-tab menu opens setup chats; pickers that save an agent need one that runs.
-  const observationOptions = { ...options, offerAgentSetup: true }
+  const observationOptions = { ...options, offerAgentSetup: true, terminalOffered: true }
   return useAgentMenuObservation(target, open, detectionTarget, observationOptions).model
 }
 
@@ -81,23 +80,13 @@ export function useAgentMenuObservation(
   )
   // Why: acquiring while the workspace is shown means the first open already knows its agents.
   const acquireTarget = viewActive && (open || shown) ? detectionTarget : undefined
-  const acquired = useDetectedAgents(acquireTarget, 'enabled', options?.observationGroup)
-  // Closing the menu or leaving the workspace must not erase the known inventory.
-  const storedIds = useAppStateValue((state) =>
-    detectionTarget ? readDetectedAgentsForTarget(state, detectionTarget) : null
-  )
-  const wslStoppedReason = useWslStoppedAgentListReason(detectionTarget)
-  // No owner means no agents to offer; a later owner publication resumes normal detection.
-  const detection = {
-    ...acquired,
-    detectedIds: unresolvedTarget
-      ? []
-      : wslStoppedReason
-        ? null
-        : (acquired.detectedIds ?? storedIds),
-    isLoading: !unresolvedTarget && acquired.isLoading,
-    ...(wslStoppedReason ? { detectionFailed: true, hostUnavailableReason: wslStoppedReason } : {})
-  }
+  const detection = useAgentMenuDetection({
+    acquired: useDetectedAgents(acquireTarget, 'enabled', options?.observationGroup),
+    detectionTarget,
+    unresolvedTarget,
+    open: viewActive && open,
+    terminalOffered: options?.terminalOffered === true
+  })
   useHostStructuredAgentsVersion()
   const localCapabilities = useAppViewExternalStore(
     subscribeLocalRuntimeCapabilityObservation,
@@ -127,21 +116,8 @@ export function useAgentMenuObservation(
     viewActive && open
   )
   const { settings, pending: preferencesPending } = hostPreferences
-  useAppStateValue(
-    useShallow((state) => [
-      state.settings?.defaultTuiAgent,
-      state.settings?.disabledTuiAgents,
-      state.settings?.agentDefaultSurface,
-      state.settings?.nativeChatProviders,
-      state.settings?.agentDefaultArgs,
-      state.settings?.agentPermissionDefault,
-      state.settings?.agentPermissionOverrides,
-      state.settings?.nativeChatSessionOptions,
-      settings?.agentLaunchChoices === desktopSettings?.agentLaunchChoices
-        ? state.settings?.agentLaunchChoices
-        : undefined,
-      state.settings?.nativeChatPermissionMode
-    ])
+  useAgentMenuSettingsSubscription(
+    settings?.agentLaunchChoices === desktopSettings?.agentLaunchChoices
   )
   const plain = hostChatAnswer(input) === 'no-chats'
   const local = facts.executionHostId === ExecutionHost.LOCAL_EXECUTION_HOST_ID

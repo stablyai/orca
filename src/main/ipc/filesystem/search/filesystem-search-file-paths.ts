@@ -58,7 +58,9 @@ export async function searchQuickOpenFilePaths(
   if (args.limit <= 0 || !args.query.trim() || isQuickOpenQueryTooLarge(args.query)) {
     return { paths: [], totalCount: 0, truncated: false }
   }
-  await assertBundledRipgrepRootDistroRunning(rootPath, store)
+  await assertBundledRipgrepRootDistroRunning(rootPath, store, {
+    followSymlinks: args.followSymlinks
+  })
   const authorizedRootPath = await resolveAuthorizedPath(rootPath, store)
   const localGitOptions = getLocalGitOptionsForRegisteredWorktree(
     store,

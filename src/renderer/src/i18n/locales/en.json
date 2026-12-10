@@ -6534,6 +6534,7 @@
             "terminalListNeedsServerUpdate": "Update Orca on this server to list terminal agents",
             "terminalListFailed": "Couldn’t list terminal agents for this workspace",
             "terminalListWslStopped": "This WSL distro is stopped. Open a terminal to start it and list its agents.",
+            "agentListWslStopped": "This WSL distro is stopped. Its agents are listed once it runs.",
             "hostChecking": "Checking this host…",
             "chatNotInstalled": "Not installed",
             "chatInstallRequired": "Install required",

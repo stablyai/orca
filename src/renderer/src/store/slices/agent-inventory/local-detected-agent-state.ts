@@ -39,6 +39,7 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
     wakeRefreshes: new WeakSet(),
     explicitRefreshes: new WeakSet(),
     refusedContextKeys: new Set(),
+    stoppedContextKeys: new Set(),
     keptThroughFailure: new WeakSet(),
     failedDetectContextKeys: new Set(),
     detectedContextKey: null,
@@ -67,12 +68,15 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
     },
     ensureAllDetectedAgents: (worktreeId?: string | null): Promise<TuiAgent[]> =>
       actions.ensureDetectedAgents(worktreeId, false, true),
-    isLocalAgentInventoryRefused: (worktreeId?: string | null): boolean =>
-      lifecycle.refusedContextKeys.has(
-        localAgentInventoryContextKey(
-          getLocalAgentPreflightContext(get(), undefined, undefined, worktreeId)
-        )
-      ),
+    readLocalAgentInventoryRefusal: (worktreeId?: string | null) => {
+      const key = localAgentInventoryContextKey(
+        getLocalAgentPreflightContext(get(), undefined, undefined, worktreeId)
+      )
+      if (!lifecycle.refusedContextKeys.has(key)) {
+        return null
+      }
+      return lifecycle.stoppedContextKeys.has(key) ? 'stopped' : 'unverifiable'
+    },
     ensureDetectedAgents: (
       worktreeId?: string | null,
       nativeHost = false,
@@ -237,6 +241,7 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
         lifecycle.refreshPromises.delete(contextKey)
         lifecycle.failedDetectContextKeys.delete(contextKey)
         lifecycle.refusedContextKeys.delete(contextKey)
+        lifecycle.stoppedContextKeys.delete(contextKey)
       }
       lifecycle.detectedContextKey = eviction.detectedContextKey
       lifecycle.legacyDetectContextKey = eviction.legacyDetectContextKey
@@ -251,6 +256,7 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
       lifecycle.refreshPromises.clear()
       lifecycle.failedDetectContextKeys.clear()
       lifecycle.refusedContextKeys.clear()
+      lifecycle.stoppedContextKeys.clear()
       lifecycle.detectedContextKey = null
       lifecycle.legacyDetectContextKey = null
       lifecycle.legacyRefreshContextKey = null

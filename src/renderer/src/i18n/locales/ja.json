@@ -5122,6 +5122,7 @@
             "terminalListNeedsServerUpdate": "ターミナル Agent を一覧表示するには、このサーバーの Orca を更新してください",
             "terminalListFailed": "このワークスペースのターミナル Agent を一覧表示できませんでした",
             "terminalListWslStopped": "この WSL ディストリビューションは停止しています。ターミナルを開いて起動すると、Agent を一覧表示できます。",
+            "agentListWslStopped": "この WSL ディストリビューションは停止しています。起動すると Agent が一覧表示されます。",
             "chatNotOnWindows": "Windows ではまだチャットを利用できません",
             "chatUpdateRequired": "チャットには CLI の更新が必要"
           },

@@ -3,7 +3,10 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
-import { wslDistroStoppedMessage } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import {
+  wslDistroStoppedMessage,
+  wslDistroUnverifiableMessage
+} from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import type { WindowsTerminalCapabilities } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
 import { useTabBarCreateMenuController } from './use-tab-bar-create-menu-controller'
 
@@ -30,6 +33,7 @@ function preloadApi(detectAgents: (args?: { wakeWslDistro?: boolean }) => Promis
   return new Proxy({ preflight: new Proxy({ detectAgents }, inert) }, inert)
 }
 
+// While the distro stays stopped, every probe main receives is refused.
 const detectAgents = vi.fn(async (_args?: { wakeWslDistro?: boolean }): Promise<string[]> => {
   throw new Error(wslDistroStoppedMessage('Ubuntu'))
 })
@@ -45,16 +49,13 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('opening the new-tab menu never asks to start a stopped WSL distro, and says it is stopped', async () => {
-  // The workspace's background probe was refused because its distro is stopped.
-  await act(() => useAppStore.getState().ensureDetectedAgents('wt-1'))
-  expect(useAppStore.getState().isLocalAgentInventoryRefused('wt-1')).toBe(true)
-  detectAgents.mockClear()
+const isWake = ([args]: [{ wakeWslDistro?: boolean }?]): boolean => args?.wakeWslDistro === true
 
-  // The tab bar's "+" menu, opened.
-  const { result } = renderHook(() =>
+// The tab bar's "+" menu, opened for `worktreeId`.
+function openNewTabMenu(worktreeId: string) {
+  return renderHook(() =>
     useTabBarCreateMenuController({
-      worktreeId: 'wt-1',
+      worktreeId,
       resolvedGroupId: 'group-1',
       newTabMenuOpen: true,
       terminalOnly: false,
@@ -74,14 +75,56 @@ it('opening the new-tab menu never asks to start a stopped WSL distro, and says 
       queueFocusAfterNewTabMenuClose: () => {}
     })
   )
+}
+
+async function refuseBackgroundProbe(worktreeId: string, message: string): Promise<void> {
+  detectAgents.mockRejectedValueOnce(new Error(message))
+  await act(() => useAppStore.getState().ensureDetectedAgents(worktreeId))
+  detectAgents.mockClear()
+}
+
+it('opening the new-tab menu never asks to start a stopped WSL distro, and says it is stopped', async () => {
+  await refuseBackgroundProbe('wt-1', wslDistroStoppedMessage('Ubuntu'))
+  expect(useAppStore.getState().readLocalAgentInventoryRefusal('wt-1')).toBe('stopped')
+
+  const { result } = openNewTabMenu('wt-1')
+
+  await waitFor(() => expect(detectAgents).toHaveBeenCalled())
+  // The open re-asks in the background only; a wake would start the distro.
+  expect(detectAgents.mock.calls.some(isWake)).toBe(false)
+  await waitFor(() =>
+    expect(result.current.agentMenu).toMatchObject({
+      state: 'settled',
+      detection: { detectedIds: null, hostUnavailableReason: expect.stringMatching(/stopped/) }
+    })
+  )
+})
+
+// Another workspace started the distro: the re-ask on the next open lists the agents.
+it('lists the agents on the next open once the distro runs', async () => {
+  await refuseBackgroundProbe('wt-1', wslDistroStoppedMessage('Ubuntu'))
+  detectAgents.mockResolvedValueOnce(['claude'])
+
+  const { result } = openNewTabMenu('wt-1')
+
+  await waitFor(() =>
+    expect(result.current.agentMenu).toMatchObject({
+      state: 'settled',
+      detection: { detectedIds: ['claude'], hostUnavailableReason: null }
+    })
+  )
+  expect(detectAgents.mock.calls.some(isWake)).toBe(false)
+})
+
+it('does not call a distro stopped when WSL did not answer', async () => {
+  await refuseBackgroundProbe('wt-1', wslDistroUnverifiableMessage('Ubuntu'))
+  detectAgents.mockRejectedValueOnce(new Error(wslDistroUnverifiableMessage('Ubuntu')))
+
+  const { result } = openNewTabMenu('wt-1')
 
   await waitFor(() => expect(result.current.agentMenu.state).toBe('settled'))
-  // A probe that would start the distro is sent as a wake; none may be.
-  expect(detectAgents.mock.calls.some(([args]) => args?.wakeWslDistro === true)).toBe(false)
   const model = result.current.agentMenu
-  if (model.state !== 'settled') {
-    throw new Error('menu did not settle')
-  }
-  expect(model.detection.detectedIds).toBeNull()
-  expect(model.detection.hostUnavailableReason).toMatch(/stopped/)
+  expect(
+    model.state === 'settled' ? (model.detection.hostUnavailableReason ?? '') : ''
+  ).not.toMatch(/stopped/)
 })
