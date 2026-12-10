@@ -24456,6 +24456,8 @@
         "openRemoteImageInBrowser": "Open in browser"
       },
       "steer": {
+        "notAnswered": "Not answered",
+        "notAnsweredStop": "Not answered before Stop",
         "unread": "Steer · waiting to be read"
       }
     },

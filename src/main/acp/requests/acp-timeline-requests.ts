@@ -7,6 +7,7 @@ import {
   type AcpRequestPresentation
 } from '../acp-dialects/acp-dialect'
 import type { AcpToolTimeline } from '../timeline/acp-tool-timeline'
+import type { AcpSteerReadRequest } from '../turns/acp-steer-read-point'
 import { AcpRpcError } from '../transport/acp-errors'
 import { ACP_FORM_ELICITATION_METHOD, acpFormElicitationPresentation } from './acp-form-elicitation'
 import { acpUrlElicitationPresentation, isAcpUrlElicitation } from './acp-url-elicitation'
@@ -62,6 +63,32 @@ const requestToolSchema = lazyZodSchema(() =>
     toolCall: z.object({ toolCallId: z.string() }).optional()
   })
 )
+
+/** What a card shows the steer read point: a question, or a permission for a tool call. Null for
+ *  a card that is not this session's own agent's: another session's, a sessionless one, a child
+ *  agent's. A question counts before any tool call id is looked at. */
+export function acpSteerReadRequest(
+  method: string,
+  params: unknown,
+  { presentation }: { presentation?: AcpRequestPresentation },
+  options: { sessionId: string; dialect: AcpDialect }
+): AcpSteerReadRequest | null {
+  const session = requestSessionSchema.safeParse(params)
+  if (!presentation || !session.success || session.data.sessionId !== options.sessionId) {
+    return null
+  }
+  const tool = requestToolSchema.safeParse(params)
+  const callId = tool.success ? (tool.data.toolCall?.toolCallId ?? tool.data.toolCallId) : undefined
+  if (callId && options.dialect.toolCallAgentId?.(options.sessionId, callId)) {
+    return null
+  }
+  if (presentation.body.kind === 'question') {
+    return { kind: 'question' }
+  }
+  return method === 'session/request_permission' && callId
+    ? { kind: 'permission', toolCallId: callId }
+    : null
+}
 
 export function translateAcpRequest(
   method: string,

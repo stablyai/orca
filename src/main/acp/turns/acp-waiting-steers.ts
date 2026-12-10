@@ -6,6 +6,9 @@ export class AcpWaitingSteers {
   readonly list: AcpInFlightTurn[] = []
   private readonly members = new Set<AcpInFlightTurn>()
 
+  /** `emptied`: no steer waits any longer, however the last one left. */
+  constructor(private readonly emptied: () => void = () => {}) {}
+
   get newest(): AcpInFlightTurn | undefined {
     return this.list.at(-1)
   }
@@ -28,12 +31,16 @@ export class AcpWaitingSteers {
   remove(entry: AcpInFlightTurn): void {
     if (this.members.delete(entry)) {
       this.list.splice(this.list.indexOf(entry), 1)
+      if (this.list.length === 0) {
+        this.emptied()
+      }
     }
   }
 
   /** Empties the list, returning what it held. */
   take(): AcpInFlightTurn[] {
     this.members.clear()
+    this.emptied()
     return this.list.splice(0)
   }
 }
