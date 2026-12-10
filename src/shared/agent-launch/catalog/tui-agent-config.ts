@@ -353,7 +353,13 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     detectCmd: 'doubao',
     promptInjectionMode: 'env-carrier',
     draftPromptEnvVar: 'ORCA_DOUBAO_PREFILL',
-    workerAdapter: { cliEnvVar: 'ORCA_DOUBAO_CLI', adapterModule: 'doubao-worker-adapter.mjs' }
+    workerAdapter: {
+      cliEnvVar: 'ORCA_DOUBAO_CLI',
+      // The command in cliEnvVar was quoted for the shell that launched the adapter. The adapter
+      // spawns it as a child, so it must re-use that shell instead of always going through cmd.exe.
+      shellEnvVar: 'ORCA_DOUBAO_SHELL',
+      adapterModule: 'doubao-worker-adapter.mjs'
+    }
   }
 }
 

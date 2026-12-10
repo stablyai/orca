@@ -233,7 +233,10 @@ export function buildAgentStartupPlan(args: {
         ...agentEnv,
         [config.draftPromptEnvVar]: prompt,
         ...(config.workerAdapter
-          ? { [config.workerAdapter.cliEnvVar]: launchCommand }
+          ? {
+              [config.workerAdapter.cliEnvVar]: launchCommand,
+              [config.workerAdapter.shellEnvVar]: shell
+            }
           : {})
       }
     }

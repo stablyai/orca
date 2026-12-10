@@ -182,8 +182,10 @@ describe('doubao env-carrier plan contract (no processes)', () => {
     expect(plan?.launchCommand).toContain('Remove-Item Env:ORCA_DOUBAO_PREFILL')
     // Prompt rides the environment byte-for-byte — including the leading and trailing spaces.
     expect(plan?.env?.ORCA_DOUBAO_PREFILL).toBe(VERBATIM_TASK)
-    // The user's configured command rides its own env var for the adapter to spawn.
+    // The user's configured command rides its own env var for the adapter to spawn, together
+    // with the shell it was written for so the adapter does not re-parse it as cmd.exe.
     expect(plan?.env?.ORCA_DOUBAO_CLI).toBe(`node "${fixture}"`)
+    expect(plan?.env?.ORCA_DOUBAO_SHELL).toBe('powershell')
     // Prompt bytes never enter the shell command line (no shell concatenation, no re-parsing).
     expect(plan?.launchCommand).not.toContain('run it')
     expect(plan?.launchCommand).not.toContain('任务')
@@ -200,6 +202,24 @@ describe('doubao env-carrier plan contract (no processes)', () => {
       })
     ).toBe(true)
     void caseDir
+  })
+
+  it('carries the shell the configured command was written for', () => {
+    const caseDir = newCaseDir('plan-shell')
+    const fixture = installFixture(caseDir, 'fake-doubao-cli.mjs')
+    const override = `node "${fixture}"`
+    const cmdPlan = buildAgentStartupPlan({
+      agent: 'doubao',
+      prompt: 'task',
+      cmdOverrides: { doubao: override },
+      platform: 'win32',
+      shell: 'cmd',
+      workerAdapterModulePath: resolveDoubaoWorkerAdapterModule()
+    })
+    // The adapter spawns this command itself; cmd.exe and PowerShell quote differently, so the
+    // plan must name the shell instead of letting the adapter assume one.
+    expect(cmdPlan?.env?.ORCA_DOUBAO_SHELL).toBe('cmd')
+    expect(cmdPlan?.env?.ORCA_DOUBAO_CLI).toBe(override)
   })
 
   it('fails closed when the production adapter cannot be resolved', () => {
@@ -293,6 +313,7 @@ describe('doubao env-carrier plan contract (no processes)', () => {
     expect(TUI_AGENT_CONFIG.doubao.draftPromptEnvVar).toBe('ORCA_DOUBAO_PREFILL')
     expect(TUI_AGENT_CONFIG.doubao.workerAdapter).toEqual({
       cliEnvVar: 'ORCA_DOUBAO_CLI',
+      shellEnvVar: 'ORCA_DOUBAO_SHELL',
       adapterModule: 'doubao-worker-adapter.mjs'
     })
     expect(TUI_AGENT_CONFIG.doubao.draftPromptFlag).toBeUndefined()

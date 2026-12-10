@@ -10,6 +10,8 @@
 // Orca's env-carrier launch plan sets, in the spawn environment only:
 //   ORCA_DOUBAO_PREFILL  the task prompt, verbatim (leading/trailing whitespace and CRLF preserved)
 //   ORCA_DOUBAO_CLI      the user's configured Doubao command (shell string, own semantics)
+//   ORCA_DOUBAO_SHELL    the shell that command was written for (powershell/cmd/posix); the
+//                        adapter spawns the command with the same shell and quoting contract
 // The adapter launches `<cli> -p -` (or its documented resume/continue form), pipes the prompt
 // to stdin unchanged, and tees stdout/stderr unchanged while capturing session JSON from stderr.
 // No prompt bytes ever touch the shell command line.
@@ -42,6 +44,7 @@ import { promisify } from 'node:util'
 
 const PROMPT_ENV_VAR = 'ORCA_DOUBAO_PREFILL'
 const CLI_ENV_VAR = 'ORCA_DOUBAO_CLI'
+const CLI_SHELL_ENV_VAR = 'ORCA_DOUBAO_SHELL'
 const RESUME_SESSION_ENV_VAR = 'ORCA_DOUBAO_RESUME_SESSION_ID'
 const SESSION_RECEIPT_DIR = 'orca-doubao-adapter-session'
 const SESSION_EVENT_MAX_BYTES = 16 * 1024
@@ -92,8 +95,22 @@ if (resumeSessionId && /[\r\n]/.test(resumeSessionId)) {
   process.stderr.write('orca-doubao-adapter: resume session id contains a line break; refusing to launch.\n')
   process.exit(2)
 }
+// The launch plan builds the configured command for the shell that typed the launch line
+// (PowerShell by default on Windows, cmd when the user chose it, a POSIX shell elsewhere).
+// The adapter spawns that command as a child, so it must re-use the same shell: running a
+// PowerShell-quoted string through cmd.exe leaves single quotes literal and drops arguments.
+// Older plans do not set the var; Windows plans have always defaulted to PowerShell.
+const cliShell = process.env[CLI_SHELL_ENV_VAR] ?? (process.platform === 'win32' ? 'powershell' : 'posix')
+if (cliShell !== 'powershell' && cliShell !== 'cmd' && cliShell !== 'posix') {
+  process.stderr.write(`orca-doubao-adapter: ${CLI_SHELL_ENV_VAR} must be powershell, cmd, or posix; refusing to launch.\n`)
+  process.exit(2)
+}
 function quoteShellArgument(value) {
-  if (process.platform !== 'win32') {
+  if (cliShell === 'powershell') {
+    // A single-quoted PowerShell literal: the only escape is a doubled apostrophe.
+    return "'" + value.replaceAll("'", "''") + "'"
+  }
+  if (cliShell === 'posix') {
     return "'" + value.replaceAll("'", "'\\''") + "'"
   }
   // Quote for cmd.exe and the child argv parser; JSON.stringify is not shell-safe here.
@@ -167,15 +184,26 @@ if (process.env.DOUBAO_FIXTURE_DIR) {
   }
 }
 
-// shell:true preserves the user's configured command string exactly as a shell would parse it.
-// The task itself is never interpolated into this string. The session id is shell-quoted as one
-// argument; the launch plan only supplies ids captured from the CLI's session event.
-const child = spawn(`${cliCommand} ${cliPromptArgs}`, {
-  shell: true,
+// The configured command keeps the user's own shell semantics; only the task text is kept out of
+// this string. The session id is shell-quoted as one argument for the SAME shell the command was
+// written for, so `--resume` reaches the CLI instead of being mangled by a different parser.
+const cliCommandLine = `${cliCommand} ${cliPromptArgs}`
+const cliSpawnOptions = {
   stdio: ['pipe', 'pipe', 'pipe'],
   windowsHide: true,
   env: { ...process.env, DOUBAO_CLI_NO_UPDATE_CHECK: '1' }
-})
+}
+const child = (() => {
+  if (cliShell === 'powershell') {
+    // A quoted executable head is a string expression in PowerShell, not an invocation; the call
+    // operator makes it run. -EncodedCommand carries the script without a second quoting pass
+    // through cmd.exe, which is where the single quotes used to be lost.
+    const script = /^\s*["']/.test(cliCommand) ? `& ${cliCommandLine}` : cliCommandLine
+    const encoded = Buffer.from(script, 'utf16le').toString('base64')
+    return spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], cliSpawnOptions)
+  }
+  return spawn(cliCommandLine, { ...cliSpawnOptions, shell: true })
+})()
 
 // Bounded stdout tail for the completion report (empty unless reportConfig exists). The tee is
 // attached synchronously with the other child listeners (event-ordering contract above); a child
