@@ -142,6 +142,54 @@ describe('createNdjsonParser', () => {
     expect(records).toEqual([{ index: 0 }, { index: 1 }, { index: 2 }, { index: 3 }])
   })
 
+  it('preserves a pending suffix when feed() drains queued records and re-pauses, or completes it when unpaused', () => {
+    const records: unknown[] = []
+    let paused = true
+    const framer = createIncrementalNdjsonFramer(
+      (record) => {
+        records.push(record)
+        if ((record as { index?: number }).index === 1) {
+          paused = true
+        }
+      },
+      (error) => {
+        throw new Error(`unexpected rejection: ${JSON.stringify(error)}`)
+      },
+      { shouldPause: () => paused }
+    )
+
+    framer.feed('{"index":0}\n{"index":1}\n{"index":2}\n{"index":')
+    paused = false
+    framer.feed('3}\n')
+    expect(records).toEqual([{ index: 0 }, { index: 1 }])
+
+    paused = false
+    framer.resume()
+    expect(records).toEqual([{ index: 0 }, { index: 1 }, { index: 2 }, { index: 3 }])
+
+    paused = true
+    framer.feed('{"index":4}\n{"index":5}\n{"index":')
+    paused = false
+    framer.feed('6}\n')
+
+    paused = true
+    framer.feed('{"index":7}\n{"index":')
+    paused = false
+    framer.feed('8}\n')
+
+    expect(records).toEqual([
+      { index: 0 },
+      { index: 1 },
+      { index: 2 },
+      { index: 3 },
+      { index: 4 },
+      { index: 5 },
+      { index: 6 },
+      { index: 7 },
+      { index: 8 }
+    ])
+  })
+
   it('discards only the paused oversized tail after delivering older records across re-pauses', () => {
     const records: unknown[] = []
     const rejected: unknown[] = []
