@@ -24,6 +24,7 @@ import {
 } from '../../../../shared/bots/bot-tool-draft'
 import { BotToolDetailsFields } from './BotToolDetailsFields'
 import { BotToolPastedServers } from './BotToolPastedServers'
+import { isPaste, submitOnEnter } from './source-box-events'
 
 /** The editor outside a bot (Settings › MCP servers): its own words, and no bot facts. */
 export type BotToolEditorWords = {
@@ -35,10 +36,6 @@ export type BotToolEditorWords = {
 // The source field as a growing box, for a pasted config: the input's look, many lines.
 const SOURCE_BOX =
   'block max-h-60 min-h-9 w-full resize-none rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none [field-sizing:content] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive dark:bg-input/30 data-[code=true]:font-mono data-[code=true]:text-xs'
-
-const isPaste = (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>): boolean =>
-  event.nativeEvent instanceof InputEvent &&
-  /^insertFrom(Paste|Drop)/.test(event.nativeEvent.inputType)
 
 export function BotToolEditor({
   context,
@@ -233,6 +230,7 @@ export function BotToolEditor({
                 className={SOURCE_BOX}
                 onChange={(event) => changeSource(event.target.value, isPaste(event))}
                 onBlur={() => typed && readSource(source)}
+                onKeyDown={submitOnEnter}
               />
             ) : (
               <Input
