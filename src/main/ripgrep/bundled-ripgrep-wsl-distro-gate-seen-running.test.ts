@@ -32,7 +32,8 @@ vi.mock('../wsl/discovery/distro-catalog', async (importOriginal) => {
 vi.mock('../ipc/worktrees/local-worktree-runtime-options', () => ({
   getLocalGitOptionsForRegisteredWorktree: () => ({ wslDistro: fake.distro })
 }))
-vi.mock('../ipc/filesystem/watchers/wsl-watcher-spawn', () => ({
+vi.mock('../ipc/filesystem/watchers/wsl-watcher-spawn', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   spawnWslWatcherProcess: () => {
     const child = Object.assign(new EventEmitter(), {
       stdout: new EventEmitter(),
@@ -49,7 +50,10 @@ vi.mock('../ipc/filesystem/watchers/wsl-watcher-spawn', () => ({
 import { assertBundledRipgrepRootDistroRunning } from './bundled-ripgrep-wsl-distro-gate'
 import { createWslWatcher } from '../ipc/filesystem/watchers/filesystem-watcher-wsl'
 import { noteWslDistroMayHaveStopped } from '../wsl/discovery/wsl-background-distro-gate'
-import { WSL_UNC_RUNNING_LEASE_MS } from '../wsl/filesystem/wsl-path-blocked-distro'
+import {
+  blockedWslDistroForPath,
+  WSL_UNC_RUNNING_LEASE_MS
+} from '../wsl/filesystem/wsl-path-blocked-distro'
 import {
   noteWslBridgeOffline,
   resetWslBridgeOfflineForTests,
@@ -67,27 +71,32 @@ const platform = process.platform
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: project options are mocked, so the gate reads no store field.
 const store = {} as never
 
-const emitFrame = (): void => {
-  fake.child!.stdout.emit('data', Buffer.from('\0\x1e\0\0\x1f\0'))
+const emitFrame = (child = fake.child!): void => {
+  child.stdout.emit('data', Buffer.from('\0\x1e\0\0\x1f\0'))
 }
 
-async function startWatcher(): Promise<void> {
-  const watched = createWslWatcher(ROOT, ROOT, {
+async function startWatcher(
+  root = ROOT
+): Promise<{ dispose: () => Promise<void>; child: FakeChild }> {
+  const watched = createWslWatcher(root, root, {
     ignoreDirs: [],
     scheduleBatchFlush: () => {},
     watchedRoots: new Map(),
     // As the real install does: the watcher dying is a possible stop of its distro.
     onUnexpectedStop: (_root, distro) => noteWslDistroMayHaveStopped(distro)
   })
-  emitFrame()
-  await watched
+  const child = fake.child!
+  emitFrame(child)
+  const { subscription } = await watched
+  // The kill lands; the child's close may come later (up to the exit timeout).
+  return { dispose: () => subscription.unsubscribe().catch(() => {}), child }
 }
 
 /** Idle for `ms` while the watcher keeps polling (one frame per 2 s). */
-async function idleWithWatcher(ms: number): Promise<void> {
+async function idleWithWatcher(ms: number, child = fake.child!): Promise<void> {
   for (let elapsed = 0; elapsed < ms; elapsed += 2_000) {
     await vi.advanceTimersByTimeAsync(2_000)
-    emitFrame()
+    emitFrame(child)
   }
 }
 
@@ -158,5 +167,42 @@ describe('rg gate on a WSL project whose distro has a live watcher', () => {
       WslBridgeOfflineError
     )
     expect(vi.mocked(fake.list)).not.toHaveBeenCalled()
+  })
+
+  it('stops trusting a disposed watcher at once: WSL may idle-stop the distro it no longer holds', async () => {
+    const watcher = await startWatcher()
+    await idleWithWatcher(4_000)
+    // The workspace closes; nothing signals a stop. WSL idle-stops the distro a few seconds later.
+    const disposing = watcher.dispose()
+    fake.listed = []
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    const search = assertBundledRipgrepRootDistroRunning(ROOT, store)
+    const refused = expect(search).rejects.toBeInstanceOf(WslDistroStoppedError)
+    await vi.advanceTimersByTimeAsync(10_000)
+    await refused
+    expect(vi.mocked(fake.list)).toHaveBeenCalled()
+    watcher.child.emit('close', 0, null)
+    await disposing
+  })
+
+  it('keeps trusting the distro while another watcher in it still runs', async () => {
+    const closing = await startWatcher()
+    const staying = await startWatcher(OTHER_WORKTREE)
+    await idleWithWatcher(4_000, staying.child)
+    const disposing = closing.dispose()
+
+    await assertBundledRipgrepRootDistroRunning(ROOT, store)
+    expect(vi.mocked(fake.list)).not.toHaveBeenCalled()
+    closing.child.emit('close', 0, null)
+    await disposing
+  })
+
+  it('lists for a caller that asks for a fresh read, even with the watcher reporting in', async () => {
+    await startWatcher()
+    await idleWithWatcher(4_000)
+
+    expect(await blockedWslDistroForPath(ROOT, null, { fresh: true })).toBeNull()
+    expect(vi.mocked(fake.list)).toHaveBeenCalledTimes(1)
   })
 })

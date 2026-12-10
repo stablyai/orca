@@ -1,12 +1,47 @@
 import { confirmedWslRunningFloor, wslStopWindowKey } from './wsl-distro-stop-window'
 
-// When a process inside the distro last reported in (e.g. a WSL watcher snapshot, every ~2 s).
+// When a live process inside the distro last reported in (e.g. a WSL watcher snapshot, every ~2 s).
 // Only a running distro can produce that output, so it is the same proof a running list gives.
 const seenRunningAt = new Map<string, number>()
+// Live reporting processes per distro. While one runs, WSL can't idle-stop the distro.
+const liveSources = new Map<string, number>()
 
-/** Output just arrived from a process running inside `distro`. A map write: safe per frame. */
-export function noteWslDistroSeenRunning(distro: string): void {
-  seenRunningAt.set(wslStopWindowKey(distro), performance.now())
+export type WslDistroSeenRunningSource = {
+  /** Output just arrived from the process. A map write: safe per frame. */
+  note: () => void
+  /** The process is going away on purpose or has exited. Idempotent. */
+  release: () => void
+}
+
+/**
+ * A process running inside `distro` whose output proves the distro runs. When the last live one
+ * is released (say, a watcher disposed with its workspace), its output stops counting at once:
+ * no Orca process holds the distro any more, so WSL's own idle stop may follow, unsignalled.
+ */
+export function trackWslDistroSeenRunning(distro: string): WslDistroSeenRunningSource {
+  const key = wslStopWindowKey(distro)
+  liveSources.set(key, (liveSources.get(key) ?? 0) + 1)
+  let live = true
+  return {
+    note: () => {
+      if (live) {
+        seenRunningAt.set(key, performance.now())
+      }
+    },
+    release: () => {
+      if (!live) {
+        return
+      }
+      live = false
+      const remaining = (liveSources.get(key) ?? 1) - 1
+      if (remaining > 0) {
+        liveSources.set(key, remaining)
+        return
+      }
+      liveSources.delete(key)
+      seenRunningAt.delete(key)
+    }
+  }
 }
 
 /**
@@ -26,4 +61,5 @@ export function wasWslDistroSeenRunningWithin(distro: string, maxAgeMs: number):
 /** Test seam. */
 export function resetWslDistroSeenRunningForTests(): void {
   seenRunningAt.clear()
+  liveSources.clear()
 }
