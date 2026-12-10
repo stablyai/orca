@@ -55,13 +55,13 @@ const styles = uiStyleSheet(({ colors }) => ({
   info: { backgroundColor: colors.infoSubtle }
 }))
 
-// Critical only. Over 99 shows "99+"; on an icon it sits at the corner of a 44 slot.
+// Critical only. Over 99 shows "99+", zero shows nothing; on an icon it sits at the corner of a 44 slot.
 export type BadgeProps =
   | { count: number; onIcon?: boolean }
   | { count?: undefined; onIcon?: undefined }
 
 /** Red count oval, or a 6 pt dot when there is no count. The control it sits on owns the label. */
-export function Badge({ count, onIcon = false }: BadgeProps): React.JSX.Element {
+export function Badge({ count, onIcon = false }: BadgeProps): React.JSX.Element | null {
   const s = useUiStyles(styles)
   if (count === undefined) {
     return (
@@ -69,6 +69,9 @@ export function Badge({ count, onIcon = false }: BadgeProps): React.JSX.Element 
         <View style={s.dot} />
       </View>
     )
+  }
+  if (count <= 0) {
+    return null
   }
   return (
     <View style={[s.hug, onIcon ? s.onIcon : null]}>
