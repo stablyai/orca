@@ -97,9 +97,16 @@ it('saves a move with its reports, and leaves no saved bot reporting to a delete
     Tester: 'Chief'
   })
 
-  // No flush here: the delete's own write must carry its reports with it.
+  // A line two levels deep, as an older record could hold it. Deleting the bot in its middle saves
+  // the report under the top of the line, which a delete that only ever cleared would not.
+  store.saveBot({ ...reviewer, reportsTo: lead.id })
+  await store.flushPendingOrThrowAsync()
+  // No flush after either delete: its own write must carry its reports with it.
+  await bots.delete({ botId: lead.id, deleteFolder: true })
+  expect(savedReportingLines()).toEqual({ Chief: null, Reviewer: 'Chief', Tester: 'Chief' })
+
   await bots.delete({ botId: chief.id, deleteFolder: true })
-  expect(savedReportingLines()).toEqual({ Lead: null, Reviewer: null, Tester: null })
+  expect(savedReportingLines()).toEqual({ Reviewer: null, Tester: null })
 })
 
 it('keeps a pending open of a bot’s chat when its line moves or stays, and cancels one on any other change', async () => {
