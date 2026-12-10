@@ -9,6 +9,7 @@ import { nativeChatRowOffersRewind } from '../../../../../../src/shared/native-c
 import type { NativeChatTurnStatus } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 import type { NativeChatTurnDiff } from '../../../../../../src/shared/native-chat/tools/native-chat-turn-diffs'
 import type { NativeChatActivityJoin } from '../../../../../../src/shared/native-chat/transcript/events/native-chat-activity-rows'
+import { nativeChatReasoningDisclosureKey } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-reasoning-row'
 
 export type MobileNativeChatTurnRow = {
   turnDiff?: NativeChatTurnDiff
@@ -70,6 +71,22 @@ export type MobileNativeChatRowLookups = {
   actionablePromptIds: readonly string[] | undefined
 }
 
+/** The sheet's own disclosure state, shared by its rows and scoped to the shown child. */
+export type MobileNativeChatSheetDisclosures = {
+  openReasoning: ReadonlySet<string>
+  onToggleReasoning: (key: string) => void
+  openUserMessages: ReadonlySet<string>
+  onToggleUserMessage: (messageId: string) => void
+}
+
+/** Which sheet row is the child's live frontier while it still works. */
+export type MobileNativeChatSheetLive = {
+  activeTurnIsWorking: boolean
+  trailingRun: boolean
+  mayStillGrow: boolean
+  reasoningIsLive: boolean
+}
+
 /** A sheet row's props: no turn folding, no rewind — the child's own rows as they landed. */
 export function mobileNativeChatSheetRowProps(
   index: number,
@@ -77,7 +94,8 @@ export function mobileNativeChatSheetRowProps(
   lookups: Pick<
     MobileNativeChatRowLookups,
     'rowKeyOf' | 'taskListPredecessors' | 'receipts' | 'actionablePromptIds'
-  >
+  >,
+  sheet: { disclosures: MobileNativeChatSheetDisclosures; live: MobileNativeChatSheetLive }
 ): MobileNativeChatRowProps {
   const predecessors = lookups.taskListPredecessors.get(message.id)
   return {
@@ -92,14 +110,16 @@ export function mobileNativeChatSheetRowProps(
     runOwner: undefined,
     turnStatus: null,
     turnExpanded: false,
-    activeTurnIsWorking: false,
-    trailingRun: false,
-    mayStillGrow: false,
-    reasoningIsLive: false,
-    reasoningExpanded: false,
-    onToggleReasoning: () => {},
-    userMessageOpen: false,
-    onToggleUserMessage: () => {}
+    activeTurnIsWorking: sheet.live.activeTurnIsWorking,
+    trailingRun: sheet.live.trailingRun,
+    mayStillGrow: sheet.live.mayStillGrow,
+    reasoningIsLive: sheet.live.reasoningIsLive,
+    reasoningExpanded:
+      message.role === 'reasoning' &&
+      sheet.disclosures.openReasoning.has(nativeChatReasoningDisclosureKey(message.id)),
+    onToggleReasoning: sheet.disclosures.onToggleReasoning,
+    userMessageOpen: message.role === 'user' && sheet.disclosures.openUserMessages.has(message.id),
+    onToggleUserMessage: sheet.disclosures.onToggleUserMessage
   }
 }
 
