@@ -19,6 +19,7 @@ import type {
   AssistantRecord
 } from '../../../../shared/assistants/assistant-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { newAssistantChat, openAssistantChat, unpinAssistant } from './assistant-actions'
 
 const NEEDS_YOU = { kind: 'needs', count: 1 } as const
@@ -33,11 +34,18 @@ export function AssistantRow({ assistant }: { assistant: AssistantRecord }): Rea
   const tabTitles = useAppStore((s) =>
     (s.unifiedTabsByWorktree[workspaceId] ?? []).map((tab) => tab.label).join('\n')
   )
+  // Any chat's turn starting or ending, which the combined status misses while another one runs.
+  const agentRevision = useAppStore((s) => s.agentStatusByPaneKey.projection.revision(workspaceId))
+  // The folder tells apart the same agent pinned twice.
+  const folder = useAppStore(
+    (s) => selectFolderWorkspaces(s).find((entry) => entry.id === assistant.folderWorkspaceId)?.name
+  )
   const [open, setOpen] = useState(false)
   const [chats, setChats] = useState<AssistantChatRow[]>([])
   // Kept apart from the rows, so a failed refresh still lists the chats it read before.
   const [failed, setFailed] = useState(false)
-  const label = getAgentLabel(assistant.agent)
+  const agentLabel = getAgentLabel(assistant.agent)
+  const label = folder ? `${agentLabel} (${folder})` : agentLabel
 
   const reload = useCallback(() => {
     void window.api.assistants
@@ -53,7 +61,7 @@ export function AssistantRow({ assistant }: { assistant: AssistantRecord }): Rea
     if (open) {
       reload()
     }
-  }, [open, reload, status, tabTitles])
+  }, [open, reload, status, tabTitles, agentRevision])
 
   return (
     <div data-assistant-row={assistant.id}>
@@ -69,7 +77,8 @@ export function AssistantRow({ assistant }: { assistant: AssistantRecord }): Rea
             className={cn('size-3 shrink-0 text-muted-foreground', open && 'rotate-90')}
           />
           <AgentIcon agent={assistant.agent} size={14} />
-          <span className="truncate">{label}</span>
+          <span className="truncate">{agentLabel}</span>
+          {folder ? <span className="truncate text-xs text-muted-foreground">{folder}</span> : null}
         </button>
         {status === 'permission' ? <WorktreeCardStatusPill signal={NEEDS_YOU} /> : null}
         <Button
