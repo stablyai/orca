@@ -182,6 +182,8 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
 
     filterRepoIds: [],
     setFilterRepoIds: (ids) => set({ filterRepoIds: ids }),
+    filterProjectGroupIds: [],
+    setFilterProjectGroupIds: (ids) => set({ filterProjectGroupIds: ids }),
 
     ...createAgentsViewPreferenceActions(set),
 
