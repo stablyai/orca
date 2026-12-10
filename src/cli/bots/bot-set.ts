@@ -46,7 +46,9 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
     const result =
       manager === undefined
         ? await callBots<BotUpdateResult>(client, 'bots.update', params)
-        : await updateBotWithReportsTo(client, params, bots, bot, manager)
+        : await updateBotWithReportsTo(client, params, bot, manager, async () => {
+            return (await callBots<BotsListResult>(client, 'bots.list')).result.bots
+          })
     printResult(result, json, (saved) => {
       const lines: string[] = []
       if (launch) {

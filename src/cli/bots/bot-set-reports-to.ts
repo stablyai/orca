@@ -29,45 +29,42 @@ export function botReportsToTarget(bots: readonly Bot[], to: string): Bot | null
   return manager
 }
 
-// The host refuses with one of two codes. Which saved line caused it is read from `bots`, the list this
-// command already fetched; that list may be older than the answer, so a cause is named only when the
-// list shows it.
-function refusal(code: string, bots: readonly Bot[], bot: Bot, manager: Bot | null): string | null {
-  if (!manager || (code !== BOT_REPORTS_TO_UNKNOWN && code !== BOT_REPORTS_TO_CYCLE)) {
-    return null
-  }
+// Why the host refused, in words. `bots` is a list read after the refusal (null when that read failed):
+// the list the command started from may be older than the host's answer, so a cause is named only when
+// the later list shows it.
+function refusal(code: string, bots: readonly Bot[] | null, bot: Bot, manager: Bot): string {
   const name = JSON.stringify(bot.name)
   const under = JSON.stringify(manager.name)
   const unchanged = `${name} was not changed:`
   if (manager.id === bot.id) {
     return `${unchanged} a bot cannot report to itself. Use --reports-to owner to clear it.`
   }
-  // The command names the bot by id, and only an id made of plain characters: a name can hold `$` or
-  // a backquote, which a shell would expand in a pasted command.
-  const clear = /^[\w-]+$/.test(manager.id)
-    ? `clear the line of ${under} first: orca bot set --bot ${manager.id} --reports-to owner`
-    : `clear the line of ${under} first, with --reports-to owner.`
-  const line = botReportingLine(bots, manager.id)
-  if (code === BOT_REPORTS_TO_CYCLE && line.above.includes(bot.id)) {
+  // In words, with no command to paste: a printed one would drop this command's host selection, and
+  // a bot's name or id is not safe to put on a shell line.
+  const clear = `clear the line of ${under} first: rerun \`orca bot set\` for that bot with --reports-to owner, using the same host selection as this command.`
+  const listed = bots?.some((entry) => entry.id === manager.id)
+  const line = bots && listed ? botReportingLine(bots, manager.id) : null
+  if (line && code === BOT_REPORTS_TO_CYCLE && line.above.includes(bot.id)) {
     return `${unchanged} ${under} reports to ${name}, directly or through another bot, so filing ${name} under it would make a loop. To file ${name} there, ${clear}`
   }
-  if (line.damage === code) {
-    const damage =
-      code === BOT_REPORTS_TO_CYCLE ? 'loops' : 'names a bot that is no longer on this host'
+  if (line && line.damage === code) {
+    const damage = code === BOT_REPORTS_TO_CYCLE ? 'loops' : 'names a bot that is not on this host'
     return `${unchanged} the saved line above ${under} ${damage}, so no bot can be filed under ${under}. To repair it, ${clear}`
   }
-  return code === BOT_REPORTS_TO_CYCLE
-    ? `${unchanged} under ${under} it would be saved in a loop. Run \`orca bot list\` for the lines as they are now.`
-    : `${unchanged} ${under} is no longer on this host. Run \`orca bot list\`.`
+  if (listed === false && code === BOT_REPORTS_TO_UNKNOWN) {
+    return `${unchanged} ${under} is no longer on this host. Run \`orca bot list\`.`
+  }
+  return `${unchanged} the host would not file it under ${under}, and its bots as listed now do not show why. The lines may have changed while this command ran. Run \`orca bot list\` for them as they are now.`
 }
 
-/** `bots.update` on a host that stores reporting lines; an older host's strict update would refuse the field. */
+/** `bots.update` on a host that stores reporting lines; an older host's strict update would refuse the
+ *  field. `readBots` lists the host's bots again, to put a refusal in words. */
 export function updateBotWithReportsTo(
   client: HandlerContext['client'],
   params: BotUpdateParams,
-  bots: readonly Bot[],
   bot: Bot,
-  manager: Bot | null
+  manager: Bot | null,
+  readBots: () => Promise<readonly Bot[]>
 ) {
   return client
     .call<BotUpdateResult>('bots.update', params, {
@@ -90,12 +87,14 @@ export function updateBotWithReportsTo(
         }
       }
     })
-    .catch((error: unknown) => {
-      if (error instanceof RuntimeClientError) {
-        const message = refusal(error.code, bots, bot, manager)
-        if (message) {
-          throw new RuntimeClientError(error.code, message)
-        }
+    .catch(async (error: unknown) => {
+      if (
+        manager &&
+        error instanceof RuntimeClientError &&
+        (error.code === BOT_REPORTS_TO_UNKNOWN || error.code === BOT_REPORTS_TO_CYCLE)
+      ) {
+        const bots = await readBots().catch(() => null)
+        throw new RuntimeClientError(error.code, refusal(error.code, bots, bot, manager))
       }
       throw error
     })
