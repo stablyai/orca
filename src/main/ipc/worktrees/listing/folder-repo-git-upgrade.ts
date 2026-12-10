@@ -1,7 +1,7 @@
 import type { BrowserWindow } from 'electron'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { Store } from '../../../persistence/loading-store/store'
-import { isPerforceCopyWorktreeIdForRepo } from '../../../../shared/worktree/perforce-copy-worktree'
+import { recordedCopyWorktreeIds } from '../../../perforce/perforce-copy-worktrees'
 import { findExtraFolderWorkspaceIds } from '../../../workspaces/catalog/folder-workspace-meta-presence'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { inspectFolderToGitConversion } from '../../../workspaces/catalog/folder-repo-git-conversion'
@@ -53,10 +53,10 @@ const isUpgradeCandidate = isFolderRepoGitUpgradeCandidate
 
 // The repo write would refuse upgrades hiding extra folder workspaces; skip without logging an error.
 function hasExtraFolderWorkspaces(store: Store, repo: Repo): boolean {
-  const metaById = store.getAllWorktreeMeta()
+  // Why host-scoped: another host sharing this repo id and path keeps its copies in its own rows.
   return (
-    findExtraFolderWorkspaceIds(repo, metaById).length > 0 ||
-    Object.keys(metaById).some((key) => isPerforceCopyWorktreeIdForRepo(repo, key))
+    findExtraFolderWorkspaceIds(repo, store.getAllWorktreeMeta()).length > 0 ||
+    recordedCopyWorktreeIds(store, repo).size > 0
   )
 }
 
