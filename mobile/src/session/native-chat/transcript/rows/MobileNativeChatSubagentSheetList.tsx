@@ -43,8 +43,6 @@ const KEEP_TAIL_WHEN_NEAR = { minIndexForVisible: 0, autoscrollToTopThreshold: N
 const IS_WEB = Platform.OS === 'web'
 // Consecutive pages that add no rows for this child before we stop asking.
 const MAX_EMPTY_PAGES = 8
-// How often a held correction rechecks whether the reader has settled.
-const SETTLE_RETRY_MS = 50
 // RN Web passes it through to CSS; ViewStyle doesn't name it.
 type NoBrowserAnchoring = ViewStyle & { overflowAnchor: 'none' }
 // Chromium would anchor too and double our correction; WKWebView has no CSS anchoring, so we are the only owner.
@@ -89,13 +87,12 @@ function useWebNewestEndAnchor(
     if (!IS_WEB || !scroller || !content || typeof ResizeObserver === 'undefined') {
       return
     }
-    // WebKit stops a fling on any scroll write, so hold corrections while the reader touches or scrolls.
+    // WebKit stops a fling on any scroll write; like the main chat, skip corrections while the reader touches or scrolls and let the moving view absorb the drift.
     const motion = new MobileNativeChatScrollMotion(scroller.scrollTop)
     const detachInput = motion.attach(scroller)
     let anchor: SubagentSheetAnchor | null = null
-    // Shift owed while the reader was moving; paid once they settle.
+    // Growth booked since the anchor was picked, written in the same pass.
     let owed = 0
-    let retry: ReturnType<typeof setTimeout> | undefined
     const remember = (offset: number): void => {
       anchor = offset > NEAR_TAIL_PX ? pickSubagentSheetAnchor(drawnCells(scroller), offset) : null
       if (!anchor) {
@@ -103,16 +100,12 @@ function useWebNewestEndAnchor(
       }
     }
     const pay = (): void => {
-      retry = undefined
-      if (owed === 0) {
-        return
-      }
-      if (!motion.mayCorrect()) {
-        retry = setTimeout(pay, SETTLE_RETRY_MS)
-        return
-      }
       const offset = scroller.scrollTop + owed
+      const write = owed !== 0 && motion.mayCorrect()
       owed = 0
+      if (!write) {
+        return
+      }
       list.current?.scrollToOffset({ offset, animated: false })
       motion.wrote(scroller.scrollTop)
       // Track the offset we wrote so a second resize before the scroll event does not count the shift twice.
@@ -129,9 +122,7 @@ function useWebNewestEndAnchor(
         NEAR_TAIL_PX
       )
       remember(scroller.scrollTop)
-      if (retry === undefined) {
-        pay()
-      }
+      pay()
     }
     const onScroll = (): void => {
       motion.scrolled(
@@ -146,7 +137,6 @@ function useWebNewestEndAnchor(
     observer.observe(content)
     scroller.addEventListener('scroll', onScroll, { passive: true })
     return () => {
-      clearTimeout(retry)
       observer.disconnect()
       detachInput()
       scroller.removeEventListener('scroll', onScroll)
