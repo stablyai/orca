@@ -95,6 +95,16 @@ export type DeepSeekResolvedConfig = {
   error: string | null
 }
 
+export type OpenRouterRateLimitConfig = {
+  apiKey: string
+  source: 'saved' | 'env' | null
+}
+
+export type OpenRouterResolvedConfig = {
+  config: OpenRouterRateLimitConfig
+  error: string | null
+}
+
 export type GeminiCliOAuthEnabledResolver = () => boolean
 export type ClaudeOAuthUsageEnabledResolver = () => boolean
 export type MuseUsageEnabledResolver = () => boolean
@@ -160,6 +170,7 @@ export type InternalRateLimitState = {
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
   deepseek: ProviderRateLimits | null
+  openrouter: ProviderRateLimits | null
 }
 
 export function normalizePollingInterval(ms: number): number {

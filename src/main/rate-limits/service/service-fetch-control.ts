@@ -1,4 +1,12 @@
 import { RateLimitServicePublication } from './service-publication'
+import type {
+  DeepSeekRateLimitConfig,
+  GeminiCliOAuthEnabledResolver,
+  MiniMaxRateLimitConfig,
+  OpenCodeGoRateLimitConfig,
+  OpenRouterRateLimitConfig,
+  ZcodePlanRateLimitConfig
+} from './service-types'
 
 export abstract class RateLimitServiceFetchControl extends RateLimitServicePublication {
   protected antigravityInFlightAborted = false
@@ -22,7 +30,8 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
       !this.copilotOnlyFetchQueued &&
       !this.openCodeGoOnlyFetchQueued &&
       !this.zcodeOnlyFetchQueued &&
-      !this.deepseekOnlyFetchQueued
+      !this.deepseekOnlyFetchQueued &&
+      !this.openrouterOnlyFetchQueued
     ) {
       return Promise.resolve()
     }
@@ -44,7 +53,8 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
       this.copilotOnlyFetchQueued ||
       this.openCodeGoOnlyFetchQueued ||
       this.zcodeOnlyFetchQueued ||
-      this.deepseekOnlyFetchQueued
+      this.deepseekOnlyFetchQueued ||
+      this.openrouterOnlyFetchQueued
     ) {
       return
     }
@@ -134,6 +144,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
     this.openCodeGoOnlyFetchQueued = false
     this.zcodeOnlyFetchQueued = false
     this.deepseekOnlyFetchQueued = false
+    this.openrouterOnlyFetchQueued = false
   }
 
   protected resolveAndClearFetchIdleWaiters(): void {
@@ -147,5 +158,41 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
     for (const resolve of antigravityResolvers) {
       resolve()
     }
+  }
+
+  setOpenCodeGoConfigResolver(
+    resolver: () => OpenCodeGoRateLimitConfig,
+    apiKeyResolver?: () => string | null | Promise<string | null>
+  ): void {
+    this.openCodeGoConfigResolver = resolver
+    this.openCodeGoApiKeyResolver = apiKeyResolver ?? null
+  }
+
+  setMiniMaxConfigResolver(
+    resolver: () => MiniMaxRateLimitConfig | Promise<MiniMaxRateLimitConfig>
+  ): void {
+    this.miniMaxConfigResolver = resolver
+  }
+
+  setZcodePlanConfigResolver(
+    resolver: () => ZcodePlanRateLimitConfig | Promise<ZcodePlanRateLimitConfig>
+  ): void {
+    this.zcodePlanConfigResolver = resolver
+  }
+
+  setGeminiCliOAuthEnabledResolver(resolver: GeminiCliOAuthEnabledResolver): void {
+    this.geminiCliOAuthEnabledResolver = resolver
+  }
+
+  setDeepSeekConfigResolver(
+    resolver: () => DeepSeekRateLimitConfig | Promise<DeepSeekRateLimitConfig>
+  ): void {
+    this.deepSeekConfigResolver = resolver
+  }
+
+  setOpenRouterConfigResolver(
+    resolver: () => OpenRouterRateLimitConfig | Promise<OpenRouterRateLimitConfig>
+  ): void {
+    this.openRouterConfigResolver = resolver
   }
 }
