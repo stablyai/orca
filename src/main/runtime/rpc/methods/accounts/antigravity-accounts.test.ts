@@ -597,7 +597,7 @@ it('list after an outside login change marks the new account active with one for
         resetDescription: null
       }
     ],
-    updatedAt: Date.now(),
+    updatedAt: Date.parse('2026-12-01T12:00:00Z'),
     error: null,
     status: 'ok',
     usageMetadata: { source: 'cli', attemptedSources: ['cli'], authProvenance: 'host' }

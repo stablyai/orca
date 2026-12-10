@@ -20,6 +20,7 @@ type Entry = {
   snapshot: AgyAccountListSnapshot
   listeners: Set<() => void>
   writeSequence: number
+  renameSequence: number
   inFlight: Promise<AntigravityAccountState | null> | null
   coalescingTick: boolean
   rereadQueued: boolean
@@ -41,6 +42,7 @@ function getOrCreateEntry(key: string): Entry {
       snapshot: EMPTY_SNAPSHOT,
       listeners: new Set(),
       writeSequence: 0,
+      renameSequence: 0,
       inFlight: null,
       coalescingTick: false,
       rereadQueued: false,
@@ -106,7 +108,7 @@ function commit(entry: Entry, next: AgyAccountListSnapshot): void {
 export const captureAgyAccountListSequence = (
   owner: RuntimeClientTarget,
   target: AntigravityAccountTarget
-): number => entries.get(agyAccountListKey(owner, target))?.writeSequence ?? 0
+): number => entries.get(agyAccountListKey(owner, target))?.renameSequence ?? 0
 
 export function refreshAgyAccountList(
   owner: RuntimeClientTarget,
@@ -124,6 +126,7 @@ export function refreshAgyAccountList(
     return entry.inFlight
   }
   const sequence = entry.writeSequence
+  const renameAtStart = entry.renameSequence
   entry.coalescingTick = true
   queueMicrotask(() => {
     entry.coalescingTick = false
@@ -134,7 +137,7 @@ export function refreshAgyAccountList(
         if (entry.writeSequence === sequence) {
           entry.writeSequence += 1
           commit(entry, {
-            state: reconcileRenames(next, sequence, entry.committedRenames),
+            state: reconcileRenames(next, renameAtStart, entry.committedRenames),
             error: null
           })
         }
@@ -193,9 +196,8 @@ export function applyAgyAccountRename(
 ): void {
   const key = agyAccountListKey(owner, target)
   const entry = getOrCreateEntry(key)
-  entry.committedRenames.set(accountId, { afterSequence: entry.writeSequence, displayName })
-  entry.writeSequence += 1
-  entry.inFlight = null
+  entry.committedRenames.set(accountId, { afterSequence: entry.renameSequence, displayName })
+  entry.renameSequence += 1
   if (entry.snapshot.state) {
     commit(entry, {
       state: withDisplayName(entry.snapshot.state, accountId, displayName),
@@ -209,18 +211,12 @@ const resolveAccountIds = (
   state: AntigravityAccountState | null,
   fallback?: AgyAccountIdFallback
 ) => {
-  if (!state) {
-    return {
-      activeAccountId: fallback?.activeAccountId ?? fallback?.liveAccountId ?? null,
-      selectedAccountId: fallback?.selectedAccountId ?? fallback?.liveAccountId ?? null
-    }
-  }
-  if (state.currentAccount?.unread === true) {
+  if (!state || state.currentAccount?.unread === true) {
     return {
       activeAccountId:
-        state.activeAccountId ?? fallback?.liveAccountId ?? fallback?.activeAccountId ?? null,
+        state?.activeAccountId ?? fallback?.liveAccountId ?? fallback?.activeAccountId ?? null,
       selectedAccountId:
-        state.selectedAccountId ?? fallback?.liveAccountId ?? fallback?.selectedAccountId ?? null
+        state?.selectedAccountId ?? fallback?.liveAccountId ?? fallback?.selectedAccountId ?? null
     }
   }
   return { activeAccountId: state.activeAccountId, selectedAccountId: state.selectedAccountId }
@@ -300,7 +296,8 @@ export function useAgyAccountList(
     follow && targetRuntime === 'host',
     snapshot.state,
     () => void refresh({ fresh: true, quiet: true }),
-    onLoginChange ?? noop
+    onLoginChange ?? noop,
+    follow
   )
   return {
     ...snapshot,
