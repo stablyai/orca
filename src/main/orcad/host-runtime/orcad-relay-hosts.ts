@@ -12,6 +12,8 @@ import {
   getRuntimeEnvironmentStatusOwner
 } from '../../ipc/runtime-environments/connections/runtime-environment-request-connections'
 import { isRuntimeEnvironmentManuallyDisconnected } from '../../ipc/runtime-environments/connectivity/runtime-environment-manual-disconnect'
+import { readSavedRuntimeEnvironmentIds } from '../../ipc/runtime-environments/catalog/runtime-environment-saved-ids'
+import type { RuntimeHostStatusOwner } from '../../../shared/remote-runtime/host-status/runtime-host-status-owner'
 import { findRelayableEnvironment } from '../../ipc/runtime-environments/mobile-relay/relayable-runtime-environments'
 import { getActiveTeamCapabilities } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 
@@ -39,8 +41,10 @@ export function createOrcadRelayHosts(userDataPath: string): {
     }
   })
   const retirementListeners = new Set<(environmentId: string) => void>()
+  let live = true
   const watch = watchSavedServers({
     read: () => listEnvironments(userDataPath),
+    readSavedIds: () => readSavedRuntimeEnvironmentIds(userDataPath, { requireStoreFile: false }),
     onCatalogChanged: servers.onCatalogChanged,
     retire: (environmentId) => {
       for (const listener of retirementListeners) {
@@ -49,7 +53,11 @@ export function createOrcadRelayHosts(userDataPath: string): {
     },
     added: (environment) => {
       if (isRelayableServer(environment)) {
-        void activateStatusOwner(userDataPath, environment.id)
+        void activateStatusOwner(
+          environment.id,
+          () => getRuntimeEnvironmentStatusOwner(userDataPath, environment.id),
+          () => live
+        )
       }
     },
     // Its status owner and sockets would otherwise keep the removed pairing verified and connected.
@@ -90,7 +98,10 @@ export function createOrcadRelayHosts(userDataPath: string): {
         return () => retirementListeners.delete(listener)
       }
     },
-    stop: watch.stop
+    stop: () => {
+      live = false
+      watch.stop()
+    }
   }
 }
 
@@ -101,12 +112,15 @@ function isRelayableServer(environment: KnownRuntimeEnvironment): boolean {
 /** What a desktop's runtime-environment handlers do for its saved servers, for a host that has none:
  *  - `added` sees each server new or paired again since the last read, so its status owner is
  *    active and a server coming back publishes contact: the relay then re-syncs its phones.
- *  - `retire` ends the relay links of a server that left the saved list or was paired again
- *    (`orca environment rm` / `add` only rewrite it), and `removed` its connections. Every server
- *    a link resolved is checked by a later read, even one before any read succeeded; a failed
- *    read is retried. */
+ *  - `retire` ends the relay links of a server that left the listing or was paired again
+ *    (`orca environment rm` / `add` only rewrite it). `removed` closes its connections, but only
+ *    once the saved ids prove it deleted: an unreadable record is unlisted yet still saved.
+ *  Every server a link resolved is checked by a later read, even one before any read succeeded;
+ *  a failed read, or saved ids that can't be read while a removal is unproven, is retried. */
 export function watchSavedServers(deps: {
   read: () => Promise<readonly KnownRuntimeEnvironment[]>
+  /** Every id still saved, unreadable records included; null when that can't be proven. */
+  readSavedIds: () => Promise<ReadonlySet<string> | null>
   onCatalogChanged: PairedServerRelayHosts['onCatalogChanged']
   retire: (environmentId: string) => void
   added: (environment: KnownRuntimeEnvironment) => void
@@ -114,6 +128,8 @@ export function watchSavedServers(deps: {
 }): { noteResolved: (environmentId: string, revision?: number) => void; stop: () => void } {
   let seen = new Map<string, number | undefined>()
   let listed = new Map<string, number>()
+  // Unlisted, but not yet proven deleted.
+  const unlisted = new Set<string>()
   let stopped = false
   let running = false
   let requested = false
@@ -133,7 +149,7 @@ export function watchSavedServers(deps: {
         deps.retire(environmentId)
       }
       if (!next.has(environmentId)) {
-        deps.removed(environmentId)
+        unlisted.add(environmentId)
       }
     }
     // Servers resolved during the read are checked against the next read.
@@ -142,8 +158,28 @@ export function watchSavedServers(deps: {
     const previous = listed
     listed = next
     for (const environment of saved) {
+      unlisted.delete(environment.id)
       if (previous.get(environment.id) !== next.get(environment.id)) {
         deps.added(environment)
+      }
+    }
+    await closeDeleted()
+  }
+  const closeDeleted = async (): Promise<void> => {
+    if (unlisted.size === 0) {
+      return
+    }
+    const savedIds = await deps.readSavedIds()
+    if (stopped) {
+      return
+    }
+    if (!savedIds) {
+      throw new Error('Could not prove which saved servers were removed')
+    }
+    for (const environmentId of unlisted) {
+      if (!savedIds.has(environmentId)) {
+        unlisted.delete(environmentId)
+        deps.removed(environmentId)
       }
     }
   }
@@ -171,7 +207,9 @@ export function watchSavedServers(deps: {
     })()
   }
   request()
-  const stopWatch = deps.onCatalogChanged?.(request)
+  // The watch takes its first snapshot later: a write between that and the read above is not an
+  // event, so read again once it has.
+  const stopWatch = deps.onCatalogChanged?.(request, { onSeeded: request })
   return {
     // A read that starts after this checks it, even if the list never changes again.
     noteResolved: (environmentId, revision) => {
@@ -188,14 +226,19 @@ export function watchSavedServers(deps: {
   }
 }
 
-async function activateStatusOwner(userDataPath: string, environmentId: string): Promise<void> {
+/** `live` is read after the owner resolves: a relay stopped meanwhile starts no status work. */
+export async function activateStatusOwner(
+  environmentId: string,
+  owner: () => Promise<Pick<RuntimeHostStatusOwner, 'activate'>>,
+  live: () => boolean
+): Promise<void> {
   if (isRuntimeEnvironmentManuallyDisconnected(environmentId)) {
     return
   }
   try {
-    const owner = await getRuntimeEnvironmentStatusOwner(userDataPath, environmentId)
-    if (!isRuntimeEnvironmentManuallyDisconnected(environmentId)) {
-      owner.activate()
+    const resolved = await owner()
+    if (live() && !isRuntimeEnvironmentManuallyDisconnected(environmentId)) {
+      resolved.activate()
     }
   } catch (error) {
     console.warn('[orcad] Could not watch a saved server for the phone relay:', error)

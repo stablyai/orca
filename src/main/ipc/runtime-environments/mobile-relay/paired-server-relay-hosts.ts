@@ -48,9 +48,11 @@ export type PairedServerRelayHosts = Pick<
   | 'serverStateForOpening'
   | 'userDisconnects'
   | 'onStatusChanged'
-  | 'onCatalogChanged'
   | 'watchChanges'
->
+> & {
+  /** `onSeeded` runs once the registry watch has its first snapshot; writes before it are no event. */
+  onCatalogChanged: (listener: () => void, options?: { onSeeded?: () => void }) => () => void
+}
 
 // Why: a WSL host is this desktop's own distro; a phone reaches it only while it already runs.
 // A phone's open of a sleeping recipe VM is answered before the phone itself gives up.
@@ -144,6 +146,11 @@ export function createPairedServerRelayHosts(options: {
         signal
       )
       const { environment } = prepared
+      // Preparation resolves by selector, which also matches names: a server removed meanwhile
+      // must not be answered by another one named like its id.
+      if (prepared.before.id !== environmentId || environment.id !== environmentId) {
+        return null
+      }
       return {
         environmentId,
         fence: relayHostFence(environment),
@@ -224,14 +231,22 @@ function relayHostFence(environment: KnownRuntimeEnvironment): string {
 
 /** One registry watch for every relay listener, open while any is subscribed. */
 function sharedRegistryWatch(userDataPath: string): {
-  subscribe: (listener: () => void) => () => void
+  subscribe: PairedServerRelayHosts['onCatalogChanged']
 } {
   const listeners = new Set<{ listener: () => void }>()
+  const seedListeners = new Set<() => void>()
+  let seeded = false
   let stopWatch: (() => void) | null = null
   return {
-    subscribe: (listener) => {
+    subscribe: (listener, options) => {
       const entry = { listener }
       listeners.add(entry)
+      const onSeeded = options?.onSeeded
+      if (onSeeded && seeded) {
+        queueMicrotask(onSeeded)
+      } else if (onSeeded) {
+        seedListeners.add(onSeeded)
+      }
       stopWatch ??= watchRuntimeEnvironmentRegistry(
         userDataPath,
         () => {
@@ -245,13 +260,26 @@ function sharedRegistryWatch(userDataPath: string): {
           }
         },
         'Phone server list',
-        { deferInitialBind: true }
+        {
+          deferInitialBind: true,
+          onSeeded: () => {
+            seeded = true
+            for (const seededListener of seedListeners) {
+              seedListeners.delete(seededListener)
+              seededListener()
+            }
+          }
+        }
       )
       return () => {
         listeners.delete(entry)
+        if (onSeeded) {
+          seedListeners.delete(onSeeded)
+        }
         if (listeners.size === 0) {
           stopWatch?.()
           stopWatch = null
+          seeded = false
         }
       }
     }

@@ -23,6 +23,7 @@ import {
   getRuntimeEnvironmentStatusSnapshot
 } from '../../ipc/runtime-environments/connections/runtime-environment-request-connections'
 import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { createPairedServerRelayHosts } from '../../ipc/runtime-environments/mobile-relay/paired-server-relay-hosts'
 import { createOrcadRelayHosts } from './orcad-relay-hosts'
 
 const hubData = mkdtempSync(join(tmpdir(), 'orcad-relay-hub-'))
@@ -151,5 +152,27 @@ describe('a headless hub relays its phones to the servers it saved', () => {
       environmentId
     ])
     expect(await hosts.resolve('wsl:ubuntu')).toBeNull()
+  })
+
+  it('never answers a server removed while it was prepared with another named like its id', async () => {
+    const registry = mkdtempSync(join(tmpdir(), 'orcad-relay-registry-'))
+    const goneId = 'gone-server-id'
+    const namesake = await addEnvironmentFromPairingCode(registry, {
+      name: goneId,
+      pairingCode: encodePairingOffer({
+        v: 2,
+        endpoint: 'ws://127.0.0.1:41001',
+        publicKeyB64: Buffer.alloc(32, 2).toString('base64'),
+        deviceToken: 'namesake-token',
+        pairedDeviceId: 'namesake-client'
+      })
+    })
+    // The exact-ID check passed, then the server was removed before preparation read the store.
+    const hosts = createPairedServerRelayHosts({
+      userDataPath: registry,
+      listRelayable: async () => [],
+      findRelayable: async () => ({ environment: namesake, reach: null })
+    })
+    expect(await hosts.resolve(goneId)).toBeNull()
   })
 })

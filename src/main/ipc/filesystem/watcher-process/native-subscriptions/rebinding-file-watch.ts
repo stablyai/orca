@@ -55,7 +55,8 @@ export function watchFileAcrossReplacement(
   path: string,
   onChange: (type: RebindingFileChangeType) => void,
   onError: (error: Error) => void,
-  options?: { deferInitialBind?: boolean }
+  /** `onSeeded`, deferred binds only: the first snapshot is taken; earlier writes fire no change. */
+  options?: { deferInitialBind?: boolean; onSeeded?: () => void }
 ): RebindingFileWatch {
   let watcher: FSWatcher | null = null
   let boundIdentity: string | null = null
@@ -140,6 +141,7 @@ export function watchFileAcrossReplacement(
           bind(current.identity)
         }
       }
+      options?.onSeeded?.()
       return
     }
     if (current === 'unreadable') {
