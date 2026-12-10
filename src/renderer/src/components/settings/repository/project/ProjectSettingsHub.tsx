@@ -16,6 +16,7 @@ import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { SettingsNavigationRow } from '../../form-controls/SettingsNavigationRow'
+import { ProjectDefaultAgentRow, type SaveProjectAgent } from './ProjectDefaultAgentRow'
 
 export type ProjectSettingsSubpage =
   | 'general'
@@ -76,6 +77,7 @@ export function getProjectSubPageTitle(subpage: ProjectSettingsSubpage, t: Trans
 }
 
 type ProjectSettingsHubProps = {
+  saveAgent?: SaveProjectAgent
   repo: Repo
   project: Project | null
   yamlHooks: OrcaHooks | null
@@ -86,6 +88,7 @@ type ProjectSettingsHubProps = {
 }
 
 export function ProjectSettingsHub({
+  saveAgent,
   repo,
   project,
   yamlHooks,
@@ -136,6 +139,9 @@ export function ProjectSettingsHub({
           )}
           onClick={() => onOpenSubpage('general')}
         />
+        {project && saveAgent && (
+          <ProjectDefaultAgentRow repo={repo} project={project} save={saveAgent} />
+        )}
       </SettingsGroup>
 
       {hasContextRows ? (

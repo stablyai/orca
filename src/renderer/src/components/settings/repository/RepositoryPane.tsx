@@ -323,6 +323,7 @@ export function RepositoryPane({
       return (
         <div ref={setRepositoryPaneRootRef}>
           <ProjectSettingsHub
+            saveAgent={updateProject}
             repo={repo}
             project={project}
             yamlHooks={yamlHooks}

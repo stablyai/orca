@@ -918,6 +918,23 @@
     "refreshingDetails": "Refreshing check details…"
   },
   "settings": {
+    "projectAction": {
+      "pullRequest": "Pull request details",
+      "fixCommitFailure": "Commit failure fixes",
+      "fixPushFailure": "Push failure fixes",
+      "fixChecks": "Broken checks fixes",
+      "resolveConflicts": "Conflict resolution",
+      "resolveComments": "Review comment resolution",
+      "repoScope": "Customized for this repository",
+      "globalScope": "Using global settings",
+      "repoPrompt": "Repository custom prompt",
+      "defaultPrompt": "Orca default prompt",
+      "globalPrompt": "Global custom prompt",
+      "noArgs": "No args",
+      "repoArgs": "Repository custom args",
+      "globalArgs": "Global custom args",
+      "issueCommandSaveError": "Failed to save GitHub issue command."
+    },
     "chat": {
       "permissionsAgentsLink": "Settings → Agents",
       "permissionsTitle": "Permissions for new chats",
@@ -2921,6 +2938,8 @@
         "emptyState": "No secrets yet"
       },
       "hub": {
+        "newTabAgent": "New tab agent",
+        "followGlobal": "Follow global",
         "general": "General",
         "members": "Repositories & folders",
         "secrets": "Secrets & environment",

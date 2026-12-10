@@ -38,6 +38,203 @@
     "refreshingDetails": "正在刷新检查详情…"
   },
   "settings": {
+    "projectAction": {
+      "pullRequest": "拉取请求详情",
+      "fixCommitFailure": "修复提交失败",
+      "fixPushFailure": "修复推送失败",
+      "fixChecks": "修复未通过的检查",
+      "resolveConflicts": "解决冲突",
+      "resolveComments": "处理审查评论",
+      "repoScope": "已为此仓库自定义",
+      "globalScope": "使用全局设置",
+      "repoPrompt": "仓库自定义提示词",
+      "defaultPrompt": "Orca 默认提示词",
+      "globalPrompt": "全局自定义提示词",
+      "noArgs": "无参数",
+      "repoArgs": "仓库自定义参数",
+      "globalArgs": "全局自定义参数",
+      "issueCommandSaveError": "无法保存 GitHub 议题命令。"
+    },
+    "project": {
+      "hub": {
+        "newTabAgent": "新标签页默认代理",
+        "followGlobal": "跟随全局设置",
+        "general": "常规",
+        "members": "仓库和文件夹",
+        "secrets": "密钥和环境变量",
+        "hooks": "钩子和清理",
+        "worktrees": "工作树和文件",
+        "hosts": "主机和运行环境",
+        "agents": "代理信任策略和浏览器",
+        "mcp": "MCP 服务器",
+        "sourceControl": "源代码管理和 GitHub",
+        "memberCount_one": "{{count}} 个成员",
+        "memberCount_other": "{{count}} 个成员",
+        "envCount": "{{count}} 个环境变量",
+        "secretCount_one": "{{count}} 个密钥",
+        "secretCount_other": "{{count}} 个密钥",
+        "none": "无",
+        "generalDesc": "显示名称、图标、Jira 项目和侧边栏可见性",
+        "contextGroup": "项目上下文",
+        "contextGroupDesc": "提供给工作区、机器人和沙箱的代码、密钥、MCP 服务器和初始化钩子。",
+        "membersDesc": "此项目包含的 Git 仓库和普通文件夹",
+        "secretsDesc": "已声明的密钥名称，以及各主机上的本地保险库绑定",
+        "mcpDesc": "默认继承全局 MCP 服务器设置，可为此项目单独启用或禁用服务器",
+        "hooksDesc": "初始化和归档脚本、orca.yaml 以及工作区清理",
+        "workspaceHostsGroup": "工作区和主机",
+        "workspaceHostsGroupDesc": "各主机的检出设置、工作树默认设置和本地偏好设置。",
+        "worktreesDesc": "共享路径、稀疏检出预设和格式化工具",
+        "hostsDesc": "主机配置和本地运行环境偏好设置",
+        "agentsDesc": "文件夹信任策略和共享浏览器配置文件",
+        "sourceControlDesc": "Fork 同步、GitHub 账号和 AI 提交设置"
+      },
+      "header": {
+        "repoCount_one": "{{count}} 个仓库",
+        "repoCount_other": "{{count}} 个仓库",
+        "folderCount_one": "{{count}} 个文件夹",
+        "folderCount_other": "{{count}} 个文件夹"
+      },
+      "dangerZone": "危险操作",
+      "connectors": {
+        "awsRequired": "请输入 AWS 区域。",
+        "awsTitle": "AWS Secrets Manager",
+        "connectAwsTitle": "连接 AWS Secrets Manager",
+        "awsLocalHelp": "使用本机已登录的 AWS CLI。",
+        "awsRegionShort": "区域",
+        "awsRegionPlaceholder": "us-east-1",
+        "awsProfileShort": "配置文件（可选）",
+        "awsProfilePlaceholder": "default",
+        "verifyCliLabel": "验证 CLI 连接",
+        "awsVerifyHelp": "在终端中运行以下命令，确认 AWS CLI 已登录：",
+        "copyVerifyCmd": "复制验证命令",
+        "disconnect": "断开连接",
+        "opTitle": "1Password",
+        "connectOpTitle": "连接 1Password",
+        "opLocalHelp": "使用本机已登录的 1Password CLI (op)。",
+        "installOpCli": "CLI 文档",
+        "opVaultLabel": "默认保险库（可选）",
+        "opVaultPlaceholder": "工程团队",
+        "opAccountShort": "账号（可选）",
+        "opAccountPlaceholder": "my.1password.com",
+        "opVerifyHelp": "在终端中运行以下命令，确认 1Password CLI 已登录：",
+        "providersTitle": "密钥提供方",
+        "providersDesc": "直接从密钥管理器获取密钥，无需在 Orca 中保存其值。",
+        "cloudSandboxesRole": "云沙箱：角色",
+        "notSetUp": "尚未设置",
+        "manage": "管理",
+        "setUp": "设置",
+        "cloudSandboxesConnect": "云沙箱："
+      },
+      "env": {
+        "keyPlaceholder": "ENV_NAME",
+        "valuePlaceholder": "值",
+        "emptyPlain": "空",
+        "editValue": "编辑值",
+        "remove": "移除环境变量",
+        "removeShort": "移除变量",
+        "importEmpty": ".env 文本中没有有效的 KEY=VALUE 键值对。",
+        "importedOne": "已添加 1 个变量",
+        "importedMany": "已添加 {{count}} 个变量",
+        "invalidNameShort": "只能使用 A–Z、0–9 和下划线（_）",
+        "duplicateName": "{{key}} 已存在",
+        "removedToast": "已移除 {{key}}",
+        "title": "环境变量",
+        "descriptionShort": "供终端、代理和钩子使用的非敏感值。",
+        "importDotenv": "导入 .env",
+        "emptyState": "暂无变量",
+        "addVariable": "添加变量",
+        "edit": "编辑"
+      },
+      "members": {
+        "anchorRemoveDisabled": "初始仓库是此项目的基础，无法移除。",
+        "lastMemberRemoveDisabled": "项目必须至少包含一个仓库或文件夹。",
+        "badgeFolder": "文件夹",
+        "badgeGit": "Git",
+        "badgeInitial": "初始",
+        "localOnlyRemote": "本地 Git 仓库（无远程仓库）",
+        "defaultRemoteLabel": "远程仓库",
+        "defaultRemoteAria": "默认 Git 远程仓库",
+        "defaultRemotePlaceholder": "origin",
+        "defaultBaseBranchLabel": "基准分支",
+        "defaultBaseBranchAria": "默认基准分支",
+        "defaultBasePlaceholder": "默认",
+        "saveFailed": "无法保存项目成员，请重试。",
+        "remove": "移除成员",
+        "upgradedToGit": "已检测到 Git 仓库，并将 {{name}} 作为 Git 仓库添加",
+        "refreshNoneFound": "文件夹中没有发现新仓库",
+        "refreshAdded_one": "已从文件夹添加 {{count}} 个仓库",
+        "refreshAdded_other": "已从文件夹添加 {{count}} 个仓库",
+        "title": "仓库和文件夹",
+        "description": "新工作区会包含这些成员。对关联文件夹的更改会在工作区之间共享。",
+        "addMenu": "添加",
+        "addPlainFolder": "从磁盘添加仓库或文件夹…",
+        "refreshFolderRepos": "扫描文件夹中的仓库…",
+        "connectGitHubRepo": "连接 GitHub 仓库…",
+        "connectGitHubRepoSoon": "GitHub App · 将随 Cloud 推出",
+        "linkExistingSubmenu": "关联现有仓库"
+      },
+      "secrets": {
+        "duplicateName": "{{name}} 已存在",
+        "whitespaceValueError": "密钥值不能全部为空格。",
+        "addSecret": "添加密钥",
+        "editDialogTitle": "编辑 {{name}}",
+        "setDialogTitle": "设置 {{name}}",
+        "savedOnHost": "已保存在 {{host}} 上",
+        "nameLabel": "名称",
+        "addPlaceholder": "DATABASE_URL",
+        "sourceShort": "来源",
+        "sourceValue": "值",
+        "providerAws": "AWS Secrets Manager",
+        "providerOnePassword": "1Password",
+        "valueOptionalLabel": "值（可选）",
+        "placeholderVaultShort": "粘贴密钥值",
+        "hideValue": "隐藏值",
+        "showValue": "显示值",
+        "awsNotSetup": "此项目尚未设置 AWS Secrets Manager。",
+        "setupAws": "设置 AWS",
+        "awsSecretIdLabel": "密钥名称或 ARN",
+        "placeholderAws": "prod/app/secrets 或 arn:aws:secretsmanager:…",
+        "optionsLabel": "选项",
+        "placeholderAwsJsonKey": "JSON 键（可选）",
+        "placeholderAwsRegion": "AWS 区域（可选）",
+        "opNotSetup": "此项目尚未设置 1Password。",
+        "setupOp": "设置 1Password",
+        "opRefLabelShort": "密钥引用",
+        "placeholderOnePasswordVault": "op://{{vault}}/item/field",
+        "placeholderOnePassword": "op://vault/item/field",
+        "opRefFormatHint": "使用 op://<vault>/<item>/<field> 格式",
+        "localHost": "此设备",
+        "notSet": "未设置",
+        "savedOnThisDevice": "已保存在此设备上",
+        "hostEnvPrefix": "主机环境变量",
+        "yamlSourceBadge": "orca.yaml",
+        "statusReady": "就绪",
+        "statusFailed": "失败",
+        "setValue": "设置值",
+        "moreActions": "密钥操作",
+        "clearValue": "清除值",
+        "removeSecret": "移除密钥",
+        "removeFailed": "无法移除密钥 {{name}}，请重试。",
+        "removePartialHosts": "已移除 {{name}}，但无法清除以下主机上保存的值：{{hosts}}",
+        "saveFailed": "无法保存密钥 {{name}}，请重试。",
+        "providerDisconnected": "已断开连接",
+        "declaredInYaml": "已在 orca.yaml 中声明",
+        "secretsTitle": "密钥",
+        "descriptionShort": "每次启动终端或代理时，各主机会获取相应的密钥值。",
+        "readySummary": "共 {{total}} 个，{{ready}} 个已就绪",
+        "docsLink": "文档",
+        "targetHost": "主机上的绑定",
+        "checkShort": "检查",
+        "emptyState": "暂无密钥"
+      },
+      "general": {
+        "identityDesc": "名称、图标和项目默认设置。"
+      },
+      "worktrees": {
+        "defaultsTitle": "工作树默认设置",
+        "defaultsDesc": "新工作树的默认分支、目录和可见性。"
+      }
+    },
     "chat": {
       "permissionsAgentsLink": "设置 → 智能体",
       "permissionsTitle": "新聊天的权限",
@@ -1072,6 +1269,7 @@
       "teamManaged": "由你的团队设置"
     },
     "breadcrumb": {
+      "projectSettings": "项目设置",
       "settings": "设置",
       "label": "设置导航路径",
       "close": "关闭设置"
@@ -1548,8 +1746,20 @@
         "on": "在此仓库中已开启",
         "add": "为此仓库添加服务器",
         "files": "来自此仓库的文件",
-        "open": "打开 {{file}}"
-      }
+        "open": "打开 {{file}}",
+        "inheritedDescription": "继承 {{host}} 上为所有工作区启用的全局 MCP 服务器。可在下方为此项目单独启用或禁用服务器。",
+        "manageGlobal": "管理全局设置",
+        "scopeInherited": "已继承",
+        "scopeOffHere": "在此处禁用",
+        "scopeOnlyHere": "项目单独配置"
+      },
+      "folder": {
+        "add": "为此文件夹添加服务器",
+        "files": "来自此文件夹中的文件",
+        "on": "已在此文件夹启用"
+      },
+      "refresh": "刷新",
+      "unreachable": "无法访问 {{host}}。请确认主机在线且已连接后重试。"
     },
     "navigation": {
       "accounts": {
@@ -1647,6 +1857,18 @@
         "loadFailed": "无法加载此主机保存的 Gitea 服务器 URL。",
         "retryLoad": "重试"
       }
+    },
+    "projectGroup": {
+      "upgradeBannerDescription": "将此文件夹组转换为一个多仓库项目，统一管理工作树和源代码。现有的自定义钩子和工作区将予以保留。",
+      "upgradeBannerTitle": "升级为多仓库项目",
+      "upgradeButton": "升级为多仓库项目",
+      "upgradeUnavailable": "此组没有可升级的本地仓库。",
+      "upgradedToMultiRepo": "已将“{{name}}”升级为多仓库项目"
+    },
+    "projects": {
+      "overviewDescription": "选择一个项目，配置其仓库、密钥、钩子和工作区默认设置。",
+      "scripts": "脚本",
+      "showCheckouts": "显示 {{name}} 的检出目录"
     }
   },
   "menu": {
@@ -23158,7 +23380,15 @@
         "folderSetupDescription": "创建新工作区后运行的本地脚本和共享脚本",
         "folderArchiveDescription": "移除工作区前运行的本地脚本和共享脚本",
         "folderSetupFieldDescription": "在新工作区创建后运行，可用于创建子工作树、安装依赖、复制 env 文件",
-        "folderArchiveFieldDescription": "在移除工作区前运行"
+        "folderArchiveFieldDescription": "在移除工作区前运行",
+        "approveOrcaYaml": "批准",
+        "approveOrcaYamlAria": "批准 orca.yaml 脚本",
+        "orcaYamlApprovalDescription": "批准后，共享仓库脚本可直接运行，无需每次确认。",
+        "orcaYamlApprovalTitle": "orca.yaml 脚本",
+        "orcaYamlApproved": "已批准",
+        "orcaYamlNeedsApproval": "需要批准",
+        "revokeOrcaYamlApproval": "撤销批准",
+        "revokeOrcaYamlApprovalAria": "撤销对 orca.yaml 脚本的批准"
       },
       "workspaceCleanup": {
         "title": "工作区清理",
@@ -23358,7 +23588,10 @@
           "rulesDescription": "此项目适用哪些工作区清理规则",
           "keywordCleanup": "清理",
           "keywordDelete": "删除",
-          "keywordMerged": "已合并"
+          "keywordMerged": "已合并",
+          "dialogRuleTitle": "{{name}} 的清理规则",
+          "followingGlobal": "沿用全局规则：{{rules}}。",
+          "paused": "{{name}} 的自动清理已暂停。"
         }
       },
       "bitbucket": {
@@ -25318,7 +25551,9 @@
     "cancel": "取消",
     "unassigned": "未分配",
     "copy": "复制",
-    "delete": "删除"
+    "delete": "删除",
+    "save": "保存",
+    "undo": "撤销"
   },
   "fileExplorer": {
     "root": {

@@ -755,6 +755,203 @@
     "refreshingDetails": "正在重新整理檢查詳情…"
   },
   "settings": {
+    "projectAction": {
+      "pullRequest": "提取要求詳細資料",
+      "fixCommitFailure": "修正提交失敗",
+      "fixPushFailure": "修正推送失敗",
+      "fixChecks": "修正未通過的檢查",
+      "resolveConflicts": "解決衝突",
+      "resolveComments": "處理審查留言",
+      "repoScope": "已為此儲存庫自訂",
+      "globalScope": "使用全域設定",
+      "repoPrompt": "儲存庫自訂提示詞",
+      "defaultPrompt": "Orca 預設提示詞",
+      "globalPrompt": "全域自訂提示詞",
+      "noArgs": "無引數",
+      "repoArgs": "儲存庫自訂引數",
+      "globalArgs": "全域自訂引數",
+      "issueCommandSaveError": "無法儲存 GitHub 議題指令。"
+    },
+    "project": {
+      "header": {
+        "repoCount_one": "{{count}} 個儲存庫",
+        "repoCount_other": "{{count}} 個儲存庫",
+        "folderCount_one": "{{count}} 個資料夾",
+        "folderCount_other": "{{count}} 個資料夾"
+      },
+      "dangerZone": "危險操作",
+      "connectors": {
+        "awsRequired": "請輸入 AWS 區域。",
+        "awsTitle": "AWS Secrets Manager",
+        "connectAwsTitle": "連線至 AWS Secrets Manager",
+        "awsLocalHelp": "使用已在這台裝置登入的 AWS CLI。",
+        "awsRegionShort": "區域",
+        "awsRegionPlaceholder": "us-east-1",
+        "awsProfileShort": "設定檔（選填）",
+        "awsProfilePlaceholder": "default",
+        "verifyCliLabel": "驗證 CLI 連線",
+        "awsVerifyHelp": "在終端機執行以下指令，確認 AWS CLI 已登入：",
+        "copyVerifyCmd": "複製驗證指令",
+        "disconnect": "中斷連線",
+        "opTitle": "1Password",
+        "connectOpTitle": "連線至 1Password",
+        "opLocalHelp": "使用已在這台裝置登入的 1Password CLI (op)。",
+        "installOpCli": "CLI 文件",
+        "opVaultLabel": "預設保險庫（選填）",
+        "opVaultPlaceholder": "工程團隊",
+        "opAccountShort": "帳號（選填）",
+        "opAccountPlaceholder": "my.1password.com",
+        "opVerifyHelp": "在終端機執行以下指令，確認 1Password CLI 已登入：",
+        "providersTitle": "密鑰提供者",
+        "providersDesc": "直接從密鑰管理工具取得密鑰，無須在 Orca 儲存其值。",
+        "cloudSandboxesRole": "雲端沙箱：角色",
+        "notSetUp": "尚未設定",
+        "manage": "管理",
+        "setUp": "設定",
+        "cloudSandboxesConnect": "雲端沙箱："
+      },
+      "env": {
+        "keyPlaceholder": "ENV_NAME",
+        "valuePlaceholder": "值",
+        "emptyPlain": "空白",
+        "editValue": "編輯值",
+        "remove": "移除環境變數",
+        "removeShort": "移除變數",
+        "importEmpty": ".env 文字中找不到有效的 KEY=VALUE 配對。",
+        "importedOne": "已新增 1 個變數",
+        "importedMany": "已新增 {{count}} 個變數",
+        "invalidNameShort": "僅能使用 A–Z、0–9 和底線（_）",
+        "duplicateName": "{{key}} 已存在",
+        "removedToast": "已移除 {{key}}",
+        "title": "環境變數",
+        "descriptionShort": "供終端機、代理程式和掛鉤使用的非機密值。",
+        "importDotenv": "匯入 .env",
+        "emptyState": "尚無變數",
+        "addVariable": "新增變數",
+        "edit": "編輯"
+      },
+      "members": {
+        "anchorRemoveDisabled": "初始儲存庫是此專案的基礎，無法移除。",
+        "lastMemberRemoveDisabled": "專案必須至少包含一個儲存庫或資料夾。",
+        "badgeFolder": "資料夾",
+        "badgeGit": "Git",
+        "badgeInitial": "初始",
+        "localOnlyRemote": "本機 Git 儲存庫（無遠端儲存庫）",
+        "defaultRemoteLabel": "遠端儲存庫",
+        "defaultRemoteAria": "預設 Git 遠端儲存庫",
+        "defaultRemotePlaceholder": "origin",
+        "defaultBaseBranchLabel": "基底分支",
+        "defaultBaseBranchAria": "預設基底分支",
+        "defaultBasePlaceholder": "預設",
+        "saveFailed": "無法儲存專案成員，請再試一次。",
+        "remove": "移除成員",
+        "upgradedToGit": "偵測到 Git 儲存庫，已將 {{name}} 加入為 Git 儲存庫",
+        "refreshNoneFound": "資料夾中找不到新的儲存庫",
+        "refreshAdded_one": "已從資料夾新增 {{count}} 個儲存庫",
+        "refreshAdded_other": "已從資料夾新增 {{count}} 個儲存庫",
+        "title": "儲存庫與資料夾",
+        "description": "新工作區會包含這些成員。連結資料夾的變更會在工作區之間共用。",
+        "addMenu": "新增",
+        "addPlainFolder": "從磁碟新增儲存庫或資料夾…",
+        "refreshFolderRepos": "掃描資料夾中的儲存庫…",
+        "connectGitHubRepo": "連線至 GitHub 儲存庫…",
+        "connectGitHubRepoSoon": "GitHub App · 將隨 Cloud 推出",
+        "linkExistingSubmenu": "連結現有儲存庫"
+      },
+      "secrets": {
+        "duplicateName": "{{name}} 已存在",
+        "whitespaceValueError": "密鑰值不能只包含空格。",
+        "addSecret": "新增密鑰",
+        "editDialogTitle": "編輯 {{name}}",
+        "setDialogTitle": "設定 {{name}}",
+        "savedOnHost": "已儲存於 {{host}}",
+        "nameLabel": "名稱",
+        "addPlaceholder": "DATABASE_URL",
+        "sourceShort": "來源",
+        "sourceValue": "值",
+        "providerAws": "AWS Secrets Manager",
+        "providerOnePassword": "1Password",
+        "valueOptionalLabel": "值（選填）",
+        "placeholderVaultShort": "貼上密鑰值",
+        "hideValue": "隱藏值",
+        "showValue": "顯示值",
+        "awsNotSetup": "此專案尚未設定 AWS Secrets Manager。",
+        "setupAws": "設定 AWS",
+        "awsSecretIdLabel": "密鑰名稱或 ARN",
+        "placeholderAws": "prod/app/secrets 或 arn:aws:secretsmanager:…",
+        "optionsLabel": "選項",
+        "placeholderAwsJsonKey": "JSON 鍵（選填）",
+        "placeholderAwsRegion": "AWS 區域（選填）",
+        "opNotSetup": "此專案尚未設定 1Password。",
+        "setupOp": "設定 1Password",
+        "opRefLabelShort": "密鑰參照",
+        "placeholderOnePasswordVault": "op://{{vault}}/item/field",
+        "placeholderOnePassword": "op://vault/item/field",
+        "opRefFormatHint": "使用 op://<vault>/<item>/<field> 格式",
+        "localHost": "這台裝置",
+        "notSet": "未設定",
+        "savedOnThisDevice": "已儲存於這台裝置",
+        "hostEnvPrefix": "主機環境變數",
+        "yamlSourceBadge": "orca.yaml",
+        "statusReady": "就緒",
+        "statusFailed": "失敗",
+        "setValue": "設定值",
+        "moreActions": "密鑰操作",
+        "clearValue": "清除值",
+        "removeSecret": "移除密鑰",
+        "removeFailed": "無法移除密鑰 {{name}}，請再試一次。",
+        "removePartialHosts": "已移除 {{name}}，但無法清除下列主機上儲存的值：{{hosts}}",
+        "saveFailed": "無法儲存密鑰 {{name}}，請再試一次。",
+        "providerDisconnected": "已中斷連線",
+        "declaredInYaml": "已在 orca.yaml 中宣告",
+        "secretsTitle": "密鑰",
+        "descriptionShort": "每次啟動終端機或代理程式時，各主機會取得對應的密鑰值。",
+        "readySummary": "共 {{total}} 個，{{ready}} 個已就緒",
+        "docsLink": "文件",
+        "targetHost": "主機上的繫結",
+        "checkShort": "檢查",
+        "emptyState": "尚無密鑰"
+      },
+      "hub": {
+        "newTabAgent": "新分頁的預設代理程式",
+        "followGlobal": "沿用全域設定",
+        "general": "一般",
+        "members": "儲存庫與資料夾",
+        "secrets": "密鑰與環境變數",
+        "hooks": "掛鉤與清理",
+        "worktrees": "工作樹與檔案",
+        "hosts": "主機與執行環境",
+        "agents": "代理程式信任原則與瀏覽器",
+        "mcp": "MCP 伺服器",
+        "sourceControl": "原始碼管理與 GitHub",
+        "memberCount_one": "{{count}} 個成員",
+        "memberCount_other": "{{count}} 個成員",
+        "envCount": "{{count}} 個環境變數",
+        "secretCount_one": "{{count}} 個密鑰",
+        "secretCount_other": "{{count}} 個密鑰",
+        "none": "無",
+        "generalDesc": "顯示名稱、圖示、Jira 專案與側邊欄顯示設定",
+        "contextGroup": "專案情境",
+        "contextGroupDesc": "提供給工作區、機器人和沙箱的程式碼、密鑰、MCP 伺服器與初始化掛鉤。",
+        "membersDesc": "此專案包含的 Git 儲存庫與一般資料夾",
+        "secretsDesc": "已宣告的密鑰名稱，以及各主機上的本機保險庫繫結",
+        "mcpDesc": "預設沿用全域 MCP 伺服器設定，可為此專案個別啟用或停用伺服器",
+        "hooksDesc": "初始化與封存指令碼、orca.yaml 以及工作區清理",
+        "workspaceHostsGroup": "工作區與主機",
+        "workspaceHostsGroupDesc": "各主機的簽出設定、工作樹預設值與本機偏好設定。",
+        "worktreesDesc": "共用路徑、稀疏簽出預設與格式化工具",
+        "hostsDesc": "主機設定與本機執行環境偏好設定",
+        "agentsDesc": "資料夾信任原則與共用瀏覽器設定檔",
+        "sourceControlDesc": "Fork 同步、GitHub 帳號與 AI 提交設定"
+      },
+      "general": {
+        "identityDesc": "名稱、圖示與專案預設值。"
+      },
+      "worktrees": {
+        "defaultsTitle": "工作樹預設值",
+        "defaultsDesc": "新工作樹的預設分支、目錄與顯示設定。"
+      }
+    },
     "chat": {
       "permissionsAgentsLink": "設定 → 代理程式",
       "permissionsTitle": "新聊天的權限",
@@ -1817,6 +2014,7 @@
       "keywordShare": "分享"
     },
     "breadcrumb": {
+      "projectSettings": "專案設定",
       "settings": "設定",
       "label": "設定階層導覽",
       "close": "關閉設定"
@@ -2104,8 +2302,20 @@
         "on": "已在此存放庫中開啟",
         "add": "為此存放庫新增伺服器",
         "files": "來自此存放庫的檔案",
-        "open": "開啟 {{file}}"
-      }
+        "open": "開啟 {{file}}",
+        "inheritedDescription": "沿用 {{host}} 上所有工作區皆啟用的全域 MCP 伺服器。可在下方為此專案個別啟用或停用伺服器。",
+        "manageGlobal": "管理全域設定",
+        "scopeInherited": "已沿用",
+        "scopeOffHere": "在此停用",
+        "scopeOnlyHere": "專案專屬設定"
+      },
+      "folder": {
+        "add": "為這個資料夾新增伺服器",
+        "files": "來自這個資料夾內的檔案",
+        "on": "已在這個資料夾啟用"
+      },
+      "refresh": "重新整理",
+      "unreachable": "無法連線至 {{host}}。請確認主機在線上且已連線後再試一次。"
     },
     "navigation": {
       "accounts": {
@@ -2355,6 +2565,18 @@
         "loadFailed": "無法載入此主機儲存的 Gitea 伺服器 URL。",
         "retryLoad": "重試"
       }
+    },
+    "projectGroup": {
+      "upgradeBannerDescription": "將這個資料夾群組轉換成一個多儲存庫專案，統一管理工作樹與原始碼。現有的自訂掛鉤和工作區將會保留。",
+      "upgradeBannerTitle": "升級為多儲存庫專案",
+      "upgradeButton": "升級為多儲存庫專案",
+      "upgradeUnavailable": "這個群組沒有可升級的本機儲存庫。",
+      "upgradedToMultiRepo": "已將「{{name}}」升級為多儲存庫專案"
+    },
+    "projects": {
+      "overviewDescription": "選擇專案以設定其儲存庫、密鑰、掛鉤與工作區預設值。",
+      "scripts": "指令碼",
+      "showCheckouts": "顯示 {{name}} 的簽出目錄"
     }
   },
   "menu": {
@@ -24019,7 +24241,10 @@
           "rulesDescription": "此專案適用哪些工作區清理規則。",
           "keywordCleanup": "清理",
           "keywordDelete": "刪除",
-          "keywordMerged": "已合併"
+          "keywordMerged": "已合併",
+          "dialogRuleTitle": "{{name}} 的清理規則",
+          "followingGlobal": "沿用全域規則：{{rules}}。",
+          "paused": "已暫停 {{name}} 的自動清理。"
         }
       },
       "RepositoryHooksSection": {
@@ -24029,7 +24254,15 @@
         "folderSetupDescription": "建立新工作區後執行的本機和共用指令碼。",
         "folderArchiveDescription": "移除工作區前執行的本機和共用指令碼。",
         "folderSetupFieldDescription": "在建立新工作區後執行；可建立子工作樹、安裝相依套件、複製環境變數檔案。",
-        "folderArchiveFieldDescription": "在移除工作區前執行。"
+        "folderArchiveFieldDescription": "在移除工作區前執行。",
+        "approveOrcaYaml": "核准",
+        "approveOrcaYamlAria": "核准 orca.yaml 指令碼",
+        "orcaYamlApprovalDescription": "核准後，共用儲存庫指令碼可直接執行，無須每次確認。",
+        "orcaYamlApprovalTitle": "orca.yaml 指令碼",
+        "orcaYamlApproved": "已核准",
+        "orcaYamlNeedsApproval": "需要核准",
+        "revokeOrcaYamlApproval": "撤銷核准",
+        "revokeOrcaYamlApprovalAria": "撤銷對 orca.yaml 指令碼的核准"
       },
       "bitbucket": {
         "credentials": {
@@ -25295,7 +25528,9 @@
     "cancel": "取消",
     "unassigned": "未指派",
     "copy": "複製",
-    "delete": "刪除"
+    "delete": "刪除",
+    "save": "儲存",
+    "undo": "復原"
   },
   "terminal": {
     "recentImages": {

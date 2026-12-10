@@ -783,6 +783,23 @@
     "refreshingDetails": "Kontrol ayrıntıları yenileniyor…"
   },
   "settings": {
+    "projectAction": {
+      "pullRequest": "Pull request ayrıntıları",
+      "fixCommitFailure": "Commit hatalarını düzeltme",
+      "fixPushFailure": "Push hatalarını düzeltme",
+      "fixChecks": "Başarısız kontrolleri düzeltme",
+      "resolveConflicts": "Çakışmaları çözme",
+      "resolveComments": "İnceleme yorumlarını çözme",
+      "repoScope": "Bu depo için özelleştirildi",
+      "globalScope": "Genel ayarlar kullanılıyor",
+      "repoPrompt": "Depoya özel istem",
+      "defaultPrompt": "Orca varsayılan istemi",
+      "globalPrompt": "Özel genel istem",
+      "noArgs": "Argüman yok",
+      "repoArgs": "Depoya özel argümanlar",
+      "globalArgs": "Özel genel argümanlar",
+      "issueCommandSaveError": "GitHub issue komutu kaydedilemedi."
+    },
     "chat": {
       "permissionsAgentsLink": "Ayarlar → Ajanlar",
       "permissionsTitle": "Yeni sohbetlerin izinleri",
@@ -2155,7 +2172,8 @@
     "breadcrumb": {
       "settings": "Ayarlar",
       "label": "Ayarlar gezinme yolu",
-      "close": "Ayarları kapat"
+      "close": "Ayarları kapat",
+      "projectSettings": "Proje ayarları"
     },
     "search": {
       "clear": "Aramayı temizle",
@@ -2316,8 +2334,20 @@
         "on": "Bu repoda açık",
         "add": "Bu repo için sunucu ekle",
         "files": "Bu reponun dosyalarından",
-        "open": "{{file}} dosyasını aç"
-      }
+        "open": "{{file}} dosyasını aç",
+        "inheritedDescription": "{{host}} üzerindeki tüm çalışma alanları için etkin olan genel MCP sunucuları devralınır. Bu projeye özel bir ayar kullanmak için aşağıdaki sunucuyu açıp kapatabilirsiniz.",
+        "manageGlobal": "Genel ayarları yönet",
+        "scopeInherited": "Devralındı",
+        "scopeOffHere": "Burada kapalı",
+        "scopeOnlyHere": "Projeye özel ayar"
+      },
+      "folder": {
+        "add": "Bu klasöre sunucu ekle",
+        "files": "Bu klasördeki dosyalardan",
+        "on": "Bu klasörde açık"
+      },
+      "refresh": "Yenile",
+      "unreachable": "{{host}} erişilemiyor. Ana makinenin çevrimiçi ve bağlı olduğunu doğrulayıp yeniden deneyin."
     },
     "pairedServerAccess": {
       "thisServer": "bu sunucu",
@@ -2410,6 +2440,198 @@
         "loadFailed": "Bu ana bilgisayar için kayıtlı Gitea sunucu URL’si yüklenemedi.",
         "retryLoad": "Yeniden dene"
       }
+    },
+    "project": {
+      "header": {
+        "repoCount_one": "{{count}} depo",
+        "repoCount_other": "{{count}} depo",
+        "folderCount_one": "{{count}} klasör",
+        "folderCount_other": "{{count}} klasör"
+      },
+      "dangerZone": "Riskli işlemler",
+      "connectors": {
+        "awsRequired": "Bir AWS bölgesi belirtin.",
+        "awsTitle": "AWS Secrets Manager",
+        "connectAwsTitle": "AWS Secrets Manager’a bağlan",
+        "awsLocalHelp": "Bu cihazda oturum açılmış AWS CLI’ı kullanır.",
+        "awsRegionShort": "Bölge",
+        "awsRegionPlaceholder": "us-east-1",
+        "awsProfileShort": "Profil (isteğe bağlı)",
+        "awsProfilePlaceholder": "default",
+        "verifyCliLabel": "CLI bağlantısını doğrula",
+        "awsVerifyHelp": "AWS CLI oturumunu doğrulamak için terminalde şu komutu çalıştırın:",
+        "copyVerifyCmd": "Doğrulama komutunu kopyala",
+        "disconnect": "Bağlantıyı kes",
+        "opTitle": "1Password",
+        "connectOpTitle": "1Password’a bağlan",
+        "opLocalHelp": "Bu cihazda oturum açılmış 1Password CLI’ı (op) kullanır.",
+        "installOpCli": "CLI belgeleri",
+        "opVaultLabel": "Varsayılan kasa (isteğe bağlı)",
+        "opVaultPlaceholder": "Mühendislik",
+        "opAccountShort": "Hesap (isteğe bağlı)",
+        "opAccountPlaceholder": "my.1password.com",
+        "opVerifyHelp": "1Password CLI oturumunu doğrulamak için terminalde şu komutu çalıştırın:",
+        "providersTitle": "Gizli değer sağlayıcıları",
+        "providersDesc": "Gizli değerleri Orca’ya kaydetmek yerine bir gizli değer yöneticisinden alın.",
+        "cloudSandboxesRole": "Bulut korumalı alanları: rol",
+        "notSetUp": "Yapılandırılmadı",
+        "manage": "Yönet",
+        "setUp": "Yapılandır",
+        "cloudSandboxesConnect": "Bulut korumalı alanları:"
+      },
+      "env": {
+        "keyPlaceholder": "ENV_NAME",
+        "valuePlaceholder": "Değer",
+        "emptyPlain": "Boş",
+        "editValue": "Değeri düzenle",
+        "remove": "Ortam değişkenini kaldır",
+        "removeShort": "Değişkeni kaldır",
+        "importEmpty": ".env metninde geçerli KEY=VALUE çifti bulunamadı.",
+        "importedOne": "1 değişken eklendi",
+        "importedMany": "{{count}} değişken eklendi",
+        "invalidNameShort": "A–Z, 0–9 ve _ kullanın",
+        "duplicateName": "{{key}} zaten var",
+        "removedToast": "{{key}} kaldırıldı",
+        "title": "Ortam değişkenleri",
+        "descriptionShort": "Terminaller, ajanlar ve kancalar için gizli olmayan değerler.",
+        "importDotenv": ".env içe aktar",
+        "emptyState": "Henüz değişken yok",
+        "addVariable": "Değişken ekle",
+        "edit": "Düzenle"
+      },
+      "members": {
+        "anchorRemoveDisabled": "İlk depo projenin temelini oluşturduğu için kaldırılamaz.",
+        "lastMemberRemoveDisabled": "Projede en az bir depo veya klasör bulunmalıdır.",
+        "badgeFolder": "Klasör",
+        "badgeGit": "Git",
+        "badgeInitial": "İlk",
+        "localOnlyRemote": "Yerel Git deposu (uzak depo yok)",
+        "defaultRemoteLabel": "Uzak depo",
+        "defaultRemoteAria": "Varsayılan uzak Git deposu",
+        "defaultRemotePlaceholder": "origin",
+        "defaultBaseBranchLabel": "Temel dal",
+        "defaultBaseBranchAria": "Varsayılan temel dal",
+        "defaultBasePlaceholder": "Varsayılan",
+        "saveFailed": "Proje öğeleri kaydedilemedi. Yeniden deneyin.",
+        "remove": "Öğeyi kaldır",
+        "upgradedToGit": "Git deposu algılandı ve {{name}} Git deposu olarak eklendi",
+        "refreshNoneFound": "Klasörde yeni depo bulunamadı",
+        "refreshAdded_one": "Klasörden {{count}} depo eklendi",
+        "refreshAdded_other": "Klasörden {{count}} depo eklendi",
+        "title": "Depolar ve klasörler",
+        "description": "Yeni çalışma alanları bu öğeleri içerir. Bağlı klasörlerdeki değişiklikler çalışma alanları arasında paylaşılır.",
+        "addMenu": "Ekle",
+        "addPlainFolder": "Diskten depo veya klasör ekle…",
+        "refreshFolderRepos": "Klasörde depo ara…",
+        "connectGitHubRepo": "GitHub deposuna bağlan…",
+        "connectGitHubRepoSoon": "GitHub App · Cloud ile kullanıma sunulacak",
+        "linkExistingSubmenu": "Mevcut depoyu bağla"
+      },
+      "secrets": {
+        "duplicateName": "{{name}} zaten var",
+        "whitespaceValueError": "Gizli değer yalnızca boşluklardan oluşamaz.",
+        "addSecret": "Gizli değer ekle",
+        "editDialogTitle": "{{name}} öğesini düzenle",
+        "setDialogTitle": "{{name}} için değer belirle",
+        "savedOnHost": "{{host}} üzerinde kaydedildi",
+        "nameLabel": "Ad",
+        "addPlaceholder": "DATABASE_URL",
+        "sourceShort": "Kaynak",
+        "sourceValue": "Değer",
+        "providerAws": "AWS Secrets Manager",
+        "providerOnePassword": "1Password",
+        "valueOptionalLabel": "Değer (isteğe bağlı)",
+        "placeholderVaultShort": "Gizli değeri yapıştırın",
+        "hideValue": "Değeri gizle",
+        "showValue": "Değeri göster",
+        "awsNotSetup": "Bu proje için AWS Secrets Manager yapılandırılmadı.",
+        "setupAws": "AWS’yi yapılandır",
+        "awsSecretIdLabel": "Gizli değerin adı veya ARN’si",
+        "placeholderAws": "prod/app/secrets veya arn:aws:secretsmanager:…",
+        "optionsLabel": "Seçenekler",
+        "placeholderAwsJsonKey": "JSON anahtarı (isteğe bağlı)",
+        "placeholderAwsRegion": "AWS bölgesi (isteğe bağlı)",
+        "opNotSetup": "Bu proje için 1Password yapılandırılmadı.",
+        "setupOp": "1Password’u yapılandır",
+        "opRefLabelShort": "Gizli değer başvurusu",
+        "placeholderOnePasswordVault": "op://{{vault}}/item/field",
+        "placeholderOnePassword": "op://vault/item/field",
+        "opRefFormatHint": "op://<vault>/<item>/<field> biçimini kullanın",
+        "localHost": "Bu cihaz",
+        "notSet": "Belirlenmedi",
+        "savedOnThisDevice": "Bu cihazda kaydedildi",
+        "hostEnvPrefix": "Ana makine ortamı",
+        "yamlSourceBadge": "orca.yaml",
+        "statusReady": "Hazır",
+        "statusFailed": "Başarısız",
+        "setValue": "Değer belirle",
+        "moreActions": "Gizli değer işlemleri",
+        "clearValue": "Değeri temizle",
+        "removeSecret": "Gizli değeri kaldır",
+        "removeFailed": "{{name}} adlı gizli değer kaldırılamadı. Yeniden deneyin.",
+        "removePartialHosts": "{{name}} kaldırıldı ancak şu ana makinelerde kayıtlı değerler temizlenemedi: {{hosts}}",
+        "saveFailed": "{{name}} adlı gizli değer kaydedilemedi. Yeniden deneyin.",
+        "providerDisconnected": "Bağlantı kesildi",
+        "declaredInYaml": "orca.yaml içinde tanımlandı",
+        "secretsTitle": "Gizli değerler",
+        "descriptionShort": "Değerler, bir terminal veya ajan başlatıldığında ilgili ana makinede alınır.",
+        "readySummary": "{{total}} öğeden {{ready}} tanesi hazır",
+        "docsLink": "Belgeler",
+        "targetHost": "Ana makinedeki eşlemeler",
+        "checkShort": "Denetle",
+        "emptyState": "Henüz gizli değer yok"
+      },
+      "hub": {
+        "newTabAgent": "Yeni sekmeler için ajan",
+        "followGlobal": "Genel ayarı kullan",
+        "general": "Genel",
+        "members": "Depolar ve klasörler",
+        "secrets": "Gizli değerler ve ortam",
+        "hooks": "Kancalar ve temizlik",
+        "worktrees": "Worktree’ler ve dosyalar",
+        "hosts": "Ana makineler ve çalışma zamanı",
+        "agents": "Ajan güveni ve tarayıcı",
+        "mcp": "MCP sunucuları",
+        "sourceControl": "Kaynak denetimi ve GitHub",
+        "memberCount_one": "{{count}} öğe",
+        "memberCount_other": "{{count}} öğe",
+        "envCount": "{{count}} ortam değişkeni",
+        "secretCount_one": "{{count}} gizli değer",
+        "secretCount_other": "{{count}} gizli değer",
+        "none": "Yok",
+        "generalDesc": "Görünen ad, simge, Jira projesi ve kenar çubuğu görünürlüğü",
+        "contextGroup": "Proje bağlamı",
+        "contextGroupDesc": "Çalışma alanlarına, botlara ve korumalı alanlara sağlanan kod, gizli değerler, MCP sunucuları ve kurulum kancaları.",
+        "membersDesc": "Bu projedeki Git depoları ve Git kullanmayan klasörler",
+        "secretsDesc": "Tanımlanmış gizli değer adları ve her ana makineye özgü kasa eşlemeleri",
+        "mcpDesc": "Genel MCP sunucuları devralınır. Bu proje için sunucuları açıp kapatabilirsiniz",
+        "hooksDesc": "Kurulum ve arşivleme betikleri, orca.yaml ve çalışma alanı temizliği",
+        "workspaceHostsGroup": "Çalışma alanı ve ana makineler",
+        "workspaceHostsGroupDesc": "Ana makineye özgü checkout’lar, varsayılan worktree ayarları ve yerel tercihler.",
+        "worktreesDesc": "Paylaşılan yollar, seyrek checkout ön ayarları ve biçimlendirici",
+        "hostsDesc": "Ana makine yapılandırmaları ve yerel çalışma zamanı tercihleri",
+        "agentsDesc": "Klasör güven ilkesi ve paylaşılan tarayıcı profili",
+        "sourceControlDesc": "Fork eşitleme, GitHub hesabı ve yapay zekâ commit ayarları"
+      },
+      "general": {
+        "identityDesc": "Ad, simge ve proje genelindeki varsayılan ayarlar."
+      },
+      "worktrees": {
+        "defaultsTitle": "Varsayılan worktree ayarları",
+        "defaultsDesc": "Yeni worktree’ler için varsayılan dal, dizin ve görünürlük."
+      }
+    },
+    "projectGroup": {
+      "upgradeBannerDescription": "Bu klasör grubunu, worktree’leri birlikte yönetilen ve birleşik kaynak denetimi sunan tek bir çok depolu projeye dönüştürün. Özel kancalarınız ve çalışma alanlarınız korunur.",
+      "upgradeBannerTitle": "Çok depolu projeye yükselt",
+      "upgradeButton": "Çok depolu projeye yükselt",
+      "upgradeUnavailable": "Bu grupta yükseltilecek yerel depo yok.",
+      "upgradedToMultiRepo": "“{{name}}” çok depolu projeye yükseltildi."
+    },
+    "projects": {
+      "overviewDescription": "Depolarını, gizli değerlerini, kancalarını ve varsayılan çalışma alanı ayarlarını yapılandırmak için bir proje seçin.",
+      "scripts": "Betikler",
+      "showCheckouts": "{{name}} için checkout’ları göster"
     }
   },
   "menu": {
@@ -24221,7 +24443,15 @@
         "folderSetupDescription": "Yeni bir çalışma alanı oluşturulduktan sonra çalışan yerel ve paylaşılan betikler.",
         "folderArchiveDescription": "Çalışma alanı kaldırılmadan önce çalışan yerel ve paylaşılan betikler.",
         "folderSetupFieldDescription": "Yeni çalışma alanı oluşturulduktan sonra çalışır. Alt worktree'ler oluşturmak, bağımlılıkları kurmak veya ortam dosyalarını kopyalamak için kullanabilirsiniz.",
-        "folderArchiveFieldDescription": "Çalışma alanı kaldırılmadan önce çalışır."
+        "folderArchiveFieldDescription": "Çalışma alanı kaldırılmadan önce çalışır.",
+        "approveOrcaYaml": "Onayla",
+        "approveOrcaYamlAria": "orca.yaml betiklerini onayla",
+        "orcaYamlApprovalDescription": "Paylaşılan depo betiklerinin onay istenmeden çalışmasına izin verin.",
+        "orcaYamlApprovalTitle": "orca.yaml betikleri",
+        "orcaYamlApproved": "Onaylandı",
+        "orcaYamlNeedsApproval": "Onay gerekiyor",
+        "revokeOrcaYamlApproval": "Onayı geri al",
+        "revokeOrcaYamlApprovalAria": "orca.yaml betiklerinin onayını geri al"
       },
       "workspaceCleanup": {
         "title": "Çalışma Alanı Temizliği",
@@ -24432,7 +24662,10 @@
           "rulesDescription": "Bu projede uygulanacak çalışma alanı temizleme kuralları.",
           "keywordCleanup": "temizlik",
           "keywordDelete": "sil",
-          "keywordMerged": "merge edildi"
+          "keywordMerged": "merge edildi",
+          "dialogRuleTitle": "{{name}} için temizlik kuralları",
+          "followingGlobal": "Genel kurallar kullanılıyor: {{rules}}.",
+          "paused": "{{name}} için otomatik temizlik duraklatıldı."
         }
       },
       "agents": {
@@ -25689,7 +25922,9 @@
     "cancel": "İptal",
     "delete": "Sil",
     "unassigned": "Atanmamış",
-    "copy": "Kopyala"
+    "copy": "Kopyala",
+    "save": "Kaydet",
+    "undo": "Geri al"
   },
   "terminal": {
     "sessionSaveFailure": {
