@@ -130,10 +130,11 @@ export function botReportsToSaved(
     return `${name} now reports to your owner.${under}`
   }
   const top = JSON.stringify(bots.find((entry) => entry.id === topId)?.name ?? topId)
-  const filed =
+  // Only where the bot was filed: the bot asked for may report to the top through another bot.
+  const where =
     manager && manager.id !== topId
-      ? ` ${JSON.stringify(manager.name)} reports to ${top}, so ${name} is filed there too.`
+      ? `, the top of the line ${JSON.stringify(manager.name)} is on`
       : ''
   const followed = moved ? ` Its own reports moved with it: ${moved}.` : ''
-  return `${name} now reports to ${top}.${filed}${followed}`
+  return `${name} now reports to ${top}${where}.${followed}`
 }
