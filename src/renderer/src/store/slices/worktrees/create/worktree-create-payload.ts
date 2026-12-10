@@ -20,7 +20,7 @@ import type {
   RepoHookSettings,
   ShippedRepoHookSettings
 } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
-import { getIntlLocale } from '../../../../i18n/i18n'
+import { getIntlLocale, translate } from '../../../../i18n/i18n'
 
 /**
  * Matches the `worktree.create` schema cap. Settings can hold longer scripts, but
@@ -49,8 +49,19 @@ export function pickClientHookSettings(
       continue
     }
     if (script.length > MAX_SHIPPED_HOOK_SCRIPT_LENGTH) {
+      const limit = MAX_SHIPPED_HOOK_SCRIPT_LENGTH.toLocaleString(getIntlLocale())
       warnings.push(
-        `The ${kind} script was not sent to the workspace host because it exceeds ${MAX_SHIPPED_HOOK_SCRIPT_LENGTH.toLocaleString(getIntlLocale())} characters.`
+        kind === 'setup'
+          ? translate(
+              'components.toastFallbacks.setupScriptNotSentTooLarge',
+              'The setup script was not sent to the workspace host because it exceeds {{limit}} characters.',
+              { limit }
+            )
+          : translate(
+              'components.toastFallbacks.archiveScriptNotSentTooLarge',
+              'The archive script was not sent to the workspace host because it exceeds {{limit}} characters.',
+              { limit }
+            )
       )
       continue
     }
