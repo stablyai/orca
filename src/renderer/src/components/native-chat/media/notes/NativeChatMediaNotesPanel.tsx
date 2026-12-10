@@ -150,9 +150,9 @@ export function NativeChatMediaNotesPanel({
             </Button>
           ) : status.kind === 'error' && status.discard ? (
             // Discard closes without these notes: the only way they are dropped, so Copy notes
-            // sits beside it. Both wait while Close is adding them again (still focusable). In a
-            // panel that leaves the reason under 10rem they go to a line of their own, from the left.
-            <span className="flex shrink-0 gap-1">
+            // sits beside it. Both wait while Close is adding them again (still focusable). Short of
+            // 10rem for the reason they wrap below it, labels in line with its text (-ml-2: padding).
+            <span className="-ml-2 flex shrink-0 gap-1">
               {status.copy ? (
                 <Button type="button" variant="media-paper-ghost" size="xs" onClick={status.copy}>
                   {t('components.native-chat.notes.copyNotes', 'Copy notes')}
