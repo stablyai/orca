@@ -110,6 +110,31 @@ describe('RelayOriginPool recovery reporting', () => {
     expect(pool.recoveryRetryAt).toBeNull()
   })
 
+  it('runs a backed-off retry now on request, unless a Retry-After forbids it', async () => {
+    let retryAfter: string | null = null
+    let assigns = 0
+    const pool = await openPool(async () => {
+      assigns++
+      return new Response(null, {
+        status: 503,
+        headers: retryAfter ? { 'retry-after': retryAfter } : {}
+      })
+    })
+    origins.created[0].drop(1006)
+    await pool.recoveryAttemptSettled()
+    expect(pool.recoveryRetryAt).not.toBeNull()
+
+    retryAfter = '60'
+    const expedited = pool.recoveryAttemptSettled()
+    expect(pool.expediteRecovery()).toBe(true)
+    await expedited
+    expect(assigns).toBe(2)
+    // The director now asked for 60 s: Pair must not override it.
+    expect(pool.expediteRecovery()).toBe(false)
+    expect(assigns).toBe(2)
+    pool.closeNow()
+  })
+
   it('keeps a coded close when the retry fails without a code', async () => {
     const pool = await openPool(async () => {
       throw new TypeError('fetch failed')

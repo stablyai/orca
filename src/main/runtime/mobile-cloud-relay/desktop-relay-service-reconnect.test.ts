@@ -96,15 +96,17 @@ describe('DesktopRelayService pairing while the Relay control reconnects', () =>
       await service.createPairingRelay('phone-1')
       const broker = openedBroker()
 
-      // The next attempt is after the pairing deadline: fail now with the code that closed it.
-      broker.drop(4409, Number.MAX_SAFE_INTEGER)
+      // A server Retry-After keeps the next attempt past the deadline: fail now with the close code.
+      broker.drop(4409, { at: Number.MAX_SAFE_INTEGER, retryAfter: true })
       await expect(service.createPairingRelay('phone-2')).rejects.toThrow(
         'relay_control_closed_4409'
       )
 
-      broker.drop(4409)
+      // A long client backoff (say after a Wi-Fi drop) is pulled forward by Pair.
+      broker.drop(1006, { at: Number.MAX_SAFE_INTEGER })
       const pairing = service.createPairingRelay('phone-3')
       await vi.waitFor(() => expect(broker.attemptWaiters.size).toBe(1))
+      expect(broker.expedited).toBe(1)
       broker.endAttempt(true)
       await expect(pairing).resolves.toMatchObject({
         relay: { inviteToken: 'invite-phone-3' }
@@ -120,7 +122,7 @@ describe('DesktopRelayService pairing while the Relay control reconnects', () =>
     try {
       await service.createPairingRelay('phone-1')
       const broker = openedBroker()
-      broker.drop(1006)
+      broker.drop(1006, { at: Number.MAX_SAFE_INTEGER })
 
       await expect(
         service.getEndpoints(
@@ -129,6 +131,7 @@ describe('DesktopRelayService pairing while the Relay control reconnects', () =>
         )
       ).resolves.toEqual({ v: 1, relay: null })
       expect(broker.attemptWaiters.size).toBe(0)
+      expect(broker.expedited).toBe(0)
       expect(openedBroker()).toBe(broker)
     } finally {
       service.stop()

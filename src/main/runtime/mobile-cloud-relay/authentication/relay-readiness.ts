@@ -140,6 +140,9 @@ export function relayRetryFloorMs(error: unknown, priorAttempts: number): number
   return Math.min(RATE_LIMIT_FLOOR_MAX_MS, RATE_LIMIT_FLOOR_BASE_MS * 2 ** doublings)
 }
 
+/** 'none' answers at once; 'expedite' also pulls a backed-off attempt forward. */
+export type RelayRecoveryWait = 'expedite' | 'wait' | 'none'
+
 // Deadline/fence releases only this waiter, never shared reconnect work.
 export class RelayReadinessWaiters {
   private readonly releases = new Set<() => void>()
@@ -170,7 +173,17 @@ export class RelayReadinessWaiters {
   }
 
   /** Waits out one control recovery attempt; false at once when the next one starts too late. */
-  async untilAttempt(recovery: RelayControlRecovery, deadline: number): Promise<boolean> {
+  async untilAttempt(
+    recovery: RelayControlRecovery,
+    deadline: number,
+    mode: RelayRecoveryWait
+  ): Promise<boolean> {
+    if (mode === 'none') {
+      return false
+    }
+    if (mode === 'expedite' && recovery.recoveryRetryAt !== null) {
+      recovery.expediteRecovery()
+    }
     const nextAttemptAt = recovery.recoveryRetryAt
     if (nextAttemptAt !== null && nextAttemptAt > deadline) {
       return false

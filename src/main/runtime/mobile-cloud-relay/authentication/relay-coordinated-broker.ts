@@ -9,6 +9,8 @@ export type RelayControlRecovery = {
   readonly recoveryRetryAt: number | null
   /** Settles when the current recovery attempt ends, either way, or `signal` aborts. */
   recoveryAttemptSettled(signal?: AbortSignal): Promise<void>
+  /** Starts the scheduled attempt now unless a server Retry-After forbids it; true if started. */
+  expediteRecovery(): boolean
 }
 
 export type CoordinatedRelayBroker = {

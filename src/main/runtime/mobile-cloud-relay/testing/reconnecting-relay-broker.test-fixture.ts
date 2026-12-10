@@ -11,6 +11,8 @@ export class ReconnectingRelayBroker {
   private live = true
   private recovering = false
   private retryAt: number | null = null
+  private retryAfterForbids = false
+  expedited = 0
   private failure: RelayUnavailableReason | null = null
   private closed = false
 
@@ -23,31 +25,44 @@ export class ReconnectingRelayBroker {
   }
 
   get controlRecovery(): RelayControlRecovery | null {
-    if (this.closed) {
-      return null
+    return this.closed ? null : this
+  }
+
+  get controlFailure(): RelayUnavailableReason | null {
+    return this.live ? null : this.failure
+  }
+
+  get recoveryRetryAt(): number | null {
+    return this.retryAt
+  }
+
+  expediteRecovery(): boolean {
+    if (this.retryAt === null || this.retryAfterForbids) {
+      return false
     }
-    return {
-      isRecovering: () => this.isRecovering(),
-      controlFailure: this.live ? null : this.failure,
-      recoveryRetryAt: this.retryAt,
-      recoveryAttemptSettled: (signal) =>
-        new Promise((resolve) => {
-          const done = (): void => {
-            this.attemptWaiters.delete(done)
-            resolve()
-          }
-          this.attemptWaiters.add(done)
-          signal?.addEventListener('abort', done, { once: true })
-        })
-    }
+    this.retryAt = null
+    this.expedited++
+    return true
+  }
+
+  recoveryAttemptSettled(signal?: AbortSignal): Promise<void> {
+    return new Promise((resolve) => {
+      const done = (): void => {
+        this.attemptWaiters.delete(done)
+        resolve()
+      }
+      this.attemptWaiters.add(done)
+      signal?.addEventListener('abort', done, { once: true })
+    })
   }
 
   /** The control closed with `code`; `retryAt` null means a recovery attempt is in flight. */
-  drop(code: number, retryAt: number | null = null): void {
+  drop(code: number, retry: { at: number; retryAfter?: boolean } | null = null): void {
     this.live = false
     this.recovering = true
     this.failure = `control_closed_${code}`
-    this.retryAt = retryAt
+    this.retryAt = retry?.at ?? null
+    this.retryAfterForbids = retry?.retryAfter === true
   }
 
   endAttempt(recovered: boolean): void {

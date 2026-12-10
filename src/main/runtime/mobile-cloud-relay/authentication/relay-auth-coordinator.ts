@@ -12,6 +12,7 @@ import {
   relayRetryFloorMs,
   relayUnavailableAfterEntitledRead,
   relayUnavailableFor,
+  type RelayRecoveryWait,
   type RelayUnavailable
 } from './relay-readiness'
 import { RelayRetrySchedule } from './relay-retry-schedule'
@@ -132,19 +133,22 @@ export class RelayAuthCoordinator {
   // throughRecovery: false answers at once while a live broker's control is reconnecting.
   async waitForReadiness(waitMs: number, throughRecovery = true): Promise<RelayReadiness> {
     const deadline = Date.now() + waitMs
+    // Pull a backed-off reconnect forward once per wait, never into a loop against the director.
+    let recoveryWait: RelayRecoveryWait = throughRecovery ? 'expedite' : 'none'
     while (!this.stopped && !this.getLiveBroker()) {
-      const recovery = this.getActiveBroker()?.controlRecovery
-      if (recovery?.isRecovering()) {
-        if (!throughRecovery || !(await this.readinessWaiters.untilAttempt(recovery, deadline))) {
-          break
-        }
-        continue
-      }
       const pending = this.latestReconcile
       if (!(await this.readinessWaiters.until(pending, deadline))) {
         break
       }
       if (pending !== this.latestReconcile) {
+        continue
+      }
+      const recovery = this.getActiveBroker()?.controlRecovery
+      if (recovery?.isRecovering()) {
+        if (!(await this.readinessWaiters.untilAttempt(recovery, deadline, recoveryWait))) {
+          break
+        }
+        recoveryWait = 'wait'
         continue
       }
       const retryAt = this.retry.retryAt

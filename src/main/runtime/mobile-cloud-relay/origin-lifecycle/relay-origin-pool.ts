@@ -91,6 +91,10 @@ export class RelayOriginPool {
     return this.isRecovering() ? this.recovery.nextAttemptEnd(signal) : Promise.resolve()
   }
 
+  expediteRecovery(): boolean {
+    return this.isRecovering() && this.drainRetry.runNow()
+  }
+
   get recoveryRetryAt(): number | null {
     return this.rotationPromise ? null : this.drainRetry.retryAt
   }
@@ -142,7 +146,6 @@ export class RelayOriginPool {
     this.closed = true
     this.rotation.cancel()
     this.drainRetry.cancel()
-    this.drainRetry.reset()
     this.retirement.clear()
     for (const origin of this.origins) {
       origin.closeNow(hostCloseReason)

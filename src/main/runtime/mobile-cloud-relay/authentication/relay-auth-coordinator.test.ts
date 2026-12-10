@@ -50,8 +50,15 @@ describe('RelayAuthCoordinator readiness', () => {
 describe('RelayAuthCoordinator readiness while a control reconnects', () => {
   async function registered(broker: ReconnectingRelayBroker) {
     let opens = 0
+    let context: RelayAuthContext | null = SIGNED_IN
     const coordinator = new RelayAuthCoordinator({
-      readContext: async () => SIGNED_IN,
+      readContext: async () => {
+        if (!context) {
+          // A real account read takes a turn of the event loop, not just a microtask.
+          await new Promise((resolve) => setTimeout(resolve, 0))
+        }
+        return context
+      },
       openBroker: async () => {
         opens++
         return broker
@@ -60,7 +67,13 @@ describe('RelayAuthCoordinator readiness while a control reconnects', () => {
     })
     coordinator.reconcile()
     expect(await coordinator.waitForReadiness(0)).toMatchObject({ ready: true })
-    return { coordinator, opens: () => opens }
+    return {
+      coordinator,
+      opens: () => opens,
+      signOut: () => {
+        context = null
+      }
+    }
   }
 
   it('keeps a reconnecting broker on reconcile and waits for its control to return', async () => {
@@ -94,16 +107,45 @@ describe('RelayAuthCoordinator readiness while a control reconnects', () => {
     coordinator.stop()
   })
 
-  it('fails at once when the next attempt starts after the deadline', async () => {
+  it('pulls a backed-off attempt forward instead of failing until it fires', async () => {
     const broker = new ReconnectingRelayBroker()
     const { coordinator } = await registered(broker)
-    broker.drop(4409, Number.MAX_SAFE_INTEGER)
+    broker.drop(1006, { at: Number.MAX_SAFE_INTEGER })
+
+    const readiness = coordinator.waitForReadiness(5_000)
+    await vi.waitFor(() => expect(broker.attemptWaiters.size).toBe(1))
+    expect(broker.expedited).toBe(1)
+    broker.endAttempt(true)
+
+    expect(await readiness).toMatchObject({ ready: true, broker })
+    coordinator.stop()
+  })
+
+  it('fails at once with the close code when a Retry-After forbids an earlier attempt', async () => {
+    const broker = new ReconnectingRelayBroker()
+    const { coordinator } = await registered(broker)
+    broker.drop(4409, { at: Number.MAX_SAFE_INTEGER, retryAfter: true })
 
     expect(await coordinator.waitForReadiness(20_000)).toMatchObject({
       ready: false,
       reason: 'control_closed_4409'
     })
+    expect(broker.expedited).toBe(0)
     expect(broker.attemptWaiters.size).toBe(0)
+    coordinator.stop()
+  })
+
+  it('settles a sign-out before reporting the old broker close code', async () => {
+    const broker = new ReconnectingRelayBroker()
+    const { coordinator, signOut } = await registered(broker)
+    broker.drop(4409, { at: Number.MAX_SAFE_INTEGER, retryAfter: true })
+    signOut()
+    coordinator.reconcile()
+
+    expect(await coordinator.waitForReadiness(20_000)).toMatchObject({
+      ready: false,
+      reason: 'signed_out'
+    })
     coordinator.stop()
   })
 })
