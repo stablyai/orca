@@ -7,6 +7,7 @@ import {
   setClaudeOwnAwarePermissionMode,
   type ClaudeOwnSettingsFacts
 } from './claude-own-starting-mode'
+import { claimClaudePermissionModeRequest } from './claude-permission-mode-ladder'
 import { claudeBuildPermissionMode } from './claude-plan-approval-mode'
 
 const own = (facts: ClaudeOwnSettingsFacts = {}): ClaudeOwnSettingsFacts => ({
@@ -112,10 +113,7 @@ describe("a chat on Claude's own settings", () => {
 
     const ownWrites: PermissionMode[] = []
     const ownSession = { ...own({ ownStartsInAuto: true }), connection: refusingAuto(ownWrites) }
-    await expect(setClaudeOwnAwarePermissionMode(ownSession, 'auto')).resolves.toEqual({
-      mode: 'default',
-      fellBack: true
-    })
+    await expect(setClaudeOwnAwarePermissionMode(ownSession, 'auto')).resolves.toBeNull()
     expect(ownWrites).toEqual(['auto', 'default'])
     // The refusal is remembered, so the next message does not ask for auto again at once.
     expect(claudeBuildPermissionMode({ appliedInputOptions: new Map(), ...ownSession })).toBe(
@@ -131,5 +129,55 @@ describe("a chat on Claude's own settings", () => {
       'Cannot set permission mode to auto'
     )
     expect(chosenWrites).toEqual(['auto'])
+  })
+
+  it('writes no Manual behind a newer request when its auto is refused', async () => {
+    const writes: PermissionMode[] = []
+    let refuse = (): void => {}
+    const session = {
+      ...own({ ownStartsInAuto: true }),
+      connection: {
+        setPermissionMode: (mode: PermissionMode): Promise<void> => {
+          writes.push(mode)
+          return mode === 'auto'
+            ? new Promise((_resolve, reject) => {
+                refuse = () => reject(new Error('Cannot set permission mode to auto: unavailable'))
+              })
+            : Promise.resolve()
+        }
+      }
+    }
+    const asked = setClaudeOwnAwarePermissionMode(session, 'auto')
+    // A pick or a switch to Plan made while auto is unanswered: its answer decides the mode.
+    claimClaudePermissionModeRequest(session)
+    refuse()
+    await expect(asked).resolves.toBeNull()
+    expect(writes).toEqual(['auto'])
+  })
+
+  it('keeps no Manual written while its auto is only refused for now', async () => {
+    const connection = { setPermissionMode: (): Promise<void> => Promise.resolve() }
+    const refusedForNow: ClaudeOwnSettingsFacts = {
+      ownStartsInAuto: true,
+      autoUnsettled: { kind: 'time', retryAt: Number.MAX_SAFE_INTEGER }
+    }
+    // Leaving Plan during the wait writes Manual, which must not outlast the wait.
+    await expect(
+      setClaudeOwnAwarePermissionMode({ ...own(refusedForNow), connection }, 'default')
+    ).resolves.toBeNull()
+    // Manual is the mode to keep where the chat picked it or Claude's settings turn auto off.
+    const kept = [
+      own({ ...refusedForNow, launchIntent: { permissionMode: 'default' }, permissionPick: 1 }),
+      own({ ownStartsInAuto: true, autoDisabled: true }),
+      own({ ownStartsInAuto: false })
+    ]
+    for (const each of kept) {
+      await expect(
+        setClaudeOwnAwarePermissionMode({ ...each, connection }, 'default')
+      ).resolves.toBe('default')
+    }
+    await expect(
+      setClaudeOwnAwarePermissionMode({ ...own({ ownStartsInAuto: true }), connection }, 'auto')
+    ).resolves.toBe('auto')
   })
 })

@@ -251,7 +251,9 @@ export function claudeStructuredSessionOptionsFrom(
       model,
       // Display only: what Claude reported stays the fact the permission logic reads.
       reportedPermissionMode:
-        session.reportedOptions.reportedPermissionMode ?? claudeOwnOpeningMode(session),
+        session.reportedOptions.reportedPermissionMode === undefined
+          ? claudeOwnOpeningMode(session)
+          : session.reportedOptions.reportedPermissionMode,
       fallbackModel: claudeShownFallbackModel(session),
       ...(effort ? { effort } : {}),
       ...(fastMode !== undefined ? { fastMode } : {}),

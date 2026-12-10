@@ -99,14 +99,14 @@ export function leaveClaudePlanModeOnApproval(
   const leave = (): Promise<void> => {
     const holds = claudePermissionPickHolds(session)
     return setClaudeOwnAwarePermissionMode(session, claudePlanApprovalMode(session)).then(
-      ({ mode: restored, fellBack }) => {
+      (restored) => {
         session.appliedInputOptions?.set('interactionMode', 'default')
         // A kept agent's pick made while this was in flight was only recorded (the chat still
         // looked in Plan), so it goes out now rather than leaving the older mode running.
         if (!holds()) {
           return leave()
         }
-        if (fellBack) {
+        if (restored === null) {
           session.appliedInputOptions?.delete('buildPermissionMode')
         } else {
           session.appliedInputOptions?.set('buildPermissionMode', restored)

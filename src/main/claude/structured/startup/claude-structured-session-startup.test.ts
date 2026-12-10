@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ClaudeSlashCommandCatalog } from '../../command-catalog/claude-slash-command-catalog'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import { createClaudeInitProof } from './claude-structured-init-proof'
+import { claudeStructuredSessionOptionsFrom } from '../launch/claude-structured-session-options'
 import { openClaudeSession } from './claude-structured-session-startup'
 
 describe('openClaudeSession', () => {
@@ -40,7 +41,7 @@ describe('openClaudeSession', () => {
   })
 
   it("reports an own-settings chat's mode once its settings are read, before any message", async () => {
-    const reported = async (settings: unknown): Promise<unknown[]> => {
+    const reported = async (settings: unknown, later?: string | null): Promise<unknown[]> => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the open and its settings read use only these fields.
       const session = {
         connection: {},
@@ -75,6 +76,10 @@ describe('openClaudeSession', () => {
         }
       })
       await session.startupSettings
+      if (later !== undefined) {
+        session.reportedOptions.reportedPermissionMode = later
+        modes.push(claudeStructuredSessionOptionsFrom(session, null).current.reportedPermissionMode)
+      }
       return [opened.reportedOptions.reportedPermissionMode, ...modes]
     }
     // Unnamed while the settings are unread, then the terminal's auto start.
@@ -83,5 +88,8 @@ describe('openClaudeSession', () => {
       undefined,
       'ask'
     ])
+    // Claude's own report wins from then on, a mode Orca has no name for (null) included.
+    expect(await reported({ effective: {} }, 'ask')).toEqual([undefined, 'auto', 'ask'])
+    expect(await reported({ effective: {} }, null)).toEqual([undefined, 'auto', null])
   })
 })
