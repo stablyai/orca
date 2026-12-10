@@ -1830,7 +1830,17 @@
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
       "inlineBlameKeywordAuthor": "auteur",
-      "inlineBlameKeywordAnnotation": "annotation"
+      "inlineBlameKeywordAnnotation": "annotation",
+      "defaultWorktreeHost": {
+        "automatic": "Automatique",
+        "automaticDetail": "Suivre l’espace de travail actif",
+        "description": "Présélectionné dans « Exécuter sur » lors de la création d’un worktree, si le projet y est configuré.",
+        "keywordHost": "hôte par défaut",
+        "keywordRemote": "hôte distant",
+        "keywordRunOn": "exécuter sur",
+        "keywordServer": "serveur",
+        "title": "Hôte par défaut pour les nouveaux worktrees"
+      }
     },
     "openInApp": {
       "preset": {
@@ -2793,7 +2803,8 @@
             "otherMachine": "Impossible de transférer le port {{port}} : cet espace de travail ne s’exécute pas sur {{host}} lui-même.",
             "useSshPorts": "Impossible de transférer le port {{port}} depuis {{host}}. Transférez-le dans Ports, puis réessayez.",
             "restoredMoved": "Port {{port}} transféré depuis {{host}} vers localhost:{{localPort}}",
-            "restoredMovedReason": "localhost:{{previousPort}} est déjà utilisé sur cet ordinateur."
+            "restoredMovedReason": "localhost:{{previousPort}} est déjà utilisé sur cet ordinateur.",
+            "unavailableInWeb": "Impossible de transférer le port {{port}} depuis {{host}}. La redirection de port n’est pas disponible dans le client web."
           },
           "forwardedUrl": {
             "openedIpv4": "127.0.0.1:{{port}} ouvert à la place de localhost",
@@ -21563,7 +21574,8 @@
         "loadingBotChats": "Chargement des chats du bot {{name}}…",
         "noMatchingChats": "Aucun chat correspondant",
         "noOtherChats": "Aucun autre chat",
-        "retryChats": "Réessayer"
+        "retryChats": "Réessayer",
+        "uploadStalled": "Le téléversement est bloqué — vérifiez votre connexion et réessayez"
       },
       "tool": {
         "result": "Résultat",
@@ -24486,6 +24498,25 @@
         "serverDescription": "Thèmes de terminal utilisés par {{host}} pour les téléphones et terminaux sans interface.",
         "serverLoadFailed": "Impossible de charger les thèmes de terminal depuis {{host}}.",
         "retry": "Réessayer"
+      },
+      "mobile": {
+        "remote": {
+          "localDescription": "Le téléphone doit être sur le même réseau ou sur Tailscale que {{host}}.",
+          "offline": "{{host}} est hors ligne. Reconnectez-vous à {{host}} pour associer un téléphone.",
+          "overview": "Votre téléphone se connecte directement à {{host}}.",
+          "pathGroup": "Comment le téléphone joint {{host}}",
+          "relayDescription": "Le téléphone peut utiliser les données mobiles ou n’importe quel Wi‑Fi. Utilise le compte Orca de {{host}}.",
+          "relayNotEntitled": "Orca Relay n’est pas inclus dans le compte Orca connecté sur {{host}}.",
+          "relayOnlyNote": "Relay uniquement : {{host}} n’écoute que localement, votre téléphone passe donc par Orca Relay.",
+          "relaySignedOutTitle": "{{host}} doit se connecter à Orca pour utiliser Relay.",
+          "signInHost": "Connecter {{host}} à Orca",
+          "signInWaiting": "Approuvez la connexion dans votre navigateur. Code de confirmation : {{code}}",
+          "terminalFallback": "En attendant, exécutez ceci dans un terminal sur {{host}} :",
+          "title": "Associer un téléphone à {{host}}",
+          "updateRequired": "Mettez à jour Orca sur {{host}} pour associer un téléphone depuis ici.",
+          "useRelay": "Utiliser Relay"
+        },
+        "remoteHostDescription": "Contrôlez les terminaux et les agents sur {{host}} depuis votre téléphone."
       }
     },
     "agentChildRow": {
@@ -24752,7 +24783,8 @@
       "baseBranchLookupFailedHelp": "Réessayez, ou sélectionnez une branche de base dans « Créer à partir de ».",
       "dropTooManyPaths": "Les éléments déposés contiennent trop de chemins.",
       "dropPathsTooLarge": "La liste des chemins déposés est trop volumineuse.",
-      "fileOwnerResolveFailed": "Impossible de déterminer le propriétaire du fichier."
+      "fileOwnerResolveFailed": "Impossible de déterminer le propriétaire du fichier.",
+      "redoDeleteKeptChanges": "Le rétablissement a conservé « {{name}} », car son contenu a changé après sa restauration par l’annulation."
     },
     "agentNotes": {
       "targetSelected": "sélectionné",
@@ -27920,7 +27952,11 @@
   "wslMove": {
     "entry": {
       "hostRow": "Déplacer des projets depuis cette distro…",
-      "projectMenu": "Déplacer vers l'hôte {{distro}}…"
+      "projectMenu": "Déplacer vers l'hôte {{distro}}…",
+      "hostRowOfferMove": "Déplacer des projets…",
+      "hostRowOffer_one": "{{count}} projet ouvre les fichiers de cette distro depuis Windows.",
+      "hostRowOffer_many": "{{count}} projets ouvrent les fichiers de cette distro depuis Windows.",
+      "hostRowOffer_other": "{{count}} projets ouvrent les fichiers de cette distro depuis Windows."
     },
     "blockers": {
       "title": "Avant que ces projets puissent être déplacés",
@@ -28106,7 +28142,7 @@
       "titleOne": "Déplacer 1 projet vers l'hôte {{distro}}",
       "titleMany": "Déplacer {{n}} projets vers l'hôte {{distro}}",
       "why": "Git et les terminaux deviennent plus rapides et plus fiables.",
-      "waits": "Si quelque chose tourne encore dans ces projets, le déplacement l'attend. Orca ne l'arrête pas à votre place.",
+      "waits": "Les projets ayant des tâches en cours ne peuvent pas être déplacés avant qu’elles ne se terminent. Orca ne les arrêtera pas à votre place.",
       "move": "Déplacer…",
       "notNow": "Pas maintenant",
       "dontAskAgain": "Ne plus demander",
@@ -28127,6 +28163,9 @@
       "dismiss": "Ignorer",
       "wsl1": "{{distro}} utilise WSL 1, qui ne peut pas exécuter d’hôte Orca. Convertissez-la avec {{command}}, puis déplacez les projets vers son hôte, ou retirez-les d’Orca.",
       "checkAgain": "Vérifier à nouveau"
+    },
+    "repair": {
+      "blockedUnreadable": "{{path}} (Orca ne peut pas accéder à son dossier)"
     }
   },
   "automations": {
@@ -28251,7 +28290,8 @@
       "agent": "Agent",
       "agentInChat": "Agent de ce chat",
       "agentInChatHelp": "Une exécution dans un chat se poursuit avec l’agent de ce chat.",
-      "agentSameAsBot": "Identique à {{name}}"
+      "agentSameAsBot": "Identique à {{name}}",
+      "sessionInChat": "Poursuit le chat"
     },
     "botEvents": {
       "label": "Événements",
@@ -29168,7 +29208,8 @@
       },
       "hostSleeping": "En veille · se réveille à l’utilisation",
       "wslWaking": "{{distro}} : réveil…",
-      "hostWaking": "Réveil…"
+      "hostWaking": "Réveil…",
+      "upload": "Importer"
     },
     "googleSetup": {
       "otherAccount": "Changer de compte",
@@ -29623,7 +29664,32 @@
         "cancel": "Annuler",
         "done": "Marquer comme terminé",
         "more": "Plus",
-        "select": "Sélectionner {{title}}"
+        "select": "Sélectionner {{title}}",
+        "waitingOn": {
+          "automation": "automatisation",
+          "calendarEvent": "événement de calendrier",
+          "ciChecks": "vérifications CI",
+          "deploy": "déploiement",
+          "email": "e-mail",
+          "event": "événement",
+          "githubActionsBuild": "build GitHub Actions",
+          "githubEvent": "événement GitHub",
+          "githubIssue": "issue GitHub",
+          "githubReply": "réponse GitHub",
+          "linearIssue": "ticket Linear",
+          "prClose": "fermeture de PR",
+          "prMerge": "fusion de PR",
+          "prReview": "revue de PR",
+          "prUpdate": "mise à jour de PR",
+          "securityAlert": "alerte de sécurité",
+          "slackReaction": "réaction Slack",
+          "slackReply": "réponse Slack",
+          "webhook": "webhook"
+        },
+        "waitingOnEvent": "En attente : {{what}}",
+        "waitingOnReminder": "En attente du rappel",
+        "waitingOnReminderAt": "En attente du rappel · {{when}}",
+        "waitingOnUntil": "En attente : {{what}} · jusqu’à {{when}}"
       },
       "selected": "Sélection : {{count}}",
       "stale": {
@@ -29678,7 +29744,10 @@
         "sendOther": "Envoyer la réponse",
         "answered": "Répondue",
         "answeredCount": "Réponses : {{count}} sur {{total}}",
-        "change": "Modifier"
+        "change": "Modifier",
+        "answeredSkippedCount": "{{count}} répondues, {{skipped}} ignorées",
+        "skip": "Ignorer",
+        "skipQuestion": "Ignorer cette question"
       },
       "readMoreClosedFailed": "Impossible de lire plus d’éléments fermés",
       "link": {
@@ -31064,7 +31133,7 @@
         "drop": "Déposez ici"
       },
       "generate": {
-        "placeholder": "Décrivez l’apparence de votre bot…",
+        "placeholder": "Décrivez une apparence…",
         "describe": "Description de l’image",
         "button": "Générer",
         "generating": "Génération…",
@@ -31082,7 +31151,8 @@
         "unavailable": "Aucun agent installé ne peut créer d’images.",
         "failed": "{{agent}} n’a pas pu créer d’image. Réessayez.",
         "face": "Générer une image",
-        "agent": "Générer avec {{agent}}"
+        "agent": "Générer avec {{agent}}",
+        "needsAgent": "Nécessite d’être connecté à Codex ou Grok."
       }
     },
     "linear": {
@@ -31639,6 +31709,19 @@
       "stopSharing": "Arrêter le partage…",
       "allYourLinks": "Tous vos liens",
       "alreadyUpToDate": "Le lien est déjà à jour"
+    },
+    "discord": {
+      "errors": {
+        "capacityReached": "La bêta Discord est actuellement complète. Nous vous préviendrons dès que de nouvelles places ouvriront."
+      },
+      "setup": {
+        "preview": {
+          "ask": "résume le déploiement d’aujourd’hui",
+          "label": "Mentionnez {{command}} dans un salon Discord pour solliciter {{name}}. Par exemple, « {{example}} ».",
+          "now": "maintenant",
+          "you": "Vous"
+        }
+      }
     }
   },
   "plugins": {
