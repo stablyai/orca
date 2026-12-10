@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { PluginMarketplaceSourceState } from './plugin-marketplace-projection'
-import { sharedSourceRefresh } from './plugin-marketplace-shared-refresh'
+import { pluginCatalogReleaseCompatibilityError } from '../../../shared/plugins/manifest/plugin-manifest-compatibility'
+import type {
+  PluginMarketplaceListing,
+  PluginMarketplaceSourceState
+} from './plugin-marketplace-projection'
+import {
+  refreshInstalledPluginCatalog,
+  sharedSourceRefresh
+} from './plugin-marketplace-shared-refresh'
 
 function stateFor(id: string, call: number): PluginMarketplaceSourceState {
   return {
@@ -84,5 +91,94 @@ describe('sharedSourceRefresh', () => {
     vi.advanceTimersByTime(5_000)
     expect(await shared('src-a', 5_000)).not.toBe(resolved)
     expect(calls).toBe(2)
+  })
+})
+
+describe('refreshInstalledPluginCatalog', () => {
+  const pluginKey = 'acme.viewer'
+  const catalog = { kind: 'git' as const, url: 'https://example.com/catalog.git', ref: 'main' }
+
+  function setup(options: {
+    offered?: { version: string; minimumOrca: string } | 'no-listing'
+    lookupFails?: boolean
+    cached?: boolean
+  }) {
+    let settle!: () => void
+    const refreshSourceShared = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          settle = resolve
+        })
+    )
+    const findPlugin = vi.fn(async () => {
+      if (options.lookupFails) {
+        throw new Error('marketplace snapshot is invalid')
+      }
+      const offered = options.offered
+      return offered === 'no-listing' ? null : ({ release: offered } as PluginMarketplaceListing)
+    })
+    const services = {
+      installer: {
+        readInstallLockfile: async () => ({
+          version: 1,
+          plugins: {
+            [pluginKey]: {
+              version: '1.0.0',
+              source: {
+                kind: 'marketplace',
+                marketplace: { url: catalog.url, ref: catalog.ref, resolvedCommit: 'a'.repeat(40) },
+                plugin: { url: 'https://example.com/viewer.git', ref: 'main' }
+              }
+            }
+          }
+        }),
+        releaseCompatibilityError: (listing: PluginMarketplaceListing) =>
+          listing.release ? pluginCatalogReleaseCompatibilityError(listing.release, '1.4.0') : null
+      },
+      marketplace: {
+        listSources: async () => [
+          {
+            ...stateFor('src-a', 0),
+            source: catalog,
+            marketplace: options.cached === false ? null : { resolvedCommit: 'a'.repeat(40) }
+          }
+        ],
+        findPlugin,
+        refreshSourceShared
+      }
+    } as unknown as Parameters<typeof refreshInstalledPluginCatalog>[0]
+    return { services, findPlugin, refreshSourceShared, settle: () => settle() }
+  }
+
+  it('previews a cached newer release this Orca can install without fetching', async () => {
+    const { services, refreshSourceShared } = setup({
+      offered: { version: '1.1.0', minimumOrca: '1.0.0' }
+    })
+    await refreshInstalledPluginCatalog(services, pluginKey, 50)
+    expect(refreshSourceShared).not.toHaveBeenCalled()
+  })
+
+  it.each<[string, Parameters<typeof setup>[0]]>([
+    ['no cached listing', { offered: 'no-listing' }],
+    ['an unreadable cached listing', { lookupFails: true }],
+    [
+      'a newer release needing a newer Orca',
+      { offered: { version: '1.1.0', minimumOrca: '9.0.0' } }
+    ],
+    ['an older cached release', { offered: { version: '0.9.0', minimumOrca: '1.0.0' } }],
+    ['a non-semver cached release', { offered: { version: 'nightly', minimumOrca: '1.0.0' } }],
+    ['no cached catalog', { cached: false }]
+  ])('waits on the catalog refresh with %s', async (_name, options) => {
+    const { services, findPlugin, refreshSourceShared, settle } = setup(options)
+    let done = false
+    const pending = refreshInstalledPluginCatalog(services, pluginKey).then(() => {
+      done = true
+    })
+    await vi.waitFor(() => expect(refreshSourceShared).toHaveBeenCalledWith('src-a'))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(done).toBe(false)
+    settle()
+    await pending
+    expect(findPlugin).toHaveBeenCalledTimes(options.cached === false ? 0 : 1)
   })
 })
