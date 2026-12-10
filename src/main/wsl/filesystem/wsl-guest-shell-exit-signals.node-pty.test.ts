@@ -1,6 +1,7 @@
-// A terminate on a systemd distro hangs up (or TERMs) the pane's shell, and WSL relays its status:
-// zsh gives 1, the same as `exit 1`. The exit hooks must stay silent then, and the shell must die
-// exactly as it would without them. Real shells on a real PTY.
+// Only the `exit` command reports a WSL bridge pane shell's own exit. A terminate on a systemd
+// distro hangs up (or TERMs) the shell, and WSL relays a status `exit 1` can give, so a signal, like
+// Ctrl-D, must report nothing and end the shell, and its jobs, exactly as without the hook.
+// Real shells on a real PTY.
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -48,7 +49,7 @@ const LAUNCHES: Record<string, (wsl: boolean) => Launch> = {
     args: ['-i'],
     env: { ZDOTDIR: join(root, 'zsh'), ORCA_SHELL_FEATURES: 'markers' }
   }),
-  // bash as sh: the only sh the ENV hook arms (dash cannot list traps in $(...)).
+  // bash as sh: the only sh the ENV file arms (dash has no $BASHPID to skip a subshell's exit).
   sh: () => ({ file: 'bash', args: ['--posix', '-i'], env: { ENV: join(root, 'sh', 'env') } }),
   fish: (wsl) => ({ file: 'fish', args: wsl ? ['-C', getWslFishInitCommand(), '-i'] : ['-i'] })
 }
@@ -105,11 +106,13 @@ function startShell(shell: string, wsl: boolean) {
     })
   return {
     write: (line: string): void => proc.write(`${line}\r`),
+    type: (data: string): void => proc.write(data),
     signal: (name: NodeJS.Signals): void => {
       process.kill(proc.pid, name)
     },
     kill: (): void => proc.kill('SIGKILL'),
     printed: (text: string): Promise<void> => until(() => output.includes(text) || !!ended),
+    output: (): string => output,
     ended: async (): Promise<Ended> => {
       await until(() => !!ended)
       return ended!
@@ -118,11 +121,26 @@ function startShell(shell: string, wsl: boolean) {
   }
 }
 
-/** The last command failed (status 1), then the idle shell at its prompt gets `signal`. */
+// What the shell itself would do on a signal: its traps (fish: its signal handlers).
+const LIST_SIGNAL_HANDLERS: Record<string, string> = {
+  bash: 'trap -p',
+  sh: 'trap',
+  zsh: 'trap; functions + | grep "^TRAP"',
+  fish: 'functions --handlers-type signal'
+}
+
+/**
+ * The last command failed (status 1); then the idle shell gets `signal`. Also lists the shell's
+ * signal handlers first: the same handlers with and without the hook mean the same hangup of its
+ * jobs and the same wait on a foreground child, without racing a job's death on a closing PTY.
+ */
 async function signalAfterFailure(shell: string, wsl: boolean, signal: NodeJS.Signals) {
   const pane = startShell(shell, wsl)
-  // printf's format keeps READY out of the echoed command line.
-  pane.write("printf 'RE%sDY\\n' A; false")
+  // printf's format keeps the markers out of the echoed command line.
+  pane.write(`printf 'HAN%sERS<' DL; ${LIST_SIGNAL_HANDLERS[shell]}; printf '>EN%s\\n' D`)
+  await pane.printed('>END')
+  const handlers = /HANDLERS<([\s\S]*?)>END/.exec(pane.output())![1]
+  pane.write("false; printf 'RE%sDY\\n' A")
   await pane.printed('READY')
   pane.signal(signal)
   // A shell that ignores the signal answers this; one that dies of it never does.
@@ -131,47 +149,65 @@ async function signalAfterFailure(shell: string, wsl: boolean, signal: NodeJS.Si
   if (pane.isRunning()) {
     pane.kill()
   }
-  return pane.ended()
+  return { ...(await pane.ended()), handlers }
 }
 
 const SHELLS = Object.keys(LAUNCHES).filter((shell) => has(LAUNCHES[shell](true).file))
 
 describe.each(SHELLS)('%s in a WSL bridge pane', (shell) => {
+  it.each([
+    ['exit 1', 1],
+    ['false; exit', 1],
+    ['exit 0', 0]
+  ])(
+    'reports `%s` with the status it exits with',
+    async (command, status) => {
+      const pane = startShell(shell, true)
+      pane.write(command)
+      expect(await pane.ended()).toMatchObject({ exitCode: status, markers: [String(status)] })
+    },
+    // Starts real shells on a PTY, which is slow on a loaded host.
+    SHELL_TEST_TIMEOUT_MS
+  )
+
   it(
-    'reports a voluntary exit 1',
+    'reports nothing for Ctrl-D',
     async () => {
       const pane = startShell(shell, true)
-      pane.write('exit 1')
-      expect(await pane.ended()).toMatchObject({ exitCode: 1, markers: ['1'] })
+      pane.write("false; printf 'RE%sDY\\n' A")
+      await pane.printed('READY')
+      pane.type('\x04')
+      expect((await pane.ended()).markers).toEqual([])
     },
     // Starts real shells on a PTY, which is slow on a loaded host.
     SHELL_TEST_TIMEOUT_MS
   )
 
   it.each(['SIGHUP', 'SIGTERM'] as const)(
-    'reports nothing for %s after a failed command, and ends as it would without the hooks',
+    'reports nothing for %s, and ends as without the hook, with the same signal handlers',
     async (signal) => {
-      const withHooks = await signalAfterFailure(shell, true, signal)
+      const withHook = await signalAfterFailure(shell, true, signal)
       const without = await signalAfterFailure(shell, false, signal)
-      expect(withHooks.markers).toEqual([])
-      expect({ exitCode: withHooks.exitCode, signal: withHooks.signal }).toEqual({
-        exitCode: without.exitCode,
-        signal: without.signal
-      })
+      expect(withHook.markers).toEqual([])
+      expect({
+        exitCode: withHook.exitCode,
+        signal: withHook.signal,
+        handlers: withHook.handlers
+      }).toEqual({ exitCode: without.exitCode, signal: without.signal, handlers: without.handlers })
     },
     // Starts real shells on a PTY, which is slow on a loaded host.
     SHELL_TEST_TIMEOUT_MS
   )
 })
 
-// A user's own HUP handler stays theirs; the pane then reports nothing and keeps the full wait.
-describe.each(SHELLS.filter((shell) => shell !== 'sh'))('%s with a user HUP trap', (shell) => {
+// A user's own `exit` stays theirs; the pane then reports nothing and keeps the full stop wait.
+describe.each(SHELLS.filter((shell) => shell !== 'sh'))('%s with a user exit function', (shell) => {
   const USER_CONFIG: Record<string, [string, string]> = {
-    bash: ['.bash_profile', "trap 'echo USER-HUP' HUP\n"],
-    zsh: ['.zshrc', "trap 'print USER-HUP' HUP\n"],
+    bash: ['.bash_profile', 'exit() { echo USER-EXIT; builtin exit "$@"; }\n'],
+    zsh: ['.zshrc', 'exit() { print USER-EXIT; builtin exit "$@" }\n'],
     fish: [
       '.config/fish/config.fish',
-      'function __user_hup --on-signal HUP\n    echo USER-HUP\nend\n'
+      'function exit\n    echo USER-EXIT\n    builtin exit $argv\nend\n'
     ]
   }
 
@@ -183,14 +219,10 @@ describe.each(SHELLS.filter((shell) => shell !== 'sh'))('%s with a user HUP trap
       writeFileSync(join(home, file), content)
       try {
         const pane = startShell(shell, true)
-        pane.write("printf 'RE%sDY\\n' A")
-        await pane.printed('READY')
-        pane.signal('SIGHUP')
-        await pane.printed('USER-HUP')
-        pane.write('exit 1')
+        pane.write('exit 2')
         const ended = await pane.ended()
-        expect(ended.output).toContain('USER-HUP')
-        expect(ended.markers).toEqual([])
+        expect(ended.output).toContain('USER-EXIT')
+        expect(ended).toMatchObject({ exitCode: 2, markers: [] })
       } finally {
         rmSync(join(home, file), { force: true })
       }

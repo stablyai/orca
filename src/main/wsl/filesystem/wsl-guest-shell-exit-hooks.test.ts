@@ -29,7 +29,7 @@ afterAll(() => {
   rmSync(home, { recursive: true, force: true })
 })
 
-type Launch = { args: string[]; input?: string; env?: Record<string, string> }
+type Launch = { file?: string; args: string[]; input?: string; env?: Record<string, string> }
 
 const LAUNCHES: Record<string, (status: number) => Launch> = {
   bash: (status) => ({
@@ -41,8 +41,10 @@ const LAUNCHES: Record<string, (status: number) => Launch> = {
     input: `true\nexit ${status}\n`,
     env: { ZDOTDIR: join(root, 'zsh'), ORCA_SHELL_FEATURES: 'markers' }
   }),
+  // bash as sh (POSIX mode): the only sh the ENV file arms.
   sh: (status) => ({
-    args: ['-i'],
+    file: 'bash',
+    args: ['--posix', '-i'],
     input: `exit ${status}\n`,
     env: { ENV: join(root, 'sh', 'env') }
   })
@@ -53,7 +55,7 @@ function run(
   launch: Launch,
   wsl: boolean
 ): { status: number | null; markers: string[] } {
-  const result = spawnSync(shell, launch.args, {
+  const result = spawnSync(launch.file ?? shell, launch.args, {
     input: launch.input ?? '',
     encoding: 'utf8',
     timeout: 5000,
@@ -71,15 +73,26 @@ function run(
   }
 }
 
-describe.each(Object.keys(LAUNCHES).filter(has))('%s in a WSL bridge pane', (shell) => {
-  it('reports its own exit with its status', () => {
-    expect(run(shell, LAUNCHES[shell](3), true)).toEqual({ status: 3, markers: ['3'] })
-  })
+describe.each(Object.keys(LAUNCHES).filter((shell) => has(LAUNCHES[shell](0).file ?? shell)))(
+  '%s in a WSL bridge pane',
+  (shell) => {
+    it('reports its own exit with its status', () => {
+      expect(run(shell, LAUNCHES[shell](3), true)).toEqual({ status: 3, markers: ['3'] })
+    })
 
-  it('reports nothing outside WSL', () => {
-    expect(run(shell, LAUNCHES[shell](3), false).markers).toEqual([])
-  })
-})
+    it("reports no subshell's exit, only the shell's own", () => {
+      const launch = LAUNCHES[shell](4)
+      expect(run(shell, { ...launch, input: `(exit 5)\n${launch.input}` }, true)).toEqual({
+        status: 4,
+        markers: ['4']
+      })
+    })
+
+    it('reports nothing outside WSL', () => {
+      expect(run(shell, LAUNCHES[shell](3), false).markers).toEqual([])
+    })
+  }
+)
 
 describe.skipIf(!has('fish'))('fish in a WSL bridge pane', () => {
   it('reports its own exit with its status', () => {
@@ -91,7 +104,7 @@ describe.skipIf(!has('fish'))('fish in a WSL bridge pane', () => {
 })
 
 describe.skipIf(!has('bash'))('a user EXIT trap in bash', () => {
-  it('is kept, and the pane reports no exit of its own', () => {
+  it('is kept, and `exit` still reports its status', () => {
     writeFileSync(join(home, '.bash_profile'), "trap 'echo USER-TRAP' EXIT\n")
     try {
       const result = spawnSync('bash', ['--rcfile', join(root, 'bash', 'rcfile'), '-i'], {
@@ -106,14 +119,16 @@ describe.skipIf(!has('bash'))('a user EXIT trap in bash', () => {
         }
       })
       expect(result.stdout).toContain('USER-TRAP')
-      expect(`${result.stdout}${result.stderr}`).not.toMatch(EXIT_MARKER)
+      expect(
+        [...`${result.stdout}${result.stderr}`.matchAll(EXIT_MARKER)].map((m) => m[1])
+      ).toEqual(['2'])
     } finally {
       rmSync(join(home, '.bash_profile'), { force: true })
     }
   })
 })
 
-// Ubuntu's /bin/sh. dash lists no traps inside $(...), so a user's EXIT trap can't be seen there.
+// Ubuntu's /bin/sh. dash has no $BASHPID to skip a subshell's exit, so it gets no `exit` wrapper.
 // dash has no --version; find it on PATH instead.
 const DASH =
   process.platform === 'win32'
@@ -146,6 +161,9 @@ describe.skipIf(!DASH)('dash in a WSL bridge pane', () => {
   })
 
   it('reports no exit of its own, so the pane keeps the full stop wait', () => {
-    expect(run(dash, LAUNCHES.sh(3), true)).toEqual({ status: 3, markers: [] })
+    expect(run(dash, { ...LAUNCHES.sh(3), file: dash, args: ['-i'] }, true)).toEqual({
+      status: 3,
+      markers: []
+    })
   })
 })

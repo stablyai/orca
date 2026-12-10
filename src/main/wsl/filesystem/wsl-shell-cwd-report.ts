@@ -1,4 +1,4 @@
-import { POSIX_WSL_SHELL_EXIT_HOOKS } from '../../../shared/shell/wsl/wsl-shell-exit-marker'
+import { POSIX_WSL_SHELL_EXIT_FUNCTION } from '../../../shared/shell/wsl/wsl-shell-exit-marker'
 /**
  * A WSL bridge sh/dash/ash pane's ENV file (read once, by interactive shells only, after the login
  * profile). It first hands ENV back to the user's own value, so children see theirs, and sources it.
@@ -50,16 +50,11 @@ if [ -n "\${WSL_DISTRO_NAME:-}" ]; then
       fi
       ;;
   esac
-  # Report the shell's own exit so the host can tell it from the distro stopping (see the bash
-  # rcfile). Only bash lists traps inside $(...) (dash prints none there), so only it can prove no
-  # user EXIT, HUP or TERM trap; other shells skip the marker and keep the full stop wait.
-  if [ -n "\${BASH_VERSION:-}" ]; then
-    case "$(trap)" in
-      *EXIT*|*HUP*|*TERM*) ;;
-      *)
-${POSIX_WSL_SHELL_EXIT_HOOKS.replace(/^/gm, '      ')}
-        ;;
-    esac
+  # \`exit\` reports its status (see the bash rcfile). Only bash has $BASHPID to skip a subshell's
+  # exit; as sh it is in POSIX mode, where \`exit\` can't be a function, so an alias calls it.
+  if [ -n "\${BASH_VERSION:-}" ] && ! alias exit >/dev/null 2>&1; then
+${POSIX_WSL_SHELL_EXIT_FUNCTION.replace(/^/gm, '  ')}
+    alias exit=__orca_wsl_exit
   fi
 fi
 `

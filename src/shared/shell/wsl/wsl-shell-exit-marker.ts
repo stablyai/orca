@@ -1,8 +1,7 @@
 /**
- * A WSL bridge pane's guest shell prints this OSC 777 with its exit status as it exits on its own
- * (`exit`, Ctrl-D). `wsl --terminate` and `wsl --shutdown` kill the shell without running its exit
- * hooks, so only a shell's own exit carries it: the host can then skip the distro-stop confirm
- * window for that pane's exit.
+ * A WSL bridge pane's guest shell prints this OSC 777 with its status when the user's `exit` command
+ * ends it. Nothing else prints it (Ctrl-D, a signal, `wsl --terminate`, `wsl --shutdown`), so only
+ * that exit lets the host skip the distro-stop confirm window for the pane's exit.
  */
 export const WSL_SHELL_EXIT_MARKER_PREFIX = '\x1b]777;orca-shell-exit:'
 export const WSL_SHELL_EXIT_MARKER_TERMINATOR = '\x07'
@@ -13,18 +12,20 @@ export function wslShellExitMarkerPrintf(statusExpression: string): string {
 }
 
 /**
- * bash (and bash as sh): the EXIT trap reports the status, unless a hangup ended the shell. A
- * hangup (a terminate's poweroff sweep, or the relay going away) marks itself, restores the
- * default, and re-raises, so the shell still dies of it exactly as before. Interactive shells
- * ignore TERM, so it never ends one. Callers install this only with no user EXIT, HUP or TERM trap.
+ * bash (and bash as sh): `exit` reports its status, then exits with that same status. Only the
+ * `exit` command calls it: Ctrl-D, a hangup, TERM or a terminate never do, so those keep the full
+ * stop wait, and no signal's handling changes. A subshell's `exit` reports nothing, nor does one
+ * the shell would refuse with jobs still running or stopped; a non-numeric status reports nothing.
  */
-export const POSIX_WSL_SHELL_EXIT_HOOKS = `  __orca_wsl_shell_exit_marker() {
-    [ -n "\${__orca_wsl_signaled:-}" ] || ${wslShellExitMarkerPrintf('"$1"')}
-  }
-  __orca_wsl_shell_hangup() {
-    __orca_wsl_signaled=1
-    trap - HUP
-    kill -HUP "$$"
-  }
-  trap '__orca_wsl_shell_exit_marker "$?"' EXIT
-  trap '__orca_wsl_shell_hangup' HUP`
+export const POSIX_WSL_SHELL_EXIT_FUNCTION = `  __orca_wsl_exit() {
+    __orca_wsl_exit_status=$?
+    [ "$#" -eq 0 ] || __orca_wsl_exit_status=$1
+    if [ "\${BASHPID:-}" = "$$" ] && [ -z "$(jobs -p)" ]; then
+      case $__orca_wsl_exit_status in
+        ''|*[!0-9]*) ;;
+        *) ${wslShellExitMarkerPrintf('"$__orca_wsl_exit_status"')} ;;
+      esac
+    fi
+    [ "$#" -eq 0 ] || builtin exit "$@"
+    builtin exit "$__orca_wsl_exit_status"
+  }`
