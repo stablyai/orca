@@ -2,11 +2,16 @@
  * Stage 2 is on only while the remote policy says so: what turns it on (the new field, confirmed
  * by this run's download, for this install's bucket) and every way it turns off without a release.
  */
+import { rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WslMoveResult } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import { wslMoveAutoMoveBucket } from '../../../wsl/host-lifecycle/wsl-move-auto-move-policy'
 import { moved, ready } from './wsl-move-orchestrator.test-support'
+import { configureWslHostsGateFromDisk } from '../../../wsl/host-lifecycle/wsl-host-gate-startup'
+import { wslHostsPolicyCacheFileName } from '../../../wsl/host-lifecycle/wsl-hosts-policy-live-update'
 import {
+  APP_VERSION,
   INSTALL,
   WAKES,
   stage2Harness,
@@ -109,11 +114,63 @@ describe('the Stage 2 kill switch', () => {
     h.expectNoMove()
   })
 
-  it('keeps the newer cached revision in force over a replayed older one', async () => {
+  it.each([
+    ['at the cached revision', 5],
+    ['at an older, replayed revision', 4]
+  ])('turns off on a downloaded kill switch %s', async (_name, revision) => {
     await h.launch({ autoMoveStage2: true }, 5)
-    await h.download({ policy: { autoMoveStage2: false }, revision: 4 })
+    await h.download({ policy: { autoMoveStage2: false }, revision })
+    await wakeAll()
+    h.expectNoMove()
+  })
+
+  it('turns on once a good download follows an unreachable one', async () => {
+    await h.launch({ autoMoveStage2: true })
+    await h.download({ error: true })
+    await h.download(ON)
     await h.orchestrator().trigger('Ubuntu', 'connect')
     expect(h.ports.start).toHaveBeenCalledTimes(1)
+  })
+
+  describe('the QA override', () => {
+    const PRERELEASE = '1.4.305-rc.1'
+    const launchWith = async (appVersion: string): Promise<void> => {
+      vi.stubEnv('ORCA_QA_WSL_AUTO_MOVE_STAGE2', 'on')
+      await configureWslHostsGateFromDisk(h.userDataPath, appVersion)
+    }
+
+    it('turns Stage 2 on for a prerelease with no published policy', async () => {
+      await launchWith(PRERELEASE)
+      await h.orchestrator().trigger('Ubuntu', 'connect')
+      expect(h.ports.start).toHaveBeenCalledTimes(1)
+    })
+
+    it('is never read on a stable build', async () => {
+      await launchWith(APP_VERSION)
+      await wakeAll()
+      h.expectNoMove()
+    })
+
+    it('never overrides a cached block or a closed launch gate', async () => {
+      writeFileSync(
+        join(h.userDataPath, wslHostsPolicyCacheFileName('next')),
+        JSON.stringify({ version: 1, revision: 1, wslHosts: 'block' })
+      )
+      await launchWith(PRERELEASE)
+      await wakeAll()
+      rmSync(join(h.userDataPath, wslHostsPolicyCacheFileName('next')))
+      vi.stubEnv('ORCA_INTERNAL_WSL_HOSTS', '0')
+      await launchWith(PRERELEASE)
+      await wakeAll()
+      h.expectNoMove()
+    })
+
+    it('still yields to a downloaded kill switch', async () => {
+      await launchWith(PRERELEASE)
+      await h.download({ policy: { autoMoveStage2: false }, revision: 1 })
+      await wakeAll()
+      h.expectNoMove()
+    })
   })
 
   it('stops new moves when a download turns it off mid-run, and a later on does not restart them', async () => {
@@ -150,6 +207,14 @@ describe('the Stage 2 kill switch', () => {
     await h.orchestrator().trigger('Ubuntu', 'connect')
     expect(h.ports.start).toHaveBeenCalledTimes(1)
     expect(ran).toEqual([])
+    // Orca's own cancel parks it as not-now with no answer: no automatic retry once Stage 2 is
+    // back on, and the prompt asks again once the park lapses (the safe side).
+    const record = h
+      .orchestrator()
+      .list()
+      .find((r) => r.distro === 'Ubuntu')
+    expect(record?.state).toMatchObject({ kind: 'parked', reason: 'not-now' })
+    expect(record?.answer ?? null).toBeNull()
     // The user's own Move passes the same check.
     await h.orchestrator().userAction('Ubuntu', 'retry')
     await h.orchestrator().whenIdle()

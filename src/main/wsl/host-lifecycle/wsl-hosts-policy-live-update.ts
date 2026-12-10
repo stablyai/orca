@@ -74,8 +74,13 @@ export class WslHostsPolicyLiveUpdater extends ReleaseAssetPolicyLiveUpdater<Wsl
     super(WSL_HOSTS_POLICY, {
       ...deps,
       onFailed: onAutoMoveDownloadFailed,
-      onFetched: (policy) => {
+      onFetched: (policy, downloaded) => {
         onAutoMove(wslHostsPolicyAutoMove(policy))
+        // A download only ever narrows Stage 2, whatever its revision: a kill switch published at
+        // the cached revision, or a replayed older file, still turns it off.
+        if (downloaded !== policy) {
+          onAutoMove(wslHostsPolicyAutoMove(downloaded))
+        }
         if (policy.wslHosts === 'block') {
           onBlock?.()
         }

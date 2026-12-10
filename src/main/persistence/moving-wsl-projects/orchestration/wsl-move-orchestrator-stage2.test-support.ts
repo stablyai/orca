@@ -40,6 +40,7 @@ export type Download =
   | { error: true }
 
 export type Stage2Harness = {
+  userDataPath: string
   ports: Fake
   orchestrator: () => WslMoveOrchestrator
   connect: Mock<WslMoveHostReadinessDeps['connect']>
@@ -107,6 +108,7 @@ export function stage2Harness(): Stage2Harness {
     )
   })
   const harness: Stage2Harness = {
+    userDataPath,
     ports,
     orchestrator: () => orchestrator,
     connect: vi.fn<WslMoveHostReadinessDeps['connect']>(async () => {
