@@ -27,7 +27,13 @@ export function relaunchApp(
   // Persist the cause before relaunch can exit this process.
   recordDurableCrashBreadcrumb('app_relaunch_requested', { ...data, reason })
   try {
-    runWithLaunchPath(() => app.relaunch(options ?? defaultRelaunchOptions()))
+    // Typed void, but Electron returns false when it cannot start the relauncher.
+    const registered: unknown = runWithLaunchPath(() =>
+      app.relaunch(options ?? defaultRelaunchOptions())
+    )
+    if (registered === false) {
+      throw new Error('Electron could not register the relaunch')
+    }
   } catch (error) {
     const cause = error instanceof Error ? error.name : typeof error
     recordDurableCrashBreadcrumb('app_relaunch_failed', { reason }, cause)

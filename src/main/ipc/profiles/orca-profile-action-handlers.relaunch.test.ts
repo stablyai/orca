@@ -27,7 +27,7 @@ vi.mock('../../startup/quit/process-quit-request', () => ({ quitProcess }))
 
 type Handler = (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown
 
-it('rejects a profile switch whose relaunch fails before telling the renderer it committed', async () => {
+it('rejects a profile switch whose relaunch fails but still quits the committed profile', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout'] })
   try {
     const handlers = new Map<string, Handler>()
@@ -45,9 +45,9 @@ it('rejects a profile switch whose relaunch fails before telling the renderer it
     await expect(
       Promise.resolve(handlers.get('orcaProfiles:switch')!(event, { profileId: 'next' }))
     ).rejects.toThrow('relaunch unavailable')
+    expect(send).toHaveBeenCalledExactlyOnceWith('app:restart-committed')
     await vi.advanceTimersByTimeAsync(150)
-    expect(send).not.toHaveBeenCalled()
-    expect(quitProcess).not.toHaveBeenCalled()
+    expect(quitProcess).toHaveBeenCalledOnce()
   } finally {
     vi.useRealTimers()
   }

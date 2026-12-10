@@ -123,13 +123,13 @@ async function runBeforeProfileRelaunch(
 type ProfileRelaunchReason = Extract<AppRelaunchReason, `profile-${string}`>
 
 function scheduleProfileRelaunch(reason: ProfileRelaunchReason, sender: WebContents): void {
-  // Before committed: a failure rejects the request instead of throwing from the timer.
-  relaunchApp(reason)
   if (!sender.isDestroyed()) {
     sender.send('app:restart-committed')
   }
   // Normal quit preserves renderer scrollback, PTY teardown, stats flush and final daemon checkpoints.
   setTimeout(quitProcess, 150)
+  // The profile change cannot be undone, so a failed registration still quits and only rejects the request.
+  relaunchApp(reason)
 }
 
 export function registerOrcaProfileActionHandlers(

@@ -39,6 +39,16 @@ it('records a failed relaunch registration and rethrows it to the caller', () =>
   )
 })
 
+it('treats a relaunch Electron could not register as a failure', () => {
+  relaunch.mockReturnValue(false)
+  expect(() => relaunchApp('renderer-request')).toThrow('could not register the relaunch')
+  expect(breadcrumb).toHaveBeenLastCalledWith(
+    'app_relaunch_failed',
+    { reason: 'renderer-request' },
+    'Error'
+  )
+})
+
 it('runs the committed teardown before exit after the paint delay', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const beforeExit = vi.fn()
