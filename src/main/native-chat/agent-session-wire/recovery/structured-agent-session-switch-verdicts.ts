@@ -2,7 +2,7 @@ import type { StructuredAgentSessionMutationContext } from '../operations/struct
 import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
 import { usageLimitCutContinuable } from './structured-agent-session-usage-limit-disposition'
 import { eligibleAccountSwitchCut } from './structured-agent-session-switch-eligibility'
-import { undecidedSwitchHold } from './structured-agent-session-switch-eligibility'
+import { undecidedSwitchHold } from './structured-agent-session-switch-hold'
 import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
 import type {
   AutomaticAccountSwitchCut,
