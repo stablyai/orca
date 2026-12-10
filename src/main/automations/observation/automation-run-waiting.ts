@@ -15,6 +15,7 @@ import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import { WORKER_MODEL_WAIT_MS } from '../../runtime/orchestration/workers/turn-stops/worker-model-wait-report'
 
 const WAITING_WHAT_MAX_CHARS = 160
+const CHAT_WORK_READ_TIMEOUT_MS = 2_000
 
 const TERMINAL_PERMISSION_REASONS: ReadonlySet<RuntimeTerminalWaitBlockedReason> = new Set([
   'agent-approval-prompt',
@@ -25,7 +26,10 @@ const TERMINAL_PERMISSION_REASONS: ReadonlySet<RuntimeTerminalWaitBlockedReason>
 ])
 
 export type AutomationRunWaitingChatHost = {
-  currentWork(sessionId: string): Promise<{
+  currentWork(
+    sessionId: string,
+    options?: { signal?: AbortSignal }
+  ): Promise<{
     actionablePrompts(): readonly AgentJournalRenderItem[]
     working(): boolean
   } | null>
@@ -108,7 +112,12 @@ async function deriveChatRunWaiting(
   if (!host) {
     return undefined
   }
-  const work = await host.currentWork(run.chatSessionId)
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), CHAT_WORK_READ_TIMEOUT_MS)
+  timeout.unref?.()
+  const work = await host
+    .currentWork(run.chatSessionId, { signal: controller.signal })
+    .finally(() => clearTimeout(timeout))
   if (!work) {
     return undefined
   }

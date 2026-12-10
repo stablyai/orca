@@ -180,4 +180,16 @@ describe('automation-run-waiting', () => {
     expect(result[0]).toBe(completedRun)
     expect(getChatHost).not.toHaveBeenCalled()
   })
+
+  it('passes an abort signal to currentWork and returns undefined when currentWork aborts', async () => {
+    let receivedSignal: AbortSignal | undefined
+    const host: AutomationRunWaitingChatHost = {
+      currentWork: async (_sessionId, options) => {
+        receivedSignal = options?.signal
+        throw new DOMException('Aborted', 'AbortError')
+      }
+    }
+    expect(await deriveAutomationRunWaiting(makeRun(), { getChatHost: () => host })).toBeUndefined()
+    expect(receivedSignal).toBeInstanceOf(AbortSignal)
+  })
 })
