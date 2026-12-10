@@ -31715,9 +31715,7 @@
       "turnOnMemorySaver": "开启内存节省"
     },
     "disk": {
-      "title": "磁盘空间即将用尽",
-      "description": "在“设置 > 工作区清理”中查找你不再需要的工作区",
-      "reviewOld": "查看旧工作区"
+      "title": "磁盘空间即将用尽"
     },
     "dontShowAgain": "不再显示"
   },
