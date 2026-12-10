@@ -34,3 +34,15 @@ export function agentSessionRecordedOnAnotherOs(
     ? isWindowsAbsolutePathLike(cwd)
     : Boolean(session.transcriptPath && DRIVE_PATH.test(session.transcriptPath))
 }
+
+/** A Linux session file a Windows agent can't open; a drive path or a WSL UNC share it can. */
+export function sessionPathUnopenableOnHost(
+  sessionPath: string | undefined,
+  agentHostPlatform: NodeJS.Platform | null | undefined
+): boolean {
+  if (agentHostPlatform !== 'win32' || !sessionPath) {
+    return false
+  }
+  const path = normalizeWindowsTranscriptPath(sessionPath, 'win32')
+  return isPosixAbsolutePath(path) && !MSYS_DRIVE_PATH.test(path)
+}

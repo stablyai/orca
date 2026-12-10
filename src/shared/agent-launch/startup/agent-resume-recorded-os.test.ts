@@ -192,19 +192,55 @@ it('launches an AI Vault Hermes row from a WSL store as before', () => {
 })
 
 describe('by-id agents recorded only by transcript', () => {
-  it.each(['qwen-code', 'qoder'] as const)('refuses a WSL %s chat on Windows', (agent) => {
-    expect(
-      buildAgentResumeStartupPlan({
-        agent,
-        providerSession: {
-          key: 'session_id',
-          id: 's-1',
-          transcriptPath: '/home/me/.qwen/projects/-mnt-c-repo/chats/s-1.jsonl'
-        },
-        cmdOverrides: {},
-        platform: 'win32',
-        shell: 'powershell'
-      })
-    ).toBeNull()
+  const byId = [
+    ['qwen-code', 'session_id'],
+    ['qoder', 'session_id'],
+    ['qoder-cn', 'session_id'],
+    ['codebuddy', 'session_id'],
+    ['muse', 'session_id'],
+    ['antigravity', 'conversation_id']
+  ] as const
+  const resume = (
+    agent: (typeof byId)[number][0],
+    key: (typeof byId)[number][1],
+    transcriptPath: string
+  ) =>
+    buildAgentResumeStartupPlan({
+      agent,
+      providerSession: { key, id: 's-1', transcriptPath },
+      cmdOverrides: {},
+      platform: 'win32',
+      shell: 'powershell'
+    })
+
+  it.each(byId)('refuses a WSL %s chat on Windows, and resumes a Windows one', (agent, key) => {
+    expect(resume(agent, key, '/home/me/.agent/sessions/s-1.jsonl')).toBeNull()
+    expect(resume(agent, key, 'C:\\Users\\me\\.agent\\sessions\\s-1.jsonl')).not.toBeNull()
   })
+})
+
+describe('agents that open their session by path, on Windows', () => {
+  const open = (agent: 'pi' | 'prime-agent' | 'omp', transcriptPath: string) =>
+    buildAgentResumeStartupPlan({
+      agent,
+      providerSession: { key: 'session_id', id: 's-1', transcriptPath },
+      cmdOverrides: {},
+      platform: 'win32',
+      shell: 'powershell'
+    })
+
+  it.each(['pi', 'prime-agent', 'omp'] as const)(
+    'refuses a %s Linux session path PowerShell cannot open',
+    (agent) => {
+      expect(open(agent, '/home/me/.pi/sessions/s-1.jsonl')).toBeNull()
+    }
+  )
+
+  it.each(['pi', 'prime-agent', 'omp'] as const)(
+    'opens a %s session by drive path or WSL share',
+    (agent) => {
+      expect(open(agent, 'C:\\Users\\me\\.pi\\sessions\\s-1.jsonl')).not.toBeNull()
+      expect(open(agent, '\\\\wsl.localhost\\Ubuntu\\home\\me\\.pi\\s-1.jsonl')).not.toBeNull()
+    }
+  )
 })
