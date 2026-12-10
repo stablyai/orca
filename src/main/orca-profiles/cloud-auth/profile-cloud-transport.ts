@@ -20,8 +20,9 @@ const MAX_DETAIL_LENGTH = 200
 function sanitizeDetail(value: string): string {
   return value
     .replace(/\b([a-z][a-z0-9+.-]*):\/\/[^\s/@]+(?::[^\s/@]*)?@/gi, '$1://[redacted]@')
-    .replace(/\s*\S*\?\S*/g, ' [url]')
-    .replace(/\s+/g, ' ')
+    .split(/\s+/)
+    .map((token) => (token.includes('?') ? '[url]' : token))
+    .join(' ')
     .trim()
     .slice(0, MAX_DETAIL_LENGTH)
 }
