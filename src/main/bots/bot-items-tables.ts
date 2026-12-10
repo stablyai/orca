@@ -16,13 +16,7 @@ import {
   waitingAskOf,
   type PendingWaitingAsk
 } from './bot-item-waiting-ask-keep'
-import {
-  eventRecordOf,
-  itemRecordOf,
-  linkRecordOf,
-  optionalInteger,
-  statusOf
-} from './bot-items-rows'
+import { eventRecordOf, itemRecordOf, linkRecordOf, statusOf } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 
 export class BotItemsTables {
@@ -30,8 +24,6 @@ export class BotItemsTables {
   private action: number | null = null
   /** Non-null while a write runs: defers waiting-ask keeps until after commit so a keep never fails or blocks it. */
   private pendingAsks: PendingWaitingAsk[] | null = null
-  /** A read snapshot that rolls back is open: reads in it don't keep waiting asks either. */
-  protected snapshot = false
   private keeps: boolean | null = null
 
   constructor(
@@ -168,35 +160,7 @@ export class BotItemsTables {
    *  that asks nothing, or a move an answer made): the kept one while the events since it can't have
    *  changed it, else worked out from all its events. */
   protected waitingAsk(item: Pick<BotItemRecord, 'uid'>): number | null {
-    // A snapshot's keeps go to a list nobody saves: its rollback would undo them anyway.
-    const deferTo = this.pendingAsks ?? (this.snapshot ? [] : null)
-    return waitingAskOf(this.db, item.uid, this.keepsWaitingAsks(), deferTo)
-  }
-
-  /** The owning bot's question a Needs you item waits on, as a withdraw names it: the waiting
-   *  ask, else the Needs you comment that asked nothing, else the newest move to Needs you. Null
-   *  for any other status, and when the owner, not the bot, put it on Needs you. */
-  protected openAskOf(item: BotItemRecord): number | null {
-    if (item.status !== 'needs_you') {
-      return null
-    }
-    const anchor = this.waitingAsk(item) ?? item.questionEvent ?? this.latestNeedsYouMove(item.uid)
-    if (anchor === null) {
-      return null
-    }
-    const row = this.db.prepare('SELECT * FROM item_events WHERE id = ?').get(anchor)
-    const by = row === undefined ? null : eventRecordOf(row).actor
-    return by?.kind === 'bot' && by.botId === item.ownerBotId ? anchor : null
-  }
-
-  private latestNeedsYouMove(uid: string): number | null {
-    const row = this.db
-      .prepare(
-        `SELECT id FROM item_events WHERE item_uid = ? AND kind = 'status'
-           AND json_extract(data, '$.to') = 'needs_you' ORDER BY id DESC LIMIT 1`
-      )
-      .get(uid)
-    return row ? optionalInteger(row, 'id') : null
+    return waitingAskOf(this.db, item.uid, this.keepsWaitingAsks(), this.pendingAsks)
   }
 
   /** This file keeps each item's waiting ask, and this build may write it. */

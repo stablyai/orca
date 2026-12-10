@@ -328,15 +328,7 @@ export function formatBotItemNumber(number: number): string {
   return `#${number}`
 }
 
-export function botItemEventId(id: number): string {
-  return `e${id}`
-}
-
-/** `e41` or `41`; null for anything else. */
-export function parseBotItemEventId(value: string): number | null {
-  const match = /^e?(\d+)$/.exec(value.trim())
-  return match ? Number(match[1]) : null
-}
+export { botItemEventId, parseBotItemEventId } from './bot-item-event-id'
 
 /** A PR ref as people write it: `owner/repo#41230`. */
 export function parseBotItemPrRef(value: string): { repo: string; number: number } | null {

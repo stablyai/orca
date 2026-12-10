@@ -1,11 +1,6 @@
 // Item reads beyond one row: a bot's list with exact counts, links by what they point at, and the rows
 // item views need in one round trip.
-import {
-  botItemEventId,
-  type BotItemActor,
-  type BotItemLinkKind,
-  type BotItemStatus
-} from '../../shared/bots/bot-items'
+import type { BotItemActor, BotItemLinkKind, BotItemStatus } from '../../shared/bots/bot-items'
 import {
   eventRecordOf,
   itemRecordOf,
@@ -16,7 +11,7 @@ import {
 } from './bot-items-rows'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
-import { BotItemsTables } from './bot-items-tables'
+import { BotItemsAsks } from './bot-items-asks'
 import { BOT_ITEM_OWNER_VIEWER } from './bot-item-author'
 import { readBotItemViewRows, type BotItemViewRows } from './bot-items-view-rows'
 import {
@@ -69,7 +64,7 @@ export function peopleScope(query: Pick<BotItemListQuery, 'actsForAccounts'>): {
       }
 }
 
-export class BotItemsReads extends BotItemsTables {
+export class BotItemsReads extends BotItemsAsks {
   /** Links of a kind to any of these refs, across items. */
   linksTo(kind: BotItemLinkKind, refs: readonly string[]): BotItemLinkRecord[] {
     if (refs.length === 0) {
@@ -328,14 +323,7 @@ export class BotItemsReads extends BotItemsTables {
       withWaitingAsks,
       viewer
     )
-    const openAsks: Record<string, string> = {}
-    for (const item of withOpenAsks ? rows.items : []) {
-      const ask = this.openAskOf(item)
-      if (ask !== null) {
-        openAsks[item.uid] = botItemEventId(ask)
-      }
-    }
-    return { ...rows, openAsks }
+    return { ...rows, openAsks: withOpenAsks ? this.openAsksOf(rows.items) : {} }
   }
 
   showRows(
