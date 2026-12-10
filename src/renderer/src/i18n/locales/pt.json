@@ -3772,6 +3772,7 @@
         "3db83fc58a": "Nenhum caminho de projeto está disponível neste host para anexos.",
         "ba6cb77082": "Falha ao conectar ao projeto.",
         "chooseOrAddProjectBeforeWorkspace": "Escolha ou adicione um projeto antes de criar um espaço de trabalho.",
+        "createdFolderNotRevealed": "A pasta foi criada. Atualize a lista de espaços de trabalho para a abrir.",
         "folderWorkspaceCreateFailedTitle": "Falha ao criar o espaço de trabalho de pasta",
         "folderWorkspaceCreateFailedMessage": "Não foi possível criar o espaço de trabalho de pasta. Verifique os detalhes do erro acima e tente novamente.",
         "setupAgentStartupPolicySaveFailed": "Falha ao salvar o comportamento de inicialização da configuração.",

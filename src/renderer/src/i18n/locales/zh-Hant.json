@@ -3507,6 +3507,7 @@
         "3db83fc58a": "此主機沒有可用於附件的專案路徑。",
         "ba6cb77082": "無法連線到專案。",
         "chooseOrAddProjectBeforeWorkspace": "建立工作區前，請選擇或新增專案。",
+        "createdFolderNotRevealed": "資料夾已建立。請重新整理工作區清單以開啟資料夾。",
         "folderWorkspaceCreateFailedTitle": "資料夾工作區建立失敗",
         "folderWorkspaceCreateFailedMessage": "無法建立資料夾工作區。請檢視上方錯誤詳情，然後重試。",
         "setupAgentStartupPolicySaveFailed": "儲存設定啟動行為失敗",

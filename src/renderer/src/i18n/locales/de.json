@@ -3562,6 +3562,7 @@
         "3db83fc58a": "Auf diesem Host ist kein Projektpfad für Anhänge verfügbar.",
         "ba6cb77082": "Die Verbindung zum Projekt konnte nicht hergestellt werden.",
         "chooseOrAddProjectBeforeWorkspace": "Vor dem Erstellen eines Arbeitsbereichs ein Projekt auswählen oder hinzufügen.",
+        "createdFolderNotRevealed": "Der Ordner wurde erstellt. Aktualisiere die Arbeitsbereichsliste, um ihn zu öffnen.",
         "folderWorkspaceCreateFailedTitle": "Ordner-Arbeitsbereich konnte nicht erstellt werden",
         "folderWorkspaceCreateFailedMessage": "Der Ordner-Arbeitsbereich konnte nicht erstellt werden. Die Fehlerdetails oben prüfen und erneut versuchen.",
         "setupAgentStartupPolicySaveFailed": "Das Startverhalten bei der Einrichtung konnte nicht gespeichert werden.",

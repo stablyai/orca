@@ -3571,6 +3571,7 @@
         "3db83fc58a": "Bu sunucuda ekler için kullanılabilir bir proje yolu yok.",
         "ba6cb77082": "Projeye bağlanılamadı.",
         "chooseOrAddProjectBeforeWorkspace": "Çalışma alanı oluşturmadan önce bir proje seçin veya ekleyin.",
+        "createdFolderNotRevealed": "Klasör oluşturuldu. Açmak için çalışma alanı listesini yenileyin.",
         "folderWorkspaceCreateFailedTitle": "Klasör çalışma alanı oluşturma başarısız oldu",
         "folderWorkspaceCreateFailedMessage": "Klasör çalışma alanı oluşturulamadı. Yukarıdaki hata ayrıntılarını kontrol edip tekrar deneyin.",
         "setupAgentStartupPolicySaveFailed": "Kurulum başlangıç davranışı kaydedilemedi.",
