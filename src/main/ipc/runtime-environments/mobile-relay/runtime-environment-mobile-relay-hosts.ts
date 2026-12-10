@@ -64,6 +64,11 @@ const PHONE_CALL_PREPARATION: ManagedRuntimeCallPreparation = {
   wslStart: 'never',
   recipeVmHoldMs: RECIPE_VM_PHONE_OPEN_HOLD_MS
 }
+// A paired client's poll (its catalog load, status sync): never a wake of an idle-stopped host.
+const PHONE_BACKGROUND_PREPARATION: ManagedRuntimeCallPreparation = {
+  ...PHONE_CALL_PREPARATION,
+  background: true
+}
 
 // Why: a phone never starts a WSL host, so a host not ready here says where it can be started.
 function desktopWslHostFlags(reach: WslHostPhoneReach | null): {
@@ -141,14 +146,14 @@ export function createRuntimeEnvironmentMobileRelayHosts(
       (await findRelayableEnvironment(userDataPath, environmentId))?.reach != null,
     configuredIds: async () =>
       (await listEnvironments(userDataPath)).map((environment) => environment.id),
-    resolve: async (environmentId, openingMethod, signal) => {
+    resolve: async (environmentId, openingMethod, signal, openingBackground) => {
       if (!(await findRelayableEnvironment(userDataPath, environmentId))) {
         return null
       }
       const prepared = await prepareManagedRuntimeRequest(
         userDataPath,
         environmentId,
-        PHONE_CALL_PREPARATION,
+        openingBackground ? PHONE_BACKGROUND_PREPARATION : PHONE_CALL_PREPARATION,
         openingMethod,
         signal
       )

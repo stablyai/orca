@@ -210,7 +210,8 @@ async function callRuntimeRpcResponseOnce<TResult>(
           ensureRuntimeEnvironmentCompatible(target.environmentId, {
             ...options,
             expectedEnvironmentPairingRevision,
-            wake
+            wake,
+            background
           }),
           options.admissionSignal ?? options.signal
         )
