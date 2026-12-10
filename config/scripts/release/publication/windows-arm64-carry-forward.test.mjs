@@ -202,10 +202,27 @@ describe('windows-arm64-carry-forward', () => {
       verifyLocalWindowsArm64Triple({ dir: rootDir, targetTag: 'v1.4.306' })
     ).rejects.toThrow(/sha512/)
 
-    // Restore exe, tamper blockmap chunk total.
+    // Restore exe, tamper blockmap chunk total or non-zero offset.
     writeFileSync(join(rootDir, WINDOWS_ARM64_INSTALLER_ASSET), triple.exeBytes)
     const wrongBlockmap = makeBlockmap(triple.exeBytes.length + 1)
     expect(() => validateBlockmapBuffer(wrongBlockmap, triple.exeBytes.length)).toThrow(/covers/)
+    const gappedBlockmap = gzipSync(
+      Buffer.from(
+        JSON.stringify({
+          version: '2',
+          files: [
+            {
+              name: 'file',
+              offset: triple.exeBytes.length - 1,
+              checksums: [Buffer.from('last-byte').toString('base64')],
+              sizes: [1]
+            }
+          ]
+        }),
+        'utf8'
+      )
+    )
+    expect(() => validateBlockmapBuffer(gappedBlockmap, triple.exeBytes.length)).toThrow(/offset 0/)
   })
 
   it('carries forward byte-identical files and keeps the true ARM64 version across chained ARM64-off releases', async () => {

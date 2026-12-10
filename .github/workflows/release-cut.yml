@@ -1859,7 +1859,8 @@ jobs:
             orca-windows-setup-arm64.exe.blockmap
             latest-arm64.yml
           )
-          release_assets="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\") | .assets[] | select(.size > 0 and (.state == null or .state == \"uploaded\")) | .name")"
+          releases_json="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100")"
+          release_assets="$(jq -r --arg tag "$TAG" '.[] | select(.tag_name == $tag) | .assets[] | select(.size > 0 and (.state == null or .state == "uploaded")) | .name' <<<"$releases_json")"
           missing_x64=()
           for asset in "${x64_required[@]}"; do
             if ! grep -Fxq "$asset" <<<"$release_assets"; then
@@ -1874,6 +1875,19 @@ jobs:
           done
 
           if [ "$RELEASE_WINDOWS_ARM64" = "true" ]; then
+            # Opt-in recovery must replace carried-forward ARM64 assets whose manifest version predates $TAG.
+            if [ "${#missing_arm64[@]}" -eq 0 ]; then
+              arm64_manifest_id="$(jq -r --arg tag "$TAG" '.[] | select(.tag_name == $tag) | .assets[] | select(.name == "latest-arm64.yml" and .size > 0 and (.state == null or .state == "uploaded")) | .id' <<<"$releases_json" | head -n 1)"
+              arm64_manifest_version=""
+              if [ -n "$arm64_manifest_id" ]; then
+                arm64_manifest_version="$(gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$arm64_manifest_id" | awk -F': ' '/^version:[[:space:]]*/ { v=$2; gsub(/[\r\n"'\'' ]/, "", v); print v; exit }')"
+              fi
+              expected_version="${TAG#v}"
+              if [ "$arm64_manifest_version" != "$expected_version" ]; then
+                echo "Draft $TAG has stale latest-arm64.yml version '${arm64_manifest_version:-<missing>}' (expected $expected_version); treating ARM64 assets as missing so opt-in signing replaces them."
+                missing_arm64+=("latest-arm64.yml(stale:${arm64_manifest_version:-missing})")
+              fi
+            fi
             missing_signed=("${missing_x64[@]}" "${missing_arm64[@]}")
             carry_forward="false"
           else

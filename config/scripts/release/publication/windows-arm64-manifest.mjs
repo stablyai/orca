@@ -285,8 +285,8 @@ export function validateBlockmapBuffer(blockmapBuffer, expectedInstallerSize) {
   const offset = primary?.offset ?? 0
   const sizes = Array.isArray(primary?.sizes) ? primary.sizes : null
   const checksums = Array.isArray(primary?.checksums) ? primary.checksums : null
-  if (!primary || !Number.isSafeInteger(offset) || offset < 0) {
-    throw new Error(`${WINDOWS_ARM64_BLOCKMAP_ASSET} has an invalid file entry or offset`)
+  if (!primary || offset !== 0) {
+    throw new Error(`${WINDOWS_ARM64_BLOCKMAP_ASSET} must have a primary file entry at offset 0`)
   }
   if (!sizes || !checksums || sizes.length === 0 || sizes.length !== checksums.length) {
     throw new Error(`${WINDOWS_ARM64_BLOCKMAP_ASSET} has mismatched or empty chunk sizes/checksums`)
@@ -301,13 +301,12 @@ export function validateBlockmapBuffer(blockmapBuffer, expectedInstallerSize) {
     }
     totalChunkBytes += sizes[i]
   }
-  const coveredBytes = offset + totalChunkBytes
-  if (expectedInstallerSize !== undefined && coveredBytes !== expectedInstallerSize) {
+  if (expectedInstallerSize !== undefined && totalChunkBytes !== expectedInstallerSize) {
     throw new Error(
-      `${WINDOWS_ARM64_BLOCKMAP_ASSET} covers ${String(coveredBytes)} bytes, expected ${String(expectedInstallerSize)} for ${WINDOWS_ARM64_INSTALLER_ASSET}`
+      `${WINDOWS_ARM64_BLOCKMAP_ASSET} covers ${String(totalChunkBytes)} bytes, expected ${String(expectedInstallerSize)} for ${WINDOWS_ARM64_INSTALLER_ASSET}`
     )
   }
-  return { chunkCount: sizes.length, coveredBytes }
+  return { chunkCount: sizes.length, coveredBytes: totalChunkBytes }
 }
 
 export async function hashFile(filePath, algorithm, encoding) {
