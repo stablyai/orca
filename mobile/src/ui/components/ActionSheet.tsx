@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import {
   Pressable,
   StyleSheet,
@@ -62,17 +62,12 @@ export type ActionSheetProps = {
 export function ActionSheet(props: ActionSheetProps): React.JSX.Element | null {
   // Its own height is where it slides from, so it is measured before it enters.
   const [height, setHeight] = useState<number | null>(null)
-  const { presented, shown, answer } = useDialogPresence(
-    props.visible,
-    height !== null,
-    props.onExited
-  )
-  // After commit: a render rebased by the onLayout update can briefly see `presented` false.
-  useEffect(() => {
-    if (!presented) {
-      setHeight(null)
-    }
-  }, [presented])
+  // Remeasured on the next open. Not reset during render: a render rebased by the onLayout
+  // update can briefly see `presented` false and would drop the measurement.
+  const { presented, shown, answer } = useDialogPresence(props.visible, height !== null, () => {
+    setHeight(null)
+    props.onExited?.()
+  })
   if (!presented) {
     return null
   }
