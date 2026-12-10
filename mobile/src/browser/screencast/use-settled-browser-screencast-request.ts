@@ -2,10 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { PixelRatio } from 'react-native'
 import type { BrowserTouchLayout } from '../page-interaction/browser-touch-geometry'
 import { buildMobileBrowserScreencastRequest } from './browser-screencast-request'
-import type {
-  BrowserStreamLayout,
-  MobileBrowserScreencastRequest,
-  MobileBrowserViewMode
+import {
+  shouldSizeDesktopBrowserToPane,
+  type BrowserStreamLayout,
+  type MobileBrowserScreencastRequest,
+  type MobileBrowserViewMode
 } from './browser-screencast-request-parameters'
 
 const BROWSER_LAYOUT_RESIZE_DEBOUNCE_MS = 150
@@ -55,7 +56,10 @@ export function useSettledBrowserViewport(
     }
     if (
       roundedLayoutsEqual(current.layout, layout) &&
-      roundedLayoutsEqual(current.windowSize, nextWindow)
+      roundedLayoutsEqual(current.windowSize, nextWindow) &&
+      (current.layout === null ||
+        shouldSizeDesktopBrowserToPane(current.layout, current.windowSize) ===
+          shouldSizeDesktopBrowserToPane(layout, nextWindow))
     ) {
       return
     }

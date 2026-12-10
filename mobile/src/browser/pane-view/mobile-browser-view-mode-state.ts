@@ -118,18 +118,16 @@ export function reloadMobileBrowserViewModes(): Promise<void> {
     .then(() => AsyncStorage.getItem(BROWSER_VIEW_MODES_STORAGE_KEY))
     .then((raw) => {
       if (changeCount === readAt) {
-        adoptStoredViewModes(raw, null)
-        pendingLocalChoices.clear()
+        adoptStoredViewModes(raw, pendingLocalChoices.size > 0 ? pendingLocalChoices : null)
         hydrated = true
       } else if (!hydrated) {
         // Merge stored pages under local toggles made while the initial read was in flight.
-        adoptStoredViewModes(raw, pendingLocalChoices)
-        pendingLocalChoices.clear()
+        adoptStoredViewModes(raw, pendingLocalChoices.size > 0 ? pendingLocalChoices : null)
         hydrated = true
       }
     })
     .catch(() => {
-      hydrated = true
+      // Leave hydrated false on failed startup reads so a later save must read storage before writing.
     })
   if (!hydrated) {
     initialHydration = read
@@ -140,9 +138,7 @@ export function reloadMobileBrowserViewModes(): Promise<void> {
 subscribeMirroredKey(BROWSER_VIEW_MODES_STORAGE_KEY, (raw, source) => {
   if (source === 'page') {
     changeCount += 1
-    const overlay = !hydrated && pendingLocalChoices.size > 0 ? pendingLocalChoices : null
-    adoptStoredViewModes(raw, overlay)
-    pendingLocalChoices.clear()
+    adoptStoredViewModes(raw, pendingLocalChoices.size > 0 ? pendingLocalChoices : null)
     hydrated = true
   }
 })
@@ -223,18 +219,25 @@ export function saveMobileBrowserViewMode(
     return Promise.resolve()
   }
   changeCount += 1
-  if (!hydrated) {
-    pendingLocalChoices.delete(pageKey)
-    pendingLocalChoices.set(pageKey, viewMode)
-  }
+  pendingLocalChoices.delete(pageKey)
+  pendingLocalChoices.set(pageKey, viewMode)
   browserViewModeByPageKey.delete(pageKey)
   browserViewModeByPageKey.set(pageKey, viewMode)
   trimOldestKeys(browserViewModeByPageKey)
   emitStoreChange()
   const priorWrites = writes
-  const persistNow = (): Promise<void> => {
-    pendingLocalChoices.clear()
-    return persistMirrored(BROWSER_VIEW_MODES_STORAGE_KEY, serializeStoredMobileBrowserViewModes())
+  const persistNow = async (): Promise<void> => {
+    // Re-read storage before writing so failed startup reads or other WebView documents' saves are never overwritten.
+    const latestRaw = await AsyncStorage.getItem(BROWSER_VIEW_MODES_STORAGE_KEY)
+    const snapshot = new Map(pendingLocalChoices)
+    adoptStoredViewModes(latestRaw, snapshot)
+    hydrated = true
+    await persistMirrored(BROWSER_VIEW_MODES_STORAGE_KEY, serializeStoredMobileBrowserViewModes())
+    for (const [key, writtenMode] of snapshot) {
+      if (pendingLocalChoices.get(key) === writtenMode) {
+        pendingLocalChoices.delete(key)
+      }
+    }
   }
   const nextWrite = (hydrated ? priorWrites : initialHydration.then(() => priorWrites)).then(
     persistNow
@@ -266,7 +269,6 @@ export function adoptShellBrowserViewModesSnapshot(shellRaw: string | null): voi
         ? pendingLocalChoices
         : null
   const changed = adoptStoredViewModes(shellRaw, overlay)
-  pendingLocalChoices.clear()
   hydrated = true
   if (isFirstShellAdopt && !changed) {
     emitStoreChange()
