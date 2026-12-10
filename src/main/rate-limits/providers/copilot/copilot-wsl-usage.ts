@@ -8,25 +8,27 @@ import {
   type WslDistroRunningState
 } from '../../../wsl/discovery/wsl-background-distro-gate'
 import { runWslProcess, type WslResult, type WslSpec } from '../../../wsl/execution/wsl-runner'
-import { readCopilotCliLogin, readCopilotCliUserCache } from './copilot-cli-config'
+import { readCopilotCliUserCache } from './copilot-cli-config'
 import { fetchCopilotRateLimits, resolveCopilotUsage } from './copilot-fetcher'
+import { COPILOT_LOGIN_FIELDS_FILTER, parseCopilotLoginFields } from './copilot-wsl-login-fields'
 
-const CONFIG = 'config'
 const CACHE = 'cache'
+const FIELD = 'field:'
 const MAX_FILE_BYTES = 256 * 1024
 
-// Why one process: both non-secret Copilot CLI files come back base64-encoded in a single wsl.exe call.
-// loginPath 'none' sources no profile, so only the CLI's default $HOME locations are read.
-const READ_SCRIPT = `
-emit() {
-  if [ -f "$2" ] && [ "$(stat -c %s -- "$2" 2>/dev/null || echo ${MAX_FILE_BYTES + 1})" -le ${MAX_FILE_BYTES} ]; then
-    printf '%s:' "$1"; base64 < "$2" | tr -d '\\n'; printf '\\n'
-  else
-    printf '%s:-\\n' "$1"
-  fi
-}
-emit ${CONFIG} "$HOME/.copilot/config.json"
-emit ${CACHE} "\${XDG_CACHE_HOME:-$HOME/.cache}/copilot/copilot-user-cache.json"
+// Why one process: the sign-in's login and host fields and the CLI's usage cache return in one
+// wsl.exe call; nothing else in config.json leaves the distro. loginPath 'none' sources no
+// profile, so only the CLI's default $HOME locations are read.
+export const COPILOT_WSL_READ_SCRIPT = `
+config="$HOME/.copilot/config.json"
+if [ -f "$config" ]; then
+  (${COPILOT_LOGIN_FIELDS_FILTER}) < "$config" | sed 's/^/${FIELD}/'
+fi
+cache="\${XDG_CACHE_HOME:-$HOME/.cache}/copilot/copilot-user-cache.json"
+if [ -f "$cache" ] && [ "$(stat -c %s -- "$cache" 2>/dev/null || echo ${MAX_FILE_BYTES + 1})" -le ${MAX_FILE_BYTES} ]; then
+  printf '${CACHE}:'; base64 < "$cache" | tr -d '\\n'; printf '\\n'
+fi
+exit 0
 `
 
 export type CopilotWslDeps = {
@@ -41,20 +43,52 @@ const defaultDeps: CopilotWslDeps = {
   resolve: resolveCopilotUsage
 }
 
-function parseFiles(stdout: string): Map<string, string> {
-  const files = new Map<string, string>()
+function parseOutput(stdout: string): { fields: string[]; cache: string | null } {
+  const fields: string[] = []
+  let cache: string | null = null
   for (const row of stdout.split('\n')) {
-    const separator = row.indexOf(':')
-    const name = row.slice(0, separator)
-    const payload = row.slice(separator + 1).trim()
-    if ((name === CONFIG || name === CACHE) && payload && payload !== '-') {
-      const text = decodeWslBase64Payload(payload)
-      if (text !== null) {
-        files.set(name, text)
-      }
+    if (row.startsWith(FIELD)) {
+      fields.push(row.slice(FIELD.length))
+    } else if (row.startsWith(`${CACHE}:`)) {
+      cache = decodeWslBase64Payload(row.slice(CACHE.length + 1).trim())
     }
   }
-  return files
+  return { fields, cache }
+}
+
+const NOT_SET_UP_KINDS = new Set(['missing-credentials', 'cli-unavailable'])
+
+/** Names the distro and the Windows GitHub CLI, since a reading's default copy describes this computer. */
+function describeForDistro(
+  resolved: Awaited<ReturnType<typeof resolveCopilotUsage>>,
+  distro: string
+): ProviderRateLimits {
+  const reading = resolved.rateLimits
+  const where = `WSL (${distro})`
+  if (!resolved.configured) {
+    return {
+      ...reading,
+      error: `No GitHub Copilot CLI sign-in found in ${where} — run \`copilot login\` there.`
+    }
+  }
+  const { login, mismatchLogin } = resolved.accountStatus
+  const failureKind = reading.usageMetadata?.failureKind
+  if (
+    reading.status === 'ok' ||
+    !login ||
+    !(mismatchLogin || NOT_SET_UP_KINDS.has(failureKind ?? ''))
+  ) {
+    return reading
+  }
+  const error = mismatchLogin
+    ? `Copilot in ${where} uses @${login}, but the Windows GitHub CLI is signed in as @${mismatchLogin}. Sign it in as @${login} to show these AI credits.`
+    : `Copilot in ${where} is signed in as @${login}, but the Windows GitHub CLI is not signed in as that account and Copilot CLI has no fresh cached usage.`
+  // Why: the distro is signed in, so a missing Windows `gh` must not read as "not set up".
+  return {
+    ...reading,
+    error,
+    usageMetadata: { source: 'cli', ...reading.usageMetadata, failureKind: 'usage-unavailable' }
+  }
 }
 
 /**
@@ -72,7 +106,7 @@ export async function readWslCopilotUsage(
     return null
   }
   const result = await deps.run({
-    script: READ_SCRIPT,
+    script: COPILOT_WSL_READ_SCRIPT,
     distro,
     loginPath: 'none',
     timeoutMs: 10_000,
@@ -82,17 +116,19 @@ export async function readWslCopilotUsage(
   if (result.code !== 0 || result.timedOut) {
     throw new Error(`Could not read the GitHub Copilot CLI sign-in in WSL (${distro}).`)
   }
-  const files = parseFiles(result.stdout)
-  const readText = (name: string): Promise<string | null> =>
-    Promise.resolve(files.get(name) ?? null)
+  const { fields, cache } = parseOutput(result.stdout)
+  const cliLogin = parseCopilotLoginFields(fields)
   const resolved = await deps.resolve({
     signal,
-    readCliLogin: () => readCopilotCliLogin([CONFIG], readText),
+    readCliLogin: () => Promise.resolve(cliLogin),
     readCliCache: (login, host) =>
-      readCopilotCliUserCache(login, { expectedHost: host, cachePaths: [CACHE], readText }),
-    noLoginMessage: `No GitHub Copilot CLI sign-in found in WSL (${distro}) — run \`copilot login\` there.`
+      readCopilotCliUserCache(login, {
+        expectedHost: host,
+        cachePaths: [CACHE],
+        readText: () => Promise.resolve(cache)
+      })
   })
-  return resolved.rateLimits
+  return describeForDistro(resolved, distro)
 }
 
 /** A runtime target's Copilot reading: a WSL target reads its distro, the host target this computer. */

@@ -134,12 +134,11 @@ const readHostText: CopilotCliTextReader = (path) => readFile(path, 'utf8').catc
 
 /** Read only the non-secret logged-in user metadata from Copilot CLI's config.json. */
 export async function readCopilotCliLogin(
-  configPaths: string | readonly string[] = resolveCopilotConfigPaths(),
-  readText: CopilotCliTextReader = readHostText
+  configPaths: string | readonly string[] = resolveCopilotConfigPaths()
 ): Promise<CopilotCliLogin | null> {
   const candidates = typeof configPaths === 'string' ? [configPaths] : configPaths
   for (const configPath of candidates) {
-    const raw = await readText(configPath)
+    const raw = await readHostText(configPath)
     if (raw === null) {
       continue
     }

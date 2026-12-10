@@ -1,4 +1,4 @@
-import { toErrorMessage } from './service-types'
+import { usageReadError } from './target-usage-read-error'
 import {
   normalizeCodexAccountSelectionTarget,
   type NormalizedCodexAccountSelectionTarget
@@ -305,19 +305,5 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
         flightSignal
       )
     )
-  }
-}
-
-function usageReadError(
-  provider: TargetUsageReadProvider | 'antigravity',
-  error: unknown
-): ProviderRateLimits {
-  return {
-    provider,
-    session: null,
-    weekly: null,
-    updatedAt: Date.now(),
-    error: toErrorMessage(error),
-    status: 'error'
   }
 }

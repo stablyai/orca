@@ -122,8 +122,6 @@ export async function resolveCopilotUsage(
       expectedHost: string | null
     ) => Promise<CopilotCliCacheReading | null>
     fetchGh?: (host: string, signal?: AbortSignal) => Promise<GhCopilotRead>
-    /** Where the missing sign-in was looked for, e.g. a WSL distro rather than this computer. */
-    noLoginMessage?: string
   } = {}
 ): Promise<CopilotUsageResolution> {
   const cliLogin = await (options.readCliLogin ?? readCopilotCliLogin)()
@@ -139,7 +137,7 @@ export async function resolveCopilotUsage(
     return {
       configured: false,
       rateLimits: unavailableReading({
-        error: options.noLoginMessage ?? NO_LOGIN_MESSAGE,
+        error: NO_LOGIN_MESSAGE,
         failureKind: 'missing-credentials'
       }),
       accountStatus: {
