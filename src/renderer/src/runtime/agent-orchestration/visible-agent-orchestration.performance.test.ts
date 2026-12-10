@@ -1,13 +1,17 @@
 import { expect, it } from 'vitest'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
-import { replaceTabBuckets } from '@/store/record-transitions/keyed-record-transitions'
+import {
+  replaceRecordEntries,
+  replaceTabBuckets
+} from '@/store/record-transitions/keyed-record-transitions'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { makeStructuredChatTab } from '@/store/slices/tabs/tab-group.test-fixture'
+import { makeStructuredChatTab, makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
 import {
   representedOrchestrationWorktrees,
   selectVisibleAgentOrchestration,
-  visibleOrchestrationWorkForTest
+  visibleOrchestrationWorkForTest,
+  type VisibleOrchestrationState
 } from './visible-agent-orchestration'
 import { rowIdentities } from './orchestration-row-identities'
 
@@ -141,4 +145,72 @@ it('keeps one row per chat when tabs sharing it swap order', () => {
   const visits = visibleOrchestrationWorkForTest().visits
   expect(rows()).toEqual(['d1', 'e1'])
   expect(visibleOrchestrationWorkForTest().visits - visits).toBeLessThanOrEqual(2)
+})
+
+it('stays O(1) on local PTY binds and metadata-only activity bumps, at N and 10N', () => {
+  for (const count of [2_600, 26_000]) {
+    const unifiedTabsByWorktree: AppState['unifiedTabsByWorktree'] = {}
+    const tabsByWorktree: NonNullable<VisibleOrchestrationState['tabsByWorktree']> = {}
+    const ptyIdsByTabId: AppState['ptyIdsByTabId'] = {}
+    const worktrees: { id: string; repoId: string; hostId: 'local'; lastActivityAt: number }[] = []
+    for (let index = 0; index < count; index += 1) {
+      const worktreeId = `repo-1::/wt-${index}`
+      const tabId = `term-${count}-${index}`
+      unifiedTabsByWorktree[worktreeId] = [
+        makeUnifiedTab({
+          id: `u-${tabId}`,
+          entityId: tabId,
+          worktreeId,
+          groupId: `g-${index}`,
+          executionHostId: 'local'
+        }),
+        makeStructuredChatTab({
+          id: `slot-${count}-${index}`,
+          entityId: `sess-${count}-${index}`,
+          groupId: `g-${index}`,
+          worktreeId,
+          agentSessionAgent: 'claude',
+          createdAt: 0
+        })
+      ]
+      tabsByWorktree[worktreeId] = [{ id: tabId, ptyId: `local-pty-${index}` }]
+      ptyIdsByTabId[tabId] = [`local-pty-${index}`]
+      worktrees.push({ id: worktreeId, repoId: 'repo-1', hostId: 'local', lastActivityAt: 1 })
+    }
+    const baseState: VisibleOrchestrationState = {
+      ...useAppStore.getState(),
+      repos: [{ id: 'repo-1' }],
+      worktreesByRepo: { 'repo-1': worktrees },
+      detectedWorktreesByRepo: { 'repo-1': { worktrees: [worktrees[0]] } },
+      unifiedTabsByWorktree,
+      tabsByWorktree,
+      ptyIdsByTabId
+    }
+    const initial = selectVisibleAgentOrchestration(baseState)
+
+    const beforeBind = visibleOrchestrationWorkForTest()
+    const afterBindState: VisibleOrchestrationState = {
+      ...baseState,
+      ptyIdsByTabId: replaceRecordEntries(ptyIdsByTabId, [
+        [`term-${count}-0`, [`local-pty-0`, 'local-pty-split']]
+      ])
+    }
+    const afterBind = selectVisibleAgentOrchestration(afterBindState)
+    const afterBindWork = visibleOrchestrationWorkForTest()
+    expect(afterBind).toBe(initial)
+    expect(afterBindWork.visits - beforeBind.visits).toBeLessThanOrEqual(4)
+
+    const beforeBump = visibleOrchestrationWorkForTest()
+    const bumpedDetected = {
+      'repo-1': { worktrees: [{ ...worktrees[0], lastActivityAt: 99 }] }
+    }
+    const afterBumpState: VisibleOrchestrationState = {
+      ...afterBindState,
+      detectedWorktreesByRepo: bumpedDetected
+    }
+    const afterBump = selectVisibleAgentOrchestration(afterBumpState)
+    const afterBumpWork = visibleOrchestrationWorkForTest()
+    expect(afterBump).toBe(initial)
+    expect(afterBumpWork.visits - beforeBump.visits).toBe(0)
+  }
 })
