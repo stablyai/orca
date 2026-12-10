@@ -111,16 +111,16 @@ describe('splitBotGroupRooms and resolveBotGroupRoomAt', () => {
     expect(result.older.map((room) => room.id)).toEqual(['thread-c'])
   })
 
-  it('S-05: falls back cleanly when Main roomLatestAt entry or entire roomLatestAt is missing', () => {
-    const withLatest: BotGroupRoomTimestampSource = {
+  it('S-05: does not use thread latest as Main activity when roomLatestAt is present, and keeps legacy fallback when absent', () => {
+    const withThreadLatest: BotGroupRoomTimestampSource = {
       id: 'group-1',
       createdAt: NOW - 10 * DAY,
-      latest: { authorName: null, text: 'hello', at: NOW - 4 * HOUR },
+      latest: { authorName: null, text: 'hello', at: NOW - HOUR },
       roomLatestAt: { 'thread-1': NOW - HOUR },
       threads: [{ id: 'thread-1', createdAt: NOW - 2 * DAY, members: [] }]
     }
-    expect(resolveBotGroupRoomAt(withLatest, 'group-1')).toBe(NOW - 4 * HOUR)
-    expect(resolveBotGroupRoomAt(withLatest, 'thread-1')).toBe(NOW - HOUR)
+    expect(resolveBotGroupRoomAt(withThreadLatest, 'group-1')).toBe(NOW - 10 * DAY)
+    expect(resolveBotGroupRoomAt(withThreadLatest, 'thread-1')).toBe(NOW - HOUR)
 
     const withoutLatest: BotGroupRoomTimestampSource = {
       id: 'group-1',
@@ -130,6 +130,14 @@ describe('splitBotGroupRooms and resolveBotGroupRoomAt', () => {
     }
     expect(resolveBotGroupRoomAt(withoutLatest, 'group-1')).toBe(NOW - 10 * DAY)
     expect(resolveBotGroupRoomAt(withoutLatest, 'thread-1')).toBe(NOW - 2 * DAY)
+
+    const legacyHostWithLatest: BotGroupRoomTimestampSource = {
+      id: 'group-1',
+      createdAt: NOW - 7 * DAY,
+      latest: { authorName: null, text: 'hello', at: NOW - 4 * HOUR },
+      threads: [{ id: 'thread-1', createdAt: NOW - 2 * DAY, members: [] }]
+    }
+    expect(resolveBotGroupRoomAt(legacyHostWithLatest, 'group-1')).toBe(NOW - 4 * HOUR)
 
     const legacyHost: BotGroupRoomTimestampSource = {
       id: 'group-1',

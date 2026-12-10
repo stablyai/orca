@@ -1,6 +1,8 @@
 import { ZodError } from 'zod'
 import type { BotGroupMessage } from '../../shared/bots/bot-group'
+import { isQuietBotResult } from '../../shared/bot-quiet-result'
 import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
+import { exposeUtcTimestamp } from '../runtime/orchestration/db/utc-timestamp'
 import { botGroupRoomMailAddress } from '../../shared/bots/bot-group-room-mail'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { isRemoteAskInFlight } from './bot-group-remote'
@@ -63,6 +65,11 @@ export function presentPageAnswers(messages: readonly BotGroupMessage[]): BotGro
   return messages.map((message) => shown.get(message.id) ?? message)
 }
 
+function parseRemoteAnswerAt(createdAt: string): number {
+  const parsed = Date.parse(exposeUtcTimestamp(createdAt) ?? createdAt)
+  return Number.isFinite(parsed) ? parsed : Date.now()
+}
+
 /**
  * Copies answers that came back by mail onto their posts. Only mail the relay brought home on this
  * room's own conversation with that computer counts; the other computer threads its answer and its
@@ -71,7 +78,8 @@ export function presentPageAnswers(messages: readonly BotGroupMessage[]): BotGro
  */
 export function collectRemoteAnswers(
   groups: BotGroupRuntime,
-  messages: readonly BotGroupMessage[]
+  messages: readonly BotGroupMessage[],
+  options?: { notify?: boolean }
 ): BotGroupMessage[] {
   const open = messages.filter((message) =>
     message.remoteAsks?.some((ask) => ask.reply?.kind !== 'answer')
@@ -82,6 +90,7 @@ export function collectRemoteAnswers(
   const db = groups.runtime.getOrchestrationDb()
   const updated = new Map<string, BotGroupMessage>()
   const read: string[] = []
+  const advancedGroups = new Set<string>()
   groups.store.transaction(() => {
     for (const { id } of open) {
       const current = groups.store.message(id)
@@ -90,6 +99,7 @@ export function collectRemoteAnswers(
       }
       const address = botGroupRoomMailAddress(current.groupId)
       let changed = false
+      let latestAnswerAt: number | undefined
       const remoteAsks = current.remoteAsks.map((ask) => {
         if (ask.reply?.kind === 'answer') {
           return ask
@@ -99,6 +109,12 @@ export function collectRemoteAnswers(
         const answer = rows.find((row) => isBotAnswer(row, ask.requestId))
         if (answer) {
           changed = true
+          if (answer.body.trim() && !isQuietBotResult(answer.body)) {
+            const at = parseRemoteAnswerAt(answer.created_at)
+            if (latestAnswerAt === undefined || at > latestAnswerAt) {
+              latestAnswerAt = at
+            }
+          }
           return {
             ...ask,
             state: 'sent' as const,
@@ -119,11 +135,22 @@ export function collectRemoteAnswers(
         const next = { ...current, remoteAsks }
         groups.store.update(next)
         updated.set(id, next)
+        if (
+          latestAnswerAt !== undefined &&
+          groups.store.setRoomLatest(current.groupId, current.threadId, latestAnswerAt)
+        ) {
+          advancedGroups.add(current.groupId)
+        }
       }
     }
   })
   if (read.length > 0) {
     db.markAsRead(read, { kind: 'orca' })
+  }
+  if (options?.notify !== false) {
+    for (const groupId of advancedGroups) {
+      groups.changed(groupId)
+    }
   }
   return messages.map((message) => updated.get(message.id) ?? message)
 }
@@ -204,7 +231,7 @@ export function remoteRoomMailArrived(groups: BotGroupRuntime, groupId: string):
     // One post at a time, so a post that can't be merged keeps no other answer back.
     for (const { post, mail } of posts.values()) {
       try {
-        collectRemoteAnswers(groups, [post])
+        collectRemoteAnswers(groups, [post], { notify: false })
         settled.push(...mail)
       } catch (error) {
         console.warn('[bot-groups] could not read a remote member answer', error)

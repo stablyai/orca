@@ -7,12 +7,14 @@ import type {
   AgentJournalRenderItem
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { BotGroup } from '../../shared/bots/bot-group'
+import { botGroupRoomMailAddress } from '../../shared/bots/bot-group-room-mail'
 import { BotGroupSchema } from '../../shared/bots/bot-group-schema'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import SyncDatabase from '../sqlite/sync-database'
 import { sendBotGroupMessage } from './bot-group-delivery'
 import { noteBotGroupMemberReply } from './bot-group-latest'
+import { collectRemoteAnswers } from './bot-group-remote-answers'
 import { runtimeBotGroups } from './bot-group-runtime'
 import { BotGroupStore } from './bot-group-store'
 import { BOT_GROUP_ROOM_LATEST_BACKFILL_SQL, createBotGroupTables } from './bot-group-store-tables'
@@ -564,5 +566,102 @@ describe('bot_group_room_latest write paths, listing, deletion, and schema', () 
     const withField = { ...withoutField, roomLatestAt: { '': 100, 'thread-t': 250 } }
     const parsedWith = BotGroupSchema.parse(withField)
     expect(parsedWith.roomLatestAt).toEqual({ '': 100, 'thread-t': 250 })
+  })
+
+  it('advances roomLatestAt and emits groups.changed only for newly accepted non-quiet remote answers', () => {
+    const changedGroups: (readonly string[] | undefined)[] = []
+    const { db, groups, store } = openRuntime((groupIds) => {
+      changedGroups.push(groupIds)
+    })
+    const remoteMember = {
+      environmentId: 'env-remote',
+      botId: 'bot-remote',
+      chatSessionId: '55555555-5555-4555-8555-555555555555',
+      computer: 'Peer Box',
+      joinedAfter: 0,
+      name: 'PeerBot',
+      avatar: null,
+      agent: 'claude' as const
+    }
+    store.put(makeGroup('group-g', { remoteMembers: [remoteMember] }))
+    store.setRoomLatest('group-g', 'thread-t', 1_000)
+
+    const address = botGroupRoomMailAddress('group-g')
+    const conversation = db.openHomePeerMailConversation({
+      environmentId: remoteMember.environmentId,
+      peerFingerprint: 'fp-peer',
+      localParty: address,
+      localPaneKey: null
+    })
+    const appendAsk = (id: string, requestId: string) =>
+      store.append({
+        id,
+        groupId: 'group-g',
+        threadId: 'thread-t',
+        author: { kind: 'owner' },
+        text: `@PeerBot ${requestId}`,
+        createdAt: 1_000,
+        turns: [],
+        remoteAsks: [{ ...remoteMember, requestId, state: 'sent' }]
+      })
+    const insertMail = (
+      requestId: string,
+      body: string,
+      sqliteUtcCreatedAt: string,
+      isAnswer: boolean
+    ) => {
+      db.insertPeerMailMessage({
+        conversationId: conversation.conversation_id,
+        remoteParty: 'orca_session_id:peer-bot',
+        message: {
+          id: `mail_${requestId}`,
+          from: 'PeerBot on Peer Box',
+          to: address,
+          subject: 'Re: question',
+          body,
+          threadId: requestId,
+          ...(isAnswer
+            ? { payload: JSON.stringify({ requestId, botAnswer: { answers: 'question' } }) }
+            : {})
+        }
+      })
+      db.db
+        .prepare('UPDATE messages SET created_at = ? WHERE id = ?')
+        .run(sqliteUtcCreatedAt, `mail_${requestId}`)
+    }
+
+    // Notice and quiet (NO_REPLY) answers must NOT advance roomLatestAt or emit groups.changed.
+    const noticePost = appendAsk('post-notice', 'req-notice')
+    const quietPost = appendAsk('post-quiet', 'req-quiet')
+    insertMail('req-notice', 'Bot is paused', '2026-06-15 12:00:00', false)
+    insertMail('req-quiet', 'NO_REPLY', '2026-06-15 12:01:00', true)
+
+    collectRemoteAnswers(groups, [noticePost, quietPost])
+    expect(store.listing().find((g) => g.id === 'group-g')?.roomLatestAt).toEqual({
+      'thread-t': 1_000
+    })
+    expect(changedGroups).toEqual([])
+
+    // A newly accepted non-quiet remote answer advances roomLatestAt to its parsed UTC timestamp and notifies.
+    const answerPost = appendAsk('post-answer', 'req-answer')
+    insertMail('req-answer', 'Build is green.', '2026-06-15 12:05:30', true)
+    const expectedAt = Date.UTC(2026, 5, 15, 12, 5, 30)
+
+    const merged = collectRemoteAnswers(groups, [answerPost])
+    expect(store.listing().find((g) => g.id === 'group-g')?.roomLatestAt).toEqual({
+      'thread-t': expectedAt
+    })
+    expect(changedGroups).toEqual([['group-g']])
+
+    // Re-reading an already-accepted answer must NOT advance roomLatestAt or emit again.
+    changedGroups.length = 0
+    db.db
+      .prepare('UPDATE messages SET created_at = ? WHERE id = ?')
+      .run('2026-06-15 13:00:00', 'mail_req-answer')
+    collectRemoteAnswers(groups, merged)
+    expect(store.listing().find((g) => g.id === 'group-g')?.roomLatestAt).toEqual({
+      'thread-t': expectedAt
+    })
+    expect(changedGroups).toEqual([])
   })
 })

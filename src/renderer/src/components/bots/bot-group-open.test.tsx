@@ -618,4 +618,32 @@ describe('bot group open keeps active tab and falls back to Main', () => {
     expect(tabCountOf(GROUP_G_KEY)).toBe(3)
     expect(feedback.unavailable).not.toHaveBeenCalled()
   })
+
+  it('cancels a pending standalone openBotGroupRoom when a newer openBotGroup supersedes it, while uninterrupted opens still succeed', async () => {
+    const hMainTab = addRoomTab(GROUP_H_KEY, GROUP_H.id, GROUP_H.name, true)
+    const deferredFetch = Promise.withResolvers<void>()
+    useAppStore.setState({
+      fetchFolderWorkspaces: () => deferredFetch.promise
+    })
+
+    const pendingOpen = openBotGroupRoom(GROUP_G, THREAD_T_ID, 'Thread T')
+
+    // Known group H opens immediately without awaiting fetchFolderWorkspaces, superseding pending G.
+    await openBotGroup(GROUP_H)
+    expect(useAppStore.getState().activeWorktreeId).toBe(GROUP_H_KEY)
+    expect(useAppStore.getState().getActiveTab(GROUP_H_KEY)?.id).toBe(hMainTab.id)
+
+    deferredFetch.resolve()
+    await expect(pendingOpen).resolves.toBe(false)
+    expect(useAppStore.getState().activeWorktreeId).toBe(GROUP_H_KEY)
+    expect(useAppStore.getState().getActiveTab(GROUP_H_KEY)?.id).toBe(hMainTab.id)
+    expect(tabCountOf(GROUP_G_KEY)).toBe(0)
+
+    // An uninterrupted standalone openBotGroupRoom still opens normally.
+    useAppStore.setState({ fetchFolderWorkspaces: async () => {} })
+    await expect(openBotGroupRoom(GROUP_G, THREAD_T_ID, 'Thread T')).resolves.toBe(true)
+    expect(useAppStore.getState().activeWorktreeId).toBe(GROUP_G_KEY)
+    expect(useAppStore.getState().getActiveTab(GROUP_G_KEY)?.entityId).toBe(THREAD_T_ID)
+    expect(tabCountOf(GROUP_G_KEY)).toBe(1)
+  })
 })

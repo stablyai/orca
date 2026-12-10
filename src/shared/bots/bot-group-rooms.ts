@@ -39,16 +39,17 @@ function finiteTime(value: number | null | undefined): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined
 }
 
-/** Effective timestamp for a room: `roomLatestAt` when present, falling back to `latest.at`/`createdAt` for Main and `createdAt` for threads. */
+/** Effective timestamp for a room: `roomLatestAt` when present, falling back to `createdAt` (or `latest.at` on legacy hosts without `roomLatestAt`) for Main and `createdAt` for threads. */
 export function resolveBotGroupRoomAt(
   group: BotGroupRoomTimestampSource,
   roomId: string,
   roomLatestAt: BotGroupRoomLatestAt | undefined = group.roomLatestAt
 ): number | undefined {
   if (roomId === group.id || roomId === '') {
-    return (
-      finiteTime(roomLatestAt?.['']) ?? finiteTime(group.latest?.at) ?? finiteTime(group.createdAt)
-    )
+    if (roomLatestAt !== undefined) {
+      return finiteTime(roomLatestAt['']) ?? finiteTime(group.createdAt)
+    }
+    return finiteTime(group.latest?.at) ?? finiteTime(group.createdAt)
   }
   const thread = group.threads?.find((candidate) => candidate.id === roomId)
   if (!thread) {
