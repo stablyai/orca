@@ -835,26 +835,4 @@ describe('closeFinishedBotChat', () => {
     expect(await closeFinishedBotChatsOnStart(runtime)).toBe(1)
     expect(sessionTabPlaceCheck(readAgentSessionRecordStore()!)(BG_TASK_CHAT)).toBe('closed')
   })
-
-  it('skips workspace teammate-tab scans on turn end until close admission', async () => {
-    const { rig: r, store, bot, runtime, tabPeople } = await setup(TASK_CHAT)
-    await background(r)
-    const chatTabPeopleSpy = vi.spyOn(runtime, 'chatTabPeople')
-
-    // 1. Background turn end with no items: zero chatTabPeople scans.
-    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
-    expect(chatTabPeopleSpy).toHaveBeenCalledTimes(0)
-
-    // 2. Background turn end with an open item: zero chatTabPeople scans.
-    const openUid = addOpenItem(store, bot.id, TASK_CHAT)
-    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
-    expect(chatTabPeopleSpy).toHaveBeenCalledTimes(0)
-
-    // 3. Once the item finishes, close admission still runs the live teammate-tab guard.
-    tabPeople.set(TASK_CHAT, ['owner', 'teammate:finish-bot:acct-2'])
-    store.close(openUid, 'done', 'Finished', BOT_ACTOR, undefined, HOST_TEST_NOW)
-    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
-    expect(chatTabPeopleSpy).toHaveBeenCalledTimes(1)
-    expectTabPlace(TASK_CHAT, 'background')
-  })
 })

@@ -12,7 +12,10 @@ import { findLinkForSession } from '../external-conversations/external-conversat
 import { journalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
-import { closeStructuredAgentSessionChild } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
+import {
+  closeStructuredAgentSessionChild,
+  isHeldInChatTab
+} from '../runtime/agent-session/lifecycle/structured-agent-session-close'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
   canonicalOrcaSessionId,
@@ -117,8 +120,7 @@ export function closeableBotChat(
     !botOfHomeWorkspace([bot], record.location.workspaceId) ||
     (backgroundRun &&
       (why !== 'quiet' || isProtectedBackgroundRun(runtime.lookAround, bot.id, record, chatIds))) ||
-    !host.deps.store.isSessionInBackground(sessionId) ||
-    (teammateTabs?.has(sessionId) ?? false)
+    isHeldInChatTab(host.deps.store, sessionId, runtime, teammateTabs)
   ) {
     return null
   }
