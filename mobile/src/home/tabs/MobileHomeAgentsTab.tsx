@@ -337,7 +337,9 @@ export function MobileHomeAgentsTab(props: {
               ? (workspacesSection ?? <View style={styles.content}>{emptyState()}</View>)
               : undefined
           }
-          ListFooterComponent={items.length > 0 ? workspacesSection : null}
+          ListFooterComponent={
+            workspacesSection && items.length > 0 ? workspacesSection : undefined
+          }
           initialNumToRender={12}
           maxToRenderPerBatch={10}
           windowSize={5}
