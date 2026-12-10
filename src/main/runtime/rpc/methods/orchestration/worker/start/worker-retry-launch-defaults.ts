@@ -20,7 +20,8 @@ import {
   retryWorkspaceGoneError,
   translateRemoteRetryWorkspaceError
 } from './worker-start-selector-refusal'
-import type { WorkerStartInheritedLaunchPreferences } from './worker-start-input'
+import { prepareRemoteOwnedBotLaunchFallback } from './worker-bot-launch-defaults'
+import type { WorkerStartInheritedLaunchPreferences, WorkerStartInput } from './worker-start-input'
 
 type RetryLaunchRuntime = Partial<
   Pick<OrcaRuntimeService, 'resolveOrchestrationAgentLauncher' | 'resolveOrchestrationWorkerServer'>
@@ -29,23 +30,27 @@ type RetryLaunchRuntime = Partial<
 const REMOTE_LAUNCH_PREFERENCE_MESSAGE =
   /launch-time model selection|only supports --model and --effort in Chat mode|needs a provider\/id model|does not support effort|requested launch preferences|^--effort requires --model\.$/
 
-type InheritedRetryFields = {
-  inheritedLaunchPreferences?: WorkerStartInheritedLaunchPreferences
-  inheritedWorktree?: boolean
-}
+type InheritedRetryFields = Pick<
+  WorkerStartInput,
+  'inheritedLaunchPreferences' | 'inheritedWorktree'
+>
+type RetryWorkerInput = Pick<
+  WorkerStartInput,
+  'on' | 'worktree' | 'retryOf' | 'terminal' | 'agent' | 'model' | 'effort'
+> &
+  InheritedRetryFields
+type RemoteOwnedLaunchInput = Pick<
+  WorkerStartInput,
+  | 'agent'
+  | 'model'
+  | 'effort'
+  | 'worktree'
+  | 'inheritedLaunchPreferences'
+  | 'botWorkerLaunchFallback'
+>
 
 /** Rehydrates `--worktree`, `--agent`, `--model`, and `--effort` from a retried Dispatch when `--terminal` is absent. */
-export async function withRetryWorkerLaunchDefaults<
-  T extends InheritedRetryFields & {
-    on?: string
-    worktree?: string
-    retryOf?: string
-    terminal?: string
-    agent?: string
-    model?: string
-    effort?: string
-  }
->(
+export async function withRetryWorkerLaunchDefaults<T extends RetryWorkerInput>(
   runtime: RetryLaunchRuntime,
   db: OrchestrationDb,
   taskId: string | undefined,
@@ -121,23 +126,19 @@ export async function withRetryWorkerLaunchDefaults<
   }
 }
 
-export async function prepareRemoteOwnedRetryLaunch<
-  T extends {
-    agent?: string
-    model?: string
-    effort?: string
-    worktree?: string
-    inheritedLaunchPreferences?: WorkerStartInheritedLaunchPreferences
-  }
->(
+export async function prepareRemoteOwnedRetryLaunch<T extends RemoteOwnedLaunchInput>(
   params: T,
   serverName: string,
-  supportsLaunchPreferences: () => Promise<boolean>
+  supportsCapability: (capability: string) => Promise<boolean>
 ): Promise<{ params: T; warning?: string }> {
   if (!params.model && !params.effort) {
-    return { params }
+    return params.botWorkerLaunchFallback
+      ? prepareRemoteOwnedBotLaunchFallback(params, serverName, supportsCapability)
+      : { params }
   }
-  const capabilities = (await supportsLaunchPreferences())
+  const capabilities = (await supportsCapability(
+    ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
+  ))
     ? [ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY]
     : []
   const createsWorktree = params.worktree === 'new-top-level' || params.worktree === 'new-child'

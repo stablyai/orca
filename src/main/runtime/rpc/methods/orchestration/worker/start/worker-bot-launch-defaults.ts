@@ -1,6 +1,8 @@
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { Bot } from '../../../../../../../shared/bot-types'
+import { ORCHESTRATION_BOT_WORKER_LAUNCH_FALLBACK_RUNTIME_CAPABILITY } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
+import { formatDroppedInheritedLaunchWarning } from './launch/worker-launch-preferences'
 import { botOfHome } from '../../../../../../bots/bot-home-membership'
 import { botOfSession } from '../../../../../../bots/bot-session-tabs'
 import { botWorkerStartPreferences } from '../../../../../../bots/bot-start-options'
@@ -94,6 +96,32 @@ export function withBotWorkerLaunchDefaults<T extends WorkerStartInput>(
     model: preferences.model,
     ...(preferences.effort ? { effort: preferences.effort } : {}),
     inheritedLaunchPreferences: 'bot'
+  }
+}
+
+/** Keeps `botWorkerLaunchFallback` only when the remote-owned peer advertises support; never promotes it to top-level preferences. */
+export async function prepareRemoteOwnedBotLaunchFallback<
+  T extends Pick<WorkerStartInput, 'botWorkerLaunchFallback'>
+>(
+  params: T,
+  serverName: string,
+  supportsCapability: (capability: string) => Promise<boolean>
+): Promise<{ params: T; warning?: string }> {
+  if (
+    !params.botWorkerLaunchFallback ||
+    (await supportsCapability(ORCHESTRATION_BOT_WORKER_LAUNCH_FALLBACK_RUNTIME_CAPABILITY))
+  ) {
+    return { params }
+  }
+  const { botWorkerLaunchFallback: dropped, ...rest } = params
+  return {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dropping an optional field preserves the caller's parameter shape.
+    params: rest as T,
+    warning: formatDroppedInheritedLaunchWarning(
+      dropped,
+      `Connected server ${serverName} does not support bot worker launch fallbacks on retries.`,
+      'bot'
+    )
   }
 }
 

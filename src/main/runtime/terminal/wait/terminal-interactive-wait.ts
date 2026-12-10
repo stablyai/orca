@@ -40,6 +40,7 @@ import { resolveConfiguredWorkerAgent } from '../../orchestration/workers/launch
 import { resolveAgentLaunchRuntime } from '../launch/agent-launch-scope-runtime'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { resolveAgentStartupPlanInputs } from '../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
+import { agentLaunchQuotingShell } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 import { resolveOpenCodeModelLaunchRoute } from '../../../opencode/model-launch/opencode-model-startup-plan'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
@@ -300,7 +301,7 @@ export abstract class OrcaRuntimeWithGetTerminalInteractiveWait extends OrcaRunt
         settings: store.getSettings(),
         platform: launchRuntime.platform,
         isRemote: false,
-        shell: undefined,
+        shell: agentLaunchQuotingShell(launchRuntime),
         sessionOptions: { model: target.model }
       }),
       cwd: path,

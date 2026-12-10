@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getOpenCodeCliCapabilities } from '../../../shared/agent-launch/startup/opencode-cli-version'
 import { resolveAgentStartupPlanInputs } from '../../../shared/agent-launch/startup/agent-startup-plan-inputs'
 import {
+  OPENCODE_MODEL_CONFIG_REFUSAL,
   OPENCODE_MODEL_NOT_FOUND_REFUSAL,
+  OPENCODE_MODEL_TRANSPORT_REFUSAL,
   OPENCODE_MODEL_VERSION_REFUSAL,
   OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL
 } from '../../../shared/agent-launch/choices/agent-launch-model-preferences'
@@ -151,5 +153,34 @@ describe('resolveOpenCodeModelLaunchRoute', () => {
     await expect(resolveOpenCodeModelLaunchRoute(options)).rejects.toMatchObject({
       message: OPENCODE_MODEL_VERSION_REFUSAL
     })
+  })
+
+  it('refuses configured OpenCode args and invalid config content on 2.x while allowing args on legacy 1.x', async () => {
+    process.env.PATH = `${LOGIN_SHELL_BIN}${delimiter}/usr/bin`
+
+    await expect(
+      resolveOpenCodeModelLaunchRoute(
+        createOptions({ agentDefaultArgs: { opencode: '--log-level debug' } })
+      )
+    ).rejects.toMatchObject({
+      code: 'capability_unsupported',
+      message: OPENCODE_MODEL_TRANSPORT_REFUSAL
+    })
+
+    await expect(
+      resolveOpenCodeModelLaunchRoute(
+        createOptions({ agentDefaultEnv: { opencode: { OPENCODE_CONFIG_CONTENT: '{invalid' } } })
+      )
+    ).rejects.toMatchObject({
+      code: 'capability_unsupported',
+      message: OPENCODE_MODEL_CONFIG_REFUSAL
+    })
+
+    probeOpenCodeCliVersion.mockResolvedValue(getOpenCodeCliCapabilities('opencode v1.18.30'))
+    await expect(
+      resolveOpenCodeModelLaunchRoute(
+        createOptions({ agentDefaultArgs: { opencode: '--log-level debug' } })
+      )
+    ).resolves.toMatchObject({ legacy: true })
   })
 })
