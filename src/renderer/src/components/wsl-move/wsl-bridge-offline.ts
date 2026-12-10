@@ -14,6 +14,7 @@ import type { ProjectGroup } from '../../../../shared/project/groups/project-gro
 import type { WslMoveRowRef } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import type { WslBridgeDistroRegistry } from './wsl-bridge-removal-notice-eligibility'
 import { wslMoveOrchestratorDistroKey } from './wsl-move-orchestrator-status'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 
 /** The distro of a local bridge repo while the bridge is offline; null otherwise (gate off: always). */
 export function selectWslBridgeOfflineRepoDistro(
@@ -50,7 +51,7 @@ export function wslBridgeOfflineFolderGroupRows(
   distro: string
 ): WslMoveRowRef[] {
   const key = wslMoveOrchestratorDistroKey(distro)
-  return state.folderWorkspaces
+  return selectFolderWorkspaces(state)
     .filter((workspace) => workspace.projectGroupId === group.id)
     .filter((workspace) => {
       const own = wslHostMovableDistroOfPath(workspace.folderPath)

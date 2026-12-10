@@ -21,7 +21,11 @@ const group: ProjectGroup = {
   parentPath: ROOT,
   parentGroupId: null,
   createdFrom: 'folder-scan',
-  tabOrder: 0
+  tabOrder: 0,
+  isCollapsed: false,
+  color: null,
+  createdAt: 0,
+  updatedAt: 0
 }
 const folder = (id: string, folderPath: string, projectGroupId = 'group-1'): FolderWorkspace => ({
   id,
@@ -35,7 +39,8 @@ const folder = (id: string, folderPath: string, projectGroupId = 'group-1'): Fol
   isPinned: false,
   sortOrder: 0,
   lastActivityAt: 0,
-  createdAt: 0
+  createdAt: 0,
+  updatedAt: 0
 })
 
 afterEach(() => {

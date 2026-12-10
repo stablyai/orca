@@ -206,7 +206,11 @@ describe('renderWorktreeSectionHeaderRow', () => {
         parentPath: '\\\\wsl.localhost\\Ubuntu\\home\\me\\notes',
         parentGroupId: null,
         createdFrom: 'folder-scan',
-        tabOrder: 0
+        tabOrder: 0,
+        isCollapsed: false,
+        color: null,
+        createdAt: 0,
+        updatedAt: 0
       }
     }
     const offlineIndicator = (offline: boolean): Element | null => {
