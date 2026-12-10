@@ -1,10 +1,10 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { guardedSafeStorage as safeStorage } from '../../host/safe-storage-availability'
 import {
-  assessSecretProtection,
-  type SecretProtectionAssessment
-} from '../../host/electron-secret-store'
+  getSecretStore,
+  hasSecretStore,
+  type SecretStore
+} from '../../../shared/secure-storage/secret-store'
 import { isUnreadableError, writeSecureFile } from '../../../shared/secure-storage/secure-file'
 import {
   PLUGIN_STORAGE_KEY_LIMIT,
@@ -12,7 +12,7 @@ import {
 } from '../../../shared/plugins/workers/plugin-host-api-storage-schemas'
 import { pluginDataDir } from './plugin-storage-store'
 
-// SafeStorage vault writes fail without OS encryption; never fall back to plaintext.
+// Vault writes fail without OS-keychain sealing; never fall back to plaintext or a host key.
 
 type PersistedSecretsFile = {
   version: 1
@@ -24,9 +24,17 @@ export type PluginSecretsResult<T> = { ok: true; value: T } | { ok: false; error
 
 const UNREADABLE_VAULT_ERROR = 'secret vault exists but could not be read; refusing to overwrite it'
 
+/** The host's sealer (the OS keychain on desktop, orcad's own store when headless), if installed. */
+function sealer(): SecretStore | null {
+  return hasSecretStore() ? getSecretStore() : null
+}
+
 /** At-rest protection plugin secrets get; backs the `secrets.protection` host method. */
-export function pluginSecretsProtection(): SecretProtectionAssessment {
-  return assessSecretProtection()
+export function pluginSecretsProtection(): 'os-keyring' | 'unavailable' {
+  const store = sealer()
+  return store?.isEncryptionAvailable() && store.describeSealing?.().kind === 'os-keychain'
+    ? 'os-keyring'
+    : 'unavailable'
 }
 
 export class PluginSecretsStore {
@@ -80,26 +88,28 @@ export class PluginSecretsStore {
     if (typeof ciphertext !== 'string') {
       return { ok: true, value: null }
     }
-    if (!safeStorage.isEncryptionAvailable()) {
+    const store = sealer()
+    if (!store?.isEncryptionAvailable()) {
       return { ok: false, error: 'OS-backed encryption is unavailable' }
     }
     try {
-      return { ok: true, value: safeStorage.decryptString(Buffer.from(ciphertext, 'base64')) }
+      return { ok: true, value: store.decryptString(Buffer.from(ciphertext, 'base64')) }
     } catch {
       return { ok: false, error: 'failed to decrypt stored secret' }
     }
   }
 
   set(key: string, value: string): PluginSecretsResult<true> {
-    if (!safeStorage.isEncryptionAvailable()) {
+    const store = sealer()
+    if (!store?.isEncryptionAvailable()) {
       return { ok: false, error: 'OS-backed encryption is unavailable; secret not stored' }
     }
-    // Why: Linux basic_text seals with a built-in key, which is plaintext to anyone reading the file.
-    if (pluginSecretsProtection().level === 'obfuscated') {
+    // Why: Linux basic_text and host keys seal with a key anyone reading this host can use.
+    if (pluginSecretsProtection() !== 'os-keyring') {
       return {
         ok: false,
         error:
-          'OS keyring is unavailable (Linux basic_text backend); secret not stored. Install and unlock gnome-keyring or kwallet, then restart Orca.'
+          `OS keyring is unavailable; secret not stored. ${store.describeProtectionGap() ?? ''}`.trim()
       }
     }
     const file = this.read()
@@ -112,7 +122,7 @@ export class PluginSecretsStore {
     ) {
       return { ok: false, error: `secret vault exceeds the ${PLUGIN_STORAGE_KEY_LIMIT}-key limit` }
     }
-    file.ciphertexts[key] = safeStorage.encryptString(value).toString('base64')
+    file.ciphertexts[key] = store.encryptString(value).toString('base64')
     const nextFile = JSON.stringify(file, null, 2)
     if (Buffer.byteLength(nextFile, 'utf8') > PLUGIN_STORAGE_TOTAL_MAX_BYTES) {
       return { ok: false, error: `secret vault exceeds ${PLUGIN_STORAGE_TOTAL_MAX_BYTES} bytes` }

@@ -127,7 +127,7 @@ export function bindPluginHostServices(input: {
       get: (key, itemKey) => new PluginSecretsStore(pluginsDataDir, key).get(itemKey),
       set: (key, itemKey, value) => new PluginSecretsStore(pluginsDataDir, key).set(itemKey, value),
       delete: (key, itemKey) => new PluginSecretsStore(pluginsDataDir, key).delete(itemKey),
-      protection: () => (pluginSecretsProtection().level === 'os' ? 'os-keyring' : 'unavailable')
+      protection: () => pluginSecretsProtection()
     },
     settings: {
       getAll: (key) => ({
