@@ -3,6 +3,7 @@ import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../../../shared/
 import { agentSessionMessagePayload } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalRenderItem,
   type AgentJournalThreadGoalStatus
 } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionAdapter } from '../../providers/structured-agent-session-adapter'
@@ -77,6 +78,11 @@ async function dueChatWithGoal(status: AgentJournalThreadGoalStatus) {
   const cut = (await journal.reads.usageLimitCut())!
   continuations = async () => (await journal.reads.pendingSubmissions()).map(({ origin }) => origin)
   clock = RESET + 20_000
+  // As Codex reports the continue's turn once it starts; the fake provider runs no turn itself.
+  let continueRuns = true
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the goal change only checks that a turn runs.
+  const continueTurn = { turnId: 'continue', item: {} as AgentJournalRenderItem }
+  journal.reads.runningTurn = async () => (continueRuns ? continueTurn : null)
   // Each resume the accepted continue starts, so a case can await its end instead of sleeping.
   const resumes: Promise<void>[] = []
   const deps = host.usageLimitContinue['deps']
@@ -92,8 +98,7 @@ async function dueChatWithGoal(status: AgentJournalThreadGoalStatus) {
     resumes,
     /** As if the user pressed Stop as the continue was accepted: no continue is left to join. */
     stopContinue: () => {
-      journal.reads.submission = async () => undefined
-      journal.reads.runningTurn = async () => null
+      continueRuns = false
     },
     submitted,
     continuations,

@@ -53,14 +53,6 @@ async function resumeUsageLimitedThreadGoal(
   if ((await reads.threadGoalSource()).goal?.status !== 'usageLimited') {
     return
   }
-  // A continue the user stopped meanwhile leaves no run to join; the goal would restart work.
-  const sent = (await reads.submission(continueId))?.dispatchState
-  const continuing =
-    sent === 'pending' ||
-    (sent === 'accepted' && (await reads.runningTurn({ root: true })) !== null)
-  if (!continuing) {
-    return
-  }
   // Entropy names the continue, so each accepted continue owns one goal operation.
   const entropy = createHash('sha256').update(`${sessionId}\0${continueId}`).digest('hex')
   const result = await host.changeThreadGoal(CALLER, {

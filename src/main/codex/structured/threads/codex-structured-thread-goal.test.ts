@@ -62,3 +62,16 @@ it('activates only a goal Codex still reports usage-limited, keeping a pause tha
     )
   }
 })
+
+it('gives up a stalled goal read when its operation is aborted', async () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: changeCodexThreadGoal reads only threadId and connection.request.
+  const session = {
+    threadId: 'thread-1',
+    connection: { request: () => new Promise(() => {}) }
+  } as unknown as CodexSession
+  const abort = new AbortController()
+  const change = { kind: 'status', status: 'active', onlyFrom: 'usageLimited' } as const
+  const result = changeCodexThreadGoal(session, change, false, undefined, abort.signal)
+  abort.abort()
+  await expect(result).rejects.toThrow()
+})
