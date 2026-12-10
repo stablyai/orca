@@ -16,9 +16,10 @@ export function withoutRetiredResumeRecords(
   const retired = new Set<string>()
   for (const [paneKey, status] of statuses) {
     const record = status.resumeRetired ? records[paneKey] : undefined
+    // A typed agent's status names no agent once its shell is back; its session still names it.
     if (
       record &&
-      record.agent === status.agentType &&
+      (status.agentType === undefined || record.agent === status.agentType) &&
       agentProviderSessionsEqual(record.agent, record.providerSession, status.providerSession)
     ) {
       retired.add(paneKey)

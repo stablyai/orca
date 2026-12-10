@@ -274,8 +274,9 @@ export function buildMirroredAgentStatusPatch(
   }
 
   nextConversations = conversationDraft.finish()
+  // From retirement's copy: a launch note retired in this frame must not come back.
   const sleepingAgentSessionsByPaneKey = withoutRetiredResumeRecords(
-    state.sleepingAgentSessionsByPaneKey,
+    retirement.sleepingAgentSessionsByPaneKey ?? state.sleepingAgentSessionsByPaneKey,
     nextByPaneKey
   )
   if (!changed && nextConversations === originalConversations && !sleepingAgentSessionsByPaneKey) {
