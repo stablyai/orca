@@ -4,7 +4,13 @@
 import type { BotItemsCallWrap, BotItemsOp, BotItemsRemote } from './bot-items-ops'
 import type { BotItemWriteRevisions } from './bot-item-write-revisions'
 
-type BotItemsDispatchLinkBehavior = 'neutral' | 'write' | 'add' | 'link' | 'linkStartedWorker'
+type BotItemsDispatchLinkBehavior =
+  | 'neutral'
+  | 'write'
+  | 'add'
+  | 'set'
+  | 'link'
+  | 'linkStartedWorker'
 
 const OP_LINK_BEHAVIOR: Record<BotItemsOp, BotItemsDispatchLinkBehavior> = {
   // Reads
@@ -46,7 +52,6 @@ const OP_LINK_BEHAVIOR: Record<BotItemsOp, BotItemsDispatchLinkBehavior> = {
   prWatchSync: 'neutral',
   prWatchForgetBot: 'neutral',
   // Writes that never insert rows into item_links
-  set: 'write',
   comment: 'write',
   close: 'write',
   reassign: 'write',
@@ -60,8 +65,9 @@ const OP_LINK_BEHAVIOR: Record<BotItemsOp, BotItemsDispatchLinkBehavior> = {
   ownerSnooze: 'write',
   markMailSent: 'write',
   forgetBot: 'write',
-  // Writes that insert rows into item_links
+  // Writes that insert rows into item_links (a set links the worker its ask names `--while`)
   add: 'add',
+  set: 'set',
   link: 'link',
   linkStartedWorker: 'linkStartedWorker'
 }
@@ -96,6 +102,12 @@ function extractAddedDispatchRefs(
   }
   if (behavior === 'link') {
     return extractDispatchRefsFromLinks(args[1])
+  }
+  if (behavior === 'set') {
+    const changes = args[1]
+    return typeof changes === 'object' && changes !== null && 'askWhileLinks' in changes
+      ? extractDispatchRefsFromLinks(changes.askWhileLinks)
+      : []
   }
   return typeof args[1] === 'string' ? [args[1]] : []
 }
