@@ -1,7 +1,7 @@
 import type { RefObject } from 'react'
 import type { DragEndEvent } from '@dnd-kit/core'
 import { useAppStore } from '../../../store/index'
-import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { popOutTabById } from './tab-drag-popout'
 import { mirrorWebRuntimeTabMove } from '../../../runtime/web-session-tabs-sync/placement/web-runtime-tab-move-mirror'
 import { resolveTabInsertion } from './tab-insertion'
 import { resolveSourceGroupRestoreOnDrop } from './tab-drag-preview-target'
@@ -116,25 +116,7 @@ export function commitTabDragDrop({
           pointer.y > panelRect.bottom + 48
       )
     if (outsideViewport || draggedFarOutside) {
-      const unified = state.unifiedTabsByWorktree[worktreeId]?.find(
-        (candidate) => candidate.id === activeData.unifiedTabId
-      )
-      if (
-        unified &&
-        (unified.contentType === 'agent-session' || unified.contentType === 'terminal')
-      ) {
-        const executionHostId = structuredAgentSessionOwnerForTab(state, unified) ?? undefined
-        void window.api?.tabPopout?.open({
-          tabId: unified.id,
-          worktreeId,
-          title:
-            unified.label || (unified.contentType === 'agent-session' ? 'Agent Chat' : 'Terminal'),
-          kind: unified.contentType === 'agent-session' ? 'chat' : 'terminal',
-          ...(unified.agentSessionAgent ? { agent: unified.agentSessionAgent } : {}),
-          ...(executionHostId ? { executionHostId } : {}),
-          ...(unified.contentType === 'agent-session' ? { sessionId: unified.entityId } : {})
-        })
-      }
+      popOutTabById(worktreeId, activeData.unifiedTabId)
     }
     finishDrag(true)
     return
