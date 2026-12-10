@@ -103,6 +103,22 @@ describe('TelegramRouter', () => {
       expect(JSON.stringify(toScout)).not.toContain(SCOUT_CRED.botToken)
     }
 
+    // A repeat is ignored until its claim is released after a failed handler.
+    const repeated = {
+      update_id: 7,
+      message: {
+        message_id: 17,
+        chat: { id: 600001, type: 'private' as const },
+        from: { id: 600001, is_bot: false, first_name: 'Daniel' },
+        date: nowSec,
+        text: 'retry me'
+      }
+    }
+    expect((await router.routeUpdate(SCOUT_CRED, repeated)).kind).toBe('message')
+    expect((await router.routeUpdate(SCOUT_CRED, repeated)).kind).toBe('ignore')
+    await router.release(SCOUT_CRED.telegramBotId, repeated)
+    expect((await router.routeUpdate(SCOUT_CRED, repeated)).kind).toBe('message')
+
     // First unauthorized DM to Pip returns polite notice; second within 1 hr is silent.
     const firstBlocked = await router.routeUpdate(PIP_CRED, {
       update_id: 2,

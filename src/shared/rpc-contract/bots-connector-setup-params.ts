@@ -8,6 +8,7 @@ import {
 } from '../connector-bot-slack-contract'
 import { GITHUB_ID_PATTERN, GITHUB_LOGIN_PATTERN } from '../connector-bot-github-contract'
 import { DISCORD_SNOWFLAKE_PATTERN } from '../connector-bot-discord-contract'
+import { TELEGRAM_NUMERIC_ID_PATTERN } from '../connector-bot-telegram-contract'
 import { CONNECTOR_CONNECT_SOURCES } from '../connectors/connector-cloud-contract'
 import { CONNECTOR_LINK_SOURCES } from '../connectors/connector-links-contract'
 
@@ -106,4 +107,15 @@ export const BotLinkedAccount = lazyZodSchema(() =>
     workspaceId: Id,
     userId: Id
   })
+)
+
+const TelegramNumericId = lazyZodSchema(() => z.string().regex(TELEGRAM_NUMERIC_ID_PATTERN))
+export const BotTelegramStartPairing = lazyZodSchema(() => z.object({ botId: Id }))
+export const BotTelegramPairingId = lazyZodSchema(() => z.object({ pairingId: Id }))
+export const BotTelegramId = lazyZodSchema(() => z.object({ telegramBotId: TelegramNumericId }))
+export const BotTelegramPeople = lazyZodSchema(() =>
+  z.object({ telegramBotId: TelegramNumericId, query: Query })
+)
+export const BotTelegramDisconnect = lazyZodSchema(() =>
+  z.object({ botId: Id, telegramBotId: TelegramNumericId })
 )
