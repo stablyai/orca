@@ -47,6 +47,8 @@ export function WorkspaceBoardRailButton({ tabStop }: { tabStop: boolean }): Rea
         label={label}
         pressed={open}
         tabStop={tabStop}
+        // A sidebar row dragged onto this button opens the board for a status drop.
+        data-workspace-board-toggle=""
         // The sidebar owns the board panel; the same event the app command and shortcut use toggles it.
         onClick={() => window.dispatchEvent(new CustomEvent(TOGGLE_WORKSPACE_BOARD_EVENT))}
       />

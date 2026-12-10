@@ -224,6 +224,7 @@ export function useWorktreePointerDrag(args: {
         previewOffsetX: 0,
         previewOffsetY: 0,
         workspaceBoardDragPreviewRequested: false,
+        workspaceBoardButtonDwellTimer: null,
         frameId: null,
         reorderIntent: null,
         latestBoardDropTarget: null,
