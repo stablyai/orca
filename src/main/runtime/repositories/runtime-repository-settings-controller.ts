@@ -194,7 +194,8 @@ export class RuntimeRepositorySettingsController {
   /** `repo.rm` names a selector; this desktop's own removal names the exact host row. */
   async remove(
     target: string | Repo,
-    confirmation?: { isCurrent: () => boolean; retireWorkspaces: () => Promise<void> }
+    confirmation?: { isCurrent: () => boolean; retireWorkspaces: () => Promise<void> },
+    options?: { hostScoped?: boolean }
   ): Promise<{ removed: true }> {
     const store = this.deps.getStore()
     if (!store?.removeProjectForHost) {
@@ -225,7 +226,7 @@ export class RuntimeRepositorySettingsController {
     // A re-add of this project during the teardown below waits for it before taking its chats.
     const removalSettled = beginProjectRemoval(repo)
     try {
-      store.removeProjectForHost(repo)
+      store.removeProjectForHost(repo, options)
       // Retire confirmed local data before the second PTY wait, without spending its stop budget.
       if (confirmation) {
         const start = Date.now()

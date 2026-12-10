@@ -48,7 +48,7 @@ export type ProjectHostMutationOperations = {
     setup: ProjectHostSetup,
     updates: ProjectHostSetupUpdateArgs['updates']
   ) => ProjectHostSetup
-  removeProjectForHost: (target: RepoHostTarget) => void
+  removeProjectForHost: (target: RepoHostTarget, options?: { hostScoped?: boolean }) => void
   scheduleSave: (
     domains: ProfileSaveDomains,
     options?: { preservesRoutingCatalog?: boolean }

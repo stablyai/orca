@@ -1,6 +1,7 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { runEnclosingWorktreeRemoval } from '@/store/workspaces/selection/active-worktree-deselection-intent'
 import { worktreeBelongsToHost } from './repo-host-identity'
 import {
   selectDetectedWorktreesByRepo,
@@ -11,32 +12,64 @@ type Set = Parameters<StateCreator<AppState>>[0]
 type Get = Parameters<StateCreator<AppState>>[1]
 
 /** Forget an orphaned repoId's workspaces on one confirmed host; files on disk stay. Rejects when a forget fails. */
-export async function removeOrphanProjectState(
+export function removeOrphanProjectState(
   set: Set,
   get: Get,
   repoId: string,
   hostId: ExecutionHostId
 ): Promise<void> {
-  const worktreeIds = [
-    ...new Set(
-      (selectWorktreesByRepo(get())[repoId] ?? [])
-        .filter((worktree) => worktreeBelongsToHost(worktree, hostId))
-        .map((worktree) => worktree.id)
-    )
-  ]
-  for (const worktreeId of worktreeIds) {
-    const result = await get().removeWorktree({ id: worktreeId, executionHostId: hostId }, false, {
-      mode: 'forget-local'
-    })
-    if (!result.ok) {
-      throw new Error(result.error)
+  // Why: suppresses auto-selecting a sibling as each workspace is forgotten in turn.
+  return runEnclosingWorktreeRemoval({ hostId, repoId }, () =>
+    forgetOrphanProject(set, get, repoId, hostId)
+  )
+}
+
+async function forgetOrphanProject(
+  set: Set,
+  get: Get,
+  repoId: string,
+  hostId: ExecutionHostId
+): Promise<void> {
+  const handledIds = new Set<string>()
+  // Why: a refresh can publish a host row mid-removal; loop until none is left so each gets teardown.
+  const forgetHostWorktrees = async (): Promise<void> => {
+    for (;;) {
+      const state = get()
+      const pendingIds = [
+        ...new Set(
+          [
+            ...(selectWorktreesByRepo(state)[repoId] ?? []),
+            ...(selectDetectedWorktreesByRepo(state)[repoId]?.worktrees ?? [])
+          ]
+            .filter((worktree) => worktreeBelongsToHost(worktree, hostId))
+            .map((worktree) => worktree.id)
+            .filter((id) => !handledIds.has(id))
+        )
+      ]
+      if (pendingIds.length === 0) {
+        return
+      }
+      for (const worktreeId of pendingIds) {
+        handledIds.add(worktreeId)
+        // Why: a local PTY that cannot be proven stopped must keep the row so the user can retry.
+        const result = await get().removeWorktree(
+          { id: worktreeId, executionHostId: hostId },
+          false,
+          { mode: 'forget-local', requirePhysicalStop: true }
+        )
+        if (!result.ok) {
+          throw new Error(result.error)
+        }
+      }
     }
   }
+  await forgetHostWorktrees()
   try {
-    await window.api.repos.removeForHost({ repoId, hostId })
+    await window.api.repos.removeForHost({ repoId, hostId, hostScoped: true })
   } catch (error) {
     console.warn('[repos] failed to drop orphaned project residue', error)
   }
+  await forgetHostWorktrees()
   set((s) => {
     const nextWorktrees = { ...selectWorktreesByRepo(s) }
     const remaining = (nextWorktrees[repoId] ?? []).filter(

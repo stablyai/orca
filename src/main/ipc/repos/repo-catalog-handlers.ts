@@ -158,7 +158,7 @@ export function registerRepoCatalogHandlers(
   )
 
   // Removal is host-scoped because repo IDs can collide.
-  ipc.handle('repos:removeForHost', async (_event, args: { repoId: string; hostId: string }) => {
+  ipc.handle('repos:removeForHost', async (_event, args: { repoId: string; hostId: string; hostScoped?: boolean }) => {
     const hostId = normalizeExecutionHostId(args.hostId)
     if (!hostId) {
       throw new Error(`Invalid host ID: ${args.hostId}`)
@@ -172,11 +172,14 @@ export function registerRepoCatalogHandlers(
     const host = parseExecutionHostId(hostId)
     // Runtime sweeps stop local/SSH sessions absent from renderer listings; paired-server rows are residue.
     if (row && host?.kind !== 'runtime') {
-      await runtime.removeProject(row)
+      await runtime.removeProject(row, undefined, { hostScoped: args.hostScoped === true })
       scheduleCurrentWorktreeBaseDirectoryWatcherSync()
       return
     }
-    store.removeProjectForHost({ id: args.repoId, executionHostId: hostId })
+    store.removeProjectForHost(
+      { id: args.repoId, executionHostId: hostId },
+      { hostScoped: args.hostScoped === true }
+    )
     if (host?.kind === 'runtime') {
       forgetHostRepoCatalogRepo(
         store.parts.hostRepoCatalogSnapshots,

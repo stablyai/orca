@@ -110,7 +110,10 @@ export class RepoLifecycleOperations {
     return this.catalog.reorderReposForHost(orderedIds, hostId)
   }
 
-  removeProjectForHost(target: RepoHostTarget): void {
+  removeProjectForHost(
+    target: RepoHostTarget,
+    options?: { hostScoped?: boolean }
+  ): void {
     const id = target.id
     const hostId = getRepoExecutionHostId(target)
     const { runtime, scheduling } = this
@@ -142,20 +145,24 @@ export class RepoLifecycleOperations {
     this.catalog.syncProjectHostSetups()
     // Paired repos may be absent locally while same-ID rows remain on another host; prune only this host.
     const pairedHost = parseExecutionHostId(hostId)?.kind === 'runtime'
-    const pruneHostId = idStillPresent || pairedHost ? hostId : null
+    const scopeToHost = pairedHost || options?.hostScoped === true
+    const pruneHostId = idStillPresent || scopeToHost ? hostId : null
     const removedWorktreeMetaIds = collectRemovedRepoWorktreeMetaIds(
       state.worktreeMeta,
       id,
       pruneHostId
     )
     this.pruneWorktreeState(id, pruneHostId)
-    if (!idStillPresent && !pairedHost) {
+    const clearsLocalSession = !pairedHost && (!scopeToHost || hostId === LOCAL_EXECUTION_HOST_ID)
+    if (!idStillPresent && clearsLocalSession) {
       state.workspaceSession = removeLocalRepoSession(state.workspaceSession, id)
+    }
+    if (!idStillPresent && !scopeToHost) {
       state.workspaceSessionsByHostId = removeRepoFromHostWorkspaceSessions(
         state.workspaceSessionsByHostId,
         id
       )
-    } else if (pairedHost) {
+    } else if (scopeToHost) {
       const session = state.workspaceSessionsByHostId?.[hostId]
       if (session) {
         const updated = removeRepoFromWorkspaceSession(session, id)
