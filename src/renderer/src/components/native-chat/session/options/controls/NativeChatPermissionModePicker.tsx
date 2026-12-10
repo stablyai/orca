@@ -257,7 +257,8 @@ function NativeChatPermissionModePickerInner({
       >
         <DropdownMenuRadioGroup
           aria-label={title}
-          value={current ?? (inherit ? INHERIT_VALUE : undefined)}
+          // Own marks the mode the agent reports, as the pill shows it.
+          value={shown ?? (inherit ? INHERIT_VALUE : undefined)}
         >
           {inherit ? (
             <DropdownMenuRadioItem
