@@ -231,6 +231,12 @@ export function codexStructuredLaunchPart(
         args: [...prefixArgs, ...codexOrcaHooksOffArgs(codexHome), ...args, 'app-server'],
         codexHome: accountHome.path,
         resumeThreadId,
+        ...(head &&
+        record.providerHandleChain.some(
+          (link) => link.codexFileLinkGuidance && link.handle.nativeId === resumeThreadId
+        )
+          ? { resumeFileLinkGuidance: true as const }
+          : {}),
         ...(supersedeIfUnsaved ? { supersedeIfUnsaved } : {}),
         // Own settings leaves a new thread to config and a resumed thread to its saved policy.
         ...(basis.permissionMode === 'own'

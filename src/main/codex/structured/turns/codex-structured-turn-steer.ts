@@ -42,7 +42,7 @@ export async function steerCodexTurn(
             expectedTurnId,
             clientUserMessageId: input.clientMessageId,
             input: turnInputFor(host, input.body),
-            ...(host.additionalContext ? { additionalContext: host.additionalContext } : {})
+            ...(host.fileLinkContext ? { additionalContext: host.fileLinkContext.entries() } : {})
           },
           { timeoutMs: input.timeoutMs, onReply: input.onReply }
         )

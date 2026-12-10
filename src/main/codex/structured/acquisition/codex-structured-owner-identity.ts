@@ -71,6 +71,7 @@ type CodexProviderHandleLinkInput = {
   fence: number
   linkId?: string
   observedAt: number
+  codexFileLinkGuidance?: true
 } & (
   | { origin?: 'adopted'; resumed: boolean; supersedesThreadId?: never }
   /** Only a newly created thread can supersede an unsaved predecessor. */
@@ -86,6 +87,7 @@ export function codexProviderHandleLink(
     origin: input.origin ?? (input.resumed ? 'resumed' : 'created'),
     mintedAtFence: input.fence,
     observedAt: input.observedAt,
+    ...(input.codexFileLinkGuidance ? { codexFileLinkGuidance: true } : {}),
     ...(input.supersedesThreadId
       ? {
           supersedesKey: agentSessionProviderHandleKey(

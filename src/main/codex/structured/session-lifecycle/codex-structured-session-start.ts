@@ -25,7 +25,7 @@ import { codexProviderHandleLink } from '../acquisition/codex-structured-owner-i
 import { codexOpenCatchUps } from '../threads/codex-structured-thread-catch-up'
 import * as codexBotTools from '../launch/codex-bot-tools-fit'
 import { withCodexReadOnlyMcpOff } from '../prompts/codex-structured-read-only'
-import { CODEX_FILE_LINK_CONTEXT } from '../prompts/codex-file-link-context'
+import { codexFileLinkContextForThread } from '../prompts/codex-file-link-context'
 import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import {
   restoredCodexSessionOptions,
@@ -212,15 +212,12 @@ export async function openCodexStructuredSession(
   )
   current()
   const catalogAccess = codexAcquireCatalogAccess(deps, launch, sessionId)
+  const freshThread = launch.resumeThreadId === null || opened.supersededThreadId !== undefined
+  const fileLinkContext = codexFileLinkContextForThread(launch, freshThread)
   const session: CodexSession = {
     ...(launch.readOnly ? { readOnly: launch.readOnly } : {}),
     ...(opened.ephemeral ? { ephemeral: true as const } : {}),
-    // Add to Codex's context without replacing configured instructions or a bot's preamble.
-    ...((launch.resumeThreadId === null || opened.supersededThreadId !== undefined) &&
-    !launch.developerInstructions &&
-    !launch.readOnly
-      ? { additionalContext: CODEX_FILE_LINK_CONTEXT }
-      : {}),
+    ...(fileLinkContext ? { fileLinkContext } : {}),
     events: input.events,
     account: start.account,
     codexHome: launch.codexHome,
@@ -300,10 +297,11 @@ export async function openCodexStructuredSession(
       threadId: opened.threadId,
       ...(opened.supersededThreadId
         ? { resumed: false, supersedesThreadId: opened.supersededThreadId }
-        : { resumed: launch.resumeThreadId !== null }),
+        : { resumed: !freshThread }),
       fence: input.fence,
       linkId: deps.mintLinkId?.(),
-      observedAt: deps.now?.() ?? Date.now()
+      observedAt: deps.now?.() ?? Date.now(),
+      ...(freshThread && fileLinkContext ? { codexFileLinkGuidance: true } : {})
     }),
     reportedOptions: reportedCodexSessionOptions(session)
   }
