@@ -14,6 +14,7 @@ import {
   type WslMovePrepared
 } from './wsl-move-driver-plan'
 import { resetWslMoveToZero } from '../cutover-recovery/wsl-move-reset'
+import { wslMoveInFlightAutomationBlockers } from '../quiescence/wsl-move-in-flight-automations'
 import {
   daemonHistoryLeafOf,
   type WslMoveSleptScrollback
@@ -36,6 +37,11 @@ export async function journalSleptWslMove(
     )
     if (exported.blockers.length > 0) {
       return refusal('wsl_move_export_incomplete', { reasons: [...exported.blockers] })
+    }
+    // A run that started since the gate: wait for it, as the gate would have.
+    const running = wslMoveInFlightAutomationBlockers(exported)
+    if (running.length > 0) {
+      return refusal('wsl_move_terminals_blocked', { blockers: running })
     }
     return journalWslMove({
       userDataPath: deps.userDataPath,

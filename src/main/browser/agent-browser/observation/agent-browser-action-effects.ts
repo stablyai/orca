@@ -9,6 +9,7 @@ import { readRemoteCliAdmittedPage } from '../../routing/input-ownership/remote-
 import { readPageChange } from './agent-browser-snapshot-delta'
 import { isLoadingMainFrame } from '../commands/agent-browser-navigation-settle'
 import { getBrowserPasskeyRequest } from '../../webauthn/browser-passkey-requests'
+import { ellipsizeCodeUnits } from '../../../../shared/text/surrogate-safe-text-slice'
 import { scrubBrowserPasswordText } from '../../../browser-passwords/browser-password-agent-reply-scrub'
 
 // Settle like ChatGPT's browser: wait for a started navigation, then for a short DOM-quiet window.
@@ -325,6 +326,5 @@ function firstItems<T>(items: T[]): T[] | undefined {
 // Scrubbed before the cut: a filled password cut in half would no longer match (the reply's own
 // scrub runs later, in the RPC dispatcher).
 function clip(text: string, max = TEXT_CHARS): string {
-  const scrubbed = scrubBrowserPasswordText(text)
-  return scrubbed.length > max ? `${scrubbed.slice(0, max)}…` : scrubbed
+  return ellipsizeCodeUnits(scrubBrowserPasswordText(text), max)
 }

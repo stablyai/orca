@@ -1,12 +1,12 @@
 import { readForkMarker, withForkMarker } from '../publication/history/agent-session-fork-marker'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import {
+  settleAcquisitionFailure,
   settlePostAcquisitionAttachFailure,
   settleUnsupportedReservation
 } from './structured-agent-session-attach-failure'
 import {
   failedAcquisitionRefusal,
-  failedAcquisitionSettlement,
   preSpawnFailureInWords
 } from './structured-agent-session-failed-create-refusal'
 import { keptProviderRelayUnreachableWithin } from '../../../provider-relay/provider-relay-kept-rebind'
@@ -64,6 +64,7 @@ export type AttachFlowInput = {
   adapter: StructuredAgentSessionAdapter
   agents: Pick<StructuredAgentRegistry, 'definition'>
   logger: StructuredAgentSessionLogger
+  stateDirectory?: string
   authority: AgentSessionAttachAuthority
   callerKey: string
   telemetryCaller?: () => string | undefined
@@ -231,28 +232,10 @@ export async function performAttach(
         record: reservedRecord ?? store.getRecord(sessionId),
         newSession: !params.providerHandle
       }
-      const spawnToken = reservedRecord?.lease.reservedSpawnToken
-      if (reservedRecord && spawnToken) {
-        // Before settling, which can fail: what this launch was given ends with it either way.
-        input.onLaunchFailed?.(reservedRecord.lease.runtimeFence)
-      }
-      if (reservedRecord && spawnToken && !unsupportedReservationSettlementAttempted) {
-        try {
-          await store.settleFailedAcquisition({
-            sessionId,
-            fence: reservedRecord.lease.runtimeFence,
-            spawnToken,
-            callerKey: input.callerKey,
-            operationId: params.envelope.clientOperationId,
-            ...failedAcquisitionSettlement(error, wording),
-            now: input.now()
-          })
-        } catch (settlementError) {
-          throw new AggregateError(
-            [error, settlementError],
-            'agent session acquisition failure settlement failed'
-          )
-        }
+      if (reservedRecord) {
+        await settleAcquisitionFailure(input, reservedRecord, error, wording, {
+          reservationSettled: unsupportedReservationSettlementAttempted
+        })
       }
       input.onAcquisitionFailed?.(error)
       const failed = failedAcquisitionRefusal(error, wording)
@@ -285,7 +268,11 @@ export async function performAttach(
           record: acquired,
           openConversation: input.openConversation
         })
-        await importAdoptedTranscript(params, journal, acquired, preparedItems, { store })
+        await importAdoptedTranscript(params, journal, acquired, preparedItems, {
+          store,
+          stateDirectory: input.stateDirectory,
+          logger: input.logger
+        })
         await input.onAttached(journal, acquisitionGeneration, owner, launched)
         return journal
       })
