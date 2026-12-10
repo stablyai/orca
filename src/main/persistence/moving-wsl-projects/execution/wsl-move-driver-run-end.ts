@@ -9,6 +9,7 @@ import type {
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveFocusBeforePause } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
+import { isWslDistroRunningForBackgroundWork } from '../../../wsl/discovery/wsl-background-distro-gate'
 import { getActiveSidebarWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
 
 /** The pause clears only a focus inside the move's scope; one outside it was never the move's to give back. */
@@ -37,7 +38,10 @@ export async function reportWslMoveRunEnd(
   })
   if (result.outcome !== 'moved') {
     // Nothing moved: the window may take back the focus the pause cleared.
-    const focus = result.outcome === 'refused' || result.outcome === 'reset' ? pausedFocus() : null
+    const paused = result.outcome === 'refused' || result.outcome === 'reset' ? pausedFocus() : null
+    // E9: selecting the workspace wakes its terminals, so a distro that stopped mid-move gets nothing
+    // back. The running list is read without booting anything.
+    const focus = paused && (await isWslDistroRunningForBackgroundWork(distro)) ? paused : null
     deps.progress({ distro, step: lastStep, result, ...(focus ? { focusBeforePause: focus } : {}) })
   }
   return result

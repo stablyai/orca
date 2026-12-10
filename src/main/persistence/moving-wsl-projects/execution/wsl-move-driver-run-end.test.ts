@@ -1,11 +1,19 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WslMoveFocusBeforePause } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type {
   WslMoveProgressEvent,
   WslMoveResult
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
-import { reportWslMoveRunEnd, wslMoveFocusInScope } from './wsl-move-driver-run-end'
+
+const { isWslDistroRunningForBackgroundWork } = vi.hoisted(() => ({
+  isWslDistroRunningForBackgroundWork: vi.fn(async (_distro: string) => true)
+}))
+vi.mock('../../../wsl/discovery/wsl-background-distro-gate', () => ({
+  isWslDistroRunningForBackgroundWork
+}))
+
+const { reportWslMoveRunEnd, wslMoveFocusInScope } = await import('./wsl-move-driver-run-end')
 
 const WORKTREE = 'repo-1::\\\\wsl.localhost\\Ubuntu\\home\\u\\p'
 const FOCUS: WslMoveFocusBeforePause = {
@@ -30,6 +38,19 @@ async function lastEvent(result: WslMoveResult, focus: WslMoveFocusBeforePause |
 }
 
 describe("a move's end after its pause", () => {
+  beforeEach(() => {
+    isWslDistroRunningForBackgroundWork.mockReset()
+    isWslDistroRunningForBackgroundWork.mockResolvedValue(true)
+  })
+
+  it('gives nothing back when the distro stopped mid-move, so nothing wakes it (E9)', async () => {
+    isWslDistroRunningForBackgroundWork.mockResolvedValue(false)
+    const event = await lastEvent({ outcome: 'refused', code: 'wsl_move_pause_failed' })
+    expect(event).toMatchObject({ result: { outcome: 'refused' } })
+    expect(event).not.toHaveProperty('focusBeforePause')
+    expect(isWslDistroRunningForBackgroundWork).toHaveBeenCalledWith('Ubuntu')
+  })
+
   it.each<WslMoveResult>([
     { outcome: 'refused', code: 'wsl_move_pause_failed' },
     { outcome: 'reset', migrationId: 'move-1', detail: 'put back' }

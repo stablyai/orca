@@ -29,6 +29,10 @@ vi.mock('./terminal-state/wsl-move-slept-scrollback', async (importOriginal) => 
   readSleptScrollback: async () => ({ buffers: new Map(), problems: [], dispose: () => {} })
 }))
 vi.mock('./execution/wsl-move-driver-journal', () => ({ journalSleptWslMove }))
+vi.mock('../../wsl/discovery/wsl-background-distro-gate', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  isWslDistroRunningForBackgroundWork: async () => true
+}))
 
 const { moveProjectsToWslHost } = await import('./wsl-move-driver')
 
