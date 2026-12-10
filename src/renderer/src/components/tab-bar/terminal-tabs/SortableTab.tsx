@@ -1,6 +1,6 @@
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { chatPaneAddressTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import React, { useCallback, useEffect } from 'react'
+import React, { useCallback, useContext, useEffect } from 'react'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { Minimize2 } from 'lucide-react'
 import { stripLeadingAgentTitleDecoration } from '../../../../../shared/agent-status/title/agent-title-decoration'
@@ -29,6 +29,8 @@ import {
   terminalTabHasUnreadActivity
 } from './terminal-tab-activity-status'
 import { useTerminalTabActivity } from './use-terminal-tab-activity'
+import { tabUnreadWashClassName } from './tab-unread-wash'
+import { GridViewCellContext } from '@/lib/workspace/grid-view/grid-view-cell-context'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 
 import { useNativeChatNamingFailure } from '../session-actions/use-native-chat-naming-failure'
@@ -143,6 +145,7 @@ export default function SortableTab({
   // Why: a live working/needs-input state is newer than a prior-turn unread, so it owns the icon until the turn ends.
   const showUnreadActivity =
     hasUnreadActivity && !isEditing && !isTerminalTabActivityLive(activityStatus)
+  const inGridCell = useContext(GridViewCellContext)
 
   const leadingIcon: TabLeadingIconSpec = {
     kind: 'terminal',
@@ -241,7 +244,8 @@ export default function SortableTab({
         // Why: a real DOM child keeps both drop-indicator pseudo-elements free and pointer events reaching the tab.
         <span
           aria-hidden
-          className="pointer-events-none absolute inset-0 rounded-[calc(var(--radius-md)-1px)] bg-annotation-highlight/10"
+          className={`pointer-events-none absolute inset-0 rounded-[calc(var(--radius-md)-1px)] ${tabUnreadWashClassName(inGridCell)}`}
+          data-tab-unread-wash={inGridCell ? 'grid' : undefined}
         />
       )}
       <TabLeadingIcon spec={leadingIcon} isActive={isActive} />
