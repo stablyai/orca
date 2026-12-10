@@ -34,14 +34,17 @@ test('Cmd/Ctrl+Shift+T reopens a closed local terminal at its place with its nam
     state.setTabColor(closing.id, 'red')
     return closing.id
   }, worktreeId)
+  // Name and color reach main as separate commands, so wait for both.
   let before: ShownTab[] = []
   await expect
-    .poll(async () => (before = await shown()).some((tab) => tab.title === 'local-reopen-probe'), {
-      timeout: 30_000
-    })
+    .poll(
+      async () =>
+        (before = await shown()).some(
+          (tab) => tab.title === 'local-reopen-probe' && tab.color === 'red'
+        ),
+      { timeout: 30_000 }
+    )
     .toBe(true)
-  const index = before.findIndex((tab) => tab.title === 'local-reopen-probe')
-  expect(before[index]).toEqual({ title: 'local-reopen-probe', color: 'red' })
 
   await orcaPage.evaluate((tabId) => window.__store!.getState().closeTab(tabId), closingId)
   await expect
