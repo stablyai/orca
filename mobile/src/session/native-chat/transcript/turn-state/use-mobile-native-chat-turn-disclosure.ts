@@ -241,6 +241,7 @@ export function useMobileNativeChatTurnDisclosure({
         ...(fold.foldedRows.has(index) || answers.undrawnRows.has(index)
           ? { foldedAway: true }
           : {}),
+        ...(receipts?.has(message.id) ? { hasReceipt: true } : {}),
         // Without a user boundary, session working state remains authoritative; bridge chat knows only its synthetic stream row is live.
         activeTurnIsWorking: enabled
           ? inLiveWorkingTurn(index)
@@ -281,6 +282,7 @@ export function useMobileNativeChatTurnDisclosure({
       workRuns,
       activityJoins,
       fold,
+      receipts,
       rows,
       latestAssistantId,
       lineYields,
