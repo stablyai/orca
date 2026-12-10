@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from './BotHowToAsk'
 import type { BotConnector } from './bot-connectors'
 import { BotAppBrandLogo, BotAppBrandMark } from './apps/BotAppBrandLogo'
@@ -186,7 +187,7 @@ export function ConnectorSetupHeader({
   bare = false,
   corner
 }: {
-  connector: Pick<BotConnector, 'id' | 'Icon'>
+  connector: { id: string; Icon: BotConnector['Icon'] }
   title: string
   /** Translated, with the text to type in <code>; see BotHowToAsk. */
   intro: string
@@ -199,6 +200,7 @@ export function ConnectorSetupHeader({
   corner?: React.ReactNode
 }): React.JSX.Element {
   const compactIntro = bare && !line && intro ? plainIntro(intro) : null
+  const hasSubtitle = Boolean(line || intro)
   return (
     <DialogHeader>
       <div
@@ -216,7 +218,7 @@ export function ConnectorSetupHeader({
           )}
           {done ? <BotAppLogoBadge kind="done" size={bare ? 'sm' : 'md'} /> : null}
         </span>
-        <div className={corner ? 'min-w-0 flex-1 space-y-0.5' : 'min-w-0 flex-1 space-y-0.5 pr-6'}>
+        <div className={cn('min-w-0 flex-1', hasSubtitle && 'space-y-0.5', !corner && 'pr-6')}>
           <div className="flex min-w-0 items-center gap-2">
             <div className="min-w-0 flex-1">
               <DialogTitle>
@@ -227,18 +229,22 @@ export function ConnectorSetupHeader({
             </div>
             {corner}
           </div>
-          <DialogDescription asChild size={bare ? 'compact' : 'default'}>
-            {compactIntro !== null ? (
-              // Compact: one line of plain text; a long one ends in … with all of it as the tooltip.
-              <div className="min-w-0 truncate" title={compactIntro}>
-                {compactIntro}
-              </div>
-            ) : (
-              <div className={bare ? 'min-w-0' : 'break-words'}>
-                {line ?? (intro ? <BotHowToAsk text={intro} /> : null)}
-              </div>
-            )}
-          </DialogDescription>
+          {hasSubtitle ? (
+            <DialogDescription asChild size={bare ? 'compact' : 'default'}>
+              {compactIntro !== null ? (
+                // Compact: one line of plain text; a long one ends in … with all of it as the tooltip.
+                <div className="min-w-0 truncate" title={compactIntro}>
+                  {compactIntro}
+                </div>
+              ) : (
+                <div className={bare ? 'min-w-0' : 'break-words'}>
+                  {line ?? (intro ? <BotHowToAsk text={intro} /> : null)}
+                </div>
+              )}
+            </DialogDescription>
+          ) : (
+            <DialogDescription className="sr-only">{title}</DialogDescription>
+          )}
         </div>
       </div>
     </DialogHeader>

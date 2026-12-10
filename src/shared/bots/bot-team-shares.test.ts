@@ -14,6 +14,7 @@ import {
   automationActsFor,
   botHome,
   botHomeName,
+  botHomeAgent,
   botSharePersonName,
   withBotHome
 } from './bot-home-of'
@@ -122,23 +123,50 @@ describe('a Home Chat for each person, as the bot file keeps them', () => {
 
   it('keeps a teammate’s Home pointer through a save and read', () => {
     const bot = BotSchema.parse(OLD_BOT_FILE)
-    const saved = { ...bot, ...withBotHome(bot, ALICE, 'alice-home') }
+    const saved = {
+      ...bot,
+      ...withBotHome(bot, ALICE, { sessionId: 'alice-home', agent: 'codex' })
+    }
     const read = BotSchema.parse(JSON.parse(JSON.stringify(saved)))
     expect(botHome(read, ALICE)).toBe('alice-home')
     expect(read.chatSessionId).toBe('owner-home')
   })
 
+  it('trusts a teammate Home’s agent only while it names the current Home', () => {
+    const bot = BotSchema.parse(OLD_BOT_FILE)
+    const home = withBotHome(bot, ALICE, { sessionId: 'alice-home', agent: 'codex' })
+    const read = BotSchema.parse(JSON.parse(JSON.stringify({ ...bot, ...home })))
+    expect(botHomeAgent(read, ALICE)).toBe('codex')
+    // An older host moves the pointer and keeps the field it doesn't know as stored.
+    const moved = {
+      ...read,
+      shares: read.shares?.map((share) =>
+        share.kind === 'account' ? { ...share, homeSessionId: 'alice-next' } : share
+      )
+    }
+    expect(botHomeAgent(moved, ALICE)).toBeUndefined()
+  })
+
   it('never writes a Home for a removed or declined share, leaving the list as it was', () => {
     const bot = BotSchema.parse(OLD_BOT_FILE)
     const removed = { ...bot, shares: [] }
-    expect(() => withBotHome(removed, ALICE, 'alice-home')).toThrow('bot_not_shared')
+    expect(() => withBotHome(removed, ALICE, { sessionId: 'alice-home', agent: 'codex' })).toThrow(
+      'bot_not_shared'
+    )
     expect(removed.shares).toEqual([])
     const declined = BotSchema.parse({
       ...OLD_BOT_FILE,
       shares: [{ ...OLD_BOT_FILE.shares[0], acceptedAt: undefined, declinedAt: 3 }]
     })
-    expect(() => withBotHome(declined, ALICE, 'alice-home')).toThrow('bot_not_shared')
-    expect(botHome({ ...declined, ...withBotHome(declined, 'owner', 'x') }, ALICE)).toBeNull()
+    expect(() => withBotHome(declined, ALICE, { sessionId: 'alice-home', agent: 'codex' })).toThrow(
+      'bot_not_shared'
+    )
+    expect(
+      botHome(
+        { ...declined, ...withBotHome(declined, 'owner', { sessionId: 'x', agent: 'codex' }) },
+        ALICE
+      )
+    ).toBeNull()
   })
 
   it('an automation saved before stamping acts for the owner; a stamped one never does', () => {

@@ -14,6 +14,7 @@ import { openNewWorkspaceFromShortcut } from './new-workspace-command'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { isMac } from '../../app-shell/chrome/app-window-chrome'
 import { canNavigateWorktreeHistory } from '../../app-shell/chrome/titlebar-worktree-history-controls'
+import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 
 export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void {
   unsubs.push(
@@ -105,8 +106,8 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
 
   unsubs.push(
     window.api.ui.onJumpToTabIndex((index) => {
-      // Why: dropped while Cmd+J is open — never switch tabs behind the overlay.
-      if (useAppStore.getState().activeModal === 'worktree-palette') {
+      // Why: main already consumed the key, so drop it while Cmd+J or any modal covers the tabs.
+      if (useAppStore.getState().activeModal === 'worktree-palette' || isModalBackdropShown()) {
         return
       }
       activateTabNumberShortcut(index)
