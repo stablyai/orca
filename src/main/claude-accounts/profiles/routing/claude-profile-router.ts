@@ -6,11 +6,9 @@ import {
 import { claudeSystemDefaultRunsAnotherAccount } from './claude-profile-routed-home'
 import { claudeProfileSelectionHomes } from './claude-profile-selection-homes'
 import * as launchPreparation from './claude-profile-launch-preparation'
-import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
   CLAUDE_PROFILE_POINTER_ENV,
   CLAUDE_PROFILE_SETUP_FAILED_MESSAGE,
@@ -19,12 +17,11 @@ import {
 import { claudeProfileMissing } from './claude-profile-launch-errors'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
-import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
-import { resolveClaudeCommand } from '../../../codex-cli/command'
 import * as profilePaths from '../claude-profile-paths'
 import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'
-import { adoptLegacyClaudeProfiles } from '../setup/claude-profile-legacy-adoption'
+import { AdoptedLegacyClaudeProfiles } from './claude-adopted-legacy-profiles'
+import { runRouterProfileSetup } from './claude-profile-router-setup'
 import { runClaudeProfileSetupInWorker } from '../setup/claude-profile-setup-worker'
 import type { ClaudeEnvPatch } from '../../runtime-auth/environment'
 import type { ClaudeRuntimeAuthPreparation } from '../../runtime-auth/runtime-auth-types'
@@ -67,9 +64,7 @@ export class ClaudeProfileRouter {
   private env: NodeJS.ProcessEnv
   private readonly envReady: Promise<unknown>
   private envResolved: boolean
-  private adoption?: Promise<void>
-  private adoptionRunning = false
-  private readonly legacyProfiles = new Map<string, profilePaths.ClaudeProfileDescriptor>()
+  private readonly legacy = new AdoptedLegacyClaudeProfiles()
   constructor(
     private readonly args: {
       getSettings: () => ClaudeProfileRouterSettings
@@ -168,26 +163,17 @@ export class ClaudeProfileRouter {
   }
 
   prepareLegacyProfiles(): Promise<void> {
-    return (this.adoption ??= this.adoptLegacyAccounts())
-  }
-
-  private async adoptLegacyAccounts(): Promise<void> {
-    this.adoptionRunning = true
-    try {
-      await this.envReady
-      await adoptLegacyClaudeProfiles({
+    // Read accounts and the config dir only after the login shell environment resolves.
+    return this.legacy.adoptOnce(
+      this.envReady,
+      () => ({
         accounts: this.args.getSettings().claudeManagedAccounts,
         dataRoot: this.args.dataRoot,
         userHome: this.userHome,
-        userConfigDir: this.userConfigDir(),
-        prepare: (profile) => {
-          this.legacyProfiles.set(profile.accountId, profile)
-          return launchPreparation.startClaudeProfileRefresh(this.setUp(profile))
-        }
-      })
-    } finally {
-      this.adoptionRunning = false
-    }
+        userConfigDir: this.userConfigDir()
+      }),
+      (profile) => launchPreparation.startClaudeProfileRefresh(this.setUp(profile))
+    )
   }
 
   private writePointer(): boolean {
@@ -246,7 +232,7 @@ export class ClaudeProfileRouter {
     try {
       await removeClaudeAccountFolder(this.args.dataRoot, accountId)
     } finally {
-      this.legacyProfiles.delete(accountId)
+      this.legacy.forget(accountId)
       this.homesCache.invalidateAccountHomes()
     }
   }
@@ -270,7 +256,7 @@ export class ClaudeProfileRouter {
 
   private describe(accountId: string): profilePaths.ClaudeProfileDescriptor {
     return (
-      this.legacyProfiles.get(accountId) ??
+      this.legacy.get(accountId) ??
       profilePaths.describeClaudeProfile(this.args.dataRoot, accountId, {
         executionHostId: 'local',
         runtime: 'host'
@@ -293,24 +279,15 @@ export class ClaudeProfileRouter {
     profile: profilePaths.ClaudeProfileDescriptor
   ): Promise<ClaudeProfileSetupReport> {
     await this.envReady
-    const hooks = isAgentStatusHooksEnabledForAgent(this.args.getSettings(), 'claude')
-    const claudeVersion = hooks ? await probeRecentClaudeCliVersion(resolveClaudeCommand()) : null
     try {
-      const report = await (this.args.runSetup ?? runClaudeProfileSetupInWorker)({
+      return await runRouterProfileSetup({
         dataRoot: this.args.dataRoot,
         profile,
         userHome: this.userHome,
         userConfigDir: this.userConfigDir(),
-        hooks,
-        claudeVersion: claudeVersion ?? undefined
+        settings: this.args.getSettings(),
+        runSetup: this.args.runSetup
       })
-      if (report.outcome === 'prepared') {
-        await getClaudeAgentViewService(this.args.dataRoot).prepareProfile(profile.home)
-      }
-      if (report.outcome === 'refused' || report.warnings.length > 0) {
-        console.warn('[claude-profile] Account setup was incomplete:', report)
-      }
-      return report
     } finally {
       this.homesCache.invalidateAccountHomes()
     }
@@ -333,7 +310,7 @@ export class ClaudeProfileRouter {
       ...(userConfigDir ? { [CLAUDE_USER_CONFIG_DIR_ENV]: userConfigDir } : {})
     }
     // Defer routing until the shell env resolves; the shell function will read the updated pointer.
-    if (!this.envResolved || this.adoptionRunning) {
+    if (!this.envResolved || this.legacy.running) {
       return base
     }
     try {
@@ -373,8 +350,7 @@ export class ClaudeProfileRouter {
 
   /** Every account folder on this host, selected or not. */
   accountHomes(): string[] {
-    const legacy = Array.from(this.legacyProfiles.values(), (profile) => profile.home)
-    return listClaudeProfileHomes(this.args.dataRoot).concat(legacy)
+    return listClaudeProfileHomes(this.args.dataRoot).concat(this.legacy.homes())
   }
 
   /** Async listing of every account folder on this host, cached by claude-profiles dir stat. */
