@@ -106,7 +106,7 @@ export abstract class HostRelayPhones extends HostRelayControl {
       e2eeHello.length > 0 &&
       e2eeHello.length <= MAX_EARLY_E2EE_HEADER_BYTES &&
       control.a.caps.includes(RELAY_HOST_CAPABILITY_EARLY_E2EE_HELLO)
-    this.send(control.ws, {
+    this.sendConnOpen(control.ws, {
       type: 'conn-open',
       connId,
       connTicket,
@@ -118,6 +118,15 @@ export abstract class HostRelayPhones extends HostRelayControl {
     // The first phone of a keepalive host arms its silence check (reschedule).
     if (this.keepalive(control.a)) { await this.reschedule() }
     return { ok: true, connTicket, generation, ...(e2eeHelloSent ? { e2eeHelloSent: true } : {}) }
+  }
+
+  // A conn-open the seat cannot take (its socket is closing) is otherwise silent until the phone's attach deadline.
+  private sendConnOpen(ws: WebSocket, payload: Record<string, unknown>): void {
+    try {
+      ws.send(JSON.stringify(payload))
+    } catch (error) {
+      metric(this.env, 'conn_open_send_failed', 1, error instanceof Error ? error.name : 'unknown', [], '', this.attachment(ws)?.place)
+    }
   }
 
   protected async missedSeat(reservation: CredentialReservation): Promise<AuthorizeResult> {

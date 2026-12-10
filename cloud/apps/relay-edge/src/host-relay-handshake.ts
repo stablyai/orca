@@ -7,7 +7,7 @@ import { RELAY_CLOSE_CODE } from '../../../packages/relay-contract/src/close-cod
 import { metric } from './metrics'
 import type { EdgeClaims } from './env'
 import { b64, b64url, fromB64, hmacSha256, sha256B64url, timingSafeEqualStr } from './bytes'
-import { HostRelayBase, ASSIGNMENT_CHECK_DEADLINE_MS, NO_DEADLINE, LEASE_BASE_MS, LEASE_JITTER_MS, type ControlAttachment, type Session, LAST_CONTROL_CLOSE_KEY, type LastControlClose } from './host-relay-base'
+import { HostRelayBase, ASSIGNMENT_CHECK_DEADLINE_MS, NO_DEADLINE, LEASE_BASE_MS, LEASE_JITTER_MS, type ControlAttachment, type Conn, type Session, LAST_CONTROL_CLOSE_KEY, type LastControlClose } from './host-relay-base'
 
 export abstract class HostRelayHandshake extends HostRelayBase {
   protected async onHostHello(ws: WebSocket, a: ControlAttachment, type: unknown, body: Record<string, unknown>): Promise<void> {
@@ -28,9 +28,9 @@ export abstract class HostRelayHandshake extends HostRelayBase {
     this.attach(ws, a)
     try {
       await this.challengeHost(ws, a, hello.data, hostPublicKey)
-    } catch {
+    } catch (error) {
       // Transient: 4429 now, rather than a challenge the desktop waits out its connect deadline for.
-      this.failHandshake(ws, 'checking')
+      this.failHandshake(ws, 'checking', error)
     }
   }
 
@@ -140,10 +140,15 @@ export abstract class HostRelayHandshake extends HostRelayBase {
       return
     }
     const now = Date.now()
-    // Proven but not seated (storage or a splice RPC failed) is transient: 4429 now, never 4401 later.
-    const seated = await this.seatProvenControl(ws, a).catch(() => null)
-    if (!seated) {
-      this.failHandshake(ws, 'proof')
+    let seated: { generation: number; resumeSecret: string; rebind: boolean }
+    let conns: Record<string, Conn>
+    try {
+      seated = await this.seatProvenControl(ws, a)
+      conns = await this.conns()
+    } catch (error) {
+      // Proven but not seated (storage or a splice RPC failed) is transient: 4429 now, never 4401 later.
+      this.failHandshake(ws, 'proof', error)
+      await this.orphanUnseatedSession().catch(() => {})
       return
     }
     const { generation, resumeSecret, rebind } = seated
@@ -163,7 +168,7 @@ export abstract class HostRelayHandshake extends HostRelayBase {
     const details = a.caps.includes(RELAY_HOST_CAPABILITY_PENDING_CONN_DETAILS)
     const activeConnIds: string[] = []
     const pendingConns: Record<string, unknown>[] = []
-    for (const [connId, c] of Object.entries(await this.conns())) {
+    for (const [connId, c] of Object.entries(conns)) {
       if (c.phase === 'active') { activeConnIds.push(connId) }
       if (c.phase === 'pending' && c.connTicket && c.generation === generation) {
         pendingConns.push({
@@ -214,16 +219,25 @@ export abstract class HostRelayHandshake extends HostRelayBase {
       orphanedAt: null
     })
     const reason = rebind ? 'control rebound' : 'replaced by a newer generation'
-    for (const old of otherControls) { this.close(old, RELAY_CLOSE_CODE.PEER_DROPPED, reason) }
+    for (const old of otherControls) { this.retireControl(old, RELAY_CLOSE_CODE.PEER_DROPPED, reason) }
     if (!rebind) { await this.closeSplices(() => true, RELAY_CLOSE_CODE.PEER_DROPPED, 'host control replaced') }
     return { generation, resumeSecret, rebind }
   }
 
   // Only a socket still mid-handshake: an active or already-gone control is left alone.
-  protected failHandshake(ws: WebSocket, phase: 'checking' | 'proof'): void {
+  protected failHandshake(ws: WebSocket, phase: 'checking' | 'proof', error: unknown): void {
     const current = this.attachment(ws)
     if (!current || current.k !== 'control' || current.phase === 'active') { return }
-    metric(this.env, 'control_handshake_error', 1, phase, [], '', current.place)
+    metric(this.env, 'control_handshake_error', 1, phase, [], error instanceof Error ? error.name : 'unknown', current.place)
     this.close(ws, RELAY_CLOSE_CODE.LIMIT_EXCEEDED, 'relay temporarily unavailable')
+  }
+
+  // A seat saved but never activated (the incumbent already retired): start the orphan grace so
+  // the alarm sweeps its splices, as for any lost control.
+  private async orphanUnseatedSession(): Promise<void> {
+    const session = await this.readSession()
+    if (!session || session.orphanedAt !== null || this.activeControl()) { return }
+    await this.saveSession({ ...session, orphanedAt: Date.now() })
+    await this.reschedule()
   }
 }

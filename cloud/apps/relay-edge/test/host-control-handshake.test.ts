@@ -25,6 +25,8 @@ class ObjectSocket {
   attachment: Attachment = null
   readonly sent: Record<string, unknown>[] = []
   closed: { code: number; reason: string } | null = null
+  // A relay-initiated close stays CLOSING (and listed) until the peer answers, which a stalled one never does.
+  readyState = 1
   constructor(readonly tags: string[]) {}
   serializeAttachment(a: Attachment): void {
     this.attachment = structuredClone(a)
@@ -33,11 +35,12 @@ class ObjectSocket {
     return structuredClone(this.attachment)
   }
   send(text: string): void {
-    if (this.closed) { throw new Error('closed') }
+    if (this.readyState !== 1) { throw new Error('closed') }
     this.sent.push(JSON.parse(text) as Record<string, unknown>)
   }
   close(code: number, reason: string): void {
     this.closed ??= { code, reason }
+    this.readyState = 2
   }
 }
 
@@ -57,7 +60,7 @@ function setup() {
       ws.tags.push(...tags)
       sockets.push(ws)
     },
-    getWebSockets: (tag?: string) => sockets.filter((ws) => !ws.closed && (tag === undefined || ws.tags.includes(tag)))
+    getWebSockets: (tag?: string) => sockets.filter((ws) => tag === undefined || ws.tags.includes(tag))
   }
   vi.stubGlobal(
     'WebSocketPair',
@@ -156,5 +159,17 @@ describe('host control handshake', () => {
     // The control phones were reaching is untouched.
     expect(serving.closed).toBeNull()
     expect(serving.attachment?.phase).toBe('active')
+  })
+
+  it('a replaced control whose peer never answers the close is not the seat phones are sent to', async () => {
+    const h = setup()
+    const { assignmentEpoch } = (await h.relay.directorAssign({ userId: USER, relayHostId: h.key.relayHostId, cellUrl: EDGE_URL })) as { assignmentEpoch: number }
+    const stalled = await h.activate(assignmentEpoch)
+    const fresh = await h.activate(assignmentEpoch)
+    // The stalled control is still listed (CLOSING) ahead of the new one.
+    expect(stalled.closed?.code).toBe(4408)
+    const seat = Reflect.apply(Reflect.get(h.relay, 'activeControl') as () => { ws: unknown } | null, h.relay, [])
+    expect(seat?.ws).toBe(fresh)
+    expect(stalled.attachment?.phase).not.toBe('active')
   })
 })
