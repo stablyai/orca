@@ -11,7 +11,8 @@ import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/run
 import { BotWhoCanAskInsetList } from './BotWhoCanAskInsetList'
 import type { ConnectorAccessRequest } from '../../../../shared/connector-bot-access-contract'
 import { botMemberSource, type Bot } from '../../../../shared/bot-types'
-import { BotUpdate } from '../../../../shared/rpc-contract/bots-lifecycle-params'
+import { BotAccessDecide, BotUpdate } from '../../../../shared/rpc-contract/bots-lifecycle-params'
+import { grantAccessRequest } from '../../../../shared/bots/bot-access-request'
 import { applyBotUpdates } from '../../../../shared/rpc-contract/bots-params'
 import { BotWhoCanAskList, type BotWhoCanAskService } from './BotWhoCanAskList'
 import { useConfirmBotAccess } from './bot-access-confirm'
@@ -84,8 +85,7 @@ function setup(requests: ConnectorAccessRequest[] = []): void {
       storage: { kind: 'os-keychain' }
     },
     'google.status': { client: null, accounts: [], bots: [] },
-    'bots.access.list': { ok: true, value: requests },
-    'bots.access.decide': { ok: true }
+    'bots.access.list': { ok: true, value: requests }
   }
   // The host's copy of the bot: a confirmed Add people saves to it, and later reads see it.
   let hosted: Bot = { ...remote, hostId: 'local' }
@@ -96,6 +96,21 @@ function setup(requests: ConnectorAccessRequest[] = []): void {
         hosted = applyBotUpdates(hosted, update.data.updates)
       }
       return { bot: hosted }
+    }
+    if (method === 'bots.access.decide') {
+      // As the host does: a grant saves the requester as a member; a decline adds nobody.
+      const decide = BotAccessDecide.safeParse(params)
+      const request = decide.success
+        ? requests.find((entry) => entry.requestId === decide.data.requestId)
+        : undefined
+      const grant =
+        request && decide.success && decide.data.decision === 'granted'
+          ? grantAccessRequest(hosted, request)
+          : null
+      if (grant?.kind === 'add') {
+        hosted = { ...hosted, members: grant.members }
+      }
+      return { ok: true }
     }
     return method === 'bots.list' ? { bots: [hosted] } : (results[method] ?? {})
   }
