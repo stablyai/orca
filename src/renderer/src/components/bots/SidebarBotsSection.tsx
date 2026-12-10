@@ -52,6 +52,8 @@ import { BotsCollapseAllButton } from './BotsCollapseAllButton'
 import { useBotsSidebarReveal } from './bots-sidebar-reveal'
 import { BotsRevealProvider } from './bots-sidebar-reveal-context'
 import { SidebarBotsEmptyState } from './SidebarBotsEmptyState'
+import { PairedServerBotsList } from './PairedServerBotsList'
+import { usePairedServerBots } from './use-paired-server-bots'
 import { BotSidebarVirtualRows } from './BotSidebarVirtualRows'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
 
@@ -66,6 +68,7 @@ export function SidebarBotsSection({
   const t = useTranslate()
   const hasRequests = useSharedBotRequests().length > 0
   const bots = useBots()
+  const pairedServerBots = usePairedServerBots()
   const savedCollapsed = useAppStore((s) => s.collapsedGroups.has(BOTS_GROUP_KEY))
   const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
   const activeWorkspaceId = useAppStore((s) =>
@@ -321,7 +324,7 @@ export function SidebarBotsSection({
             data-bot-sidebar-list=""
             className={cn(
               'bot-sidebar-scrollbar relative flex min-h-0 flex-col overflow-y-auto overscroll-y-contain [overflow-anchor:none]',
-              (entries.length > 0 || hasRequests) && 'pb-1 px-1',
+              (entries.length > 0 || hasRequests || pairedServerBots.length > 0) && 'pb-1 px-1',
               collapsed && 'hidden'
             )}
           >
@@ -335,7 +338,7 @@ export function SidebarBotsSection({
                 </div>
               )
             ) : entries.length === 0 ? (
-              collapsed || hasRequests || !knownNoBot ? null : (
+              collapsed || hasRequests || !knownNoBot || pairedServerBots.length > 0 ? null : (
                 <SidebarBotsEmptyState onNewBot={openNewBot} />
               )
             ) : collapsed ? null : (
@@ -387,6 +390,7 @@ export function SidebarBotsSection({
                 ) : null}
               </>
             )}
+            {collapsed || searchOpen ? null : <PairedServerBotsList servers={pairedServerBots} />}
           </div>
         </BotsRevealProvider>
       </BotSidebarSearchHost>
