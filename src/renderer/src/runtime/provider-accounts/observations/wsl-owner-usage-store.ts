@@ -1,6 +1,6 @@
 import type {
   ProviderRateLimits,
-  RuntimeTargetUsageProvider
+  TargetUsageReadProvider
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 /** One provider's distro reading, or why this desktop has none for it. */
@@ -19,7 +19,7 @@ export type WslProviderUsageEntry = {
 }
 
 /** The account each wanted provider currently has selected for the distro. */
-export type WslProviderSelection = Partial<Record<RuntimeTargetUsageProvider, string | null>>
+export type WslProviderSelection = Partial<Record<TargetUsageReadProvider, string | null>>
 
 // Why: this read bypasses the poller, so it owns its cadence and honours the provider's Retry-After.
 const TTL_MS = 90_000
@@ -29,7 +29,7 @@ const UNATTRIBUTED_RETRY_MS = 5_000
 const MAX_RETRY_AFTER_MS = 6 * 60 * 60 * 1000
 // Why: cap automatic retries so a permanently unattributable read cannot loop forever.
 export const MAX_UNATTRIBUTED_RETRY_ATTEMPTS = 4
-const PROVIDERS: readonly RuntimeTargetUsageProvider[] = ['claude', 'codex']
+const PROVIDERS: readonly TargetUsageReadProvider[] = ['claude', 'codex', 'copilot']
 
 const entries = new Map<string, WslProviderUsageEntry>()
 const inFlight = new Map<string, { promise: Promise<void>; force: boolean }>()
@@ -38,7 +38,7 @@ const listenersByKey = new Map<string, Set<() => void>>()
 /** Readings are keyed by the account they were taken for, so another account's never matches. */
 export function wslProviderUsageKey(
   distro: string,
-  provider: RuntimeTargetUsageProvider,
+  provider: TargetUsageReadProvider,
   accountId: string | null
 ): string {
   return JSON.stringify([distro, provider, accountId])
@@ -119,7 +119,7 @@ export function requestWslOwnerUsage(
   force = false
 ): Promise<void> {
   const now = Date.now()
-  const due = new Map<RuntimeTargetUsageProvider, string>()
+  const due = new Map<TargetUsageReadProvider, string>()
   const queued: WslProviderSelection = {}
   const waiting = new Set<Promise<void>>()
   for (const provider of PROVIDERS) {
@@ -157,7 +157,7 @@ export function requestWslOwnerUsage(
         delete queued[provider]
       }
     }
-    if ('claude' in queued || 'codex' in queued) {
+    if (Object.keys(queued).length > 0) {
       await requestWslOwnerUsage(distro, queued, true)
     }
   })
@@ -165,7 +165,7 @@ export function requestWslOwnerUsage(
 
 function readWslUsageBatch(
   distro: string,
-  due: ReadonlyMap<RuntimeTargetUsageProvider, string>,
+  due: ReadonlyMap<TargetUsageReadProvider, string>,
   force: boolean
 ): Promise<void> {
   const touched = new Set<string>()

@@ -21,7 +21,7 @@ import { useAppStore } from '../../../store/index'
 import { getClaudeStatusActiveId } from '../accounts/status-bar-claude-accounts'
 import { getCodexStatusActiveId } from '../accounts/status-bar-codex-accounts'
 import { isProviderConfigured } from '../composition/status-bar-provider-visibility'
-import type { OwnerUsageState } from './owner-usage-rate-limits'
+import { isSetUpHere, type OwnerUsageState } from './owner-usage-rate-limits'
 import { useWslAntigravityOwnerUsage } from './use-wsl-antigravity-owner-usage'
 import { wslOwnerRateLimits, type WslProviderState } from './wsl-owner-rate-limits'
 
@@ -108,8 +108,13 @@ export function useWslOwnerUsage(
   const claudeKey =
     distro && !claudeLive ? wslProviderUsageKey(distro, 'claude', claudeAccount) : null
   const codexKey = distro && !codexLive ? wslProviderUsageKey(distro, 'codex', codexAccount) : null
+  // Why: Copilot is read for the distro only when it is set up here, so no other user pays a wsl.exe read.
+  const copilotKey =
+    distro && isSetUpHere(local, 'copilot') ? wslProviderUsageKey(distro, 'copilot', null) : null
   const claudeEntry = useEntry(claudeKey)
   const codexEntry = useEntry(codexKey)
+  const copilotEntry = useEntry(copilotKey)
+  const anyKey = Boolean(claudeKey || codexKey || copilotKey)
   const antigravity = useWslAntigravityOwnerUsage(
     distro,
     local,
@@ -118,20 +123,21 @@ export function useWslOwnerUsage(
   const selection = useMemo<WslProviderSelection>(
     () => ({
       ...(claudeKey ? { claude: claudeAccount } : {}),
-      ...(codexKey ? { codex: codexAccount } : {})
+      ...(codexKey ? { codex: codexAccount } : {}),
+      ...(copilotKey ? { copilot: null } : {})
     }),
-    [claudeKey, codexKey, claudeAccount, codexAccount]
+    [claudeKey, codexKey, copilotKey, claudeAccount, codexAccount]
   )
 
   useEffect(() => {
-    if (!distro || !(claudeKey || codexKey)) {
+    if (!distro || !anyKey) {
       return
     }
     const read = (): void => void requestWslOwnerUsage(distro, selection)
     read()
     window.addEventListener('focus', read)
     return () => window.removeEventListener('focus', read)
-  }, [distro, claudeKey, codexKey, selection])
+  }, [distro, anyKey, selection])
 
   // Why: piggyback on the desktop poller instead of running a separate idle timer. Every poll
   // cycle pushes a new state object even when provider stamps are gated or null (WSL-only
@@ -142,10 +148,10 @@ export function useWslOwnerUsage(
       return
     }
     lastLocalRef.current = local
-    if (distro && (claudeKey || codexKey) && isOrcaWindowForegroundFocused()) {
+    if (distro && anyKey && isOrcaWindowForegroundFocused()) {
       void requestWslOwnerUsage(distro, selection)
     }
-  }, [distro, claudeKey, codexKey, selection, local])
+  }, [distro, anyKey, selection, local])
 
   // Why: retry only when main could not attribute a mid-switch read, never on a settled reading.
   const retryAt = Math.min(
@@ -174,7 +180,8 @@ export function useWslOwnerUsage(
     const providers = {
       claude: providerState(claudeLive, local.claude, claudeEntry),
       codex: providerState(codexLive, local.codex, codexEntry),
-      antigravity: antigravity.provider
+      antigravity: antigravity.provider,
+      ...(copilotKey ? { copilot: providerState(false, null, copilotEntry) } : {})
     }
     const notShown = t(
       'auto.components.status.bar.UsageRosterPanel.wslUsageNotShown',
@@ -193,6 +200,8 @@ export function useWslOwnerUsage(
     codexLive,
     claudeEntry,
     codexEntry,
+    copilotKey,
+    copilotEntry,
     antigravity.provider,
     antigravity.accounts,
     ownerLabel,
@@ -215,17 +224,19 @@ export function useWslOwnerUsage(
       // Why: a live provider refreshes through the desktop's own poller; the rest re-read the distro.
       const showClaude = all ? displayedAccounts.includes('claude') : refreshProvider === 'claude'
       const showCodex = all ? displayedAccounts.includes('codex') : refreshProvider === 'codex'
+      const showCopilot = (all || refreshProvider === 'copilot') && copilotKey !== null
       // Antigravity runs on its own slow CLI lane; never block Claude/Codex/GLM refresh behind it.
       if (all || refreshProvider === 'antigravity') {
         refreshAntigravity()
       }
       await Promise.all([
-        (showClaude && claudeKey) || (showCodex && codexKey)
+        (showClaude && claudeKey) || (showCodex && codexKey) || showCopilot
           ? requestWslOwnerUsage(
               distro,
               {
                 ...(showClaude && claudeKey ? { claude: claudeAccount } : {}),
-                ...(showCodex && codexKey ? { codex: codexAccount } : {})
+                ...(showCodex && codexKey ? { codex: codexAccount } : {}),
+                ...(showCopilot ? { copilot: null } : {})
               },
               true
             )
@@ -243,6 +254,7 @@ export function useWslOwnerUsage(
       distro,
       claudeKey,
       codexKey,
+      copilotKey,
       claudeAccount,
       codexAccount,
       claudeLive,
