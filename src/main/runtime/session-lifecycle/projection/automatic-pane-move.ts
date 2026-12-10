@@ -249,7 +249,8 @@ export class AutomaticPaneMover {
         this.deps.isSwitchingEnabled() &&
         terminal.resumes &&
         terminal.hostAccount() === targetAccount &&
-        isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey))
+        isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey)) &&
+        terminal.paneStillMovesNow?.(pane) !== false
       const followupPrompt =
         continueAfterLimit && this.deps.continuesAfterUsageLimit?.() === true
           ? ((await terminal.continuePrompt?.(pane)) ?? NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE)

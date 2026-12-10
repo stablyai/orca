@@ -1,4 +1,4 @@
-import { createReadStream } from 'node:fs'
+import { createReadStream, watch } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { record } from '../../../../shared/agent-hook-listener/providers/codex/codex-rollout-jsonl-format'
 import { isCodexParentStatusTranscriptLine } from '../../../../shared/agent-hook-listener/providers/codex/codex-status-transcript-line'
@@ -39,6 +39,28 @@ export type CodexAutomaticTerminalRuntime = Omit<AutomaticTerminalRuntime, 'stor
 }
 const GOAL_READ_TIMEOUT_MS = 5_000
 const ROLLOUT_TAIL_BYTES = 256 * 1024
+const ROLLOUT_WATCH_MS = 120_000
+
+type RolloutGuard = { changed: boolean; close: () => void }
+
+/** Flags any rollout write (a /goal pause or a prompt typed meanwhile) from the goal check until the
+ *  stop, whose last check runs synchronously. A watch that outlives the move counts as changed. */
+function guardRollout(path: string): RolloutGuard {
+  const guard: RolloutGuard = { changed: false, close: () => {} }
+  const watcher = watch(path)
+  const timer = setTimeout(() => changed(), ROLLOUT_WATCH_MS)
+  timer.unref?.()
+  const changed = () => {
+    guard.changed = true
+    guard.close()
+  }
+  guard.close = () => {
+    clearTimeout(timer)
+    watcher.close()
+  }
+  watcher.on('change', changed).on('rename', changed).on('error', changed)
+  return guard
+}
 
 /** The row's goal flag is from the cut's end; a /goal pause or clear typed since leaves it stale. */
 async function rolloutStillAtLimitCut(path: string, signal: AbortSignal): Promise<boolean> {
@@ -97,7 +119,7 @@ export function createCodexAutomaticTerminalAdapter(
   // its config is read again each time, since the history pass may link it after the first move.
   let launchHome: { key: string; home: string | null | undefined } | undefined
   // Panes told to type `/goal resume`, so a pause typed while the move prepares stops the move.
-  const resuming = new WeakMap<AutomaticSwitchTerminalPane, string>()
+  const resuming = new WeakMap<AutomaticSwitchTerminalPane, RolloutGuard>()
   const targetHome = (): string | null | undefined => {
     const key = `${hostSelectionId('codex', settings())}\0${isCodexHistorySharedAcrossAccounts(settings())}`
     if (launchHome?.key !== key) {
@@ -143,14 +165,20 @@ export function createCodexAutomaticTerminalAdapter(
       const signal = AbortSignal.timeout(GOAL_READ_TIMEOUT_MS)
       const prompt = (async () => {
         const home = targetHome()
-        if (
-          home === undefined ||
-          !(await rolloutStillAtLimitCut(rollout, signal)) ||
-          !(await codexHomeUsesSharedStore(home, signal))
-        ) {
+        if (home === undefined) {
           return undefined
         }
-        resuming.set(pane, rollout)
+        const guard = guardRollout(rollout)
+        if (
+          !(await rolloutStillAtLimitCut(rollout, signal)) ||
+          !(await codexHomeUsesSharedStore(home, signal)) ||
+          guard.changed
+        ) {
+          guard.close()
+          return undefined
+        }
+        resuming.get(pane)?.close()
+        resuming.set(pane, guard)
         return '/goal resume'
       })()
       return withTimeout(prompt, GOAL_READ_TIMEOUT_MS, undefined)
@@ -159,14 +187,8 @@ export function createCodexAutomaticTerminalAdapter(
       const record = rt.codexPaneAccount(pane.pty.ptyId)
       return record?.selectionKey === 'host' ? record.accountId : undefined
     },
+    paneStillMovesNow: (pane) => resuming.get(pane)?.changed !== true,
     paneStillMoves: async (pane) => {
-      const rollout = resuming.get(pane)
-      const stillCut = rollout
-        ? rolloutStillAtLimitCut(rollout, AbortSignal.timeout(GOAL_READ_TIMEOUT_MS))
-        : Promise.resolve(true)
-      if (!(await withTimeout(stillCut, GOAL_READ_TIMEOUT_MS, false))) {
-        return false
-      }
       const pty = rt.ptysById.get(pane.pty.ptyId)
       const current = pty?.connected ? codexPaneOf(pty) : null
       return (

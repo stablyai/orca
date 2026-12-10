@@ -167,6 +167,8 @@ it('reads the target config fresh and stops a move whose goal was paused meanwhi
   writeFileSync(join(target, 'config.toml'), '')
   await writeSharedSqliteHome(target, getSystemCodexHomePath())
   expect(await codex.continuePrompt?.(pane)).toBe('/goal resume')
+  // A pause typed while the move prepares fails the stop's last, synchronous check.
+  expect(codex.paneStillMovesNow?.(pane)).toBe(true)
   appendFileSync(file, `${JSON.stringify(USER_CLEARED_GOAL)}\n`)
-  expect(await codex.paneStillMoves?.(pane)).toBe(false)
+  await vi.waitFor(() => expect(codex.paneStillMovesNow?.(pane)).toBe(false))
 })
