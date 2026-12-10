@@ -18,10 +18,8 @@ import { assertRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { BotRef } from './bot-hosts'
 import type { HttpLinkDestination } from './browser/navigation/http-link-routing'
-import {
-  captureSettingsLeaveForWorkspaceTab,
-  openConnectorPageIn
-} from './connector-page-browser-open'
+import { openConnectorPageIn } from './connector-page-browser-open'
+import { captureSettingsLeaveForWorkspaceTab } from './settings-leave-for-workspace-tab'
 import type { ConnectorBrowser } from './connector-page-browser-policy'
 import {
   cancelPairedConnectorReturn,
@@ -185,7 +183,7 @@ export async function startConnectorConnect(
       bot,
       started.value.authorizeUrl,
       controller.signal,
-      { keepView: source === 'linear' || source === 'discord' }
+      { keepView: source === 'linear' || source === 'discord', leaveSettingsForWorkspaceTab }
     )
     const didOpen = await waitForPromiseWithSignal(opening, controller.signal)
       .catch(() => false)

@@ -1,7 +1,6 @@
 import { revealFloatingWorkspacePanel } from '@/components/floating-terminal/workspace/floating-workspace-panel-reveal'
-import { leaveSettingsThen } from '@/components/settings/page/settings-leave-guard'
 import { useAppStore } from '@/store'
-import { settingsWindowOpenCount } from '@/store/slices/ui/settings-window-auto-close'
+import { captureSettingsLeaveForWorkspaceTab } from './settings-leave-for-workspace-tab'
 import { parseRoutableExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
 import { isFloatingWorkspaceId } from '../../../shared/workspace/identity/floating-workspace-worktree'
@@ -162,21 +161,6 @@ async function openOnBotHost(bot: BotRef, url: string, signal: AbortSignal): Pro
   })
 }
 
-/**
- * Floating Settings would cover the workspace tab it opened; the floating browser sits above it instead.
- * Captured before the open, so a Settings visit started meanwhile stays open.
- */
-export function captureSettingsLeaveForWorkspaceTab(): () => void {
-  const opensAtStart = settingsWindowOpenCount()
-  const stillOpenFromStart = (): boolean =>
-    useAppStore.getState().settingsWindowOpen && settingsWindowOpenCount() === opensAtStart
-  return () => {
-    if (stillOpenFromStart()) {
-      void leaveSettingsThen(stillOpenFromStart, () => useAppStore.getState().closeSettingsPage())
-    }
-  }
-}
-
 export async function openConnectorPageIn(
   destination: ConnectorBrowser,
   bot: BotRef | null,
@@ -185,18 +169,20 @@ export async function openConnectorPageIn(
   {
     keepView,
     onOpenedInOrca,
-    onBeforeWorkspaceReveal
+    onBeforeWorkspaceReveal,
+    leaveSettingsForWorkspaceTab = captureSettingsLeaveForWorkspaceTab()
   }: {
     /** Some setup dialogs belong to the current view and must survive opening the local browser. */
     keepView?: boolean
     onOpenedInOrca?: (localPage?: BrowserOpenResult) => void
     onBeforeWorkspaceReveal?: () => void
+    /** From captureSettingsLeaveForWorkspaceTab when the flow began before this call. */
+    leaveSettingsForWorkspaceTab?: () => void
   } = {}
 ): Promise<boolean> {
   if (signal.aborted) {
     return false
   }
-  const leaveSettingsForWorkspaceTab = captureSettingsLeaveForWorkspaceTab()
   let parsed: URL
   try {
     parsed = new URL(url)

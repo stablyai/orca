@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
-import { captureSettingsLeaveForWorkspaceTab } from '@/lib/connector-page-browser-open'
+import { captureSettingsLeaveForWorkspaceTab } from '@/lib/settings-leave-for-workspace-tab'
 import {
   openSettingsWithUnsavedDraft,
   type UnsavedSettings
