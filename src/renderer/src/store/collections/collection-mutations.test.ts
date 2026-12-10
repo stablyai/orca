@@ -79,6 +79,20 @@ describe('collection mutations', () => {
     expect(store.getState().collections).toEqual([remote])
   })
 
+  it('does not append a collection a concurrent catalog load already listed', async () => {
+    const store = createTestStore()
+    const created = { ...createCollection({ name: 'Raced', order: 0 }), id: 'raced-1' }
+    store.setState({ collectionsHostId: 'local' })
+    collectionsCreate.mockImplementation(async () => {
+      store.setState({ collections: [created] })
+      return created
+    })
+
+    await store.getState().createCollection('Raced')
+
+    expect(store.getState().collections).toEqual([created])
+  })
+
   it('keeps a create out of a catalog that was replaced while it ran', async () => {
     const store = createTestStore()
     const created = { ...createCollection({ name: 'Old host', order: 0 }), id: 'old-1' }

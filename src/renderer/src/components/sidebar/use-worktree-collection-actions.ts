@@ -26,6 +26,14 @@ function canJoinNow(worktree: Pick<Worktree, 'id' | 'hostId'>): boolean {
   return canJoinCollections(state, state.collectionsHostId, worktree)
 }
 
+// Why: a slow create can finish after other membership edits, so writes start from the stored row.
+function latestCollectionIds(
+  worktree: Pick<Worktree, 'id' | 'hostId' | 'collectionIds'>
+): string[] | undefined {
+  const stored = useAppStore.getState().getKnownWorktreeById(worktree.id, worktree.hostId)
+  return (stored ?? worktree).collectionIds
+}
+
 /** Collection membership gestures for one worktree's context menu. */
 export function useWorktreeCollectionActions(worktree: Worktree) {
   const collections = useAppStore((s) => s.collections)
@@ -72,9 +80,17 @@ export function useWorktreeCollectionActions(worktree: Worktree) {
         toast.error(failed)
         return
       }
-      const collectionIds = assignCollectionMembership(worktree.collectionIds, collectionId, {
-        exclusive: exclusiveCollectionMembership
-      })
+      const collectionIds = assignCollectionMembership(
+        latestCollectionIds({
+          id: worktree.id,
+          hostId: worktree.hostId,
+          collectionIds: worktree.collectionIds
+        }),
+        collectionId,
+        {
+          exclusive: exclusiveCollectionMembership
+        }
+      )
       toastIfFailed(await updateWorktreeMeta(worktree.id, { collectionIds }, hostOption), failed)
     },
     [
@@ -89,7 +105,13 @@ export function useWorktreeCollectionActions(worktree: Worktree) {
   )
   const handleRemoveFromCollection = useCallback(
     (collectionId: string) => {
-      const collectionIds = (worktree.collectionIds ?? []).filter((id) => id !== collectionId)
+      const collectionIds = (
+        latestCollectionIds({
+          id: worktree.id,
+          hostId: worktree.hostId,
+          collectionIds: worktree.collectionIds
+        }) ?? []
+      ).filter((id) => id !== collectionId)
       void updateWorktreeMeta(worktree.id, { collectionIds }, hostOption).then((result) =>
         toastIfFailed(
           result,
@@ -101,7 +123,14 @@ export function useWorktreeCollectionActions(worktree: Worktree) {
         )
       )
     },
-    [updateWorktreeMeta, worktree.id, worktree.collectionIds, worktree.displayName, hostOption]
+    [
+      updateWorktreeMeta,
+      worktree.id,
+      worktree.hostId,
+      worktree.collectionIds,
+      worktree.displayName,
+      hostOption
+    ]
   )
   const handleSubmitNewCollection = useCallback(
     async (name: string) => {

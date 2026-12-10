@@ -40,8 +40,12 @@ export function createCollectionMutationActions(
         if (!collection) {
           return null
         }
+        // Why: a catalog load that raced this create may already list it.
         set((s) =>
-          s.collectionsHostId === hostId ? { collections: [...s.collections, collection] } : s
+          s.collectionsHostId === hostId &&
+          !s.collections.some((entry) => entry.id === collection.id)
+            ? { collections: [...s.collections, collection] }
+            : s
         )
         return collection
       } catch (err) {
