@@ -421,7 +421,9 @@ export function MobileNativeChatView({
           {...offlineQueue.composerLock}
           sendDisabled={!structuredActivityUi && hasPrompt}
           placeholder={questionAnswer.placeholder ?? composerPlaceholder}
-          promptSuggestion={hasPrompt || offlineQueue.sends.length ? null : promptSuggestion}
+          promptSuggestion={
+            hasPrompt || offlineQueue.sends.length || pending.length ? null : promptSuggestion
+          }
           {...{ filePaths, onNeedFiles, fileReference, skillDiscovery, onNeedSkills }}
           stop={canStop ? { onStop, held: turnIndicator?.stopRequestInFlight === true } : null}
         />
