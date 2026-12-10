@@ -239,6 +239,10 @@ export class ClaudeRuntimeAuthService {
       : [...(accountIds ?? [])]
     let failed = false
     await Promise.all(ids.map((accountId) => this.refreshProfileSetting(accountId)))
+    if (discoveryGeneration !== this.profileDiscoveryGeneration) {
+      this.pendingProfileDiscovery = true
+      throw new Error('Claude profile discovery changed during refresh')
+    }
     for (const accountId of ids) {
       if (this.pendingProfileSettings.has(accountId)) {
         failed = true
@@ -259,7 +263,7 @@ export class ClaudeRuntimeAuthService {
         return
       }
       try {
-        await this.router.prepareAccount(accountId)
+        await this.router.prepareAccount(accountId, true)
         this.pendingProfileSettings.delete(accountId)
       } catch (error) {
         this.pendingProfileSettings.add(accountId)

@@ -213,9 +213,9 @@ export class ClaudeProfileRouter {
     return this.describe(accountId).home
   }
 
-  async prepareAccount(accountId: string): Promise<string> {
+  async prepareAccount(accountId: string, afterActiveSetup = false): Promise<string> {
     const profile = this.describe(accountId)
-    const report = await this.setUp(profile).catch(() => null)
+    const report = await this.setUp(profile, afterActiveSetup).catch(() => null)
     if (report?.outcome !== 'prepared' || report.surfaces['settings.json'] === 'failed') {
       throw new Error(CLAUDE_PROFILE_SETUP_FAILED_MESSAGE)
     }
@@ -257,10 +257,10 @@ export class ClaudeProfileRouter {
   }
 
   /** Reuse in-flight setup per account. */
-  private setUp(profile: ClaudeProfileDescriptor): Promise<ClaudeProfileSetupReport> {
+  private setUp(profile: ClaudeProfileDescriptor, afterActiveSetup = false) {
     const running = this.setups.get(profile.accountId)
     if (running) {
-      return running
+      return afterActiveSetup ? running.catch(() => {}).then(() => this.setUp(profile)) : running
     }
     const run = this.runSetup(profile).finally(() => this.setups.delete(profile.accountId))
     this.setups.set(profile.accountId, run)

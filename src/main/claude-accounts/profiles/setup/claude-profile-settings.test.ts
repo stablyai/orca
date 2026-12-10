@@ -67,3 +67,26 @@ it('keeps the profile settings while the default file is temporarily absent', ()
     rmSync(caseDir, { recursive: true, force: true })
   }
 })
+
+it('keeps account-local settings when the default file first appears', () => {
+  const caseDir = mkdtempSync(join(tmpdir(), 'claude-profile-settings-initial-absence-'))
+  const source = join(caseDir, 'default-settings.json')
+  const target = join(caseDir, 'account-settings.json')
+  const record = join(caseDir, 'settings-sync.json')
+  try {
+    expect(syncClaudeProfileSettings(source, target, record)).toBe('unchanged')
+    expect(readFileSync(record, 'utf8')).toBe('{}\n')
+
+    writeFileSync(target, JSON.stringify({ model: 'sonnet' }))
+    writeFileSync(source, JSON.stringify({ permissions: { deny: ['Read(.env)'] }, theme: 'dark' }))
+
+    expect(syncClaudeProfileSettings(source, target, record)).toBe('synced')
+    expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
+      model: 'sonnet',
+      permissions: { deny: ['Read(.env)'] },
+      theme: 'dark'
+    })
+  } finally {
+    rmSync(caseDir, { recursive: true, force: true })
+  }
+})
