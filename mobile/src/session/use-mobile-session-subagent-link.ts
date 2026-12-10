@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSessionRouteRequest } from './use-session-route-request'
-import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
+import { SESSION_PANE_INTENT_PARAM, decodeSubagentRouteId } from './session-pane-intent'
 
 /** The subagent a worktree-list tap asked this session to open, once per pane intent. */
 export function useMobileSessionSubagentLink(): {
@@ -8,7 +8,7 @@ export function useMobileSessionSubagentLink(): {
   subagentOpened: (agentId: string) => void
 } {
   const arrival = useSessionRouteRequest('subagent', SESSION_PANE_INTENT_PARAM, 'paneKey')
-  const value = arrival?.value ?? null
+  const value = decodeSubagentRouteId(arrival?.value ?? '')
   const [pending, setPending] = useState(value)
   const seen = useRef(arrival)
   useEffect(() => {
