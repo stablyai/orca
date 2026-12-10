@@ -190,6 +190,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
       const request = await buildQuickCreationRequest({
         repoId,
         perforceHostId: workspaceRunContext?.hostId ?? selectedRepoExecutionHostId,
+        perforceCopyChoices: options?.perforceCopyChoices,
         ephemeralVmRecipe,
         indeterminateProgress:
           Boolean(activeEphemeralVmRecipeId) || selectedRepoTarget?.kind === 'environment',

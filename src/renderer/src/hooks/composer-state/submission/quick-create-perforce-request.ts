@@ -14,9 +14,14 @@ export type { QuickSubmitOptions } from './quick-creation-request'
 export async function buildQuickCreationRequest(
   input: Omit<QuickCreationRequestInput, 'perforceCopy'> & {
     perforceHostId: Parameters<typeof resolvePerforceCopyComposerChoice>[1]
+    perforceCopyChoices: Parameters<typeof resolvePerforceCopyComposerChoice>[2]
   }
 ): Promise<WorktreeCreationRequest> {
-  const { perforceHostId, ...rest } = input
-  const perforceCopy = await resolvePerforceCopyComposerChoice(rest.repoId, perforceHostId)
+  const { perforceHostId, perforceCopyChoices, ...rest } = input
+  const perforceCopy = await resolvePerforceCopyComposerChoice(
+    rest.repoId,
+    perforceHostId,
+    perforceCopyChoices
+  )
   return buildRequest({ ...rest, perforceCopy })
 }

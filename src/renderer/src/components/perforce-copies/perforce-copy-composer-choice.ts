@@ -78,15 +78,24 @@ export function checkPerforceCopyReadiness(
   return check
 }
 
+/** Every project's choice as the composer shows it now; a submit takes it before the composer can close. */
+export function snapshotPerforceCopyChoices(): Readonly<
+  Record<string, PerforceCopyComposerChoice>
+> {
+  return usePerforceCopyComposerChoiceStore.getState().byRepo
+}
+
 /**
  * The copy to make for a create in `repoId`: a Perforce project's workspaces are copies, as Git
  * projects' are worktrees. Undefined for other projects, and when the host answers that it cannot
  * make a copy (the workspace then shares the project folder, which the composer says). Throws when
  * the host does not answer: a create the user meant to isolate must not share the folder silently.
+ * `submitted` is snapshotPerforceCopyChoices() from the submit, so the stream is the one it showed.
  */
 export async function resolvePerforceCopyComposerChoice(
   repoId: string,
-  hostId?: ExecutionHostId | null
+  hostId?: ExecutionHostId | null,
+  submitted?: Readonly<Record<string, PerforceCopyComposerChoice>>
 ): Promise<{ stream: WorkspaceCopyStreamChoice } | undefined> {
   const state = useAppStore.getState()
   const repo = findPerforceProjectRow(state.repos, repoId, hostId)
@@ -95,6 +104,8 @@ export async function resolvePerforceCopyComposerChoice(
   }
   const key = perforceCopyChoiceKey(repoId, hostId)
   const choiceNow = () => usePerforceCopyComposerChoiceStore.getState().byRepo[key]
+  // Why before any await: once the composer hands off, another composer can change this choice.
+  const stream = (submitted ?? snapshotPerforceCopyChoices())[key]?.stream
   // Why: a create submitted before the host answered, or while it re-checks, waits for it, so a host
   // that cannot copy gets a shared-folder workspace instead of a create that fails.
   await readinessChecks.get(key)
@@ -107,5 +118,5 @@ export async function resolvePerforceCopyComposerChoice(
     }
   }
   const choice = choiceNow()
-  return choice?.ready ? { stream: choice.stream } : undefined
+  return choice?.ready ? { stream: stream ?? choice.stream } : undefined
 }

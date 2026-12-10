@@ -21,6 +21,7 @@ import {
   checkPerforceCopyReadiness,
   perforceCopyChoiceKey,
   resolvePerforceCopyComposerChoice,
+  snapshotPerforceCopyChoices,
   usePerforceCopyComposerChoiceStore
 } from './perforce-copy-composer-choice'
 
@@ -94,6 +95,17 @@ describe('resolvePerforceCopyComposerChoice', () => {
     setChoice(perforceCopyChoiceKey('p4', null), { ready: false })
     await expect(resolvePerforceCopyComposerChoice('p4')).resolves.toBeUndefined()
     expect(readiness.calls).toBe(0)
+  })
+
+  it('keeps the stream the submit showed when another composer changes it', async () => {
+    const { setChoice } = usePerforceCopyComposerChoiceStore.getState()
+    const key = perforceCopyChoiceKey('p4', null)
+    setChoice(key, { stream: { kind: 'child', parent: '//game/dev' } })
+    const submitted = snapshotPerforceCopyChoices()
+    setChoice(key, { stream: { kind: 'same-stream' } })
+    await expect(resolvePerforceCopyComposerChoice('p4', null, submitted)).resolves.toEqual({
+      stream: { kind: 'child', parent: '//game/dev' }
+    })
   })
 
   it('reads the project on the host the composer picked', async () => {
