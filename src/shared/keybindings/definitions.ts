@@ -10,6 +10,7 @@ import type {
   PluginKeybindingActionId
 } from './types'
 import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
+import { isRemoteTerminalActionId } from './remote-terminal-actions'
 import { KEYBINDING_DEFINITION_CORE_1 } from './definitions-core-1'
 import { KEYBINDING_DEFINITION_CORE_2 } from './definitions-core-2'
 import { KEYBINDING_DEFINITION_CORE_3 } from './definitions-core-3'
@@ -77,7 +78,11 @@ export {
 } from './definitions-support'
 
 export function isKeybindingActionId(value: string): value is KeybindingActionId {
-  return DEFINITION_IDS.has(value as KeybindingActionId) || isPluginKeybindingActionId(value)
+  return (
+    DEFINITION_IDS.has(value as KeybindingActionId) ||
+    isPluginKeybindingActionId(value) ||
+    isRemoteTerminalActionId(value)
+  )
 }
 
 export function isPluginKeybindingActionId(value: string): value is PluginKeybindingActionId {

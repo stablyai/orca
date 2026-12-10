@@ -1,0 +1,61 @@
+import { toast } from 'sonner'
+import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
+import { translate } from '@/i18n/i18n'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { createWebRuntimeSessionTerminalOnHost } from '@/runtime/hosted-terminals/creation/web-runtime-terminal-creation'
+import {
+  getRepoExecutionHostId,
+  toRuntimeExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+
+type RemoteTerminalState = Pick<AppState, 'repos' | 'worktreesByRepo'>
+
+/** The server's most recently used workspace, where its new terminal opens. */
+export function pickRemoteTerminalWorkspace(
+  state: RemoteTerminalState,
+  environmentId: string
+): string | null {
+  const hostId = toRuntimeExecutionHostId(environmentId)
+  let best: { id: string; lastActivityAt: number } | null = null
+  for (const repo of state.repos) {
+    if (getRepoExecutionHostId(repo) !== hostId) {
+      continue
+    }
+    for (const worktree of selectWorktreesByRepo(state)[repo.id] ?? []) {
+      const lastActivityAt = worktree.lastActivityAt ?? 0
+      if (!worktree.isArchived && (!best || lastActivityAt > best.lastActivityAt)) {
+        best = { id: worktree.id, lastActivityAt }
+      }
+    }
+  }
+  return best?.id ?? null
+}
+
+/** Shows the server's workspace and opens a focused terminal in it, as New Terminal does there. */
+export async function openRemoteTerminal(environmentId: string): Promise<void> {
+  const state = useAppStore.getState()
+  const name = state.runtimeEnvironments.find((env) => env.id === environmentId)?.name
+  const worktreeId = pickRemoteTerminalWorkspace(state, environmentId)
+  if (!worktreeId) {
+    toast.error(
+      translate(
+        'remoteTerminal.noWorkspace',
+        'Open a workspace on {{server}} first, then try again.',
+        { server: name ?? environmentId }
+      )
+    )
+    return
+  }
+  activateAndRevealWorkspace(worktreeId, {
+    executionHostId: toRuntimeExecutionHostId(environmentId)
+  })
+  const latest = useAppStore.getState()
+  const targetGroupId =
+    latest.activeGroupIdByWorktree[worktreeId] ?? latest.groupsByWorktree[worktreeId]?.[0]?.id
+  await createWebRuntimeSessionTerminalOnHost(
+    { worktreeId, environmentId, targetGroupId, activate: true },
+    { userAct: true }
+  )
+}
