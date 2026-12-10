@@ -42,7 +42,7 @@ export function BrowserTerminalLinkActionsSetting({
   )
   const plainClickDescription = t(
     'auto.components.settings.BrowserTerminalLinkActionsSetting.plainClickDescriptionV2',
-    'Choose whether a left-click shows actions, opens the file/URL, or leaves it to the terminal/chat. Cmd/Ctrl-click always opens directly.'
+    'Choose whether a left-click shows actions, opens the link, or uses default behavior. Cmd/Ctrl-click always opens directly.'
   )
   const plainClickAriaLabel = t(
     'auto.components.settings.BrowserTerminalLinkActionsSetting.plainClickAriaLabelV2',
@@ -66,11 +66,11 @@ export function BrowserTerminalLinkActionsSetting({
   )
   const openUrlLabel = t(
     'auto.components.settings.BrowserTerminalLinkActionsSetting.openLinkLabel',
-    'Open file/URL'
+    'Open link'
   )
   const leaveToTerminalLabel = t(
     'auto.components.settings.BrowserTerminalLinkActionsSetting.defaultBehaviorLabel',
-    'Leave to terminal/chat'
+    'Use default behavior'
   )
 
   return (
