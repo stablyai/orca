@@ -19,6 +19,9 @@ export function registerRateLimitHandlers(
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
   ipc.handle('rateLimits:get', () => rateLimits.getState())
+  ipc.handle('rateLimits:getReadings', (_event, hostId?: string) =>
+    rateLimits.getUsageReadings(typeof hostId === 'string' ? hostId : undefined)
+  )
   ipc.handle('rateLimits:refresh', (_event, displayedAccounts?: RuntimeTargetUsageProvider[]) =>
     rateLimits.refresh(Array.isArray(displayedAccounts) ? displayedAccounts : [])
   )
@@ -43,6 +46,9 @@ export function registerRateLimitHandlers(
   )
   ipc.handle('rateLimits:fetchInactiveCodexAccounts', (_event, force?: boolean) =>
     rateLimits.fetchInactiveCodexAccountsOnOpen(force === true)
+  )
+  ipc.handle('rateLimits:fetchInactiveAntigravityAccounts', (_event, force?: boolean) =>
+    rateLimits.fetchInactiveAntigravityAccountsOnOpen(force === true)
   )
   ipc.handle('rateLimits:refreshGrok', () => rateLimits.refreshGrok())
   ipc.handle('rateLimits:refreshKimi', () => rateLimits.refreshKimi())

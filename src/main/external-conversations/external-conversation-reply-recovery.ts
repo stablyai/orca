@@ -6,6 +6,7 @@ import type {
 } from '../../shared/agent-session/journal/agent-journal-bot-message-fields'
 import type {
   JournalConnectorReplyCut,
+  JournalConnectorReplyReader,
   JournalConnectorReplyRow
 } from '../../shared/agent-session/journal/journal-connector-reply'
 import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
@@ -62,7 +63,7 @@ export class ConnectorReplyRecovery {
 
   constructor(
     private readonly deps: {
-      journal: () => ConnectorReplyCutJournal | null
+      journal: () => (Omit<ConnectorReplyCutJournal, 'read'> & JournalConnectorReplyReader) | null
       chat: () => ReplyRecoveryChat | null
       /** Whether the chat still exists. */
       hasSession: (sessionId: string) => boolean
@@ -164,7 +165,9 @@ export class ConnectorReplyRecovery {
       return
     }
     const sending = this.deps.retrySending ?? (() => false)
-    const unfilled = (await journal.read(sessionId)).filter((row) => !row.fill && !sending(row))
+    const unfilled = (await journal.read(sessionId, { unfilledOnly: true })).filter(
+      (r) => !r.fill && !sending(r)
+    )
     if (unfilled.length === 0) {
       this.unwatch(sessionId)
       this.deps.filled()
@@ -199,7 +202,9 @@ export class ConnectorReplyRecovery {
       ...turns.filter((turn) => turnVerdictOf(turn) !== null).map((turn) => turn.sequence)
     )
     const settled = this.continuationsSettled
-    const left = (await journal.read(sessionId)).filter((row) => !row.fill && !sending(row))
+    const left = (await journal.read(sessionId, { unfilledOnly: true })).filter(
+      (r) => !r.fill && !sending(r)
+    )
     const endedCuts = new Set<string>()
     const paused = left.flatMap((row) =>
       row.cut?.kind === 'usage_limit' && row.claimMessageId === undefined ? [row.cut.turnId] : []
@@ -241,10 +246,11 @@ export class ConnectorReplyRecovery {
         answerDeliveryId: heads.get(row) ?? row.deliveryId,
         ...expectOf(row),
         ...(verdict.failure ? { failure: verdict.failure } : {}),
-        ...(verdict.prose ? { prose: verdict.prose } : {})
+        ...(verdict.prose ? { prose: verdict.prose } : {}),
+        ...(verdict.toolsRan ? { toolsRan: verdict.toolsRan } : {})
       }))
     )
-    const owed = (await journal.read(sessionId)).filter((row) => !row.fill)
+    const owed = (await journal.read(sessionId, { unfilledOnly: true })).filter((row) => !row.fill)
     if (owed.length > 0) {
       this.watch(chat, sessionId)
       if (owed.some((row) => row.cut?.kind === 'usage_limit' && !row.claimMessageId)) {

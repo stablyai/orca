@@ -589,6 +589,21 @@ function h(type, props, ...children) {
   return createElement(type, rest, key);
 }
 
+// src/shared/text/surrogate-safe-text-slice.ts
+function sliceAtCodeUnitLimit(value, limit) {
+  if (limit <= 0) {
+    return "";
+  }
+  if (value.length <= limit) {
+    return value;
+  }
+  const end = isHighSurrogate(value.charCodeAt(limit - 1)) ? limit - 1 : limit;
+  return value.slice(0, end);
+}
+function isHighSurrogate(code) {
+  return code >= 55296 && code <= 56319;
+}
+
 // src/shared/plugins/declarative/runtime/declarative-evaluate.ts
 var MAX_EVALUATION_DEPTH = 512;
 var MAX_PROP_DEPTH = 40;
@@ -658,7 +673,9 @@ function assertUniqueKeys(children, parent) {
   for (const child of children) {
     if (typeof child !== "string") {
       if (seen.has(child.key)) {
-        throw new Error(`duplicate key "${child.key.slice(0, 64)}" among the children of ${parent}`);
+        throw new Error(
+          `duplicate key "${sliceAtCodeUnitLimit(child.key, 64)}" among the children of ${parent}`
+        );
       }
       seen.add(child.key);
     }
@@ -687,7 +704,7 @@ function evaluateOrcaTree(component, editsSeen = /* @__PURE__ */ new Map()) {
   function hostNode(type, props, key, parentPath, depth) {
     if (!/^[A-Z]/.test(type)) {
       throw new TypeError(
-        `<${type.slice(0, 64)}> is not an Orca component; panels never render DOM`
+        `<${sliceAtCodeUnitLimit(type, 64)}> is not an Orca component; panels never render DOM`
       );
     }
     const path = `${parentPath}/${key}`;
