@@ -5,7 +5,11 @@ const TIMER_OBSERVATION_MS = 10_000
 const CONFIRMATION_PROBE_INTERVAL_MS = 5_000
 // After a live direct session fell back to Relay, stay put this long before trying to return.
 const FALLBACK_DWELL_MS = 60_000
+// A streak older than two confirmation gaps (e.g. across a trip to the background) no longer describes this network.
+const STREAK_MAX_GAP_MS = 2 * CONFIRMATION_PROBE_INTERVAL_MS
 const FAILURE_COOLDOWN_MS = 60_000
+// Reachable but not faster: probing again soon would only repeat full dials for the same answer.
+const NOT_FASTER_COOLDOWN_MS = 60_000
 // Joining a new Wi-Fi network is fresh evidence, so 2 successes 3 s apart are enough.
 const ARRIVAL_SUCCESSES_REQUIRED = 2
 const ARRIVAL_OBSERVATION_MS = 3_000
@@ -14,7 +18,10 @@ const ARRIVAL_DWELL_MS = 60_000
 export class MobileEndpointHysteresis {
   private consecutiveDirectSuccesses = 0
   private directObservationStartedAt: number | null = null
+  private lastDirectSuccessAt: number | null = null
   private cooldownUntil = 0
+  // Only paces probes against a live Relay; a suspended Relay still resumes over a reachable LAN first.
+  private notFasterUntil = 0
   // Relay-to-Relay replacements (lease rotation, hedges) are not set here: they say nothing about the direct path.
   private lastFallbackAt = -Infinity
   private arrived = false
@@ -24,7 +31,11 @@ export class MobileEndpointHysteresis {
     if (now < this.cooldownUntil) {
       return false
     }
+    if (this.lastDirectSuccessAt !== null && now - this.lastDirectSuccessAt > STREAK_MAX_GAP_MS) {
+      this.resetProgress()
+    }
     this.directObservationStartedAt ??= now
+    this.lastDirectSuccessAt = now
     this.consecutiveDirectSuccesses += 1
     const observedMs = now - this.directObservationStartedAt
     if (this.arrived) {
@@ -46,8 +57,15 @@ export class MobileEndpointHysteresis {
     )
   }
 
-  // Direct answered but was not meaningfully faster than Relay: the streak restarts without a cooldown.
-  recordDirectNotFaster(): void {
+  // Direct answered but was not meaningfully faster than Relay: Relay stays, and so does the probe cadence.
+  recordDirectNotFaster(now: number): void {
+    this.arrived = false
+    this.resetProgress()
+    this.notFasterUntil = now + NOT_FASTER_COOLDOWN_MS
+  }
+
+  // Background time breaks the run of consecutive samples.
+  resetStreak(): void {
     this.resetProgress()
   }
 
@@ -75,6 +93,7 @@ export class MobileEndpointHysteresis {
   recordNetworkArrival(): void {
     this.arrived = true
     this.cooldownUntil = 0
+    this.notFasterUntil = 0
     this.resetProgress()
   }
 
@@ -87,8 +106,8 @@ export class MobileEndpointHysteresis {
     return this.arrived
   }
 
-  canProbe(now: number): boolean {
-    return now >= this.cooldownUntil
+  canProbe(now: number, againstLiveRelay = false): boolean {
+    return now >= this.cooldownUntil && (!againstLiveRelay || now >= this.notFasterUntil)
   }
 
   nextProbeDelayMs(now: number, idleIntervalMs: number): number {
@@ -108,5 +127,6 @@ export class MobileEndpointHysteresis {
   private resetProgress(): void {
     this.consecutiveDirectSuccesses = 0
     this.directObservationStartedAt = null
+    this.lastDirectSuccessAt = null
   }
 }

@@ -69,14 +69,63 @@ describe('returning from a live Relay to a reachable LAN', () => {
     }
   })
 
-  it('keeps a live Relay when the direct path answers but is not meaningfully faster', async () => {
+  it('keeps a live Relay and backs off when direct answers but is not meaningfully faster', async () => {
     vi.useFakeTimers()
-    const { logical, supervisor, openDirect } = startOnLiveRelay(40, 35)
+    let network = 'WIFI:192.168.5'
+    const logical = new FakeLogicalClient('connected', 'relay')
+    answerAfter(logical, 40)
+    const openDirect = vi.fn(() => {
+      const session = new FakeSession('connected')
+      answerAfter(session, 35)
+      return session
+    })
+    const supervisor = new MobileEndpointSupervisor(
+      logical,
+      host.id,
+      relay,
+      dependencies({ openDirect, readLocalNetwork: vi.fn(async () => network) })
+    )
     try {
       await supervisor.start()
-      await vi.advanceTimersByTimeAsync(120_000)
-      expect(openDirect.mock.calls.length).toBeGreaterThanOrEqual(3)
+      await vi.advanceTimersByTimeAsync(1_000)
+      // Joining a network starts the fast arrival cadence; a tie must still end it.
+      network = 'WIFI:10.0.0'
+      supervisor.nudge('network-change')
+      await vi.advanceTimersByTimeAsync(10 * 60_000)
       expect(logical.getActivePath()).toBe('relay')
+      // One dial per 60 s back-off plus the idle cadence: about 10, never one every 3 s (200).
+      expect(openDirect.mock.calls.length).toBeGreaterThanOrEqual(5)
+      expect(openDirect.mock.calls.length).toBeLessThanOrEqual(12)
+    } finally {
+      supervisor.stop()
+    }
+  })
+
+  it('treats a Relay that does not answer the sample as slower', async () => {
+    vi.useFakeTimers()
+    const { logical, supervisor } = startOnLiveRelay(80, 5)
+    logical.sendRequest.mockRejectedValue(new Error('relay request timed out'))
+    try {
+      await supervisor.start()
+      await vi.advanceTimersByTimeAsync(26_000)
+      expect(logical.getActivePath()).toBe('lan')
+    } finally {
+      supervisor.stop()
+    }
+  })
+
+  it('does not switch on a sample that was in flight when the app went to the background', async () => {
+    vi.useFakeTimers()
+    const { logical, supervisor, openDirect } = startOnLiveRelay(1_000, 5)
+    try {
+      await supervisor.start()
+      // Two faster samples, then the third is mid-flight when the app leaves the foreground.
+      await vi.advanceTimersByTimeAsync(27_500)
+      expect(openDirect).toHaveBeenCalledTimes(3)
+      supervisor.setForeground(false)
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(logical.getActivePath()).toBe('relay')
+      expect(openDirect).toHaveBeenCalledTimes(3)
     } finally {
       supervisor.stop()
     }

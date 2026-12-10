@@ -23,7 +23,6 @@ import {
   connectMobileRelayForPairing,
   type PairingCandidateClient
 } from './mobile-relay-physical-client'
-import { racePairingCandidates, type PairingCandidate } from './pairing-candidate-race'
 import { attributePairingLogPath } from '../diagnostics/connection/pairing-log-path'
 import { resolvePairingInviteThroughDirector } from './mobile-relay-invite-director'
 import { createRecoveringPairingRelayCandidate } from './pairing-relay-candidate'
@@ -40,7 +39,7 @@ import {
 } from './pre-profile-pairing-commit'
 import { activateHostDeviceKey } from '../host-credentials/host-device-key-store'
 import { assertMobilePairingOffer } from './mobile-pairing-offer-scope'
-import { isUnreachableFromPhone } from '../transport/connection/undialable-direct-endpoint'
+import { planDirectPairingCandidate, racePairingWithLastResort } from './pairing-direct-candidate'
 
 export type PreProfilePairingAttempt = {
   readonly result: Promise<{ hostId: string }>
@@ -196,16 +195,14 @@ async function runPairing(
     assertPairingActive(isDisposed)
   }
 
-  const candidates: PairingCandidate[] = []
-  if (!(journal && isUnreachableFromPhone(offer.endpoint))) {
-    const directClient = dependencies.connectDirect(
-      offer.endpoint,
-      offer.deviceToken,
-      offer.publicKeyB64,
-      { ...connectOptions, onLog: attributePairingLogPath('direct', connectOptions?.onLog) }
-    )
-    candidates.push({ path: 'direct', client: directClient })
-  }
+  const direct = planDirectPairingCandidate({
+    offer,
+    relayOffer: journal !== null,
+    connect: dependencies.connectDirect,
+    options: { ...connectOptions, onLog: attributePairingLogPath('direct', connectOptions?.onLog) },
+    track: (client) => clients.add(client)
+  })
+  const candidates = direct.candidates
   const log = createPairingRelayLogger(connectOptions?.onLog)
   if (journal) {
     log(
@@ -240,10 +237,10 @@ async function runPairing(
       now: dependencies.now,
       onLog: attributePairingLogPath('relay', connectOptions?.onLog)
     })
+    clients.add(relayClient)
     candidates.push({ path: 'relay', client: relayClient })
   }
-  candidates.forEach(({ client }) => clients.add(client))
-  const winner = await racePairingCandidates(candidates)
+  const winner = await racePairingWithLastResort(candidates, direct.lastResort, isDisposed)
   log('success', 'Pairing path selected', `winner: ${winner.path}`)
   assertPairingActive(isDisposed)
 

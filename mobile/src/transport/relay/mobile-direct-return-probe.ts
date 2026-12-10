@@ -89,6 +89,12 @@ export class DirectReturnProbe {
     }
   }
 
+  // Backgrounding: no scheduled probe, and samples taken before it no longer count as consecutive.
+  pause(): void {
+    this.clear()
+    this.hooks.hysteresis.resetStreak()
+  }
+
   // Abort an in-flight probe without stopping future scheduled probes (e.g. when relay recovery needs the mutex).
   abort(): void {
     this.activeProbe?.abort()
@@ -104,7 +110,11 @@ export class DirectReturnProbe {
     if (this.stopped) {
       return
     }
-    if (!this.hooks.canAttempt() || !this.hooks.hysteresis.canProbe(this.deps.now())) {
+    const againstLiveRelay = !this.hooks.adoptsAtOnce()
+    if (
+      !this.hooks.canAttempt() ||
+      !this.hooks.hysteresis.canProbe(this.deps.now(), againstLiveRelay)
+    ) {
       this.schedule(this.hooks.hysteresis.isArrival() ? ARRIVAL_BLOCKED_RETRY_MS : undefined)
       return
     }
@@ -166,7 +176,8 @@ export class DirectReturnProbe {
       sampleRoundTripMs(candidate, this.deps.now, signal),
       this.hooks.sampleRelayRoundTripMs(signal)
     ])
-    if (this.stopped || signal.aborted) {
+    // Backgrounded or already moved while sampling: this sample no longer decides anything.
+    if (this.stopped || signal.aborted || !this.hooks.canSchedule()) {
       return false
     }
     // Relay dropped while sampling: nothing live is left to flap away from.
@@ -174,7 +185,7 @@ export class DirectReturnProbe {
       return true
     }
     if (!isDirectMeaningfullyFaster(directMs, relayMs)) {
-      this.hooks.hysteresis.recordDirectNotFaster()
+      this.hooks.hysteresis.recordDirectNotFaster(this.deps.now())
       return false
     }
     return this.hooks.hysteresis.recordDirectSuccess(this.deps.now())
