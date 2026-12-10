@@ -19,6 +19,10 @@ async function requestHandler(
 ): Promise<void> {
   const name = requirePluginPathArg(ctx, 'name')
   const raw = ctx.flags.get('data')
+  // Why: a bare or blank --data would otherwise reach the handler as null, like an omitted flag.
+  if (ctx.flags.has('data') && (typeof raw !== 'string' || raw.trim() === '')) {
+    throw new RuntimeClientError('invalid_argument', '--data needs a JSON value, such as null.')
+  }
   // Why before parsing: parsing and re-serializing can shrink or grow it, so count what the caller passed.
   if (
     method === 'plugins.request' &&
@@ -29,11 +33,14 @@ async function requestHandler(
   }
   const input = parseDataFlag(ctx)
   const timeoutMs = getOptionalPositiveIntegerFlag(ctx.flags, 'timeout-ms')
-  const panel = method === 'plugins.devRequest' ? { panel: stringFlag(ctx, 'panel') } : {}
+  const payload =
+    method === 'plugins.request'
+      ? { inputJson: typeof raw === 'string' ? raw : undefined }
+      : { input, panel: stringFlag(ctx, 'panel') }
   const result = await callPlugins<PluginDevRequestReply>(
     ctx,
     method,
-    { ...target, name, input, ...panel, timeoutMs },
+    { ...target, name, ...payload, timeoutMs },
     { timeoutMs: (timeoutMs ?? DEFAULT_HANDLER_TIMEOUT_MS) + WORKER_START_GRACE_MS }
   )
   printPluginResult(ctx, result, JSON.stringify(result.result ?? null, null, 2))
