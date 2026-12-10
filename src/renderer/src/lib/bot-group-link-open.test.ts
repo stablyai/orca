@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { BotGroup } from '../../../shared/bots/bot-group'
 import { openBotGroupLink } from './bot-group-link-open'
+import { refreshBotHostGroups } from './bot-group-list'
 import { cancelPendingBotThreadOpen } from './agent-session/open/bot-thread-open-lifecycle'
 
 const group: BotGroup = {
@@ -27,29 +28,55 @@ const workspaceRead = vi.hoisted(() => {
   )
   return { read, finish: () => finish() }
 })
+// The window's store: the test plays the user selecting a workspace through its one subscriber.
+const store = vi.hoisted(() => {
+  let listener: ((state: object, previous: object) => void) | undefined
+  return {
+    subscribe: (next: typeof listener) => {
+      listener = next
+      return () => {
+        listener = undefined
+      }
+    },
+    selectWorkspace: (worktreeId: string) =>
+      listener?.({ activeWorktreeId: worktreeId }, { activeWorktreeId: 'before' })
+  }
+})
+const groupList = vi.hoisted(() => ({ read: vi.fn() }))
 const activate = vi.hoisted(() => vi.fn(() => ({ refused: { failureNotified: true } }) as const))
 vi.mock('@/store', () => ({
   useAppStore: {
-    getState: () => ({ fetchFolderWorkspaces: workspaceRead.read })
+    getState: () => ({ fetchFolderWorkspaces: workspaceRead.read }),
+    subscribe: store.subscribe
   }
 }))
 vi.mock('./workspace/activation/worktree-activation', () => ({
   activateAndRevealFolderWorkspaceWithOutcome: activate
 }))
-vi.mock('./bot-hosts', () => ({ botTarget: () => ({}), callBotRpc: vi.fn() }))
+vi.mock('./bot-hosts', () => {
+  const host = { hostId: 'local', target: { kind: 'local' } }
+  return {
+    botTarget: () => host.target,
+    botHostTarget: () => host.target,
+    callBotRpc: vi.fn(),
+    forEachBotHost: async (fn: (listed: typeof host) => unknown) => [
+      { host, value: await fn(host) }
+    ]
+  }
+})
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: groupList.read }))
 vi.mock('@/runtime/rpc/targets/runtime-client-target', () => ({
   runtimeTargetEnvironmentId: () => undefined
 }))
 vi.mock('@/runtime/hosts/display/execution-host-display-label', () => ({
   selectExecutionHostDisplayLabel: () => 'This computer'
 }))
-vi.mock('./bot-group-list', () => ({ refreshBotGroups: async () => {} }))
-vi.mock('./bot-group-catalog-snapshot', () => ({ readBotGroups: () => [group] }))
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), error: vi.fn() } }))
 
 beforeEach(() => {
   activate.mockClear()
   workspaceRead.read.mockClear()
+  groupList.read.mockReset().mockImplementation(async () => ({ groups: [group] }))
 })
 
 it('reveals nothing when a newer navigation supersedes the open during the workspace fetch', async () => {
@@ -61,12 +88,45 @@ it('reveals nothing when a newer navigation supersedes the open during the works
   expect(activate).not.toHaveBeenCalled()
 })
 
+it('reveals nothing when the user selects another workspace during the workspace fetch', async () => {
+  const opening = openBotGroupLink('group', undefined)
+  await vi.waitFor(() => expect(workspaceRead.read).toHaveBeenCalled())
+  store.selectWorkspace('elsewhere')
+  workspaceRead.finish()
+  await opening
+  expect(activate).not.toHaveBeenCalled()
+})
+
 it('activates the group home when nothing supersedes the open', async () => {
   const opening = openBotGroupLink('group', undefined)
   await vi.waitFor(() => expect(workspaceRead.read).toHaveBeenCalled())
   workspaceRead.finish()
   await opening
   expect(activate).toHaveBeenCalledWith('workspace', {
+    executionHostId: 'local',
+    revealInSidebar: false
+  })
+})
+
+it('opens a group whose first listing was superseded by a newer read', async () => {
+  const created: BotGroup = { ...group, id: 'created', folderWorkspaceId: 'created-workspace' }
+  const reads = [0, 1].map(() => Promise.withResolvers<{ groups: BotGroup[] }>())
+  groupList.read
+    .mockImplementationOnce(() => reads[0].promise)
+    .mockImplementationOnce(() => reads[1].promise)
+  const opening = openBotGroupLink('created', undefined)
+  await vi.waitFor(() => expect(groupList.read).toHaveBeenCalledTimes(1))
+  // A bots-changed event re-reads the host; the link's own read then publishes nothing.
+  void refreshBotHostGroups('local')
+  await vi.waitFor(() => expect(groupList.read).toHaveBeenCalledTimes(2))
+  reads[0].resolve({ groups: [group, created] })
+  // Let the superseded read settle on its own before the newer one answers.
+  await new Promise((resolve) => setTimeout(resolve))
+  reads[1].resolve({ groups: [group, created] })
+  await vi.waitFor(() => expect(workspaceRead.read).toHaveBeenCalled())
+  workspaceRead.finish()
+  await opening
+  expect(activate).toHaveBeenCalledWith('created-workspace', {
     executionHostId: 'local',
     revealInSidebar: false
   })
