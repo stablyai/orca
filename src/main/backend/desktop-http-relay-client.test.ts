@@ -13,7 +13,7 @@ describe('desktop HTTP relay', () => {
     setDefaultProxySessionResolver(null)
   })
 
-  it('fails closed while the saved proxy is not applied, then sends once it applies', async () => {
+  it('fails closed while the saved proxy is not applied, and recovers on a later request', async () => {
     let setProxyFails = true
     setDefaultProxySessionResolver(() => ({
       resolveProxy: async () => 'DIRECT',
@@ -44,7 +44,6 @@ describe('desktop HTTP relay', () => {
     )
 
     setProxyFails = false
-    expect(await applySavedProxySettings(saved)).toBe(true)
     expect((await relayDesktopHttpFetch(params, new AbortController().signal)).status).toBe(200)
   })
 

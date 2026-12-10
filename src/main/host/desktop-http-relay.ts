@@ -12,9 +12,11 @@ import {
 } from '../network/proxy-settings'
 
 let savedProxyApplied: Promise<boolean> = Promise.resolve(true)
+let savedProxySettings: NetworkProxySettings | null = null
 
 /** Applies the backend's saved proxy; relayed requests fail closed until it applies instead of going direct. */
 export function applySavedProxySettings(settings: NetworkProxySettings): Promise<boolean> {
+  savedProxySettings = settings
   savedProxyApplied = applyElectronProxySettings(settings).then(
     () => true,
     () => false
@@ -28,6 +30,13 @@ export async function relayDesktopHttpFetch(
   signal: AbortSignal
 ): Promise<DesktopHttpFetchResult> {
   const params = DesktopHttpFetchParamsSchema.parse(rawParams)
+  const lastApply = savedProxyApplied
+  if (!(await lastApply)) {
+    // One shared retry per failed apply, so a transient failure recovers without a backend restart.
+    if (savedProxyApplied === lastApply && savedProxySettings) {
+      void applySavedProxySettings(savedProxySettings)
+    }
+  }
   if (!(await savedProxyApplied)) {
     throw new Error('Orca could not apply the saved network proxy. Try again after it reconnects.')
   }
