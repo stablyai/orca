@@ -8,17 +8,18 @@ import type { LayoutCommand } from '../../../shared/workspace-layout/workspace-l
 export const LAYOUT_WRITE_BEHIND_DEBOUNCE_MS = 150
 /** Upper bound on deferring continuous layout edits (e.g. pane resize drags). */
 export const LAYOUT_WRITE_BEHIND_MAX_WAIT_MS = 1_000
+/** Retry delay after a failed write-behind flush (matches terminal-close retry debounce). */
+export const LAYOUT_WRITE_BEHIND_RETRY_MS = 1_000
 
 /**
  * Exhaustive classification of LayoutCommand types.
  * True only for in-workspace layout-only geometry/order edits that do not start, restart,
- * detach, bind, or sleep terminals, change window ownership, or create/delete workspaces/tabs.
+ * close, detach, bind, or sleep terminals, change window ownership, or create/delete workspaces/tabs.
  */
 export function isWriteBehindLayoutCommand(command: Pick<LayoutCommand, 'type'>): boolean {
   switch (command.type) {
     // Write-behind: layout-only edits within one workspace.
     case 'splitPane':
-    case 'closePane':
     case 'movePane':
     case 'equalizePanes':
     case 'setPaneRatios':
@@ -31,9 +32,10 @@ export function isWriteBehindLayoutCommand(command: Pick<LayoutCommand, 'type'>)
     case 'closeEmptyGroup':
       return true
 
-    // Save-first: starts, restarts, moves, binds, sleeps, or wakes terminals;
+    // Save-first: starts, restarts, closes, moves, binds, sleeps, or wakes terminals;
     // creates/closes tabs or entities; moves across workspaces; renames or edits metadata.
     case 'createTerminalTab':
+    case 'closePane':
     case 'startPane':
     case 'restartPane':
     case 'sleep':

@@ -39,7 +39,7 @@ export type SplitWorkspaceLayoutDeps = {
   readonly resolveWorkspace: (workspaceKey: string) => WorkspaceIdentity
   readonly apply: (
     command: WindowLayoutCommand,
-    run?: Pick<LayoutCommandRunOptions, 'visibility' | 'onApplied'>
+    run?: Pick<LayoutCommandRunOptions, 'visibility' | 'onApplied' | 'durable'>
   ) => Promise<LayoutApplyReply>
 }
 
@@ -211,7 +211,8 @@ export async function applyClientLayoutCommand(
   deps: SplitWorkspaceLayoutDeps,
   command: WindowLayoutCommand,
   windowKey: string | undefined,
-  base: LayoutClientVisibility | undefined
+  base: LayoutClientVisibility | undefined,
+  durable = false
 ): Promise<LayoutApplyReply> {
   const attribution = writerAttributionForWindow(windowKey)
   let gatedCommand: WindowLayoutCommand = command
@@ -278,8 +279,9 @@ export async function applyClientLayoutCommand(
   }
 
   const visibility = senderVisibility(deps, gatedCommand, windowKey, base)
+  const run = { ...(visibility ? { visibility } : {}), ...(durable ? { durable: true } : {}) }
   const reply = await runWithWindowWriteAttribution(attribution, () =>
-    deps.apply(gatedCommand, visibility ? { visibility } : undefined)
+    deps.apply(gatedCommand, visibility || durable ? run : undefined)
   )
   if (refusedRenames && reply.ok) {
     return {
@@ -305,9 +307,10 @@ export class RuntimeSplitWorkspaces {
   applyClient(
     command: WindowLayoutCommand,
     windowKey: string | undefined,
-    base: LayoutClientVisibility | undefined
+    base: LayoutClientVisibility | undefined,
+    durable = false
   ): Promise<LayoutApplyReply> {
-    return applyClientLayoutCommand(this.deps, command, windowKey, base)
+    return applyClientLayoutCommand(this.deps, command, windowKey, base, durable)
   }
 
   /** S6/S7 for every sender; the ownership commit's own apply (`onApplied`) is already routed. */

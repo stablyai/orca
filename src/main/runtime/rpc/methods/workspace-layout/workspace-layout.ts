@@ -231,7 +231,8 @@ export const LAYOUT_APPLY_METHODS = [
       return runtime.splitWorkspaces.applyClient(
         withCallerClientHost(params.command, pairedDeviceId),
         windowKey,
-        readsGitGraph(clientCapabilities) ? undefined : withoutGitGraph
+        readsGitGraph(clientCapabilities) ? undefined : withoutGitGraph,
+        params.durable === true
       )
     }
   }),

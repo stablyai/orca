@@ -69,8 +69,12 @@ type ClosedTabPtyCleanupHost = {
 export function withClosedTabPtyCleanup(
   host: ClosedTabPtyCleanupHost,
   command: WindowLayoutCommand,
-  run: Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied' | 'onEffects'> | undefined
-): Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied' | 'onEffects'> | undefined {
+  run:
+    | Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied' | 'onEffects' | 'durable'>
+    | undefined
+):
+  | Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied' | 'onEffects' | 'durable'>
+  | undefined {
   if (
     !ORCA_LAYOUT_OWNER_IS_MAIN ||
     command.type !== 'closeTabs' ||

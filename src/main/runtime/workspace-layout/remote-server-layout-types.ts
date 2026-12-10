@@ -45,7 +45,8 @@ export type RemoteServerLayoutTransport = {
   ) => Promise<{ close: () => void }>
   readonly applyLayout: (
     environmentId: string,
-    command: LayoutCommand
+    command: LayoutCommand,
+    options?: { readonly durable?: boolean }
   ) => Promise<LayoutApplyReply | null>
 }
 

@@ -145,7 +145,7 @@ export function readPartitionEditorDrafts(
   const workspace = partition.overlay
     ? (partition.overlay.overlayWorkspace(key, baseWorkspace) ?? baseWorkspace)
     : baseWorkspace
-  if (!workspace?.editorFiles?.length) {
+  if (!workspace) {
     return undefined
   }
   return publishEditorDrafts(workspace.editorFiles, editorDraftsFromPartitionLoad(baseLoad, key))

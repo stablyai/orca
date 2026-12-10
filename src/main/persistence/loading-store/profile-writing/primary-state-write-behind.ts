@@ -6,7 +6,8 @@ import type { DurableProfileStateMutation } from '../store-runtime-state'
 import type { AsyncProfileStateAuthority } from './profile-state-authority'
 import {
   LAYOUT_WRITE_BEHIND_DEBOUNCE_MS,
-  LAYOUT_WRITE_BEHIND_MAX_WAIT_MS
+  LAYOUT_WRITE_BEHIND_MAX_WAIT_MS,
+  LAYOUT_WRITE_BEHIND_RETRY_MS
 } from '../../terminal-topology/layout-command-write-behind'
 import type {
   PrimaryStateWriteOperationsContext,
@@ -84,13 +85,17 @@ export function trackAdmission(
   context.admissionTail = tracked
 }
 
-/** Arm or shorten the coalescing write-behind timer (150ms debounce, 1s max wait). */
+/** Arm or shorten the coalescing write-behind timer (150ms debounce, 1s max wait; or 1s retry). */
 export function scheduleWriteBehindTimer(
   context: PrimaryStateWriteOperationsContext,
-  onFire: () => void
+  onFire: () => void,
+  retry = false
 ): void {
   const { runtime } = context
   if (runtime.quitFlushStarted || runtime.profileMaintenancePending || runtime.writesFrozen) {
+    return
+  }
+  if (retry && runtime.writeTimer) {
     return
   }
   const now = Date.now()
@@ -98,11 +103,12 @@ export function scheduleWriteBehindTimer(
   if (runtime.writeTimer) {
     clearTimeout(runtime.writeTimer)
   }
-  const untilMaxWait = Math.max(
-    0,
-    runtime.firstPendingSaveAt + LAYOUT_WRITE_BEHIND_MAX_WAIT_MS - now
-  )
-  const delay = Math.min(LAYOUT_WRITE_BEHIND_DEBOUNCE_MS, untilMaxWait)
+  const delay = retry
+    ? LAYOUT_WRITE_BEHIND_RETRY_MS
+    : Math.min(
+        LAYOUT_WRITE_BEHIND_DEBOUNCE_MS,
+        Math.max(0, runtime.firstPendingSaveAt + LAYOUT_WRITE_BEHIND_MAX_WAIT_MS - now)
+      )
   runtime.writeTimerKind = 'layout'
   runtime.writeTimer = setTimeout(() => {
     runtime.writeTimer = null
@@ -110,6 +116,30 @@ export function scheduleWriteBehindTimer(
     runtime.firstPendingSaveAt = null
     onFire()
   }, delay)
+}
+
+/** True when a failed write-behind flush still has unsaved edits on a recoverable writer. */
+export function shouldRetryFailedWriteBehind(
+  context: PrimaryStateWriteOperationsContext,
+  error: unknown
+): boolean {
+  const { runtime } = context
+  if (
+    runtime.writesFrozen ||
+    runtime.quitFlushStarted ||
+    runtime.profileMaintenancePending ||
+    runtime.fatalMutationError !== null ||
+    runtime.lastDurableWriteGeneration >= runtime.writeGeneration
+  ) {
+    return false
+  }
+  if (
+    error instanceof ProfileStateWriterError &&
+    (error.code === 'profile-state-writer-closed' || error.code === 'profile-state-writer-aborted')
+  ) {
+    return false
+  }
+  return true
 }
 
 /** Write-behind does not dispatch a worker command immediately, so a busy writer is healthy. */

@@ -6,6 +6,7 @@ import type { RuntimeSessionTabsReopenClosedResult } from '../../../../shared/re
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type {
   LayoutCommandRunOptions,
+  RuntimeLayoutApplyRun,
   WindowLayoutCommand
 } from '../../terminal/layout/runtime-layout-apply'
 import { withClosedTabPtyCleanup } from '../../terminal/recovery/layout-command-pane-starts'
@@ -32,12 +33,12 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
   abstract override get workspaceLayoutReads(): WorkspaceLayoutReads
   abstract override applyLayoutCommand(
     command: WindowLayoutCommand,
-    run?: Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied' | 'onEffects'>
+    run?: RuntimeLayoutApplyRun
   ): Promise<LayoutApplyReply>
 
   protected applySplitWorkspaceCommand(
     command: WindowLayoutCommand,
-    run?: Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied'>
+    run?: Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied' | 'durable'>
   ): Promise<LayoutApplyReply> {
     return this.applyLayoutCommand(
       command,

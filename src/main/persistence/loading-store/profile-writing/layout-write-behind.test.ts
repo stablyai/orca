@@ -5,7 +5,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Store } from '../store'
 import { ProfileStateWriterError } from '../../profile-state/writer/profile-state-writer-errors'
-import { LAYOUT_WRITE_BEHIND_DEBOUNCE_MS } from '../../terminal-topology/layout-command-write-behind'
+import {
+  LAYOUT_WRITE_BEHIND_DEBOUNCE_MS,
+  LAYOUT_WRITE_BEHIND_RETRY_MS
+} from '../../terminal-topology/layout-command-write-behind'
+import { LayoutApplyParams } from '../../../../shared/rpc-contract/workspace-layout/workspace-layout-params'
 import {
   createAdversarialHarness,
   deterministicUuid,
@@ -72,12 +76,17 @@ describe('layout-only write-behind persistence', () => {
       { type: 'equalizePanes', workspace: LOCAL_WS, tabId: tab.tabId },
       [LOCAL_HOST]
     )
-    const cl = await harness.store.applyLayoutCommand(
-      { type: 'closePane', workspace: LOCAL_WS, tabId: tab.tabId, leafId: leafC },
+    const resized = await harness.store.applyLayoutCommand(
+      {
+        type: 'setPaneRatios',
+        workspace: LOCAL_WS,
+        tabId: tab.tabId,
+        ratios: [{ path: '', ratio: 0.4 }]
+      },
       [LOCAL_HOST]
     )
 
-    expect(s1.ok && s2.ok && m1.ok && eq.ok && cl.ok).toBe(true)
+    expect(s1.ok && s2.ok && m1.ok && eq.ok && resized.ok).toBe(true)
     // Zero disk writes occurred before the coalescing timer fired.
     expect(harness.authority.captures.length).toBe(baseWrites)
     // Memory and published frames already reflect the final layout.
@@ -242,6 +251,7 @@ describe('layout-only write-behind persistence', () => {
       )
     )
     // Layout-only command WITH onApplied (window ownership commit) stays save-first!
+    const ownedLeaf = deterministicUuid(702)
     await assertSaveFirst(() =>
       harness.store.applyLayoutCommand(
         {
@@ -250,11 +260,35 @@ describe('layout-only write-behind persistence', () => {
           tabId: tab.tabId,
           leafId: tab.leafId,
           direction: 'vertical',
-          newLeafId: deterministicUuid(702)
+          newLeafId: ownedLeaf
         },
         [LOCAL_HOST],
         { onApplied: () => true }
       )
+    )
+    // closePane ends a pane's terminal right after reply, so it must stay save-first (M1).
+    await assertSaveFirst(() =>
+      harness.store.applyLayoutCommand(
+        { type: 'closePane', workspace: LOCAL_WS, tabId: tab.tabId, leafId: ownedLeaf },
+        [LOCAL_HOST]
+      )
+    )
+    // Paired-server ownership commits pass durable: true on layout.apply, forcing save-first (M2).
+    const localGroupId =
+      harness.store.getWorkspaceSession(LOCAL_HOST).tabGroups?.[LOCAL_WS]?.[0]?.id
+    expect(localGroupId).toBeTruthy()
+    const durableSplitGroup = {
+      type: 'splitGroup' as const,
+      workspace: LOCAL_WS,
+      tabId: createdTabId,
+      besideGroupId: localGroupId!,
+      direction: 'right' as const
+    }
+    expect(LayoutApplyParams.safeParse({ command: durableSplitGroup, durable: true }).success).toBe(
+      true
+    )
+    await assertSaveFirst(() =>
+      harness.store.applyLayoutCommand(durableSplitGroup, [LOCAL_HOST], { durable: true })
     )
     await assertSaveFirst(() =>
       harness.store.applyLayoutCommand(
@@ -469,7 +503,7 @@ describe('layout-only write-behind persistence', () => {
     expect(JSON.stringify(recoveredLayout?.root)).not.toContain(leafC)
   })
 
-  it('surfaces a failed write-behind save via error logging and retries cleanly on the next flush', async () => {
+  it('surfaces a failed write-behind save and automatically re-arms the retry timer until it persists', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
@@ -491,7 +525,7 @@ describe('layout-only write-behind persistence', () => {
       await harness.store.waitForPendingWrite()
 
       expect(errSpy).toHaveBeenCalledWith('[persistence] Failed to write state:', expect.any(Error))
-      // Edit stays in memory and lands on the next flush once the writer succeeds.
+      // Edit stays in memory, not yet on disk.
       expect(
         JSON.stringify(
           harness.store.getWorkspaceSession(LOCAL_HOST).terminalLayoutsByTabId[
@@ -499,7 +533,17 @@ describe('layout-only write-behind persistence', () => {
           ]?.root
         )
       ).toContain(failLeaf)
-      await harness.store.flushPendingOrThrowAsync()
+      expect(
+        JSON.stringify(
+          harness.readDiskState().workspaceSession.terminalLayoutsByTabId[
+            harness.seedTabs.localTab1.tabId
+          ]?.root
+        )
+      ).not.toContain(failLeaf)
+
+      // Without any further edit or manual flush, the re-armed retry timer persists the edit.
+      vi.advanceTimersByTime(LAYOUT_WRITE_BEHIND_RETRY_MS)
+      await harness.store.waitForPendingWrite()
       expect(
         JSON.stringify(
           harness.readDiskState().workspaceSession.terminalLayoutsByTabId[

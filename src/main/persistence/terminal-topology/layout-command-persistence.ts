@@ -111,6 +111,8 @@ export class LayoutCommandPersistence {
       stopBeforeWrite?: (ptyIds: readonly string[]) => boolean
       onEffects?: (effects: LayoutEffects) => void
       onApplied?: LayoutCommandRun['onApplied']
+      /** Force save-first durability even for layout-only commands (e.g. paired-server ownership commits). */
+      durable?: boolean
     } = {}
   ): Promise<LayoutApplyOutcome> {
     const context = this[layoutCommandPersistenceContext]
@@ -132,10 +134,10 @@ export class LayoutCommandPersistence {
       !run.admit(resolved.map((hostId) => context.sessions.getWorkspaceSession(hostId)))
         ? { value: { ok: false, code: 'tab_not_found' }, persist: false }
         : commit()
-    // External side effects (onApplied, stopBeforeWrite) cannot share rollback or defer durability.
+    // External side effects (onApplied, stopBeforeWrite) and explicit durable requests cannot defer durability.
     const batchable = !run.onApplied && !run.stopBeforeWrite
     const writeBehind =
-      ORCA_LAYOUT_OWNER_IS_MAIN && batchable && isWriteBehindLayoutCommand(command)
+      ORCA_LAYOUT_OWNER_IS_MAIN && batchable && !run.durable && isWriteBehindLayoutCommand(command)
     // Applied closes must stay closed even when persistence fails; layout-only edits commit in memory and write behind.
     const applied: Promise<LayoutApplyOutcome> = writeBehind
       ? context.runtime.runDurableMutation(writingOnly(resolved, admitted), { writeBehind: true })

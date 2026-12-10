@@ -35,6 +35,11 @@ export type LayoutCommandRunOptions = NonNullable<
   Parameters<NonNullable<RuntimeStore['applyLayoutCommand']>>[2]
 >
 
+export type RuntimeLayoutApplyRun = Pick<
+  LayoutCommandRunOptions,
+  'admit' | 'visibility' | 'onApplied' | 'onEffects' | 'durable'
+>
+
 /** Apply to tab holders, routed partition first; workspace commands use its partition. Only main records user closes.
  * Preserve desktop pane-move rules and refuse WSL-move-paused workspaces whose writes would be dropped. */
 export async function applyWindowLayoutCommand(

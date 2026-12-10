@@ -226,24 +226,27 @@ export function removeWorkspaceSurfacesStructural(
     }
   }
   const boundCountBySlot: number[] = []
-  for (let slot = 0; slot < prevMeta.boundCountBySlot.length; slot++) {
-    if (!deletedSlots.has(slot)) {
-      boundCountBySlot.push(prevMeta.boundCountBySlot[slot]!)
-    }
-  }
-  let boundLeaves = prevMeta.boundLeaves
+  let boundLeaves: readonly RuntimeSyncedLeaf[] = prevMeta.boundLeaves
   if (anyBoundRemoved) {
-    const removedLeafKeySet = new Set<string>()
-    for (const { oldShare } of deletions) {
-      for (const leaf of oldShare.leaves) {
-        if (leaf.ptyId !== null) {
-          removedLeafKeySet.add(`${leaf.tabId}::${leaf.leafId}`)
+    const nextBoundLeaves: RuntimeSyncedLeaf[] = []
+    let offset = 0
+    for (let slot = 0; slot < prevMeta.boundCountBySlot.length; slot++) {
+      const count = prevMeta.boundCountBySlot[slot]!
+      if (!deletedSlots.has(slot)) {
+        boundCountBySlot.push(count)
+        for (let i = 0; i < count; i++) {
+          nextBoundLeaves.push(prevMeta.boundLeaves[offset + i]!)
         }
       }
+      offset += count
     }
-    boundLeaves = prevMeta.boundLeaves.filter(
-      (leaf) => !removedLeafKeySet.has(`${leaf.tabId}::${leaf.leafId}`)
-    )
+    boundLeaves = nextBoundLeaves
+  } else {
+    for (let slot = 0; slot < prevMeta.boundCountBySlot.length; slot++) {
+      if (!deletedSlots.has(slot)) {
+        boundCountBySlot.push(prevMeta.boundCountBySlot[slot]!)
+      }
+    }
   }
   return createAssembledSurfaces({
     shares: nextShares,

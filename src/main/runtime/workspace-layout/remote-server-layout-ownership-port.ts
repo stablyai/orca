@@ -227,7 +227,10 @@ export async function applyRemoteOwnershipCommand(
   const releaseHold = session.fanout.holdWorkspace(workspaceKey)
   let holdReleased = false
   try {
-    const reply = await transport.applyLayout(session.environmentId, serverCommand)
+    // Ownership commits persist desktop window claims after reply, so the server must save first.
+    const reply = await transport.applyLayout(session.environmentId, serverCommand, {
+      durable: true
+    })
     if (!reply) {
       return { ok: false, code: 'group_set_changed' }
     }

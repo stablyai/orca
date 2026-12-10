@@ -31,7 +31,7 @@ import { WindowOwnershipService } from './window-ownership'
 import { RuntimeSplitWorkspaces } from './runtime-split-workspace-layout'
 import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import type {
-  LayoutCommandRunOptions,
+  RuntimeLayoutApplyRun,
   WindowLayoutCommand
 } from '../terminal/layout/runtime-layout-apply'
 
@@ -213,7 +213,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   /** Apply a window command; on a split workspace S6/S7 route it and placement follows the owner (§4). */
   applyLayoutCommand(
     command: WindowLayoutCommand,
-    run?: Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied' | 'onEffects'>
+    run?: RuntimeLayoutApplyRun
   ): Promise<LayoutApplyReply> {
     return (
       this.splitWorkspaces.route(command, run) ??
@@ -247,7 +247,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
 
   protected abstract applyRoutedLayoutCommand(
     command: WindowLayoutCommand,
-    run?: Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied' | 'onEffects'>
+    run?: RuntimeLayoutApplyRun
   ): Promise<LayoutApplyReply>
 
   hasLayoutSubscription(windowKey: string): boolean {

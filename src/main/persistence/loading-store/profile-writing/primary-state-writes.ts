@@ -26,6 +26,7 @@ import {
   enqueueBatchableDurableMutation,
   executeWriteBehindMutation,
   scheduleWriteBehindTimer,
+  shouldRetryFailedWriteBehind,
   trackAdmission
 } from './primary-state-write-behind'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
@@ -176,10 +177,11 @@ export class PrimaryStateWriteOperations {
     }
   }
 
-  getCodexResetCreditAttemptLedger = (): CodexResetCreditAttemptLedger =>
-    parseCodexResetCreditAttemptLedger(
+  getCodexResetCreditAttemptLedger(): CodexResetCreditAttemptLedger {
+    return parseCodexResetCreditAttemptLedger(
       this[primaryStateWriteOperationsContext].runtime.state.codexResetCreditAttemptLedger
     )
+  }
 
   replaceCodexResetCreditAttemptLedgerAndFlush(
     ledger: CodexResetCreditAttemptLedger
@@ -202,10 +204,19 @@ export class PrimaryStateWriteOperations {
   }
 }
 
-export function scheduleWriteBehindFlush(owner: PrimaryStateWriteOperations): void {
-  scheduleWriteBehindTimer(owner[primaryStateWriteOperationsContext], () => {
-    void enqueueWrite(owner, { skipIfClean: true }).catch(() => {})
-  })
+export function scheduleWriteBehindFlush(owner: PrimaryStateWriteOperations, retry = false): void {
+  const context = owner[primaryStateWriteOperationsContext]
+  scheduleWriteBehindTimer(
+    context,
+    () => {
+      void enqueueWrite(owner, { skipIfClean: true }).catch((error) => {
+        if (shouldRetryFailedWriteBehind(context, error)) {
+          scheduleWriteBehindFlush(owner, true)
+        }
+      })
+    },
+    retry
+  )
 }
 
 export function enqueueWrite(
