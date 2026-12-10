@@ -162,6 +162,13 @@ export const SessionAddressParams = lazyZodSchema(() =>
   })
 )
 
+/** A chat by its agent session id: a person's Retry on mail it refused to start for. */
+export const ChatMailRetryParams = lazyZodSchema(() =>
+  z.object({
+    sessionId: z.string().min(1, 'Missing sessionId').max(256)
+  })
+)
+
 /** Resolve earlier-run mailbox handles through the message’s recorded sender pane. */
 export const PartyLocationParams = lazyZodSchema(() =>
   z.object({

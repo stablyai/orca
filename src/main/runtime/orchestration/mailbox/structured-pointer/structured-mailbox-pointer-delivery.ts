@@ -109,6 +109,10 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     return this.passes.whenIdle(mailboxHandle)
   }
 
+  /** Arms a person's Retry on one mailbox; see retryStructuredMailNow. */
+  armRetryNow = (mailboxHandle: string, sessionId: string): boolean =>
+    this.startRetry.retryNow(mailboxHandle, sessionId)
+
   /** The chat a pass would hand this mailbox's mail to now: it owns the mailbox, is attached, and
    *  isn't holding agent mail. Null when a pass would park it instead. */
   receiving(mailboxHandle: string): string | null {

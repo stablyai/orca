@@ -40,9 +40,13 @@ import {
 import Database from '../../../../sqlite/sync-database'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { currentRunCoordinatorOrcaSessionId } from '../../db/runs/run-coordinator-orca-session'
-import { DEFAULT_STRUCTURED_MAIL_START_RETRY_DELAYS_MS } from '../structured-mail/structured-mail-start-retry'
+import {
+  DEFAULT_STRUCTURED_MAIL_START_RETRY_DELAYS_MS,
+  StructuredMailStartRetry
+} from '../structured-mail/structured-mail-start-retry'
 import { offerMailToAnyAgent, offerRestoredMailOnlyToRunningAgent } from './restored-mail-admission'
 import { OrchestrationStructuredMailboxPointerDelivery } from './structured-mailbox-pointer-delivery'
+import { retryStructuredMailNow } from './structured-mail-retry-now'
 import type { StructuredPointerSendOutcome } from './structured-mailbox-pointer-host-contract'
 
 const SESSION_A = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0a11')
@@ -596,5 +600,134 @@ describe('structured mail bounded start-failure retries', () => {
     expect(h.dispatches).toHaveLength(1)
     expect(h.db.getMessageById(h.message.id)!.read).toBe(1)
     expect(vi.getTimerCount()).toBe(0)
+  })
+
+  async function exhaustedHarness(options?: Parameters<typeof createHostWiredHarness>[0]) {
+    const h = createHostWiredHarness(options)
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    h.delivery.deliverForHandle(h.mailbox)
+    await h.waitSettled()
+    for (const delayMs of options?.startRetryDelaysMs ??
+      DEFAULT_STRUCTURED_MAIL_START_RETRY_DELAYS_MS) {
+      await vi.advanceTimersByTimeAsync(delayMs)
+      await h.waitSettled()
+    }
+    return h
+  }
+
+  const SPENT = 1 + DEFAULT_STRUCTURED_MAIL_START_RETRY_DELAYS_MS.length
+
+  it("delivers exhausted mail once on a person's Retry and keeps nothing for a second one", async () => {
+    const h = await exhaustedHarness()
+    expect(h.startAttempts()).toBe(SPENT)
+
+    h.setWriterBusy(false)
+    await expect(retryStructuredMailNow(h.delivery, h.db, SESSION_A)).resolves.toBe(true)
+    expect(h.startAttempts()).toBe(SPENT + 1)
+    expect(h.dispatches).toHaveLength(1)
+    expect(h.db.getMessageById(h.message.id)!.read).toBe(1)
+    expect(vi.getTimerCount()).toBe(0)
+
+    await expect(retryStructuredMailNow(h.delivery, h.db, SESSION_A)).resolves.toBe(false)
+    await vi.advanceTimersByTimeAsync(1_000_000)
+    expect(h.startAttempts()).toBe(SPENT + 1)
+    expect(h.dispatches).toHaveLength(1)
+  })
+
+  it('makes one attempt per Retry while still blocked and keeps one unsent row and one start-failure row', async () => {
+    const h = await exhaustedHarness()
+    await expect(retryStructuredMailNow(h.delivery, h.db, SESSION_A)).resolves.toBe(true)
+    await expect(retryStructuredMailNow(h.delivery, h.db, SESSION_A)).resolves.toBe(true)
+    expect(h.startAttempts()).toBe(SPENT + 2)
+    expect(h.dispatches).toEqual([])
+    expect(vi.getTimerCount()).toBe(0)
+
+    const snapshot = h.readHistory()
+    const projected = projectStructuredAgentSessionMessageRows(
+      snapshot.items,
+      [],
+      snapshot.submissions,
+      projectStructuredItemsToNativeChat
+    )
+    expect(projected.output.filter((row) => row.unsent === true)).toHaveLength(1)
+    expect(
+      projected.output.filter((row) => isStructuredAgentSessionStartFailureRow(row.id))
+    ).toHaveLength(1)
+  })
+
+  it('sends now on a Retry during a pending backoff, and the old timer sends nothing more', async () => {
+    const h = createHostWiredHarness()
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    h.delivery.deliverForHandle(h.mailbox)
+    await h.waitSettled()
+    expect(vi.getTimerCount()).toBe(1)
+
+    h.setWriterBusy(false)
+    await expect(retryStructuredMailNow(h.delivery, h.db, SESSION_A)).resolves.toBe(true)
+    expect(h.startAttempts()).toBe(2)
+    expect(h.dispatches).toHaveLength(1)
+    expect(vi.getTimerCount()).toBe(0)
+    await vi.advanceTimersByTimeAsync(1_000_000)
+    expect(h.startAttempts()).toBe(2)
+  })
+
+  it('retries nothing while mail is held, for restored mail, or during a running pass', async () => {
+    let held = false
+    const h = await exhaustedHarness({ mailHeld: () => held })
+    held = true
+    await expect(retryStructuredMailNow(h.delivery, h.db, SESSION_A)).resolves.toBe(false)
+    held = false
+
+    offerRestoredMailOnlyToRunningAgent(h.mailbox)
+    restoredHandles.add(h.mailbox)
+    await expect(retryStructuredMailNow(h.delivery, h.db, SESSION_A)).resolves.toBe(false)
+    offerMailToAnyAgent(h.mailbox)
+
+    // A double click: the second Retry finds the first one's pass running.
+    const first = retryStructuredMailNow(h.delivery, h.db, SESSION_A)
+    await expect(retryStructuredMailNow(h.delivery, h.db, SESSION_A)).resolves.toBe(false)
+    await expect(first).resolves.toBe(true)
+    expect(h.startAttempts()).toBe(SPENT + 1)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('sends nothing for mail a check read, and leaves no early deadline for a sibling', async () => {
+    const h = await exhaustedHarness()
+    h.db.markAsRead([h.message.id], { kind: 'shell' })
+    h.db.insertMessage({
+      runId: h.mailbox.slice('run:'.length),
+      from: 'worker-2',
+      to: h.mailbox,
+      subject: 'Second',
+      body: 'sibling report'
+    })
+
+    await expect(retryStructuredMailNow(h.delivery, h.db, SESSION_A)).resolves.toBe(true)
+    // The sibling's own first send, refused; no immediate resend from a leftover deadline.
+    expect(h.startAttempts()).toBe(SPENT + 1)
+    expect(h.dispatches).toEqual([])
+    expect(h.db.getStructuredMailSend(h.mailbox, h.message.id)).toBeUndefined()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('arms a Retry only on live state of the same session and never strands its deadline', () => {
+    const retry = new StructuredMailStartRetry(() => {}, [10])
+    const row = {
+      mailbox_handle: 'run:r',
+      message_id: 'm',
+      session_id: SESSION_A,
+      operation_id: 'op',
+      minted_at_ms: 0
+    }
+    expect(retry.retryNow('run:r', SESSION_A, 0)).toBe(false)
+    expect(retry.due(row, 0)).toBe(false)
+    expect(retry.due(row, 10)).toBe(true)
+    expect(retry.due(row, 11)).toBe(false)
+    expect(retry.retryNow('run:r', SESSION_B, 20)).toBe(false)
+    expect(retry.retryNow('run:r', SESSION_A, 20)).toBe(true)
+    // The Retry's settle found nothing retryable (read by a check, or held): its deadline goes.
+    retry.keepOnlyRejected('run:r', [], 20)
+    expect(retry.due(row, 21)).toBe(false)
+    retry.forget('run:r')
   })
 })

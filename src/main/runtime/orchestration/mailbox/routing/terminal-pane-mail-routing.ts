@@ -17,6 +17,7 @@ import {
 import { resolveStructuredWorkerAuthority } from '../../terminal-authority/structured-sessions/structured-worker-authority'
 import type { StructuredPointerTarget } from '../structured-pointer/structured-mailbox-pointer-delivery'
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { retryStructuredMailNow } from '../structured-pointer/structured-mail-retry-now'
 import {
   orchestrationMailNotice,
   type AgentMessageSource
@@ -246,6 +247,15 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
   forgetStructuredSessionMail(sessionId: string): void {
     this.orchestrationStructuredMailboxPointerDelivery.forgetSession(sessionId)
     this.chatWorkerModelWait.end(sessionId)
+  }
+
+  /** A person's Retry on mail this chat refused to start for; false when nothing was retried. */
+  retryStructuredSessionMail(sessionId: string): Promise<boolean> {
+    return retryStructuredMailNow(
+      this.orchestrationStructuredMailboxPointerDelivery,
+      this.getExistingOrchestrationDb(),
+      sessionId
+    )
   }
 
   /** After a check, move, takeover or reset, delete the cards that would hand a chat mail it no

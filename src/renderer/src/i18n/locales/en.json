@@ -24541,6 +24541,11 @@
       },
       "steer": {
         "unread": "Steer · waiting to be read"
+      },
+      "blockedMail": {
+        "notDelivered": "Not delivered. Codex is open elsewhere.",
+        "stillBlocked": "Still blocked. Codex is open elsewhere.",
+        "nothingToRetry": "Nothing to retry"
       }
     },
     "tab": {

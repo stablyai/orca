@@ -58,6 +58,7 @@ export type NativeChatDeliveryNotice =
       detail?: never
       failureKind?: never
       signIn?: never
+      blockedMail?: never
     }
   | {
       sending?: true
@@ -74,6 +75,8 @@ export type NativeChatDeliveryNotice =
       onSendAgain?: () => void
       /** Not a failure: the message waits for its host or upload, so the line reads quiet. */
       waiting?: true
+      /** Orchestration mail a chat could not start for: one line with a Retry (`key`: the mail's fingerprint). */
+      blockedMail?: { key: string; retry: () => Promise<boolean> }
     }
 
 export type MessageRowProps = {

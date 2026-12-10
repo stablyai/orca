@@ -788,6 +788,7 @@ import {
 import {
   AskParams,
   BriefParams,
+  ChatMailRetryParams,
   CheckParams,
   DispatchParams,
   DispatchShowParams,
@@ -2180,6 +2181,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.ask': AskParams,
   'orchestration.brief': BriefParams,
   'orchestration.callerShow': null,
+  'orchestration.chatMailRetry': ChatMailRetryParams,
   'orchestration.check': CheckParams,
   'orchestration.dispatch': DispatchParams,
   'orchestration.dispatchShow': DispatchShowParams,

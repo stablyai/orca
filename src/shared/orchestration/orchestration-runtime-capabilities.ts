@@ -92,8 +92,12 @@ export const ORCHESTRATION_SEND_DELIVERY_MODE_RUNTIME_CAPABILITY =
 /** Interrupt mail works for any Dispatch and the receipt reports its stop outcome. */
 export const ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY =
   'orchestration.send-interrupt.v2' as const
+/** `orchestration.chatMailRetry`: a person's Retry on mail a chat refused to start for. */
+export const ORCHESTRATION_CHAT_MAIL_RETRY_RUNTIME_CAPABILITY =
+  'orchestration.chat-mail-retry.v1' as const
 
 export const ORCHESTRATION_RUNTIME_CAPABILITIES = [
+  ORCHESTRATION_CHAT_MAIL_RETRY_RUNTIME_CAPABILITY,
   ORCHESTRATION_SEND_DELIVERY_MODE_RUNTIME_CAPABILITY,
   ORCHESTRATION_TEAMMATE_PEER_MAIL_RUNTIME_CAPABILITY,
   ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY,

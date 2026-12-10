@@ -117,7 +117,8 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   const deliveryNotices = useStructuredAgentSessionDeliveryNotices({
     ...controller,
     startFailures,
-    agentName: agentLabel
+    agentName: agentLabel,
+    retryHost: props
   })
   // A lost contact is the host notice's to say; the read adds only a refusal the host sent.
   const readFailure =

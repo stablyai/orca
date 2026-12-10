@@ -11,6 +11,8 @@ import { useStructuredAgentSessionStartFailureFacts } from '../../../messages/no
 import type { NativeChatDeliveryNotice } from '../../../messages/rows/NativeChatMessageRow'
 import type { AgentSessionFailureFact } from '../../../../../../../shared/agent-session/failures/agent-session-failure'
 import { rowsBesideStreamedText } from '../../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { useBlockedMailRetry, type BlockedMailRetryHost } from './use-blocked-mail-retry'
+import { orchestrationMailNotice } from '../../../../../../../shared/agent-session/journal/agent-session-message-source'
 
 /** The structured chat's delivery notices, by the message id each row renders under. */
 export function useStructuredAgentSessionDeliveryNotices(args: {
@@ -21,6 +23,8 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
   startFailures?: readonly AgentSessionFailureFact[]
   /** A shared agent's held messages' own lines, by the same row ids. */
   heldNotices?: ReadonlyMap<string, NativeChatDeliveryNotice>
+  /** The chat's host, which may retry mail the chat refused to start for. */
+  retryHost?: BlockedMailRetryHost
 }): ReadonlyMap<string, NativeChatDeliveryNotice> {
   const { agentName, pending, submissions } = args
   // Only rejection wording needs journal items; pending delivery comes from submissions alone.
@@ -33,7 +37,17 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
     submissions
   )
   const startFailures = args.startFailures ?? loadedFailures
-  const commandItemIds = useCommandItemIds(args.journalItems, hasRejected)
+  const commandItemIds = useItemIds(
+    args.journalItems,
+    hasRejected,
+    structuredAgentSessionCommandItemIds
+  )
+  const retryBlockedMail = useBlockedMailRetry(args.retryHost)
+  const mailItemIds = useItemIds(
+    args.journalItems,
+    hasRejected && !!retryBlockedMail,
+    mailItemIdsOf
+  )
   const held = args.heldNotices
   const own = useMemo(
     () =>
@@ -42,9 +56,11 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
         submissions,
         agentName,
         startFailures,
-        commandItemIds
+        commandItemIds,
+        mailItemIds,
+        retryBlockedMail
       }),
-    [pending, submissions, agentName, startFailures, commandItemIds]
+    [pending, submissions, agentName, startFailures, commandItemIds, mailItemIds, retryBlockedMail]
   )
   const notices = useMemo(() => (held?.size ? new Map([...held, ...own]) : own), [own, held])
   // Reuse unchanged notices/maps across submission batches to avoid rerendering rows.
@@ -56,18 +72,24 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
   return stable
 }
 
-const NO_COMMANDS: ReadonlySet<string> = new Set()
+const NO_ITEM_IDS: ReadonlySet<string> = new Set()
 
-/** Read command IDs only while enabled; retain unchanged sets through streaming. */
-function useCommandItemIds(
+function mailItemIdsOf(items: readonly AgentJournalRenderItem[]): Set<string> {
+  return new Set(
+    items
+      .filter((item) => item.body.kind === 'message' && orchestrationMailNotice(item.body.from))
+      .map((item) => item.itemId)
+  )
+}
+
+/** Read row IDs only while enabled; retain unchanged sets through streaming. */
+function useItemIds(
   items: readonly AgentJournalRenderItem[],
-  enabled: boolean
+  enabled: boolean,
+  select: (rows: readonly AgentJournalRenderItem[]) => Set<string>
 ): ReadonlySet<string> {
   const rows = rowsBesideStreamedText(items)
-  const ids = useMemo(
-    () => (enabled ? structuredAgentSessionCommandItemIds(rows) : NO_COMMANDS),
-    [enabled, rows]
-  )
+  const ids = useMemo(() => (enabled ? select(rows) : NO_ITEM_IDS), [enabled, rows, select])
   const previousRef = useRef(ids)
   const previous = previousRef.current
   const stable = sameIds(previous, ids) ? previous : ids
@@ -105,6 +127,7 @@ function sameNoticesKept(
       before.signIn?.agentName === notice.signIn?.agentName &&
       before.signIn?.account === notice.signIn?.account &&
       before.waiting === notice.waiting &&
+      before.blockedMail?.key === notice.blockedMail?.key &&
       (before.onRetry === undefined) === (notice.onRetry === undefined) &&
       (before.onSendAgain === undefined) === (notice.onSendAgain === undefined) &&
       (before.onDismiss === undefined) === (notice.onDismiss === undefined)

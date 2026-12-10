@@ -30,6 +30,10 @@ export function structuredAgentSessionDeliveryNotices(args: {
   agentName: string
   startFailures: readonly AgentSessionFailureFact[]
   commandItemIds?: ReadonlySet<string>
+  /** Rows of mail another agent sent through Orca, by item id. */
+  mailItemIds?: ReadonlySet<string>
+  /** Present only when the chat's host can retry mail it refused to start for. */
+  retryBlockedMail?: () => Promise<boolean>
 }): ReadonlyMap<string, NativeChatDeliveryNotice> {
   const { agentName, submissions } = args
   const notices = new Map<string, NativeChatDeliveryNotice>()
@@ -87,6 +91,24 @@ export function structuredAgentSessionDeliveryNotices(args: {
     } else if (submission.dispatchState === 'rejected' && shown.has(id)) {
       // A failed start's words, unless its row carries them; other sentences quote their own.
       const fact = readWholeAgentSessionFailureFact(submission.rejection)
+      const retry = args.retryBlockedMail
+      // Only a refusal before handover is retryable on the host (#63345).
+      if (
+        retry &&
+        fact?.kind === 'conversationOpenElsewhere' &&
+        submission.handedOverAt === undefined &&
+        args.mailItemIds?.has(id)
+      ) {
+        notices.set(id, {
+          waiting: true,
+          text: translate(
+            'components.native-chat.blockedMail.notDelivered',
+            'Not delivered. Codex is open elsewhere.'
+          ),
+          blockedMail: { key: submission.payloadFingerprint, retry }
+        })
+        continue
+      }
       const statedByRow = agentSessionFailureStatedByRow(fact, args.startFailures)
       const detail =
         fact &&

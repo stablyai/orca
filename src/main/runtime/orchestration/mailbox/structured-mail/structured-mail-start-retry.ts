@@ -108,6 +108,20 @@ export class StructuredMailStartRetry {
     this.clearTimer(mailboxHandle)
   }
 
+  /** A person's Retry: the next settle resends now, the old timer cleared and the budget unchanged.
+   *  Mode `rejected` lets keepOnlyRejected drop the deadline when nothing turns out retryable. Only
+   *  this session's live state, so a forgotten or restarted mailbox is never revived. */
+  retryNow(mailboxHandle: string, sessionId: string, now = Date.now()): boolean {
+    const state = this.states.get(mailboxHandle)
+    if (state?.sessionId !== sessionId) {
+      return false
+    }
+    this.clearTimer(mailboxHandle)
+    state.deadline = now
+    state.mode = 'rejected'
+    return true
+  }
+
   /** Reset the retry attempt budget once a send is accepted; preserves any active deadline for other rejected cards. */
   noteAccepted(mailboxHandle: string): void {
     const state = this.states.get(mailboxHandle)
