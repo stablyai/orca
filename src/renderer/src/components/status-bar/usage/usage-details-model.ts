@@ -246,7 +246,6 @@ export function buildUsageDetailsSection(
       windowMinutes: entry.windowMinutes,
       meanElapsedShare: pool?.meanElapsedShare ?? null,
       soonestResetAt: pool?.soonestResetAt ?? null,
-      meanResetRemainingMs: pool?.meanResetRemainingMs ?? null,
       now
     })
     return {
