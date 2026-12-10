@@ -39,6 +39,7 @@ import { isBotBackgroundRun, type BotBackgroundRuns } from './bot-background-run
 import { BotDispatchPlacement } from './bot-chat-dispatches'
 import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
 import { botChatRowOrigins, terminalRunChatId, type BotChatRowOrigin } from './bot-chat-tree-rows'
+import { currentPlacement } from '../provider-relay/provider-relay-placed-records'
 
 // As the chat tabs name an unnamed chat; a host string, like the tab titles it stands beside.
 const NEW_CHAT_TITLE = 'New chat'
@@ -211,7 +212,14 @@ function botChatBaseChatOfRow(
     paneKey: chatPaneKey(live?.sessionId ?? row.id),
     ...(live && live.sessionId !== row.id ? { liveSessionId: live.sessionId } : {}),
     closed,
-    ...(closed && !row.homeOf && !origin?.external && running.kind === 'here'
+    ...(closed &&
+    !row.homeOf &&
+    !origin?.external &&
+    running.kind === 'here' &&
+    running.lineage.every((id) => {
+      const member = store.getRecord(id)
+      return member !== null && currentPlacement(member)?.kind !== 'relayed'
+    })
       ? { closedDeleteSessionIds: running.lineage }
       : {}),
     empty: !origin && !row.homeOf && record.sessionId === row.id && botChatRecordEmpty(record)

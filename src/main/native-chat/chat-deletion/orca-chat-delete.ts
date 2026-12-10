@@ -3,11 +3,8 @@
 // its journal rows page out in the background. Workers it started, memory, items, connector threads
 // and the agent's own transcript stay.
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
 import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
 import type { OrcaChatDeleteResult } from '../../../shared/agent-session/chat-deletion/orca-chat-delete'
-import { createCanonicalOrcaSessionResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
-import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { dropUnreadBotRequests } from '../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
 import { structuredAgentRuntimeMetadata } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
@@ -21,6 +18,7 @@ import {
   type ClosedBotChatSelection
 } from './closed-bot-chat-delete-guard'
 import type { DeletedChatConversation } from './deleted-chats'
+import { chatLineage, closedChatLineage } from './bot-chat-delete-lineage'
 import { getStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
 import { withdrawClientAsksOf } from '../../runtime/orchestration/federation/client-asks/client-ask-queue'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../shared/agent-session/identity/orca-session-address-prefix'
@@ -42,24 +40,6 @@ type ChatHost = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
 
 // A send that reopens the chat between its stop and the commit is stopped again, this many times.
 const STOP_ATTEMPTS = 3
-
-/** The chat a session belongs to: every record its /clear lineage shares, keyed by its first. */
-function chatLineage(
-  host: ChatHost,
-  sessionId: string
-): { root: string; records: AgentSessionRecord[] } | null {
-  const { store } = host.deps
-  if (!store.getRecord(sessionId)) {
-    return null
-  }
-  const resolve = createCanonicalOrcaSessionResolver(readAgentSessionRecordStore())
-  const rootOf = (id: string) => (isOrcaSessionId(id) ? resolve(id) : id)
-  const root = rootOf(sessionId)
-  return {
-    root,
-    records: store.listRecords().filter((record) => rootOf(record.sessionId) === root)
-  }
-}
 
 /** Every provider conversation the chat's records name, as Session History rows them. */
 function chatConversations(records: readonly AgentSessionRecord[]): DeletedChatConversation[] {
@@ -257,9 +237,18 @@ export async function deleteOrcaChat(
   if (!host || host.deps.store.readOnly) {
     return { outcome: 'refused', reason: 'unavailable' }
   }
-  const chat = chatLineage(host, sessionId)
+  const chat = selection
+    ? closedChatLineage(host.deps.store, sessionId)
+    : chatLineage(host.deps.store, sessionId)
   if (!chat) {
-    return { outcome: 'refused', reason: 'not-found' }
+    return {
+      outcome: 'refused',
+      reason:
+        selection &&
+        (host.deps.store.getRecord(sessionId) || host.deps.store.isSessionUnreadable(sessionId))
+          ? 'unavailable'
+          : 'not-found'
+    }
   }
   // A group room routes its messages to each member's session, so a member's chat isn't one to delete.
   if (chat.records.some((record) => isBotGroupMemberSession(record.sessionId))) {
@@ -280,7 +269,13 @@ export async function deleteOrcaChat(
   if (selection !== undefined) {
     // A batch must never stop or retarget a chat reopened after the owner's confirmation.
     committed = await commitChatDeletion(host, chat.root, chat.records, () =>
-      closedBotChatCanBeDeleted(runtime, host, selection, chat.root, chatLineage(host, chat.root))
+      closedBotChatCanBeDeleted(
+        runtime,
+        host,
+        selection,
+        chat.root,
+        closedChatLineage(host.deps.store, chat.root)
+      )
     )
   }
   for (

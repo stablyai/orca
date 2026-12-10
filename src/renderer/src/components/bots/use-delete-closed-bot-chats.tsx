@@ -25,16 +25,16 @@ export function canSelectClosedBotChat(chat: BotChatTreeChat): boolean {
 export function useDeleteClosedBotChats(bot: Bot): {
   available: boolean
   busy: boolean
-  remove: (chats: readonly BotChatTreeChat[]) => Promise<string[]>
+  remove: (chats: readonly BotChatTreeChat[]) => Promise<string[] | null>
 } {
   const t = useTranslate()
   const confirm = useContext(ConfirmationDialogContext)
   const [busy, setBusy] = useState(false)
   const running = useRef(false)
-  const remove = async (chats: readonly BotChatTreeChat[]): Promise<string[]> => {
+  const remove = async (chats: readonly BotChatTreeChat[]): Promise<string[] | null> => {
     const target = ipcOrRuntimeTargetForHostId(bot.hostId)
     if (!confirm || !target || bot.shareViewer || running.current || chats.length === 0) {
-      return []
+      return null
     }
     const pairingRevision =
       target.kind === 'environment'
@@ -42,7 +42,7 @@ export function useDeleteClosedBotChats(bot: Bot): {
         : undefined
     if (target.kind === 'environment' && pairingRevision === undefined) {
       toast.error(t('bots.chats.bulkUnavailable', "Couldn't reach the bot's host."))
-      return []
+      return null
     }
     const selection = chats.flatMap((chat) =>
       canSelectClosedBotChat(chat) && chat.closedDeleteSessionIds
@@ -50,7 +50,7 @@ export function useDeleteClosedBotChats(bot: Bot): {
         : []
     )
     if (selection.length === 0) {
-      return []
+      return null
     }
     running.current = true
     setBusy(true)
@@ -76,7 +76,7 @@ export function useDeleteClosedBotChats(bot: Bot): {
         confirmVariant: 'destructive'
       })
       if (!confirmed) {
-        return []
+        return null
       }
       for (const { chat, sessionIds } of selection) {
         try {

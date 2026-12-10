@@ -183,7 +183,13 @@ export function BotChatsTab({
     })
   }
   const deleteSelected = async (): Promise<void> => {
+    if (search?.pending) {
+      return
+    }
     const deleted = await bulk.remove(selectedChats)
+    if (deleted === null) {
+      return
+    }
     if (deleted.length > 0) {
       setSelected((current) => {
         if (!current) {
@@ -193,9 +199,9 @@ export function BotChatsTab({
         deleted.forEach((chatId) => next.delete(chatId))
         return next.size > 0 ? next : null
       })
-      tree.retry()
-      search?.retry()
     }
+    tree.retry()
+    search?.retry()
   }
   const workerHits = found.flatMap(({ chat, matches }) =>
     matches
@@ -252,7 +258,7 @@ export function BotChatsTab({
                   <Button
                     size="sm"
                     variant="destructive"
-                    disabled={selectedChats.length === 0}
+                    disabled={selectedChats.length === 0 || search?.pending}
                     onClick={() => void deleteSelected()}
                   >
                     {t('bots.chats.bulkDelete', 'Delete selected')}
