@@ -249,8 +249,16 @@ async function disposeChildStream(
     }
   }
   if (work.submittedChanges === 0 || work.copiedUp) {
-    // Why a note: the client and folder are already gone, and deleting streams can be admin-only.
-    const deleted = await host.p4(['stream', '-d', child.stream], { cwd: plan.source.root })
+    // Why a note, also when p4 throws (a timeout): the client is gone already, the folder still has to be deleted below, and deleting streams can be admin-only.
+    const deleted = await host
+      .p4(['stream', '-d', child.stream], { cwd: plan.source.root })
+      .catch((error: unknown) => (error instanceof Error ? error.message : String(error)))
+    if (typeof deleted === 'string') {
+      return {
+        streamDeleted: false,
+        note: `Could not delete the copy's stream ${child.stream}: ${deleted}`
+      }
+    }
     return deleted.code === 0
       ? { streamDeleted: true, note: null }
       : {
