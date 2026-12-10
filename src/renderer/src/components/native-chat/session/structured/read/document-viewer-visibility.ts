@@ -22,6 +22,15 @@ function subscribeDocumentShown(shown: () => void): () => void {
 }
 
 const heldDrawnBySession = new Map<string, number>()
+const heldDrawnListeners = new Set<() => void>()
+
+/** Calls `changed` whenever a chat's held text is drawn, so rows read the new count in that render. */
+export function subscribeDocumentHeldDrawn(changed: () => void): () => void {
+  heldDrawnListeners.add(changed)
+  return () => {
+    heldDrawnListeners.delete(changed)
+  }
+}
 /** Chats whose catch-up counts are kept; a chat past this is long closed, and at worst one reply of
  *  it draws its next words at once. */
 const HELD_DRAWN_CHATS_KEPT = 64
@@ -40,6 +49,7 @@ export function markDocumentHeldDrawn(sessionId: string): void {
   if (heldDrawnBySession.size > HELD_DRAWN_CHATS_KEPT) {
     heldDrawnBySession.delete(heldDrawnBySession.keys().next().value!)
   }
+  heldDrawnListeners.forEach((changed) => changed())
 }
 
 /** A minimized or hidden window merges a chat's streaming text until it shows, then draws it once. */

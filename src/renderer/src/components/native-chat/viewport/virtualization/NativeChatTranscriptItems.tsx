@@ -21,7 +21,6 @@ import {
   NativeChatSaveFallbackContext,
   useNativeChatReplyReveals
 } from '../../markdown/native-chat-reply-reveals'
-import { documentHeldDrawnCount } from '../../session/structured/read/document-viewer-visibility'
 import { NativeChatImageGallery } from '../../media/images/gallery/NativeChatImageGallery'
 import type { NativeChatNavigationRequest } from '../navigation/use-native-chat-transcript-navigation'
 import { NativeChatFindLayoutAnchor } from '../find/NativeChatFindLayoutAnchor'
@@ -57,7 +56,7 @@ export function NativeChatTranscriptItems({
     transcriptKey,
     rowKeys,
     loadedMessageIds,
-    documentHeldDrawnCount(context.heldTextSession)
+    context.heldTextSession
   )
   const placed = useNativeChatTimedRows(slots, timedRows)
   const rowContext = useMemo(

@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
-import { cleanup, renderHook } from '@testing-library/react'
+import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 import { useNativeChatReplyReveals } from './native-chat-reply-reveals'
+import { markDocumentHeldDrawn } from '../session/structured/read/document-viewer-visibility'
 
 afterEach(cleanup)
 
@@ -26,15 +27,23 @@ it('does not restart the reveal of a reply already shown when a reused surface r
 
 it('does not mark newly arrived tail rows as begun on a held-drawn catch-up pass, but still marks later live rows', () => {
   const { result, rerender } = renderHook(
-    ({ rowKeys, loadedMessageIds, heldDrawnCount }) =>
-      useNativeChatReplyReveals('chat-catchup', rowKeys, loadedMessageIds, heldDrawnCount),
-    { initialProps: { ...rows('a1', 'a2'), heldDrawnCount: 1 } }
+    ({ rowKeys, loadedMessageIds }) =>
+      useNativeChatReplyReveals('chat-catchup', rowKeys, loadedMessageIds, 'held-session'),
+    { initialProps: rows('a1', 'a2') }
   )
-  // Warm catch-up release bumps heldDrawnCount and adds a new streaming tail row: must snap, not pace from 0.
-  rerender({ ...rows('a1', 'a2', 'a3'), heldDrawnCount: 2 })
+  // The warm catch-up release marks its text drawn and adds a new streaming tail row in one render.
+  act(() => {
+    markDocumentHeldDrawn('held-session')
+    rerender(rows('a1', 'a2', 'a3'))
+  })
   expect(result.current.begun.has('a3')).toBe(false)
 
-  // A subsequent live streaming tail row on the same heldDrawnCount still begins pacing normally.
-  rerender({ ...rows('a1', 'a2', 'a3', 'a4'), heldDrawnCount: 2 })
+  // A later live streaming tail row still begins pacing normally.
+  rerender(rows('a1', 'a2', 'a3', 'a4'))
   expect(result.current.begun.has('a4')).toBe(true)
+
+  // A catch-up that brought no rows must not make the next live row draw at once.
+  act(() => markDocumentHeldDrawn('held-session'))
+  rerender(rows('a1', 'a2', 'a3', 'a4', 'a5'))
+  expect(result.current.begun.has('a5')).toBe(true)
 })
