@@ -21,6 +21,17 @@ describe('withSupportedGroupBy', () => {
     expect(withSupportedGroupBy(remembered)).toEqual({ ...remembered, groupBy: 'repo' })
   })
 
+  it('defaults a missing filterProjectGroupIds on a version-1 cache to an empty selection', () => {
+    const remembered = JSON.parse(
+      JSON.stringify({
+        ...INITIAL_MOBILE_VIEW,
+        filters: { ...INITIAL_MOBILE_VIEW.filters }
+      })
+    ) as MobileViewState
+    delete (remembered.filters as { filterProjectGroupIds?: string[] }).filterProjectGroupIds
+    expect(withSupportedGroupBy(remembered).filters.filterProjectGroupIds).toEqual([])
+  })
+
   it('migrates legacy mobile lineage collapse keys to desktop lineage keys on load', () => {
     const legacy = [
       'workspace-lineage:%7Crepo-a%3A%3A%2Flocal%2Fa',
