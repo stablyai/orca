@@ -28,7 +28,8 @@ export type GitBlameTarget = { git: RuntimeGitContext; relativePath: string }
  */
 export function resolveGitBlameTarget(state: AppState, file: OpenFile): GitBlameTarget | null {
   const scope = parseWorkspaceKey(file.worktreeId)
-  const headRelativePath = headPathForBlame(state, file)
+  const stagedDiffOldPath =
+    file.mode === 'diff' && file.diffSource === 'staged' ? file.branchOldPath : undefined
   try {
     if (scope?.type !== 'folder') {
       const worktreePath = file.filePath.slice(
@@ -38,7 +39,10 @@ export function resolveGitBlameTarget(state: AppState, file: OpenFile): GitBlame
       const { target, connectionId } = getEditorFileReadContext(state, file, worktreePath)
       return {
         git: { target, worktreeId: file.worktreeId, worktreePath, connectionId },
-        relativePath: headRelativePath
+        relativePath:
+          stagedDiffOldPath ??
+          stagedRenameOldPath(state, file.worktreeId, file.relativePath, file.filePath) ??
+          file.relativePath
       }
     }
     const repo = getFolderFileConnectionOwnerFromState(
@@ -57,11 +61,18 @@ export function resolveGitBlameTarget(state: AppState, file: OpenFile): GitBlame
     if (!worktreeId && target.kind !== 'local') {
       return null
     }
+    const repoRelativePath = file.filePath.slice(repo.path.length + 1)
+    // The child repo's status is keyed by its own worktree id and repo-relative paths.
+    const renamedFrom =
+      (worktreeId && stagedRenameOldPath(state, worktreeId, repoRelativePath, file.filePath)) ||
+      (stagedDiffOldPath &&
+        (
+          file.filePath.slice(0, file.filePath.length - file.relativePath.length) +
+          stagedDiffOldPath
+        ).slice(repo.path.length + 1))
     return {
       git: { target, worktreeId, worktreePath: repo.path, connectionId },
-      relativePath: (
-        file.filePath.slice(0, file.filePath.length - file.relativePath.length) + headRelativePath
-      ).slice(repo.path.length + 1)
+      relativePath: renamedFrom || repoRelativePath
     }
   } catch {
     // The file's owner is unresolved or changed; blame stays hidden.
@@ -69,21 +80,19 @@ export function resolveGitBlameTarget(state: AppState, file: OpenFile): GitBlame
   }
 }
 
-/**
- * A staged rename's HEAD blob lives at its old path, whichever view shows the new one; both paths
- * share the workspace root.
- */
-function headPathForBlame(state: AppState, file: OpenFile): string {
-  if (file.mode === 'diff' && file.diffSource === 'staged' && file.branchOldPath) {
-    return file.branchOldPath
-  }
-  const heldPath = normalizeRelativePath(file.relativePath, file.filePath)
-  const renamedFrom = stagedRenameSource(
-    state.gitStatusByWorktree[file.worktreeId]?.find(
+/** A staged rename's HEAD blob lives at its old path, whichever view shows the new one. */
+function stagedRenameOldPath(
+  state: AppState,
+  statusKey: string,
+  relativePath: string,
+  filePath: string
+): string | undefined {
+  const heldPath = normalizeRelativePath(relativePath, filePath)
+  return stagedRenameSource(
+    state.gitStatusByWorktree[statusKey]?.find(
       (entry) => entry.area === 'staged' && entry.path === heldPath
     )
   )
-  return renamedFrom ?? file.relativePath
 }
 
 /** Blame is measured against HEAD, so only views whose Modified text descends from HEAD show it. */
