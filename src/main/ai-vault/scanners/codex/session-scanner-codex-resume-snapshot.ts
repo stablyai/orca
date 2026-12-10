@@ -5,7 +5,7 @@ import type { TranscriptMessageSink } from '../../transcripts/session-transcript
 import type { CodexSessionParseState } from './session-scanner-codex-parser'
 
 // Bump when the Codex fold changes meaning, so older snapshots fall back to one full parse.
-const CODEX_SNAPSHOT_VERSION = 1
+const CODEX_SNAPSHOT_VERSION = 2
 
 type AccumulatorSnapshot = Omit<
   SessionAccumulator,
