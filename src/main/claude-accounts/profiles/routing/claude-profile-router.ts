@@ -22,6 +22,7 @@ import * as profilePaths from '../claude-profile-paths'
 import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'
 import { AdoptedLegacyClaudeProfiles } from './claude-adopted-legacy-profiles'
 import { runRouterProfileSetup } from './claude-profile-router-setup'
+import { resolveClaudeCommand } from '../../../codex-cli/command'
 import { runClaudeProfileSetupInWorker } from '../setup/claude-profile-setup-worker'
 import type { ClaudeEnvPatch } from '../../runtime-auth/environment'
 import type { ClaudeRuntimeAuthPreparation } from '../../runtime-auth/runtime-auth-types'
@@ -266,11 +267,9 @@ export class ClaudeProfileRouter {
 
   /** Reuse in-flight setup per account. */
   private setUp(profile: profilePaths.ClaudeProfileDescriptor): Promise<ClaudeProfileSetupReport> {
-    const running = this.setups.get(profile.accountId)
-    if (running) {
-      return running
-    }
-    const run = this.runSetup(profile).finally(() => this.setups.delete(profile.accountId))
+    const run =
+      this.setups.get(profile.accountId) ??
+      this.runSetup(profile).finally(() => this.setups.delete(profile.accountId))
     this.setups.set(profile.accountId, run)
     return run
   }
@@ -286,7 +285,8 @@ export class ClaudeProfileRouter {
         userHome: this.userHome,
         userConfigDir: this.userConfigDir(),
         settings: this.args.getSettings(),
-        runSetup: this.args.runSetup
+        claudeCommand: resolveClaudeCommand,
+        runSetup: this.args.runSetup ?? runClaudeProfileSetupInWorker
       })
     } finally {
       this.homesCache.invalidateAccountHomes()
