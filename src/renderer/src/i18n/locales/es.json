@@ -32071,9 +32071,7 @@
       "turnOnMemorySaver": "Activar el Ahorro de memoria"
     },
     "disk": {
-      "title": "Tu disco está casi lleno",
-      "description": "Encuentra los espacios de trabajo que ya no necesitas en Ajustes > Limpieza de espacios de trabajo.",
-      "reviewOld": "Revisar espacios de trabajo antiguos"
+      "title": "Tu disco está casi lleno"
     },
     "dontShowAgain": "No volver a mostrar"
   },

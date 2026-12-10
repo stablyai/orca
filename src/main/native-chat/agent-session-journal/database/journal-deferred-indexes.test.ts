@@ -49,7 +49,8 @@ it('builds deferred indexes incrementally after startup, when the writer is idle
     expect(hasIndex(db, 'journal_submission_queued_card_settled')).toBe(true)
     expect(hasIndex(db, 'journal_queue_consumed_as')).toBe(true)
     expect(hasIndex(db, 'journal_submission_accepted_fence')).toBe(true)
-    expect(afterBuilds).toBe(5)
+    expect(hasIndex(db, 'journal_submission_unsettled_handed_over')).toBe(true)
+    expect(afterBuilds).toBe(6)
     stop()
   } finally {
     db.close()
