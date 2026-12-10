@@ -127,7 +127,7 @@ export async function importBrowserExtensionsFromProfile(
   }
 
   const def = CHROMIUM_BROWSERS.find((entry) => entry.family === browser.family)
-  const root = def ? browserRootPath(def) : null
+  const root = def ? await browserRootPath(def) : null
   if (!def || !root || !isSafeBrowserProfileDirectory(browser.selectedProfile)) {
     return emptyExtensionError(`Extensions can't be imported from ${browser.label}.`)
   }

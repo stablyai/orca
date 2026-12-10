@@ -86,7 +86,7 @@ async function detectChromiumBrowser(
   browser: (typeof CHROMIUM_BROWSERS)[number],
   options?: { requireCookies?: boolean }
 ): Promise<DetectedBrowser | null> {
-  const root = browserRootPath(browser)
+  const root = await browserRootPath(browser)
   if (!root) {
     return null
   }
@@ -204,7 +204,7 @@ export async function selectBrowserProfile(
   if (!browserDef) {
     return null
   }
-  const root = browserRootPath(browserDef)
+  const root = await browserRootPath(browserDef)
   if (!root) {
     return null
   }

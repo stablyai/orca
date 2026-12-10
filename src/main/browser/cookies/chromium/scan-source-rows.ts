@@ -58,12 +58,8 @@ export function scanChromiumCookieRows(
     if (encBuf && encBuf.length > 0) {
       const version = cookieEncryptionVersion(encBuf)
       const appBoundIneligible = version === 'v20'
-      const keyringIneligible =
-        version === 'v11' &&
-        sourceKey?.mode === 'aes-128-cbc' &&
-        sourceKey.keyringUnavailable === true
       const decrypted =
-        sourceKey && !appBoundIneligible && !keyringIneligible
+        sourceKey && !appBoundIneligible
           ? decryptChromiumCookieValue(encBuf, sourceKey, domain, context.sourceSchemaVersion)
           : null
       if (decrypted === null) {
@@ -71,7 +67,11 @@ export function scanChromiumCookieRows(
         context.decryptFailed++
         if (appBoundIneligible) {
           context.appBoundFailed++
-        } else if (keyringIneligible) {
+        } else if (
+          sourceKey?.mode === 'aes-128-cbc' &&
+          ((version === 'v11' && sourceKey.keyringUnavailable === true) ||
+            (version === 'v12' && !sourceKey.portalKeys?.length))
+        ) {
           context.keyringUnavailableFailed++
         }
         // Keep an existing live cookie at this slot if the source row is live and readable-partitioned.
