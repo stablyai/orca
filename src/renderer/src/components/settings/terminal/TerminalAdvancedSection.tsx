@@ -21,6 +21,7 @@ import {
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { getTerminalWindowsPowershellImplementationSearchEntry } from './platform/terminal-windows-search'
+import { getResumeAgentsOnRestoreSearchKeywords } from './platform/terminal-advanced-platform-search'
 import { TerminalMacKeyboardSection } from './platform/TerminalMacKeyboardSection'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
@@ -215,7 +216,7 @@ export function TerminalAdvancedSection({
       <SearchableSetting
         title={resumeAgentsOnRestoreLabel}
         description={resumeAgentsOnRestoreDescription}
-        keywords={['terminal', 'agent', 'resume', 'restore', 'session', 'restart']}
+        keywords={getResumeAgentsOnRestoreSearchKeywords(t)}
       >
         <SettingsSwitchRow
           label={resumeAgentsOnRestoreLabel}
