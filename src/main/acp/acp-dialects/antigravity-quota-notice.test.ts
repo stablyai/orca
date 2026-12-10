@@ -39,6 +39,14 @@ it("reads agy's quota notices as usage limits, resetting when they say, and noth
   expect(limitOf(`\n${individual} 4 hours, 5 minutes.\n`)).toEqual({
     resetsAt: AT + 4 * HOUR + 5 * 60_000
   })
+  expect(
+    limitOf(
+      '\n⚠ 5-hour third-party usage limit reached. Switch to Gemini models or wait for your limit to reset. Resets in 3h.\n'
+    )
+  ).toEqual({ resetsAt: AT + 3 * HOUR })
+  expect(limitOf('\n⚠ Third-party quota reached. Resets in 118h52m39s.\n')).toEqual({
+    resetsAt: AT + 118 * HOUR + 52 * 60_000 + 39_000
+  })
   expect(limitOf('\n⚠ You have exhausted your quota on this model.\n')).toEqual({})
   expect(
     limitOf(
@@ -47,6 +55,7 @@ it("reads agy's quota notices as usage limits, resetting when they say, and noth
   ).toEqual({ resetsAt: AT + 56_500 })
   // The model's own words and other agy notices are not a usage limit.
   expect(limitOf('Individual quota reached. Resets in 2h.')).toBeNull()
+  expect(limitOf('\n⚠ Your third-party quota reached 80%; it resets in 2h.\n')).toBeNull()
   expect(limitOf('⚠ Your app got RESOURCE_EXHAUSTED; retry in 1m.')).toBeNull()
   expect(
     limitOf('⚠ agent executor error: open /tmp/x: disc quota exceeded, Status: INTERNAL')
