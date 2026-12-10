@@ -258,7 +258,7 @@ describe('chat_history_cleanup_run telemetry', () => {
     })
   })
 
-  it('reports skipped_no_nested_parents for flat layout and skipped_catalog_incomplete for symlink loops', async () => {
+  it('reports skipped_no_nested_parents for flat layout', async () => {
     const root = makeTempDir('orca-telemetry-skips-')
     const repoPath = join(root, 'repos', 'app')
     const workspaces = join(root, 'workspaces')
@@ -275,11 +275,30 @@ describe('chat_history_cleanup_run telemetry', () => {
     })
     expect(flatParts.telemetry?.outcome).toBe('skipped_no_nested_parents')
     expect(flatParts.telemetry?.nestedParents).toBe(0)
+  })
 
+  it('reports skipped_catalog_incomplete for symlink loops', async (ctx) => {
+    const root = makeTempDir('orca-telemetry-skips-')
+    const workspaces = join(root, 'workspaces')
+    mkdirSync(workspaces, { recursive: true })
     const loopA = join(root, 'loop-a')
     const loopB = join(root, 'loop-b')
-    symlinkSync(loopB, loopA)
-    symlinkSync(loopA, loopB)
+    try {
+      symlinkSync(loopB, loopA)
+      symlinkSync(loopA, loopB)
+    } catch (error) {
+      if (
+        process.platform === 'win32' &&
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        error.code === 'EPERM'
+      ) {
+        ctx.skip()
+        return
+      }
+      throw error
+    }
     const incompleteParts = await sweepDeletedWorkspaceChatHistory({
       store: makeStore(loopA, workspaces, { nest: true }),
       now: NOW,
