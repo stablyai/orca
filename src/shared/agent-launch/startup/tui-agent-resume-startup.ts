@@ -13,6 +13,7 @@ import {
   resolveStartupShell,
   type AgentStartupShell
 } from './tui-agent-startup-shell'
+import { withPowerShellCallOperator } from './powershell-call-operator'
 import { TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import type { TuiAgent } from '../catalog/tui-agent'
 import { buildAgentResumeLaunchCommand } from './agent-resume-launch-command'
@@ -103,7 +104,12 @@ export function buildAgentResumeStartupPlan(args: {
   const suppressedCommand = suppression.args.length
     ? `${baseCommand.command} ${suppression.args.map((arg) => quoteStartupArg(arg, shell)).join(' ')}`
     : baseCommand.command
-  const resumeCommand = `${claudeResumeFolderPrefix(args.claudeResumeFolder, shell, args.typedLineShell)}${buildAgentResumeLaunchCommand(args.agent, suppressedCommand, argv, shell)}`
+  // Last step on the agent line, so the head-parsing steps above see the program, not `&`.
+  const agentLaunch = withPowerShellCallOperator(
+    buildAgentResumeLaunchCommand(args.agent, suppressedCommand, argv, shell),
+    args.shell
+  )
+  const resumeCommand = `${claudeResumeFolderPrefix(args.claudeResumeFolder, shell, args.typedLineShell)}${agentLaunch}`
   const env = suppression.env ? { ...args.agentEnv, ...suppression.env } : args.agentEnv
   const agentCwd = args.providerSession.cwd
   const launchCommand =
