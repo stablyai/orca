@@ -19,6 +19,15 @@ describe('shouldRetainTaskPageLinearIssues', () => {
     expect(shouldRetainTaskPageLinearIssues(108, { kind: 'error', data: null })).toBe(true)
   })
 
+  it('publishes patched rows during loading or failure when they cover the current page', () => {
+    expect(shouldRetainTaskPageLinearIssues(108, { kind: 'error', data: rows(108) })).toBe(false)
+    expect(
+      shouldRetainTaskPageLinearIssues(108, { kind: 'loading', data: { items: rows(108) } })
+    ).toBe(false)
+    expect(shouldRetainTaskPageLinearIssues(108, { kind: 'loading', data: rows(144) })).toBe(false)
+    expect(shouldRetainTaskPageLinearIssues(108, { kind: 'error', data: rows(72) })).toBe(true)
+  })
+
   it('keeps the current rows when a partially failed read returns fewer rows', () => {
     const shrunk = { items: rows(36), errors: partialFailure }
     const grown = { items: rows(144), errors: partialFailure }
@@ -31,6 +40,7 @@ describe('shouldRetainTaskPageLinearIssues', () => {
     expect(shouldRetainTaskPageLinearIssues(108, { kind: 'data', data: { items: rows(36) } })).toBe(
       false
     )
+    expect(shouldRetainTaskPageLinearIssues(108, { kind: 'data', data: [] })).toBe(false)
   })
 
   it('has nothing to retain for an empty list', () => {

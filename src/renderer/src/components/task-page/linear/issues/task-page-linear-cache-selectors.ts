@@ -45,7 +45,7 @@ export function taskPageLinearIssuesHaveMore(
   return !Array.isArray(result) && Boolean(result?.hasMore) && limit < LINEAR_ISSUE_LIST_MAX
 }
 
-// Why: while a wider read is pending or after it fails, keep the current rows so the page does not jump back.
+// Why: shorter fallback results keep the current page, while enough returned rows can carry edits.
 export function shouldRetainTaskPageLinearIssues(
   retainedCount: number,
   view: {
@@ -56,16 +56,13 @@ export function shouldRetainTaskPageLinearIssues(
   if (retainedCount === 0) {
     return false
   }
-  if (view.kind !== 'data') {
+  const result = view.data
+  if (result === null) {
     return true
   }
-  const result = view.data
-  return (
-    result !== null &&
-    !Array.isArray(result) &&
-    Boolean(result.errors?.length) &&
-    result.items.length < retainedCount
-  )
+  const rows = Array.isArray(result) ? result : result.items
+  const readSucceeded = view.kind === 'data' && (Array.isArray(result) || !result.errors?.length)
+  return !readSucceeded && rows.length < retainedCount
 }
 
 /** Returns the page a pending page jump settles on, or null while the list can still grow toward it. */

@@ -25,21 +25,6 @@ export function replaceRows<T extends LinearIssueData>(data: T, items: LinearIss
           : (items[0] ?? null)
   ) as T
 }
-
-export function patchLinearIssueData<T extends LinearIssueData>(
-  data: T,
-  id: string,
-  patch: Partial<LinearIssue>
-): T {
-  const issues = rows(data)
-  return issues.some((issue) => issue.id === id)
-    ? replaceRows(
-        data,
-        issues.map((issue) => (issue.id === id ? { ...issue, ...patch } : issue))
-      )
-    : data
-}
-
 function occurrence(issue: LinearIssue) {
   return JSON.stringify([issue.workspaceId, issue.id])
 }
