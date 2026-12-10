@@ -18,6 +18,7 @@ import { UsageDetailsCaption, UsageDetailsWindowCell } from './UsageDetailsViewP
 import { UsageDetailsAccountTable } from './UsageDetailsAccountTable'
 import { UsageDetailsRail, useUsageDetailsRailScrollSpy } from './UsageDetailsRail'
 import { hasUsageDetailsChart } from './usage-details-readings-fallback'
+import { getUsageProviderAccountsSectionId } from './usage-provider-settings-target'
 import type { UsageDetailsAgentSection, UsageDetailsWindowPool } from './usage-details-model'
 
 type ProviderId = ProviderRateLimits['provider']
@@ -305,6 +306,12 @@ export function UsageDetailsSubContentView({
                           resetAction={resetAction}
                           canSignIn={canSignIn(section.provider)}
                           onSignIn={() => onSignIn(section.provider)}
+                          // Why: onSignIn already closes the dialog and opens this agent's Accounts section.
+                          onOpenAccounts={
+                            getUsageProviderAccountsSectionId(section.provider)
+                              ? () => onSignIn(section.provider)
+                              : undefined
+                          }
                           onHoverAccount={(accountId) =>
                             setHovered(accountId ? { provider: section.provider, accountId } : null)
                           }

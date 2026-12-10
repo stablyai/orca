@@ -132,6 +132,7 @@ export function UsageDetailsAccountTable({
   resetAction,
   canSignIn,
   onSignIn,
+  onOpenAccounts,
   onHoverAccount,
   onOpenRowTipKeyChange,
   onSuppressedResetKeyChange
@@ -147,6 +148,7 @@ export function UsageDetailsAccountTable({
   resetAction: React.ReactNode
   canSignIn: boolean
   onSignIn: () => void
+  onOpenAccounts?: () => void
   onHoverAccount: (accountId: string | null) => void
   onOpenRowTipKeyChange: (updater: (prev: string | null) => string | null) => void
   onSuppressedResetKeyChange: (updater: (prev: string | null) => string | null) => void
@@ -221,6 +223,9 @@ export function UsageDetailsAccountTable({
             {account.active && resetAction ? (
               <span
                 className="shrink-0"
+                // Why: the reset is its own action, not a click on the row.
+                onClick={(event) => event.stopPropagation()}
+                onKeyDown={(event) => event.stopPropagation()}
                 onMouseEnter={() => onSuppressedResetKeyChange(() => rowKey)}
                 onMouseLeave={() =>
                   onSuppressedResetKeyChange((prev) => (prev === rowKey ? null : prev))
@@ -250,8 +255,25 @@ export function UsageDetailsAccountTable({
                     ? 'min-h-[44px] px-3 py-1.5 hover:bg-accent/60'
                     : 'grid min-h-[44px] items-center gap-x-2 px-3 py-1.5 hover:bg-accent/60',
                   accountIdx > 0 && 'border-t border-border/60',
-                  highlightedAccountId === account.id && 'bg-accent/60'
+                  highlightedAccountId === account.id && 'bg-accent/60',
+                  onOpenAccounts && 'cursor-pointer outline-none focus-visible:bg-accent/60'
                 )}
+                {...(onOpenAccounts
+                  ? {
+                      role: 'button',
+                      tabIndex: 0,
+                      onClick: onOpenAccounts,
+                      onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => {
+                        if (
+                          event.target === event.currentTarget &&
+                          (event.key === 'Enter' || event.key === ' ')
+                        ) {
+                          event.preventDefault()
+                          onOpenAccounts()
+                        }
+                      }
+                    }
+                  : {})}
                 style={
                   stackedWindows
                     ? undefined
