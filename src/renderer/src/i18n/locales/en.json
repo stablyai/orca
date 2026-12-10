@@ -3369,7 +3369,9 @@
             "f518e89aa5": "Project already exists in that profile",
             "f03ae7f27b": "Failed to transfer project",
             "signInTimedOut": "Sign-in timed out",
-            "authStatusFailed": "Could not verify your organization sign-in status."
+            "authStatusFailed": "Could not verify your organization sign-in status.",
+            "switchedReopen": "Profile switched. Reopen Orca to finish.",
+            "movedReopen": "Project moved. Reopen Orca to finish."
           }
         },
         "runtime": {

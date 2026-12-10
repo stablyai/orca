@@ -9,6 +9,7 @@ import type {
   CreateCloudLinkedOrcaProfileResult,
   FindOrcaProfileProjectsByPathArgs,
   FindOrcaProfileProjectsByPathResult,
+  OrcaProfileAppExit,
   RefreshCurrentOrcaProfileAuthResult,
   SwitchOrcaProfileArgs,
   SwitchOrcaProfileResult,
@@ -122,14 +123,22 @@ async function runBeforeProfileRelaunch(
 
 type ProfileRelaunchReason = Extract<AppRelaunchReason, `profile-${string}`>
 
-function scheduleProfileRelaunch(reason: ProfileRelaunchReason, sender: WebContents): void {
+function scheduleProfileRelaunch(
+  reason: ProfileRelaunchReason,
+  sender: WebContents
+): OrcaProfileAppExit {
   if (!sender.isDestroyed()) {
     sender.send('app:restart-committed')
   }
   // Normal quit preserves renderer scrollback, PTY teardown, stats flush and final daemon checkpoints.
   setTimeout(quitProcess, 150)
-  // The profile change cannot be undone, so a failed registration still quits and only rejects the request.
-  relaunchApp(reason)
+  try {
+    relaunchApp(reason)
+    return 'relaunching'
+  } catch {
+    // The profile change cannot be undone, so Orca still quits; relaunchApp recorded the failure.
+    return 'relaunch-failed'
+  }
 }
 
 export function registerOrcaProfileActionHandlers(
@@ -175,9 +184,7 @@ export function registerOrcaProfileActionHandlers(
       setActiveOrcaProfile(profileId)
       await runBeforeProfileRelaunch(options)
 
-      scheduleProfileRelaunch('profile-switch', event.sender)
-
-      return { status: 'relaunching' }
+      return { status: scheduleProfileRelaunch('profile-switch', event.sender) }
     }
   )
 
@@ -205,13 +212,14 @@ export function registerOrcaProfileActionHandlers(
         )
         if (result.status === 'transferred') {
           await runBeforeProfileRelaunch(options)
+          let appExit: OrcaProfileAppExit
           try {
             setActiveOrcaProfile(args.targetProfileId)
           } finally {
             // The source has already changed and its writer cannot resume.
-            scheduleProfileRelaunch('profile-transfer', event.sender)
+            appExit = scheduleProfileRelaunch('profile-transfer', event.sender)
           }
-          return { ...result, willRelaunch: true }
+          return { ...result, appExit }
         }
         return result
       }
