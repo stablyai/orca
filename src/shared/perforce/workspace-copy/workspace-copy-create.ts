@@ -225,8 +225,9 @@ async function createClientAndAdopt(
     phase: 'creating-client',
     message: `Creating client ${names.client} on ${choice.stream}`
   })
-  await createCopyClient(host, source, names, choice.stream)
-  created.client = true
+  await createCopyClient(host, source, names, choice.stream, () => {
+    created.client = true
+  })
   onProgress({
     phase: 'adopting',
     message: 'Recording the copied files in the new client (nothing is downloaded)'

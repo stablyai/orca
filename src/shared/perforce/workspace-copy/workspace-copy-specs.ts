@@ -38,7 +38,8 @@ export async function createCopyClient(
   host: WorkspaceCopyHost,
   source: CopySource,
   names: WorkspaceCopyNames,
-  stream: string
+  stream: string,
+  onSaved: () => void
 ): Promise<void> {
   const spec = parseP4Spec(await p4OrThrow(host, ['client', '-o', source.client], source.root))
   // The View names the source client on its right-hand side; a stream client regenerates it on save.
@@ -50,6 +51,8 @@ export async function createCopyClient(
   spec.set('Stream', [stream])
   spec.set('Description', [`Orca workspace copy of ${source.client}.`])
   await p4OrThrow(host, ['client', '-i'], source.root, formatP4Spec(spec))
+  // Why before the check: a failed lookup must still leave the saved client to the rollback.
+  onSaved()
   if (!(await findClient(host, names.client, source.root))) {
     throw new WorkspaceCopyError(
       'perforce',
