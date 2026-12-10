@@ -234,18 +234,9 @@ export const BackendRuntimeJiraImageParamsSchema = lazyZodSchema(() =>
     .strip()
 )
 
-// Main fetches the image itself through Chromium; only the request crosses the port.
 export const BackendRuntimeJiraImageResultSchema = lazyZodSchema(() =>
   z
-    .object({
-      url: z
-        .string()
-        .regex(/^https?:\/\//i)
-        .max(16_384),
-      headers: z.array(z.tuple([z.string().max(256), z.string().max(16_384)])).max(64),
-      redirect: z.enum(['error', 'follow']),
-      mimeType: z.string().min(1).max(128)
-    })
+    .object({ mimeType: z.string().min(1).max(128), dataBase64: z.string() })
     .strip()
     .nullable()
 )
@@ -271,6 +262,13 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       .object({
         op: z.literal('jiraGrant'),
         grants: z.array(JiraImageGrantSnapshotSchema).max(2048)
+      })
+      .strip(),
+    z
+      .object({
+        op: z.literal('proxySettings'),
+        httpProxyUrl: z.string().max(2048).nullable().optional(),
+        httpProxyBypassRules: z.string().max(16_384).nullable().optional()
       })
       .strip()
   ])

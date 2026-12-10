@@ -202,36 +202,32 @@ function resolveBinaryRequestUrl(site: JiraSite, pathOrUrl: string): URL {
   throw new JiraApiError('Jira attachment URL must use the configured site origin.', null)
 }
 
-/** The validated URL and headers for one attachment download, so another process can run it. */
-export function jiraBinaryRequest(
-  client: JiraClientForSite,
-  pathOrUrl: string
-): { url: URL; headers: Headers; redirect: 'error' | 'follow' } {
-  const headers = new Headers()
-  // Binary attachments must not inherit JSON content negotiation.
-  headers.set('Accept', '*/*')
-  headers.set('User-Agent', JIRA_API_USER_AGENT)
-  headers.set('Authorization', client.authorization)
-  return {
-    url: resolveBinaryRequestUrl(client.site, pathOrUrl),
-    headers,
-    redirect: isJiraGatewayBaseUrl(apiBaseUrl(client.site)) ? 'error' : 'follow'
-  }
-}
-
 export async function jiraRequestBinary(
   client: JiraClientForSite,
   pathOrUrl: string,
   options: { maxBytes?: number; signal?: AbortSignal } = {}
 ): Promise<{ data: ArrayBuffer; contentType: string }> {
-  const { url: requestUrl, headers, redirect } = jiraBinaryRequest(client, pathOrUrl)
+  const requestUrl = resolveBinaryRequestUrl(client.site, pathOrUrl)
+  const headers = new Headers()
+  // Binary attachments must not inherit JSON content negotiation.
+  headers.set('Accept', '*/*')
+  headers.set('User-Agent', JIRA_API_USER_AGENT)
+  headers.set('Authorization', client.authorization)
   const controller = new AbortController()
   const signal = options.signal
     ? AbortSignal.any([options.signal, controller.signal])
     : controller.signal
   try {
     const maxBytes = options.maxBytes ?? 2 * 1024 * 1024
-    const response = await jiraFetch(requestUrl.toString(), { headers, signal, redirect }, maxBytes)
+    const response = await jiraFetch(
+      requestUrl.toString(),
+      {
+        headers,
+        signal,
+        ...(isJiraGatewayBaseUrl(apiBaseUrl(client.site)) ? { redirect: 'error' as const } : {})
+      },
+      maxBytes
+    )
     if (!response.ok) {
       throw await toJiraApiError(response, requestUrl.toString())
     }

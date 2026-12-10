@@ -22,7 +22,7 @@ async function startBackend(): Promise<{ grants: GrantsModule; cache: CacheModul
 
 describe('backend Jira image reader', () => {
   let backend: { grants: GrantsModule; cache: CacheModule }
-  let incarnation: string
+  let incarnation: string | null
 
   beforeEach(async () => {
     backend = await startBackend()
@@ -32,8 +32,6 @@ describe('backend Jira image reader', () => {
   function createReader(): ReturnType<typeof createBackendJiraImageReader> {
     const reader = createBackendJiraImageReader({
       getIncarnation: () => incarnation,
-      fetch: async () =>
-        new Response(new Uint8Array([0, 1, 2, 3]), { headers: { 'content-type': 'image/png' } }),
       callRuntimeControl: async (_method, params) => {
         const { reference, fallback } = params as {
           reference: string
@@ -43,12 +41,7 @@ describe('backend Jira image reader', () => {
           backend.grants.restoreAttachmentImageGrant(fallback)
         }
         return backend.grants.attachmentImageGrant(reference)
-          ? {
-              url: 'https://example.atlassian.net/a',
-              headers: [],
-              redirect: 'follow',
-              mimeType: 'image/png'
-            }
+          ? { mimeType: 'image/png', dataBase64: 'AAECAw==' }
           : null
       }
     })
@@ -73,7 +66,21 @@ describe('backend Jira image reader', () => {
     backend = await startBackend()
     incarnation = 'incarnation-b'
     const image = await reader.read(reference)
-    expect(image && [...new Uint8Array(await image.arrayBuffer())]).toEqual([0, 1, 2, 3])
+    expect(image && [...image.data]).toEqual([0, 1, 2, 3])
+
+    backend.cache.clearAttachmentImagesForSite('site-1')
+
+    expect(await reader.read(reference)).toBeNull()
+  })
+
+  it('records the backend that answered when a read raced its startup', async () => {
+    const reader = createReader()
+    const reference = jiraImageReference(backend.grants.registerAttachmentImageGrant(client, meta))!
+    backend = await startBackend()
+    incarnation = null
+    const call = reader.read(reference)
+    incarnation = 'incarnation-b'
+    expect(await call).not.toBeNull()
 
     backend.cache.clearAttachmentImagesForSite('site-1')
 

@@ -12,6 +12,7 @@ import {
 } from '../../../shared/backend/backend-runtime-contract'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-state'
+import { applyElectronProxySettings } from '../../network/proxy-settings'
 import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
 import {
   broadcastGitHubWorkItemMutation,
@@ -206,6 +207,10 @@ export function createBackendRuntimeForwarder(
         }
         if (parsed.op === 'jiraGrant') {
           onJiraGrants?.(parsed.grants)
+          return null
+        }
+        if (parsed.op === 'proxySettings') {
+          await applyElectronProxySettings(parsed)
           return null
         }
         if (parsed.channel === 'gh:prRefreshEvent') {

@@ -7,26 +7,21 @@ import { readFetchResponseBytesWithinLimit } from '../../shared/network/fetch-re
 import { getMainHttpClient } from '../network/http-client'
 import { ensureElectronProxyFromEnvironment } from '../network/proxy-settings'
 
-/** Fetches on main's Chromium session so proxy, PAC, proxy sign-in and OS certificates apply. */
-export async function fetchWithMainSession(url: string, init: RequestInit): Promise<Response> {
-  const httpClient = getMainHttpClient()
-  const proxySession = httpClient.proxySession()
-  await ensureElectronProxyFromEnvironment({
-    ...(proxySession ? { proxySession } : {}),
-    probeUrl: url
-  }).catch(() => {})
-  return httpClient.fetch(url, init)
-}
-
-/** Runs one backend integration request on main and returns the buffered reply. */
+/** Runs a backend integration request on main's Chromium session so proxy, PAC, proxy sign-in and OS certificates apply. */
 export async function relayDesktopHttpFetch(
   rawParams: unknown,
   signal: AbortSignal
 ): Promise<DesktopHttpFetchResult> {
   const params = DesktopHttpFetchParamsSchema.parse(rawParams)
+  const httpClient = getMainHttpClient()
+  const proxySession = httpClient.proxySession()
+  await ensureElectronProxyFromEnvironment({
+    ...(proxySession ? { proxySession } : {}),
+    probeUrl: params.url
+  }).catch(() => {})
   const controller = new AbortController()
   try {
-    const response = await fetchWithMainSession(params.url, {
+    const response = await httpClient.fetch(params.url, {
       method: params.method,
       headers: params.headers,
       body: params.body,
