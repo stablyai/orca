@@ -2,7 +2,11 @@ import { Terminal } from '@xterm/xterm'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebglAddon } from '@xterm/addon-webgl'
 import type { TerminalDocumentTerminal } from './document-terminal-shape'
-import type { TerminalDocumentStart, TerminalViewportChange } from './document-host-seams'
+import {
+  shouldSkipWebglRenderer,
+  type TerminalDocumentStart,
+  type TerminalViewportChange
+} from './document-host-seams'
 import { TERMINAL_DOCUMENT_MARKUP } from '../terminal-webview-html/document-markup'
 import { TERMINAL_DOCUMENT_ELEMENT_STYLE } from '../terminal-webview-html/document-style'
 import { scopeStyleToHost } from '../../style-scoping/document-style-scoping'
@@ -71,6 +75,9 @@ ${prefix} #selection-overlay, ${prefix} #scroll-indicator { position: absolute; 
 
 // Null WebGL addon selects the existing DOM fallback; log it because rendering is slower.
 function createPageWebglAddon(onFallback: (reason: string) => void) {
+  if (shouldSkipWebglRenderer()) {
+    return null
+  }
   try {
     return new WebglAddon()
   } catch (error) {

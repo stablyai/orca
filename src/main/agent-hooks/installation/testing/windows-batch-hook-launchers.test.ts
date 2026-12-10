@@ -141,6 +141,33 @@ describe.skipIf(process.platform !== 'win32')('Windows batch hook delivery', () 
     expect(requests[0].get('payload')).toBe(payload)
   })
 
+  // Why (#62176): curl has no implicit loopback exemption, so HTTP_PROXY would send the post and the hook token to the proxy.
+  it('posts straight to Orca when HTTP_PROXY is set', async () => {
+    const proxied: string[] = []
+    const proxy = createServer((request, response) => {
+      proxied.push(`${request.method} ${request.url}`)
+      response.writeHead(502).end()
+    })
+    await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve))
+    const proxyAddress = proxy.address()
+    if (!proxyAddress || typeof proxyAddress === 'string') {
+      throw new Error('Expected a loopback proxy port')
+    }
+    try {
+      const script = join(root, 'command-code.cmd')
+      writeFileSync(script, buildCommandCodeManagedScript())
+
+      await launch(script, { HTTP_PROXY: `http://127.0.0.1:${proxyAddress.port}` })
+    } finally {
+      await new Promise<void>((resolve) => proxy.close(() => resolve()))
+    }
+
+    expect(proxied).toEqual([])
+    expect(tokens).toEqual(['fixture-token'])
+    expect(requests).toHaveLength(1)
+    expect(requests[0].get('payload')).toBe(payload)
+  })
+
   it('forwards JCode metadata containing exclamation marks literally', async () => {
     expect(new JcodeHookService().install().managedHooksPresent).toBe(true)
     const worktreeId = 'C:\\folder! with !marks!'

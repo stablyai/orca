@@ -127,7 +127,11 @@ export async function readSessionModels(
   // Read before probing moves the session: a chat its settings do not move starts here.
   const openedOn =
     spec.configuredModel && launchedModel === undefined ? options.configuredDefault() : undefined
-  let models = applyConfigModelEfforts(acpCatalogModels(spec.dialect, options), configEfforts, 'unknown-only')
+  let models = applyConfigModelEfforts(
+    acpCatalogModels(spec.dialect, options),
+    configEfforts,
+    'unknown-only'
+  )
   const attemptedModels: string[] = []
   const snapshot = () => ({ models: [...models], attemptedModels: [...attemptedModels] })
   const partial = () => {
@@ -151,10 +155,10 @@ export async function readSessionModels(
       const indices = new Map(models.map((model, index) => [model.id, index]))
       const directEffortProbe =
         !spec.dialect.effortChangesModel && Boolean(spec.dialect.probesModelEfforts)
-      // Never eager-probe every model at startup for effortChangesModel agents (e.g. OpenCode 2.x);
-      // probe only explicitly demanded models (and any arriving via deferred.demanded()).
+      const eagerEffortProbe = directEffortProbe && spec.dialect.probesModelEfforts === 'eager'
+      // effortChangesModel and on-demand agents probe only demanded models, never the whole catalog.
       const remaining = new Set(
-        selectedModels ?? (directEffortProbe ? models.map((model) => model.id) : [])
+        selectedModels ?? (eagerEffortProbe ? models.map((model) => model.id) : [])
       )
       const visited = new Set<string>()
       const initialDemanded = new Set(selectedModels)
