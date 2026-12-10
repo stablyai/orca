@@ -1,3 +1,4 @@
+import { activateGridCellFromFocus } from '@/lib/workspace/grid-view/grid-view-focus-activation'
 import React, { useMemo } from 'react'
 import type { TabGroupLayoutNode } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { ActivityTerminalPortalTarget } from '../../activity/terminal-portal/activity-terminal-portal'
@@ -87,8 +88,9 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
       }
       style={cellStyle}
       onPointerDownCapture={onCellPointerDown ? () => onCellPointerDown(worktreeId) : undefined}
-      // Focus reaching a cell another way (Tab, assistive tech) makes it the active one too.
-      onFocusCapture={onCellPointerDown ? () => onCellPointerDown(worktreeId) : undefined}
+      // Focus reaching a cell another way (Tab, assistive tech) makes it the active one too, but
+      // only right after user input: focus that moves by itself never switches the active cell.
+      onFocusCapture={onCellPointerDown ? () => activateGridCellFromFocus(worktreeId) : undefined}
       inert={!isVisible}
       aria-hidden={!isVisible}
       data-workspace-surface-id={worktreeId}
