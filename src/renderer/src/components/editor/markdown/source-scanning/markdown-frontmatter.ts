@@ -48,8 +48,8 @@ export function frontMatterRichEditing(frontMatter: FrontMatter): {
 }
 
 function prependFrontMatter(raw: string, body: string): string {
-  // Preserve raw block spacing; add a terminating newline only when absent so repeated saves do not accumulate newlines.
-  const normalizedRaw = raw.endsWith('\n') ? raw : `${raw}${frontMatterLineEnding(raw)}`
+  // Preserve raw block spacing; separate a body only when the delimiter lacks a newline, so saves never add one at EOF.
+  const normalizedRaw = !body || raw.endsWith('\n') ? raw : `${raw}${frontMatterLineEnding(raw)}`
   return `${normalizedRaw}${body}`
 }
 

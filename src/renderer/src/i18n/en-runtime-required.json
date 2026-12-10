@@ -67,6 +67,7 @@
   "agentLaunch": {
     "opencode": {
       "invalidConfig": "OpenCode could not apply this model choice to the launch configuration. Check the OpenCode launch configuration and try again, or omit the model choice.",
+      "notFound": "OpenCode could not be found. Install OpenCode or set the OpenCode command in Settings to its full path, or omit the model choice.",
       "unsupportedLaunch": "OpenCode cannot apply this model choice to this launch. Start a fresh local terminal with supported launch arguments, or omit the model choice.",
       "updateRequired": "OpenCode cannot safely start with a chosen model on this version. Update OpenCode to a supported release, or omit the model choice."
     }
@@ -4453,6 +4454,12 @@
     "filter": {
       "ariaActiveCount_one": "Filter: {{count}} active.",
       "ariaActiveCount_other": "Filter: {{count}} active."
+    }
+  },
+  "wslMove": {
+    "entry": {
+      "hostRowOffer_one": "{{count}} project opens this distro's files from Windows.",
+      "hostRowOffer_other": "{{count}} projects open this distro's files from Windows."
     }
   }
 }

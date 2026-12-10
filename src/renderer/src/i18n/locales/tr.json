@@ -9,7 +9,8 @@
     "opencode": {
       "updateRequired": "OpenCode bu sürümde seçilen modelle güvenli biçimde başlatılamıyor. OpenCode'u desteklenen bir sürüme güncelleyin veya model seçimini kaldırın.",
       "invalidConfig": "Bu model seçimi OpenCode başlatma yapılandırmasına uygulanamadı. OpenCode başlatma yapılandırmasını kontrol edip yeniden deneyin veya model seçimini kaldırın.",
-      "unsupportedLaunch": "Seçilen model bu OpenCode başlatma işleminde kullanılamıyor. Desteklenen başlatma argümanlarıyla yeni bir yerel terminal başlatın veya model seçimini kaldırın."
+      "unsupportedLaunch": "Seçilen model bu OpenCode başlatma işleminde kullanılamıyor. Desteklenen başlatma argümanlarıyla yeni bir yerel terminal başlatın veya model seçimini kaldırın.",
+      "notFound": "OpenCode bulunamadı. OpenCode'u yükleyin veya Ayarlar'da OpenCode komutu olarak tam yolunu belirtin ya da model seçimini kaldırın."
     },
     "terminalPreparationFailed": "{{value0}} için terminal açılamadı. Çalışma alanı bağlantısını ve aracı ayarlarını kontrol edip yeniden deneyin.",
     "terminalPromptFailed": "Orca {{value0}} için bir terminal açtı ancak isteminizi iletemedi. İstemi bu terminalde gönderin."
@@ -1888,7 +1889,7 @@
       "fileChangedOnDisk": "{{file}} diskte değişti.",
       "pictureCurrent": "Mevcut görsel",
       "agent": "Ajan",
-      "agentModelDescription": "Bot konuşmaları ve otomasyonlar için kullanılır. Yeni bir model yeni konuşmalara uygulanır; Ana sohbet mevcut modelini korur.",
+      "agentModelDescription": "Bot konuşmaları ve otomasyonlar için kullanılır. Model ve seçenek değişiklikleri mevcut Ana sohbetlere bir sonraki mesajda uygulanır.",
       "permissions": "İzinler",
       "permissionsDescription": "Yeni oturumların başlangıç izni. Bunun ötesindeki her şey oturumda sorulur.",
       "active": "Etkin",
@@ -31940,6 +31941,11 @@
     "removal": {
       "gitUnconfirmed": "Git ile doğrulama yapılamadığı için temizleme tamamlanamadı",
       "replacementCheckoutKept": "Yeni bir checkout artık bu klasörü kullandığı için klasör korundu"
+    }
+  },
+  "statusBar": {
+    "plugins": {
+      "unavailableOnPage": "Bu sayfada kullanılamaz"
     }
   }
 }

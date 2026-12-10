@@ -43,8 +43,10 @@ export async function sendUsageLimitContinue(args: {
   eligible: (id: string, cut: HostUsageLimitCut) => cut is UsageLimitContinueSendCut
   id: string
   cut: UsageLimitContinueSendCut
+  onAccepted?: () => void
+  onTerminalFailure?: () => Promise<void> | void
 }): Promise<void> {
-  const { deps, holds, cold, attempts, eligible, id, cut } = args
+  const { deps, holds, cold, attempts, eligible, id, cut, onAccepted, onTerminalFailure } = args
   // Earlier sends take time; moved sources resolve again, once per new witness for every chat.
   if (!holds.bindingHolds(id, deps.host, holds.attributionBinding(id))) {
     await holds.attribute(id, deps.host, cut, deps.now())
@@ -92,6 +94,7 @@ export async function sendUsageLimitContinue(args: {
       }
     })
     if (result.ok) {
+      onAccepted?.()
       return
     }
     if (result.refusal.details?.reason === 'continuationSuperseded') {
@@ -99,21 +102,26 @@ export async function sendUsageLimitContinue(args: {
       return
     }
     attempts.set(id, attempt)
+    if (attempt.count >= 5) {
+      await onTerminalFailure?.()
+    }
   } catch (error) {
     if (error instanceof RestartContinuationSupersededError) {
       await deferUnchangedCut(cold, attempts, id, cut, at)
       return
     }
     // An exception cannot prove the message was refused before acceptance; never send it twice.
-    attempts.set(
-      id,
+    const nextAttempt =
       error instanceof AgentSessionPreDispatchError ? attempt : { ...attempt, unconfirmed: true }
-    )
+    attempts.set(id, nextAttempt)
     deps.host.logger.warn('automatic continue could not be confirmed', {
       scope: 'usage-limit-continue',
       sessionId: id,
       error
     })
+    if (nextAttempt.unconfirmed || nextAttempt.count >= 5) {
+      await onTerminalFailure?.()
+    }
   }
   deps.publish(id)
 }

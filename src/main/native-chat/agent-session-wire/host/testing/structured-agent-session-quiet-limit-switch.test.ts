@@ -24,6 +24,8 @@ async function setupQuietSwitchRig(agent: 'claude' | 'codex') {
     agent === 'claude'
       ? { variable: 'CLAUDE_CONFIG_DIR', path: '/tmp/orca-quiet-claude' }
       : { variable: 'CODEX_HOME', path: '/tmp/orca-quiet-codex' }
+  let currentHome = home
+  let moveCount = 0
   let after = 0
   let asleep = false
   let idle = true
@@ -35,12 +37,20 @@ async function setupQuietSwitchRig(agent: 'claude' | 'codex') {
     after: () => after,
     idle: () => idle,
     stateKey: () => stateVersion,
-    switch: (request) => switchHandler(request)
+    switch: async (request) => {
+      const result = await switchHandler(request)
+      if (result && !('reasons' in result)) {
+        moveCount += 1
+        currentHome = { ...home, path: `${home.path}-moved-${moveCount}` }
+      }
+      return result
+    }
   }
   const rig = await createQueuedMessageTestRig({
     ...(agent === 'claude' ? { agent: 'claude' as const } : {}),
+    restartable: true,
     attach: { accountHome: home },
-    acquiredAccountHome: () => home,
+    acquiredAccountHome: () => currentHome,
     now: () => NOW + 1000,
     usageLimitAutoContinue: {
       isAccountSwitchingEnabled: () => true,
@@ -56,6 +66,7 @@ async function setupQuietSwitchRig(agent: 'claude' | 'codex') {
   await eventually(() =>
     expect(rig.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
   )
+  rig.host.deps.launchAccountHome = async () => currentHome
   await rig.host.setSessionTabVisibility(SESSION, true)
   const { journal } = await rig.host.conversation(SESSION)
 
@@ -75,6 +86,23 @@ async function setupQuietSwitchRig(agent: 'claude' | 'codex') {
   })
 
   const fence = () => rig.store.getRecord(SESSION)!.lease.runtimeFence
+  const settledDispatches = new Set<string>()
+  const settleContinuations = async () => {
+    await eventually(() => {
+      if (rig.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting') {
+        rig.proveOpen()
+      }
+      expect(
+        rig.dispatch.mock.calls.some(([call]) => !settledDispatches.has(call.clientMessageId))
+      ).toBe(true)
+    })
+    for (const [call] of rig.dispatch.mock.calls) {
+      if (!settledDispatches.has(call.clientMessageId)) {
+        settledDispatches.add(call.clientMessageId)
+        await rig.settleAccepted(call.clientMessageId, call.clientMessageId)
+      }
+    }
+  }
   const startTurn = async (name: string) => {
     await journal.appendItem(
       { provider: 'orca', clientMessageId: name },
@@ -125,6 +153,7 @@ async function setupQuietSwitchRig(agent: 'claude' | 'codex') {
     completions,
     fence,
     startTurn,
+    settleContinuations,
     failWithUsageLimit,
     setAfter: (v: number) => void (after = v),
     setAsleep: (v: boolean) => void (asleep = v),
@@ -151,6 +180,7 @@ for (const agent of ['claude', 'codex'] as const) {
       expect(ctx.completions).toEqual([])
       releaseMove()
       expect(await movedPromise).toBe('moved')
+      await ctx.settleContinuations()
       await ctx.rig.host.usageLimitContinue.tick()
       // Continuation runs: still zero failure completions.
       await ctx.startTurn('turn-after-move')
@@ -162,6 +192,11 @@ for (const agent of ['claude', 'codex'] as const) {
 
       // 2. Failed switch ('stays'): held until sweep settles, then announces the exact failure once.
       ctx.bumpState()
+      await ctx.journal.appendItem(
+        { provider: 'orca', clientMessageId: 'user-stays' },
+        { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'next prompt' }] },
+        { fence: ctx.fence(), turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
       let releaseStays!: () => void
       const staysGate = new Promise<void>((resolve) => {
         releaseStays = resolve
@@ -320,6 +355,7 @@ it('keeps published status working while switching, folds Failed after into Move
     const verdict = ctx.rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, turnId)
     releaseSwitch()
     expect(await verdict).toBe('moved')
+    await ctx.settleContinuations()
     await eventually(async () => {
       const { items } = await readTestJournalSnapshot(ctx.rig.journal())
       expect(selectStructuredAgentSettledTurns(items).get(userKey('user-silent'))).toBeNull()
