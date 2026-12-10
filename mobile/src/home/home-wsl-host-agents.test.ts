@@ -65,6 +65,13 @@ const desktop = (agents: HostWorktreeInfo['agents']): HostWorktreeInfo => ({
 })
 
 describe('Home WSL host agents', () => {
+  // Known limit: copies of one store (a cloned machine image) share an installation id and list as one.
+  it('lists hosts that share an installation id once, even when they are different machines', () => {
+    const twin: MobileRelayHost = { ...paired, hostId: 'runtime:mac-clone', label: 'Clone Mac' }
+    const picks = pickHomeWslHosts(['desk-a', 'desk-b'], { 'desk-a': [paired], 'desk-b': [twin] })
+    expect(picks).toEqual([{ desktopHostId: 'desk-a', host: paired }])
+  })
+
   it('reads a WSL host two desktops relay through the first one only', () => {
     const picks = pickHomeWslHosts(['desk-a', 'desk-b'], { 'desk-a': [wsl], 'desk-b': [wsl] })
     expect(picks).toEqual([{ desktopHostId: 'desk-a', host: wsl }])
