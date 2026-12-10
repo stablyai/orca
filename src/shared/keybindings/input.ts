@@ -16,7 +16,7 @@ import { hasModifier } from './parser'
 import { keybindingValidationFailure } from './keybinding-diagnostic-copy'
 
 export * from './input-key-identities'
-import { keyTokenFromInput } from './input-key-identities'
+import { keyTokenForRecording, MAC_SHORTCUT_LAYOUT_UNAVAILABLE } from './input-key-identities'
 
 // Why: the platform primary modifier canonicalizes to Mod (Cmd on macOS / Ctrl elsewhere), mirroring normal capture.
 export function canonicalDoubleTapToken(
@@ -44,7 +44,10 @@ export function keybindingFromInputWithOptions(
       options
     )
   }
-  const key = keyTokenFromInput(input, platform)
+  const key = keyTokenForRecording(input, platform)
+  if (key === MAC_SHORTCUT_LAYOUT_UNAVAILABLE) {
+    return keybindingValidationFailure('keyboardLayoutUnavailable')
+  }
   if (!key) {
     return keybindingValidationFailure('modifierOnly')
   }

@@ -2,6 +2,7 @@
 import './diagnostics/react-commits/react-devtools-commit-hook-shim'
 import './diagnostics/react-commits/react-commit-cascade-observer'
 import './assets/main.css'
+import './lib/keyboard-layout/desktop-shortcut-layout'
 
 import { StrictMode } from 'react'
 import { useTranslation } from 'react-i18next'

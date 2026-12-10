@@ -6,7 +6,7 @@ import type {
 } from './types'
 import { DEFINITIONS_BY_ID, DIGIT_INDEX_KEY_PATTERN } from './definitions'
 import { canonicalizeParsedKeybinding, parseKeybinding } from './parser'
-import { digitKeyMatches } from './matching-key'
+import { keyTokenFromInput } from './input-key-identities'
 import {
   getDefaultBindings,
   getEffectiveKeybindingsForAction,
@@ -62,13 +62,8 @@ export function keybindingRunsInChatPrompt(
 }
 
 export function digitFromInput(input: KeybindingInput, platform: NodeJS.Platform): string | null {
-  for (let value = 1; value <= 9; value++) {
-    const digit = String(value)
-    if (digitKeyMatches(input, digit, platform)) {
-      return digit
-    }
-  }
-  return null
+  const key = keyTokenFromInput(input, platform)
+  return key && DIGIT_INDEX_KEY_PATTERN.test(key) ? key : null
 }
 
 // Why: a digit-index row's representative chord fires for any 1-9 — reuse its modifiers with the pressed digit via the normal matcher.

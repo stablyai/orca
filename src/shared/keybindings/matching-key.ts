@@ -6,11 +6,9 @@ import {
 } from './definitions-support'
 import { hasModifier, parseKeybinding } from './parser'
 import {
-  canFallBackToPhysicalCode,
+  keyTokenFromInput,
   logicalKeyTokenFromInput,
   physicalCodeKeyTokenFromInput,
-  numpadCodeKeyTokenFromInput,
-  shouldUseMacOptionComposedCaptureFallback,
   isPunctuationKeyToken
 } from './input-key-identities'
 
@@ -48,77 +46,6 @@ export function modifierStateMatches(
   )
 }
 
-export function shouldUseMacOptionLetterPhysicalFallback(
-  parsed: ParsedKeybinding,
-  input: KeybindingInput,
-  platform: NodeJS.Platform
-): boolean {
-  // Why: macOS Option+letter reports composed characters (Option+A -> å), leaving no logical Latin key for Alt shortcuts.
-  return (
-    getKeybindingPlatform(platform) === 'darwin' &&
-    parsed.alt &&
-    hasModifier(input, 'alt') &&
-    logicalKeyTokenFromInput(input) === null
-  )
-}
-
-export function shouldUseMacOptionPunctuationPhysicalFallback(
-  parsed: ParsedKeybinding,
-  input: KeybindingInput,
-  platform: NodeJS.Platform
-): boolean {
-  // Why: macOS Option+punctuation reports composed dead-key values, leaving no logical bracket token for Alt shortcuts.
-  return (
-    getKeybindingPlatform(platform) === 'darwin' &&
-    parsed.alt &&
-    hasModifier(input, 'alt') &&
-    logicalKeyTokenFromInput(input) === null
-  )
-}
-
-export function letterKeyMatches(
-  input: KeybindingInput,
-  letter: string,
-  parsed: ParsedKeybinding,
-  platform: NodeJS.Platform
-): boolean {
-  const logicalKey = logicalKeyTokenFromInput(input)
-  if (logicalKey && logicalKey.length === 1 && logicalKey >= 'A' && logicalKey <= 'Z') {
-    return logicalKey === letter.toUpperCase()
-  }
-  return (
-    (canFallBackToPhysicalCode(input, platform) ||
-      shouldUseMacOptionLetterPhysicalFallback(parsed, input, platform)) &&
-    input.code === `Key${letter.toUpperCase()}`
-  )
-}
-
-export function digitKeyMatches(
-  input: KeybindingInput,
-  digit: string,
-  platform: NodeJS.Platform
-): boolean {
-  const logicalKey = logicalKeyTokenFromInput(input)
-  if (logicalKey && logicalKey.length === 1 && logicalKey >= '0' && logicalKey <= '9') {
-    return logicalKey === digit
-  }
-  const macOptionDigit =
-    logicalKey === null && shouldUseMacOptionComposedCaptureFallback(input, platform)
-  return (
-    (canFallBackToPhysicalCode(input, platform) || macOptionDigit) && input.code === `Digit${digit}`
-  )
-}
-
-export function semanticPunctuationKey(input: KeybindingInput): string | null {
-  const logicalKey = logicalKeyTokenFromInput(input)
-  return isPunctuationKeyToken(logicalKey) ? logicalKey : null
-}
-
-export function physicalPunctuationKey(input: KeybindingInput): string | null {
-  const physicalKey = physicalCodeKeyTokenFromInput(input)
-  return isPunctuationKeyToken(physicalKey) ? physicalKey : null
-}
-
 export function shouldUseSemanticPunctuation(
   parsed: ParsedKeybinding,
   input: KeybindingInput,
@@ -132,7 +59,7 @@ export function shouldUseSemanticPunctuation(
     hasModifier(input, 'control') &&
     hasModifier(input, 'alt') &&
     !hasModifier(input, 'meta') &&
-    physicalPunctuationKey(input) === null
+    !isPunctuationKeyToken(physicalCodeKeyTokenFromInput(input))
   ) {
     return false
   }
@@ -145,42 +72,15 @@ export function keyMatches(
   parsed: ParsedKeybinding,
   platform: NodeJS.Platform
 ): boolean {
-  if (parsedKey.length === 1 && parsedKey >= 'A' && parsedKey <= 'Z') {
-    return letterKeyMatches(input, parsedKey, parsed, platform)
-  }
-  if (parsedKey.length === 1 && parsedKey >= '0' && parsedKey <= '9') {
-    return digitKeyMatches(input, parsedKey, platform)
-  }
-
-  if (parsedKey === 'NumpadAdd' || parsedKey === 'NumpadSubtract') {
-    return (
-      numpadCodeKeyTokenFromInput(input) === parsedKey ||
-      logicalKeyTokenFromInput(input) === parsedKey
-    )
-  }
-
-  if (isPunctuationKeyToken(parsedKey)) {
-    // Why: shortcut labels name logical punctuation, but international layouts can report it from different physical codes.
-    const semanticKey = semanticPunctuationKey(input)
-    if (semanticKey !== null) {
-      if (!shouldUseSemanticPunctuation(parsed, input, platform)) {
-        return false
-      }
-      return semanticKey === parsedKey
-    }
-    return (
-      (canFallBackToPhysicalCode(input, platform) ||
-        shouldUseMacOptionPunctuationPhysicalFallback(parsed, input, platform)) &&
-      physicalPunctuationKey(input) === parsedKey
-    )
-  }
-
-  const logicalKey = logicalKeyTokenFromInput(input)
-  if (logicalKey !== null) {
-    return logicalKey === parsedKey
-  }
+  const key = keyTokenFromInput(input, platform)
+  // Numpad +/- can also match their logical Plus/Minus bindings.
+  const matches =
+    key === parsedKey ||
+    ((key === 'NumpadAdd' || key === 'NumpadSubtract') &&
+      logicalKeyTokenFromInput(input) === parsedKey)
   return (
-    canFallBackToPhysicalCode(input, platform) && physicalCodeKeyTokenFromInput(input) === parsedKey
+    matches &&
+    (!isPunctuationKeyToken(parsedKey) || shouldUseSemanticPunctuation(parsed, input, platform))
   )
 }
 

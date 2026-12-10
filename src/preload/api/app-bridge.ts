@@ -7,12 +7,15 @@ import type { MarkdownDocument } from '../../shared/file-listing/file-document'
 import type { WriteTerminalRenderDesyncEvidenceArgs } from '../../shared/terminal/diagnostics/terminal-render-desync-evidence'
 import {
   KEYBOARD_LAYOUT_CHANGED_CHANNEL,
+  MAC_SHORTCUT_LAYOUT_CHANNEL,
   type KeyboardLayoutChangeEvent
 } from '../../shared/keybindings/keyboard-layout-events'
 import {
   BUN_AOT_RUNTIME_PROGRESS_CHANNEL,
   type BunAotRuntimeStatus
 } from '../../shared/runtime/bun-aot-runtime-contract'
+import type { MacShortcutLayout } from '../../shared/keybindings/mac-shortcut-layout'
+import { subscribeToMacShortcutLayout } from '../keyboard/mac-shortcut-layout-subscription'
 import { prepareAndInvokeAppRestart } from '../renderer/restart/renderer-restart-wiring'
 import {
   awaitBeforeUnloadCheckpoint,
@@ -120,6 +123,9 @@ export const appApi = {
   getMacCapturedDigitRowChords: (): Promise<MacCapturedDigitRowChord[]> =>
     ipcRenderer.invoke('app:getMacCapturedDigitRowChords'),
   getKeyboardLayoutSnapshot: () => ipcRenderer.invoke('app:getKeyboardLayoutSnapshot'),
+  onMacShortcutLayout: (callback: (layout: MacShortcutLayout) => void) =>
+    subscribeToMacShortcutLayout(ipcRenderer, callback),
+  requestMacShortcutLayout: () => ipcRenderer.send(MAC_SHORTCUT_LAYOUT_CHANNEL, 'refresh'),
   onKeyboardLayoutChanged: (callback: (event: KeyboardLayoutChangeEvent) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, event: KeyboardLayoutChangeEvent): void =>
       callback(event)
