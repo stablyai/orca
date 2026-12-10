@@ -39,6 +39,7 @@ import { registerPluginViewIpcBridge } from '../../components/plugins/view/plugi
 import { registerPluginLinkIpcBridge } from '../../components/plugins/declarative/plugin-link-ipc-bridge'
 import { registerPreflightWslRetryIpcBridge } from '../../runtime/hosts/wsl/preflight-wsl-retry-ipc-bridge'
 import { registerOsMarkdownFileOpenBridge } from './native-app/os-markdown-file-open-bridge'
+import { registerJiraIssueLinkIpcBridge } from './native-app/jira-issue-link-ipc-bridge'
 import { registerBotDeepLinkIpcBridge } from './bot-deep-link-ipc-bridge'
 import { registerProjectCatalogIpcBridge } from './workspace-catalog/project-catalog-ipc-bridge'
 import { registerRateLimitIpcBridge } from './native-app/rate-limit-ipc-bridge'
@@ -237,6 +238,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   registerAntigravityAccountSwitchIpcBridge(unsubs)
   const stopDirectSshStateBridge = registerDirectSshStateIpcBridge(unsubs)
   registerZoomIpcBridge(unsubs)
+  registerJiraIssueLinkIpcBridge(unsubs)
   const agentStatusBridge = registerAgentStatusIpcBridge(unsubs)
   const disposeMobileDriverHydration = registerMobileDriverIpcBridge(
     unsubs,

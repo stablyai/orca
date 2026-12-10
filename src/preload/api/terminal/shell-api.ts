@@ -24,6 +24,8 @@ export type ShellApi = {
     request: ShellOpenExternalEditorRequest
   ) => Promise<ShellOpenExternalEditorResult>
   openUrl: (url: string) => Promise<void>
+  /** Desktop only: main hands over a Jira issue address clicked in the window; the callback opens it in Tasks or returns it through openUrl. */
+  onJiraIssueLink?: (callback: (url: string) => void) => () => void
   /** Desktop only: opens a forward's local URL, choosing 127.0.0.1 when another app holds [::1]. */
   openForwardedUrl?: (request: ForwardedUrlOpenRequest) => Promise<ForwardedUrlOpenResult>
   openFilePath: (

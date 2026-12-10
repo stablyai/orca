@@ -120,7 +120,7 @@ export function useSmartWorkspaceNameFieldActions(
   )
   const openSelectedSource = useCallback((): void => {
     if (selectedSource?.url) {
-      openAppHttpLink(selectedSource.url)
+      openAppHttpLink(selectedSource.url, { explicitBrowser: true })
     }
   }, [selectedSource?.url])
   const applyEmojiReplacement = useCallback(

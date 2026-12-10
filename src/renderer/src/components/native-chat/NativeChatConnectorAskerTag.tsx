@@ -65,7 +65,11 @@ export function NativeChatConnectorAskerTag({
         aria-label={`${label}. ${open.label}`}
         // A source's own page, opened on this computer whichever host runs the chat.
         onClick={() =>
-          openOwnedHttpLink(open.url, { sourceOwner: { kind: 'local' }, forceSystemBrowser: true })
+          openOwnedHttpLink(open.url, {
+            sourceOwner: { kind: 'local' },
+            forceSystemBrowser: true,
+            explicitBrowser: true
+          })
         }
       >
         {content}

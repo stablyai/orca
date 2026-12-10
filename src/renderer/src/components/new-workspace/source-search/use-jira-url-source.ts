@@ -1,32 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
-import { getJiraAccountLabel } from '@/lib/work-items/jira/jira-account-label'
-import { assertRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import {
-  getMatchingJiraSites,
-  isResolvedJiraIssueMatch,
   parseJiraIssueUrl,
   type ParsedJiraIssueUrl
 } from '../../../../../shared/jira/jira-issue-url'
-import { getJiraSummaryLookupErrorCode } from '../../../../../shared/jira/jira-summary-lookup'
 import {
   getTaskSourceCacheScope,
-  normalizeTaskSourceContext,
   type TaskSourceContext
 } from '../../../../../shared/work-items/task-source-context'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { JiraIssue, JiraSite } from '../../../../../shared/jira/jira-types'
-import { canReuseLoadedJiraStatus, type JiraSourceConnection } from './use-jira-source-connection'
+import {
+  getPreferredSite,
+  resolveJiraIssueUrl,
+  type JiraUrlSourceError
+} from './jira-issue-url-resolution'
+import type { JiraSourceConnection } from './use-jira-source-connection'
 
 const LOOKUP_DEBOUNCE_MS = 200
-const UPDATE_RUNTIME_ERROR = 'update-runtime'
-
-export type JiraUrlSourceError =
-  | 'disconnected'
-  | 'site-not-connected'
-  | 'read-failed'
-  | typeof UPDATE_RUNTIME_ERROR
 
 export type JiraUrlSourceState = {
   intent: boolean
@@ -49,48 +39,6 @@ type JiraUrlLookupState = Pick<
   'loading' | 'issue' | 'boundSourceContext' | 'accountChoices' | 'errorKind'
 > & {
   attemptKey: string | null
-}
-
-function getPreferredSite(
-  matches: JiraSite[],
-  selectedAccount: AccountSelection | null,
-  requestKey: string,
-  selectedSiteId: (string & {}) | 'all' | null | undefined,
-  activeSiteId: string | null | undefined
-): JiraSite | null {
-  const explicitId = selectedAccount?.requestKey === requestKey ? selectedAccount.siteId : null
-  for (const siteId of [
-    explicitId,
-    selectedSiteId === 'all' ? null : selectedSiteId,
-    activeSiteId
-  ]) {
-    const site = matches.find((candidate) => candidate.id === siteId)
-    if (site) {
-      return site
-    }
-  }
-  return matches.length === 1 ? matches[0] : null
-}
-
-export function bindJiraIssueSourceContext(
-  sourceContext: TaskSourceContext,
-  site: JiraSite,
-  issue: JiraIssue
-): TaskSourceContext | null {
-  return normalizeTaskSourceContext({
-    provider: 'jira',
-    projectId: sourceContext.projectId,
-    hostId: sourceContext.hostId,
-    projectHostSetupId: sourceContext.projectHostSetupId,
-    repoId: sourceContext.repoId,
-    providerIdentity: {
-      provider: 'jira',
-      siteId: site.id,
-      siteUrl: site.siteUrl,
-      projectKey: issue.project.key
-    },
-    accountLabel: getJiraAccountLabel(site)
-  })
 }
 
 function getRequestKey(parsed: ParsedJiraIssueUrl, sourceContext: TaskSourceContext): string {
@@ -144,76 +92,44 @@ export function useJiraUrlSource(args: {
     let timer: ReturnType<typeof setTimeout> | null = setTimeout(() => {
       timer = null
       const run = async (): Promise<void> => {
-        try {
-          const parsedHost = parseExecutionHostId(sourceContext.hostId)
-          if (parsedHost?.kind === 'runtime') {
-            await assertRuntimeEnvironmentCapability(
-              parsedHost.environmentId,
-              WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY,
-              UPDATE_RUNTIME_ERROR
-            )
+        const explicitSiteId =
+          selectedAccount?.requestKey === requestKey ? selectedAccount.siteId : null
+        const resolution = await resolveJiraIssueUrl({
+          parsed,
+          sourceContext,
+          connection: args.connection,
+          force: retryGeneration > consumedRetryGenerationRef.current,
+          signal: controller.signal,
+          store: { readJiraStatus, lookupJiraIssueSummary },
+          isSuperseded: () => requestGenerationRef.current !== generation,
+          pickSite: (matches, status) =>
+            getPreferredSite(matches, explicitSiteId, status.selectedSiteId, status.activeSiteId),
+          onLookupStart: () => {
+            consumedRetryGenerationRef.current = retryGeneration
           }
-          const force = retryGeneration > consumedRetryGenerationRef.current
-          const connection = args.connection
-          const status = canReuseLoadedJiraStatus(connection, force)
-            ? connection.status
-            : await readJiraStatus(sourceContext)
-          if (requestGenerationRef.current !== generation) {
-            return
-          }
-          if (!status.connected) {
-            fail('disconnected')
-            return
-          }
-          const matches = getMatchingJiraSites(parsed, status.sites ?? [])
-          if (matches.length === 0) {
-            fail('site-not-connected')
-            return
-          }
-          const site = getPreferredSite(
-            matches,
-            selectedAccount,
-            requestKey,
-            status.selectedSiteId,
-            status.activeSiteId
-          )
-          if (!site) {
-            settle({
-              issue: null,
-              boundSourceContext: null,
-              accountChoices: matches,
-              errorKind: null
-            })
-            return
-          }
-          consumedRetryGenerationRef.current = retryGeneration
-          const issue = await lookupJiraIssueSummary(sourceContext, parsed.issueKey, site.id, {
-            force,
-            signal: controller.signal
-          })
-          if (!issue || !isResolvedJiraIssueMatch(parsed, site, issue)) {
-            fail('read-failed')
-            return
-          }
-          const boundSourceContext = bindJiraIssueSourceContext(sourceContext, site, issue)
-          settle({
-            issue,
-            boundSourceContext,
-            accountChoices: [],
-            errorKind: boundSourceContext ? null : 'read-failed'
-          })
-        } catch (error) {
-          const summaryCode = getJiraSummaryLookupErrorCode(error)
-          const updateRequired =
-            error instanceof Error && error.message.includes(UPDATE_RUNTIME_ERROR)
-          fail(
-            updateRequired
-              ? UPDATE_RUNTIME_ERROR
-              : summaryCode === 'disconnected'
-                ? 'disconnected'
-                : 'read-failed'
-          )
+        })
+        if (resolution.kind === 'superseded') {
+          return
         }
+        if (resolution.kind === 'failed') {
+          fail(resolution.errorKind)
+          return
+        }
+        if (resolution.kind === 'choose-account') {
+          settle({
+            issue: null,
+            boundSourceContext: null,
+            accountChoices: resolution.accountChoices,
+            errorKind: null
+          })
+          return
+        }
+        settle({
+          issue: resolution.issue,
+          boundSourceContext: resolution.boundSourceContext,
+          accountChoices: [],
+          errorKind: resolution.boundSourceContext ? null : 'read-failed'
+        })
       }
       void run()
     }, LOOKUP_DEBOUNCE_MS)
