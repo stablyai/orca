@@ -27,6 +27,7 @@ import {
 import { structuredAgentSessionEndedChildFailure } from '../termination/structured-agent-session-ended-child-failure'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import { previousExitUnverifiableRefusal } from '../termination/structured-agent-session-child-close'
+import { bindSidePanelSyncHooks } from '../operations/structured-agent-session-side-panel-context'
 
 const neverReachedAgent = () => ({
   failure: agentSessionFailureFact('restartFailed', { neverReachedAgent: true })
@@ -90,6 +91,7 @@ export async function beginStructuredAgentSessionInputHandover(
       ...(deps.clearProviderHandoff
         ? { clearProviderHandoff: () => deps.clearProviderHandoff!(sessionId) }
         : {}),
+      sidePanelSync: bindSidePanelSyncHooks(deps.sidePanelSync, sessionId),
       ...(deps.onMessageAdmitted ? { onMessageAdmitted: deps.onMessageAdmitted } : {}),
       ...(deps.captureTurnBaseline
         ? {

@@ -24541,6 +24541,25 @@
       },
       "steer": {
         "unread": "Steer · waiting to be read"
+      },
+      "sidePanel": {
+        "askSelection": "Ask in side chat",
+        "toggle": "Side chat",
+        "syncAuto": "Live sync",
+        "synced": "Synced",
+        "syncBehindTurns": "+{{n}} new",
+        "syncBehind": "Updates ready",
+        "syncBehindTooltip": "Main chat has new context — it will sync automatically on your next message.",
+        "syncTooltip": "New turns from the main chat sync automatically on every side-panel message.",
+        "reset": "New side thread",
+        "close": "Close",
+        "title": "Side chat",
+        "resize": "Resize side chat panel",
+        "retry": "Retry",
+        "opening": "Opening side chat…",
+        "emptyTitle": "Ask a side question",
+        "emptyDescription": "Automatically stays in sync with new turns in the main chat without interrupting it. Quote text or paste screenshots here.",
+        "createFailed": "Could not open side chat."
       }
     },
     "tab": {
@@ -28771,7 +28790,8 @@
       "botItemBack": "Back to items",
       "botItemPrevious": "Previous item",
       "botItemNext": "Next item",
-      "pageSearch": "Search this page"
+      "pageSearch": "Search this page",
+      "chatToggleSidePanel": "Toggle side chat panel"
     },
     "group": {
       "global": "Global",

@@ -1,5 +1,5 @@
 import { Fragment } from 'react'
-import { MessageSquarePlus, SquareSplitVertical } from 'lucide-react'
+import { MessageSquarePlus, PanelRight, SquareSplitVertical } from 'lucide-react'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -28,6 +28,7 @@ const HEADER_STYLE: React.CSSProperties & Record<'--orca-pane-title-bg', string>
 }
 
 export type NativeChatHeaderHandOff = { open: () => void; disabled: boolean }
+export type NativeChatHeaderSidePanel = { open: boolean; toggle: () => void }
 
 export function NativeChatPaneHeader({
   tabId,
@@ -36,7 +37,8 @@ export function NativeChatPaneHeader({
   nativeChat,
   focused,
   colorScheme,
-  handOff
+  handOff,
+  sidePanel
 }: {
   tabId: string
   worktreeId: string
@@ -45,6 +47,7 @@ export function NativeChatPaneHeader({
   focused: boolean
   colorScheme: React.CSSProperties['colorScheme']
   handOff?: NativeChatHeaderHandOff
+  sidePanel?: NativeChatHeaderSidePanel
 }): React.JSX.Element {
   const t = useTranslate()
   const actions = useStructuredChatPaneActions(tabId, worktreeId, groupId)
@@ -69,6 +72,8 @@ export function NativeChatPaneHeader({
   const light = colorScheme ? colorScheme === 'light' : !documentDark
   const split = t('components.native-chat.splitRight', 'Split Right')
   const splitShortcutCombos = useShortcutKeyComboDetails('terminal.splitRight')
+  const sidePanelLabel = t('components.native-chat.sidePanel.toggle', 'Side chat')
+  const sidePanelShortcutCombos = useShortcutKeyComboDetails('chat.toggleSidePanel')
   const handOffLabel = t(
     'components.agentSessionContinuation.handOffToAnotherAgent',
     'Hand off to agent'
@@ -127,6 +132,46 @@ export function NativeChatPaneHeader({
             nativeChat={nativeChat}
           />
         ) : null}
+        {sidePanel ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="pane-title"
+                size="icon-xs"
+                aria-label={sidePanelLabel}
+                aria-pressed={sidePanel.open}
+                data-active={sidePanel.open ? '' : undefined}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  sidePanel.toggle()
+                }}
+              >
+                <PanelRight className="size-3" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={4}>
+              <span className="inline-flex items-center gap-1.5">
+                <span>
+                  {sidePanelLabel}
+                  {sidePanelShortcutCombos.length > 0 ? ': ' : null}
+                </span>
+                {sidePanelShortcutCombos.map((shortcut, index) => (
+                  <Fragment key={JSON.stringify([shortcut.keys, shortcut.doubleTap])}>
+                    {index > 0 ? <span>{', '}</span> : null}
+                    <ShortcutKeyCombo
+                      keys={shortcut.keys}
+                      doubleTap={shortcut.doubleTap}
+                      className="gap-0.5"
+                      keyCapClassName="min-w-0 border-background/30 bg-background/10 px-1 py-0 text-3xs text-background shadow-none"
+                      separatorClassName="mx-0 text-3xs text-background/70"
+                    />
+                  </Fragment>
+                ))}
+              </span>
+            </TooltipContent>
+          </Tooltip>
+        ) : null}
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -183,7 +228,8 @@ export function nativeChatPaneHeader(
   >,
   worktreeId: string | null,
   colorScheme: React.CSSProperties['colorScheme'],
-  handOff?: NativeChatHandOff
+  handOff?: NativeChatHandOff,
+  sidePanel?: NativeChatHeaderSidePanel
 ): React.JSX.Element | null {
   return view.isVisible && worktreeId && view.groupId && !view.contextMenuActions ? (
     <NativeChatPaneHeader
@@ -198,6 +244,7 @@ export function nativeChatPaneHeader(
           ? { open: handOff.open, disabled: handOff.preparing || handOff.dialog !== null }
           : undefined
       }
+      sidePanel={sidePanel}
     />
   ) : null
 }

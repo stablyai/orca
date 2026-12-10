@@ -30,9 +30,10 @@ import {
   withStoppedHistory
 } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import {
-  buildStructuredAgentSessionProviderHandoffText,
-  hasProviderHandoffBeenConsumed
-} from '../operations/structured-agent-session-provider-handoff'
+  applyOutgoingHandoverContexts,
+  loadHandoverContexts,
+  type SidePanelParentContextSync
+} from '../operations/structured-agent-session-side-panel-context'
 import { structuredAgentSessionRideAlong } from '../structured-agent-session-ride-along'
 import {
   markStructuredAgentSessionInputUnadmitted,
@@ -80,36 +81,29 @@ export async function beginSubmissionHandover(
   let carried: StoppedHistoryDelivery | null = null
   let providerHandoffText: string | null = null
   let providerHandoffPending = false
+  let sidePanelSync: SidePanelParentContextSync | null = null
   const rideAlong = structuredAgentSessionRideAlong(ctx, submission, body)
   const outgoing = (): AgentJournalMessageItem =>
-    rideAlong.outgoing(
-      carried ? withStoppedHistory(body, carried.messages) : body,
-      providerHandoffText
+    applyOutgoingHandoverContexts(
+      rideAlong.outgoing(
+        carried ? withStoppedHistory(body, carried.messages) : body,
+        providerHandoffText
+      ),
+      sidePanelSync?.text
     )
   const loadProviderHandoff = async (): Promise<void> => {
-    const rec = ctx.record?.()
-    let needsHandoff = rec?.providerHandoff?.contextRequired === true && !isPromptCommand(body)
-    if (
-      needsHandoff &&
-      rec?.providerSwitchedAtFence !== undefined &&
-      (await hasProviderHandoffBeenConsumed(
-        ctx.journal,
-        rec.providerSwitchedAtFence,
-        clientMessageId,
-        ctx.fence
-      ))
-    ) {
-      await ctx.clearProviderHandoff?.()
-      needsHandoff = false
-    }
-    providerHandoffPending = needsHandoff
-    providerHandoffText = needsHandoff
-      ? await buildStructuredAgentSessionProviderHandoffText(
-          ctx.journal,
-          clientMessageId,
-          ctx.fence
-        )
-      : null
+    const loaded = await loadHandoverContexts({
+      record: ctx.record?.(),
+      isCommand: isPromptCommand(body),
+      journal: ctx.journal,
+      clientMessageId,
+      fence: ctx.fence,
+      clearProviderHandoff: ctx.clearProviderHandoff,
+      sidePanelSync: ctx.sidePanelSync
+    })
+    providerHandoffPending = loaded.providerHandoffPending
+    providerHandoffText = loaded.providerHandoffText
+    sidePanelSync = loaded.sidePanelSync
   }
   let ownsChild = stillCurrent
   let closing: UnsentSendHold['cause'] | undefined
@@ -297,6 +291,9 @@ export async function beginSubmissionHandover(
           // Clear providerHandoff only once accepted (late rejections with neverReachedAgent retry with context).
           if (outcome?.state === 'accepted' && providerHandoffPending) {
             await ctx.clearProviderHandoff?.()
+          }
+          if ((outcome?.state === 'accepted' || outcome?.state === 'admitted') && sidePanelSync) {
+            await ctx.sidePanelSync?.commit(sidePanelSync.cursor)
           }
         })
       } finally {

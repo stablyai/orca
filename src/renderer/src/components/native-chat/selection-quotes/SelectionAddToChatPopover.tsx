@@ -1,4 +1,12 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject
+} from 'react'
 import { Quote } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
@@ -11,10 +19,17 @@ const DOUBLE_CLICK_SETTLE_MS = 500
 
 type QuoteRequest = {
   text: string
+  showPrimary: boolean
   anchor: { getBoundingClientRect: () => DOMRect; contextElement?: Element }
 }
 
 export type QuotableSelection = { text: string; range: Range }
+
+export type SelectionPopoverSecondaryAction = {
+  label: string
+  icon?: ReactNode
+  onSelect: (text: string) => void
+}
 
 /** Offers "Add to chat" beside a settled selection inside `rootRef` that `readQuotable` accepts. */
 export function SelectionAddToChatPopover({
@@ -22,7 +37,9 @@ export function SelectionAddToChatPopover({
   enabled,
   readQuotable,
   onSelectionSettled,
-  onAdd
+  onAdd,
+  canShowPrimary,
+  secondaryAction
 }: {
   rootRef: RefObject<HTMLElement | null>
   enabled: boolean
@@ -31,6 +48,9 @@ export function SelectionAddToChatPopover({
   onSelectionSettled?: (root: HTMLElement) => void
   /** `button` is where the offer was clicked, for a surface that opens a menu from it. */
   onAdd: (text: string, button: DOMRect) => void
+  /** Evaluated when the offer opens so ref-backed composers are checked after commit. */
+  canShowPrimary?: () => boolean
+  secondaryAction?: SelectionPopoverSecondaryAction
 }): React.JSX.Element {
   const t = useTranslate()
   const [request, setRequest] = useState<QuoteRequest | null>(null)
@@ -39,6 +59,7 @@ export function SelectionAddToChatPopover({
   // Why: inline callbacks must not re-install the document listeners every render.
   const readLatestQuotable = useEffectEvent(readQuotable)
   const settleSelection = useEffectEvent((root: HTMLElement) => onSelectionSettled?.(root))
+  const readCanShowPrimary = useEffectEvent(() => canShowPrimary?.() ?? true)
 
   useEffect(() => {
     const root = rootRef.current
@@ -86,6 +107,7 @@ export function SelectionAddToChatPopover({
         const dy = (point?.y ?? end.top) - held.top
         show({
           text,
+          showPrimary: readCanShowPrimary(),
           anchor: {
             getBoundingClientRect: () => {
               const now = range.getBoundingClientRect()
@@ -151,19 +173,34 @@ export function SelectionAddToChatPopover({
           // Never takes focus itself, so it must not keep the composer from taking it.
           data-focus-behavior="page"
         >
-          <div className="p-0.5">
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={(event) => {
-                // Taken or not (the composer may have locked since), the offer is spent.
-                setRequest(null)
-                onAdd(request.text, event.currentTarget.getBoundingClientRect())
-              }}
-            >
-              <Quote />
-              {t('components.native-chat.addSelectionToChat', 'Add to chat')}
-            </Button>
+          <div className="flex items-center gap-0.5 p-0.5">
+            {request.showPrimary ? (
+              <Button
+                variant="ghost"
+                size="xs"
+                onClick={(event) => {
+                  // Taken or not (the composer may have locked since), the offer is spent.
+                  setRequest(null)
+                  onAdd(request.text, event.currentTarget.getBoundingClientRect())
+                }}
+              >
+                <Quote />
+                {t('components.native-chat.addSelectionToChat', 'Add to chat')}
+              </Button>
+            ) : null}
+            {secondaryAction ? (
+              <Button
+                variant="ghost"
+                size="xs"
+                onClick={() => {
+                  setRequest(null)
+                  secondaryAction.onSelect(request.text)
+                }}
+              >
+                {secondaryAction.icon}
+                {secondaryAction.label}
+              </Button>
+            ) : null}
           </div>
         </PopoverContent>
       ) : null}

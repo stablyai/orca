@@ -19,12 +19,17 @@ export type StructuredAgentSessionResumeSource = {
 /** The source chat and the response whose turn the fork copies through. */
 export type StructuredAgentSessionForkSource = { sessionId: string; throughItemId: string }
 
+/** Parent chat linkage for a tabless docked side-panel session. */
+export type StructuredAgentSessionSidePanelSource = { parentSessionId: string }
+
 export type StructuredAgentSessionCreateParams = {
   envelope: AgentSessionMutationEnvelope
   worktree: string
   agent: StructuredAgentId
   forkFrom?: StructuredAgentSessionForkSource
   resumeFrom?: StructuredAgentSessionResumeSource
+  /** Sent only to a host advertising `AGENT_SESSION_CREATE_SIDE_PANEL_RUNTIME_CAPABILITY`. */
+  sidePanelOf?: StructuredAgentSessionSidePanelSource
   /** Sent only to a host advertising `AGENT_SESSION_CREATE_TAB_ID_RUNTIME_CAPABILITY`. */
   tabId?: string
   /** Sent only to a host advertising `AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY`. */
@@ -50,6 +55,7 @@ export function structuredAgentSessionCreateParams(args: {
   agent: StructuredAgentId
   forkFrom?: StructuredAgentSessionForkSource
   resumeFrom?: StructuredAgentSessionResumeSource
+  sidePanelOf?: StructuredAgentSessionSidePanelSource
   tabId?: string
   firstMessage?: StructuredAgentSessionFirstMessage
   optionsMode?: 'replace-model-selection'
@@ -67,6 +73,7 @@ export function structuredAgentSessionCreateParams(args: {
     agent: args.agent,
     ...(args.resumeFrom ? { resumeFrom: args.resumeFrom } : {}),
     ...(args.forkFrom ? { forkFrom: args.forkFrom } : {}),
+    ...(args.sidePanelOf ? { sidePanelOf: args.sidePanelOf } : {}),
     ...(args.tabId ? { tabId: args.tabId } : {}),
     ...(args.firstMessage ? { firstMessage: args.firstMessage } : {}),
     ...(args.optionsMode ? { optionsMode: args.optionsMode } : {}),

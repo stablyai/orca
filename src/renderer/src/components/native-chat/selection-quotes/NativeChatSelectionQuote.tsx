@@ -1,4 +1,6 @@
 import type { RefObject } from 'react'
+import { PanelRight } from 'lucide-react'
+import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '../../../store/index'
 import type { NativeChatComposerHandle } from '../composer/native-chat-composer-types'
 import {
@@ -35,21 +37,36 @@ export function composerQuoteTarget(
 export function NativeChatSelectionQuote({
   rootRef,
   composerRef,
-  enabled
+  enabled,
+  onQuoteToSidePanel
 }: {
   rootRef: RefObject<HTMLElement | null>
   composerRef: RefObject<NativeChatQuoteTarget | null>
   enabled: boolean
+  onQuoteToSidePanel?: (text: string) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   return (
     <SelectionAddToChatPopover
       rootRef={rootRef}
       enabled={enabled}
       readQuotable={(root) =>
-        composerRef.current?.acceptsText() ? readNativeChatQuotableSelection(root) : null
+        composerRef.current?.acceptsText() || onQuoteToSidePanel
+          ? readNativeChatQuotableSelection(root)
+          : null
       }
       onSelectionSettled={copyTranscriptSelectionOnSelect}
+      canShowPrimary={() => composerRef.current?.acceptsText() === true}
       onAdd={(text) => composerRef.current?.appendText(formatNativeChatQuote(text))}
+      secondaryAction={
+        onQuoteToSidePanel
+          ? {
+              label: t('components.native-chat.sidePanel.askSelection', 'Ask in side chat'),
+              icon: <PanelRight />,
+              onSelect: onQuoteToSidePanel
+            }
+          : undefined
+      }
     />
   )
 }

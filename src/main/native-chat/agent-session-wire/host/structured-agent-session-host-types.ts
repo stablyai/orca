@@ -8,10 +8,8 @@ import type {
 } from '../../agent-model-catalog/agent-model-catalog-service-contract'
 import type { StructuredAgentSessionDeliveryLoop } from '../delivery/structured-agent-session-delivery-loop'
 import type { StructuredAgentSessionIdleSweepDeps } from '../termination/structured-agent-session-idle-sweep'
-import type {
-  OpenedStructuredAgentSessionConversation,
-  StructuredAgentSessionConversationOpenOptions
-} from './structured-agent-session-conversation-open'
+import type * as conversationOpen from './structured-agent-session-conversation-open'
+import type { BoundSidePanelSyncHooks } from '../operations/structured-agent-session-side-panel-context'
 import type { createStructuredAgentSessionConversationLifetime } from '../termination/structured-agent-session-conversation-lifetime'
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
 import type { AgentSessionStopOutcome } from '../providers/structured-agent-session-adapter-stop'
@@ -380,6 +378,7 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
   turnContext?: StructuredAgentSessionTurnContext | undefined
   /** Clears record.providerHandoff once the new harness accepts a turn carrying its context. */
   clearProviderHandoff?: () => Promise<void>
+  sidePanelSync?: BoundSidePanelSyncHooks
   /** Told once, as a picked message is first handed over: its one admission notice. */
   onMessageAdmitted?: (message: AdmittedMessage) => void
   /** Snapshots the workspace before a new top-level turn starts so rewind can restore files. */
@@ -398,14 +397,17 @@ export type StructuredAgentSessionConversationDelivery = {
   closed: (sessionId: string) => void
   open: (
     sessionId: string,
-    options?: StructuredAgentSessionConversationOpenOptions
+    options?: conversationOpen.StructuredAgentSessionConversationOpenOptions
   ) => Promise<StructuredAgentSessionHostSession | null>
   /** Queue commit wakes under serialization so they cannot race a loop’s stopping decision. */
   afterCommit: (sessionId: string, journal: AgentSessionJournal) => void
   /** Settle edges affect status/steer holds without rows or renewed idle activity. */
   afterSettleEdge: (sessionId: string, journal: AgentSessionJournal) => void
   dispose: () => void
-  adoptOpened: (id: string, opened: OpenedStructuredAgentSessionConversation) => Promise<void>
+  adoptOpened: (
+    sessionId: string,
+    opened: conversationOpen.OpenedStructuredAgentSessionConversation
+  ) => Promise<void>
 }
 
 /** A message a session took, as its host admitted it. */
