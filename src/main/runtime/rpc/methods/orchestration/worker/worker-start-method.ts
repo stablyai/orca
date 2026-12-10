@@ -173,12 +173,16 @@ export async function prepareWorkerStart(
       { effectsApplied: false }
     )
   }
+  // The named entry is resolved here, before the retry defaults run, so its base agent decides
+  // which agent this start runs; the retried Dispatch only decides whether its model and effort
+  // still apply to that agent.
+  let customEntry: ReturnType<typeof assertWorkerCustomAgentSelectable> | undefined
   if (params.customAgent) {
     // The named custom agent is refused before anything is created, so an unknown or unusable
     // selector never binds a Run or creates a Task. The agent-conflict check (against the agent
     // the start resolves) runs later, once aliases are resolved.
     const clientSettings = runtime.getClientSettings()
-    assertWorkerCustomAgentSelectable({
+    customEntry = assertWorkerCustomAgentSelectable({
       customTuiAgents: readCustomTuiAgents(clientSettings),
       selector: params.customAgent,
       ...(clientSettings.disabledTuiAgents
@@ -312,7 +316,13 @@ export async function prepareWorkerStart(
     followUp = { ...followUp, reopen, retainedChat, earlierWork }
     await assertWorkerStartTaskSpecWithinPromptBudget(spec)
   } else {
-    params = await withRetryWorkerLaunchDefaults(runtime, db, existingTask?.id, params)
+    params = await withRetryWorkerLaunchDefaults(
+      runtime,
+      db,
+      existingTask?.id,
+      params,
+      customEntry?.agent
+    )
     if (params.worktree === undefined && params.retryOf) {
       assertPeerWorkerPlacement(orchestrationCaller, followUp, params, 'current')
     }

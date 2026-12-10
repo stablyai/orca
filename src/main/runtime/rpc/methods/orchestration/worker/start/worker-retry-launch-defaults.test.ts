@@ -23,7 +23,8 @@ import {
 } from '../release/worker-release.test-fixture'
 import {
   callRemoteStartWithRetryLaunchFallback,
-  prepareRemoteOwnedRetryLaunch
+  prepareRemoteOwnedRetryLaunch,
+  withRetryWorkerLaunchDefaults
 } from './worker-retry-launch-defaults'
 
 function createRetryStartFixture() {
@@ -214,6 +215,44 @@ describe('worker-start --retry-of launch preference rehydration', () => {
         requested: { agent: 'codex', model: 'gpt-5.2-codex', effort: 'high' },
         effective: { agent: 'codex', model: 'gpt-5.2-codex', effort: 'high' }
       }
+    })
+  })
+
+  it('keeps the named custom agent base agent over the retried Dispatch agent', async () => {
+    const { db, runtime, startFailedAttempt } = createRetryStartFixture()
+    activeDb = db
+    const first = await startFailedAttempt({
+      agent: 'codex',
+      model: 'gpt-5.2-codex',
+      effort: 'high'
+    })
+
+    // A retry may switch to a custom agent of a different base agent. The custom agent decides
+    // which agent runs, so the retried Dispatch's agent and its preferences must not follow.
+    const switched = await withRetryWorkerLaunchDefaults(
+      runtime,
+      db,
+      first.taskId,
+      { retryOf: first.dispatchId },
+      'doubao'
+    )
+    expect(switched).toMatchObject({ agent: 'doubao' })
+    expect(switched).not.toHaveProperty('model')
+    expect(switched).not.toHaveProperty('effort')
+
+    // The same base agent keeps the retried model and effort.
+    const sameBase = await withRetryWorkerLaunchDefaults(
+      runtime,
+      db,
+      first.taskId,
+      { retryOf: first.dispatchId },
+      'codex'
+    )
+    expect(sameBase).toMatchObject({
+      agent: 'codex',
+      model: 'gpt-5.2-codex',
+      effort: 'high',
+      inheritedLaunchPreferences: true
     })
   })
 

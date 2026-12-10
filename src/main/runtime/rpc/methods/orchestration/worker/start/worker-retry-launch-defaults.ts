@@ -28,7 +28,18 @@ type RetryLaunchRuntime = Partial<
 const REMOTE_LAUNCH_PREFERENCE_MESSAGE =
   /launch-time model selection|only supports --model and --effort in Chat mode|needs a provider\/id model|does not support effort|requested launch preferences|^--effort requires --model\.$/
 
-/** Rehydrates `--worktree`, `--agent`, `--model`, and `--effort` from a retried Dispatch when `--terminal` is absent. */
+/**
+ * Rehydrates `--worktree`, `--agent`, `--model`, and `--effort` from a retried Dispatch when
+ * `--terminal` is absent.
+ *
+ * `customBaseAgent` is the base agent a named custom agent launches, and it is resolved BEFORE the
+ * retry defaults: the custom agent decides which agent this start runs, so the retried Dispatch
+ * only decides whether its model and effort still apply to that agent. A retry may legitimately
+ * switch to a custom agent of a different base agent (`--retry-of <codex dispatch> --custom-agent
+ * <doubao entry>`), and the previous agent's model must not follow it. Because the agent is never
+ * filled in from the retried Dispatch when a custom agent is named, the custom-agent conflict
+ * check keeps applying only to an `--agent` the caller supplied itself.
+ */
 export async function withRetryWorkerLaunchDefaults<
   T extends {
     on?: string
@@ -45,7 +56,8 @@ export async function withRetryWorkerLaunchDefaults<
   runtime: RetryLaunchRuntime,
   db: OrchestrationDb,
   taskId: string | undefined,
-  params: T
+  params: T,
+  customBaseAgent?: string
 ): Promise<T & { inheritedLaunchPreferences?: boolean; inheritedWorktree?: boolean }> {
   if (!params.retryOf || params.terminal) {
     return params
@@ -56,7 +68,7 @@ export async function withRetryWorkerLaunchDefaults<
     if (!remotePrior || (taskId !== undefined && remotePrior.task_id !== taskId)) {
       return params
     }
-    const agent = params.agent ?? remotePrior.agent ?? undefined
+    const agent = params.agent ?? customBaseAgent ?? remotePrior.agent ?? undefined
     const inherited =
       params.worktree === undefined
         ? await inheritRemoteRetryWorktree(runtime, params.retryOf, params.on, {
@@ -99,7 +111,9 @@ export async function withRetryWorkerLaunchDefaults<
       inherited = { worktree: `id:${priorWorktreeId}`, inheritedWorktree: true }
     }
   }
-  const agent = params.agent ?? prior.agent
+  // A named custom agent decides which agent this start runs; the retried Dispatch only supplies
+  // the model and effort that still apply to it, so an inherited agent never wins over it.
+  const agent = params.agent ?? customBaseAgent ?? prior.agent
   const sameAgent = matchesRetriedAgent(runtime, Boolean(params.on), agent, prior)
   const callerSpecifiedPreferences = params.model !== undefined || params.effort !== undefined
   const inheritPreferences =

@@ -42,8 +42,14 @@ export async function resolveLocalWorkerStartLaunch(args: {
     resolveWorkerConfiguredAgentParams(runtime, args.params, resolveTarget)
   )
   // A named custom agent (Settings → Custom TUI agents) names the base agent and brings its own
-  // command; the command is the saved one, never one the caller supplied.
-  const customAgent = resolveWorkerCustomAgent(runtime, launchParams)
+  // command; the command is the saved one, never one the caller supplied. Only an `--agent` the
+  // caller supplied itself may conflict with it: `launchParams.agent` is the alias-resolved agent,
+  // and it is left out when the caller named none, because the retry defaults fill it from the
+  // retried Dispatch and an inherited agent is not a conflict.
+  const customAgent = resolveWorkerCustomAgent(runtime, {
+    ...launchParams,
+    agent: args.params.agent ? launchParams.agent : undefined
+  })
   const selectedParams = customAgent ? { ...launchParams, agent: customAgent.agent } : launchParams
   let openCodeModelLaunchSupported = false
   let probeDropWarning: string | undefined
