@@ -33,9 +33,25 @@ type PendingCall = {
 const NO_SESSION_BUS_ADDRESSES = ['', 'autolaunch:', 'disabled:', 'none:']
 const MAX_MESSAGE_BYTES = 16 * 1024 * 1024
 
+// Address escapes are bytes, so a multi-byte UTF-8 path decodes as a whole.
 function unescapeAddressValue(value: string): string {
-  return value.replace(/%([0-9a-fA-F]{2})/g, (_, hex: string) =>
-    String.fromCharCode(Number.parseInt(hex, 16))
+  const bytes: number[] = []
+  for (let index = 0; index < value.length; index++) {
+    const hex = value[index] === '%' ? value.slice(index + 1, index + 3) : ''
+    if (/^[0-9a-fA-F]{2}$/.test(hex)) {
+      bytes.push(Number.parseInt(hex, 16))
+      index += 2
+    } else {
+      bytes.push(...Buffer.from(value[index], 'utf8'))
+    }
+  }
+  return Buffer.from(bytes).toString('utf8')
+}
+
+async function isSocket(path: string): Promise<boolean> {
+  return stat(path).then(
+    (info) => info.isSocket(),
+    () => false
   )
 }
 
@@ -56,7 +72,8 @@ export async function sessionBusSocketPath(
       })
     )
     const path = values.get('path')
-    if (path) {
+    // A listed socket that is gone falls through to the next address.
+    if (path && (await isSocket(path))) {
       return path
     }
     const abstract = values.get('abstract')
@@ -70,12 +87,7 @@ export async function sessionBusSocketPath(
   }
   const runtimeDir = env.XDG_RUNTIME_DIR || `/run/user/${process.getuid?.()}`
   const bus = `${runtimeDir}/bus`
-  return (await stat(bus).then(
-    (info) => info.isSocket(),
-    () => false
-  ))
-    ? bus
-    : null
+  return (await isSocket(bus)) ? bus : null
 }
 
 /** One private session-bus connection; Secret Service sessions live only as long as it does. */
@@ -100,9 +112,13 @@ export class DbusSessionConnection {
         let handshake = ''
         const onError = (error: Error): void => {
           clearTimeout(timer)
+          socket.off('close', onClose)
           reject(error)
         }
+        const onClose = (): void =>
+          onError(new Error('D-Bus connection closed during authentication'))
         socket.once('error', onError)
+        socket.once('close', onClose)
         socket.once('connect', () => {
           const uid = String(process.getuid?.() ?? '')
           socket.write(`\0AUTH EXTERNAL ${Buffer.from(uid).toString('hex')}\r\n`)
@@ -114,6 +130,7 @@ export class DbusSessionConnection {
           }
           socket.off('data', onData)
           socket.off('error', onError)
+          socket.off('close', onClose)
           clearTimeout(timer)
           if (!handshake.startsWith('OK ')) {
             reject(new Error('D-Bus authentication rejected'))
@@ -149,17 +166,22 @@ export class DbusSessionConnection {
       return Promise.reject(this.closedError)
     }
     const serial = this.nextSerial++
-    const message = encodeDbusMessage({
-      type: 1,
-      flags: call.noAutoStart ? DBUS_NO_AUTO_START : 0,
-      serial,
-      destination: call.destination,
-      path: call.path,
-      interface: call.interface,
-      member: call.member,
-      signature: call.signature ?? '',
-      body: call.body ?? []
-    })
+    let message: Buffer
+    try {
+      message = encodeDbusMessage({
+        type: 1,
+        flags: call.noAutoStart ? DBUS_NO_AUTO_START : 0,
+        serial,
+        destination: call.destination,
+        path: call.path,
+        interface: call.interface,
+        member: call.member,
+        signature: call.signature ?? '',
+        body: call.body ?? []
+      })
+    } catch (error) {
+      return Promise.reject(error)
+    }
     return new Promise<unknown[]>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(serial)

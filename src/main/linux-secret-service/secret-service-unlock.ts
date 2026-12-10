@@ -24,6 +24,7 @@ export async function unlockSecretItems(
   if (prompt === '/') {
     return unlocked
   }
+  const rule = `type='signal',interface='org.freedesktop.Secret.Prompt',member='Completed',path='${prompt}'`
   let timer: NodeJS.Timeout | undefined
   let stop = (): void => {}
   const completed = new Promise<[boolean, unknown]>((resolve, reject) => {
@@ -43,34 +44,39 @@ export async function unlockSecretItems(
       }
     })
   })
+  // The timeout may fire while the calls below are pending; it is still surfaced by the await further down.
+  completed.catch(() => {})
   try {
-    await promptUser(connection, prompt)
-  } catch (error) {
+    await busMatch(connection, 'AddMatch', rule)
+    await connection.call({
+      destination: SECRET_SERVICE.destination,
+      path: prompt,
+      interface: 'org.freedesktop.Secret.Prompt',
+      member: 'Prompt',
+      signature: 's',
+      body: ['']
+    })
+    const [dismissed, result] = await completed
+    // Completed lists only the items the prompt unlocked, not those Unlock already returned.
+    return dismissed ? [] : [...unlocked, ...dbusStringArray(result)]
+  } finally {
     clearTimeout(timer)
     stop()
-    throw error
+    await busMatch(connection, 'RemoveMatch', rule).catch(() => {})
   }
-  const [dismissed, result] = await completed
-  return dismissed ? [] : dbusStringArray(result)
 }
 
-async function promptUser(connection: DbusSessionConnection, prompt: string): Promise<void> {
-  await connection.call({
+function busMatch(
+  connection: DbusSessionConnection,
+  member: 'AddMatch' | 'RemoveMatch',
+  rule: string
+): Promise<unknown[]> {
+  return connection.call({
     destination: 'org.freedesktop.DBus',
     path: '/org/freedesktop/DBus',
     interface: 'org.freedesktop.DBus',
-    member: 'AddMatch',
+    member,
     signature: 's',
-    body: [
-      `type='signal',interface='org.freedesktop.Secret.Prompt',member='Completed',path='${prompt}'`
-    ]
-  })
-  await connection.call({
-    destination: SECRET_SERVICE.destination,
-    path: prompt,
-    interface: 'org.freedesktop.Secret.Prompt',
-    member: 'Prompt',
-    signature: 's',
-    body: ['']
+    body: [rule]
   })
 }

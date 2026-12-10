@@ -60,6 +60,9 @@ function writeValue(writer: Writer, type: string, value: unknown): void {
     case 'y':
       return writer.fixed(1, 1, (b, o) => b.writeUInt8(Number(value), o))
     case 'b':
+      if (typeof value !== 'boolean') {
+        throw new TypeError('Expected a D-Bus boolean value')
+      }
       return writer.fixed(4, 4, (b, o) => b.writeUInt32LE(value ? 1 : 0, o))
     case 'n':
       return writer.fixed(2, 2, (b, o) => b.writeInt16LE(Number(value), o))
@@ -85,6 +88,9 @@ function writeValue(writer: Writer, type: string, value: unknown): void {
     }
     case 'g': {
       const bytes = Buffer.from(String(value), 'utf8')
+      if (bytes.length > 255) {
+        throw new Error('D-Bus signatures are limited to 255 bytes')
+      }
       writer.raw(Buffer.from([bytes.length]))
       writer.raw(bytes)
       return writer.raw(Buffer.from([0]))

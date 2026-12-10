@@ -71,6 +71,15 @@ function completeTypeLength(signature: string, start: number): number {
     if (index === start + 1) {
       throw new Error(`Empty D-Bus struct in signature: ${signature}`)
     }
+    // A dict entry is a basic key type and exactly one value type, and only appears in an array.
+    if (
+      first === '{' &&
+      (signature[start - 1] !== 'a' ||
+        !'ybnqiuxtdsogh'.includes(signature[start + 1]) ||
+        start + 2 + completeTypeLength(signature, start + 2) !== index)
+    ) {
+      throw new Error(`Invalid D-Bus dict entry in signature: ${signature}`)
+    }
     return index + 1 - start
   }
   if (!first || !'ybnqiuxtdsogvh'.includes(first)) {

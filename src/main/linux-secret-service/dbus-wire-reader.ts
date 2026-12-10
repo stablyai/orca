@@ -100,6 +100,9 @@ class Reader {
             items.push(this.read(elementType))
           }
         }
+        if (this.offset !== end) {
+          throw new Error('D-Bus array element runs past the array length')
+        }
         return items
       }
       case '(': {
