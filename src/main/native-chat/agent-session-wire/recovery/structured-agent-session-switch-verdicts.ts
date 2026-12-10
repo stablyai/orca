@@ -288,12 +288,7 @@ export function createAccountSwitchVerdicts(
   }
 
   const clear = () => {
-    pending.forEach((key) => {
-      const entry = entries.get(key)
-      if (entry) {
-        resolveWaiters(entry, 'stays')
-      }
-    })
+    pending.forEach((key) => entries.get(key)?.waiters.forEach((resolve) => resolve('stays')))
     ;[entries, bySession, settledBySession, byTurn, pending].forEach((c) => c.clear())
   }
 
