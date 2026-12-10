@@ -69,23 +69,25 @@ function coverAllTokens(text: string, tokens: readonly PaletteQueryToken[]): Mat
     }
     return coverFoldedTokens(text, tokens) ?? plain
   }
-  if (!MAY_CHANGE_UNDER_NFC.test(text)) {
-    return null
-  }
-  // A miss may still match once NFD text composes or a decomposed İ (NFC-stable once lowered) drops its dot.
-  const hasDottedI = lowered.includes(LOWERCASE_DOTTED_I)
-  if (!hasDottedI && !tokens.some((token) => NON_ASCII.test(token.text))) {
+  // On a miss, ASCII tokens can only gain a match from a dropped İ dot; others also from NFD composing.
+  const composed =
+    !tokens.some((token) => NON_ASCII.test(token.text)) || !MAY_CHANGE_UNDER_NFC.test(text)
+      ? text
+      : text.normalize('NFC')
+  if (composed === text && !hasLowercaseDottedI(lowered)) {
     return null
   }
   // Why: a whole-string NFC + includes prefilter is cheap; per-character folding only runs on a hit.
-  const composed = text.normalize('NFC')
-  if (!hasDottedI && composed === text) {
-    return null
-  }
   const composedLower = foldDottedI(composed.toLowerCase())
   return tokens.every((token) => composedLower.includes(token.text))
     ? coverFoldedTokens(text, tokens)
     : null
+}
+
+// Why: the dot is rare, so a one-character scan rejects most text before the two-character search.
+function hasLowercaseDottedI(lowered: string): boolean {
+  const dot = lowered.indexOf('\u0307', 1)
+  return dot !== -1 && lowered.includes(LOWERCASE_DOTTED_I, dot - 1)
 }
 
 export function matchWorkspaceTabAgentSnippet(
