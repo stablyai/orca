@@ -125,3 +125,17 @@ it('keeps one read per catalog, of its latest commit', async () => {
   }
   expect([...catalogReads]).toEqual([[CATALOG_URL, { commit: 'd'.repeat(40), blobless: false }]])
 })
+
+it('reads a catalog that cannot serve single images in full, so no image is left to load later', async () => {
+  catalogsWithoutSingleImages.add(CATALOG_URL)
+  const { cache } = await uncachedImageCache()
+  git.read.mockResolvedValueOnce({
+    commit: COMMIT,
+    value: { marketplace: cachedSnapshot.marketplace, images: [] }
+  })
+  await fetchPluginMarketplace(source, { cachedSnapshot, imageCache: cache })
+  expect(git.read).toHaveBeenCalledWith(
+    expect.objectContaining({ blobless: false }),
+    expect.any(Function)
+  )
+})

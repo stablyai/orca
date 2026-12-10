@@ -34,7 +34,11 @@ import {
   readCatalogRound
 } from './plugin-catalog-fetch-round'
 import { resolvePluginGitRefCommit } from '../installation/plugin-git-ref-resolution'
-import { catalogLoadsImagesOnDemand, catalogReads } from './plugin-catalog-read-state'
+import {
+  catalogLoadsImagesOnDemand,
+  catalogReads,
+  catalogsWithoutSingleImages
+} from './plugin-catalog-read-state'
 import {
   PluginGitFullDownloadRequired,
   readPluginGitCommit,
@@ -97,7 +101,7 @@ export async function fetchPluginMarketplace(
       // Why: preview assets dominate catalog repositories; only the blobs extraction reads are fetched.
       // SSH, also when an insteadOf rewrite leads there, keeps one download: each blob round opens a
       // connection, and a touch key or confirming agent prompts for every one.
-      blobless: await pluginGitFetchesBlobsOnDemand(url)
+      blobless: !catalogsWithoutSingleImages.has(url) && (await pluginGitFetchesBlobsOnDemand(url))
     },
     (repository, commit, blobFetcher) => {
       readBlobless = blobFetcher !== undefined
