@@ -388,7 +388,7 @@ describe('RewindCheckpointService', () => {
     let now = 1_000
     const service = new RewindCheckpointService(counted, silentLogger, () => now)
     let capturedAt = 0
-    const seed = (sessionId: string, count: number, status: 'deleting' | 'missing') =>
+    const seed = (sessionId: string, count: number) =>
       Promise.all(
         Array.from({ length: count }, (_, index) =>
           storage.write({
@@ -400,16 +400,15 @@ describe('RewindCheckpointService', () => {
               cwd: folder,
               wslDistro: null,
               gitCommonDir: null,
-              status,
+              status: 'deleting',
               capturedAt: capturedAt++
             }
           })
         )
       )
-    await seed('sess-a', 50, 'deleting')
-    await seed('sess-b', 14, 'deleting')
-    await seed('sess-c', 1, 'deleting')
-    await seed('sess-d', 1, 'missing')
+    await seed('sess-a', 50)
+    await seed('sess-b', 14)
+    await seed('sess-c', 1)
     const listSession = (sessionId: string) => storage.read({ kind: 'list-session', sessionId })
 
     // The first page holds only the first two chats; one probe backs off the whole folder.
@@ -423,10 +422,81 @@ describe('RewindCheckpointService', () => {
     await service.drainDeletingCheckpoints()
     expect(calls).toEqual(['list-deleting'])
     expect(await listSession('sess-c')).toEqual([rowC])
+  })
 
-    // Under the folder backoff, a ref-less row is dropped instead of becoming cleanup debt.
-    await service.deleteSessionCheckpoints('sess-d')
-    expect(await listSession('sess-d')).toEqual([])
+  it('uses one write for mixed rows in a backed-off real repository', async () => {
+    const repo = await createRepo()
+    const { storage } = createSqliteStorage()
+    const writes: string[] = []
+    const counted: RewindCheckpointStorage = {
+      get readOnly() {
+        return storage.readOnly
+      },
+      get isClosed() {
+        return storage.isClosed
+      },
+      read: (operation, signal) => storage.read(operation, signal),
+      write: (operation) => {
+        writes.push(operation.kind)
+        return storage.write(operation)
+      }
+    }
+    const warnings: string[] = []
+    let now = 1_000
+    const service = new RewindCheckpointService(
+      counted,
+      { ...silentLogger, warn: (message) => warnings.push(message) },
+      () => now
+    )
+    const seed = (
+      sessionId: string,
+      itemId: string,
+      checkpointRef: string,
+      status: 'deleting' | 'missing' | 'ready',
+      capturedAt: number
+    ) =>
+      storage.write({
+        kind: 'upsert',
+        row: {
+          sessionId,
+          itemId,
+          checkpointRef,
+          cwd: repo,
+          wslDistro: null,
+          gitCommonDir: null,
+          status,
+          capturedAt
+        }
+      })
+
+    // Trigger an ordinary Git failure so the real repository enters workspace backoff.
+    await seed('sess-fail', 'orca:send:f1', 'refs/orca/checkpoints/invalid..ref', 'deleting', 1)
+    await service.drainDeletingCheckpoints()
+    expect(warnings).toHaveLength(1)
+
+    const realRef = turnCheckpointRef('sess-mixed', 'orca:send:r1')
+    await git(repo, ['update-ref', realRef, 'HEAD'])
+    await seed(
+      'sess-mixed',
+      'orca:send:m1',
+      turnCheckpointRef('sess-mixed', 'orca:send:m1'),
+      'missing',
+      2
+    )
+    await seed('sess-mixed', 'orca:send:r1', realRef, 'ready', 3)
+
+    now += 1_000
+    writes.length = 0
+    await service.deleteSessionCheckpoints('sess-mixed')
+    expect(writes).toEqual(['mark-deleting'])
+    expect(warnings).toHaveLength(1)
+    const rows = (await storage.read({ kind: 'list-session', sessionId: 'sess-mixed' })).sort(
+      (a, b) => a.itemId.localeCompare(b.itemId)
+    )
+    expect(rows.map(({ itemId, status, capturedAt }) => ({ itemId, status, capturedAt }))).toEqual([
+      { itemId: 'orca:send:m1', status: 'deleting', capturedAt: now },
+      { itemId: 'orca:send:r1', status: 'deleting', capturedAt: now }
+    ])
   })
 
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
