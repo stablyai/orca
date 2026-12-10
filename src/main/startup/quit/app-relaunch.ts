@@ -26,21 +26,38 @@ export function relaunchApp(
 ): void {
   // Persist the cause before relaunch can exit this process.
   recordDurableCrashBreadcrumb('app_relaunch_requested', { ...data, reason })
-  runWithLaunchPath(() => app.relaunch(options ?? defaultRelaunchOptions()))
+  try {
+    // Typed void, but Electron returns false when it cannot start the relauncher.
+    const registered: unknown = runWithLaunchPath(() =>
+      app.relaunch(options ?? defaultRelaunchOptions())
+    )
+    if (registered === false) {
+      throw new Error('Electron could not register the relaunch')
+    }
+  } catch (error) {
+    const cause = error instanceof Error ? error.name : typeof error
+    recordDurableCrashBreadcrumb('app_relaunch_failed', { reason }, cause)
+    throw error
+  }
 }
 
+/** For restarts that quit either way: a failure is already recorded, so the caller quits without relaunching. */
+export function relaunchAppIfPossible(
+  reason: AppRelaunchReason,
+  data?: CrashReportBreadcrumbData
+): void {
+  try {
+    relaunchApp(reason, data)
+  } catch {
+    // relaunchApp recorded app_relaunch_failed.
+  }
+}
+
+/** Commits a relaunch that relaunchApp already registered. */
 export function scheduleAppRelaunchExit(
   store: Pick<Store, 'flushPendingOrThrowAsync'>,
   beforeExit: () => void
 ): void {
-  // Before the timer: a failure rejects the renderer's call before cloud services are fenced.
-  try {
-    relaunchApp('renderer-request')
-  } catch (error) {
-    const cause = error instanceof Error ? error.name : typeof error
-    recordDurableCrashBreadcrumb('app_relaunch_failed', { reason: 'renderer-request' }, cause)
-    throw error
-  }
   setTimeout(async () => {
     await runBeforeRelaunchCleanup(beforeExit)
     // The relay can accept settings writes between the preflight save and the committed fence.
