@@ -2,7 +2,12 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { ToolCallContent, ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpAgentError } from '../transport/acp-errors'
-import type { AcpCompactionReply, AcpDialect, AcpModelCommandReply } from './acp-dialect'
+import {
+  advertisesSessionSteering,
+  type AcpCompactionReply,
+  type AcpDialect,
+  type AcpModelCommandReply
+} from './acp-dialect'
 import { ompAsyncInputSchema, ompToolBackgroundState, ompToolIdleWork } from './omp-idle-work'
 import type { AgentSessionCompactionTokens } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 
@@ -30,9 +35,6 @@ const toolResultSchema = lazyZodSchema(() =>
       })
       .optional()
   })
-)
-const steeringSupportSchema = lazyZodSchema(() =>
-  z.looseObject({ steering: z.looseObject({ supported: z.literal(true) }) })
 )
 
 function contentText(block: ToolCallContent | undefined): string | undefined {
@@ -156,7 +158,7 @@ export function reportsNoApiKey(error: AcpAgentError): boolean {
 }
 
 export const OMP_ACP_DIALECT: AcpDialect = {
-  sessionSteering: ({ _meta }) => steeringSupportSchema.safeParse(_meta).success,
+  sessionSteering: advertisesSessionSteering,
   // OMP resolves any thinking level against the selected model (model-controls.ts setThinkingLevel).
   clampsUnlistedEffort: true,
   // OMP offers its `ask` tool and extension dialogs only to clients that answer forms.

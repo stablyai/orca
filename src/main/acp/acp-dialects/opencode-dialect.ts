@@ -11,7 +11,7 @@ import type {
   SessionUpdate,
   ToolCallUpdate
 } from '../generated/acp-protocol.generated'
-import type { AcpDialect } from './acp-dialect'
+import { advertisesSessionSteering, type AcpDialect } from './acp-dialect'
 import {
   opencodeToolBackgroundTasks,
   opencodeToolReceiptRunning
@@ -206,6 +206,7 @@ function providerRetry(update: SessionUpdate): AgentSessionProviderRetry | null 
 }
 
 export const OPENCODE_ACP_DIALECT: AcpDialect = {
+  sessionSteering: advertisesSessionSteering,
   clientCapabilities: {
     elicitation: { form: {} },
     _meta: { [OPENCODE_CHILD_SESSION_CAPABILITY]: true }
