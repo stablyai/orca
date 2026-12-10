@@ -11,6 +11,7 @@ import {
 import type { WorkerStopReceipt } from '../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
 import {
   getOptionalStringFlag,
+  getOptionalStringFlagAllowingEmpty,
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../../arguments/flags'
@@ -154,9 +155,9 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
   'orchestration worker-retain': keepWorkerOpen,
 
   'orchestration worker-list': async ({ flags, client, cwd, json }) => {
-    const terminalState = getOptionalStringFlag(flags, 'terminal-state')
+    const terminalState = getOptionalStringFlagAllowingEmpty(flags, 'terminal-state')
     if (
-      terminalState &&
+      terminalState !== undefined &&
       !WORKER_TERMINAL_LIST_STATES.includes(
         terminalState as (typeof WORKER_TERMINAL_LIST_STATES)[number]
       )
