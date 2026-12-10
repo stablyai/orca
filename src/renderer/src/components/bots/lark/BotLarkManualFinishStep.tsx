@@ -219,7 +219,7 @@ export function LarkManualFinishStep(
           ) : null}
           <p
             role="status"
-            className="inline-flex items-center gap-1.5 text-xs leading-snug text-muted-foreground"
+            className="flex items-center gap-1.5 text-xs leading-snug text-muted-foreground"
           >
             <Loader2 className="size-3 shrink-0 animate-spin opacity-75" />
             {t('bots.lark.manualFinish.waiting', 'Waiting for your first message…')}
