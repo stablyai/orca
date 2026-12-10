@@ -194,6 +194,7 @@ export async function deliverTelegramAnswer(p: {
   botName: string
   replyToMessageId?: number
   durationSec?: number
+  onFirstMessage?: () => void
 }): Promise<TelegramMessage[]> {
   const dur = p.durationSec !== undefined ? ` · ${p.durationSec}s` : ''
   const footer = p.target.kind === 'dm' ? '' : `\n\n<i>${escapeTelegramHtml(p.botName)}${dur}</i>`
@@ -206,6 +207,7 @@ export async function deliverTelegramAnswer(p: {
     p.replyToMessageId ?? (p.target.kind === 'chain' ? p.target.rootMessageId : undefined)
   if (shouldAttachReplyDocument(p.markdown, chunks)) {
     const docMsg = await sendReplyDocument(p, footer, messageThreadId, replyId)
+    p.onFirstMessage?.()
     await p.stateStore.addMessageToThread(p.target.telegramBotId, p.externalId, docMsg.message_id)
     return [docMsg]
   }
@@ -220,6 +222,9 @@ export async function deliverTelegramAnswer(p: {
       messageThreadId,
       replyToMessageId: i === 0 ? replyId : undefined
     })
+    if (i === 0) {
+      p.onFirstMessage?.()
+    }
     sent.push(msg)
     await p.stateStore.addMessageToThread(p.target.telegramBotId, p.externalId, msg.message_id)
   }

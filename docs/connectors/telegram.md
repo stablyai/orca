@@ -2,6 +2,8 @@
 
 Connect any Orca bot to its own Telegram bot using one-tap setup (Telegram Managed Bots). After setup, Orca connects directly from your computer or paired `orca serve` host to Telegram's official Bot API over outbound HTTPS long polling — chat messages never pass through Orca Cloud.
 
+Start the Orca host (Desktop, `orca serve`, or `orcad`) with `ORCA_TELEGRAM_CONNECTOR=1` before setup. Setting it only on a CLI command does not enable an already-running host.
+
 ## One-Tap Setup
 
 1. Open your bot in Orca and go to **Connectors → Add → Telegram**.

@@ -111,12 +111,16 @@ export async function sendTelegramDirectMessage(params: {
       markdown: params.text,
       botName: params.bot.name
     })
+    const first = sent[0]
+    if (!first) {
+      return { ok: false, error: 'telegram_reply_empty' }
+    }
     return {
       ok: true,
       value: {
         telegramBotId: chosenId,
         chatId,
-        messageId: sent[0]?.message_id ?? 0
+        messageId: first.message_id
       }
     }
   } catch (error) {
@@ -127,7 +131,7 @@ export async function sendTelegramDirectMessage(params: {
 
 /** Bounded deduplicated mid-turn reply helper for `connector.reply` on Telegram conversations. */
 export class TelegramMidTurnReplies {
-  private readonly sent = new Map<string, string>()
+  private readonly sent = new Map<string, string | Error>()
   private readonly pending = new Map<string, Promise<string>>()
 
   async deliver(
@@ -138,6 +142,9 @@ export class TelegramMidTurnReplies {
   ): Promise<{ status: 'posted'; messageId: string } | null> {
     const dedupeKey = `${externalId}\0${replyId}`
     const existing = this.sent.get(dedupeKey)
+    if (existing instanceof Error) {
+      throw existing
+    }
     if (existing) {
       return { status: 'posted', messageId: existing }
     }
@@ -152,18 +159,34 @@ export class TelegramMidTurnReplies {
     }
     const cred = host.getCredential(target.telegramBotId)
     const botName = cred?.botName ?? 'Orca'
+    let accepted = false
     const delivery = deliverTelegramAnswer({
       client,
       stateStore: host.stateStore,
       externalId,
       target,
       markdown,
-      botName
-    }).then((messages) => {
-      const messageId = String(messages[0]?.message_id ?? replyId)
-      this.remember(dedupeKey, messageId)
-      return messageId
+      botName,
+      onFirstMessage: () => {
+        accepted = true
+      }
     })
+      .then(([first]) => {
+        if (!first) {
+          throw new Error('telegram_reply_empty')
+        }
+        const messageId = String(first.message_id)
+        this.remember(dedupeKey, messageId)
+        return messageId
+      })
+      .catch((error: unknown) => {
+        if (!accepted) {
+          throw error
+        }
+        const partial = new Error('telegram_reply_partial')
+        this.remember(dedupeKey, partial)
+        throw partial
+      })
     this.pending.set(dedupeKey, delivery)
     try {
       return { status: 'posted', messageId: await delivery }
@@ -172,7 +195,7 @@ export class TelegramMidTurnReplies {
     }
   }
 
-  private remember(key: string, messageId: string): void {
+  private remember(key: string, messageId: string | Error): void {
     this.sent.set(key, messageId)
     if (this.sent.size > MAX_REPLY_DEDUPE_ENTRIES) {
       const oldest = this.sent.keys().next().value

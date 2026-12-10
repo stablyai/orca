@@ -33,8 +33,7 @@ export async function wakeReplyPlace(
       return null
     }
     const origin = await readOrigin()
-    return origin?.source === 'telegram' &&
-      (origin.placeId === String(tg.chatId) || origin.placeId === target.place)
+    return origin?.source === 'telegram' && origin.placeId === String(tg.chatId)
       ? { place: target.place, laterTurn: true }
       : null
   }

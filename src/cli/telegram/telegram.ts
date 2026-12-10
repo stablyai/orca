@@ -81,7 +81,7 @@ async function readBotToken(flags: HandlerContext['flags'], cwd: string): Promis
   }
   const raw = fromStdin
     ? await readStdin('Telegram bot token')
-    : decodeInputText(readFileSync(resolveCallerFilePath(cwd, fromFile!)), '--token-file')
+    : decodeInputText(readFileSync(resolveCallerFilePath(fromFile!, cwd)), '--token-file')
   const token = raw.trim()
   if (!isValidTelegramBotToken(token)) {
     throw new RuntimeClientError(
@@ -179,7 +179,7 @@ export const TELEGRAM_HANDLERS: Record<string, CommandHandler> = {
     if (outcome.status === 'auth_error') {
       throw new RuntimeClientError(
         'auth_error',
-        `Telegram rejected the bot token (${outcome.error}).`
+        `Could not connect the Telegram bot (${outcome.error}).`
       )
     }
     printResult(

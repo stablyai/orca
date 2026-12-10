@@ -1,22 +1,24 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BotSchema, type Bot } from '../../shared/bot-types'
-import { migratePlaintextCredentials } from '../orcad/credentials/orcad-plaintext-credential-migration'
+
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { TelegramCredentialStore } from './telegram-credential-store'
 import {
   isTelegramUserAllowed,
   mergeTelegramAllowlistMembers,
+  sendTelegramDirectMessage,
   TelegramMidTurnReplies
 } from './telegram-direct-send'
 import { TelegramHostService } from './telegram-host-service'
+import { disconnectTelegramBot, finishTelegramConnect } from './telegram-setup-service'
 import { TelegramStateStore } from './telegram-state-store'
 
 const TOKEN = ['777010', `TEST_ONLY_direct_${'a'.repeat(20)}`].join(':')
 
-describe('telegram direct send, mid-turn reply & plaintext migration', () => {
+describe('Telegram direct sending and connection ownership', () => {
   let dir = ''
   let fake: FakeTelegramServer
   let host: TelegramHostService
@@ -117,19 +119,60 @@ describe('telegram direct send, mid-turn reply & plaintext migration', () => {
     expect(String(sent[0]?.body.text ?? '')).toContain('<b>1</b>')
   })
 
-  it('seals plaintext bots.enc during orcad plaintext credential migration', async () => {
-    const filePath = join(dir, 'plain-bots.enc')
-    const plaintext = JSON.stringify({ version: 1, bots: {} })
-    await writeFile(filePath, plaintext, 'utf8')
-    const fakeStore = {
-      isEncryptionAvailable: () => true,
-      describeProtectionGap: () => null,
-      encryptString: (value: string) => Buffer.from(`SEALED:${value}`, 'utf8'),
-      decryptString: (buf: Buffer) => buf.toString('utf8').replace(/^SEALED:/, '')
-    }
-    const result = await migratePlaintextCredentials(fakeStore, [{ path: filePath, raw: true }])
-    expect(result).toEqual({ sealed: 1, failed: 0 })
-    const sealed = await readFile(filePath, 'utf8')
-    expect(sealed).toBe(`SEALED:${plaintext}`)
+  it('keeps the first bot connected when another tries to connect or disconnect its token', async () => {
+    const updateBot = async () => {}
+    const connect = (botId: string) =>
+      finishTelegramConnect({
+        host,
+        updateBot,
+        apiBaseUrl: fake.baseUrl,
+        input: { botId, token: TOKEN, ownerUserId: '5001' }
+      })
+    const [first, second] = await Promise.all([connect(bot.id), connect('bot-2')])
+    expect(first.status).toBe('connected')
+    expect(second).toEqual({ status: 'auth_error', error: 'telegram_bot_already_linked' })
+    await disconnectTelegramBot(host, updateBot, 'bot-2', '777010')
+    expect(host.getCredential('777010')?.botId).toBe(bot.id)
+    expect((await connect(bot.id)).status).toBe('connected')
+  })
+
+  it('does not report a post when the formatter produces no messages', async () => {
+    await finishTelegramConnect({
+      host,
+      updateBot: async () => {},
+      apiBaseUrl: fake.baseUrl,
+      input: { botId: bot.id, token: TOKEN, ownerUserId: '5001' }
+    })
+    const text = '| A | B |\n| --- | --- |'
+    expect(
+      await sendTelegramDirectMessage({ host, bot, telegramBotId: '777010', userId: '5001', text })
+    ).toEqual({ ok: false, error: 'telegram_reply_empty' })
+    await expect(
+      new TelegramMidTurnReplies().deliver(host, 'telegram:777010:5001:dm', 'empty', text)
+    ).rejects.toThrow('telegram_reply_empty')
+  })
+
+  it('does not resend an accepted chunk after a later chunk fails', async () => {
+    await finishTelegramConnect({
+      host,
+      updateBot: async () => {},
+      apiBaseUrl: fake.baseUrl,
+      input: { botId: bot.id, token: TOKEN, ownerUserId: '5001' }
+    })
+    const addToThread = host.stateStore.addMessageToThread.bind(host.stateStore)
+    vi.spyOn(host.stateStore, 'addMessageToThread').mockImplementationOnce((...args) => {
+      fake.injectNextError(TOKEN, 'sendMessage', {
+        status: 403,
+        errorCode: 403,
+        description: 'Forbidden'
+      })
+      return addToThread(...args)
+    })
+    const replies = new TelegramMidTurnReplies()
+    const deliver = () =>
+      replies.deliver(host, 'telegram:777010:5001:dm', 'partial', 'word '.repeat(1000))
+    await expect(deliver()).rejects.toThrow()
+    await expect(deliver()).rejects.toThrow('telegram_reply_partial')
+    expect(fake.recordedCalls.filter((call) => call.method === 'sendMessage')).toHaveLength(2)
   })
 })

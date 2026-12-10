@@ -37,6 +37,7 @@ export function TelegramTokenStep(p: {
   error: string | null
   busy: boolean
   onConnect: (input: { token: string; ownerUserId: string }) => void
+  onEdit: () => void
   onBackToQr: () => void
   onClose: () => void
 }): React.JSX.Element {
@@ -92,7 +93,10 @@ export function TelegramTokenStep(p: {
             disabled={p.busy}
             aria-invalid={trimmedToken.length > 0 && !tokenValid}
             placeholder={t('bots.telegram.setup.tokenPlaceholder', '123456789:AAH...')}
-            onChange={(e) => setToken(e.target.value)}
+            onChange={(e) => {
+              setToken(e.target.value)
+              p.onEdit()
+            }}
           />
         </div>
         <div className="space-y-1.5">
@@ -109,7 +113,10 @@ export function TelegramTokenStep(p: {
             disabled={p.busy}
             aria-invalid={trimmedOwner.length > 0 && !ownerValid}
             placeholder={t('bots.telegram.setup.ownerIdPlaceholder', '123456789')}
-            onChange={(e) => setOwnerUserId(e.target.value)}
+            onChange={(e) => {
+              setOwnerUserId(e.target.value)
+              p.onEdit()
+            }}
           />
           <p className="text-xs text-muted-foreground">
             {t(

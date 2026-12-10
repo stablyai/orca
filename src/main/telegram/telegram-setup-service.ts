@@ -2,7 +2,6 @@
 import { botMemberSource, type Bot } from '../../shared/bot-types'
 import {
   extractTelegramBotIdFromToken,
-  isValidTelegramBotToken,
   normalizeTelegramUsername,
   type ConnectorTelegramCheckPrivacyResult,
   type ConnectorTelegramFinishConnectInput,
@@ -13,6 +12,7 @@ import {
   type ConnectorTelegramPerson
 } from '../../shared/connector-bot-telegram-contract'
 import { TelegramApiError } from './telegram-api-types'
+import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { TelegramBotApiClient } from './telegram-bot-api'
 import { mergeTelegramAllowlistMembers } from './telegram-direct-send'
 import type { TelegramHostService } from './telegram-host-service'
@@ -130,21 +130,45 @@ async function runPairingPoll(
   return { status: 'error', error: finished.error }
 }
 
-export async function finishTelegramConnect(p: {
+const connectionOperations = new Map<string, Promise<void>>()
+
+type FinishTelegramConnectParams = {
   host: TelegramHostService
   updateBot: UpdateBotFn
   input: ConnectorTelegramFinishConnectInput
   apiBaseUrl?: string
   fetchFn?: typeof fetch
-}): Promise<ConnectorTelegramFinishConnectResult> {
+}
+
+export async function finishTelegramConnect(
+  p: FinishTelegramConnectParams
+): Promise<ConnectorTelegramFinishConnectResult> {
   const token = p.input.token.trim()
-  if (!isValidTelegramBotToken(token) || !extractTelegramBotIdFromToken(token)) {
+  const telegramBotId = extractTelegramBotIdFromToken(token)
+  if (!telegramBotId) {
     return { status: 'auth_error', error: 'invalid_token' }
+  }
+  return runKeyedSerializedOperation(connectionOperations, telegramBotId, () =>
+    connectTelegramBot(p, telegramBotId, token)
+  )
+}
+
+async function connectTelegramBot(
+  p: FinishTelegramConnectParams,
+  telegramBotId: string,
+  token: string
+): Promise<ConnectorTelegramFinishConnectResult> {
+  const existing = p.host.getCredential(telegramBotId)
+  if (existing && existing.botId !== p.input.botId) {
+    return { status: 'auth_error', error: 'telegram_bot_already_linked' }
   }
   const api = new TelegramBotApiClient({ token, apiBaseUrl: p.apiBaseUrl, fetchFn: p.fetchFn })
   let me
   try {
     me = await api.getMe()
+    if (String(me.id) !== telegramBotId) {
+      return { status: 'auth_error', error: 'invalid_token' }
+    }
     const webhook = await api.getWebhookInfo()
     if (webhook.url) {
       if (!p.input.clearExistingWebhook) {
@@ -163,7 +187,7 @@ export async function finishTelegramConnect(p: {
             : 'connect_failed'
     }
   }
-  const telegramBotId = String(me.id)
+
   const botUsername = normalizeTelegramUsername(me.username ?? p.input.botUsername ?? '')
   const ownerUsername = p.input.ownerUsername
     ? normalizeTelegramUsername(p.input.ownerUsername)
@@ -305,11 +329,15 @@ export async function disconnectTelegramBot(
   botId: string,
   telegramBotId: string
 ): Promise<void> {
-  await host.detachBot(telegramBotId)
-  await updateBot(botId, (saved) => ({
-    telegramBots: (saved.telegramBots ?? []).filter((b) => b.telegramBotId !== telegramBotId),
-    members: (saved.members ?? []).filter(
-      (m) => !(botMemberSource(m) === 'telegram' && m.workspaceId === telegramBotId)
-    )
-  }))
+  await runKeyedSerializedOperation(connectionOperations, telegramBotId, async () => {
+    if (host.getCredential(telegramBotId)?.botId === botId) {
+      await host.detachBot(telegramBotId)
+    }
+    await updateBot(botId, (saved) => ({
+      telegramBots: (saved.telegramBots ?? []).filter((b) => b.telegramBotId !== telegramBotId),
+      members: (saved.members ?? []).filter(
+        (m) => !(botMemberSource(m) === 'telegram' && m.workspaceId === telegramBotId)
+      )
+    }))
+  })
 }

@@ -178,6 +178,7 @@ export function BotTelegramSetupDialog({
   }
 
   const handleConnectWithToken = (input: { token: string; ownerUserId: string }): void => {
+    dispatch({ type: 'clear_error' })
     pendingTokenRef.current = input
     void runWithBusy(setBusy, async () => {
       const res = await calls.connect({ botId: bot.id, ...input })
@@ -293,6 +294,7 @@ export function BotTelegramSetupDialog({
           error={step.error}
           busy={busy}
           onConnect={handleConnectWithToken}
+          onEdit={() => dispatch({ type: 'clear_error' })}
           onBackToQr={() => void startNewPairing()}
           onClose={handleClose}
         />

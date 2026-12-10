@@ -129,7 +129,7 @@ export class TelegramBridge {
     const slot = await this.slots.open(client, target, externalId, msgId)
     const place = {
       kind: routed.isDm ? ('direct_message' as const) : ('group_message' as const),
-      id: message.chat.title ?? `@${routed.botRef.botUsername}`
+      id: String(target.chatId)
     }
     const asker = {
       userId: routed.senderId,

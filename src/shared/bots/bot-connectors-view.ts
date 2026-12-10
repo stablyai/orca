@@ -155,8 +155,10 @@ function telegramService(
 ): BotConnectorService {
   const linked = botTelegramBots(bot)
   const liveById = new Map(info.bots.map((entry) => [entry.telegramBotId, entry]))
-  const connected = linked.length > 0
-  const wakes = linked.some((entry) => liveById.get(entry.telegramBotId)?.pollState === 'connected')
+  const connected = info.enabled && linked.length > 0
+  const wakes =
+    connected &&
+    linked.some((entry) => liveById.get(entry.telegramBotId)?.pollState === 'connected')
   const detail = linked
     .map((entry) => {
       const handle = `@${entry.botUsername.replace(/^@+/, '')}`
@@ -169,7 +171,13 @@ function telegramService(
     tool: 'orca telegram',
     actsAs: 'bot',
     signedIn: connected,
-    ...(connected ? {} : { gap: TELEGRAM_NOT_CONNECTED }),
+    ...(connected
+      ? {}
+      : {
+          gap: info.enabled
+            ? TELEGRAM_NOT_CONNECTED
+            : 'Start the host with ORCA_TELEGRAM_CONNECTOR=1 to enable Telegram.'
+        }),
     wakes,
     ...(detail ? { detail } : {})
   }
