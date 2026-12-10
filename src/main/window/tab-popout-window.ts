@@ -12,6 +12,7 @@ import type { KeybindingOverrides } from '../../shared/keybindings/types'
 import type { TabPopoutTarget } from '../../shared/app-lifecycle/windows/tab-popout-types'
 import { installCompanionWindowZoom, zoomCompanionWindow } from './companion-window-zoom'
 import { sharedPreloadWindowArguments } from './shared-preload-window-arguments'
+import { isMacAppPasteInput } from './editing/mac-app-paste-input'
 
 const DEFAULT_WIDTH = 920
 const DEFAULT_HEIGHT = 700
@@ -129,6 +130,13 @@ export function createOrFocusTabPopoutWindow(
   )
   window.webContents.session.setPermissionCheckHandler(() => false)
   installCompanionWindowZoom(window, options.getKeybindings)
+
+  window.webContents.on('before-input-event', (event, input) => {
+    if (isMacAppPasteInput(input)) {
+      event.preventDefault()
+      window.webContents.send('ui:appMenuPaste')
+    }
+  })
 
   window.webContents.on('dom-ready', () => {
     if (!window.isDestroyed() && nativeSettings) {

@@ -1,6 +1,7 @@
 import type { IpcMainInvokeEvent, WebContents } from 'electron'
 import { isTrustedMainRendererSender } from '../../ipc/renderer-requests/main-renderer-sender-trust'
 import { isDashboardPopoutRenderer } from '../dashboard-popout-window'
+import { isTabPopoutRenderer } from '../tab-popout-window'
 
 let trustedClipboardRendererWebContentsId: number | null = null
 
@@ -26,5 +27,8 @@ export function assertTrustedClipboardTextSender(event: IpcMainInvokeEvent): voi
 }
 
 function isTrustedClipboardRenderer(sender: WebContents): boolean {
-  return isTrustedMainRendererSender(sender, trustedClipboardRendererWebContentsId)
+  return (
+    isTrustedMainRendererSender(sender, trustedClipboardRendererWebContentsId) ||
+    isTabPopoutRenderer(sender)
+  )
 }
