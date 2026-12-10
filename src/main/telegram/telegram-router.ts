@@ -67,6 +67,13 @@ export class TelegramRouter {
     return this.routeMessage(botRef, bot, update.message, now)
   }
 
+  /** Undoes this update's claims after its handler failed, so the poller's retry is not ignored. */
+  release(telegramBotId: string, update: TelegramUpdate): Promise<void> {
+    const msg = update.message
+    const keys = [`u:${update.update_id}`, ...(msg ? [`m:${msg.chat.id}:${msg.message_id}`] : [])]
+    return this.deps.stateStore.releaseMessages(telegramBotId, keys)
+  }
+
   private async routeMessage(
     botRef: TelegramBotRef,
     bot: Bot,

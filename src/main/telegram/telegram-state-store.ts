@@ -115,6 +115,13 @@ export class TelegramStateStore {
     return true
   }
 
+  /** Forgets claims so an update whose handling failed can be handled again. */
+  async releaseMessages(telegramBotId: string, dedupKeys: readonly string[]): Promise<void> {
+    await this.load()
+    dedupKeys.forEach((key) => delete this.state.bots[telegramBotId]?.seenMessages[key])
+    this.schedulePersist()
+  }
+
   async recordPerson(
     telegramBotId: string,
     person: Omit<TelegramSeenPerson, 'lastSeenAt'>,
