@@ -159,15 +159,18 @@ async function mapWithConcurrencyLimit<T, R>(
 ): Promise<R[]> {
   const out = Array.from({ length: items.length }) as R[]
   let cursor = 0
-  await Promise.all(
-    Array.from({ length: Math.min(limit, items.length) }, async () => {
-      while (cursor < items.length) {
-        const index = cursor
-        cursor += 1
-        out[index] = await run(items[index])
-      }
-    })
-  )
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (cursor < items.length) {
+      const index = cursor
+      cursor += 1
+      out[index] = await run(items[index])
+    }
+  })
+  // The caller's admission slot must outlive every started glab read.
+  await Promise.all(workers).catch(async (error: unknown) => {
+    await Promise.allSettled(workers)
+    throw error
+  })
   return out
 }
 
@@ -190,7 +193,7 @@ export async function fetchPipelineJobs(
     (error: unknown): T =>
       error instanceof GitLabIncompletePaginationError ? failGraph(error) : fallback
 
-  const [parentJobs, bridges] = await Promise.all([
+  const firstReads = [
     fetchPipelineJobList(
       repoPath,
       projectRef,
@@ -207,7 +210,12 @@ export async function fetchPipelineJobs(
       localGitOptions,
       graphFailed.signal
     ).catch(tolerateUnreadable([] as GitLabRawBridge[]))
-  ])
+  ] as const
+  // A failed parent read still waits for the bridges read so no glab outlives the admission slot.
+  const [parentJobs, bridges] = await Promise.all(firstReads).catch(async (error: unknown) => {
+    await Promise.allSettled(firstReads)
+    throw error
+  })
 
   const childTargets: { projectRef: ProjectRef; pipelineId: number }[] = []
   const seenChildIds = new Set<number>()
