@@ -37,6 +37,7 @@ export type MistralVibeUsagePersistedState = {
 }
 
 export type MistralVibeUsageParsedEvent = {
+  previousCounts?: { inputTokens: number; outputTokens: number; cachedInputTokens: number }
   turnId?: string
   sessionId: string
   timestamp: string

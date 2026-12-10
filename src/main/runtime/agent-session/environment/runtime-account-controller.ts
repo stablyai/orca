@@ -142,7 +142,12 @@ export class RuntimeAccountController {
     if (!hasAppEnvironment()) {
       return {}
     }
-    return readStreamDataAccountsSnapshot()
+    const service = getManagedDataAccountService()
+    return {
+      opencode: service.list('opencode'),
+      devin: service.list('devin'),
+      'mistral-vibe': service.list('mistral-vibe')
+    }
   }
 
   addDataFromHome(

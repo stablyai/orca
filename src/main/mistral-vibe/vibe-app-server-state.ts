@@ -157,12 +157,16 @@ export class VibeAppServerState {
     this.emit('_vibe/goal', { sessionId: this.session.id, goal })
   }
 
-  seedUsage(session: VibeObject): void {
+  seedUsage(session: VibeObject, source: 'snapshot' | 'rewind' = 'snapshot'): void {
     const counts = vibeObject(session.tokenUsage ?? {})
-    this.usage.seed(vibeString(session.id), {
-      inputTokens: vibeNumber(counts.inputTokens),
-      outputTokens: vibeNumber(counts.outputTokens),
-      cachedInputTokens: vibeNumber(counts.cachedInputTokens)
-    })
+    this.usage.seed(
+      vibeString(session.id),
+      {
+        inputTokens: vibeNumber(counts.inputTokens),
+        outputTokens: vibeNumber(counts.outputTokens),
+        cachedInputTokens: vibeNumber(counts.cachedInputTokens)
+      },
+      source
+    )
   }
 }

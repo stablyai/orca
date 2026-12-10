@@ -43,14 +43,19 @@ function defaultWorkerFactory(): Worker {
 }
 
 let sharedClient: UsageScanWorkerClient | null = null
+let generation = 0
 
 async function getSharedClient(): Promise<UsageScanWorkerClient> {
   if (!sharedClient) {
+    const requestedGeneration = generation
     // Reject missing builds before queuing work, without blocking the host on a filesystem read.
     try {
       await access(workerEntryPath())
     } catch {
       throw new Error(`Usage scan worker entry not found: ${workerEntryPath()}`)
+    }
+    if (requestedGeneration !== generation) {
+      throw new Error('Usage scan worker stopped during initialization')
     }
   }
   sharedClient ??= new UsageScanWorkerClient({ workerFactory: defaultWorkerFactory })
@@ -129,6 +134,7 @@ export async function splitUsageCacheFileViaWorker(
 }
 
 export async function stopUsageScanWorker(): Promise<void> {
+  generation++
   const client = sharedClient
   sharedClient = null
   await client?.dispose()

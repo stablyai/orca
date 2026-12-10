@@ -150,7 +150,7 @@ it('persists per-turn model usage across restarts without recounting snapshots o
   usage.record(observation)
   usage.record(observation)
   usage.seed('one', { inputTokens: 100, outputTokens: 20, cachedInputTokens: 60 })
-  usage.record(observation)
+  usage.record({ ...observation, turnId: 'stale-replay' })
   await usage.drain()
   const resumed = new VibeLiveUsage(home, failed)
   resumed.seed('one', observation.counts)
@@ -164,6 +164,7 @@ it('persists per-turn model usage across restarts without recounting snapshots o
   await resumed.drain()
   await save(home, 'one', 240, 40, 100, 1796990400000)
   const scanned = await scanMistralVibeUsage([], [home, home])
+  expect(scanned.processedFiles).toHaveLength(2)
   expect(scanned.processedFiles.map(({ event }) => event?.totalTokens)).toEqual(
     expect.arrayContaining([50, 110])
   )
@@ -173,7 +174,27 @@ it('persists per-turn model usage across restarts without recounting snapshots o
   expect(scanned.dailyAggregates.reduce((sum, day) => sum + day.cachedInputTokens, 0)).toBe(100)
   expect(scanned.dailyAggregates.reduce((sum, day) => sum + day.totalTokens, 0)).toBe(280)
   await save(home, 'one', 100, 20, 60, 1796990400000)
-  expect((await scanMistralVibeUsage([], [home])).sessions[0].totalTokens).toBe(160)
+  const rewound = await scanMistralVibeUsage([], [home], undefined, scanned.processedFiles)
+  expect(rewound.sessions[0]).toMatchObject({ totalTokens: 280, totalCachedInputTokens: 100 })
+  expect(rewound.dailyAggregates.reduce((sum, day) => sum + day.totalTokens, 0)).toBe(280)
+
+  resumed.seed('one', { inputTokens: 100, outputTokens: 20, cachedInputTokens: 60 }, 'rewind')
+  resumed.record({
+    ...observation,
+    turnId: 'after-rewind',
+    at: 1796990500000,
+    counts: { inputTokens: 110, outputTokens: 21, cachedInputTokens: 61 }
+  })
+  await resumed.drain()
+  await save(home, 'one', 110, 21, 61, 1796990500000)
+  const continued = await scanMistralVibeUsage([], [home])
+  expect(continued.sessions[0]).toMatchObject({ totalTokens: 291, totalCachedInputTokens: 101 })
+
+  for (const { path, event } of continued.processedFiles) {
+    await writeFile(path, JSON.stringify({ ...event, previousCounts: undefined }))
+  }
+  const legacy = await scanMistralVibeUsage([], [home], undefined, continued.processedFiles)
+  expect(legacy.sessions[0].totalTokens).toBe(291)
 })
 
 it('keeps bounded, deduplicated observations across warm scans, replacement and deletion', async () => {

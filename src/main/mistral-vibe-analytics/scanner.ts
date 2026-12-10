@@ -32,6 +32,24 @@ const aggregation = createUsageEventAggregation<
 // Equal timestamps within a turn use the cumulative token counters in the event keys.
 const eventKeyOrder = new Intl.Collator('en', { numeric: true })
 
+function priorCounts(event: MistralVibeUsageParsedEvent) {
+  if (event.previousCounts) {
+    return event.previousCounts
+  }
+  // Older ledger rows stored the cumulative input and output only in the key.
+  const prefix = `${event.sessionId}:${event.turnId}:`
+  const totals = event.eventKey.startsWith(prefix)
+    ? /^(\d+):(\d+)$/.exec(event.eventKey.slice(prefix.length))
+    : null
+  const input = Number(totals?.[1])
+  const output = Number(totals?.[2])
+  return {
+    inputTokens: Number.isSafeInteger(input) ? Math.max(0, input - event.inputTokens) : 0,
+    outputTokens: Number.isSafeInteger(output) ? Math.max(0, output - event.outputTokens) : 0,
+    cachedInputTokens: 0
+  }
+}
+
 function unreadableSession(error: unknown, directory: string): boolean {
   if (error instanceof SyntaxError || error instanceof VibeStoredSessionError) {
     return true
@@ -107,19 +125,40 @@ export async function scanMistralVibeUsage(
   const resolve = await createUsageWorktreeResolver(worktrees)
   const sessions: MistralVibeUsageSession[] = []
   const dailyAggregates: MistralVibeUsageDailyAggregate[] = []
-  const liveBySession = new Map<string, MistralVibeUsageParsedEvent[]>()
-  for (const event of live.values()) {
+  const chronological = [...live.values()]
+    .map((event) => ({ ...event, previousCounts: priorCounts(event) }))
+    .sort(
+      (a, b) =>
+        a.timestamp.localeCompare(b.timestamp) ||
+        a.previousCounts.inputTokens - b.previousCounts.inputTokens ||
+        a.previousCounts.outputTokens - b.previousCounts.outputTokens ||
+        eventKeyOrder.compare(a.eventKey, b.eventKey)
+    )
+  const liveBySession = new Map<string, typeof chronological>()
+  for (const event of chronological) {
     const rows = liveBySession.get(event.sessionId) ?? []
+    if (!readings.has(event.sessionId)) {
+      // The first observation still witnesses the import baseline if the projection disappears.
+      readings.set(event.sessionId, {
+        event: { ...event, model: null },
+        startedAt: event.timestamp,
+        turns: 0
+      })
+    }
     rows.push(event)
     liveBySession.set(event.sessionId, rows)
   }
   for (const reading of readings.values()) {
     const recorded = liveBySession.get(reading.event.sessionId) ?? []
     for (const key of ['inputTokens', 'outputTokens', 'cachedInputTokens'] as const) {
-      reading.event[key] = Math.max(
-        0,
-        reading.event[key] - recorded.reduce((sum, event) => sum + event[key], 0)
-      )
+      let ledgerTotal = 0
+      let historical = 0
+      for (const row of recorded) {
+        // Any counter excess before this delta was already spent outside the ledger.
+        historical = Math.max(historical, row.previousCounts[key] - ledgerTotal)
+        ledgerTotal += row[key]
+      }
+      reading.event[key] = Math.max(historical, reading.event[key] - ledgerTotal)
     }
     reading.event.totalTokens = reading.event.inputTokens + reading.event.outputTokens
     reading.event.cachedInputTokens = Math.min(
@@ -154,10 +193,6 @@ export async function scanMistralVibeUsage(
   }
   const counts = new Set<string>()
   const liveUsage = aggregation.createAccumulator()
-  const chronological = [...live.values()].sort(
-    (a, b) =>
-      a.timestamp.localeCompare(b.timestamp) || eventKeyOrder.compare(a.eventKey, b.eventKey)
-  )
   for (const event of chronological) {
     const attributed = attributeUsageEvent(event, resolve)
     if (attributed) {

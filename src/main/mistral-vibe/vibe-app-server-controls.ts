@@ -62,7 +62,9 @@ export class VibeAppServerControls {
       ) {
         throw new Error('Vibe did not confirm the requested rewind boundary')
       }
-      this.state.adopt(vibeObject(reply.state))
+      const state = vibeObject(reply.state)
+      this.state.seedUsage(vibeObject(state.session), 'rewind')
+      this.state.adopt(state)
       return { ok: true, restoreErrors: reply.restoreErrors, restoredPaths: reply.restoredPaths }
     }
     if (method === '_orca/rewind/recover') {
@@ -74,11 +76,22 @@ export class VibeAppServerControls {
       ) {
         return { ok: false, unchanged: false }
       }
-      return compareVibeRewindHistory(
+      const result = compareVibeRewindHistory(
         await vibeSessionHistory(request, sessionId),
         params.historyDigest,
         params.keptHistoryDigest
       )
+      if (result.ok) {
+        const reply = vibeObject(
+          await request('session/read', { sessionId, history: null, turns: null })
+        )
+        const session = vibeObject(vibeObject(reply.state).session)
+        if (session.id !== sessionId) {
+          throw new Error('Vibe returned another session')
+        }
+        this.state.seedUsage(session, 'rewind')
+      }
+      return result
     }
     if (method === '_session/steering') {
       const expectedTurnId = this.state.activeTurns.get(vibeString(this.state.session.id))

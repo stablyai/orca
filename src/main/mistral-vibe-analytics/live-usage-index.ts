@@ -24,6 +24,13 @@ const eventSchema = lazyZodSchema(() =>
       timestamp: z.iso.datetime(),
       cwd: z.string().nullable(),
       model: z.string().nullable(),
+      previousCounts: z
+        .object({
+          inputTokens: count(),
+          outputTokens: count(),
+          cachedInputTokens: count()
+        })
+        .optional(),
       inputTokens: count(),
       outputTokens: count(),
       cachedInputTokens: count(),

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
+import { chmod, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { AtomicSnapshotWriter } from '../persistence/atomic-snapshot-writer'
+import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
 import type { MistralVibeUsageParsedEvent } from './types'
 
 type Counts = { inputTokens: number; outputTokens: number; cachedInputTokens: number }
@@ -16,8 +17,8 @@ export class VibeLiveUsage {
     private readonly failed: (error: unknown) => void
   ) {}
 
-  seed(sessionId: string, counts: Counts): void {
-    const previous = this.latest.get(sessionId) ?? zero
+  seed(sessionId: string, counts: Counts, source: 'snapshot' | 'rewind' = 'snapshot'): void {
+    const previous = source === 'rewind' ? zero : (this.latest.get(sessionId) ?? zero)
     this.latest.set(sessionId, {
       inputTokens: Math.max(previous.inputTokens, counts.inputTokens),
       outputTokens: Math.max(previous.outputTokens, counts.outputTokens),
@@ -59,6 +60,7 @@ export class VibeLiveUsage {
       timestamp: new Date(input.at).toISOString(),
       cwd: input.cwd,
       model: input.model,
+      previousCounts: previous,
       inputTokens,
       outputTokens,
       cachedInputTokens,
@@ -66,12 +68,18 @@ export class VibeLiveUsage {
       totalTokens: inputTokens + outputTokens
     }
     const key = createHash('sha256').update(eventKey).digest('hex')
-    const writer = new AtomicSnapshotWriter(
-      () => join(vibeLiveUsageRoot(this.home), `${key}.json`),
-      { fileMode: 0o600, directoryMode: 0o700 }
-    )
-    const writing = writer.write(() => JSON.stringify(event)).catch(this.failed)
+    const writing = this.writeEvent(key, event).catch(this.failed)
     this.pending = Promise.all([this.pending, writing]).then(() => {})
+  }
+
+  private async writeEvent(key: string, event: MistralVibeUsageParsedEvent): Promise<void> {
+    const root = vibeLiveUsageRoot(this.home)
+    await mkdir(root, { recursive: true, mode: 0o700 })
+    if (process.platform !== 'win32') {
+      await chmod(root, 0o700)
+    }
+    const file = join(root, `${key}.json`)
+    await writeFileDurable(durableWriteTempPath(file), file, JSON.stringify(event), 0o600)
   }
 
   async drain(): Promise<void> {
