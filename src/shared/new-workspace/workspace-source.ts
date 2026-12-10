@@ -1,4 +1,5 @@
 import { parseJiraIssueUrl } from '../jira/jira-issue-url'
+import { parseGitLabIssueOrMRLink } from './gitlab-links'
 import { getLinearOrganizationUrlKeyFromIssueUrl } from '../linear/links'
 import { branchRefLabel } from '../git/refs/branch-ref-label'
 import type { WorkspaceLinkedItem as FolderWorkspaceLinkedTask } from '../worktree/types'
@@ -58,14 +59,8 @@ export type WorkspaceSourceSelection = {
   url?: string
 }
 
-const GITLAB_ISSUE_PATH_RE = /\/-\/(?:issues|work_items)\//i
-
 export function isGitLabIssueUrl(url: string): boolean {
-  try {
-    return GITLAB_ISSUE_PATH_RE.test(new URL(url).pathname)
-  } catch {
-    return GITLAB_ISSUE_PATH_RE.test(url)
-  }
+  return parseGitLabIssueOrMRLink(url)?.type === 'issue'
 }
 
 function isJiraIssueUrl(url: string): boolean {
