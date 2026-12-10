@@ -285,7 +285,7 @@ export function getSourceContextFlag(
 export function getWorkspaceModeFlag(
   flags: Map<string, string | boolean>
 ): 'existing' | 'new_per_run' | undefined {
-  const value = getOptionalStringFlag(flags, 'workspace-mode')
+  const value = getOptionalStringFlagAllowingEmpty(flags, 'workspace-mode')
   if (value === undefined) {
     return undefined
   }

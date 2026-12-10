@@ -157,3 +157,45 @@ describe('automations runs', () => {
     expect(call).not.toHaveBeenCalled()
   })
 })
+
+describe('automations --workspace-mode', () => {
+  it('rejects an empty --workspace-mode on create and edit instead of falling back', async () => {
+    const client = new RuntimeClient('/unused', undefined, null, 'test-host', 'orca')
+    const call = vi.spyOn(client, 'call').mockRejectedValue(new Error('Unexpected runtime call'))
+
+    await expect(
+      AUTOMATION_HANDLERS['automations create']({
+        flags: new Map([
+          ['name', 'Daily review'],
+          ['trigger', 'daily'],
+          ['provider', 'codex'],
+          ['prompt', 'Review changes'],
+          ['workspace-mode', '']
+        ]),
+        client,
+        cwd: '/unused',
+        json: true
+      })
+    ).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: '--workspace-mode must be existing or new-per-run'
+    })
+
+    await expect(
+      AUTOMATION_HANDLERS['automations edit']({
+        flags: new Map([
+          ['id', 'automation'],
+          ['workspace-mode', '']
+        ]),
+        client,
+        cwd: '/unused',
+        json: true
+      })
+    ).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: '--workspace-mode must be existing or new-per-run'
+    })
+
+    expect(call).not.toHaveBeenCalled()
+  })
+})
