@@ -12,12 +12,7 @@ import { DaemonPtySpawnResult } from './daemon-pty-spawn-result'
 import type { DaemonPtySpawnContext } from './daemon-pty-spawn-request'
 import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
 import { mintPtySessionId } from '../../sessions/pty-session-id'
-import {
-  ptyLaunchSupportsStartupBarrier,
-  resolvePtyShellPath,
-  resolveWindowsBarrierShellPath
-} from '../../shell-readiness/shell-ready'
-import { shellReadyMarkerComesFromLineEditor } from '../../../../shared/terminal/output/shell-ready-marker-timing'
+import { resolveDaemonPtyStartupBarrier } from './daemon-pty-startup-barrier-request'
 import { getRecoveredHistorySeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
 
 import type { DaemonCreateOrAttachResult as CreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
@@ -239,17 +234,9 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     let effectiveCols = restoreInfo?.cols ?? opts.cols
     let effectiveRows = restoreInfo?.rows ?? opts.rows
 
-    const effectiveShellPath = !opts.command
-      ? ''
-      : process.platform !== 'win32'
-        ? resolveUnixShellPath(opts.shellOverride || resolvePtyShellPath(opts.env ?? {}))
-        : resolveWindowsBarrierShellPath({ wslDistro, shellOverride: opts.shellOverride })
-    const shellReadySupported = ptyLaunchSupportsStartupBarrier(effectiveShellPath)
-    const immediateMarker = shellReadyMarkerComesFromLineEditor(effectiveShellPath)
+    const barrier = resolveDaemonPtyStartupBarrier(opts, wslDistro)
     const context: DaemonPtySpawnContext = {
-      // Older daemons also need the existing hint to enable their ready marker.
-      opts:
-        opts.command && immediateMarker ? { ...opts, startupCommandDelivery: 'shell-ready' } : opts,
+      opts: barrier.opts,
       operation,
       historyRecovery,
       requestedSessionId,
@@ -262,7 +249,7 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
       effectiveCwd,
       effectiveCols,
       effectiveRows,
-      shellReadySupported,
+      shellReadySupported: barrier.shellReadySupported,
       shellReadyTimeoutMs: undefined,
       historySeedSegments: restoreInfo ? getRecoveredHistorySeedSegments(restoreInfo) : null,
       detectColdRestore
