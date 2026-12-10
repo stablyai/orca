@@ -31,6 +31,7 @@ const DRAWS = ['Input', 'Select', 'Progress']
 const REQUEST_TIMEOUT_MS = 15_000
 const SETUP_ATTEMPTS = 3
 const SETUP_RETRY_MS = 1_000
+const ROSTER_RETRY_MAX_MS = 30_000
 
 export type ClaudeModPaneConnection = Pick<ClaudeControlSurface, 'uiRequest'> & {
   readonly closed: boolean
@@ -90,6 +91,10 @@ function paneRequest(operation: AgentSessionModPaneOperation): ClaudeRawControlR
 /** One agent process's mod panes, drawn by Orca as Claude Code's desktop surface. */
 export class ClaudeModPaneSurface {
   private live = true
+  private attached = false
+  /** Ends the turn as a chat without panes would: a pane's ask for the keyboard taken while the
+   *  attach is unanswered, called when that attach fails. */
+  private unansweredFocus: (() => void) | null = null
   private readonly ending = new AbortController()
   private current: AgentSessionModPaneRoster = EMPTY_AGENT_SESSION_MOD_PANE_ROSTER
   private rosterPushes = 0
@@ -120,8 +125,7 @@ export class ClaudeModPaneSurface {
   }
 
   // An attach that fails every try ends the surface; another attach from this client replaces it,
-  // so a retry after a lost answer is safe. A failed roster read leaves the surface attached, with
-  // the pushes it already took: a pane opened before the attach pushes nothing.
+  // so a retry after a lost answer is safe.
   private async setUp(send: ClaudeUiRequest): Promise<void> {
     const attach = {
       subtype: 'ui_attach',
@@ -130,55 +134,84 @@ export class ClaudeModPaneSurface {
       viewport: ATTACH_VIEWPORT,
       draws: DRAWS
     }
-    const attached = await this.sendWithRetries('attach', () =>
+    const attached = await this.attachWithRetries(() =>
       send(attach, { timeoutMs: REQUEST_TIMEOUT_MS })
     )
     if (!attached) {
+      const unanswered = this.unansweredFocus
       this.end()
+      unanswered?.()
       return
     }
-    let pushesBefore = 0
-    const read = await this.sendWithRetries('roster read', () => {
-      pushesBefore = this.rosterPushes
-      return send({ subtype: 'ui_panes', client_id: CLIENT_ID }, { timeoutMs: REQUEST_TIMEOUT_MS })
-    })
-    const roster = read ? readClaudeModPaneRoster(read.answer) : null
-    // A push taken during the read may be newer than this answer, and every later change pushes.
-    if (roster && this.live && this.rosterPushes === pushesBefore) {
-      this.publish(roster)
-    }
+    this.attached = true
+    this.unansweredFocus = null
+    await this.readRoster(send)
   }
 
-  /** The answer of the first try that succeeds; null once the process ends or every try failed. */
-  private async sendWithRetries(
-    label: string,
-    request: () => Promise<unknown>
-  ): Promise<{ answer: unknown } | null> {
+  /** True once an attach answers; false once the process ends or every try failed. */
+  private async attachWithRetries(request: () => Promise<unknown>): Promise<boolean> {
     for (let attempt = 1; attempt <= SETUP_ATTEMPTS; attempt += 1) {
       if (!this.live || this.connection.closed) {
-        return null
+        return false
       }
       try {
-        return { answer: await request() }
+        await request()
+        return true
       } catch (error) {
         if (attempt === SETUP_ATTEMPTS) {
           if (this.live) {
-            console.warn(`[claude-mod-panes] ${label} failed`, agentSessionMcpFailureMessage(error))
+            console.warn('[claude-mod-panes] attach failed', agentSessionMcpFailureMessage(error))
           }
-          return null
+          return false
         }
         await delayUnlessAborted(SETUP_RETRY_MS * attempt, this.ending.signal)
       }
     }
-    return null
+    return false
   }
 
-  /** True for a roster push this surface took, which no other reader should act on. */
-  observe(message: Record<string, unknown>): boolean {
+  // A pane opened before the attach pushes nothing until it changes, so the read goes on until the
+  // CLI answers. A push ends it: it carries the whole roster, and every later change pushes too.
+  private async readRoster(send: ClaudeUiRequest): Promise<void> {
+    const pushesAtAttach = this.rosterPushes
+    const unanswered = (): boolean =>
+      this.live && !this.connection.closed && this.rosterPushes === pushesAtAttach
+    for (let attempt = 1; unanswered(); attempt += 1) {
+      try {
+        const answer = await send(
+          { subtype: 'ui_panes', client_id: CLIENT_ID },
+          { timeoutMs: REQUEST_TIMEOUT_MS }
+        )
+        const roster = readClaudeModPaneRoster(answer)
+        // A push taken during the read may be newer than this answer.
+        if (roster && unanswered()) {
+          this.publish(roster)
+        }
+        return
+      } catch (error) {
+        if (attempt === SETUP_ATTEMPTS && this.live) {
+          console.warn(
+            '[claude-mod-panes] roster read failed; still trying',
+            agentSessionMcpFailureMessage(error)
+          )
+        }
+        await delayUnlessAborted(
+          Math.min(SETUP_RETRY_MS * attempt, ROSTER_RETRY_MAX_MS),
+          this.ending.signal
+        )
+      }
+    }
+  }
+
+  /** True for a roster push this surface took, which no other reader should act on.
+   *  `unhandledFocus` ends the turn for a push that asks for the keyboard. */
+  observe(message: Record<string, unknown>, unhandledFocus?: () => void): boolean {
     if (!this.live) {
       return false
     }
     if (isClaudeModPaneRosterFrame(message)) {
+      // Until the attach answers, the pane asking may yet have no panel to open in.
+      this.unansweredFocus = this.attached ? null : (unhandledFocus ?? null)
       const roster = readClaudeModPaneRoster(message)
       if (roster) {
         this.rosterPushes += 1
@@ -219,6 +252,7 @@ export class ClaudeModPaneSurface {
       return
     }
     this.live = false
+    this.unansweredFocus = null
     this.ending.abort()
     this.current = EMPTY_AGENT_SESSION_MOD_PANE_ROSTER
     this.hub.ended(this)

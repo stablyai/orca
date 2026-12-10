@@ -22,16 +22,7 @@ export function claudePluginUiRecovery(
   current: () => ClaudeSession | null,
   modPanes?: Pick<ClaudeModPaneHub, 'observe'>
 ): (message: Record<string, unknown>) => boolean {
-  return (message) => {
-    // Orca's panel draws the panes of a chat attached as a surface, a pane that asks for the
-    // keyboard included, so the turn goes on.
-    if (modPanes?.observe(sessionId, attempt.connection, message)) {
-      return true
-    }
-    const plugin = claudeFocusedPlugin(message)
-    if (plugin === null) {
-      return false
-    }
+  const endTurn = (plugin: string): void => {
     callbacks.deliver(attempt, sessionId, () => {
       const session = current()
       if (
@@ -44,6 +35,19 @@ export function claudePluginUiRecovery(
         callbacks.handleExit(sessionId, attempt, new ClaudePluginInputError(plugin))
       }
     })
+  }
+  return (message) => {
+    const plugin = claudeFocusedPlugin(message)
+    // Orca's panel draws the panes of a chat attached as a surface, a pane that asks for the
+    // keyboard included, so the turn goes on; if that attach then fails, the turn ends after all.
+    const unhandledFocus = plugin === null ? undefined : () => endTurn(plugin)
+    if (modPanes?.observe(sessionId, attempt.connection, message, unhandledFocus)) {
+      return true
+    }
+    if (plugin === null) {
+      return false
+    }
+    endTurn(plugin)
     return true
   }
 }

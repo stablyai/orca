@@ -132,11 +132,18 @@ function NativeChatModPaneBody({
   )
 }
 
-function editableFocused(): boolean {
+// The person is typing, or a modal (a subagent sheet over this chat) holds the keyboard: the panel
+// sits outside its Tab trap.
+function keyboardTaken(panel: HTMLElement): boolean {
   const active = document.activeElement
+  const modal = '[aria-modal="true"]'
   return (
-    active instanceof HTMLElement &&
-    (active.isContentEditable || active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')
+    (active instanceof HTMLElement &&
+      (active.isContentEditable ||
+        active.tagName === 'INPUT' ||
+        active.tagName === 'TEXTAREA' ||
+        active.closest(modal) !== null)) ||
+    (panel.closest('[data-native-chat-root]')?.querySelector(modal) ?? null) !== null
   )
 }
 
@@ -151,15 +158,16 @@ function NativeChatModPanePanel({
   const { roster, act, focusRequest, hidden, setHidden, active } = panes
   const shownId = roster.shownId ?? roster.panes[0]?.id ?? null
   const open = !hidden && shownId !== null
-  // Claude Code honours a pane's ask for the keyboard only while the person isn't typing; else it
+  // Claude Code honours a pane's ask for the keyboard only while nothing else holds it; else it
   // stays shown without the keyboard.
   useEffect(() => {
     if (focusRequest === null) {
       return
     }
-    const honoured = open && active && !editableFocused() && panel.current !== null
+    const target = panel.current
+    const honoured = open && active && target !== null && !keyboardTaken(target)
     if (honoured) {
-      panel.current?.focus({ preventScroll: true })
+      target.focus({ preventScroll: true })
     }
     void act({ action: 'focus', paneId: honoured ? focusRequest : null })
   }, [act, active, focusRequest, open])

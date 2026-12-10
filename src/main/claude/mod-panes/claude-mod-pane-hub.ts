@@ -39,10 +39,20 @@ export class ClaudeModPaneHub implements ClaudeModPaneHubPort {
     surface.attach()
   }
 
-  /** True for a roster push the chat's attached surface took, which no other reader acts on. */
-  observe(sessionId: string, connection: unknown, message: Record<string, unknown>): boolean {
+  /** True for a roster push the chat's attached surface took, which no other reader acts on.
+   *  `unhandledFocus` ends the turn if the push asks for the keyboard and the attach then fails. */
+  observe(
+    sessionId: string,
+    connection: unknown,
+    message: Record<string, unknown>,
+    unhandledFocus?: () => void
+  ): boolean {
     const surface = this.surfaces.get(sessionId)
-    return surface !== undefined && surface.connection === connection && surface.observe(message)
+    return (
+      surface !== undefined &&
+      surface.connection === connection &&
+      surface.observe(message, unhandledFocus)
+    )
   }
 
   publish(surface: ClaudeModPaneSurface, roster: AgentSessionModPaneRoster): void {
