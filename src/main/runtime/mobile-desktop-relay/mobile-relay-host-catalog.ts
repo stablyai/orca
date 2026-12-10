@@ -299,21 +299,25 @@ export class MobileRelayHostCatalog {
     if (!host) {
       return { worktrees: null }
     }
-    // Why: a server that announces row changes also answers coarse row deltas (both shipped before it), so
-    // only its snapshot polls skip the full list; older servers and plain readers keep exact full reads.
-    const mode: ServerRowsMode =
-      options?.coarseActivity && host.rowChanges === true ? 'coarse' : 'exact'
+    const snapshotPoll = options?.coarseActivity === true
     let postListing = initialListing
     if (host.health === 'available') {
-      this.rowsAnnouncer?.hold(host, by)
-      if (!this.rowsStillCurrent(host, mode)) {
-        const refreshedListing = await withinFetchBound(
-          this.options.serverRows.refresh(host.environmentId, host, mode),
-          SERVER_FETCH_TIMEOUT_MS
-        )
-        this.rowsAnnouncer?.refreshed(host.environmentId)
-        postListing = refreshedListing ?? (await this.options.hosts.list())
-      }
+      this.rowsAnnouncer?.hold(host, by, !snapshotPoll)
+    }
+    // Why: a server that announces row changes also answers coarse row deltas (both shipped before it), so
+    // its snapshot polls skip the full list. Beside a phone reading exact rows, or while exact rows are
+    // current, they read those, coarsened below, so one fetch per notice serves both kinds of phone.
+    const exactBeside =
+      this.rowsAnnouncer?.heldByPlainReader(host) || this.rowsStillCurrent(host, 'exact')
+    const mode: ServerRowsMode =
+      snapshotPoll && host.rowChanges === true && !exactBeside ? 'coarse' : 'exact'
+    if (host.health === 'available' && !this.rowsStillCurrent(host, mode)) {
+      const refreshedListing = await withinFetchBound(
+        this.options.serverRows.refresh(host.environmentId, host, mode),
+        SERVER_FETCH_TIMEOUT_MS
+      )
+      this.rowsAnnouncer?.refreshed(host.environmentId)
+      postListing = refreshedListing ?? (await this.options.hosts.list())
     }
     const { environments, statusByEnvironmentId } = postListing
     const current = environments.find((environment) => environment.id === host.environmentId)

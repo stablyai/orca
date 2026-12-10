@@ -54,6 +54,8 @@ type OpenWatch = {
 type WatchedServer = {
   host: DescribedRelayHost
   connections: Set<string>
+  // Phones that read its rows exact: a snapshot poller beside one reads exact too, so one fetch serves both.
+  plainReaders: Set<string>
   // Null while the server's stream is down: the holds stay, and the watch reopens when it is back.
   open: OpenWatch | null
   // Spent once per hold, so a stream that readies then drops can't loop read, reopen, announce.
@@ -90,7 +92,7 @@ export class RelayHostRowsAnnouncer {
   }
 
   /** A phone connection read this server's rows: watch the server until the last such connection closes. */
-  hold(host: DescribedRelayHost, reader: RelayPhoneReader | undefined): void {
+  hold(host: DescribedRelayHost, reader: RelayPhoneReader | undefined, plain = false): void {
     // A server that publishes no row notices gives the watch nothing to hear; phones back it up themselves.
     if (!reader || this.disposed || host.rowChanges !== true) {
       return
@@ -101,6 +103,7 @@ export class RelayHostRowsAnnouncer {
       server = {
         host,
         connections: new Set(),
+        plainReaders: new Set(),
         open: null,
         earlyReadAnnounced: false,
         unackedReleaseTimer: null
@@ -116,6 +119,9 @@ export class RelayHostRowsAnnouncer {
     if (!this.watching(server) || relayHostFence(server.host.identity) !== fence) {
       this.open(server, host, false)
     }
+    if (plain) {
+      server.plainReaders.add(reader.connectionId)
+    }
     if (server.connections.has(reader.connectionId)) {
       return
     }
@@ -123,6 +129,7 @@ export class RelayHostRowsAnnouncer {
     const held = server
     reader.onClose(() => {
       held.connections.delete(reader.connectionId)
+      held.plainReaders.delete(reader.connectionId)
       if (held.connections.size === 0 && this.servers.get(key) === held) {
         this.stop(key, held)
       }
@@ -132,6 +139,7 @@ export class RelayHostRowsAnnouncer {
   /** A phone navigated away from row views while staying connected: release all of its holds now. */
   release(connectionId: string): void {
     for (const [key, server] of this.servers) {
+      server.plainReaders.delete(connectionId)
       if (server.connections.delete(connectionId) && server.connections.size === 0) {
         this.stop(key, server)
       }
@@ -145,6 +153,11 @@ export class RelayHostRowsAnnouncer {
       server.earlyReadAnnounced = true
       server.open.announceReady = true
     }
+  }
+
+  /** Whether a phone that reads this server's rows exact holds its watch. */
+  heldByPlainReader(host: DescribedRelayHost): boolean {
+    return (this.servers.get(host.environmentId)?.plainReaders.size ?? 0) > 0
   }
 
   /** Since when this server's ready watch has heard no change; null when no watch vouches for its rows. */

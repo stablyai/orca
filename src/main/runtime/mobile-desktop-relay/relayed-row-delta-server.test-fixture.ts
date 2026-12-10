@@ -13,6 +13,7 @@ import { describeRelayHostListing } from './mobile-relay-host-descriptions'
 import { OnDemandServerWorktreeRows } from './on-demand-server-worktree-rows'
 
 type Row = Record<string, unknown>
+type WatchCallbacks = Parameters<MobileDesktopRelayHosts['watchChanges']>[2]
 type Params = { afterSnapshotId?: string | null; acceptRowDelta?: true }
 
 const ENVIRONMENT = { id: 'env-1', name: 'Build box', pairingRevision: 1, runtimeId: 'rt-1' }
@@ -35,6 +36,8 @@ export function relayedServer(options: {
   rowChanges: boolean
   rows?: number
   session?: () => WorkspaceSessionState | null
+  /** Phones' reads hold a row watch, as on a desktop that announces row changes. */
+  watched?: true
 }) {
   let rows = Array.from({ length: options.rows ?? 20 }, (_, index) => row(index))
   let version = 0
@@ -104,11 +107,15 @@ export function relayedServer(options: {
     sshTargetLabels: new Map(),
     sshConnectionStates: new Map()
   })
+  const watches: WatchCallbacks[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog and rows read only these.
   const hosts = {
     list: listing,
     call,
-    watchChanges: () => ({ close: () => {}, current: () => true }),
+    watchChanges: (_host: unknown, _expected: unknown, callbacks: WatchCallbacks) => {
+      watches.push(callbacks)
+      return { close: () => {}, current: () => true }
+    },
     onStatusChanged: () => () => {}
   } as unknown as MobileDesktopRelayHosts
   const serverRows = new OnDemandServerWorktreeRows(hosts)
@@ -118,9 +125,12 @@ export function relayedServer(options: {
     hostLabelOverrides: () => new Map(),
     getWorkspaceSession: options.session ?? (() => null)
   })
-  const phone = { connectionId: 'phone-1', onClose: () => {} }
-  // No row watch vouches for cached rows here, so every read fetches, as after a notice.
-  const read = async (snapshotPoll: boolean) => {
+  if (options.watched) {
+    catalog.publishRowChanges(() => {})
+  }
+  // Unless watched, no row watch vouches for cached rows, so every read fetches, as after a notice.
+  const read = async (snapshotPoll: boolean, connectionId = 'phone-1') => {
+    const phone = { connectionId, onClose: () => {} }
     const reply = await (snapshotPoll
       ? catalog.worktrees('runtime:env-1', phone, { coarseActivity: true })
       : catalog.worktrees('runtime:env-1', phone))
@@ -132,6 +142,7 @@ export function relayedServer(options: {
     sent,
     serverRows,
     describe: () => describeRelayHostListing(listing())[0]!,
+    watch: () => watches.at(-1)!,
     setState: (index: number, state: string) => {
       rows = rows.map((entry, at) => (at === index ? row(index, state) : entry))
       version += 1

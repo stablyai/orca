@@ -1,5 +1,6 @@
 // A row-change server's snapshot reads come from its own row deltas: a notice moves only the changed
-// rows across the link, exact and coarse rows never mix, and a delta that does not rebuild costs one full read.
+// rows across the link, exact and coarse rows never mix, one fetch per notice serves plain and snapshot phones,
+// and a delta that does not rebuild or parse costs one full read.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { relayedServer } from './relayed-row-delta-server.test-fixture'
 
@@ -34,17 +35,60 @@ describe('relayed server row deltas', () => {
     expect(second.filter((entry, at) => entry !== first[at])).toEqual([second[7]])
   })
 
-  it('never answers a plain reader with coarse rows or applies a delta to exact rows', async () => {
-    const server = relayedServer({ rowChanges: true })
+  it('serves a snapshot phone beside a plain phone from one exact fetch, coarsened for it', async () => {
+    const server = relayedServer({ rowChanges: true, watched: true })
+    await server.read(false, 'old-phone')
+    const before = server.sent.length
     server.hold()
-    const both = Promise.all([server.read(true), server.read(false)])
+    const both = Promise.all([server.read(true, 'new-phone'), server.read(false, 'old-phone')])
     await vi.advanceTimersByTimeAsync(0)
     server.release()
     const [coarse, exact] = await both
-    expect(server.sent).toHaveLength(2)
+    expect(server.sent).toHaveLength(before + 1)
+    expect(server.sent.at(-1)?.params).not.toHaveProperty('acceptRowDelta')
     expect(coarse[0]).toMatchObject({ preview: '' })
     expect(exact[0]).toMatchObject({ preview: 'live tail' })
+  })
 
+  it.each([
+    ['the plain phone', false],
+    ['the snapshot phone', true]
+  ])('fetches once per notice for both phones when %s reads first', async (_first, poll) => {
+    const server = relayedServer({ rowChanges: true, watched: true })
+    await server.read(false, 'old-phone')
+    await server.read(true, 'new-phone')
+    server.watch().onChange({ catalog: false })
+    vi.advanceTimersByTime(1)
+    const before = server.sent.length
+    for (let notice = 0; notice < 10; notice += 1) {
+      server.setState(notice, 'working')
+      server.watch().onRowsChanged?.()
+      vi.advanceTimersByTime(1)
+      const first = await server.read(poll, poll ? 'new-phone' : 'old-phone')
+      const second = await server.read(!poll, poll ? 'old-phone' : 'new-phone')
+      const [coarse, exact] = poll ? [first, second] : [second, first]
+      expect(coarse[notice]).toMatchObject({ preview: '', agents: [{ state: 'working' }] })
+      expect(exact[notice]).toMatchObject({ preview: 'live tail', agents: [{ state: 'working' }] })
+    }
+    expect(server.sent.length - before).toBe(10)
+
+    // Once the plain phone leaves, the snapshot phone reads row deltas again.
+    server.catalog.releaseRowHolds('old-phone')
+    for (const index of [12, 13]) {
+      server.setState(index, 'working')
+      server.watch().onRowsChanged?.()
+      vi.advanceTimersByTime(1)
+      await server.read(true, 'new-phone')
+    }
+    expect(server.sent.at(-1)).toEqual({
+      params: expect.objectContaining({ acceptRowDelta: true }),
+      literalRows: 1
+    })
+  })
+
+  it('never applies a delta to exact rows or an exact read to the coarse base', async () => {
+    const server = relayedServer({ rowChanges: true })
+    await server.read(true)
     // An exact read in between leaves the coarse base intact, so the next snapshot read is a delta.
     server.setState(3, 'working')
     expect((await server.read(false))[3]).toMatchObject({ preview: 'live tail' })
@@ -62,7 +106,11 @@ describe('relayed server row deltas', () => {
       'an out-of-range index',
       (reply: Record<string, unknown>) => ({ ...reply, rowsFromBase: [999] })
     ],
-    ['another base', (reply: Record<string, unknown>) => ({ ...reply, baseSnapshotId: 'other' })]
+    ['another base', (reply: Record<string, unknown>) => ({ ...reply, baseSnapshotId: 'other' })],
+    [
+      'rows that do not parse',
+      (reply: Record<string, unknown>) => ({ ...reply, rowsFromBase: 'x' })
+    ]
   ])('reads in full once when a delta names %s', async (_case, tamper) => {
     const server = relayedServer({ rowChanges: true })
     await server.read(true)
