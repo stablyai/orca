@@ -3369,9 +3369,7 @@
             "f518e89aa5": "Project already exists in that profile",
             "f03ae7f27b": "Failed to transfer project",
             "signInTimedOut": "Sign-in timed out",
-            "authStatusFailed": "Could not verify your organization sign-in status.",
-            "switchedReopen": "Profile switched. Reopen Orca to finish.",
-            "movedReopen": "Project moved. Reopen Orca to finish."
+            "authStatusFailed": "Could not verify your organization sign-in status."
           }
         },
         "runtime": {
@@ -33773,6 +33771,14 @@
       "open": "Open",
       "alwaysAllow": "Always allow {{host}}",
       "cancel": "Cancel"
+    }
+  },
+  "orcaProfiles": {
+    "reopenNotice": {
+      "okButton": "OK",
+      "detail": "Reopen Orca to finish.",
+      "switchedTitle": "Profile switched",
+      "movedTitle": "Project moved"
     }
   }
 }

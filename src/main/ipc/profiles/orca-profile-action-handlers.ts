@@ -1,7 +1,6 @@
-import { ipcMain, type WebContents } from 'electron'
+import { ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
-import { relaunchApp, type AppRelaunchReason } from '../../startup/quit/app-relaunch'
-import { quitProcess } from '../../startup/quit/process-quit-request'
+import { translateMain } from '../../i18n/main-i18n'
 import type {
   CreateLocalOrcaProfileArgs,
   CreateLocalOrcaProfileResult,
@@ -43,6 +42,7 @@ import {
 import { cancelOrcaCloudSignIn } from '../../orca-profiles/cloud-auth/profile-cloud-sign-in-progress'
 import { isSignInRequiredByManagedPolicy } from '../../orca-profiles/managed-policy/managed-policy-state'
 import { profileIdFromArgs } from './orca-profile-id-arg'
+import { scheduleProfileRelaunch } from './orca-profile-relaunch'
 import { transferProjectArgsFromUnknown } from './orca-profile-project-transfer-args'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 
@@ -121,26 +121,6 @@ async function runBeforeProfileRelaunch(
   }
 }
 
-type ProfileRelaunchReason = Extract<AppRelaunchReason, `profile-${string}`>
-
-function scheduleProfileRelaunch(
-  reason: ProfileRelaunchReason,
-  sender: WebContents
-): OrcaProfileAppExit {
-  if (!sender.isDestroyed()) {
-    sender.send('app:restart-committed')
-  }
-  // Normal quit preserves renderer scrollback, PTY teardown, stats flush and final daemon checkpoints.
-  setTimeout(quitProcess, 150)
-  try {
-    relaunchApp(reason)
-    return 'relaunching'
-  } catch {
-    // The profile change cannot be undone, so Orca still quits; relaunchApp recorded the failure.
-    return 'relaunch-failed'
-  }
-}
-
 export function registerOrcaProfileActionHandlers(
   store: Store,
   orcaAccount: OrcaAccountService,
@@ -184,7 +164,13 @@ export function registerOrcaProfileActionHandlers(
       setActiveOrcaProfile(profileId)
       await runBeforeProfileRelaunch(options)
 
-      return { status: scheduleProfileRelaunch('profile-switch', event.sender) }
+      return {
+        status: scheduleProfileRelaunch(
+          'profile-switch',
+          event.sender,
+          translateMain('orcaProfiles.reopenNotice.switchedTitle', 'Profile switched')
+        )
+      }
     }
   )
 
@@ -217,7 +203,11 @@ export function registerOrcaProfileActionHandlers(
             setActiveOrcaProfile(args.targetProfileId)
           } finally {
             // The source has already changed and its writer cannot resume.
-            appExit = scheduleProfileRelaunch('profile-transfer', event.sender)
+            appExit = scheduleProfileRelaunch(
+              'profile-transfer',
+              event.sender,
+              translateMain('orcaProfiles.reopenNotice.movedTitle', 'Project moved')
+            )
           }
           return { ...result, appExit }
         }
