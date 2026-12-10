@@ -20,8 +20,22 @@ function splitIpynbSource(source: string): string[] {
   return lines
 }
 
+// Why: 2.0, 1e-05 and integers past 2^53 do not survive a JS number, so keep their text for the save.
+function keepNumberText(_key: string, value: unknown, context?: { source?: string }): unknown {
+  const source = context?.source
+  return typeof value === 'number' && source !== undefined && source !== String(value)
+    ? JSON.rawJSON(source)
+    : value
+}
+
+// Why: a number whose text was kept (6.0) comes back from the parse as a raw JSON object, not a number.
+function numberValue(value: unknown): number {
+  const number = isRecord(value) ? Number(value.rawJSON) : value
+  return typeof number === 'number' && Number.isFinite(number) ? number : 0
+}
+
 function parseNotebookRoot(content: string): Record<string, unknown> {
-  const parsed = JSON.parse(content) as unknown
+  const parsed: unknown = JSON.parse(content, keepNumberText)
   if (!isRecord(parsed)) {
     throw new Error('Notebook root must be a JSON object')
   }
@@ -208,9 +222,8 @@ export function withIpynbCellIds(content: string): string {
   for (const cell of cells) {
     cell.id = typeof cell.id === 'string' ? cell.id : createBrowserUuid()
   }
-  root.nbformat_minor = Math.max(
-    typeof root.nbformat_minor === 'number' ? root.nbformat_minor : 0,
-    5
-  )
+  if (numberValue(root.nbformat_minor) < 5) {
+    root.nbformat_minor = 5
+  }
   return serializeNotebook(root)
 }
