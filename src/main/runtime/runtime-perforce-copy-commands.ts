@@ -23,6 +23,11 @@ import type { Repo } from '../../shared/repository/repo-types'
 import { invalidateAuthorizedRootsCache } from '../ipc/worktrees/removal/registered-worktree-roots-cache'
 import { resolveWorkspaceCopyBackend } from '../perforce/perforce-copy-backend'
 import {
+  assertCopyCompanionsClean,
+  cleanupCopyCompanions,
+  releaseVanishedCopyCompanions
+} from '../perforce/perforce-copy-companions'
+import {
   createPerforceCopyForWorkspace,
   type PerforceCopyCreation
 } from '../perforce/perforce-copy-creation'
@@ -33,6 +38,7 @@ import {
   type CopyWorktreeStore
 } from '../perforce/perforce-copy-worktrees'
 import type { RuntimeStore } from './construction/runtime-store-contract'
+import { splitWorktreeId } from '../../shared/worktree/id'
 import {
   perforceBackendForHost,
   perforceConnectionIdForHost,
@@ -65,7 +71,7 @@ export async function createRuntimePerforceCopy(
       settings
     })
   )
-  return creation
+  return { ...creation, discard: () => runWithPerforceSettings(settings, creation.discard) }
 }
 
 function readableProjectError(error: unknown): string {
@@ -81,7 +87,9 @@ function readableProjectError(error: unknown): string {
 
 export type RuntimePerforceCopyCommandHost = {
   resolveRepo(selector: string): Promise<Repo>
-  getStore(): CopyWorktreeStore & Pick<RuntimeStore, 'updateRepo'>
+  getStore(): CopyWorktreeStore &
+    Pick<RuntimeStore, 'updateRepo'> &
+    Partial<Pick<RuntimeStore, 'getWorktreeMetaForHost'>>
   getRuntimeSettings(): { perforce?: GlobalSettings['perforce'] }
   acquireFileWatcherRemoval(
     path: string,
@@ -185,7 +193,7 @@ export class RuntimePerforceCopyCommands {
     const listing = await backend.list(repo.path)
     const purges: Promise<void>[] = []
     const forget = (worktreeId: string): void =>
-      void purges.push(this.host.forgetWorktree(worktreeId, repo.id, hostId))
+      void purges.push(this.forgetVanishedCopy(repo, hostId, worktreeId))
     const changed = syncCopyWorktrees(this.host.getStore(), repo, listing, forget, forgettable)
     await Promise.all(purges)
     if (changed) {
@@ -194,6 +202,18 @@ export class RuntimePerforceCopyCommands {
       this.host.worktreesChanged(repo.id)
     }
     return listing
+  }
+
+  // Why: a vanished copy's companions may hold work; its row stays until they are cleaned.
+  private async forgetVanishedCopy(
+    repo: Repo,
+    hostId: ExecutionHostId,
+    worktreeId: string
+  ): Promise<void> {
+    const path = splitWorktreeId(worktreeId)?.worktreePath ?? ''
+    if (await releaseVanishedCopyCompanions(this.host.getStore(), worktreeId, path, hostId)) {
+      await this.host.forgetWorktree(worktreeId, repo.id, hostId)
+    }
   }
 
   private async removeCopy(
@@ -209,7 +229,11 @@ export class RuntimePerforceCopyCommands {
     if (refusal) {
       throw new Error(refusal)
     }
-    const found = copyWorktreeIdForName(this.host.getStore(), repo, name)
+    const store = this.host.getStore()
+    const found = copyWorktreeIdForName(store, repo, name)
+    if (found) {
+      await assertCopyCompanionsClean(store, found.worktreeId, found.path, hostId)
+    }
     const connectionId = perforceConnectionIdForHost(hostId)
     // Why: watchers and terminals hold handles inside the copy, and Windows will not move a folder in use.
     const gate = found
@@ -230,6 +254,7 @@ export class RuntimePerforceCopyCommands {
       await gate?.finish(completed)
     }
     if (found) {
+      await cleanupCopyCompanions(store, found.worktreeId, found.path, hostId)
       await this.host.forgetWorktree(found.worktreeId, repo.id, hostId)
     }
     this.host.worktreesChanged(repo.id)

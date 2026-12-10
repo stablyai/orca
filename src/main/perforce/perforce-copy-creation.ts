@@ -15,7 +15,11 @@ const GB = 1024 ** 3
 
 export type PerforceCopyCreation = {
   worktreeId: string
+  /** The workspace's folder: the copy root, or the project's subfolder inside it. */
+  worktreePath: string
   summary: PerforceCopyCreateSummary
+  /** Removes the copy again, for a workspace create that fails after making it. */
+  discard: () => Promise<void>
 }
 
 /**
@@ -43,11 +47,14 @@ export async function createPerforceCopyForWorkspace(input: {
     minFreeBytes: settings.copyMinFreeSpaceGb * GB
   })
   const copy = await backend.create(sourceDir, options, (step) => onProgress?.(step.message))
+  const worktreePath = copyWorktreePath(repo, copy.source.root, copy.copyRoot)
   return {
-    worktreeId: getPerforceCopyWorktreeId(
-      repo,
-      copyWorktreePath(repo, copy.source.root, copy.copyRoot)
-    ),
+    worktreeId: getPerforceCopyWorktreeId(repo, worktreePath),
+    worktreePath,
+    // Why revert: a same-stream copy reopens the source's open files, which removal would refuse.
+    discard: async () => {
+      await backend.remove(sourceDir, copy.name, { revertOpenFiles: true })
+    },
     summary: {
       name: copy.name,
       copyRoot: copy.copyRoot,

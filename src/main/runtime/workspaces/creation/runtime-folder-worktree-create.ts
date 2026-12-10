@@ -33,11 +33,11 @@ import {
 } from './runtime-folder-worktree-setup'
 import { buildRuntimeSetupReceipt } from './runtime-local-worktree-setup'
 import { createdWorktreeLifecycleIdentity } from '../lifecycle/worktree-lifecycle-event'
+import { taskFolderMetaFields } from '../task-folder/plain-folder-task-folder-plan'
 import {
-  maybeMaterializePlainFolderTaskFolder,
-  persistWithTaskFolderRollback,
-  taskFolderMetaFields
-} from '../task-folder/plain-folder-task-folder-plan'
+  materializeFolderTaskFolder,
+  persistFolderWorkspace
+} from '../../../perforce/perforce-copy-companions'
 
 type RuntimeFolderWorktreeCreateDeps = {
   store: RuntimeStore
@@ -95,7 +95,7 @@ export async function createRuntimeFolderWorktree(args: {
     request.nameWasGenerated === true
   )
   const resolvedFolderDisplayName = displayNameRequest.value
-  const materializedTaskFolder = await maybeMaterializePlainFolderTaskFolder({
+  const materializedTaskFolder = await materializeFolderTaskFolder(copy?.anchor, {
     store: deps.store,
     repo,
     settings,
@@ -104,7 +104,7 @@ export async function createRuntimeFolderWorktree(args: {
     memberBaseBranches: request.memberBaseBranches,
     fallbackId: instanceId
   })
-  const meta = await persistWithTaskFolderRollback(materializedTaskFolder, () =>
+  const meta = await persistFolderWorkspace(copy?.anchor, materializedTaskFolder, () =>
     deps.store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), {
       instanceId,
       ...copy?.meta,

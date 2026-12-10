@@ -7,9 +7,12 @@ import { folderCreateResultWorktree } from '../catalog/runtime-folder-workspace'
 import { createRuntimePerforceCopy } from '../../runtime-perforce-copy-commands'
 import { invalidateAuthorizedRootsCache } from '../../../ipc/worktrees/removal/registered-worktree-roots-cache'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
+import type { PerforceCopyAnchor } from '../../../perforce/perforce-copy-companions'
 
 export type RuntimeFolderPerforceCopy = {
   worktreeId: string
+  /** The copy as the workspace's checkout, for laying out companions and rolling back. */
+  anchor: PerforceCopyAnchor
   /** Metadata the copy's workspace records beside the folder-workspace defaults. */
   meta: Partial<WorktreeMeta>
   /** Call after the meta write: a copy's folder is an authorized root only once it is recorded. */
@@ -37,6 +40,7 @@ export async function createRuntimeFolderPerforceCopy(
   )
   return {
     worktreeId: copy.worktreeId,
+    anchor: { worktreePath: copy.worktreePath, discard: copy.discard },
     meta: { perforceStream: copy.summary.stream },
     recorded: invalidateAuthorizedRootsCache,
     result: { perforceCopy: copy.summary }
