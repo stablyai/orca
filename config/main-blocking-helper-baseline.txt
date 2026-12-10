@@ -164,7 +164,7 @@
 1 src/main/browser/site-settings/display/browser-site-display-store.ts
 1 src/main/browser/site-settings/permissions/browser-site-permission-store.ts
 1 src/main/claude-accounts/profiles/claude-profile-homes.ts
-11 src/main/claude-accounts/profiles/claude-profile-paths.ts
+8 src/main/claude-accounts/profiles/claude-profile-paths.ts
 3 src/main/claude-accounts/profiles/routing/claude-observed-config-dirs.ts
 1 src/main/claude-accounts/profiles/routing/claude-profile-installed-router.ts
 1 src/main/claude-accounts/profiles/routing/claude-profile-launch-preparation.ts

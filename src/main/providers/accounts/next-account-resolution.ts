@@ -132,6 +132,7 @@ export async function resolveNextHostAccount(input: {
     activeAccount.coveredBySystemDefault
   )
   const router = provider === 'claude' ? getClaudeProfileRouter() : undefined
+  await router?.prepareLegacyProfiles()
   const readClaudeLogin = router && claudeRecoveryLogin(router, launchEnv)
   const resolveHome = memoizeStringResult(canonicalPath, 2 * roster.length)
   const modelWindow = recoveryModelWindow(input.affectedChats)

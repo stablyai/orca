@@ -17,6 +17,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { renameFileWithWindowsRetry } from '../../../../shared/file-write/windows-retry-file-operations'
 import { MERGE_PENDING_SUFFIX } from '../../../filesystem/merged-directory-link'
@@ -153,7 +154,14 @@ export function mergeClaudeProfilePromptHistory(
   const source = join(profile, HISTORY)
   const destination = join(home, HISTORY)
   if (!lstatIfPresent(destination)) {
-    writeFileSync(destination, '', { flag: 'wx', mode: 0o600 })
+    try {
+      writeFileSync(destination, '', { flag: 'wx', mode: 0o600 })
+    } catch (error) {
+      // Another setup worker may have created the shared file.
+      if (errnoCodeOrUnknown(error) !== 'EEXIST') {
+        throw error
+      }
+    }
   }
   const shared = new Set(readFileSync(destination, 'utf8').split('\n'))
   const pendings: { name: string; generation: number }[] = []

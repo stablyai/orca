@@ -24,6 +24,30 @@ export function listClaudeProfileHomes(dataRoot: string): string[] {
   return ids.map((id) => join(root, id, 'home')).filter(isDirectory)
 }
 
+/** Adopted legacy folders (`claude-accounts/<id>/auth` with a profile.json) beside current homes. */
+async function legacyProfileHomes(dataRoot: string): Promise<string[]> {
+  const root = join(dataRoot, 'claude-accounts')
+  const stat = (path: string) => lstat(path).catch(() => null)
+  if (!(await stat(root))?.isDirectory()) {
+    return []
+  }
+  const ids = await readdir(root).catch(() => [])
+  const homes = await Promise.all(
+    ids.map(async (id) => {
+      const parent = join(root, id)
+      if (
+        !(await stat(parent))?.isDirectory() ||
+        !(await stat(join(parent, 'profile.json')))?.isFile()
+      ) {
+        return null
+      }
+      const home = join(parent, 'auth')
+      return (await stat(home))?.isDirectory() ? home : null
+    })
+  )
+  return homes.filter((home) => home !== null)
+}
+
 async function listClaudeProfileHomesWithCompletenessAsync(
   dataRoot: string
 ): Promise<{ homes: string[]; complete: boolean }> {
@@ -33,22 +57,29 @@ async function listClaudeProfileHomesWithCompletenessAsync(
     complete = false
     return []
   })
-  const homes = await Promise.all(
-    entries.map(async (entry) => {
-      if (!entry.isDirectory() && !entry.isSymbolicLink()) {
-        return null
-      }
-      const home = join(root, entry.name, 'home')
-      const info = await lstat(home).catch(() => null)
-      if (!info?.isDirectory()) {
-        // An account dir without home yet can gain one without touching claude-profiles's mtime.
-        complete = false
-        return null
-      }
-      return home
-    })
-  )
-  return { homes: homes.filter((home) => home !== null), complete }
+  const [homes, legacy] = await Promise.all([
+    Promise.all(
+      entries.map(async (entry) => {
+        if (!entry.isDirectory() && !entry.isSymbolicLink()) {
+          return null
+        }
+        const home = join(root, entry.name, 'home')
+        const info = await lstat(home).catch(() => null)
+        if (!info?.isDirectory()) {
+          // An account dir without home yet can gain one without touching claude-profiles's mtime.
+          complete = false
+          return null
+        }
+        return home
+      })
+    ),
+    legacyProfileHomes(dataRoot)
+  ])
+  // The cache keys on claude-profiles alone, so a listing with legacy folders is never cached.
+  return {
+    homes: [...homes.filter((home) => home !== null), ...legacy],
+    complete: complete && legacy.length === 0
+  }
 }
 
 export async function listClaudeProfileHomesAsync(dataRoot: string): Promise<string[]> {
@@ -113,7 +144,8 @@ export class ClaudeProfileHomesCache {
       if (this.generation === generation) {
         this.cachedHomes = null
       }
-      return []
+      // A host with only adopted legacy folders still lists them.
+      return (await legacyProfileHomes(this.dataRoot)).sort()
     }
     const signature = `${fileStatSignature(dirInfo)}:${dirInfo.nlink}`
     if (

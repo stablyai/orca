@@ -4,6 +4,12 @@ import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'
 import { claudeProfileSetupFailed } from './claude-profile-launch-errors'
 import { isDirectory } from '../claude-profile-homes'
 
+export function startClaudeProfileRefresh(setup: Promise<ClaudeProfileSetupReport>) {
+  return setup.catch((error: unknown) => {
+    console.warn('[claude-profile] Account setup failed:', error)
+  })
+}
+
 /** First construction requires setup; a prepared profile keeps its existing bounded refresh behavior. */
 export async function prepareClaudeProfileForLaunch(
   profile: ClaudeProfileDescriptor,
