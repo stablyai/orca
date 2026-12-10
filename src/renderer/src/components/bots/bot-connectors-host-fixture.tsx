@@ -109,6 +109,8 @@ export type StubOptions = {
   googleSetupRunning?: boolean
   /** gh is signed out on the host the bot runs on. */
   ghSignedOut?: boolean
+  /** The second Google account, under this long address, needs reconnecting. */
+  googleReconnect?: string
   /** The bot's hooks and the calls each one lists; none by default. */
   webhooks?: { hooks: WebhookSummary[]; calls: WebhookCallRow[] }
 }
@@ -228,8 +230,8 @@ export function stub(options: StubOptions): void {
           connectedAt: 1
         },
         {
-          email: 'carol.lee@gmail.com',
-          status: 'connected',
+          email: options.googleReconnect ?? 'carol.lee@gmail.com',
+          status: options.googleReconnect ? 'reconnect' : 'connected',
           services: [
             { service: 'gmail', state: 'ready' },
             { service: 'calendar', state: 'ready' },
@@ -433,4 +435,14 @@ export const Panel = ({ bot, width }: { bot: Bot; width?: number }): React.JSX.E
 )
 
 export const settle = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** Fails when a title, button or label in `scope` runs past the panel's own px-2 padding. */
+export function insidePanel(panel: HTMLElement, scope: HTMLElement): void {
+  const edge = panel.getBoundingClientRect().right - 8
+  for (const element of scope.querySelectorAll('h2, button, span')) {
+    if (element.getBoundingClientRect().right > edge + 1) {
+      throw new Error(`“${element.textContent}” runs past the panel`)
+    }
+  }
+}
 export const botsChanged = () => emitBotsChangedWindowEvent('local')

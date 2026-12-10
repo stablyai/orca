@@ -104,33 +104,38 @@ function OwnToolRow(props: {
       trailing={signInPicker}
       defaultOpen={signIn.started}
     >
-      <div className="flex items-center gap-2 pt-4">
-        <p className="min-w-0 flex-1 truncate font-mono text-xs leading-5 text-muted-foreground">
+      {/* The address shows in full, wrapping; too narrow for it beside its actions, they wrap under
+          it, the -ms-2 lining the first ghost button's label up with it. Baseline keeps the
+          actions level with its first line. */}
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 pt-4">
+        <p className="min-w-0 grow basis-40 font-mono text-xs leading-5 break-all text-muted-foreground">
           {tool.detail}
         </p>
-        {other ? (
-          <Button variant="ghost" size="xs" disabled={busy} onClick={retryBotToolCheck}>
-            {t('settings.bots.tools.details.checkAgain', 'Check again')}
-          </Button>
-        ) : null}
-        <Button variant="ghost" size="xs" disabled={busy} onClick={() => setEditing(true)}>
-          {t('settings.bots.edit', 'Edit')}
-        </Button>
-        <AddBotToolDialog bot={bot} name={tool.name} open={editing} onOpenChange={setEditing} />
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={t('settings.bots.tools.remove', 'Remove')}
-              disabled={busy}
-              onClick={() => run(() => removeBotTool(bot, tool.name))}
-            >
-              <Trash2 />
+        <div className="-ms-2 flex shrink-0 items-center gap-2">
+          {other ? (
+            <Button variant="ghost" size="xs" disabled={busy} onClick={retryBotToolCheck}>
+              {t('settings.bots.tools.details.checkAgain', 'Check again')}
             </Button>
-          </TooltipTrigger>
-          <TooltipContent side="left">{t('settings.bots.tools.remove', 'Remove')}</TooltipContent>
-        </Tooltip>
+          ) : null}
+          <Button variant="ghost" size="xs" disabled={busy} onClick={() => setEditing(true)}>
+            {t('settings.bots.edit', 'Edit')}
+          </Button>
+          <AddBotToolDialog bot={bot} name={tool.name} open={editing} onOpenChange={setEditing} />
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={t('settings.bots.tools.remove', 'Remove')}
+                disabled={busy}
+                onClick={() => run(() => removeBotTool(bot, tool.name))}
+              >
+                <Trash2 />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="left">{t('settings.bots.tools.remove', 'Remove')}</TooltipContent>
+          </Tooltip>
+        </div>
       </div>
       {keyFix?.entering ? (
         <BotToolKeyEntry bot={bot} name={tool.name} onClose={keyFix.close} />
