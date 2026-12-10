@@ -200,6 +200,40 @@ describe('programs holding a copy', () => {
     expect(server.client('src_wt_one')).toBeDefined()
   })
 
+  it('keeps the copy when a program the user was not shown opens it while another is ended', async () => {
+    const host = await copyWithHolders()
+    const endProcess = host.endProcess!
+    host.endProcess = async (target) => {
+      if (!processes.some((p) => p.pid === 13)) {
+        processes.push({ pid: 13, name: 'zsh', commandLine: `zsh ${copyRoot}`, startedAt: 4000 })
+      }
+      return endProcess(target)
+    }
+    await expect(
+      removeWorkspaceCopy(host, ws, 'one', {
+        endHolders: [
+          { pid: 10, startedAt: 1000 },
+          { pid: 11, startedAt: 2000 }
+        ]
+      })
+    ).rejects.toThrow(/zsh \(pid 13\) has .* open, so it was not deleted/)
+    expect(server.client('src_wt_one')).toBeDefined()
+    expect(existsSync(copyRoot)).toBe(true)
+  })
+
+  it('keeps the copy when the programs holding it cannot be listed', async () => {
+    const host = createFakeCopyHost(server, base, { processes })
+    await createWorkspaceCopy(host, ws, { name: 'one' })
+    host.listProcesses = async () => {
+      throw new Error('ps timed out')
+    }
+    await expect(removeWorkspaceCopy(host, ws, 'one')).rejects.toThrow(
+      /Could not list the programs .*ps timed out/
+    )
+    expect(server.client('src_wt_one')).toBeDefined()
+    expect(existsSync(copyRoot)).toBe(true)
+  })
+
   it('reads the consent from IPC arguments and drops malformed entries', () => {
     expect(
       requireRemovalOptions({

@@ -8,7 +8,7 @@ import { holdWorkspaceScansUnder } from '../perforce-workspace-scan'
 import { assertCopyName } from './workspace-copy-names'
 import { p4OrThrow } from './workspace-copy-p4'
 import {
-  endConsentedHolders,
+  endConsentedHoldersAndRecheck,
   isConsentedHolder,
   processesUnder,
   processLabel
@@ -157,15 +157,8 @@ async function removeHeldCopy(
   options: WorkspaceCopyRemovalOptions,
   completion: { awaitFolderDeletion?: boolean }
 ): Promise<WorkspaceCopyRemovalResult> {
-  if (options.endHolders?.length) {
-    const survivors = await endConsentedHolders(host, plan.copyRoot, options.endHolders)
-    // Why: on macOS and Linux a held folder still moves, so a move is no proof the program let go of it.
-    if (survivors.length > 0) {
-      throw new WorkspaceCopyError(
-        'refused',
-        `${survivors.map(processLabel).join(', ')} did not exit, so ${plan.copyRoot} was not deleted. Close ${survivors.length === 1 ? 'it' : 'them'} and try again.`
-      )
-    }
+  if (plan.folderExists) {
+    await refuseRemainingHolders(host, plan, options)
   }
   const aside = await moveFolderAside(host, plan)
   let perforce: { deletedChanges: number[]; deletedShelves: number[] } = {
@@ -208,6 +201,31 @@ async function removeHeldCopy(
     deletedShelves: perforce.deletedShelves,
     streamDeleted,
     note
+  }
+}
+
+/** Why every time: on macOS and Linux a held folder still moves, so a move is no proof the program let go of it. */
+async function refuseRemainingHolders(
+  host: WorkspaceCopyHost,
+  plan: RemovalPlan,
+  options: WorkspaceCopyRemovalOptions
+): Promise<void> {
+  const consents = options.endHolders ?? []
+  const survivors = await endConsentedHoldersAndRecheck(host, plan.copyRoot, consents)
+  const newcomers = survivors.filter((holder) => !isConsentedHolder(holder, consents))
+  const one = (list: unknown[], single: string, plural: string) =>
+    list.length === 1 ? single : plural
+  if (newcomers.length > 0) {
+    throw new WorkspaceCopyError(
+      'refused',
+      `${newcomers.map(processLabel).join(', ')} ${one(newcomers, 'has', 'have')} ${plan.copyRoot} open, so it was not deleted. Close ${one(newcomers, 'it', 'them')} and check again, or choose to end ${one(newcomers, 'it', 'them')}.`
+    )
+  }
+  if (survivors.length > 0) {
+    throw new WorkspaceCopyError(
+      'refused',
+      `${survivors.map(processLabel).join(', ')} did not exit, so ${plan.copyRoot} was not deleted. Close ${one(survivors, 'it', 'them')} and try again.`
+    )
   }
 }
 

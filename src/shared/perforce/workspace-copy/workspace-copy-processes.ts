@@ -1,3 +1,4 @@
+import { WorkspaceCopyError } from './workspace-copy-errors'
 import type { HostProcess, WorkspaceCopyHost } from './workspace-copy-host'
 import { normalizePath, samePath } from './workspace-copy-source'
 import type { WorkspaceCopyHolder, WorkspaceCopyHolderConsent } from './workspace-copy-types'
@@ -18,10 +19,25 @@ function unityEditorProjectArg(p: HostProcess): RegExpExecArray | null {
     : null
 }
 
-async function processes(host: WorkspaceCopyHost): Promise<HostProcess[]> {
+/** Removal must not read a failed scan as "nothing holds the copy"; creation only warns, so it carries on. */
+function unlisted(root: string, error: unknown): WorkspaceCopyError {
+  const why = error instanceof Error ? error.message : String(error)
+  return new WorkspaceCopyError(
+    'refused',
+    `Could not list the programs that have ${root} open (${why}), so nothing was deleted. Try again.`
+  )
+}
+
+async function processes(
+  host: WorkspaceCopyHost,
+  strictRoot: string | null = null
+): Promise<HostProcess[]> {
   try {
     return (await host.listProcesses?.()) ?? []
-  } catch {
+  } catch (error) {
+    if (strictRoot !== null) {
+      throw unlisted(strictRoot, error)
+    }
     // Why: the process table only adds warnings and names; never block a copy on it.
     return []
   }
@@ -41,11 +57,15 @@ export async function unityProjectsOpenInEditor(
 
 async function folderHolders(
   host: WorkspaceCopyHost,
-  root: string
+  root: string,
+  strict: boolean
 ): Promise<ReadonlyMap<number, string>> {
   try {
     return (await host.listFolderHolders?.(root)) ?? new Map()
-  } catch {
+  } catch (error) {
+    if (strict) {
+      throw unlisted(root, error)
+    }
     return new Map()
   }
 }
@@ -57,11 +77,12 @@ const NEVER_ENDED = new Set(['explorer.exe', 'finder'])
  * Programs holding `root`: a handle open in its folder (a shell or agent working there, an
  * Explorer window, a watcher) or a path inside it on the command line (editors, Unity).
  * Orca's own processes are left out unless `includeOrca`: removal closes the copy's terminals itself.
+ * With `strict`, a scan that fails throws instead of reporting no holders.
  */
 export async function processesUnder(
   host: WorkspaceCopyHost,
   root: string,
-  { includeOrca = false }: { includeOrca?: boolean } = {}
+  { includeOrca = false, strict = false }: { includeOrca?: boolean; strict?: boolean } = {}
 ): Promise<WorkspaceCopyHolder[]> {
   const needle = normalizePath(root).toLowerCase().replaceAll('/', '\\')
   // Why both boundaries: `D:\ws.wt\copy-1` must not match `D:\ws.wt\copy-10`, nor `/Users/a/ws.wt/one`
@@ -70,7 +91,10 @@ export async function processesUnder(
     ? '(?<![a-z0-9])'
     : String.raw`(?:(?<=^|[\s"'=:,;])|(?<=file:\\\\))`
   const mentions = new RegExp(`${start}${escapeRegex(needle)}(?=$|[\\\\"'\\s])`)
-  const [table, held] = await Promise.all([processes(host), folderHolders(host, root)])
+  const [table, held] = await Promise.all([
+    processes(host, strict ? root : null),
+    folderHolders(host, root, strict)
+  ])
   return table
     .filter(
       (p) =>
@@ -105,26 +129,21 @@ export function isConsentedHolder(
 }
 
 /**
- * Ends the holders of `root` the user agreed to end; the host re-checks each is the same process.
- * Returns the ones that did not exit.
+ * Ends the holders of `root` the user agreed to end (the host re-checks each is the same process),
+ * then looks again. Returns every program still holding it, agreed to or not: on macOS and Linux
+ * nothing else stops removal from deleting a folder a program works in. Throws when it cannot look.
  */
-export async function endConsentedHolders(
+export async function endConsentedHoldersAndRecheck(
   host: WorkspaceCopyHost,
   root: string,
   consents: readonly WorkspaceCopyHolderConsent[]
 ): Promise<WorkspaceCopyHolder[]> {
-  if (!host.endProcess) {
-    return []
-  }
-  const survivors: WorkspaceCopyHolder[] = []
-  for (const holder of await processesUnder(host, root)) {
-    if (
-      holder.canEnd !== false &&
-      isConsentedHolder(holder, consents) &&
-      !(await host.endProcess(holder))
-    ) {
-      survivors.push(holder)
+  if (host.endProcess && consents.length > 0) {
+    for (const holder of await processesUnder(host, root, { strict: true })) {
+      if (holder.canEnd !== false && isConsentedHolder(holder, consents)) {
+        await host.endProcess(holder)
+      }
     }
   }
-  return survivors
+  return processesUnder(host, root, { strict: true })
 }
