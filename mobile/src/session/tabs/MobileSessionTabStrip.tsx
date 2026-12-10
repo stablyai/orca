@@ -18,6 +18,7 @@ const SIZES = {
 } as const satisfies Record<SessionTabStripSize, unknown>
 // A long title truncates rather than pushing every other tab off the strip.
 const MAX_TAB_WIDTH = 200
+const TAB_GAP = spacing.xs
 
 /**
  * The session's tabs across the top bar, for a phone held sideways or a tablet: one tap switches,
@@ -39,15 +40,26 @@ export function MobileSessionTabStrip({
   const metrics = SIZES[size]
   const scrollRef = useRef<ScrollViewInstance>(null)
   const viewportWidth = useRef(0)
-  const frames = useRef(new Map<string, { x: number; width: number }>())
+  // Widths, not x: web reports only size changes, so a shifted tab's x goes stale.
+  const widths = useRef(new Map<string, number>())
   const revealActive = (animated: boolean) => {
-    const frame = activeTabId ? frames.current.get(activeTabId) : undefined
-    if (!frame || viewportWidth.current === 0) {
+    if (!activeTabId || viewportWidth.current === 0) {
       return
     }
-    // Centred where the strip allows, so the tabs either side of it show too.
-    const x = Math.max(0, frame.x - (viewportWidth.current - frame.width) / 2)
-    scrollRef.current?.scrollTo({ x, animated })
+    let start = 0
+    for (const row of tabs) {
+      const width = widths.current.get(row.tab.id)
+      if (width === undefined) {
+        return
+      }
+      if (row.tab.id === activeTabId) {
+        // Centred where the strip allows, so the tabs either side of it show too.
+        const x = Math.max(0, start - (viewportWidth.current - width) / 2)
+        scrollRef.current?.scrollTo({ x, animated })
+        return
+      }
+      start += width + TAB_GAP
+    }
   }
   const revealRef = useRef(revealActive)
   useLayoutEffect(() => {
@@ -77,8 +89,7 @@ export function MobileSessionTabStrip({
             // The padding, not the pill, is the target, so a compact tab still takes a full touch.
             style={[styles.hit, { minHeight: Math.max(MIN_HIT, metrics.height) }]}
             onLayout={(event) => {
-              const { x, width } = event.nativeEvent.layout
-              frames.current.set(row.tab.id, { x, width })
+              widths.current.set(row.tab.id, event.nativeEvent.layout.width)
               if (active) {
                 revealRef.current(false)
               }
@@ -91,6 +102,8 @@ export function MobileSessionTabStrip({
             }}
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
+            // The page drops accessibilityState.selected without emitting aria-selected; set both.
+            aria-selected={active}
             accessibilityLabel={row.title}
           >
             {({ pressed }) => (
@@ -120,7 +133,7 @@ export function MobileSessionTabStrip({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   strip: { flex: 1 },
-  content: { alignItems: 'center', gap: spacing.xs },
+  content: { alignItems: 'center', gap: TAB_GAP },
   hit: { justifyContent: 'center', maxWidth: MAX_TAB_WIDTH },
   pill: {
     flexDirection: 'row',

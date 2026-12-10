@@ -70,22 +70,26 @@ subscribeMirroredKey(SESSION_TAB_STRIP_KEY, (raw, source) => {
     adopt(parseSettings(raw))
   }
 })
-void reloadSessionTabStripSettings()
+// The first read; a change waits for it, so a partial change never merges onto the defaults.
+const hydrated = reloadSessionTabStripSettings()
 
 export function updateSessionTabStripSettings(
   change: Partial<SessionTabStripSettings>
 ): Promise<void> {
-  changeCount += 1
-  const changed = changeCount
-  const next = { ...settings, ...change }
-  adopt(next)
   // Queued so a slower earlier save cannot land after a newer one.
-  const write = writes.then(() => persistMirrored(SESSION_TAB_STRIP_KEY, JSON.stringify(next)))
-  writes = write.catch(() => {
-    if (changeCount === changed) {
-      void reloadSessionTabStripSettings()
-    }
-  })
+  writes = writes
+    .then(() => hydrated)
+    .then(() => {
+      changeCount += 1
+      const changed = changeCount
+      const next = { ...settings, ...change }
+      adopt(next)
+      return persistMirrored(SESSION_TAB_STRIP_KEY, JSON.stringify(next)).catch(() => {
+        if (changeCount === changed) {
+          void reloadSessionTabStripSettings()
+        }
+      })
+    })
   return writes
 }
 

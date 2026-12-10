@@ -208,8 +208,9 @@ export function MobileSessionHeader({
       {tabsButton}
     </>
   )
+  // A connection issue keeps the title: it carries the status and Retry the banner leaves to it.
   const stripBar =
-    tabStrip && tabs.length > 0 ? (
+    tabStrip && tabs.length > 0 && !connectionIssue ? (
       <View style={barStyles.stripBar}>
         <View style={barStyles.stripSide}>{leading}</View>
         <MobileSessionTabStrip
