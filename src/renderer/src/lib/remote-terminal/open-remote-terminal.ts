@@ -8,7 +8,7 @@ import {
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { activateAndRevealWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
 import { createWebRuntimeSessionTerminalOnHost } from '@/runtime/hosted-terminals/creation/web-runtime-terminal-creation'
 import {
   getRepoExecutionHostId,
@@ -57,7 +57,7 @@ export async function openRemoteTerminal(environmentId: string): Promise<void> {
   const state = useAppStore.getState()
   const name = state.runtimeEnvironments.find((env) => env.id === environmentId)?.name
   const worktreeId = pickRemoteTerminalWorkspace(state, environmentId)
-  if (!worktreeId) {
+  const noWorkspace = (): void => {
     toast.error(
       translate(
         'remoteTerminal.noWorkspace',
@@ -65,11 +65,21 @@ export async function openRemoteTerminal(environmentId: string): Promise<void> {
         { server: name ?? environmentId }
       )
     )
+  }
+  if (!worktreeId) {
+    noWorkspace()
     return
   }
-  activateAndRevealWorkspace(worktreeId, {
+  const outcome = activateAndRevealWorkspaceWithOutcome(worktreeId, {
     executionHostId: toRuntimeExecutionHostId(environmentId)
   })
+  // A refused workspace (gone, or a folder whose path is blocked) gets no terminal.
+  if ('refused' in outcome) {
+    if (!outcome.refused.failureNotified) {
+      noWorkspace()
+    }
+    return
+  }
   const latest = useAppStore.getState()
   const targetGroupId =
     latest.activeGroupIdByWorktree[worktreeId] ?? latest.groupsByWorktree[worktreeId]?.[0]?.id

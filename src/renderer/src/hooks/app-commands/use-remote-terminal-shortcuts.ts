@@ -48,7 +48,7 @@ export function runRemoteTerminalDoubleTap(
   input: KeybindingInput & { preventDefault: () => void },
   keybindings: KeybindingOverrides
 ): boolean {
-  if (input.doubleTapModifier === undefined) {
+  if (input.doubleTapModifier === undefined || isModalBackdropShown()) {
     return false
   }
   const environmentId = findRemoteTerminalForInput(
