@@ -1,6 +1,5 @@
 import { ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
-import { translateMain } from '../../i18n/main-i18n'
 import type {
   CreateLocalOrcaProfileArgs,
   CreateLocalOrcaProfileResult,
@@ -165,11 +164,7 @@ export function registerOrcaProfileActionHandlers(
       await runBeforeProfileRelaunch(options)
 
       return {
-        status: scheduleProfileRelaunch(
-          'profile-switch',
-          event.sender,
-          translateMain('orcaProfiles.reopenNotice.switchedTitle', 'Profile switched')
-        )
+        status: scheduleProfileRelaunch('profile-switch', event.sender, 'profile-switched')
       }
     }
   )
@@ -203,11 +198,7 @@ export function registerOrcaProfileActionHandlers(
             setActiveOrcaProfile(args.targetProfileId)
           } finally {
             // The source has already changed and its writer cannot resume.
-            appExit = scheduleProfileRelaunch(
-              'profile-transfer',
-              event.sender,
-              translateMain('orcaProfiles.reopenNotice.movedTitle', 'Project moved')
-            )
+            appExit = scheduleProfileRelaunch('profile-transfer', event.sender, 'project-moved')
           }
           return { ...result, appExit }
         }

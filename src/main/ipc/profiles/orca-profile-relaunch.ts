@@ -6,12 +6,21 @@ import type { OrcaProfileAppExit } from '../../../shared/orca-profiles/orca-prof
 
 type ProfileRelaunchReason = Extract<AppRelaunchReason, `profile-${string}`>
 
-async function showReopenOrcaNotice(sender: WebContents, title: string): Promise<void> {
+export type ProfileReopenNotice = 'profile-switched' | 'project-moved'
+
+async function showReopenOrcaNotice(
+  sender: WebContents,
+  notice: ProfileReopenNotice
+): Promise<void> {
   const window = sender.isDestroyed() ? null : BrowserWindow.fromWebContents(sender)
   // Skip headless and hidden windows so the notice cannot hold the quit open unseen.
   if (!window?.isVisible()) {
     return
   }
+  const title =
+    notice === 'profile-switched'
+      ? translateMain('orcaProfiles.reopenNotice.switchedTitle', 'Profile switched')
+      : translateMain('orcaProfiles.reopenNotice.movedTitle', 'Project moved')
   await dialog.showMessageBox(window, {
     type: 'info',
     buttons: [translateMain('orcaProfiles.reopenNotice.okButton', 'OK')],
@@ -22,11 +31,11 @@ async function showReopenOrcaNotice(sender: WebContents, title: string): Promise
   })
 }
 
-/** Pass reopenNoticeTitle only when the change committed; a failed relaunch then tells the user to reopen Orca. */
+/** Pass reopenNotice only when the change committed; a failed relaunch then tells the user to reopen Orca. */
 export function scheduleProfileRelaunch(
   reason: ProfileRelaunchReason,
   sender: WebContents,
-  reopenNoticeTitle?: string
+  reopenNotice?: ProfileReopenNotice
 ): OrcaProfileAppExit {
   if (!sender.isDestroyed()) {
     sender.send('app:restart-committed')
@@ -39,8 +48,8 @@ export function scheduleProfileRelaunch(
     relaunchApp(reason)
   } catch {
     // The profile change cannot be undone, so Orca still quits; relaunchApp recorded the failure.
-    if (reopenNoticeTitle) {
-      void showReopenOrcaNotice(sender, reopenNoticeTitle)
+    if (reopenNotice) {
+      void showReopenOrcaNotice(sender, reopenNotice)
         .catch(() => {})
         .then(scheduleQuit)
     } else {
