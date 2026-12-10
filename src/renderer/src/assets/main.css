@@ -3278,10 +3278,23 @@ html.native-shell .app-layout {
 .worktree-agent-row-hover[data-focused-agent-pane='true'] {
   /* Mix sidebar-foreground into faint light-mode accent, retaining enough contrast for muted timestamps. */
   background: color-mix(in srgb, var(--sidebar-foreground) 12%, var(--sidebar-accent));
+  position: relative;
+}
+
+/* Why: a tint alone reads like hover on the active card. A pseudo-element bar stays straight on
+   rounded rows and leaves the lineage rows' box-shadow outlines intact. */
+.worktree-agent-row-hover[data-focused-agent-pane='true']::after {
+  content: '';
+  position: absolute;
+  inset: 4px auto 4px 0;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--sidebar-foreground);
+  pointer-events: none;
 }
 
 .dark .worktree-agent-row-hover[data-focused-agent-pane='true'] {
-  background: color-mix(in srgb, var(--accent) 70%, transparent);
+  background: color-mix(in srgb, var(--sidebar-foreground) 14%, transparent);
 }
 
 /* Why: one-shot sidebar education cards need stronger separation than
@@ -3737,7 +3750,7 @@ html.native-shell .app-layout {
 .dark
   [data-compact-agent-list='true']
   .compact-agent-row.worktree-agent-row-hover[data-focused-agent-pane='true'] {
-  background: color-mix(in srgb, var(--accent) 70%, transparent);
+  background: color-mix(in srgb, var(--sidebar-foreground) 14%, transparent);
 }
 
 [data-compact-agent-list='true'] .worktree-agent-lineage-children {
