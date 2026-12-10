@@ -144,8 +144,9 @@ export function botErrorMessage(error: unknown): string {
     error instanceof Error &&
     (error.message === BOT_REPORTS_TO_CYCLE || error.message === BOT_REPORTS_TO_UNKNOWN)
   ) {
-    // No cause: the code does not say which saved line the host refused, and the app has not read
-    // that host again. No command: a shell picks its own host, which need not be this bot's computer.
+    // No cause: the code does not say which saved line the host refused, and the copy is the same
+    // whether or not the re-read that follows a save has landed. No command: a shell picks its own
+    // host, which need not be this bot's computer.
     return translate(
       'bots.errors.reportsToRefused',
       "Couldn't save that reporting line. Nothing was changed. Choose again under Reports to."
