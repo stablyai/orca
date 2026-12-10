@@ -5,6 +5,7 @@
  * names its distro; a caller that must run the host's Git anyway says so with `hostGit: true`.
  */
 import { isWslDistroNotFoundFailure } from '../../../wsl/discovery/wsl-distro-unsupported'
+import { throwIfWslStopTripped } from '../../../wsl/filesystem/wsl-stop-tripwire-scope'
 import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
 
 type RoutableGitOptions = {
@@ -129,8 +130,17 @@ export function noteWslGitFailure(
 /** `run` after admitWslGit, recording a missing distro when WSL reports one. */
 export function runAdmittedWslGit<T>(
   options: RoutableGitOptions & { admissionTier?: GitAdmissionTier },
-  run: () => Promise<T>
+  runGit: () => Promise<T>
 ): Promise<T> {
+  // A WSL read whose distro may have stopped since it began starts no wsl.exe (its env probe too).
+  const run = (): Promise<T> => {
+    try {
+      throwIfWslStopTripped()
+    } catch (error) {
+      return Promise.reject(error)
+    }
+    return runGit()
+  }
   if (!router) {
     return run()
   }
