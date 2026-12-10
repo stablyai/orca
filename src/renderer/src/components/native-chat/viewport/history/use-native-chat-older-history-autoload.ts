@@ -1,9 +1,12 @@
 // Reobserve the prefetch sentinel after each page/reset to keep loading until prepends move it out; the virtualizer preserves position.
 
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { NATIVE_CHAT_FOLLOW_REARM_PX } from '../scroll/native-chat-autoscroll'
 import type { NativeChatOlderPageResult } from './native-chat-pagination'
 
 export const NATIVE_CHAT_OLDER_HISTORY_PREFETCH_PX = 600
+/** Cap automatic underfill pages while following so folded backlogs cannot run away. */
+export const NATIVE_CHAT_MAX_FILL_PAGES = 4
 
 export type NativeChatOlderHistoryAutoload = {
   sentinelRef: (node: HTMLElement | null) => void
@@ -19,6 +22,7 @@ export type NativeChatOlderHistoryAutoload = {
 
 export function useNativeChatOlderHistoryAutoload({
   scrollRef,
+  contentRef,
   historyKey,
   isVisible,
   hasMore,
@@ -28,6 +32,7 @@ export function useNativeChatOlderHistoryAutoload({
   loadEarlier
 }: {
   scrollRef: React.RefObject<HTMLElement | null>
+  contentRef?: React.RefObject<HTMLElement | null>
   /** Include the paging generation so reconnects/resets clear old failures. */
   historyKey: string
   isVisible: boolean
@@ -44,6 +49,7 @@ export function useNativeChatOlderHistoryAutoload({
   const [readFailedHistoryKey, setReadFailedHistoryKey] = useState<string | null>(null)
   // A result for a history that's no longer shown must not touch the current one's state.
   const currentKey = useRef(historyKey)
+  const fillRef = useRef({ key: '', pages: 0, height: 0 })
   useEffect(() => {
     currentKey.current = historyKey
   })
@@ -57,7 +63,7 @@ export function useNativeChatOlderHistoryAutoload({
   }
 
   const canObserve = typeof IntersectionObserver !== 'undefined'
-  const isAutoLoadEnabled = autoLoad && canObserve && failedHistoryKey !== historyKey
+  const isAutoLoadEnabled = canObserve && failedHistoryKey !== historyKey
   const shouldObserve = isAutoLoadEnabled && isVisible && hasMore && !loadingEarlier
 
   // Let the lane own in-flight state so abandoned reads cannot strand a latch; stop on no progress to prevent endless observer reloads.
@@ -80,10 +86,33 @@ export function useNativeChatOlderHistoryAutoload({
     void loadRecorded()
   }
   // Lane callbacks change identity with their state; the observer must not.
-  const loadPageFromObserver = useEffectEvent(() => {
-    if (shouldObserve) {
-      loadPage()
+  const loadPageFromObserver = useEffectEvent((root: HTMLElement) => {
+    if (!shouldObserve) {
+      return
     }
+    if (!autoLoad) {
+      const content = contentRef?.current
+      if (
+        !content ||
+        root.clientHeight <= 0 ||
+        root.scrollHeight > root.clientHeight + NATIVE_CHAT_FOLLOW_REARM_PX
+      ) {
+        return
+      }
+      if (fillRef.current.key !== historyKey) {
+        fillRef.current = { key: historyKey, pages: 0, height: 0 }
+      }
+      const height = content.offsetHeight
+      if (
+        (fillRef.current.pages > 0 && height <= fillRef.current.height) ||
+        fillRef.current.pages >= NATIVE_CHAT_MAX_FILL_PAGES
+      ) {
+        setFailedHistoryKey(historyKey)
+        return
+      }
+      fillRef.current = { key: historyKey, pages: fillRef.current.pages + 1, height }
+    }
+    loadPage()
   })
 
   const loadEarlierManually = (): void => {
@@ -103,17 +132,19 @@ export function useNativeChatOlderHistoryAutoload({
     const observer = new IntersectionObserver(
       (entries) => {
         if (observing && entries.at(-1)?.isIntersecting) {
-          loadPageFromObserver()
+          loadPageFromObserver(root)
         }
       },
-      { root, rootMargin: `${NATIVE_CHAT_OLDER_HISTORY_PREFETCH_PX}px 0px 0px 0px` }
+      autoLoad
+        ? { root, rootMargin: `${NATIVE_CHAT_OLDER_HISTORY_PREFETCH_PX}px 0px 0px 0px` }
+        : { root, rootMargin: '0px', threshold: [0, 1] }
     )
     observer.observe(sentinel)
     return () => {
       observing = false
       observer.disconnect()
     }
-  }, [scrollRef, sentinel, shouldObserve, historyKey])
+  }, [scrollRef, sentinel, shouldObserve, historyKey, autoLoad])
 
   return {
     sentinelRef: setSentinel,
