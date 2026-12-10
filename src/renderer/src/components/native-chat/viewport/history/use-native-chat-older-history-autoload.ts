@@ -46,6 +46,7 @@ export function useNativeChatOlderHistoryAutoload({
   const [sentinel, setSentinel] = useState<HTMLElement | null>(null)
   // A swapped transcript must not inherit another history’s failure.
   const [failedHistoryKey, setFailedHistoryKey] = useState<string | null>(null)
+  const [fillStoppedHistoryKey, setFillStoppedHistoryKey] = useState<string | null>(null)
   const [readFailedHistoryKey, setReadFailedHistoryKey] = useState<string | null>(null)
   // A result for a history that's no longer shown must not touch the current one's state.
   const currentKey = useRef(historyKey)
@@ -63,7 +64,8 @@ export function useNativeChatOlderHistoryAutoload({
   }
 
   const canObserve = typeof IntersectionObserver !== 'undefined'
-  const isAutoLoadEnabled = canObserve && failedHistoryKey !== historyKey
+  const isFillStopped = !autoLoad && fillStoppedHistoryKey === historyKey
+  const isAutoLoadEnabled = canObserve && failedHistoryKey !== historyKey && !isFillStopped
   const shouldObserve = isAutoLoadEnabled && isVisible && hasMore && !loadingEarlier
 
   // Let the lane own in-flight state so abandoned reads cannot strand a latch; stop on no progress to prevent endless observer reloads.
@@ -108,7 +110,7 @@ export function useNativeChatOlderHistoryAutoload({
           (fillRef.current.pages > 0 && height <= fillRef.current.height) ||
           fillRef.current.pages >= NATIVE_CHAT_MAX_FILL_PAGES
         ) {
-          setFailedHistoryKey(historyKey)
+          setFillStoppedHistoryKey(historyKey)
           return 'latched'
         }
         fillRef.current = { key: historyKey, pages: fillRef.current.pages + 1, height }
@@ -120,6 +122,7 @@ export function useNativeChatOlderHistoryAutoload({
   const loadEarlierManually = (): void => {
     onManualLoad?.()
     setFailedHistoryKey(null)
+    setFillStoppedHistoryKey(null)
     setReadFailedHistoryKey(null)
     loadPage()
   }

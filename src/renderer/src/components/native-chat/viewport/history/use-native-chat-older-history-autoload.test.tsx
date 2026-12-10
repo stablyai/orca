@@ -35,11 +35,38 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+function makeIntersectionEntry(
+  isIntersecting: boolean,
+  target: Element
+): IntersectionObserverEntry {
+  const rect: DOMRectReadOnly = {
+    x: 0,
+    y: 0,
+    width: 0,
+    height: 0,
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    toJSON: () => ({})
+  }
+  return {
+    boundingClientRect: rect,
+    intersectionRatio: isIntersecting ? 1 : 0,
+    intersectionRect: rect,
+    isIntersecting,
+    rootBounds: null,
+    target,
+    time: 0
+  }
+}
+
 it('bounds underfill auto-loading while following, re-arms on historyKey change, and keeps browsing unbounded', async () => {
   const observers: ObserverInstance[] = []
-  class StubIntersectionObserver {
+  class StubIntersectionObserver implements IntersectionObserver {
     private readonly callback: IntersectionObserverCallback
     private disconnected = false
+    private observedTarget: Element | null = null
     constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
       this.callback = callback
       observers.push({
@@ -48,11 +75,14 @@ it('bounds underfill auto-loading while following, re-arms on historyKey change,
           if (this.disconnected) {
             return
           }
-          this.callback([{ isIntersecting } as IntersectionObserverEntry], this as never)
+          const target = this.observedTarget ?? document.createElement('div')
+          this.callback([makeIntersectionEntry(isIntersecting, target)], this)
         }
       })
     }
-    observe(): void {}
+    observe(target: Element): void {
+      this.observedTarget = target
+    }
     unobserve(): void {}
     disconnect(): void {
       this.disconnected = true
@@ -62,6 +92,7 @@ it('bounds underfill auto-loading while following, re-arms on historyKey change,
     }
     readonly root = null
     readonly rootMargin = ''
+    readonly scrollMargin = ''
     readonly thresholds: readonly number[] = []
   }
   vi.stubGlobal('IntersectionObserver', StubIntersectionObserver)
@@ -258,4 +289,28 @@ it('bounds underfill auto-loading while following, re-arms on historyKey change,
   expect(rapid.loadEarlier).toHaveBeenCalledTimes(1)
   expect(rapid.apiRef.current?.isAutoLoadEnabled).toBe(true)
   rapid.view.unmount()
+
+  // 7. Switching autoLoad false -> true with the same historyKey after a fill stop re-enables unbounded browsing.
+  const resumed = mountCase({
+    autoLoad: false,
+    historyKey: 'claude:s7:0',
+    clientHeight: 600,
+    scrollHeight: 300,
+    contentHeight: 220
+  })
+  await resumed.fire()
+  await resumed.fire()
+  expect(resumed.loadEarlier).toHaveBeenCalledTimes(1)
+  expect(resumed.apiRef.current?.isAutoLoadEnabled).toBe(false)
+  expect(resumed.apiRef.current?.loadFailed).toBe(false)
+
+  resumed.rerenderProps({ autoLoad: true, historyKey: 'claude:s7:0' })
+  expect(resumed.apiRef.current?.isAutoLoadEnabled).toBe(true)
+  expect(observers.at(-1)?.options?.rootMargin).toBe('600px 0px 0px 0px')
+  for (let i = 0; i < 5; i += 1) {
+    await resumed.fire()
+  }
+  expect(resumed.loadEarlier).toHaveBeenCalledTimes(6)
+  expect(resumed.apiRef.current?.isAutoLoadEnabled).toBe(true)
+  resumed.view.unmount()
 })
