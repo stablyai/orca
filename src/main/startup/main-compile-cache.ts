@@ -1,5 +1,6 @@
 import { app } from 'electron'
 import type { Dirent } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { lstat, lutimes, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import module, { createRequire } from 'node:module'
 import { homedir } from 'node:os'
@@ -216,6 +217,7 @@ export function runMainCompileCacheGenerationPreflight(
   options: {
     env?: NodeJS.ProcessEnv
     isPackaged?: boolean
+    platform?: NodeJS.Platform
     whenReady?: () => Promise<void>
     exit?: (code: number) => void
     hideDock?: () => void
@@ -226,6 +228,13 @@ export function runMainCompileCacheGenerationPreflight(
   const env = options.env ?? process.env
   const isPackaged = options.isPackaged ?? app.isPackaged
   if (env[MAIN_COMPILE_CACHE_GENERATE_ENV] !== '1' || !isPackaged) {
+    return false
+  }
+  // The packager removes the marker before validating and signing the cache.
+  if (
+    (options.platform ?? process.platform) === 'darwin' &&
+    !existsSync(join(resolvePackagedMainCompileCacheDir(mainDir), '.generating'))
+  ) {
     return false
   }
   env.ORCA_BACKGROUND_LAUNCH = '1'

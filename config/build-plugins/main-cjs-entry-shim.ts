@@ -18,9 +18,12 @@ export function createMainCompileCacheEnableBanner(): string {
     const path = require('node:path')
     const dir = path.resolve(__dirname, '..', '..', '..', ${JSON.stringify(MAIN_COMPILE_CACHE_DIRNAME)})
     const generationFlag = process.env[${JSON.stringify(GENERATE_COMPILE_CACHE_ENV)}]
-    const generating = generationFlag === '1'
-    if (process.platform === 'darwin' && !generating) {
-      if (generationFlag || process.env.NODE_COMPILE_CACHE) return
+    const mac = process.platform === 'darwin'
+    const generating = generationFlag === '1' &&
+      (!mac || require('node:fs').existsSync(path.join(dir, '.generating')))
+    if (mac && !generating) {
+      if (generationFlag) delete process.env[${JSON.stringify(GENERATE_COMPILE_CACHE_ENV)}]
+      if (process.env.NODE_COMPILE_CACHE) return
       const home = require('node:os').homedir()
       const version = typeof app.getVersion === 'function' ? app.getVersion().trim() : ''
       if (!home || !version || /[\\\\/]/.test(version) || version === '.' || version === '..') return
@@ -31,7 +34,13 @@ export function createMainCompileCacheEnableBanner(): string {
       if (result.status !== mod.constants.compileCacheStatus.ENABLED) return
       const active = mod.getCompileCacheDir()
       const fs = require('node:fs')
-      if (!active || fs.readdirSync(active).length !== 0) return
+      if (!active) return
+      const cache = fs.opendirSync(active, { bufferSize: 1 })
+      try {
+        if (cache.readSync() !== null) return
+      } finally {
+        cache.closeSync()
+      }
       const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'))
       if (manifest.tag !== path.basename(active) || !Array.isArray(manifest.entries)) return
       const resources = path.dirname(dir)

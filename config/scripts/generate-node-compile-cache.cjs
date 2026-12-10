@@ -8,7 +8,8 @@ const {
   mkdtempSync,
   openSync,
   readdirSync,
-  rmSync
+  rmSync,
+  writeFileSync
 } = require('node:fs')
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
@@ -16,6 +17,7 @@ const { setTimeout: delay } = require('node:timers/promises')
 
 const COMPILE_CACHE_DIRNAME = 'node-compile-cache'
 const GENERATE_COMPILE_CACHE_ENV = 'ORCA_GENERATE_COMPILE_CACHE'
+const GENERATION_MARKER = '.generating'
 const READY_MARKER = '.ready'
 const MANIFEST_FILE = 'manifest.json'
 const GENERATION_TIMEOUT_MS = 120_000
@@ -461,6 +463,10 @@ async function generateNodeCompileCache({
       }
     } else {
       const [command, ...args] = [...prefix, executablePath, ...baseArgs]
+      if (platform === 'darwin') {
+        mkdirSync(cacheDir, { recursive: true })
+        writeFileSync(join(cacheDir, GENERATION_MARKER), '')
+      }
       await runGenerationProcess(command, args, env, {
         cacheDir,
         timeoutMs,
@@ -469,6 +475,9 @@ async function generateNodeCompileCache({
       })
       if (platform === 'win32') {
         await waitForExecutableWritable(executablePath)
+      }
+      if (platform === 'darwin') {
+        rmSync(join(cacheDir, GENERATION_MARKER))
       }
     }
 
