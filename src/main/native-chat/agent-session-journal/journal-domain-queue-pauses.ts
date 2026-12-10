@@ -12,7 +12,7 @@ import { readJournalDomainQueueFailure } from './journal-domain-queue-failures'
 import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
 import { JournalSqlScope } from './journal-sql-scope'
 import { JournalSqlStatusContext } from './journal-sql-status-context'
-import { readJournalSqlTurnUsageLimit } from './journal-sql-status-cuts'
+import { readJournalSqlTurnHoldsMail } from './journal-sql-status-cuts'
 
 type Target = { sessionId: string; epoch: string }
 
@@ -114,13 +114,10 @@ export function readJournalDomainQueuePauseContext(
       failedAt,
       ...(failedQueueTurnSequence(failedAt, marks.resumedSequence) && turnItemId !== null
         ? {
-            failedAtUsageLimit:
-              readJournalSqlTurnUsageLimit(
-                new JournalSqlStatusContext(
-                  new JournalSqlScope(db, target.sessionId, target.epoch)
-                ),
-                turnItemId
-              ) !== null
+            failedMailHold: readJournalSqlTurnHoldsMail(
+              new JournalSqlStatusContext(new JournalSqlScope(db, target.sessionId, target.epoch)),
+              turnItemId
+            )
           }
         : {}),
       reopenFloor

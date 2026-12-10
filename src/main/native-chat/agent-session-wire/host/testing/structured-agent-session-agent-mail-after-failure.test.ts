@@ -1,7 +1,22 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  agentSessionFailureFact,
+  type AgentSessionFailureKind
+} from '../../../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { heldChatSentNext } from '../../../../bots/bot-held-chat-request'
+import {
+  chatMailHold,
+  describeMailboxDeliveryHold
+} from '../../../../runtime/orchestration/mailbox/delivery-hold/mailbox-delivery-hold'
+import { readStructuredMailAdmitFacts } from '../../../../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host'
+import { setStructuredAgentSessionHost } from '../structured-agent-session-registry'
 import {
   HOST_TEST_NOW,
   HOST_TEST_SESSION as SESSION,
@@ -14,11 +29,15 @@ import {
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
 
-// Another agent's mail behind a failed turn runs as the next turn, except after a usage limit; the
-// person's own queued follow-ups stay held until the chat continues.
+// Another agent's mail behind a transient failed turn runs as the next turn, while permanent
+// failures and usage limits hold it; the person's own queued follow-ups stay held until the chat
+// continues.
 let rig: QueuedMessageTestRig
 
-afterEach(() => rig.dispose())
+afterEach(async () => {
+  setStructuredAgentSessionHost(null)
+  await rig.dispose()
+})
 
 const MAIL: AgentMessageSource = {
   kind: 'agent',
@@ -47,6 +66,32 @@ async function providerTurn(
       ...(state === 'running' ? { state } : { state, completedAt: HOST_TEST_NOW })
     },
     { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+}
+
+/** A finished root turn ended by a typed failure status row. */
+async function appendFailedTurnWithKind(kind: AgentSessionFailureKind, name = `failed-${kind}`) {
+  const turn = { provider: 'orca' as const, clientMessageId: name }
+  await journal().appendItem(
+    turn,
+    {
+      kind: 'turn',
+      turnId: name,
+      providerTurnId: name,
+      state: 'completed',
+      outcome: 'failure',
+      startedAt: HOST_TEST_NOW,
+      completedAt: HOST_TEST_NOW
+    },
+    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  await journal().appendItem(
+    { provider: 'orca', clientMessageId: `${name}-status` },
+    {
+      kind: 'status',
+      ...agentSessionFailureWords(agentSessionFailureFact(kind), { surface: 'row' })
+    },
+    { fence: 1, turnScope: { kind: 'turn', turnItemId: agentJournalItemKey(turn) } }
   )
 }
 
@@ -125,6 +170,152 @@ describe("another agent's mail after a failed turn", () => {
       expect((await rig.submission(pending.id))?.dispatchState).toBe('pending')
     )
     expect(await journal().queuedMessages.failureHolds()).toBe(true)
+  })
+
+  it.each([
+    'providerRejected',
+    'notSignedIn',
+    'modelUnavailable',
+    'modelNotSelected',
+    'contextFull'
+  ] as const)('waits behind a permanent %s failure', async (kind) => {
+    rig = await createQueuedMessageTestRig()
+    await appendFailedTurnWithKind(kind)
+    const sent = await mail()
+    expect(sent.queued).toBeDefined()
+    expect(await journal().queuedMessages.failureHolds()).toBe(true)
+    expect(await rig.queuePause()).toEqual({ reason: 'failed' })
+    expect(await rig.handoff(sent.queued!)).toBeUndefined()
+  })
+
+  it('runs after a transient providerUnavailable failure while the person’s follow-up stays held', async () => {
+    rig = await createQueuedMessageTestRig()
+    const { working, followUp } = await personQueued()
+    await providerTurn(working, 'completed', 'failure')
+    await journal().appendItem(
+      { provider: 'orca', clientMessageId: `${working}-unavailable` },
+      {
+        kind: 'status',
+        ...agentSessionFailureWords(agentSessionFailureFact('providerUnavailable'), {
+          surface: 'row'
+        })
+      },
+      {
+        fence: 1,
+        turnScope: {
+          kind: 'turn',
+          turnItemId: agentJournalItemKey({
+            provider: 'codex',
+            threadId: THREAD,
+            turnId: `turn-of-${working}`,
+            ordinal: 0
+          })
+        }
+      }
+    )
+    expect(await journal().queuedMessages.failureHolds()).toBe(false)
+    const sent = await mail()
+    expect(sent.queued).toBeUndefined()
+    await eventually(async () =>
+      expect((await rig.submission(sent.sent!))?.handedOverAt).toBeDefined()
+    )
+    expect(await rig.handoff(followUp)).toBeUndefined()
+  })
+
+  it('resumes held mail after a permanent failure when the person clicks Resume', async () => {
+    rig = await createQueuedMessageTestRig()
+    await appendFailedTurnWithKind('providerRejected')
+    const sent = await mail()
+    expect(sent.queued).toBeDefined()
+    expect(await rig.handoff(sent.queued!)).toBeUndefined()
+
+    expect(await rig.resume()).toMatchObject({ ok: true })
+    await eventually(async () =>
+      expect((await rig.handoff(sent.queued!))?.handedOverAt).toBeDefined()
+    )
+    expect(await journal().queuedMessages.failureHolds()).toBe(false)
+  })
+
+  it('resumes held mail after a permanent failure once a later turn succeeds', async () => {
+    rig = await createQueuedMessageTestRig()
+    await appendFailedTurnWithKind('providerRejected')
+    const sent = await mail()
+    expect(sent.queued).toBeDefined()
+
+    const manual = rig.send('continue from here')
+    expect(await manual.result).toMatchObject({ ok: true })
+    await eventually(async () =>
+      expect((await rig.submission(manual.id))?.handedOverAt).toBeDefined()
+    )
+    await rig.settleAccepted(manual.id, 'working')
+    await providerTurn(manual.id, 'running')
+    await providerTurn(manual.id, 'completed')
+
+    await eventually(async () =>
+      expect((await rig.handoff(sent.queued!))?.handedOverAt).toBeDefined()
+    )
+    expect(await journal().queuedMessages.failureHolds()).toBe(false)
+  })
+
+  it('reports a generic failed-turn receipt and held-chat copy for a non-usage failure', async () => {
+    rig = await createQueuedMessageTestRig()
+    setStructuredAgentSessionHost(rig.host)
+    await appendFailedTurnWithKind('providerRejected')
+    const usageLimitCutSpy = vi.spyOn(journal().reads, 'usageLimitCut')
+
+    const facts = await readStructuredMailAdmitFacts(SESSION)
+    expect(facts).not.toBeNull()
+    const hold = chatMailHold(facts!)
+    expect(hold).toEqual({ kind: 'failed-turn' })
+    expect(usageLimitCutSpy).not.toHaveBeenCalled()
+    const receipt = describeMailboxDeliveryHold('worker', hold!)
+    expect(receipt).toBe(
+      "Queued. worker's last turn failed; delivery waits until a person continues the chat."
+    )
+    expect(receipt.toLowerCase()).not.toContain('usage limit')
+
+    const baseRecord = {
+      fromBotId: null,
+      fromBotName: null,
+      toBotId: 'bot-1',
+      toBotName: 'Helper',
+      depth: 0,
+      askers: [],
+      request: null,
+      conversation: null
+    }
+    const botNext = heldChatSentNext(
+      { ...baseRecord, purpose: 'question' },
+      { chat: SESSION, home: true }
+    )
+    expect(botNext).toContain('the last turn failed')
+    expect(botNext.toLowerCase()).not.toContain('usage limit')
+
+    const statusNext = heldChatSentNext(
+      { ...baseRecord, purpose: 'status' },
+      { chat: SESSION, home: false }
+    )
+    expect(statusNext).toContain('the last turn failed')
+    expect(statusNext).toContain('Nothing comes back.')
+    expect(statusNext.toLowerCase()).not.toContain('usage limit')
+  })
+
+  it('keeps the usage-limit receipt unchanged for a usageLimitReached failure', async () => {
+    rig = await createQueuedMessageTestRig()
+    setStructuredAgentSessionHost(rig.host)
+    await appendUsageLimitedTurn(journal(), { fence: 1, resetsAt: HOST_TEST_NOW + 60_000 })
+    const usageLimitCutSpy = vi.spyOn(journal().reads, 'usageLimitCut')
+
+    const facts = await readStructuredMailAdmitFacts(SESSION)
+    expect(facts).not.toBeNull()
+    const hold = chatMailHold(facts!)
+    expect(hold).toMatchObject({
+      kind: 'failed-turn',
+      usageLimit: { state: 'off', off: 'setting' }
+    })
+    expect(usageLimitCutSpy).toHaveBeenCalledTimes(1)
+    const receipt = describeMailboxDeliveryHold('worker', hold!)
+    expect(receipt).toContain('stopped at its usage limit')
   })
 
   it('a Stop still holds the person’s follow-up', async () => {

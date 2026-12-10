@@ -17,7 +17,10 @@ import {
   type JournalDomainQueueRow
 } from './journal-domain-queue-rows'
 import { readJournalDomainQueuePauseContext } from './journal-domain-queue-pauses'
-import { queuePauseHoldingInContext } from './queued-messages/queued-message-pause'
+import {
+  failureHoldsMail,
+  queuePauseHoldingInContext
+} from './queued-messages/queued-message-pause'
 import { assertQueuedCardConsumable } from './queued-messages/journal-queue-mail-eligibility'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { QueuedMessageNotOwedError } from './queued-messages/queued-message-consume-error'
@@ -110,6 +113,9 @@ export function nextJournalDomainQueueCard(
           }
         : undefined
     )
+    if (context.pauses.some(failureHoldsMail)) {
+      return { kind: 'selected', card: null }
+    }
     for (const row of rows) {
       // Past a waiting pick, a person's cards wait behind it; other agents' cards (mail, a task's
       // own preamble) may go, since the work the pick waits on can need them. Skipped undecoded,

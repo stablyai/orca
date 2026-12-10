@@ -10,14 +10,17 @@ import type { JournalStopEvent } from '../durable-rows/journal-row-schema'
 import { journalUserStopInForce, type JournalQueuePauseMarks } from './queued-message-pause-marks'
 
 export type QueuePauseReason = 'stopped' | 'failed' | 'cleared' | 'restarted'
+export type QueueFailureMailHold = 'usageLimit' | 'permanent'
 
 export type DerivedQueuePause = {
   reason: QueuePauseReason
   /** Clear holds exact IDs; other pauses use the cursor boundary. */
   since: AgentJournalCursor | null
   messageIds?: readonly string[]
-  /** A failure other than a usage limit lets other agents' mail run as the next turn. */
+  /** A transient or unclassified failure lets other agents' mail run as the next turn. */
   mailRuns?: true
+  /** When a failed turn holds other agents' mail, whether it stopped at a usage limit or another permanent failure. */
+  mailHold?: QueueFailureMailHold
 }
 
 /** Edit lease renewals leave the ordered rows and pause marks untouched. */
@@ -95,8 +98,8 @@ export type QueuePauseFacts = {
   latestAcceptedTurnSequence: number
   latestPersonAcceptedTurnSequence?: number
   failedAt?: number
-  /** Whether the failed turn stopped at a usage limit; only then does it hold other agents' mail. */
-  failedAtUsageLimit?: boolean
+  /** Whether the failed turn's failure holds other agents' mail, or null when mail still runs. */
+  failedMailHold?: QueueFailureMailHold | null
   reopenFloor: AgentJournalCursor | null
 }
 export type QueuePauseContext = QueuePauseFacts & {
@@ -123,7 +126,11 @@ export function createQueuePauseContext(
     pauses.push({
       reason: 'failed',
       since: { epoch, sequence: failed },
-      ...(input.failedAtUsageLimit === false ? { mailRuns: true as const } : {})
+      ...(input.failedMailHold === null
+        ? { mailRuns: true as const }
+        : input.failedMailHold
+          ? { mailHold: input.failedMailHold }
+          : {})
     })
   }
   const cleared = marks.cleared
@@ -228,7 +235,7 @@ function queuedBefore(pause: DerivedQueuePause, card: QueueCard): boolean {
   )
 }
 
-/** A failed-turn pause that keeps other agents' mail waiting: only a usage limit does. */
+/** A failed-turn pause that keeps other agents' mail waiting (usage limit or permanent failure). */
 export function failureHoldsMail(pause: DerivedQueuePause): boolean {
   return pause.reason === 'failed' && !pause.mailRuns
 }
