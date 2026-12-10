@@ -75,8 +75,6 @@ export function latestNativeChatTurnSinceRequest(
     countCommandTurns?: boolean
     /** The host's newest turn record: a long turn's own row can predate the loaded tail. */
     latestTurn?: AgentSessionLatestTurn | null
-    /** Continuation cuts look past a wake turn the agent did no work in, as the host's cuts do. */
-    seeThroughWakeTurns?: boolean
   }
 ): { turnItem: AgentJournalRenderItem; verdict: AgentTurnOutcome | null } | null {
   const ignoreUnconfirmedPending = options?.ignoreUnconfirmedPending === true
@@ -95,14 +93,10 @@ export function latestNativeChatTurnSinceRequest(
       }
     }
   }
-  // A turn's rows follow its turn row, so the scan passes them before it reaches the turn.
-  const workedTurns = new Set<string>()
+  let workedTurns: ReturnType<typeof workedTurnsAfter> | undefined
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]!
     onPassed?.(item)
-    if (item.turnScope?.kind === 'turn' && !isStructuredAgentSessionWakeNoticeRow(item)) {
-      workedTurns.add(item.turnScope.turnItemId)
-    }
     if (
       item.body.kind === 'status' &&
       item.body.presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION
@@ -122,16 +116,17 @@ export function latestNativeChatTurnSinceRequest(
       return null
     }
     const turn = readAgentJournalTurn(item.body)
-    if (
-      options?.seeThroughWakeTurns &&
-      isStructuredAgentSessionWakeTurn(item) &&
-      !workedTurns.has(item.itemId)
-    ) {
+    if (!turn) {
       continue
     }
-    if (turn) {
-      return turnWithVerdict(item, turn)
+    // A wake turn holding only its task's notices answers nothing, as the host's cuts read it.
+    if (isStructuredAgentSessionWakeTurn(item.itemId, turn)) {
+      workedTurns ??= workedTurnsAfter(items)
+      if (!workedTurns.has(item.itemId, index)) {
+        continue
+      }
     }
+    return turnWithVerdict(item, turn)
   }
   // No request or turn row in the tail, so every loaded row is newer than the host's latest turn.
   // Its command entry is off the tail too, so only its turn id can mark it as a command turn.
@@ -147,6 +142,24 @@ export function latestNativeChatTurnSinceRequest(
     { itemId, revision: 0, sequence: 0, observedAt, body: { kind: 'turn', ...turn } },
     turn
   )
+}
+
+/** Turns with agent work in the rows after a turn row, which hold its rows. Built only once the
+ *  scan reaches a wake turn and grown as it moves back, so a run of wake turns stays linear. */
+function workedTurnsAfter(items: readonly AgentJournalRenderItem[]) {
+  const worked = new Set<string>()
+  let from = items.length
+  return {
+    has(turnItemId: string, turnIndex: number): boolean {
+      for (; from > turnIndex + 1; from -= 1) {
+        const row = items[from - 1]!
+        if (row.turnScope?.kind === 'turn' && !isStructuredAgentSessionWakeNoticeRow(row)) {
+          worked.add(row.turnScope.turnItemId)
+        }
+      }
+      return worked.has(turnItemId)
+    }
+  }
 }
 
 function turnWithVerdict(
@@ -199,7 +212,7 @@ export function latestNativeChatOrcaStopCut(
         causes.set(item.turnScope.turnItemId, cause)
       }
     },
-    { latestTurn, seeThroughWakeTurns: true }
+    { latestTurn }
   )
   if (!latest || latest.verdict !== 'interruption') {
     return null

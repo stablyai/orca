@@ -1,3 +1,4 @@
+import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { isStructuredAgentSessionWakeTurn } from '../../../shared/agent-session/requests/structured-agent-session-wake-turn'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import type { JournalStatusItem } from './journal-status-items'
@@ -7,7 +8,7 @@ export function isJournalSqlNoWorkWakeTurn(
   state: JournalSqlStatusContext,
   item: Pick<JournalStatusItem['item'], 'itemId' | 'body'>
 ): boolean {
-  if (!isStructuredAgentSessionWakeTurn(item)) {
+  if (!isStructuredAgentSessionWakeTurn(item.itemId, readAgentJournalTurn(item.body))) {
     return false
   }
   // Same rule as isStructuredAgentSessionWakeNoticeRow, on the indexed columns.
@@ -18,5 +19,9 @@ export function isJournalSqlNoWorkWakeTurn(
          AND NOT (kind='message' AND message_role='system') LIMIT 1`
     )
     .get(...state.scope.prefix, item.itemId)
-  return work === undefined
+  if (!work) {
+    return true
+  }
+  state.scope.examined(work)
+  return false
 }

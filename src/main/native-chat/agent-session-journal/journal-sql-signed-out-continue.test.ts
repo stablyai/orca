@@ -260,3 +260,56 @@ it('does not repeat request-boundary SQLite queries for healthy completed chats'
   const baseRows = countRows(readJournalSqlUsageLimitCut)
   expect(countRows(readJournalSqlSweepCut)).toBe(baseRows)
 })
+
+it('sees through a no-work wake turn between the cut and a signed-out host continue', () => {
+  const resetsAt = NOW + 2 * HOUR
+  submit('user-1', 'client', 1, 'accepted', NOW - 10_000)
+  const turnItemId = appendFailedTurn(
+    'turn-1',
+    'user-1',
+    1,
+    NOW - 5_000,
+    agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt } })
+  )
+  const wakeItemId = agentJournalItemKey({
+    provider: 'codex',
+    threadId: 't',
+    turnId: 'wake',
+    ordinal: 0
+  })
+  appendItem(
+    'wake',
+    {
+      kind: 'turn',
+      turnId: 'wake',
+      userItemId: wakeItemId,
+      state: 'completed',
+      outcome: 'success',
+      startedAt: NOW - 3_000,
+      completedAt: NOW - 2_990
+    },
+    1
+  )
+  appendItem(
+    'wake-notice',
+    { kind: 'message', role: 'system', blocks: [{ type: 'text', text: 'task finished' }] },
+    1,
+    wakeItemId
+  )
+  expect(readCuts().usageLimitCut).toMatchObject({ turnItemId, resetsAt })
+
+  const tag = usageLimitContinueTag({ turnItemId, resetsAt })
+  const continue1 = usageLimitContinueMessageId(NOW, tag, '0000000000000001')
+  submit(continue1, 'host', 2, 'rejected', NOW)
+  expect(readCuts()).toEqual({
+    usageLimitCut: null,
+    signedOutContinue: {
+      turnItemId,
+      resetsAt,
+      chain: 0,
+      fence: 1,
+      turnEndedAt: NOW - 5_000,
+      signedOut: { at: NOW, fence: 2 }
+    }
+  })
+})
