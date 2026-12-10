@@ -120,7 +120,6 @@ export function MobileNativeChatOverlayContent({
   })
   const replies = useMobileNativeChatReplySelection(
     conversation,
-    agent,
     composerTray.composerInputRef,
     onToast
   )

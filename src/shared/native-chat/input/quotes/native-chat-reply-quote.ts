@@ -1,6 +1,16 @@
 // The words a reply sends: a quote of the message it answers, written for the agent, and how the
 // app reads that quote back out of sent text.
 
+import type { NativeChatSendClassification } from '../commands/native-chat-slash-commands'
+
+/** A terminal send carries the reply only when it sends a message. */
+export function nativeChatSendCarriesReply(
+  classification: NativeChatSendClassification,
+  imageCount: number
+): boolean {
+  return classification === 'chat' || (classification === 'unknown-token' && imageCount > 0)
+}
+
 export type NativeChatReplyContext = {
   author: 'agent' | 'user'
   excerpt: string

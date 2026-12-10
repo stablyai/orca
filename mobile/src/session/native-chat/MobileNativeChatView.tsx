@@ -395,7 +395,7 @@ export function MobileNativeChatView({
                           contentContainerStyle: styles.listContent
                         }}
                         {...{ itemJump: replyNavigation.itemJump, pinchGesture, promptCardState }}
-                        replySource={replyComposerAvailable ? replyNavigation.jump : undefined}
+                        replySource={onReplySourceUnavailable ? replyNavigation.jump : undefined}
                         resolveRow={turns.resolveRow}
                       />
                     </MobileWorkerApprovalReceiptsContext>

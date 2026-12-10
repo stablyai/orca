@@ -6,6 +6,7 @@ import { getNativeChatAgentProfile } from '../../../../../../src/shared/native-c
 import { isStructuredAgentSessionHostCommand } from '../../../../../../src/shared/agent-session/view/structured-agent-session-composer'
 import {
   nativeChatReplyQuoteOf,
+  nativeChatSendCarriesReply,
   withNativeChatReplyContext
 } from '../../../../../../src/shared/native-chat/input/quotes/native-chat-reply-quote'
 import { readMobileNativeChatSkillOrigin } from '../drafts/mobile-native-chat-draft-store'
@@ -37,7 +38,7 @@ export function mobileNativeChatSendWithReply(
     if (
       intent?.goal ||
       classification === 'command' ||
-      (!structured && classification !== 'chat' && attachmentCount === 0) ||
+      (!structured && !nativeChatSendCarriesReply(classification, attachmentCount)) ||
       (structured &&
         isStructuredAgentSessionHostCommand(
           draft,
