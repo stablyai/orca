@@ -36,3 +36,10 @@ it('copies the Markdown a quote holds without its markers, wherever the quote si
   // A quote inside a list item carries the item's indentation on every line.
   expect(copyFirstQuote(`- Step one:\n\n  > Line one\n  > Line two\n`)).toBe('Line one\nLine two')
 })
+
+it('keeps what is left of a tab after the marker, so a paragraph does not paste as code', () => {
+  // `>` at column 0 takes one of the tab's three columns; two stay, short of code's four.
+  expect(copyFirstQuote('>\tcode')).toBe('  code')
+  // `>` at column 2 ends at column 3, so its tab spans one column and the marker takes it all.
+  expect(copyFirstQuote('- item\n\n  >\tquoted')).toBe('quoted')
+})

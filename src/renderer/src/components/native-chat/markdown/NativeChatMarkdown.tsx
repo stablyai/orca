@@ -241,14 +241,14 @@ function createNativeChatImageExtension(
       ...(documentVariant ? NATIVE_CHAT_TEXT_BLOCK_COMPONENTS : {}),
       ...(documentVariant && typeof DocumentBlockquote === 'function'
         ? {
-            blockquote: (props) =>
-              readGitHubCalloutKind(props.node?.properties.dataCallout) ? (
+            blockquote: (props) => (
+              <NativeChatBlockquote
+                position={props.node?.position}
+                callout={readGitHubCalloutKind(props.node?.properties.dataCallout) !== null}
+              >
                 <DocumentBlockquote {...props} />
-              ) : (
-                <NativeChatBlockquote position={props.node?.position}>
-                  <DocumentBlockquote {...props} />
-                </NativeChatBlockquote>
-              )
+              </NativeChatBlockquote>
+            )
           }
         : {}),
       ...base.components,
