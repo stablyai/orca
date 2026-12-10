@@ -6,6 +6,8 @@ import {
 import {
   isNewBrowserTabPopupIntent,
   isBrowserTabPopupRequest,
+  isBlankBrowserPopupUrl,
+  isOAuthAuthorizationUrl,
   isSystemBrowserChordPopupRequest,
   waitsForPopupOpener,
   normalizeBrowserPopupUrl,
@@ -155,7 +157,12 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
     const answersAsTab =
       childOpener === undefined
         ? isNewBrowserTabPopupIntent(request) && !waitsForPopupOpener(request, observed)
-        : childOpener === null && isBrowserTabPopupRequest(request)
+        : // The created child bypassed the initial intent check, so re-apply its OAuth/blank exclusions:
+          // a noopener OAuth popup has no opener by design but must still stay a popup.
+          childOpener === null &&
+          isBrowserTabPopupRequest(request) &&
+          !isBlankBrowserPopupUrl(request.url) &&
+          !isOAuthAuthorizationUrl(request.url)
     if (!ownerContext || !newTabUrl || !answersAsTab) {
       return false
     }

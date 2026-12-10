@@ -105,7 +105,7 @@ export function normalizeBrowserPopupUrl(rawUrl: unknown): string | null {
   }
 }
 
-function isOAuthAuthorizationUrl(rawUrl: string): boolean {
+export function isOAuthAuthorizationUrl(rawUrl: string): boolean {
   try {
     const url = new URL(rawUrl)
     if (url.protocol !== 'https:' && url.protocol !== 'http:') {
