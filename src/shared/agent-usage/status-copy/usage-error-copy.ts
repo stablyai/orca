@@ -26,7 +26,7 @@ export type UsageStatusCopySource = {
   }
 }
 
-function isUsageRateLimitError(p: UsageStatusCopySource): boolean {
+export function isUsageRateLimitError(p: UsageStatusCopySource): boolean {
   const failureKind = p.usageMetadata?.failureKind
   // Structured failure kinds outrank wording that may only name the unread rate limits.
   if (failureKind && failureKind !== 'unknown') {

@@ -180,7 +180,6 @@ export type UiCommandEventApi = {
   ) => () => void
   onHardReloadBrowserPage: (callback: (target: BrowserPageCommandTarget) => void) => () => void
   onCloseActiveTab: (callback: (payload?: CloseActiveTabPayload) => void) => () => void
-  onCloseFloatingItem: (callback: (payload: { sourceId: string }) => void) => () => void
   onSelectFloatingIndex: (callback: (payload: { index: number }) => void) => () => void
   onSwitchRecentTab: (callback: () => void) => () => void
   onCtrlTabKeyDown: (callback: (data: { shiftKey: boolean }) => void) => () => void
@@ -269,6 +268,8 @@ export type UiCommandEventApi = {
       paneKey?: string
       /** A notification click authorizes revealing the tab. */
       userInitiated?: boolean
+      /** The host selects a chat in its own worktree without showing that worktree. */
+      inPlace?: boolean
     }) => void
   ) => () => void
   onCloseSessionTab: (callback: (data: { tabId: string; worktreeId: string }) => void) => () => void

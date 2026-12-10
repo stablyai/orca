@@ -14,10 +14,14 @@ export function useNewWorktreeTargets(
   repos: MobileWorkspaceRepo[],
   selectedRepo: MobileWorkspaceRepo | null | undefined,
   hostPlatform: NodeJS.Platform | null,
-  hostLabelById: ReadonlyMap<ExecutionHostId, string> | undefined
+  hostLabelById: ReadonlyMap<ExecutionHostId, string> | undefined,
+  preferredProjectHostId: ExecutionHostId | null | undefined
 ) {
   const t = useMobileTranslation()
-  const projectPickerItems = useMemo(() => buildNewWorkspaceProjectOptions(repos), [repos])
+  const projectPickerItems = useMemo(
+    () => buildNewWorkspaceProjectOptions(repos, preferredProjectHostId),
+    [preferredProjectHostId, repos]
+  )
   const selectedProjectId = selectedRepo ? getProjectIdentityKey(selectedRepo) : null
   const selectedProject =
     projectPickerItems.find((project) => project.id === selectedProjectId) ?? null

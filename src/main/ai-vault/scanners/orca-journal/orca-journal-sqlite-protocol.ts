@@ -58,10 +58,28 @@ export type OrcaJournalSqliteRequest =
   | OrcaJournalCaptureRequest
 
 export type OrcaJournalSqliteResponse =
-  | { id: number; ok: true; kind: 'orcaJournalDiscover'; value: OrcaJournalDiscoverValue }
-  | { id: number; ok: true; kind: 'orcaJournalParse'; value: AiVaultSession | null }
-  | { id: number; ok: true; kind: 'orcaJournalCapture'; value: OrcaJournalCaptureValue }
-  | { id: number; ok: false; error: string }
+  | {
+      id: number
+      ok: true
+      kind: 'orcaJournalDiscover'
+      value: OrcaJournalDiscoverValue
+      maxSnapshotMs?: number
+    }
+  | {
+      id: number
+      ok: true
+      kind: 'orcaJournalParse'
+      value: AiVaultSession | null
+      maxSnapshotMs?: number
+    }
+  | {
+      id: number
+      ok: true
+      kind: 'orcaJournalCapture'
+      value: OrcaJournalCaptureValue
+      maxSnapshotMs?: number
+    }
+  | { id: number; ok: false; error: string; maxSnapshotMs?: number }
 
 export function isOrcaJournalSqliteRequest(request: {
   kind: string

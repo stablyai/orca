@@ -18,13 +18,9 @@ import { botTemplateText } from '../../../../../../src/shared/bots/bot-template-
 import {
   botCreateOfferState,
   proposalCreateParams,
-  type BotCreateOfferRecord,
-  type BotOfferDestination
+  type BotCreateOfferRecord
 } from '../../../../../../src/shared/bots/bot-proposal'
-import {
-  BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY,
-  BOTS_TEMPLATES_RUNTIME_CAPABILITY
-} from '../../../../../../src/shared/bot-runtime-capabilities'
+import { BOTS_TEMPLATES_RUNTIME_CAPABILITY } from '../../../../../../src/shared/bot-runtime-capabilities'
 import { botCreate } from '../../../../bots/bot-sheet-operations'
 import { publishHostBot, useHostBotById, useHostBotsEntry } from '../../../../bots/host-bot-store'
 import { mobileBotAvatarSource } from '../../../../bots/host-bot-row-facts'
@@ -38,6 +34,7 @@ import { useRouteCapability } from '../../../../worktree/execution-hosts/use-rou
 import { scaledType } from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePill'
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
+import { mobileNativeChatSessionOptionSay } from '../../input/session-options/native-chat-session-option-copy'
 import { mobileBotCreateOfferSay } from './mobile-bot-card-copy'
 import { useMobileBotCardHost } from './mobile-bot-card-host'
 import { useMobileBotOfferAnswer } from './use-mobile-bot-offer-answer'
@@ -57,7 +54,8 @@ import {
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import type { BotAgent } from '../../../../../../src/shared/bot-types'
 import { botAgentLabel } from '../../../../bots/mobile-bot-sheet-copy'
-import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
+import { MobileBotOfferRunMetadata, MobileRemoteBotOfferCard } from './MobileBotOfferRunMetadata'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../src/shared/execution-host/execution-host'
 
 const NO_BOTS: readonly PhoneBot[] = []
 
@@ -132,47 +130,13 @@ export function MobileBotCreateOfferCard(props: OfferCardProps): React.JSX.Eleme
   const proposer = useHostBotById(props.offer.botId)
   const destination = props.offer.proposal.destination
   return destination && proposer?.shareViewer === undefined ? (
-    <MobileRemoteBotOfferCard {...props} destination={destination} />
+    <MobileRemoteBotOfferCard
+      proposal={props.offer.proposal}
+      destination={destination}
+      fontScale={props.fontScale}
+    />
   ) : (
     <MobileSameHostBotOfferCard {...props} />
-  )
-}
-
-function MobileRemoteBotOfferCard({
-  offer: { proposal },
-  destination,
-  fontScale
-}: OfferCardProps & { destination: BotOfferDestination }): React.JSX.Element {
-  const t = useMobileTranslation()
-  const canAccept = useRouteCapability(BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY)
-  const host = destination.label
-  return (
-    <MobileBotCardFrame
-      avatar={
-        <MobileBotAvatar
-          avatar={{ kind: 'text', text: botInitial(proposal.name) }}
-          size={BOT_CARD_AVATAR_SIZE}
-        />
-      }
-      heading={t('chat.botCards.offer.heading', 'New bot')}
-      title={proposal.name}
-      meta={
-        <MobileBotCardMeta fontScale={fontScale} lines={3}>
-          {canAccept
-            ? t(
-                'chat.botCards.offer.remoteDesktop',
-                'Runs on {{host}}. Open this chat on desktop to respond.',
-                { host }
-              )
-            : t(
-                'chat.botCards.offer.remoteUpdate',
-                'Runs on {{host}}. Update the proposing server and open this chat on desktop.',
-                { host }
-              )}
-        </MobileBotCardMeta>
-      }
-      fontScale={fontScale}
-    />
   )
 }
 
@@ -229,15 +193,20 @@ function MobileSameHostBotOfferCard({
   const fromOffer = { botId: proposer.id, offerId: offer.offerId }
   // The agent the card asks for, never swapped for another, else its proposer's. A proposer's agent
   // this build doesn't know isn't made directly; Edit picks one.
-  const runs = view.open
-    ? botCreateOfferAgent(
-        proposal,
-        proposer,
-        teammate ? { kind: 'ready' } : offerAgentCheck(asked, choices, t, host.hostLabel),
-        botAgentLabel,
-        say
-      )
-    : null
+  const runs =
+    view.open || (view.createdBotId && asked)
+      ? botCreateOfferAgent(
+          proposal,
+          proposer,
+          view.open && !teammate
+            ? offerAgentCheck(asked, choices, t, host.hostLabel)
+            : { kind: 'ready' },
+          botAgentLabel,
+          say,
+          created,
+          mobileNativeChatSessionOptionSay(t)
+        )
+      : null
   const agent = runs?.create === 'ready' ? runs.agent : null
   const edit = () =>
     host.editOffer({
@@ -288,31 +257,30 @@ function MobileSameHostBotOfferCard({
       avatar={avatar}
       heading={t('chat.botCards.offer.heading', 'New bot')}
       title={view.title}
-      trailing={
-        runs ? (
-          <View
-            accessible
-            accessibilityRole="image"
-            accessibilityLabel={runs.label}
-            style={styles.agentIcon}
-          >
-            <MobileAgentIcon agentId={runs.agent} size={14} />
-          </View>
-        ) : null
-      }
       meta={
-        <View style={styles.metaLine}>
-          {view.line.kind === 'created' ? <Check size={12} color={colors.textMuted} /> : null}
-          <MobileBotCardMeta fontScale={fontScale} lines={2}>
-            {view.line.text}
-          </MobileBotCardMeta>
-          <Chevron size={14} color={colors.textMuted} style={styles.chevron} />
-        </View>
+        <>
+          <MobileBotOfferRunMetadata
+            host={
+              host.executionHost && host.executionHost !== LOCAL_EXECUTION_HOST_ID
+                ? host.hostLabel
+                : undefined
+            }
+            runs={runs}
+            fontScale={fontScale}
+          />
+          <View style={styles.metaLine}>
+            {view.line.kind === 'created' ? <Check size={12} color={colors.textMuted} /> : null}
+            <MobileBotCardMeta fontScale={fontScale} lines={2}>
+              {view.line.text}
+            </MobileBotCardMeta>
+            <Chevron size={14} color={colors.textMuted} style={styles.chevron} />
+          </View>
+        </>
       }
       fontScale={fontScale}
       onToggle={() => {
         setOpen(!open)
-        if (runs?.create === 'unavailable') {
+        if (view.open && runs?.create === 'unavailable') {
           if (client && choices?.unavailable?.[runs.agent] === 'check-failed') {
             forgetOfferAgentChoices(client, choices)
           }
@@ -340,7 +308,7 @@ function MobileSameHostBotOfferCard({
           {view.open.note}
         </MobileBotCardMeta>
       ) : null}
-      {runs?.warning ? (
+      {view.open && runs?.warning ? (
         <View style={styles.warning}>
           <View style={styles.warningDot} />
           <View style={styles.warningText}>
@@ -414,7 +382,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   detail: { color: colors.textPrimary },
   detailLabel: { color: colors.textMuted },
   error: { color: colors.statusRed },
-  agentIcon: { marginLeft: 'auto' },
   warning: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm - 2 },
   warningDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.statusAmber },
   warningText: { flex: 1, minWidth: 0 }

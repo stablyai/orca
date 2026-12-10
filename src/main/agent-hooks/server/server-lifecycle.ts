@@ -278,6 +278,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
     this.programStatusFacetRepublishes.clear()
     this.clearAllTranscriptPolls()
     this.claudeOwedNotificationExpiry.clearAll()
+    this.dshChildLivenessExpiry.clearAll()
     this.endpointDir = null
     this.endpointFilePathCache = null
     this.endpointFileWritten = false

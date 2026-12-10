@@ -16,6 +16,7 @@ import { applyNativeChatSessionOptionSettingsMutation } from '../../../../shared
 import type { NativeChatSessionOptionSettingsMutation } from '../../../../shared/native-chat/input/native-chat-session-options'
 import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/host-setting-overrides'
 import { getSettingsFocusedExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { normalizeDefaultWorktreeHostId } from '../../../../shared/execution-host/default-worktree-host'
 import { getDefaultWorkspaceCleanupRules } from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { nativeChatQueueFollowUps } from '../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import { nativeChatShowsCiResultLines } from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
@@ -25,6 +26,7 @@ import type { TerminalQuickCommand } from '../../../../shared/terminal/quick-com
 import { recordManagedHookInstallFailure } from '../../../agent-hooks/installation/install-telemetry'
 import { isWslHostOrcadProcess } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { hermesLaunchNeedsPlugin } from '../../../hermes/hermes-arguments-profile'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { normalizePRAutoRefreshCadence } from '../../../../shared/source-control/hosted-review/review-refresh-policy'
 import {
@@ -46,6 +48,7 @@ import {
 import { normalizeNewTabMenuLayout } from '../../../../shared/new-tab-menu/new-tab-menu-layout'
 import { hostNativeChatDefaults } from '../../../../shared/native-chat/settings/native-chat-providers'
 import { projectSourceControlLaunchRecipes } from './runtime-client-source-control-ai-projection'
+import { settingsUpdateHookReconcile } from './runtime-client-settings-hook-reconcile'
 import { projectHostOwnedSettings } from '../../../../shared/settings/host-owned-settings'
 
 /** Which Orca cloud services this host registered; headless hosts register none. */
@@ -84,6 +87,7 @@ export class RuntimeClientSettingsController {
         ...(this.sharingServices?.skills() === false ? (['agentSkillSharingEnabled'] as const) : [])
       ]),
       defaultTuiAgent: settings.defaultTuiAgent ?? null,
+      defaultWorktreeHostId: normalizeDefaultWorktreeHostId(settings.defaultWorktreeHostId),
       newWorkspaceSetupOnly: false,
       disabledTuiAgents: settings.disabledTuiAgents ?? [],
       agentCmdOverrides: settings.agentCmdOverrides ?? {},
@@ -180,7 +184,6 @@ export class RuntimeClientSettingsController {
       }
     }
     const beforeSettings = this.store.getSettings()
-    const before = beforeSettings.agentStatusHooksEnabled !== false
     // Legacy clients can select an agent or a shell, but cannot select None.
     this.store.updateSettings(
       buildRuntimeClientSettingsPatch(beforeSettings, updates, process.platform),
@@ -192,15 +195,9 @@ export class RuntimeClientSettingsController {
     if (updates.worktreeVisibilityDefaults !== undefined || updates.nestWorkspaces !== undefined) {
       this.notifyReposChanged?.()
     }
-    if (
-      // An explicit enable while already enabled is a repair request (`orca agent hooks on`), so a wiped hook config reinstalls.
-      updates.agentStatusHooksEnabled === true ||
-      (typeof updates.agentStatusHooksEnabled === 'boolean' &&
-        before !== updates.agentStatusHooksEnabled) ||
-      (updates.disabledTuiAgents !== undefined &&
-        !haveSameDisabledTuiAgents(beforeSettings.disabledTuiAgents, settings.disabledTuiAgents))
-    ) {
-      await this.reconcileManagedAgentHooks()
+    const reconcile = settingsUpdateHookReconcile(beforeSettings, settings, updates)
+    if (reconcile) {
+      await this.reconcileManagedAgentHooks({ hermesOnly: reconcile === 'hermes' })
     }
     return projectRuntimeClientSettingsUpdateReply(this.get(), updates)
   }
@@ -235,7 +232,8 @@ export class RuntimeClientSettingsController {
           settings: projectAgentLaunchSettings(applied, process.platform),
           reconcileHooks:
             updates.disabledTuiAgents !== undefined &&
-            !haveSameDisabledTuiAgents(before.disabledTuiAgents, applied.disabledTuiAgents)
+            !haveSameDisabledTuiAgents(before.disabledTuiAgents, applied.disabledTuiAgents),
+          reconcileHermesHooks: hermesLaunchNeedsPlugin(before, applied)
         },
         rollback: () => {
           const rollback = agentLaunchSettingsRollbackUpdates(
@@ -250,13 +248,15 @@ export class RuntimeClientSettingsController {
         }
       }
     })
-    if (committed.reconcileHooks) {
-      void this.reconcileManagedAgentHooks().catch((error) => {
-        console.error(
-          '[agent-hooks] Failed to reconcile managed hooks after saving launch settings:',
-          error
-        )
-      })
+    if (committed.reconcileHooks || committed.reconcileHermesHooks) {
+      void this.reconcileManagedAgentHooks({ hermesOnly: !committed.reconcileHooks }).catch(
+        (error) => {
+          console.error(
+            '[agent-hooks] Failed to reconcile managed hooks after saving launch settings:',
+            error
+          )
+        }
+      )
     }
     return committed.settings
   }
@@ -296,8 +296,9 @@ export class RuntimeClientSettingsController {
     }
   }
 
-  private reconcileManagedAgentHooks(): Promise<void> {
-    const generation = ++this.reconciliationGeneration
+  /** `hermesOnly` leaves other agents alone; a full reconcile queued after it covers Hermes too. */
+  private reconcileManagedAgentHooks({ hermesOnly = false } = {}): Promise<void> {
+    const generation = hermesOnly ? this.reconciliationGeneration : ++this.reconciliationGeneration
     const reconciliation = this.reconciliationTail.then(async () => {
       const settings = this.store?.getSettings()
       if (generation !== this.reconciliationGeneration || !settings) {
@@ -306,6 +307,7 @@ export class RuntimeClientSettingsController {
       const { applyAgentStatusHooksEnabled } =
         await import('../../../agent-hooks/installation/managed-agent-hook-controls')
       await applyAgentStatusHooksEnabled(settings.agentStatusHooksEnabled !== false, settings, {
+        agents: hermesOnly ? ['hermes'] : undefined,
         // R42, COMPAT(wsl-bridge): the bridge's panes in this distro share these entries; drop at D4.
         keepSharedEntries: isWslHostOrcadProcess(),
         shouldHydrateShellPath: getAppEnvironment().isPackaged(),

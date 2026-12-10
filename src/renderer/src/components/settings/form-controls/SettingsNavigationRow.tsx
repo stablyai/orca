@@ -1,11 +1,14 @@
+import type React from 'react'
 import { ChevronRight } from 'lucide-react'
 
 export function SettingsNavigationRow({
+  icon,
   title,
   description,
   value,
   onClick
 }: {
+  icon?: React.ReactNode
   title: string
   description?: string
   value?: string
@@ -19,10 +22,15 @@ export function SettingsNavigationRow({
       onClick={onClick}
       // The ::after bleeds over the card's px-5 inset as the hit area, fill and focus ring, so the
       // edges stay clickable, the card's rounded clip shapes them, and the divider stays inset.
-      className="relative isolate flex w-full items-center gap-5 py-2.5 text-left outline-none after:absolute after:-inset-x-5 after:-top-px after:bottom-0 after:-z-10 hover:after:bg-foreground/5 focus-visible:after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
+      className="relative isolate flex w-full items-center gap-3.5 py-3 text-left outline-none after:absolute after:-inset-x-5 after:-top-px after:bottom-0 after:-z-10 hover:after:bg-foreground/5 focus-visible:after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
     >
+      {icon ? (
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-muted/40 text-muted-foreground">
+          {icon}
+        </span>
+      ) : null}
       <span className="min-w-0 flex-1">
-        <span className="block text-sm">{title}</span>
+        <span className="block text-sm font-medium text-foreground">{title}</span>
         {description ? (
           <span className="mt-0.5 block text-settings-detail text-muted-foreground">
             {description}
