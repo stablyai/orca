@@ -83,14 +83,13 @@ async function readOneTitle(
         return resolved
       }
     }
-    const antigravityMetadataPath =
-      request.agent === 'antigravity'
-        ? antigravityMetadataCachePathFromTranscriptPath(transcriptPath)
+    const antigravitySummariesDbPath =
+      request.agent === 'antigravity' && summaryTitles
+        ? antigravitySummariesDbPathFromTranscriptPath(transcriptPath)
         : null
-    if (antigravityMetadataPath) {
-      const title = (await readAntigravityMetadataTitles(antigravityMetadataPath, signal)).get(
-        request.sessionId
-      )
+    if (antigravitySummariesDbPath && summaryTitles) {
+      // `agy /resume` F2 renames update only `conversation_summaries.db`, so it outranks `conversation_metadata.json`.
+      const title = await summaryTitles(antigravitySummariesDbPath, request.sessionId)
       if (signal?.aborted) {
         return null
       }
@@ -105,13 +104,14 @@ async function readOneTitle(
         return resolved
       }
     }
-    const antigravitySummariesDbPath =
-      request.agent === 'antigravity' && summaryTitles
-        ? antigravitySummariesDbPathFromTranscriptPath(transcriptPath)
+    const antigravityMetadataPath =
+      request.agent === 'antigravity'
+        ? antigravityMetadataCachePathFromTranscriptPath(transcriptPath)
         : null
-    if (antigravitySummariesDbPath && summaryTitles) {
-      // The /resume picker name outranks the opening-prompt fallback the transcript would give.
-      const title = await summaryTitles(antigravitySummariesDbPath, request.sessionId)
+    if (antigravityMetadataPath) {
+      const title = (await readAntigravityMetadataTitles(antigravityMetadataPath, signal)).get(
+        request.sessionId
+      )
       if (signal?.aborted) {
         return null
       }

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { extractAgentProviderSession } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import { terminalTabSchema } from '../../../shared/workspace-session/workspace-session-tab-schemas'
 import Database from '../../sqlite/sync-database'
+import { closeCachedAntigravitySummaryDb } from '../scanners/antigravity/session-scanner-antigravity-summaries-db-cache'
 import {
   antigravityMetadataCachePathFromTranscriptPath,
   antigravitySummariesDbPathFromTranscriptPath
@@ -15,6 +16,10 @@ import type {
   CachedAiVaultSessionTitle
 } from './session-title-file-reader'
 
+import type { OpenCodeSqliteWorkerRequest } from '../scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-protocol'
+
+const titleQueryCounts = vi.hoisted(() => ({ reads: 0 }))
+
 vi.mock(
   '../scanners/opencode/reader-transport/session-scanner-opencode-sqlite-shared-client',
   async () => {
@@ -24,7 +29,12 @@ vi.mock(
       await import('../scanners/opencode/reader-transport/session-scanner-opencode-sqlite-dispatch')
     const { inProcessWorker } = await import('../../worker-threads/in-process-worker.test-fixture')
     const client = new OpenCodeSqliteWorkerClient({
-      workerFactory: inProcessWorker(handleOpenCodeSqliteRequest).factory
+      workerFactory: inProcessWorker((request: OpenCodeSqliteWorkerRequest) => {
+        if (request.kind === 'antigravity-summary-titles') {
+          titleQueryCounts.reads += 1
+        }
+        return handleOpenCodeSqliteRequest(request)
+      }).factory
     })
     return { getNativeOpenCodeSqliteClient: async () => client }
   }
@@ -35,30 +45,8 @@ const SECOND_SESSION_ID = '1c7d5e42-8f3a-4b96-9d21-6a5b4c3d2e1f'
 const THIRD_SESSION_ID = '5d2a9c14-7b3e-42f8-a6c0-8e1f4b7d9a23'
 let root: string | undefined
 
-async function writeAgyTranscripts(
-  agyHome: string,
-  conversations: [string, string][]
-): Promise<string[]> {
-  return Promise.all(
-    conversations.map(async ([sessionId, prompt]) => {
-      const logsDir = join(agyHome, 'brain', sessionId, '.system_generated', 'logs')
-      await mkdir(logsDir, { recursive: true })
-      const transcriptPath = join(logsDir, 'transcript_full.jsonl')
-      await writeFile(
-        transcriptPath,
-        `${JSON.stringify({
-          source: 'USER_EXPLICIT',
-          type: 'USER_INPUT',
-          content: `<USER_REQUEST>${prompt}</USER_REQUEST>`,
-          created_at: '2026-12-01T10:00:00.000Z'
-        })}\n`
-      )
-      return transcriptPath
-    })
-  )
-}
-
 afterEach(async () => {
+  closeCachedAntigravitySummaryDb()
   if (root) {
     await rm(root, { recursive: true, force: true })
     root = undefined
@@ -118,99 +106,97 @@ describe('Antigravity session title resolution and persistence', () => {
         kind: 'named'
       }
     ])
-  })
 
-  it('takes the /resume picker name from conversation_summaries.db, even one that reads like prompt context', async () => {
-    root = await mkdtemp(join(tmpdir(), 'orca-agy-rename-'))
-    const agyHome = join(root, '.gemini', 'antigravity-cli')
-    const transcriptPaths = await writeAgyTranscripts(agyHome, [
-      [SESSION_ID, 'Investigate login timeout on remote hosts'],
-      [SECOND_SESSION_ID, 'Tidy the agent instructions'],
-      [THIRD_SESSION_ID, 'Cut a release']
-    ])
-    const db = new Database(join(agyHome, 'conversation_summaries.db'))
+    const dbPath = join(agyHome, 'conversation_summaries.db')
+    await writeFile(dbPath, 'not-a-sqlite-db')
+    const singleReq = [{ agent: 'antigravity' as const, sessionId: SESSION_ID, transcriptPath }]
+    titleQueryCounts.reads = 0
+    expect((await readAiVaultSessionTitlesFromFiles(singleReq)).titles).toEqual(named.titles)
+    expect((await readAiVaultSessionTitlesFromFiles(singleReq)).titles).toEqual(named.titles)
+    expect(titleQueryCounts.reads).toBe(1)
+
+    closeCachedAntigravitySummaryDb(dbPath)
+    await rm(dbPath, { force: true })
+    const pathOf = (id: string) =>
+      join(agyHome, 'brain', id, '.system_generated', 'logs', 'transcript_full.jsonl')
+    const meta = {
+      conversations: {
+        [SESSION_ID]: { summary: { ID: SESSION_ID, Title: 'Stale Cache Title' } },
+        [THIRD_SESSION_ID]: {
+          summary: { ID: THIRD_SESSION_ID, Title: '<system-reminder>metadata</system-reminder>' }
+        }
+      }
+    }
+    await writeFile(join(cacheDir, 'conversation_metadata.json'), JSON.stringify(meta))
+    const writer = new Database(dbPath)
     try {
-      db.exec(
+      writer.pragma('journal_mode = WAL')
+      writer.exec(
         'CREATE TABLE conversation_summaries (conversation_id TEXT PRIMARY KEY, title TEXT NOT NULL, workspace_uris TEXT NOT NULL)'
       )
-      const insert = db.prepare(
+      const ins = writer.prepare(
         'INSERT INTO conversation_summaries (conversation_id, title, workspace_uris) VALUES (?, ?, ?)'
       )
-      insert.run(SESSION_ID, 'Remote Login Timeout Fix', '[]')
-      insert.run(SECOND_SESSION_ID, '# AGENTS.md instructions cleanup', '[]')
-      insert.run(THIRD_SESSION_ID, '<system-reminder>release</system-reminder>', '[]')
-    } finally {
-      db.close()
-    }
+      ins.run(SESSION_ID, 'Remote Login Timeout Fix', '[]')
+      ins.run(SECOND_SESSION_ID, '# AGENTS.md instructions cleanup', '[]')
+      ins.run(THIRD_SESSION_ID, '   ', '[]')
 
-    const renamed = await readAiVaultSessionTitlesFromFiles([
-      { agent: 'antigravity', sessionId: SESSION_ID, transcriptPath: transcriptPaths[0]! },
-      { agent: 'antigravity', sessionId: SECOND_SESSION_ID, transcriptPath: transcriptPaths[1]! },
-      { agent: 'antigravity', sessionId: THIRD_SESSION_ID, transcriptPath: transcriptPaths[2]! }
-    ])
-    expect(renamed.titles).toEqual([
-      {
+      const requests = [
+        singleReq[0]!,
+        {
+          agent: 'antigravity' as const,
+          sessionId: SECOND_SESSION_ID,
+          transcriptPath: pathOf(SECOND_SESSION_ID)
+        },
+        {
+          agent: 'antigravity' as const,
+          sessionId: THIRD_SESSION_ID,
+          transcriptPath: pathOf(THIRD_SESSION_ID)
+        }
+      ]
+      const namedRow = (sessionId: string, title: string) => ({
         agent: 'antigravity',
-        sessionId: SESSION_ID,
-        title: 'Remote Login Timeout Fix',
+        sessionId,
+        title,
         kind: 'named'
-      },
-      {
-        agent: 'antigravity',
-        sessionId: SECOND_SESSION_ID,
-        title: '# AGENTS.md instructions cleanup',
-        kind: 'named'
-      },
-      {
-        agent: 'antigravity',
-        sessionId: THIRD_SESSION_ID,
-        title: '<system-reminder>release</system-reminder>',
-        kind: 'named'
+      })
+      titleQueryCounts.reads = 0
+      const renamed = await readAiVaultSessionTitlesFromFiles(requests)
+      expect(renamed.titles).toEqual([
+        namedRow(SESSION_ID, 'Remote Login Timeout Fix'),
+        namedRow(SECOND_SESSION_ID, '# AGENTS.md instructions cleanup'),
+        namedRow(THIRD_SESSION_ID, '<system-reminder>metadata</system-reminder>')
+      ])
+      expect(titleQueryCounts.reads).toBe(1)
+      expect((await readAiVaultSessionTitlesFromFiles(requests)).titles).toEqual(renamed.titles)
+      expect(titleQueryCounts.reads).toBe(1)
+
+      writer
+        .prepare('UPDATE conversation_summaries SET title = ? WHERE conversation_id = ?')
+        .run('Renamed While Live', SESSION_ID)
+      expect((await readAiVaultSessionTitlesFromFiles(singleReq)).titles).toEqual([
+        namedRow(SESSION_ID, 'Renamed While Live')
+      ])
+      expect(titleQueryCounts.reads).toBe(2)
+
+      const entries = new Map<string, CachedAiVaultSessionTitle>([
+        [
+          `antigravity\0${SESSION_ID}`,
+          { agent: 'antigravity', sessionId: SESSION_ID, title: 'Old', transcriptPath }
+        ]
+      ])
+      const cache: AiVaultSessionTitleCache = {
+        get: (r) => entries.get(`${r.agent}\0${r.sessionId}`) ?? null,
+        set: (t) => entries.set(`${t.agent}\0${t.sessionId}`, t)
       }
-    ])
-  })
-
-  it('reads the picker name for an id-only request whose transcript path comes from the title cache', async () => {
-    root = await mkdtemp(join(tmpdir(), 'orca-agy-cached-'))
-    const agyHome = join(root, '.gemini', 'antigravity-cli')
-    const [transcriptPath] = await writeAgyTranscripts(agyHome, [
-      [SESSION_ID, 'Investigate login timeout on remote hosts']
-    ])
-    const db = new Database(join(agyHome, 'conversation_summaries.db'))
-    try {
-      db.exec(
-        'CREATE TABLE conversation_summaries (conversation_id TEXT PRIMARY KEY, title TEXT NOT NULL, workspace_uris TEXT NOT NULL)'
+      const idOnly = await readAiVaultSessionTitlesFromFiles(
+        [{ agent: 'antigravity', sessionId: SESSION_ID }],
+        { cache }
       )
-      db.prepare(
-        'INSERT INTO conversation_summaries (conversation_id, title, workspace_uris) VALUES (?, ?, ?)'
-      ).run(SESSION_ID, 'Remote Login Timeout Fix', '[]')
+      expect(idOnly.titles).toEqual([namedRow(SESSION_ID, 'Renamed While Live')])
     } finally {
-      db.close()
+      writer.close()
     }
-    const entries = new Map<string, CachedAiVaultSessionTitle>()
-    const cache: AiVaultSessionTitleCache = {
-      get: (request) => entries.get(`${request.agent}\0${request.sessionId}`) ?? null,
-      set: (title) => entries.set(`${title.agent}\0${title.sessionId}`, title)
-    }
-    entries.set(`${'antigravity'}\0${SESSION_ID}`, {
-      agent: 'antigravity',
-      sessionId: SESSION_ID,
-      title: 'Investigate login timeout on remote hosts',
-      transcriptPath
-    })
-
-    const resolved = await readAiVaultSessionTitlesFromFiles(
-      [{ agent: 'antigravity', sessionId: SESSION_ID }],
-      { cache }
-    )
-    expect(resolved.titles).toEqual([
-      {
-        agent: 'antigravity',
-        sessionId: SESSION_ID,
-        title: 'Remote Login Timeout Fix',
-        kind: 'named'
-      }
-    ])
   })
 
   it('derives conversation_metadata.json across POSIX, Windows, and WSL paths', () => {

@@ -12,11 +12,11 @@ import {
   type AntigravityWorkspaceSelector
 } from './session-scanner-antigravity-metadata'
 
-const SUMMARY_TABLE = 'conversation_summaries'
-const MAX_ID_LENGTH = 512
+export const SUMMARY_TABLE = 'conversation_summaries'
+export const MAX_ID_LENGTH = 512
 const MAX_PATH_LENGTH = 4096
 const MAX_WORKSPACE_URIS_JSON_BYTES = 16_384
-const ID_QUERY_CHUNK = 200
+export const ID_QUERY_CHUNK = 200
 const MAX_PARENT_HOPS = 32
 const MAX_CACHED_ANCESTORS = 4_096
 
@@ -43,12 +43,18 @@ export function openAntigravitySummaryDb(dbPath: string): OpenedAntigravitySumma
       db.close()
       return null
     }
+    const hasWorkspaceUris = columnExists(db, SUMMARY_TABLE, 'workspace_uris')
+    const hasTitle = columnExists(db, SUMMARY_TABLE, 'title')
+    if (!hasWorkspaceUris && !hasTitle) {
+      db.close()
+      return null
+    }
     const hasParent = columnExists(db, SUMMARY_TABLE, 'parent_conversation_id')
     return {
       db,
       hasParent,
-      hasWorkspaceUris: columnExists(db, SUMMARY_TABLE, 'workspace_uris'),
-      hasTitle: columnExists(db, SUMMARY_TABLE, 'title'),
+      hasWorkspaceUris,
+      hasTitle,
       ancestorCache: new Map(),
       selectWorkspace: createAntigravityWorkspaceSelector(antigravityHomePathsForScanRoot(dbPath)),
       close: () => {
@@ -69,7 +75,7 @@ export function openAntigravitySummaryDb(dbPath: string): OpenedAntigravitySumma
   }
 }
 
-function boundedConversationIds(conversationIds: readonly string[]): string[] {
+export function boundedConversationIds(conversationIds: readonly string[]): string[] {
   const requested = new Set<string>()
   for (const rawId of conversationIds) {
     const id = extractString(rawId)
@@ -91,9 +97,12 @@ export function queryAntigravitySummaryWorkspaces(
     'db' | 'hasParent' | 'hasWorkspaceUris' | 'ancestorCache' | 'selectWorkspace'
   >,
   conversationIds: readonly string[]
-): [string, string][] {
+): [string, string][] | null {
+  if (!opened.hasWorkspaceUris) {
+    return null
+  }
   const requested = new Set(boundedConversationIds(conversationIds))
-  if (!opened.hasWorkspaceUris || requested.size === 0) {
+  if (requested.size === 0) {
     return []
   }
   const { db, hasParent, ancestorCache } = opened
@@ -212,7 +221,7 @@ export function readAntigravitySummaryWorkspacesByIds(
   return readOpenCodeDatabase({
     dbPath,
     read: (db) => {
-      if (!hasSummarySchema(db)) {
+      if (!hasSummarySchema(db) || !columnExists(db, SUMMARY_TABLE, 'workspace_uris')) {
         return null
       }
       const hasParent = columnExists(db, SUMMARY_TABLE, 'parent_conversation_id')
@@ -220,7 +229,7 @@ export function readAntigravitySummaryWorkspacesByIds(
         {
           db,
           hasParent,
-          hasWorkspaceUris: columnExists(db, SUMMARY_TABLE, 'workspace_uris'),
+          hasWorkspaceUris: true,
           ancestorCache: new Map(),
           selectWorkspace: createAntigravityWorkspaceSelector(
             antigravityHomePathsForScanRoot(dbPath)

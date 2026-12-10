@@ -11,6 +11,7 @@ import {
   writeAntigravityTranscript
 } from '../../scanner-fixtures/session-scanner-test-fixtures'
 import { createAntigravityWorkspaceResolver } from './session-scanner-antigravity-history'
+import { closeCachedAntigravitySummaryDb } from './session-scanner-antigravity-summaries-db-cache'
 import {
   antigravityHomePathsForScanRoot,
   antigravityMetadataWorkspaces,
@@ -37,6 +38,7 @@ vi.mock('../opencode/reader-transport/session-scanner-opencode-sqlite-shared-cli
 let tempRoots: string[] = []
 
 afterEach(async () => {
+  closeCachedAntigravitySummaryDb()
   await Promise.all(tempRoots.map((root) => rm(root, { recursive: true, force: true })))
   tempRoots = []
 })
@@ -308,46 +310,36 @@ describe('Antigravity conversation_summaries.db workspace resolution', () => {
       }
     ])
     const dbPath = join(agHome, 'conversation_summaries.db')
-    const row = (title: string): SummaryRow[] => [
-      { conversation_id: sessionId, workspace_uris: '[]', title }
-    ]
-    writeSummariesDb(dbPath, row('Remote Login Timeout Fix'))
+    writeSummariesDb(dbPath, [
+      { conversation_id: sessionId, workspace_uris: '[]', title: 'Remote Login Timeout Fix' }
+    ])
     const options = { ...isolatedScanRoots(root), antigravityBrainDir: brainDir }
+    const expectTitle = async (title: string): Promise<void> => {
+      expect((await scanAiVaultSessions(options)).sessions).toEqual([
+        expect.objectContaining({ sessionId, title, titleKind: 'named' })
+      ])
+    }
+    const setTitle = (title: string): void => {
+      const db = new Database(dbPath)
+      try {
+        db.prepare('UPDATE conversation_summaries SET title = ? WHERE conversation_id = ?').run(
+          title,
+          sessionId
+        )
+      } finally {
+        db.close()
+      }
+    }
 
-    expect((await scanAiVaultSessions(options)).sessions).toEqual([
-      expect.objectContaining({
-        sessionId,
-        title: 'Remote Login Timeout Fix',
-        titleKind: 'named'
-      })
-    ])
-
-    // A rename rewrites only the DB, so the unchanged transcript may be reused from the parse cache.
-    await rm(dbPath, { force: true })
-    writeSummariesDb(dbPath, row('Remote Login Timeout Fix v2'))
-    expect((await scanAiVaultSessions(options)).sessions).toEqual([
-      expect.objectContaining({
-        sessionId,
-        title: 'Remote Login Timeout Fix v2',
-        titleKind: 'named'
-      })
-    ])
-
-    // conversation_metadata.json outranks the DB for a title request, so the row agrees with it.
+    await expectTitle('Remote Login Timeout Fix')
+    setTitle('Remote Login Timeout Fix v2')
+    await expectTitle('Remote Login Timeout Fix v2')
     await mkdir(join(agHome, 'cache'), { recursive: true })
-    await writeFile(
-      join(agHome, 'cache', 'conversation_metadata.json'),
-      JSON.stringify({
-        conversations: { [sessionId]: { summary: { Title: 'Metadata Login Fix' } } }
-      })
-    )
-    expect((await scanAiVaultSessions(options)).sessions).toEqual([
-      expect.objectContaining({
-        sessionId,
-        title: 'Metadata Login Fix',
-        titleKind: 'named'
-      })
-    ])
+    const meta = { conversations: { [sessionId]: { summary: { Title: 'Stale Metadata Title' } } } }
+    await writeFile(join(agHome, 'cache', 'conversation_metadata.json'), JSON.stringify(meta))
+    await expectTitle('Remote Login Timeout Fix v2')
+    setTitle('   ')
+    await expectTitle('Stale Metadata Title')
   })
 
   it('resolves distant parents past 10k rows, bounds oversized URIs, and handles cycles/missing/corrupt DBs', async () => {
