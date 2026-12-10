@@ -18,7 +18,12 @@ const UNDELIVERED_CODES = new Set([
   'runtime_unavailable',
   'remote_runtime_unavailable',
   'runtime_timeout',
-  'remote_runtime_timeout'
+  'remote_runtime_timeout',
+  'remote_runtime_busy',
+  'runtime_rpc_queue_overloaded',
+  'runtime_idle_stopped',
+  'runtime_environment_changed',
+  'relay_credential_unavailable'
 ])
 /** Bots whose clear is on its way, so a bot list read meanwhile doesn't send it again. */
 const sendingClears = new Set<string>()
@@ -52,11 +57,14 @@ function raise(cursors: Map<string, number>, bot: BotRef, at: number | null): vo
   }
   cursors.delete(key)
   cursors.set(key, at)
-  // A clear is never evicted: it leaves once its host holds it, so only clears not yet on a host are kept.
-  const oldest =
-    cursors !== clears && cursors.size > MAX_MARKS ? cursors.keys().next().value : undefined
-  if (oldest !== undefined) {
-    cursors.delete(oldest)
+  // Oldest first; a clear on its way is never evicted, so the newer one waiting behind it still goes once it lands.
+  for (const candidate of cursors.keys()) {
+    if (cursors.size <= MAX_MARKS) {
+      break
+    }
+    if (cursors !== clears || !sendingClears.has(candidate)) {
+      cursors.delete(candidate)
+    }
   }
   notify()
 }

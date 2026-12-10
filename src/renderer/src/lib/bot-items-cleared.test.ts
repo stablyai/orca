@@ -60,7 +60,23 @@ describe('clearing every item of a bot through an event', () => {
     resendBotItemsCleared({ ...bot, itemsCleared: 9 })
     resendBotItemsCleared({ ...bot, itemsCleared: 9 })
     expect(call).toHaveBeenCalledTimes(2)
-    expect(readBotItemsCleared({ ...bot, itemsCleared: 9 })).toBe(9)
+    expect(readBotItemsCleared({ ...bot, itemsCleared: 0 })).toBe(0)
+  })
+
+  it('keeps at most 50 clears, never one still on its way', async () => {
+    call
+      .mockImplementationOnce(() => new Promise(() => {}))
+      .mockRejectedValue(failure('runtime_timeout'))
+    markBotItemsCleared(bot, 9)
+    for (let index = 0; index < 59; index += 1) {
+      markBotItemsCleared({ id: `other-${index}`, hostId: 'local' }, 5)
+    }
+    // Their sends failed and they wait for a resend; bot b1's is still on its way.
+    await settle()
+    markBotItemsCleared({ id: 'other-59', hostId: 'local' }, 5)
+    expect(readBotItemsCleared(bot)).toBe(9)
+    expect(readBotItemsCleared({ id: 'other-0', hostId: 'local' })).toBe(0)
+    expect(readBotItemsCleared({ id: 'other-59', hostId: 'local' })).toBe(5)
   })
 
   it('sends a newer clear made while one is on its way once that one lands', async () => {
