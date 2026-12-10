@@ -149,18 +149,22 @@ const walkthroughService: BotWhoCanAskService = {
   accessRequests: { source: 'slack', workspaceId: 'T1' }
 }
 
+// A reused page keeps answered request IDs, so each setup seeds new ones.
+let focusSeed = 0
+
 function accessFocusFixture(List: typeof BotWhoCanAskInsetList): ReturnType<typeof defineFixture> {
   return defineFixture({
     width: 390,
     setup: () => {
       const now = Date.now()
+      const seed = ++focusSeed
       const people = [
         { id: 'U-dana', name: 'Dana Kim', handle: 'dana', detail: '' },
         { id: 'U-morgan', name: 'Morgan Park', handle: 'morgan', detail: '' }
       ]
       setup(
         people.map((requester) => ({
-          requestId: `focus-walkthrough-${requester.id}`,
+          requestId: `focus-walkthrough-${seed}-${requester.id}`,
           botId: remote.id,
           source: 'slack',
           workspaceId: 'T1',
