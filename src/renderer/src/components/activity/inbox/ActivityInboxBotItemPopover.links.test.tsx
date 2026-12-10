@@ -466,7 +466,7 @@ describe('ActivityInboxBotItemPopover link dismissal', () => {
         </NativeChatAttachmentOpener.Provider>
       </PopoverLinkHarness>
     )
-    fireEvent.click(screen.getByRole('link', { name: 'paste-1.txt' }))
+    fireEvent.click(screen.getByRole('button', { name: 'paste-1.txt' }))
     expect(openPreviewMock).toHaveBeenCalledWith(attachmentPath)
     expect(onOpenChange).not.toHaveBeenCalled()
   })

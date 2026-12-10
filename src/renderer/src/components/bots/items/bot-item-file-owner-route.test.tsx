@@ -91,7 +91,7 @@ it.each(['direct', 'popover'])(
     const view = render(
       <Comment request={mode === 'popover' ? (row) => rows.push(row) : undefined} />
     )
-    fireEvent.click(view.getByRole('link'))
+    fireEvent.click(view.getByRole('button'))
     if (mode === 'popover') {
       expect(rows[0].primary.label).toBe('Open file')
       await rows[0].primary.run()
@@ -185,7 +185,7 @@ it.each(['reject', 'refuse'])(
     } else {
       openBot.mockResolvedValueOnce({ ok: false })
     }
-    fireEvent.click(render(<Comment />).getByRole('link'))
+    fireEvent.click(render(<Comment />).getByRole('button'))
     await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't open notes.md"))
     expect(select).not.toHaveBeenCalled()
   }
