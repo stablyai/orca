@@ -42,10 +42,15 @@ function refusal(code: string, bots: readonly Bot[] | null, bot: Bot, manager: B
   }
   // In words, with no command to paste: a printed one would drop this command's host selection, and
   // a bot's name or id is not safe to put on a shell line.
-  const clear = `clear the line of ${under} first: rerun \`orca bot set\` for that bot with --reports-to owner, using ${sameHost}.`
+  const rerun = `rerun \`orca bot set\` for that bot with --reports-to owner, using ${sameHost}.`
+  const clear = `clear the line of ${under} first: ${rerun}`
   const listed = bots?.some((entry) => entry.id === manager.id)
   const line = bots && listed ? botReportingLine(bots, manager.id) : null
   if (line && code === BOT_REPORTS_TO_CYCLE && line.above.includes(bot.id)) {
+    // Each already above the other: the loop is saved, not one this command would have made.
+    if (botReportingLine(bots ?? [], bot.id).above.includes(manager.id)) {
+      return `${unchanged} its saved line already loops: ${name} and ${under} each report to the other, directly or through another bot. To open the loop, clear the line of ${under}: ${rerun}`
+    }
     return `${unchanged} ${under} reports to ${name}, directly or through another bot, so filing ${name} under it would make a loop. To file ${name} there, ${clear}`
   }
   if (line && line.damage === code) {
@@ -54,6 +59,9 @@ function refusal(code: string, bots: readonly Bot[] | null, bot: Bot, manager: B
   }
   if (listed === false && code === BOT_REPORTS_TO_UNKNOWN) {
     return `${unchanged} ${under} is no longer on this host. Run \`orca bot list\` with ${sameHost}.`
+  }
+  if (!bots) {
+    return `${unchanged} the host would not file it under ${under}, and its bots could not be listed again to show why. Run \`orca bot list\` with ${sameHost}.`
   }
   return `${unchanged} the host would not file it under ${under}, and its bots as listed now do not show why. The lines may have changed while this command ran. Run \`orca bot list\` with ${sameHost} to see them as they are now.`
 }

@@ -15,7 +15,11 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
     const edit = getBotAgentSetupEdit(flags)
     const to = flags.has('reports-to') ? getRequiredStringFlag(flags, 'reports-to') : undefined
     if (edit?.kind !== 'set' && to === undefined) {
-      throw new RuntimeClientError('invalid_argument', 'Pass --model, --effort or --reports-to.')
+      // What is missing, with no rerun to follow: one printed here would drop the host selection.
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Nothing to change: no --model, --effort or --reports-to was given.'
+      )
     }
 
     // One list answers both names: the bot, and the bot it would report to.
