@@ -183,6 +183,20 @@ describe('edgeAlternateCellUrls', () => {
     expect(edgeAlternateCellUrls(edgeConfig(byCountry, other), COHORT_HOST, 'us-central1', 'CN', onEdge(DOOR))).toBeUndefined()
   })
 
+  it("'country' follows a per-country stage (frontDoor.countryPermilles): offered only where the stage maps", () => {
+    const staged = (kr: number): EdgeControlFlags => ({
+      mode: 'on',
+      alternates: 'country',
+      frontDoor: { url: DOOR, countries: ['CN', 'KR'], countryPermilles: { KR: kr } }
+    })
+    expect(edgeAlternateCellUrls(edgeConfig(staged(0)), COHORT_HOST, 'us-central1', 'KR', onEdge(EDGE_URL))).toBeUndefined()
+    expect(edgeAlternateCellUrls(edgeConfig(staged(1000)), COHORT_HOST, 'us-central1', 'KR', onEdge(EDGE_URL))).toEqual([DOOR])
+    // CN has no entry and no countryPermille: mapped whatever KR's stage.
+    expect(edgeAlternateCellUrls(edgeConfig(staged(0)), COHORT_HOST, 'us-central1', 'CN', onEdge(EDGE_URL))).toEqual([DOOR])
+    // Answered through the door, the edge URL is offered back whatever the stage.
+    expect(edgeAlternateCellUrls(edgeConfig(staged(0)), COHORT_HOST, 'us-central1', 'KR', onEdge(DOOR))).toEqual([EDGE_URL])
+  })
+
   it('a region excluding the country maps no front door by country, so no alternate', () => {
     const excluded: EdgeControlFlags = { ...byCountry, regionExcludeCountries: { 'us-central1': ['CN'] } }
     expect(edgeAlternateCellUrls(edgeConfig(excluded), COHORT_HOST, 'us-central1', 'CN', onEdge(EDGE_URL))).toBeUndefined()

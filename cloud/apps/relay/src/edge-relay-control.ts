@@ -65,6 +65,16 @@ export type EdgeControlFlags = {
   // host; after a restart it has none. Set it only once every serving director carries it, and
   // remove it before rolling back to an older image. A bad value is a bad frontDoor. Re-adding an
   // exclusion bypasses the stage for that region (the country ramp then decides).
+  // `countryPermilles` (country code -> 0-1000, optional, at most 50) stages one country apart
+  // from the rest: a country with an entry is staged by it instead of `countryPermille`, by the
+  // same bucket and with the same rules; one without keeps `countryPermille` (or none). A key is
+  // trimmed and upper-cased first; two keys that normalize to one code, a bad code or value, or
+  // over 50 entries is a bad frontDoor. An entry for a country not in `countries` (say, one just
+  // removed from it) could never apply: it alone is dropped, reported as
+  // 'frontDoor.countryPermilles' in ignoredKeys, and the rest of frontDoor applies. Same strict
+  // contract: an older director drops the whole frontDoor value and keeps its last applied one, so
+  // set it only once every serving director carries it, and remove it before rolling back to an
+  // older image.
   frontDoor?: EdgeFrontDoorFlag
   // Ramps a country the region excludes onto the front door: a host whose ask comes from one of
   // frontDoor.countries, in a region that excludes that country, joins the cohort and is answered
@@ -151,7 +161,13 @@ export type EdgeAlternates = 'off' | 'listed' | 'country'
 
 export type EdgeFrontDoorAuth = 'off' | 'on'
 
-export type EdgeFrontDoorFlag = { url: string; countries?: string[]; countryPermille?: number; hosts?: string[] }
+export type EdgeFrontDoorFlag = {
+  url: string
+  countries?: string[]
+  countryPermille?: number
+  countryPermilles?: Record<string, number>
+  hosts?: string[]
+}
 
 export const EDGE_CONTROL_DEFAULTS: EdgeControlFlags = { mode: 'on' }
 export const EDGE_CONTROL_OBJECT_NAME = 'director/edge.json'
@@ -184,17 +200,18 @@ const EdgeAlternatesSchema = z.enum(['off', 'listed', 'country'])
 const EdgeFrontDoorAuthSchema = z.enum(['off', 'on'])
 const EdgeMoveOwnControlSchema = z.enum(['off', 'drain', 'drain-stale'])
 const countryCode = z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/)
-// Codes are upper-cased first (a lower-case code is not a typo); a code listed twice is a bad value.
-function parseCountryRegions(value: unknown): Record<string, RelayRegion> | null {
+// Codes are trimmed and upper-cased first (a lower-case code is not a typo); two keys that
+// normalize to one code are a bad value.
+function parseCountryMap<T>(value: unknown, entry: z.ZodType<T>, max: number): Record<string, T> | null {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) { return null }
   const entries = Object.entries(value)
-  if (entries.length > 250) { return null }
-  const map: Record<string, RelayRegion> = {}
-  for (const [rawCode, rawRegion] of entries) {
+  if (entries.length > max) { return null }
+  const map: Record<string, T> = {}
+  for (const [rawCode, rawValue] of entries) {
     const code = countryCode.safeParse(rawCode)
-    const region = regionKey.safeParse(rawRegion)
-    if (!code.success || !region.success || Object.hasOwn(map, code.data)) { return null }
-    map[code.data] = region.data
+    const parsed = entry.safeParse(rawValue)
+    if (!code.success || !parsed.success || Object.hasOwn(map, code.data)) { return null }
+    map[code.data] = parsed.data
   }
   return map
 }
@@ -204,17 +221,28 @@ const EdgeFrontDoorSchema = z
       url: z.string().refine((url) => URL.canParse(url) && new URL(url).protocol === 'https:' && new URL(url).origin === url),
       countries: z.array(z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/)).max(250).optional(),
       countryPermille: permille.optional(),
+      countryPermilles: z.unknown().optional(),
       hosts: z.array(z.string().regex(/^[A-Za-z0-9_-]{16}$/)).max(1_000).optional()
     })
     .strict()
-// A trailing slash is the same origin, not a typo.
-function parseFrontDoor(value: unknown): EdgeFrontDoorFlag | null {
+// A trailing slash is the same origin, not a typo. `staleStages`: countryPermilles entries for a
+// country not in `countries`, dropped (they could never apply) rather than voiding the door.
+function parseFrontDoor(value: unknown): { door: EdgeFrontDoorFlag; staleStages: boolean } | null {
   const normalized =
     value !== null && typeof value === 'object' && 'url' in value && typeof value.url === 'string'
       ? { ...value, url: value.url.replace(/\/$/, '') }
       : value
   const parsed = EdgeFrontDoorSchema.safeParse(normalized)
-  return parsed.success ? parsed.data : null
+  if (!parsed.success) { return null }
+  const { countryPermilles: rawStages, ...door } = parsed.data
+  if (rawStages === undefined) { return { door, staleStages: false } }
+  const stages = parseCountryMap(rawStages, permille, 50)
+  if (stages === null) { return null }
+  const kept = Object.entries(stages).filter(([code]) => door.countries?.includes(code) === true)
+  return {
+    door: { ...door, countryPermilles: Object.fromEntries(kept) },
+    staleStages: kept.length < Object.keys(stages).length
+  }
 }
 const KNOWN_FLAG_KEYS = new Set(Object.keys(EdgeControlFlagsSchema.shape))
 const EdgeControlObjectSchema = z.object({
@@ -266,7 +294,8 @@ export function parseEdgeControlOver(
   } = parsed.data.flags
   const frontDoor = rawFrontDoor === undefined ? undefined : parseFrontDoor(rawFrontDoor)
   if (frontDoor === null) { ignoredKeys.push('frontDoor') }
-  const keptFrontDoor = frontDoor === null ? previous?.frontDoor : frontDoor
+  if (frontDoor?.staleStages === true) { ignoredKeys.push('frontDoor.countryPermilles') }
+  const keptFrontDoor = frontDoor === null ? previous?.frontDoor : frontDoor?.door
   const cohortRegion = rawCohortRegion === undefined ? undefined : EdgeCohortRegionSchema.safeParse(rawCohortRegion)
   if (cohortRegion?.success === false) { ignoredKeys.push('cohortRegion') }
   const keptCohortRegion = cohortRegion === undefined ? undefined : cohortRegion.success ? cohortRegion.data : previous?.cohortRegion
@@ -289,7 +318,7 @@ export function parseEdgeControlOver(
   if (moveOwnControl?.success === false) { ignoredKeys.push('moveOwnControl') }
   const keptMoveOwnControl =
     moveOwnControl === undefined ? undefined : moveOwnControl.success ? moveOwnControl.data : previous?.moveOwnControl
-  const countryRegions = rawCountryRegions === undefined ? undefined : parseCountryRegions(rawCountryRegions)
+  const countryRegions = rawCountryRegions === undefined ? undefined : parseCountryMap(rawCountryRegions, regionKey, 250)
   if (countryRegions === null) { ignoredKeys.push('regionlessGeneralCountryRegions') }
   const keptCountryRegions = countryRegions === null ? previous?.regionlessGeneralCountryRegions : countryRegions
   const generalPermille = rawGeneralPermille === undefined ? undefined : permille.safeParse(rawGeneralPermille)
@@ -480,15 +509,16 @@ export function edgeFrontDoorRampAdmits(
 // host listed by id can be mapped with. `byCountry`: the ask's country matched (not only the id).
 // A host listed by id is mapped even when the region excludes its country (see frontDoor). A host
 // matched by country only, in a region that does not exclude it, is mapped only under
-// frontDoor.countryPermille when that is set (no ramp position: not mapped).
+// its country's stage (frontDoor.countryPermilles, else countryPermille) when that is set (no ramp
+// position: not mapped).
 export function edgeFrontDoorFor(
   flags: EdgeControlFlags,
   frontDoorUrls: ReadonlySet<string> | undefined,
   relayHostId: string,
   region: RelayRegion,
   country: string | null,
-  // The host's place in the country ramp (also its bucket for frontDoor.countryPermille);
-  // undefined: no ramp applies, and countryPermille maps nobody by country.
+  // The host's place in the country ramp (also its bucket for the country stage); undefined: no
+  // ramp applies, and a set stage maps nobody by country.
   ramp?: EdgeFrontDoorRampPosition
 ): { url: string; byCountry: boolean } | undefined {
   const door = flags.frontDoor
@@ -499,11 +529,17 @@ export function edgeFrontDoorFor(
   if (!listed && !ramped && excluded) { return undefined }
   const byCountry = country !== null && door.countries?.includes(country) === true
   // Only where the region does not exclude the country: an excluded one is the ramp's alone.
-  if (!listed && !excluded && byCountry && !edgeFrontDoorCountryStaged(door, ramp)) { return undefined }
+  if (!listed && !excluded && byCountry && !edgeFrontDoorCountryStaged(door, country, ramp)) { return undefined }
   return byCountry || listed ? { url: door.url, byCountry } : undefined
 }
 
-// Whether frontDoor.countryPermille lets a country match through: unset, or the host's bucket under it.
-function edgeFrontDoorCountryStaged(door: EdgeFrontDoorFlag, ramp: EdgeFrontDoorRampPosition | undefined): boolean {
-  return door.countryPermille === undefined || (ramp !== undefined && ramp.bucketPermille < door.countryPermille)
+// Whether the country's stage lets its match through: frontDoor.countryPermilles[country] when set,
+// else frontDoor.countryPermille; unset, or the host's bucket under it.
+function edgeFrontDoorCountryStaged(
+  door: EdgeFrontDoorFlag,
+  country: string,
+  ramp: EdgeFrontDoorRampPosition | undefined
+): boolean {
+  const stage = door.countryPermilles?.[country] ?? door.countryPermille
+  return stage === undefined || (ramp !== undefined && ramp.bucketPermille < stage)
 }
