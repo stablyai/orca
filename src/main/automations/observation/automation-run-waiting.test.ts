@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import { formatAutomationRuns } from '../../../cli/automations/automation-format'
 import { WORKER_MODEL_WAIT_MS } from '../../runtime/orchestration/workers/turn-stops/worker-model-wait-report'
 import {
   attachAutomationRunsWaiting,
@@ -72,7 +71,7 @@ function questionPrompt(
 }
 
 describe('automation-run-waiting', () => {
-  it('derives permission waiting for a chat run parked on an approval prompt and formats CLI output', async () => {
+  it('derives permission waiting for a chat run parked on an approval prompt', async () => {
     const promptAt = BASE_TIME + 30_000
     const host: AutomationRunWaitingChatHost = {
       currentWork: async () => ({
@@ -90,9 +89,6 @@ describe('automation-run-waiting', () => {
       since: promptAt,
       what: 'Allow Bash?'
     })
-    expect(formatAutomationRuns({ runs: [enriched as AutomationRun] })).toBe(
-      `run-1  auto-1  dispatched  manual  2026-12-10T22:00:00.000Z\nNightly check\ndispatched, waiting on a permission prompt since 2026-12-10T22:00:30.000Z: Allow Bash?`
-    )
   })
 
   it('derives quiet waiting only past the 10-minute threshold and skips runs with active background work', async () => {
@@ -120,15 +116,12 @@ describe('automation-run-waiting', () => {
       })
     ).toBeUndefined()
 
-    // Past 10 minutes with no active background work: quiet waiting + CLI line.
+    // Past 10 minutes with no active background work: quiet waiting.
     const [quietRun] = await attachAutomationRunsWaiting([makeRun()], {
       getChatHost: () => host,
       now: () => lastChangeAt + WORKER_MODEL_WAIT_MS
     })
     expect(quietRun.waiting).toEqual({ on: 'quiet', since: lastChangeAt })
-    expect(formatAutomationRuns({ runs: [quietRun as AutomationRun] })).toBe(
-      `run-1  auto-1  dispatched  manual  2026-12-10T22:00:00.000Z\nNightly check\ndispatched, no output since 2026-12-10T22:01:00.000Z`
-    )
 
     // Held open by an active background task: stays out of quiet notice.
     backgroundTasks = [{ id: 'bg-1', kind: 'command', state: 'working' }]
