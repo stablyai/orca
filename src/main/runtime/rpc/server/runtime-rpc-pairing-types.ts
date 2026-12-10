@@ -1,6 +1,7 @@
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RpcAnyMethodDeclaration } from '../core'
 import type { DeviceRegistry } from './pairing/device-registry'
+import type { BotShareDeviceStore } from './pairing/bot-share-device-store'
 import type { E2EEKeypair } from './pairing/e2ee-keypair'
 import type { MobileSocketTransportMetadata } from '../mobile/mobile-socket-wiring'
 import type { ServeNetworkSourceOptions } from './serve-network-source-policy'
@@ -73,6 +74,17 @@ export type PairingOfferUnavailable = {
   relayFailure?: MobileRelayMintFailure
 }
 
+export const RELAY_PAIRING_REQUEST_SUPERSEDED: PairingOfferUnavailable = {
+  available: false,
+  reason: 'relay_mint_failed',
+  guidance: 'The Relay pairing request was replaced by a newer connection choice.',
+  relayFailure: {
+    code: 'relay_request_superseded',
+    stage: 'binding_failed',
+    message: 'Relay pairing request superseded'
+  }
+}
+
 export type MobilePairingOfferAvailable = {
   available: true
   pairingUrl: string
@@ -88,7 +100,12 @@ export type MobilePairingOfferAvailable = {
 export type MobilePairingOffer = PairingOfferUnavailable | MobilePairingOfferAvailable
 
 export type PairingIdentityInitialization =
-  | { ok: true; deviceRegistry: DeviceRegistry; e2eeKeypair: E2EEKeypair }
+  | {
+      ok: true
+      deviceRegistry: DeviceRegistry
+      botShareDevices: BotShareDeviceStore
+      e2eeKeypair: E2EEKeypair
+    }
   | { ok: false; failure: PairingOfferUnavailable }
 
 export function pairingUnavailable(

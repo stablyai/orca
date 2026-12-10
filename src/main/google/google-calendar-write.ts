@@ -4,6 +4,7 @@
 import { randomUUID } from 'node:crypto'
 import type { CalendarWriteView } from '../../shared/google/google-write-types'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
+import { attendeeEmails } from './google-calendar-attendees'
 import { eventLength, targetEvent } from './google-calendar-event-target'
 import {
   CALENDAR,
@@ -37,20 +38,6 @@ export type CalendarEventFields = {
 }
 
 type Notify = { notify: boolean }
-
-const EMAIL = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/
-
-function emails(entries: string[]): string[] {
-  return entries.map((entry) => {
-    const email = (/<([^<>]+)>/.exec(entry)?.[1] ?? entry).trim().toLowerCase()
-    if (!EMAIL.test(email)) {
-      throw new GoogleToolError(
-        `"${entry.slice(0, 80)}" isn't an email address. \`orca contacts find <name>\` looks one up.`
-      )
-    }
-    return email
-  })
-}
 
 const meetRequest = () => ({
   createRequest: { requestId: randomUUID(), conferenceSolutionKey: { type: 'hangoutsMeet' } }
@@ -114,7 +101,7 @@ export async function createCalendarEvent(
   }
   const minutes = args.duration ? parseDuration(args.duration) : null
   const repeat = args.repeat ? recurrenceRule(args.repeat) : null
-  const attendees = emails(args.with)
+  const attendees = attendeeEmails(args.with)
   const event = await api.send(
     'calendar',
     {
@@ -183,8 +170,8 @@ export async function updateCalendarEvent(
     Object.assign(patch, startAndEnd(start, kept.end, kept.minutes, timeZone))
   }
   if (args.with.length > 0 || args.without.length > 0) {
-    const add = emails(args.with)
-    const drop = new Set(emails(args.without))
+    const add = attendeeEmails(args.with)
+    const drop = new Set(attendeeEmails(args.without))
     const kept = event.attendees.filter((attendee) => !drop.has(attendee.email.toLowerCase()))
     const known = new Set(kept.map((attendee) => attendee.email.toLowerCase()))
     patch.attendees = [

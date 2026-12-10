@@ -27,6 +27,7 @@ type AntigravityOwnedSignIn = Omit<AntigravityChatSignInState, 'flowId'> & {
 export const antigravityChatSignIn = new RevisionedState<{
   auth: AntigravityChatAuth
   flow: AntigravityOwnedSignIn | null
+  invalidation?: number
 }>({ auth: 'unknown', flow: null })
 
 async function gcpProjection(

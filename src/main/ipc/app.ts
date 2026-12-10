@@ -2,6 +2,7 @@ import { getSystemLanguageDetection } from '../i18n/system-language'
 import { setMainUiLanguage } from '../i18n/main-i18n'
 import { rebuildAppMenu } from '../menu/register-app-menu'
 import { existsSync } from 'node:fs'
+import { hostname } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
@@ -11,11 +12,20 @@ import type { FloatingTerminalCwdRequest } from '../../shared/ui-chrome/ui-chrom
 import {
   announceRuntimeRelaunch,
   relaunchApp,
-  runBeforeRelaunchCleanup
+  runBeforeRelaunchCleanup,
+  scheduleAppRelaunchExit
 } from '../startup/quit/app-relaunch'
+import {
+  isInstalledBundleReplaced,
+  recordLaunchBundleIdentity
+} from '../startup/quit/installed-bundle-replacement'
 import { setWindowMaterialSuppressed } from '../window/presentation/window-material-suppression'
 import { isTrustedUIRenderer } from './ui'
 import { handleAppQuitRequest } from './renderer-requests/app-quit-request'
+import {
+  isOrcaAppWindowRenderer,
+  routeAppRestartRequest
+} from './renderer-requests/app-restart-request'
 import { quitProcess } from '../startup/quit/process-quit-request'
 import type { Store } from '../persistence/loading-store/store'
 import { getDevInstanceIdentity } from '../startup/profile-startup/dev-instance-identity'
@@ -35,6 +45,7 @@ import { readCommandStdout } from './keyboard/macos-keyboard-input-source'
 type RegisterAppHandlersOptions = {
   rendererCheckpoint: RendererShutdownCheckpointService
   onBeforeRelaunch?: () => void | Promise<void>
+  onRelaunchCommitted?: () => void
   /** Only for app:relaunch, whose app.exit(0) is committed and skips will-quit. */
   onBeforeRelaunchExit?: () => void | Promise<void>
   /** Ordinary user quit, the same path as the app menu and tray Quit. */
@@ -122,6 +133,7 @@ function resolveDevFeatureWallAssetDir(): string {
 }
 
 export function registerAppHandlers(store: Store, options: RegisterAppHandlersOptions): void {
+  recordLaunchBundleIdentity()
   if (process.env.ORCA_E2E_MENU_BAR === '1' && process.env.ORCA_E2E_USER_DATA_DIR) {
     ipcMain.handle('e2e:menuBar', (event, command: unknown) => {
       if (
@@ -181,6 +193,7 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
   })
 
   ipcMain.handle('app:getFeatureWallAssetBaseUrl', (): string => getFeatureWallAssetBaseUrl())
+  ipcMain.handle('app:getLocalHostname', (): string => hostname())
 
   ipcMain.handle('app:getIdentity', (): AppIdentity => {
     const identity = getDevInstanceIdentity(!app.isPackaged)
@@ -258,17 +271,24 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
     await runBeforeRelaunchCleanup(options.onBeforeRelaunch)
     await announceRuntimeRelaunch()
     await runBeforeRelaunchCleanup(options.onBeforeRelaunchExit)
-    setTimeout(() => {
-      // app.exit skips before-quit; remove the Windows tray to avoid a stale icon.
+    scheduleAppRelaunchExit(store, () => {
+      // app.exit skips both quit hooks.
+      options.onRelaunchCommitted?.()
       destroySystemTray()
-      relaunchApp('renderer-request')
-      app.exit(0)
-    }, 150)
+    })
   })
+
+  ipcMain.handle(
+    'app:isInstalledBundleReplaced',
+    (event) => isOrcaAppWindowRenderer(event.sender) && isInstalledBundleReplaced()
+  )
 
   ipcMain.handle('app:quit', (event) => handleAppQuitRequest(event, () => options.onQuit?.()))
 
-  ipcMain.handle('app:restart', async () => {
+  ipcMain.handle('app:restart', async (event) => {
+    if (routeAppRestartRequest(event.sender) === 'handed-to-main-window') {
+      return
+    }
     // Normal quit flushes daemon checkpoints and telemetry.
     await runBeforeRelaunchCleanup(options.onBeforeRelaunch)
     await announceRuntimeRelaunch()

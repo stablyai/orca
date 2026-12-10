@@ -106,6 +106,8 @@ export type RuntimePtyController = {
     isNewSession?: boolean
     /** No renderer view exists at spawn; main owns delivery and query replies until one mounts. */
     initiallyHidden?: boolean
+    /** The grid is a default nothing measured; the pane must not save it. */
+    startGridUnmeasured?: true
     persistHostSessionBinding?: boolean
     expectedSourceBinding?: PtyBindingSourceExpectation
     placement?: TerminalPanePlacement

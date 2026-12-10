@@ -17,6 +17,7 @@ import {
 } from './app-shell/appearance/document-theme'
 import { installTypingLatencyDiagnostic } from './diagnostics/typing-latency/diagnostic'
 import { installFocusedHostGestureWake } from './runtime/rpc/calls/focused-host-gesture-wake'
+import { installRelayedWslHostStatuses } from './runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-status-install'
 import { installAppKeyboardRouter } from './lib/keyboard/app-keyboard-router'
 import { installOwnerNoticeSound } from './attention/owner-notice-sound'
 import { shouldEnableReactGrab } from './diagnostics/react-commits/react-grab-dev-gate'
@@ -45,6 +46,7 @@ recordRendererCrashBreadcrumb('renderer_bootstrap_started', { dev: import.meta.e
 installRendererCrashDiagnostics()
 installTypingLatencyDiagnostic()
 installFocusedHostGestureWake()
+import.meta.hot?.dispose(installRelayedWslHostStatuses())
 installAppKeyboardRouter()
 installOwnerNoticeSound()
 installAutomationHostDiagnostic()

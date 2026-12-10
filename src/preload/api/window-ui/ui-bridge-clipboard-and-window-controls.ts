@@ -1,4 +1,5 @@
 import { sleepingMailUiApi } from './ui-sleeping-mail-api'
+import { historySwipeUiApi } from './ui-history-swipe-api'
 import type { AgentSessionAttachmentClipboardTarget } from '../../../shared/agent-session/agent-session-attachments'
 import { ipcRenderer, webFrame } from 'electron'
 import {
@@ -89,6 +90,7 @@ export const uiClipboardAndWindowControlsApi = {
     ipcRenderer.send('ui:projectMovePauseResponse', response)
   },
   ...sleepingMailUiApi,
+  ...historySwipeUiApi,
   onApplyAgentPaneActivity: (callback: (data: AgentPaneActivityRequest) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: AgentPaneActivityRequest) =>
       callback(data)
@@ -117,6 +119,9 @@ export const uiClipboardAndWindowControlsApi = {
     agentSessionAttachment?: AgentSessionAttachmentClipboardTarget
     forNativeChatDraft?: boolean
     forStructuredChat?: boolean
+    /** A marked notes image to save in place of the clipboard's image. */
+    png?: Uint8Array
+    eventImageBytes?: Uint8Array
   }): Promise<string | null> => ipcRenderer.invoke('clipboard:saveImageAsTempFile', args),
   savePastedTextAsFile: (args: {
     text: string

@@ -11,7 +11,7 @@ const ALIASED_MESSAGE_COLUMNS = MESSAGE_COLUMN_LIST.split(', ')
   .map((column) => `m.${column}`)
   .join(', ')
 
-function runBotGroupTransaction(this: OrchestrationDbConnection, work: () => void): void {
+export function runBotGroupTransaction(this: OrchestrationDbConnection, work: () => void): void {
   this.db.exec('SAVEPOINT bot_group_write')
   try {
     work()

@@ -6,6 +6,7 @@ import { BOT_ACCESS_METHODS } from './bots-access'
 import { BOT_SLACK_METHODS } from './bots-slack'
 import { BOT_LINEAR_METHODS } from './bots-linear'
 import { BOT_GITHUB_METHODS } from './bots-github'
+import { BOT_DISCORD_METHODS } from './bots-discord'
 import { BOT_CONNECT_METHODS } from './bots-connect'
 import { BOT_LOOK_AROUND_METHODS } from './bots-look-around'
 import { BOT_TIDY_UP_METHODS } from './bots-tidy-up'
@@ -22,7 +23,10 @@ import { BOT_OFFER_ANSWER_METHOD } from './bots-offer-answer'
 import { BOT_TEMPLATE_METHODS } from './bots-templates'
 import { BOT_IMPORT_METHODS } from './bots-import'
 import { BOT_SHARE_METHODS } from './bots-share'
+import { BOT_TEAM_SHARES_METHODS } from './bots-team-shares'
+import { BOT_SHARE_PHONE_METHODS } from './bots-share-phone'
 import { BOT_SHARE_RECEIVE_METHODS } from './bots-share-receive'
+import { BOT_LINKS_METHODS } from './bots-links'
 import { BOT_CONNECTORS_METHOD } from './bots-connectors'
 import { BOT_TOOLS_METHODS } from './bots-tools'
 import { BOT_TOOLS_HOST_MCP_METHODS } from './bots-tools-host-mcp'
@@ -43,6 +47,7 @@ export const BOT_RPC_METHODS = [
   ...BOT_SLACK_METHODS,
   ...BOT_LINEAR_METHODS,
   ...BOT_GITHUB_METHODS,
+  ...BOT_DISCORD_METHODS,
   ...BOT_CONNECT_METHODS,
   ...BOT_LOOK_AROUND_METHODS,
   ...BOT_TIDY_UP_METHODS,
@@ -59,7 +64,10 @@ export const BOT_RPC_METHODS = [
   ...BOT_TEMPLATE_METHODS,
   ...BOT_IMPORT_METHODS,
   ...BOT_SHARE_METHODS,
+  ...BOT_TEAM_SHARES_METHODS,
+  ...BOT_SHARE_PHONE_METHODS,
   ...BOT_SHARE_RECEIVE_METHODS,
+  ...BOT_LINKS_METHODS,
   BOT_CONNECTORS_METHOD,
   ...BOT_TOOLS_METHODS,
   ...BOT_TOOLS_HOST_MCP_METHODS,

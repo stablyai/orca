@@ -32,6 +32,8 @@ export type FileWriteDiskPrecondition = {
   allowMissing?: boolean
   /** Refuse a file that isn't valid UTF-8 rather than convert it unasked. */
   requireLosslessUtf8?: boolean
+  /** Permission bits (at most 0o777) for a file this write creates; an existing file keeps its own. */
+  createMode?: number
 }
 
 /** `not-utf8`: a save met bytes it can't round-trip; older clients read it as `changed`. */
@@ -140,8 +142,15 @@ export function diskConflictFromReadFailure(
 }
 
 /** For writers that create or restore a file: write only where none exists or it already holds `content`. */
-export function missingOrIdenticalPrecondition(content: string): FileWriteDiskPrecondition {
-  return { expectedSignature: getWrittenContentDiskSignature(content), allowMissing: true }
+export function missingOrIdenticalPrecondition(
+  content: string,
+  createMode?: number
+): FileWriteDiskPrecondition {
+  return {
+    expectedSignature: getWrittenContentDiskSignature(content),
+    allowMissing: true,
+    ...(createMode === undefined ? {} : { createMode })
+  }
 }
 
 export const FILE_ALREADY_EXISTS_DIFFERENTLY_MESSAGE =

@@ -54,8 +54,7 @@ export async function resolveOrcadRemoteContext<Target extends OrcadHostTarget =
   target: Target,
   connection: OrcadHostTransport,
   signal?: AbortSignal,
-  /** Null: the caller already detected an unsupported platform. */
-  detectedHost?: RemoteHostPlatform | null,
+  detectedHost?: RemoteHostPlatform,
   /**
    * Facts the caller already read on this host. `loginHome` serves only login-home placement;
    * `firstLibcProbeOutput` answers the libc probe's first command, whose fallbacks still run.
@@ -69,10 +68,7 @@ export async function resolveOrcadRemoteContext<Target extends OrcadHostTarget =
     ) => Promise<OrcadActivationRecord>
   } = {}
 ): Promise<OrcadRemoteContext<Target>> {
-  const host =
-    detectedHost === undefined
-      ? await detectRemoteHostPlatform(connection, { signal })
-      : detectedHost
+  const host = detectedHost ?? (await detectRemoteHostPlatform(connection, { signal }))
   if (!host) {
     throw new OrcadHostUnsupportedError(
       isWslOrcadHostTarget(target)

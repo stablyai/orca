@@ -22,6 +22,10 @@ const GUEST_PRELOADS = [
     fileName: 'browser-offscreen-page-preload.js'
   },
   {
+    entry: 'src/preload/browser-shared-worker-guard.ts',
+    fileName: 'browser-shared-worker-guard-preload.js'
+  },
+  {
     entry: 'src/preload/browser-system-dialogs.ts',
     fileName: 'browser-system-dialogs-preload.js'
   },

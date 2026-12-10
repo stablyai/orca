@@ -20,6 +20,7 @@ import {
   type ProviderUsagePolicyResolver,
   type ZcodePlanRateLimitConfig,
   type DeepSeekRateLimitConfig,
+  type GeminiCliOAuthEnabledResolver,
   type InactiveCodexAccountInfo
 } from './service-types'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
@@ -90,6 +91,10 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.zcodePlanConfigResolver = resolver
   }
 
+  setGeminiCliOAuthEnabledResolver(resolver: GeminiCliOAuthEnabledResolver): void {
+    this.geminiCliOAuthEnabledResolver = resolver
+  }
+
   setDeepSeekConfigResolver(
     resolver: () => DeepSeekRateLimitConfig | Promise<DeepSeekRateLimitConfig>
   ): void {
@@ -113,6 +118,11 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.inactiveClaudeAccountsGeneration += 1
     this.inactiveClaudeCache.clear()
     this.inactiveClaudeFetching.clear()
+    for (const key of this.switchAccountChecks.keys()) {
+      if (key.startsWith('claude:')) {
+        this.switchAccountChecks.delete(key)
+      }
+    }
     this.lastInactiveClaudeFetchAt = 0
     this.lastClaudeCheckCompletedAt = null
     this.activeFailureStreakByProvider.claude = 0
@@ -265,6 +275,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.clearQueuedFetches()
     this.inactiveClaudeFetching.clear()
     this.inactiveCodexFetching.clear()
+    this.switchAccountChecks.clear()
     this.resolveAndClearFetchIdleWaiters()
     this.stopTimer()
     this.clearDeferredStartupRefresh()

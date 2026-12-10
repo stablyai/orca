@@ -1,0 +1,62 @@
+/**
+ * The "Repair" action for worktree records the other side's Git wrote: the move's
+ * `windows-git-worktrees` refusal (repaired by the WSL host's Git) and a C:\ project's
+ * `wsl-authored-worktrees` blocker (repaired by Git for Windows). Desktop-only IPC.
+ */
+/** A worktree record Repair can't fix; while any exists, Repair changes nothing. */
+export type WslWorktreeRepairBlockedRecord = {
+  /** The worktree folder as the Git that wrote the record names it. */
+  path: string
+  /** `other-repo`: the folder's `.git` points at another repository's record. */
+  reason: 'missing' | 'out-of-reach' | 'other-repo'
+}
+
+export type WslWorktreeRepairResult =
+  | {
+      outcome: 'repaired'
+      /** Worktrees whose links now name paths this Git can follow; 0 when nothing needed it. */
+      repaired: number
+    }
+  /** All or nothing: some record can't be repaired, so none was touched. */
+  | {
+      outcome: 'blocked'
+      /** Which Git wrote the records, so the user runs `git worktree remove` with that one. */
+      createdBy: 'git-for-windows' | 'wsl-git'
+      records: WslWorktreeRepairBlockedRecord[]
+    }
+  /**
+   * Git older than 2.31 can't infer a broken worktree's backlink, so its repair can't fix these
+   * links. `distro` null means Git for Windows.
+   */
+  | { outcome: 'git-too-old'; distro: string | null; version: string }
+  /** The distro isn't running; Repair never starts it. */
+  | { outcome: 'distro-stopped'; distro: string }
+  /** `detail` is for logs, never shown. */
+  | { outcome: 'failed'; detail: string }
+
+/** The move dialog's repair of a mapped-drive repo whose worktrees Git for Windows recorded. */
+export type WslMoveWorktreeRepairRequest = { distro: string; repoId: string }
+
+/** A C:\ project's repair of the worktrees WSL Git recorded, so Git for Windows can use them. */
+export type WslDriveProjectWorktreeRepairRequest = {
+  projectId: string
+  repoId: string
+  /** `windows` is allowed without WSL hosts, as its conversion is; defaults to `windows-git`. */
+  target?: 'windows-git' | 'windows'
+}
+
+/** Git 2.31 added `worktree repair`'s backlink inference, which a link from the other side needs. */
+const WORKTREE_REPAIR_MIN = [2, 31] as const
+
+/** The version from `git --version` when it is older than 2.31; null when new enough or unknown. */
+export function gitTooOldForWorktreeRepair(versionOutput: string): string | null {
+  const match = /git version (\d+)\.(\d+)(\S*)/.exec(versionOutput)
+  if (!match) {
+    return null
+  }
+  const [major, minor] = [Number(match[1]), Number(match[2])]
+  const old =
+    major < WORKTREE_REPAIR_MIN[0] ||
+    (major === WORKTREE_REPAIR_MIN[0] && minor < WORKTREE_REPAIR_MIN[1])
+  return old ? `${match[1]}.${match[2]}${match[3]}` : null
+}

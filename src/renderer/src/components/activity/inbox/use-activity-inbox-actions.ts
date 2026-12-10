@@ -6,7 +6,8 @@ import type { ActivityInboxEntry } from './activity-inbox-entries'
 import {
   isActivityInboxEntryClearable,
   isActivityInboxEntryNews,
-  isActivityInboxEntryUnread
+  isActivityInboxEntryUnread,
+  keptListedOnOpen
 } from './activity-inbox-entry-state'
 import { clearActivityInboxEntries } from './activity-inbox-clear'
 import {
@@ -102,8 +103,9 @@ export function useActivityInboxActions(inputs: Inputs) {
       if (entry.kind !== 'item') {
         setPopoverItem(null)
       }
+      // Read or not: an item answered in its popover must not leave the list and take the popover with it.
+      keepListed(keptListedOnOpen(entry))
       if (entry.kind === 'agent') {
-        keepListed([entry.key])
         threadActions.markThreadsRead([entry.thread])
       } else if (entry.kind === 'item') {
         markRead([entry])

@@ -11,7 +11,7 @@ import { readWindowsProcessRowsWithCim } from './windows-process-table-cim-scan'
 import { WindowsProcessTableTimeoutError } from './windows-process-table-timeout-error'
 import { projectIdentityRows, toIdentityRow } from './windows-process-identity-rows'
 
-/** Shared Windows snapshots: serialized native identity/command-line views, with CIM fallback only when no usable binding exists. Both views request creation times through limited query handles; Memory stays off. See docs/reference/windows-process-enumeration.md. */
+/** Shared Windows snapshots: serialized native identity/command-line views, with CIM fallback only when no usable binding exists. Both views request creation times, which the addon reads from its process snapshot without opening any process; Memory stays off. See docs/reference/windows-process-enumeration.md. */
 
 /** PID/parent/name identity, with native creation time when available. */
 export type WindowsProcessIdentityRow = {
@@ -95,7 +95,6 @@ function stagedRelayAddonIsUnpatched(): boolean {
 let warnedAboutCimFallback = false
 
 let cachedModule: WindowsProcessTreeModule | null | undefined
-let cachedPackageModule: WindowsProcessTreeModule | null | undefined
 let moduleLoader: () => WindowsProcessTreeModule | null = loadWindowsProcessTree
 let cimScan: () => Promise<WindowsProcessRow[]> = readWindowsProcessRowsWithCim
 
@@ -111,19 +110,6 @@ function adaptAddon(addon: WindowsProcessTreeAddon): WindowsProcessTreeModule {
   }
 }
 
-function loadWindowsProcessTreePackage(): WindowsProcessTreeModule | null {
-  if (cachedPackageModule === undefined) {
-    try {
-      cachedPackageModule = requireNative(
-        '@vscode/windows-process-tree'
-      ) as WindowsProcessTreeModule
-    } catch {
-      cachedPackageModule = null
-    }
-  }
-  return cachedPackageModule
-}
-
 /** Load the desktop npm package or staged bare relay addon. Both remain optional across platforms/older deployments; null selects CIM on Windows and remains unavailable elsewhere. */
 function loadWindowsProcessTree(): WindowsProcessTreeModule | null {
   if (cachedModule !== undefined) {
@@ -133,10 +119,11 @@ function loadWindowsProcessTree(): WindowsProcessTreeModule | null {
     cachedModule = null
     return cachedModule
   }
-  const packaged = loadWindowsProcessTreePackage()
-  if (packaged) {
-    cachedModule = packaged
-    return packaged
+  try {
+    cachedModule = requireNative('@vscode/windows-process-tree') as WindowsProcessTreeModule
+    return cachedModule
+  } catch {
+    // Relays lack the npm package; try their staged addon.
   }
   try {
     const addon = requireNative(RELAY_ADDON_FILENAME) as WindowsProcessTreeAddon
@@ -182,7 +169,7 @@ type ProcessRowProjection<Row> = {
   cimFallback?: () => Promise<Row[]>
 }
 
-/** Request creation time via limited query handles when supported; identity omits command lines and never reads process memory. */
+/** Request creation time from the snapshot when supported; identity omits command lines and never reads process memory. */
 const IDENTITY_PROJECTION: ProcessRowProjection<WindowsProcessIdentityRow> = {
   flags: (native) => native.ProcessDataFlag.None | (native.ProcessDataFlag.CreationTime ?? 0),
   fromNative: toIdentityRow
@@ -337,20 +324,11 @@ export function isWindowsProcessStartTimeAvailable(): boolean {
 
 /** Fresh identity for synchronous profile admission; opens one PID without taking a table snapshot. */
 export function readWindowsProcessCreationTime(pid: number): number | null {
-  return readCreationTime(pid, moduleLoader)
-}
-
-/** PTY diagnostics can skip the relay add-on's on-disk probe when it has not already been loaded. */
-export function readWindowsPtyRootCreationTime(pid: number): number | null {
-  return readCreationTime(pid, () => cachedModule ?? loadWindowsProcessTreePackage())
-}
-
-function readCreationTime(pid: number, load: () => WindowsProcessTreeModule | null): number | null {
   if (process.platform !== 'win32' || !Number.isSafeInteger(pid) || pid <= 0 || pid > 0xffffffff) {
     return null
   }
   try {
-    const value = load()?.getProcessCreationTime?.(pid)
+    const value = moduleLoader()?.getProcessCreationTime?.(pid)
     return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null
   } catch {
     return null

@@ -1,6 +1,6 @@
 import { installElectronNativeServices } from '../host/electron-native-services'
 import { captureBackendBootstrap } from '../backend-desktop/backend-supervisor'
-import { app } from 'electron'
+import { app, net } from 'electron'
 import os from 'node:os'
 import { join } from 'node:path'
 import { maybeRedirectCliLaunch } from './cli-launch/cli-launch-redirect'
@@ -95,6 +95,7 @@ import {
   handleMainProcessPreflightFailure
 } from './main-process-preflight-failure'
 import { ensureWindowsAppDataPath } from './windows-startup/windows-app-data-path'
+import { warnIfLayoutOwnerFlagMoved } from '../layout-owner/desktop-layout-owner-flag'
 
 export type MainProcessPreflightOptions = {
   focusExistingWindow: (request: { background?: boolean }) => void
@@ -171,7 +172,9 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
       install: async (runtimeId, options) =>
         (await loadUpdaterService()).installRemoteServerUpdate(runtimeId, options)
     },
-    state.isServeMode ? 'unsupported-headless-serve' : 'interactive'
+    state.isServeMode ? 'unsupported-headless-serve' : 'interactive',
+    true,
+    (input, init) => net.fetch(input, init)
   )
   patchPackagedProcessPath()
   // The synchronous seed covers early IPC; packaged login-shell hydration adds rc PATH later.
@@ -198,6 +201,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   setAppEnvironment(new ElectronAppEnvironment())
   // Capture after overrides, before ready-time app naming can change userData on case-sensitive filesystems.
   initDataPath()
+  void warnIfLayoutOwnerFlagMoved(getCanonicalUserDataPath())
   startEventLoopDelayProbe('main', getCanonicalUserDataPath())
   if (process.platform === 'win32') {
     void Promise.all([

@@ -1,8 +1,10 @@
 import type {
+  ProviderRateLimits,
   RateLimitBucket,
   RateLimitWindow
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { stripPoolDirectionSuffix } from '../../../../shared/agent-usage/display/grouped-usage-pool'
+import { selectAntigravitySummaryBuckets } from '../../../../shared/agent-usage/rate-limits/antigravity-usage-buckets'
 import { deriveMostConstrainedWindow } from '../../rate-limit-bucket-summary'
 
 /** Parse command.data from agy print envelopes (verified 1.2.11); response text rounds fractions and loses ids/disabled flags. */
@@ -21,6 +23,27 @@ export type AntigravityUsageReading = {
   weekly: RateLimitWindow | null
   buckets: AntigravityUsageBucket[]
   description: string | null
+}
+
+export function projectAntigravityUsageLimits(
+  reading: AntigravityUsageReading,
+  updatedAt: number
+): ProviderRateLimits {
+  return {
+    provider: 'antigravity',
+    session: reading.session,
+    weekly: reading.weekly,
+    buckets: reading.buckets,
+    updatedAt,
+    error: null,
+    status: 'ok',
+    usageMetadata: {
+      source: 'cli',
+      attemptedSources: ['cli'],
+      lastSuccessfulSource: 'cli',
+      credentialSource: 'antigravity-cli'
+    }
+  }
 }
 
 type RawBucket = {
@@ -57,7 +80,8 @@ function parseResetsAt(value: unknown): number | null {
     return null
   }
   const parsed = new Date(text).getTime()
-  return Number.isFinite(parsed) ? parsed : null
+  // agy sends a zero-value timestamp (1970-01-01) for windows with no reset scheduled.
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null
 }
 
 /** Group names distinguish identical quota labels; append bucket names only for multiple windows. */
@@ -147,8 +171,9 @@ export function parseAntigravityUsageEnvelope(value: unknown): AntigravityUsageR
   if (data.groups.length > 0 && buckets.length === 0) {
     return null
   }
+  const summaryBuckets = selectAntigravitySummaryBuckets(buckets)
   const windowsOf = (minutes: number): AntigravityUsageBucket[] =>
-    buckets.filter((bucket) => bucket.windowMinutes === minutes)
+    summaryBuckets.filter((bucket) => bucket.windowMinutes === minutes)
   return {
     session: deriveMostConstrainedWindow(windowsOf(SESSION_WINDOW_MINUTES)),
     weekly: deriveMostConstrainedWindow(windowsOf(WEEKLY_WINDOW_MINUTES)),
@@ -177,7 +202,7 @@ function findInStdoutEnvelopes<T>(stdout: string, read: (value: unknown) => T | 
 }
 
 export function parseAntigravityUsageStdout(stdout: string): AntigravityUsageReading | null {
-  return findInStdoutEnvelopes(stdout, parseAntigravityUsageEnvelope)
+  return findInStdoutEnvelopes(stdout, (value) => parseAntigravityUsageEnvelope(value))
 }
 
 /** agy's own error text from a `{"status":"ERROR","error":…}` print envelope. */

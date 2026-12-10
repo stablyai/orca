@@ -51,9 +51,18 @@ it('reports a Cursor-only sign-in as unsupported without calling billing', async
 
   expect(fetchMock).not.toHaveBeenCalled()
   expect(result.status).toBe('unavailable')
+  expect(result.usageMetadata?.unsupportedUsage).toBe(true)
   expect(formatRateLimitUserFacingError(result.error, (key) => key)).toBe(
     'auto.lib.rateLimits.errors.grokBuild2UsageUnsupported'
   )
+})
+
+it('does not mark missing Grok auth as unsupported usage', async () => {
+  const result = await fetchGrokRateLimits()
+
+  expect(fetchMock).not.toHaveBeenCalled()
+  expect(result.status).toBe('unavailable')
+  expect(result.usageMetadata?.unsupportedUsage).toBeUndefined()
 })
 
 it('reads a fresh alternate issuer listed after the Cursor session', async () => {

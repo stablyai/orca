@@ -62,6 +62,35 @@ describe('parseMcpServersPaste', () => {
     ])
   })
 
+  it('joins a trailing backslash only where a POSIX shell would continue the line', () => {
+    const next = 'claude mcp add b node'
+    expect(paste(`claude mcp add a node x\\\\\n${next}`)).toEqual([
+      { name: 'a', command: 'node', args: ['x\\'] },
+      { name: 'b', command: 'node', args: [] }
+    ])
+    expect(paste(`# note \\\n${next}`)).toEqual([{ name: 'b', command: 'node', args: [] }])
+    expect(paste(`claude mcp add a node "x \\\ny"\n${next}`)).toEqual([
+      { name: 'a', command: 'node', args: ['x y'] },
+      { name: 'b', command: 'node', args: [] }
+    ])
+    expect(() => paste(`claude mcp add a node 'x\\\ny'\n${next}`)).toThrow('balanced quotes')
+  })
+
+  it('on Windows joins docs-style continuations, keeping a trailing path separator', () => {
+    expect(parseMcpServersPaste(`claude mcp add fs \\\r\n  node C:\\srv`, 'win32')).toEqual([
+      { name: 'fs', command: 'node', args: ['C:\\srv'] }
+    ])
+    expect(parseMcpServersPaste(`claude mcp add fs node pkg\\\r\n  --root C:\\x`, 'win32')).toEqual(
+      [{ name: 'fs', command: 'node', args: ['pkg', '--root', 'C:\\x'] }]
+    )
+    expect(
+      parseMcpServersPaste(`claude mcp add fs node C:\\srv\\\r\nclaude mcp add b node`, 'win32')
+    ).toEqual([
+      { name: 'fs', command: 'node', args: ['C:\\srv\\'] },
+      { name: 'b', command: 'node', args: [] }
+    ])
+  })
+
   it('reads codex mcp add lines', () => {
     expect(
       paste(
@@ -138,5 +167,37 @@ describe('parseMcpServersPaste', () => {
         '{"mcpServers": {"bang": {"url": "https://x.dev/mcp", "headers": {"X-Pass": "!secret"}}}}'
       )
     ).toEqual([{ name: 'bang', url: 'https://x.dev/mcp', headers: { 'X-Pass': '!secret' } }])
+  })
+
+  it('handles --, OAuth flags, unknown flags, and empty inline values in mcp add commands', () => {
+    expect(
+      paste('claude mcp add-json -s user -- weather \'{"type":"stdio","command":"/bin/weather"}\'')
+    ).toEqual([{ name: 'weather', command: '/bin/weather', args: [] }])
+    expect(
+      paste(
+        'claude mcp add-json weather \'{"type":"stdio","command":"/bin/weather"}\' --scope=user'
+      )
+    ).toEqual([{ name: 'weather', command: '/bin/weather', args: [] }])
+    expect(() =>
+      paste('claude mcp add-json --unknown \'{"type":"stdio","command":"/bin/weather"}\'')
+    ).toThrow(/mcp add command/)
+    expect(() =>
+      paste('claude mcp add-json --client-id abc srv \'{"type":"http","url":"https://x.dev/mcp"}\'')
+    ).toThrow(/OAuth/)
+    expect(() =>
+      paste(
+        'claude mcp add-json --callback-port=8080 srv \'{"type":"http","url":"https://x.dev/mcp"}\''
+      )
+    ).toThrow(/OAuth/)
+    expect(() => paste('claude mcp add-json srv \'{"command":"x"}\' --scope=')).toThrow(
+      /mcp add command/
+    )
+    expect(() => paste('claude mcp add --transport= sentry https://x.dev/mcp')).toThrow(
+      /mcp add command/
+    )
+    expect(() => paste('claude mcp add --scope= sentry https://x.dev/mcp')).toThrow(
+      /mcp add command/
+    )
+    expect(() => paste('codex mcp add gh --url=')).toThrow(/mcp add command/)
   })
 })

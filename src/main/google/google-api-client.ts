@@ -87,7 +87,8 @@ export type GoogleApi = {
   find: <T>(
     service: GoogleService,
     url: string,
-    read: (body: unknown) => T | null
+    read: (body: unknown) => T | null,
+    headers?: Record<string, string>
   ) => Promise<T | null>
   /** A write; `read` gets Google's answer (an empty body reads as null, e.g. after DELETE). */
   send: <T>(
@@ -96,7 +97,11 @@ export type GoogleApi = {
     read: (body: unknown) => T | null
   ) => Promise<T>
   /** A file's bytes, refused with a sentence once they pass `maxBytes`. */
-  bytes: (service: GoogleService, url: string, maxBytes?: number) => Promise<Uint8Array>
+  bytes: (
+    service: GoogleService,
+    url: string,
+    options?: { maxBytes?: number; headers?: Record<string, string> }
+  ) => Promise<Uint8Array>
 }
 
 type Request = {
@@ -104,6 +109,7 @@ type Request = {
   url: string
   body?: Uint8Array<ArrayBuffer> | string
   contentType?: string
+  headers?: Record<string, string>
 }
 
 export async function googleApi(
@@ -134,6 +140,7 @@ export async function googleApi(
       response = await deps.http(request.url, {
         method: request.method,
         headers: {
+          ...request.headers,
           authorization: `Bearer ${bearer}`,
           ...(request.contentType ? { 'content-type': request.contentType } : {})
         },
@@ -185,7 +192,8 @@ export async function googleApi(
       }
       return value
     },
-    find: (service, url, read) => json(service, { method: 'GET', url }, read, true),
+    find: (service, url, read, headers) =>
+      json(service, { method: 'GET', url, headers }, read, true),
     send: async (service, write, read) => {
       const body =
         write.raw?.body ?? (write.json !== undefined ? JSON.stringify(write.json) : undefined)
@@ -207,8 +215,8 @@ export async function googleApi(
       }
       return value
     },
-    bytes: async (service, url, maxBytes = TOOL_DOWNLOAD_MAX_BYTES) => {
-      const response = await call({ method: 'GET', url })
+    bytes: async (service, url, { maxBytes = TOOL_DOWNLOAD_MAX_BYTES, headers } = {}) => {
+      const response = await call({ method: 'GET', url, headers })
       if (!response.ok) {
         return fail(service, response)
       }

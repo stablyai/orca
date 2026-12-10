@@ -112,14 +112,9 @@ export async function launchOrcadAndAwaitReadiness(
   target: OrcadRemoteExecTarget & {
     readinessTimeoutMs?: number
     sleep?: (ms: number) => Promise<void>
-    /** The deploy found no Orca folder on this host before its first write. */
-    agentHookFreshHost?: true
   },
-  launchSpec: OrcadLaunchSpec
+  spec: OrcadLaunchSpec
 ): Promise<OrcadReadinessParse> {
-  const spec: OrcadLaunchSpec = target.agentHookFreshHost
-    ? { ...launchSpec, agentHookFreshHost: true }
-    : launchSpec
   if (isWindowsRemoteHost(target.host)) {
     const slotAnswer = await execOrcadRemote(
       target,

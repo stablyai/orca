@@ -203,6 +203,9 @@ export type UISliceSurfaces = {
   /** Whether the floating workspace overlay is open; on screen only while the feature is enabled too. */
   floatingWorkspacePanelOpen: boolean
   setFloatingWorkspacePanelOpen: (open: boolean) => void
+  floatingWorkspaceEnabledForWindow: boolean
+  openFloatingWorkspaceForWindow: () => void
+  hideFloatingWorkspaceForWindow: () => void
 }
 
 export type UISlicePersistence = {

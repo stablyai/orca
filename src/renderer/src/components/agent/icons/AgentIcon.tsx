@@ -1,4 +1,5 @@
 import type React from 'react'
+import { cn } from '@/lib/class-names'
 import { getAgentCatalog, getAgentLabel } from '../../../lib/agent-catalog/agent-catalog'
 import { ClaudeIcon, DroidIcon, OpenAIIcon } from '@/components/status-bar/accounts/provider-icons'
 import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
@@ -6,6 +7,7 @@ import {
   AgentLetterIcon,
   AiderIcon,
   CopilotIcon,
+  GrokIcon,
   KiloIcon,
   OmpIcon,
   OpenCodeIcon,
@@ -16,39 +18,45 @@ import { AGENT_FAVICON_ASSETS } from './agent-favicon-assets'
 export function AgentIcon({
   agent,
   size = 14,
-  className
+  className,
+  monochrome = false
 }: {
   agent: TerminalAgent | null | undefined
   size?: number
   className?: string
+  monochrome?: boolean
 }): React.JSX.Element {
+  const mutedClass = monochrome ? cn('grayscale opacity-75', className) : className
   // Unknown identity gets a neutral glyph so Codex panes cannot briefly display Claude’s icon before hooks arrive.
   if (!agent) {
     return <AgentLetterIcon letter="?" size={size} className={className} />
   }
   if (agent === 'claude' || agent === 'claude-agent-teams') {
-    return <ClaudeIcon size={size} className={className} />
+    return <ClaudeIcon size={size} className={className} monochrome={monochrome} />
   }
   if (agent === 'codex') {
     return <OpenAIIcon size={size} className={className} />
   }
   if (agent === 'droid') {
-    return <DroidIcon size={size} className={className} />
+    return <DroidIcon size={size} className={mutedClass} />
   }
   if (agent === 'pi') {
     return <PiIcon size={size} className={className} />
   }
   if (agent === 'omp') {
-    return <OmpIcon size={size} className={className} />
+    return <OmpIcon size={size} className={className} monochrome={monochrome} />
   }
   if (agent === 'aider') {
     return <AiderIcon size={size} className={className} />
   }
   if (agent === 'kilo') {
-    return <KiloIcon size={size} className={className} />
+    return <KiloIcon size={size} className={mutedClass} />
   }
   if (agent === 'copilot') {
     return <CopilotIcon size={size} className={className} />
+  }
+  if (agent === 'grok') {
+    return <GrokIcon size={size} className={className} />
   }
   if (agent === 'opencode' || agent === 'opencode2') {
     return <OpenCodeIcon size={size} className={className} />
@@ -65,7 +73,7 @@ export function AgentIcon({
         src={iconSrc}
         width={size}
         height={size}
-        className={className}
+        className={mutedClass}
         alt=""
         aria-hidden
         style={{ borderRadius: 2 }}
@@ -79,7 +87,7 @@ export function AgentIcon({
         src={`https://www.google.com/s2/favicons?domain=${catalogEntry.faviconDomain}&sz=64`}
         width={size}
         height={size}
-        className={className}
+        className={mutedClass}
         alt=""
         aria-hidden
         style={{ borderRadius: 2 }}

@@ -16,7 +16,7 @@ export function runSerializedForClaudeConfig<T>(
 }
 
 /** The lock Claude Code itself takes on its config. */
-export function lockClaudeConfig(configFile: string): Promise<() => Promise<void>> {
+function lockClaudeConfig(configFile: string): Promise<() => Promise<void>> {
   return lock(configFile, {
     // Claude locks the literal path, even for symlinked configs.
     lockfilePath: `${configFile}.lock`,
@@ -27,6 +27,24 @@ export function lockClaudeConfig(configFile: string): Promise<() => Promise<void
   })
 }
 
+/** Runs `edit` under Claude's lock only; call within runSerializedForClaudeConfig. */
+export async function underClaudeConfigLock<T>(
+  configFile: string,
+  edit: () => Promise<T>
+): Promise<T | 'locked'> {
+  let release: () => Promise<void>
+  try {
+    release = await lockClaudeConfig(configFile)
+  } catch {
+    return 'locked'
+  }
+  try {
+    return await edit()
+  } finally {
+    await release().catch(() => {})
+  }
+}
+
 /**
  * Runs `edit` (read through publish) under Claude's lock and Orca's queue for the file, for writers
  * that splice the text instead of rewriting the whole object.
@@ -35,17 +53,5 @@ export function withClaudeGlobalConfigLock<T>(
   configFile: string,
   edit: () => Promise<T>
 ): Promise<T | 'locked'> {
-  return runSerializedForClaudeConfig(configFile, async () => {
-    let release: () => Promise<void>
-    try {
-      release = await lockClaudeConfig(configFile)
-    } catch {
-      return 'locked' as const
-    }
-    try {
-      return await edit()
-    } finally {
-      await release().catch(() => {})
-    }
-  })
+  return runSerializedForClaudeConfig(configFile, () => underClaudeConfigLock(configFile, edit))
 }

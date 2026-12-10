@@ -1,0 +1,137 @@
+import { app, session } from 'electron'
+import { BackendSupervisor } from '../backend-desktop/backend-supervisor'
+import { initializeBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
+import {
+  browserCertificateTrustController,
+  browserManager
+} from '../browser/guest-lifecycle/manager/browser-manager'
+import { handleBrowserGuestLogin } from '../browser/guest-lifecycle/prompts/browser-http-auth-prompt'
+import { setBrowserNetworkProxySettingsResolver } from '../browser/sessions/proxy/browser-session-proxy'
+import { browserSiteDisplayController } from '../browser/site-settings/display/browser-site-display-controller'
+import { createDetachedNativeSettingsProjection } from '../core-desktop/native-settings-projection'
+import { installMainThreadHangWatchdog } from '../hang-watchdog/main-thread-hang-watchdog'
+import { preservePreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
+import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
+import { createBackendRuntimeForwarder } from '../ipc/runtime-client/backend-runtime-forwarding'
+import { createBackendTerminalForwarder } from '../ipc/runtime-client/backend-terminal-forwarding'
+import { configureMacMenuDeadKeyGuard } from '../menu/macos-menu-dead-key'
+import { handleElectronProxyLogin } from '../network/electron-proxy-credentials'
+import { installElectronProxyRequestGuard } from '../network/electron-proxy-request-guard'
+import { applyElectronProxySettings } from '../network/proxy-settings'
+import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
+import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
+import * as activation from '../window/activation/foreground-activation-policy'
+import { logStartupMilestone } from './diagnostics/startup-diagnostics'
+import { updateGpuAccelerationAboutPanel } from './gpu-recovery/gpu-lifecycle'
+import { mainProcessState as state } from './main-process-state'
+import { initializeMainProcessI18nAndMenu } from './main-window/main-process-i18n-menu'
+import { installPreviewProtocolHandlers } from './preview-protocol-handlers'
+import type { MainProcessRuntimeLaunchOptions } from './runtime-startup/main-process-runtime-launch'
+
+/**
+ * Starts desktop main when `ORCA_DESKTOP_CORE_OWNER=backend`: skips main's Store and runtime,
+ * boots the runtime backend supervisor, forwards runtime RPC, and opens the window without waiting.
+ */
+export async function initializeBackendOwnedMainProcessReady(
+  options: MainProcessRuntimeLaunchOptions
+): Promise<void> {
+  logStartupMilestone('app-ready')
+  configureMacMenuDeadKeyGuard()
+  activation.applyBackgroundActivationPolicy({
+    serveWithoutDesktopWindow: false,
+    warn: console.warn
+  })
+  installElectronProxyRequestGuard(session.defaultSession)
+  app.on('login', (event, webContents, details, authInfo, callback) => {
+    handleElectronProxyLogin(
+      event,
+      webContents,
+      details,
+      authInfo,
+      callback,
+      session.defaultSession
+    )
+    handleBrowserGuestLogin(event, webContents, details, authInfo, callback)
+  })
+  const canonicalUserDataPath = getCanonicalUserDataPath()
+  preservePreviousHangDetection(canonicalUserDataPath)
+  installMainThreadHangWatchdog({ userDataPath: canonicalUserDataPath })
+  app.on(
+    'certificate-error',
+    (event, webContents, url, error, certificate, callback, isMainFrame) =>
+      browserCertificateTrustController.handleCertificateError({
+        event,
+        webContents,
+        url,
+        error,
+        certificate,
+        callback,
+        isMainFrame
+      })
+  )
+  const identity = state.devInstanceIdentity
+  if (!identity) {
+    throw new Error('Development identity is unavailable')
+  }
+  if (process.platform === 'win32') {
+    app.setAppUserModelId(app.isPackaged ? identity.appUserModelId : process.execPath)
+  }
+  app.setName(identity.appName)
+  if (process.platform === 'darwin') {
+    app.dock?.setBadge('')
+  }
+  updateGpuAccelerationAboutPanel()
+  const profile = ensureActiveOrcaProfile()
+  state.activeOrcaProfile = profile
+  initializeBrowserClientHostId(profile.profileDirectory)
+  const nativeSettings = createDetachedNativeSettingsProjection(app.getPath('home'))
+  state.nativeSettings = nativeSettings
+  state.initialProxyApplicationReady = applyElectronProxySettings(
+    nativeSettings.getSettings()
+  ).then(
+    () => {},
+    () => console.warn('[proxy] Failed to apply network proxy settings')
+  )
+  setBrowserNetworkProxySettingsResolver(() => nativeSettings.getSettings())
+  installPreviewProtocolHandlers()
+  registerLazyDocPreviewGrantHandlers()
+  browserSiteDisplayController.followZoomSettings(nativeSettings)
+  browserManager.setSiteDisplayController(browserSiteDisplayController)
+
+  let handleRuntimeControl: ((method: string, params: unknown) => Promise<unknown>) | undefined
+  const backend = new BackendSupervisor(null, {
+    role: 'runtime',
+    onRuntimeControl: (method, params) =>
+      handleRuntimeControl
+        ? handleRuntimeControl(method, params)
+        : Promise.reject(new Error('Runtime control handler is not registered.'))
+  })
+  state.backend = backend
+  const forwarder = createBackendRuntimeForwarder(backend)
+  const terminalForwarder = createBackendTerminalForwarder(backend, {
+    getMainWindow: () => state.mainWindow ?? undefined,
+    trackSender: (sender) => forwarder.trackSender(sender)
+  })
+  handleRuntimeControl = forwarder.handleRuntimeControl
+  forwarder.register()
+  terminalForwarder.register()
+  app.once('will-quit', () => {
+    terminalForwarder.dispose()
+    forwarder.dispose()
+  })
+  app.on('activate', options.handleMacAppActivation)
+  if (process.platform === 'linux') {
+    const { refuseRealtimeSchedulingUnderZeroRtTime } =
+      await import('./linux-runtime/linux-realtime-scheduling-guard')
+    await refuseRealtimeSchedulingUnderZeroRtTime()
+  }
+
+  const i18nAndMenuReady = initializeMainProcessI18nAndMenu()
+  state.mainProcessI18nReady = i18nAndMenuReady.catch(() => {})
+  const results = await Promise.allSettled([i18nAndMenuReady, options.openMainWindow()])
+  for (const result of results) {
+    if (result.status === 'rejected') {
+      throw result.reason
+    }
+  }
+}

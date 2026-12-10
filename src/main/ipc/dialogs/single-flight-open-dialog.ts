@@ -1,5 +1,6 @@
 import type { BrowserWindow, OpenDialogOptions, OpenDialogReturnValue } from 'electron'
 import { dialog } from 'electron'
+import { approveUncPathsForSession } from '../filesystem/access/unc-host-approval'
 
 const CANCELED: OpenDialogReturnValue = { canceled: true, filePaths: [] }
 
@@ -18,9 +19,14 @@ export async function showSingleFlightOpenDialog(
   }
   openDialogInFlight = true
   try {
-    return parentWindow && !parentWindow.isDestroyed()
-      ? await dialog.showOpenDialog(parentWindow, options)
-      : await dialog.showOpenDialog(options)
+    const result =
+      parentWindow && !parentWindow.isDestroyed()
+        ? await dialog.showOpenDialog(parentWindow, options)
+        : await dialog.showOpenDialog(options)
+    if (!result.canceled && result.filePaths.length > 0) {
+      approveUncPathsForSession(result.filePaths)
+    }
+    return result
   } finally {
     openDialogInFlight = false
   }

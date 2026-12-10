@@ -53,6 +53,23 @@ it('lists a file just under a megabyte in MB, not as 1024 KB', () => {
   expect(sizeOf(1024 * 1024)).toContain(' · 1.0 MB')
 })
 
+it('dates Drive files with their year, since Drive answers have no Now: line', () => {
+  // Mid-June noon UTC is still 2020 in every zone, so the year check does not depend on TZ.
+  const file = {
+    id: 'file-1',
+    name: 'Report',
+    mimeType: 'text/plain',
+    modifiedAt: Date.parse('2020-06-15T12:00:00Z')
+  }
+  const when = String.raw`\w{3} \d{1,2} \w{3} 2020 \d{2}:\d{2}`
+  expect(formatDriveList({ account: 'ada@acme.dev', files: [file] }, 'orca drive list')).toMatch(
+    new RegExp(`Report · text/plain · modified ${when}\n`)
+  )
+  expect(
+    formatDriveRead({ account: 'ada@acme.dev', file, source: 'plain text', text: 'Body' })
+  ).toMatch(new RegExp(`\nModified: ${when}\n`))
+})
+
 it('notes an incomplete Drive search even when no files came back', () => {
   expect(
     formatDriveList(
@@ -79,6 +96,18 @@ it('keeps the account in every continuation command', () => {
       nextOffset: 16000
     })
   ).toContain('More: orca drive read file-1 --offset 16000 --account ada@acme.dev')
+  expect(
+    formatDriveRead({
+      account: 'ada@acme.dev',
+      file,
+      ref: 'https://drive.google.com/file/d/file-1/view?resourcekey=0-key',
+      source: 'plain text',
+      text: 'Body',
+      nextOffset: 16000
+    })
+  ).toContain(
+    'More: orca drive read "https://drive.google.com/file/d/file-1/view?resourcekey=0-key" --offset 16000'
+  )
   expect(formatDocsRead({ ...view, openComments: 1, nextOffset: 16000 })).toContain(
     `More: orca docs read ${view.id} --offset 16000 --account ada@acme.dev`
   )

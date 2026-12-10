@@ -29,11 +29,7 @@ import {
 /** Clear provider-scoped state while preserving requested claim fences across reconnect. */
 export function clearProviderPtyState(
   id: string,
-  opts: {
-    preserveAgentSessionOwners?: boolean
-    exitProven?: true
-    awaitObservedPtyExit?: true
-  } = {}
+  opts: { preserveAgentSessionOwners?: boolean; exitProven?: true } = {}
 ): void {
   const paneKey = ptyPaneKey.get(id)
   const incarnationId = ptyIncarnationById.get(id)
@@ -79,7 +75,7 @@ export function clearProviderPtyState(
   // Reused IDs must not inherit ConPTY startup-query state.
   clearNativeWindowsConptyPty(id)
   // Stop memory snapshots from resolving dead PIDs; SSH PTYs may never have registered.
-  unregisterPty(id, opts.awaitObservedPtyExit)
+  unregisterPty(id)
   // SSH reattach/shutdown and spawn failure can bypass runtime exit cleanup; unbind their URL watcher too.
   advertisedUrlWatcher.unbindPty(id)
   clearMigrationUnsupportedPty(id)

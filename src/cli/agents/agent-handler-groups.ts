@@ -1,11 +1,4 @@
-import { AGENT_HOOK_CONSENT_ACTIVE } from '../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { HandlerGroup } from '../dispatch/handler-group-manifest'
-
-const AGENT_HOOK_QUESTION_GROUP: HandlerGroup = {
-  name: 'agent-hook-question',
-  keys: ['agent hooks question', 'agent hooks answer'],
-  load: async () => (await import('./agent-hook-question.js')).AGENT_HOOK_QUESTION_HANDLERS
-}
 
 export const AGENT_HANDLER_GROUPS: readonly HandlerGroup[] = [
   {
@@ -13,7 +6,6 @@ export const AGENT_HANDLER_GROUPS: readonly HandlerGroup[] = [
     keys: ['agent hooks prepare-codex', 'agent hooks status', 'agent hooks off', 'agent hooks on'],
     load: async () => (await import('./agent-hooks.js')).AGENT_HOOK_HANDLERS
   },
-  ...(AGENT_HOOK_CONSENT_ACTIVE ? [AGENT_HOOK_QUESTION_GROUP] : []),
   {
     name: 'agent-launch',
     keys: ['agent launch'],

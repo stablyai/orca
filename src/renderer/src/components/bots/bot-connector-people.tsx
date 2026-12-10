@@ -3,6 +3,7 @@ import { Bot, UserRound, X } from 'lucide-react'
 import { ConnectorAvatar } from '@/components/ConnectorAvatar'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotConnectorPaged } from './bot-connector-page'
+import { LOGO_TILES } from './apps/brand-logo-tiles'
 import type { BotMember } from '../../../../shared/bot-types'
 import { botMemberAvatarUrl } from '../../../../shared/bots/bot-member-avatar-url'
 import { visibleWithOverflow } from '../../../../shared/list-overflow'
@@ -63,20 +64,51 @@ export function BotConnectorSection(props: {
   )
 }
 
-/** The owner, as a person icon. */
-export function BotOwnerAvatar(): React.JSX.Element {
+/** The owner, or anyone with no picture, as a person icon. */
+export function BotOwnerAvatar({
+  iconClassName = 'size-3'
+}: {
+  iconClassName?: string
+} = {}): React.JSX.Element {
   return (
     <span
       aria-hidden
       className="flex size-full items-center justify-center rounded-full bg-muted text-muted-foreground"
     >
-      <UserRound className="size-3" />
+      <UserRound className={iconClassName} />
     </span>
   )
 }
 
-/** A person with access: their picture, else their initials; an app without one, a bot icon. */
-export function BotMemberAvatar({ member }: { member: BotMember }): React.JSX.Element {
+/** Formats a Discord 24-bit RGB role color integer as #rrggbb; 0 or unset returns null. */
+export const discordRoleColorHex = (color?: number): string | null =>
+  color && color > 0 ? `#${(color & 0xffffff).toString(16).padStart(6, '0')}` : null
+
+/** A person with access: their picture, else their initials; a role as a color dot; an app as a bot icon. */
+export function BotMemberAvatar({
+  member,
+  roleColor,
+  muted
+}: {
+  member: BotMember
+  roleColor?: number
+  muted?: boolean
+}): React.JSX.Element {
+  if (member.kind === 'role') {
+    const hex = muted ? null : (discordRoleColorHex(roleColor) ?? LOGO_TILES.brand.discord)
+    return (
+      <span
+        aria-hidden
+        className="flex size-full items-center justify-center rounded-full bg-muted"
+        style={hex ? { backgroundColor: `${hex}26` } : undefined}
+      >
+        <span
+          className={muted ? 'size-2 rounded-full bg-muted-foreground/40' : 'size-2 rounded-full'}
+          style={hex ? { backgroundColor: hex } : undefined}
+        />
+      </span>
+    )
+  }
   return (
     <ConnectorAvatar
       avatarUrl={botMemberAvatarUrl(member)}
@@ -137,7 +169,8 @@ export function BotPeopleChips({
   members,
   onRemove,
   add,
-  ownerTag = true
+  ownerTag = true,
+  roleMeta
 }: {
   /** You, or the owner's name there when this device is on another account. */
   owner: string
@@ -147,6 +180,7 @@ export function BotPeopleChips({
   add?: React.ReactNode
   /** "· Owner" after the owner's name. */
   ownerTag?: boolean
+  roleMeta?: (memberId: string) => { color?: number; deleted?: boolean } | null
 }): React.JSX.Element {
   const t = useTranslate()
   const [showAll, setShowAll] = useState(false)
@@ -172,7 +206,11 @@ export function BotPeopleChips({
           {/* The avatar turns into × on hover or focus, so the chip never changes width. */}
           <span className="relative size-5.5 shrink-0">
             <span className="block size-full group-focus-within/chip:invisible group-hover/chip:invisible">
-              <BotMemberAvatar member={member} />
+              <BotMemberAvatar
+                member={member}
+                roleColor={member.kind === 'role' ? roleMeta?.(member.id)?.color : undefined}
+                muted={member.kind === 'role' && roleMeta?.(member.id)?.deleted === true}
+              />
             </span>
             <button
               type="button"
@@ -185,7 +223,15 @@ export function BotPeopleChips({
               <X className="size-3" />
             </button>
           </span>
-          <span className="truncate">{memberName(member)}</span>
+          <span
+            className={
+              member.kind === 'role' && roleMeta?.(member.id)?.deleted
+                ? 'truncate text-muted-foreground line-through'
+                : 'truncate'
+            }
+          >
+            {memberName(member)}
+          </span>
         </li>
       ))}
       {hidden > 0 ? (

@@ -232,6 +232,10 @@ export class RuntimeAccountController {
     return this.requireServices().codexAccounts.selectAccount(accountId)
   }
 
+  hostAccountSelection(provider: 'claude' | 'codex') {
+    return provider === 'claude' ? this.services?.claudeAccounts : this.services?.codexAccounts
+  }
+
   selectCodexForTarget(
     accountId: string | null,
     target: CodexAccountSelectionTarget

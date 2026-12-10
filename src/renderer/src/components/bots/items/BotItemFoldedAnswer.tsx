@@ -7,6 +7,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { basename } from '@/lib/path'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { botItemQuestionLine } from '../../../../../shared/bots/bot-item-ask'
+import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import {
   botItemHeldAnswerShown,
   type BotItemHeldAnswer
@@ -40,7 +41,7 @@ export function botItemShownAnswer(answer: BotItemHeldAnswer | string): {
 function shortLabel(question: string): string {
   // "Ship it?: yes" reads badly: the question mark goes before the colon.
   const line = botItemQuestionLine(question).replace(/[?:：？\s]+$/u, '')
-  return line.length > LABEL_MAX ? `${line.slice(0, LABEL_MAX - 1).trimEnd()}…` : line
+  return line.length > LABEL_MAX ? `${sliceAtCodeUnitLimit(line, LABEL_MAX - 1).trimEnd()}…` : line
 }
 const LABEL_MAX = 24
 

@@ -111,6 +111,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
     }
     this.activeFetchAbortControllers.clear()
     this.abortAntigravityUsageFetch()
+    this.antigravityTargetUsageReads.abortAll()
   }
 
   protected clearQueuedFetches(): void {

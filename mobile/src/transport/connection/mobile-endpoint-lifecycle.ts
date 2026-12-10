@@ -6,7 +6,7 @@ import type { MobileRelayEndpoint } from '../../../../src/shared/remote-runtime/
 import { connect } from '../rpc/direct-rpc-connect'
 import { MobileEndpointSupervisor } from './mobile-endpoint-supervisor'
 import { connectMobileRelayRpcSession } from '../relay/mobile-relay-rpc-session'
-import { resolveMobileRelayEndpoint } from '../relay/mobile-relay-resume-director'
+import { resolveRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
 import {
   readMobileRelayCredentialBundle,
   writeMobileRelayCredentialBundle
@@ -29,6 +29,7 @@ import {
   createHostDirectEndpointFollower,
   type HostDirectEndpointFollower
 } from './host-direct-endpoint-follower'
+import { prepareMobileDeviceKeyAuthSession } from '../encryption/mobile-device-key-auth-session'
 
 type EndpointLifecycle = {
   setForeground(foreground: boolean, fromBackground?: boolean): void
@@ -130,7 +131,16 @@ export function startMobileEndpointLifecycle(
 }
 
 function openHostDirect(host: HostProfile, endpoint: string, onLog: ConnectionLogSink) {
-  return connect(endpoint, host.deviceToken, host.publicKeyB64, { onLog, hostId: host.id })
+  return connect(endpoint, host.deviceToken, host.publicKeyB64, {
+    onLog,
+    hostId: host.id,
+    prepareDeviceKeyAuth: (allowDeviceKey) =>
+      prepareMobileDeviceKeyAuthSession({
+        hostId: host.id,
+        allowDeviceKey,
+        deviceToken: host.deviceToken
+      })
+  })
 }
 
 function createSupervisor(
@@ -162,9 +172,15 @@ function createSupervisor(
         desktopPublicKeyB64: host.publicKeyB64,
         onHostCloseReason,
         onLog,
-        hostId: host.id
+        hostId: host.id,
+        prepareDeviceKeyAuth: (allowDeviceKey) =>
+          prepareMobileDeviceKeyAuthSession({
+            hostId: host.id,
+            allowDeviceKey,
+            deviceToken: host.deviceToken
+          })
       }),
-    resolveRelay: resolveMobileRelayEndpoint,
+    resolveRelay: resolveRelayEndpoint,
     readBundle: readMobileRelayCredentialBundle,
     writeBundle: writeMobileRelayCredentialBundle,
     setRelayRouting,

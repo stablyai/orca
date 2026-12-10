@@ -1,12 +1,7 @@
 import type { SpawnOptions } from 'node:child_process'
-import { createPosixGroupTermination } from '@orca/process-host/posix-group-termination'
 import { StringDecoder } from 'node:string_decoder'
 import { withGitSpan } from '../../observability/instrumentation'
 import { createAbortError } from './process-capture/abort-error'
-import {
-  endAbandonedWorkerChild,
-  killSpawnedCommandTree
-} from './process-capture/spawned-command-tree-kill'
 import { pendingWslDriveCheckoutGitRouting } from './host-routing/wsl-drive-checkout-git-routing'
 import type { ResolvedCommand } from './host-routing/wsl-command-resolution'
 import {
@@ -26,8 +21,7 @@ import {
 } from './host-routing/git-command-resolution'
 import { prepareWindowsHostGitEnvironment } from './host-routing/windows-host-git-environment'
 import { nonInteractiveGitEnv } from './git-environment/git-process-env'
-import { spawnGitStreamChild } from './git-stream-child-spawn'
-import { isAbandonedWorkerChildError } from '../../worker-thread-child-process/worker-thread-child-process'
+import { attachGitStreamChildTermination, spawnGitStreamChild } from './git-stream-child-spawn'
 import { acquireGitAdmission } from './admission/git-subprocess-admission'
 import {
   GitCommandTimeoutError,
@@ -107,34 +101,11 @@ function streamInSpan(
           wslDistro: options.wslDistro,
           windowsHide: true
         }
-        const { child, ownedGroupChild } = spawnGitStreamChild(command, args, spawnOptions)
+        const spawned = spawnGitStreamChild(command, args, spawnOptions)
+        const { child } = spawned
         let stopping = false
-        let groupTermination: ReturnType<typeof createPosixGroupTermination> | undefined
-        let terminationReported = false
-        terminationState.current = new Promise<void>((resolveTermination) => {
-          const reportTermination = (): void => {
-            if (terminationReported) {
-              return
-            }
-            terminationReported = true
-            resolveTermination()
-          }
-          if (ownedGroupChild) {
-            groupTermination = createPosixGroupTermination(ownedGroupChild, reportTermination)
-            ownedGroupChild.once('close', groupTermination.close)
-          } else {
-            child.once('close', reportTermination)
-          }
-          // Not once: an earlier child error must not hide a later worker abandonment.
-          child.on('error', (error) => {
-            if (!child.pid) {
-              reportTermination()
-            } else if (isAbandonedWorkerChildError(error)) {
-              // A streamed read holds only admission, which a lost worker returns.
-              endAbandonedWorkerChild(child, undefined, reportTermination, true)
-            }
-          })
-        })
+        const lifecycle = attachGitStreamChildTermination(spawned, () => stopping)
+        terminationState.current = lifecycle.terminated
 
         // Retain an error observer after parser cleanup, including failed-spawn races.
         child.on('error', () => {})
@@ -145,11 +116,7 @@ function streamInSpan(
             return
           }
           stopping = true
-          if (groupTermination) {
-            void groupTermination.stop()
-          } else {
-            void killSpawnedCommandTree(child)
-          }
+          lifecycle.stop()
         }
 
         let settled = false
@@ -227,7 +194,10 @@ function streamInSpan(
           stderr += stderrDecoder.write(chunk)
         }
         function onError(error: Error): void {
-          if (groupTermination && child.pid) {
+          if (lifecycle.shouldIgnoreError(error)) {
+            return
+          }
+          if (lifecycle.shouldStopOnError(error)) {
             stopChild()
           }
           finish(error)

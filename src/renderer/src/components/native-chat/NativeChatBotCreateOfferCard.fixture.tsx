@@ -99,6 +99,15 @@ const remoteOffer: BotCreateOfferRecord = {
     agent: 'claude'
   }
 }
+const detailedRemoteOffer: BotCreateOfferRecord = {
+  ...remoteOffer,
+  proposal: {
+    ...remoteOffer.proposal,
+    watches: 'Receipts in the Finance inbox',
+    does: 'Adds each charge to the monthly spend sheet',
+    reports: 'A Friday summary of spend by category'
+  }
+}
 const remoteBot = makeBot('ledger', 'Ledger', 2000, 'mascot:D1')
 const remoteReceipt: BotOfferSourceState = {
   reservation: {
@@ -118,11 +127,24 @@ remoteStatus.result.capabilities = [
   BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY
 ]
 
-function remoteFixture(state: 'ready' | 'offline' | 'created') {
+const expand = async (frame: HTMLElement): Promise<void> => {
+  const details = frame.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')
+  if (!details) {
+    throw new Error('The seeded offer is missing its Details control')
+  }
+  details.click()
+  await new Promise(requestAnimationFrame)
+}
+
+function remoteFixture(
+  state: 'ready' | 'offline' | 'created',
+  offer: BotCreateOfferRecord = remoteOffer,
+  expanded = false
+) {
   const hostState = state === 'offline' ? 'offline' : 'live'
   const createdBots = state === 'created' ? [remoteBot] : []
   return defineFixture({
-    width: 520,
+    width: 360,
     store: {
       runtimeEnvironments: [
         {
@@ -183,14 +205,15 @@ function remoteFixture(state: 'ready' | 'offline' | 'created') {
         return call(request)
       }
     },
-    render: () => <Cards offers={[remoteOffer]} />,
+    render: () => <Cards offers={[offer]} />,
     interact: async (frame) => {
       if (state === 'offline') {
-        // The unreachable host's tooltip, open as on keyboard focus.
-        await new Promise((resolve) => setTimeout(resolve, 300))
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
-        frame.querySelector<HTMLElement>('[tabindex="0"].text-destructive')?.focus()
-        await new Promise((resolve) => setTimeout(resolve, 400))
+        const host = frame.querySelector<HTMLElement>('[tabindex="0"].text-destructive')
+        if (!host) {
+          throw new Error('The seeded offline offer did not show a host warning')
+        }
+        host.focus()
         return
       }
       const deadline = Date.now() + 2_000
@@ -202,6 +225,9 @@ function remoteFixture(state: 'ready' | 'offline' | 'created') {
                 (button) => button.textContent === 'Create bot' && !button.disabled
               )
         if (shown) {
+          if (expanded) {
+            await expand(frame)
+          }
           return
         }
         await new Promise(requestAnimationFrame)
@@ -213,12 +239,15 @@ function remoteFixture(state: 'ready' | 'offline' | 'created') {
 
 export const remoteReady = remoteFixture('ready')
 export const remoteOffline = remoteFixture('offline')
-export const remoteCreated = remoteFixture('created')
+export const remoteCreated = remoteFixture('created', detailedRemoteOffer)
+export const remoteDetailed = remoteFixture('ready', detailedRemoteOffer)
+export const remoteDetailedExpanded = remoteFixture('ready', detailedRemoteOffer, true)
 
-const expand = async (frame: HTMLElement): Promise<void> => {
-  frame.querySelector<HTMLButtonElement>('button[aria-expanded]')?.click()
-  await new Promise((resolve) => setTimeout(resolve, 400))
-}
+export const localMinimal = defineFixture({
+  width: 360,
+  setup: stub([atlas]),
+  render: () => <Cards offers={[ledger]} />
+})
 
 export const offer = defineFixture({
   width: 640,

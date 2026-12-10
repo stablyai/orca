@@ -1,30 +1,26 @@
 import type { MobilePairingConnectionMode } from '../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
-import {
-  mobileRelayMintFailureFromUnknown,
-  type MobileRelayMintFailure
-} from '../../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
-import { encodePairingOffer } from '../../../../shared/remote-runtime/pairing/pairing'
-import { PAIRING_OFFER_VERSION } from '../../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import { withTestRelayInvite } from './pairing/runtime-relay-test-invite'
 import { NETWORK_EXPOSURE_FAILED_GUIDANCE } from './pairing/network/network-exposure-guidance'
 import { createOwnerPairingAdminContext } from './pairing/pairing-offer-requests'
 import { createDelegatedPhoneServerOffer } from './pairing/delegated-phone-server-offers'
+import { mintAutomaticMobilePairingOffer } from './pairing/mobile-pairing-offer-mint'
 import type { DeviceEntry } from './pairing/device-entry'
 import type { RuntimePairingReach } from '../../../../shared/remote-runtime/pairing/runtime-pairing-reach'
 import type { PairingAdminRpcContext, RpcContext } from '../core'
-import { RuntimeRpcPairing } from './runtime-rpc-pairing'
+import { RuntimeRpcBotShareOffers } from './runtime-rpc-bot-share-offers'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
   DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE,
+  RELAY_PAIRING_REQUEST_SUPERSEDED,
   pairingUnavailable,
   type MobilePairingOffer,
-  type MobileRelayPairingProvider,
   type PairingOfferUnavailable
 } from './runtime-rpc-pairing-types'
 
 // How long an automatic mint waits for an on-demand Relay install before reporting it missing.
 const RELAY_PROVIDER_INSTALL_WAIT_MS = 15_000
 
-export class RuntimeRpcMobilePairing extends RuntimeRpcPairing {
+export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
   protected override ownerPairingAdmin(): PairingAdminRpcContext {
     return createOwnerPairingAdminContext({
       server: this,
@@ -136,30 +132,51 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcPairing {
     for (const expired of registry?.listExpiredPairingOffers('mobile') ?? []) {
       this.discardPendingMobilePairingDevice(expired.deviceId)
     }
+    if (connectionMode === 'local-only') {
+      return this.createLocalMobilePairingOffer(args)
+    }
+    return this.createAutomaticMobilePairingOffer(args, generation)
+  }
+
+  private queuePendingMobileRelayRevokes(createdByDeviceId?: string): boolean {
+    for (const offer of this.deviceRegistry?.listPendingDevices('mobile', createdByDeviceId) ??
+      []) {
+      if (offer.relayBinding && !this.queueRelayDeviceRevoke(offer.relayBinding)) {
+        return false
+      }
+    }
+    return true
+  }
+
+  private createLocalMobilePairingOffer(args: {
+    address?: string | null
+    name?: string
+    rotate?: boolean
+    offerTtlMs?: number
+    createdByDeviceId?: string
+    reach?: RuntimePairingReach
+  }): MobilePairingOffer {
+    const registry = this.deviceRegistry
     const pending = registry?.getPendingDevice(
       'mobile',
       args.offerTtlMs,
       [],
       args.createdByDeviceId
     )
-    // Rotate when connection policy changes (including pre-restart offers) or a pre-restart Relay offer cannot be re-shown.
     const switchingPendingMode =
       registry?.hasPendingMobileOfferRequiringRotation(
-        connectionMode,
+        'local-only',
         pending != null,
         args.createdByDeviceId
       ) ?? false
-    if (args.rotate || switchingPendingMode) {
-      // Durably enqueue cloud revocation for every offer rotation drops, or old invites outlive the QR.
-      // A paired client's rotation drops only its own offers, never the owner's QR.
-      for (const offer of registry?.listPendingDevices('mobile', args.createdByDeviceId) ?? []) {
-        if (offer.relayBinding && !this.queueRelayDeviceRevoke(offer.relayBinding)) {
-          return pairingUnavailable(
-            'device_registry_unavailable',
-            'Could not persist Relay cleanup before rotating the pairing code.'
-          )
-        }
-      }
+    if (
+      (args.rotate || switchingPendingMode) &&
+      !this.queuePendingMobileRelayRevokes(args.createdByDeviceId)
+    ) {
+      return pairingUnavailable(
+        'device_registry_unavailable',
+        'Could not persist Relay cleanup before rotating the pairing code.'
+      )
     }
     const direct = this.createPairingOffer({
       ...args,
@@ -170,135 +187,81 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcPairing {
       return direct
     }
     const createdNewPendingDevice = pending?.deviceId !== direct.deviceId
-    let connectionModeStored = false
-    try {
-      connectionModeStored =
-        this.deviceRegistry?.setMobilePairingConnectionMode(direct.deviceId, connectionMode) ??
-        false
-    } catch (error) {
-      console.error('[runtime] Failed to persist the pairing connection mode:', error)
-    }
-    // Persist credential mode or refuse; a QR must never pair under an unstored default policy.
-    if (!connectionModeStored) {
+    if (!this.storeMobilePairingConnectionMode(direct.deviceId, 'local-only')) {
       if (createdNewPendingDevice) {
         this.discardPendingMobilePairingDevice(direct.deviceId)
       }
       return pairingUnavailable('device_registry_unavailable', DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE)
     }
-    // Why: explicit LAN path never needs Relay; mint the direct-only offer as selected.
-    if (connectionMode === 'local-only') {
-      return { ...direct, connectionMode: 'local-only' }
-    }
-    // Anywhere cannot silently become LAN-only; remove unused pending credentials and let UI offer LAN explicitly.
-    const refuseAutomaticWithoutRelay = (
-      relayFailure: MobileRelayMintFailure
-    ): PairingOfferUnavailable => {
-      if (createdNewPendingDevice) {
-        this.discardPendingMobilePairingDevice(direct.deviceId)
-      }
-      return {
-        available: false,
-        reason: 'relay_mint_failed',
-        guidance:
-          'Orca Relay could not create a pairing invite. Use LAN (Tailscale or same Wi‑Fi) or retry Relay.',
-        relayFailure
-      }
-    }
-    if (!this.mobileRelayPairingProvider && this.mobileRelayPairingProviderInstaller) {
-      // Bounded: the install waits for the persisted proxy, which has no time limit of its own.
-      await withTimeout(
-        this.mobileRelayPairingProviderInstaller(),
-        RELAY_PROVIDER_INSTALL_WAIT_MS,
-        undefined
-      )
-    }
-    const relayProvider = this.mobileRelayPairingProvider
-    if (!relayProvider) {
-      return refuseAutomaticWithoutRelay({
-        code: 'relay_provider_unavailable',
-        stage: 'provider_missing',
-        message: 'Orca Relay is not available on this host'
-      })
-    }
-    const deviceToken = this.deviceRegistry?.getSessionToken(direct.deviceId)
-    const publicKeyB64 = this.getE2EEPublicKey()
-    if (!deviceToken || !publicKeyB64) {
-      return refuseAutomaticWithoutRelay({
-        code: 'e2ee_key_unavailable',
-        stage: 'e2ee_missing',
-        message: 'E2EE public key unavailable for Relay pairing'
-      })
-    }
-    let relayPairing: Awaited<ReturnType<MobileRelayPairingProvider['createPairingRelay']>>
+    return { ...direct, connectionMode: 'local-only' }
+  }
+
+  private createAutomaticMobilePairingOffer(
+    args: {
+      address?: string | null
+      name?: string
+      rotate?: boolean
+      offerTtlMs?: number
+      createdByDeviceId?: string
+      reach?: RuntimePairingReach
+    },
+    generation: number
+  ): Promise<MobilePairingOffer> {
+    return mintAutomaticMobilePairingOffer(
+      {
+        validatePrerequisites: (prereqArgs) => this.validatePairingOfferPrerequisites(prereqArgs),
+        getRelayProvider: () => this.mobileRelayPairingProvider,
+        installRelayProvider: this.mobileRelayPairingProviderInstaller,
+        isGenerationCurrent: (gen) => gen === this.mobilePairingOfferGeneration,
+        getDeviceRegistry: () => this.deviceRegistry,
+        getE2EEPublicKey: () => this.getE2EEPublicKey(),
+        createDirectOffer: (directArgs) =>
+          this.createPairingOffer({ ...directArgs, scope: 'mobile' }),
+        storeConnectionMode: (deviceId, mode) =>
+          this.storeMobilePairingConnectionMode(deviceId, mode),
+        setRelayDeviceBinding: (deviceId, binding) => this.setRelayDeviceBinding(deviceId, binding),
+        queuePendingRelayRevokes: (createdByDeviceId) =>
+          this.queuePendingMobileRelayRevokes(createdByDeviceId),
+        queueRelayDeviceRevoke: (binding) => this.queueRelayDeviceRevoke(binding),
+        queueOrRetainRelayDeviceRevoke: (deviceId, binding) =>
+          this.queueOrRetainRelayDeviceRevoke(deviceId, binding),
+        discardPendingDevice: (deviceId) => this.discardPendingMobilePairingDevice(deviceId),
+        superseded: () => this.relayPairingRequestSuperseded()
+      },
+      args,
+      generation
+    )
+  }
+
+  private storeMobilePairingConnectionMode(
+    deviceId: string,
+    connectionMode: MobilePairingConnectionMode
+  ): boolean {
     try {
-      relayPairing = await relayProvider.createPairingRelay(direct.deviceId)
+      return this.deviceRegistry?.setMobilePairingConnectionMode(deviceId, connectionMode) ?? false
     } catch (error) {
-      // Provider errors may contain credentials/metadata; log validated codes only.
-      const relayFailure = mobileRelayMintFailureFromUnknown({
-        stage: 'create_pairing_relay',
-        error,
-        fallbackCode: 'relay_mint_failed',
-        fallbackMessage: 'Relay pairing invite request failed'
-      })
-      console.warn(`[runtime] Failed to create Relay pairing invite: ${relayFailure.code}`)
-      return refuseAutomaticWithoutRelay(relayFailure)
-    }
-    if (
-      generation !== this.mobilePairingOfferGeneration ||
-      relayProvider !== this.mobileRelayPairingProvider ||
-      !this.deviceRegistry?.matchesDeviceToken(direct.deviceId, deviceToken) ||
-      this.deviceRegistry?.getMobilePairingConnectionMode(direct.deviceId) !== 'automatic'
-    ) {
-      this.queueOrRetainRelayDeviceRevoke(direct.deviceId, relayPairing.binding)
-      if (createdNewPendingDevice) {
-        this.discardPendingMobilePairingDevice(direct.deviceId)
-      }
-      return this.relayPairingRequestSuperseded()
-    }
-    try {
-      if (!this.setMobileRelayBinding(direct.deviceId, relayPairing.binding)) {
-        this.queueOrRetainRelayDeviceRevoke(direct.deviceId, relayPairing.binding)
-        return refuseAutomaticWithoutRelay({
-          code: 'relay_binding_failed',
-          stage: 'binding_failed',
-          message: 'Could not store Relay binding for the pairing device'
-        })
-      }
-    } catch (error) {
-      console.warn('[runtime] Failed to persist Relay pairing binding:', error)
-      this.queueOrRetainRelayDeviceRevoke(direct.deviceId, relayPairing.binding)
-      return refuseAutomaticWithoutRelay({
-        code: 'relay_binding_failed',
-        stage: 'binding_failed',
-        message: 'Could not store Relay binding for the pairing device'
-      })
-    }
-    return {
-      ...direct,
-      connectionMode: 'automatic',
-      pairingUrl: encodePairingOffer({
-        v: PAIRING_OFFER_VERSION,
-        endpoint: direct.endpoint,
-        deviceToken,
-        publicKeyB64,
-        pairedDeviceId: direct.deviceId,
-        scope: 'mobile',
-        relay: relayPairing.relay
-      })
+      console.error('[runtime] Failed to persist the pairing connection mode:', error)
+      return false
     }
   }
 
+  /** Test-only, dev builds (runtime-relay-endpoint.ts): a paired-desktop offer with a Relay invite. */
+  withTestRelayInvite<T extends { pairingUrl: string; deviceId: string }>(offer: T) {
+    return withTestRelayInvite(offer, {
+      provider: async () => {
+        const install = this.mobileRelayPairingProviderInstaller
+        if (!this.mobileRelayPairingProvider && install) {
+          await withTimeout(install(), RELAY_PROVIDER_INSTALL_WAIT_MS, undefined)
+        }
+        return this.mobileRelayPairingProvider
+      },
+      bind: (deviceId, binding) => this.setRelayDeviceBinding(deviceId, binding),
+      retain: (deviceId, binding) => this.queueOrRetainRelayDeviceRevoke(deviceId, binding)
+    })
+  }
+
   protected relayPairingRequestSuperseded(): PairingOfferUnavailable {
-    return {
-      available: false,
-      reason: 'relay_mint_failed',
-      guidance: 'The Relay pairing request was replaced by a newer connection choice.',
-      relayFailure: {
-        code: 'relay_request_superseded',
-        stage: 'binding_failed',
-        message: 'Relay pairing request superseded'
-      }
-    }
+    return RELAY_PAIRING_REQUEST_SUPERSEDED
   }
 
   /** Drop a never-scanned mobile pending credential after a failed Anywhere mint. */

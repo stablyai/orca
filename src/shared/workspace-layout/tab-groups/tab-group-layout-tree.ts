@@ -131,7 +131,7 @@ export function collapseGroupLayout(
   }
 }
 
-/** collapseGroupLayout's values for its one worktree: a null layout deletes the entry. */
+/** collapseGroupLayout's values for its one worktree: a null layout deletes the entry; an active group other than the closed one keeps focus. */
 export function collapseWorktreeGroupLayout<A extends string | undefined>(
   currentLayout: TabGroupLayoutNode,
   currentActiveGroupId: A,
@@ -141,7 +141,9 @@ export function collapseWorktreeGroupLayout<A extends string | undefined>(
   return {
     layout: removeGroupLayoutLeaf(currentLayout, groupId),
     activeGroupId:
-      findSiblingGroupId(currentLayout, groupId) ?? fallbackGroupId ?? currentActiveGroupId
+      currentActiveGroupId === undefined || currentActiveGroupId === groupId
+        ? (findSiblingGroupId(currentLayout, groupId) ?? fallbackGroupId ?? currentActiveGroupId)
+        : currentActiveGroupId
   }
 }
 
@@ -174,7 +176,8 @@ export function moveGroupLeafBesideBranch(
   groupId: string,
   fromGroupId: string,
   toGroupId: string,
-  side: 'left' | 'right' | 'up' | 'down'
+  side: 'left' | 'right' | 'up' | 'down',
+  ratio = 0.5
 ): TabGroupLayoutNode | null {
   const leaf: TabGroupLayoutNode = { type: 'leaf', groupId }
   const direction = side === 'left' || side === 'right' ? 'horizontal' : 'vertical'
@@ -198,7 +201,7 @@ export function moveGroupLeafBesideBranch(
       direction,
       first: leafFirst ? leaf : node,
       second: leafFirst ? node : leaf,
-      ratio: 0.5
+      ratio
     }
   }
   const rest = removeGroupLayoutLeaf(root, groupId)

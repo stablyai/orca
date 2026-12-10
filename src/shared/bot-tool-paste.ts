@@ -130,6 +130,58 @@ function expandsVariable(line: string, backslashEscapes: boolean): boolean {
   return false
 }
 
+/**
+ * The pasted lines with each trailing-backslash continuation joined where a POSIX shell joins it:
+ * not after an escaping backslash, inside single quotes or on a whole-line `#` comment. Windows
+ * keeps backslashes literal and joins only a standalone ` \` or one before an indented line, as in
+ * bash-style docs snippets, so a path ending in a separator (`C:\srv\`) stays a path.
+ */
+function joinLineContinuations(text: string, backslashEscapes: boolean): string[] {
+  const lines = text.split(/\r?\n/)
+  const joined: string[] = []
+  let pending = ''
+  let quote: "'" | '"' | null = null
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+    const line = lines[lineIndex]
+    if (pending === '' && line.trim().startsWith('#')) {
+      joined.push(line)
+      continue
+    }
+    let continues = false
+    // Only a line ending in a backslash can continue, so only its quotes need reading.
+    if (line.endsWith('\\')) {
+      for (let index = 0; index < line.length; index++) {
+        const char = line[index]
+        if (quote === "'") {
+          if (char === "'") {
+            quote = null
+          }
+        } else if (char === '\\') {
+          if (index === line.length - 1) {
+            const next = lines[lineIndex + 1]
+            continues =
+              next !== undefined && (backslashEscapes || /(^|\s)\\$/.test(line) || /^\s/.test(next))
+          } else if (backslashEscapes) {
+            index += 1
+          }
+        } else if (char === quote) {
+          quote = null
+        } else if (quote === null && (char === "'" || char === '"')) {
+          quote = char
+        }
+      }
+    }
+    if (continues) {
+      pending += line.slice(0, -1)
+      continue
+    }
+    joined.push(pending + line)
+    pending = ''
+    quote = null
+  }
+  return joined
+}
+
 function pastedLineServer(
   line: string,
   platform: NodeJS.Platform,
@@ -189,10 +241,7 @@ export function parseMcpServersPaste(
     }
     servers = read.map((entry) => entry.server)
   } else {
-    servers = text
-      // A shell line continuation joins the lines exactly where it sits.
-      .replace(/\\\r?\n/g, '')
-      .split(/\r?\n/)
+    servers = joinLineContinuations(text, platform !== 'win32')
       .map((line) => line.trim().replace(/^\$\s+/, ''))
       .filter((line) => line !== '' && !line.startsWith('#'))
       .map((line) => pastedLineServer(line, platform, t))

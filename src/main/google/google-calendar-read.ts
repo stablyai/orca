@@ -100,7 +100,7 @@ const EventsSchema = lazyZodSchema(() =>
 )
 
 /** `calendar:<calendar id>:event:<event id>`, as list prints it; a bare event id is on --calendar. */
-export function parseCalendarEventRef(
+function parseCalendarEventRef(
   ref: string,
   calendar: string | undefined
 ): { calendarId: string | undefined; eventId: string } {
@@ -149,6 +149,30 @@ export async function pickCalendar(
       ? `No calendar is named "${id}". \`orca calendar list --calendars\` lists them.`
       : `Several calendars are named "${id}"; pass one's id: ${matches.map((entry) => entry.id).join(', ')}.`
   )
+}
+
+export const findCalendarEvent = (api: GoogleApi, calendar: CalendarEntry, eventId: string) =>
+  api.find(
+    'calendar',
+    `${CALENDAR}/calendars/${encodeURIComponent(calendar.id)}/events/${eventId}`,
+    parseGoogleJson(EventSchema)
+  )
+
+/** The event a ref names. Google keeps a deleted event as a cancelled tombstone. */
+export async function findLiveCalendarEvent(
+  api: GoogleApi,
+  args: { ref: string; calendar?: string }
+): Promise<{ calendar: CalendarEntry; event: CalendarEvent }> {
+  const target = parseCalendarEventRef(args.ref, args.calendar)
+  const calendar = await pickCalendar(api, target.calendarId)
+  const event = await findCalendarEvent(api, calendar, target.eventId)
+  if (!event) {
+    throw new GoogleToolError(`There is no such event on ${nameOf(calendar)}.`)
+  }
+  if (event.status === 'cancelled') {
+    throw new GoogleToolError(`That event on ${nameOf(calendar)} was cancelled.`)
+  }
+  return { calendar, event }
 }
 
 async function listCalendarEntries(api: GoogleApi): Promise<CalendarEntry[]> {
@@ -250,16 +274,7 @@ export async function getCalendarEvent(
   api: GoogleApi,
   args: { ref: string; calendar?: string; now: number }
 ): Promise<CalendarEventView> {
-  const target = parseCalendarEventRef(args.ref, args.calendar)
-  const calendar = await pickCalendar(api, target.calendarId)
-  const event = await api.find(
-    'calendar',
-    `${CALENDAR}/calendars/${encodeURIComponent(calendar.id)}/events/${target.eventId}`,
-    parseGoogleJson(EventSchema)
-  )
-  if (!event) {
-    throw new GoogleToolError(`There is no such event on ${nameOf(calendar)}.`)
-  }
+  const { calendar, event } = await findLiveCalendarEvent(api, args)
   const organizer = event.organizer?.displayName ?? event.organizer?.email
   return {
     account: api.email,

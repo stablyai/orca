@@ -1,5 +1,11 @@
 import { expect, it } from 'vitest'
-import { ACP_PROTOCOL_VERSION, type InitializeResponse } from '../generated/acp-protocol.generated'
+import {
+  ACP_PROTOCOL_VERSION,
+  NewSessionRequestSchema,
+  type InitializeResponse,
+  type McpCapabilities,
+  type McpServer
+} from '../generated/acp-protocol.generated'
 import { AcpAgentError } from '../transport/acp-errors'
 import { setupAcpSession } from './acp-session-setup'
 
@@ -79,4 +85,40 @@ it('never falls back to session/load when session/resume fails even if loadSessi
     )
   ).rejects.toBe(resumeError)
   expect(calls).toEqual(['session/resume'])
+})
+
+it('opens a session with only the MCP transports the agent advertises', async () => {
+  const orca: McpServer = {
+    type: 'http',
+    name: 'orca',
+    url: 'http://127.0.0.1:9477/api/v1/agent/mcp',
+    headers: []
+  }
+  const figma: McpServer = { name: 'figma', command: '/opt/figma-mcp', args: [], env: [] }
+  const events: McpServer = {
+    type: 'sse',
+    name: 'events',
+    url: 'http://127.0.0.1:9/sse',
+    headers: []
+  }
+  const open = async (
+    mcpCapabilities: McpCapabilities | undefined,
+    sessionId?: string
+  ): Promise<string[]> => {
+    let sent: string[] = []
+    await setupAcpSession(
+      { ...INITIALIZED, agentCapabilities: { ...INITIALIZED.agentCapabilities, mcpCapabilities } },
+      { cwd: '/workspace', mcpServers: [orca, figma, events], sessionId },
+      async (_method, params, schema) => {
+        const { mcpServers } = NewSessionRequestSchema.parse(params)
+        sent = mcpServers.map((server) => server.name)
+        return schema.parse({ sessionId: 'sess-1' })
+      }
+    )
+    return sent
+  }
+  expect(await open(undefined)).toEqual(['orca', 'figma', 'events'])
+  expect(await open({})).toEqual(['figma'])
+  expect(await open({}, 'conv-1')).toEqual(['figma'])
+  expect(await open({ http: true })).toEqual(['orca', 'figma'])
 })

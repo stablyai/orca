@@ -26,7 +26,7 @@ export function BotItemWaitCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const title = t('bots.items.activity.waitingOn', 'Waiting on')
-  const name = event ? botItemActorName(event, item, t) : title
+  const name = event ? botItemActorName(event, item, t, bot) : title
   return (
     <BotItemActivityCard
       role="article"

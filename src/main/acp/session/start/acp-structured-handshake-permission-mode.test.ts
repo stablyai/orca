@@ -36,12 +36,20 @@ async function openChat(
     spec = HERMES_LAUNCH_SPEC,
     wanted = 'ask',
     failure = new AcpAgentError(-32603, BUSY),
-    modeOptions = []
+    modeOptions = [],
+    omitPermissionConfigOption = false,
+    launchVersion,
+    agentVersion,
+    kept = false
   }: {
     spec?: AcpLaunchSpec
     wanted?: AgentChatPermissionChoice
     failure?: Error | null
     modeOptions?: { value: string; name: string }[]
+    omitPermissionConfigOption?: boolean
+    launchVersion?: string
+    agentVersion?: string
+    kept?: boolean
   } = {}
 ) {
   const writes: { configId: string; value: string }[] = []
@@ -50,22 +58,29 @@ async function openChat(
     spec.dialect.permissionConfig?.defaultId ??
     (spec.agent === 'antigravity' ? 'mode' : 'edit_approval_policy')
   const response = {
-    configOptions: [
-      {
-        id: permissionId,
-        name: 'Permissions',
-        category: permissionCategory,
-        type: 'select' as const,
-        currentValue: running,
-        options: modeOptions
-      }
-    ]
+    configOptions: omitPermissionConfigOption
+      ? []
+      : [
+          {
+            id: permissionId,
+            name: 'Permissions',
+            category: permissionCategory,
+            type: 'select' as const,
+            currentValue: running,
+            options: modeOptions
+          }
+        ]
   }
   const connection = {
     exited: false,
     closed: false,
+    ...(kept ? { kept: { agentExited: false } } : {}),
     stderrTail: () => '',
-    initialize: async () => ({ protocolVersion: 1, agentCapabilities: { loadSession: true } }),
+    initialize: async () => ({
+      protocolVersion: 1,
+      agentCapabilities: { loadSession: true },
+      ...(agentVersion ? { agentInfo: { name: spec.agent, version: agentVersion } } : {})
+    }),
     requestExtension: async () => {
       throw new AcpAgentError(-32601, 'Method not found')
     },
@@ -97,6 +112,7 @@ async function openChat(
     spec,
     cwd: tmpdir(),
     env: {},
+    ...(launchVersion ? { version: launchVersion } : {}),
     resume: reopen
       ? { sessionId: 'hermes-1', key: 'k', mayBeUnsaved: async () => false, lossKeys: [] }
       : undefined
@@ -147,8 +163,12 @@ async function openChat(
       : {}),
     error: error instanceof Error ? error.message : error,
     ...(error instanceof AgentSessionAcquisitionRefusal ? { refusalReason: error.reason } : {}),
+    ...(agentCliInstallationProblemOf(error)
+      ? { installProblem: agentCliInstallationProblemOf(error) }
+      : {}),
     reported: options.reportedPermissionMode(child.permissionModes),
-    childPermission: child.permission
+    childPermission: child.permission,
+    answersRequests: acpAnswersRequests(child.spec)
   }
 }
 
@@ -163,7 +183,7 @@ describe('a chat open while the agent runs a turn', () => {
   })
 
   it('attaches under the enforced mode when a Hermes reopen gets a mid-turn busy refusal (stricter wanted)', async () => {
-    expect(await openChat(true, 'session', { wanted: 'ask' })).toEqual({
+    expect(await openChat(true, 'session', { wanted: 'ask' })).toMatchObject({
       writes: ['ask'],
       error: OPENED,
       reported: 'full-access',
@@ -172,7 +192,7 @@ describe('a chat open while the agent runs a turn', () => {
   })
 
   it('never elevates command auto-approval when a Hermes reopen defers full-access mid-turn', async () => {
-    expect(await openChat(true, 'ask', { wanted: 'full-access' })).toEqual({
+    expect(await openChat(true, 'ask', { wanted: 'full-access' })).toMatchObject({
       writes: ['session'],
       error: OPENED,
       reported: 'ask',
@@ -401,5 +421,95 @@ describe('a chat open while the agent runs a turn', () => {
     await expect(
       applyAcpPermissionModeWithDeferral(legacySession, 'auto', { timeoutMs: 1_000 })
     ).rejects.toThrow(/requires a restart/)
+  })
+
+  it('falls back to legacy Ask/Full access when Copilot version probe was inconclusive and session lacks allow_all', async () => {
+    // Unknown pre-launch version + no allow_all selector in configOptions: Ask and Full access proceed without writing allow_all.
+    expect(
+      await openChat(false, '', {
+        spec: COPILOT_LAUNCH_SPEC,
+        wanted: 'ask',
+        failure: null,
+        omitPermissionConfigOption: true
+      })
+    ).toMatchObject({
+      writes: [],
+      error: OPENED,
+      reported: 'ask',
+      childPermission: 'ask',
+      answersRequests: true
+    })
+    expect(
+      await openChat(true, '', {
+        spec: COPILOT_LAUNCH_SPEC,
+        wanted: 'full-access',
+        failure: null,
+        omitPermissionConfigOption: true
+      })
+    ).toMatchObject({
+      writes: [],
+      error: OPENED,
+      reported: 'full-access',
+      childPermission: 'full-access',
+      answersRequests: true
+    })
+
+    // Auto still fails closed when the version probe is inconclusive.
+    expect(
+      await openChat(false, '', {
+        spec: COPILOT_LAUNCH_SPEC,
+        wanted: 'auto',
+        failure: null,
+        omitPermissionConfigOption: true
+      })
+    ).toMatchObject({
+      writes: [],
+      refusalReason: 'autoPermissionUnavailable'
+    })
+    expect(
+      await openChat(false, '', {
+        spec: COPILOT_LAUNCH_SPEC,
+        wanted: 'auto',
+        failure: null,
+        omitPermissionConfigOption: true,
+        agentVersion: '1.0.116'
+      })
+    ).toMatchObject({
+      writes: [],
+      installProblem: { agent: 'copilot', installedVersion: '1.0.116', minimumVersion: '1.0.119' }
+    })
+
+    // A kept legacy Copilot reattach skips --version; initialize.agentInfo restores Orca-answered Full access.
+    expect(
+      await openChat(true, '', {
+        spec: COPILOT_LAUNCH_SPEC,
+        wanted: 'full-access',
+        failure: null,
+        omitPermissionConfigOption: true,
+        agentVersion: '1.0.116',
+        kept: true
+      })
+    ).toMatchObject({
+      writes: [],
+      error: OPENED,
+      reported: 'full-access',
+      childPermission: 'full-access',
+      answersRequests: true
+    })
+
+    // Known 1.0.119+ still fails closed if allow_all is missing or unconfirmed.
+    expect(
+      await openChat(false, '', {
+        spec: COPILOT_LAUNCH_SPEC,
+        wanted: 'full-access',
+        failure: null,
+        omitPermissionConfigOption: true,
+        launchVersion: '1.0.119'
+      })
+    ).toMatchObject({
+      writes: ['on'],
+      writeConfigIds: ['allow_all'],
+      error: 'Permission mode could not be confirmed'
+    })
   })
 })

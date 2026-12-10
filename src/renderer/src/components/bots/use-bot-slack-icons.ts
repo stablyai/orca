@@ -174,7 +174,8 @@ export function publishBotSlackIcon(bot: Bot): void {
   const look = botSlackIconLook(bot)
   // An outfit from a newer Orca is left to a window that can draw it.
   const drawable = !bot.avatarOutfit || wornBotOutfit(bot.avatarOutfit) !== null
-  if (!look || !drawable || !(bot.slack || bot.github)) {
+  // A shared agent's icon is its owner's window's to draw.
+  if (!look || !drawable || !(bot.slack || bot.github) || bot.shareViewer) {
     return
   }
   const key = botRefKey(bot)

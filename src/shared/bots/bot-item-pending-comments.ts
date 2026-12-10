@@ -4,6 +4,7 @@
 import type * as React from 'react'
 import { createNonSecureContextUuid } from '../identifiers/non-secure-context-uuid'
 import {
+  BOT_ITEM_LIMITS,
   botItemCommentImages,
   parseBotItemEventId,
   type BotItemCommentSkill,
@@ -328,6 +329,13 @@ export function createBotItemPendingCommentsHook({
       retry: (id) => {
         const entry = read(key).find((candidate) => candidate.event.id === id)
         if (entry?.failed && !entry.mayHaveArrived) {
+          if (botItemPendingCommentText(entry).length > BOT_ITEM_LIMITS.text) {
+            delivery.failed(
+              new Error(`Comment must be at most ${BOT_ITEM_LIMITS.text} characters.`),
+              false
+            )
+            return
+          }
           update(key, id, { failed: false })
           deliver(key, entry, delivery)
         }

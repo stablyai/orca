@@ -20,14 +20,11 @@ import type {
   AddWorktreeResult,
   GitWorktreeExecOptions
 } from '../worktree-operation-options'
-import {
-  gitExecOptions,
-  resolveWorktreeAddTimeoutMs,
-  worktreeAddTimeoutMessage
-} from '../worktree-operation-options'
+import { gitExecOptions, worktreeAddTimeoutMessage } from '../worktree-operation-options'
 import { bumpWorktreeScanGeneration } from '../catalog/worktree-scan-cache'
 import { assertNoPendingWorktreeRemovalConflict } from '../../../workspaces/removal/worktree-removal-table'
 import { createWorktreeCheckoutProgressReader } from './worktree-checkout-progress'
+import { runWorktreeAddWithMissingRegistrationRecovery } from './worktree-add-missing-registration'
 
 export type WorktreeAddBaseContext = Pick<AddWorktreeResult, 'localBaseRefUpdateSuggestion'> & {
   effectiveBase: string
@@ -267,7 +264,8 @@ async function performAddWorktree(
           'Reuse branch requires a remote-tracking ref when the local branch is missing.'
         )
       }
-      args.push(effectiveBase)
+      // Pin to the probed commit OID when available so creation and failure cleanup share one start point.
+      args.push(baseContext.effectiveBaseOid ?? effectiveBase)
     }
   }
   // Read Git's existing stderr meter without requesting extra progress output.
@@ -276,12 +274,16 @@ async function performAddWorktree(
       ? createWorktreeCheckoutProgressReader(options.onCheckoutProgress)
       : null
   try {
-    await gitExecFileAsync([...(await checkoutWorkersArgs), ...args], {
-      ...gitExecOptions(repoPath, options),
-      ...(!noCheckout ? { admissionClass: 'checkout' as const } : {}),
-      // Resolve per call so later environment overrides take effect.
-      timeout: resolveWorktreeAddTimeoutMs(),
-      ...(checkoutProgress ? { onStderr: checkoutProgress.read } : {})
+    await runWorktreeAddWithMissingRegistrationRecovery({
+      repoPath,
+      worktreePath,
+      branch,
+      base: baseContext,
+      addArgs: args,
+      checkoutWorkersArgs,
+      noCheckout,
+      options,
+      onStderr: checkoutProgress?.read
     })
   } catch (error) {
     // Settle the refresh before leaving the caller's maintenance pause on failure.

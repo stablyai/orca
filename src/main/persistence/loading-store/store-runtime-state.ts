@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import type { WorkspaceSessionPartitionId } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import { removeStaleDurableWriteTempFiles } from '../../filesystem/durable-file-write'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
@@ -6,12 +7,11 @@ import type {
   WorkspaceSessionOperationListener,
   WorkspaceSessionWriteListener
 } from './workspace-sessions/workspace-session-write-listeners'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type {
   StateWriteListener,
   WorktreeMetaWriteListener
 } from './profile-writing/write-scheduling'
-import type { PartitionEditorViews } from './workspace-sessions/layout-editor-views'
+import type { PartitionHeldLayout } from './workspace-sessions/held-layouts'
 import type { ActiveViewPreference } from '../preferences/active-view-preference'
 import {
   getProfileTerminalScrollbackSnapshotRoot,
@@ -43,9 +43,9 @@ export type DurableProfileStateMutation<T> = {
   persist?: boolean | 'if-dirty'
   rollback?: () => void
   /** Absent means any host may have changed; otherwise notify only listed partitions. */
-  writtenHostIds?: readonly ExecutionHostId[]
+  writtenHostIds?: readonly WorkspaceSessionPartitionId[]
   /** The workspaces a listed host's write changed; a listed host absent here may have changed any. */
-  writtenWorkspaces?: ReadonlyMap<ExecutionHostId, ReadonlySet<string>>
+  writtenWorkspaces?: ReadonlyMap<WorkspaceSessionPartitionId, ReadonlySet<string>>
 }
 
 export type StoreRuntimeOptions = {
@@ -53,6 +53,7 @@ export type StoreRuntimeOptions = {
   storageAuthority?: AutomationStorageAuthority
   profileStateAuthority?: ProfileStatePersistenceAuthority
   paneShellPath?: (defaultShell: string | undefined) => string
+  protectedSecrets?: ProtectedSecretPersistence
 }
 
 export class StoreRuntimeState {
@@ -88,6 +89,8 @@ export class StoreRuntimeState {
   firstPendingSaveAt: number | null = null
   /** Null requests complete-document fallback. */
   dirtyProfileStateDomains: Set<string> | null = new Set()
+  /** Session domains whose loaded or last-committed snapshot is confirmed on disk when not dirty. */
+  readonly durableSessionDomains = new Set<string>()
   readonly automationRunsChanges = new AutomationRunsChangeTracker()
   githubCacheDirty = false
   githubCachePersistedAt = Date.now()
@@ -103,7 +106,7 @@ export class StoreRuntimeState {
   readonly staleGithubCacheTempCleanup: Promise<void>
   readonly staleProfileStateTempCleanup: Promise<void>
   readonly gitUsernameCache = new Map<string, string>()
-  readonly protectedSecrets = new ProtectedSecretPersistence()
+  readonly protectedSecrets: ProtectedSecretPersistence
   loadNeedsSave = false
   originalExperimentalNativeChat?: { readonly experimentalNativeChat: unknown }
   flushOrThrow!: () => void
@@ -121,7 +124,7 @@ export class StoreRuntimeState {
   /** In-memory host/leaf binding generations; layout-owner builds only. */
   readonly ptyBindingGenerations = new Map<string, number>()
   /** In-memory editor views by partition; layout-owner builds only. */
-  readonly layoutEditorViews = new Map<ExecutionHostId, PartitionEditorViews>()
+  readonly heldLayouts = new Map<WorkspaceSessionPartitionId, PartitionHeldLayout>()
   readonly stateWriteListeners = new Set<StateWriteListener>()
   readonly worktreeMetaWriteListeners = new Set<WorktreeMetaWriteListener>()
   // This store's workspaceMetadata position: a new epoch per process, one seq per published record.
@@ -138,6 +141,7 @@ export class StoreRuntimeState {
     this.storageAuthority = options.storageAuthority ?? 'desktop'
     this.profileStateAuthority = options.profileStateAuthority
     this.paneShellPath = options.paneShellPath ?? resolveNewPaneShellPath
+    this.protectedSecrets = options.protectedSecrets ?? new ProtectedSecretPersistence()
     this.staleProfileStateTempCleanup = this.profileStateAuthority
       ? removeStaleDurableWriteTempFiles(this.dataFile, {
           minimumAgeMs: STALE_DURABLE_WRITE_TEMP_AGE_MS

@@ -29,7 +29,6 @@ export type PtySpawnResult = TerminalLaunchResult & {
   shellReadyArmed?: boolean
   /** OS shell PID for subtree memory collection; null when the host cannot publish one during spawn. */
   pid?: number | null
-  rootStartedAtMs?: number
   /** Minimal allowlisted launch ownership returned by daemon reattach. */
   launchAgent?: TuiAgent
   /** The unretired launch main armed before a restart, returned by daemon reattach. */
@@ -51,6 +50,8 @@ export type PtySpawnResult = TerminalLaunchResult & {
   providerSequence?: {
     value: number
     generation: 'continued' | 'reset'
+    /** Order of the daemon connection that answered, so endpoint losses order against this snapshot. */
+    connection?: number
   }
   /** Snapshot kitty flags seed hidden runtime query replies; renderers reassert after replay screen switches. */
   snapshotKittyKeyboardFlags?: number
