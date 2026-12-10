@@ -76,7 +76,9 @@ const EXTRA_CARRIERS: Partial<Record<TuiAgent, readonly string[]>> = {
   antigravity: ['-mode', '-dangerously-skip-permissions'],
   // Why: Kimi rejects --yolo (and its aliases) combined with --auto.
   kimi: ['-y', '--yolo', '--yes', '--auto-approve'],
-  copilot: COPILOT_PERMISSION_CARRIERS
+  copilot: COPILOT_PERMISSION_CARRIERS,
+  // Why: `aiwork tui` rejects a repeated `-y`, and these aliases are the same switch.
+  aiwork: ['--yes', '--dangerously-skip-permissions']
 }
 const CODEX_VALUES = [
   '-a',

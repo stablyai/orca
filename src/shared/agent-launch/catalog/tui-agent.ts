@@ -46,3 +46,4 @@ export type TuiAgent =
   | 'dsh' // DeepSeek Harness (`dsh`, launched through its `dsh-tui` terminal profile)
   | 'reasonix' // Reasonix (DeepSeek-native, `reasonix` CLI)
   | 'jcode'
+  | 'aiwork' // AiWork (`aiwork`, `aiworkcn` or `aiworkcli` launcher; runs the `aiwork-tui` terminal UI)

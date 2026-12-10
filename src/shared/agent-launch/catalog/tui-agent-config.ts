@@ -341,15 +341,14 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   jcode: { detectCmd: 'jcode', launchCmd: 'jcode', expectedProcess: 'jcode', promptInjectionMode: 'stdin-after-start', suppressOscColorQueryReplies: true },
   // Bare `reasonix` opens its interactive TUI; `-p`/`run` are headless one-shots.
   // prettier-ignore
-  reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' }
+  reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' },
+  // Why: `-y` is a `tui` option and aiwork-tui owns the foreground; its `--prompt` sits behind `aiwork tui --`. China and global releases name the launcher `aiworkcn` and `aiworkcli`; an unrelated `aiwork` CLI lacks aiwork-tui; its tools run in a daemon without the pane's ORCA_* env.
+  // prettier-ignore
+  aiwork: { detectCmd: 'aiwork', detectCmdAliases: ['aiworkcn', 'aiworkcli'], detectRequiredCommands: ['aiwork-tui'], launchCmd: 'aiwork tui', expectedProcess: 'aiwork-tui', promptInjectionMode: 'stdin-after-start', toolsLackTerminalHandle: true }
 }
 
-export const TUI_AGENT_CONFIG: Record<TuiAgent, TuiAgentConfig> = Object.fromEntries(
-  Object.entries(TUI_AGENT_CONFIG_SOURCE).map(([agent, source]) => [
-    agent,
-    resolveTuiAgentConfig(source)
-  ])
-) as Record<TuiAgent, TuiAgentConfig>
+// prettier-ignore
+export const TUI_AGENT_CONFIG: Record<TuiAgent, TuiAgentConfig> = Object.fromEntries(Object.entries(TUI_AGENT_CONFIG_SOURCE).map(([agent, source]) => [agent, resolveTuiAgentConfig(source)])) as Record<TuiAgent, TuiAgentConfig>
 
 export function isTuiAgent(value: unknown): value is TuiAgent {
   return typeof value === 'string' && Object.hasOwn(TUI_AGENT_CONFIG, value)
