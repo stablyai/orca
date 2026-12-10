@@ -14,7 +14,7 @@ export function wslDistroUnverifiableMessage(distro: string): string {
 
 // Any wording after the sentence counts, so callers that phrase the remedy differently still match.
 const NOT_RUNNING_REFUSAL =
-  /WSL distro '[^']+' is not running\.|WSL didn't answer whether '[^']+' is running/
+  /WSL distro '([^']+)' is not running\.|WSL didn't answer whether '([^']+)' is running/
 
 /**
  * The gate's stopped or unverifiable refusal, matched by text: over IPC and RPC only the message
@@ -23,4 +23,17 @@ const NOT_RUNNING_REFUSAL =
 export function isWslDistroNotRunningRefusal(error: unknown): boolean {
   const message = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
   return NOT_RUNNING_REFUSAL.test(message)
+}
+
+/** The distro a stopped or unverifiable refusal names, lower-cased; null for any other error. */
+export function wslNotRunningRefusalDistro(error: unknown): string | null {
+  const message = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
+  const match = NOT_RUNNING_REFUSAL.exec(message)
+  return (match?.[1] ?? match?.[2])?.toLowerCase() ?? null
+}
+
+/** Only the stopped refusal: WSL said the distro is not running, rather than not answering. */
+export function isWslDistroStoppedRefusal(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
+  return NOT_RUNNING_REFUSAL.exec(message)?.[1] !== undefined
 }

@@ -85,7 +85,7 @@ export type UsageRateLimitFailureKind =
 /** Renderer-only: why a provider set up on this device shows no usage under the owning host. */
 export type OwnerNotSetUpPlaceholder =
   | { kind: 'not-configured'; ownerLabel: string; signInSavedHereOnly: boolean }
-  /** The host reports Claude on API-key billing and with no login alike, so it cannot say which. */
+  /** Hosts before API-key detection report Claude on API-key billing and with no login alike. */
   | { kind: 'claude-unknown'; ownerLabel: string }
 
 /** The account and runtime slot whose credentials a reading used; a null id is System default. */
@@ -118,6 +118,8 @@ export type UsageRateLimitMetadata = {
   account?: { id: string | null; email: string | null }
   /** True when signed in with a session whose usage endpoint is not yet supported (e.g. Grok Build 2.0). */
   unsupportedUsage?: boolean
+  /** When this login was last seen signed out, kept through later non-sign-in failures; not shown. */
+  signedOutAt?: number
 }
 
 export type ProviderRateLimits = {

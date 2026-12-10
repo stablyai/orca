@@ -34,6 +34,7 @@ import { PRCommentComposer } from './PRCommentComposer'
 import { NotReady, ScreenFrame, type ScreenProps } from '../pr-tab-screen-frame'
 import { livePrDetails, readyPrData } from '../use-mobile-pr-tab'
 import { visibleWithOverflow } from '../../../../../../src/shared/list-overflow'
+import { formatReviewNumber } from '../mobile-gitlab-mr-adapter'
 
 type CommentsFilter = 'unresolved' | 'all'
 // Each row parses Markdown; page so a long timeline cannot stall the JS thread.
@@ -91,8 +92,14 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
   const openPage = visibleWithOverflow(open, limit)
   const resolvedPage = visibleWithOverflow(resolved, resolvedLimit)
   const { commentActions } = tab
+  const provider = data?.provider ?? tab.provider ?? 'github'
+  const isGitLab = provider === 'gitlab'
   const isPr = details?.item.type === 'pr'
-  const rowActions = usePrThreadActions(isPr ? commentActions : undefined, data?.pr.prRepo)
+  const rowActions = usePrThreadActions(
+    isPr ? commentActions : undefined,
+    data?.pr.prRepo,
+    provider
+  )
   const canComment = isPr && canAddRootComment(data?.pr.state ?? null)
   const { hostCapabilities } = useHostProtocolGates()
   const hasBotFindings = unresolved.some((group) =>
@@ -120,7 +127,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
           onPress: () =>
             void tab.triage.launch('resolve-comments', () =>
               buildPRCommentsResolutionPrompt({
-                reviewKind: 'PR',
+                reviewKind: isGitLab ? 'MR' : 'PR',
                 reviewNumber: data.pr.number,
                 reviewTitle: data.pr.title,
                 reviewUrl: data.pr.url,
@@ -153,22 +160,41 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
     setLimit(COMMENT_PAGE)
     setFilter(value)
   }
+  const refLabel = data ? formatReviewNumber(provider, data.pr.number) : ''
   const subtitle = data
     ? filter === 'unresolved'
-      ? t('pullRequest.screens.commentsSubtitleUnresolved', '#{{number}} · {{count}} unresolved', {
-          number: data.pr.number,
-          count: unresolved.length
-        })
-      : t('pullRequest.screens.commentsSubtitleAll', '#{{number}} · {{count}} in all', {
-          number: data.pr.number,
-          count: groups.length
-        })
+      ? isGitLab
+        ? t(
+            'pullRequest.screens.commentsSubtitleUnresolvedMr',
+            '!{{number}} · {{count}} unresolved',
+            {
+              number: data.pr.number,
+              count: unresolved.length
+            }
+          )
+        : t(
+            'pullRequest.screens.commentsSubtitleUnresolved',
+            '#{{number}} · {{count}} unresolved',
+            {
+              number: data.pr.number,
+              count: unresolved.length
+            }
+          )
+      : isGitLab
+        ? t('pullRequest.screens.commentsSubtitleAllMr', '!{{number}} · {{count}} in all', {
+            number: data.pr.number,
+            count: groups.length
+          })
+        : t('pullRequest.screens.commentsSubtitleAll', '#{{number}} · {{count}} in all', {
+            number: data.pr.number,
+            count: groups.length
+          })
     : undefined
 
   const list = (
     <ScreenFrame
       title={t('pullRequest.commentsSection.title', 'Comments')}
-      subtitle={details ? subtitle : data ? `#${data.pr.number}` : undefined}
+      subtitle={details ? subtitle : data ? refLabel : undefined}
       onBack={onBack}
       trailing={
         <NavBarButton
@@ -194,9 +220,15 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
             {commentActions.error ? <Text style={styles.error}>{commentActions.error}</Text> : null}
             {canComment && data ? (
               <PRCommentComposer
-                placeholder={t('pullRequest.screens.commentOnPr', 'Comment on #{{number}}…', {
-                  number: data.pr.number
-                })}
+                placeholder={
+                  isGitLab
+                    ? t('pullRequest.screens.commentOnMr', 'Comment on !{{number}}…', {
+                        number: data.pr.number
+                      })
+                    : t('pullRequest.screens.commentOnPr', 'Comment on #{{number}}…', {
+                        number: data.pr.number
+                      })
+                }
                 submitLabel={t('pullRequest.commentsSection.comment', 'Comment')}
                 submitting={commentActions.isRootBusy}
                 draftKey={commentActions.draftKey(null)}

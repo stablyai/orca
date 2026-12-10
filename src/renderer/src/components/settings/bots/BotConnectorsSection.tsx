@@ -7,14 +7,16 @@ import {
   type BotConnectorEntry,
   useBotConnectorInventory
 } from '@/components/bots/bot-connector-entries'
-import { ACCOUNT_CONNECTORS } from '@/components/bots/bot-connectors'
+import { ACCOUNT_CONNECTORS, useBotConnectorAvailable } from '@/components/bots/bot-connectors'
 import {
   BotComposioAppRow,
   BotComposioProblemRow
 } from '@/components/bots/composio/BotComposioAppRow'
 import { useWebhooksConnector } from '@/components/bots/webhooks/use-webhooks-connector'
 import { Button } from '@/components/ui/button'
+import { BotDiscordCard } from '@/components/bots/discord/BotDiscordCard'
 import { BotGitHubCard } from '@/components/bots/github/BotGitHubCard'
+import { BotTelegramCard } from '@/components/bots/telegram/BotTelegramCard'
 import { BotGoogleCard } from '@/components/bots/google/BotGoogleCard'
 import { BotLinearCard } from '@/components/bots/linear/BotLinearCard'
 import { BotSlackCard } from '@/components/bots/slack/BotSlackCard'
@@ -60,6 +62,10 @@ function BotConnectorEntryCard({
       return <BotSlackCard bot={bot} teamId={entry.teamId} title={title} />
     case 'linear':
       return <BotLinearCard bot={bot} linear={entry.linear} title={title} />
+    case 'discord':
+      return <BotDiscordCard bot={bot} server={entry.discord} title={title} />
+    case 'telegram':
+      return <BotTelegramCard bot={bot} link={entry.telegram} title={title} />
     case 'github':
       return <BotGitHubCard bot={bot} installation={entry.installation} title={title} />
     case 'google':
@@ -92,10 +98,11 @@ export function BotNoConnectors({ bot }: { bot: Bot }): React.JSX.Element {
 
 function NoConnectors({ bot, onAdd }: { bot: Bot; onAdd: (() => void) | null }): React.JSX.Element {
   const t = useTranslate()
+  const available = useBotConnectorAvailable(bot.hostId)
   return (
     <div className="flex flex-col items-center gap-3 px-4 py-8 text-center">
       <div className="flex gap-2">
-        {ACCOUNT_CONNECTORS.filter((connector) => connector.available).map((connector) => (
+        {ACCOUNT_CONNECTORS.filter((connector) => available(connector)).map((connector) => (
           <BotAppBrandLogo key={connector.id} app={connector} />
         ))}
       </div>

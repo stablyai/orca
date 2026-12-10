@@ -11,6 +11,7 @@ import { useForceReconnect } from '../../transport/connection/host-client-hooks'
 import { useWorkspaceClient } from '../../worktree/execution-hosts/use-workspace-client'
 import { useHostConnectionInputs } from '../../transport/connection/client-context-connection-metrics'
 import { useHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
+import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-handoff'
 
 // Keep the screen importable by the page: native route modules mount the shell.
@@ -44,9 +45,12 @@ export function MobileDiffReviewRouteScreen() {
   const hostConnection = useHostConnectionInputs(hostId)
 
   const openSession = useCallback(() => {
-    const query = name ? `?${new URLSearchParams({ name }).toString()}` : ''
+    const query = new URLSearchParams({
+      ...(name ? { name } : {}),
+      [BRIDGE_OPEN_INTENT_ROUTE_PARAM]: '1'
+    })
     router.replace(
-      `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(worktreeId)}${query}`
+      `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(worktreeId)}?${query}`
     )
   }, [hostId, name, router, worktreeId])
 

@@ -336,6 +336,8 @@ export type NativeChatMessage = AgentJournalProducerLinkage & {
   pendingSend?: 'active' | 'queued'
   /** Client-derived submission facts; never persisted and independent of transcript placement. */
   deliveryState?: 'pending' | 'unknown'
+  /** Sent into a running turn whose agent has yet to read it. */
+  unreadSteer?: true
   queuedMessageId?: string
   /** A person's steer the host holds, under `queuedMessageId`, until the running turn takes it in:
    *  drawn as sent, though still queued, and read by a question card as its queue card. */

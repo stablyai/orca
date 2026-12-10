@@ -4,8 +4,11 @@ import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/
 import { runWithLaunchPath } from '../shell-environment/hydrate-shell-path'
 import { getWindowsAdministratorRelaunchOptions } from '../../windows/windows-administrator-restart'
 import { BACKGROUND_OPEN_ARG } from '../../../shared/app-lifecycle/launch/background-open-argv'
+import { WILL_QUIT_TEARDOWN_DEADLINE_MS } from '../../../shared/app-lifecycle/shutdown/quit-teardown-deadline'
 import { writeRuntimeRestartMarker } from '../../runtime/rpc/server/runtime-restart-marker-file'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
+import type { Store } from '../../persistence/loading-store/store'
+import { withinProfilePersistenceDeadline } from '../../orca-profiles/storage/profile-persistence-deadline'
 
 export type AppRelaunchReason =
   | 'admin-restart'
@@ -23,7 +26,54 @@ export function relaunchApp(
 ): void {
   // Persist the cause before relaunch can exit this process.
   recordDurableCrashBreadcrumb('app_relaunch_requested', { ...data, reason })
-  runWithLaunchPath(() => app.relaunch(options ?? defaultRelaunchOptions()))
+  try {
+    // Typed void, but Electron returns false when it cannot start the relauncher.
+    const registered: unknown = runWithLaunchPath(() =>
+      app.relaunch(options ?? defaultRelaunchOptions())
+    )
+    if (registered === false) {
+      throw new Error('Electron could not register the relaunch')
+    }
+  } catch (error) {
+    const cause = error instanceof Error ? error.name : typeof error
+    recordDurableCrashBreadcrumb('app_relaunch_failed', { reason }, cause)
+    throw error
+  }
+}
+
+/** For restarts that quit either way: a failure is already recorded, so the caller quits without relaunching. */
+export function relaunchAppIfPossible(
+  reason: AppRelaunchReason,
+  data?: CrashReportBreadcrumbData
+): void {
+  try {
+    relaunchApp(reason, data)
+  } catch {
+    // relaunchApp recorded app_relaunch_failed.
+  }
+}
+
+/** Commits a relaunch that relaunchApp already registered. */
+export function scheduleAppRelaunchExit(
+  store: Pick<Store, 'flushPendingOrThrowAsync'>,
+  beforeExit: () => void
+): void {
+  setTimeout(async () => {
+    await runBeforeRelaunchCleanup(beforeExit)
+    // The relay can accept settings writes between the preflight save and the committed fence.
+    await runBeforeRelaunchCleanup(() =>
+      withinProfilePersistenceDeadline(
+        (signal) =>
+          store.flushPendingOrThrowAsync({
+            drainToStableGeneration: false,
+            trackedOnly: true,
+            signal
+          }),
+        WILL_QUIT_TEARDOWN_DEADLINE_MS
+      )
+    )
+    app.exit(0)
+  }, 150)
 }
 
 // The user restarted Orca, so the new window comes forward even when `orca open` started this one.
