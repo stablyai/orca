@@ -39,6 +39,7 @@ import type { deliverCodexServerRequest } from '../session-lifecycle/codex-struc
 import { codexAcquisitionNotificationHandler } from './codex-structured-acquisition-notification'
 import { codexStartFailure } from '../../app-server/codex-startup-outcome'
 import { codexEchoedSend } from '../journal/codex-structured-journal-translation-turns'
+import { codexExternalLoginChanged } from '../session-lifecycle/codex-external-login-changed'
 
 export async function acquireCodexStructuredSession(input: {
   input: StructuredAgentSessionAcquireInput
@@ -261,6 +262,14 @@ export async function acquireCodexStructuredSession(input: {
       acquisition.drain()
       translator?.dispose()
     }
+    const externalLoginChanged =
+      account === 'system' &&
+      !launch.customCommand &&
+      !launch.ephemeral &&
+      launch.codexHome &&
+      process.processStartTimeMs !== null
+        ? codexExternalLoginChanged(connection, launch.codexHome, process.processStartTimeMs)
+        : undefined
     attempt.open = (openInput) =>
       openCodexStructuredSession(
         {
@@ -279,6 +288,7 @@ export async function acquireCodexStructuredSession(input: {
             primaryThreadId = threadId
           },
           forceCloseUnexpected: input.forceCloseUnexpected,
+          ...(externalLoginChanged ? { externalLoginChanged } : {}),
           ...(unbindReadingControl ? { unbindReadingControl } : {})
         },
         openInput

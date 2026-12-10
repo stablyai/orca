@@ -59,6 +59,7 @@ type CodexOpenContext = {
   acquisitions: CodexAcquisitionRegistry
   attempt: CodexAcquisitionAttempt
   connection: CodexAppServerConnection
+  externalLoginChanged?: () => Promise<boolean>
   translator: CodexJournalTranslator | null
   dispatchEchoes: CodexDispatchEchoes
   subagentExecutions: CodexSubagentExecutions
@@ -218,6 +219,7 @@ export async function openCodexStructuredSession(
     account: start.account,
     codexHome: launch.codexHome,
     connection,
+    ...(start.externalLoginChanged ? { externalLoginChanged: start.externalLoginChanged } : {}),
     ...codexSessionLifecycle(input.fence, generation),
     threadId: opened.threadId,
     historyMode: opened.historyMode,

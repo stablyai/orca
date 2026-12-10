@@ -84,7 +84,8 @@ export type CodexAppServerConnection = {
     /** See `StructuredAgentSessionAdapter.keptLaunchOutgrown`; present on a reattached app-server. */
     launchOutgrown?: (
       toolsOutdated: boolean,
-      owesWork: () => Promise<boolean>
+      owesWork: () => Promise<boolean>,
+      changedLogin?: boolean
     ) => Promise<boolean | 'pending' | undefined>
   }
 }

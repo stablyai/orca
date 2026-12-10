@@ -94,13 +94,10 @@ export type StructuredAgentSessionAdapterStop = {
   promptCacheClock?(sessionId: string): AgentSessionPromptCacheClock | null
   /** Open work, keyed as the provider's relay work markers key it, for a detached idle stop. */
   relayOpenWork?(sessionId: string, rootTurnRunning: boolean): Record<string, string[][]> | null
-  /** A kept agent the chat reattached: true when it lacks the tools its launch has and ending it
-   *  loses no replayed output (the next new turn starts a child that has them); 'pending' when it
-   *  lacks them but its replay isn't durable yet (the send neither reaches it nor ends it); false
-   *  when no tools refresh may end it (it owes work, its replay isn't durable, or its work can't be
-   *  seen); undefined with nothing to protect. Only when a refresh could follow (it lacks tools, or
-   *  `toolsOutdated`, the host's `launchTools.outdated`) does it ask `owesWork`, then may wait for
-   *  its replay's last ack, so the send that follows reaches the fresh agent. */
+  /** True when the provider needs a fresh launch and can stop safely; 'pending' while its replay
+   *  must become durable; false when owed work or unacknowledged replay blocks a refresh; undefined
+   *  when the provider has no reason to replace or protect this child. `toolsOutdated` reports the
+   *  host's own tool check. A provider can also detect a login change inside a kept child's home. */
   keptLaunchOutgrown?(
     sessionId: string,
     toolsOutdated: boolean,
