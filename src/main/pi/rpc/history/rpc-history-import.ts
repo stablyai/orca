@@ -123,11 +123,10 @@ export async function createPiHistoryImportPlan(input: {
     if (saved.has(agentJournalItemKey(identity))) {
       continue
     }
-    const message = decodePiSessionEntryLine(JSON.stringify(entry), entry.id)
-    if (!message) {
+    const parts = decodePiSessionEntryLine(JSON.stringify(entry), entry.id, identity)
+    if (parts.length === 0) {
       continue
     }
-    const body = legacyItemBody(message)
     if (entryIds.length === 0 && input.divider) {
       batch.push(
         journalLifecycleItemMutation(
@@ -137,17 +136,20 @@ export async function createPiHistoryImportPlan(input: {
         )
       )
     }
-    // History imports must never become sends eligible for delivery recovery.
-    batch.push(
-      journalLifecycleItemMutation(
-        {
-          turnScope: AGENT_JOURNAL_THREAD_SCOPE,
-          ...(body.kind === 'message' && body.role === 'user' ? { echoOf: null } : {})
-        },
-        identity,
-        body
+    for (const part of parts) {
+      const body = legacyItemBody(part.message)
+      // History imports must never become sends eligible for delivery recovery.
+      batch.push(
+        journalLifecycleItemMutation(
+          {
+            turnScope: AGENT_JOURNAL_THREAD_SCOPE,
+            ...(body.kind === 'message' && body.role === 'user' ? { echoOf: null } : {})
+          },
+          part.identity,
+          body
+        )
       )
-    )
+    }
     entryIds.push(entry.id)
   }
   return batch.size === 0

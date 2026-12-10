@@ -21,7 +21,56 @@ export function decodeOmpTranscriptLine(
   line: string,
   fallbackId: string
 ): NativeChatMessage | null {
-  const record = parseJsonObject(line)
+  return decodeOmpTranscriptRecord(parseJsonObject(line), fallbackId)
+}
+
+/** Pi journals can represent several rows from one message, unlike the OMP line reader. */
+export function decodePiTranscriptRecord(
+  record: Record<string, unknown>,
+  fallbackId: string
+): NativeChatMessage[] {
+  const message = record.type === 'message' ? asRecord(record.message) : null
+  if (message?.role === 'assistant' && Array.isArray(message.content)) {
+    const id = extractString(record.id) ?? fallbackId
+    const timestamp = parseTimestamp(record.timestamp)
+    const parts: NativeChatMessage[] = []
+    for (const raw of message.content) {
+      const item = asRecord(raw)
+      const block = ompContentBlock(item)
+      if (!block) {
+        continue
+      }
+      const role = item?.type === 'thinking' ? 'reasoning' : 'assistant'
+      const previous = parts.at(-1)
+      if (previous?.role === role) {
+        previous.blocks.push(block)
+      } else {
+        parts.push({
+          id,
+          role,
+          blocks: [block],
+          timestamp,
+          source: 'transcript',
+          ...(role === 'reasoning' ? { state: 'completed' } : {})
+        })
+      }
+    }
+    const last = parts.at(-1)
+    if (last) {
+      // Token accounting belongs to the whole response, not to each run of blocks.
+      Object.assign(last, ompServing(message))
+      return parts
+    }
+    // A wholly empty aborted message still gets the ordinary interruption row.
+  }
+  const single = decodeOmpTranscriptRecord(record, fallbackId)
+  return single ? [single] : []
+}
+
+function decodeOmpTranscriptRecord(
+  record: Record<string, unknown> | null,
+  fallbackId: string
+): NativeChatMessage | null {
   if (
     !record ||
     (record.type !== 'message' && record.type !== 'custom_message' && record.type !== 'compaction')
