@@ -79,6 +79,15 @@ describe('clearing every item of a bot through an event', () => {
     expect(readBotItemsCleared({ id: 'other-59', hostId: 'local' })).toBe(5)
   })
 
+  it('sends every clear of one click over more than 50 bots', () => {
+    call.mockImplementation(() => new Promise(() => {}))
+    for (let index = 0; index < 51; index += 1) {
+      markBotItemsCleared({ id: `other-${index}`, hostId: 'local' }, 5)
+    }
+    expect(call).toHaveBeenCalledTimes(51)
+    expect(readBotItemsCleared({ id: 'other-50', hostId: 'local' })).toBe(5)
+  })
+
   it('sends a newer clear made while one is on its way once that one lands', async () => {
     let land: (value: unknown) => void = () => {}
     call.mockImplementationOnce(() => new Promise((resolve) => (land = resolve)))

@@ -57,12 +57,12 @@ function raise(cursors: Map<string, number>, bot: BotRef, at: number | null): vo
   }
   cursors.delete(key)
   cursors.set(key, at)
-  // Oldest first; a clear on its way is never evicted, so the newer one waiting behind it still goes once it lands.
+  // Oldest first, never the one just raised; a clear on its way stays, so a newer one behind it still goes.
   for (const candidate of cursors.keys()) {
     if (cursors.size <= MAX_MARKS) {
       break
     }
-    if (cursors !== clears || !sendingClears.has(candidate)) {
+    if (candidate !== key && (cursors !== clears || !sendingClears.has(candidate))) {
       cursors.delete(candidate)
     }
   }
