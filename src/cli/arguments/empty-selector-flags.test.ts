@@ -4,7 +4,8 @@ import { dispatch } from '../dispatch/dispatch'
 import { RuntimeClient } from '../runtime/client'
 
 // An empty selector used to read as "flag omitted": --parent created a root item, --worktree started
-// the worker in the caller's workspace, --on started it on this machine, and --bot acted on the caller's bot.
+// the worker in the caller's workspace, --on started it on this machine, --bot acted on the caller's bot,
+// and bot item --for/--chat sent the item to the wrong bot or chat.
 function clientWithSpy() {
   const client = new RuntimeClient('/tmp/orca-unused', 1_000, null, null)
   const call = vi.spyOn(client, 'call').mockImplementation(async () => ({
@@ -36,6 +37,17 @@ describe('empty selector flags', () => {
     ['bot tools rm', 'bot', ['bot', 'tools', 'rm'], [['name', 'n']]],
     ['bot work list', 'bot', ['bot', 'work', 'list'], []],
     ['bot item list', 'bot', ['bot', 'item', 'list'], []],
+    ['bot item add', 'for', ['bot', 'item', 'add'], [['title', 't']]],
+    ['bot item add', 'chat', ['bot', 'item', 'add'], [['title', 't']]],
+    [
+      'bot item reassign',
+      'chat',
+      ['bot', 'item', 'reassign'],
+      [
+        ['id', '1'],
+        ['to', 'bot:other']
+      ]
+    ],
     ['automations trigger-options', 'bot', ['automations', 'trigger-options'], []],
     ['automations create', 'bot', ['automations', 'create'], [['trigger', 'daily']]],
     [
@@ -48,7 +60,29 @@ describe('empty selector flags', () => {
       ]
     ],
     ['cookie delete', 'domain', ['cookie', 'delete'], [['name', 'n']]],
-    ['cookie delete', 'url', ['cookie', 'delete'], [['name', 'n']]]
+    ['cookie delete', 'url', ['cookie', 'delete'], [['name', 'n']]],
+    ['set offline', 'state', ['set', 'offline'], []],
+    [
+      'emulator tap',
+      'device',
+      ['emulator', 'tap'],
+      [
+        ['x', '0.5'],
+        ['y', '0.5']
+      ]
+    ],
+    [
+      'emulator tap',
+      'emulator',
+      ['emulator', 'tap'],
+      [
+        ['x', '0.5'],
+        ['y', '0.5']
+      ]
+    ],
+    ['emulator kill', 'device', ['emulator', 'kill'], []],
+    ['emulator list', 'worktree', ['emulator', 'list'], []],
+    ['emulator attach', 'device', ['emulator', 'attach'], []]
   ] as const)('%s rejects an empty --%s', async (_name, flag, path, base) => {
     const { client, call } = clientWithSpy()
     const flags = new Map<string, string | boolean>([...base, [flag, '']])
@@ -62,5 +96,12 @@ describe('empty selector flags', () => {
     const { client, call } = clientWithSpy()
     await dispatch(['bot', 'new-chat'], { flags: new Map(), client, cwd: '/tmp', json: true })
     expect(call.mock.calls).toEqual([['bots.chat.reset', {}]])
+  })
+
+  it('set offline without --state still toggles', async () => {
+    const { client, call } = clientWithSpy()
+    const flags = new Map<string, string | boolean>([['page', 'page-1']])
+    await dispatch(['set', 'offline'], { flags, client, cwd: '/tmp', json: true })
+    expect(call).toHaveBeenCalledWith('browser.setOffline', { state: undefined, page: 'page-1' })
   })
 })

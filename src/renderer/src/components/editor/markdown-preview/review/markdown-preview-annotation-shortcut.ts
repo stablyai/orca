@@ -9,28 +9,50 @@ export function isMarkdownPreviewAddReviewNoteShortcut(
   return keybindingMatchesAction('editor.addReviewNote', event, platform, keybindings)
 }
 
-function closestAnnotationBlockKey(node: Node | null, root: HTMLElement): string | null {
+function closestAnnotationBlock(node: Node | null, root: HTMLElement): Element | null {
   const element = node instanceof Element ? node : (node?.parentElement ?? null)
   const block = element?.closest('[data-annotation-block-key]') ?? null
-  if (!block || !root.contains(block)) {
-    return null
+  return block && root.contains(block) ? block : null
+}
+
+/** The selected text when the selection lies wholly in `block`'s document text, so a note quotes it, not the whole block. */
+export function getMarkdownAnnotationSelectedText(
+  block: Element,
+  selection: Selection | null
+): string | undefined {
+  if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
+    return undefined
   }
-  return block.getAttribute('data-annotation-block-key')
+  const range = selection.getRangeAt(0)
+  if (!block.contains(range.startContainer) || !block.contains(range.endContainer)) {
+    return undefined
+  }
+  // Note cards render inside blocks, including nested ones; their text must never become a quote.
+  for (const controls of block.querySelectorAll('.markdown-annotation-controls')) {
+    if (range.intersectsNode(controls)) {
+      return undefined
+    }
+  }
+  return selection.toString().trim() || undefined
 }
 
 /** Choose the composer’s annotation block from a noncollapsed selection within this preview. */
-export function getMarkdownAnnotationBlockKeyForSelection(
+function getMarkdownAnnotationSelectionTarget(
   root: HTMLElement,
   selection: Selection | null
-): string | null {
+): { blockKey: string; selectedText: string | undefined } | null {
   if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
     return null
   }
   // For multi-block selections, prefer the anchor block, then the focus block.
-  return (
-    closestAnnotationBlockKey(selection.anchorNode, root) ??
-    closestAnnotationBlockKey(selection.focusNode, root)
-  )
+  const block =
+    closestAnnotationBlock(selection.anchorNode, root) ??
+    closestAnnotationBlock(selection.focusNode, root)
+  const blockKey = block?.getAttribute('data-annotation-block-key')
+  if (!block || !blockKey) {
+    return null
+  }
+  return { blockKey, selectedText: getMarkdownAnnotationSelectedText(block, selection) }
 }
 
 export function previewHasAnnotationBlockKey(root: HTMLElement, blockKey: string): boolean {
@@ -46,7 +68,7 @@ export function previewHasAnnotationBlockKey(root: HTMLElement, blockKey: string
 export type MarkdownPreviewAddReviewNoteKeyResult =
   | { action: 'ignore' }
   | { action: 'consume' }
-  | { action: 'open'; blockKey: string }
+  | { action: 'open'; blockKey: string; selectedText: string | undefined }
   | { action: 'clear-stale-and-ignore' }
 
 export function resolveMarkdownPreviewAddReviewNoteKey(options: {
@@ -90,9 +112,9 @@ export function resolveMarkdownPreviewAddReviewNoteKey(options: {
     if (event.repeat) {
       return { action: 'clear-stale-and-ignore' }
     }
-    const blockKey = getMarkdownAnnotationBlockKeyForSelection(root, selection)
-    if (blockKey) {
-      return { action: 'open', blockKey }
+    const target = getMarkdownAnnotationSelectionTarget(root, selection)
+    if (target) {
+      return { action: 'open', ...target }
     }
     return { action: 'clear-stale-and-ignore' }
   }
@@ -102,9 +124,9 @@ export function resolveMarkdownPreviewAddReviewNoteKey(options: {
     return { action: 'ignore' }
   }
 
-  const blockKey = getMarkdownAnnotationBlockKeyForSelection(root, selection)
-  if (blockKey) {
-    return { action: 'open', blockKey }
+  const target = getMarkdownAnnotationSelectionTarget(root, selection)
+  if (target) {
+    return { action: 'open', ...target }
   }
   return { action: 'ignore' }
 }

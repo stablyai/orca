@@ -31,6 +31,16 @@ describe('telegramCardFace', () => {
     expect(face.description).toContain('Maya Lin (@mayalin)')
   })
 
+  it('says a bot connected by token is waiting for its pair code until someone claims it', () => {
+    const unclaimed = { ...LIVE_BASE, ownerTelegramUserId: undefined, ownerName: undefined }
+    const link = { ...LINK, ownerTelegramUserId: undefined, ownerName: undefined }
+    const waiting = telegramCardFace(link, { status: 'ready', telegram: { bots: [unclaimed] } })
+    expect(waiting.kind).toBe('unclaimed')
+    expect(waiting.status?.label).toBe('Waiting for the pair code')
+    const claimed = telegramCardFace(link, { status: 'ready', telegram: { bots: [LIVE_BASE] } })
+    expect(claimed.status).toBeNull()
+  })
+
   it('surfaces privacy-on only when canReadAllGroupMessages is false', () => {
     const face = telegramCardFace(LINK, {
       status: 'ready',

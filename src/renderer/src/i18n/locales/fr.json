@@ -9862,7 +9862,6 @@
           "2e3dd0bc29": "Appareil révoqué",
           "711231348f": "Échec de la copie du code d'appairage",
           "e3c427e020": "Échec de la génération du QR code",
-          "cb9067c1c1": "Le transport WebSocket n'est pas actif",
           "d714614dbf": "Échec de l'actualisation des interfaces réseau",
           "ff865419dc": "Après 30 minutes",
           "d4ba07d914": "Après 5 minutes",
@@ -17178,7 +17177,6 @@
           "6a66e38943": "Échec de la copie du code d'appairage",
           "3c1f7168bb": "Code d'appairage copié",
           "4c8bd11c1a": "Échec de la génération du code d'appairage",
-          "b353e18de1": "Le transport WebSocket n'est pas actif",
           "4e1eb5d55c": "Échec de la révocation de l'appareil",
           "255372e6e8": "Appareil révoqué",
           "diagnosticsCopied": "Diagnostics copiés",
@@ -24711,6 +24709,7 @@
     "orchestration": {
       "workerAutoClose": {
         "keepOpen": "Garder ouvert",
+        "badge": "Worker",
         "bannerRunning": "Se ferme {{minutes}} min après la fin",
         "bannerFinished": "Terminé · fermeture dans {{countdown}}",
         "bannerFinishedStatus": "Worker terminé · fermeture prochaine",
@@ -32062,9 +32061,7 @@
       "turnOnMemorySaver": "Activer l'Économiseur de mémoire"
     },
     "disk": {
-      "title": "Votre disque est presque plein",
-      "description": "Trouvez les espaces de travail dont vous n'avez plus besoin dans Paramètres > Nettoyage des espaces de travail.",
-      "reviewOld": "Passer en revue les anciens espaces de travail"
+      "title": "Votre disque est presque plein"
     },
     "dontShowAgain": "Ne plus afficher"
   },

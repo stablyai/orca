@@ -8821,7 +8821,6 @@
           "2e3dd0bc29": "Dispositivo revogado",
           "711231348f": "Falha ao copiar o código de pareamento",
           "e3c427e020": "Falha ao gerar o código QR",
-          "cb9067c1c1": "O transporte WebSocket não está em execução",
           "d714614dbf": "Falha ao atualizar as interfaces de rede",
           "ff865419dc": "Após 30 minutos",
           "d4ba07d914": "Após 5 minutos",
@@ -18989,7 +18988,6 @@
           "6a66e38943": "Falha ao copiar o código de pareamento",
           "3c1f7168bb": "Código de pareamento copiado",
           "4c8bd11c1a": "Falha ao gerar o código de pareamento",
-          "b353e18de1": "O transporte WebSocket não está em execução",
           "4e1eb5d55c": "Falha ao revogar o dispositivo",
           "255372e6e8": "Dispositivo revogado",
           "diagnosticsCopied": "Diagnósticos copiados",
@@ -25832,6 +25830,7 @@
     "orchestration": {
       "workerAutoClose": {
         "keepOpen": "Manter aberto",
+        "badge": "Worker",
         "bannerRunning": "Fecha {{minutes}} min após terminar",
         "bannerFinished": "Concluído · fecha em {{countdown}}",
         "bannerFinishedStatus": "Worker concluído · fecha em breve",
@@ -32493,9 +32492,7 @@
       "turnOnMemorySaver": "Ativar Economia de Memória"
     },
     "disk": {
-      "title": "Seu disco está quase cheio",
-      "description": "Encontre espaços de trabalho de que você não precisa mais em Configurações > Limpeza de Espaços de Trabalho.",
-      "reviewOld": "Revisar espaços de trabalho antigos"
+      "title": "Seu disco está quase cheio"
     },
     "dontShowAgain": "Não mostrar novamente"
   },

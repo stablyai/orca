@@ -20,8 +20,7 @@ vi.mock(
   () => ({ isAgentSessionProviderSwitchReleased: () => true })
 )
 
-// A card picked for another agent leaves a failed turn's agent behind: the failure holds only that
-// agent's own work, and Interrupt & send ends the running turn without a Stop.
+// A pick passes a failed turn of the agent it leaves; Interrupt & send ends the turn with no Stop.
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => {
   await rig?.dispose()
@@ -99,6 +98,11 @@ async function claudeChat(supportsTurnInterrupt = true): Promise<QueuedMessageTe
   return rig
 }
 
+/** Waits for the queue's next drain step, and any delivery it starts, to finish. */
+function drained(current: QueuedMessageTestRig): Promise<void> {
+  return current.host.wakeQueuedMessages.andDeliver(SESSION)
+}
+
 /** The sends handed to the provider that carry `text`. */
 function dispatched(current: QueuedMessageTestRig, text: string) {
   return current.dispatch.mock.calls.filter(([call]) => JSON.stringify(call).includes(text))
@@ -129,8 +133,7 @@ it("keeps a pick behind the failed agent's own card, in queue order", async () =
 
   await providerTurn(working, 'completed', 'failure')
   expect(await current.queuePause()).toEqual({ reason: 'failed' })
-  // ast-grep-ignore: test-no-real-time-wait -- proving no claim happens needs a window for one to.
-  await new Promise((resolve) => setTimeout(resolve, 300))
+  await drained(current)
   expect(current.dispatch.mock.calls).toHaveLength(before)
   expect(await current.handoff(own)).toBeUndefined()
   expect(await current.handoff(pick)).toBeUndefined()
@@ -164,8 +167,7 @@ it.each(['interrupted', 'failed'] as const)(
     await eventually(() => expect(dispatched(current, 'continue on Codex')).toHaveLength(1))
     expect(await journal().queuedMessages.userStopInForce()).toBeNull()
     expect(await current.queuePause()).toBeNull()
-    // ast-grep-ignore: test-no-real-time-wait -- proving no second handoff needs a window for one to.
-    await new Promise((resolve) => setTimeout(resolve, 300))
+    await drained(current)
     expect(dispatched(current, 'continue on Codex')).toHaveLength(1)
   }
 )
@@ -176,9 +178,8 @@ it('does not interrupt for a pick that waits behind another card', async () => {
   await queue(current, 'then fix the tests')
   const pick = await queue(current, 'continue on Codex', 'codex')
 
+  // The interrupt, when there is one, is asked for before the reply.
   expect(await current.sendNow(pick)).toMatchObject({ ok: true, value: { queued: {} } })
-  // ast-grep-ignore: test-no-real-time-wait -- proving no interrupt happens needs a window for one to.
-  await new Promise((resolve) => setTimeout(resolve, 300))
   expect(current.interruptTurn).not.toHaveBeenCalled()
 })
 
