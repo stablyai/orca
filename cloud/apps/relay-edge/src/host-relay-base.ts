@@ -247,6 +247,8 @@ export abstract class HostRelayBase extends DurableObject<Env> {
     // During webSocketClose the closing socket is still listed; clear it first so it can't count as live.
     this.attach(ws, null)
     if (a.k === 'control' && a.phase === 'active') { metric(this.env, 'control_close', 1, String(code), [], '', a.place) }
+    // Never seated: the phase reached says where the handshake stopped (phones only see 4404).
+    else if (a.k === 'control') { metric(this.env, 'control_handshake_end', 1, a.phase, [a.openedAt === undefined ? -1 : Date.now() - a.openedAt], String(code), a.place) }
     if (a.k === 'control' && a.phase === 'active' && !this.activeControl()) {
       await this.ctx.storage.put<LastControlClose>(LAST_CONTROL_CLOSE_KEY, { goneAt, closedAt: Date.now(), code })
       const session = await this.readSession()

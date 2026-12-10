@@ -11,6 +11,7 @@ import { RELAY_PROTOCOL_LIMITS } from '../../../packages/relay-contract/src/prot
 import { SPLICE_SLOTS, makeConnId, parseConnId } from './splice-slot'
 import type { CredentialReservation } from './edge-backend'
 import { b64url } from './bytes'
+import { metric } from './metrics'
 import { HostRelayControl } from './host-relay-control'
 import { GENERIC_REJECT_REASON, type Conn, type AuthorizeResult, type ConfirmResult } from './host-relay-base'
 
@@ -80,6 +81,8 @@ export abstract class HostRelayPhones extends HostRelayControl {
       // The spike backend has no user binding; the database path must match the seated user.
       (reservation.userId === '' || reservation.userId === control.a.claims.userId)
     if (!seated || !control) {
+      const why = !control || control.a.generation === undefined ? 'no_control' : !this.authActive(control.a) ? 'auth_expired' : 'user_mismatch'
+      metric(this.env, 'phone_unseated', 1, why, [], '', control?.a.place)
       await this.backend.failReservation(reservation).catch(() => {})
       return this.missedSeat(reservation)
     }
