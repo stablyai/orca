@@ -1,4 +1,5 @@
 import type { RepoIconPickResult } from '../../../shared/repository/appearance/repo-icon-pick-failure-copy'
+import type { CustomAcpAgentIconPickResult } from '../../../shared/agent-launch/catalog/custom-acp-agent-icon'
 import { ipcRenderer } from 'electron'
 import type {
   ShellOpenExternalEditorRequest,
@@ -59,6 +60,9 @@ export const shellApi = {
 
   pickRepoIconImage: (): Promise<RepoIconPickResult> =>
     ipcRenderer.invoke('shell:pickRepoIconImage'),
+
+  pickAgentIconImage: (): Promise<CustomAcpAgentIconPickResult> =>
+    ipcRenderer.invoke('shell:pickAgentIconImage'),
 
   pickAudio: (): Promise<string | null> => ipcRenderer.invoke('shell:pickAudio'),
 

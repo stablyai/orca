@@ -1499,6 +1499,14 @@
       "chatCommandTerminalOnly": "The Command setting only applies when {{agent}} opens in the CLI. Chats launch {{agent}} with {{command}}.",
       "customAcpName": "Name",
       "customAcpNameFailed": "Couldn't save the name",
+      "customAcpIcon": "Icon",
+      "customAcpIconChoose": "Choose image…",
+      "customAcpIconRemove": "Remove",
+      "customAcpIconFailed": "Couldn't save the icon",
+      "customAcpIconErrors": {
+        "unsupported": "Agent icons must be PNG, JPEG, SVG or WebP files.",
+        "tooLarge": "Agent icon image must be 256KB or smaller."
+      },
       "agentActions": "{{agent}} actions",
       "showAgentDetails": "Show {{agent}} details",
       "hideAgentDetails": "Hide {{agent}} details",

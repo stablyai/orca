@@ -62,7 +62,7 @@ import { AgentDetectionCatalog } from '@/components/settings/agents/launch/Agent
 import type { AgentCatalogRowProps } from '@/components/settings/agents/launch/AgentCatalogRow'
 import { HostAgentEnvironmentEditor } from '@/components/settings/agents/launch/HostAgentEnvironmentEditor'
 import { buildCodexSessionSourceHomeControl } from '@/components/agent/launch-settings/codex-session-source-home-control'
-import { CustomAcpAgentNameInput } from './CustomAcpAgentNameInput'
+import { CustomAcpAgentIdentityInputs } from './CustomAcpAgentIconInput'
 import { buildAgentOpensAs } from '@/lib/agent-session/launch/native-chat-provider-choice'
 import {
   AgentChatRuntimeArea,
@@ -302,7 +302,7 @@ export function AgentLaunchSettingsCatalog({
         : undefined,
     nameControl:
       local && agent.id === 'custom-acp' ? (
-        <CustomAcpAgentNameInput settings={local.settings} />
+        <CustomAcpAgentIdentityInputs settings={local.settings} />
       ) : undefined
   })
   const rowProps = (
