@@ -11,6 +11,7 @@ import { nativeChatSentNotesNumberMax } from '../../media/notes/native-chat-medi
 import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
 import {
   NativeChatUploadFailedAlert,
+  NativeChatUploadPendingDisc,
   NativeChatUploadProgressRing
 } from '../../files/NativeChatUploadProgressRing'
 import { isNativeChatStagedUploadPath } from '../../drafts/native-chat-draft-attachment-staging'
@@ -284,7 +285,7 @@ function NativeChatImageThumbnail({
             />
           ) : isPending ? (
             <span className="flex max-w-full flex-col items-center gap-1 px-1">
-              <LoadingSpinner className="size-4 shrink-0 text-muted-foreground" />
+              <NativeChatUploadPendingDisc className="shrink-0" />
               {attachment.pendingName && (!converting || number === undefined) ? (
                 <span className="max-w-full truncate text-xs text-muted-foreground">
                   {attachment.pendingName}
@@ -296,9 +297,7 @@ function NativeChatImageThumbnail({
           )}
         </button>
         {isPending && thumbnailSrc ? (
-          <span className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center rounded-b-md bg-chat-canvas/90 py-0.5">
-            <LoadingSpinner className="size-3 text-muted-foreground" />
-          </span>
+          <NativeChatUploadPendingDisc className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" />
         ) : uploadFailed ? (
           <>
             <span role="alert" className="sr-only">

@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { AlertCircle } from 'lucide-react'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { cn } from '@/lib/class-names'
 import {
   uploadProgressPercent,
   type NativeChatStagedUploadState
 } from '../drafts/native-chat-staged-uploads'
 
+const THUMBNAIL_DISC = 'size-[26px] rounded-full bg-background/85'
 const RING_FADE_MS = 250
 const MD_RADIUS = 10
 const MD_CIRCUMFERENCE = 2 * Math.PI * MD_RADIUS
@@ -64,8 +66,8 @@ export function NativeChatUploadProgressRing({
       aria-valuemin={0}
       aria-valuemax={100}
       className={cn(
-        'pointer-events-none flex items-center justify-center rounded-full transition-[opacity,transform] duration-250 ease-out',
-        isSm ? 'size-3.5' : 'size-[26px] bg-background/85',
+        'pointer-events-none flex items-center justify-center transition-[opacity,transform] duration-250 ease-out',
+        isSm ? 'size-3.5 rounded-full' : THUMBNAIL_DISC,
         showingDone ? 'scale-85 opacity-0' : 'scale-100 opacity-100',
         className
       )}
@@ -95,6 +97,26 @@ export function NativeChatUploadProgressRing({
   )
 }
 
+/** Centered disc on a dimmed thumbnail while it is still being saved, before any upload progress. */
+export function NativeChatUploadPendingDisc({
+  className
+}: {
+  className?: string
+}): React.JSX.Element {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'pointer-events-none flex items-center justify-center',
+        THUMBNAIL_DISC,
+        className
+      )}
+    >
+      <LoadingSpinner className="size-4 text-foreground" />
+    </span>
+  )
+}
+
 /** Centered alert disc shown on a dimmed thumbnail when its upload failed. */
 export function NativeChatUploadFailedAlert({
   className
@@ -105,7 +127,8 @@ export function NativeChatUploadFailedAlert({
     <span
       aria-hidden
       className={cn(
-        'pointer-events-none flex size-[22px] items-center justify-center rounded-full bg-background/85 text-destructive',
+        'pointer-events-none flex items-center justify-center text-destructive',
+        THUMBNAIL_DISC,
         className
       )}
     >
