@@ -268,7 +268,9 @@ export function recognizeAgentProcessFromCommandLine(
   ) {
     return null
   }
-  return keep ? viaEntrypoint : filterHeadlessOneShotAgentCommand(viaEntrypoint, tokens)
+  return keep
+    ? viaEntrypoint
+    : filterHeadlessOneShotAgentCommand(viaEntrypoint, tokens.slice(entrypoint.index))
 }
 export function isAgentForegroundWrapperProcess(processName: string | null | undefined): boolean {
   const normalized = normalizeProcessName(processName)

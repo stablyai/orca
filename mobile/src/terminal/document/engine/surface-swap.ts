@@ -68,6 +68,7 @@ export function commitTerminalSurfaceSwap(
 
 // Startup may overlap replays; track the last painted surface separately from its hidden replacement per document.
 export function startSurfaceSwap(scope: TerminalDocumentScope) {
+  scope.container = elementInRoot(scope.root, 'terminal-container')
   scope.surface = elementInRoot(scope.root, 'terminal-surface')
   scope.committedSurface = scope.surface
 }

@@ -144,10 +144,9 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
       executionHostId: hasLiveLocalSession ? LOCAL_EXECUTION_HOST_ID : session.executionHostId
     })
   }
-  // The 133;D code of the command that handed the foreground back; only the next publish carries it.
-  let finishedExitCode: number | null = null
-  // Counts 133;D reports, so a shell return identical to an earlier one still reads as new.
-  let finishedCount = 0
+  // The last 133;D code (only the next publish carries it) and a count of 133;D reports, so a
+  // shell return identical to an earlier one still reads as new.
+  const lastFinish = { exitCode: null as number | null, count: 0 }
   const currentBindingKey = (): string | null => {
     const ptyId = session.transport.getPtyId()
     return ptyId ? `${ptyId}\0${session.remotePtyIncarnationId ?? ''}` : null
@@ -175,22 +174,25 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
     isRemotePtyId: isRemoteExecutionHostPtyId,
     getExpectedIncarnationId: () => session.remotePtyIncarnationId ?? null,
     publish: (entry) => {
-      const exitCode = entry.shellForeground ? finishedExitCode : null
-      finishedExitCode = null
-      useAppStore.getState().setPaneForegroundAgent(session.cacheKey, {
-        ...entry,
-        ...(exitCode === null ? {} : { exitCode }),
-        ...(entry.shellForeground ? { shellReturn: finishedCount } : {})
-      })
+      const exitCode = entry.shellForeground ? lastFinish.exitCode : null
+      lastFinish.exitCode = null
+      const shellReturn = entry.shellForeground ? { shellReturn: lastFinish.count } : {}
+      const finish = exitCode === null ? shellReturn : { ...shellReturn, exitCode }
+      useAppStore.getState().setPaneForegroundAgent(session.cacheKey, { ...entry, ...finish })
     },
     getPublishedEntry: () => useAppStore.getState().paneForegroundAgentByPaneKey[session.cacheKey],
     // Why lazy: the completion coordinator is installed after this tracker.
     onAgentProcessRead: (process) =>
       session.agentCompletionCoordinator?.observeForegroundAgentProcess(process),
+    onForegroundProcessObserved: (processName) =>
+      session.predictiveEcho?.setForegroundProgram(processName),
     hasKnownAgentIdentity: session.paneHasKnownAgentIdentity,
     needsRoutingConfirmationForAgent: (agent) =>
       agentUsesWindowsConptyCsiURouting(agent) && isLocalWindowsConptyPane(),
-    onConfirmedShellForeground: (reason) => settlePaneShellForeground(session, reason),
+    onConfirmedShellForeground: (reason) => {
+      session.predictiveEcho?.setForegroundProgram(null)
+      settlePaneShellForeground(session, reason)
+    },
     // Wrap callbacks so caller arguments cannot become options that reconcile an unproven exit.
     onCommandFinishedUnavailable: () => session.settleDeferredCommandFinishedStatusDrop(),
     onVisibleForegroundSettled: (outcome) => visibleForegroundSampler.onSettled(outcome)
@@ -221,11 +223,14 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
   })
   // Bytes and main facts share command-finished policy to preserve drop/interrupt semantics across authority modes.
   session.handleCommandFinished = (bestEffortExitCode: number | null): void => {
-    finishedExitCode = bestEffortExitCode
-    finishedCount += 1
+    lastFinish.exitCode = bestEffortExitCode
+    lastFinish.count += 1
     session.clearCommandInferredPaneAgentAfterPtySideEffects()
     session.visibleForegroundSamplePending = false
     const shouldDeferStatusDrop = session.paneForegroundAgentTracker.onCommandFinished()
+    if (!shouldDeferStatusDrop) {
+      session.predictiveEcho?.setForegroundProgram(null)
+    }
     // Commands can change HEAD/index; nudge git UI immediately instead of waiting for polling.
     dispatchTerminalCommandFinishedEvent(session.deps.worktreeId, bestEffortExitCode)
     const state = useAppStore.getState()

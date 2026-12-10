@@ -9,7 +9,10 @@ import {
   parseCliVersion
 } from '../../../shared/app-lifecycle/identity/app-version'
 import { runProcess } from '@orca/process-host'
-import { agentCliMinimumVersion } from './agent-cli-minimum-version'
+import {
+  agentCliMinimumVersion,
+  type AgentCliMinimumVersionPolicy
+} from './agent-cli-minimum-version'
 import { isPermissionError } from '../../filesystem/permission-errors'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
 
@@ -36,7 +39,7 @@ export type AgentCliVersionReader = (
 
 export async function checkAgentCliVersion(
   input: AgentCliVersionInput,
-  minimumVersions: readonly string[],
+  minimumVersions: AgentCliMinimumVersionPolicy,
   read: AgentCliVersionReader = readAgentCliVersion
 ): Promise<AgentCliVersionCheck> {
   const { version, started, cwdAccessDenied } = await read(input)
