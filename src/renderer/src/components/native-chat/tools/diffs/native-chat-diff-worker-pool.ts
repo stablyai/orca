@@ -138,8 +138,8 @@ export function useNativeChatDiffHighlighterFailed(): boolean {
   )
 }
 
-/** In-page diffs (those too small for the worker pool) tokenize only after Orca's highlighter loads. */
-export function useNativeChatDiffInPageHighlighterReady(): boolean {
+/** Diffs tokenize only after Orca's highlighter loads, in the page or in the pool, whose workers also fill the page's shared highlighter. */
+export function useNativeChatDiffHighlighterReady(): boolean {
   return useSyncExternalStore(subscribePierreHighlightsReady, isPierreHighlightsReady)
 }
 
