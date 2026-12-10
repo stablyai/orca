@@ -3,6 +3,31 @@ import {
   selectAutoAdvertisedPairingAddress,
   type PairingNetworkInterface
 } from '../../../../../shared/remote-runtime/pairing/pairing-address-auto-selection'
+import type { PairingInterfaceChoice } from '../../../../../shared/remote-runtime/pairing/pairing-interface-settings'
+
+export function readSavedPairingInterface(saved: unknown): PairingInterfaceChoice | null {
+  if (typeof saved !== 'object' || saved === null || !('name' in saved) || !('address' in saved)) {
+    return null
+  }
+  const { name, address } = saved
+  return typeof name === 'string' && typeof address === 'string' && address
+    ? { name, address }
+    : null
+}
+
+/** The saved adapter as discovered now: by address, else by name after a renumber; undefined while unlisted. */
+export function findSavedPairingInterface(
+  saved: PairingInterfaceChoice | null,
+  interfaces: readonly PairingNetworkInterface[]
+): PairingNetworkInterface | undefined {
+  if (!saved) {
+    return undefined
+  }
+  return (
+    interfaces.find((iface) => iface.address === saved.address) ??
+    interfaces.find((iface) => iface.name === saved.name)
+  )
+}
 
 export function selectRefreshedNetworkAddress(
   currentAddress: string | undefined,
