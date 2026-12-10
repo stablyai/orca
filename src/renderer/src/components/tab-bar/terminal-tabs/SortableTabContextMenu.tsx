@@ -168,6 +168,12 @@ export function SortableTabContextMenu({
             const executionHostId = unified
               ? (structuredAgentSessionOwnerForTab(state, unified) ?? undefined)
               : undefined
+            const termTab = !nativeChat
+              ? state.tabsByWorktree[tab.worktreeId]?.find(
+                  (candidate) => candidate.id === tab.id || candidate.id === unified?.entityId
+                )
+              : undefined
+            const ptyId = termTab?.ptyId ?? undefined
             void window.api?.tabPopout?.open({
               tabId: unifiedTabId,
               worktreeId: tab.worktreeId,
@@ -179,7 +185,8 @@ export function SortableTabContextMenu({
                   ? { agent: unified.agentSessionAgent }
                   : {}),
               ...(executionHostId ? { executionHostId } : {}),
-              ...(nativeChat?.sessionId ? { sessionId: nativeChat.sessionId } : {})
+              ...(nativeChat?.sessionId ? { sessionId: nativeChat.sessionId } : {}),
+              ...(ptyId ? { ptyId } : {})
             })
           }}
         >

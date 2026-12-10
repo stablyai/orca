@@ -13,6 +13,8 @@ import type { TabPopoutTarget } from '../../shared/app-lifecycle/windows/tab-pop
 import { installCompanionWindowZoom, zoomCompanionWindow } from './companion-window-zoom'
 import { sharedPreloadWindowArguments } from './shared-preload-window-arguments'
 import { isMacAppPasteInput } from './editing/mac-app-paste-input'
+import { buildEditableContextMenuTemplate } from './editing/editable-context-menu'
+import { createEditableContextMenuPopup } from './editing/editable-context-menu-popup'
 
 const DEFAULT_WIDTH = 920
 const DEFAULT_HEIGHT = 700
@@ -32,6 +34,12 @@ export function listOpenTabPopoutIds(): string[] {
   return [...tabPopoutWindows.entries()]
     .filter(([, win]) => !win.isDestroyed() && !win.webContents.isDestroyed())
     .map(([tabId]) => tabId)
+}
+
+export function listOpenTabPopoutWindows(): BrowserWindow[] {
+  return [...tabPopoutWindows.values()].filter(
+    (win) => !win.isDestroyed() && !win.webContents.isDestroyed()
+  )
 }
 
 export function isTabPopoutRenderer(sender: WebContents): boolean {
@@ -131,6 +139,14 @@ export function createOrFocusTabPopoutWindow(
   window.webContents.session.setPermissionCheckHandler(() => false)
   installCompanionWindowZoom(window, options.getKeybindings)
 
+  const editableContextMenuPopup = createEditableContextMenuPopup(window, window.webContents)
+  window.webContents.on('context-menu', (_event, params) => {
+    const template = buildEditableContextMenuTemplate(params, window.webContents)
+    if (template.length > 0 && !window.isDestroyed()) {
+      editableContextMenuPopup.open(template, params)
+    }
+  })
+
   window.webContents.on('before-input-event', (event, input) => {
     if (isMacAppPasteInput(input)) {
       event.preventDefault()
@@ -154,6 +170,7 @@ export function createOrFocusTabPopoutWindow(
 
   window.once('ready-to-show', () => showWindowWithoutStealingFocus(window))
   window.on('closed', () => {
+    editableContextMenuPopup.close()
     offUIChanged?.()
     if (tabPopoutWindows.get(target.tabId) === window) {
       tabPopoutWindows.delete(target.tabId)

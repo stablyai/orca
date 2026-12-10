@@ -2,8 +2,11 @@ import './diagnostics/react-commits/react-devtools-commit-hook-shim'
 import './diagnostics/react-commits/react-commit-cascade-observer'
 import './assets/main.css'
 
-import { Activity, StrictMode, useEffect, useMemo } from 'react'
+import { Activity, StrictMode, useEffect, useMemo, useRef } from 'react'
 import { PanelBottomClose } from 'lucide-react'
+import { Terminal as XTerm } from '@xterm/xterm'
+import { FitAddon } from '@xterm/addon-fit'
+import '@xterm/xterm/css/xterm.css'
 import { Button } from './components/ui/button'
 import { TooltipProvider } from './components/ui/tooltip'
 import { ConfirmationDialogProvider } from './components/dismiss/confirmation/confirmation-dialog'
@@ -96,6 +99,7 @@ function readTargetFromSearch(): {
   agent: AgentType
   executionHostId: string
   sessionId: string | null
+  ptyId: string | null
 } {
   const params = new URLSearchParams(window.location.search)
   return {
@@ -105,8 +109,50 @@ function readTargetFromSearch(): {
     kind: params.get('kind') === 'terminal' ? 'terminal' : 'chat',
     agent: (params.get('agent') ?? 'pi') as AgentType,
     executionHostId: params.get('executionHostId') ?? LOCAL_EXECUTION_HOST_ID,
-    sessionId: params.get('sessionId')
+    sessionId: params.get('sessionId'),
+    ptyId: params.get('ptyId')
   }
+}
+
+function FloatingTerminalView({ ptyId }: { ptyId: string }): React.JSX.Element {
+  const hostRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    const container = hostRef.current
+    if (!container) {
+      return
+    }
+    const term = new XTerm({ convertEol: true, cursorBlink: true, fontSize: 13 })
+    const fit = new FitAddon()
+    term.loadAddon(fit)
+    term.open(container)
+    fit.fit()
+    window.api.pty.resize(ptyId, term.cols, term.rows)
+
+    const offData = window.api.pty.onData((payload) => {
+      if (payload.id === ptyId && payload.data) {
+        term.write(payload.data)
+      }
+    })
+    const onInput = term.onData((data) => {
+      window.api.pty.write(ptyId, data, 'driving')
+    })
+    const observer = new ResizeObserver(() => {
+      fit.fit()
+      window.api.pty.resize(ptyId, term.cols, term.rows)
+    })
+    observer.observe(container)
+    term.focus()
+
+    return () => {
+      observer.disconnect()
+      onInput.dispose()
+      offData()
+      term.dispose()
+    }
+  }, [ptyId])
+
+  return <div ref={hostRef} className="h-full w-full p-2" />
 }
 
 function TabPopoutShell(): React.JSX.Element {
@@ -169,6 +215,8 @@ function TabPopoutShell(): React.JSX.Element {
                 </NativeChatComposerEditorOwner>
               </NativeChatHostOutageOwner>
             </NativeChatPaneLifetime>
+          ) : target.kind === 'terminal' && target.ptyId ? (
+            <FloatingTerminalView ptyId={target.ptyId} />
           ) : (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-sm text-muted-foreground">
               <p className="font-medium text-foreground">{target.title}</p>
