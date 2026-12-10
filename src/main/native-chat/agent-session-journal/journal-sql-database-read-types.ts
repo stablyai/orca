@@ -10,7 +10,10 @@ import type { CommandReceiptScope } from './writing/command-receipt-schema'
 import type { JournalLegacyCompare } from './database/journal-legacy-compare'
 import type { JournalLegacyAbsorbedSource } from './database/journal-legacy-source-receipt'
 import type { DeletedChat } from '../chat-deletion/deleted-chats'
-import type { JournalConnectorReplyRow } from '../../../shared/agent-session/journal/journal-connector-reply'
+import type {
+  JournalConnectorReplyKey,
+  JournalConnectorReplyRow
+} from '../../../shared/agent-session/journal/journal-connector-reply'
 import type { JournalStoredOutputPreparedRow } from './journal-stored-output-oversized'
 
 export type JournalSqlStoredRecords = Omit<LoadedAgentSessionStoreState, 'sessionTabs'> & {
@@ -39,7 +42,12 @@ export type JournalSqlDatabaseRead =
   | { kind: 'legacy-absorbed' }
   | { kind: 'forgotten-chats'; after: string | null }
   | { kind: 'deleted-chats' }
-  | { kind: 'connector-replies'; sessionId?: string }
+  | {
+      kind: 'connector-replies'
+      sessionId?: string
+      keys?: readonly JournalConnectorReplyKey[]
+      unfilledOnly?: true
+    }
   | { kind: 'connector-replies-owed'; account: string; after: string | null; limit: number }
   | {
       kind: 'connector-reply-unsent'

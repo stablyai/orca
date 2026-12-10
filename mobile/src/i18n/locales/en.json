@@ -3754,6 +3754,7 @@
       "notReportedMarker": "Not reported",
       "moreModels": "More models",
       "fewerModels": "Fewer models",
+      "legacyTag": "Legacy",
       "permissionModesNeedNewerOrca": "Every chat here uses the same permissions. Choosing a mode per chat needs a newer version."
     },
     "stopButton": {
@@ -4407,8 +4408,8 @@
         "checkFailed": "Couldn’t check {{computer}}",
         "agentOff": "Off in Agent settings on {{computer}}",
         "cantRunOn": "Can’t run on {{computer}}",
-        "remoteDesktop": "Runs on {{host}}. Open this chat on desktop to respond.",
-        "remoteUpdate": "Runs on {{host}}. Update the proposing server and open this chat on desktop."
+        "respondOnDesktop": "Open this chat on desktop to respond.",
+        "updateAndRespondOnDesktop": "Update the proposing server and open this chat on desktop."
       },
       "toolAdded": {
         "added": "Added",
