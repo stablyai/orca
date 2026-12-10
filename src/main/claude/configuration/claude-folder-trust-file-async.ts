@@ -22,10 +22,11 @@ export type ClaudeConfigFileStat = {
 }
 
 const MAX_EXACT_NAME_CACHE = 64
+const EXACT_NAME_TTL_MS = 5_000
 const EXACT_NAME_RETRY_MS = 2_000
 const exactLegacyNameCache = new Map<
   string,
-  { revision: string; exact: boolean; expiresAt?: number }
+  { revision: string; exact: boolean; expiresAt: number }
 >()
 const pendingExactLegacyChecks = new Map<string, Promise<boolean>>()
 
@@ -46,10 +47,7 @@ function legacyStatRevision(fileStat: ClaudeConfigFileStat): string | null {
 
 function readCachedExactLegacyName(legacyFile: string, revision: string): boolean | undefined {
   const cached = exactLegacyNameCache.get(legacyFile)
-  if (cached?.revision !== revision) {
-    return undefined
-  }
-  return cached.expiresAt === undefined || Date.now() < cached.expiresAt ? cached.exact : undefined
+  return cached?.revision === revision && Date.now() < cached.expiresAt ? cached.exact : undefined
 }
 
 function cacheExactLegacyName(
@@ -64,9 +62,9 @@ function cacheExactLegacyName(
       exactLegacyNameCache.delete(oldest)
     }
   }
-  // Mismatches (e.g. a renamed symlink) and listing errors expire so recovery does not need a target stat change.
-  const expiresAt = ephemeral || !exact ? Date.now() + EXACT_NAME_RETRY_MS : undefined
-  exactLegacyNameCache.set(legacyFile, { revision, exact, expiresAt })
+  // Bounded TTL lets symlink renames and transient listing failures recover without a target stat change.
+  const ttlMs = ephemeral || !exact ? EXACT_NAME_RETRY_MS : EXACT_NAME_TTL_MS
+  exactLegacyNameCache.set(legacyFile, { revision, exact, expiresAt: Date.now() + ttlMs })
 }
 
 /** The legacy `.config.json` and primary `.claude.json` paths Claude considers for an env. */
