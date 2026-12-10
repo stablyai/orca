@@ -116,6 +116,10 @@ export const createRepoSlice: StateCreator<AppState, [], [], RepoSlice> = (set, 
     addRepo: deferred((actions) => actions.addRepo, loadFailures.projectNotAdded),
     addNonGitFolder: deferred((actions) => actions.addNonGitFolder, loadFailures.folderNotAdded),
     // The enclosing-removal scope opens at call time; the body (which never rejects) loads on first use.
+    removeOrphanProject: (repoId, hostId) =>
+      import('./orphan-project-removal').then(({ removeOrphanProjectState }) =>
+        removeOrphanProjectState(set, get, repoId, hostId)
+      ),
     removeProject: (projectId, options) =>
       runEnclosingWorktreeRemoval(
         options.automaticCleanup ? null : { hostId: options.hostId, repoId: projectId },
