@@ -28,8 +28,7 @@ import {
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 import { listTelegramCandidatePeople } from '../../../telegram/telegram-candidate-people'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
-import type { RpcContext } from '../core'
-import { defineMethod, InvalidArgumentError } from '../core'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 import { ownerOnly } from './bots-caller-gates'
 
 type TelegramRpcResult<T> = { ok: true; value: T } | { ok: false; error: string }
@@ -49,6 +48,19 @@ function resolveOrcaVersion(): string {
     return getAppEnvironment().getVersion() || process.env.npm_package_version || 'unknown'
   } catch {
     return process.env.npm_package_version ?? 'unknown'
+  }
+}
+
+const OWNER_ONLY_REFUSAL = 'Only your owner can connect or disconnect Telegram bots.'
+
+function botChatCaller(ctx: RpcContext) {
+  const caller = sessionCallerOf(ctx.orchestrationCaller)
+  return caller ? botOfHomeWorkspace(ctx.runtime.bots.list(), caller.workspaceId) : null
+}
+
+function refuseFromBotChat(ctx: RpcContext): void {
+  if (botChatCaller(ctx)) {
+    throw new InvalidArgumentError(OWNER_ONLY_REFUSAL)
   }
 }
 
@@ -81,8 +93,9 @@ export const BOT_TELEGRAM_METHODS = [
     permission: 'accounts-admin',
     share: 'not-shared',
     params: BotTelegramConnect,
-    handler: (params, ctx) =>
-      withHost(ctx, async (host) => {
+    handler: (params, ctx) => {
+      refuseFromBotChat(ctx)
+      return withHost(ctx, async (host) => {
         const bot = ctx.runtime.bots.list().find((e) => e.id === params.botId)
         if (!bot) {
           return fail('bot_not_found')
@@ -95,6 +108,7 @@ export const BOT_TELEGRAM_METHODS = [
           })
         )
       })
+    }
   }),
   defineMethod({
     name: 'bots.telegram.send',
@@ -103,10 +117,7 @@ export const BOT_TELEGRAM_METHODS = [
     params: BotTelegramSend,
     handler: (params, ctx) =>
       withHost(ctx, async (host) => {
-        const caller = sessionCallerOf(ctx.orchestrationCaller)
-        const sessionBot = caller
-          ? botOfHomeWorkspace(ctx.runtime.bots.list(), caller.workspaceId)
-          : null
+        const sessionBot = botChatCaller(ctx)
         let bot = sessionBot
         if (!bot || (params.botId && params.botId !== bot.id)) {
           if (!params.botId) {
@@ -211,11 +222,13 @@ export const BOT_TELEGRAM_METHODS = [
     permission: 'accounts-admin',
     share: 'not-shared',
     params: BotTelegramDisconnect,
-    handler: ({ botId, telegramBotId }, ctx) =>
-      withHost(ctx, async (host) => {
+    handler: ({ botId, telegramBotId }, ctx) => {
+      refuseFromBotChat(ctx)
+      return withHost(ctx, async (host) => {
         await disconnectTelegramBot(host, updateBot(ctx), botId, telegramBotId)
         return ok(undefined)
       })
+    }
   }),
   defineMethod({
     name: 'bots.telegram.exportDiagnostics',

@@ -433,5 +433,29 @@ describe('bots.telegram.* RPCs', () => {
       cloudFreeCtx
     )
     expect(denied).toEqual({ ok: false, error: 'recipient_not_allowed' })
+
+    // Bot-chat shells cannot connect or disconnect Telegram bots; owner shells still can.
+    expect(() =>
+      method('bots.telegram.connect').handler(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
+        { botId: bot.id, token: TOKEN, ownerUserId: '5001' } as never,
+        agentCtx
+      )
+    ).toThrow(/owner/i)
+    expect(() =>
+      method('bots.telegram.disconnect').handler(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
+        { botId: bot.id, telegramBotId: '777001' } as never,
+        agentCtx
+      )
+    ).toThrow(/owner/i)
+
+    const ownerCliCtx: RpcContext = { ...cloudFreeCtx, caller: { kind: 'local-cli' } }
+    const ownerDisconnected = await method('bots.telegram.disconnect').handler(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
+      { botId: bot.id, telegramBotId: '777001' } as never,
+      ownerCliCtx
+    )
+    expect(ownerDisconnected).toEqual({ ok: true, value: undefined })
   })
 })
