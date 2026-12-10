@@ -284,9 +284,10 @@ export function registerRuntimeClientIpcBridge(
   const runtimeClientEventEnvironmentIds = getRuntimeClientEventEnvironmentIds(
     initialRuntimeEnvironmentState
   )
-  for (const environmentId of runtimeClientEventEnvironmentIds) {
-    requestProjectRefresh(environmentId)
-  }
+  // E9: a relayed host is read only once its stream is admitted; an earlier read may wake it.
+  const refreshOnceAdmitted = (id: string): void =>
+    followRelayedStream.afterAdmission(id, () => requestProjectRefresh(id))
+  runtimeClientEventEnvironmentIds.forEach(refreshOnceAdmitted)
   const reachableRuntimeEnvironmentIds = getReachableRuntimeEnvironmentIds(
     initialRuntimeEnvironmentState
   )
@@ -296,9 +297,8 @@ export function registerRuntimeClientIpcBridge(
     buildEnvironmentKey: buildRuntimeClientEventEnvironmentKey,
     getDesiredEnvironmentIds: getRuntimeClientEventEnvironmentIds,
     getReachableEnvironmentIds: getReachableRuntimeEnvironmentIds,
-    requestProjectRefresh: (environmentId) =>
-      // The scheduler coalesces bursts per environment.
-      requestProjectRefresh(environmentId),
+    // The scheduler coalesces bursts per environment.
+    requestProjectRefresh: refreshOnceAdmitted,
     markEnvironmentSshStateStale: (environmentId) => {
       // No-op when the environment has no SSH bucket (e.g. web client).
       useAppStore.getState().markEnvironmentSshStateStale(environmentId)

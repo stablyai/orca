@@ -66,7 +66,8 @@ export function catchUpHostAfterGap(
  * when it is sent, and a machine that stopped the host idle refuses it later with ok:false. The
  * stream never wakes a stopped host; those reads would. A refused opening may mean the host stopped
  * since it was listed: the list is read again, once per listing, so the stream is dropped instead of
- * retried.
+ * retried. `afterAdmission` holds any other read of a relayed host (a newly listed host's project
+ * refresh) until that first `ready`: before it, the read is untagged and may wake the host.
  */
 export function createRelayedStreamFollower(
   catchUp: (environmentId: string) => void,
@@ -74,7 +75,11 @@ export function createRelayedStreamFollower(
     void useAppStore.getState().fetchHostWorkspaceStatuses(environmentId)
 ) {
   const admitted = new Set<string>()
-  return <T>(environmentId: string, open: (onReady: () => void) => Promise<T>): Promise<T> => {
+  const held = new Map<string, () => void>()
+  const follow = <T>(
+    environmentId: string,
+    open: (onReady: () => void) => Promise<T>
+  ): Promise<T> => {
     if (parseRelayedWslHostEnvironmentId(environmentId) === null) {
       readStatuses(environmentId)
       return open(() => {})
@@ -91,12 +96,24 @@ export function createRelayedStreamFollower(
         readStatuses(environmentId)
       }
       admitted.add(environmentId)
+      const read = held.get(environmentId)
+      held.delete(environmentId)
+      read?.()
     }
     return open(onReady).catch((error: unknown) => {
       void relistRelayedWslHostAfterRefusal(environmentId)
       throw error
     })
   }
+  /** Runs `read` now, or for a relayed host not yet admitted, once its stream is (latest wins). */
+  const afterAdmission = (environmentId: string, read: () => void): void => {
+    if (parseRelayedWslHostEnvironmentId(environmentId) === null || admitted.has(environmentId)) {
+      read()
+    } else {
+      held.set(environmentId, read)
+    }
+  }
+  return Object.assign(follow, { afterAdmission })
 }
 
 /** A relayed stream's ok:false response or transport error also means the host may have stopped
