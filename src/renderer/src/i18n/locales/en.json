@@ -2964,6 +2964,42 @@
       "upgradeBannerTitle": "Upgrade to Multi-Repo Project",
       "upgradeBannerDescription": "Convert this folder group into a single Multi-Repo Project with coordinated worktrees and unified Source Control. Your custom hooks and workspaces are preserved.",
       "upgradeButton": "Upgrade to Multi-Repo Project"
+    },
+    "experimental": {
+      "bunAotRuntime": {
+        "title": "Bun AOT runtime",
+        "description": "Downloads a native ahead-of-time compiled runtime on demand for background helpers (daemon, scanner, backend) to cut memory and startup time.",
+        "copy": "Downloads a compiled Bun AOT helper runtime on demand (~88 MB) and runs Orca background helpers natively to reduce RAM usage and startup latency. Requires a restart; turn off anytime to revert to the standard Electron runtime.",
+        "active": "Active in this session.",
+        "toggleLabel": "Toggle Bun AOT runtime",
+        "restartBanner": "Restart Orca to apply the runtime change.",
+        "restarting": "Restarting…",
+        "restartNow": "Restart now",
+        "dialog": {
+          "disableTitle": "Restart to restore standard runtime",
+          "readyTitle": "Bun AOT runtime ready",
+          "downloadTitle": "Downloading Bun AOT runtime",
+          "disableDesc": "Orca will switch back to the standard Electron helper runtime on restart.",
+          "readyDesc": "Restart Orca to launch background helpers with the compiled Bun AOT runtime.",
+          "downloadDesc": "Fetching the native Bun AOT helper binary for your machine. You can cancel anytime to stay on the standard runtime."
+        },
+        "verifying": "Verifying checksum…",
+        "stalled": "Download stalled — no data received for {{seconds}}s.",
+        "failed": "Download failed.",
+        "downloading": "Downloading…",
+        "stalledHint": "The download has stopped making progress. You can retry or cancel now and keep using the standard runtime.",
+        "later": "Restart later",
+        "escapeHatch": "Cancel & use standard runtime",
+        "retry": "Retry download",
+        "kw": {
+          "bun": "bun",
+          "aot": "aot",
+          "runtime": "runtime",
+          "memory": "memory",
+          "performance": "performance",
+          "startup": "startup"
+        }
+      }
     }
   },
   "menu": {
@@ -6533,6 +6569,8 @@
             "8dea9b5cdf": "No enabled agents",
             "terminalListNeedsServerUpdate": "Update Orca on this server to list terminal agents",
             "terminalListFailed": "Couldn’t list terminal agents for this workspace",
+            "terminalListWslStopped": "This WSL distro is stopped. Open a terminal to start it and list its agents.",
+            "agentListWslStopped": "This WSL distro is stopped. Its agents are listed once it runs.",
             "hostChecking": "Checking this host…",
             "chatNotInstalled": "Not installed",
             "chatInstallRequired": "Install required",
@@ -15027,6 +15065,7 @@
             "update": "Update",
             "rollback": "Roll back",
             "recover": "Recover",
+            "updating": "Updating…",
             "cancelStop": "Cancel stop",
             "confirmStop": "Stop and remove server",
             "keep": "Keep running",
@@ -26033,6 +26072,10 @@
         "hostUnreachable": "Couldn't read Jira access from {{host}}. Nothing from this computer is shown in its place."
       },
       "statusUnavailable": "Unavailable"
+    },
+    "paneResize": {
+      "resizeSplit": "Resize split",
+      "resizeSidebar": "Resize sidebar"
     }
   },
   "dashboardPopout": {
@@ -30377,7 +30420,8 @@
         "notInstalled": "The Orca app is not on any of your repositories yet.",
         "connected": "GitHub connected.",
         "pickRepositories": "Sign in and choose which repositories {{name}} can work in.",
-        "readsOnly": "Orca only reads your GitHub username and id."
+        "readsOnly": "Orca only reads your GitHub username and id.",
+        "ipAllowList": "Your organization's IP allow list blocks Orca. In your GitHub organization settings, under IP allow list, turn on \"Enable IP allow list configuration for installed GitHub Apps\"."
       },
       "allRepositoriesShort": "all repositories",
       "signOut": {

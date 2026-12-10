@@ -5089,6 +5089,8 @@
             "8dea9b5cdf": "没有启用代理",
             "terminalListNeedsServerUpdate": "更新此服务器上的 Orca 以列出终端智能体",
             "terminalListFailed": "无法列出此工作区的终端智能体",
+            "terminalListWslStopped": "此 WSL 发行版已停止。打开终端以启动它并列出其智能体。",
+            "agentListWslStopped": "此 WSL 发行版已停止。它运行后将列出其智能体。",
             "chatNotInstalled": "未安装",
             "chatInstallRequired": "需要安装",
             "startChat": "与 {{value0}} 开始聊天",
@@ -5177,7 +5179,7 @@
             "a9a564b7e7": "复制 {{value0}}",
             "69a1441a21": "无可复制内容",
             "192a4616a5": "快捷命令操作",
-            "b82e237a4b": "更快捷的命令",
+            "b82e237a4b": "更多快捷命令",
             "85482c57bc": "运行快捷命令",
             "b775303755": "运行快捷命令：{{value0}}",
             "37e1bb90ce": "运行：{{value0}}",
@@ -13492,6 +13494,7 @@
             "update": "更新",
             "rollback": "回滚",
             "recover": "恢复",
+            "updating": "正在更新…",
             "cancelStop": "取消停止",
             "confirmStop": "停止并移除服务器",
             "keep": "保持运行",
@@ -23819,6 +23822,10 @@
         "sentNotesStillListed": "备注已发送，但仍在列表中。",
         "removeSentNotes": "移除"
       }
+    },
+    "paneResize": {
+      "resizeSplit": "调整分割大小",
+      "resizeSidebar": "调整侧边栏大小"
     }
   },
   "dashboardPopout": {

@@ -5834,6 +5834,8 @@
             "8dea9b5cdf": "沒有啟用代理程式",
             "terminalListNeedsServerUpdate": "更新此伺服器上的 Orca，以列出終端機代理程式",
             "terminalListFailed": "無法列出此工作區的終端機代理程式",
+            "terminalListWslStopped": "此 WSL 發行版已停止。開啟終端機以啟動它並列出其代理程式。",
+            "agentListWslStopped": "此 WSL 發行版已停止。它執行後將列出其代理程式。",
             "chatNotInstalled": "未安裝",
             "chatInstallRequired": "需要安裝",
             "chatNotOverSsh": "SSH 連線不支援聊天",
@@ -14097,6 +14099,7 @@
             "update": "更新",
             "rollback": "回復舊版",
             "recover": "恢復",
+            "updating": "正在更新…",
             "cancelStop": "取消停止",
             "confirmStop": "停止並移除伺服器",
             "keep": "保持執行",
@@ -24483,6 +24486,10 @@
         "sentNotesStillListed": "備註已傳送，但仍在清單中。",
         "removeSentNotes": "移除"
       }
+    },
+    "paneResize": {
+      "resizeSplit": "調整分割大小",
+      "resizeSidebar": "調整側邊欄大小"
     }
   },
   "dashboardPopout": {

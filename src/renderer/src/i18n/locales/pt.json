@@ -10657,6 +10657,7 @@
             "update": "Atualizar",
             "rollback": "Reverter",
             "recover": "Recuperar",
+            "updating": "Atualizando…",
             "cancelStop": "Cancelar parada",
             "confirmStop": "Parar e remover servidor",
             "keep": "Manter em execução",
@@ -19370,6 +19371,8 @@
             "agentsLoading": "Carregando agentes",
             "terminalListNeedsServerUpdate": "Atualize o Orca neste servidor para listar os agentes de terminal",
             "terminalListFailed": "Não foi possível listar os agentes de terminal deste espaço de trabalho",
+            "terminalListWslStopped": "Esta distribuição WSL está parada. Abra um terminal para iniciá-la e listar seus agentes.",
+            "agentListWslStopped": "Esta distribuição WSL está parada. Seus agentes serão listados quando ela estiver em execução.",
             "chatNotOnWindows": "Ainda sem chat no Windows",
             "chatUpdateRequired": "Chat: atualize a CLI"
           },
@@ -26038,6 +26041,10 @@
         "sentNotesStillListed": "Notas enviadas, mas ainda estão na lista.",
         "removeSentNotes": "Remover"
       }
+    },
+    "paneResize": {
+      "resizeSplit": "Redimensionar divisão",
+      "resizeSidebar": "Redimensionar barra lateral"
     }
   },
   "csv": {

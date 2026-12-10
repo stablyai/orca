@@ -17,6 +17,7 @@ import type { HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
+  getOptionalStringFlagAllowingEmpty,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -198,9 +199,12 @@ export async function getBotTargetFlags(
   if (conflict) {
     throw new RuntimeClientError('invalid_argument', `--${conflict} cannot be used with --bot`)
   }
-  const runsInChoice = parseRunsIn(getOptionalStringFlag(flags, 'runs-in'), once ? 'chat' : 'new')
+  const runsInChoice = parseRunsIn(
+    getOptionalStringFlagAllowingEmpty(flags, 'runs-in'),
+    once ? 'chat' : 'new'
+  )
   const { runsIn } = runsInChoice
-  const asked = parseResultsTo(getOptionalStringFlag(flags, 'results-to'))
+  const asked = parseResultsTo(getOptionalStringFlagAllowingEmpty(flags, 'results-to'))
   // Listing first also refuses a host without bots, which would drop the bot and target cwd.
   const bot = await findBot(client, selector)
   if (asked === 'thread' && !bot.threadReplies) {
