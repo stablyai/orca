@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import {
   Pressable,
   StyleSheet,
@@ -67,10 +67,13 @@ export function ActionSheet(props: ActionSheetProps): React.JSX.Element | null {
     height !== null,
     props.onExited
   )
-  if (!presented) {
-    if (height !== null) {
+  // After commit: a render rebased by the onLayout update can briefly see `presented` false.
+  useEffect(() => {
+    if (!presented) {
       setHeight(null)
     }
+  }, [presented])
+  if (!presented) {
     return null
   }
   return (
