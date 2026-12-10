@@ -12,6 +12,7 @@ import {
   awaitWorkerAgentInBackground,
   type AwaitingWorkerStart
 } from './worker-start-background-readiness'
+import { waitForWorkerAgentReady } from '../../../../../../terminal/wait/launched-agent-composer-readiness'
 
 vi.mock('../../../../../../orchestration/workers/turn-stops/awaiting-worker-start-report', () => ({
   reportBlockedWorkerStart: vi.fn(async () => {}),
@@ -188,5 +189,106 @@ describe('a worker start waiting on a startup prompt', () => {
     expect(
       db.isDispatchProcessCurrent({ dispatchId, ...identity, processIncarnation: replaced })
     ).toBe(false)
+  })
+})
+
+describe('a follow-up waiting on a retained terminal whose agent is mid-turn', () => {
+  const TURN_ENDS_AT_MS = 15 * 60_000
+
+  /** The pane's agent works its own turn for `TURN_ENDS_AT_MS`, then takes input. */
+  function busyPane(pane: { incarnation: string; working: boolean }) {
+    const turnEndsAt = Date.now() + TURN_ENDS_AT_MS
+    vi.mocked(waitForWorkerAgentReady).mockImplementation(
+      (_runtime, handle, { signal }) =>
+        new Promise((resolve, reject) => {
+          const ready = setTimeout(
+            () =>
+              resolve({
+                handle,
+                condition: 'tui-idle',
+                satisfied: true,
+                status: 'running',
+                exitCode: null
+              }),
+            turnEndsAt - Date.now()
+          )
+          signal?.addEventListener('abort', () => {
+            clearTimeout(ready)
+            reject(new Error('request_aborted'))
+          })
+        })
+    )
+    const runtime = {
+      getTerminalPtyIdForHandle: () => 'pty-1',
+      getTerminalProcessIncarnation: () => pane.incarnation,
+      getTerminalAgentStatus: async (handle: string) => ({
+        handle,
+        isRunningAgent: true,
+        status: pane.working ? 'working' : 'idle'
+      }),
+      notifyMessageArrived: () => {}
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the wait reads only the terminal methods faked above.
+    return runtime as unknown as OrcaRuntimeService
+  }
+
+  function followUp(reusesTerminal: boolean, pane = { incarnation: 'pty-1:a', working: true }) {
+    vi.useFakeTimers()
+    let state = 'starting'
+    let stage = 'starting'
+    const db = {
+      recordWorkerStage: ({ stage: next }: { stage: string }) => {
+        stage = next
+      },
+      getWorkerDispatch: () => ({ state, stage }),
+      failWorkerStart: vi.fn(() => {
+        state = 'failed'
+      })
+    }
+    const handOver = vi.fn(async () => {})
+    awaitWorkerAgentInBackground({
+      runtime: busyPane(pane),
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the wait reads only the dispatch methods faked above.
+      db: db as unknown as OrchestrationDb,
+      dispatchId: 'ctx_1',
+      terminalHandle: 'term_1',
+      readiness: { agent: 'omp', reusesTerminal },
+      setup: SETUP,
+      launchedAt: Date.now(),
+      handOver,
+      bindTerminal: () => {},
+      fail: vi.fn(async () => {})
+    })
+    return { db, handOver, pane }
+  }
+
+  it('types the brief once when the turn ends, past the startup deadline', async () => {
+    const { db, handOver } = followUp(true)
+    await vi.advanceTimersByTimeAsync(TURN_ENDS_AT_MS + 1000)
+    expect(db.failWorkerStart).not.toHaveBeenCalled()
+    expect(handOver).toHaveBeenCalledTimes(1)
+  })
+
+  it('fails at the deadline once the pane runs another process', async () => {
+    const { db, handOver, pane } = followUp(true)
+    await vi.advanceTimersByTimeAsync(60_000)
+    pane.incarnation = 'pty-1:b'
+    await vi.advanceTimersByTimeAsync(TURN_ENDS_AT_MS)
+    expect(db.failWorkerStart).toHaveBeenCalledTimes(1)
+    expect(handOver).not.toHaveBeenCalled()
+  })
+
+  it('fails at the deadline when its agent is not working', async () => {
+    const { db, handOver } = followUp(true, { incarnation: 'pty-1:a', working: false })
+    await vi.advanceTimersByTimeAsync(TURN_ENDS_AT_MS)
+    expect(db.failWorkerStart).toHaveBeenCalledTimes(1)
+    expect(handOver).not.toHaveBeenCalled()
+  })
+
+  it('still fails a fresh launch at its startup deadline', async () => {
+    const { db, handOver } = followUp(false)
+    await vi.advanceTimersByTimeAsync(TURN_ENDS_AT_MS)
+    expect(db.failWorkerStart).toHaveBeenCalledTimes(1)
+    expect(handOver).not.toHaveBeenCalled()
   })
 })

@@ -21,21 +21,14 @@ import { watchStructuredSetup, type StructuredSetupWait } from './structured-set
 import { registerWorkerStartWait } from './worker-start-waits'
 import { TUI_IDLE_QUIESCENCE_MS } from '../../../../../../terminal/wait/terminal-idle-policy'
 import { WORKER_AWAITING_AGENT_STAGE } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
+import {
+  deadlineText,
+  readyClock,
+  workerStartReadyDeadlineMs,
+  type ReadyClock
+} from './worker-start-ready-clock'
 
-const READY_DEADLINE_MS = 10 * 60_000
 const QUIET_READ_MARGIN_MS = 500
-
-/** How long after launch (after Setup) an agent may take to become ready before its start fails. */
-export function workerStartReadyDeadlineMs(): number {
-  const override = Number(process.env.ORCA_WORKER_START_READY_DEADLINE_MS)
-  return Number.isFinite(override) && override > 0 ? override : READY_DEADLINE_MS
-}
-
-/** The deadline as a person reads it. */
-export function deadlineText(): string {
-  const ms = workerStartReadyDeadlineMs()
-  return ms % 60_000 === 0 ? `${ms / 60_000} min` : `${Math.round(ms / 1000)} s`
-}
 
 export type WorkerReadinessWaitArgs = Omit<
   Parameters<typeof waitForWorkerAgentReady>[2],
@@ -135,11 +128,23 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
     return
   }
   const ptyId = () => workerPanePtyId(runtime, terminalHandle, start.readiness)
-  // The clock ran out, or Setup failed and no agent will start: either way the start ends here.
-  const expire = async () => {
-    await (clock.setupFailed()
-      ? start.fail(new Error('Setup failed, so its agent never started.'), 'setup_wait')
-      : failNeverReady(start))
+  // A reused pane's agent may be busy with a turn of its own; only that same process holds the brief.
+  const reusedProcess = start.readiness.reusesTerminal
+    ? runtime.getTerminalProcessIncarnation(terminalHandle)
+    : null
+  // The clock ran out, or Setup failed and no agent will start: either way the start ends here, unless
+  // the reused pane's agent is still working its turn, which then gets another deadline. True: ended.
+  const expire = async (): Promise<boolean> => {
+    if (clock.setupFailed()) {
+      await start.fail(new Error('Setup failed, so its agent never started.'), 'setup_wait')
+      return true
+    }
+    if (await workingItsTurn(start, reusedProcess)) {
+      clock.extend()
+      return false
+    }
+    await failNeverReady(start)
+    return true
   }
   try {
     let blocked = start.blockedReason
@@ -189,8 +194,10 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
         return
       }
       if (clock.expired.aborted) {
-        await expire()
-        return
+        if (await expire()) {
+          return
+        }
+        continue
       }
       let wait: RuntimeTerminalWait
       try {
@@ -204,10 +211,14 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
           return
         }
         // Time ran out (a screen a person must answer resolves the wait instead); else it failed.
-        await (clock.expired.aborted || readinessStillPending({ error })
-          ? expire()
-          : start.fail(error, 'agent_readiness'))
-        return
+        if (!clock.expired.aborted && !readinessStillPending({ error })) {
+          await start.fail(error, 'agent_readiness')
+          return
+        }
+        if (await expire()) {
+          return
+        }
+        continue
       }
       if (!awaiting()) {
         return
@@ -241,51 +252,6 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
   }
 }
 
-type ReadyClock = {
-  /** Aborts when the deadline passes, or when Setup fails. */
-  expired: AbortSignal
-  setupFailed: () => boolean
-  /** The deadline; while Setup runs, the latest it could be. */
-  readyBy: () => number
-  dispose: () => void
-}
-
-/** Runs from launch, or for a launch behind Setup from the moment its wrapper printed that Setup
- *  ended; until then only the wrapper's own 2-hour limit bounds it. */
-function readyClock(setupEnd: SetupEndWatch | null, launchedAt: number): ReadyClock {
-  const expire = new AbortController()
-  let deadline = 0
-  let timer: ReturnType<typeof setTimeout> | undefined
-  let failed = false
-  const arm = (at: number): void => {
-    deadline = at
-    clearTimeout(timer)
-    timer = setTimeout(() => expire.abort(), Math.max(0, at - Date.now()))
-  }
-  if (!setupEnd) {
-    arm(launchedAt + workerStartReadyDeadlineMs())
-  } else {
-    arm(Date.now() + SETUP_WAIT_GATE_MAX_MS + workerStartReadyDeadlineMs())
-    setupEnd.onEnd((end) => {
-      if (end.failed) {
-        failed = true
-        expire.abort()
-      } else {
-        arm(end.at + workerStartReadyDeadlineMs())
-      }
-    })
-  }
-  return {
-    expired: expire.signal,
-    setupFailed: () => failed,
-    readyBy: () => deadline,
-    dispose: () => {
-      clearTimeout(timer)
-      setupEnd?.dispose()
-    }
-  }
-}
-
 /** Ten minutes on, the start fails once with what its screen shows; the terminal stays for a look. */
 async function failNeverReady(start: AwaitingWorkerStart): Promise<void> {
   const { runtime, db, dispatchId, terminalHandle } = start
@@ -307,6 +273,23 @@ async function failNeverReady(start: AwaitingWorkerStart): Promise<void> {
   )
   reportNeverReadyWorkerStart(db, failed, screen, (handle, type) =>
     runtime.notifyMessageArrived(handle, type)
+  )
+}
+
+/** Whether the reused pane still runs the process `incarnation` names, mid-turn: its agent takes the
+ *  brief once that turn ends. */
+async function workingItsTurn(
+  { runtime, terminalHandle }: AwaitingWorkerStart,
+  incarnation: string | null
+): Promise<boolean> {
+  if (!incarnation) {
+    return false
+  }
+  const agent = await runtime.getTerminalAgentStatus(terminalHandle).catch(() => null)
+  return (
+    agent?.isRunningAgent === true &&
+    agent.status === 'working' &&
+    runtime.getTerminalProcessIncarnation(terminalHandle) === incarnation
   )
 }
 
