@@ -10,6 +10,7 @@ import {
 import { omitSparsePresetsForRepos } from '../slices/worktrees/create/sparse-presets'
 import { repoMatchesHostIdentity, worktreeBelongsToHost } from './repo-host-identity'
 import { removeRepoOnOwner } from './repo-owner-removal'
+import { removeOrphanProjectState } from './orphan-project-removal'
 import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { ipcOrRuntimeTargetForHostId } from '../../runtime/rpc/targets/runtime-client-target'
 // oxfmt-ignore
@@ -88,7 +89,7 @@ export function countOpenRepoTerminalTabs(
 export function createRepoRemovalActions(
   set: Parameters<StateCreator<AppState>>[0],
   get: Parameters<StateCreator<AppState>>[1]
-): Pick<RepoSlice, 'removeProject'> {
+): Pick<RepoSlice, 'removeProject' | 'removeOrphanProject'> {
   const actions: Pick<RepoSlice, 'removeProject'> = {
     removeProject: async (projectId, options) => {
       let hostUnreachable = false
@@ -324,6 +325,7 @@ export function createRepoRemovalActions(
       runEnclosingWorktreeRemoval(
         options.automaticCleanup ? null : { hostId: options.hostId, repoId: projectId },
         () => actions.removeProject(projectId, options)
-      )
+      ),
+    removeOrphanProject: (repoId, hostId) => removeOrphanProjectState(set, get, repoId, hostId)
   }
 }

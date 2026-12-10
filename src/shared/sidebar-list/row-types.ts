@@ -41,6 +41,8 @@ export type GroupHeaderRow = {
   count: number
   icon: SidebarHeaderIcon
   repo?: Repo
+  /** Set only on an orphaned header: a repoId with no catalog repo/project setup anchoring it. */
+  orphanRepoId?: string
   projectGroup?: ProjectGroup | { id: null; name: 'Ungrouped'; tabOrder: number }
   projectGroupDepth?: number
   hostId?: ExecutionHostId

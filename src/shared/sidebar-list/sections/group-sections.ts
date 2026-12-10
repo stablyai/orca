@@ -143,6 +143,17 @@ export function appendOrderedGroups(
         header.hostWorktreeCounts = hostScope.hostWorktreeCounts
         header.hostWorktreeIds = hostScope.hostWorktreeIds
       }
+      if (repo === undefined && group.repoIds.size === 1) {
+        header.orphanRepoId = [...group.repoIds][0]
+        header.worktreeIds = group.items.map((worktree) => worktree.id)
+        const orphanHostIds = getHostWorktreeIds(group.items, repoOf, defaultHostId)
+        if (orphanHostIds) {
+          header.hostWorktreeIds = orphanHostIds
+          if (orphanHostIds.size === 1) {
+            header.hostId = [...orphanHostIds.keys()][0]
+          }
+        }
+      }
     } else if (groupBy === 'workspace-status') {
       const workspaceStatus =
         getWorkspaceStatusFromGroupKey(key, workspaceStatuses) ??

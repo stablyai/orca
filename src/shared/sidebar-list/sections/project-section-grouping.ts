@@ -58,13 +58,21 @@ function addItemToProjectSection<Item, R extends ProjectSectionRepo>(
   item: Item,
   repoId: string,
   repoMap: ReadonlyMap<string, R>,
-  projectIndex: ProjectGroupingIndex | null
+  projectIndex: ProjectGroupingIndex | null,
+  orphanLabelOf?: (item: Item) => string
 ): void {
   const grouping = getProjectGroupingForRepo(repoId, repoMap, projectIndex)
   let section = sections.get(grouping.key)
   if (!section) {
-    section = { label: grouping.label, items: [], repo: grouping.repo, repoIds: new Set() }
+    // Why: an orphaned repoId has no catalog name; name the section from the item's own path instead of 'Unknown'.
+    const label =
+      grouping.repo === undefined && orphanLabelOf
+        ? orphanLabelOf(item) || grouping.label
+        : grouping.label
+    section = { label, items: [], repo: grouping.repo, repoIds: new Set() }
     sections.set(grouping.key, section)
+  } else if (grouping.repo === undefined && orphanLabelOf && section.label === 'Unknown') {
+    section.label = orphanLabelOf(item) || section.label
   }
   section.items.push(item)
   section.repoIds.add(repoId)
@@ -104,6 +112,8 @@ export function buildProjectSections<
   items: readonly Item[]
   repoIdOf: (item: Item) => string
   displayRepoIdOf?: (item: Item) => string
+  /** Names an orphaned section (repoId with no catalog repo) from its first item. */
+  orphanLabelOf?: (item: Item) => string
   repoMap: ReadonlyMap<string, R>
   projectIndex: ProjectGroupingIndex | null
   placeholderRepoIds: Iterable<string>
@@ -122,7 +132,14 @@ export function buildProjectSections<
     if (displayRepoId !== repoId) {
       anyRehomed = true
     }
-    addItemToProjectSection(sections, item, displayRepoId, repoMap, projectIndex)
+    addItemToProjectSection(
+      sections,
+      item,
+      displayRepoId,
+      repoMap,
+      projectIndex,
+      args.orphanLabelOf
+    )
   }
   // Repos may precede scans; ignore stale placeholder IDs instead of rendering Unknown headers.
   for (const repoId of args.placeholderRepoIds) {
