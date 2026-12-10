@@ -5,7 +5,8 @@ import { basename } from '@/lib/path'
 import {
   downloadRuntimeFileToClient,
   isClientLocalRuntimeFile,
-  openRuntimeFileWithDefaultApp
+  openRuntimeFileWithDefaultApp,
+  wslHostDefaultAppOwner
 } from '@/runtime/files/reads/runtime-file-default-app-open'
 import { showDownloadedFileToast } from '@/lib/files/download/downloaded-file-toast'
 import { getRelativePathInsideWorktree } from '@/runtime/files/runtime-file-routing'
@@ -74,7 +75,8 @@ export async function downloadAndOpenRemoteTerminalFile(
   { grant, isCurrent = () => true }: { grant?: TerminalFileGrant; isCurrent?: () => boolean } = {}
 ): Promise<boolean> {
   const { target, worktreeId } = fileContext
-  if (grant) {
+  // Why: a WSL host's file on this desktop opens in place, so no host streams it.
+  if (grant && !wslHostDefaultAppOwner(fileContext)) {
     if (
       // Why: a paired web client has no local file to stream into.
       isPairedWebClientWindow() ||

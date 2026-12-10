@@ -7,8 +7,8 @@ import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import type { RuntimeFileReadArgs } from '@/runtime/files/runtime-file-client-types'
 import {
-  isClientLocalRuntimeFile,
-  openRuntimeFileWithDefaultApp
+  openRuntimeFileWithDefaultApp,
+  opensRuntimeFileInPlace
 } from '@/runtime/files/reads/runtime-file-default-app-open'
 
 async function openWithDefaultApp(
@@ -34,7 +34,7 @@ export function BinaryFileDefaultAppButton({
   if (isPairedWebClientWindow()) {
     return null
   }
-  const local = isClientLocalRuntimeFile(source)
+  const local = opensRuntimeFileInPlace(source)
   const open = async (): Promise<void> => {
     setPending(true)
     setOpenFailed(false)

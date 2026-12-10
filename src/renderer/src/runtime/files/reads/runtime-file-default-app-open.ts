@@ -1,4 +1,9 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import { getWindowsPathAccess } from '@/lib/files/os-open/windows-path-access'
 import { basename } from '@/lib/path'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import type { RuntimeFileDownloadResult, RuntimeFileReadArgs } from '../runtime-file-client-types'
@@ -25,6 +30,28 @@ export function isClientLocalRuntimeFile(
   return source.target.kind === 'local' && !source.connectionId
 }
 
+/**
+ * The WSL host that owns the file when this Windows desktop runs its distro, so Windows opens the
+ * file in place through `\\wsl.localhost` (D5); null for every other owner. A paired client or a
+ * web window has no record of the distro, so a host on another machine keeps the download.
+ */
+export function wslHostDefaultAppOwner(
+  source: Pick<RuntimeFileReadArgs, 'target' | 'connectionId'>
+): ExecutionHostId | null {
+  if (source.target.kind !== 'environment' || source.connectionId) {
+    return null
+  }
+  const owner = toRuntimeExecutionHostId(source.target.environmentId)
+  return getWindowsPathAccess(owner) ? owner : null
+}
+
+/** True when this client's default app opens the file without downloading a copy first. */
+export function opensRuntimeFileInPlace(
+  source: Pick<RuntimeFileReadArgs, 'target' | 'connectionId'>
+): boolean {
+  return isClientLocalRuntimeFile(source) || wslHostDefaultAppOwner(source) !== null
+}
+
 /** Saves an SSH or paired-host file to a path the user picks; null for a file already on this client. */
 export async function downloadRuntimeFileToClient(
   source: RuntimeFileReadArgs
@@ -39,13 +66,19 @@ export async function downloadRuntimeFileToClient(
 
 /**
  * Opens a file with this client's default app, on the route it was read from. The OS can only
- * launch a local file, so an SSH or paired-host file is downloaded to a path the user picks first.
+ * launch a local file, so an SSH or paired-host file is downloaded to a path the user picks first;
+ * a WSL host's file on this Windows desktop opens in place.
  * False when no app opened it; a cancelled save dialog counts as handled.
  */
 export async function openRuntimeFileWithDefaultApp(
   source: RuntimeFileReadArgs,
   { isCurrent = () => true }: { isCurrent?: () => boolean } = {}
 ): Promise<boolean> {
+  const wslHostOwner = wslHostDefaultAppOwner(source)
+  if (wslHostOwner) {
+    // Main maps the host's Linux path to the distro's share and re-checks that it runs the distro.
+    return window.api.shell.openFilePath(source.filePath, wslHostOwner)
+  }
   const download = await downloadRuntimeFileToClient(source)
   if (!isCurrent()) {
     return true
