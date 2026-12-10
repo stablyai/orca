@@ -185,12 +185,11 @@ export function antigravityLoginView(
 ): AntigravityLoginView {
   const matched = vault.accounts.filter((entry) => matches(entry, current, vault.accounts))
   const active =
-    matched.length === 1 ||
-    (matched.length > 1 &&
-      Boolean(current.identity?.subject) &&
-      matched.some((entry) => entry.subject === current.identity?.subject))
+    matched.length === 1
       ? matched[0]
-      : undefined
+      : current.identity?.subject
+        ? matched.find((entry) => entry.subject === current.identity?.subject)
+        : undefined
   return {
     email: resolveAntigravityLoginEmail(current, active),
     subject: current.identity?.subject ?? active?.subject ?? null,
