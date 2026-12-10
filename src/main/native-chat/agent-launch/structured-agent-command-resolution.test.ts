@@ -289,3 +289,23 @@ describe('resolveStructuredAgentCommandAsync', () => {
     }
   )
 })
+
+describe('Custom ACP agent command', () => {
+  it('counts only the Command setting, never a program on PATH named like the placeholder', async () => {
+    const binDir = join(createTempDir(), 'bin')
+    mkdirSync(binDir, { recursive: true })
+    writeExecutable(binDir, 'custom-acp')
+    const mine = writeExecutable(binDir, 'my-acp-agent')
+    const options = { pathEnv: binDir }
+    const blank = { agentCmdOverrides: {}, agentDefaultEnv: {} }
+
+    expect(() => resolveStructuredAgentCommand('custom-acp', blank, options)).toThrow(
+      'Command setting is empty'
+    )
+    await expect(resolveStructuredAgentCommandAsync('custom-acp', blank, options)).rejects.toThrow(
+      'Command setting is empty'
+    )
+    const set = { agentCmdOverrides: { 'custom-acp': 'my-acp-agent' }, agentDefaultEnv: {} }
+    expect(resolveStructuredAgentCommand('custom-acp', set, options).command).toBe(mine)
+  })
+})

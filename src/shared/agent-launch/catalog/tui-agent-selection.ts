@@ -159,3 +159,8 @@ export function filterEnabledTuiAgents<T extends TuiAgent>(
 export function isChatOnlyTuiAgent(agent: unknown): boolean {
   return isTuiAgent(agent) && TUI_AGENT_CONFIG[agent].chatOnly === true
 }
+
+/** No stock program: only the agent's Command setting names one, so a blank Command means not installed. */
+export function tuiAgentNeedsCommandSetting(agent: unknown): boolean {
+  return agent === 'custom-acp'
+}

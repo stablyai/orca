@@ -2,6 +2,7 @@ import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-sign
 import { delimiter, isAbsolute, posix, win32 } from 'node:path'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import { tuiAgentNeedsCommandSetting } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import {
   expandHomeArgs,
   isSpawnableCommand,
@@ -170,6 +171,12 @@ function finalizeStockCommand(
   command: string,
   resolved: string | null
 ): StructuredAgentCommand {
+  if (tuiAgentNeedsCommandSetting(agent)) {
+    // A program that happens to share the placeholder name is not the user's agent.
+    throw new AgentSessionPreSpawnError(`the ${agent} Command setting is empty`, {
+      reason: 'cliMissing'
+    })
+  }
   // The user's own install wins; Orca's copy serves hosts that have none.
   const managed = resolved === null || !isAbsolute(resolved) ? managedAgentCommandFor(agent) : null
   if (managed) {

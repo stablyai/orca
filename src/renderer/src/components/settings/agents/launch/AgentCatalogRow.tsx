@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import { ExternalLink, MoreHorizontal } from 'lucide-react'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import { tuiAgentNeedsCommandSetting } from '../../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -120,6 +121,8 @@ export function AgentCatalogRow({
   const { rowRef, panelRef, permissionRef, openPermission, toggleOpen } =
     useAgentCatalogRowExpansion(cmdOpen, setCmdOpen)
   const panelId = useId()
+  // An agent with no stock program is found only through its own Command, PATH and arguments.
+  const showsFullSetup = isDetected || tuiAgentNeedsCommandSetting(agentId)
   const chatCommand =
     opensAs?.value === 'chat' ? acpChatCommandIgnoringTerminal(agentId) : undefined
   const chatCommandNote = chatCommand
@@ -299,8 +302,8 @@ export function AgentCatalogRow({
               controlRef={permissionRef}
             />
           )}
-          {!isDetected && launchChoiceEditor?.(permissionRef)}
-          {!isDetected && (
+          {!showsFullSetup && launchChoiceEditor?.(permissionRef)}
+          {!showsFullSetup && (
             <div>
               <AgentCommandOverrideInput
                 key={cmdOverride ?? defaultCmd}
@@ -318,7 +321,7 @@ export function AgentCatalogRow({
               </p>
             </div>
           )}
-          {isDetected && (
+          {showsFullSetup && (
             <div>
               {nameControl && <div className="mb-2">{nameControl}</div>}
               <AgentCommandOverrideInput
