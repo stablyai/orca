@@ -36,7 +36,7 @@ function requestNextStep(code: PluginErrorCode, name: string, dev: boolean): str
     return `Register it in the worker with orca.panels.handle('${name}', …)${reload}.`
   }
   if (code === 'timeout') {
-    return 'The handler did not answer in time but may still finish, so check what it does before retrying; pass a larger --timeout-ms (at most 120000) or make it answer sooner.'
+    return 'The handler did not answer in time; its signal was aborted, but if it ignores the signal it may still finish, so check its effect before retrying. Pass a larger --timeout-ms (at most 120000) or make it answer sooner.'
   }
   if (code === 'unavailable') {
     return `The worker did not start or stopped. ${logs}`

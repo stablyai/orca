@@ -213,9 +213,10 @@ Once installed, the same call needs `orca plugin request <plugin-key> <name>`, a
 handlers you grant one at a time with `{"kind":"cli:request","handler":"<name>"}` in
 `capabilities`. The user sees each handler name before approving, and adding one asks again.
 Scripts, agents and paired servers (`--environment <id>`) can then call it; every other handler
-stays reachable only from your panels. `--data` takes at most 64 KiB of JSON. A `timeout`, or a
-killed CLI, stops the wait but not the handler, so the outcome is unknown: make handlers safe to
-retry, or let callers check their effect first.
+stays reachable only from your panels. `--data` takes at most 64 KiB of JSON. On a `timeout` the host
+cancels the request and aborts the handler's `signal`; a handler that ignores it may keep running,
+and a killed CLI may not cancel it, so the outcome is unknown: stop work when `signal` aborts, make
+handlers safe to retry, or let callers check their effect first.
 
 A worker's `main` is an ES module: `.js`/`.mjs`, or `.ts`/`.mts` with no build step (needs
 `engines.orca` `>=1.4.246`). Orca transpiles TypeScript files in your plugin folder as Node loads
