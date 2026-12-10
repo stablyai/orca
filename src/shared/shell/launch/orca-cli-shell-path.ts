@@ -11,3 +11,21 @@ if [ -n "\${ORCA_MANAGED_AGENT_PATH:-}" ]; then
     *) export PATH="\${PATH:+$PATH:}$ORCA_MANAGED_AGENT_PATH" ;;
   esac
 fi`
+
+// Fish equivalent of ORCA_CLI_POSIX_PATH_RESTORE; never uses bare fish_add_path (which mutates universal $fish_user_paths).
+export const ORCA_CLI_FISH_PATH_RESTORE = `if set -q ORCA_CLI_BIN_DIR; and test -n "$ORCA_CLI_BIN_DIR"
+  if not set -q PATH[1]; or test "x$PATH[1]" != "x$ORCA_CLI_BIN_DIR"
+    set -l _orca_path_rest
+    for _orca_path_entry in $PATH
+      if test "x$_orca_path_entry" != "x$ORCA_CLI_BIN_DIR"
+        set -a _orca_path_rest "$_orca_path_entry"
+      end
+    end
+    set -gx PATH "$ORCA_CLI_BIN_DIR" $_orca_path_rest
+  end
+end
+if set -q ORCA_MANAGED_AGENT_PATH; and test -n "$ORCA_MANAGED_AGENT_PATH"
+  if not contains -- "$ORCA_MANAGED_AGENT_PATH" $PATH
+    set -gx PATH $PATH "$ORCA_MANAGED_AGENT_PATH"
+  end
+end`
