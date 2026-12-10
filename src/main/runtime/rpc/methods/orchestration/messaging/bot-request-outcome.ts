@@ -175,6 +175,16 @@ export async function settleBotRequestFailure(
   if (failure.kind === 'refused-send' && (error === null || !submission)) {
     return
   }
+  if (
+    failure.kind === 'turn' &&
+    error?.kind === 'usageLimitReached' &&
+    (await getStructuredAgentSessionHost()?.usageLimitContinue?.awaitLimitSwitch?.(
+      failure.sessionId,
+      failure.id
+    )) === 'moved'
+  ) {
+    return
+  }
   const why = (await continuesAfterUsageLimit(failure.sessionId)) ? 'failed-continues' : 'failed'
   const text = await failureNamingHostCap(runtime.getOrchestrationDb(), failure, error)
   // The reason is mailed to other agents and paired computers, so redact it as worker escalations do.

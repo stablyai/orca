@@ -6,6 +6,7 @@ import {
 } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { ClaudeBackgroundTaskRows } from '../../background-tasks/claude-background-task-rows'
+import { isOrcaWorkerStartTool } from '../../../../shared/cli/orca-cli-invocations'
 import type { ClaudeToolOriginRegistry } from '../../subagents/claude-tool-origin-registry'
 import {
   claudeRecord,
@@ -139,7 +140,7 @@ export function journalClaudeMessage(
   ) {
     openOutputTurn()
   }
-  const usageLimit = ctx.usageLimits.assistant(message, ctx.turn)
+  const usageLimit = ctx.usageLimits.assistant(message, observedAt, ctx.turn)
   const body =
     ctx.assistantFailures.assistant(message, ctx.turn.id) ??
     usageLimit ??
@@ -204,7 +205,12 @@ export function journalClaudeMessage(
     if (envelope.parentToolUseId) {
       ctx.toolOrigins.recordChildOwned(tool.id, envelope.parentToolUseId)
     } else {
-      ctx.toolOrigins.recordTopLevel(tool.id)
+      ctx.toolOrigins.recordTopLevel(
+        tool.id,
+        ctx.turn.identity && !isOrcaWorkerStartTool(tool.name, tool.input)
+          ? agentJournalItemKey(ctx.turn.identity)
+          : undefined
+      )
     }
     const toolIdentity = claudeToolIdentity(envelope.sessionId, tool.id)
     const toolBody = claudeToolBody({ tool })

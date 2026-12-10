@@ -9,7 +9,8 @@
     "opencode": {
       "updateRequired": "このバージョンの OpenCode では、選択したモデルで安全に起動できません。OpenCode を対応バージョンに更新するか、モデルの指定を省略してください。",
       "invalidConfig": "OpenCode は選択したモデルを起動設定に適用できませんでした。OpenCode の起動設定を確認して再試行するか、モデルの指定を省略してください。",
-      "unsupportedLaunch": "OpenCode はこの起動に選択したモデルを適用できません。対応する起動引数で新しいローカルターミナルを開くか、モデルの指定を省略してください。"
+      "unsupportedLaunch": "OpenCode はこの起動に選択したモデルを適用できません。対応する起動引数で新しいローカルターミナルを開くか、モデルの指定を省略してください。",
+      "notFound": "OpenCode が見つかりません。OpenCode をインストールするか、設定で OpenCode のコマンドにフルパスを指定するか、モデルの指定を省略してください。"
     },
     "terminalPreparationFailed": "{{value0}} のターミナルを開けませんでした。ワークスペースの接続と Agent の設定を確認して、もう一度お試しください。",
     "terminalPromptFailed": "Orca は {{value0}} のターミナルを開きましたが、プロンプトを渡せませんでした。そのターミナルでプロンプトを送信してください。"
@@ -1066,7 +1067,7 @@
       "fileChangedOnDisk": "{{file}} がディスク上で変更されました。",
       "pictureCurrent": "現在の画像",
       "agent": "Agent",
-      "agentModelDescription": "ボットの会話とオートメーションで使用します。変更後のモデルは新規の会話に適用されます。ホームチャットでは現在のモデルを使い続けます。",
+      "agentModelDescription": "ボットの会話とオートメーションで使用します。モデルやオプションの変更は次のメッセージから既存のホームチャットに適用されます。",
       "permissions": "権限",
       "permissionsDescription": "新規セッションの初期権限です。それを超える操作はセッション内で確認されます。",
       "active": "アクティブ",
@@ -1127,7 +1128,6 @@
       "title": "Bots",
       "description": "名前、メモリー、オートメーションを持つ、あなたの AI チームメイトです。",
       "slackConnected": "接続済み",
-      "permissionSameAsChats": "チャットと同じ",
       "enable": "ボットを有効にする",
       "enableDescription": "サーバー上のボットも含め、このコンピュータにボットを表示します。このコンピュータ上のボットはメッセージの受信とオートメーションの実行ができるようになります。オフにすると非表示になりますが、フォルダー、メモリー、チャットはそのまま残ります。",
       "slackStatus": {
@@ -13385,7 +13385,14 @@
           "usageLabel": "使用量",
           "usageTitle": "AI クレジット",
           "ghMismatch": "GitHub CLI では @{{ghLogin}} としてサインインしています。@{{copilotLogin}} の Copilot CLI キャッシュを使用しています。",
-          "staleUsage": "最後に確認できた使用量です。直近の更新に失敗しました（{{reason}}）"
+          "staleUsage": "最後に確認できた使用量です。直近の更新に失敗しました（{{reason}}）",
+          "signedIn": "サインイン済み",
+          "signedInFrom": "サインイン済みです。Orca は {{source}} から AI クレジットを読み取ります。",
+          "signedInGeneric": "このコンピューターで Copilot CLI を使ってサインインしています。",
+          "signedOut": "このコンピューターで GitHub Copilot CLI のサインインが見つかりませんでした",
+          "source": {
+            "cliCache": "Copilot CLI のキャッシュ"
+          }
         },
         "CursorAccountsSection": {
           "dashboardLink": "Cursor ダッシュボード",
@@ -18385,6 +18392,7 @@
             "appearanceMatchOrca": "Orca に合わせる",
             "appearanceLight": "ライト",
             "appearanceDark": "ダーク",
+            "fitWidth": "幅に合わせる",
             "zoomPercent": "ズーム {{value0}}%"
           },
           "GrabConfirmationSheet": {
@@ -20385,6 +20393,10 @@
         "codexManagedNotSignedIn": "この Codex アカウントにサインインしていません。設定の Codex アカウントで再度サインインしてください。",
         "antigravityNotSignedIn": "Antigravity にサインインしていません。設定 → アカウント → Antigravityでサインインしてから、メッセージをもう一度送信してください。",
         "antigravitySystemNotSignedIn": "Antigravity にサインインしていません。このチャットを実行しているコンピュータで `agy` を実行してサインインしてから、もう一度メッセージを送信してください。",
+        "antigravityAccountTypeUnsupported": "Antigravity は選択したアカウントの種類に対応していません。Antigravity を更新するか、設定でアカウントの種類を変更してください。",
+        "antigravityCloudProjectMissing": "Google Agent Platform には Google Cloud プロジェクトが必要です。`gcloud config set project <id>` を実行するか、設定でプロジェクトを入力してください。",
+        "antigravityApiKeyUnreadable": "Antigravity 用に保存した Gemini API キーをこのコンピュータで読み取れません。設定 → アカウント → Antigravity でもう一度保存してください。",
+        "antigravityApiKeyMissing": "Antigravity 用の Gemini API キーが保存されておらず、GEMINI_API_KEY も設定されていません。設定 → アカウント → Antigravity でキーを追加してください。",
         "cliMissing": "このチャットを実行しているコンピューターで {{agent}} が見つかりませんでした。インストールするか、[設定] → [Agent] の [コマンド] を確認してください。",
         "cliMissingInWslDistro": "WSL ディストリビューション {{distro}} に {{agent}} がインストールされていません。{{distro}} 内にインストールするか、[設定] → [Agent] の [コマンド] を確認してください。",
         "signInFirst": "先にサインインしてください。",
@@ -24134,6 +24146,7 @@
       "clearNotes": "メモをクリア",
       "resetZoom": "ズームをリセット",
       "resetViewport": "ビューポートのサイズをリセット",
+      "stopFitWidth": "幅に合わせるのをやめる",
       "findOnPage": "ページ内を検索",
       "profile": "プロファイル",
       "annotateModeWithShortcut": "注釈、取得、描き込み ({{value0}})",
@@ -24239,6 +24252,9 @@
         "blockedFromOrigin": "{{origin}} が、Orca でここではサポートされていないポップアップを開こうとしました。",
         "blockedFromSite": "サイトが、Orca でここではサポートされていないポップアップを開こうとしました。"
       }
+    },
+    "import": {
+      "cookiesHost": "{{host}} にインポート"
     }
   },
   "runtimeRpc": {
@@ -25213,6 +25229,7 @@
       "full": "リポジトリのルート",
       "back": "{{path}} に戻る",
       "retry": "再試行",
+      "startingDistro": "{{distro}} を起動しています…",
       "sparseStatus": "スパースチェックアウト",
       "scopeDetails": "スパースチェックアウトの範囲について",
       "scopeExplanation": "フォルダーの選択で変わるのは表示範囲です。チェックアウトされるファイルは変わりません。リポジトリルートには、ルートと親フォルダーにチェックアウトされたファイルも表示されます。",
@@ -30780,7 +30797,7 @@
     "sharingPage": {
       "teammates": "チームメイト",
       "add": "追加",
-      "copyLink": "コピー用リンク",
+      "copyLink": "コピーを共有",
       "createCopyLink": "コピー用リンクを作成",
       "anyoneCanCopy": "リンクを知っている人は誰でもコピーを作成できます",
       "linkActions": "リンクの操作",
@@ -31098,6 +31115,11 @@
     "removal": {
       "gitUnconfirmed": "Git で確認できなかったため、クリーンアップは完了しませんでした",
       "replacementCheckoutKept": "新しいチェックアウトがこのフォルダーを使用しているため、フォルダーを残しました"
+    }
+  },
+  "statusBar": {
+    "plugins": {
+      "unavailableOnPage": "このページでは使用できません"
     }
   }
 }

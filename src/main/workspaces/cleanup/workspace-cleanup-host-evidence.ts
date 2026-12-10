@@ -22,11 +22,21 @@ import {
   type WorkspaceCleanupRules
 } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import type { WorkspaceCleanupEvaluationInput } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
-import { readWorkspaceCleanupPRVerifiedAt } from '../../ipc/workspace-cleanup/workspace-cleanup-pr-backfill'
 import {
-  findBotBackfillTargetIds,
-  type BotCleanupPreGitContext
-} from './workspace-cleanup-bot-evidence-collection'
+  HOST_PR_BACKFILL_MAX_PER_RUN,
+  eligibleHostPRBackfillTarget,
+  hostPRBackfillSortAt,
+  isHostPRBackfillEntryFreshOrFinal,
+  linkedPRAttemptKey,
+  takeBoundedUnblockedBackfillTargets,
+  type HostPRBackfillWorktree
+} from '../../github/pull-requests/refresh/host-pr-cache-read'
+import { hostPRCacheKey } from '../../github/pull-requests/refresh/host-pr-cache-recording'
+import {
+  readWorkspaceCleanupPRBackfillState,
+  readWorkspaceCleanupPRVerifiedAt
+} from '../../ipc/workspace-cleanup/workspace-cleanup-pr-backfill'
+import type { BotCleanupPreGitContext } from './workspace-cleanup-bot-evidence-collection'
 import { readLocalWorktreeMeta } from './workspace-cleanup-bot-ownership'
 import {
   hasStaleUnlinkedClosedPR,
@@ -148,10 +158,10 @@ export function withCleanupHostBlockers(
 }
 
 /**
- * Selects bot-associated PR backfill targets, including stale unlinked cached closed PRs that
- * `hasOpenOrUnverifiedReviewHold` holds past the 5-minute TTL (even when general rules already ran).
+ * Selects up to `HOST_PR_BACKFILL_MAX_PER_RUN` oldest unblocked stale bot PR backfill targets
+ * (plus any already in-flight reads to join) before catalog resolution.
  */
-export function findBotCleanupPRBackfillIds(args: {
+export async function findBotCleanupPRBackfillIds(args: {
   summaries: readonly RuntimeWorktreePsSummary[]
   repos: ReadonlyMap<string, Repo>
   policies: ReadonlyMap<string, ResolvedWorkspaceCleanupPolicy>
@@ -163,20 +173,14 @@ export function findBotCleanupPRBackfillIds(args: {
   hasRepoOverride: boolean
   alreadyBackfilledIds: readonly string[]
   now: number
-}): string[] {
-  if (!args.anyRuleEnabled) {
+  signal?: AbortSignal
+}): Promise<string[]> {
+  if (!args.anyRuleEnabled || args.signal?.aborted) {
     return []
   }
   const done = new Set(args.alreadyBackfilledIds)
-  const ids = new Set<string>(
+  const includePotentialBotTargets =
     (args.hasRepoOverride || !args.anyGeneralRuleEnabled) && args.preGit.potentialBotIds.size > 0
-      ? findBotBackfillTargetIds({
-          summaries: args.summaries,
-          policies: args.policies,
-          potentialBotIds: args.preGit.potentialBotIds
-        }).filter((id) => !done.has(id))
-      : []
-  )
   const prCache = args.store.getGitHubCache().pr
   const orchByWorktree =
     args.preGit.orchestrationSnapshot.status === 'ok'
@@ -188,23 +192,38 @@ export function findBotCleanupPRBackfillIds(args: {
     branch: string,
     prNumber: number
   ) => readWorkspaceCleanupPRVerifiedAt({ store, runtime, repo: targetRepo, branch, prNumber })
+
+  const inFlightIds: string[] = []
+  const candidates: { sortAt: number; target: { worktreeId: string; repo: Repo } }[] = []
+  const seenAttemptKeys = new Set<string>()
   for (const summary of args.summaries) {
     const repo = args.repos.get(summary.repoId)
     const policy = args.policies.get(summary.repoId)
-    if (summary.isMainWorktree || summary.isPinned || !repo || ids.has(summary.worktreeId)) {
+    if (
+      summary.isMainWorktree ||
+      summary.isPinned ||
+      !repo ||
+      !policy ||
+      !hasEnabledWorkspaceCleanupRule(policy.rules)
+    ) {
       continue
     }
-    if (!policy || !hasEnabledWorkspaceCleanupRule(policy.rules)) {
-      continue
-    }
+    const isPotentialBotTarget =
+      includePotentialBotTargets &&
+      args.preGit.potentialBotIds.has(summary.worktreeId) &&
+      policy.rules.botWorkspaces.enabled &&
+      !done.has(summary.worktreeId)
     const meta = readLocalWorktreeMeta(args.store, summary.worktreeId)
     const botAssociated =
       args.preGit.potentialBotIds.has(summary.worktreeId) ||
       meta?.botOwner !== undefined ||
       orchByWorktree?.has(summary.worktreeId) === true
+    if (!isPotentialBotTarget && !botAssociated) {
+      continue
+    }
     if (
-      botAssociated &&
-      hasStaleUnlinkedClosedPR(
+      !isPotentialBotTarget &&
+      !hasStaleUnlinkedClosedPR(
         toWorktreeReviewView(summary.branch, meta),
         repo,
         prCache,
@@ -212,8 +231,59 @@ export function findBotCleanupPRBackfillIds(args: {
         readPrVerifiedAt
       )
     ) {
-      ids.add(summary.worktreeId)
+      continue
     }
+    const worktree: HostPRBackfillWorktree = {
+      id: summary.worktreeId,
+      repoId: summary.repoId,
+      hostId: summary.hostId,
+      branch: summary.branch,
+      head: '',
+      linkedPR: meta?.linkedPR ?? null,
+      isMainWorktree: summary.isMainWorktree,
+      linkedWorkItem: meta?.linkedWorkItem,
+      linkedItems: meta?.linkedItems,
+      suppressedGitHubPR: meta?.suppressedGitHubPR
+    }
+    const eligible = eligibleHostPRBackfillTarget(worktree, repo, null, prCache, {
+      includeClosedUnlinked: true
+    })
+    if (eligible === null) {
+      continue
+    }
+    const key = hostPRCacheKey(repo, summary.branch)
+    if (!key) {
+      continue
+    }
+    const attemptKey = linkedPRAttemptKey(key, eligible.linkedPR)
+    if (seenAttemptKeys.has(attemptKey)) {
+      continue
+    }
+    seenAttemptKeys.add(attemptKey)
+    const state = readWorkspaceCleanupPRBackfillState({
+      store,
+      runtime,
+      repo,
+      branch: summary.branch,
+      prNumber: eligible.linkedPR
+    })
+    if (state.inFlight) {
+      inFlightIds.push(summary.worktreeId)
+      continue
+    }
+    const entry = prCache[key]
+    if (isHostPRBackfillEntryFreshOrFinal(entry, eligible.linkedPR, state, args.now)) {
+      continue
+    }
+    candidates.push({
+      sortAt: hostPRBackfillSortAt(entry, eligible.linkedPR, state),
+      target: { worktreeId: summary.worktreeId, repo }
+    })
   }
-  return [...ids]
+  const selected = await takeBoundedUnblockedBackfillTargets(
+    candidates,
+    HOST_PR_BACKFILL_MAX_PER_RUN,
+    args.signal
+  )
+  return [...inFlightIds, ...selected.map((entry) => entry.worktreeId)]
 }

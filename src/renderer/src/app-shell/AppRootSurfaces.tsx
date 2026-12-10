@@ -36,6 +36,7 @@ import {
   NewWorkspaceComposerModal,
   usePreloadNewWorkspaceComposerModal
 } from '../components/new-workspace/composer/new-workspace-composer-modal-preload'
+import { NewWorkspaceComposerLoadingFallback } from '../components/new-workspace/composer/NewWorkspaceComposerLoadingFallback'
 import { AiVaultSessionHistoryDialog } from '../components/right-sidebar/ai-vault/session-list/agent-session-history-dialog-preload'
 import { usePrefetchAvatarCapability } from '../components/bots/avatar-generation-capability-store'
 import { useLocalAgentCliUpdateCheck } from '../components/agent-cli-update/use-local-agent-cli-update-check'
@@ -137,7 +138,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
         </Suspense>
       ) : null}
       {activeModal === 'new-workspace-composer' ? (
-        <Suspense fallback={null}>
+        <Suspense fallback={<NewWorkspaceComposerLoadingFallback />}>
           <ModalBoundary boundaryId="modal.new-workspace-composer" resetKey>
             <NewWorkspaceComposerModal />
           </ModalBoundary>

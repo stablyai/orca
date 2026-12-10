@@ -9,7 +9,8 @@
     "opencode": {
       "updateRequired": "OpenCode bu sürümde seçilen modelle güvenli biçimde başlatılamıyor. OpenCode'u desteklenen bir sürüme güncelleyin veya model seçimini kaldırın.",
       "invalidConfig": "Bu model seçimi OpenCode başlatma yapılandırmasına uygulanamadı. OpenCode başlatma yapılandırmasını kontrol edip yeniden deneyin veya model seçimini kaldırın.",
-      "unsupportedLaunch": "Seçilen model bu OpenCode başlatma işleminde kullanılamıyor. Desteklenen başlatma argümanlarıyla yeni bir yerel terminal başlatın veya model seçimini kaldırın."
+      "unsupportedLaunch": "Seçilen model bu OpenCode başlatma işleminde kullanılamıyor. Desteklenen başlatma argümanlarıyla yeni bir yerel terminal başlatın veya model seçimini kaldırın.",
+      "notFound": "OpenCode bulunamadı. OpenCode'u yükleyin veya Ayarlar'da OpenCode komutu olarak tam yolunu belirtin ya da model seçimini kaldırın."
     },
     "terminalPreparationFailed": "{{value0}} için terminal açılamadı. Çalışma alanı bağlantısını ve aracı ayarlarını kontrol edip yeniden deneyin.",
     "terminalPromptFailed": "Orca {{value0}} için bir terminal açtı ancak isteminizi iletemedi. İstemi bu terminalde gönderin."
@@ -601,6 +602,7 @@
       "clearNotes": "Notları temizle",
       "resetZoom": "Yakınlaştırmayı sıfırla",
       "resetViewport": "Görüntü alanı boyutunu sıfırla",
+      "stopFitWidth": "Genişliğe sığdırmayı durdur",
       "findOnPage": "Sayfada bul",
       "profile": "Profil",
       "annotateModeWithShortcut": "Not ekle, öğeyi yakala veya çiz ({{value0}})",
@@ -706,6 +708,9 @@
         "blockedFromOrigin": "{{origin}}, Orca'nın burada desteklemediği bir açılır pencere açmaya çalıştı.",
         "blockedFromSite": "Bir site Orca'nın burada desteklemediği bir açılır pencere açmaya çalıştı."
       }
+    },
+    "import": {
+      "cookiesHost": "{{host}} hedefine aktarılır"
     }
   },
   "editor": {
@@ -1884,7 +1889,7 @@
       "fileChangedOnDisk": "{{file}} diskte değişti.",
       "pictureCurrent": "Mevcut görsel",
       "agent": "Ajan",
-      "agentModelDescription": "Bot konuşmaları ve otomasyonlar için kullanılır. Yeni bir model yeni konuşmalara uygulanır; Ana sohbet mevcut modelini korur.",
+      "agentModelDescription": "Bot konuşmaları ve otomasyonlar için kullanılır. Model ve seçenek değişiklikleri mevcut Ana sohbetlere bir sonraki mesajda uygulanır.",
       "permissions": "İzinler",
       "permissionsDescription": "Yeni oturumların başlangıç izni. Bunun ötesindeki her şey oturumda sorulur.",
       "active": "Etkin",
@@ -1946,7 +1951,6 @@
       "title": "Botlar",
       "description": "Adı, hafızası ve otomasyonları olan yapay zekâ ekip arkadaşınız.",
       "slackConnected": "Bağlandı",
-      "permissionSameAsChats": "Sohbetlerle aynı",
       "enable": "Botları etkinleştir",
       "enableDescription": "Sunucularınızdakiler dahil botları bu bilgisayarda gösterir. Bu bilgisayardaki botların mesaj almasını ve otomasyon çalıştırmasını sağlar. Kapatınca botlar gizlenir; klasörleri, hafızaları ve sohbetleri korunur.",
       "slackStatus": {
@@ -14231,7 +14235,14 @@
           "usageLabel": "Kullanım",
           "usageTitle": "Yapay zekâ kredileri",
           "ghMismatch": "GitHub CLI’da @{{ghLogin}} olarak oturum açık. @{{copilotLogin}} için Copilot CLI önbelleği kullanılıyor.",
-          "staleUsage": "Bilinen son kullanım. Son yenileme başarısız oldu ({{reason}})"
+          "staleUsage": "Bilinen son kullanım. Son yenileme başarısız oldu ({{reason}})",
+          "signedIn": "Oturum açık",
+          "signedInFrom": "Oturum açık. Orca, yapay zekâ kredilerini {{source}} üzerinden okur.",
+          "signedInGeneric": "Bu bilgisayarda Copilot CLI üzerinden oturum açıldı.",
+          "signedOut": "Bu bilgisayarda açık bir GitHub Copilot CLI oturumu bulunamadı",
+          "source": {
+            "cliCache": "Copilot CLI önbelleği"
+          }
         },
         "CursorAccountsSection": {
           "source": {
@@ -19334,6 +19345,7 @@
             "appearanceMatchOrca": "Orca ile eşleştir",
             "appearanceLight": "Açık",
             "appearanceDark": "Koyu",
+            "fitWidth": "Genişliğe sığdır",
             "zoomPercent": "Yakınlaştırma %{{value0}}"
           },
           "GrabConfirmationSheet": {
@@ -21360,6 +21372,10 @@
         "codexSystemNotSignedIn": "Codex oturumu açık değil. `{{loginCommand}}` komutunu çalıştırın.",
         "codexManagedNotSignedIn": "Bu Codex hesabında oturum açık değil. Codex Hesapları ayarlarından yeniden oturum açın.",
         "antigravityNotSignedIn": "Antigravity oturumu açık değil. Ayarlar → Hesaplar → Antigravity bölümünden oturum açın. Ardından mesajınızı yeniden gönderin.",
+        "antigravityAccountTypeUnsupported": "Antigravity seçilen hesap türünü desteklemiyor. Antigravity'yi güncelleyin veya Ayarlar bölümünde hesap türünü değiştirin.",
+        "antigravityCloudProjectMissing": "Google Agent Platform için bir Google Cloud projesi gerekir. `gcloud config set project <id>` komutunu çalıştırın veya Ayarlar bölümünde bir proje girin.",
+        "antigravityApiKeyUnreadable": "Antigravity için kaydedilen Gemini API anahtarı bu bilgisayarda okunamıyor. Ayarlar → Hesaplar → Antigravity bölümünde anahtarı yeniden kaydedin.",
+        "antigravityApiKeyMissing": "Antigravity için kaydedilmiş bir Gemini API anahtarı yok ve GEMINI_API_KEY ayarlanmamış. Ayarlar → Hesaplar → Antigravity bölümünde bir anahtar ekleyin.",
         "cliMissing": "Bu sohbetin çalıştığı bilgisayarda {{agent}} bulunamadı. Yükleyin veya Ayarlar → Ajanlar bölümündeki Komut ayarını kontrol edin.",
         "cliMissingInWslDistro": "{{agent}}, {{distro}} WSL dağıtımında yüklü değil. {{distro}} içine yükleyin veya Ayarlar → Ajanlar bölümündeki Komut ayarını kontrol edin.",
         "signInFirst": "Önce oturum açın.",
@@ -25773,6 +25789,7 @@
       "full": "Repo kökü",
       "back": "{{path}} yoluna dön",
       "retry": "Tekrar dene",
+      "startingDistro": "{{distro}} başlatılıyor…",
       "sparseStatus": "Sparse checkout",
       "scopeDetails": "Sparse checkout kapsamı hakkında",
       "scopeExplanation": "Klasör seçici, çalışma alanına alınan dosyaları değil, gördüklerinizi değiştirir. Repo kökü, çalışma alanına alınan kök ve üst klasörlerdeki dosyaları içerir.",
@@ -31379,7 +31396,7 @@
     "sharingPage": {
       "teammates": "Ekip arkadaşları",
       "add": "Ekle",
-      "copyLink": "Kopya bağlantısı",
+      "copyLink": "Kopya paylaş",
       "createCopyLink": "Kopya bağlantısı oluştur",
       "anyoneCanCopy": "Bağlantıya sahip herkes bir kopya oluşturabilir",
       "linkActions": "Bağlantı işlemleri",
@@ -31953,6 +31970,11 @@
     "removal": {
       "gitUnconfirmed": "Git ile doğrulama yapılamadığı için temizleme tamamlanamadı",
       "replacementCheckoutKept": "Yeni bir checkout artık bu klasörü kullandığı için klasör korundu"
+    }
+  },
+  "statusBar": {
+    "plugins": {
+      "unavailableOnPage": "Bu sayfada kullanılamaz"
     }
   }
 }

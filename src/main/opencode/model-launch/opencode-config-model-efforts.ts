@@ -137,9 +137,17 @@ export async function readOpenCodeConfigModelEfforts(input: {
   env: Readonly<Record<string, string>>
   homePath: string
   directory: string
+  configFiles?: ReadonlyMap<string, Buffer>
 }): Promise<ReadonlyMap<string, AgentSessionOptionChoice[]>> {
-  const texts = await Promise.all(openCodeModelConfigFiles(input).map(readConfigText))
   const inline = input.env.OPENCODE_CONFIG_CONTENT?.trim()
+  if (input.configFiles && input.configFiles.size === 0 && !inline) {
+    return new Map()
+  }
+  const texts = input.configFiles
+    ? openCodeModelConfigFiles(input).map(
+        (file) => input.configFiles?.get(file)?.toString('utf8') ?? null
+      )
+    : await Promise.all(openCodeModelConfigFiles(input).map(readConfigText))
   const states = new Map<string, ModelEffortState>()
   const custom = new Set<string>()
   for (const text of inline ? [...texts, inline] : texts) {
