@@ -13,13 +13,37 @@ const WorktreePsReplySchema = lazyZodSchema(() =>
   z.object({ worktrees: z.array(z.looseObject({})) })
 )
 
+function stampServerAgentRows(agents: unknown, hostId: `runtime:${string}`): unknown {
+  if (!Array.isArray(agents)) {
+    return agents
+  }
+  let changed = false
+  const next = agents.map((agent) => {
+    if (
+      typeof agent === 'object' &&
+      agent !== null &&
+      'homeHostId' in agent &&
+      typeof agent.homeHostId === 'string' &&
+      !agent.homeHostId.startsWith('runtime:')
+    ) {
+      changed = true
+      return { ...agent, homeHostId: hostId }
+    }
+    return agent
+  })
+  return changed ? next : agents
+}
+
 /** Collapse server-relative local/SSH hosts to the server id, matching the desktop sidebar. */
-function stampServerWorktreeRows<Row extends { hostId?: string }>(
+export function stampServerWorktreeRows<Row extends { hostId?: string; agents?: unknown }>(
   environmentId: string,
   rows: readonly Row[]
 ): (Row & { hostId: `runtime:${string}` })[] {
   const hostId = toRuntimeExecutionHostId(environmentId)
-  return rows.map((row) => ({ ...row, hostId }))
+  return rows.map((row) => {
+    const agents = stampServerAgentRows(row.agents, hostId)
+    return agents === row.agents ? { ...row, hostId } : { ...row, hostId, agents }
+  })
 }
 
 /** A server's rows as one desktop worktree.ps answered them, and when that call was sent. */

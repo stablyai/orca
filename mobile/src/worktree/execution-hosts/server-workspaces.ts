@@ -41,6 +41,42 @@ export function withServerHosts<Value>(
   return merged
 }
 
+function hasServerRelativeHomeHostId(agent: object): boolean {
+  return (
+    'homeHostId' in agent &&
+    typeof agent.homeHostId === 'string' &&
+    !agent.homeHostId.startsWith('runtime:')
+  )
+}
+
+/** Collapse server-relative agent homeHostIds (local/ssh) onto the relayed server hostId. */
+export function normalizeServerWorktreeAgents(row: Worktree, hostId: ExecutionHostId): Worktree {
+  if (!hostId.startsWith('runtime:') || !row.agents?.length) {
+    return row
+  }
+  let changed = false
+  const agents = row.agents.map((agent) => {
+    if (hasServerRelativeHomeHostId(agent)) {
+      changed = true
+      return { ...agent, homeHostId: hostId }
+    }
+    return agent
+  })
+  return changed ? { ...row, agents } : row
+}
+
+function normalizeServerWorktrees(rows: readonly Worktree[]): readonly Worktree[] {
+  let changed = false
+  const next = rows.map((row) => {
+    const normalized = row.hostId ? normalizeServerWorktreeAgents(row, row.hostId) : row
+    if (normalized !== row) {
+      changed = true
+    }
+    return normalized
+  })
+  return changed ? next : rows
+}
+
 function serverRowSchema(hostId: ExecutionHostId) {
   return z.custom<Worktree>(
     (row) =>
@@ -139,7 +175,7 @@ export class ServerRowSnapshots {
       return (
         rows?.flatMap((row) => {
           const parsed = schema.safeParse(row)
-          return parsed.success ? [parsed.data] : []
+          return parsed.success ? [normalizeServerWorktreeAgents(parsed.data, hostId)] : []
         }) ?? null
       )
     } catch {
@@ -235,12 +271,15 @@ export function listedServerWorkspaces(
   const unlistedIds = workspaces.hosts
     .filter((host) => !isShown(host.hostId))
     .map((host) => host.hostId)
+  const normalizedWorktrees = normalizeServerWorktrees(workspaces.worktrees)
   const shown =
     unlistedIds.length === 0
-      ? workspaces
+      ? normalizedWorktrees === workspaces.worktrees
+        ? workspaces
+        : { ...workspaces, worktrees: normalizedWorktrees }
       : {
           hosts: workspaces.hosts.filter((host) => isShown(host.hostId)),
-          worktrees: workspaces.worktrees.filter((row) => !row.hostId || isShown(row.hostId)),
+          worktrees: normalizedWorktrees.filter((row) => !row.hostId || isShown(row.hostId)),
           unlistedHostIds: unlistedIds
         }
   listedByReply.set(workspaces, { listed, shown })

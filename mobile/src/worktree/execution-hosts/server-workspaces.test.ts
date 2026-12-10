@@ -72,3 +72,78 @@ it('names the servers it leaves out, so the list opens no section for their proj
   ])
   expect(listedServerWorkspaces(reply, reply.hosts)).toBe(reply)
 })
+
+it('normalizes server-relative agent homeHostId on relayed rows across snapshot reads and restored listings', async () => {
+  const relayedRow = {
+    hostId: 'runtime:orca-ha' as const,
+    worktreeId: 'folder:47ce661d',
+    repoId: 'folder:47ce661d',
+    repo: 'Hermes',
+    branch: '',
+    displayName: 'Hermes',
+    path: '/srv/hermes',
+    liveTerminalCount: 0,
+    hasAttachedPty: false,
+    unread: false,
+    isPinned: false,
+    linkedPR: null,
+    agents: [
+      {
+        paneKey: 'chat:ff87821d',
+        parentPaneKey: null,
+        homeWorktreeId: 'folder:47ce661d',
+        homeHostId: 'local',
+        state: 'idle' as const,
+        agentType: null,
+        prompt: '',
+        taskTitle: null,
+        displayName: null,
+        lastAssistantMessage: null,
+        toolName: null,
+        toolInput: null,
+        interrupted: false,
+        stateStartedAt: 0,
+        updatedAt: 0
+      },
+      {
+        paneKey: 'tab:other-runtime',
+        parentPaneKey: null,
+        homeWorktreeId: 'repo::/other',
+        homeHostId: 'runtime:other-server',
+        state: 'idle' as const,
+        agentType: null,
+        prompt: '',
+        taskTitle: null,
+        displayName: null,
+        lastAssistantMessage: null,
+        toolName: null,
+        toolInput: null,
+        interrupted: false,
+        stateStartedAt: 0,
+        updatedAt: 0
+      }
+    ]
+  }
+  const sendRequest = vi.fn(async () => ({
+    ok: true,
+    result: { snapshotId: 'snap-1', worktrees: [relayedRow] }
+  }))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the snapshot reads only invoke sendRequest on the client.
+  const client = { sendRequest } as unknown as RpcClient
+  const snapshots = new ServerRowSnapshots(true)
+
+  const [fetched] = await snapshots.read(client, [host('runtime:orca-ha')])
+  expect(fetched?.[0]?.agents).toEqual([
+    expect.objectContaining({ paneKey: 'chat:ff87821d', homeHostId: 'runtime:orca-ha' }),
+    expect.objectContaining({ paneKey: 'tab:other-runtime', homeHostId: 'runtime:other-server' })
+  ])
+
+  const restored = listedServerWorkspaces(
+    { hosts: [host('runtime:orca-ha')], worktrees: [relayedRow] },
+    [host('runtime:orca-ha')]
+  )
+  expect(restored.worktrees[0]?.agents).toEqual([
+    expect.objectContaining({ paneKey: 'chat:ff87821d', homeHostId: 'runtime:orca-ha' }),
+    expect.objectContaining({ paneKey: 'tab:other-runtime', homeHostId: 'runtime:other-server' })
+  ])
+})
