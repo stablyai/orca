@@ -149,6 +149,23 @@ export const BOT_CHATS_METHODS = [
   BOT_CHATS_OPEN_METHOD
 ]
 
+/** A bot's chats on this host once the chat host is open; with `all`, its closed ones too. */
+export function readBotChatsNow(
+  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'lookAround'>,
+  bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
+  callerSessionId: string | null,
+  all = false
+): BotChatRow[] {
+  const rows = listBotChats(
+    readAgentSessionRecordStore(),
+    runtime.getOrchestrationDb(),
+    bot,
+    callerSessionId,
+    runtime.lookAround
+  )
+  return all ? rows : rows.filter((row) => !row.closed)
+}
+
 /** A bot's chats on this host; with `all`, its closed ones too. */
 export async function readBotChats(
   runtime: Pick<
@@ -161,14 +178,7 @@ export async function readBotChats(
 ): Promise<BotChatRow[]> {
   // The records live in the chat host, which opens lazily.
   await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
-  const rows = listBotChats(
-    readAgentSessionRecordStore(),
-    runtime.getOrchestrationDb(),
-    bot,
-    callerSessionId,
-    runtime.lookAround
-  )
-  return all ? rows : rows.filter((row) => !row.closed)
+  return readBotChatsNow(runtime, bot, callerSessionId, all)
 }
 
 /** Bind a wait to the stable chat address even when its caller is a /clear successor. */
