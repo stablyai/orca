@@ -30,7 +30,10 @@ import {
   linkNativeChatFilePaths,
   type FileLinkExists
 } from '../../../../shared/native-chat/file-access/native-chat-file-link-tree'
-import { CommentMarkdownBlockLineContext } from './comment-markdown-code-renderers'
+import {
+  CommentMarkdownBlockLineContext,
+  CommentMarkdownBlockSourceContext
+} from './comment-markdown-code-renderers'
 import { MARKDOWN_CLOSING_FENCE, remarkMarkdownClosingFence } from './comment-markdown-code-fence'
 import { htmlRendersAsText } from '../../../../shared/markdown/comment-markdown-unknown-html-as-text'
 import {
@@ -284,37 +287,41 @@ const CommentMarkdown = React.memo(
                     ? Math.min(block.text.length, Math.max(0, fadeFrom - block.start))
                     : undefined
                 const authored = markdownBlockContent(block)
+                const drawn =
+                  growing && index === blocks.length - 1 && !block.literalMath
+                    ? remend(authored, {
+                        linkMode: 'text-only',
+                        ...(math ? { katex: false, inlineKatex: false } : {})
+                      })
+                    : authored
                 return (
                   <CommentMarkdownBlockLineContext.Provider key={block.start} value={block.line}>
-                    <MemoizedMarkdown
-                      block={block.tree ? block : undefined}
-                      remarkPlugins={activeRemarkPlugins}
-                      rehypePlugins={activeRehypePlugins}
-                      math={math}
-                      fadeFrom={blockFadeFrom}
-                      fadeSettled={!held && index < blocks.length - 1}
-                      fadeBase={block.start}
-                      authoredCodeFenceSource={trackCodeFences ? block.text : undefined}
-                      {...(held
-                        ? {
-                            fadeHoldFrom: fadeHold.from - block.start,
-                            fadeHoldTo: fadeHold.to - block.start
-                          }
-                        : {})}
-                      components={blockComponents}
-                      urlTransform={
-                        allowFileUriLinks
-                          ? commentMarkdownFileUriUrlTransform
-                          : commentMarkdownUrlTransform
-                      }
-                    >
-                      {growing && index === blocks.length - 1 && !block.literalMath
-                        ? remend(authored, {
-                            linkMode: 'text-only',
-                            ...(math ? { katex: false, inlineKatex: false } : {})
-                          })
-                        : authored}
-                    </MemoizedMarkdown>
+                    <CommentMarkdownBlockSourceContext.Provider value={drawn}>
+                      <MemoizedMarkdown
+                        block={block.tree ? block : undefined}
+                        remarkPlugins={activeRemarkPlugins}
+                        rehypePlugins={activeRehypePlugins}
+                        math={math}
+                        fadeFrom={blockFadeFrom}
+                        fadeSettled={!held && index < blocks.length - 1}
+                        fadeBase={block.start}
+                        authoredCodeFenceSource={trackCodeFences ? block.text : undefined}
+                        {...(held
+                          ? {
+                              fadeHoldFrom: fadeHold.from - block.start,
+                              fadeHoldTo: fadeHold.to - block.start
+                            }
+                          : {})}
+                        components={blockComponents}
+                        urlTransform={
+                          allowFileUriLinks
+                            ? commentMarkdownFileUriUrlTransform
+                            : commentMarkdownUrlTransform
+                        }
+                      >
+                        {drawn}
+                      </MemoizedMarkdown>
+                    </CommentMarkdownBlockSourceContext.Provider>
                   </CommentMarkdownBlockLineContext.Provider>
                 )
               })}

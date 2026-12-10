@@ -22107,6 +22107,7 @@
         "subtitle": "Les fichiers sont ajoutés à votre message sous forme de chemins que l'agent peut lire."
       },
       "copyCode": "Copier le code",
+      "copyQuote": "Copier la citation",
       "wrapLines": "Retour à la ligne",
       "disableLineWrap": "Désactiver le retour à la ligne",
       "htmlPreview": "Aperçu HTML",

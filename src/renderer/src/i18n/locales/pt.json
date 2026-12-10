@@ -23361,6 +23361,7 @@
         "action": "Voltar até aqui",
         "confirmation": "Descartar esta mensagem e tudo depois dela? A mensagem volta ao campo de texto para você editar e enviar novamente. As alterações nos arquivos em disco são mantidas."
       },
+      "copyQuote": "Copiar citação",
       "wrapLines": "Quebrar linhas",
       "disableLineWrap": "Desativar quebra de linha",
       "htmlPreview": "Pré-visualização de HTML",

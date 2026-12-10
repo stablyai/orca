@@ -21,7 +21,9 @@ import {
 } from '@/components/comment-markdown/markdown-text-direction'
 import { cn } from '@/lib/class-names'
 import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../shared/native-chat/visuals/native-chat-visual-directive'
+import { readGitHubCalloutKind } from '../../../../../shared/github/markdown/github-callouts'
 import { NativeChatMarkdownCodeBlockContext } from './native-chat-markdown-code-block-context'
+import { NativeChatBlockquote } from './NativeChatBlockquote'
 import { useNativeChatVisualMarkdownExtension } from '../media/visuals/native-chat-visual-markdown-extension'
 import {
   useNativeChatFileLinkExists,
@@ -213,7 +215,13 @@ function createNativeChatImageExtension(
   renderImages: boolean,
   documentVariant: boolean
 ): CommentMarkdownExtension {
-  const Anchor = createDocumentCommentMarkdownComponents(onLinkClick, undefined, renderImages).a
+  const documentComponents = createDocumentCommentMarkdownComponents(
+    onLinkClick,
+    undefined,
+    renderImages
+  )
+  const Anchor = documentComponents.a
+  const DocumentBlockquote = documentComponents.blockquote
   const base = withFileDestinations(
     visualExtension,
     mentionNames,
@@ -231,6 +239,18 @@ function createNativeChatImageExtension(
       : {}),
     components: {
       ...(documentVariant ? NATIVE_CHAT_TEXT_BLOCK_COMPONENTS : {}),
+      ...(documentVariant && typeof DocumentBlockquote === 'function'
+        ? {
+            blockquote: (props) =>
+              readGitHubCalloutKind(props.node?.properties.dataCallout) ? (
+                <DocumentBlockquote {...props} />
+              ) : (
+                <NativeChatBlockquote position={props.node?.position}>
+                  <DocumentBlockquote {...props} />
+                </NativeChatBlockquote>
+              )
+          }
+        : {}),
       ...base.components,
       img: ({ src, alt }) =>
         renderImages ? (

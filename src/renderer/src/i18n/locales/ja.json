@@ -21191,6 +21191,7 @@
         "subtitle": "ファイルは、Agent が読み取ることができるパスとしてメッセージに追加されます。"
       },
       "copyCode": "コードをコピーする",
+      "copyQuote": "引用をコピー",
       "wrapLines": "行を折り返す",
       "disableLineWrap": "行の折り返しを無効にする",
       "htmlPreview": "HTML プレビュー",

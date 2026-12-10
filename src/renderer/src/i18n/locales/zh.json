@@ -21110,6 +21110,7 @@
         "subtitle": "文件将以代理可读取的路径形式添加到消息中"
       },
       "copyCode": "复制代码",
+      "copyQuote": "复制引用",
       "wrapLines": "自动换行",
       "disableLineWrap": "关闭自动换行",
       "context": {

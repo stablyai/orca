@@ -23257,6 +23257,7 @@
         "subtitle": "Files are added to your message as paths the agent can read."
       },
       "copyCode": "Copy code",
+      "copyQuote": "Copy quote",
       "wrapLines": "Wrap lines",
       "disableLineWrap": "Disable line wrap",
       "htmlPreview": "HTML preview",

@@ -21451,6 +21451,7 @@
         "subtitle": "파일은 에이전트가 읽을 수 있는 경로로 메시지에 추가됩니다."
       },
       "copyCode": "코드 복사",
+      "copyQuote": "인용 복사",
       "wrapLines": "줄 바꿈",
       "disableLineWrap": "줄 바꿈 끄기",
       "htmlPreview": "HTML 미리보기",
