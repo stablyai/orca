@@ -48,6 +48,14 @@ describe('editor tab absolute path as location evidence', () => {
 describe('editor tab titles with supplementary-plane letters', () => {
   const NO_PATHS = { secondary: [], container: [] }
 
+  it.each([
+    ['ist', 'İstanbul.md', 3],
+    ['İst', 'istanbul.md', 3],
+    ['bil', 'BİLGİ.md', 3]
+  ])('matches %s against the Turkish title %s', (query, title, end) => {
+    expect(match(query, NO_PATHS, title)?.titleRanges).toEqual([{ start: 0, end }])
+  })
+
   it('compact-matches a filename that starts with a supplementary-plane letter', () => {
     const result = match('\u{20BB7}田', NO_PATHS, '\u{20BB7}-田.txt')
     expect(result?.titleRanges).toEqual([{ start: 0, end: 4 }])
