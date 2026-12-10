@@ -23,6 +23,8 @@ import { BrowserManagerDevTools } from '../devtools/browser-manager-devtools'
 const SCREENCAST_HOST_VIEWPORT_READY_TIMEOUT_MS = 250
 
 export abstract class BrowserManagerViewport extends BrowserManagerDevTools {
+  private readonly screencastHostViewportGenByTabId = new Map<string, number>()
+
   /** Sizes the pane's page box to an agent's viewport as a preset does: wider pages scroll, not crop. */
   showAgentViewportInPane(guestWebContentsId: number, override: BrowserViewportOverride): void {
     const browserPageId = this.resolveBrowserTabIdForGuestWebContentsId(guestWebContentsId)
@@ -57,6 +59,7 @@ export abstract class BrowserManagerViewport extends BrowserManagerDevTools {
   ): Promise<boolean> {
     const renderer = this.resolveRendererForBrowserTab(browserPageId)
     if (size === null) {
+      const restoreGen = this.screencastHostViewportGenByTabId.get(browserPageId) ?? 0
       if (renderer && !renderer.isDestroyed()) {
         try {
           renderer.send(BROWSER_SCREENCAST_VIEWPORT_CHANNEL, { browserPageId, size: null })
@@ -65,13 +68,24 @@ export abstract class BrowserManagerViewport extends BrowserManagerDevTools {
         }
       }
       if (options?.restorePreset) {
-        const preset = this.viewportPresetByTabId.get(browserPageId)
-        if (preset?.guestWebContentsId === guestWebContentsId && preset.requested !== null) {
-          void this.setViewportOverride(browserPageId, preset.requested).catch(() => {})
+        const priorOp = this.viewportOpsByTabId.get(browserPageId)
+        if (priorOp) {
+          await priorOp.catch(() => {})
+        }
+        if ((this.screencastHostViewportGenByTabId.get(browserPageId) ?? 0) === restoreGen) {
+          this.screencastHostViewportGenByTabId.delete(browserPageId)
+          const preset = this.viewportPresetByTabId.get(browserPageId)
+          if (preset?.guestWebContentsId === guestWebContentsId && preset.requested !== null) {
+            await this.setViewportOverride(browserPageId, preset.requested).catch(() => {})
+          }
         }
       }
       return true
     }
+    this.screencastHostViewportGenByTabId.set(
+      browserPageId,
+      (this.screencastHostViewportGenByTabId.get(browserPageId) ?? 0) + 1
+    )
     if (!renderer || renderer.isDestroyed()) {
       return false
     }

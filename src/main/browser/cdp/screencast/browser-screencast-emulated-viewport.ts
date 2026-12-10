@@ -39,7 +39,7 @@ export type BrowserScreencastEmulatedViewport = {
   /** True while guest frames must be dropped pending re-emulation. */
   observeGuestViewSize: (metadata: BrowserScreencastFrameMetadata) => boolean
   /** Releases any embedder webview box size override held by this stream. */
-  releaseHostViewport: () => void
+  releaseHostViewport: () => Promise<void> | void
 }
 
 const UNAPPLIED_VIEWPORT: BrowserScreencastViewport = {
@@ -48,6 +48,9 @@ const UNAPPLIED_VIEWPORT: BrowserScreencastViewport = {
   deviceScaleFactor: undefined,
   mobile: false
 }
+
+// Bound teardown preset restoration so a wedged guest CDP call can never hang session.done.
+const SCREENCAST_HOST_RELEASE_TIMEOUT_MS = 2_000
 
 function viewportsEqual(a: BrowserScreencastViewport, b: BrowserScreencastViewport): boolean {
   return (
@@ -119,7 +122,7 @@ export function createBrowserScreencastEmulatedViewport(deps: {
     nextSize: { width: number; height: number } | null,
     forceClear = false,
     restorePreset = false
-  ): void => {
+  ): Promise<void> | void => {
     if (!embedderSizedGuest || !options.setHostViewport) {
       return
     }
@@ -131,9 +134,10 @@ export function createBrowserScreencastEmulatedViewport(deps: {
       hostViewportTouched = false
     }
     guestViewSize = null
-    void options
+    return options
       .setHostViewport(nextSize, restorePreset ? { restorePreset: true } : undefined)
-      .catch(() => {})
+      .then(() => undefined)
+      .catch(() => undefined)
   }
 
   const restoreRollbackViewport = (): void => {
@@ -207,13 +211,13 @@ export function createBrowserScreencastEmulatedViewport(deps: {
               syncReleasedOrRolledBackHostViewport(hostViewportSizeFor(rollbackViewport))
               return false
             }
+            // Drop stale pre-resize clamps whenever the host box actually grew, including superseded same-size DPR updates.
+            guestViewSize = null
+            applyEffectiveViewport()
             if (version !== requestVersion || opts?.isCancelled?.()) {
               // Queued superseding apply sees lastHostViewportSize = nextHostSize and awaits its own resize/clear.
               return false
             }
-            // Drop stale pre-resize embedder clamps only once the host box actually resized.
-            guestViewSize = null
-            applyEffectiveViewport()
             generation = emulationGeneration
           }
         }
@@ -307,8 +311,19 @@ export function createBrowserScreencastEmulatedViewport(deps: {
       pendingHostRollback = false
       failedHostViewportSize = null
       if (lastHostViewportSize !== null || hostViewportTouched) {
-        syncReleasedOrRolledBackHostViewport(null, true, true)
+        const pending = syncReleasedOrRolledBackHostViewport(null, true, true)
+        if (!pending) {
+          return undefined
+        }
+        return new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, SCREENCAST_HOST_RELEASE_TIMEOUT_MS)
+          void pending.finally(() => {
+            clearTimeout(timer)
+            resolve()
+          })
+        })
       }
+      return undefined
     }
   }
 }

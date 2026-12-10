@@ -237,9 +237,9 @@ export async function startBrowserScreencast(
     stopWatchingDialogs()
     debuggerLease?.release()
     debuggerLease = null
-    // Release after the debugger lease so restoring a saved desktop preset does not race with detach.
-    viewport.releaseHostViewport()
-    resolveDone()
+    // Release after the debugger lease and wait for preset restoration before allowing a replacement stream.
+    const hostReleased = viewport.releaseHostViewport()
+    void (hostReleased ? hostReleased.finally(resolveDone) : resolveDone())
   }
 
   const handleDetach = (): void => {
@@ -277,6 +277,7 @@ export async function startBrowserScreencast(
       await deviceMetrics.clear().catch(() => {})
     }
     finish()
+    await done
     throw new BrowserError(
       'browser_error',
       error instanceof Error ? error.message : 'Failed to start browser screencast.'
