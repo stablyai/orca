@@ -84,7 +84,7 @@ export class MobileDesktopRelay {
   async forward(
     phone: RelayedPhone,
     environmentId: string,
-    request: { id: string; method: string; binaryChannel?: unknown },
+    request: { id: string; method: string; binaryChannel?: unknown; idlePassive?: unknown },
     frame: string
   ): Promise<void> {
     const refusal = this.binaryLanes.refusal(phone, request)
@@ -93,7 +93,8 @@ export class MobileDesktopRelay {
     }
     let link: RelayLink
     try {
-      link = await this.linkFor(phone, environmentId, request.method)
+      // Tagged a poll by its client (a catalog load, a status sync): it never wakes the host (E9).
+      link = await this.linkFor(phone, environmentId, request.method, request.idlePassive === true)
       if (!this.isCurrent(link)) {
         throw unavailable('The server connection was reset.')
       }
@@ -223,17 +224,23 @@ export class MobileDesktopRelay {
   private async linkFor(
     phone: RelayedPhone,
     environmentId: string,
-    method: string
+    method: string,
+    background: boolean
   ): Promise<RelayLink> {
     const key = linkKey(phone.connectionId, environmentId)
     for (let existing = this.links.get(key); existing; existing = this.links.get(key)) {
       let endedHere = false
-      const carries = await existing.carries(method, this.options.hosts, (refusal) => {
-        if (this.links.get(key) === existing) {
-          endedHere = true
-          this.endLink(existing, refusal)
-        }
-      })
+      const carries = await existing.carries(
+        method,
+        this.options.hosts,
+        (refusal) => {
+          if (this.links.get(key) === existing) {
+            endedHere = true
+            this.endLink(existing, refusal)
+          }
+        },
+        background
+      )
       const current = this.links.get(key)
       if (current !== existing && !(endedHere && !current)) {
         if (!current) {
@@ -251,15 +258,21 @@ export class MobileDesktopRelay {
       throw unavailable('The relayed request was cancelled.')
     }
     const link = new RelayLink(environmentId, phone, this.options.allocateStreamId, (opening) =>
-      this.open(opening, method)
+      this.open(opening, method, background)
     )
     link.opened.catch((error: unknown) => this.endLink(link, relayError(error, String(error))))
     this.links.set(linkKey(phone.connectionId, environmentId), link)
     return link
   }
 
-  private async open(link: RelayLink, openingMethod: string): Promise<OpenedRelayLink> {
-    const host = await link.setup.within(link.prepare(this.options.hosts, openingMethod))
+  private async open(
+    link: RelayLink,
+    openingMethod: string,
+    background: boolean
+  ): Promise<OpenedRelayLink> {
+    const host = await link.setup.within(
+      link.prepare(this.options.hosts, openingMethod, background)
+    )
     if (!host) {
       throw unavailable('The server is not configured on this computer.')
     }

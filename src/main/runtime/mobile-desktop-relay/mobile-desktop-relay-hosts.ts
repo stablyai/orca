@@ -59,7 +59,9 @@ export type MobileDesktopRelayHosts = {
   resolve: (
     environmentId: string,
     openingMethod?: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    /** Its client tagged the opening request a poll: it never wakes a WSL host Orca stopped idle. */
+    openingBackground?: boolean
   ) => Promise<MobileDesktopRelayHost | null>
   /** Where a recipe VM behind this server stands, for a request that opens a workspace. */
   serverStateForOpening?: (

@@ -69,6 +69,8 @@ export class RelayLink {
   /** Whether this link is preparing for a request that opens a workspace. */
   private preparingOpen = false
   private retiredWhilePreparing = false
+  /** Preparing for a request its client tagged a poll: that open never wakes an idle WSL host. */
+  private preparingBackground = false
   /** One deadline for the whole open, from the link's first request: preparation (with any hold),
    *  grant sync and the socket. */
   readonly setup = relaySetupDeadline(PHONE_RELAY_OPEN_BUDGET_MS)
@@ -87,12 +89,19 @@ export class RelayLink {
 
   async prepare(
     hosts: Pick<MobileDesktopRelayHosts, 'resolve' | 'userDisconnects'>,
-    openingMethod: string
+    openingMethod: string,
+    background = false
   ): Promise<MobileDesktopRelayHost | null> {
     this.preparingOpen = recipeVmWakeIntentFor(openingMethod) === 'wake'
+    this.preparingBackground = background
     const disconnects = hosts.userDisconnects?.(this.environmentId)
     // An ended link (its phone gone) stops waiting on a VM wake.
-    const host = await hosts.resolve(this.environmentId, openingMethod, this.abortController.signal)
+    const host = await hosts.resolve(
+      this.environmentId,
+      openingMethod,
+      this.abortController.signal,
+      background
+    )
     this.abortController.signal.throwIfAborted()
     // Retired while preparing: only the re-pair this link's own open woke is allowed through.
     if (this.retiredWhilePreparing && !host?.wokenByOpening) {
@@ -113,8 +122,17 @@ export class RelayLink {
   async carries(
     method: string,
     hosts: Pick<MobileDesktopRelayHosts, 'serverStateForOpening'>,
-    end: (refusal: RemoteRuntimeClientError) => void
+    end: (refusal: RemoteRuntimeClientError) => void,
+    /** The request's client tagged it a poll. */
+    background = false
   ): Promise<boolean> {
+    // A person's call never joins a poll's open: that open refuses rather than wake an idle WSL
+    // host, so the call would get a refusal it may wake past (E9). The poll's link ends; the call
+    // opens its own, which may wake the host.
+    if (!background && !this.paired && this.preparingBackground) {
+      end(unavailable('The server connection was reset.'))
+      return false
+    }
     // A link still preparing for an open is the one this open would get, so it joins that wait.
     if (recipeVmWakeIntentFor(method) !== 'wake' || (!this.paired && this.preparingOpen)) {
       return true

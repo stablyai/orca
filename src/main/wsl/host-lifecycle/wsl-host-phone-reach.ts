@@ -20,10 +20,11 @@ const PHONE_STATUS_WAKE_INTERVAL_MS = 15 * 60_000
 // at all, they never wake an idle-stopped host (E9). A person's next call does.
 const FOLLOWING_STREAMS: ReadonlySet<string> = new Set(['runtime.clientEvents.subscribe'])
 
-/** What a relayed request opening `method` may do to an idle-stopped host. */
-export function phoneWakeFor(method: string | undefined): PhoneWake {
+/** What a relayed request opening `method` may do to an idle-stopped host. `background`: its
+ *  client tagged it a poll (a catalog load, a status sync), so nobody asked for it (E9). */
+export function phoneWakeFor(method: string | undefined, background = false): PhoneWake {
   // No method (a grant resync) is nobody asking, so it never wakes.
-  if (method === undefined || FOLLOWING_STREAMS.has(method)) {
+  if (method === undefined || background || FOLLOWING_STREAMS.has(method)) {
     return 'never'
   }
   return method === 'status.get' ? 'status' : 'call'
