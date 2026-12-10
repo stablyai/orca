@@ -1,0 +1,109 @@
+import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk'
+import { describe, expect, it } from 'vitest'
+import {
+  claudeOwesOwnStart,
+  claudeOwnSettingsStartInAuto,
+  setClaudeOwnAwarePermissionMode,
+  type ClaudeOwnSettingsFacts
+} from './claude-own-starting-mode'
+import { claudeBuildPermissionMode } from './claude-plan-approval-mode'
+
+const own = (facts: ClaudeOwnSettingsFacts = {}): ClaudeOwnSettingsFacts => ({
+  launchIntent: {},
+  firstRootInit: { permissionMode: 'default' },
+  ...facts
+})
+const settings = (effective: Record<string, unknown>): unknown => ({ effective })
+const build = (facts: ClaudeOwnSettingsFacts): PermissionMode =>
+  claudeBuildPermissionMode({ appliedInputOptions: new Map(), ...own(facts) })
+
+describe("a chat on Claude's own settings", () => {
+  it('takes the terminal auto start only where nothing else chose its mode', () => {
+    expect(claudeOwnSettingsStartInAuto(own(), settings({}))).toBe(true)
+
+    const named = [
+      settings({ permissions: { defaultMode: 'default' } }),
+      settings({ defaultMode: 'default' }),
+      settings({ permissions: { disableAutoMode: 'disable' } }),
+      settings({ disableAutoMode: 'disable' }),
+      // An unread settings answer proves nothing.
+      null
+    ]
+    for (const each of named) {
+      expect(claudeOwnSettingsStartInAuto(own(), each)).toBe(false)
+    }
+    const chosen = [
+      own({ launchIntent: { permissionMode: 'default' } }),
+      own({ permissionPick: 1 }),
+      own({ firstRootInit: { permissionMode: 'plan' } }),
+      { firstRootInit: { permissionMode: 'default' } }
+    ]
+    for (const each of chosen) {
+      expect(claudeOwnSettingsStartInAuto(each, settings({}))).toBe(false)
+    }
+  })
+
+  it("builds in auto until Claude refuses it or the chat's mode is chosen", () => {
+    expect(build({ ownStartsInAuto: true })).toBe('auto')
+    expect(build({ ownStartsInAuto: false })).toBe('default')
+    expect(build({ ownStartsInAuto: true, autoDisabled: true })).toBe('default')
+    expect(
+      build({
+        ownStartsInAuto: true,
+        autoUnsettled: { kind: 'time', retryAt: Date.now() + 60_000 }
+      })
+    ).toBe('default')
+    expect(build({ ownStartsInAuto: true, autoUnsettled: { kind: 'time', retryAt: 0 } })).toBe(
+      'auto'
+    )
+    expect(build({ ownStartsInAuto: true, permissionPick: 1 })).toBe('default')
+  })
+
+  it('owes that start to any input, as an opening message names no mode', () => {
+    const chat = (facts: ClaudeOwnSettingsFacts, applied: [string, string][] = []) => ({
+      ...own({ ownStartsInAuto: true, ...facts }),
+      appliedInputOptions: new Map(applied),
+      reportedOptions: {}
+    })
+    expect(claudeOwesOwnStart(chat({}))).toBe(true)
+    expect(claudeOwesOwnStart(chat({}, [['buildPermissionMode', 'auto']]))).toBe(false)
+    expect(claudeOwesOwnStart(chat({}, [['interactionMode', 'plan']]))).toBe(false)
+    expect(claudeOwesOwnStart(chat({ ownStartsInAuto: false }))).toBe(false)
+    expect(claudeOwesOwnStart(chat({ permissionPick: 1 }))).toBe(false)
+  })
+
+  it('runs Manual where Claude refuses its auto, and still fails a chosen auto', async () => {
+    const refusingAuto = (written: PermissionMode[]) => ({
+      setPermissionMode: (mode: PermissionMode): Promise<void> => {
+        written.push(mode)
+        return mode === 'auto'
+          ? Promise.reject(
+              new Error('Cannot set permission mode to auto: auto mode unavailable for this model')
+            )
+          : Promise.resolve()
+      }
+    })
+
+    const ownWrites: PermissionMode[] = []
+    const ownSession = { ...own({ ownStartsInAuto: true }), connection: refusingAuto(ownWrites) }
+    await expect(setClaudeOwnAwarePermissionMode(ownSession, 'auto')).resolves.toEqual({
+      mode: 'default',
+      fellBack: true
+    })
+    expect(ownWrites).toEqual(['auto', 'default'])
+    // The refusal is remembered, so the next message does not ask for auto again at once.
+    expect(claudeBuildPermissionMode({ appliedInputOptions: new Map(), ...ownSession })).toBe(
+      'default'
+    )
+
+    const chosenWrites: PermissionMode[] = []
+    const chosen = {
+      launchIntent: { permissionMode: 'auto' },
+      connection: refusingAuto(chosenWrites)
+    }
+    await expect(setClaudeOwnAwarePermissionMode(chosen, 'auto')).rejects.toThrow(
+      'Cannot set permission mode to auto'
+    )
+    expect(chosenWrites).toEqual(['auto'])
+  })
+})
