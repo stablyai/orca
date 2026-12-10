@@ -4,6 +4,7 @@ import { tabGroupBodyAnchorName } from './tab-group-body-anchor'
 import { subscribeTabGroupBodyRect, type TabGroupBodyRect } from './tab-group-body-geometry'
 import { useTabGroupOverlayFrame } from './use-tab-group-overlay-frame'
 import { activateGridCell } from '@/lib/workspace/grid-view/grid-view-activation'
+import { activateGridCellFromFocus } from '@/lib/workspace/grid-view/grid-view-focus-activation'
 
 const HAS_CSS_ANCHOR_POSITIONING =
   typeof CSS !== 'undefined' &&
@@ -152,6 +153,13 @@ export function RetainedPaneHost({
     }
   }, [groupId, onFocusOwningGroup, worktreeId])
 
+  // Focus arriving without user input (a restore, a deferred focus) never switches the active cell.
+  const focusPane = useCallback(() => {
+    if (activateGridCellFromFocus(worktreeId) && groupId !== undefined && onFocusOwningGroup) {
+      onFocusOwningGroup(groupId)
+    }
+  }, [groupId, onFocusOwningGroup, worktreeId])
+
   const paneFrame = useTabGroupOverlayFrame(worktreeId, groupId)
 
   return (
@@ -167,7 +175,7 @@ export function RetainedPaneHost({
       inert={!isVisible}
       aria-hidden={!isVisible}
       onPointerDown={pressPane}
-      onFocusCapture={pressPane}
+      onFocusCapture={focusPane}
     >
       {awaitsFirstFallbackRect ? null : children}
     </div>
