@@ -121,13 +121,17 @@ export function createCreateWorktree(
       })
       const createSettings = get().settings
       // Runtime creates run on the host, whose store never saw this machine's local Settings scripts.
-      const clientHookSettings =
+      const pickedHookSettings =
         target.kind === 'environment'
           ? pickClientHookSettings(
               get().repos.find((repo) => repoMatchesHostIdentity(repo, repoId, creationHostId))
                 ?.hookSettings
             )
-          : undefined
+          : { warnings: [] }
+      const clientHookSettings = pickedHookSettings.hookSettings
+      for (const warning of pickedHookSettings.warnings) {
+        showWorktreeCreateWarningToast(warning)
+      }
       if (options?.branchIntent === 'create-exact') {
         if (options.provisionedRoot) {
           throw new Error('An exact-name create cannot adopt a provisioned root.')

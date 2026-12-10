@@ -20,32 +20,54 @@ import type {
   RepoHookSettings,
   ShippedRepoHookSettings
 } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
+import { getIntlLocale } from '../../../../i18n/i18n'
+
+/**
+ * Matches the `worktree.create` schema cap. Settings can hold longer scripts, but
+ * sending one would reject the whole create, so oversized scripts are left behind
+ * (never truncated) and reported through `warnings`.
+ */
+export const MAX_SHIPPED_HOOK_SCRIPT_LENGTH = 100_000
+
+export type PickedClientHookSettings = {
+  hookSettings?: ShippedRepoHookSettings
+  warnings: string[]
+}
 
 /** Only scripts and policies travel to a runtime host; paths and repo ids stay on this machine. */
 export function pickClientHookSettings(
   hookSettings: RepoHookSettings | undefined
-): ShippedRepoHookSettings | undefined {
+): PickedClientHookSettings {
   if (!hookSettings) {
-    return undefined
+    return { warnings: [] }
+  }
+  const warnings: string[] = []
+  const scripts: NonNullable<ShippedRepoHookSettings['scripts']> = {}
+  for (const kind of ['setup', 'archive'] as const) {
+    const script = hookSettings.scripts?.[kind]
+    if (!script?.trim()) {
+      continue
+    }
+    if (script.length > MAX_SHIPPED_HOOK_SCRIPT_LENGTH) {
+      warnings.push(
+        `The ${kind} script was not sent to the workspace host because it exceeds ${MAX_SHIPPED_HOOK_SCRIPT_LENGTH.toLocaleString(getIntlLocale())} characters.`
+      )
+      continue
+    }
+    scripts[kind] = script
   }
   const picked: ShippedRepoHookSettings = {
-    ...(hookSettings.scripts?.setup?.trim()
-      ? { scripts: { setup: hookSettings.scripts.setup } }
-      : {}),
-    ...(hookSettings.scripts?.archive?.trim()
-      ? {
-          scripts: {
-            ...(hookSettings.scripts.setup?.trim() ? { setup: hookSettings.scripts.setup } : {}),
-            archive: hookSettings.scripts.archive
-          }
-        }
-      : {}),
+    ...(Object.keys(scripts).length > 0 ? { scripts } : {}),
     ...(hookSettings.setupRunPolicy ? { setupRunPolicy: hookSettings.setupRunPolicy } : {}),
     ...(hookSettings.commandSourcePolicy
       ? { commandSourcePolicy: hookSettings.commandSourcePolicy }
       : {})
   }
-  return picked.scripts || picked.setupRunPolicy || picked.commandSourcePolicy ? picked : undefined
+  return {
+    hookSettings:
+      picked.scripts || picked.setupRunPolicy || picked.commandSourcePolicy ? picked : undefined,
+    warnings
+  }
 }
 
 /** Trailing bag for `createWorktree` args that outgrew its positional list. */
