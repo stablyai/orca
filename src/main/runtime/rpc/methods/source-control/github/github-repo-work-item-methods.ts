@@ -66,6 +66,7 @@ export const GITHUB_REPO_WORK_ITEM_METHODS = [
   defineMethod({
     name: 'github.listViewerPullRequests',
     permission: 'workspace',
+    share: 'not-shared',
     params: ViewerPullRequestsList,
     handler: async (params, { runtime }) =>
       runtime.listRepoViewerPullRequests(params.repo, {
