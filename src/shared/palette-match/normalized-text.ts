@@ -24,8 +24,11 @@ function foldChunk(chunk: string): string {
     return ' '
   }
   const lower = chunk.normalize('NFC').toLowerCase()
+  if (!lower.startsWith('i\u0307')) {
+    return lower
+  }
   // Turkish İ lowercases to i + U+0307; drop the dot so a plain-i query still matches.
-  return lower.startsWith('i\u0307') ? `i${lower.slice(2)}`.normalize('NFC') : lower
+  return lower.length === 2 ? 'i' : `i${lower.slice(2)}`.normalize('NFC')
 }
 
 /** Fold once; retain combining marks with their base so NFC ranges cannot split graphemes. */
