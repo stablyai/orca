@@ -206,6 +206,27 @@ describe('createWorkspaceCopy (same stream)', () => {
     expect(result.changedDuringCopy).toBe(1)
   })
 
+  it('puts back a file the source synced away and back before the copier reached it', async () => {
+    const host = createFakeCopyHost(server, base)
+    const copyTree = host.copyTree
+    const original = await readFile(join(ws, 'a.txt'), 'utf8')
+    host.copyTree = async (from, to, exclusions) => {
+      // p4 sync a.txt#none lands before the copier reaches it; p4 sync a.txt#3 after it finished.
+      await rm(join(ws, 'a.txt'))
+      const copied = await copyTree(from, to, exclusions)
+      await writeFile(join(ws, 'a.txt'), original)
+      return copied
+    }
+
+    const result = await createWorkspaceCopy(host, ws, {
+      name: 'one',
+      stream: { kind: 'same-stream' }
+    })
+
+    expect(await readFile(join(result.copyRoot, 'a.txt'), 'utf8')).toBe(depotContent('a.txt', 3))
+    expect(result.changedDuringCopy).toBe(1)
+  })
+
   it('refuses a drive that does not block-clone', async () => {
     resetBlockCloningProbeCacheForTests()
     const host = createFakeCopyHost(server, base, { blockClones: false })

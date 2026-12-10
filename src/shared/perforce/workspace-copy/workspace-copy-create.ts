@@ -100,17 +100,15 @@ async function createLocked(
       message: `Copying ${source.root} to ${names.copyRoot}`
     })
     const excluded = excludedFolders(source.root, projects, options)
-    const copy = await host.copyTree(source.root, names.copyRoot, {
-      folders: excluded,
-      files: excludedFiles(projects)
-    })
+    const exclusions = { folders: excluded, files: excludedFiles(projects) }
+    const copy = await host.copyTree(source.root, names.copyRoot, exclusions)
     if (!copy.ok) {
       throw new WorkspaceCopyError('copy', copy.message)
     }
     const freeAfter = await host.freeBytes(names.copiesDir)
     const sourceOpened = await sourceChangesToUndo(host, source, openedBefore, warnings)
     // Why now, before the restore steps rewrite any copy file: a sync there and back during the copy.
-    const copyEnd = await compareCopyWithSource(host, source, names, sourceOpened)
+    const copyEnd = await compareCopyWithSource(host, source, names, sourceOpened, exclusions)
     seconds.copy = elapsed(mark)
     mark = Date.now()
     await createClientAndAdopt(host, source, names, choice, created, onProgress)
