@@ -364,6 +364,7 @@ export function MobileNativeChatView({
           subagents={subagents}
           fontScale={fontScale}
           prompts={{ receipts, actionablePromptIds, permission, question }}
+          history={{ header, onLoadEarlier: loadEarlierNearTop }}
         />
         {status === 'loading' && messages.length === 0 ? (
           <MobileStateView

@@ -10,7 +10,10 @@ import { useMobileNativeChatSheetRows } from './use-mobile-native-chat-sheet-row
 import { useMobileNativeChatSheetDisclosures } from './use-mobile-native-chat-sheet-disclosures'
 import { MobileNativeChatSubagentSheetHeader } from './MobileNativeChatSubagentSheetHeader'
 import { MobileNativeChatSubagentSheetBanner } from './MobileNativeChatSubagentSheetBanner'
-import { MobileNativeChatSubagentSheetList } from './MobileNativeChatSubagentSheetList'
+import {
+  MobileNativeChatSubagentSheetList,
+  type MobileNativeChatSubagentSheetHistory
+} from './MobileNativeChatSubagentSheetList'
 import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
 
 export function MobileNativeChatSubagentSheet({
@@ -26,7 +29,8 @@ export function MobileNativeChatSubagentSheet({
   actionablePromptIds,
   waitingPrompt,
   onClose,
-  onOpen
+  onOpen,
+  history
 }: {
   title: string
   subtitle?: string
@@ -42,6 +46,7 @@ export function MobileNativeChatSubagentSheet({
   waitingPrompt: { kind: 'permission' | 'question' } | null
   onClose: () => void
   onOpen: (agentId: string | null) => void
+  history?: MobileNativeChatSubagentSheetHistory
 }): React.JSX.Element {
   // The shown child's id scopes its disclosures, so opening another child starts them closed.
   const disclosures = useMobileNativeChatSheetDisclosures(chain.at(-1) ?? '')
@@ -88,6 +93,8 @@ export function MobileNativeChatSubagentSheet({
           onShowParent={onClose}
         />
         <MobileNativeChatSubagentSheetList
+          key={chain[chain.length - 1]}
+          history={history}
           rows={rows}
           fontScale={fontScale}
           available={available}

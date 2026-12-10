@@ -6,6 +6,7 @@ import type {
 import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
 import type { MobileChatPermission } from '../../input/prompts/mobile-native-chat-permission'
 import type { MobileChatQuestion } from '../../input/prompts/mobile-native-chat-question'
+import type { MobileNativeChatSubagentSheetHistory } from './MobileNativeChatSubagentSheetList'
 import { MobileNativeChatSubagentSheet } from './MobileNativeChatSubagentSheet'
 import { useMobileNativeChatSubagentSheet } from './use-mobile-native-chat-subagent-sheet'
 
@@ -50,11 +51,13 @@ export type MobileNativeChatSubagentPrompts = {
 export function MobileNativeChatSubagentSheetHost({
   subagents,
   fontScale,
-  prompts
+  prompts,
+  history
 }: {
   subagents?: MobileNativeChatSubagentsProp
   fontScale: number
   prompts: MobileNativeChatSubagentPrompts
+  history?: MobileNativeChatSubagentSheetHistory
 }): React.JSX.Element | null {
   const t = useMobileTranslation()
   const sheet = useMobileNativeChatSubagentSheet({
@@ -87,6 +90,7 @@ export function MobileNativeChatSubagentSheetHost({
       waitingPrompt={mobileNativeChatSubagentWaitingPrompt(sheet.agentId, prompts)}
       onClose={subagents.onClose}
       onOpen={sheet.onOpenSheetAgent}
+      history={history}
     />
   )
 }
