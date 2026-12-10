@@ -25,6 +25,7 @@ export function useTerminalPaneLayoutPersistence(controller: TerminalPaneStartup
     initialLayoutRef,
     isChatViewMode,
     expandedPaneIdRef,
+    expandedStyleSnapshotRef,
     managerRef,
     paneCount,
     paneTitles,
@@ -57,7 +58,8 @@ export function useTerminalPaneLayoutPersistence(controller: TerminalPaneStartup
       container,
       activePaneId,
       expandedPaneIdRef.current,
-      leafIdByPaneId
+      leafIdByPaneId,
+      expandedStyleSnapshotRef.current
     )
     const existing = useAppStore.getState().terminalLayoutsByTabId[tabId]
     const currentPanes = manager.getPanes()
@@ -133,6 +135,7 @@ export function useTerminalPaneLayoutPersistence(controller: TerminalPaneStartup
     clearedScrollbackLeafIdsRef,
     containerRef,
     expandedPaneIdRef,
+    expandedStyleSnapshotRef,
     managerRef,
     paneTitlesRef,
     paneTransportsRef,

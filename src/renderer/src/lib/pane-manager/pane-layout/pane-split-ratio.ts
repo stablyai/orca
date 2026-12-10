@@ -3,8 +3,12 @@ import '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-t
 
 /** First child's share of a split, read from the two children's flex-grow. */
 export function readSplitRatio(first: HTMLElement, second: HTMLElement): number {
-  const firstGrow = Number.parseFloat(first.style.flex) || 1
-  const secondGrow = Number.parseFloat(second.style.flex) || 1
+  return readFlexSplitRatio(first.style.flex, second.style.flex)
+}
+
+export function readFlexSplitRatio(firstFlex: string, secondFlex: string): number {
+  const firstGrow = Number.parseFloat(firstFlex) || 1
+  const secondGrow = Number.parseFloat(secondFlex) || 1
   const total = firstGrow + secondGrow
   return total > 0 ? firstGrow / total : 0.5
 }
