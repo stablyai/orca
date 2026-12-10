@@ -25,6 +25,8 @@ export function useNativeChatDictation(
   const focusForDictation = useCallback(() => textareaRef.current?.focus(), [textareaRef])
   const toggleDictation = useCallback(() => {
     if (isDictating) {
+      // A focused-field target takes the late transcript only while it still holds focus.
+      focusForDictation()
       dispatchDictationControl('stop')
     } else if (!dictationDisabled) {
       focusForDictation()

@@ -412,7 +412,7 @@ describe('NativeChatQuestionCard', () => {
 })
 
 describe('NativeChatQuestionCard dictation', () => {
-  it('dictates into the Other field, not the main composer', () => {
+  it('dictates into the Other field, not the main composer, through Stop', () => {
     useAppStore.setState({
       settings: {
         ...getDefaultSettings('/fixture-home'),
@@ -423,15 +423,22 @@ describe('NativeChatQuestionCard dictation', () => {
     document.body.appendChild(composer)
     composer.focus()
     renderCard({ prompt: tabsOrSpaces, shouldFocus: false })
-    let focusedAtStart: Element | null = null
+    const focusedAtControl: (Element | null)[] = []
     const onControl = (): void => {
-      focusedAtStart = document.activeElement
+      focusedAtControl.push(document.activeElement)
     }
     document.addEventListener(DICTATION_CONTROL_EVENT, onControl)
     act(() => getByRole(container, 'button', { name: 'Start dictation' }).click())
+    act(() => useAppStore.setState({ dictationState: 'listening' }))
+    // A click or Enter on Stop leaves focus on the mic; the late transcript lands only in a focused field.
+    const stop = getByRole(container, 'button', { name: 'Stop dictation' })
+    stop.focus()
+    act(() => stop.click())
     document.removeEventListener(DICTATION_CONTROL_EVENT, onControl)
+    act(() => useAppStore.setState({ dictationState: 'idle' }))
     composer.remove()
-    expect(focusedAtStart).toBe(container.querySelector('[data-native-chat-answer-field]'))
+    const field = container.querySelector('[data-native-chat-answer-field]')
+    expect(focusedAtControl).toEqual([field, field])
   })
 })
 
