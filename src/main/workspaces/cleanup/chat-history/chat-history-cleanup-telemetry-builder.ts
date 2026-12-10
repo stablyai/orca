@@ -1,3 +1,5 @@
+import { wslMappedDriveAnswers } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
+import { areSafeCleanupPaths } from './folder-presence'
 import type {
   AiVaultAgent,
   AiVaultSession
@@ -152,8 +154,13 @@ export function partitionSessionsForSweep(
   const otherAgentCwds: string[] = []
   let idleGrace = 0
   let outOfScope = 0
+  const wslMappedDrives = wslMappedDriveAnswers()
   for (const session of sessions) {
     if (!session.cwd) {
+      continue
+    }
+    if (!areSafeCleanupPaths([session.cwd, session.filePath], wslMappedDrives)) {
+      outOfScope += 1
       continue
     }
     const status = classifySession(session, now)

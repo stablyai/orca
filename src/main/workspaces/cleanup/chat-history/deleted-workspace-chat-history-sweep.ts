@@ -10,6 +10,7 @@ import {
   sweepGoneWorkspaceFolderGroups,
   type ChatHistorySweepResult
 } from './gone-workspace-folder-groups'
+import { refreshCleanupMappedDrives } from './cleanup-mapped-drive-refresh'
 import { sweepNativeChatsWithTelemetry } from './deleted-workspace-native-chats'
 import type { ChatHistoryCleanupTelemetry } from '../../../telemetry/deleted-chats-telemetry'
 import {
@@ -82,6 +83,7 @@ async function listInScope(
       sessions.set(filePath, { agent, filePath, cwd, modifiedAt, executionHostId })
     }
   }
+  await refreshCleanupMappedDrives([...sessions.values()].flatMap((s) => [s.cwd, s.filePath]))
   return [...sessions.values()]
 }
 
