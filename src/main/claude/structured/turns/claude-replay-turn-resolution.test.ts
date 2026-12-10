@@ -4,6 +4,7 @@ import {
   seedRetiredClaudeDispatchWaiters,
   waitForReplay
 } from '../dispatch/claude-structured-dispatch-waiters'
+import { claudeDispatchContentKey } from '../dispatch/claude-structured-dispatch-content'
 import { claudePromptUuidForSubmission } from '../lifecycle/claude-structured-session-id'
 import type { ClaudeLateDispatchOutcome } from '../claude-structured-dispatch-state'
 import type { ClaudeSession } from '../claude-structured-session-state'
@@ -11,6 +12,7 @@ import { agentJournalSubmissionKey } from '../../../../shared/agent-session/jour
 import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import Database from '../../../sqlite/sync-database'
 import { migrateJournalDomainSchema } from '../../../native-chat/agent-session-journal/journal-domain-schema'
+import { SEND_HANDED_OVER_SQL } from '../../../native-chat/agent-session-journal/database/journal-submission-window-indexes'
 import { runJournalSqlCommand } from '../../../native-chat/agent-session-journal/journal-sql-command-dispatch'
 import { readJournalSqlPoint } from '../../../native-chat/agent-session-journal/journal-sql-point-read'
 import { journalSqlReads } from '../../../native-chat/agent-session-journal/journal-sql-reads'
@@ -164,6 +166,18 @@ it('rebuilds retired waiters from claudeSnapshot so post-restart echoes settle h
       { point: async (req) => readJournalSqlPoint(db, req) },
       orcaSessionId
     )
+    const plan = db
+      .prepare(
+        `EXPLAIN QUERY PLAN SELECT message_id, submitted_at FROM journal_submission_attempts
+        WHERE session_id=? AND epoch=? AND current=1 AND dispatch_state IN ('pending','unknown')
+          AND ${SEND_HANDED_OVER_SQL} IS NOT NULL
+        ORDER BY ordinal DESC, message_id DESC LIMIT 65`
+      )
+      .all(orcaSessionId, epoch)
+      .map((row) => String(row.detail))
+      .join(' ')
+    expect(plan).toContain('journal_submission_unsettled_handed_over')
+
     const snapshot = await reads.claudeSnapshot()
     expect(snapshot.unansweredSends).toEqual([
       { clientMessageId: 'mail-pending', requestedAt: 1000 },
@@ -196,6 +210,55 @@ it('rebuilds retired waiters from claudeSnapshot so post-restart echoes settle h
       record
     )
     expect(settled).toHaveLength(0)
+
+    // Seeded waiters must not block legacy content-fallback correlation for a fresh dispatch.
+    const freshContent = [{ type: 'text', text: 'fresh prompt' }]
+    waitForReplay(
+      session,
+      false,
+      '22222222-2222-4222-8222-222222222222',
+      claudeDispatchContentKey(freshContent),
+      'fresh-1',
+      1500
+    )
+    const freshSettled: ClaudeLateDispatchOutcome[] = []
+    resolveClaudeReplayTurn(
+      session,
+      {
+        type: 'user',
+        message: { role: 'user', content: freshContent },
+        parent_tool_use_id: null,
+        session_id: SESSION,
+        uuid: '33333333-3333-4333-8333-333333333333'
+      },
+      (outcome) => freshSettled.push(outcome)
+    )
+    expect(freshSettled).toHaveLength(1)
+    expect(freshSettled[0]).toMatchObject({ clientMessageId: 'fresh-1' })
+    expect(session.dispatchWaiters).toHaveLength(0)
+
+    // A post-restart lifecycle cancellation must leave a seeded send in doubt, never reject it as unrun.
+    const cancelSettled: ClaudeLateDispatchOutcome[] = []
+    resolveClaudeReplayTurn(
+      session,
+      {
+        type: 'command_lifecycle',
+        command_uuid: claudePromptUuidForSubmission(
+          orcaSessionId,
+          agentJournalSubmissionKey('mail-pending')
+        ),
+        state: 'cancelled',
+        session_id: SESSION
+      },
+      (outcome) => cancelSettled.push(outcome)
+    )
+    expect(cancelSettled).toEqual([
+      {
+        clientMessageId: 'mail-pending',
+        state: 'unknown',
+        reason: expect.any(String)
+      }
+    ])
 
     for (const [id, text] of [
       ['mail-pending', 'pending mail'],

@@ -26,7 +26,6 @@ import type { ClaudeStructuredLaunch } from '../launch/claude-structured-launch-
 import type { ClaudeAcquisitionLaunch } from '../launch/claude-structured-acquisition-launch'
 import type { ClaudeNamingGeneration } from '../../conversation-naming/claude-naming-generation'
 import { readClaudeStartupFacts } from './claude-structured-session-startup'
-import { seedRetiredClaudeDispatchWaiters } from '../dispatch/claude-structured-dispatch-waiters'
 import {
   claudeCustomHeadersCarryCredential,
   isClaudeNoLoginStartFailure
@@ -237,11 +236,6 @@ export async function publishClaudeSessionAttempt({
 }): Promise<void> {
   await withAgentSessionCreatePhase('publish', recordPhase, async () => {
     await snapshotCurrent?.()
-    seedRetiredClaudeDispatchWaiters(
-      session,
-      sessionId,
-      session.events?.journalSnapshot?.()?.unansweredSends
-    )
     callbacks.publish(session)
     attempt.published = true
     attempt.delivery.flush()

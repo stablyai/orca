@@ -4,6 +4,7 @@ import type {
   ClaudeUnansweredSend
 } from '../../claude/subagents/claude-subagent-journaled-identities'
 import { MAX_RETIRED_DISPATCH_WAITERS } from '../../claude/structured/dispatch/claude-structured-dispatch-waiters'
+import { SEND_HANDED_OVER_SQL } from './database/journal-submission-window-indexes'
 import {
   claudeBackgroundTaskIdentity,
   indexClaudeBackgroundTask,
@@ -168,9 +169,8 @@ export function readJournalDomainClaudeIdentities(
   })
   const unansweredSends: ClaudeUnansweredSend[] = db
     .prepare(`SELECT message_id, submitted_at FROM journal_submission_attempts
-    INDEXED BY journal_submission_unsettled
     WHERE session_id=? AND epoch=? AND current=1 AND dispatch_state IN ('pending','unknown')
-      AND json_extract(payload_json,'$.handedOverAt') IS NOT NULL
+      AND ${SEND_HANDED_OVER_SQL} IS NOT NULL
     ORDER BY ordinal DESC, message_id DESC LIMIT ?`)
     .all(...prefix, MAX_RETIRED_DISPATCH_WAITERS + 1)
     .toReversed()
