@@ -1,7 +1,12 @@
-import { BrowserWindow, Notification, powerMonitor, webContents } from 'electron'
+import { app, BrowserWindow, Notification, powerMonitor, webContents } from 'electron'
 import { isResourceWindowVisible } from '../window/visibility/resource-view-admission'
 import { readDesktopAwayState } from '../notifications/desktop-away-state'
 import { showDesktopNotification } from '../notifications/desktop-notification'
+import { retainNotificationUntilRelease } from '../ipc/notifications/native-notification-lifecycle'
+import { getTrustedUIRendererWindow, publishBotItemNotification } from '../ipc/ui'
+import { safelyRevealWindow } from '../window/activation/focus-existing-window'
+import { isBackgroundLaunch } from '../window/activation/foreground-activation-policy'
+import type { BotItemNotificationTarget } from '../../shared/bots/bot-notification-pane-keys'
 import type { RuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
 import { electronRendererWindows } from './electron-renderer-windows'
 import { translateMain } from '../i18n/main-i18n'
@@ -14,15 +19,43 @@ import {
   resolveChosenNotificationSound
 } from './electron-notification-chosen-sound'
 
+function retainBotItemNotification(
+  notification: Notification,
+  target: BotItemNotificationTarget
+): void {
+  const click = (): void => {
+    release()
+    const window = getTrustedUIRendererWindow()
+    if (!window || window.isDestroyed()) {
+      return
+    }
+    if (process.platform === 'darwin' && !isBackgroundLaunch()) {
+      app.focus({ steal: true })
+    }
+    safelyRevealWindow(window)
+    publishBotItemNotification(target)
+  }
+  const release = retainNotificationUntilRelease(notification, () => {
+    notification.removeListener('click', click)
+    notification.removeListener('failed', release)
+  })
+  notification.once('click', click)
+  notification.once('failed', release)
+}
+
 export const electronRuntimeDesktopSurface: RuntimeDesktopSurface = {
   translateNotification: translateMain,
   isAwayForMobileNotifications: () => readDesktopAwayState(powerMonitor),
-  showNotification: ({ title, body, sound }) => {
+  showNotification: ({ title, body, sound, botItem }) => {
     if (!Notification.isSupported()) {
       return false
     }
     const show = ({ silent, play }: ChosenNotificationSound): void => {
-      showDesktopNotification(new Notification({ title, body, silent }))
+      const notification = new Notification({ title, body, silent })
+      if (botItem) {
+        retainBotItemNotification(notification, botItem)
+      }
+      showDesktopNotification(notification)
       play?.()
     }
     const chosen = resolveChosenNotificationSound(sound)

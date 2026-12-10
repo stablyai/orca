@@ -1,4 +1,5 @@
 import type { NotificationSettings } from '../../../shared/notifications/notification-settings-types'
+import type { BotItemNotificationTarget } from '../../../shared/bots/bot-notification-pane-keys'
 
 /** Optional desktop facilities for runtime hosts, addressed by window id with plain data so a host outside Electron main can supply them.
  * Node hosts legitimately lack these; terminal creation uses background spawn without a window (#10333), and notifications route to paired clients. */
@@ -32,6 +33,7 @@ export type RuntimeDesktopSurface = {
     title: string
     body: string
     sound?: DesktopNotificationSound
+    botItem?: BotItemNotificationTarget
   }): boolean
   /** Sends to every open renderer window. Absent where there is no desktop. */
   sendToRenderers?(channel: string, payload: unknown): void

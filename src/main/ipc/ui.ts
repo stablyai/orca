@@ -11,6 +11,7 @@ import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
 import { consumePendingNativePaste } from '../window/editing/app-menu-paste-request'
 import { activityMarkRegistryFor } from '../runtime/client/activity-marks/activity-mark-registry'
 import type { ActivityMarkPatch } from '../../shared/agent-status/activity-marks/activity-mark-patch'
+import type { BotItemNotificationTarget } from '../../shared/bots/bot-notification-pane-keys'
 
 const UI_JIRA_FILTER_IPC_CHANNELS = [
   'ui:getJiraQuickFilters',
@@ -20,15 +21,30 @@ const UI_JIRA_FILTER_IPC_CHANNELS = [
 ] as const
 
 let trustedUIRendererWebContentsId: number | null = null
+let pendingBotItemNotification: BotItemNotificationTarget | null = null
 
 export function setTrustedUIRendererWebContentsId(webContentsId: number | null): void {
+  if (trustedUIRendererWebContentsId !== webContentsId) {
+    pendingBotItemNotification = null
+  }
   trustedUIRendererWebContentsId = webContentsId
 }
 
 export function clearTrustedUIRendererWebContentsId(webContentsId: number): void {
   if (trustedUIRendererWebContentsId === webContentsId) {
-    trustedUIRendererWebContentsId = null
+    setTrustedUIRendererWebContentsId(null)
   }
+}
+
+export function publishBotItemNotification(target: BotItemNotificationTarget): void {
+  pendingBotItemNotification = target
+  sendToTrustedUIRenderer('ui:botLinkPending', undefined)
+}
+
+export function consumePendingBotItemNotification(): BotItemNotificationTarget | null {
+  const target = pendingBotItemNotification
+  pendingBotItemNotification = null
+  return target
 }
 
 export function sendToTrustedUIRenderer(
