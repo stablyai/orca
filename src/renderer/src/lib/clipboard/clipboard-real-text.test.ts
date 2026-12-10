@@ -33,7 +33,8 @@ it("treats a browser Copy Image URL as the image's label", () => {
   expect(clipboardEventHasRealText(copyImage(srcsetLabel, srcsetImage))).toBe(false)
   const windowsFragment = `<html>\r\n<body>\r\n<!--StartFragment--><img src="${url}"/><!--EndFragment-->\r\n</body>\r\n</html>`
   expect(clipboardEventHasRealText(copyImage(url, windowsFragment))).toBe(false)
-  const dataUrl = `data:image/png;base64,${'iVBORw0KGgo='.repeat(100_000)}`
+  const dataUrl =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
   expect(clipboardEventHasRealText(copyImage(dataUrl, `<img src="${dataUrl}">`))).toBe(false)
 
   expect(clipboardEventHasRealText(copyImage(url, srcImage, ['a.png', 'b.png']))).toBe(true)

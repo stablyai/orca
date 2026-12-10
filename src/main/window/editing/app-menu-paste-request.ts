@@ -5,17 +5,41 @@ const PENDING_NATIVE_PASTE_TTL_MS = 10_000
 
 type PasteRequestTarget = Pick<WebContents, 'send'>
 
-// One record per renderer: a newer paste replaces an unanswered one instead of piling up.
-const pendingNativePasteExpiry = new WeakMap<PasteRequestTarget, number>()
+type PendingNativePastes = { count: number; expiresAtMs: number }
+
+// Counts requests per renderer so a held Cmd+V or a stalled main does not drop a queued paste.
+const pendingNativePastes = new WeakMap<PasteRequestTarget, PendingNativePastes>()
+
+function unexpiredPendingNativePastes(
+  webContents: PasteRequestTarget
+): PendingNativePastes | undefined {
+  const pending = pendingNativePastes.get(webContents)
+  if (pending && performance.now() <= pending.expiresAtMs) {
+    return pending
+  }
+  pendingNativePastes.delete(webContents)
+  return undefined
+}
 
 /** Ask the renderer to route a user paste, and let it answer with one native paste. */
 export function sendAppMenuPasteRequest(webContents: PasteRequestTarget): void {
-  pendingNativePasteExpiry.set(webContents, performance.now() + PENDING_NATIVE_PASTE_TTL_MS)
+  const count = (unexpiredPendingNativePastes(webContents)?.count ?? 0) + 1
+  pendingNativePastes.set(webContents, {
+    count,
+    expiresAtMs: performance.now() + PENDING_NATIVE_PASTE_TTL_MS
+  })
   webContents.send('ui:appMenuPaste')
 }
 
 export function consumePendingNativePaste(webContents: PasteRequestTarget): boolean {
-  const expiresAtMs = pendingNativePasteExpiry.get(webContents)
-  pendingNativePasteExpiry.delete(webContents)
-  return expiresAtMs !== undefined && performance.now() <= expiresAtMs
+  const pending = unexpiredPendingNativePastes(webContents)
+  if (!pending) {
+    return false
+  }
+  if (pending.count > 1) {
+    pending.count -= 1
+  } else {
+    pendingNativePastes.delete(webContents)
+  }
+  return true
 }
