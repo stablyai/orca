@@ -4,7 +4,8 @@ import { dispatch } from '../dispatch/dispatch'
 import { RuntimeClient } from '../runtime/client'
 
 // An empty selector used to read as "flag omitted": --parent created a root item, --worktree started
-// the worker in the caller's workspace, --on started it on this machine, and --bot acted on the caller's bot.
+// the worker in the caller's workspace, --on started it on this machine, --bot acted on the caller's bot,
+// and bot item --for/--chat sent the item to the wrong bot or chat.
 function clientWithSpy() {
   const client = new RuntimeClient('/tmp/orca-unused', 1_000, null, null)
   const call = vi.spyOn(client, 'call').mockImplementation(async () => ({
@@ -36,6 +37,17 @@ describe('empty selector flags', () => {
     ['bot tools rm', 'bot', ['bot', 'tools', 'rm'], [['name', 'n']]],
     ['bot work list', 'bot', ['bot', 'work', 'list'], []],
     ['bot item list', 'bot', ['bot', 'item', 'list'], []],
+    ['bot item add', 'for', ['bot', 'item', 'add'], [['title', 't']]],
+    ['bot item add', 'chat', ['bot', 'item', 'add'], [['title', 't']]],
+    [
+      'bot item reassign',
+      'chat',
+      ['bot', 'item', 'reassign'],
+      [
+        ['id', '1'],
+        ['to', 'bot:other']
+      ]
+    ],
     ['automations trigger-options', 'bot', ['automations', 'trigger-options'], []],
     ['automations create', 'bot', ['automations', 'create'], [['trigger', 'daily']]],
     [
