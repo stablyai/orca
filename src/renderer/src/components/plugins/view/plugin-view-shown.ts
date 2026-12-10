@@ -74,6 +74,7 @@ export function waitForPluginPanelShown(options: {
     canShowRightSidebarForView(state.activeView) &&
     state.activeWorktreeId === initialWorktreeId &&
     state.rightSidebarOpen &&
+    state.rightSidebarTab === tabKey &&
     !isWorktreeCreationBlocking(state) &&
     readSharedBotPendingOpen() === null &&
     state.rightSidebarEffectiveTab === tabKey
@@ -83,10 +84,12 @@ export function waitForPluginPanelShown(options: {
     !canShowRightSidebarForView(state.activeView) ||
     state.activeWorktreeId !== initialWorktreeId ||
     !state.rightSidebarOpen ||
+    state.rightSidebarTab !== tabKey ||
     (sawEffectiveTab && state.rightSidebarEffectiveTab === null)
 
   return new Promise((resolve) => {
     let done = false
+    let pendingBotCheckQueued = false
     let timer: ReturnType<typeof setTimeout> | undefined
     let unsubscribeStore = (): void => {}
     let unsubscribePendingBot = (): void => {}
@@ -138,7 +141,19 @@ export function waitForPluginPanelShown(options: {
 
     signal?.addEventListener('abort', onAbort, { once: true })
     unsubscribeStore = store.subscribe(evaluate)
-    unsubscribePendingBot = subscribeSharedBotPendingOpen(() => evaluate(store.getState()))
+    // Why: defer pending-bot clear so callers that clear then switch tab/bot/workspace commit first.
+    unsubscribePendingBot = subscribeSharedBotPendingOpen(() => {
+      if (done || pendingBotCheckQueued) {
+        return
+      }
+      pendingBotCheckQueued = true
+      void Promise.resolve().then(() => {
+        pendingBotCheckQueued = false
+        if (!done) {
+          evaluate(store.getState())
+        }
+      })
+    })
     timer = setTimeout(() => finish(false), PLUGIN_PANEL_SHOW_WAIT_MS)
   })
 }

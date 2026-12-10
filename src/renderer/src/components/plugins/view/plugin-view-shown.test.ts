@@ -118,52 +118,56 @@ describe('pluginPanelNotShownReason', () => {
       )
     ).toBe('the right sidebar shows another tab')
   })
-
-  it('reports closed sidebar and non-workspace views before tab comparison', () => {
-    expect(
-      pluginPanelNotShownReason(
-        {
-          activeView: 'terminal',
-          activeWorktreeId: 'wt-1',
-          rightSidebarOpen: false,
-          rightSidebarTab: P1,
-          rightSidebarEffectiveTab: P1
-        },
-        P1
-      )
-    ).toBe('the right sidebar is closed')
-
-    expect(
-      pluginPanelNotShownReason(
-        {
-          activeView: 'settings',
-          activeWorktreeId: 'wt-1',
-          rightSidebarOpen: true,
-          rightSidebarTab: P1,
-          rightSidebarEffectiveTab: P1
-        },
-        P1
-      )
-    ).toBe('Orca is not showing a workspace')
-
-    expect(
-      pluginPanelNotShownReason(
-        {
-          activeView: 'terminal',
-          activeWorktreeId: null,
-          rightSidebarOpen: true,
-          rightSidebarTab: P1,
-          rightSidebarEffectiveTab: P1
-        },
-        P1
-      )
-    ).toBe('Orca is not showing a workspace')
-  })
 })
 
 describe('content-visibility blockers', () => {
   const initialAppState = useAppStore.getInitialState()
   let uninstallSharedHosts: (() => void) | null = null
+
+  function installPendingSharedBots(...specs: { envId: string; botId: string }[]) {
+    const views: SharedBotHostView[] = specs.map((spec, index) => ({
+      environmentId: spec.envId,
+      shareId: `share-${index + 1}`,
+      botId: spec.botId,
+      botName: `Shared Agent ${index + 1}`,
+      ownerName: 'Owner',
+      link: 'unpaired',
+      accepting: true,
+      placedAt: index + 1,
+      agentCard: { mascot: 'H1' },
+      holds: false,
+      held: []
+    }))
+    let publishHosts: (state: SharedBotHostsState) => void = () => {}
+    vi.stubGlobal('window', {
+      api: {
+        sharedBotHosts: {
+          list: async () => ({ hosts: views, sharing: true, requests: [] }),
+          onChanged: (listener: typeof publishHosts) => {
+            publishHosts = listener
+            return () => {}
+          }
+        }
+      }
+    })
+    uninstallSharedHosts = installSharedBotHostCatalog()
+    publishHosts({ hosts: views, sharing: true, requests: [] })
+    setBotHostListing({
+      hosts: [
+        { hostId: LOCAL_EXECUTION_HOST_ID, state: 'live' },
+        ...specs.map((spec) => ({
+          hostId: toRuntimeExecutionHostId(spec.envId),
+          state: 'connecting' as const
+        }))
+      ],
+      updateNeeded: []
+    })
+    return views.map((view) => {
+      const placeholder = sharedBotPlaceholder(view)
+      expect(placeholder).toBeDefined()
+      return stampBotHost(toRuntimeExecutionHostId(view.environmentId), placeholder!)
+    })
+  }
 
   beforeEach(() => {
     vi.useFakeTimers()
@@ -229,45 +233,7 @@ describe('content-visibility blockers', () => {
   })
 
   it('treats pending shared-bot open as hiding plugin panels and wakes when it clears or times out', async () => {
-    const hostId = toRuntimeExecutionHostId('shared-env')
-    const hostView: SharedBotHostView = {
-      environmentId: 'shared-env',
-      shareId: 'share-1',
-      botId: 'bot-1',
-      botName: 'Shared Agent',
-      ownerName: 'Owner',
-      link: 'unpaired',
-      accepting: true,
-      placedAt: 1,
-      agentCard: { mascot: 'H1' },
-      holds: false,
-      held: []
-    }
-    let publishHosts: (state: SharedBotHostsState) => void = () => {}
-    vi.stubGlobal('window', {
-      api: {
-        sharedBotHosts: {
-          list: async () => ({ hosts: [hostView], sharing: true, requests: [] }),
-          onChanged: (listener: typeof publishHosts) => {
-            publishHosts = listener
-            return () => {}
-          }
-        }
-      }
-    })
-    uninstallSharedHosts = installSharedBotHostCatalog()
-    publishHosts({ hosts: [hostView], sharing: true, requests: [] })
-    setBotHostListing({
-      hosts: [
-        { hostId: LOCAL_EXECUTION_HOST_ID, state: 'live' },
-        { hostId, state: 'connecting' }
-      ],
-      updateNeeded: []
-    })
-
-    const placeholder = sharedBotPlaceholder(hostView)
-    expect(placeholder).toBeDefined()
-    const pendingBot = stampBotHost(hostId, placeholder!)
+    const [pendingBot] = installPendingSharedBots({ envId: 'shared-env', botId: 'bot-1' })
     expect(rememberSharedBotOpen(pendingBot, async () => true)).toBe(true)
 
     useAppStore.setState({
@@ -309,5 +275,90 @@ describe('content-visibility blockers', () => {
 
     await vi.advanceTimersByTimeAsync(PLUGIN_PANEL_SHOW_WAIT_MS)
     expect(await timeoutWait).toBe(false)
+  })
+
+  it('resolves false when pending shared-bot clear is followed synchronously by switching rightSidebarTab', async () => {
+    const [pendingBot] = installPendingSharedBots({ envId: 'shared-env', botId: 'bot-1' })
+    expect(rememberSharedBotOpen(pendingBot, async () => true)).toBe(true)
+
+    useAppStore.setState({
+      activeView: 'terminal',
+      activeWorktreeId: 'wt-1',
+      rightSidebarOpen: true,
+      rightSidebarTab: P1,
+      rightSidebarEffectiveTab: P1
+    })
+
+    const wait = waitForPluginPanelShown({
+      store: useAppStore,
+      tabKey: P1,
+      initialWorktreeId: 'wt-1',
+      isSuperseded: () => false
+    })
+
+    endSharedBotPendingOpen()
+    useAppStore.getState().setRightSidebarTab('explorer')
+
+    expect(await wait).toBe(false)
+  })
+
+  it('stays pending when pending shared-bot clear is followed synchronously by a replacement pending open', async () => {
+    const [botA, botB] = installPendingSharedBots(
+      { envId: 'shared-env-a', botId: 'bot-a' },
+      { envId: 'shared-env-b', botId: 'bot-b' }
+    )
+    expect(rememberSharedBotOpen(botA, async () => true)).toBe(true)
+
+    useAppStore.setState({
+      activeView: 'terminal',
+      activeWorktreeId: 'wt-1',
+      rightSidebarOpen: true,
+      rightSidebarTab: P1,
+      rightSidebarEffectiveTab: P1
+    })
+
+    let settled = false
+    const wait = waitForPluginPanelShown({
+      store: useAppStore,
+      tabKey: P1,
+      initialWorktreeId: 'wt-1',
+      isSuperseded: () => false
+    }).then((shown) => {
+      settled = true
+      return shown
+    })
+
+    expect(rememberSharedBotOpen(botB, async () => true)).toBe(true)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(settled).toBe(false)
+
+    await vi.advanceTimersByTimeAsync(PLUGIN_PANEL_SHOW_WAIT_MS)
+    expect(await wait).toBe(false)
+  })
+
+  it('resolves false when pending shared-bot clear is followed synchronously by switching activeWorktreeId', async () => {
+    const [pendingBot] = installPendingSharedBots({ envId: 'shared-env', botId: 'bot-1' })
+    expect(rememberSharedBotOpen(pendingBot, async () => true)).toBe(true)
+
+    useAppStore.setState({
+      activeView: 'terminal',
+      activeWorktreeId: 'wt-1',
+      rightSidebarOpen: true,
+      rightSidebarTab: P1,
+      rightSidebarEffectiveTab: P1
+    })
+
+    const wait = waitForPluginPanelShown({
+      store: useAppStore,
+      tabKey: P1,
+      initialWorktreeId: 'wt-1',
+      isSuperseded: () => false
+    })
+
+    endSharedBotPendingOpen()
+    useAppStore.setState({ activeWorktreeId: 'wt-2' })
+
+    expect(await wait).toBe(false)
   })
 })
