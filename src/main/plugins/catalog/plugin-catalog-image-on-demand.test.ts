@@ -90,4 +90,15 @@ describe('CatalogImageLoader', () => {
     expect(flaky).toHaveBeenCalledTimes(2)
     now.mockRestore()
   })
+
+  it('stops reading a catalog that cannot serve single images, also for images queued meanwhile', async () => {
+    const [a, b] = [png(800, 500, 1), png(800, 500, 2)]
+    const refusing = vi.fn<CatalogCommitReader>(async () => null)
+    const loader = new CatalogImageLoader(null, refusing)
+    const first = loader.load(CATALOG_URL, COMMIT, coverSlot('a.png', a))
+    const queued = loader.load(CATALOG_URL, COMMIT, coverSlot('b.png', b))
+    expect(await Promise.all([first, queued])).toEqual([null, null])
+    expect(await loader.load(CATALOG_URL, COMMIT, coverSlot('c.png', png(800, 500, 3)))).toBeNull()
+    expect(refusing).toHaveBeenCalledTimes(1)
+  })
 })

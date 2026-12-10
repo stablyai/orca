@@ -38,12 +38,13 @@ const CATALOG_READ_RETRY_MS = 30_000
 
 export type CatalogImageSlot = { image: CatalogImage; kind: PluginImageKind }
 
-/** Reads `limits`' paths from one catalog commit, each null when absent or over its byte limit. */
+/** Reads `limits`' paths from one catalog commit, each null when absent or over its byte limit;
+ *  null when the catalog cannot serve single images (SSH, old Git, or a host refusing blob fetches). */
 export type CatalogCommitReader = (
   url: string,
   commit: string,
   limits: ReadonlyMap<string, number>
-) => Promise<Map<string, Buffer | null>>
+) => Promise<Map<string, Buffer | null> | null>
 
 const slotsByCatalog = new WeakMap<PluginMarketplace, Map<string, CatalogImageSlot>>()
 
@@ -117,6 +118,7 @@ export class CatalogImageLoader {
     const sha256 = slot.image.sha256
     const key = `${url}\0${commit}`
     if (
+      this.unavailable.has(key) ||
       this.unavailable.has(`${key}\0${sha256}`) ||
       Date.now() - (this.failedAt.get(key) ?? -Infinity) < CATALOG_READ_RETRY_MS
     ) {
@@ -153,11 +155,16 @@ export class CatalogImageLoader {
       const limits = new Map(
         round.map(({ slot }) => [slot.image.path, PLUGIN_IMAGE_RULES[slot.kind].maxBytes])
       )
-      const files = await this.readCommit(url, commit, limits).catch(() => null)
-      if (files) {
-        this.failedAt.delete(key)
-      } else {
+      const files = await this.readCommit(url, commit, limits).catch(() => undefined)
+      if (files === undefined) {
         this.failedAt.set(key, Date.now())
+      } else {
+        this.failedAt.delete(key)
+      }
+      if (files === null) {
+        this.unavailable.add(key)
+      }
+      if (!files) {
         round.push(...queue.values())
         queue.clear()
       }
@@ -190,9 +197,9 @@ async function readCatalogCommitBlobs(
   url: string,
   commit: string,
   limits: ReadonlyMap<string, number>
-): Promise<Map<string, Buffer | null>> {
+): Promise<Map<string, Buffer | null> | null> {
   if (!(await pluginGitFetchesBlobsOnDemand(url))) {
-    return new Map()
+    return null
   }
   const paths = [...limits.keys()]
   let maxDownloadBytes = CATALOG_TREES_MAX_BYTES
@@ -217,7 +224,7 @@ async function readCatalogCommitBlobs(
       // Why none, not a fallback: a host refusing blob fetches keeps refusing, and one image never
       // justifies downloading the whole catalog.
       if (refused) {
-        return new Map()
+        return null
       }
       const reads: Extract<PluginGitTreeEntry, { kind: 'blob' }>[] = []
       for (const [path, blob] of await listCatalogBlobs(repository, resolved, paths)) {
