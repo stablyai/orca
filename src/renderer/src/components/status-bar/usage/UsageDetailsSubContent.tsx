@@ -127,6 +127,7 @@ export function UsageDetailsSubContentView({
   canSignIn,
   onSignIn,
   onManageAccounts,
+  onOpenAccounts,
   resetActionByProvider
 }: {
   sections: readonly UsageDetailsAgentSection[]
@@ -139,6 +140,7 @@ export function UsageDetailsSubContentView({
   canSignIn: (provider: ProviderId) => boolean
   onSignIn: (provider: ProviderId) => void
   onManageAccounts: () => void
+  onOpenAccounts?: (provider: ProviderId) => void
   resetActionByProvider?: Partial<Record<ProviderId, React.ReactNode>>
 }): React.JSX.Element {
   const t = useTranslate()
@@ -306,10 +308,9 @@ export function UsageDetailsSubContentView({
                           resetAction={resetAction}
                           canSignIn={canSignIn(section.provider)}
                           onSignIn={() => onSignIn(section.provider)}
-                          // Why: onSignIn already closes the dialog and opens this agent's Accounts section.
                           onOpenAccounts={
-                            getUsageProviderAccountsSectionId(section.provider)
-                              ? () => onSignIn(section.provider)
+                            onOpenAccounts && getUsageProviderAccountsSectionId(section.provider)
+                              ? () => onOpenAccounts(section.provider)
                               : undefined
                           }
                           onHoverAccount={(accountId) =>
