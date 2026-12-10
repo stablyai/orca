@@ -27,7 +27,7 @@ import {
   PaletteHintPill,
   PaletteToolOptionButton
 } from './palette-controls'
-import { usePaletteTopOffset } from './use-palette-top-offset'
+import { usePaletteTopOffset, type MeasurePaletteEdgeClearance } from './use-palette-top-offset'
 import { useHoldAltSeeThrough } from './use-hold-alt-see-through'
 import { useGrabLabelAvoidArea } from './use-grab-label-avoid-area'
 import { focusAnnotateButtonNear, isEditableFocus, useToolLabelsFit } from './palette-focus-and-fit'
@@ -150,6 +150,7 @@ export function BrowserAnnotateToolPalette({
   const [findBarMinTop, setFindBarMinTop] = useState(PALETTE_EDGE_INSET_PX)
   const [bottomInset, setBottomInset] = useState(PALETTE_BOTTOM_INSET_PX)
   const [hintHeight, setHintHeight] = useState(PALETTE_HINT_LINE_PX)
+  const measureEdgeClearanceRef = useRef<MeasurePaletteEdgeClearance | null>(null)
   const { left, top, canMove, dragging, snapping, shownPosition, hintPlacement, gripProps } =
     usePaletteDrag({
       bounds,
@@ -158,12 +159,21 @@ export function BrowserAnnotateToolPalette({
       minTop: findBarMinTop,
       bottomInset,
       onPositionChange: setAnnotatePalettePosition,
-      hintHeight
+      hintHeight,
+      measureEdgeClearanceRef
     })
   const placed = left !== null
   const popupSide: 'top' | 'bottom' = shownPosition.y >= 0.5 ? 'top' : 'bottom'
   const seeThrough = useHoldAltSeeThrough(pageId)
-  usePaletteTopOffset(bounds, paletteRef, labelProbeRef, placed, setFindBarMinTop, setBottomInset)
+  usePaletteTopOffset(
+    bounds,
+    paletteRef,
+    labelProbeRef,
+    placed,
+    setFindBarMinTop,
+    setBottomInset,
+    measureEdgeClearanceRef
+  )
 
   const options: ToolOption[] = [
     {
