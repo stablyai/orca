@@ -17,12 +17,11 @@ afterEach(() => {
 })
 
 function withoutVitestWorkerIsolate<T>(run: () => Promise<T>): Promise<T> {
-  const global = globalThis as { __vitest_worker__?: unknown }
-  const previous = global.__vitest_worker__
-  delete global.__vitest_worker__
+  const previous: unknown = Reflect.get(globalThis, '__vitest_worker__')
+  Reflect.deleteProperty(globalThis, '__vitest_worker__')
   return run().finally(() => {
     if (previous !== undefined) {
-      global.__vitest_worker__ = previous
+      Reflect.set(globalThis, '__vitest_worker__', previous)
     }
   })
 }
@@ -30,14 +29,7 @@ function withoutVitestWorkerIsolate<T>(run: () => Promise<T>): Promise<T> {
 describe('readCopilotWslSessionStoreParsedEvents', () => {
   it('gates UNC reads behind running-distro admission and forks a helper process', async () => {
     const dbPath = '\\\\wsl.localhost\\Ubuntu\\home\\u\\.copilot\\session-store.db'
-    const child = new EventEmitter() as EventEmitter & {
-      send: ReturnType<typeof vi.fn>
-      kill: ReturnType<typeof vi.fn>
-      killed: boolean
-    }
-    child.send = vi.fn()
-    child.kill = vi.fn()
-    child.killed = false
+    const child = Object.assign(new EventEmitter(), { send: vi.fn(), kill: vi.fn(), killed: false })
     fork.mockReturnValue(child)
 
     await withoutVitestWorkerIsolate(async () => {
@@ -77,12 +69,7 @@ describe('readCopilotWslSessionStoreParsedEvents', () => {
 
   it('rejects when the helper process misses its deadline', async () => {
     const dbPath = '\\\\wsl.localhost\\Ubuntu\\home\\u\\.copilot\\session-store.db'
-    const child = new EventEmitter() as EventEmitter & {
-      send: ReturnType<typeof vi.fn>
-      kill: ReturnType<typeof vi.fn>
-    }
-    child.send = vi.fn()
-    child.kill = vi.fn()
+    const child = Object.assign(new EventEmitter(), { send: vi.fn(), kill: vi.fn() })
     fork.mockReturnValue(child)
 
     await withoutVitestWorkerIsolate(async () => {

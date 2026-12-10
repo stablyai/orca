@@ -13,7 +13,10 @@ const museDaily = fixtureUsageDailyTokens(3, 10, 42_000)
 const copilotDaily = fixtureUsageDailyTokens(6, 12, 95_000)
 
 function openCodeSnapshot(): OpenCodeUsageSnapshot {
-  const scanState = fixtureUsageScanState({ enabled: true, hasData: true }, 'hasAnyOpenCodeData')
+  const scanState = {
+    ...fixtureUsageScanState({ enabled: true, hasData: true }),
+    hasAnyOpenCodeData: true
+  }
   const totalTokens = openCodeDaily.reduce((sum, row) => sum + row.totalTokens, 0)
   return {
     scanState,
@@ -40,7 +43,10 @@ function openCodeSnapshot(): OpenCodeUsageSnapshot {
 }
 
 function museSnapshot(): MuseUsageSnapshot {
-  const scanState = fixtureUsageScanState({ enabled: true, hasData: true }, 'hasAnyMuseData')
+  const scanState = {
+    ...fixtureUsageScanState({ enabled: true, hasData: true }),
+    hasAnyMuseData: true
+  }
   const totalTokens = museDaily.reduce((sum, row) => sum + row.totalTokens, 0)
   return {
     scanState,
@@ -54,7 +60,6 @@ function museSnapshot(): MuseUsageSnapshot {
       outputTokens: Math.round(totalTokens * 0.3),
       reasoningOutputTokens: 0,
       totalTokens,
-      estimatedCostUsd: null,
       topModel: 'fixture-muse-model',
       topProject: 'fixture-demo-app',
       hasAnyMuseData: true
@@ -96,7 +101,10 @@ function copilotSnapshot(enabled: boolean): CopilotUsageSnapshot {
       recentSessions: []
     }
   }
-  const scanState = fixtureUsageScanState({ enabled: true, hasData: true }, 'hasAnyCopilotData')
+  const scanState = {
+    ...fixtureUsageScanState({ enabled: true, hasData: true }),
+    hasAnyCopilotData: true
+  }
   const totalTokens = copilotDaily.reduce((sum, row) => sum + row.totalTokens, 0)
   return {
     scanState,
@@ -123,37 +131,60 @@ function copilotSnapshot(enabled: boolean): CopilotUsageSnapshot {
   }
 }
 
-function idleProviderStore(
-  prefix: 'claude' | 'codex',
-  hasDataKey: 'hasAnyClaudeData' | 'hasAnyCodexData'
-): Partial<AppState> {
-  const scanState = fixtureUsageScanState({ enabled: false, hasData: false }, hasDataKey)
+function idleUsageStore(): Partial<AppState> {
+  const idle = fixtureUsageScanState({ enabled: false, hasData: false })
   return {
-    [`${prefix}UsageFailure`]: null,
-    [`${prefix}UsageScanState`]: scanState,
-    [`${prefix}UsageSummary`]: null,
-    [`${prefix}UsageDaily`]: [],
-    [`${prefix}UsageModelBreakdown`]: [],
-    [`${prefix}UsageProjectBreakdown`]: [],
-    [`${prefix}UsageRecentSessions`]: []
-  } as Partial<AppState>
+    claudeUsageFailure: null,
+    claudeUsageScanState: { ...idle, hasAnyClaudeData: false },
+    claudeUsageSummary: null,
+    claudeUsageDaily: [],
+    claudeUsageModelBreakdown: [],
+    claudeUsageProjectBreakdown: [],
+    claudeUsageRecentSessions: [],
+    codexUsageFailure: null,
+    codexUsageScanState: { ...idle, hasAnyCodexData: false },
+    codexUsageSummary: null,
+    codexUsageDaily: [],
+    codexUsageModelBreakdown: [],
+    codexUsageProjectBreakdown: [],
+    codexUsageRecentSessions: []
+  }
 }
 
-function snapshotProviderStore(
-  prefix: 'openCode' | 'muse' | 'copilot',
-  snapshot: OpenCodeUsageSnapshot | MuseUsageSnapshot | CopilotUsageSnapshot
+function snapshotUsageStore(
+  openCode: OpenCodeUsageSnapshot,
+  muse: MuseUsageSnapshot,
+  copilot: CopilotUsageSnapshot
 ): Partial<AppState> {
   return {
-    [`${prefix}UsageFailure`]: null,
-    [`${prefix}UsageScanState`]: snapshot.scanState,
-    [`${prefix}UsageSummary`]: snapshot.summary,
-    [`${prefix}UsageDaily`]: snapshot.daily,
-    [`${prefix}UsageModelBreakdown`]: snapshot.modelBreakdown,
-    [`${prefix}UsageProjectBreakdown`]: snapshot.projectBreakdown,
-    [`${prefix}UsageRecentSessions`]: snapshot.recentSessions,
-    [`${prefix}UsageScope`]: snapshot.summary.scope,
-    [`${prefix}UsageRange`]: snapshot.summary.range
-  } as Partial<AppState>
+    openCodeUsageFailure: null,
+    openCodeUsageScanState: openCode.scanState,
+    openCodeUsageSummary: openCode.summary,
+    openCodeUsageDaily: openCode.daily,
+    openCodeUsageModelBreakdown: openCode.modelBreakdown,
+    openCodeUsageProjectBreakdown: openCode.projectBreakdown,
+    openCodeUsageRecentSessions: openCode.recentSessions,
+    openCodeUsageScope: openCode.summary.scope,
+    openCodeUsageRange: openCode.summary.range,
+    museUsageFailure: null,
+    museUsageScanState: muse.scanState,
+    museUsageSummary: muse.summary,
+    museUsageDaily: muse.daily,
+    museUsageModelBreakdown: muse.modelBreakdown,
+    museUsageProjectBreakdown: muse.projectBreakdown,
+    museUsageRecentSessions: muse.recentSessions,
+    museUsageScope: muse.summary.scope,
+    museUsageRange: muse.summary.range,
+    copilotUsageFailure: null,
+    copilotUsageScanState: copilot.scanState,
+    copilotUsageSummary: copilot.summary,
+    copilotUsageDaily: copilot.daily,
+    copilotUsageModelBreakdown: copilot.modelBreakdown,
+    copilotUsageProjectBreakdown: copilot.projectBreakdown,
+    copilotUsageRecentSessions: copilot.recentSessions,
+    copilotUsageScope: copilot.summary.scope,
+    copilotUsageRange: copilot.summary.range
+  }
 }
 
 export function usageOverviewCopilotFixturePack(copilotEnabled: boolean): {
@@ -168,11 +199,8 @@ export function usageOverviewCopilotFixturePack(copilotEnabled: boolean): {
   const muse = museSnapshot()
   const copilot = copilotSnapshot(copilotEnabled)
   const store: Partial<AppState> = {
-    ...idleProviderStore('claude', 'hasAnyClaudeData'),
-    ...idleProviderStore('codex', 'hasAnyCodexData'),
-    ...snapshotProviderStore('openCode', openCode),
-    ...snapshotProviderStore('muse', muse),
-    ...snapshotProviderStore('copilot', copilot)
+    ...idleUsageStore(),
+    ...snapshotUsageStore(openCode, muse, copilot)
   }
   if (!copilotEnabled) {
     store.copilotUsageScanState = copilotBaselineScanState()

@@ -32,6 +32,9 @@ const UNPRICED_LABELS = new Set(['auto', 'default', 'unknown'])
 
 const DATED_SNAPSHOT_SUFFIX = /^\d{4}-\d{2}-\d{2}$/
 
+// Why: Codex prices these sibling names at the parent key; the sibling-prefix guard would otherwise drop them.
+const CODEX_PRICING_ALIASES: Record<string, string> = { 'gpt-5-codex': 'gpt-5' }
+
 // Why: OpenAI API list prices (USD per 1M tokens), platform.openai.com/docs/pricing — checked 2026-12-06.
 const COPILOT_OPENAI_PRICING: Record<string, CopilotTokenRates> = {
   'gpt-4.1': { input: 2, cachedInput: 0.5, output: 8, cacheWrite: 2 },
@@ -258,6 +261,12 @@ function resolveCodexPricingKey(model: string): string | null {
   const normalized = stripTierSuffixes(model.toLowerCase().trim())
   if (normalized === codexKey || Object.hasOwn(CODEX_MODEL_PRICING, normalized)) {
     return Object.hasOwn(CODEX_MODEL_PRICING, normalized) ? normalized : codexKey
+  }
+  const alias = Object.keys(CODEX_PRICING_ALIASES).find((key) =>
+    isExactOrDatedSnapshot(normalized, key)
+  )
+  if (alias && CODEX_PRICING_ALIASES[alias] === codexKey) {
+    return codexKey
   }
   const datedKeys = Object.keys(CODEX_MODEL_PRICING)
     .sort((left, right) => right.length - left.length)

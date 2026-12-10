@@ -22,18 +22,17 @@ type IdleScanState = {
 /** Fixed clock for fixture screenshots so PR captures never show the author's "now". */
 export const USAGE_OVERVIEW_FIXTURE_UPDATED_AT_MS = Date.UTC(2026, 10, 15, 18, 30, 0)
 
-export function fixtureUsageScanState<THasData extends string>(
-  flags: { enabled: boolean; hasData: boolean },
-  hasDataKey: THasData
-): IdleScanState & Record<THasData, boolean> {
+export function fixtureUsageScanState(flags: {
+  enabled: boolean
+  hasData: boolean
+}): IdleScanState {
   return {
     enabled: flags.enabled,
     isScanning: false,
     lastScanStartedAt: flags.hasData ? USAGE_OVERVIEW_FIXTURE_UPDATED_AT_MS - 4_000 : null,
     lastScanCompletedAt: flags.hasData ? USAGE_OVERVIEW_FIXTURE_UPDATED_AT_MS : null,
-    lastScanError: null,
-    [hasDataKey]: flags.hasData
-  } as IdleScanState & Record<THasData, boolean>
+    lastScanError: null
+  }
 }
 
 /** Local YYYY-MM-DD for fixture heatmap rows (matches overview recent-day keys). */
@@ -125,14 +124,9 @@ export function installUsageOverviewFixtureApis(args: {
   muse: MuseUsageSnapshot
   copilot: CopilotUsageSnapshot
 }): void {
-  const idleClaude: ClaudeUsageScanState = fixtureUsageScanState(
-    { enabled: false, hasData: false },
-    'hasAnyClaudeData'
-  )
-  const idleCodex: CodexUsageScanState = fixtureUsageScanState(
-    { enabled: false, hasData: false },
-    'hasAnyCodexData'
-  )
+  const idle = fixtureUsageScanState({ enabled: false, hasData: false })
+  const idleClaude: ClaudeUsageScanState = { ...idle, hasAnyClaudeData: false }
+  const idleCodex: CodexUsageScanState = { ...idle, hasAnyCodexData: false }
   Reflect.set(window.api, 'claudeUsage', noopUsageApi('claudeUsage', idleClaude))
   Reflect.set(window.api, 'codexUsage', noopUsageApi('codexUsage', idleCodex))
   Reflect.set(window.api, 'openCodeUsage', snapshotUsageApi('openCodeUsage', args.openCode))

@@ -1,6 +1,7 @@
-import { fork, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { forkProcess } from '@orca/process-host/fork-process'
+import { nodeModeEnv } from '../../shared/runtime/install-sibling-require'
 import {
   pickAllowedEnv,
   RUNTIME_ENV_ALLOWLIST
@@ -12,9 +13,7 @@ export function copilotWslSqliteProcessForkEnv(
   baseEnv: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform
 ): NodeJS.ProcessEnv {
-  const env = pickAllowedEnv(RUNTIME_ENV_ALLOWLIST, baseEnv, platform)
-  env.ELECTRON_RUN_AS_NODE = '1'
-  return env
+  return nodeModeEnv(pickAllowedEnv(RUNTIME_ENV_ALLOWLIST, baseEnv, platform))
 }
 
 export function resolveCopilotWslSqliteProcessEntryPath(
@@ -39,16 +38,16 @@ export function resolveCopilotWslSqliteProcessEntryPath(
   return join(toUnpackedDir(moduleDir), PROCESS_ENTRY_FILENAME)
 }
 
-export function forkCopilotWslSqliteProcess(): ChildProcess {
+export function forkCopilotWslSqliteProcess(): ReturnType<typeof forkProcess> {
   const entryPath = resolveCopilotWslSqliteProcessEntryPath(__dirname)
   if (!existsSync(entryPath)) {
     throw new Error(`Copilot WSL SQLite process entry not found: ${entryPath}`)
   }
-  return fork(entryPath, [], {
+  return forkProcess({
+    modulePath: entryPath,
     env: copilotWslSqliteProcessForkEnv(),
     execArgv: [],
     serialization: 'advanced',
-    stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
-    ...(process.platform === 'win32' ? { windowsHide: true } : {})
+    stdio: ['ignore', 'ignore', 'ignore', 'ipc']
   })
 }
