@@ -5,6 +5,8 @@ import {
 import type { PairedE2EEFramingPolicy } from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-framing-policy'
 import { E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/pairing/device-key-capability'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { pairedE2EEKemOffer } from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-kem-hosts'
+import { WEB_E2EE_KEM_HOSTS } from './web-e2ee-kem-hosts'
 import { WEB_PAIRED_E2EE_PRIMITIVES } from './web-paired-e2ee-primitives'
 import {
   isWebHostLatchedToE2EEV2,
@@ -48,6 +50,7 @@ export class WebTokenFraming {
       hostPublicKeyB64: this.hostPublicKeyB64,
       framing: !token || this.tokenOverV2 ? 'v2' : 'legacy',
       transport: 'direct',
+      kems: pairedE2EEKemOffer(WEB_E2EE_KEM_HOSTS, this.hostPublicKeyB64),
       ...(this.checkingLatchedHost ? {} : { legacyGate: this.policy }),
       // Why token sockets only: a migration's token auth stays the shape older key hosts accept.
       v2TokenCapabilities: this.tokenOverV2

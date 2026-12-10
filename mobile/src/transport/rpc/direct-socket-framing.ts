@@ -4,6 +4,7 @@ import {
   type PairedE2EEFraming
 } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
 import { MOBILE_PAIRED_E2EE_PRIMITIVES } from '../encryption/mobile-paired-e2ee-primitives'
+import { mobileE2EEKemOffer } from '../encryption/e2ee-kem-hosts'
 import {
   PairedE2EEAuthenticationError,
   PairedE2EEV2PhysicalChannel,
@@ -61,7 +62,8 @@ function createV2Framing(args: Parameters<typeof createDirectSocketFraming>[0]) 
       primitives: MOBILE_PAIRED_E2EE_PRIMITIVES,
       hostPublicKeyB64: args.serverPublicKeyB64,
       framing: 'v2',
-      transport: 'direct'
+      transport: 'direct',
+      kems: mobileE2EEKemOffer(args.serverPublicKeyB64)
     }),
     socket: args.socket,
     credential: authCredential,

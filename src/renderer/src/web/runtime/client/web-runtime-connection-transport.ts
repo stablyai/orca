@@ -24,6 +24,8 @@ import {
 } from './web-runtime-connection-socket'
 import { WebRuntimeConnectionWaiters } from './web-runtime-connection-waiters'
 import { pairedRuntimeConnectionToken } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
+import { observePairedE2EEKemStatus } from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-kem-hosts'
+import { WEB_E2EE_KEM_HOSTS } from '../security/web-e2ee-kem-hosts'
 
 const RECONNECT_DELAYS_MS = [500, 1000, 2000, 4000, 8000, 15_000]
 
@@ -85,8 +87,22 @@ export class WebRuntimeConnectionTransport {
     this.openConnection()
   }
 
-  readonly call: WebRuntimeRequestRegistry['call'] = (method, params, options) =>
-    this.requestRegistry.call(method, params, options)
+  readonly call: WebRuntimeRequestRegistry['call'] = (method, params, options) => {
+    const reply = this.requestRegistry.call(method, params, options)
+    if (method === 'status.get') {
+      void reply.then(
+        (response) =>
+          observePairedE2EEKemStatus(
+            WEB_E2EE_KEM_HOSTS,
+            this.connection.hostPublicKeyB64,
+            method,
+            response
+          ),
+        () => {}
+      )
+    }
+    return reply
+  }
 
   close(options: { notifySubscriptions?: boolean } = {}): void {
     this.intentionallyClosed = true

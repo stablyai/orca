@@ -1,4 +1,5 @@
 import type { MobileRelayRpcSession } from './mobile-relay-rpc-session-contract'
+import { mobileE2EEKemOffer } from '../encryption/e2ee-kem-hosts'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
@@ -93,6 +94,7 @@ export function connectMobileRelayRpcSession(args: {
     expectedCredentialKind: 'resume',
     authCredential: keyAuth?.authCredential ?? { kind: 'token', deviceToken: args.deviceToken },
     desktopPublicKeyB64: args.desktopPublicKeyB64,
+    kems: mobileE2EEKemOffer(args.desktopPublicKeyB64),
     onHostCloseReason: args.onHostCloseReason,
     onOpen: () => dialStage.advance('awaiting-hello'),
     onHello: (hello) => {

@@ -1,4 +1,5 @@
 import { DirectRpcClient } from './direct-rpc-client'
+import { observeMobileE2EEKemStatus } from '../encryption/e2ee-kem-hosts'
 import type { ConnectionLogSink } from '../../diagnostics/connection/connection-log-types'
 import type { ConnectionState } from '../connection/connection-state'
 import type { PrepareMobileDeviceKeyAuth } from '../encryption/mobile-device-key-auth-contract'
@@ -25,5 +26,8 @@ export function connect(
     typeof optionsOrLegacy === 'function'
       ? { onStateChange: optionsOrLegacy }
       : (optionsOrLegacy ?? {})
-  return new DirectRpcClient(endpoint, deviceToken, serverPublicKeyB64, options)
+  return observeMobileE2EEKemStatus(
+    new DirectRpcClient(endpoint, deviceToken, serverPublicKeyB64, options),
+    serverPublicKeyB64
+  )
 }

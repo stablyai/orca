@@ -45,6 +45,8 @@ export type RelayE2eeLinkOptions = {
   // A paired runtime's token auth carries its capabilities too; a phone's stays the exact v2 key set.
   v2TokenCapabilities?: boolean
   desktopPublicKeyB64: string
+  // Only for hosts known to accept hybrid ML-KEM, on platforms whose primitives provide it.
+  kems?: Parameters<typeof createPairedE2EEClientHandshake>[0]['kems']
   onReadyAccepted?: () => void
   onAuthenticated: () => void
   onText: (plaintext: string) => void
@@ -78,6 +80,7 @@ export class RelayE2eeLink {
       framing: 'v2',
       transport: 'relay',
       relayHostId: options.endpoint.relayHostId,
+      kems: options.kems,
       v2TokenCapabilities: options.v2TokenCapabilities
     })
     // A platform that breaks the contract and fires during createSocket is replayed once it returns.
