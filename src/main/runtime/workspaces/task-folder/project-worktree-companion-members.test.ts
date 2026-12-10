@@ -2,10 +2,11 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   cleanupCompanionMembersForWorktree,
   materializeCompanionMembersForWorktree,
+  rollbackCreatedCompanionMembers,
   type ResolvedWorktreeMember
 } from './project-worktree-companion-members'
 
@@ -243,6 +244,30 @@ describe('nested companion members (meta repo layout)', () => {
     expect(result.members.find((entry) => entry.memberId === 'api')).toMatchObject({
       checkoutPath: path.join(ctx.taskRoot, 'api')
     })
+  })
+
+  it('keeps the anchor when nested member cleanup fails during create rollback', async () => {
+    const ctx = await setup('repos/\n')
+    const apiPath = path.join(ctx.metaPath, 'repos', 'api')
+    await initRepo(apiPath, {})
+    const result = await materialize(ctx, [member('api', apiPath)])
+    const nestedCheckout = path.join(ctx.anchorCheckout, 'repos', 'api')
+    git(apiPath, 'worktree', 'lock', nestedCheckout)
+    const removeAnchor = vi.fn(async () => undefined)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+
+    await rollbackCreatedCompanionMembers({
+      taskFolderRoot: ctx.taskRoot,
+      members: result.members,
+      anchorCheckoutPath: ctx.anchorCheckout,
+      force: true,
+      removeAnchor
+    })
+    warn.mockRestore()
+
+    expect(removeAnchor).not.toHaveBeenCalled()
+    expect((await fs.lstat(nestedCheckout)).isDirectory()).toBe(true)
+    expect((await fs.lstat(ctx.anchorCheckout)).isDirectory()).toBe(true)
   })
 
   it('keeps both members flat when one nested member sits inside the other', async () => {

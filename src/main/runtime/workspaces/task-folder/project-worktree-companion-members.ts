@@ -314,3 +314,4 @@ export {
   cleanupCompanionMembersForWorktree,
   cleanupStoredWorktreeCompanions
 } from './project-worktree-companion-cleanup'
+export { rollbackCreatedCompanionMembers } from './project-worktree-companion-rollback'
