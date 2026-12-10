@@ -57,8 +57,13 @@ describe('connect Telegram with a pasted token', () => {
   let turns: { asker: string; prompt: string }[]
   let logged: string[]
   let nextUpdate = 1
+  let failRecordWrites = 0
 
   const updateBot = async (id: string, updater: (saved: Bot) => Partial<Bot>) => {
+    if (failRecordWrites > 0) {
+      failRecordWrites -= 1
+      throw new Error('bot home unreadable')
+    }
     bots = bots.map((b) => (b.id === id ? { ...b, ...updater(b) } : b))
   }
   const dm = (fromId: number, name: string, text: string) => {
@@ -104,6 +109,7 @@ describe('connect Telegram with a pasted token', () => {
     turns = []
     logged = []
     nextUpdate = 1
+    failRecordWrites = 0
     for (const level of ['log', 'warn', 'error', 'info'] as const) {
       vi.spyOn(console, level).mockImplementation((...args: unknown[]) => {
         logged.push(args.map(String).join(' '))
@@ -190,6 +196,50 @@ describe('connect Telegram with a pasted token', () => {
 
     const everything = [JSON.stringify(res), JSON.stringify(host.listBotStatuses()), ...logged]
     expect(everything.join('\n')).not.toContain(TOKEN.split(':')[1])
+  })
+
+  it('leaves the bot unclaimed with a new code when the owner cannot be saved on the bot', async () => {
+    fake.registerBot(TOKEN, WREN_INFO)
+    const first = await connect()
+    if (!first.ok || first.value.status !== 'pending') {
+      throw new Error('expected the bot to wait for its pair code')
+    }
+    failRecordWrites = 1
+    await handled(dm(7001, 'Ada', first.value.code))
+    const after = telegramClaimState(host, '800303')
+    if (!after.ok || after.value.status !== 'pending') {
+      throw new Error('expected the bot to stay unclaimed')
+    }
+    expect(after.value.code).not.toBe(first.value.code)
+    expect(bots[0].telegramBots?.[0].ownerTelegramUserId).toBeUndefined()
+
+    await handled(dm(7001, 'Ada', after.value.code))
+    expect(telegramClaimState(host, '800303')).toMatchObject({ value: { status: 'claimed' } })
+    expect(bots[0].telegramBots?.[0].ownerTelegramUserId).toBe('7001')
+  })
+
+  it('does not bring a disconnected bot back when a claim finishes during the disconnect', async () => {
+    fake.registerBot(TOKEN, WREN_INFO)
+    const res = await connect()
+    if (!res.ok || res.value.status !== 'pending') {
+      throw new Error('expected the bot to wait for its pair code')
+    }
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const save = host.credentialStore.updateBot.bind(host.credentialStore)
+    const slow = vi.spyOn(host.credentialStore, 'updateBot').mockImplementation(async (...args) => {
+      await gate
+      return save(...args)
+    })
+    dm(7001, 'Ada', res.value.code)
+    await vi.waitFor(() => expect(slow).toHaveBeenCalled(), { timeout: 5000 })
+    const detaching = host.detachBot('800303')
+    release()
+    await detaching
+    expect(host.getCredential('800303')).toBeNull()
+    expect(telegramClaimState(host, '800303')).toEqual({ ok: false, error: 'not_connected' })
   })
 
   it('shows a rejected token and a bot that delivers elsewhere as their own errors', async () => {

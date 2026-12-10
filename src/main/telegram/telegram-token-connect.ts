@@ -1,7 +1,9 @@
 // Connect a Telegram bot with a pasted @BotFather token; it answers no one until its pair code claims it.
 import type { Bot } from '../../shared/bot-types'
 import {
+  BOT_TELEGRAM_CONNECT_FAILED,
   BOT_TELEGRAM_LINK_LIMIT,
+  BOT_TELEGRAM_NOT_CONNECTED,
   BOT_TELEGRAM_TOKEN_IN_USE,
   BOT_TELEGRAM_TOKEN_REJECTED,
   extractTelegramBotIdFromToken,
@@ -58,7 +60,7 @@ export async function connectTelegramWithToken(p: {
         ? BOT_TELEGRAM_TOKEN_REJECTED
         : res.error === BOT_TELEGRAM_LINK_LIMIT
           ? res.error
-          : 'connect_failed'
+          : BOT_TELEGRAM_CONNECT_FAILED
     }
   }
   return telegramClaimState(p.host, res.bot.telegramBotId)
@@ -71,7 +73,7 @@ export function telegramClaimState(
 ): ClaimRpcResult {
   const cred = host.getCredential(telegramBotId)
   if (!cred) {
-    return { ok: false, error: 'not_connected' }
+    return { ok: false, error: BOT_TELEGRAM_NOT_CONNECTED }
   }
   const bot = host.toStatus(cred)
   return {

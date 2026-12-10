@@ -5,6 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { botTelegramCalls } from '@/lib/bot-connector-host-calls'
 import { refreshBotTelegram } from '@/lib/bot-telegram-state'
 import type { Bot } from '../../../../../shared/bot-types'
+import { BOT_TELEGRAM_CONNECT_FAILED } from '../../../../../shared/connector-bot-telegram-contract'
 import { ConnectorSetupDialog, useSetupStepAside } from '../connector-setup-surface'
 import {
   TELEGRAM_BRAND,
@@ -19,6 +20,7 @@ import {
   INITIAL_TELEGRAM_SETUP_STEP,
   reduceTelegramSetupStep,
   startTelegramPairingPollLoop,
+  telegramClaimGone,
   telegramTokenConnectLeftover,
   type TelegramSetupStep
 } from './telegram-setup-step'
@@ -217,7 +219,7 @@ export function BotTelegramSetupDialog({
           token,
           ...(replaceRef.current ? { replaceTelegramBotId: replaceRef.current } : {})
         })
-        .catch(() => ({ ok: false as const, error: 'connect_failed' }))
+        .catch(() => ({ ok: false as const, error: BOT_TELEGRAM_CONNECT_FAILED }))
       if (seq !== startSeq.current) {
         // Closed while checking: nobody is left to send the pair code, so take the silent bot back.
         const leftover = telegramTokenConnectLeftover(res)
@@ -261,6 +263,11 @@ export function BotTelegramSetupDialog({
       }
       if (res?.ok && res.value.status === 'pending') {
         dispatch({ type: 'claim', bot: res.value.bot, code: res.value.code })
+      }
+      if (telegramClaimGone(res)) {
+        // Removed elsewhere (Disconnect, another window): its code can never finish, so start over.
+        dispatch({ type: 'show_token' })
+        return
       }
       timer = setTimeout(() => void poll(), POLL_MS)
     }

@@ -201,7 +201,8 @@ export class TelegramHostService {
     patch: Partial<Omit<TelegramBotCredential, 'telegramBotId' | 'botToken'>>
   ): Promise<TelegramBotCredential | null> {
     const updated = await this.credentialStore.updateBot(telegramBotId, patch)
-    if (updated) {
+    // A Disconnect that started meanwhile already dropped it from the cache; do not bring it back.
+    if (updated && this.botsCache.has(telegramBotId)) {
       this.botsCache.set(telegramBotId, updated)
       this.deps.onStateChanged?.()
     }
@@ -219,13 +220,19 @@ export class TelegramHostService {
       ownerName: displayNameOf(from),
       ...(from.username ? { ownerUsername: from.username } : {})
     }
-    if (!(await this.updateBotMetadata(telegramBotId, owner))) {
+    // The record first: if it cannot be written the bot stays unclaimed, and the dialog shows a new code.
+    try {
+      await this.deps.updateBot?.(cred.botId, (saved) =>
+        telegramOwnerEdit(saved, telegramBotId, owner)
+      )
+    } catch (error) {
+      console.warn(
+        '[telegram-host] could not save the bot owner:',
+        redactTelegramTokenFromText(String(error))
+      )
       return false
     }
-    await this.deps.updateBot?.(cred.botId, (saved) =>
-      telegramOwnerEdit(saved, telegramBotId, owner)
-    )
-    return true
+    return Boolean(await this.updateBotMetadata(telegramBotId, owner))
   }
 
   async detachBot(telegramBotId: string): Promise<void> {

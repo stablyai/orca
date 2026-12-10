@@ -1,5 +1,6 @@
 // Pure state machine and countdown helpers for Telegram setup: one-tap Managed Bots or a pasted token.
 import {
+  BOT_TELEGRAM_NOT_CONNECTED,
   BOT_TELEGRAM_TOKEN_REJECTED,
   type ConnectorTelegramBotStatus,
   type ConnectorTelegramClaimResult,
@@ -158,4 +159,9 @@ export function telegramTokenConnectLeftover(
   res: { ok: true; value: ConnectorTelegramClaimResult } | { ok: false; error: string }
 ): string | null {
   return res.ok && res.value.status === 'pending' ? res.value.bot.telegramBotId : null
+}
+
+/** The claim poll found the bot gone from its host: that code can never finish, unlike a dropped call. */
+export function telegramClaimGone(res: { ok: boolean; error?: string } | null): boolean {
+  return res?.ok === false && res.error === BOT_TELEGRAM_NOT_CONNECTED
 }

@@ -6,6 +6,7 @@ import {
   reduceTelegramSetupStep,
   startTelegramPairingPollLoop,
   TELEGRAM_COUNTDOWN_THRESHOLD_MS,
+  telegramClaimGone,
   telegramTokenConnectLeftover,
   telegramTokenNeedsEdit,
   type TelegramPollLoopResult
@@ -149,5 +150,12 @@ describe('pasted token', () => {
       telegramTokenConnectLeftover({ ok: true, value: { status: 'claimed', bot: BOT_STATUS } })
     ).toBeNull()
     expect(telegramTokenConnectLeftover({ ok: false, error: 'unauthorized' })).toBeNull()
+  })
+
+  it('starts over when the bot waiting for its code is gone, but keeps waiting through a dropped call', () => {
+    expect(telegramClaimGone({ ok: false, error: 'not_connected' })).toBe(true)
+    expect(telegramClaimGone(null)).toBe(false)
+    expect(telegramClaimGone({ ok: false, error: 'telegram_off' })).toBe(false)
+    expect(telegramClaimGone({ ok: true })).toBe(false)
   })
 })

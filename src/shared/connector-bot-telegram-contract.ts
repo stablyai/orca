@@ -121,6 +121,10 @@ export type ConnectorTelegramFinishConnectResult =
 export const BOT_TELEGRAM_TOKEN_REJECTED = 'unauthorized'
 /** A pasted token's bot already delivers its updates somewhere else. */
 export const BOT_TELEGRAM_TOKEN_IN_USE = 'conflict'
+/** Connecting failed for another reason; sending the same token again may work. */
+export const BOT_TELEGRAM_CONNECT_FAILED = 'connect_failed'
+/** The Telegram bot is no longer connected on that host. */
+export const BOT_TELEGRAM_NOT_CONNECTED = 'not_connected'
 
 /** A bot connected by token waits for its owner to send `code` in a DM. */
 export type ConnectorTelegramClaimResult =
