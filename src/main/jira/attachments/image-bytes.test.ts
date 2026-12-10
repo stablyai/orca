@@ -20,7 +20,7 @@ vi.mock('../authenticated-request', () => ({
     )
 }))
 
-const { readJiraImageBytes } = await import('./image-bytes')
+const { readAttachmentImageBytes } = await import('./image-bytes')
 const { _resetAttachmentImageCache } = await import('./image-cache')
 
 const site: JiraSite = {
@@ -60,10 +60,12 @@ afterEach(async () => {
   _resetAttachmentImageCache()
 })
 
-describe('readJiraImageBytes budgets', () => {
+describe('readAttachmentImageBytes budgets', () => {
   it('downloads queued attachments before queued avatars', async () => {
-    const reads = ['a', 'b', 'c', 'd', 'e'].map((id) => readJiraImageBytes(client, avatar(id)))
-    reads.push(readJiraImageBytes(client, attachment))
+    const reads = ['a', 'b', 'c', 'd', 'e'].map((id) =>
+      readAttachmentImageBytes(client, avatar(id))
+    )
+    reads.push(readAttachmentImageBytes(client, attachment))
     await flush()
     expect(requests).toHaveLength(3)
     requests[0].resolve()
@@ -76,20 +78,39 @@ describe('readJiraImageBytes budgets', () => {
     await Promise.allSettled(reads)
   })
 
-  it('rejects avatars past their own read budget without blocking attachments', async () => {
-    const { maxPendingReads } = JIRA_IMAGE_BUDGETS.avatar
-    const reads = Array.from({ length: maxPendingReads }, (_, index) =>
-      readJiraImageBytes(client, avatar(`queued-${index}`))
+  it('queues a full page of avatars past their read budget while attachments still load first', async () => {
+    const reads = Array.from({ length: 50 }, (_, index) =>
+      readAttachmentImageBytes(client, avatar(`page-${index}`))
     )
-    await expect(readJiraImageBytes(client, avatar('overflow'))).rejects.toThrow(
-      'Jira image queue is full.'
-    )
-    reads.push(readJiraImageBytes(client, attachment))
     await flush()
+    expect(requests).toHaveLength(3)
+    reads.push(readAttachmentImageBytes(client, attachment))
+    await flush()
+    requests[0].resolve()
+    await flush()
+    expect(requests.at(-1)?.url).toBe(attachment.contentUrl)
+    for (let round = 0; round < 50 && requests.length < 51; round += 1) {
+      requests.forEach((request) => request.resolve())
+      await flush()
+    }
+    requests.forEach((request) => request.resolve())
+    const images = await Promise.all(reads)
+    expect(new Set(requests.map((request) => request.url)).size).toBe(51)
+    expect(images.every((image) => image !== null)).toBe(true)
+  })
+
+  it('still rejects attachments past their read budget', async () => {
+    const { maxPendingReads } = JIRA_IMAGE_BUDGETS.attachment
+    const reads = Array.from({ length: maxPendingReads }, (_, index) =>
+      readAttachmentImageBytes(client, { ...attachment, id: `attachment-${index}` })
+    )
+    await expect(
+      readAttachmentImageBytes(client, { ...attachment, id: 'overflow' })
+    ).rejects.toThrow('Jira image queue is full.')
     for (let round = 0; round < maxPendingReads; round += 1) {
       requests.forEach((request) => request.resolve())
       await flush()
     }
-    await expect(Promise.all(reads)).resolves.toHaveLength(maxPendingReads + 1)
+    await expect(Promise.all(reads)).resolves.toHaveLength(maxPendingReads)
   })
 })

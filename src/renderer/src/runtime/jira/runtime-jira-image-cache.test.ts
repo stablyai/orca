@@ -72,4 +72,26 @@ describe('runtime Jira image cache budgets', () => {
     }
     await Promise.allSettled(pending)
   })
+
+  it('queues a full page of avatars past their read budget while attachments still load first', async () => {
+    const signal = new AbortController().signal
+    const avatars = Array.from({ length: 50 }, (_, index) =>
+      acquireJiraImageUrl(target, `page-${index}`, 'avatar', signal)
+    )
+    await flushReads()
+    expect(reads).toHaveLength(3)
+    const attachment = acquireJiraImageUrl(target, 'attachment', 'attachment', signal)
+    await flushReads()
+    reads[0].resolve(image())
+    await flushReads()
+    expect(reads.at(-1)?.reference).toBe('attachment')
+    for (let round = 0; round < 50 && reads.length < 51; round += 1) {
+      reads.forEach((read) => read.resolve(image()))
+      await flushReads()
+    }
+    reads.forEach((read) => read.resolve(image()))
+    await expect(attachment).resolves.toMatchObject({ url: expect.any(String) })
+    const loaded = await Promise.all(avatars)
+    expect(new Set(loaded.map((avatar) => avatar.url)).size).toBe(50)
+  })
 })

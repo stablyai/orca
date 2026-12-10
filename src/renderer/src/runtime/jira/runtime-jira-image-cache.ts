@@ -4,6 +4,8 @@ import {
   JIRA_IMAGE_BUDGETS,
   JIRA_IMAGE_MAX_BYTES,
   JIRA_IMAGE_MAX_REFERENCES,
+  createJiraImageReadSlots,
+  takeFreeJiraImageReadSlot,
   type JiraImageKind
 } from '../../../../shared/jira/jira-attachment-image'
 import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
@@ -26,11 +28,13 @@ type ImageEntry = {
   users: number
   expiresAt: number
 }
+type PendingRead = { promise: Promise<void>; controller: AbortController; users: number }
 const entries = new Map<string, ImageEntry>()
-const pending = new Map<
-  string,
-  { promise: Promise<void>; controller: AbortController; kind: JiraImageKind; users: number }
->()
+const pending = {
+  attachment: new Map<string, PendingRead>(),
+  avatar: new Map<string, PendingRead>()
+}
+const readSlots = createJiraImageReadSlots()
 const invalidationListeners = new Set<(environmentId: string | null) => void>()
 const disconnectedHosts = new Set<string>()
 const lastHostStatusSequences = new Map<string, number>()
@@ -75,7 +79,6 @@ function removeExpired(): void {
   }
 }
 
-// Mounted images pin their entries, so each kind is bounded on its own and avatars cannot fill attachment slots.
 function evictUnused(kind: JiraImageKind, requiredBytes = 0): boolean {
   removeExpired()
   const budget = JIRA_IMAGE_BUDGETS[kind]
@@ -118,14 +121,37 @@ function saveImage(key: string, blob: Blob, kind: JiraImageKind): boolean {
   return true
 }
 
-function pendingReads(kind: JiraImageKind): number {
-  let count = 0
-  for (const loading of pending.values()) {
-    if (loading.kind === kind) {
-      count += 1
+function startRead(
+  target: RuntimeClientTarget,
+  reference: string,
+  key: string,
+  kind: JiraImageKind
+): PendingRead {
+  const { priority } = JIRA_IMAGE_BUDGETS[kind]
+  const freeSlot = takeFreeJiraImageReadSlot(readSlots, kind)
+  const controller = new AbortController()
+  const promise = (async () => {
+    const releaseSlot = freeSlot ?? (await readSlots[kind].acquire(priority, controller.signal))
+    let release: (() => void) | undefined
+    try {
+      release = await downloads.acquire(priority, controller.signal)
+      const blob = await readRuntimeJiraImage(target, reference, controller.signal)
+      if (controller.signal.aborted || key !== imageKey(target, reference)) {
+        return
+      }
+      if (!saveImage(key, blob, kind)) {
+        throw new Error('Jira image cache is full.')
+      }
+    } finally {
+      release?.()
+      releaseSlot()
     }
-  }
-  return count
+  })().finally(() => {
+    if (pending[kind].get(key)?.controller === controller) {
+      pending[kind].delete(key)
+    }
+  })
+  return { promise, controller, users: 0 }
 }
 
 export async function acquireJiraImageUrl(
@@ -137,49 +163,21 @@ export async function acquireJiraImageUrl(
   if (signal.aborted) {
     throw signal.reason
   }
-  const budget = JIRA_IMAGE_BUDGETS[kind]
   evictUnused(kind)
   const key = imageKey(target, reference)
   let entry = entries.get(key)
   if (!entry) {
-    let loading = pending.get(key)
-    if (!loading || loading.controller.signal.aborted) {
-      if (pendingReads(kind) >= budget.maxPendingReads) {
-        throw new Error('Jira image queue is full.')
-      }
-      const controller = new AbortController()
-      loading = {
-        controller,
-        kind,
-        users: 0,
-        promise: (async () => {
-          const release = await downloads.acquire(budget.priority, controller.signal)
-          try {
-            const blob = await readRuntimeJiraImage(target, reference, controller.signal)
-            if (controller.signal.aborted || key !== imageKey(target, reference)) {
-              return
-            }
-            if (!saveImage(key, blob, kind)) {
-              throw new Error('Jira image cache is full.')
-            }
-          } finally {
-            release()
-          }
-        })().finally(() => {
-          if (pending.get(key)?.controller === controller) {
-            pending.delete(key)
-          }
-        })
-      }
-      pending.set(key, loading)
+    let owned = pending[kind].get(key)
+    if (!owned || owned.controller.signal.aborted) {
+      owned = startRead(target, reference, key, kind)
+      pending[kind].set(key, owned)
     }
-    const owned = loading
     owned.users += 1
     try {
       await waitForPromiseWithSignal(owned.promise, signal)
     } finally {
       owned.users -= 1
-      if (owned.users === 0 && pending.get(key) === owned) {
+      if (owned.users === 0 && pending[kind].get(key) === owned) {
         owned.controller.abort()
       }
     }
@@ -255,10 +253,12 @@ export function clearJiraImageCache(environmentId?: string): void {
       removeEntry(key, entry)
     }
   }
-  for (const [key, download] of pending) {
-    if (!prefix || key.startsWith(prefix)) {
-      download.controller.abort()
-      pending.delete(key)
+  for (const reads of Object.values(pending)) {
+    for (const [key, download] of reads) {
+      if (!prefix || key.startsWith(prefix)) {
+        download.controller.abort()
+        reads.delete(key)
+      }
     }
   }
   scheduleExpiry()

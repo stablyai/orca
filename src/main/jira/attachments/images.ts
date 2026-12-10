@@ -20,7 +20,7 @@ import {
   JIRA_IMAGE_MAX_REFERENCES,
   type JiraMediaFormat
 } from '../../../shared/jira/jira-attachment-image'
-import { registerJiraImageGrant } from './image-grants'
+import { registerAttachmentImageGrant } from './image-grants'
 
 const DOWNLOAD_CONCURRENCY = 3
 
@@ -129,7 +129,7 @@ export async function loadIssueImageAttachments(
       filename: meta.filename,
       mimeType: meta.mimeType,
       byteSize: meta.size,
-      dataUrl: registerJiraImageGrant(client.site, meta)
+      dataUrl: registerAttachmentImageGrant(client.site, meta)
     }))
   }
 

@@ -10,20 +10,48 @@ import {
 import {
   JIRA_IMAGE_BUDGETS,
   JIRA_IMAGE_MAX_BYTES,
-  isJiraImageMimeType
+  createJiraImageReadSlots,
+  isJiraImageMimeType,
+  takeFreeJiraImageReadSlot,
+  type JiraImageKind
 } from '../../../shared/jira/jira-attachment-image'
 import { withJiraDeadline } from '../jira-read-failure'
 import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 
-type ReadInterest = { controller: AbortController; readers: number }
+type ReadInterest = { controller: AbortController; readers: number; releaseSlot: () => void }
 const downloads = new PrioritySemaphore(3)
 const interests = {
   attachment: new Map<string, ReadInterest>(),
   avatar: new Map<string, ReadInterest>()
 }
+const readSlots = createJiraImageReadSlots()
 
-export async function readJiraImageBytes(
+async function joinRead(
+  kind: JiraImageKind,
+  key: string,
+  signal?: AbortSignal
+): Promise<ReadInterest> {
+  const pending = interests[kind]
+  let interest = pending.get(key)
+  if (!interest || interest.controller.signal.aborted) {
+    const releaseSlot =
+      takeFreeJiraImageReadSlot(readSlots, kind) ??
+      (await readSlots[kind].acquire(JIRA_IMAGE_BUDGETS[kind].priority, signal))
+    // Another reader of the same image may have started it while this one waited.
+    interest = pending.get(key)
+    if (interest && !interest.controller.signal.aborted) {
+      releaseSlot()
+    } else {
+      interest = { controller: new AbortController(), readers: 0, releaseSlot }
+      pending.set(key, interest)
+    }
+  }
+  interest.readers += 1
+  return interest
+}
+
+export async function readAttachmentImageBytes(
   client: JiraClientForSite,
   meta: JiraImageSource,
   signal?: AbortSignal
@@ -39,21 +67,12 @@ export async function readJiraImageBytes(
   const budget = JIRA_IMAGE_BUDGETS[kind]
   const pending = interests[kind]
   const key = `${client.site.id}::${attachmentImagesEpoch(client.site.id)}::${meta.id}`
-  let interest = pending.get(key)
-  if (!interest || interest.controller.signal.aborted) {
-    if (pending.size >= budget.maxPendingReads) {
-      throw new Error('Jira image queue is full.')
-    }
-    interest = { controller: new AbortController(), readers: 0 }
-    pending.set(key, interest)
-  }
-  const owned = interest
-  owned.readers += 1
+  const owned = await joinRead(kind, key, signal)
   try {
     return await waitForPromiseWithSignal(
       loadAttachmentBytesWithCache({
         siteId: client.site.id,
-        attachmentId: meta.id,
+        imageId: meta.id,
         kind,
         signal: owned.controller.signal,
         load: async () => {
@@ -74,6 +93,7 @@ export async function readJiraImageBytes(
       if (pending.get(key) === owned) {
         pending.delete(key)
       }
+      owned.releaseSlot()
     }
   }
 }

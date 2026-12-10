@@ -19,7 +19,7 @@ import {
   type JiraRecord
 } from './jira-record-pages'
 import { jiraAvatarImageSource } from './attachments/avatar-image-source'
-import { registerJiraImageGrant } from './attachments/image-grants'
+import { registerAttachmentImageGrant } from './attachments/image-grants'
 
 export const ISSUE_FIELDS = [
   'summary',
@@ -83,7 +83,7 @@ export function mapUserWithAvatar(value: unknown, site: JiraSite): JiraUser | un
     return user
   }
   const image = jiraAvatarImageSource(site, user.avatarUrl)
-  return image ? { ...user, avatarImageUrl: registerJiraImageGrant(site, image) } : user
+  return image ? { ...user, avatarImageUrl: registerAttachmentImageGrant(site, image) } : user
 }
 
 export function mapProject(value: unknown, site?: JiraSite): JiraProject {

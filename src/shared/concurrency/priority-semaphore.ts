@@ -27,6 +27,15 @@ export class PrioritySemaphore {
     return this.queued
   }
 
+  /** Takes a free permit synchronously, or returns null without queueing. */
+  tryAcquire(): (() => void) | null {
+    if (this.available === 0) {
+      return null
+    }
+    this.available--
+    return this.permit()
+  }
+
   acquire(priority: Priority, signal?: AbortSignal): Promise<() => void> {
     if (signal?.aborted) {
       return Promise.reject(signal.reason)

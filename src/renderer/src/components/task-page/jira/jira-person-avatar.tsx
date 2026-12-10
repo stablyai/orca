@@ -31,7 +31,7 @@ function ResolvedJiraPersonAvatar({
   const reference = target ? jiraImageReference(user?.avatarImageUrl) : null
   const image = useJiraImageSrc(target, reference, 'avatar')
   const [rawFailed, setRawFailed] = useState(false)
-  const shape = 'shrink-0 rounded-full'
+  const avatarClassName = cn('shrink-0 rounded-full', className)
   if (reference && !image.failed) {
     if (image.src) {
       return (
@@ -39,11 +39,11 @@ function ResolvedJiraPersonAvatar({
           key={image.generation}
           src={image.src}
           onError={image.markFailed}
-          className={cn(shape, className)}
+          className={avatarClassName}
         />
       )
     }
-    return <AvatarInitial user={user} className={cn(shape, className)} />
+    return <AvatarInitial user={user} className={avatarClassName} />
   }
   // Without an authenticated image, Jira's own avatar URL still loads on sites that allow anonymous avatars.
   if (user?.avatarUrl && !rawFailed) {
@@ -51,11 +51,11 @@ function ResolvedJiraPersonAvatar({
       <AvatarImage
         src={user.avatarUrl}
         onError={() => setRawFailed(true)}
-        className={cn(shape, className)}
+        className={avatarClassName}
       />
     )
   }
-  return <AvatarInitial user={user} className={cn(shape, className)} />
+  return <AvatarInitial user={user} className={avatarClassName} />
 }
 
 function AvatarImage({

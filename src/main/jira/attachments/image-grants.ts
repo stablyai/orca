@@ -35,7 +35,7 @@ function revokeExpired(): void {
   }
 }
 
-export function registerJiraImageGrant(site: JiraSite, meta: JiraImageSource): string {
+export function registerAttachmentImageGrant(site: JiraSite, meta: JiraImageSource): string {
   revokeExpired()
   const identity = `${site.id}::${meta.id}`
   const existing = references.get(identity)

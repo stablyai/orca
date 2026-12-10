@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { JiraSite } from '../../../shared/jira/jira-types'
 import { jiraImageReference } from '../../../shared/jira/jira-attachment-image'
 import { _resetAttachmentImageCache, clearAttachmentImagesForSite } from './image-cache'
-import { attachmentImageGrant, registerJiraImageGrant } from './image-grants'
+import { attachmentImageGrant, registerAttachmentImageGrant } from './image-grants'
 
 const site: JiraSite = {
   id: 'grant-site',
@@ -15,7 +15,11 @@ const site: JiraSite = {
 
 function grantReference(id: string): string {
   const reference = jiraImageReference(
-    registerJiraImageGrant(site, { kind: 'avatar', id, url: `https://jira.example.test/${id}` })
+    registerAttachmentImageGrant(site, {
+      kind: 'avatar',
+      id,
+      url: `https://jira.example.test/${id}`
+    })
   )
   if (!reference) {
     throw new Error('expected a Jira image reference')

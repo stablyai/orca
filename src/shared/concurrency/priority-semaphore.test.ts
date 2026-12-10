@@ -24,3 +24,13 @@ it('preserves dynamic promotion, FIFO ties, cancellation and single-release perm
   expect(order).toEqual(['fixed-first', 'promoted', 'fixed-last'])
   expect(semaphore.pendingCount).toBe(0)
 })
+
+it('takes free permits synchronously without queueing', () => {
+  const semaphore = new PrioritySemaphore(1)
+  const release = semaphore.tryAcquire()
+  expect(release).not.toBeNull()
+  expect(semaphore.tryAcquire()).toBeNull()
+  expect(semaphore.pendingCount).toBe(0)
+  release?.()
+  expect(semaphore.tryAcquire()).not.toBeNull()
+})

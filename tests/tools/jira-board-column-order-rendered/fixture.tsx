@@ -86,6 +86,7 @@ function App(): React.JSX.Element {
             columnOrderScopeKey="fixture-board"
             formatUpdatedAt={(updatedAt) => updatedAt}
             getStatusTone={getJiraStatusTone}
+            imageTarget={null}
             issues={issues}
             onMoveIssue={async () => {}}
             onOpenIssue={() => {}}
