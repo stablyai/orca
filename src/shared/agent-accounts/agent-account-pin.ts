@@ -48,7 +48,7 @@ export function resolveAgentAccountPin(
 
 /** Copies only the pins that are set, so a record without one keeps its shape. */
 export function pickAgentAccountPins(
-  source: AgentAccountPins | null | undefined
+  source: AgentAccountPinUpdates | null | undefined
 ): AgentAccountPins {
   const pins: AgentAccountPins = {}
   for (const field of REPO_AGENT_ACCOUNT_FIELDS) {

@@ -16,8 +16,9 @@ const settings = {
 function store(state: { repo?: object; meta?: object; folder?: object }): WorkspaceAccountPinStore {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a partial fake store; resolution reads only the pin and account id fields set here.
   return {
-    getRepo: (id: string) => (id === 'acme-web' ? state.repo : undefined),
-    getWorktreeMeta: (id: string) => (id === 'acme-web::/src/acme-web' ? state.meta : undefined),
+    getRepoForHost: (id: string) => (id === 'acme-web' ? state.repo : undefined),
+    peekWorktreeMetaForHost: (id: string) =>
+      id === 'acme-web::/src/acme-web' ? state.meta : undefined,
     getFolderWorkspace: (id: string) => (id === 'notes' ? state.folder : undefined),
     getSettings: () => settings
   } as unknown as WorkspaceAccountPinStore

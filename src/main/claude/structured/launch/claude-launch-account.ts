@@ -40,6 +40,7 @@ export async function prepareClaudeLaunchAccount(
       ? await resolveStructuredClaudeAccountHomePath({
           launchEnv: env,
           wslDistro: null,
+          ...(pinTarget?.worktreeId ? { worktreeId: pinTarget.worktreeId } : {}),
           getClaudeConfigDirectory: () => router.systemDefaultHome()
         })
       : preparation.configDir

@@ -158,12 +158,13 @@ export function AgentLaunchSetupPanel({
     models.length,
     searching
   )
+  const accountSave = useState(false)
   const handleUse = (surface: AgentPickerSurface) => {
     const current = getDraft()
     return current ? onUse({ ...acceptAgentPickerArguments(entry, current), surface }) : false
   }
   const use = (surface: AgentPickerSurface) =>
-    mode === 'select' ? handleUse(surface) : footer.current?.launch(surface)
+    !accountSave[0] && (mode === 'select' ? handleUse(surface) : footer.current?.launch(surface))
   // Enter opens the surface switched on under Open in; the launch card's filled button is its default.
   const enterSurface = offeredSurface(entry, mode === 'select' ? draft.surface : undefined)
   const renderModelRow = (model: (typeof modelRows.rows)[number]) => {
@@ -390,12 +391,11 @@ export function AgentLaunchSetupPanel({
               />
             </div>
           ) : null}
-          {!searching ? <ProjectAccountRow entry={entry} disabled={disabled} /> : null}
+          {!searching ? <ProjectAccountRow {...{ entry, disabled }} save={accountSave} /> : null}
           <AgentLaunchSetupFooter
             ref={footer}
-            entry={entry}
-            terminalBlocked={terminalBlocked}
-            disabled={disabled}
+            {...{ entry, terminalBlocked, disabled }}
+            launchBlocked={accountSave[0]}
             onLaunch={(surface, prompt) => {
               const current = getDraft()
               return current

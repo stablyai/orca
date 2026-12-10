@@ -6,10 +6,11 @@ import {
 } from '../../../shared/agent-accounts/agent-account-pin'
 import { folderIdOfSelector } from '../../../shared/workspace/identity/workspace-scope'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type { Store } from '../../persistence/loading-store/store'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 
-export type WorkspaceAccountPinStore = Pick<Store, 'getRepo' | 'getWorktreeMeta'> &
+export type WorkspaceAccountPinStore = Pick<Store, 'getRepoForHost' | 'peekWorktreeMetaForHost'> &
   Partial<Pick<Store, 'getFolderWorkspace' | 'getSettings'>>
 
 let installed: WorkspaceAccountPinStore | undefined
@@ -33,10 +34,11 @@ export function workspaceAgentAccountPin(
   if (folder) {
     return resolveAgentAccountPin(agent, folder, null)
   }
+  // Pins drive this host's own launches, so read its rows, not whichever host registered first.
   return resolveAgentAccountPin(
     agent,
-    store.getWorktreeMeta(worktreeId),
-    store.getRepo(getRepoIdFromWorktreeId(worktreeId))
+    store.peekWorktreeMetaForHost(worktreeId, LOCAL_EXECUTION_HOST_ID),
+    store.getRepoForHost(getRepoIdFromWorktreeId(worktreeId), LOCAL_EXECUTION_HOST_ID)
   )
 }
 

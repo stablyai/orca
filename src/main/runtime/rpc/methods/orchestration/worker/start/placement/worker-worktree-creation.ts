@@ -143,8 +143,8 @@ export async function createWorkerWorktree(args: {
     baseBranch?: string
     displayName?: string
     comment?: string
-    claudeAccountId?: string
-    codexAccountId?: string
+    claudeAccountId?: string | null
+    codexAccountId?: string | null
     setup?: 'run' | 'skip' | 'inherit'
     from: string
   }

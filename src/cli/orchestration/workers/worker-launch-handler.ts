@@ -1,9 +1,5 @@
-import { resolveCurrentWorktreeSelector } from '../../workspace-selection/workspace-selector'
 import type { AgentAccountPinUpdates } from '../../../shared/agent-accounts/agent-account-pin'
-import {
-  readWorkspaceAccountPinFlag,
-  saveWorkspaceAccountPin
-} from '../../accounts/workspace-account-pin-flag'
+import { readWorkspaceAccountPinFlag } from '../../accounts/workspace-account-pin-flag'
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import { withReceiptNext } from '../receipt-next-text'
@@ -81,7 +77,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       baseBranch: getOptionalStringFlag(flags, 'base-branch'),
       displayName: getOptionalStringFlag(flags, 'display-name'),
       comment: getOptionalStringFlag(flags, 'comment'),
-      ...accountPin?.created,
+      ...accountPin,
       setup: getOptionalStringFlag(flags, 'setup'),
       agent: getOptionalStringFlag(flags, 'agent'),
       model,
@@ -92,13 +88,6 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       run: getOptionalStringFlag(flags, 'run'),
       from: await resolveCoordinatorTerminalHandle(flags, cwd, client),
       devMode: isDevCliInvocation()
-    }
-    if (accountPin?.existing) {
-      const worktree =
-        !params.worktree || params.worktree === 'current'
-          ? await resolveCurrentWorktreeSelector(cwd, client)
-          : params.worktree
-      await saveWorkspaceAccountPin(client, worktree, accountPin.existing)
     }
     // Once a start was sent, the note prints however it ends: started, recovered or thrown.
     const result = await callOrchestrationMutation<WorkerStartAgentReceipt>(
@@ -184,14 +173,10 @@ export async function keepWorkerOpen(client: RuntimeClient, dispatch: string): P
   }
 }
 
-/** `--account`: a new worker workspace is created on it; an existing one saves it before the start. */
+/** `--account`: the host creates the new workspace on it or saves it on the one it resolves. */
 async function readWorkerAccountPin(
   ctx: Parameters<CommandHandler>[0]
-): Promise<
-  | { created: AgentAccountPinUpdates; existing?: undefined }
-  | { created?: undefined; existing: AgentAccountPinUpdates }
-  | undefined
-> {
+): Promise<AgentAccountPinUpdates | undefined> {
   if (!ctx.flags.has('account')) {
     return undefined
   }
@@ -202,9 +187,5 @@ async function readWorkerAccountPin(
       '--account cannot combine with --on, --terminal or --retry-of. Set the account on that workspace with orca worktree set --agent <id> --account.'
     )
   }
-  const pin = await readWorkspaceAccountPinFlag(ctx, getOptionalStringFlag(ctx.flags, 'agent'))
-  if (!pin) {
-    return undefined
-  }
-  return startsInNewWorkspace(ctx.flags) ? { created: pin } : { existing: pin }
+  return readWorkspaceAccountPinFlag(ctx, getOptionalStringFlag(ctx.flags, 'agent'))
 }

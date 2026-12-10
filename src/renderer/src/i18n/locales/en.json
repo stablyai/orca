@@ -29191,7 +29191,8 @@
     "projectAccount": "Account",
     "projectAccountLabel": "{{agent}} account for this project",
     "projectAccountWorkspaceHint": "Saved for this project. This workspace uses {{account}}, set in its details.",
-    "projectAccountHint": "Saved for this project. New sessions here use it, in a terminal or a chat."
+    "projectAccountHint": "Saved for this project. New sessions here use it, in a terminal or a chat.",
+    "projectAccountSaveFailed": "Could not save the account. Pick it again to retry."
   },
   "automations": {
     "runFailures": {

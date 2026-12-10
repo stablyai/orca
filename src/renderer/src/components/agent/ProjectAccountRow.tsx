@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
@@ -21,15 +22,19 @@ import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/ag
 
 const FOLLOW_SELECTION = '__selection__'
 
-/** The account a project's Claude or Codex sessions launch under, saved on the project. */
+/** A project's Claude or Codex account; the panel owns `save` to hold launches until it saves. */
 export function ProjectAccountRow({
   entry,
-  disabled
+  disabled,
+  save: [saving, onSavingChange]
 }: {
   entry: AgentPickerEntry
   disabled?: boolean
+  save: [saving: boolean, setSaving: (saving: boolean) => void]
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const [open, setOpen] = useState(false)
+  const [failed, setFailed] = useState(false)
   const agent: AgentAccountPinAgent | null =
     entry.agent === 'claude' || entry.agent === 'codex' ? entry.agent : null
   // The tab bar's picker names only the workspace; its id carries the project's.
@@ -59,6 +64,12 @@ export function ProjectAccountRow({
   }
   const field = agentAccountPinField(agent)
   const pinned = accounts.choices.find((choice) => choice.id === repo[field])
+  // A new pick keeps the menu open until it saves, so a failure shows here.
+  const keepOpenUntilSaved = (value: string) => (event: Event) => {
+    if (value !== (pinned?.id ?? FOLLOW_SELECTION)) {
+      event.preventDefault()
+    }
+  }
   const workspaceAccount = accounts.choices.find((choice) => choice.id === workspacePin)
   const followLabel = accounts.activeLabel
     ? t('accounts.pin.followActive', 'Active account ({{account}})', {
@@ -70,7 +81,13 @@ export function ProjectAccountRow({
       <span className="text-xs text-muted-foreground">
         {t('agentPicker.projectAccount', 'Account')}
       </span>
-      <DropdownMenu>
+      <DropdownMenu
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next)
+          setFailed(false)
+        }}
+      >
         <DropdownMenuTrigger asChild disabled={disabled}>
           <Button
             type="button"
@@ -91,20 +108,50 @@ export function ProjectAccountRow({
           <DropdownMenuRadioGroup
             value={pinned?.id ?? FOLLOW_SELECTION}
             onValueChange={(value) => {
+              if (saving || value === (pinned?.id ?? FOLLOW_SELECTION)) {
+                return
+              }
+              setFailed(false)
+              onSavingChange(true)
               void updateRepo(
                 repo.id,
                 { [field]: value === FOLLOW_SELECTION ? null : value },
                 { hostId: getRepoExecutionHostId(repo) }
               )
+                .catch(() => false)
+                .then((saved) => {
+                  onSavingChange(false)
+                  setOpen(!saved)
+                  setFailed(!saved)
+                })
             }}
           >
-            <DropdownMenuRadioItem value={FOLLOW_SELECTION}>{followLabel}</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem
+              value={FOLLOW_SELECTION}
+              disabled={saving}
+              onSelect={keepOpenUntilSaved(FOLLOW_SELECTION)}
+            >
+              {followLabel}
+            </DropdownMenuRadioItem>
             {accounts.choices.map((choice) => (
-              <DropdownMenuRadioItem key={choice.id} value={choice.id}>
+              <DropdownMenuRadioItem
+                key={choice.id}
+                value={choice.id}
+                disabled={saving}
+                onSelect={keepOpenUntilSaved(choice.id)}
+              >
                 <span className="truncate">{choice.label}</span>
               </DropdownMenuRadioItem>
             ))}
           </DropdownMenuRadioGroup>
+          {failed ? (
+            <p role="alert" className="px-2 pt-1.5 text-xs text-destructive">
+              {t(
+                'agentPicker.projectAccountSaveFailed',
+                'Could not save the account. Pick it again to retry.'
+              )}
+            </p>
+          ) : null}
           <p className="px-2 pt-1.5 pb-1 text-xs text-muted-foreground">
             {workspaceAccount
               ? t(

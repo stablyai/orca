@@ -16,9 +16,6 @@ export const OptionalWorkerLaunchPreference = lazyZodSchema(() =>
     .optional()
 )
 
-const normalizeWorkerAccountPin = (value: unknown): string | undefined =>
-  normalizeRepoAgentAccountId(value) ?? undefined
-
 export const WorkerStartParams = lazyZodSchema(() =>
   z
     .object({
@@ -36,9 +33,9 @@ export const WorkerStartParams = lazyZodSchema(() =>
       baseBranch: OptionalString,
       displayName: OptionalString,
       comment: OptionalString,
-      /** `--account` for a new worker workspace, resolved on this host; older hosts strip it. */
-      claudeAccountId: z.unknown().transform(normalizeWorkerAccountPin).optional(),
-      codexAccountId: z.unknown().transform(normalizeWorkerAccountPin).optional(),
+      /** `--account` resolved on this host; null clears an existing workspace's pin. */
+      claudeAccountId: z.unknown().transform(normalizeRepoAgentAccountId).optional(),
+      codexAccountId: z.unknown().transform(normalizeRepoAgentAccountId).optional(),
       setup: z.enum(['run', 'skip', 'inherit']).optional(),
       terminal: OptionalString,
       agent: OptionalString,
