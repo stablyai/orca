@@ -30,7 +30,6 @@ export type InactiveAntigravityQueueHost = {
     forceQueued: boolean
     signInHolds: Map<string, string>
     lastReadAt: Map<string, number>
-    unrecorded: InactiveAntigravityUsageRecordInput[]
   }
   target: () => RateLimitRuntimeTarget
   recorder: () => AntigravityAccountUsageRecorder | null
@@ -109,19 +108,17 @@ async function runInactiveAntigravityPass(
     host.antigravityGeneration() !== startGeneration ||
     localAccountRuntimeTargetKey(host.target()) !== targetKey
 
-  // Batches a skipped or failed write left (e.g. during a Keychain prompt) retry with this pass.
-  const pendingUpdates = host.state.unrecorded.splice(0)
+  const pendingUpdates: InactiveAntigravityUsageRecordInput[] = []
   let lastFlushAt = Date.now()
   const flushPending = async (): Promise<void> => {
     if (pendingUpdates.length === 0) {
       return
     }
     lastFlushAt = Date.now()
-    const batch = pendingUpdates.splice(0)
-    const updated = await recorder.recordInactiveReadings!(target, batch).catch(() => null)
-    if (!updated) {
-      host.state.unrecorded.push(...batch)
-    } else if (!isCancelled()) {
+    const updated = await recorder.recordInactiveReadings!(target, pendingUpdates.splice(0)).catch(
+      () => null
+    )
+    if (updated && !isCancelled()) {
       host.publishAccounts(updated, targetKey)
     }
   }

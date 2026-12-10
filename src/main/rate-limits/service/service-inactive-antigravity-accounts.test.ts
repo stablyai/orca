@@ -104,14 +104,9 @@ function createHarness(accounts: StoredAntigravityAccount[], activeCredential: s
   }
   let current = activeCredential
   let writeCount = 0
-  let failNextWrite = false
   const store: AntigravityAccountStore = {
     read: async () => structuredClone(vault),
     write: async (next) => {
-      if (failNextWrite) {
-        failNextWrite = false
-        throw new Error('vault busy')
-      }
       writeCount += 1
       vault = structuredClone(next)
     }
@@ -135,9 +130,6 @@ function createHarness(accounts: StoredAntigravityAccount[], activeCredential: s
     rateLimits,
     getVault: () => vault,
     getWriteCount: () => writeCount,
-    failNextWrite: () => {
-      failNextWrite = true
-    },
     setActiveCredential: (n: string | null) => {
       current = n
     }
@@ -330,17 +322,6 @@ describe.skipIf(process.platform === 'win32')(
       vi.advanceTimersByTime(MIN_REFETCH_MS + 1_000)
       await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
       expect(fetchInactiveAntigravityAccountUsage).toHaveBeenCalledTimes(1)
-    })
-
-    it('records a reading on the next pass after its vault write failed', async () => {
-      const active = makeAccount('active')
-      const harness = createHarness([active, makeAccount('bob')], active.credentials)
-      vi.mocked(fetchInactiveAntigravityAccountUsage).mockResolvedValue(okRead(25))
-      harness.failNextWrite()
-      await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
-      await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
-      expect(fetchInactiveAntigravityAccountUsage).toHaveBeenCalledTimes(1)
-      expect(harness.getWriteCount()).toBe(1)
     })
 
     it('aborts in-flight inactive pass on account switch and skips agy older than 1.5.16', async () => {
