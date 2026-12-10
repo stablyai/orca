@@ -225,6 +225,7 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     ...prSidebar,
     // A past commit has no branch context to find its pull request from.
     prSidebarIsGithubRepo: prSidebar.prSidebarIsGithubRepo && commitOid === null,
+    prSidebarIsSupportedRepo: prSidebar.prSidebarIsSupportedRepo && commitOid === null,
     ...sheetIntents,
     agentLaunchAvailability: resolveMobileAgentLaunchAvailability({
       hostCapabilities,

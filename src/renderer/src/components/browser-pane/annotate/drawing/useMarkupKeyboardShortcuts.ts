@@ -5,7 +5,7 @@ import {
   annotateEditOwner,
   keyEventBelongsToOtherAnnotatePage
 } from '../palette/annotate-esc-ownership'
-import { browserGuestToolKeyFromEvent } from '../../../../../../shared/browser/element-grab/browser-grab-types'
+import { layoutLetterFromKeyEvent } from '../../../../../../shared/keybindings/layout-letter'
 
 export type PendingText = { x: number; y: number; initial: string }
 
@@ -44,7 +44,7 @@ export function useMarkupKeyboardShortcuts(params: MarkupKeyboardParams): void {
         return
       }
       const mod = isMac ? event.metaKey : event.ctrlKey
-      if (mod && !event.altKey && browserGuestToolKeyFromEvent(event) === 'z') {
+      if (mod && !event.altKey && layoutLetterFromKeyEvent(event) === 'z') {
         event.preventDefault()
         event.stopPropagation()
         if (event.shiftKey) {

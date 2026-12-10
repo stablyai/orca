@@ -27169,9 +27169,11 @@
     "saveFailed": "선택을 저장하지 못했습니다. 다시 시도하세요.",
     "notNow": "나중에",
     "global": {
-      "title": "Windows를 기본 런타임으로 설정",
-      "why": "새 프로젝트는 기본적으로 WSL에서 실행됩니다. Orca는 Windows 드라이브의 프로젝트에서 WSL로 에이전트를 실행하는 지원을 종료하므로, 새 프로젝트는 Windows에서 실행해야 하며 에이전트는 다시 로그인해야 할 수 있습니다. 지금 WSL을 쓰는 프로젝트는 각각 선택할 때까지 WSL과 에이전트 로그인을 그대로 유지합니다.",
+      "title": "Windows 드라이브의 새 프로젝트를 Windows에서 실행",
+      "why": "Windows 드라이브(예: C:\\)에 추가하는 새 프로젝트는 기본적으로 WSL에서 실행됩니다. Orca가 이 지원을 종료하므로, Windows 사용을 선택하면 Windows 드라이브의 새 프로젝트가 Windows에서 실행되며 에이전트에 다시 로그인해야 할 수 있습니다.",
+      "unaffected": "기존 프로젝트는 지금 사용하는 런타임을 유지합니다. WSL 내부(\\\\wsl.localhost)의 프로젝트는 영향을 받지 않습니다.",
       "useWindows": "Windows 사용",
+      "dontAskAgain": "다시 묻지 않기",
       "movedWorkspace": "{{from}}에 있는 {{name}} 작업 공간의 에이전트는 {{to}} 설정으로 시작됩니다. 터미널은 계속 {{from}}에서 시작됩니다.",
       "movedWorkspaceFix": "원하지 않으면 먼저 설정에서 해당 프로젝트를 Windows 또는 자체 배포판으로 설정하세요."
     },

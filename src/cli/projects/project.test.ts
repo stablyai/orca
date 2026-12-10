@@ -141,6 +141,23 @@ describe('project setup-update clearing flags', () => {
   })
 })
 
+describe('project setup-update empty --path', () => {
+  it('refuses an empty --path instead of reporting an update that leaves the setup path unchanged', async () => {
+    const client = createClient()
+    const flags = new Map<string, string | boolean>([
+      ['setup', 's1'],
+      ['path', '']
+    ])
+
+    await expect(
+      PROJECT_HANDLERS['project setup-update']!({ flags, client, cwd: CWD, json: true })
+    ).rejects.toThrow('Missing value for --path')
+    expect(
+      vi.mocked(client.call).mock.calls.some(([method]) => method === 'projectHostSetup.update')
+    ).toBe(false)
+  })
+})
+
 describe('project setup-update --kind git on a WSL host Windows-drive folder', () => {
   it('asks the host for the Git upgrade and surfaces its refusal', async () => {
     const client = createClient()
