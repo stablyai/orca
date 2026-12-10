@@ -85,6 +85,10 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
 
   /** Every removal counts, a cascade or a disk edit too, so relayed servers drop that phone. */
   protected override announcePairedDevicesChanged(change?: PairedDevicesChange): void {
+    // Streams admitted under the old projects end; the clients reconnect under the new ones.
+    change?.projectAccessChangedIds?.forEach((id) =>
+      this.mobileSocketWiring?.terminateDeviceConnections(id)
+    )
     if (!change?.labelOnly) {
       this.queueRelayPhonesChanged()
     }
@@ -108,13 +112,7 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
   }
 
   updateRuntimeProjectAccess(deviceId: string, access: RuntimeProjectAccess): ProjectAccessOutcome {
-    return applyRuntimeProjectAccess(
-      this.deviceRegistry,
-      deviceId,
-      access,
-      (id) => this.mobileSocketWiring?.terminateDeviceConnections(id),
-      () => this.onPairedDevicesChanged?.()
-    )
+    return applyRuntimeProjectAccess(this.deviceRegistry, deviceId, access)
   }
 
   private revokeDevicesNow(roots: readonly DeviceEntry[]): boolean {

@@ -28,3 +28,8 @@ export const selectedProjects = defineFixture({
   width: WIDTH,
   render: () => <Picker initial={{ kind: 'projects', repoIds: ['web-app', 'api-server'] }} />
 })
+
+export const selectedHiddenProject = defineFixture({
+  width: WIDTH,
+  render: () => <Picker initial={{ kind: 'projects', repoIds: ['web-app', 'legacy-site'] }} />
+})

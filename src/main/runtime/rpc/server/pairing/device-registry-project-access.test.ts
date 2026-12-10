@@ -2,7 +2,8 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import nacl from 'tweetnacl'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import * as secureFile from '../../../../../shared/secure-storage/secure-file'
 import { removeTreeSync } from '../../../../../shared/file-write/windows-transient-lock-removal'
 import { DeviceRegistry } from './device-registry'
 
@@ -13,6 +14,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
   removeTreeSync(dir)
 })
 
@@ -55,5 +57,52 @@ it('edits a whole link at once and never widens a link minted from its terminal'
   expect(registry.setProjectAccess(minted.deviceId, { kind: 'projects', repoIds: ['y'] })).toEqual({
     kind: 'changed',
     deviceIds: [minted.deviceId]
+  })
+})
+
+it("adopts another writer's access edit and never writes the old access back", () => {
+  const here = new DeviceRegistry(dir)
+  const link = here.addDevice('Link', 'runtime', 'network', [], { projectAccess: { kind: 'all' } })
+  const onChange = vi.fn()
+  here.setOnPairedDevicesChanged(onChange)
+
+  new DeviceRegistry(dir).setProjectAccess(link.deviceId, { kind: 'projects', repoIds: ['x'] })
+  here.listDevices({ fresh: true })
+  expect(here.effectiveProjectAccessOf(here.getDevice(link.deviceId)!)).toEqual({
+    kind: 'projects',
+    repoIds: ['x']
+  })
+  expect(onChange).toHaveBeenCalledWith(
+    expect.objectContaining({ projectAccessChangedIds: [link.deviceId] })
+  )
+
+  // A later save here must not widen the row back on disk.
+  here.addDevice('Other', 'runtime', 'network', [])
+  const reloaded = new DeviceRegistry(dir)
+  expect(reloaded.effectiveProjectAccessOf(reloaded.getDevice(link.deviceId)!)).toEqual({
+    kind: 'projects',
+    repoIds: ['x']
+  })
+})
+
+it('takes an access save the directory sync failed after as applied', () => {
+  const registry = new DeviceRegistry(dir)
+  const link = registry.addDevice('Link', 'runtime', 'network', [], {
+    projectAccess: { kind: 'all' }
+  })
+  const write = secureFile.writeDurableSecureJsonFile
+  vi.spyOn(secureFile, 'writeDurableSecureJsonFile').mockImplementationOnce((...args) => {
+    write(...args)
+    throw new Error('EIO: directory fsync')
+  })
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+
+  expect(registry.setProjectAccess(link.deviceId, { kind: 'projects', repoIds: ['x'] })).toEqual({
+    kind: 'changed',
+    deviceIds: [link.deviceId]
+  })
+  expect(registry.effectiveProjectAccessOf(registry.getDevice(link.deviceId)!)).toEqual({
+    kind: 'projects',
+    repoIds: ['x']
   })
 })

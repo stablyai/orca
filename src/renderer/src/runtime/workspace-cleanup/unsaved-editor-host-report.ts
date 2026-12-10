@@ -1,5 +1,4 @@
 // Tell each host, this app's own included, which of its workspaces hold this window's unsaved edits, so its cleanup keeps them.
-import { isProjectScopeRefusal } from '../rpc/calls/runtime-rpc-result'
 import { useEffect } from 'react'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
@@ -169,8 +168,8 @@ export function installUnsavedEditorHostReport(): () => void {
       reporterId
     })
       .catch((error: unknown) => {
-        if (hasRuntimeRpcErrorCode(error, 'method_not_found') || isProjectScopeRefusal(error)) {
-          // A host from before automatic cleanup, or a limited connection, removes nothing on its own.
+        if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
+          // A host from before automatic cleanup removes nothing on its own.
           unsupported.add(host)
           return
         }

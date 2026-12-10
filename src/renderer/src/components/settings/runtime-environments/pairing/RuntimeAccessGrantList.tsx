@@ -7,6 +7,7 @@ import { getIntlLocale, translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { LegacyEncryptionNotice } from '../../legacy-encryption-notice'
 import type { ShareableProject } from './RuntimeProjectAccessPicker'
+import type { RuntimeProjectAccess } from '../../../../../../shared/remote-runtime/pairing/runtime-project-access'
 import { RuntimeProjectAccessDialog } from './RuntimeProjectAccessDialog'
 
 function formatAccessTimestamp(timestamp: number, intlLocale: string = getIntlLocale()): string {
@@ -141,7 +142,7 @@ type RuntimeAccessGrantListProps = {
   isLoading: boolean
   revokingGrantId: string | null
   projects: readonly ShareableProject[]
-  onAccessSaved: () => void
+  onAccessSaved: (deviceId: string, projectAccess: RuntimeProjectAccess | null) => void
   onRevoke: (grant: RuntimeAccessGrant) => void
 }
 
@@ -276,7 +277,7 @@ export function RuntimeAccessGrantList({
           grantName={grantDisplayName(editingGrant, t, intlLocale)}
           projects={projects}
           onClose={() => setEditingGrant(null)}
-          onSaved={onAccessSaved}
+          onSaved={(projectAccess) => onAccessSaved(editingGrant.deviceId, projectAccess)}
         />
       ) : null}
       {grants.length > 0 ? (

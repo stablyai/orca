@@ -28,7 +28,8 @@ type RuntimeProjectAccessDialogProps = {
   grantName: string
   projects: readonly ShareableProject[]
   onClose: () => void
-  onSaved: () => void
+  // The saved access, or null when the link was already revoked.
+  onSaved: (projectAccess: RuntimeProjectAccess | null) => void
 }
 
 type SaveOutcome =
@@ -102,7 +103,7 @@ export function RuntimeProjectAccessDialog({
         )
       )
     }
-    onSaved()
+    onSaved(outcome.kind === 'updated' ? draft : null)
     onClose()
   }
 
@@ -129,6 +130,7 @@ export function RuntimeProjectAccessDialog({
           projects={projects}
           value={draft}
           onChange={setDraft}
+          disabled={saving}
         />
         <DialogFooter>
           <DialogCancel />

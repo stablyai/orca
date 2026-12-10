@@ -16228,6 +16228,7 @@
           "fullAccessHelp": "Every project on this computer, plus terminals, agents, the browser and settings.",
           "noProjects": "Add a project to Orca first.",
           "sshProject": "On SSH, can’t be shared",
+          "hiddenProject": "Hidden from sidebar",
           "selectedCount": "{{selected}} of {{total}} selected.",
           "limitsHelp": "It can browse, search and edit files in these projects and read their git history. Terminals, agents, the browser, commits and settings stay off, because each of them can reach every project on this computer. Projects you add later aren’t included."
         }

@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
@@ -14,20 +14,28 @@ export type ShareableProject = {
   badgeColor: string
   // SSH projects run on another machine, where this computer's checks don't apply.
   onSsh: boolean
+  // Hidden from the sidebar: listed only while selected, so access to it can still be removed.
+  hidden: boolean
 }
 
 /** This computer's projects, in sidebar order; another runtime's are never this computer's to share. */
 export function shareableProjectsOf(repos: readonly Repo[]): ShareableProject[] {
-  return repos
-    .filter((repo) => !isRepoHiddenFromProjects(repo))
-    .flatMap((repo) => {
-      const host = getRepoExecutionHostId(repo)
-      if (host !== 'local' && !host.startsWith('ssh:')) {
-        return []
+  return repos.flatMap((repo) => {
+    const host = getRepoExecutionHostId(repo)
+    if (host !== 'local' && !host.startsWith('ssh:')) {
+      return []
+    }
+    const { id, displayName, badgeColor } = repo
+    return [
+      {
+        id,
+        displayName,
+        badgeColor,
+        onSsh: host !== 'local',
+        hidden: isRepoHiddenFromProjects(repo)
       }
-      const { id, displayName, badgeColor } = repo
-      return [{ id, displayName, badgeColor, onSsh: host !== 'local' }]
-    })
+    ]
+  })
 }
 
 export function isProjectAccessComplete(access: RuntimeProjectAccess): boolean {
@@ -39,25 +47,32 @@ type RuntimeProjectAccessPickerProps = {
   projects: readonly ShareableProject[]
   value: RuntimeProjectAccess
   onChange: (access: RuntimeProjectAccess) => void
+  disabled?: boolean
 }
 
 export function RuntimeProjectAccessPicker({
   idPrefix,
   projects,
   value,
-  onChange
+  onChange,
+  disabled = false
 }: RuntimeProjectAccessPickerProps): React.JSX.Element {
   const t = useTranslate()
   // Switching to full access and back keeps the projects already checked.
   const lastChecked = useRef<string[]>(value.kind === 'projects' ? value.repoIds : [])
   const checked = new Set(value.kind === 'projects' ? value.repoIds : [])
-  const shareableCount = projects.filter((project) => !project.onSsh).length
-  const listed = new Set(projects.map((project) => project.id))
+  // Hidden projects selected at open stay listed after unchecking, so the choice can be undone.
+  const [initiallyChecked] = useState(() => new Set(checked))
+  const visible = projects.filter(
+    (project) => !project.hidden || checked.has(project.id) || initiallyChecked.has(project.id)
+  )
+  const shareableCount = visible.filter((project) => !project.onSsh).length
+  const listed = new Set(visible.map((project) => project.id))
   const setChecked = (repoId: string, on: boolean): void => {
     const next = [
-      // Shared projects this list leaves out (hidden from the sidebar) stay shared.
+      // Shared ids this computer no longer lists stay shared until the host drops them.
       ...[...checked].filter((id) => !listed.has(id)),
-      ...projects
+      ...visible
         .filter((project) => (project.id === repoId ? on : checked.has(project.id)))
         .map((project) => project.id)
     ]
@@ -78,6 +93,7 @@ export function RuntimeProjectAccessPicker({
         className="w-full"
         aria-labelledby={`${idPrefix}-label`}
         value={value.kind}
+        disabled={disabled}
         onValueChange={(kind) => {
           if (kind === 'all') {
             onChange({ kind: 'all' })
@@ -106,7 +122,7 @@ export function RuntimeProjectAccessPicker({
         </p>
       ) : (
         <>
-          {projects.length === 0 ? (
+          {visible.length === 0 ? (
             <p className="text-xs text-muted-foreground">
               {t(
                 'auto.components.settings.RuntimeProjectAccessPicker.noProjects',
@@ -119,7 +135,7 @@ export function RuntimeProjectAccessPicker({
               aria-labelledby={`${idPrefix}-label`}
               className="scrollbar-sleek max-h-48 space-y-0.5 overflow-y-auto rounded-md border border-border/60 p-1"
             >
-              {projects.map((project) => {
+              {visible.map((project) => {
                 const id = `${idPrefix}-${project.id}`
                 return (
                   <label
@@ -130,7 +146,7 @@ export function RuntimeProjectAccessPicker({
                     <Checkbox
                       id={id}
                       checked={checked.has(project.id)}
-                      disabled={project.onSsh}
+                      disabled={disabled || project.onSsh}
                       onCheckedChange={(state) => setChecked(project.id, state === true)}
                     />
                     <RepoBadgeLabel
@@ -145,6 +161,13 @@ export function RuntimeProjectAccessPicker({
                           'On SSH, can’t be shared'
                         )}
                       </span>
+                    ) : project.hidden ? (
+                      <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+                        {t(
+                          'auto.components.settings.RuntimeProjectAccessPicker.hiddenProject',
+                          'Hidden from sidebar'
+                        )}
+                      </span>
                     ) : null}
                   </label>
                 )
@@ -157,7 +180,7 @@ export function RuntimeProjectAccessPicker({
                   'auto.components.settings.RuntimeProjectAccessPicker.selectedCount',
                   '{{selected}} of {{total}} selected.',
                   {
-                    selected: projects.filter((project) => checked.has(project.id)).length,
+                    selected: visible.filter((project) => checked.has(project.id)).length,
                     total: shareableCount
                   }
                 )

@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { FolderPlus, Plus } from 'lucide-react'
 import { useAppStore } from '@/store'
 import { Button } from '@/components/ui/button'
@@ -132,6 +132,13 @@ export function SidebarHeaderActions({
     },
     [onWorkspaceBoardMenuOpenChange]
   )
+  const addProjectHidden = inboxShowing || agentsViewActive || sharedProjectsOnly
+  useEffect(() => {
+    // An unmounted menu never reports closing, which would leave the board pinned open.
+    if (addProjectHidden && openMenusRef.current.addProject) {
+      updateMenuOpen('addProject', false)
+    }
+  }, [addProjectHidden, updateMenuOpen])
 
   return (
     <div className="flex shrink-0 items-center gap-1" data-sidebar-header-actions="">

@@ -1,5 +1,6 @@
 import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { sharedRepoIdsOfStatus } from '../../../../../shared/remote-runtime/pairing/project-scoped-method-names'
 import { isRuntimeStatusCompatible } from './runtime-protocol-compat'
 
 /** The capability as last probed, without waiting (for synchronous terminal replies); null before
@@ -139,7 +140,26 @@ export function clearRecentRuntimeCompatibilityFailure(
     if (observedStatus && answersPendingProbe && isRuntimeStatusCompatible(observedStatus)) {
       rememberRuntimeEnvironmentCompatibility(trimmed, compatibilityEntry(observedStatus))
     }
+    return
   }
+  if (cached?.status && observedStatus && sharedReposChanged(cached.status, observedStatus)) {
+    // Why: an owner widening or narrowing the link keeps the runtime id, and synchronous gates
+    // read only the cached status, so the published one must replace it rather than wait a probe.
+    if (isRuntimeStatusCompatible(observedStatus)) {
+      rememberRuntimeEnvironmentCompatibility(trimmed, compatibilityEntry(observedStatus))
+    } else {
+      clearRuntimeCompatibilityCache(trimmed)
+    }
+  }
+}
+
+function sharedReposChanged(cached: RuntimeStatus, observed: RuntimeStatus): boolean {
+  const before = sharedRepoIdsOfStatus(cached)
+  const after = sharedRepoIdsOfStatus(observed)
+  if (before === null || after === null) {
+    return before !== after
+  }
+  return before.length !== after.length || before.some((id) => !after.includes(id))
 }
 
 export function clearRuntimeCompatibilityCache(environmentId?: string | null): void {
