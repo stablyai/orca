@@ -1635,7 +1635,8 @@
       "pairingTemporarilyUnavailable": "配对暂时不可用",
       "unlockHint": "解锁手机后，轻点重试",
       "worktreeAccessibilitySummary": "{{summary}}，{{activeCount}} 个活跃",
-      "tapToPairAgain": "轻点重新配对"
+      "tapToPairAgain": "轻点重新配对",
+      "serverTooLarge": "{{name}}：工作区过多，无法列出"
     },
     "hostProtocolGate": {
       "checkingCompatibility": "正在检查主机兼容性"

@@ -31827,9 +31827,7 @@
       "turnOnMemorySaver": "Bellek Tasarrufu'nu aç"
     },
     "disk": {
-      "title": "Diskiniz dolmak üzere",
-      "description": "Artık ihtiyaç duymadığınız çalışma alanlarını Ayarlar > Çalışma Alanı Temizliği bölümünde bulabilirsiniz.",
-      "reviewOld": "Eski çalışma alanlarını incele"
+      "title": "Diskiniz dolmak üzere"
     },
     "dontShowAgain": "Bir daha gösterme"
   },
