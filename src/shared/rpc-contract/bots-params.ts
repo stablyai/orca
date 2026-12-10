@@ -99,7 +99,7 @@ export const BotChats = lazyZodSchema(() =>
   z.object({
     botId: OptionalString,
     callerSessionId: OptionalString,
-    /** Closed chats (earlier Home Chats) too. */
+    /** Closed chats too. */
     all: OptionalBoolean
   })
 )
@@ -284,6 +284,16 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
         botMemberSource(member) !== 'discord' ||
         member.workspaceId === undefined ||
         guilds.has(member.workspaceId)
+    )
+  }
+  if (rest.telegramBots) {
+    // Drop Telegram access entries for bots removed from this record.
+    const telegramBotIds = new Set(rest.telegramBots.map((entry) => entry.telegramBotId))
+    next.members = next.members.filter(
+      (member) =>
+        botMemberSource(member) !== 'telegram' ||
+        member.workspaceId === undefined ||
+        telegramBotIds.has(member.workspaceId)
     )
   }
   if (permissionMode === null) {
