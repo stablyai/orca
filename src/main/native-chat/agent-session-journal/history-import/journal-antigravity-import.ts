@@ -1,9 +1,11 @@
 import { stat } from 'node:fs/promises'
 import { antigravityConversationIdFromTranscriptPath } from '../../../ai-vault/scanners/antigravity/session-scanner-antigravity-paths'
-import { decodeAntigravityTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-antigravity'
+import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
+import { formatAntigravityFileStamp } from '../../../antigravity/antigravity-transcript-source-discovery'
+import { decodeAntigravityTranscriptRecord } from '../../transcript-decoding/transcript-line-decoders-antigravity'
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
 import type { JournalPayloadLimits } from '../item-lifecycle/journal-payload-bounds'
-import { observeAntigravityForkTip } from './imported-fork-tip'
+import { observeAntigravityForkTipRecord } from './imported-fork-tip'
 import {
   prepareRecordIdTranscriptImport,
   type RecordIdImportResult
@@ -25,10 +27,7 @@ const dropPrepared = (key: string) => {
   preparedImports.delete(key)
 }
 const fileStamp = (p: string) =>
-  stat(p, { bigint: true }).then(
-    (s) => `${s.ino}:${s.size}:${s.mtimeNs}:${s.ctimeNs}`,
-    () => null
-  )
+  stat(p, { bigint: true }).then(formatAntigravityFileStamp, () => null)
 
 /** An agy conversation's newest words from its transcript; agy step indexes are stable, so they
  *  are the journal's record ids. The transcript lives under the conversation's own folder, so
@@ -85,8 +84,14 @@ export async function prepareAntigravityImport(
     sessionId,
     filePath: primaryPath,
     ...(files.length > 1 ? { filePaths: files } : {}),
-    decode: decodeAntigravityTranscriptLine,
-    observeForkTip: (tip, line) => observeAntigravityForkTip(tip, line, sessionId),
+    trackForkTip: true,
+    decode: (line, _fallbackId, forkTip) => {
+      const raw = parseJsonObject(line)
+      if (forkTip) {
+        observeAntigravityForkTipRecord(forkTip, raw, sessionId)
+      }
+      return raw ? decodeAntigravityTranscriptRecord(raw) : null
+    },
     ...(validate ? { validate } : {}),
     signal,
     limits,

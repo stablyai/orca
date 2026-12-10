@@ -3,6 +3,7 @@ import type { StructuredAgentSessionConversationCopyInput } from '../../native-c
 import { readOpenCodeForkCoverageViaWorker } from '../../ai-vault/scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-spawn'
 import type { NativeCopyCoverage } from '../../native-chat/agent-session-journal/context-epochs/journal-history-origin'
 import { normalizeAgentProviderSession } from '../../../shared/agent-session/lifecycle/agent-session-resume'
+import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { OpenCodeCopyServerRouteError } from '../../../shared/agent-launch/startup/opencode-launch-command'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import type { AiVaultConversationCopy } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
@@ -33,7 +34,7 @@ export async function copyAcpConversation(
   >,
   input: Pick<
     StructuredAgentSessionConversationCopyInput,
-    'identity' | 'targetSessionId' | 'providerSessionId' | 'accountHome' | 'checkpoint'
+    'record' | 'identity' | 'targetSessionId' | 'providerSessionId' | 'accountHome' | 'checkpoint'
   >,
   options: {
     timeoutMs?: number
@@ -191,8 +192,15 @@ export async function copyAcpConversation(
       if (deps.spec.agent === 'omp' && !filePath) {
         throw new Error('OMP did not save the copied conversation in its pinned session directory.')
       }
-      const resumeCursor = launch.spec.conversationBackend
-        ? input.identity.providerHandle?.resumeCursor
+      const backend = launch.spec.conversationBackend
+      const sourceCursor = input.identity.providerHandle?.resumeCursor
+      const sourceAdopted =
+        agentSessionProviderHandleChainHead(input.record?.providerHandleChain ?? [])?.origin ===
+        'adopted'
+      const resumeCursor = backend
+        ? backend.copyCursor
+          ? backend.copyCursor(sourceCursor, launch, sourceAdopted)
+          : sourceCursor
         : undefined
       result = {
         sessionId,

@@ -19,10 +19,12 @@ export async function prepareRecordIdTranscriptImport(input: {
   filePaths?: readonly string[]
   decode: (
     line: string,
-    fallbackId: string
+    fallbackId: string,
+    forkTip?: ImportedForkTip
   ) => { recordId: string; message: NativeChatMessage } | null
   observe?: (line: string) => boolean
   observeForkTip?: (tip: ImportedForkTip, line: string) => void
+  trackForkTip?: boolean
   validate?: () => Promise<void>
   salvageTrailingZstdError?: boolean
   signal?: AbortSignal
@@ -31,7 +33,7 @@ export async function prepareRecordIdTranscriptImport(input: {
 }): Promise<RecordIdImportResult> {
   try {
     const retained = createNewestItemWindow(input.retainedBytes)
-    const forkTip = input.observeForkTip ? createImportedForkTip() : undefined
+    const forkTip = input.observeForkTip || input.trackForkTip ? createImportedForkTip() : undefined
     let decoded = 0
     let observed = !input.observe
     let totalConsumedBytes = 0
@@ -52,7 +54,7 @@ export async function prepareRecordIdTranscriptImport(input: {
           if (forkTip) {
             input.observeForkTip?.(forkTip, line)
           }
-          const record = input.decode(line, fallbackId)
+          const record = input.decode(line, fallbackId, forkTip)
           if (record) {
             decoded++
             retained.push(

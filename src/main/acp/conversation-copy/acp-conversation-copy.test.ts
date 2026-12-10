@@ -147,4 +147,33 @@ describe('copyAcpConversation with conversationBackend', () => {
     await copied.discard?.()
     await expect(lstat(childSlot)).rejects.toThrow()
   })
+
+  it('keeps adopted external cursorless forks additive while sealing non-adopted cursorless forks against MCP bypass', () => {
+    const mcpServers = [{ name: 'orca_tools', command: 'node', args: [], env: [] }]
+    const adoptedForkCursor = AGY_CONVERSATION_BACKEND.copyCursor?.(undefined, {}, true)
+    expect(adoptedForkCursor).toBeUndefined()
+    expect(
+      AGY_CONVERSATION_BACKEND.replacementReasonBeforeResume?.(adoptedForkCursor, {
+        adopted: true,
+        mcpServers
+      })
+    ).toBeUndefined()
+
+    const legacyOrcaForkCursor = AGY_CONVERSATION_BACKEND.copyCursor?.(undefined, {}, false)
+    expect(legacyOrcaForkCursor).toBe('{"v":1,"auth":"agy-login"}')
+    // Even though native fork attaches the child handle with `origin: 'adopted'`, a fork of a
+    // non-adopted cursorless Orca chat must still fail closed when MCP servers are present.
+    expect(
+      AGY_CONVERSATION_BACKEND.replacementReasonBeforeResume?.(legacyOrcaForkCursor, {
+        adopted: true,
+        mcpServers
+      })
+    ).toBe('mcp-servers-changed')
+    expect(
+      AGY_CONVERSATION_BACKEND.replacementReasonBeforeResume?.(legacyOrcaForkCursor, {
+        adopted: true,
+        hostMcpConfigAbsent: true
+      })
+    ).toBeUndefined()
+  })
 })

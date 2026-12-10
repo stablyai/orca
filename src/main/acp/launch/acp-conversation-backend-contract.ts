@@ -48,6 +48,12 @@ export type AcpConversationBackend = {
     cursor: string | undefined,
     response: AcpSessionStarted['response']
   ): string | undefined
+  /** Resume cursor carried onto a native copy; prevents non-adopted cursorless forks from impersonating external adoptions. */
+  copyCursor?(
+    cursor: string | undefined,
+    launch: AcpConversationBackendLaunch,
+    sourceAdopted: boolean
+  ): string | undefined
 }
 
 export function acpBackendLaunchForResume(

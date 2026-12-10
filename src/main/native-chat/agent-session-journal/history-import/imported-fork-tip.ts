@@ -45,12 +45,11 @@ export function observeOmpForkTip(
   }
 }
 
-export function observeAntigravityForkTip(
+export function observeAntigravityForkTipRecord(
   tip: ImportedForkTip,
-  line: string,
+  raw: Record<string, unknown> | null,
   sessionId: string
 ): void {
-  const raw = parseJsonObject(line)
   const step = typeof raw?.step_index === 'number' ? String(raw.step_index) : raw?.step_index
   if (typeof step !== 'string' || !/^\d+$/.test(step)) {
     return
@@ -92,4 +91,12 @@ export function observeAntigravityForkTip(
   } else {
     tip.observe(key, 'tool', false)
   }
+}
+
+export function observeAntigravityForkTip(
+  tip: ImportedForkTip,
+  line: string,
+  sessionId: string
+): void {
+  observeAntigravityForkTipRecord(tip, parseJsonObject(line), sessionId)
 }

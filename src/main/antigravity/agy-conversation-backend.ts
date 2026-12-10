@@ -221,5 +221,9 @@ export const AGY_CONVERSATION_BACKEND: AcpConversationBackend = {
   offeredResumeModel: (cursor, response) => {
     const model = readAgyConversationBackend(cursor)?.model
     return model && resumeModelInventory(response).ids.includes(model) ? model : undefined
-  }
+  },
+  copyCursor: (cursor, launch, sourceAdopted) =>
+    cursor === undefined && !sourceAdopted
+      ? JSON.stringify({ v: 1, auth: authRoute(launch) })
+      : cursor
 }
