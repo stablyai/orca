@@ -26,7 +26,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
 import { useTabStripSlotProps } from '../strip/use-tab-strip-slot-props'
 import { EditorFileTabStatusSlot } from './EditorFileTabCloseButton'
-import { useTabStripPointerActivation } from '../strip/tab-strip-pointer-activation'
+import { useTabStripActivation } from '../strip/tab-strip-activation'
 import { useTabContextMenuOpening } from '../strip/tab-context-menu-opening'
 import { editorTabDocumentFolderAccess } from '@/lib/files/access/local-file-access'
 import { useTabCustomEditor } from '@/store/plugins/file-editors/plugin-custom-editors'
@@ -200,7 +200,7 @@ export default function EditorFileTab({
   }, [menuOpen])
 
   const dragListeners = isRenaming ? undefined : listeners
-  const { onPointerDown, retirePendingActivation } = useTabStripPointerActivation({
+  const { onPointerDown, retirePendingActivation, onKeyDown } = useTabStripActivation({
     onActivate,
     disabled: isRenaming
   })
@@ -217,6 +217,7 @@ export default function EditorFileTab({
       {...dragListeners}
       className={`w-full group relative flex items-center h-pill px-2 text-xs cursor-pointer select-none ${getDropIndicatorClasses(dropIndicator ?? null)} ${getTabRootStateClasses(isActive)}`}
       style={tabStatusVariables}
+      onKeyDown={onKeyDown}
       onPointerDown={(e) => {
         onPointerDown(
           e,

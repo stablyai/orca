@@ -2,6 +2,7 @@ import type {
   ProviderRateLimits,
   RateLimitWindow
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { parseUsageNumber } from '../usage-number'
 
 const SESSION_WINDOW_MINUTES = 300
 const WEEKLY_WINDOW_MINUTES = 10080
@@ -36,19 +37,8 @@ type KimiUsageResponse = {
   usages?: { limit_month_total?: KimiUsageRatio }
 }
 
-function toFiniteNumber(value: string | number | undefined): number | null {
-  if (typeof value === 'number') {
-    return Number.isFinite(value) ? value : null
-  }
-  if (typeof value === 'string') {
-    const parsed = Number(value)
-    return Number.isFinite(parsed) ? parsed : null
-  }
-  return null
-}
-
 function windowToMinutes(window: KimiUsageWindow | undefined): number | null {
-  const duration = toFiniteNumber(window?.duration)
+  const duration = parseUsageNumber(window?.duration)
   if (duration === null) {
     return null
   }
@@ -102,10 +92,10 @@ function mapWindow(
   if (!detail) {
     return null
   }
-  const limit = toFiniteNumber(detail.limit)
-  let used = toFiniteNumber(detail.used)
+  const limit = parseUsageNumber(detail.limit)
+  let used = parseUsageNumber(detail.used)
   if (used === null) {
-    const remaining = toFiniteNumber(detail.remaining)
+    const remaining = parseUsageNumber(detail.remaining)
     if (remaining !== null && limit !== null) {
       used = limit - remaining
     }
@@ -120,7 +110,7 @@ function mapRatioWindow(
   entry: KimiUsageRatio | undefined,
   windowMinutes: number
 ): RateLimitWindow | null {
-  const ratio = toFiniteNumber(entry?.used_ratio)
+  const ratio = parseUsageNumber(entry?.used_ratio)
   return ratio === null ? null : toWindow(ratio, windowMinutes, entry?.reset_time)
 }
 

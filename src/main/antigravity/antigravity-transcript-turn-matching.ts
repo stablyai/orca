@@ -22,6 +22,10 @@ export type DecodedAntigravityStep = {
   bodyDigest: string
   fullText: string
   boundedText: string
+  /** Bounded unstripped raw text when stripping shrunk a >16 KiB user prompt, preserving pre-fix imported rows. */
+  rawBoundedText?: string
+  /** True when leading Orca context blocks were stripped from this user step. */
+  contextStripped?: true
   altFullText?: string
   observedAt?: number
 }
@@ -91,6 +95,9 @@ function antigravityUserPromptsMatch(
   const candidates = [
     transcriptTurn.user.fullText,
     transcriptTurn.user.boundedText,
+    ...(transcriptTurn.user.rawBoundedText !== undefined
+      ? [transcriptTurn.user.rawBoundedText]
+      : []),
     ...(transcriptTurn.user.altFullText !== undefined ? [transcriptTurn.user.altFullText] : [])
   ]
   for (const candidate of candidates) {

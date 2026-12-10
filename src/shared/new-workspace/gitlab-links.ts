@@ -1,4 +1,5 @@
 import { getPublicForgeProviderForHost } from '../git/remotes/public-forge-host'
+import { isPositiveSafeInteger } from '../validation/positive-safe-integer'
 import { isWorkItemLinkQueryTooLarge } from './work-item-link-query-bounds'
 
 // Both /issues and modern /work_items name issues; /merge_requests names MRs.
@@ -33,7 +34,7 @@ function parsePositiveSafeInt(raw: string): number | null {
     return null
   }
   const number = Number(raw)
-  return Number.isSafeInteger(number) && number > 0 ? number : null
+  return isPositiveSafeInteger(number) ? number : null
 }
 
 /** Accept bare, #issue, !MR numbers or any-host GitLab issue/work_items/merge_requests URLs. */

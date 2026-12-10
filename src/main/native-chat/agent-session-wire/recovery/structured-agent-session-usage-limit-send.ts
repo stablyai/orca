@@ -8,7 +8,10 @@ import { RestartContinuationSupersededError } from './structured-agent-session-r
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
 import { usageLimitContinueMutation } from './structured-agent-session-usage-limit-continue-message'
-import type { UsageLimitContinueAttempt } from './structured-agent-session-usage-limit-disposition'
+import {
+  activeUsageLimitCut,
+  type UsageLimitContinueAttempt
+} from './structured-agent-session-usage-limit-disposition'
 
 export type UsageLimitContinueSendCut = HostUsageLimitCut & {
   resetsAt: number
@@ -19,20 +22,22 @@ export type UsageLimitContinueSendCut = HostUsageLimitCut & {
 export type UsageLimitTrackedAttempt = UsageLimitContinueAttempt & { at: number }
 
 async function deferUnchangedCut(
+  deps: UsageLimitContinueDeps,
   cold: UsageLimitColdCuts,
   attempts: Map<string, UsageLimitTrackedAttempt>,
   id: string,
   cut: UsageLimitContinueSendCut,
   at: number
-): Promise<void> {
-  const current = await cold.read(id)
+): Promise<boolean> {
+  const current = activeUsageLimitCut(deps.host.store.getRecord(id), await cold.read(id))
   // Admission also refuses temporary backlog; yield the next passes without spending a failure.
   const key = attemptIdentity(cut)
   if (current && attemptIdentity(current) === key) {
     attempts.set(id, { identity: key, count: attempts.get(id)?.count ?? 0, at })
-  } else {
-    attempts.delete(id)
+    return true
   }
+  attempts.delete(id)
+  return false
 }
 
 export async function sendUsageLimitContinue(args: {
@@ -43,8 +48,10 @@ export async function sendUsageLimitContinue(args: {
   eligible: (id: string, cut: HostUsageLimitCut) => cut is UsageLimitContinueSendCut
   id: string
   cut: UsageLimitContinueSendCut
+  onAccepted?: () => void
+  onTerminalFailure?: () => Promise<void> | void
 }): Promise<void> {
-  const { deps, holds, cold, attempts, eligible, id, cut } = args
+  const { deps, holds, cold, attempts, eligible, id, cut, onAccepted, onTerminalFailure } = args
   // Earlier sends take time; moved sources resolve again, once per new witness for every chat.
   if (!holds.bindingHolds(id, deps.host, holds.attributionBinding(id))) {
     await holds.attribute(id, deps.host, cut, deps.now())
@@ -52,7 +59,9 @@ export async function sendUsageLimitContinue(args: {
   // Still moving: yield without spending an attempt; a later pass resolves on settled sources.
   const binding = holds.attributionBinding(id)
   if (binding?.runtimeFence === undefined || !holds.bindingHolds(id, deps.host, binding)) {
-    await deferUnchangedCut(cold, attempts, id, cut, deps.now())
+    if (!(await deferUnchangedCut(deps, cold, attempts, id, cut, deps.now()))) {
+      await onTerminalFailure?.()
+    }
     return
   }
   // The reading is live: one that arrived during earlier sends holds this one.
@@ -92,28 +101,38 @@ export async function sendUsageLimitContinue(args: {
       }
     })
     if (result.ok) {
+      onAccepted?.()
       return
     }
     if (result.refusal.details?.reason === 'continuationSuperseded') {
-      await deferUnchangedCut(cold, attempts, id, cut, at)
+      if (!(await deferUnchangedCut(deps, cold, attempts, id, cut, at))) {
+        await onTerminalFailure?.()
+      }
       return
     }
     attempts.set(id, attempt)
+    if (attempt.count >= 5) {
+      await onTerminalFailure?.()
+    }
   } catch (error) {
     if (error instanceof RestartContinuationSupersededError) {
-      await deferUnchangedCut(cold, attempts, id, cut, at)
+      if (!(await deferUnchangedCut(deps, cold, attempts, id, cut, at))) {
+        await onTerminalFailure?.()
+      }
       return
     }
     // An exception cannot prove the message was refused before acceptance; never send it twice.
-    attempts.set(
-      id,
+    const nextAttempt =
       error instanceof AgentSessionPreDispatchError ? attempt : { ...attempt, unconfirmed: true }
-    )
+    attempts.set(id, nextAttempt)
     deps.host.logger.warn('automatic continue could not be confirmed', {
       scope: 'usage-limit-continue',
       sessionId: id,
       error
     })
+    if (nextAttempt.unconfirmed || nextAttempt.count >= 5) {
+      await onTerminalFailure?.()
+    }
   }
   deps.publish(id)
 }

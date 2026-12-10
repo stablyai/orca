@@ -30,6 +30,7 @@ import { usePairingOfferExpiry } from '../../mobile/use-pairing-offer-expiry'
 import { useMobileRelayMintRecovery } from '../../mobile/use-mobile-relay-status'
 import { MOBILE_SETTING_ANCHORS, shouldOpenMobilePairingAddress } from './mobile-pane-search'
 import { copyMobileRelayDiagnostics } from './mobile-relay-diagnostics'
+import { useAutoGenerateMobileQr } from './pairing/mobile-qr-auto-generate'
 
 export function MobilePane(): React.JSX.Element {
   const t = useTranslate()
@@ -334,6 +335,9 @@ export function MobilePane(): React.JSX.Element {
   })
 
   const canGenerate = canMintMobilePairingOffer({ connectionMode, signedIn })
+  useAutoGenerateMobileQr('local', canGenerate, () => {
+    void generateQR()
+  })
 
   return (
     <>

@@ -17,6 +17,8 @@ import { drawBotRow } from './host-bot-row-draw'
 import { useBotPurposes } from './use-bot-purposes'
 import { useHostBotChatListInputs } from './use-host-bot-chat-trees'
 import { usePublishedBotStatuses } from './use-published-bot-statuses'
+import { hostBotFoldKey } from './host-bot-fold-key'
+import { HOST_BOTS_PAUSED_OPEN_KEY, useHostBotListOpens } from './host-bot-list-opens-store'
 
 /** The host list's Bots section, drawn from every host's bots, their chats and the list's search. */
 export function useHostBotSections(args: {
@@ -36,17 +38,24 @@ export function useHostBotSections(args: {
 }): HostBotSections {
   const { listings, rows, collapsedGroups, repoHostIdByRepoId, search, showPaused, lastVisited } =
     args
+  const opens = useHostBotListOpens(args.hostId)
+  const pausedOpen = opens.has(HOST_BOTS_PAUSED_OPEN_KEY)
+  const searching = search.trim() !== ''
+  const folds = useMemo(
+    () => phoneBotFolds(collapsedGroups, listings, searching ? null : opens),
+    [collapsedGroups, listings, searching, opens]
+  )
   const chatInputs = useHostBotChatListInputs({
     client: args.client,
     pairedHostId: args.hostId,
     hostCapabilities: args.hostCapabilities,
     listings,
-    collapsedGroups
+    pausedOpen
   })
   const t = useMobileTranslation()
   // Read again each time a search over this computer's bots starts, as the desktop's does, so an edited purpose matches.
   const searchesOwnBots =
-    search.trim() !== '' &&
+    searching &&
     listings.some(
       (listing) =>
         listing.kind === 'listed' &&
@@ -59,10 +68,11 @@ export function useHostBotSections(args: {
       buildHostBotSections({
         rows,
         listings,
-        collapsedGroups,
+        collapsedGroups: folds,
         repoHostIdByRepoId,
         search,
         showPaused,
+        pausedOpen,
         purposes,
         drawRow: drawBotRow(lastVisited),
         lineageStores: args.lineageStores,
@@ -72,10 +82,11 @@ export function useHostBotSections(args: {
     [
       rows,
       listings,
-      collapsedGroups,
+      folds,
       repoHostIdByRepoId,
       search,
       showPaused,
+      pausedOpen,
       purposes,
       lastVisited,
       args.lineageStores,
@@ -85,4 +96,27 @@ export function useHostBotSections(args: {
   )
   usePublishedBotStatuses(args.hostId, listings, sections.sections)
   return sections
+}
+
+/** The list's folds with each bot's the phone's own: folded until opened here, open while searching. */
+function phoneBotFolds(
+  collapsedGroups: ReadonlySet<string>,
+  listings: readonly HostBotListing[],
+  opens: ReadonlySet<string> | null
+): ReadonlySet<string> {
+  const folds = new Set(collapsedGroups)
+  for (const listing of listings) {
+    if (listing.kind !== 'listed') {
+      continue
+    }
+    for (const bot of listing.bots) {
+      const key = hostBotFoldKey(listing.hostId, bot.folderWorkspaceId)
+      if (opens && !opens.has(key)) {
+        folds.add(key)
+      } else {
+        folds.delete(key)
+      }
+    }
+  }
+  return folds
 }

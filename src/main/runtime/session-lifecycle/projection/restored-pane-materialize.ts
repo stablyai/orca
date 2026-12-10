@@ -216,9 +216,9 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
     tab: RuntimeMobileSessionTerminalTab,
     trigger: RestoredPaneTrigger & { sessionId?: string; presentation?: 'background' }
   ): Promise<RuntimeMobileSessionCreateTerminalResult> {
-    const { automatic = false, targetsHost = false, sessionId, wslUserAct } = trigger
+    const { automatic = false, targetsHost = false, sessionId, wslUserAct, resumeHint } = trigger
     // Recover undelivered startup commands (#7587) or recorded agent sessions (#27147, #27777); live-session attach skips startup commands, preventing double launches.
-    const resumeStartup = await this.resolvePaneOwnedResumeStartup(worktreeId, tab)
+    const resumeStartup = await this.resolvePaneOwnedResumeStartup(worktreeId, tab, resumeHint)
     // After a claimed-record resume starts, mark that record live.
     const paneKey = `${tab.parentTabId}:${tab.leafId}`
     const resumedRecord =

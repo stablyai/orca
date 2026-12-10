@@ -3283,6 +3283,7 @@
       "sendAgainToTryOnceMore": "Send your message again to try once more.",
       "couldNotStart": "{{agent}} couldn't start.",
       "couldNotRestart": "{{agent}} couldn't restart.",
+      "mcpServerFailed": "The {{server}} MCP server failed to connect. Reconnect it or remove it.",
       "cliTooOld": "{{agent}} {{installedVersion}} is too old for chats. Update to {{minimumVersion}} or newer.",
       "startTimedOut": "{{agent}} took too long to start (no response to {{method}} after {{seconds}}s).",
       "startTimedOutKeepsHappening": "If this keeps happening, the computer running this chat may be overloaded.",
@@ -3754,6 +3755,7 @@
       "notReportedMarker": "Not reported",
       "moreModels": "More models",
       "fewerModels": "Fewer models",
+      "legacyTag": "Legacy",
       "permissionModesNeedNewerOrca": "Every chat here uses the same permissions. Choosing a mode per chat needs a newer version."
     },
     "stopButton": {
@@ -4407,8 +4409,8 @@
         "checkFailed": "Couldn’t check {{computer}}",
         "agentOff": "Off in Agent settings on {{computer}}",
         "cantRunOn": "Can’t run on {{computer}}",
-        "remoteDesktop": "Runs on {{host}}. Open this chat on desktop to respond.",
-        "remoteUpdate": "Runs on {{host}}. Update the proposing server and open this chat on desktop."
+        "respondOnDesktop": "Open this chat on desktop to respond.",
+        "updateAndRespondOnDesktop": "Update the proposing server and open this chat on desktop."
       },
       "toolAdded": {
         "added": "Added",
@@ -6169,10 +6171,6 @@
       "heading": "Connect a service",
       "connect": "Connect {{service}}"
     },
-    "workspaces": {
-      "show": "Show {{name}}’s workspaces",
-      "hide": "Hide {{name}}’s workspaces"
-    },
     "section": {
       "title": "Bots",
       "summary": "{{title}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working",
@@ -6739,7 +6737,11 @@
       "updateToSee": "Update Orca on {{host}} to see its bots.",
       "showMore": "Show {{count}} more",
       "showMoreBots_one": "Show {{count}} more bot",
-      "showMoreBots_other": "Show {{count}} more bots"
+      "showMoreBots_other": "Show {{count}} more bots",
+      "paused": "Paused",
+      "pausedSummary": "{{title}}, {{count}} bots, {{attention}} need you",
+      "chatCount_one": "{{count}} chat",
+      "chatCount_other": "{{count}} chats"
     },
     "chats": {
       "replying": "Replying…",
@@ -8233,7 +8235,8 @@
         "notInstalled": "The Orca app is not on any of your repositories yet.",
         "handoffPick": "Sign in and choose the repositories.",
         "signIn": "Sign in to GitHub",
-        "pickSubtitle": "Choose the repositories it can work in"
+        "pickSubtitle": "Choose the repositories it can work in",
+        "ipAllowList": "Your organization's IP allow list blocks Orca. In your GitHub organization settings, under IP allow list, turn on \"Enable IP allow list configuration for installed GitHub Apps\"."
       },
       "allRepositoriesShort": "All repositories",
       "ghSignedOut": {

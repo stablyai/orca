@@ -53,8 +53,16 @@ export function buildUnixCliLauncher(
   execPathValue: string,
   cliEntryPath: string,
   userDataPath: string,
-  runtime: 'electron' | 'node' | 'bun-compiled' = 'electron'
+  runtime: 'electron' | 'node' | 'bun-compiled' | 'bun-aot' = 'electron'
 ): string {
+  if (runtime === 'bun-aot') {
+    return `#!/usr/bin/env sh
+set -eu
+export ORCA_USER_DATA_PATH=${quotePosixShellDoubleQuotedApostrophe(userDataPath)}
+unset BUN_BE_BUN BUN_OPTIONS NODE_OPTIONS NODE_REPL_EXTERNAL_MODULE ELECTRON_RUN_AS_NODE
+exec ${quotePosixShellDoubleQuotedApostrophe(execPathValue)} --orca-internal-child cli "$@"
+`
+  }
   if (runtime === 'node' || runtime === 'bun-compiled') {
     const bunModeLine = runtime === 'bun-compiled' ? '\nexport BUN_BE_BUN=1' : ''
     // Prevent BUN_BE_BUN interpreter mode from autoloading cwd bunfig.toml preloads or .env files.

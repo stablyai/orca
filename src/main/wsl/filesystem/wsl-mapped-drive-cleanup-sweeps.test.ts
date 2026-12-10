@@ -148,7 +148,7 @@ describe('the chat-history sweep, with projects in the drive', () => {
     })
     const now = Date.parse('2001-01-01T00:00:00.000Z')
     // A CLAUDE_CONFIG_DIR or CODEX_HOME in the drive is never read by the sweep; one on C: is.
-    expect(classifySession(transcript('L:\\claude\\projects\\p\\s.jsonl'), now)).toBe('ignored')
+    expect(classifySession(transcript('L:\\claude\\projects\\p\\s.jsonl'), now)).toBe('outOfScope')
     expect(classifySession(transcript('C:\\claude\\projects\\p\\s.jsonl'), now)).toBe('sweepable')
   })
 })

@@ -193,9 +193,10 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     handler: ({ target, accountId }, ctx) =>
       accountsAnswer(
         (service) =>
-          service
-            .removeAccount(accountId)
-            .then((state) => chatBackend.evictRemovedAgyAccount(target, accountId, state)),
+          service.removeAccount(accountId).then((state) => {
+            ctx.runtime.getUsageRateLimits?.()?.deleteAccountReadings('antigravity', accountId)
+            return chatBackend.evictRemovedAgyAccount(target, accountId, state)
+          }),
         'remove'
       )(target, ctx)
   }),

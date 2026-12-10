@@ -1,8 +1,93 @@
+import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { stripAnsiEscapeSequences } from '../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
 import type {
   ProviderRateLimits,
-  RateLimitWindow
+  RateLimitWindow,
+  UsageRateLimitMetadata
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { GrokAuthSession } from './grok-auth'
+
+const WEEKLY_WINDOW_MINUTES = 10_080
+const MONTHLY_WINDOW_MINUTES = 43_200
+
+const grokCliUsageSchema = lazyZodSchema(() =>
+  z.object({
+    status: z.literal('ok'),
+    plan: z.string().nullish(),
+    period: z.string().nullish(),
+    usedPercent: z.number().finite(),
+    resetsAt: z.string().nullish()
+  })
+)
+
+export type GrokMoneyVal = { val?: string | number }
+export type GrokUsagePeriod = { type?: string; start?: string; end?: string }
+export type GrokBillingConfig = {
+  creditUsagePercent?: number
+  currentPeriod?: GrokUsagePeriod
+  billingPeriodStart?: string
+  billingPeriodEnd?: string
+  subscriptionTier?: string
+  monthlyLimit?: GrokMoneyVal
+  used?: GrokMoneyVal
+  onDemandCap?: GrokMoneyVal
+  onDemandUsed?: GrokMoneyVal
+  prepaidBalance?: GrokMoneyVal
+  isUnifiedBillingUser?: boolean
+}
+export type GrokBillingResponse = GrokBillingConfig & { config?: GrokBillingConfig }
+
+// Flat monthly/on-demand payloads can omit percent; testing percent alone falsely reports missing config (#15740).
+const FLAT_BILLING_FIELDS: readonly (keyof GrokBillingConfig)[] = [
+  'creditUsagePercent',
+  'currentPeriod',
+  'billingPeriodStart',
+  'billingPeriodEnd',
+  'subscriptionTier',
+  'monthlyLimit',
+  'used',
+  'onDemandCap',
+  'onDemandUsed',
+  'prepaidBalance'
+]
+
+export function resolveGrokBillingConfig(data: GrokBillingResponse): GrokBillingConfig | null {
+  if (data.config) {
+    return data.config
+  }
+  return FLAT_BILLING_FIELDS.some((field) => data[field] !== undefined) ? data : null
+}
+
+export function grokUsageResult(
+  status: ProviderRateLimits['status'],
+  error: string | null,
+  usageMetadata?: UsageRateLimitMetadata
+): ProviderRateLimits {
+  return {
+    provider: 'grok',
+    session: null,
+    weekly: null,
+    updatedAt: Date.now(),
+    error,
+    status,
+    ...(usageMetadata ? { usageMetadata } : {})
+  }
+}
+
+export function parseGrokResetDescription(isoString: string | null | undefined): string | null {
+  if (!isoString) {
+    return null
+  }
+  const date = new Date(isoString)
+  if (Number.isNaN(date.getTime())) {
+    return null
+  }
+  const isToday = date.toDateString() === new Date().toDateString()
+  return isToday
+    ? date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+    : date.toLocaleDateString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })
+}
 
 export function billingUsageResult(
   windows: { weekly?: RateLimitWindow | null; monthly?: RateLimitWindow | null },
@@ -24,5 +109,81 @@ export function billingUsageResult(
       source: 'oauth',
       authProvenance: provenance
     }
+  }
+}
+
+export function grokHelpListsSubcommand(help: string, command: 'usage' | 'sessions'): boolean {
+  const lines = stripAnsiEscapeSequences(help).split(/\r?\n/)
+  let inCommands = false
+  let sawCommandsHeader = false
+  for (const line of lines) {
+    if (/^[ \t]*Commands:[ \t]*$/i.test(line)) {
+      inCommands = true
+      sawCommandsHeader = true
+      continue
+    }
+    if (inCommands) {
+      if (line.length > 0 && !/^[ \t]/.test(line)) {
+        inCommands = false
+        continue
+      }
+      if (line.trim().split(/[ \t]+/, 1)[0] === command) {
+        return true
+      }
+    }
+  }
+  if (sawCommandsHeader) {
+    return false
+  }
+  for (const line of lines) {
+    if (/^[ \t]+/.test(line) && line.trim().split(/[ \t]+/, 1)[0] === command) {
+      return true
+    }
+  }
+  return false
+}
+
+export function parseGrokCliUsageStdout(
+  stdout: string,
+  session: GrokAuthSession
+): ProviderRateLimits | null {
+  const trimmed = stdout.trim()
+  const start = trimmed.indexOf('{')
+  const end = trimmed.lastIndexOf('}')
+  if (start === -1 || end < start) {
+    return null
+  }
+  let raw: unknown
+  try {
+    raw = JSON.parse(trimmed.slice(start, end + 1))
+  } catch {
+    return null
+  }
+  const parsed = grokCliUsageSchema.safeParse(raw)
+  if (!parsed.success) {
+    return null
+  }
+  const { plan, period, usedPercent, resetsAt } = parsed.data
+  const resetsAtMs = resetsAt ? Date.parse(resetsAt) : Number.NaN
+  const isMonthly = period?.trim().toLowerCase() === 'monthly'
+  const window: RateLimitWindow = {
+    usedPercent: Math.min(100, Math.max(0, usedPercent)),
+    windowMinutes: isMonthly ? MONTHLY_WINDOW_MINUTES : WEEKLY_WINDOW_MINUTES,
+    resetsAt: Number.isFinite(resetsAtMs) ? resetsAtMs : null,
+    resetDescription: parseGrokResetDescription(resetsAt)
+  }
+  const tier = plan?.trim()
+  const authLabel = session.email?.trim() || session.userId || 'Grok account'
+  const authProvenance = tier ? `${authLabel} (${tier})` : authLabel
+  return {
+    provider: 'grok',
+    session: null,
+    weekly: isMonthly ? null : window,
+    ...(isMonthly ? { monthly: window } : {}),
+    ...(tier ? { planType: tier } : {}),
+    updatedAt: Date.now(),
+    error: null,
+    status: 'ok',
+    usageMetadata: { source: 'cli', authProvenance }
   }
 }

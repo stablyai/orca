@@ -1,6 +1,6 @@
 import type { ClaudeAccountSwitchRunningSessions } from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
-import type { ClaudeAccountService } from '../../../claude-accounts/service'
 import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
 import type {
   ClaudeAccountSelectedHandler,
@@ -12,7 +12,6 @@ import type {
   ManagedDataAccountProvider,
   ManagedDataAccountsState
 } from '../../../../shared/agent-accounts/managed-account-types'
-import type { CodexAccountService } from '../../../codex-accounts/service'
 import type { CodexResetCreditRejectedBeforeProviderReason } from '../../../codex-accounts/account-management/codex-account-service-types'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
@@ -23,7 +22,6 @@ import type {
 } from '../../../../shared/agent-accounts/host-account-sign-in-types'
 import type {
   CodexRateLimitResetOutcome,
-  RateLimitState,
   RuntimeTargetUsageProvider
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { CodexResetCreditExpectedScope } from '../../../../shared/agent-accounts/codex/codex-reset-credit-scope'
@@ -47,20 +45,7 @@ import {
   type RuntimeAccountsStreamSnapshot
 } from './runtime-account-snapshot'
 import type { ManagedAccountNameProvider } from '../../../../shared/agent-accounts/managed-account-display-names'
-
-export type RuntimeAccountServices = {
-  claudeAccounts: ClaudeAccountService
-  codexAccounts: CodexAccountService
-  rateLimits: RateLimitService
-}
-
-export type AccountsSnapshot = {
-  opencode?: ManagedDataAccountsState
-  devin?: ManagedDataAccountsState
-  claude: ClaudeRateLimitAccountsState
-  codex: CodexRateLimitAccountsState
-  rateLimits: RateLimitState
-}
+import type { AccountsSnapshot, RuntimeAccountServices } from './runtime-account-services'
 
 export type CodexRateLimitResetRpcResult = {
   scope: CodexResetCreditExpectedScope
@@ -137,6 +122,11 @@ export class RuntimeAccountController {
     return this.requireServices().claudeAccounts.listAccounts()
   }
 
+  /** Undefined on a host whose desktop manages its Claude accounts. */
+  async readClaudeAccountsAsync() {
+    return this.services?.claudeAccounts.listAccountsAsync()
+  }
+
   async getSnapshot(): Promise<AccountsSnapshot> {
     const { snapshot } = await readRuntimeAccountsSnapshot(this.requireServices(), () =>
       this.dataAccountsSnapshot()
@@ -182,7 +172,8 @@ export class RuntimeAccountController {
     const { rateLimits } = this.requireServices()
     await Promise.allSettled([
       rateLimits.refresh(displayedAccounts),
-      rateLimits.fetchInactiveClaudeAccountsOnOpen(),
+      // Keep the RPC within the mobile 30s timeout while the forced pass finishes and streams results.
+      withTimeout(rateLimits.fetchInactiveClaudeAccountsOnOpen(false, true), 10_000, undefined),
       rateLimits.fetchInactiveCodexAccountsOnOpen()
     ])
   }

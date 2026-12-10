@@ -186,6 +186,9 @@ importers:
       '@formatjs/intl-pluralrules':
         specifier: 6.3.16
         version: 6.3.16
+      '@hugeicons/core-free-icons':
+        specifier: 4.4.0
+        version: 4.4.0
       '@noble/hashes':
         specifier: 1.8.0
         version: 1.8.0
@@ -1535,6 +1538,9 @@ packages:
 
   '@formatjs/intl-pluralrules@6.3.16':
     resolution: {integrity: sha512-iOqCpBM2fo7bbbWqno+yN9WioepV01N2q3KawFZhRYADzijpzmIIA6cbFXrriCI1Mt2q5c7mceiKHoQkEFf0/Q==}
+
+  '@hugeicons/core-free-icons@4.4.0':
+    resolution: {integrity: sha512-7Mz8bmGoY6tZ6l3C2TXwNMLVSr0I8HPwjjFIERAuJFj3rWwLxdF2ZLkDqdrVuEE1dx5b/VXyIsP4WoSU6Q40KQ==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -7899,6 +7905,8 @@ snapshots:
     dependencies:
       '@formatjs/bigdecimal': 0.2.7
       '@formatjs/intl-localematcher': 0.9.0
+
+  '@hugeicons/core-free-icons@4.4.0': {}
 
   '@humanfs/core@0.19.2':
     dependencies:

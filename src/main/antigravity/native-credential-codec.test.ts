@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { antigravityAccountState } from './native-account-state'
-import { readAgyCredentialEmail } from './native-credential-codec'
+import { readAgyCredentialEmail, resolveStoredAntigravityEmail } from './native-credential-codec'
 
 describe('readAgyCredentialEmail', () => {
   it('reads trimmed top-level id_token_email and rejects invalid or missing values', () => {
@@ -62,6 +62,16 @@ describe('readAgyCredentialEmail', () => {
     // Legacy shape (top-level access_token, no id_token_email)
     expect(readAgyCredentialEmail(JSON.stringify({ access_token: 'synthetic' }))).toBeNull()
 
+    // Nested token.id_token_email fallback (matching value.id_token ?? token.id_token)
+    expect(
+      readAgyCredentialEmail(
+        JSON.stringify({
+          auth_method: 'oauth',
+          token: { access_token: 't', id_token_email: '  nested@example.com  ' }
+        })
+      )
+    ).toBe('nested@example.com')
+
     // Malformed JSON and oversized input never throw
     expect(readAgyCredentialEmail('{not json')).toBeNull()
     expect(readAgyCredentialEmail('[]')).toBeNull()
@@ -102,5 +112,24 @@ describe('readAgyCredentialEmail', () => {
     expect(state.accounts[0]?.email).toBe('pat.rivera@example.com')
     expect(state.currentAccount?.email).toBe('pat.rivera@example.com')
     expect(state.currentAccount?.identityKnown).toBe(false)
+  })
+
+  it('does not fall back to unverified id_token_email when a saved account already has a verified subject', () => {
+    const credentials = JSON.stringify({
+      auth_method: 'consumer',
+      id_token_email: 'unverified@example.com',
+      token: { access_token: 'synthetic' }
+    })
+    expect(resolveStoredAntigravityEmail({ email: null, subject: 'sub-1', credentials })).toBeNull()
+    expect(
+      resolveStoredAntigravityEmail({
+        email: 'verified@example.com',
+        subject: 'sub-1',
+        credentials
+      })
+    ).toBe('verified@example.com')
+    expect(resolveStoredAntigravityEmail({ email: null, subject: null, credentials })).toBe(
+      'unverified@example.com'
+    )
   })
 })

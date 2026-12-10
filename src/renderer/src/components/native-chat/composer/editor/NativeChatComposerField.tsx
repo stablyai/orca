@@ -280,7 +280,10 @@ export function NativeChatComposerField({
           >
             <NativeChatReplyStrip scopeKey={draftScopeKey} agent={agent} onDone={focusComposer} />
             {imageAttachments.length > 0 ? (
-              <div className="mb-2 flex flex-wrap gap-2 px-1 pt-1.5">
+              <div
+                data-native-chat-composer-attachments=""
+                className="mb-2 flex flex-wrap gap-2 px-1 pt-1.5"
+              >
                 {imageAttachments.map((attachment, index) => (
                   <NativeChatImageAttachmentPreview
                     key={attachment.id}
@@ -340,6 +343,13 @@ export function NativeChatComposerField({
                   launch
                     ? 'min-h-7 max-h-[calc(6lh+0.5rem)] text-foreground placeholder:text-muted-foreground [&_p.is-editor-empty:only-child]:before:!h-auto [&_p.is-editor-empty:only-child]:before:w-full [&_p.is-editor-empty:only-child]:before:mr-[-100%]'
                     : 'max-h-[calc(8lh+0.5rem)] text-chat-foreground-strong placeholder:text-chat-foreground-faint [[data-native-chat-dock-fit~=composer]_[data-native-chat-dock]:has([data-native-chat-question-card])_&]:max-h-[calc(3lh+0.5rem)]',
+                  // Under its own row of images, the message box gives up lines before the
+                  // transcript does, keeping 72 px: its height is its text up to that cap, so a
+                  // short message stays short. A queued edit keeps its own height.
+                  !launch &&
+                    !editSession &&
+                    imageAttachments.length > 0 &&
+                    '[[data-native-chat-dock-fit~=composer]_[data-native-chat-dock]:not(:has([data-native-chat-question-card]))_&]:max-h-[max(4.5rem,calc(3lh+0.5rem))]',
                   // A room's own hint is a reminder, not a status, so it reads paler than faint text.
                   showsIdleHint && '[&_p.is-editor-empty:only-child]:before:!text-chat-hint',
                   !launch &&

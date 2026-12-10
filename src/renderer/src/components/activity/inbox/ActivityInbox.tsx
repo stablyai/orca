@@ -193,7 +193,7 @@ export default function ActivityInbox({
     setStatusFilter('all')
     setSearchQuery('')
   }, [])
-  // Rows read while Unreads is on stay, drawn read, until you flip it or leave Activity: none jumps away mid-read.
+  // Rows opened while Unreads is on stay, drawn read, until you flip it or leave Activity: none jumps away mid-read.
   const [keptWhileUnreadsOnly, setKeptWhileUnreadsOnly] = useState<ReadonlySet<string>>(NO_KEYS)
   const keepListed = useCallback(
     (keys: readonly string[]) => {
@@ -276,12 +276,13 @@ export default function ActivityInbox({
   const hasUnread = threadActions.hasUnreadThreads || unreadItemRows.length > 0
 
   const actions = useActivityInboxActions({
-    entries,
     shownEntries,
     itemsByBot,
     unreadItemRows,
     threadActions,
     selection,
+    unreadsOnly,
+    keptWhileUnreadsOnly,
     keepListed,
     openedKey,
     setOpened,

@@ -93,7 +93,7 @@ export function parseWorkspaceAttachmentInput(
     if (otherReview) {
       return otherReview
     }
-    if (gitlab && Number.isSafeInteger(gitlab.number) && gitlab.number > 0) {
+    if (gitlab) {
       return { provider: 'gitlab', type: gitlab.type, number: gitlab.number, url: value }
     }
     if (github) {

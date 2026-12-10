@@ -63,6 +63,26 @@ it('keeps an include filter for a folder whose name starts with #', async () => 
   expect(await matchesByFile('1;$', '#drafts/**')).toEqual([['#drafts/note.txt', [[1, 5, 2]]]])
 })
 
+it('searches every folder named in the include, at any depth, and matches nothing for a bare /', async () => {
+  for (const dir of ['src', 'packages/app/src', 'other']) {
+    mkdirSync(join(root, dir), { recursive: true })
+  }
+  writeFileSync(join(root, 'src', 'y.txt'), 'a = 1;\n')
+  writeFileSync(join(root, 'packages/app/src', 'n.txt'), 'a = 1;\n')
+  writeFileSync(join(root, 'other', 'src'), 'a = 1;\n')
+  const files = async (includePattern: string) =>
+    (await search('1;$', includePattern)).files.map((file) => file.relativePath).sort()
+  expect(await files('src')).toEqual(['other/src', 'packages/app/src/n.txt', 'src/y.txt'])
+  expect(await files('src/')).toEqual(['packages/app/src/n.txt', 'src/y.txt'])
+  expect(await files('/')).toEqual([])
+  expect(await files('foo\\/,*.txt')).toEqual([
+    'packages/app/src/n.txt',
+    'src/y.txt',
+    'unix.txt',
+    'win.txt'
+  ])
+})
+
 it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
   'skips unreadable files and folders but still fails for an unreadable root or a bad regex',
   async () => {

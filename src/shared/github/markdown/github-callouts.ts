@@ -10,7 +10,9 @@ export const GITHUB_CALLOUT_SANITIZE_ATTRIBUTE: [string, ...string[]] = [
 ]
 
 // GitHub only reads a marker that has its line to itself: `> [!NOTE] aside` stays a quote.
-const GITHUB_CALLOUT_MARKER = /^\[!([a-z]+)\](?:\r?\n|$)/i
+const GITHUB_CALLOUT_MARKER = /^\[!([a-z]+)\](?:[ \t]*\r?\n|$)/i
+// GitHub reads the marker past leading comment-only HTML: `> <!-- c -->\n> [!NOTE]` is an alert.
+const HTML_COMMENTS_ONLY = /^\s*(?:<!--(?:(?!-->)[\s\S])*-->\s*)+$/
 
 export function readGitHubCalloutKind(value: unknown): GitHubCalloutKind | null {
   return GITHUB_CALLOUT_KINDS.find((kind) => kind === value) ?? null
@@ -18,7 +20,10 @@ export function readGitHubCalloutKind(value: unknown): GitHubCalloutKind | null 
 
 /** Strips a callout marker from a blockquote and returns its kind, or null when it has none. */
 function takeGitHubCalloutMarker(node: Blockquote): GitHubCalloutKind | null {
-  const paragraph = node.children[0]
+  const markerIndex = node.children.findIndex(
+    (child) => child.type !== 'html' || !HTML_COMMENTS_ONLY.test(child.value)
+  )
+  const paragraph = node.children[markerIndex]
   if (paragraph?.type !== 'paragraph') {
     return null
   }
@@ -33,12 +38,13 @@ function takeGitHubCalloutMarker(node: Blockquote): GitHubCalloutKind | null {
   }
 
   const remainder = text.value.slice(match[0].length)
+  const markerEndsLine = match[0].endsWith('\n') || paragraph.children.length === 1
   if (remainder) {
     text.value = remainder
-  } else if (match[0].endsWith('\n') || paragraph.children.length === 1) {
-    paragraph.children.shift()
+  } else if (markerEndsLine || paragraph.children[1]?.type === 'break') {
+    paragraph.children.splice(0, markerEndsLine ? 1 : 2)
     if (paragraph.children.length === 0) {
-      node.children.shift()
+      node.children.splice(markerIndex, 1)
     }
   } else {
     // `[!NOTE]*aside*`: an inline sibling shares the marker's line.
@@ -47,8 +53,7 @@ function takeGitHubCalloutMarker(node: Blockquote): GitHubCalloutKind | null {
   return kind
 }
 
-/** Each GitHub alert (`> [!NOTE]`) in the tree, its marker removed. Desktop and mobile mark them.
- *  Why: must run before remark-breaks, which splits the marker's newline into a break node. */
+/** Each GitHub alert (`> [!NOTE]`) in the tree, its marker removed. Desktop and mobile mark them. */
 export function forEachGitHubCallout(
   node: Nodes,
   mark: (quote: Blockquote, kind: GitHubCalloutKind) => void

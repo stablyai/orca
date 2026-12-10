@@ -2,6 +2,8 @@ import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
+import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import {
   hasReachedAppVersion,
   parseCliVersion
@@ -9,6 +11,10 @@ import {
 import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
 import { windowsLocalAppDataBinDirectories } from '../../../acp/launch/acp-windows-install-directories'
 import { resolveCommandOnLocalPath } from '../../../ipc/command-path/command-path-resolver'
+import {
+  resolveHiddenProbeCwdAsync,
+  withHiddenProbeCwdRecovery
+} from '../../../lib/hidden-probe-cwd'
 import {
   DEFAULT_SYSTEM_PROXY_RESOLVE_TIMEOUT_MS,
   resolveConfiguredOrSystemProxyEnv
@@ -192,14 +198,11 @@ export async function verifyHostAntigravityVersion(
   }
   if (fingerprint !== null) {
     const runnerCache = cache ?? new Map<string, string>()
-    if (!cache) {
-      verifiedHostVersionsByRunner.set(runCommand, runnerCache)
-    }
-    if (runnerCache.size >= MAX_CACHED_HOST_VERSIONS) {
-      const oldest = runnerCache.keys().next().value
-      if (oldest !== undefined) {
-        runnerCache.delete(oldest)
-      }
+    verifiedHostVersionsByRunner.set(runCommand, runnerCache)
+    const oldest =
+      runnerCache.size >= MAX_CACHED_HOST_VERSIONS ? runnerCache.keys().next().value : undefined
+    if (oldest !== undefined) {
+      runnerCache.delete(oldest)
     }
     runnerCache.set(fingerprint, version)
   }
@@ -242,28 +245,41 @@ export async function prepareHostAntigravityRunner(
     return null
   }
   const runCommand = options.runCommand ?? runProcess
-  const runWithEnv = (args: readonly string[], timeoutMs: number, runEnv: NodeJS.ProcessEnv) =>
-    runCommand({
-      program,
-      args,
-      env: runEnv,
-      timeoutMs,
-      maxOutputBytes: ANTIGRAVITY_USAGE_MAX_OUTPUT_BYTES,
-      signal: options.signal
-    })
+  // Keep agy out of Electron's install/working directory on Windows while bounding setup waits (#41089).
+  const initialCwd = await waitForPromiseWithSignal(
+    resolveHiddenProbeCwdAsync(),
+    abortSignalWithTimeout(options.signal, 2_000)
+  ).catch(() => undefined)
+  if (options.signal?.aborted) {
+    return null
+  }
+  const runWithEnv = (args: readonly string[], timeoutMs: number, runEnv: NodeJS.ProcessEnv) => {
+    let cwd = initialCwd
+    return withHiddenProbeCwdRecovery(
+      cwd,
+      (nextCwd) =>
+        runCommand({
+          program,
+          args,
+          cwd: (cwd = nextCwd ?? cwd),
+          env: runEnv,
+          timeoutMs,
+          maxOutputBytes: ANTIGRAVITY_USAGE_MAX_OUTPUT_BYTES,
+          terminationBarrier: true,
+          signal: options.signal
+        }),
+      { signal: options.signal }
+    )
+  }
   // agy is a Go CLI that reads only proxy env vars; resolve Settings or OS system proxy only for /usage.
   const run: HostAntigravityRunner['run'] = async (args, timeoutMs) => {
     const deadline = now() + timeoutMs
-    const resolveTimeoutMs = Math.min(
-      DEFAULT_SYSTEM_PROXY_RESOLVE_TIMEOUT_MS,
-      Math.max(0, timeoutMs)
-    )
     const resolved = await resolveConfiguredOrSystemProxyEnv(env, {
       settings: options.networkProxySettings,
       targetUrls: ANTIGRAVITY_USAGE_PROXY_PROBE_URLS,
       platform,
       signal: options.signal,
-      resolveTimeoutMs
+      resolveTimeoutMs: Math.min(DEFAULT_SYSTEM_PROXY_RESOLVE_TIMEOUT_MS, Math.max(0, timeoutMs))
     })
     if (options.signal?.aborted) {
       return emptyProbeResult()
@@ -283,32 +299,25 @@ export async function prepareHostAntigravityRunner(
         break
       }
       result = await runWithEnv(args, remainingMs, attempts[i]!)
-      if (stdoutShowsModelTurn(result.stdout)) {
-        sawModelTurn = true
-      }
-      if (
+      sawModelTurn ||= stdoutShowsModelTurn(result.stdout)
+      const done =
         i + 1 === attempts.length ||
         options.signal?.aborted ||
         result.timedOut ||
         result.code === 0 ||
-        parseAntigravityUsageStdout(result.stdout) !== null ||
         sawModelTurn ||
+        parseAntigravityUsageStdout(result.stdout) !== null ||
         stderrShowsInteractiveSignIn(result.stderr) ||
         !shouldRetrySystemProxyConnectionFailure(`${result.stdout}\n${result.stderr}`)
-      ) {
+      if (done) {
         break
       }
     }
     return sawModelTurn ? { ...result, sawModelTurn: true } : result
   }
-  return {
-    homePath: resolveAntigravityHostHome(env, platform),
-    env,
-    platform,
-    run,
-    verifyVersion: () =>
-      verifyHostAntigravityVersion(program, runCommand, () =>
-        runWithEnv(ANTIGRAVITY_VERSION_ARGS, ANTIGRAVITY_VERSION_TIMEOUT_MS, env)
-      )
-  }
+  const verifyVersion = () =>
+    verifyHostAntigravityVersion(program, runCommand, () =>
+      runWithEnv(ANTIGRAVITY_VERSION_ARGS, ANTIGRAVITY_VERSION_TIMEOUT_MS, env)
+    )
+  return { homePath: resolveAntigravityHostHome(env, platform), env, platform, run, verifyVersion }
 }

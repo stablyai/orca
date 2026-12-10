@@ -61,7 +61,9 @@ export abstract class RateLimitServiceExplicitProviderCycles extends RateLimitSe
     this.cursorAuthConfigured = authReadResult.status === 'ok'
     const cursor = await fetchCursorRateLimits({
       signal: cursorSignal,
-      authReadResult
+      authReadResult,
+      networkProxySettings: this.networkProxySettingsResolver?.(),
+      retryLinuxKeyringError: options?.force === true
     }).catch((err): ProviderRateLimits => ({
       provider: 'cursor',
       session: null,

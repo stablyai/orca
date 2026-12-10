@@ -3,8 +3,13 @@ import { jsonProperty } from '../../shared/json-stream/json-value-property'
 import type { ProviderRelayAckFlags } from './relayed-provider-cut-keys'
 import { ProviderRelayAckBatch } from './provider-relay-ack-batch'
 import { ProviderRelayCompletion } from './provider-relay-completion'
-import { ProviderRelayLinePieces } from './provider-relay-line-pieces'
+import {
+  isRelayChannelEvent,
+  ProviderRelayLinePieces,
+  type RelayChannelEvent
+} from './provider-relay-line-pieces'
 import { retryRelayAttach } from './provider-relay-attach-retry'
+import { policyForDaemon } from './provider-relay-daemon-policy'
 import {
   captureProviderRelayInventory,
   retainProviderRelay,
@@ -12,11 +17,9 @@ import {
 } from './provider-relay-ownership'
 import type { ToolRelayFrontKept } from '../daemon/protocol/daemon-tool-relay-front-protocol'
 import type {
-  ProviderRelayAckWantedEvent,
   ProviderRelayAttachResult,
   ProviderRelayDataEvent,
   ProviderRelayExit,
-  ProviderRelayExitEvent,
   ProviderRelayListResult,
   ProviderRelaySpawnResult,
   ProviderRelaySpawnSpec,
@@ -39,22 +42,6 @@ export type ProviderRelaySink = {
   disconnected: (explicit: boolean) => void
   /** The owner released this binding, possibly replacing it. */
   unbound: () => void
-}
-
-type ChannelEvent = ProviderRelayDataEvent | ProviderRelayAckWantedEvent | ProviderRelayExitEvent
-
-function isRelayEvent(raw: unknown): raw is ChannelEvent {
-  const name = jsonProperty(raw, 'event')
-  return (
-    jsonProperty(raw, 'type') === 'event' &&
-    typeof jsonProperty(raw, 'sessionId') === 'string' &&
-    (name === 'relayData' ||
-      name === 'relayPending' ||
-      name === 'relayInitialize' ||
-      name === 'relayAckWanted' ||
-      name === 'relayKept' ||
-      name === 'relayExit')
-  )
 }
 
 /** One daemon client's relays: RPCs, and its event stream routed to the relay each event names. */
@@ -130,6 +117,10 @@ export class ProviderRelayChannel {
     this.completion.released(relayId)
   }
 
+  private daemonPolicy(policy: ProviderRelayDetachPolicy): ProviderRelayDetachPolicy {
+    return policyForDaemon(policy, this.client.getDaemonIdentity?.())
+  }
+
   spawn(
     spec: ProviderRelaySpawnSpec,
     chatKey: string,
@@ -147,7 +138,7 @@ export class ProviderRelayChannel {
             spec,
             chatKey,
             agent,
-            policy,
+            policy: this.daemonPolicy(policy),
             ...(keep ? { keep } : {}),
             ...(toolGrants ? { toolGrants } : {})
           },
@@ -171,7 +162,13 @@ export class ProviderRelayChannel {
         this.linePieces.attach(relayId, (attachmentId) =>
           this.client.request(
             'relayAttach',
-            { relayId, fromSeq, policy, ...(kept ? { kept } : {}), attachmentId },
+            {
+              relayId,
+              fromSeq,
+              policy: this.daemonPolicy(policy),
+              ...(kept ? { kept } : {}),
+              attachmentId
+            },
             RELAY_REQUEST_TIMEOUT_MS
           )
         )
@@ -252,7 +249,7 @@ export class ProviderRelayChannel {
   detach(relayId: string, policy?: ProviderRelayDetachPolicy): Promise<unknown> {
     return this.client.request(
       'relayDetach',
-      policy ? { relayId, policy } : { relayId },
+      policy ? { relayId, policy: this.daemonPolicy(policy) } : { relayId },
       RELAY_REQUEST_TIMEOUT_MS
     )
   }
@@ -292,7 +289,7 @@ export class ProviderRelayChannel {
       return
     }
     this.stopEvents = this.client.onEvent((raw) => {
-      if (isRelayEvent(raw)) {
+      if (isRelayChannelEvent(raw)) {
         this.route(raw)
       }
     })
@@ -312,7 +309,7 @@ export class ProviderRelayChannel {
     this.stopDisconnects = null
   }
 
-  private route(event: ChannelEvent): void {
+  private route(event: RelayChannelEvent): void {
     // A superseded attach's event: the current one replays its lines and is sent the exit again
     // (or, once the relay is removed, finds it gone and gets the kept stale exit).
     if (!this.linePieces.admit(event)) {

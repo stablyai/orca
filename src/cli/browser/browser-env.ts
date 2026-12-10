@@ -6,6 +6,7 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import {
   getOptionalStringFlag,
+  getOptionalStringFlagAllowingEmpty,
   getRequiredFiniteNumber,
   getRequiredPositiveNumber,
   getRequiredStringFlag,
@@ -107,7 +108,7 @@ export const BROWSER_ENV_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, () => 'Clipboard updated')
   },
   'dialog accept': async ({ flags, client, cwd, json }) => {
-    const text = getOptionalStringFlag(flags, 'text')
+    const text = getOptionalStringFlagAllowingEmpty(flags, 'text')
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call<unknown>('browser.dialogAccept', { text, ...target })
     printResult(result, json, () => 'Dialog accepted')

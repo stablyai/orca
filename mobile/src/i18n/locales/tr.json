@@ -8748,10 +8748,6 @@
       "agentAsked": "{{bot}}, {{agent}} ajanını istedi.",
       "agentAskedUnavailableOn": "{{bot}}, {{agent}} ajanını istedi ancak {{computer}} bu ajanı çalıştıramıyor."
     },
-    "workspaces": {
-      "show": "{{name}} için çalışma alanlarını göster",
-      "hide": "{{name}} için çalışma alanlarını gizle"
-    },
     "usageLimit": {
       "continuesAt": "{{time}} saatinde devam eder",
       "continues": "{{time}} saatinde devam eder",

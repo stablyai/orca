@@ -79,6 +79,7 @@ import { DelegatedPhoneServerOfferParamsSchema } from '../remote-runtime/pairing
 import { RegisterDeviceKeyParamsSchema } from '../remote-runtime/pairing/device-key-registration-contract'
 import { DeclareOrcaAccountParamsSchema } from '../remote-runtime/pairing/paired-desktop-account-contract'
 import {
+  DesktopOpenMobilePairingParamsSchema,
   PairedDesktopCreateMobileOfferParamsSchema,
   PairedDesktopRevokeMobileParamsSchema
 } from '../remote-runtime/pairing/paired-desktop-mobile-offer-contract'
@@ -270,6 +271,7 @@ import {
 import {
   BotActivityRead,
   BotChat,
+  BotChatAdoptContinuedHome,
   BotChatOpen,
   BotChatReset,
   BotChatSearch,
@@ -317,7 +319,8 @@ import {
   PageZoom,
   ReadImage,
   Reload,
-  SiteColorScheme
+  SiteColorScheme,
+  SiteFitWidth
 } from './browser/browser-core-params'
 import { ExtensionList, ExtensionReload } from './browser/browser-extension-params'
 import { DropFiles, MouseClick } from './browser/browser-extras-params'
@@ -1417,6 +1420,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.chat.reset': BotChatReset,
   'bots.chatTree': BotChatTreeRead,
   'bots.chats': BotChats,
+  'bots.chats.adoptContinuedHome': BotChatAdoptContinuedHome,
   'bots.chats.open': BotChatOpen,
   'bots.chats.own': BotChatsOwn,
   'bots.chats.search': BotChatSearch,
@@ -1677,6 +1681,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.setMedia': SetMedia,
   'browser.setOffline': SetOffline,
   'browser.setSiteColorScheme': SiteColorScheme,
+  'browser.setSiteFitWidth': SiteFitWidth,
   'browser.siteDisplay': BrowserTarget,
   'browser.snapshot': Snapshot,
   'browser.stop': BrowserTarget,
@@ -1731,6 +1736,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'connector.slackMirror.set': ConnectorSlackMirrorSet,
   'connector.slackMirror.status': ConnectorSlackMirrorStatus,
   'connector.wakeReplyPlace': ConnectorWakeReplyPlace,
+  'desktop.openMobilePairing': DesktopOpenMobilePairingParamsSchema,
   'desktop.openWindowInBackground': null,
   'desktopBrowserBridge.attach': DesktopBrowserBridgeAttachParams,
   'desktopBrowserBridge.downloadAbort': DesktopBrowserBridgeDownloadAbortParams,

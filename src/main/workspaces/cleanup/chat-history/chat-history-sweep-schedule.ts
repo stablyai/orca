@@ -7,7 +7,7 @@ import {
   deleteChatHistoryOfDeletedWorkspaces,
   type ChatHistorySweepOptions
 } from './deleted-workspace-chat-history'
-import { reportDeletedChatsSweep } from '../../../telemetry/deleted-chats-telemetry'
+import { reportChatHistoryCleanupRun } from '../../../telemetry/deleted-chats-telemetry'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { withSpan } from '../../../observability/tracer'
@@ -100,12 +100,12 @@ export class ChatHistorySweepSchedule {
     }
     this.generation += 1
     this.sweeping = true
+    const settings = this.store.getSettings()
+    const started = performance.now()
     // Listening from the start: a chat skipped early may be copied before the sweep ends.
     try {
       this.listenForCopies()
-      const settings = this.store.getSettings()
-      const started = performance.now()
-      const { transcripts, orcaChats, resumeAfter } = await this.runSweep(undefined, {
+      const { transcripts, orcaChats, resumeAfter, telemetry } = await this.runSweep(undefined, {
         resumeAfter: this.resumeAfter ?? undefined,
         budgetEndsAt: started + CHAT_HISTORY_SWEEP_BUDGET_MS
       })
@@ -113,12 +113,12 @@ export class ChatHistorySweepSchedule {
       if (this.resumeAfter === null) {
         this.lastSweptAt = now
       }
-      reportDeletedChatsSweep({
+      reportChatHistoryCleanupRun({
         trigger,
+        outcome: telemetry?.outcome ?? (resumeAfter ? 'budget_resumed' : 'completed'),
         orcaChatsOn: settings.deleteOrcaChatsWithWorkspace === true,
         transcriptsOn: settings.deleteAgentTranscriptsWithWorkspace === true,
-        orcaChats,
-        transcripts,
+        telemetry,
         elapsedMs: performance.now() - started
       })
       this.lastAttemptAt = performance.now()
@@ -137,10 +137,15 @@ export class ChatHistorySweepSchedule {
       if (this.signal.aborted) {
         return {}
       }
-      if (
-        error instanceof ChatHistorySweepTimeout &&
-        this.store.getSettings().deleteOrcaChatsWithWorkspace === true
-      ) {
+      const timedOut = error instanceof ChatHistorySweepTimeout
+      reportChatHistoryCleanupRun({
+        trigger,
+        outcome: timedOut ? 'timed_out' : 'failed',
+        orcaChatsOn: settings.deleteOrcaChatsWithWorkspace === true,
+        transcriptsOn: settings.deleteAgentTranscriptsWithWorkspace === true,
+        elapsedMs: performance.now() - started
+      })
+      if (timedOut && this.store.getSettings().deleteOrcaChatsWithWorkspace === true) {
         // The timed-out sweep may not have returned its skipped chats yet.
         this.leaveSkipped([...this.skipped, ...this.copied])
       }
@@ -258,15 +263,15 @@ export class ChatHistorySweepSchedule {
     const generation = this.generation
     this.copied = new Set()
     this.lastAttemptAt = performance.now()
+    const started = performance.now()
     try {
-      const started = performance.now()
-      const { transcripts, orcaChats } = await this.runSweep(ids)
-      reportDeletedChatsSweep({
+      const { orcaChats, resumeAfter, telemetry } = await this.runSweep(ids)
+      reportChatHistoryCleanupRun({
         trigger: 'retry',
+        outcome: telemetry?.outcome ?? (resumeAfter ? 'budget_resumed' : 'completed'),
         orcaChatsOn: true,
         transcriptsOn: settings.deleteAgentTranscriptsWithWorkspace === true,
-        orcaChats,
-        transcripts,
+        telemetry,
         elapsedMs: performance.now() - started
       })
       if (generation === this.generation) {
@@ -274,13 +279,19 @@ export class ChatHistorySweepSchedule {
         this.leaveSkipped([...this.skipped].filter((id) => !ids.has(id) || left.has(id)))
       }
     } catch (error) {
-      if (
-        error instanceof ChatHistorySweepTimeout &&
-        generation === this.generation &&
-        !this.signal.aborted
-      ) {
-        // The next hourly pass retries from fresh evidence without repeating work on a timer.
-        this.lastSweptAt = 0
+      if (!this.signal.aborted) {
+        const timedOut = error instanceof ChatHistorySweepTimeout
+        reportChatHistoryCleanupRun({
+          trigger: 'retry',
+          outcome: timedOut ? 'timed_out' : 'failed',
+          orcaChatsOn: true,
+          transcriptsOn: settings.deleteAgentTranscriptsWithWorkspace === true,
+          elapsedMs: performance.now() - started
+        })
+        if (timedOut && generation === this.generation) {
+          // The next hourly pass retries from fresh evidence without repeating work on a timer.
+          this.lastSweptAt = 0
+        }
       }
       console.warn('[workspace-cleanup] Retrying chats left for later failed', error)
     }

@@ -1,5 +1,6 @@
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import type { WorkspaceCleanupCodexReconciliationSummary } from '../../../../shared/workspace-cleanup/workspace-cleanup-run'
+import type { ChatHistoryCleanupAgentTotals } from '../../../telemetry/deleted-chats-telemetry'
 import { mergeCodexReconciliationSummaries } from '../../../codex/history/cleanup/codex-rollout-state-reconciliation'
 import {
   createFolderSiblingNames,
@@ -19,6 +20,8 @@ export type ChatHistorySweepResult = {
   deleted: number
   failed: number
   freedBytes: number
+  /** Per-agent breakdown when a sweep handles multiple transcript agents in one pass. */
+  byAgent?: Partial<Record<'claude' | 'codex', ChatHistoryCleanupAgentTotals>>
   /** Chats left for a later try: an older Orca's copy of each is still being converted. */
   skipped?: string[]
   /** Present when Codex SQLite state reconciliation was skipped or failed for one or more rollouts. */
@@ -34,7 +37,7 @@ export type GoneFolderGroupKeptCounts = {
   stillAllowedFalse: number
 }
 
-export type GoneFolderSweepScope = {
+export type GoneFolderSweepScope<T = unknown> = {
   store: RuntimeStore
   signal?: AbortSignal
   /** Read before each deletion: the user may turn the setting off while a long scan runs. */
@@ -44,6 +47,7 @@ export type GoneFolderSweepScope = {
   parentIds: Set<string>
   botsRoot?: string | null
   kept?: GoneFolderGroupKeptCounts
+  onKept?: (chat: T, reason: keyof GoneFolderGroupKeptCounts) => void
   resumeAfter?: string
   budgetEndsAt?: number
 }
@@ -54,7 +58,7 @@ export type GoneFolderSweepScope = {
  * removal, after its own slower checks.
  */
 export async function sweepGoneWorkspaceFolderGroups<T>(
-  scope: GoneFolderSweepScope,
+  scope: GoneFolderSweepScope<T>,
   chats: readonly { path: string; chat: T }[],
   remove: (
     folderKey: string,
@@ -82,12 +86,14 @@ export async function sweepGoneWorkspaceFolderGroups<T>(
       if (scope.kept) {
         scope.kept.stillExists += 1
       }
+      scope.onKept?.(chat, 'stillExists')
       continue
     }
     if (!scope.parentIds.has(folder.ancestorId)) {
       if (scope.kept) {
         scope.kept.notInParent += 1
       }
+      scope.onKept?.(chat, 'notInParent')
       continue
     }
     const key = goneFolderKey(folder)
@@ -95,6 +101,7 @@ export async function sweepGoneWorkspaceFolderGroups<T>(
       if (scope.kept) {
         scope.kept.listedClaim += 1
       }
+      scope.onKept?.(chat, 'listedClaim')
       continue
     }
     const group = byFolder.get(key) ?? { folder, chats: [] }
@@ -174,6 +181,9 @@ export async function sweepGoneWorkspaceFolderGroups<T>(
     if (!(await stillGone(key, folder))) {
       if (scope.kept) {
         scope.kept.stillAllowedFalse += group.length
+      }
+      for (const chat of group) {
+        scope.onKept?.(chat, 'stillAllowedFalse')
       }
       processedGroups += 1
       lastFinishedKey = key

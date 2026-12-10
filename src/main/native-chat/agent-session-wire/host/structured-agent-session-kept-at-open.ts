@@ -18,7 +18,7 @@ const KEPT_LISTING_OPEN_WAIT_MS = 1_500
 export async function structuredAgentSessionKeptAtOpen(
   record: Pick<
     AgentSessionConversationView,
-    'sessionId' | 'provider' | 'location' | 'lastRunPlacement'
+    'sessionId' | 'provider' | 'location' | 'lastRunPlacement' | 'ownerObservation'
   >,
   waitMs = KEPT_LISTING_OPEN_WAIT_MS
 ): Promise<boolean> {

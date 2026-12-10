@@ -6402,10 +6402,6 @@
       "heading": "连接服务",
       "connect": "连接 {{service}}"
     },
-    "workspaces": {
-      "show": "显示 {{name}} 的工作区",
-      "hide": "隐藏 {{name}} 的工作区"
-    },
     "section": {
       "title": "Bots",
       "summary": "{{title}}，{{total}} 个 bot，{{attention}} 个需要你，{{unread}} 个未读，{{working}} 个工作中",

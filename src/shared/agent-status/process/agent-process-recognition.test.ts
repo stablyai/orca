@@ -13,3 +13,21 @@ it.each([
 ])('reads only the interpreter entrypoint of %s', (commandLine, agent) => {
   expect(recognizeAgentProcessFromCommandLine(commandLine)?.agent ?? null).toBe(agent)
 })
+
+// Headless flags belong to the agent's own argv, never to the interpreter options before its entrypoint.
+it.each([
+  ['sh -p /usr/local/bin/claude', 'claude'],
+  ['bash -o json /usr/local/bin/qodercli', 'qoder'],
+  ['node -- /usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js --print hi', null],
+  ['sh -- /usr/local/bin/claude -p hi', null],
+  ['node -- /usr/local/lib/node_modules/@zcode/cli/dist/zcode.cjs --prompt hi', null],
+  ['sh /usr/local/bin/dsb -p hi', null],
+  ['sh /usr/local/bin/dsb', 'dsb'],
+  ['node /usr/lib/node_modules/@innocarpe/deepseek-build/npm/bin/dsb.js -p hi', null],
+  ['node /usr/lib/node_modules/@innocarpe/deepseek-build/npm/bin/dsb.js', 'dsb'],
+  ['node /usr/local/lib/node_modules/@deepseek-ai/dsh/lib/bin.js web', null],
+  ['node /usr/local/lib/node_modules/@deepseek-ai/dsh/lib/bin.js', 'dsh'],
+  ['node -- /usr/local/lib/node_modules/@minimax-ai/code/cli.js acp', null]
+])('filters headless flags only after the interpreter entrypoint of %s', (commandLine, agent) => {
+  expect(recognizeAgentProcessFromCommandLine(commandLine)?.agent ?? null).toBe(agent)
+})

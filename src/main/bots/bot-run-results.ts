@@ -42,7 +42,12 @@ import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 import { automationHome } from './bot-conversation-acts-for'
 import { writeStructuredAgentSessionOrcaNote } from '../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import { resultPlaceValue } from '../automations/bot-automation-place-refs'
-import { watchBotTurnEnds, type BotRunUnavailable, type BotTurnEnd } from './bot-run-turn-watch'
+import {
+  botTurnStartFailureFlags,
+  watchBotTurnEnds,
+  type BotRunUnavailable,
+  type BotTurnEnd
+} from './bot-run-turn-watch'
 import { orcaSignInServer } from './orca-sign-in-server'
 import {
   hostNotSignedIn,
@@ -170,7 +175,7 @@ export async function deliverBotRunResult(
     const why =
       ended.error ??
       structuredAgentSessionRefusalLine(ended.refusal, tuiAgentDisplayName(bot.agent) ?? undefined)
-    return { status: 'dispatch_failed', error: why ?? error }
+    return { status: 'dispatch_failed', error: why ?? error, ...botTurnStartFailureFlags(ended) }
   }
   const message = quietBotResultText(ended.message.trim())
   const completed: BotRunCompletion = {
@@ -308,10 +313,7 @@ export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults
               noteId,
               { kind: 'status', text }
             ),
-          replyInThread: (conversation, replyId, text, turnFor) =>
-            runtime
-              .getConnectorCloud()
-              ?.reply({ replyId, conversation, turnId: Date.now(), text, turnFor }) ?? null,
+          replyInThread: resultNote.runtimeReplyInThread(runtime),
           // The host delivers the run's own result: no request to verify.
           turnForOf: (sessionId) => botTurnFor(runtime, sessionId, 'host'),
           ...runtimeBotOwnerNotice(runtime)

@@ -77,9 +77,9 @@ export class AcpTimelineTranslator {
       options.agentName,
       activeTurn
     )
-    this.backgroundTasks = new AcpBackgroundTaskTimeline(this.ownership.tools)
-    this.prompts = new AcpPromptTurns(options.sessionId, this.dialect, options.agentName)
     const tools = this.ownership.tools
+    this.backgroundTasks = new AcpBackgroundTaskTimeline(tools)
+    this.prompts = new AcpPromptTurns(options.sessionId, this.dialect, options.agentName)
     this.children = new AcpChildSessions(options.sessionId, this.dialect, this.subagents, tools)
     this.agentTurns = new AcpAgentTurns(this.dialect, tools, this.backgroundTasks)
     this.updateContext = {
@@ -99,6 +99,8 @@ export class AcpTimelineTranslator {
   dispose(): void {
     this.failures.provisional.dispose()
     this.ownership.dispose()
+    this.children.dispose()
+    this.backgroundTasks.clear()
     this.subagents.dispose()
     this.idleWork.clear()
   }
@@ -180,9 +182,8 @@ export class AcpTimelineTranslator {
 
   finishLoad = (): ProviderTimelineEvent[] => this.context.finishLoad()
 
-  reconcileSubagent(id: string, state: NativeChatSubagentState, at: number) {
-    return this.subagents.reconcile(id, state, this.options.sessionId, at)
-  }
+  reconcileSubagent = (id: string, state: NativeChatSubagentState, at: number) =>
+    this.children.reconcile(id, state, at)
 
   /** Provisionally settle missing tasks; later provider endings may revise the outcome. */
   reconcileBackgroundTask = (taskId: string): ProviderTimelineEvent[] =>
@@ -240,12 +241,10 @@ export class AcpTimelineTranslator {
       this.options.onTextDropped?.(drop)
       return []
     }
-    const events: ProviderTimelineEvent[] = []
-    if (turn && opens) {
-      events.push(...this.start(turn, extension?.at ?? at, operation))
-    }
-    this.ownership.messages.observe(owner.turn, update)
     const join = { thread: this.options.sessionId, ...(turn === undefined ? {} : { turn }) }
+    const events = turn && opens ? this.start(turn, extension?.at ?? at, operation) : []
+    this.agentTurns.commitWake(turn, events.length > 0)
+    this.ownership.messages.observe(owner.turn, update)
     events.push(...acpExtensionSideEvents(extension, join, at, this.updateContext, compacting))
     if (settledCommand || this.prompts.absorbCompaction(owner.turn, extension, update)) {
       return events
@@ -321,17 +320,16 @@ export class AcpTimelineTranslator {
     ) {
       return []
     }
+    let preempted: ProviderTimelineEvent[] = []
     if (this.activeTurn && this.activeTurn !== turn) {
-      this.agentTurns.demote(this.activeTurn, at)
+      preempted = this.agentTurns.preempt(this.activeTurn, at, this.options.sessionId)
       this.end(this.activeTurn)
     }
     operation.open(turn)
     // Late frames must not reopen or retarget a prompt.
     this.started.set(turn, true)
     this.activeTurn = turn
-    return turn === this.prompts.current?.turn
-      ? this.prompts.start(turn, at)
-      : [{ type: 'turn.open', turn, at }]
+    return [...preempted, ...this.prompts.startOrOpen(turn, at)]
   }
 
   private end(turn: string): void {

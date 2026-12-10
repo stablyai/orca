@@ -1,6 +1,7 @@
 import type { Worker } from 'node:worker_threads'
 import { installFatalSignalListenerGuard } from '../crash-reporting/fatal-signal-listener-guard'
 import { stripElectronJsFlagsFromExecArgv } from '../worker-threads/strip-electron-js-flags'
+import { stripInternalCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
 import { sampleUtilityWorkerHeaps } from './utility-worker-heap-sampler'
 import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
 import { setWorkerLargeSendLog } from '../worker-threads/worker-send-ledger'
@@ -21,6 +22,7 @@ import {
 
 installFatalSignalListenerGuard()
 stripElectronJsFlagsFromExecArgv()
+stripInternalCompileCacheEnv()
 
 type WorkerPort = UtilityWorkerPort<UtilityWorkerPortRequest>
 

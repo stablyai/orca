@@ -167,15 +167,17 @@ function useFeedHostListSections({
     () => buildSidebarFeedCatalog(served, state.desktopRepos, state.hostProjectGroups),
     [served, state.desktopRepos, state.hostProjectGroups]
   )
+  const isSearching = state.search.trim().length > 0
   const view = useMemo(
     () =>
       buildHostFeedView({
         view: state.view,
         projectOrderBy,
         desktop: domains?.desktop ?? null,
-        hostPlatform
+        hostPlatform,
+        ignoreCollapsed: isSearching
       }),
-    [state.view, projectOrderBy, domains, hostPlatform]
+    [state.view, projectOrderBy, domains, hostPlatform, isSearching]
   )
   const built = useMemo(
     // The phone keeps nesting by an older server's edges without instance ids, as it always has.
@@ -201,7 +203,9 @@ function useFeedHostListSections({
             liveRows: displayWorktrees,
             hostContextOf,
             repoHostIdByRepoId: state.repoHostIdByRepoId,
-            search: state.search
+            search: state.search,
+            projectGroups: catalog.projectGroups,
+            repos: catalog.repos
           })
         : preFeed
           ? buildPreFeedSections({
@@ -217,6 +221,8 @@ function useFeedHostListSections({
     [
       built,
       preFeed,
+      catalog.projectGroups,
+      catalog.repos,
       hiddenProjects,
       displayWorktrees,
       hostContextOf,

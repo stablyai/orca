@@ -149,7 +149,7 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
   })
   const canCompose = inputGate.canCompose
   const canSend = inputGate.canSend && clientId !== null
-  const { handleTerminalTap, resetLiveInputFocus } = useTerminalLiveInputFocus({
+  const { focusLiveInput, handleTerminalTap, resetLiveInputFocus } = useTerminalLiveInputFocus({
     activeHandleRef,
     canSend,
     inputRef: liveInputRef,
@@ -228,6 +228,7 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
     sendLiveInputClick,
     canCompose,
     canSend,
+    focusLiveInput,
     handleTerminalTap,
     resetLiveInputFocus,
     terminalInventoryRecoveryScope,

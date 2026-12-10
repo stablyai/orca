@@ -111,6 +111,7 @@ export async function structuredAgentLaunchAdmission(
   supported: boolean
   installation?: AgentCliInstallationProblem
   workspaceAccessDenied?: true
+  installedVersion?: string
 }> {
   if (structuredAgentRuntimeMetadata(agent)?.chatProgram?.onlyHostAlternative?.()) {
     return { supported: await structuredAgentHostAlternativeReady(agent, runtime) }
@@ -124,7 +125,10 @@ export async function structuredAgentLaunchAdmission(
     if (release?.status === 'cwdAccessDenied') {
       return { supported: false, workspaceAccessDenied: true }
     }
-    return { supported: release === null || launchableRelease(release) }
+    return {
+      supported: release === null || launchableRelease(release),
+      ...(release?.status === 'ready' ? { installedVersion: release.version } : {})
+    }
   } catch (error) {
     // An unrunnable Command setting is the launch's refusal to state, not a terminal.
     if (isAgentSessionPreSpawnError(error)) {
@@ -195,7 +199,7 @@ export async function resolveHostStructuredAgentCreateSupport(input: {
   workspacePath: () => Promise<string>
   location: AgentSessionExecutionLocation
   runtime: LaunchSettingsRuntime
-}): Promise<StructuredAgentSessionCreateSupport> {
+}): Promise<StructuredAgentSessionCreateSupport & { installedVersion?: string }> {
   const { agent, location, runtime } = input
   const supportsLocation =
     structuredAgentRuntimeMetadata(agent)?.supportsLocation(location) ?? false
@@ -213,5 +217,9 @@ export async function resolveHostStructuredAgentCreateSupport(input: {
     support,
     supportsLocation ? 'installed-agent' : 'location'
   )
-  return launch?.installation ? { ...support, installation: launch.installation } : support
+  return {
+    ...support,
+    ...(launch?.installation ? { installation: launch.installation } : {}),
+    ...(launch?.installedVersion ? { installedVersion: launch.installedVersion } : {})
+  }
 }

@@ -44,3 +44,31 @@ export async function fetchServerWorktreeRows(
     ? { rows: stampServerWorktreeRows(environmentId, reply.data.worktrees), sentAt }
     : null
 }
+
+/** Bound waiting even while a call sits in the desktop queue, before its own timeout starts. */
+export async function withinFetchBound<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  signal?: AbortSignal
+): Promise<T | undefined> {
+  if (signal?.aborted) {
+    return undefined
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let onAbort: (() => void) | undefined
+  const bound = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), timeoutMs)
+    if (signal) {
+      onAbort = () => resolve(undefined)
+      signal.addEventListener('abort', onAbort, { once: true })
+    }
+  })
+  try {
+    return await Promise.race([promise, bound])
+  } finally {
+    clearTimeout(timer)
+    if (signal && onAbort) {
+      signal.removeEventListener('abort', onAbort)
+    }
+  }
+}

@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { readCodexJwtExpiryMs } from '../../../codex-accounts/credentials/codex-auth-identity'
+import { isCodexSubscriptionAuth } from '../../../codex-accounts/credentials/codex-account-identity'
 import {
   createAuthFilesystemOperation,
   type SharedAuthFilesystemOperation
@@ -9,6 +10,7 @@ import {
 import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
 
 export const CODEX_BACKEND_TIMEOUT_MS = 10_000
+
 // Match Codex's proactive refresh rules (codex/codex-rs/login/src/auth/manager.rs:245-246,3740-3758)
 // with a 1-minute launch margin so an unselected home's app-server probe never rotates its token.
 const LAUNCH_MARGIN_MS = 60 * 1000
@@ -25,48 +27,53 @@ type CodexAuthFile = {
   }
 }
 
-type BackendAuthReadResult =
+type BackendFileReadResult =
   | { content: string; error?: never }
   | { content?: never; error: unknown }
 
-const backendAuthReadByPath = new Map<
+const backendFileReadByPath = new Map<
   string,
-  SharedAuthFilesystemOperation<BackendAuthReadResult>
+  SharedAuthFilesystemOperation<BackendFileReadResult>
 >()
 
-function getBackendAuthRead(
-  authPath: string
-): SharedAuthFilesystemOperation<BackendAuthReadResult> {
-  const existing = backendAuthReadByPath.get(authPath)
+function getBackendFileRead(
+  path: string,
+  readText: (path: string) => Promise<string>
+): SharedAuthFilesystemOperation<BackendFileReadResult> {
+  const existing = backendFileReadByPath.get(path)
   if (existing) {
     return existing
   }
   // Share UNC reads because Node cannot cancel issued filesystem I/O.
-  const read = createAuthFilesystemOperation(authPath, () =>
-    readFile(authPath, 'utf8').then(
+  const read = createAuthFilesystemOperation(path, () =>
+    readText(path).then(
       (content) => ({ content }),
       (error: unknown) => ({ error })
     )
   )
-  backendAuthReadByPath.set(authPath, read)
+  backendFileReadByPath.set(path, read)
   const clearRead = (): void => {
-    if (backendAuthReadByPath.get(authPath) === read) {
-      backendAuthReadByPath.delete(authPath)
+    if (backendFileReadByPath.get(path) === read) {
+      backendFileReadByPath.delete(path)
     }
   }
   void read.result.then(clearRead, clearRead)
   return read
 }
 
-async function readBackendAuth(authPath: string, signal: AbortSignal): Promise<string> {
-  const result = await getBackendAuthRead(authPath).wait(signal)
+export async function readCodexBackendFile(
+  path: string,
+  signal: AbortSignal,
+  readText = (file: string) => readFile(file, 'utf8')
+): Promise<string> {
+  const result = await getBackendFileRead(path, readText).wait(signal)
   if ('error' in result) {
     throw result.error
   }
   return result.content
 }
 
-function getCodexHomePath(codexHomePath?: string | null): string {
+export function getCodexHomePath(codexHomePath?: string | null): string {
   return codexHomePath ?? process.env.CODEX_HOME ?? join(homedir(), '.codex')
 }
 
@@ -78,7 +85,10 @@ export async function readCodexBackendTokens(
   signal: AbortSignal
 ): Promise<CodexBackendTokens | null> {
   const authPath = join(getCodexHomePath(options?.codexHomePath), 'auth.json')
-  const auth = JSON.parse(await readBackendAuth(authPath, signal)) as CodexAuthFile
+  const auth: CodexAuthFile = JSON.parse(await readCodexBackendFile(authPath, signal))
+  if (!isCodexSubscriptionAuth(auth)) {
+    return null
+  }
   const accessToken = auth.tokens?.access_token
   return accessToken ? { accessToken, accountId: auth.tokens?.account_id ?? null } : null
 }
@@ -119,7 +129,7 @@ export async function isCodexAuthFreshForAppServer(
   const signal = outerSignal ? AbortSignal.any([outerSignal, timeout]) : timeout
   try {
     const authPath = join(getCodexHomePath(options?.codexHomePath), 'auth.json')
-    const auth = JSON.parse(await readBackendAuth(authPath, signal)) as CodexAuthFile
+    const auth: CodexAuthFile = JSON.parse(await readCodexBackendFile(authPath, signal))
     const accessToken = auth.tokens?.access_token
     if (typeof accessToken !== 'string' || !accessToken) {
       return false

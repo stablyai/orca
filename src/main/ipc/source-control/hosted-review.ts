@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { posix, resolve } from 'node:path'
 
@@ -129,7 +128,7 @@ function normalizeRemoteHostedReviewPath(remotePath: string): string {
 export function registerHostedReviewHandlers(
   store: Store,
   stats: StatsCollector,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   ipc.handle('hostedReview:forBranch', async (_event, args: HostedReviewForBranchArgs) => {
     const repo = assertRegisteredRepoForBranch(args, store)

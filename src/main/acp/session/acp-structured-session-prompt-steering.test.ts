@@ -16,6 +16,7 @@ import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/pr
 import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { projectStructuredAgentSessionMessages } from '../../../shared/agent-session/view/structured-agent-session-message-projection'
+import { botGroupCompletedText, indexBotGroupJournal } from '../../../shared/bots/bot-group'
 import { nativeChatRowsInDrawOrder } from '../../../shared/native-chat/transcript/turns/native-chat-turn-grouping'
 import { nativeChatTurnMembership } from '../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
@@ -239,6 +240,7 @@ async function openAntigravityChat(options: { stopGraceMs?: number } = {}) {
     agent,
     adapter,
     first,
+    firstSend: send.id,
     request,
     say,
     endReply,
@@ -405,4 +407,56 @@ describe('ACP concurrent session/prompt steering', () => {
       expect(await chat.submissions(draft)).toMatchObject([{ dispatchState: 'accepted' }])
     })
   })
+
+  /** The owner's prompt hands off to a peer and agy gets the peer's mail mid-tool; answersAtOnce
+   *  decides whether the answer lands in the mail's turn or the owner's. */
+  async function answerMidTurnMail(answersAtOnce: boolean) {
+    const chat = await openAntigravityChat()
+    const tool = (sessionUpdate: string, status: string) =>
+      chat.agent.notify('session/update', {
+        sessionId: SESSION,
+        update: { sessionUpdate, toolCallId: 'call-1', title: 'orca orchestration send', status }
+      })
+    chat.say('Handing off.')
+    chat.endReply()
+    tool('tool_call', 'pending')
+    const mail = await chat.mail("The peer's reply.")
+    const steer = await chat.request(PROMPT, 1)
+    if (answersAtOnce) {
+      chat.agent.reply(chat.first, { stopReason: 'end_turn' })
+    }
+    tool('tool_call_update', 'completed')
+    chat.say('The answer.')
+    chat.endReply()
+    if (!answersAtOnce) {
+      chat.agent.reply(chat.first, { stopReason: 'end_turn' })
+    }
+    chat.agent.reply(steer, { stopReason: 'end_turn' })
+    return {
+      operations: [chat.firstSend, mail],
+      reads: await chat.rig.host.journalReads(HOST_TEST_SESSION)
+    }
+  }
+
+  it.each([
+    ['answers the running prompt as the mail arrives', true, [null, 'The answer.']],
+    ['answers the running prompt after its reply', false, ['The answer.', null]]
+  ] as const)(
+    'gives a bot group the reply once, under the message whose turn holds it, when agy %s',
+    async (_, answersAtOnce, replies) => {
+      const { operations, reads } = await answerMidTurnMail(answersAtOnce)
+      await eventually(async () => {
+        const { snapshot } = await reads.operationWindow({
+          operationIds: operations,
+          throughAnchoredTurns: true,
+          anchorsOnly: true,
+          withoutToolOutput: true
+        })
+        const read = indexBotGroupJournal(snapshot)
+        expect(operations.map((operation) => botGroupCompletedText(read(operation)))).toEqual(
+          replies
+        )
+      })
+    }
+  )
 })

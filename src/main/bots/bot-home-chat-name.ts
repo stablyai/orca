@@ -12,6 +12,10 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { createCanonicalOrcaSessionResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 
+const BOT_WORKSPACE_KEYS: Parameters<
+  StructuredAgentSessionHost['deps']['store']['conversationsKeyedBy']
+>[0] = (record) => [record.location.workspaceId]
+
 /** A chat Orca named Home: the bot's Chat, or one replaced before replaced Homes were renamed. */
 export function bearsBotHomeName(conversation: {
   conversationName?: string
@@ -31,15 +35,28 @@ export type BotHomeHost = Pick<
     store: Pick<
       StructuredAgentSessionHost['deps']['store'],
       'listConversations' | 'lineageRevision'
-    >
+    > &
+      Partial<
+        Pick<
+          StructuredAgentSessionHost['deps']['store'],
+          | 'latestClearedFrom'
+          | 'listClearedFrom'
+          | 'conversationsKeyedBy'
+          | 'isSessionUnreadable'
+          | 'isSessionInBackground'
+        >
+      >
   }
 }
 
 /** A chat's /clear root, as the host's records chain it. */
 export function botHomeRootOf(host: Pick<BotHomeHost, 'deps'>): (sessionId: string) => string {
+  const { store } = host.deps
   const resolve = createCanonicalOrcaSessionResolver({
-    listRecords: host.deps.store.listConversations,
-    lineageRevision: host.deps.store.lineageRevision
+    listRecords: store.listConversations,
+    lineageRevision: store.lineageRevision,
+    ...(store.latestClearedFrom ? { latestClearedFrom: store.latestClearedFrom } : {}),
+    ...(store.listClearedFrom ? { listClearedFrom: store.listClearedFrom } : {})
   })
   return (id) => (isOrcaSessionId(id) ? resolve(id) : id)
 }
@@ -77,7 +94,11 @@ export async function releaseReplacedHomes(host: BotHomeHost, bot: Bot): Promise
   // By /clear root, so a Home continued by /clear stays a Home.
   const rootOf = botHomeRootOf(host)
   const current = new Set(botHomes(bot).map((entry) => rootOf(entry.sessionId)))
-  for (const conversation of host.deps.store.listConversations()) {
+  const conversations =
+    typeof host.deps.store.conversationsKeyedBy === 'function'
+      ? host.deps.store.conversationsKeyedBy(BOT_WORKSPACE_KEYS, home)
+      : host.deps.store.listConversations()
+  for (const conversation of conversations) {
     if (
       conversation.location.workspaceId === home &&
       bearsBotHomeName(conversation) &&

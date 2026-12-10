@@ -13,6 +13,7 @@ import type {
 } from '../selection/claude-account-selection'
 import type { ClaudeCommandConfig } from './claude-command-process'
 import { findDuplicateClaudeAccount } from './claude-duplicate-account'
+import { invalidateClaudeLoginRenewalChecks } from '../runtime-auth/claude-login-renewal-due'
 import {
   getClaudeSelectionTargetForAccount,
   normalizeClaudeAccountSelectionTarget,
@@ -74,6 +75,7 @@ export class ClaudeAccountRegistration {
   }
 
   async cancel(signIn: Omit<ClaudeAccountSignIn, 'configDir'>): Promise<void> {
+    invalidateClaudeLoginRenewalChecks()
     if (!this.deps.selection.findAccount(signIn.accountId)) {
       await this.deps.runtimeAuth.removeAccountFolder(signIn.accountId, signInTarget(signIn))
     }
@@ -111,6 +113,7 @@ export class ClaudeAccountRegistration {
         throw new Error('This Claude account is already added.')
       }
       // Claude already wrote this login into the account's folder, so the user must sign in again.
+      invalidateClaudeLoginRenewalChecks()
       throw new Error(
         `You signed in as ${describeLogin(login)}, which another Claude account already uses. Sign in again as ${describeLogin(saved)}.`
       )

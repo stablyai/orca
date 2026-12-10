@@ -2,14 +2,16 @@ export { unroutedProviderRelayRunLiveness } from './provider-relay-unrouted-run-
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
-import type {
-  AgentSessionRunDaemon,
-  AgentSessionRunPlacement
+import {
+  relayedPlacementRootExited,
+  type AgentSessionRunDaemon,
+  type AgentSessionRunPlacement
 } from '../../shared/agent-session/lifecycle/agent-session-run-placement'
+import type { AgentSessionDeathEvidence } from '../../shared/agent-session/lifecycle/leases/agent-session-death-evidence'
 import type { AgentSessionProcessIdentity } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { providerRelayChannel, providerRelayChannelBound } from './provider-relay-channel'
 import { hasAttachedProviderRelayId } from './provider-relay-attached-agents'
-import { retainProviderRelay, settleProviderRelay } from './provider-relay-ownership'
+import { retainProviderRelayObservation, settleProviderRelay } from './provider-relay-ownership'
 import {
   fenceOlderProviderRelayRunPlacements,
   forgetListedProviderRelayChat,
@@ -49,8 +51,14 @@ export type ProviderRelayRunRecord = {
   location: { executionHostId: string; wslDistro?: string | null }
   lastRunPlacement?: unknown
   /** The recorded owner (a store record's lease, or a conversation view's observation). */
-  lease?: { ownerProcess: AgentSessionProcessIdentity | null }
-  ownerObservation?: { ownerProcess: AgentSessionProcessIdentity | null }
+  lease?: {
+    ownerProcess: AgentSessionProcessIdentity | null
+    deathEvidence?: AgentSessionDeathEvidence | null
+  }
+  ownerObservation?: {
+    ownerProcess: AgentSessionProcessIdentity | null
+    deathEvidence?: AgentSessionDeathEvidence | null
+  }
 }
 
 const DEFAULT_WAIT_MS = 3_000
@@ -114,7 +122,11 @@ async function decide(
     forget()
     return 'gone'
   }
-  retainProviderRelay(placement.daemon.instance, placement.relayId)
+  const settleOwnRetention = retainProviderRelayObservation(
+    placement.daemon.instance,
+    placement.relayId,
+    requireTreeCloseProof
+  )
   const client = await instanceClient(route.all, placement.daemon.instance, waitMs)
   const listed = client
     ? await withTimeout(
@@ -193,21 +205,27 @@ async function decide(
     forget()
     return 'gone'
   }
-  // Its daemon start can't answer: only both processes proven gone end the run. A daemon can lose
-  // its endpoint and keep its agents, and a supervised agent may outlive its daemon for a grace.
-  if (
-    await processesProvenGone(
-      ask === null
-        ? null
-        : {
-            chatKey: record.sessionId,
-            current: () => providerRelayRunAskAwaitsProof(record.sessionId, ask)
-          },
-      placement,
-      waitMs
-    )
-  ) {
-    settleProviderRelay(placement.daemon.instance, placement.relayId)
+  // Its daemon start can't answer: only proven process exit ends the run. A daemon can lose its
+  // endpoint and keep its agents, and a supervised agent may outlive its daemon for a grace.
+  const proven = await processesProvenGone(
+    record,
+    ask === null
+      ? null
+      : {
+          chatKey: record.sessionId,
+          current: () => providerRelayRunAskAwaitsProof(record.sessionId, ask)
+        },
+    placement,
+    waitMs,
+    requireTreeCloseProof
+  )
+  if (proven !== 'unproven') {
+    if (proven === 'daemon-and-agent-gone') {
+      settleProviderRelay(placement.daemon.instance, placement.relayId)
+    } else {
+      // Only settle observation-only retention so spawn/delete ownership stays covered for census.
+      settleOwnRetention()
+    }
     forget()
     return 'gone'
   }
@@ -278,13 +296,23 @@ function daemonProvenGone(daemon: AgentSessionRunDaemon, hostId: string): Promis
 }
 
 async function processesProvenGone(
+  record: Pick<ProviderRelayRunRecord, 'lease' | 'ownerObservation'>,
   asker: Parameters<typeof agentProvenGone>[0],
   placement: Extract<AgentSessionRunPlacement, { kind: 'relayed' }>,
-  deadlineMs: number
-): Promise<boolean> {
+  deadlineMs: number,
+  requireTreeCloseProof: boolean
+): Promise<'daemon-and-agent-gone' | 'agent-gone' | 'unproven'> {
   const { daemon, agent } = placement
-  // A live daemon decides alone; its agent is only probed once the daemon is proven gone.
-  return (await daemonProvenGone(daemon, agent.hostId)) && agentProvenGone(asker, agent, deadlineMs)
+  // A live daemon normally decides alone; once Orca already proved this non-pooled run's root
+  // exited (and subtree proof is not required), proving the agent process itself gone is enough.
+  const daemonGone = await daemonProvenGone(daemon, agent.hostId)
+  if (!daemonGone && (requireTreeCloseProof || !relayedPlacementRootExited(record, placement))) {
+    return 'unproven'
+  }
+  if (!(await agentProvenGone(asker, agent, deadlineMs))) {
+    return 'unproven'
+  }
+  return daemonGone ? 'daemon-and-agent-gone' : 'agent-gone'
 }
 
 /**

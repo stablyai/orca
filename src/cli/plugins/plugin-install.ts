@@ -262,7 +262,7 @@ export const PLUGIN_INSTALL_HANDLERS: Record<string, CommandHandler> = {
       'plugins.catalogAdd',
       {
         input: requirePluginPathArg(ctx, 'source').trim(),
-        ref: stringFlag(ctx, 'ref'),
+        ref: selectorFlag(ctx, 'ref'),
         approvalFingerprint: stringFlag(ctx, 'approve')
       },
       INSTALL_TIMEOUT

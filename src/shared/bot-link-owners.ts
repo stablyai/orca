@@ -2,10 +2,12 @@ import {
   botDiscordServers,
   botLinearWorkspaces,
   botSlackApps,
+  botTelegramBots,
   type Bot,
   type BotDiscordLink,
   type BotLinearLink,
-  type BotSlackLink
+  type BotSlackLink,
+  type BotTelegramLink
 } from './bot-types'
 
 /** A link keeps the account it was made under; a new one takes the account signed in now. */
@@ -32,6 +34,12 @@ export function stampBotLinkOwners(
     const was = botDiscordServers(previous).find((entry) => entry.guildId === link.guildId)
     return stamp(link, was)
   })
+  const telegramBots = botTelegramBots(next).map((link): BotTelegramLink => {
+    const was = botTelegramBots(previous).find(
+      (entry) => entry.telegramBotId === link.telegramBotId
+    )
+    return stamp(link, was)
+  })
   return {
     ...next,
     ...(next.slackApps ? { slackApps } : {}),
@@ -39,6 +47,7 @@ export function stampBotLinkOwners(
     ...(next.linearWorkspaces ? { linearWorkspaces } : {}),
     linear: linearWorkspaces[0] ?? null,
     ...(next.discordServers ? { discordServers } : {}),
+    ...(next.telegramBots ? { telegramBots } : {}),
     github: next.github ? stamp(next.github, previous.github ?? undefined) : null
   }
 }
@@ -49,6 +58,7 @@ export function botLinkOwners(bot: Bot): (string | null)[] {
     ...botSlackApps(bot),
     ...botLinearWorkspaces(bot),
     ...botDiscordServers(bot),
+    ...botTelegramBots(bot),
     ...(bot.github ? [bot.github] : [])
   ].map((link) => link.ownerUserId ?? null)
 }

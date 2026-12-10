@@ -16,6 +16,7 @@ import {
 import { readCapturedGitBuffer } from './process-capture/captured-git-output'
 import { runUnlessGitCwdKnownMissing } from './host-routing/missing-git-spawn-cwd'
 import { routeLocalGitOptions, runAdmittedWslGit } from './host-routing/local-git-runtime-route'
+import { throwIfWslStopTripped } from '../../wsl/filesystem/wsl-stop-tripwire-scope'
 import { gitRunsIn } from './host-routing/git-runs-in'
 
 async function gitExecFileAsyncBufferInSpan(
@@ -58,6 +59,8 @@ async function gitExecFileAsyncBufferInSpan(
     const timeoutMs = gitCommandTimeoutMs(args, options.timeout, options.timeoutMsForTest)
     let termination: Promise<void> | null = null
     try {
+      // Before `termination` exists: a refused exec starts no child, so the grant frees now.
+      throwIfWslStopTripped()
       let reportTerminated: () => void = () => {}
       termination = new Promise<void>((resolve) => {
         reportTerminated = resolve

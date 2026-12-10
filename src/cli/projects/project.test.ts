@@ -2,6 +2,7 @@ import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PROJECT_HOST_SETUP_HOST_TARGET_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { ProjectHostSetupUpdate } from '../../shared/rpc-contract/projects/project-runtime-params'
 import { RuntimeClient } from '../runtime/client'
 import { PROJECT_HANDLERS } from './project'
 
@@ -114,5 +115,26 @@ describe('project setup --path', () => {
 
     await expect(runSetup(command, client, 'local', './repo')).rejects.toThrow(REFUSAL)
     expect(sentPath(command, client)).toBeUndefined()
+  })
+})
+
+describe('project setup-update clearing flags', () => {
+  it('preserves empty --worktree-base-path and --git-username through CLI and RPC', async () => {
+    const client = createClient()
+    const flags = new Map<string, string | boolean>([
+      ['setup', 's1'],
+      ['worktree-base-path', ''],
+      ['git-username', '']
+    ])
+
+    await PROJECT_HANDLERS['project setup-update']!({ flags, client, cwd: CWD, json: true })
+
+    const call = vi
+      .mocked(client.call)
+      .mock.calls.find(([method]) => method === 'projectHostSetup.update')
+    expect(call).toBeDefined()
+    const parsed = ProjectHostSetupUpdate.parse(call?.[1])
+    expect(parsed.updates.worktreeBasePath).toBe('')
+    expect(parsed.updates.gitUsername).toBe('')
   })
 })

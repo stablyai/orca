@@ -92,7 +92,10 @@ export class WslBridgeBootIdentity {
     }
   }
 
-  /** After a bridge exit the running list answered 'running': has the distro booted again since? */
+  /**
+   * After a bridge exit the running list answered 'running' and a user act woke the distro since:
+   * has it booted again? Execs into the distro, so never call it for an exit alone.
+   */
   async rebootedSinceSpawn(sessionId: string, distro: string): Promise<boolean> {
     const spawned = this.bySession.get(sessionId)
     if (!spawned) {

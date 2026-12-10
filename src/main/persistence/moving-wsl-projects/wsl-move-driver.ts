@@ -24,6 +24,7 @@ import {
   type WslMoveSleptScrollback
 } from './terminal-state/wsl-move-slept-scrollback'
 import { reportWslMoveRunEnd } from './execution/wsl-move-driver-run-end'
+import { wslMoveQuiesceRefusal } from './quiescence/wsl-move-pause-refusal'
 import {
   exportRequestOf,
   isWslMoveScopeChanged,
@@ -40,7 +41,7 @@ import {
   wslMoveCopyBytes
 } from './execution/wsl-move-driver-transfer'
 import { pauseWslMoveScope } from './execution/wsl-move-driver-pause'
-import { quiesceWslMove, type WslMoveQuiesceRefusalReason } from './quiescence/wsl-move-quiesce'
+import { quiesceWslMove } from './quiescence/wsl-move-quiesce'
 import { finishWslMove as finish } from './execution/wsl-move-driver-finish'
 import { resetWslMoveToZero } from './cutover-recovery/wsl-move-reset'
 import {
@@ -152,11 +153,7 @@ async function runMove(
       if (!quiesced.fenceLifted) {
         return await putBack(deps, host, migrationId, `pause:${quiesced.reason}`)
       }
-      return quiesced.reason === 'terminals-blocked'
-        ? refusal('wsl_move_terminals_blocked', { blockers: quiesced.blockers ?? [] })
-        : refusal('wsl_move_pause_failed', {
-            detail: pauseDetail(quiesced.reason, quiesced.detail)
-          })
+      return wslMoveQuiesceRefusal(quiesced)
     }
     const result = await moveQuiesced(deps, host, quiesced.cutover, prepared, running, slept).catch(
       (error: unknown) => putBack(deps, host, migrationId, describe(error))
@@ -296,10 +293,6 @@ async function putBack(
     return refusal('wsl_move_pause_failed', { detail })
   }
   return { outcome: 'reset', migrationId, detail }
-}
-
-function pauseDetail(reason: WslMoveQuiesceRefusalReason, detail: string | undefined): string {
-  return detail ? `${reason}: ${detail}` : reason
 }
 
 function describe(error: unknown): string {

@@ -22,7 +22,7 @@ import '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
 import { useTabStripSlotProps } from '../strip/use-tab-strip-slot-props'
-import { useTabStripPointerActivation } from '../strip/tab-strip-pointer-activation'
+import { useTabStripActivation } from '../strip/tab-strip-activation'
 import { useTabContextMenuOpening } from '../strip/tab-context-menu-opening'
 import { BrowserFavicon } from '@/components/browser-pane/describe-page/browser-favicon'
 import { TabLeadingIcon, type TabLeadingIconSpec } from '../strip/TabLeadingIcon'
@@ -126,9 +126,11 @@ export default function BrowserTab({
   }, [menuOpen])
 
   // Activate on pointer-up so drag gestures cannot switch tabs mid-drag.
-  const { onPointerDown: onTabPointerDown, retirePendingActivation } = useTabStripPointerActivation(
-    { onActivate }
-  )
+  const {
+    onPointerDown: onTabPointerDown,
+    retirePendingActivation,
+    onKeyDown: onTabKeyDown
+  } = useTabStripActivation({ onActivate })
   const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)
   const slotProps = useTabStripSlotProps(tab.id, isActive)
 
@@ -141,6 +143,7 @@ export default function BrowserTab({
       {...attributes}
       {...listeners}
       className={`w-full group relative flex items-center h-pill px-2 text-xs cursor-pointer select-none ${getDropIndicatorClasses(dropIndicator ?? null)} ${getTabRootStateClasses(isActive)}`}
+      onKeyDown={onTabKeyDown}
       onPointerDown={(e) => {
         onTabPointerDown(
           e,

@@ -10,6 +10,8 @@ import {
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { buildAgentResumeStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-resume-startup'
+import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup/claude-resume-folder'
+import { nameLocalTypedLineShell } from './agent-launch-typed-line-shell'
 import { buildAgentStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-startup'
 import { resolveResumeLaunchRecipe } from '../../../../shared/agent-launch/choices/resume-launch-recipe'
 import { resolveAgentStartupPlanInputs } from '../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
@@ -66,7 +68,7 @@ export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends
   /** The `--resume` launch for a pane's recorded agent session, as the host window's cold restore builds it. */
   protected resolveMobileSessionResumeCommand(
     workspace: TerminalWorkspaceLaunchScope,
-    record: ResumableAgentSessionSource
+    record: ResumableAgentSessionSource & { claudeResumeFolder?: ClaudeResumeFolder }
   ): MobileTerminalResumeCommand | null {
     const providerSession = normalizeAgentProviderSession(record.providerSession)
     if (!this.store || !providerSession || !isResumableTuiAgent(record.agent)) {
@@ -95,7 +97,14 @@ export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends
       platform: launchRuntime.platform,
       shell: agentLaunchQuotingShell(launchRuntime),
       isRemote: Boolean(workspace.connectionId),
-      launchCwd: workspace.path
+      launchCwd: workspace.path,
+      ...(record.claudeResumeFolder && {
+        claudeResumeFolder: record.claudeResumeFolder,
+        typedLineShell: nameLocalTypedLineShell({
+          isRemote: Boolean(workspace.connectionId),
+          shellOverride: launchRuntime.pty.shellOverride
+        })
+      })
     })
     const startupPlan = buildAgentResumeStartupPlan(resumeInputs)
     if (!startupPlan) {

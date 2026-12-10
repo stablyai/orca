@@ -1,4 +1,5 @@
 import { abortSignalReason } from '../../concurrency/abort-signal-reason'
+import { GIT_NETWORK_RPC_METHODS } from '../../git/remotes/git-remote-rpc-timeout'
 import { REMOTE_RUNTIME_MAX_PREPARED_RPC_BYTES } from '../remote-runtime-memory-limits'
 
 const DEFAULT_REMOTE_RUNTIME_CALL_CONCURRENCY = 8
@@ -65,14 +66,15 @@ export function isTimedPRRead(method: string, params: unknown): boolean {
   )
 }
 
-// Slow worktree removal, model listing, usage and session-history scans get a separate lane so foreground
-// refresh/send slots remain free; background slots belong to status.
+// Slow worktree removal, git network sync, model listing, usage and session-history scans get a
+// separate lane so foreground refresh/send slots remain free; background slots belong to status.
 function isLongWaitRuntimeMethod(method: string): boolean {
   return (
     method === 'worktree.rm' ||
     method === 'agentSession.modelCatalog' ||
     method === 'usage.call' ||
-    method === 'aiVault.listSessions'
+    method === 'aiVault.listSessions' ||
+    GIT_NETWORK_RPC_METHODS.has(method)
   )
 }
 

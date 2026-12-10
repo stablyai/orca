@@ -22,10 +22,7 @@ export function filterActivityInboxEntries(
   }
 ): ActivityInboxEntry[] {
   return entries.filter((entry) => {
-    if (
-      unreadsOnly &&
-      !((!entry.gone && needsActivityInboxAttention(entry)) || keptWhileUnreadsOnly.has(entry.key))
-    ) {
+    if (unreadsOnly && !isListedUnderUnreads(entry, keptWhileUnreadsOnly)) {
       return false
     }
     return (
@@ -33,6 +30,13 @@ export function filterActivityInboxEntries(
       matchesActivityInboxSearch(entry, searchQuery)
     )
   })
+}
+
+export function isListedUnderUnreads(
+  entry: ActivityInboxEntry,
+  keptWhileUnreadsOnly: ReadonlySet<string>
+): boolean {
+  return (!entry.gone && needsActivityInboxAttention(entry)) || keptWhileUnreadsOnly.has(entry.key)
 }
 
 export function matchesActivityInboxStatusFilter(

@@ -107,6 +107,7 @@ export const MODEL_PRICING: Record<string, CodexModelPricing> = {
 }
 
 const REASONING_TIER_SUFFIXES = ['minimal', 'low', 'medium', 'high', 'xhigh', 'auto', 'none']
+const DATED_SNAPSHOT_SUFFIX = /-\d{4}-\d{2}-\d{2}$/
 // Preserve model names ending in "-max"; only strip max/ultra inside parentheses.
 const PARENTHESIZED_REASONING_TIERS = [...REASONING_TIER_SUFFIXES, 'max', 'ultra']
 
@@ -119,7 +120,7 @@ function stripParenthesizedReasoningTier(model: string): string | null {
   if (!PARENTHESIZED_REASONING_TIERS.includes(tier)) {
     return null
   }
-  return match[1]
+  return match[1].trim()
 }
 
 function stripDashReasoningTiers(model: string): string {
@@ -144,7 +145,7 @@ export function normalizeModelForPricing(model: string | null): string | null {
     return null
   }
 
-  const normalized = stripDashReasoningTiers(lower)
+  const normalized = stripDashReasoningTiers(lower).replace(DATED_SNAPSHOT_SUFFIX, '')
   if (normalized === 'gpt-5' || normalized === 'gpt-5-codex') {
     return 'gpt-5'
   }

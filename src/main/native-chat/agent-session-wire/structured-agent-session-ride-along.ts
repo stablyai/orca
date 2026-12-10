@@ -35,7 +35,8 @@ export type StructuredAgentSessionRideAlong = {
   claim: (fence: number, turnScope: AgentJournalTurnScope) => Promise<void>
   /** Reads and writes any owed replacement history outside the chat's serialized queue. */
   prepareCatchUp: (signal?: AbortSignal) => Promise<void>
-  outgoing: (sent: AgentJournalMessageItem) => AgentJournalMessageItem
+  /** `sent` with what rides along, behind any provider `handoff` context. */
+  outgoing: (sent: AgentJournalMessageItem, handoff?: string | null) => AgentJournalMessageItem
   /** The agent took the turn: the host's context is given, and its row is written. */
   taken: (fence: number) => Promise<void>
 }
@@ -141,17 +142,21 @@ export function structuredAgentSessionRideAlong(
       replacementPreparedLinkId = target.linkId
       catchUp = prepared
     },
-    outgoing: (sent) => {
+    outgoing: (sent, handoff) => {
       // A plan may only vouch for what the launch gave, with nothing to say.
       const text = plan?.text || null
-      let own =
-        carried || !text
-          ? withRideAlong(sent, [...(text ? [text] : []), ...automationResultsRideAlong(results)])
-          : { ...sent, blocks: [{ type: 'text' as const, text }, ...sent.blocks] }
-      if (mentions) {
-        own = prepend(own, mentions)
+      const ahead = [handoff, catchUp?.text, mentions].filter((part): part is string => !!part)
+      if (!carried && text) {
+        // One context block ahead of the words: merging them would glue it on with a single `\n`.
+        return {
+          ...sent,
+          blocks: [{ type: 'text', text: [...ahead, text].join('\n\n') }, ...sent.blocks]
+        }
       }
-      return catchUp?.text ? prepend(own, catchUp.text) : own
+      return prepend(
+        withRideAlong(sent, [...(text ? [text] : []), ...automationResultsRideAlong(results)]),
+        ahead
+      )
     },
     taken: async (fence) => {
       if (catchUp) {
@@ -204,8 +209,14 @@ function sendDeliversReplacementCatchUp(
   )
 }
 
-function prepend(body: AgentJournalMessageItem, text: string): AgentJournalMessageItem {
+function prepend(body: AgentJournalMessageItem, parts: readonly string[]): AgentJournalMessageItem {
+  if (parts.length === 0) {
+    return body
+  }
   return agentSessionSendCarriesStoppedHistory(body)
-    ? withRideAlong(body, [text])
-    : { ...body, blocks: [{ type: 'text', text }, ...body.blocks] }
+    ? withRideAlong(body, parts)
+    : {
+        ...body,
+        blocks: [...parts.map((text) => ({ type: 'text' as const, text })), ...body.blocks]
+      }
 }

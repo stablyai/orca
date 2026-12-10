@@ -2,6 +2,11 @@ import { once } from 'node:events'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { DaemonClient } from '../../../../daemon/transport/client/daemon-client'
 import type { ProviderRelayInfo } from '../../../../daemon/protocol/daemon-provider-relay-protocol'
+import type { AgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
+import type {
+  AgentSessionRecordCommand,
+  AgentSessionRecordCommandResult
+} from '../../../../runtime/agent-session/records/agent-session-record-command'
 import { readProcessStartTimeMs } from '../../../../runtime/agent-session/ownership/agent-session-process-identity-probe'
 import {
   INSTANCE,
@@ -180,6 +185,330 @@ it('owner release keeps the run placement; only the next run replaces it', async
   expect(released.lease.ownerProcess).toBeNull()
   expect(agentSessionRunPlacement(released)).toEqual(placement)
 })
+
+async function liveRelayedRecord(
+  daemon: { pid: number; startedAtMs: number },
+  options?: { agentPid?: number; relayId?: string; workload?: string }
+): Promise<AgentSessionRecord> {
+  const { commitAgentSessionProcessIdentity } =
+    await import('../../../../runtime/agent-session/ownership/agent-session-lease-transitions')
+  const committed = commitAgentSessionProcessIdentity({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: commit reads only sessionId/provider/location/lease fields
+    record: {
+      sessionId: SESSION,
+      provider: 'codex',
+      location: {
+        executionHostId: 'local',
+        wslDistro: null,
+        workspaceId: 'w',
+        workspaceKind: 'folder'
+      },
+      providerHandleChain: [],
+      lease: {
+        sessionId: SESSION,
+        runtimeKind: 'native',
+        runtimeFence: 3,
+        handoffStage: 'new-owner-proving',
+        provenHandleLinkId: null,
+        ownerProcess: null,
+        reservedSpawnToken: 'kept-agent-token',
+        leaseDeadlineAt: 10,
+        lastRenewedAt: 1,
+        handoffOperationId: null,
+        claimKeyId: 'k1',
+        claimStatus: 'reserved',
+        unreconciled: false,
+        deathEvidence: null
+      }
+    } as never,
+    sessionId: SESSION,
+    fence: 3,
+    process: identity(options?.agentPid ?? exitedPid()),
+    placement: {
+      kind: 'relayed',
+      relayId: options?.relayId ?? 'r-evicted',
+      daemon: { instance: 'daemon-start-alive', ...daemon },
+      ...(options?.workload ? { workload: options.workload } : {})
+    },
+    now: 2
+  })
+  return {
+    ...committed,
+    lease: { ...committed.lease, claimStatus: 'live' as const, handoffStage: null }
+  }
+}
+
+it.skipIf(process.platform === 'win32')(
+  'a proven-exited relayed run settles as gone (and releases ownership) while its old daemon is unreachable, respecting delete/pooled guards',
+  async () => {
+    const { evictAgentSessionOwner, reserveAgentSessionOwner } =
+      await import('../../../../runtime/agent-session/ownership/agent-session-lease-transitions')
+    const { releaseAgentSessionOwnerAfterSurfaceClose } =
+      await import('../../../../runtime/agent-session/ownership/agent-session-surface-release-transition')
+    const { applyAgentSessionRecordCommand } =
+      await import('../../../../runtime/agent-session/records/agent-session-record-command')
+    const { agentSessionConversationView } =
+      await import('../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view')
+
+    const relays = await fresh([daemon('daemon-start-b', () => [])])
+    const ownership = await import('../../../../provider-relay/provider-relay-ownership')
+    const stopTracking = ownership.trackManagedProviderRelayOwnership()
+    const { pid: liveDaemonPid, agent: liveDaemon } = liveAgent()
+    try {
+      const startedAtMs = await readProcessStartTimeMs(liveDaemonPid)
+      expect(startedAtMs).not.toBeNull()
+      const daemonInfo = { pid: liveDaemonPid, startedAtMs: startedAtMs! }
+      const live = await liveRelayedRecord(daemonInfo)
+
+      const evicted = releaseAgentSessionOwnerAfterSurfaceClose({
+        record: live,
+        expectedFence: 3,
+        now: 3,
+        evictedIdle: true
+      })
+      // Concurrent asks (including observe) and unknown->gone both settle observation-only retention.
+      expect(
+        await Promise.all([
+          relays.providerRelayRunLiveness(evicted, { fresh: true, observe: true }),
+          relays.providerRelayRunLiveness(evicted, { fresh: true })
+        ])
+      ).toEqual(['gone', 'gone'])
+      expect(ownership.providerRelayStartsCovered(new Set())).toBe(true)
+
+      const unstampedBeforeGone = {
+        ...evicted,
+        lastRunPlacement: { ...evicted.lastRunPlacement!, rootExited: undefined }
+      }
+      expect(await relays.providerRelayRunLiveness(unstampedBeforeGone, { fresh: true })).toBe(
+        'unknown'
+      )
+      expect(ownership.providerRelayStartsCovered(new Set())).toBe(false)
+      expect(await relays.providerRelayRunLiveness(evicted, { fresh: true })).toBe('gone')
+      expect(ownership.providerRelayStartsCovered(new Set())).toBe(true)
+
+      // Preexisting ownership retention (spawn or unproven delete check) is preserved while daemon lives.
+      expect(
+        await relays.providerRelayRunLiveness(evicted, { fresh: true, requireTreeCloseProof: true })
+      ).toBe('unknown')
+      expect(await relays.providerRelayRunLiveness(evicted, { fresh: true })).toBe('gone')
+      expect(ownership.providerRelayStartsCovered(new Set())).toBe(false)
+      ownership.settleProviderRelay('daemon-start-alive', 'r-evicted')
+      expect(ownership.providerRelayStartsCovered(new Set())).toBe(true)
+
+      expect(
+        await relays.providerRelayRunLiveness(agentSessionConversationView(evicted), {
+          fresh: true
+        })
+      ).toBe('gone')
+
+      // rootExited persists across reserveAgentSessionOwner even after lease.deathEvidence clears.
+      const reservedNext = reserveAgentSessionOwner({
+        record: evicted,
+        expectedFence: 4,
+        probe: { outcome: 'reservation-unused' },
+        reservation: {
+          spawnToken: 'next-token',
+          claimKeyId: 'k1',
+          handoffOperationId: 'op-next',
+          leaseTtlMs: 10_000,
+          now: 4
+        }
+      }).record
+      expect(reservedNext.lease.deathEvidence).toBeNull()
+      expect(await relays.providerRelayRunLiveness(reservedNext, { fresh: true })).toBe('gone')
+
+      // kill-delivered stays unknown until exit-observed upgrades it; pid-absent eviction proves exit.
+      const killed = releaseAgentSessionOwnerAfterSurfaceClose({
+        record: live,
+        expectedFence: 3,
+        now: 3,
+        deathEvidenceKind: 'kill-delivered'
+      })
+      expect(await relays.providerRelayRunLiveness(killed, { fresh: true })).toBe('unknown')
+      const upgraded = applyAgentSessionRecordCommand(killed, {
+        kind: 'exit-observed',
+        fence: 3,
+        observedAt: 4
+      }).record
+      expect(await relays.providerRelayRunLiveness(upgraded, { fresh: true })).toBe('gone')
+
+      const probedOut = evictAgentSessionOwner({
+        record: { ...live, lease: { ...live.lease, handoffStage: 'recovering' } },
+        expectedFence: 3,
+        probe: { outcome: 'pid-absent' },
+        now: 5
+      })
+      expect(await relays.providerRelayRunLiveness(probedOut, { fresh: true })).toBe('gone')
+
+      // Pooled workloads and unstamped pre-upgrade exit-observed records stay unknown.
+      const pooledEvicted = releaseAgentSessionOwnerAfterSurfaceClose({
+        record: await liveRelayedRecord(daemonInfo, { workload: 'lease-1' }),
+        expectedFence: 3,
+        now: 3
+      })
+      expect(await relays.providerRelayRunLiveness(pooledEvicted, { fresh: true })).toBe('unknown')
+      const unstampedLegacy = {
+        ...evicted,
+        lastRunPlacement: { ...evicted.lastRunPlacement!, rootExited: undefined }
+      }
+      expect(await relays.providerRelayRunLiveness(unstampedLegacy, { fresh: true })).toBe(
+        'unknown'
+      )
+    } finally {
+      stopTracking()
+      liveDaemon.kill('SIGKILL')
+    }
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'a live agent or lost-relay outcome stays unknown while its daemon is unreachable, while requested-close hostFault settles',
+  async () => {
+    const { releaseAgentSessionOwnerAfterSurfaceClose } =
+      await import('../../../../runtime/agent-session/ownership/agent-session-surface-release-transition')
+    const { applyAgentSessionRecordCommand } =
+      await import('../../../../runtime/agent-session/records/agent-session-record-command')
+    const { releaseExitedStructuredAgentSessionOwner } =
+      await import('../structured-agent-session-lease-release')
+    const { agentSessionFailureFact } =
+      await import('../../../../../shared/agent-session/failures/agent-session-failure')
+    const { createStructuredAgentSessionLifecycleDelivery } =
+      await import('../../../../runtime/agent-session/lifecycle/structured-agent-session-lifecycle-delivery')
+    const { StructuredAgentSessionEventRecovery } =
+      await import('../../termination/structured-agent-session-event-recovery')
+    const { joinStructuredAgentSessionChildClose } =
+      await import('../../termination/structured-agent-session-child-close')
+
+    const relays = await fresh([daemon('daemon-start-b', () => [])])
+    const { pid: liveDaemonPid, agent: liveDaemon } = liveAgent()
+    const { pid: stillRunningPid, agent: stillRunning } = liveAgent()
+    try {
+      const startedAtMs = await readProcessStartTimeMs(liveDaemonPid)
+      expect(startedAtMs).not.toBeNull()
+      const daemonInfo = { pid: liveDaemonPid, startedAtMs: startedAtMs! }
+
+      // Even if rootExited is stamped, a live OS agent process stays unknown.
+      const runningLive = await liveRelayedRecord(daemonInfo, {
+        agentPid: stillRunningPid,
+        relayId: 'r-still-running'
+      })
+      const stampedRunning = releaseAgentSessionOwnerAfterSurfaceClose({
+        record: runningLive,
+        expectedFence: 3,
+        now: 3
+      })
+      expect(await relays.providerRelayRunLiveness(stampedRunning, { fresh: true })).toBe('unknown')
+
+      // Requested-close hostFault (Codex/ACP idle evict) stamps rootExited; outcomeLost stamps outcomeLost.
+      const exitedLive = await liveRelayedRecord(daemonInfo)
+      let storedRecord: AgentSessionRecord = exitedLive
+      const store = {
+        getRecord: () => storedRecord,
+        requireWritableRecord: () => storedRecord,
+        updateRecord: async <C extends AgentSessionRecordCommand>(
+          _id: string,
+          command: C
+        ): Promise<AgentSessionRecordCommandResult<C>> => {
+          const applied = applyAgentSessionRecordCommand(storedRecord, command)
+          storedRecord = applied.record
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: applyAgentSessionRecordCommand returns the discriminated result for C.
+          return applied.result as AgentSessionRecordCommandResult<C>
+        }
+      }
+      const logger = { warn: () => {}, error: () => {} }
+      await releaseExitedStructuredAgentSessionOwner(
+        { store, now: () => 3, logger },
+        SESSION,
+        3,
+        { expected: true, reason: 'closed by Orca', failure: agentSessionFailureFact('hostFault') },
+        3
+      )
+      expect(storedRecord.lastRunPlacement).toMatchObject({ rootExited: true })
+      expect(await relays.providerRelayRunLiveness(storedRecord, { fresh: true })).toBe('gone')
+
+      storedRecord = exitedLive
+      await releaseExitedStructuredAgentSessionOwner(
+        { store, now: () => 3, logger },
+        SESSION,
+        3,
+        {
+          expected: false,
+          reason: 'relay connection lost',
+          failure: agentSessionFailureFact('hostFault'),
+          outcomeLost: true
+        },
+        3
+      )
+      expect(storedRecord.lastRunPlacement).toMatchObject({ outcomeLost: true })
+      expect(await relays.providerRelayRunLiveness(storedRecord, { fresh: true })).toBe('unknown')
+
+      // Deferred unexpected-exit with outcomeLost behind a slow recoveryChain must still prevent a
+      // concurrent host close (that gets no observeClose evidence) from stamping rootExited.
+      storedRecord = exitedLive
+      const blocker = Promise.withResolvers<void>()
+      const child = { fence: 3, generation: 'gen-1', phase: 'ready' as const }
+      const sessions = new Map([[SESSION, { child }]])
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: noteLost reads only sessions.get(id).child
+      const recovery = new StructuredAgentSessionEventRecovery({ sessions } as never)
+      const delivery = createStructuredAgentSessionLifecycleDelivery({
+        noteOutcomeLost: (event) => recovery.noteLost(event),
+        handle: async (event) => {
+          if (event.sessionId === 'other-session') {
+            await blocker.promise
+          }
+        },
+        logger,
+        drainObservedExits: async () => {}
+      })
+      delivery.deliver({
+        type: 'ended',
+        sessionId: 'other-session',
+        fence: 1,
+        acquisitionGeneration: 'gen-other',
+        cause: 'unexpected-exit',
+        reason: 'blocking recoveryChain'
+      })
+      delivery.deliver({
+        type: 'ended',
+        sessionId: SESSION,
+        fence: 3,
+        acquisitionGeneration: 'gen-1',
+        cause: 'unexpected-exit',
+        reason: 'relay connection lost',
+        outcomeLost: true
+      })
+      await joinStructuredAgentSessionChildClose(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: joinStructuredAgentSessionChildClose reads only deps.store/adapter/logger and endExitedChild
+        {
+          deps: {
+            store,
+            logger,
+            adapter: { closeSession: async () => true }
+          },
+          endExitedChild: async (_id, _child, exit) => {
+            await releaseExitedStructuredAgentSessionOwner(
+              { store, now: () => 3, logger },
+              SESSION,
+              3,
+              exit,
+              3
+            )
+          }
+        } as never,
+        SESSION,
+        child
+      )
+      blocker.resolve()
+      await delivery.drain()
+      expect(storedRecord.lastRunPlacement).toMatchObject({ outcomeLost: true })
+      expect(storedRecord.lastRunPlacement).not.toMatchObject({ rootExited: true })
+      expect(await relays.providerRelayRunLiveness(storedRecord, { fresh: true })).toBe('unknown')
+    } finally {
+      stillRunning.kill('SIGKILL')
+      liveDaemon.kill('SIGKILL')
+    }
+  }
+)
 
 it.skipIf(process.platform === 'win32')(
   'a send to a chat held as unknown settles its gone run once, at the current fence, then starts fresh',

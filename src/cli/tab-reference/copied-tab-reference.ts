@@ -3,7 +3,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
 
 // Copy Tab ID copies the workspace tab id (`orcaTabId`), while `--terminal`/`--to` expect a
-// terminal handle and `agent show`/`read` expect an Orca session id.
+// terminal handle and `agent show`/`read`/`send` expect an Orca session id.
 
 type InventoryTab =
   | {
@@ -76,6 +76,11 @@ export function chatSessionForTabId(value: string): string | null {
   const id = copiedTabValue(value)
   const prefix = CHAT_TAB_PREFIXES.find((candidate) => id.startsWith(candidate))
   return prefix ? id.slice(prefix.length) || null : null
+}
+
+/** Normalize a copied chat tab id for `agent show`/`read`/`send`; Orca session ids pass through. */
+export function normalizeAgentReference(id: string): string {
+  return chatSessionForTabId(id) ?? id
 }
 
 /** Maps a copied chat or terminal tab id given as a message recipient; `remote` hosts own their tabs. */

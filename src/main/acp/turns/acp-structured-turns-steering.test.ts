@@ -533,6 +533,158 @@ it('cancels once a promptRequired follow-up finishes its tool and goes quiet pas
   }
 })
 
+it('cancels a promptRequired turn waiting only on OMP async background jobs, even while they stream progress, yet still defers for a foreground tool', async () => {
+  vi.useFakeTimers()
+  const lane = new AcpStructuredLane({
+    sink: { tryAppendTransition: () => ({ accepted: true }) },
+    sessionId: 'chat',
+    providerSessionId: 'omp-session',
+    agent: 'omp',
+    agentName: 'OMP',
+    generation: 'generation',
+    dialect: OMP_ACP_DIALECT,
+    logger: createStructuredAgentSessionLogger(),
+    onInputAccepted: (id) => turns.accept(id),
+    onFailed: expect.unreachable
+  })
+  const first = Promise.withResolvers<{ stopReason: 'end_turn' | 'cancelled' }>()
+  const second = Promise.withResolvers<{ stopReason: 'end_turn' }>()
+  const prompt = vi
+    .fn<() => Promise<{ stopReason: 'end_turn' | 'cancelled' }>>()
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(second.promise)
+  const cancel = vi.fn(async () => {
+    first.resolve({ stopReason: 'cancelled' })
+  })
+  const requestExtension = vi.fn(async () => ({ outcome: 'promptRequired', queue: 'steering' }))
+  const turns = new AcpStructuredTurns({
+    connection: { prompt, cancel, requestExtension },
+    lane,
+    steeringSessionId: 'omp-session',
+    withdrawRequests: () => {},
+    withdrawPromptRequests: () => {},
+    agentName: 'OMP',
+    now: () => Date.now(),
+    settle: () => {},
+    sessionLost: () => expect.unreachable()
+  })
+  const notify = (update: Record<string, unknown>) =>
+    lane.apply(
+      lane.translator.notification(
+        'session/update',
+        { sessionId: 'omp-session', update },
+        Date.now()
+      )
+    )
+  try {
+    turns.dispatch(
+      { clientMessageId: 'turn-1', requestedAt: 1, prompt: [{ type: 'text', text: 'Run e2e' }] },
+      'cancel'
+    )
+    // Real OMP async bash lifecycle (explicit async: true and auto-backgrounded) -> agent_end wait.
+    notify({
+      sessionUpdate: 'tool_call',
+      toolCallId: 'bg-bash',
+      name: 'bash',
+      title: '$ xcodebuild test',
+      kind: 'execute',
+      status: 'pending',
+      rawInput: { command: 'xcodebuild test', async: true }
+    })
+    notify({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'bg-bash',
+      status: 'completed',
+      rawOutput: {
+        content: [{ type: 'text', text: 'Job bash_1 started' }],
+        details: { async: { state: 'running', jobId: 'bash_1', type: 'bash' } }
+      }
+    })
+    // Background job emits an in_progress frame and OMP finishes its text reply.
+    notify({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'bg-bash',
+      status: 'in_progress',
+      rawOutput: {
+        content: [{ type: 'text', text: 'Suite 1/50 running' }],
+        details: { async: { state: 'running', jobId: 'bash_1', type: 'bash' } }
+      }
+    })
+    notify({
+      sessionUpdate: 'agent_message_chunk',
+      content: { type: 'text', text: 'Started the iOS e2e run in the background.' }
+    })
+
+    // A still-open foreground task call that emits details.async before returning must still defer cancel.
+    notify({
+      sessionUpdate: 'tool_call',
+      toolCallId: 'fg-task',
+      name: 'task',
+      title: 'Run inline checks',
+      kind: 'other',
+      status: 'pending',
+      rawInput: { tasks: [{ id: 'inline' }, { id: 'async' }] }
+    })
+    notify({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'fg-task',
+      status: 'in_progress',
+      rawOutput: {
+        content: [{ type: 'text', text: '1/2 running' }],
+        details: { async: { state: 'running', jobId: 'task_1', type: 'task' } }
+      }
+    })
+    turns.dispatch(
+      { clientMessageId: 'steer-1', requestedAt: 2, prompt: [{ type: 'text', text: 'Status?' }] },
+      'steer'
+    )
+    await Promise.resolve()
+    await vi.advanceTimersByTimeAsync(ACP_PROMPT_REQUIRED_GRACE_MS * 2)
+    expect(cancel).not.toHaveBeenCalled()
+
+    // Once the foreground task returns (leaving background jobs running), streaming job progress must not defer cancel.
+    notify({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'fg-task',
+      status: 'completed',
+      rawOutput: {
+        content: [{ type: 'text', text: 'Inline done; async running' }],
+        details: { async: { state: 'running', jobId: 'task_1', type: 'task' } }
+      }
+    })
+    await vi.advanceTimersByTimeAsync(ACP_PROMPT_REQUIRED_GRACE_MS - 500)
+    notify({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'bg-bash',
+      status: 'in_progress',
+      rawOutput: {
+        content: [{ type: 'text', text: 'Suite 2/50 running' }],
+        details: { async: { state: 'running', jobId: 'bash_1', type: 'bash' } }
+      }
+    })
+    notify({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'fg-task',
+      status: 'in_progress',
+      rawOutput: {
+        content: [{ type: 'text', text: 'Async subagent running' }],
+        details: { async: { state: 'running', jobId: 'task_1', type: 'task' } }
+      }
+    })
+    expect(cancel).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(cancel).toHaveBeenCalledTimes(1)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(prompt).toHaveBeenCalledTimes(2)
+  } finally {
+    vi.useRealTimers()
+    first.resolve({ stopReason: 'end_turn' })
+    second.resolve({ stopReason: 'end_turn' })
+    lane.dispose()
+  }
+})
+
 it('keeps a permission-mode cancel as stop on a promoted prompt steer across a close wind-down in both reply orders', async () => {
   for (const order of ['early-steer-reply', 'late-steer-reply'] as const) {
     const lane = antigravityLane((id) => turns.accept(id))

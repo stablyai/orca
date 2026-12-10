@@ -1,5 +1,6 @@
 // @protected-copy: a plugin language pack must not reword what the person is asked to allow.
 import { translateMain } from '../../i18n/main-i18n'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import type { PluginActionConfirmationRequest } from './plugin-action-confirmation'
 import type {
   PluginConfirmationAutomation,
@@ -12,7 +13,7 @@ const PROMPT_EXCERPT_MAX = 400
 /** Long text is cut, on one line, so the question stays readable. */
 function excerpt(text: string, max: number): string {
   const line = text.replace(/\s+/g, ' ').trim()
-  return line.length > max ? `${line.slice(0, max - 1)}…` : line
+  return line.length > max ? `${sliceAtCodeUnitLimit(line, max - 1)}…` : line
 }
 
 /** The line that says which automation this is: its short id, where and when it runs. */

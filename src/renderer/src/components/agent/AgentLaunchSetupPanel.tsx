@@ -2,7 +2,10 @@ import { useRef, useState, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { AgentLaunchTextModelDefault } from './AgentLaunchTextModelDefault'
 import { AgentPickerModelRow } from './AgentPickerModelRow'
-import { agentLaunchSetupModelRows } from './agent-launch-setup-option-rows'
+import {
+  agentLaunchSetupModelFilter,
+  agentLaunchSetupModelRows
+} from './agent-launch-setup-option-rows'
 import { useAgentLaunchSetupState, useDemandSetupModelEfforts } from './agent-launch-setup-state'
 import { useSetupModelHighlight } from './use-setup-model-highlight'
 import { AgentPickerLegacyModelsToggle } from './AgentPickerLegacyModelsToggle'
@@ -69,6 +72,7 @@ export type AgentLaunchSetupPanelProps = {
   searchSlot?: HTMLElement | null
   /** Select mode: a column right of the models that takes effort and speed out of the footer. */
   effortSlot?: HTMLElement | null
+  effortDefault?: boolean
   /** Row and search bar density; `switcher` matches the in-chat switcher mock. */
   density?: 'model' | 'switcher'
 }
@@ -95,6 +99,7 @@ export function AgentLaunchSetupPanel({
   frame = unframed,
   searchSlot,
   effortSlot,
+  effortDefault = true,
   density = 'model'
 }: AgentLaunchSetupPanelProps) {
   const isSwitcher = density === 'switcher'
@@ -125,7 +130,7 @@ export function AgentLaunchSetupPanel({
     setModelQuery(query)
     onSearchQueryChange?.(query)
   }
-  const state = useAgentLaunchSetupState(entry, draft, disabled, !isSwitcher)
+  const state = useAgentLaunchSetupState(entry, draft, disabled, effortDefault)
   const { models, currentModel, hasModels, catalogPending, catalogMessage, modelInArguments } =
     state
   useDemandSetupModelEfforts(entry, currentModel)
@@ -168,6 +173,7 @@ export function AgentLaunchSetupPanel({
         value={model.id}
         label={model.label}
         detail={modelRows.details.get(model.id)}
+        legacy={Boolean(modelQuery.trim() && model.legacy)}
         current={current}
         disabled={state.modelDisabled}
         onSelect={() => model.unlisted || pickModel({ kind: 'choice', patch: { model: model.id } })}
@@ -226,6 +232,7 @@ export function AgentLaunchSetupPanel({
           surface="inline"
           density={density}
           shouldFilter={!search}
+          filter={search ? undefined : agentLaunchSetupModelFilter}
           ref={modelList}
           {...highlight.command}
           onPointerDownCapture={() => {
@@ -308,7 +315,7 @@ export function AgentLaunchSetupPanel({
                     current={search?.current}
                     disabled={disabled}
                     query={modelQuery}
-                    showLegacyTag={isSwitcher}
+                    showLegacyTag
                     onPick={(setup) => {
                       const close = takeEnterPick()
                       if (!close) {

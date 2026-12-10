@@ -6,6 +6,7 @@ import {
   findCatalogModel,
   getAgentSessionOptionLaunchCatalog
 } from '../../../../shared/agent-session/options/agent-session-option-catalog'
+import { optionCatalogAgent } from '../../../../shared/agent-session/options/option-catalog-agent'
 import { claudeListedModelLabel } from '../../../../shared/agent-session/options/model-catalog/claude-model-list-probe'
 import { readHostModelCatalogSnapshot } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
@@ -224,9 +225,10 @@ export function agentLaunchSetupSummary(
 
 /** A model's name without its host's listing loaded: the cached listing, the release's catalog, then the id. */
 function agentLaunchModelLabel(entry: AgentPickerEntry, modelId: string): string {
+  const catalogAgent = optionCatalogAgent(entry.agent)
   const target = structuredAgentSessionTargetForHost(entry.rows[0]?.executionHostId ?? 'local')
   const cached = target
-    ? readHostModelCatalogSnapshot(target, entry.agent, { newLaunch: true, seedsModel: true })
+    ? readHostModelCatalogSnapshot(target, catalogAgent, { newLaunch: true, seedsModel: true })
     : undefined
   const listed =
     cached && cached.origin !== 'unknown'
@@ -237,6 +239,6 @@ function agentLaunchModelLabel(entry: AgentPickerEntry, modelId: string): string
     listed ??
     (seed ? findCatalogModel(seed, modelId)?.label : undefined) ??
     // Claude's listing names a row by the model id it runs; reuse that naming.
-    (entry.agent === 'claude' ? claudeListedModelLabel(modelId) : modelId)
+    (catalogAgent === 'claude' ? claudeListedModelLabel(modelId) : modelId)
   )
 }

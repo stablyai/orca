@@ -41,24 +41,26 @@ beforeEach(() => {
   vi.setSystemTime(NOW_MS)
   spawn.mockReset()
   spawn.mockImplementation(() => {
-    throw new Error('must not start codex app-server when refresh is due')
+    throw new Error('must not start codex app-server for an unselected account')
   })
   httpFetch.mockReset()
 })
 
-describe('System default Codex usage fallback when refresh is due (#48856)', () => {
+describe('Unselected System default Codex usage', () => {
   it.each([
+    ['the token is fresh', chatgptAuth(NOW_SECONDS + 3600)],
     ['inside Codex proactive refresh window', chatgptAuth(NOW_SECONDS + 4 * 60)],
     [
       'past Codex 8-day scheduled refresh interval',
       chatgptAuth(NOW_SECONDS + 3600, new Date(NOW_MS - 8 * 24 * 3600 * 1000).toISOString())
     ]
-  ])('falls back to honest-client HTTP without starting app-server when %s', async (_, auth) => {
+  ])('reads usage over HTTP without starting app-server when %s', async (_, auth) => {
     httpFetch.mockResolvedValue(
       new Response(
         JSON.stringify({
           plan_type: 'plus',
           rate_limit: { primary_window: { used_percent: 37, limit_window_seconds: 18_000 } },
+          credits: { has_credits: true, unlimited: false, balance: '23' },
           rate_limit_reset_credits: { available_count: 0 }
         })
       )
@@ -69,6 +71,7 @@ describe('System default Codex usage fallback when refresh is due (#48856)', () 
     })
     expect(result.status).toBe('ok')
     expect(result.session?.usedPercent).toBe(37)
+    expect(result.extraUsage).toMatchObject({ balance: 23, unit: 'credits', enabled: true })
     expect(spawn).not.toHaveBeenCalled()
     expect(httpFetch).toHaveBeenCalledTimes(1)
     const headers = new Headers(httpFetch.mock.calls[0]?.[1]?.headers)
@@ -93,6 +96,10 @@ describe('System default Codex usage fallback when refresh is due (#48856)', () 
 
   it.each([
     ['an API-key login', JSON.stringify({ auth_mode: 'apikey', OPENAI_API_KEY: 'sk-test' })],
+    [
+      'a legacy API-key login with cached ChatGPT tokens',
+      JSON.stringify({ ...JSON.parse(chatgptAuth(NOW_SECONDS + 3600)), OPENAI_API_KEY: 'sk-test' })
+    ],
     ['an unparseable auth.json', '{not json']
   ])('reports %s as usage unavailable', async (_, auth) => {
     const result = await fetchCodexRateLimits({

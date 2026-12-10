@@ -45,7 +45,6 @@ export type WorkspaceTabCommand =
       context?: KeybindingContext
       skipEmptyCheck?: boolean
       bulk?: boolean
-      floatingPanelGuestOwned?: boolean
     }
   | {
       type: 'switch'
@@ -226,9 +225,7 @@ export function dispatchWorkspaceTabCommand(command: WorkspaceTabCommand): boole
     const whenEmptied =
       command.bulk || command.skipEmptyCheck
         ? undefined
-        : captureWorkspaceEmptiedReaction(target.worktreeId, {
-            floatingPanelGuestOwned: command.floatingPanelGuestOwned
-          })
+        : captureWorkspaceEmptiedReaction(target.worktreeId)
     const close = () =>
       commands.closeItem(tab.id, { whenEmptied, skipRunningProcessConfirm: command.bulk })
     if (tab.contentType === 'terminal' || command.bulk) {

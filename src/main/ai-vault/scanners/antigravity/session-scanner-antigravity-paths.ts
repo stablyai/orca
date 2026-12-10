@@ -1,7 +1,7 @@
 import { dirname, join } from 'node:path'
 
-const ANTIGRAVITY_TRANSCRIPT_FILE = 'transcript.jsonl'
-const ANTIGRAVITY_FULL_TRANSCRIPT_FILE = 'transcript_full.jsonl'
+export const ANTIGRAVITY_TRANSCRIPT_FILE = 'transcript.jsonl'
+export const ANTIGRAVITY_FULL_TRANSCRIPT_FILE = 'transcript_full.jsonl'
 const ANTIGRAVITY_SYSTEM_DIR = '.system_generated'
 const ANTIGRAVITY_LOGS_DIR = 'logs'
 const ANTIGRAVITY_CHUNKS_DIR = 'chunks'

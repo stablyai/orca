@@ -40,6 +40,7 @@ import {
 export type HostAutomaticSwitchAdapterDeps = {
   settings: () => AccountSwitchSettings
   isAgyHost: () => boolean
+  isAgyHostReady?: () => Promise<boolean>
   stateKey: (provider: AutomaticAccountSwitchProvider, now: number, extra?: string) => string
   launchAccountId?: (record: AgentSessionRecord) => string | undefined
   hostAccountSelection: (
@@ -181,7 +182,11 @@ export function createHostAutomaticSwitchAdapters(
     terminal: agyTerminal,
     switch: async (input) => {
       const store = deps.requireStore()
-      if (!deps.isAgyHost() || !store.flushPendingOrThrowAsync || !store.updateSettings) {
+      if (
+        !(await (deps.isAgyHostReady ? deps.isAgyHostReady() : deps.isAgyHost())) ||
+        !store.flushPendingOrThrowAsync ||
+        !store.updateSettings
+      ) {
         return
       }
       const rateLimits = deps.usageRateLimits()

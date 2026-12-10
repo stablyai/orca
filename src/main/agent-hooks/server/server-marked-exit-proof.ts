@@ -8,6 +8,9 @@ import { readHostAgentProcess } from './windows-hook-agent-process'
 import type { EndedProcessReconciliationOptions } from './server-cleanup'
 import { paneCacheKeyMatchesTab } from './server-status-identity'
 import { AgentHookServerTabCleanup } from './server-tab-cleanup'
+import type { EnrichedAgentHookEventPayload } from './server-types'
+import { admitLegacyAgentStatus } from '../../../shared/agent-hook-listener/listener-state'
+import { AGENT_STATUS_2A_CURRENT_PRODUCER_MODE as CURRENT_PRODUCER_MODE } from '../../../shared/agent-status/transport/agent-status-legacy-adapter'
 
 type MarkedAgent = { presence: AgentProcessPresence; process: AgentProcessIdentity }
 
@@ -48,6 +51,25 @@ export abstract class AgentHookServerMarkedExitProof extends AgentHookServerTabC
       }
     }
     return result
+  }
+
+  /** A late proof also takes back the resume the exit's saved row kept. */
+  override noteUserEndedAgent(paneKey: string, commandStartedAt?: number): boolean {
+    if (!super.noteUserEndedAgent(paneKey, commandStartedAt)) {
+      return false
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Main admits enriched legacy rows; the shared view declares their base event type.
+    const row = this.state.lastStatusByPaneKey.get(this.resolvePaneKeyAlias(paneKey)) as
+      | EnrichedAgentHookEventPayload
+      | undefined
+    if (row?.agentPresence?.resumeKept) {
+      const { resumeKept: _kept, ...presence } = row.agentPresence
+      const retired = { ...row, agentPresence: presence }
+      admitLegacyAgentStatus(this.state, 'main-status-cleanup', retired, CURRENT_PRODUCER_MODE)
+      this.commitStatusRowMutation(row, retired)
+      this.scheduleStatusPersist()
+    }
+    return true
   }
 
   override retireProcessAuthority(

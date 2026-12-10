@@ -204,17 +204,18 @@ describe('runOnceDue expiry without a deadline', () => {
           : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runOnceDue passes target straight to describeRefusal/dispatch
             ({ ok: true, cwd: '/bot' } as ReturnType<AutomationTriggerRunContext['resolveTarget']>),
       describeRefusal: async () => refusal,
-      dispatch: async (_automation, run) => {
+      dispatch: async () => {
+        throw new Error('unexpected inline dispatch')
+      },
+      launch: (_automation, run) => {
         if (refusal) {
           run.status = 'skipped_unavailable'
           run.error = refusal.error
-          return run
+          return
         }
         run.status = 'completed'
         dispatched.push(run)
-        return run
       },
-      launch: () => undefined,
       once: { expire, remove: async () => undefined }
     }
     return {

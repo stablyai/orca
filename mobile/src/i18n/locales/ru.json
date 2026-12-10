@@ -8513,10 +8513,6 @@
       "agentAsked": "Бот {{bot}} запросил агента {{agent}}.",
       "agentAskedUnavailableOn": "Бот {{bot}} запросил агента {{agent}}, но {{computer}} не может его запустить."
     },
-    "workspaces": {
-      "show": "Показать рабочие пространства {{name}}",
-      "hide": "Скрыть рабочие пространства {{name}}"
-    },
     "list": {
       "updateOrcaOn": "Обновите Orca на {{host}}",
       "cantReach": "Не удаётся связаться с {{host}}. Его боты появятся, когда он вернётся.",

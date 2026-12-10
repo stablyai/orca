@@ -13,7 +13,9 @@ export const WSL_TRANSCRIPT_RUNNING_LEASE_MS = 5_000
  */
 export async function admitWslTranscriptPath(path: string): Promise<void> {
   const blocked = await blockedWslDistroForPath(path, null, {
-    leaseMs: WSL_TRANSCRIPT_RUNNING_LEASE_MS
+    leaseMs: WSL_TRANSCRIPT_RUNNING_LEASE_MS,
+    // Transcript reads use a 5 s lease to see a start promptly; a held answer would hide it.
+    fresh: true
   })
   if (blocked) {
     throw wslTranscriptFsDistroNotRunningError(blocked.distro, blocked.state)

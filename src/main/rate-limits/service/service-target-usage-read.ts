@@ -34,7 +34,6 @@ const PROVIDERS: readonly RuntimeTargetUsageProvider[] = ['claude', 'codex']
 type ProviderRead = { reading: ProviderRateLimits | null; readingAccountId?: string | null }
 
 export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAccountRefresh {
-  private claudeResetInFlight = false
   private selectedHostClaudeAccountIdResolver: (() => string | null) | null = null
 
   setSelectedHostClaudeAccountIdResolver(resolver: () => string | null): void {

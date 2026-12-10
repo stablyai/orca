@@ -1,3 +1,4 @@
+import { trackHostRequest } from '../../query/host-request-stall'
 import { sessionTabsListRead } from './mobile-session-tab-read-operations'
 import type { RpcFailure } from '../../transport/rpc/rpc-wire-types'
 import type {
@@ -226,9 +227,12 @@ export class MobileSessionTabsStreamHealth<Result, Tab> {
   private async runRequest(owner: RequestOwner): Promise<boolean> {
     try {
       this.options.onFetchStarted?.()
-      const response = await sessionTabsListRead.request(this.options.client, {
-        worktree: this.options.scope
-      })
+      const response = await trackHostRequest(
+        this.options.client,
+        sessionTabsListRead.request(this.options.client, {
+          worktree: this.options.scope
+        })
+      )
       if (!this.isCurrentGeneration(owner.generation)) {
         return false
       }

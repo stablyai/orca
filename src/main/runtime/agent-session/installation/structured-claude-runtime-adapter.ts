@@ -77,6 +77,7 @@ export function structuredClaudeLifecycleEvent(
       ...(event.failure ? { failure: event.failure } : {}),
       cause: event.cause,
       ...(event.deathEvidenceKind ? { deathEvidenceKind: event.deathEvidenceKind } : {}),
+      ...(event.outcomeLost ? { outcomeLost: true as const } : {}),
       fence: event.fence,
       acquisitionGeneration: event.acquisitionGeneration,
       // The instant the translator ended the open turn at; the host reads the exit's turn by it.

@@ -214,6 +214,7 @@ function HarnessSwitcherBody({
       disabled={harnessSwitch.switching || writing}
       selectAgentOnTab
       variant="switcher"
+      effortDefault={false}
       agentDisabledReason={agentDisabledReason}
       onPaneChange={onPaneChange}
       onPick={pick}

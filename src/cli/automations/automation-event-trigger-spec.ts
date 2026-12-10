@@ -109,7 +109,7 @@ export function formatAutomationEventTrigger(trigger: AutomationEventTrigger): s
   }
   return [
     `${trigger.source}.${trigger.event}`,
-    ...(trigger.in?.length ? [`in=${trigger.in.join(',')}`] : []),
+    ...(trigger.in?.length ? [`in=${quoteValue(trigger.in.join(','))}`] : []),
     ...(trigger.project?.length ? [`project=${quoteValue(trigger.project.join(','))}`] : []),
     ...(trigger.textContains ? [`contains=${quoteValue(trigger.textContains)}`] : []),
     ...(trigger.label ? [`label=${quoteValue(trigger.label)}`] : []),

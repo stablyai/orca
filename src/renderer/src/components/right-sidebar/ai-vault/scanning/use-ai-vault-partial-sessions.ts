@@ -96,17 +96,9 @@ export function useAiVaultPartialSessions(args: {
         return
       }
       const sortMsById = state.sortMsById
-      const sorted = [...state.byId.values()].sort(
+      const sessions = [...state.byId.values()].sort(
         (left, right) => (sortMsById.get(right.id) ?? 0) - (sortMsById.get(left.id) ?? 0)
       )
-      const cap = activeScopeOnly && selectedLimit !== 'unlimited' ? selectedLimit : null
-      const sessions = cap !== null ? sorted.slice(0, cap) : sorted
-      if (cap !== null && sorted.length > cap) {
-        state.byId = new Map(sessions.map((session) => [session.id, session]))
-        state.sortMsById = new Map(
-          sessions.map((session) => [session.id, sortMsById.get(session.id) ?? 0])
-        )
-      }
       startTransition(() => {
         if (
           mountedRef.current &&

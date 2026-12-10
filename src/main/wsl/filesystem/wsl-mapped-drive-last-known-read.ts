@@ -3,6 +3,7 @@
  * worker threads) carries no lookup or persistence code. Writers live in wsl-mapped-drive-last-known.
  */
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { recheckWslMappedDriveLetterFromGate } from './wsl-mapped-drive-gate-checks'
 
 /** `read`: Windows answered; `failed`: the lookup errored. Absent on answers saved before either. */
 export type WslMappedDriveLookup = 'read' | 'failed'
@@ -67,7 +68,18 @@ export function wslMappedDriveDistroForPath(path: string): string | null {
   return share ? (parseWslUncPath(share)?.distro ?? null) : null
 }
 
-/** A `\\wsl.localhost` path, or one on a drive letter last known to map into a distro. */
+/**
+ * A `\\wsl.localhost` path, or one on a drive letter last known to map into a distro. A true from
+ * the drive's answer rechecks it in the background (throttled, never opening the drive), so a
+ * drive remapped to a local folder mid-session stops answering true.
+ */
 export function isWslBackedPath(path: string): boolean {
-  return parseWslUncPath(path) !== null || wslMappedDriveDistroForPath(path) !== null
+  if (parseWslUncPath(path) !== null) {
+    return true
+  }
+  if (wslMappedDriveDistroForPath(path) === null) {
+    return false
+  }
+  recheckWslMappedDriveLetterFromGate(path)
+  return true
 }

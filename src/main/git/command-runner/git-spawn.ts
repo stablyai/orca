@@ -18,6 +18,7 @@ import {
   routeLocalGitOptions
 } from './host-routing/local-git-runtime-route'
 import { gitRunsIn } from './host-routing/git-runs-in'
+import { throwIfWslStopTripped } from '../../wsl/filesystem/wsl-stop-tripwire-scope'
 
 export type GitSpawnOptions = SpawnOptions & {
   cwd: string
@@ -98,6 +99,8 @@ export async function withGitAdmission(
       span.fail(createAbortError())
       throw createAbortError()
     }
+    // A WSL read whose distro may have stopped since it began starts no wsl.exe.
+    throwIfWslStopTripped()
     const child = spawnRouted()
     let finalized = false
     let liveError: Error | null = null

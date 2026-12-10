@@ -1,7 +1,9 @@
 import { readFile, stat } from 'node:fs/promises'
 import * as path from 'node:path'
+import { joinWslUncGitPath } from '../../../../shared/file-access/wsl-paths'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
+import { gitReportedPath } from '../git-pathspec'
 import { findEnclosingGitDir, resolveGitCommonDir, resolveGitDir } from '../resolve-git-dir'
 
 /** Stamp HEAD, index, routing metadata and working-file inputs without Git; null forbids caching. */
@@ -29,16 +31,6 @@ export function canProveUnchangedByStamp(stamp: WorktreeDiffStamp): boolean {
 /** Future component timestamps cannot satisfy the cache's freshness margin. */
 export function isDiffStampClockSkewed(stamp: WorktreeDiffStamp): boolean {
   return Number.isFinite(stamp.newestTimestampMs) && stamp.newestTimestampMs > stamp.capturedAtMs
-}
-
-/** Staged diffs compare HEAD/index only; omit working-tree inputs for those reads. */
-export async function readWorktreeDiffStamp(
-  worktreePath: string,
-  filePath: string,
-  includeWorkingTree: boolean,
-  options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
-): Promise<WorktreeDiffStamp | null> {
-  return readStamp(worktreePath, filePath, includeWorkingTree ? [filePath] : [], options)
 }
 
 /** Stamp one read spanning several working files, such as a whole-worktree numstat; host paths stamp settings files. */
@@ -133,7 +125,12 @@ async function readStamp(
       readFileStampComponent(path.join(hostWorktreePath, '.gitmodules')),
       ...(workingTreePaths.length > 0
         ? workingTreePaths.map((filePath) =>
-            readWorkingTreeComponent(path.join(hostWorktreePath, filePath))
+            readWorkingTreeComponent(
+              joinWslUncGitPath(
+                hostWorktreePath,
+                gitReportedPath(filePath, worktreePath, options)
+              ) ?? path.join(hostWorktreePath, filePath)
+            )
           )
         : [Promise.resolve(ABSENT)]),
       ...hostFilePaths.map(readWorkingTreeComponent)

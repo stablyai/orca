@@ -72,10 +72,12 @@ export type RuntimeConstructionDependencies = {
     connectionId: string | null
     terminalProvenance: 'current_runtime' | 'restored'
   }) => AgentHookAuthorityAttestation | null
-  /** `launchRetired`: a command finished after an earlier mark already retired the launch. */
+  /** `launchRetired`: a command finished after an earlier mark already retired the launch.
+   *  `userEnded`: the mark's status (0 or 130) says the user quit, ahead of what it retires; its
+   *  value is when the finished command started (0 when the shell did not say). */
   retireAgentHookCompatibilityAuthority?: (
     paneKey: string,
-    options?: { confirmedExit?: boolean; launchRetired?: true }
+    options?: { confirmedExit?: boolean; launchRetired?: true; userEnded?: number }
   ) => void
   readHookCliWriterObservation?: (row: AgentStatusIpcPayload) => CliWriterObservation | null
   /** `exitedSince`: also answer `exited` for an exit the hook store proved at or after it. */

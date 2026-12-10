@@ -29,6 +29,7 @@ export async function releaseStoredStructuredAgentSessionOwnerAfterExit(input: {
   expectedFence: number
   now: number
   deathEvidenceKind?: 'kill-delivered'
+  outcomeLost?: true
   exitObservedAt?: number
   exitReason?: string
   unexpectedExitJournal?: AgentSessionJournal
@@ -74,6 +75,7 @@ export async function releaseStoredStructuredAgentSessionOwnerAfterExit(input: {
     expectedFence: input.expectedFence,
     now: input.now,
     ...(input.deathEvidenceKind ? { deathEvidenceKind: input.deathEvidenceKind } : {}),
+    ...(input.outcomeLost ? { outcomeLost: true } : {}),
     ...(input.exitObservedAt === undefined ? {} : { exitObservedAt: input.exitObservedAt }),
     ...(input.exitReason ? { exitReason: input.exitReason } : {}),
     ...(canResumeByMail ? { resumeByMail: true } : {}),
@@ -90,6 +92,7 @@ export async function upgradeStoredStructuredAgentSessionOwnerExitEvidence(
   const record = store.getRecord(event.sessionId)
   if (
     !event.deathEvidenceKind &&
+    !event.outcomeLost &&
     record?.lease.claimStatus === 'released' &&
     record.lease.deathEvidence?.kind === 'kill-delivered' &&
     record.lease.deathEvidence.ownerFence === event.fence
@@ -127,7 +130,8 @@ export async function releaseExitedStructuredAgentSessionOwner(
             ...(exit.expected ? { cleanIdleEvict: true } : {})
           }
         : {}),
-      ...(exit.deathEvidenceKind ? { deathEvidenceKind: exit.deathEvidenceKind } : {})
+      ...(exit.deathEvidenceKind ? { deathEvidenceKind: exit.deathEvidenceKind } : {}),
+      ...(exit.outcomeLost ? { outcomeLost: true } : {})
     })
     released = true
   } catch (error) {
