@@ -62,3 +62,12 @@ export function recordDeletedWorkspaceTombstoneFromLifecycle(
   )
   return true
 }
+
+/** Best-effort save of a just-recorded tombstone; a lost one only makes a later cleanup keep chats. */
+export async function flushDeletedWorkspaceTombstone(
+  store: Pick<RuntimeStore, 'flushPendingOrThrowAsync'>
+): Promise<void> {
+  await store
+    .flushPendingOrThrowAsync?.({ drainToStableGeneration: false, trackedOnly: true })
+    .catch(() => {})
+}

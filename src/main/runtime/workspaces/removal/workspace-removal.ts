@@ -20,7 +20,7 @@ import {
   assertWslMoveWorkspaceWritable,
   isWslMoveSourceHost
 } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
-import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-identity'
+import { removedWorktreeIdentity } from '../../../persistence/worktree-meta-host-identity'
 import type { ResolveWorktreeRemovalTargetOptions } from './runtime-worktree-removal-target'
 
 export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorkspaceMetadata {
@@ -90,7 +90,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
       kind: 'removed' as const,
       worktreeId: removalTarget.id,
       path: removalTarget.path,
-      ...worktreeHostIdentity(store, removalTarget.id, fenceHostId),
+      ...removedWorktreeIdentity(store, removalTarget.id, fenceHostId),
       ...(options.archive ? { isArchive: true } : {})
     }
     const emitRemoved = (): void => this.emitWorktreeLifecycle(removed)

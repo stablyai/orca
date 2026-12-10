@@ -17,7 +17,7 @@ import {
   removeDeletedCheckoutMetadataAndTransientState,
   stopPtysForDestructiveWorktreeRemoval
 } from './worktree-removal-ownership'
-import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-identity'
+import { removedWorktreeIdentity } from '../../../persistence/worktree-meta-host-identity'
 
 /** Retry recorded leftovers after Git deregistration, retaining IPC bookkeeping; return undefined if none exist. */
 export function retryFailedLocalWorktreeRemoval(
@@ -26,7 +26,7 @@ export function retryFailedLocalWorktreeRemoval(
   removalHostId: ExecutionHostId
 ): Promise<RemoveWorktreeResult> | undefined {
   const { store, runtime, options } = context
-  const purgedIdentities = new Map<string, ReturnType<typeof worktreeHostIdentity>>()
+  const purgedIdentities = new Map<string, ReturnType<typeof removedWorktreeIdentity>>()
   const jobFor = (record: WorktreeRemovalRecord) =>
     interruptedLocalWorktreeRemovalJob(record, {
       store,
@@ -51,7 +51,7 @@ export function retryFailedLocalWorktreeRemoval(
         // `removed` is heard after this drops the row, so its identity is read first.
         purgedIdentities.set(
           worktreeId,
-          worktreeHostIdentity(store, worktreeId, LOCAL_EXECUTION_HOST_ID)
+          removedWorktreeIdentity(store, worktreeId, LOCAL_EXECUTION_HOST_ID)
         )
         runtime.clearOptimisticReconcileToken(worktreeId)
         const trustDrop = removeDeletedCheckoutMetadataAndTransientState(

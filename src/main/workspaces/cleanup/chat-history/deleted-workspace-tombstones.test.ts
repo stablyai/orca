@@ -7,7 +7,7 @@ import {
   normalizeDeletedWorkspaceFolderTombstones,
   type DeletedWorkspaceFolderTombstone
 } from '../../../../shared/workspace-cleanup/deleted-workspace-folder-tombstone'
-import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-identity'
+import { removedWorktreeIdentity } from '../../../persistence/worktree-meta-host-identity'
 import { partialRuntimeStore } from '../../../runtime/construction/test-context/runtime-store-partial-fixture'
 import { recordDeletedWorkspaceTombstoneFromLifecycle } from './deleted-workspace-tombstones'
 
@@ -19,13 +19,14 @@ describe('deleted workspace tombstones', () => {
     let tombstones: DeletedWorkspaceFolderTombstone[] = []
     const store = partialRuntimeStore({
       getWorktreeMeta: (id) =>
-        id === 'r1::/ws/moved-new'
-          ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only priorWorktreeIds/hostId are read.
-            ({
-              hostId: LOCAL_EXECUTION_HOST_ID,
-              priorWorktreeIds: ['r1::/ws/moved-old']
-            } as ReturnType<ReturnType<typeof partialRuntimeStore>['getWorktreeMeta']>)
-          : undefined,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only hostId, priorWorktreeIds and archivedCheckout are read.
+        ({
+          'r1::/ws/moved-new': {
+            hostId: LOCAL_EXECUTION_HOST_ID,
+            priorWorktreeIds: ['r1::/ws/moved-old']
+          },
+          'r1::/ws/archived': { hostId: LOCAL_EXECUTION_HOST_ID, archivedCheckout: {} }
+        })[id] as ReturnType<ReturnType<typeof partialRuntimeStore>['getWorktreeMeta']>,
       recordDeletedWorkspaceFolder: (entry, now, options) => {
         tombstones = appendDeletedWorkspaceFolderTombstone(tombstones, entry, now, options)
       }
@@ -36,7 +37,11 @@ describe('deleted workspace tombstones', () => {
     expect(
       record({ kind: 'removed', worktreeId: 'r1::/ws/flat', path: '/ws/flat', hostId: 'local' })
     ).toBe(true)
-    const movedIdentity = worktreeHostIdentity(store, 'r1::/ws/moved-new', LOCAL_EXECUTION_HOST_ID)
+    const movedIdentity = removedWorktreeIdentity(
+      store,
+      'r1::/ws/moved-new',
+      LOCAL_EXECUTION_HOST_ID
+    )
     expect(movedIdentity.priorPaths).toEqual(['/ws/moved-old'])
     expect(
       record({
@@ -94,6 +99,16 @@ describe('deleted workspace tombstones', () => {
         NOW
       )
     ).toBe(true)
+    // A replayed archive's row survives the purge; only then does the row mark it an archive.
+    expect(removedWorktreeIdentity(store, 'r1::/ws/archived', 'local').isArchive).toBeUndefined()
+    expect(
+      record({
+        kind: 'removed',
+        worktreeId: 'r1::/ws/archived',
+        path: '/ws/archived',
+        ...removedWorktreeIdentity(store, 'r1::/ws/archived', 'local', { atPurge: true })
+      })
+    ).toBe(false)
     expect(
       recordDeletedWorkspaceTombstoneFromLifecycle(
         store,

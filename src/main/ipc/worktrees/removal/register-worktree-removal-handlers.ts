@@ -39,7 +39,7 @@ import {
   runWorkspaceLifecycleCommand,
   workspaceLifecycleKey
 } from '../../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'
-import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-identity'
+import { removedWorktreeIdentity } from '../../../persistence/worktree-meta-host-identity'
 
 export function registerWorktreeRemovalHandlers(
   context: WorktreeIpcContext,
@@ -122,7 +122,7 @@ export function registerWorktreeRemovalHandlers(
         )
       }
       // Read before the purge drops the row; listeners hear `removed` after it.
-      const removedIdentity = worktreeHostIdentity(store, args.worktreeId, removalHostId)
+      const removedIdentity = removedWorktreeIdentity(store, args.worktreeId, removalHostId)
       let accepted: RemoveWorktreeResult
       let result: RemoveWorktreeResult
       try {

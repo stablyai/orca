@@ -52,6 +52,7 @@ import {
   type RuntimeLocalWorktreeRemovalFinishArgs
 } from './runtime-registered-local-worktree-removal'
 import { finishRuntimeLocalWorktreeRemoval } from './runtime-local-worktree-removal-finish'
+import { flushDeletedWorkspaceTombstone } from '../../../workspaces/cleanup/chat-history/deleted-workspace-tombstones'
 
 type InterruptedWorktreeRemovalHost = {
   store: RuntimeStore
@@ -109,7 +110,7 @@ export function interruptedLocalWorktreeRemovalJob(
       })
       if (notifyRemoved) {
         host.onRemoved(record)
-        await host.store.flushPendingOrThrowAsync?.().catch(() => {})
+        await flushDeletedWorkspaceTombstone(host.store)
       }
       return result
     },

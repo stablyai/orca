@@ -44,7 +44,7 @@ import {
   removeWorktreeMetaRow
 } from '../../persistence/host-qualified-worktree-meta'
 import { RuntimeAgentLaunchPreparation } from '../terminal/launch/runtime-agent-launch-preparation'
-import { worktreeHostIdentity } from '../../persistence/worktree-meta-host-identity'
+import { removedWorktreeIdentity } from '../../persistence/worktree-meta-host-identity'
 
 export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends RuntimeAgentLaunchPreparation {
   protected abstract repoWorktreeRowDeps(): RepoWorktreeRowDeps
@@ -144,7 +144,7 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
 
   protected localRemovalJobHost(store: RuntimeStore) {
     // `removed` is heard after the purge drops the row, so its identity is read first.
-    const purgedIdentities = new Map<string, ReturnType<typeof worktreeHostIdentity>>()
+    const purgedIdentities = new Map<string, ReturnType<typeof removedWorktreeIdentity>>()
     return {
       store,
       acquireWatcherRemoval: this.acquireFileWatcherRemoval,
@@ -153,7 +153,7 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
       purge: ({ worktreeId, repoId }) => {
         purgedIdentities.set(
           worktreeId,
-          worktreeHostIdentity(store, worktreeId, LOCAL_EXECUTION_HOST_ID)
+          removedWorktreeIdentity(store, worktreeId, LOCAL_EXECUTION_HOST_ID, { atPurge: true })
         )
         return this.purgeRemovedWorktree(store, worktreeId, repoId, LOCAL_EXECUTION_HOST_ID)
       },
