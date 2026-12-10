@@ -184,7 +184,11 @@ it('requires both bot-home and folder tombstone checks to allow deletion', async
       folderChat('delete', 'folder:gone', gone, oldAt)
     ],
     forgetNativeChats: async (chats, allow) => {
-      for (const chat of chats) if (await allow(chat)) forgotten.push(chat.sessionId)
+      for (const chat of chats) {
+        if (await allow(chat)) {
+          forgotten.push(chat.sessionId)
+        }
+      }
       return { deleted: forgotten.length, failed: 0, freedBytes: 0 }
     },
     listSessions: async () => [],

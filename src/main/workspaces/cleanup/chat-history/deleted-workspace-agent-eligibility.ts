@@ -12,7 +12,6 @@ import type { OtherAgentTarget } from './deleted-workspace-other-agents'
 import type { GoneFolderGroupKeptCounts } from './gone-workspace-folder-groups'
 import { isChatStillIdleInGoneFolder } from './transcript-last-cwd'
 
-
 export async function isLegacyTargetEligible(
   target: OtherAgentTarget,
   folderKey: string,

@@ -47,7 +47,9 @@ export function classifyNativeChatForSweep(
   let path: string | undefined
   if (location.workspaceKind === 'git-worktree') {
     const worktreePath = splitWorktreeId(location.workspaceId)?.worktreePath
-    if (worktreePath && !parseWslUncPath(worktreePath)) path = worktreePath
+    if (worktreePath && !parseWslUncPath(worktreePath)) {
+      path = worktreePath
+    }
   } else if (location.workspaceKind === 'folder') {
     const launchDirectory = record.launchDirectory
     if (
@@ -58,11 +60,16 @@ export function classifyNativeChatForSweep(
       path = launchDirectory
     } else {
       const removedAt = folderTombstones?.get(location.workspaceId)
-      if (removedAt === undefined) return { kind: 'outOfScope' }
-      if (!agentSessionLeaseIsReleased(record.lease)) return { kind: 'activeOrOpen' }
+      if (removedAt === undefined) {
+        return { kind: 'outOfScope' }
+      }
+      if (!agentSessionLeaseIsReleased(record.lease)) {
+        return { kind: 'activeOrOpen' }
+      }
       const lastUsedAt = agentSessionRecordLastUsedAt(record)
-      if (now - lastUsedAt < WORKSPACE_CLEANUP_RULE_GRACE_MS || lastUsedAt > removedAt)
+      if (now - lastUsedAt < WORKSPACE_CLEANUP_RULE_GRACE_MS || lastUsedAt > removedAt) {
         return { kind: 'idleGrace' }
+      }
       return { kind: 'folderCandidate', workspaceId: location.workspaceId, removedAt }
     }
   }
@@ -297,7 +304,9 @@ export async function sweepNativeChatsWithTelemetry(input: {
         return { deleted: 0, failed: 0, freedBytes: 0 }
       }
       const removed = await forgetNativeChats(eligible, async (chat) => {
-        if (!(await stillGone())) return false
+        if (!(await stillGone())) {
+          return false
+        }
         const folderRemovedAt = input.folderTombstones?.get(chat.location.workspaceId)
         if (
           folderRemovedAt !== undefined &&
