@@ -17,6 +17,7 @@ type BrowserDataImportCategoryListProps = {
   hasSource: boolean
   supportsChromium: boolean
   cookiesOnlyRemote: boolean
+  cookiesHostLabel: string | null
   importing: boolean
   effectiveSelection: BrowserDataImportSelection
   activeCategories: BrowserDataImportSelection
@@ -28,6 +29,7 @@ export function BrowserDataImportCategoryList({
   hasSource,
   supportsChromium,
   cookiesOnlyRemote,
+  cookiesHostLabel,
   importing,
   effectiveSelection,
   activeCategories,
@@ -63,6 +65,12 @@ export function BrowserDataImportCategoryList({
                 ) : blockedByBrowser ? (
                   <span className="block text-2xs text-muted-foreground">
                     {t('browser.import.chromiumOnly', 'Chromium browsers only')}
+                  </span>
+                ) : category === 'cookies' && cookiesHostLabel ? (
+                  <span className="block truncate text-2xs text-muted-foreground">
+                    {t('browser.import.cookiesHost', 'Imports into {{host}}', {
+                      host: cookiesHostLabel
+                    })}
                   </span>
                 ) : null}
               </div>

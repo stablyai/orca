@@ -1,3 +1,4 @@
+import type { Rollup } from 'vite'
 import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
 
 // Explicit non-CLI entries unpacked in config/electron-builder.config.cjs.
@@ -46,6 +47,8 @@ export const LIGHTWEIGHT_WORKER_ENTRY_NAMES = [
   'worker-thread-child-process-entry'
 ] as const
 
+export const WATCHDOG_WORKER_ENTRY_NAMES = ['main-thread-hang-watchdog-entry'] as const
+
 // Isolate session-scanner and session-search workers from mega CLI/daemon/worker startup bundles
 // so each V8 isolate loads only transcript/search code instead of ~4.5 MB of unrelated modules.
 export const SESSION_SCANNER_WORKER_ENTRY_NAMES = [
@@ -58,7 +61,6 @@ export const SESSION_SCANNER_WORKER_ENTRY_NAMES = [
 export const ZOD_FREE_WORKER_ENTRY_NAMES = [
   'agent-identity-worker-entry',
   'orchestration-reader-entry',
-  'main-thread-hang-watchdog-entry',
   'worktree-catalog-worker-entry',
   'profile-state-writer-worker-entry',
   'codex-project-trust-worker-entry',
@@ -128,6 +130,7 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}worker-core`, priority: 68 },
   { name: `${UNPACKED_CHUNK_PREFIX}zod`, priority: 67 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-daemon`, priority: 66 },
+  { name: `${UNPACKED_CHUNK_PREFIX}worker-watchdog`, priority: 65 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-shared`, priority: 64 },
   { name: `${UNPACKED_CHUNK_PREFIX}scanner-startup`, priority: 63 },
   { name: `${UNPACKED_CHUNK_PREFIX}session-scanner`, priority: 62 },
@@ -148,10 +151,13 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}workers-startup`, priority: 40 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers`, priority: 35 },
   { name: 'packed-worker-light', priority: 32 },
+  { name: 'packed-worker-watchdog', priority: 31.5 },
   { name: 'packed-worker-zodfree', priority: 31 },
   { name: 'packed-workers-pdf', priority: 30 },
   { name: 'packed-workers-startup', priority: 28 },
   { name: 'packed-workers', priority: 25 },
+  { name: 'packed-backend-bootstrap', priority: 24.6 },
+  { name: 'packed-backend-usage', priority: 24.4 },
   { name: 'packed-backend-startup', priority: 24 },
   { name: 'packed-backend', priority: 23 },
   { name: 'main-startup', priority: 20 },
@@ -167,3 +173,45 @@ export const ZOD_ISOLATED_WORKER_ENTRY_NAMES = [
   'journal-sql-worker-entry',
   'journal-sql-reader-entry'
 ] as const
+
+export type ModuleInfoLookup = (id: string) => Rollup.ModuleInfo | null
+
+export function collectReachableModules(
+  startIds: Iterable<string>,
+  getModuleInfo: ModuleInfoLookup,
+  includeDynamic: boolean
+): Set<string> {
+  const visited = new Set<string>()
+  const stack = [...startIds]
+  while (stack.length > 0) {
+    const id = stack.pop()!
+    const info = visited.has(id) ? null : getModuleInfo(id)
+    if (!info) {
+      continue
+    }
+    visited.add(id)
+    const deps = includeDynamic
+      ? [...info.importedIds, ...info.dynamicallyImportedIds]
+      : info.importedIds
+    for (const dep of deps) {
+      if (!visited.has(dep)) {
+        stack.push(dep)
+      }
+    }
+  }
+  return visited
+}
+
+export function normalizeModulePath(id: string): string {
+  return id.replaceAll('\\', '/')
+}
+
+export function classifyMainLazyChunk(id: string): string {
+  const normalized = normalizeModulePath(id)
+  for (const rule of MAIN_LAZY_DOMAIN_RULES) {
+    if (rule.pattern.test(normalized)) {
+      return rule.chunk
+    }
+  }
+  return `${PACKED_LAZY_CHUNK_PREFIX}misc`
+}

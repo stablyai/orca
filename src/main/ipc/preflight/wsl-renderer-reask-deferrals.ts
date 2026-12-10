@@ -16,17 +16,20 @@ export const PREFLIGHT_WSL_DISTRO_RUNNING_CHANNEL = 'preflight:wslDistroRunning'
 export const RENDERER_REASK_DEFERRAL_PREFIX = 'renderer-reask:'
 /**
  * After this long the poll stops serving a re-ask. A repeat refusal from the same distro and
- * reader is a no-op and does not revive it; window focus, a different reader or distro, or the
- * user's Retry (which may start the distro) still bring a check back.
+ * reader is a no-op and does not revive it; the wait still drains on any list that sees the distro
+ * run: window focus (at most once a minute), another Orca read, or the user's Retry.
  */
 export const RENDERER_REASK_POLL_LIFETIME_MS = 30 * 60_000
+
+/** Lower-cased distros something could still show a re-read for; null when that is unknown. */
+export type WslDistrosInUse = () => ReadonlySet<string> | null
 
 type RendererReask = {
   distro: string
   registeredAt: number
   cancel: () => void
-  /** False once nothing could show the re-read (e.g. the distro's last project was removed). */
-  stillWanted?: (distro: string) => boolean
+  /** Once it no longer names the distro (e.g. its last project was removed), the wait is dropped. */
+  inUse?: WslDistrosInUse
 }
 
 // Keyed by distro and the deferral key, the same identity the gate keeps one task under.
@@ -59,9 +62,28 @@ function drop(id: string): void {
   reasks.delete(id)
 }
 
-async function pruneUnwantedReasks(): Promise<void> {
+function readInUse(read: WslDistrosInUse): ReadonlySet<string> | null {
+  try {
+    return read()
+  } catch {
+    // Unknown keeps the wait: dropping it would leave a renderer saying "not running".
+    return null
+  }
+}
+
+/** Drops re-asks nothing could show any more; the poll and window focus run it before listing. */
+export async function pruneUnwantedReasks(): Promise<void> {
+  // One index per source per pass, however many re-asks share it (STA-25106).
+  const inUse = new Map<WslDistrosInUse, ReadonlySet<string> | null>()
   for (const [id, reask] of reasks) {
-    if (reask.stillWanted && !reask.stillWanted(reask.distro)) {
+    if (!reask.inUse) {
+      continue
+    }
+    if (!inUse.has(reask.inUse)) {
+      inUse.set(reask.inUse, readInUse(reask.inUse))
+    }
+    const used = inUse.get(reask.inUse)
+    if (used && !used.has(reask.distro.trim().toLowerCase())) {
       drop(id)
     }
   }
@@ -111,7 +133,7 @@ function reaskId(distro: string, key: string): string {
 export function broadcastWhenWslDistroRunning(
   distro: string,
   key: string,
-  options: { stillWanted?: (distro: string) => boolean } = {}
+  options: { inUse?: WslDistrosInUse } = {}
 ): void {
   const deferralKey = `${RENDERER_REASK_DEFERRAL_PREFIX}${key}`
   const id = reaskId(distro, key)
@@ -125,7 +147,7 @@ export function broadcastWhenWslDistroRunning(
     forgetWslDeferredRecheckDistro(distro)
     broadcastWslDistroRunning(distro)
   })
-  reasks.set(id, { distro, registeredAt: Date.now(), cancel, stillWanted: options.stillWanted })
+  reasks.set(id, { distro, registeredAt: Date.now(), cancel, inUse: options.inUse })
   // A distro started outside Orca is seen by no Orca probe; look again while renderers wait.
   armWslDeferredRunningRecheck(rendererReaskRecheck, distro)
 }
@@ -134,7 +156,7 @@ export function broadcastWhenWslDistroRunning(
 export async function broadcastWhenRegisteredWslDistroRuns(
   distro: string,
   key: string,
-  options: { stillWanted?: (distro: string) => boolean } = {}
+  options: { inUse?: WslDistrosInUse } = {}
 ): Promise<void> {
   // A repeat refusal is the same wait: skip the registry read (reg.exe) it would otherwise cost.
   if (reasks.has(reaskId(distro, key)) || (await isWslDistroKnownUnregistered(distro))) {

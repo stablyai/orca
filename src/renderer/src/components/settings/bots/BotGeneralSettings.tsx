@@ -2,10 +2,17 @@
 import { useContext } from 'react'
 import { Check, Settings } from 'lucide-react'
 import { toast } from 'sonner'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { PermissionDefaultBadge } from '@/components/agent/launch-settings/AgentPermissionChoiceItems'
 import { useConfirmBotAgentSwitch } from '@/components/bots/bot-home-chat-confirm'
 import { useBotAgentMenu } from '@/components/bots/use-bot-agent-choices'
 import { BotAgentLaunchPicker, type BotAgentSetup } from '@/components/bots/BotAgentLaunchPicker'
+import {
+  botDefaultPermissionBadgeLabel,
+  botDefaultPermissionLabel,
+  botDefaultPermissionOfflineLabel,
+  botDefaultPermissionTooltip,
+  botDefaultPermissionUnknownLabel
+} from '@/components/bots/bot-default-permission-copy'
 import { botAgentLabel, botErrorMessage } from '@/components/bots/bot-presentation'
 import { useBotComputerLabel, useBotHostLabel } from '@/components/bots/use-bot-host-label'
 import { useBotDefaultPermission } from '@/components/bots/use-bot-new-chat-permission'
@@ -73,7 +80,7 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
           <p className="text-xs leading-4 text-muted-foreground">
             {t(
               'settings.bots.agentModelDescription',
-              'Used for bot conversations and automations. A new model applies to new conversations; the Home Chat keeps its current one.'
+              'Used for bot conversations and automations. Model and option changes apply to existing Home Chats on their next message.'
             )}
           </p>
         </div>
@@ -84,6 +91,7 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
           worktreeId={worktreeId}
           defaultModelHint={defaultModelHint}
           withPermission={false}
+          variant="switcher"
           onChange={(setup) => void setAgentSetup(setup)}
         />
       </div>
@@ -125,20 +133,15 @@ export function useBotPermissionRowValue(bot: Bot, computer: string): React.Reac
     return nativeChatPermissionModeLabel(pinned, t)
   }
   if (offline) {
-    return t('settings.bots.permissionHostOffline', '{{host}} offline', { host: hostName })
+    return botDefaultPermissionOfflineLabel(hostName, t)
   }
   if (defaultPermission.status !== 'ready') {
-    return t('settings.bots.permissionUnknown', 'Unknown')
+    return botDefaultPermissionUnknownLabel(t)
   }
-  const label =
-    defaultPermission.choice === 'own'
-      ? t('settings.agents.permissionOwnShort', 'Own settings')
-      : nativeChatPermissionModeLabel(defaultPermission.choice, t)
+  const label = botDefaultPermissionLabel(defaultPermission.choice, t)
   return (
     <span className="inline-flex items-center gap-1.5 align-top">
-      <span className="inline-flex h-4 shrink-0 items-center rounded border border-input px-[5px] text-[10.5px] font-medium leading-4 text-muted-foreground">
-        {t('settings.bots.permissionDefaultShort', 'Default')}
-      </span>
+      <PermissionDefaultBadge label={botDefaultPermissionBadgeLabel(t)} size="sm" />
       <span className="sr-only"> </span>
       <span>{label}</span>
     </span>
@@ -180,29 +183,15 @@ export function BotPermissionSettings({
   const fellBackFrom = defaultKnown ? defaultPermission.fellBackFrom : null
   const rowDisabled = asksNoApprovals || controlsOff
 
-  const defaultShort = t('settings.bots.permissionDefaultShort', 'Default')
-  const defaultTooltip = (resolvedLabel: string): string => {
-    if (fellBackFrom) {
-      const configured = nativeChatPermissionModeLabel(fellBackFrom, t)
-      const agent = botAgentLabel(bot.agent)
-      return hostLabel
-        ? t(
-            'settings.bots.permissionDefaultTooltipFallbackOnHost',
-            'From Settings → Agents on {{host}}. {{agent}} has no {{configured}}, so it starts in {{mode}}.',
-            { host: hostLabel, agent, configured, mode: resolvedLabel }
-          )
-        : t(
-            'settings.bots.permissionDefaultTooltipFallback',
-            'From Settings → Agents. {{agent}} has no {{configured}}, so it starts in {{mode}}.',
-            { agent, configured, mode: resolvedLabel }
-          )
-    }
-    return hostLabel
-      ? t('settings.bots.permissionDefaultTooltipOnHost', 'From Settings → Agents on {{host}}', {
-          host: hostLabel
-        })
-      : t('settings.bots.permissionDefaultTooltip', 'From Settings → Agents')
-  }
+  const defaultShort = botDefaultPermissionBadgeLabel(t)
+  const defaultTooltip = (resolvedLabel: string): string =>
+    botDefaultPermissionTooltip({
+      agent: bot.agent,
+      fellBackFrom,
+      resolvedLabel,
+      hostLabel,
+      t
+    })
   const agentsLink =
     controlsOff || offline ? (
       <span className="whitespace-nowrap">
@@ -339,22 +328,13 @@ export function BotPermissionSettings({
                 </span>
               </button>
               {item.tooltip ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <button
-                      type="button"
-                      disabled={rowDisabled}
-                      onClick={openAgents}
-                      aria-description={item.tooltip}
-                      className="inline-flex h-5 shrink-0 items-center rounded border border-input px-1.5 text-[11px] font-medium leading-4 text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none"
-                    >
-                      {defaultShort}
-                    </button>
-                  </TooltipTrigger>
-                  <TooltipContent side="top" className="max-w-[260px]">
-                    {item.tooltip}
-                  </TooltipContent>
-                </Tooltip>
+                <PermissionDefaultBadge
+                  label={defaultShort}
+                  tooltip={item.tooltip}
+                  size="md"
+                  disabled={rowDisabled}
+                  onClick={openAgents}
+                />
               ) : null}
               <span className="flex w-4 shrink-0 justify-center">
                 {item.on ? <Check aria-hidden className="size-4 text-foreground" /> : null}
