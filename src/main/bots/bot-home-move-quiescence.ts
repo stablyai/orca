@@ -27,13 +27,19 @@ export function botHomeMoveQuiescence(deps: {
         throw new Error('Unreadable chat ownership prevents a safe home move.')
       }
       const records = sessions.listRecords().filter((row) => row.location.workspaceId === key)
-      if (
-        records.some(
-          (row) =>
-            row.lease.claimStatus !== 'released' || row.lease.ownerProcess || row.lease.unreconciled
+      const blocking = records.filter(
+        (row) =>
+          row.lease.claimStatus !== 'released' || row.lease.ownerProcess || row.lease.unreconciled
+      )
+      if (blocking.length > 0) {
+        const chats = blocking
+          .map((row) =>
+            row.conversationName ? `${row.conversationName} (${row.sessionId})` : row.sessionId
+          )
+          .join(', ')
+        throw new Error(
+          `Chats still blocking this move: ${chats}. Sleep this bot’s chats and wait for them to stop before moving its home.`
         )
-      ) {
-        throw new Error('Sleep this bot’s chats and wait for them to stop before moving its home.')
       }
       if (records.some((row) => row.launchDirectory !== undefined)) {
         throw new Error(

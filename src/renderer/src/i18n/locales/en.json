@@ -33268,6 +33268,11 @@
       }
     },
     "moveHome": {
+      "sleepHelp": "Wait for the current reply to finish, then put this bot’s chats to sleep. This includes Home and keeps your chat history. Close any open terminals or editor files.",
+      "sleepChats": "Sleep this bot’s chats",
+      "inventory": "Chat inventory",
+      "sleepFailed": "Could not confirm these chats stopped: {{remaining}}. Retry sleep before moving.",
+      "slept": "Chats stopped: {{total}}. Orca will check again when you move the folder.",
       "open": "Move bot home…",
       "title": "Move bot home",
       "description": "Choose a folder name inside this computer’s registered bots root. The bot keeps its name, chats, instructions and saved tools.",

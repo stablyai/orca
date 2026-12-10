@@ -1,10 +1,11 @@
-import { readFile, readlink, readdir, realpath, lstat, unlink, symlink } from 'node:fs/promises'
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { readFile, readdir, realpath, lstat, unlink, symlink } from 'node:fs/promises'
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import { botToolsPath } from './bot-tools-path'
 import { stageCredentialFile } from '../credentials/credential-file-io'
-import { BOT_AGENT_SKILLS_FOLDERS } from '../../shared/bots/bot-package'
+import { BOT_AGENT_SKILLS_FOLDERS, BOT_OWN_SKILLS_FOLDER } from '../../shared/bots/bot-package'
 import { linkBotOwnSkills } from './bot-own-skills'
+import { linksTo } from './bot-own-skills-dir-link'
 
 function movedPath(value: string, from: string, to: string): string {
   const absolute = isAbsolute(value) && (value === from || value.startsWith(`${from}${sep}`))
@@ -80,22 +81,31 @@ export async function rebaseMovedBotTools(home: string, from: string, to: string
 export async function rebaseMovedBotOwnSkills(home: string, previous: string): Promise<void> {
   const realHome = await realpath(home)
   const previousRealHome = join(dirname(realHome), basename(previous))
+  const oldSkills = join(previous, BOT_OWN_SKILLS_FOLDER)
+  const oldRealSkills = join(previousRealHome, BOT_OWN_SKILLS_FOLDER)
+  const wasOwnedLink = async (link: string, entry = '') =>
+    (await linksTo(link, join(oldRealSkills, entry), process.platform)) ||
+    (oldSkills !== oldRealSkills && (await linksTo(link, join(oldSkills, entry), process.platform)))
+
   for (const folder of Object.values(BOT_AGENT_SKILLS_FOLDERS)) {
-    const path = join(home, folder)
-    if ((await realFolderUnderRoot(home, realHome, folder.split('/'))) !== 'real') {
+    const segments = folder.split('/')
+    if ((await realFolderUnderRoot(home, realHome, segments.slice(0, -1))) !== 'real') {
       continue
     }
-    for (const entry of await readdir(path)) {
-      const link = join(path, entry)
-      if (!(await lstat(link)).isSymbolicLink()) {
-        continue
-      }
-      const target = await readlink(link)
-      const before = [previous, previousRealHome].map((base) => resolve(base, 'skills', entry))
-      if (isAbsolute(target) && before.includes(resolve(target))) {
+    const dir = join(realHome, folder)
+    if (await wasOwnedLink(dir)) {
+      await unlink(dir)
+      continue
+    }
+    if ((await realFolderUnderRoot(home, realHome, segments)) !== 'real') {
+      continue
+    }
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      const link = join(dir, entry.name)
+      if (entry.isSymbolicLink() && (await wasOwnedLink(link, entry.name))) {
         await unlink(link)
         await symlink(
-          join(realHome, 'skills', entry),
+          join(realHome, BOT_OWN_SKILLS_FOLDER, entry.name),
           link,
           process.platform === 'win32' ? 'junction' : 'dir'
         )

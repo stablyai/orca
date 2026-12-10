@@ -77,6 +77,7 @@ export async function moveBotHome(
   }
   return withFileTransactionLock(journalPath, async () => {
     let move = await readBotHomeMoveJournal(root)
+    let createdMove = false
     if (move && move.botId !== bot.id) {
       throw new Error('Finish the other bot home move first.')
     }
@@ -114,6 +115,7 @@ export async function moveBotHome(
         throw new Error('The bot home folder is missing.')
       }
       await assertMovableToolsPath(join(root, current.folder))
+      createdMove = true
       move = {
         version: 1,
         botId: bot.id,
@@ -199,8 +201,10 @@ export async function moveBotHome(
     } catch (error) {
       // Before credentials or files change, a failed admission needs no recovery step.
       if (
-        (await readBotHomeMoveJournal(root))?.phase === 'prepared' &&
-        !(await botHomeMovePathExists(botToolCredentialsPath(join(root, move.to))))
+        createdMove &&
+        (!release ||
+          ((await readBotHomeMoveJournal(root))?.phase === 'prepared' &&
+            !(await botHomeMovePathExists(botToolCredentialsPath(join(root, move.to))))))
       ) {
         await unlink(journalPath)
       }

@@ -2,6 +2,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
   renameSync,
   rmSync,
@@ -190,6 +191,35 @@ it('keeps identity, instructions and usable sealed tools through move, store reo
   expect((await call(restored!.url, { headers: restored!.headers })).status).toBe(200)
 })
 
+it('rebases legacy per-skill links while preserving an externally managed skills directory', async () => {
+  const host = await fixture()
+  const legacy = join(host.home, '.agents', 'skills')
+  const externalLink = join(host.home, '.claude', 'skills')
+  const external = join(testState.dir, 'external-skills')
+  const source = join(host.home, 'skills', 'keeper')
+  const directoryLink = process.platform === 'win32' ? 'junction' : 'dir'
+  rmSync(legacy)
+  mkdirSync(legacy)
+  writeFileSync(join(legacy, 'owner-file'), 'keep this layout')
+  symlinkSync(source, join(legacy, 'keeper'), directoryLink)
+  mkdirSync(external)
+  symlinkSync(source, join(external, 'keeper'), directoryLink)
+  const originalTarget = readlinkSync(join(external, 'keeper'))
+  rmSync(externalLink)
+  symlinkSync(external, externalLink, directoryLink)
+
+  await moveBotHome(host, { botId: host.bot.id, folder: 'after' })
+  const moved = join(host.root, 'after')
+  expect(realpathSync(join(moved, '.agents', 'skills', 'keeper'))).toBe(
+    realpathSync(join(moved, 'skills', 'keeper'))
+  )
+  expect(readFileSync(join(moved, '.agents', 'skills', 'owner-file'), 'utf8')).toBe(
+    'keep this layout'
+  )
+  expect(realpathSync(join(moved, '.claude', 'skills'))).toBe(realpathSync(external))
+  expect(readlinkSync(join(external, 'keeper'))).toBe(originalTarget)
+})
+
 it('recovers an interrupted rename by explicit rollback and refuses collisions and path traversal', async () => {
   const host = await fixture()
   for (const folder of ['../escape', 'CON', 'after/name']) {
@@ -236,4 +266,39 @@ it('rejects a linked tools directory before starting a move', async () => {
   )
   expect(await readBotHomeMoveJournal(host.root)).toBeNull()
   expect(host.store.getBots().find((row) => row.id === host.bot.id)?.folder).toBe('before')
+})
+
+it('releases a refused new admission with reused credentials but preserves interrupted recovery', async () => {
+  const host = await fixture()
+  const destination = join(host.root, 'after')
+  const saved = { url: 'https://synthetic.invalid', headers: { authorization: 'SYNTHETIC_ONLY' } }
+  changeBotToolCredentials(destination, new Map([['keeper', saved]]))
+  const refusingHost = {
+    ...host,
+    quiesce: async () => {
+      throw new Error('Home is active')
+    }
+  }
+  await expect(moveBotHome(refusingHost, { botId: host.bot.id, folder: 'after' })).rejects.toThrow(
+    'Home is active'
+  )
+  expect(await readBotHomeMoveJournal(host.root)).toBeNull()
+  expect(readBotToolCredential(destination, 'keeper')).toEqual(saved)
+  await moveBotHome(host, { botId: host.bot.id, folder: 'another' })
+  expect(readBotToolCredential(destination, 'keeper')).toEqual(saved)
+
+  const interrupted = {
+    version: 1,
+    botId: host.bot.id,
+    workspaceId: folderWorkspaceKey(host.bot.folderWorkspaceId),
+    from: 'another',
+    to: 'final',
+    phase: 'prepared',
+    rollback: false
+  }
+  writeFileSync(botHomeMoveJournalPath(host.root), JSON.stringify(interrupted))
+  await expect(moveBotHome(refusingHost, { botId: host.bot.id, folder: 'final' })).rejects.toThrow(
+    'Home is active'
+  )
+  expect(await readBotHomeMoveJournal(host.root)).toEqual(interrupted)
 })

@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, type ComponentProps } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   DialogContent,
@@ -20,15 +20,21 @@ export function BotMoveHomeDialog({
   move,
   busy,
   error,
+  sleepStatus,
+  onSleepChats,
+  onCloseAutoFocus,
   onFolderChange,
   onCancel,
   onSubmit
 }: {
-  bot: Pick<Bot, 'paused' | 'folder'>
+  bot: Pick<Bot, 'paused' | 'folder' | 'shares'>
   folder: string
   move: BotHomeMoveView | null
   busy: boolean
   error: string | null
+  sleepStatus: string | null
+  onSleepChats: () => void
+  onCloseAutoFocus?: ComponentProps<typeof DialogContent>['onCloseAutoFocus']
   onFolderChange: (value: string) => void
   onCancel: () => void
   onSubmit: (rollback: boolean) => void
@@ -36,7 +42,7 @@ export function BotMoveHomeDialog({
   const t = useTranslate()
   const id = useId()
   return (
-    <DialogContent>
+    <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
       <DialogHeader>
         <DialogTitle>{t('bots.moveHome.title', 'Move bot home')}</DialogTitle>
         <DialogDescription>
@@ -61,6 +67,27 @@ export function BotMoveHomeDialog({
             )}
           </p>
         ) : null}
+        <div className="space-y-2">
+          <p className="text-sm text-muted-foreground">
+            {t(
+              'bots.moveHome.sleepHelp',
+              'Wait for the current reply to finish, then put this bot’s chats to sleep. This includes Home and keeps your chat history. Close any open terminals or editor files.'
+            )}
+          </p>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={busy || !bot.paused || bot.shares?.some((share) => share.kind === 'account')}
+            onClick={onSleepChats}
+          >
+            {t('bots.moveHome.sleepChats', 'Sleep this bot’s chats')}
+          </Button>
+          {sleepStatus ? (
+            <p role="status" className="text-sm">
+              {sleepStatus}
+            </p>
+          ) : null}
+        </div>
         {move ? (
           <p className="text-sm" role="status">
             {t(
@@ -90,7 +117,7 @@ export function BotMoveHomeDialog({
           </p>
         </div>
         {error ? (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="text-sm text-destructive break-words">
             {error}
           </p>
         ) : null}
@@ -113,6 +140,7 @@ export function BotMoveHomeDialog({
             disabled={
               busy ||
               !bot.paused ||
+              bot.shares?.some((share) => share.kind === 'account') ||
               (!move && (!isBotHomeFolderName(folder) || folder === bot.folder))
             }
           >

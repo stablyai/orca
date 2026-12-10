@@ -14,6 +14,8 @@ function form(width: number, recovery = false, error: string | null = null) {
             move={recovery ? { from: 'before', to: 'after', rollback: false } : null}
             busy={false}
             error={error}
+            sleepStatus={null}
+            onSleepChats={() => {}}
             onFolderChange={() => {}}
             onCancel={() => {}}
             onSubmit={() => {}}
