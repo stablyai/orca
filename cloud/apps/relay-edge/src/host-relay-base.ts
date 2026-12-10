@@ -315,7 +315,8 @@ export abstract class HostRelayBase extends DurableObject<Env> {
       if (Object.keys(conns).length > 0) { next = Math.min(next, seen + this.config.silenceTimeoutMs + 1) }
     }
     const session = await this.readSession()
-    if (session?.orphanedAt != null) { next = Math.min(next, session.orphanedAt + this.config.orphanGraceMs) }
+    // A live seat is never orphaned: a stale mark must not re-arm the alarm every millisecond.
+    if (session?.orphanedAt != null && !this.activeControl()) { next = Math.min(next, session.orphanedAt + this.config.orphanGraceMs) }
     if (this.config.backend === 'object') {
       // The sweep keeps an alarm armed on every object with storage, so idle ones still get cleaned.
       let sweepAt = await this.readSweepAt()

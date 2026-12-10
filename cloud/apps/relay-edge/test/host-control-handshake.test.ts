@@ -172,4 +172,49 @@ describe('host control handshake', () => {
     expect(seat?.ws).toBe(fresh)
     expect(stalled.attachment?.phase).not.toBe('active')
   })
+
+  it('a concurrent proof that fails while another seats leaves no orphan mark under the live control', async () => {
+    const h = setup()
+    const { assignmentEpoch } = (await h.relay.directorAssign({ userId: USER, relayHostId: h.key.relayHostId, cellUrl: EDGE_URL })) as { assignmentEpoch: number }
+    const seating = await h.open()
+    const failing = await h.open()
+    await h.hello(seating, assignmentEpoch)
+    await h.hello(failing, assignmentEpoch)
+    const storage = h.state.ctx.storage
+    const { get, put } = storage
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    let held = false
+    storage.get = async (k: string) => {
+      if (k === 'conns' && !held) {
+        held = true
+        await gate
+      }
+      return get(k)
+    }
+    let sessionPuts = 0
+    storage.put = async (k: string, v: unknown) => {
+      if (k === 'session' && ++sessionPuts === 2) { throw new Error('storage unavailable') }
+      return put(k, v)
+    }
+    Reflect.set(h.relay, 'connsCache', null)
+    // The first proof saves its seat, then waits on its splice bookkeeping.
+    const first = h.prove(seating)
+    await vi.waitFor(() => expect(held).toBe(true))
+    // The second fails to save, and finds no active control yet: it marks the session orphaned.
+    await h.prove(failing)
+    expect(failing.closed?.code).toBe(4429)
+    release()
+    await first
+    expect(seating.attachment?.phase).toBe('active')
+    const session = (await get('session')) as { orphanedAt: number | null }
+    expect(session.orphanedAt).toBeNull()
+    // Even with a stale mark, a live seat never re-arms the alarm at once.
+    await put('session', { ...session, orphanedAt: 1 })
+    Reflect.set(h.relay, 'sessionCache', undefined)
+    await h.relay.alarm()
+    const alarm = await storage.getAlarm()
+    expect(alarm === null || alarm > Date.now() + 1_000).toBe(true)
+  })
 })
+

@@ -165,6 +165,9 @@ export abstract class HostRelayHandshake extends HostRelayBase {
     delete a.hello
     delete a.rebind
     this.attach(ws, a)
+    // A concurrent proof that failed may have orphaned the session while this one was seating.
+    const session = await this.readSession()
+    if (session?.generation === generation && session.orphanedAt !== null) { await this.saveSession({ ...session, orphanedAt: null }).catch(() => {}) }
     const details = a.caps.includes(RELAY_HOST_CAPABILITY_PENDING_CONN_DETAILS)
     const activeConnIds: string[] = []
     const pendingConns: Record<string, unknown>[] = []
