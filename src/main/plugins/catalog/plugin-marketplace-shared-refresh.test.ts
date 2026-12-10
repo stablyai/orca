@@ -97,6 +97,7 @@ describe('sharedSourceRefresh', () => {
 describe('refreshInstalledPluginCatalog', () => {
   const pluginKey = 'acme.viewer'
   const catalog = { kind: 'git' as const, url: 'https://example.com/catalog.git', ref: 'main' }
+  const plugin = { kind: 'git' as const, url: 'https://example.com/viewer.git', ref: 'main' }
 
   function setup(options: {
     offered?: { version: string; minimumOrca: string } | 'no-listing'
@@ -110,29 +111,58 @@ describe('refreshInstalledPluginCatalog', () => {
           settle = resolve
         })
     )
-    const findPlugin = vi.fn(async () => {
+    const findPlugin = vi.fn(async (): Promise<PluginMarketplaceListing | null> => {
       if (options.lookupFails) {
         throw new Error('marketplace snapshot is invalid')
       }
       const offered = options.offered
-      return offered === 'no-listing' ? null : ({ release: offered } as PluginMarketplaceListing)
+      if (offered === 'no-listing') {
+        return null
+      }
+      return {
+        marketplaceSourceId: 'src-a',
+        marketplaceUrl: catalog.url,
+        marketplaceName: 'Catalog',
+        marketplaceOwner: 'acme',
+        marketplaceCommit: 'a'.repeat(40),
+        pluginKey,
+        source: plugin,
+        categories: [],
+        official: false,
+        bundled: false,
+        ...(offered
+          ? {
+              release: {
+                ...offered,
+                commit: 'b'.repeat(40),
+                contentHash: 'c'.repeat(64),
+                execution: 'data'
+              }
+            }
+          : {})
+      }
     })
-    const services = {
+    const services: Parameters<typeof refreshInstalledPluginCatalog>[0] = {
       installer: {
         readInstallLockfile: async () => ({
           version: 1,
           plugins: {
             [pluginKey]: {
+              pluginKey,
               version: '1.0.0',
               source: {
                 kind: 'marketplace',
                 marketplace: { url: catalog.url, ref: catalog.ref, resolvedCommit: 'a'.repeat(40) },
-                plugin: { url: 'https://example.com/viewer.git', ref: 'main' }
-              }
+                plugin
+              },
+              resolvedCommit: 'b'.repeat(40),
+              contentHash: 'd'.repeat(64),
+              consentFingerprint: 'fingerprint',
+              installedAt: 0
             }
           }
         }),
-        releaseCompatibilityError: (listing: PluginMarketplaceListing) =>
+        releaseCompatibilityError: (listing) =>
           listing.release ? pluginCatalogReleaseCompatibilityError(listing.release, '1.4.0') : null
       },
       marketplace: {
@@ -140,13 +170,16 @@ describe('refreshInstalledPluginCatalog', () => {
           {
             ...stateFor('src-a', 0),
             source: catalog,
-            marketplace: options.cached === false ? null : { resolvedCommit: 'a'.repeat(40) }
+            marketplace:
+              options.cached === false
+                ? null
+                : { name: 'Catalog', owner: 'acme', resolvedCommit: 'a'.repeat(40), fetchedAt: 0 }
           }
         ],
         findPlugin,
         refreshSourceShared
       }
-    } as unknown as Parameters<typeof refreshInstalledPluginCatalog>[0]
+    }
     return { services, findPlugin, refreshSourceShared, settle: () => settle() }
   }
 
