@@ -242,7 +242,7 @@ function createAccountSwitchController(
 
 export function start(
   context: StructuredAgentSessionMutationContext,
-  host: Pick<StructuredAgentSessionHost, 'send' | 'deps' | 'conversation' | 'changeThreadGoal'>,
+  host: Parameters<typeof usageLimitContinueHostCalls>[0],
   delivery: Pick<
     StructuredAgentSessionClientDelivery,
     'publishStatus' | 'readUsageLimitCut' | 'reobserveTurnEnd'

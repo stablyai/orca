@@ -78,11 +78,22 @@ async function dueChatWithGoal(status: AgentJournalThreadGoalStatus) {
   const cut = (await journal.reads.usageLimitCut())!
   continuations = async () => (await journal.reads.pendingSubmissions()).map(({ origin }) => origin)
   clock = RESET + 20_000
-  // As Codex reports the continue's turn once it starts; the fake provider runs no turn itself.
-  let continueRuns = true
+  // As Codex reports the continue: accepted, and its turn running only once turn/started lands.
+  // The fake provider never answers either, so the case sets both.
+  let continueState: 'accepted' | 'rejected' = 'accepted'
+  let continueRuns = false
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the goal change only checks that a turn runs.
   const continueTurn = { turnId: 'continue', item: {} as AgentJournalRenderItem }
-  journal.reads.runningTurn = async () => (continueRuns ? continueTurn : null)
+  let runningReads = 0
+  journal.reads.runningTurn = async () => {
+    runningReads += 1
+    return continueRuns ? continueTurn : null
+  }
+  const submission = journal.reads.submission.bind(journal.reads)
+  journal.reads.submission = async (id) => {
+    const row = await submission(id)
+    return row && { ...row, dispatchState: continueState }
+  }
   // Each resume the accepted continue starts, so a case can await its end instead of sleeping.
   const resumes: Promise<void>[] = []
   const deps = host.usageLimitContinue['deps']
@@ -98,7 +109,17 @@ async function dueChatWithGoal(status: AgentJournalThreadGoalStatus) {
     resumes,
     /** As if the user pressed Stop as the continue was accepted: no continue is left to join. */
     stopContinue: () => {
-      continueRuns = false
+      continueState = 'rejected'
+    },
+    runningReads: () => runningReads,
+    /** The continue's turn/started reaches the journal, after its acceptance. */
+    startContinueTurn: () => {
+      continueRuns = true
+      return journal.appendItem(
+        { provider: 'orca', clientMessageId: 'continue-started' },
+        { kind: 'status', text: 'Continuing' },
+        { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
     },
     submitted,
     continuations,
@@ -117,9 +138,15 @@ async function dueChatWithGoal(status: AgentJournalThreadGoalStatus) {
   }
 }
 
-it('resumes a usage-limited goal once, after the automatic continue is accepted', async () => {
-  const { host, changeThreadGoal, submitted, resumes } = await dueChatWithGoal('usageLimited')
+it('resumes a usage-limited goal once the accepted continue’s turn starts', async () => {
+  const { host, changeThreadGoal, submitted, resumes, runningReads, startContinueTurn } =
+    await dueChatWithGoal('usageLimited')
   await host.usageLimitContinue.tick()
+  expect(resumes).toHaveLength(1)
+  // Accepted but not yet running when first looked at: the goal waits for the turn.
+  await vi.waitFor(() => expect(runningReads()).toBeGreaterThan(0))
+  expect(changeThreadGoal).not.toHaveBeenCalled()
+  await startContinueTurn()
   await Promise.all(resumes)
   expect(changeThreadGoal).toHaveBeenCalledTimes(1)
   expect(changeThreadGoal.mock.calls[0][0]).toMatchObject({
