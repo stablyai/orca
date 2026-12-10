@@ -37,14 +37,14 @@ it('projects switchesTo across queued cards, keeps same-agent cards steerable af
   expect(cards.map((card) => card.switchesTo)).toEqual([undefined, 'codex', 'claude'])
   expect(cards.map((card) => card.targetsOtherAgent)).toEqual([undefined, true, undefined])
   expect(cards.map((card) => queuedMessageCardSteers(card))).toEqual([true, false, true])
-  expect(cards.map((card) => card.waitsForAgent)).toEqual([undefined, true, undefined])
-  expect(queuedMessageCardSendNowAction(cards[1]!, true, false)).toBeNull()
+  expect(cards.map((card) => card.waitsForAgent)).toEqual([undefined, undefined, undefined])
+  expect(queuedMessageCardSendNowAction(cards[1]!, true, false)).toBe('interrupt')
   expect(queuedMessageCardSendNowAction(cards[2]!, true, false)).toBe('steer')
   expect(queuedMessageCardSendNowAction(cards[2]!, true, true)).toBe('interrupt')
   expect(queuedAgentSwitch(cards)).toEqual({ agent: 'codex', messageId: 'm2' })
 })
 
-it('blocks busy steer and send-now on consecutive cross-agent cards targeting the same other agent', () => {
+it('never steers consecutive cross-agent cards targeting the same other agent; they interrupt', () => {
   const cards = projectQueuedMessageCards(
     [message('m1', 0, 'codex'), message('m2', 1, 'codex')],
     [],
@@ -53,10 +53,10 @@ it('blocks busy steer and send-now on consecutive cross-agent cards targeting th
 
   expect(cards.map((card) => card.switchesTo)).toEqual(['codex', undefined])
   expect(cards.map((card) => card.targetsOtherAgent)).toEqual([true, true])
-  expect(cards.map((card) => card.waitsForAgent)).toEqual([true, true])
+  expect(cards.map((card) => card.waitsForAgent)).toEqual([undefined, undefined])
   expect(cards.map((card) => queuedMessageCardSteers(card))).toEqual([false, false])
-  expect(queuedMessageCardSendNowAction(cards[1]!, true, false)).toBeNull()
-  expect(queuedMessageCardSendNowAction(cards[1]!, true, true)).toBeNull()
+  expect(queuedMessageCardSendNowAction(cards[1]!, true, false)).toBe('interrupt')
+  expect(queuedMessageCardSendNowAction(cards[1]!, true, true)).toBe('interrupt')
   expect(queuedMessageCardSendNowAction(cards[1]!, false, false)).toBe('send')
 })
 
@@ -68,6 +68,8 @@ it('does not let returned or paused cards advance the agent cursor or determine 
   )
   expect(sameTargetAfterReturned.map((card) => card.switchesTo)).toEqual(['codex', 'codex'])
   expect(queuedAgentSwitch(sameTargetAfterReturned)).toEqual({ agent: 'codex', messageId: 'm2' })
+  // The host refuses a returned pick until the turn ends, so it offers no send meanwhile.
+  expect(sameTargetAfterReturned.map((card) => card.waitsForAgent)).toEqual([true, undefined])
 
   const activeAgentAfterReturned = projectQueuedMessageCards(
     [message('m1', 0, 'codex', { state: 'returned' }), message('m2', 1, 'claude')],
@@ -93,10 +95,10 @@ it('does not let returned or paused cards advance the agent cursor or determine 
   expect(queuedAgentSwitch(onlyPausedSwitch)).toBeNull()
 })
 
-it('omits busy send-now action on cross-agent cards while keeping idle Send and same-agent switch cards working', () => {
+it('offers Interrupt & send on busy cross-agent cards while keeping idle Send and same-agent switch cards working', () => {
   const crossAgentCard = { hold: 'turn' as const, targetsOtherAgent: true as const }
-  expect(queuedMessageCardSendNowAction(crossAgentCard, true, false)).toBeNull()
-  expect(queuedMessageCardSendNowAction(crossAgentCard, true, true)).toBeNull()
+  expect(queuedMessageCardSendNowAction(crossAgentCard, true, false)).toBe('interrupt')
+  expect(queuedMessageCardSendNowAction(crossAgentCard, true, true)).toBe('interrupt')
   expect(queuedMessageCardSendNowAction(crossAgentCard, false, false)).toBe('send')
 
   const sameAgentAfterSwitch = { hold: 'turn' as const, switchesTo: 'claude' }

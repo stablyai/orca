@@ -63,7 +63,8 @@ export type QueuedMessageCard = {
   command?: true
   /** The host refuses an edit (a command, an automation's run), so no Edit is offered. */
   notEditable?: true
-  /** A command card while the agent works: it offers no send until the agent is idle. */
+  /** A command, or a returned card for another agent, while the agent works: it offers no send
+   *  until the agent is idle. */
   waitsForAgent?: true
   pausedReason?: string
   returnedReason?: string | null
@@ -183,7 +184,9 @@ export function projectQueuedMessageCards(
       ...(resumeEligible ? { resumeEligible: true as const } : {}),
       ...(queuedMessageEditableText(message.body) === null ? { notEditable: true as const } : {}),
       ...(message.body.command !== undefined ? { command: true as const } : {}),
-      ...((message.body.command !== undefined || targetsOtherAgent) && session.agentWorking
+      ...((message.body.command !== undefined ||
+        (targetsOtherAgent && message.state === 'returned')) &&
+      session.agentWorking
         ? { waitsForAgent: true as const }
         : {}),
       ...(switchesTo !== undefined ? { switchesTo } : {}),
