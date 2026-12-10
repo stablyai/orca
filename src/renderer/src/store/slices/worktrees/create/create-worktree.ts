@@ -27,7 +27,8 @@ import {
 } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { showCreatedWorktreeBaseRefNotices } from './created-worktree-base-ref-notices'
 import { applyCreatedWorktree } from './created-worktree-state-merge'
-import type { WorktreeCreateRequest } from './worktree-create-payload'
+import { pickClientHookSettings, type WorktreeCreateRequest } from './worktree-create-payload'
+import { repoMatchesHostIdentity } from '../../../repos/repo-host-identity'
 import { holdCreatedSidebarWorkspace } from '@/components/sidebar/sidebar-feed/sidebar-pending-layer'
 import { resolveCreateCrossStoreParent } from './worktree-create-cross-store-parent'
 import { runCreateAttempt } from './worktree-create-attempt'
@@ -118,6 +119,15 @@ export function createCreateWorktree(
         requestedHostId: options?.executionHostId,
         resolveOwnHostId: () => repoHostId(get(), repoId)
       })
+      const createSettings = get().settings
+      // Runtime creates run on the host, whose store never saw this machine's local Settings scripts.
+      const clientHookSettings =
+        target.kind === 'environment'
+          ? pickClientHookSettings(
+              get().repos.find((repo) => repoMatchesHostIdentity(repo, repoId, creationHostId))
+                ?.hookSettings
+            )
+          : undefined
       if (options?.branchIntent === 'create-exact') {
         if (options.provisionedRoot) {
           throw new Error('An exact-name create cannot adopt a provisioned root.')
@@ -192,7 +202,8 @@ export function createCreateWorktree(
               manualOrder
             },
             target,
-            pickClientWorktreeCreateSettings(get().settings)
+            pickClientWorktreeCreateSettings(createSettings),
+            clientHookSettings
           )
           if (lostRequestedParent(outcome, parent, target)) {
             warnParentDroppedOnce()

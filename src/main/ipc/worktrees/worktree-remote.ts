@@ -1953,6 +1953,7 @@ async function performLocalWorktreeCreate(
   let setup: CreateWorktreeResult['setup']
   let defaultTabs: CreateWorktreeResult['defaultTabs']
   let setupTrustMismatch: SetupTrustMismatch | undefined
+  let setupFailureWarning: string | undefined
   await timing.time('prepare_setup', async () => {
     const createdYamlHooks = await loadHooksAsync(worktreePath)
     const createdEffectiveHooks = getEffectiveHooksFromConfig(repo, createdYamlHooks)
@@ -2004,6 +2005,11 @@ async function performLocalWorktreeCreate(
         // Target branch can add unseen hooks; skip unapproved setup without failing the existing workspace.
         console.warn(`[hooks] setup hook skipped for ${worktreePath}:`, error)
       }
+    }
+    // An explicit run with no script anywhere on this host must not pass silently.
+    if (!setupScript && setupDecision === 'run' && !setupTrustMismatch) {
+      setupFailureWarning =
+        'Setup did not run: no setup script is configured for this project on this host.'
     }
     if (setupScript && shouldLaunchSetup) {
       try {
@@ -2068,6 +2074,7 @@ async function performLocalWorktreeCreate(
     staleBaseWarning,
     includeCopyWarning,
     addResult.upstreamWarning,
+    setupFailureWarning,
     stagedStartup.warning
   ]
     .filter((warning): warning is string => Boolean(warning))
