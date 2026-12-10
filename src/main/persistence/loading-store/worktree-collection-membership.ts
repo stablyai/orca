@@ -30,25 +30,37 @@ export function normalizeWrittenCollectionIds(state: PersistedState, updated: Wo
 /** Drops memberships of deleted collections; returns whether load must rewrite the profile. */
 export function pruneCollectionMemberships(state: PersistedState): boolean {
   const live = liveCollectionIds(state)
+  // Why: one row object can back both maps, and warm saves memoize rows by reference, so a
+  // changed row is replaced (once, everywhere it appears) instead of edited in place.
+  const replacements = new Map<WorktreeMeta, WorktreeMeta>()
   let changed = false
-  for (const meta of Object.values(state.worktreeMeta ?? {})) {
-    // Why: corrupt non-object entries are dropped later by the worktreeMeta normalizer.
-    if (typeof meta !== 'object' || meta === null || Array.isArray(meta)) {
-      continue
-    }
-    if (!('collectionIds' in meta)) {
-      continue
-    }
-    const raw: unknown = meta.collectionIds
-    normalizeMembership(meta, live)
-    const next = meta.collectionIds
-    // Why: any delta (dropped key, dedupe, reorder at equal length) must persist or it recurs.
-    if (
-      !Array.isArray(raw) ||
-      next?.length !== raw.length ||
-      !next.every((id, index) => id === raw[index])
-    ) {
-      changed = true
+  for (const rows of [state.worktreeMeta, state.worktreeMetaByIdentity]) {
+    for (const [key, meta] of Object.entries(rows ?? {})) {
+      // Why: corrupt non-object entries are dropped later by the worktreeMeta normalizer.
+      if (typeof meta !== 'object' || meta === null || Array.isArray(meta)) {
+        continue
+      }
+      if (!('collectionIds' in meta)) {
+        continue
+      }
+      let next = replacements.get(meta)
+      if (!next) {
+        const raw: unknown = meta.collectionIds
+        const pruned = { ...meta }
+        normalizeMembership(pruned, live)
+        const ids = pruned.collectionIds
+        // Why: any delta (dropped key, dedupe, reorder at equal length) must persist or it recurs.
+        const differs =
+          !Array.isArray(raw) ||
+          ids?.length !== raw.length ||
+          !ids.every((id, index) => id === raw[index])
+        next = differs ? pruned : meta
+        replacements.set(meta, next)
+      }
+      if (next !== meta && rows) {
+        rows[key] = next
+        changed = true
+      }
     }
   }
   return changed

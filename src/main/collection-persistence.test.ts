@@ -2,12 +2,16 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { LOCAL_EXECUTION_HOST_ID } from '../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toSshExecutionHostId
+} from '../shared/execution-host/execution-host'
 import {
   hostWorktreeTarget,
   type HostWorktreeTarget
 } from '../shared/worktree/host-qualified-identity'
 import {
+  closeTestStores,
   createStore,
   makeRepo,
   readDataFile,
@@ -36,7 +40,8 @@ describe('Store collections', () => {
     })
   })
 
-  afterEach(() => {
+  afterEach(async () => {
+    await closeTestStores()
     rmSync(testState.dir, { recursive: true, force: true })
   })
 
@@ -124,6 +129,27 @@ describe('Store collections', () => {
     expect(store.getWorktreeMeta('repo-api::/wt/both')?.collectionIds).toEqual([billing.id])
     const orphan = store.getWorktreeMeta('repo-api::/wt/only-approvals')
     expect(orphan?.collectionIds).toBeUndefined()
+  })
+
+  it('persists a delete after warm saves, on every host copy of the worktree', async () => {
+    const store = await createStore()
+    const approvals = store.createCollection({ name: 'Approve PRs' })
+    const billing = store.createCollection({ name: 'Billing migration' })
+    const twin = 'repo-api::/wt/twin'
+    const sshHost = toSshExecutionHostId('box')
+    store.setWorktreeMeta(localTarget(twin), { collectionIds: [approvals.id, billing.id] })
+    store.setWorktreeMeta(hostWorktreeTarget({ id: twin, hostId: sshHost }), {
+      collectionIds: [approvals.id]
+    })
+    store.flush()
+    // Why: a second save warms the per-row JSON cache, which an in-place prune would bypass.
+    store.setWorktreeMeta(localTarget(twin), { comment: 'warm' })
+    store.flush()
+
+    expect(store.deleteCollection(approvals.id)).toBe(true)
+    store.flush()
+    expect(readDataFile().worktreeMeta[twin].collectionIds).toEqual([billing.id])
+    expect(store.getWorktreeMetaForHost(twin, sshHost)?.collectionIds).toBeUndefined()
   })
 
   it('prunes dangling membership ids on load', async () => {
