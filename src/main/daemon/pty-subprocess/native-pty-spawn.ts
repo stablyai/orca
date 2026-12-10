@@ -14,7 +14,7 @@ import {
   isWindowsPowerShellShellPath,
   type WindowsPowerShellStartupCommandStaging
 } from '../../providers/shell-launch/windows/shell-args'
-import { prepareUnifiedPtyHost, spawnUnifiedPty } from '../../pty/rust-pty-host/pty-backend'
+import { spawnUnifiedPty } from '../../pty/rust-pty-host/pty-backend'
 import { takePtySpawnRetirement } from '../../pty/rust-pty-host/rust-pty-spawn-retirement'
 import { assignHostProcessToKillOnCloseJob } from '../../windows/windows-pty-job'
 import { wrapPtySpawnInTerminalScope } from '../process-scopes/terminal-scopes-runtime'
@@ -78,11 +78,8 @@ export async function spawnNativeDaemonPty(args: {
     cwd: string
   ): Promise<{ proc: pty.IPty; physicalOwner: DaemonPtyPhysicalOwner }> => {
     args.signal?.throwIfAborted()
-    args.assertCreateAllowed?.()
     assertWslDistroAllowed(shellPath, shellArgs)
     const tcc = wrapShellSpawnForMacosTccAttribution(shellPath, shellArgs, args.env)
-    // Connect/launch the terminal host before wrapping so Linux terminal scopes bind to its slice.
-    const preparedRustHost = await prepareUnifiedPtyHost(args.signal)
     const wrapped = wrapPtySpawnInTerminalScope(tcc.file, tcc.args, args.env)
     // Establish the host job before spawning so Windows PTYs inherit membership.
     if (process.platform === 'win32') {
@@ -100,7 +97,6 @@ export async function spawnNativeDaemonPty(args: {
         rows: args.rows,
         cwd,
         env: wrapped.env,
-        preparedRustHost,
         ...(args.signal ? { signal: args.signal } : {})
       })
       // Linux-only, and an older process-host left by a partial update lacks it (#51055).
