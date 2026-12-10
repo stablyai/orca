@@ -25,8 +25,7 @@ export class AcpSteerReadPoint {
   private quiet = false
   /** The last step's running calls; an older one still running is background work. */
   private readonly calls = new Set<string>()
-  /** This prompt's tool calls still running: a later update of one is not new output. Bounded by
-   *  the calls running at once, across every group a steer chain promotes. */
+  /** This prompt's running tool calls, added only at a start, so bounded by those running. */
   private readonly seen = new Set<string>()
   /** 'held': the step in progress may predate the steers; 'anchored': the next output reads them. */
   private point: 'none' | 'held' | 'anchored' | 'reached' = 'none'
@@ -117,18 +116,19 @@ export class AcpSteerReadPoint {
   private observeCall(
     update: Extract<SessionUpdate, { sessionUpdate: 'tool_call' | 'tool_call_update' }>
   ): boolean {
-    this.output = true
     const id = update.toolCallId
     const starts = update.sessionUpdate === 'tool_call'
+    this.output ||= starts || this.calls.has(id)
     const unseen = !this.seen.has(id)
     const done = update.status === 'completed' || update.status === 'failed'
-    this.seen[done ? 'delete' : 'add'](id)
     if (done) {
+      this.seen.delete(id)
       // With its last call done, the agent starts its next step.
       if ((this.calls.delete(id) || starts) && this.calls.size === 0) {
         this.generating = true
       }
     } else if (starts) {
+      this.seen.add(id)
       this.calls.add(id)
       if (this.point === 'held' && unseen && this.generating) {
         // A step's calls follow its end, even one whose usage came before any output.
@@ -139,8 +139,8 @@ export class AcpSteerReadPoint {
       }
       this.generating = false
     }
-    // A known call's update, or the late end of one no longer running, is no new step.
-    if (!unseen || (done && !starts)) {
+    // Only an unseen call's start is a new step; no update is, nor a late patch of an ended call.
+    if (!unseen || !starts) {
       return false
     }
     return this.outputSeen()

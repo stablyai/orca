@@ -17,6 +17,12 @@ const call = (toolCallId: string): SessionUpdate => ({
   title: 'Run ls',
   status: 'in_progress'
 })
+/** A late patch of a call: no status, or still in progress. */
+const patch = (toolCallId: string, status?: 'in_progress'): SessionUpdate => ({
+  sessionUpdate: 'tool_call_update',
+  toolCallId,
+  ...(status ? { status } : {})
+})
 const done = (toolCallId: string): SessionUpdate => ({
   sessionUpdate: 'tool_call_update',
   toolCallId,
@@ -35,6 +41,10 @@ function promote(groups: number): AcpSteerReadPoint {
     point.observe(thought('Working.'))
     point.observe(usage)
     point.steerSent(true)
+    // A late patch of the last group's ended call neither counts nor releases the steer.
+    expect(point.observe(patch(`call-${group - 1}`))).toBe(false)
+    expect(point.observe(patch(`call-${group - 1}`, 'in_progress'))).toBe(false)
+    expect(point.reached).toBe(false)
     expect(point.observe(call(`call-${group}`))).toBe(true)
     point.observe(done(`call-${group}`))
     point.cleared()
