@@ -969,7 +969,8 @@ import {
   GitRemoteCommitUrl,
   GitRemoteFileUrl,
   GitSwitchBranch,
-  GitTargetedRemote
+  GitTargetedRemote,
+  GitWorkingTreeCarry
 } from './source-control/git-params'
 import {
   GitTaskFolderCommitMember,
@@ -1827,6 +1828,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.bulkUnstage': GitBulkPaths,
   'git.cancelGenerateCommitMessage': WorktreeSelectorOfGitCoreParams,
   'git.cancelGeneratePullRequestFields': WorktreeSelectorOfGitCoreParams,
+  'git.carryWorkingTreeChanges': GitWorkingTreeCarry,
   'git.checkIgnored': GitCheckIgnored,
   'git.checkout': GitCheckout,
   'git.cherryPick': GitCommitAction,

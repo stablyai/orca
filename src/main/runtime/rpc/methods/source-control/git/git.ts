@@ -1,3 +1,4 @@
+import { GIT_STAGING_METHODS } from './git-staging-methods'
 import { GIT_STATUS_METHODS } from './git-status-methods'
 import { GIT_COMMIT_ACTION_METHODS } from './git-commit-action-methods'
 import { defineMethod } from '../../../core'
@@ -8,15 +9,11 @@ import { GIT_DIFF_METHODS } from './git-diff-methods'
 import {
   GitAbortOperation,
   GitBranchCompare,
-  GitBulkPaths,
-  GitBulkStage,
   GitCheckIgnored,
   GitCheckout,
   GitCommit,
   GitCommitCompare,
   GitContinueRebase,
-  GitFilePath,
-  GitResolveConflict,
   GitForkSync,
   GitHistory,
   GitRefs,
@@ -225,62 +222,7 @@ export const GIT_METHODS = [
       runtime.commitRuntimeGit(params.worktree, params.message)
   }),
   ...GIT_COMMIT_MESSAGE_GENERATION_METHODS,
-  defineMethod({
-    name: 'git.stage',
-    permission: 'workspace',
-    share: 'not-shared',
-    params: GitFilePath,
-    handler: async (params, { runtime }) =>
-      runtime.stageRuntimeGitPath(params.worktree, params.filePath)
-  }),
-  defineMethod({
-    name: 'git.bulkStage',
-    permission: 'workspace',
-    share: 'not-shared',
-    params: GitBulkStage,
-    handler: async (params, { runtime }) =>
-      runtime.bulkStageRuntimeGitPaths(params.worktree, params.filePaths, params.scope)
-  }),
-  defineMethod({
-    name: 'git.resolveConflict',
-    permission: 'workspace',
-    share: 'not-shared',
-    params: GitResolveConflict,
-    handler: async (params, { runtime }) =>
-      runtime.resolveRuntimeGitConflict(params.worktree, params.filePath, params.resolution)
-  }),
-  defineMethod({
-    name: 'git.unstage',
-    permission: 'workspace',
-    share: 'not-shared',
-    params: GitFilePath,
-    handler: async (params, { runtime }) =>
-      runtime.unstageRuntimeGitPath(params.worktree, params.filePath)
-  }),
-  defineMethod({
-    name: 'git.bulkUnstage',
-    permission: 'workspace',
-    share: 'not-shared',
-    params: GitBulkPaths,
-    handler: async (params, { runtime }) =>
-      runtime.bulkUnstageRuntimeGitPaths(params.worktree, params.filePaths)
-  }),
-  defineMethod({
-    name: 'git.discard',
-    permission: 'workspace',
-    share: 'not-shared',
-    params: GitFilePath,
-    handler: async (params, { runtime }) =>
-      runtime.discardRuntimeGitPath(params.worktree, params.filePath)
-  }),
-  defineMethod({
-    name: 'git.bulkDiscard',
-    permission: 'workspace',
-    share: 'not-shared',
-    params: GitBulkPaths,
-    handler: async (params, { runtime }) =>
-      runtime.bulkDiscardRuntimeGitPaths(params.worktree, params.filePaths)
-  }),
+  ...GIT_STAGING_METHODS,
   defineMethod({
     name: 'git.remoteFileUrl',
     permission: 'workspace',
