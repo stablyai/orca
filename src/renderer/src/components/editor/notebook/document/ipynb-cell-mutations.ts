@@ -86,6 +86,15 @@ export function updateIpynbCellKind(
   return serializeNotebook(root)
 }
 
+function nbformatMinor(root: Record<string, unknown>): number {
+  return typeof root.nbformat_minor === 'number' ? root.nbformat_minor : 0
+}
+
+// Why: cell ids arrived in nbformat 4.5; older schemas reject one as an unknown property.
+function newCellIdField(root: Record<string, unknown>): { id?: string } {
+  return nbformatMinor(root) >= 5 ? { id: createBrowserUuid() } : {}
+}
+
 export function insertIpynbCell(
   content: string,
   index: number,
@@ -96,7 +105,7 @@ export function insertIpynbCell(
   const cells = root.cells as unknown[]
   const nextCell: Record<string, unknown> = {
     cell_type: kind,
-    id: createBrowserUuid(),
+    ...newCellIdField(root),
     metadata: {},
     source: []
   }
@@ -115,7 +124,7 @@ export function deleteIpynbCell(content: string, index: number): string {
   if (cells.length <= 1) {
     cells.splice(0, cells.length, {
       cell_type: 'code',
-      id: createBrowserUuid(),
+      ...newCellIdField(root),
       metadata: {},
       execution_count: null,
       outputs: [],
@@ -208,9 +217,6 @@ export function withIpynbCellIds(content: string): string {
   for (const cell of cells) {
     cell.id = typeof cell.id === 'string' ? cell.id : createBrowserUuid()
   }
-  root.nbformat_minor = Math.max(
-    typeof root.nbformat_minor === 'number' ? root.nbformat_minor : 0,
-    5
-  )
+  root.nbformat_minor = Math.max(nbformatMinor(root), 5)
   return serializeNotebook(root)
 }
