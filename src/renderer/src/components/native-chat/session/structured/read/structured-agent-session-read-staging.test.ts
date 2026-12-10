@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionSubscribeEvent } from '../../../../../../../shared/agent-session/agent-session-wire'
 import type { AgentJournalRenderItem } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { STRUCTURED_AGENT_SESSION_CLIENT_COALESCE_MS } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-coalescer'
+import {
+  createStructuredAgentSessionEventCoalescer,
+  STRUCTURED_AGENT_SESSION_CLIENT_COALESCE_MS
+} from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-coalescer'
+import {
+  createNativeChatReplyRevealTracker,
+  trackNativeChatReplyRows
+} from '../../../../../../../shared/native-chat/transcript/row-content/native-chat-reply-reveals'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AppState } from '@/store/types'
 import { documentHeldDrawnCount } from './document-viewer-visibility'
@@ -11,16 +18,37 @@ import type { startStructuredAgentSessionReadTransport } from './structured-agen
 
 type TransportOptions = Parameters<typeof startStructuredAgentSessionReadTransport>[0]
 
-const transportMock = vi.hoisted((): { current: TransportOptions | null } => ({
+type MockTransportHandle = TransportOptions & {
+  pushCoalesced: (
+    event: AgentSessionSubscribeEvent,
+    options?: { opensSubscription?: boolean }
+  ) => void
+}
+
+const transportMock = vi.hoisted((): { current: MockTransportHandle | null } => ({
   current: null
 }))
 
 vi.mock('./structured-agent-session-read-transport', () => ({
   startStructuredAgentSessionReadTransport: (options: TransportOptions) => {
-    transportMock.current = options
+    const coalescer = createStructuredAgentSessionEventCoalescer(options.applyEvent)
+    const handle: MockTransportHandle = {
+      ...options,
+      pushCoalesced: (event, eventOptions) => {
+        if (eventOptions?.opensSubscription) {
+          coalescer.flush()
+          options.applyEvent(event, { opensSubscription: true })
+          return
+        }
+        coalescer.push(event)
+      }
+    }
+    transportMock.current = handle
     return {
+      flush: () => coalescer.flush(),
       dispose: () => {
-        if (transportMock.current === options) {
+        coalescer.dispose()
+        if (transportMock.current === handle) {
           transportMock.current = null
         }
       },
@@ -231,6 +259,64 @@ describe('warm read owner catch-up staging', () => {
     expect(vi.getTimerCount()).toBe(0)
     expect(listener).not.toHaveBeenCalled()
 
+    unsubscribe()
+  })
+
+  it('flushes coalesced live-tail streaming rows into the single catch-up commit so they snap without pacing', () => {
+    const sessionId = 'stage-flush-coalesced-live-tail'
+    const owner = warmOwner(sessionId)
+    const listener = vi.fn()
+    const unsubscribe = owner.subscribe(listener)
+    const tracker = createNativeChatReplyRevealTracker()
+    const initialIds = owner.getSnapshot().state.items.map((item) => item.itemId)
+    trackNativeChatReplyRows(
+      tracker,
+      initialIds,
+      new Set(initialIds),
+      documentHeldDrawnCount(sessionId)
+    )
+
+    const stopWarm = owner.activate(EFFECTS)
+    // T0: opening frame bypasses coalescing (opensSubscription: true) and arms the 48 ms stage timer.
+    transportMock.current!.pushCoalesced(
+      {
+        type: 'batch',
+        sessionId,
+        batch: {
+          cursor: { epoch: 'epoch-1', sequence: 1 },
+          items: [],
+          removedItemIds: [],
+          submissions: []
+        }
+      },
+      { opensSubscription: true }
+    )
+    expect(listener).not.toHaveBeenCalled()
+
+    // T0 + 5 ms: host sends assistant-only live-tail batch, held by the coalescer's own 48 ms timer.
+    vi.advanceTimersByTime(5)
+    transportMock.current!.pushCoalesced(batchEvent(sessionId, 2, 'streaming reply backlog'))
+    expect(listener).not.toHaveBeenCalled()
+
+    // T0 + 48 ms: stageTimer fires and must flush the coalescer into the same single commit.
+    vi.advanceTimersByTime(STRUCTURED_AGENT_SESSION_CLIENT_COALESCE_MS - 5)
+    expect(listener).toHaveBeenCalledTimes(1)
+    const idsAfterRelease = owner.getSnapshot().state.items.map((item) => item.itemId)
+    expect(idsAfterRelease).toEqual(['item-1', 'item-2'])
+    const reveals = trackNativeChatReplyRows(
+      tracker,
+      idsAfterRelease,
+      new Set(idsAfterRelease),
+      documentHeldDrawnCount(sessionId)
+    )
+    expect(reveals.begun.has('item-2')).toBe(false)
+
+    // No delayed second commit when the coalescer's original 48 ms window would have elapsed.
+    vi.advanceTimersByTime(100)
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(vi.getTimerCount()).toBe(0)
+
+    stopWarm()
     unsubscribe()
   })
 })

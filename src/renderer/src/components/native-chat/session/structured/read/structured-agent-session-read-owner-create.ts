@@ -66,6 +66,12 @@ export function createReadOwner(
   }
   const releaseStaging = (markHeldDrawn = true): void => {
     clearStageTimer()
+    if (markHeldDrawn && isStaging()) {
+      // Flush coalesced live-tail frames into this staged commit; keep stageCurrentSeen set so apply() cannot re-arm stageTimer.
+      stageCurrentSeen = true
+      transport.flushPending()
+      clearStageTimer()
+    }
     stageCurrentSeen = false
     releaseStore(markHeldDrawn ? () => markDocumentHeldDrawn(sessionId) : undefined)
   }
