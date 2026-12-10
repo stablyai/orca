@@ -110,14 +110,22 @@ function linkedTo(
 }
 
 /**
- * The sign-in moves to a bot's Connectors tab first. From Settings the browser page leaves
- * Settings; from a chat the setup dialog closes. The tab keeps the code, the failure, and Cancel
- * in view either way.
+ * The sign-in moves to a bot's Connectors tab first, then `startSignIn` runs. From Settings the
+ * browser page leaves Settings; from a chat the setup dialog closes. The tab keeps the code, the
+ * failure, and Cancel in view either way. From Settings both wait for its discard check, so Cancel
+ * starts no sign-in; otherwise they run right away.
  */
-export function showSignInBesidePage(hostId: ExecutionHostId, bot: Bot | null): void {
+export function showSignInBesidePage(
+  hostId: ExecutionHostId,
+  bot: Bot | null,
+  startSignIn: () => void
+): void {
   const target = bot ?? readHostBots(hostId)[0]
   if (target) {
-    openBotConnectorsTab(target)
+    // Starts whether or not the page opened, as without Settings: only Cancel holds it back.
+    openBotConnectorsTab(target, undefined, startSignIn)
+  } else {
+    startSignIn()
   }
 }
 
@@ -223,10 +231,13 @@ export function BotHostSignInControl({
         className="self-start"
         disabled={signIn.phase === 'starting'}
         onClick={() => {
-          if (!openInSystemBrowser) {
-            showSignInBesidePage(hostId, bot)
+          const start = (): void => void startBotHostSignIn(hostId, bot ?? undefined)
+          // A managed WSL host signs in in the system browser: nothing to show beside, so no Settings exit to wait for.
+          if (openInSystemBrowser) {
+            start()
+          } else {
+            showSignInBesidePage(hostId, bot, start)
           }
-          void startBotHostSignIn(hostId, bot ?? undefined)
         }}
       >
         {label}

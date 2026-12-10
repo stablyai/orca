@@ -3,7 +3,10 @@ import { useAppStore } from '@/store'
 import { stampBotHost } from '@/lib/bot-catalog-snapshot'
 import type { Bot } from '../../../../shared/bot-types'
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
-import { registerSettingsLeaveGuard } from '../settings/page/settings-leave-guard'
+import {
+  openSettingsWithUnsavedDraft,
+  type UnsavedSettings
+} from '../settings/page/settings-unsaved-draft.test-fixture'
 import { PAIRED_HOST } from './bot-host-twins.test-fixture'
 import { handOffConnectorSetup, takeConnectorSetup } from './connector-setup-handoff'
 
@@ -14,28 +17,13 @@ vi.mock('@/lib/bot-catalog', () => ({ openBotHome, readBots: () => [] }))
 // A bot on a paired host: only those hand their setup to the bot's page.
 const REMOTE_BOT = stampBotHost(PAIRED_HOST, makeTestBot({ id: 'bot-remote' }))
 
-/** Settings with an unsaved draft: its discard question waits until the test answers it. */
-function settingsWithUnsavedDraft(): { answer: (discard: boolean) => Promise<void> } {
-  let resolve: (discard: boolean) => void = () => {}
-  const unregister = registerSettingsLeaveGuard(
-    () =>
-      new Promise<boolean>((r) => {
-        resolve = r
-      })
-  )
-  cleanups.push(unregister)
-  useAppStore.setState({ settingsWindowOpen: true })
-  return {
-    answer: async (discard) => {
-      resolve(discard)
-      // Let leaveSettingsThen's continuation run.
-      await Promise.resolve()
-      await Promise.resolve()
-    }
-  }
-}
-
 const cleanups: (() => void)[] = []
+
+function settingsWithUnsavedDraft(): UnsavedSettings {
+  const settings = openSettingsWithUnsavedDraft()
+  cleanups.push(settings.close)
+  return settings
+}
 
 beforeEach(() => {
   openBotHome.mockReset()

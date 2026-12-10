@@ -37,8 +37,7 @@ export function BotHostSignInButton({
       <Button
         onClick={() => {
           onClose()
-          showSignInBesidePage(bot.hostId, bot)
-          void startBotHostSignIn(bot.hostId, bot)
+          showSignInBesidePage(bot.hostId, bot, () => void startBotHostSignIn(bot.hostId, bot))
         }}
       >
         {t('bots.host.signIn.start', 'Sign in on {{host}}', { host })}
