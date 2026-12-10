@@ -15630,7 +15630,7 @@
             "noAgentSessionsFound": "Agent のセッションが見つかりません",
             "noSessionsMatchFilters": "現在の絞り込み条件に一致するセッションはありません",
             "noAgentsSelected": "Agent が選択されていません",
-            "sessionId": "セッション ID",
+            "sessionId": "Agent セッション ID",
             "logPath": "ログパス",
             "agents": "Agent",
             "originalPaneUnavailable": "元のペインは利用できなくなりました。",
@@ -15720,7 +15720,7 @@
             "revealLog": "ログを表示",
             "openWorkingDirectory": "作業ディレクトリを開く",
             "revealArtifactsFolder": "成果物フォルダを表示",
-            "copySessionId": "セッション ID をコピー",
+            "copySessionId": "Agent セッション ID をコピー",
             "copyLogPath": "ログパスをコピー",
             "messageCount": "{{value0}} 件のメッセージ",
             "toggleSessionDetails": "{{value0}} のセッション詳細",
@@ -22740,10 +22740,10 @@
     },
     "terminalPane": {
       "TerminalContextMenu": {
-        "copySessionId": "セッション ID をコピー",
-        "copySessionIdSuccess": "セッション ID をコピーしました",
-        "copySessionIdError": "セッション ID のコピーに失敗しました",
-        "copySessionIdUnavailable": "コピーできるセッション ID がありません",
+        "copySessionId": "Agent セッション ID をコピー",
+        "copySessionIdSuccess": "Agent セッション ID をコピーしました",
+        "copySessionIdError": "Agent セッション ID のコピーに失敗しました",
+        "copySessionIdUnavailable": "コピーできる Agent セッション ID がありません",
         "copyOrcaSessionId": "Orca セッション ID をコピー",
         "orcaSessionIdTooltip": "この Agent に対する Orca の ID です。Agent CLI 独自のセッション ID とは別のものです。Agent は Orca を通じて互いを指すときにこれを使います。",
         "orcaSessionIdCopied": "Orca セッション ID をコピーしました",
@@ -22754,6 +22754,16 @@
       },
       "paste": {
         "clipboardUnpastable": "コピーしたファイルを貼り付けられませんでした。ターミナルにドラッグしてみてください。"
+      },
+      "CopyIdSubmenu": {
+        "agentSessionId": "Agent セッション ID",
+        "agentSessionIdTooltip": "この会話に対する Agent CLI 独自の ID（例: Claude、Codex）です。Orca の外で会話を再開するときに使います。",
+        "orcaSessionId": "Orca セッション ID",
+        "terminalId": "ターミナル ID",
+        "terminalIdTooltip": "`orca terminal` コマンドでこのターミナルを指定するための ID です。ターミナルを再起動すると変わります。",
+        "paneId": "ペイン ID",
+        "paneIdTooltip": "このペインに対する Orca の内部 ID（ORCA_PANE_KEY）です。デバッグ用です。",
+        "copyId": "ID をコピー"
       }
     },
     "jiraUserPicker": {
@@ -26506,7 +26516,7 @@
       "chatFind": "チャット内を検索",
       "terminalToggleNativeChat": "チャット UI とターミナルを切り替え",
       "terminalClosePane": "アクティブなペインを閉じる",
-      "terminalCopySessionId": "セッション ID をコピー",
+      "terminalCopySessionId": "Agent セッション ID をコピー",
       "terminalSplitRight": "ターミナルを右に分割",
       "terminalSplitDown": "ターミナルを下に分割",
       "terminalSwitchInputSource": "入力ソース / 言語を切り替え（ネイティブ）",

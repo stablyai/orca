@@ -108,7 +108,16 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     title: 'Copy Agent Session ID',
     group: 'Terminal Panes',
     scope: 'terminal',
-    searchKeywords: ['shortcut', 'terminal', 'pane', 'agent', 'copy', 'session id', 'fork'],
+    searchKeywords: [
+      'shortcut',
+      'terminal',
+      'pane',
+      'agent',
+      'copy',
+      'copy session id',
+      'session id',
+      'fork'
+    ],
     defaultBindings: platformBindings([])
   },
   {
