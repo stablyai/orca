@@ -3283,6 +3283,7 @@
       "sendAgainToTryOnceMore": "Send your message again to try once more.",
       "couldNotStart": "{{agent}} couldn't start.",
       "couldNotRestart": "{{agent}} couldn't restart.",
+      "mcpServerFailed": "The {{server}} MCP server failed to connect. Reconnect it or remove it.",
       "cliTooOld": "{{agent}} {{installedVersion}} is too old for chats. Update to {{minimumVersion}} or newer.",
       "startTimedOut": "{{agent}} took too long to start (no response to {{method}} after {{seconds}}s).",
       "startTimedOutKeepsHappening": "If this keeps happening, the computer running this chat may be overloaded.",
@@ -3301,6 +3302,8 @@
       "codexManagedNotSignedIn": "This Codex account isn't signed in. Sign in again in Codex Accounts settings.",
       "antigravityNotSignedIn": "Antigravity isn't signed in. Sign in under Settings → Accounts → Antigravity. Then send your message again.",
       "antigravitySystemNotSignedIn": "Antigravity isn't signed in. Sign in by running `agy` on the computer running this chat, then send your message again.",
+      "antigravityAccountTypeUnsupported": "Antigravity does not support the selected account type. Update Antigravity or change the account type in Settings.",
+      "antigravityCloudProjectMissing": "Google Agent Platform needs a Google Cloud project. Run `gcloud config set project <id>` or enter one in Settings.",
       "agentCommandNotSignedIn": "Sign in to {{agent}} with `{{loginCommand}}` on the computer running this chat.",
       "interactiveAgentNotSignedIn": "Sign in to {{agent}} by running `{{loginCommand}}` and using `{{slashCommand}}` on the computer running this chat.",
       "agentNotSignedIn": "Sign in to {{agent}}.",
@@ -3752,6 +3755,7 @@
       "notReportedMarker": "Not reported",
       "moreModels": "More models",
       "fewerModels": "Fewer models",
+      "legacyTag": "Legacy",
       "permissionModesNeedNewerOrca": "Every chat here uses the same permissions. Choosing a mode per chat needs a newer version."
     },
     "stopButton": {
@@ -4405,8 +4409,8 @@
         "checkFailed": "Couldn’t check {{computer}}",
         "agentOff": "Off in Agent settings on {{computer}}",
         "cantRunOn": "Can’t run on {{computer}}",
-        "remoteDesktop": "Runs on {{host}}. Open this chat on desktop to respond.",
-        "remoteUpdate": "Runs on {{host}}. Update the proposing server and open this chat on desktop."
+        "respondOnDesktop": "Open this chat on desktop to respond.",
+        "updateAndRespondOnDesktop": "Update the proposing server and open this chat on desktop."
       },
       "toolAdded": {
         "added": "Added",
@@ -6167,10 +6171,6 @@
       "heading": "Connect a service",
       "connect": "Connect {{service}}"
     },
-    "workspaces": {
-      "show": "Show {{name}}’s workspaces",
-      "hide": "Hide {{name}}’s workspaces"
-    },
     "section": {
       "title": "Bots",
       "summary": "{{title}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working",
@@ -6737,7 +6737,11 @@
       "updateToSee": "Update Orca on {{host}} to see its bots.",
       "showMore": "Show {{count}} more",
       "showMoreBots_one": "Show {{count}} more bot",
-      "showMoreBots_other": "Show {{count}} more bots"
+      "showMoreBots_other": "Show {{count}} more bots",
+      "paused": "Paused",
+      "pausedSummary": "{{title}}, {{count}} bots, {{attention}} need you",
+      "chatCount_one": "{{count}} chat",
+      "chatCount_other": "{{count}} chats"
     },
     "chats": {
       "replying": "Replying…",

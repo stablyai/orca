@@ -9,28 +9,37 @@ import {
   wslDistrosForPath
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { refreshWslMappedDriveForUserAct } from '../../../wsl/filesystem/wsl-mapped-drive-share'
+import { findCompanionGitMember } from '../../../runtime/workspaces/task-folder/project-worktree-companion-actions'
 
 /**
  * Resolves a registered worktree and runs its Git read, refusing first when that would boot a
  * stopped WSL distro (E9). `wake` marks a user act (opening a diff, Refresh) that may start it.
+ * `taskFolderWorktreeId` also admits a Git member checkout recorded in that Task Folder workspace.
  */
 export async function readWorktreeGitUnlessWslStopped<T>(
   store: Store,
   requestedPath: string,
   wake: boolean | undefined,
-  read: (worktreePath: string, gitOptions: LocalProjectWorktreeGitOptions) => Promise<T>
+  read: (worktreePath: string, gitOptions: LocalProjectWorktreeGitOptions) => Promise<T>,
+  taskFolderWorktreeId?: string
 ): Promise<T> {
   const wakeDistros = wake ? await wslWakeDistrosForWorktree(store, requestedPath) : []
+  const actStartedAt = performance.now()
   const result = await runAsWslUserAct(wakeDistros, async () => {
     // Resolving the path realpaths a UNC root, which boots the distro on its own.
     await assertWslUncPathRunning(requestedPath)
-    const worktreePath = await resolveRegisteredWorktreePath(requestedPath, store)
+    const member = taskFolderWorktreeId
+      ? findCompanionGitMember(store, taskFolderWorktreeId, requestedPath)
+      : undefined
+    const worktreePath = member
+      ? member.checkoutPath
+      : await resolveRegisteredWorktreePath(requestedPath, store)
     const gitOptions = getLocalGitOptionsForRegisteredWorktree(store, requestedPath, worktreePath)
     await assertWslUncPathRunning(worktreePath, gitOptions.wslDistro)
     return read(worktreePath, gitOptions)
   })
   for (const distro of wakeDistros) {
-    noteWslDistroWokenForPath(requestedPath, distro)
+    noteWslDistroWokenForPath(requestedPath, distro, actStartedAt)
   }
   return result
 }

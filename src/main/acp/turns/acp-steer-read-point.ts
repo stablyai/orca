@@ -8,10 +8,11 @@ export class AcpSteerReadPoint {
   private output = false
   /** The last step's running calls; an older one still running is background work. */
   private readonly calls = new Set<string>()
-  private waitsFor: 'step-end' | 'next-step' | null = null
+  /** Null: no steer waits. 'reached': the agent is past this group's point, which never re-arms. */
+  private waitsFor: 'step-end' | 'next-step' | 'reached' | null = null
 
   get reached(): boolean {
-    return this.waitsFor === null
+    return this.waitsFor === null || this.waitsFor === 'reached'
   }
 
   promptStarted(): void {
@@ -21,9 +22,13 @@ export class AcpSteerReadPoint {
     this.waitsFor = null
   }
 
-  steerSent(): void {
-    // A step's calls arrive after its usage, so a step just ended may still have some to come.
-    this.waitsFor = this.generating ? 'step-end' : 'next-step'
+  /** The first steer waiting sets the point; the agent reads later ones with it, never later. A
+   *  steer with none waiting before it (the rest refused or released) sets it afresh. */
+  steerSent(first: boolean): void {
+    if (first || this.waitsFor === null) {
+      // A step's calls arrive after its usage, so a step just ended may still have some to come.
+      this.waitsFor = this.generating ? 'step-end' : 'next-step'
+    }
   }
 
   /** True when this update is the first to show the agent past the read point. */
@@ -75,8 +80,10 @@ export class AcpSteerReadPoint {
   }
 
   private reach(): boolean {
-    const reached = this.waitsFor !== null
-    this.waitsFor = null
-    return reached
+    if (this.waitsFor === null || this.waitsFor === 'reached') {
+      return false
+    }
+    this.waitsFor = 'reached'
+    return true
   }
 }

@@ -27,7 +27,6 @@ export function AutomaticUpdatesSetting({
   const teamPolicy = useAppStore(
     (state) => getOrcaCloudTeamCapabilities(state.orcaProfileAuthStatus)?.teamPolicy
   )
-  const machinePolicy = useAppStore((state) => state.orcaProfileAuthStatus?.managedUpdatePolicy)
   const settingsLoaded = useAppStore((state) => state.settings !== null)
   const updateSettings = useAppStore((state) => state.updateSettingsOrThrow)
   const labelId = useId()
@@ -35,8 +34,8 @@ export function AutomaticUpdatesSetting({
   const [saving, setSaving] = useState(false)
   const { title, description } = getAutomaticUpdatesSettingCopy(t)
 
-  const { teamDisabled, disabledBy, teamForced, teamMinimumRequired, effectiveMode } =
-    resolveAutomaticUpdatesSettingState(mode, teamPolicy, appVersion, machinePolicy)
+  const { teamDisabled, teamForced, teamMinimumRequired, effectiveMode } =
+    resolveAutomaticUpdatesSettingState(mode, teamPolicy, appVersion)
 
   function selectMode(next: AutomaticUpdateMode): void {
     if (next === effectiveMode || (next === 'off' && teamMinimumRequired)) {
@@ -80,12 +79,7 @@ export function AutomaticUpdatesSetting({
         control={
           teamDisabled ? (
             <span className="text-settings-detail font-medium text-muted-foreground">
-              {disabledBy === 'organization'
-                ? t(
-                    'settings.automaticUpdates.organizationDisabled',
-                    'Disabled by your organization'
-                  )
-                : t('settings.automaticUpdates.teamDisabled', 'Disabled by your team')}
+              {t('settings.automaticUpdates.teamDisabled', 'Disabled by your team')}
             </span>
           ) : teamForced ? (
             <span className="text-settings-detail font-medium text-muted-foreground">

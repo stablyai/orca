@@ -12,7 +12,6 @@ import {
   getActiveTeamProfileScope,
   onTeamCapabilitiesInvalidated
 } from '../../orca-profiles/cloud-auth/active-team-capabilities'
-import { getManagedPolicyState } from '../../orca-profiles/managed-policy/managed-policy-state'
 import { getOrcaProfileDirectory } from '../../orca-profiles/profile-storage-paths'
 import { loadUpdaterService } from '../updater-service-slot'
 import type { PreQuitCleanupFailureMode, UpdateInstallMode } from './updater-state'
@@ -23,10 +22,7 @@ import type {
   getEmergencyUpdateFloor,
   watchEmergencyUpdateFloor
 } from '../releases/updater-emergency-policy'
-import type {
-  applyEmergencyUpdateFloor,
-  mergeMachineUpdatePolicy
-} from '../releases/updater-release-policy'
+import type { applyEmergencyUpdateFloor } from '../releases/updater-release-policy'
 
 const UPDATER_SETUP_FALLBACK_MS = 15_000
 // The cold electron-updater load must not compete with the first window's other deferred startup work.
@@ -49,7 +45,6 @@ type UpdaterSetupHooks = {
 
 type UpdaterPolicyModule = {
   applyEmergencyUpdateFloor: typeof applyEmergencyUpdateFloor
-  mergeMachineUpdatePolicy: typeof mergeMachineUpdatePolicy
   getEmergencyUpdateFloor: typeof getEmergencyUpdateFloor
   watchEmergencyUpdateFloor: typeof watchEmergencyUpdateFloor
 }
@@ -98,25 +93,12 @@ function buildUpdaterSetupOptions(
       const override = nativeSettings.getUI().releaseChannelOverride
       return isReleaseChannel(override) ? override : null
     },
-    getTeamUpdatePolicy: () => {
-      const state = getManagedPolicyState()
-      const machine =
-        state.status === 'invalid'
-          ? { disableUpdates: true }
-          : state.status === 'active'
-            ? state.policy.updates
-            : undefined
-      const teamPolicy = getActiveTeamCapabilities()?.teamPolicy
-      const team =
-        machine?.disableUpdates === true
-          ? teamPolicy
-          : policy.applyEmergencyUpdateFloor(
-              teamPolicy,
-              policy.getEmergencyUpdateFloor(),
-              app.getVersion()
-            )
-      return policy.mergeMachineUpdatePolicy(team, machine)
-    },
+    getTeamUpdatePolicy: () =>
+      policy.applyEmergencyUpdateFloor(
+        getActiveTeamCapabilities()?.teamPolicy,
+        policy.getEmergencyUpdateFloor(),
+        app.getVersion()
+      ),
     onTeamUpdatePolicyChanged: (listener) => {
       const syncEmergencyFloor = policy.watchEmergencyUpdateFloor(listener)
       const syncPolicies = (): void => {
@@ -133,22 +115,15 @@ function buildUpdaterSetupOptions(
     teamRestart: {
       scope: () => {
         const scope = getActiveTeamProfileScope()
-        if (scope) {
-          return {
+        return (
+          scope && {
             file: join(
               getOrcaProfileDirectory(scope.profileId, scope.root),
               'required-orca-update.json'
             ),
             accountId: scope.userId
           }
-        }
-        const state = getManagedPolicyState()
-        return state.status === 'active' && state.policy.updates?.minimumVersion
-          ? {
-              file: join(app.getPath('userData'), 'required-orca-update.json'),
-              accountId: 'machine-policy'
-            }
-          : undefined
+        )
       },
       hasWorkingAgents: options?.hasWorkingAgents ?? (() => false)
     },
@@ -170,7 +145,7 @@ async function setupAutoUpdaterWithAppProxy(
     updaterService,
     { applyProxyToElectronUpdaterSession },
     { getEmergencyUpdateFloor, watchEmergencyUpdateFloor },
-    { applyEmergencyUpdateFloor, mergeMachineUpdatePolicy }
+    { applyEmergencyUpdateFloor }
   ] = await Promise.all([
     loadUpdaterService(),
     import('./electron-updater-proxy-session'),
@@ -184,12 +159,7 @@ async function setupAutoUpdaterWithAppProxy(
     mainWindow?.isDestroyed() ? null : mainWindow,
     buildUpdaterSetupOptions(
       nativeSettings,
-      {
-        applyEmergencyUpdateFloor,
-        mergeMachineUpdatePolicy,
-        getEmergencyUpdateFloor,
-        watchEmergencyUpdateFloor
-      },
+      { applyEmergencyUpdateFloor, getEmergencyUpdateFloor, watchEmergencyUpdateFloor },
       {
         ...options,
         updateInstallMode:
