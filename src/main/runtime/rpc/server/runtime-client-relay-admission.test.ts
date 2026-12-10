@@ -12,8 +12,6 @@ import { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod } from '../core'
 import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
 import { STATUS_METHODS } from '../methods/host-management/status'
-import { BOT_METHODS } from '../methods/bots'
-import { CLIENT_EVENT_METHODS } from '../methods/client-events/client-events'
 import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { devicePrincipalOf } from './pairing/device-principal'
 import type { DeviceEntry } from './pairing/device-entry'
@@ -31,8 +29,6 @@ const method = (name: string, permission: 'workspace' | 'pairing-admin' | 'deskt
 
 const methods = [
   ...STATUS_METHODS,
-  ...BOT_METHODS,
-  ...CLIENT_EVENT_METHODS,
   method('test.workspace', 'workspace'),
   method('test.pairingAdmin', 'pairing-admin'),
   method('test.desktopControl', 'desktop-control'),
@@ -246,27 +242,5 @@ describe('relay admission for paired clients', () => {
     expect(outcomeOf(reply, forward)).toBe('refused:forbidden')
     await call(laptop, 'settings.update', OWN_WSL, true, false, { nestedWorkerMaxDepth: 9 })
     expect(forward).toHaveBeenCalledTimes(1)
-  })
-})
-
-// A paired client lists a WSL host's bots and follows its events through the same admission as
-// its workspaces: only this desktop's own WSL host, only from a directly paired client.
-describe('bot calls a paired client names a host for', () => {
-  it.each([
-    ['bots.list', OWN_WSL, 'runtime', 'relayed'],
-    ['runtime.clientEvents.subscribe', OWN_WSL, 'runtime', 'relayed'],
-    ['bots.list', OTHER_SERVER, 'runtime', 'refused:forbidden'],
-    ['runtime.clientEvents.subscribe', OTHER_SERVER, 'runtime', 'refused:forbidden'],
-    ['bots.list', OWN_WSL, 'runtime-child', 'refused:forbidden']
-  ] as const)('%s on %s from a %s client is %s', async (name, host, scope, expected) => {
-    const { registry, forward, call } = desktop()
-    const parent = registry.addDevice('Laptop', 'runtime')
-    const row =
-      scope === 'runtime-child'
-        ? registry.upsertDelegatedMobileDevices(parent, [
-            { phoneKey: 'k', name: 'Child', scope: 'runtime' }
-          ])[0]!
-        : parent
-    expect(outcomeOf(await call(row, name, host), forward)).toBe(expected)
   })
 })

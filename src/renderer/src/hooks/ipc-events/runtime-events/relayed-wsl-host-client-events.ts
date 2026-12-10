@@ -47,24 +47,20 @@ export function relistOnRelayedStreamRefusal<T>(
 
 /** A relayed stream's ok:false response or transport error also means the host may have stopped
  *  since it was listed; re-read once per listing so the stream is dropped instead of retried. */
-export function relistOnRelayedStreamError(environmentId: string, error: unknown): void {
-  if (
-    isRelayedWslHostStream(environmentId) &&
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    typeof error.code === 'string'
-  ) {
-    void relistRelayedWslHostAfterRefusal(environmentId)
-  }
-}
-
 export function withRelayedStreamErrorRelist(
   environmentId: string,
   onError: (error: unknown) => void
 ): (error: unknown) => void {
   return (error) => {
-    relistOnRelayedStreamError(environmentId, error)
+    if (
+      isRelayedWslHostStream(environmentId) &&
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      typeof error.code === 'string'
+    ) {
+      void relistRelayedWslHostAfterRefusal(environmentId)
+    }
     onError(error)
   }
 }

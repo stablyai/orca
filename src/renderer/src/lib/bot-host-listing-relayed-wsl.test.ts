@@ -26,19 +26,15 @@ const RELAYED = toRelayedWslHostEnvironmentId({
 })
 const HOST = toRuntimeExecutionHostId(RELAYED)
 const KEY = `orca.bots.pairedHostList.v2:${HOST}`
-
-function view(overrides: Partial<RelayedWslHostView> = {}): RelayedWslHostView {
-  return {
-    environmentId: RELAYED,
-    pairedEnvironmentId: MACHINE,
-    pairedName: 'Windows PC',
-    label: 'Ubuntu',
-    distro: 'Ubuntu',
-    relay: 'ready',
-    ...overrides
-  }
-}
-
+const view = (overrides: Partial<RelayedWslHostView> = {}): RelayedWslHostView => ({
+  environmentId: RELAYED,
+  pairedEnvironmentId: MACHINE,
+  pairedName: 'Windows PC',
+  label: 'Ubuntu',
+  distro: 'Ubuntu',
+  relay: 'ready',
+  ...overrides
+})
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: listing reads only id, key and pairing.
 const machine = {
   id: MACHINE,
@@ -47,8 +43,8 @@ const machine = {
   pairingRevision: 1
 } as unknown as AppState['runtimeEnvironments'][number]
 
-function verified(environmentId: string, capabilities: string[]) {
-  return runtimeEnvironmentStatusFromSnapshot({
+const verified = (environmentId: string, capabilities: string[]) =>
+  runtimeEnvironmentStatusFromSnapshot({
     environmentId,
     pairingRevision: 0,
     sequence: 1,
@@ -58,17 +54,12 @@ function verified(environmentId: string, capabilities: string[]) {
     verification: 'verified',
     transport: 'ready'
   })
-}
 
 function statuses(hostCapabilities: string[] | null, machineUp = true): RuntimeStatuses {
-  const entries = new Map<string, ReturnType<typeof verified>>()
-  if (machineUp) {
-    entries.set(MACHINE, verified(MACHINE, []))
-  }
-  if (hostCapabilities) {
-    entries.set(RELAYED, verified(RELAYED, hostCapabilities))
-  }
-  return entries
+  return new Map([
+    ...(machineUp ? [[MACHINE, verified(MACHINE, [])] as const] : []),
+    ...(hostCapabilities ? [[RELAYED, verified(RELAYED, hostCapabilities)] as const] : [])
+  ])
 }
 
 function listing(
@@ -103,14 +94,11 @@ describe('bots on a paired machine’s own WSL host', () => {
     })
   })
 
-  it('never reads a stopped host, even one whose last status served bots', () => {
+  it('never reads a stopped or unrelayable host, even one whose last status served bots', () => {
     const stale = statuses([BOTS_MOBILE_RUNTIME_CAPABILITY])
     expect(listing(view({ stopped: true }), stale, true).state).toBe('offline')
     expect(listing(view({ stopped: true }), stale, false).state).toBeNull()
     expect(listing(view({ relay: 'unavailable' }), stale, true).state).toBe('offline')
-  })
-
-  it('dims the host while the machine it runs on is out of contact', () => {
     expect(listing(view(), statuses([BOTS_MOBILE_RUNTIME_CAPABILITY], false), true).state).toBe(
       'offline'
     )
@@ -162,7 +150,6 @@ describe('a WSL host’s kept bots across restarts', () => {
       }
     })
     saved.set(KEY, JSON.stringify({ bots: [], threadReplies: false, connectorNeedsSignIn: false }))
-    // Before its machine lists it again this session.
     setRelayedWslHosts([])
   })
 
@@ -172,7 +159,6 @@ describe('a WSL host’s kept bots across restarts', () => {
     vi.unstubAllGlobals()
   })
 
-  // Kept lists are pruned only once main has said which agents are shared with this account.
   const install = async (runtimeEnvironments: AppState['runtimeEnvironments']) => {
     stops.push(installSharedBotHostCatalog())
     await vi.waitFor(() => expect(sharedBotHostsHydrated()).toBe(true))
@@ -198,16 +184,29 @@ describe('a WSL host’s kept bots across restarts', () => {
     expect(readBotHostState(HOST)).toBe('offline')
   })
 
-  it('forgets them and drops the host once that machine is unpaired', async () => {
-    await install([])
-    expect(saved.has(KEY)).toBe(false)
-    expect(readBotHostState(HOST)).toBeNull()
-  })
-
-  it('forgets them once its machine answers without that WSL host', async () => {
-    setRelayedWslHosts([], [MACHINE])
+  it('forgets them and drops the host once unpaired, removed by its machine, or re-paired', async () => {
+    const emptyKept = JSON.stringify({
+      bots: [],
+      threadReplies: false,
+      connectorNeedsSignIn: false
+    })
+    const expectDropped = () => {
+      expect(saved.has(KEY)).toBe(false)
+      expect(readBotHostState(HOST)).toBeNull()
+    }
+    setRelayedWslHosts([view()])
     await install([machine])
-    expect(saved.has(KEY)).toBe(false)
-    expect(readBotHostState(HOST)).toBeNull()
+    expect(readBotHostState(HOST)).toBe('offline')
+    await install([{ ...machine, pairingRevision: 2 }])
+    expectDropped()
+    for (const [envs, answered] of [
+      [[machine], [MACHINE]],
+      [[], undefined]
+    ] as const) {
+      saved.set(KEY, emptyKept)
+      setRelayedWslHosts([], answered)
+      await install([...envs])
+      expectDropped()
+    }
   })
 })

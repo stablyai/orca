@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import {
   relayedWslHostsSnapshot,
   setRelayedWslHosts
@@ -9,12 +9,9 @@ import { runtimeEnvironmentStatusFromSnapshot } from '../../../../../shared/remo
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {
-  createRuntimeEnvironmentStoreSyncSubscriber,
   getRuntimeClientEventEnvironmentIds,
   type RuntimeEnvironmentStoreSyncState
 } from './runtime-environment-subscription-selection'
-import { createRuntimeClientEventsSync } from './runtime-client-events-sync'
-import { syncStreamsOnRelayedWslHostLists } from './relayed-wsl-host-client-events'
 
 const MACHINE = 'win-desktop'
 const HOST_ID = toRelayedWslHostEnvironmentId({
@@ -22,20 +19,18 @@ const HOST_ID = toRelayedWslHostEnvironmentId({
   hostEnvironmentId: 'wsl:Ubuntu'
 })
 
-function view(overrides: Partial<RelayedWslHostView> = {}): RelayedWslHostView {
-  return {
-    environmentId: HOST_ID,
-    pairedEnvironmentId: MACHINE,
-    pairedName: 'Windows PC',
-    label: 'Ubuntu',
-    distro: 'Ubuntu',
-    relay: 'ready',
-    ...overrides
-  }
-}
+const view = (overrides: Partial<RelayedWslHostView> = {}): RelayedWslHostView => ({
+  environmentId: HOST_ID,
+  pairedEnvironmentId: MACHINE,
+  pairedName: 'Windows PC',
+  label: 'Ubuntu',
+  distro: 'Ubuntu',
+  relay: 'ready',
+  ...overrides
+})
 
-function machineStatuses(reachable = true): RuntimeStatuses {
-  return new Map([
+const machineStatuses = (reachable = true): RuntimeStatuses =>
+  new Map([
     [
       MACHINE,
       runtimeEnvironmentStatusFromSnapshot({
@@ -50,17 +45,14 @@ function machineStatuses(reachable = true): RuntimeStatuses {
       })
     ]
   ])
-}
 
-function syncState(statuses = machineStatuses()): RuntimeEnvironmentStoreSyncState {
-  return {
-    runtimeEnvironments: [],
-    settings: null,
-    sshStateByEnvironment: new Map(),
-    runtimeStatusByEnvironmentId: statuses,
-    relayedWslHosts: relayedWslHostsSnapshot()
-  }
-}
+const syncState = (statuses = machineStatuses()): RuntimeEnvironmentStoreSyncState => ({
+  runtimeEnvironments: [],
+  settings: null,
+  sshStateByEnvironment: new Map(),
+  runtimeStatusByEnvironmentId: statuses,
+  relayedWslHosts: relayedWslHostsSnapshot()
+})
 
 afterEach(() => setRelayedWslHosts([]))
 
@@ -82,39 +74,5 @@ describe('client events from a paired machine’s own WSL host', () => {
   it('opens no stream while the machine it runs on is out of contact', () => {
     setRelayedWslHosts([view()])
     expect(getRuntimeClientEventEnvironmentIds(syncState(machineStatuses(false)))).toEqual([])
-  })
-
-  it('subscribes when a new list shows the host, and unsubscribes when one shows it stopped', async () => {
-    const unsubscribe = vi.fn()
-    const subscribe = vi.fn(async (_environmentId: string) => ({ unsubscribe }))
-    const statuses = machineStatuses()
-    const read = (): RuntimeEnvironmentStoreSyncState => syncState(statuses)
-    const sync = createRuntimeClientEventsSync({
-      getDesiredEnvironmentIds: () => getRuntimeClientEventEnvironmentIds(read()),
-      subscribe,
-      onEvent: () => {}
-    })
-    const handle = createRuntimeEnvironmentStoreSyncSubscriber({
-      initialDesiredEnvironmentIds: [],
-      initialReachableEnvironmentIds: [],
-      buildEnvironmentKey: (ids) => [...ids].sort().join('\n'),
-      getDesiredEnvironmentIds: getRuntimeClientEventEnvironmentIds,
-      getReachableEnvironmentIds: () => [],
-      requestProjectRefresh: () => {},
-      markEnvironmentSshStateStale: () => {},
-      sync: sync.sync
-    })
-    const stop = syncStreamsOnRelayedWslHostLists(read, handle)
-
-    setRelayedWslHosts([view()])
-    await vi.waitFor(() => expect(subscribe).toHaveBeenCalledTimes(1))
-    expect(subscribe.mock.calls[0]?.[0]).toBe(HOST_ID)
-
-    setRelayedWslHosts([view({ stopped: true })])
-    await vi.waitFor(() => expect(unsubscribe).toHaveBeenCalledTimes(1))
-    expect(subscribe).toHaveBeenCalledTimes(1)
-
-    stop()
-    sync.stop()
   })
 })

@@ -221,9 +221,10 @@ export function readKeptBotHostIds(): ExecutionHostId[] {
  */
 export function retainKeptBotHostLists(
   paired: ReadonlyMap<ExecutionHostId, string> | KeptBotHostPairing
-): ExecutionHostId[] {
+): { keptHostIds: ExecutionHostId[]; droppedHostIds: ReadonlySet<ExecutionHostId> } {
   pairingOf = typeof paired === 'function' ? paired : (hostId) => paired.get(hostId)
   const store = storage()
+  const droppedHostIds = new Set<ExecutionHostId>()
   for (const hostId of new Set([...kept.keys(), ...storedHostIds(store)])) {
     const pairing = pairingOf(hostId)
     const entry = keptHost(hostId)
@@ -237,11 +238,12 @@ export function retainKeptBotHostLists(
     }
     kept.delete(hostId)
     dirty.delete(hostId)
+    droppedHostIds.add(hostId)
     try {
       store?.removeItem(`${KEY_PREFIX}${hostId}`)
     } catch {
       // Left for the next catalog pass.
     }
   }
-  return [...kept.keys()]
+  return { keptHostIds: [...kept.keys()], droppedHostIds }
 }

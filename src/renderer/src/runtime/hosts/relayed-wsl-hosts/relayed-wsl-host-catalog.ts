@@ -22,6 +22,7 @@ export { loadableRelayedWslHostIds } from '../../../../../shared/remote-runtime/
 export class RelayedWslHostCatalog {
   private byMachine = new Map<string, readonly RelayedWslHostView[]>()
   private inflight: Promise<readonly RelayedWslHostView[]> | null = null
+  private trailing: Promise<readonly RelayedWslHostView[]> | null = null
 
   constructor(
     private readonly list: () => Promise<RelayedWslHostMachine[] | undefined>,
@@ -36,6 +37,20 @@ export class RelayedWslHostCatalog {
       this.inflight = null
     })
     return this.inflight
+  }
+
+  /** Starts a list read after this call; if one is already running, queues one trailing read. */
+  refreshFresh(): Promise<readonly RelayedWslHostView[]> {
+    if (!this.inflight) {
+      return this.refresh()
+    }
+    this.trailing ??= this.inflight
+      .catch(() => undefined)
+      .then(() => {
+        this.trailing = null
+        return this.refresh()
+      })
+    return this.trailing
   }
 
   private async load(): Promise<readonly RelayedWslHostView[]> {
@@ -128,5 +143,5 @@ export function relistRelayedWslHostAfterRefusal(
     return null
   }
   relistedListing.set(environmentId, listing)
-  return catalog.refresh()
+  return catalog.refreshFresh()
 }
