@@ -127,6 +127,7 @@ function idleProviderStore(
   hasDataKey: 'hasAnyClaudeData' | 'hasAnyCodexData'
 ): Partial<AppState> {
   const scanState = fixtureUsageScanState({ enabled: false, hasData: false }, hasDataKey)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: template keys widen to string; each expands to a real `${prefix}Usage*` store field.
   return {
     [`${prefix}UsageFailure`]: null,
     [`${prefix}UsageScanState`]: scanState,
@@ -142,6 +143,7 @@ function snapshotProviderStore(
   prefix: 'openCode' | 'muse' | 'qwen',
   snapshot: OpenCodeUsageSnapshot | MuseUsageSnapshot | QwenUsageSnapshot
 ): Partial<AppState> {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: template keys widen to string; each expands to a real `${prefix}Usage*` store field.
   return {
     [`${prefix}UsageFailure`]: null,
     [`${prefix}UsageScanState`]: snapshot.scanState,

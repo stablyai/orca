@@ -26,6 +26,7 @@ export function fixtureUsageScanState<THasData extends string>(
   flags: { enabled: boolean; hasData: boolean },
   hasDataKey: THasData
 ): IdleScanState & Record<THasData, boolean> {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the computed key is exactly hasDataKey, so the literal has the declared shape.
   return {
     enabled: flags.enabled,
     isScanning: false,
