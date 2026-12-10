@@ -11,11 +11,7 @@ import {
   type ConnectorTelegramSendResult,
   type ConnectorTelegramState
 } from '../../shared/connector-bot-telegram-contract'
-import {
-  getOptionalStringFlag,
-  getPresentStringFlag,
-  getRequiredStringFlag
-} from '../arguments/flags'
+import { getPresentStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { callBots, findBot, type BotsListResult } from '../bots/bot'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
@@ -111,7 +107,7 @@ export const TELEGRAM_HANDLERS: Record<string, CommandHandler> = {
     if (!bot) {
       throw new RuntimeClientError('invalid_argument', `No bot named ${selector}`)
     }
-    const link = pickTelegramLink(bot, getOptionalStringFlag(flags, 'telegram-bot'))
+    const link = pickTelegramLink(bot, getPresentStringFlag(flags, 'telegram-bot'))
     const members = telegramMembersFor(bot, link.telegramBotId)
     printResult(
       {
@@ -142,7 +138,7 @@ export const TELEGRAM_HANDLERS: Record<string, CommandHandler> = {
     const text = await readMessageText(flags, cwd, true)
     const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
-    const telegramBotId = getOptionalStringFlag(flags, 'telegram-bot')
+    const telegramBotId = getPresentStringFlag(flags, 'telegram-bot')
     const res = await callBots<TelegramRpcResult<ConnectorTelegramSendResult>>(
       client,
       'bots.telegram.send',
