@@ -232,8 +232,12 @@ export async function runWslMoveOrchestratorStep(
         prepared = true
       }
     : undefined
+  // The port asks this just before the driver claims the run: a kill switch that landed during
+  // the preview or the pane wait still stops Orca's own move there.
+  const stillWanted = (): boolean =>
+    !changedUnder(started) && (initiator === 'user' || ports.autoMovesBridgeProjects())
   const result = await settle(() =>
-    ports.start(distro, () => !changedUnder(started), fromPreview, initiator, prepare)
+    ports.start(distro, stillWanted, fromPreview, initiator, prepare)
   )
   // A record changed by something that left the move running takes the result too: a step never
   // leaves `moving` behind. One the user moved on (Not now, a Remove) keeps their choice.

@@ -10657,6 +10657,7 @@
             "update": "Atualizar",
             "rollback": "Reverter",
             "recover": "Recuperar",
+            "updating": "Atualizando…",
             "cancelStop": "Cancelar parada",
             "confirmStop": "Parar e remover servidor",
             "keep": "Manter em execução",
@@ -19370,6 +19371,8 @@
             "agentsLoading": "Carregando agentes",
             "terminalListNeedsServerUpdate": "Atualize o Orca neste servidor para listar os agentes de terminal",
             "terminalListFailed": "Não foi possível listar os agentes de terminal deste espaço de trabalho",
+            "terminalListWslStopped": "Esta distribuição WSL está parada. Abra um terminal para iniciá-la e listar seus agentes.",
+            "agentListWslStopped": "Esta distribuição WSL está parada. Seus agentes serão listados quando ela estiver em execução.",
             "chatNotOnWindows": "Ainda sem chat no Windows",
             "chatUpdateRequired": "Chat: atualize a CLI"
           },
@@ -24478,6 +24481,7 @@
         "annotate": "Anotar",
         "annotateUnavailable": "Não é possível desenhar notas nesta imagem.",
         "atTime": "em {{time}}",
+        "captureFailed": "Não foi possível capturar este quadro. Marque de novo para tentar outra vez.",
         "clear": "Limpar",
         "close": "Fechar",
         "closeEditor": "Fechar editor",
@@ -24504,18 +24508,23 @@
         "notSaved": "Sua alteração na nota {{number}} não foi salva.",
         "noteNumber": "Nota {{number}}",
         "placeholder": "Adicione uma nota",
+        "play": "Reproduzir",
         "remove": "Remover",
         "removeNote": "Remover nota {{number}}",
         "removed_many": "{{count}} removidas",
         "removed_one": "{{count}} removida",
         "removed_other": "{{count}} removidas",
         "save": "Salvar",
+        "seek": "Posição",
         "showNotes_many": "Mostrar notas ({{count}})",
         "showNotes_one": "Mostrar notas ({{count}})",
         "showNotes_other": "Mostrar notas ({{count}})",
+        "speed": "Velocidade de reprodução {{speed}}×",
         "stepBlocked": "Feche ou limpe as notas para trocar de imagem",
         "title": "Notas",
         "undo": "Desfazer",
+        "videoLoading": "Carregando vídeo…",
+        "videoUnavailable": "Este vídeo não pode ser reproduzido aqui.",
         "zoomIn": "Aumentar zoom",
         "annotateTooLarge": "Esta imagem é grande demais para desenhar notas (mais de 33 megapixels).",
         "imageNotReady": "A imagem não está pronta.",
@@ -24528,7 +24537,30 @@
         "closeTooLarge": "Grande demais para notas.",
         "goneNotAdded": "As notas sobre {{name}} não foram adicionadas.",
         "closeAdds": "Adicionadas à sua mensagem ao fechar",
-        "closeAndAdd": "Fechar e adicionar as notas à mensagem"
+        "closeAndAdd": "Fechar e adicionar as notas à mensagem",
+        "openInEditor": "Abrir no editor",
+        "pause": "Pausar",
+        "noLength": "As notas precisam de um vídeo com duração conhecida.",
+        "videoControls": "Controles de vídeo",
+        "videoNotLocal": "Notas em quadros de vídeo funcionam para vídeos em espaços de trabalho neste computador, não em hosts SSH nem em servidores pareados.",
+        "zoomWhileAnnotating": "As notas vão no quadro inteiro",
+        "seekValue": "{{time}} de {{duration}}",
+        "movedToFrame": "Mostrando o quadro em {{time}}.",
+        "captureUnreadable": "Não é possível ler o vídeo neste ponto.",
+        "closeBusy": "Outras notas estão sendo adicionadas. Feche de novo em instantes.",
+        "addingNotes": "Adicionando notas à mensagem…",
+        "seekValueNoted": "{{position}}, quadro com notas",
+        "smallFrame": "Alargue a janela para um quadro mais nítido.",
+        "captureFull": "Não há espaço para outro quadro. Feche para adicionar estas notas e depois abra o vídeo de novo para adicionar mais.",
+        "captureCovered": "Algo está cobrindo o quadro. Afaste-o e marque de novo.",
+        "capturing": "Capturando este quadro…",
+        "notSeekable": "As notas precisam de um vídeo em que se possa avançar e voltar.",
+        "videoNeedsDesktop": "Notas em quadros de vídeo funcionam no aplicativo para desktop.",
+        "videoAttached": "Notas em quadros não estão disponíveis para vídeos anexados.",
+        "openInEditorAddsNotes": "Abrir no editor e adicionar as notas à mensagem",
+        "copyNotes": "Copiar notas",
+        "notesCopied": "Notas copiadas. Descartar fecha sem adicioná-las à mensagem.",
+        "notesCopyFailed": "Não foi possível copiar as notas."
       },
       "harnessSwitch": {
         "pendingNextTurn": "Mudará para {{agent}} na sua próxima mensagem"
@@ -26009,6 +26041,10 @@
         "sentNotesStillListed": "Notas enviadas, mas ainda estão na lista.",
         "removeSentNotes": "Remover"
       }
+    },
+    "paneResize": {
+      "resizeSplit": "Redimensionar divisão",
+      "resizeSidebar": "Redimensionar barra lateral"
     }
   },
   "csv": {
@@ -28105,6 +28141,16 @@
       "wsl1": "{{distro}} usa o WSL 1, que não consegue executar um host do Orca. Converta-o com {{command}} e depois mova os projetos para o host dele, ou remova-os do Orca.",
       "checkAgain": "Verificar novamente"
     },
+    "offline": {
+      "title": "Offline: aberto pelo Windows em {{distro}}",
+      "why": "O Orca não abre mais projetos do WSL pelo Windows. Mova este projeto para o host {{distro}} para continuar usando, ou remova-o do Orca. Seus arquivos continuam onde estão.",
+      "folderWhy": "O Orca não abre mais pastas do WSL pelo Windows. Mova estes espaços de trabalho de pasta para o host {{distro}} para continuar usando-os, ou remova-os do Orca. Seus arquivos continuam onde estão.",
+      "wsl1": "{{distro}} usa o WSL 1, que não consegue executar um host do Orca. Converta com {{command}} e depois mova este projeto para o host, ou remova-o do Orca.",
+      "copyCommand": "Copiar {{command}}",
+      "move": "Mover para o host {{distro}}…",
+      "remove": "Remover do Orca…",
+      "refusal": "Os projetos de {{distro}} abertos pelo Windows estão offline. Mova-os para o host {{distro}} ou remova-os do Orca."
+    },
     "repair": {
       "blockedUnreadable": "{{path}} (o Orca não consegue acessar a pasta)"
     }
@@ -28136,6 +28182,7 @@
       "agentNoCompletion": "O agente da automação não informou a conclusão.",
       "watchTimedOut": "O Orca parou de monitorar esta execução após 6 horas sem um sinal de conclusão.",
       "wslDistroStopped": "A distribuição WSL {{distro}} está parada, então esta execução agendada não a iniciou. Inicie a distribuição ou use Executar agora; as próximas execuções acontecem enquanto ela estiver em execução.",
+      "wslBridgeOffline": "Os projetos de {{distro}} abertos pelo Windows estão offline. Mova-os para o host {{distro}} ou remova-os do Orca.",
       "projectSetupState": {
         "notSetUp": "O projeto não está configurado no host selecionado para a automação.",
         "settingUp": "O projeto ainda está sendo configurado no host selecionado para a automação.",
@@ -32138,9 +32185,11 @@
     "saveFailed": "Não foi possível salvar sua escolha. Tente novamente.",
     "notNow": "Agora não",
     "global": {
-      "title": "Tornar o Windows o ambiente padrão",
-      "why": "Novos projetos são executados no WSL por padrão. O Orca vai encerrar o suporte a agentes no WSL para projetos em unidades do Windows, então novos projetos devem ser executados no Windows, onde os agentes podem precisar que você entre novamente. Projetos que usam WSL agora continuam assim, com os logins dos seus agentes, até você escolher para cada um.",
+      "title": "Executar no Windows os novos projetos em unidades do Windows",
+      "why": "Novos projetos que você adiciona em uma unidade do Windows (como C:\\) são executados no WSL por padrão. O Orca vai encerrar esse suporte, então Usar Windows faz com que novos projetos em unidades do Windows sejam executados no Windows, onde os agentes podem precisar que você entre novamente.",
+      "unaffected": "Projetos existentes mantêm o ambiente de execução atual. Projetos dentro do WSL (\\\\wsl.localhost) não são afetados.",
       "useWindows": "Usar Windows",
+      "dontAskAgain": "Não perguntar novamente",
       "movedWorkspace": "Os agentes do espaço de trabalho de {{name}} em {{from}} passarão a iniciar com a configuração de {{to}}; os terminais continuam iniciando em {{from}}.",
       "movedWorkspaceFix": "Se não for isso que você quer, defina antes o projeto como Windows ou como a própria distribuição nas Configurações."
     },
@@ -32159,6 +32208,11 @@
       "wslFolder": "Parte de {{name}} está dentro de {{distro}}, então o projeto não pode mudar para o Windows por inteiro. Clone o repositório da unidade do Windows em {{distro}} ou remova primeiro a pasta do WSL do projeto.",
       "repairOneWay": "O reparo não pode ser desfeito: depois, esses espaços de trabalho funcionam apenas com o Git para Windows."
     }
+  },
+  "wslHostWindowsDriveFolder": {
+    "choice": "Manter em {{drive}} e executar agentes no {{distro}}",
+    "updateHost": "Atualize o Orca no {{distro}} para executar agentes lá em uma pasta de uma unidade do Windows.",
+    "warning": "Somente para agentes e terminais. Controle de código-fonte, worktrees e branches ficam na entrada do Windows. Edições feitas pelo Windows aparecem ao atualizar. A busca e a abertura rápida podem ficar lentas ou expirar em pastas grandes. O Git que os agentes executam lá por conta própria pode relatar falsas alterações de fim de linha e ficar lento."
   },
   "wslDriveUnc": {
     "label": "Localização",
