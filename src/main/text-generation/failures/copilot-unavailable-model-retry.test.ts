@@ -13,7 +13,8 @@ const plan = (model: string) => ({
     'high',
     '--allow-all-paths'
   ],
-  label: 'GitHub Copilot'
+  label: 'GitHub Copilot',
+  stdinPayload: null
 })
 const rejected = (stderr: string) => ({ label: 'GitHub Copilot', exitCode: 1, stdout: '', stderr })
 
