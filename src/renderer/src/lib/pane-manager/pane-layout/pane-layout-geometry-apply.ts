@@ -26,8 +26,6 @@ function findDividers(split: HTMLElement): HTMLElement[] {
   )
 }
 
-type PlanGeometryResult = 'ok' | 'zoomed' | 'mismatch'
-
 function hasZoomedSplit(el: HTMLElement): boolean {
   if (!el.classList.contains('pane-split')) {
     return false
@@ -45,29 +43,23 @@ function planGeometryWrites(
   node: TerminalPaneLayoutNode,
   el: HTMLElement,
   writes: GeometryWrite[]
-): PlanGeometryResult {
+): boolean {
   if (node.type === 'leaf') {
-    return el.classList.contains('pane') && el.dataset.leafId === node.leafId ? 'ok' : 'mismatch'
+    return el.classList.contains('pane') && el.dataset.leafId === node.leafId
   }
   if (!el.classList.contains('pane-split')) {
-    return 'mismatch'
+    return false
   }
   const [first, second, extra] = findPaneChildren(el)
   const [divider, extraDivider] = findDividers(el)
   if (!first || !second || extra || !divider || extraDivider) {
-    return 'mismatch'
+    return false
   }
-  // Zoom owns sibling visibility/flex; collapse would overwrite geometry applied while zoomed.
-  if (first.style.display === 'none' || second.style.display === 'none') {
-    return 'zoomed'
+  if (!planGeometryWrites(node.first, first, writes)) {
+    return false
   }
-  const firstResult = planGeometryWrites(node.first, first, writes)
-  if (firstResult !== 'ok') {
-    return firstResult
-  }
-  const secondResult = planGeometryWrites(node.second, second, writes)
-  if (secondResult !== 'ok') {
-    return secondResult
+  if (!planGeometryWrites(node.second, second, writes)) {
+    return false
   }
   const isVertical = node.direction === 'vertical'
   const flipOrientation = el.classList.contains('is-vertical') !== isVertical
@@ -86,7 +78,7 @@ function planGeometryWrites(
       writeRatio
     })
   }
-  return 'ok'
+  return true
 }
 
 function flipSplitOrientation(
@@ -109,15 +101,12 @@ export function applyPaneLayoutGeometry(
   followFrameTree = false
 ): boolean {
   const top = host.root.firstElementChild
+  // Zoom owns sibling visibility/flex; skip both geometry writes and tree reshapes while zoomed.
   if (!(top instanceof HTMLElement) || hasZoomedSplit(top)) {
     return false
   }
   const writes: GeometryWrite[] = []
-  const planResult = planGeometryWrites(layout, top, writes)
-  if (planResult === 'zoomed') {
-    return false
-  }
-  if (planResult === 'mismatch') {
+  if (!planGeometryWrites(layout, top, writes)) {
     return followFrameTree ? movePanesToMatchTree(host, layout) : false
   }
   if (writes.length === 0) {

@@ -64,6 +64,23 @@ export function isPaneReparentPending(root: HTMLElement, pane: ManagedPaneIntern
   return pendingBatchesByRoot.get(root)?.entries.has(pane) ?? false
 }
 
+/** Reset any pending reparent batch when a PaneManager is destroyed so a reused root can schedule future frames. */
+export function clearPendingReparentBatch(root: HTMLElement): void {
+  const batch = pendingBatchesByRoot.get(root)
+  if (!batch) {
+    return
+  }
+  pendingBatchesByRoot.delete(root)
+  batch.scheduled = false
+  for (const entry of batch.entries.values()) {
+    entry.pane.webglReparentReattachPending = false
+    if (entry.scrollState) {
+      releaseScrollStateMarker(entry.scrollState)
+    }
+  }
+  batch.entries.clear()
+}
+
 /** Dispose WebGL and snapshot scroll state once for panes about to move in the DOM, coalescing rapid moves before the reparent frame runs. */
 export function preparePanesForReparent(
   root: HTMLElement,
@@ -102,10 +119,14 @@ export function scheduleReparentReattach(callbacks: ReparentReattachCallbacks): 
     callbacks.requestPaneReparentFrame ??
     ((callback: FrameRequestCallback) => requestAnimationFrame(callback))
 
+  const scheduledBatch = batch
   requestReparentFrame(() => {
-    batch.scheduled = false
-    const entries = Array.from(batch.entries.values())
-    batch.entries.clear()
+    if (pendingBatchesByRoot.get(root) !== scheduledBatch) {
+      return
+    }
+    scheduledBatch.scheduled = false
+    const entries = Array.from(scheduledBatch.entries.values())
+    scheduledBatch.entries.clear()
 
     if (callbacks.isDestroyed?.()) {
       for (const entry of entries) {

@@ -2,10 +2,12 @@ import type { DropZone, ManagedPane, ManagedPaneInternal } from '../pane-manager
 import { createDivider, disposeDivider } from './pane-divider'
 import {
   captureFocusedElementIn,
+  clearPendingReparentBatch,
   preparePanesForReparent,
   restoreFocusAfterReparent,
   scheduleReparentReattach
 } from './pane-reparent-reattach'
+export { clearPendingReparentBatch }
 import { safeFit } from '../terminal-fit/pane-fit'
 
 import '../terminal-scroll/pane-scroll'

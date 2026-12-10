@@ -7,6 +7,7 @@ import type { ManagedPaneInternal } from '../pane-manager-types'
 import { createManagedPaneDivider, createPaneDragCallbacks } from '../pane-manager-drag-wiring'
 import { createDragReorderState, handlePaneDrop } from './pane-drag-reorder'
 import { applyPaneLayoutGeometry } from './pane-layout-geometry-apply'
+import { clearPendingReparentBatch } from './pane-reparent-reattach'
 import { applyPaneFlexStyle, applyPaneRootFillStyle } from './pane-tree-ops'
 import { attachWebgl } from '../terminal-rendering/pane-webgl-renderer'
 
@@ -65,6 +66,9 @@ const LB = '00000000-0000-4000-8000-000000000002'
 const LC = '00000000-0000-4000-8000-000000000003'
 const LD = '00000000-0000-4000-8000-000000000004'
 const LE = '00000000-0000-4000-8000-000000000005'
+const LF = '00000000-0000-4000-8000-000000000006'
+const LG = '00000000-0000-4000-8000-000000000007'
+const ALL_FUZZ_LEAF_IDS = [L0, LA, LB, LC, LD, LE, LF, LG]
 
 const leaf = (leafId: string): TerminalPaneLayoutNode => ({ type: 'leaf', leafId })
 const split = (
@@ -261,9 +265,15 @@ function collectLeafIds(node: TerminalPaneLayoutNode, out: string[] = []): strin
   return out
 }
 
-function createHarness(initialLayout: TerminalPaneLayoutNode): TestHarness {
-  const root = document.createElement('div')
-  document.body.appendChild(root)
+function createHarness(
+  initialLayout: TerminalPaneLayoutNode,
+  existingRoot?: HTMLDivElement
+): TestHarness {
+  const root = existingRoot ?? document.createElement('div')
+  root.innerHTML = ''
+  if (!root.isConnected) {
+    document.body.appendChild(root)
+  }
 
   const panes = new Map<number, ManagedPaneInternal>()
   const panesByLeafId = new Map<string, ManagedPaneInternal>()
@@ -595,7 +605,7 @@ describe('movePanesToMatchTree minimal reconciliation and single WebGL reattach'
     expect(document.activeElement).toBe(focusedD)
   })
 
-  it('rejects leaf mismatches and zoomed layouts unchanged', () => {
+  it('rejects leaf mismatches unchanged and skips reshaping zoomed layouts', () => {
     const initial = split('vertical', leaf(LA), leaf(LB))
     const harness = createHarness(initial)
 
@@ -607,7 +617,7 @@ describe('movePanesToMatchTree minimal reconciliation and single WebGL reattach'
     expect(webglCreateCount).toBe(0)
     expect(webglDisposeCount).toBe(0)
 
-    // Zoomed layout (hidden sibling) rejected even with followFrameTree=true.
+    // Zoomed layout (hidden sibling) skips reshaping even with followFrameTree=true.
     harness.panesByLeafId.get(LB)!.container.style.display = 'none'
     expect(applyPaneLayoutGeometry(harness.host, split('vertical', leaf(LB), leaf(LA)), true)).toBe(
       false
@@ -638,5 +648,175 @@ describe('movePanesToMatchTree minimal reconciliation and single WebGL reattach'
     expect(webglCreatesByPaneId.get(paneD.id)).toBe(1)
     expect(webglCreatesByPaneId.get(paneB.id)).toBe(1)
     expect(webglCreatesByPaneId.get(harness.panesByLeafId.get(LA)!.id) ?? 0).toBe(0)
+  })
+
+  it('preserves focus for source, source-sibling, target, and unrelated panes on switch-off handlePaneDrop', () => {
+    const cases: ['source' | 'sourceSibling' | 'target' | 'other', string][] = [
+      ['source', LD],
+      ['sourceSibling', LA],
+      ['target', LB],
+      ['other', LC]
+    ]
+    for (const [label, focusedLeaf] of cases) {
+      resetWebglCounters()
+      const initial = split(
+        'vertical',
+        split('horizontal', leaf(LA), leaf(LD)),
+        split('horizontal', leaf(LB), leaf(LC))
+      )
+      const harness = createHarness(initial)
+      const focusedTextarea = harness.focusLeaf(focusedLeaf)
+      const paneD = harness.panesByLeafId.get(LD)!
+      const paneB = harness.panesByLeafId.get(LB)!
+
+      handlePaneDrop(
+        paneD.id,
+        paneB.id,
+        'bottom',
+        harness.host.dragState,
+        harness.host.getDragCallbacks()
+      )
+      expect(document.activeElement, `${label} immediately after drop`).toBe(focusedTextarea)
+      harness.flushFrames()
+      expect(document.activeElement, `${label} after reparent frame`).toBe(focusedTextarea)
+      expect(webglCreatesByPaneId.get(paneD.id)).toBe(1)
+      expect(webglCreatesByPaneId.get(paneB.id)).toBe(1)
+      harness.root.remove()
+    }
+  })
+
+  it('clears pending reparent batch on destroy so a reused root schedules future WebGL reattaches', () => {
+    const sharedRoot = document.createElement('div')
+    document.body.appendChild(sharedRoot)
+
+    const initial = split('horizontal', leaf(LA), leaf(LD))
+    const moved = split('vertical', leaf(LD), leaf(LA))
+    const first = createHarness(initial, sharedRoot)
+    first.setActiveLeaf(LA)
+
+    // Schedule a reparent frame on sharedRoot, then destroy before that frame runs.
+    expect(applyPaneLayoutGeometry(first.host, moved, true)).toBe(true)
+    expect(first.pendingFrames).toHaveLength(1)
+    const staleCallback = first.pendingFrames.pop()!
+    clearPendingReparentBatch(sharedRoot)
+    expect(first.panesByLeafId.get(LD)!.webglReparentReattachPending).toBe(false)
+
+    // Mount a second manager on the same root and move a pane; it must schedule and reattach WebGL.
+    resetWebglCounters()
+    const second = createHarness(initial, sharedRoot)
+    second.setActiveLeaf(LA)
+    expect(applyPaneLayoutGeometry(second.host, moved, true)).toBe(true)
+    expect(second.pendingFrames).toHaveLength(1)
+
+    // A stale callback from the destroyed manager must not disturb the new batch.
+    staleCallback(performance.now())
+    expect(webglCreateCount).toBe(0)
+
+    second.flushFrames()
+    expect(webglCreateCount).toBe(1)
+    expect(second.panesByLeafId.get(LD)!.webglAddon).not.toBeNull()
+    expect(second.panesByLeafId.get(LD)!.webglReparentReattachPending).toBe(false)
+    sharedRoot.remove()
+  })
+
+  it('matches fresh full-rebuild DOM, ratios, styles, focus, and WebGL invariants across seeded random chains', () => {
+    const ratios: (number | undefined)[] = [undefined, 0.25, 0.3, 0.6, 0.75]
+    const makeRng = (seed: number): (() => number) => {
+      let s = seed >>> 0
+      return () => {
+        s = (s * 1664525 + 1013904223) >>> 0
+        return s / 2 ** 32
+      }
+    }
+    const shuffle = (ids: string[], nextRand: () => number): string[] => {
+      const copy = ids.slice()
+      for (let i = copy.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(nextRand() * (i + 1))
+        ;[copy[i], copy[j]] = [copy[j], copy[i]]
+      }
+      return copy
+    }
+    const randomTree = (ids: string[], nextRand: () => number): TerminalPaneLayoutNode => {
+      if (ids.length === 1) {
+        return leaf(ids[0])
+      }
+      const cut = 1 + Math.floor(nextRand() * (ids.length - 1))
+      return split(
+        nextRand() < 0.5 ? 'vertical' : 'horizontal',
+        randomTree(ids.slice(0, cut), nextRand),
+        randomTree(ids.slice(cut), nextRand),
+        ratios[Math.floor(nextRand() * ratios.length)]
+      )
+    }
+    const styleSignature = (el: HTMLElement): unknown => {
+      const kids = Array.from(el.children).filter(
+        (child): child is HTMLElement =>
+          child instanceof HTMLElement && !child.classList.contains('xterm-helper-textarea')
+      )
+      return {
+        cls: el.className,
+        flex: el.style.flex,
+        minW: el.style.minWidth,
+        minH: el.style.minHeight,
+        pos: el.style.position,
+        inset: el.style.inset,
+        ov: el.style.overflow,
+        fd: el.style.flexDirection,
+        kids: kids.map((child) =>
+          child.classList.contains('pane-divider')
+            ? `div:${child.className}`
+            : styleSignature(child)
+        )
+      }
+    }
+
+    for (let seed = 1; seed <= 100; seed += 1) {
+      const nextRand = makeRng(seed)
+      const count = 2 + Math.floor(nextRand() * 7)
+      const ids = ALL_FUZZ_LEAF_IDS.slice(0, count)
+      let current = randomTree(shuffle(ids, nextRand), nextRand)
+      const harness = createHarness(current)
+
+      for (let step = 0; step < 12; step += 1) {
+        const next = nextRand() < 0.15 ? current : randomTree(shuffle(ids, nextRand), nextRand)
+        const focusedLeaf = ids[Math.floor(nextRand() * count)]
+        const focusedEl = harness.focusLeaf(focusedLeaf)
+        resetWebglCounters()
+
+        applyPaneLayoutGeometry(harness.host, next, true)
+
+        assertValidDomTree(harness.root, next)
+        expect(document.activeElement, `focus seed=${seed} step=${step}`).toBe(focusedEl)
+        expect(harness.root.querySelectorAll('.pane-divider').length).toBe(count - 1)
+
+        if (nextRand() < 0.7) {
+          harness.flushFrames()
+          for (const pane of harness.host.panes.values()) {
+            expect(pane.webglAddon, `webgl seed=${seed} step=${step}`).not.toBeNull()
+            expect(pane.webglReparentReattachPending ?? false).toBe(false)
+            expect(webglCreatesByPaneId.get(pane.id) ?? 0).toBeLessThanOrEqual(1)
+          }
+        }
+
+        const fresh = createHarness(next)
+        const top = harness.root.firstElementChild
+        const freshTop = fresh.root.firstElementChild
+        if (!(top instanceof HTMLElement) || !(freshTop instanceof HTMLElement)) {
+          throw new Error('Expected HTMLElement root child')
+        }
+        expect(styleSignature(top), `style parity seed=${seed} step=${step}`).toEqual(
+          styleSignature(freshTop)
+        )
+        fresh.root.remove()
+        current = next
+      }
+
+      harness.flushFrames()
+      for (const pane of harness.host.panes.values()) {
+        expect(pane.webglAddon).not.toBeNull()
+        expect(pane.webglReparentReattachPending ?? false).toBe(false)
+      }
+      harness.root.remove()
+    }
   })
 })
