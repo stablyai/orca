@@ -20,7 +20,8 @@ import {
   placeKeptProviderRelay,
   providerRelayMayKeep,
   providerRelayAgentReattachable,
-  type ProviderRelayRunGoneProof
+  type ProviderRelayRunGoneProof,
+  type ProviderRelayRunUnknownRequirement
 } from './provider-relay-launch-inventory'
 import {
   providerRelayAttachedByOther,
@@ -64,6 +65,7 @@ export type ProviderRelayRunGateOptions = {
 type DecideOutcome = {
   verdict: ProviderRelayRunLiveness
   goneProof?: ProviderRelayRunGoneProof
+  unknownReq?: ProviderRelayRunUnknownRequirement
 }
 
 /**
@@ -94,7 +96,10 @@ export async function providerRelayRunLiveness(
     outcome = await decide(record, waitMs, fresh, ask, requireTreeCloseProof)
     return outcome.verdict
   } finally {
-    noteProviderRelayRunVerdict(record.sessionId, ask, outcome?.verdict ?? null, outcome?.goneProof)
+    const { verdict = null, goneProof, unknownReq } = outcome ?? {}
+    if (noteProviderRelayRunVerdict(record.sessionId, ask, verdict, goneProof, unknownReq)) {
+      forgetListedProviderRelayChat(record.sessionId)
+    }
   }
 }
 
@@ -205,24 +210,20 @@ async function decide(
       goneProof: {
         instance: placement.daemon.instance,
         relayId: placement.relayId,
-        fresh,
+        fresh: listed.fresh,
         treeCloseProven: info === null || info.treeCloseUnproven !== true,
-        retention:
-          listed.info === null && listed.sameStart ? (fresh ? 'all' : 'observation') : 'none'
+        retention: listed.info === null && listed.sameStart ? 'observation' : 'none'
       }
     }
   }
+  const req: ProviderRelayRunUnknownRequirement = {
+    instance: placement.daemon.instance,
+    relayId: placement.relayId,
+    requireTreeCloseProof,
+    requireFresh: fresh
+  }
   const adopt = (): DecideOutcome | null =>
-    adoptConcurrentGone({
-      chatKey: record.sessionId,
-      ask,
-      instance: placement.daemon.instance,
-      relayId: placement.relayId,
-      requireTreeCloseProof,
-      requireFresh: fresh,
-      settleOwnRetention,
-      forget
-    })
+    adoptConcurrentGone(record.sessionId, ask, req, settleOwnRetention, forget)
   const alreadyGone = adopt()
   if (alreadyGone) {
     return alreadyGone
@@ -275,39 +276,36 @@ async function decide(
       route.heldByNewerOrca?.(placement.daemon.instance) === true
     )
   }
-  return { verdict: 'unknown' }
+  return { verdict: 'unknown', unknownReq: req }
 }
 
-function adoptConcurrentGone(args: {
-  chatKey: string
-  ask: number | null
-  instance: string
-  relayId: string
-  requireTreeCloseProof: boolean
-  requireFresh: boolean
-  settleOwnRetention: () => void
+function adoptConcurrentGone(
+  chatKey: string,
+  ask: number | null,
+  req: ProviderRelayRunUnknownRequirement,
+  settleOwnRetention: () => void,
   forget: () => void
-}): DecideOutcome | null {
-  if (args.ask === null) {
+): DecideOutcome | null {
+  if (ask === null) {
     return null
   }
   const prior = providerRelayRunAskProvenGone(
-    args.chatKey,
-    args.ask,
-    args.instance,
-    args.relayId,
-    args.requireTreeCloseProof,
-    args.requireFresh
+    chatKey,
+    ask,
+    req.instance,
+    req.relayId,
+    req.requireTreeCloseProof,
+    req.requireFresh
   )
   if (!prior) {
     return null
   }
   if (prior.retention === 'all') {
-    settleProviderRelay(args.instance, args.relayId)
+    settleProviderRelay(req.instance, req.relayId)
   } else if (prior.retention === 'observation') {
-    args.settleOwnRetention()
+    settleOwnRetention()
   }
-  args.forget()
+  forget()
   return { verdict: 'gone', goneProof: prior }
 }
 

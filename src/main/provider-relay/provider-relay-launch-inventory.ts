@@ -33,7 +33,8 @@ export {
   providerRelayRunAskCurrent,
   providerRelayRunAskProvenGone,
   providerRelayRunUnknown,
-  type ProviderRelayRunGoneProof
+  type ProviderRelayRunGoneProof,
+  type ProviderRelayRunUnknownRequirement
 } from './provider-relay-run-verdicts'
 
 import { providerRelayAgentShared } from './provider-relay-shared-agents'

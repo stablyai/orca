@@ -15,6 +15,25 @@ export type ProviderRelayRunGoneProof = {
   retention: 'none' | 'observation' | 'all'
 }
 
+export type ProviderRelayRunUnknownRequirement = {
+  instance: string
+  relayId: string
+  requireTreeCloseProof: boolean
+  requireFresh: boolean
+}
+
+function proofSatisfiesRequirement(
+  proof: ProviderRelayRunGoneProof,
+  req: ProviderRelayRunUnknownRequirement
+): boolean {
+  return (
+    proof.instance === req.instance &&
+    proof.relayId === req.relayId &&
+    (!req.requireTreeCloseProof || proof.treeCloseProven) &&
+    (!req.requireFresh || proof.fresh)
+  )
+}
+
 const RETENTION_RANK: Record<ProviderRelayRunGoneProof['retention'], number> = {
   none: 0,
   observation: 1,
@@ -63,6 +82,7 @@ const asks = new Map<
     keptFloor: number
     decided: boolean
     goneProofs?: ProviderRelayRunGoneProof[]
+    unknownReq?: ProviderRelayRunUnknownRequirement
   }
 >()
 
@@ -88,17 +108,20 @@ export function noteProviderRelayRunVerdict(
   chatKey: string,
   seq: number,
   verdict: 'kept' | 'gone' | 'unknown' | null,
-  goneProof?: ProviderRelayRunGoneProof
-): void {
+  goneProof?: ProviderRelayRunGoneProof,
+  unknownReq?: ProviderRelayRunUnknownRequirement
+): boolean {
   const ask = asks.get(chatKey)
   if (!ask) {
-    return
+    return false
   }
+  let resolvedLateGone = false
   if (verdict === 'unknown' && seq > ask.floor && seq > ask.unknownFloor) {
     ask.floor = seq
     ask.decided = false
+    ask.unknownReq = unknownReq
     unknownRuns.add(chatKey)
-  } else if ((verdict === 'kept' || verdict === 'gone') && seq > ask.floor) {
+  } else if (((verdict === 'kept' && seq > ask.fence) || verdict === 'gone') && seq > ask.floor) {
     ask.floor = seq
     if (verdict === 'gone') {
       // The run is over: an older ask still reading its relay must not place it.
@@ -114,9 +137,19 @@ export function noteProviderRelayRunVerdict(
     // No ask already in flight can undo this answer with an unknown.
     ask.unknownFloor = askSeq
     ask.decided = true
+    ask.unknownReq = undefined
     unknownRuns.delete(chatKey)
   } else if (verdict === 'gone' && seq > ask.runFence && seq > ask.keptFloor && goneProof) {
     ask.goneProofs = recordGoneProof(ask.goneProofs, goneProof, false)
+    if (ask.unknownReq && proofSatisfiesRequirement(goneProof, ask.unknownReq)) {
+      ask.fence = askSeq
+      ask.unknownFloor = askSeq
+      ask.decided = true
+      ask.unknownReq = undefined
+      unknownRuns.delete(chatKey)
+      noteKeptProviderRelayUnderNewerOrca(chatKey, false)
+      resolvedLateGone = true
+    }
   }
   ask.inFlight -= 1
   if (ask.inFlight <= 0) {
@@ -125,6 +158,7 @@ export function noteProviderRelayRunVerdict(
       cancelProviderRelayExitProbes(chatKey)
     }
   }
+  return resolvedLateGone
 }
 
 /** The ask's run has not been closed, deleted, replaced, or proven kept by a newer ask. */
@@ -203,6 +237,7 @@ export function forgetProviderRelayRunVerdict(chatKey: string): void {
     ask.keptFloor = askSeq
     ask.decided = false
     ask.goneProofs = undefined
+    ask.unknownReq = undefined
   }
 }
 

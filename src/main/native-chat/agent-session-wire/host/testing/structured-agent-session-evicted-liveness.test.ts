@@ -339,6 +339,45 @@ it.skipIf(process.platform === 'win32')(
         releaseThirdAsk!()
         expect(await laterMiss).toBe('unknown')
         expect(relays.keptProviderRelay(SESSION)?.info.relayId).toBe('r-evicted')
+
+        // A fenced kept verdict never erases an earlier gone proof, and a late matching gone clears unknownRuns.
+        verdicts.forgetProviderRelayRunVerdict(SESSION)
+        const proof = {
+          instance: 'daemon-start-alive',
+          relayId: 'r-evicted',
+          fresh: true,
+          treeCloseProven: true,
+          retention: 'observation' as const
+        }
+        const askA = verdicts.beginProviderRelayRunAsk(SESSION)
+        const askB = verdicts.beginProviderRelayRunAsk(SESSION)
+        const askC = verdicts.beginProviderRelayRunAsk(SESSION)
+        verdicts.noteProviderRelayRunVerdict(SESSION, askA, 'gone', proof)
+        verdicts.noteProviderRelayRunVerdict(SESSION, askB, 'kept')
+        expect(
+          verdicts.providerRelayRunAskProvenGone(
+            SESSION,
+            askC,
+            'daemon-start-alive',
+            'r-evicted',
+            true,
+            true
+          )
+        ).toEqual(proof)
+        verdicts.noteProviderRelayRunVerdict(SESSION, askC, 'gone', proof)
+
+        const req = {
+          instance: 'daemon-start-alive',
+          relayId: 'r-evicted',
+          requireTreeCloseProof: false,
+          requireFresh: true
+        }
+        const lateA = verdicts.beginProviderRelayRunAsk(SESSION)
+        const lateB = verdicts.beginProviderRelayRunAsk(SESSION)
+        verdicts.noteProviderRelayRunVerdict(SESSION, lateB, 'unknown', undefined, req)
+        expect(verdicts.providerRelayRunUnknown(SESSION)).toBe(true)
+        verdicts.noteProviderRelayRunVerdict(SESSION, lateA, 'gone', proof)
+        expect(verdicts.providerRelayRunUnknown(SESSION)).toBe(false)
       }
     )
   }
