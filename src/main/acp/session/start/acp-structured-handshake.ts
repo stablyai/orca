@@ -131,17 +131,17 @@ export async function initializeAcpStructuredSession(
     }
     options.adoptSession(accepted.response, accepted.kind === 'new' ? 'new' : 'loaded')
   }
-  const openIn = (cwd: string, fields: { sessionId?: string; _meta?: Record<string, unknown> }) =>
-    withAcpSessionOpen(
-      launch,
-      cwd,
-      () =>
-        connection.start(
-          { cwd, mcpServers: launch.mcpServers ?? [], ...fields, ...setup },
-          acceptSession
-        ),
-      { signal: input.signal }
-    )
+  const openIn = (cwd: string, fields: { sessionId?: string; _meta?: Record<string, unknown> }) => {
+    const open = () =>
+      connection.start(
+        { cwd, mcpServers: launch.mcpServers ?? [], ...fields, ...setup },
+        acceptSession
+      )
+    // A kept relay is already open; reattaching must not place opening rules again.
+    return connection.kept
+      ? open()
+      : withAcpSessionOpen(launch, cwd, open, { signal: input.signal })
+  }
   if (resume && (resume.poisoned || input.poisoned?.has(resume.sessionId))) {
     deps.logger?.warn(ACP_REOPEN_FAILED, {
       scope: 'acp-restore-failed',

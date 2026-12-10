@@ -73,11 +73,11 @@ export const BOT_TELEGRAM_METHODS = [
     permission: 'accounts-admin',
     share: 'not-shared',
     params: BotTelegramStartPairing,
-    handler: ({ botId }, ctx) =>
+    handler: ({ botId, replaceTelegramBotId }, ctx) =>
       withHost(ctx, async () => {
         const bot = ctx.runtime.bots.list().find((e) => e.id === botId)
         return bot
-          ? startTelegramPairing(pairingClient(ctx), botId, bot.name)
+          ? startTelegramPairing(pairingClient(ctx), bot, replaceTelegramBotId)
           : fail('bot_not_found')
       })
   }),

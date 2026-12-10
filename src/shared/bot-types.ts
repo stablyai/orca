@@ -4,6 +4,7 @@ import {
   type Bot,
   type BotAgent,
   type BotDiscordLink,
+  type BotLarkLink,
   type BotLinearLink,
   type BotMember,
   type BotSlackLink,
@@ -26,6 +27,7 @@ export {
   BotGitHubSchema,
   BotDiscordServerSchema,
   BotTelegramBotSchema,
+  BotLarkAppSchema,
   BOT_MAX_CONNECTOR_WORKSPACES,
   BOT_MAX_DISCORD_SERVERS,
   BOT_MAX_SKILL_PROJECTS,
@@ -41,11 +43,13 @@ export {
   type BotGitHub,
   type BotDiscordServer,
   type BotTelegramBot,
+  type BotLarkApp,
   type Bot,
   type BotSlackLink,
   type BotLinearLink,
   type BotDiscordLink,
-  type BotTelegramLink
+  type BotTelegramLink,
+  type BotLarkLink
 } from './bots/bot-record-schemas'
 
 export function isBotAgent(agent: string): agent is BotAgent {
@@ -92,6 +96,11 @@ export function botDiscordServers(bot: Pick<Bot, 'discordServers'>): BotDiscordL
 /** Connected local Telegram bots, in saved order. */
 export function botTelegramBots(bot: Pick<Bot, 'telegramBots'>): BotTelegramLink[] {
   return bot.telegramBots ?? []
+}
+
+/** Connected local Feishu/Lark apps, in saved order. */
+export function botLarkApps(bot: Pick<Bot, 'larkApps'>): BotLarkLink[] {
+  return bot.larkApps ?? []
 }
 
 /** Whether any cloud connector is attached: Slack, Linear, GitHub, or Discord. */

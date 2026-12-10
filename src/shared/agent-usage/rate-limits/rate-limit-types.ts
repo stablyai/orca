@@ -292,9 +292,12 @@ export type AttributedProviderUsage = {
   reading: ProviderRateLimits | null
 }
 
+/** Providers a runtime-target read covers; Copilot has no Orca-selected account, so it is always the System default. */
+export type TargetUsageReadProvider = RuntimeTargetUsageProvider | 'copilot'
+
 /** One runtime target's selected-account usage; a provider is absent when its account is unknown. */
 export type RuntimeTargetUsageRead = Partial<
-  Record<RuntimeTargetUsageProvider, AttributedProviderUsage>
+  Record<TargetUsageReadProvider, AttributedProviderUsage>
 >
 
 /** One runtime target's Antigravity reading and saved-account cache; `switched` flags a mid-read login change. */

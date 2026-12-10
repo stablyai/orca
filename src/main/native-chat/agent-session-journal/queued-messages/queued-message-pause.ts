@@ -158,11 +158,16 @@ function contextPauseHolds(
   )
 }
 
+/** `passesFailure`: a pick with no held card ahead skips a failure owned by the agent it leaves. */
 export function queuePauseHoldingInContext(
   context: QueuePauseContext,
-  card: QueueCard
+  card: QueueCard,
+  passesFailure = false
 ): DerivedQueuePause | undefined {
-  return context.pauses.find((pause) => contextPauseHolds(context, pause, card))
+  return context.pauses.find(
+    (pause) =>
+      !(passesFailure && pause.reason === 'failed') && contextPauseHolds(context, pause, card)
+  )
 }
 
 /** Full membership is needed only when publishing or restating the pause. */

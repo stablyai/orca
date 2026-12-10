@@ -7,9 +7,11 @@ import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import type {
-  ConnectorTelegramBotStatus,
-  ConnectorTelegramPairingStartResult
+import { BOT_MAX_CONNECTOR_WORKSPACES } from '../../../../../shared/bot-types'
+import {
+  BOT_TELEGRAM_LINK_LIMIT,
+  type ConnectorTelegramBotStatus,
+  type ConnectorTelegramPairingStartResult
 } from '../../../../../shared/connector-bot-telegram-contract'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
 import { ConnectorSetupHeader, SignedInAs } from '../connector-connect-parts'
@@ -55,15 +57,21 @@ export function TelegramQrStep(p: {
                     'bots.telegram.setup.signedOutError',
                     'Sign in to Orca Cloud to connect Telegram.'
                   )
-                : p.pairing
+                : p.error === BOT_TELEGRAM_LINK_LIMIT
                   ? t(
-                      'bots.telegram.setup.connectError',
-                      "Couldn't finish connecting to Telegram. Check your connection and try again."
+                      'bots.telegram.setup.linkLimitError',
+                      '{{name}} already has {{count}} Telegram bots. Remove one, then try again.',
+                      { name: p.botName, count: BOT_MAX_CONNECTOR_WORKSPACES }
                     )
-                  : t(
-                      'bots.telegram.setup.startError',
-                      "Couldn't start Telegram setup. Check your connection and try again."
-                    )}{' '}
+                  : p.pairing
+                    ? t(
+                        'bots.telegram.setup.connectError',
+                        "Couldn't finish connecting to Telegram. Check your connection and try again."
+                      )
+                    : t(
+                        'bots.telegram.setup.startError',
+                        "Couldn't start Telegram setup. Check your connection and try again."
+                      )}{' '}
               <Button type="button" variant="link" size="inlineText" onClick={p.onRetry}>
                 {t('bots.telegram.setup.tryAgain', 'Try again')}
               </Button>
