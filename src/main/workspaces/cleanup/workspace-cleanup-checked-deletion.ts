@@ -26,6 +26,7 @@ import type { BotAutomationIndex } from './workspace-cleanup-bot-holds'
 import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
 import type { VerifiedMergedBranchHead } from '../../git/worktrees/worktree-operation-options'
 import { worktreeBaseRefFamily } from '../../../shared/worktree/base-refs/base-ref'
+import { readWorkspaceCleanupTerminalActivity } from './workspace-cleanup-terminal-activity'
 
 export function describeRemovalError(error: unknown): string {
   return errorMessage(error).split(/\r?\n/)[0] || 'Removal failed.'
@@ -145,7 +146,19 @@ export async function deleteCheckedWorkspace(args: {
         throw new WorkspaceCleanupHold('bot-workspace-shared')
       }
     }
-    // Verify that neither the worker's item snapshot nor its lookup keys changed across the await.
+    // A terminal can resume while cleanup waits for its turn in the workspace queue.
+    const terminalActivity = await readWorkspaceCleanupTerminalActivity(
+      runtime,
+      worktreeId,
+      workspace.paneAgentStates
+    )
+    assertCleanupRunning(signal)
+    if (terminalActivity !== 'idle') {
+      throw new WorkspaceCleanupHold(
+        terminalActivity === 'running' ? 'terminal-running' : 'terminal-unknown'
+      )
+    }
+    // Verify the worker's item snapshot and lookup keys after the asynchronous checks.
     const current = readOrchestration()
     if (current.status === 'unverified') {
       throw new WorkspaceCleanupHold('bot-storage-unverified')

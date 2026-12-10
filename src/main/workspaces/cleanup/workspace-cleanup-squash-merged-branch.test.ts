@@ -1,5 +1,13 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -125,6 +133,7 @@ async function runCleanupScenario(args: {
   pr: PRInfo
   worktreeBaseRef?: string
   beforeRemove?: (worktreePath: string) => void
+  agentTiming?: 'idle' | 'already-working' | 'after-idle-proof' | 'unknown-after-idle-proof'
 }) {
   const {
     repo: baseRepo,
@@ -165,16 +174,44 @@ async function runCleanupScenario(args: {
     })
   })
   let capturedOptions: RemoveManagedWorktreeOptions | undefined
+  let terminalActivity: 'idle' | 'working' | 'unknown' =
+    args.agentTiming === 'already-working' ? 'working' : 'idle'
+  const activityAfterIdleProof =
+    args.agentTiming === 'after-idle-proof'
+      ? 'working'
+      : args.agentTiming === 'unknown-after-idle-proof'
+        ? 'unknown'
+        : null
+  const terminalId = `${worktreeId}@@cleanup-fixture`
+  let workingTerminalStopped = false
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub exposes only cleanup host methods and delegates deletion to real removeWorktree.
   const runtime = {
     getWorktreePs: () => Promise.resolve({ truncated: false, worktrees: [summary] }),
     getExistingOrchestrationDb: () => db,
     listConnectedClientSessions: () => [],
     listTerminals: () => Promise.resolve({ terminals: [], truncated: false }),
-    getLocalProvider: () => ({ listProcesses: () => Promise.resolve([]) }),
+    getLocalProvider: () => ({
+      listProcesses: async () => (args.agentTiming ? [{ id: terminalId }] : []),
+      inspectProcess: async () => {
+        if (terminalActivity === 'unknown') {
+          throw new Error('PTY inspection could not verify liveness')
+        }
+        const observed =
+          terminalActivity === 'working'
+            ? { foregroundProcess: 'claude', hasChildProcesses: true }
+            : { foregroundProcess: 'zsh', hasChildProcesses: false }
+        if (terminalActivity === 'idle' && activityAfterIdleProof) {
+          queueMicrotask(() => {
+            terminalActivity = activityAfterIdleProof
+          })
+        }
+        return observed
+      }
+    }),
     workspaceLifecycle: new WorkspaceLifecycleQueue(),
     removeManagedWorktree: (_selector: string, options: RemoveManagedWorktreeOptions = {}) => {
       capturedOptions = options
+      workingTerminalStopped = terminalActivity === 'working'
       args.beforeRemove?.(worktreePath)
       return removeWorktree(
         repo.path,
@@ -199,13 +236,21 @@ async function runCleanupScenario(args: {
     now: () => NOW,
     removals: [{ workspace: workspace!, ref: workspace!.ref, reason: 'bot-workspace' }]
   })
-  return { repo, worktreePath, prHead, capturedOptions, outcome: result!.outcome }
+  return {
+    repo,
+    worktreePath,
+    prHead,
+    capturedOptions,
+    workingTerminalStopped,
+    outcome: result!.outcome
+  }
 }
 
 describe('workspace cleanup squash-merged branch deletion', () => {
   it('deletes the local branch of a squash-merged PR when HEAD still matches the merged PR', async () => {
     const { repo, worktreePath, prHead, capturedOptions, outcome } = await runCleanupScenario({
       branch: 'bot/squash-merged',
+      agentTiming: 'idle',
       pr: makePR({ state: 'merged' })
     })
 
@@ -216,6 +261,49 @@ describe('workspace cleanup squash-merged branch deletion', () => {
     expect(outcome).toEqual({ outcome: 'removed', reason: 'bot-workspace' })
     expect(existsSync(worktreePath)).toBe(false)
     expect(git(repo.path, ['branch', '--list', 'bot/squash-merged'])).toBe('')
+  })
+
+  it.each([
+    ['already-working', 'terminal-running'],
+    ['after-idle-proof', 'terminal-running'],
+    ['unknown-after-idle-proof', 'terminal-unknown']
+  ] as const)(
+    'keeps a checkout and branch when the terminal is %s',
+    async (agentTiming, keepCause) => {
+      const branch = `bot/${agentTiming}`
+      const { repo, worktreePath, outcome, workingTerminalStopped } = await runCleanupScenario({
+        branch,
+        agentTiming,
+        pr: makePR({ state: 'merged' })
+      })
+      expect({
+        outcome: outcome.outcome,
+        keepCause: outcome.keepCause,
+        workingTerminalStopped,
+        checkoutExists: existsSync(worktreePath),
+        branchExists: git(repo.path, ['branch', '--list', branch]) !== ''
+      }).toEqual({
+        outcome: 'kept',
+        keepCause,
+        workingTerminalStopped: false,
+        checkoutExists: true,
+        branchExists: true
+      })
+    }
+  )
+
+  it('keeps uncommitted bytes and the branch if Git sees a late modification', async () => {
+    const branch = 'bot/late-uncommitted'
+    const { repo, worktreePath, outcome } = await runCleanupScenario({
+      branch,
+      pr: makePR({ state: 'merged' }),
+      beforeRemove: (worktreePath) => {
+        writeFileSync(join(worktreePath, 'file.txt'), 'uncommitted work\n')
+      }
+    })
+    expect(outcome.outcome).toBe('failed')
+    expect(readFileSync(join(worktreePath, 'file.txt'), 'utf8')).toBe('uncommitted work\n')
+    expect(git(repo.path, ['rev-parse', '--verify', `refs/heads/${branch}`])).toBeTruthy()
   })
 
   it('preserves the local branch if a new commit lands between recheck and removal', async () => {
