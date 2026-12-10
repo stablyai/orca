@@ -44,7 +44,9 @@ function raise(cursors: Map<string, number>, bot: BotRef, at: number | null): vo
   }
   cursors.delete(key)
   cursors.set(key, at)
-  const oldest = cursors.size > MAX_MARKS ? cursors.keys().next().value : undefined
+  // A clear is never evicted: it leaves once its host holds it, so only clears not yet on a host are kept.
+  const oldest =
+    cursors !== clears && cursors.size > MAX_MARKS ? cursors.keys().next().value : undefined
   if (oldest !== undefined) {
     cursors.delete(oldest)
   }
@@ -109,8 +111,16 @@ export function markBotItemsCleared(bot: BotRef, through: number): void {
 
 /** Sends this window's clear again when the bot's host, as its bot list shows, doesn't hold it yet. */
 export function resendBotItemsCleared(bot: Pick<Bot, 'id' | 'hostId' | 'itemsCleared'>): void {
-  if ((clears.get(botRefKey(bot)) ?? 0) > (bot.itemsCleared ?? 0)) {
+  const key = botRefKey(bot)
+  const through = clears.get(key)
+  if (through === undefined) {
+    return
+  }
+  if (through > (bot.itemsCleared ?? 0)) {
     sendCleared(bot)
+  } else if (!sendingClears.has(key)) {
+    // Held by the host: its bot list carries it from now on, with the same value.
+    clears.delete(key)
   }
 }
 
