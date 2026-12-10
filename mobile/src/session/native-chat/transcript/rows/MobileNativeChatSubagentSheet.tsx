@@ -8,6 +8,7 @@ import type {
   NativeChatSubagentEntry
 } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { mobileNativeChatSubagentSheetProps } from './mobile-native-chat-subagent-sheet-props'
+import { useMobileNativeChatSheetDisclosures } from './use-mobile-native-chat-sheet-disclosures'
 import { MobileNativeChatSubagentSheetHeader } from './MobileNativeChatSubagentSheetHeader'
 import { MobileNativeChatSubagentSheetBanner } from './MobileNativeChatSubagentSheetBanner'
 import { MobileNativeChatSubagentSheetList } from './MobileNativeChatSubagentSheetList'
@@ -18,6 +19,7 @@ export function MobileNativeChatSubagentSheet({
   subtitle,
   messages: sheetMessages,
   fontScale,
+  entry,
   chain,
   entries,
   available,
@@ -42,9 +44,17 @@ export function MobileNativeChatSubagentSheet({
   onClose: () => void
   onOpen: (agentId: string | null) => void
 }): React.JSX.Element {
+  // The shown child's id scopes its disclosures, so opening another child starts them closed.
+  const disclosures = useMobileNativeChatSheetDisclosures(chain.at(-1) ?? '')
+  const working = entry?.state === 'working'
   const rows = useMemo(
-    () => mobileNativeChatSubagentSheetProps(sheetMessages, { receipts, actionablePromptIds }),
-    [sheetMessages, receipts, actionablePromptIds]
+    () =>
+      mobileNativeChatSubagentSheetProps(
+        sheetMessages,
+        { receipts, actionablePromptIds },
+        { working, disclosures }
+      ),
+    [sheetMessages, receipts, actionablePromptIds, working, disclosures]
   )
   const styles = useThemedStyles(stylesSheet)
   const insets = useSafeAreaInsets()
