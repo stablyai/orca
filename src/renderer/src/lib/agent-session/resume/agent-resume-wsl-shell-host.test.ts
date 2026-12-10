@@ -19,7 +19,11 @@ vi.mock('@/runtime/hosts/capabilities/local-git-bash-availability', () => ({
   readLocalGitBashAvailability: () => true
 }))
 
-function resumeInLocalPane(shell: { tab?: string; setting?: string }, runtime?: 'windows-host') {
+function resumeInLocalPane(
+  shell: { tab?: string; setting?: string },
+  runtime?: 'windows-host',
+  cwd = '/home/me/repo'
+) {
   const target = resolveAgentResumeLaunchTarget({
     projectRuntime: runtime ? WINDOWS_HOST : undefined,
     connectionId: null,
@@ -30,7 +34,7 @@ function resumeInLocalPane(shell: { tab?: string; setting?: string }, runtime?: 
   })
   return buildAgentResumeStartupPlan({
     agent: 'claude',
-    providerSession: { key: 'session_id', id: 's-1', cwd: '/home/me/repo' },
+    providerSession: { key: 'session_id', id: 's-1', cwd },
     cmdOverrides: {},
     platform: target.platform,
     agentHostPlatform: target.agentHostPlatform,
@@ -44,6 +48,12 @@ describe('resuming a WSL chat in a local Windows pane without a project runtime'
     for (const shell of [{ tab: 'wsl.exe' }, { setting: 'wsl.exe' }, { tab: 'bash.exe' }]) {
       expect(resumeInLocalPane(shell)!.launchCommand).toMatch(/^cd '\/home\/me\/repo' && /)
     }
+    const mntC = resumeInLocalPane({ setting: 'wsl.exe' }, undefined, '/mnt/c/repo/app')
+    expect(mntC!.launchCommand).toMatch(/^cd '\/mnt\/c\/repo\/app' && /)
+  })
+
+  it('resumes a Git Bash chat recorded in MSYS form', () => {
+    expect(resumeInLocalPane({ setting: 'git-bash' }, undefined, '/c/repo/app')).not.toBeNull()
   })
 
   it('refuses it in a Windows shell, including a WSL setting a host runtime replaces', () => {
