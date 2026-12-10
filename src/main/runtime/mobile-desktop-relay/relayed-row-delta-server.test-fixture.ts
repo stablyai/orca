@@ -66,11 +66,15 @@ export function relayedServer(options: {
     })
     return { snapshotId, baseSnapshotId: params.afterSnapshotId, rowsFromBase }
   }
+  let failing = false
   let release: (() => void) | null = null
   let gate: Promise<void> | null = null
   const call = vi.fn(async (_host: unknown, _method: string, params: Params) => {
     if (gate) {
       await gate
+    }
+    if (failing) {
+      throw new Error('server unreachable')
     }
     let result = answer(params)
     if (tamper && 'rowsFromBase' in result) {
@@ -158,6 +162,9 @@ export function relayedServer(options: {
     release: () => {
       gate = null
       release?.()
+    },
+    setFailing: (next: boolean) => {
+      failing = next
     },
     setListed: (listed: boolean) => {
       environments = listed ? [ENVIRONMENT] : []

@@ -42,6 +42,7 @@ import {
   type PendingVmCheckoutIndex
 } from '../../../shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
 import type { PairedServerCatalog } from '../../../shared/sidebar-list/catalog/sidebar-project-catalog'
+import { newerServerRows } from './on-demand-server-worktree-rows'
 import {
   MobileRelayServerProjectCatalogs,
   withinFetchBound
@@ -166,12 +167,7 @@ export class MobileRelayHostCatalog {
     const fence = current ? relayHostFence(current) : null
     const { serverRows } = this.options
     // Path, branch and name are never coarsened, so either mode's rows answer; the newer fetch wins.
-    const coarser =
-      fence !== null &&
-      (serverRows.sentAt(environmentId, fence, 'coarse') ?? -1) >
-        (serverRows.sentAt(environmentId, fence) ?? -1)
-    const rows =
-      fence !== null ? serverRows.rows(environmentId, fence, coarser ? 'coarse' : 'exact') : null
+    const rows = fence !== null ? newerServerRows(serverRows, environmentId, fence) : null
     if (!rows) {
       return undefined
     }
@@ -325,7 +321,11 @@ export class MobileRelayHostCatalog {
     if (!current || relayHostFence(current) !== relayHostFence(host.identity)) {
       return { worktrees: null }
     }
-    const rows = this.options.serverRows.rows(host.environmentId, relayHostFence(current), mode)
+    const fence = relayHostFence(current)
+    // A snapshot poll takes the newer of the exact and coarse rows, so its list never steps back.
+    const rows = snapshotPoll
+      ? newerServerRows(this.options.serverRows, host.environmentId, fence)
+      : this.options.serverRows.rows(host.environmentId, fence)
     if (!current || !rows) {
       return { worktrees: null }
     }

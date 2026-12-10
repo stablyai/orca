@@ -86,6 +86,22 @@ describe('relayed server row deltas', () => {
     })
   })
 
+  it('never steps a snapshot phone back to older coarse rows when a read fails', async () => {
+    const server = relayedServer({ rowChanges: true, watched: true })
+    await server.read(true, 'new-phone')
+    await server.read(false, 'old-phone')
+    server.setState(5, 'working')
+    // Read beside the plain phone: exact rows, newer than the coarse ones.
+    expect((await server.read(true, 'new-phone'))[5]).toMatchObject({
+      agents: [{ state: 'working' }]
+    })
+
+    server.catalog.releaseRowHolds('old-phone')
+    server.setFailing(true)
+    const rows = await server.read(true, 'new-phone')
+    expect(rows[5]).toMatchObject({ preview: '', agents: [{ state: 'working' }] })
+  })
+
   it('never applies a delta to exact rows or an exact read to the coarse base', async () => {
     const server = relayedServer({ rowChanges: true })
     await server.read(true)
