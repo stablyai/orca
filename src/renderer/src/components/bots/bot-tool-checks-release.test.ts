@@ -3,7 +3,10 @@ import { cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useBotTools } from './bot-tool-checks'
 
-const asked = vi.hoisted(() => ({ signals: [] as AbortSignal[], other: [] as string[] }))
+const asked = vi.hoisted(() => {
+  const state: { signals: AbortSignal[]; other: string[] } = { signals: [], other: [] }
+  return state
+})
 vi.mock('@/lib/bot-hosts', () => ({
   botRefKey: (bot: { hostId: string; id: string }) => `${bot.hostId}:${bot.id}`,
   isSameBot: (a: { hostId: string; id: string }, b: { hostId: string; id: string }) =>
