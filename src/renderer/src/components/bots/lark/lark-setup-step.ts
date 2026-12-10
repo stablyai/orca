@@ -48,6 +48,12 @@ export const LARK_SETUP_ERR = {
   generic: 'generic'
 } as const
 
+// Lark international one-click creation is broken upstream (larksuite/cli#2873, #2949).
+export const LARK_INTERNATIONAL_QR_ENABLED = false
+
+export const larkRegionSupportsQr = (region: LarkRegion): boolean =>
+  region === 'feishu' || LARK_INTERNATIONAL_QR_ENABLED
+
 export const INITIAL_LARK_SETUP_STEP: LarkSetupStep = {
   kind: 'region',
   region: 'feishu',

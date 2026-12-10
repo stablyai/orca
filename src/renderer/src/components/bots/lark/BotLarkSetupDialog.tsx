@@ -1,29 +1,56 @@
 // @protected-copy: drawn inside the security-surface setup dialog
 import React, { useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import { ExternalLink } from 'lucide-react'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { LarkIcon } from '@/components/icons/LarkIcon'
+import { Button } from '@/components/ui/button'
+import { DialogFooter } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { botLarkCalls } from '@/lib/bot-connector-host-calls'
 import { refreshBotLark } from '@/lib/bot-lark-state'
 import { useConnectorSetupOpen } from '@/lib/connector-setup-open'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { ConnectorLarkAppStatus } from '../../../../../shared/connector-bot-lark-contract'
+import type {
+  ConnectorLarkAppStatus,
+  LarkRegion
+} from '../../../../../shared/connector-bot-lark-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { ConnectorSetupHeader, SignedInAs, connectorSetupFor } from '../connector-connect-parts'
+import { ConnectorTryIt } from '../ConnectorTryIt'
+import {
+  ConnectWaiting,
+  ConnectorSetupHeader,
+  SignedInAs,
+  connectorSetupFor
+} from '../connector-connect-parts'
 import { ConnectorSetupDialog, useSetupStepAside } from '../connector-setup-surface'
 import { useBotComputerLabel, useBotHostLabel } from '../use-bot-host-label'
-import { LarkConnectedStep, LarkRegionAndQrSteps, larkService } from './BotLarkSetupSteps'
-import { LarkManualStep, LarkPairingStep, LarkPendingAdminStep } from './BotLarkSetupFallbacks'
+import {
+  CopyFieldRow,
+  LarkErrorAlert,
+  LarkManualStep,
+  LarkPendingAdminStep,
+  LarkRegionAndQrSteps,
+  type LarkStepCommon
+} from './BotLarkSetupSteps'
 import {
   INITIAL_LARK_SETUP_STEP,
   LARK_SETUP_ERR,
+  formatLarkPairingCommand,
+  larkOpenAppUrl,
   reduceLarkSetupStep,
   type LarkSetupStep
 } from './lark-setup-step'
 
 const LARK = { id: 'lark', Icon: LarkIcon } as const
 const MAX_POLL_FAILURES = 3
+
+function qrExpiryWindow(s: { expiresInSec?: number; expiresAt: number }): [number, number] {
+  const now = Date.now()
+  const ttlMs = s.expiresInSec ? s.expiresInSec * 1_000 : Math.max(0, s.expiresAt - now)
+  return [ttlMs, now + ttlMs]
+}
 
 async function withBusy<T>(setBusy: (busy: boolean) => void, fn: () => Promise<T>): Promise<T> {
   setBusy(true)
@@ -49,6 +76,55 @@ async function probeApproval(
   }
 }
 
+function LarkConnectedStep(
+  p: LarkStepCommon & { region: LarkRegion; error: string | null; isLocal: boolean }
+): React.JSX.Element {
+  const t = useTranslate()
+  const v = { name: p.botName, host: p.hostLabel }
+  const dm = t('bots.lark.setup.tryItDmExample', "Summarize today's deploy")
+  const grp = t('bots.lark.setup.tryItGroupExample', '@{{name}} check staging logs', v)
+  const dmLead = t('bots.lark.setup.tryItDm', 'Direct message {{name}}', v)
+  const grpLead = t('bots.lark.setup.tryItGroup', 'or mention in any group {{name}} is in', v)
+  const awake = p.isLocal
+    ? t(
+        'bots.lark.setup.hostAwakeLocal',
+        '{{name}} listens while {{host}} is awake. Credentials stay encrypted on this computer.',
+        v
+      )
+    : t(
+        'bots.lark.setup.hostAwakeServer',
+        '{{name}} listens while {{host}} is running. Credentials stay encrypted on {{host}}.',
+        v
+      )
+  return (
+    <div className="space-y-4">
+      <ConnectorTryIt
+        heading={t('bots.lark.setup.tryIt', 'Try it in {{service}}', { service: p.service })}
+        ways={[
+          { key: 'dm', lead: dmLead, shown: dm, copy: dm },
+          { key: 'group', lead: grpLead, shown: grp, copy: grp }
+        ]}
+        note={t(
+          'bots.lark.setup.doneNote',
+          'Only you can ask {{name}} right now. Add people anytime in Connectors.',
+          v
+        )}
+      />
+      <p className="text-xs leading-relaxed text-muted-foreground">{awake}</p>
+      <LarkErrorAlert error={p.error} service={p.service} />
+      <DialogFooter>
+        <Button variant="outline" onClick={() => openAppHttpLink(larkOpenAppUrl(p.region))}>
+          {t('bots.lark.setup.openService', 'Open in {{service}}', { service: p.service })}
+          <ExternalLink className="size-3.5" />
+        </Button>
+        <Button autoFocus onClick={p.onClose}>
+          {t('bots.discord.setup.done', 'Done')}
+        </Button>
+      </DialogFooter>
+    </div>
+  )
+}
+
 export function BotLarkSetupDialog({
   bot,
   open,
@@ -66,7 +142,7 @@ export function BotLarkSetupDialog({
   const aside = useSetupStepAside()
   const hostName = useBotHostLabel(bot.hostId)
   const computerLabel =
-    useBotComputerLabel(bot.hostId) ?? t('bots.lark.setup.thisComputer', 'this computer')
+    useBotComputerLabel(bot.hostId) ?? t('bots.host.thisComputer', 'this computer')
   const [step, dispatch] = useReducer(reduceLarkSetupStep, initialStep)
   const [busy, setBusy] = useState(false)
   const initExp = initialStep.kind === 'qr' ? initialStep.session.expiresAt : 0
@@ -76,7 +152,7 @@ export function BotLarkSetupDialog({
   const [poll, setPoll] = useState({ seq: 0, delayMs: 5_000, failures: 0 })
   const sessionIdRef = useRef<string | null>(null)
   const expiresAtRef = useRef(initExp)
-
+  const calls = botLarkCalls(bot.hostId)
   const cancelActiveQr = useCallback(() => {
     const id = sessionIdRef.current
     sessionIdRef.current = null
@@ -84,8 +160,8 @@ export function BotLarkSetupDialog({
       void botLarkCalls(bot.hostId).cancelQr({ sessionId: id })
     }
   }, [bot.hostId])
-
   useEffect(() => cancelActiveQr, [cancelActiveQr])
+
   const close = () => {
     cancelActiveQr()
     setPoll({ seq: 0, delayMs: 5_000, failures: 0 })
@@ -94,31 +170,27 @@ export function BotLarkSetupDialog({
   }
   const startQr = async (region: 'feishu' | 'lark') => {
     cancelActiveQr()
-    const res = await withBusy(setBusy, () =>
-      botLarkCalls(bot.hostId).startQr({ botId: bot.id, region })
-    )
+    const res = await withBusy(setBusy, () => calls.startQr({ botId: bot.id, region }))
     if (!res.ok) {
-      dispatch({ type: 'error', error: res.error })
-      return
+      return dispatch({ type: 'error', error: res.error })
     }
-    const { sessionId, expiresInSec, expiresAt, intervalSec } = res.value
-    const ttlMs = expiresInSec ? expiresInSec * 1_000 : Math.max(0, expiresAt - Date.now())
-    sessionIdRef.current = sessionId
-    expiresAtRef.current = Date.now() + ttlMs
+    const [ttlMs, expAt] = qrExpiryWindow(res.value)
+    sessionIdRef.current = res.value.sessionId
+    expiresAtRef.current = expAt
     setRemainingMs(ttlMs)
-    setPoll({ seq: 1, delayMs: intervalSec * 1_000, failures: 0 })
+    setPoll({ seq: 1, delayMs: res.value.intervalSec * 1_000, failures: 0 })
     dispatch({ type: 'qr_started', session: res.value })
   }
+
   const qrSessionId = step.kind === 'qr' ? step.session.sessionId : null
   const qrActive = open && step.kind === 'qr' && !step.expired && step.error === null
-  const watchApp = step.kind === 'pairing' || step.kind === 'pending-admin' ? step.app : null
-  const watchKind = step.kind === 'pairing' || step.kind === 'pending-admin' ? step.kind : null
+  const watch = step.kind === 'pairing' || step.kind === 'pending-admin' ? step : null
   useEffect(() => {
-    if (!qrActive && (!open || !watchApp || !watchKind)) {
+    if (!qrActive && (!open || !watch)) {
       return undefined
     }
     return installWindowVisibilityInterval({
-      intervalMs: qrActive ? 1_000 : watchKind === 'pairing' ? 2_000 : 10_000,
+      intervalMs: qrActive ? 1_000 : watch?.kind === 'pairing' ? 2_000 : 10_000,
       run: async () => {
         if (qrActive) {
           const left = Math.max(0, expiresAtRef.current - Date.now())
@@ -126,29 +198,29 @@ export function BotLarkSetupDialog({
           if (left === 0) {
             dispatch({ type: 'qr_expired' })
           }
-          return
-        }
-        if (watchApp && watchKind === 'pending-admin') {
-          await probeApproval(bot.hostId, watchApp, dispatch, false)
-        } else if (watchApp) {
-          const res = await botLarkCalls(bot.hostId).completePairing({ appId: watchApp.appId })
+        } else if (watch?.kind === 'pending-admin') {
+          await probeApproval(bot.hostId, watch.app, dispatch, false)
+        } else if (watch) {
+          const res = await botLarkCalls(bot.hostId).completePairing({ appId: watch.app.appId })
           if (res.ok && res.value.paired) {
             void refreshBotLark(bot.hostId)
             dispatch({
               type: 'connected',
-              app: { ...watchApp, ownerOpenId: res.value.ownerOpenId }
+              app: { ...watch.app, ownerOpenId: res.value.ownerOpenId }
             })
           }
         }
       }
     })
-  }, [bot.hostId, open, qrActive, watchApp, watchKind])
+  }, [bot.hostId, open, qrActive, watch])
 
   useEffect(() => {
     if (!qrActive || !qrSessionId || poll.seq === 0) {
       return undefined
     }
     let alive = true
+    const nextPoll = (delayMs: number, failures = 0) =>
+      setPoll((q) => ({ seq: q.seq + 1, delayMs, failures }))
     const timer = setTimeout(async () => {
       const res = await botLarkCalls(bot.hostId).pollQr({ sessionId: qrSessionId })
       if (!alive) {
@@ -157,35 +229,27 @@ export function BotLarkSetupDialog({
       if (!res.ok) {
         if (poll.failures + 1 >= MAX_POLL_FAILURES) {
           sessionIdRef.current = null
-          dispatch({ type: 'qr_failed', error: LARK_SETUP_ERR.generic })
-        } else {
-          setPoll((q) => ({
-            seq: q.seq + 1,
-            delayMs: Math.min(30_000, q.delayMs * 2),
-            failures: q.failures + 1
-          }))
+          return dispatch({ type: 'qr_failed', error: LARK_SETUP_ERR.generic })
         }
-        return
+        return nextPoll(Math.min(30_000, poll.delayMs * 2), poll.failures + 1)
       }
       const v = res.value
       if (v.status === 'pending' || v.status === 'domain_switched') {
         if (v.status === 'domain_switched') {
           dispatch({ type: 'qr_domain_switched', region: v.region })
         }
-        setPoll((q) => ({ seq: q.seq + 1, delayMs: v.nextIntervalSec * 1_000, failures: 0 }))
-        return
+        return nextPoll(v.nextIntervalSec * 1_000)
       }
       sessionIdRef.current = null
       if (v.status === 'connected' || v.status === 'pending_admin') {
         void refreshBotLark(bot.hostId)
-        dispatch({ type: v.status, app: v.app })
-      } else if (v.status === 'expired') {
-        dispatch({ type: 'qr_expired' })
-      } else if (v.status === 'denied') {
-        dispatch({ type: 'qr_failed', error: LARK_SETUP_ERR.denied })
-      } else if (v.status === 'error') {
-        dispatch({ type: 'qr_failed', error: v.error })
+        return dispatch({ type: v.status, app: v.app })
       }
+      dispatch(
+        v.status === 'expired'
+          ? { type: 'qr_expired' }
+          : { type: 'qr_failed', error: v.status === 'error' ? v.error : LARK_SETUP_ERR.denied }
+      )
     }, poll.delayMs)
     return () => {
       alive = false
@@ -193,16 +257,18 @@ export function BotLarkSetupDialog({
     }
   }, [bot.hostId, poll, qrActive, qrSessionId])
 
-  const service = larkService(t, step.region)
+  const service =
+    step.region === 'feishu'
+      ? t('bots.lark.service.feishu', 'Feishu')
+      : t('bots.lark.service.lark', 'Lark')
   const sv = { name: bot.name, service }
   const isCompactStep = step.kind === 'region' || step.kind === 'qr'
-  const title = isCompactStep
-    ? t('bots.lark.setup.connectBotTitle', 'Connect {{name}} to {{service}}', sv)
-    : step.kind === 'connected'
+  const title =
+    step.kind === 'connected'
       ? t('bots.lark.setup.isIn', '{{name}} is in {{service}}', sv)
       : step.kind === 'pending-admin'
         ? t('bots.lark.setup.pendingTitle', 'Waiting for admin approval')
-        : t('bots.lark.setup.connectTitle', 'Connect Feishu / Lark')
+        : t('bots.lark.setup.connectBotTitle', 'Connect {{name}} to {{service}}', sv)
   const signedApp = step.kind === 'connected' || step.kind === 'pending-admin' ? step.app : null
   const who =
     signedApp?.ownerName && signedApp.tenantName
@@ -230,26 +296,24 @@ export function BotLarkSetupDialog({
       return
     }
     const res = await withBusy(setBusy, () =>
-      botLarkCalls(bot.hostId).disconnect({ botId: bot.id, appId: signedApp.appId })
+      calls.disconnect({ botId: bot.id, appId: signedApp.appId })
     )
     if (!res.ok) {
-      dispatch({ type: 'error', error: LARK_SETUP_ERR.generic })
-      return
+      return dispatch({ type: 'error', error: LARK_SETUP_ERR.generic })
     }
     void refreshBotLark(bot.hostId)
     dispatch({ type: 'not_you' })
   }
   const onManualConnect = async (appId: string, appSecret: string) => {
-    const req = { botId: bot.id, region: step.region, appId, appSecret }
-    const res = await withBusy(setBusy, () => botLarkCalls(bot.hostId).connectManual(req))
+    const res = await withBusy(setBusy, () =>
+      calls.connectManual({ botId: bot.id, region: step.region, appId, appSecret })
+    )
     if (!res.ok) {
-      dispatch({ type: 'error', error: res.error })
-      return
+      return dispatch({ type: 'error', error: res.error })
     }
     const v = res.value
     if (v.status === 'auth_error') {
-      dispatch({ type: 'error', error: v.error })
-      return
+      return dispatch({ type: 'error', error: v.error })
     }
     void refreshBotLark(bot.hostId)
     dispatch(
@@ -258,47 +322,8 @@ export function BotLarkSetupDialog({
         : { type: v.status, app: v.app }
     )
   }
-  const common = { botName: bot.name, hostLabel: computerLabel, busy, onClose: close }
-  const pickRegion = (region: 'feishu' | 'lark') => dispatch({ type: 'pick_region', region })
-  const body =
-    step.kind === 'region' || step.kind === 'qr' ? (
-      <LarkRegionAndQrSteps
-        {...common}
-        step={step}
-        remainingMs={remainingMs}
-        onPickRegion={pickRegion}
-        onShowQr={() => void startQr(step.region)}
-        onManual={() => {
-          cancelActiveQr()
-          dispatch({ type: 'open_manual' })
-        }}
-      />
-    ) : step.kind === 'connected' ? (
-      <LarkConnectedStep
-        {...common}
-        region={step.region}
-        error={step.error}
-        isLocal={bot.hostId === LOCAL_EXECUTION_HOST_ID}
-      />
-    ) : step.kind === 'pending-admin' ? (
-      <LarkPendingAdminStep
-        {...common}
-        step={step}
-        onCheckAgain={() =>
-          void withBusy(setBusy, () => probeApproval(bot.hostId, step.app, dispatch, true))
-        }
-      />
-    ) : step.kind === 'manual' ? (
-      <LarkManualStep
-        {...common}
-        step={step}
-        onPickRegion={pickRegion}
-        onConnect={(id, sec) => void onManualConnect(id, sec)}
-        onUseQr={() => dispatch({ type: 'open_region' })}
-      />
-    ) : (
-      <LarkPairingStep {...common} step={step} />
-    )
+  const common = { botName: bot.name, hostLabel: computerLabel, service, busy, onClose: close }
+  const pickRegion = (region: LarkRegion) => dispatch({ type: 'pick_region', region })
   return (
     <ConnectorSetupDialog
       open={open}
@@ -322,7 +347,62 @@ export function BotLarkSetupDialog({
           ) : undefined
         }
       />
-      {body}
+      {step.kind === 'region' || step.kind === 'qr' ? (
+        <LarkRegionAndQrSteps
+          {...common}
+          step={step}
+          remainingMs={remainingMs}
+          onPickRegion={pickRegion}
+          onShowQr={() => void startQr(step.region)}
+          onManual={() => {
+            cancelActiveQr()
+            dispatch({ type: 'open_manual' })
+          }}
+        />
+      ) : step.kind === 'connected' ? (
+        <LarkConnectedStep
+          {...common}
+          region={step.region}
+          error={step.error}
+          isLocal={bot.hostId === LOCAL_EXECUTION_HOST_ID}
+        />
+      ) : step.kind === 'pending-admin' ? (
+        <LarkPendingAdminStep
+          {...common}
+          step={step}
+          onCheckAgain={() =>
+            void withBusy(setBusy, () => probeApproval(bot.hostId, step.app, dispatch, true))
+          }
+        />
+      ) : step.kind === 'manual' ? (
+        <LarkManualStep
+          {...common}
+          step={step}
+          onPickRegion={pickRegion}
+          onConnect={(id, sec) => void onManualConnect(id, sec)}
+          onUseQr={() => dispatch({ type: 'open_region' })}
+        />
+      ) : (
+        <div className="space-y-4">
+          <p className="text-sm leading-relaxed">
+            {t(
+              'bots.lark.manual.pairingPrompt',
+              'Send this message in a direct message to {{name}} in {{service}} so Orca knows you own the app.',
+              sv
+            )}
+          </p>
+          <CopyFieldRow
+            text={formatLarkPairingCommand(step.pairingCode)}
+            label={t('bots.lark.manual.copyPairingCode', 'Copy pairing message')}
+          />
+          <ConnectWaiting
+            label={t('bots.lark.manual.waitingPairing', 'Waiting for code from {{service}}…', {
+              service
+            })}
+            onCancel={close}
+          />
+        </div>
+      )}
     </ConnectorSetupDialog>
   )
 }
