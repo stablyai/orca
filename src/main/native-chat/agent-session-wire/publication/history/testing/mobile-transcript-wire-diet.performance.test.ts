@@ -23,17 +23,16 @@ const wireSizes = (payload: unknown) => {
   return { raw: buf.byteLength, gzip1: gzipSync(buf, { level: 1 }).byteLength }
 }
 const utf8Len = (s = '') => Buffer.byteLength(s, 'utf8')
+const wireRow = (body: AgentJournalItemBody) => ({
+  itemId: 'item-1',
+  sequence: 1,
+  revision: 1,
+  observedAt: 1_001,
+  turnScope: AGENT_JOURNAL_THREAD_SCOPE,
+  body
+})
 const boundBody = (body: AgentJournalItemBody) =>
-  boundedFrameItem(
-    agentJournalItemForWire({
-      itemId: 'item-1',
-      sequence: 1,
-      revision: 1,
-      observedAt: 1_001,
-      turnScope: AGENT_JOURNAL_THREAD_SCOPE,
-      body
-    })
-  ).item
+  boundedFrameItem(agentJournalItemForWire(wireRow(body))).item
 const append = (ordinal: number, body: AgentJournalItemBody, agentId?: string) =>
   fixture.journal.appendItem(item(ordinal), body, {
     fence: 1,
@@ -155,7 +154,10 @@ describe('mobile transcript & status wire diet', () => {
     expect(utf8Len(parsed.command)).toBeLessThanOrEqual(512)
 
     const deep = Array.from({ length: 3_000 }).reduce<unknown>((acc) => [acc], 'leaf')
-    const boundedDeep = boundBody(tool('Bash', { data: deep }))
+    const boundedDeep = boundedFrameItem({
+      item: wireRow(tool('Bash', { data: deep })),
+      bytes: 6_100
+    }).item
     expect(boundedDeep.shortened).toBe(true)
     expect(wireSizes(boundedDeep).raw).toBeLessThan(1024)
 
