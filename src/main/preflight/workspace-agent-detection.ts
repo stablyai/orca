@@ -1,3 +1,4 @@
+import type { ProjectExecutionRuntimeResolution } from '../../shared/execution-host/project-execution-runtime'
 import { isFolderRepo } from '../../shared/repository/repo-kind'
 import type { ProjectLaunchContext } from '../../shared/rpc-contract/preflight/preflight-params'
 import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
@@ -20,9 +21,11 @@ import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-work
 import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
 import type { Repo } from '../../shared/repository/repo-types'
 import {
+  resolveLocalProjectRuntimeForProject,
   resolveLocalWorkspaceRuntime,
   type ProjectRuntimeResolutionStore
 } from '../workspaces/execution-host/local-project-runtime-resolution'
+import { resolveLocalMultiRepoFolderRuntime } from '../workspaces/execution-host/local-folder-runtime'
 import {
   getPreflightWslTarget,
   type PreflightRuntimeContext
@@ -56,6 +59,23 @@ export type WorkspaceAgentDetectionStore = ProjectRuntimeResolutionStore & {
 
 export const HOST_DEFAULT_AGENT_DETECTION: AgentDetectionHost = { kind: 'local' }
 
+/** The configured Windows Agent runtime, which desktop probes with nothing focused (#18837). */
+export function resolveConfiguredWindowsAgentDetectionHost(
+  store: WorkspaceAgentDetectionStore
+): AgentDetectionHost {
+  if (process.platform !== 'win32' || !store.getSettings?.().localWindowsRuntimeDefault) {
+    return HOST_DEFAULT_AGENT_DETECTION
+  }
+  // 'local-project' is the renderer's id for a runtime resolved without a project.
+  const projectRuntime = resolveLocalProjectRuntimeForProject(store, {
+    id: 'local-project',
+    localWindowsRuntimePreference: { kind: 'inherit-global' }
+  })
+  return projectRuntime
+    ? { kind: 'local', context: { projectRuntime } }
+    : HOST_DEFAULT_AGENT_DETECTION
+}
+
 export type AgentDetectionWorkspace =
   | {
       kind: 'folder'
@@ -67,6 +87,7 @@ export type AgentDetectionWorkspace =
 type ResolvedWorkspace =
   | { kind: 'ssh'; connectionId: string }
   | { kind: 'local'; repo: Repo; path: string }
+  | { kind: 'folder-runtime'; projectRuntime: ProjectExecutionRuntimeResolution }
 
 /** Resolve from host-owned workspace settings; unplaced workspaces retain the legacy host default. */
 export function resolveWorkspaceAgentDetectionHost(
@@ -84,7 +105,10 @@ export function resolveWorkspaceAgentDetectionHost(
   if (resolved.kind === 'ssh') {
     return resolved
   }
-  const projectRuntime = resolveLocalWorkspaceRuntime(store, resolved.repo, resolved.path)
+  const projectRuntime =
+    resolved.kind === 'folder-runtime'
+      ? resolved.projectRuntime
+      : resolveLocalWorkspaceRuntime(store, resolved.repo, resolved.path)
   return projectRuntime
     ? { kind: 'local', context: { projectRuntime } }
     : HOST_DEFAULT_AGENT_DETECTION
@@ -148,12 +172,21 @@ function resolveFolderWorkspace(
   const candidates = findFolderWorkspaceCandidateRepos(state, folderWorkspaceId)
   // Multi-repo folders have no unique project runtime to choose.
   const repo = candidates.length === 1 ? candidates[0] : undefined
-  return host.kind === 'local' &&
-    folder &&
-    repo &&
-    getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
-    ? { kind: 'local', repo, path: folder.folderPath }
-    : null
+  if (host.kind !== 'local' || !folder) {
+    return null
+  }
+  if (repo) {
+    return getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+      ? { kind: 'local', repo, path: folder.folderPath }
+      : null
+  }
+  const selectedFolder = selected && { ...selected.workspace, executionHostId: selected.hostId }
+  const projectRuntime = resolveLocalMultiRepoFolderRuntime(
+    store,
+    folderWorkspaceId,
+    selectedFolder
+  )
+  return projectRuntime ? { kind: 'folder-runtime', projectRuntime } : null
 }
 
 export async function detectAgentsOnHost(

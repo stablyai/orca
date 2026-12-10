@@ -2,10 +2,11 @@ import { useEffect } from 'react'
 import type { BotRowStatus } from '../../../src/shared/bots/bot-row-status'
 import type { Section } from '../worktree/workspace-list/workspace-list-types'
 import type { HostBotListing } from './host-bot-sections'
-import { publishHostBotStatuses } from './host-bot-store'
+import { publishHostBotOthersWork, publishHostBotStatuses } from './host-bot-store'
 import { hostBotsKey } from './host-bots-read'
 
-/** Hands each bot's rolled-up row status to its home's header, so both show one state. */
+/** Hands each bot's rolled-up row status, and others' work, to its home's header and panel, so
+ *  both show one state. */
 export function usePublishedBotStatuses(
   pairedHostId: string | undefined,
   bots: readonly HostBotListing[],
@@ -29,6 +30,12 @@ export function usePublishedBotStatuses(
       }
     }
     byKey.forEach((statuses, key) => publishHostBotStatuses(key, statuses))
+    for (const listing of bots) {
+      publishHostBotOthersWork(
+        hostBotsKey(pairedHostId, listing.hostId),
+        listing.kind === 'listed' ? listing.othersWork : undefined
+      )
+    }
     // A row the list no longer draws leaves its header to read the home's own chats.
     return () => byKey.forEach((_, key) => publishHostBotStatuses(key, new Map()))
   }, [pairedHostId, bots, sections])

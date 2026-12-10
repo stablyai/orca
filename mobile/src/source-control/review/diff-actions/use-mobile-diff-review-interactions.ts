@@ -3,15 +3,12 @@ import { translate } from '../../../i18n/mobile-i18n'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { MobileDiffReviewQueueItem } from '../diff-state/mobile-diff-review-queue'
-import type {
-  ComposerState,
-  ReviewScreenState
-} from '../diff-state/mobile-diff-review-screen-model'
+import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
 import type { ReviewSheet, ReviewSheetIntents } from './mobile-diff-review-sheets'
 import type { MobileReviewTerminalTab } from '../terminal-delivery/review-terminal-reply-schema'
 import type { MobileDiffReviewNoteDraft } from '../review-notes/use-mobile-diff-review-note-draft'
 import { sourceFileDiffOpenRun } from '../../../files/session-documents/mobile-source-file-open-operations'
-import { selectOpenedSessionDiff } from '../diff-state/select-opened-session-diff'
+import { selectOpenedSessionFileTab } from '../diff-state/select-opened-session-file-tab'
 import { refusedRpcMessageOrFallback } from '../../../transport/rpc/rpc-refusal-message'
 import { useMobileDiffReviewCommentActions } from '../review-notes/use-mobile-diff-review-comment-actions'
 import { useMobileDiffReviewGitActions } from './use-mobile-diff-review-git-actions'
@@ -30,7 +27,7 @@ type InteractionInput = {
   queue: MobileDiffReviewQueueItem[]
   filteredQueue: MobileDiffReviewQueueItem[]
   currentIndex: number
-  composer: ComposerState | null
+  sheet: ReviewSheet | null
   composerBody: string
   setScreenState: Dispatch<SetStateAction<ReviewScreenState>>
   selectIndex: (index: number) => void
@@ -59,7 +56,7 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     queue,
     filteredQueue,
     currentIndex,
-    composer,
+    sheet,
     composerBody,
     setScreenState,
     selectIndex,
@@ -106,7 +103,7 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     queue,
     filteredQueue,
     currentIndex,
-    composer,
+    sheet,
     composerBody,
     setScreenState,
     selectIndex,
@@ -206,7 +203,15 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
         }
         const isCurrent = () => mountedRef.current
         // Best effort: the session still opens, on this phone's previous tab, if selecting the diff fails.
-        await selectOpenedSessionDiff(client, target, isCurrent).catch(() => {})
+        await selectOpenedSessionFileTab(
+          client,
+          {
+            worktreeId: target.worktreeId,
+            relativePath: target.relativePath,
+            diffSource: target.staged ? 'staged' : 'unstaged'
+          },
+          isCurrent
+        ).catch(() => {})
         if (isCurrent()) {
           onOpenSession()
         }
@@ -229,15 +234,15 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     sendRange: async (
       sheet: Extract<ReviewSheet, { kind: 'range' }>,
       terminals?: readonly MobileReviewTerminalTab[]
-    ) => {
+    ): Promise<{ ok: true } | { ok: false; error: string | null }> => {
       const saved = await saveRangeNote(sheet)
       if (!('comment' in saved)) {
-        return saved.error
+        return { ok: false, error: saved.error }
       }
       clearSavedNote(saved.comment.body)
       sheets.closeSheet('range', sheet)
       await sendNoteNow(saved.comment, terminals)
-      return null
+      return { ok: true }
     },
     // Staging drops the file from the uncommitted queue; land on the file after it, wrapping from the last.
     stageAndOpenNext: async () => {

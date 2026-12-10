@@ -5,105 +5,31 @@ import {
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
 import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
-import { readHostMethodReply } from '../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import { rpcClientForExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../transport/connection/connection-state'
-import { newBotRefusal, shownHostBotListings, type HostBotListing } from './host-bot-listing'
+import { mergeHostBotListing, shownHostBotListings, type HostBotListing } from './host-bot-listing'
+import { hostBotsKey } from './host-bots-read'
 import {
-  botHomeLinksRead,
-  botOwnChatsRead,
-  botUpNextUnseenRead,
-  workspaceLineageRead
-} from './host-bots-operations'
-import { hostBotsKey, readHostBots } from './host-bots-read'
-import { groupList } from './bot-group-operations'
-import { readHostAccessRequests } from './bot-access-request-operations'
+  ALL_FACTS,
+  NO_FACTS,
+  readHostBotListing,
+  type ListingFacts,
+  type ListingTarget
+} from './host-bot-listing-read'
 import { HOST_REFRESH_FALLBACK_MS } from '../worktree/execution-hosts/host-worktree-refresh'
 import { useKeptServerBotListings } from './use-kept-server-bot-listings'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { createHostCountTimers } from './host-bot-count-timers'
 import { createFailedReadRetries } from './host-bot-failed-read-retries'
+import { useKeptByKey } from '../hooks/use-kept-by-key'
 
 const NO_LISTINGS: readonly HostBotListing[] = []
 
-export type ListingTarget = {
-  hostId: ExecutionHostId
-  hostLabel: string
-  client: RpcClient
-  key: string
-  /** The route reaches the host's bots.create: false through a paired desktop too old to relay it. */
-  relaysCreate: boolean
-  installationId?: string
-}
-
-/** A host's bots with their workers' lineage; a host older than the page gets a line instead, and
- *  this computer's failed read says so. */
-export async function readHostBotListing(
-  target: ListingTarget,
-  isServer: boolean,
-  /** Whether to read thread links and side chats too. */
-  threads = true
-): Promise<HostBotListing | null> {
-  const named = { hostId: target.hostId, hostLabel: target.hostLabel }
-  // A server's failed read keeps its folders in Projects, as `shownHostBotListings` says.
-  const failed: HostBotListing | null = isServer ? null : { kind: 'read-failed', ...named }
-  const bots = await readHostBots(target.client, target.key)
-  if (bots.kind === 'no-capability') {
-    return { kind: 'update-needed', ...named }
-  }
-  if (bots.kind !== 'bots') {
-    return failed
-  }
-  // Only a host with bots is asked for their workers' lineage.
-  const lineageReply = await workspaceLineageRead.request(target.client).catch(() => null)
-  const lineage = lineageReply && readHostMethodReply(lineageReply, workspaceLineageRead.interpret)
-  if (lineage?.kind !== 'answered') {
-    return failed
-  }
-  const links = lineage.value
-  const [unseenReply, linksReply, ownChatsReply, accessRequests] = await Promise.all([
-    botUpNextUnseenRead.request(target.client).catch(() => null),
-    threads ? botHomeLinksRead.request(target.client).catch(() => null) : null,
-    threads ? botOwnChatsRead.request(target.client).catch(() => null) : null,
-    // Off, the host lists no bots and its list would ask the cloud for nothing it shows.
-    bots.enabled && bots.bots.length > 0 ? readHostAccessRequests(target.client) : null
-  ])
-  const ownChats = ownChatsReply && readHostMethodReply(ownChatsReply, botOwnChatsRead.interpret)
-  const threadLinks = linksReply && readHostMethodReply(linksReply, botHomeLinksRead.interpret)
-  const groups = await groupList
-    .request(target.client, undefined)
-    .then((reply) => groupList.interpret(reply).groups)
-    .catch(() => null)
-  const unseen = unseenReply && readHostMethodReply(unseenReply, botUpNextUnseenRead.interpret)
-  const createRefusal = newBotRefusal(bots, target.relaysCreate)
-  return {
-    kind: 'listed',
-    ...(unseen?.kind === 'answered' ? { unseen: unseen.value.unseen } : {}),
-    ...(threadLinks?.kind === 'answered' ? { links: threadLinks.value } : {}),
-    ...(ownChats?.kind === 'answered' ? { ownChats: ownChats.value.chats } : {}),
-    ...(accessRequests ? { accessRequests } : {}),
-    waits: bots.waits,
-    needsYou: bots.needsYou,
-    needsYouChangeInMs: bots.needsYouChangeInMs,
-    hostId: target.hostId,
-    hostLabel: target.hostLabel,
-    ...(target.installationId ? { installationId: target.installationId } : {}),
-    bots: bots.bots,
-    hideBotCreated: bots.hideBotCreated,
-    view: bots.view,
-    workspaceLineage: links.workspaceLineage,
-    worktreeLineage: links.lineage,
-    ...(createRefusal ? { createRefusal } : {}),
-    takesTemplates: bots.takesTemplates,
-    // Groups read on their own: a failed read leaves them out, and the list reads again.
-    ...(groups ? { groups } : {})
-  }
-}
-
 type BotListingReads = {
   /** Reads the listed hosts' listings, or every host's; without `threads`, each keeps its last
-   *  thread links and side chats. */
-  read: (hostIds?: readonly ExecutionHostId[], threads?: boolean) => void
+   *  thread links, and without either, its last side chats and others' work. */
+  read: (hostIds?: readonly ExecutionHostId[], facts?: ListingFacts) => void
   /** Reads again the hosts whose last read listed their bots but not their groups. */
   readUnreadGroups: () => void
   stop: () => void
@@ -119,11 +45,12 @@ function startBotListingReads(args: {
   const { hosts, setListings, setGroupsUnread } = args
   // Each host with a read out, and whether it was asked again meanwhile.
   const askedAgain = new Map<ExecutionHostId, boolean>()
-  // Each host whose threads' facts the next read owes.
+  // Each host whose threads' facts, and whose own-work facts, the next read owes.
   const threadsOwed = new Set<ExecutionHostId>()
+  const ownWorkOwed = new Set<ExecutionHostId>()
   const groupsUnread = new Set<ExecutionHostId>()
   // Each host's read at its next Needs you change, which nothing else announces.
-  const countTimers = createHostCountTimers((host: ListingTarget) => void readHost(host, false))
+  const countTimers = createHostCountTimers((host: ListingTarget) => void readHost(host, NO_FACTS))
   let stopped = false
   const apply = (
     hostId: ExecutionHostId,
@@ -138,23 +65,7 @@ function startBotListingReads(args: {
         previous.some((entry) => entry.hostId === hostId) ? previous : [...previous, listing]
       )
     } else if (listing) {
-      setListings((previous) => {
-        const last = previous.find((entry) => entry.hostId === hostId)
-        const kept = listing.kind === 'listed' && last && last.kind === 'listed' ? last : null
-        const groups =
-          kept && listing.kind === 'listed' && !listing.groups ? kept.groups : undefined
-        const threadFacts =
-          kept && !threads
-            ? {
-                ...(kept.links ? { links: kept.links } : {}),
-                ...(kept.ownChats ? { ownChats: kept.ownChats } : {})
-              }
-            : {}
-        return [
-          ...previous.filter((entry) => entry.hostId !== hostId),
-          { ...listing, ...threadFacts, ...(groups ? { groups } : {}) }
-        ]
-      })
+      setListings((previous) => mergeHostBotListing(previous, hostId, listing, threads))
     }
     if (listing?.kind === 'listed' && !listing.groups) {
       groupsUnread.add(hostId)
@@ -163,10 +74,13 @@ function startBotListingReads(args: {
     }
     setGroupsUnread(groupsUnread.size > 0)
   }
-  const retries = createFailedReadRetries((host: ListingTarget) => void readHost(host, true))
-  const readHost = async (host: ListingTarget, threads: boolean): Promise<void> => {
-    if (threads) {
+  const retries = createFailedReadRetries((host: ListingTarget) => void readHost(host, ALL_FACTS))
+  const readHost = async (host: ListingTarget, facts: ListingFacts): Promise<void> => {
+    if (facts.threads) {
       threadsOwed.add(host.hostId)
+    }
+    if (facts.ownWork) {
+      ownWorkOwed.add(host.hostId)
     }
     if (askedAgain.has(host.hostId)) {
       askedAgain.set(host.hostId, true)
@@ -175,11 +89,11 @@ function startBotListingReads(args: {
     do {
       askedAgain.set(host.hostId, false)
       const withThreads = threadsOwed.delete(host.hostId)
-      const listing = await readHostBotListing(
-        host,
-        host.hostId !== LOCAL_EXECUTION_HOST_ID,
-        withThreads
-      ).catch(() => null)
+      const withOwnWork = ownWorkOwed.delete(host.hostId)
+      const listing = await readHostBotListing(host, host.hostId !== LOCAL_EXECUTION_HOST_ID, {
+        threads: withThreads,
+        ownWork: withOwnWork
+      }).catch(() => null)
       if (stopped) {
         return
       }
@@ -190,10 +104,10 @@ function startBotListingReads(args: {
     } while (askedAgain.get(host.hostId))
     askedAgain.delete(host.hostId)
   }
-  const read = (only?: readonly ExecutionHostId[], threads = true): void => {
+  const read = (only?: readonly ExecutionHostId[], facts: ListingFacts = ALL_FACTS): void => {
     for (const host of hosts) {
       if (!only || only.includes(host.hostId)) {
-        void readHost(host, threads)
+        void readHost(host, facts)
       }
     }
   }
@@ -226,7 +140,11 @@ export function useHostBots(args: {
   /** Changes with `pairedChangeKey` when that change may touch its bots' chats or threads: only
    *  then does it re-read their thread links and side chats. */
   pairedThreadsKey?: number
+  /** Changes with `pairedChangeKey` when that change may move whose work is whose (chats, threads or
+   *  workers): only then does it re-read `bots.chats.own`. */
+  pairedOwnWorkKey?: number
 }): readonly HostBotListing[] {
+  const t = useMobileTranslation()
   const {
     client,
     pairedHostId,
@@ -237,7 +155,8 @@ export function useHostBots(args: {
     rowsKey,
     changeKey,
     pairedChangeKey,
-    pairedThreadsKey = 0
+    pairedThreadsKey = 0,
+    pairedOwnWorkKey = pairedThreadsKey
   } = args
   const [listings, setListings] = useState<readonly HostBotListing[]>(NO_LISTINGS)
   // Another paired computer's screen starts from nothing; a disconnect keeps the last read.
@@ -253,6 +172,8 @@ export function useHostBots(args: {
   const serversKey = readyServers
     .map((host) => `${host.hostId}\n${host.label}\n${host.installationId ?? ''}`)
     .join('\n')
+  // serversKey stands for the ready servers, whose array changes on every health update.
+  const keptServers = useKeptByKey(serversKey, readyServers)
   const targets = useMemo((): { local: ListingTarget | null; servers: ListingTarget[] } => {
     if (!client || !pairedHostId || connState !== 'connected') {
       return { local: null, servers: [] }
@@ -266,7 +187,7 @@ export function useHostBots(args: {
       relaysCreate: true
     }
     const relaysCreate = hostCapabilities.includes(BOTS_CREATE_RUNTIME_CAPABILITY)
-    const servers = readyServers.flatMap((host) => {
+    const servers = keptServers.flatMap((host) => {
       const scoped = rpcClientForExecutionHost(client, hostCapabilities, host.hostId)
       return scoped
         ? [
@@ -282,8 +203,7 @@ export function useHostBots(args: {
         : []
     })
     return { local, servers }
-    // serversKey stands for the ready servers, whose array changes on every health update.
-  }, [client, pairedHostId, connState, hostCapabilities, hostLabel, serversKey])
+  }, [client, pairedHostId, connState, hostCapabilities, hostLabel, keptServers])
 
   // New targets start their own reads; a late answer from the old ones is dropped.
   useEffect(() => {
@@ -308,15 +228,26 @@ export function useHostBots(args: {
     reads.current?.read()
   }, [targets, rowsKey, changeKey])
 
-  const readPairedChange = useRef({ change: pairedChangeKey, threads: pairedThreadsKey })
+  const readPairedChange = useRef({
+    change: pairedChangeKey,
+    threads: pairedThreadsKey,
+    ownWork: pairedOwnWorkKey
+  })
   useEffect(() => {
     const last = readPairedChange.current
     if (last.change === pairedChangeKey) {
       return
     }
-    readPairedChange.current = { change: pairedChangeKey, threads: pairedThreadsKey }
-    reads.current?.read([LOCAL_EXECUTION_HOST_ID], last.threads !== pairedThreadsKey)
-  }, [pairedChangeKey, pairedThreadsKey])
+    readPairedChange.current = {
+      change: pairedChangeKey,
+      threads: pairedThreadsKey,
+      ownWork: pairedOwnWorkKey
+    }
+    reads.current?.read([LOCAL_EXECUTION_HOST_ID], {
+      threads: last.threads !== pairedThreadsKey,
+      ownWork: last.ownWork !== pairedOwnWorkKey
+    })
+  }, [pairedChangeKey, pairedThreadsKey, pairedOwnWorkKey])
 
   // A failed groups read is read again on its own, with no change to wait for.
   useEffect(() => {
@@ -332,5 +263,5 @@ export function useHostBots(args: {
 
   useKeptServerBotListings({ pairedHostId, serverHosts, listings, setListings })
 
-  return useMemo(() => shownHostBotListings(listings, serverHosts), [listings, serverHosts])
+  return useMemo(() => shownHostBotListings(listings, serverHosts, t), [listings, serverHosts, t])
 }

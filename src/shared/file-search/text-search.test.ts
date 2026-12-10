@@ -1,11 +1,40 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  buildRgArgs,
   buildSubmatchRegex,
   createAccumulator,
+  finalize,
   ingestGitGrepLine,
   ingestRgJsonLine
 } from './text-search'
+import { toRgIncludeGlobs } from './text-search-glob-patterns'
+
+describe('buildRgArgs', () => {
+  it('excludes VCS metadata after user include globs so a broad include cannot re-add it', () => {
+    const args = buildRgArgs('needle', '.', { includePattern: '*' })
+    const includeIndex = args.indexOf('**/*')
+    const vcsExcludeIndex = args.indexOf('!{.git,.jj}')
+    expect(includeIndex).toBeGreaterThan(-1)
+    expect(vcsExcludeIndex).toBeGreaterThan(includeIndex)
+  })
+})
+
+describe('toRgIncludeGlobs', () => {
+  it.each([
+    ['src', ['**/src', '**/src/**']],
+    ['src/', ['**/src/**']],
+    ['packages/app', ['packages/app', 'packages/app/**']],
+    ['foo\\/', ['**/foo\\/**']],
+    ['/', ['!*']],
+    ['/,src/', ['**/src/**']],
+    ['/,!*.md', ['!*']],
+    ['!*.md', ['!*.md']],
+    ['#notes/a/', ['\\#notes/a/**']]
+  ])('expands the include %s to %j', (includePattern, globs) => {
+    expect(toRgIncludeGlobs(includePattern)).toEqual(globs)
+  })
+})
 
 describe('ingestRgJsonLine', () => {
   const makeMatch = (
@@ -58,6 +87,22 @@ describe('ingestRgJsonLine', () => {
     expect(acc.truncated).toBe(true)
     expect(acc.totalMatches).toBe(2)
     expect(Array.from(acc.fileMap.values())[0].matchCount).toBe(2)
+  })
+})
+
+describe('finalize', () => {
+  it('orders files by path, with each folder together, whatever order rg reports them in', () => {
+    const acc = createAccumulator()
+    for (const path of ['b/two.md', 'a/x/one.md', 'a-b/z.md', 'b/one.md', 'a/y.md']) {
+      ingestGitGrepLine(`${path}\x001\x00foo`, '/root', null, acc, 100)
+    }
+    expect(finalize(acc).files.map((file) => file.relativePath)).toEqual([
+      'a-b/z.md',
+      'a/x/one.md',
+      'a/y.md',
+      'b/one.md',
+      'b/two.md'
+    ])
   })
 })
 

@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync } from 'node:fs'
+import { BOT_REQUEST_UNREAD_NOTE_PAIRED } from '../../../../../bots/bot-request-pending-view'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -11,6 +12,10 @@ import {
   peerMailRelayEnvironments,
   peerMailRelayWants
 } from '../../../../orchestration/federation/peer-mail/peer-mail-relay-environments'
+import {
+  CLIENT_ROSTER_LIVE_MS,
+  connectedClientRosters
+} from '../../../../orchestration/federation/client-asks/client-ask-listeners'
 import {
   settleRemovedPairedClient,
   withdrawClientAsksOf
@@ -143,12 +148,30 @@ describe('agents here messaging agents on a paired computer', () => {
     ).toEqual([])
   })
 
+  it('receipts a status ask to a bot as before, with no unread note', async () => {
+    await pull()
+    const sent = await ask()
+    expect(sent).toMatchObject({ ok: true })
+    expect(JSON.stringify(sent)).not.toContain(BOT_REQUEST_UNREAD_NOTE_PAIRED)
+  })
+
+  it('promises the unread note only on a question to a bot there', async () => {
+    await pull()
+    const sent = await ask({ type: 'question', to: 'term_remote' })
+    expect(sent).toMatchObject({ ok: true })
+    expect(JSON.stringify(sent)).not.toContain(BOT_REQUEST_UNREAD_NOTE_PAIRED)
+  })
+
   it('stays listening between answered pulls and hands the ask over once', async () => {
     await pull()
     const sent = await ask({ type: 'question' })
     expect(sent).toMatchObject({
       ok: true,
-      result: { client: 'Client A', message: { to: 'bot:Literature' } }
+      result: {
+        client: 'Client A',
+        message: { to: 'bot:Literature' },
+        next: BOT_REQUEST_UNREAD_NOTE_PAIRED
+      }
     })
 
     const { items, clientAsks } = await pull()
@@ -491,5 +514,83 @@ describe('agents here messaging agents on a paired computer', () => {
     expect([...peerMailRelayEnvironments(db)]).toEqual([])
     expect(db.listHomePeerMailEnvironments()).toEqual([])
     expect(peerMailRelayWants(db, 'client:device_a/install_a')).toBe(false)
+  })
+
+  it('handles sends racing a pull starting or ending', async () => {
+    // 1. Send racing a pull that just started and is waiting for items wakes it immediately.
+    const waitingPull = fromClient('orchestration.peerMailPull', {
+      waitMs: 20_000,
+      clientAsks: asks('session_race')
+    })
+    const sent = await ask({ type: 'question', subject: 'Arrived mid-pull' })
+    expect(sent).toMatchObject({ ok: true })
+    const pulled = await waitingPull
+    expect(pulled.ok).toBe(true)
+    const items = Pulled.parse(pulled.ok ? pulled.result : null).items
+    expect(items.map((item) => JSON.parse(item.payload).subject)).toEqual(['Arrived mid-pull'])
+    await fromClient('orchestration.peerMailAck', {
+      acknowledgments: [
+        { conversationId: items[0]!.conversationId, throughSequence: items[0]!.sequence }
+      ]
+    })
+
+    // 2. Right after that pull ended ('answered'), a send still succeeds for the immediate next pull.
+    expect(await ask({ type: 'question', subject: 'Right after answered pull' })).toMatchObject({
+      ok: true
+    })
+    expect(
+      (await pull('session_race')).items.map((item) => JSON.parse(item.payload).subject)
+    ).toEqual(['Right after answered pull'])
+
+    // 3. When a pull ends because the caller went away, a send right after fails fast and queues nothing.
+    const abort = new AbortController()
+    const endingPull = fromClient(
+      'orchestration.peerMailPull',
+      { waitMs: 20_000, clientAsks: asks('session_race') },
+      { signal: abort.signal }
+    )
+    abort.abort()
+    await endingPull
+    const afterGone = await ask({ type: 'question', subject: 'Right after abort' })
+    expect(afterGone).toMatchObject({
+      ok: false,
+      error: {
+        code: 'remote_runtime_unavailable',
+        message:
+          "Client A isn't connected right now; nothing was sent. Try again when it's online.",
+        data: { effectsApplied: false }
+      }
+    })
+  })
+
+  it('clears the in-flight flag when settleReplacedClientPairing throws, so the lease still expires', async () => {
+    let clockMs = 10_000
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => clockMs)
+    const originalPrepare = db.db.prepare.bind(db.db)
+    const prepareSpy = vi.spyOn(db.db, 'prepare').mockImplementation((sql: string) => {
+      if (sql.includes('peer_mail_conversations') && sql.includes('peer_fingerprint')) {
+        throw new Error('simulated settle failure')
+      }
+      return originalPrepare(sql)
+    })
+    try {
+      const failed = await fromClient('orchestration.peerMailPull', {
+        waitMs: 0,
+        clientAsks: asks('session_throw', { previousPairing: 'fp_old' })
+      })
+      expect(failed.ok).toBe(false)
+      prepareSpy.mockRestore()
+
+      // Past the 60 s lease, the failed pull must not leave the computer stuck connected.
+      clockMs += CLIENT_ROSTER_LIVE_MS + 1
+      expect(connectedClientRosters(runtime)).toEqual([])
+      expect(await ask({ type: 'question', subject: 'After failed settle' })).toMatchObject({
+        ok: false,
+        error: { code: 'remote_runtime_unavailable', data: { effectsApplied: false } }
+      })
+    } finally {
+      prepareSpy.mockRestore()
+      clock.mockRestore()
+    }
   })
 })

@@ -32,15 +32,27 @@ function failureStreak(
 export const USAGE_LIMIT_UNKNOWN_RESET_HOLD_MS = 60 * 60 * 1000
 
 /** The reset the last usage-limited run waits for; no scheduled run starts before it. Only a later
- *  run that finished lifts it: one that failed otherwise (e.g. never started) proves no recovery. */
-export function usageLimitedUntil(runs: readonly LookAroundRun[]): number {
-  const limited = runs.findLast(
-    (run) =>
-      run.endedAt !== undefined && (run.usageLimited !== undefined || run.error === undefined)
-  )
-  return limited?.usageLimited
-    ? (limited.usageLimited.resetsAt ?? limited.endedAt! + USAGE_LIMIT_UNKNOWN_RESET_HOLD_MS)
-    : 0
+ *  run that finished lifts it: one that failed otherwise (e.g. never started) proves no recovery.
+ *  So does selecting another saved account than the one the limit hit (`selected`). */
+export function usageLimitedUntil(runs: readonly LookAroundRun[], selected?: string): number {
+  const limited = runs.findLast(holdsOrLiftsLimit)
+  const limit = limited?.usageLimited
+  if (!limit || (limit.accountId && selected && selected !== limit.accountId)) {
+    return 0
+  }
+  return limit.resetsAt ?? limited.endedAt! + USAGE_LIMIT_UNKNOWN_RESET_HOLD_MS
+}
+
+function holdsOrLiftsLimit(run: LookAroundRun): boolean {
+  return run.endedAt !== undefined && (run.usageLimited !== undefined || run.error === undefined)
+}
+
+/** Usage-limited looks before the last look that finished or hit the limit: `usageLimitedUntil`
+ *  no longer reads them, so nothing waits on their stops. */
+export function supersededLimitedLooks(runs: readonly LookAroundRun[]): string[] {
+  return runs
+    .slice(0, Math.max(0, runs.findLastIndex(holdsOrLiftsLimit)))
+    .flatMap((run) => (run.usageLimited ? [run.sessionId] : []))
 }
 
 /** Whether a usage-limited look still finishes in its own chat, so its slot starts no other:

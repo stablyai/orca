@@ -1,15 +1,14 @@
 import type React from 'react'
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useId, useLayoutEffect, useMemo } from 'react'
 import { useAppStore } from '@/store/index'
 import {
-  WORKSPACE_FILE_PATH_MIME,
+  writeWorkspaceFileDragPaths,
   writeWorkspaceFileDragSourceIfResolved
 } from '@/lib/files/drop/workspace-file-drag'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { getFileExplorerOperationExecutionHostId } from '../navigation/file-explorer-operation-owner'
 import { formatFileExplorerPathsForClipboard } from '../selection/file-explorer-selection'
-import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import type { TreeNode } from '../tree/file-explorer-types'
 
 export type NameMatchRowActions = {
@@ -31,8 +30,6 @@ export type NameMatchRowActions = {
   runtimeDownloadContext: RuntimeFileOperationArgs | null
 }
 
-type PendingTreeAction = { worktreeId: string; path: string; run: (row: TreeNode) => void }
-
 function withoutTrailingSeparators(path: string): string {
   return path.replace(/[\\/]+$/, '')
 }
@@ -42,7 +39,6 @@ export function useNameMatchRowActions({
   activeWorktreeId,
   searchActive,
   clearSearch,
-  rowProjection,
   pathOwner,
   displayRootPath,
   connectionId,
@@ -59,7 +55,6 @@ export function useNameMatchRowActions({
   activeWorktreeId: string | null
   searchActive: boolean
   clearSearch: () => void
-  rowProjection: FileExplorerRowProjection
   pathOwner: LocalPathOpenOwner
   displayRootPath: string | null
   connectionId: string | null
@@ -74,28 +69,19 @@ export function useNameMatchRowActions({
   requestDelete: (node: TreeNode) => void
 }): NameMatchRowActions {
   const revealInExplorer = useAppStore((s) => s.revealInExplorer)
-  // A ref, not state: the action runs once its row appears and never needs to render.
-  const pendingTreeActionRef = useRef<PendingTreeAction | null>(null)
-  const wasSearchActiveRef = useRef(searchActive)
-  useEffect(() => {
-    const startedNewSearch = searchActive && !wasSearchActiveRef.current
-    wasSearchActiveRef.current = searchActive
-    const pending = pendingTreeActionRef.current
-    // A query typed after the reveal replaces it, so its inline edit must not start later.
-    // Leaving the workspace retires the action too, so a later visit never starts a stale edit.
-    const leftWorkspace = pending !== null && pending.worktreeId !== activeWorktreeId
-    if (startedNewSearch || leftWorkspace || !pending || searchActive) {
-      if (startedNewSearch || leftWorkspace) {
-        pendingTreeActionRef.current = null
-      }
-      return
+  const actionOwner = useId()
+  const cancelTreeAction = useCallback(() => {
+    const state = useAppStore.getState()
+    if (state.pendingExplorerReveal?.inlineAction?.owner === actionOwner) {
+      state.clearPendingExplorerReveal(state.pendingExplorerReveal)
     }
-    const row = rowProjection.getRowByPath(pending.path)
-    if (row) {
-      pendingTreeActionRef.current = null
-      pending.run(row)
+  }, [actionOwner])
+  useLayoutEffect(() => cancelTreeAction, [activeWorktreeId, displayRootPath, cancelTreeAction])
+  useLayoutEffect(() => {
+    if (searchActive) {
+      cancelTreeAction()
     }
-  }, [activeWorktreeId, rowProjection, searchActive])
+  }, [cancelTreeAction, searchActive])
 
   const revealThen = useCallback(
     (path: string, run: (row: TreeNode) => void) => {
@@ -103,10 +89,9 @@ export function useNameMatchRowActions({
         return
       }
       clearSearch()
-      revealInExplorer(activeWorktreeId, path)
-      pendingTreeActionRef.current = { worktreeId: activeWorktreeId, path, run }
+      revealInExplorer(activeWorktreeId, path, { owner: actionOwner, run })
     },
-    [activeWorktreeId, clearSearch, revealInExplorer]
+    [actionOwner, activeWorktreeId, clearSearch, revealInExplorer]
   )
 
   const open = useCallback(
@@ -135,13 +120,13 @@ export function useNameMatchRowActions({
         withoutTrailingSeparators(dir) === withoutTrailingSeparators(displayRootPath)
       ) {
         clearSearch()
-        pendingTreeActionRef.current = null
+        cancelTreeAction()
         startNewInTree(type, dir, depth)
         return
       }
       revealThen(dir, () => startNewInTree(type, dir, depth))
     },
-    [clearSearch, displayRootPath, revealThen, startNewInTree]
+    [cancelTreeAction, clearSearch, displayRootPath, revealThen, startNewInTree]
   )
   const startRename = useCallback(
     (node: TreeNode) => revealThen(node.path, (row) => startRenameInTree(row)),
@@ -149,7 +134,7 @@ export function useNameMatchRowActions({
   )
   const dragStart = useCallback(
     (event: React.DragEvent<HTMLElement>, node: TreeNode, workspaceId: string | null) => {
-      event.dataTransfer.setData(WORKSPACE_FILE_PATH_MIME, node.path)
+      writeWorkspaceFileDragPaths(event.dataTransfer, [node.path])
       const owner = node.operationOwner
       writeWorkspaceFileDragSourceIfResolved(
         event.dataTransfer,

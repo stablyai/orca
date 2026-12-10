@@ -7,7 +7,8 @@ import {
   readStructuredCreateSupport,
   REGISTERED_STRUCTURED_AGENTS,
   type AgentLaunchSupportPlace,
-  type CreateSupportRuntime
+  type CreateSupportRuntime,
+  type StructuredCreateSupport
 } from './agent-launch-support-place'
 import {
   nativeChatPreferenceFor,
@@ -16,16 +17,12 @@ import {
   type StructuredNativeChatBlocker
 } from '../../shared/agent-launch/choices/structured-native-chat-launch-route'
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
-import type {
-  StructuredAgentCreateSupportReason,
-  StructuredAgentCreateSupportReply
-} from '../../shared/agent-session/lifecycle/operations/structured-agent-create-support-reply'
+import type { StructuredAgentCreateSupportReason } from '../../shared/agent-session/lifecycle/operations/structured-agent-create-support-reply'
 import type { WorkspaceLaunchKind } from '../../shared/agent-launch/contracts/workspace-launch-kind'
 import type { AgentLaunchSurface } from '../../shared/agent-launch/contracts/agent-launch-surface'
 import { formatAgentTypeLabel } from '../../shared/agent-status/presentation/agent-type-label'
 import { AgentLaunchSurfaceUnavailableError } from './agent-launch-surface-refusal'
 import {
-  CHATS_WITHOUT_ORCA_IDENTITY,
   DOWNGRADE_DETAIL,
   LINEAGE_CHATS,
   chatPreferenceOf,
@@ -72,7 +69,7 @@ const BLOCKER_REASON: Record<StructuredNativeChatBlocker, AgentLaunchDowngradeRe
   'project-runtime': 'wsl_execution_runtime',
   'runtime-capability': 'structured_sessions_unavailable',
   'runtime-capability-unknown': 'structured_support_unknown',
-  'client-capability': 'structured_sessions_unavailable'
+  'client-capability': 'client_cannot_render_chat'
 }
 
 const HOST_SUPPORT_REASON: Record<StructuredAgentCreateSupportReason, AgentLaunchDowngradeReason> =
@@ -81,7 +78,8 @@ const HOST_SUPPORT_REASON: Record<StructuredAgentCreateSupportReason, AgentLaunc
     remote: 'remote_execution_host',
     wsl: 'wsl_execution_runtime',
     windows: 'chat_unavailable_on_windows',
-    'chat-program': 'chat_runtime_not_installed'
+    'chat-program': 'chat_runtime_not_installed',
+    'workspace-access': 'structured_unsupported_on_host'
   }
 
 /** Apply shared feasibility policy to facts available before resolving the workspace. */
@@ -146,9 +144,6 @@ export function decideAgentLaunchMode(args: {
   if (placement.callerRendersStructured === false) {
     return blocked(BLOCKER_REASON['client-capability'])
   }
-  if (preference === 'lineage' && CHATS_WITHOUT_ORCA_IDENTITY.includes(agent)) {
-    return blocked('chat_cannot_run_orca_commands')
-  }
   if (preference === 'lineage') {
     return {
       mode: 'structured',
@@ -198,7 +193,8 @@ export async function resolveAgentLaunchModeOnHost(
       launchCwdRelation(context) === 'custom'
     )
   }
-  const support = await readStructuredCreateSupport(runtime, place, agent)
+  const lineage = chatPreferenceOf(receipt) === 'lineage'
+  const support = await readStructuredCreateSupport(runtime, place, agent, lineage)
   const settlement = context ? { ...context, agent } : undefined
   try {
     return downgradeAgentLaunchModeForHost(receipt, support, vocabulary, settlement)
@@ -209,7 +205,7 @@ export async function resolveAgentLaunchModeOnHost(
 
 export function downgradeAgentLaunchModeForHost(
   receipt: AgentLaunchModeReceipt,
-  support: StructuredAgentCreateSupportReply | null,
+  support: StructuredCreateSupport | null,
   vocabulary: AgentLaunchModeVocabulary = DEFAULT_LAUNCH_VOCABULARY,
   context?: AgentLaunchModeSettlement
 ): AgentLaunchModeReceipt {
@@ -219,6 +215,22 @@ export function downgradeAgentLaunchModeForHost(
   const preference = chatPreferenceOf(receipt)
   if (support === null) {
     return downgraded(BLOCKER_REASON['runtime-capability-unknown'], vocabulary, preference)
+  }
+  if (support.chatToolIdentityGap) {
+    const reason = 'chat_cannot_run_orca_commands'
+    const detail = `${support.chatToolIdentityGap}, so ${DOWNGRADE_DETAIL[reason]}`
+    return unavailableLaunchMode(reason, vocabulary, preference, context, true, detail)
+  }
+  if (support.installation) {
+    const { agent, installedVersion, minimumVersion } = support.installation
+    return unavailableLaunchMode(
+      'agent_cli_too_old',
+      vocabulary,
+      preference,
+      context,
+      true,
+      `the installed ${formatAgentTypeLabel(agent)} CLI is ${installedVersion}, and chats need ${minimumVersion} or newer — update it`
+    )
   }
   return unavailableLaunchMode(
     support.reason ? HOST_SUPPORT_REASON[support.reason] : 'structured_unsupported_on_host',
@@ -269,15 +281,16 @@ function unavailableLaunchMode(
   vocabulary: AgentLaunchModeVocabulary,
   preference: ChatPreference,
   context?: AgentLaunchModeSettlement,
-  conclusive = true
+  conclusive = true,
+  detailOverride?: string
 ): AgentLaunchModeReceipt {
   if (preference === 'requested' && conclusive && context?.phase === 'before-effects') {
     throw new AgentLaunchSurfaceUnavailableError(
-      `${formatAgentTypeLabel(context.agent)} can't open as a chat here because ${DOWNGRADE_DETAIL[reason]}. Start it in a terminal instead.`,
+      `${formatAgentTypeLabel(context.agent)} can't open as a chat here because ${detailOverride ?? DOWNGRADE_DETAIL[reason]}. Start it in a terminal instead.`,
       reason
     )
   }
-  return downgraded(reason, vocabulary, preference)
+  return downgraded(reason, vocabulary, preference, detailOverride)
 }
 
 export function warnStructuredLaunchDowngrade(

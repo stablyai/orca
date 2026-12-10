@@ -7,7 +7,7 @@ import {
   type SetStateAction
 } from 'react'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
+import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import { translate } from '../../i18n/mobile-i18n'
 import { cancelMobileCommitMessage, requestMobileCommitMessage } from './mobile-commit-message-ai'
 import { textGenerationErrorText } from './text-generation-failure-copy'
@@ -55,15 +55,15 @@ export function useMobileCommitMessageGeneration(params: Params) {
     activeRunRef.current = run
     setGeneratingMessage(true)
     setActionError(null)
+    triggerSelection()
     try {
       const result = await requestMobileCommitMessage(client, worktreeId)
       if (!mountedRef.current || run !== runRef.current) {
         return
       }
       if (result.success) {
-        // Text typed during generation wins over the generated message.
-        setCommitMessage((current) => (current.length > 0 ? current : result.message))
-        triggerSuccess()
+        // Non-whitespace text typed during generation wins over the generated message.
+        setCommitMessage((current) => (current.trim().length > 0 ? current : result.message))
       } else if (!result.canceled) {
         triggerError()
         setActionError(textGenerationErrorText(result))

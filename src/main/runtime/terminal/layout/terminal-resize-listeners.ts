@@ -60,6 +60,8 @@ export abstract class OrcaRuntimeWithSubscribeToTerminalResize extends OrcaRunti
       handles?: readonly string[]
       requireFreshPtyLiveness?: boolean
       includeVisualLayouts?: boolean
+      takes?: (filedIn: string) => boolean
+      alternateScreenGridPreviews?: boolean
     } = {}
   ): Promise<RuntimeTerminalListResult> {
     return this.terminalList.list(worktreeSelector, limit, opts)
@@ -163,7 +165,12 @@ export abstract class OrcaRuntimeWithSubscribeToTerminalResize extends OrcaRunti
       if (!inventory) {
         throw new Error('terminal_liveness_unavailable')
       }
-      return this.adoptTerminalOrphansFromInventoryUnderMutation(request, workspace, inventory)
+      return this.adoptTerminalOrphansFromInventoryUnderMutation(
+        request,
+        workspace,
+        inventory,
+        'client'
+      )
     })
   }
 }

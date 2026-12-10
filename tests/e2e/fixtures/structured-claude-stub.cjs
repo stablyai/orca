@@ -31,10 +31,38 @@ const initializeResponse = {
 }
 
 // A prompt containing "slow" runs until it is interrupted; one containing "plugin-ui" first gets the
-// frames a plugin's `$.ui.status` and `$.ui.toast` calls produce in stream-json mode.
+// frames a plugin's `$.ui.status` and `$.ui.toast` calls produce in stream-json mode; one containing
+// "stream-load" streams continuous text deltas and periodic tool steps until interrupted.
 const TURN_MS = 500
 const SLOW_TURN_MS = 60_000
+const STREAM_LOAD_INTERVAL_MS = 200
+const STREAM_LOAD_TOOL_EVERY = 25
+const STREAM_LOAD_MAX_MS = 600_000
 let turnTimer = null
+let streamLoadTimer = null
+let turnCount = 0
+
+// A prompt containing "long-reply" gets an ~8 KB markdown answer (prose, code blocks, a table), the size of a real turn.
+function longReply() {
+  turnCount += 1
+  const parts = [`## Turn ${String(turnCount)}: what changed\n`]
+  for (let block = 0; block < 4; block += 1) {
+    parts.push(
+      `The handler in step ${String(block + 1)} reads the pending rows, groups them by owner and writes one batch, so a burst of updates costs a single flush instead of one per row. It keeps the last committed fence and drops stale replies.\n`,
+      `\`\`\`ts\nexport function flush${String(turnCount)}x${String(block)}(rows: Row[]): Batch {\n  const byOwner = new Map<string, Row[]>()\n  for (const row of rows) {\n    const list = byOwner.get(row.owner) ?? []\n    list.push(row)\n    byOwner.set(row.owner, list)\n  }\n  return { owners: [...byOwner.keys()], size: rows.length, fence: ${String(turnCount * 10 + block)} }\n}\n\`\`\`\n`
+    )
+  }
+  parts.push('| File | Added | Deleted |\n| --- | ---: | ---: |')
+  for (let row = 0; row < 12; row += 1) {
+    parts.push(
+      `| src/area-${String(row)}/flush-${String(turnCount)}.ts | ${String(row * 7 + 3)} | ${String(row * 2)} |`
+    )
+  }
+  const text = parts.join('\n')
+  return text.length >= 8_000
+    ? text
+    : `${text}\n\n${'Checked each owner batch against the fence. '.repeat(Math.ceil((8_000 - text.length) / 44))}`
+}
 
 function promptText(message) {
   const content = message?.content
@@ -63,7 +91,140 @@ function runPromptCommands(text) {
   }
 }
 
+function clearActiveTurnTimers() {
+  if (turnTimer) {
+    clearTimeout(turnTimer)
+    turnTimer = null
+  }
+  if (streamLoadTimer) {
+    clearInterval(streamLoadTimer)
+    streamLoadTimer = null
+  }
+}
+
+function startStreamLoadTurn() {
+  clearActiveTurnTimers()
+  const startedAt = Date.now()
+  let step = 0
+  let messageId = null
+  let openBlockText = ''
+  const emitStream = (event) =>
+    write({
+      type: 'stream_event',
+      event,
+      session_id: sessionId,
+      parent_tool_use_id: null,
+      uuid: randomUUID()
+    })
+  const openMessage = () => {
+    messageId = randomUUID()
+    openBlockText = ''
+    emitStream({
+      type: 'message_start',
+      message: {
+        id: messageId,
+        type: 'message',
+        role: 'assistant',
+        model: 'claude-fake',
+        content: []
+      }
+    })
+    emitStream({
+      type: 'content_block_start',
+      index: 0,
+      content_block: { type: 'text', text: '' }
+    })
+  }
+  const closeMessage = () => {
+    if (!messageId) {
+      return
+    }
+    write({
+      type: 'assistant',
+      uuid: randomUUID(),
+      session_id: sessionId,
+      parent_tool_use_id: null,
+      message: {
+        id: messageId,
+        role: 'assistant',
+        model: 'claude-fake',
+        content: [{ type: 'text', text: openBlockText || 'Streaming update.' }]
+      }
+    })
+    emitStream({ type: 'content_block_stop', index: 0 })
+    emitStream({ type: 'message_stop' })
+    messageId = null
+  }
+  openMessage()
+  const interval = setInterval(() => {
+    if (Date.now() - startedAt >= STREAM_LOAD_MAX_MS) {
+      clearInterval(interval)
+      if (streamLoadTimer === interval) {
+        streamLoadTimer = null
+      }
+      closeMessage()
+      write({
+        type: 'result',
+        subtype: 'success',
+        uuid: randomUUID(),
+        session_id: sessionId,
+        is_error: false,
+        terminal_reason: 'completed',
+        result: 'Stream load completed.'
+      })
+      return
+    }
+    step += 1
+    if (step % STREAM_LOAD_TOOL_EVERY === 0) {
+      closeMessage()
+      const toolId = `toolu_stream_${String(step)}`
+      write({
+        type: 'assistant',
+        uuid: randomUUID(),
+        session_id: sessionId,
+        parent_tool_use_id: null,
+        message: {
+          id: randomUUID(),
+          role: 'assistant',
+          model: 'claude-fake',
+          content: [
+            { type: 'tool_use', id: toolId, name: 'Read', input: { file_path: 'README.md' } }
+          ]
+        }
+      })
+      write({
+        type: 'user',
+        uuid: randomUUID(),
+        session_id: sessionId,
+        parent_tool_use_id: null,
+        message: {
+          role: 'user',
+          content: [
+            {
+              type: 'tool_result',
+              tool_use_id: toolId,
+              content: `step ${String(step)} ok`,
+              is_error: false
+            }
+          ]
+        }
+      })
+      openMessage()
+      return
+    }
+    const delta = `Step ${String(step)}: checking module state and streaming incremental notes.\n`
+    openBlockText += delta
+    emitStream({
+      type: 'content_block_delta',
+      index: 0,
+      delta: { type: 'text_delta', text: delta }
+    })
+  }, STREAM_LOAD_INTERVAL_MS)
+  streamLoadTimer = interval
+}
+
 function startTurn(frame) {
+  clearActiveTurnTimers()
   // What the agent was sent, beside the launch log, so a spec can read its exact input.
   fs.appendFileSync(
     launchLog.replace(/\.jsonl$/, '-inputs.jsonl'),
@@ -73,8 +234,13 @@ function startTurn(frame) {
   write({ ...frame, isReplay: true })
   runPromptCommands(promptText(frame.message))
   const prompt = JSON.stringify(frame.message ?? '')
+  if (prompt.includes('stream-load')) {
+    startStreamLoadTurn()
+    return
+  }
   const slow = prompt.includes('slow')
   const pluginUi = prompt.includes('plugin-ui')
+  const replyText = prompt.includes('long-reply') ? longReply() : 'Stub reply.'
   if (prompt.includes('plugin-focus')) {
     write({
       type: 'system',
@@ -116,7 +282,7 @@ function startTurn(frame) {
           id: randomUUID(),
           role: 'assistant',
           model: 'claude-fake',
-          content: [{ type: 'text', text: 'Stub reply.' }]
+          content: [{ type: 'text', text: replyText }]
         }
       })
       write({
@@ -126,7 +292,7 @@ function startTurn(frame) {
         session_id: sessionId,
         is_error: false,
         terminal_reason: 'completed',
-        result: 'Stub reply.'
+        result: replyText
       })
     },
     slow ? SLOW_TURN_MS : TURN_MS
@@ -134,11 +300,10 @@ function startTurn(frame) {
 }
 
 function interruptTurn() {
-  if (!turnTimer) {
+  if (!turnTimer && !streamLoadTimer) {
     return
   }
-  clearTimeout(turnTimer)
-  turnTimer = null
+  clearActiveTurnTimers()
   write({
     type: 'result',
     subtype: 'error_during_execution',

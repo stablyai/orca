@@ -4,12 +4,28 @@ import type {
   WslMoveRequest,
   WslMoveResult
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
-import type { WslMoveUseLocallyResult } from '../../../../shared/wsl-move/wsl-moved-project'
+import type { WslMoveInitiator } from '../../../../shared/wsl-move/wsl-move-cutover'
+import type { WslMoveNewHostRelease } from '../cutover-recovery/wsl-move-new-host-release'
 import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorTrigger
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import type { WslMovedDistroVerdict } from './wsl-move-orchestrator-external-transitions'
+
+/** The sidecar's read; `unreadable` may hide a decline, so nothing moves on its own or saves. */
+export type WslMoveOrchestratorLoad =
+  | { kind: 'missing' }
+  | {
+      kind: 'readable'
+      records: Map<string, WslMoveOrchestratorRecord>
+      unknownKeys: ReadonlySet<string>
+      /** An unparseable file was set aside and the distros it may have declined are not listed yet. */
+      holdDistrosOnceListed?: boolean
+    }
+  | { kind: 'unreadable' }
+
+/** `droppingLostHold`: the answer may drop a `stateLost` hold, so only proven-local drives count. */
+export type WslMoveInUseCheck = { droppingLostHold?: boolean }
 
 export type WslMoveHostReadiness = 'ready' | 'not-running' | 'unverifiable' | 'failed'
 
@@ -32,7 +48,7 @@ export type WslMoveOrchestratorPorts = {
   /** E11: the user's Remove of the distro's host has not proven its server stopped. */
   hostRemovalPending: (distro: string) => boolean | Promise<boolean>
   /** Whether the distro has a WSL host record or bridge projects; a distro with neither is pruned. */
-  isDistroInUse: (distro: string) => boolean | Promise<boolean>
+  isDistroInUse: (distro: string, check?: WslMoveInUseCheck) => boolean | Promise<boolean>
   /** Whether the distro still has a WSL host record; never connects. */
   hasHost: (distro: string) => boolean | Promise<boolean>
   /** Whether the distro's host connection is ready now; never connects. Gates timer steps. */
@@ -47,21 +63,29 @@ export type WslMoveOrchestratorPorts = {
     distro: string,
     stillWanted: () => boolean,
     /** The preview's mapped drives (refused if they map elsewhere by now) and what it showed moving. */
-    fromPreview: Pick<WslMoveRequest, 'mappedDrives' | 'previewMoving'>
+    fromPreview: Pick<WslMoveRequest, 'mappedDrives' | 'previewMoving'>,
+    /** `user` for the user's own step (Move, Retry); any wake is `auto`. Telemetry only. */
+    initiator: WslMoveInitiator,
+    /** Runs once the port's own waits are over and the move is still wanted, just before it starts. */
+    prepare?: () => Promise<void>
   ) => Promise<WslMoveResult>
   finishedMove: (distro: string) => WslMoveFinishedMove | null
-  /** R38: reads the registry and, when ready, the host's catalog; never boots the distro. */
+  /** R38: reads the registry; never boots the distro. */
   checkMovedDistro: (distro: string, move: WslMoveFinishedMove) => Promise<WslMovedDistroVerdict>
-  /**
-   * R38 restore, step one: drop every finished move of the distro, newest first, so its retained
-   * rows can move again. The window reloads after a release; the move waits for the next trigger.
-   */
-  releaseFinishedMove: (
-    distro: string,
-    unsavedWorkspaceIds: readonly string[]
-  ) => Promise<WslMoveUseLocallyResult>
-  load: () => Map<string, WslMoveOrchestratorRecord>
-  save: (records: ReadonlyMap<string, WslMoveOrchestratorRecord>) => void
+  /** Distros with a finished move in the journal, for the startup R38 check. */
+  movedDistros: () => readonly string[]
+  /** R38 Move to a replaced distro's host: drops the old moves its host doesn't hold (user act). */
+  releaseForNewHost: (distro: string) => Promise<WslMoveNewHostRelease>
+  /** Turns these automations back on here (a dropped move had turned them off). */
+  turnOnRetakeAutomations: (ids: readonly string[]) => Promise<void>
+  load: () => WslMoveOrchestratorLoad
+  /** Throws on failure; never called before a load succeeded. */
+  save: (
+    records: ReadonlyMap<string, WslMoveOrchestratorRecord>,
+    holdDistrosOnceListed?: boolean
+  ) => void
+  /** The distros installed now (the WSL registry); null when it cannot be read. */
+  listKnownDistros: () => Promise<readonly string[] | null>
   /** Returns the cancel. */
   schedule: (delayMs: number, run: () => void) => () => void
   /** One row per state change; `cause` is the preview or result behind it. */
@@ -70,7 +94,7 @@ export type WslMoveOrchestratorPorts = {
     record: WslMoveOrchestratorRecord,
     cause?: WslMovePreview | WslMoveResult
   ) => void
-  publish: (records: WslMoveOrchestratorRecord[]) => void
+  publish: (records: WslMoveOrchestratorRecord[], choicesLoaded: boolean) => void
   /** Runs a step the user asked for as their act on the distro (the WSL stopped-distro gates). */
   runAsUserAct: <T>(distro: string, act: () => Promise<T>) => Promise<T>
 }

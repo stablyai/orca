@@ -5,15 +5,16 @@ import {
   createCombinedSearchRows,
   moveActiveCombinedSearchIndex,
   resolveActiveCombinedSearchIndex,
+  TEXT_FIRST_ACTIVE_KEY,
   type CombinedSearchRowModel
 } from './combined-search-rows'
-import { findNameMatches } from './name-match-results'
+import { findNameMatches, prepareNameMatchCandidates } from './name-match-results'
 
 const NAMES = Array.from({ length: 7 }, (_, index) => `src/cart/cart${index}.ts`)
 
 function names(limit: number | null) {
   return findNameMatches({
-    relativePaths: NAMES,
+    candidates: prepareNameMatchCandidates(NAMES, '/repo'),
     query: 'cart',
     worktreePath: '/repo',
     displayRootPath: '/repo',
@@ -38,6 +39,8 @@ function textResult(totalMatches: number, truncated = false): SearchResult {
     ]
   }
 }
+
+const EMPTY_TEXT: SearchResult = { files: [], totalMatches: 0, truncated: false }
 
 function keys(model: CombinedSearchRowModel): string[] {
   return Array.from({ length: model.count }, (_, index) => model.getKey(index))
@@ -83,7 +86,7 @@ describe('createCombinedSearchRows', () => {
   it('caps the text count at 1000+ and marks truncated counts', () => {
     const big = textResult(2000, true)
     const capped = createCombinedSearchRows({
-      names: { total: 0, matches: [] },
+      names: null,
       textResult: big,
       textRows: buildSearchRows(big, new Set()),
       textPending: false
@@ -100,17 +103,124 @@ describe('createCombinedSearchRows', () => {
     ).toEqual({ type: 'section', section: 'text', count: '40+' })
   })
 
-  it('shows No results only after both halves settle empty', () => {
+  it('says No results only when both halves were searched and settled empty', () => {
     const empty = { total: 0, matches: [] }
-    const settled = { names: empty, textResult: null, textRows: [] }
+    const settled = { names: empty, textResult: EMPTY_TEXT, textRows: [] }
     expect(keys(createCombinedSearchRows({ ...settled, textPending: false }))).toEqual([
       'no-results'
     ])
-    // The Text header stays while a scan runs, so the section never jumps; no global miss yet.
-    expect(keys(createCombinedSearchRows({ ...settled, textPending: true }))).toEqual([
-      'section:text'
-    ])
-    expect(createCombinedSearchRows({ ...settled, names: null, textPending: false }).count).toBe(0)
+    // Without text intent the text half never ran, so a name miss is no global miss.
+    expect(
+      keys(
+        createCombinedSearchRows({
+          ...settled,
+          textResult: null,
+          textIntent: false,
+          canSearchText: true,
+          textPending: false
+        })
+      )
+    ).toEqual(['section:files', 'empty:files', 'search-text'])
+    expect(createCombinedSearchRows({ ...settled, names: null, textPending: false }).count).toBe(2)
+  })
+})
+
+describe('combined search text intent rows', () => {
+  const settledNames = names(5)
+
+  it('offers Search text after the names while no text was asked for', () => {
+    const model = createCombinedSearchRows({
+      names: settledNames,
+      textIntent: false,
+      canSearchText: true,
+      textResult: null,
+      textRows: [],
+      textPending: false
+    })
+    expect(keys(model).slice(-2)).toEqual(['show-all', 'search-text'])
+  })
+
+  it('hides Search text below two characters, leaving only No files', () => {
+    expect(
+      keys(
+        createCombinedSearchRows({
+          names: { total: 0, matches: [] },
+          textIntent: false,
+          canSearchText: false,
+          textResult: null,
+          textRows: [],
+          textPending: false
+        })
+      )
+    ).toEqual(['section:files', 'empty:files'])
+  })
+
+  it('swaps Search text for Searching in the same slot, and pending hides earlier rows', () => {
+    const base = {
+      names: settledNames,
+      canSearchText: true,
+      textRows: buildSearchRows(textResult(2), new Set()),
+      textResult: textResult(2),
+      textError: 'old failure'
+    }
+    const idle = keys(
+      createCombinedSearchRows({
+        ...base,
+        textIntent: false,
+        textResult: null,
+        textRows: [],
+        textError: null,
+        textPending: false
+      })
+    )
+    const pending = keys(createCombinedSearchRows({ ...base, textPending: true }))
+    expect(pending.indexOf('text-pending')).toBe(idle.indexOf('search-text'))
+    expect(pending).not.toContain('error:text')
+    expect(pending.some((key) => key.startsWith('file:'))).toBe(false)
+  })
+
+  it('says No matches under names when the asked-for text search found nothing', () => {
+    const model = createCombinedSearchRows({
+      names: settledNames,
+      canSearchText: true,
+      textResult: EMPTY_TEXT,
+      textRows: [],
+      textPending: false
+    })
+    expect(keys(model).slice(-2)).toEqual(['section:text', 'empty:text'])
+    expect(keys(model)).not.toContain('search-text')
+  })
+
+  it('offers a retry after a failure or a cut-short scan, never after a notice', () => {
+    const shared = { names: settledNames, canSearchText: true, textRows: [], textPending: false }
+    expect(
+      keys(createCombinedSearchRows({ ...shared, textResult: null, textError: 'timed out' })).slice(
+        -2
+      )
+    ).toEqual(['error:text', 'search-text'])
+    expect(
+      keys(
+        createCombinedSearchRows({
+          ...shared,
+          textResult: { files: [], totalMatches: 0, truncated: true }
+        })
+      ).slice(-2)
+    ).toEqual(['refine:text', 'search-text'])
+    expect(
+      keys(createCombinedSearchRows({ ...shared, textResult: null, textNotice: 'too long' }))
+    ).not.toContain('search-text')
+  })
+
+  it('describes no skipped name query as a miss', () => {
+    const model = createCombinedSearchRows({
+      names: { total: 0, matches: [] },
+      nameQuerySkipped: true,
+      canSearchText: true,
+      textResult: EMPTY_TEXT,
+      textRows: [],
+      textPending: false
+    })
+    expect(keys(model)).toEqual(['section:text', 'empty:text'])
   })
 })
 
@@ -134,5 +244,41 @@ describe('combined search keyboard', () => {
     expect(moveActiveCombinedSearchIndex(model, 8, -1)).toBe(6)
     expect(moveActiveCombinedSearchIndex(model, 1, -1)).toBe(1)
     expect(moveActiveCombinedSearchIndex(model, 10, 1)).toBe(10)
+  })
+})
+
+describe('combined search keyboard with Search text', () => {
+  const model = createCombinedSearchRows({
+    names: null,
+    textIntent: false,
+    canSearchText: true,
+    textResult: null,
+    textRows: [],
+    textPending: false
+  })
+
+  it('never falls back to Search text while names load, but an explicit highlight stays', () => {
+    expect(resolveActiveCombinedSearchIndex(model, null, { namesLoading: true })).toBe(-1)
+    expect(resolveActiveCombinedSearchIndex(model, null)).toBe(0)
+    expect(resolveActiveCombinedSearchIndex(model, 'search-text', { namesLoading: true })).toBe(0)
+  })
+
+  it('follows the text results once Search text started them, else the top name', () => {
+    const text = textResult(2)
+    const withText = createCombinedSearchRows({
+      names: names(5),
+      textResult: text,
+      textRows: buildSearchRows(text, new Set()),
+      textPending: false
+    })
+    expect(resolveActiveCombinedSearchIndex(withText, TEXT_FIRST_ACTIVE_KEY)).toBe(8)
+    const pending = createCombinedSearchRows({
+      names: names(5),
+      textResult: null,
+      textRows: [],
+      textPending: true
+    })
+    expect(resolveActiveCombinedSearchIndex(pending, TEXT_FIRST_ACTIVE_KEY)).toBe(1)
+    expect(resolveActiveCombinedSearchIndex(model, TEXT_FIRST_ACTIVE_KEY)).toBe(-1)
   })
 })

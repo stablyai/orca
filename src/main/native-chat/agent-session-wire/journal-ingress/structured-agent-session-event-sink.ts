@@ -11,6 +11,7 @@ import type {
   AgentSessionPromptSuggestion,
   AgentSessionTurnActivity
 } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionContextUsage } from '../../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import type { StructuredAgentSessionPublishOptions } from './structured-agent-session-dispatch'
 export type { StructuredAgentSessionPublishOptions } from './structured-agent-session-dispatch'
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
@@ -19,7 +20,10 @@ import type { JournalTimelineItemResolution } from '../../agent-session-journal/
 import type { JournalStepOutcome } from '../../agent-session-journal/writing/journal-writer-step'
 import { StructuredAgentSessionSinkQueue } from './structured-agent-session-event-sink-queue'
 import { structuredAgentSessionEphemeralPublications } from './structured-agent-session-ephemeral-publications'
-import type { StructuredAgentSessionSnapshotSource } from './structured-agent-session-sink-snapshots'
+import type {
+  StructuredAgentSessionLiveTextSource,
+  StructuredAgentSessionSnapshotSource
+} from './structured-agent-session-sink-snapshots'
 import type { ClaudeJournalSnapshot } from '../../../claude/subagents/claude-subagent-journaled-identities'
 import {
   createStructuredAgentSessionItemAppend,
@@ -84,102 +88,98 @@ export type StructuredAgentSessionItemCommitted = (
   epoch: string
 ) => void
 
-export type StructuredAgentSessionEventSink = StructuredAgentSessionTransitionSink & {
-  /** Reads the existing stream owner; no text is copied into the sink. */
-  bindLiveText?(source: {
-    read(epoch: string, readers?: LiveTextReaders): readonly AgentJournalRenderItem[]
-    flush(): void
-  }): () => void
-  publishLiveText?(): StructuredAgentSessionSinkAdmission
-  observeExit?: exits.StructuredAgentSessionExitObservation['record']
-  /** Adapters report only their acquisition's own spontaneous root exit, never a requested close. */
-  observeRootExit?: exits.StructuredAgentSessionRootExitReceipt['observe']
-  onRootExit?: exits.StructuredAgentSessionRootExitReceipt['listen']
-  appendItem(
-    identity: AgentJournalItemIdentity,
-    body: AgentJournalItemBody,
-    options: StructuredAgentSessionItemAppendOptions,
-    onCommitted?: StructuredAgentSessionItemCommitted
-  ): void
-  appendTombstone(
-    identity: AgentJournalItemIdentity,
-    options?: StructuredAgentSessionAppendOptions
-  ): void
-  tryAppendTombstone?(
-    identity: AgentJournalItemIdentity,
-    options?: StructuredAgentSessionAppendOptions
-  ): StructuredAgentSessionSinkAdmission
-  publish(options?: StructuredAgentSessionPublishOptions): void
-  publishChildWork?: StructuredAgentSessionSinkQueue['publishChildWork']
-  /** Not ok if any admitted write failed or close dropped it unwritten. */
-  written?(): Promise<StructuredAgentSessionSinkBarrier>
-  setActivity?(activity: AgentSessionTurnActivity | null): void
-  /** Never journaled; null clears the session's suggestion. */
-  setPromptSuggestion?(suggestion: AgentSessionPromptSuggestion | null): void
-  tryAppendItem?(
-    identity: AgentJournalItemIdentity,
-    body: AgentJournalItemBody,
-    options: StructuredAgentSessionItemAppendOptions,
-    onCommitted?: StructuredAgentSessionItemCommitted
-  ): StructuredAgentSessionSinkAdmission
-  /** The writer chooses the identity at its position; the bound sizes any choice. */
-  tryAppendResolvedItem?(
-    identitySizeBound: AgentJournalItemIdentity,
-    resolution: Extract<JournalTimelineItemResolution, { kind: 'background-task' }>,
-    options: StructuredAgentSessionItemAppendOptions
-  ): StructuredAgentSessionSinkAdmission
-  tryAppendResolvedItemAndPublish?(
-    identitySizeBound: AgentJournalItemIdentity,
-    resolution: Extract<JournalTimelineItemResolution, { kind: 'background-task' }>,
-    options: StructuredAgentSessionItemAppendOptions
-  ): StructuredAgentSessionSinkAdmission
-  /** The writer resolves the revision at its position; reserved bytes must bound it. */
-  tryReviseResolvedItem?(
-    reservedBytes: number,
-    resolution: JournalTimelineItemResolution,
-    options: StructuredAgentSessionRevisionOptions,
-    onOutcome?: (outcome: JournalStepOutcome) => void
-  ): StructuredAgentSessionSinkAdmission
-  tryReviseResolvedItemAndPublish?(
-    reservedBytes: number,
-    resolution: JournalTimelineItemResolution,
-    options: StructuredAgentSessionRevisionOptions,
-    onOutcome?: (outcome: JournalStepOutcome) => void
-  ): StructuredAgentSessionSinkAdmission
-  /** The writer chooses the row's identity at its position and may write nothing. */
-  tryAppendLifecycleTransition?(
-    identitySizeBound: AgentJournalItemIdentity,
-    resolution: Extract<JournalTimelineItemResolution, { kind: 'thread-goal' }>,
-    options: StructuredAgentSessionItemAppendOptions
-  ): StructuredAgentSessionSinkAdmission
-  journalEpoch?(): string | null
-  /** Notices of turns settled by any writer while this sink is bound. */
-  observeSettledTurns?(listener: (turnItemIds: readonly string[]) => void): () => void
-  /** Saved facts read before translating, replaced whole per epoch. */
-  journalSnapshot?(): ClaudeJournalSnapshot | null
-  snapshotCurrent?(): Promise<void>
-  onJournalBound?(listener: () => void): () => void
-  journalHistory?(): StructuredAgentSessionHistoryJournal | null
-  appendLifecycleBatch?(
-    settlementId: string,
-    mutations: readonly JournalLifecycleIdentityMutationInput[],
-    options?: StructuredAgentSessionAppendOptions
-  ): StructuredAgentSessionSinkAdmission | void
-  tryAppendLifecycleBatch?(
-    settlementId: string,
-    mutations: readonly JournalLifecycleIdentityMutationInput[],
-    options?: StructuredAgentSessionAppendOptions
-  ): StructuredAgentSessionSinkAdmission
-  tryPublish?(options?: StructuredAgentSessionPublishOptions): StructuredAgentSessionSinkAdmission
-  /** Couples durable-queue pressure to the exact provider stream producing it. */
-  bindReadingControl?(control: StructuredAgentSessionReadingControl): () => void
-}
+export type StructuredAgentSessionEventSink = StructuredAgentSessionTransitionSink &
+  Partial<ReturnType<typeof structuredAgentSessionEphemeralPublications>> & {
+    /** Reads the existing stream owner; no text is copied into the sink. */
+    bindLiveText?(source: StructuredAgentSessionLiveTextSource): () => void
+    publishLiveText?(): StructuredAgentSessionSinkAdmission
+    observeExit?: exits.StructuredAgentSessionExitObservation['record']
+    /** Adapters report only their acquisition's own spontaneous root exit, never a requested close. */
+    observeRootExit?: exits.StructuredAgentSessionRootExitReceipt['observe']
+    onRootExit?: exits.StructuredAgentSessionRootExitReceipt['listen']
+    appendItem(
+      identity: AgentJournalItemIdentity,
+      body: AgentJournalItemBody,
+      options: StructuredAgentSessionItemAppendOptions,
+      onCommitted?: StructuredAgentSessionItemCommitted
+    ): void
+    appendTombstone(
+      identity: AgentJournalItemIdentity,
+      options?: StructuredAgentSessionAppendOptions
+    ): void
+    tryAppendTombstone?(
+      identity: AgentJournalItemIdentity,
+      options?: StructuredAgentSessionAppendOptions
+    ): StructuredAgentSessionSinkAdmission
+    publish(options?: StructuredAgentSessionPublishOptions): void
+    publishChildWork?: StructuredAgentSessionSinkQueue['publishChildWork']
+    /** Not ok if any admitted write failed or close dropped it unwritten. */
+    written?(): Promise<StructuredAgentSessionSinkBarrier>
+    tryAppendItem?(
+      identity: AgentJournalItemIdentity,
+      body: AgentJournalItemBody,
+      options: StructuredAgentSessionItemAppendOptions,
+      onCommitted?: StructuredAgentSessionItemCommitted
+    ): StructuredAgentSessionSinkAdmission
+    /** The writer chooses the identity at its position; the bound sizes any choice. */
+    tryAppendResolvedItem?(
+      identitySizeBound: AgentJournalItemIdentity,
+      resolution: Extract<JournalTimelineItemResolution, { kind: 'background-task' }>,
+      options: StructuredAgentSessionItemAppendOptions
+    ): StructuredAgentSessionSinkAdmission
+    tryAppendResolvedItemAndPublish?(
+      identitySizeBound: AgentJournalItemIdentity,
+      resolution: Extract<JournalTimelineItemResolution, { kind: 'background-task' }>,
+      options: StructuredAgentSessionItemAppendOptions
+    ): StructuredAgentSessionSinkAdmission
+    /** The writer resolves the revision at its position; reserved bytes must bound it. */
+    tryReviseResolvedItem?(
+      reservedBytes: number,
+      resolution: JournalTimelineItemResolution,
+      options: StructuredAgentSessionRevisionOptions,
+      onOutcome?: (outcome: JournalStepOutcome) => void
+    ): StructuredAgentSessionSinkAdmission
+    tryReviseResolvedItemAndPublish?(
+      reservedBytes: number,
+      resolution: JournalTimelineItemResolution,
+      options: StructuredAgentSessionRevisionOptions,
+      onOutcome?: (outcome: JournalStepOutcome) => void
+    ): StructuredAgentSessionSinkAdmission
+    /** The writer chooses the row's identity at its position and may write nothing. */
+    tryAppendLifecycleTransition?(
+      identitySizeBound: AgentJournalItemIdentity,
+      resolution: Extract<JournalTimelineItemResolution, { kind: 'thread-goal' }>,
+      options: StructuredAgentSessionItemAppendOptions
+    ): StructuredAgentSessionSinkAdmission
+    journalEpoch?(): string | null
+    /** Notices of turns settled by any writer while this sink is bound. */
+    observeSettledTurns?(listener: (turnItemIds: readonly string[]) => void): () => void
+    /** Saved facts read before translating, replaced whole per epoch. */
+    journalSnapshot?(): ClaudeJournalSnapshot | null
+    snapshotCurrent?(): Promise<void>
+    onJournalBound?(listener: () => void): () => void
+    journalHistory?(): StructuredAgentSessionHistoryJournal | null
+    appendLifecycleBatch?(
+      settlementId: string,
+      mutations: readonly JournalLifecycleIdentityMutationInput[],
+      options?: StructuredAgentSessionAppendOptions
+    ): StructuredAgentSessionSinkAdmission | void
+    tryAppendLifecycleBatch?(
+      settlementId: string,
+      mutations: readonly JournalLifecycleIdentityMutationInput[],
+      options?: StructuredAgentSessionAppendOptions
+    ): StructuredAgentSessionSinkAdmission
+    tryPublish?(options?: StructuredAgentSessionPublishOptions): StructuredAgentSessionSinkAdmission
+    /** Couples durable-queue pressure to the exact provider stream producing it. */
+    bindReadingControl?(control: StructuredAgentSessionReadingControl): () => void
+  }
 
 export type StructuredAgentSessionEventTarget = {
   journal: SqlAgentSessionJournal
   fence: number
   publish: (activity?: AgentSessionTurnActivity | null) => void
   publishPromptSuggestion?: (suggestion: AgentSessionPromptSuggestion | null) => void
+  publishContextUsage?: (contextUsage: AgentSessionContextUsage | null) => void
   /** Who is subscribed; `read` runs only when one of them can take what it reads. Null for nobody. */
   liveTextReaders?: () => LiveTextReaders | null
   publishLiveText?: (read: LiveTextRead) => void
@@ -194,9 +194,12 @@ export type DeferredStructuredAgentSessionEventSink = {
   unbind(): void
   followSnapshots(source: StructuredAgentSessionSnapshotSource): Promise<void>
   liveText(readers?: LiveTextReaders): readonly AgentJournalRenderItem[]
+  hasLiveText(): boolean
   seal(): void
   close(): void
   drained(): Promise<StructuredAgentSessionSinkBarrier>
+  /** The writes already admitted have landed; nothing new is flushed for it. */
+  landed(): Promise<StructuredAgentSessionSinkBarrier>
   lifecycleBarrier(): Promise<StructuredAgentSessionSinkBarrier>
   state(): StructuredAgentSessionSinkState
 }
@@ -241,11 +244,7 @@ export function createDeferredStructuredAgentSessionEventSink(deps: {
     })
     deps.onFailed?.(error)
   }
-  const queue = new StructuredAgentSessionSinkQueue({
-    ...deps,
-    watermarks,
-    onFailed: failed
-  })
+  const queue = new StructuredAgentSessionSinkQueue({ ...deps, watermarks, onFailed: failed })
   const resolvedAppend = createStructuredAgentSessionResolvedAppend(queue)
 
   const appendLifecycleBatch = (
@@ -330,12 +329,14 @@ export function createDeferredStructuredAgentSessionEventSink(deps: {
     unbind: () => queue.unbind(),
     followSnapshots: (source) => queue.snapshots.follow(source),
     liveText: queue.liveText,
+    hasLiveText: queue.hasLiveText,
     seal: () => queue.seal(),
     close: () => {
       queue.flushLiveText()
       queue.close()
     },
     drained: queue.barrier,
+    landed: queue.landed,
     lifecycleBarrier: queue.barrier,
     state: queue.state
   }

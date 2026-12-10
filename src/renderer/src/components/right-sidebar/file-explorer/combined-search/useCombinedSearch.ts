@@ -1,20 +1,23 @@
 import type React from 'react'
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store/index'
-import type { SearchFiltersProps } from '../content-search/SearchFilters'
-import { useFileSearchRunner } from '../content-search/useFileSearchRunner'
-import { useFileSearchScope } from '../content-search/useFileSearchScope'
 import {
   COMBINED_SEARCH_LISTBOX_ID,
   createCombinedSearchRows,
+  findSelectableCombinedSearchIndex,
   getCombinedSearchOptionId,
   type CombinedSearchRow
 } from './combined-search-rows'
-import type { CombinedSearchFieldState, CombinedSearchResultsState } from './combined-search-types'
+import type {
+  CombinedSearchFieldState,
+  CombinedSearchFilters,
+  CombinedSearchResultsState
+} from './combined-search-types'
 import { useCombinedSearchNavigation } from './use-combined-search-navigation'
-import { useCombinedSearchSeed } from './use-combined-search-seed'
-import { useSearchDraftLifecycle, type InitialSearchDraft } from './use-search-draft-lifecycle'
-import { useCombinedTextResults } from './use-combined-text-results'
+import { useCombinedSearchTextIntent } from './use-combined-search-text-intent'
+import type { InitialSearchDraft } from './use-search-draft-lifecycle'
+import { isEligibleTextQuery, useCombinedTextResults } from './use-combined-text-results'
+import { getCombinedSearchAnnouncement } from './combined-search-announcement'
 import { useOpenSearchMatch } from './use-open-search-match'
 import type { NameMatch, NameMatchResults } from './name-match-results'
 
@@ -22,17 +25,22 @@ const EMPTY_COLLAPSED_FILES = new Set<string>()
 // Results computed under the previous options must not stay clickable while the rerun debounces.
 const STALE_RESULTS = { results: null, resultOwner: null, error: null } as const
 
-/** Drives one query into the name rows (immediate) and the text search (debounced), with shared keyboard navigation. */
+/**
+ * Drives one query into the name rows (immediate) and, once the user asks for file contents, the
+ * text search (debounced), with shared keyboard navigation. Typing a file name never scans contents.
+ */
 export function useCombinedSearch({
   activeWorktreeId,
   worktreePath,
   query,
   setQuery,
   nameMatches,
+  nameQuerySkipped = false,
   namesLoading,
   namesError,
   onOpenName,
   onShowAllNames,
+  onDismiss,
   initial
 }: {
   activeWorktreeId: string | null
@@ -40,16 +48,20 @@ export function useCombinedSearch({
   query: string
   setQuery: (query: string) => void
   nameMatches: NameMatchResults | null
+  /** The name query was too large to list, so its empty result is not a miss. */
+  nameQuerySkipped?: boolean
   namesLoading: boolean
   namesError: string | null
   onOpenName: (match: NameMatch, permanent: boolean) => void
   onShowAllNames: () => void
+  onDismiss?: () => void
   initial: InitialSearchDraft
 }): {
   clearQuery: () => void
+  retireLatch: () => void
   inputRef: React.RefObject<HTMLInputElement | null>
   field: CombinedSearchFieldState
-  filters: SearchFiltersProps
+  filters: CombinedSearchFilters
   results: CombinedSearchResultsState
 } {
   const searchState = useAppStore((s) =>
@@ -63,15 +75,14 @@ export function useCombinedSearch({
   const collapsedFiles = searchState?.collapsedFiles ?? EMPTY_COLLAPSED_FILES
   const seedRequestId = searchState?.seedRequestId
   const focusRequestId = searchState?.focusRequestId
+  const searchRevision = searchState?.searchRevision
 
   const updateFileSearchState = useAppStore((s) => s.updateFileSearchState)
   const toggleFileSearchCollapsedFile = useAppStore((s) => s.toggleFileSearchCollapsedFile)
-  const clearFileSearch = useAppStore((s) => s.clearFileSearch)
 
   const inputRef = useRef<HTMLInputElement>(null)
   const includeInputRef = useRef<HTMLInputElement>(null)
   const excludeInputRef = useRef<HTMLInputElement>(null)
-
   const updateActiveSearchState = useCallback(
     (updates: Partial<NonNullable<typeof searchState>>) => {
       if (activeWorktreeId) {
@@ -81,42 +92,65 @@ export function useCombinedSearch({
     [activeWorktreeId, updateFileSearchState]
   )
 
-  const { executeSearch, cancelPendingSearch } = useFileSearchRunner({
+  const {
+    clearQuery,
+    editGeneration,
+    forcedShortQuery,
+    handleLeave,
+    handleQueryChange,
+    isCurrentOwner,
+    liveQueryRef,
+    onSearchText,
+    pendingQuery,
+    rerunAfterOptionWrite,
+    retireLatch,
+    settledGeneration,
+    textLatch
+  } = useCombinedSearchTextIntent({
     activeWorktreeId,
     worktreePath,
-    updateActiveSearchState
-  })
-  // An explicit seed may search one character; typing never does.
-  const [forcedShortQuery, setForcedShortQuery] = useState<string | null>(() =>
-    initial.allowShort ? initial.text : null
-  )
-  const runTextSearch = useCallback(
-    (value: string) => executeSearch(value, { allowShortQuery: value === forcedShortQuery }),
-    [executeSearch, forcedShortQuery]
-  )
-  const isCurrentOwner = useFileSearchScope({
-    activeWorktreeId,
-    worktreePath,
-    cancelPendingSearch,
+    query,
+    setQuery,
+    inputRef,
+    seedRequestId,
+    focusRequestId,
+    clearDraftRequestId: searchState?.clearDraftRequestId,
+    initial,
     updateActiveSearchState
   })
 
-  const { deferredResults, deferredIsLive, textRows, textError, textNotice, textPending } =
-    useCombinedTextResults({
-      query,
-      forcedShortQuery,
-      searchState,
-      collapsedFiles,
-      isCurrentOwner
-    })
+  const {
+    deferredResults,
+    deferredIsLive,
+    deferredLagging,
+    textQueryActive,
+    textRows,
+    textError,
+    textNotice,
+    textPending
+  } = useCombinedTextResults({
+    query,
+    forcedShortQuery,
+    textIntent: textLatch,
+    pendingQuery,
+    searchState,
+    collapsedFiles,
+    isCurrentOwner
+  })
   const hasQuery = query.trim().length > 0
+  // A seeded one-character query stays retryable; typed one-character text never offers a scan.
+  const canSearchText = isEligibleTextQuery(query, forcedShortQuery)
+  const liveTextResult = deferredIsLive ? deferredResults.results : null
 
   const model = useMemo(
     () =>
       createCombinedSearchRows({
         names: nameMatches,
+        nameQuerySkipped,
+        textIntent: textQueryActive,
+        canSearchText,
         // Gate the deferred payload on the live generation so a cleared or replaced result never lingers a frame.
-        textResult: deferredIsLive ? deferredResults.results : null,
+        textResult: liveTextResult,
         textRows,
         textPending,
         namesError: hasQuery ? namesError : null,
@@ -124,55 +158,46 @@ export function useCombinedSearch({
         textNotice
       }),
     [
-      deferredResults.results,
+      canSearchText,
       hasQuery,
+      liveTextResult,
       nameMatches,
+      nameQuerySkipped,
       namesError,
       textError,
       textNotice,
       textPending,
-      deferredIsLive,
+      textQueryActive,
       textRows
     ]
   )
 
-  const clearQuery = useCallback(() => {
-    setQuery('')
-    setForcedShortQuery(null)
-    cancelPendingSearch()
-    if (activeWorktreeId) {
-      clearFileSearch(activeWorktreeId)
-    }
-  }, [activeWorktreeId, cancelPendingSearch, clearFileSearch, setQuery])
+  // Head rows come first and are few, so this stops at the first option without walking text rows.
+  const hasOptions = useMemo(() => findSelectableCombinedSearchIndex(model, 0, 1) !== -1, [model])
 
-  // The latest draft for activation guards that run after the render that built the rows.
-  const liveQueryRef = useRef(query)
-  useLayoutEffect(() => {
-    liveQueryRef.current = query
-  })
-
-  const handleQueryChange = useCallback(
-    (value: string) => {
-      // A seeded short query is admitted once; retyping it later is ordinary typing.
-      if (forcedShortQuery !== null && value !== forcedShortQuery) {
-        setForcedShortQuery(null)
-      }
-      if (!value.trim()) {
-        clearQuery()
-        setQuery(value)
-        return
-      }
-      setQuery(value)
-      runTextSearch(value)
-    },
-    [clearQuery, forcedShortQuery, runTextSearch, setQuery]
+  const announcement = useMemo(
+    () =>
+      getCombinedSearchAnnouncement({
+        settledGeneration,
+        textQueryActive,
+        textPending,
+        deferredLagging,
+        deferredIsLive,
+        namesSettled: nameMatches !== null || nameQuerySkipped || namesError !== null,
+        model
+      }),
+    [
+      deferredIsLive,
+      deferredLagging,
+      model,
+      nameMatches,
+      nameQuerySkipped,
+      namesError,
+      settledGeneration,
+      textPending,
+      textQueryActive
+    ]
   )
-
-  const rerunTextSearch = useCallback(() => {
-    if (query.trim()) {
-      runTextSearch(query)
-    }
-  }, [query, runTextSearch])
 
   const openMatch = useOpenSearchMatch({
     resultOwner: deferredResults.owner,
@@ -187,6 +212,8 @@ export function useCombinedSearch({
         onOpenName(row.match, permanent)
       } else if (row.type === 'show-all') {
         onShowAllNames()
+      } else if (row.type === 'search-text') {
+        onSearchText()
       } else if (row.type === 'file') {
         if (activeWorktreeId) {
           toggleFileSearchCollapsedFile(activeWorktreeId, row.fileResult.filePath)
@@ -195,44 +222,32 @@ export function useCombinedSearch({
         openMatch(row.fileResult, row.match)
       }
     },
-    [activeWorktreeId, onOpenName, onShowAllNames, openMatch, toggleFileSearchCollapsedFile]
+    [
+      activeWorktreeId,
+      onOpenName,
+      onSearchText,
+      onShowAllNames,
+      openMatch,
+      toggleFileSearchCollapsedFile
+    ]
   )
   const { activeIndex, activateRow, handleKeyDown } = useCombinedSearchNavigation({
     query,
+    canSearchText,
+    editGeneration,
     model,
+    namesLoading: nameMatches === null && !nameQuerySkipped && !namesError,
     inputRef,
     clearQuery,
-    openRow
-  })
-
-  const applySeededQuery = useCallback(
-    (seeded: string) => {
-      setQuery(seeded)
-      setForcedShortQuery(seeded)
-      executeSearch(seeded, { allowShortQuery: true })
-    },
-    [executeSearch, setQuery]
-  )
-  useCombinedSearchSeed({
-    activeWorktreeId,
-    seedRequestId,
-    focusRequestId,
-    query,
-    inputRef,
-    applySeededQuery,
-    rerunDraft: runTextSearch
-  })
-  useSearchDraftLifecycle({
-    activeWorktreeId,
-    query,
-    allowShortQuery: forcedShortQuery === query,
-    initial,
-    updateActiveSearchState,
-    runTextSearch
+    retireLatch,
+    onDismiss,
+    openRow,
+    onSearchText
   })
 
   return {
     clearQuery,
+    retireLatch,
     inputRef,
     field: {
       query,
@@ -242,20 +257,23 @@ export function useCombinedSearch({
       useRegex,
       activeDescendantId:
         hasQuery && activeIndex !== -1 ? getCombinedSearchOptionId(activeIndex) : undefined,
+      expanded: hasQuery && hasOptions,
       onQueryChange: handleQueryChange,
       onKeyDown: handleKeyDown,
       onClear: clearQuery,
+      onLeave: handleLeave,
+      onSearchText,
       onToggleCaseSensitive: () => {
         updateActiveSearchState({ caseSensitive: !caseSensitive, ...STALE_RESULTS })
-        rerunTextSearch()
+        rerunAfterOptionWrite()
       },
       onToggleWholeWord: () => {
         updateActiveSearchState({ wholeWord: !wholeWord, ...STALE_RESULTS })
-        rerunTextSearch()
+        rerunAfterOptionWrite()
       },
       onToggleRegex: () => {
         updateActiveSearchState({ useRegex: !useRegex, ...STALE_RESULTS })
-        rerunTextSearch()
+        rerunAfterOptionWrite()
       }
     },
     filters: {
@@ -265,18 +283,21 @@ export function useCombinedSearch({
       excludeInputRef,
       onIncludeChange: (value: string) => {
         updateActiveSearchState({ includePattern: value, ...STALE_RESULTS })
-        rerunTextSearch()
+        rerunAfterOptionWrite()
       },
       onExcludeChange: (value: string) => {
         updateActiveSearchState({ excludePattern: value, ...STALE_RESULTS })
-        rerunTextSearch()
+        rerunAfterOptionWrite()
       }
     },
     results: {
       model,
       activeIndex,
-      listboxId: COMBINED_SEARCH_LISTBOX_ID,
-      onActivateRow: activateRow
+      listboxId: hasOptions ? COMBINED_SEARCH_LISTBOX_ID : undefined,
+      onActivateRow: activateRow,
+      announcement,
+      announcementRevision: searchRevision,
+      announcementWorktreeId: activeWorktreeId
     }
   }
 }

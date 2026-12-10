@@ -19,9 +19,28 @@ export function indentationWidth(value: string): number {
   return value.replace(/\t/g, '    ').length
 }
 
+export function isThematicBreak(line: string): boolean {
+  return /^\s*([-*_])[ \t]*(?:\1[ \t]*){2,}$/.test(line)
+}
+
+// A top-level bullet whose text would read as a rule (`- --`) saves with a CommonMark backslash escape (`- \--`).
+// Leading backslashes are ignored in the check so a typed `\--` gains one too and reads back unchanged.
+function bulletReadsAsRule(text: string): boolean {
+  return isThematicBreak(`- ${(text.split('\n', 1)[0] ?? '').replace(/^\\+/, '')}`)
+}
+
+export function escapeBulletRuleText(text: string): string {
+  return bulletReadsAsRule(text) ? `\\${text}` : text
+}
+
+function unescapeBulletRuleText(text: string): string {
+  return text.startsWith('\\') && bulletReadsAsRule(text) ? text.slice(1) : text
+}
+
+// An indented rule inside a list stays an item, as before: an item here cannot hold a rule, so reading one would split the list.
 export function parseListLine(line: string): ParsedListItem | null {
   const match = line.match(/^(\s*)((?:[-*+])|(?:\d+[.)]))\s+(.+)$/)
-  if (!match) {
+  if (!match || (!match[1] && isThematicBreak(line))) {
     return null
   }
   const marker = match[2] ?? ''
@@ -66,7 +85,8 @@ function removeIndentation(line: string, width: number): string {
 function endsItemBlocks(content: string, next: string): boolean {
   const line = content.trimStart()
   return (
-    /^(#{1,6}\s|>|(-{3,}|\*{3,}|_{3,})\s*$)/.test(line) ||
+    /^(#{1,6}\s|>)/.test(line) ||
+    isThematicBreak(line) ||
     (line.includes('|') && isTableSeparator(next))
   )
 }
@@ -148,6 +168,10 @@ export function parseListTree(
     }
     while (stack.length > 1 && item.indent <= stack[stack.length - 1]!.indent) {
       stack.pop()
+    }
+    // Why: the writer escapes rule-like bullet text by depth, so unescape by depth too, not by indentation.
+    if (stack.length === 1 && listKind(item) === 'ul') {
+      item.text = unescapeBulletRuleText(item.text)
     }
     stack[stack.length - 1]!.children.push(item)
     stack.push(item)

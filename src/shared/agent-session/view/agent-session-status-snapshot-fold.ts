@@ -9,12 +9,16 @@ function eventSummaries(event: AgentSessionStatusEvent): readonly AgentSessionSt
   return event.type === 'snapshot' ? event.sessions : event.type === 'status' ? [event.session] : []
 }
 
-/** Merge snapshots: restarting hosts restore asynchronously and may first publish empty. Dropping retained rows would flicker; end changes nothing. */
+/** Merge snapshots: restarting hosts restore asynchronously and may first publish empty. Dropping retained rows would flicker; only a deleted chat's removal drops one, and end changes nothing. */
 export function foldAgentSessionStatusEvent(
   snapshot: AgentSessionStatusSnapshot,
   event: AgentSessionStatusEvent
 ): AgentSessionStatusSnapshot {
-  if (eventSummaries(event).length === 0) {
+  const changes =
+    event.type === 'removed'
+      ? event.sessionIds.some((sessionId) => snapshot.has(sessionId))
+      : eventSummaries(event).length > 0
+  if (!changes) {
     return snapshot
   }
   const next = new Map(snapshot)
@@ -22,11 +26,14 @@ export function foldAgentSessionStatusEvent(
   return next
 }
 
-/** The same merge on an owned map, returning the sessions it wrote so only their readers are woken. */
+/** The same merge on an owned map, returning the sessions it wrote or dropped so only their readers are woken. */
 export function applyAgentSessionStatusEvent(
   snapshot: Map<string, AgentSessionStatusSummary>,
   event: AgentSessionStatusEvent
 ): string[] {
+  if (event.type === 'removed') {
+    return event.sessionIds.filter((sessionId) => snapshot.delete(sessionId))
+  }
   const summaries = eventSummaries(event)
   for (const session of summaries) {
     snapshot.set(session.sessionId, session)

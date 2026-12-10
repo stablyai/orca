@@ -1,8 +1,10 @@
 import { MarkdownTocRow } from './MarkdownTableOfContentsRow'
+import '@/assets/markdown-toc.css'
 import { VirtualMarkdownTableOfContents } from './VirtualMarkdownTableOfContents'
 import React, { useEffect, useState } from 'react'
 import { ListTree, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { animateListFold } from '@/components/ui/list-fold-transition'
 import type { MarkdownTocItem, MarkdownTocLevel } from './markdown-table-of-contents'
 import {
   collapseMarkdownTocToLevel,
@@ -36,6 +38,8 @@ export function MarkdownTableOfContentsPanel({
   onNavigate
 }: MarkdownTableOfContentsPanelProps): React.JSX.Element {
   const t = useTranslate()
+  // Nested headings always hang off a root, so checking the roots is enough.
+  const reserveDisclosureSlot = items.some((item) => item.children.length > 0)
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set())
   const markdownTocPanelWidth = useAppStore((s) => s.markdownTocPanelWidth)
   const setMarkdownTocPanelWidth = useAppStore((s) => s.setMarkdownTocPanelWidth)
@@ -63,7 +67,9 @@ export function MarkdownTableOfContentsPanel({
 
   useEffect(() => {
     const container = containerRef.current
-    const layout = container?.parentElement
+    const layout =
+      container?.closest('[data-slot="horizontal-collapse"]')?.parentElement ??
+      container?.parentElement
     if (!layout) {
       return
     }
@@ -79,11 +85,31 @@ export function MarkdownTableOfContentsPanel({
   }, [containerRef])
 
   const collapseToLevel = (level: MarkdownTocLevel): void => {
-    setCollapsedIds(collapseMarkdownTocToLevel(items, level))
+    const apply = (): void => {
+      setCollapsedIds(collapseMarkdownTocToLevel(items, level))
+    }
+    if (virtualized) {
+      animateListFold(
+        containerRef.current?.querySelector<HTMLElement>('[data-list-fold-viewport]'),
+        apply
+      )
+      return
+    }
+    apply()
   }
 
   const toggleCollapsed = (id: string): void => {
-    setCollapsedIds((current) => toggleMarkdownTocCollapsedId(current, id))
+    const apply = (): void => {
+      setCollapsedIds((current) => toggleMarkdownTocCollapsedId(current, id))
+    }
+    if (virtualized) {
+      animateListFold(
+        containerRef.current?.querySelector<HTMLElement>('[data-list-fold-viewport]'),
+        apply
+      )
+      return
+    }
+    apply()
   }
 
   return (
@@ -172,6 +198,7 @@ export function MarkdownTableOfContentsPanel({
             <MarkdownTocRow
               item={item}
               depth={depth}
+              reserveDisclosureSlot={reserveDisclosureSlot}
               collapsedIds={collapsedIds}
               onNavigate={onNavigate}
               onToggleCollapsed={toggleCollapsed}
@@ -187,6 +214,7 @@ export function MarkdownTableOfContentsPanel({
                 key={item.id}
                 collapsedIds={collapsedIds}
                 depth={0}
+                reserveDisclosureSlot={reserveDisclosureSlot}
                 item={item}
                 onNavigate={onNavigate}
                 onToggleCollapsed={toggleCollapsed}

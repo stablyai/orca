@@ -6,11 +6,14 @@ import type { AppState } from '@/store/types'
 export function useClearNameFilterForReveal({
   activeWorktreeId,
   hasQuery,
-  clearQuery
+  clearQuery,
+  retireLatch
 }: {
   activeWorktreeId: string | null
   hasQuery: boolean
   clearQuery: () => void
+  /** Revealing leaves search, so an empty field drops the text intent an earlier Find set. */
+  retireLatch?: () => void
 }): void {
   const pendingReveal = useAppStore((s) => s.pendingExplorerReveal)
   const clearPendingExplorerReveal = useAppStore((s) => s.clearPendingExplorerReveal)
@@ -29,6 +32,15 @@ export function useClearNameFilterForReveal({
     handledRevealRef.current = pendingReveal
     if (hasQuery) {
       clearQuery()
+    } else {
+      retireLatch?.()
     }
-  }, [pendingReveal, activeWorktreeId, hasQuery, clearQuery, clearPendingExplorerReveal])
+  }, [
+    pendingReveal,
+    activeWorktreeId,
+    hasQuery,
+    clearQuery,
+    retireLatch,
+    clearPendingExplorerReveal
+  ])
 }

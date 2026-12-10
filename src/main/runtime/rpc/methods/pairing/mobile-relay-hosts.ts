@@ -1,5 +1,8 @@
 import { defineMethod, type RpcContext } from '../../core'
-import { resolveWorktreeCatalogSnapshot } from '../../workspace-client-views/worktree-catalog-snapshot'
+import {
+  resolveWorktreeCatalogSnapshot,
+  WorktreeCatalogRowHashes
+} from '../../workspace-client-views/worktree-catalog-snapshot'
 import {
   MOBILE_RELAY_HOST_WORKTREES_METHOD,
   MOBILE_RELAY_HOSTS_LIST_METHOD,
@@ -8,6 +11,18 @@ import {
 } from '../../../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import type { RelayPhoneReader } from '../../../mobile-desktop-relay/mobile-relay-host-rows-announcer'
+
+// Per relayed server, so a phone's re-read after one row changed hashes that row, not the whole server.
+const rowHashesByServer = new Map<string, WorktreeCatalogRowHashes>()
+
+function serverRowHashes(hostId: string): WorktreeCatalogRowHashes {
+  let rowHashes = rowHashesByServer.get(hostId)
+  if (!rowHashes) {
+    rowHashes = new WorktreeCatalogRowHashes()
+    rowHashesByServer.set(hostId, rowHashes)
+  }
+  return rowHashes
+}
 
 // Holds a watch for this phone until it disconnects; a phone that can't hear the events costs none.
 function capablePhone(ctx: RpcContext, key: string): RelayPhoneReader | undefined {
@@ -29,6 +44,7 @@ export const MOBILE_RELAY_HOSTS_METHODS = [
   defineMethod({
     name: MOBILE_RELAY_HOSTS_LIST_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     handler: async (_params, ctx) =>
       (await ctx.mobileRelayHosts?.list(capablePhone(ctx, 'relay-host-list'))) ?? { hosts: [] }
@@ -36,21 +52,34 @@ export const MOBILE_RELAY_HOSTS_METHODS = [
   defineMethod({
     name: MOBILE_RELAY_HOST_WORKTREES_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: MobileRelayHostWorktreesParamsSchema,
     handler: async (params, ctx) => {
       const reader = capablePhone(ctx, `relay-host-rows:${params.hostId}`)
-      const result = (await ctx.mobileRelayHosts?.worktrees(params.hostId, reader)) ?? {
-        worktrees: null
-      }
+      // Why: like worktree.ps, snapshot pollers get coarse activity so server terminal output does not move the id every poll.
+      const snapshotPoll = params.afterSnapshotId !== undefined || params.acceptRowDelta === true
+      const result = (await (snapshotPoll
+        ? ctx.mobileRelayHosts?.worktrees(params.hostId, reader, { coarseActivity: true })
+        : ctx.mobileRelayHosts?.worktrees(params.hostId, reader))) ?? { worktrees: null }
       // Why: a server without rows yet gets the plain reply.
-      return result.worktrees
-        ? resolveWorktreeCatalogSnapshot({ worktrees: result.worktrees }, params)
-        : result
+      if (!result.worktrees) {
+        rowHashesByServer.delete(params.hostId)
+        return result
+      }
+      if (!snapshotPoll) {
+        return result
+      }
+      return resolveWorktreeCatalogSnapshot(
+        { worktrees: result.worktrees },
+        params,
+        serverRowHashes(params.hostId)
+      )
     }
   }),
   defineMethod({
     name: MOBILE_RELAY_HOSTS_UNWATCH_ROWS_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     handler: async (_params, ctx) => {
       if (ctx.connectionId) {

@@ -6,23 +6,29 @@ import {
   onSparseCheckoutStateChanged
 } from '../../../git/worktrees/sparse-checkout/worktree-sparse-checkout-cache'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
-import { registerWorktreeChangeInvalidator } from './worktree-change-invalidators'
 import { notifyWorktreesChanged } from '../worktree-remote'
 
-/** Invalidate the changed repo, clearing all if unresolved; publish stale-while-revalidate flips as worktree changes. */
+let activeStore: Store | undefined
+
+/** Clear cached sparse-checkout state for one repo when sparse config changes or watcher events are lost. */
+export function invalidateSparseCheckoutCacheForRepoId(repoId: string): void {
+  const repoPath = activeStore?.getRepo(repoId)?.path
+  if (repoPath) {
+    clearSparseCheckoutStateCacheForRepo(repoPath)
+  } else {
+    clearSparseCheckoutStateCache()
+  }
+}
+
+/** Publish stale-while-revalidate sparse flips as worktree changes and keep store lookup wired for watcher invalidation. */
 export function registerSparseCheckoutCacheInvalidation(
   mainWindow: BrowserWindow,
   store: Store
 ): () => void {
-  const unregisterInvalidator = registerWorktreeChangeInvalidator((repoId) => {
-    const repoPath = store.getRepo(repoId)?.path
-    if (repoPath) {
-      clearSparseCheckoutStateCacheForRepo(repoPath)
-    } else {
-      clearSparseCheckoutStateCache()
-    }
-  })
+  activeStore = store
   onSparseCheckoutStateChanged((repoPath) => {
+    // A flipped entry may reflect a shared-config edit; clear the repo so siblings reconcile too.
+    clearSparseCheckoutStateCacheForRepo(repoPath)
     const repo = store
       .getRepos()
       .find((candidate) => areWorktreePathsEqual(candidate.path, repoPath))
@@ -31,7 +37,9 @@ export function registerSparseCheckoutCacheInvalidation(
     }
   })
   return () => {
-    unregisterInvalidator()
+    if (activeStore === store) {
+      activeStore = undefined
+    }
     onSparseCheckoutStateChanged(undefined)
   }
 }

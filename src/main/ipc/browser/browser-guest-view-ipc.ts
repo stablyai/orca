@@ -1,20 +1,12 @@
 import { ipcMain, webContents, type IpcMainInvokeEvent } from 'electron'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
-import { browserSiteDisplayController } from '../../browser/site-settings/display/browser-site-display-controller'
-import { isBrowserPageZoomDirection } from '../../../shared/browser/site-settings/browser-page-zoom'
-import { publishBrowserClientPageMetadata } from '../../browser/client-pages/renderer/browser-client-page-metadata-transport'
-import {
-  BrowserClientPageMetadataParams,
-  type BrowserClientPageMetadataPublishOutcome
-} from '../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
-import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
+import { recordWindowPageAudioMuted } from '../../browser/guest-lifecycle/manager/window-page-rows'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
+import { registerBrowserSiteDisplayHandlers } from './browser-site-display-ipc'
+import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import type { BrowserViewportOverride } from '../../../shared/browser/workspaces/browser-workspace-types'
 import { isValidBrowserGrabRect } from '../../../shared/browser/annotations/browser-annotation-viewport-report'
-import {
-  isBrowserSiteColorScheme,
-  type BrowserPageSiteDisplay
-} from '../../../shared/browser/site-settings/browser-site-display'
 import {
   isValidBrowserAnnotationViewportBridgeMarkers,
   isValidBrowserAnnotationViewportBridgeToken,
@@ -59,55 +51,33 @@ export function registerBrowserGuestViewHandlers(): void {
   ipcMain.removeHandler('browser:acceptDownload')
   ipcMain.removeHandler('browser:cancelDownload')
   ipcMain.removeHandler('browser:publishClientPageMetadata')
-  ipcMain.removeHandler('browser:getPageSiteDisplay')
-  ipcMain.removeHandler('browser:zoomPage')
-  ipcMain.removeHandler('browser:setPageSiteColorScheme')
   ipcMain.removeHandler('browser:setPageAudioMuted')
 
-  ipcMain.handle(
-    'browser:getPageSiteDisplay',
-    (event, args: { browserPageId: string }): BrowserPageSiteDisplay | null => {
-      const guestId = pageGuestId(event, args?.browserPageId)
-      return guestId === null ? null : browserSiteDisplayController.getPageDisplay(guestId)
-    }
-  )
-
-  ipcMain.handle(
-    'browser:zoomPage',
-    (event, args: { browserPageId: string; direction: unknown }): BrowserPageSiteDisplay | null => {
-      const guestId = pageGuestId(event, args?.browserPageId)
-      const { direction } = args
-      if (guestId === null || !isBrowserPageZoomDirection(direction)) {
-        return null
-      }
-      return browserSiteDisplayController.zoomPage(guestId, direction)
-    }
-  )
-
-  ipcMain.handle(
-    'browser:setPageSiteColorScheme',
-    (
-      event,
-      args: { browserPageId: string; colorScheme: unknown }
-    ): BrowserPageSiteDisplay | null => {
-      const guestId = pageGuestId(event, args?.browserPageId)
-      const { colorScheme } = args
-      if (guestId === null || (colorScheme !== null && !isBrowserSiteColorScheme(colorScheme))) {
-        return null
-      }
-      return browserSiteDisplayController.setColorScheme(guestId, colorScheme)
-    }
-  )
+  registerBrowserSiteDisplayHandlers(pageGuestId)
 
   ipcMain.handle(
     'browser:setPageAudioMuted',
-    (event, args: { browserPageId: string; muted: unknown }): boolean => {
-      const guest = pageGuest(event, args?.browserPageId)
-      if (!guest || typeof args.muted !== 'boolean') {
+    (
+      event,
+      args: { browserPageId: string; muted: unknown; browserTabId?: unknown; worktreeId?: unknown }
+    ): boolean => {
+      if (typeof args?.muted !== 'boolean') {
         return false
       }
-      guest.setAudioMuted(args.muted)
-      return true
+      const guest = pageGuest(event, args.browserPageId)
+      guest?.setAudioMuted(args.muted)
+      if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+        return Boolean(guest)
+      }
+      // The tab's mute holds while its pages are freed; main-written rows read it from here.
+      if (!isTrustedBrowserRenderer(event.sender) || typeof args.browserPageId !== 'string') {
+        return false
+      }
+      return recordWindowPageAudioMuted(
+        browserManager,
+        { ...args, muted: args.muted },
+        Boolean(guest)
+      )
     }
   )
 
@@ -277,33 +247,11 @@ export function registerBrowserGuestViewHandlers(): void {
     }
   )
 
-  // Publish through main's attached browser-host lease; direct renderer traffic would be refused as stale.
-  ipcMain.handle(
-    'browser:publishClientPageMetadata',
-    async (
-      event,
-      args: { environmentId: string; params: unknown }
-    ): Promise<BrowserClientPageMetadataPublishOutcome> => {
-      if (!isTrustedBrowserRenderer(event.sender)) {
-        return { status: 'refused' }
-      }
-      if (typeof args?.environmentId !== 'string' || !args.environmentId) {
-        return { status: 'refused' }
-      }
-      const params = BrowserClientPageMetadataParams.safeParse(args.params)
-      if (!params.success) {
-        return { status: 'refused' }
-      }
-      try {
-        return {
-          status: 'published',
-          ...(await publishBrowserClientPageMetadata(args.environmentId, params.data))
-        }
-      } catch (error) {
-        return { status: 'failed', errorCode: browserClientPageMetadataErrorCode(error) }
-      }
-    }
-  )
+  registerLazyIpcHandleGroup(['browser:publishClientPageMetadata'], async (ipc) => {
+    const { registerBrowserClientPageMetadataHandler } =
+      await import('./browser-client-page-metadata-ipc')
+    registerBrowserClientPageMetadataHandler(ipc)
+  })
 
   ipcMain.handle('browser:cancelDownload', (event, args: { downloadId: string }) => {
     if (!isTrustedBrowserRenderer(event.sender)) {
@@ -314,11 +262,4 @@ export function registerBrowserGuestViewHandlers(): void {
       senderWebContentsId: event.sender.id
     })
   })
-}
-
-function browserClientPageMetadataErrorCode(error: unknown): string {
-  if (error instanceof RemoteRuntimeClientError) {
-    return error.code
-  }
-  return error instanceof Error ? error.message : 'browser_client_page_metadata_failed'
 }

@@ -2,8 +2,9 @@ import { getRelativePathInsideRoot, joinPath } from '@/lib/path'
 import { normalizeRelativePath } from '../../../../../../shared/file-access/cross-platform-path'
 import { compareFileNames } from '../../../../../../shared/file-listing/file-name-sort'
 import {
+  createFileNameFilterMatcher,
   isFileNameFilterQueryTooLarge,
-  pathMatchesFileNameFilterTokens,
+  prepareFileNameFilterPaths,
   splitFileNameFilterTokens
 } from '../../../../../../shared/file-listing/file-name-filter-tokens'
 import { isDotfileRelativePath } from '../tree/file-explorer-entries'
@@ -16,6 +17,27 @@ export function isNameFilterQueryTooLarge(query: string): boolean {
 
 function getNameFilterTokens(query: string): string[] {
   return isFileNameFilterQueryTooLarge(query) ? [] : splitFileNameFilterTokens(query)
+}
+
+/** Normalized, lowercased listing paths; prepare once per listing so keystrokes only run the matcher. */
+export type NameMatchCandidates = readonly {
+  path: string
+  lowerPath: string
+  composedPath: string
+}[]
+
+export function prepareNameMatchCandidates(
+  relativePaths: readonly string[],
+  worktreePath: string
+): NameMatchCandidates {
+  const normalized: string[] = []
+  for (const rawRelativePath of relativePaths) {
+    const relativePath = normalizeRelativePath(rawRelativePath, worktreePath)
+    if (relativePath) {
+      normalized.push(relativePath)
+    }
+  }
+  return prepareFileNameFilterPaths(normalized)
 }
 
 export type NameMatch = {
@@ -80,14 +102,14 @@ export function getNameMatchRanges(
 
 /** Filters listed files by the explorer name tokens; selects only `limit` best rows so typing never sorts the whole match set. */
 export function findNameMatches({
-  relativePaths,
+  candidates,
   query,
   worktreePath,
   displayRootPath,
   showDotfiles,
   limit
 }: {
-  relativePaths: readonly string[]
+  candidates: NameMatchCandidates
   query: string
   worktreePath: string
   displayRootPath: string
@@ -99,12 +121,13 @@ export function findNameMatches({
   if (tokens.length === 0) {
     return { total: 0, matches: [] }
   }
+  // Candidates carry composed (NFC) paths, so decomposed names still match a non-ASCII token.
+  const { matches } = createFileNameFilterMatcher(tokens)
   const scoped = displayRootPath !== worktreePath
   let total = 0
   const kept: RankedPath[] = []
-  for (const rawRelativePath of relativePaths) {
-    const relativePath = normalizeRelativePath(rawRelativePath, worktreePath)
-    if (!relativePath || !pathMatchesFileNameFilterTokens(relativePath, tokens)) {
+  for (const { path: relativePath, lowerPath, composedPath } of candidates) {
+    if (!matches(lowerPath, composedPath)) {
       continue
     }
     if (
@@ -122,7 +145,7 @@ export function findNameMatches({
     const candidate = {
       relativePath,
       nameStart,
-      nameHit: tokens.every((token) => lowerName.includes(token))
+      nameHit: matches(lowerName)
     }
     if (limit === null) {
       kept.push(candidate)
