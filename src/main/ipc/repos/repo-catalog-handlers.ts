@@ -150,7 +150,7 @@ export function registerRepoCatalogHandlers(
       const host = parseExecutionHostId(hostId)
       // Runtime sweeps stop local/SSH sessions absent from renderer listings; paired-server rows are residue.
       if (row && host?.kind !== 'runtime') {
-        await runtime.removeProject(row)
+        await runtime.removeProject(row, { hostScoped: args.hostScoped === true })
         scheduleCurrentWorktreeBaseDirectoryWatcherSync()
         return
       }
