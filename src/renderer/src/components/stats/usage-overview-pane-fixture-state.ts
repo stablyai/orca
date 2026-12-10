@@ -54,7 +54,6 @@ function museSnapshot(): MuseUsageSnapshot {
       outputTokens: Math.round(totalTokens * 0.3),
       reasoningOutputTokens: 0,
       totalTokens,
-      estimatedCostUsd: null,
       topModel: 'fixture-muse-model',
       topProject: 'fixture-demo-app',
       hasAnyMuseData: true
