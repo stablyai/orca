@@ -6,7 +6,10 @@ import {
 } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import {
   wslHostDeferredUpdateAction,
-  wslHostDeferredUpdateRequest
+  wslHostDeferredUpdateLine,
+  wslHostDeferredUpdateRequest,
+  wslHostUpdateAnywayMessage,
+  wslHostUpdateAnywayRequest
 } from './wsl-host-deferred-update-action'
 
 const deferred = (
@@ -50,5 +53,49 @@ describe('wslHostDeferredUpdateRequest', () => {
   it('offers no Update for a newer Orca host or no deferral', () => {
     expect(wslHostDeferredUpdateRequest(deferred(ORCAD_HOST_NEWER_DEFERRAL_CODE))).toBeNull()
     expect(wslHostDeferredUpdateRequest(null)).toBeNull()
+  })
+})
+
+// A server that stopped and couldn't restart: plain Update defers again, so the row confirms an Update anyway (#52171).
+describe('a deferral over a stopped server', () => {
+  const stopped = deferred('orcad_update_terminal_census_unavailable', { incumbentStopped: true })
+
+  it('opens the Update anyway confirm instead of a plain Update', () => {
+    expect(wslHostDeferredUpdateAction(stopped)).toBe('repair-stopped-server')
+    expect(wslHostDeferredUpdateRequest(stopped)).toBeNull()
+    expect(wslHostUpdateAnywayRequest(stopped)).toEqual({
+      intent: 'update',
+      // Never uncounted: a server alive again at confirm keeps its chat and in-process holds.
+      pastLiveTerminals: { incumbentVersion: '1.0.0' }
+    })
+    expect(
+      wslHostUpdateAnywayRequest(deferred('orcad_update_terminal_census_unavailable'))
+        .pastLiveTerminals
+    ).toEqual({ incumbentVersion: '1.0.0', uncounted: true })
+  })
+
+  it('needs a forceable deferral pinned to its incumbent', () => {
+    expect(wslHostDeferredUpdateAction({ ...stopped, forceable: false })).toBe('update')
+    expect(wslHostDeferredUpdateAction({ ...stopped, incumbentVersion: undefined })).toBe('update')
+  })
+
+  it('says the server stopped, not that the host is unreachable', () => {
+    const line = wslHostDeferredUpdateLine(stopped)
+    expect(line).toContain('stopped and couldn’t restart')
+    expect(line).not.toContain('reachable')
+    expect(wslHostUpdateAnywayMessage(stopped)).toContain('keep running')
+  })
+
+  it('tells a stopped server with unattachable terminals to close them first', () => {
+    const strands = deferred('orcad_update_strands_live_terminals', {
+      incumbentStopped: true,
+      forceable: false
+    })
+    const line = wslHostDeferredUpdateLine(strands)
+    expect(line).toContain('Close them, then update')
+    expect(line).not.toContain('open terminals keep running')
+    expect(wslHostDeferredUpdateLine({ ...stopped, forceable: false })).not.toContain(
+      'open terminals keep running'
+    )
   })
 })

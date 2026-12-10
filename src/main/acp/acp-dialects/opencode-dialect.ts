@@ -12,6 +12,10 @@ import type {
   ToolCallUpdate
 } from '../generated/acp-protocol.generated'
 import type { AcpDialect } from './acp-dialect'
+import {
+  opencodeToolBackgroundTasks,
+  opencodeToolReceiptRunning
+} from './opencode-background-shells'
 import { OPENCODE_CHILD_SESSION_CAPABILITY, openCodeChildUpdate } from './opencode-child-sessions'
 
 // Normalize rawOutput.metadata to the shared stdout/exitCode fields.
@@ -212,6 +216,7 @@ export const OPENCODE_ACP_DIALECT: AcpDialect = {
     supported: (initialized) => initialized.agentCapabilities?.sessionCapabilities?.close != null
   },
   compactionUpdate,
+  diffNullOldTextIsNewFile: true,
   effortChangesModel: true,
   interactionModes: { default: 'build', plan: 'plan' },
   linksFileMentions: true,
@@ -220,4 +225,14 @@ export const OPENCODE_ACP_DIALECT: AcpDialect = {
   promptFailure,
   providerRetry,
   sessionInOtherFolder
+}
+
+/** OpenCode live ACP dialect: Kilo and Mimo reuse `OPENCODE_ACP_DIALECT` without reactive wakes. */
+export const OPENCODE_REACTIVE_ACP_DIALECT: AcpDialect = {
+  ...OPENCODE_ACP_DIALECT,
+  reactiveWakeups: true,
+  // Settle pinned shells on reactive wake until upstream adds completion notices (anomalyco/opencode#67647).
+  wakeSettlesBackgroundTasks: true,
+  toolBackgroundTasks: opencodeToolBackgroundTasks,
+  toolReceiptRunning: opencodeToolReceiptRunning
 }

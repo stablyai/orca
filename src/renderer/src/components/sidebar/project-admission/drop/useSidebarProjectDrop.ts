@@ -24,11 +24,12 @@ import { addOnThisComputerLabel } from '@/lib/workspace/creation/wsl-host-window
 import type { AppState } from '@/store/types'
 import { resolveWslMappedDrivePath } from '../host-selection/wsl-mapped-drive-path'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { isWslHostsSettingOn } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 
 function getWslDropHosts(state: Pick<AppState, 'runtimeEnvironments' | 'settings'>) {
   return listWslHostWindowsPathAccess(
     state.runtimeEnvironments,
-    state.settings?.experimentalWslHosts === true
+    isWslHostsSettingOn(state.settings)
   )
 }
 

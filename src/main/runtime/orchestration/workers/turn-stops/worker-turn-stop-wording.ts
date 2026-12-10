@@ -127,7 +127,8 @@ export function describeStop(stop: WorkerTurnStop, context: StopContext): string
   if (stop.requestError) {
     const { text, detail, kind } = stop.requestError
     const stalled = stop.requestError.usageLimit?.stalledSince !== undefined
-    const chat = stop.from.startsWith(ORCA_SESSION_ADDRESS_PREFIX)
+    // A settled Dispatch no longer holds the chat: the next step is a retry, whatever ran it.
+    const chat = stop.from.startsWith(ORCA_SESSION_ADDRESS_PREFIX) && !stop.settled
     return [
       stalled
         ? `Worker ${stop.from} is still stopped on its usage limit, on task ${context.task}.`

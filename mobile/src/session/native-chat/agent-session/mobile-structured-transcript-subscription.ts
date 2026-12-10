@@ -1,6 +1,7 @@
 import type { AgentSessionSubscribeEvent } from '../../../../../src/shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionLiveSubscribe } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-live-read'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import { callAgentSession } from './mobile-structured-agent-session-rpc'
 
 function isSubscribeEvent(value: unknown): value is AgentSessionSubscribeEvent {
   if (typeof value !== 'object' || value === null || !('type' in value)) {
@@ -14,9 +15,11 @@ function isSubscribeEvent(value: unknown): value is AgentSessionSubscribeEvent {
 export function subscribeTranscriptAfterHold(
   client: RpcClient,
   held: Promise<unknown>,
-  isEnded: () => boolean
+  isEnded: () => boolean,
+  onOpen?: (params: Parameters<StructuredAgentSessionLiveSubscribe>[0]) => void
 ): StructuredAgentSessionLiveSubscribe {
   return async (params, onEvent, onError) => {
+    onOpen?.(params)
     await held.catch(() => undefined)
     if (isEnded()) {
       return { unsubscribe: () => {} }
@@ -33,4 +36,19 @@ export function subscribeTranscriptAfterHold(
     })
     return { unsubscribe: close }
   }
+}
+
+export function releaseHeldAgentSession(
+  client: RpcClient,
+  held: Promise<unknown>,
+  sessionId: string,
+  holderId: string
+): void {
+  void held
+    .then(() =>
+      callAgentSession(client, 'agentSession.release', { sessionId, holderId }, undefined, {
+        failWhenDisconnected: true
+      }).catch(() => undefined)
+    )
+    .catch(() => undefined)
 }

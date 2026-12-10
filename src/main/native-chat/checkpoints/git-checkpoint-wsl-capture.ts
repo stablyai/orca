@@ -9,6 +9,7 @@ import {
   type CheckpointGitTarget
 } from './git-checkpoint-env'
 import { isGitAutocrlfActive } from './git-checkpoint-capture-config'
+import { formatCheckpointCommitMessage } from './git-checkpoint-commit-metadata'
 import { disableLfsFilterConfigArgs, readLfsFilterNames } from './git-checkpoint-lfs-filters'
 import { stageCheckpointFilesLfsSafe } from './git-checkpoint-lfs-stage'
 import { hasFlaggedIndexEntries, resolveHeadCommit } from './git-checkpoint-repo-probe'
@@ -36,7 +37,12 @@ export async function captureWslCheckpoint(
   const cleanHead = await resolveCleanHead(target)
   if (cleanHead !== null) {
     return {
-      commitOid: await captureHeadCheckpoint(target, checkpointRef, cleanHead),
+      commitOid: await captureHeadCheckpoint(
+        target,
+        checkpointRef,
+        cleanHead.head,
+        cleanHead.lfsFilters
+      ),
       gitCommonDir
     }
   }
@@ -129,15 +135,13 @@ export async function captureWslCheckpoint(
     if (!treeOid) {
       throw new Error('git write-tree returned an empty tree oid')
     }
-    const commitArgs = [
-      'commit-tree',
-      treeOid,
-      ...(head ? ['-p', head] : []),
-      '-m',
-      `orca checkpoint ref=${checkpointRef}`
-    ]
+    const commitArgs = ['commit-tree', treeOid, ...(head ? ['-p', head] : [])]
     const commitOid = (
-      await runCheckpointGit(target, commitArgs, { env, terminationBarrier: true })
+      await runCheckpointGit(target, commitArgs, {
+        env,
+        stdin: `${formatCheckpointCommitMessage(checkpointRef, lfsFilters)}\n`,
+        terminationBarrier: true
+      })
     ).stdout.trim()
     await runCheckpointGit(target, ['update-ref', checkpointRef, commitOid], {
       terminationBarrier: true

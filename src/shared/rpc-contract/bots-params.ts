@@ -99,8 +99,17 @@ export const BotChats = lazyZodSchema(() =>
   z.object({
     botId: OptionalString,
     callerSessionId: OptionalString,
-    /** Closed chats (earlier Home Chats) too. */
+    /** Closed chats too. */
     all: OptionalBoolean
+  })
+)
+
+/** Adopts an existing continuation chat in the bot's home folder as its new owner Home Chat. */
+export const BotChatAdoptContinuedHome = lazyZodSchema(() =>
+  z.object({
+    botId: requiredString('Missing bot id'),
+    replacedSessionId: requiredString('Missing replaced session id'),
+    nextSessionId: requiredString('Missing next session id')
   })
 )
 
@@ -123,6 +132,7 @@ export const BotChatOpen = lazyZodSchema(() =>
 export const BotRoster = lazyZodSchema(() =>
   z.object({
     callerSessionId: OptionalString,
+    callerTerminalHandle: OptionalString,
     allComputers: z.boolean().optional(),
     withoutChats: z.boolean().optional()
   })
@@ -197,6 +207,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   const {
     permissionMode,
     launch,
+    projectId,
     removeMember,
     removeMembers,
     addMembers,
@@ -209,6 +220,11 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     ...rest
   } = updates
   const next: Bot = { ...bot, ...rest }
+  if (projectId === null) {
+    delete next.projectId
+  } else if (projectId !== undefined) {
+    next.projectId = projectId
+  }
   if (
     bot.generatedOverMascot &&
     lookAtRevision !== undefined &&
@@ -259,6 +275,16 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     next.linear = rest.linearWorkspaces[0] ?? null
   } else if (rest.linear !== undefined) {
     next.linearWorkspaces = rest.linear ? [rest.linear] : []
+  }
+  if (rest.discordServers) {
+    // Drop Discord access entries for servers removed from this record.
+    const guilds = new Set(rest.discordServers.map((server) => server.guildId))
+    next.members = next.members.filter(
+      (member) =>
+        botMemberSource(member) !== 'discord' ||
+        member.workspaceId === undefined ||
+        guilds.has(member.workspaceId)
+    )
   }
   if (permissionMode === null) {
     delete next.permissionMode
