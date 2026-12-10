@@ -286,7 +286,7 @@ it('shows the pending switch footer and clears it on Cancel', async () => {
   expect(screen.queryByRole('status')).toBeNull()
 })
 
-it('adds zero host-status listeners while closed and updates all three unavailable tooltips live while open', async () => {
+it('adds zero host-status listeners while closed and updates all three unavailable lock reasons live while open', async () => {
   const getVersion = vi.fn(() => Promise.resolve('1.4.295'))
   Object.defineProperty(window, 'api', {
     configurable: true,
@@ -334,13 +334,14 @@ it('adds zero host-status listeners while closed and updates all three unavailab
 
   await waitFor(() => {
     expect(
-      screen.getByRole('tab', { name: 'Update Orca on Build Box to switch to Codex' })
+      screen.getByRole('tab', { name: 'Update Orca on Build Box to switch agents' })
     ).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toBe('Update Orca on Build Box to switch agents')
   })
   expect(subscribeSpy).toHaveBeenCalledTimes(1)
   expect(getVersion).toHaveBeenCalledTimes(1)
 
-  // Live host version update while open flips tooltip from outdated to host-off.
+  // Live host version update while open flips tooltip and footer from outdated to host-off.
   act(() => {
     useAppStore.setState({
       runtimeStatusByEnvironmentId: new Map([['env-old', statusWithVersion('1.4.295')]])
@@ -348,17 +349,19 @@ it('adds zero host-status listeners while closed and updates all three unavailab
   })
   await waitFor(() => {
     expect(screen.getByRole('tab', { name: "Build Box can't switch agents yet" })).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toBe("Build Box can't switch agents yet")
   })
 
-  // Missing host name falls back to the generic server-off tooltip.
+  // Missing host name falls back to the generic server-off reason.
   act(() => {
     useAppStore.setState({ runtimeEnvironments: [] })
   })
   await waitFor(() => {
     expect(screen.getByRole('tab', { name: "This server can't switch agents yet" })).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toBe("This server can't switch agents yet")
   })
 
-  // Live transition to unreachable updates tooltip while open.
+  // Live transition to unreachable updates tooltip and footer while open.
   act(() => {
     useAppStore.setState({ runtimeEnvironments: [hostEnv] })
   })
@@ -374,6 +377,9 @@ it('adds zero host-status listeners while closed and updates all three unavailab
         name: "Can't reach Build Box, so agents can't be switched right now"
       })
     ).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toBe(
+      "Can't reach Build Box, so agents can't be switched right now"
+    )
   })
 })
 
@@ -428,9 +434,10 @@ it('keeps ready disabled stubs in the rail on an older remote host without surfa
   expect(claudeTab.getAttribute('aria-disabled')).toBeNull()
 
   const codexTab = await waitFor(() =>
-    screen.getByRole('tab', { name: 'Update Orca on Build Box to switch to Codex' })
+    screen.getByRole('tab', { name: 'Update Orca on Build Box to switch agents' })
   )
   expect(codexTab.getAttribute('aria-disabled')).toBe('true')
+  expect(screen.getByRole('status').textContent).toBe('Update Orca on Build Box to switch agents')
   expect(screen.queryByRole('tab', { name: /Grok/ })).toBeNull()
 
   await act(async () => fireEvent.change(search(), { target: { value: 'codex' } }))

@@ -119,36 +119,38 @@ function HarnessSwitcherBody({
   const clientAppVersion = useClientAppVersion(needHostVersion && hostAppVersion !== null)
   const hostOutdated =
     needHostVersion && isRemoteServerOlderThanClientVersion(hostAppVersion, clientAppVersion)
-  const agentDisabledReason = useMemo(() => {
+  const lockReason = useMemo(() => {
     if (!unavailable) {
-      return undefined
+      return null
     }
     const host = hostName || t('components.native-chat.harnessSwitch.thisServer', 'this server')
-    return (entry: AgentPickerEntry) => {
-      if (entry.agent === activeAgent) {
-        return null
-      }
-      if (unavailable.reason === 'host-unreachable') {
-        return t(
-          'components.native-chat.harnessSwitch.hostUnreachable',
-          "Can't reach {{host}}, so agents can't be switched right now",
-          { host }
-        )
-      }
-      if (hostOutdated) {
-        return t(
-          'components.native-chat.harnessSwitch.updateHostToSwitch',
-          'Update Orca on {{host}} to switch to {{agent}}',
-          { host, agent: entry.label }
-        )
-      }
-      return hostName
-        ? t('components.native-chat.harnessSwitch.hostOff', "{{host}} can't switch agents yet", {
-            host: hostName
-          })
-        : t('components.native-chat.harnessSwitch.serverOff', "This server can't switch agents yet")
+    if (unavailable.reason === 'host-unreachable') {
+      return t(
+        'components.native-chat.harnessSwitch.hostUnreachable',
+        "Can't reach {{host}}, so agents can't be switched right now",
+        { host }
+      )
     }
-  }, [activeAgent, hostName, hostOutdated, unavailable, t])
+    if (hostOutdated) {
+      return t(
+        'components.native-chat.harnessSwitch.updateHostToSwitchAgents',
+        'Update Orca on {{host}} to switch agents',
+        { host }
+      )
+    }
+    return hostName
+      ? t('components.native-chat.harnessSwitch.hostOff', "{{host}} can't switch agents yet", {
+          host: hostName
+        })
+      : t('components.native-chat.harnessSwitch.serverOff', "This server can't switch agents yet")
+  }, [hostName, hostOutdated, unavailable, t])
+  const agentDisabledReason = useMemo(
+    () =>
+      lockReason
+        ? (entry: AgentPickerEntry) => (entry.agent === activeAgent ? null : lockReason)
+        : undefined,
+    [activeAgent, lockReason]
+  )
   const live = useMemo(() => [model, ...options], [model, options])
   const effort = options.find((row) => row.id === 'effort')
   const effortLevel =
@@ -233,6 +235,14 @@ function HarnessSwitcherBody({
             </div>
           ) : null}
           <HarnessPendingSwitchNotice harnessSwitch={harnessSwitch} onNotePick={onNotePick} />
+          {lockReason ? (
+            <div
+              role="status"
+              className="shrink-0 border-t border-border px-2.5 py-1.5 text-xs text-muted-foreground"
+            >
+              {lockReason}
+            </div>
+          ) : null}
         </>
       }
     />

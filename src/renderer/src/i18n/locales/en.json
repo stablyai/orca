@@ -24409,7 +24409,7 @@
         "pendingNextTurn": "Switches to {{agent}} for your next message",
         "queuedMessageSwitchesTo": "Queued message switches to {{agent}}",
         "thisServer": "this server",
-        "updateHostToSwitch": "Update Orca on {{host}} to switch to {{agent}}",
+        "updateHostToSwitchAgents": "Update Orca on {{host}} to switch agents",
         "hostOff": "{{host}} can't switch agents yet",
         "serverOff": "This server can't switch agents yet",
         "hostUnreachable": "Can't reach {{host}}, so agents can't be switched right now"
