@@ -193,6 +193,14 @@ describe('a relayed server too large for one reply', () => {
     expect(server.call).toHaveBeenCalledTimes(2)
   })
 
+  it('keeps rows it holds when a too-large reply comes from an epoch that has since changed', async () => {
+    const server = relayedServer('rows')
+    expect((await server.noticeRead()).worktrees).toHaveLength(1)
+    server.answer('too-large')
+    server.upgradeDuringNextRead()
+    expect((await server.noticeRead()).worktrees).toHaveLength(1)
+  })
+
   it('stops listing rows it held from before the server outgrew one reply', async () => {
     const server = relayedServer('rows')
     expect((await server.noticeRead()).worktrees).toHaveLength(1)

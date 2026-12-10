@@ -128,7 +128,7 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
     const fence = relayHostFence(host.identity)
     // The entry this read is sent against; a delta applies to its rows only.
     const held = slot.get(host.environmentId)
-    // A too-large mark belongs to the epoch the read was sent under; one that changed meanwhile reads again.
+    // A too-large refusal applies to the epoch the read was sent under only.
     const epoch = serverRowsEpoch(await this.hosts.list(), host)
     let tooLarge = false
     try {
@@ -160,7 +160,8 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
             )
           : await fetchServerWorktreeRows(host.environmentId, call)
       if (!fetched) {
-        if (tooLarge) {
+        // A refusal from an epoch that has since changed says nothing about the server now.
+        if (tooLarge && serverRowsEpoch(await this.hosts.list(), host) === epoch) {
           this.tooLargeEpochs.set(host.environmentId, epoch)
           // Its rows from before it outgrew one reply can't update, so they are never listed or reused:
           // a retry always reads the server.
