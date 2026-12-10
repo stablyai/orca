@@ -3240,8 +3240,7 @@
       "refreshOrCreate": "刷新以重新检查，或为此分支创建新的 PR"
     },
     "prViewPanel": {
-      "branchUnavailable": "当前分支不可用",
-      "githubRemoteRequired": "此标签页需要 GitHub 远程仓库才能显示拉取请求详情。对于其他受支持的平台，请在“更改”中创建审查，然后在浏览器中打开"
+      "branchUnavailable": "当前分支不可用"
     },
     "reviewerPickerDrawer": {
       "loadFailed": "加载人员失败",
@@ -3427,6 +3426,8 @@
       "agentCommandFailed": "设置 → 智能体中{{agent}}的“命令”未能启动 {{agent}}：{{detail}}。请修改或重置命令",
       "antigravityAccountTypeUnsupported": "Antigravity 不支持所选的账户类型。请更新 Antigravity，或在设置中更改账户类型。",
       "antigravityCloudProjectMissing": "Google Agent Platform 需要一个 Google Cloud 项目。请运行 `gcloud config set project <id>`，或在设置中输入项目。",
+      "antigravityApiKeyUnreadable": "无法在此计算机上读取为 Antigravity 保存的 Gemini API 密钥。请在设置 → 账户 → Antigravity 中重新保存。",
+      "antigravityApiKeyMissing": "尚未为 Antigravity 保存 Gemini API 密钥，也未设置 GEMINI_API_KEY。请在设置 → 账户 → Antigravity 中添加密钥。",
       "agentCommandNotSignedIn": "请在运行此聊天的电脑上使用 `{{loginCommand}}` 登录 {{agent}}",
       "agentNotSignedIn": "请登录 {{agent}}",
       "agentStarting": "智能体仍在启动",

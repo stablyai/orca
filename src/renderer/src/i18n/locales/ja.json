@@ -5200,7 +5200,7 @@
             "a9a564b7e7": "{{value0}} をコピー",
             "69a1441a21": "コピーする内容がありません",
             "192a4616a5": "クイックコマンドの操作",
-            "b82e237a4b": "よりクイックなコマンド",
+            "b82e237a4b": "その他のクイックコマンド",
             "85482c57bc": "クイックコマンドを実行する",
             "b775303755": "クイックコマンドを実行します: {{value0}}",
             "37e1bb90ce": "実行: {{value0}}",
@@ -13498,6 +13498,7 @@
             "update": "更新",
             "rollback": "ロールバック",
             "recover": "回復",
+            "updating": "更新中…",
             "cancelStop": "停止をキャンセル",
             "confirmStop": "サーバーを停止して削除",
             "keep": "実行を継続",
@@ -23794,6 +23795,10 @@
         "sentNotesStillListed": "メモを送信しましたが、リストに残っています。",
         "removeSentNotes": "削除"
       }
+    },
+    "paneResize": {
+      "resizeSplit": "分割のサイズを変更",
+      "resizeSidebar": "サイドバーのサイズを変更"
     }
   },
   "dashboardPopout": {
@@ -26779,9 +26784,11 @@
     "saveFailed": "選択を保存できませんでした。もう一度お試しください。",
     "notNow": "後で",
     "global": {
-      "title": "Windows を既定のランタイムにする",
-      "why": "新規プロジェクトは既定で WSL で実行されます。Orca は Windows ドライブ上のプロジェクトで WSL の Agent を実行するサポートを終了するため、新規プロジェクトは Windows で実行してください。Windows では Agent の再サインインが必要になる場合があります。現在 WSL を使っているプロジェクトは、個別に選ぶまで WSL と Agent のサインインをそのまま保ちます。",
+      "title": "Windows ドライブ上の新規プロジェクトを Windows で実行する",
+      "why": "Windows ドライブ（C:\\ など）に追加する新規プロジェクトは、既定で WSL で実行されます。Orca はこのサポートを終了するため、「Windows を使う」を選ぶと Windows ドライブ上の新規プロジェクトは Windows で実行されます。Windows では Agent の再サインインが必要になる場合があります。",
+      "unaffected": "既存のプロジェクトは現在のランタイムのままです。WSL 内（\\\\wsl.localhost）のプロジェクトには影響しません。",
       "useWindows": "Windows を使う",
+      "dontAskAgain": "今後表示しない",
       "movedWorkspace": "{{from}} にある {{name}} のワークスペースの Agent は {{to}} の設定で起動します。ターミナルは引き続き {{from}} で起動します。",
       "movedWorkspaceFix": "そうしたくない場合は、先に設定でそのプロジェクトを Windows か独自のディストリビューションに設定してください。"
     },
@@ -26800,6 +26807,11 @@
       "wslFolder": "{{name}} の一部が {{distro}} 内にあるため、プロジェクト全体を Windows に切り替えられません。Windows ドライブのリポジトリを {{distro}} にクローンするか、先に WSL フォルダーをプロジェクトから削除してください。",
       "repairOneWay": "修復は元に戻せません。修復後、これらのワークスペースは Git for Windows でのみ動作します。"
     }
+  },
+  "wslHostWindowsDriveFolder": {
+    "choice": "{{drive}} に置いたまま、{{distro}} で Agent を実行",
+    "updateHost": "Windows ドライブ上のフォルダーで Agent を実行するには、{{distro}} の Orca を更新してください。",
+    "warning": "Agent とターミナル専用です。ソース管理、ワークツリー、ブランチは Windows 側の項目に残ります。Windows 側での編集は更新時に反映されます。大きなフォルダーでは検索とクイックオープンが遅くなったり、タイムアウトしたりすることがあります。 Agent がそこで自ら実行する Git は、誤った改行コードの変更を報告したり、遅くなったりすることがあります。"
   },
   "wslDriveUnc": {
     "label": "場所",

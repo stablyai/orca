@@ -25,13 +25,19 @@ type Target = {
 /** A bot row's long press: Pin or Unpin, saved on the bot's own host as the desktop's row menu does.
  *  `actionsFor` is null where there is nothing to offer: a read-only list, or a host that is down or
  *  too old to keep a pin. */
-export function useMobileBotRowActions(controller: HostScreenController): {
+export type MobileBotRowActions = {
   actionsFor: (name: string, facts: MobileBotRowFacts, readOnly: boolean) => (() => void) | null
   sheet: ReactNode
-} {
+}
+
+export function useMobileBotRowActions(controller: HostScreenController): MobileBotRowActions {
   const t = useMobileTranslation()
   const { client, hostId, hostCapabilities } = controller
   const [target, setTarget] = useState<Target | null>(null)
+  // A collapsed sidebar closes its sheets, as the group editor's do.
+  if (controller.hidden && target !== null) {
+    setTarget(null)
+  }
   // A list that turned read-only (its sign-in failed) while the sheet was open offers nothing.
   const current = target?.pairedHostId === hostId && !controller.isReadOnly ? target : null
   const togglePin = (bot: Target) => {

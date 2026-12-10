@@ -17,8 +17,8 @@ import { HOST_BOTS_PAUSED_OPEN_KEY, toggleHostBotListOpen } from './host-bot-lis
 import { setHostBotsShownAll } from './host-bots-shown-all-store'
 import { MobileBotGroupRow } from './MobileBotGroupRow'
 import { MobileBotChatPaging, MobileBotChatRow } from './MobileBotChatRows'
-import { useMobileBotGroupEditor } from './use-mobile-bot-group-editor'
-import { useMobileBotRowActions } from './use-mobile-bot-row-actions'
+import type { MobileBotGroupEditor } from './use-mobile-bot-group-editor'
+import type { MobileBotRowActions } from './use-mobile-bot-row-actions'
 
 /** A row of the Bots list, which draws its own dividers: above each bot or group after the first,
  *  none between a bot's chats and lines, which nest by indent alone, as the desktop's do. */
@@ -35,11 +35,13 @@ export function isBotsListRow(view: WorktreeRowView | undefined): boolean {
   )
 }
 
-/** The host list's bot parts: the Bots header and its "+", its end lines, group rows, a bot row's
- *  long press, and their sheets. */
-export function useMobileBotsListParts(controller: HostScreenController) {
-  const groupEditor = useMobileBotGroupEditor(controller)
-  const botActions = useMobileBotRowActions(controller)
+/** The host list's bot parts: the Bots header and its "+", its end lines, group rows, and a bot
+ *  row's long press; their sheets render above the list, beside the group editor's. */
+export function useMobileBotsListParts(
+  controller: HostScreenController,
+  groupEditor: MobileBotGroupEditor,
+  botActions: MobileBotRowActions
+) {
   const { newBot, hostId } = controller
   /** Opens or folds a bot's chats on this phone alone. */
   const toggleBot = useCallback(
@@ -144,17 +146,5 @@ export function useMobileBotsListParts(controller: HostScreenController) {
   ): (() => void) | undefined =>
     (view.botFacts && botActions.actionsFor(item.displayName, view.botFacts, isReadOnly)) ??
     undefined
-  return {
-    header,
-    footer,
-    groupRow,
-    toggleBot,
-    botLongPress,
-    sheets: (
-      <>
-        {groupEditor.sheets}
-        {botActions.sheet}
-      </>
-    )
-  }
+  return { header, footer, groupRow, toggleBot, botLongPress }
 }

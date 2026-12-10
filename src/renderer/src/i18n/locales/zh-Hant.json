@@ -14099,6 +14099,7 @@
             "update": "更新",
             "rollback": "回復舊版",
             "recover": "恢復",
+            "updating": "正在更新…",
             "cancelStop": "取消停止",
             "confirmStop": "停止並移除伺服器",
             "keep": "保持執行",
@@ -24485,6 +24486,10 @@
         "sentNotesStillListed": "備註已傳送，但仍在清單中。",
         "removeSentNotes": "移除"
       }
+    },
+    "paneResize": {
+      "resizeSplit": "調整分割大小",
+      "resizeSidebar": "調整側邊欄大小"
     }
   },
   "dashboardPopout": {
@@ -26834,9 +26839,11 @@
     "saveFailed": "無法儲存你的選擇，請再試一次。",
     "notNow": "稍後再說",
     "global": {
-      "title": "將 Windows 設為預設執行環境",
-      "why": "新專案預設在 WSL 中執行。Orca 將停止支援在 WSL 中為 Windows 磁碟機上的專案執行代理程式，因此新專案應在 Windows 上執行，代理程式可能需要你重新登入。目前使用 WSL 的專案會保留 WSL 及其代理程式登入，直到你逐一做出選擇。",
+      "title": "在 Windows 上執行 Windows 磁碟機上的新專案",
+      "why": "你在 Windows 磁碟機（如 C:\\）上新增的新專案預設在 WSL 中執行。Orca 將停止支援這種方式，因此選擇「使用 Windows」後，Windows 磁碟機上的新專案將在 Windows 上執行，Agent 可能需要你重新登入。",
+      "unaffected": "現有專案保持目前的執行環境。WSL 內（\\\\wsl.localhost）的專案不受影響。",
       "useWindows": "使用 Windows",
+      "dontAskAgain": "不再詢問",
       "movedWorkspace": "{{name}} 在 {{from}} 中的工作區裡的代理程式將使用 {{to}} 的設定啟動；其終端機仍在 {{from}} 中啟動。",
       "movedWorkspaceFix": "如果不希望這樣，請先在設定中將該專案設為 Windows 或它自己的發行版。"
     },
@@ -26855,6 +26862,11 @@
       "wslFolder": "{{name}} 的一部分位於 {{distro}} 中，因此無法整體切換到 Windows。請將其 Windows 磁碟機上的存放庫複製到 {{distro}}，或先從專案中移除該 WSL 資料夾。",
       "repairOneWay": "修復無法復原：之後這些工作區只能搭配 Git for Windows 使用。"
     }
+  },
+  "wslHostWindowsDriveFolder": {
+    "choice": "保留在 {{drive}}，在 {{distro}} 中執行代理程式",
+    "updateHost": "請更新 {{distro}} 中的 Orca，以便在 Windows 磁碟機上的資料夾中執行代理程式。",
+    "warning": "僅用於代理程式和終端機。原始碼控制、工作樹和分支保留在 Windows 項目中。在 Windows 中所做的編輯會在重新整理時顯示。在大型資料夾中，搜尋和快速開啟可能較慢或逾時。 代理程式在那裡自行執行的 Git 可能會回報錯誤的換行字元變更，而且速度較慢。"
   },
   "wslDriveUnc": {
     "label": "位置",

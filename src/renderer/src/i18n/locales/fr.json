@@ -14212,6 +14212,7 @@
             "update": "Mettre à jour",
             "rollback": "Revenir en arrière",
             "recover": "Récupérer",
+            "updating": "Mise à jour…",
             "cancelStop": "Annuler l'arrêt",
             "confirmStop": "Arrêter et supprimer le serveur",
             "keep": "Laisser en marche",
@@ -24913,6 +24914,10 @@
         "sentNotesStillListed": "Notes envoyées, mais toujours dans la liste.",
         "removeSentNotes": "Retirer"
       }
+    },
+    "paneResize": {
+      "resizeSplit": "Redimensionner la division",
+      "resizeSidebar": "Redimensionner la barre latérale"
     }
   },
   "dashboardPopout": {
@@ -27607,9 +27612,11 @@
     "saveFailed": "Impossible d’enregistrer votre choix. Réessayez.",
     "notNow": "Pas maintenant",
     "global": {
-      "title": "Faire de Windows l’environnement par défaut",
-      "why": "Les nouveaux projets s’exécutent dans WSL par défaut. Orca arrête la prise en charge des agents dans WSL pour les projets sur des lecteurs Windows ; les nouveaux projets devraient donc s’exécuter sous Windows, où les agents devront peut-être se reconnecter. Les projets qui utilisent WSL le gardent, avec les connexions de leurs agents, jusqu’à ce que vous choisissiez pour chacun.",
+      "title": "Exécuter sous Windows les nouveaux projets sur un lecteur Windows",
+      "why": "Les nouveaux projets que vous ajoutez sur un lecteur Windows (comme C:\\) s’exécutent dans WSL par défaut. Orca met fin à cette prise en charge : Utiliser Windows fait donc s’exécuter sous Windows les nouveaux projets sur un lecteur Windows, où les agents devront peut-être vous reconnecter.",
+      "unaffected": "Les projets existants conservent leur environnement d’exécution actuel. Les projets dans WSL (\\\\wsl.localhost) ne sont pas concernés.",
       "useWindows": "Utiliser Windows",
+      "dontAskAgain": "Ne plus demander",
       "movedWorkspace": "Les agents de l’espace de travail de {{name}} dans {{from}} démarreront avec la configuration de {{to}} ; ses terminaux continueront de démarrer dans {{from}}.",
       "movedWorkspaceFix": "Si ce n’est pas ce que vous voulez, réglez d’abord le projet sur Windows ou sur sa propre distribution dans les paramètres."
     },
@@ -27628,6 +27635,11 @@
       "wslFolder": "Une partie de {{name}} se trouve dans {{distro}} ; le projet ne peut donc pas passer entièrement à Windows. Clonez son dépôt du lecteur Windows dans {{distro}}, ou retirez d’abord le dossier WSL du projet.",
       "repairOneWay": "La réparation est irréversible : ces espaces de travail ne fonctionnent ensuite qu’avec Git pour Windows."
     }
+  },
+  "wslHostWindowsDriveFolder": {
+    "choice": "Garder sur {{drive}}, exécuter les agents dans {{distro}}",
+    "updateHost": "Mettez à jour Orca dans {{distro}} pour y exécuter des agents dans un dossier d’un lecteur Windows.",
+    "warning": "Pour les agents et les terminaux uniquement. Le contrôle de code source, les worktrees et les branches restent dans l’entrée Windows. Les modifications faites depuis Windows apparaissent à l’actualisation. La recherche et l’ouverture rapide peuvent être lentes ou expirer sur les grands dossiers. Le Git que les agents exécutent eux-mêmes à cet endroit peut signaler de faux changements de fin de ligne et être lent."
   },
   "wslDriveUnc": {
     "label": "Emplacement",

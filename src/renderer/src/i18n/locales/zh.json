@@ -5179,7 +5179,7 @@
             "a9a564b7e7": "复制 {{value0}}",
             "69a1441a21": "无可复制内容",
             "192a4616a5": "快捷命令操作",
-            "b82e237a4b": "更快捷的命令",
+            "b82e237a4b": "更多快捷命令",
             "85482c57bc": "运行快捷命令",
             "b775303755": "运行快捷命令：{{value0}}",
             "37e1bb90ce": "运行：{{value0}}",
@@ -13494,6 +13494,7 @@
             "update": "更新",
             "rollback": "回滚",
             "recover": "恢复",
+            "updating": "正在更新…",
             "cancelStop": "取消停止",
             "confirmStop": "停止并移除服务器",
             "keep": "保持运行",
@@ -23821,6 +23822,10 @@
         "sentNotesStillListed": "备注已发送，但仍在列表中。",
         "removeSentNotes": "移除"
       }
+    },
+    "paneResize": {
+      "resizeSplit": "调整分割大小",
+      "resizeSidebar": "调整侧边栏大小"
     }
   },
   "dashboardPopout": {
@@ -31324,9 +31329,11 @@
     "saveFailed": "无法保存你的选择，请重试。",
     "notNow": "以后再说",
     "global": {
-      "title": "将 Windows 设为默认运行环境",
-      "why": "新项目默认在 WSL 中运行。Orca 将停止支持在 WSL 中为 Windows 驱动器上的项目运行智能体，因此新项目应在 Windows 上运行，智能体可能需要你重新登录。当前使用 WSL 的项目会保留 WSL 及其智能体登录，直到你逐个做出选择。",
+      "title": "在 Windows 上运行 Windows 驱动器上的新项目",
+      "why": "你在 Windows 驱动器（如 C:\\）上添加的新项目默认在 WSL 中运行。Orca 将停止支持这种方式，因此选择“使用 Windows”后，Windows 驱动器上的新项目将在 Windows 上运行，Agent 可能需要你重新登录。",
+      "unaffected": "现有项目保持当前的运行时。WSL 内（\\\\wsl.localhost）的项目不受影响。",
       "useWindows": "使用 Windows",
+      "dontAskAgain": "不再询问",
       "movedWorkspace": "{{name}} 在 {{from}} 中的工作区里的智能体将使用 {{to}} 的配置启动；其终端仍在 {{from}} 中启动。",
       "movedWorkspaceFix": "如果不希望这样，请先在设置中将该项目设为 Windows 或它自己的发行版。"
     },
@@ -31345,6 +31352,11 @@
       "wslFolder": "{{name}} 的一部分位于 {{distro}} 中，因此无法整体切换到 Windows。请将其 Windows 驱动器上的仓库克隆到 {{distro}}，或先从项目中移除该 WSL 文件夹。",
       "repairOneWay": "修复无法撤销：之后这些工作区只能与 Git for Windows 配合使用。"
     }
+  },
+  "wslHostWindowsDriveFolder": {
+    "choice": "保留在 {{drive}}，在 {{distro}} 中运行智能体",
+    "updateHost": "请更新 {{distro}} 中的 Orca，以便在 Windows 驱动器上的文件夹中运行智能体。",
+    "warning": "仅用于智能体和终端。源代码管理、工作树和分支保留在 Windows 条目中。在 Windows 中所做的编辑会在刷新时显示。在大型文件夹中，搜索和快速打开可能较慢或超时。 智能体在那里自行运行的 Git 可能会报告错误的换行符更改，并且速度较慢。"
   },
   "wslDriveUnc": {
     "label": "位置",
