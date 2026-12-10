@@ -146,7 +146,9 @@ export function useMobileNativeChatSessionLane({
     onCommandsChanged: sessionCommands.invalidate,
     onSendError,
     onQueuedEditNotice,
-    showsPromptSuggestions: true,
+    // Asked only while this chat is on screen: the host samples Codex only for a reader, and starts
+    // Claude with suggestions only when one is there. A change reopens the read, as a reconnect does.
+    showsPromptSuggestions: onScreen,
     ...(onActionResolved ? { onActionResolved } : {})
   })
   // A coordinator's workers report to its session, on the host that runs them.
