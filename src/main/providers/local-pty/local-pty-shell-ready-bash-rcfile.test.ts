@@ -98,6 +98,9 @@ describe.skipIf(BASHES.length === 0).each(BASHES)('bash wrapper ready marker (%s
     ['set -o functrace', 'FT-ON'],
     ['set -T\nset +T', 'FT-OFF'],
     ['set -- TERM', 'FT-OFF'],
+    ['set -- a-b TERM', 'FT-OFF'],
+    ['shopt -so functrace', 'FT-ON'],
+    ['shopt -so functrace\nshopt -uo functrace', 'FT-OFF'],
     ['set -B -- -T', 'FT-OFF'],
     ['set x -T', 'FT-OFF']
   ])('leaves functrace as the profile set it: %j', (profileLine, expected) => {
@@ -107,6 +110,49 @@ describe.skipIf(BASHES.length === 0).each(BASHES)('bash wrapper ready marker (%s
       { WSL_DISTRO_NAME: 'Ubuntu' }
     )
     expect(output).toContain(expected)
+  })
+
+  it.each(['command exec', 'builtin exec', 'command builtin exec'])(
+    'marks readiness before %s replaces bash',
+    (prefix) => {
+      const zsh = stubShell()
+      const output = run(`${prefix} "${zsh}"\n`, 'claude\n', { WSL_DISTRO_NAME: 'Ubuntu' })
+      expect(markerCount(output)).toBe(1)
+      expect(output.indexOf(MARKER)).toBeLessThan(output.indexOf('ZSH-STARTED'))
+      expect(output).toContain('RAN:claude')
+    }
+  )
+
+  it('waits for the prompt after a multi-digit fd redirect exec', () => {
+    const output = run(`exec 200>"$HOME/fd.log"\necho PROFILE-DONE\n`, 'exit 0\n', {
+      WSL_DISTRO_NAME: 'Ubuntu'
+    })
+    expect(markerCount(output)).toBe(1)
+    expect(output.indexOf(MARKER)).toBeGreaterThan(output.indexOf('PROFILE-DONE'))
+  })
+
+  it('keeps running a profile and session that turn on extdebug', () => {
+    const output = run('shopt -s extdebug\necho PROFILE-DONE\n', 'echo TYPED-RAN\nexit 0\n', {
+      WSL_DISTRO_NAME: 'Ubuntu'
+    })
+    expect(output).toContain('PROFILE-DONE')
+    expect(output).toContain('TYPED-RAN')
+    expect(markerCount(output)).toBe(1)
+  })
+
+  it('survives a profile tool that chains the previous DEBUG trap by its first word', () => {
+    const profile = [
+      `__prev=$(trap -p DEBUG | cut -d' ' -f3)`,
+      `__prev=\${__prev//\\'/}`,
+      '__tool_hook() { :; }',
+      'trap "$__prev; __tool_hook" DEBUG',
+      'echo PROFILE-DONE'
+    ].join('\n')
+    const output = run(`${profile}\n`, 'echo TYPED-RAN\nexit 0\n', { WSL_DISTRO_NAME: 'Ubuntu' })
+    expect(output).toContain('PROFILE-DONE')
+    expect(output).toContain('TYPED-RAN')
+    expect(output).not.toMatch(/command not found|syntax error|debug trap/)
+    expect(markerCount(output)).toBe(1)
   })
 
   it('leaves non-WSL bash panes without the exec guard', () => {

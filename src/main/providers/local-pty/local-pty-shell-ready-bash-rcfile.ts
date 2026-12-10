@@ -26,42 +26,73 @@ unset -f __orca_has_feature
 # WSL: a startup file that execs another shell (often zsh or fish) never reaches this wrapper's prompt
 # marker, so a held startup command would wait for the host's timeout. Mark readiness just before such
 # an exec, as the guest login script does for a shell without a wrapper. Redirection-only execs keep bash.
+# Always returns 0: under extdebug a nonzero DEBUG return skips the command. The trap is one word,
+# because profile tools that chain the previous DEBUG trap often keep only its first word.
 __orca_exec_ready_guard() {
+  # Hot path: runs for every startup-file command, so filter before any other work.
+  case "$BASH_COMMAND" in exec[[:space:]]*|set[[:space:]]*|shopt[[:space:]]*|command[[:space:]]*|builtin[[:space:]]*) ;; *) return 0 ;; esac
+  [[ -n "\${__orca_ready_marker:-}" ]] || return 0
   (( BASH_SUBSHELL == 0 )) || return 0
-  case "$BASH_COMMAND" in
-    set[[:space:]]*)
-      # The user's own functrace must survive the guard's cleanup. Read only option words before
-      # the first operand or --, so set -- TERM leaves it alone while -eT and -o functrace count.
-      local __orca_set_words __orca_set_word __orca_set_next_is_name=""
-      read -ra __orca_set_words <<<"\${BASH_COMMAND#set}"
-      for __orca_set_word in "\${__orca_set_words[@]}"; do
-        if [[ -n "$__orca_set_next_is_name" ]]; then
-          [[ "$__orca_set_word" == functrace ]] &&
-            __orca_exec_guard_functrace=\${__orca_set_next_is_name#-}
-          __orca_set_next_is_name=""
+  local __orca_word __orca_name="" __orca_flags
+  local -a __orca_words
+  read -ra __orca_words <<<"$BASH_COMMAND"
+  # command/builtin exec still replaces bash.
+  while [[ "\${__orca_words[0]:-}" == command || "\${__orca_words[0]:-}" == builtin ]]; do
+    __orca_words=("\${__orca_words[@]:1}")
+  done
+  case "\${__orca_words[0]:-}" in
+    exec)
+      __orca_word="\${__orca_words[1]:-}"
+      # Redirection-only execs keep bash: exec 3>f, exec 200>f, exec {fd}>f, exec >log.
+      case "$__orca_word" in ''|'<'*|'>'*|'&'*|'{'*) return 0 ;; esac
+      local __orca_digits="\${__orca_word%%[!0-9]*}"
+      if [[ -n "$__orca_digits" ]]; then
+        case "\${__orca_word#"$__orca_digits"}" in '<'*|'>'*) return 0 ;; esac
+      fi
+      __orca_ready_marker=""
+      printf "${SHELL_READY_MARKER_ESCAPED}"
+      ;;
+    set)
+      # The user's own functrace must survive cleanup. Only option words before the first operand
+      # or -- count, so set -- TERM is ignored while -eT and -o functrace are not.
+      for __orca_word in "\${__orca_words[@]:1}"; do
+        if [[ -n "$__orca_name" ]]; then
+          [[ "$__orca_word" == functrace ]] && __orca_exec_guard_functrace=\${__orca_name#-}
+          __orca_name=""
           continue
         fi
-        case "$__orca_set_word" in
+        case "$__orca_word" in
           --|-) break ;;
-          -*o) __orca_set_next_is_name=1 ;;
-          +*o) __orca_set_next_is_name=- ;;
-          -*) ;;
-          +*) ;;
+          -*|+*) ;;
           *) break ;;
         esac
-        case "$__orca_set_word" in
+        case "$__orca_word" in
           -*T*) __orca_exec_guard_functrace=1 ;;
           +*T*) __orca_exec_guard_functrace="" ;;
         esac
+        case "$__orca_word" in
+          -*o) __orca_name=1 ;;
+          +*o) __orca_name=- ;;
+        esac
       done
-      return 0
+      ;;
+    shopt)
+      # shopt -so functrace / -uo functrace.
+      __orca_flags=""
+      for __orca_word in "\${__orca_words[@]:1}"; do
+        case "$__orca_word" in
+          -*) __orca_flags="$__orca_flags$__orca_word" ;;
+          functrace)
+            case "$__orca_flags" in
+              *o*s*|*s*o*) __orca_exec_guard_functrace=1 ;;
+              *o*u*|*u*o*) __orca_exec_guard_functrace="" ;;
+            esac
+            ;;
+        esac
+      done
       ;;
   esac
-  local __orca_exec_word="\${BASH_COMMAND#exec}"
-  __orca_exec_word="\${__orca_exec_word#"\${__orca_exec_word%%[![:space:]]*}"}"
-  case "$__orca_exec_word" in ''|'<'*|'>'*|'&'*|'{'*|[0-9]'<'*|[0-9]'>'*|[0-9][0-9]'<'*|[0-9][0-9]'>'*) return 0 ;; esac
-  __orca_ready_marker=""
-  printf "${SHELL_READY_MARKER_ESCAPED}"
+  return 0
 }
 __orca_exec_guard_spec=""
 if [[ -n "$__orca_ready_marker" && -n "\${WSL_DISTRO_NAME:-}" ]]; then
@@ -69,7 +100,7 @@ if [[ -n "$__orca_ready_marker" && -n "\${WSL_DISTRO_NAME:-}" ]]; then
   [[ -o functrace ]] && __orca_exec_guard_functrace=1
   # Commands in sourced startup files reach a DEBUG trap only under functrace.
   set -T
-  trap '[[ -n "\${__orca_ready_marker:-}" && ( "$BASH_COMMAND" == exec[[:space:]]* || "$BASH_COMMAND" == set[[:space:]]* ) ]] && __orca_exec_ready_guard' DEBUG
+  trap '__orca_exec_ready_guard' DEBUG
   __orca_exec_guard_spec="$(trap -p DEBUG)"
 fi
 [[ -f /etc/profile ]] && source /etc/profile
