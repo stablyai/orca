@@ -317,7 +317,7 @@ export function MobileNativeChatAsk({
 
   return (
     <View style={styles.card}>
-      {sheet ? <View style={styles.sheetHandleSpace} /> : null}
+      {sheet ? <View style={total > 1 && !compact ? styles.tabsGap : styles.handleGap} /> : null}
       {compact ? (
         <MobileNativeChatAskCompact
           question={q}

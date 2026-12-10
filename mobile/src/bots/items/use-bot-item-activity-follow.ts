@@ -1,5 +1,5 @@
 import { useCallback, useRef } from 'react'
-import { Platform } from 'react-native'
+import { Platform, type HostInstance } from 'react-native'
 import {
   useMobileNativeChatTailFollow,
   type MobileScrollTailMetrics
@@ -10,6 +10,8 @@ export type BotItemActivityScrollView = {
   scrollTo: (options: { y: number; animated: boolean }) => void
   scrollToEnd: (options: { animated: boolean }) => void
   measureInWindow: (callback: (x: number, y: number, width: number, height: number) => void) => void
+  /** The content's own view, which a row measures its place in. */
+  getInnerViewRef?: () => HostInstance | null
 }
 
 /** A centring scroll on its way: the item it belongs to, where it is headed, and the last place it reached. */
@@ -137,21 +139,26 @@ export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boo
     },
     [release, scopeKey]
   )
-  /** Scrolls so the view ends just above a point measured in the window, as the top of the card after the
-   *  last one to show. */
-  const endAt = useCallback(
-    (y: number) => {
+  /** Scrolls so the view ends just above a row: measured in the content, not the window, so asking again
+   *  while a jump is on its way lands at the same place. */
+  const endAbove = useCallback(
+    (row: HostInstance) => {
+      const list = scroll.current
+      const content = list?.getInnerViewRef?.()
+      if (!list || !content) {
+        return
+      }
       release()
-      scroll.current?.measureInWindow((_x, top, _width, view) => {
-        const at = Math.max(0, offset.current + y - top - view)
-        centring.current =
-          Math.abs(at - offset.current) > 1
-            ? { scope: scopeKey, target: at, at: offset.current }
-            : null
-        scroll.current?.scrollTo({ y: at, animated: false })
-        // The jump lands at once but reports later: a measure before then must start from here.
-        offset.current = at
-      })
+      list.measureInWindow((_x, _top, _width, view) =>
+        row.measureLayout(content, (_left, y) => {
+          const at = Math.max(0, y - view)
+          centring.current =
+            Math.abs(at - offset.current) > 1
+              ? { scope: scopeKey, target: at, at: offset.current }
+              : null
+          list.scrollTo({ y: at, animated: false })
+        })
+      )
     },
     [release, scopeKey]
   )
@@ -179,7 +186,7 @@ export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boo
     onContentSizeChange,
     onLayout,
     center,
-    endAt,
+    endAbove,
     measureView,
     jumpToTail
   }

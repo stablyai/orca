@@ -64,8 +64,9 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     paddingTop: ASK_CARD_PADDING
   },
   hidden: { display: 'none' },
-  // Room under a sheet's grabber, which lies over the card's top edge.
-  sheetHandleSpace: { height: spacing.md },
+  // Room under a sheet's grabber, which lies over the card's top edge; above tabs, its whole 44 pt touch.
+  handleGap: { height: spacing.md },
+  tabsGap: { height: MIN_TOUCH_TARGET - spacing.sm },
   // A glyph and the question, the glyph over the rows' radios and the text on their text edge.
   titleRow: {
     flexDirection: 'row',

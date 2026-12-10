@@ -43,7 +43,7 @@ import {
   useMobileBotItemAskSlot
 } from './MobileBotItemAskCard'
 import { botItemAskCardKey } from './bot-item-ask-card-drafts'
-import { MobileBotItemAskContext } from './MobileBotItemAskContext'
+import { mobileBotItemAskContext } from './MobileBotItemAskContext'
 import { useBotItemAskComment, useBotItemAskContextAlign } from './use-bot-item-ask-comment'
 import { MobileNativeChatOpenFileContext } from '../../session/native-chat/links/mobile-native-chat-open-file-context'
 import { useMobileBotItemLinks } from './MobileBotItemLinks'
@@ -161,7 +161,7 @@ export function MobileBotItemPage({
     send: quick,
     commentScope: `bot-item-comment:${uid}`,
     hasDraft: !boxEmpty,
-    context: openAsk ? <MobileBotItemAskContext body={openAsk.shape.body} /> : null,
+    context: mobileBotItemAskContext(openAsk, view.events),
     askCommentWhole: askComment.whole
   })
   const askLaidOut = useBotItemAskContextAlign(contextShown, askComment, onCommentBoxHeight)

@@ -5,13 +5,17 @@ import { COMMENT_CARD_WORDS } from './MobileBotItemCommentCard'
 
 type ActivityView = {
   measureView: (done: (span: { top: number; height: number } | null) => void) => void
-  endAt: (y: number) => void
+  endAbove: (row: HostInstance) => void
   jumpToTail: () => void
 }
 
 /** The asking comment in the Activity: whether it shows whole there decides if the full-height card
  *  repeats its words, and the Activity can end just above it so they show once. */
-export function useBotItemAskComment({ measureView, endAt, jumpToTail }: ActivityView) {
+export function useBotItemAskComment({
+  measureView,
+  endAbove: endAboveRow,
+  jumpToTail
+}: ActivityView) {
   const card = useRef<HostInstance | null>(null)
   const setCard = useCallback((node: HostInstance | null) => {
     card.current = node
@@ -35,8 +39,10 @@ export function useBotItemAskComment({ measureView, endAt, jumpToTail }: Activit
     [measureView]
   )
   const endAbove = useCallback(() => {
-    card.current?.measureInWindow((_x, top) => endAt(top))
-  }, [endAt])
+    if (card.current) {
+      endAboveRow(card.current)
+    }
+  }, [endAboveRow])
   return { setCard, whole, endAbove, jumpToTail }
 }
 

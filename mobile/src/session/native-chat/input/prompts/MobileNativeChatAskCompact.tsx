@@ -74,7 +74,8 @@ export function MobileNativeChatAskCompact({
         </Text>
         <View style={{ marginTop: (line - SEND_HEIGHT) / 2 }}>{send}</View>
       </View>
-      <ScrollView style={styles.scroll} keyboardShouldPersistTaps="always">
+      {/* Keyed by its question, so the next step's options start at the top. */}
+      <ScrollView key={question.question} style={styles.scroll} keyboardShouldPersistTaps="always">
         <View style={[card.group, styles.grid]}>
           {question.options.map((option, at) => {
             const shown = nativeChatQuestionOptionLabel(option.label)
@@ -91,6 +92,9 @@ export function MobileNativeChatAskCompact({
                 onPress={() => onToggle(at)}
                 style={({ pressed }) => [
                   styles.cell,
+                  textScale !== 1 && {
+                    minHeight: Math.max(MIN_TOUCH_TARGET, MIN_TOUCH_TARGET * textScale)
+                  },
                   { width: `${(span / columns) * 100}%` },
                   pressed && pressedStyle
                 ]}

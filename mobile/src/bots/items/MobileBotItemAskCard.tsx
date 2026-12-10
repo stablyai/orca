@@ -4,7 +4,7 @@
 // so the agent wakes once; lines left unanswered close as skipped. Not now folds it to the chat's strip.
 // A grabber over it steps it between three heights: the options' names alone, the card, and the card
 // under the agent's words that lead to the question.
-import { useContext, useEffect, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Alert, Keyboard, Pressable, Text, useWindowDimensions } from 'react-native'
 import { ChevronUp } from 'lucide-react-native'
 import {
@@ -250,16 +250,25 @@ export function useMobileBotItemAskSlot({
   }, [itemKey, hostItem, hostEvents])
   const own = sheet && sheet.askId === key ? sheet : null
   const sheetHeight = own ? own.height : botItemAskSheetOpenHeight(window)
-  const contextShown = sheetHeight === 'high' && own?.context === true && Boolean(context)
+  const contextShown =
+    askShown && sheetHeight === 'high' && own?.context === true && Boolean(context)
+  // Each height change or fold; a measurement that resolves after a newer one is dropped.
+  const sheetAction = useRef(0)
   // Measured as it rises, before the taller card covers more of the Activity: words read there stay out.
   const setHeight = (askId: string, height: MobileNativeChatAskSheetHeight): void => {
+    const action = ++sheetAction.current
     if (height !== 'high' || !askCommentWhole) {
       setSheet({ askId, height, context: height === 'high' })
       return
     }
-    void askCommentWhole().then((whole) => setSheet({ askId, height, context: !whole }))
+    void askCommentWhole().then((whole) => {
+      if (action === sheetAction.current) {
+        setSheet({ askId, height, context: !whole })
+      }
+    })
   }
   const fold = (): void => {
+    sheetAction.current += 1
     Keyboard.dismiss()
     setFolded(key)
     setSheet(undefined)
