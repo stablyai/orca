@@ -4,6 +4,7 @@ import { resolveInWorkspace } from './perforce-arguments'
 import { resolveDeletableInWorkspace } from './perforce-workspace-real-path'
 import type { PerforceEntry, PerforceOperationResult } from './perforce-types'
 import { escapeP4FileArg, runP4 } from './p4-command'
+import { filesNowTracked } from './perforce-tracked-files'
 
 export function toResult(result: {
   code: number | null
@@ -65,6 +66,14 @@ export async function discardFiles(
   const opened = entries.filter((entry) => entry.group === 'opened')
   const modified = entries.filter((entry) => entry.group === 'modified')
   const fresh = entries.filter((entry) => entry.group === 'new')
+  const nowTracked = await filesNowTracked(
+    cwd,
+    fresh.map((entry) => entry.path)
+  )
+  if (nowTracked.length > 0) {
+    const error = `Perforce now tracks ${nowTracked.join(', ')}. Refresh and try again; nothing was discarded.`
+    return { success: false, output: '', error }
+  }
   if (opened.length > 0) {
     const result = toResult(
       await runP4(['revert', ...fileArgs(opened.map((e) => e.path))], { cwd })

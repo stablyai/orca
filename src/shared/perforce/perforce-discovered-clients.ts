@@ -2,7 +2,8 @@ import { resolve } from 'node:path'
 import type { P4Record } from './p4-tagged-output'
 import { isNullClientRoot } from './perforce-client-view'
 
-function normalizeForCompare(path: string): string {
+/** `path` in the form two paths to the same file share on this host. */
+export function normalizeForCompare(path: string): string {
   const posix = resolve(path).replaceAll('\\', '/').replace(/\/+$/, '')
   // Why: macOS and Windows default to case-insensitive volumes, and p4 reports the client root as configured.
   return process.platform === 'linux' ? posix : posix.toLowerCase()
