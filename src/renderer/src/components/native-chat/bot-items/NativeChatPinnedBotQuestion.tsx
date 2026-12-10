@@ -82,7 +82,9 @@ export function NativeChatPinnedBotQuestion({
   const paired = asked ?? botItemQuestionPairing(item, view.events).questions.get(eventId)
   const askId = asked?.askId ?? eventId
   const shape = paired?.shape ?? { body: '', decisions: listed.question?.decisions ?? [] }
-  const failed = pending.shown.find((entry) => entry.failed && entry.intent?.askId === askId)
+  // The pinned card has no pending comment row, so it says Sending… or Not sent for this ask itself.
+  const answering = pending.shown.filter((entry) => entry.intent?.askId === askId)
+  const unconfirmed = answering.find((entry) => entry.failed) ?? answering.at(-1)
   return (
     <NativeChatCardFrame
       label={item.title}
@@ -132,11 +134,11 @@ export function NativeChatPinnedBotQuestion({
           }
         />
       </div>
-      {failed ? (
+      {unconfirmed ? (
         <BotItemPendingNotice
-          notice={botItemPendingCommentNotice(failed)}
-          onRetry={() => pending.retry(failed.event.id)}
-          onDiscard={() => pending.discard(failed.event.id)}
+          notice={botItemPendingCommentNotice(unconfirmed)}
+          onRetry={() => pending.retry(unconfirmed.event.id)}
+          onDiscard={() => pending.discard(unconfirmed.event.id)}
         />
       ) : null}
     </NativeChatCardFrame>
