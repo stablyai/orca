@@ -1,31 +1,33 @@
-import { spawn } from 'node:child_process'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ORCAD_EVENT_LOOP_WATCHDOG_WORKER_SOURCE } from './orcad-event-loop-watchdog'
 
-// The worker writes straight to fd 2 because a blocked main thread cannot log for it.
-const HOST = `
-const { Worker } = require('node:worker_threads')
-const worker = new Worker(process.env.WATCHDOG_SOURCE, {
-  eval: true,
-  workerData: { beat: new SharedArrayBuffer(4), checkIntervalMs: 20, warnAfterMs: 50, exitAfterMs: null }
-})
-worker.on('message', (message) => { if (message.type === 'stalled') process.exit(0) })
-`
-
 describe('orcad event loop watchdog', () => {
-  it('timestamps the stall line like every other orcad.log line', async () => {
-    const child = spawn(process.execPath, ['-e', HOST], {
-      env: { ...process.env, WATCHDOG_SOURCE: ORCAD_EVENT_LOOP_WATCHDOG_WORKER_SOURCE },
-      stdio: ['ignore', 'ignore', 'pipe']
-    })
-    let stderr = ''
-    child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
-      stderr += chunk
-    })
-    const exitCode = await new Promise<number | null>((resolve) => child.on('exit', resolve))
-    expect(exitCode).toBe(0)
-    expect(stderr).toMatch(
-      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z \[orcad\] event loop blocked for \d+s; requests are not being answered\n$/
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('timestamps the stall line like every other orcad.log line', () => {
+    vi.useFakeTimers({ now: new Date('2026-12-09T18:59:17.169Z') })
+    const lines: string[] = []
+    const workerModules: Record<string, unknown> = {
+      'node:worker_threads': {
+        // The beat never advances, as when orcad's main thread is blocked.
+        workerData: {
+          beat: new SharedArrayBuffer(4),
+          checkIntervalMs: 5_000,
+          warnAfterMs: 30_000,
+          exitAfterMs: null
+        },
+        parentPort: { postMessage: () => {} }
+      },
+      'node:fs': { writeSync: (_fd: number, line: string) => lines.push(line) }
+    }
+    new Function('require', ORCAD_EVENT_LOOP_WATCHDOG_WORKER_SOURCE)(
+      (id: string) => workerModules[id]
     )
-  }, 20_000)
+    vi.advanceTimersByTime(30_000)
+    expect(lines).toEqual([
+      '2026-12-09T18:59:47.169Z [orcad] event loop blocked for 30s; requests are not being answered\n'
+    ])
+  })
 })
