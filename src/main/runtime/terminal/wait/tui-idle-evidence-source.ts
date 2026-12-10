@@ -223,6 +223,14 @@ export function ptyTuiIdleEvidence(
     )
   // A ready screen speaks only for a command now running that painted it.
   const readScreenPainted = () => !isShellInFront(pty) && readCommandPainted()
+  const readPaintedBodyEvidence = () =>
+    isKnownReadyPromptBody(
+      waitText(),
+      agent,
+      readScreen,
+      record.lastOutputAt !== null,
+      (rowsAroundCursor) => source.readCursorLineContext?.(pty.ptyId, rowsAroundCursor) ?? null
+    ) && readScreenPainted()
   let antigravityDraftRead = false
   let antigravityDraft = false
   const readAntigravityComposerDraft = (): boolean => {
@@ -267,14 +275,8 @@ export function ptyTuiIdleEvidence(
         agent !== 'hermes' &&
         titleIsCurrent &&
         source.getAdoptedPtyIdleStatus(pty) === 'idle') ||
-      (isKnownReadyPromptBody(
-        waitText(),
-        agent,
-        readScreen,
-        record.lastOutputAt !== null,
-        (rowsAroundCursor) => source.readCursorLineContext?.(pty.ptyId, rowsAroundCursor) ?? null
-      ) &&
-        readScreenPainted()),
+      readPaintedBodyEvidence(),
+    readPaintedBodyEvidence,
     readQuietReadyBodyEvidence: () =>
       isQuietReadyScreenBody(waitText(), agent, readScreen) && readScreenPainted(),
     readAgentRuleVerdict: () => readAgentRuleVerdict(agent, record, readScreen, waitText),

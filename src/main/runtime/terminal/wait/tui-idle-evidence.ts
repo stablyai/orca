@@ -135,6 +135,8 @@ export type TuiIdleEvaluationInput = {
   readTailBlockedReason: () => RuntimeTerminalWaitBlockedReason | null
   /** Defer multi-KB body scans until the cheaper memoized title check fails. */
   readPositiveBodyEvidence: () => boolean
+  /** The same painted-body proof alone, with no title speaking for the screen. */
+  readPaintedBodyEvidence?: () => boolean
   /** Tier 1b body evidence: a Muse ready screen, or a rule-file one held to quiet. Thunk, as above. */
   readQuietReadyBodyEvidence: () => boolean
   /** The agent's own rules' answer; any answer shuts the lanes that cannot see its screen. */
