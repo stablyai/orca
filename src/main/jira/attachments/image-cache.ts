@@ -1,16 +1,19 @@
 // Description, comments, and lazy image reads share one bounded cache.
 
 import { MAX_TIMER_DELAY_MS } from '../../../shared/concurrency/timer-delay'
+import {
+  JIRA_IMAGE_CACHE_LIMITS,
+  type JiraImageKind
+} from '../../../shared/jira/jira-attachment-image'
 
 const CACHE_TTL_MS = 30 * 60_000
-const MAX_CACHE_ENTRIES = 96
-const MAX_CACHE_BYTES = 24 * 1024 * 1024
 
 export type AttachmentImageBytes = { data: Uint8Array<ArrayBuffer>; mimeType: string }
 type ImageValue = string | AttachmentImageBytes
 
 type CacheEntry = {
   image: ImageValue
+  kind: JiraImageKind
   byteSize: number
   storedAt: number
 }
@@ -27,8 +30,8 @@ let epochTicker = 0
 let globalEpoch = 0
 const siteEpoch = new Map<string, number>()
 
-function cacheKey(siteId: string, attachmentId: string): string {
-  return `${siteId}::${attachmentId}`
+function cacheKey(siteId: string, imageId: string): string {
+  return `${siteId}::${imageId}`
 }
 
 function nextEpoch(): number {
@@ -85,27 +88,31 @@ function pruneExpired(now = Date.now()): void {
   }
 }
 
-function totalCachedBytes(): number {
-  let total = 0
+function evictUntilWithinBounds(kind: JiraImageKind): void {
+  const limits = JIRA_IMAGE_CACHE_LIMITS[kind]
+  let entries = 0
+  let bytes = 0
   for (const entry of cache.values()) {
-    total += entry.byteSize
-  }
-  return total
-}
-
-function evictUntilWithinBounds(): void {
-  while (cache.size > MAX_CACHE_ENTRIES || totalCachedBytes() > MAX_CACHE_BYTES) {
-    const oldestKey = cache.keys().next().value
-    if (oldestKey === undefined) {
-      break
+    if (entry.kind === kind) {
+      entries += 1
+      bytes += entry.byteSize
     }
-    cache.delete(oldestKey)
+  }
+  for (const [key, entry] of cache) {
+    if (entries <= limits.maxEntries && bytes <= limits.maxBytes) {
+      return
+    }
+    if (entry.kind === kind) {
+      cache.delete(key)
+      entries -= 1
+      bytes -= entry.byteSize
+    }
   }
 }
 
-function getCachedImage(siteId: string, attachmentId: string): ImageValue | null {
+function getCachedImage(siteId: string, imageId: string): ImageValue | null {
   pruneExpired()
-  const key = cacheKey(siteId, attachmentId)
+  const key = cacheKey(siteId, imageId)
   const entry = cache.get(key)
   if (!entry) {
     return null
@@ -122,37 +129,40 @@ function getCachedImage(siteId: string, attachmentId: string): ImageValue | null
 
 function setCachedImage(args: {
   siteId: string
-  attachmentId: string
+  imageId: string
+  kind: JiraImageKind
   image: ImageValue
   byteSize: number
 }): void {
   pruneExpired()
-  const key = cacheKey(args.siteId, args.attachmentId)
+  const key = cacheKey(args.siteId, args.imageId)
   const entry: CacheEntry = {
     image: args.image,
+    kind: args.kind,
     byteSize: args.byteSize,
     storedAt: Date.now()
   }
   cache.delete(key)
   cache.set(key, entry)
-  evictUntilWithinBounds()
+  evictUntilWithinBounds(args.kind)
   scheduleAttachmentExpiry()
 }
 
 /** Share cold downloads within a cancellation domain; failed loads remain retryable. */
 async function loadImageWithCache(args: {
   siteId: string
-  attachmentId: string
+  imageId: string
+  kind: JiraImageKind
   load: () => Promise<{ image: ImageValue; byteSize: number } | null>
   signal?: AbortSignal
 }): Promise<ImageValue | null> {
-  const cached = getCachedImage(args.siteId, args.attachmentId)
+  const cached = getCachedImage(args.siteId, args.imageId)
   if (cached) {
     return cached
   }
 
   // Legacy waiters must not inherit a cancellable reader's download.
-  const key = `${cacheKey(args.siteId, args.attachmentId)}::${args.signal ? 'cancellable' : 'legacy'}`
+  const key = `${cacheKey(args.siteId, args.imageId)}::${args.signal ? 'cancellable' : 'legacy'}`
   const existing = inFlight.get(key)
   if (existing && !existing.signal?.aborted) {
     return existing.promise
@@ -169,7 +179,8 @@ async function loadImageWithCache(args: {
       if (!args.signal?.aborted && attachmentImagesEpoch(args.siteId) === epochAtStart) {
         setCachedImage({
           siteId: args.siteId,
-          attachmentId: args.attachmentId,
+          imageId: args.imageId,
+          kind: args.kind,
           image: loaded.image,
           byteSize: loaded.byteSize
         })
@@ -206,9 +217,9 @@ function imageBytes(image: ImageValue): AttachmentImageBytes | null {
 
 export function getCachedAttachmentBytes(
   siteId: string,
-  attachmentId: string
+  imageId: string
 ): AttachmentImageBytes | null {
-  const image = getCachedImage(siteId, attachmentId)
+  const image = getCachedImage(siteId, imageId)
   return image === null ? null : imageBytes(image)
 }
 
@@ -223,7 +234,13 @@ export function setCachedAttachmentDataUrl(args: {
   dataUrl: string
   byteSize: number
 }): void {
-  setCachedImage({ ...args, image: args.dataUrl })
+  setCachedImage({
+    siteId: args.siteId,
+    imageId: args.attachmentId,
+    kind: 'attachment',
+    image: args.dataUrl,
+    byteSize: args.byteSize
+  })
 }
 
 export async function loadAttachmentDataUrlWithCache(args: {
@@ -232,7 +249,9 @@ export async function loadAttachmentDataUrlWithCache(args: {
   load: () => Promise<{ dataUrl: string; byteSize: number } | null>
 }): Promise<string | null> {
   const image = await loadImageWithCache({
-    ...args,
+    siteId: args.siteId,
+    imageId: args.attachmentId,
+    kind: 'attachment',
     load: async () => {
       const loaded = await args.load()
       return loaded && { image: loaded.dataUrl, byteSize: loaded.byteSize }
@@ -243,7 +262,8 @@ export async function loadAttachmentDataUrlWithCache(args: {
 
 export async function loadAttachmentBytesWithCache(args: {
   siteId: string
-  attachmentId: string
+  imageId: string
+  kind: JiraImageKind
   load: () => Promise<AttachmentImageBytes | null>
   signal?: AbortSignal
 }): Promise<AttachmentImageBytes | null> {
