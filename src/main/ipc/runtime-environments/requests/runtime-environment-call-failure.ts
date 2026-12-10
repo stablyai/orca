@@ -36,6 +36,11 @@ export function runtimeEnvironmentCallFailure(
     id: method,
     ok: false,
     error: { code: error.code, message: error.message },
+    ...(method !== 'status.get' &&
+    error instanceof RemoteRuntimeClientError &&
+    error.deliveryUnknown
+      ? { deliveryUnknown: true as const }
+      : {}),
     _meta: { runtimeId: environment.runtimeId }
   }
 }

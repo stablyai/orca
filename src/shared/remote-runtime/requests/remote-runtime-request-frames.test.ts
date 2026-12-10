@@ -91,7 +91,8 @@ it('keeps the shared control socket open and answers the waiting call with that 
           resolve,
           reject: vi.fn(),
           timeout: setTimeout(() => {}, 0),
-          refreshTimeoutOnKeepalive: false
+          refreshTimeoutOnKeepalive: false,
+          sent: true
         }
       ]
     ]),

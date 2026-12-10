@@ -29937,6 +29937,7 @@
         "notSent": "Não enviado.",
         "retry": "Tentar de novo",
         "discard": "Descartar",
+        "mayHaveArrived": "Pode ter chegado.",
         "reopenedTo": "reabriu isto em",
         "workerFailed": "Worker parou:",
         "workerFinished": "Worker concluiu:",
@@ -30166,7 +30167,10 @@
       "readFailed": "Não foi possível ler os itens.",
       "readFailedStale": "Não foi possível atualizar os itens. Mostrando a última leitura.",
       "retry": "Tentar de novo",
-      "readFailedClosedPage": "Não foi possível ler mais itens fechados."
+      "readFailedClosedPage": "Não foi possível ler mais itens fechados.",
+      "write": {
+        "unknown": "A conexão caiu durante o envio, então pode ser que tenha chegado. Consulte Atividade após a reconexão antes de enviar novamente."
+      }
     },
     "hover": {
       "asksQuestion": "Aguardando sua resposta",

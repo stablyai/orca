@@ -29043,6 +29043,7 @@
         "notSent": "未发送",
         "retry": "重试",
         "discard": "放弃",
+        "mayHaveArrived": "可能已送达",
         "reopenedTo": "重新打开了此事项，移至",
         "workerFailed": "工作者已停止：",
         "workerFinished": "工作者已完成：",
@@ -29277,6 +29278,9 @@
         "placeholder": "在等待…",
         "titleMany": "{{count}} 个事项在等待什么？",
         "titleOne": "{{title}} 在等待什么？"
+      },
+      "write": {
+        "unknown": "发送时连接中断，内容可能已经送达。重新连接后请先查看“活动”，再决定是否重新发送"
       }
     },
     "usageLimit": {

@@ -87,7 +87,7 @@ export function requestSharedControl<TResult>(args: {
       args.retireRequestId?.(requestId)
       // Why: one stalled method does not prove the shared socket is dead;
       // socket liveness owns connection-wide teardown so other RPCs survive.
-      pending.reject(remoteRuntimeTimeoutError())
+      pending.reject(remoteRuntimeTimeoutError(pending.sent))
     }, args.timeoutMs)
     pendingRequests.set(requestId, {
       method: args.method.slice(0, MAX_RETAINED_METHOD_CHARS),
@@ -95,7 +95,8 @@ export function requestSharedControl<TResult>(args: {
       reject,
       timeout,
       preparedRequest,
-      refreshTimeoutOnKeepalive: args.refreshTimeoutOnKeepalive ?? false
+      refreshTimeoutOnKeepalive: args.refreshTimeoutOnKeepalive ?? false,
+      sent: false
     })
     args.signal?.addEventListener('abort', onAbort, { once: true })
     const removeAbortListener = (): void => args.signal?.removeEventListener('abort', onAbort)

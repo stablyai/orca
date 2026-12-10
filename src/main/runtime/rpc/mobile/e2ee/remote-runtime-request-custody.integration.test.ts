@@ -20,7 +20,13 @@ type Host = {
   frames: Record<string, unknown>[]
   close: () => Promise<void>
 }
-type HostMode = 'stall' | 'lose-reply' | 'respond' | 'stage-reply' | 'old-runtime'
+type HostMode =
+  | 'stall'
+  | 'lose-reply'
+  | 'drop-after-receive'
+  | 'respond'
+  | 'stage-reply'
+  | 'old-runtime'
 
 const params = { type: 'worker_done', from: 'term_worker', subject: 'Done' }
 const envelope = { orchestrationRequestId: 'mutation_1', orchestrationCapability: 'test-proof' }
@@ -62,6 +68,8 @@ async function startHost(...modes: HostMode[]): Promise<Host> {
         reply(JSON.stringify({ ...meta, ok: true, result: { capabilities } }))
       } else if (mode === 'respond') {
         reply(JSON.stringify({ ...meta, ok: true, result: { sent: true } }))
+      } else if (mode === 'drop-after-receive') {
+        ws.close(1011, 'host dropped')
       } else if (mode === 'stage-reply') {
         reply(
           JSON.stringify({
@@ -199,5 +207,35 @@ describe('a paired request that times out', () => {
     expect(error).toMatchObject({ code: 'runtime_timeout' })
     expect(error).not.toHaveProperty('data.requestSent')
     expect(host.frames.map((frame) => frame.method)).toEqual(['orchestration.send'])
+  })
+
+  it('marks deliveryUnknown on post-send own-socket drops without adding data.requestSent', async () => {
+    const host = await startHost('stall', 'drop-after-receive')
+
+    const preSend = await sendRemoteRuntimeRequestOnSocket(
+      host.connection,
+      'bots.items.owner.comment',
+      { item: 'item-1', text: 'Ship it' },
+      250
+    ).catch((failure: unknown) => failure)
+    expect(preSend).toMatchObject({
+      code: 'runtime_timeout',
+      deliveryUnknown: undefined
+    })
+
+    const postSend = await sendRemoteRuntimeRequestOnSocket(
+      host.connection,
+      'bots.items.owner.comment',
+      { item: 'item-1', text: 'Ship it' },
+      2_000
+    ).catch((failure: unknown) => failure)
+    expect(postSend).toMatchObject({
+      code: 'remote_runtime_unavailable',
+      closeCode: 1011,
+      pairingStage: 'runtime',
+      deliveryUnknown: true
+    })
+    expect(postSend).not.toHaveProperty('data.requestSent')
+    expect(host.frames.map((frame) => frame.method)).toEqual(['bots.items.owner.comment'])
   })
 })

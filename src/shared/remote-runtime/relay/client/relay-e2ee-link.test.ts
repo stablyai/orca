@@ -204,4 +204,107 @@ describe('RelayE2eeLink', () => {
     expect(binaries).toEqual([new Uint8Array([1, 2, 3, 4])])
     expect(errors).toEqual([])
   })
+
+  it('returns false from sendText when the ready outbound queue fails to send synchronously', async () => {
+    const desktop = nacl.box.keyPair.fromSecretKey(new Uint8Array(32).fill(7))
+    const sent: (string | Uint8Array)[] = []
+    let failNextSend = false
+    let authenticated = false
+    let events!: RelayClientSocketEvents
+
+    const instance = new RelayE2eeLink({
+      platform: {
+        ...NODE_RELAY_CLIENT_PLATFORM,
+        createSocket: (_url, socketEvents) => {
+          events = socketEvents
+          return {
+            OPEN: 1,
+            readyState: 1,
+            bufferedAmount: 0,
+            send: (frame) => {
+              if (failNextSend) {
+                throw new Error('socket closed')
+              }
+              sent.push(frame)
+            },
+            close: () => {}
+          }
+        }
+      },
+      endpoint: { cellUrl: 'https://cell.example', relayHostId: 'AbCdEf0123_-xyZ9' },
+      credential: 'invite',
+      expectedCredentialKind: 'invite',
+      authCredential: { kind: 'token', deviceToken: 'token' },
+      desktopPublicKeyB64: Buffer.from(desktop.publicKey).toString('base64'),
+      onAuthenticated: () => {
+        authenticated = true
+      },
+      onText: () => {},
+      onBinary: () => {},
+      onError: () => {}
+    })
+
+    events.onOpen()
+    events.onMessage(
+      JSON.stringify({
+        type: 'relay-hello',
+        ok: true,
+        credentialKind: 'invite',
+        leaseExpiresAt: 1_700_000_060_000
+      })
+    )
+    const hello: unknown = JSON.parse(String(sent[1]))
+    if (
+      typeof hello !== 'object' ||
+      hello === null ||
+      !('clientNonceB64' in hello) ||
+      !('context' in hello)
+    ) {
+      throw new Error('expected e2ee_hello object')
+    }
+    const ready = {
+      type: 'e2ee_ready',
+      v: 2,
+      desktopPublicKeyB64: Buffer.from(desktop.publicKey).toString('base64'),
+      clientNonceB64: hello.clientNonceB64,
+      desktopNonceB64: Buffer.from(new Uint8Array(32).fill(8)).toString('base64'),
+      selection: { framing: 2, payloadKinds: ['text', 'binary'] },
+      context: hello.context
+    }
+    const handshake = validateMobileE2EEV2Handshake(hello, ready)
+    if (!handshake) {
+      throw new Error('handshake validation failed')
+    }
+    const sharedSecret = nacl.box.before(handshake.clientPublicKey, desktop.secretKey)
+    const schedule = derivePairedE2EEV2KeySchedule({
+      sharedSecret,
+      transcript: encodeMobileE2EEV2Transcript(handshake),
+      clientNonce: handshake.clientNonce,
+      desktopNonce: handshake.desktopNonce
+    })
+
+    events.onMessage(JSON.stringify(ready))
+    events.onMessage(
+      Buffer.from(
+        sealMobileE2EEV2Frame({
+          payload: new TextEncoder().encode(
+            JSON.stringify({
+              type: 'e2ee_authenticated',
+              v: 2,
+              transcriptHashB64: Buffer.from(schedule.transcriptHash).toString('base64')
+            })
+          ),
+          key: schedule.desktopToMobileKey,
+          sessionId: schedule.sessionId,
+          direction: 'desktop-to-mobile',
+          payloadKind: 'text',
+          counter: 0n
+        })
+      ).toString('base64')
+    )
+    await vi.waitFor(() => expect(authenticated).toBe(true))
+
+    failNextSend = true
+    expect(instance.sendText('{"id":"1"}')).toBe(false)
+  })
 })

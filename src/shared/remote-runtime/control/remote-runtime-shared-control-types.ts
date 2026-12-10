@@ -27,6 +27,7 @@ export type SharedControlPendingRequest<TResult> = {
   preparedRequest?: RemoteRuntimePreparedRequest | null
   // Only opted-in long-polls refresh on unrelated keepalives; short RPCs time out independently of socket liveness.
   refreshTimeoutOnKeepalive: boolean
+  sent: boolean
 }
 
 export type SharedControlSubscriptionCallbacks<TResult> = {

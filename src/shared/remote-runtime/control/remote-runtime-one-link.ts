@@ -10,6 +10,7 @@ import type {
 import type { RuntimeStatus } from '../session-graph/runtime-session-contracts'
 import type { RemoteRuntimeSharedControlConnection } from './remote-runtime-shared-control-connection'
 import { SharedControlBinaryChannels } from './remote-runtime-shared-control-binary-channels'
+import { withoutRemoteRuntimeDeliveryUnknown } from '../remote-runtime-client-error'
 import { remoteRuntimeUnavailableError } from '../requests/remote-runtime-request-frames'
 import { unshippedTestSwitchOn } from '../../app-lifecycle/unshipped-test-switch'
 import { pairedRuntimeConnectionViewIdentity } from '../pairing/paired-runtime-connection'
@@ -132,14 +133,13 @@ export async function sendRemoteRuntimeRequestOnOneLink<TResult>(
   // reconnects between them may have reached a restarted host.
   let statusSocket: number | null = null
   if (call.validateStatus || call.requestSelection) {
-    const status = await link.request<RuntimeStatus>(
-      'status.get',
-      undefined,
-      call.timeoutMs,
-      undefined,
-      call.signal,
-      { beforeSend: () => void (statusSocket = link.socketGeneration.peek()) }
-    )
+    const status = await link
+      .request<RuntimeStatus>('status.get', undefined, call.timeoutMs, undefined, call.signal, {
+        beforeSend: () => void (statusSocket = link.socketGeneration.peek())
+      })
+      .catch((error: unknown) => {
+        throw withoutRemoteRuntimeDeliveryUnknown(error)
+      })
     call.validateStatus?.(status)
     if (call.requestSelection) {
       params = call.requestSelection.paramsForStatus(status.ok ? status.result : undefined)

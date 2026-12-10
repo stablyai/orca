@@ -1,4 +1,7 @@
-import type { RemoteRuntimeClientError } from '../remote-runtime-client-error'
+import {
+  withRemoteRuntimeDeliveryUnknown,
+  type RemoteRuntimeClientError
+} from '../remote-runtime-client-error'
 import { releaseRemoteRuntimePreparedRequest } from '../requests/remote-runtime-prepared-request-admission'
 import { remoteRuntimeUnavailableError } from '../requests/remote-runtime-request-frames'
 import type { RuntimeRpcResponse } from '../rpc/runtime-rpc-envelope'
@@ -58,11 +61,17 @@ export function rejectAllSharedControlPendingRequests(
   error?: Error
 ): void {
   const closeError = error ?? remoteRuntimeUnavailableError()
+  let sentError: Error | undefined
   for (const [requestId, pending] of pendingRequests) {
     clearTimeout(pending.timeout)
     pendingRequests.delete(requestId)
     releaseRemoteRuntimePreparedRequest(pending)
-    pending.reject(closeError)
+    if (pending.sent) {
+      sentError ??= withRemoteRuntimeDeliveryUnknown(closeError)
+      pending.reject(sentError)
+    } else {
+      pending.reject(closeError)
+    }
   }
 }
 

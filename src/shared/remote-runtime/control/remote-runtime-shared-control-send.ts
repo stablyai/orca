@@ -21,6 +21,7 @@ export function sendSharedControlRequest(args: {
     args.reject(args.requestId, remoteRuntimeUnavailableError())
     return false
   }
+  pending.sent = true
   return true
 }
 

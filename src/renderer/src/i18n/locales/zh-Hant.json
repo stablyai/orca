@@ -28729,6 +28729,7 @@
         "notSent": "未傳送。",
         "retry": "重試",
         "discard": "放棄",
+        "mayHaveArrived": "可能已送達。",
         "reopenedTo": "重新開啟了這個項目，移到",
         "workerFailed": "工作者已停止：",
         "workerFinished": "工作者已完成：",
@@ -28963,6 +28964,9 @@
         "placeholder": "等待的事項",
         "keep": "取消",
         "confirm": "設為等待中"
+      },
+      "write": {
+        "unknown": "傳送時連線中斷，因此內容可能已送達。重新連線後，請先查看「活動」再重新傳送。"
       }
     },
     "search": {

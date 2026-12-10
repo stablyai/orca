@@ -78,6 +78,8 @@ export type RuntimeRpcFailure = {
     message: string
     data?: unknown
   }
+  /** Local transport only (stripped from wire frames): true when the request left before failing. */
+  deliveryUnknown?: true
   _meta?: {
     runtimeId: string | null
   }

@@ -29682,6 +29682,7 @@
         "notSent": "보내지 않음.",
         "retry": "다시 시도",
         "discard": "버리기",
+        "mayHaveArrived": "전달되었을 수 있습니다.",
         "reopenedTo": "· 이 항목을 다시 열어 이동함 →",
         "workerFailed": "워커 중지됨:",
         "workerFinished": "워커 완료:",
@@ -29916,6 +29917,9 @@
         "placeholder": "기다리는 대상",
         "keep": "취소",
         "confirm": "대기 중으로 설정"
+      },
+      "write": {
+        "unknown": "보내는 중에 연결이 끊어져 전달되었을 수 있습니다. 다시 연결되면 활동을 확인한 후 다시 보내세요."
       }
     },
     "search": {

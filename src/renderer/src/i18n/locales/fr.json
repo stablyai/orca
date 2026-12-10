@@ -29599,6 +29599,7 @@
         "notSent": "Non envoyé.",
         "retry": "Réessayer",
         "discard": "Abandonner",
+        "mayHaveArrived": "Peut-être reçu.",
         "reopenedTo": "· réouverture de cet élément au statut",
         "workerFailed": "Worker arrêté :",
         "workerFinished": "Worker terminé :",
@@ -29839,6 +29840,9 @@
         "placeholder": "Motif de l’attente",
         "keep": "Annuler",
         "confirm": "Marquer comme en attente"
+      },
+      "write": {
+        "unknown": "La connexion a été interrompue pendant l’envoi, qui a peut-être abouti. Après la reconnexion, vérifiez « Activité » avant de renvoyer."
       }
     },
     "search": {

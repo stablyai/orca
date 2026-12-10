@@ -29108,6 +29108,7 @@
         "notSent": "Nicht gesendet.",
         "retry": "Erneut versuchen",
         "discard": "Verwerfen",
+        "mayHaveArrived": "Möglicherweise angekommen.",
         "reopenedTo": "· Wieder geöffnet, Status",
         "workerFailed": "Worker gestoppt:",
         "workerFinished": "Worker beendet:",
@@ -29345,6 +29346,9 @@
         "placeholder": "Wartet auf",
         "keep": "Abbrechen",
         "confirm": "Auf „Wartet“ setzen"
+      },
+      "write": {
+        "unknown": "Beim Senden ist die Verbindung abgebrochen. Die Übertragung war möglicherweise erfolgreich. Prüfe „Aktivität“, sobald die Verbindung wieder da ist, bevor du es erneut versuchst."
       }
     },
     "search": {

@@ -32687,6 +32687,7 @@
         "notSent": "Not sent.",
         "retry": "Retry",
         "discard": "Discard",
+        "mayHaveArrived": "May have arrived.",
         "reopenedTo": "reopened this to",
         "workerFailed": "Worker stopped:",
         "workerFinished": "Worker finished:",
@@ -32957,7 +32958,10 @@
         "pick": "Assignee: {{name}}",
         "paused": "Paused"
       },
-      "commentTextLimit": "A comment takes up to {{max}} characters. Shorten it and try again."
+      "commentTextLimit": "A comment takes up to {{max}} characters. Shorten it and try again.",
+      "write": {
+        "unknown": "The connection dropped while sending, so it may have arrived. Check Activity after it reconnects before sending again."
+      }
     },
     "search": {
       "open": "Search bots",

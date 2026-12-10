@@ -11,7 +11,10 @@ import {
   withRemoteRuntimeFramingFallback,
   type RemoteRuntimeClientHandshake
 } from '../remote-runtime-client-framing'
-import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
+import {
+  RemoteRuntimeClientError,
+  withRemoteRuntimeDeliveryUnknown
+} from '../remote-runtime-client-error'
 import {
   remoteRuntimeConnectFailureMessage,
   remoteRuntimeConnectOptions
@@ -78,8 +81,8 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
       let settled = false
       let ws: WebSocket | null = null
       let router: RemoteRuntimeRequestResponseRouter<TResult>
-      // Only the requested frame can put its keyed mutation in flight, not the status preflight.
-      let keyedRequestUnsent = Boolean(envelope?.orchestrationRequestId)
+      // Only the requested frame can put a request in flight, not the status preflight.
+      let requestSent = false
 
       const cleanupSocketListeners = (): void => {
         signal?.removeEventListener('abort', onAbort)
@@ -101,14 +104,12 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
       let timeout = setTimeout(onTimeout, timeoutMs)
 
       function onTimeout(): void {
+        const unsent = !requestSent && Boolean(envelope?.orchestrationRequestId)
         finishError(
           new RemoteRuntimeClientError(
             'runtime_timeout',
             'Timed out waiting for the remote Orca runtime to respond.',
-            {
-              pairingStage: router.pairingStage,
-              data: keyedRequestUnsent ? { requestSent: false } : undefined
-            }
+            { pairingStage: router.pairingStage, data: unsent ? { requestSent: false } : undefined }
           )
         )
       }
@@ -159,9 +160,10 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
         }
       }
 
-      const finishError = (error: Error): void => finish({ ok: false, error })
-      const finishResponse = (response: RuntimeRpcResponse<TResult>): void =>
-        finish({ ok: true, response })
+      const finishError = (e: Error): void =>
+        finish({ ok: false, error: requestSent ? withRemoteRuntimeDeliveryUnknown(e) : e })
+      const finishResponse = (r: RuntimeRpcResponse<TResult>): void =>
+        finish({ ok: true, response: r })
 
       let preparingSend = false
       function sendRequestedRpc(status?: unknown): void {
@@ -196,8 +198,8 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
               }
               const frame = handshake.channel.sealText(request)
               requestSelection?.onDispatch?.()
-              keyedRequestUnsent = false
               ws?.send(frame)
+              requestSent = true
             }
           })
         } catch (error) {

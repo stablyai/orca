@@ -247,16 +247,21 @@ export function BotItemCommentCard({
           <SendingNote key={notice.showAt} showAt={notice.showAt} />
         ) : null}
         {notice?.kind === 'failure' ? (
-          // Desktop post never marks delivery ambiguous, so every failure here can be retried.
           <div className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
-            <span>{t('bots.items.activity.notSent', 'Not sent.')}</span>
-            <button
-              type="button"
-              className="font-medium text-foreground hover:underline"
-              onClick={onRetry}
-            >
-              {t('bots.items.activity.retry', 'Retry')}
-            </button>
+            <span>
+              {notice.canRetry
+                ? t('bots.items.activity.notSent', 'Not sent.')
+                : t('bots.items.activity.mayHaveArrived', 'May have arrived.')}
+            </span>
+            {notice.canRetry ? (
+              <button
+                type="button"
+                className="font-medium text-foreground hover:underline"
+                onClick={onRetry}
+              >
+                {t('bots.items.activity.retry', 'Retry')}
+              </button>
+            ) : null}
             <button type="button" className="hover:underline" onClick={onDiscard}>
               {t('bots.items.activity.discard', 'Discard')}
             </button>

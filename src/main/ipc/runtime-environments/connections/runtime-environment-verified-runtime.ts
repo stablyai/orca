@@ -1,4 +1,5 @@
 import { abortSignalReason } from '../../../../shared/concurrency/abort-signal-reason'
+import { withoutRemoteRuntimeDeliveryUnknown } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import type { RemoteRuntimeSharedControlConnection } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-connection'
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -75,17 +76,14 @@ export async function resolveVerifiedSharedControlRuntime(
     }
   }
   let statusSocket: number | undefined
-  const status = await shared.request(
-    'status.get',
-    undefined,
-    options.timeoutMs,
-    undefined,
-    options.signal,
-    {
+  const status = await shared
+    .request('status.get', undefined, options.timeoutMs, undefined, options.signal, {
       beforeSend: () => void (statusSocket = shared.socketGeneration.peek()),
       idlePassive: options.idlePassive
-    }
-  )
+    })
+    .catch((error: unknown) => {
+      throw withoutRemoteRuntimeDeliveryUnknown(error)
+    })
   if (!status.ok || statusSocket === undefined) {
     return null
   }

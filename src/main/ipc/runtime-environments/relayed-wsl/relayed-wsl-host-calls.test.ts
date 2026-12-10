@@ -1,21 +1,24 @@
 // A relayed WSL host is called only through a paired machine that said it relays this client: an
 // older one ignores `executionHost` and would run the call on itself.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import {
   parseRelayedWslHostEnvironmentId,
   toRelayedWslHostEnvironmentId
 } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 
-const { snapshots, sent, disconnected, replyMeta, refusal } = vi.hoisted(() => {
+const { snapshots, sent, disconnected, replyMeta, refusal, thrown } = vi.hoisted(() => {
   const calls: unknown[][] = []
   const refusal: { next: { code: string; message: string } | null } = { next: null }
+  const thrown: { next: Error | null } = { next: null }
   return {
     snapshots: new Map<string, unknown>(),
     sent: calls,
     disconnected: new Set<string>(),
     replyMeta: { runtimeId: 'wsl-runtime' },
-    refusal
+    refusal,
+    thrown
   }
 })
 vi.mock('../connections/runtime-environment-request-connections', () => ({
@@ -32,6 +35,11 @@ vi.mock('./relayed-wsl-host-connection', () => ({
   relayedWslHostConnection: (environmentId: string, connection: unknown) => ({
     request: async (...args: unknown[]) => {
       sent.push([environmentId, connection, ...args])
+      const failure = thrown.next
+      thrown.next = null
+      if (failure) {
+        throw failure
+      }
       const error = refusal.next
       refusal.next = null
       if (error) {
@@ -270,5 +278,44 @@ describe('relayed WSL host calls', () => {
     await connectRelayedWslHost('/data', target)
     expect(holdsCleared).toEqual(['windows'])
     expect(sent.map((args) => args[2])).toEqual(['status.get'])
+  })
+
+  it('propagates deliveryUnknown on post-send transport failures and omits it for pre-send or status.get', async () => {
+    snapshots.set('windows', relaying([RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY]))
+
+    thrown.next = new RemoteRuntimeClientError('remote_runtime_unavailable', 'Connection lost', {
+      deliveryUnknown: true
+    })
+    expect(
+      await callRelayedWslHost('/data', target, { method: 'bots.items.owner.comment' })
+    ).toEqual({
+      id: 'bots.items.owner.comment',
+      ok: false,
+      error: { code: 'remote_runtime_unavailable', message: 'Connection lost' },
+      deliveryUnknown: true,
+      _meta: { runtimeId: 'windows-runtime' }
+    })
+
+    thrown.next = new RemoteRuntimeClientError('remote_runtime_unavailable', 'Offline')
+    const unsent = await callRelayedWslHost('/data', target, {
+      method: 'bots.items.owner.comment'
+    })
+    expect(unsent).toEqual({
+      id: 'bots.items.owner.comment',
+      ok: false,
+      error: { code: 'remote_runtime_unavailable', message: 'Offline' },
+      _meta: { runtimeId: 'windows-runtime' }
+    })
+
+    thrown.next = new RemoteRuntimeClientError('remote_runtime_unavailable', 'Connection lost', {
+      deliveryUnknown: true
+    })
+    const statusDrop = await callRelayedWslHost('/data', target, { method: 'status.get' })
+    expect(statusDrop).toEqual({
+      id: 'status.get',
+      ok: false,
+      error: { code: 'remote_runtime_unavailable', message: 'Connection lost' },
+      _meta: { runtimeId: 'windows-runtime' }
+    })
   })
 })

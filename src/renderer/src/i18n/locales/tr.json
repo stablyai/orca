@@ -29049,6 +29049,7 @@
         "notSent": "Gönderilmedi.",
         "retry": "Yeniden dene",
         "discard": "Vazgeç",
+        "mayHaveArrived": "Ulaşmış olabilir.",
         "reopenedTo": "bunu yeniden açıp şuraya taşıdı",
         "workerFailed": "Alt ajan durdu:",
         "workerFinished": "Alt ajan bitirdi:",
@@ -29285,6 +29286,9 @@
         "placeholder": "Beklenen",
         "keep": "İptal",
         "confirm": "Bekliyor olarak işaretle"
+      },
+      "write": {
+        "unknown": "Gönderim sırasında bağlantı kesildi. İleti ulaşmış olabilir. Yeniden bağlandığınızda tekrar göndermeden önce Etkinlik bölümünü kontrol edin."
       }
     },
     "hover": {

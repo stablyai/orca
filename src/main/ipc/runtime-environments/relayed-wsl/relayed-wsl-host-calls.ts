@@ -24,6 +24,7 @@ import type {
 } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-types'
 import { remoteRuntimeClientCapabilities } from '../../../../shared/remote-runtime/remote-runtime-client-capabilities'
 import { desktopRuntimeClientCapabilities } from '../connections/runtime-environment-shared-control-policy'
+import { runtimeEnvironmentCallFailure } from '../requests/runtime-environment-call-failure'
 import {
   runtimeEnvironmentChangedFailure,
   runtimeEnvironmentRevisionFailure
@@ -114,17 +115,26 @@ export async function callRelayedWslHost<TResult = unknown>(
     environment.id,
     getPreferredPairedRuntimeConnection(environment)
   )
-  const response = await connection.request<TResult>(
-    method,
-    call.params,
-    call.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-    {
-      executionHost: relayedWslExecutionHost(target),
-      ...(orchestrationRequestId ? { orchestrationRequestId } : {})
-    },
-    call.signal,
-    { idlePassive: call.background, responseTimeoutMs: call.responseTimeoutMs }
-  )
+  let response: RuntimeRpcResponse<TResult>
+  try {
+    response = await connection.request<TResult>(
+      method,
+      call.params,
+      call.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      {
+        executionHost: relayedWslExecutionHost(target),
+        ...(orchestrationRequestId ? { orchestrationRequestId } : {})
+      },
+      call.signal,
+      { idlePassive: call.background, responseTimeoutMs: call.responseTimeoutMs }
+    )
+  } catch (error) {
+    const failure = runtimeEnvironmentCallFailure(environment, method, error)
+    if (failure) {
+      return failure
+    }
+    throw error
+  }
   noteRelayedWslHostAnswer(target, environment.runtimeId, method, response)
   return machineRefusalForThisClient(response, environment)
 }

@@ -43,10 +43,11 @@ export function remoteRuntimeUnavailableError(
   return new RemoteRuntimeClientError('remote_runtime_unavailable', message)
 }
 
-export function remoteRuntimeTimeoutError(): RemoteRuntimeClientError {
+export function remoteRuntimeTimeoutError(deliveryUnknown = false): RemoteRuntimeClientError {
   return new RemoteRuntimeClientError(
     'runtime_timeout',
-    'Timed out waiting for the remote Orca runtime to respond.'
+    'Timed out waiting for the remote Orca runtime to respond.',
+    deliveryUnknown ? { deliveryUnknown: true } : undefined
   )
 }
 

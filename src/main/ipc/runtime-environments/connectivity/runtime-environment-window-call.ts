@@ -163,7 +163,7 @@ export async function callFromWindow(
   }
   observeWslOrcadHostResponse(environment.id, args.method, response)
   recordAnswer?.(environment, args.method, response)
-  return isRuntimeEnvironmentManuallyDisconnected(environment.id)
+  return args.method === 'status.get' && isRuntimeEnvironmentManuallyDisconnected(environment.id)
     ? manuallyDisconnectedResponse(environment)
     : response
 }

@@ -13,12 +13,14 @@ import {
 } from '../../../../../shared/bot-runtime-capabilities'
 import type { BotItemEvent } from '../../../../../shared/bots/bot-items'
 import {
+  BotItemCommentMayHaveArrived,
   botItemPendingCommentText,
   createBotItemPendingCommentsHook,
   type BotItemPendingComments
 } from '../../../../../shared/bots/bot-item-pending-comments'
 import { botItemRefusedReplyText } from '../../../../../shared/bots/bot-item-refused-reply'
 import { useTranslate } from '@/i18n/use-translate'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { botErrorMessage } from '../bot-presentation'
 import { botHostTakes } from '../bot-host-capability'
 import { commentOnBotItem } from './use-bot-items'
@@ -54,12 +56,28 @@ export function useBotItemPendingComments(
         entry.plain,
         entry.skills,
         entry.skipped
-      ),
+      ).catch((error: unknown) => {
+        if (
+          !entry.requestId &&
+          error instanceof RuntimeRpcCallError &&
+          error.response.deliveryUnknown
+        ) {
+          throw new BotItemCommentMayHaveArrived(
+            t(
+              'bots.items.write.unknown',
+              'The connection dropped while sending, so it may have arrived. Check Activity after it reconnects before sending again.'
+            )
+          )
+        }
+        throw error
+      }),
     failed: (error, replaced) =>
       toast.error(
         replaced
           ? t('bots.items.ask.replaced', 'The agent asked a new question. Read it, then reply.')
-          : botErrorMessage(error)
+          : error instanceof BotItemCommentMayHaveArrived
+            ? error.message
+            : botErrorMessage(error)
       ),
     // An ask of several keeps its picks held for its card's recovery row; only the words they don't
     // keep go back to the box.
