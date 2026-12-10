@@ -57,6 +57,7 @@ export function* searchMessageRows(
 type InsertMessageStatements = {
   insertMessage: ReturnType<SyncDatabase['prepare']>
   insertFts: ReturnType<SyncDatabase['prepare']>
+  insertCjkFts: ReturnType<SyncDatabase['prepare']>
 }
 
 type DeleteMessageStatements = {
@@ -77,12 +78,16 @@ export function insertSearchMessage(
 ): void {
   let stmts = insertStatementsByDb.get(db)
   if (!stmts) {
+    const prepareFts = (sql: string) => db.prepare(sql)
     stmts = {
       insertMessage: db.prepare(
         'INSERT INTO messages(session_row_id, role, ts, text_truncated) VALUES (?, ?, ?, ?)'
       ),
-      insertFts: db.prepare(
-        'INSERT INTO messages_fts(rowid,user_text,assistant_text,tool_text,identifiers,user_cjk,assistant_cjk) VALUES (?,?,?,?,?,?,?)'
+      insertFts: prepareFts(
+        'INSERT INTO messages_fts(rowid,user_text,assistant_text,tool_text,identifiers) VALUES (?,?,?,?,?)'
+      ),
+      insertCjkFts: prepareFts(
+        'INSERT INTO messages_cjk_fts(rowid,user_cjk,assistant_cjk) VALUES (?,?,?)'
       )
     }
     insertStatementsByDb.set(db, stmts)
@@ -97,9 +102,12 @@ export function insertSearchMessage(
   const user = message.role === 'user' ? text : ''
   const assistant = message.role === 'assistant' ? text : ''
   const tool = message.role === 'tool' ? text : ''
+  stmts.insertFts.run(id, user, assistant, tool, identifierShadowText(text))
   const userCjk = message.role === 'user' ? cjkBigramText(text) : ''
   const assistantCjk = message.role === 'assistant' ? cjkBigramText(text) : ''
-  stmts.insertFts.run(id, user, assistant, tool, identifierShadowText(text), userCjk, assistantCjk)
+  if (userCjk || assistantCjk) {
+    stmts.insertCjkFts.run(id, userCjk, assistantCjk)
+  }
 }
 
 /** Delete matching metadata and FTS rows in the caller’s transaction; limit retention work per step. */

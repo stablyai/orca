@@ -87,18 +87,17 @@ export function addSyntheticSession(db: SyncDatabase, session: SyntheticSession)
     const user = role === 'user' ? text : ''
     const assistant = role === 'assistant' ? text : ''
     const tool = role === 'tool' ? `${text} ${toolText}`.trim() : toolText
+    db.prepare(
+      'INSERT INTO messages_fts(rowid,user_text,assistant_text,tool_text,identifiers) VALUES (?,?,?,?,?)'
+    ).run(messageId, user, assistant, tool, identifierShadowText(`${text} ${toolText}`))
     const userCjk = role === 'user' ? cjkBigramText(text) : ''
     const assistantCjk = role === 'assistant' ? cjkBigramText(text) : ''
-    db.prepare(
-      'INSERT INTO messages_fts(rowid,user_text,assistant_text,tool_text,identifiers,user_cjk,assistant_cjk) VALUES (?,?,?,?,?,?,?)'
-    ).run(
-      messageId,
-      user,
-      assistant,
-      tool,
-      identifierShadowText(`${text} ${toolText}`),
-      userCjk,
-      assistantCjk
-    )
+    if (userCjk || assistantCjk) {
+      db.prepare('INSERT INTO messages_cjk_fts(rowid,user_cjk,assistant_cjk) VALUES (?,?,?)').run(
+        messageId,
+        userCjk,
+        assistantCjk
+      )
+    }
   }
 }

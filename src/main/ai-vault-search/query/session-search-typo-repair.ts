@@ -1,5 +1,6 @@
 import type SyncDatabase from '../../sqlite/sync-database'
 import type { SessionSearchScope } from './session-search-engine-types'
+import { hasCjkText } from '../storage/session-search-cjk-segmentation'
 import { orExpression, planSessionSearchQuery, quoteFtsTerm } from './session-search-query-planner'
 import { SessionSearchPostings } from './session-search-postings'
 
@@ -81,7 +82,11 @@ export class SessionSearchTypoRepair {
     vocabulary = new SessionSearchVocabularyBudget()
   ): string | null {
     const lowered = term.toLowerCase()
-    if (lowered.length < MIN_TERM_LENGTH || lowered.length > MAX_TERM_LENGTH) {
+    if (
+      hasCjkText(lowered) ||
+      lowered.length < MIN_TERM_LENGTH ||
+      lowered.length > MAX_TERM_LENGTH
+    ) {
       return null
     }
     const ownExpression = orExpression(

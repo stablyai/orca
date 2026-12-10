@@ -4,6 +4,8 @@ import type { SessionSearchFrozenHit } from './session-search-ranked-cursor'
 import { SessionSearchCursorError } from './session-search-page-cursor'
 import { readIndexGeneration } from '../storage/session-search-index-generation'
 import type { RankedSession, MessageRow, SessionRow } from './session-search-hit-ranking'
+import { hasCjkText } from '../storage/session-search-cjk-segmentation'
+import { runCjkSearch } from './session-search-cjk-retrieval'
 import {
   andExpression,
   orExpression,
@@ -17,16 +19,22 @@ import {
   SessionSearchTypoRepair,
   SessionSearchVocabularyBudget
 } from './session-search-typo-repair'
-import { SessionSearchPostings, SESSION_SEARCH_MESSAGE_CANDIDATES } from './session-search-postings'
+import {
+  SessionSearchPostings,
+  SESSION_SEARCH_MESSAGE_CANDIDATES,
+  type SessionSearchFtsTable
+} from './session-search-postings'
 
 const RECENT_PAGE_ROWS = 512
 // Leave SQLite parameter capacity for filter values as well as session IDs.
 const SESSION_ID_BATCH = 500
 const RECENT_SCAN_FACTOR = 20
 
-// BM25 column order: user, assistant, tool, identifiers, user_cjk, assistant_cjk.
-const FULL_WEIGHTS = '3.0, 2.0, 1.0, 1.0, 3.0, 2.0'
-const CONVERSATION_WEIGHTS = '3.0, 2.0, 0.0, 0.0, 3.0, 2.0'
+// BM25 column order: user, assistant, tool, identifiers.
+const FULL_WEIGHTS = '3.0, 2.0, 1.0, 1.0'
+const CONVERSATION_WEIGHTS = '3.0, 2.0, 0.0, 0.0'
+// BM25 column order for messages_cjk_fts: user_cjk, assistant_cjk.
+const CJK_WEIGHTS = '3.0, 2.0'
 
 // Keep SQL text stable for statement-cache reuse.
 const SESSION_COLUMN_LIST = (
@@ -99,6 +107,14 @@ export class SessionSearchRetrieval {
       [...new Set(rows.map((row) => row.session_row_id))].flatMap(
         (id) => sessionCache.get(id) ?? []
       )
+    if (plan.phrase.some(hasCjkText)) {
+      return runCjkSearch(
+        plan,
+        (expression, table) => this.matchTable(expression, scope, postings, table),
+        () => postings.exhausted,
+        sessionsFor
+      )
+    }
     const exact = this.phraseThenAnd(plan, match)
     if (exact) {
       return {
@@ -267,9 +283,18 @@ export class SessionSearchRetrieval {
     scope: RetrievalScope,
     postings: SessionSearchPostings
   ): MessageRow[] {
+    return this.matchTable(expression, scope, postings, 'messages_fts')
+  }
+
+  private matchTable(
+    expression: string,
+    scope: RetrievalScope,
+    postings: SessionSearchPostings,
+    table: SessionSearchFtsTable
+  ): MessageRow[] {
     const rows: MessageRow[] = []
-    for (const row of postings.matching(expression)) {
-      rows.push(row)
+    for (const row of postings.matching(expression, table)) {
+      rows.push({ ...row })
       if (rows.length >= SESSION_SEARCH_MESSAGE_CANDIDATES) {
         break
       }
@@ -279,12 +304,15 @@ export class SessionSearchRetrieval {
     }
     const admitted = new Map(rows.map((row) => [row.rowid, row]))
     const ids = [...admitted.keys()]
+    const weights = table === 'messages_fts' ? scopedWeights(scope.scope) : CJK_WEIGHTS
+    const matchExpr =
+      table === 'messages_fts' ? scopedExpression(scope.scope, expression) : expression
     // Why: one range cursor retains BM25's corpus statistics across all admitted rows.
     const scores = this.db
-      .prepare(`SELECT rowid, -bm25(messages_fts, ${scopedWeights(scope.scope)}) AS score
-        FROM messages_fts WHERE messages_fts MATCH ?
+      .prepare(`SELECT rowid, -bm25(${table}, ${weights}) AS score
+        FROM ${table} WHERE ${table} MATCH ?
         AND rowid >= CAST(? AS INTEGER) AND rowid <= CAST(? AS INTEGER)`)
-      .iterate(scopedExpression(scope.scope, expression), Math.min(...ids), Math.max(...ids))
+      .iterate(matchExpr, Math.min(...ids), Math.max(...ids))
     for (const score of scores) {
       const row = admitted.get(Number(score.rowid))
       if (row) {

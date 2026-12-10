@@ -1,5 +1,4 @@
 import type { SessionSearchScope } from './session-search-engine-types'
-import { expandCjkToken, isSingleCjkChar } from '../storage/session-search-cjk-segmentation'
 import { identifierShadowTerms } from '../storage/session-search-identifier-split'
 
 // Match unicode61 token characters; session-search-fts5-contract.test.ts checks against SQLite.
@@ -41,11 +40,9 @@ export function indexTokens(query: string, limit = Number.POSITIVE_INFINITY): st
     const token = match[0]
     // Ignore punctuation-only tokens even though FTS5 indexes them.
     if (/[\p{L}\p{N}\p{Co}]/u.test(token)) {
-      for (const expanded of expandCjkToken(token)) {
-        out.push(expanded)
-        if (out.length >= limit) {
-          return out
-        }
+      out.push(token)
+      if (out.length >= limit) {
+        break
       }
     }
   }
@@ -85,12 +82,11 @@ export function planSessionSearchQuery(
 
 // Quote terms so punctuation is searched literally rather than parsed as FTS syntax.
 export function quoteFtsTerm(term: string): string {
-  const escaped = `"${term.replaceAll('"', '""')}"`
-  return isSingleCjkChar(term) ? `${escaped}*` : escaped
+  return `"${term.replaceAll('"', '""')}"`
 }
 
 export function phraseExpression(terms: readonly string[]): string {
-  return `"${terms.join(' ').replaceAll('"', '""')}"`
+  return quoteFtsTerm(terms.join(' '))
 }
 
 export function andExpression(terms: readonly string[]): string {
@@ -101,7 +97,7 @@ export function orExpression(terms: readonly string[]): string {
   return terms.map(quoteFtsTerm).join(' OR ')
 }
 
-const CONVERSATION_COLUMNS = '{user_text assistant_text user_cjk assistant_cjk}'
+const CONVERSATION_COLUMNS = '{user_text assistant_text}'
 
 // Parenthesize the expression so the column filter applies to every term.
 export function scopedExpression(scope: SessionSearchScope, expression: string): string {

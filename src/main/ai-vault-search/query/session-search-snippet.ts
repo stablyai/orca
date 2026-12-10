@@ -1,5 +1,5 @@
 import type SyncDatabase from '../../sqlite/sync-database'
-import { hasCjkText, reconstructCjkHighlights } from '../storage/session-search-cjk-segmentation'
+import { hasCjkText, splitMixedCjkToken } from '../storage/session-search-cjk-segmentation'
 import {
   SESSION_SEARCH_SNIPPET_MARK_CLOSE,
   SESSION_SEARCH_SNIPPET_MARK_OPEN
@@ -38,9 +38,15 @@ export function sessionSearchSnippet(
   plan: SessionSearchQueryPlan,
   route: SessionSearchRoute
 ): SessionSearchSnippet {
-  // Prefer prose over identifier fragments; exclude synthetic CJK bigram columns from snippet().
+  if (plan.terms.some(hasCjkText)) {
+    const cjkSnippet = buildCjkSourceSnippet(db, rowid, plan)
+    if (cjkSnippet !== null) {
+      return cjkSnippet
+    }
+  }
+  // Prefer prose over identifier fragments; -1 covers shadow-only matches.
   // The MATCH expression already restricts columns to the requested scope.
-  const columns = [0, 1, 2, 3]
+  const columns = [0, 1, 2, -1]
   // Compare marked and plain renderings so content cannot pose as a highlight.
   const select = columns
     .flatMap((column, index) => [
@@ -65,16 +71,6 @@ export function sessionSearchSnippet(
     const index = columns.findIndex(
       (_column, at) => row[`c${at}`] !== undefined && row[`c${at}`] !== row[`p${at}`]
     )
-    if (index !== -1 && index < 3) {
-      const pieces = splitMarks(row[`c${index}`]!, row[`p${index}`]!)
-      return pieces === null ? EMPTY_SNIPPET : renderSnippet(pieces)
-    }
-    if (plan.terms.some(hasCjkText)) {
-      const cjkSnippet = buildCjkSourceSnippet(db, rowid, plan)
-      if (cjkSnippet !== null) {
-        return cjkSnippet
-      }
-    }
     if (index === -1) {
       return EMPTY_SNIPPET
     }
@@ -91,22 +87,31 @@ function buildCjkSourceSnippet(
   plan: SessionSearchQueryPlan
 ): SessionSearchSnippet | null {
   const source = db
-    .prepare('SELECT user_text, assistant_text FROM messages_fts WHERE rowid = ?')
+    .prepare(
+      `SELECT messages_fts.user_text, messages_fts.assistant_text FROM messages_fts
+       JOIN messages m ON m.id = messages_fts.rowid
+       JOIN sessions s ON s.id = m.session_row_id
+       WHERE messages_fts.rowid = ?`
+    )
     .get(rowid)
   if (!source || typeof source !== 'object') {
     return null
   }
   const userText = typeof source.user_text === 'string' ? source.user_text : ''
   const assistantText = typeof source.assistant_text === 'string' ? source.assistant_text : ''
-  const needles = [
-    ...new Set([
-      ...reconstructCjkHighlights(plan.phrase),
-      ...reconstructCjkHighlights(plan.terms),
-      ...plan.terms
-    ])
-  ]
-    .filter((needle) => needle.length > 0)
-    .sort((left, right) => right.length - left.length)
+  const rawTerms = [...plan.phrase, ...plan.terms]
+  const expanded: string[] = []
+  for (const term of rawTerms) {
+    if (term.length === 0) {
+      continue
+    }
+    expanded.push(term)
+    if (hasCjkText(term)) {
+      const split = splitMixedCjkToken(term)
+      expanded.push(...split.cjkRuns, ...split.nonCjkParts)
+    }
+  }
+  const needles = [...new Set(expanded)].sort((left, right) => right.length - left.length)
   if (needles.length === 0) {
     return null
   }
@@ -122,29 +127,47 @@ function buildCjkSourceSnippet(
   return null
 }
 
+/** Map folded UTF-16 offsets back to original offsets so expanding case folds (e.g. İ -> i̇) stay aligned. */
+function lowercaseWithIndexMap(text: string): { lower: string; toOrig: number[] } {
+  let lower = ''
+  const toOrig: number[] = []
+  let origOffset = 0
+  for (const ch of text) {
+    const folded = ch.toLowerCase()
+    for (let i = 0; i < folded.length; i += 1) {
+      toOrig.push(origOffset)
+    }
+    lower += folded
+    origOffset += ch.length
+  }
+  toOrig.push(text.length)
+  return { lower, toOrig }
+}
+
 function highlightSubstringWindow(
   text: string,
   needles: readonly string[]
 ): SessionSearchSnippet | null {
-  const lowered = text.toLowerCase()
+  const { lower: lowered, toOrig: textToOrig } = lowercaseWithIndexMap(text)
   const loweredNeedles = needles.map((needle) => needle.toLowerCase())
-  let firstIndex = -1
+  let firstLowerIndex = -1
   for (const needle of loweredNeedles) {
     const at = lowered.indexOf(needle)
-    if (at !== -1 && (firstIndex === -1 || at < firstIndex)) {
-      firstIndex = at
+    if (at !== -1 && (firstLowerIndex === -1 || at < firstLowerIndex)) {
+      firstLowerIndex = at
     }
   }
-  if (firstIndex === -1) {
+  if (firstLowerIndex === -1) {
     return null
   }
+  const firstOrigIndex = textToOrig[firstLowerIndex]!
   // Slice on code-point boundaries around the first match.
-  const prefixPoints = Array.from(text.slice(0, firstIndex))
+  const prefixPoints = Array.from(text.slice(0, firstOrigIndex))
   const startPoint = Math.max(0, prefixPoints.length - CJK_SNIPPET_BEFORE)
   const allPoints = Array.from(text)
   const endPoint = Math.min(allPoints.length, startPoint + CJK_SNIPPET_WINDOW)
   const windowText = allPoints.slice(startPoint, endPoint).join('')
-  const windowLower = windowText.toLowerCase()
+  const { lower: windowLower, toOrig: windowToOrig } = lowercaseWithIndexMap(windowText)
   const spans: { start: number; end: number }[] = []
   let cursor = 0
   while (cursor < windowLower.length) {
@@ -163,7 +186,11 @@ function highlightSubstringWindow(
     if (bestStart === -1) {
       break
     }
-    spans.push({ start: bestStart, end: bestStart + bestLength })
+    const origStart = windowToOrig[bestStart]!
+    const origEnd = windowToOrig[bestStart + bestLength]!
+    if (origEnd > origStart) {
+      spans.push({ start: origStart, end: origEnd })
+    }
     cursor = bestStart + bestLength
   }
   if (spans.length === 0) {

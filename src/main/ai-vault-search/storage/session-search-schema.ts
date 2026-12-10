@@ -68,10 +68,17 @@ CREATE TABLE IF NOT EXISTS messages(
   text_truncated INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS messages_session ON messages(session_row_id);
--- Conversation scope filters user/assistant columns (including CJK bigrams) within this table.
+-- Conversation scope filters user/assistant columns within this table.
 CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
-  user_text, assistant_text, tool_text, identifiers, user_cjk, assistant_cjk, ${TOKENIZER}, detail=full
+  user_text, assistant_text, tool_text, identifiers, ${TOKENIZER}, detail=full
 );
+-- Dedicated CJK bigram index keeps synthetic token lengths out of ASCII BM25 normalization.
+CREATE VIRTUAL TABLE IF NOT EXISTS messages_cjk_fts USING fts5(
+  user_cjk, assistant_cjk, ${TOKENIZER}, detail=full
+);
+CREATE TRIGGER IF NOT EXISTS messages_cjk_fts_delete AFTER DELETE ON messages BEGIN
+  DELETE FROM messages_cjk_fts WHERE rowid = OLD.id;
+END;
 `
 // Reread transcripts indexed before a parser fix once, without a schema bump. A partial cursor
 // forces a whole read without counting as due, so unreachable roots cannot hold the index in
@@ -164,6 +171,7 @@ export function openSessionSearchDatabase(path: string): SyncDatabase {
       db.prepare("INSERT INTO messages_fts(messages_fts, rank) VALUES ('automerge', 8)").run()
       // Older Cursor rows omitted the file-time fallback; repair metadata without rereading transcripts.
       db.exec(`
+        INSERT INTO messages_cjk_fts(messages_cjk_fts, rank) VALUES ('automerge', 8);
         UPDATE sessions SET updated_at = (
           SELECT strftime('%Y-%m-%dT%H:%M:%fZ', CAST(files.mtime_ms AS INTEGER) / 1000.0, 'unixepoch')
           FROM files WHERE files.path = sessions.file_path AND files.session_row_id = sessions.id
