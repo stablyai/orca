@@ -118,14 +118,14 @@ export function queuedSendOptions(
 }
 
 /** Interrupt & send on a pick ends the running turn only when the drain would hand this card over
- *  next; behind another card, an edit or a pause, it would not. */
+ *  next; behind another card, an edit, a pause or a send the agent still owes, it would not. */
 export async function turnToInterrupt(
   journal: Pick<SqlAgentSessionJournal, 'queuedMessages'>,
   row: QueuedMessageRow,
   picksOtherAgent: boolean,
   work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>
 ): Promise<string | null> {
-  if (!picksOtherAgent) {
+  if (!picksOtherAgent || work.queueState().owedEnteredSubmissions.length > 0) {
     return null
   }
   const next = await journal.queuedMessages.nextInputCard()
@@ -166,7 +166,8 @@ export function interruptTurnForPick(
       logger.warn('interrupting the turn for a picked card failed', {
         scope: 'queued-send',
         sessionId,
-        error
+        // The name only: a provider's exit message can carry its output.
+        error: error instanceof Error ? error.name : typeof error
       })
   )
 }
