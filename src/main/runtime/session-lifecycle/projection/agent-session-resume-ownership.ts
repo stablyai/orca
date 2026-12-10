@@ -117,7 +117,10 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
       return undefined
     }
     if (
-      !restoredPaneResumesAgent(stored, this.store?.getSettings().terminalResumeAgentsOnRestore)
+      !restoredPaneResumesAgent(
+        stored ?? undefined,
+        this.store?.getSettings().terminalResumeAgentsOnRestore
+      )
     ) {
       return {}
     }
