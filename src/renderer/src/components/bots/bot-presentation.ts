@@ -143,13 +143,13 @@ export function botErrorMessage(error: unknown): string {
   if (error instanceof Error && error.message === BOT_REPORTS_TO_CYCLE) {
     return translate(
       'bots.errors.reportsToCycle',
-      'That bot reports to this one, or the line above it loops, so the change would make a loop.'
+      "Couldn't save that reporting line. The lines on its computer may have changed, or one of them loops. Run `orca bot list` to see them as they are now."
     )
   }
   if (error instanceof Error && error.message === BOT_REPORTS_TO_UNKNOWN) {
     return translate(
       'bots.errors.reportsToUnknown',
-      'That bot, or a bot above it in its line, is no longer on this computer.'
+      "Couldn't save that reporting line. That bot, or one above it in its line, may no longer be on its computer. Run `orca bot list` to see the lines as they are now."
     )
   }
   if (error instanceof Error && error.message === 'bot_folder_not_owned') {
