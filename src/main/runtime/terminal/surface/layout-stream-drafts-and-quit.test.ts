@@ -228,7 +228,8 @@ async function createRealQuitHarness() {
   const readDiskState = (): PersistedState => {
     const reader = new ProfileStateSqliteAuthority(dbPath, 'quit-suppress-test')
     try {
-      return JSON.parse(reader.readSerializedState() ?? '{}') as PersistedState
+      const state: PersistedState = JSON.parse(reader.readSerializedState() ?? '{}')
+      return state
     } finally {
       reader.close()
     }

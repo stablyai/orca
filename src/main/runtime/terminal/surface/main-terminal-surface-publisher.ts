@@ -23,10 +23,8 @@ import { verifyScheduledMainSurfaces } from './terminal-surface-oracle'
 import { WindowMountContributions } from './window-mount-contributions'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import {
-  createMainTerminalSurfaceIndex,
-  mergeDeferredSurfaceRefresh
-} from './main-surface-publisher-helpers'
+import { mergeDeferredSurfaceRefresh } from './deferred-surface-refresh'
+import { createMainTerminalSurfaceIndex } from './main-terminal-surface-index-factory'
 
 export class MainSurfacePublisher {
   private readonly index: TerminalSurfaceIndex
