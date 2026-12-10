@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import type { ExecFileException } from 'node:child_process'
 import { platform } from 'node:os'
+import type { EmulatorDevice } from './backends/emulator-backend'
 import { EmulatorError } from './emulator-errors'
 import { emulatorFailureText } from '../../shared/emulator/emulator-failure-copy'
 import { execServeSimCommand, type ServeSimExecutable } from './serve-sim-execution'
@@ -180,6 +181,20 @@ export async function ensureSimulatorBooted(udid: string): Promise<boolean> {
     }
   }
   return true
+}
+
+export function toIosEmulatorDevice(device: SimulatorDevice): EmulatorDevice {
+  return {
+    backend: 'ios',
+    id: device.udid,
+    name: device.name,
+    state:
+      device.state === 'Booted' ? 'booted' : device.state === 'Booting' ? 'booting' : 'shutdown',
+    detail: device.runtime,
+    lastUsedAt: device.lastUsedAt,
+    availabilityError: device.availabilityError,
+    isAvailable: device.isAvailable !== false
+  }
 }
 
 export async function shutdownSimulatorDevice(udid: string): Promise<void> {
