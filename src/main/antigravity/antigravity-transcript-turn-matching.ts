@@ -164,6 +164,43 @@ export function findAntigravityReconcileMatchedPrefix(
   return rewindTo
 }
 
+/**
+ * Confirms an at-rest rewind before tombstoning native turns: a real rewind diverges and stays
+ * diverged, whereas a single-turn matcher miss lines up again on later turns at the same index.
+ */
+export function antigravityRewindIsConfirmed(
+  journalTurns: readonly AntigravityJournalTurn[],
+  transcriptTurns: readonly AntigravityTranscriptTurn[],
+  matchedPrefix: number
+): boolean {
+  let hasNativeTail = false
+  for (let index = matchedPrefix; index < journalTurns.length; index++) {
+    if (!journalTurns[index]!.importedOnly) {
+      hasNativeTail = true
+      break
+    }
+  }
+  if (!hasNativeTail) {
+    return true
+  }
+  const commonLength = Math.min(journalTurns.length, transcriptTurns.length)
+  for (let index = matchedPrefix + 1; index < commonLength; index++) {
+    const journalTurn = journalTurns[index]!
+    const transcriptTurn = transcriptTurns[index]!
+    if (
+      journalTurn.userItemId !== null &&
+      (journalTurn.hasNonText && journalTurn.userTextEmpty
+        ? transcriptTurn.user !== null &&
+          journalTurn.hasAssistText &&
+          antigravityAssistantsMatch(journalTurn, transcriptTurn)
+        : antigravityUserPromptsMatch(journalTurn, transcriptTurn))
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
 /** Leaves out steers agy has not recorded, since their absence from the transcript is not a rewind. */
 export function withoutUnrecordedAntigravitySteers(
   journalTurns: readonly AntigravityJournalTurn[],
