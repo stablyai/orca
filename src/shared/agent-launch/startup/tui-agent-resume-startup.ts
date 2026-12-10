@@ -55,10 +55,15 @@ export function buildAgentResumeStartupPlan(args: {
   if (!resumeArgv) {
     return null
   }
-  // Why: a chat started in WSL cannot resume on Windows, or the reverse.
+  // Why: WSL and Windows chats can't resume on each other; a resume by transcript path still reads across.
+  const { cwd, transcriptPath } = args.providerSession
   if (
     agentSessionRecordedOnAnotherOs(
-      args.providerSession,
+      {
+        cwd,
+        transcriptPath:
+          transcriptPath && !resumeArgv.includes(transcriptPath) ? transcriptPath : undefined
+      },
       args.agentHostPlatform === undefined ? args.platform : args.agentHostPlatform
     )
   ) {

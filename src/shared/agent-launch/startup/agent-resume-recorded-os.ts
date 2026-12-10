@@ -2,7 +2,7 @@ import {
   isPosixAbsolutePath,
   isWindowsAbsolutePathLike
 } from '../../file-access/cross-platform-path'
-import { isWslUncPath } from '../../file-access/wsl-paths'
+import { isWslUncPath, normalizeWindowsTranscriptPath } from '../../file-access/wsl-paths'
 
 // Git Bash reports `/c/...` for a native Windows process; that is still this OS.
 const MSYS_DRIVE_PATH = /^\/[A-Za-z](?:\/|$)/
@@ -20,14 +20,17 @@ export function agentSessionRecordedOnAnotherOs(
   if (!agentHostPlatform) {
     return false
   }
-  const { cwd, transcriptPath } = session
+  const { cwd } = session
   // Why the cwd wins: a shared config dir can hold a WSL session's transcript at a Windows path.
   if (agentHostPlatform === 'win32') {
+    // Why normalize: hooks spell Windows paths `/C:/...`, which is not a Linux path.
+    const transcriptPath =
+      session.transcriptPath && normalizeWindowsTranscriptPath(session.transcriptPath, 'win32')
     return cwd
       ? isPosixAbsolutePath(cwd) && !MSYS_DRIVE_PATH.test(cwd)
       : Boolean(transcriptPath && isLinuxPathOnWindows(transcriptPath))
   }
   return cwd
     ? isWindowsAbsolutePathLike(cwd)
-    : Boolean(transcriptPath && DRIVE_PATH.test(transcriptPath))
+    : Boolean(session.transcriptPath && DRIVE_PATH.test(session.transcriptPath))
 }

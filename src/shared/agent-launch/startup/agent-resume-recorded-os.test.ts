@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildAgentResumeStartupPlan } from './tui-agent-resume-startup'
+import { buildAiVaultLocalResumeStartup } from '../../ai-vault/resume/ai-vault-resume-startup'
 
 const claudeIn = (cwd: string) => ({ key: 'session_id', id: 's-1', cwd }) as const
 
@@ -119,4 +120,57 @@ describe('a recorded folder outranks the transcript location', () => {
       plan('win32', 'C:\\repo', '\\\\wsl.localhost\\Ubuntu\\home\\me\\.claude\\s-1.jsonl')
     ).not.toBeNull()
   })
+})
+
+describe('transcripts that stay readable across the boundary', () => {
+  it('reads a hook-spelled /C:/ transcript as Windows', () => {
+    expect(
+      buildAgentResumeStartupPlan({
+        agent: 'claude',
+        providerSession: {
+          key: 'session_id',
+          id: 's-1',
+          transcriptPath: '/C:/Users/me/.claude/projects/C--repo/s-1.jsonl'
+        },
+        cmdOverrides: {},
+        platform: 'win32',
+        shell: 'powershell'
+      })
+    ).not.toBeNull()
+  })
+
+  it('opens a Pi session on a WSL share by its path from Windows', () => {
+    const plan = buildAgentResumeStartupPlan({
+      agent: 'pi',
+      providerSession: {
+        key: 'session_id',
+        id: 's-1',
+        transcriptPath: '\\\\wsl.localhost\\Ubuntu\\home\\me\\.pi\\sessions\\s-1.jsonl'
+      },
+      cmdOverrides: {},
+      platform: 'win32',
+      shell: 'powershell'
+    })
+    expect(plan!.launchCommand).toContain(
+      "'\\\\wsl.localhost\\Ubuntu\\home\\me\\.pi\\sessions\\s-1.jsonl'"
+    )
+    expect(plan!.launchConfig).toBeDefined()
+  })
+})
+
+it('resumes an AI Vault Pi session on a WSL share by its path, with a launch record', () => {
+  const startup = buildAiVaultLocalResumeStartup({
+    session: {
+      agent: 'pi',
+      sessionId: 's-1',
+      cwd: null,
+      codexHome: null,
+      filePath: '\\\\wsl.localhost\\Ubuntu\\home\\me\\.pi\\sessions\\s-1.jsonl'
+    },
+    host: { platform: 'win32', codexHome: null, liveShell: 'powershell' },
+    settings: null,
+    embedCwd: false
+  })
+  expect(startup.command).toContain('wsl.localhost')
+  expect(startup.launchConfig).toBeDefined()
 })
