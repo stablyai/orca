@@ -299,8 +299,9 @@ export async function linkBotOwnSkills(
           manifestDirty,
           copyAgentsFolder: shouldCopyAgentsFolder,
           platform,
-          createLink: (source, target, entry) =>
-            createSkillLink(source, target, folder, entry, platform)
+          createLink: async (source, target, entry) => {
+            await createSkillLink(source, target, folder, entry, platform)
+          }
         })
         continue
       }

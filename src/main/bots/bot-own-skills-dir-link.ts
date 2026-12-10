@@ -1,10 +1,12 @@
-import { mkdir, readdir, readlink, rmdir, symlink, unlink } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { mkdir, readdir, readlink, rename, rmdir, symlink, unlink } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { BOT_OWN_SKILLS_FOLDER } from '../../shared/bots/bot-package'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import { sameSkillPath } from './bot-skill-copy-tree'
 
-const trimSlash = (value: string) => value.replace(/[\\/]+$/, '')
+const trimSlash = (value: string, platform: NodeJS.Platform) =>
+  value.replace(platform === 'win32' ? /[\\/]+$/ : /\/+$/, '')
 
 export async function createSkillLink(
   source: string,
@@ -12,12 +14,14 @@ export async function createSkillLink(
   folder: string,
   entry: string,
   platform: NodeJS.Platform
-): Promise<void> {
-  await symlink(source, target, platform === 'win32' ? 'junction' : 'dir').catch(
+): Promise<boolean> {
+  return symlink(source, target, platform === 'win32' ? 'junction' : 'dir').then(
+    () => true,
     (error: NodeJS.ErrnoException) => {
       if (error.code !== 'EEXIST') {
         console.warn('[bots] a skill link could not be made', folder, entry, error.code)
       }
+      return false
     }
   )
 }
@@ -28,25 +32,43 @@ export async function linksTo(link: string, target: string, platform: NodeJS.Pla
     return false
   }
   const clean = platform === 'win32' ? raw.replace(/^\\\\\?\\/, '') : raw
-  return sameSkillPath(trimSlash(resolve(dirname(link), clean)), trimSlash(target), platform)
+  return sameSkillPath(
+    trimSlash(resolve(dirname(link), clean), platform),
+    trimSlash(target, platform),
+    platform
+  )
 }
 
-async function clearPerSkillLinksDir(dir: string, skillsDir: string, platform: NodeJS.Platform) {
-  try {
-    const entries = await readdir(dir, { withFileTypes: true })
-    for (const e of entries) {
-      if (
-        !e.isSymbolicLink() ||
-        !(await linksTo(join(dir, e.name), join(skillsDir, e.name), platform))
-      ) {
-        return false
-      }
+async function migratePerSkillLinksDir(
+  dir: string,
+  skillsDir: string,
+  folder: string,
+  platform: NodeJS.Platform
+): Promise<'linked' | 'preserved' | 'cleared'> {
+  const entries = await readdir(dir, { withFileTypes: true }).catch(() => null)
+  if (!entries) {
+    return 'preserved'
+  }
+  for (const e of entries) {
+    if (
+      !e.isSymbolicLink() ||
+      !(await linksTo(join(dir, e.name), join(skillsDir, e.name), platform))
+    ) {
+      return 'preserved'
     }
+  }
+  const staged = join(dirname(dir), `.skills.orca-link-${process.pid}-${randomUUID()}`)
+  if (!(await createSkillLink(skillsDir, staged, folder, '.', platform))) {
+    return 'preserved'
+  }
+  try {
     await Promise.all(entries.map((e) => unlink(join(dir, e.name))))
     await rmdir(dir)
-    return true
+    await rename(staged, dir)
+    return 'linked'
   } catch {
-    return false
+    await unlink(staged).catch(() => {})
+    return 'cleared'
   }
 }
 
@@ -78,13 +100,24 @@ export async function syncSkillsDirLink(
   if (!canLink || useCopies) {
     return { state, linked: false }
   }
-  if (state === 'real' && !keepReal && (await clearPerSkillLinksDir(dir, skillsDir, platform))) {
-    state = 'missing'
+  if (state === 'real' && !keepReal) {
+    const migrated = await migratePerSkillLinksDir(dir, skillsDir, folder, platform)
+    if (migrated === 'linked') {
+      return { state, linked: true }
+    }
+    if (migrated === 'cleared') {
+      state = await realFolderUnderRoot(home, realHome, segments)
+    }
+    return { state, linked: false }
   }
   if (state === 'missing') {
     await mkdir(dirname(dir), { recursive: true })
-    await createSkillLink(skillsDir, dir, folder, '.', platform)
-    return { state, linked: true }
+    const created = await createSkillLink(skillsDir, dir, folder, '.', platform)
+    const linked = created || (await linksTo(dir, skillsDir, platform))
+    return {
+      state: linked ? state : await realFolderUnderRoot(home, realHome, segments),
+      linked
+    }
   }
   return { state, linked: false }
 }

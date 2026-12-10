@@ -449,6 +449,20 @@ describe('linkBotOwnSkills', () => {
       expect(shareable.skills.map((skill) => skill.name)).toEqual(['mid-chat'])
       expect(shareable.leftOut.filter((entry) => entry.kind === 'skill')).toEqual([])
 
+      // An external symlink placed inside skills/ is excluded from own skills and must still show as left out.
+      await writeText(root, 'outside/external-guide/SKILL.md', skillDoc('external-guide'))
+      await symlink(
+        join(root, 'outside/external-guide'),
+        join(home, 'skills/external-guide'),
+        process.platform === 'win32' ? 'junction' : 'dir'
+      )
+      const withExternal = await readBotShareable({ bot, home, automations: [] })
+      expect(withExternal.skills.map((skill) => skill.name)).toEqual(['mid-chat'])
+      expect(withExternal.leftOut.filter((entry) => entry.kind === 'skill')).toEqual([
+        { kind: 'skill', name: 'external-guide', why: 'outside-home' }
+      ])
+      await rm(join(home, 'skills/external-guide'))
+
       // Re-running chat start is idempotent and leaves the existing directory links untouched.
       const claudeBefore = await lstat(join(home, '.claude/skills'), { bigint: true })
       const agentsBefore = await lstat(join(home, '.agents/skills'), { bigint: true })
