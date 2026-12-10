@@ -2,6 +2,7 @@
 // check, the sessions and panes whose changes are this bot's.
 import type { AgentSessionConversationView } from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { Bot } from '../../shared/bot-types'
+import { currentPlacement } from '../provider-relay/provider-relay-placed-records'
 import type { AgentSessionRecordReader } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import {
   sessionTabPlaceCheck,
@@ -26,7 +27,8 @@ export function botChatRecordShown(record: AgentSessionConversationView): string
     record.provider,
     record.providerHandleChain.length > 0,
     // An unturned chat lists by when its record last changed.
-    record.lastTurn ? null : record.updatedAt
+    record.lastTurn ? null : record.updatedAt,
+    currentPlacement(record)?.kind === 'relayed'
   ])
 }
 
@@ -163,6 +165,12 @@ export function refreshBotChatTreeSessions(
     }
     if (chat) {
       entry.build.chats.set(chat.chatId, chat)
+    } else {
+      // A predecessor can change the rendered chat's eligibility without having its own row.
+      const visibleSession = entry.build.sessionOfChat.get(entry.build.rootOf(sessionId))
+      if (visibleSession && visibleSession !== sessionId) {
+        entry.dirtySessions.add(visibleSession)
+      }
     }
     entry.stamps.set(sessionId, home.stampOf(reader, sessionId))
     entry.shown.set(sessionId, botChatRecordShown(record))
