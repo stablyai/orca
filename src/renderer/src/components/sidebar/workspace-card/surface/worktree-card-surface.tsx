@@ -11,6 +11,7 @@ import { DEFAULT_WORKSPACE_CARD_TEMPLATE } from '../template/default-workspace-c
 import { renderWorkspaceCardTemplate } from '../template/render-workspace-card-template'
 import { WorktreeCardTitleStatusProvider } from './worktree-card-title-status'
 import { WORKTREE_CARD_SURFACE_LEFT_INSET } from '../../worktree-list/rows/indentation'
+import { useSidebarGridCellMark } from './sidebar-grid-cell-mark'
 
 /** Shape, inset and transitions every sidebar card row shares; inactive rows add `worktree-sidebar-card-hover`.
  *  Only opacity fades: hover and active paint snap with the agent row and host pill, so two cards never look selected (#49241). */
@@ -53,6 +54,8 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
   } = card
   const isWindowMarker = Boolean(windowMarkerOwnerKey || windowMarkerLabel)
   const isSleeping = useIsSleepingWorktree(worktree.id) && !isWindowMarker
+  // The active grid cell's row carries the cell's blue frame.
+  const activeGridCell = useSidebarGridCellMark(worktree.id)?.tone === 'active'
   const { newCardStyleV2 } = card
   const geometryFor = (statusLane: boolean) =>
     getWorktreeCardFrameGeometry({
@@ -128,6 +131,7 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
         (isMultiSelected && !isActiveSurface && !isLineageDropTarget) || undefined
       }
       data-worktree-lineage-drop-target={isLineageDropTarget || undefined}
+      data-grid-view-active-cell={(activeGridCell && !isLineageDropTarget) || undefined}
       data-worktree-card-menu-open={card.detailsHoverControl.contextMenuOpen ? 'true' : undefined}
       onClick={handleClick}
       onPointerDown={affiliateListMode ? undefined : handlePointerDown}
