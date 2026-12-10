@@ -507,6 +507,15 @@ orca account rm --agent codex --account old@example.com         # forget a saved
 
 A selection applies to every agent of that provider launched on the host after it — the same switch as the status-bar account menu — not to a single workspace. An email shared by several accounts (one sign-in in two organizations) is refused; pass the id instead. Antigravity has no `system` default, and `account rm` never removes system credentials.
 
+Read each provider's rate-limit windows and pace, the same reading as the usage popover:
+
+```bash
+orca usage
+orca usage --json | jq '.result.providers[] | {provider, windows: [.windows[] | {kind, usedPercent, pace}]}'
+```
+
+`pace.stage` is `reserve`, `on-pace`, or `deficit` against an even burn through the window; `deltaPercent` is the signed distance from it (positive spends fast), and `runsOutInMs` counts from `generatedAt` when the current rate would exhaust the window before it resets. `pace` is `null` until 3% of a window has elapsed or when the provider reports no reset time.
+
 ## Artifacts
 
 Publish HTML or Markdown through the signed-in Orca account. Viewing a public link does not require sign-in; create/list/update/delete do. Publishing follows **Settings → Artifacts → Allow publishing public artifact links** on the device: on by default for new profiles, while profiles created before this default keep their previous setting. Only a human can change it; there is no CLI flag that grants the gate. `list`, `unshare`, and `delete` stay available so you can audit or revoke links after turning publishing off.
