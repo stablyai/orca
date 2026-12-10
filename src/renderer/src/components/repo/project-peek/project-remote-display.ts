@@ -4,6 +4,7 @@ import { normalizeGitRemoteUrl } from '../../../../../shared/git/remotes/git-rem
 import { getGitRemoteProviderIdentity } from '../../../../../shared/project/host-setup/project-host-setup-projection'
 import {
   parseRemoteRepo,
+  resolveGitHostWebScheme,
   type GitHostWebSchemes
 } from '../../right-sidebar/source-control/review/remote-repo'
 
@@ -32,6 +33,18 @@ function githubIdentityFromAvatar(
   return owner && name && rest.length === 0 ? { owner, repo: name } : null
 }
 
+function applyWebScheme(
+  url: string | null,
+  host: string | undefined,
+  schemes?: GitHostWebSchemes | null
+): string | null {
+  if (!url) {
+    return null
+  }
+  const scheme = resolveGitHostWebScheme(host ?? 'github.com', undefined, schemes)
+  return url.replace(/^https:/, `${scheme}:`)
+}
+
 /** The checkout's own remote; a fork's parent is reported separately by the fork indicator. */
 export function getProjectRemoteDisplay(
   repo: RemoteRepo,
@@ -46,7 +59,7 @@ export function getProjectRemoteDisplay(
       owner: github.owner,
       name: github.repo,
       host,
-      webUrl: buildGitHubRepoUrl(github)
+      webUrl: applyWebScheme(buildGitHubRepoUrl(github), github.host, webSchemeByHost)
     }
   }
   const remoteUrl = repo.gitRemoteIdentity?.remoteUrl
