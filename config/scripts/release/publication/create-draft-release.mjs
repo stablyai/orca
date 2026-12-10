@@ -187,6 +187,41 @@ async function verifyUploaderDraft({ base, tag, token, release, fetchImpl, sleep
   throw new Error(`Prepared draft ${tag} is not visible to the uploader`)
 }
 
+async function inspectDraftWindowsArm64WithRetry({
+  repo,
+  release,
+  targetTag,
+  token,
+  fetchImpl,
+  sleep,
+  log,
+  maxAttempts = 3,
+  baseDelayMs = 10_000
+}) {
+  let lastError
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      return await inspectDraftWindowsArm64Assets({
+        repo,
+        release,
+        targetTag,
+        token,
+        fetchImpl
+      })
+    } catch (error) {
+      lastError = error
+      if (attempt < maxAttempts) {
+        const delayMs = attempt * baseDelayMs
+        log(
+          `Draft ${targetTag} Windows ARM64 inspection attempt ${attempt}/${maxAttempts} failed (${error instanceof Error ? error.message : String(error)}); retrying in ${Math.round(delayMs / 1000)}s...`
+        )
+        await sleep(delayMs)
+      }
+    }
+  }
+  throw lastError
+}
+
 export async function createDraftRelease({
   repo,
   tag,
@@ -235,12 +270,14 @@ export async function createDraftRelease({
   let windowsArm64CarryForward = null
   if (!releaseWindowsArm64) {
     const draftArm64 = existingRelease
-      ? await inspectDraftWindowsArm64Assets({
+      ? await inspectDraftWindowsArm64WithRetry({
           repo,
           release: existingRelease,
           targetTag: tag,
           token,
-          fetchImpl
+          fetchImpl,
+          sleep,
+          log
         })
       : null
     if (draftArm64 && !draftArm64.carriedForward) {

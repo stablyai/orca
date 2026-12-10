@@ -500,6 +500,12 @@ async function main() {
     console.log(
       `Verified existing draft Windows ARM64 triple (version ${result.version}, ${mode}, ${result.size} bytes, ${result.chunkCount} blockmap chunks)`
     )
+    if (process.env.GITHUB_OUTPUT) {
+      appendFileSync(
+        process.env.GITHUB_OUTPUT,
+        `arm64_status=${result.carriedForward ? 'reused-carried' : 'reused-fresh'}\n`
+      )
+    }
     return
   }
 

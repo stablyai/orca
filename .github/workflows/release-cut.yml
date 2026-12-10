@@ -1859,26 +1859,27 @@ jobs:
             latest-arm64.yml
           )
           releases_json="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100")"
-          release_assets="$(jq -r --arg tag "$TAG" '.[] | select(.tag_name == $tag) | .assets[] | select(.size > 0 and (.state == null or .state == "uploaded")) | .name' <<<"$releases_json")"
+          # Native Windows jq writes CRLF unless -b is passed; strip \r defensively on windows-2022 Git Bash.
+          release_assets="$(jq -rb --arg tag "$TAG" '.[] | select(.tag_name == $tag) | .assets[] | select(.size > 0 and (.state == null or .state == "uploaded")) | .name' <<<"$releases_json" | tr -d '\r')"
           expected_version="${TAG#v}"
 
           read_draft_manifest_meta() {
             local manifest_name="$1"
             local asset_id manifest_text version size
-            asset_id="$(jq -r --arg tag "$TAG" --arg name "$manifest_name" '.[] | select(.tag_name == $tag) | .assets[] | select(.name == $name and .size > 0 and (.state == null or .state == "uploaded")) | .id' <<<"$releases_json" | head -n 1)"
+            asset_id="$(jq -rb --arg tag "$TAG" --arg name "$manifest_name" '.[] | select(.tag_name == $tag) | .assets[] | select(.name == $name and .size > 0 and (.state == null or .state == "uploaded")) | .id' <<<"$releases_json" | tr -d '\r' | head -n 1)"
             if [ -z "$asset_id" ]; then
               printf '\t\n'
               return 0
             fi
             manifest_text="$(gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id")"
-            version="$(awk -F': ' '/^version:[[:space:]]*/ { v=$2; gsub(/[\r\n"'\'' ]/, "", v); print v; exit }' <<<"$manifest_text")"
-            size="$(awk -F': ' '/^[[:space:]]+size:[[:space:]]*/ { s=$2; gsub(/[\r\n"'\'' ]/, "", s); print s; exit }' <<<"$manifest_text")"
+            version="$(awk -F': ' '/^version:[[:space:]]*/ { v=$2; gsub(/[\r\n"'\'' ]/, "", v); print v; exit }' <<<"$manifest_text" | tr -d '\r')"
+            size="$(awk -F': ' '/^[[:space:]]+size:[[:space:]]*/ { s=$2; gsub(/[\r\n"'\'' ]/, "", s); print s; exit }' <<<"$manifest_text" | tr -d '\r')"
             printf '%s\t%s\n' "$version" "$size"
           }
 
           read_draft_asset_size() {
             local asset_name="$1"
-            jq -r --arg tag "$TAG" --arg name "$asset_name" '.[] | select(.tag_name == $tag) | .assets[] | select(.name == $name and .size > 0 and (.state == null or .state == "uploaded")) | .size' <<<"$releases_json" | head -n 1
+            jq -rb --arg tag "$TAG" --arg name "$asset_name" '.[] | select(.tag_name == $tag) | .assets[] | select(.name == $name and .size > 0 and (.state == null or .state == "uploaded")) | .size' <<<"$releases_json" | tr -d '\r' | head -n 1
           }
 
           missing_x64=()
@@ -1888,7 +1889,8 @@ jobs:
             fi
           done
           if [ "${#missing_x64[@]}" -eq 0 ]; then
-            IFS=$'\t' read -r x64_manifest_version x64_manifest_size < <(read_draft_manifest_meta "latest.yml")
+            x64_meta="$(read_draft_manifest_meta "latest.yml")"
+            IFS=$'\t' read -r x64_manifest_version x64_manifest_size <<<"$x64_meta"
             x64_exe_size="$(read_draft_asset_size "orca-windows-setup.exe")"
             if [ "$x64_manifest_version" != "$expected_version" ]; then
               echo "Draft $TAG has stale latest.yml version '${x64_manifest_version:-<missing>}' (expected $expected_version); treating x64 assets as missing."
@@ -1915,7 +1917,8 @@ jobs:
           if [ "$RELEASE_WINDOWS_ARM64" = "true" ]; then
             # Opt-in recovery must replace carried-forward or partially-clobbered ARM64 assets on draft $TAG.
             if [ "${#missing_arm64[@]}" -eq 0 ]; then
-              IFS=$'\t' read -r arm64_manifest_version arm64_manifest_size < <(read_draft_manifest_meta "latest-arm64.yml")
+              arm64_meta="$(read_draft_manifest_meta "latest-arm64.yml")"
+              IFS=$'\t' read -r arm64_manifest_version arm64_manifest_size <<<"$arm64_meta"
               arm64_exe_size="$(read_draft_asset_size "orca-windows-setup-arm64.exe")"
               if [ "$arm64_manifest_version" != "$expected_version" ]; then
                 echo "Draft $TAG has stale latest-arm64.yml version '${arm64_manifest_version:-<missing>}' (expected $expected_version); treating ARM64 assets as missing so opt-in signing replaces them."
@@ -1966,7 +1969,7 @@ jobs:
             exit 0
           fi
 
-          prior_signing="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100" --jq ".artifacts[] | select(.expired == false and (.name == \"orca-windows-inner-unsigned-$TAG\" or .name == \"orca-windows-unsigned-$TAG\" or .name == \"orca-windows-unsigned-arm64-$TAG\")) | .name")"
+          prior_signing="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100" --jq ".artifacts[] | select(.expired == false and (.name == \"orca-windows-inner-unsigned-$TAG\" or .name == \"orca-windows-unsigned-$TAG\" or .name == \"orca-windows-unsigned-arm64-$TAG\")) | .name" | tr -d '\r')"
           if [ -n "$prior_signing" ]; then
             echo "::error::Windows signing already submitted artifacts or completed signing for $TAG in run $RUN_ID ($prior_signing), while draft $TAG is still missing: ${missing_signed[*]}. Refusing duplicate SignPath submission."
             exit 1
@@ -2094,6 +2097,7 @@ jobs:
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "**Windows ARM64:** carried forward version ``$carriedVersion`` unchanged from ``$carriedSource`` (0 SignPath bytes)."
           }
           Add-Content -Path $env:GITHUB_OUTPUT -Value 'prepared=true'
+          Add-Content -Path $env:GITHUB_OUTPUT -Value 'arm64_status=carried-forward'
 
       - name: Resolve electron-builder download versions
         if: steps.rerun-gate.outputs.run_signing == 'true'
@@ -2506,6 +2510,7 @@ jobs:
           GITHUB_RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
           SIGN_X64: ${{ steps.rerun-gate.outputs.sign_x64 }}
           SIGN_ARM64: ${{ steps.rerun-gate.outputs.sign_arm64 }}
+          ARM64_STATUS: ${{ steps.carry-forward-arm64.outputs.arm64_status }}
         run: |
           if ([string]::IsNullOrWhiteSpace($env:SLACK_WEBHOOK_URL)) {
             throw 'SLACK_WEBHOOK_URL secret is required so release approvers know when SignPath is waiting.'
@@ -2539,8 +2544,10 @@ jobs:
             'x64 + ARM64'
           } elseif ($env:SIGN_ARM64 -eq 'true') {
             'ARM64 only; x64 reused from draft'
-          } else {
+          } elseif ($env:ARM64_STATUS -eq 'carried-forward' -or $env:ARM64_STATUS -eq 'reused-carried') {
             'x64; ARM64 carried forward'
+          } else {
+            'x64 only; ARM64 reused from draft'
           }
           $message = "Orca Windows ($archLabel) release ``$($env:TAG)`` inner-binaries signing request (1 of 2) is ready for SignPath approval.`nSource: ``$sourceRef`` @ $commitLink · cut by $cutBy`n<$requestUrl|Open SignPath signing request>`n<$($env:GITHUB_RUN_URL)|Open GitHub Actions run>"
           $payload = @{
@@ -2899,6 +2906,7 @@ jobs:
           INNER_SIGNING_NEEDED: ${{ steps.stage-inner.outputs.needs_inner_signing }}
           SIGN_X64: ${{ steps.rerun-gate.outputs.sign_x64 }}
           SIGN_ARM64: ${{ steps.rerun-gate.outputs.sign_arm64 }}
+          ARM64_STATUS: ${{ steps.carry-forward-arm64.outputs.arm64_status }}
         run: |
           if ([string]::IsNullOrWhiteSpace($env:SLACK_WEBHOOK_URL)) {
             throw 'SLACK_WEBHOOK_URL secret is required so release approvers know when SignPath is waiting.'
@@ -2920,8 +2928,10 @@ jobs:
             'x64 + ARM64'
           } elseif ($includeArm64) {
             'ARM64 only; x64 reused from draft'
-          } else {
+          } elseif ($env:ARM64_STATUS -eq 'carried-forward' -or $env:ARM64_STATUS -eq 'reused-carried') {
             'x64; ARM64 carried forward'
+          } else {
+            'x64 only; ARM64 reused from draft'
           }
           $noun = if ($isDual) { 'installer signing requests' } else { 'installer signing request' }
           $verb = if ($isDual) { 'are' } else { 'is' }

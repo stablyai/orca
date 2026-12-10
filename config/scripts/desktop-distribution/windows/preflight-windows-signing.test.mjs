@@ -1,9 +1,11 @@
+import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { checkCachedElevateHelpers, summarizeCheck } from '../nsis/replace-cached-nsis-elevate.mjs'
 import { resolveArchLayouts, runWindowsSigningPreflight } from './preflight-windows-signing.mjs'
+import { combineInnerSigningBatch } from './windows-inner-signing-batch.mjs'
 
 function seedValidWorkspace(
   rootDir,
@@ -215,5 +217,104 @@ describe('preflight-windows-signing', () => {
       probe: async () => ({ path: null, error: 'toolset download failed' })
     })
     expect(summarizeCheck(probeFailed).exitCode).toBe(1)
+  })
+
+  it('passes preflight after combineInnerSigningBatch promotes smallest cached .exe or .node on single-type misses', () => {
+    const makePe = (text) => {
+      const peOffset = 0x80
+      const optOffset = peOffset + 24
+      const headerSize = optOffset + 240
+      const payload = Buffer.from(text, 'utf8')
+      const buf = Buffer.alloc(headerSize + payload.length)
+      buf[0] = 0x4d
+      buf[1] = 0x5a
+      buf.writeUInt32LE(peOffset, 0x3c)
+      buf.write('PE\0\0', peOffset, 'ascii')
+      buf.writeUInt16LE(0x20b, optOffset)
+      buf.writeUInt32LE(16, optOffset + 108)
+      payload.copy(buf, headerSize)
+      return buf
+    }
+    const signPe = (unsignedBuf) => {
+      const peOffset = unsignedBuf.readUInt32LE(0x3c)
+      const optOffset = peOffset + 24
+      const padLen = (8 - (unsignedBuf.length % 8)) % 8
+      const certBytes = Buffer.from('FAKE_CERT')
+      const signed = Buffer.concat([unsignedBuf, Buffer.alloc(padLen), certBytes])
+      signed.writeUInt32LE(0x12345678, optOffset + 64)
+      signed.writeUInt32LE(unsignedBuf.length + padLen, optOffset + 144)
+      signed.writeUInt32LE(certBytes.length, optOffset + 148)
+      return signed
+    }
+    const sha = (buf) => createHash('sha256').update(buf).digest('hex')
+
+    rootDir = mkdtempSync(join(tmpdir(), 'orca-win-preflight-promote-'))
+    const runScenario = (name, { missOnly }) => {
+      const dir = join(rootDir, name)
+      const cacheDir = join(dir, 'pe-cache')
+      mkdirSync(cacheDir, { recursive: true })
+      const files = {
+        'Orca.exe': makePe('orca-'.repeat(200)),
+        'resources/bin/orca.exe': makePe('cli'),
+        'resources/bin/orca-agent-hook.exe': makePe('hook'),
+        'resources/bin/orca-terminal-host.exe': makePe('host'),
+        'resources/elevate.exe': makePe('el'),
+        'resources/node_modules/node-pty/build/Release/conpty_console_list.node': makePe('node'),
+        'uninstaller/orca-uninstaller.exe': makePe('uninstaller')
+      }
+      for (const [rel, buf] of Object.entries(files)) {
+        const unpackedPath = join(dir, 'dist', 'win-unpacked', ...rel.split('/'))
+        const stagePath = join(dir, 'inner-in', 'x64', 'signing-stage', ...rel.split('/'))
+        mkdirSync(join(unpackedPath, '..'), { recursive: true })
+        mkdirSync(join(stagePath, '..'), { recursive: true })
+        if (rel !== 'uninstaller/orca-uninstaller.exe') {
+          writeFileSync(unpackedPath, buf)
+        }
+        writeFileSync(stagePath, buf)
+        const isMiss =
+          (missOnly === 'node' && rel.endsWith('.node')) ||
+          (missOnly === 'exe' && rel === 'resources/bin/orca.exe')
+        if (!isMiss) {
+          const ext = rel.endsWith('.node') ? '.node' : '.exe'
+          writeFileSync(join(cacheDir, `${sha(buf)}${ext}`), signPe(buf))
+        }
+      }
+      writeFileSync(
+        join(dir, 'dist', 'latest.yml'),
+        'version: 1.4.302\nfiles:\n  - url: orca-windows-setup.exe\n    sha512: abc123==\n    size: 1000\npath: orca-windows-setup.exe\nsha512: abc123==\n'
+      )
+      writeFileSync(
+        join(dir, 'inner-in', 'x64', 'inner-signing-list.txt'),
+        `${Object.keys(files)
+          .filter((r) => r !== 'uninstaller/orca-uninstaller.exe')
+          .map((r) => r.replaceAll('/', '\\'))
+          .join('\n')}\n`
+      )
+      combineInnerSigningBatch({
+        inputDir: join(dir, 'inner-in'),
+        outputDir: join(dir, 'combined-inner-stage'),
+        manifestPath: join(dir, 'inner-signing-manifest.json'),
+        listOutputDir: dir,
+        cacheDir,
+        arches: ['x64']
+      })
+      return runWindowsSigningPreflight({
+        workspaceDir: dir,
+        cacheDir,
+        archLayouts: resolveArchLayouts('x64'),
+        checkRepoScripts: false
+      })
+    }
+
+    expect(runScenario('node-only-miss', { missOnly: 'node' })).toEqual({
+      ok: true,
+      needsSigning: true,
+      errors: []
+    })
+    expect(runScenario('exe-only-miss', { missOnly: 'exe' })).toEqual({
+      ok: true,
+      needsSigning: true,
+      errors: []
+    })
   })
 })

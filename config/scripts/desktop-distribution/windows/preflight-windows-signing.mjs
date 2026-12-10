@@ -266,6 +266,7 @@ export function runWindowsSigningPreflight({
   }
 
   if (needsSigning) {
+    // combineInnerSigningBatch promotes the smallest cached .node/.exe on partial misses; preflight fails closed only if none exists.
     const stagedFiles = walkFiles(combinedStageDir, () => true)
     if (stagedFiles.length === 0) {
       errors.push('Manifest indicates inner signing is needed, but combined-inner-stage is empty')

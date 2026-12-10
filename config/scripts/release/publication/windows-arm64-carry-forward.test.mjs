@@ -424,10 +424,12 @@ describe('windows-arm64-carry-forward', () => {
       draftTriple,
       {
         manifestStatus = 200,
+        failManifestAttempts = 0,
         exeBytes = draftTriple.exeBytes,
         blockmapBytes = draftTriple.blockmapBytes
       } = {}
     ) => {
+      let manifestFetches = 0
       const draftRelease = {
         id: 99,
         tag_name: 'v1.4.306',
@@ -456,6 +458,10 @@ describe('windows-arm64-carry-forward', () => {
           return makeMockResponse(blockmapBytes)
         }
         if (url.endsWith('/releases/assets/303')) {
+          manifestFetches += 1
+          if (manifestFetches <= failManifestAttempts) {
+            return makeMockResponse('service unavailable', { status: 503 })
+          }
           return manifestStatus === 200
             ? makeMockResponse(draftTriple.manifestBytes)
             : makeMockResponse('service unavailable', { status: manifestStatus })
@@ -472,6 +478,7 @@ describe('windows-arm64-carry-forward', () => {
       }
       return {
         fetchImpl,
+        getManifestFetches: () => manifestFetches,
         create: () =>
           createDraftRelease({
             repo: 'stablyai/orca',
@@ -480,6 +487,7 @@ describe('windows-arm64-carry-forward', () => {
             targetCommitish: commitSha,
             sourceSha,
             releaseWindowsArm64: false,
+            sleep: async () => {},
             fetchImpl,
             log: () => {}
           })
@@ -495,6 +503,10 @@ describe('windows-arm64-carry-forward', () => {
     expect(patchedBodies[1].startsWith(formatWindowsArm64CarryForwardReleaseNote('1.4.304'))).toBe(
       true
     )
+
+    const transientRun = runRecoveryWithDraftTriple(freshTriple, { failManifestAttempts: 2 })
+    expect((await transientRun.create()).windowsArm64CarryForward).toBeNull()
+    expect(transientRun.getManifestFetches()).toBe(3)
 
     const wrongExe = Buffer.from(freshTriple.exeBytes)
     wrongExe[0] ^= 0xff
@@ -517,9 +529,9 @@ describe('windows-arm64-carry-forward', () => {
       version: '1.4.304',
       carriedForward: true
     })
-    await expect(
-      runRecoveryWithDraftTriple(freshTriple, { manifestStatus: 503 }).create()
-    ).rejects.toThrow(/GitHub request failed 503/)
+    const persistent503 = runRecoveryWithDraftTriple(freshTriple, { manifestStatus: 503 })
+    await expect(persistent503.create()).rejects.toThrow(/GitHub request failed 503/)
+    expect(persistent503.getManifestFetches()).toBe(3)
   })
 
   it('accepts a valid carried-forward ARM64 triple in verifyRequiredReleaseAssets and rejects mismatches', async () => {
