@@ -32,14 +32,13 @@ async function saveClipboardImageBase64InRuntime(
   userDataPath: string,
   runtimeEnvironmentId: string,
   contentBase64: string,
-  connectionId: string | null,
-  fileName?: string
+  connectionId: string | null
 ): Promise<string> {
   const startResponse = await callRuntimeEnvironment(
     userDataPath,
     runtimeEnvironmentId,
     'clipboard.startImageUpload',
-    { expectedBase64Length: contentBase64.length, connectionId, ...(fileName ? { fileName } : {}) },
+    { expectedBase64Length: contentBase64.length, connectionId },
     CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS,
     undefined,
     undefined,
@@ -118,16 +117,13 @@ export function saveClipboardImageBufferInRuntime(
   userDataPath: string,
   runtimeEnvironmentId: string,
   buffer: Buffer,
-  connectionId: string | null = null,
-  /** The name the server saves it under; a host that predates names drops it and names it itself. */
-  fileName?: string
+  connectionId: string | null = null
 ): Promise<string> {
   assertClipboardImageByteLengthWithinLimit(buffer.byteLength)
   return saveClipboardImageBase64InRuntime(
     userDataPath,
     runtimeEnvironmentId,
     buffer.toString('base64'),
-    connectionId,
-    fileName
+    connectionId
   )
 }

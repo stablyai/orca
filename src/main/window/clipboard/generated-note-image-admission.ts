@@ -1,7 +1,6 @@
 import { promisify } from 'node:util'
 import { inflate } from 'node:zlib'
 import { generatedNoteImageLayout } from '../../../shared/native-chat/media-notes/generated-note-image'
-import { admitNativeChatMediaWork } from '../capture/native-chat-media-admission'
 
 /** Whether `bytes` is a whole notes PNG whose image data decodes to exactly its rows: complete
  *  chunks (see `generatedNoteImageLayout`), then a zlib stream that is neither cut off nor longer
@@ -33,11 +32,15 @@ export async function isAdmissibleGeneratedNoteImage(bytes: unknown): Promise<bo
   return true
 }
 
-/** Runs `work` after every earlier notes-image save and video frame capture has finished: one
- *  admission for both, so at most one decoded check, write or capture is in flight however many
- *  viewers send at once. */
+// One notes image is checked and saved at a time, across every window: at most one decoded check and
+// one write are in flight however many viewers send at once.
+let saves: Promise<unknown> = Promise.resolve()
+
+/** Runs `work` after every earlier notes-image save has finished. */
 export function queueGeneratedNoteImageSave<T>(work: () => Promise<T>): Promise<T> {
-  return admitNativeChatMediaWork(work)
+  const run = saves.then(work)
+  saves = run.catch(() => undefined)
+  return run
 }
 
 /** Checks a drawn notes image and saves it with `save`, one at a time across every window; refuses

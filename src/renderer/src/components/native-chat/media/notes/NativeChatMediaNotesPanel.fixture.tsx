@@ -29,7 +29,7 @@ function ClosedWithReason({ reason }: { reason: string }): React.JSX.Element {
     <div className="bg-media-canvas p-0 pt-24">
       <NativeChatMediaNotesPanel
         editor={editor}
-        timeDigits={0}
+        preciseTimes={false}
         narrow
         onHide={noop}
         onConfirmed={noop}

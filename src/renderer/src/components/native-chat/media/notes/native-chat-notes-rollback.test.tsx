@@ -44,11 +44,7 @@ const A = 'agent-session:rollback'
 const NOTES: NativeChatMediaNote[] = [
   { id: 'n1', number: 1, text: 'look here', mark: { kind: 'pin', x: 0.5, y: 0.5 } }
 ]
-const IMAGE = new Image()
-const LOADED = {
-  size: { width: 10, height: 10 },
-  frame: async () => ({ image: IMAGE, width: 10, height: 10 })
-}
+const LOADED = { size: { width: 10, height: 10 }, image: new Image() }
 const noop = (): void => {}
 const draft = (scope: string) => {
   const { text, images } = readNativeChatComposerDraft(scope)
@@ -246,7 +242,7 @@ it('a later frame failure preserves user whitespace typed between frames', async
     destination: { scopeKey: A, element: box.element },
     mediaName: 'clip.mp4',
     notes: twoFrames,
-    frame: LOADED.frame
+    frame: async () => ({ image: LOADED.image, ...LOADED.size })
   })
   await vi.waitFor(() => expect(frameIndex).toBe(2))
   updateNativeChatComposerDraft(
@@ -288,7 +284,7 @@ it('rollback after a later frame settles preserves user whitespace typed before 
       destination: { scopeKey: A, element: box.element },
       mediaName: 'clip.mp4',
       notes: twoFrames,
-      frame: LOADED.frame
+      frame: async () => ({ image: LOADED.image, ...LOADED.size })
     })
   ).rejects.toThrow()
   expect(draft(A)).toEqual({ text: 'please check\n', ids: [] })

@@ -158,8 +158,7 @@ export function handleNativeChatMediaDialogKey(
     step,
     startAnnotating,
     finishAnnotating,
-    togglePanel,
-    togglePlay = null
+    togglePanel
   }: {
     editor: Pick<NativeChatNotesEditor, 'undo' | 'redo'>
     annotating: boolean
@@ -168,27 +167,11 @@ export function handleNativeChatMediaDialogKey(
     startAnnotating: () => void
     finishAnnotating: () => void
     togglePanel: () => void
-    /** A video's Play/Pause, for Space; null for an image. */
-    togglePlay?: (() => void) | null
   }
 ): void {
   const typing =
     event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement
-  // A control inside already acted on this key (the playback bar's Space): acting again would undo it.
-  if (typing || event.defaultPrevented) {
-    return
-  }
-  // Space plays or pauses, except on a button, where it presses that button instead.
-  if (
-    event.key === ' ' &&
-    togglePlay &&
-    !(event.target instanceof HTMLButtonElement) &&
-    !event.metaKey &&
-    !event.ctrlKey &&
-    !event.altKey
-  ) {
-    event.preventDefault()
-    togglePlay()
+  if (typing) {
     return
   }
   // Shared matcher: exact modifiers, CapsLock-safe letters, and non-Latin Ctrl chords by physical key.
@@ -246,20 +229,4 @@ export function focusNativeChatMediaViewportSoon(viewport: HTMLElement | null): 
       viewport?.focus({ preventScroll: true })
     }
   })
-}
-
-/** The viewport with zooming turned off (Fit still works): a video is annotated whole, since its
- *  frame is captured as shown. */
-export function nativeChatFitOnlyPanZoom(panZoom: PanZoomViewport): PanZoomViewport {
-  return {
-    ...panZoom,
-    // A click on the picture places a mark, or does nothing while a frame is captured; it never
-    // zooms. Fitted and contained, there is nothing to drag to.
-    canvasHandlers: {},
-    cursor: null,
-    zoomBy: () => {},
-    showActualSize: () => {},
-    canZoomIn: false,
-    canZoomOut: false
-  }
 }

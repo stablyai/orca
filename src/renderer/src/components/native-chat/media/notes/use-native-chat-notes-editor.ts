@@ -2,7 +2,6 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import {
   groupNativeChatNotesByFrame,
   NATIVE_CHAT_NOTE_MAX_FRAMES,
-  nativeChatSameNoteFrame,
   renumberNativeChatNotes,
   type NativeChatMediaNote,
   type NativeChatNoteMark
@@ -14,9 +13,8 @@ export type NativeChatNotesConfirm = { reason: 'close' | 'done' | 'replace' | 'c
 export type NativeChatNotesStatus =
   | { kind: 'removed'; count: number }
   | { kind: 'frame-limit' }
-  /** `discard`: Close's way out when the notes can't go to the message box (closes without them);
-   *  `copy` takes their text to the clipboard first, so Discard need not lose them. */
-  | { kind: 'error'; message: string; discard?: () => void; copy?: () => void }
+  /** `discard`: Close's way out when the notes can't go to the message box (closes without them). */
+  | { kind: 'error'; message: string; discard?: () => void }
 
 /** Undo steps kept per viewer. */
 const HISTORY_MAX = 50
@@ -78,7 +76,10 @@ export function useNativeChatNotesEditor(initial: {
         return false
       }
       const frames = groupNativeChatNotesByFrame(notes)
-      const newFrame = !frames.some((group) => nativeChatSameNoteFrame(group[0]?.time, time))
+      const newFrame = !frames.some((group) => {
+        const t = group[0]?.time
+        return t === time || (t !== undefined && time !== undefined && Math.abs(t - time) < 0.02)
+      })
       if (newFrame && frames.length >= NATIVE_CHAT_NOTE_MAX_FRAMES) {
         setStatus({ kind: 'frame-limit' })
         return false
@@ -238,21 +239,9 @@ export function useNativeChatNotesEditor(initial: {
     }
   }, [])
 
-  // The video frames Undo or Redo can bring notes back on: their captures are kept too.
-  const historyTimes = useMemo(
-    () => [
-      ...new Set(
-        [...past, ...future].flatMap((state) =>
-          state.flatMap((note) => (note.time === undefined ? [] : [note.time]))
-        )
-      )
-    ],
-    [future, past]
-  )
   return useMemo(
     () => ({
       notes,
-      historyTimes,
       pending,
       editing,
       draftText,
@@ -278,7 +267,6 @@ export function useNativeChatNotesEditor(initial: {
     }),
     [
       notes,
-      historyTimes,
       pending,
       editing,
       draftText,
