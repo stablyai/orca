@@ -274,6 +274,7 @@ function linkedAutomationFacts(
 const WITHDRAW_ASK = defineMethod({
   name: 'bots.items.withdrawAsk',
   permission: 'workspace',
+  share: 'not-shared',
   params: BotItemsWithdrawAsk,
   handler: async (params, context) => {
     const writer = writerOf(params, context)

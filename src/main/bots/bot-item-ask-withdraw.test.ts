@@ -71,7 +71,7 @@ it('withdraws the open question by its ask id: In progress, no Needs you, one wi
   store.withdrawAsk(uid, askId, `  ${REASON}  `, THREAD, NOW + 61 * MIN)
 
   expect(store.get(uid)).toMatchObject({ status: 'working', questionEvent: null })
-  expect(store.needsYou()).toHaveLength(0)
+  expect(store.needsYou([THREAD.botId], NOW + 61 * MIN).counts).toEqual({})
   expect(openAsk(uid)).toBeUndefined()
   expect(last(uid)).toMatchObject({
     kind: 'status',
@@ -150,16 +150,14 @@ it('lets whichever lands first win between an owner answer and a withdraw', () =
   )
   expect(last(answered).data).toMatchObject({ cause: 'answer' })
 
-  // Withdrawn first: the owner's late quick reply posts as their comment; it stays In progress.
+  // Withdrawn first: the owner's late quick reply is refused as changed; it stays In progress.
   const withdrawn = item()
   const withdrawnAsk = ask(withdrawn)
   store.withdrawAsk(withdrawn, withdrawnAsk, REASON, THREAD, NOW + MIN)
-  store.ownerComment(withdrawn, 'Signed in', OWNER, [], NOW + 2 * MIN, undefined, withdrawnAsk)
-  expect(last(withdrawn)).toMatchObject({
-    kind: 'commented',
-    actor: OWNER,
-    data: { text: 'Signed in' }
-  })
+  expect(() =>
+    store.ownerComment(withdrawn, 'Signed in', OWNER, [], NOW + 2 * MIN, undefined, withdrawnAsk)
+  ).toThrow(expect.objectContaining({ code: 'item_changed' }))
+  expect(last(withdrawn).data).toMatchObject({ cause: 'withdrawn' })
   expect(store.get(withdrawn)!.status).toBe('working')
 })
 

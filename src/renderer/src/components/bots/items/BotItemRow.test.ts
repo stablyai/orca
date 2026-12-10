@@ -7,7 +7,7 @@ import { sameBotItemForRow } from './BotItemRow'
 
 it('treats a changed open ask as a changed row, and an equal fresh read as the same', () => {
   const asked = makeTestBotItem(7, { status: 'needs_you', openAsk: 'e41' })
-  const now = Date.now()
+  const now = 1_700_000_000_000
   expect(sameBotItemForRow(asked, { ...asked }, now)).toBe(true)
   expect(sameBotItemForRow(asked, { ...asked, openAsk: 'e52' }, now)).toBe(false)
   const { openAsk: _gone, ...withdrawn } = asked

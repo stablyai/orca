@@ -791,6 +791,7 @@
     "bots.items.reassign",
     "bots.items.set",
     "bots.items.show",
+    "bots.items.withdrawAsk",
     "bots.kickoff.retry",
     "bots.linear.setDefaultBot",
     "bots.linear.unlink",
