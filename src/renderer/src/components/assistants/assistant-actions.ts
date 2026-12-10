@@ -7,6 +7,7 @@ import { activateAndRevealFolderWorkspace } from '@/lib/workspace/activation/wor
 import { captureAgentTabLaunchContext } from '@/lib/agent-session/launch/pane/agent-tab-launch-context'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import { translate } from '@/i18n/i18n'
+import { useAppStore } from '@/store'
 
 function failed(error: unknown): void {
   toast.error(translate('assistants.actionFailed', 'Assistant action failed'), {
@@ -50,5 +51,13 @@ export async function openAssistantChat(
   sessionId: string
 ): Promise<void> {
   activateAndRevealFolderWorkspace(assistant.folderWorkspaceId)
+  const worktreeId = folderWorkspaceKey(assistant.folderWorkspaceId)
+  // A chat with a tab already is shown there; only a closed one goes back through its host.
+  const state = useAppStore.getState()
+  const tab = state.unifiedTabsByWorktree[worktreeId]?.find((entry) => entry.entityId === sessionId)
+  if (tab) {
+    state.activateTab(tab.id, { worktreeId })
+    return
+  }
   await window.api.assistants.openChat({ id: assistant.id, sessionId }).catch(failed)
 }
