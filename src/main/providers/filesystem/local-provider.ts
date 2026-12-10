@@ -22,6 +22,7 @@ import { getLocalGitOptionsForRegisteredWorktree } from '../../ipc/worktrees/loc
 import { listMarkdownDocuments } from '../../ipc/filesystem/search/markdown-documents'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { runBundledRipgrepTextSearch } from '../../ripgrep/bundled-ripgrep-text-search'
+import { assertBundledRipgrepRootDistroRunning } from '../../ripgrep/bundled-ripgrep-wsl-distro-gate'
 import { resolveBundledRipgrepWslRouting } from '../../ripgrep/bundled-ripgrep-wsl-routing'
 import type { IFilesystemProvider } from './provider-contract'
 import type {
@@ -169,6 +170,7 @@ export function createLocalFilesystemProvider(
     search: async (searchOptions, { signal } = {}) => {
       throwIfSignalAborted(signal)
       const store = options.requireStore()
+      await assertBundledRipgrepRootDistroRunning(searchOptions.rootPath, store)
       const rootPath = await waitForPromiseWithSignal(
         resolveAuthorizedPath(searchOptions.rootPath, store),
         signal

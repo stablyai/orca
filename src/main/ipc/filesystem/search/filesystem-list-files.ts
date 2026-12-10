@@ -22,6 +22,7 @@ import {
 } from '../../../../shared/quick-open/quick-open-transport-budget'
 import { bundledRipgrepUnavailableError } from '../../../ripgrep/bundled-ripgrep-path'
 import { spawnBundledRipgrep } from '../../../ripgrep/bundled-ripgrep-spawn'
+import { assertBundledRipgrepRootDistroRunning } from '../../../ripgrep/bundled-ripgrep-wsl-distro-gate'
 import {
   absorbPendingRipgrepSpawnError,
   isRipgrepUnavailableExit,
@@ -56,6 +57,7 @@ export async function listQuickOpenFiles(
   options: { includeIgnored?: boolean; followSymlinks?: boolean; candidatePaths?: string[] } = {}
 ): Promise<string[]> {
   listingCancellation.throwIfFileListingCancelled(signal)
+  await assertBundledRipgrepRootDistroRunning(rootPath, store)
   const authorizedRootPath = await resolveAuthorizedPath(rootPath, store)
   const { wslDistro, wslDistroForOutput } = resolveBundledRipgrepWslRouting(
     authorizedRootPath,
