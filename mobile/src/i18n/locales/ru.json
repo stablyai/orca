@@ -7440,7 +7440,6 @@
         "openInBrowser": "Открыть в браузере",
         "copyLink": "Скопировать ссылку",
         "copyPath": "Скопировать путь",
-        "fileOutside": "{{path}} не в папке этого бота",
         "automation": "Автоматизация",
         "automationOn": "Разбудит агента для этого элемента",
         "watchingPr": "Следит за PR #{{number}}"

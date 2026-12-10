@@ -7623,7 +7623,6 @@
         "openInBrowser": "브라우저에서 열기",
         "copyLink": "링크 복사",
         "copyPath": "경로 복사",
-        "fileOutside": "{{path}}은(는) 이 봇의 폴더에 없습니다",
         "automation": "자동화",
         "automationOn": "이 항목을 위해 에이전트를 깨웁니다",
         "watchingPr": "PR #{{number}} 지켜보는 중"

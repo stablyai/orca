@@ -51,7 +51,12 @@ export function openBotItemFile(input: {
   const { path: filePath, line, column } = splitFilePathLineSuffix(path)
   // Only a file in the bot's folder opens, as on the desktop.
   if (!isBotFolderPath(filePath)) {
-    toast(t('bots.items.link.fileOutside', "{{path}} isn't in this bot's folder", { path }))
+    toast(
+      t(
+        'bots.items.link.filePathGuidance',
+        "Items open paths relative to the bot's folder. Open other files from their workspace's Files, or attach a copy in an item comment."
+      )
+    )
     return
   }
   navigateToMobileFilePreview(

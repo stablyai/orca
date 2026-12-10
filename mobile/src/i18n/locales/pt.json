@@ -6936,7 +6936,6 @@
         "openInBrowser": "Abrir no navegador",
         "copyLink": "Copiar link",
         "copyPath": "Copiar caminho",
-        "fileOutside": "{{path}} não está na pasta deste bot",
         "automation": "Automação",
         "automationOn": "Vai despertar o agente para este item",
         "watchingPr": "Acompanhando o PR #{{number}}"

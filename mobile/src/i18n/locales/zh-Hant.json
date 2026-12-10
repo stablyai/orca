@@ -6754,10 +6754,10 @@
         "openInBrowser": "在瀏覽器中開啟",
         "copyLink": "複製連結",
         "copyPath": "複製路徑",
-        "fileOutside": "{{path}} 不在這個機器人的資料夾內",
         "automation": "自動化",
         "automationOn": "會為此項目喚醒代理程式",
-        "watchingPr": "正在關注 PR #{{number}}"
+        "watchingPr": "正在關注 PR #{{number}}",
+        "filePathGuidance": "項目支援相對於機器人資料夾的路徑。其他檔案可從所在工作區的「檔案」開啟，也可以在項目留言中附上副本。"
       },
       "open": {
         "failed": "無法開啟這個項目。",

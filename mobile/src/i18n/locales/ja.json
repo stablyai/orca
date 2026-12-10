@@ -6739,7 +6739,6 @@
         "openInBrowser": "ブラウザで開く",
         "copyLink": "リンクをコピー",
         "copyPath": "パスをコピー",
-        "fileOutside": "{{path}} はこのボットのフォルダーにありません",
         "automation": "オートメーション",
         "automationOn": "この項目のために Agent を起こします",
         "watchingPr": "PR #{{number}} を監視中"
