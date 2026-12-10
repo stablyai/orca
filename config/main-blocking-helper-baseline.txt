@@ -359,7 +359,7 @@
 2 src/main/crash-reporting/reports/crash-feedback-diagnostic-bundle.ts
 1 src/main/crash-reporting/reports/crash-report-store.ts
 6 src/main/cursor/hook-service.ts
-3 src/main/daemon/admission/automatic-work-run-marker-store.ts
+2 src/main/daemon/admission/automatic-work-run-marker-store.ts
 2 src/main/daemon/admission/daemon-process-growth-monitor.ts
 6 src/main/daemon/admission/host-terminal-ledger.ts
 1 src/main/daemon/admission/host-terminal-policy.ts
@@ -411,7 +411,6 @@
 3 src/main/daemon/provider-relay/provider-relay-windows-jobs.ts # the windows-process-tree loader: one cached readFileSync per process (relay addon check), in the daemon
 3 src/main/daemon/providers/adapter/daemon-pty-daemon-recovery.ts
 1 src/main/daemon/providers/adapter/daemon-pty-runtime-state.ts
-1 src/main/daemon/providers/adapter/daemon-pty-session-control.ts
 5 src/main/daemon/providers/adapter/daemon-pty-session-spawn.ts
 15 src/main/daemon/providers/lifecycle/daemon-provider-init.ts
 8 src/main/daemon/providers/lifecycle/daemon-provider-restart.ts # one-shot manual restart also stops the provider-relay daemon (second cleanupDaemonForProtocol call)
@@ -420,7 +419,6 @@
 1 src/main/daemon/providers/lifecycle/daemon-uninstall-shutdown.ts
 1 src/main/daemon/providers/routing/daemon-legacy-adapters.ts
 8 src/main/daemon/providers/routing/daemon-newer-protocol-hold.ts
-2 src/main/daemon/providers/routing/daemon-unlisted-session.ts
 1 src/main/daemon/providers/wsl/daemon-wsl-bridge-boot-identity.ts
 2 src/main/daemon/pty-subprocess/native-pty-spawn.ts
 5 src/main/daemon/pty-subprocess/pty-subprocess.ts
@@ -1047,6 +1045,7 @@
 1 src/main/rate-limits/providers/antigravity/antigravity-usage-fetcher.ts # Restored opt-in WSL usage probe calls runWslProcess (which resolves wsl.exe via wsl-executable-path.ts)
 10 src/main/rate-limits/providers/codex/codex-fetcher.ts # app-server-first consume and System default share existing Codex app-server probe helpers
 3 src/main/rate-limits/providers/codex/codex-rpc-rate-limit-probe.ts
+1 src/main/rate-limits/providers/copilot/copilot-wsl-usage.ts # WSL host Copilot usage read calls runWslProcess; its only sync call is the once-cached wsl.exe path probe
 1 src/main/rate-limits/providers/muse/muse-usage-fetcher.ts
 1 src/main/rate-limits/providers/opencode-go/opencode-go-api-key-source.ts
 1 src/main/rate-limits/providers/opencode-go/opencode-go-usage-source-selection.ts

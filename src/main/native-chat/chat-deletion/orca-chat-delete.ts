@@ -18,6 +18,7 @@ import { withoutBotHome } from '../../../shared/bots/bot-home-of'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { DeletedChatConversation } from './deleted-chats'
 import { getStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
+import { forgetHostChatFiles } from '../chat-files/chat-file-cleanup'
 import { withdrawClientAsksOf } from '../../runtime/orchestration/federation/client-asks/client-ask-queue'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../shared/agent-session/identity/orca-session-address-prefix'
 import { retireChatRuns } from '../../runtime/orchestration/db/runs/retired-coordinator-runs'
@@ -36,8 +37,6 @@ import {
   closeTerminalsBoundToParentSessions,
   expandParentSessionLineageIds
 } from '../../runtime/terminal/ownership/terminal-parent-session'
-import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
-import { deleteAntigravitySessionSlot } from '../../antigravity/antigravity-session-store'
 
 type ChatHost = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
 
@@ -293,12 +292,13 @@ export async function deleteOrcaChat(
       retireChatRuns(runtime, record.sessionId)
       // An agent the terminal host still keeps for it (or its kept output) goes with it.
       dropListedProviderRelay(record.sessionId)
-      // Drop hidden Git checkpoint refs and kept capture indexes owned by this chat.
-      void host.deleteSessionCheckpoints(record.sessionId)
-      if (record.provider === 'antigravity') {
-        void deleteAntigravitySessionSlot(getProfileUserDataPath(), record.sessionId)
-      }
     }
+    // Remove Orca-owned per-chat files sequentially in the background to bound filesystem concurrency.
+    void (async () => {
+      for (const record of chat.records) {
+        await forgetHostChatFiles(host, record).catch(() => {})
+      }
+    })()
     await closeTerminalsBoundToParentSessions(runtime, [...deleteSessionIds], {
       preExpandedIds: deleteSessionIds
     })

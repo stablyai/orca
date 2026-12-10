@@ -60,6 +60,7 @@ export function useHostWorktreeCatalog(args: {
   client: RpcClient | null
   connState: ConnectionState
   embedded: boolean
+  hidden?: boolean
   hostCapabilities: readonly string[]
   // Whether the host answered its status: capabilities are unknown, not absent, until it has.
   hostStatusReadable: boolean
@@ -74,6 +75,7 @@ export function useHostWorktreeCatalog(args: {
     client,
     connState,
     embedded,
+    hidden = false,
     hostCapabilities,
     hostStatusReadable,
     hostStatusPending = false,
@@ -84,9 +86,7 @@ export function useHostWorktreeCatalog(args: {
     onBotsChanged
   } = args
   const {
-    catalogError,
     clientRef,
-    setActionError,
     setCatalogError,
     setLastKnownWorktrees,
     setOptimisticActiveWorktreeIdentity,
@@ -94,10 +94,7 @@ export function useHostWorktreeCatalog(args: {
     setServerWorkspaces,
     setSleptIds,
     setWorktrees,
-    setWorktreesLoaded,
-    showNewWorktree,
-    worktrees,
-    worktreesLoaded
+    showNewWorktree
   } = state
   const queryClient = useQueryClient()
   // Embedded sidebars never receive route focus; a routed list reads only while it is on top.
@@ -110,7 +107,7 @@ export function useHostWorktreeCatalog(args: {
       return () => setFocused(false)
     }, [])
   )
-  const subscribed = embedded || focused
+  const subscribed = (embedded || focused) && !hidden
 
   const host = { hostId: hostId ?? '', client }
   const { catalogPollMs, serversPollMs } = useHostCatalogPollIntervals({
@@ -170,7 +167,7 @@ export function useHostWorktreeCatalog(args: {
     firstPageRef.current = null
     setCatalogError(null)
     // A confirmed catalog proves a transient action failure is no longer current.
-    setActionError('')
+    state.setActionError('')
     // Reuse identical snapshot arrays to avoid rebuilding SectionList/sorts on the tap path; compare once.
     let nextRows = confirmed
     setWorktrees((current) =>
@@ -179,7 +176,7 @@ export function useHostWorktreeCatalog(args: {
     setLastKnownWorktrees((current) =>
       current === nextRows || areWorktreeListsEqual(current, nextRows) ? current : nextRows
     )
-    setWorktreesLoaded(true)
+    state.setWorktreesLoaded(true)
     // Drop the optimistic active override once the host reports it active, so later desktop changes win.
     setOptimisticActiveWorktreeIdentity((pending) =>
       clearConfirmedActiveWorktreeIdentity(pending, confirmed)
@@ -200,7 +197,8 @@ export function useHostWorktreeCatalog(args: {
   }, [catalog.data, catalog.dataUpdatedAt, hostId, showNewWorktree])
 
   // A first page only helps a never-loaded empty screen whose full read is not already failing.
-  const firstPageUseful = !worktreesLoaded && worktrees.length === 0 && catalogError === null
+  const firstPageUseful =
+    !state.worktreesLoaded && state.worktrees.length === 0 && state.catalogError === null
   const readingFirstPage = catalog.data === undefined && catalog.isFetching && firstPageUseful
   // With nothing to show yet, draw the host's first rows while the full catalog arrives.
   useEffect(() => {
@@ -289,8 +287,11 @@ export function useHostWorktreeCatalog(args: {
     )
   )
 
-  // Embedded sidebars never receive route focus; start their refresh lifecycle on mount.
-  useEffect(() => (embedded ? startWorktreeRefresh() : undefined), [embedded, startWorktreeRefresh])
+  // Embedded sidebars never receive route focus; run their refresh lifecycle only while visible.
+  useEffect(
+    () => (embedded && !hidden ? startWorktreeRefresh() : undefined),
+    [embedded, hidden, startWorktreeRefresh]
+  )
 
   // A read stuck on a replaced client must not hold the list back: TanStack joins a read in flight.
   const readClientRef = useRef(client)
@@ -303,7 +304,7 @@ export function useHostWorktreeCatalog(args: {
     const hostList = { queryKey: hostScopeKey(hostId), predicate: isHostListQuery }
     void queryClient
       .cancelQueries(hostList)
-      .then(() => queryClient.refetchQueries({ ...hostList, type: 'active' }))
+      .then(() => queryClient.invalidateQueries({ ...hostList, refetchType: 'active' }))
   }, [client, hostId, queryClient])
 
   const [refreshing, setRefreshing] = useState(false)

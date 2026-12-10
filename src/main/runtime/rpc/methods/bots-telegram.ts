@@ -1,7 +1,8 @@
-// Host RPC methods for Telegram one-tap Managed Bots setup, privacy check, people lookup & disconnect.
+// Host RPC methods for Telegram one-tap Managed Bots setup, pasted tokens, privacy check, people lookup & disconnect.
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
 import {
+  BotTelegramConnectToken,
   BotTelegramDisconnect,
   BotTelegramId,
   BotTelegramPairingId,
@@ -20,6 +21,10 @@ import {
   pollTelegramPairing,
   startTelegramPairing
 } from '../../../telegram/telegram-setup-service'
+import {
+  connectTelegramWithToken,
+  telegramClaimState
+} from '../../../telegram/telegram-token-connect'
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 import type { RpcContext } from '../core'
 import { defineMethod } from '../core'
@@ -73,11 +78,11 @@ export const BOT_TELEGRAM_METHODS = [
     permission: 'accounts-admin',
     share: 'not-shared',
     params: BotTelegramStartPairing,
-    handler: ({ botId }, ctx) =>
+    handler: ({ botId, replaceTelegramBotId }, ctx) =>
       withHost(ctx, async () => {
         const bot = ctx.runtime.bots.list().find((e) => e.id === botId)
         return bot
-          ? startTelegramPairing(pairingClient(ctx), botId, bot.name)
+          ? startTelegramPairing(pairingClient(ctx), bot, replaceTelegramBotId)
           : fail('bot_not_found')
       })
   }),
@@ -118,6 +123,33 @@ export const BOT_TELEGRAM_METHODS = [
       withHost(ctx, async (host) =>
         ok(await clearWebhookAndFinishPairing({ host, updateBot: updateBot(ctx), pairingId }))
       )
+  }),
+  defineMethod({
+    name: 'bots.telegram.connectToken',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    params: BotTelegramConnectToken,
+    handler: ({ botId, token, replaceTelegramBotId }, ctx) =>
+      withHost(ctx, async (host) => {
+        const bot = ctx.runtime.bots.list().find((e) => e.id === botId)
+        return bot
+          ? connectTelegramWithToken({
+              host,
+              updateBot: updateBot(ctx),
+              bot,
+              token,
+              replaceTelegramBotId
+            })
+          : fail('bot_not_found')
+      })
+  }),
+  defineMethod({
+    name: 'bots.telegram.claimState',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    params: BotTelegramId,
+    handler: ({ telegramBotId }, ctx) =>
+      withHost(ctx, async (host) => telegramClaimState(host, telegramBotId))
   }),
   defineMethod({
     name: 'bots.telegram.checkPrivacy',
