@@ -230,8 +230,8 @@ export async function readWorkspaceParents(
   store: RuntimeStore,
   listed: ListedFolders,
   signal?: AbortSignal,
-  now = Date.now(),
-  botsRoot?: string | null
+  botsRoot?: string | null,
+  now = Date.now()
 ): Promise<{
   scopePaths: string[]
   ids: Set<Identity>
@@ -278,7 +278,14 @@ export async function readWorkspaceParents(
     await addParent(resolvedBotsRoot, botsRootPaths)
   }
   const scopePathSet = new Set(scopePaths)
-  const tombstoneKeys = await collectTombstoneScope(store, listed.claims, ids, scopePathSet, now, signal)
+  const tombstoneKeys = await collectTombstoneScope(
+    store,
+    listed.claims,
+    ids,
+    scopePathSet,
+    now,
+    signal
+  )
   return { scopePaths: [...scopePathSet], ids, botsRootPaths, tombstoneKeys }
 }
 

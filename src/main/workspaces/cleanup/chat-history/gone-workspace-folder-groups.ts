@@ -144,8 +144,8 @@ export async function sweepGoneWorkspaceFolderGroups<T>(
       scope.store,
       listedNow,
       scope.signal,
-      scope.now,
-      scope.botsRoot
+      scope.botsRoot,
+      scope.now
     )
     const tombstoneKeys = new Map(parentsNow.tombstoneKeys)
     for (const [key, removedAt] of scope.extraTombstoneKeys ?? []) {

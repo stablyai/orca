@@ -120,8 +120,8 @@ export async function sweepDeletedWorkspaceChatHistory(
     deps.store,
     listed,
     deps.signal,
-    deps.now,
-    deps.botsRoot
+    deps.botsRoot,
+    deps.now
   )
   const tombstoneKeys = mergeTombstoneKeys(parents.tombstoneKeys, deps.tombstones)
   const folderTombstones = readFolderWorkspaceTombstoneIds(deps.store, deps.now)

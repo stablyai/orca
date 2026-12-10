@@ -254,6 +254,15 @@ export async function sweepNativeChatsWithTelemetry(input: {
       nativeKept[classified.kind] += 1
     }
   }
+  let cachedListed: { revision: number | null; ids: Set<string> } | null = null
+  const isListedId = (workspaceId: string): boolean => {
+    const revision = listedCatalogRevision(input.store)
+    if (!cachedListed || revision === null || cachedListed.revision !== revision) {
+      cachedListed = { revision, ids: readListedWorkspaceIds(input.store) }
+    }
+    return cachedListed.ids.has(workspaceId)
+  }
+
   const result = await sweepGoneWorkspaceFolderGroups(
     {
       store: input.store,
@@ -292,7 +301,7 @@ export async function sweepNativeChatsWithTelemetry(input: {
         const folderRemovedAt = input.folderTombstones?.get(chat.location.workspaceId)
         if (
           folderRemovedAt !== undefined &&
-          (isWorkspaceIdListed(input.store, chat.location.workspaceId) ||
+          (isListedId(chat.location.workspaceId) ||
             agentSessionRecordLastUsedAt(chat) > folderRemovedAt)
         ) {
           return false
@@ -311,14 +320,6 @@ export async function sweepNativeChatsWithTelemetry(input: {
     }
   )
   if (folderCandidates.length > 0 && !input.signal?.aborted) {
-    let cachedListed: { revision: number | null; ids: Set<string> } | null = null
-    const isListedId = (workspaceId: string): boolean => {
-      const revision = listedCatalogRevision(input.store)
-      if (!cachedListed || revision === null || cachedListed.revision !== revision) {
-        cachedListed = { revision, ids: readListedWorkspaceIds(input.store) }
-      }
-      return cachedListed.ids.has(workspaceId)
-    }
     const unlisted: AgentSessionRecord[] = []
     const removedAtBySession = new Map<string, number>()
     for (const item of folderCandidates) {
