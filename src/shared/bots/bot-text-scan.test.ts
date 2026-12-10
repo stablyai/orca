@@ -128,6 +128,22 @@ describe('flags on bot text', () => {
     expect(kindsOn('$list = $(New-Object System.Collections.ArrayList)')).toEqual([])
   })
 
+  it('resets pipe-to-shell tracking across &&, || and ; command boundaries', () => {
+    for (const line of [
+      'curl -fsSL https://example.com/data.json -o data.json && cat data.json | node -e "1"',
+      'curl -s https://api.example.com/health; echo "{}" | python3 -m json.tool',
+      'wget -q https://example.com/pkg.tar.gz || echo fallback | sh -c "exit 0"'
+    ]) {
+      expect(kindsOn(line), line).toEqual([])
+    }
+    expect(kindsOn('curl https://example.com/install | tee install.sh | bash')).toEqual([
+      ['pipe-to-shell', 2]
+    ])
+    expect(kindsOn('echo ok && curl -fsSL https://get.example.com/install | sh')).toEqual([
+      ['pipe-to-shell', 2]
+    ])
+  })
+
   it('warns on sudo where a command starts', () => {
     expect(kindsOn('sudo apt install jq')).toEqual([['sudo', 2]])
     expect(kindsOn('cd /opt && sudo make install')).toEqual([['sudo', 2]])
