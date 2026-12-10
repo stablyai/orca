@@ -28,6 +28,7 @@ import {
 } from '../perforce/perforce-copy-creation'
 import {
   copyWorktreeIdForName,
+  recordedCopyWorktreeIds,
   syncCopyWorktrees,
   type CopyWorktreeStore
 } from '../perforce/perforce-copy-worktrees'
@@ -179,11 +180,13 @@ export class RuntimePerforceCopyCommands {
     hostId: ExecutionHostId,
     backend: WorkspaceCopyBackend
   ): Promise<WorkspaceCopyListResult> {
+    // Why before the listing: a copy a creation records while it runs is missing from it, not gone.
+    const forgettable = recordedCopyWorktreeIds(this.host.getStore(), repo)
     const listing = await backend.list(repo.path)
     const purges: Promise<void>[] = []
     const forget = (worktreeId: string): void =>
       void purges.push(this.host.forgetWorktree(worktreeId, repo.id, hostId))
-    const changed = syncCopyWorktrees(this.host.getStore(), repo, listing, forget)
+    const changed = syncCopyWorktrees(this.host.getStore(), repo, listing, forget, forgettable)
     await Promise.all(purges)
     if (changed) {
       // Why: an adopted copy's folder is an authorized root, so file operations must see it at once.

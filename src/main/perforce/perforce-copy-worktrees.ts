@@ -66,6 +66,15 @@ function createdAtOf(copy: WorkspaceCopyListEntry): number {
   return Number.isFinite(parsed) ? parsed : Date.now()
 }
 
+/** The copy workspaces recorded for `repo` now; a sync may forget only these. */
+export function recordedCopyWorktreeIds(store: CopyWorktreeStore, repo: Repo): Set<string> {
+  return new Set(
+    Object.keys(readAllWorktreeMetaForRepo(store, repo)).filter((id) =>
+      isPerforceCopyWorktreeIdForRepo(repo, id)
+    )
+  )
+}
+
 /** A copy the sidebar shows: its folder exists, and so does its client when the server answered. */
 function isUsableCopy(copy: WorkspaceCopyListEntry, listing: WorkspaceCopyListResult): boolean {
   return copy.folderExists && (copy.clientExists || !listing.serverChecked)
@@ -75,13 +84,15 @@ function isUsableCopy(copy: WorkspaceCopyListEntry, listing: WorkspaceCopyListRe
  * Makes the sidebar match the copies on disk: adopts copies made outside Orca in the same layout
  * and forgets ones whose folder is gone. A folder whose client the server no longer has stays out of
  * the sidebar; Manage Perforce copies lists it for cleanup. Forgets nothing when the listing could not
- * read the copy folders, since a missing copy is then unconfirmed. Returns whether anything changed.
+ * read the copy folders, since a missing copy is then unconfirmed. `forgettable` (taken before the
+ * listing) keeps a copy recorded while the listing ran. Returns whether anything changed.
  */
 export function syncCopyWorktrees(
   store: CopyWorktreeStore,
   repo: Repo,
   listing: WorkspaceCopyListResult,
-  forgetWorktree: (worktreeId: string) => void
+  forgetWorktree: (worktreeId: string) => void,
+  forgettable?: ReadonlySet<string>
 ): boolean {
   let changed = false
   const known = readAllWorktreeMetaForRepo(store, repo)
@@ -109,6 +120,7 @@ export function syncCopyWorktrees(
   for (const worktreeId of Object.keys(known)) {
     if (
       absenceConfirmed &&
+      (forgettable?.has(worktreeId) ?? true) &&
       isPerforceCopyWorktreeIdForRepo(repo, worktreeId) &&
       !live.has(worktreeId)
     ) {

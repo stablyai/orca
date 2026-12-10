@@ -170,6 +170,18 @@ describe('RuntimePerforceCopyCommands', () => {
     expect(events).toEqual(['backend:local', 'invalidate-roots', 'worktrees-changed'])
   })
 
+  it('keeps a copy that a creation recorded while the listing ran', async () => {
+    const { commands, host, meta } = makeCommands(makeRepo())
+    const recorded = 'repo-1::D:\\ws.wt\\copy-2'
+    backend.list.mockImplementationOnce(async () => {
+      meta[recorded] = { displayName: 'copy-2' }
+      return LISTING
+    })
+    await commands.runPerforceCopyOperation('id:repo-1', 'syncCopies', {})
+    expect(host.forgetWorktree).not.toHaveBeenCalled()
+    expect(meta[recorded]).toEqual({ displayName: 'copy-2' })
+  })
+
   it('refuses before closing anything when the copy has open files and no opt-in', async () => {
     const { commands, host } = makeCommands(makeRepo(), {
       'repo-1::D:\\ws.wt\\copy-1': { displayName: 'copy-1' }
