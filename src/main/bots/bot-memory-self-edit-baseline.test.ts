@@ -149,12 +149,12 @@ describe('bot memory self-edit baseline (#63318)', () => {
 
     expect(files.get(MEMORY)).toContain('- 2026-12-10 bot self fact')
     const nextPlan = await chat.startTurn()
-    expect(nextPlan?.text ?? '').not.toContain('MEMORY.md changed outside this chat')
+    expect(nextPlan?.text ?? '').toContain('MEMORY.md changed outside this chat')
     expect(nextPlan?.text ?? '').not.toContain('memory/ topic files changed outside this chat')
     expect(nextPlan?.note).toBeUndefined()
   })
 
-  it('still omits outside-edit memory notices on a fresh-process resume without prior state', async () => {
+  it('preserves memory delivery on a fresh-process resume when pre-turn baseline is unknown', async () => {
     const { files, openChat } = createHarness('# Memory\n- 2026-11-01 owner fact\n', {
       'ci.md': '# CI\n'
     })
@@ -166,9 +166,9 @@ describe('bot memory self-edit baseline (#63318)', () => {
     await chat.endTurn(shellEdit)
 
     const nextPlan = await chat.startTurn()
-    expect(nextPlan?.text ?? '').not.toContain('MEMORY.md changed outside this chat')
+    expect(nextPlan?.text ?? '').toContain('MEMORY.md changed outside this chat')
     expect(nextPlan?.text ?? '').not.toContain('memory/ topic files changed outside this chat')
-    expect(nextPlan?.note ? (botContextNoteOf(nextPlan.note)?.changed ?? []) : []).not.toContain('memory')
+    expect(nextPlan?.note ? (botContextNoteOf(nextPlan.note)?.changed ?? []) : []).toContain('memory')
   })
 
   it('still reports external MEMORY.md or topic edits made after turn N ends', async () => {

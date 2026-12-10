@@ -313,8 +313,8 @@ export function createBotTurnContext(
               ranAlone &&
               memoryAtStart !== null &&
               // On a resumed chat (`now.memory === null`), credit the turn's edit when the file at
-              // turn start still matched what the chat last had (or had no prior baseline yet).
-              (knownMemory === null || memoryAtStart === knownMemory) &&
+              // turn start still matched what the chat last had.
+              knownMemory !== null && memoryAtStart === knownMemory &&
               // This chat's own record changes (its Forget, its turn ends) are not another writer's.
               !record.changedBesides(entry.botId, sessionId, now.memoryRecord)
             update(sessionId, {
