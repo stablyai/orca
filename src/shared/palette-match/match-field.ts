@@ -114,10 +114,17 @@ function matchLiteral(
   if (literalIndex === -1) {
     return null
   }
-  if (qualities.includes('boundary-substring') && isWordStart(field, literalIndex)) {
-    return {
-      quality: 'boundary-substring',
-      ranges: toRanges(field, literalIndex, literalIndex + text.length)
+  if (qualities.includes('boundary-substring')) {
+    // A mid-word occurrence must not shadow a later word-boundary one, so scan every hit.
+    let boundary = literalIndex
+    while (boundary !== -1 && !isWordStart(field, boundary)) {
+      boundary = normalized.indexOf(text, boundary + 1)
+    }
+    if (boundary !== -1) {
+      return {
+        quality: 'boundary-substring',
+        ranges: toRanges(field, boundary, boundary + text.length)
+      }
     }
   }
   if (qualities.includes('literal-substring')) {
