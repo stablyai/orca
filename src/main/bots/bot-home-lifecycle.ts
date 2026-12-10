@@ -16,6 +16,61 @@ import { carryQueuedMessages, warnCarryIncomplete } from './bot-chat-queued-carr
 import type { BotChatDependencies, BotChatHost } from './bot-chat-session'
 import { botHomeRootOf, nameNewHome } from './bot-home-chat-name'
 
+/** Why a chat cannot become a person's Home; null when it can. One rule for replace and promote. */
+export type AdoptionRefusal =
+  | 'same-chat'
+  | 'already-home'
+  | 'group-chat'
+  | 'thread-linked'
+  | 'other-person'
+  | 'not-eligible'
+  | 'agent'
+
+export function adoptionRefusal(
+  host: BotChatHost,
+  bot: Bot,
+  of: BotHomeOf,
+  replacedSessionId: string,
+  nextSessionId: string,
+  deps: Pick<BotChatDependencies, 'isThreadLinked' | 'homeOfChat'>
+): AdoptionRefusal | null {
+  const rootOf = botHomeRootOf(host)
+  const replacedRoot = rootOf(replacedSessionId)
+  const nextRoot = rootOf(nextSessionId)
+  if (nextSessionId === replacedSessionId || nextRoot === replacedRoot) {
+    return 'same-chat'
+  }
+  if (new Set(botHomes(bot).map((entry) => rootOf(entry.sessionId))).has(nextRoot)) {
+    return 'already-home'
+  }
+  if (isBotGroupMemberSession(nextSessionId) || isBotGroupMemberSession(nextRoot)) {
+    return 'group-chat'
+  }
+  if (
+    deps.isThreadLinked?.(nextSessionId) === true ||
+    (nextRoot !== nextSessionId && deps.isThreadLinked?.(nextRoot) === true)
+  ) {
+    return 'thread-linked'
+  }
+  if (deps.homeOfChat && botHomeKey(deps.homeOfChat(bot, nextSessionId)) !== botHomeKey(of)) {
+    return 'other-person'
+  }
+  const nextRecord = host.deps.store.getConversation(nextSessionId)
+  if (
+    !nextRecord ||
+    host.deps.store.isSessionUnreadable?.(nextSessionId) ||
+    host.deps.store.isSessionInBackground?.(nextSessionId) ||
+    !host.isSessionTabVisible(nextSessionId) ||
+    !botOfHomeWorkspace([bot], nextRecord.location.workspaceId)
+  ) {
+    return 'not-eligible'
+  }
+  if (of === 'owner' ? !isBotAgent(nextRecord.provider) : nextRecord.provider !== bot.agent) {
+    return 'agent'
+  }
+  return null
+}
+
 export function botHomeLifecycle(
   deps: Pick<
     BotChatDependencies,
@@ -135,28 +190,12 @@ export function botHomeLifecycle(
     if (!currentHome || rootOf(currentHome) !== replacedRoot || nextRoot === replacedRoot) {
       return null
     }
-    const existingHomeRoots = new Set(botHomes(bot).map((entry) => rootOf(entry.sessionId)))
-    if (
-      existingHomeRoots.has(nextRoot) ||
-      isBotGroupMemberSession(nextSessionId) ||
-      isBotGroupMemberSession(nextRoot) ||
-      deps.isThreadLinked?.(nextSessionId) === true ||
-      (nextRoot !== nextSessionId && deps.isThreadLinked?.(nextRoot) === true) ||
-      (deps.homeOfChat && botHomeKey(deps.homeOfChat(bot, nextSessionId)) !== botHomeKey(of))
-    ) {
+    const refusal = adoptionRefusal(host, bot, of, replacedSessionId, nextSessionId, deps)
+    if (refusal !== null) {
       return null
     }
     const nextRecord = host.deps.store.getConversation(nextSessionId)
-    if (
-      !nextRecord ||
-      host.deps.store.isSessionUnreadable?.(nextSessionId) ||
-      host.deps.store.isSessionInBackground?.(nextSessionId) ||
-      !host.isSessionTabVisible(nextSessionId) ||
-      !botOfHomeWorkspace([bot], nextRecord.location.workspaceId)
-    ) {
-      return null
-    }
-    if (of === 'owner' ? !isBotAgent(nextRecord.provider) : nextRecord.provider !== bot.agent) {
+    if (!nextRecord) {
       return null
     }
     const oldSessionId =

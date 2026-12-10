@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { Bot } from '../../shared/bot-types'
+import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 import type { AgentSessionExecutionLocation } from '../../shared/agent-session/lifecycle/agent-session-record'
 import {
   formatOrcaSessionAddress,
@@ -633,5 +634,87 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
       coldRes.handedOver,
       openSpy.mock.calls.length
     ]).toEqual([null, 1, false, true, false, 0])
+  })
+
+  it('hands an active Run over when an existing chat becomes the owner Home, and refuses a thread chat without closing', async () => {
+    tmpDir = mkdtempSync(join(tmpdir(), 'orca-promote-home-'))
+    db = new OrchestrationDb(join(tmpDir, 'orchestration.db'))
+    const bot = makeBot(HOME, 'codex')
+    const records = new Map<string, ReturnType<typeof agentSessionConversationView>>([
+      [HOME, botRecord(HOME, 'Home')],
+      [SIDE, botRecord(SIDE, 'Review lane')]
+    ])
+    const retired = new Set<string>()
+    const host = makeFakeHost(records, retired)
+    setStructuredAgentSessionHost(host)
+    const { run } = addDispatchedRun(db, 'promote work', HOME, 'term_promote')
+    let currentBot = bot
+    const runtimeStore = asRuntimeStore({
+      getBots: () => [currentBot],
+      saveBot: (next: Bot) => {
+        currentBot = next
+      },
+      removeBot: vi.fn(),
+      getProjectGroups: () => [],
+      createProjectGroup: vi.fn(),
+      getFolderWorkspaces: () => [],
+      updateFolderWorkspace: vi.fn(),
+      flushPendingOrThrowAsync: async () => {}
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow deps stub for BotController.setHome.
+    const bots = new BotController({
+      getStore: () => runtimeStore,
+      notifyBotsWritten: vi.fn(),
+      botsRoot: () => tmpDir!,
+      filesystem: {
+        readText: async () => null,
+        statFile: async () => false,
+        writeText: async () => {}
+      }
+    } as unknown as ConstructorParameters<typeof BotController>[0])
+    const runtime = asRuntime({
+      ensureStructuredAgentSessionHost: async () => {},
+      bots,
+      chatTabPeople: () => [],
+      chatTabPersonOf: () => 'no-one' as const,
+      closeChatTabs: async () => ({ hostList: true }),
+      getOrchestrationDb: () => db!,
+      lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+      currentLocalStructuredSessionPresentation: () => null,
+      captureStructuredAgentSessionPresentation: () => ({ raw: null }),
+      retireStructuredAgentSessionTabFromSnapshot: vi.fn(),
+      removeCapturedStructuredSessionSavedTabs: vi.fn(),
+      notifyMessageArrived: vi.fn()
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host satisfies BotChatHost methods used here.
+    const chatHost = host as unknown as BotChatHost
+    const deps = {
+      bots,
+      host: async () => chatHost,
+      createChat: async (_b: Bot, nextId: string) => {
+        records.set(nextId, botRecord(nextId))
+      },
+      showTab: async () => {},
+      closeChat: (id: string) => closeReplacedBotChat(runtime, id),
+      handOverRuns: (b: Bot, of: BotHomeOf, prev: string | null, next: string) =>
+        handOverReplacedBotChatRuns(runtime, b, prev, next, of),
+      dropUnreadMail: async () => {},
+      homeOfChat: () => 'owner' as const,
+      isThreadLinked: () => false
+    }
+    const sessions = botChatSessions(deps)
+    expect(await sessions.promote(bot.id, SIDE, null, () => ({ sessionId: SIDE }))).toBe(SIDE)
+    expect([
+      currentBot.chatSessionId,
+      currentRunCoordinatorOrcaSessionId(db.getRun(run.id)!)
+    ]).toEqual([SIDE, SIDE])
+    // A thread-linked chat is refused before anything closes.
+    const threadBot = makeBot(SIDE, 'codex')
+    currentBot = threadBot
+    const refused = botChatSessions({ ...deps, isThreadLinked: () => true })
+    await expect(
+      refused.promote(threadBot.id, HOME, null, () => ({ sessionId: HOME }))
+    ).rejects.toThrow('thread-linked')
+    expect(currentBot.chatSessionId).toBe(SIDE)
   })
 })

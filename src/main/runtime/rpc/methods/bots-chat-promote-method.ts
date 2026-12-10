@@ -2,6 +2,9 @@ import { BotChatPromote } from '../../../../shared/rpc-contract/bots-params'
 import { BOT_CHAT_ID_PREFIX } from '../../../../shared/bots/bot-chat-row'
 import { runtimeBotChats } from '../../../bots/bot-chat-session'
 import { botChatTakingMailNow } from './bots-chat-reach'
+import { newHomeChatOf } from './bots-caller-home'
+import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
+import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { namedOrCallerBot } from './bots-caller-bot'
 import { defineMethod, InvalidArgumentError, notShared } from '../core'
 
@@ -14,12 +17,18 @@ export const BOT_CHAT_PROMOTE_METHOD = defineMethod({
     const { runtime } = context
     runtime.bots.assertEnabled()
     const { bot, caller, callerBot } = namedOrCallerBot(params, context)
-    // Another bot's chat cannot end this bot's Home Chat; whether the caller is still this bot's
-    // Home Chat is rechecked under the bot's lock, where a concurrent promotion is visible.
-    if (caller && callerBot && callerBot.id !== bot.id) {
-      throw new InvalidArgumentError(
-        'Only the bot’s own Home Chat can make another chat its Home Chat.'
-      )
+    const of = newHomeChatOf(
+      {
+        scope: botShareScopeOf(context),
+        bot,
+        caller,
+        callerBot,
+        rootOf: createChatOrcaSessionIdResolver()
+      },
+      'make another chat its Home Chat'
+    )
+    if (of !== 'owner') {
+      throw new InvalidArgumentError('A teammate’s Home Chat is not part of this change.')
     }
     const raw = params.sessionId.trim()
     const chatId = raw.startsWith(BOT_CHAT_ID_PREFIX) ? raw.slice(BOT_CHAT_ID_PREFIX.length) : raw
@@ -28,7 +37,7 @@ export const BOT_CHAT_PROMOTE_METHOD = defineMethod({
       sessionId: await runtimeBotChats(runtime).promote(
         bot.id,
         chatId,
-        caller ?? null,
+        callerBot?.id === bot.id ? (caller ?? null) : null,
         (freshBot, sessionId) => botChatTakingMailNow(runtime, freshBot, sessionId)
       )
     }
