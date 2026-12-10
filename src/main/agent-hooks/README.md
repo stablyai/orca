@@ -113,6 +113,9 @@ Claude chats (bots included) don't use the hook script: their launch registers C
 `PreToolUse`/`PostToolUse`/`PostToolUseFailure` callbacks through the Agent SDK
 (`claude/structured/launch/claude-chat-tool-plugin-hooks.ts`). They run on every call, Full access
 included, carry the chat's `workspaceId` and `chatId`, and honour `deny` with the same 6 s budget.
+Other chat agents (Codex, ACP agents, pi) report from the chat's saved tool calls
+(`plugins/hooks/chat-tool-plugin-hooks.ts`): `before` once a call is seen running, `after` once it
+finishes; history (catch-up, forks, crash recovery) is never reported.
 
 SSH and WSL agents post to a relay on their host, which answers locally and forwards status
 only, so their tool calls are not hooked yet.
