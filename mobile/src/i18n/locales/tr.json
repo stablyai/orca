@@ -5904,7 +5904,7 @@
       "distroHost": "WSL dağıtımı {{distro}}",
       "stopped": "{{host}} üzerindeki projeler kullanılamıyor: dağıtım durdurulmuş. Başlatmak için {{computer}} üzerinde Orca'yı açın.",
       "updateNeeded": "{{host}} üzerindeki projeler kullanılamıyor: Orca sunucusunun güncellenmesi gerekiyor. Güncellemek için {{computer}} üzerinde Orca'yı açın.",
-      "notConnected": "{{host}} üzerindeki projeler kullanılamıyor: {{computer}} bu bilgisayara bağlı değil. Bağlanmak için {{computer}} üzerinde Orca'yı açın."
+      "notConnected": "{{host}} üzerindeki projeler kullanılamıyor: {{computer}} bu ana bilgisayara bağlı değil. Bağlanmak için {{computer}} üzerinde Orca'yı açın."
     }
   },
   "mobileWebShell": {
