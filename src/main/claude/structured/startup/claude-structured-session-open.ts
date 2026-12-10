@@ -112,10 +112,12 @@ async function openStartingClaudeSession(
   const events = session.events
   await events?.snapshotCurrent?.()
   current()
+  const snapshot = events?.journalSnapshot?.()
   seedRetiredClaudeDispatchWaiters(
     session,
     request.sessionId,
-    events?.journalSnapshot?.()?.unansweredSends
+    snapshot?.unansweredSends,
+    snapshot?.unansweredSendsTruncated
   )
   const origin = usableJournalHistoryOrigin(
     (await events?.journalHistory?.()?.reads.historyOrigin()) ?? null

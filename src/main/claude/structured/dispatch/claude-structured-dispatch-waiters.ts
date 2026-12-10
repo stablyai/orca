@@ -67,8 +67,12 @@ export function retireWaiter(session: ClaudeSession, waiter: ClaudeDispatchWaite
 export function seedRetiredClaudeDispatchWaiters(
   session: ClaudeSession,
   sessionId: string,
-  unansweredSends: readonly ClaudeUnansweredSend[] | undefined
+  unansweredSends: readonly ClaudeUnansweredSend[] | undefined,
+  truncated?: boolean
 ): void {
+  if (truncated) {
+    session.replayContentFallbackBlocked = true
+  }
   if (!unansweredSends?.length) {
     return
   }

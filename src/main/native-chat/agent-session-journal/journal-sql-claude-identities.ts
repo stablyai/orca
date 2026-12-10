@@ -174,27 +174,42 @@ export function readJournalDomainClaudeIdentities(
     'journal_submission_unsettled_handed_over'
   )
   // Before the deferred index builds on an upgraded DB, bound the fallback to the newest unsettled rows.
-  const unansweredSends: ClaudeUnansweredSend[] = db
-    .prepare(
-      hasHandedOverIndex
-        ? `SELECT message_id, submitted_at FROM journal_submission_attempts
+  let unansweredSends: ClaudeUnansweredSend[]
+  let unansweredSendsTruncated = false
+  if (hasHandedOverIndex) {
+    unansweredSends = db
+      .prepare(
+        `SELECT message_id, submitted_at FROM journal_submission_attempts
     INDEXED BY journal_submission_unsettled_handed_over
     WHERE session_id=? AND epoch=? AND current=1 AND dispatch_state IN ('pending','unknown')
       AND ${SEND_HANDED_OVER_SQL} IS NOT NULL
     ORDER BY ordinal DESC, message_id DESC LIMIT ?`
-        : `SELECT message_id, submitted_at FROM (
-      SELECT message_id, submitted_at, payload_json FROM journal_submission_attempts
+      )
+      .all(...prefix, MAX_RETIRED_DISPATCH_WAITERS + 1)
+      .toReversed()
+      .map((row) => ({
+        clientMessageId: String(row.message_id),
+        requestedAt: Number(row.submitted_at)
+      }))
+  } else {
+    const raw = db
+      .prepare(
+        `SELECT message_id, submitted_at, ${SEND_HANDED_OVER_SQL} AS handed_over_at
+      FROM journal_submission_attempts
       INDEXED BY journal_submission_unsettled
       WHERE session_id=? AND epoch=? AND current=1 AND dispatch_state IN ('pending','unknown')
-      ORDER BY ordinal DESC, message_id DESC LIMIT ?
-    ) WHERE ${SEND_HANDED_OVER_SQL} IS NOT NULL`
-    )
-    .all(...prefix, MAX_RETIRED_DISPATCH_WAITERS + 1)
-    .toReversed()
-    .map((row) => ({
-      clientMessageId: String(row.message_id),
-      requestedAt: Number(row.submitted_at)
-    }))
+      ORDER BY ordinal DESC, message_id DESC LIMIT ?`
+      )
+      .all(...prefix, MAX_RETIRED_DISPATCH_WAITERS + 1)
+    unansweredSendsTruncated = raw.length > MAX_RETIRED_DISPATCH_WAITERS
+    unansweredSends = raw
+      .filter((row) => row.handed_over_at !== null)
+      .toReversed()
+      .map((row) => ({
+        clientMessageId: String(row.message_id),
+        requestedAt: Number(row.submitted_at)
+      }))
+  }
   return {
     canonicalByToolUse,
     attemptByAgent,
@@ -202,6 +217,7 @@ export function readJournalDomainClaudeIdentities(
     backgroundSubagents: [...backgroundSubagents],
     launchOriginByKey,
     unansweredSends,
+    ...(unansweredSendsTruncated ? { unansweredSendsTruncated: true } : {}),
     parents: [...parents].map(([id, runs]) => [id, [...runs]]),
     backgrounds: [...backgrounds].map(([id, index]) => [
       id,

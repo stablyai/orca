@@ -49,6 +49,7 @@ export type ClaudeJournalSnapshot = {
   backgroundSubagents?: string[]
   launchOriginByKey?: [key: string, originTurnItemId: string][]
   unansweredSends?: ClaudeUnansweredSend[]
+  unansweredSendsTruncated?: boolean
   threadGoal: JournalThreadGoalSource
 }
 
