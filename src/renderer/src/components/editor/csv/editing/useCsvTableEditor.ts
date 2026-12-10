@@ -261,6 +261,16 @@ export function useCsvTableEditor({
     paste,
     edit,
     selectedRows,
+    // Selection rows are view rows, so a reorder would retarget them; keep only the column targets.
+    collapseSelectionToHeader: () =>
+      setSelected((previous) =>
+        previous
+          ? {
+              anchor: { row: 0, column: previous.anchor.column },
+              focus: { row: 0, column: previous.focus.column }
+            }
+          : null
+      ),
     setRootRef
   }
 }
