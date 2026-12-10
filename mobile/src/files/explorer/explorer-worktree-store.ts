@@ -2,7 +2,9 @@ import { useCallback, useSyncExternalStore } from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 
 // The Files tab's remembered worktree per bot, like the chat folds: each client keeps its own.
-const STORAGE_KEY = 'orca.bots.fileExplorerWorktrees'
+// The key is listed in the web shell's page-storage allowlist, or the page's write is refused.
+export const EXPLORER_WORKTREE_STORAGE_KEY = 'orca:fileExplorerWorktrees'
+const STORAGE_KEY = EXPLORER_WORKTREE_STORAGE_KEY
 
 let picks: Record<string, string> = {}
 let loading: Promise<void> | null = null
