@@ -19,11 +19,13 @@ export class CreatedWorkspaceModelRefusal extends OrchestrationError {
   }
 }
 
-export function reportCreatedWorkspaceModelRefusal(
-  worktree: { id: string; path: string },
-  cause: unknown
+export function throwCreatedModelRefusal(
+  worktree: { id: string; path: string; repoId: string },
+  cause: unknown,
+  activate?: (repoId: string, worktreeId: string) => void
 ): void {
   if (cause instanceof VibeTerminalStartupRefusal || cause instanceof WorktreeModelStartupRefusal) {
+    activate?.(worktree.repoId, worktree.id)
     throw new CreatedWorkspaceModelRefusal(worktree, cause)
   }
 }

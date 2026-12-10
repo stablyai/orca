@@ -15,7 +15,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { resolveTerminalStartupCwd } from '../../../../shared/shell/launch/terminal-startup-cwd'
-import { isWslShellName } from '../../../../shared/shell/launch/local-windows-terminal-runtime'
+import { isWslTerminalSpawn } from '../../../ipc/pty/host-env/wsl-terminal-spawn'
 import { WorktreeModelStartupRefusal } from './worktree-model-startup-refusal'
 
 import type { PlanVibeCatalogCheck } from '../../../mistral-vibe/vibe-terminal-model'
@@ -39,17 +39,21 @@ export async function prepareWorktreeModelStartupInputs(
   const isRemote = launchScope
     ? Boolean(launchScope.connectionId)
     : getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID
+  const cwd =
+    inputs.agent === 'mistral-vibe'
+      ? (resolveTerminalStartupCwd(base, startupCwd) ?? base)
+      : repo.path
   try {
     return await prepareExecutionHostStartupInputs({
       inputs: inputs.agent === 'mistral-vibe' ? { ...inputs, isRemote } : inputs,
       planVibeCatalogCheck: environment.planVibeCatalogCheck,
       accountEnv,
       signal,
-      cwd:
-        inputs.agent === 'mistral-vibe'
-          ? (resolveTerminalStartupCwd(base, startupCwd) ?? base)
-          : repo.path,
-      isWsl: !(launchRuntime instanceof Error) && isWslShellName(launchRuntime.pty.shellOverride)
+      cwd,
+      isWsl: isWslTerminalSpawn(
+        launchRuntime instanceof Error ? undefined : launchRuntime.pty.shellOverride,
+        cwd
+      )
     })
   } catch (error) {
     if (inputs.agent === 'mistral-vibe' && !signal?.aborted && error instanceof Error) {

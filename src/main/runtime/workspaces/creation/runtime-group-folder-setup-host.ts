@@ -37,7 +37,11 @@ export abstract class OrcaRuntimeWithGroupFolderSetup extends OrcaRuntimeWithGet
       workspace,
       settings: store.getSettings(),
       ports: this.localWorktreeTerminalPorts(
-        { ...activation, terminalImageViewerSupported: input.terminalImageViewerSupported },
+        {
+          ...activation,
+          terminalImageViewerSupported: input.terminalImageViewerSupported,
+          signal: input.signal
+        },
         () => {},
         worktree
       ),

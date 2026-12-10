@@ -74,6 +74,7 @@ export type PtySpawnHostEnv = {
 }
 
 type PtySpawnHostEnvArgs = {
+  signal?: AbortSignal
   connectionId?: string | null
   launchAgent: TuiAgent | undefined
   command: string | undefined
@@ -132,7 +133,8 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
           args.env,
           args.cwd,
           Boolean(args.connectionId),
-          target.runtime === 'wsl'
+          target.runtime === 'wsl',
+          args.signal
         )
       : args.env
   const codexResumePreparation = args.preAdopted

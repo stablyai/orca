@@ -73,3 +73,10 @@ export function analyzeAgentChoiceArgs(
     publishedKeys: new Set(emitted.map((entry) => entry.key))
   }
 }
+
+export function singleSourceModelFromArgs(agent: TuiAgent, rawArgs: string): string | undefined {
+  const models = analyzeAgentChoiceArgs(agent, rawArgs).occurrences.filter(
+    (entry) => entry.key === 'model' && entry.source
+  )
+  return models.length === 1 ? models[0].value : undefined
+}

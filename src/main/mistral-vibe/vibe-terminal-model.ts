@@ -1,8 +1,9 @@
-import { delimiter, isAbsolute, join } from 'node:path'
+import { isAbsolute } from 'node:path'
 import { homedir } from 'node:os'
 import { isWindowsAbsolutePathLike } from '../../shared/file-access/cross-platform-path'
 import type { AgentStartupPlanInputs } from '../../shared/agent-launch/startup/agent-startup-plan-inputs'
-import { resolveExecutableCommandAsync } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import { singleSourceModelFromArgs } from '../../shared/agent-launch/choices/agent-choice-args'
+import { resolveVibeTerminalCatalogCommand } from './vibe-terminal-catalog-command'
 import { applyManagedDataAccountEnvironment } from '../managed-data-accounts/launch-environment'
 import { getManagedDataAccountService } from '../managed-data-accounts/service'
 import {
@@ -11,7 +12,6 @@ import {
 } from '../../shared/agent-launch/environment/managed-data-account-resume'
 import { runAgentModelCatalogSession } from '../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
 import { OrchestrationError } from '../runtime/orchestration/orchestration-error'
-import { resolvePathEnvKey } from '../pty/environment/windows-path-segment-merge'
 import { connectVibeAppServer } from './vibe-app-server-connection'
 import { vibeListedModels } from './vibe-session-options'
 import { isVibeObject, vibeObject } from './vibe-wire-values'
@@ -19,11 +19,19 @@ import { requireListedVibeModel } from './vibe-model-admission'
 
 type VibeModelSelection = Pick<
   AgentStartupPlanInputs,
-  'platform' | 'isRemote' | 'agentEnv' | 'sessionOptions'
+  'platform' | 'isRemote' | 'agentEnv' | 'sessionOptions' | 'agentArgs' | 'cmdOverrides' | 'shell'
 >
+export type VibeTerminalCatalogSelection = {
+  accountId: string
+  model?: string
+  effort?: string
+  commandOverride?: string
+  shell?: AgentStartupPlanInputs['shell']
+}
+
 export type PlanVibeCatalogCheck = (
   check: (cwd?: string) => Promise<void>,
-  selection: { accountId: string; model?: string; effort?: string }
+  selection: VibeTerminalCatalogSelection
 ) => Promise<void>
 
 export async function prepareVibeTerminalModel<T extends VibeModelSelection>(options: {
@@ -35,7 +43,10 @@ export async function prepareVibeTerminalModel<T extends VibeModelSelection>(opt
   signal?: AbortSignal
 }): Promise<T> {
   const { inputs, cwd, signal } = options
-  const model = inputs.sessionOptions?.model
+  const commandOverride = inputs.cmdOverrides['mistral-vibe']
+  const model =
+    inputs.sessionOptions?.model ??
+    (inputs.agentArgs ? singleSourceModelFromArgs('mistral-vibe', inputs.agentArgs) : undefined)
   const effort = inputs.sessionOptions?.effort
   if (inputs.isRemote || options.isWsl || process.platform !== inputs.platform) {
     throw new OrchestrationError(
@@ -52,30 +63,30 @@ export async function prepareVibeTerminalModel<T extends VibeModelSelection>(opt
       'Select a listed Mistral Vibe model and thinking level.'
     )
   }
-  const env = { ...inputs.agentEnv, ...options.accountEnv }
+  const agentEnv = { ...inputs.agentEnv, ...options.accountEnv }
   for (const [key, value] of Object.entries(process.env)) {
-    if (value !== undefined && !Object.hasOwn(env, key)) {
-      env[key] = value
+    if (value !== undefined && !Object.hasOwn(agentEnv, key)) {
+      agentEnv[key] = value
     }
   }
   const accountId =
-    env[MANAGED_DATA_ACCOUNT_RESUME_ENV] ||
+    agentEnv[MANAGED_DATA_ACCOUNT_RESUME_ENV] ||
     getManagedDataAccountService().list('mistral-vibe').activeAccountId ||
     SYSTEM_DATA_ACCOUNT_RESUME_ID
-  env[MANAGED_DATA_ACCOUNT_RESUME_ENV] = accountId
-  applyManagedDataAccountEnvironment(env, { launchAgent: 'mistral-vibe' })
-  const pathKey = resolvePathEnvKey(env, process.platform)
-  const pathEnv = [env[pathKey], env.UV_TOOL_BIN_DIR, join(homedir(), '.local', 'bin')]
-    .filter(Boolean)
-    .join(delimiter)
-  const command = await resolveExecutableCommandAsync('vibe-app-server', { pathEnv, signal })
-  if (!command) {
-    throw new OrchestrationError(
-      'agent_unconfigured',
-      'Install vibe-app-server to verify Mistral Vibe launch options.'
-    )
-  }
+  agentEnv[MANAGED_DATA_ACCOUNT_RESUME_ENV] = accountId
+  applyManagedDataAccountEnvironment(agentEnv, { launchAgent: 'mistral-vibe' })
   const checkCatalog = async (destination?: string): Promise<void> => {
+    const probe = await resolveVibeTerminalCatalogCommand({
+      override: commandOverride,
+      accountEnv: agentEnv,
+      shell: inputs.shell,
+      cwd: destination,
+      signal
+    })
+    if (!probe) {
+      return
+    }
+    const { command, env } = probe
     // Relative account homes can themselves select different catalogs in different checkouts.
     const home = env.VIBE_HOME || (process.platform === 'win32' ? env.USERPROFILE : env.HOME)
     if (
@@ -121,7 +132,13 @@ export async function prepareVibeTerminalModel<T extends VibeModelSelection>(opt
     requireListedVibeModel(models, selected, effort)
   }
   await (options.planVibeCatalogCheck
-    ? options.planVibeCatalogCheck(checkCatalog, { accountId, model, effort })
+    ? options.planVibeCatalogCheck(checkCatalog, {
+        accountId,
+        model,
+        effort,
+        commandOverride,
+        shell: inputs.shell
+      })
     : checkCatalog(cwd))
   // The account can switch while a new workspace is being created.
   return {

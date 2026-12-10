@@ -1,17 +1,18 @@
 import { MANAGED_DATA_ACCOUNT_RESUME_ENV } from '../../shared/agent-launch/environment/managed-data-account-resume'
+import type { VibeTerminalCatalogSelection } from './vibe-terminal-model'
 
 export const VIBE_WORKTREE_MODEL_ENV = 'ORCA_VIBE_STARTUP_MODEL'
 const EFFORT = 'ORCA_VIBE_STARTUP_EFFORT'
+const COMMAND = 'ORCA_VIBE_STARTUP_COMMAND'
+const SHELL = 'ORCA_VIBE_STARTUP_COMMAND_SHELL'
 
-export function vibeWorktreeStartupEnv(selection: {
-  accountId: string
-  model?: string
-  effort?: string
-}) {
+export function vibeWorktreeStartupEnv(selection: VibeTerminalCatalogSelection) {
   return {
     [MANAGED_DATA_ACCOUNT_RESUME_ENV]: selection.accountId,
     [VIBE_WORKTREE_MODEL_ENV]: selection.model ?? '',
-    [EFFORT]: selection.effort ?? ''
+    [EFFORT]: selection.effort ?? '',
+    [COMMAND]: selection.commandOverride ?? '',
+    [SHELL]: selection.shell ?? ''
   }
 }
 
@@ -22,9 +23,16 @@ export async function verifyVibeWorktreeSpawn(
   env: Record<string, string>,
   cwd: string | undefined,
   isRemote: boolean,
-  isWsl: boolean
+  isWsl: boolean,
+  signal?: AbortSignal
 ): Promise<Record<string, string>> {
-  const { [VIBE_WORKTREE_MODEL_ENV]: model, [EFFORT]: effort, ...agentEnv } = env
+  const {
+    [VIBE_WORKTREE_MODEL_ENV]: model,
+    [EFFORT]: effort,
+    [COMMAND]: commandOverride,
+    [SHELL]: shell,
+    ...agentEnv
+  } = env
   try {
     if (!cwd || !agentEnv[MANAGED_DATA_ACCOUNT_RESUME_ENV]) {
       throw new Error('Mistral Vibe startup needs its verified account and working directory.')
@@ -34,13 +42,18 @@ export async function verifyVibeWorktreeSpawn(
       inputs: {
         platform: process.platform,
         isRemote,
+        cmdOverrides: { 'mistral-vibe': commandOverride },
+        agentArgs: null,
+        shell: shell === 'posix' || shell === 'cmd' || shell === 'powershell' ? shell : undefined,
         agentEnv,
         sessionOptions: { ...(model ? { model } : {}), ...(effort ? { effort } : {}) }
       },
       cwd,
-      isWsl
+      isWsl,
+      signal
     })
   } catch (error) {
+    signal?.throwIfAborted()
     throw new VibeTerminalStartupRefusal(error instanceof Error ? error.message : String(error))
   }
   return agentEnv

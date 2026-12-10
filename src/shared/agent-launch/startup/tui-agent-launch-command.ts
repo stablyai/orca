@@ -1,4 +1,4 @@
-import { analyzeAgentChoiceArgs } from '../choices/agent-choice-args'
+import { singleSourceModelFromArgs } from '../choices/agent-choice-args'
 import { getAgentResumeLaunchModelArgs } from './agent-resume-argv'
 import {
   removeOverriddenAgentSessionArgs,
@@ -113,13 +113,10 @@ export function resolveAgentLaunchCommand(args: {
   if (!trailingTokens.ok) {
     return { ok: false, error: `CLI arguments are invalid: ${trailingTokens.error}` }
   }
-  const sourceModels =
+  const modelContext =
     args.sessionOptions && !args.sessionOptions.model && args.agentArgs
-      ? analyzeAgentChoiceArgs(args.agent, args.agentArgs).occurrences.filter(
-          (entry) => entry.key === 'model' && entry.source
-        )
-      : []
-  const modelContext = sourceModels.length === 1 ? sourceModels[0].value : undefined
+      ? singleSourceModelFromArgs(args.agent, args.agentArgs)
+      : undefined
   const resolvedOptions = resolveAgentSessionOptionLaunch(
     args.agent,
     args.sessionOptions,

@@ -1,4 +1,4 @@
-import { reportCreatedWorkspaceModelRefusal } from './worktree-model-startup-refusal'
+import { throwCreatedModelRefusal } from './worktree-model-startup-refusal'
 import { randomUUID } from 'node:crypto'
 import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import { readableWslDistroHoldText } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
@@ -153,7 +153,7 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
       startupTerminalPaneKey = terminal.paneKey ?? null
       startupTerminalPtyId = terminal.ptyId ?? null
     } catch (error) {
-      reportCreatedWorkspaceModelRefusal(worktree, error)
+      throwCreatedModelRefusal(worktree, error, shouldActivate ? ports.activate : undefined)
       warning = appendFailure(warning, worktree.path, 'startup', error)
     }
   }
