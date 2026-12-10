@@ -13,6 +13,7 @@ import {
   sessionParseCacheDatabasePath
 } from './session-parse-cache-version-files'
 import {
+  invalidateSessionParseCacheEntry,
   scopeCwdStampOf,
   sessionParseCacheTranscriptPath,
   setSessionParseCacheColdTier,
@@ -25,6 +26,8 @@ import {
 const WRITE_DEBOUNCE_MS = 1_500
 const WRITE_MAX_WAIT_MS = 15_000
 const WRITE_CHUNK_ROWS = 500
+// A long cold scan queues rows faster than the debounce fires; flush at this size so the queue stays bounded.
+const WRITE_FLUSH_ROWS = 2_000
 // Recheck inactive native rows for missing transcripts; inactivity alone does not evict them.
 const RECHECK_AFTER_MS = 30 * 24 * 60 * 60_000
 // Bound cleanup work per scanner start.
@@ -46,6 +49,7 @@ let database: SessionParseCacheDatabase | null | undefined
 const pendingWrites = new Map<string, PersistedSessionParseCacheEntry>()
 const pendingScopeCwds = new Map<string, SessionScopeCwdStamp>()
 let writeTimer: NodeJS.Timeout | null = null
+let lostWrites = 0
 let pendingSince: number | null = null
 
 /** Main passes cache options to the scanner child without opening the database. */
@@ -92,7 +96,17 @@ export async function flushSessionParseCachePersist(options?: {
     await withSessionParseCacheTrace('flush', async () => {
       while (pendingWrites.size > 0) {
         const chunk = takeWriteChunk(pendingWrites)
-        openedDatabase()?.write(chunk, Date.now())
+        const db = openedDatabase()
+        if (db?.isOpen !== true || !db.write(chunk, Date.now())) {
+          lostWrites++
+          // A database that is gone (none, or closed after corruption) leaves memory the only copy, as before;
+          // one that rejected the write must not have its rows claimed by memory, unless a newer one is queued.
+          for (const [key] of db?.isOpen === true ? chunk : []) {
+            if (!pendingWrites.has(key)) {
+              invalidateSessionParseCacheEntry(sessionParseCacheTranscriptPath(key))
+            }
+          }
+        }
         if (pendingWrites.size > 0) {
           await yieldToEventLoop()
         }
@@ -128,6 +142,11 @@ function takeWriteChunk<T>(pending: Map<string, T>): [string, T][] {
     }
   }
   return chunk
+}
+
+/** Increases whenever queued rows failed to reach the database, so readers of evicted rows can tell. */
+export function sessionParseCacheLostWrites(): number {
+  return lostWrites
 }
 
 /** Side-table access for scanner-child callers; a missing or failed database is a miss. */
@@ -235,9 +254,10 @@ function scheduleFlush(): void {
   if (writeTimer) {
     clearTimeout(writeTimer)
   }
+  const full = pendingWrites.size >= WRITE_FLUSH_ROWS || pendingScopeCwds.size >= WRITE_FLUSH_ROWS
   writeTimer = setTimeout(
     () => void flushSessionParseCachePersist(),
-    Math.max(0, Math.min(WRITE_DEBOUNCE_MS, pendingSince + WRITE_MAX_WAIT_MS - now))
+    full ? 0 : Math.max(0, Math.min(WRITE_DEBOUNCE_MS, pendingSince + WRITE_MAX_WAIT_MS - now))
   )
   writeTimer.unref?.()
 }

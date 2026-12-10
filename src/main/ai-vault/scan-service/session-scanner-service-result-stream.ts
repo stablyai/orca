@@ -1,3 +1,4 @@
+import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { createAiVaultScanCancelledError } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import { flushSessionParseCachePersist } from '../parse-cache/session-parse-cache-persistence'
 import {
@@ -47,23 +48,31 @@ function sendAndDrain(message: AiVaultServiceChildMessage): Promise<void> {
 export async function sendAiVaultServiceResult(
   id: number,
   value: AiVaultServiceResultValue,
-  isCancelled: () => boolean
+  isCancelled: () => boolean,
+  onPage?: (sessions: readonly AiVaultSession[]) => void
 ): Promise<void> {
   if (value.operation !== 'scan') {
     process.send?.({ type: 'result', id, ...value })
     return
   }
-  const { sessions } = value.value.result
-  for (let start = 0; start < sessions.length; start += AI_VAULT_SERVICE_SESSIONS_PAGE_SIZE) {
+  const sendPage = async (sessions: AiVaultSession[]): Promise<void> => {
     // A cancel that lands while pages are going out stops them; the parent awaits only an answer.
     if (isCancelled()) {
       throw createAiVaultScanCancelledError()
     }
-    await sendAndDrain({
-      type: 'sessions',
-      id,
-      sessions: sessions.slice(start, start + AI_VAULT_SERVICE_SESSIONS_PAGE_SIZE)
-    })
+    onPage?.(sessions)
+    await sendAndDrain({ type: 'sessions', id, sessions })
+  }
+  if (value.pages) {
+    // Read one page from the index at a time, so the whole list never exists in this process.
+    for await (const sessions of value.pages(AI_VAULT_SERVICE_SESSIONS_PAGE_SIZE)) {
+      await sendPage(sessions)
+    }
+  } else {
+    const { sessions } = value.value.result
+    for (let start = 0; start < sessions.length; start += AI_VAULT_SERVICE_SESSIONS_PAGE_SIZE) {
+      await sendPage(sessions.slice(start, start + AI_VAULT_SERVICE_SESSIONS_PAGE_SIZE))
+    }
   }
   process.send?.({
     type: 'result',
