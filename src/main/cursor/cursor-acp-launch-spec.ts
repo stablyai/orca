@@ -40,10 +40,8 @@ export const CURSOR_LAUNCH_SPEC: AcpLaunchSpec = {
     // Each model's listed defaults are its own, not the model a new session starts on.
     listingNamesConfiguredModel: false
   },
+  // The opening rule is removed right after session open rather than left in the workspace.
   instructions: deliverCursorInstructions,
-  instructionsInWorkspace: true,
-  // The opening rule is removed once the session opens, so inline visuals can ride it.
-  workspaceInstructionsRemovedAfterOpen: true,
   transcriptImport: null,
   sessionHistory: CURSOR_SESSION_HISTORY,
   // No session/close or delete: a naming task's session would stay in the user's Cursor history.
