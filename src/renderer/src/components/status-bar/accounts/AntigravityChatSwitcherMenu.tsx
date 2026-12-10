@@ -88,24 +88,22 @@ export function AntigravityChatSwitcherMenu({
   const [open, setOpen] = useState(false)
   const [switching, setSwitching] = useState(false)
   const focusHandoff = useStatusBarMenuFocusHandoff()
-  const { state, activeAccountId, selectedAccountId, refresh, apply } = useAgyAccountList(
-    owner,
-    HOST,
-    { follow: true }
-  )
+  const { state, activeAccountId, selectedAccountId, refresh, apply, captureSequence } =
+    useAgyAccountList(owner, HOST, { follow: true })
 
   const select = async (accountId: string): Promise<void> => {
     if (switching) {
       return
     }
     setSwitching(true)
+    const startedAt = captureSequence()
     const next = await selectChatAccount(owner, chatAction, state, accountId, t)
     if (next) {
-      apply(next)
+      apply(next, startedAt)
     }
     setSwitching(false)
     if (next === undefined) {
-      void refresh()
+      void refresh({ fresh: true, quiet: true })
     }
   }
 
@@ -129,7 +127,7 @@ export function AntigravityChatSwitcherMenu({
         if (next) {
           focusHandoff.reset()
           // Another surface may have switched or saved an account since this chat last looked.
-          void refresh()
+          void refresh({ fresh: true, quiet: true })
         }
       }}
       modal={false}

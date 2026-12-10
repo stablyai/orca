@@ -15,6 +15,7 @@ import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-accou
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { useAppStore } from '../../../store/index'
 import { ACCOUNTS_SECTION_IDS } from '../../settings/accounts/accounts-search'
+import { useOnLaterChange } from '../../settings/accounts/providers/use-on-later-change'
 import type {
   AntigravityAccountState,
   AntigravityAccountTarget
@@ -148,18 +149,19 @@ function AntigravitySwitcherForOwner({
   const streamSelectedId = streamAccounts.find((account) => account.selected)?.accountId ?? null
   const liveAccountId = antigravity.usageMetadata?.account?.id ?? null
 
-  const { state, activeAccountId, selectedAccountId, refresh, apply } = useAgyAccountList(
-    owner.target,
-    runtimeTarget,
-    {
+  const { state, activeAccountId, selectedAccountId, refresh, apply, captureSequence } =
+    useAgyAccountList(owner.target, runtimeTarget, {
       follow: open,
       fallback: {
         liveAccountId,
         activeAccountId: streamActiveId,
         selectedAccountId: streamSelectedId
       }
-    }
-  )
+    })
+
+  // If the usage stream reports a new active account while open (e.g. WSL or remote client switch),
+  // re-list once instead of overriding store state with a potentially stale stream id.
+  useOnLaterChange(open ? streamActiveId : null, () => void refresh({ fresh: true, quiet: true }))
 
   const handleOpenChange = useCallback(
     (nextOpen: boolean): void => {
@@ -191,13 +193,14 @@ function AntigravitySwitcherForOwner({
       async () => {
         try {
           const previous = state
+          const startedAt = captureSequence()
           const next = await selectAntigravityAccount(
             owner.target,
             runtimeTarget,
             accountId,
             readAntigravityRunningSessionsPolicy()
           )
-          apply(next)
+          apply(next, startedAt)
           if (
             handleRunningAntigravityTerminalsAfterSelect({
               owner: owner.target,
@@ -212,7 +215,7 @@ function AntigravitySwitcherForOwner({
         } catch (cause) {
           console.error('Failed to switch Antigravity account from status bar:', cause)
           announceAntigravityAccountSwitchFailure(cause)
-          void refresh()
+          void refresh({ fresh: true, quiet: true })
         }
       },
       () => {

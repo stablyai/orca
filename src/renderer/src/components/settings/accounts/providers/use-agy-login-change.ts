@@ -163,7 +163,7 @@ export function useAgyLoginChange(
     if (answered.current.login !== shownLogin) {
       answered.current = { login: shownLogin, at: Date.now() }
     }
-    if (left === null || !visible || shownLogin === null) {
+    if (!follow || left === null || !visible || shownLogin === null) {
       return
     }
     const remaining = left - (Date.now() - answered.current.at)
@@ -172,6 +172,6 @@ export function useAgyLoginChange(
       Math.min(Math.max(remaining, 0) + 1000, LONGEST_TIMEOUT_MS)
     )
     return () => clearTimeout(timer)
-  }, [left, visible, shownLogin])
+  }, [follow, left, visible, shownLogin])
   return visible
 }

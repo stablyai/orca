@@ -85,9 +85,11 @@ export function AntigravityAccountsSection({
     error: listError,
     shown,
     refresh,
-    apply
+    apply,
+    captureSequence
   } = useAgyAccountList(owner, target, {
     follow: true,
+    quiet: false,
     onLoginChange: () => {
       setActionError(null)
       // The sign-in store follows the host's agy, which a WSL distro's login doesn't change.
@@ -157,9 +159,10 @@ export function AntigravityAccountsSection({
     }
     try {
       if (action === 'List') {
-        await refresh()
+        await refresh({ fresh: true, quiet: keepShown })
         return
       }
+      const startedAt = captureSequence()
       if (action === 'Select' && accountId) {
         const previous = state
         const next = await selectAntigravityAccount(
@@ -168,7 +171,7 @@ export function AntigravityAccountsSection({
           accountId,
           readAntigravityRunningSessionsPolicy()
         )
-        apply(next)
+        apply(next, startedAt)
         if (
           handleRunningAntigravityTerminalsAfterSelect({
             owner,
@@ -190,7 +193,7 @@ export function AntigravityAccountsSection({
               typeof argument === 'object' ? argument : []
             )
           : await callAntigravityAccounts(owner, target, action, accountId)
-      apply(next)
+      apply(next, startedAt)
     } catch (cause) {
       if (action === 'Select') {
         announceAntigravityAccountSwitchFailure(cause)
@@ -201,7 +204,7 @@ export function AntigravityAccountsSection({
         action === 'AddCurrent' ||
         action === 'Reorder'
       ) {
-        await refresh()
+        await refresh({ fresh: true, quiet: true })
       }
       // A background re-read fails quietly, and a failed switch says why in its toast.
       if (mounted.current && !keepShown && action !== 'Select') {
