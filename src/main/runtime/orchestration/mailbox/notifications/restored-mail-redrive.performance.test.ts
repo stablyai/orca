@@ -315,7 +315,7 @@ it('bounds concurrent restored coordinator wakes when an ordinary startup repoin
   const db = new OrchestrationDb(':memory:')
   openDbs.add(db)
 
-  const mailboxCount = RESTORED_MAIL_MAX_IN_FLIGHT * 2
+  const mailboxCount = 16
   const handles: string[] = []
   for (let i = 0; i < mailboxCount; i++) {
     const suffix = i.toString(16).padStart(12, '0')
@@ -413,7 +413,7 @@ it('bounds concurrent restored coordinator wakes when an ordinary startup repoin
     delivery.deliverForHandle(handle)
   }
   await Promise.resolve()
-  expect(pendingReads).toHaveLength(mailboxCount)
+  expect(pendingReads).toHaveLength(16)
 
   const offered: string[] = []
   const redrive = new RestoredMailRedrive({
@@ -430,8 +430,8 @@ it('bounds concurrent restored coordinator wakes when an ordinary startup repoin
   redrive.start(handles)
   // Advance past the entire schedule while ordinary passes are still blocked on journal reads.
   await vi.advanceTimersByTimeAsync(120_000)
-  expect(offered).toHaveLength(RESTORED_MAIL_MAX_IN_FLIGHT)
-  expect(redrive.active).toBe(RESTORED_MAIL_MAX_IN_FLIGHT)
+  expect(offered).toHaveLength(8)
+  expect(redrive.active).toBe(8)
   expect(vi.getTimerCount()).toBe(0)
 
   // Release the journal reads: only the first wave of 8 should lift their restart holds and wake.
@@ -440,26 +440,26 @@ it('bounds concurrent restored coordinator wakes when an ordinary startup repoin
     release()
   }
   await vi.advanceTimersByTimeAsync(120_000)
-  expect(activeWakes).toHaveLength(RESTORED_MAIL_MAX_IN_FLIGHT)
-  expect(peakActiveWakes).toBe(RESTORED_MAIL_MAX_IN_FLIGHT)
-  expect(redrive.active).toBe(RESTORED_MAIL_MAX_IN_FLIGHT)
+  expect(activeWakes).toHaveLength(8)
+  expect(peakActiveWakes).toBe(8)
+  expect(redrive.active).toBe(8)
 
   // Release wave 1: its reruns settle, slots free, and wave 2 is admitted under the same cap.
   for (const wake of activeWakes.splice(0)) {
     wake.release()
   }
   await vi.advanceTimersByTimeAsync(120_000)
-  expect(activeWakes).toHaveLength(RESTORED_MAIL_MAX_IN_FLIGHT)
-  expect(peakActiveWakes).toBe(RESTORED_MAIL_MAX_IN_FLIGHT)
-  expect(redrive.active).toBe(RESTORED_MAIL_MAX_IN_FLIGHT)
+  expect(activeWakes).toHaveLength(8)
+  expect(peakActiveWakes).toBe(8)
+  expect(redrive.active).toBe(8)
 
   // Release wave 2: all 16 coordinator mailboxes finish cleanly with no timers or active slots left.
   for (const wake of activeWakes.splice(0)) {
     wake.release()
   }
   await vi.advanceTimersByTimeAsync(120_000)
-  expect(woken.size).toBe(mailboxCount)
-  expect(peakActiveWakes).toBe(RESTORED_MAIL_MAX_IN_FLIGHT)
+  expect(woken.size).toBe(16)
+  expect(peakActiveWakes).toBe(8)
   expect(redrive.active).toBe(0)
   expect(redrive.pending).toBe(0)
   expect(vi.getTimerCount()).toBe(0)

@@ -1,5 +1,9 @@
 // Mail restored across a restart goes only to a chat whose agent already runs: recovery starts none.
 // A later ordinary delivery to the mailbox (a new message, a check) may start one again, as before.
+import {
+  orchestrationMailNotice,
+  USER_MESSAGE_SOURCE
+} from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import { liftStructuredQueueRestartHold } from '../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-pause'
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 
@@ -55,6 +59,23 @@ export async function wakeStructuredMailQueue(
   }
   try {
     const { journal } = await host.conversation(sessionId)
+    const [pauses, cards, pending] = await Promise.all([
+      journal.queuedMessages.pauses(),
+      journal.queuedMessages.list(),
+      journal.reads.pendingSubmissions()
+    ])
+    const mailOnlyQueue =
+      !pauses.some((pause) => pause.reason === 'failed' || pause.reason === 'stopped') &&
+      !cards.some((card) => !orchestrationMailNotice(card.body.from)) &&
+      !pending.some(
+        (submission) =>
+          submission.source?.kind === USER_MESSAGE_SOURCE.kind ||
+          (submission.source === undefined && submission.origin === 'client')
+      )
+    if (!mailOnlyQueue) {
+      host.wakeQueuedMessages(sessionId)
+      return
+    }
     const fence = host.deps.store.getConversation(sessionId)?.currentFence
     if (fence !== undefined) {
       await liftStructuredQueueRestartHold(journal, fence)

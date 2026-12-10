@@ -485,6 +485,53 @@ it('resumes a cleanly idle-evicted coordinator (run:) chat at launch to deliver 
   const { offered: personOffered } = withPersonCard.runBootRedrive(personRunMailbox)
   expect(personOffered).toEqual([])
   expect(withPersonCard.current.starts.mock.calls.length).toBe(personStartsBefore)
+
+  // 3. Even if the lease already has evictedIdle: true, a waiting person-authored card in the journal
+  // alongside agent mail across restart must keep the restart hold intact and hand over nothing.
+  const evictedWithPersonCard = await startWorker()
+  const mixedRunMailbox = `run:${evictedWithPersonCard.run.id}`
+  evictedWithPersonCard.current.adapter.steeringMode = () => 'queue'
+  const mixedPersonDraft = evictedWithPersonCard.current.send(
+    'Person message waiting alongside mail',
+    'queue-if-active'
+  )
+  expect(await mixedPersonDraft.result).toMatchObject({ ok: true })
+  evictedWithPersonCard.insertMail('Worker status queued alongside person card', mixedRunMailbox)
+  await new Promise<void>((resolve) => {
+    evictedWithPersonCard
+      .createDelivery(mixedRunMailbox)
+      .deliverForHandle(mixedRunMailbox, undefined, resolve)
+  })
+  evictedWithPersonCard.current.host.deps.queuedAgentMessageOwed = () => 'unavailable'
+  await evictedWithPersonCard.finishTurn('success')
+  await releaseStoredAgentSessionOwnerAfterSurfaceClose(evictedWithPersonCard.current.store, {
+    sessionId: SESSION,
+    expectedFence: evictedWithPersonCard.record().lease.runtimeFence,
+    now: NOW + 1,
+    evictedIdle: true
+  })
+  await evictedWithPersonCard.current.crashRestartHostFromDisk()
+  setStructuredAgentSessionHost(evictedWithPersonCard.current.host)
+
+  expect(evictedWithPersonCard.record().lease.deathEvidence?.evictedIdle).toBe(true)
+  const mixedJournal = (await evictedWithPersonCard.current.host.conversation(SESSION)).journal
+  expect(
+    (await mixedJournal.queuedMessages.pauses()).some((pause) => pause.reason === 'restarted')
+  ).toBe(true)
+  expect(await mixedJournal.queuedMessages.list()).toHaveLength(2)
+
+  const mixedStartsBefore = evictedWithPersonCard.current.starts.mock.calls.length
+  const mixedDispatchesBefore = evictedWithPersonCard.current.dispatch.mock.calls.length
+  const { offered: mixedOffered, passes: mixedPasses } =
+    evictedWithPersonCard.runBootRedrive(mixedRunMailbox)
+  expect(mixedOffered).toEqual([mixedRunMailbox])
+  await Promise.all(mixedPasses)
+
+  expect(evictedWithPersonCard.current.starts.mock.calls.length).toBe(mixedStartsBefore)
+  expect(evictedWithPersonCard.current.dispatch.mock.calls.length).toBe(mixedDispatchesBefore)
+  expect(
+    (await mixedJournal.queuedMessages.pauses()).some((pause) => pause.reason === 'restarted')
+  ).toBe(true)
 })
 
 it('keeps personal, user-stopped, closed, mid-turn, crashed, failed, asleep, and pre-existing records without evictedIdle stopped at launch', async () => {
