@@ -29,6 +29,7 @@ import {
 import { structuredAgentSessionImmediatePermission } from './structured-agent-session-launch-permission'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import { readStructuredSessionRecovery } from '../recovery/structured-agent-session-recovery-read'
+import { activeChatModelFallback } from '../../../../shared/agent-session/options/model-fallback/chat-model-fallback'
 import { fillUnknownModelEfforts } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-efforts'
 
 /** A live child's own answer, or the answer at rest; the goal, usage and rewind either way. */
@@ -163,6 +164,7 @@ export async function readStructuredAgentSessionOptions(
         )?.id
       : undefined
   const stored = record?.options ?? {}
+  const chatFallback = record ? activeChatModelFallback(record)?.to : undefined
   const saved =
     agents.definition(agent)?.restingOptions.listedSelection?.(stored, options.models) ?? stored
   const model = saved.model ?? (options.current.model || selected.current.model || displayDefault)
@@ -265,6 +267,8 @@ export async function readStructuredAgentSessionOptions(
       : {}),
     current: {
       ...current,
+      // The chat's saved fallback shows wherever no live child reports the provider's own.
+      ...(!options.current.fallbackModel && chatFallback ? { fallbackModel: chatFallback } : {}),
       acceptedInputSources,
       reportedModel: undefined,
       ...(reportedEffort !== undefined ? { reportedEffort } : {}),

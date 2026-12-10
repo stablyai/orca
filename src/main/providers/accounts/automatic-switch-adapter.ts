@@ -2,6 +2,7 @@ import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentProviderSessionMetadata } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { SharedModelFallback } from '../../../shared/agent-session/options/model-fallback/chat-model-fallback'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { HostUsageLimitCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import type { RuntimePtyWorktreeRecord } from '../../runtime/terminal/records/runtime-terminal-state-records'
@@ -29,6 +30,10 @@ export type AutomaticAccountSwitchCut = {
   onward?: { accountId: string; signedOutAt: number }
 }
 
+export type AutomaticAccountSwitchChatCut = AutomaticAccountSwitchCut & {
+  record: AgentSessionRecord
+}
+
 export type HostAutomaticAccountSwitchRequest = {
   provider: AutomaticSwitchProvider
   hostId: string
@@ -51,6 +56,8 @@ export type AutomaticAccountSwitchResult =
       movedTo?: string
       hop?: number
       handled?: readonly AutomaticAccountSwitchCut[]
+      /** No account had room for these chats' model, so they continue on `to`. */
+      modelFallback?: SharedModelFallback<AutomaticAccountSwitchChatCut>
       skippedReasons?: readonly AutomaticAccountSwitchSkip[]
     })
   | { reasons: readonly AutomaticAccountSwitchSkip[] }
@@ -76,6 +83,8 @@ export type AutomaticSwitchTerminalAdapter = {
   sessionRowPaneKeys?(sessionId: string): Iterable<string>
   paneForKey?(paneKey: string): AutomaticSwitchTerminalPane | null
   limit?(row: AgentStatusIpcPayload, now: number): AutomaticSwitchTerminalLimit | null
+  /** The cap the host account's reading already shows for this turn's model, before any refusal. */
+  limitAhead?(row: AgentStatusIpcPayload, now: number): AutomaticSwitchTerminalLimit | null
   paneAccount(pane: AutomaticSwitchTerminalPane): string | null | undefined
   hostAccount(): string | null
   isAccountSpent?(

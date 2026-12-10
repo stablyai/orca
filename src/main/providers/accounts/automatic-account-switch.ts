@@ -28,7 +28,6 @@ import {
 } from './account-recovery-history'
 import { claudeRecoveryLogin } from './next-account-sign-in'
 import { hostCooldownAccountKey, resolveNextHostAccount } from './next-account-resolution'
-import { hostSelectionId } from './host-account-mutation-queue'
 import type {
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult
@@ -39,7 +38,9 @@ import {
   markManagedOnwardSignedOut,
   onwardSwitchMeta
 } from './automatic-switch-onward-cuts'
+import { planModelFallback, type ModelFallbackDeps } from './automatic-switch-model-fallback'
 import {
+  MANAGED_ACCOUNT_LANES,
   otherHostAccountsSkipReason,
   persistRejectedSwitchAccounts,
   recordHandledSwitchCuts,
@@ -50,6 +51,7 @@ import {
 } from './automatic-switch-reason'
 
 export { sameAutomaticSwitchSettings, type AccountSwitchSettings, type ManagedAccountLane }
+export { MANAGED_ACCOUNT_LANES }
 export type { AutomaticAccountSwitchCut }
 export type AutomaticAccountSwitchRequest = {
   provider: OrderedAccountProvider
@@ -61,18 +63,6 @@ export type AccountSwitchStatePatch = Pick<
   AutomaticAccountSwitchSettings,
   'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
 >
-export const MANAGED_ACCOUNT_LANES: Record<OrderedAccountProvider, ManagedAccountLane> = {
-  claude: {
-    provider: 'claude',
-    accounts: (s) => s.claudeManagedAccounts,
-    hostId: (s) => hostSelectionId('claude', s)
-  },
-  codex: {
-    provider: 'codex',
-    accounts: (s) => s.codexManagedAccounts,
-    hostId: (s) => hostSelectionId('codex', s)
-  }
-}
 type Deps = {
   lane: ManagedAccountLane
   settings: () => AccountSwitchSettings
@@ -85,6 +75,7 @@ type Deps = {
   hostLaunchHome?: () => Promise<AgentSessionAccountHome | null>
   transcript: RecoveryTranscriptReader
   canPrepare: () => boolean
+  modelFallback?: ModelFallbackDeps
   select: (
     id: string,
     beforeCommit: (stillIdle: () => boolean) => void
@@ -207,6 +198,7 @@ export async function switchAccountAfterLimit(
     if (!affectedChats) {
       return reasonResult('history-cannot-move')
     }
+    const fallback = planModelFallback(provider, affected, deps.modelFallback, isCurrent, now)
     const next = await resolveNextHostAccount({
       provider,
       settings: deps.settings(),
@@ -220,7 +212,8 @@ export async function switchAccountAfterLimit(
       verifyAccount: deps.rateLimits
         ? (aid, la) => deps.rateLimits!.verifyAccountForSwitch(provider, aid, la)
         : undefined,
-      liveAccountHomes: deps.liveAccountHomes?.()
+      liveAccountHomes: deps.liveAccountHomes?.(),
+      modelFallback: fallback.offered
     })
     if (!preparing()) {
       return
@@ -237,7 +230,7 @@ export async function switchAccountAfterLimit(
     }
     const sourceKey = onward ? undefined : hostCooldownAccountKey(provider, id, covered)
     const resetAt = onward ? 0 : Math.max(0, ...affected.map((e) => cutCooldownResetAt(e.cut, now)))
-    const outcome = await commitAtCut(trigger, async () => {
+    const commit = async () => {
       if (!current()) {
         return
       }
@@ -256,7 +249,12 @@ export async function switchAccountAfterLimit(
             sourceKey,
             resetAt,
             handledIds,
-            nowAtCommit
+            nowAtCommit,
+            undefined,
+            {
+              at: Math.max(...affected.map((e) => Math.min(e.cut.turnEndedAt, nowAtCommit))),
+              ...(next.cutWindow ? { window: next.cutWindow } : {})
+            }
           )
           deps.saveState(recorded)
           rollback = () => {
@@ -291,7 +289,8 @@ export async function switchAccountAfterLimit(
           rollback?.()
         }
       }
-    })
+    }
+    const outcome = await commitAtCut(trigger, () => fallback.commit(next.candidate, commit))
     await persistRejectedSwitchAccounts(next.rejected, deps.markSignedOut)
     return outcome
   } catch (error) {

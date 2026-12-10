@@ -39,6 +39,7 @@ import {
 } from './agent-session-instructions-receipt'
 import { pinAgentSessionRecordLaunchDirectory } from './agent-session-record-launch-directory'
 import {
+  modelFallbackCommandResult,
   pickAgentSessionOption,
   recordAgentSessionRanOptions,
   replaceAgentSessionRecordOptions,
@@ -86,6 +87,7 @@ export type AgentSessionRecordCommand =
   | { kind: 'options'; args: AgentSessionOptionsReplacement }
   | { kind: 'pick-option'; args: AgentSessionOptionPick }
   | { kind: 'ran-options'; args: AgentSessionRanOptions }
+  | Parameters<typeof modelFallbackCommandResult>[1]
   | { kind: 'process'; args: WithoutRecord<typeof commitAgentSessionProcessIdentity> }
   | {
       kind: 'prove'
@@ -128,7 +130,7 @@ export type AgentSessionRecordCommandResult<C extends AgentSessionRecordCommand>
   kind: 'user-name'
 }
   ? { record: AgentSessionRecord; applied: boolean; changed: boolean }
-  : C extends { kind: 'name-if-current' | 'sleep' }
+  : C extends { kind: 'name-if-current' | 'sleep' | 'model-fallback' | 'model-fallback-end' }
     ? AgentSessionRecord | null
     : AgentSessionRecord
 
@@ -185,6 +187,9 @@ export function applyAgentSessionRecordCommand(
     case 'ran-options':
       next = recordAgentSessionRanOptions(record, command.args)
       break
+    case 'model-fallback':
+    case 'model-fallback-end':
+      return modelFallbackCommandResult(record, command)
     case 'process':
       next = commitAgentSessionProcessIdentity({ ...command.args, record })
       break

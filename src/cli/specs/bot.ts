@@ -54,13 +54,26 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['bot', 'set'],
-    summary: 'Set the model or reasoning effort an existing bot uses',
-    usage: 'orca bot set --bot <name> [--model <id>] [--effort <level>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'model', 'effort'],
+    summary:
+      "Set a bot's model, reasoning effort, and the model its chats fall back to at a usage limit",
+    usage:
+      'orca bot set --bot <name> [--model <id>] [--effort <level>] [--fallback-model <id> | --no-fallback-model] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'bot',
+      'model',
+      'effort',
+      'fallback-model',
+      'no-fallback-model'
+    ],
+    booleanFlags: ['no-fallback-model'],
     notes: [
-      'Pass --model, --effort or both. A choice you leave out keeps its current value.',
-      'On hosts that sync bot settings to open chats, chats using the bot’s defaults pick up the change on their next turn.'
-    ]
+      'Pass --model, --effort, a fallback choice or any mix. A choice you leave out keeps its current value.',
+      "--model is the bot's preferred model: its new chats start on it, and a chat keeps the model picked in it.",
+      'On hosts that sync bot settings to open chats, chats using the bot’s defaults pick up the change on their next turn.',
+      'When a chat stops at a usage limit, Orca moves to the next saved account with room for the chat’s model. --fallback-model names the model to continue on only when no account has room for it; the chat says so and returns to its own model when an account has room. Without one, the chat waits.'
+    ],
+    examples: ['orca bot set --bot ranger --model fable --fallback-model opus']
   },
   {
     path: ['bot', 'chats'],

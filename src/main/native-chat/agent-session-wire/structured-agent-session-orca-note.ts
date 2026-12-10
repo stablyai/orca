@@ -9,6 +9,7 @@ import {
   automaticSwitchMovedToSentence,
   automaticSwitchNoteClientMessageId
 } from '../../../shared/agent-session/journal/automatic-switch-note'
+import { modelFallbackNotice } from '../../providers/accounts/model-fallback-notice'
 import { automaticSwitchCutIdentity } from '../../providers/accounts/automatic-account-switch'
 import type {
   AutomaticAccountSwitchCut,
@@ -139,6 +140,26 @@ export function createAutomaticSwitchNoteWriter(
                 })
               }
             }
+          }
+        }
+        // The fallback is already saved, so a note that fails to write holds nothing up.
+        for (const chat of result.modelFallback?.chats ?? []) {
+          const from = chat.record.options?.model
+          if (from && isOpen(chat.id)) {
+            await writeStructuredAgentSessionOrcaNote(
+              host,
+              chat.id,
+              `model-fallback:${chat.cut.turnItemId}`,
+              {
+                kind: 'status',
+                text: modelFallbackNotice(chat.record.provider, {
+                  from,
+                  to: result.modelFallback!.to
+                }),
+                tone: 'notice',
+                presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
+              }
+            ).catch(onError)
           }
         }
         return true

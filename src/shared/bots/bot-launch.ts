@@ -40,6 +40,11 @@ export const BotLaunchSchema = lazyZodSchema(() =>
 
 export type BotLaunch = z.infer<typeof BotLaunchSchema>
 
+// Held to a send's own model rules, so a saved fallback is never one a send refuses.
+export const BotFallbackModelSchema = lazyZodSchema(() =>
+  ChoiceValue.refine((model) => readAgentSessionExecutionOptions({ model }) !== null)
+)
+
 /** The bot's launch as a new chat's seed options, or undefined when nothing seedable is picked.
  *  Values are the picker's encoded strings (fast mode is "true"), as a saved seed's are. */
 export function botLaunchSeedOptions(

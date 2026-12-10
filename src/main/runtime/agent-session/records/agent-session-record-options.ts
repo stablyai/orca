@@ -1,6 +1,11 @@
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentSessionOptionsReplacement } from '../../../../shared/agent-session/options/protocol/agent-session-options-replacement'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import {
+  isChatModelFallback,
+  sameChatModelFallback,
+  type ChatModelFallback
+} from '../../../../shared/agent-session/options/model-fallback/chat-model-fallback'
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 
 export function replaceAgentSessionRecordOptions(
@@ -70,10 +75,17 @@ export function pickAgentSessionOption(
   record: AgentSessionRecord,
   { key, value, models: _models, ...at }: AgentSessionOptionPick
 ): AgentSessionRecord {
-  return replaceAgentSessionRecordOptions(record, {
+  const picked = replaceAgentSessionRecordOptions(record, {
     ...at,
     options: { ...record.options, [key]: value }
   })
+  if (key !== 'model') {
+    return picked
+  }
+  // A model pick is the person's choice: it ends any fallback Orca made, and reads as a change
+  // even within the millisecond of the last one.
+  const { modelFallback: _fallback, ...rest } = picked
+  return { ...rest, updatedAt: Math.max(picked.updatedAt, record.updatedAt + 1) }
 }
 
 /** Fill only missing options for the still-current model; explicit picks always win. */
@@ -104,4 +116,36 @@ export function recordAgentSessionRanOptions(
         ...at,
         options: { ...Object.fromEntries(added), ...saved }
       })
+}
+
+export type AgentSessionModelFallbackCommand =
+  | { kind: 'model-fallback'; fallback: ChatModelFallback; unchangedSince: number; now: number }
+  | { kind: 'model-fallback-end'; fallback: ChatModelFallback; now: number }
+
+/** Begins Orca's move off the chat's model at a usage limit (`options` keeps the pick), or ends
+ *  that one move. Null, and no change: the chat changed since `unchangedSince`, so a pick made in
+ *  between stands; or the move to end is not the one the chat holds. */
+export function markAgentSessionModelFallback(
+  record: AgentSessionRecord,
+  command: AgentSessionModelFallbackCommand
+): AgentSessionRecord | null {
+  const { fallback, now } = command
+  if (command.kind === 'model-fallback') {
+    return record.updatedAt === command.unchangedSince && record.options?.model === fallback.from
+      ? { ...record, modelFallback: fallback, updatedAt: now }
+      : null
+  }
+  const { modelFallback: current, ...rest } = record
+  return isChatModelFallback(current) && sameChatModelFallback(current, fallback)
+    ? { ...rest, updatedAt: now }
+    : null
+}
+
+/** A model-fallback record command's outcome: the marked record, or null and the record as it was. */
+export function modelFallbackCommandResult(
+  record: AgentSessionRecord,
+  command: AgentSessionModelFallbackCommand
+): { record: AgentSessionRecord; result: AgentSessionRecord | null } {
+  const marked = markAgentSessionModelFallback(record, command)
+  return { record: marked ?? record, result: marked }
 }

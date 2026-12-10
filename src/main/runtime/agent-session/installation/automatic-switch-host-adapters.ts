@@ -1,6 +1,8 @@
 import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/provider-account-order'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { modelUsageWindow } from '../../../../shared/agent-session/options/model-fallback/chat-model-fallback'
+import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import {
   automaticAccountSwitchAfter,
   type AutomaticAccountSwitchProvider
@@ -16,7 +18,9 @@ import type {
   AutomaticSwitchAdapter,
   AutomaticSwitchProvider
 } from '../../../providers/accounts/automatic-switch-adapter'
+import { readingAtCap } from '../../../providers/accounts/account-cooldown-hold'
 import { onwardAdapterMethods } from '../../../providers/accounts/automatic-switch-onward'
+import { switchModelFallbackMarker } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-switch-model-fallback'
 import type { AntigravityAccountSelectResult } from '../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import type { RuntimeAccountController } from '../environment/runtime-account-controller'
@@ -54,6 +58,7 @@ export type HostAutomaticSwitchAdapterDeps = {
   launchHome: (record: AgentSessionRecord) => Promise<AgentSessionAccountHome | null>
   hostLaunchHome: (provider: OrderedAccountProvider) => Promise<AgentSessionAccountHome | null>
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
+  fallbackModel: (record: AgentSessionRecord) => string | undefined
   requireStore: () => {
     getSettings: () => AccountSwitchSettings
     updateSettings?: (patch: AccountSwitchStatePatch) => void
@@ -71,14 +76,35 @@ export type HostAutomaticSwitchAdapterDeps = {
   terminalRuntime: AutomaticTerminalRuntime & CodexAutomaticTerminalRuntime
 }
 
+const hostReading = (
+  observations: ReturnType<RateLimitService['cachedAccountUsage']> | undefined,
+  accountId: string | null
+) =>
+  (observations &&
+    getObservedAccountUsage(observations, { accountId, runtime: 'host', wslDistro: null })) ??
+  null
+
 export function createHostAutomaticSwitchAdapters(
   deps: HostAutomaticSwitchAdapterDeps
 ): ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter> {
   const transcripts = new WeakMap<AgentSessionRecord, RecoveryContextCache>()
   const paneMover = deps.paneMover ?? new AutomaticPaneMover(deps.paneMove)
-  const claudeTerminal = createClaudeAutomaticTerminalAdapter(deps.terminalRuntime)
+  const claude = createClaudeAutomaticTerminalAdapter(deps.terminalRuntime)
+  const claudeTerminal: typeof claude = {
+    ...claude,
+    limitAhead: (row, now) =>
+      readingAtCap(
+        hostReading(
+          deps.usageRateLimits()?.cachedAccountUsage('claude', true),
+          claude.hostAccount()
+        ),
+        modelUsageWindow('claude', row.model),
+        now
+      )
+  }
   const codexTerminal = createCodexAutomaticTerminalAdapter(deps.terminalRuntime)
   const agyTerminal = createAntigravityAutomaticTerminalAdapter(deps.terminalRuntime)
+  const markModelFallback = switchModelFallbackMarker(getStructuredAgentSessionHost)
 
   const managedAdapter = (
     provider: OrderedAccountProvider,
@@ -103,6 +129,7 @@ export function createHostAutomaticSwitchAdapters(
         if (!selection?.accountMutationIdle()) {
           return
         }
+        void markModelFallback.settle()
         let releaseFlight!: () => void
         const flight = new Promise<void>((resolve) => {
           releaseFlight = resolve
@@ -147,6 +174,11 @@ export function createHostAutomaticSwitchAdapters(
                 return recovery.transcriptPath
               },
               canPrepare: selection.accountMutationIdle,
+              modelFallback: {
+                of: deps.fallbackModel,
+                mark: markModelFallback,
+                holds: markModelFallback.holds
+              },
               select: async (id, beforeCommit) => {
                 const fromAccountId = terminal?.hostAccount()
                 const moved = await selection.selectHostAccountIfIdle(id, beforeCommit)

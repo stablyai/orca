@@ -15,10 +15,12 @@ import type {
 } from '../../../shared/agent-accounts/managed-account-types'
 import { getObservedAccountUsage } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
+import { modelUsageWindow } from '../../../shared/agent-session/options/model-fallback/chat-model-fallback'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { memoizeStringResult } from '../../../shared/collections/string-result-cache'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { AccountCooldown } from '../../../shared/settings/account-cooldown-record'
 import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import {
@@ -32,6 +34,7 @@ import {
   type SwitchAccountCheckResult
 } from '../../rate-limits/service/service-types'
 import { claudeRecoveryLogin, hasCodexSubscription } from './next-account-sign-in'
+import { accountRoomSpent, cutWindowFound, type WalledWindow } from './account-cooldown-hold'
 import {
   pickAutomaticSwitchSkipReason,
   type AutomaticAccountSwitchSkipReason
@@ -51,6 +54,8 @@ export type AccountCandidateSettings = Partial<
 export type AccountCandidate = {
   id: string
   label: string
+  /** No account had room for the chats' model: this one has room for their fallback model. */
+  modelFallback?: true
 }
 
 export function hostCooldownAccountKey(
@@ -74,14 +79,11 @@ function latestAccountReading(
   )
 }
 
-const recoveryModelWindow = (chats: readonly RecoveryHistorySubject[]) =>
-  chats.some((entry) =>
-    /^(?:claude-)?fable(?:-|$)/i.test(
-      entry.record?.options?.model ?? ('model' in entry ? (entry.model ?? '') : '')
-    )
-  )
-    ? 'fableWeekly'
-    : undefined
+const recoveryModelWindow = (provider: string, chats: readonly RecoveryHistorySubject[]) =>
+  chats
+    .map((entry) => entry.record?.options?.model ?? ('model' in entry ? entry.model : undefined))
+    .map((model) => modelUsageWindow(provider, model))
+    .find(Boolean)
 
 export type RejectedAccountCandidate = {
   id: string
@@ -89,7 +91,8 @@ export type RejectedAccountCandidate = {
 }
 
 export type NextHostAccountResolution =
-  | { candidate: AccountCandidate; rejected?: RejectedAccountCandidate[] }
+  // cutWindow: the cut walled only that model window on the current login (the cooldown keeps it).
+  | ({ candidate: AccountCandidate; rejected?: RejectedAccountCandidate[] } & WalledWindow)
   | {
       reason: AutomaticAccountSwitchSkipReason
       rejected?: RejectedAccountCandidate[]
@@ -98,12 +101,13 @@ export type NextHostAccountResolution =
 
 /** First later saved signed-in account in order that can open history and is not cooling down.
  *  A fresh existing observation may veto when it shows spent; unknown is eligible. A signed-out
- *  one vetoes until the account signs in again. */
+ *  one vetoes until the account signs in again. With `modelFallback`, when no account has room
+ *  for the chats' model, the first one whose only spent window is that model's own is taken. */
 export async function resolveNextHostAccount(input: {
   provider: OrderedAccountProvider
   settings: AccountCandidateSettings
   observations: ReturnType<RateLimitService['cachedAccountUsage']> | undefined
-  cooldowns: Readonly<Record<string, number>> | undefined
+  cooldowns: Readonly<Record<string, AccountCooldown>> | undefined
   launchEnv: NodeJS.ProcessEnv
   activeAccount: { id: string | null; home: string; coveredBySystemDefault?: boolean }
   affectedChats: readonly RecoveryHistorySubject[]
@@ -114,6 +118,8 @@ export async function resolveNextHostAccount(input: {
     lastAuthenticatedAt: number
   ) => Promise<SwitchAccountCheckResult>
   liveAccountHomes?: readonly string[]
+  /** The chats on a model with its own usage window may continue on another model instead. */
+  modelFallback?: boolean
 }): Promise<NextHostAccountResolution> {
   const { provider, settings, observations, cooldowns, launchEnv, activeAccount, now } = input
   const roster: readonly (ClaudeManagedAccount | CodexManagedAccount)[] =
@@ -134,8 +140,14 @@ export async function resolveNextHostAccount(input: {
   const router = provider === 'claude' ? getClaudeProfileRouter() : undefined
   const readClaudeLogin = router && claudeRecoveryLogin(router, launchEnv)
   const resolveHome = memoizeStringResult(canonicalPath, 2 * roster.length)
-  const modelWindow = recoveryModelWindow(input.affectedChats)
+  const modelWindow = recoveryModelWindow(provider, input.affectedChats)
+  let fallback: AccountCandidate | undefined
+  // Only the model's own window is spent, and no earlier account serves the fallback.
+  const fallbackOnly = (r: Parameters<typeof subscriptionSpentUntil>[0]) =>
+    input.modelFallback && !fallback && subscriptionSpentUntil(r, undefined, now) === undefined
   const names = settings.managedAccountDisplayNames
+  const activeId = activeAccount.coveredBySystemDefault ? null : activeAccount.id
+  const found = cutWindowFound(latestAccountReading(observations, activeId), modelWindow, now)
   const flags = {
     historyBlocked: false,
     coolingDown: false,
@@ -221,14 +233,13 @@ export async function resolveNextHostAccount(input: {
     ) {
       continue
     }
-    if ((cooldowns?.[candidateKey] ?? 0) > now) {
-      flags.coolingDown = true
-      continue
-    }
     const latest = latestAccountReading(observations, login.covered ? null : account.id)
     const reading = latest && now - latest.updatedAt <= STALE_THRESHOLD_MS ? latest : null
-    if (subscriptionSpentUntil(reading, modelWindow, now) !== undefined) {
-      flags.coolingDown = true
+    const cooldown = cooldowns?.[candidateKey]
+    // A wall on the model's own window leaves the login's shared room for the fallback model.
+    let spent = accountRoomSpent(cooldown, modelWindow, reading, now)
+    flags.coolingDown ||= !!spent
+    if (spent === 'all' || (spent && !fallbackOnly(reading))) {
       continue
     }
     // A sign-out holds until the account signs in again, however old; a `stale-token` 401 may be a
@@ -254,38 +265,42 @@ export async function resolveNextHostAccount(input: {
       flags.historyBlocked = true
       continue
     }
-    if (
-      input.verifyAccount &&
-      reading?.status !== 'ok' &&
-      !login.covered &&
-      !(await isLiveHome(login.home))
-    ) {
+    // A live chat on the login proves its sign-in, not room in a model's own window.
+    const live =
+      !input.verifyAccount || reading?.status === 'ok' || login.covered
+        ? undefined
+        : await isLiveHome(login.home)
+    if (input.verifyAccount && (live === false || (live && modelWindow))) {
       const check = await input.verifyAccount(account.id, account.lastAuthenticatedAt)
       input.assertCurrent?.()
-      if (check.kind === 'rejected') {
+      if (!live && check.kind === 'rejected') {
         rejected.push({ id: account.id, signedOutAt: check.signedOutAt })
         flags.notSignedIn = true
         continue
       }
-      if (check.kind === 'unchecked') {
+      if (!live && check.kind === 'unchecked') {
         flags.couldNotCheck = true
         continue
       }
-      if (
-        check.kind === 'ok' &&
-        subscriptionSpentUntil(check.reading, modelWindow, now) !== undefined
-      ) {
-        flags.coolingDown = true
-        continue
+      if (check.kind === 'ok') {
+        spent = accountRoomSpent(cooldown, modelWindow, check.reading, now)
+        flags.coolingDown ||= !!spent
+        if (spent === 'all' || (spent && !fallbackOnly(check.reading))) {
+          continue
+        }
       }
     }
-    return {
-      candidate: {
-        id: account.id,
-        label: getManagedAccountDisplayName(names, provider, account.id) ?? account.email
-      },
-      ...(rejected.length ? { rejected } : {})
+    const candidate = {
+      id: account.id,
+      label: getManagedAccountDisplayName(names, provider, account.id) ?? account.email
     }
+    if (!spent) {
+      return { candidate, ...found, ...(rejected.length ? { rejected } : {}) }
+    }
+    fallback = { ...candidate, modelFallback: true }
+  }
+  if (fallback) {
+    return { candidate: fallback, ...found, ...(rejected.length ? { rejected } : {}) }
   }
   return {
     reason: pickAutomaticSwitchSkipReason(flags),

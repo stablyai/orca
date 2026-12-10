@@ -1,13 +1,8 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { indexAccountUsageObservations } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
-import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-router'
-import { claudeStateFile } from '../../claude-accounts/sign-in/claude-account-folder'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import { withSignOutVerdict } from '../../rate-limits/service/service-result-policy'
 import {
@@ -15,93 +10,12 @@ import {
   resolveNextHostAccount,
   selectNextHostAccount
 } from './next-account-resolution'
-
-const NOW = 1_800_000_000_000
-const HOUR = 60 * 60_000
-
-function sessionReading(
-  accountId: string | null,
-  usedPercent: number,
-  resetHours: number,
-  updatedAt = NOW
-): ProviderRateLimits {
-  return {
-    provider: 'claude',
-    updatedAt,
-    status: 'ok',
-    error: null,
-    session: {
-      usedPercent,
-      resetsAt: NOW + resetHours * HOUR,
-      windowMinutes: 300,
-      resetDescription: null
-    },
-    weekly: null,
-    usageMetadata: { readingAccount: { accountId, runtime: 'host', wslDistro: null } }
-  }
-}
-
-async function withClaudeAccounts(
-  ids: readonly string[],
-  order: readonly string[],
-  run: (input: {
-    homeOf: (id: string) => string
-    systemHome: string
-    transcriptPath: string
-    settings: ReturnType<typeof getDefaultSettings>
-  }) => Promise<void>
-) {
-  const root = await mkdtemp(join(tmpdir(), 'orca-resolver-'))
-  const settings = getDefaultSettings(root)
-  settings.claudeManagedAccounts = ids.map((id) => ({
-    id,
-    email: `${id}@example.test`,
-    authMethod: 'subscription-oauth',
-    managedAuthPath: '',
-    createdAt: NOW,
-    lastAuthenticatedAt: NOW,
-    updatedAt: NOW
-  }))
-  settings.providerAccountOrder = { claude: [...order] }
-  const router = new ClaudeProfileRouter({
-    getSettings: () => settings,
-    dataRoot: root,
-    userHome: root,
-    env: {}
-  })
-  const systemHome = router.systemDefaultHome()
-  const projects = join(systemHome, 'projects')
-  const transcriptPath = join(projects, 'fixture.jsonl')
-  try {
-    await mkdir(projects, { recursive: true })
-    await writeFile(transcriptPath, '{}\n')
-    for (const id of ids) {
-      const loginHome = id === 'covered' ? systemHome : router.accountHome(id)
-      await mkdir(loginHome, { recursive: true })
-      await writeFile(
-        claudeStateFile(loginHome, root),
-        JSON.stringify({ oauthAccount: { emailAddress: `${id}@example.test` } })
-      )
-      await writeFile(
-        join(loginHome, '.credentials.json'),
-        JSON.stringify({ claudeAiOauth: { accessToken: 'fixture-only' } })
-      )
-      if (loginHome !== systemHome) {
-        await symlink(projects, join(loginHome, 'projects'), 'junction')
-      }
-    }
-    installClaudeProfileRouter(router)
-    await run({
-      homeOf: (id) => (id === 'covered' ? systemHome : router.accountHome(id)),
-      systemHome,
-      transcriptPath,
-      settings
-    })
-  } finally {
-    installClaudeProfileRouter(undefined)
-    await rm(root, { recursive: true, force: true })
-  }
-}
+import {
+  HOUR,
+  NOW,
+  sessionReading,
+  withClaudeAccounts
+} from './next-account-resolution-test-fixture'
 
 it('selects later accounts in order wrapping around, honors cooldowns and fresh vetoes, and admits unknown destinations', async () => {
   await withClaudeAccounts(
@@ -246,6 +160,71 @@ it('skips a candidate sharing System default quota and applies Fable veto only t
         })
       await expect(pickCoveredFromNext()).resolves.toMatchObject({ id: 'covered' })
       await expect(pickCoveredFromNext({ [systemKey]: NOW + HOUR })).resolves.toBeUndefined()
+    }
+  )
+})
+
+it('falls back only when no account has room for the chat model, and only to one with shared room', async () => {
+  await withClaudeAccounts(
+    ['active', 'capped', 'full', 'room'],
+    ['active', 'capped', 'full', 'room'],
+    async ({ homeOf, transcriptPath, settings }) => {
+      const fable = (accountId: string, usedPercent: number, sessionPercent = 10) => ({
+        ...sessionReading(accountId, sessionPercent, 1),
+        fableWeekly: {
+          usedPercent,
+          resetsAt: NOW + 24 * HOUR,
+          windowMinutes: 10080,
+          resetDescription: null
+        }
+      })
+      const pick = (readings: ProviderRateLimits[], model: string, modelFallback: boolean) =>
+        selectNextHostAccount({
+          provider: 'claude',
+          settings,
+          observations: indexAccountUsageObservations(
+            null,
+            readings.map((rateLimits) => ({
+              accountId: rateLimits.usageMetadata?.readingAccount?.accountId ?? '',
+              rateLimits
+            }))
+          ),
+          cooldowns: undefined,
+          launchEnv: {},
+          activeAccount: { id: 'active', home: homeOf('active') },
+          affectedChats: [
+            {
+              record: agentSessionRecordFixture({
+                sessionId: 'cut-model',
+                accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: homeOf('active') },
+                options: { model }
+              }),
+              transcriptPath
+            }
+          ],
+          modelFallback,
+          now: NOW
+        })
+
+      // `capped` has spent its shared session window, so it serves no model at all.
+      const capped = fable('capped', 0, 100)
+      const withRoom = [capped, fable('full', 100), fable('room', 3)]
+      await expect(pick(withRoom, 'fable', true)).resolves.toEqual({
+        id: 'room',
+        label: 'room@example.test'
+      })
+      const spent = [capped, fable('full', 100), fable('room', 100)]
+      await expect(pick(spent, 'fable', false)).resolves.toBeUndefined()
+      await expect(pick(spent, 'fable', true)).resolves.toEqual({
+        id: 'full',
+        label: 'full@example.test',
+        modelFallback: true
+      })
+      // A chat on a model with no window of its own is judged by the shared windows alone.
+      await expect(pick(spent, 'opus', true)).resolves.toEqual({
+        id: 'full',
+        label: 'full@example.test'
+      })
     }
   )
 })

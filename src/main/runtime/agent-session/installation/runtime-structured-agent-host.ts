@@ -40,6 +40,10 @@ import {
 } from './usage-limit-account-usage'
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 import type { AutomaticAccountSwitchProvider } from '../../../../shared/settings/host-owned-settings'
+import {
+  accountCooldownUntil,
+  accountCooldownUntils
+} from '../../../../shared/settings/account-cooldown-record'
 import { continuesAfterUsageLimit } from '../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import { hostSleepKey } from '../../terminal/stop/worktree-terminal-sleep-key'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
@@ -54,6 +58,7 @@ import {
   warmCodexPaneAccounts
 } from '../../../codex/configuration/homes/codex-pane-account-registry'
 import { createHostAutomaticSwitchAdapters } from './automatic-switch-host-adapters'
+import { botFallbackModel } from '../../../../shared/bots/bot-fallback-model'
 import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 
 type TabGroupLayout = OrcaRuntimeWithPruneMobileSessionTabGroupLayout
@@ -160,7 +165,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
     const accountSources = withSavedAccounts(sources, () => settings().antigravityChatAuth)
     const stateKey = (provider: AutomaticAccountSwitchProvider, now: number, extra = '') => {
       const activeCooldowns = Object.entries(settings().accountCooldowns?.[provider] ?? {})
-        .filter(([, until]) => Number.isFinite(until) && until > now)
+        .filter(([, entry]) => accountCooldownUntil(entry) > now)
         .map(([key]) => key)
         .sort()
         .join(',')
@@ -193,6 +198,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       hostLaunchHome: (provider) => this.resolveStructuredAgentAccountHome(provider, 'read'),
       resolveWorkspacePath: async (id) =>
         (await this.resolveRuntimeFileTarget(`id:${id}`)).worktree.path,
+      fallbackModel: (record) => botFallbackModel(this.store?.getBots?.() ?? [], record),
       requireStore: () => this.requireStore(),
       onAntigravityAccountSwitched: (change) => this.onAntigravityAccountSwitched(change),
       onAutomaticClaudeAccountSelected: () => {
@@ -236,7 +242,8 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       adapters,
       paneMover,
       accountSources,
-      readCooldowns: (provider: AutomaticSwitchProvider) => settings().accountCooldowns?.[provider]
+      readCooldowns: (provider: AutomaticSwitchProvider) =>
+        accountCooldownUntils(settings().accountCooldowns?.[provider])
     }
   }
 

@@ -12,7 +12,7 @@ import {
 } from './agent-prompt-permission-hold'
 
 export abstract class OrcaRuntimeWithSubmitTerminalAgentPrompt extends OrcaRuntimeWithWriteTerminalAgentPrompt {
-  abstract readonly agentTransitions: Pick<AgentTransitionDetector, 'subscribe'>
+  abstract readonly agentTransitions: Pick<AgentTransitionDetector, 'subscribe' | 'phaseOf'>
 
   /** Every prompt write judges a restored permission wait on the screen as it is now (#35962). */
   protected override writeTerminalAgentPrompt(

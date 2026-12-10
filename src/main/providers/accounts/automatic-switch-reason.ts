@@ -16,6 +16,7 @@ import type { AntigravityAccountVault } from '../../antigravity/native-account-s
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
+import { hostSelectionId } from './host-account-mutation-queue'
 
 const MAX_HANDLED_SWITCH_CUTS = 64
 
@@ -32,6 +33,19 @@ export type ManagedAccountLane = {
     settings: AccountSwitchSettings
   ) => readonly (ClaudeManagedAccount | CodexManagedAccount)[] | undefined
   hostId: (settings: AccountSwitchSettings) => string | null
+}
+
+export const MANAGED_ACCOUNT_LANES: Record<OrderedAccountProvider, ManagedAccountLane> = {
+  claude: {
+    provider: 'claude',
+    accounts: (s) => s.claudeManagedAccounts,
+    hostId: (s) => hostSelectionId('claude', s)
+  },
+  codex: {
+    provider: 'codex',
+    accounts: (s) => s.codexManagedAccounts,
+    hostId: (s) => hostSelectionId('codex', s)
+  }
 }
 
 export function sameAutomaticSwitchSettings(

@@ -2,6 +2,7 @@ import {
   cutCooldownResetAt,
   nextAutomaticAccountSwitchState
 } from '../../../shared/settings/host-owned-settings'
+import { accountCooldownUntils } from '../../../shared/settings/account-cooldown-record'
 import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
 import {
   agyCooldownKey,
@@ -115,7 +116,7 @@ export async function switchAntigravityAfterLimit(
       if (!candidateByGroup.has(group)) {
         const picked = pickAgySwitchCandidate(
           snapshot.backups,
-          settings.accountCooldowns?.antigravity,
+          accountCooldownUntils(settings.accountCooldowns?.antigravity),
           group,
           hostTarget,
           now,

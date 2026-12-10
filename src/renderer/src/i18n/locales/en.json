@@ -27181,6 +27181,10 @@
       "onwardMoved": "{{from}} isn't signed in. Switched to {{to}}.",
       "onwardStopped": "{{from}} isn't signed in, and no other {{agent}} account is ready. Sign in to {{from}} to continue."
     },
+    "modelFallbackNotice": {
+      "movedToFallback": "No saved account has room for {{from}}. Continuing on {{to}}; this chat returns to {{from}} when an account has room.",
+      "returnedToModel": "An account has room for {{from}} again. This chat is back on {{from}}."
+    },
     "wslAccountNotApplied": {
       "title": "Account selection not applied in {{distro}}",
       "description": "Agents there use the distro's default Claude and Codex accounts until Orca in WSL is updated."

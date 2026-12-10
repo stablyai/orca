@@ -9,6 +9,14 @@ import type { BotUpdateParams } from '../../shared/rpc-contract/bots-params'
 import { getRuntimeMetadataPath } from '../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { runCliMain } from '../cli-main'
 
+type FixtureBot = {
+  id: string
+  name: string
+  agent: string
+  launch: { model: string; options: Record<string, string> }
+  fallbackModel?: string
+}
+
 it('changes only the requested launch choices and preserves them when an edit is refused', async () => {
   const profile = await mkdtemp(join(tmpdir(), 'orca-bot-set-'))
   const windows = process.platform === 'win32'
@@ -16,7 +24,7 @@ it('changes only the requested launch choices and preserves them when an edit is
     ? `\\\\.\\pipe\\orca-bot-set-${randomUUID()}`
     : join(profile, 'runtime.sock')
   const runtimeId = 'bot-set-test-runtime'
-  const bot = {
+  const bot: FixtureBot = {
     id: 'bot:fixture',
     name: 'Fixture bot',
     agent: 'pi',
@@ -37,14 +45,17 @@ it('changes only the requested launch choices and preserves them when an edit is
         socket.end(`${JSON.stringify({ ...meta, ok: true, result: { bots: [bot] } })}\n`)
         return
       }
-      const launch = request.params?.updates.launch
+      const updates = request.params?.updates
       if (
         request.method === 'bots.update' &&
         request.params?.botId === bot.id &&
-        launch &&
+        (updates?.launch || updates?.fallbackModel !== undefined) &&
         !updateRefused
       ) {
-        Object.assign(bot, { launch })
+        Object.assign(bot, updates.launch ? { launch: updates.launch } : {})
+        if (updates.fallbackModel !== undefined) {
+          bot.fallbackModel = updates.fallbackModel ?? undefined
+        }
         socket.end(`${JSON.stringify({ ...meta, ok: true, result: { bot } })}\n`)
         return
       }
@@ -98,6 +109,27 @@ it('changes only the requested launch choices and preserves them when an edit is
         invalidChoice
       )
     }
+    await set('--fallback-model', 'fixture/backup-model')
+    expect(bot).toMatchObject({
+      launch: { model: 'fixture/new-model', options: { effort: 'high' } },
+      fallbackModel: 'fixture/backup-model'
+    })
+    expect(
+      await set('--fallback-model', 'fixture/backup-model', '--no-fallback-model')
+    ).toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
+    // An empty operand is refused, not read as an absent flag.
+    for (const other of [['--no-fallback-model'], ['--effort', 'low']]) {
+      expect(await set('--fallback-model', '', ...other)).toMatchObject({
+        ok: false,
+        error: { code: 'invalid_argument' }
+      })
+    }
+    expect(bot).toMatchObject({
+      launch: { options: { effort: 'high' } },
+      fallbackModel: 'fixture/backup-model'
+    })
+    await set('--no-fallback-model')
+    expect(bot.fallbackModel).toBeUndefined()
     updateRefused = true
     expect(await set('--effort', 'medium')).toMatchObject({
       ok: false,
