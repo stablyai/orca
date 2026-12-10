@@ -38,13 +38,13 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-/** A link into `distro` dies; a list right after still names it, and the stop ends 300 ms later. */
+/** A link into `distro` dies; a list 2 s on still names it (`wsl -t` takes seconds), and the stop ends at 3 s. */
 async function whileStopping<T>(read: () => Promise<T>): Promise<T> {
   noteWslDistroMayHaveStopped(distro)
   wsl.listed = [distro]
-  await vi.advanceTimersByTimeAsync(100)
+  await vi.advanceTimersByTimeAsync(2_000)
   const result = read()
-  await vi.advanceTimersByTimeAsync(0)
+  await vi.advanceTimersByTimeAsync(1_000)
   wsl.listed = []
   await vi.advanceTimersByTimeAsync(10_000)
   return result

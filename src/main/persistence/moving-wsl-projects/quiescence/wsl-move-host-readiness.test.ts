@@ -58,10 +58,10 @@ it('does not connect the host of a distro still listed while it stops', async ()
   const { connect, deps } = hostDeps()
   noteWslDistroMayHaveStopped(distro)
   wsl.listed = [distro]
-  await vi.advanceTimersByTimeAsync(100)
+  // `wsl -t` takes seconds: a list 2 s on still names the distro, and the stop ends at 3 s.
+  await vi.advanceTimersByTimeAsync(2_000)
   const prepared = prepareWslMoveHost(deps, distro)
-  await vi.advanceTimersByTimeAsync(0)
-  // The stop finishes 300 ms later.
+  await vi.advanceTimersByTimeAsync(1_000)
   wsl.listed = []
   await vi.advanceTimersByTimeAsync(10_000)
   expect(await prepared).toBe('not-running')
