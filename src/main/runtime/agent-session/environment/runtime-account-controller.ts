@@ -176,6 +176,7 @@ export class RuntimeAccountController {
       withTimeout(rateLimits.fetchInactiveClaudeAccountsOnOpen(false, true), 10_000, undefined),
       rateLimits.fetchInactiveCodexAccountsOnOpen()
     ])
+    void rateLimits.fetchInactiveAntigravityAccountsOnOpen().catch(() => {})
   }
 
   async refreshForMobileSubscriber(): Promise<void> {
