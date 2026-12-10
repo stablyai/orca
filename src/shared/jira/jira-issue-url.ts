@@ -39,13 +39,21 @@ export function parseJiraIssueUrl(value: string): ParsedJiraIssueUrl | null {
 
 // Where Jira's own routes begin: Cloud's /jira/<product>/..., Server/DC's /secure/..., or /projects/....
 const JIRA_ROUTE_START = /^(.*?)(?:\/jira\/(?!secure\/|projects\/)|\/secure\/|(?=\/projects\/))/i
+// Navigator: /issues or /issues/KEY at the root or under one context path; deeper paths are git tree
+// views, and lowercase slugs are not keys.
+const JIRA_NAVIGATOR_ROUTE = /^((?:\/[^/]+)?)\/issues(?:\/([A-Z][A-Z0-9_]*-\d+))?\/*$/
 
 function matchIssueRoute(url: URL): { issueKey: string; sitePath: string } | null {
   const browse = url.pathname.match(/^(.*)\/browse\/([^/]+)\/*$/i)
   if (browse) {
     return { issueKey: browse[2], sitePath: browse[1] }
   }
-  // Board, backlog and list views keep the open issue in ?selectedIssue=; the issue view puts it after /issues/.
+  // Board, list and navigator views keep the open issue in ?selectedIssue=; issue views put it after /issues/.
+  const navigatorRoute = url.pathname.match(JIRA_NAVIGATOR_ROUTE)
+  if (navigatorRoute) {
+    const issueKey = navigatorRoute[2] ?? url.searchParams.get('selectedIssue')
+    return issueKey ? { issueKey, sitePath: navigatorRoute[1] } : null
+  }
   const start = url.pathname.match(JIRA_ROUTE_START)
   if (!start) {
     return null

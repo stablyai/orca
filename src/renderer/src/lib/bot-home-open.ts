@@ -21,6 +21,7 @@ import { refreshBotHost } from './bot-host-refresh'
 import { botHostTarget, callBotRpc, type BotRef } from './bot-hosts'
 import {
   readSharedBotPendingOpen,
+  readSharedBotPendingOpenRevision,
   rememberSharedBotOpen,
   type BotHomeOpenOptions
 } from './shared-bot-pending-open'
@@ -69,17 +70,31 @@ export async function openBotWorkspace(
     return false
   }
   const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
-  const activeTab =
-    useAppStore.getState().getKnownWorktreeById(worktreeId, bot.hostId) && openBotHome(bot)
-      ? selectActiveTabForWorktree(useAppStore.getState(), worktreeId)
-      : null
+  const hadPending = readSharedBotPendingOpen() !== null
+  const opened =
+    Boolean(useAppStore.getState().getKnownWorktreeById(worktreeId, bot.hostId)) && openBotHome(bot)
+  const activeTab = opened ? selectActiveTabForWorktree(useAppStore.getState(), worktreeId) : null
   if (activeTab) {
     if (activeTab.contentType === 'agent-session') {
       requestNativeChatComposerFocus(activeTab.id)
     }
     return true
   }
-  return openBotHomeTab(bot, options)
+  // Our own openBotHome clears the remembered click via onWorkspaceActivation; preserve hand-off.
+  const handedOff =
+    opened && hadPending && readSharedBotPendingOpen() === null && options?.current?.() === false
+  const handoffRevision = readSharedBotPendingOpenRevision()
+  return openBotHomeTab(
+    bot,
+    handedOff
+      ? {
+          ...options,
+          current: () =>
+            readSharedBotPendingOpen() === null &&
+            readSharedBotPendingOpenRevision() === handoffRevision
+        }
+      : options
+  )
 }
 
 /**
