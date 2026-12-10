@@ -1,4 +1,4 @@
-export type UsageCalendarRange = 'today' | '7d' | '30d' | '90d' | 'all'
+type UsageCalendarRange = '7d' | '30d' | '90d' | 'all'
 
 export function formatLocalDay(date: Date): string {
   const year = date.getFullYear()
@@ -18,7 +18,7 @@ export function getUsageRangeCutoff(range: UsageCalendarRange): string | null {
   if (range === 'all') {
     return null
   }
-  const days = range === 'today' ? 1 : range === '7d' ? 7 : range === '30d' ? 30 : 90
+  const days = range === '7d' ? 7 : range === '30d' ? 30 : 90
   const cutoff = new Date()
   cutoff.setHours(0, 0, 0, 0)
   cutoff.setDate(cutoff.getDate() - (days - 1))

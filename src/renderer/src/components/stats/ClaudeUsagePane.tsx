@@ -40,9 +40,6 @@ const SCOPE_OPTIONS: { value: ClaudeUsageScope; label: string }[] = [
   }
 ]
 const RANGE_LABELS: Record<ClaudeUsageRange, string> = {
-  get today() {
-    return translate('auto.components.stats.ClaudeUsagePane.rangeToday', 'Today')
-  },
   get '7d'() {
     return translate('auto.components.stats.ClaudeUsagePane.rangeLast7Days', 'Last 7 days')
   },

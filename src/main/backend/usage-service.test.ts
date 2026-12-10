@@ -61,15 +61,14 @@ it('answers no spend when tracking is turned off while the spend read scans', as
     join(dir, 'orca-claude-usage.json'),
     serializeClaudeUsageReport(botRunClaudeUsageState())
   )
-  const getSummary = ClaudeUsageStore.prototype.getSummary
-  vi.spyOn(ClaudeUsageStore.prototype, 'getSummary').mockImplementation(async function (
+  const refresh = ClaudeUsageStore.prototype.refresh
+  vi.spyOn(ClaudeUsageStore.prototype, 'refresh').mockImplementation(async function (
     this: ClaudeUsageStore,
-    scope,
-    range
+    force
   ) {
-    const summary = await getSummary.call(this, scope, range)
+    const state = await refresh.call(this, force)
     await this.setEnabled(false)
-    return summary
+    return state
   })
   const service = createUsageService(createTestUsageStoreHost({ userDataPath: dir }))
 

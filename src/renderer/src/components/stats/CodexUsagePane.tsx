@@ -32,9 +32,6 @@ const SCOPE_OPTIONS: { value: CodexUsageScope; label: string }[] = [
   }
 ]
 const RANGE_LABELS: Record<CodexUsageRange, string> = {
-  get today() {
-    return translate('auto.components.stats.CodexUsagePane.rangeToday', 'Today')
-  },
   get '7d'() {
     return translate('auto.components.stats.CodexUsagePane.rangeLast7Days', 'Last 7 days')
   },
