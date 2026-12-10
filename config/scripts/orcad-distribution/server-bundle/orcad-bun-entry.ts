@@ -28,8 +28,7 @@ async function bootOrcadBunBinary(): Promise<void> {
       }
       return
     }
-    const { dispatchOrcadInternalMainChild } =
-      await import('../../../../src/main/orcad/orcad-internal-child-dispatch')
+    const { dispatchOrcadInternalMainChild } = await import('./orcad-internal-child-dispatch')
     await dispatchOrcadInternalMainChild(childName, remainingArgs)
     return
   }

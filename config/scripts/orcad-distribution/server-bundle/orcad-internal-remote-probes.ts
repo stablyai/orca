@@ -1,11 +1,11 @@
 import { constants, closeSync, fstatSync, openSync, readFileSync, readSync } from 'node:fs'
 import { createConnection } from 'node:net'
 import process from 'node:process'
-import { ORCAD_STOP_REQUESTS_CAPABILITY } from '../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+import { ORCAD_STOP_REQUESTS_CAPABILITY } from '../../../../src/shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import {
   ORCAD_STDIO_BRIDGE_READY,
   ORCAD_STDIO_BRIDGE_REFUSED
-} from '../managed-server/lifecycle/orcad-stdio-bridge-script'
+} from '../../../../src/main/managed-server/lifecycle/orcad-stdio-bridge-script'
 
 const OWNER_RECORD_MAX_BYTES = 64 * 1024
 const HALF_CLOSE_GRACE_MS = 30_000

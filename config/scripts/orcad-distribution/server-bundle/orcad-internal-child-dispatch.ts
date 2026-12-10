@@ -1,7 +1,7 @@
 import { resolve } from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import type { OrcaInternalChildName } from '../../shared/runtime/orcad-internal-child'
+import type { OrcaInternalChildName } from '../../../../src/shared/runtime/orcad-internal-child'
 
 export async function dispatchOrcadInternalMainChild(
   childName: Exclude<OrcaInternalChildName, 'cli'>,
@@ -11,19 +11,19 @@ export async function dispatchOrcadInternalMainChild(
   process.argv = [process.argv[0] ?? 'orcad', childName, ...remainingArgs]
   switch (childName) {
     case 'daemon-entry':
-      await import('../daemon/daemon-entry')
+      await import('../../../../src/main/daemon/daemon-entry')
       return
     case 'daemon-relay-entry':
-      await import('../daemon/daemon-relay-entry')
+      await import('../../../../src/main/daemon/daemon-relay-entry')
       return
     case 'session-scanner-service-entry':
-      await import('../ai-vault/scan-service/session-scanner-service-entry')
+      await import('../../../../src/main/ai-vault/scan-service/session-scanner-service-entry')
       return
     case 'computer-sidecar':
-      await import('../computer/computer-sidecar')
+      await import('../../../../src/main/computer/computer-sidecar')
       break
     case 'backend-entry':
-      await import('../backend/backend-entry')
+      await import('../../../../src/main/backend/backend-entry')
       break
     case 'run-script': {
       const scriptPath = remainingArgs[0]

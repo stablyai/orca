@@ -33,7 +33,7 @@ async function bootDesktopBunAotRuntime(): Promise<void> {
       return
     }
     const { dispatchOrcadInternalMainChild } =
-      await import('../../../src/main/orcad/orcad-internal-child-dispatch')
+      await import('../orcad-distribution/server-bundle/orcad-internal-child-dispatch')
     await dispatchOrcadInternalMainChild(childName, remainingArgs)
     return
   }
