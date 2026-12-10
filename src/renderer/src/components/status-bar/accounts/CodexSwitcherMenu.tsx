@@ -11,12 +11,12 @@ import {
   AccountRuntimeToggle,
   CodexRestartStatusPrompt
 } from '../composition/StatusBarAccountControls'
-import { AccountUsageGauge } from './AccountUsageGauge'
 import {
-  InlineUsageSignInAction,
-  InlineUsageSkeleton,
-  isUnavailableInactiveUsage
-} from '../usage/InlineProviderUsage'
+  AccountUsageGauge,
+  AccountUsageReading,
+  AccountUsageUnavailable
+} from './AccountUsageGauge'
+import { InlineUsageSignInAction, isUnavailableInactiveUsage } from '../usage/InlineProviderUsage'
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
 import { canOfferReset } from '../usage/usage-row-actions'
 import { AccountSwitchSection } from './AccountSwitchList'
@@ -184,15 +184,19 @@ function CodexSwitcherForOwner({
       )
     }
     if (inactiveUsage?.isFetching && !inactiveUsage.rateLimits) {
-      return <InlineUsageSkeleton />
+      return <AccountUsageReading />
     }
-    return inactiveUsage?.rateLimits ? (
-      <AccountUsageGauge
-        limits={inactiveUsage.rateLimits}
-        isFetching={inactiveUsage.isFetching}
-        detailed
-      />
-    ) : null
+    if (inactiveUsage?.rateLimits) {
+      return (
+        <AccountUsageGauge
+          limits={inactiveUsage.rateLimits}
+          isFetching={inactiveUsage.isFetching}
+          detailed
+        />
+      )
+    }
+    // Why local only: an older host publishes no per-account readings, so "unavailable" could be false.
+    return hasActiveRuntimeEnvironment ? null : <AccountUsageUnavailable />
   }
 
   const showRowReset =

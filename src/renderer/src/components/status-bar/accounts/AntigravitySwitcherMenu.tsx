@@ -34,6 +34,7 @@ import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
 import { AccountSwitchSection } from './AccountSwitchList'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { AccountUsageGauge } from './AccountUsageGauge'
+import { AntigravityUnreadUsage } from './AntigravityUnreadUsage'
 import { CodexResetCredits } from './CodexResetCredits'
 import { getAccountOwnerKey } from './owner-account-rows'
 
@@ -240,6 +241,8 @@ function AntigravitySwitcherForOwner({
     ? []
     : (ownerUsage.rateLimits.antigravityAccounts ?? [])
   const cachedById = new Map(streamAccounts.map((account) => [account.accountId, account]))
+  const reads = ownerUsage.rateLimits.inactiveAntigravityReads ?? []
+  const readStatusById = new Map(reads.map((read) => [read.accountId, read.status]))
   const { launchesUse, changed } = antigravityDriftNotes(listedState)
 
   const streamActiveId = streamAccounts.find((account) => account.active)?.accountId ?? null
@@ -328,15 +331,7 @@ function AntigravitySwitcherForOwner({
     if (row.cachedUsage) {
       return <AccountUsageGauge limits={row.cachedUsage} isFetching={false} />
     }
-    return (
-      <span
-        data-usage-not-read=""
-        title={t('accounts.antigravity.notReadYetHint', 'Updates when this account is active')}
-        className="flex justify-end text-[11px] text-muted-foreground"
-      >
-        {t('accounts.antigravity.notReadYet', 'Not read yet')}
-      </span>
-    )
+    return <AntigravityUnreadUsage status={readStatusById.get(row.id)} />
   }
 
   const resetCreditCount = antigravity.rateLimitResetCredits?.availableCount ?? 0

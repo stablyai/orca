@@ -25701,8 +25701,6 @@
       },
       "openSwitcherAria": "開啟 Antigravity 詳細資訊與帳號切換器",
       "lastReadAgo": "上次讀取 {{time}}",
-      "notReadYet": "尚未讀取",
-      "notReadYetHint": "此帳號處於使用中狀態時更新",
       "gateway": "已設定的閘道",
       "gatewayOption": "已設定的 Antigravity 閘道"
     },
@@ -25868,6 +25866,13 @@
     "pause": {
       "pause": "暫停將此帳戶用於自動切換",
       "resume": "恢復將此帳戶用於自動切換"
+    },
+    "usageRead": {
+      "reading": "正在讀取用量…",
+      "failed": "Orca 無法讀取此帳號的用量",
+      "signInHold": "請重新登入此帳號以讀取其用量",
+      "unsupportedSignIn": "僅 Google 登入會顯示用量",
+      "oldAgy": "請更新 agy 以讀取此帳號的用量"
     }
   },
   "fileSearch": {

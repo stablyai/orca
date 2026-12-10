@@ -26027,8 +26027,6 @@
       },
       "openSwitcherAria": "Antigravity-Details und Kontowechsler öffnen",
       "lastReadAgo": "Zuletzt gelesen {{time}}",
-      "notReadYet": "Noch nicht gelesen",
-      "notReadYetHint": "Wird aktualisiert, wenn dieses Konto aktiv ist",
       "gateway": "Konfiguriertes Gateway",
       "gatewayOption": "Dein konfiguriertes Antigravity-Gateway"
     },
@@ -26179,6 +26177,13 @@
       "moveDown": "Nach unten verschieben",
       "moveUp": "Nach oben verschieben",
       "saveFailed": "Die Kontoreihenfolge konnte nicht gespeichert werden"
+    },
+    "usageRead": {
+      "reading": "Nutzung wird gelesen…",
+      "failed": "Orca konnte die Nutzung dieses Kontos nicht lesen",
+      "signInHold": "Melde dich erneut bei diesem Konto an, um die Nutzung zu lesen",
+      "unsupportedSignIn": "Nutzung wird nur für Google-Anmeldungen angezeigt",
+      "oldAgy": "Aktualisiere agy, um die Nutzung dieses Kontos zu lesen"
     }
   },
   "fileSearch": {

@@ -1,5 +1,11 @@
-import type { AntigravityAccountUsage } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { InactiveAntigravityQueueHost } from './service-inactive-antigravity'
+import type {
+  AntigravityAccountUsage,
+  InactiveAntigravityRead
+} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  publishedInactiveAntigravityReads,
+  type InactiveAntigravityQueueHost
+} from './service-inactive-antigravity'
 import { RateLimitServicePublication } from './service-publication'
 
 export abstract class RateLimitServiceFetchControl extends RateLimitServicePublication {
@@ -142,6 +148,13 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
     this.deepseekOnlyFetchQueued = false
   }
 
+  protected publishedInactiveAntigravityReads(): InactiveAntigravityRead[] {
+    return publishedInactiveAntigravityReads(
+      this.inactiveAntigravityQueue.readStatus,
+      this.antigravityFetchTarget
+    )
+  }
+
   protected buildInactiveAntigravityHost(
     isEnabled: () => boolean,
     providerSignal: (signal: AbortSignal) => AbortSignal,
@@ -168,7 +181,8 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
       waitForActiveLaneIdle: () => this.waitForAntigravityFetchIdle(),
       antigravityGeneration: () => this.antigravityFetchGeneration,
       networkProxySettings: () => this.networkProxySettingsResolver?.(),
-      publishAccounts
+      publishAccounts,
+      publishReadStatus: () => this.pushToRenderer()
     }
   }
 

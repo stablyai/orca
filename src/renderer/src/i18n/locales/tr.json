@@ -26037,8 +26037,6 @@
       },
       "openSwitcherAria": "Antigravity ayrıntılarını ve hesap değiştiriciyi aç",
       "lastReadAgo": "Son okuma {{time}}",
-      "notReadYet": "Henüz okunmadı",
-      "notReadYetHint": "Bu hesap etkinken güncellenir",
       "gateway": "Yapılandırılmış ağ geçidi",
       "gatewayOption": "Yapılandırılmış Antigravity ağ geçidiniz"
     },
@@ -26189,6 +26187,13 @@
       "moveDown": "Aşağı taşı",
       "moveUp": "Yukarı taşı",
       "saveFailed": "Hesap sırası kaydedilemedi"
+    },
+    "usageRead": {
+      "reading": "Kullanım okunuyor…",
+      "failed": "Orca bu hesabın kullanımını okuyamadı",
+      "signInHold": "Kullanımını okumak için bu hesapta yeniden oturum açın",
+      "unsupportedSignIn": "Kullanım yalnızca Google oturum açmalarında gösterilir",
+      "oldAgy": "Bu hesabın kullanımını okumak için agy'yi güncelleyin"
     }
   },
   "fileSearch": {

@@ -136,6 +136,10 @@ function createHarness(accounts: StoredAntigravityAccount[], activeCredential: s
   }
 }
 
+async function readStatuses(rateLimits: RateLimitService) {
+  return (await rateLimits.getStateForAccountStream()).rateLimits.inactiveAntigravityReads
+}
+
 const dummyRunner = {
   homePath: '/tmp/fake-home',
   env: {},
@@ -273,12 +277,16 @@ describe.skipIf(process.platform === 'win32')(
       vi.mocked(fetchInactiveAntigravityAccountUsage).mockResolvedValueOnce(hold)
       await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
       expect(fetchInactiveAntigravityAccountUsage).toHaveBeenCalledTimes(1)
+      expect(await readStatuses(harness.rateLimits)).toEqual([
+        { accountId: 'bob', status: 'sign-in-hold' }
+      ])
       vi.advanceTimersByTime(MIN_REFETCH_MS + 60_000)
       await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
       expect(fetchInactiveAntigravityAccountUsage).toHaveBeenCalledTimes(1)
       vi.mocked(fetchInactiveAntigravityAccountUsage).mockResolvedValueOnce(okRead(30))
       await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen(true)
       expect(fetchInactiveAntigravityAccountUsage).toHaveBeenCalledTimes(2)
+      expect(await readStatuses(harness.rateLimits)).toEqual([])
     })
 
     it('obeys R10: CAS-writes refreshed token only while inactive with matching refresh token, and drops if switched active mid-read', async () => {
@@ -319,6 +327,10 @@ describe.skipIf(process.platform === 'win32')(
       dummyRunner.verifyVersion.mockResolvedValueOnce({ supported: true, version: '1.5.15' })
       await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
       expect(fetchInactiveAntigravityAccountUsage).not.toHaveBeenCalled()
+      expect(await readStatuses(harness.rateLimits)).toEqual([
+        { accountId: 'bob', status: 'old-agy' },
+        { accountId: 'carol', status: 'old-agy' }
+      ])
 
       // Account switch aborts in-flight probe and prevents probing newly-active carol.
       let probeAborted = false
@@ -347,6 +359,10 @@ describe.skipIf(process.platform === 'win32')(
 
       expect(probeAborted).toBe(true)
       expect(probed).toEqual(['bob'])
+      // A cancelled pass never leaves an account stuck reading.
+      expect(
+        (await readStatuses(harness.rateLimits))?.some((read) => read.status === 'reading')
+      ).toBe(false)
     })
 
     it('does not deadlock when a non-aborting active refresh starts mid-inactive-pass', async () => {

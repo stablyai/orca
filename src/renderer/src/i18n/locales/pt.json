@@ -26467,8 +26467,6 @@
       },
       "openSwitcherAria": "Abrir detalhes do Antigravity e alternador de contas",
       "lastReadAgo": "Última leitura {{time}}",
-      "notReadYet": "Ainda não lido",
-      "notReadYetHint": "Atualiza quando esta conta está ativa",
       "gateway": "Gateway configurado",
       "gatewayOption": "Seu gateway Antigravity configurado"
     },
@@ -26622,6 +26620,13 @@
       "moveDown": "Mover para baixo",
       "moveUp": "Mover para cima",
       "saveFailed": "Não foi possível salvar a ordem das contas"
+    },
+    "usageRead": {
+      "reading": "Lendo uso…",
+      "failed": "O Orca não conseguiu ler o uso desta conta",
+      "signInHold": "Entre nesta conta novamente para ler o uso",
+      "unsupportedSignIn": "O uso aparece apenas para logins do Google",
+      "oldAgy": "Atualize o agy para ler o uso desta conta"
     }
   },
   "fileSearch": {

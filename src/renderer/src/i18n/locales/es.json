@@ -25555,8 +25555,6 @@
       },
       "openSwitcherAria": "Abrir detalles de Antigravity y selector de cuentas",
       "lastReadAgo": "Última lectura {{time}}",
-      "notReadYet": "Aún sin leer",
-      "notReadYetHint": "Se actualiza cuando esta cuenta está activa",
       "gateway": "Puerta de enlace configurada",
       "gatewayOption": "Tu puerta de enlace de Antigravity configurada"
     },
@@ -25698,6 +25696,13 @@
       "moveDown": "Bajar",
       "moveUp": "Subir",
       "saveFailed": "No se pudo guardar el orden de las cuentas"
+    },
+    "usageRead": {
+      "reading": "Leyendo uso…",
+      "failed": "Orca no pudo leer el uso de esta cuenta",
+      "signInHold": "Vuelve a iniciar sesión en esta cuenta para leer su uso",
+      "unsupportedSignIn": "El uso solo se muestra para inicios de sesión de Google",
+      "oldAgy": "Actualiza agy para leer el uso de esta cuenta"
     }
   },
   "osDocumentOpen": {
