@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { readSystemBootId } from '../../../system/system-boot'
 import { mayUnaskedDaemonRunSessions } from './daemon-unlisted-session'
 
 describe('daemons outside the inventory', () => {
@@ -25,6 +26,24 @@ describe('daemons outside the inventory', () => {
     const dir = runtimeDir({ 'daemon-v5.pid': process.pid })
     await expect(mayUnaskedDaemonRunSessions(dir, new Set())).resolves.toBe(true)
     await expect(mayUnaskedDaemonRunSessions(dir, new Set([5]))).resolves.toBe(false)
+  })
+
+  it('reads a daemon recorded in another boot as gone even when a process reuses its pid', async () => {
+    const thisBoot = await readSystemBootId()
+    expect(thisBoot).not.toBeNull()
+    const recorded = (bootId?: string): string => JSON.stringify({ pid: process.pid, bootId })
+    await expect(
+      mayUnaskedDaemonRunSessions(
+        runtimeDir({ 'daemon-v5.pid': recorded('another-boot') }),
+        new Set()
+      )
+    ).resolves.toBe(false)
+    // This boot's id, or none, keeps probing the live pid.
+    for (const bootId of [thisBoot!, undefined]) {
+      await expect(
+        mayUnaskedDaemonRunSessions(runtimeDir({ 'daemon-v5.pid': recorded(bootId) }), new Set())
+      ).resolves.toBe(true)
+    }
   })
 
   it('ignores pid files that name no live process or no older protocol', async () => {
