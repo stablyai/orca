@@ -38,6 +38,36 @@ describe('getProjectRemoteDisplay', () => {
     ).toBe('http://ghe.example/owner/repo')
   })
 
+  it('prefers a port-qualified override for a GitHub-style ssh remote', () => {
+    expect(
+      getProjectRemoteDisplay(
+        {
+          gitRemoteIdentity: {
+            canonicalKey: 'unused',
+            remoteName: 'origin',
+            remoteUrl: 'ssh://git@ghe.example:2222/owner/repo.git'
+          }
+        },
+        { 'ghe.example': 'https', 'ghe.example:2222': 'http' }
+      )?.webUrl
+    ).toBe('http://ghe.example/owner/repo')
+  })
+
+  it('keeps https for an explicit https GitHub-style remote despite an http override', () => {
+    expect(
+      getProjectRemoteDisplay(
+        {
+          gitRemoteIdentity: {
+            canonicalKey: 'unused',
+            remoteName: 'origin',
+            remoteUrl: 'https://ghe.example/owner/repo.git'
+          }
+        },
+        { 'ghe.example': 'http' }
+      )?.webUrl
+    ).toBe('https://ghe.example/owner/repo')
+  })
+
   it('keeps the http(s) remote scheme and port but never its credentials', () => {
     expect(webUrlFor('http://token@git.example.lan:3500/acme/widgets.git')).toBe(
       'http://git.example.lan:3500/acme/widgets'

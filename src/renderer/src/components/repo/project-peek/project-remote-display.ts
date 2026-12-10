@@ -4,7 +4,6 @@ import { normalizeGitRemoteUrl } from '../../../../../shared/git/remotes/git-rem
 import { getGitRemoteProviderIdentity } from '../../../../../shared/project/host-setup/project-host-setup-projection'
 import {
   parseRemoteRepo,
-  resolveGitHostWebScheme,
   type GitHostWebSchemes
 } from '../../right-sidebar/source-control/review/remote-repo'
 
@@ -33,16 +32,19 @@ function githubIdentityFromAvatar(
   return owner && name && rest.length === 0 ? { owner, repo: name } : null
 }
 
-function applyWebScheme(
-  url: string | null,
-  host: string | undefined,
+// Explicit http(s) remotes keep their own scheme; only ssh/scp/git remotes consult the override map.
+function githubWebUrl(
+  github: { owner: string; repo: string; host?: string },
+  remoteUrl: string | undefined,
   schemes?: GitHostWebSchemes | null
 ): string | null {
-  if (!url) {
-    return null
+  if (remoteUrl && !/^\s*(?:git\+)?https?:\/\//i.test(remoteUrl)) {
+    const parsed = parseRemoteRepo(remoteUrl, null, { webSchemeByHost: schemes })
+    if (parsed?.path.toLowerCase() === `${github.owner}/${github.repo}`.toLowerCase()) {
+      return parsed.webBaseUrl
+    }
   }
-  const scheme = resolveGitHostWebScheme(host ?? 'github.com', undefined, schemes)
-  return url.replace(/^https:/, `${scheme}:`)
+  return buildGitHubRepoUrl(github)
 }
 
 /** The checkout's own remote; a fork's parent is reported separately by the fork indicator. */
@@ -59,7 +61,7 @@ export function getProjectRemoteDisplay(
       owner: github.owner,
       name: github.repo,
       host,
-      webUrl: applyWebScheme(buildGitHubRepoUrl(github), github.host, webSchemeByHost)
+      webUrl: githubWebUrl(github, repo.gitRemoteIdentity?.remoteUrl, webSchemeByHost)
     }
   }
   const remoteUrl = repo.gitRemoteIdentity?.remoteUrl
