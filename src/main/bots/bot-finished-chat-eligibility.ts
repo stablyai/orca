@@ -15,10 +15,7 @@ import {
   parseWorkspaceKey
 } from '../../shared/workspace/identity/workspace-scope'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import {
-  closeStructuredAgentSessionChild,
-  isHeldInChatTab
-} from '../runtime/agent-session/lifecycle/structured-agent-session-close'
+import { closeStructuredAgentSessionChild } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { canonicalOrcaSessionId } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {
@@ -201,7 +198,7 @@ export function createDeletedBotOrphanSweeper(
       if (
         isBotGroupMemberSession(sessionId) ||
         isBotGroupMemberSession(rootId) ||
-        isHeldInChatTab(host.deps.store, sessionId, runtime)
+        !host.deps.store.isSessionInBackground(sessionId)
       ) {
         return false
       }
