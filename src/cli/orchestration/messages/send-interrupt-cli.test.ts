@@ -159,4 +159,28 @@ describe('orchestration send --interrupt CLI handling', () => {
     expect(newRun.calls.map((c) => c.method)).toEqual(['status.get', 'orchestration.send'])
     expect(newRun.calls[1]?.params).toMatchObject({ delivery: 'immediate' })
   })
+
+  it('rejects an empty --delivery value without sending mail', async () => {
+    const client = new RuntimeClient('/tmp/orca-unused', 1_000, null, null)
+    const call = vi.spyOn(client, 'call')
+
+    await expect(
+      dispatchCliCommand(['orchestration', 'send'], {
+        flags: new Map<string, string | boolean>([
+          ['from', 'term_coord'],
+          ['to', 'dispatch:ctx_1'],
+          ['subject', 'Stop'],
+          ['body', 'Do not push'],
+          ['delivery', '']
+        ]),
+        client,
+        cwd: '/tmp',
+        json: true
+      })
+    ).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: 'Invalid --delivery value "". Expected "queue" or "immediate".'
+    })
+    expect(call).not.toHaveBeenCalled()
+  })
 })

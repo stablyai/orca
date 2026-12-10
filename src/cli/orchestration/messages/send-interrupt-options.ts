@@ -7,7 +7,7 @@ import {
   ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY,
   ORCHESTRATION_SEND_DELIVERY_MODE_RUNTIME_CAPABILITY
 } from '../../../shared/orchestration/orchestration-runtime-capabilities'
-import { getOptionalStringFlag } from '../../arguments/flags'
+import { getOptionalStringFlagAllowingEmpty } from '../../arguments/flags'
 import type { RuntimeClient } from '../../runtime/client'
 import { RuntimeClientError, type RuntimeCallOptions } from '../../runtime/connection/types'
 
@@ -31,7 +31,7 @@ export async function resolveSendDeliveryOptions(
   runtimeId: string | undefined
 }> {
   const interrupt = flags.get('interrupt') === true ? true : undefined
-  const delivery = getOptionalStringFlag(flags, 'delivery')
+  const delivery = getOptionalStringFlagAllowingEmpty(flags, 'delivery')
   if (delivery !== undefined && delivery !== 'queue' && delivery !== 'immediate') {
     throw new RuntimeClientError(
       'invalid_argument',
