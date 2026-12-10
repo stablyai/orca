@@ -24,12 +24,7 @@ import {
   PR_REVIEW_STATE_KEYS,
   type HostedReviewFixtureKey
 } from './source-control-header-fixture-layout'
-import {
-  COMMIT,
-  createPrAction,
-  HISTORY_PAGE,
-  OPEN_REVIEW
-} from './source-control-header-fixture-stubs'
+import { COMMIT, createPrAction, HISTORY_PAGE } from './source-control-header-fixture-stubs'
 
 type Scenario = {
   branch?: string
