@@ -18,6 +18,7 @@ import { createBackendRuntimeForwarder } from '../ipc/runtime-client/backend-run
 import { createBackendTerminalForwarder } from '../ipc/runtime-client/backend-terminal-forwarding'
 import { sendToTrustedUIRenderer } from '../ipc/ui'
 import { configureMacMenuDeadKeyGuard } from '../menu/macos-menu-dead-key'
+import { fetchWithMainSession } from '../host/desktop-http-relay'
 import { createBackendJiraImageReader } from '../jira/attachments/backend-image-reader'
 import { handleElectronProxyLogin } from '../network/electron-proxy-credentials'
 import { installElectronProxyRequestGuard } from '../network/electron-proxy-request-guard'
@@ -112,7 +113,8 @@ export async function initializeBackendOwnedMainProcessReady(
   state.backend = backend
   const jiraImages = createBackendJiraImageReader({
     callRuntimeControl: backend.callRuntimeControl,
-    getIncarnation: () => backend.getConnectionState().incarnation
+    getIncarnation: () => backend.getConnectionState().incarnation,
+    fetch: fetchWithMainSession
   })
   installPreviewProtocolHandlers(jiraImages.read)
   const forwarder = createBackendRuntimeForwarder(backend, jiraImages.recordGrants)

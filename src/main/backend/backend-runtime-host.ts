@@ -41,7 +41,7 @@ import { activateBackendRuntime } from './core-runtime-activation'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
 import { registerBackendCoreIpcHandlers } from './backend-core-ipc-registration'
 import { registerBackendIntegrationIpcHandlers } from './backend-integration-ipc-registration'
-import { installBackendJiraBridge, readBackendJiraImage } from './backend-jira-bridge'
+import { installBackendJiraBridge, resolveBackendJiraImage } from './backend-jira-bridge'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
 import { prepareDesktopBackendSecrets } from './desktop-backend-secret-store'
 import type { BackendServiceCleanup } from './service-composition'
@@ -192,7 +192,7 @@ export async function startDesktopBackendRuntimeHost(args: {
         return coreIpcHost.invoke(invoke, signal)
       }
       if (method === BACKEND_RUNTIME_JIRA_IMAGE_METHOD) {
-        return readBackendJiraImage(params, signal)
+        return resolveBackendJiraImage(params)
       }
       if (method === BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD) {
         const invoke = BackendRuntimeTerminalInvokeParamsSchema.parse(params)

@@ -1,11 +1,11 @@
 import { protocol } from 'electron'
 import { JIRA_IMAGE_SCHEME, jiraImageReference } from '../../../shared/jira/jira-attachment-image'
-import type { AttachmentImageBytes } from './image-cache'
 
+/** Backend mode: main streams the image itself, so the reader returns the finished response. */
 export type JiraAttachmentImageReader = (
   reference: string,
   signal?: AbortSignal
-) => Promise<AttachmentImageBytes | null>
+) => Promise<Response | null>
 
 export const JIRA_IMAGE_CUSTOM_SCHEME: Electron.CustomScheme = {
   scheme: JIRA_IMAGE_SCHEME,
@@ -24,9 +24,16 @@ export async function handleJiraImageRequest(
     return new Response(null, { status: 405 })
   }
   try {
-    const image = readImage
-      ? await readImage(reference, request.signal)
-      : await (await import('./image-read')).readGrantedAttachmentImage(reference, request.signal)
+    if (readImage) {
+      const response = await readImage(reference, request.signal)
+      if (response && request.method === 'HEAD') {
+        await response.body?.cancel().catch(() => {})
+        return new Response(null, { headers: response.headers })
+      }
+      return response ?? new Response(null, { status: 404 })
+    }
+    const { readGrantedAttachmentImage } = await import('./image-read')
+    const image = await readGrantedAttachmentImage(reference, request.signal)
     if (!image) {
       return new Response(null, { status: 404 })
     }

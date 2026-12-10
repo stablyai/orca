@@ -32,6 +32,8 @@ describe('backend Jira image reader', () => {
   function createReader(): ReturnType<typeof createBackendJiraImageReader> {
     const reader = createBackendJiraImageReader({
       getIncarnation: () => incarnation,
+      fetch: async () =>
+        new Response(new Uint8Array([0, 1, 2, 3]), { headers: { 'content-type': 'image/png' } }),
       callRuntimeControl: async (_method, params) => {
         const { reference, fallback } = params as {
           reference: string
@@ -41,7 +43,12 @@ describe('backend Jira image reader', () => {
           backend.grants.restoreAttachmentImageGrant(fallback)
         }
         return backend.grants.attachmentImageGrant(reference)
-          ? { mimeType: 'image/png', dataBase64: 'AAECAw==' }
+          ? {
+              url: 'https://example.atlassian.net/a',
+              headers: [],
+              redirect: 'follow',
+              mimeType: 'image/png'
+            }
           : null
       }
     })
@@ -66,7 +73,7 @@ describe('backend Jira image reader', () => {
     backend = await startBackend()
     incarnation = 'incarnation-b'
     const image = await reader.read(reference)
-    expect(image && [...image.data]).toEqual([0, 1, 2, 3])
+    expect(image && [...new Uint8Array(await image.arrayBuffer())]).toEqual([0, 1, 2, 3])
 
     backend.cache.clearAttachmentImagesForSite('site-1')
 

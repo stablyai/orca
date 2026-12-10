@@ -46,25 +46,14 @@ export function installBackendJiraBridge(
   }
 }
 
-/** Serves one orca-jira-image read for main's protocol handler, restoring a prior incarnation's grant. */
-export async function readBackendJiraImage(
-  params: unknown,
-  signal: AbortSignal
+/** Resolves one orca-jira-image read to the download main runs, restoring a prior incarnation's grant. */
+export async function resolveBackendJiraImage(
+  params: unknown
 ): Promise<BackendRuntimeJiraImageResult> {
   const { reference, fallback } = BackendRuntimeJiraImageParamsSchema.parse(params)
   if (fallback?.reference === reference) {
     restoreAttachmentImageGrant(fallback)
   }
-  const { readGrantedAttachmentImage } = await import('../jira/attachments/image-read')
-  const image = await readGrantedAttachmentImage(reference, signal)
-  return (
-    image && {
-      mimeType: image.mimeType,
-      dataBase64: Buffer.from(
-        image.data.buffer,
-        image.data.byteOffset,
-        image.data.byteLength
-      ).toString('base64')
-    }
-  )
+  const { resolveGrantedAttachmentImageRequest } = await import('../jira/attachments/image-read')
+  return resolveGrantedAttachmentImageRequest(reference)
 }
