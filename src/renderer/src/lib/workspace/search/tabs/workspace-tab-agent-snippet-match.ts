@@ -63,20 +63,21 @@ function coverAllTokens(text: string, tokens: readonly PaletteQueryToken[]): Mat
   if (plain) {
     return plain
   }
-  // Folding turns a decomposed İ (I + U+0307) into a plain i, so the raw lowered text can miss it.
-  if (lowered.includes('\u0307')) {
-    return coverFoldedTokens(text, tokens)
-  }
-  if (!tokens.some((token) => NON_ASCII.test(token.text)) || !MAY_CHANGE_UNDER_NFC.test(text)) {
+  // Folding turns the 'i\u0307' sequence (a lowered decomposed Turkish İ) into a plain i.
+  const hasDottedI = lowered.includes('i\u0307')
+  if (
+    !hasDottedI &&
+    (!tokens.some((token) => NON_ASCII.test(token.text)) || !MAY_CHANGE_UNDER_NFC.test(text))
+  ) {
     return null
   }
   // Non-ASCII query tokens are composed, so decomposed (NFD) text may still match once composed.
   // Why: a whole-string NFC + includes prefilter is cheap; per-character folding only runs on a hit.
   const composed = text.normalize('NFC')
-  if (composed === text) {
+  if (composed === text && !hasDottedI) {
     return null
   }
-  const composedLower = composed.toLowerCase()
+  const composedLower = composed.toLowerCase().replaceAll('i\u0307', 'i')
   return tokens.every((token) => composedLower.includes(token.text))
     ? coverFoldedTokens(text, tokens)
     : null
