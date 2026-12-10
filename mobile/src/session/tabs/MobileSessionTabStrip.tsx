@@ -68,6 +68,11 @@ export function MobileSessionTabStrip({
   useEffect(() => {
     revealRef.current(!reduceMotion)
   }, [activeTabId, reduceMotion])
+  // Not on every render, so a re-render never undoes the user's own scroll; a closed or reordered tab moves it.
+  const order = tabs.map((row) => row.tab.id).join('\n')
+  useEffect(() => {
+    revealRef.current(false)
+  }, [order])
   return (
     <ScrollView
       ref={scrollRef}
@@ -89,8 +94,9 @@ export function MobileSessionTabStrip({
             // The padding, not the pill, is the target, so a compact tab still takes a full touch.
             style={[styles.hit, { minHeight: Math.max(MIN_HIT, metrics.height) }]}
             onLayout={(event) => {
-              widths.current.set(row.tab.id, event.nativeEvent.layout.width)
-              if (active) {
+              const width = event.nativeEvent.layout.width
+              if (widths.current.get(row.tab.id) !== width) {
+                widths.current.set(row.tab.id, width)
                 revealRef.current(false)
               }
             }}
