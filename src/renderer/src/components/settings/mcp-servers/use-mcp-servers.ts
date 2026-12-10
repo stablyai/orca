@@ -85,6 +85,8 @@ export function useMcpServers(target: RuntimeClientTarget, withChecks = false): 
     mountedRef.current = true
     return () => {
       mountedRef.current = false
+      // A check the page started itself (a server's connection check) lets go with the page too.
+      problemsRequestRef.current?.abort()
     }
   }, [])
 
