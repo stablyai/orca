@@ -53,19 +53,13 @@ export function readNewAgentTabDefault(state: AppState, worktreeId: string): Tui
   }
   const detectedAgentIds = readDetectedAgentsForWorktree(state, worktreeId)
   const projectAgent = projectNewTabAgent(state, worktreeId)
-  const agent = resolveDefaultAgentForNewTab({
+  const { agent, preferred } = resolveDefaultAgentForNewTab({
     projectAgent,
     ...preferences,
     detectedAgentIds,
     chatIn: { store: state, worktreeId }
   })
-  return agent &&
-    !chosenAgentChatUnlearned(
-      state,
-      projectAgent ?? preferences.defaultTuiAgent,
-      detectedAgentIds,
-      workspace
-    )
+  return agent && !chosenAgentChatUnlearned(state, preferred, detectedAgentIds, workspace)
     ? agent
     : null
 }

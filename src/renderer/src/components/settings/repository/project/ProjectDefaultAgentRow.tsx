@@ -1,4 +1,8 @@
-import { useState } from 'react'
+import { toast } from 'sonner'
+import { useAppStateValue } from '@/store/retained-views/app-state-view'
+import { getLocalAgentPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
+import { localAgentInventoryContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
+import { useMemo, useState } from 'react'
 import type { Project, ProjectUpdateArgs } from '../../../../../../shared/project/project-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../../../../shared/agent-launch/catalog/tui-agent-display-names'
@@ -33,7 +37,19 @@ export function ProjectDefaultAgentRow({
   const t = useTranslate()
   const [saving, setSaving] = useState(false)
   const { target, detectionTarget } = sourceControlRepoAgentRows(repo)
-  const { model, preferences } = useAgentMenuObservation(target, true, detectionTarget)
+  const scope = useMemo(() => ({ repoId: repo.id }), [repo.id])
+  const contextKey = useAppStateValue((s) =>
+    detectionTarget?.kind === 'local'
+      ? localAgentInventoryContextKey(getLocalAgentPreflightContext(s, undefined, undefined, scope))
+      : undefined
+  )
+  const { model, preferences } = useAgentMenuObservation(
+    target,
+    true,
+    detectionTarget?.kind === 'local'
+      ? { ...detectionTarget, project: scope, contextKey }
+      : detectionTarget
+  )
   const agents = model.state === 'settled' ? readyAgentIds(model.rows) : []
   const inheritLabel = t('settings.project.hub.followGlobal', 'Follow global')
   const saved = project.config?.agentDefaults?.newTabAgent
@@ -52,9 +68,18 @@ export function ProjectDefaultAgentRow({
       delete agentDefaults.newTabAgent
     }
     setSaving(true)
-    await Promise.resolve()
+    const result = await Promise.resolve()
       .then(() => save(project.id, { config: { ...project.config, agentDefaults } }))
+      .catch(() => false)
       .finally(() => setSaving(false))
+    if (result === false) {
+      toast.error(
+        t(
+          'settings.agents.saveFailed',
+          'Couldn’t save agent settings. Check the host connection and try again.'
+        )
+      )
+    }
   }
   return (
     <SettingsRow

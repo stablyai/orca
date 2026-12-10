@@ -170,12 +170,24 @@ export function getLocalPreflightContext(
   return wslDistro ? getWslPreflightContext(wslDistro) : undefined
 }
 
+export type LocalAgentInventoryScope = string | { repoId: string } | null
+
 export function getLocalAgentPreflightContext(
   state: AppState,
   appPlatform: NodeJS.Platform = getRendererAppPlatform(),
   wslContext: LocalProjectRuntimeWslContext = getCachedLocalProjectRuntimeWslContext(),
-  worktreeId?: string | null
+  scope?: LocalAgentInventoryScope
 ): LocalPreflightContext {
+  if (scope && typeof scope === 'object') {
+    const runtime = getLocalRepoProjectExecutionRuntimeContext(
+      state,
+      scope.repoId,
+      appPlatform,
+      wslContext
+    )
+    return runtime ? getProjectRuntimePreflightContext(runtime) : undefined
+  }
+  const worktreeId = scope
   // Why: Floating owns native host authority and must not inherit any agent runtime fallback.
   if (worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
     return undefined

@@ -30,7 +30,7 @@ export type UseDetectedAgentsResult = {
 }
 
 export type AgentDetectionTarget =
-  | { kind: 'local'; worktreeId?: string | null; contextKey?: string }
+  | { kind: 'local'; worktreeId?: string | null; project?: { repoId: string }; contextKey?: string }
   | { kind: 'ssh'; connectionId: string }
   // worktreeId: the host resolves that workspace's runtime; absent means the host default.
   | { kind: 'runtime'; environmentId: string; worktreeId?: string | null }
@@ -78,7 +78,7 @@ export function useDetectedAgents(
       : target?.kind === 'runtime'
         ? target.environmentId
         : null
-  const localWorktreeId = target?.kind === 'local' ? target.worktreeId : undefined
+  const localScope = target?.kind === 'local' ? (target.project ?? target.worktreeId) : undefined
   const runtimeWorktreeId = target?.kind === 'runtime' ? target.worktreeId : undefined
   // Records for a runtime host are per workspace; ssh/local records keep their own keys.
   const recordKey =
@@ -89,7 +89,7 @@ export function useDetectedAgents(
   const completeLocalContextKey = useAppStateValue((s) =>
     targetKind === 'local' && includeDisabled
       ? localAgentInventoryContextKey(
-          getLocalAgentPreflightContext(s, undefined, undefined, localWorktreeId),
+          getLocalAgentPreflightContext(s, undefined, undefined, localScope),
           true
         )
       : undefined
@@ -204,12 +204,12 @@ export function useDetectedAgents(
     }
     // Only the refresh control calls this: a user act that may start a stopped WSL distro.
     return includeDisabled
-      ? state.refreshAllDetectedAgents(localWorktreeId, {
+      ? state.refreshAllDetectedAgents(localScope, {
           wakeWslDistro: true,
           userInitiated: true
         })
-      : state.refreshDetectedAgents(localWorktreeId, { wakeWslDistro: true, userInitiated: true })
-  }, [includeDisabled, isUnknown, localWorktreeId, runtimeWorktreeId, targetKind, targetId])
+      : state.refreshDetectedAgents(localScope, { wakeWslDistro: true, userInitiated: true })
+  }, [includeDisabled, isUnknown, localScope, runtimeWorktreeId, targetKind, targetId])
 
   useEffect(() => {
     if (!viewActive || isUnknown) {
@@ -255,8 +255,8 @@ export function useDetectedAgents(
     } else {
       if (detectedIds === null && !localProbePending) {
         void (includeDisabled
-          ? state.ensureAllDetectedAgents(localWorktreeId)
-          : state.ensureDetectedAgents(localWorktreeId))
+          ? state.ensureAllDetectedAgents(localScope)
+          : state.ensureDetectedAgents(localScope))
       }
     }
   }, [
@@ -273,7 +273,7 @@ export function useDetectedAgents(
     sshConnected,
     detectedIds,
     localProbePending,
-    localWorktreeId,
+    localScope,
     runtimeWorktreeId,
     localContextKey
   ])

@@ -1,3 +1,4 @@
+import type { LocalAgentInventoryScope } from '@/runtime/hosts/preflight/local-preflight-context'
 import { getLocalAgentPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { localAgentInventoryContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
 import type { AppState } from '../../types'
@@ -6,12 +7,12 @@ import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-ag
 /** A context's list and latest attempt outcome; a list kept through a failed refresh is failed. */
 export function readLocalAgentInventoryOutcome(
   state: AppState,
-  worktreeId: string | null | undefined,
+  scope: LocalAgentInventoryScope | undefined,
   failedContextKeys: ReadonlySet<string>,
   keptThroughFailure: WeakSet<TuiAgent[]>
 ): { ids: TuiAgent[] | null; state: 'pending' | 'successful' | 'failed' } {
   const key = localAgentInventoryContextKey(
-    getLocalAgentPreflightContext(state, undefined, undefined, worktreeId)
+    getLocalAgentPreflightContext(state, undefined, undefined, scope)
   )
   const ids = state.localDetectedAgentIdsByContext[key] ?? null
   const inFlight =
