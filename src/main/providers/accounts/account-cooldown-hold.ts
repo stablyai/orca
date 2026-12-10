@@ -1,4 +1,5 @@
 import { subscriptionSpentUntil } from '../../../shared/agent-accounts/next-account-in-order'
+import { overageCarriesTurns } from '../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { ModelUsageWindow } from '../../../shared/agent-session/options/model-fallback/chat-model-fallback'
 import {
@@ -57,6 +58,24 @@ export function cutUsageWindow(
     subscriptionSpentUntil(reading, modelWindow, now) !== undefined
     ? modelWindow
     : undefined
+}
+
+/** The cap a login's fresh reading already shows for chats on `modelWindow`'s model, with its reset
+ *  when known. Null for a stale reading, for room, and while paid overage carries the turns. */
+export function readingAtCap(
+  reading: ProviderRateLimits | null,
+  modelWindow: ModelUsageWindow | undefined,
+  now: number
+): { resetsAt?: number } | null {
+  if (
+    !reading ||
+    now - reading.updatedAt > STALE_THRESHOLD_MS ||
+    overageCarriesTurns(reading.extraUsage)
+  ) {
+    return null
+  }
+  const until = subscriptionSpentUntil(reading, modelWindow, now)
+  return until === undefined ? null : until === null ? {} : { resetsAt: until }
 }
 
 /** A switch result's note of the window the cut walled on the current login, when it was one. */

@@ -267,20 +267,20 @@ export async function resolveNextHostAccount(input: {
       flags.historyBlocked = true
       continue
     }
-    if (
-      input.verifyAccount &&
-      reading?.status !== 'ok' &&
-      !login.covered &&
-      !(await isLiveHome(login.home))
-    ) {
+    // A live chat on the login proves its sign-in, not room in a model's own window.
+    const live =
+      !input.verifyAccount || reading?.status === 'ok' || login.covered
+        ? undefined
+        : await isLiveHome(login.home)
+    if (input.verifyAccount && (live === false || (live && modelWindow))) {
       const check = await input.verifyAccount(account.id, account.lastAuthenticatedAt)
       input.assertCurrent?.()
-      if (check.kind === 'rejected') {
+      if (!live && check.kind === 'rejected') {
         rejected.push({ id: account.id, signedOutAt: check.signedOutAt })
         flags.notSignedIn = true
         continue
       }
-      if (check.kind === 'unchecked') {
+      if (!live && check.kind === 'unchecked') {
         flags.couldNotCheck = true
         continue
       }

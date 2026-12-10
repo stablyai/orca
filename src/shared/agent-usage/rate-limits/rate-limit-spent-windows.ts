@@ -1,6 +1,6 @@
 import type { ExtraUsageBalance, ProviderRateLimits, RateLimitWindow } from './rate-limit-types'
 
-function overageCarriesTurns(extra: ExtraUsageBalance | null | undefined): boolean {
+export function overageCarriesTurns(extra: ExtraUsageBalance | null | undefined): boolean {
   if (!extra?.enabled) {
     return false
   }
@@ -30,7 +30,8 @@ export function spentLimitWindowsUntil(
 ): number | null | undefined {
   let until: number | null | undefined
   for (const window of windows) {
-    if (!window || window.usedPercent < 100) {
+    // Rounded as the meter shows it: 99.5 already reads as full.
+    if (!window || Math.round(window.usedPercent) < 100) {
       continue
     }
     if (window.resetsAt === null || !Number.isFinite(window.resetsAt)) {

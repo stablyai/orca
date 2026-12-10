@@ -96,6 +96,8 @@ export class TerminalUsageLimit {
         : undefined
     const now = this.deps.now()
     const limit = row && adapter?.terminal ? (adapter.terminal.limit?.(row, now) ?? null) : null
+    // A reading already at the cap moves the pane at this turn end, ahead of the refusal.
+    const ahead = row && !limit ? (adapter?.terminal?.limitAhead?.(row, now) ?? null) : null
     const cooldowns = adapter ? this.deps.readCooldowns(adapter.provider) : undefined
     const hasCooling =
       cooldowns !== undefined && Object.values(cooldowns).some((u) => Number.isFinite(u) && u > now)
@@ -103,12 +105,12 @@ export class TerminalUsageLimit {
     if (
       !row ||
       !adapter?.terminal ||
-      (!limit && !hasCooling) ||
+      (!limit && !ahead && !hasCooling) ||
       this.outcomeByPane.get(change.paneKey)?.stateStartedAt === row.stateStartedAt
     ) {
       return
     }
-    const promise = this.handle(change.paneKey, row, adapter, limit, now)
+    const promise = this.handle(change.paneKey, row, adapter, limit ?? ahead, now, limit !== null)
       .catch((error: unknown) => {
         console.warn('[runtime] terminal usage-limit handling failed', {
           paneKey: change.paneKey,
@@ -163,7 +165,8 @@ export class TerminalUsageLimit {
     row: AgentStatusIpcPayload,
     adapter: AutomaticSwitchAdapter,
     limit: AutomaticSwitchTerminalLimit | null,
-    now: number
+    now: number,
+    refused: boolean
   ): Promise<TerminalLimitSwitchOutcome> {
     const terminal = adapter.terminal!
     const pane = terminal.paneForKey
@@ -208,7 +211,8 @@ export class TerminalUsageLimit {
     if (limit === null) {
       return moveIfSpent(false)
     }
-    limitMove = mover.noteLimitedPane(adapter.provider, paneKey)
+    // Only a refused turn is continued; one that ended on its own moves as any idle pane does.
+    limitMove = refused ? mover.noteLimitedPane(adapter.provider, paneKey) : undefined
     try {
       const turnEndedAt = row.mainAgent?.stateStartedAt ?? row.stateStartedAt
       const after = adapter.after()
@@ -294,9 +298,11 @@ export class TerminalUsageLimit {
         return reasonText ? { outcome: 'unmoved', reasonText } : UNMOVED
       }
       await mover.whenIdle(adapter.provider)
-      return await moveIfSpent(true)
+      return await moveIfSpent(refused)
     } finally {
-      mover.unnoteLimitedPane(adapter.provider, paneKey, limitMove)
+      if (limitMove) {
+        mover.unnoteLimitedPane(adapter.provider, paneKey, limitMove)
+      }
     }
   }
 }

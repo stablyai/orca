@@ -83,6 +83,8 @@ export type AutomaticSwitchTerminalAdapter = {
   sessionRowPaneKeys?(sessionId: string): Iterable<string>
   paneForKey?(paneKey: string): AutomaticSwitchTerminalPane | null
   limit?(row: AgentStatusIpcPayload, now: number): AutomaticSwitchTerminalLimit | null
+  /** The cap the host account's reading already shows for this turn's model, before any refusal. */
+  limitAhead?(row: AgentStatusIpcPayload, now: number): AutomaticSwitchTerminalLimit | null
   paneAccount(pane: AutomaticSwitchTerminalPane): string | null | undefined
   hostAccount(): string | null
   isAccountSpent?(
