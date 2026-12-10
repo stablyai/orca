@@ -1,26 +1,12 @@
 import type { ParsedAgentStatusPayload } from '../contracts/agent-status-types'
 import { parseAgentStatusPayload } from '../contracts/agent-status-types'
 import { ownRetainedString } from '../../text/own-retained-string'
+import { createTrailingMarkerPrefixFinder } from '../../terminal/output/trailing-marker-prefix'
 import type { ProgramStatusFacet } from '../../program-status/facet'
 import type { AgentStatus } from '../title/agent-title-core'
 
 const OSC_AGENT_STATUS_PREFIX = '\x1b]9999;'
-
-/** Return a suffix that can only be the beginning of an OSC 9999 marker. */
-function findAgentStatusPrefixCarry(data: string): string {
-  const lastChar = data.charCodeAt(data.length - 1)
-  if (lastChar !== 0x1b && lastChar !== 0x5d && lastChar !== 0x39 && lastChar !== 0x3b) {
-    return ''
-  }
-  const maxCarryLength = Math.min(data.length, OSC_AGENT_STATUS_PREFIX.length - 1)
-  for (let length = maxCarryLength; length > 0; length -= 1) {
-    const suffix = data.slice(data.length - length)
-    if (OSC_AGENT_STATUS_PREFIX.startsWith(suffix)) {
-      return suffix
-    }
-  }
-  return ''
-}
+const findAgentStatusPrefixCarry = createTrailingMarkerPrefixFinder(OSC_AGENT_STATUS_PREFIX)
 
 export type ProcessedAgentStatusChunk = {
   cleanData: string

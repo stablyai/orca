@@ -1,3 +1,4 @@
+import type { NativeChatUsageLimitCut } from '../../../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { NativeChatUsageLimitAutoContinueState } from '../../usage/native-chat-usage-limit-auto-continue-setting'
 import { createContext, useContext } from 'react'
 
@@ -10,7 +11,11 @@ export type NativeChatOrcaStopView = {
   continueAvailable: boolean
   offeredTurnItemId: string | null
   continueNow: () => void
+  /** The latest unresolved usage-limit cut in the journal, even while sending or temporarily blocked. */
+  usageLimitCut?: NativeChatUsageLimitCut | null
   usageLimitTurnItemId: string | null
+  /** The latest root turn when nothing was sent since (`latestNativeChatTurnItemIdSinceSend`). */
+  currentTurnItemId?: string | null
   usageLimitAutoContinue?: NativeChatUsageLimitAutoContinueState | null
   /** Settled: this host can't auto-continue by this machine's setting, so offer no control for it. */
   usageLimitAutoContinueUnavailable?: boolean

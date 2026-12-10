@@ -5,8 +5,8 @@ import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { View } from 'react-native'
 import { ChevronLeft, Ellipsis, RefreshCw } from 'lucide-react-native'
-import { StatusDot } from '../../components/feedback/StatusDot'
-import { MobileTasksHostSubtitle } from './mobile-tasks-host-subtitle'
+import { useHostProfile } from '../../host-catalog/use-host-profile'
+import { useHostDisplay } from '../../host-descriptors/use-host-display'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useRefreshHint } from '../../query/refresh-hint'
 
@@ -21,10 +21,8 @@ export function renderMobileTasksChrome(model: ConnectionPresentationModel) {
 
 function MobileTasksNavBar({ model }: { model: ConnectionPresentationModel }) {
   const {
-    connState,
     githubMode,
     githubProjectLoading,
-    headerVerdict,
     hostId,
     loading,
     provider,
@@ -37,11 +35,14 @@ function MobileTasksNavBar({ model }: { model: ConnectionPresentationModel }) {
   } = model
   const t = useMobileTranslation()
   const showRefreshLine = useRefreshHint(revalidating)
+  const host = useHostProfile(hostId)
+  const hostTitle = useHostDisplay(host).title
   const menuAnchor = useRef(null)
   const [menuOpen, setMenuOpen] = useState(false)
   return (
     <>
       <NavBar
+        grouped
         leading={
           <NavBarButton
             icon={ChevronLeft}
@@ -50,12 +51,8 @@ function MobileTasksNavBar({ model }: { model: ConnectionPresentationModel }) {
           />
         }
         title={t('tasks.screenChrome.title', 'Tasks')}
-        subtitle={
-          <>
-            <StatusDot state={connState} verdict={headerVerdict} />
-            <MobileTasksHostSubtitle hostId={hostId} />
-          </>
-        }
+        // The host's name alone, as Automations and MCP show it; blank until it loads, never "Host".
+        subtitle={host ? hostTitle : ''}
         trailing={
           <NavBarButton
             ref={menuAnchor}

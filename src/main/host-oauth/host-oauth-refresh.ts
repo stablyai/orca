@@ -4,10 +4,11 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { inlineUntrusted } from '../../shared/quoted-text-fence'
+import type { MainHttpClient } from '../network/http-client'
 
 const REFRESH_TIMEOUT_MS = 15_000
 
-export type HostOAuthRefreshDeps = { now: () => number; request: typeof fetch }
+export type HostOAuthRefreshDeps = { now: () => number; request: MainHttpClient['fetch'] }
 export const defaultHostOAuthRefreshDeps: HostOAuthRefreshDeps = {
   now: Date.now,
   request: (input, init) => fetch(input, init)

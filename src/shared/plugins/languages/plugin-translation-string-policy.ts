@@ -10,6 +10,10 @@ const BIDI_CONTROL_RE = /\p{Bidi_Control}/u
 /** English text a pack entry translates; plural forms English lacks map to its `_other` form. */
 export type EnglishSourceLookup = (path: string) => string | undefined
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 export function englishSourceLookup(english: Record<string, unknown>): EnglishSourceLookup {
   const entries = new Map<string, string>()
   const stack: [Record<string, unknown>, string][] = [[english, '']]
@@ -19,8 +23,8 @@ export function englishSourceLookup(english: Record<string, unknown>): EnglishSo
       const path = prefix ? `${prefix}.${key}` : key
       if (typeof value === 'string') {
         entries.set(path, value)
-      } else if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
-        stack.push([Object.fromEntries(Object.entries(value)), path])
+      } else if (isRecord(value)) {
+        stack.push([value, path])
       }
     }
   }

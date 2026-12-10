@@ -2,10 +2,12 @@
 // Google, Webhooks, the apps it signed in to through Composio, and the apps it has as tools. The
 // desktop and the phone both list these rows, each from what its own reads say of every service.
 import {
+  botDiscordServers,
   botLinearWorkspaces,
   botMembersFrom,
   botSlackApps,
   type Bot,
+  type BotDiscordServer,
   type BotLinear
 } from '../bot-types'
 import type { BotOwnTool, BotToolProblem } from '../bot-tools'
@@ -28,7 +30,7 @@ type ComposioSignIn = Pick<ComposioConnection, 'app' | 'label'> & {
 }
 
 /** A tool as each side reads it; the phone's sign-in carries only its state. */
-type AppTool = Pick<BotOwnTool, 'name' | 'detail' | 'remote'> & {
+type AppTool = Pick<BotOwnTool, 'name' | 'detail' | 'remote' | 'keyMissing'> & {
   signIn?: { state: NonNullable<BotOwnTool['signIn']>['state'] }
 }
 
@@ -50,6 +52,7 @@ type UntitledEntry<Connection, Tool extends AppTool> = { key: string; needsOwner
       /** Its app is installed but needs Slack's update, not a sign-in. */ updateNeeded?: true
     }
   | { kind: 'linear'; linear: BotLinear }
+  | { kind: 'discord'; discord: BotDiscordServer }
   | {
       kind: 'github'
       /** None: GitHub as a whole, until it is linked and installed. */ installation?: ConnectorGitHubInstallation
@@ -77,6 +80,7 @@ export type BotConnectorFacts<Connection extends ComposioSignIn, Tool extends Ap
     updateNeeded: boolean
   }
   linearNeedsOwner: (workspace: BotLinear) => boolean
+  discordNeedsOwner?: (server: BotDiscordServer) => boolean
   github: {
     /** The orgs Orca is installed in where the host is linked; none until read. */
     installations: readonly ConnectorGitHubInstallation[]
@@ -101,7 +105,14 @@ export type BotConnectorFacts<Connection extends ComposioSignIn, Tool extends Ap
 
 type ConnectorBot = Pick<
   Bot,
-  'slack' | 'slackApps' | 'linear' | 'linearWorkspaces' | 'members' | 'github' | 'google'
+  | 'slack'
+  | 'slackApps'
+  | 'linear'
+  | 'linearWorkspaces'
+  | 'discordServers'
+  | 'members'
+  | 'github'
+  | 'google'
 >
 
 /** URL servers other than Composio's own, which is drawn as its apps. */
@@ -129,10 +140,13 @@ export function botToolAppsOf<Tool extends AppTool>(
   }))
 }
 
-/** Signing in again or fixing a server that won't start is the owner's to do. */
+/** Signing in again, entering a missing key, or fixing a server that won't start is the owner's to do. */
 function botToolAppNeedsOwner({ tool, problem }: BotToolApp<AppTool>): boolean {
   if (tool.signIn) {
     return tool.signIn.state !== 'signed-in'
+  }
+  if (tool.keyMissing) {
+    return true
   }
   return problem?.kind === 'sign-in' || problem?.kind === 'failed'
 }
@@ -179,6 +193,17 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
         needsOwner: facts.linearNeedsOwner(workspace)
       },
       { service: 'Linear', place: workspace.workspaceName }
+    )
+  }
+  for (const server of botDiscordServers(bot)) {
+    add(
+      {
+        kind: 'discord',
+        key: `discord:${server.guildId}`,
+        discord: server,
+        needsOwner: facts.discordNeedsOwner?.(server) ?? false
+      },
+      { service: 'Discord', place: server.guildName }
     )
   }
   if (bot.github) {

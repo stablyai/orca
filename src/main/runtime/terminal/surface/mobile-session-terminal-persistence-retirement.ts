@@ -6,6 +6,7 @@ import {
   type RetiredTerminalSurface
 } from './mobile-session-terminal-retirement'
 import { retireLeavesFromTerminalLayout } from '../../../../shared/workspace-layout/terminal-topology/terminal-layout-leaf-retirement'
+import { collectTerminalLayoutPaneLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { rebaseWorkspaceSessionTerminalMembership } from './workspace-session-terminal-membership-authority'
 import type { MembershipRewrites } from './workspace-session-membership-rewrites'
 import { advanceTerminalTopologyRevision } from '../../../persistence/terminal-topology/pane-ownership/terminal-topology-membership'
@@ -27,18 +28,6 @@ function visibleTypeForContentType(
     return 'simulator'
   }
   return contentType ? 'editor' : undefined
-}
-
-function layoutContainsLeaf(
-  node: WorkspaceSessionState['terminalLayoutsByTabId'][string]['root'],
-  leafId: string
-): boolean {
-  if (!node) {
-    return false
-  }
-  return node.type === 'leaf'
-    ? node.leafId === leafId
-    : layoutContainsLeaf(node.first, leafId) || layoutContainsLeaf(node.second, leafId)
 }
 
 function recordTerminalSurfaceRetirement(
@@ -76,7 +65,7 @@ export function retireTerminalSurfaceFromPersistence(
   const persistedTabs = session.tabsByWorktree[surface.worktreeId] ?? []
   const persistedTab = persistedTabs.find((tab) => tab.id === surface.parentTabId)
   const layout = session.terminalLayoutsByTabId?.[surface.parentTabId]
-  const exactLeafInLayout = Boolean(layout && layoutContainsLeaf(layout.root, surface.leafId))
+  const exactLeafInLayout = collectTerminalLayoutPaneLeafIds(layout).includes(surface.leafId)
   const leafPtyId = exactLeafInLayout ? layout?.ptyIdsByLeafId?.[surface.leafId] : undefined
   if (leafPtyId && leafPtyId !== surface.ptyId) {
     return session

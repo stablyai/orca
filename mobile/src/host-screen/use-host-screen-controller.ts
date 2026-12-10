@@ -28,7 +28,7 @@ import { useHostRepoMetadata } from './catalog/use-host-repo-metadata'
 import { peekStoredHost, useHostScreenIdentity } from './identity/use-host-screen-identity'
 import { useHostScreenState } from './use-host-screen-state'
 import { useHostViewSettings } from './view-settings/use-host-view-settings'
-import { countActiveWorkspaceFilters } from '../../../src/shared/workspace-view/workspace-row-filters'
+import { summarizeActiveWorkspaceFilters } from '../../../src/shared/workspace-view/workspace-row-filters'
 import { useHostWorktreeActions } from './workspace-actions/use-host-worktree-actions'
 import { useHostWorktreeCatalog } from './catalog/use-host-worktree-catalog'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
@@ -68,7 +68,8 @@ export function useHostScreenController({
   const forceReconnectHost = useForceReconnect()
   const { hostCapabilities, statusReadable, floatingWorkspaceEnabled, hostInstallationId } =
     useHostProtocolGates()
-  const state = useHostScreenState(hostId, peekStoredHost(hostId))
+  const storedHost = peekStoredHost(hostId)
+  const state = useHostScreenState(hostId, storedHost)
   const settings = useHostViewSettings({ client, connState, state })
   const connectionVerdict = classifyConnection(
     {
@@ -76,6 +77,8 @@ export function useHostScreenController({
       reconnectAttempts,
       lastConnectedAt,
       hostName: state.hostName,
+      // Link-local hosts are never dialed directly, so a refusal there must advise re-pairing.
+      endpoint: storedHost?.endpoint,
       ...relayRecovery
     },
     t
@@ -94,7 +97,7 @@ export function useHostScreenController({
       ...keys,
       [scope]: keys[scope] + 1
     }),
-    { host: 0, 'host-threads': 0, 'every-host': 0 }
+    { host: 0, 'host-threads': 0, 'host-own-work': 0, 'every-host': 0 }
   )
   // The computer New bot starts on, while it is open.
   const [newBotHostId, setNewBotHostId] = useState<ExecutionHostId | null>(null)
@@ -110,7 +113,13 @@ export function useHostScreenController({
     syncViewSettingsFromDesktop: settings.syncViewSettingsFromDesktop,
     onBotsChanged: noteBotsChanged
   })
-  useHostRepoMetadata({ client, hostId, state, subscribed: catalog.subscribed })
+  useHostRepoMetadata({
+    client,
+    hostId,
+    state,
+    subscribed: catalog.subscribed,
+    refreshGeneration: catalog.refreshGeneration
+  })
   const feed = sidebarFeed?.feed ?? null
   useHostProjectSections({
     client,
@@ -152,8 +161,10 @@ export function useHostScreenController({
     serverHosts: state.serverWorkspaces.hosts,
     rowsKey: botRowsKey,
     changeKey: botsChangeKeys['every-host'],
-    pairedChangeKey: botsChangeKeys.host + botsChangeKeys['host-threads'],
-    pairedThreadsKey: botsChangeKeys['host-threads']
+    pairedChangeKey:
+      botsChangeKeys.host + botsChangeKeys['host-threads'] + botsChangeKeys['host-own-work'],
+    pairedThreadsKey: botsChangeKeys['host-threads'],
+    pairedOwnWorkKey: botsChangeKeys['host-threads'] + botsChangeKeys['host-own-work']
   })
   const sectionsResult = useHostListSections({
     client,
@@ -166,17 +177,20 @@ export function useHostScreenController({
     hostInstallationId,
     hostCapabilities,
     state,
-    bots
+    bots,
+    capBots: !embedded && !isWideLayout,
+    refreshGeneration: catalog.refreshGeneration
   })
   const { collapsedGroups, projectOrderBy } = sectionsResult
-  const { uniqueRepos } = sectionsResult
+  const { uniqueRepos, hiddenProjects } = sectionsResult
   const activeFilterCount = useMemo(
     () =>
-      countActiveWorkspaceFilters(
+      summarizeActiveWorkspaceFilters(
         state.view.filters,
-        uniqueRepos.map((repo) => repo.id)
-      ),
-    [state.view.filters, uniqueRepos]
+        uniqueRepos.map((repo) => repo.id),
+        hiddenProjects.isProjectHidden
+      ).activeFilterCount,
+    [state.view.filters, uniqueRepos, hiddenProjects]
   )
   const existingWorktreePaths = useMemo(() => state.worktrees.map((w) => w.path), [state.worktrees])
   const activeWorktreeScroll = useActiveWorktreeScroll(sectionsResult.sections, collapsedGroups)
@@ -185,7 +199,7 @@ export function useHostScreenController({
     hostId && forceReconnectHost
       ? () => void forceReconnectHost(hostId)
       : client
-        ? () => client.notifyForeground('focus')
+        ? () => client.notifyForeground('app-resume')
         : null
 
   return {

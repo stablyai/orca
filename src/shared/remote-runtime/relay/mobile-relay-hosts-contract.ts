@@ -23,6 +23,14 @@ export type MobileRelayHost = {
   installationId?: string
   /** The server publishes worktreeRowsChanged, so phones hear its row changes as relayHostRowsChanged. */
   rowChanges?: true
+  /** This desktop runs the server over SSH, so its update is the desktop's managedServer.update. */
+  managedOverSsh?: true
+  /** This desktop's own WSL host, by its distro: the only kind a paired desktop/web client reaches. */
+  wsl?: {
+    distro: string
+    /** Its Orca predates relayed desktop/web clients: they can't open it until it updates. */
+    clientsNeedUpdate?: true
+  }
 }
 
 export type MobileRelayHostsListResult = { hosts: MobileRelayHost[] }

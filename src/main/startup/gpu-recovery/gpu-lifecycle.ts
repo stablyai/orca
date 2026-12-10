@@ -1,5 +1,5 @@
 import { app, type BrowserWindow } from 'electron'
-import { relaunchApp } from '../quit/app-relaunch'
+import { relaunchAppIfPossible } from '../quit/app-relaunch'
 import { destroySystemTray } from '../../tray/system-tray'
 import { applyGpuFallbackCommandLineSwitches } from './gpu-fallback-switches'
 import {
@@ -24,6 +24,7 @@ import {
   waitForInstallDirAclVerdict
 } from '../windows-install-permissions/windows-install-dir-acl-recovery'
 import { mainProcessState as state, gpuFallbackEnvironment } from '../main-process-state'
+import { noteGpuInfoUpdate } from '../../diagnostics/gpu-process-activity'
 import { createGpuAccelerationAboutPanelOptions } from '../../menu/gpu-acceleration-about-panel'
 
 export type LazyGpuCrashDiagnosticsRecorder = Pick<GpuCrashDiagnosticsRecorder, 'warm' | 'record'>
@@ -168,7 +169,7 @@ export async function presentGpuFallbackRecoveredLaunchPrompt(
       }),
     restartWithHardware: () => {
       state.isQuitting = true
-      relaunchApp('gpu-fallback', {
+      relaunchAppIfPossible('gpu-fallback', {
         mode: 'hardware-retry',
         crashesInWindow: marker.crashesInWindow
       })
@@ -270,7 +271,7 @@ export async function handleGpuChildCrash(
         recordDurableCrashBreadcrumb('gpu_fallback_restart_deferred', fallbackData),
       restartIntoSafeGraphics: () => {
         state.isQuitting = true
-        relaunchApp('gpu-fallback', fallbackData)
+        relaunchAppIfPossible('gpu-fallback', fallbackData)
         destroySystemTray()
         app.exit(0)
       }
@@ -280,6 +281,7 @@ export async function handleGpuChildCrash(
 
 export function registerGpuLifecycleHandlers(): void {
   app.on('gpu-info-update', () => {
+    noteGpuInfoUpdate()
     state.gpuFeatureStatus = app.getGPUFeatureStatus()
     state.gpuCrashDiagnostics?.warm()
     if (app.isReady()) {

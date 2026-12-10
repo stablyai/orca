@@ -145,15 +145,20 @@ export function NativeChatSubagentSheetLayer({
     () => ({ paneKey, element, setShown, promptSlot, setPromptSlot, stop, waiting }),
     [element, paneKey, promptSlot, stop, waiting]
   )
-  const sessionRef = useRef(sessionKey)
+  const sessionRef = useRef({ paneKey, sessionKey })
   useEffect(() => {
-    if (sessionKey === null || sessionRef.current === sessionKey) {
+    const previous = sessionRef.current
+    if (previous.paneKey !== paneKey) {
+      sessionRef.current = { paneKey, sessionKey }
       return
     }
-    if (sessionRef.current !== null) {
+    if (sessionKey === null || previous.sessionKey === sessionKey) {
+      return
+    }
+    if (previous.sessionKey !== null) {
       openNativeChatSubagent(paneKey, null)
     }
-    sessionRef.current = sessionKey
+    sessionRef.current = { paneKey, sessionKey }
   }, [paneKey, sessionKey])
   return (
     <NativeChatSubagentSheetHost value={host}>

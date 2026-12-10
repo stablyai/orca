@@ -55,10 +55,7 @@ import type {
 import { getTaskPresetQuery } from '../../../../src/shared/work-items/task-preset-query'
 import { useMobileTasksItemState } from '../item-detail/use-mobile-tasks-item-state'
 import { useTaskCommentDraft, useTaskCreateDraft } from '../item-detail/task-draft-rows'
-import {
-  bindTrackerAccountClient,
-  type TrackerAccountBinding
-} from '../task-list/tracker-account-host'
+import { bindTrackerAccount, type TrackerAccountBinding } from '../task-list/tracker-account-host'
 import { useMobileJiraConnectionState } from '../providers/jira/use-mobile-jira-connection-state'
 import type { JiraIssueFilter } from '../../../../src/shared/jira/jira-types'
 import { JIRA_MOBILE_CONNECT_RUNTIME_CAPABILITY } from '../../../../src/shared/work-items/task-source-runtime-capabilities'
@@ -124,21 +121,21 @@ export function useMobileTasksRouteAndItemState() {
   const defaultLinearTeamSelectionRef = useRef<string[] | null>(null)
   const [showLinearConnect, setShowLinearConnect] = useState(false)
   const linearAccountBindingRef = useRef<TrackerAccountBinding | null>(null)
-  // Called as Linear setup opens; its status, connect and workspace switch then share one host.
+  // Called as Linear setup opens; its connect and workspace switch go only to that confirmed host.
   const bindLinearAccountHost = useCallback(() => {
     linearAccountBindingRef.current = client
-      ? { base: client, client: bindTrackerAccountClient(client, hostCapabilities) }
+      ? bindTrackerAccount(client, hostCapabilities, hostId)
       : null
-  }, [client, hostCapabilities])
+  }, [client, hostCapabilities, hostId])
   const jiraConnectSupported = hostCapabilities.includes(JIRA_MOBILE_CONNECT_RUNTIME_CAPABILITY)
   const [showJiraConnect, setShowJiraConnect] = useState(false)
   const jiraAccountBindingRef = useRef<TrackerAccountBinding | null>(null)
   // Called as Jira setup opens; its connect and the status read after it share one host.
   const bindJiraAccountHost = useCallback(() => {
     jiraAccountBindingRef.current = client
-      ? { base: client, client: bindTrackerAccountClient(client, hostCapabilities) }
+      ? bindTrackerAccount(client, hostCapabilities, hostId)
       : null
-  }, [client, hostCapabilities])
+  }, [client, hostCapabilities, hostId])
   const [linearApiKeyDraft, setLinearApiKeyDraft] = useState('')
   const [linearConnectState, setLinearConnectState] = useState<'idle' | 'connecting' | 'error'>(
     'idle'
@@ -213,6 +210,8 @@ export function useMobileTasksRouteAndItemState() {
     router,
     insets,
     client,
+    desktopClient,
+    hostCapabilities,
     connState,
     reconnectAttempts,
     lastConnectedAt,

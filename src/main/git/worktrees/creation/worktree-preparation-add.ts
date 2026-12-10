@@ -2,10 +2,10 @@ import { runStandalonePreparation } from './worktree-preparation-standalone'
 import { lstat } from 'node:fs/promises'
 import { isUnsupportedWorktreeAddLockReasonError } from '../../../../shared/git/worktrees/git-worktree-command-capabilities'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
-import { windowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
 import { toHostFilesystemPath } from '../../../filesystem/host-tree-removal'
 import { withLocalGitCapabilityCacheForExecution } from '../../command-runner/host-routing/git-capability-state'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { bumpWorktreeScanGeneration } from '../catalog/worktree-scan-cache'
 import {
   getErrorCode,
   gitExecOptions,
@@ -81,16 +81,7 @@ export async function addLockedWorktreePreparation(
         options.signal?.throwIfAborted()
         try {
           await gitExecFileAsync(
-            [
-              ...windowsLongPathGitArgs(repoPath),
-              'worktree',
-              'add',
-              '--detach',
-              '--no-checkout',
-              ...lockArgs,
-              worktreePath,
-              baseRef
-            ],
+            ['worktree', 'add', '--detach', '--no-checkout', ...lockArgs, worktreePath, baseRef],
             {
               ...gitExecOptions(repoPath, options),
               observeChildTermination: (terminated, writes) => {
@@ -184,6 +175,11 @@ export async function addLockedWorktreePreparation(
               )
             }
             throw error
+          } finally {
+            // An add without --lock was listed as a visible checkout until locked.
+            if (added) {
+              bumpWorktreeScanGeneration(repoPath)
+            }
           }
         },
         isUnsupportedWorktreeAddLockReasonError

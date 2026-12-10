@@ -2,12 +2,22 @@ import type { Worker } from 'node:worker_threads'
 import { app, MessageChannelMain, utilityProcess } from 'electron'
 import type { CrashReportBreadcrumbData } from '../../shared/crash-reporting/crash-reporting'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
+import { withInheritedWorkerCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
 import {
   UtilityWorkerHostCrashLoop,
   type UtilityWorkerHostCrashCap
 } from './utility-worker-host-crash-loop'
 import { HostedWorker } from './hosted-worker'
-import { asError, stopChild, type Host } from './utility-worker-host-process'
+import {
+  asError,
+  cancelHostIdleExit,
+  flushHostAcks,
+  queueHostAck,
+  recordHostHeapSample,
+  scheduleHostIdleExit,
+  stopChild,
+  type Host
+} from './utility-worker-host-process'
 import {
   recordUtilityWorkerHeapPressure,
   utilityWorkerHostExitData,
@@ -26,7 +36,6 @@ const HOST_READY_TIMEOUT_MS = 4_000
 // A slow start retries later, not never: in-process readers are back in main's V8 cage.
 const RETRY_FIRST_MS = 1_000
 const RETRY_MAX_MS = 60_000
-const HOST_IDLE_EXIT_MS = 30_000
 
 /** Electron stops utility processes as it quits; those exits are not failures. */
 let quitting = false
@@ -64,6 +73,9 @@ export class UtilityWorkerHost {
     this.crashLoop = crashCap && new UtilityWorkerHostCrashLoop(serviceName, crashCap)
     app.once('will-quit', () => {
       quitting = true
+      if (this.host && !this.host.retired) {
+        flushHostAcks(this.host)
+      }
     })
   }
 
@@ -97,16 +109,16 @@ export class UtilityWorkerHost {
       outOfMemory: () => this.workerOutOfMemory(host, worker),
       // A lost host keeps its workers listed for the exit breadcrumb; retiring it clears them.
       exited: (exited) => {
+        flushHostAcks(host)
         if (!host.lossCounted && host.workers.get(id) === exited) {
           host.workers.delete(id)
           this.scheduleIdleExit(host)
         }
       },
-      ack: (seq) => this.ack(host, seq)
+      ack: (seq) => queueHostAck(host, seq)
     })
     host.workers.set(id, worker)
-    clearTimeout(host.idleTimer)
-    host.idleTimer = undefined
+    cancelHostIdleExit(host)
     // Shared memory can't cross into the host; only an in-process worker gets these.
     const { inProcessWorkerData: _inProcess, ...hosted } = spawn
     const request: Extract<UtilityWorkerHostRequest, { type: 'spawn' }> = {
@@ -144,6 +156,9 @@ export class UtilityWorkerHost {
     }
     const child = utilityProcess.fork(this.entryPath(), [], {
       serviceName: this.serviceName,
+      // Thin IPC relay host (worker_threads inside already cap young-gen at 4 MB); Electron utilityProcess requires --js-flags.
+      execArgv: ['--js-flags=--max-semi-space-size=4'],
+      ...withInheritedWorkerCompileCacheEnv(),
       stdio: ['ignore', 'ignore', 'pipe']
     })
     const host: Host = {
@@ -151,8 +166,11 @@ export class UtilityWorkerHost {
       ready: false,
       queued: [],
       workers: new Map(),
+      pendingAcks: [],
       retired: false,
       lossCounted: false,
+      peakHeapBytes: 0,
+      idleExitShortened: false,
       readyTimer: setTimeout(() => this.giveUp(host, 'ready-timeout'), HOST_READY_TIMEOUT_MS)
     }
     this.host = host
@@ -171,7 +189,7 @@ export class UtilityWorkerHost {
       return
     }
     if (event.type === 'heap') {
-      host.heap = event.report
+      recordHostHeapSample(host, event.report, () => this.retireAndStop(host))
       recordUtilityWorkerHeapPressure(this.serviceName, event.report, [...host.workers.values()])
       return
     }
@@ -190,18 +208,6 @@ export class UtilityWorkerHost {
         port.close()
         host.workers.get(request.id)?.fail(asError(error), 1)
       }
-    }
-  }
-
-  /** On the process channel, since the worker's port closes once main reads its exit. */
-  private ack(host: Host, seq: number): void {
-    if (host.retired) {
-      return
-    }
-    try {
-      host.child.postMessage({ type: 'ack', seq } satisfies UtilityWorkerHostRequest)
-    } catch {
-      // The host is exiting; its budget goes with it.
     }
   }
 
@@ -272,16 +278,12 @@ export class UtilityWorkerHost {
   }
 
   private scheduleIdleExit(host: Host): void {
-    if (host.retired || host.workers.size > 0 || host.idleTimer) {
-      return
-    }
-    host.idleTimer = setTimeout(() => {
-      if (host.workers.size === 0) {
-        this.retire(host)
-        stopChild(host)
-      }
-    }, HOST_IDLE_EXIT_MS)
-    host.idleTimer.unref?.()
+    scheduleHostIdleExit(host, () => this.retireAndStop(host))
+  }
+
+  private retireAndStop(host: Host): void {
+    this.retire(host)
+    stopChild(host)
   }
 
   /** A host that never got ready never received a spawn, so its workers move in-process unrun. */
@@ -335,9 +337,10 @@ export class UtilityWorkerHost {
   }
 
   private retire(host: Host): void {
+    flushHostAcks(host)
     host.retired = true
     clearTimeout(host.readyTimer)
-    clearTimeout(host.idleTimer)
+    cancelHostIdleExit(host)
     host.workers.clear()
     for (const { port } of host.queued.splice(0)) {
       port.close()

@@ -1,5 +1,6 @@
 import { editorTabRetirement } from '../editor/tabs/editor-tab-retirement'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { AppState } from '../../types'
 import {
   landsOnEmptiedWorktree,
   emptiedWorktreeLandingPatch,
@@ -104,6 +105,7 @@ export function createTabsCloseActions(
             target,
             worktreeId,
             sessionId: tab.entityId,
+            tabId: tab.id,
             provisional,
             layoutOwner: state,
             // Switch point: main's frames draw this machine's chats, so main opens it again.
@@ -189,7 +191,7 @@ export function createTabsCloseActions(
               [worktreeId, nextTabs]
             ])
             if (closed?.contentType === 'agent-session') {
-              retireNativeChatTab(closed, nextUnifiedTabsByWorktree)
+              retireNativeChatTab(closed, nextUnifiedTabsByWorktree, current)
               releaseRemovedChatTabsLater([closed])
             }
             const nextGroupsByWorktree = replaceRecordEntries(current.groupsByWorktree, [
@@ -232,6 +234,9 @@ export function createTabsCloseActions(
         ORCA_LAYOUT_OWNER_IS_MAIN &&
         closeContentTabThroughLayoutOwner(get, tab, {
           nextActiveTabId,
+          ...(isEditorTabContentType(tab.contentType)
+            ? { recordClose: opts?.recordClose ?? editorTabReopenRecord(state, tab) }
+            : {}),
           closeHere: () => {
             closeHere()
             retireEditor()
@@ -287,4 +292,14 @@ function reopenChatTab(worktreeId: string, sessionId: string, agent: TuiAgent): 
           activate: false
         })
     )
+}
+
+/** As the window's own reopen list: an unedited untitled placeholder or a rendered preview is not kept. */
+function editorTabReopenRecord(
+  state: Pick<AppState, 'openFiles' | 'editorDrafts'>,
+  tab: Pick<Tab, 'entityId'>
+): 'user' | 'cleanup' {
+  const file = state.openFiles.find((entry) => entry.id === tab.entityId)
+  const placeholder = file?.isUntitled && !file.isDirty && !state.editorDrafts[file.id]
+  return placeholder || file?.mode === 'markdown-preview' ? 'cleanup' : 'user'
 }

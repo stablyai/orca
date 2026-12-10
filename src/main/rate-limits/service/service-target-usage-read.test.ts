@@ -3,9 +3,11 @@ import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import { RateLimitService } from './rate-limit-service'
 
-const { claudeFetch, codexFetch } = vi.hoisted(() => ({
+const { claudeFetch, codexFetch, antigravityFetch, resolveWslDefaultDistro } = vi.hoisted(() => ({
   claudeFetch: vi.fn(),
-  codexFetch: vi.fn()
+  codexFetch: vi.fn(),
+  antigravityFetch: vi.fn(),
+  resolveWslDefaultDistro: vi.fn()
 }))
 
 vi.mock('../providers/claude/claude-active-usage-fetch', () => ({
@@ -14,6 +16,13 @@ vi.mock('../providers/claude/claude-active-usage-fetch', () => ({
 vi.mock('../providers/codex/codex-fetcher', () => ({
   fetchCodexRateLimits: codexFetch,
   consumeCodexRateLimitResetCredit: vi.fn()
+}))
+vi.mock('../providers/antigravity/antigravity-usage-fetcher', () => ({
+  fetchAntigravityRateLimits: antigravityFetch
+}))
+vi.mock('../../wsl/discovery/wsl-default-distro', () => ({
+  resolveWslDefaultDistro,
+  UNRESOLVED_WSL_DEFAULT: null
 }))
 vi.mock('../providers/grok/grok-auth', () => ({
   readGrokAuthSession: () => ({ status: 'missing' })
@@ -24,7 +33,7 @@ vi.mock('../../minimax/minimax-cookie-store', () => ({
 vi.mock('../../minimax/minimax-api-key-store', () => ({ hasMiniMaxApiKey: async () => false }))
 vi.mock('../../zcode/zcode-plan-api-key-store', () => ({ hasZcodePlanApiKey: async () => false }))
 
-function ok(provider: 'claude' | 'codex', usedPercent: number): ProviderRateLimits {
+function ok(provider: 'claude' | 'codex' | 'antigravity', usedPercent: number): ProviderRateLimits {
   return {
     provider,
     session: { usedPercent, windowMinutes: 300, resetsAt: null, resetDescription: null },
@@ -84,6 +93,39 @@ it('reads a WSL distro usage without switching the desktop fetch target or publi
   expect(state.codexTarget).toEqual({ runtime: 'host', wslDistro: null })
 })
 
+it('reads System default in WSL on an explicit request while automatic reads remain gated', async () => {
+  claudeFetch.mockClear().mockResolvedValue(ok('claude', 42))
+  codexFetch.mockClear().mockResolvedValue(ok('codex', 24))
+  const service = new RateLimitService()
+  service.setProviderUsagePolicyResolver(() => 'disabled')
+  service.setClaudeAuthPreparationResolver(async () => preparation)
+  service.setCodexHomePathResolver(async () => ({ kind: 'ready', codexHomePath: '/home/u/.codex' }))
+  const selection = () => ({ claude: null, codex: null })
+
+  expect(await service.readUsageForRuntimeTarget(ubuntu, both, selection)).toEqual({
+    claude: { accountId: null, reading: null },
+    codex: { accountId: null, reading: null }
+  })
+  expect(claudeFetch).not.toHaveBeenCalled()
+  expect(codexFetch).not.toHaveBeenCalled()
+  expect(await service.readUsageForRuntimeTarget(ubuntu, both, selection, true)).toEqual({
+    claude: { accountId: null, reading: ok('claude', 42) },
+    codex: { accountId: null, reading: ok('codex', 24) }
+  })
+
+  expect((await service.refreshClaudeForTarget(ubuntu, true)).claude?.session?.usedPercent).toBe(42)
+  expect((await service.refreshCodexForTarget(ubuntu, true)).codex?.session?.usedPercent).toBe(24)
+  await service.refreshClaudeForTarget(ubuntu)
+  await service.refreshCodexForTarget(ubuntu)
+  expect(claudeFetch).toHaveBeenCalledTimes(2)
+  expect(codexFetch).toHaveBeenCalledTimes(2)
+
+  service.setClaudeOAuthUsageEnabledResolver(() => false)
+  expect(await service.readUsageForRuntimeTarget(ubuntu, ['claude'], selection)).toEqual({
+    claude: { accountId: null, reading: null }
+  })
+})
+
 it('labels a reading taken across a switch with the account actually read, or drops it', async () => {
   claudeFetch.mockResolvedValue(ok('claude', 42))
   codexFetch.mockResolvedValue(ok('codex', 24))
@@ -103,6 +145,18 @@ it('labels a reading taken across a switch with the account actually read, or dr
   expect(read.claude?.accountId).toBe('b')
   // Codex names no reading account, so a reading across the switch belongs to nobody.
   expect(read.codex).toBeUndefined()
+
+  // An explicit System default reading stays System default across a switch.
+  service.setClaudeAuthPreparationResolver(async () => ({
+    ...preparation,
+    readingAccount: { accountId: null, ...ubuntu }
+  }))
+  const next = [
+    { claude: null, codex: null },
+    { claude: 'a', codex: null }
+  ]
+  const res = await service.readUsageForRuntimeTarget(ubuntu, ['claude'], () => next.shift()!)
+  expect(res.claude?.accountId).toBeNull()
 })
 
 it('fails a WSL read closed off Windows but leaves a Windows distro-less target to the resolvers', async () => {
@@ -138,4 +192,192 @@ it('reads only the providers it knows', async () => {
   const providers = Array.isArray(untrusted) ? untrusted : []
   await service.readUsageForRuntimeTarget(ubuntu, providers, () => ({ claude: null, codex: null }))
   expect(probed).toEqual([])
+})
+
+it('reads WSL Antigravity usage without switching desktop target, respects policy, and guards mid-read switches', async () => {
+  antigravityFetch.mockReset().mockResolvedValue(ok('antigravity', 18))
+  const service = new RateLimitService()
+  const accounts = [
+    {
+      accountId: 'acc-1',
+      email: 'wsl@example.com',
+      active: true,
+      selected: true,
+      rateLimits: ok('antigravity', 18)
+    }
+  ]
+  const finish = vi.fn().mockResolvedValue({
+    switched: false,
+    account: { id: 'acc-1', email: 'wsl@example.com' },
+    accounts
+  })
+  service.setAntigravityAccountUsageRecorder({
+    readSnapshot: vi.fn().mockResolvedValue({
+      accounts,
+      login: { accountId: 'acc-1', tokenFingerprint: 'fp-1' }
+    }),
+    finish,
+    seedCachedUsage: vi.fn().mockResolvedValue([])
+  })
+
+  const read = await service.readAntigravityUsageForTarget(ubuntu)
+  expect(read.reading?.session?.usedPercent).toBe(18)
+  expect(read.reading?.usageMetadata?.account).toEqual({
+    id: 'acc-1',
+    email: 'wsl@example.com'
+  })
+  expect(read.accounts).toEqual(accounts)
+  expect(antigravityFetch).toHaveBeenCalledWith(expect.objectContaining({ target: ubuntu }))
+  // Desktop target and published state stay untouched.
+  const state = await service.getState()
+  expect(state.antigravity).toBeNull()
+  expect(state.antigravityTarget).toEqual({ runtime: 'host', wslDistro: null })
+
+  // Mid-fetch login switch or skipped verification drops the unverified reading and flags switched.
+  finish.mockResolvedValueOnce({ switched: true, account: null, accounts: [] })
+  expect(await service.readAntigravityUsageForTarget(ubuntu)).toEqual({
+    reading: null,
+    accounts: [],
+    switched: true
+  })
+  finish.mockResolvedValueOnce(null)
+  expect(await service.readAntigravityUsageForTarget(ubuntu)).toEqual({
+    reading: null,
+    accounts: [],
+    switched: true
+  })
+
+  // Default WSL distro (wslDistro: null) resolving to Ubuntu shares the live lane and honors its sign-in hold.
+  resolveWslDefaultDistro.mockResolvedValue('Ubuntu')
+  const heldReading: ProviderRateLimits = {
+    ...ok('antigravity', 0),
+    session: null,
+    status: 'unavailable',
+    usageMetadata: { failureKind: 'missing-credentials', retryAtMs: Number.MAX_SAFE_INTEGER }
+  }
+  antigravityFetch.mockReset().mockResolvedValue(heldReading)
+  service.setAntigravityFetchTarget({ runtime: 'wsl', wslDistro: null })
+  await service.refreshAntigravity()
+  expect(antigravityFetch).toHaveBeenCalledTimes(1)
+  const shared = await service.readAntigravityUsageForTarget(ubuntu)
+  expect(shared.reading?.usageMetadata?.retryAtMs).toBe(Number.MAX_SAFE_INTEGER)
+  expect(antigravityFetch).toHaveBeenCalledTimes(1)
+
+  // Disabled provider policy skips spawning agy completely.
+  antigravityFetch.mockClear()
+  service.setProviderUsagePolicyResolver(() => 'disabled')
+  expect(await service.readAntigravityUsageForTarget(ubuntu)).toEqual({
+    reading: null,
+    accounts: []
+  })
+  expect(antigravityFetch).not.toHaveBeenCalled()
+
+  // Off Windows, WSL Antigravity reads fail closed.
+  setPlatform('darwin')
+  const mac = await service.readAntigravityUsageForTarget(ubuntu)
+  expect(mac.reading?.status).toBe('error')
+  expect(mac.reading?.session).toBeNull()
+  expect(antigravityFetch).not.toHaveBeenCalled()
+})
+
+it('coalesces concurrent WSL Antigravity reads per resolved distro and aborts superseded or stopped reads', async () => {
+  resolveWslDefaultDistro.mockResolvedValue('Ubuntu')
+  const signals: AbortSignal[] = []
+  const firstRead = Promise.withResolvers<ProviderRateLimits>()
+  const secondRead = Promise.withResolvers<ProviderRateLimits>()
+  antigravityFetch
+    .mockReset()
+    .mockImplementationOnce(({ signal }: { signal: AbortSignal }) => {
+      signals.push(signal)
+      return firstRead.promise
+    })
+    .mockImplementationOnce(({ signal }: { signal: AbortSignal }) => {
+      signals.push(signal)
+      return secondRead.promise
+    })
+
+  const service = new RateLimitService()
+  // Concurrent non-explicit reads across casing and default distro coalesce into one probe.
+  const p1 = service.readAntigravityUsageForTarget(ubuntu, false)
+  const p2 = service.readAntigravityUsageForTarget({ runtime: 'wsl', wslDistro: 'ubuntu' }, false)
+  const p3 = service.readAntigravityUsageForTarget({ runtime: 'wsl', wslDistro: null }, false)
+  await vi.waitFor(() => expect(antigravityFetch).toHaveBeenCalledTimes(1))
+
+  // An explicit refresh immediately aborts the superseded probe's AbortSignal and runs fresh.
+  const forced = service.readAntigravityUsageForTarget(ubuntu, true)
+  await vi.waitFor(() => expect(antigravityFetch).toHaveBeenCalledTimes(2))
+  expect(signals[0]?.aborted).toBe(true)
+  expect(signals[1]?.aborted).toBe(false)
+
+  secondRead.resolve(ok('antigravity', 37))
+  const [r1, r2, r3, rForced] = await Promise.all([p1, p2, p3, forced])
+  expect(rForced.reading?.session?.usedPercent).toBe(37)
+  expect(r1.reading?.session?.usedPercent).toBe(37)
+  expect(r2.reading?.session?.usedPercent).toBe(37)
+  expect(r3.reading?.session?.usedPercent).toBe(37)
+
+  // Map entry is cleaned up in .finally(): a subsequent read starts a new probe, aborted on stop().
+  const thirdRead = Promise.withResolvers<ProviderRateLimits>()
+  antigravityFetch.mockImplementationOnce(({ signal }: { signal: AbortSignal }) => {
+    signals.push(signal)
+    return thirdRead.promise
+  })
+  const afterDone = service.readAntigravityUsageForTarget(ubuntu, false)
+  await vi.waitFor(() => expect(antigravityFetch).toHaveBeenCalledTimes(3))
+  expect(signals[2]?.aborted).toBe(false)
+
+  service.stop()
+  expect(signals[2]?.aborted).toBe(true)
+  expect(await afterDone).toEqual({ reading: null, accounts: [] })
+})
+
+it('does not reuse a stale WSL default-distro snapshot for another distro and surfaces finish errors for backoff', async () => {
+  const service = new RateLimitService()
+  // Default WSL distro starts on Ubuntu; cache Ubuntu's reading on the live lane.
+  resolveWslDefaultDistro.mockResolvedValue('Ubuntu')
+  const ubuntuReading: ProviderRateLimits = {
+    ...ok('antigravity', 11),
+    usageMetadata: { authProvenance: 'wsl:ubuntu:account:u1' }
+  }
+  const debianReading: ProviderRateLimits = {
+    ...ok('antigravity', 64),
+    usageMetadata: { authProvenance: 'wsl:debian:account:d1' }
+  }
+  antigravityFetch
+    .mockReset()
+    .mockResolvedValueOnce(ubuntuReading)
+    .mockResolvedValueOnce(debianReading)
+  service.setAntigravityFetchTarget({ runtime: 'wsl', wslDistro: null })
+  await service.refreshAntigravity()
+
+  // Changing WSL's default to Debian must not serve cached Ubuntu quota for a named Debian request.
+  resolveWslDefaultDistro.mockResolvedValue('Debian')
+  const debian = { runtime: 'wsl', wslDistro: 'Debian' } as const
+  const result = await service.readAntigravityUsageForTarget(debian)
+  expect(result.reading?.session?.usedPercent).toBe(64)
+  expect(antigravityFetch).toHaveBeenLastCalledWith(expect.objectContaining({ target: debian }))
+
+  // A rejecting recorder.finish must return a transient error (never switched: true) and pass an AbortSignal.
+  const finish = vi.fn().mockRejectedValueOnce(new Error('wsl read failed'))
+  const readSnapshot = vi.fn().mockResolvedValue({
+    accounts: [],
+    login: { kind: 'credential', key: 'k1', accountId: 'd1', email: null, credential: {} }
+  })
+  service.setAntigravityAccountUsageRecorder({
+    readSnapshot,
+    finish,
+    seedCachedUsage: vi.fn().mockResolvedValue([])
+  })
+  antigravityFetch.mockResolvedValueOnce(debianReading)
+  const failedVerify = await service.readAntigravityUsageForTarget(debian, true)
+  expect(failedVerify.switched).toBeUndefined()
+  expect(failedVerify.reading?.status).toBe('error')
+  expect(failedVerify.reading?.session).toBeNull()
+  expect(readSnapshot).toHaveBeenCalledWith(debian, expect.any(AbortSignal))
+  expect(finish).toHaveBeenCalledWith(
+    debian,
+    expect.anything(),
+    debianReading,
+    expect.any(AbortSignal)
+  )
 })

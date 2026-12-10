@@ -77,6 +77,12 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
     github?.prRepo
   )
   const sheet = controller.sheet
+  const position = item
+    ? mobileDiffReviewPositionLabel(
+        { item, position: controller.currentIndex + 1, count: controller.filteredQueue.length },
+        t
+      )
+    : null
   const selectedRange =
     sheet?.kind === 'range'
       ? { startLine: sheet.startLine, line: sheet.line }
@@ -129,19 +135,8 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
         <MobileDiffReviewHeader
           actions={overflowActions}
           fileName={item ? getRuntimePathBasename(item.filePath) : null}
-          subtitle={
-            item
-              ? mobileDiffReviewPositionLabel(
-                  {
-                    scope: item.scope,
-                    position: controller.currentIndex + 1,
-                    count: controller.filteredQueue.length,
-                    viewedCount: controller.reviewedCount
-                  },
-                  t
-                )
-              : ''
-          }
+          subtitle={position?.detail ?? ''}
+          subtitleLead={position?.folder}
           onBack={onBack}
           onOpenFiles={() => controller.openSheet({ kind: 'files' })}
         />
@@ -170,6 +165,7 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
               </View>
             ) : null}
             <MobileDiffReviewBody
+              client={controller.client}
               commentsByLine={controller.commentsByLine}
               currentItem={item}
               diffState={controller.diffState}

@@ -1,23 +1,81 @@
 // Opening an item from outside the panel (a chat's item chip): that bot's Items tab shows it. The ask
 // names its bot and is taken once, by that bot's panel, however often panels remount.
 import { useEffect, useSyncExternalStore } from 'react'
-import { botRefKey, type BotRef } from '@/lib/bot-hosts'
+import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
+import { readBots } from '@/lib/bot-catalog'
+import { readHostBots } from '@/lib/bot-catalog-snapshot'
+import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '@/store'
+import type { Bot } from '../../../../../shared/bot-types'
+import type { BotItem } from '../../../../../shared/bots/bot-items'
+import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
+import { findBotByWorkspace } from '../bot-workspace'
+import { botItemPanel } from '../../../../../shared/bots/bot-item-number-panel'
 
-type Request = { bot: string; uid: string }
+export type BotItemOpenRequest = { bot: string; uid: string; ownerBotId?: string }
 
-let request: Request | null = null
+let request: BotItemOpenRequest | null = null
 const listeners = new Set<() => void>()
 
 function announce(): void {
   listeners.forEach((listener) => listener())
 }
 
-export function openBotItem(bot: BotRef, uid: string): void {
-  request = { bot: botRefKey(bot), uid }
+export function openBotItem(bot: BotRef, uid: string, ownerBotId?: string): void {
+  request = { bot: botRefKey(bot), uid, ownerBotId }
   useAppStore.getState().setRightSidebarTab('bot-activity')
   useAppStore.getState().setRightSidebarOpen(true)
   announce()
+}
+
+/** A chat's item chip: the Items panel of the chat's home, a bot's or a group's, opens the item. */
+export function openBotItemInHome(uid: string, ownerBotId?: string): void {
+  const workspaceId = useAppStore.getState().activeWorktreeId
+  const home =
+    findBotByWorkspace(readBots(), workspaceId) ?? botOfHomeWorkspace(readBotGroups(), workspaceId)
+  if (home) {
+    openBotItem(home, uid, ownerBotId)
+  }
+}
+
+/** How an item link's open ended: `unreachable` when its computer didn't answer, as opposed to
+ *  answering that it has no such item; `cancelled` when a newer navigation took over meanwhile. */
+export type BotItemNumberOpen = 'opened' | 'missing' | 'unreachable' | 'cancelled'
+
+/**
+ * An agent's link to its tracked work (`item:<n>`): the item with that number on `home`'s computer,
+ * shown in the panel botItemPanel picks. `openPage` shows a bot's page first where that panel is
+ * another bot's (`always`: every time, as a link opened from outside does).
+ */
+export async function openBotItemNumber(
+  home: { bot: BotRef; group: boolean },
+  number: number,
+  openPage: (bot: Bot) => boolean,
+  options: { always?: Bot; signal?: AbortSignal } = {}
+): Promise<BotItemNumberOpen> {
+  const shown = await callBotRpc<{ item: BotItem }>(home.bot, 'bots.items.owner.show', {
+    item: String(number),
+    newest: true
+  }).catch((error: unknown) =>
+    error instanceof RuntimeRpcCallError && error.code === 'not_found' ? null : undefined
+  )
+  if (options.signal?.aborted) {
+    return 'cancelled'
+  }
+  if (shown === undefined) {
+    return 'unreachable'
+  }
+  const target = shown && botItemPanel(home, shown.item.owner.botId, readHostBots(home.bot.hostId))
+  if (!shown || !target) {
+    return 'missing'
+  }
+  const page = target.opensFirst ?? options.always
+  if (page && !openPage(page)) {
+    return 'missing'
+  }
+  openBotItem(target.panel, shown.item.uid, shown.item.owner.botId)
+  return 'opened'
 }
 
 /** Whether `bot`'s panel is about to open straight into one item instead of showing its Items list. */
@@ -30,15 +88,31 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-/** Takes the ask for an item of `bot`, once, and hands its uid to `open`. */
-export function useBotItemOpenRequest(bot: BotRef, open: (uid: string) => void): void {
+/** The ask waiting for `bot`'s panel to take it, or null. */
+export function usePendingBotItemOpenRequest(bot: BotRef): BotItemOpenRequest | null {
   const pending = useSyncExternalStore(subscribe, () => request)
-  const key = botRefKey(bot)
+  return pending?.bot === botRefKey(bot) ? pending : null
+}
+
+/** Drops `ask` when the user stayed where they were instead of going to it, so nothing opens it later. */
+export function declineBotItemOpenRequest(ask: BotItemOpenRequest): void {
+  if (request === ask) {
+    request = null
+    announce()
+  }
+}
+
+/** Takes the ask for an item of `bot`, once, and hands its uid to `open`. */
+export function useBotItemOpenRequest(
+  bot: BotRef,
+  open: (uid: string, ownerBotId?: string) => void
+): void {
+  const pending = usePendingBotItemOpenRequest(bot)
   useEffect(() => {
-    if (pending && pending.bot === key && request === pending) {
+    if (pending && request === pending) {
       request = null
       announce()
-      open(pending.uid)
+      open(pending.uid, pending.ownerBotId)
     }
-  }, [pending, key, open])
+  }, [pending, open])
 }

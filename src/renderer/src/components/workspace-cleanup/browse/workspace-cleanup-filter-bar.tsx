@@ -29,6 +29,7 @@ export type WorkspaceCleanupGitEvidenceProgress = {
 }
 
 export function WorkspaceCleanupFilterBar({
+  scopeTabs,
   facetProps,
   facetPanelOpen,
   onFacetPanelOpenChange,
@@ -42,6 +43,8 @@ export function WorkspaceCleanupFilterBar({
   onClearFilters,
   onClearAppliedFilter
 }: {
+  /** Optional underline scope tabs placed on the left of the unified scope bar. */
+  scopeTabs?: React.ReactNode
   facetProps: WorkspaceCleanupFacetGroupProps
   facetPanelOpen: boolean
   onFacetPanelOpenChange: (open: boolean) => void
@@ -59,102 +62,121 @@ export function WorkspaceCleanupFilterBar({
   const { filters, totalCount } = facetProps
   const applied = useAppliedWorkspaceCleanupFilters(filters)
   const filtersLabel = t('components.workspace.cleanup.browse.filters', 'Filters')
+  const hasChipBar = hasActiveFilters || applied.length > 0
   return (
-    <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2.5">
-      <div className="relative min-w-[180px] max-w-md flex-1">
-        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          value={filters.query}
-          onChange={(event) => onQueryChange(event.target.value)}
-          placeholder={t(
-            'components.workspace.cleanup.browse.searchPlaceholder',
-            'Search name, repo, branch, path, host'
-          )}
-          aria-label={t('components.workspace.cleanup.browse.searchLabel', 'Search workspaces')}
-          adornment="trailing"
-          className="h-8 pl-8 text-xs"
-        />
-        {/* Filters live inside the search field: both narrow the same list. */}
-        <Popover modal={false} open={facetPanelOpen} onOpenChange={onFacetPanelOpenChange}>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <PopoverTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={filtersLabel}
-                  className="absolute top-1/2 right-1 -translate-y-1/2"
-                >
-                  <SlidersHorizontal className="size-3.5" />
-                </Button>
-              </PopoverTrigger>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={4}>
-              {filtersLabel}
-            </TooltipContent>
-          </Tooltip>
-          <PopoverContent
-            align="end"
-            sideOffset={6}
-            collisionPadding={24}
-            wheelScroll
-            className="flex h-[min(471px,var(--radix-popover-content-available-height))] w-[320px] flex-col"
-          >
-            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-3 py-2">
-              <span className="text-2xs text-muted-foreground">
-                {t(
-                  'components.workspace.cleanup.browse.showingCount',
-                  'Showing {{value0}} of {{value1}}',
-                  { value0: matchedCount, value1: totalCount }
-                )}
-              </span>
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={!hasActiveFilters}
-                onClick={onClearFilters}
-              >
-                <RotateCcw className="size-3.5" />
-                {t('components.workspace.cleanup.browse.clearFilters', 'Clear filters')}
-              </Button>
+    <>
+      <div className="@container border-b border-border/60">
+        <div className="flex flex-col @[680px]:flex-row @[680px]:items-center @[680px]:justify-between @[680px]:gap-x-4 @[680px]:px-4">
+          {scopeTabs ? (
+            <div className="border-b border-border/60 px-4 @[680px]:border-b-0 @[680px]:px-0">
+              {scopeTabs}
             </div>
-            <ScrollArea className="min-h-0 flex-1">
-              <WorkspaceCleanupSortSection
-                sort={sort}
-                sizeScan={sizeScan}
-                onToggleSortField={onToggleSortField}
+          ) : null}
+          <div className="flex items-center gap-2 px-4 py-1.5 @[680px]:ml-auto @[680px]:px-0">
+            <div className="relative min-w-0 flex-1 @[680px]:w-60 @[680px]:flex-none">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={filters.query}
+                onChange={(event) => onQueryChange(event.target.value)}
+                placeholder={t(
+                  'components.workspace.cleanup.browse.searchPlaceholder',
+                  'Filter name, repo, host…'
+                )}
+                aria-label={t(
+                  'components.workspace.cleanup.browse.searchLabel',
+                  'Search workspaces'
+                )}
+                density="compact"
+                inset="leadingIcon"
+                adornment="trailing"
               />
-              <WorkspaceCleanupLifecycleFacets {...facetProps} />
-              <WorkspaceCleanupGitReviewFacets {...facetProps} />
-            </ScrollArea>
-          </PopoverContent>
-        </Popover>
+              {/* Filters live inside the search field: both narrow the same list. */}
+              <Popover modal={false} open={facetPanelOpen} onOpenChange={onFacetPanelOpenChange}>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <PopoverTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={filtersLabel}
+                        className="absolute top-1/2 right-0.5 -translate-y-1/2"
+                      >
+                        <SlidersHorizontal className="size-3.5" />
+                      </Button>
+                    </PopoverTrigger>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom" sideOffset={4}>
+                    {filtersLabel}
+                  </TooltipContent>
+                </Tooltip>
+                <PopoverContent
+                  align="end"
+                  sideOffset={6}
+                  collisionPadding={24}
+                  wheelScroll
+                  className="flex h-[min(471px,var(--radix-popover-content-available-height))] w-[320px] flex-col"
+                >
+                  <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-3 py-2">
+                    <span className="text-2xs text-muted-foreground">
+                      {t(
+                        'components.workspace.cleanup.browse.showingCount',
+                        'Showing {{value0}} of {{value1}}',
+                        { value0: matchedCount, value1: totalCount }
+                      )}
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={!hasActiveFilters}
+                      onClick={onClearFilters}
+                    >
+                      <RotateCcw className="size-3.5" />
+                      {t('components.workspace.cleanup.browse.clearFilters', 'Clear filters')}
+                    </Button>
+                  </div>
+                  <ScrollArea className="min-h-0 flex-1">
+                    <WorkspaceCleanupSortSection
+                      sort={sort}
+                      sizeScan={sizeScan}
+                      onToggleSortField={onToggleSortField}
+                    />
+                    <WorkspaceCleanupLifecycleFacets {...facetProps} />
+                    <WorkspaceCleanupGitReviewFacets {...facetProps} />
+                  </ScrollArea>
+                </PopoverContent>
+              </Popover>
+            </div>
+            {gitEvidence.pendingCount > 0 ? (
+              <GitCheckIndicator pendingCount={gitEvidence.pendingCount} />
+            ) : null}
+          </div>
+        </div>
       </div>
-
-      <span className="ml-auto flex shrink-0 items-center pl-1">
-        <GitCheckIndicator pendingCount={gitEvidence.pendingCount} />
-      </span>
 
       {/* Why out here and not only in the popover: a filter narrowing the list must be
           clearable without first discovering which panel it lives in. */}
-      {hasActiveFilters ? (
-        <Button variant="ghost" size="sm" className="shrink-0" onClick={onClearFilters}>
-          <RotateCcw className="size-3.5" />
-          {t('components.workspace.cleanup.browse.clearFilters', 'Clear filters')}
-        </Button>
+      {hasChipBar ? (
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-border/60 bg-muted/20 px-4 py-1.5">
+          <WorkspaceCleanupAppliedFilterChips applied={applied} onClear={onClearAppliedFilter} />
+          {hasActiveFilters ? (
+            <Button
+              variant="ghost-muted"
+              size="xs"
+              className="ml-auto shrink-0"
+              onClick={onClearFilters}
+            >
+              <RotateCcw className="size-3" />
+              {t('components.workspace.cleanup.browse.clearFilters', 'Clear filters')}
+            </Button>
+          ) : null}
+        </div>
       ) : null}
-
-      <WorkspaceCleanupAppliedFilterChips applied={applied} onClear={onClearAppliedFilter} />
-    </div>
+    </>
   )
 }
 
-// Reserve the spinner's slot so the count beside it stays put while git checks finish.
 function GitCheckIndicator({ pendingCount }: { pendingCount: number }): React.JSX.Element {
   const t = useTranslate()
-  if (pendingCount === 0) {
-    return <span className="size-3.5" aria-hidden="true" />
-  }
   const label = t(
     'components.workspace.cleanup.browse.checkingGit',
     'Checking git status: {{value0}} left',
@@ -163,8 +185,8 @@ function GitCheckIndicator({ pendingCount }: { pendingCount: number }): React.JS
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span role="status" aria-label={label} className="flex">
-          <Loader2 className="size-3.5 animate-spin" />
+        <span role="status" aria-label={label} className="flex shrink-0 text-muted-foreground">
+          <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" />
         </span>
       </TooltipTrigger>
       <TooltipContent side="bottom" sideOffset={4}>

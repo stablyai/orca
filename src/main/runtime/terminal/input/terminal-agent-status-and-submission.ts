@@ -245,12 +245,13 @@ export abstract class OrcaRuntimeWithSerializeAgentPromptSubmission extends Orca
     handle: string,
     ptyId: string
   ): ReturnType<typeof selectFreshExplicitAgentStatus> {
-    return selectFreshExplicitAgentStatus({
-      handle,
-      paneKey: this.getPaneKeyForTerminalHandle(handle),
-      hookRows: this.publicPaneStatusFn?.(this.getPaneKeyForTerminalHandle(handle) ?? '') ?? [],
-      screenMayHoldDialog: () => this.screenMayHoldAgentDialog(ptyId)
-    })
+    const join = this.readHookRowJoinForPty(ptyId, handle)
+    return join
+      ? selectFreshExplicitAgentStatus({
+          ...join,
+          screenMayHoldDialog: () => this.screenMayHoldAgentDialog(ptyId)
+        })
+      : null
   }
 
   protected getAgentPromptActivity(

@@ -8,6 +8,7 @@ import { diffCommentOwnerKey, findOwnedFolder, type DiffCommentOwner } from './d
 import type { getExecutionHostIdForFolderWorkspace } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import { writeDiffCommentsToHost } from './diff-comment-host-write'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 import { latestReconciled, recordReconciledSwap } from './diff-comment-reconciled-arrays'
 import {
   clearDiffCommentFailureOwner,
@@ -200,11 +201,9 @@ export function enqueueDiffCommentPersist(
         requested,
         normalize: normalizeDiffComment
       })
+      const diffCommentsBase = base instanceof Promise ? await base : base
       writeAttempted = true
-      await writeDiffCommentsToHost(mutation.owner, {
-        diffComments: requested,
-        diffCommentsBase: base instanceof Promise ? await base : base
-      })
+      await writeDiffCommentsToHost(mutation.owner, { diffComments: requested, diffCommentsBase })
     } catch (err) {
       // Why: converge to what actually landed; rollback's identity guard no-ops when a later mutation owns the array.
       // Why: `has()`, not `get() ?? …` — an absent entry and a legitimately-`undefined` floor are different things.
@@ -280,7 +279,7 @@ export function mutateDiffComments(
     const nextList: Worktree[] = repoList.map((w) =>
       rows.includes(w) ? { ...w, diffComments: computed } : w
     )
-    return { worktreesByRepo: { ...s.worktreesByRepo, [repoId]: nextList } }
+    return { worktreesByRepo: replaceRecordEntries(s.worktreesByRepo, [[repoId, nextList]]) }
   })
   if (next === null) {
     return null
@@ -331,6 +330,6 @@ function rollback(
     const nextList: Worktree[] = repoList.map((w) =>
       targets.includes(w) ? { ...w, diffComments: previous } : w
     )
-    return { worktreesByRepo: { ...s.worktreesByRepo, [repoId]: nextList } }
+    return { worktreesByRepo: replaceRecordEntries(s.worktreesByRepo, [[repoId, nextList]]) }
   })
 }

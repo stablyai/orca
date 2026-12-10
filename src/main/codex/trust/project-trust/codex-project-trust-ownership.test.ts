@@ -150,6 +150,20 @@ describe('Orca-created project trust lifecycle', () => {
     expect(existsSync(ledgerPath)).toBe(false)
   })
 
+  // A `[projects."…"]` table beside either form is a duplicate key, and Codex then loads nothing.
+  it('writes nothing where the projects are inline tables', async () => {
+    const inlineEntry = `model = "o3"\n\n[projects]\n"${PROJECT}" = { trust_level = "trusted" }\n`
+    const inlineProjects = `projects = { "${OTHER}" = { trust_level = "trusted" } }\n`
+    writeFileSync(managedConfigPath, inlineEntry)
+    writeFileSync(systemConfigPath, inlineProjects)
+
+    await markCodexProjectTrusted(PROJECT, [managedConfigPath, systemConfigPath])
+
+    expect(readFileSync(managedConfigPath, 'utf-8')).toBe(inlineEntry)
+    expect(readFileSync(systemConfigPath, 'utf-8')).toBe(inlineProjects)
+    expect(existsSync(ledgerPath)).toBe(false)
+  })
+
   it('records a new grant in every config beside a fleet-sized ledger and configs', async () => {
     const configs = [managedConfigPath, accountConfigPath, systemConfigPath]
     const projectTables = Array.from(

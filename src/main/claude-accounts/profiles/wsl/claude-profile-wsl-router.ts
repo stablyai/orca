@@ -135,7 +135,7 @@ export class ClaudeWslProfileRouter {
 
   /** Wait for initial setup; later refreshes run in the background. */
   async prepareLaunch(distro: string): Promise<ClaudeRuntimeAuthPreparation> {
-    const { home, profile } = await this.resolve(distro)
+    const { home, selected, profile } = await this.resolve(distro)
     if (profile && !(await hasMarker(distro, profile))) {
       await this.setUp(distro, home, profile.accountId).catch((error: unknown) => {
         console.warn('[claude-profile] WSL account setup failed:', error)
@@ -150,7 +150,7 @@ export class ClaudeWslProfileRouter {
       const current = await this.routed(distro, home, this.selectedProfile(home, distro))
       await writePointer(distro, this.pointerIn(home), current?.home ?? '')
     }
-    return this.preparationFor(distro, home, profile)
+    return this.preparationFor(distro, home, profile, selected?.accountId ?? null)
   }
 
   /** Compare pre-routing terminals against the selection; null means no account is selected. */
@@ -173,13 +173,13 @@ export class ClaudeWslProfileRouter {
   ): Promise<ClaudeRuntimeAuthPreparation> {
     const { home } = await this.resolve(distro)
     const { profile } = wslClaudeProfile(home, distro, accountId)
-    return this.preparationFor(distro, home, await this.routed(distro, home, profile))
+    return this.preparationFor(distro, home, await this.routed(distro, home, profile), accountId)
   }
 
   async preparation(distro: string): Promise<ClaudeRuntimeAuthPreparation> {
-    const { home, profile } = await this.resolve(distro)
+    const { home, selected, profile } = await this.resolve(distro)
     await this.assertPresent(distro, profile)
-    return this.preparationFor(distro, home, profile)
+    return this.preparationFor(distro, home, profile, selected?.accountId ?? null)
   }
 
   async prepareAccount(distro: string, accountId: string): Promise<string> {
@@ -210,7 +210,8 @@ export class ClaudeWslProfileRouter {
   private preparationFor(
     distro: string,
     home: string,
-    profile: ClaudeProfileDescriptor | null
+    profile: ClaudeProfileDescriptor | null,
+    readingAccountId: string | null = profile?.accountId ?? null
   ): ClaudeRuntimeAuthPreparation {
     const configHome = profile?.home ?? posix.join(home, '.claude')
     return {
@@ -225,9 +226,7 @@ export class ClaudeWslProfileRouter {
           : {})
       },
       provenance: profile ? `profile:${profile.accountId}:wsl:${distro}` : `wsl:${distro}:system`,
-      ...(profile
-        ? { readingAccount: { accountId: profile.accountId, runtime: 'wsl', wslDistro: distro } }
-        : {})
+      readingAccount: { accountId: readingAccountId, runtime: 'wsl', wslDistro: distro }
     }
   }
 

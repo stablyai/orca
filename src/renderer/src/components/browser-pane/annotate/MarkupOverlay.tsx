@@ -23,6 +23,9 @@ export type MarkupOverlayProps = {
   paletteSlot?: HTMLElement | null
   /** How much room the palette has: all tools, a row plus ⋯, or a minimal row with a short Copy label. */
   paletteDensity?: MarkupPaletteDensity
+  /** Which side of the palette Draw's tooltips and popovers open on, and how far to clear any hint pill. */
+  palettePopupSide?: 'top' | 'bottom'
+  paletteTooltipOffset?: number
   /** Strokes of a reopened drawing. */
   initialShapes?: readonly MarkupShape[]
   /** Latest strokes, so leaving Draw can offer Undo. */
@@ -39,6 +42,8 @@ export function MarkupOverlay({
   controlsContainer,
   paletteSlot,
   paletteDensity = 'full',
+  palettePopupSide,
+  paletteTooltipOffset,
   initialShapes,
   onShapesChange,
   ownerPageId
@@ -64,6 +69,8 @@ export function MarkupOverlay({
     <div className="flex min-w-0 flex-wrap items-center gap-1">
       <MarkupPaletteTools
         density={paletteDensity}
+        popupSide={palettePopupSide}
+        tooltipOffset={paletteTooltipOffset}
         tool={editor.tool}
         onToolChange={editor.setTool}
         color={editor.color}

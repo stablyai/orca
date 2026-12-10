@@ -18,6 +18,11 @@ import {
   isBrowserGrabActionKey
 } from '../../../shared/browser/element-grab/browser-grab-types'
 
+function pageHasTextSelection(): boolean {
+  const selection = window.getSelection()
+  return selection?.type === 'Range' && selection.toString().trim() !== ''
+}
+
 /** Installed before page scripts so eligible letters are consumed without replaying native input. */
 export function installBrowserGuestNativeToolKeys(port: {
   on: (channel: string, listener: (payload: unknown) => void) => void
@@ -73,9 +78,12 @@ export function installBrowserGuestNativeToolKeys(port: {
       typeof payload.revision !== 'number' ||
       !('enabled' in payload) ||
       typeof payload.enabled !== 'boolean' ||
-      !('bindings' in payload) ||
-      !Array.isArray(payload.bindings) ||
-      !payload.bindings.every((key) => typeof key === 'string') ||
+      !('grabBindings' in payload) ||
+      !Array.isArray(payload.grabBindings) ||
+      !payload.grabBindings.every((key) => typeof key === 'string') ||
+      !('worktreeBindings' in payload) ||
+      !Array.isArray(payload.worktreeBindings) ||
+      !payload.worktreeBindings.every((key) => typeof key === 'string') ||
       !('platform' in payload) ||
       !['darwin', 'linux', 'win32'].includes(String(payload.platform))
     ) {
@@ -85,7 +93,8 @@ export function installBrowserGuestNativeToolKeys(port: {
       token: payload.token,
       revision: payload.revision,
       enabled: payload.enabled,
-      bindings: payload.bindings,
+      grabBindings: payload.grabBindings,
+      worktreeBindings: payload.worktreeBindings,
       platform:
         payload.platform === 'darwin' ? 'darwin' : payload.platform === 'win32' ? 'win32' : 'linux'
     }
@@ -145,22 +154,21 @@ export function installBrowserGuestNativeToolKeys(port: {
           alt: event.altKey,
           shift: event.shiftKey
         }
+        const matchesInput = (binding: string): boolean =>
+          keybindingMatchesInput(binding, input, currentChord.platform)
+        // Why: the grab chord is Copy, so a page text selection keeps it; worktree chords copy nothing.
         if (
-          currentChord.bindings.some((binding) =>
-            keybindingMatchesInput(binding, input, currentChord.platform)
-          )
+          currentChord.worktreeBindings.some(matchesInput) ||
+          (currentChord.grabBindings.some(matchesInput) && !pageHasTextSelection())
         ) {
-          const selection = window.getSelection()
-          if (!(selection?.type === 'Range' && selection.toString().trim())) {
-            event.preventDefault()
-            event.stopImmediatePropagation()
-            port.send(GRAB_CHORD_REPORT, {
-              token: currentChord.token,
-              revision: currentChord.revision,
-              input
-            })
-            return
-          }
+          event.preventDefault()
+          event.stopImmediatePropagation()
+          port.send(GRAB_CHORD_REPORT, {
+            token: currentChord.token,
+            revision: currentChord.revision,
+            input
+          })
+          return
         }
       }
       if (
@@ -169,13 +177,30 @@ export function installBrowserGuestNativeToolKeys(port: {
         !event.isTrusted ||
         event.isComposing ||
         event.keyCode === 229 ||
-        event.ctrlKey ||
-        event.metaKey ||
         event.altKey ||
-        event.shiftKey ||
         event.getModifierState('AltGraph') ||
         guestFocusTakesTyping()
       ) {
+        return
+      }
+      const isMac = chord?.platform === 'darwin'
+      const primaryMod = isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey
+      if (primaryMod && !event.shiftKey && !event.repeat) {
+        const cutKey = browserGuestToolKeyFromEvent(event)
+        if (cutKey === 'x') {
+          if (!pageHasTextSelection()) {
+            event.preventDefault()
+            event.stopImmediatePropagation()
+            port.send(GRAB_NATIVE_KEY_REPORT, {
+              token: policy.token,
+              revision: policy.revision,
+              key: 'cut'
+            })
+          }
+        }
+        return
+      }
+      if (event.ctrlKey || event.metaKey || event.shiftKey) {
         return
       }
       const key = browserGuestToolKeyFromEvent(event)

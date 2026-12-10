@@ -14,7 +14,8 @@ export type BotAccessRequests = {
   /** How many reads have landed, so a reader can wait for one that started after it asked. */
   reads: number
   deciding: boolean
-  decide: (request: ConnectorAccessRequest, decision: BotAccessDecision) => Promise<void>
+  /** Resolves whether the host took it; a refusal says why in a toast. */
+  decide: (request: ConnectorAccessRequest, decision: BotAccessDecision) => Promise<boolean>
 }
 
 const NONE: readonly ConnectorAccessRequest[] = []
@@ -67,7 +68,7 @@ export function useBotAccessRequests({
   const decide = useCallback(
     async (request: ConnectorAccessRequest, decision: BotAccessDecision) => {
       if (!client) {
-        return
+        return false
       }
       setDeciding(true)
       try {
@@ -83,6 +84,7 @@ export function useBotAccessRequests({
         if (answer.ok && decision === 'granted') {
           refreshRoute?.()
         }
+        return answer.ok
       } finally {
         setDeciding(false)
       }

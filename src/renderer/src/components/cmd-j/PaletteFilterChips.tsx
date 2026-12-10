@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react'
 import { ListFilter, X } from 'lucide-react'
+import { syncCommandPaletteGutterTarget } from '@/components/ui/command-palette-gutter'
 import { useTranslate } from '@/i18n/use-translate'
 import type { PaletteFilterModel } from './palette-filter-options'
 import {
@@ -47,7 +48,11 @@ export default function PaletteFilterChips({
 
   return (
     // Sidebar-seeded scope is metadata; avoid implying the user chose filters here.
-    <div className="mx-3 mt-2 flex items-center gap-1.5 pl-3.5 text-[11px] text-muted-foreground">
+    <div
+      ref={syncCommandPaletteGutterTarget}
+      data-slot="palette-filter-chips"
+      className="mt-2 flex items-center gap-1.5 pl-[25px] pr-[calc(25px+var(--palette-scrollbar-gutter,0px))] text-[11px] text-muted-foreground"
+    >
       {/* Why: a fixed anchor the eye can find at one filter, where a bare muted line vanishes. */}
       <ListFilter className="size-3 shrink-0" aria-hidden="true" />
       <span className="sr-only">{t('worktreeJumpPalette.filter.scopedTo', 'Scoped to')}</span>
@@ -81,7 +86,7 @@ export default function PaletteFilterChips({
       <button
         type="button"
         onClick={() => onFilterChange(EMPTY_PALETTE_FILTER)}
-        className="ml-1 mr-4 shrink-0 rounded-md px-1.5 py-0.5 hover:bg-accent hover:text-foreground"
+        className="ml-1 -mr-1.5 shrink-0 rounded-md px-1.5 py-0.5 hover:bg-accent hover:text-foreground"
       >
         {t('worktreeJumpPalette.filter.clearAll', 'Clear all')}
       </button>

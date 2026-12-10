@@ -19,7 +19,8 @@ import {
   getWorktreeCardDisplayOptions
 } from '../../worktree-list/controls/sidebar-workspace-option-items'
 import { useTranslate } from '@/i18n/use-translate'
-import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
+import { selectDrawnWorktreeCardStyle } from '@/store/appearance/worktree-card-style'
+import { selectWorktreeCardIdentityScope } from '../template/worktree-card-identity-scope'
 
 type CardMenuItemProps = {
   preserveWorkspaceBoardOpen: boolean
@@ -46,7 +47,7 @@ function useToggleCardProperty(): (property: WorktreeCardProperty, checked: bool
 
 function AgentModelProperty(): React.JSX.Element {
   const t = useTranslate()
-  const showAgentModels = useAppStore((s) => s.showAgentModels !== false)
+  const showAgentModels = useAppStore((s) => s.showAgentModels === true)
   const persistedUIReady = useAppStore((s) => s.persistedUIReady)
   return (
     <DropdownMenuCheckboxItem
@@ -66,10 +67,15 @@ export function WorktreeCardDisplayMenuItem({
 }: CardMenuItemProps): React.JSX.Element {
   const t = useTranslate()
   const worktreeCardProperties = useAppStore((s) => s.worktreeCardProperties)
-  const hasProjectGroups = useAppStore((s) => s.projectGroups.length > 0)
+  const identityScope = useAppStore(selectWorktreeCardIdentityScope)
   const toggleProperty = useToggleCardProperty()
-  const options = useMemo(() => getWorktreeCardDisplayOptions(hasProjectGroups), [hasProjectGroups])
-  const experimentalCard = useAppStore(selectDrawsNewWorktreeCards)
+  const isV1Card = useAppStore((s) => selectDrawnWorktreeCardStyle(s) === 'v1')
+  // Why: v1 draws the PR in its status lane, so the PR/MR row would toggle nothing visible there.
+  const options = useMemo(
+    () =>
+      getWorktreeCardDisplayOptions(identityScope).filter((opt) => !isV1Card || opt.id !== 'pr'),
+    [identityScope, isV1Card]
+  )
   const detailsRow = useAppStore((s) => s.settings?.worktreeCardDetailsRow !== false)
   return (
     <DropdownMenuSub>
@@ -85,7 +91,7 @@ export function WorktreeCardDisplayMenuItem({
         className="w-56"
         data-workspace-board-preserve-open={boardAttr(preserveWorkspaceBoardOpen)}
       >
-        {experimentalCard ? (
+        {isV1Card ? (
           <>
             <DropdownMenuCheckboxItem
               checked={detailsRow}

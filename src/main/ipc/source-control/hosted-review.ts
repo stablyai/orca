@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { posix, resolve } from 'node:path'
 
@@ -19,7 +18,10 @@ import {
 } from '../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { readHostedReviewForBranch } from '../../source-control/hosted-review'
 import { resolveRegisteredWorktreePath } from '../worktrees/removal/registered-worktree-roots-cache'
-import { listRepoWorktreeGraph } from '../../workspaces/catalog/repo-worktrees'
+import {
+  isLocalPathInCurrentWorktreeCatalog,
+  listRepoWorktreeGraph
+} from '../../workspaces/catalog/repo-worktrees'
 import {
   getLocalProjectGhExecOptions,
   getLocalProjectWorktreeGitOptions
@@ -94,6 +96,15 @@ async function resolveHostedReviewWorktreePath(
     return remoteWorktreePath
   }
   const resolvedWorktreePath = await resolveRegisteredWorktreePath(worktreePath, store)
+  if (
+    isLocalPathInCurrentWorktreeCatalog(
+      store,
+      repo,
+      (path) => resolve(path) === resolvedWorktreePath
+    )
+  ) {
+    return resolvedWorktreePath
+  }
   const localGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
   const repoWorktrees =
     Object.keys(localGitOptions).length > 0
@@ -117,7 +128,7 @@ function normalizeRemoteHostedReviewPath(remotePath: string): string {
 export function registerHostedReviewHandlers(
   store: Store,
   stats: StatsCollector,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   ipc.handle('hostedReview:forBranch', async (_event, args: HostedReviewForBranchArgs) => {
     const repo = assertRegisteredRepoForBranch(args, store)
