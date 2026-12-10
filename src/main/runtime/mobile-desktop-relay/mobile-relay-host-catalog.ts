@@ -42,6 +42,7 @@ import {
   type PendingVmCheckoutIndex
 } from '../../../shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
 import type { PairedServerCatalog } from '../../../shared/sidebar-list/catalog/sidebar-project-catalog'
+import { newerServerRows } from './on-demand-server-worktree-rows'
 import {
   MobileRelayServerProjectCatalogs,
   withinFetchBound
@@ -166,12 +167,7 @@ export class MobileRelayHostCatalog {
     const fence = current ? relayHostFence(current) : null
     const { serverRows } = this.options
     // Path, branch and name are never coarsened, so either mode's rows answer; the newer fetch wins.
-    const coarser =
-      fence !== null &&
-      (serverRows.sentAt(environmentId, fence, 'coarse') ?? -1) >
-        (serverRows.sentAt(environmentId, fence) ?? -1)
-    const rows =
-      fence !== null ? serverRows.rows(environmentId, fence, coarser ? 'coarse' : 'exact') : null
+    const rows = fence !== null ? newerServerRows(serverRows, environmentId, fence) : null
     if (!rows) {
       return undefined
     }
@@ -299,21 +295,25 @@ export class MobileRelayHostCatalog {
     if (!host) {
       return { worktrees: null }
     }
-    // Why: a server that announces row changes also answers coarse row deltas (both shipped before it), so
-    // only its snapshot polls skip the full list; older servers and plain readers keep exact full reads.
-    const mode: ServerRowsMode =
-      options?.coarseActivity && host.rowChanges === true ? 'coarse' : 'exact'
+    const snapshotPoll = options?.coarseActivity === true
     let postListing = initialListing
     if (host.health === 'available') {
-      this.rowsAnnouncer?.hold(host, by)
-      if (!this.rowsStillCurrent(host, mode)) {
-        const refreshedListing = await withinFetchBound(
-          this.options.serverRows.refresh(host.environmentId, host, mode),
-          SERVER_FETCH_TIMEOUT_MS
-        )
-        this.rowsAnnouncer?.refreshed(host.environmentId)
-        postListing = refreshedListing ?? (await this.options.hosts.list())
-      }
+      this.rowsAnnouncer?.hold(host, by, !snapshotPoll)
+    }
+    // Why: a server that announces row changes also answers coarse row deltas (both shipped before it), so
+    // its snapshot polls skip the full list. Beside a phone reading exact rows, or while exact rows are
+    // current, they read those, coarsened below, so one fetch per notice serves both kinds of phone.
+    const exactBeside =
+      this.rowsAnnouncer?.heldByPlainReader(host) || this.rowsStillCurrent(host, 'exact')
+    const mode: ServerRowsMode =
+      snapshotPoll && host.rowChanges === true && !exactBeside ? 'coarse' : 'exact'
+    if (host.health === 'available' && !this.rowsStillCurrent(host, mode)) {
+      const refreshedListing = await withinFetchBound(
+        this.options.serverRows.refresh(host.environmentId, host, mode),
+        SERVER_FETCH_TIMEOUT_MS
+      )
+      this.rowsAnnouncer?.refreshed(host.environmentId)
+      postListing = refreshedListing ?? (await this.options.hosts.list())
     }
     const { environments, statusByEnvironmentId } = postListing
     const current = environments.find((environment) => environment.id === host.environmentId)
@@ -321,7 +321,11 @@ export class MobileRelayHostCatalog {
     if (!current || relayHostFence(current) !== relayHostFence(host.identity)) {
       return { worktrees: null }
     }
-    const rows = this.options.serverRows.rows(host.environmentId, relayHostFence(current), mode)
+    const fence = relayHostFence(current)
+    // A snapshot poll takes the newer of the exact and coarse rows, so its list never steps back.
+    const rows = snapshotPoll
+      ? newerServerRows(this.options.serverRows, host.environmentId, fence)
+      : this.options.serverRows.rows(host.environmentId, fence)
     if (!current || !rows) {
       return { worktrees: null }
     }

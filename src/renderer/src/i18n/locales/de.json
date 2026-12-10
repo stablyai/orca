@@ -27011,6 +27011,16 @@
       "wsl1": "{{distro}} verwendet WSL 1 und kann keinen Orca-Host ausführen. Konvertiere die Distribution mit {{command}} und verschiebe die Projekte dann auf ihren Host oder entferne sie aus Orca.",
       "checkAgain": "Erneut prüfen"
     },
+    "offline": {
+      "title": "Offline: von Windows aus geöffnet in {{distro}}",
+      "why": "Orca öffnet WSL-Projekte nicht mehr von Windows aus. Verschiebe dieses Projekt auf den Host {{distro}}, um es weiter zu nutzen, oder entferne es aus Orca. Deine Dateien bleiben, wo sie sind.",
+      "folderWhy": "Orca öffnet WSL-Ordner nicht mehr von Windows aus. Verschiebe diese Ordner-Workspaces auf den Host {{distro}}, um sie weiter zu nutzen, oder entferne sie aus Orca. Deine Dateien bleiben, wo sie sind.",
+      "wsl1": "{{distro}} verwendet WSL 1 und kann keinen Orca-Host ausführen. Konvertiere es mit {{command}} und verschiebe dieses Projekt dann auf seinen Host, oder entferne es aus Orca.",
+      "copyCommand": "{{command}} kopieren",
+      "move": "Auf Host {{distro}} verschieben…",
+      "remove": "Aus Orca entfernen…",
+      "refusal": "Von Windows aus geöffnete Projekte in {{distro}} sind offline. Verschiebe sie auf den Host {{distro}} oder entferne sie aus Orca."
+    },
     "repair": {
       "blockedUnreadable": "{{path}} (Orca kann nicht auf den Ordner zugreifen)"
     }
@@ -27739,6 +27749,7 @@
       "agentNoCompletion": "Der Agent der Automatisierung hat keinen Abschluss gemeldet.",
       "watchTimedOut": "Orca hat die Überwachung dieser Ausführung nach 6 Stunden ohne Abschlusssignal beendet.",
       "wslDistroStopped": "Die WSL-Distribution {{distro}} ist gestoppt, daher hat dieser geplante Lauf sie nicht gestartet. Starte die Distribution oder nutze „Jetzt ausführen“; spätere Läufe finden statt, solange sie läuft.",
+      "wslBridgeOffline": "Von Windows aus geöffnete Projekte in {{distro}} sind offline. Verschiebe sie auf den Host {{distro}} oder entferne sie aus Orca.",
       "projectSetupState": {
         "notSetUp": "Das Projekt ist auf dem ausgewählten Automatisierungs-Host nicht eingerichtet.",
         "settingUp": "Das Projekt wird auf dem ausgewählten Automatisierungs-Host noch eingerichtet.",

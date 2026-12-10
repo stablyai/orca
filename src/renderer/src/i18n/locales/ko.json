@@ -27709,6 +27709,16 @@
       "wsl1": "{{distro}}은(는) WSL 1을 사용하므로 Orca 호스트를 실행할 수 없습니다. {{command}}로 변환한 다음 프로젝트를 호스트로 옮기거나 Orca에서 제거하세요.",
       "checkAgain": "다시 확인"
     },
+    "offline": {
+      "title": "오프라인: {{distro}}에서 Windows로 연 프로젝트",
+      "why": "Orca는 더 이상 Windows에서 WSL 프로젝트를 열지 않습니다. 계속 사용하려면 이 프로젝트를 {{distro}} 호스트로 옮기거나 Orca에서 제거하세요. 파일은 그대로 남아 있습니다.",
+      "folderWhy": "Orca는 더 이상 Windows에서 WSL 폴더를 열지 않습니다. 계속 사용하려면 이 폴더 작업 공간을 {{distro}} 호스트로 옮기거나 Orca에서 제거하세요. 파일은 그대로 남아 있습니다.",
+      "wsl1": "{{distro}}는 WSL 1을 사용하므로 Orca 호스트를 실행할 수 없습니다. {{command}}로 변환한 다음 이 프로젝트를 해당 호스트로 옮기거나 Orca에서 제거하세요.",
+      "copyCommand": "{{command}} 복사",
+      "move": "{{distro}} 호스트로 이동…",
+      "remove": "Orca에서 제거…",
+      "refusal": "Windows에서 연 {{distro}}의 프로젝트는 오프라인입니다. {{distro}} 호스트로 옮기거나 Orca에서 제거하세요."
+    },
     "repair": {
       "blockedUnreadable": "{{path}} (Orca가 폴더에 접근할 수 없음)"
     }
@@ -27741,6 +27751,7 @@
       "agentInterrupted": "에이전트가 이번 실행을 마치기 전에 중단되었습니다.",
       "watchTimedOut": "완료 신호 없이 6시간이 지나 Orca가 이 실행의 모니터링을 중단했습니다.",
       "wslDistroStopped": "WSL 배포판 {{distro}}이(가) 중지되어 있어 이 예약 실행에서 시작하지 않았습니다. 배포판을 시작하거나 지금 실행을 사용하세요. 실행 중인 동안에는 이후 실행이 진행됩니다.",
+      "wslBridgeOffline": "Windows에서 연 {{distro}}의 프로젝트는 오프라인입니다. {{distro}} 호스트로 옮기거나 Orca에서 제거하세요.",
       "projectSetupState": {
         "notSetUp": "선택한 자동화 호스트에 프로젝트가 설정되어 있지 않습니다.",
         "settingUp": "선택한 자동화 호스트에서 아직 프로젝트를 설정 중입니다.",

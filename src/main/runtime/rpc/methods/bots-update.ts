@@ -6,6 +6,7 @@ import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-vi
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
 import { releaseHeldBotMail } from '../../../bots/bot-paused-mail'
 import { InvalidArgumentError, type RpcContext } from '../core'
+import { syncBotHomePermission } from '../../../bots/bot-home-permission-sync'
 import { relinkBotSkills } from '../../../bots/bot-skill-projects'
 import {
   getBotProjectDisabledSkills,
@@ -42,7 +43,12 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     u.projectId !== undefined ||
     u.projectSecretGrants !== undefined
   ) {
-    ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
+    const refusal = 'Only your owner changes your Who can ask or permissions, in Orca.'
+    ownerOnly(context, refusal)
+    // A teammate's Orca may rename the shared agent, not change who reaches it or its permission.
+    if (botShareScopeOf(context)) {
+      throw new InvalidArgumentError(refusal)
+    }
   }
   // A pin orders the owner's own list, which a teammate's copy never shows.
   if (u.pinnedAt !== undefined) {
@@ -71,6 +77,9 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       : bot.launch !== undefined)
   if (launchChanged && prior.setup) {
     await syncBotLaunchOptions(context.runtime, bot.id, bot.agent, prior.setup)
+  }
+  if (params.updates.permissionMode !== undefined) {
+    await syncBotHomePermission(context.runtime, bot.id)
   }
   if (params.updates.skillProjects !== undefined || params.updates.projectId !== undefined) {
     // Replies after the links and caches change, so a `/` menu opened next lists them.
