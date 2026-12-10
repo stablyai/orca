@@ -14,7 +14,7 @@ import { asLanguageServerRecord, type LanguageServerStdioConnection } from './ls
 const SOURCE_READ_LIMIT_BYTES = 2 * 1024 * 1024
 const DOCUMENT_PATH_CONCURRENCY = 16
 
-type OpenDocument = { languageId: string; text: string; version: number }
+export type OpenDocument = { languageId: string; text: string; version: number }
 
 async function readDocumentText(uri: string, signal: AbortSignal): Promise<string> {
   const { buffer } = await readNodeFileWithinLimit(fileURLToPath(uri), SOURCE_READ_LIMIT_BYTES, {
@@ -50,6 +50,10 @@ export class LanguageServerDocumentSync {
         'Language server requires document changes without open and close notifications'
       )
     }
+  }
+
+  get(uri: string): OpenDocument | undefined {
+    return this.documents.get(uri)
   }
 
   clear(): void {

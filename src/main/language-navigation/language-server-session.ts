@@ -4,28 +4,33 @@ import { pathToFileURL } from 'node:url'
 import type { LanguageNavigationResult } from '../../shared/language-navigation/language-navigation-contract'
 import { throwIfSignalAborted } from '../../shared/concurrency/abort-signal-reason'
 import { isWslUncPath } from '../../shared/file-access/wsl-paths'
+import { ORCAD_TYPESCRIPT_LANGUAGE_SERVER_ID } from '../../shared/remote-runtime/orcad-distribution/orcad-typescript-plugin-artifacts'
 import { normalizeLanguageServerLocations, workspaceDocumentUri } from './language-navigation-paths'
 import { asLanguageServerRecord, LanguageServerStdioConnection } from './lsp-stdio-connection'
 import { PublishedLanguageDiagnostics, pullLanguageDiagnostics } from './languageServerDiagnostics'
 import { LanguageServerWorkspaceWatch } from './lsp-workspace-watch'
 import { LanguageServerDocumentSync } from './lsp-document-sync'
+import { TypeScriptAutoImports } from './typeScriptAutoImports'
 import type { LanguageNavigationServiceQuery } from './language-navigation-service'
 
 const INITIALIZE_TIMEOUT_MS = 10_000
 const QUERY_TIMEOUT_MS = 25_000
 
 export type LanguageServerQueryResult =
-  | Extract<LanguageNavigationResult, { kind: 'ok' }>
+  | Extract<LanguageNavigationResult, { kind: 'ok' | 'completions' | 'completionEdits' }>
   | { kind: 'diagnostics'; items: Awaited<ReturnType<typeof pullLanguageDiagnostics>> }
   | { kind: 'diagnostics-pending' }
+
+function hasProvider(value: unknown): boolean {
+  return value === true || asLanguageServerRecord(value) !== undefined
+}
 
 export class LanguageServerSession {
   private readonly documents: LanguageServerDocumentSync
   private readonly watch: LanguageServerWorkspaceWatch
   private readonly connection: LanguageServerStdioConnection
-  private readonly rootUri: string
   private readonly folders: { uri: string; name: string }[]
-  private readonly diagnosticsEnabled: boolean
+  private autoImports?: TypeScriptAutoImports
   private supportsReferences = false
   private supportsImplementation = false
   private supportsDefinition = false
@@ -50,7 +55,7 @@ export class LanguageServerSession {
     throwIfSignalAborted(signal)
     const session = new LanguageServerSession(root, input.provider, onFailure, onWatchInvalidated)
     try {
-      await session.initialize(signal)
+      await session.initialize(input.provider, signal)
       return session
     } catch (error) {
       await session.close(false)
@@ -64,12 +69,10 @@ export class LanguageServerSession {
     onFailure: (error: Error) => void,
     onWatchInvalidated: () => void
   ) {
-    this.diagnosticsEnabled = provider.diagnostics === true
     this.publishedDiagnostics = provider.publishesDiagnostics
       ? new PublishedLanguageDiagnostics()
       : undefined
-    this.rootUri = pathToFileURL(root).href
-    this.folders = [{ uri: this.rootUri, name: basename(root) || root }]
+    this.folders = [{ uri: pathToFileURL(root).href, name: basename(root) || root }]
     this.watch = new LanguageServerWorkspaceWatch(
       root,
       (changes) => this.connection.notify('workspace/didChangeWatchedFiles', { changes }),
@@ -98,6 +101,8 @@ export class LanguageServerSession {
       references: this.supportsReferences,
       implementation: this.supportsImplementation,
       definition: this.supportsDefinition,
+      completion: this.autoImports,
+      completionResolve: this.autoImports,
       diagnostic:
         input.provider.diagnostics && (this.diagnosticProvider || this.publishedDiagnostics)
     }
@@ -110,6 +115,9 @@ export class LanguageServerSession {
       throw new Error('Language server source is unavailable')
     }
     await this.documents.sync(input, sourceUri, sourceLanguage, signal)
+    if (this.autoImports && (input.kind === 'completion' || input.kind === 'completionResolve')) {
+      return this.autoImports.query(input, sourceUri, this.documents.get(sourceUri), signal)
+    }
     if (input.kind === 'diagnostic') {
       const items = this.publishedDiagnostics
         ? await this.publishedDiagnostics.wait(sourceUri, signal)
@@ -139,13 +147,17 @@ export class LanguageServerSession {
     await Promise.all([this.watch.dispose(), this.connection.close(graceful)])
   }
 
-  private async initialize(signal: AbortSignal): Promise<void> {
+  private async initialize(
+    provider: LanguageNavigationServiceQuery['provider'],
+    signal: AbortSignal
+  ): Promise<void> {
+    const enableAutoImports = provider.id === ORCAD_TYPESCRIPT_LANGUAGE_SERVER_ID
     const reply = asLanguageServerRecord(
       await this.connection.request(
         'initialize',
         {
           processId: process.pid,
-          rootUri: this.rootUri,
+          rootUri: this.folders[0].uri,
           workspaceFolders: this.folders,
           capabilities: {
             general: { positionEncodings: ['utf-16'] },
@@ -157,9 +169,10 @@ export class LanguageServerSession {
             textDocument: {
               references: {},
               implementation: { linkSupport: true },
+              completion: enableAutoImports ? TypeScriptAutoImports.clientCapability : undefined,
               ...(this.publishedDiagnostics
                 ? { publishDiagnostics: { versionSupport: true } }
-                : this.diagnosticsEnabled
+                : provider.diagnostics
                   ? { diagnostic: { dynamicRegistration: false, relatedDocumentSupport: false } }
                   : {})
             }
@@ -177,16 +190,16 @@ export class LanguageServerSession {
       throw new Error('Language server returned unsupported capabilities')
     }
     this.documents.configure(capabilities.textDocumentSync)
-    this.supportsReferences =
-      capabilities.referencesProvider === true ||
-      asLanguageServerRecord(capabilities.referencesProvider) !== undefined
-    this.supportsImplementation =
-      capabilities.implementationProvider === true ||
-      asLanguageServerRecord(capabilities.implementationProvider) !== undefined
-    this.supportsDefinition =
-      capabilities.definitionProvider === true ||
-      asLanguageServerRecord(capabilities.definitionProvider) !== undefined
+    this.supportsReferences = hasProvider(capabilities.referencesProvider)
+    this.supportsImplementation = hasProvider(capabilities.implementationProvider)
+    this.supportsDefinition = hasProvider(capabilities.definitionProvider)
     this.diagnosticProvider = asLanguageServerRecord(capabilities.diagnosticProvider)
+    if (
+      enableAutoImports &&
+      asLanguageServerRecord(capabilities.completionProvider)?.resolveProvider === true
+    ) {
+      this.autoImports = new TypeScriptAutoImports(this.connection)
+    }
     this.connection.notify('initialized', {})
   }
 
