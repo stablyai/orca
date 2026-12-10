@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import {
+  claudeAndCodexDeclared,
+  structuredAgentsDeclaringNothing
+} from '../../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import { AgentSessionAcquisitionRefusal } from '../../providers/structured-agent-session-adapter-errors'
 import {
   createQueuedMessageTestRig,
@@ -307,7 +311,8 @@ describe('send-bound in-chat switching at handover', () => {
     expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
     expect(await listDividers(current)).toHaveLength(1)
     expect(current.dispatch.mock.calls[before]![0].executionOptions?.model).toBe('gpt-6.2-sol')
-    expect(onMessageAdmitted).toHaveBeenCalledTimes(1)
+    // As for any card, a person's Retry brings no admission notice.
+    expect(onMessageAdmitted).not.toHaveBeenCalled()
   })
 
   it('7. failed start on an idle switch shows on the message, Retry works, and pick-back restores previousHandleChain', async () => {
@@ -345,7 +350,7 @@ describe('send-bound in-chat switching at handover', () => {
     expect(await listDividers(current)).toHaveLength(1)
     expect(current.dispatch.mock.calls).toHaveLength(before)
 
-    // Pick back before acceptance restores Claude's native handle chain and tombstones the divider.
+    // Pick back before acceptance restores Claude's native handle chain; dividers are append-only.
     const back = await current.send('Back on Claude', undefined, {
       fence: current.store.getConversation(SESSION)!.currentFence,
       targetSelection: { agent: 'claude' }
@@ -356,7 +361,10 @@ describe('send-bound in-chat switching at handover', () => {
     const restoredChain = current.store.getRecord(SESSION)!.providerHandleChain
     expect(restoredChain[0]).toEqual(originalChain[0])
     expect(restoredChain.at(-1)?.handle.nativeId).toBe(originalChain[0]!.handle.nativeId)
-    expect(await listDividers(current)).toHaveLength(0)
+    expect((await listDividers(current)).map((item) => item.body)).toMatchObject([
+      { harnessSwitch: { fromAgent: 'claude', toAgent: 'codex' } },
+      { harnessSwitch: { fromAgent: 'codex', toAgent: 'claude' } }
+    ])
     await current.settleAccepted(current.dispatch.mock.calls[before]![0].clientMessageId, 'back')
 
     // Now fail a queued Codex switch start and verify returned-card Retry works.
@@ -387,8 +395,14 @@ describe('send-bound in-chat switching at handover', () => {
 
   it('8. Pi approval refusal is re-checked at handover and returns the pick as a failed card without switching', async () => {
     const resolveSwitchAccountHome = vi.fn(async () => piHome)
+    const baseAgents = claudeAndCodexDeclared()
+    const agents = structuredAgentsDeclaringNothing([
+      baseAgents.definition('claude')!,
+      baseAgents.definition('codex')!,
+      { ...baseAgents.definition('codex')!, agent: 'pi' }
+    ])
     const current = await createRig({
-      hostDeps: { resolveSwitchAccountHome }
+      hostDeps: { agents, resolveSwitchAccountHome }
     })
     await current.store.replaceSessionOptions({
       sessionId: SESSION,
@@ -486,7 +500,11 @@ describe('send-bound in-chat switching at handover', () => {
       targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
     }).result
     expect(sent).toMatchObject({ ok: true, value: { submission: {} } })
-    await eventually(() => expect(current.store.getRecord(SESSION)?.provider).toBe('codex'))
+    const failedId = sent.ok && 'submission' in sent.value ? sent.value.clientMessageId : ''
+    await eventually(async () => {
+      expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+      expect((await current.submission(failedId))?.dispatchState).toBe('rejected')
+    })
     expect(await listDividers(current)).toHaveLength(1)
 
     await current.crashRestartHostFromDisk()

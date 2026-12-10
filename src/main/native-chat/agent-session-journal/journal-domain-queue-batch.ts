@@ -156,7 +156,7 @@ export function admitJournalQueueBatch(
     new JournalSqlScope(db, target.sessionId, target.epoch),
     facts.send
   )
-  if (work.blocked || !work.record || work.record.pendingProviderSwitch) {
+  if (work.blocked || !work.record) {
     refuseBatch('unavailable')
   }
   if (work.prompts.length) {
@@ -196,8 +196,9 @@ export function admitJournalQueueBatch(
   }
   const compatible = queueBatchCompatibility(
     rows.map(({ card }) => card),
-    work.record.providerSwitchedAt,
-    operation.picksApply ? work.record.provider : undefined
+    work.record.provider,
+    operation.picksApply === true,
+    work.record.providerSwitchedAtFence
   )
   if (compatible.block) {
     refuseBatch(compatible.block)
@@ -260,7 +261,12 @@ export function admitJournalQueueBatch(
         queuedAt: first.card.queuedAt,
         deliveryMode: 'queue',
         unattended: false,
-        ...(run.options ? { options: run.options } : {}),
+        ...(run.options
+          ? {
+              options: run.options,
+              optionsAgent: run.targetSelection?.agent ?? work.record.provider
+            }
+          : {}),
         ...(run.targetSelection ? { targetSelection: run.targetSelection } : {})
       })
       changedIds.push(id)

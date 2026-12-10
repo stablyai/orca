@@ -38,6 +38,7 @@ import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-sur
 import type { Bot } from '../../../../shared/bot-types'
 import { isBotAttentionSilenced } from '../../../../shared/bot-notifications'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { agentSessionPendingQuestionFields } from '../../../../shared/notifications/agent-turn-notification-fields'
 
 export type StructuredAttentionWorkspaceLabels = { repoLabel?: string; worktreeLabel?: string }
 
@@ -193,6 +194,7 @@ export function createStructuredAttentionMobileDelivery(
           : {}),
         ...(summary ? { agentType: summary.agent } : {}),
         ...(summary?.latestPrompt ? { agentPrompt: summary.latestPrompt } : {}),
+        ...(news.agentState === 'blocked' ? agentSessionPendingQuestionFields(summary) : {}),
         ...(summary?.lastAssistantMessage
           ? { agentLastAssistantMessage: summary.lastAssistantMessage }
           : {})

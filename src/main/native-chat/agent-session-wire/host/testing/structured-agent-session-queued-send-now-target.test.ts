@@ -116,17 +116,17 @@ it('splits Send all where the target agent changes', () => {
   const r1 = row()
   const r2 = row({ agent: 'claude' })
   const r3 = row({ agent: 'codex' })
-  expect(queueBatchCompatibility([r1, r2], undefined, 'claude')).toMatchObject({
+  expect(queueBatchCompatibility([r1, r2], 'claude', true)).toMatchObject({
     runs: [{ cards: [r1, r2], options: null }]
   })
-  expect(queueBatchCompatibility([r1, r3], undefined, 'claude')).toMatchObject({
+  expect(queueBatchCompatibility([r1, r3], 'claude', true)).toMatchObject({
     runs: [
       { cards: [r1], options: null },
       { cards: [r3], options: null, targetSelection: { agent: 'codex' } }
     ]
   })
   // Unreleased, picks are ignored, so Send all batches into one run exactly as before.
-  expect(queueBatchCompatibility([r1, r3], undefined, undefined)).toMatchObject({
+  expect(queueBatchCompatibility([r1, r3], 'claude', false)).toMatchObject({
     runs: [{ cards: [r1, r3], options: null }]
   })
 })

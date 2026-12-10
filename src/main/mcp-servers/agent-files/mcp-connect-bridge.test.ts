@@ -485,3 +485,142 @@ describe('HttpBridge shutdown invariants', () => {
     }
   })
 })
+
+describe('HttpBridge reply routing', () => {
+  const initResult = { protocolVersion: '2025-11-25' }
+
+  it('answers an agent request whose id starts with the reconnect prefix', async () => {
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
+    const answers: JSONRPCMessage[] = []
+    const answered = deferred<void>()
+    clientSide.onmessage = (message) => {
+      answers.push(message)
+      if ('id' in message && message.id === 'orca-reconnect-client') {
+        answered.resolve()
+      }
+    }
+    await clientSide.start()
+
+    const upstream: UpstreamTransport = {
+      start: async () => {},
+      send: async (msg: JSONRPCMessage) => {
+        if ('id' in msg && 'method' in msg) {
+          upstream.onmessage?.({
+            jsonrpc: '2.0',
+            id: msg.id,
+            result: msg.method === 'initialize' ? initResult : { tools: [] }
+          })
+        }
+      },
+      terminateSession: async () => {},
+      close: async () => {},
+      setProtocolVersion: () => {}
+    }
+    const shutdown = deferred<void>()
+    const runPromise = new HttpBridge(
+      serverSide,
+      { on: true, url: 'http://127.0.0.1:1/mcp', headers: {} },
+      async () => ({ on: true, url: 'http://127.0.0.1:1/mcp', headers: {} }),
+      () => upstream,
+      50
+    ).run(shutdown.promise)
+
+    await clientSide.send(INIT_REQUEST)
+    await clientSide.send({ jsonrpc: '2.0', id: 'orca-reconnect-client', method: 'tools/list' })
+    await answered.promise
+
+    expect(answers.at(-1)).toEqual({
+      jsonrpc: '2.0',
+      id: 'orca-reconnect-client',
+      result: { tools: [] }
+    })
+    shutdown.resolve()
+    await runPromise
+    await clientSide.close()
+  })
+
+  it('keeps a replayed handshake answer apart from an agent request with the same id', async () => {
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
+    const answers = new Map<string | number, JSONRPCMessage[]>()
+    const retried = deferred<void>()
+    clientSide.onmessage = (message) => {
+      if ('id' in message && message.id !== undefined) {
+        answers.set(message.id, [...(answers.get(message.id) ?? []), message])
+        if (message.id === 2) {
+          retried.resolve()
+        }
+      }
+    }
+    await clientSide.start()
+
+    // The first session installed is generation 1, so the replay on the next one uses this id.
+    const collidingId = 'orca-reconnect-2'
+    let created = 0
+    let first: UpstreamTransport | null = null
+    const second: UpstreamTransport = {
+      start: async () => {},
+      send: async (msg: JSONRPCMessage) => {
+        if (!('id' in msg) || !('method' in msg)) {
+          return
+        }
+        if (msg.method === 'initialize') {
+          // The old session answers the agent's request while the handshake replays.
+          first?.onmessage?.({ jsonrpc: '2.0', id: collidingId, result: { tools: ['old'] } })
+        }
+        second.onmessage?.({
+          jsonrpc: '2.0',
+          id: msg.id,
+          result: msg.method === 'initialize' ? initResult : { tools: ['new'] }
+        })
+      },
+      terminateSession: async () => {},
+      close: async () => {},
+      setProtocolVersion: () => {}
+    }
+    const shutdown = deferred<void>()
+    const runPromise = new HttpBridge(
+      serverSide,
+      { on: true, url: 'http://127.0.0.1:1/mcp', headers: {} },
+      async () => ({ on: true, url: 'http://127.0.0.1:2/mcp', headers: {} }),
+      (): UpstreamTransport => {
+        created += 1
+        if (created > 1) {
+          return second
+        }
+        const upstream: UpstreamTransport = {
+          start: async () => {},
+          send: async (msg: JSONRPCMessage) => {
+            if (!('id' in msg) || !('method' in msg) || msg.id === collidingId) {
+              return
+            }
+            if (msg.method === 'initialize') {
+              upstream.onmessage?.({ jsonrpc: '2.0', id: msg.id, result: initResult })
+              return
+            }
+            throw new StreamableHTTPError(404, 'Session expired')
+          },
+          terminateSession: async () => {},
+          close: async () => {},
+          setProtocolVersion: () => {}
+        }
+        first = upstream
+        return upstream
+      },
+      50
+    ).run(shutdown.promise)
+
+    await clientSide.send(INIT_REQUEST)
+    await clientSide.send({ jsonrpc: '2.0', id: collidingId, method: 'tools/list' })
+    await clientSide.send({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
+    await retried.promise
+
+    expect(created).toBe(2)
+    expect(answers.get(collidingId)).toEqual([
+      { jsonrpc: '2.0', id: collidingId, result: { tools: ['old'] } }
+    ])
+    expect(answers.get(2)).toEqual([{ jsonrpc: '2.0', id: 2, result: { tools: ['new'] } }])
+    shutdown.resolve()
+    await runPromise
+    await clientSide.close()
+  })
+})

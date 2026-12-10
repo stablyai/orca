@@ -95,7 +95,7 @@ export function parseWorkspaceAttachmentInput(
     if (github) {
       return { provider: 'github', type: github.type, number: github.number, url: value }
     }
-    if (gitlab && Number.isSafeInteger(gitlab.number) && gitlab.number > 0) {
+    if (gitlab) {
       return { provider: 'gitlab', type: gitlab.type, number: gitlab.number, url: value }
     }
     if (jira) {
