@@ -143,5 +143,5 @@ export function listHiddenByRailPage(): boolean {
 
 /** Every rail exit from Settings goes through Settings' discard check; Cancel leaves everything as it was. */
 export function navigateFromRail(intent: () => void): void {
-  void leaveSettingsThen(() => useAppStore.getState().activeView === 'settings', intent)
+  void leaveSettingsThen(() => useAppStore.getState().settingsWindowOpen, intent)
 }

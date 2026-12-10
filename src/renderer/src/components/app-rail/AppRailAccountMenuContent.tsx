@@ -57,10 +57,7 @@ export function AppRailAccountMenuContent({
         // Why: Settings and Keyboard Shortcuts open the settings page, which focuses its search (or the deep-linked
         // pane). Radix refocuses the trigger in a timeout after closing, which could land after the page's own
         // focus; yielding lets the page keep it.
-        if (
-          useAppStore.getState().activeView === 'settings' &&
-          viewAtOpenRef.current !== 'settings'
-        ) {
+        if (useAppStore.getState().settingsWindowOpen && viewAtOpenRef.current !== 'settings') {
           event.preventDefault()
         }
         // If nothing took focus a frame later, hand it back to the button: a deep link (Keyboard Shortcuts) turns

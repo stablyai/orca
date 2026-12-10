@@ -43,7 +43,7 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
     unsubs.push(
       window.api.ui.onOpenWorkspaceBoard(() => {
         const store = useAppStore.getState()
-        if (store.activeView === 'settings' || !isWorkspaceBoardAvailable(store.settings)) {
+        if (store.settingsWindowOpen || !isWorkspaceBoardAvailable(store.settings)) {
           return
         }
         runBuiltInOrReplacement('workspace.openBoard', () => {
@@ -73,7 +73,7 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
   unsubs.push(
     window.api.ui.onOpenTasks(() => {
       const store = useAppStore.getState()
-      if (store.activeView === 'settings' || !store.repos.some((repo) => isGitRepoKind(repo))) {
+      if (store.settingsWindowOpen || !store.repos.some((repo) => isGitRepoKind(repo))) {
         return
       }
       runBuiltInOrReplacement('view.tasks', () => store.openTaskPage())

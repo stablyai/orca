@@ -1,23 +1,34 @@
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import { isSettingsNavigationTarget } from '../../../components/settings/navigation/settings-navigation-types'
+import {
+  readSettingsWindowMaximized,
+  writeSettingsWindowMaximized
+} from '../../../components/settings/window/settings-window-bounds'
 import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/floating-workspace-cohort'
 
 export function createUiSettingsActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
   return {
+    settingsWindowOpen: false,
+    settingsWindowMaximized: readSettingsWindowMaximized(),
+    setSettingsWindowMaximized: (maximized) => {
+      writeSettingsWindowMaximized(maximized)
+      set({ settingsWindowMaximized: maximized })
+    },
     openSettingsPage: () => {
+      if (get().settingsWindowOpen) {
+        return
+      }
       // Why: settings search is a transient filter; opening Settings shouldn't inherit hidden sections from last visit.
       get().setSettingsSearchQuery('')
       set((state) => ({
-        activeView: 'settings',
-        // Why: preserve the originating view so Settings back returns there (e.g. in-progress draft), not always terminal.
-        previousViewBeforeSettings:
-          state.activeView === 'settings' ? state.previousViewBeforeSettings : state.activeView
+        settingsWindowOpen: true,
+        // Why: legacy 'settings' views fold back to the page behind the window.
+        ...(state.activeView === 'settings'
+          ? { activeView: state.previousViewBeforeSettings }
+          : { previousViewBeforeSettings: state.activeView })
       }))
     },
-    closeSettingsPage: () =>
-      set((state) => {
-        return { activeView: state.previousViewBeforeSettings }
-      }),
+    closeSettingsPage: () => set({ settingsWindowOpen: false }),
     settingsNavigationTarget: null,
     openSettingsTarget: (target) => {
       if (!isSettingsNavigationTarget(target)) {

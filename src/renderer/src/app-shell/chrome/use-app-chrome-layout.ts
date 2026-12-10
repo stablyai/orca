@@ -23,7 +23,10 @@ export type AppChromeLayout = ReturnType<typeof useAppChromeLayout>
 
 /** Derive titlebar, tab-strip ownership and surface mount decisions from store state. */
 export function useAppChromeLayout() {
-  const activeView = useAppStore((s) => s.activeView)
+  const storeActiveView = useAppStore((s) => s.activeView)
+  // Maximized Settings lays the shell out as its own full page, as the Settings view always did.
+  const settingsPage = useAppStore((s) => s.settingsWindowOpen && s.settingsWindowMaximized)
+  const activeView = settingsPage ? 'settings' : storeActiveView
   const savedSidebarOpen = useAppStore((s) => s.sidebarOpen)
   const sidebarWidth = useAppStore((s) => s.sidebarWidth)
   // With the rail on, a rail page fills the width: the list collapses for layout only and the saved state is kept.

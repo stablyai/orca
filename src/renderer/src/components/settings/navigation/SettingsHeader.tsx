@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { X } from 'lucide-react'
+import { Maximize2, Minimize2, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { BreadcrumbButton } from '../../ui/breadcrumb-button'
 import { Button } from '../../ui/button'
+import { useAppStore } from '@/store/index'
 
 type SettingsHeaderProps = {
   groupTitle?: string
@@ -88,6 +89,7 @@ export function SettingsHeader({
         )}
       </nav>
       <div className="ml-auto min-w-0">{hostPicker}</div>
+      <SettingsWindowModeButton />
       <Button
         variant="ghost"
         size="icon-sm"
@@ -97,6 +99,27 @@ export function SettingsHeader({
         <X className="size-4" />
       </Button>
     </header>
+  )
+}
+
+/** Switches Settings between its floating window and the full page; the choice is remembered. */
+function SettingsWindowModeButton(): React.JSX.Element {
+  const t = useTranslate()
+  const maximized = useAppStore((s) => s.settingsWindowMaximized)
+  const setMaximized = useAppStore((s) => s.setSettingsWindowMaximized)
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      onClick={() => setMaximized(!maximized)}
+      aria-label={
+        maximized
+          ? t('settings.window.restore', 'Restore window')
+          : t('settings.window.maximize', 'Maximize window')
+      }
+    >
+      {maximized ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
+    </Button>
   )
 }
 

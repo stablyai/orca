@@ -145,6 +145,10 @@ export function sanitizeHydratedActiveView(
   if (value === 'plugins' && webClient) {
     return 'terminal'
   }
+  // Why: Settings is a floating window now; a view saved by an older build must not strand the app on it.
+  if (value === 'settings') {
+    return 'terminal'
+  }
   return value
 }
 

@@ -123,7 +123,7 @@ function startPerfNoticeLoop(): () => void {
   const isQuietTime = (): boolean =>
     Date.now() - lastKeyAt < TYPING_QUIET_MS ||
     useAppStore.getState().activeModal !== 'none' ||
-    useAppStore.getState().activeView === 'settings' ||
+    useAppStore.getState().settingsWindowOpen ||
     isResourceManagerOpen()
   const isIdle = (): boolean => disposed || !document.hasFocus() || !isPresenceConfirmed()
   const blocked: Gate = () => isIdle() || isQuietTime()

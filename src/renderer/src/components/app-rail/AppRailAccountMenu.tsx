@@ -128,7 +128,7 @@ export function AppRailAccountMenu({
         open={menuOpen}
         onOpenChange={(open) => {
           if (open) {
-            viewAtOpenRef.current = useAppStore.getState().activeView
+            viewAtOpenRef.current = useAppStore.getState().settingsWindowOpen ? 'settings' : 'other'
           }
           setMenuOpen(open)
           help.handleMenuOpenChange(open)

@@ -14,6 +14,7 @@ import { createWorktreeSlice } from './slices/worktrees/create-worktree-slice'
 import { createTerminalSlice } from './terminals/create-terminal-slice'
 import { createTabsSlice } from './slices/tabs/create-tabs-slice'
 import { createUISlice } from './slices/ui/create-ui-slice'
+import { installSettingsWindowAutoClose } from './slices/ui/settings-window-auto-close'
 import { createSettingsSlice } from './slices/settings/create-settings-slice'
 import { createKeybindingsSlice } from './slices/keybindings/keybindings'
 import { createGitHubSlice } from './github/github'
@@ -238,6 +239,8 @@ registerWorkspaceHttpLinkBrowserOpener(async (request) => {
   }
   return openWorkspaceBrowserTab(request)
 })
+
+installSettingsWindowAutoClose(useAppStore)
 
 // Name largest slices in renderer_memory_highwater breadcrumbs so OOM reports identify growth without local repro.
 registerRendererMemoryProfileContributor('store', () =>

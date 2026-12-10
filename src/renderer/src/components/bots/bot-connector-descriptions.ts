@@ -49,7 +49,7 @@ export function connectorDescription(id: BotConnectorId): string {
 
 /** The bot page's Connectors tab; from inside Settings, which lists them too, the dialog only closes. */
 export function manageConnectors(bot: Bot, entryKey?: string): void {
-  if (useAppStore.getState().activeView !== 'settings') {
+  if (!useAppStore.getState().settingsWindowOpen) {
     openBotConnectorsTab(bot, entryKey)
   }
 }
