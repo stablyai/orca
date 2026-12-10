@@ -56,9 +56,6 @@ export function matchCjkOrFallback(
     return []
   }
   if (terms.every(isPureCjkToken)) {
-    if (terms.length === 1) {
-      return []
-    }
     const expressions = terms.map(cjkRunToFtsExpression)
     return matchIn(expressions.join(' OR '), 'messages_cjk_fts')
   }

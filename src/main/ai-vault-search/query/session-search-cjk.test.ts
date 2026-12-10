@@ -170,6 +170,10 @@ describe('session search CJK substring retrieval', () => {
           .search({ query: '不存在词 the missingword' })
           .hits.map((hit) => hit.sessionId)
       ).toEqual([])
+      // Stop-word filtering collapsing plan.terms to a single CJK term still matches in OR fallback.
+      expect(
+        harness.engine.search({ query: '中文 and 中文' }).hits.map((hit) => hit.sessionId)
+      ).toEqual(['1'])
 
       // Mixed query retains ASCII typo repair (schedul -> scheduler) when exact/AND fails.
       addSyntheticSession(harness.db, { id: 4, role: 'user', text: 'scheduler job alpha' })
