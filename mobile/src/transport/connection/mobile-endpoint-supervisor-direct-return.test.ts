@@ -131,6 +131,33 @@ describe('returning from a live Relay to a reachable LAN', () => {
     }
   })
 
+  it('switches to a slow-to-authenticate direct path whose round trips are clearly faster', async () => {
+    vi.useFakeTimers()
+    const logical = new FakeLogicalClient('connected', 'relay')
+    answerAfter(logical, 120)
+    const openDirect = vi.fn(() => {
+      const session = new FakeSession('connecting')
+      answerAfter(session, 20)
+      // ast-grep-ignore: test-no-real-time-wait -- models a 5.2 s handshake; the suite runs under fake timers
+      setTimeout(() => session.publishState('connected'), 5_200)
+      return session
+    })
+    const supervisor = new MobileEndpointSupervisor(
+      logical,
+      host.id,
+      relay,
+      dependencies({ openDirect, directPath: 'tailscale', directProbeTimeoutMs: 12_000 })
+    )
+    try {
+      await supervisor.start()
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(logical.getActivePath()).toBe('tailscale')
+      expect(openDirect).toHaveBeenCalledTimes(3)
+    } finally {
+      supervisor.stop()
+    }
+  })
+
   it('waits out the dwell before returning to a LAN that just dropped to Relay', async () => {
     vi.useFakeTimers()
     const logical = new FakeLogicalClient('connected', 'lan')

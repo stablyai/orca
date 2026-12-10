@@ -118,6 +118,7 @@ export class DirectReturnProbe {
       this.schedule(this.hooks.hysteresis.isArrival() ? ARRIVAL_BLOCKED_RETRY_MS : undefined)
       return
     }
+    const startedAt = this.deps.now()
     const controller = new AbortController()
     this.activeProbe = controller
     this.hooks.beginOperation()
@@ -138,7 +139,7 @@ export class DirectReturnProbe {
       }
       if (
         !this.hooks.adoptsAtOnce() &&
-        !(await this.confirmsFasterDirect(successful, controller.signal))
+        !(await this.confirmsFasterDirect(successful, controller.signal, startedAt))
       ) {
         return
       }
@@ -171,7 +172,11 @@ export class DirectReturnProbe {
   }
 
   // Direct replaces a live Relay only when it is consistently and clearly faster; a tie keeps the path stable.
-  private async confirmsFasterDirect(candidate: RpcClient, signal: AbortSignal): Promise<boolean> {
+  private async confirmsFasterDirect(
+    candidate: RpcClient,
+    signal: AbortSignal,
+    startedAt: number
+  ): Promise<boolean> {
     const [directMs, relayMs] = await Promise.all([
       sampleRoundTripMs(candidate, this.deps.now, signal),
       this.hooks.sampleRelayRoundTripMs(signal)
@@ -188,7 +193,7 @@ export class DirectReturnProbe {
       this.hooks.hysteresis.recordDirectNotFaster(this.deps.now())
       return false
     }
-    return this.hooks.hysteresis.recordDirectSuccess(this.deps.now())
+    return this.hooks.hysteresis.recordDirectSuccess(this.deps.now(), startedAt)
   }
 
   private intervalMs(): number {

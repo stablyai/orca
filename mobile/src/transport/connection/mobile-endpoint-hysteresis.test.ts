@@ -38,6 +38,14 @@ describe('MobileEndpointHysteresis', () => {
     const stale = new MobileEndpointHysteresis()
     expect(successes(stale, [0, 5_000, 30_000])).toEqual([false, false, false])
 
+    // The gap runs from the last success to the next probe's start, not across its slow handshake.
+    const slow = new MobileEndpointHysteresis()
+    expect(
+      [slow.recordDirectSuccess(5_500, 0), slow.recordDirectSuccess(16_000, 10_500)].concat(
+        slow.recordDirectSuccess(26_500, 21_000)
+      )
+    ).toEqual([false, false, true])
+
     const backgrounded = new MobileEndpointHysteresis()
     successes(backgrounded, [0, 5_000])
     backgrounded.resetStreak()

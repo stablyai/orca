@@ -5,8 +5,9 @@ const TIMER_OBSERVATION_MS = 10_000
 const CONFIRMATION_PROBE_INTERVAL_MS = 5_000
 // After a live direct session fell back to Relay, stay put this long before trying to return.
 const FALLBACK_DWELL_MS = 60_000
-// A streak older than two confirmation gaps (e.g. across a trip to the background) no longer describes this network.
-const STREAK_MAX_GAP_MS = 2 * CONFIRMATION_PROBE_INTERVAL_MS
+// Measured from the last success to the next probe's start, so a slow handshake never ages its own streak;
+// room for one blocked tick (5 s + 5 s), not for a trip to the background.
+const STREAK_MAX_GAP_MS = 3 * CONFIRMATION_PROBE_INTERVAL_MS
 const FAILURE_COOLDOWN_MS = 60_000
 // Reachable but not faster: probing again soon would only repeat full dials for the same answer.
 const NOT_FASTER_COOLDOWN_MS = 60_000
@@ -27,11 +28,14 @@ export class MobileEndpointHysteresis {
   private arrived = false
   private lastArrivalUpgradeAt = -Infinity
 
-  recordDirectSuccess(now: number): boolean {
+  recordDirectSuccess(now: number, probeStartedAt = now): boolean {
     if (now < this.cooldownUntil) {
       return false
     }
-    if (this.lastDirectSuccessAt !== null && now - this.lastDirectSuccessAt > STREAK_MAX_GAP_MS) {
+    if (
+      this.lastDirectSuccessAt !== null &&
+      probeStartedAt - this.lastDirectSuccessAt > STREAK_MAX_GAP_MS
+    ) {
       this.resetProgress()
     }
     this.directObservationStartedAt ??= now
