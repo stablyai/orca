@@ -40,8 +40,7 @@ function failure(
   status: 'unavailable' | 'error',
   failureKind: UsageRateLimitFailureKind,
   error: string,
-  updatedAt: number,
-  apiKeyBilling?: true
+  updatedAt: number
 ): ProviderRateLimits {
   return {
     provider: 'muse',
@@ -50,12 +49,7 @@ function failure(
     updatedAt,
     error,
     status,
-    usageMetadata: {
-      source: 'cli',
-      attemptedSources: ['cli'],
-      failureKind,
-      ...(apiKeyBilling ? { apiKeyBilling } : {})
-    }
+    usageMetadata: { source: 'cli', attemptedSources: ['cli'], failureKind }
   }
 }
 
@@ -219,7 +213,7 @@ export async function fetchMuseRateLimits(
     }
     return reading.kind === 'ok'
       ? reading.limits
-      : failure('unavailable', reading.failureKind, reading.message, now(), reading.apiKeyBilling)
+      : failure('unavailable', reading.failureKind, reading.message, now())
   } catch (error) {
     if (options.signal?.aborted) {
       return cancelled()

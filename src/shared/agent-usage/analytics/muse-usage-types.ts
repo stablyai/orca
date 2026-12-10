@@ -1,5 +1,5 @@
 export type MuseUsageScope = 'orca' | 'all'
-export type MuseUsageRange = 'today' | '7d' | '30d' | '90d' | 'all'
+export type MuseUsageRange = '7d' | '30d' | '90d' | 'all'
 export type MuseUsageBreakdownKind = 'model' | 'project'
 
 export type MuseUsageScanState = {
