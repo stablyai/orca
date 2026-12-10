@@ -1,14 +1,31 @@
-import { describe, expect, it } from 'vitest'
+import { QueryClient } from '@tanstack/react-query'
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('../../../platform/haptics/haptics', () => ({
+  triggerSelection: () => {},
+  triggerSuccess: () => {},
+  triggerError: () => {}
+}))
 import { resolveSourceControlNextStep } from '../../../../../src/shared/source-control/decisions/source-control-next-step-decision'
 import type { GitLabWorkItemDetails } from '../../../../../src/shared/gitlab/gitlab-types'
 import { fetchWorktreeGitHubPRLink } from '../creation/mobile-pr-link'
 import { fetchHostedReviewForBranch, fetchPRForBranch } from '../github-operations/github-pr-rpc'
+import { createGitLabPrActionMutations } from './actions/gitlab-pr-actions'
+import { PrActionsEngine } from './actions/pr-actions-engine'
 import { prCheckKey } from './checks/pr-checks-presentation'
-import { gitlabDetailsToSidebarDetails } from './mobile-gitlab-mr-adapter'
+import { acceptPrComments } from './comments/pr-comment-read'
+import { gitlabDetailsToSidebarDetails, gitlabReviewToPrInfo } from './mobile-gitlab-mr-adapter'
+import type { GitLabMrSidebarDetails } from './mobile-gitlab-mr-queries'
 import { detectMobileHostedReviewProvider } from './mobile-gitlab-mr-rpc'
 import { classifyPrSidebarFailure, loadPrBranchReview } from './mobile-pr-sidebar-state'
+import { buildPrGateRows } from './overview/pr-tab-gates'
+import type { Translate } from '../../../i18n/mobile-i18n'
+
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
+
+const identityT: Translate = (_key, fallback, params) =>
+  (fallback ?? '').replace(/\{\{(\w+)\}\}/g, (_, k: string) => String(params?.[k] ?? ''))
 
 type MockReply =
   | { ok: true; result: unknown }
@@ -54,9 +71,9 @@ describe('detectMobileHostedReviewProvider', () => {
             provider: 'gitlab',
             review: null,
             canCreate: false,
-            blockedReason: 'detached_head',
-            nextAction: null,
-            reviewLookupOutcome: 'not_found'
+            blockedReason: 'existing_review',
+            nextAction: 'open_existing_review',
+            reviewLookupOutcome: 'found'
           }
         }
       }
@@ -135,7 +152,7 @@ describe('GitLab MR branch review loading and sidebar adaptation', () => {
     expect(classifyPrSidebarFailure('Run glab auth login to authenticate')).toBe('blocked')
   })
 
-  it('adapts pipeline jobs, strips threadId from non-resolvable comments, and keys GitLab jobs by id', () => {
+  it('adapts pipeline jobs, unresolved threads, approvals, and conflict gates for GitLab MRs', () => {
     const raw: GitLabWorkItemDetails = {
       item: {
         id: 'mr-42',
@@ -203,6 +220,36 @@ describe('GitLab MR branch review loading and sidebar adaptation', () => {
       gitlabJobId: 501,
       gitlabJobProjectRef: { host: 'gitlab.internal.corp', path: 'team/sub/app' }
     })
+    const pr = gitlabReviewToPrInfo({
+      provider: 'gitlab',
+      number: 42,
+      title: 'Fix runner cache',
+      state: 'open',
+      url: raw.item.url,
+      status: 'failure',
+      updatedAt: raw.item.updatedAt,
+      mergeable: 'UNKNOWN',
+      mergeStateStatus: 'not_approved',
+      baseRefName: 'main'
+    })
+    const gates = buildPrGateRows(
+      {
+        provider: 'gitlab',
+        pr,
+        details,
+        checks,
+        checksError: null,
+        gitlabApprovalState: raw.approvalState,
+        gitlabReviewers: raw.reviewers
+      },
+      identityT
+    )
+    expect(gates.map((g) => [g.key, g.tone])).toEqual([
+      ['checks', 'blocking'],
+      ['threads', 'waiting'],
+      ['approvals', 'waiting'],
+      ['conflicts', 'passed']
+    ])
   })
 
   it('resolves GitLab next-step decisions for conflicts, failed jobs, blockers, and mergeable MRs', () => {
@@ -268,5 +315,160 @@ describe('GitLab MR branch review loading and sidebar adaptation', () => {
         }
       })
     ).toEqual({ kind: 'merge' })
+  })
+
+  it('updates nested comments inside GitLabMrSidebarDetails without clobbering wrapper fields', () => {
+    const qc = new QueryClient()
+    const key = ['gitlab.mrDetails', 42]
+    const entry: GitLabMrSidebarDetails = {
+      details: {
+        item: {
+          id: 'mr-42',
+          type: 'pr',
+          number: 42,
+          title: 'MR',
+          state: 'open',
+          url: 'https://gitlab.example.com/g/p/-/merge_requests/42',
+          labels: [],
+          updatedAt: '2026-12-09T00:00:00Z',
+          author: 'alice'
+        },
+        body: 'desc',
+        comments: []
+      },
+      checks: [
+        { name: 'test: unit', status: 'completed', conclusion: 'success', url: '', gitlabJobId: 9 }
+      ],
+      approvalState: null,
+      reviewers: [],
+      projectRef: { host: 'gitlab.example.com', path: 'g/p' }
+    }
+    qc.setQueryData(key, entry, { updatedAt: 1_700_000_000_000 })
+    const added = {
+      id: 99,
+      author: 'alice',
+      authorAvatarUrl: '',
+      body: 'new comment',
+      createdAt: '2026-12-09T00:02:00Z',
+      url: ''
+    }
+    acceptPrComments(qc, key, [added])
+    const updated = qc.getQueryData<GitLabMrSidebarDetails>(key)
+    expect(updated?.details.comments).toEqual([added])
+    expect(updated?.checks).toEqual(entry.checks)
+    expect(qc.getQueryState(key)?.dataUpdatedAt).toBe(1_700_000_000_000)
+  })
+
+  it('preserves fork projectRef on job retries, serializes concurrent reviewers with fresh reads, and isolates actions by GitLab project', async () => {
+    const sent: { method: string; params: unknown }[] = []
+    const serverReviewers: { id: number; username: string; name: string; avatarUrl: string }[] = [
+      { id: 30, username: 'carol', name: 'Carol', avatarUrl: '' }
+    ]
+    const allUsers = [
+      { id: 10, username: 'alice', name: 'Alice', avatarUrl: '' },
+      { id: 20, username: 'bob', name: 'Bob', avatarUrl: '' },
+      { id: 30, username: 'carol', name: 'Carol', avatarUrl: '' }
+    ]
+    let releaseFirst!: () => void
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve
+    })
+    let updateCalls = 0
+    const client = mockClient(async (method, params) => {
+      sent.push({ method, params })
+      if (method === 'gitlab.workItemDetails') {
+        return {
+          ok: true,
+          result: {
+            item: {
+              id: 'mr-1',
+              type: 'mr',
+              number: 1,
+              title: 'MR',
+              state: 'opened',
+              url: 'https://gitlab.internal.corp/team/app/-/merge_requests/1',
+              labels: [],
+              updatedAt: '2026-12-09T00:00:00Z',
+              author: 'dev'
+            },
+            body: '',
+            comments: [],
+            reviewers: [...serverReviewers]
+          }
+        }
+      }
+      if (method === 'gitlab.updateMRReviewers') {
+        updateCalls += 1
+        if (updateCalls === 1) {
+          await firstGate
+        }
+        const ids =
+          params &&
+          typeof params === 'object' &&
+          'reviewerIds' in params &&
+          Array.isArray(params.reviewerIds)
+            ? params.reviewerIds
+            : []
+        serverReviewers.splice(
+          0,
+          serverReviewers.length,
+          ...allUsers.filter((u) => ids.includes(u.id))
+        )
+        return { ok: true, result: { ok: true, reviewers: [...serverReviewers] } }
+      }
+      return { ok: true, result: { ok: true } }
+    })
+    const forkRef = { host: 'gitlab.internal.corp', path: 'fork/app' }
+    const upstreamRef = { host: 'gitlab.internal.corp', path: 'team/app' }
+    const mutations = createGitLabPrActionMutations(client, 'repo-1::/tmp/wt', {
+      projectRef: upstreamRef,
+      checks: [
+        {
+          name: 'test: fork',
+          status: 'completed',
+          conclusion: 'failure',
+          url: '',
+          gitlabJobId: 77,
+          gitlabJobProjectRef: forkRef
+        }
+      ],
+      // Deliberately empty local cache: fresh host read must preserve existing reviewer 'carol'.
+      reviewers: [],
+      readAssignableUsers: () => allUsers
+    })
+    const first = mutations.requestReviewers({ prNumber: 1, reviewers: ['alice'] })
+    const second = mutations.requestReviewers({ prNumber: 1, reviewers: ['bob'] })
+    releaseFirst()
+    expect(await Promise.all([first, second])).toEqual([{ ok: true }, { ok: true }])
+    const updates = sent.filter((call) => call.method === 'gitlab.updateMRReviewers')
+    expect(updates.map((call) => call.params)).toEqual([
+      { repo: 'id:repo-1', iid: 1, reviewerIds: [30, 10], projectRef: upstreamRef },
+      { repo: 'id:repo-1', iid: 1, reviewerIds: [10, 30, 20], projectRef: upstreamRef }
+    ])
+    expect(await mutations.rerunChecks({ prNumber: 1 })).toEqual({ ok: true })
+    expect(sent.find((call) => call.method === 'gitlab.retryJob')).toEqual({
+      method: 'gitlab.retryJob',
+      params: { repo: 'id:repo-1', jobId: 77, projectRef: forkRef }
+    })
+
+    const engine = new PrActionsEngine({
+      mutations,
+      provider: 'gitlab',
+      prNumber: 1,
+      gitlabProject: upstreamRef,
+      refetch: () => {},
+      onChange: () => {}
+    })
+    await engine.setAutoMerge(true)
+    expect(engine.error).toBeTruthy()
+    engine.updateConfig({
+      mutations,
+      provider: 'gitlab',
+      prNumber: 1,
+      gitlabProject: forkRef,
+      refetch: () => {},
+      onChange: () => {}
+    })
+    expect(engine.error).toBeNull()
   })
 })
