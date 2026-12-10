@@ -229,7 +229,8 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     selectedHostId: hostSelection.selectedHostId,
     selectHost: hostSelection.handleSelectAddProjectHost,
     addLocalPath: handleAddLocalPath,
-    createStep: { setStep, setCreateParent }
+    createStep: { setStep, setCreateParent },
+    closeForFolderHandoff
   })
   useApplyEntryRequest({
     isOpen,

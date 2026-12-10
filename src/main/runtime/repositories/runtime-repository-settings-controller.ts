@@ -11,6 +11,7 @@ import { assertWslMoveRepoWritable } from '../../persistence/moving-wsl-projects
 import { teardownStops } from '../workspaces/removal/owned-session-teardown-policy'
 import { assertNoProjectWorktreeCreate } from '../../workspaces/creation/worktree-create-in-flight'
 import { releaseWorktreeCreatePreparationsForRepo } from '../../workspaces/creation/preparation/worktree-create-preparation-project-removal'
+import { refuseWslHostWindowsDrivePath } from '../terminal/launch/wsl-host-windows-drive-guard'
 
 const PROJECT_TERMINAL_STOP_BUDGET_MS = 10_000
 
@@ -162,12 +163,16 @@ export class RuntimeRepositorySettingsController {
           : {}
       return store.updateRepo(repo, { ...sanitizedUpdates, ...hookSettings, ...proven })
     }
-    const updated =
-      sanitizedUpdates.kind === 'git' && isFolderRepo(repo)
-        ? await (
-            await import('../../workspaces/catalog/folder-repo-git-conversion')
-          ).commitProvenRepoKindChange(store, repo, write, true)
-        : write({})
+    const upgradesToGit = sanitizedUpdates.kind === 'git' && isFolderRepo(repo)
+    if (upgradesToGit) {
+      // An agents-only folder on a WSL host's Windows drive never becomes a Git project.
+      await refuseWslHostWindowsDrivePath(repo.path)
+    }
+    const updated = upgradesToGit
+      ? await (
+          await import('../../workspaces/catalog/folder-repo-git-conversion')
+        ).commitProvenRepoKindChange(store, repo, write, true)
+      : write({})
     if (!updated) {
       throw new Error('repo_not_found')
     }

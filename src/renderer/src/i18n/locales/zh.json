@@ -31348,6 +31348,12 @@
       "repairOneWay": "修复无法撤销：之后这些工作区只能与 Git for Windows 配合使用。"
     }
   },
+  "wslHostWindowsDriveFolder": {
+    "choice": "保留在 {{drive}}，在 {{distro}} 中运行智能体",
+    "addForAgents": "保留在 Windows 上，在 {{distro}} 中运行智能体",
+    "updateHost": "请更新 {{distro}} 中的 Orca，以便在 Windows 驱动器上的文件夹中运行智能体。",
+    "warning": "仅用于智能体和终端。源代码管理、工作树和分支保留在 Windows 条目中。在 Windows 中所做的编辑会在刷新时显示。在大型文件夹中，搜索和快速打开可能较慢或超时。"
+  },
   "wslDriveUnc": {
     "label": "位置",
     "description": "Orca 目前通过 WSL 打开此项目，请改为在 {{drivePath}} 打开：Git 将在 Windows 上运行，在这里会快得多，终端和智能体仍留在 {{distro}} 中",

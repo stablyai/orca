@@ -34,6 +34,7 @@ import {
 } from './wsl-drive-runtime-ask-actions'
 import { saveWindowsRuntime } from './wsl-drive-runtime-ask-writes'
 import { WslDriveRuntimeAskNotes } from './WslDriveRuntimeAskNotes'
+import { WslDriveHostFolderChoice } from './WslDriveHostFolderChoice'
 
 type Step =
   | { kind: 'ask' }
@@ -253,6 +254,9 @@ export function WslDriveRuntimeProjectAsk({
                   <Button type="button" size="xs" variant="outline" onClick={clone}>
                     {t('wslDriveRuntimeAsk.project.clone', 'Clone into {{distro}}', { distro })}
                   </Button>
+                ) : null}
+                {hostId ? (
+                  <WslDriveHostFolderChoice {...{ projectId, name, distro, hostId }} />
                 ) : null}
                 <Button
                   type="button"

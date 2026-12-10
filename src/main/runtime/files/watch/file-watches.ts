@@ -29,16 +29,31 @@ import {
   closeFileExplorerWatcherInWatcherProcess,
   watchFileExplorerInWatcherProcess
 } from './file-watcher-host'
+import { findWslHostWindowsDrivePath } from '../../terminal/launch/wsl-host-windows-drive-guard'
 
 type RuntimeFileWatchHost = Pick<
   RuntimeFileCommandHost,
   'getRuntimeId' | 'requireStore' | 'resolveRuntimeFileTarget'
 >
 
+type RuntimeFileWatchesDeps = {
+  /** True for a WSL host's Windows-drive (drvfs) root, which inotify can't see Windows edits in. */
+  isWindowsDriveRoot: (rootPath: string) => Promise<boolean>
+  watchInWatcherProcess: typeof watchFileExplorerInWatcherProcess
+}
+
+const defaultDeps: RuntimeFileWatchesDeps = {
+  isWindowsDriveRoot: async (rootPath) => (await findWslHostWindowsDrivePath(rootPath)) !== null,
+  watchInWatcherProcess: watchFileExplorerInWatcherProcess
+}
+
 export class RuntimeFileWatches {
   private readonly windowsWatches = new WindowsRuntimeWatchPool()
 
-  constructor(private readonly host: RuntimeFileWatchHost) {}
+  constructor(
+    private readonly host: RuntimeFileWatchHost,
+    private readonly deps: RuntimeFileWatchesDeps = defaultDeps
+  ) {}
 
   async readFileExplorerDir(
     worktreeSelector: string,
@@ -73,12 +88,17 @@ export class RuntimeFileWatches {
         if (!rootStats.isDirectory()) {
           throw new Error('not_a_directory')
         }
+        // A WSL host's drvfs root: inotify misses edits made from Windows, and the delivery canary
+        // (it probes tmpdir) would still read healthy. Clients refresh this tree on window focus.
+        if (await this.deps.isWindowsDriveRoot(rootPath)) {
+          return { unsubscribe: async () => undefined, rootPaths: [target.path, rootPath] }
+        }
         if (process.platform === 'win32') {
           const close = await this.windowsWatches.watch(rootPath, callback, onTerminalError, signal)
           return { unsubscribe: close, rootPaths: [target.path, rootPath] }
         }
         // #5308/#8212: isolate native faults and blocking crawls from main/serve.
-        const dispose = await watchFileExplorerInWatcherProcess(
+        const dispose = await this.deps.watchInWatcherProcess(
           rootPath,
           callback,
           onTerminalError,
