@@ -33351,6 +33351,7 @@
         "waitingCountdown": "Waiting for Telegram · expires in {{time}}",
         "waiting": "Waiting for Telegram…",
         "startError": "Couldn't start Telegram setup. Check your connection and try again.",
+        "linkLimitError": "{{name}} already has {{count}} Telegram bots. Remove one, then try again.",
         "close": "Close",
         "copyLink": "Copy link",
         "openTelegram": "Open in Telegram",

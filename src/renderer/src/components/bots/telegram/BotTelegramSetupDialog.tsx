@@ -39,9 +39,12 @@ export function BotTelegramSetupDialog({
   bot,
   open,
   onOpenChange,
+  replaceTelegramBotId,
   initialStep = INITIAL_TELEGRAM_SETUP_STEP
 }: {
   bot: Bot
+  /** Reconnect: the link the new bot replaces once it pairs. */
+  replaceTelegramBotId?: string
   open: boolean
   onOpenChange: (open: boolean) => void
   initialStep?: TelegramSetupStep
@@ -72,7 +75,10 @@ export function BotTelegramSetupDialog({
     cancelActive()
     const seq = startSeq.current
     dispatch({ type: 'reset' })
-    const res = await calls.startPairing({ botId: bot.id })
+    const res = await calls.startPairing({
+      botId: bot.id,
+      ...(replaceTelegramBotId ? { replaceTelegramBotId } : {})
+    })
     if (seq !== startSeq.current) {
       // Closed or restarted while starting: this pairing is nobody's, so cancel it.
       void (res.ok && calls.cancelPairing({ pairingId: res.value.pairingId }))
@@ -85,7 +91,7 @@ export function BotTelegramSetupDialog({
     pairingIdRef.current = res.value.pairingId
     setNow(Date.now())
     dispatch({ type: 'pairing_started', pairing: res.value })
-  }, [bot.id, calls, cancelActive])
+  }, [bot.id, calls, cancelActive, replaceTelegramBotId])
 
   const shouldAutoStart = initialStep.kind === 'qr' && !initialStep.pairing && !initialStep.expired
   useEffect(() => {
