@@ -100,7 +100,7 @@ export function normalizeCompatibleLifecycleEvent(
     interactivePrompt: snapshot.interactivePrompt,
     waitKind:
       stateName === 'waiting'
-        ? hookWaitKind(eventName, snapshot.toolName, hookPayload.notification_type)
+        ? hookWaitKind(eventName, toolFields.toolName, hookPayload.notification_type)
         : undefined,
     lastAssistantMessage: snapshot.lastAssistantMessage,
     lastAssistantMessageIsToolOutput: snapshot.lastAssistantMessageIsToolOutput,
