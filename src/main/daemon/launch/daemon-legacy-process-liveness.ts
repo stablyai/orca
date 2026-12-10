@@ -1,5 +1,14 @@
 import { readFileSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
+import { monotonicNow } from '../../../shared/concurrency/deadline-settle-notifier'
+import { loadLibprocAddon } from '../../../shared/process-observation/darwin/libproc-addon'
+import {
+  isNativeReaderHealthy,
+  readFreshNativeTable,
+  registerNativeRequest
+} from '../../../shared/process-observation/darwin/libproc-native-reads'
+import { readPsStdoutBudgeted } from '../../../shared/process-observation/darwin/libproc-process-table'
+import { psLocaleEnvironment } from '../../../shared/process-observation/tables/ps-locale-environment'
 import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
 import { hasErrorCode } from '../endpoint/identity/daemon-process-inspection'
 import { currentSystemBootId, readSystemBootId } from '../../system/system-boot'
@@ -15,7 +24,6 @@ export function legacyDaemonProcessMayBeAlive(
   try {
     content = readFileSync(getDaemonPidPath(runtimeDir, protocolVersion), 'utf8')
   } catch (error) {
-    // EPERM on the pid file itself means unreadable, never another user's PID.
     return hasErrorCode(error, 'EPERM')
   }
   const parsed = parseDaemonPidFile(content)
@@ -26,8 +34,8 @@ export function legacyDaemonProcessMayBeAlive(
     process.kill(parsed.pid, 0)
     return true
   } catch (error) {
-    // Only on Windows may EPERM still stand for this user's daemon.
-    return hasErrorCode(error, 'EPERM') && !ownedByAnotherUser(error)
+    // EPERM proves nothing without a separate owner check; only ESRCH proves it gone.
+    return hasErrorCode(error, 'EPERM')
   }
 }
 
@@ -35,8 +43,8 @@ export function legacyDaemonProcessMayBeAlive(
  * The strict, non-blocking form, for callers that read false as "no daemon here": exit proof, and
  * discovery deciding whether a record may be deleted. Only a missing pid file (ENOENT), a whole record
  * stamped with another boot's id, or a whole record's positive pid naming no process (ESRCH) or, on
- * POSIX, another user's process (EPERM) proves the daemon gone; an unreadable or torn record, or one
- * naming no positive pid, may still stand for a live daemon.
+ * POSIX, a process positively verified to belong to another OS user proves the daemon gone; an
+ * unreadable or torn record, raw EPERM without UID proof, or a non-positive pid stays conservative.
  */
 export async function legacyDaemonMayStillRun(
   runtimeDir: string,
@@ -70,14 +78,71 @@ export async function legacyDaemonMayStillRun(
     process.kill(pid, 0)
     return true
   } catch (error) {
-    return !(hasErrorCode(error, 'ESRCH') || ownedByAnotherUser(error))
+    if (hasErrorCode(error, 'ESRCH')) {
+      return false
+    }
+    if (hasErrorCode(error, 'EPERM')) {
+      return !(await isPidProvenForeignUser(pid))
+    }
+    return true
   }
 }
 
-// Departs from "EPERM means alive": on POSIX it names another user's process, never this user's daemon.
-function ownedByAnotherUser(error: unknown): boolean {
-  return process.platform !== 'win32' && hasErrorCode(error, 'EPERM')
+/**
+ * Positive proof that `pid` belongs to another OS user on POSIX, so it cannot be this user's daemon.
+ * Never infers foreign ownership from EPERM alone: a same-uid or unreadable owner lookup stays false.
+ */
+async function isPidProvenForeignUser(pid: number): Promise<boolean> {
+  const selfUid = process.getuid?.()
+  if (selfUid === undefined) {
+    return false
+  }
+  if (process.platform === 'linux') {
+    try {
+      const info = await stat(`/proc/${pid}`)
+      return info.uid !== selfUid
+    } catch {
+      // hidepid=2 returns ENOENT for inaccessible live processes too; stay conservative.
+      return false
+    }
+  }
+  if (process.platform === 'darwin') {
+    const addon = loadLibprocAddon()
+    if (addon && isNativeReaderHealthy()) {
+      try {
+        const rows = await readFreshNativeTable(
+          addon,
+          { command: false, pids: [pid] },
+          registerNativeRequest(),
+          monotonicNow() + FOREIGN_UID_LOOKUP_TIMEOUT_MS
+        )
+        const row = Array.isArray(rows) ? rows.find((entry) => entry.pid === pid) : undefined
+        if (typeof row?.uid === 'number' && Number.isSafeInteger(row.uid)) {
+          return row.uid !== selfUid
+        }
+      } catch {
+        // Fall through to the budgeted /bin/ps lookup.
+      }
+    }
+    const stdout = await readPsStdoutBudgeted(['-p', String(pid), '-o', 'uid='], {
+      env: psLocaleEnvironment() ?? process.env,
+      timeoutMs: FOREIGN_UID_LOOKUP_TIMEOUT_MS,
+      maxOutputBytes: 256
+    }).catch(() => null)
+    if (stdout === null) {
+      return false
+    }
+    const trimmed = stdout.trim()
+    if (!/^\d+$/.test(trimmed)) {
+      return false
+    }
+    const ownerUid = Number(trimmed)
+    return Number.isSafeInteger(ownerUid) && ownerUid !== selfUid
+  }
+  return false
 }
+
+const FOREIGN_UID_LOOKUP_TIMEOUT_MS = 2_000
 
 /** After a reboot the pid may name another process; a record without a boot id keeps probing. */
 function startedInAnotherBoot(record: { bootId: string | null }, current: string | null): boolean {
