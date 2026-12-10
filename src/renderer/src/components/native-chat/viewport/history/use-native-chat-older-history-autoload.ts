@@ -5,6 +5,8 @@ import { NATIVE_CHAT_FOLLOW_REARM_PX } from '../scroll/native-chat-autoscroll'
 import type { NativeChatOlderPageResult } from './native-chat-pagination'
 
 export const NATIVE_CHAT_OLDER_HISTORY_PREFETCH_PX = 600
+/** Cap automatic underfill pages while following so folded backlogs cannot run away. */
+export const NATIVE_CHAT_MAX_FILL_PAGES = 4
 
 export type NativeChatOlderHistoryAutoload = {
   sentinelRef: (node: HTMLElement | null) => void
@@ -20,6 +22,7 @@ export type NativeChatOlderHistoryAutoload = {
 
 export function useNativeChatOlderHistoryAutoload({
   scrollRef,
+  contentRef,
   historyKey,
   isVisible,
   hasMore,
@@ -29,6 +32,7 @@ export function useNativeChatOlderHistoryAutoload({
   loadEarlier
 }: {
   scrollRef: React.RefObject<HTMLElement | null>
+  contentRef?: React.RefObject<HTMLElement | null>
   /** Include the paging generation so reconnects/resets clear old failures. */
   historyKey: string
   isVisible: boolean
@@ -42,9 +46,11 @@ export function useNativeChatOlderHistoryAutoload({
   const [sentinel, setSentinel] = useState<HTMLElement | null>(null)
   // A swapped transcript must not inherit another history’s failure.
   const [failedHistoryKey, setFailedHistoryKey] = useState<string | null>(null)
+  const [fillStoppedHistoryKey, setFillStoppedHistoryKey] = useState<string | null>(null)
   const [readFailedHistoryKey, setReadFailedHistoryKey] = useState<string | null>(null)
   // A result for a history that's no longer shown must not touch the current one's state.
   const currentKey = useRef(historyKey)
+  const fillRef = useRef({ key: '', pages: 0, height: 0 })
   useEffect(() => {
     currentKey.current = historyKey
   })
@@ -58,7 +64,8 @@ export function useNativeChatOlderHistoryAutoload({
   }
 
   const canObserve = typeof IntersectionObserver !== 'undefined'
-  const isAutoLoadEnabled = canObserve && failedHistoryKey !== historyKey
+  const isFillStopped = !autoLoad && fillStoppedHistoryKey === historyKey
+  const isAutoLoadEnabled = canObserve && failedHistoryKey !== historyKey && !isFillStopped
   const shouldObserve = isAutoLoadEnabled && isVisible && hasMore && !loadingEarlier
 
   // Let the lane own in-flight state so abandoned reads cannot strand a latch; stop on no progress to prevent endless observer reloads.
@@ -81,24 +88,41 @@ export function useNativeChatOlderHistoryAutoload({
     void loadRecorded()
   }
   // Lane callbacks change identity with their state; the observer must not.
-  const loadPageFromObserver = useEffectEvent((root: HTMLElement) => {
-    // Fill past the follow-end rearm threshold so even touch users can scroll into browsing mode.
-    if (
-      !shouldObserve ||
-      (!autoLoad &&
-        !(
-          root.clientHeight > 0 &&
-          root.scrollHeight <= root.clientHeight + NATIVE_CHAT_FOLLOW_REARM_PX
-        ))
-    ) {
-      return
+  const loadPageFromObserver = useEffectEvent(
+    (root: HTMLElement): Promise<NativeChatOlderPageResult> | 'latched' | null => {
+      if (!shouldObserve) {
+        return null
+      }
+      if (!autoLoad) {
+        const content = contentRef?.current
+        if (
+          !content ||
+          root.clientHeight <= 0 ||
+          root.scrollHeight > root.clientHeight + NATIVE_CHAT_FOLLOW_REARM_PX
+        ) {
+          return null
+        }
+        if (fillRef.current.key !== historyKey) {
+          fillRef.current = { key: historyKey, pages: 0, height: 0 }
+        }
+        const height = content.offsetHeight
+        if (
+          (fillRef.current.pages > 0 && height <= fillRef.current.height) ||
+          fillRef.current.pages >= NATIVE_CHAT_MAX_FILL_PAGES
+        ) {
+          setFillStoppedHistoryKey(historyKey)
+          return 'latched'
+        }
+        fillRef.current = { key: historyKey, pages: fillRef.current.pages + 1, height }
+      }
+      return loadRecorded()
     }
-    loadPage()
-  })
+  )
 
   const loadEarlierManually = (): void => {
     onManualLoad?.()
     setFailedHistoryKey(null)
+    setFillStoppedHistoryKey(null)
     setReadFailedHistoryKey(null)
     loadPage()
   }
@@ -110,50 +134,40 @@ export function useNativeChatOlderHistoryAutoload({
       return
     }
     let observing = true
-    let sentinelIntersecting = false
-    // Fill an underfilled viewport while following; prefetch 600px only while browsing or on first open.
+    let inFlight = false
     const observer = new IntersectionObserver(
       (entries) => {
-        if (!observing) {
+        if (!observing || inFlight || !entries.at(-1)?.isIntersecting) {
           return
         }
-        sentinelIntersecting = entries.at(-1)?.isIntersecting === true
-        if (sentinelIntersecting) {
-          loadPageFromObserver(root)
+        const pending = loadPageFromObserver(root)
+        if (pending === 'latched') {
+          observing = false
+          observer.disconnect()
+        } else if (pending) {
+          inFlight = true
+          void pending.then(
+            (result) => {
+              inFlight = false
+              if (result === 'failed' || result === 'unchanged') {
+                observing = false
+                observer.disconnect()
+              }
+            },
+            () => {
+              inFlight = false
+            }
+          )
         }
       },
-      {
-        root,
-        rootMargin: autoLoad ? `${NATIVE_CHAT_OLDER_HISTORY_PREFETCH_PX}px 0px 0px 0px` : '0px'
-      }
+      autoLoad
+        ? { root, rootMargin: `${NATIVE_CHAT_OLDER_HISTORY_PREFETCH_PX}px 0px 0px 0px` }
+        : { root, rootMargin: '0px', threshold: [0, 1] }
     )
     observer.observe(sentinel)
-
-    let resizeObserver: ResizeObserver | null = null
-    if (!autoLoad && typeof ResizeObserver !== 'undefined') {
-      resizeObserver = new ResizeObserver(() => {
-        if (observing && sentinelIntersecting) {
-          loadPageFromObserver(root)
-        }
-      })
-      const resizeTargets = new Set<Element>([root])
-      if (sentinel.parentElement && sentinel.parentElement !== root) {
-        resizeTargets.add(sentinel.parentElement)
-      }
-      for (const child of root.children) {
-        if (child !== sentinel) {
-          resizeTargets.add(child)
-        }
-      }
-      for (const target of resizeTargets) {
-        resizeObserver.observe(target)
-      }
-    }
-
     return () => {
       observing = false
       observer.disconnect()
-      resizeObserver?.disconnect()
     }
   }, [scrollRef, sentinel, shouldObserve, historyKey, autoLoad])
 

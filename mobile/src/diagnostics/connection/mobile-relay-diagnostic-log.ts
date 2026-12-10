@@ -40,6 +40,22 @@ function relayCloseDetail(error: Error): string {
   return `; origin=${error.originKind} close=${error.code}${reason ? ` reason="${reason}"` : ''}`
 }
 
+// Identical entries fold into a repeat count, so fired vs aborted reads as a hedge hit rate.
+const FOREGROUND_HEDGE_MESSAGES = {
+  fired: 'foreground hedge dialing a spare relay',
+  'relay-answered': 'foreground hedge aborted: retained relay answered',
+  'direct-won': 'foreground hedge aborted: direct path won'
+} as const
+
+export function logRelayForegroundHedge(
+  log: RelayRecoveryLog,
+  outcome: keyof typeof FOREGROUND_HEDGE_MESSAGES
+): void {
+  log(FOREGROUND_HEDGE_MESSAGES[outcome], undefined, {
+    code: outcome === 'fired' ? 'relay-hedge-fired' : 'relay-hedge-aborted'
+  })
+}
+
 export function logRelayDialFailure(
   log: RelayRecoveryLog,
   error: Error | null,
