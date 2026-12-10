@@ -121,15 +121,17 @@ function parseOrcaSessionObject(text: string): Record<string, string | null> | n
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
       return null
     }
-    const entries = Object.entries(parsed)
-    return entries.length > 0 &&
-      entries.every(
-        ([k, v]) =>
-          (k === SHARED_TOOL_PROCESS_BOT_FIELD || k.startsWith('ORCA_')) &&
-          (typeof v === 'string' || v === null)
-      )
-      ? (parsed as Record<string, string | null>)
-      : null
+    const out: Record<string, string | null> = {}
+    for (const [k, v] of Object.entries(parsed)) {
+      if (
+        (k !== SHARED_TOOL_PROCESS_BOT_FIELD && !k.startsWith('ORCA_')) ||
+        (typeof v !== 'string' && v !== null)
+      ) {
+        return null
+      }
+      out[k] = v
+    }
+    return Object.keys(out).length > 0 ? out : null
   } catch {
     return null
   }
@@ -149,11 +151,8 @@ async function isRemovableOrcaSessionFile(
   }
   // Any bot session file (closed stub or crash leftover) keeps its 7-day refusal window.
   if (record[SHARED_TOOL_PROCESS_BOT_FIELD] === '1') {
-    if (nowMs - file.mtimeMs < CLOSED_BOT_MARK_MS) {
-      return false
-    }
-    if (Object.keys(record).length === 1) {
-      return true
+    if (nowMs - file.mtimeMs < CLOSED_BOT_MARK_MS || Object.keys(record).length === 1) {
+      return nowMs - file.mtimeMs >= CLOSED_BOT_MARK_MS
     }
   }
   const fileUserData = record.ORCA_USER_DATA_PATH
