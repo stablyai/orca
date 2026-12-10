@@ -243,13 +243,38 @@ export function BotItemCommentCard({
             actions={quickReplies}
           />
         ) : null}
+        {notice?.kind === 'uploading' ? (
+          <div
+            role="status"
+            className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground"
+          >
+            <span>
+              {t(
+                'components.native-chat.composer.waitingForUpload',
+                'Waiting for upload to finish…'
+              )}
+            </span>
+            <button type="button" className="hover:underline" onClick={onDiscard}>
+              {t('bots.items.activity.discard', 'Discard')}
+            </button>
+          </div>
+        ) : null}
         {notice?.kind === 'sending' ? (
           <SendingNote key={notice.showAt} showAt={notice.showAt} />
         ) : null}
         {notice?.kind === 'failure' ? (
           // Desktop post never marks delivery ambiguous, so every failure here can be retried.
           <div className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
-            <span>{t('bots.items.activity.notSent', 'Not sent.')}</span>
+            <span>
+              {notice.uploadFailureReason === 'stalled'
+                ? t(
+                    'components.native-chat.composer.uploadStalled',
+                    'Upload stalled — check your connection and retry'
+                  )
+                : notice.uploadFailed
+                  ? t('components.native-chat.composer.uploadFailed', 'Upload failed')
+                  : t('bots.items.activity.notSent', 'Not sent.')}
+            </span>
             <button
               type="button"
               className="font-medium text-foreground hover:underline"

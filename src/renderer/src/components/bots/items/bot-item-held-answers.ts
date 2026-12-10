@@ -1,7 +1,7 @@
 // An ask's answers held on this device, in chat's draft store so a reload keeps them: picked or typed
 // on its card, until the host has the comment that sent them. What a held answer is, and how it is
 // stored, is the shared model's (src/shared/bots/bot-item-held-answers).
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import type { Translate } from '@/i18n/use-translate'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
@@ -17,6 +17,10 @@ import {
 import type { BotItemPendingIntent } from '../../../../../shared/bots/bot-item-pending-comments'
 import { useNativeChatDraft } from '../../native-chat/drafts/use-native-chat-draft'
 import {
+  holdNativeChatStagedInput,
+  type NativeChatStagedInput
+} from '../../native-chat/drafts/native-chat-draft-attachment-staging'
+import {
   readNativeChatDraftCache,
   writeNativeChatDraftCache
 } from '../../native-chat/drafts/native-chat-draft-views'
@@ -28,17 +32,35 @@ export function botItemHeldAnswersScope(bot: BotRef, itemUid: string, askId: str
   return `bot-item-answers:${botRefKey(bot)}:${itemUid}:${askId}`
 }
 
+function heldStagedInput(answers: BotItemHeldAnswers): NativeChatStagedInput {
+  return {
+    text: answers.flatMap((answer) => (answer?.words ? [answer.words] : [])).join('\n'),
+    attachments: answers.flatMap((answer) => (answer?.images ?? []).map((path) => ({ path })))
+  }
+}
+
 /** An ask's answers held on this device, per question line. */
 export function useBotItemHeldAnswers(
   scopeKey: string,
-  shape: BotItemQuestionShape
+  shape: BotItemQuestionShape,
+  boxScope?: string
 ): { held: (BotItemHeldAnswer | null)[]; hold: (answers: BotItemHeldAnswers) => void } {
   const { draft, setDraft } = useNativeChatDraft(scopeKey, NOT_COMPOSING)
   const held = useMemo(() => readBotItemHeldAnswers(shape, draft), [shape, draft])
   const hold = useCallback(
-    (answers: BotItemHeldAnswers) => setDraft(writeBotItemHeldAnswers(shape, answers)),
-    [setDraft, shape]
+    (answers: BotItemHeldAnswers) => {
+      if (boxScope) {
+        holdNativeChatStagedInput(boxScope, heldStagedInput(answers))
+      }
+      setDraft(writeBotItemHeldAnswers(shape, answers))
+    },
+    [boxScope, setDraft, shape]
   )
+  useEffect(() => {
+    if (boxScope) {
+      holdNativeChatStagedInput(boxScope, heldStagedInput(held))
+    }
+  }, [boxScope, held])
   return { held, hold }
 }
 

@@ -175,3 +175,139 @@ it('shows a phone reply on its own card and keeps it recoverable', async () => {
   })
   pending().discard(first.event.id)
 })
+
+it('prepares staged uploads before posting and preserves FIFO order across rapid sends', async () => {
+  const key = 'upload-fifo'
+  const firstPrepare = Promise.withResolvers<{ text: string; paths: readonly string[] }>()
+  const released: string[] = []
+  const posted: { text: string; paths: readonly string[] }[] = []
+  const sender = delivery(key, {
+    prepareAttachments: (entry) =>
+      entry.paths.length > 0
+        ? {
+            prepare: () => firstPrepare.promise,
+            release: () => released.push(entry.event.id)
+          }
+        : null,
+    post: async (entry) => {
+      posted.push({ text: String(entry.event.data.text), paths: entry.paths })
+      return { eventId: `e${posted.length + 10}` }
+    }
+  })
+  const pending = () => readPendingComments(key, [], sender)
+
+  pending().send('See [Image #1]', ['/local/shot.png'], 'e2')
+  pending().send('Follow-up', [], 'e2')
+
+  const [first, second] = pending().shown
+  expect(botItemPendingCommentNotice(first!)).toEqual({ kind: 'uploading' })
+  expect(botItemPendingCommentNotice(second!)?.kind).toBe('sending')
+  expect(posted).toEqual([])
+
+  firstPrepare.resolve({ text: 'See [Image #1]', paths: ['/remote/shot.png'] })
+  await setImmediate()
+  await setImmediate()
+
+  expect(posted).toEqual([
+    { text: 'See [Image #1]', paths: ['/remote/shot.png'] },
+    { text: 'Follow-up', paths: [] }
+  ])
+  expect(released).toEqual([first!.event.id])
+  expect(pending().shown[0]?.paths).toEqual(['/remote/shot.png'])
+})
+
+it('marks upload stalled after 30s without mayHaveArrived, keeps lease, and retries without re-uploading after success', async () => {
+  vi.useFakeTimers()
+  const key = 'upload-stall-retry'
+  let attempts = 0
+  let releaseCount = 0
+  const signals: AbortSignal[] = []
+  const posted: { text: string; paths: readonly string[] }[] = []
+  const sender = delivery(key, {
+    requestIds: false,
+    prepareAttachments: () => ({
+      prepare: ({ signal }) => {
+        attempts += 1
+        if (signal) {
+          signals.push(signal)
+        }
+        if (attempts === 1) {
+          return new Promise(() => {})
+        }
+        return Promise.resolve({ text: 'Ready @/remote/doc.txt', paths: ['/remote/shot.png'] })
+      },
+      release: () => {
+        releaseCount += 1
+      }
+    }),
+    post: async (entry) => {
+      posted.push({ text: String(entry.event.data.text), paths: entry.paths })
+      return { eventId: 'e20' }
+    }
+  })
+  const pending = () => readPendingComments(key, [], sender)
+
+  pending().send('Ready @/local/doc.txt', ['/local/shot.png'], 'e2')
+  await vi.advanceTimersByTimeAsync(30_000)
+
+  const stalled = firstPending(pending())
+  expect(signals[0]?.aborted).toBe(true)
+  expect(signals[0]?.reason).toBe('stalled')
+  expect(stalled.mayHaveArrived).toBeUndefined()
+  expect(releaseCount).toBe(0)
+  expect(posted).toEqual([])
+  expect(botItemPendingCommentNotice(stalled)).toEqual({
+    kind: 'failure',
+    canRetry: true,
+    uploadFailed: true,
+    uploadFailureReason: 'stalled'
+  })
+
+  pending().retry(stalled.event.id)
+  expect(botItemPendingCommentNotice(firstPending(pending()))).toEqual({ kind: 'uploading' })
+  await vi.runAllTimersAsync()
+
+  expect(attempts).toBe(2)
+  expect(releaseCount).toBe(1)
+  expect(posted).toEqual([{ text: 'Ready @/remote/doc.txt', paths: ['/remote/shot.png'] }])
+})
+
+it('aborts an active upload, releases its lease, and unblocks queued comments on discard', async () => {
+  const key = 'upload-discard'
+  let capturedSignal: AbortSignal | undefined
+  let released = false
+  const posted: string[] = []
+  const sender = delivery(key, {
+    prepareAttachments: (entry) =>
+      entry.paths.length > 0
+        ? {
+            prepare: ({ signal }) => {
+              capturedSignal = signal
+              return new Promise(() => {})
+            },
+            release: () => {
+              released = true
+            }
+          }
+        : null,
+    post: async (entry) => {
+      posted.push(String(entry.event.data.text))
+      return { eventId: 'e30' }
+    }
+  })
+  const pending = () => readPendingComments(key, [], sender)
+
+  pending().send('Uploading', ['/local/a.png'], 'e2')
+  pending().send('Queued after', [], 'e2')
+  const first = firstPending(pending())
+  await setImmediate()
+
+  pending().discard(first.event.id)
+  await setImmediate()
+  await setImmediate()
+
+  expect(capturedSignal?.aborted).toBe(true)
+  expect(capturedSignal?.reason).toBe('dismiss')
+  expect(released).toBe(true)
+  expect(posted).toEqual(['Queued after'])
+})

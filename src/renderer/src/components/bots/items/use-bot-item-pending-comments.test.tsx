@@ -6,17 +6,46 @@ import { botItemActorName } from '../../../../../shared/bots/bot-item-actor-name
 import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
 import { readNativeChatComposerDraft } from '../../native-chat/drafts/native-chat-composer-draft-store'
 import { writeNativeChatDraftCache } from '../../native-chat/drafts/native-chat-draft-views'
+import {
+  hasNativeChatStagedFiles,
+  reconcileNativeChatStagedDraft,
+  releaseNativeChatStagedFiles,
+  stageNativeChatDraftFile
+} from '../../native-chat/drafts/native-chat-draft-attachment-staging'
+import { nativeChatDraftScopeSupportsStagedRemoteUploads } from '../../native-chat/drafts/native-chat-draft-scope'
 import { botItemCommentDraftScope } from './bot-item-comment-draft'
 import { useBotItemPendingComments } from './use-bot-item-pending-comments'
 import { useBotItemView } from './use-bot-item-view'
 
 const host = vi.hoisted(() => ({
   showBotItem: vi.fn(),
-  commentOnBotItem: vi.fn()
+  commentOnBotItem: vi.fn(),
+  prepareUpload: vi.fn(),
+  uploadPaths: vi.fn(),
+  abortUpload: vi.fn()
 }))
 vi.mock('./use-bot-items', () => ({
   showBotItem: host.showBotItem,
   commentOnBotItem: host.commentOnBotItem
+}))
+vi.mock('../../native-chat/attachments/uploads/native-chat-session-attachment-upload', () => ({
+  prepareNativeChatSessionAttachmentUpload: host.prepareUpload,
+  uploadNativeChatSessionAttachmentPaths: host.uploadPaths,
+  abortNativeChatSessionAttachmentUpload: host.abortUpload
+}))
+vi.mock('../../native-chat/attachments/uploads/native-chat-attachment-owner', () => ({
+  resolveNativeChatRuntimeSessionAttachmentOwner: (session: {
+    sessionId: string
+    runtimeEnvironmentId: string | null
+  }) =>
+    session.runtimeEnvironmentId
+      ? {
+          kind: 'runtime-session' as const,
+          sessionId: session.sessionId,
+          environmentId: session.runtimeEnvironmentId,
+          pairingRevision: 1
+        }
+      : { kind: 'local' as const }
 }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 vi.mock('../bot-host-capability', () => ({ botHostTakes: () => true }))
@@ -219,4 +248,79 @@ it('stamps the shared viewer on optimistic pending comments so a teammate sees Y
   })
   const t = (_key: string, fallback: string) => fallback
   expect(botItemActorName(pendingEvent!, view.result.current.view.item!, t, sharedBot)).toBe('You')
+})
+
+it('enables staged remote uploads for bot-item-comment scopes while leaving BotGroupChat non-staged', () => {
+  expect(nativeChatDraftScopeSupportsStagedRemoteUploads(botItemCommentDraftScope(bot, 'i1'))).toBe(
+    true
+  )
+  expect(nativeChatDraftScopeSupportsStagedRemoteUploads('bot-group:room-1')).toBe(false)
+})
+
+it('rewrites staged local paths to remote host paths before posting and skips staging for local bots', async () => {
+  const remoteBot = { id: 'agent', hostId: 'runtime:env-1' } as const
+  const uid = 'staged-remote'
+  const scopeKey = botItemCommentDraftScope(remoteBot, uid)
+  const localPath = '/local/paste.png'
+  const remotePath = '/remote/uploads/paste.png'
+  stageNativeChatDraftFile(scopeKey, localPath)
+  host.prepareUpload.mockResolvedValue({
+    ok: true,
+    target: {
+      environmentId: 'env-1',
+      sessionId: 'bot-item:staged-remote',
+      expectedEnvironmentPairingRevision: 1,
+      expectedEnvironmentRuntimeId: 'rt-1'
+    }
+  })
+  host.uploadPaths.mockResolvedValue({
+    uploaded: [{ sourcePath: localPath, path: remotePath }],
+    failed: []
+  })
+  host.commentOnBotItem.mockResolvedValue({ eventId: 'e5' })
+
+  try {
+    const remoteHook = renderHook(() =>
+      useBotItemPendingComments(remoteBot, uid, [], {
+        sessionId: 'bot-item:staged-remote',
+        runtimeEnvironmentId: 'env-1',
+        worktreeId: 'wt-1'
+      })
+    )
+    act(() => {
+      remoteHook.result.current.send('Look [Image #1]', [localPath], 'e2')
+      // Clearing the box draft right after send must not prune the leased file while uploading.
+      reconcileNativeChatStagedDraft(scopeKey, { text: '', images: [], pastedTextFiles: {} })
+    })
+    expect(hasNativeChatStagedFiles(scopeKey)).toBe(true)
+    await waitFor(() => expect(host.commentOnBotItem).toHaveBeenCalledTimes(1))
+    expect(host.commentOnBotItem).toHaveBeenCalledWith(
+      remoteBot,
+      uid,
+      'Look [Image #1]',
+      [remotePath],
+      expect.any(String),
+      undefined,
+      false,
+      undefined,
+      undefined
+    )
+    expect(hasNativeChatStagedFiles(scopeKey)).toBe(false)
+
+    // Local bots (runtimeEnvironmentId: null) bypass staged upload preparation entirely.
+    host.uploadPaths.mockClear()
+    host.commentOnBotItem.mockClear()
+    const localHook = renderHook(() =>
+      useBotItemPendingComments(bot, 'local-plain', [], {
+        sessionId: 'bot-item:local-plain',
+        runtimeEnvironmentId: null
+      })
+    )
+    act(() => localHook.result.current.send('Plain', [], 'e2'))
+    expect(localHook.result.current.shown[0]?.uploadState).toBeUndefined()
+    await waitFor(() => expect(host.commentOnBotItem).toHaveBeenCalledTimes(1))
+    expect(host.uploadPaths).not.toHaveBeenCalled()
+  } finally {
+    releaseNativeChatStagedFiles(scopeKey)
+  }
 })

@@ -22,19 +22,32 @@ import { useTranslate } from '@/i18n/use-translate'
 import { botErrorMessage } from '../bot-presentation'
 import { botHostTakes } from '../bot-host-capability'
 import { commentOnBotItem } from './use-bot-items'
-import { returnBotItemCommentDraft } from './bot-item-comment-draft'
+import { botItemCommentDraftScope, returnBotItemCommentDraft } from './bot-item-comment-draft'
+import {
+  captureNativeChatStagedInput,
+  hasNativeChatStagedFiles,
+  hasRestoredNativeChatDraftPaths
+} from '../../native-chat/drafts/native-chat-draft-attachment-staging'
 import { readNativeChatDraftCache } from '../../native-chat/drafts/native-chat-draft-views'
 import { botItemClearDeliveredAnswers, botItemHeldAnswersScope } from './bot-item-held-answers'
 import { rereadBotItemView } from './use-bot-item-view'
 
 const usePendingComments = createBotItemPendingCommentsHook({ useEffect, useSyncExternalStore })
 
+export type BotItemPendingCommentAttachSession = {
+  sessionId: string
+  runtimeEnvironmentId: string | null
+  worktreeId?: string | null
+}
+
 export function useBotItemPendingComments(
   bot: BotRef & Partial<Pick<Bot, 'shareViewer'>>,
   uid: string,
-  events: readonly BotItemEvent[]
+  events: readonly BotItemEvent[],
+  attachSession?: BotItemPendingCommentAttachSession | null
 ): BotItemPendingComments {
   const t = useTranslate()
+  const scopeKey = botItemCommentDraftScope(bot, uid)
   const { shareViewer } = bot
   const person = shareViewer
     ? {
@@ -43,6 +56,32 @@ export function useBotItemPendingComments(
       }
     : undefined
   return usePendingComments(`${botRefKey(bot)}\0${uid}`, events, {
+    prepareAttachments: (entry) => {
+      if (
+        !attachSession?.runtimeEnvironmentId ||
+        (!hasNativeChatStagedFiles(scopeKey) && !hasRestoredNativeChatDraftPaths(scopeKey))
+      ) {
+        return null
+      }
+      const text = botItemPendingCommentText(entry)
+      const attachments = entry.paths.map((path) => ({ path }))
+      const stagedInput = captureNativeChatStagedInput(scopeKey, { text, attachments })
+      const session = {
+        sessionId: attachSession.sessionId,
+        runtimeEnvironmentId: attachSession.runtimeEnvironmentId,
+        ...(attachSession.worktreeId ? { worktreeId: attachSession.worktreeId } : {})
+      }
+      return {
+        prepare: async (controls) => {
+          const prepared = await stagedInput.prepare({ text, attachments }, session, controls)
+          return {
+            text: prepared.text,
+            paths: prepared.attachments?.map((attachment) => attachment.path) ?? []
+          }
+        },
+        release: () => stagedInput.release()
+      }
+    },
     post: (entry) =>
       commentOnBotItem(
         bot,

@@ -23,6 +23,12 @@ import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
 } from '../../native-chat/drafts/native-chat-composer-draft-store'
+import {
+  hasNativeChatStagedFiles,
+  reconcileNativeChatStagedDraft,
+  releaseNativeChatStagedFiles,
+  stageNativeChatDraftFile
+} from '../../native-chat/drafts/native-chat-draft-attachment-staging'
 import { readNativeChatDraftCache } from '../../native-chat/drafts/native-chat-draft-views'
 import { botItemCommentDraftScope } from './bot-item-comment-draft'
 import { botItemHeldAnswersScope, returnBotItemHeldAnswer } from './bot-item-held-answers'
@@ -746,4 +752,29 @@ it('preflights over-limit standalone plain comments and single-question quick an
     expect(multiHook.result.current.fromBox(over, [], null)).toEqual(alone)
   })
   expect(multiPosted).toEqual([])
+})
+
+it('retains staged uploads for held multi-question answers when the comment box clears and releases them when cleared', () => {
+  const uid = 'held-staged-upload'
+  const scope = botItemCommentDraftScope(bot, uid)
+  const localPath = '/local/held-shot.png'
+  stageNativeChatDraftFile(scope, localPath)
+  try {
+    const { hook } = steps(uid)
+    // Hold answer for question 0 with a staged image before the box clears.
+    act(() => {
+      expect(hook.result.current.fromBox('See [Image #1]', [localPath], 'e2:0')).toBeNull()
+    })
+    // Simulating BotItemCommentBox clearing the draft must NOT prune the held answer's staged file.
+    reconcileNativeChatStagedDraft(scope, { text: '', images: [], pastedTextFiles: {} })
+    expect(hasNativeChatStagedFiles(scope)).toBe(true)
+
+    // Clearing the held answer releases the staged file.
+    act(() => {
+      hook.result.current.steps!.pick(0, '')
+    })
+    expect(hasNativeChatStagedFiles(scope)).toBe(false)
+  } finally {
+    releaseNativeChatStagedFiles(scope)
+  }
 })
