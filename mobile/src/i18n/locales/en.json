@@ -1478,7 +1478,8 @@
       "sendTo": "Send to",
       "agentInWorkspace": "{{agent}} in this workspace",
       "anAgentInWorkspace": "Agent in this workspace",
-      "gitHubOnPr": "GitHub, on PR #{{number}}"
+      "gitHubOnPr": "GitHub, on PR #{{number}}",
+      "mergeRequest": "Merge Request"
     },
     "diffReviewFileSummary": {
       "changed": "Changed",
@@ -1536,7 +1537,10 @@
     "prSidebar": {
       "loading": "Loading pull request…",
       "notPermitted": "Not permitted — your GitHub account is not connected.",
-      "retryLoading": "Retry loading pull request"
+      "retryLoading": "Retry loading pull request",
+      "notPermittedGitLab": "Not permitted — your GitLab account is not connected.",
+      "loadingMr": "Loading merge request…",
+      "retryLoadingMr": "Retry loading merge request"
     },
     "richMarkdownEditor": {
       "linkUrl": "Link URL",
@@ -1982,8 +1986,9 @@
       "linkButton": "Link pull request"
     },
     "prViewPanel": {
-      "githubRemoteRequired": "This tab needs a GitHub remote to show pull request details. For other supported hosts, create a review from Changes and open it in your browser.",
-      "branchUnavailable": "Current branch unavailable."
+      "branchUnavailable": "Current branch unavailable.",
+      "hostUnsupportedPanel": "In-app review details are currently supported for GitHub and GitLab remotes. Create a review from Changes and open it in your browser.",
+      "supportedRemoteRequired": "This tab needs a GitHub or GitLab remote to show review details. For other supported hosts, create a review from Changes and open it in your browser."
     },
     "prActionsSection": {
       "unlinkFailed": "Failed to unlink pull request.",
@@ -1996,7 +2001,12 @@
       "reopenButton": "Reopen",
       "markReadyButton": "Ready for review",
       "reopenAccessibilityLabel": "Reopen pull request",
-      "unlinkButton": "Unlink"
+      "unlinkButton": "Unlink",
+      "mergeMrConfirmTitle": "Merge merge request?",
+      "closeMrConfirmTitle": "Close merge request?",
+      "closeMrConfirmMessage": "!{{number}} will be closed without merging.",
+      "reopenMrConfirmTitle": "Reopen merge request?",
+      "reopenMrConfirmMessage": "!{{number}} will be reopened."
     },
     "prCheckDetail": {
       "noDetails": "No details available.",
@@ -2009,7 +2019,8 @@
       "failing": "{{count}} failing",
       "passed": "{{count}} passed",
       "title": "Checks",
-      "openOnWeb": "Open {{name}} on the web"
+      "openOnWeb": "Open {{name}} on the web",
+      "emptyJobLog": "No job log available yet."
     },
     "commentCard": {
       "justNow": "just now",
@@ -2060,7 +2071,12 @@
       "refreshOrCreate": "Refresh to check again, or create a new PR for this branch.",
       "branchNotLinked": "{{branch}} is not linked to an open PR.",
       "currentBranchNotLinked": "The current branch is not linked to an open PR.",
-      "linkExistingPullRequest": "Link pull request"
+      "linkExistingPullRequest": "Link pull request",
+      "refreshOrCreateMr": "Refresh to check again, or create a new MR for this branch.",
+      "branchNotLinkedMr": "{{branch}} is not linked to an open MR.",
+      "currentBranchNotLinkedMr": "The current branch is not linked to an open MR.",
+      "linkedMrUnavailable": "Linked MR !{{number}} unavailable",
+      "linkExistingMergeRequest": "Link merge request"
     },
     "reviewerPickerDrawer": {
       "loadFailed": "Failed to load people",
@@ -2163,7 +2179,11 @@
       "editDescription": "Edit description",
       "edit": "Edit",
       "showLess": "Show less",
-      "showMore": "Show more"
+      "showMore": "Show more",
+      "moreActionsMr": "More merge request actions",
+      "unlinkMrConfirmTitle": "Unlink merge request?",
+      "unlinkMrConfirmMessage": "!{{number}} stays open on GitLab; this workspace stops tracking it.",
+      "createMergeRequest": "Create merge request"
     },
     "menu": {
       "refresh": "Refresh",
@@ -2174,14 +2194,18 @@
       "autoMerge": "Auto-merge",
       "markDraft": "Mark as draft",
       "unlink": "Unlink from workspace",
-      "close": "Close pull request"
+      "close": "Close pull request",
+      "openOnGitLab": "Open on GitLab",
+      "closeMr": "Close merge request",
+      "reopenMr": "Reopen merge request"
     },
     "mergeSheet": {
       "squashDetail": "One commit on {{base}}",
       "mergeDetail": "Keeps every commit",
       "rebaseDetail": "Replays each commit onto {{base}}",
       "title": "Merge #{{number}}",
-      "subtitle": "Into {{base}}"
+      "subtitle": "Into {{base}}",
+      "titleMr": "Merge !{{number}}"
     },
     "editSheet": {
       "title": "Edit title",
@@ -2252,7 +2276,10 @@
       "live": "Live",
       "askToFix": "Ask {{agent}} to fix",
       "askAiToFix": "Ask AI to fix",
-      "rerunFailed": "Rerun failed checks"
+      "rerunFailed": "Rerun failed checks",
+      "commentsSubtitleUnresolvedMr": "!{{number}} · {{count}} unresolved",
+      "commentsSubtitleAllMr": "!{{number}} · {{count}} in all",
+      "commentOnMr": "Comment on !{{number}}…"
     },
     "reviewersSheet": {
       "approvals_one": "{{count}} approval",
@@ -2262,7 +2289,8 @@
     "emptyState": {
       "commitsReady_one": "{{count}} commit on {{branch}} is ready to go into {{base}}.",
       "commitsReady_other": "{{count}} commits on {{branch}} are ready to go into {{base}}.",
-      "title": "No pull request yet"
+      "title": "No pull request yet",
+      "titleMr": "No merge request yet"
     },
     "gates": {
       "checksUnavailable": "Checks unavailable",
@@ -2303,6 +2331,40 @@
     },
     "checkStatus": {
       "cancelled": "Cancelled"
+    },
+    "gitlabMergeState": {
+      "mergedHint": "This merge request is already merged",
+      "closedHint": "This merge request is closed",
+      "draftHint": "This merge request is still a draft",
+      "conflictsHint": "GitLab reports merge conflicts",
+      "approvalRequiredHint": "GitLab requires approval before this MR can merge",
+      "changesRequestedHint": "A reviewer requested changes on this merge request",
+      "unresolvedThreadsLabel": "Unresolved threads",
+      "unresolvedThreadsHint": "GitLab requires unresolved discussions to be resolved before merge",
+      "checksMustPassLabel": "Checks must pass",
+      "checksMustPassHint": "GitLab requires the pipeline to succeed before this MR can merge",
+      "checksRunningHint": "The pipeline is still running",
+      "checkingHint": "GitLab is still computing this merge request status",
+      "blockedHint": "GitLab reports this merge request is blocked",
+      "unreportedHint": "GitLab has not reported a final merge status",
+      "mergeableChecksFailedHint": "GitLab says this MR can merge, but some pipeline jobs failed",
+      "mergeableChecksPendingHint": "GitLab says this MR can merge, but the pipeline is still pending",
+      "mergeableHint": "GitLab says this MR can merge",
+      "mergeConfirmMessage": "This will merge !{{number}} into its base branch."
+    },
+    "gitlabActions": {
+      "reviewerIdMissing": "Unable to resolve GitLab reviewer user ID.",
+      "autoMergeUnsupported": "Auto-merge is not available for GitLab merge requests.",
+      "markDraftUnsupported": "Marking as draft is not supported for GitLab merge requests.",
+      "noRetryableJobs": "No retryable failed GitLab jobs found.",
+      "commentActionUnsupported": "This comment action is not supported on GitLab merge requests."
+    },
+    "linkMrForm": {
+      "title": "Link existing merge request",
+      "referencePlaceholder": "!123 or https://gitlab.com/group/project/-/merge_requests/123",
+      "referenceLabel": "MR number or GitLab URL",
+      "linkNumber": "Link !{{number}}",
+      "linkButton": "Link merge request"
     }
   },
   "workspace": {
@@ -3050,7 +3112,8 @@
     },
     "prActionsEngine": {
       "mergeFailed": "Failed to merge pull request.",
-      "refreshFailed": "Failed to refresh pull request."
+      "refreshFailed": "Failed to refresh pull request.",
+      "refreshFailedMr": "Failed to refresh merge request."
     },
     "prAiTriageLaunch": {
       "promptNotSent": "The agent started, but the prompt wasn't sent.",
@@ -5105,7 +5168,8 @@
     },
     "hubTab": {
       "changes": "Changes",
-      "pullRequest": "Pull request"
+      "pullRequest": "Pull request",
+      "mergeRequest": "Merge request"
     },
     "screenState": {
       "noBranch": "No branch"
