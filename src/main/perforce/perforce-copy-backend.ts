@@ -1,4 +1,3 @@
-import { findBlockingDirectoryProcesses } from '../filesystem/blocking-directory-processes'
 import { removeHostTree } from '../filesystem/host-tree-removal'
 import { copyPlatformOf } from '../../shared/perforce/workspace-copy/workspace-copy-platform'
 import { readProcessesHoldingFolder } from '../windows/windows-folder-holders'
@@ -9,15 +8,10 @@ import {
 import { createWorkspaceCopyHost } from '../../shared/perforce/workspace-copy/workspace-copy-host'
 import { endWorkspaceCopyHolder } from './perforce-copy-holder-termination'
 import { listCopyHostProcesses } from './perforce-copy-host-processes'
+import { readPosixFolderHolders } from './perforce-copy-posix-folder-holders'
 import { SshHostNotServedError } from '../providers/ssh-host-not-served-error'
 
 let localBackend: WorkspaceCopyBackend | null = null
-
-// Why: a shell or agent working in a copy names no path on its command line; macOS and Linux show it by its cwd.
-async function posixFolderHolders(root: string): Promise<Map<number, string>> {
-  const found = await findBlockingDirectoryProcesses(root)
-  return new Map(found.map((holder) => [holder.pid, root]))
-}
 
 function createLocalBackend(): WorkspaceCopyBackend {
   const windows = process.platform === 'win32'
@@ -30,7 +24,7 @@ function createLocalBackend(): WorkspaceCopyBackend {
       listFolderHolders: windows
         ? readProcessesHoldingFolder
         : processTable
-          ? posixFolderHolders
+          ? readPosixFolderHolders
           : undefined,
       endProcess: processTable ? endWorkspaceCopyHolder : undefined
     })
