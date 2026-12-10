@@ -26,6 +26,9 @@ type PerforceCopyComposerChoiceState = {
   setChoice: (key: string, patch: Partial<PerforceCopyComposerChoice>) => void
 }
 
+/** The stream the composer shows for a project nobody has picked one for. */
+const DEFAULT_STREAM: WorkspaceCopyStreamChoice = { kind: 'child' }
+
 /** Keys a project's choice by its host too: one project id can be registered on several hosts. */
 export function perforceCopyChoiceKey(repoId: string, hostId: string | null | undefined): string {
   return `${hostId ?? ''}|${repoId}`
@@ -40,7 +43,7 @@ export const usePerforceCopyComposerChoiceStore = create<PerforceCopyComposerCho
         return {
           byRepo: {
             ...state.byRepo,
-            [key]: { ...(current ?? { stream: { kind: 'child' }, ready: null }), ...patch }
+            [key]: { ...(current ?? { stream: DEFAULT_STREAM, ready: null }), ...patch }
           }
         }
       })
@@ -105,7 +108,7 @@ export async function resolvePerforceCopyComposerChoice(
   const key = perforceCopyChoiceKey(repoId, hostId)
   const choiceNow = () => usePerforceCopyComposerChoiceStore.getState().byRepo[key]
   // Why before any await: once the composer hands off, another composer can change this choice.
-  const stream = (submitted ?? snapshotPerforceCopyChoices())[key]?.stream
+  const stream = (submitted ?? snapshotPerforceCopyChoices())[key]?.stream ?? DEFAULT_STREAM
   // Why: a create submitted before the host answered, or while it re-checks, waits for it, so a host
   // that cannot copy gets a shared-folder workspace instead of a create that fails.
   await readinessChecks.get(key)
@@ -118,5 +121,5 @@ export async function resolvePerforceCopyComposerChoice(
     }
   }
   const choice = choiceNow()
-  return choice?.ready ? { stream: stream ?? choice.stream } : undefined
+  return choice?.ready ? { stream } : undefined
 }

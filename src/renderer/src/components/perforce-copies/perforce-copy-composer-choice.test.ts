@@ -106,6 +106,13 @@ describe('resolvePerforceCopyComposerChoice', () => {
     await expect(resolvePerforceCopyComposerChoice('p4', null, submitted)).resolves.toEqual({
       stream: { kind: 'child', parent: '//game/dev' }
     })
+    // A submit before the composer stored any choice showed the default stream.
+    usePerforceCopyComposerChoiceStore.setState({ byRepo: {} })
+    const untouched = snapshotPerforceCopyChoices()
+    setChoice(key, { stream: { kind: 'same-stream' } })
+    await expect(resolvePerforceCopyComposerChoice('p4', null, untouched)).resolves.toEqual({
+      stream: { kind: 'child' }
+    })
   })
 
   it('reads the project on the host the composer picked', async () => {
