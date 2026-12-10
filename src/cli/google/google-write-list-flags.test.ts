@@ -28,6 +28,25 @@ function run(command: 'draft' | 'label', args: string[]) {
   return { done, call }
 }
 
+// An empty ref would quietly save a brand-new draft instead of revising, replying or forwarding.
+it('rejects an empty --draft instead of saving a new draft', async () => {
+  const { done, call } = run('draft', ['--draft', '', '--body', 'Shorter version'])
+  await expect(done).rejects.toThrow('Missing value for --draft')
+  expect(call).not.toHaveBeenCalled()
+})
+
+it('rejects an empty --reply-to instead of saving an unrelated new draft', async () => {
+  const { done, call } = run('draft', ['--reply-to', '', '--body', 'Thanks, Thursday works.'])
+  await expect(done).rejects.toThrow('Missing value for --reply-to')
+  expect(call).not.toHaveBeenCalled()
+})
+
+it('rejects an empty --forward instead of saving a new draft', async () => {
+  const { done, call } = run('draft', ['--forward', '', '--body', 'FYI'])
+  await expect(done).rejects.toThrow('Missing value for --forward')
+  expect(call).not.toHaveBeenCalled()
+})
+
 // An empty list would make the revision keep the saved Cc instead of the one the user passed.
 it('rejects a revision --cc that names only an empty group', async () => {
   const { done, call } = run('draft', [
