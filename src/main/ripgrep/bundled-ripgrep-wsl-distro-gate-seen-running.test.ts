@@ -198,11 +198,16 @@ describe('rg gate on a WSL project whose distro has a live watcher', () => {
     await disposing
   })
 
-  it('lists for a caller that asks for a fresh read, even with the watcher reporting in', async () => {
+  it('answers a fresh read from the list, not from the watcher reporting in', async () => {
     await startWatcher()
     await idleWithWatcher(4_000)
+    // Only the list can say "stopped" here: the watcher's frames say running. A list call leaked
+    // from another test can't satisfy this, since the answer itself must come from a list.
+    fake.listed = []
 
-    expect(await blockedWslDistroForPath(ROOT, null, { fresh: true })).toBeNull()
-    expect(vi.mocked(fake.list)).toHaveBeenCalledTimes(1)
+    expect(await blockedWslDistroForPath(ROOT, null, { fresh: true })).toEqual({
+      distro: fake.distro,
+      state: 'stopped'
+    })
   })
 })
