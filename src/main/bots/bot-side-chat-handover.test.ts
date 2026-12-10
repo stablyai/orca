@@ -639,7 +639,7 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
   it('hands an active Run over when an existing chat becomes the owner Home, and refuses a thread chat without closing', async () => {
     tmpDir = mkdtempSync(join(tmpdir(), 'orca-promote-home-'))
     db = new OrchestrationDb(join(tmpDir, 'orchestration.db'))
-    const bot = makeBot(HOME, 'codex')
+    const bot = makeBot(HOME, 'claude')
     const records = new Map<string, ReturnType<typeof agentSessionConversationView>>([
       [HOME, botRecord(HOME, 'Home')],
       [SIDE, botRecord(SIDE, 'Review lane')]
@@ -709,7 +709,7 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
       currentRunCoordinatorOrcaSessionId(db.getRun(run.id)!)
     ]).toEqual([SIDE, SIDE])
     // A thread-linked chat is refused before anything closes.
-    const threadBot = makeBot(SIDE, 'codex')
+    const threadBot = makeBot(SIDE, 'claude')
     currentBot = threadBot
     const refused = botChatSessions({ ...deps, isThreadLinked: () => true })
     await expect(
@@ -721,7 +721,7 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
   it('starts a fresh Home when the target stops while the old Home closes', async () => {
     tmpDir = mkdtempSync(join(tmpdir(), 'orca-promote-race-'))
     db = new OrchestrationDb(join(tmpDir, 'orchestration.db'))
-    const bot = makeBot(HOME, 'codex')
+    const bot = makeBot(HOME, 'claude')
     const records = new Map<string, ReturnType<typeof agentSessionConversationView>>([
       [HOME, botRecord(HOME, 'Home')],
       [SIDE, botRecord(SIDE, 'Review lane')]

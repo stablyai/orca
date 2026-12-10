@@ -3,16 +3,14 @@
 import type { Bot } from '../../shared/bot-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { botHomeRootOf, type BotHomeHost } from './bot-home-chat-name'
-import { botHomeOfChat } from './bot-conversation-acts-for'
+import { botHomeOfChat, botWorkPersonOfChat } from './bot-conversation-acts-for'
+import { botHome, botHomeActsFor, botHomeKey, type BotHomeOf } from '../../shared/bots/bot-home-of'
 import {
-  botHome,
-  botHomeActsFor,
-  botHomeKey,
-  botHomeOfSession,
-  sameBotHome,
-  type BotHomeOf
-} from '../../shared/bots/bot-home-of'
-import { adoptionRefusal, botHomeLifecycle, type AdoptionRefusal } from './bot-home-lifecycle'
+  adoptionRefusal,
+  adoptionRefusalMessage,
+  assertCallerHomeOf,
+  botHomeLifecycle
+} from './bot-home-lifecycle'
 import { startBotSession } from './bot-chat-runtime'
 import { requireStructuredHost } from './bot-structured-host'
 import { InvalidArgumentError } from '../runtime/rpc/core'
@@ -80,6 +78,8 @@ export type BotChatDependencies = {
   isThreadLinked?: (sessionId: string) => boolean
   /** Whose Home the chat acts for, so a teammate's side chat never becomes the owner's Home. */
   homeOfChat?: (bot: Bot, sessionId: string) => BotHomeOf
+  /** Whose chat it durably is, even when that teammate's share is gone; promotion requires owner. */
+  workPersonOf?: (bot: Bot, sessionId: string) => BotHomeOf
 }
 
 // One change per Home at a time, so two first messages cannot each create one; two people's Homes
@@ -87,19 +87,6 @@ export type BotChatDependencies = {
 const queues = new Map<string, Promise<void>>()
 const homeLockKey = (botId: string, of: BotHomeOf) => `${botId}:${botHomeKey(of)}`
 const sessionLockKey = (botId: string, root: string) => `${botId}:session:${root}`
-
-const ADOPTION_REFUSAL_MESSAGES: Record<AdoptionRefusal, string> = {
-  'same-chat': 'That chat is already the Home Chat.',
-  'already-home': 'That chat is already a Home Chat.',
-  'group-chat': 'A group chat can’t be the Home Chat.',
-  'thread-linked': 'A thread-linked chat can’t be the Home Chat.',
-  'other-person': 'That chat is another person’s Home Chat.',
-  'not-eligible': 'That chat can’t be the Home Chat.',
-  agent: 'That chat runs another agent and can’t be the Home Chat.'
-}
-
-const adoptionRefusalMessage = (refusal: AdoptionRefusal): string =>
-  ADOPTION_REFUSAL_MESSAGES[refusal]
 
 export function botChatSessions(deps: BotChatDependencies) {
   const requireBot = (botId: string): Bot => {
@@ -157,12 +144,7 @@ export function botChatSessions(deps: BotChatDependencies) {
   const reset = (botId: string, of: BotHomeOf, caller: string | null = null): Promise<string> =>
     underLock(homeLockKey(botId, of), botId, async (host, bot) => {
       // Recheck under the lock: a queued promotion may have moved the owner's Home since the caller was read.
-      if (of === 'owner' && caller !== null) {
-        const callerOf = botHomeOfSession(bot, caller, botHomeRootOf(host))
-        if (!callerOf || !sameBotHome(callerOf, of)) {
-          throw new InvalidArgumentError('Only the bot’s own Home Chat can start a new Home Chat.')
-        }
-      }
+      assertCallerHomeOf(host, bot, of, caller, 'start a new Home Chat')
       const retiring = botHome(bot, of)
       const key = sessionLockKey(botId, retiring ? botHomeRootOf(host)(retiring) : '')
       const sessionId = await runKeyedSerializedOperation(queues, key, () => replace(host, bot, of))
@@ -178,14 +160,7 @@ export function botChatSessions(deps: BotChatDependencies) {
   ): Promise<string> =>
     underLock(homeLockKey(botId, 'owner'), botId, async (host, bot) => {
       const rootOf = botHomeRootOf(host)
-      if (caller !== null) {
-        const callerOf = botHomeOfSession(bot, caller, rootOf)
-        if (!callerOf || !sameBotHome(callerOf, 'owner')) {
-          throw new InvalidArgumentError(
-            'Only the bot’s own Home Chat can make another chat its Home Chat.'
-          )
-        }
-      }
+      assertCallerHomeOf(host, bot, 'owner', caller, 'make another chat its Home Chat')
       const home = botHome(bot, 'owner')
       if (!home) {
         throw new InvalidArgumentError('This bot has no Home Chat to replace; open it first.')
@@ -193,6 +168,20 @@ export function botChatSessions(deps: BotChatDependencies) {
       const target = resolveTarget(bot, sessionId)
       if (!target) {
         throw new InvalidArgumentError('No chat of this bot takes mail with that id.')
+      }
+      // Already this Home: show the live session and retire nothing, including on a retry.
+      if (rootOf(target.sessionId) === rootOf(home)) {
+        return shown(host, bot, 'owner', target.sessionId)
+      }
+      // The durable person, not the mail fallback: a removed share must not launder its chat.
+      if (deps.workPersonOf && deps.workPersonOf(bot, target.sessionId) !== 'owner') {
+        throw new InvalidArgumentError('That chat is another person’s chat.')
+      }
+      const targetRecord = host.deps.store.getConversation(target.sessionId)
+      if (!targetRecord || targetRecord.provider !== bot.agent) {
+        throw new InvalidArgumentError(
+          `That chat runs ${targetRecord?.provider ?? 'another agent'}; only a ${bot.agent} chat can be this bot’s Home Chat.`
+        )
       }
       const refusal = adoptionRefusal(host, bot, 'owner', home, target.sessionId, deps)
       if (refusal !== null) {
@@ -204,6 +193,12 @@ export function botChatSessions(deps: BotChatDependencies) {
         adopt(host, bot, 'owner', home, target.sessionId)
       )
       if (!saved) {
+        const current = deps.bots.list().find((entry) => entry.id === bot.id)?.chatSessionId
+        if (current && current !== home && current !== target.sessionId) {
+          throw new InvalidArgumentError(
+            'That chat moved before it could be the Home Chat; a new Home Chat was started.'
+          )
+        }
         throw new InvalidArgumentError(adoptionRefusalMessage('not-eligible'))
       }
       // adopt reads the target before closing the old Home; the close awaits. Recheck the target it
@@ -350,6 +345,7 @@ export function runtimeBotChats(runtime: OrcaRuntimeService) {
       handOverReplacedBotChatRuns(runtime, bot, replaced, next, of),
     dropUnreadMail: (bot, replaced, why) => dropReplacedChatMail(runtime, bot.id, replaced, why),
     isThreadLinked: (sessionId) => isBotSessionThreadLinked(runtime, sessionId),
-    homeOfChat: (bot, sessionId) => botHomeOfChat(runtime, bot, sessionId)
+    homeOfChat: (bot, sessionId) => botHomeOfChat(runtime, bot, sessionId),
+    workPersonOf: (bot, sessionId) => botWorkPersonOfChat(runtime, bot, sessionId)
   })
 }
