@@ -23602,6 +23602,7 @@
     "orchestration": {
       "workerAutoClose": {
         "keepOpen": "開いたままにする",
+        "badge": "ワーカー",
         "bannerRunning": "完了の{{minutes}}分後に閉じます",
         "bannerFinished": "完了 · {{countdown}}後に閉じます",
         "bannerFinishedStatus": "ワーカーが完了 · まもなく閉じます",

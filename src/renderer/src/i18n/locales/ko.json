@@ -23896,6 +23896,7 @@
     "orchestration": {
       "workerAutoClose": {
         "keepOpen": "열어 두기",
+        "badge": "워커",
         "bannerRunning": "완료 {{minutes}}분 후 닫힘",
         "bannerFinished": "완료 · {{countdown}} 후 닫힘",
         "bannerFinishedStatus": "워커 완료 · 곧 닫힘",

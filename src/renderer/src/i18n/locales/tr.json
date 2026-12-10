@@ -24656,6 +24656,7 @@
     "orchestration": {
       "workerAutoClose": {
         "keepOpen": "Açık tut",
+        "badge": "Çalışan",
         "bannerRunning": "Tamamlandıktan {{minutes}} dk sonra kapanır",
         "bannerFinished": "Tamamlandı · {{countdown}} içinde kapanır",
         "bannerFinishedStatus": "Çalışan tamamlandı · yakında kapanır",

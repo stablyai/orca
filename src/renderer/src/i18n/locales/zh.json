@@ -23690,6 +23690,7 @@
     "orchestration": {
       "workerAutoClose": {
         "keepOpen": "保持打开",
+        "badge": "工作代理",
         "bannerRunning": "完成后 {{minutes}} 分钟关闭",
         "bannerFinished": "已完成 · {{countdown}}后关闭",
         "bannerFinishedStatus": "工作代理已完成 · 即将关闭",

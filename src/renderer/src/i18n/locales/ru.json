@@ -26091,6 +26091,7 @@
     "orchestration": {
       "workerAutoClose": {
         "keepOpen": "Оставить открытым",
+        "badge": "Воркер",
         "bannerRunning": "Закроется через {{minutes}} мин после завершения",
         "bannerFinished": "Завершён · закроется через {{countdown}}",
         "bannerFinishedStatus": "Воркер завершён · скоро закроется",
