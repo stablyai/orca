@@ -63,3 +63,11 @@ export function resolveGitBlameTarget(state: AppState, file: OpenFile): GitBlame
     return null
   }
 }
+
+/** Blame is measured against HEAD, so only views whose Modified text descends from HEAD show it. */
+export function showsHeadBlame(file: OpenFile): boolean {
+  return (
+    file.mode === 'edit' ||
+    (file.mode === 'diff' && (file.diffSource === 'unstaged' || file.diffSource === 'staged'))
+  )
+}
