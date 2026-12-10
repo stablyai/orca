@@ -65,7 +65,7 @@ export function assertWorkspaceAcceptsNewPty(
     )
   }
   // An offline bridge project starts no terminal or agent here; only a live session reattaches.
-  const offlineDistro = connectionId ? null : wslBridgeOfflineDistroOfPty(worktreeId, cwd)
+  const offlineDistro = connectionId ? null : wslBridgeOfflineDistroOfPty(store, worktreeId, cwd)
   if (offlineDistro) {
     return isDaemonSessionProvenLive(sessionId).then((live) => {
       if (!live) {
@@ -82,12 +82,22 @@ export function assertWorkspaceAcceptsNewPty(
   return assertFolderWorkspacePtyPathUsable(store, worktreeId, passiveWslRestore, connectionId)
 }
 
+/** The cwd, a repo worktree's path, or a folder workspace's folder: a reattach may carry no cwd. */
 function wslBridgeOfflineDistroOfPty(
+  store: Store | undefined,
   worktreeId: string | undefined,
   cwd: string | undefined
 ): string | null {
-  const worktreePath = worktreeId ? splitWorktreeIdForFilesystem(worktreeId)?.worktreePath : null
-  return wslBridgeOfflineDistroOfPath(cwd) ?? wslBridgeOfflineDistroOfPath(worktreePath)
+  const scope = worktreeId ? parseWorkspaceKey(worktreeId) : null
+  const selected =
+    store && scope?.type === 'folder' ? resolveSpawnFolder(store, scope.folderWorkspaceId) : null
+  const workspacePath =
+    selected?.kind === 'selected'
+      ? selected.value.workspace.folderPath
+      : worktreeId
+        ? splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
+        : null
+  return wslBridgeOfflineDistroOfPath(cwd) ?? wslBridgeOfflineDistroOfPath(workspacePath)
 }
 
 /** Only a spawn on this machine starts in a folder a WSL move can be taking. */
@@ -152,6 +162,9 @@ async function checkFolderWorkspacePtyPath(
   assertWslBridgePathOnline(workspace.folderPath)
   if (passiveWslRestore) {
     const blocked = await blockedWslDistroForPath(workspace.folderPath)
+    if (blocked?.state === 'offline') {
+      throw new WslBridgeOfflineError(blocked.distro)
+    }
     if (blocked) {
       throw new Error(wslDistroHoldMessage(blocked.distro, blocked.state))
     }

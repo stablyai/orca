@@ -74,3 +74,30 @@ describe('the WSL hosts switch off', () => {
     expect(selectWslHostEnvironmentUnavailableReason(useAppStore.getState())).toBe('turned-off')
   })
 })
+
+describe("main's capability", () => {
+  it('turns the offline state on in the window only when main says so', async () => {
+    const run = async (bridgeOffline: boolean | undefined): Promise<boolean> => {
+      useAppStore.setState(useAppStore.getInitialState(), true)
+      vi.stubGlobal('api', {
+        ...window.api,
+        runtimeEnvironments: {
+          wslHosts: {
+            onStatusChanged: () => () => {},
+            getStatuses: async () => [],
+            setVisibleWork: async () => {},
+            getCapability: async () => ({ serverFiles: true, bridgeOffline })
+          }
+        }
+      })
+      const unsubs: (() => void)[] = []
+      registerWslHostIpcBridge(unsubs)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      unsubs.forEach((unsub) => unsub())
+      return useAppStore.getState().wslBridgeOffline
+    }
+    expect(await run(true)).toBe(true)
+    // An older main sends no field: off.
+    expect(await run(undefined)).toBe(false)
+  })
+})

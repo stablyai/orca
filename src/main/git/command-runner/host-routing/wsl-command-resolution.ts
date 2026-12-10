@@ -1,3 +1,4 @@
+import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { assertWslDistroAllowed } from '@orca/process-host/wsl-distro-allowlist'
 import { resolveWindowsPathExecutable } from '@orca/process-host/windows-path-executable'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
@@ -172,6 +173,8 @@ export function resolveCommand(
       wslMode: null
     }
   }
+  // Every Git/gh/glab run in an offline bridge project stops here, user act or not (slice 10).
+  assertWslBridgePathOnline(cwdWsl ? cwd : null)
   const wslExe = windowsSystem32Binary('wsl.exe')
   // Every Git/gh/glab path into a distro resolves here, whichever spawn API then runs it.
   assertWslDistroAllowed(wslExe, ['-d', wsl.distro])

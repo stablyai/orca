@@ -1,23 +1,30 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as DistroGate from '../discovery/wsl-background-distro-gate'
 
-// No distro probe in these tests: a background read of a running distro passes the E9 gate.
-const blockedWslDistroForPath = vi.fn(async () => null)
-vi.mock('../filesystem/wsl-path-blocked-distro', () => ({
-  blockedWslDistroForPath,
-  WSL_UNC_RUNNING_LEASE_MS: 1000
+// The one WSL probe every gated read asks (a `wsl --list --running` behind a cache). The offline
+// decision must come before it, so these tests count it.
+const probe = vi.hoisted(() => vi.fn(async () => 'running' as const))
+vi.mock('../discovery/wsl-background-distro-gate', async (importOriginal) => ({
+  ...(await importOriginal<typeof DistroGate>()),
+  readWslDistroRunningState: probe
 }))
-const isDaemonSessionProvenLive = vi.fn(async () => false)
+vi.mock('@orca/process-host/wsl-distro-allowlist', () => ({ assertWslDistroAllowed: vi.fn() }))
+const isDaemonSessionProvenLive = vi.hoisted(() => vi.fn(async () => false))
 vi.mock('../../runtime/terminal/stop/terminal-update-admission', () => ({
   isDaemonSessionProvenLive
 }))
 
-const { guardWslUncPathAccess, WslBridgeOfflineError, WslDistroStoppedError } =
+const { assertWslUncPathRunning, blockedWslDistroForPath, guardWslUncPathAccess } =
   await import('../filesystem/wsl-unc-access-gate')
+const { resolveCommand } =
+  await import('../../git/command-runner/host-routing/wsl-command-resolution')
 const { assertWorkspaceAcceptsNewPty } = await import('../../ipc/pty/host-env/spawn-cwd')
 const {
   noteWslBridgeOffline,
   resetWslBridgeOfflineForTests,
+  runAsWslBridgeMove,
   setWslBridgeOfflineProjectRoots,
+  WslBridgeOfflineError,
   wslBridgeOfflineDistroOfPath,
   wslBridgeOfflineProjectRoots,
   wslBridgeOfflineQaOverride
@@ -37,11 +44,16 @@ const catalog = {
 
 const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
 
+/** Git, gh (PR refresh) and glab all resolve their wsl.exe command here before any spawn. */
+const gitIn = (cwd: string) => resolveCommand('git', ['status'], cwd)
+const ghIn = (cwd: string) => resolveCommand('gh', ['pr', 'view', '--json', 'number'], cwd)
+
 describe('the offline end state for leftover bridge projects', () => {
   beforeEach(() => {
     Object.defineProperty(process, 'platform', { value: 'win32' })
     setWslBridgeOfflineProjectRoots(() => wslBridgeOfflineProjectRoots(catalog))
     isDaemonSessionProvenLive.mockResolvedValue(false)
+    probe.mockClear()
   })
   afterEach(() => {
     Object.defineProperty(process, 'platform', platform)
@@ -49,12 +61,14 @@ describe('the offline end state for leftover bridge projects', () => {
   })
 
   describe('gate off (the default)', () => {
-    it('changes nothing: reads, user acts and terminals reach the bridge project as today', async () => {
+    it('changes nothing: reads probe and run, Git and gh resolve to wsl.exe, terminals start', async () => {
       const access = vi.fn(async () => 'read')
       await expect(guardWslUncPathAccess(REPO, access)).resolves.toBe('read')
       await expect(guardWslUncPathAccess(REPO, access, { wake: true })).resolves.toBe('read')
       expect(access).toHaveBeenCalledTimes(2)
-      expect(wslBridgeOfflineDistroOfPath(REPO)).toBeNull()
+      expect(probe).toHaveBeenCalled()
+      expect(gitIn(REPO).wsl?.distro).toBe('Ubuntu')
+      expect(ghIn(REPO).wsl?.distro).toBe('Ubuntu')
       await expect(
         Promise.resolve(assertWorkspaceAcceptsNewPty(undefined, `r1::${REPO}`, 's1', REPO))
       ).resolves.toBeUndefined()
@@ -62,32 +76,37 @@ describe('the offline end state for leftover bridge projects', () => {
   })
 
   describe('gate on', () => {
-    beforeEach(() => {
-      noteWslBridgeOffline(true)
-      blockedWslDistroForPath.mockClear()
-    })
+    beforeEach(() => noteWslBridgeOffline(true))
 
-    it('refuses Git and file reads, background or a user act, without running them', async () => {
+    it('the chokepoint answers offline before any WSL probe, user act or not', async () => {
+      await expect(blockedWslDistroForPath(`${REPO}\\src`)).resolves.toEqual({
+        distro: 'Ubuntu',
+        state: 'offline'
+      })
+      await expect(assertWslUncPathRunning(WORKTREE)).rejects.toBeInstanceOf(WslBridgeOfflineError)
       const access = vi.fn(async () => 'read')
-      for (const path of [REPO, `${REPO}\\src\\index.ts`, WORKTREE]) {
-        await expect(guardWslUncPathAccess(path, access)).rejects.toBeInstanceOf(
-          WslBridgeOfflineError
-        )
-        // A click can't lift it: the bridge is gone, not stopped.
-        await expect(guardWslUncPathAccess(path, access, { wake: true })).rejects.toBeInstanceOf(
-          WslBridgeOfflineError
-        )
-      }
+      await expect(guardWslUncPathAccess(REPO, access)).rejects.toBeInstanceOf(
+        WslBridgeOfflineError
+      )
+      // A click can't lift it: the bridge is gone, not stopped.
+      await expect(guardWslUncPathAccess(REPO, access, { wake: true })).rejects.toBeInstanceOf(
+        WslBridgeOfflineError
+      )
       expect(access).not.toHaveBeenCalled()
-      // Never asks WSL whether the distro runs (E9: offline probes nothing).
-      expect(blockedWslDistroForPath).not.toHaveBeenCalled()
+      expect(probe).not.toHaveBeenCalled()
     })
 
-    it('is a stopped-distro refusal to existing handlers, so they keep rows and never retry into it', async () => {
+    it('refuses Git (commit, push, pull run here too) and gh PR reads before resolving wsl.exe', () => {
+      expect(() => gitIn(REPO)).toThrow(WslBridgeOfflineError)
+      expect(() => gitIn(WORKTREE)).toThrow(WslBridgeOfflineError)
+      expect(() => ghIn(REPO)).toThrow(WslBridgeOfflineError)
+      expect(probe).not.toHaveBeenCalled()
+    })
+
+    it('carries its own code and copy, never the "start it" offer of a stopped distro', async () => {
       const error = await guardWslUncPathAccess(REPO, async () => 'read').catch((e) => e)
-      expect(error).toBeInstanceOf(WslDistroStoppedError)
-      expect(error.message).toContain('offline')
-      expect(error.distro).toBe('Ubuntu')
+      expect(error.code).toBe('WSL_BRIDGE_OFFLINE')
+      expect(error.message).not.toMatch(/start it|not running/)
     })
 
     it('starts no terminal or agent in the project', async () => {
@@ -107,13 +126,40 @@ describe('the offline end state for leftover bridge projects', () => {
       ).resolves.toBeUndefined()
     })
 
+    it('lets the move read the project it is moving, and only inside the move', async () => {
+      await expect(runAsWslBridgeMove(async () => gitIn(REPO).wsl?.distro)).resolves.toBe('Ubuntu')
+      expect(() => gitIn(REPO)).toThrow(WslBridgeOfflineError)
+    })
+
     it('covers local projects only, never other distro paths such as an agent home', () => {
       expect(wslBridgeOfflineDistroOfPath(CODEX_HOME)).toBeNull()
+      expect(() => gitIn(CODEX_HOME)).not.toThrow()
       expect(wslBridgeOfflineDistroOfPath('\\\\wsl.localhost\\Ubuntu\\srv\\ssh')).toBeNull()
       expect(wslBridgeOfflineDistroOfPath('\\\\wsl.localhost\\Ubuntu\\home\\dev\\app2')).toBeNull()
       // A Windows drive seen through the distro is a C:\ project's, not the bridge's.
       expect(wslBridgeOfflineDistroOfPath('\\\\wsl.localhost\\Ubuntu\\mnt\\c\\src')).toBeNull()
       expect(wslBridgeOfflineDistroOfPath('\\\\wsl.localhost\\Debian\\notes\\a.md')).toBe('Debian')
+    })
+
+    it('covers a bridge project saved under a drive letter mapped into the distro', async () => {
+      const { lastKnownWslMappedDrives } =
+        await import('../filesystem/wsl-mapped-drive-last-known-read')
+      lastKnownWslMappedDrives.set('W', {
+        share: '\\\\wsl.localhost\\Ubuntu\\home\\dev',
+        at: Date.now(),
+        lookup: 'read'
+      })
+      setWslBridgeOfflineProjectRoots(() => ['W:\\mapped-app'])
+      try {
+        expect(wslBridgeOfflineDistroOfPath('W:\\mapped-app\\src')).toBe('Ubuntu')
+        await expect(blockedWslDistroForPath('W:\\mapped-app')).resolves.toMatchObject({
+          state: 'offline'
+        })
+        expect(wslBridgeOfflineDistroOfPath('W:\\other')).toBeNull()
+        expect(probe).not.toHaveBeenCalled()
+      } finally {
+        lastKnownWslMappedDrives.delete('W')
+      }
     })
 
     it('stays off away from Windows', () => {
