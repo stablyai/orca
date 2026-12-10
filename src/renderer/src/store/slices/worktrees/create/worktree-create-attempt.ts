@@ -19,7 +19,8 @@ export async function runCreateAttempt(
   attempt: WorktreeCreateAttempt,
   target: RuntimeClientTarget,
   clientCreateSettings: ClientWorktreeCreateSettings = {},
-  clientHookSettings?: ShippedRepoHookSettings
+  clientHookSettings?: ShippedRepoHookSettings,
+  onHookSettingsAccepted?: () => void
 ): Promise<CreateAttemptOutcome> {
   const provisionedRoot = request.options?.provisionedRoot
   const create = async (
@@ -47,7 +48,8 @@ export async function runCreateAttempt(
             request,
             { ...attempt, parentWorkspace },
             clientCreateSettings,
-            clientHookSettings
+            clientHookSettings,
+            onHookSettingsAccepted
           )
   try {
     return { result: await create(attempt.parentWorkspace), droppedParent: false }
@@ -59,7 +61,8 @@ export async function runCreateAttempt(
         unnested,
         target,
         clientCreateSettings,
-        clientHookSettings
+        clientHookSettings,
+        onHookSettingsAccepted
       )
     }
     if (!attempt.parentWorkspace || !isRuntimeLineageParentMissingError(error)) {
