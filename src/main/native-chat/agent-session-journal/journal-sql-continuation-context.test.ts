@@ -13,6 +13,17 @@ import {
   settleJournalLazyOutputs,
   storeJournalItemOutput
 } from './journal-stored-output'
+import {
+  ContinuedTranscriptMarkers,
+  readContinuedFileExcerpt
+} from '../conversation-context/agent-session-continued-transcript'
+import { projectStructuredAgentSessionMessages } from '../../../shared/agent-session/view/structured-agent-session-message-projection'
+import { projectSavedChatContextItems } from '../conversation-context/agent-session-saved-prompt-text'
+import { buildAgentSessionHandoffContext } from '../../../shared/native-chat/transcript/agent-session-handoff-context'
+import { writeContinuationContext } from '../agent-session-wire/recovery/structured-agent-session-continuation-context'
+import { buildStructuredAgentSessionProviderHandoffText } from '../agent-session-wire/operations/structured-agent-session-provider-handoff'
+import { journalSqlReads } from './journal-sql-reads'
+import { readJournalSqlPoint } from './journal-sql-point-read'
 
 const target = { sessionId: 'chat', epoch: 'epoch' }
 // Three UTF-8 bytes per character: the row passes 64 KiB in bytes, not in characters.
@@ -97,7 +108,7 @@ it('uses the inline preview for a continued compressed output and restores full 
     expect(item.body.kind).toBe('tool-call')
     if (item.body.kind === 'tool-call') {
       expect(item.body.output).toEqual({
-        head: `${OUTPUT.slice(0, 512)}\n…\n${OUTPUT.slice(-512)}`,
+        head: '',
         byteLength: OUTPUT.length,
         digest: 'd-tool',
         truncated: false
@@ -128,12 +139,17 @@ it('falls back to the inline preview on spill when a stored blob is corrupt', ()
   const db = openDb([tool], true)
   const dir = mkdtempSync(join(tmpdir(), 'continuation-spill-corrupt-'))
   try {
-    db.prepare('UPDATE journal_items SET output_blob=? WHERE item_id=?').run(
+    // Legacy rows can still carry a non-empty inline preview; new rows carry an empty preview.
+    const row = db.prepare('SELECT payload_json FROM journal_items WHERE item_id=?').get('corrupt')!
+    const expectedPreview = `${OUTPUT.slice(0, 512)}\n…\n${OUTPUT.slice(-512)}`
+    const legacyPayload = JSON.parse(String(row.payload_json))
+    legacyPayload.body.output.head = expectedPreview
+    db.prepare('UPDATE journal_items SET payload_json=?, output_blob=? WHERE item_id=?').run(
+      JSON.stringify(legacyPayload),
       Buffer.from([1, 0, 0, 0]),
       'corrupt'
     )
     const spillPath = join(dir, 'corrupt.spill')
-    const expectedPreview = `${OUTPUT.slice(0, 512)}\n…\n${OUTPUT.slice(-512)}`
     const spilled = readJournalDomainContinuation(db, target, {
       kind: 'continuation-spill',
       spill: { itemId: 'corrupt', revision: 1, field: 'output', path: spillPath }
@@ -181,8 +197,10 @@ it('handles legacy stored markers without jsonBytes by emitting the inline previ
     migrateJournalDomainSchema(db)
     db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
       VALUES('chat','workspace','epoch',10,1)`).run()
-    // Strip jsonBytes and mark truncated to simulate a legacy stored marker whose size is unknown.
+    // Strip jsonBytes and keep a legacy preview to simulate a pre-v2 marker whose size is unknown.
+    const expectedPreview = `${largeOutput.slice(0, 512)}\n…\n${largeOutput.slice(-512)}`
     const legacyPayload = JSON.parse(JSON.stringify(stored.item))
+    legacyPayload.body.output.head = expectedPreview
     legacyPayload.body.output.stored = { truncated: true }
     db.prepare(`INSERT INTO journal_items(
       session_id, epoch, item_id, revision, sequence, sequence_index, ordinal,
@@ -206,6 +224,68 @@ it('handles legacy stored markers without jsonBytes by emitting the inline previ
       )
     }
   } finally {
+    db.close()
+  }
+})
+
+it('recovers start and end diagnostic excerpts for Copy Context from spilled compressed tool outputs and diffs', async () => {
+  const toolText = `DIAG-TOOL-START\n${'tool output body line\n'.repeat(2_000)}DIAG-TOOL-END`
+  const diffText = `DIAG-DIFF-START\n${'+added unified diff line\n'.repeat(4_000)}DIAG-DIFF-END`
+  const tool = makeTool('tool-diag', 10, toolText)
+  const diff: AgentJournalRenderItem = {
+    itemId: 'diff-diag',
+    revision: 1,
+    sequence: 11,
+    observedAt: 11,
+    body: {
+      kind: 'diff',
+      path: 'src/app.ts',
+      patch: {
+        head: diffText,
+        byteLength: Buffer.byteLength(diffText, 'utf8'),
+        digest: 'd-diff-diag',
+        truncated: false
+      }
+    }
+  }
+  const db = openDb([tool, diff], true)
+  const dir = mkdtempSync(join(tmpdir(), 'continuation-handoff-excerpt-'))
+  try {
+    const read = readJournalDomainContinuation(db, target, { kind: 'continuation-context' })
+    settleJournalLazyOutputs(read)
+    expect(read.kind).toBe('continuation-context')
+    if (read.kind !== 'continuation-context') {
+      return
+    }
+    expect(read.context.continued).toHaveLength(2)
+
+    const markers = new ContinuedTranscriptMarkers()
+    const items = [...read.context.items]
+    const excerpts = new Map<number, string>()
+    for (const [index, part] of read.context.continued.entries()) {
+      items[part.index] = markers.mark(items[part.index]!, index)
+      const spillPath = join(dir, `${part.itemId}.spill`)
+      const spilled = readJournalDomainContinuation(db, target, {
+        kind: 'continuation-spill',
+        spill: { itemId: part.itemId, revision: part.revision, field: part.field, path: spillPath }
+      })
+      expect(spilled.kind).toBe('continuation-spill')
+      excerpts.set(index, await readContinuedFileExcerpt(spillPath))
+    }
+
+    const messages = projectStructuredAgentSessionMessages(
+      items,
+      [],
+      read.context.submissions,
+      projectSavedChatContextItems
+    )
+    const handoff = buildAgentSessionHandoffContext(markers.excerpts(messages, excerpts))
+    expect(handoff).toContain('DIAG-TOOL-START')
+    expect(handoff).toContain('DIAG-TOOL-END')
+    expect(handoff).toContain('DIAG-DIFF-START')
+    expect(handoff).toContain('DIAG-DIFF-END')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
     db.close()
   }
 })
@@ -444,6 +524,82 @@ it('clips oversized tool-call input in SQL before admission so the first-item ex
     )
     expect(storedLen).toBeGreaterThan(20 * 1024 * 1024)
   } finally {
+    db.close()
+  }
+})
+
+it('uses stored tool and diff evidence in provider handoff, excerpt-only catch-up, and full snapshots', async () => {
+  const toolText = `CTX-TOOL-START\n${'tool output line\n'.repeat(2_000)}CTX-TOOL-END`
+  const diffText = `CTX-DIFF-START\n${'+diff patch line\n'.repeat(4_000)}CTX-DIFF-END`
+  const tool = makeTool('ctx-tool', 10, toolText)
+  const diff: AgentJournalRenderItem = {
+    itemId: 'ctx-diff',
+    revision: 1,
+    sequence: 11,
+    observedAt: 11,
+    body: {
+      kind: 'diff',
+      path: 'src/app.ts',
+      patch: {
+        head: diffText,
+        byteLength: Buffer.byteLength(diffText, 'utf8'),
+        digest: 'd-ctx-diff',
+        truncated: false
+      }
+    }
+  }
+  const db = openDb([tool, diff], true)
+  const stateDirectory = mkdtempSync(join(tmpdir(), 'continuation-write-ctx-'))
+  try {
+    const read = readJournalDomainContinuation(db, target, { kind: 'continuation-context' })
+    settleJournalLazyOutputs(read)
+    expect(read.kind).toBe('continuation-context')
+    if (read.kind !== 'continuation-context') {
+      return
+    }
+    const reads = journalSqlReads(
+      { point: async (request) => readJournalSqlPoint(db, request) },
+      target.sessionId
+    )
+    const journal = { stateDirectory, reads }
+    const handoff = await buildStructuredAgentSessionProviderHandoffText(journal, 'current', 2)
+
+    // Over-budget allowExcerpt returns early without writing a snapshot file.
+    const early = await writeContinuationContext({
+      context: read.context,
+      journal,
+      sessionId: 'chat',
+      wslDistro: null,
+      allowExcerpt: true,
+      maxSnapshotBytes: 64
+    })
+    expect(early.status).toBe('current')
+    if (early.status === 'current') {
+      expect(early.transcriptPath).toBeUndefined()
+      for (const marker of ['CTX-TOOL-START', 'CTX-TOOL-END', 'CTX-DIFF-START', 'CTX-DIFF-END']) {
+        expect(handoff).toContain(marker)
+        expect(early.capturedText).toContain(marker)
+      }
+    }
+
+    // Full snapshot write spills compressed outputs and recovers start/end excerpts into capturedText.
+    const full = await writeContinuationContext({
+      context: read.context,
+      journal,
+      sessionId: 'chat',
+      wslDistro: null
+    })
+    expect(full.status).toBe('current')
+    if (full.status === 'current') {
+      expect(full.transcriptPath).toBeDefined()
+      expect(full.capturedText).toContain('CTX-TOOL-START')
+      expect(full.capturedText).toContain('CTX-TOOL-END')
+      expect(full.capturedText).toContain('CTX-DIFF-START')
+      expect(full.capturedText).toContain('CTX-DIFF-END')
+      expect(readFileSync(full.transcriptPath!, 'utf8')).toContain('CTX-TOOL-START')
+    }
+  } finally {
+    rmSync(stateDirectory, { recursive: true, force: true })
     db.close()
   }
 })

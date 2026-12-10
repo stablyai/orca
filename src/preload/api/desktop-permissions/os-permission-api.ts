@@ -45,6 +45,8 @@ export type NotificationsApi = {
   getPermissionStatus: () => Promise<NotificationPermissionStatusResult>
   probeDelivery: (args?: { force?: boolean }) => Promise<NotificationDeliveryProbeResult>
   playSound: (options?: { force?: boolean; volume?: number }) => Promise<NotificationSoundResult>
+  /** Main showed a banner silent for a sound chosen in Settings; play it here. */
+  onPlayRequested: (callback: (soundId: string, volume: number) => void) => () => void
 }
 
 export type MacosTccPromptsApi = {

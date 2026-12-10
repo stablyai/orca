@@ -11,6 +11,7 @@ import {
   SEND_QUEUED_CARD_SQL,
   SETTLED_SEND_STATE_SQL
 } from './database/journal-submission-window-indexes'
+import { hasJournalLookupIndex, hasJournalTableIndex } from './journal-sql-index-presence'
 import { readJournalDomainSourceItems } from './journal-domain-source-items'
 import type { JournalSqlScope } from './journal-sql-scope'
 import { JOURNAL_ENDED_TURN_COUNTS } from './database/journal-ended-turn-counts'
@@ -74,6 +75,19 @@ export function readJournalDomainTurnRanSince(
       LIMIT 1`)
       .get(...scope.prefix, openedAt, openedAt) !== undefined
   )
+}
+
+/** When the agent was handed (else submitted) its newest accepted send admitted as a person's
+ *  (`admitted_personal`: user-sourced, or a client send with no source); null when none. */
+export function readJournalDomainLatestPersonAcceptedAt(scope: JournalSqlScope): number | null {
+  const row = scope.db
+    .prepare(`SELECT COALESCE(CASE WHEN json_valid(payload_json)
+      THEN json_extract(payload_json,'$.handedOverAt') END, submitted_at) AS sent_at
+    FROM journal_submission_attempts
+    WHERE session_id=? AND epoch=? AND dispatch_state='accepted' AND admitted_personal=1
+    ORDER BY accepted_sequence DESC LIMIT 1`)
+    .get(...scope.prefix)
+  return row ? Number(row.sent_at) : null
 }
 
 /** How many of the chat's turns have ended (not clears, not the running one); a turn several marker
@@ -164,10 +178,17 @@ export function readJournalDomainEarliestAcceptedOperationSequence(
   }
   const uniqueIds = [...new Set(operationIds)]
   const directIds = new Set<string>(uniqueIds)
+  const queueCardIndex = hasJournalTableIndex(
+    scope.db,
+    'journal_queue_cards',
+    'journal_queue_consumed_as'
+  )
+    ? 'INDEXED BY journal_queue_consumed_as'
+    : ''
   for (const row of scope.db
     .prepare(
       `SELECT ${QUEUE_CARD_CONSUMED_AS_SQL} AS consumed_as FROM journal_queue_cards
-      INDEXED BY journal_queue_consumed_as
+      ${queueCardIndex}
       WHERE session_id=? AND epoch=? AND message_id IN (SELECT value FROM json_each(?))
       AND ${QUEUE_CARD_CONSUMED_AS_SQL} IS NOT NULL`
     )
@@ -191,6 +212,13 @@ export function readJournalDomainEarliestAcceptedOperationSequence(
       matchedIds.add(send.queuedMessageId)
     }
   }
+  const settledQueuedCardIndex = hasJournalTableIndex(
+    scope.db,
+    'journal_submission_attempts',
+    'journal_submission_queued_card_settled'
+  )
+    ? 'journal_submission_queued_card_settled'
+    : 'journal_submission_queued_card'
   for (const operationId of uniqueIds) {
     if (matchedIds.has(operationId)) {
       continue
@@ -199,7 +227,7 @@ export function readJournalDomainEarliestAcceptedOperationSequence(
       scope,
       `AND ${SETTLED_SEND_STATE_SQL} AND ${SEND_QUEUED_CARD_SQL}=?`,
       [operationId],
-      'journal_submission_queued_card_settled',
+      settledQueuedCardIndex,
       1
     )) {
       byMessageId.set(send.messageId, send)
@@ -215,9 +243,11 @@ export function readJournalDomainEarliestAcceptedOperationSequence(
       earliest = sequence
     }
   }
-  const openerStmt = scope.db
-    .prepare(`SELECT sequence FROM journal_items INDEXED BY journal_items_opener_sequence
-    WHERE session_id=? AND epoch=? AND opener_item_id=? AND ${OPENER_TURN_ROW_SQL}
+  const openerIndex = hasJournalLookupIndex(scope.db, 'journal_items_opener_sequence')
+    ? 'journal_items_opener_sequence'
+    : 'journal_items_opener'
+  const openerStmt = scope.db.prepare(`SELECT sequence FROM journal_items INDEXED BY ${openerIndex}
+    WHERE session_id=? AND epoch=? AND opener_item_id=? AND opener_item_id IS NOT NULL AND ${OPENER_TURN_ROW_SQL}
     AND sequence>? AND sequence<?
     ORDER BY sequence ASC LIMIT 1`)
   const probedKeys = new Set<string>()

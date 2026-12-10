@@ -1,4 +1,4 @@
-// Which installed agent can make an avatar right now: Codex first, then Grok.
+// Which installed agent can make an avatar right now: Codex, Grok, then Antigravity.
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
@@ -85,10 +85,15 @@ export type AvatarAgentEnv = (
   agent: AvatarImageAgent
 ) => Promise<NodeJS.ProcessEnv | undefined | null>
 
+// agy has no sign-in status command; a signed-out run says so itself, and that shows as signed out.
+async function probeAntigravity(env: NodeJS.ProcessEnv | undefined): Promise<AgentProbe> {
+  return (await quickOutput('agy', ['--version'], env)) === null ? 'unavailable' : 'ready'
+}
+
 const AGENT_PROBES: Record<
   AvatarImageAgent,
   (env: NodeJS.ProcessEnv | undefined) => Promise<AgentProbe>
-> = { codex: probeCodex, grok: probeGrok }
+> = { codex: probeCodex, grok: probeGrok, antigravity: probeAntigravity }
 
 export async function probeAvatarGenerationCapability(
   envFor: AvatarAgentEnv

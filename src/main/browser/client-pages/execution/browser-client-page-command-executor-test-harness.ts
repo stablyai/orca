@@ -57,6 +57,7 @@ export function createHarness(options: { maxPages?: number } = {}) {
     executionHostIdentity: 'execution-host-record-a',
     legacyExecutionHostIdentity: 'legacy-execution-host-record-a',
     proxyEndpoint: { host: '127.0.0.1' as const, port: 43123 },
+    viewer: 'own-computer' as const,
     release: vi.fn(async () => {
       order.push('release-route')
     })

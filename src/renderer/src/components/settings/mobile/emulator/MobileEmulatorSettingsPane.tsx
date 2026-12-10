@@ -75,8 +75,12 @@ function statusBadgeClassName(availability: EmulatorAvailability | null, enabled
 
 function availabilityDetail(
   availability: EmulatorAvailability | null,
+  enabled: boolean,
   t: Translate = translate
 ): string {
+  if (!enabled) {
+    return emulatorMessageText({ messageCode: 'disabled' })
+  }
   if (!availability) {
     return t(
       'auto.components.settings.MobileEmulatorSettingsPane.06b06429c6',
@@ -139,9 +143,12 @@ export function MobileEmulatorSettingsPane({
     }
   }, [])
 
+  // Probing runs adb, which can start the adb server, so check only while enabled.
   useEffect(() => {
-    void refreshAvailability()
-  }, [refreshAvailability])
+    if (enabled) {
+      void refreshAvailability()
+    }
+  }, [enabled, refreshAvailability])
 
   const devices = availability?.devices ?? []
   return (
@@ -182,7 +189,7 @@ export function MobileEmulatorSettingsPane({
                   )}
                 </Label>
                 <p className="text-xs text-muted-foreground">
-                  {availabilityDetail(availability, t)}
+                  {availabilityDetail(availability, enabled, t)}
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
@@ -202,7 +209,7 @@ export function MobileEmulatorSettingsPane({
                     'Refresh emulator availability'
                   )}
                   onClick={() => void refreshAvailability()}
-                  disabled={refreshing}
+                  disabled={refreshing || !enabled}
                 >
                   {refreshing ? (
                     <Loader2 className="size-3.5 animate-spin" />

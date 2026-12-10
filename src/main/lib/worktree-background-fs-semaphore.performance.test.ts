@@ -144,6 +144,44 @@ describe('worktree background FS libuv-bound contract', () => {
     expect(badQueuedStarted).toBe(true)
   })
 
+  it('bounds total in-flight probes to <= 3 across distinct stalled scopes so libuv is never exhausted', async () => {
+    vi.useFakeTimers()
+    const gates = Array.from({ length: 4 }, () => deferred<void>())
+    let inFlight = 0
+    let maxInFlight = 0
+    const runs = gates.map((gate, index) =>
+      withBackgroundWorktreeFsSlot(
+        async () => {
+          inFlight += 1
+          maxInFlight = Math.max(maxInFlight, inFlight)
+          try {
+            await gate.promise
+          } finally {
+            inFlight -= 1
+          }
+        },
+        { scopeKey: `/mnt/stalled-${index}`, stallReleaseMs: 50, boundStallReleases: true }
+      )
+    )
+
+    await vi.advanceTimersByTimeAsync(200)
+    expect(maxInFlight).toBe(3)
+    expect(inFlight).toBe(3)
+
+    // When the early-released probe recovers, the allowance transfers so a healthy probe proceeds while staying <= 3.
+    gates[0]!.resolve()
+    await runs[0]
+    await Promise.resolve()
+    expect(maxInFlight).toBe(3)
+    expect(inFlight).toBe(3)
+
+    for (const gate of gates.slice(1)) {
+      gate.resolve()
+    }
+    await Promise.all(runs.slice(1))
+    expect(inFlight).toBe(0)
+  })
+
   it('retains > 512 sparse-checkout cache entries without eviction thrashing', async () => {
     const detectSpy = vi.spyOn(worktreeSparseState, 'detectSparseCheckout').mockResolvedValue(false)
     const entryCount = 600

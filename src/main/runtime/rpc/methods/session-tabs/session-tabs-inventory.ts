@@ -9,13 +9,14 @@ import { isDeepStrictEqual } from 'node:util'
 import '../../../../../shared/remote-runtime/protocol/protocol-version'
 import type { RpcContext } from '../../core'
 import type { MobileSessionTabSubscription } from '../../../construction/runtime-identity-state'
-import { createSessionTabsStreamDelta } from './session-tabs-sender-delta'
+import { createSessionTabsRetirementProofDelta } from './session-tabs-retirement-proof-delta'
+import { createSessionTabsSenderDelta } from './session-tabs-sender-delta'
+import { MOBILE_BRIDGE_STREAM_EVENT_PAYLOAD_BUDGET_BYTES } from '../../../../../shared/mobile-bridge/mobile-bridge-frame-bytes'
 import { prepareStructuredTabsIfSupported } from './structured-session-tab-restore'
+import { openTeammateTabStream } from '../../../../bots/team-share/teammate-workspace-view'
 import { createSessionTabsTabDeltaEncoder } from '../../../../../shared/remote-runtime/session-graph/session-tabs-tab-delta'
-import {
-  createSessionTabsInventoryCoalescer,
-  type SessionTabsInventoryChange as SessionTabsChange
-} from './session-tabs-inventory-coalescer'
+import { createSessionTabsInventoryCoalescer } from './session-tabs-inventory-coalescer'
+import type { SessionTabsInventoryChange as SessionTabsChange } from './session-tabs-inventory-coalescer'
 import { createSessionTabsCensusBuffer } from './session-tabs-inventory-census-buffer'
 import {
   canSkipChatScopeProjection,
@@ -51,7 +52,10 @@ export async function subscribeSessionTabsInventory(
   const publishedMetaByWorktree = new Map<string, PublishedWorktreeMeta>()
   const deliveredChangeSequenceByWorktree = new Map<string, number>()
   let censusChangeSequence: number | undefined
-  const withProofDelta = createSessionTabsStreamDelta(context.clientCapabilities)
+  const proofDelta = createSessionTabsRetirementProofDelta(context.clientCapabilities)
+  const senderDelta = createSessionTabsSenderDelta(
+    context.clientKind === 'mobile' ? MOBILE_BRIDGE_STREAM_EVENT_PAYLOAD_BUDGET_BYTES : undefined
+  )
   const tabDelta = createSessionTabsTabDeltaEncoder(context.clientCapabilities)
   const canonicalSnapshotsByWorktree = new Map<string, SessionTabsChange>()
   const captureContentRevision = (snapshot: SessionTabsChange): number | undefined =>
@@ -74,7 +78,7 @@ export async function subscribeSessionTabsInventory(
     if (closed) {
       return
     }
-    emit({ type: 'updated', ...tabDelta.update(withProofDelta(projected)) })
+    emit(senderDelta.applyFrame({ type: 'updated', ...tabDelta.update(proofDelta(projected)) }))
     if (!closed && scope !== 'agent-sessions') {
       runtime.observeClientHostedPageSnapshots?.(
         [
@@ -148,7 +152,8 @@ export async function subscribeSessionTabsInventory(
     isClosed: () => closed,
     publish: publishChange
   })
-  const unsubscribe = runtime.onMobileSessionTabsChanged(
+  const teammate = await openTeammateTabStream(context, publishedContentByWorktree)
+  const unsubscribe = (teammate ?? runtime).onMobileSessionTabsChanged(
     (runtimeSnapshot, changeSequence, delivery) => {
       if (closed) {
         return
@@ -156,7 +161,7 @@ export async function subscribeSessionTabsInventory(
       const snapshot = runtimeSnapshot as SessionTabsChange
       const contentRevision = captureContentRevision(snapshot)
       if (!initialized) {
-        censusBuffer.add(snapshot, changeSequence, contentRevision)
+        censusBuffer.add(snapshot, changeSequence, contentRevision, delivery)
         return
       }
       if (
@@ -210,6 +215,7 @@ export async function subscribeSessionTabsInventory(
       unsubscribe()
       runtime.forgetClientHostedPageObservation?.(pairedDeviceId, observation)
       stopCapabilities?.()
+      teammate?.dispose()
       canonicalSnapshotsByWorktree.clear()
       censusBuffer.clear()
       publishedContentByWorktree.clear()
@@ -258,17 +264,20 @@ export async function subscribeSessionTabsInventory(
   if (closed) {
     return
   }
-  const { inventory, changeSequence } = collected
+  const { changeSequence } = collected
+  const inventory = teammate?.census(collected.inventory) ?? collected.inventory
   censusChangeSequence = changeSequence
   const censusContentRevisions = inventory.snapshots.map(captureContentRevision)
   const projectedSnapshots = inventory.snapshots.map(projectChange)
-  emit({
-    type: 'snapshots',
-    ...(inventory.authoritative && clientUnderstandsAuthoritativeInventory(context)
-      ? { authoritative: true as const }
-      : {}),
-    snapshots: projectedSnapshots.map((snapshot) => tabDelta.full(withProofDelta(snapshot)))
-  })
+  emit(
+    senderDelta.applyCensus({
+      type: 'snapshots',
+      ...(inventory.authoritative && clientUnderstandsAuthoritativeInventory(context)
+        ? { authoritative: true as const }
+        : {}),
+      snapshots: projectedSnapshots.map((snapshot) => tabDelta.full(proofDelta(snapshot)))
+    })
+  )
   if (closed) {
     return
   }
@@ -282,11 +291,11 @@ export async function subscribeSessionTabsInventory(
     publishedContentByWorktree.set(snapshot.worktree, projectionDedupeState(projected, scope))
     recordPublishedWorktreeMeta(publishedMetaByWorktree, snapshot, censusContentRevisions[index])
   }
-  for (const buffered of censusBuffer.takeSortedAfter(changeSequence)) {
+  for (const entry of censusBuffer.takeSortedAfter(changeSequence)) {
     if (closed) {
       break
     }
-    publishChange(buffered.snapshot, buffered.changeSequence, undefined, buffered.contentRevision)
+    publishChange(entry.snapshot, entry.changeSequence, entry.delivery, entry.contentRevision)
   }
   if (closed) {
     return

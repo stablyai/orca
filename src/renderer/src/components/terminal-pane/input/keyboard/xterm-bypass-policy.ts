@@ -168,13 +168,13 @@ function isTerminalInterruptCKey(event: XtermBypassEvent): boolean {
   return event.code === 'KeyC' || event.keyCode === 67
 }
 
-function isPlainCtrlC(event: XtermBypassEvent): boolean {
+export function isPlainCtrlC(event: XtermBypassEvent): boolean {
   return (
-    isTerminalInterruptCKey(event) &&
     event.ctrlKey &&
     !event.metaKey &&
     !event.altKey &&
-    !event.shiftKey
+    !event.shiftKey &&
+    isTerminalInterruptCKey(event)
   )
 }
 

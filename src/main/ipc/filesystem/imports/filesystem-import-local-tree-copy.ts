@@ -4,11 +4,14 @@ import { basename, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import {
   lstat,
+  lstatBigInt,
   open,
   readdirWithFileTypes,
   rm,
   unlink
 } from '../../../filesystem/asar-transparent-fs'
+import { assertWindowsUsableEntryName } from '../../../filesystem/windows-entry-name'
+import { assertNotCopyIntoSelf } from '../../../../shared/copy-path'
 
 export async function preScanForSymlinks(dirPath: string): Promise<boolean> {
   const entries = await readdirWithFileTypes(dirPath)
@@ -27,6 +30,9 @@ export async function preScanForSymlinks(dirPath: string): Promise<boolean> {
 }
 
 export async function recursiveCopyDir(srcDir: string, destDir: string): Promise<void> {
+  assertWindowsUsableEntryName(destDir)
+  // The walk reads the destination as it grows, so a copy into the source never ends.
+  await assertNotCopyIntoSelf(srcDir, await lstatBigInt(srcDir), destDir)
   // A failed exclusive mkdir gives us no ownership to roll back.
   await mkdir(destDir, { recursive: false })
   try {
@@ -47,6 +53,7 @@ async function copyDirectoryContents(srcDir: string, destDir: string): Promise<v
       throw new Error(`Symlink not allowed in '${entry.name}'`)
     }
     if (statResult.isDirectory()) {
+      assertWindowsUsableEntryName(dstPath)
       await mkdir(dstPath, { recursive: false })
       await copyDirectoryContents(srcPath, dstPath)
       continue
@@ -63,6 +70,7 @@ export async function copyLocalFileNoFollow(
   dstPath: string,
   statResult?: Stats
 ): Promise<void> {
+  assertWindowsUsableEntryName(dstPath)
   const beforeOpenStat = statResult ?? (await lstat(srcPath))
   if (beforeOpenStat.isSymbolicLink()) {
     throw new Error(`Symlink not allowed in '${basename(srcPath)}'`)
@@ -91,7 +99,8 @@ export async function copyLocalFileNoFollow(
       throw new Error(`File changed during import: '${basename(srcPath)}'`)
     }
     // Copy from the authorized O_NOFOLLOW handle so a swapped source cannot redirect through a symlink.
-    destinationHandle = await open(dstPath, 'wx')
+    // Keep the source's execute bits, but stay owner-writable like files the user creates in Orca.
+    destinationHandle = await open(dstPath, 'wx', (openedStat.mode | 0o200) & 0o777)
     destinationCreated = true
     await pipeline(sourceHandle.createReadStream(), destinationHandle.createWriteStream())
   } catch (error) {

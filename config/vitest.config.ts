@@ -25,7 +25,12 @@ const nodeRuntimeInclude = process.versions.bun
   : []
 const balancedShards = process.env.ORCA_BALANCE_UNIT_SHARDS === '1'
 // An Orca terminal publishes its WSL hosts gate to children; empty reads as unset, so tests resolve their own.
-const gitEnv = { ...gitSigningOffEnv(), ORCA_WSL_HOSTS_GATE_STATE: '' }
+// Direct vitest runs must not reveal or focus windows, as `pnpm test` already ensures.
+const testEnv = {
+  ...gitSigningOffEnv(),
+  ORCA_WSL_HOSTS_GATE_STATE: '',
+  ORCA_BACKGROUND_LAUNCH: '1'
+}
 const moduleCachePath = process.env.ORCA_UNIT_MODULE_CACHE_PATH
 const phoneContractPattern = /\/mobile\/src\/.*\.(?:ts|tsx)(?:\?.*)?$/
 const patchedNoTestFoundLoggers = new WeakSet<object>()
@@ -93,9 +98,25 @@ const transforms = {
       name: 'locale-catalog-test-assets',
       enforce: 'pre' as const,
       load(id: string) {
+        const normalized = normalizePath(id)
+        if (normalized.endsWith('/@pierre/highlights/dist/highlights.wasm?url')) {
+          const wasm = readFileSync(id.slice(0, -4)).toString('base64')
+          return `export default ${JSON.stringify(`data:application/wasm;base64,${wasm}`)}`
+        }
         if (/\/i18n\/locales\/[A-Za-z-]+\.json\?url$/.test(id)) {
           const catalog = readFileSync(id.slice(0, -4)).toString('base64')
           return `export default ${JSON.stringify(`data:application/json;base64,${catalog}`)}`
+        }
+        // Main reads `?asset` catalogs from disk; emit no absolute path so cached transforms stay relocatable.
+        const asset = /[\\/]i18n[\\/]locales[\\/]([A-Za-z-]+\.json)\?asset$/.exec(id)
+        if (asset) {
+          const file = JSON.stringify(asset[1])
+          return [
+            `import { join } from 'node:path'`,
+            `import { fileURLToPath } from 'node:url'`,
+            `const url = new URL(${JSON.stringify(`./${asset[1]}`)}, import.meta.url)`,
+            `export default url.protocol === 'file:' ? fileURLToPath(url) : join(process.cwd(), 'src/renderer/src/i18n/locales', ${file})`
+          ].join('\n')
         }
         return null
       }
@@ -105,7 +126,7 @@ const transforms = {
     ORCA_FEATURE_WALL_ENABLED: 'true',
     // Why: tests only interpolate it; they must not depend on the checkout's HEAD.
     ORCA_BUILD_COMMIT: JSON.stringify('0'.repeat(40)),
-    // A dark switch set to 'main' in the env (`ORCA_LAYOUT_OWNER=main pnpm vitest`) is on in tests.
+    // A dark switch set to 'main' in the env (`ORCA_SIDEBAR_INPUTS=main pnpm vitest`) is on in tests.
     ...createRequire(import.meta.url)('./dark-build-switches.cjs').turnedOnDarkBuildDefines()
   },
   resolve: {
@@ -129,7 +150,7 @@ const testOptions = {
   // Keyed by ci-unit-module-cache.mjs in CI and vitest-local-module-cache.mjs locally.
   fsModuleCache: Boolean(moduleCachePath),
   ...(moduleCachePath ? { fsModuleCachePath: moduleCachePath } : {}),
-  env: { ...gitEnv, ORCA_VITEST_RUNTIME: 'node' },
+  env: { ...testEnv, ORCA_VITEST_RUNTIME: 'node' },
   server: { deps: { inline: ['zod'] } },
   // Node's storage globals and V8 retention checks require the existing child flags.
   execArgv: [
@@ -142,7 +163,17 @@ const testOptions = {
   include: UNIT_INCLUDE,
   exclude: balancedShards ? UNIT_EXCLUDE : defaultExclude,
   hookTimeout: 60_000,
-  testTimeout: 30_000
+  testTimeout: 30_000,
+  // Each worker holds a large module graph; uncapped local runs exhausted laptop memory.
+  // Projects (`extends: false`) size their shared pool from their own maxWorkers, so the cap lives here.
+  ...(process.env.CI
+    ? {}
+    : {
+        maxWorkers:
+          process.platform === 'win32'
+            ? 4
+            : Math.max(1, Math.min(6, Math.floor(availableParallelism() / 2)))
+      })
 }
 const nodeProject = {
   extends: false,
@@ -150,7 +181,7 @@ const nodeProject = {
   test: {
     ...testOptions,
     name: process.versions.bun ? 'node-runtime' : 'node',
-    env: { ...gitEnv, ORCA_VITEST_RUNTIME: process.versions.bun ? 'node-runtime' : 'node' },
+    env: { ...testEnv, ORCA_VITEST_RUNTIME: process.versions.bun ? 'node-runtime' : 'node' },
     include: process.versions.bun ? nodeRuntimeInclude : UNIT_INCLUDE,
     sequence: { groupOrder: 1 },
     ...(process.versions.bun
@@ -164,7 +195,7 @@ const bunProject = {
   test: {
     ...testOptions,
     name: 'bun',
-    env: { ...gitEnv, ORCA_VITEST_RUNTIME: 'bun' },
+    env: { ...testEnv, ORCA_VITEST_RUNTIME: 'bun' },
     pool: 'forks',
     exclude: [...testOptions.exclude, ...nodeRuntimeInclude],
     sequence: { groupOrder: 1 }
@@ -178,12 +209,8 @@ export const vitestBaseConfig: ViteUserConfig = {
     // A finished file's background log can lose the race with worker teardown; only that log line is lost.
     onUnhandledError: (error) =>
       !(error.name === 'EnvironmentTeardownError' && error.message.includes('"onUserConsoleLog"')),
-    // Each worker holds a large module graph; uncapped local runs exhausted laptop memory.
-    ...(process.platform === 'win32'
-      ? { maxWorkers: 4 }
-      : process.env.CI
-        ? {}
-        : { maxWorkers: Math.max(1, Math.min(6, Math.floor(availableParallelism() / 2))) })
+    // Single-project configs (performance contracts) keep the Windows cap in CI too.
+    ...(process.platform === 'win32' ? { maxWorkers: 4 } : {})
   }
 }
 

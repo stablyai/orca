@@ -4,6 +4,7 @@ import { getProviderDisplayName } from '../../../../../shared/agent-usage/displa
 import type { Translate } from '@/i18n/use-translate'
 import type { StatusBarUsageSection } from '../composition/status-bar-usage-sections'
 import { formatUsagePercentageLabel } from './usage-percentage-label'
+import { formatBalanceOnlyLabel } from './format-compact-extra-usage'
 
 /**
  * What a compact chip stands for, named in full: "Claude Fable 96% used", "Cursor Models 64% used".
@@ -17,7 +18,8 @@ export function formatUsageChipTitle(
 ): string {
   const providerName = getProviderDisplayName(p.provider)
   if (!headline) {
-    return providerName
+    const balance = formatBalanceOnlyLabel(p, t)
+    return balance ? `${providerName} ${balance}` : providerName
   }
   const name = headline.label
   const subject =

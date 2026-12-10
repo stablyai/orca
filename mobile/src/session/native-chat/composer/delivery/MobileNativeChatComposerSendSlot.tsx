@@ -123,6 +123,7 @@ export function MobileNativeChatComposerSendSlot({
         // As desktop, the preview takes Send's slot at once, with no ease.
         <MobileNativeChatSteerPreviewButton
           preview={steerChord.preview}
+          interrupts={steerHead?.interrupts === true}
           onPress={steerChord.runPreview}
         />
       ) : control ? (
@@ -135,6 +136,7 @@ export function MobileNativeChatComposerSendSlot({
               canSend={canSend}
               sending={sending}
               sendFollowUp={followUp}
+              steerInterrupts={steerHead?.interrupts === true}
               onSend={onSend}
             />
           )}

@@ -16,7 +16,7 @@ import { recordAutomationSavedCard } from '../../../automation-saved-card'
 import { deleteAutomationRecordingCancelledWait } from '../../../../bots/bot-wait-cancel'
 import { LOOK_AROUND_REFUSAL } from '../../../../bots/bot-look-around-policy'
 import { automationForClient, readsGoogleRules } from '../../google-rules-for-client'
-import { targetInCallerChat } from './runs-in-caller-chat'
+import { targetInCallerChat, withCallerHome } from './runs-in-caller-chat'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
 import { onceClaimed } from '../../../../../shared/automation-once'
 
@@ -74,6 +74,7 @@ export const AUTOMATION_METHODS = [
   defineMethod({
     name: 'automation.list',
     permission: 'workspace',
+    share: 'not-shared',
     params: AutomationList,
     // The projection retains `automations`, so old clients ignore the added owner metadata.
     handler: (params, context) => {
@@ -93,6 +94,7 @@ export const AUTOMATION_METHODS = [
   defineMethod({
     name: 'automation.show',
     permission: 'workspace',
+    share: 'not-shared',
     params: AutomationId,
     // Return optional owner metadata for CLI mutations; older hosts omit it and older clients ignore it.
     handler: (params, context) => {
@@ -108,14 +110,18 @@ export const AUTOMATION_METHODS = [
   defineMethod({
     name: 'automation.create',
     permission: 'workspace',
+    share: 'not-shared',
     params: AutomationCreate,
     handler: async ({ callerSessionId, runsInDefault, waitInCallerChat, ...params }, context) => {
       refuseFromLookAround(callerSessionId, context)
       const caller = chatOfCaller(callerSessionId, context)
-      const bot =
-        params.bot && (runsInDefault || (waitInCallerChat && params.once))
+      const inChat =
+        params.bot &&
+        (runsInDefault ||
+          (params.once && (waitInCallerChat || (params.bot.runsIn === 'chat' && !params.bot.chat))))
           ? await targetInCallerChat(context.runtime, caller, params.bot, Boolean(params.once))
           : params.bot
+      const bot = inChat && withCallerHome(context.runtime, caller, inChat)
       const { plugin } = context
       const input = { ...params, bot }
       const automation = plugin
@@ -134,6 +140,7 @@ export const AUTOMATION_METHODS = [
   defineMethod({
     name: 'automation.update',
     permission: 'workspace',
+    share: 'not-shared',
     params: AutomationUpdate,
     handler: async (params, context) => {
       refuseFromLookAround(params.callerSessionId, context)
@@ -150,6 +157,7 @@ export const AUTOMATION_METHODS = [
   defineMethod({
     name: 'automation.delete',
     permission: 'workspace',
+    share: 'not-shared',
     params: AutomationId,
     handler: (params, context) =>
       deleteAutomationRecordingCancelledWait(
@@ -161,6 +169,7 @@ export const AUTOMATION_METHODS = [
   defineMethod({
     name: 'automation.runNow',
     permission: 'workspace',
+    share: 'not-shared',
     params: AutomationId,
     handler: async (params, context) => ({
       run: await context.runtime.runAutomationNow(
@@ -172,6 +181,7 @@ export const AUTOMATION_METHODS = [
   defineMethod({
     name: 'automation.cancelRun',
     permission: 'workspace',
+    share: 'not-shared',
     params: AutomationRunCancel,
     handler: async (params, context) => ({
       run: await context.runtime.cancelAutomationRun(
@@ -184,6 +194,7 @@ export const AUTOMATION_METHODS = [
   defineMethod({
     name: 'automation.runs',
     permission: 'workspace',
+    share: 'not-shared',
     params: AutomationRuns,
     handler: (params, { runtime, requestId }) => {
       if (params.runId !== undefined) {

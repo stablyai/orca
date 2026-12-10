@@ -1,8 +1,12 @@
-import { localAiVaultScanRoots } from '../discovery/ai-vault-scan-roots'
+import { localSessionSearchScanRoots } from '../discovery/ai-vault-scan-roots'
 import type { SessionSearchHostScope } from '../../ai-vault-search/session-search-service'
-import { fork, type ChildProcess } from 'node:child_process'
+import { fork, spawn, type ChildProcess } from 'node:child_process'
+import { isBunAotExecutable } from '../../../shared/runtime/bun-compiled-executable'
+import { resolveDesktopBunAotRuntimePath } from '../../../shared/runtime/desktop-bun-aot-runtime'
+import { buildOrcaInternalChildArgs } from '../../../shared/runtime/orcad-internal-child'
 import { existsSync } from 'node:fs'
 import { totalmem } from 'node:os'
+import { dirname } from 'node:path'
 import type {
   AiVaultSearchRequest,
   AiVaultSearchResponse,
@@ -23,6 +27,7 @@ import type { ReadAiVaultFirstUserPromptArgs } from '../prompts/session-first-us
 import { sessionSearchServiceInit } from '../../ai-vault-search/session-search-service-init'
 import { getSessionParseCachePersistenceOptions } from '../parse-cache/session-parse-cache-persistence'
 import { buildAiVaultServiceEnv } from './session-scanner-service-env'
+import { inheritedWorkerCompileCacheEnv } from '../../worker-threads/worker-compile-cache-env'
 import { AiVaultScannerServiceClient } from './session-scanner-service-client'
 import { getAiVaultServiceEntryPath } from './session-scanner-service-entry-path'
 import { lowerAiVaultServicePriority } from './session-scanner-service-priority'
@@ -37,7 +42,7 @@ import {
   type LocalAiVaultScanProgressHandle
 } from '../scan-lifecycle/ai-vault-local-scan-progress'
 
-const AI_VAULT_SERVICE_HEAP_MB = 384
+const AI_VAULT_SERVICE_HEAP_MB = 256
 const AI_VAULT_SERVICE_HEAP_AFTER_OOM_MB = 1024
 
 // A history that exhausted the default heap would exhaust it again on every Refresh.
@@ -55,19 +60,46 @@ function aiVaultServiceHeapMb(afterOutOfMemory: boolean): number {
   )
 }
 
+export function aiVaultServiceExecArgv(options: {
+  afterOutOfMemory: boolean
+  isBun?: boolean
+}): string[] {
+  if (options.isBun ?? 'bun' in process.versions) {
+    // Bun/JSC rejects V8 heap flags; use --smol for low-memory GC targets unless retrying after OOM.
+    return options.afterOutOfMemory ? [] : ['--smol']
+  }
+  return [
+    '--max-semi-space-size=4',
+    `--max-old-space-size=${aiVaultServiceHeapMb(options.afterOutOfMemory)}`
+  ]
+}
+
 export function spawnAiVaultServiceProcess(
   options: { afterOutOfMemory: boolean } = { afterOutOfMemory: false }
 ): ChildProcess {
-  const entryPath = getAiVaultServiceEntryPath()
-  if (!existsSync(entryPath)) {
-    throw new Error(`AI Vault service entry not found: ${entryPath}`)
-  }
-  const child = fork(entryPath, [], {
-    stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-    execArgv: [`--max-old-space-size=${aiVaultServiceHeapMb(options.afterOutOfMemory)}`],
-    env: buildAiVaultServiceEnv(),
-    ...(process.platform === 'win32' ? { windowsHide: true } : {})
-  })
+  const internalRuntimeExec = isBunAotExecutable()
+    ? process.execPath
+    : resolveDesktopBunAotRuntimePath()
+  const child = internalRuntimeExec
+    ? spawn(internalRuntimeExec, buildOrcaInternalChildArgs('session-scanner-service-entry'), {
+        cwd: dirname(internalRuntimeExec),
+        stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
+        env: { ...buildAiVaultServiceEnv(), ...inheritedWorkerCompileCacheEnv() },
+        ...(process.platform === 'win32' ? { windowsHide: true } : {})
+      })
+    : (() => {
+        const entryPath = getAiVaultServiceEntryPath()
+        if (!existsSync(entryPath)) {
+          throw new Error(`AI Vault service entry not found: ${entryPath}`)
+        }
+        return fork(entryPath, [], {
+          cwd: dirname(process.execPath),
+          stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
+          execArgv: aiVaultServiceExecArgv(options),
+          env: { ...buildAiVaultServiceEnv(), ...inheritedWorkerCompileCacheEnv() },
+          ...(process.platform === 'win32' ? { windowsHide: true } : {})
+        })
+      })()
   lowerAiVaultServicePriority(child.pid)
   child.unref()
   return child
@@ -84,7 +116,7 @@ export function setAiVaultServiceIdleTimeoutMs(timeoutMs: number): void {
 function getSharedClient(): AiVaultScannerServiceClient {
   sharedClient ??= new AiVaultScannerServiceClient({
     processFactory: spawnAiVaultServiceProcess,
-    resolveSessionSearchRoots: localAiVaultScanRoots,
+    resolveSessionSearchRoots: localSessionSearchScanRoots,
     init: () => ({
       sessionParseCache: getSessionParseCachePersistenceOptions(),
       sessionSearch: sessionSearchServiceInit()

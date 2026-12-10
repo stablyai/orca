@@ -1,9 +1,18 @@
 import { normalizeAgentProviderSession } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import {
   isTurnEndDisposition,
-  type HostTurnEndFacts
+  normalizeAgentStatusPayload,
+  type HostTurnEndFacts,
+  type ParsedAgentStatusPayload
 } from '../../../shared/agent-status/contracts/agent-status-types'
+import { sameAgentStatusSessionOwner } from '../../../shared/agent-status/identity/agent-status-terminal-owner'
+import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
+import {
+  isPiRowRestatement,
+  restatePiRow
+} from '../../../shared/agent-hook-listener/providers/pi-family/pi-row-restatement'
 import { isTurnEndedAt } from '../../../shared/agent-hook-listener/state/agent-hook-turn-end-timing'
+import { isWslHookRelayConnectionId } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import {
   normalizeClaudePromptId,
   normalizeGrokPromptId
@@ -32,6 +41,7 @@ export type RemoteAgentStatusEnvelope = {
   hasExplicitPrompt?: boolean
   promptInteractionKey?: string
   agentPresence?: unknown
+  endedByUser?: unknown
   hookEventName?: string
   source?: unknown
   providerPromptId?: unknown
@@ -45,6 +55,7 @@ export type RemoteAgentStatusEnvelope = {
   toolAgentType?: string
   providerSession?: unknown
   providerSessionOnly?: unknown
+  restatesClientRow?: unknown
   isReplay?: boolean
   turnEndedAt?: unknown
   turnEndDisposition?: unknown
@@ -76,6 +87,35 @@ export type RemoteEnvelopeFields = {
   toolAgentType?: string
   providerSession?: NonNullable<ReturnType<typeof normalizeAgentProviderSession>>
   agentPresence?: AgentProcessPresence
+  endedByUser?: true
+}
+
+/** The turn an envelope states; a relay without the row sends only the change, so this host's own row supplies it. */
+export function resolveStatedPayload(
+  envelope: RemoteAgentStatusEnvelope,
+  { source, hookEventName, worktreeId, providerSession }: RemoteEnvelopeFields,
+  shownRow: AgentHookEventPayload | undefined,
+  connectionId: string | null
+): ParsedAgentStatusPayload | null {
+  const payload = normalizeAgentStatusPayload(envelope.payload)
+  if (!payload || envelope.restatesClientRow !== true) {
+    return payload
+  }
+  // Pi's curl fallback posts straight to this host while its WSL relay is down, unstamping the row it still owns.
+  const unstampedByFallback =
+    shownRow?.connectionId === null &&
+    isWslHookRelayConnectionId(connectionId) &&
+    providerSession !== undefined &&
+    shownRow.providerSession?.id === providerSession.id
+  return shownRow &&
+    isPiRowRestatement(source, hookEventName) &&
+    sameAgentStatusSessionOwner(unstampedByFallback ? { ...shownRow, connectionId } : shownRow, {
+      connectionId,
+      worktreeId,
+      providerSession
+    })
+    ? restatePiRow(shownRow, hookEventName, payload)
+    : null
 }
 
 export function normalizeRemoteEnvelopeFields(envelope: {
@@ -97,6 +137,7 @@ export function normalizeRemoteEnvelopeFields(envelope: {
   toolAgentType?: string
   providerSession?: unknown
   agentPresence?: unknown
+  endedByUser?: unknown
 }): RemoteEnvelopeFields {
   const source = isAgentHookSource(envelope.source) ? envelope.source : undefined
   return {
@@ -163,6 +204,8 @@ export function normalizeRemoteEnvelopeFields(envelope: {
         ? envelope.toolAgentType.trim()
         : undefined,
     providerSession: normalizeAgentProviderSession(envelope.providerSession) ?? undefined,
-    agentPresence: readAgentProcessPresence(envelope.agentPresence)
+    agentPresence: readAgentProcessPresence(envelope.agentPresence),
+    // A relayed quit hook retires the pane's resume as a local one does; older relays omit it.
+    endedByUser: envelope.endedByUser === true && envelope.isReplay !== true ? true : undefined
   }
 }

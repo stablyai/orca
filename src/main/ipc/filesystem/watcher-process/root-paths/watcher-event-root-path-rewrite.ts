@@ -17,8 +17,50 @@ function isWindowsStyleRoot(rootPath: string, platform: NodeJS.Platform): boolea
 
 // Backslash is a valid POSIX filename character; treat it as a separator only on Windows.
 function splitRootSegments(value: string, windowsStyle: boolean): string[] {
-  const parts = windowsStyle ? value.split(/[\\/]+/) : value.split('/')
-  return parts.filter((part) => part.length > 0)
+  if (!windowsStyle) {
+    return value.split('/').filter((part) => part.length > 0)
+  }
+  // Normalize verbatim drive/UNC prefixes into namespace-tagged keys so plain and \\?\ paths match safely.
+  if (/^[\\/]{2}\?[\\/]UNC[\\/]/i.test(value)) {
+    return [
+      '<unc>',
+      ...value
+        .slice(8)
+        .split(/[\\/]+/)
+        .filter((part) => part.length > 0)
+    ]
+  }
+  if (/^[\\/]{2}\?[\\/][A-Za-z]:/.test(value)) {
+    return [
+      '<drive>',
+      ...value
+        .slice(4)
+        .split(/[\\/]+/)
+        .filter((part) => part.length > 0)
+    ]
+  }
+  if (/^[\\/]{2}\?[\\/]/.test(value)) {
+    return [
+      '<verbatim>',
+      ...value
+        .slice(4)
+        .split(/[\\/]+/)
+        .filter((part) => part.length > 0)
+    ]
+  }
+  if (/^[\\/]{2}[^\\/]/.test(value)) {
+    return [
+      '<unc>',
+      ...value
+        .slice(2)
+        .split(/[\\/]+/)
+        .filter((part) => part.length > 0)
+    ]
+  }
+  if (/^[A-Za-z]:/.test(value)) {
+    return ['<drive>', ...value.split(/[\\/]+/).filter((part) => part.length > 0)]
+  }
+  return value.split(/[\\/]+/).filter((part) => part.length > 0)
 }
 
 type RootPath = {
@@ -58,11 +100,26 @@ export function createRootPathRewriter(
   canonicalRoot: string,
   platform: NodeJS.Platform = process.platform
 ): WatcherEventPathRewriter {
-  const windowsStyle = isWindowsStyleRoot(requestedRoot, platform)
+  const windowsStyle =
+    isWindowsStyleRoot(requestedRoot, platform) || isWindowsStyleRoot(canonicalRoot, platform)
   const requested = describeRootPath(requestedRoot, windowsStyle)
   const canonical = describeRootPath(canonicalRoot, windowsStyle)
   const canonicalSegments = splitRootSegments(canonicalRoot, windowsStyle)
   if (canonicalSegments.length === 0) {
+    if (!windowsStyle && canonicalRoot.startsWith('/') && requested.value !== '/') {
+      return (eventPath) => {
+        if (eventPath === requested.value || eventPath.startsWith(requested.prefix)) {
+          return eventPath
+        }
+        if (/^\/+$/.test(eventPath)) {
+          return requested.value
+        }
+        if (eventPath.startsWith('/')) {
+          return `${requested.prefix}${eventPath.replace(/^\/+/, '')}`
+        }
+        return eventPath
+      }
+    }
     return identityWatcherEventPathRewriter
   }
   const caseInsensitive = CASE_INSENSITIVE_PLATFORMS.has(platform)

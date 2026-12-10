@@ -56,6 +56,8 @@ export type LiveBuildSnapshot = {
 
 export type ActivityEventsBuildOutput = {
   events: ActivityEvent[]
+  /** Read pane heads the budget left out of `events`; see `CappedActivityEvents`. */
+  readOverflow: ActivityEvent[]
   liveAgentByPaneKey: Record<string, ActivityLiveAgentSnapshot>
   paneEntryByPaneKey: Record<string, AgentStatusEntry>
 }

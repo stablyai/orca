@@ -1,4 +1,4 @@
-import type { RefObject } from 'react'
+import { useEffect, useState, type RefObject } from 'react'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import type { HostInstance } from 'react-native'
 import {
@@ -15,6 +15,8 @@ import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { useMobileBrowserProfiles } from '../browser/tab-navigation/use-mobile-browser-profiles'
+import { browserSessionProfileLabel } from '../../../src/shared/browser/profiles/browser-session-profile-label'
 import type { MobileSessionController } from './use-mobile-session-controller'
 import { getMobileNativeChatCliForkActions } from './native-chat/history/mobile-native-chat-cli-fork'
 import {
@@ -26,6 +28,11 @@ import { useWorkspaceOnPairedHost } from '../navigation/workspace-execution-host
 import { isTerminalPhoneDisplayMode } from '../terminal/session/pane-layout/terminal-phone-display-mode'
 import { getMobileTerminalActionSheetActions } from '../terminal/session/tab-actions/mobile-terminal-action-sheet-actions'
 import { useMobileAllowAutoCloseActions, workerSubjectOf } from './tabs/mobile-worker-auto-close'
+import type { MobileSessionTab } from './tabs/mobile-session-tabs'
+import {
+  mobileSessionHeaderMenuScopeKey,
+  resolveMobileSessionHeaderMenu
+} from './mobile-header-menu-target'
 import { AGENT_SESSION_PHONE_RENAME_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
 
@@ -41,20 +48,42 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
   const t = useMobileTranslation()
   const hostUpdateLine = useHostUpdateToast().message
   const {
+    hostId,
+    worktreeId,
     isFolderWorkspaceRoute,
     isFloatingWorkspaceRoute,
-    showHeaderMoreActions,
-    setShowHeaderMoreActions,
+    headerMoreActionsTarget,
+    setHeaderMoreActionsTarget,
     showAgentSessionHistoryAction,
     openAgentSessionHistory,
     canSplitTerminals,
     terminalSplitActive,
     setShowTerminalLayout,
     activeSessionTab,
+    activeSessionTabId,
+    sessionTabs,
     connState,
     createTabBusy,
     handleOpenQuickCommands
   } = controller
+  const scopeKey = mobileSessionHeaderMenuScopeKey(hostId, worktreeId)
+  const menu = resolveMobileSessionHeaderMenu({
+    target: headerMoreActionsTarget,
+    scopeKey,
+    activeSessionTabId,
+    sessionTabs
+  })
+  useEffect(() => {
+    if (menu.stale) {
+      setHeaderMoreActionsTarget(null)
+    }
+  }, [menu.stale, setHeaderMoreActionsTarget])
+  // Hold the last open tab across the close fade so rows stay stable while fading out.
+  const [renderedTab, setRenderedTab] = useState<MobileSessionTab | null>(null)
+  if (menu.visible && renderedTab !== menu.tab) {
+    setRenderedTab(menu.tab)
+  }
+  const menuTab = menu.visible ? menu.tab : renderedTab
   const workspaceOnPairedHost = useWorkspaceOnPairedHost()
   // Hosts that can't take a phone's rename leave the row out.
   const renamesChats = useRouteCapability(AGENT_SESSION_PHONE_RENAME_RUNTIME_CAPABILITY)
@@ -62,8 +91,25 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
   // Asked only while the menu shows, as the sheet it replaced asked only once opened.
   const workerActions = useMobileAllowAutoCloseActions(
     controller.client,
-    showHeaderMoreActions ? workerSubjectOf(activeSessionTab ?? undefined) : null
+    menu.visible ? workerSubjectOf(menu.tab ?? undefined) : null
   )
+  // Prefetch on an active browser tab so the profile footer is ready before the menu opens.
+  const wantsBrowserProfiles =
+    (activeSessionTab?.type === 'browser' && Boolean(activeSessionTab.browserProfileId)) ||
+    (menu.visible && menuTab?.type === 'browser' && Boolean(menuTab.browserProfileId))
+  const browserProfiles = useMobileBrowserProfiles(controller.client, wantsBrowserProfiles)
+  const browserProfileLabel =
+    menuTab?.type === 'browser' && menuTab.browserProfileId && browserProfiles.length > 0
+      ? browserSessionProfileLabel(
+          browserProfiles.find((profile) => profile.id === menuTab.browserProfileId)?.label,
+          menuTab.browserProfileId,
+          t('session.browserProfile.default', 'Default')
+        )
+      : null
+  const browserProfileFooter =
+    browserProfileLabel !== null
+      ? `${t('session.browserProfile.title', 'Profile')} · ${browserProfileLabel}`
+      : null
   // Files, Source control and Checks live in the tabs sidebar.
   const workspace: ActionSheetAction[] = [
     ...(showAgentSessionHistoryAction
@@ -107,29 +153,29 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
         ]
       : [])
   ]
-  // Continue in terminal for a chat, in chat for a terminal: [] for any other tab.
-  const continueIn: ActionSheetAction[] = [
-    ...getMobileNativeChatCliForkActions({
-      controller,
-      tab: activeSessionTab?.type === 'agent-session' ? activeSessionTab : null,
-      workspaceOnPairedHost,
-      t
-    }).map((action) => ({ ...action, disabled: tabActionsDisabled })),
-    ...getMobileTerminalChatContinuationActions({
-      continuation: resolveMobileTerminalChatContinuation({
-        tab: activeSessionTab,
-        hostCapabilities: controller.hostCapabilities
-      }),
-      onContinue: (continuation) =>
-        void continueMobileTerminalInChat(controller, continuation, hostUpdateLine),
-      t
-    }).map((action) => ({ ...action, disabled: tabActionsDisabled }))
-  ]
   const tabRows = (): ActionSheetAction[] => {
-    const tab = activeSessionTab
+    const tab = menuTab
     if (!tab) {
       return []
     }
+    // Continue in terminal for a chat, in chat for a terminal: [] for any other tab.
+    const continueIn: ActionSheetAction[] = [
+      ...getMobileNativeChatCliForkActions({
+        controller,
+        tab: tab.type === 'agent-session' ? tab : null,
+        workspaceOnPairedHost,
+        t
+      }).map((action) => ({ ...action, disabled: tabActionsDisabled })),
+      ...getMobileTerminalChatContinuationActions({
+        continuation: resolveMobileTerminalChatContinuation({
+          tab,
+          hostCapabilities: controller.hostCapabilities
+        }),
+        onContinue: (continuation) =>
+          void continueMobileTerminalInChat(controller, continuation, hostUpdateLine),
+        t
+      }).map((action) => ({ ...action, disabled: tabActionsDisabled }))
+    ]
     switch (tab.type) {
       case 'terminal':
         return typeof tab.terminal === 'string'
@@ -213,7 +259,7 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
         ]
       }
       case 'browser':
-        // Back, forward, reload, Copy link and the system browser are on the page's own bar.
+        // Back, forward, reload, Copy link and the system browser are on the page's own bar or placeholder.
         return controller.browserHostSupport.hardReload
           ? [
               {
@@ -228,16 +274,17 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
   }
   return (
     <PullDownMenu
-      visible={showHeaderMoreActions}
+      visible={menu.visible}
       anchorRef={anchorRef}
       align={align}
+      footer={browserProfileFooter}
       // A builder, so a closed menu scans no tabs on the header's renders.
       groups={() => [
         [...tabRows(), ...workerActions],
         workspace,
-        activeSessionTab ? controller.closeWithBulkActions(activeSessionTab) : []
+        menuTab ? controller.closeWithBulkActions(menuTab) : []
       ]}
-      onClose={() => setShowHeaderMoreActions(false)}
+      onClose={() => setHeaderMoreActionsTarget(null)}
     />
   )
 }

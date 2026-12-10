@@ -7,14 +7,22 @@ import { MobileSessionContentRow } from './MobileSessionContentRow'
 import { MobileSessionHeader } from './MobileSessionHeader'
 import { MobileSessionSheets } from './MobileSessionSheets'
 import { MobileWorkerAutoCloseStrip } from './tabs/MobileWorkerAutoCloseStrip'
-import { BotChatOpenContext, BotItemOpenContext, BotPanelOpenContext } from '../bots/bot-item-open'
+import {
+  BotChatOpenContext,
+  BotItemNumberOpenContext,
+  BotItemOpenContext,
+  BotPanelOpenContext
+} from '../bots/bot-item-open'
 import { openBotChatTab } from './bot-chat-tab-open'
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import { MobileSessionSidebar } from './tabs/MobileSessionSidebar'
 import { MobileSessionSidebarStage } from './tabs/MobileSessionSidebarStage'
 import { useMobileSessionSidebar } from './tabs/use-mobile-session-sidebar'
 import { SidebarPageDragContext } from './tabs/sidebar-page-drag'
-import { useMobileSessionTabSummaryChannel } from './tabs/use-mobile-session-tab-summaries'
+import {
+  MobileSessionTabSummariesContext,
+  useMobileSessionTabSummaryChannel
+} from './tabs/use-mobile-session-tab-summaries'
 import { useSessionRouteRequest } from './use-session-route-request'
 
 export function MobileSessionSurface({ controller }: { controller: MobileSessionController }) {
@@ -22,7 +30,7 @@ export function MobileSessionSurface({ controller }: { controller: MobileSession
   const { setMobileSessionRootRef } = controller
   const layout = useResponsiveLayout()
   const { itemsOnPhone, openBotPanel, openNativeSession, worktreeId, sessionTabs } = controller
-  const { switchSessionTab, activeSessionTabId, routeBot } = controller
+  const { switchSessionTab, activeSessionTabId, routeBot, openItemNumber } = controller
   const homeChatId = routeBot?.bot.chatSessionId
   // From the wide layout up the sidebar docks as a column; a phone, sideways too, slides the session aside.
   const sidebar = useMobileSessionSidebar(layout.isWideLayout)
@@ -92,21 +100,28 @@ export function MobileSessionSurface({ controller }: { controller: MobileSession
         <View style={styles.kavInner}>
           <MobileSessionHeader
             controller={controller}
-            homeChatId={homeChatId ?? null}
             summaries={summaries}
             sidebar={sidebar}
             connectionIssue={connectionIssue}
           />
           <MobileWorkerAutoCloseStrip controller={controller} />
-          {/* A chat's item chips open the item's page in the bot panel. */}
+          {/* A chat's item chips and `item:<n>` links open the item's page in the bot panel. */}
           <BotItemOpenContext.Provider value={openItem}>
-            <BotChatOpenContext.Provider value={openChat}>
-              <BotPanelOpenContext.Provider value={panelOpener}>
-                <SidebarPageDragContext.Provider value={sidebar.pageDrag}>
-                  <MobileSessionContentRow controller={controller} />
-                </SidebarPageDragContext.Provider>
-              </BotPanelOpenContext.Provider>
-            </BotChatOpenContext.Provider>
+            <BotItemNumberOpenContext.Provider value={openItemNumber}>
+              <BotChatOpenContext.Provider value={openChat}>
+                <BotPanelOpenContext.Provider value={panelOpener}>
+                  <SidebarPageDragContext.Provider value={sidebar.pageDrag}>
+                    {/* Split pane headings read their agent marks from the bar's summaries. */}
+                    <MobileSessionTabSummariesContext.Provider value={summaries}>
+                      <MobileSessionContentRow
+                        controller={controller}
+                        connectionIssue={connectionIssue}
+                      />
+                    </MobileSessionTabSummariesContext.Provider>
+                  </SidebarPageDragContext.Provider>
+                </BotPanelOpenContext.Provider>
+              </BotChatOpenContext.Provider>
+            </BotItemNumberOpenContext.Provider>
           </BotItemOpenContext.Provider>
         </View>
       </MobileSessionSidebarStage>

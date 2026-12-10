@@ -11,17 +11,25 @@ import { UpdateDelaySetting } from './UpdateDelaySetting'
 import { AutomaticUpdatesSetting } from './AutomaticUpdatesSetting'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useNow } from '@/lib/window-activity/use-now'
-import { getOrcaCloudTeamCapabilities } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
+import {
+  getOrcaCloudTeamCapabilities,
+  teamDisablesUpdatesFor
+} from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { resolveAutomaticUpdateMode } from '../../../../../shared/updater/automatic-update-mode'
 import { getBuiltInAppIconUrl } from '../appearance/app-icon-urls'
 import { UpdateStatusRow } from './UpdateStatusRow'
 import { getUpdateStatusRowModel } from './update-status-row-model'
+import { matchesSettingsSearch } from '../search/settings-search'
+import { getGeneralUpdatesTitleSearchEntries } from '../general/general-search'
 
 export function GeneralUpdateSettingsSection({
   headerAction
 }: { headerAction?: React.ReactNode } = {}): React.JSX.Element {
   const t = useTranslate()
   const updateStatus = useAppStore((s) => s.updateStatus)
+  // Why: searching the card's name (or its old About name) means the whole card, not rows that also match.
+  const searchQuery = useAppStore((s) => s.settingsSearchQuery)
+  const showAllRows = matchesSettingsSearch(searchQuery, getGeneralUpdatesTitleSearchEntries())
   // Older hosts omit error versions; retain the target for accurate failure copy. Derived state,
   // not a ref, so the render stays pure.
   const [retainedVersion, setRetainedVersion] = useState<string | null>(null)
@@ -46,7 +54,7 @@ export function GeneralUpdateSettingsSection({
     (s) => getOrcaCloudTeamCapabilities(s.orcaProfileAuthStatus)?.teamPolicy
   )
   const teamDelayDays = teamPolicy?.updateDelayDays
-  const updatesDisabledByTeam = teamPolicy?.disableUpdates === true
+  const updatesDisabledByTeam = teamDisablesUpdatesFor(teamPolicy, appVersion)
   // The delay only matters when something will check: hidden when the team turns updates off, or
   // when the user turned checks off and the team neither sets a delay nor forces updates.
   const showUpdateDelay =
@@ -120,7 +128,7 @@ export function GeneralUpdateSettingsSection({
   return (
     <SettingsGroup
       key="updates"
-      title={t('settings.general.about.title', 'About')}
+      title={t('settings.general.about.title', 'Orca Updates')}
       action={
         // The header sits 4px in; this lines a ghost action's text up with the rows' 20px right edge.
         headerAction ? <div className="pe-2">{headerAction}</div> : undefined
@@ -143,6 +151,7 @@ export function GeneralUpdateSettingsSection({
           'Check for app updates and install a newer Orca version.'
         )}
         keywords={['about', 'update', 'version', 'release notes', 'download']}
+        forceVisible={showAllRows}
       >
         <UpdateStatusRow
           model={model}
@@ -153,10 +162,12 @@ export function GeneralUpdateSettingsSection({
           onRestart={handleRestartToUpdate}
         />
       </SearchableSetting>
-      {isWebClientLocation() ? null : <AutomaticUpdatesSetting />}
-      {showUpdateDelay ? <UpdateDelaySetting /> : null}
+      {isWebClientLocation() ? null : (
+        <AutomaticUpdatesSetting appVersion={appVersion} forceVisible={showAllRows} />
+      )}
+      {showUpdateDelay ? <UpdateDelaySetting forceVisible={showAllRows} /> : null}
       {channelSwitcherRevealed ? <ReleaseChannelSection /> : null}
-      <GeneralRemoteServerUpdates />
+      <GeneralRemoteServerUpdates forceVisible={showAllRows} />
     </SettingsGroup>
   )
 }

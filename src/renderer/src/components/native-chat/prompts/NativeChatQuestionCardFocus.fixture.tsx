@@ -18,7 +18,15 @@ const dispatchOptions = [
   }
 ]
 
-function FocusedQuestion({ steps = 1, requiredStep }: { steps?: number; requiredStep?: number }) {
+function FocusedQuestion({
+  steps = 1,
+  requiredStep,
+  options = dispatchOptions
+}: {
+  steps?: number
+  requiredStep?: number
+  options?: typeof dispatchOptions
+}) {
   return (
     // The pane's key scope, so arrow and number keys work as they do in chat.
     <div
@@ -35,7 +43,7 @@ function FocusedQuestion({ steps = 1, requiredStep }: { steps?: number; required
                 : 'Where should the report go?',
             header: i === 0 ? 'Investigate' : 'Report',
             multiSelect: false,
-            options: dispatchOptions,
+            options,
             ...(i === requiredStep ? { required: true as const } : {})
           }))
         }}
@@ -163,4 +171,26 @@ export const requiredPassedStep = defineFixture({
     await nextQuestion(frame)
     await nextQuestion(frame)
   }
+})
+
+// Keyboard focus in the typed answer: the card keeps its blurred height, only the outline shows.
+const answerField = (frame: HTMLElement): HTMLElement | null =>
+  frame.querySelector('[data-native-chat-answer-field]')
+
+export const answerFocus = defineFixture({
+  width: 720,
+  render: () => <FocusedQuestion />,
+  interact: focusOn(answerField)
+})
+
+export const answerFocusNarrowOneOption = defineFixture({
+  width: 400,
+  render: () => <FocusedQuestion options={dispatchOptions.slice(0, 1)} />,
+  interact: focusOn(answerField)
+})
+
+// No options: the typed answer takes focus as the card opens.
+export const answerFocusNoOptions = defineFixture({
+  width: 400,
+  render: () => <FocusedQuestion options={[]} />
 })

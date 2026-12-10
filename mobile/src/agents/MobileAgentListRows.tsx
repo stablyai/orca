@@ -28,6 +28,7 @@ import {
 } from '../worktree/agent-lineage/agent-child-disclosure'
 import { areStructurallyEqual } from '../worktree/catalog/structural-equality'
 import type { AgentListSection } from './agent-list-model'
+import { agentIdleDisclosureKey, agentWorkersDisclosureKey } from './agent-list-flat-items'
 import { agentStatusGroup, type AgentListRow } from './agent-list-rows'
 import { agentListPreview } from './agent-list-row-text'
 
@@ -46,10 +47,8 @@ const GLYPH_STATUS: Record<AgentDotState, AgentSpinnerStatus> = {
   unverifiable: 'inactive'
 }
 
-const WORKER_INDENT = 22
+export const AGENT_WORKER_INDENT = 22
 const TOGGLE_HIT_SLOP = { top: 10, bottom: 10, left: 12, right: 12 } as const
-
-const workersKey = (row: AgentListRow) => `agents:workers:${row.key}`
 
 type ShownRow = { row: AgentListRow; key: string; workersOpen?: boolean }
 
@@ -84,14 +83,15 @@ export function MobileAgentListRows(props: {
     toggleDisclosure(key)
     setRevision((revision) => revision + 1)
   }, [])
-  const idleKey = `agents:idle:${props.idleKey ?? ''}`
+  const idleKey = agentIdleDisclosureKey(props.idleKey)
   const idleOpen = isDisclosureOpen(idleKey)
   const idleRows = props.idleRows ?? []
   const hostById = new Map(props.hosts.map((host) => [host.id, host]))
   const withWorkers = (rows: readonly AgentListRow[], prefix: string) =>
     rows.flatMap((row): ShownRow[] => {
       const key = `${prefix}${row.key}`
-      const workersOpen = row.workers.length > 0 ? isDisclosureOpen(workersKey(row)) : undefined
+      const workersOpen =
+        row.workers.length > 0 ? isDisclosureOpen(agentWorkersDisclosureKey(row)) : undefined
       const workers = workersOpen
         ? row.workers.map((worker) => ({ row: worker, key: `${key}>${worker.key}` }))
         : []
@@ -104,7 +104,7 @@ export function MobileAgentListRows(props: {
           <View
             style={[
               homeListStyles.separator,
-              { marginLeft: HOME_ROW_TEXT_INSET + item.row.depth * WORKER_INDENT }
+              { marginLeft: HOME_ROW_TEXT_INSET + item.row.depth * AGENT_WORKER_INDENT }
             ]}
           />
         ) : null}
@@ -133,14 +133,14 @@ export function MobileAgentListRows(props: {
             style={({ pressed }) => [styles.foldRow, pressed && homeListStyles.rowPressed]}
             onPress={() => toggle(idleKey)}
           >
+            <Text style={styles.foldLabel}>
+              {t('agents.list.idleCount', '{{count}} idle', { count: idleRows.length })}
+            </Text>
             {idleOpen ? (
               <ChevronDown size={15} color={colors.textMuted} />
             ) : (
               <ChevronRight size={15} color={colors.textMuted} />
             )}
-            <Text style={styles.foldLabel}>
-              {t('agents.list.idleCount', '{{count}} idle', { count: idleRows.length })}
-            </Text>
           </Pressable>
           {idleOpen ? renderRows(withWorkers(idleRows, 'idle>'), true) : null}
         </>
@@ -150,7 +150,7 @@ export function MobileAgentListRows(props: {
 }
 
 // Each refresh rebuilds every row; compare by value so only changed rows redraw.
-const MobileAgentListRow = memo(function MobileAgentListRow(props: {
+export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   handlers: AgentListRowHandlers
   row: AgentListRow
   host: HostProfile | null
@@ -161,6 +161,8 @@ const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   workersOpen?: boolean
   onToggleWorkers: (key: string) => void
   staleStateEmpty?: boolean
+  /** Matches the enclosing FlatList keyExtractor so off-screen working rings pause. */
+  visibilityKey?: string
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -183,6 +185,7 @@ const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   const spokenState = row.dotState === 'monitoring' ? agentStateLabel(row.dotState, t) : stateWord
   const place = [
     props.footer === 'agent' ? formatAgentTypeLabel(agent.agentType) : row.entry.workspaceName,
+    row.entry.executionHost?.label,
     props.nameDesktop ? desktop : null
   ]
     .filter(Boolean)
@@ -273,13 +276,13 @@ const MobileAgentListRow = memo(function MobileAgentListRow(props: {
             if (event.nativeEvent.actionName === 'longpress') {
               longPress()
             } else if (event.nativeEvent.actionName === 'toggleWorkers') {
-              props.onToggleWorkers(workersKey(row))
+              props.onToggleWorkers(agentWorkersDisclosureKey(row))
             }
           }}
           style={({ pressed }) => [
             homeListStyles.row,
             styles.row,
-            row.depth > 0 && { paddingLeft: spacing.lg + row.depth * WORKER_INDENT },
+            row.depth > 0 && { paddingLeft: spacing.lg + row.depth * AGENT_WORKER_INDENT },
             pressed && homeListStyles.rowPressed
           ]}
           onPress={guardPress(open)}
@@ -295,6 +298,7 @@ const MobileAgentListRow = memo(function MobileAgentListRow(props: {
           >
             <AgentSpinner
               status={row.stale && props.staleStateEmpty ? null : GLYPH_STATUS[row.dotState]}
+              visibilityKey={props.visibilityKey}
             />
           </View>
           <View style={[styles.text, row.stale && homeListStyles.rowDisabled]}>
@@ -302,7 +306,11 @@ const MobileAgentListRow = memo(function MobileAgentListRow(props: {
               <Text style={[styles.title, unread && styles.titleUnread]} numberOfLines={1}>
                 {row.forked ? <MobileForkMarkedName name={title} /> : title}
               </Text>
-              {time ? <Text style={styles.time}>{time}</Text> : null}
+              {time ? (
+                <Text style={styles.time} numberOfLines={1}>
+                  {time}
+                </Text>
+              ) : null}
             </View>
             {stateWord || preview ? (
               <Text style={styles.preview} numberOfLines={1}>
@@ -344,15 +352,17 @@ const MobileAgentListRow = memo(function MobileAgentListRow(props: {
                     style={styles.workers}
                     onPress={(event) => {
                       event.stopPropagation()
-                      guardPress(() => props.onToggleWorkers(workersKey(row)))()
+                      guardPress(() => props.onToggleWorkers(agentWorkersDisclosureKey(row)))()
                     }}
                   >
+                    <Text style={styles.workersLabel} numberOfLines={1}>
+                      {workersLabel}
+                    </Text>
                     {props.workersOpen ? (
                       <ChevronDown size={13} color={colors.textSecondary} />
                     ) : (
                       <ChevronRight size={13} color={colors.textSecondary} />
                     )}
-                    <Text style={styles.workersLabel}>{workersLabel}</Text>
                   </Pressable>
                 ) : null}
               </View>
@@ -371,13 +381,19 @@ const stylesSheet = themedStyleSheet((colors) => ({
   row: { backgroundColor: colors.sheetGroup },
   title: { ...type.rowTitle, flex: 1, minWidth: 0, fontWeight: '500', color: colors.textPrimary },
   titleUnread: { fontWeight: '600' },
-  time: { ...type.meta, color: colors.textMuted },
+  time: { ...type.meta, flexShrink: 0, color: colors.textMuted },
   preview: { ...type.rowSubtitle, color: colors.textSecondary },
   stateNeedsYou: { color: colors.agentQuestionText, fontWeight: '600' },
   stateFailed: { color: colors.statusRed, fontWeight: '600' },
   footer: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
-  place: { ...type.meta, flexShrink: 1, color: colors.textMuted },
-  trailing: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 'auto' },
+  place: { ...type.meta, flexShrink: 1, minWidth: 0, color: colors.textMuted },
+  trailing: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexShrink: 0,
+    gap: 8,
+    marginLeft: 'auto'
+  },
   workers: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   workersLabel: { ...type.meta, fontWeight: '500', color: colors.textSecondary },
   foldRow: {
@@ -385,7 +401,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: spacing.sm,
     minHeight: 44,
-    paddingLeft: HOME_ROW_TEXT_INSET - 4,
+    paddingLeft: HOME_ROW_TEXT_INSET,
     paddingRight: spacing.lg
   },
   foldLabel: { fontSize: 14, color: colors.textSecondary }

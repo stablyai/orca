@@ -21,17 +21,18 @@ import type {
   StructuredAgentSessionEventSink,
   StructuredAgentSessionItemAppendOptions
 } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
-import { claudeSourceBlockId } from '../structured/journal/claude-streamed-block-identity'
 import {
-  claudeMessageIdentity,
   claudeRecord,
   claudeText,
-  claudeThinkingIdentity,
   claudeToolIdentity,
   claudeToolResults,
   claudeToolUses,
   readClaudeMessageEnvelope
 } from '../structured/journal/claude-structured-item-translation'
+import {
+  claudeTranscriptAssistantIdentities,
+  createClaudeReusedMessageIdObserver
+} from './claude-reused-message-ids'
 import { createClaudeJournalTranslator } from '../structured/journal/claude-structured-journal-translation'
 import type { ClaudeTranscriptItemReader } from './claude-transcript-item-reader'
 import {
@@ -61,6 +62,7 @@ export function createClaudeTranscriptImportPlan(input: {
   const mutations = new Map<string, ReturnType<typeof journalLifecycleItemMutation>>()
   const { saved, localPrompt, scopeOf, promptScope, dependencies, load } = input.items
   const aliases = new Map<string, AgentJournalItemIdentity>()
+  const reusedIds = createClaudeReusedMessageIdObserver()
   let sourceObservedAt: number | undefined
   let workAt: number | undefined
   const compactions = createTranscriptCompactionRecovery()
@@ -147,6 +149,7 @@ export function createClaudeTranscriptImportPlan(input: {
     restore: async (row: Record<string, unknown>) => {
       try {
         input.check()
+        reusedIds.observe(row)
         const frame = claudeTranscriptRowFrame(row)
         if (!frame) {
           return
@@ -169,19 +172,13 @@ export function createClaudeTranscriptImportPlan(input: {
           return
         }
         if (envelope?.role === 'assistant') {
-          const source =
-            envelope.messageId && typeof row.apiBlockIndex === 'number'
-              ? {
-                  provider: 'claude' as const,
-                  sessionId: envelope.sessionId,
-                  uuid: claudeSourceBlockId(envelope.messageId, row.apiBlockIndex)
-                }
-              : null
-          const thinking = envelope.content.some((part) => claudeRecord(part)?.type === 'thinking')
-          const frameIdentity = thinking
-            ? claudeThinkingIdentity(envelope.sessionId, envelope.uuid)
-            : claudeMessageIdentity(envelope)
-          matchSource(source ? [source, frameIdentity] : [frameIdentity])
+          const { source, frame: own } = claudeTranscriptAssistantIdentities(
+            envelope,
+            row,
+            reusedIds
+          )
+          // A saved frame row is this reply's alone; its id's source block can be another reply's.
+          matchSource(source && !saved(agentJournalItemKey(own)) ? [source, own] : [own])
         }
         if (envelope) {
           for (const tool of claudeToolUses(envelope)) {
@@ -200,11 +197,16 @@ export function createClaudeTranscriptImportPlan(input: {
           return
         }
         uuids.push(uuid)
-        if (mainChain) {
-          // Anything Claude does after an end (a tool result, a steer, a new prompt) reopens it.
-          tracker.onRow(row, sourceObservedAt, !decoded && !internalTurnStart)
-        }
         if (!decoded) {
+          if (mainChain) {
+            if (internalTurnStart) {
+              // A provider-owned cycle separates turns; its rows cannot complete the user turn.
+              tracker.setInTurn(false)
+            } else {
+              // Anything Claude does after an end (such as a tool result) reopens it.
+              tracker.onRow(row, sourceObservedAt, true)
+            }
+          }
           if (hasWork && sourceObservedAt !== undefined) {
             workAt = Math.max(workAt ?? sourceObservedAt, sourceObservedAt)
           }
@@ -223,7 +225,11 @@ export function createClaudeTranscriptImportPlan(input: {
           return
         }
         // Folded input stays in the ongoing turn; a physical opener also settles its predecessor.
-        if (!queued) {
+        if (queued) {
+          if (mainChain) {
+            tracker.onRow(row, sourceObservedAt, false)
+          }
+        } else {
           idle()
         }
         const sourceUuid = queued ? claudeText(claudeRecord(row.attachment)?.source_uuid) : null

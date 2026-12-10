@@ -8,11 +8,12 @@ import type {
   AgentJournalConnectorDelivery
 } from '../../shared/agent-session/journal/agent-journal-bot-message-fields'
 import type { ConnectorReplyCutJournal } from '../connector-cloud/connector-reply-outbox'
-import type {
-  JournalConnectorReplyCut,
-  JournalConnectorReplyExpect,
-  JournalConnectorReplyOutcome,
-  JournalConnectorReplyRow
+import {
+  JOURNAL_CONNECTOR_REPLY_PROSE_BYTES,
+  type JournalConnectorReplyCut,
+  type JournalConnectorReplyExpect,
+  type JournalConnectorReplyOutcome,
+  type JournalConnectorReplyRow
 } from '../../shared/agent-session/journal/journal-connector-reply'
 import { agentTurnVerdict } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
 import {
@@ -23,9 +24,10 @@ import type { ConnectorFailure } from '../../shared/connectors/connector-cloud-c
 import type { ReplyRecoveryChat } from './external-conversation-reply-recovery'
 import { connectorReplyTurnOutcome } from '../../shared/agent-session/journal/journal-connector-reply-turn'
 import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
-import { JOURNAL_CONNECTOR_REPLY_PROSE_BYTES } from '../../shared/agent-session/journal/journal-connector-reply'
 import { capAnswer } from '../connector-cloud/connector-snapshot'
 import { DISPATCH_DOUBT_PROVIDER_EXITED } from '../native-chat/agent-session-journal/projection/journal-dispatch-doubt-reasons'
+import { rejectedSendVerdict } from './external-conversation-failure'
+import { claimReportCut } from './external-conversation-report-claim'
 
 // What the journal proves about reply outbox rows (Phase 1): which cut a row is in, what its claim's
 // continuation became, and the verdict a turn carries, derived ones included.
@@ -36,6 +38,7 @@ export type ReplyRecoveryVerdict = {
   outcome: JournalConnectorReplyOutcome
   failure?: ConnectorFailure
   prose?: string
+  toolsRan?: true
 }
 
 // The machine lost track of the request across a restart: it may have finished (Phase 1 §1.8).
@@ -55,10 +58,7 @@ export const expectOf = (row: Unfilled): { expect?: JournalConnectorReplyExpect 
 export const turnVerdictOf = (turn: AgentJournalRenderItem) => {
   const lifecycle = readAgentJournalTurn(turn.body)
   return lifecycle
-    ? agentTurnVerdict({
-        state: lifecycle.state,
-        outcome: readAgentJournalTurnOutcome(lifecycle)
-      })
+    ? agentTurnVerdict({ state: lifecycle.state, outcome: readAgentJournalTurnOutcome(lifecycle) })
     : null
 }
 
@@ -80,8 +80,9 @@ export async function readReplyEvidence(
     withoutToolOutput: true
   })
   // A row's message by the stamp it carries: a queued card's handed-off message carries it too.
+  // The newest: a send its card took back and a later run of that card both carry it.
   const messageOf = (row: Unfilled) =>
-    snapshot.items.find(
+    snapshot.items.findLast(
       (item) =>
         item.body.kind === 'message' &&
         item.body.connectorDelivery?.account === row.account &&
@@ -173,8 +174,7 @@ export async function readReplyEvidence(
     // A held turn's newest words, before its last tool: its answer once no retry runs.
     cutTurnWords: (cutTurnId: string) => {
       if (!cutWords.has(cutTurnId)) {
-        const { prose } = structuredAgentSessionTurnReply(snapshot.items, cutTurnId)
-        cutWords.set(cutTurnId, prose)
+        cutWords.set(cutTurnId, structuredAgentSessionTurnReply(snapshot.items, cutTurnId).prose)
       }
       return cutWords.get(cutTurnId) ?? ''
     },
@@ -182,61 +182,65 @@ export async function readReplyEvidence(
     turns: () => {
       const placed = rows.map((row) => messageOf(row)?.sequence ?? 0).filter((at) => at > 0)
       const since = placed.length > 0 ? Math.min(...placed) : Number.POSITIVE_INFINITY
-      return snapshot.items.filter(
-        (item) => item.sequence >= since && readAgentJournalTurn(item.body)
-      )
+      return snapshot.items.filter((i) => i.sequence >= since && readAgentJournalTurn(i.body))
     }
   }
 }
 
 /** A continuation about to be sent for a cut (Phase 1 §1.4): the open rows that cut proves its own,
  *  and the rows an earlier continuation this cut cut again held, become the cut's; the claim names
- *  it and the deliveries it answers, oldest first (a chain keeps its first cut's). None owed: none. */
+ *  it and the deliveries it answers, oldest first (a chain keeps its first cut's). When no outbox
+ *  row is owed, a cut report turn keeps its current non-home thread link via reportConversation. */
 export async function claimCut(
   journal: ConnectorReplyCutJournal,
   chat: Pick<ReplyRecoveryChat, 'journalReads'>,
   sessionId: string,
   cut: JournalConnectorReplyCut,
-  rejectionOf: (submission: AgentJournalSubmission) => { failure?: ConnectorFailure }
+  rejectionOf: (submission: AgentJournalSubmission) => { failure?: ConnectorFailure },
+  reportConversationOf?: (sessionId: string) => { source: string; externalId: string } | undefined
 ): Promise<AgentJournalConnectorClaim | undefined> {
-  const unfilled = (await journal.read(sessionId)).filter((row) => !row.fill)
-  if (unfilled.length === 0) {
-    return undefined
-  }
-  const view = await readReplyEvidence(chat, sessionId, unfilled, rejectionOf)
-  const members = unfilled.filter(
-    (row) => !row.cut && row.claimMessageId === undefined && view.inCut(row, cut.turnId)
-  )
-  if (members.length > 0) {
-    await journal.cut({ keys: members.map(keyOf), cut })
-  }
-  // A claim is cut again when its continuation's turn is the cut, or, cut before any turn took it,
-  // when the continuation is the cut send itself (A6).
-  for (const claim of new Set(unfilled.flatMap((row) => row.claimMessageId ?? []))) {
-    if (claim === cut.turnId || view.turnOpenedBy(claim)?.turnId === cut.turnId) {
-      await journal.recut(claim, cut)
+  const rows = await journal.read(sessionId)
+  const unfilled = rows.filter((row) => !row.fill)
+  if (unfilled.length > 0) {
+    const view = await readReplyEvidence(chat, sessionId, unfilled, rejectionOf)
+    const members = unfilled.filter(
+      (row) => !row.cut && row.claimMessageId === undefined && view.inCut(row, cut.turnId)
+    )
+    if (members.length > 0) {
+      await journal.cut({ keys: members.map(keyOf), cut })
+    }
+    // A claim is cut again when its continuation's turn is the cut, or, cut before any turn took it,
+    // when the continuation is the cut send itself (A6).
+    for (const claim of new Set(unfilled.flatMap((row) => row.claimMessageId ?? []))) {
+      if (claim === cut.turnId || view.turnOpenedBy(claim)?.turnId === cut.turnId) {
+        await journal.recut(claim, cut)
+      }
+    }
+    const owed = (await journal.read(sessionId)).filter(
+      (row) => !row.fill && row.cut?.turnId === cut.turnId && row.claimMessageId === undefined
+    )
+    if (owed.length > 0) {
+      // A cut continuation's own claim already names its deliveries in their order.
+      const chained = view.cutOpener(cut.turnId)
+      const origin =
+        chained?.body.kind === 'message' && chained.body.connectorClaim?.origin.length
+          ? chained.body.connectorClaim.origin
+          : owed
+              .map((row) => ({ row, at: view.messageOf(row)?.sequence ?? Number.MAX_SAFE_INTEGER }))
+              .sort((a, b) => a.at - b.at)
+              .map(({ row }) => ({
+                account: row.account,
+                conversation: row.conversation,
+                deliveryId: row.deliveryId,
+                ...(row.directedSlack ? { directedSlack: [{ deliveryId: row.deliveryId }] } : {})
+              }))
+      return { cutTurnId: cut.turnId, cutKind: cut.kind, origin }
     }
   }
-  const owed = (await journal.read(sessionId)).filter(
-    (row) => !row.fill && row.cut?.turnId === cut.turnId && row.claimMessageId === undefined
+  const filledTurnIds = new Set(
+    rows.flatMap((row) => (row.fill?.turnItemId ? [row.fill.turnItemId] : []))
   )
-  if (owed.length === 0) {
-    return undefined
-  }
-  // A cut continuation's own claim already names its deliveries in their order.
-  const chained = view.cutOpener(cut.turnId)
-  const origin =
-    chained?.body.kind === 'message' && chained.body.connectorClaim
-      ? chained.body.connectorClaim.origin
-      : owed
-          .map((row) => ({ row, at: view.messageOf(row)?.sequence ?? Number.MAX_SAFE_INTEGER }))
-          .sort((a, b) => a.at - b.at)
-          .map(({ row }) => ({
-            account: row.account,
-            conversation: row.conversation,
-            deliveryId: row.deliveryId
-          }))
-  return { cutTurnId: cut.turnId, cutKind: cut.kind, origin }
+  return claimReportCut(chat, sessionId, cut, filledTurnIds, reportConversationOf)
 }
 
 const names = (stamps: readonly AgentJournalConnectorDelivery[]) => (row: Unfilled) =>
@@ -296,7 +300,7 @@ export function rowVerdict(
   const submission = view.submissionOf(row)
   if (submission && !submission.answeredInTurn) {
     if (submission.dispatchState === 'rejected') {
-      return { outcome: 'failed', ...rejectionOf(submission) }
+      return rejectedSendVerdict(submission, rejectionOf)
     }
     if (
       submission.dispatchState === 'unknown' &&
@@ -333,6 +337,11 @@ function heldAnswer(
     prose: view.cutTurnWords(row.cut.turnId),
     bot: true
   })
+  if (row.directedSlack && (outcome === 'quiet' || outcome === 'no_answer')) {
+    return row.acknowledged
+      ? { outcome: 'quiet' }
+      : { outcome: 'no_answer', ...(row.retryToolsRan ? { toolsRan: true as const } : {}) }
+  }
   return prose
     ? { outcome, prose: capAnswer(prose, JOURNAL_CONNECTOR_REPLY_PROSE_BYTES) }
     : { outcome }

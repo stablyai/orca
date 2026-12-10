@@ -18,9 +18,13 @@ import type {
   JournalContinuationContext,
   JournalContinuedPayload
 } from '../../agent-session-journal/journal-reads'
+import { MAX_CONTINUATION_EXCERPTS } from '../../agent-session-journal/journal-reads'
 import {
   ContinuedTranscriptMarkers,
-  continuedFileText
+  continuedFileText,
+  continuedTranscriptPayload,
+  readContinuedFileExcerpt,
+  readMissingContinuedExcerpts
 } from '../../conversation-context/agent-session-continued-transcript'
 import { ensureOwnedTempStagingRoot } from '../../../filesystem/owned-temp-staging-root'
 import type {
@@ -76,7 +80,13 @@ export async function writeContinuationContext({
   signal
 }: {
   context: JournalContinuationContext
-  journal: Pick<StructuredAgentSessionHostSession['journal'], 'reads' | 'stateDirectory'>
+  journal: {
+    readonly stateDirectory: string
+    readonly reads: Pick<
+      StructuredAgentSessionHostSession['journal']['reads'],
+      'continuationSpill' | 'continuationExcerpts'
+    >
+  }
   sessionId: string
   wslDistro: string | null
   allowExcerpt?: true
@@ -88,8 +98,14 @@ export async function writeContinuationContext({
   // A large tool output or patch arrives as an excerpt; its whole text streams into the file.
   const markers = new ContinuedTranscriptMarkers()
   const items = [...context.items]
+  const excerptStart = Math.max(0, context.continued.length - MAX_CONTINUATION_EXCERPTS)
+  const emptyExcerptIndices = new Set<number>()
   context.continued.forEach((part, index) => {
-    items[part.index] = markers.mark(items[part.index], index)
+    const current = items[part.index]
+    if (index >= excerptStart && continuedTranscriptPayload(current)?.head === '') {
+      emptyExcerptIndices.add(index)
+    }
+    items[part.index] = markers.mark(current, index)
   })
   const messages = projectStructuredAgentSessionMessages(
     items,
@@ -98,14 +114,15 @@ export async function writeContinuationContext({
     projectSavedChatContextItems
   )
   const continued = context.continued.length > 0
-  const capturedText = buildAgentSessionHandoffContext(
-    continued ? markers.excerpts(messages) : messages
-  )
   const formatted = messages.map(formatWorkerTranscriptMessage)
   const text = continued ? '' : formatted.join('\n\n')
   if (!continued && !text.trim()) {
     return { status: 'current', capturedText: '' }
   }
+  const buildCapturedText = (spilledExcerpts?: ReadonlyMap<number, string>) =>
+    buildAgentSessionHandoffContext(
+      continued ? markers.excerpts(messages, spilledExcerpts) : messages
+    )
   if (allowExcerpt && maxSnapshotBytes !== undefined) {
     const estimatedBytes = continued
       ? Buffer.byteLength(formatted.join('\n\n'), 'utf8') +
@@ -114,19 +131,22 @@ export async function writeContinuationContext({
     if (estimatedBytes > maxSnapshotBytes) {
       return {
         status: 'current',
-        capturedText,
+        capturedText: buildCapturedText(
+          await readMissingContinuedExcerpts(context, journal.reads, signal)
+        ),
         ...(context.truncated ? { truncated: true } : {})
       }
     }
   }
   // Spills not yet streamed and removed.
   const spills = new Set<string>()
+  const spilledExcerpts = new Map<number, string>()
   let prepared: Promise<void> | undefined
   const snapshotRoot = agentSessionContextSnapshotRoot(stateDirectory)
   // Apart from published snapshots, so the crash sweep visits only spills.
   const spillRoot = join(snapshotRoot, 'spills')
   // One extraction per text, written by the reader to a private file main then streams.
-  const spill = async (part: JournalContinuedPayload, trimEnd: boolean) => {
+  const spill = async (part: JournalContinuedPayload, trimEnd: boolean, index: number) => {
     signal?.throwIfAborted()
     // Checked and swept once per export, before its first spill.
     prepared ??= (async () => {
@@ -152,6 +172,10 @@ export async function writeContinuationContext({
     if (bytes === null) {
       throw new ContinuedPayloadSuperseded()
     }
+    if (emptyExcerptIndices.has(index)) {
+      signal?.throwIfAborted()
+      spilledExcerpts.set(index, await readContinuedFileExcerpt(path))
+    }
     return continuedFileText(path, trimEnd, async () => {
       // A failed removal leaves the file to the export's cleanup, then to a later sweep.
       await rm(path, { force: true })
@@ -168,7 +192,7 @@ export async function writeContinuationContext({
       sessionId,
       continued
         ? markers.transcript(formatted, (index, trimEnd) =>
-            spill(context.continued[index], trimEnd)
+            spill(context.continued[index], trimEnd, index)
           )
         : text
     )
@@ -179,7 +203,7 @@ export async function writeContinuationContext({
     if (allowExcerpt) {
       return {
         status: 'current',
-        capturedText,
+        capturedText: buildCapturedText(spilledExcerpts),
         ...(context.truncated ? { truncated: true } : {})
       }
     }
@@ -199,7 +223,7 @@ export async function writeContinuationContext({
   }
   return {
     status: 'current',
-    capturedText,
+    capturedText: buildCapturedText(spilledExcerpts),
     transcriptPath: wslDistro ? toLinuxPath(path) : path,
     ...(context.truncated ? { truncated: true } : {})
   }

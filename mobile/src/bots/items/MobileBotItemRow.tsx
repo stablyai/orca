@@ -1,7 +1,7 @@
 // One row of the Items tab: its status glyph (a check circle while selecting), number and title, the
 // bot's question under a Needs you row, the unseen dot and its age (a snoozed row's wake time); and the
 // floating bar while rows are checked.
-import { useRef, type RefObject } from 'react'
+import { useRef, type ReactNode, type RefObject } from 'react'
 import { Pressable, Text, View, type HostInstance } from 'react-native'
 import { Circle, CircleCheck, CircleHelp, X } from 'lucide-react-native'
 import {
@@ -35,7 +35,8 @@ export function MobileBotItemRow({
   disabled,
   onPress,
   onLongPress,
-  owner
+  owner,
+  answers
 }: {
   item: BotItem
   stale: boolean
@@ -51,6 +52,8 @@ export function MobileBotItemRow({
   onLongPress: (anchor: RefObject<HostInstance | null>) => void
   /** In a group's list: the bot the item is from, named under its title. */
   owner?: { name: string; avatar: MobileBotAvatarSource }
+  /** Under a Needs you row: its question's answers, given what opens the item. */
+  answers?: (open: () => void) => ReactNode
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -74,8 +77,12 @@ export function MobileBotItemRow({
         emphasis="content"
         strong={unseen}
         subtitle={owner ? undefined : question}
-        subtitleLines={1}
-        detail={owner ? <MobileBotItemOwnerLine owner={owner} line={question} /> : undefined}
+        subtitleLines={answers ? 3 : 1}
+        detail={
+          owner ? (
+            <MobileBotItemOwnerLine owner={owner} line={question} lines={answers ? 3 : 1} />
+          ) : undefined
+        }
         leading={
           checked === null ? (
             asking ? (
@@ -118,6 +125,7 @@ export function MobileBotItemRow({
         onPress={onPress}
         onLongPress={() => onLongPress(anchor)}
       />
+      {answers?.(onPress)}
     </View>
   )
 }
@@ -142,16 +150,18 @@ export function MobileBotRowAge({ at, now }: { at: number; now: number }) {
 /** In a group's list: the member a row is from, its face and name, then the row's own line. */
 export function MobileBotItemOwnerLine({
   owner,
-  line
+  line,
+  lines = 1
 }: {
   owner: { name: string; avatar: MobileBotAvatarSource }
   line?: string
+  lines?: number
 }) {
   const styles = useThemedStyles(stylesSheet)
   return (
     <View style={styles.owner}>
       <MobileBotAvatar avatar={owner.avatar} size={14} />
-      <Text style={styles.ownerText} numberOfLines={1}>
+      <Text style={styles.ownerText} numberOfLines={lines}>
         {line ? `${owner.name} · ${line}` : owner.name}
       </Text>
     </View>

@@ -1,13 +1,13 @@
 import type { BrowserScreencastResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import { BrowserError } from '../../../browser/browser-error'
 import { randomUUID } from 'node:crypto'
+import { CLEAN_FRAME_CAPTURE_BUDGET_MS } from '../../../browser/cdp/screencast/browser-screencast-clean-frame'
 import { startBrowserScreencast } from '../../../browser/cdp/screencast/browser-screencast-stream'
 import { browserManager } from '../../../browser/guest-lifecycle/manager/browser-manager'
 import { rendererPublicationThrottle } from '../../../window/visibility/renderer-publication-throttle'
 import { mintBrowserScreencastSubscriptionId } from './browser-screencast-subscription-id'
 import {
   cancelScreencastSubscriberFrameRetry,
-  deliverScreencastSubscriberFrame,
   flushCreditedScreencastFrame
 } from './browser-screencast-subscriber-frame-delivery'
 import {
@@ -38,10 +38,16 @@ import { watchScreencastViewerPageEvents } from './browser-screencast-viewer-pag
 import { startScreencastViewerEvents } from './browser-screencast-viewer-events'
 import {
   applyScreencastLaneFrameBudget,
+  clearScreencastPageLanes,
   createScreencastLane,
+  flushScreencastSubscriberPendingFrame,
   joinScreencastLane,
   leaveScreencastPage,
-  screencastLaneViewers
+  recordInitialScreencastPageViewport,
+  replayScreencastLaneFrameToJoiner,
+  retireReconnectedScreencastSubscribers,
+  screencastLaneViewers,
+  startScreencastPageViewportUpdate
 } from './browser-screencast-page-lanes'
 
 export class RuntimeBrowserScreencasts {
@@ -61,15 +67,22 @@ export class RuntimeBrowserScreencasts {
     >
   ) {}
 
-  /** Streams the page's viewers a frame captured from now on; frames carry the returned mark from that one on. */
-  emitCleanFrame(browserPageId: string): number | undefined {
+  /** Streams a post-teardown marked frame; returns mark, undefined if unstreamed, or null on failure/abort. */
+  async emitCleanFrame(
+    browserPageId: string,
+    signal?: AbortSignal,
+    timeoutMs = CLEAN_FRAME_CAPTURE_BUDGET_MS
+  ): Promise<number | null | undefined> {
     const active = this.activeScreencastsByPageId.get(browserPageId)
     if (!active?.session || active.stopping) {
       return undefined
     }
+    if (timeoutMs <= 0 || signal?.aborted) {
+      return null
+    }
     const cleanMark = ++this.cleanFrameMarks
-    active.session.emitCleanFrame(cleanMark)
-    return cleanMark
+    const emitted = await active.session.emitCleanFrame(cleanMark, { signal, timeoutMs })
+    return emitted ? cleanMark : null
   }
 
   async browserScreencast(
@@ -178,7 +191,7 @@ export class RuntimeBrowserScreencasts {
             subscriber.resolveDone()
           }
           pendingRecord.subscribers.clear()
-          pendingRecord.lanes.length = 0
+          clearScreencastPageLanes(pendingRecord.lanes)
         })
         .catch(() => {})
     }
@@ -240,40 +253,29 @@ export class RuntimeBrowserScreencasts {
       throw error
     }
     try {
-      if (!createdPageStream) {
-        if (active.viewportOwnerSubscriptionId === subscriptionId) {
-          await session.updateViewport(viewport)
+      if (createdPageStream) {
+        recordInitialScreencastPageViewport(active, subscriptionId, viewport)
+      } else {
+        const ownsViewport = active.viewportOwnerSubscriptionId === subscriptionId
+        if (ownsViewport) {
+          await startScreencastPageViewportUpdate(active, session, viewport, subscriptionId).done
         }
         await lane.opened
         await applyScreencastLaneFrameBudget(active, lane)
+        if (!ownsViewport) {
+          replayScreencastLaneFrameToJoiner(active, lane, subscriptionId, subscriber)
+        }
       }
     } catch (error) {
       leaveScreencastPage(active, subscriptionId, session)
       throw error
     }
     // Retire a reconnected device's old socket only after its replacement successfully joins.
-    if (stream.pairedDeviceId !== undefined && active.subscribers.has(subscriptionId)) {
-      for (const [candidateId, candidate] of active.subscribers) {
-        if (candidateId === subscriptionId) {
-          break
-        }
-        if (candidate.pairedDeviceId === stream.pairedDeviceId) {
-          leaveScreencastPage(active, candidateId, session)
-        }
-      }
-    }
+    retireReconnectedScreencastSubscribers(active, subscriptionId, stream.pairedDeviceId, session)
     return {
       subscriptionId,
       // Flush with ready instead of waiting for the retry tick.
-      flushPendingFrame: () => {
-        const subscriber = active.subscribers.get(subscriptionId)
-        const bytes = subscriber?.pendingFrame
-        if (!subscriber || !bytes) {
-          return
-        }
-        // Replayed delivery is the first evidence that ghost eviction may use.
-        deliverScreencastSubscriberFrame(subscriber, bytes)
-      },
+      flushPendingFrame: () => flushScreencastSubscriberPendingFrame(active, subscriptionId),
       startViewerEvents: () => {
         const subscriber = active.subscribers.get(subscriptionId)
         if (subscriber) {

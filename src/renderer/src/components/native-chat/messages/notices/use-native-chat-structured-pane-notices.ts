@@ -27,7 +27,10 @@ import type { StructuredAgentSessionReadFailureNotice } from './structured-agent
 import type { useNativeChatInstallSlot } from '../../host-access/NativeChatInstallSlot'
 import type { useNativeChatHostSendGate } from '../../host-access/use-native-chat-host-send-gate'
 import type { NativeChatComposerNotice } from '../../composer/controls/native-chat-composer-notice'
-import type { AgentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
+import {
+  readAgentSessionFailureFact,
+  type AgentSessionFailureFact
+} from '../../../../../../shared/agent-session/failures/agent-session-failure'
 import { useTranslate } from '../../../../i18n/use-translate'
 import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 
@@ -45,6 +48,7 @@ export function useNativeChatStructuredPaneNotices({
   readFailure,
   composerError,
   install,
+  sessionActive = false,
   hostSendGate,
   hostNotice,
   kickoffSignIn
@@ -62,6 +66,7 @@ export function useNativeChatStructuredPaneNotices({
   readFailure: StructuredAgentSessionReadFailureNotice | null
   composerError: Parameters<typeof structuredSessionNotices>[0]['composerError']
   install: ReturnType<typeof useNativeChatInstallSlot>
+  sessionActive?: boolean
   hostSendGate: ReturnType<typeof useNativeChatHostSendGate>
   /** The account a new bot's refused kickoff needs signed in, which its setup card offers. */
   kickoffSignIn?: { account?: AgentSessionAccountKind } | null
@@ -96,11 +101,16 @@ export function useNativeChatStructuredPaneNotices({
   const detection = useAntigravityChatAuthDetection(antigravityHost)
   const antigravitySignIn = useAntigravityChatSignIn(antigravityHost)
   const agySignedOut =
+    !sessionActive &&
     isAntigravityGoogleMethod(detection?.method) &&
     detection?.agySignedOut &&
     antigravitySignIn.auth !== 'signedIn'
-  const unavailable =
+  const rawUnavailable =
     controller.unavailable ?? nativeChatAgySignedOutBeforeSend(agySignedOut, controller.submissions)
+  const unavailable =
+    props.agent === 'antigravity' && sessionActive && rawUnavailable?.reason === 'notSignedIn'
+      ? null
+      : rawUnavailable
   // The host names which account is signed out; a managed-account sign-in can't fix the system one.
   // Failures are status and turn rows, so a streamed reply's text revision keeps the last walk.
   const structureRows = rowsBesideStreamedText(controller.journalItems)
@@ -115,10 +125,19 @@ export function useNativeChatStructuredPaneNotices({
       }),
     [unavailable, details, structureRows, controller.submissions, kickoffSignIn]
   )
+  const latestSubmission = controller.submissions.at(-1)
+  const hasSignInNotice =
+    account !== undefined ||
+    unavailable?.reason === 'notSignedIn' ||
+    details?.reason === 'notSignedIn' ||
+    startFailures.some((fact) => fact.kind === 'notSignedIn') ||
+    (latestSubmission?.dispatchState === 'rejected' &&
+      readAgentSessionFailureFact(latestSubmission.rejection)?.kind === 'notSignedIn')
   const setup = useNativeChatHostSetup({
     ...props,
     worktreeId: ownerWorktreeId,
     account,
+    hasSignInNotice,
     failure: provisionalLaunch.failure,
     startFailures,
     journalItems: controller.journalItems,
