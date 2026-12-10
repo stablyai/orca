@@ -113,7 +113,7 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
           </Text>
         ) : null}
         {wrapped ? (
-          lines
+          <View style={styles.codeLinesWrappedBox}>{lines}</View>
         ) : (
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
             {lines}

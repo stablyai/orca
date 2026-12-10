@@ -121,6 +121,7 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   },
   codeBody: {
     flexDirection: 'row',
+    minWidth: 0,
     paddingTop: spacing.xxs,
     paddingBottom: spacing.md
   },
@@ -132,8 +133,14 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   codeLines: {
     paddingRight: spacing.md
   },
-  codeLinesWrapped: {
+  codeLinesWrappedBox: {
     flex: 1,
+    flexShrink: 1,
+    minWidth: 0
+  },
+  codeLinesWrapped: {
+    flexShrink: 1,
+    minWidth: 0,
     paddingLeft: spacing.md
   },
   // 32 pt boxes 12 apart, so their 44 pt targets meet without overlapping.
