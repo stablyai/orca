@@ -26,12 +26,23 @@ export async function refuseWslHostWindowsDrivePath(
   path: string,
   deps: WslHostWindowsDriveGuardDeps = defaultDeps
 ): Promise<void> {
+  const found = await findWslHostWindowsDrivePath(path, deps)
+  if (found) {
+    throw new WslHostWindowsDriveRefusalError(found.windowsPath)
+  }
+}
+
+/** WSL-host orcad only: the Windows path behind a drive-mounted `path` (null spelling when the mount does not say); null off a drive or off a WSL host. */
+export async function findWslHostWindowsDrivePath(
+  path: string,
+  deps: WslHostWindowsDriveGuardDeps = defaultDeps
+): Promise<{ windowsPath: string | null } | null> {
   if (!deps.isWslHost()) {
-    return
+    return null
   }
   const mounts = await deps.readMounts()
   if (mounts.length === 0) {
-    return
+    return null
   }
   // A missing path cannot resolve; its spelling is still checked.
   const resolved = await deps.realpath(path).catch(() => null)
@@ -44,9 +55,10 @@ export async function refuseWslHostWindowsDrivePath(
       )
       .sort((a, b) => b.mountPoint.length - a.mountPoint.length)[0]
     if (mount) {
-      throw new WslHostWindowsDriveRefusalError(windowsPathFor(normalized, mount))
+      return { windowsPath: windowsPathFor(normalized, mount) }
     }
   }
+  return null
 }
 
 function windowsPathFor(linuxPath: string, mount: WindowsDriveMount): string | null {
