@@ -1,6 +1,8 @@
 import { defineMethod } from '../../core'
+import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
   AgentListParams,
+  AgentOpenParams,
   AgentReadParams,
   AgentSendParams,
   AgentShowParams,
@@ -8,6 +10,7 @@ import {
 } from '../../../../../shared/rpc-contract/agent-conversation-params'
 import type {
   AgentListResult,
+  AgentOpenResult,
   AgentReadResult,
   AgentSendResult,
   AgentShowResult,
@@ -18,6 +21,7 @@ import {
   projectAgentConversationList
 } from '../../../agent-conversations/agent-conversation-list'
 import { resolveAgentConversation } from '../../../agent-conversations/agent-conversation-address'
+import { openAgentConversation } from '../../../agent-conversations/agent-conversation-open'
 import { readAgentConversation } from '../../../agent-conversations/agent-conversation-read'
 import { sendToAgentConversation } from '../../../agent-conversations/agent-conversation-send'
 import { waitForAgentSend } from '../../../agent-conversations/agent-conversation-wait'
@@ -26,7 +30,8 @@ import { waitForAgentSend } from '../../../agent-conversations/agent-conversatio
 const AGENT_LIST_WORKTREE_LIMIT = 10_000
 
 /** `orca agent list/show/read/send/wait`: agents by their Orca session ID. Only `send` writes: one
- *  message into a chat, kept under its request ID; the rest never send to, start or wake an agent. */
+ *  message into a chat, kept under its request ID; the rest never send to, start or wake an agent.
+ *  `open` writes a tab and nothing else. */
 export const AGENT_CONVERSATION_METHODS = [
   defineMethod({
     name: 'agent.list',
@@ -69,6 +74,13 @@ export const AGENT_CONVERSATION_METHODS = [
     share: 'not-shared',
     params: AgentSendParams,
     handler: async (params, ctx): Promise<AgentSendResult> => sendToAgentConversation(ctx, params)
+  }),
+  defineLayoutWriteMethod({
+    name: 'agent.open',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: AgentOpenParams,
+    handler: async (params, ctx): Promise<AgentOpenResult> => openAgentConversation(ctx, params)
   }),
   defineMethod({
     name: 'agent.wait',

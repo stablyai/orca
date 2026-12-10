@@ -16,6 +16,7 @@ import {
   AGENT_READ_MAX_LIMIT,
   type AgentConversationRow,
   type AgentListResult,
+  type AgentOpenResult,
   type AgentReadEntry,
   type AgentReadResult,
   type AgentReadTool,
@@ -74,7 +75,43 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
       ...(limit !== undefined ? { limit } : {})
     })
     printResult(result, json, formatAgentRead)
+  },
+  'agent open': async ({ flags, client, json }) => {
+    const result = await client
+      .call<AgentOpenResult>('agent.open', {
+        id: normalizeAgentReference(getRequiredStringFlag(flags, 'id')),
+        ...(flags.get('focus') === true ? { focus: true } : {})
+      })
+      .catch((error: unknown) => {
+        throw agentOpenError(error)
+      })
+    printResult(
+      result,
+      json,
+      (value) =>
+        `${value.focused ? 'Opened and focused' : 'Opened'} chat ${address({ orcaSessionId: value.orcaSessionId })} in ${value.workspaceId}.`
+    )
   }
+}
+
+// The host answers with bare wire codes; say what they mean for this command.
+function agentOpenError(error: unknown): unknown {
+  if (!(error instanceof RuntimeClientError)) {
+    return error
+  }
+  if (error.code === 'method_not_found') {
+    return new RuntimeClientError(
+      'incompatible_runtime',
+      'This Orca host cannot reopen chats from the CLI. Update Orca on that host.'
+    )
+  }
+  if ([error.code, error.message].includes('structured_agent_session_unsupported')) {
+    return new RuntimeClientError(
+      'incompatible_runtime',
+      "This Orca host can't open that chat from the CLI. Update Orca on that host, or check that it has chats turned on."
+    )
+  }
+  return error
 }
 
 async function callAgentMethod<TResult>(client: RuntimeClient, method: string, params: unknown) {
