@@ -52,7 +52,7 @@ export function acceptAcpSteersInto(
 /** Under a Stop or a close nothing is promoted. Once the active prompt is done (answered, or its
  *  end_turn held) and the newest steer has answered in any way but a refusal, or none waits, every
  *  waiting steer settles once, the first included: accepted, since the agent keeps them, in no
- *  turn, and marked not answered. A Stop outranks a permission change's cancel and a close.
+ *  turn, and marked not answered unless the agent read them before it. A Stop outranks a permission change's cancel and a close.
  *  Returns the answer that ends the active turn, which is still running with its end_turn held:
  *  the newest steer's answer, or the held end_turn when that one failed. 'idle' when the active
  *  prompt already ended under the Stop; 'waiting' while an answer is still to come. */
@@ -65,8 +65,9 @@ export function settleAcpStoppedSteers(
     return 'waiting'
   }
   const cancel = pickAcpCancel(ctx.stopCancel(), cancelPromoted ?? 'steer')
+  const notAnswered = waiting.read ? undefined : cancel === 'close' ? 'close' : 'stop'
   for (const steer of waiting.take()) {
-    ctx.sink.accept(steer.send.clientMessageId, undefined, cancel === 'close' ? 'close' : 'stop')
+    ctx.sink.accept(steer.send.clientMessageId, undefined, notAnswered)
   }
   if (!active) {
     return 'idle'

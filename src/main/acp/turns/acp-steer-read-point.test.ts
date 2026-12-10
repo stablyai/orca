@@ -61,4 +61,48 @@ describe('the tool calls a read point remembers', () => {
     expect(point.reached).toBe(false)
     expect(point.observe(text('Answer.'))).toBe(true)
   })
+
+  it('an Antigravity plan with steps is output, an empty one is not', () => {
+    const point = new AcpSteerReadPoint()
+    point.promptStarted()
+    point.observe(thought('Planning.'))
+    point.observe(usage)
+    point.steerSent(true)
+    const empty: SessionUpdate = {
+      sessionUpdate: 'plan_update',
+      plan: { type: 'items', planId: 'p', entries: [] }
+    }
+    const steps: SessionUpdate = {
+      sessionUpdate: 'plan_update',
+      plan: {
+        type: 'items',
+        planId: 'p',
+        entries: [{ content: 'Build', priority: 'high', status: 'pending' }]
+      }
+    }
+    expect(point.observe(empty)).toBe(false)
+    expect(point.observe(steps)).toBe(true)
+  })
+
+  it('a thought after the text means a steer sent later waits for the next output', () => {
+    const point = new AcpSteerReadPoint()
+    point.promptStarted()
+    point.observe(text('Answer.'))
+    point.observe(usage)
+    point.observe(thought('More.'))
+    point.observe(usage)
+    point.steerSent(true)
+    expect(point.reached).toBe(false)
+    expect(point.observe(text('Reading it.'))).toBe(true)
+  })
+
+  it('a steer sent right after the text is read at once', () => {
+    const point = new AcpSteerReadPoint()
+    point.promptStarted()
+    point.observe(thought('First.'))
+    point.observe(text('Answer.'))
+    point.observe(usage)
+    point.steerSent(true)
+    expect(point.reached).toBe(true)
+  })
 })

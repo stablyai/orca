@@ -165,6 +165,29 @@ describe('Stop with messages waiting to be read', () => {
     expect(h.settled()).toEqual({ m1: 'sent', m2: 'not answered (close)' })
   })
 
+  it('a message read before Stop but not yet released gets no marker', async () => {
+    const h = await createAgyHarness({ answersEarlier: false })
+    h.send('m1', 'first question')
+    await tick()
+    h.reply('The answer')
+    await tick()
+    h.send('m2', 'message m2')
+    await tick()
+    h.usage()
+    h.reply('Reading m2.')
+    await tick()
+    // agy read m2, but m1 has not answered, so m2 still waits.
+    expect(h.turns.heldSends).toContain('m2')
+    h.turns.stop(5_000)
+    h.agent.reply(h.prompts[1]!, { stopReason: 'cancelled' })
+    h.agent.reply(h.prompts[0]!, { stopReason: 'cancelled' })
+    await tick()
+
+    expect(h.settled()).toEqual({ m1: 'sent', m2: 'sent' })
+    expect(h.endedTurns()).toEqual(['m1'])
+    expect(h.turns.running).toBe(false)
+  })
+
   it('a message read before Stop keeps its turn and gets no marker', async () => {
     const h = await createAgyHarness()
     h.send('m1', 'first question')

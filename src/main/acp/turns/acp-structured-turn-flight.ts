@@ -36,7 +36,7 @@ export class AcpTurnFlight {
   /** Steers released into the active turn, oldest first; the last one's answer ends that turn. */
   joined: readonly AcpInFlightTurn[] = []
   private readonly readPoint = new AcpSteerReadPoint()
-  readonly waiting = new AcpWaitingSteers(() => this.readPoint.cleared())
+  readonly waiting = new AcpWaitingSteers(this.readPoint)
 
   constructor(private readonly ctx: AcpTurnFlightContext) {}
 

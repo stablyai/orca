@@ -1,4 +1,5 @@
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
+import { hasStructuredPlanSteps } from '../timeline/acp-plan-update'
 
 /** A card that asks the person something, or a permission for a tool call. */
 export type AcpSteerReadRequest = { kind: 'question' } | { kind: 'permission'; toolCallId: string }
@@ -17,7 +18,7 @@ export class AcpSteerReadPoint {
   private output = false
   /** Output since the last step end, so the reply is open. */
   private replyOpen = false
-  /** Assistant text not yet followed by a release; a steer sent right after it is read at once. */
+  /** Text was the last stream, with no release since: a steer sent now is read at once. */
   private text = false
   /** A step with output ended, and no text or thought has streamed since: whatever its tool calls
    *  do, a steer sent now is read at the next output. */
@@ -91,13 +92,14 @@ export class AcpSteerReadPoint {
     const streams =
       (kind === 'agent_message_chunk' || kind === 'agent_thought_chunk') &&
       !(update.content.type === 'text' && update.content.text.trim() === '')
-    if (!streams && kind !== 'plan') {
+    const plans = kind === 'plan' || (kind === 'plan_update' && hasStructuredPlanSteps(update))
+    if (!streams && !plans) {
       return false
     }
     const released = this.outputSeen()
     this.generating = this.generating || streams
     this.quiet = this.quiet && !streams
-    this.text = this.text || kind === 'agent_message_chunk'
+    this.text = streams ? kind === 'agent_message_chunk' : this.text
     return released
   }
 
