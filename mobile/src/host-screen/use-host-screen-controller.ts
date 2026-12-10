@@ -31,6 +31,7 @@ import { useHostViewSettings } from './view-settings/use-host-view-settings'
 import { summarizeActiveWorkspaceFilters } from '../../../src/shared/workspace-view/workspace-row-filters'
 import { useHostWorktreeActions } from './workspace-actions/use-host-worktree-actions'
 import { useHostWorktreeCatalog } from './catalog/use-host-worktree-catalog'
+import { useRetryTooLargeServers } from './catalog/use-retry-too-large-servers'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
 import { classifyConnection } from '../transport/connection/connection-health'
 import { useHostBots } from '../bots/use-host-bots'
@@ -144,6 +145,8 @@ export function useHostScreenController({
     syncViewSettingsFromDesktop: settings.syncViewSettingsFromDesktop,
     onBotsChanged: noteBotsChanged
   })
+  // Opening a desktop's screen reads its too-large servers once more.
+  useRetryTooLargeServers(catalog.subscribed ? client : null, hostId, hostCapabilities)
   useHostRepoMetadata({
     client,
     hostId,

@@ -3,7 +3,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RUNTIME_PROTOCOL_VERSION } from '../../../shared/remote-runtime/protocol/protocol-version'
 import { WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import { parseRemoteRuntimeRpcFrame } from '../../../shared/remote-runtime/requests/remote-runtime-request-frames'
+import {
+  parseRemoteRuntimeRpcFrame,
+  REMOTE_RUNTIME_REPLY_JSON_STRUCTURE_LIMITS
+} from '../../../shared/remote-runtime/requests/remote-runtime-request-frames'
 import type { RuntimeEnvironmentStatus } from '../../../shared/remote-runtime/host-status/runtime-host-status'
 import type {
   MobileDesktopRelayHosts,
@@ -17,8 +20,10 @@ type WatchCallbacks = Parameters<MobileDesktopRelayHosts['watchChanges']>[2]
 type Answer = 'rows' | 'too-large' | 'invalid-frame' | 'malformed-frame'
 
 const ROWS = [{ worktreeId: 'repo::/wt', repoId: 'repo', agents: [{ state: 'idle' }] }]
-// A well-formed reply with more JSON structure than the reader admits.
-const OVER_STRUCTURE_LIMIT = `{"id":"call","ok":true,"result":{"worktrees":[${'0,'.repeat(300_000)}0]}}`
+// A well-formed reply with more JSON structure than the reader admits: each array item adds a token.
+const OVER_STRUCTURE_LIMIT = `{"id":"call","ok":true,"result":{"worktrees":[${'0,'.repeat(
+  REMOTE_RUNTIME_REPLY_JSON_STRUCTURE_LIMITS.structuralTokens + 1
+)}0]}}`
 
 function frameError(frame: string): Error {
   const parsed = parseRemoteRuntimeRpcFrame(frame)

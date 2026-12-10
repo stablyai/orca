@@ -25,7 +25,7 @@ export function parseRemoteRuntimeJsonText(content: string): unknown {
 
 // Why: workspace rows average about 16 bytes per token, so a reply under the 4 MiB frame cap can pass
 // 256K tokens; a shared control socket that refused it closed with every call on it. Requests keep 256K.
-const REMOTE_RUNTIME_REPLY_JSON_STRUCTURE_LIMITS = {
+export const REMOTE_RUNTIME_REPLY_JSON_STRUCTURE_LIMITS = {
   structuralTokens: 512 * 1024,
   nestingDepth: 64
 } as const

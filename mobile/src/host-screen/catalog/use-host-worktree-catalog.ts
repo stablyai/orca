@@ -34,7 +34,6 @@ import { hostScopeKey } from '../../query/host-query-key'
 import { isHostNotConnectedError } from '../../query/host-query-errors'
 import { refetchHostQueryAfterInFlight } from '../../query/host-event-router'
 import { useHostCatalogPollIntervals } from './host-list-poll-interval'
-import { useRetryTooLargeServers } from './use-retry-too-large-servers'
 import {
   isHostListQuery,
   HOST_LIST_TARGET,
@@ -140,7 +139,6 @@ export function useHostWorktreeCatalog(args: {
     subscribed && relays && announcesHosts ? client : null,
     hostCapabilities
   )
-  useRetryTooLargeServers(subscribed ? client : null, hostId, hostCapabilities)
   const servers = useHostQuery(
     hostServerWorkspacesQuery,
     host,
