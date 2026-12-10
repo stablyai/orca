@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { normalizeGitRemoteUrl } from '../git/remotes/git-remote-identity'
-import { parseGitLabIssueOrMRLink, parseGitLabIssueOrMRNumber } from '../new-workspace/gitlab-links'
+import {
+  normalizeGitLabLinkQuery,
+  parseGitLabIssueOrMRLink,
+  parseGitLabIssueOrMRNumber
+} from '../new-workspace/gitlab-links'
 import { getWorkspaceAttachmentUrlScope } from './workspace-attachment-normalization'
 import {
   getWorkspaceReferenceIdentity,
@@ -82,6 +86,20 @@ describe('GitLab work item reference URLs', () => {
       `${project}/-/work_items/99999999999999999999`
     ]) {
       expect(parseGitLabIssueOrMRLink(url)).toBeNull()
+      expect(parseGitLabIssueOrMRNumber(url)).toBeNull()
     }
+    for (const reference of ['0', '#0', '!0', '99999999999999999999']) {
+      expect(parseGitLabIssueOrMRNumber(reference)).toBeNull()
+    }
+  })
+
+  it('keeps uppercase schemes and mixed-case incident routes on the validated path', () => {
+    // An uppercase scheme must not skip parseGitLabIssueOrMRLink's project-path check.
+    expect(normalizeGitLabLinkQuery('HTTPS://gitlab.com/user/-/issues/42').directNumber).toBeNull()
+    expect(
+      normalizeGitLabLinkQuery(`HTTPS://gitlab.example.com/group/sub/project/-/issues/42`)
+        .directNumber
+    ).toBe(42)
+    expect(parseGitLabIssueOrMRLink(`${project}/-/Issues/Incident/1980`)?.number).toBe(1980)
   })
 })

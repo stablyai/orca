@@ -5,10 +5,16 @@ import { isWorkItemLinkQueryTooLarge } from './work-item-link-query-bounds'
 // /merge_requests names MRs, regardless of host.
 const GL_ITEM_PATH_RE = /\/(?:issues|work_items|merge_requests)\/(\d+)(?:\/.*)?$/i
 const GL_ITEM_PATH_FULL_RE = /^\/(.+)\/-\/(issues|work_items|merge_requests)\/(\d+)(?:\/.*)?$/i
+const HTTP_URL_PREFIX_RE = /^https?:\/\//i
+
+function parseGitLabItemNumber(value: string): number | null {
+  const parsed = Number.parseInt(value, 10)
+  return isPositiveSafeInteger(parsed) ? parsed : null
+}
 
 /** GitLab also serves an issue at /-/issues/incident/<iid>; rewrite it to the /-/issues/<iid> route. */
 export function toGitLabIssueRoutePath(pathname: string): string {
-  return pathname.replace(/\/-\/issues\/incident\/(?=\d)/, '/-/issues/')
+  return pathname.replace(/\/-\/issues\/incident\/(?=\d)/i, '/-/issues/')
 }
 
 export type ProjectSlug = {
@@ -34,13 +40,17 @@ export function parseGitLabIssueOrMRNumber(input: string): number | null {
   // Accept GitLab’s copied #issue and !MR references.
   const numeric = trimmed.startsWith('#') || trimmed.startsWith('!') ? trimmed.slice(1) : trimmed
   if (/^\d+$/.test(numeric)) {
-    return Number.parseInt(numeric, 10)
+    return parseGitLabItemNumber(numeric)
   }
 
   let url: URL
   try {
     url = new URL(trimmed)
   } catch {
+    return null
+  }
+
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
     return null
   }
 
@@ -52,7 +62,7 @@ export function parseGitLabIssueOrMRNumber(input: string): number | null {
   if (!url.pathname.includes('/-/')) {
     return null
   }
-  return Number.parseInt(match[1], 10)
+  return parseGitLabItemNumber(match[1])
 }
 
 /** Read project host/path, iid and type from a recognizable GitLab work-item URL. */
@@ -107,7 +117,7 @@ export function normalizeGitLabLinkQuery(raw: string): GitLabLinkQuery {
   }
 
   const direct = parseGitLabIssueOrMRNumber(trimmed)
-  if (direct !== null && !trimmed.startsWith('http')) {
+  if (direct !== null && !HTTP_URL_PREFIX_RE.test(trimmed)) {
     return { query: trimmed, directNumber: direct }
   }
 
