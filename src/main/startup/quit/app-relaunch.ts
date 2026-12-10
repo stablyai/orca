@@ -41,6 +41,18 @@ export function relaunchApp(
   }
 }
 
+/** For restarts that quit either way: a failure is already recorded, so the caller quits without relaunching. */
+export function relaunchAppIfPossible(
+  reason: AppRelaunchReason,
+  data?: CrashReportBreadcrumbData
+): void {
+  try {
+    relaunchApp(reason, data)
+  } catch {
+    // relaunchApp recorded app_relaunch_failed.
+  }
+}
+
 /** Commits a relaunch that relaunchApp already registered. */
 export function scheduleAppRelaunchExit(
   store: Pick<Store, 'flushPendingOrThrowAsync'>,

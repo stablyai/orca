@@ -1,5 +1,5 @@
 import { app, type BrowserWindow } from 'electron'
-import { relaunchApp } from '../quit/app-relaunch'
+import { relaunchAppIfPossible } from '../quit/app-relaunch'
 import { destroySystemTray } from '../../tray/system-tray'
 import { applyGpuFallbackCommandLineSwitches } from './gpu-fallback-switches'
 import {
@@ -168,12 +168,11 @@ export async function presentGpuFallbackRecoveredLaunchPrompt(
         crashesInWindow: marker.crashesInWindow
       }),
     restartWithHardware: () => {
-      // Register first: a failure must not leave this process marked as quitting.
-      relaunchApp('gpu-fallback', {
+      state.isQuitting = true
+      relaunchAppIfPossible('gpu-fallback', {
         mode: 'hardware-retry',
         crashesInWindow: marker.crashesInWindow
       })
-      state.isQuitting = true
       destroySystemTray()
       app.exit(0)
     }
@@ -271,9 +270,8 @@ export async function handleGpuChildCrash(
       onRestartDeferred: () =>
         recordDurableCrashBreadcrumb('gpu_fallback_restart_deferred', fallbackData),
       restartIntoSafeGraphics: () => {
-        // Register first: a failure must not leave this process marked as quitting.
-        relaunchApp('gpu-fallback', fallbackData)
         state.isQuitting = true
+        relaunchAppIfPossible('gpu-fallback', fallbackData)
         destroySystemTray()
         app.exit(0)
       }

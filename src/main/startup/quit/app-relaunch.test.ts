@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { fixture } from '../../persistence/loading-store/profile-writing/profile-state-delayed-authority-fixture'
-import { relaunchApp, scheduleAppRelaunchExit } from './app-relaunch'
+import { relaunchApp, relaunchAppIfPossible, scheduleAppRelaunchExit } from './app-relaunch'
 
 const { exit, relaunch, breadcrumb } = vi.hoisted(() => ({
   exit: vi.fn(),
@@ -45,6 +45,16 @@ it('treats a relaunch Electron could not register as a failure', () => {
   expect(breadcrumb).toHaveBeenLastCalledWith(
     'app_relaunch_failed',
     { reason: 'renderer-request' },
+    'Error'
+  )
+})
+
+it('records a failed relaunch without throwing when the caller quits either way', () => {
+  relaunch.mockReturnValue(false)
+  expect(() => relaunchAppIfPossible('gpu-fallback')).not.toThrow()
+  expect(breadcrumb).toHaveBeenLastCalledWith(
+    'app_relaunch_failed',
+    { reason: 'gpu-fallback' },
     'Error'
   )
 })
