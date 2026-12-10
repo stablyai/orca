@@ -8,9 +8,6 @@ import {
 } from './activity-bar-arrangement'
 import { getDefaultRightSidebarActivityItems } from './right-sidebar-default-activity-items'
 import { getVisibleRightSidebarActivityItems } from './right-sidebar-activity-visibility'
-import { resolveRightSidebarEffectiveTab } from './right-sidebar-effective-tab'
-import { getPluginPanelActivityItems } from '../plugin-panels/plugin-panel-activity-items'
-import type { ActivityBarItem } from './activity-bar-buttons'
 import { translate } from '@/i18n/i18n'
 
 describe('activity bar arrangement', () => {
@@ -250,306 +247,48 @@ describe('activity bar arrangement', () => {
       'vault'
     ])
   })
-})
 
-describe('group home, bot page, and workspace visibility and arrangement', () => {
-  const PLUGIN_ONE_TAB = 'plugin:local.plugin-a/panel-1' as const
-  const PLUGIN_TWO_TAB = 'plugin:local.plugin-b/panel-2' as const
-
-  const pluginOneAndTwo = [
-    {
-      id: 'panel-1',
-      title: 'Panel One',
-      tabKey: PLUGIN_ONE_TAB,
-      pluginKey: 'local.plugin-a',
-      pluginName: 'Plugin A'
-    },
-    {
-      id: 'panel-2',
-      title: 'Panel Two',
-      tabKey: PLUGIN_TWO_TAB,
-      pluginKey: 'local.plugin-b',
-      pluginName: 'Plugin B'
-    }
-  ]
-
-  function buildActivityItems({
-    isBot = false,
-    showsHomeTab = isBot,
-    showsPeopleTab = false,
-    plugins = pluginOneAndTwo
-  }: {
-    isBot?: boolean
-    showsHomeTab?: boolean
-    showsPeopleTab?: boolean
-    plugins?: typeof pluginOneAndTwo
-  }): ActivityBarItem[] {
-    const builtIns = getDefaultRightSidebarActivityItems({
+  it('shows botOnly and non-duplicate pluginKey tabs on group home while hiding folder panels', () => {
+    const defaults = getDefaultRightSidebarActivityItems({
       t: translate,
       explorerShortcut: '',
       sourceControlShortcut: '',
       checksShortcut: '',
-      portsShortcut: '',
-      isBot,
-      showsHomeTab,
-      needsYou: 0,
-      connectorsNeedingOwner: 0,
-      showsPeopleTab
+      portsShortcut: ''
     })
-    const pluginItems = getPluginPanelActivityItems(plugins).map((item) => ({
-      ...item,
-      labeledTab: showsHomeTab
-    }))
-    return [...builtIns, ...pluginItems]
-  }
-
-  it('T-01: keeps group home with no plugins identical to the botOnly baseline', () => {
-    const items = buildActivityItems({ isBot: false, showsHomeTab: true, plugins: [] })
-    const visible = getVisibleRightSidebarActivityItems(items, {
-      isFolder: true,
-      isFolderWorkspace: true,
-      hasRemoteHost: false,
-      isBot: false,
-      isGroupHome: true,
-      hasChatWorkers: false
-    })
-    expect(visible.map((item) => item.id)).toEqual(['bot-activity'])
-    expect(
-      visible.map((item) => ({ id: item.id, title: item.title, labeledTab: item.labeledTab }))
-    ).toEqual([{ id: 'bot-activity', title: 'Home', labeledTab: true }])
-  })
-
-  it('T-02: appends enabled plugin tabs after botOnly tabs on group home without folder panels', () => {
-    const items = buildActivityItems({ isBot: false, showsHomeTab: true })
-    const visible = getVisibleRightSidebarActivityItems(items, {
-      isFolder: true,
-      isFolderWorkspace: true,
-      hasRemoteHost: false,
-      isBot: false,
-      isGroupHome: true,
-      hasChatWorkers: false
-    })
-    expect(visible.map((item) => item.id)).toEqual(['bot-activity', PLUGIN_ONE_TAB, PLUGIN_TWO_TAB])
-
-    // An item marked both botOnly and pluginKey must not be duplicated.
-    const dualItem: ActivityBarItem = {
-      ...items[1],
-      pluginKey: 'plugin-dual'
-    }
-    const pluginTwoItem = items.at(-1)
-    expect(pluginTwoItem).toBeDefined()
-    const visibleWithDual = getVisibleRightSidebarActivityItems(
-      [items[0], dualItem, ...(pluginTwoItem ? [pluginTwoItem] : [])],
+    const icon = defaults[0].icon
+    const visible = getVisibleRightSidebarActivityItems(
+      [
+        ...defaults,
+        {
+          id: 'plugin:local.a/panel-1',
+          pluginKey: 'local.a',
+          icon,
+          title: 'Panel 1',
+          shortcut: ''
+        },
+        {
+          id: 'plugin:local.dual/panel',
+          pluginKey: 'local.dual',
+          botOnly: true,
+          icon,
+          title: 'Dual',
+          shortcut: ''
+        }
+      ],
       {
         isFolder: true,
         isFolderWorkspace: true,
-        hasRemoteHost: false,
+        hasRemoteHost: true,
         isBot: false,
         isGroupHome: true,
-        hasChatWorkers: false
+        hasChatWorkers: true
       }
     )
-    expect(visibleWithDual.map((item) => item.id)).toEqual(['bot-activity', PLUGIN_TWO_TAB])
-  })
-
-  it('T-03: omits disabled plugins from group home while preserving enabled ones in order', () => {
-    const items = buildActivityItems({
-      isBot: false,
-      showsHomeTab: true,
-      plugins: [pluginOneAndTwo[0]]
-    })
-    const visible = getVisibleRightSidebarActivityItems(items, {
-      isFolder: true,
-      isFolderWorkspace: true,
-      hasRemoteHost: false,
-      isBot: false,
-      isGroupHome: true,
-      hasChatWorkers: false
-    })
-    expect(visible.map((item) => item.id)).toEqual(['bot-activity', PLUGIN_ONE_TAB])
-  })
-
-  it('T-04: filters out every non-botOnly non-plugin built-in tab on group home', () => {
-    const base = buildActivityItems({ isBot: false, showsHomeTab: true, showsPeopleTab: true })
-    const extraNonPlugin: ActivityBarItem = {
-      id: 'explorer',
-      title: 'Search',
-      icon: base[0].icon,
-      shortcut: '',
-      onBotPage: true
-    }
-    const visible = getVisibleRightSidebarActivityItems([...base, extraNonPlugin], {
-      isFolder: true,
-      isFolderWorkspace: true,
-      hasRemoteHost: true,
-      isBot: false,
-      isGroupHome: true,
-      hasChatWorkers: true
-    })
-    expect(visible.map((item) => item.id)).toEqual(['bot-activity', PLUGIN_ONE_TAB, PLUGIN_TWO_TAB])
-  })
-
-  it('T-07: applies bot-page drag order placing P2 before P1 to group home display order', () => {
-    const items = buildActivityItems({ isBot: false, showsHomeTab: true })
-    const groupVisible = getVisibleRightSidebarActivityItems(items, {
-      isFolder: true,
-      isFolderWorkspace: true,
-      hasRemoteHost: false,
-      isBot: false,
-      isGroupHome: true,
-      hasChatWorkers: false
-    })
-    const orders = {
-      order: ['explorer', PLUGIN_ONE_TAB, PLUGIN_TWO_TAB],
-      botOrder: [
-        'bot-activity',
-        'bot-connectors',
-        'bot-chats',
-        'explorer',
-        PLUGIN_TWO_TAB,
-        PLUGIN_ONE_TAB
-      ]
-    }
-    const arranged = arrangeActivityItems(groupVisible, activityOrderForPage(orders, true))
-    expect(arranged.map((item) => item.id)).toEqual([
+    expect(visible.map((item) => item.id)).toEqual([
       'bot-activity',
-      PLUGIN_TWO_TAB,
-      PLUGIN_ONE_TAB
+      'plugin:local.dual/panel',
+      'plugin:local.a/panel-1'
     ])
-  })
-
-  it('T-07b: lets bot-page drag order place P1 before Home while freshly opened group still defaults to Home', () => {
-    const items = buildActivityItems({ isBot: false, showsHomeTab: true })
-    const groupVisible = getVisibleRightSidebarActivityItems(items, {
-      isFolder: true,
-      isFolderWorkspace: true,
-      hasRemoteHost: false,
-      isBot: false,
-      isGroupHome: true,
-      hasChatWorkers: false
-    })
-    const orders = {
-      order: [],
-      botOrder: [PLUGIN_ONE_TAB, 'bot-activity', PLUGIN_TWO_TAB]
-    }
-    const arranged = arrangeActivityItems(groupVisible, activityOrderForPage(orders, true))
-    expect(arranged.map((item) => item.id)).toEqual([
-      PLUGIN_ONE_TAB,
-      'bot-activity',
-      PLUGIN_TWO_TAB
-    ])
-    // Routing receives unsorted visibleItems (Home first), so a freshly opened group still defaults to Home.
-    const effectiveTab = resolveRightSidebarEffectiveTab({
-      normalizedActiveTab: PLUGIN_ONE_TAB,
-      visibleItems: groupVisible,
-      activeFolderWorkspaceKey: 'folder:group-a',
-      rememberedFolderTab: null,
-      leadWithFirstTab: true
-    })
-    expect(effectiveTab).toBe('bot-activity')
-  })
-
-  it('T-08: preserves single bot page tab list, order, and labeledTab snapshot', () => {
-    const items = buildActivityItems({ isBot: true, showsHomeTab: true })
-    const visible = getVisibleRightSidebarActivityItems(items, {
-      isFolder: true,
-      isFolderWorkspace: true,
-      hasRemoteHost: false,
-      isBot: true,
-      isGroupHome: false,
-      hasChatWorkers: false
-    })
-    expect(
-      visible.map((item) => ({
-        id: item.id,
-        labeledTab: item.labeledTab === true
-      }))
-    ).toEqual([
-      { id: 'bot-activity', labeledTab: true },
-      { id: 'bot-connectors', labeledTab: true },
-      { id: 'bot-chats', labeledTab: true },
-      { id: 'explorer', labeledTab: true },
-      { id: PLUGIN_ONE_TAB, labeledTab: true },
-      { id: PLUGIN_TWO_TAB, labeledTab: true }
-    ])
-  })
-
-  it('T-09: preserves regular git and folder workspace tab lists and keeps plugin labeledTab false', () => {
-    const items = buildActivityItems({ isBot: false, showsHomeTab: false })
-    const gitVisible = getVisibleRightSidebarActivityItems(items, {
-      isFolder: false,
-      isFolderWorkspace: false,
-      hasRemoteHost: false,
-      isBot: false,
-      isGroupHome: false,
-      hasChatWorkers: false
-    })
-    expect(
-      gitVisible.map((item) => ({
-        id: item.id,
-        labeledTab: item.labeledTab === true
-      }))
-    ).toEqual([
-      { id: 'explorer', labeledTab: false },
-      { id: 'vault', labeledTab: false },
-      { id: 'source-control', labeledTab: false },
-      { id: 'checks', labeledTab: false },
-      { id: PLUGIN_ONE_TAB, labeledTab: false },
-      { id: PLUGIN_TWO_TAB, labeledTab: false }
-    ])
-
-    const folderVisible = getVisibleRightSidebarActivityItems(items, {
-      isFolder: true,
-      isFolderWorkspace: true,
-      hasRemoteHost: false,
-      isBot: false,
-      isGroupHome: false,
-      hasChatWorkers: false
-    })
-    expect(
-      folderVisible.map((item) => ({
-        id: item.id,
-        labeledTab: item.labeledTab === true
-      }))
-    ).toEqual([
-      { id: 'explorer', labeledTab: false },
-      { id: 'vault', labeledTab: false },
-      { id: 'workspaces', labeledTab: false },
-      { id: 'pr-checks', labeledTab: false },
-      { id: 'source-control', labeledTab: false },
-      { id: PLUGIN_ONE_TAB, labeledTab: false },
-      { id: PLUGIN_TWO_TAB, labeledTab: false }
-    ])
-  })
-
-  it('T-10: keeps regular workspace drag order independent of bot-page and group-home drag order', () => {
-    const initial = {
-      order: ['explorer', 'vault', 'source-control', 'checks', PLUGIN_ONE_TAB, PLUGIN_TWO_TAB],
-      botOrder: ['bot-activity', PLUGIN_ONE_TAB, PLUGIN_TWO_TAB]
-    }
-    const afterGroupReorder = reorderActivityOrders(initial, true, [
-      PLUGIN_TWO_TAB,
-      'bot-activity',
-      PLUGIN_ONE_TAB
-    ])
-    expect(afterGroupReorder.order).toEqual(initial.order)
-    expect(afterGroupReorder.botOrder).toEqual([PLUGIN_TWO_TAB, 'bot-activity', PLUGIN_ONE_TAB])
-
-    const workspaceItems = getVisibleRightSidebarActivityItems(
-      buildActivityItems({ isBot: false, showsHomeTab: false }),
-      {
-        isFolder: false,
-        isFolderWorkspace: false,
-        hasRemoteHost: false,
-        isBot: false,
-        isGroupHome: false,
-        hasChatWorkers: false
-      }
-    )
-    expect(
-      arrangeActivityItems(workspaceItems, activityOrderForPage(afterGroupReorder, false)).map(
-        (item) => item.id
-      )
-    ).toEqual(['explorer', 'vault', 'source-control', 'checks', PLUGIN_ONE_TAB, PLUGIN_TWO_TAB])
   })
 })

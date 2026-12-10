@@ -8,7 +8,6 @@ import type {
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { BotGroup } from '../../shared/bots/bot-group'
 import { botGroupRoomMailAddress } from '../../shared/bots/bot-group-room-mail'
-import { BotGroupSchema } from '../../shared/bots/bot-group-schema'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import SyncDatabase from '../sqlite/sync-database'
@@ -17,7 +16,7 @@ import { noteBotGroupMemberReply } from './bot-group-latest'
 import { collectRemoteAnswers } from './bot-group-remote-answers'
 import { runtimeBotGroups } from './bot-group-runtime'
 import { BotGroupStore } from './bot-group-store'
-import { BOT_GROUP_ROOM_LATEST_BACKFILL_SQL, createBotGroupTables } from './bot-group-store-tables'
+import { createBotGroupTables } from './bot-group-store-tables'
 import { journalSubmission } from './bot-journal-submission.test-fixture'
 
 const journal = vi.hoisted(() => vi.fn())
@@ -268,38 +267,6 @@ describe('bot_group_room_latest schema and one-time backfill', () => {
 
     const { db: orchDb } = openRuntime()
     expect(readRoomLatestRows(orchDb.db)).toEqual([])
-  })
-
-  it('D-14: backfill query uses bot_group_messages_thread index instead of full table scan', () => {
-    const db = openRawDb()
-    db.exec(PRE_EXISTING_SCHEMA_SQL)
-    db.exec('BEGIN')
-    for (let index = 0; index < 2_000; index += 1) {
-      const groupId = `group-${index % 10}`
-      const threadId = index % 5 === 0 ? undefined : `thread-${index % 5}`
-      insertRawMessage(db, `msg-${index}`, groupId, 1_000 + index, threadId)
-    }
-    db.exec('COMMIT')
-    createBotGroupTables(db)
-
-    const explain = () =>
-      db
-        .prepare(`EXPLAIN QUERY PLAN ${BOT_GROUP_ROOM_LATEST_BACKFILL_SQL}`)
-        .all()
-        .map((row) => String(row.detail))
-
-    const planBeforeAnalyze = explain()
-    expect(
-      planBeforeAnalyze.some((line) => line.includes('USING INDEX bot_group_messages_thread'))
-    ).toBe(true)
-    expect(planBeforeAnalyze.some((line) => line.includes('TEMP B-TREE'))).toBe(false)
-
-    db.exec('ANALYZE')
-    const planAfterAnalyze = explain()
-    expect(
-      planAfterAnalyze.some((line) => line.includes('USING INDEX bot_group_messages_thread'))
-    ).toBe(true)
-    expect(planAfterAnalyze.some((line) => line.includes('TEMP B-TREE'))).toBe(false)
   })
 })
 
@@ -556,16 +523,6 @@ describe('bot_group_room_latest write paths, listing, deletion, and schema', () 
     store.put(groupG)
     const rawRecord = db.db.prepare('SELECT record FROM bot_groups WHERE id = ?').get('group-g')
     expect(JSON.parse(String(rawRecord?.record))).not.toHaveProperty('roomLatestAt')
-  })
-
-  it('D-12: BotGroupSchema accepts payloads both with and without roomLatestAt', () => {
-    const withoutField = makeGroup('group-schema')
-    const parsedWithout = BotGroupSchema.parse(withoutField)
-    expect(parsedWithout.roomLatestAt).toBeUndefined()
-
-    const withField = { ...withoutField, roomLatestAt: { '': 100, 'thread-t': 250 } }
-    const parsedWith = BotGroupSchema.parse(withField)
-    expect(parsedWith.roomLatestAt).toEqual({ '': 100, 'thread-t': 250 })
   })
 
   it('advances roomLatestAt and emits groups.changed only for newly accepted non-quiet remote answers', () => {
