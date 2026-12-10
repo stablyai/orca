@@ -5,7 +5,7 @@ import { COMMENT_CARD_WORDS } from './MobileBotItemCommentCard'
 
 type ActivityView = {
   measureView: (done: (span: { top: number; height: number } | null) => void) => void
-  endAbove: (row: HostInstance) => void
+  endAbove: (row: HostInstance, wanted: () => boolean) => void
   jumpToTail: () => void
 }
 
@@ -38,11 +38,14 @@ export function useBotItemAskComment({
       }),
     [measureView]
   )
-  const endAbove = useCallback(() => {
-    if (card.current) {
-      endAboveRow(card.current)
-    }
-  }, [endAboveRow])
+  const endAbove = useCallback(
+    (wanted: () => boolean) => {
+      if (card.current) {
+        endAboveRow(card.current, wanted)
+      }
+    },
+    [endAboveRow]
+  )
   return { setCard, whole, endAbove, jumpToTail }
 }
 
@@ -56,11 +59,13 @@ export function useBotItemAskContextAlign(
 ): (height: number) => void {
   const aligned = useRef(false)
   const { endAbove, jumpToTail } = comment
+  // Read when a measure returns: one still on its way after the words hide must not scroll.
+  const wanted = useCallback(() => aligned.current, [])
   useEffect(() => {
     if (contextShown) {
       aligned.current = true
       // After the taller card lays out, so the view's new bottom is measured.
-      const frame = requestAnimationFrame(endAbove)
+      const frame = requestAnimationFrame(() => endAbove(wanted))
       return () => cancelAnimationFrame(frame)
     }
     if (aligned.current) {
@@ -68,11 +73,11 @@ export function useBotItemAskContextAlign(
       jumpToTail()
     }
     return undefined
-  }, [contextShown, endAbove, jumpToTail])
+  }, [contextShown, endAbove, jumpToTail, wanted])
   return (height) => {
     onHeight(height)
     if (contextShown) {
-      endAbove()
+      endAbove(wanted)
     }
   }
 }

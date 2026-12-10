@@ -140,9 +140,10 @@ export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boo
     [release, scopeKey]
   )
   /** Scrolls so the view ends just above a row: measured in the content, not the window, so asking again
-   *  while a jump is on its way lands at the same place. */
+   *  while a jump is on its way lands at the same place. `wanted` is asked again when the measure
+   *  returns, so a request the page has since dropped moves nothing. */
   const endAbove = useCallback(
-    (row: HostInstance) => {
+    (row: HostInstance, wanted: () => boolean) => {
       const list = scroll.current
       const content = list?.getInnerViewRef?.()
       if (!list || !content) {
@@ -151,6 +152,9 @@ export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boo
       release()
       list.measureInWindow((_x, _top, _width, view) =>
         row.measureLayout(content, (_left, y) => {
+          if (!wanted()) {
+            return
+          }
           const at = Math.max(0, y - view)
           centring.current =
             Math.abs(at - offset.current) > 1
