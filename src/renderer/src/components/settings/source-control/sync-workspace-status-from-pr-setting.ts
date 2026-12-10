@@ -13,7 +13,7 @@ export function getSyncWorkspaceStatusFromPRTitle(t: Translate = translate): str
 export function getSyncWorkspaceStatusFromPRDescription(t: Translate = translate): string {
   return t(
     'auto.components.settings.GitPane.syncWorkspaceStatusFromPRDescription',
-    'Moves a workspace on the board when its linked pull request changes: a draft moves it to In progress, an open pull request to In review, and a merged or closed one to Done. A card you move yourself stays put until the pull request changes again. Turning this on also moves every workspace that already has a linked pull request to the matching column.'
+    'Moves a workspace on the board when its linked pull request changes: a draft moves it to In progress, an open pull request to In review, and a merged or closed one to Done. A card you move yourself stays put until the pull request changes again. Turning this on also moves each workspace whose linked pull request has not been synced yet to the matching column.'
   )
 }
 

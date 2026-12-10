@@ -62,7 +62,9 @@ export function registerDeferredDesktopCoreServices(
       ),
       import('../workspaces/status-sync/pr-status-sync-runner')
         .then(({ startPRStatusSyncRunner }) => {
-          core.stopPRStatusSync = startPRStatusSyncRunner(runtime, store)
+          if (!isQuitting()) {
+            core.stopPRStatusSync = startPRStatusSyncRunner(runtime, store)
+          }
         })
         .catch((error: unknown) =>
           console.warn('[pr-status-sync] deferred startup failed:', error)

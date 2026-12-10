@@ -94,7 +94,12 @@ export async function syncWorkspaceStatusFromPRs(
   }
   for (const { worktreeId, ...updates } of planPRStatusSync(rows, statuses)) {
     const selector = selectors.get(worktreeId)
-    if (signal?.aborted || !selector) {
+    // Turning the setting off mid-pass cancels the moves it has not made yet.
+    if (
+      signal?.aborted ||
+      !selector ||
+      !resolveHostOwnedSetting(store.getSettings(), 'syncWorkspaceStatusFromPR')
+    ) {
       return
     }
     const ifWorkspaceStatus = updates.workspaceStatus ? savedStatus.get(worktreeId) : undefined
