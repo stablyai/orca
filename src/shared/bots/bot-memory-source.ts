@@ -3,7 +3,7 @@
 import type { AgentJournalItemBody } from '../agent-session/journal/agent-session-journal-types'
 import type { ConnectorMessageAsker } from '../connector-message-asker'
 import { CONNECTOR_SOURCE_NAMES } from '../connectors/external-conversation-link'
-import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
+import { clipAtWord } from '../text/surrogate-safe-text-slice'
 
 const MAX_LABEL_LENGTH = 200
 const MAX_URL_LENGTH = 300
@@ -20,7 +20,7 @@ export type BotMemorySources = {
 
 /** One line, nothing that reads as Orca's own marks. */
 export function cleanBotMemoryLabel(text: string): string {
-  return sliceAtCodeUnitLimit(text.replace(SEPARATORS, ' ').trim(), MAX_LABEL_LENGTH)
+  return clipAtWord(text.replace(SEPARATORS, ' ').trim(), MAX_LABEL_LENGTH)
 }
 
 export function withBotMemoryLink(label: string, url: string | undefined): string {
