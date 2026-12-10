@@ -92,6 +92,8 @@ export type HostMemory = {
 export type MemorySnapshot = {
   app: AppMemory
   worktrees: WorktreeMemory[]
+  /** Local diagnostics: boot or recovery could not yet verify retained terminal coverage. */
+  terminalRegistryIncomplete?: true
   /** Registered terminals omitted from the totals because their PID is unknown. Older hosts omit this field. */
   unattributedTerminalCount?: number
   /** Every agent process outside terminals, including the chats listed under worktrees; absent from older hosts. */

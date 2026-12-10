@@ -17,26 +17,26 @@ import {
   isPersonWorkspaceKey
 } from '../../shared/workspace/identity/person-workspace-key'
 import { getDaemonProvider } from '../daemon/providers/lifecycle/daemon-provider-state'
-import {
-  getAllDaemonAdapters,
-  type DaemonProvider
-} from '../daemon/providers/lifecycle/daemon-provider-routing'
-import type { SessionInfo } from '../daemon/protocol/daemon-session-info'
 import { isFolderWorkspaceIdForRepo } from '../ipc/worktrees/folder-workspace-model'
 import type { Store } from '../persistence/loading-store/store'
 import { readAllWorktreeMetaForHost } from '../persistence/host-qualified-worktree-meta'
+import type { ProjectRuntimeResolutionStore } from '../workspaces/execution-host/local-project-runtime-resolution'
 import { getLocalProjectWorktreeGitOptions } from '../workspaces/execution-host/project-runtime-git-options'
 import { listLocalRepoWorktreeGraphStrict } from '../workspaces/catalog/repo-worktrees'
+import { collectPtyHydrationInventory } from './pty-hydration-inventory'
 import { listRegisteredPtys, registerPty } from './pty-registry'
 import { getVerifiedLocalFolderWorkspaceKeys } from './verified-local-folder-workspaces'
 import { errorMessage } from '../../shared/errors/error-message'
 
-type HydrationStore = Store
-
-type DaemonInventory = {
-  complete: boolean
-  sessions: SessionInfo[]
-}
+type HydrationStore = Pick<
+  Store,
+  | 'getRepos'
+  | 'getProjectGroups'
+  | 'getFolderWorkspaces'
+  | 'getAllWorktreeMeta'
+  | 'getAllWorktreeMetaForHost'
+> &
+  ProjectRuntimeResolutionStore
 
 type LocalRepoCatalog = {
   byId: Map<string, Repo>
@@ -46,11 +46,36 @@ type LocalRepoCatalog = {
 // Match local startup budgets while allowing for Defender-heavy repositories.
 export const LOCAL_PTY_REGISTRY_BOOT_HYDRATION_DEADLINE_MS = 5_000
 export const LOCAL_PTY_REGISTRY_GIT_ENUMERATION_CONCURRENCY = 4
+// Recovery does not block startup or diagnostics. It can give a large catalog more time without
+// restarting expensive enumeration on every diagnostic read if the daemon is still unavailable.
+const LOCAL_PTY_REGISTRY_RECOVERY_DEADLINE_MS = 60_000
+const LOCAL_PTY_REGISTRY_RECOVERY_COOLDOWN_MS = 30_000
 
 let hasHydrated = false
 let hydrationInFlight: Promise<void> | null = null
+let bootStore: HydrationStore | null = null
+let recoverAfter = 0
 
 export function hydrateLocalPtyRegistryAtBoot(store: HydrationStore): Promise<void> {
+  bootStore = store
+  return startLocalPtyRegistryHydration(store, 'boot')
+}
+
+/** Only called by local diagnostics. Report partial coverage without waiting for the retry. */
+export function recoverIncompleteLocalPtyRegistry(): boolean {
+  if (!bootStore || hasHydrated) {
+    return false
+  }
+  if (!hydrationInFlight && performance.now() >= recoverAfter) {
+    void startLocalPtyRegistryHydration(bootStore, 'recovery')
+  }
+  return true
+}
+
+function startLocalPtyRegistryHydration(
+  store: HydrationStore,
+  phase: 'boot' | 'recovery'
+): Promise<void> {
   if (hasHydrated) {
     return Promise.resolve()
   }
@@ -58,13 +83,20 @@ export function hydrateLocalPtyRegistryAtBoot(store: HydrationStore): Promise<vo
     return hydrationInFlight
   }
 
+  const recovery = phase === 'recovery'
+  const timeoutMs = recovery
+    ? LOCAL_PTY_REGISTRY_RECOVERY_DEADLINE_MS
+    : LOCAL_PTY_REGISTRY_BOOT_HYDRATION_DEADLINE_MS
   const controller = new AbortController()
   const deadline = setTimeout(() => {
-    controller.abort(new Error('Boot-time pty-registry hydration deadline expired'))
-  }, LOCAL_PTY_REGISTRY_BOOT_HYDRATION_DEADLINE_MS)
+    controller.abort(new Error('PTY registry hydration deadline expired'))
+  }, timeoutMs)
+  if (recovery) {
+    deadline.unref()
+  }
   let attempt!: Promise<void>
   attempt = waitForPromiseWithSignal(
-    hydrateLocalPtyRegistry(store, controller.signal),
+    hydrateLocalPtyRegistry(store, controller.signal, recovery),
     controller.signal
   )
     .then((complete) => {
@@ -73,10 +105,13 @@ export function hydrateLocalPtyRegistryAtBoot(store: HydrationStore): Promise<vo
       }
     })
     .catch((error) => {
-      console.warn('[memory] Boot-time pty-registry hydration failed:', errorMessage(error))
+      console.warn('[memory] PTY registry hydration failed:', errorMessage(error))
     })
     .finally(() => {
       clearTimeout(deadline)
+      if (recovery) {
+        recoverAfter = performance.now() + LOCAL_PTY_REGISTRY_RECOVERY_COOLDOWN_MS
+      }
       if (hydrationInFlight === attempt) {
         hydrationInFlight = null
       }
@@ -87,7 +122,8 @@ export function hydrateLocalPtyRegistryAtBoot(store: HydrationStore): Promise<vo
 
 async function hydrateLocalPtyRegistry(
   store: HydrationStore,
-  signal: AbortSignal
+  signal: AbortSignal,
+  connectedOnly: boolean
 ): Promise<boolean> {
   throwIfSignalAborted(signal)
   const provider = getDaemonProvider()
@@ -100,7 +136,7 @@ async function hydrateLocalPtyRegistry(
   const verifiedFolderWorktreeIds = getVerifiedFolderWorktreeIds(store, repoCatalog)
   const liveGitWorktreeIdsByKey = new Map<string, string | null>()
   const resolvedRepoIds = new Set<string>()
-  let inventory = await collectSessionInfos(provider, signal)
+  let inventory = await collectPtyHydrationInventory(provider, signal, connectedOnly)
   let complete = inventory.complete
   let alreadyRegistered = new Set(listRegisteredPtys().map((pty) => pty.ptyId))
 
@@ -167,12 +203,16 @@ async function hydrateLocalPtyRegistry(
       }
     }
 
-    inventory = await collectSessionInfos(provider, signal)
+    inventory = await collectPtyHydrationInventory(provider, signal, connectedOnly)
     complete = complete && inventory.complete
     alreadyRegistered = new Set(listRegisteredPtys().map((pty) => pty.ptyId))
   }
 
   throwIfSignalAborted(signal)
+  // The active provider may have changed while we waited for worktree verification.
+  if (connectedOnly && provider !== getDaemonProvider()) {
+    return false
+  }
   const verifiedLocalFolderKeys = getVerifiedLocalFolderWorkspaceKeys({
     folderWorkspaces: store.getFolderWorkspaces(),
     projectGroups: store.getProjectGroups(),
@@ -256,40 +296,4 @@ function getVerifiedFolderWorktreeIds(
     }
   }
   return verified
-}
-
-async function collectSessionInfos(
-  provider: DaemonProvider,
-  signal: AbortSignal
-): Promise<DaemonInventory> {
-  const results = await Promise.all(
-    getAllDaemonAdapters(provider).map(async (adapter) => {
-      try {
-        throwIfSignalAborted(signal)
-        const sessions = await waitForPromiseWithSignal<SessionInfo[]>(
-          adapter.listSessions(),
-          signal
-        )
-        throwIfSignalAborted(signal)
-        return { complete: true, sessions }
-      } catch (error) {
-        throwIfSignalAborted(signal)
-        console.warn(
-          '[memory] listSessions failed for one adapter during hydration:',
-          errorMessage(error)
-        )
-        return { complete: false, sessions: [] }
-      }
-    })
-  )
-  const sessions: SessionInfo[] = []
-  for (const result of results) {
-    for (const session of result.sessions) {
-      sessions.push(session)
-    }
-  }
-  return {
-    complete: results.length > 0 && results.every((result) => result.complete),
-    sessions
-  }
 }
