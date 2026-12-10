@@ -7,7 +7,6 @@ import {
   text
 } from './claude-structured-model-catalog'
 import type { ClaudeSession } from '../claude-structured-session-state'
-import { claudeOwnOpeningMode } from '../permissions/claude-own-starting-mode'
 import {
   structuredAgentSessionOptionModels,
   type StructuredAgentSessionLiveOptions
@@ -249,11 +248,7 @@ export function claudeStructuredSessionOptionsFrom(
     ...(changesLive ? {} : { effortFixed: true as const }),
     current: {
       model,
-      // Display only: what Claude reported stays the fact the permission logic reads.
-      reportedPermissionMode:
-        session.reportedOptions.reportedPermissionMode === undefined
-          ? claudeOwnOpeningMode(session)
-          : session.reportedOptions.reportedPermissionMode,
+      reportedPermissionMode: session.reportedOptions.reportedPermissionMode,
       fallbackModel: claudeShownFallbackModel(session),
       ...(effort ? { effort } : {}),
       ...(fastMode !== undefined ? { fastMode } : {}),

@@ -12,7 +12,6 @@ import {
   ClaudePermissionModeUnsettled,
   setClaudeAllowedPermissionMode
 } from './claude-permission-mode-ladder'
-import { claudePermissionModeName } from '../startup/claude-structured-init-proof'
 
 export type ClaudeOwnSettingsFacts = Partial<
   Pick<
@@ -76,25 +75,6 @@ export function claudeOwnStartingMode(session: ClaudeOwnSettingsFacts): Permissi
     return undefined
   }
   return session.autoUnsettled !== undefined && !claudeAutoRetryDue(session) ? undefined : 'auto'
-}
-
-/** The mode an own-settings chat will run its first message in, to show until Claude reports
- *  one: Claude sends no mode report before the first message. Unknown while a Manual opening
- *  may still become the terminal's start. */
-export function claudeOwnOpeningMode(session: ClaudeOwnSettingsFacts): string | undefined {
-  const opened = session.firstRootInit?.permissionMode
-  if (!claudeRunsOwnSettings(session) || opened == null) {
-    return undefined
-  }
-  if (opened === 'default') {
-    if (session.ownStartsInAuto === undefined) {
-      return undefined
-    }
-    if (claudeOwnStartingMode(session) === 'auto') {
-      return 'auto'
-    }
-  }
-  return claudePermissionModeName(opened) ?? undefined
 }
 
 /** A chat outside Plan whose terminal start Claude has not been given: an opening message
