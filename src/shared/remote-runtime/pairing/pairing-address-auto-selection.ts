@@ -4,6 +4,8 @@ export type PairingNetworkInterface = {
   name: string
   address: string
   hasDefaultRoute?: boolean
+  /** A VPN/TUN adapter: phones on the LAN usually cannot dial it, so a real adapter wins. */
+  tunnel?: boolean
 }
 
 // Why: known bridge labels are host-local, while vEthernet needs positive route evidence because
@@ -25,6 +27,7 @@ export function isVirtualBridgeInterface(name: string, hasDefaultRoute?: boolean
 }
 
 // Share QR and picker selection to avoid advertising a different address. Bridges remain manually selectable.
+// Tunnels are a last resort (a phone on the same VPN can still dial one).
 // Undefined omits direct addressing: Relay carries its own invite, while LAN-only pairing refuses.
 export function selectAutoAdvertisedPairingAddress(
   interfaces: readonly PairingNetworkInterface[]
@@ -34,6 +37,7 @@ export function selectAutoAdvertisedPairingAddress(
   )
   return (
     advertisable.find((iface) => isTailnetIPv4Address(iface.address))?.address ??
+    advertisable.find((iface) => !iface.tunnel)?.address ??
     advertisable[0]?.address
   )
 }

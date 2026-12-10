@@ -14,6 +14,21 @@ export type NetworkInterface = {
   name: string
   address: string
   hasDefaultRoute?: boolean
+  tunnel?: boolean
+}
+
+// VPN/TUN adapters by their usual names on macOS, Linux and Windows.
+const TUNNEL_INTERFACE_NAME_PATTERN =
+  /^(?:utun|tun|tap|wg|ppp|ipsec|gpd)\d|^zt[0-9a-z]+$|^(?:nordlynx|wintun|CloudflareWARP|Mullvad|ProtonVPN)|wireguard|openvpn|tap-windows|sing-?box|clash|mihomo|v2ray|xray|(?:^|[\s_-])tun$/i
+const NO_HARDWARE_ADDRESS = '00:00:00:00:00:00'
+
+/**
+ * A layer-3 tunnel has no hardware address on any platform, which also catches a TUN with a
+ * custom name; real Wi-Fi and Ethernet adapters always have one. Windows TUN adapters can hold the
+ * default route, so route evidence alone would advertise them.
+ */
+export function isTunnelPairingInterface(name: string, mac: string): boolean {
+  return mac === NO_HARDWARE_ADDRESS || TUNNEL_INTERFACE_NAME_PATTERN.test(name)
 }
 
 export type DefaultRouteInterfaceLookup = () => Promise<ReadonlySet<string> | null>
@@ -79,6 +94,9 @@ export async function getPairingNetworkInterfaces(
         address: addr.address,
         ...(normalizedDefaultRouteInterfaceNames?.has(name.toLowerCase())
           ? { hasDefaultRoute: true }
+          : {}),
+        ...(!isTailnetIPv4Address(addr.address) && isTunnelPairingInterface(name, addr.mac)
+          ? { tunnel: true }
           : {})
       })
     }
@@ -86,14 +104,15 @@ export async function getPairingNetworkInterfaces(
   return result.sort((a, b) => rankInterface(a) - rankInterface(b))
 }
 
-function rankInterface({ name, address, hasDefaultRoute }: NetworkInterface): number {
+function rankInterface({ name, address, hasDefaultRoute, tunnel }: NetworkInterface): number {
   if (isTailnetIPv4Address(address)) {
     return 0
   }
-  const bridgePenalty = isVirtualBridgeInterface(name, hasDefaultRoute) ? 2 : 0
+  // Tunnels rank after real adapters but before bridges, which are never auto-advertised.
+  const virtualPenalty = isVirtualBridgeInterface(name, hasDefaultRoute) ? 2 : tunnel ? 1.5 : 0
   // The default-route adapter is the one the LAN reaches; it wins ties with idle or VPN adapters.
   const defaultRouteBonus = hasDefaultRoute ? 0.5 : 0
-  return (address.includes(':') ? 2 : 1) + bridgePenalty - defaultRouteBonus
+  return (address.includes(':') ? 2 : 1) + virtualPenalty - defaultRouteBonus
 }
 
 // Every spelling of an IPv6 literal (`::`, `0:0:0:0:0:0:0:1`, `::ffff:127.0.0.1`) compares alike.
