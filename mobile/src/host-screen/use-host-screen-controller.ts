@@ -44,13 +44,16 @@ export type HostScreenProps = {
   // True while a mounted embedded sidebar is collapsed off-screen.
   hidden?: boolean
   onHideSidebar?: () => void
+  // Runs on every pick, held or no-op too, so an overlaid list closes.
+  onPick?: () => void
 }
 
 export function useHostScreenController({
   embedded = false,
   hostId: hostIdProp,
   hidden = false,
-  onHideSidebar
+  onHideSidebar,
+  onPick
 }: HostScreenProps = {}) {
   const t = useMobileTranslation()
   const params = useLocalSearchParams<{ hostId: string; notice?: string }>()
@@ -166,6 +169,7 @@ export function useHostScreenController({
     forgetHostClient,
     hostCapabilities,
     hostId,
+    onPick,
     pathname,
     router,
     state
