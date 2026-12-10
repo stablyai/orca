@@ -8,6 +8,52 @@ import {
   type ClaudeProfileSurfaceOutcome
 } from '../claude-profile-report'
 
+// Auth settings stay per account so one login never answers for another.
+const PRIVATE_SETTINGS_KEYS = new Set([
+  'apiKeyHelper',
+  'awsAuthRefresh',
+  'awsCredentialExport',
+  'forceLoginMethod',
+  'forceLoginOrgUUID'
+])
+
+const PRIVATE_ENV_KEYS = new Set([
+  'ANTHROPIC_API_KEY',
+  'ANTHROPIC_AUTH_TOKEN',
+  'CLAUDE_CODE_OAUTH_TOKEN'
+])
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function selectSharedSettings(source: Record<string, unknown>): Record<string, unknown> {
+  const shared: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(source)) {
+    if (PRIVATE_SETTINGS_KEYS.has(key)) {
+      continue
+    }
+    if (key === 'env' && isPlainRecord(value)) {
+      const sharedEnv = Object.fromEntries(
+        Object.entries(value).filter(([name]) => !PRIVATE_ENV_KEYS.has(name))
+      )
+      if (Object.keys(sharedEnv).length > 0 || Object.keys(value).length === 0) {
+        shared.env = sharedEnv
+      }
+      continue
+    }
+    shared[key] = value
+  }
+  return shared
+}
+
+function selectPrivateEnv(value: unknown): Record<string, unknown> {
+  if (!isPlainRecord(value)) {
+    return {}
+  }
+  return Object.fromEntries(Object.entries(value).filter(([name]) => PRIVATE_ENV_KEYS.has(name)))
+}
+
 // Digests, not values, so proxy keys in settings are not stored a second time.
 function digestSettings(value: Record<string, unknown>): Record<string, string> {
   return Object.fromEntries(
@@ -27,21 +73,50 @@ function mergeSettings(
   if (current.kind !== 'present') {
     return { ...defaults }
   }
-  // Without a record the default home wins whole, as every sync did before records.
-  let settings = { ...defaults }
-  if (lastSync.kind === 'present') {
-    const last = lastSync.value
-    settings = { ...current.value }
-    for (const key of new Set([...Object.keys(digests), ...Object.keys(last)])) {
-      if (last[key] === digests[key]) {
-        continue
-      }
-      if (Object.hasOwn(defaults, key)) {
-        settings[key] = defaults[key]
+  const applySharedKey = (settings: Record<string, unknown>, key: string): void => {
+    if (PRIVATE_SETTINGS_KEYS.has(key)) {
+      return
+    }
+    if (key === 'env') {
+      const privateEnv = selectPrivateEnv(current.value.env)
+      const hasPrivateEnv = Object.keys(privateEnv).length > 0
+      if (Object.hasOwn(defaults, 'env') && isPlainRecord(defaults.env)) {
+        settings.env = hasPrivateEnv ? { ...defaults.env, ...privateEnv } : defaults.env
+      } else if (hasPrivateEnv) {
+        settings.env = privateEnv
+      } else if (Object.hasOwn(defaults, 'env')) {
+        settings.env = defaults.env
       } else {
-        delete settings[key]
+        delete settings.env
+      }
+      return
+    }
+    if (Object.hasOwn(defaults, key)) {
+      settings[key] = defaults[key]
+    } else {
+      delete settings[key]
+    }
+  }
+  // Without a record the default home wins whole, except the account's own sign-in keys.
+  if (lastSync.kind !== 'present') {
+    const settings: Record<string, unknown> = { ...defaults }
+    for (const key of PRIVATE_SETTINGS_KEYS) {
+      if (Object.hasOwn(current.value, key)) {
+        settings[key] = current.value[key]
       }
     }
+    if (Object.hasOwn(current.value, 'env')) {
+      applySharedKey(settings, 'env')
+    }
+    return settings
+  }
+  const last = lastSync.value
+  const settings = { ...current.value }
+  for (const key of new Set([...Object.keys(digests), ...Object.keys(last)])) {
+    if (last[key] === digests[key]) {
+      continue
+    }
+    applySharedKey(settings, key)
   }
   return settings
 }
@@ -62,7 +137,7 @@ export function syncClaudeProfileSettings(
   if (input.kind === 'unavailable') {
     throw new ClaudeProfileSurfaceError('unreadable', 'Personal Claude settings are unreadable')
   }
-  const defaults = input.kind === 'present' ? input.value : {}
+  const defaults = input.kind === 'present' ? selectSharedSettings(input.value) : {}
   const lastSync = readClaudeProfileObject(record)
   const digests = digestSettings(defaults)
   let outcome: ClaudeProfileSurfaceOutcome | undefined

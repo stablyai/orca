@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as ProfilePaths from '../claude-profile-paths'
 
 const onRead = vi.hoisted(() => ({ current: (_file: string) => {} }))
@@ -18,7 +18,11 @@ vi.mock('../claude-profile-paths', async (original) => {
 })
 import { syncClaudeProfileSettings } from './claude-profile-settings'
 
-const dir = mkdtempSync(join(tmpdir(), 'claude-profile-settings-'))
+let dir = ''
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'claude-profile-settings-'))
+  onRead.current = () => {}
+})
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
 it('keeps an account edit saved between the sync’s read and its write', () => {
@@ -45,5 +49,79 @@ it('keeps an account edit saved between the sync’s read and its write', () => 
     model: 'haiku',
     effort: 'high',
     theme: 'dark'
+  })
+})
+
+it('skips sign-in keys when copying defaults and keeps the account’s own sign-in values', () => {
+  const source = join(dir, 'default-settings.json')
+  const target = join(dir, 'account-settings.json')
+  const record = join(dir, 'settings-sync.json')
+  const write = (file: string, value: unknown): void => writeFileSync(file, JSON.stringify(value))
+
+  write(source, {
+    apiKeyHelper: '/bin/default-key-helper',
+    awsAuthRefresh: 'aws sso login --profile default',
+    awsCredentialExport: 'aws configure export-credentials --profile default',
+    forceLoginMethod: 'claudeai',
+    forceLoginOrgUUID: '00000000-0000-0000-0000-000000000001',
+    model: 'opus',
+    env: {
+      ANTHROPIC_API_KEY: 'sk-ant-default-fake',
+      ANTHROPIC_AUTH_TOKEN: 'tok-default-fake',
+      CLAUDE_CODE_OAUTH_TOKEN: 'oauth-default-fake',
+      ANTHROPIC_BASE_URL: 'https://proxy.example.invalid',
+      HTTP_PROXY: 'http://127.0.0.1:8080'
+    }
+  })
+  expect(syncClaudeProfileSettings(source, target, record)).toBe('synced')
+
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
+    model: 'opus',
+    env: {
+      ANTHROPIC_BASE_URL: 'https://proxy.example.invalid',
+      HTTP_PROXY: 'http://127.0.0.1:8080'
+    }
+  })
+
+  // Account holds its own sign-in keys (including a pre-upgrade record entry for apiKeyHelper).
+  write(target, {
+    apiKeyHelper: '/bin/account-key-helper',
+    forceLoginOrgUUID: '00000000-0000-0000-0000-000000000002',
+    model: 'opus',
+    env: {
+      ANTHROPIC_API_KEY: 'sk-ant-account-fake',
+      CLAUDE_CODE_OAUTH_TOKEN: 'oauth-account-fake',
+      ANTHROPIC_BASE_URL: 'https://proxy.example.invalid',
+      HTTP_PROXY: 'http://127.0.0.1:8080'
+    }
+  })
+  const priorRecord = JSON.parse(readFileSync(record, 'utf8')) as Record<string, string>
+  write(record, { ...priorRecord, apiKeyHelper: 'legacy-digest-before-private-list' })
+
+  write(source, {
+    apiKeyHelper: '/bin/updated-default-key-helper',
+    forceLoginMethod: 'console',
+    model: 'opus',
+    effort: 'high',
+    env: {
+      ANTHROPIC_API_KEY: 'sk-ant-updated-default-fake',
+      ANTHROPIC_AUTH_TOKEN: 'tok-updated-default-fake',
+      ANTHROPIC_BASE_URL: 'https://proxy-v2.example.invalid',
+      HTTP_PROXY: 'http://127.0.0.1:8080'
+    }
+  })
+  expect(syncClaudeProfileSettings(source, target, record)).toBe('synced')
+
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
+    apiKeyHelper: '/bin/account-key-helper',
+    forceLoginOrgUUID: '00000000-0000-0000-0000-000000000002',
+    model: 'opus',
+    effort: 'high',
+    env: {
+      ANTHROPIC_BASE_URL: 'https://proxy-v2.example.invalid',
+      HTTP_PROXY: 'http://127.0.0.1:8080',
+      ANTHROPIC_API_KEY: 'sk-ant-account-fake',
+      CLAUDE_CODE_OAUTH_TOKEN: 'oauth-account-fake'
+    }
   })
 })
