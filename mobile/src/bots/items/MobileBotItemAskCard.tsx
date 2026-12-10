@@ -2,8 +2,10 @@
 // with its options (detail, Recommended, pick several where the agent asked so), Other… for your own
 // words, one question at a time when there are several. The answers post as one comment naming the ask,
 // so the agent wakes once; lines left unanswered close as skipped. Not now folds it to the chat's strip.
-import { useContext, useEffect, useState } from 'react'
-import { Alert, Keyboard, Pressable, Text } from 'react-native'
+// A grabber over it steps it between three heights: the options' names alone, the card, and the card
+// under the agent's words that lead to the question.
+import { useContext, useEffect, useState, type ReactNode } from 'react'
+import { Alert, Keyboard, Pressable, Text, useWindowDimensions } from 'react-native'
 import { ChevronUp } from 'lucide-react-native'
 import {
   botItemQuestionLine,
@@ -22,7 +24,14 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { pressedStyle, radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { MobileNativeChatAsk } from '../../session/native-chat/input/prompts/MobileNativeChatAsk'
+import {
+  MobileNativeChatAsk,
+  type MobileNativeChatAskSheetHeight
+} from '../../session/native-chat/input/prompts/MobileNativeChatAsk'
+import {
+  nativeChatFontScale,
+  useNativeChatTextSettings
+} from '../../session/native-chat/preferences/native-chat-text-settings'
 import type { MobileNativeChatCollapsedPrompt } from '../../session/native-chat/input/prompts/MobileNativeChatPromptStrip'
 import {
   setMobileComposerFocused,
@@ -36,6 +45,8 @@ import {
   saveBotItemAskCardDraft
 } from './bot-item-ask-card-drafts'
 import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers-notice'
+import { botItemAskSheetOpenHeight } from './bot-item-ask-sheet'
+import { MobileBotItemAskSheetHandle } from './MobileBotItemAskSheetHandle'
 
 type OpenAsk = { askId: string; shape: BotItemQuestionShape; open: number[] }
 
@@ -164,7 +175,8 @@ export function useMobileBotItemAskSlot({
   host,
   send,
   commentScope,
-  hasDraft = false
+  hasDraft = false,
+  context
 }: {
   /** The item on its host, whose card keeps its unsent picks and words when the page closes. */
   itemKey: string
@@ -180,6 +192,8 @@ export function useMobileBotItemAskSlot({
   send: (text: string, answering: { askId: string; skipped: readonly number[] }) => void
   commentScope?: string | null
   hasDraft?: boolean
+  /** The agent's words that lead to the question, which the card shows at its full height. */
+  context?: ReactNode
 }): {
   card: React.JSX.Element | null
   /** The card or its strip stands for the question. */
@@ -190,9 +204,15 @@ export function useMobileBotItemAskSlot({
   strip: MobileNativeChatCollapsedPrompt | null
   /** Folds the card to its strip, as Not now does. */
   fold: () => void
+  /** How much of the card shows. */
+  sheetHeight: MobileNativeChatAskSheetHeight
 } {
   const t = useMobileTranslation()
   const [folded, setFolded] = useState<string | null>(null)
+  const textScale = nativeChatFontScale(useNativeChatTextSettings().size)
+  // Each ask, and each time it unfolds, opens at the screen's height: the card upright, low on its side.
+  const window = useWindowDimensions()
+  const [sheet, setSheet] = useState<{ askId: string; height: MobileNativeChatAskSheetHeight }>()
   // As chat's card, it waits while dictation runs or lands in the box.
   const mic = useContext(BotItemCommentMicContext)
   const micBusy = mic?.micActive === true || mic?.micProcessing === true
@@ -218,15 +238,22 @@ export function useMobileBotItemAskSlot({
       retireBotItemAskCardDraft(itemKey, hostItem, hostEvents)
     }
   }, [itemKey, hostItem, hostEvents])
-  const fold = (): void => setFolded(key)
+  const sheetHeight =
+    sheet && sheet.askId === key ? sheet.height : botItemAskSheetOpenHeight(window)
+  const fold = (): void => {
+    Keyboard.dismiss()
+    setFolded(key)
+    setSheet(undefined)
+  }
   if (!ask) {
-    return { card: null, askOpen, askShown, strip: null, fold }
+    return { card: null, askOpen, askShown, strip: null, fold, sheetHeight }
   }
   const first = ask.shape.decisions[ask.open[0]!]!
   return {
     askOpen,
     askShown,
     fold,
+    sheetHeight,
     strip:
       askOpen && !askShown
         ? {
@@ -243,6 +270,18 @@ export function useMobileBotItemAskSlot({
       <MobileNativeChatAsk
         key={ask.askId}
         prompt={askPrompt(ask)}
+        sheet={{
+          height: sheetHeight,
+          handle: (
+            <MobileBotItemAskSheetHandle
+              height={sheetHeight}
+              onHeight={(height) => setSheet({ askId: ask.askId, height })}
+              onFold={fold}
+            />
+          ),
+          context
+        }}
+        textScale={textScale}
         questionKeys={ask.open.map(String)}
         drafts={{
           saved: readBotItemAskCardDraft(itemKey, ask.askId),

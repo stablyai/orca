@@ -22,7 +22,9 @@ vi.mock('react-native', () => ({
   TextInput: 'TextInput',
   View: 'View',
   Linking: { openURL: () => Promise.resolve() },
-  Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios }
+  Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios },
+  PanResponder: { create: () => ({ panHandlers: {} }) },
+  useWindowDimensions: () => ({ width: 402, height: 874 })
 }))
 vi.mock('lucide-react-native', () => ({
   Check: 'Check',

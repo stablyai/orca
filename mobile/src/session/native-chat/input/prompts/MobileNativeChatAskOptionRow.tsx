@@ -4,6 +4,7 @@ import { MobileNativeChatOptionThumbnail } from '../session-options/MobileNative
 import { radii, spacing, type, pressedStyle } from '../../../../theme/mobile-theme'
 import { LIST_ROW_PADDING } from '../../../../components/list/ListGroup'
 import {
+  ASK_ROW_HEIGHT,
   mobileNativeChatAskStylesSheet,
   PROMPT_CARD_MARK_SLOT,
   PROMPT_CARD_TEXT_INSET
@@ -23,7 +24,9 @@ export function MobileNativeChatAskOptionRow({
   selected,
   multi,
   disabled,
-  onPress
+  onPress,
+  textScale = 1,
+  fullDescription = false
 }: {
   label: string
   description?: string
@@ -35,11 +38,13 @@ export function MobileNativeChatAskOptionRow({
   multi?: boolean
   disabled: boolean
   onPress: () => void
+  /** The reader's chat text size as a factor on the title and hint; rows grow with it, never under 44. */
+  textScale?: number
+  /** Every hint whole, not three lines until picked. */
+  fullDescription?: boolean
 }): React.JSX.Element {
-  const colors = useMobileColors()
   const card = useThemedStyles(mobileNativeChatAskStylesSheet)
   const styles = useThemedStyles(stylesSheet)
-  const t = useMobileTranslation()
   const hasPreview = Boolean(preview && onPreview)
   // Agents mark their pick inline ("Tabs (Recommended)"); the answer keeps the full label.
   const shown = nativeChatQuestionOptionLabel(label)
@@ -51,37 +56,30 @@ export function MobileNativeChatAskOptionRow({
         style={({ pressed }) => [
           card.row,
           description ? card.rowTwoLine : null,
+          textScale !== 1 &&
+            askScaledRowHeight(
+              description ? ASK_ROW_HEIGHT.twoLine : ASK_ROW_HEIGHT.oneLine,
+              textScale
+            ),
           pressed && pressedStyle
         ]}
         disabled={disabled}
         onPress={onPress}
       >
-        <View
-          style={[
-            styles.mark,
-            multi ? styles.markSquare : styles.markRound,
-            selected && styles.markOn,
-            selected && multi && styles.markSquareOn
-          ]}
-        >
-          {selected ? (
-            multi ? (
-              <Check size={14} color={colors.bgBase} strokeWidth={3} />
-            ) : (
-              <View style={styles.dot} />
-            )
-          ) : null}
-        </View>
+        <MobileNativeChatAskMark selected={selected} multi={multi} />
         <View style={card.rowBody}>
           <View style={styles.titleLine}>
-            <Text style={[card.rowTitle, styles.title]}>{shown.shown}</Text>
-            {recommended || shown.recommended ? (
-              <Text style={styles.badge}>{t('chat.ask.recommended', 'Recommended')}</Text>
-            ) : null}
+            <Text style={[card.rowTitle, styles.title, askScaledText(type.rowTitle, textScale)]}>
+              {shown.shown}
+            </Text>
+            {recommended || shown.recommended ? <MobileNativeChatAskRecommended /> : null}
           </View>
           {/* A tap only picks (Send answers), so the picked row shows its whole hint. */}
           {description ? (
-            <Text style={card.rowSubtitle} numberOfLines={selected ? undefined : 3}>
+            <Text
+              style={[card.rowSubtitle, askScaledText(type.rowSubtitle, textScale)]}
+              numberOfLines={selected || fullDescription ? undefined : 3}
+            >
               {description}
             </Text>
           ) : null}
@@ -94,6 +92,59 @@ export function MobileNativeChatAskOptionRow({
       ) : null}
     </View>
   )
+}
+
+/** The option's radio, or a check box where several may be picked. */
+export function MobileNativeChatAskMark({
+  selected,
+  multi
+}: {
+  selected: boolean
+  multi?: boolean
+}): React.JSX.Element {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  return (
+    <View
+      style={[
+        styles.mark,
+        multi ? styles.markSquare : styles.markRound,
+        selected && styles.markOn,
+        selected && multi && styles.markSquareOn
+      ]}
+    >
+      {selected ? (
+        multi ? (
+          <Check size={14} color={colors.bgBase} strokeWidth={3} />
+        ) : (
+          <View style={styles.dot} />
+        )
+      ) : null}
+    </View>
+  )
+}
+
+/** The agent's pick, beside the option's title. */
+export function MobileNativeChatAskRecommended(): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  return <Text style={styles.badge}>{t('chat.ask.recommended', 'Recommended')}</Text>
+}
+
+/** A type role at the reader's chat text size; nothing at the default. */
+export function askScaledText(
+  role: { fontSize: number; lineHeight: number },
+  scale: number
+): { fontSize: number; lineHeight: number } | null {
+  return scale === 1
+    ? null
+    : { fontSize: role.fontSize * scale, lineHeight: role.lineHeight * scale }
+}
+
+const MIN_TOUCH_TARGET = 44
+
+function askScaledRowHeight(base: number, scale: number): { minHeight: number } {
+  return { minHeight: Math.max(MIN_TOUCH_TARGET, base * scale) }
 }
 
 const DOT_SIZE = 10

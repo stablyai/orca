@@ -15,6 +15,8 @@ type Props = Pick<
   fontSize?: number
   /** The question heads its card: the card's 15/20 title, strong. */
   title?: boolean
+  /** The title at the reader's chat text size, as a factor on its 15/20. */
+  textScale?: number
   /** False keeps Markdown images as links instead of auto-loading remote URLs. */
   renderImages?: boolean
   style?: StyleProp<ViewStyle>
@@ -24,6 +26,7 @@ type Props = Pick<
 export function MobileNativeChatQuestionText({
   fontSize = typography.bodySize,
   title = false,
+  textScale = 1,
   renderImages = true,
   tone,
   style,
@@ -32,7 +35,7 @@ export function MobileNativeChatQuestionText({
 }: Props): React.JSX.Element {
   const markdownStyles = useThemedStyles(stylesSheet)
   const { paragraph } = markdownStyles
-  const size = title ? type.rowTitle.fontSize : fontSize
+  const size = title ? type.rowTitle.fontSize * textScale : fontSize
   return (
     <View style={style}>
       <MobileNativeChatMarkdown
@@ -43,7 +46,8 @@ export function MobileNativeChatQuestionText({
         // The prose's leading scaled to the title's own line height.
         lineSpacing={
           title
-            ? type.rowTitle.lineHeight / ((paragraph.lineHeight * size) / paragraph.fontSize)
+            ? (type.rowTitle.lineHeight * textScale) /
+              ((paragraph.lineHeight * size) / paragraph.fontSize)
             : undefined
         }
         renderImage={renderImages ? undefined : NO_MARKDOWN_IMAGES}
