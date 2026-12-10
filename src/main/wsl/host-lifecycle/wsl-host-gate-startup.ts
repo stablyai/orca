@@ -12,7 +12,8 @@ import { configureWslHostsGate } from './wsl-host-gate'
 import { readCachedWslHostsPolicy } from './wsl-hosts-policy-live-update'
 import { noteWslMoveAutoMoveAtLaunch, noteWslMoveAutoMoveLive } from './wsl-move-auto-move-policy'
 import { wslMoveAutoMoveQaOverride } from './wsl-move-auto-move-qa-override'
-import { noteWslBridgeOffline, wslBridgeOfflineQaOverride } from './wsl-bridge-offline'
+import { noteWslBridgeOffline } from './wsl-bridge-offline'
+import { wslBridgeOfflineQaOverride } from './wsl-bridge-offline-qa-override'
 
 /** Reads the policy only with the internal gate open, and saved work only once it is closed. */
 export async function configureWslHostsGateFromDisk(

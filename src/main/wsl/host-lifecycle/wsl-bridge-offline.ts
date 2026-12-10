@@ -7,7 +7,7 @@
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { wslHostMovableDistroOfPath } from '../../../shared/file-access/wsl-paths'
-import { wslMappedDrivePathToShare } from '../../../shared/wsl-move/wsl-mapped-drive-paths'
+import { wslMappedDrivePathToShare } from '../../../shared/wsl-move/wsl-mapped-drive-share-path'
 import { wslMappedDriveLastKnownWslShare } from '../filesystem/wsl-mapped-drive-last-known-read'
 import { splitWorktreeId } from '../../../shared/worktree/id'
 import {
@@ -18,27 +18,12 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
-import { releaseAssetPolicyChannelForAppVersion } from '../../remote-policies/release-asset-policy-live-update'
-
-export const WSL_BRIDGE_OFFLINE_QA_ENV = 'ORCA_QA_WSL_BRIDGE_OFFLINE'
 
 let offline = false
 let projectRoots: (() => readonly string[]) | null = null
 let cachedRoots: { at: number; keys: readonly string[] } | null = null
 // Coalesces catalog walks: a burst of refusals (a scan, a status poll) reads the catalog once.
 const ROOTS_TTL_MS = 2_000
-
-/** `on` or `off` on a prerelease build; null when unset, unreadable, or not allowed on this build. */
-export function wslBridgeOfflineQaOverride(
-  env: Readonly<Record<string, string | undefined>>,
-  appVersion: string
-): boolean | null {
-  const value = env[WSL_BRIDGE_OFFLINE_QA_ENV]?.trim().toLowerCase()
-  if (!value || releaseAssetPolicyChannelForAppVersion(appVersion) !== 'next') {
-    return null
-  }
-  return value === 'on' ? true : value === 'off' ? false : null
-}
 
 export function noteWslBridgeOffline(on: boolean): void {
   offline = on

@@ -26,9 +26,9 @@ const {
   setWslBridgeOfflineProjectRoots,
   WslBridgeOfflineError,
   wslBridgeOfflineDistroOfPath,
-  wslBridgeOfflineProjectRoots,
-  wslBridgeOfflineQaOverride
+  wslBridgeOfflineProjectRoots
 } = await import('./wsl-bridge-offline')
+const { wslBridgeOfflineQaOverride } = await import('./wsl-bridge-offline-qa-override')
 
 const REPO = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\app'
 const WORKTREE = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\workspaces\\app-feature'
