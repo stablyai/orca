@@ -79,6 +79,8 @@ export type P4RunOptions = {
   maxOutputBytes?: number
   /** Throw instead of returning clipped output (callers that diff whole have-lists). */
   requireCompleteOutput?: boolean
+  /** Ask p4 with only its own configuration, not a client remembered from discovery. */
+  withoutDiscoveredClient?: boolean
 }
 
 /** Runs `p4 <args>` in `cwd`; a non-zero exit is returned, not thrown. */
@@ -88,7 +90,7 @@ export async function runP4(
 ): Promise<P4CommandResult> {
   const program = await resolveP4Binary()
   const settings = currentPerforceSettings()
-  const discoveredClient = discoveredClientFor(options.cwd)
+  const discoveredClient = options.withoutDiscoveredClient ? null : discoveredClientFor(options.cwd)
   const result = await runProcess({
     program,
     args,

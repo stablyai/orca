@@ -5,6 +5,7 @@ import { escapeP4FileArg, P4NotFoundError, runP4 } from './p4-command'
 import { parseTaggedOutput, type P4Record } from './p4-tagged-output'
 import { isNullClientRoot, whereMapsFolder } from './perforce-client-view'
 import {
+  discoveredClientFor,
   forgetDiscoveredClientsCovering,
   isInsideRoot,
   pickClientForFolder,
@@ -39,8 +40,10 @@ function toInfo(record: P4Record): PerforceWorkspaceInfo {
   }
 }
 
-async function readInfo(cwd: string): Promise<P4Record | null> {
-  const result = await runP4(['-ztag', 'info'], { cwd, timeoutMs: 15_000 })
+type LookupOptions = { withoutDiscoveredClient?: boolean }
+
+async function readInfo(cwd: string, lookup: LookupOptions = {}): Promise<P4Record | null> {
+  const result = await runP4(['-ztag', 'info'], { cwd, timeoutMs: 15_000, ...lookup })
   if (result.code !== 0) {
     throw new Error(result.stderr.trim() || 'p4 info failed')
   }
@@ -61,10 +64,11 @@ async function listUserClients(cwd: string, record: P4Record): Promise<P4Record[
 }
 
 /** Whether the client p4 picks in `cwd` maps that folder; for clients whose root names no folder. */
-async function clientViewMapsFolder(cwd: string): Promise<boolean> {
+async function clientViewMapsFolder(cwd: string, lookup: LookupOptions): Promise<boolean> {
   const result = await runP4(['-ztag', 'where', join(escapeP4FileArg(cwd), '...')], {
     cwd,
-    timeoutMs: 15_000
+    timeoutMs: 15_000,
+    ...lookup
   })
   return result.code === 0 && whereMapsFolder(result.stdout)
 }
@@ -94,17 +98,37 @@ async function discoverClient(cwd: string, record: P4Record): Promise<PerforceDe
   return { isWorkspace: true, info: toInfo(confirmed) }
 }
 
+/** The client `p4 info` reports, if it holds `cwd`. */
+async function infoHoldingFolder(
+  cwd: string,
+  record: P4Record | null,
+  lookup: LookupOptions
+): Promise<PerforceWorkspaceInfo | null> {
+  const info = record ? toInfo(record) : null
+  if (!info?.client || info.client === '*unknown*' || !info.root) {
+    return null
+  }
+  // Why: a multi-drive client (`Root: null`) names no folder, so only its view says what it holds.
+  const holdsFolder = isNullClientRoot(info.root)
+    ? await clientViewMapsFolder(cwd, lookup)
+    : isInsideRoot(cwd, info.root)
+  return holdsFolder ? info : null
+}
+
 async function detectUncached(cwd: string): Promise<PerforceDetectResult> {
   try {
-    const record = await readInfo(cwd)
-    const info = record ? toInfo(record) : null
-    if (info?.client && info.client !== '*unknown*' && info.root) {
-      // Why: a multi-drive client (`Root: null`) names no folder, so only its view says what it holds.
-      const holdsFolder = isNullClientRoot(info.root)
-        ? await clientViewMapsFolder(cwd)
-        : isInsideRoot(cwd, info.root)
-      if (holdsFolder) {
-        return { isWorkspace: true, info }
+    // Why: a client p4's own configuration names (P4CONFIG, P4CLIENT, `p4 set`) outranks one remembered from discovery.
+    const own = { withoutDiscoveredClient: true }
+    const record = await readInfo(cwd, own)
+    const configured = await infoHoldingFolder(cwd, record, own)
+    if (configured) {
+      forgetDiscoveredClientsCovering(cwd)
+      return { isWorkspace: true, info: configured }
+    }
+    if (discoveredClientFor(cwd)) {
+      const remembered = await infoHoldingFolder(cwd, await readInfo(cwd), {})
+      if (remembered) {
+        return { isWorkspace: true, info: remembered }
       }
     }
     // Why: a remembered client that no longer covers the folder (deleted, root moved) must not stick.
