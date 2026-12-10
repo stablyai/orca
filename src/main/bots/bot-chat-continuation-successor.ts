@@ -16,6 +16,7 @@ import { botChatTakingMail } from '../runtime/rpc/methods/bots-chats'
 import { isBotBackgroundRun } from './bot-background-run-records'
 import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 import type { BotItemsRemote } from './bot-items-ops'
+import type { BotItemRecord } from './bot-items-schema'
 
 export type BotChatContinuationSuccessor = {
   chatId: OrcaSessionId
@@ -81,6 +82,42 @@ export type BotContinuationItemRebindResult =
   | { ok: true; reboundCount: number }
   | { ok: false; error: unknown }
 
+export type BotHandoverOpenItemsLookup = {
+  store: BotItemsRemote | null
+  items: BotItemRecord[]
+  total: number
+  failed: boolean
+}
+
+/** Reads open items for a bot chat while distinguishing lookup failures from empty results. */
+export async function readHandoverOpenItems(
+  rt: OrcaRuntimeService,
+  botId: string,
+  chatIds: readonly string[],
+  limit: number
+): Promise<BotHandoverOpenItemsLookup> {
+  if (!rt.botItems?.existingStore) {
+    return { store: null, items: [], total: 0, failed: false }
+  }
+  let store: BotItemsRemote | null = null
+  try {
+    store = (await rt.botItems.existingStore()) ?? null
+  } catch (error) {
+    console.warn('[bots] could not open items store during chat handover', error)
+    return { store: null, items: [], total: 0, failed: true }
+  }
+  if (!store) {
+    return { store: null, items: [], total: 0, failed: false }
+  }
+  try {
+    const listed = await store.openInChats(botId, chatIds, limit)
+    return { store, items: listed.items, total: listed.total, failed: false }
+  } catch (error) {
+    console.warn('[bots] could not read open items during chat handover', error)
+    return { store, items: [], total: 0, failed: true }
+  }
+}
+
 /** Rebinds open items from `fromChatIds` to `successor` and notifies watchers; preserves failures so callers can handle partial transfers and retry. */
 export async function rebindItemsToContinuationSuccessor(
   rt: OrcaRuntimeService,
@@ -109,6 +146,69 @@ export async function rebindItemsToContinuationSuccessor(
     console.warn('[bots] could not rebind items to handoff successor', error)
     return { ok: false, error }
   }
+}
+
+const clipNoticeText = (s: string | null | undefined, max = 80) => {
+  const t = s?.replace(/\s+/g, ' ').trim()
+  return !t ? null : t.length > max ? `${t.slice(0, max - 1)}…` : t
+}
+
+/** Builds the subject, body, and JSON payload for a side-chat handover notice. */
+export function buildSideChatHandoverNotice(input: {
+  botId: string
+  chatId: string
+  chatTitle: string | null | undefined
+  reason: 'deleted' | 'closed' | 'replaced'
+  successor: boolean
+  itemsRebindFailed: boolean
+  items: readonly BotItemRecord[]
+  totalItems: number
+  runIds: readonly string[]
+  workers: readonly { id: string; title: string | null }[]
+  activeAutos: readonly { id: string; name?: string | null }[]
+}): { subject: string; body: string; payload: string } {
+  const { botId, chatId, chatTitle, reason, successor, itemsRebindFailed, items, totalItems } =
+    input
+  const isRep = reason === 'replaced'
+  const runIds = [...input.runIds].sort()
+  const label = clipNoticeText(chatTitle)
+    ? `"${clipNoticeText(chatTitle)}" (chat:${chatId})`
+    : `chat:${chatId}`
+  const extra = totalItems > items.length ? ` (+${totalItems - items.length} more)` : ''
+  const fmtItem = (x: BotItemRecord) =>
+    `#${x.number}${clipNoticeText(x.title) ? ` "${clipNoticeText(x.title)}"` : ''} (${x.status === 'working' ? 'in progress' : x.status.replace('_', ' ')})`
+  const fmtWorker = (w: { id: string; title: string | null }) =>
+    w.title ? `dispatch:${w.id} ("${w.title}")` : `dispatch:${w.id}`
+  const wLine = input.workers.length
+    ? `Active workers: ${input.workers.map(fmtWorker).join(', ')}.`
+    : runIds.length
+      ? `Handed over ${runIds.length} active ${runIds.length === 1 ? 'Run' : 'Runs'} with pending worker mail or questions.`
+      : ''
+  const lead = isRep
+    ? `Your previous Home Chat (${label}) was replaced. Its active orchestration Runs and chat-bound waits were handed over here.`
+    : !successor
+      ? `Side chat ${label} was ${reason}. Orca handed its custody over to Home Chat, so worker reports, item mail, and linked waits now route here.`
+      : itemsRebindFailed
+        ? `Side chat ${label} was deleted. Orca handed its active Runs and waits over to this chat, but could not move its open items automatically; run \`orca bot item set <id> --chat here\` for any item you want routed here.`
+        : `Side chat ${label} was deleted. Orca handed its custody over to this chat, so open items, worker reports, item mail, and linked waits now route here.`
+  const aLine = input.activeAutos.length
+    ? `Active waits/automations routed here: ${input.activeAutos.map((a) => `"${clipNoticeText(a.name) ?? a.id}"`).join(', ')}.`
+    : ''
+  const iLine = items.length ? `Open items: ${items.map(fmtItem).join(', ')}${extra}.` : ''
+  const subject = isRep
+    ? 'Inherited active work from replaced Home Chat'
+    : `Side chat ${clipNoticeText(chatTitle, 50) ? `"${clipNoticeText(chatTitle, 50)}"` : chatId.slice(0, 8)} ${reason === 'deleted' ? 'was deleted' : 'closed'}`
+  const payload = JSON.stringify({
+    sideChatHandover: chatId,
+    botId,
+    reason,
+    runIds,
+    dispatchIds: input.workers.map((w) => w.id),
+    itemNumbers: items.map((i) => i.number).sort((a, b) => a - b),
+    ...(itemsRebindFailed ? { itemsRebindFailed: true } : {}),
+    automationIds: input.activeAutos.map((a) => a.id)
+  })
+  return { subject, body: [lead, iLine, wLine, aLine].filter(Boolean).join('\n'), payload }
 }
 
 /** Returns the single reachable same-bot continuation chat of `deletedSessionIds`, or null when 0 or >1 exist. */

@@ -61,6 +61,7 @@ const asStub = <T>(stub: unknown) => stub as T
 function mountRecords(records: readonly AgentSessionRecord[], visibleIds?: ReadonlySet<string>) {
   const byId = new Map(records.map((r) => [r.sessionId, r]))
   const views = new Map(records.map((r) => [r.sessionId, agentSessionConversationView(r)]))
+  const visible = [...(visibleIds ?? byId.keys())]
   setStructuredAgentSessionHost(
     asStub<StructuredAgentSessionHost>({
       deps: {
@@ -69,7 +70,7 @@ function mountRecords(records: readonly AgentSessionRecord[], visibleIds?: Reado
           listRecords: () => [...byId.values()],
           getConversation: (id: string) => views.get(id) ?? null,
           listConversations: () => [...views.values()],
-          isSessionTabVisible: (id: string) => (visibleIds ? visibleIds.has(id) : byId.has(id))
+          getVisibleSessionTabIndex: () => ({ present: true, sessionIds: visible })
         }
       }
     })
@@ -368,6 +369,17 @@ describe('cross-model continuation lineage and delete-time handover', () => {
 
     expect(res.targetSessionId).toBe(SUCC_1)
     expect(currentRunCoordinatorOrcaSessionId(db.getRun(runId)!)).toBe(SUCC_1)
+
+    // When the /clear tip tab is retired (excluded from the visible index), handover falls back to Home.
+    mountRecords([homeRec, succRoot, succTip], new Set([HOME]))
+    const retiredRunId = seedActiveRun(db, SIDE, 'orca_session_id:worker-2202')
+    const retiredRes = await handOverBotChatToHome(rt, bot, {
+      sessionIds: [SIDE],
+      chatId: SIDE,
+      reason: 'deleted'
+    })
+    expect(retiredRes.targetSessionId).toBe(HOME)
+    expect(currentRunCoordinatorOrcaSessionId(db.getRun(retiredRunId)!)).toBe(HOME)
   })
 
   it('falls back to Home Chat when multiple live successors or no eligible live successor exist', async () => {
@@ -519,6 +531,90 @@ describe('cross-model continuation lineage and delete-time handover', () => {
     const notices = messagesTo(db, SUCC_1)
     expect(notices).toHaveLength(2)
     expect(notices[1]!.body).toContain(
+      'open items, worker reports, item mail, and linked waits now route here'
+    )
+  })
+
+  it('attempts item rebind and preserves failure when openInChats throws during handover with an active Run', async () => {
+    const { db, store } = openDbAndStore()
+    const bot = makeBot()
+    const homeRec = agentSessionRecordFixture({
+      sessionId: HOME,
+      location: { workspaceId: folderWorkspaceKey(HOME_FOLDER_ID) }
+    })
+    const succRec = agentSessionRecordFixture({
+      sessionId: SUCC_1,
+      continuedFrom: { sessionId: SIDE },
+      location: { workspaceId: folderWorkspaceKey(HOME_FOLDER_ID) }
+    })
+    mountRecords([homeRec, succRec])
+
+    const item = store.add(
+      {
+        ownerBotId: bot.id,
+        chatId: SIDE,
+        source: { kind: 'chat', title: 'Old Chat' },
+        title: 'Item hidden by openInChats error',
+        status: 'working',
+        links: []
+      },
+      { kind: 'bot', botId: bot.id, chatId: SIDE }
+    )
+    const runId = seedActiveRun(db, SIDE)
+    const remote = makeItemsRemote(store)
+    let failRebind = true
+    const brokenLookupRemote: BotItemsRemote = {
+      ...remote,
+      openInChats: async () => {
+        throw new Error('SQLITE_CORRUPT_INDEX')
+      },
+      rebindChatItems: async (botId, fromIds, target) => {
+        if (failRebind) {
+          throw new Error('SQLITE_BUSY')
+        }
+        return remote.rebindChatItems!(botId, fromIds, target)
+      }
+    }
+    const rt = asStub<OrcaRuntimeService>({
+      ensureStructuredAgentSessionHost: async () => {},
+      bots: { list: () => [bot] },
+      lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+      getExistingOrchestrationDb: () => db,
+      getOrchestrationDb: () => db,
+      listAutomations: () => [],
+      updateAutomations: vi.fn(async () => []),
+      notifyMessageArrived: vi.fn(),
+      botItems: { existingStore: async () => brokenLookupRemote }
+    })
+
+    // When both openInChats and rebindChatItems fail, the Run moves to SUCC_1,
+    // itemsRebindFailed is surfaced, and the notice warns instead of claiming full transfer.
+    const partial = await handOverBotChatToHome(rt, bot, {
+      sessionIds: [SIDE],
+      chatId: SIDE,
+      reason: 'deleted'
+    })
+    expect(partial.targetSessionId).toBe(SUCC_1)
+    expect(partial.itemsRebindFailed).toBe(true)
+    expect(currentRunCoordinatorOrcaSessionId(db.getRun(runId)!)).toBe(SUCC_1)
+    expect(store.get(item.uid)!.chatId).toBe(SIDE)
+    const noticesAfterFail = messagesTo(db, SUCC_1)
+    expect(noticesAfterFail).toHaveLength(1)
+    expect(noticesAfterFail[0]!.body).toContain('could not move its open items automatically')
+
+    // When openInChats still fails but rebindChatItems succeeds, the item transfers cleanly.
+    failRebind = false
+    const recovered = await handOverBotChatToHome(rt, bot, {
+      sessionIds: [SIDE],
+      chatId: SIDE,
+      reason: 'deleted'
+    })
+    expect(recovered.targetSessionId).toBe(SUCC_1)
+    expect(recovered.itemsRebindFailed).toBeUndefined()
+    expect(store.get(item.uid)!.chatId).toBe(SUCC_1)
+    const noticesAfterRecover = messagesTo(db, SUCC_1)
+    expect(noticesAfterRecover).toHaveLength(2)
+    expect(noticesAfterRecover[1]!.body).toContain(
       'open items, worker reports, item mail, and linked waits now route here'
     )
   })

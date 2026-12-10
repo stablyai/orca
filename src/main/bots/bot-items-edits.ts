@@ -182,13 +182,33 @@ export class BotItemsEdits extends BotItemsReads {
       return this.appendEvent(uid, 'status', actor, data, mail, now)
     }
     if (nextChat) {
+      if (item.reassignEvent !== null) {
+        this.db
+          .prepare(`UPDATE item_events SET mail = 'sent' WHERE id = ? AND mail = 'owed'`)
+          .run(item.reassignEvent)
+      }
       this.db
-        .prepare('UPDATE items SET chat_id = ?, source = ? WHERE uid = ?')
+        .prepare('UPDATE items SET chat_id = ?, source = ?, reassign_event = NULL WHERE uid = ?')
         .run(nextChat.chatId, JSON.stringify(nextChat.source), uid)
     }
     // A reopen comes first, so the edits it allows read after it.
     const reopening = status !== undefined && !isOpenBotItemStatus(item.status)
     let eventId: number | null = reopening ? move(null) : null
+    if (nextChat) {
+      const botRef = { kind: 'bot', botId: item.ownerBotId, name: nextChat.ownerBotName ?? null }
+      const moveEventId = this.appendEvent(
+        uid,
+        'reassigned',
+        actor,
+        { from: botRef, to: botRef },
+        mail,
+        now
+      )
+      if (mail) {
+        this.db.prepare('UPDATE items SET reassign_event = ? WHERE uid = ?').run(moveEventId, uid)
+      }
+      eventId = moveEventId
+    }
     if (edited) {
       this.writeFields(item, fields)
       const note =
@@ -202,11 +222,6 @@ export class BotItemsEdits extends BotItemsReads {
     eventId = comment ?? eventId
     if (status !== undefined && !reopening) {
       eventId = move(comment)
-    }
-    if (nextChat && eventId === null) {
-      this.db
-        .prepare('UPDATE items SET version = version + 1, updated_at = ? WHERE uid = ?')
-        .run(now, uid)
     }
     return { uid, eventId }
   }

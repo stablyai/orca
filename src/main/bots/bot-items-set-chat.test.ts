@@ -14,6 +14,7 @@ import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { structuredWorkerProcessIncarnation } from '../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import type { RpcContext } from '../runtime/rpc/core'
 import type { BotItemWriteResult } from '../runtime/rpc/methods/bots-items-write-support'
+import { botItemMailId, sendBotItemMail } from '../runtime/rpc/methods/bots-items-mail'
 import { BOT_ITEMS_WRITE_METHODS } from '../runtime/rpc/methods/bots-items-write-methods'
 import { BotItemsHost } from './bot-items-runtime'
 import { BotItemsStore } from './bot-items-store'
@@ -157,16 +158,19 @@ describe('bots.items.set --chat', () => {
 
     const sendOwedMail = vi.fn(async () => {})
     const changed = vi.fn()
+    const woke: string[] = []
     const runtime = asStub<OrcaRuntimeService>({
       ensureStructuredAgentSessionHost: async () => {},
       bots: { enabled: () => true, assertEnabled: () => {}, list: () => [BOT_A, BOT_B] },
       getOrchestrationDb: () => db,
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+      notifyMessageArrived: (to: string) => woke.push(to),
       botItems: {
         store: () => store,
         numbers: { saw: () => {} },
         changed,
         sendOwedMail,
+        owningChat: (item: Parameters<BotItemsHost['owningChat']>[0]) => itemsHost.owningChat(item),
         chatRootOf: (id: string) => id,
         chatTitleOf: (id: string) => records.get(id)?.conversationName ?? null,
         chatSource: (
@@ -227,7 +231,10 @@ describe('bots.items.set --chat', () => {
         await setMethod.handler(setMethod.params.parse(params), ctxFor(sessionId))
       )
     return {
+      db,
       store,
+      runtime,
+      woke,
       itemsHost,
       runSet,
       itemNumber: String(store.get(added.uid)!.number),
@@ -235,8 +242,8 @@ describe('bots.items.set --chat', () => {
     }
   }
 
-  it('moves an open item with --chat here and --chat chat:<id>, clears gone: true, and enforces expectedVersion', async () => {
-    const { store, itemsHost, runSet, itemNumber, uid } = setup()
+  it('moves an open item with --chat here and --chat chat:<id>, clears gone: true, notifies destination chat on cross-chat move without self-waking on here, and enforces expectedVersion', async () => {
+    const { db, store, runtime, woke, itemsHost, runSet, itemNumber, uid } = setup()
     // Initially points to deleted BOT_A_OLD -> gone: true.
     expect(itemsHost.owningChat(store.get(uid)!).gone).toBe(true)
     const v1 = store.get(uid)!.version
@@ -245,6 +252,10 @@ describe('bots.items.set --chat', () => {
     expect(movedHere.unchanged).toBeUndefined()
     expect(movedHere.item.chat).toEqual({ id: BOT_A_NEW, kind: 'chat', title: 'Handoff Chat' })
     expect(movedHere.item.version).toBe(v1 + 1)
+    // Self-claiming via `--chat here` records a reassigned event (never a fake title edit) and queues no self-wake mail.
+    const hereEvents = store.events(uid, 0, 10)
+    expect(hereEvents.at(-1)?.kind).toBe('reassigned')
+    expect(store.owedMail(0).mails).toEqual([])
 
     // Re-setting to the same chat is a no-op.
     const sameChat = await runSet({ item: itemNumber, chat: `chat:${BOT_A_NEW}` }, BOT_A_NEW)
@@ -257,12 +268,22 @@ describe('bots.items.set --chat', () => {
     ).rejects.toThrow(/changed since you looked/)
     expect(store.get(uid)!.chatId).toBe(BOT_A_NEW)
 
-    // Matching expectedVersion moves cleanly to Home Chat.
+    // Matching expectedVersion moves cleanly from BOT_A_NEW to BOT_A_HOME and wakes BOT_A_HOME with item mail.
     const movedHome = await runSet(
       { item: itemNumber, chat: `chat:${BOT_A_HOME}`, expectedVersion: v1 + 1 },
       BOT_A_NEW
     )
     expect(movedHome.item.chat).toEqual({ id: BOT_A_HOME, kind: 'home', title: 'Home Chat' })
+    const homeEvents = store.events(uid, 0, 10)
+    expect(homeEvents.at(-1)?.kind).toBe('reassigned')
+    const owedMails = store.owedMail(0).mails
+    expect(owedMails).toHaveLength(1)
+    expect(owedMails[0]!.chatId).toBe(BOT_A_HOME)
+    expect(await sendBotItemMail(runtime, owedMails[0]!)).toBe(true)
+    const sent = db.getMessageById(botItemMailId(owedMails[0]!.id))
+    expect(sent?.to_handle).toBe(`orca_session_id:${BOT_A_HOME}`)
+    expect(sent?.subject).toContain('reassigned it to you')
+    expect(woke).toEqual([`orca_session_id:${BOT_A_HOME}`])
   })
 
   it('refuses invalid, cross-bot, worker, unauthorized, and closed chat moves unless reopened', async () => {

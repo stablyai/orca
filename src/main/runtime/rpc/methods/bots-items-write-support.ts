@@ -121,13 +121,14 @@ export async function resolveBotItemSetChat(
   context: Pick<RpcContext, 'runtime'>,
   writer: BotItemWriter,
   requestedChat: string
-): Promise<{ chatId: string; source: BotItemSource }> {
+): Promise<{ chatId: string; source: BotItemSource; ownerBotName: string | null }> {
   const trimmed = requestedChat.trim()
   if (!trimmed) {
     throw new BotItemError('invalid_argument', '--chat needs a chat id or `here`.')
   }
+  const ownerBotName = writer.bot.name ?? null
   if (trimmed.toLowerCase() === 'here') {
-    return { chatId: writer.actor.chatId, source: writer.source }
+    return { chatId: writer.actor.chatId, source: writer.source, ownerBotName }
   }
   const { runtime } = context
   const raw = await botChatAddress(runtime, `bot:${writer.bot.id}`, trimmed)
@@ -144,7 +145,7 @@ export async function resolveBotItemSetChat(
   const root = (id: string) => botItems.chatRootOf(id)
   const chatId = root(sid)
   const source = botItems.chatSource(writer.bot, chatId, root, botItems.chatTitleOf(chatId))
-  return { chatId, source }
+  return { chatId, source, ownerBotName }
 }
 
 /** `dispatch:<id>`, `automation:<id>`, `pr:<owner/repo#n>`, a URL (a GitHub PR URL is that PR), or a
