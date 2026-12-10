@@ -1,5 +1,6 @@
 import { findOptionOccurrence } from '../../../cli/command-option-occurrence'
 import type { AgentType } from '../../../agent-status/contracts/agent-status-types'
+import { optionCatalogAgent } from '../option-catalog-agent'
 
 // Required values consume dash-leading text; boolean and optional-valued options are excluded.
 // Codex (clap) and OpenCode (yargs) never take a dash-leading value, so they have no entry.
@@ -172,7 +173,7 @@ export function removeAgentArgOption(
 export function agentRequiredValueOptions(agent: string): readonly string[] {
   const value: unknown = Object.getOwnPropertyDescriptor(
     AGENT_REQUIRED_VALUE_OPTIONS,
-    agent === 'claude-agent-teams' ? 'claude' : agent
+    optionCatalogAgent(agent)
   )?.value
   return Array.isArray(value) && value.every((item): item is string => typeof item === 'string')
     ? value

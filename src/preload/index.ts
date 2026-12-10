@@ -59,6 +59,7 @@ import { computerUsePermissionsApi } from './api/desktop-permissions/computer-us
 import { shellApi } from './api/terminal/shell-bridge'
 import { botChangesApi } from './api/bot-changes-bridge'
 import { googleSetupApi } from './api/google-setup-bridge'
+import { oauthLoopbackApi } from './api/oauth-loopback-bridge'
 import { slackHandOffApi } from './api/slack-hand-off-bridge'
 import { sharedBotHostsApi } from './api/shared-bot-hosts-bridge'
 import { avatarGenerationApi } from './api/avatar-generation-bridge'
@@ -178,6 +179,7 @@ const api = {
   shell: shellApi,
   botChanges: botChangesApi,
   googleSetup: googleSetupApi,
+  oauthLoopback: oauthLoopbackApi,
   slackHandOff: slackHandOffApi,
   sharedBotHosts: sharedBotHostsApi,
   avatarGeneration: avatarGenerationApi,

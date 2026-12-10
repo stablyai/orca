@@ -8,6 +8,7 @@ import {
   resolvePosixPaneShellPathBy
 } from '../../pty/shell-startup/posix-pwsh'
 import {
+  PROBE_MARKER_ENV_VAR,
   resolveProfileLoadingFallbackShell,
   resolveProfileLoadingShell,
   withLaunchPath
@@ -180,7 +181,14 @@ async function spawnShellAndReadEnvironment(
   return new Promise((resolve) => {
     let settled = false
     const chunks: Buffer[] = []
-    const child = spawnProcess({ program, args: probe.args, env, detached: shellProbeDetached() })
+    const hadProbeMarker = env[PROBE_MARKER_ENV_VAR] !== undefined
+    const childEnv = hadProbeMarker ? env : { ...env, [PROBE_MARKER_ENV_VAR]: '1' }
+    const child = spawnProcess({
+      program,
+      args: probe.args,
+      env: childEnv,
+      detached: shellProbeDetached()
+    })
     const lifetime = bindShellProbeLifetime(child)
     const finish = (value: NodeJS.ProcessEnv | null): void => {
       if (settled) {
@@ -207,11 +215,14 @@ async function spawnShellAndReadEnvironment(
     child.on('error', () => finish(null))
     child.on('close', () => {
       const output = Buffer.concat(chunks)
-      finish(
+      const parsed =
         probe.output === 'powershell'
           ? parsePowerShellEnvironment(output)
           : parsePosixEnvironment(output)
-      )
+      if (parsed && !hadProbeMarker) {
+        delete parsed[PROBE_MARKER_ENV_VAR]
+      }
+      finish(parsed)
     })
   })
 }

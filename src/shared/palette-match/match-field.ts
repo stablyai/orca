@@ -4,10 +4,10 @@ import {
   paletteProfileAllowedQualities,
   type PaletteIndexedField
 } from './indexed-field'
-import { isLetterOnlyWord, type PaletteQueryToken } from './palette-query'
+import type { PaletteQueryToken } from './palette-query'
 import type { PaletteMatchQuality } from './match-quality'
 import type { PaletteAtom } from './text-segments'
-import { isPaletteTypoCandidate, isWithinOnePaletteEdit } from './typo-distance'
+import { isWithinOnePaletteEdit } from './typo-distance'
 
 export type PaletteFieldMatch = {
   quality: PaletteMatchQuality
@@ -151,19 +151,11 @@ function matchTypo(
   token: PaletteQueryToken,
   qualities: readonly PaletteMatchQuality[]
 ): PaletteFieldMatch | null {
-  if (
-    token.isIdentifierLike ||
-    !qualities.includes('typo') ||
-    !token.isLetterOnly ||
-    !isPaletteTypoCandidate(token.text)
-  ) {
+  if (token.isIdentifierLike || !qualities.includes('typo') || !token.isTypoCandidate) {
     return null
   }
   for (const word of field.words) {
-    if (!isPaletteTypoCandidate(word.text) || !isLetterOnlyWord(word.text)) {
-      continue
-    }
-    if (isWithinOnePaletteEdit(token.text, word.text)) {
+    if (word.isTypoCandidate && isWithinOnePaletteEdit(token, word)) {
       return { quality: 'typo', ranges: toRanges(field, word.start, word.end) }
     }
   }
