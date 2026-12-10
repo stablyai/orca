@@ -1,4 +1,6 @@
 import type { AgentProcessPresence } from '../../../shared/agent-status/process/agent-process-presence'
+import { isSystemSessionEnding } from '../../crash-reporting/process-exits/expected-teardown-state'
+import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
 import { recordAgentExit } from './agent-exit-evidence'
 import type { PaneAgentIdentity } from './pane-agent-identity'
 import { AgentHookServerState } from './server-state'
@@ -7,6 +9,8 @@ import {
   USER_END_PROOF_WINDOW_MS,
   UserEndedAgents
 } from './user-ended-agents'
+
+const isHostOrSystemEnding = (): boolean => isHostShuttingDown() || isSystemSessionEnding()
 
 /** Records each agent exit, and retires the pane's saved resume only for one its user chose. */
 export abstract class AgentHookServerPaneExit extends AgentHookServerState {
@@ -21,7 +25,8 @@ export abstract class AgentHookServerPaneExit extends AgentHookServerState {
     // The agent's presence ends either way; only a user's end retires its conversation.
     const prior = this.agentExitedAtByPaneKey.get(this.resolvePaneKeyAlias(paneKey))
     const repeat = repeatsUserEndedExit(prior, endedPresence, exitedAt)
-    const userEnded = repeat || this.userEndedAgents.take(paneKeys, exitedAt)
+    const userEnded =
+      !isHostOrSystemEnding() && (repeat || this.userEndedAgents.take(paneKeys, exitedAt))
     const { resumeKept: _kept, ...presence } = endedPresence
     const ended: AgentProcessPresence = userEnded ? presence : { ...presence, resumeKept: true }
     recordAgentExit(this.agentExitedAtByPaneKey, paneKeys, ended, exitedAt)
@@ -95,6 +100,10 @@ export abstract class AgentHookServerPaneExit extends AgentHookServerState {
    *  `commandStartedAt`: when the marked command started; one started after the exit (`ls` after
    *  a kill) is not the agent's. Answers whether it took back a kept resume. */
   noteUserEndedAgent(paneKey: string, commandStartedAt = 0): boolean {
+    // An end while the app or OS session is ending is not its user's.
+    if (isHostOrSystemEnding()) {
+      return false
+    }
     const now = Date.now()
     const exit = this.agentExitedAtByPaneKey.get(this.resolvePaneKeyAlias(paneKey))
     if (
