@@ -46,12 +46,14 @@ function formatResetDate(resetsAt: number | null, locale: string): string | null
 
 async function runKiroRefresh(
   refresh: () => Promise<void>,
+  loadStatus: () => Promise<void>,
   setRefreshing: (value: boolean) => void
 ): Promise<void> {
   setRefreshing(true)
   try {
     await refresh()
   } finally {
+    await loadStatus()
     setRefreshing(false)
   }
 }
@@ -102,7 +104,7 @@ export function KiroAccountsSection(): React.JSX.Element {
   }, [loadStatus, kiroUsage?.updatedAt])
 
   const handleRefreshUsage = (): void => {
-    void runKiroRefresh(refreshKiroRateLimits, setRefreshing)
+    void runKiroRefresh(refreshKiroRateLimits, loadStatus, setRefreshing)
   }
 
   const signedIn = status?.signedIn === true
