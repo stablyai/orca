@@ -16,15 +16,26 @@ export const STRUCTURED_AGENT_SESSION_RENAME_METHODS = [
     params: RenameParams,
     handler: async (params, ctx) => {
       const host = await requireRenameStructuredHost(ctx, params.sessionId)
+      const expectation =
+        params.expectedName !== undefined || params.expectedNameSource !== undefined
+          ? {
+              ...(params.expectedName !== undefined ? { expectedName: params.expectedName } : {}),
+              ...(params.expectedNameSource !== undefined
+                ? { expectedNameSource: params.expectedNameSource }
+                : {})
+            }
+          : undefined
       const result = await host.setUserConversationName(
         params.sessionId,
         params.name,
-        params.legacyAlias ? 'legacy-alias' : 'rename'
+        params.legacyAlias ? 'legacy-alias' : 'rename',
+        undefined,
+        expectation
       )
       if (!result) {
         throw new Error('agent_session_identity_required')
       }
-      return result
+      return { name: result.name, applied: result.applied }
     }
   })
 ]

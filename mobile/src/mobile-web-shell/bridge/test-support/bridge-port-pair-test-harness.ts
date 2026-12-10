@@ -107,6 +107,7 @@ export function createBridgePortPair<TRpc extends RpcClient>(
     onPageBackClaim: (claimed) => backClaims.push(claimed),
     onPageLocation: () => {},
     onTerminalKeyRailClaim: (claimed) => terminalKeyRailClaims.push(claimed),
+    onConnectorReturnClaim: options.onConnectorReturnClaim,
     onRouteParamClear: (param, value) => routeParamClears.push({ param, value }),
     onRouteRefused: (issue) => routeRefusals.push(issue),
     onDiagnostic: (diagnostic) => hostDiagnostics.push(diagnostic)

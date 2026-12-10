@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
 import { createAgentTrustOwnershipLedger } from './agent-trust-ownership-ledger'
 
@@ -29,7 +30,7 @@ export function removeOrcaCreatedAntigravityTrust(ledgerPath: string, workspaceP
 }
 
 function removeEntry(settingsPath: string, entry: string): void {
-  const parsed: unknown = JSON.parse(readFileSync(settingsPath, 'utf-8'))
+  const parsed = parseJsonWithoutByteOrderMark(readFileSync(settingsPath, 'utf-8'))
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return
   }

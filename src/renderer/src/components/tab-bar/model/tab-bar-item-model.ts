@@ -64,14 +64,18 @@ export function resolveTerminalItemTab(
 }
 
 export function resolveEditorTabGitStatus(
-  file: Pick<OpenFile, 'mode' | 'relativePath'>,
+  file: Pick<OpenFile, 'mode' | 'relativePath' | 'filePath'>,
   statusByRelativePath: Map<string, GitFileStatus>
 ): GitFileStatus | null {
   // Why: a virtual tab's relativePath is its title, which can collide with a real file's path.
   if (file.relativePath === 'All Changes' || isVirtualEditorFile(file)) {
     return null
   }
-  return getPathDecoration(statusByRelativePath, normalizeRelativePath(file.relativePath))
+  // Git paths use '/'; only a Windows tab path's backslashes are separators.
+  return getPathDecoration(
+    statusByRelativePath,
+    normalizeRelativePath(file.relativePath, file.filePath)
+  )
 }
 
 export function createUnifiedTabLookup(tabs: readonly Tab[], groupId: string): Map<string, Tab> {

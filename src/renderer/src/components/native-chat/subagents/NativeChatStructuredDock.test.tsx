@@ -19,7 +19,7 @@ const dock = () => (
   <NativeChatStructuredDock
     part="approvals"
     hasWork={false}
-    renderStrip={() => <div data-testid="strip" />}
+    strip={<div data-testid="strip" />}
     target={{ kind: 'local' }}
     party="orca_session_id:11111111-1111-4111-8111-111111111111"
     isVisible

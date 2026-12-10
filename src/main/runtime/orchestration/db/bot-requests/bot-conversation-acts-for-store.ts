@@ -21,8 +21,8 @@ export type BotConversationActsFor = {
   actsFor: BotRequestAsker[]
   /** What started an automation's conversation, for the record. */
   triggeredBy?: AutomationTriggeredBy
-  /** The teammate's list its tab is in when that is not whom it acts for: a chat the owner made in
-   *  their workspace (`teammate:<agent>:<account>`). Absent, its tab follows `actsFor`. */
+  /** The list its tab is in, named by who made it: a chat the owner made in a teammate's workspace,
+   *  or one a teammate's request made (`teammate:<agent>:<account>`). Absent, its tab follows `actsFor`. */
   listHolder?: string
 }
 
@@ -93,16 +93,45 @@ export function listBotConversationActsFor(
   return new Map(rows.map((row) => [row.session_id, parseActsForRow(row)]))
 }
 
+/** Removes acts-for rows for a deleted bot's sessions and teammate tab lists. */
+export function deleteBotConversationActsFor(
+  this: OrchestrationDb,
+  input: { sessionIds?: readonly string[]; listHolderPrefix?: string }
+): number {
+  let deleted = 0
+  if (input.sessionIds && input.sessionIds.length > 0) {
+    deleted += Number(
+      this.db
+        .prepare(
+          'DELETE FROM bot_conversation_acts_for WHERE session_id IN (SELECT value FROM json_each(?))'
+        )
+        .run(JSON.stringify(input.sessionIds)).changes
+    )
+  }
+  if (input.listHolderPrefix) {
+    const prefix = input.listHolderPrefix
+    const upper = `${prefix.slice(0, -1)}${String.fromCharCode(prefix.charCodeAt(prefix.length - 1) + 1)}`
+    deleted += Number(
+      this.db
+        .prepare('DELETE FROM bot_conversation_acts_for WHERE list_holder >= ? AND list_holder < ?')
+        .run(prefix, upper).changes
+    )
+  }
+  return deleted
+}
+
 export type BotConversationActsForMethods = {
   recordBotConversationActsFor: typeof recordBotConversationActsFor
   getBotConversationActsFor: typeof getBotConversationActsFor
   listBotConversationActsFor: typeof listBotConversationActsFor
+  deleteBotConversationActsFor: typeof deleteBotConversationActsFor
 }
 
 export function attachBotConversationActsForStore(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
     recordBotConversationActsFor,
     getBotConversationActsFor,
-    listBotConversationActsFor
+    listBotConversationActsFor,
+    deleteBotConversationActsFor
   })
 }

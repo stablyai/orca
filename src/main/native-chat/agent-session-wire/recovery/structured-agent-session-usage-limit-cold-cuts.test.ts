@@ -1,0 +1,331 @@
+import { afterEach, expect, it } from 'vitest'
+import Database from '../../../sqlite/sync-database'
+import { migrateJournalDomainSchema } from '../../agent-session-journal/journal-domain-schema'
+import { JOURNAL_DOMAIN_SCHEMA_001 } from '../../agent-session-journal/database/journal-domain-schema-001'
+import { readJournalSqlDatabase } from '../../agent-session-journal/journal-sql-database-read'
+import { JournalSqlScope } from '../../agent-session-journal/journal-sql-scope'
+import { JournalSqlStatusContext } from '../../agent-session-journal/journal-sql-status-context'
+import { readJournalSqlUsageLimitCut } from '../../agent-session-journal/journal-sql-status-cuts'
+import { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
+import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
+
+const noopLogger: StructuredAgentSessionLogger = {
+  warn: () => {},
+  error: () => {}
+}
+
+const databases: Database.Database[] = []
+afterEach(() => {
+  for (const db of databases.splice(0)) {
+    db.close()
+  }
+})
+
+const RESET_AT = 1_800_000_000_000
+
+function seedChats(db: Database.Database): void {
+  const turnPayload = JSON.stringify({
+    itemId: 'turn-1',
+    sequence: 1,
+    body: {
+      kind: 'turn',
+      turnId: 't-1',
+      providerTurnId: 't-1',
+      state: 'completed',
+      outcome: 'failure',
+      startedAt: RESET_AT - 60_000,
+      completedAt: RESET_AT - 30_000
+    }
+  })
+  const limitStatusPayload = JSON.stringify({
+    itemId: 'status-ul',
+    sequence: 2,
+    turnItemId: 'turn-1',
+    body: {
+      kind: 'status',
+      text: 'Usage limit reached',
+      failure: {
+        kind: 'usageLimitReached',
+        usageLimit: { resetsAt: RESET_AT }
+      }
+    }
+  })
+  const cleanTurnPayload = JSON.stringify({
+    itemId: 'turn-clean',
+    sequence: 1,
+    body: {
+      kind: 'turn',
+      turnId: 't-clean',
+      providerTurnId: 't-clean',
+      state: 'completed',
+      outcome: 'success',
+      startedAt: RESET_AT - 60_000,
+      completedAt: RESET_AT - 30_000
+    }
+  })
+  db.exec(`
+    INSERT INTO journal_chat_state(session_id, workspace_id, epoch, last_sequence, retained_sequence, highest_fence)
+    VALUES
+      ('chat-clean', 'w1', 'ep-clean', 1, 0, 1),
+      ('chat-limited', 'w1', 'ep-limited', 2, 0, 1),
+      ('chat-pending', 'w1', NULL, 0, 0, 0);
+    INSERT INTO journal_items(
+      session_id, epoch, item_id, ordinal, revision, sequence, sequence_index, owner_fence,
+      hidden, root, kind, message_role, turn_id, turn_item_id, opener_item_id, turn_marker,
+      payload_json, outline_source_json, placement_json
+    ) VALUES
+      ('chat-clean', 'ep-clean', 'turn-clean', 1, 1, 1, 0, 1, 0, 1, 'turn', NULL, 't-clean', 'turn-clean', NULL, 1,
+        '${cleanTurnPayload}', NULL, '{}'),
+      ('chat-limited', 'ep-limited', 'turn-1', 1, 1, 1, 0, 1, 0, 1, 'turn', NULL, 't-1', 'turn-1', NULL, 1,
+        '${turnPayload}', NULL, '{}'),
+      ('chat-limited', 'ep-limited', 'status-ul', 2, 1, 2, 0, 1, 0, 1, 'status', NULL, 't-1', 'turn-1', NULL, 0,
+        '${limitStatusPayload}', NULL, '{}');
+  `)
+}
+
+function openFreshDb(): Database.Database {
+  const db = new Database(':memory:')
+  databases.push(db)
+  migrateJournalDomainSchema(db)
+  seedChats(db)
+  return db
+}
+
+function openUpgradedDbWithoutUsageLimitIndex(): Database.Database {
+  const db = new Database(':memory:')
+  databases.push(db)
+  db.exec(JOURNAL_DOMAIN_SCHEMA_001)
+  db.pragma('user_version = 2')
+  seedChats(db)
+  return db
+}
+
+function readCandidates(db: Database.Database, sessionIds: readonly string[]): string[] | null {
+  const res = readJournalSqlDatabase(db, { kind: 'usage-limit-chats', sessionIds })
+  if (res.kind !== 'usage-limit-chats') {
+    throw new Error('unexpected result kind')
+  }
+  return res.sessionIds
+}
+
+function readCutFromDb(db: Database.Database, sessionId: string) {
+  const row = db
+    .prepare('SELECT epoch FROM journal_chat_state WHERE session_id=? AND epoch IS NOT NULL')
+    .get(sessionId)
+  if (typeof row?.epoch !== 'string') {
+    return null
+  }
+  return readJournalSqlUsageLimitCut(
+    new JournalSqlStatusContext(new JournalSqlScope(db, sessionId, row.epoch))
+  )
+}
+
+it('skips point-reads for migrated chats without usage-limit rows while finding limited and unmigrated chats', async () => {
+  const freshDb = openFreshDb()
+  const upgradedDb = openUpgradedDbWithoutUsageLimitIndex()
+  const all = ['chat-clean', 'chat-limited', 'chat-pending', 'chat-unmigrated']
+
+  // Upgraded DB without journal_items_usage_limit_status returns null so callers fall back to budgeted reads.
+  expect(readCandidates(upgradedDb, all)).toBeNull()
+  expect(readCandidates(freshDb, all)).toEqual(['chat-limited', 'chat-pending', 'chat-unmigrated'])
+
+  // When unindexed (null), UsageLimitColdCuts caches fallback IDs once and drains 3 per pass without re-querying.
+  let unindexedQueries = 0
+  const unindexedReads: string[] = []
+  const unindexedCold = new UsageLimitColdCuts({
+    sessions: new Map(),
+    readLoadedCut: async () => null,
+    readUsageLimitCandidates: async (ids) => {
+      unindexedQueries += 1
+      return readCandidates(upgradedDb, ids)
+    },
+    readSavedCut: async (id) => {
+      unindexedReads.push(id)
+      return readCutFromDb(upgradedDb, id)
+    },
+    logger: noopLogger,
+    switchReset: (_id, cut) => cut
+  })
+  await unindexedCold.readUnread(all)
+  await unindexedCold.readUnread(all)
+  expect(unindexedQueries).toBe(1)
+  expect(unindexedReads).toEqual(all)
+  expect(await unindexedCold.read('chat-limited')).toMatchObject({
+    turnItemId: 'turn-1',
+    resetsAt: RESET_AT
+  })
+
+  const pointReads: string[] = []
+  let candidateQueries = 0
+  const cold = new UsageLimitColdCuts({
+    sessions: new Map(),
+    readLoadedCut: async () => null,
+    readUsageLimitCandidates: async (ids) => {
+      candidateQueries += 1
+      return readCandidates(freshDb, ids)
+    },
+    readSavedCut: async (id) => {
+      pointReads.push(id)
+      return readCutFromDb(freshDb, id)
+    },
+    logger: noopLogger,
+    switchReset: (_id, cut) => cut
+  })
+
+  await cold.readUnread(all)
+  // chat-clean was filtered out without a point read; chat-limited, chat-pending, chat-unmigrated were read.
+  expect(candidateQueries).toBe(1)
+  expect(pointReads).toEqual(['chat-limited', 'chat-pending', 'chat-unmigrated'])
+  expect(await cold.read('chat-clean')).toBeNull()
+  expect(await cold.read('chat-limited')).toMatchObject({
+    turnItemId: 'turn-1',
+    resetsAt: RESET_AT
+  })
+
+  // Second pass with the same visible chats performs zero candidate queries and zero point reads.
+  await cold.readUnread(all)
+  expect(candidateQueries).toBe(1)
+  expect(pointReads).toHaveLength(3)
+})
+
+it('does not retry failed cold reads until hidden/shown or opened, falls back on candidate error, and drops stale results', async () => {
+  const warnings: string[] = []
+  const pointReads: string[] = []
+  let failCandidate = false
+  let failColdRead = true
+
+  const cold = new UsageLimitColdCuts({
+    sessions: new Map(),
+    readLoadedCut: async () => null,
+    readUsageLimitCandidates: async (ids) => {
+      if (failCandidate) {
+        throw new Error('candidate query boom')
+      }
+      return ids
+    },
+    readSavedCut: async (id) => {
+      pointReads.push(id)
+      if (failColdRead) {
+        throw new Error('corrupt journal')
+      }
+      return null
+    },
+    logger: { warn: (msg: string) => warnings.push(msg), error: () => {} },
+    switchReset: (_id, cut) => cut
+  })
+
+  // Failed cold read is skipped on subsequent passes until retain or forget.
+  await cold.readUnread(['chat-bad'])
+  await cold.readUnread(['chat-bad'])
+  expect(pointReads).toEqual(['chat-bad'])
+  expect(warnings).toHaveLength(1)
+
+  // Hiding and re-showing clears failures so it is read again.
+  failColdRead = false
+  cold.retain(new Set())
+  await cold.readUnread(['chat-bad'])
+  expect(pointReads).toEqual(['chat-bad', 'chat-bad'])
+
+  // Candidate query failure logs once and falls back to per-chat reads for that pass.
+  failCandidate = true
+  await cold.readUnread(['chat-fallback-1'])
+  await cold.readUnread(['chat-fallback-2'])
+  expect(pointReads).toContain('chat-fallback-1')
+  expect(pointReads).toContain('chat-fallback-2')
+  expect(warnings.filter((m) => m.includes('filter unread chats'))).toHaveLength(1)
+
+  // A chat opened (forget) while the candidate query is in flight is not cached as null by the stale result.
+  failCandidate = false
+  let resolveGate!: () => void
+  const gate = new Promise<void>((resolve) => {
+    resolveGate = resolve
+  })
+  const coldRace = new UsageLimitColdCuts({
+    sessions: new Map(),
+    readLoadedCut: async () => null,
+    readUsageLimitCandidates: async () => {
+      await gate
+      return []
+    },
+    readSavedCut: async () => null,
+    logger: noopLogger,
+    switchReset: (_id, cut) => cut
+  })
+  const pending = coldRace.readUnread(['chat-race'])
+  coldRace.forget('chat-race')
+  resolveGate()
+  await pending
+  expect(coldRace.has('chat-race')).toBe(false)
+
+  // Direct read(id, true) ignores forget of another chat, but returns null on forget(id) or clear().
+  let resolveOther!: () => void
+  const otherGate = new Promise<void>((resolve) => {
+    resolveOther = resolve
+  })
+  const coldOther = new UsageLimitColdCuts({
+    sessions: new Map(),
+    readLoadedCut: async () => null,
+    readSavedCut: async () => {
+      await otherGate
+      return { turnItemId: 't-keep', resetsAt: RESET_AT, chain: 0 }
+    },
+    logger: noopLogger,
+    switchReset: (_id, cut) => cut
+  })
+  const otherPending = coldOther.read('chat-cancel', true)
+  coldOther.forget('chat-unrelated')
+  resolveOther()
+  expect(await otherPending).toMatchObject({ turnItemId: 't-keep', resetsAt: RESET_AT })
+  expect(coldOther.has('chat-cancel')).toBe(true)
+
+  let resolveDirect!: () => void
+  const directGate = new Promise<void>((resolve) => {
+    resolveDirect = resolve
+  })
+  const coldDirect = new UsageLimitColdCuts({
+    sessions: new Map(),
+    readLoadedCut: async () => null,
+    readSavedCut: async () => {
+      await directGate
+      return { turnItemId: 't-stale', resetsAt: RESET_AT, chain: 0 }
+    },
+    logger: noopLogger,
+    switchReset: (_id, cut) => cut
+  })
+  const directPending = coldDirect.read('chat-direct', true)
+  coldDirect.clear()
+  resolveDirect()
+  expect(await directPending).toBeNull()
+  expect(coldDirect.has('chat-direct')).toBe(false)
+})
+
+it('classifies positive candidates once across multi-pass draining instead of re-querying every pass', async () => {
+  const ids = Array.from({ length: 10 }, (_, i) => `cand-${i}`)
+  let candidateQueries = 0
+  const pointReads: string[] = []
+  const cold = new UsageLimitColdCuts({
+    sessions: new Map(),
+    readLoadedCut: async () => null,
+    readUsageLimitCandidates: async (batch) => {
+      candidateQueries += 1
+      return batch
+    },
+    readSavedCut: async (id) => {
+      pointReads.push(id)
+      return null
+    },
+    logger: noopLogger,
+    switchReset: (_id, cut) => cut
+  })
+
+  for (let pass = 0; pass < 4; pass += 1) {
+    await cold.readUnread(ids)
+  }
+  expect(candidateQueries).toBe(1)
+  expect(pointReads).toEqual(ids)
+
+  // Settled pass makes zero queries and zero point reads.
+  await cold.readUnread(ids)
+  expect(candidateQueries).toBe(1)
+  expect(pointReads).toHaveLength(10)
+})
