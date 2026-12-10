@@ -115,6 +115,7 @@ export function serverStartOptions(params: WorkerStartInput) {
     parent: _parent,
     chatLineage: _chatLineage,
     inheritedLaunchPreferences: _inheritedLaunchPreferences,
+    botSeedOptions: _botSeedOptions,
     inheritedWorktree: _inheritedWorktree,
     ...options
   } = params
@@ -244,16 +245,11 @@ export async function startRemoteOwnedWorker(
     receipt = called.result
     retryWarning = called.droppedWarning ?? retryWarning
   } catch (error) {
-    settleUnansweredStart(
-      runtime,
-      link.conversation_id,
-      taskId,
-      forward.key,
-      error,
-      !existingTask,
+    settleUnansweredStart(runtime, link.conversation_id, taskId, forward.key, error, {
+      createdByStart: !existingTask,
       nothingSent,
       sendAttempt
-    )
+    })
     throw nameRefusingComputer(inServerTerms(error, { server: server.name, forward }), server.name)
   }
   const started = StartedOnServer.safeParse(receipt)
@@ -313,9 +309,7 @@ function settleUnansweredStart(
   taskId: string,
   key: string,
   error: unknown,
-  createdByStart: boolean,
-  nothingSent: boolean,
-  sendAttempt: number
+  state: { createdByStart: boolean; nothingSent: boolean; sendAttempt: number }
 ): void {
   const db = runtime.getOrchestrationDb()
   const data = errorData(error)
@@ -326,8 +320,8 @@ function settleUnansweredStart(
   if (named) {
     recordRemoteStart(db, { conversationId, taskId, dispatchId: named, requestKey: key })
   } else if (!outcomeUnknown) {
-    releaseRemotePlacement(db, taskId, key, { createdByStart })
-  } else if (nothingSent && failedBeforeSending(error)) {
-    markRemotePlacementNeverSent(db, taskId, key, sendAttempt)
+    releaseRemotePlacement(db, taskId, key, { createdByStart: state.createdByStart })
+  } else if (state.nothingSent && failedBeforeSending(error)) {
+    markRemotePlacementNeverSent(db, taskId, key, state.sendAttempt)
   }
 }

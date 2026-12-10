@@ -18,10 +18,15 @@ import { createWorkerWorktree, type WorkerWorktreeCreationTarget } from './worke
 import { workerSurfaceFactory, type WorkerStructuredSession } from './worker-surface-factory'
 import type { ReopenedWorker, WorkerFollowUp } from '../../follow-up/worker-follow-up-placement'
 import {
+  createWorkerLaunchReceipt,
   joinWorkerStartWarnings,
   structuredWorkerLaunchReceipt,
   type OrchestrationWorkerLaunchReceipt
 } from '../launch/worker-launch-preferences'
+import {
+  resolveBotTerminalLaunchPreferences,
+  type BotTerminalLaunchResolution
+} from '../worker-bot-launch-defaults'
 import { recordWorkerLaunchObservation } from '../../../../../../orchestration/workers/launch/worker-launch-observation'
 import { resolveWorkerPlacementStartupPrompt } from '../launch/windows-worker-startup-prompt'
 
@@ -144,6 +149,7 @@ async function launchWorkerAgent(
   let created: Awaited<ReturnType<typeof createWorkerWorktree>> | undefined
   let structuredSession: WorkerStructuredSession | null = null
   let terminalCreation: RuntimeTerminalCreate | undefined
+  let botTerminal: BotTerminalLaunchResolution | undefined
   let startupPromptCarried = false
   const onStartupPromptCarry = startupPrompt
     ? (carried: boolean) => void (startupPromptCarried = carried)
@@ -179,6 +185,15 @@ async function launchWorkerAgent(
           })
         },
         createWorktree: async ({ startupAgent, promisedAgentChat, onWorkspaceCreated }) => {
+          const withAgentTerminal = startupAgent !== undefined
+          if (withAgentTerminal && !args.launch.preferences && args.params.botSeedOptions) {
+            botTerminal = resolveBotTerminalLaunchPreferences({
+              agent,
+              createsWorktree: true,
+              botSeedOptions: args.params.botSeedOptions
+            })
+          }
+          const launchPreferences = args.launch.preferences ?? botTerminal?.preferences
           created = await createWorkerWorktree({
             runtime: args.runtime,
             db: args.db,
@@ -192,10 +207,10 @@ async function launchWorkerAgent(
             params: args.params,
             agent,
             // The executor withholds the startup agent exactly when the worker is to be a session.
-            withAgentTerminal: startupAgent !== undefined,
+            withAgentTerminal,
             promisedAgentChat,
             onWorkspaceCreated,
-            ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
+            ...(launchPreferences ? { launchPreferences } : {}),
             ...(startupPrompt ? { startupPrompt } : {}),
             ...(onStartupPromptCarry ? { onStartupPromptCarry } : {}),
             effects: args.effects
@@ -208,7 +223,13 @@ async function launchWorkerAgent(
         }
       },
       surfaces: workerSurfaceFactory(
-        args,
+        {
+          ...args,
+          createsWorktree: Boolean(args.creationTarget),
+          onBotTerminalLaunch: (resolved) => {
+            botTerminal = resolved
+          }
+        },
         agent,
         (terminal) => {
           terminalCreation = terminal
@@ -230,10 +251,10 @@ async function launchWorkerAgent(
     })
     throw error
   }
-  const warning = joinWorkerStartWarnings(created?.warning, launched.warning)
+  const warning = joinWorkerStartWarnings(botTerminal?.warning, created?.warning, launched.warning)
   return {
     mode: launched.receipt,
-    launch: launchedWorkerReceipt(args, structuredSession),
+    launch: launchedWorkerReceipt(args, agent, structuredSession, botTerminal),
     worktree: existing ?? requirePlacement(created?.worktree),
     terminalHandle: launched.outcome.handle,
     terminalCreation: created?.terminalCreation ?? terminalCreation,
@@ -246,17 +267,35 @@ async function launchWorkerAgent(
 
 function launchedWorkerReceipt(
   args: WorkerAgentPlacementArgs,
-  session: WorkerStructuredSession | null
+  agent: TuiAgent,
+  session: WorkerStructuredSession | null,
+  botTerminal: BotTerminalLaunchResolution | undefined
 ): OrchestrationWorkerLaunchReceipt {
-  return session ? chatWorkerReceipt(args, session.options) : args.launch.receipt
+  if (!session) {
+    if (botTerminal) {
+      recordWorkerLaunchObservation(args.db, args.dispatchId, botTerminal.receipt)
+      return botTerminal.receipt
+    }
+    return args.launch.receipt
+  }
+  const baseReceipt =
+    !args.launch.preferences && args.params.botSeedOptions
+      ? createWorkerLaunchReceipt({
+          agent,
+          model: args.params.botSeedOptions.model,
+          effort: args.params.botSeedOptions.effort
+        })
+      : args.launch.receipt
+  return chatWorkerReceipt(args, session.options, baseReceipt)
 }
 
 /** A chat runs on its session's saved options, whatever the start requested. */
 function chatWorkerReceipt(
   args: WorkerAgentPlacementArgs,
-  options: Readonly<Record<string, string>> | undefined
+  options: Readonly<Record<string, string>> | undefined,
+  baseReceipt = args.launch.receipt
 ): OrchestrationWorkerLaunchReceipt {
-  const receipt = structuredWorkerLaunchReceipt(args.launch.receipt, options)
+  const receipt = structuredWorkerLaunchReceipt(baseReceipt, options)
   recordWorkerLaunchObservation(args.db, args.dispatchId, receipt)
   return receipt
 }

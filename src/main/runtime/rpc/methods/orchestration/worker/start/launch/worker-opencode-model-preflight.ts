@@ -52,7 +52,8 @@ export async function resolveLocalWorkerStartLaunch(args: {
     // A follow-up's model and effort are always inherited, so they drop rather than refuse.
     probeDropWarning = formatDroppedInheritedLaunchWarning(
       launchParams,
-      OPENCODE_RESUME_PREFERENCES_REFUSAL
+      OPENCODE_RESUME_PREFERENCES_REFUSAL,
+      launchParams.inheritedLaunchPreferences
     )
   } else if (!createsWorktree && launchParams.agent === 'opencode' && launchParams.model) {
     try {
@@ -65,7 +66,11 @@ export async function resolveLocalWorkerStartLaunch(args: {
         error instanceof OrchestrationError &&
         error.code === 'capability_unsupported'
       ) {
-        probeDropWarning = formatDroppedInheritedLaunchWarning(launchParams, error.message)
+        probeDropWarning = formatDroppedInheritedLaunchWarning(
+          launchParams,
+          error.message,
+          launchParams.inheritedLaunchPreferences
+        )
       } else {
         throw error
       }

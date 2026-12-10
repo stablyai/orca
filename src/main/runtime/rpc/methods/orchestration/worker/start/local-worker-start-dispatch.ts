@@ -102,6 +102,7 @@ export function createLocalWorkerStartDispatch(
           resolveDispatchAssigneeParty(params.terminal, db)
         )
       : launchReceipt,
+    ...(params.botSeedOptions ? { botSeedOptions: params.botSeedOptions } : {}),
     timeoutMs: params.timeoutMs ?? 60_000,
     setup: createsWorktree ? (params.setup ?? 'run') : 'not_applicable',
     setupSource: createsWorktree
