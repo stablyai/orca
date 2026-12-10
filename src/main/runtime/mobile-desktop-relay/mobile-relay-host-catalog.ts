@@ -10,7 +10,7 @@ import type {
   MobileRelayServerWorktreeRow
 } from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { getPairedDeviceIdsByEnvironment } from '../../../shared/workspace-view/workspace-creator-visibility'
-import { stampDesktopSidebarView, stampRecipeEnvironment } from './mobile-relay-row-stamping'
+import { relayRowStamper } from './mobile-relay-row-stamping'
 import { coarsenRelayedWorktreePsRows } from '../rpc/workspace-client-views/worktree-ps-coarse-activity'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { getWorkspaceSessionTabActivityIds } from '../../../shared/workspace-session/workspace-session-tab-activity'
@@ -350,11 +350,7 @@ export class MobileRelayHostCatalog {
     return {
       // Why: coarsened before the desktop's stamps so the order is the server's own snapshot order; exact-mode rows stay exact.
       worktrees: (options?.coarseActivity ? coarsenRelayedWorktreePsRows(listed) : listed).map(
-        (row) =>
-          stampRecipeEnvironment(
-            stampDesktopSidebarView(row, host.environmentId, desktopDeviceIds, sessionActivity),
-            recipeEnvironments
-          )
+        relayRowStamper(host.environmentId, desktopDeviceIds, sessionActivity, recipeEnvironments)
       )
     }
   }
