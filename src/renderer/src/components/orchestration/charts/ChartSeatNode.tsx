@@ -1,4 +1,4 @@
-import type React from 'react'
+import React, { memo } from 'react'
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react'
 import { ExternalLink, RefreshCw, Sparkles, TrendingUp, AlertTriangle } from 'lucide-react'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
@@ -52,7 +52,7 @@ function statusBadgeVariant(
   }
 }
 
-export function ChartSeatNode({ data, selected }: NodeProps<ChartSeatFlowNode>): React.JSX.Element {
+function ChartSeatNodeInner({ data, selected }: NodeProps<ChartSeatFlowNode>): React.JSX.Element {
   const t = useTranslate()
   const { seat, shape, isLiveMode, connectTargetState, live } = data
   const isPipeline = shape === 'pipeline'
@@ -240,3 +240,12 @@ export function ChartSeatNode({ data, selected }: NodeProps<ChartSeatFlowNode>):
     </div>
   )
 }
+
+function areChartSeatNodePropsEqual(
+  prev: NodeProps<ChartSeatFlowNode>,
+  next: NodeProps<ChartSeatFlowNode>
+): boolean {
+  return prev.selected === next.selected && Object.is(prev.data, next.data)
+}
+
+export const ChartSeatNode = memo(ChartSeatNodeInner, areChartSeatNodePropsEqual)

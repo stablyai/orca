@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { memo } from 'react'
 import { Plus, Sparkles, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -23,7 +23,7 @@ type ChartPresetsRailProps = {
   onAddSeatTemplate: (template: ChartRoleTemplate) => void
 }
 
-export function ChartPresetsRail({
+function ChartPresetsRailInner({
   activeShape,
   activeChartId,
   savedCharts,
@@ -153,3 +153,5 @@ export function ChartPresetsRail({
     </aside>
   )
 }
+
+export const ChartPresetsRail = memo(ChartPresetsRailInner)

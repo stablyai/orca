@@ -1,4 +1,4 @@
-import type React from 'react'
+import React, { memo } from 'react'
 import { AlertCircle } from 'lucide-react'
 import type { ChartValidationResult } from '../../../../../shared/orchestration/charts/chart-graph-validation'
 import type {
@@ -25,7 +25,7 @@ type ChartInspectorPanelProps = {
   onSelect: (seatId: string | null, edgeId: string | null) => void
 }
 
-export function ChartInspectorPanel({
+function ChartInspectorPanelInner({
   blueprint,
   selectedSeat,
   selectedEdge,
@@ -111,3 +111,5 @@ export function ChartInspectorPanel({
     </aside>
   )
 }
+
+export const ChartInspectorPanel = memo(ChartInspectorPanelInner)

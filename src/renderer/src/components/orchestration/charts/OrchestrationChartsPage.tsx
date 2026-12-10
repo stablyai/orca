@@ -13,10 +13,6 @@ import { useShallow } from 'zustand/react/shallow'
 import { RailPage, RailPageBody } from '@/components/rail-page/RailPage'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
-import {
-  selectFolderWorkspaces,
-  selectWorktreesByRepo
-} from '@/store/workspaces/catalog/workspace-record-fields'
 import { ChartCanvas } from './ChartCanvas'
 import { ChartInspectorPanel } from './ChartInspectorPanel'
 import { ChartLiveMapOverlay, createLiveSeatActionHandlers } from './ChartLiveMapOverlay'
@@ -29,7 +25,7 @@ import {
   rpcDeleteChart,
   rpcListChartRuns,
   rpcListCharts,
-  rpcResolveDecisionGate
+  type ActiveChartWorkspaceContext
 } from './chart-rpc-client'
 import {
   isActiveChartDirty,
@@ -58,31 +54,42 @@ export default function OrchestrationChartsPage({
   const setActiveRunId = useAppStore((s) => s.setActiveOrchestrationRunId)
   const selectedChartId = useAppStore((s) => s.selectedOrchestrationChartId)
   const setSelectedChartId = useAppStore((s) => s.setSelectedOrchestrationChartId)
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
-  const repos = useAppStore((s) => s.repos)
-  const worktreesByRepo = useAppStore(selectWorktreesByRepo)
-  const folderWorkspaces = useAppStore(selectFolderWorkspaces)
-  const workspace = useMemo(
-    () =>
-      resolveActiveChartWorkspace({
-        activeWorktreeId,
-        repos,
-        worktreesByRepo,
-        folderWorkspaces
-      }),
-    [activeWorktreeId, folderWorkspaces, repos, worktreesByRepo]
+  const workspaceSummary = useAppStore(
+    useShallow((s) => {
+      const resolved = resolveActiveChartWorkspace(s)
+      return {
+        present: resolved !== null,
+        workspaceId: resolved?.workspaceId ?? '',
+        label: resolved?.label ?? '',
+        path: resolved?.path ?? '',
+        isGitRepo: resolved?.isGitRepo ?? false,
+        projectId: resolved?.projectId ?? '',
+        isRemote: resolved?.isRemote ?? false,
+        targetKind: resolved?.target.kind ?? 'local',
+        targetEnvironmentId:
+          resolved?.target.kind === 'environment' ? resolved.target.environmentId : undefined
+      }
+    })
   )
+  const workspace = useMemo<ActiveChartWorkspaceContext | null>(() => {
+    if (!workspaceSummary.present) {
+      return null
+    }
+    return {
+      workspaceId: workspaceSummary.workspaceId,
+      label: workspaceSummary.label,
+      path: workspaceSummary.path,
+      isGitRepo: workspaceSummary.isGitRepo,
+      projectId: workspaceSummary.projectId,
+      isRemote: workspaceSummary.isRemote,
+      target:
+        workspaceSummary.targetKind === 'environment' && workspaceSummary.targetEnvironmentId
+          ? { kind: 'environment', environmentId: workspaceSummary.targetEnvironmentId }
+          : LOCAL_RPC_TARGET
+    }
+  }, [workspaceSummary])
   const workspaceId = workspace?.workspaceId
-  const workspaceTargetKind = workspace?.target.kind
-  const workspaceEnvironmentId =
-    workspace?.target.kind === 'environment' ? workspace.target.environmentId : undefined
-  const rpcTarget = useMemo<RuntimeClientTarget>(
-    () =>
-      workspaceTargetKind === 'environment' && workspaceEnvironmentId
-        ? { kind: 'environment', environmentId: workspaceEnvironmentId }
-        : LOCAL_RPC_TARGET,
-    [workspaceEnvironmentId, workspaceTargetKind]
-  )
+  const rpcTarget = workspace?.target ?? LOCAL_RPC_TARGET
 
   const editor = useOrchestrationChartEditorStore(
     useShallow((s) => ({
@@ -317,7 +324,7 @@ export default function OrchestrationChartsPage({
             onSelect={editor.setSelection}
             onConnectSeats={editor.connectSeats}
             onMoveSeats={editor.moveSeats}
-            onDropTemplate={(tpl, pos) => editor.addSeat(tpl, pos)}
+            onDropTemplate={editor.addSeat}
             onRemoveSeat={editor.removeSeat}
             onRemoveEdge={editor.removeEdge}
             onUndo={editor.undo}
@@ -325,15 +332,7 @@ export default function OrchestrationChartsPage({
             onJumpSeat={liveSnapshotReady ? liveSeatHandlers.onJumpSeat : undefined}
             onRebindSeat={liveSnapshotReady ? liveSeatHandlers.onRebindSeat : undefined}
             onPromoteSeat={liveSnapshotReady ? liveSeatHandlers.onPromoteSeat : undefined}
-            onResolveGate={
-              liveSnapshotReady
-                ? (gateId, res) => {
-                    void rpcResolveDecisionGate(rpcTarget, gateId, res).then(() =>
-                      refreshLiveRuns()
-                    )
-                  }
-                : undefined
-            }
+            onResolveGate={liveSnapshotReady ? liveSeatHandlers.onResolveGate : undefined}
           />
         </div>
 

@@ -39,6 +39,23 @@
   overflow: hidden;
 }
 
+.orca-chart-flow .react-flow__viewport {
+  will-change: transform;
+}
+
+.orca-chart-flow .react-flow__node {
+  contain: layout style;
+}
+
+.orca-chart-flow .react-flow__node.dragging {
+  will-change: transform;
+}
+
+.orca-chart-flow .react-flow__node.dragging,
+.orca-chart-flow .react-flow__node.dragging * {
+  transition: none !important;
+}
+
 .orca-chart-flow .react-flow__handle {
   width: 9px;
   height: 9px;

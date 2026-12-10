@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { memo, useMemo } from 'react'
 import { AlertCircle, Check } from 'lucide-react'
 import type { OrchestrationChartBlueprint } from '../../../../../shared/orchestration/charts/chart-schema'
 import {
@@ -19,7 +19,7 @@ type ChartYamlPaneProps = {
   onClose: () => void
 }
 
-export function ChartYamlPane({
+function ChartYamlPaneInner({
   blueprint,
   readOnly,
   yamlEdit,
@@ -28,7 +28,7 @@ export function ChartYamlPane({
   onClose
 }: ChartYamlPaneProps): React.JSX.Element {
   const t = useTranslate()
-  const serialized = serializeChartToYaml(blueprint)
+  const serialized = useMemo(() => serializeChartToYaml(blueprint), [blueprint])
   const dirtyLocal = yamlEdit !== null && yamlEdit.base === serialized
   const draftText = dirtyLocal ? yamlEdit.text : serialized
   const errors = dirtyLocal ? yamlEdit.errors : []
@@ -118,3 +118,5 @@ export function ChartYamlPane({
     </section>
   )
 }
+
+export const ChartYamlPane = memo(ChartYamlPaneInner)

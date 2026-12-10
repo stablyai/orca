@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { memo, useEffect, useState } from 'react'
 import {
   BaseEdge,
   EdgeLabelRenderer,
@@ -19,7 +19,44 @@ export type ChartConnectionEdgeData = {
 
 export type ChartConnectionFlowEdge = Edge<ChartConnectionEdgeData, 'chartConnection'>
 
-export function ChartConnectionEdge({
+const EDGE_STYLE_DEFAULT = {
+  stroke: 'color-mix(in srgb, var(--foreground) 38%, transparent)',
+  strokeWidth: 1.5
+}
+const EDGE_STYLE_SELECTED = {
+  stroke: 'var(--foreground)',
+  strokeWidth: 2
+}
+const EDGE_STYLE_ACTIVE_PULSE = {
+  stroke: 'var(--foreground)',
+  strokeWidth: 2
+}
+const EDGE_STYLE_QUARANTINED = {
+  stroke: 'var(--destructive)',
+  strokeWidth: 1.5,
+  strokeDasharray: '5 4'
+}
+const EDGE_STYLE_QUARANTINED_SELECTED = {
+  stroke: 'var(--foreground)',
+  strokeWidth: 2,
+  strokeDasharray: '5 4'
+}
+
+function getEdgeStyle(
+  selected: boolean | undefined,
+  quarantined: boolean,
+  activePulse: boolean
+): React.CSSProperties {
+  if (quarantined) {
+    return selected ? EDGE_STYLE_QUARANTINED_SELECTED : EDGE_STYLE_QUARANTINED
+  }
+  if (selected) {
+    return EDGE_STYLE_SELECTED
+  }
+  return activePulse ? EDGE_STYLE_ACTIVE_PULSE : EDGE_STYLE_DEFAULT
+}
+
+function ChartConnectionEdgeInner({
   id,
   sourceX,
   sourceY,
@@ -71,23 +108,13 @@ export function ChartConnectionEdge({
         id={id}
         path={edgePath}
         className={cn(activePulse && 'orca-chart-edge-pulse')}
-        style={{
-          stroke: selected
-            ? 'var(--foreground)'
-            : quarantined
-              ? 'var(--destructive)'
-              : activePulse
-                ? 'var(--foreground)'
-                : 'color-mix(in srgb, var(--foreground) 38%, transparent)',
-          strokeWidth: selected || activePulse ? 2 : 1.5,
-          strokeDasharray: quarantined ? '5 4' : undefined
-        }}
+        style={getEdgeStyle(selected, quarantined, activePulse)}
       />
       {(hasGate || rejectCount > 0 || quarantined || selected) && (
         <EdgeLabelRenderer>
           <div
             style={{
-              transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`
+              transform: `translate(-50%, -50%) translate3d(${labelX}px, ${labelY}px, 0)`
             }}
             className={cn(
               'nodrag nopan pointer-events-auto absolute rounded-full border px-2 py-0.5 text-3xs font-medium shadow-xs',
@@ -123,3 +150,5 @@ export function ChartConnectionEdge({
     </>
   )
 }
+
+export const ChartConnectionEdge = memo(ChartConnectionEdgeInner)

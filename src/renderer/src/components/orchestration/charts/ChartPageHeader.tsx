@@ -1,4 +1,4 @@
-import type React from 'react'
+import React, { memo } from 'react'
 import { Code2, LayoutGrid, Play, Redo2, Save, Sparkles, Undo2 } from 'lucide-react'
 import type {
   ChartScope,
@@ -48,7 +48,7 @@ type ChartPageHeaderProps = {
   onOpenStartTeam: () => void
 }
 
-export function ChartPageHeader({
+function ChartPageHeaderInner({
   chartName,
   isDirty,
   activeShape,
@@ -238,3 +238,5 @@ export function ChartPageHeader({
     </>
   )
 }
+
+export const ChartPageHeader = memo(ChartPageHeaderInner)
