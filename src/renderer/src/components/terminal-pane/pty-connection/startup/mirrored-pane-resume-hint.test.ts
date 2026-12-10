@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mirroredPaneResumeHint } from './mirrored-pane-resume-hint'
+import { mirroredPaneResumeHint, type MirroredPane } from './mirrored-pane-resume-hint'
 import type { SleepingAgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 
 const RECORD: SleepingAgentSessionRecord = {
@@ -20,11 +20,12 @@ const RECORD: SleepingAgentSessionRecord = {
   origin: 'live'
 }
 const SAVED = { paneKey: RECORD.paneKey, record: RECORD }
-const PANE = {
+const PANE: MirroredPane = {
   paneKey: RECORD.paneKey,
   tabId: 'web-terminal-x',
   worktreeId: 'wt',
-  connectionId: null
+  connectionId: null,
+  executionHostId: 'local'
 }
 
 describe('the hint a mirrored pane offers its host', () => {
@@ -53,5 +54,19 @@ describe('the hint a mirrored pane offers its host', () => {
     expect(other({ worktreeId: 'wt-other' })).toBeUndefined()
     expect(other({ tabId: 'web-terminal-other' })).toBeUndefined()
     expect(other({ tabId: 'web-terminal-x', connectionId: null })).toBeDefined()
+  })
+
+  // #9827: a WSL host's rows, and so its records, carry its relay's `wsl:<distro>` stamp.
+  it('offers a WSL host record on that WSL host’s pane, and on no other host', () => {
+    const record = { ...RECORD, connectionId: 'wsl:Ubuntu' }
+    const on = (pane: Partial<MirroredPane>) =>
+      mirroredPaneResumeHint({ ...SAVED, record }, { ...PANE, ...pane }, {})
+    expect(on({ executionHostId: 'runtime:wsl%3Aubuntu' })).toBeDefined()
+    expect(on({ executionHostId: 'runtime:wsl:ubuntu' })).toBeDefined()
+    expect(on({ executionHostId: 'runtime:wsl%3Adebian' })).toBeUndefined()
+    expect(on({ executionHostId: 'local' })).toBeUndefined()
+    expect(on({ executionHostId: 'runtime:vm-1' })).toBeUndefined()
+    expect(on({ executionHostId: 'ssh:box', connectionId: 'box' })).toBeUndefined()
+    expect(on({ executionHostId: undefined })).toBeUndefined()
   })
 })

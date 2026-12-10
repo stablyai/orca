@@ -112,7 +112,8 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
                 paneKey: session.cacheKey,
                 tabId: session.deps.tabId,
                 worktreeId: session.deps.worktreeId,
-                connectionId: session.worktreeConnectionId
+                connectionId: session.worktreeConnectionId,
+                executionHostId: session.executionHostId
               },
               state.paneForegroundAgentByPaneKey
             )
