@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { fixture } from '../../persistence/loading-store/profile-writing/profile-state-delayed-authority-fixture'
-import { scheduleAppRelaunchExit } from './app-relaunch'
+import { relaunchApp, relaunchAppIfPossible, scheduleAppRelaunchExit } from './app-relaunch'
 
 const { exit, relaunch, breadcrumb } = vi.hoisted(() => ({
   exit: vi.fn(),
@@ -27,33 +27,43 @@ beforeEach(() => {
 
 const idleStore = { flushPendingOrThrowAsync: async () => {} }
 
-it('rejects a failed relaunch request before the committed teardown runs', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+it('records a failed relaunch registration and rethrows it to the caller', () => {
   relaunch.mockImplementation(() => {
     throw new TypeError('relaunch unavailable')
   })
-  const beforeExit = vi.fn()
-  try {
-    expect(() => scheduleAppRelaunchExit(idleStore, beforeExit)).toThrow('relaunch unavailable')
-    expect(breadcrumb).toHaveBeenCalledWith(
-      'app_relaunch_failed',
-      { reason: 'renderer-request' },
-      'TypeError'
-    )
-    await vi.advanceTimersByTimeAsync(150)
-    expect(beforeExit).not.toHaveBeenCalled()
-    expect(exit).not.toHaveBeenCalled()
-  } finally {
-    vi.useRealTimers()
-  }
+  expect(() => relaunchApp('admin-restart')).toThrow('relaunch unavailable')
+  expect(breadcrumb).toHaveBeenLastCalledWith(
+    'app_relaunch_failed',
+    { reason: 'admin-restart' },
+    'TypeError'
+  )
 })
 
-it('registers the relaunch before the committed teardown and exit', async () => {
+it('treats a relaunch Electron could not register as a failure', () => {
+  relaunch.mockReturnValue(false)
+  expect(() => relaunchApp('renderer-request')).toThrow('could not register the relaunch')
+  expect(breadcrumb).toHaveBeenLastCalledWith(
+    'app_relaunch_failed',
+    { reason: 'renderer-request' },
+    'Error'
+  )
+})
+
+it('records a failed relaunch without throwing when the caller quits either way', () => {
+  relaunch.mockReturnValue(false)
+  expect(() => relaunchAppIfPossible('gpu-fallback')).not.toThrow()
+  expect(breadcrumb).toHaveBeenLastCalledWith(
+    'app_relaunch_failed',
+    { reason: 'gpu-fallback' },
+    'Error'
+  )
+})
+
+it('runs the committed teardown before exit after the paint delay', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const beforeExit = vi.fn()
   try {
     scheduleAppRelaunchExit(idleStore, beforeExit)
-    expect(relaunch).toHaveBeenCalledOnce()
     expect(beforeExit).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(150)
     expect(beforeExit).toHaveBeenCalledOnce()

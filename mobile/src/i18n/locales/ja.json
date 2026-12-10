@@ -3262,8 +3262,7 @@
       "refreshOrCreate": "更新して再確認するか、このブランチの新しい PR を作成してください。"
     },
     "prViewPanel": {
-      "branchUnavailable": "現在のブランチを取得できません。",
-      "githubRemoteRequired": "このタブでプルリクエストの詳細を表示するには、GitHub のリモートが必要です。対応する他のサービスでは、「変更点」からレビューを作成してブラウザーで開けます。"
+      "branchUnavailable": "現在のブランチを取得できません。"
     },
     "reviewerPickerDrawer": {
       "loadFailed": "ユーザーの読み込みに失敗しました",
@@ -3456,6 +3455,8 @@
       "agentCommandFailed": "設定 → Agent にある {{agent}} の「コマンド」で {{agent}} を起動できませんでした: {{detail}}。コマンドを変更するかリセットしてください。",
       "antigravityAccountTypeUnsupported": "Antigravity は選択したアカウントの種類に対応していません。Antigravity を更新するか、設定でアカウントの種類を変更してください。",
       "antigravityCloudProjectMissing": "Google Agent Platform には Google Cloud プロジェクトが必要です。`gcloud config set project <id>` を実行するか、設定でプロジェクトを入力してください。",
+      "antigravityApiKeyUnreadable": "Antigravity 用に保存した Gemini API キーをこのコンピュータで読み取れません。設定 → アカウント → Antigravity でもう一度保存してください。",
+      "antigravityApiKeyMissing": "Antigravity 用の Gemini API キーが保存されておらず、GEMINI_API_KEY も設定されていません。設定 → アカウント → Antigravity でキーを追加してください。",
       "agentCommandNotSignedIn": "このチャットを実行しているコンピューターで `{{loginCommand}}` を使って {{agent}} にサインインしてください。",
       "agentNotSignedIn": "{{agent}} にサインインしてください。",
       "agentStarting": "Agent はまだ起動中です。",
@@ -5939,6 +5940,7 @@
         "unsupported": "選択したオートメーションのホストは、このプロジェクトをサポートしていません。"
       },
       "wslDistroStopped": "WSL ディストリビューション {{distro}} が停止しているため、このスケジュール実行では起動しませんでした。ディストリビューションを起動するか、「今すぐ実行」を使ってください。起動中は以降の実行が行われます。",
+      "wslBridgeOffline": "Windows から開いている {{distro}} のプロジェクトはオフラインです。{{distro}} ホストに移動するか、Orca から削除してください。",
       "botsOff": "設定でボットがオフになっているため、Orca はこの実行をスキップしました。",
       "botsOffByTeam": "チームによってボットがオフになっているため、Orca はこの実行をスキップしました。",
       "botMissing": "このオートメーションを実行するボットはもう存在しません。",
@@ -6819,7 +6821,8 @@
         "skipped": "スキップ済み",
         "heldImagesLimit": "回答は1件のコメントとして送信され、写真は{{max}}枚までです。いくつか削除して、もう一度お試しください。",
         "heldSkillsLimit": "回答は1件のコメントとして送信され、スキルは{{max}}個までです。いくつか削除して、もう一度お試しください。",
-        "heldTextLimit": "回答は1件のコメントとして送信され、{{max}}文字までです。回答を短くして、もう一度お試しください。"
+        "heldTextLimit": "回答は1件のコメントとして送信され、{{max}}文字までです。回答を短くして、もう一度お試しください。",
+        "sending": "送信中…"
       },
       "wait": {
         "offlineSave": "{{host}} はオフラインです。入力した内容は保持され、戻ると保存できるようになります。",

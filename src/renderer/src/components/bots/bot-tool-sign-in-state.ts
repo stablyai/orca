@@ -1,6 +1,8 @@
 // Sign-ins started from this window, by tool, as every surface showing them reads them: whether one
 // runs, how the last ended, and the one the bot's host runs for this window.
 import { useSyncExternalStore } from 'react'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import type {
   BotToolSignInAttemptView,
   BotToolSignInFailure
@@ -123,7 +125,11 @@ export function end(
 
 /** A sign-in page, like the connectors' setup: the default browser, where the owner's accounts are. */
 export function openBotToolSignInPage(url: string): void {
-  void window.api.shell.openUrl(url)
+  void Promise.resolve(window.api.shell.openUrl(url)).catch(() => {
+    toast.error(
+      translate('bots.host.signIn.openBrowserFailed', 'Couldn’t open your browser. Try again.')
+    )
+  })
 }
 
 /** Forgets every sign-in this window started. */

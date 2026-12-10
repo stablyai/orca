@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest'
-import { redactSecretLike, sanitizeCrashReportString } from './crash-report-redaction'
+import {
+  redactSecretLike,
+  sanitizeCrashReportBreadcrumbs,
+  sanitizeCrashReportString
+} from './crash-report-redaction'
 
 it('redacts env-style secret assignments whose key word has a prefix', () => {
   expect(
@@ -25,4 +29,17 @@ it('caps without splitting an emoji that straddles the limit', () => {
   const sanitized = sanitizeCrashReportString(`${'a'.repeat(239)}\u{1F600}tail`)
 
   expect(sanitized).toBe(`${'a'.repeat(239)}...`)
+})
+
+it('caps a breadcrumb name and origin without splitting an emoji', () => {
+  const [breadcrumb] = sanitizeCrashReportBreadcrumbs([
+    {
+      createdAt: '2026-01-01T00:00:00.000Z',
+      name: `${'a'.repeat(79)}\u{1F600}tail`,
+      origin: `${'b'.repeat(79)}\u{1F600}tail`
+    }
+  ])!
+
+  expect(breadcrumb.name).toBe('a'.repeat(79))
+  expect(breadcrumb.origin).toBe('b'.repeat(79))
 })
