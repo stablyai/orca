@@ -2,13 +2,14 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { TAB_DRAG_ACTIVATION_DISTANCE_PX } from '../../tab-group/drag/useTabDragSplit'
 import { beginTabStripPointerGesture } from './tab-strip-pointer-gesture'
 import { isAgentInputMovingFocus } from '../../browser-pane/host-guest/input/agent-input-focus-guard'
+import { isRowActivationKey } from '@/lib/list-interaction/list-row-interaction'
 
 /** Activate from release displacement, not asynchronously cleared drag state, so drags stay inactive and post-drag clicks still work. */
 function isGuestHoldingKeyboard(): boolean {
   return typeof document !== 'undefined' && document.activeElement?.tagName === 'WEBVIEW'
 }
 
-export function useTabStripPointerActivation({
+export function useTabStripActivation({
   onActivate,
   disabled = false
 }: {
@@ -20,6 +21,7 @@ export function useTabStripPointerActivation({
     event: React.PointerEvent,
     dragListener?: (event: React.PointerEvent<Element>) => void
   ) => void
+  onKeyDown: (event: React.KeyboardEvent) => void
 } {
   const onActivateRef = useRef(onActivate)
   useLayoutEffect(() => {
@@ -100,5 +102,16 @@ export function useTabStripPointerActivation({
     [disabled]
   )
 
-  return { onPointerDown, retirePendingActivation }
+  const onKeyDown = useCallback(
+    (event: React.KeyboardEvent) => {
+      if (disabled || !isRowActivationKey(event)) {
+        return
+      }
+      event.preventDefault()
+      onActivateRef.current()
+    },
+    [disabled]
+  )
+
+  return { onPointerDown, retirePendingActivation, onKeyDown }
 }
