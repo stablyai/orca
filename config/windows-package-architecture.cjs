@@ -26,10 +26,7 @@ function getWindowsUpdateChannelPublishOptions(env = process.env) {
   return isWindowsArm64Build(env) ? { channel: 'latest-arm64' } : {}
 }
 
-// Why: 7-Zip 24 auto-applies its ARM64 filter to any ARM64 PE/ELF/Mach-O with an executable
-// extension (.exe/.dll/.so/.dylib), which NSIS 3.0.4.1's nsis7z cannot decode and silently skips.
-// Both x64 and arm64 Windows installers ship win32-arm64 binaries (ripgrep and orcad-template), so
-// pin BCJ2 for every Windows build; BCJ2 preserves x64 compression ratio unlike BCJ.
+// Why: 7-Zip 24 auto-applies ARM64 to arm64 .exe/.dll/.so/.dylib files that nsis-resources 3.4.1's nsis7z skips; BCJ2 preserves x64 ratio.
 function applyWindowsInstallerArchiveFilter(env = process.env) {
   if (!env.ELECTRON_BUILDER_7Z_FILTER) {
     env.ELECTRON_BUILDER_7Z_FILTER = 'BCJ2'

@@ -1,17 +1,18 @@
 const { execFileSync } = require('node:child_process')
-const { basename } = require('node:path')
+const { basename, resolve } = require('node:path')
 const {
-  ORCAD_TEMPLATE_MANIFEST_FILENAME,
-  ORCAD_TEMPLATE_TARGETS_DIR,
-  orcadTemplatePackagedRipgrep
+  ORCAD_TEMPLATE_MANIFEST_FILENAME
 } = require('../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts')
 const {
   isOrcadTemplateRequired
 } = require('../../orcad-distribution/template/packaged-orcad-template.cjs')
+const {
+  listOrcadTemplateResourcePaths
+} = require('../../orcad-distribution/template/verify-packaged-orcad-template.cjs')
 
 const ORCAD_TEMPLATE_MANIFEST_ARCHIVE_PATH = `resources/orcad-template/${ORCAD_TEMPLATE_MANIFEST_FILENAME}`
 
-// Codecs compiled into nsis-resources 3.4.1's nsis7z.dll (older LZMA SDK; lacks 7-Zip 23+ ARM64/RISCV).
+// Codecs compiled into nsis-resources 3.4.1's nsis7z.dll (excludes 7-Zip 23+ ARM64/RISCV).
 const NSIS_DECODABLE_7Z_CODECS = new Set([
   'COPY',
   'LZMA',
@@ -30,7 +31,16 @@ function normalizeArchivePath(entryPath) {
   return entryPath.replaceAll('\\', '/')
 }
 
-/** Parses `7za l -slt` output into normalized archive member entries. */
+// Why -t7z: on macOS/Linux, 7za is full 7zz and otherwise opens the outer NSIS container instead of the embedded 7z payload.
+function buildSevenZipListArgs(installerPath) {
+  return ['l', '-t7z', '-sccUTF-8', '-slt', installerPath]
+}
+
+function buildSevenZipExtractArgs(installerPath, entryRawPath) {
+  return ['e', '-t7z', '-sccUTF-8', '-so', installerPath, entryRawPath]
+}
+
+/** Parses `7za l -t7z -slt` output into normalized archive member entries. */
 function parseSevenZipTechnicalListing(stdout) {
   const dividerMatch = stdout.match(/^-{5,}\r?\n/m)
   const body = dividerMatch ? stdout.slice(dividerMatch.index + dividerMatch[0].length) : stdout
@@ -86,41 +96,7 @@ function findUnsupportedNsis7zEntries(entries) {
 
 /** Computes every installer-relative `resources/...` path referenced by `orcad-template.json`. */
 function expectedOrcadTemplatePayloadPaths(manifest) {
-  const expected = new Set([ORCAD_TEMPLATE_MANIFEST_ARCHIVE_PATH])
-  const packagedCommonPaths =
-    manifest.packagedCommonPaths && typeof manifest.packagedCommonPaths === 'object'
-      ? manifest.packagedCommonPaths
-      : {}
-  for (const filename of Object.keys(manifest.commonSha256 ?? {})) {
-    const sharedRel = Object.hasOwn(packagedCommonPaths, filename)
-      ? packagedCommonPaths[filename]
-      : undefined
-    expected.add(
-      sharedRel !== undefined ? `resources/${sharedRel}` : `resources/orcad-template/${filename}`
-    )
-  }
-  for (const [target, targetManifest] of Object.entries(manifest.targets ?? {})) {
-    const packagedRipgrep = orcadTemplatePackagedRipgrep(
-      manifest.schemaVersion,
-      target,
-      targetManifest.packagedRipgrep
-    )
-    for (const filename of Object.keys(targetManifest.files ?? {})) {
-      expected.add(
-        filename === packagedRipgrep
-          ? `resources/${filename}`
-          : `resources/orcad-template/${ORCAD_TEMPLATE_TARGETS_DIR}/${target}/${filename}`
-      )
-    }
-    if (typeof targetManifest.browserName === 'string' && targetManifest.browserName.length > 0) {
-      expected.add(
-        targetManifest.packagedBrowser === true
-          ? `resources/${targetManifest.browserName}`
-          : `resources/orcad-template/${ORCAD_TEMPLATE_TARGETS_DIR}/${target}/${targetManifest.browserName}`
-      )
-    }
-  }
-  return [...expected].sort()
+  return listOrcadTemplateResourcePaths(manifest).map((relPath) => `resources/${relPath}`)
 }
 
 async function resolveSevenZipBinary(sevenZaPath) {
@@ -134,7 +110,7 @@ async function resolveSevenZipBinary(sevenZaPath) {
 async function verifyWindowsInstallerArchive(installerPath, options = {}) {
   const { env = process.env, sevenZaPath } = options
   const sevenZa = await resolveSevenZipBinary(sevenZaPath)
-  const listingOutput = execFileSync(sevenZa, ['l', '-slt', installerPath], {
+  const listingOutput = execFileSync(sevenZa, buildSevenZipListArgs(installerPath), {
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024
   })
@@ -168,10 +144,14 @@ async function verifyWindowsInstallerArchive(installerPath, options = {}) {
       )
     }
   } else {
-    const manifestJson = execFileSync(sevenZa, ['e', '-so', installerPath, manifestEntry.rawPath], {
-      encoding: 'utf8',
-      maxBuffer: 16 * 1024 * 1024
-    })
+    const manifestJson = execFileSync(
+      sevenZa,
+      buildSevenZipExtractArgs(installerPath, manifestEntry.rawPath),
+      {
+        encoding: 'utf8',
+        maxBuffer: 16 * 1024 * 1024
+      }
+    )
     const manifest = JSON.parse(manifestJson)
     const expectedPaths = expectedOrcadTemplatePayloadPaths(manifest)
     const missing = expectedPaths.filter((archivePath) => !fileByPath.has(archivePath))
@@ -198,8 +178,22 @@ async function verifyWindowsInstallerArchive(installerPath, options = {}) {
 
 module.exports = {
   NSIS_DECODABLE_7Z_CODECS,
+  buildSevenZipExtractArgs,
+  buildSevenZipListArgs,
   expectedOrcadTemplatePayloadPaths,
   findUnsupportedNsis7zEntries,
   parseSevenZipTechnicalListing,
   verifyWindowsInstallerArchive
+}
+
+if (require.main === module) {
+  const [installerPath] = process.argv.slice(2)
+  if (!installerPath) {
+    console.error('usage: verify-windows-installer-archive.cjs <installer.exe>')
+    process.exit(2)
+  }
+  verifyWindowsInstallerArchive(resolve(installerPath)).catch((error) => {
+    console.error(error instanceof Error ? error.message : String(error))
+    process.exit(1)
+  })
 }
