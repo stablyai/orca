@@ -1,33 +1,70 @@
 import { describe, expect, it } from 'vitest'
 import { parseCopilotLoginFields } from './copilot-wsl-login-fields'
 
+const lines = (...tokens: string[]): string[] => tokens
+
 describe('parseCopilotLoginFields', () => {
   it('prefers the last signed-in user over saved ones, keeping its host', () => {
     expect(
-      parseCopilotLoginFields([
-        '"loggedInUsers": [',
-        '"host": "https://ghe.example.com"',
-        '"login": "first"',
-        '"login": "second"',
-        '"lastLoggedInUser": {',
-        '"host": "https://github.com"',
-        '"login": "last"'
-      ])
+      parseCopilotLoginFields(
+        lines(
+          '{',
+          '"loggedInUsers": [',
+          '{',
+          '"host": "https://ghe.example.com"',
+          '"login": "first"',
+          '}',
+          ']',
+          '"lastLoggedInUser": {',
+          '"host": "https://github.com"',
+          '"login": "last"',
+          '}',
+          '}'
+        )
+      )
     ).toEqual({ login: 'last', host: 'github.com' })
   })
 
-  it("never attaches another section's host to a saved user", () => {
+  it("never pairs a host-less saved user with the next user's host", () => {
     expect(
-      parseCopilotLoginFields([
-        '"logged_in_users": [',
-        '"login": "dev"',
-        '"proxy": {',
-        '"host": "evil"'
-      ])
+      parseCopilotLoginFields(
+        lines(
+          '{',
+          '"logged_in_users": [',
+          '{',
+          '"login": "dev"',
+          '}',
+          '{',
+          '"host": "https://ghe.example.com"',
+          '"login": "other"',
+          '}',
+          ']',
+          '}'
+        )
+      )
+    ).toEqual({ login: 'dev', host: 'github.com' })
+  })
+
+  it("never attaches a nested object's host to a user", () => {
+    expect(
+      parseCopilotLoginFields(
+        lines(
+          '{',
+          '"lastLoggedInUser": {',
+          '"login": "dev"',
+          '"proxy": {',
+          '"host": "evil.example.com"',
+          '}',
+          '}',
+          '}'
+        )
+      )
     ).toEqual({ login: 'dev', host: 'github.com' })
   })
 
   it('ignores login fields outside the sign-in sections', () => {
-    expect(parseCopilotLoginFields(['"other": {', '"login": "nope"'])).toBeNull()
+    expect(
+      parseCopilotLoginFields(lines('{', '"other": {', '"login": "nope"', '}', '}'))
+    ).toBeNull()
   })
 })

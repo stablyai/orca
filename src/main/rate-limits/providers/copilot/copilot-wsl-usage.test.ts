@@ -106,6 +106,25 @@ describe.skipIf(process.platform === 'win32')('readWslCopilotUsage', () => {
     expect(stdout).toContain('"login": "wsl-dev"')
   })
 
+  it("pairs a saved user's host only from that user, through the real script", async () => {
+    const fetchGh = vi.fn<FetchGh>(async () => ({
+      status: 'ok',
+      response: user('dev'),
+      login: 'dev'
+    }))
+    const config = {
+      trustedFolders: ['/src/a[b]{c}'],
+      loggedInUsers: [{ login: 'dev' }, { host: 'https://ghe.example.com', login: 'other' }]
+    }
+    const reading = await readWslCopilotUsage(
+      'Ubuntu',
+      signal(),
+      deps(await guestWithConfig(config), fetchGh)
+    )
+    expect(fetchGh).toHaveBeenCalledWith('github.com', expect.any(AbortSignal))
+    expect(reading?.usageMetadata?.account?.id).toBe('dev')
+  })
+
   it('reports the distro, not this computer, when it has no Copilot sign-in', async () => {
     const reading = await readWslCopilotUsage(
       'Debian',
