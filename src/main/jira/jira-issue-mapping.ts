@@ -82,7 +82,7 @@ export function mapUserWithAvatar(value: unknown, site: JiraSite): JiraUser | un
   if (!user?.avatarUrl) {
     return user
   }
-  const image = jiraAvatarImageSource(site, user.avatarUrl, asString(asRecord(value).name))
+  const image = jiraAvatarImageSource(site, user.avatarUrl)
   return image ? { ...user, avatarImageUrl: registerJiraImageGrant(site, image) } : user
 }
 

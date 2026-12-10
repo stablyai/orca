@@ -5,7 +5,8 @@ import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { JiraIssue } from '../../../../../../shared/jira/jira-types'
-import { avatarInitialFor } from '../../../../../../shared/text/avatar-initial'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { JiraPersonAvatar } from '../jira-person-avatar'
 import {
   formatJiraEstimate,
   formatJiraStoryPoints,
@@ -60,21 +61,17 @@ function ParentCell({ issue }: { issue: JiraIssue }): React.JSX.Element {
   )
 }
 
-function AssigneeCell({ issue }: { issue: JiraIssue }): React.JSX.Element {
+function AssigneeCell({
+  issue,
+  imageTarget
+}: {
+  issue: JiraIssue
+  imageTarget?: RuntimeClientTarget | null
+}): React.JSX.Element {
   const t = useTranslate()
   return (
     <div className="flex min-w-0 items-center gap-2 text-[12px] text-muted-foreground">
-      {issue.assignee?.avatarUrl ? (
-        <img
-          src={issue.assignee.avatarUrl}
-          alt={issue.assignee.displayName}
-          className="size-5 shrink-0 rounded-full"
-        />
-      ) : (
-        <span className="flex size-5 shrink-0 items-center justify-center rounded-full border border-border/50 bg-muted/40 text-[10px]">
-          {avatarInitialFor(issue.assignee?.displayName) ?? '-'}
-        </span>
-      )}
+      <JiraPersonAvatar user={issue.assignee} target={imageTarget} className="size-5" />
       <span className="truncate">{issue.assignee?.displayName ?? unassignedLabel(t)}</span>
     </div>
   )
@@ -84,11 +81,13 @@ function AssigneeCell({ issue }: { issue: JiraIssue }): React.JSX.Element {
 export function JiraIssueCell({
   column,
   issue,
+  imageTarget,
   formatUpdatedAt,
   getStatusTone
 }: {
   column: JiraListColumnId
   issue: JiraIssue
+  imageTarget?: RuntimeClientTarget | null
   formatUpdatedAt: (updatedAt: string) => string
   getStatusTone: (categoryKey: string) => string
 }): React.JSX.Element | null {
@@ -110,7 +109,7 @@ export function JiraIssueCell({
     case 'priority':
       return <JiraPriorityText issue={issue} className="block truncate text-[12px]" />
     case 'assignee':
-      return <AssigneeCell issue={issue} />
+      return <AssigneeCell issue={issue} imageTarget={imageTarget} />
     case 'parent':
       return <ParentCell issue={issue} />
     case 'sprint':

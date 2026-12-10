@@ -12,14 +12,13 @@ const site: JiraSite = {
 }
 
 describe('Jira authenticated avatar URLs', () => {
-  it('uses the login name for Jira DC without replacing the Jira site or the avatar ID', () => {
+  it('grants the Jira-provided user avatar URL unchanged', () => {
     const original =
       'https://jira.example.test/team/secure/useravatar?ownerId=JIRAUSER12&avatarId=345'
-    const source = jiraAvatarImageSource(site, original, 'vera&avatarId=999')
-    expect(source?.urls).toEqual([
-      'https://jira.example.test/team/secure/useravatar?ownerId=vera%26avatarId%3D999&avatarId=345',
-      original
-    ])
+    expect(jiraAvatarImageSource(site, original)).toEqual({
+      id: `avatar:${original}`,
+      url: original
+    })
   })
 
   it('does not issue image grants for URLs outside the configured user-avatar routes', () => {

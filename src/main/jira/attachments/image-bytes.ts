@@ -76,34 +76,28 @@ async function downloadJiraImage(
   meta: AttachmentMeta | JiraAvatarImageSource,
   signal: AbortSignal
 ): Promise<AttachmentImageBytes | null> {
-  const avatar = 'urls' in meta
-  const attachmentUrl = avatar ? null : attachmentContentUrl(client.site, meta)
-  const urls = avatar ? meta.urls : attachmentUrl ? [attachmentUrl.href] : []
-  return withJiraDeadline(signal, 30_000, async (deadline) => {
-    for (const url of urls) {
-      try {
-        const binary = await waitForPromiseWithSignal(
-          jiraRequestBinary(client, url, {
-            maxBytes: avatar ? 512 * 1024 : JIRA_IMAGE_MAX_BYTES,
-            signal: deadline,
-            rejectRedirects: avatar
-          }),
-          deadline
-        )
-        const reported = binary.contentType.split(';')[0]?.trim().toLowerCase()
-        const mimeType =
-          !avatar && (!reported || reported === 'application/octet-stream')
-            ? meta.mimeType.toLowerCase()
-            : reported
-        if (mimeType && isJiraImageMimeType(mimeType) && binary.data.byteLength > 0) {
-          return { data: new Uint8Array(binary.data), mimeType }
-        }
-      } catch (error) {
-        if (!avatar || deadline.aborted) {
-          throw error
-        }
-      }
-    }
+  const avatar = 'url' in meta
+  const url = avatar ? meta.url : attachmentContentUrl(client.site, meta)?.href
+  if (!url) {
     return null
-  })
+  }
+  const binary = await withJiraDeadline(signal, 30_000, (deadline) =>
+    waitForPromiseWithSignal(
+      jiraRequestBinary(client, url, {
+        maxBytes: avatar ? 512 * 1024 : JIRA_IMAGE_MAX_BYTES,
+        signal: deadline,
+        rejectRedirects: avatar
+      }),
+      deadline
+    )
+  )
+  const reported = binary.contentType.split(';')[0]?.trim().toLowerCase()
+  const mimeType =
+    !avatar && (!reported || reported === 'application/octet-stream')
+      ? meta.mimeType.toLowerCase()
+      : reported
+  if (!mimeType || !isJiraImageMimeType(mimeType) || binary.data.byteLength === 0) {
+    return null
+  }
+  return { data: new Uint8Array(binary.data), mimeType }
 }

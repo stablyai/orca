@@ -30,9 +30,10 @@ function ResolvedJiraPersonAvatar({
   const [resolved, setResolved] = useState<string>()
   const [failed, setFailed] = useState(false)
   const reference = jiraImageReference(user?.avatarImageUrl)
-  const remote = target?.kind === 'environment'
+  // Callers rebuild the target object on each render, so the fetch is keyed by its id.
+  const environmentId = target?.kind === 'environment' ? target.environmentId : null
   const src = reference
-    ? remote
+    ? environmentId
       ? resolved
       : user?.avatarImageUrl
     : /^https?:\/\//i.test(user?.avatarUrl ?? '')
@@ -40,12 +41,13 @@ function ResolvedJiraPersonAvatar({
       : undefined
 
   useEffect(() => {
-    if (!reference || target?.kind !== 'environment') {
+    if (!reference || !environmentId) {
       return
     }
     const controller = new AbortController()
     let release: (() => void) | undefined
-    void acquireJiraImageUrl(target, reference, controller.signal).then(
+    const owner: RuntimeClientTarget = { kind: 'environment', environmentId }
+    void acquireJiraImageUrl(owner, reference, controller.signal).then(
       (image) => {
         if (controller.signal.aborted) {
           image.release()
@@ -64,7 +66,7 @@ function ResolvedJiraPersonAvatar({
       controller.abort()
       release?.()
     }
-  }, [reference, target])
+  }, [reference, environmentId])
 
   const shape = 'shrink-0 rounded-full'
   if (src && !failed) {

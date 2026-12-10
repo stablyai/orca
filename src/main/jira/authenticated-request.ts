@@ -204,8 +204,7 @@ export async function jiraRequestBinary(
       signal,
       ...(isJiraGatewayBaseUrl(apiBaseUrl(client.site)) || options.rejectRedirects
         ? { redirect: 'error' as const }
-        : {}),
-      ...(options.rejectRedirects ? { credentials: 'omit' as const } : {})
+        : {})
     })
     if (!response.ok) {
       throw await toJiraApiError(response, requestUrl.toString())

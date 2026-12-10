@@ -3,13 +3,12 @@ import { isJiraGatewayBaseUrl } from '../gateway-base-url'
 
 export type JiraAvatarImageSource = {
   id: string
-  urls: string[]
+  url: string
 }
 
 export function jiraAvatarImageSource(
   site: JiraSite,
-  avatarUrl: string,
-  username?: string
+  avatarUrl: string
 ): JiraAvatarImageSource | null {
   if (avatarUrl.length > 2048) {
     return null
@@ -51,11 +50,5 @@ export function jiraAvatarImageSource(
     }
   }
 
-  const original = url.href
-  if (site.authType === 'server' && userServlet && username && url.searchParams.has('ownerId')) {
-    // Jira DC can return its default avatar for a user key but resolve the same avatar by login name.
-    url.searchParams.set('ownerId', username)
-  }
-  const urls = url.href === original ? [original] : [url.href, original]
-  return { id: `avatar:${url.href}`, urls }
+  return { id: `avatar:${url.href}`, url: url.href }
 }

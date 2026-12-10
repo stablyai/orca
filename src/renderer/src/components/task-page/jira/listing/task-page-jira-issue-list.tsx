@@ -12,6 +12,7 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 import { jiraListColumnVisibility, type JiraListColumn } from './jira-list-columns'
 import { JiraIssueCell, JiraPriorityText, unassignedLabel } from './task-page-jira-issue-cells'
 import type { JiraIssue, JiraProjectStatusOrder } from '../../../../../../shared/jira/jira-types'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 export type TaskPageJiraIssueSection = {
@@ -26,6 +27,7 @@ type TaskPageJiraIssueListProps = {
   columns: readonly JiraListColumn[]
   formatUpdatedAt: (updatedAt: string) => string
   getStatusTone: (categoryKey: string) => string
+  imageTarget?: RuntimeClientTarget | null
   issues: JiraIssue[]
   onOpenIssue: (issue: JiraIssue) => void
   onStartWorkspace: (issue: JiraIssue) => void
@@ -99,6 +101,7 @@ function JiraIssueRow({
   columns,
   formatUpdatedAt,
   getStatusTone,
+  imageTarget,
   issue,
   onOpenIssue,
   onStartWorkspace,
@@ -107,6 +110,7 @@ function JiraIssueRow({
 }: {
   formatUpdatedAt: (updatedAt: string) => string
   getStatusTone: (categoryKey: string) => string
+  imageTarget?: RuntimeClientTarget | null
   issue: JiraIssue
   onOpenIssue: (issue: JiraIssue) => void
   onStartWorkspace: (issue: JiraIssue) => void
@@ -205,6 +209,7 @@ function JiraIssueRow({
               <JiraIssueCell
                 column={column.id}
                 issue={issue}
+                imageTarget={imageTarget}
                 formatUpdatedAt={formatUpdatedAt}
                 getStatusTone={getStatusTone}
               />
@@ -276,6 +281,7 @@ export function TaskPageJiraIssueList({
   columns,
   formatUpdatedAt,
   getStatusTone,
+  imageTarget,
   issues,
   onOpenIssue,
   onStartWorkspace,
@@ -336,6 +342,7 @@ export function TaskPageJiraIssueList({
                   key={`${issue.siteId ?? 'site'}:${issue.id || issue.key}`}
                   formatUpdatedAt={formatUpdatedAt}
                   getStatusTone={getStatusTone}
+                  imageTarget={imageTarget}
                   issue={issue}
                   onOpenIssue={onOpenIssue}
                   onStartWorkspace={onStartWorkspace}

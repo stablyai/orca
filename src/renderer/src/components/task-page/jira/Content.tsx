@@ -245,6 +245,7 @@ export function TaskPageJiraContent({
               columns={jiraColumns}
               formatUpdatedAt={formatRelativeTime}
               getStatusTone={getJiraStatusTone}
+              imageTarget={boardTarget}
               issues={sortedJiraIssues}
               onOpenIssue={openJiraDetailPage}
               onStartWorkspace={handleUseJiraItem}

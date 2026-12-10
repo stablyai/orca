@@ -13,7 +13,7 @@ import {
   mapCreateField,
   mapIssueType,
   mapPriority,
-  mapUser
+  mapUserWithAvatar
 } from './jira-issue-mapping'
 import {
   asFiniteNumber,
@@ -162,7 +162,9 @@ export async function searchUsers(query?: string, siteId?: string | null): Promi
       entry,
       `${apiBasePath(entry.site)}/user/search?${params.toString()}`
     )
-    return response.map(mapUser).filter((user): user is JiraUser => !!user)
+    return response
+      .map((user) => mapUserWithAvatar(user, entry.site))
+      .filter((user): user is JiraUser => !!user)
   } catch (error) {
     if (isAuthError(error)) {
       await clearToken(entry)
@@ -201,7 +203,9 @@ async function searchAssignableUsers(
       entry,
       `${apiBasePath(entry.site)}/user/assignable/search?${params.toString()}`
     )
-    return response.map(mapUser).filter((user): user is JiraUser => !!user)
+    return response
+      .map((user) => mapUserWithAvatar(user, entry.site))
+      .filter((user): user is JiraUser => !!user)
   } catch (error) {
     if (isAuthError(error)) {
       await clearToken(entry)
