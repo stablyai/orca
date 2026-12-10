@@ -26,7 +26,7 @@ import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/se
 import {
   createMainTerminalSurfaceIndex,
   mergeDeferredSurfaceRefresh
-} from './main-terminal-surfaces'
+} from './main-surface-publisher-helpers'
 
 export class MainSurfacePublisher {
   private readonly index: TerminalSurfaceIndex
