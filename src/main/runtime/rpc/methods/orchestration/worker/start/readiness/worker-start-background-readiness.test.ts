@@ -195,9 +195,13 @@ describe('a worker start waiting on a startup prompt', () => {
 describe('a follow-up waiting on a retained terminal whose agent is mid-turn', () => {
   const TURN_ENDS_AT_MS = 15 * 60_000
 
-  /** The pane's agent works its own turn for `TURN_ENDS_AT_MS`, then takes input. */
-  function busyPane(pane: { incarnation: string; working: boolean }) {
-    const turnEndsAt = Date.now() + TURN_ENDS_AT_MS
+  afterEach(() => {
+    vi.mocked(waitForWorkerAgentReady).mockReset()
+  })
+
+  /** The pane's agent works its own turn for `turnMs`, then takes input. */
+  function busyPane(pane: { incarnation: string; working: boolean }, turnMs: number) {
+    const turnEndsAt = Date.now() + turnMs
     vi.mocked(waitForWorkerAgentReady).mockImplementation(
       (_runtime, handle, { signal }) =>
         new Promise((resolve, reject) => {
@@ -232,7 +236,11 @@ describe('a follow-up waiting on a retained terminal whose agent is mid-turn', (
     return runtime as unknown as OrcaRuntimeService
   }
 
-  function followUp(reusesTerminal: boolean, pane = { incarnation: 'pty-1:a', working: true }) {
+  function followUp(
+    reusesTerminal: boolean,
+    pane = { incarnation: 'pty-1:a', working: true },
+    turnMs = TURN_ENDS_AT_MS
+  ) {
     vi.useFakeTimers()
     let state = 'starting'
     let stage = 'starting'
@@ -247,7 +255,7 @@ describe('a follow-up waiting on a retained terminal whose agent is mid-turn', (
     }
     const handOver = vi.fn(async () => {})
     awaitWorkerAgentInBackground({
-      runtime: busyPane(pane),
+      runtime: busyPane(pane, turnMs),
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the wait reads only the dispatch methods faked above.
       db: db as unknown as OrchestrationDb,
       dispatchId: 'ctx_1',
@@ -259,7 +267,7 @@ describe('a follow-up waiting on a retained terminal whose agent is mid-turn', (
       bindTerminal: () => {},
       fail: vi.fn(async () => {})
     })
-    return { db, handOver, pane }
+    return { db, handOver, pane, stop: () => (state = 'stopping') }
   }
 
   it('types the brief once when the turn ends, past the startup deadline', async () => {
@@ -289,6 +297,28 @@ describe('a follow-up waiting on a retained terminal whose agent is mid-turn', (
     const { db, handOver } = followUp(false)
     await vi.advanceTimersByTimeAsync(TURN_ENDS_AT_MS)
     expect(db.failWorkerStart).toHaveBeenCalledTimes(1)
+    expect(handOver).not.toHaveBeenCalled()
+  })
+
+  it('fails once its agent has worked past the longest wait for a turn', async () => {
+    const { db, handOver } = followUp(true, undefined, 3 * 60 * 60_000)
+    await vi.advanceTimersByTimeAsync(2 * 60 * 60_000 - 1000)
+    expect(db.failWorkerStart).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(db.failWorkerStart).toHaveBeenCalledWith(
+      'ctx_1',
+      'agent_readiness',
+      "Its agent wasn't ready within 2 h, so Orca never typed its brief."
+    )
+    expect(handOver).not.toHaveBeenCalled()
+  })
+
+  it('delivers nothing once the dispatch is stopped during an extended wait', async () => {
+    const { db, handOver, stop } = followUp(true)
+    await vi.advanceTimersByTimeAsync(12 * 60_000)
+    stop()
+    await vi.advanceTimersByTimeAsync(TURN_ENDS_AT_MS)
+    expect(db.failWorkerStart).not.toHaveBeenCalled()
     expect(handOver).not.toHaveBeenCalled()
   })
 })

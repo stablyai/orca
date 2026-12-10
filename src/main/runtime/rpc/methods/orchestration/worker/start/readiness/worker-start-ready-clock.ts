@@ -3,6 +3,9 @@ import type { SetupEndWatch } from './worker-setup-end-watch'
 
 const READY_DEADLINE_MS = 10 * 60_000
 
+/** The longest a follow-up waits out a retained pane's agent working its own turn. */
+export const RETAINED_TURN_WAIT_MAX_MS = 2 * 60 * 60_000
+
 /** How long after launch (after Setup) an agent may take to become ready before its start fails. */
 export function workerStartReadyDeadlineMs(): number {
   const override = Number(process.env.ORCA_WORKER_START_READY_DEADLINE_MS)
@@ -15,14 +18,18 @@ export function deadlineText(): string {
   return ms % 60_000 === 0 ? `${ms / 60_000} min` : `${Math.round(ms / 1000)} s`
 }
 
+export function durationText(ms: number): string {
+  return ms % 3_600_000 === 0 ? `${ms / 3_600_000} h` : `${Math.round(ms / 60_000)} min`
+}
+
 export type ReadyClock = {
-  /** Aborts when the deadline passes, or when Setup fails. */
+  /** Aborts when the deadline passes, or when Setup fails. `extend` replaces it: read it afresh. */
   readonly expired: AbortSignal
   setupFailed: () => boolean
   /** The deadline; while Setup runs, the latest it could be. */
   readyBy: () => number
-  /** Arms a fresh deadline from now, with a fresh `expired`. */
-  extend: () => void
+  /** Arms a fresh deadline from now, no later than `latest`, with a fresh `expired`. */
+  extend: (latest: number) => void
   dispose: () => void
 }
 
@@ -57,9 +64,9 @@ export function readyClock(setupEnd: SetupEndWatch | null, launchedAt: number): 
     },
     setupFailed: () => failed,
     readyBy: () => deadline,
-    extend: () => {
+    extend: (latest) => {
       expire = new AbortController()
-      arm(Date.now() + workerStartReadyDeadlineMs())
+      arm(Math.min(Date.now() + workerStartReadyDeadlineMs(), latest))
     },
     dispose: () => {
       clearTimeout(timer)

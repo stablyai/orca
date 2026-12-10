@@ -23,7 +23,9 @@ import { TUI_IDLE_QUIESCENCE_MS } from '../../../../../../terminal/wait/terminal
 import { WORKER_AWAITING_AGENT_STAGE } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 import {
   deadlineText,
+  durationText,
   readyClock,
+  RETAINED_TURN_WAIT_MAX_MS,
   workerStartReadyDeadlineMs,
   type ReadyClock
 } from './worker-start-ready-clock'
@@ -128,10 +130,13 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
     return
   }
   const ptyId = () => workerPanePtyId(runtime, terminalHandle, start.readiness)
-  // A reused pane's agent may be busy with a turn of its own; only that same process holds the brief.
+  // A reused pane's agent may be busy with a turn of its own; the wait is extended only while the
+  // pane's PTY process is the one it began on (an exit mid-wait fails the start).
   const reusedProcess = start.readiness.reusesTerminal
     ? runtime.getTerminalProcessIncarnation(terminalHandle)
     : null
+  const latest = start.launchedAt + RETAINED_TURN_WAIT_MAX_MS
+  let extended = false
   // The clock ran out, or Setup failed and no agent will start: either way the start ends here, unless
   // the reused pane's agent is still working its turn, which then gets another deadline. True: ended.
   const expire = async (): Promise<boolean> => {
@@ -139,11 +144,15 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
       await start.fail(new Error('Setup failed, so its agent never started.'), 'setup_wait')
       return true
     }
-    if (await workingItsTurn(start, reusedProcess)) {
-      clock.extend()
+    if (Date.now() < latest && (await workingItsTurn(start, reusedProcess))) {
+      extended = true
+      clock.extend(latest)
       return false
     }
-    await failNeverReady(start)
+    await failNeverReady(
+      start,
+      extended ? durationText(Date.now() - start.launchedAt) : deadlineText()
+    )
     return true
   }
   try {
@@ -252,8 +261,8 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
   }
 }
 
-/** Ten minutes on, the start fails once with what its screen shows; the terminal stays for a look. */
-async function failNeverReady(start: AwaitingWorkerStart): Promise<void> {
+/** At its deadline, the start fails once with what its screen shows; the terminal stays for a look. */
+async function failNeverReady(start: AwaitingWorkerStart, waited: string): Promise<void> {
   const { runtime, db, dispatchId, terminalHandle } = start
   const screen = await readWorkerStartScreen(runtime, terminalHandle)
   const worker = db.getWorkerDispatch(dispatchId)
@@ -269,7 +278,7 @@ async function failNeverReady(start: AwaitingWorkerStart): Promise<void> {
   const failed = db.failWorkerStart(
     dispatchId,
     'agent_readiness',
-    `Its agent wasn't ready within ${deadlineText()}, so Orca never typed its brief.`
+    `Its agent wasn't ready within ${waited}, so Orca never typed its brief.`
   )
   reportNeverReadyWorkerStart(db, failed, screen, (handle, type) =>
     runtime.notifyMessageArrived(handle, type)
