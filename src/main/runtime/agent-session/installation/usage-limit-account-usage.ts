@@ -9,6 +9,7 @@ import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-lim
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
 import { automaticAccountSwitchAfter } from '../../../../shared/settings/host-owned-settings'
+import { accountCooldownUntils } from '../../../../shared/settings/account-cooldown-record'
 import {
   continuesAfterUsageLimit,
   lowerSwitchFloorForCut
@@ -223,7 +224,7 @@ export function earliestOtherCoolingDownAccountResetAt(
         ('managedAuthPath' in a ? a.managedAuthRuntime : a.managedHomeRuntime) !== 'wsl' &&
         !('managedHomePath' in a && parseWslUncPath(a.managedHomePath))
     )
-    const cooldowns = settings.accountCooldowns?.[provider]
+    const cooldowns = accountCooldownUntils(settings.accountCooldowns?.[provider])
     const observations = rateLimits?.cachedAccountUsage(provider)
     return minUntil(others, (account) => {
       const cd = cooldowns?.[account.id]
@@ -255,15 +256,13 @@ export function earliestOtherCoolingDownAccountResetAt(
     const paused = readPausedAccountIds(settings, 'antigravity')
     const others = accounts.filter((a) => !(a.selected ?? a.active) && !paused.has(a.accountId))
     const group = agyQuotaGroup(model)
-    const cooldowns = settings.accountCooldowns?.antigravity
+    const cooldowns = accountCooldownUntils(settings.accountCooldowns?.antigravity)
     return minUntil(others, (account) => {
       const groups =
         group === 'all' ? (['all', 'gemini', '3p'] as const) : (['all', group] as const)
-      const until = groups.reduce((max, g) => {
-        const v = cooldowns?.[agyCooldownKey(account.accountId, g)]
-        return v !== undefined && Number.isFinite(v) && v > now ? Math.max(max, v) : max
-      }, 0)
-      return until > 0 ? until : undefined
+      const keys = groups.map((g) => agyCooldownKey(account.accountId, g))
+      const until = Math.max(...keys.map((key) => cooldowns?.[key] ?? 0))
+      return until > now ? until : undefined
     })
   }
   return undefined

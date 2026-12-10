@@ -249,7 +249,12 @@ export async function switchAccountAfterLimit(
             sourceKey,
             resetAt,
             handledIds,
-            nowAtCommit
+            nowAtCommit,
+            undefined,
+            {
+              at: Math.max(...affected.map((e) => Math.min(e.cut.turnEndedAt, nowAtCommit))),
+              ...(next.cutWindow ? { window: next.cutWindow } : {})
+            }
           )
           deps.saveState(recorded)
           rollback = () => {

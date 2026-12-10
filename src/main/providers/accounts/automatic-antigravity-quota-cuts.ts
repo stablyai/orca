@@ -3,6 +3,7 @@ import {
   cutCooldownResetAt,
   readAutomaticAccountSwitchHandledCuts
 } from '../../../shared/settings/host-owned-settings'
+import { accountCooldownUntil } from '../../../shared/settings/account-cooldown-record'
 import { agyCooldownKey, parseEligibleAgySwitchCut } from '../../antigravity/agy-quota-group'
 import { savedChatAuthIsPersonal } from '../../antigravity/antigravity-chat-route'
 import { antigravitySignInHoldsNativeLogin } from '../../antigravity/antigravity-chat-sign-in'
@@ -102,7 +103,7 @@ export function queuedAgyCooldowns(
         trigger.cut.turnEndedAt > after &&
         trigger.cut.turnEndedAt <= now &&
         Number.isFinite(at) &&
-        at > Math.max(now, existing?.[key] ?? 0, resets[key] ?? 0) &&
+        at > Math.max(now, accountCooldownUntil(existing?.[key]), resets[key] ?? 0) &&
         sameAccountHome(home, trigger.home) &&
         isCurrent(trigger)
       ) {

@@ -20,6 +20,7 @@ import { normalizeRuntimePathForComparison } from '../../../shared/file-access/c
 import { memoizeStringResult } from '../../../shared/collections/string-result-cache'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { AccountCooldown } from '../../../shared/settings/account-cooldown-record'
 import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import {
@@ -33,6 +34,7 @@ import {
   type SwitchAccountCheckResult
 } from '../../rate-limits/service/service-types'
 import { claudeRecoveryLogin, hasCodexSubscription } from './next-account-sign-in'
+import { accountCooldownHolds, cutWindowFound, type WalledWindow } from './account-cooldown-hold'
 import {
   pickAutomaticSwitchSkipReason,
   type AutomaticAccountSwitchSkipReason
@@ -89,7 +91,8 @@ export type RejectedAccountCandidate = {
 }
 
 export type NextHostAccountResolution =
-  | { candidate: AccountCandidate; rejected?: RejectedAccountCandidate[] }
+  // cutWindow: the cut walled only that model window on the current login (the cooldown keeps it).
+  | ({ candidate: AccountCandidate; rejected?: RejectedAccountCandidate[] } & WalledWindow)
   | {
       reason: AutomaticAccountSwitchSkipReason
       rejected?: RejectedAccountCandidate[]
@@ -104,7 +107,7 @@ export async function resolveNextHostAccount(input: {
   provider: OrderedAccountProvider
   settings: AccountCandidateSettings
   observations: ReturnType<RateLimitService['cachedAccountUsage']> | undefined
-  cooldowns: Readonly<Record<string, number>> | undefined
+  cooldowns: Readonly<Record<string, AccountCooldown>> | undefined
   launchEnv: NodeJS.ProcessEnv
   activeAccount: { id: string | null; home: string; coveredBySystemDefault?: boolean }
   affectedChats: readonly RecoveryHistorySubject[]
@@ -143,6 +146,8 @@ export async function resolveNextHostAccount(input: {
   const fallbackOnly = (r: Parameters<typeof subscriptionSpentUntil>[0]) =>
     input.modelFallback && !fallback && subscriptionSpentUntil(r, undefined, now) === undefined
   const names = settings.managedAccountDisplayNames
+  const activeId = activeAccount.coveredBySystemDefault ? null : activeAccount.id
+  const found = cutWindowFound(latestAccountReading(observations, activeId), modelWindow, now)
   const flags = {
     historyBlocked: false,
     coolingDown: false,
@@ -228,12 +233,12 @@ export async function resolveNextHostAccount(input: {
     ) {
       continue
     }
-    if ((cooldowns?.[candidateKey] ?? 0) > now) {
+    const latest = latestAccountReading(observations, login.covered ? null : account.id)
+    const reading = latest && now - latest.updatedAt <= STALE_THRESHOLD_MS ? latest : null
+    if (accountCooldownHolds(cooldowns?.[candidateKey], modelWindow, reading, now)) {
       flags.coolingDown = true
       continue
     }
-    const latest = latestAccountReading(observations, login.covered ? null : account.id)
-    const reading = latest && now - latest.updatedAt <= STALE_THRESHOLD_MS ? latest : null
     let modelSpent = subscriptionSpentUntil(reading, modelWindow, now) !== undefined
     flags.coolingDown ||= modelSpent
     if (modelSpent && !fallbackOnly(reading)) {
@@ -292,12 +297,12 @@ export async function resolveNextHostAccount(input: {
       label: getManagedAccountDisplayName(names, provider, account.id) ?? account.email
     }
     if (!modelSpent) {
-      return { candidate, ...(rejected.length ? { rejected } : {}) }
+      return { candidate, ...found, ...(rejected.length ? { rejected } : {}) }
     }
     fallback = { ...candidate, modelFallback: true }
   }
   if (fallback) {
-    return { candidate: fallback, ...(rejected.length ? { rejected } : {}) }
+    return { candidate: fallback, ...found, ...(rejected.length ? { rejected } : {}) }
   }
   return {
     reason: pickAutomaticSwitchSkipReason(flags),

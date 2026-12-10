@@ -8,6 +8,7 @@ import {
   ProviderAccountOrderUpdateSchema
 } from './provider-account-order-schema'
 import { PausedAccountsSchema } from './paused-accounts'
+import * as cooldown from './account-cooldown-record'
 import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/native-chat-idle-stop'
 import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../orchestration/workers/nested-worker-depth'
 import {
@@ -21,8 +22,9 @@ export type SettingScope = 'host' | 'this-computer'
 
 export type AutomaticAccountSwitching = boolean
 export type AutomaticAccountSwitchProvider = OrderedAccountProvider | 'antigravity'
+// A cooldown record carries the usage window its cut walled (account-cooldown-record).
 export type AccountCooldowns = Partial<
-  Record<AutomaticAccountSwitchProvider, Record<string, number>>
+  Record<AutomaticAccountSwitchProvider, Record<string, cooldown.AccountCooldown>>
 >
 export type AutomaticAccountSwitchHandledCuts = Partial<
   Record<AutomaticAccountSwitchProvider, string[]>
@@ -114,21 +116,22 @@ export function nextAutomaticAccountSwitchState(
   resetAt: number,
   handledCutIds: readonly string[],
   now: number,
-  extraCooldowns?: Readonly<Record<string, number>>
+  extraCooldowns?: Readonly<Record<string, number>>,
+  cut?: cooldown.AccountCooldownCut
 ): Pick<AutomaticAccountSwitchSettings, 'accountCooldowns' | 'automaticAccountSwitchHandledCuts'> {
   const existing = settings.accountCooldowns?.[provider]
-  const nextCooldowns: Record<string, number> = {}
-  for (const [key, until] of Object.entries(existing ?? {})) {
-    if (Number.isFinite(until) && until > now) {
-      nextCooldowns[key] = until
+  const nextCooldowns: Record<string, cooldown.AccountCooldown> = {}
+  for (const [key, entry] of Object.entries(existing ?? {})) {
+    if (cooldown.accountCooldownUntil(entry) > now) {
+      nextCooldowns[key] = entry
     }
   }
   if (cooldownKey && Number.isFinite(resetAt) && resetAt > now) {
-    nextCooldowns[cooldownKey] = Math.max(nextCooldowns[cooldownKey] ?? 0, resetAt)
+    nextCooldowns[cooldownKey] = cooldown.mergeCooldown(nextCooldowns[cooldownKey], resetAt, cut)
   }
   for (const [key, until] of Object.entries(extraCooldowns ?? {})) {
     if (Number.isFinite(until) && until > now) {
-      nextCooldowns[key] = Math.max(nextCooldowns[key] ?? 0, until)
+      nextCooldowns[key] = cooldown.mergeCooldown(nextCooldowns[key], until, undefined)
     }
   }
   const seen = readAutomaticAccountSwitchHandledCuts(settings, provider)
