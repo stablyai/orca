@@ -1,6 +1,7 @@
 import { RelayHttpError } from '../director/relay-http-client'
 import { RelayHostProofClockSkewError } from '../control-channel/relay-host-proof'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import type { RelayControlRecovery } from './relay-coordinated-broker'
 
 // Lowercase reason tokens must form valid relay_<reason> mint-failure codes.
 export type RelayUnavailableReason =
@@ -144,14 +145,18 @@ export class RelayReadinessWaiters {
   private readonly releases = new Set<() => void>()
 
   /** True when work settles first; false on deadline or release. */
-  async until(work: Promise<unknown>, deadline: number): Promise<boolean> {
+  async until(
+    work: Promise<unknown> | ((signal: AbortSignal) => Promise<unknown>),
+    deadline: number
+  ): Promise<boolean> {
     const controller = new AbortController()
     const released = new Error('Relay readiness wait released')
     const release = (): void => controller.abort(released)
     const timer = setTimeout(release, Math.max(0, deadline - Date.now()))
     this.releases.add(release)
     try {
-      await waitForPromiseWithSignal(work, controller.signal)
+      const pending = typeof work === 'function' ? work(controller.signal) : work
+      await waitForPromiseWithSignal(pending, controller.signal)
       return true
     } catch (error) {
       if (error === released) {
@@ -162,6 +167,15 @@ export class RelayReadinessWaiters {
       clearTimeout(timer)
       this.releases.delete(release)
     }
+  }
+
+  /** Waits out one control recovery attempt; false at once when the next one starts too late. */
+  async untilAttempt(recovery: RelayControlRecovery, deadline: number): Promise<boolean> {
+    const nextAttemptAt = recovery.recoveryRetryAt
+    if (nextAttemptAt !== null && nextAttemptAt > deadline) {
+      return false
+    }
+    return await this.until((signal) => recovery.recoveryAttemptSettled(signal), deadline)
   }
 
   releaseAll(): void {

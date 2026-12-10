@@ -24,7 +24,11 @@ export class RelayRecoveryEpisode {
 
   failed(error: unknown): void {
     this.fatal = !shouldRetryRelayConnectionError(error)
-    this.lastFailure = relayUnavailableReasonFor(error)
+    const reason = relayUnavailableReasonFor(error)
+    // An uncoded retry error must not hide the close code that started this recovery.
+    if (reason !== 'network' || !this.lastFailure) {
+      this.lastFailure = reason
+    }
   }
 
   succeeded(): void {
@@ -42,8 +46,15 @@ export class RelayRecoveryEpisode {
     return this.lastFailure
   }
 
-  nextAttemptEnd(): Promise<void> {
-    return new Promise((resolve) => this.attemptWaiters.add(resolve))
+  nextAttemptEnd(signal?: AbortSignal): Promise<void> {
+    return new Promise((resolve) => {
+      const done = (): void => {
+        this.attemptWaiters.delete(done)
+        resolve()
+      }
+      this.attemptWaiters.add(done)
+      signal?.addEventListener('abort', done, { once: true })
+    })
   }
 
   attemptEnded(): void {

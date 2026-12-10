@@ -121,30 +121,21 @@ export class RelayAuthCoordinator {
   readiness(): RelayReadiness {
     const broker = this.getLiveBroker()
     // A broker whose control dropped knows the real cause (e.g. its close code); prefer it.
-    const controlFailure = this.getActiveBroker()?.controlFailure
+    const controlFailure = this.getActiveBroker()?.controlRecovery?.controlFailure
     const unavailable = controlFailure ? { reason: controlFailure } : this.unavailable
     return broker
       ? { ready: true, broker }
       : { ready: false, ...unavailable, retryAt: this.retry.retryAt }
   }
 
-  async waitForLiveBroker(): Promise<CoordinatedRelayBroker | null> {
-    let pending: Promise<void> | null = null
-    while (!this.stopped && !this.getLiveBroker() && pending !== this.latestReconcile) {
-      pending = this.latestReconcile
-      await pending
-    }
-    return this.stopped ? null : this.getLiveBroker()
-  }
-
   // Wait through scheduled cold-start recovery when budget permits; fences release immediately.
-  async waitForReadiness(waitMs: number): Promise<RelayReadiness> {
+  // throughRecovery: false answers at once while a live broker's control is reconnecting.
+  async waitForReadiness(waitMs: number, throughRecovery = true): Promise<RelayReadiness> {
     const deadline = Date.now() + waitMs
     while (!this.stopped && !this.getLiveBroker()) {
-      // A control reconnecting inside its broker gets the same budget as a broker still opening.
-      const recovering = this.getActiveBroker()
-      if (recovering?.recoveryAttemptSettled && recovering.isRecovering?.()) {
-        if (!(await this.readinessWaiters.until(recovering.recoveryAttemptSettled(), deadline))) {
+      const recovery = this.getActiveBroker()?.controlRecovery
+      if (recovery?.isRecovering()) {
+        if (!throughRecovery || !(await this.readinessWaiters.untilAttempt(recovery, deadline))) {
           break
         }
         continue
@@ -209,11 +200,16 @@ export class RelayAuthCoordinator {
         return
       }
       this.linger.cancel()
-      if (
-        this.ownership?.valid &&
-        this.ownership.identityKey === nextIdentityKey &&
-        (this.ownership.broker?.isLive?.() ?? true)
-      ) {
+      const kept =
+        this.ownership?.valid && this.ownership.identityKey === nextIdentityKey
+          ? this.ownership.broker
+          : null
+      // A trusted pool retry keeps its broker, as ensureLive does: a rebuild loses its close cause.
+      if (kept?.isRecovering?.()) {
+        this.retry.reset()
+        return
+      }
+      if (kept && (kept.isLive?.() ?? true)) {
         this.retry.reset()
         this.unavailable = { reason: 'control_not_active' }
         this.publish('registered')

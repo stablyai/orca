@@ -59,7 +59,9 @@ const CELL = 'https://cell.example.test'
 const ASSIGNMENT: RelayAssignment = { v: 1, cellUrl: CELL, assignmentEpoch: 1, lease: 'lease' }
 let hostCount = 0
 
-async function openPool(): Promise<RelayOriginPool> {
+async function openPool(
+  director: typeof fetch = async () => Response.json({ ...ASSIGNMENT, assignmentEpoch: 2 })
+): Promise<RelayOriginPool> {
   const pool = new RelayOriginPool({
     directorUrl: 'https://director.example.test',
     // A fresh host per test keeps the shared director pacing out of the way.
@@ -71,8 +73,8 @@ async function openPool(): Promise<RelayOriginPool> {
     mobileSocketWiring: {} as MobileSocketWiring,
     isCurrent: () => true,
     onStatus: () => {},
-    fetch: async () => Response.json({ ...ASSIGNMENT, assignmentEpoch: 2 }),
-    // Pushes the scheduled retry well past each test.
+    fetch: director,
+    // Puts a failed attempt's retry near the 1 s first-retry cap; each test closes the pool first.
     random: () => 0.999,
     now: () => 1_800_000_000_000
   })
@@ -100,9 +102,25 @@ describe('RelayOriginPool recovery reporting', () => {
     expect(origins.created).toHaveLength(2)
     expect(pool.isRecovering()).toBe(true)
     expect(pool.controlFailure).toBe('control_closed_4409')
+    expect(pool.recoveryRetryAt).not.toBeNull()
     const nextAttempt = pool.recoveryAttemptSettled()
     pool.closeNow()
     await expect(nextAttempt).resolves.toBeUndefined()
+    // Closing cancels the scheduled retry rather than leaving its timer behind.
+    expect(pool.recoveryRetryAt).toBeNull()
+  })
+
+  it('keeps a coded close when the retry fails without a code', async () => {
+    const pool = await openPool(async () => {
+      throw new TypeError('fetch failed')
+    })
+    origins.created[0].drop(4409)
+
+    await pool.recoveryAttemptSettled()
+
+    expect(pool.isRecovering()).toBe(true)
+    expect(pool.controlFailure).toBe('control_closed_4409')
+    pool.closeNow()
   })
 
   it('clears the failure once the control is live again', async () => {

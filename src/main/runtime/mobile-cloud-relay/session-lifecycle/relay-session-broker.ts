@@ -16,7 +16,7 @@ import {
   type RelayAssignment
 } from '../director/relay-http-client'
 import { relayIdentityKey } from '../authentication/relay-auth-identity'
-import type { RelayUnavailableReason } from '../authentication/relay-readiness'
+import type { RelayControlRecovery } from '../authentication/relay-coordinated-broker'
 import { RelayOriginPool } from '../origin-lifecycle/relay-origin-pool'
 import { RelayRegionRefresh } from '../region-selection/relay-region-refresh'
 import { relayRenewalDelayMs } from './relay-renewal-jitter'
@@ -102,12 +102,8 @@ export class RelaySessionBroker {
     return !this.closed && this.originPool.isRecovering()
   }
 
-  get controlFailure(): RelayUnavailableReason | null {
-    return this.closed ? null : this.originPool.controlFailure
-  }
-
-  recoveryAttemptSettled(): Promise<void> {
-    return this.originPool.recoveryAttemptSettled()
+  get controlRecovery(): RelayControlRecovery | null {
+    return this.closed ? null : this.originPool
   }
 
   get endpoint(): RelayCredentials.MobileRelayEndpoint | null {
@@ -129,7 +125,7 @@ export class RelaySessionBroker {
     const assignment = this.originPool.activeAssignment
     const control = this.originPool.activeControl
     if (!assignment || !control) {
-      throw new Error(`relay_${this.controlFailure ?? 'control_not_active'}`)
+      throw new Error(`relay_${this.originPool.controlFailure ?? 'control_not_active'}`)
     }
     const invite = await control.createInvite(relayDeviceId)
     this.assertCurrent()

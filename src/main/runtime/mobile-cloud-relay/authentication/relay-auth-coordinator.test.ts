@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { RelayAuthCoordinator } from './relay-auth-coordinator'
 import type { RelayAuthContext } from './relay-auth-identity'
-import type { RelayUnavailableReason } from './relay-readiness'
+import { ReconnectingRelayBroker } from '../testing/reconnecting-relay-broker.test-fixture'
 
 const SIGNED_IN: RelayAuthContext = {
   identity: { userId: 'user', profileId: 'profile', organizationId: 'org' },
@@ -48,72 +48,62 @@ describe('RelayAuthCoordinator readiness', () => {
 })
 
 describe('RelayAuthCoordinator readiness while a control reconnects', () => {
-  function reconnectingBroker() {
-    const waiters: (() => void)[] = []
-    const noFailure = (): RelayUnavailableReason | null => null
-    const broker = {
-      waiters,
-      live: true,
-      recovering: false,
-      controlFailure: noFailure(),
-      closeNow: () => {},
-      isLive: () => broker.live,
-      isRecovering: () => broker.recovering,
-      recoveryAttemptSettled: () => new Promise<void>((resolve) => waiters.push(resolve)),
-      drop(code: number) {
-        broker.live = false
-        broker.recovering = true
-        broker.controlFailure = `control_closed_${code}`
-      },
-      settleAttempt: (recovered: boolean) => {
-        if (recovered) {
-          broker.live = true
-          broker.recovering = false
-          broker.controlFailure = null
-        }
-        waiters.at(-1)?.()
-      }
-    }
-    return broker
-  }
-
-  async function registeredWith(broker: ReturnType<typeof reconnectingBroker>) {
+  async function registered(broker: ReconnectingRelayBroker) {
+    let opens = 0
     const coordinator = new RelayAuthCoordinator({
       readContext: async () => SIGNED_IN,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the coordinator reads only the broker members this fake implements.
-      openBroker: async () => broker as never,
+      openBroker: async () => {
+        opens++
+        return broker
+      },
       onStatus: () => {}
     })
     coordinator.reconcile()
     expect(await coordinator.waitForReadiness(0)).toMatchObject({ ready: true })
-    return coordinator
+    return { coordinator, opens: () => opens }
   }
 
-  it('waits for the control to come back instead of failing at once', async () => {
-    const broker = reconnectingBroker()
-    const coordinator = await registeredWith(broker)
+  it('keeps a reconnecting broker on reconcile and waits for its control to return', async () => {
+    const broker = new ReconnectingRelayBroker()
+    const { coordinator, opens } = await registered(broker)
     broker.drop(1006)
 
+    coordinator.reconcile()
     const readiness = coordinator.waitForReadiness(5_000)
-    // The first attempt fails; the wait keeps going through the scheduled retry.
-    await vi.waitFor(() => expect(broker.waiters).toHaveLength(1))
-    broker.settleAttempt(false)
-    await vi.waitFor(() => expect(broker.waiters).toHaveLength(2))
-    broker.settleAttempt(true)
+    // The first attempt fails; the wait carries on into the next one.
+    await vi.waitFor(() => expect(broker.attemptWaiters.size).toBe(1))
+    broker.endAttempt(false)
+    await vi.waitFor(() => expect(broker.attemptWaiters.size).toBe(1))
+    broker.endAttempt(true)
 
     expect(await readiness).toMatchObject({ ready: true, broker })
+    expect(opens()).toBe(1)
     coordinator.stop()
   })
 
-  it('reports the last close code when the control does not return in time', async () => {
-    const broker = reconnectingBroker()
-    const coordinator = await registeredWith(broker)
+  it('reports the close code at the deadline and drops the timed-out waiter', async () => {
+    const broker = new ReconnectingRelayBroker()
+    const { coordinator } = await registered(broker)
     broker.drop(4409)
 
     expect(await coordinator.waitForReadiness(20)).toMatchObject({
       ready: false,
       reason: 'control_closed_4409'
     })
+    expect(broker.attemptWaiters.size).toBe(0)
+    coordinator.stop()
+  })
+
+  it('fails at once when the next attempt starts after the deadline', async () => {
+    const broker = new ReconnectingRelayBroker()
+    const { coordinator } = await registered(broker)
+    broker.drop(4409, Number.MAX_SAFE_INTEGER)
+
+    expect(await coordinator.waitForReadiness(20_000)).toMatchObject({
+      ready: false,
+      reason: 'control_closed_4409'
+    })
+    expect(broker.attemptWaiters.size).toBe(0)
     coordinator.stop()
   })
 })

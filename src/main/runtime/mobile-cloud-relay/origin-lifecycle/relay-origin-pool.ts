@@ -87,8 +87,12 @@ export class RelayOriginPool {
   }
 
   /** Settles once the in-flight or scheduled recovery attempt ends, either way, or the pool closes. */
-  recoveryAttemptSettled(): Promise<void> {
-    return this.isRecovering() ? this.recovery.nextAttemptEnd() : Promise.resolve()
+  recoveryAttemptSettled(signal?: AbortSignal): Promise<void> {
+    return this.isRecovering() ? this.recovery.nextAttemptEnd(signal) : Promise.resolve()
+  }
+
+  get recoveryRetryAt(): number | null {
+    return this.rotationPromise ? null : this.drainRetry.retryAt
   }
 
   applyAssignmentMetadata(assignment: RelayAssignment): boolean {
@@ -137,6 +141,7 @@ export class RelayOriginPool {
     }
     this.closed = true
     this.rotation.cancel()
+    this.drainRetry.cancel()
     this.drainRetry.reset()
     this.retirement.clear()
     for (const origin of this.origins) {
@@ -280,13 +285,7 @@ export class RelayOriginPool {
         const retryAfterMs = error instanceof RelayHttpError ? (error.retryAfterMs ?? 0) : 0
         this.drainRetry.schedule(
           retryAfterMs,
-          () => {
-            this.handleDrain(origin, message)
-            // A retry that starts no attempt ends recovery; release its waiters.
-            if (!this.rotationPromise) {
-              this.recovery.attemptEnded()
-            }
-          },
+          () => this.handleDrain(origin, message),
           answeredCellUrl && this.isNewCellFailure(answeredCellUrl)
             ? CELL_CONNECT_RETRY_MAX_MS
             : undefined
