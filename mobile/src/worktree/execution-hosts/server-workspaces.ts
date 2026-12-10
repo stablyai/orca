@@ -22,6 +22,15 @@ export type ServerWorkspaces = {
   hiddenHostIds?: readonly string[]
   /** Servers a shown value leaves out because their rows list under this phone's own pairing. */
   unlistedHostIds?: readonly string[]
+  /** Every relayed server, unlisted ones too: their bots (and only their bot homes' rows) still
+   *  list under this host. */
+  relayedHosts?: readonly MobileRelayHost[]
+}
+
+/** The relayed servers whose bots this host lists: every one, even one whose workspaces list under
+ *  this phone's own pairing with it, so a server's bots show inline under each host relaying it. */
+export function botServerHosts(workspaces: ServerWorkspaces): readonly MobileRelayHost[] {
+  return workspaces.relayedHosts ?? workspaces.hosts
 }
 
 export const NO_SERVER_WORKSPACES: ServerWorkspaces = { hosts: [], worktrees: [] }
@@ -240,8 +249,12 @@ export function listedServerWorkspaces(
       ? workspaces
       : {
           hosts: workspaces.hosts.filter((host) => isShown(host.hostId)),
-          worktrees: workspaces.worktrees.filter((row) => !row.hostId || isShown(row.hostId)),
-          unlistedHostIds: unlistedIds
+          // A bot's home stays: its Bots row claims it, so it never lists among the projects.
+          worktrees: workspaces.worktrees.filter(
+            (row) => !row.hostId || isShown(row.hostId) || row.botHome === true
+          ),
+          unlistedHostIds: unlistedIds,
+          relayedHosts: workspaces.hosts
         }
   listedByReply.set(workspaces, { listed, shown })
   return shown

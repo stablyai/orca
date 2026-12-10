@@ -1,4 +1,5 @@
 import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
+import { createRuntimeEnvironmentMobileRelayHosts } from '../../ipc/runtime-environments/mobile-relay/runtime-environment-mobile-relay-hosts'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { OrcadOptions } from '../serve-startup/orcad-start-contract'
 import { orcadCandidateUncommitted } from '../host-lifecycle/orcad-supervisor-channel'
@@ -16,7 +17,7 @@ export function createOrcadRuntimeRpcServer(
   onRemoteRuntimeClientReady?: () => void
 ): OrcaRuntimeRpcServer {
   clearDesktopRuntimeFallbackPort(userDataPath)
-  return new OrcaRuntimeRpcServer({
+  const rpc = new OrcaRuntimeRpcServer({
     runtime,
     userDataPath,
     enableWebSocket: true,
@@ -35,4 +36,7 @@ export function createOrcadRuntimeRpcServer(
     webClientRoot: resolveOrcadWebClientRoot(options.webClientRoot),
     ...orcadWsPortOptions(options.port)
   })
+  // A phone paired to this server lists and opens its paired servers through it, as through a desktop.
+  rpc.setMobileDesktopRelayHosts(createRuntimeEnvironmentMobileRelayHosts())
+  return rpc
 }
