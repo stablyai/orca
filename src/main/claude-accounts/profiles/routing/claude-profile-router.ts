@@ -216,7 +216,7 @@ export class ClaudeProfileRouter {
   async prepareAccount(accountId: string): Promise<string> {
     const profile = this.describe(accountId)
     const report = await this.setUp(profile).catch(() => null)
-    if (report?.outcome !== 'prepared') {
+    if (report?.outcome !== 'prepared' || report.surfaces['settings.json'] === 'failed') {
       throw new Error(CLAUDE_PROFILE_SETUP_FAILED_MESSAGE)
     }
     return profile.home

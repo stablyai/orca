@@ -25,6 +25,7 @@ export class ClaudeRuntimeAuthService {
   private readonly wslRouter?: ClaudeWslProfileRouter
   private readonly stopSettingsWatch: () => void
   private readonly dataRoot = getAppEnvironment().getPath('userData')
+  private readonly pendingProfileSettings = new Set<string>()
   private mutationQueue: Promise<unknown> = Promise.resolve()
 
   constructor(
@@ -36,17 +37,9 @@ export class ClaudeRuntimeAuthService {
     this.stopSettingsWatch = watchClaudeProfileSettings({
       ready: this.router.envReady,
       source: () => join(this.router.systemDefaultHome(), 'settings.json'),
-      refresh: () =>
-        this.serializeMutation(async () => {
-          const homes = await this.router.accountHomesAsync()
-          await Promise.all(
-            homes.map((home) =>
-              this.router.prepareAccount(basename(dirname(home))).catch((error: unknown) => {
-                console.warn(`[claude-profile] Could not refresh ${home}/settings.json:`, error)
-              })
-            )
-          )
-        })
+      refresh: () => this.serializeMutation(() => this.refreshProfileSettings()),
+      retry: () =>
+        this.serializeMutation(() => this.refreshProfileSettings(this.pendingProfileSettings))
     })
     installClaudeProfileRouter(this.router)
     installClaudeObservedConfigDirs(
@@ -142,6 +135,7 @@ export class ClaudeRuntimeAuthService {
       const wsl = this.wslRouteFor(target)
       if (!wsl) {
         await this.router.removeAccount(accountId)
+        this.pendingProfileSettings.delete(accountId)
         return
       }
       // Deleted distros must not block account removal.
@@ -196,5 +190,28 @@ export class ClaudeRuntimeAuthService {
     const next = this.mutationQueue.then(fn, fn)
     this.mutationQueue = next.catch(() => {})
     return next
+  }
+
+  private async refreshProfileSettings(accountIds?: Iterable<string>): Promise<void> {
+    const ids =
+      accountIds === undefined
+        ? (await this.router.accountHomesAsync()).map((home) => basename(dirname(home)))
+        : [...accountIds]
+    let failed = false
+    await Promise.all(
+      ids.map(async (accountId) => {
+        try {
+          await this.router.prepareAccount(accountId)
+          this.pendingProfileSettings.delete(accountId)
+        } catch (error) {
+          this.pendingProfileSettings.add(accountId)
+          failed = true
+          console.warn(`[claude-profile] Could not refresh ${accountId}/settings.json:`, error)
+        }
+      })
+    )
+    if (failed) {
+      throw new Error('Some Claude profile settings could not be refreshed')
+    }
   }
 }
