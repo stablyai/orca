@@ -1935,6 +1935,18 @@ jobs:
           else
             sign_arm64="false"
             missing_signed=("${missing_x64[@]}")
+            # Repair an inconsistent draft ARM64 triple (e.g., interrupted opt-in upload) while reusing a consistent carried-forward or fresh triple.
+            if [ "${#missing_arm64[@]}" -eq 0 ]; then
+              IFS=$'\t' read -r arm64_manifest_version arm64_manifest_size < <(read_draft_manifest_meta "latest-arm64.yml")
+              arm64_exe_size="$(read_draft_asset_size "orca-windows-setup-arm64.exe")"
+              if [ -z "$arm64_manifest_version" ]; then
+                echo "Draft $TAG has invalid latest-arm64.yml (missing version); treating ARM64 assets as missing so carry-forward replaces them."
+                missing_arm64+=("latest-arm64.yml(invalid-version)")
+              elif [ -z "$arm64_manifest_size" ] || [ "$arm64_manifest_size" != "$arm64_exe_size" ]; then
+                echo "Draft $TAG has mismatched latest-arm64.yml size '${arm64_manifest_size:-<missing>}' vs orca-windows-setup-arm64.exe '${arm64_exe_size:-<missing>}'; treating ARM64 assets as missing so carry-forward replaces them."
+                missing_arm64+=("orca-windows-setup-arm64.exe(size-mismatch)")
+              fi
+            fi
             if [ "${#missing_arm64[@]}" -gt 0 ]; then
               carry_forward="true"
             else
