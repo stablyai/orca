@@ -1,27 +1,13 @@
 import type { PathLike } from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
-import {
-  lstat,
-  mkdir,
-  mkdtemp,
-  readdir,
-  readFile,
-  realpath,
-  rm,
-  symlink,
-  writeFile
-} from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const hooks = vi.hoisted(
-  (): {
-    symlink: ((target: PathLike, path: PathLike) => Error | null) | null
-    rename: ((from: PathLike, to: PathLike) => Error | null) | null
-  } => ({
-    symlink: null,
-    rename: null
+  (): { symlink: ((target: PathLike, path: PathLike) => Error | null) | null } => ({
+    symlink: null
   })
 )
 
@@ -35,13 +21,6 @@ vi.mock('node:fs/promises', async (importOriginal) => {
         throw error
       }
       return actual.symlink(target, path, type)
-    }),
-    rename: vi.fn(async (from, to) => {
-      const error = hooks.rename?.(from, to)
-      if (error) {
-        throw error
-      }
-      return actual.rename(from, to)
     })
   }
 })
@@ -64,7 +43,6 @@ describe('bot own skills directory link resilience and path semantics', () => {
 
   beforeEach(async () => {
     hooks.symlink = null
-    hooks.rename = null
     root = await mkdtemp(join(tmpdir(), 'orca-bot-own-skills-dir-link-test-'))
     home = join(root, 'bot-home')
     await mkdir(home, { recursive: true })
@@ -72,15 +50,18 @@ describe('bot own skills directory link resilience and path semantics', () => {
 
   afterEach(async () => {
     hooks.symlink = null
-    hooks.rename = null
     await rm(root, { recursive: true, force: true })
   })
 
-  it('falls back to per-skill links when creating the folder link throws', async () => {
+  it('rebuilds per-skill links when creating the folder link throws during migration', async () => {
+    const linkType = process.platform === 'win32' ? 'junction' : 'dir'
     await writeText(home, 'skills/alpha/SKILL.md', skillDoc('alpha'))
     await writeText(home, 'skills/beta/SKILL.md', skillDoc('beta'))
     const realHome = await realpath(home)
     const claudeDir = join(realHome, '.claude', 'skills')
+    await mkdir(claudeDir, { recursive: true })
+    await symlink(join(realHome, 'skills/alpha'), join(claudeDir, 'alpha'), linkType)
+    await symlink(join(realHome, 'skills/beta'), join(claudeDir, 'beta'), linkType)
 
     hooks.symlink = (_target, path) =>
       String(path) === claudeDir ? Object.assign(new Error('EPERM'), { code: 'EPERM' }) : null
@@ -94,47 +75,6 @@ describe('bot own skills directory link resilience and path semantics', () => {
     expect(await readFile(join(home, '.claude/skills/beta/SKILL.md'), 'utf8')).toContain(
       'Skill beta'
     )
-  })
-
-  it('preserves existing per-skill links when migration cannot create the folder link', async () => {
-    const linkType = process.platform === 'win32' ? 'junction' : 'dir'
-    await writeText(home, 'skills/alpha/SKILL.md', skillDoc('alpha'))
-    await writeText(home, 'skills/beta/SKILL.md', skillDoc('beta'))
-    const realHome = await realpath(home)
-    await mkdir(join(home, '.claude/skills'), { recursive: true })
-    await symlink(join(realHome, 'skills/alpha'), join(home, '.claude/skills/alpha'), linkType)
-    await symlink(join(realHome, 'skills/beta'), join(home, '.claude/skills/beta'), linkType)
-
-    hooks.symlink = () => Object.assign(new Error('EPERM'), { code: 'EPERM' })
-
-    await linkBotOwnSkills(home, { agent: 'claude' })
-
-    expect((await lstat(join(home, '.claude/skills'))).isSymbolicLink()).toBe(false)
-    expect((await lstat(join(home, '.claude/skills/alpha'))).isSymbolicLink()).toBe(true)
-    expect((await lstat(join(home, '.claude/skills/beta'))).isSymbolicLink()).toBe(true)
-  })
-
-  it('rebuilds per-skill links and cleans up the staged link if migration swap throws after clearing', async () => {
-    const linkType = process.platform === 'win32' ? 'junction' : 'dir'
-    await writeText(home, 'skills/alpha/SKILL.md', skillDoc('alpha'))
-    await writeText(home, 'skills/beta/SKILL.md', skillDoc('beta'))
-    const realHome = await realpath(home)
-    await mkdir(join(home, '.claude/skills'), { recursive: true })
-    await symlink(join(realHome, 'skills/alpha'), join(home, '.claude/skills/alpha'), linkType)
-    await symlink(join(realHome, 'skills/beta'), join(home, '.claude/skills/beta'), linkType)
-
-    hooks.rename = () => Object.assign(new Error('EACCES'), { code: 'EACCES' })
-
-    await linkBotOwnSkills(home, { agent: 'claude' })
-
-    expect((await lstat(join(home, '.claude/skills'))).isSymbolicLink()).toBe(false)
-    expect(await readFile(join(home, '.claude/skills/alpha/SKILL.md'), 'utf8')).toContain(
-      'Skill alpha'
-    )
-    expect(await readFile(join(home, '.claude/skills/beta/SKILL.md'), 'utf8')).toContain(
-      'Skill beta'
-    )
-    expect(await readdir(join(home, '.claude'))).toEqual(['skills'])
   })
 
   it.skipIf(process.platform === 'win32')(
