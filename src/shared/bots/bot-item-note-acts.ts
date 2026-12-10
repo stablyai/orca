@@ -75,9 +75,9 @@ export function botItemNoteAskPreview(
     return undefined
   }
   const images = commented.images?.length ? commented.images : undefined
-  const question = commented.question
-    ? botItemQuestionLine(commented.question.text)
-    : botItemQuestionLine(stripSentImagePromptMarkers(commented.text, images?.length ?? 0))
+  const question = botItemQuestionLine(
+    stripSentImagePromptMarkers(commented.question?.text ?? commented.text, images?.length ?? 0)
+  )
   if (!question && !images) {
     return undefined
   }

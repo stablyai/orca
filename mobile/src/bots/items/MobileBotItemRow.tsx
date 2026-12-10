@@ -158,9 +158,11 @@ export function MobileBotItemRow({
 
 /** What a Needs you item asks: its first question (with count when several), else its prose. */
 function itemQuestionLine(item: BotItem, t: Translate): string | undefined {
+  const imageCount = item.question?.images?.length ?? 0
+  const plain = (raw: string) => botItemQuestionLine(stripSentImagePromptMarkers(raw, imageCount))
   const decisions = item.question?.decisions ?? []
   if (decisions.length > 1) {
-    const first = botItemQuestionLine(decisions[0]!.question)
+    const first = plain(decisions[0]!.question)
     return first
       ? t('bots.needs.questionWithCount', '{{question}} · {{count}} questions', {
           question: first,
@@ -170,12 +172,12 @@ function itemQuestionLine(item: BotItem, t: Translate): string | undefined {
   }
   const decisionText = decisions[0]?.question
   if (decisionText) {
-    return botItemQuestionLine(decisionText) || undefined
+    const line = plain(decisionText)
+    if (line) {
+      return line
+    }
   }
-  const imageCount = item.question?.images?.length ?? 0
-  const prose = item.question?.text
-    ? botItemQuestionLine(stripSentImagePromptMarkers(item.question.text, imageCount))
-    : ''
+  const prose = item.question?.text ? plain(item.question.text) : ''
   if (prose) {
     return prose
   }
