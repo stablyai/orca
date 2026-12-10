@@ -201,12 +201,6 @@ function cloudErrorCodeFromBody(bodyText: string): string | undefined {
   }
 }
 
-function readCloudErrorCode(response: Response, bodyText: string): string | undefined {
-  return response.headers.get('content-type')?.toLowerCase().includes('application/json')
-    ? cloudErrorCodeFromBody(bodyText)
-    : undefined
-}
-
 async function postJson<T>(url: string, body: unknown, options?: PostJsonOptions): Promise<T> {
   const response = await mainSessionFetch(url, {
     method: 'POST',
@@ -220,11 +214,17 @@ async function postJson<T>(url: string, body: unknown, options?: PostJsonOptions
     redirect: 'error',
     signal: AbortSignal.timeout(options?.timeoutMs ?? CLOUD_REQUEST_TIMEOUT_MS)
   }).catch(throwOrcaCloudTransportError)
+  const isJson = response.headers.get('content-type')?.toLowerCase().includes('application/json')
+  if (!response.ok && !isJson) {
+    // An open proxy body must not delay the rejection.
+    void response.body?.cancel().catch(() => {})
+    throw new OrcaCloudRequestError(response.status, undefined)
+  }
   // A connection can die after headers arrive, so read the body as transport too;
   // JSON parsing below stays separate so malformed bodies are not misclassified.
   const bodyText = await response.text().catch(throwOrcaCloudTransportError)
   if (!response.ok) {
-    throw new OrcaCloudRequestError(response.status, readCloudErrorCode(response, bodyText))
+    throw new OrcaCloudRequestError(response.status, cloudErrorCodeFromBody(bodyText))
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: T is the caller's declared response shape for this endpoint.
   return JSON.parse(bodyText) as T
