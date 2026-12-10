@@ -1,4 +1,4 @@
-import { defineMethod, InvalidArgumentError } from '../../core'
+import { notShared, defineMethod, InvalidArgumentError } from '../../core'
 import {
   PluginGetSettingsParams,
   PluginSetSettingParams
@@ -22,7 +22,7 @@ async function declaredSettingsHost(pluginKey: string) {
 export const PLUGIN_SETTINGS_METHODS = [
   defineMethod({
     name: 'plugins.getSettings',
-    permission: 'host-admin',
+    ...notShared('host-admin'),
     params: PluginGetSettingsParams,
     handler: async ({ pluginKey, key }) => {
       const host = await declaredSettingsHost(pluginKey)
@@ -43,7 +43,7 @@ export const PLUGIN_SETTINGS_METHODS = [
   }),
   defineMethod({
     name: 'plugins.setSetting',
-    permission: 'host-admin',
+    ...notShared('host-admin'),
     params: PluginSetSettingParams,
     handler: async ({ pluginKey, key, value }) => {
       const host = await declaredSettingsHost(pluginKey)
