@@ -473,6 +473,8 @@ const devProfile = resolveDevProfile({
 })
 // Why: Electron main reads this; without it main falls back to the shared orca-dev profile.
 process.env.ORCA_DEV_USER_DATA_PATH = devProfile.userDataPath
+// Why: ORCA_DEV_PROFILE is a launch input; clear it so an overridden mode does not leak into dev terminals.
+delete process.env.ORCA_DEV_PROFILE
 if (!isHelpOrVersion) {
   await prepareDevProfile(devProfile)
 }

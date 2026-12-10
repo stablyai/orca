@@ -109,7 +109,8 @@ describe('dev-instance-isolation path equality and profile precedence', { timeou
       [
         'process.stdout.write(JSON.stringify({',
         '  userData: process.env.ORCA_DEV_USER_DATA_PATH,',
-        '  repoRoot: process.env.ORCA_DEV_REPO_ROOT',
+        '  repoRoot: process.env.ORCA_DEV_REPO_ROOT,',
+        '  devProfile: process.env.ORCA_DEV_PROFILE ?? null',
         '}))'
       ].join('\n')
     )
@@ -200,7 +201,8 @@ describe('dev-instance-isolation path equality and profile precedence', { timeou
     const outsideSessionEnv = {
       ...homeEnv,
       ORCA_USER_DATA_PATH: explicitBoth,
-      ORCA_DEV_USER_DATA_PATH: explicitBoth
+      ORCA_DEV_USER_DATA_PATH: explicitBoth,
+      ORCA_DEV_PROFILE: 'shared'
     }
     dropInheritedDevInstanceEnv(outsideSessionEnv, checkoutA.dir)
     expect(resolveDevProfile({ repoRoot: checkoutA.dir, env: outsideSessionEnv })).toEqual({
@@ -332,8 +334,27 @@ describe('dev-instance-isolation path equality and profile precedence', { timeou
     expect(sharedRunner.status).toBe(0)
     expect(JSON.parse(sharedRunner.stdout)).toEqual({
       userData: expectedSharedProfile(homeEnv),
-      repoRoot: canonicalProjectDir
+      repoRoot: canonicalProjectDir,
+      devProfile: null
     })
+
+    const flagOverridesEnvRunner = spawnSync(
+      nodeExecutable,
+      [runnerPath, '--worktree-profile', '--help'],
+      {
+        env: {
+          ...runnerBaseEnv,
+          ORCA_DEV_PROFILE: 'shared'
+        },
+        encoding: 'utf8'
+      }
+    )
+    expect(flagOverridesEnvRunner.status).toBe(0)
+    const flagOverridesOutput = JSON.parse(flagOverridesEnvRunner.stdout)
+    expect(path.dirname(flagOverridesOutput.userData)).toBe(
+      path.join(path.dirname(expectedSharedProfile(homeEnv)), 'orca-dev-wt')
+    )
+    expect(flagOverridesOutput.devProfile).toBeNull()
 
     const symlinkSameCheckoutRunner = spawnSync(nodeExecutable, [runnerPath, '--help'], {
       env: {
@@ -347,7 +368,8 @@ describe('dev-instance-isolation path equality and profile precedence', { timeou
     expect(symlinkSameCheckoutRunner.status).toBe(0)
     expect(JSON.parse(symlinkSameCheckoutRunner.stdout)).toEqual({
       userData: wtProfile,
-      repoRoot: canonicalProjectDir
+      repoRoot: canonicalProjectDir,
+      devProfile: null
     })
 
     const explicitProfile = path.join(root, 'runner-explicit-profile')
@@ -362,7 +384,8 @@ describe('dev-instance-isolation path equality and profile precedence', { timeou
     expect(explicitRunner.status).toBe(0)
     expect(JSON.parse(explicitRunner.stdout)).toEqual({
       userData: explicitProfile,
-      repoRoot: canonicalProjectDir
+      repoRoot: canonicalProjectDir,
+      devProfile: null
     })
   })
 })
