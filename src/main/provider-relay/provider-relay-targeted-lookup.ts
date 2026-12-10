@@ -30,6 +30,7 @@ type TargetedProbeOutcome =
       relayId: string
       info: ProviderRelayInfo | null
       reportsOutputEnded: boolean
+      sameStart: boolean
       epoch: number
     }
   | { kind: 'failed' }
@@ -63,10 +64,18 @@ async function resolveFromListing(
   entry: InstanceListing,
   relayId: string,
   observe: boolean
-): Promise<{ info: ProviderRelayInfo | null; reportsOutputEnded: boolean } | null> {
+): Promise<{
+  info: ProviderRelayInfo | null
+  reportsOutputEnded: boolean
+  sameStart: boolean
+} | null> {
   const listing = await finishProviderRelayInstanceListing(entry, observe)
   return listing
-    ? { info: listing.get(relayId) ?? null, reportsOutputEnded: entry.reportsOutputEnded }
+    ? {
+        info: listing.get(relayId) ?? null,
+        reportsOutputEnded: entry.reportsOutputEnded,
+        sameStart: entry.sameStart === true
+      }
     : null
 }
 
@@ -99,7 +108,14 @@ async function querySingleRelay(
     }
     return {
       kind: 'adopted',
-      entry: adoptProviderRelayFullListing(channel, instance, result, listingBefore, epochBefore)
+      entry: adoptProviderRelayFullListing(
+        channel,
+        instance,
+        result,
+        listingBefore,
+        epochBefore,
+        sameStart
+      )
     }
   }
   noteProviderRelayFilterSupport(
@@ -119,7 +135,7 @@ async function querySingleRelay(
   if (!info && sameStart && settleObservation) {
     settleObservation()
   }
-  return { kind: 'targeted', relayId, info, reportsOutputEnded, epoch: epochBefore }
+  return { kind: 'targeted', relayId, info, reportsOutputEnded, sameStart, epoch: epochBefore }
 }
 
 /**
@@ -133,7 +149,11 @@ export async function lookupProviderRelayInstance(
   relayId: string,
   fresh = false,
   observe = false
-): Promise<{ info: ProviderRelayInfo | null; reportsOutputEnded: boolean } | null> {
+): Promise<{
+  info: ProviderRelayInfo | null
+  reportsOutputEnded: boolean
+  sameStart: boolean
+} | null> {
   let retriedAfterInvalidation = false
   const finishEntry = async (entry: InstanceListing) => {
     const resolved = await resolveFromListing(entry, relayId, observe)
@@ -157,7 +177,11 @@ export async function lookupProviderRelayInstance(
     if (!stale()) {
       return {
         done: true as const,
-        value: { info: outcome.info, reportsOutputEnded: outcome.reportsOutputEnded }
+        value: {
+          info: outcome.info,
+          reportsOutputEnded: outcome.reportsOutputEnded,
+          sameStart: outcome.sameStart
+        }
       }
     }
     if (retriedAfterInvalidation) {
