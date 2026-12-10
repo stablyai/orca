@@ -173,6 +173,11 @@ describe('device-key authentication (host)', () => {
       if (label !== 'ANDROID') {
         submit(key, 'iPad')
         expect(onPairedDevicesChanged).toHaveBeenCalledTimes(1)
+        expect(onPairedDevicesChanged).toHaveBeenCalledWith({ labelOnly: true })
+        expect(registry.getDevice(fork.deviceId)?.name).toBe('iPad')
+        // Persistence is deferred onto the sighting flush rather than written inline.
+        expect(new DeviceRegistry(dir).getDevice(fork.deviceId)?.name).toBe(label)
+        registry.flushPendingLastSeen()
         expect(new DeviceRegistry(dir).getDevice(fork.deviceId)?.name).toBe('iPad')
         onPairedDevicesChanged.mockClear()
         submit(key, 'Unknown')
@@ -182,7 +187,10 @@ describe('device-key authentication (host)', () => {
 
       submit(key, 'CC’s iPad\u202e\u0007')
       expect(onPairedDevicesChanged).toHaveBeenCalledTimes(1)
+      expect(onPairedDevicesChanged).toHaveBeenCalledWith({ labelOnly: true })
       expect(onMobileRegistered).not.toHaveBeenCalled()
+      expect(registry.getDevice(fork.deviceId)?.name).toBe('CC’s iPad')
+      registry.flushPendingLastSeen()
       expect(new DeviceRegistry(dir).getDevice(fork.deviceId)).toEqual({
         ...before,
         name: 'CC’s iPad',

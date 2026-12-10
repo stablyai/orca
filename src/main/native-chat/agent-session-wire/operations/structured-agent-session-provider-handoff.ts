@@ -18,6 +18,7 @@ import {
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { isAgentSessionInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
+import { isAgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import {
   agentChatPermissionModes,
@@ -131,11 +132,9 @@ export function resolveCompatiblePermissionMode(
   if (accepts(explicitMode)) {
     return explicitMode
   }
-  // Never silently carry full-access across providers; require per-destination opt-in.
-  if (currentMode === 'full-access') {
-    return accepts('ask') ? 'ask' : undefined
-  }
-  return accepts(currentMode) ? currentMode : undefined
+  return isAgentChatPermissionChoice(currentMode)
+    ? savedChatPermissionMode(supported, currentMode)
+    : undefined
 }
 
 // 'own' defers to the agent's own configuration, which can be unrestricted.

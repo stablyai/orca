@@ -241,7 +241,14 @@ export function HostWorkspaceList({
                     : setActionTarget
               }
               onToggleLineage={
-                isSearching && !view.botFacts ? ignoreSearchToggle : toggleWorktreeLineage
+                view.botFacts
+                  ? // A search lists every bot's matches open.
+                    isSearching
+                    ? undefined
+                    : bots.toggleBot
+                  : isSearching
+                    ? ignoreSearchToggle
+                    : toggleWorktreeLineage
               }
               unsavedName={unsavedRename(renameDrafts, hostId, item)}
               pairedHostId={hostId ?? null}
