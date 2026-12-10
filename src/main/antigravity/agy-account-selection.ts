@@ -92,12 +92,6 @@ export class AgyAccountSelection {
     }
   }
 
-  /** Whether a saved account other than the selected one exists; undefined before the first read. */
-  hasOtherSaved(): boolean | undefined {
-    const selected = this.selected
-    return selected === undefined ? undefined : [...this.savedIds].some((id) => id !== selected)
-  }
-
   /** Saved credential timestamp for `accountId`, when noted from the vault. */
   updatedAt(accountId: string): number | undefined {
     return this.updatedAts.get(accountId)

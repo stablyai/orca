@@ -1,7 +1,7 @@
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 
-/** An undecided hold is `quiet` once its switch committed, or with no other saved account to
- *  move to; either way there is no switch to announce. */
+/** An undecided hold is `quiet` once its switch committed, or unless the provider knows another
+ *  saved account could take the chat over; either way there is no switch to announce. */
 export function undecidedSwitchHold(
   deps: StructuredAgentSessionMutationContext['deps'],
   id: string,
@@ -11,5 +11,5 @@ export function undecidedSwitchHold(
   const adapter = provider
     ? deps.usageLimitAutoContinue?.automaticSwitchAdapters?.get(provider)
     : undefined
-  return entry?.switched || adapter?.hasOtherAccount?.() === false ? 'quiet' : 'pending'
+  return entry?.switched || adapter?.hasOtherAccount?.() !== true ? 'quiet' : 'pending'
 }

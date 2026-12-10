@@ -18,7 +18,6 @@ import type {
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { onwardAdapterMethods } from '../../../providers/accounts/automatic-switch-onward'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
-import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 import { accountsAfterInOrder } from '../../../../shared/agent-accounts/next-account-in-order'
 import type { AntigravityAccountSelectResult } from '../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
@@ -187,7 +186,6 @@ export function createHostAutomaticSwitchAdapters(
     idle: () => true,
     stateKey: (now) =>
       deps.stateKey('antigravity', now, `:${antigravityChatSignIn.get().revision}`),
-    hasOtherAccount: () => AGY_HOST_SELECTION.hasOtherSaved() ?? true,
     ...onwardAdapterMethods('antigravity', deps.settings, deps.launchAccountId),
     terminal: agyTerminal,
     switch: async (input) => {
