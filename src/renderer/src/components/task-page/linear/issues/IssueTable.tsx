@@ -1,3 +1,4 @@
+import { PassiveAvatar } from '@/components/ui/passive-avatar'
 import { useState } from 'react'
 import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import { ChevronDown, FolderOpen, ArrowRight, ExternalLink } from 'lucide-react'
@@ -202,10 +203,10 @@ export function TaskPageLinearIssueTable({
                       }
                     >
                       {issue.assignee?.avatarUrl ? (
-                        <img
+                        <PassiveAvatar
                           src={issue.assignee.avatarUrl}
                           alt={issue.assignee.displayName}
-                          className="size-5 rounded-full"
+                          className="size-5"
                         />
                       ) : (
                         (avatarInitialFor(issue.assignee?.displayName) ?? '-')

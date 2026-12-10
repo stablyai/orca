@@ -1,3 +1,4 @@
+import { PassiveAvatar } from '@/components/ui/passive-avatar'
 import React from 'react'
 import { ChevronDown, LoaderCircle, Pencil } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -102,10 +103,12 @@ export function GHEditSectionAssigneesColumn({
             return (
               <li key={login} className="flex min-w-0 items-center gap-2">
                 {user?.avatarUrl ? (
-                  <img
+                  <PassiveAvatar
+                    name={user.login}
                     src={user.avatarUrl}
                     alt=""
-                    className="size-5 shrink-0 rounded-full border border-border/40 object-cover"
+                    outline="muted"
+                    className="size-5 shrink-0 object-cover"
                   />
                 ) : (
                   <div className="size-5 shrink-0 rounded-full bg-muted" />

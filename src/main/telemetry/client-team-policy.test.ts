@@ -118,10 +118,18 @@ function makeStore(): Store {
       existedBeforeTelemetryRelease: false
     }
   }
-  const stub: Pick<Store, 'getSettings' | 'updateSettings'> = {
+  const listeners = new Set<Parameters<Store['onSettingsChanged']>[0]>()
+  const stub: Pick<Store, 'getSettings' | 'updateSettings' | 'onSettingsChanged'> = {
+    onSettingsChanged: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
     getSettings: () => settings,
     updateSettings: (patch: Partial<GlobalSettings>) => {
       settings = { ...settings, ...patch }
+      for (const listener of listeners) {
+        listener(patch, settings)
+      }
       return settings
     }
   }
@@ -239,6 +247,28 @@ describe('telemetry client live teamPolicy.disableTelemetry sync', () => {
     observeActiveTeamSession(TEAM_ROOT, PROFILE.id, makeTeamSession(false))
     await flushMicrotasks()
     expect(sdk.optInCalls).toBe(2)
+  })
+
+  it('discards deferred captures when privacy starts and leaves the SDK unloaded', async () => {
+    const { initTelemetry, track, shutdownTelemetry } = await import('./client')
+    const store = makeStore()
+    let start = (): void => {}
+    initTelemetry(store, (run) => {
+      start = run
+    })
+    try {
+      expect(track('app_opened', {})).toBe(true)
+      store.updateSettings({ privacyModeEnabled: true })
+      start()
+      await flushMicrotasks()
+      expect(fakeInstances).toHaveLength(0)
+      store.updateSettings({ privacyModeEnabled: false })
+      start()
+      await vi.waitFor(() => expect(fakeInstances).toHaveLength(1))
+      expect(fakeInstances[0].captured).toEqual([])
+    } finally {
+      await shutdownTelemetry()
+    }
   })
 
   it('re-admits listeners once when the veto lifts before the SDK starts, not on every session refresh', async () => {

@@ -47,14 +47,19 @@ async function relaunchedChat(reset: number | null = RESET) {
   let limits: ProviderRateLimits | null = null
   const requested: unknown[] = []
   const accountHome = () => ({ variable: 'CODEX_HOME' as const, path: homePath })
+  const requestReading: (
+    provider: 'claude' | 'codex',
+    options?: { notWithinMs?: number }
+  ) => boolean = (_provider, options) => {
+    requested.push(options)
+    return true
+  }
   const sources = usageLimitAccountSources({
     rateLimits: () => ({
       usageReadingAccount: () => (limits ? readingSource : null),
       usageReading: () => limits,
-      requestUsageReading: (_provider, options) => {
-        requested.push(options)
-        return true
-      }
+      requestUsageReading: requestReading,
+      requestUsageRecoveryReading: requestReading
     }),
     settings: () => settings,
     shellEnvironment: async () => ({}),

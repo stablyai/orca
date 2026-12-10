@@ -1,3 +1,4 @@
+import { PassiveAvatar } from '@/components/ui/passive-avatar'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import { useTranslate } from '@/i18n/use-translate'
@@ -159,10 +160,10 @@ export function TaskPageLinearProjectFields({
                   >
                     <span className="flex min-w-0 items-center gap-2">
                       {member.avatarUrl ? (
-                        <img
+                        <PassiveAvatar
                           src={member.avatarUrl}
                           alt={member.displayName}
-                          className="size-3.5 flex-none rounded-full"
+                          className="size-3.5 flex-none"
                         />
                       ) : (
                         <UserRound className="size-3.5 flex-none text-muted-foreground/70" />
@@ -225,10 +226,10 @@ export function TaskPageLinearProjectFields({
                     >
                       <span className="flex min-w-0 items-center gap-2">
                         {member.avatarUrl ? (
-                          <img
+                          <PassiveAvatar
                             src={member.avatarUrl}
                             alt={member.displayName}
-                            className="size-3.5 flex-none rounded-full"
+                            className="size-3.5 flex-none"
                           />
                         ) : (
                           <UserRound className="size-3.5 flex-none text-muted-foreground/70" />

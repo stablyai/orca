@@ -1,4 +1,9 @@
 import { expect, it, vi } from 'vitest'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
+import { Store } from '../../persistence/loading-store/store'
 import { createDefaultLocalOrcaProfile } from '../../../shared/orca-profiles/orca-profiles'
 import {
   isOrcaCloudTeamFeatureBlocked,
@@ -12,7 +17,7 @@ import {
   observeActiveTeamSession
 } from './active-team-capabilities'
 import type { OrcaAccountService } from '../orca-account-service'
-import { scheduleTeamPolicyRefresh } from './team-policy-refresh'
+import { allowCloudPolicyRefresh, scheduleTeamPolicyRefresh } from './team-policy-refresh'
 
 it('keeps membership policy on the personal account without carrying it across account identities', () => {
   const cloud = {
@@ -100,10 +105,15 @@ it('discovers new policies on a connected account and cancels discovery at sign-
   })
   const stop = scheduleTeamPolicyRefresh({ refreshAuth })
   try {
-    connect(session)
+    const privateSettings = { privacyModeEnabled: true }
+    connect({ ...session, organizations: [] })
+    expect(allowCloudPolicyRefresh(privateSettings)).toBe(false)
+    observeActiveTeamSession('/orca', profile.id, session)
+    expect(allowCloudPolicyRefresh(privateSettings)).toBe(false)
     await vi.advanceTimersByTimeAsync(15_000)
     expect(refreshAuth).toHaveBeenCalledTimes(1)
     expect(isTeamFeatureBlocked(flags.mobileRelay)).toBe(true)
+    expect(allowCloudPolicyRefresh(privateSettings)).toBe(true)
     await vi.advanceTimersByTimeAsync(15 * 60_000)
     expect(refreshAuth).toHaveBeenCalledTimes(2)
 
@@ -113,6 +123,72 @@ it('discovers new policies on a connected account and cancels discovery at sign-
   } finally {
     stop()
     vi.useRealTimers()
+  }
+})
+
+it('resumes policy discovery when host privacy settings allow it', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'orca-policy-privacy-'))
+  const store = createSqliteTestStore(Store, { dataFile: join(directory, 'orca-data.json') })
+  const cloud = {
+    userId: 'user_privacy',
+    cloudProfileId: 'cloud_privacy',
+    email: 'privacy@example.test',
+    linkedAt: 1
+  }
+  const profile = { ...createDefaultLocalOrcaProfile(1), cloud }
+  const session = {
+    accessToken: 'access',
+    refreshToken: 'refresh',
+    expiresAt: 2,
+    identity: cloud,
+    capabilities: { flags: {}, refreshedAt: 1 }
+  }
+  const member = { ...session, organizations: [{ orgId: 'org_a', name: 'Acme' }] }
+  const governed = {
+    ...member,
+    capabilities: {
+      flags: { team_settings: true },
+      teamPolicy: { orgIds: ['org_a'] },
+      refreshedAt: 2
+    }
+  }
+  const refreshAuth = vi.fn<OrcaAccountService['refreshAuth']>().mockResolvedValue({
+    status: 'refreshed',
+    activeProfileId: profile.id,
+    profiles: [profile],
+    auth: {
+      activeProfileId: profile.id,
+      configured: true,
+      state: 'connected',
+      persistence: 'encrypted',
+      cloud,
+      capabilities: session.capabilities
+    }
+  })
+  vi.useFakeTimers()
+  const stop = scheduleTeamPolicyRefresh({ refreshAuth }, store)
+  try {
+    store.updateSettings({ privacyModeEnabled: true }, { notifyListeners: true })
+    initializeActiveTeamProfile(directory, profile)(session)
+    await vi.advanceTimersByTimeAsync(60 * 60_000)
+    observeActiveTeamSession(directory, profile.id, member)
+    await vi.advanceTimersByTimeAsync(60 * 60_000)
+    expect(refreshAuth).toHaveBeenCalledTimes(0)
+
+    observeActiveTeamSession(directory, profile.id, governed)
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(refreshAuth).toHaveBeenCalledTimes(1)
+
+    observeActiveTeamSession(directory, profile.id, member)
+    store.updateSettings({ privacyModeEnabled: false }, { notifyListeners: true })
+    await vi.advanceTimersByTimeAsync(60 * 60_000)
+    expect(refreshAuth).toHaveBeenCalledTimes(2)
+  } finally {
+    stop()
+    observeActiveTeamSession(directory, profile.id, undefined)
+    vi.useRealTimers()
+    await closeTestStores()
+    await rm(directory, { recursive: true, force: true })
   }
 })
 

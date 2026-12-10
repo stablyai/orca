@@ -32,7 +32,7 @@ export function refreshHostedReviewCard(
   const fallbackGitHubPR = args.linkedGitHubPR == null ? (args.fallbackGitHubPR ?? null) : null
   return fetchHostedReviewForBranch(args.repoPath, args.branch, {
     force: true,
-    ...(args.userRefresh === true ? { userRefresh: true } : {}),
+    userRefresh: true,
     repoId: args.repoId,
     currentHeadOid: args.currentHeadOid ?? null,
     ...(args.admissionTier ? { admissionTier: args.admissionTier } : {}),

@@ -1,6 +1,11 @@
+import {
+  allowPassiveRemoteMedia,
+  isRemoteMediaUrl
+} from '../../../../../shared/privacy/privacy-policy'
 import { useState } from 'react'
 import { Globe, Loader2 } from 'lucide-react'
 import { cn } from '@/lib/class-names'
+import { useAppStore } from '@/store/index'
 import { displayableFaviconUrl } from '../../../../../shared/browser/browser-favicon-url'
 
 export function BrowserFavicon({
@@ -14,7 +19,9 @@ export function BrowserFavicon({
   className?: string
   fallbackClassName?: string
 }): React.JSX.Element {
-  const displayUrl = displayableFaviconUrl(faviconUrl)
+  const allowed = useAppStore((s) => allowPassiveRemoteMedia(s.settings))
+  const displayUrl =
+    allowed || !isRemoteMediaUrl(faviconUrl) ? displayableFaviconUrl(faviconUrl) : null
   const [failedUrl, setFailedUrl] = useState<string | null>(null)
   const [previousLoading, setPreviousLoading] = useState(loading)
 

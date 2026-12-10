@@ -12,6 +12,7 @@ import {
   aliasFromCandidate,
   automaticDueAt,
   candidateReadRequest,
+  freshQueuedPROutcome,
   freshRetryAt,
   isBudgetedBackground,
   isMergeabilityPendingOutcome,
@@ -38,7 +39,8 @@ export class PRRefreshQueueScheduler {
     private readonly retry: PRRefreshRetryState,
     private readonly events: PRRefreshEventPublisher,
     private readonly watchJobs: PRWatchJobRunner,
-    private readonly runDrain: () => Promise<void>
+    private readonly runDrain: () => Promise<void>,
+    private readonly canSchedule: (entry: PRRefreshQueueEntry) => boolean
   ) {}
 
   schedule(delay = 0): void {
@@ -250,17 +252,42 @@ export class PRRefreshQueueScheduler {
     this.schedule(retryAt - Date.now())
   }
 
+  completeFreshVisibleRead(entry: PRRefreshQueueEntry, aliases: GitHubPRRefreshAlias[]): boolean {
+    if (
+      entry.hosted ||
+      entry.watch ||
+      entry.bypassBackgroundBudget ||
+      (entry.reason !== 'visible' && entry.reason !== 'swr')
+    ) {
+      return false
+    }
+    const fresh = freshQueuedPROutcome(entry.candidate, entry.reason, entry.foreground)
+    if (!fresh) {
+      return false
+    }
+    this.events.broadcast({ aliases, reason: entry.reason, outcome: fresh })
+    this.scheduleVisibleFollowUp(
+      entry.key,
+      entry.candidate,
+      fresh,
+      entry.priority,
+      aliases,
+      entry.windowId
+    )
+    return true
+  }
+
   ordered(): PRRefreshQueueEntry[] {
     this.visibility.prune()
     this.watchJobs.age(this.queue.values(), Date.now())
-    return this.queue.ordered((a, b) => this.pacing.activeOrder(a, b))
+    return this.queue.ordered((a, b) => this.pacing.activeOrder(a, b)).filter(this.canSchedule)
   }
 
   nextQueuedWakeDelay(excludedKey: string): number | null {
     const now = Date.now()
     let nextDelay = Number.POSITIVE_INFINITY
     for (const entry of this.queue.values()) {
-      if (entry.key === excludedKey) {
+      if (entry.key === excludedKey || !this.canSchedule(entry)) {
         continue
       }
       const delay = entry.dueAt > now ? entry.dueAt - now : this.pacing.entryDelay(entry)

@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import { useAutomaticTrackerReadsForHost } from '@/store/github/refresh/use-automatic-tracker-reads'
 import { Gauge, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
@@ -53,6 +55,7 @@ export function useGitLabRateLimitSnapshot(
   snapshot: GitLabRateLimitSnapshot | null
   hasError: boolean
   isFetching: boolean
+  automaticReadsAllowed: boolean
   refresh: (force?: boolean) => Promise<void>
 } {
   const [snapshot, setSnapshot] = useState<GitLabRateLimitSnapshot | null>(null)
@@ -60,7 +63,8 @@ export function useGitLabRateLimitSnapshot(
   const [isFetching, setIsFetching] = useState(false)
   const latestToken = useRef(0)
   const hasSnapshot = useRef(false)
-  const autoRefresh = options?.autoRefresh ?? true
+  const allowed = useAutomaticTrackerReadsForHost(runtimeTargetEnvironmentId(target))
+  const autoRefresh = allowed && (options?.autoRefresh ?? true)
 
   const refresh = useCallback(
     async (force = false): Promise<void> => {
@@ -113,7 +117,7 @@ export function useGitLabRateLimitSnapshot(
     })
   }, [autoRefresh, refresh])
 
-  return { snapshot, hasError, isFetching, refresh }
+  return { snapshot, hasError, isFetching, refresh, automaticReadsAllowed: allowed }
 }
 
 function GitLabRateLimitRows({
@@ -172,7 +176,8 @@ export function GitLabRateLimitPanel({
   target: RuntimeClientTarget
 }): React.JSX.Element {
   const t = useTranslate()
-  const { snapshot, hasError, isFetching, refresh } = useGitLabRateLimitSnapshot(target)
+  const { snapshot, hasError, isFetching, refresh, automaticReadsAllowed } =
+    useGitLabRateLimitSnapshot(target)
   const budgetScope = useProviderRateLimitScope(target, 'GitLab')
 
   return (
@@ -223,10 +228,15 @@ export function GitLabRateLimitPanel({
         <GitLabRateLimitRows snapshot={snapshot} />
       ) : (
         <div className="text-xs text-muted-foreground">
-          {t(
-            'auto.components.gitlab.gitlab.rate.limit.display.ebc0e8ecf1',
-            'Loading GitLab API budget...'
-          )}
+          {!automaticReadsAllowed && !isFetching
+            ? t(
+                'settings.privacyMode.budgetPaused',
+                'Automatic reads paused. Refresh to load the API budget.'
+              )
+            : t(
+                'auto.components.gitlab.gitlab.rate.limit.display.ebc0e8ecf1',
+                'Loading GitLab API budget...'
+              )}
         </div>
       )}
     </div>

@@ -1,3 +1,4 @@
+import { allowBackgroundUpdatesAndRules } from '../../../shared/privacy/privacy-policy'
 import { app } from 'electron'
 import type { BrowserWindow } from 'electron'
 import { join } from 'node:path'
@@ -96,7 +97,7 @@ function buildUpdaterSetupOptions(
     getTeamUpdatePolicy: () =>
       policy.applyEmergencyUpdateFloor(
         getActiveTeamCapabilities()?.teamPolicy,
-        policy.getEmergencyUpdateFloor(),
+        getActiveTeamCapabilities() ? policy.getEmergencyUpdateFloor() : null,
         app.getVersion()
       ),
     onTeamUpdatePolicyChanged: (listener) => {
@@ -129,8 +130,18 @@ function buildUpdaterSetupOptions(
     },
     getUpdateDelayDays: () =>
       normalizeUpdateDelayDays(nativeSettings.getSettings().updateDelayDays),
-    getAutomaticUpdateMode: () => resolveAutomaticUpdateMode(nativeSettings.getSettings()),
-    getAutomaticUpdates: () => resolveAutomaticUpdateMode(nativeSettings.getSettings()) === 'auto',
+    allowBackgroundUpdatesAndRules: () =>
+      allowBackgroundUpdatesAndRules(nativeSettings.getSettings()),
+    getAutomaticUpdateMode: () => {
+      const settings = nativeSettings.getSettings()
+      return allowBackgroundUpdatesAndRules(settings) ? resolveAutomaticUpdateMode(settings) : 'off'
+    },
+    getAutomaticUpdates: () => {
+      const settings = nativeSettings.getSettings()
+      return (
+        allowBackgroundUpdatesAndRules(settings) && resolveAutomaticUpdateMode(settings) === 'auto'
+      )
+    },
     onBeforeQuitFailure: options?.onBeforeUpdateQuitFailure,
     installMode: options?.updateInstallMode
   }
@@ -178,6 +189,12 @@ export function setupHeadlessServeAutoUpdater(
   runtime: Pick<OrcaRuntimeService, 'getAgentStatusSnapshotFn'>,
   options: UpdaterSetupHooks
 ): void {
+  const stopPrivacySync = nativeSettings.onSettingsChanged((updates) => {
+    if ('privacyModeEnabled' in updates) {
+      void loadUpdaterService().then((service) => service.applyAutomaticUpdatesSetting())
+    }
+  })
+  app.once('will-quit', stopPrivacySync)
   setImmediate(() => {
     void setupAutoUpdaterWithAppProxy(null, nativeSettings, {
       ...options,

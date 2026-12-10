@@ -3,6 +3,7 @@ import {
   getKnownPRAutoRefreshCadenceForHost,
   getPRAutoRefreshCadenceForHost,
   setPRAutoRefreshCadenceForHost,
+  setHostTrackerPrivacy,
   subscribePRAutoRefreshCadence,
   type PRAutoRefreshCadence
 } from '../../../../../shared/source-control/hosted-review/review-refresh-policy'
@@ -67,7 +68,7 @@ function setHostLacksSetting(environmentId: string, lacks: boolean): void {
   }
 }
 
-/** The cadence of a paired host, as this client last learned it; Default until it answers. */
+/** The cadence of a paired host, as this client last learned it; off until its privacy setting is known. */
 export function hostPRAutoRefreshCadence(environmentId: string | null): PRAutoRefreshCadence {
   return getPRAutoRefreshCadenceForHost(environmentId)
 }
@@ -89,6 +90,7 @@ export function rememberHostPRAutoRefreshCadence(
 
 export function forgetHostPRAutoRefreshCadence(environmentId: string): void {
   revokePendingRead(environmentId, true)
+  setHostTrackerPrivacy(environmentId, null)
   setHostLacksSetting(environmentId, false)
   setPRAutoRefreshCadenceForHost(environmentId, null)
 }

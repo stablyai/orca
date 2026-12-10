@@ -60,6 +60,7 @@ export type GithubWorkItemApi = {
     sourceContext?: TaskSourceContext | null
     number: number
     ownerRepo?: GitHubOwnerRepo
+    background?: boolean
   }) => Promise<IssueInfo | null>
   workItem: (args: {
     repoPath: string

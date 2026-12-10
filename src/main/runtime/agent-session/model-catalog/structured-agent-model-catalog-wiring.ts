@@ -90,6 +90,7 @@ export async function modelCatalogHostDeps(input: {
   return {
     modelCatalog: createAgentModelCatalogService({
       store: agentModelCatalogStore,
+      getPrivacySettings: deps.getPrivacySettings,
       getConversation: (id) => input.store.getConversation(id) ?? undefined,
       getRecord: (id) => input.store.getRecord(id) ?? undefined,
       drivesRecord: (record) => agentDrivesSession(input.agents, record),

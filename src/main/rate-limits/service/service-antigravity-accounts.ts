@@ -177,13 +177,14 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
 
   protected async runAntigravityUsageFetchCycle(
     signal: AbortSignal,
-    options?: { force?: boolean; allowDisabled?: boolean }
+    options?: { force?: boolean; allowDisabled?: boolean; explicit?: boolean }
   ): Promise<void> {
     if (signal.aborted) {
       return
     }
     const allowDisabled = options?.allowDisabled === true
-    if (!allowDisabled && !this.isProviderUsageEnabled('antigravity')) {
+    const enabled = () => this.isProviderUsageEnabled('antigravity', options?.explicit)
+    if (!allowDisabled && !enabled()) {
       const disabled = providerDisabledUsageSnapshot('antigravity')
       if (this.state.antigravity !== disabled) {
         this.updateState({ ...this.state, antigravity: disabled })
@@ -192,7 +193,7 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     }
     const antigravitySignal = allowDisabled
       ? signal
-      : AbortSignal.any([signal, this.providerUsageAbortSignal('antigravity')])
+      : AbortSignal.any([signal, this.providerUsageAbortSignal('antigravity', options?.explicit)])
     if (!options?.force && this.shouldSkipAutomatedFetch('antigravity', this.state.antigravity)) {
       return
     }
@@ -202,7 +203,7 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     const previousAntigravity = this.state.antigravity
     const isStillValid = (): boolean =>
       !antigravitySignal.aborted &&
-      (allowDisabled || this.isProviderUsageEnabled('antigravity')) &&
+      (allowDisabled || enabled()) &&
       generation === this.antigravityFetchGeneration &&
       localAccountRuntimeTargetKey(this.antigravityFetchTarget) === targetKey
     this.antigravityFetchStartedAt = Date.now()

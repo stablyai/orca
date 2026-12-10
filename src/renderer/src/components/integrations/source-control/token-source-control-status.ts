@@ -23,6 +23,9 @@ export function tokenProviderStatusLabel(
       ? t(`${NS}.statusConfigured`, 'Configured')
       : t(`${NS}.statusConnected`, 'Connected')
   }
+  if (input.status === 'unverified') {
+    return t('settings.privacyMode.authUnverified', 'Authentication unverified')
+  }
   if (input.status === 'unavailable') {
     return t(`${NS}.statusUnavailable`, 'Unavailable')
   }

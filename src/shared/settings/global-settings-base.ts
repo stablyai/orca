@@ -124,6 +124,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     experimentalBunAotRuntime?: boolean
   } & WslDriveRuntimeAskSetting &
   WslBridgeRemovalNoticeSetting & {
+    privacyModeEnabled?: boolean
     /** On by default: compact a long idle Claude chat before its prompt cache expires. */
     nativeChatIdleCompaction?: boolean
     providerAccountOrder?: ProviderAccountOrder

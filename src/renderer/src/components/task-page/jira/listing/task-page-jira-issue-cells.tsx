@@ -1,3 +1,4 @@
+import { PassiveAvatar } from '@/components/ui/passive-avatar'
 import React from 'react'
 
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -65,10 +66,10 @@ function AssigneeCell({ issue }: { issue: JiraIssue }): React.JSX.Element {
   return (
     <div className="flex min-w-0 items-center gap-2 text-[12px] text-muted-foreground">
       {issue.assignee?.avatarUrl ? (
-        <img
+        <PassiveAvatar
           src={issue.assignee.avatarUrl}
           alt={issue.assignee.displayName}
-          className="size-5 shrink-0 rounded-full"
+          className="size-5 shrink-0"
         />
       ) : (
         <span className="flex size-5 shrink-0 items-center justify-center rounded-full border border-border/50 bg-muted/40 text-[10px]">

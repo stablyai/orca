@@ -1,3 +1,7 @@
+import {
+  allowPassiveRemoteMedia,
+  isRemoteMediaUrl
+} from '../../../../shared/privacy/privacy-policy'
 import React from 'react'
 import {
   Bot,
@@ -23,6 +27,7 @@ import {
   Wrench,
   type LucideIcon
 } from 'lucide-react'
+import { useAppStore } from '@/store/index'
 import type { RepoIcon } from '../../../../shared/repository/appearance/repo-icon'
 import { cn } from '@/lib/class-names'
 import { softMarkColors } from '../../../../shared/repository/appearance/repo-badge-color'
@@ -144,7 +149,11 @@ export function RepoIconGlyph({
   iconClassName?: string
   color?: string
 }): React.JSX.Element {
-  const imageSrc = repoIcon?.type === 'image' ? repoIcon.src : null
+  const remoteMediaAllowed = useAppStore((s) => allowPassiveRemoteMedia(s.settings))
+  const imageSrc =
+    repoIcon?.type === 'image' && (remoteMediaAllowed || !isRemoteMediaUrl(repoIcon.src))
+      ? repoIcon.src
+      : null
   // Private GHES avatars may require cookies; track failed URLs without hiding later replacement icons.
   const [failedImageSrc, setFailedImageSrc] = React.useState<string | null>(null)
 

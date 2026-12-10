@@ -243,6 +243,8 @@ export async function registerWslHostHandlers(args: WslHostHandlerArgs): Promise
           seedHostPermission(args.getUserDataPath(), args.store.getSettings(), environmentId)
       )
       if (result.ok) {
+        pushHostChatAutoName(args.getUserDataPath, result.environmentId, args.store)
+        pushHostChatAutoName(args.getUserDataPath, result.environmentId, args.store, true)
         noteWslHostUserAction({ kind: 'added', distro: request.distro })
       }
       return result

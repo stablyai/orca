@@ -226,12 +226,17 @@ export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.J
                   connected={readiness.connected}
                   checking={readiness.checking}
                   unavailable={readiness.unavailable}
+                  authUnverified={readiness.authUnverified}
                   visible={visible}
                   canHide={canHide}
                   onToggleVisible={() => toggleProvider(provider)}
                   onOpenIntegrations={() => openIntegrations()}
                   onRetryConnection={() =>
-                    void refreshPreflightStatus({ force: true, wakeWslDistro: true })
+                    void refreshPreflightStatus({
+                      force: true,
+                      wakeWslDistro: true,
+                      userInitiated: true
+                    })
                   }
                 />
               )}

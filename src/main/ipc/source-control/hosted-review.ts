@@ -1,3 +1,4 @@
+import { allowAutomaticTrackerReads } from '../../../shared/privacy/privacy-policy'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { posix, resolve } from 'node:path'
 
@@ -137,6 +138,12 @@ export function registerHostedReviewHandlers(
   ipc: IpcHandleRegistrar
 ): void {
   ipc.handle('hostedReview:forBranch', async (_event, args: HostedReviewForBranchArgs) => {
+    if (args.userRefresh !== true && !allowAutomaticTrackerReads(store.getSettings())) {
+      return hostedReviewForBranchReply(
+        { review: null, readOutcome: 'paused' },
+        args.reportReadOutcome
+      )
+    }
     const repo = assertRegisteredRepoForBranch(args, store)
     const localGitOptions = {
       ...getLocalProjectGhExecOptions(store, repo),
@@ -181,6 +188,13 @@ export function registerHostedReviewHandlers(
   ipc.handle(
     'hostedReview:getCreationEligibility',
     async (_event, args: HostedReviewCreationEligibilityArgs) => {
+      if (
+        args.userInitiated !== true &&
+        args.wakeWslDistro !== true &&
+        !allowAutomaticTrackerReads(store.getSettings())
+      ) {
+        throw new Error('Automatic review reads are paused by Privacy mode.')
+      }
       const repo = assertRegisteredRepoForBranch(args, store)
       const localGitOptions = getLocalProjectGhExecOptions(store, repo)
       // Source Control asks on mount; only the user's Create PR may start a stopped distro (E9).

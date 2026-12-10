@@ -97,8 +97,8 @@ export class ManagedRuntimeInstallation {
     let facts = this.facts
     // Why: a status read must not contact the release server for an agent nobody installed;
     // Install looks the release up itself.
-    if (fresh && this.runtime.refreshPin && (await runtimeReleaseMayBePublished(this.root))) {
-      await this.runtime.refreshPin().catch((error: unknown) => {
+    if (fresh) {
+      await this.autoUpdater.refreshBackgroundPin().catch((error: unknown) => {
         console.warn(`[managed-runtime] ${this.agent} latest release unknown:`, error)
       })
     }

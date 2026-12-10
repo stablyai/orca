@@ -34,6 +34,8 @@ function getSetupStatusLabel(status: TaskProviderSetupStatus, t: Translate = tra
       return t('auto.components.settings.TaskSourceProviderCard.statusChecking', 'Checking…')
     case 'ready':
       return t('auto.components.settings.TaskSourceProviderCard.statusReady', 'Ready')
+    case 'auth-unverified':
+      return t('settings.privacyMode.authUnverified', 'Authentication unverified')
     case 'connect-required':
       return t(
         'auto.components.settings.TaskSourceProviderCard.statusConnectRequired',

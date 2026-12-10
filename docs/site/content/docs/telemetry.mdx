@@ -13,6 +13,14 @@ This page describes optional product-usage telemetry in packaged Orca desktop bu
 - **Content boundaries.** Product telemetry is designed to exclude file contents, prompts, agent responses, terminal output, repo names, branch names, URLs, free-form local paths, and commit messages. This does not describe content you send through an enabled hosted feature or to an AI provider you configure.
 - **Opt-out controls.** `DO_NOT_TRACK=1` or `ORCA_TELEMETRY_DISABLED=1` disables product telemetry for supported launches. You can also turn it off in Settings → Privacy.
 
+## Privacy mode
+
+Turn on **Settings → Privacy → Privacy mode** on the Orca host you want to configure. It pauses product telemetry, automatic quota and balance checks, and automatic PR, checks, issue, and Linear reads. It also pauses background updates and rules downloads, provider prewarming, marketplace discovery, automatic AI naming and idle chat compaction, link previews, and passive remote images. Turning Privacy mode off restores your saved preferences.
+
+Sending chats, pushing code, manually refreshing quota or PRs, and manually checking for an Orca update still work. Orca can install a missing managed runtime when you launch an agent. Automations, bots, and quota-recovery workflows you configure can still run. Agent CLIs, websites, and external tools control their own connections.
+
+Orca refreshes governance policy and emergency update policy for governed team accounts. It refreshes the plugin revocation list at `https://orca.dev/plugins/kill-list.json` only while a revocable plugin is present, including bundled plugins installed on this host.
+
 ## What product telemetry contains
 
 Events include the Orca version, operating system (for example, `darwin`, `win32`, or `linux`), CPU architecture, coarse OS release, release channel (`stable` or `rc`), and random installation and session identifiers. The telemetry event schema restricts accepted fields and bounds their values. No hostname or local username is included.

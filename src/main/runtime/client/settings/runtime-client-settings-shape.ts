@@ -59,6 +59,7 @@ export type RuntimeClientSettings = Pick<
   | 'sourceControlGroupOrder'
   | 'sourceControlCompareAgainstUpstream'
   | 'prAutoRefresh'
+  | 'privacyModeEnabled'
   | 'diffShowWhitespace'
   | 'newTabMenuLayout'
   | 'floatingTerminalNewTabMenuLayout'
@@ -158,6 +159,7 @@ export type RuntimeClientSettingsUpdate = Pick<
   | 'nativeChatCiResultLines'
   | 'antigravityChatNaming'
   | 'prAutoRefresh'
+  | 'privacyModeEnabled'
   | 'newTabMenuLayout'
   | 'floatingTerminalNewTabMenuLayout'
 > & {

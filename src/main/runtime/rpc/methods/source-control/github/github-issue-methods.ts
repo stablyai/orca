@@ -1,3 +1,4 @@
+import { allowAutomaticTrackerReads } from '../../../../../../shared/privacy/privacy-policy'
 import { defineMethod } from '../../../core'
 import { UploadGitHubAttachment } from '../../../../../../shared/rpc-contract/github/github-attachment-params'
 import { claimClipboardImageUpload } from '../../clipboard/clipboard'
@@ -27,7 +28,9 @@ export const GITHUB_ISSUE_METHODS = [
     share: 'not-shared',
     params: Issue,
     handler: async (params, { runtime }) =>
-      runtime.getRepoIssue(params.repo, params.number, params.ownerRepo)
+      params.background === true && !allowAutomaticTrackerReads(runtime.getPrivacyPolicySettings())
+        ? null
+        : runtime.getRepoIssue(params.repo, params.number, params.ownerRepo)
   }),
   defineMethod({
     name: 'github.createIssue',

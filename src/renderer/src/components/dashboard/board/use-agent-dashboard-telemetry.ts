@@ -1,3 +1,4 @@
+import { allowBackgroundTelemetry } from '../../../../../shared/privacy/privacy-policy'
 import { useEffect } from 'react'
 import type { AgentDashboardSurface } from '../../../../../shared/telemetry/schemas/telemetry-agent-dashboard-event-schemas'
 import { getConsentState, track, trackWithResult } from '@/diagnostics/telemetry/telemetry'
@@ -6,11 +7,18 @@ import { useAppStore } from '@/store/index'
 
 export function useAgentDashboardTelemetry(surface: AgentDashboardSurface): void {
   const optedIn = useAppStore((state) => state.settings?.telemetry?.optedIn)
+  const telemetryAllowed = useAppStore((state) => allowBackgroundTelemetry(state.settings))
   useEffect(() => {
+    if (!telemetryAllowed) {
+      return
+    }
     track('agent_dashboard_opened', { surface })
-  }, [surface])
+  }, [surface, telemetryAllowed])
 
   useEffect(() => {
+    if (!telemetryAllowed) {
+      return
+    }
     let disposed = false
     let stopObserving: (() => void) | undefined
     let lastObservedDay = -1
@@ -41,5 +49,5 @@ export function useAgentDashboardTelemetry(surface: AgentDashboardSurface): void
       disposed = true
       stopObserving?.()
     }
-  }, [surface, optedIn])
+  }, [surface, optedIn, telemetryAllowed])
 }

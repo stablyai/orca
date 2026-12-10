@@ -1,3 +1,7 @@
+import {
+  allowAutomaticTrackerReads,
+  allowPassiveRemoteMedia
+} from '../../../shared/privacy/privacy-policy'
 import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
 import { OptionalGhAccountExpectation } from '../../../shared/rpc-contract/github/github-repo-target-params'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
@@ -37,8 +41,12 @@ export function registerGitHubWorkItemHandlers(store: Store, ipc: IpcHandleRegis
         sourceContext?: TaskSourceContext | null
         number: number
         ownerRepo?: GitHubOwnerRepo
+        background?: boolean
       }
     ) => {
+      if (args.background === true && !allowAutomaticTrackerReads(store.getSettings())) {
+        return null
+      }
       const repo = assertRegisteredGitHubRepo(args, store)
       // Polled per sidebar card with a linked issue.
       return readGitHubRepoUnlessWslStopped(
@@ -166,6 +174,9 @@ export function registerGitHubWorkItemHandlers(store: Store, ipc: IpcHandleRegis
         preview?: boolean
       }
     ) => {
+      if (args.preview === true && !allowPassiveRemoteMedia(store.getSettings())) {
+        return null
+      }
       const repo = assertRegisteredGitHubRepo(args, store)
       return getWorkItemByOwnerRepo(
         repo.path,

@@ -48,7 +48,13 @@ function isTelemetryConsentState(x: unknown): x is TelemetryConsentState {
   }
   if (e === 'disabled') {
     const r = (x as { reason?: unknown }).reason
-    return r === 'do_not_track' || r === 'orca_disabled' || r === 'ci' || r === 'user_opt_out'
+    return (
+      r === 'do_not_track' ||
+      r === 'orca_disabled' ||
+      r === 'ci' ||
+      r === 'user_opt_out' ||
+      r === 'privacy_mode'
+    )
   }
   return false
 }

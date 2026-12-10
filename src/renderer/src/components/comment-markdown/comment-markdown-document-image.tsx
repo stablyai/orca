@@ -1,3 +1,8 @@
+import {
+  allowPassiveRemoteMedia,
+  isRemoteMediaUrl
+} from '../../../../shared/privacy/privacy-policy'
+import { useAppStore } from '@/store/index'
 import React from 'react'
 import { GitHubBodyImageUrlsContext } from './comment-markdown-github-image-urls'
 import {
@@ -29,6 +34,7 @@ export function DocumentMarkdownImage({
   src?: string
   onLinkClick?: CommentMarkdownLinkClickHandler
 }): React.JSX.Element | null {
+  const remoteMediaAllowed = useAppStore((s) => allowPassiveRemoteMedia(s.settings))
   const imageUrls = React.useContext(GitHubBodyImageUrlsContext)
 
   const mapped = Boolean(src && imageUrls?.[src])
@@ -37,6 +43,13 @@ export function DocumentMarkdownImage({
   const [failedSrc, setFailedSrc] = React.useState<string | null>(null)
   if (attachment.src !== src || (mapped && !attachment.mapped)) {
     setAttachment({ src, mapped })
+  }
+  if (src && !remoteMediaAllowed && isRemoteMediaUrl(src)) {
+    return (
+      <AttachmentFallbackLink href={src} onLinkClick={onLinkClick}>
+        {alt?.trim() || src}
+      </AttachmentFallbackLink>
+    )
   }
   // Removing access data must not unmount an already-loaded attachment with the same identity.
   if (

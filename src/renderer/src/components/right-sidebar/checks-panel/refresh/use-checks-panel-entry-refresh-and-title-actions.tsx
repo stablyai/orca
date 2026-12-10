@@ -1,6 +1,7 @@
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/forge-credential-target'
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
+import { useAutomaticTrackerReads } from '@/store/github/refresh/use-automatic-tracker-reads'
 import React, { useCallback, useEffect, useRef } from 'react'
 import { ENTRY_REFRESH_GRACE_MS, shouldEntryRefresh } from './checks-entry-refresh'
 import { refreshHostedReviewCard } from '@/store/slices/hosted-review/hosted-review-card-refresh'
@@ -103,9 +104,10 @@ export function useChecksPanelEntryRefreshAndTitleActions(
     titleInputFocusTimerRef,
     titleInputRef
   } = model
+  const trackerReadsAllowed = useAutomaticTrackerReads(repo ? getRepoExecutionHostId(repo) : null)
   const handleEntryRefresh = useCallback(
     (options: { refreshChecks: boolean; refreshComments: boolean }) => {
-      if (!repo || !branch || !activeWorktreeId) {
+      if (!trackerReadsAllowed || !repo || !branch || !activeWorktreeId) {
         return
       }
       // Tab entry is automatic: preserve rate-limit guards and force only panes already known stale.
@@ -137,6 +139,7 @@ export function useChecksPanelEntryRefreshAndTitleActions(
       }
     },
     [
+      trackerReadsAllowed,
       activeGitLabReview,
       activeWorktree?.head,
       activeWorktreeId,
@@ -304,7 +307,7 @@ export function useChecksPanelEntryRefreshAndTitleActions(
     setEditingTitle,
     titleInputFocusTimerRef,
     setTitleDraft,
-    titleInputRef.current
+    titleInputRef
   ])
 
   const handleCancelEdit = useCallback(() => {

@@ -4,13 +4,17 @@ import { OrcaAccountService } from '../orca-profiles/orca-account-service'
 import { flushUnsavedCloudSessions } from '../orca-profiles/cloud-session/profile-cloud-session-owner'
 import { installOrcaServerSignIn, OrcaServerSignIn } from '../orca-profiles/orca-server-sign-in'
 import { GoogleConnect, installGoogleConnect } from '../google/google-connect'
+import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import type { BotController } from '../bots/bot-controller'
 import type { ConnectorCloud } from '../connector-cloud/connector-cloud'
 import type { OrcadRelay } from './orcad-relay'
 import type { BackendServiceCleanup } from '../backend/service-composition'
 import { orcadServedProfileId } from './orcad-served-profile'
 import type * as OrcadConnector from './orcad-connector'
-import { scheduleTeamPolicyRefresh } from '../orca-profiles/cloud-auth/team-policy-refresh'
+import {
+  allowCloudPolicyRefresh,
+  scheduleTeamPolicyRefresh
+} from '../orca-profiles/cloud-auth/team-policy-refresh'
 
 /** The daemon's relay host and its Orca account, which signs the relay in and out. */
 export async function installOrcadRelayAndAccount(
@@ -34,6 +38,7 @@ export async function installOrcadConnectorHost(
 /** orcad's Orca account: signed in only through a client that relays the code, never a browser here. */
 export function installOrcadOrcaAccount(
   runtime: {
+    requireStore: () => Pick<RuntimeStore, 'getSettings' | 'onSettingsChanged'>
     bots: Pick<BotController, 'list'>
     serveOrcaProfile: (profileId: string) => void
     getConnectorCloud: () => Pick<
@@ -75,8 +80,9 @@ export function installOrcadOrcaAccount(
   })
   const server = new OrcaServerSignIn({ account })
   installOrcaServerSignIn(server)
-  server.startDailyRefresh()
-  registerCleanup(scheduleTeamPolicyRefresh(account))
+  const store = runtime.requireStore()
+  server.startDailyRefresh(() => allowCloudPolicyRefresh(store.getSettings()))
+  registerCleanup(scheduleTeamPolicyRefresh(account, store))
   // A rotation saved only in memory would be replayed after restart and end the session family.
   getAppEnvironment().onWillQuit(flushUnsavedCloudSessions)
   registerCleanup(() => installOrcaServerSignIn(null))

@@ -1,3 +1,4 @@
+import { allowBackgroundProviderProbes } from '../../../shared/privacy/privacy-policy'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { startCodexHooks } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
@@ -62,6 +63,7 @@ export function startOrcadManagedAgentHooks(
     // Every orcad host defers this; it pays off on WSL, where finding codex stats Windows-drive PATH.
     startAfter: published.promise,
     isEnabled: () => isAgentStatusHooksEnabledForAgent(getSettings(), 'codex'),
+    allowBackgroundProbe: () => allowBackgroundProviderProbes(getSettings()),
     resolveLaunchHome: () => null
   })
   void adoptLoginShellAgentHomes().then(() =>

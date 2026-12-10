@@ -10,7 +10,12 @@ import { OnboardingInlineCommandTerminal } from './OnboardingInlineCommandTermin
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
-type GitHubSetupState = 'checking' | 'connected' | 'not-installed' | 'not-authenticated'
+type GitHubSetupState =
+  | 'checking'
+  | 'connected'
+  | 'not-installed'
+  | 'not-authenticated'
+  | 'unverified'
 
 function getGitHubSetupState(
   status: ReturnType<typeof useAppStore.getState>['preflightStatus']
@@ -21,7 +26,11 @@ function getGitHubSetupState(
   if (!status.gh.installed) {
     return 'not-installed'
   }
-  return status.gh.authenticated ? 'connected' : 'not-authenticated'
+  return status.gh.authenticated === null
+    ? 'unverified'
+    : status.gh.authenticated
+      ? 'connected'
+      : 'not-authenticated'
 }
 
 export function GitHubRow(props: { compact?: boolean } = {}): React.JSX.Element {
@@ -62,7 +71,9 @@ export function GitHubRow(props: { compact?: boolean } = {}): React.JSX.Element 
                 </IntegrationStatusPill>
               ) : (
                 <IntegrationStatusPill tone="neutral">
-                  {t('auto.components.onboarding.IntegrationsStep.c1547656f0', 'Checking…')}
+                  {state === 'unverified'
+                    ? t('settings.privacyMode.authUnverified', 'Authentication unverified')
+                    : t('auto.components.onboarding.IntegrationsStep.c1547656f0', 'Checking…')}
                 </IntegrationStatusPill>
               )}
             </div>
@@ -102,7 +113,13 @@ export function GitHubRow(props: { compact?: boolean } = {}): React.JSX.Element 
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => void refreshPreflightStatus({ force: true, wakeWslDistro: true })}
+              onClick={() =>
+                void refreshPreflightStatus({
+                  force: true,
+                  wakeWslDistro: true,
+                  userInitiated: true
+                })
+              }
             >
               {t('auto.components.onboarding.IntegrationsStep.80e3ce0bc9', 'Re-check')}
             </Button>

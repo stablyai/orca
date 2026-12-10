@@ -20,14 +20,20 @@ export const rateLimitsApi = {
   refresh: (displayedAccounts?: readonly RuntimeTargetUsageProvider[]): Promise<RateLimitState> =>
     ipcRenderer.invoke('rateLimits:refresh', displayedAccounts),
   refreshOnOwnerReturn: (): Promise<void> => ipcRenderer.invoke('rateLimits:refreshOnOwnerReturn'),
-  refreshCodexForTarget: (target: RateLimitRuntimeTarget): Promise<RateLimitState> =>
-    ipcRenderer.invoke('rateLimits:refreshCodexForTarget', target),
+  refreshCodexForTarget: (
+    target: RateLimitRuntimeTarget,
+    explicit?: boolean
+  ): Promise<RateLimitState> =>
+    ipcRenderer.invoke('rateLimits:refreshCodexForTarget', target, explicit),
   consumeCodexResetCredit: (): Promise<CodexRateLimitResetResult> =>
     ipcRenderer.invoke('rateLimits:consumeCodexResetCredit'),
   useClaudeResetGrant: (request: UseClaudeResetGrantRequest): Promise<ClaudeRateLimitResetResult> =>
     ipcRenderer.invoke('rateLimits:useClaudeResetGrant', request),
-  refreshClaudeForTarget: (target: RateLimitRuntimeTarget): Promise<RateLimitState> =>
-    ipcRenderer.invoke('rateLimits:refreshClaudeForTarget', target),
+  refreshClaudeForTarget: (
+    target: RateLimitRuntimeTarget,
+    explicit?: boolean
+  ): Promise<RateLimitState> =>
+    ipcRenderer.invoke('rateLimits:refreshClaudeForTarget', target, explicit),
   fetchInactiveClaudeAccounts: (nativeChatPreview?: boolean, force?: boolean): Promise<void> =>
     ipcRenderer.invoke('rateLimits:fetchInactiveClaudeAccounts', nativeChatPreview, force),
   fetchInactiveCodexAccounts: (force?: boolean): Promise<void> =>

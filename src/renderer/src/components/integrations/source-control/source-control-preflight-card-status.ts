@@ -12,7 +12,7 @@ import type {
 
 type CliStatus = {
   installed?: boolean
-  authenticated?: boolean
+  authenticated?: boolean | null
 }
 
 export type CliProviderCardState =
@@ -21,6 +21,7 @@ export type CliProviderCardState =
   | 'not-installed'
   | 'not-authenticated'
   | 'unavailable'
+  | 'unverified'
 
 export function deriveCliProviderCardState(input: {
   cliStatus?: CliStatus
@@ -43,7 +44,11 @@ export function deriveCliProviderCardState(input: {
   if (!input.cliStatus.installed) {
     return 'not-installed'
   }
-  return input.cliStatus.authenticated ? 'connected' : 'not-authenticated'
+  return input.cliStatus.authenticated === null
+    ? 'unverified'
+    : input.cliStatus.authenticated
+      ? 'connected'
+      : 'not-authenticated'
 }
 
 export type PreflightCardStatuses = {
@@ -85,11 +90,13 @@ export function usePreflightCardStatuses(
 
   const refresh = (): void => {
     setRefreshing(true)
-    void refreshPreflightStatus({ force: true, wakeWslDistro: true }).finally(() => {
-      if (mountedRef.current) {
-        setRefreshing(false)
+    void refreshPreflightStatus({ force: true, wakeWslDistro: true, userInitiated: true }).finally(
+      () => {
+        if (mountedRef.current) {
+          setRefreshing(false)
+        }
       }
-    })
+    )
   }
 
   return {

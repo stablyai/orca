@@ -1,3 +1,4 @@
+import { allowAutomaticTrackerReads } from '../../shared/privacy/privacy-policy'
 import { BrowserWindow, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 import { STAR_NAG_INITIAL_THRESHOLD } from '../../shared/feature-education/star-nag/star-nag-threshold'
@@ -67,7 +68,7 @@ export class StarNagService {
   }
 
   registerIpcHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
-    ipc.handle('star-nag:dismiss', () => this.dismiss())
+    ipc.handle('star-nag:dismiss', () => this.defer('dismissed'))
     ipc.handle('star-nag:later', () => this.defer('later'))
     ipc.handle('star-nag:complete', () => this.markCompleted())
     ipc.handle('star-nag:disable', () => this.disable())
@@ -99,7 +100,11 @@ export class StarNagService {
     source: StarNagPromptSource,
     surface: StarNagSurface = 'card'
   ): Promise<boolean> {
-    if (this.promptVisible || this.evaluating) {
+    if (
+      this.promptVisible ||
+      this.evaluating ||
+      !allowAutomaticTrackerReads(this.store.getSettings())
+    ) {
       return false
     }
     this.setEvaluating(true)
@@ -230,11 +235,6 @@ export class StarNagService {
     this.promptSession = null
     this.agentValueMoment.clear()
     this.broadcastHide()
-  }
-
-  /** Keep legacy threshold fields coherent for old builds/dashboards while applying cross-version dismissal cooldown. */
-  private dismiss(): void {
-    this.defer('dismissed')
   }
 
   private defer(outcome: Extract<StarNagOutcome, 'dismissed' | 'later'>): void {

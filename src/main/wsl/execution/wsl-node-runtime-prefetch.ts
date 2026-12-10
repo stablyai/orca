@@ -1,3 +1,4 @@
+import { allowBackgroundUpdatesAndRules } from '../../../shared/privacy/privacy-policy'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
@@ -69,11 +70,11 @@ async function runPrefetch(options: WslNodeRuntimePrefetchOptions): Promise<void
 
 export type WslNodeRuntimePrefetchWiring = WslNodeRuntimePrefetchOptions & {
   store: {
-    getSettings: () => Pick<GlobalSettings, 'experimentalWslHosts'>
+    getSettings: () => Pick<GlobalSettings, 'experimentalWslHosts' | 'privacyModeEnabled'>
     onSettingsChanged: (
       listener: (
         updates: Partial<GlobalSettings>,
-        settings: Pick<GlobalSettings, 'experimentalWslHosts'>
+        settings: Pick<GlobalSettings, 'experimentalWslHosts' | 'privacyModeEnabled'>
       ) => void
     ) => unknown
   }
@@ -87,13 +88,22 @@ export function wireWslNodeRuntimePrefetch(wiring: WslNodeRuntimePrefetchWiring)
   const schedule = wiring.schedule ?? scheduleAfterStartup
   let scheduled = false
   const consider = (enabled: boolean): void => {
-    if (scheduled || !enabled || !gateOpen()) {
+    if (
+      scheduled ||
+      !enabled ||
+      !gateOpen() ||
+      !allowBackgroundUpdatesAndRules(wiring.store.getSettings())
+    ) {
       return
     }
     scheduled = true
     schedule(() => {
       // Turned off during the delay: skip, and let a later turn-on schedule again.
-      if (!gateOpen() || !isWslHostsSettingOn(wiring.store.getSettings())) {
+      if (
+        !gateOpen() ||
+        !isWslHostsSettingOn(wiring.store.getSettings()) ||
+        !allowBackgroundUpdatesAndRules(wiring.store.getSettings())
+      ) {
         scheduled = false
         return
       }
@@ -102,7 +112,7 @@ export function wireWslNodeRuntimePrefetch(wiring: WslNodeRuntimePrefetchWiring)
   }
   consider(isWslHostsSettingOn(wiring.store.getSettings()))
   wiring.store.onSettingsChanged((updates, settings) => {
-    if ('experimentalWslHosts' in updates) {
+    if ('experimentalWslHosts' in updates || 'privacyModeEnabled' in updates) {
       consider(isWslHostsSettingOn(settings))
     }
   })

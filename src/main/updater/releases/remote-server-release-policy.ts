@@ -71,9 +71,10 @@ export type RemoteServerReleaseDeps = {
 export function readTeamRemoteServerPolicyContext(
   settingsReader?: RemoteServerPolicySettingsReader | null
 ): RemoteServerPolicyContext {
+  const team = getActiveTeamCapabilities()
   return {
-    teamPolicy: getActiveTeamCapabilities()?.teamPolicy,
-    emergencyFloor: getEmergencyUpdateFloor(),
+    teamPolicy: team?.teamPolicy,
+    emergencyFloor: team ? getEmergencyUpdateFloor() : null,
     memberChannel: null,
     getUpdateDelayDays: settingsReader
       ? () => normalizeUpdateDelayDays(settingsReader.getSettings().updateDelayDays)

@@ -155,6 +155,7 @@ export function useChecksPanelReviewLinkActions(
           return
         }
         await fetchHostedReviewForBranch(repo.path, branch, {
+          userRefresh: true,
           repoId: repo.id,
           repoOwnerExecutionHostId: activeWorktree.hostId,
           linkedGitHubPR: null,

@@ -7,9 +7,10 @@ import type {
 
 export type PreflightStatus = {
   git: { installed: boolean }
-  gh: { installed: boolean; authenticated: boolean }
+  authChecksSkipped?: true
+  gh: { installed: boolean; authenticated: boolean | null }
   /** Absent on payloads predating GitLab support. */
-  glab?: { installed: boolean; authenticated: boolean }
+  glab?: { installed: boolean; authenticated: boolean | null }
   bitbucket?: { configured: boolean; authenticated: boolean; account: string | null }
   azureDevOps?: {
     configured: boolean
@@ -45,7 +46,11 @@ export type PreflightRuntimeContext = {
 
 export type PreflightApi = {
   check: (
-    args?: PreflightRuntimeContext & { force?: boolean; wakeWslDistro?: boolean }
+    args?: PreflightRuntimeContext & {
+      force?: boolean
+      wakeWslDistro?: boolean
+      userInitiated?: boolean
+    }
   ) => Promise<PreflightStatus>
   /** Complete by default; background callers opt into host-owned enabled preferences. */
   detectAgents: (

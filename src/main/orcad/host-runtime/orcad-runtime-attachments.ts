@@ -125,7 +125,7 @@ export async function startOrcadManagedRuntimeReleases(runtime: OrcaRuntimeServi
   const { reclaimManagedRuntimeReleasesAtLaunch, startManagedRuntimeAutoUpdates } =
     await import('../../runtime/rpc/methods/host-management/managed-runtime-install')
   reclaimManagedRuntimeReleasesAtLaunch(runtime)
-  startManagedRuntimeAutoUpdates()
+  startManagedRuntimeAutoUpdates(runtime)
 }
 
 export function registerOrcadRuntimeShutdownSteps(

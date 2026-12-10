@@ -64,6 +64,14 @@ export function useTaskSourceProviderReadiness(
     reviewReadyForConnection &&
     preflightStatus?.glab?.installed === true &&
     preflightStatus.glab.authenticated === true
+  const githubAuthUnverified =
+    reviewReadyForConnection &&
+    preflightStatus?.gh.installed === true &&
+    preflightStatus.gh.authenticated === null
+  const gitlabAuthUnverified =
+    reviewReadyForConnection &&
+    preflightStatus?.glab?.installed === true &&
+    preflightStatus.glab.authenticated === null
   const jiraChecking = jiraStatusContextKey !== providerRuntimeContextKey || !jiraStatusChecked
   const jiraConnected = !jiraChecking && jiraStatus.connected === true
   const linearChecking =
@@ -76,12 +84,14 @@ export function useTaskSourceProviderReadiness(
     return {
       github: {
         connected: githubConnected,
+        authUnverified: githubAuthUnverified,
         checking: reviewChecking,
         unavailable: reviewUnavailable,
         visible: visible.has('github')
       },
       gitlab: {
         connected: gitlabConnected,
+        authUnverified: gitlabAuthUnverified,
         checking: reviewChecking,
         unavailable: reviewUnavailable,
         visible: visible.has('gitlab')
@@ -102,7 +112,9 @@ export function useTaskSourceProviderReadiness(
     }
   }, [
     githubConnected,
+    githubAuthUnverified,
     gitlabConnected,
+    gitlabAuthUnverified,
     jiraChecking,
     jiraConnected,
     linearChecking,

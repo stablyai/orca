@@ -1,3 +1,4 @@
+import { allowBackgroundTelemetry } from '../../../../../shared/privacy/privacy-policy'
 import { useEffect, useState } from 'react'
 import { ShieldCheck } from 'lucide-react'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -12,16 +13,24 @@ import {
 } from '../../../diagnostics/telemetry/telemetry'
 import { useAppStore } from '../../../store/index'
 import { PrivacyDiagnosticsSection } from './PrivacyDiagnosticsSection'
-import { PRIVACY_SETTING_ANCHORS } from './privacy-search'
+import { PRIVACY_SETTING_ANCHORS, privacyModeTitle, privacyModeDescription } from './privacy-search'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import {
+  useHostSetting,
+  useSettingsHostLabel,
+  getHostSettingUnsupportedNote
+} from '../host-scope/use-host-setting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 
 export type EnvBlockedReason = 'do_not_track' | 'orca_disabled' | 'ci'
 export type BlockedReason = { kind: 'env'; reason: EnvBlockedReason }
 
 type PrivacyPaneProps = {
   settings: GlobalSettings
+  hostScope: SettingsHostScope
 }
 
 const PRIVACY_PANE_BLOCKED_HELPER_ID = 'privacy-pane-blocked-helper'
@@ -55,12 +64,29 @@ export function computeBlockedReason(consent: TelemetryConsentState | null): Blo
   return null
 }
 
-export function PrivacyPane({ settings }: PrivacyPaneProps): React.JSX.Element {
+export function PrivacyPane({ settings, hostScope }: PrivacyPaneProps): React.JSX.Element {
   const t = useTranslate()
   const [consent, setConsent] = useState<TelemetryConsentState | null>(null)
   const [inFlight, setInFlight] = useState(false)
+  const [savingMode, setSavingMode] = useState(false)
   const mountedRef = useMountedRef()
   const fetchSettings = useAppStore((s) => s.fetchSettings)
+  const updateSettings = useAppStore((s) => s.updateSettingsOrThrow)
+  const privacyModeEnabled = !allowBackgroundTelemetry(settings)
+  const hostName = useSettingsHostLabel(hostScope.target)
+  const {
+    setting: hostPrivacy,
+    readOnly,
+    update: updateHostPrivacy
+  } = useHostSetting({
+    owner: hostScope.target,
+    available: hostScope.available,
+    settingKey: 'privacyModeEnabled',
+    localSettings: settings,
+    updateLocalSettings: updateSettings,
+    updateFailedMessage: t('settings.privacyMode.saveFailed', 'Could not save Privacy mode.')
+  })
+  const hostPrivacyEnabled = hostPrivacy.state === 'ready' && hostPrivacy.value
 
   useEffect(() => {
     let stale = false
@@ -72,13 +98,13 @@ export function PrivacyPane({ settings }: PrivacyPaneProps): React.JSX.Element {
     return () => {
       stale = true
     }
-  }, [settings.telemetry?.optedIn])
+  }, [settings.telemetry?.optedIn, privacyModeEnabled])
 
   const blocked = computeBlockedReason(consent)
-  const toggleChecked = settings.telemetry?.optedIn === true
+  const toggleChecked = !privacyModeEnabled && settings.telemetry?.optedIn === true
 
   const handleToggle = async (): Promise<void> => {
-    if (blocked || inFlight) {
+    if (privacyModeEnabled || blocked || inFlight) {
       return
     }
     setInFlight(true)
@@ -92,8 +118,30 @@ export function PrivacyPane({ settings }: PrivacyPaneProps): React.JSX.Element {
     }
   }
 
+  const togglePrivacyMode = (): void => {
+    setSavingMode(true)
+    void updateHostPrivacy(!hostPrivacyEnabled).finally(() => {
+      if (mountedRef.current) {
+        setSavingMode(false)
+      }
+    })
+  }
+
   return (
     <SettingsGroup id={PRIVACY_SETTING_ANCHORS.overview}>
+      <div id={PRIVACY_SETTING_ANCHORS.mode}>
+        <SettingsSwitchRow
+          label={privacyModeTitle(t)}
+          description={
+            hostPrivacy.state === 'unsupported' || readOnly
+              ? getHostSettingUnsupportedNote(hostName, t)
+              : privacyModeDescription(t)
+          }
+          checked={hostPrivacyEnabled}
+          disabled={hostPrivacy.state !== 'ready' || readOnly || savingMode || inFlight}
+          onChange={togglePrivacyMode}
+        />
+      </div>
       <div
         id={PRIVACY_SETTING_ANCHORS.usageData}
         data-settings-row=""
@@ -127,7 +175,7 @@ export function PrivacyPane({ settings }: PrivacyPaneProps): React.JSX.Element {
             'Share anonymous usage data'
           )}
           aria-describedby={blocked ? PRIVACY_PANE_BLOCKED_HELPER_ID : undefined}
-          disabled={blocked !== null || inFlight}
+          disabled={privacyModeEnabled || savingMode || blocked !== null || inFlight}
           onCheckedChange={() => void handleToggle()}
         />
       </div>

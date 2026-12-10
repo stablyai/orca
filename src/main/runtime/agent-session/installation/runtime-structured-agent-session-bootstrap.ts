@@ -1,3 +1,4 @@
+import { allowBackgroundAiHelpers } from '../../../../shared/privacy/privacy-policy'
 import { crewChatStatusChange } from '../../orchestration/crew/crew-changes'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../launch/structured-agent-launch-support'
 import {
@@ -182,7 +183,10 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         onTick: context.onIdleSweepTick
       },
       idleCompaction: {
-        enabled: () => context.requireStore().getSettings().nativeChatIdleCompaction !== false
+        enabled: () => {
+          const settings = context.requireStore().getSettings()
+          return allowBackgroundAiHelpers(settings) && settings.nativeChatIdleCompaction !== false
+        }
       },
       nativeChatVisuals: {
         isEnabled: () => context.requireStore().getSettings().nativeChatInlineVisuals !== false

@@ -5,7 +5,7 @@ import type { ClaudeRejectedToken } from '../providers/claude/claude-usage-fetch
 import { INACTIVE_FETCH_DEBOUNCE_MS } from './service-types'
 
 export type InactiveClaudeFetchHost = {
-  isEnabled: (nativeChatPreview: boolean) => boolean
+  isEnabled: (nativeChatPreview: boolean, explicit: boolean) => boolean
   isStopped: () => boolean
   getLastFetchAt: () => number
   setLastFetchAt: (at: number) => void
@@ -14,7 +14,7 @@ export type InactiveClaudeFetchHost = {
   isCurrentAccount: (accountId: string) => boolean
   isRetryAfterActive: (limits: ProviderRateLimits | null) => boolean
   getGeneration: () => number
-  beginCycle: () => { controller: AbortController; signal: AbortSignal }
+  beginCycle: (explicit: boolean) => { controller: AbortController; signal: AbortSignal }
   finishCycle: (controller: AbortController) => void
   readsByHome: () => Map<string, Promise<ProviderRateLimits>>
   allowUsagePanelSupplement: () => boolean
@@ -63,7 +63,7 @@ export async function runInactiveClaudeAccountsCoordinator(
   nativeChatPreview: boolean,
   force: boolean
 ): Promise<void> {
-  if (!host.isEnabled(nativeChatPreview) || host.isStopped()) {
+  if (!host.isEnabled(nativeChatPreview, force) || host.isStopped()) {
     return
   }
   const active = host.getActivePass()
@@ -158,7 +158,7 @@ export async function runInactiveClaudeAccountsPass(
   force: boolean,
   activeSignalRef?: { signal: AbortSignal | null }
 ): Promise<void> {
-  if (!host.isEnabled(nativeChatPreview) || host.isStopped()) {
+  if (!host.isEnabled(nativeChatPreview, force) || host.isStopped()) {
     return
   }
   if (!force && Date.now() - host.getLastFetchAt() < INACTIVE_FETCH_DEBOUNCE_MS) {
@@ -172,7 +172,7 @@ export async function runInactiveClaudeAccountsPass(
     return
   }
   const fetchGeneration = host.getGeneration()
-  const { controller, signal } = host.beginCycle()
+  const { controller, signal } = host.beginCycle(force)
   if (activeSignalRef) {
     activeSignalRef.signal = signal
   }
@@ -181,7 +181,7 @@ export async function runInactiveClaudeAccountsPass(
     signal.aborted ||
     host.isStopped() ||
     fetchGeneration !== host.getGeneration() ||
-    !host.isEnabled(nativeChatPreview)
+    !host.isEnabled(nativeChatPreview, force)
 
   accounts.forEach(({ id }) => host.fetching.add(id))
   host.pushToRenderer()

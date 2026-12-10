@@ -86,6 +86,7 @@ export function useSourceControlCreatePrIntentProbes({
       try {
         // The user's Create PR: it may start the repo's stopped WSL distro (E9).
         result = await getHostedReviewCreationEligibility({
+          userInitiated: true,
           wakeWslDistro: true,
           repoPath: activeRepo.path,
           repoId: activeRepo.id,

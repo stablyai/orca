@@ -1,3 +1,7 @@
+import {
+  allowPassiveRemoteMedia,
+  type PrivacyPolicySettings
+} from '../../../../shared/privacy/privacy-policy'
 import { isKnownRasterImageMimeType } from '../../../../shared/file-preview/raster-image-preview-limits'
 import { getMainHttpClient } from '../../../network/http-client'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
@@ -8,13 +12,22 @@ export const REPO_ICON_FETCH_TIMEOUT_MS = 5_000
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
 
+export const REPO_ICON_PAUSED = Symbol('repo icon paused')
+
 export type RepoIconFetch = (url: string, init: RequestInit) => Promise<Response>
 export type FetchedRepoIcon = { mimeType: string; bytes: Uint8Array }
 
 /** This host's fetch for icons; the desktop net.fetch wrapper rejects manual redirects. */
-export const runtimeIconFetch: RepoIconFetch = (url, init) => {
-  const manualRedirectFetch = getRuntimeDesktopSurface().fetchRepoIcon
-  return manualRedirectFetch ? manualRedirectFetch(url, init) : getMainHttpClient().fetch(url, init)
+export function runtimeIconFetch(settings: () => PrivacyPolicySettings): RepoIconFetch {
+  return (url, init) => {
+    if (!allowPassiveRemoteMedia(settings())) {
+      return Promise.reject(REPO_ICON_PAUSED)
+    }
+    const manualRedirectFetch = getRuntimeDesktopSurface().fetchRepoIcon
+    return manualRedirectFetch
+      ? manualRedirectFetch(url, init)
+      : getMainHttpClient().fetch(url, init)
+  }
 }
 
 function httpsUrl(raw: string, base?: URL): URL | null {
@@ -88,7 +101,10 @@ export async function fetchRemoteRepoIcon(
           : null
     }
     return null
-  } catch {
+  } catch (error) {
+    if (error === REPO_ICON_PAUSED) {
+      throw error
+    }
     return null
   }
 }

@@ -62,6 +62,6 @@ export function registerLazyRareIpcHandlers(store: Store): void {
   })
   registerLazyIpcHandleGroup(LINK_PREVIEW_IPC_CHANNELS, async (ipc) => {
     const { registerLinkPreviewHandlers } = await import('../link-preview')
-    registerLinkPreviewHandlers(ipc)
+    registerLinkPreviewHandlers(ipc, () => store.getSettings())
   })
 }

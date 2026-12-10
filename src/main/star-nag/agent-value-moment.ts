@@ -1,3 +1,4 @@
+import { allowAutomaticTrackerReads } from '../../shared/privacy/privacy-policy'
 import { app } from 'electron'
 import { checkOrcaStarred } from '../github/client/fetch/orca-star'
 import type { Store } from '../persistence/loading-store/store'
@@ -27,7 +28,11 @@ export class StarNagAgentValueMoment {
   }
 
   async prepare(): Promise<AgentValueMomentPreparation> {
-    if (this.wasConsumed() || this.deps.isEvaluating()) {
+    if (
+      this.wasConsumed() ||
+      this.deps.isEvaluating() ||
+      !allowAutomaticTrackerReads(this.deps.store.getSettings())
+    ) {
       return { status: 'skipped' }
     }
     const ui = this.deps.store.getUI()

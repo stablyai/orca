@@ -179,7 +179,7 @@ describe('RateLimitService provider refresh races', () => {
     const kimi = Promise.withResolvers<ProviderRateLimits>()
     vi.mocked(fetchKimiRateLimits).mockReturnValueOnce(kimi.promise)
     const global = service.refresh()
-    const scoped = service.refresh(['claude', 'codex'])
+    const scoped = service.refresh(['claude', 'codex'], { explicit: true })
     kimi.resolve(okReading('kimi', 44))
     await global
     expect(await scoped).toMatchObject({
@@ -488,6 +488,65 @@ describe('RateLimitService provider refresh races', () => {
     auth.resolve({ envPatch: {}, provenance: 'system', configDir: '/claude' })
     expect((await pending).muse?.session?.usedPercent).toBe(60)
     expect(signal?.aborted).toBe(true)
+  })
+
+  it('cancels background quota reads while paused and settles explicit refreshes', async () => {
+    const service = new RateLimitService()
+    wirePolicy(service, { disabledTuiAgents: [], statusBarItems: ['codex', 'antigravity'] })
+    const started = Promise.withResolvers<AbortSignal | undefined>()
+    const finished = Promise.withResolvers<ProviderRateLimits>()
+    vi.mocked(fetchCodexRateLimits).mockImplementationOnce((options) => {
+      started.resolve(options?.signal)
+      return finished.promise
+    })
+    const pending = service.refresh(['codex'])
+    const signal = await started.promise
+    service.setUsageNetworkPaused(true)
+    finished.resolve(okReading('codex', 30))
+    expect(signal?.aborted).toBe(true)
+    expect((await pending).codex?.session).toBeNull()
+
+    expect(service.requestUsageReading('codex')).toBe(false)
+    expect((await service.refreshCodexForTarget()).codex?.status).toBe('unavailable')
+    const refreshed = await service.refreshCodexForTarget(undefined, true)
+    expect(refreshed.codex?.status).toBe('ok')
+    expect(refreshed.codex?.session?.usedPercent).toBe(22)
+    service.stop()
+  })
+
+  it('runs only a user-requested full quota refresh while paused and settles each reading', async () => {
+    const service = new RateLimitService()
+    wirePolicy(service, { disabledTuiAgents: [], statusBarItems: ['claude', 'codex', 'kimi'] })
+    service.setUsageNetworkPaused(true)
+    try {
+      const accounts = ['claude', 'codex'] as const
+      const background = await service.refresh(accounts)
+      expect([
+        background.claude?.status,
+        background.codex?.status,
+        background.kimi?.status
+      ]).toEqual(['unavailable', 'unavailable', 'unavailable'])
+      expect(fetchActiveClaudeRateLimits).not.toHaveBeenCalled()
+      expect(fetchCodexRateLimits).not.toHaveBeenCalled()
+      expect(fetchKimiRateLimits).not.toHaveBeenCalled()
+
+      const manual = await service.refresh(accounts, { explicit: true })
+      expect(
+        [manual.claude, manual.codex, manual.kimi].map((reading) => [
+          reading?.status,
+          reading?.session?.usedPercent
+        ])
+      ).toEqual([
+        ['ok', 11],
+        ['ok', 22],
+        ['ok', 44]
+      ])
+      expect(fetchActiveClaudeRateLimits).toHaveBeenCalledTimes(1)
+      expect(fetchCodexRateLimits).toHaveBeenCalledTimes(1)
+      expect(fetchKimiRateLimits).toHaveBeenCalledTimes(1)
+    } finally {
+      service.stop()
+    }
   })
 
   it('drops the previous Codex bars once the login has no usage to read', async () => {

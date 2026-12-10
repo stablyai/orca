@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import { useAutomaticTrackerReadsForHost } from '@/store/github/refresh/use-automatic-tracker-reads'
 import { Gauge, RefreshCw } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
@@ -83,6 +85,7 @@ export function useGitHubRateLimitSnapshot(
   snapshot: GitHubRateLimitSnapshot | null
   hasError: boolean
   isFetching: boolean
+  automaticReadsAllowed: boolean
   refresh: (force?: boolean) => Promise<void>
 } {
   const [snapshot, setSnapshot] = useState<GitHubRateLimitSnapshot | null>(null)
@@ -90,7 +93,8 @@ export function useGitHubRateLimitSnapshot(
   const [isFetching, setIsFetching] = useState(false)
   const latestToken = useRef(0)
   const hasSnapshot = useRef(false)
-  const autoRefresh = options?.autoRefresh ?? true
+  const allowed = useAutomaticTrackerReadsForHost(runtimeTargetEnvironmentId(target))
+  const autoRefresh = allowed && (options?.autoRefresh ?? true)
 
   const refresh = useCallback(
     async (force = false): Promise<void> => {
@@ -140,7 +144,7 @@ export function useGitHubRateLimitSnapshot(
     })
   }, [autoRefresh, refresh])
 
-  return { snapshot, hasError, isFetching, refresh }
+  return { snapshot, hasError, isFetching, refresh, automaticReadsAllowed: allowed }
 }
 
 function GitHubRateLimitRows({
@@ -191,7 +195,8 @@ export function GitHubRateLimitPanel({
   target: RuntimeClientTarget
 }): React.JSX.Element {
   const t = useTranslate()
-  const { snapshot, hasError, isFetching, refresh } = useGitHubRateLimitSnapshot(target)
+  const { snapshot, hasError, isFetching, refresh, automaticReadsAllowed } =
+    useGitHubRateLimitSnapshot(target)
   const budgetScope = useProviderRateLimitScope(target, 'GitHub')
 
   return (
@@ -241,10 +246,15 @@ export function GitHubRateLimitPanel({
         <GitHubRateLimitRows snapshot={snapshot} />
       ) : (
         <div className="text-xs text-muted-foreground">
-          {t(
-            'auto.components.github.github.rate.limit.display.5509443543',
-            'Loading GitHub API budget…'
-          )}
+          {!automaticReadsAllowed && !isFetching
+            ? t(
+                'settings.privacyMode.budgetPaused',
+                'Automatic reads paused. Refresh to load the API budget.'
+              )
+            : t(
+                'auto.components.github.github.rate.limit.display.5509443543',
+                'Loading GitHub API budget…'
+              )}
         </div>
       )}
     </div>

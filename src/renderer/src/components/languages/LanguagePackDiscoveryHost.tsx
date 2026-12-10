@@ -1,3 +1,4 @@
+import { allowBackgroundUpdatesAndRules } from '../../../../shared/privacy/privacy-policy'
 import React, { Suspense, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
@@ -28,6 +29,7 @@ export function LanguagePackDiscoveryHost({
   }
 
   const eligible =
+    allowBackgroundUpdatesAndRules(settings) &&
     onboardingKnown &&
     persistedUIReady &&
     !onboardingVisible &&

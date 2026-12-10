@@ -65,7 +65,7 @@ function failureState(
 export type PrSidebarLoadDeps = {
   fetchForBranch: (
     worktreeId: string,
-    args: { branch: string; linkedGitHubPR?: number | null }
+    args: { branch: string; linkedGitHubPR?: number | null; userRefresh?: boolean }
   ) => Promise<GitHubPrReadOutcome<HostedReviewInfo | null>>
   // Resolve persisted links in parallel so closed/merged PRs add no serial read.
   fetchWorktreeGitHubPRLink: (worktreeId: string) => Promise<WorktreeGitHubPRLink>
@@ -161,14 +161,19 @@ export async function loadPrBranchReview(
   const readHint = () =>
     (hintRead ??= kept
       ? Promise.resolve(kept)
-      : deps.fetchForBranch(args.worktreeId, { branch: args.branch }).then((outcome) =>
-          outcome.ok
-            ? {
-                number: outcome.result?.provider === 'github' ? outcome.result.number : null,
-                readAt: Date.now()
-              }
-            : null
-        ))
+      : deps
+          .fetchForBranch(args.worktreeId, {
+            branch: args.branch,
+            ...(args.refresh ? { userRefresh: true } : {})
+          })
+          .then((outcome) =>
+            outcome.ok
+              ? {
+                  number: outcome.result?.provider === 'github' ? outcome.result.number : null,
+                  readAt: Date.now()
+                }
+              : null
+          ))
   // The link isn't known yet: with no PR read before, start the hint alongside it (a linked PR wastes it);
   // a link that changed since the last read waits for the hint instead.
   const [link] = await Promise.all([

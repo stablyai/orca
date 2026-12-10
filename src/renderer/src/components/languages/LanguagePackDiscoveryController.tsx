@@ -1,3 +1,4 @@
+import { allowBackgroundUpdatesAndRules } from '../../../../shared/privacy/privacy-policy'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { toast, useSonner } from 'sonner'
 import { useLanguageReadiness } from '@/i18n/language-readiness'
@@ -43,6 +44,7 @@ export function LanguagePackDiscoveryController({
   const installed = usePluginLanguagePacks()
   const activeToast = useRef(false)
   const eligible =
+    allowBackgroundUpdatesAndRules(settings) &&
     onboardingKnown &&
     persistedUIReady &&
     !onboardingVisible &&
@@ -89,6 +91,7 @@ export function LanguagePackDiscoveryController({
     const timer = window.setTimeout(() => {
       const current = useAppStore.getState()
       if (
+        !allowBackgroundUpdatesAndRules(current.settings) ||
         current.settings?.languagePackSuggestionShown ||
         current.settings?.uiLanguage !== 'system' ||
         current.activeModal !== 'none' ||

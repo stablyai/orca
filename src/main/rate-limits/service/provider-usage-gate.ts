@@ -46,6 +46,7 @@ export function hasZcodeConfiguredCredential(result: ZcodePlanResolvedConfig): b
 
 /** Tracks per-provider usage policies, abort signals, and configured-only probe skips. */
 export class ProviderUsageGate {
+  private paused = false
   private museUsageEnabledResolver: MuseUsageEnabledResolver | null = null
   private providerUsagePolicyResolver: ProviderUsagePolicyResolver | null = null
   private readonly abortControllers = new Map<GatedUsageProvider, AbortController>()
@@ -64,6 +65,19 @@ export class ProviderUsageGate {
     return previous
   }
 
+  setPaused(paused: boolean): void {
+    this.paused = paused
+    if (paused) {
+      for (const provider of this.abortControllers.keys()) {
+        this.abort(provider)
+      }
+    }
+  }
+
+  isPaused(): boolean {
+    return this.paused
+  }
+
   setMuseUsageEnabledResolver(resolver: MuseUsageEnabledResolver): void {
     this.museUsageEnabledResolver = resolver
   }
@@ -79,9 +93,10 @@ export class ProviderUsageGate {
   getPolicy(
     provider: GatedUsageProvider,
     hasPairedViewer: boolean,
-    nativeChatPreview?: ProviderUsagePolicyContext['nativeChatPreview']
+    nativeChatPreview?: ProviderUsagePolicyContext['nativeChatPreview'],
+    explicit = false
   ): ProviderUsagePolicy {
-    if (provider === 'muse' && this.hasDisabledMuseOverride()) {
+    if ((!explicit && this.paused) || (provider === 'muse' && this.hasDisabledMuseOverride())) {
       return 'disabled'
     }
     return (
@@ -90,8 +105,8 @@ export class ProviderUsageGate {
     )
   }
 
-  isEnabled(provider: GatedUsageProvider, hasPairedViewer: boolean): boolean {
-    return this.getPolicy(provider, hasPairedViewer) !== 'disabled'
+  isEnabled(provider: GatedUsageProvider, hasPairedViewer: boolean, explicit = false): boolean {
+    return this.getPolicy(provider, hasPairedViewer, undefined, explicit) !== 'disabled'
   }
 
   isActiveForPolling(provider: ActiveRateLimitProvider, hasPairedViewer: boolean): boolean {
@@ -151,9 +166,13 @@ export class ProviderUsageGate {
   settleConfiguredOnlySkip(
     provider: 'opencode-go' | 'zcode',
     hasPairedViewer: boolean,
-    hasCredential: boolean
+    hasCredential: boolean,
+    explicit = false
   ): boolean {
-    if (this.getPolicy(provider, hasPairedViewer) === 'configured-only' && !hasCredential) {
+    if (
+      this.getPolicy(provider, hasPairedViewer, undefined, explicit) === 'configured-only' &&
+      !hasCredential
+    ) {
       this.configuredOnlySkipped.add(provider)
       return true
     }
@@ -161,7 +180,10 @@ export class ProviderUsageGate {
     return false
   }
 
-  signal(provider: GatedUsageProvider): AbortSignal {
+  signal(provider: GatedUsageProvider, explicit = false): AbortSignal {
+    if (this.paused && !explicit) {
+      return AbortSignal.abort()
+    }
     let controller = this.abortControllers.get(provider)
     if (!controller) {
       controller = new AbortController()
@@ -170,26 +192,30 @@ export class ProviderUsageGate {
     return controller.signal
   }
 
-  captureAllSignals(): Record<GatedUsageProvider, AbortSignal> {
+  captureAllSignals(explicit: boolean): Record<GatedUsageProvider, AbortSignal> {
     return {
-      claude: this.signal('claude'),
-      codex: this.signal('codex'),
-      gemini: this.signal('gemini'),
-      'opencode-go': this.signal('opencode-go'),
-      kimi: this.signal('kimi'),
-      minimax: this.signal('minimax'),
-      grok: this.signal('grok'),
-      antigravity: this.signal('antigravity'),
-      cursor: this.signal('cursor'),
-      copilot: this.signal('copilot'),
-      zcode: this.signal('zcode'),
-      muse: this.signal('muse'),
-      deepseek: this.signal('deepseek')
+      claude: this.signal('claude', explicit),
+      codex: this.signal('codex', explicit),
+      gemini: this.signal('gemini', explicit),
+      'opencode-go': this.signal('opencode-go', explicit),
+      kimi: this.signal('kimi', explicit),
+      minimax: this.signal('minimax', explicit),
+      grok: this.signal('grok', explicit),
+      antigravity: this.signal('antigravity', explicit),
+      cursor: this.signal('cursor', explicit),
+      copilot: this.signal('copilot', explicit),
+      zcode: this.signal('zcode', explicit),
+      muse: this.signal('muse', explicit),
+      deepseek: this.signal('deepseek', explicit)
     }
   }
 
-  fetchSignal(provider: GatedUsageProvider, cycleSignal: AbortSignal): AbortSignal {
-    return AbortSignal.any([cycleSignal, this.signal(provider)])
+  fetchSignal(
+    provider: GatedUsageProvider,
+    cycleSignal: AbortSignal,
+    explicit = false
+  ): AbortSignal {
+    return AbortSignal.any([cycleSignal, this.signal(provider, explicit)])
   }
 
   abort(provider: GatedUsageProvider): void {

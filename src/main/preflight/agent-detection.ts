@@ -22,11 +22,7 @@ import { isGhAuthenticated, isGlabAuthenticated } from './hosted-cli-auth-probe'
 
 export type { PreflightRuntimeContext }
 import { refreshAgentCommandSearchPath } from '../ipc/command-path/agent-detection-shell-path'
-import { isCliSelectionStale } from '../ipc/command-path/command-path-resolver'
-import {
-  findRunnableLocalCommand,
-  isCommandAvailable
-} from '../ipc/preflight/preflight-command-exec'
+import { detectCommandRuntime, readProviderCliStatus } from './provider-cli-runtime'
 import {
   _resetGlabOnlyCache,
   readDefaultDistroGlab,
@@ -49,10 +45,11 @@ export {
   detectInstalledAgentsWithShellPathHydration
 } from './installed-agent-detection'
 
-type ProviderCliStatus = { installed: boolean; authenticated: boolean }
+type ProviderCliStatus = { installed: boolean; authenticated: boolean | null }
 
 export type PreflightStatus = {
   git: { installed: boolean }
+  authChecksSkipped?: true
   gh: ProviderCliStatus
   // Optional for older git/gh-only clients; GitLab consumers gate on authenticated.
   glab?: ProviderCliStatus
@@ -107,31 +104,6 @@ export function _resetPreflightCache(): void {
   preflightCacheEpoch += 1
 }
 
-/** A CLI verdict and, on the local path, the exact copy that produced it. */
-type CommandRuntime = {
-  installed: boolean
-  wslTarget?: WslPreflightTarget
-  binary?: string
-  absent?: boolean
-}
-
-async function detectCommandRuntime(
-  command: 'git' | 'gh' | 'glab',
-  context?: PreflightRuntimeContext
-): Promise<CommandRuntime> {
-  const wslTarget = getPreflightWslTarget(context)
-  if (wslTarget) {
-    return (await isCommandAvailable(command, wslTarget))
-      ? { installed: true, wslTarget }
-      : { installed: false }
-  }
-  // Pin auth to the copy that passed --version, so PATH cannot select the dead shim again.
-  const probe = await findRunnableLocalCommand(command, { terminationBarrier: command !== 'git' })
-  return probe.status === 'available'
-    ? { installed: true, binary: probe.binary }
-    : { installed: false, absent: probe.status === 'absent' }
-}
-
 export type RefreshAgentsResult = {
   agents: string[]
   addedPathSegments: string[]
@@ -173,31 +145,16 @@ export async function refreshShellPathAndDetectAgents(
   }
 }
 
-async function readProviderCliStatus(
-  command: 'gh' | 'glab',
-  isAuthenticated: (probe: CommandRuntime) => Promise<boolean>,
-  context: PreflightRuntimeContext | undefined,
-  previous: ProviderCliStatus | undefined
-): Promise<{ status: ProviderCliStatus; absent?: boolean }> {
-  // A refreshed PATH can invalidate the selected executable for a signed-in CLI.
-  if (previous?.authenticated && (process.platform === 'win32' || !isCliSelectionStale(command))) {
-    return { status: previous }
-  }
-  const probe = await detectCommandRuntime(command, context)
-  return {
-    status: {
-      installed: probe.installed,
-      authenticated: probe.installed && (await isAuthenticated(probe))
-    },
-    absent: probe.absent
-  }
-}
-
 export async function runPreflightCheck(
   force = false,
-  context?: PreflightRuntimeContext
+  context?: PreflightRuntimeContext,
+  allowOnlineAuth = true
 ): Promise<PreflightStatus> {
-  const status = await readPreflightStatus(force, context)
+  const wsl = getPreflightWslTarget(context)
+  const cached = wsl ? cachedByWslDistro.get(preflightCacheKey(wsl)) : cachedLocal
+  const status = allowOnlineAuth
+    ? await readPreflightStatus(force, context)
+    : (cached?.result ?? (await executePreflightCheck(false, context, wsl, undefined, false)))
   if (!nativeGlabAbsent.has(status) || !isWindowsHostDefault(context)) {
     return status
   }
@@ -208,6 +165,12 @@ export async function runPreflightCheck(
   }
   const fullEntry = cachedByWslDistro.get(preflightCacheKey({ distro }))
   try {
+    if (!allowOnlineAuth) {
+      const wslContext = { wslDistro: distro }
+      await assertWslDistroRunningForExec(distro)
+      const glab = await readProviderCliStatus('glab', null, wslContext, fullEntry?.result.glab)
+      return { ...status, glab: glab.status }
+    }
     const glab = await readDefaultDistroGlab(distro, force, fullEntry, isGlabAuthenticated)
     return { ...status, glab }
   } catch {
@@ -292,7 +255,8 @@ async function executePreflightCheck(
   force: boolean,
   context: PreflightRuntimeContext | undefined,
   wslTarget: WslPreflightTarget | null,
-  previousLocalStatus: PreflightStatus | undefined
+  previousLocalStatus: PreflightStatus | undefined,
+  allowOnlineAuth = true
 ): Promise<PreflightStatus> {
   if (wslTarget) {
     // Mounts and polls must not start a stopped distro (E9); window focus and retry clicks wake it.
@@ -317,17 +281,29 @@ async function executePreflightCheck(
     previousLocalStatus?.git ?? detectCommandRuntime('git', context),
     readProviderCliStatus(
       'gh',
-      (probe) => isGhAuthenticated(probe, previousGhAuthenticated),
+      allowOnlineAuth
+        ? (probe) => isGhAuthenticated(probe, previousGhAuthenticated ?? undefined)
+        : null,
       context,
       previousLocalStatus?.gh
     ),
-    readProviderCliStatus('glab', isGlabAuthenticated, context, previousLocalStatus?.glab),
-    previousLocalStatus ? previousLocalStatus.bitbucket : getBitbucketAuthStatus(),
-    previousLocalStatus ? previousLocalStatus.azureDevOps : getAzureDevOpsAuthStatus(),
-    previousLocalStatus ? previousLocalStatus.gitea : getGiteaAuthStatus()
+    readProviderCliStatus(
+      'glab',
+      allowOnlineAuth ? isGlabAuthenticated : null,
+      context,
+      previousLocalStatus?.glab
+    ),
+    allowOnlineAuth && !previousLocalStatus
+      ? getBitbucketAuthStatus()
+      : previousLocalStatus?.bitbucket,
+    allowOnlineAuth && !previousLocalStatus
+      ? getAzureDevOpsAuthStatus()
+      : previousLocalStatus?.azureDevOps,
+    allowOnlineAuth && !previousLocalStatus ? getGiteaAuthStatus() : previousLocalStatus?.gitea
   ])
 
-  const status = {
+  const status: PreflightStatus = {
+    ...(!allowOnlineAuth ? { authChecksSkipped: true } : {}),
     git: { installed: git.installed },
     gh: gh.status,
     glab: glab.status,

@@ -1,10 +1,30 @@
 import type { PreflightStatus } from '../../../../../preload/api/preflight/preflight-api'
 
-export type GhStatus = 'checking' | 'connected' | 'not-installed' | 'not-authenticated'
+export type GhStatus =
+  | 'checking'
+  | 'connected'
+  | 'not-installed'
+  | 'not-authenticated'
+  | 'unverified'
 export type GlabStatus = GhStatus
-export type BitbucketStatus = 'checking' | 'connected' | 'not-configured' | 'not-authenticated'
-export type AzureDevOpsStatus = 'checking' | 'configured' | 'not-configured' | 'not-authenticated'
-export type GiteaStatus = 'checking' | 'configured' | 'not-configured' | 'not-authenticated'
+export type BitbucketStatus =
+  | 'checking'
+  | 'connected'
+  | 'not-configured'
+  | 'not-authenticated'
+  | 'unverified'
+export type AzureDevOpsStatus =
+  | 'checking'
+  | 'configured'
+  | 'not-configured'
+  | 'not-authenticated'
+  | 'unverified'
+export type GiteaStatus =
+  | 'checking'
+  | 'configured'
+  | 'not-configured'
+  | 'not-authenticated'
+  | 'unverified'
 export type PreflightRefreshProvider = 'gh' | 'glab' | 'bitbucket' | 'azureDevOps' | 'gitea'
 
 export type PreflightIntegrationStatuses = {
@@ -68,14 +88,22 @@ function ghStatusFromPreflight(status: PreflightStatus['gh']): GhStatus {
   if (!status.installed) {
     return 'not-installed'
   }
-  return status.authenticated ? 'connected' : 'not-authenticated'
+  return status.authenticated === null
+    ? 'unverified'
+    : status.authenticated
+      ? 'connected'
+      : 'not-authenticated'
 }
 
 function glabStatusFromPreflight(status: PreflightStatus['glab']): GlabStatus {
   if (!status?.installed) {
     return 'not-installed'
   }
-  return status.authenticated ? 'connected' : 'not-authenticated'
+  return status.authenticated === null
+    ? 'unverified'
+    : status.authenticated
+      ? 'connected'
+      : 'not-authenticated'
 }
 
 function bitbucketStatusFromPreflight(status: PreflightStatus['bitbucket']): BitbucketStatus {
@@ -127,17 +155,21 @@ export function getPreflightIntegrationStatuses(
     bitbucketStatus: maybeChecking(
       'bitbucket',
       refreshingProviders,
-      bitbucketStatusFromPreflight(bitbucket)
+      preflightStatus.authChecksSkipped ? 'unverified' : bitbucketStatusFromPreflight(bitbucket)
     ),
     bitbucketAccount: bitbucket?.account ?? null,
     azureDevOpsStatus: maybeChecking(
       'azureDevOps',
       refreshingProviders,
-      tokenApiStatusFromPreflight(azureDevOps)
+      preflightStatus.authChecksSkipped ? 'unverified' : tokenApiStatusFromPreflight(azureDevOps)
     ),
     azureDevOpsAccount: azureDevOps?.account ?? null,
     azureDevOpsBaseUrl: azureDevOps?.baseUrl ?? null,
-    giteaStatus: maybeChecking('gitea', refreshingProviders, giteaStatusFromPreflight(gitea)),
+    giteaStatus: maybeChecking(
+      'gitea',
+      refreshingProviders,
+      preflightStatus.authChecksSkipped ? 'unverified' : giteaStatusFromPreflight(gitea)
+    ),
     giteaAccount: gitea?.account ?? null,
     giteaBaseUrl: gitea?.baseUrl ?? null,
     giteaBaseUrlFromEnv: gitea?.baseUrlFromEnv === true,

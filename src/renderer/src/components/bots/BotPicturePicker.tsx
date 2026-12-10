@@ -258,6 +258,7 @@ export function BotPicturePicker({
           onClick={() => {
             setGenerating(!generating)
             if (!generating) {
+              refreshAvatarCapability(true)
               face.focusField()
             }
           }}

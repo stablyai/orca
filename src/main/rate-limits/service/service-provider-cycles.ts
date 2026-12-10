@@ -310,7 +310,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
 
   protected runFetchAntigravityOnlyCycle(
     signal: AbortSignal,
-    options?: { force?: boolean; allowDisabled?: boolean }
+    options?: { force?: boolean; allowDisabled?: boolean; explicit?: boolean }
   ): Promise<void> {
     return this.runAntigravityUsageFetchCycle(signal, options)
   }

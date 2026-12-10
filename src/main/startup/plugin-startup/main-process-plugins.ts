@@ -1,3 +1,4 @@
+import { allowBackgroundUpdatesAndRules } from '../../../shared/privacy/privacy-policy'
 import { join } from 'node:path'
 import { PluginImageCache } from '../../plugins/media/plugin-image-cache'
 import { PLUGIN_IMAGE_SCHEME } from '../../../shared/plugins/images/plugin-image-url'
@@ -58,7 +59,18 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
   }
   const pluginSystemStartupStartedAt = performance.now()
   const pluginsDataDir = getPluginsDataDir(app.getPath('userData'))
-  core.pluginKillListService = new PluginKillListService({ pluginsDataDir })
+  const allowKillListRefresh = (): boolean => {
+    const settings = store.getSettings()
+    return (
+      settings.pluginSystemEnabled === true &&
+      (allowBackgroundUpdatesAndRules(settings) ||
+        core.pluginService?.getDiscovered().some((plugin) => 'manifest' in plugin) === true)
+    )
+  }
+  core.pluginKillListService = new PluginKillListService({
+    pluginsDataDir,
+    allowBackgroundRefresh: allowKillListRefresh
+  })
   await core.pluginKillListService.initialize()
   const getPluginBlock = (key: string) =>
     core.pluginKillListService?.find(key) ?? findTeamPluginBlock(key)
@@ -66,6 +78,7 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     pluginsDataDir,
     // Why packaged only (like the safety list): dev and e2e runs must not reach the network unasked.
     isFetchAllowed: () =>
+      allowBackgroundUpdatesAndRules(store.getSettings()) &&
       store.getSettings().pluginSystemEnabled === true &&
       (app.isPackaged || process.env.ORCA_PLUGIN_INSTALL_STATS === '1')
   })
@@ -89,6 +102,7 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
   core.ensurePluginMarketplaceServices = ensureMarketplaceServices
   const requestOfficialMarketplaceSeed = (): void => {
     if (
+      !allowBackgroundUpdatesAndRules(store.getSettings()) ||
       store.getSettings().pluginSystemEnabled !== true ||
       core.ensurePluginMarketplaceServices !== ensureMarketplaceServices
     ) {
@@ -96,7 +110,10 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     }
     void ensureMarketplaceServices()
       .then(({ marketplace }) => {
-        if (core.ensurePluginMarketplaceServices !== ensureMarketplaceServices) {
+        if (
+          !allowBackgroundUpdatesAndRules(store.getSettings()) ||
+          core.ensurePluginMarketplaceServices !== ensureMarketplaceServices
+        ) {
           return
         }
         void marketplace
@@ -164,8 +181,11 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     if (!autoUpdateScheduled) {
       return
     }
+    const settings = store.getSettings()
     const enabled =
-      store.getSettings().pluginSystemEnabled === true && isPluginAutoUpdateOn(store.getSettings())
+      allowBackgroundUpdatesAndRules(settings) &&
+      settings.pluginSystemEnabled === true &&
+      isPluginAutoUpdateOn(settings)
     pluginAutoUpdater.sync(enabled, runNow)
   }
   let pluginImageHandler: ((request: Request) => Promise<Response>) | null = null
@@ -195,22 +215,39 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
         console.warn('[plugins] failed to apply plugin safety-list refresh:', error)
       )
   })
-  store.onSettingsChanged((updates) => {
-    if (updates.pluginSystemEnabled === true) {
-      requestBundledPluginBootstrap()
-      requestOfficialMarketplaceSeed()
+  let killListRunning = false
+  const syncKillList = (): void => {
+    const enabled = app.isPackaged && allowKillListRefresh()
+    if (enabled === killListRunning) {
+      return
     }
-    if (app.isPackaged && updates.pluginSystemEnabled === true) {
+    killListRunning = enabled
+    core.pluginKillListService?.syncPeriodicRefresh(enabled)
+    if (enabled) {
       void core.pluginKillListService
-        ?.refresh()
+        ?.refresh(true)
         .catch((error) =>
           console.warn('[plugins] failed to refresh plugin safety list; using cached state:', error)
         )
     }
-    if (app.isPackaged && updates.pluginSystemEnabled !== undefined) {
-      core.pluginKillListService?.syncPeriodicRefresh(updates.pluginSystemEnabled === true)
+  }
+  pluginService.onChanged(syncKillList)
+  store.onSettingsChanged((updates) => {
+    if (updates.privacyModeEnabled === false) {
+      requestOfficialMarketplaceSeed()
     }
-    if (updates.pluginSystemEnabled !== undefined || updates.pluginUpdatePolicy !== undefined) {
+    if (updates.pluginSystemEnabled === true) {
+      requestBundledPluginBootstrap()
+      requestOfficialMarketplaceSeed()
+    }
+    if ('privacyModeEnabled' in updates || 'pluginSystemEnabled' in updates) {
+      syncKillList()
+    }
+    if (
+      updates.pluginSystemEnabled !== undefined ||
+      updates.pluginUpdatePolicy !== undefined ||
+      'privacyModeEnabled' in updates
+    ) {
       syncPluginAutoUpdate(true)
     }
     if ('pluginSystemEnabled' in updates || 'devPluginPaths' in updates) {
@@ -236,14 +273,7 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
       setTimeout(() => syncPluginAutoUpdate(true), PLUGIN_AUTO_UPDATE_STARTUP_DELAY_MS).unref?.()
     })
     .catch((error) => console.warn('[plugins] failed to initialize plugin service:', error))
-  if (app.isPackaged && store.getSettings().pluginSystemEnabled === true) {
-    void core.pluginKillListService
-      .refresh()
-      .catch((error) =>
-        console.warn('[plugins] failed to refresh plugin safety list; using cached state:', error)
-      )
-    core.pluginKillListService.syncPeriodicRefresh(true)
-  }
+  syncKillList()
   bindDesktopPluginNotices(pluginService, store)
   requestBundledPluginBootstrap()
   setTimeout(() => {

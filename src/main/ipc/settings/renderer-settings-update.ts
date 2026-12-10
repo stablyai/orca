@@ -35,6 +35,9 @@ export function sanitizeRendererSettingsUpdate(
   ) {
     delete sanitizedArgs.browserPasswordsFillRequiresReauth
   }
+  if (typeof sanitizedArgs.privacyModeEnabled !== 'boolean') {
+    delete sanitizedArgs.privacyModeEnabled
+  }
   for (const key of Object.values(NEW_TAB_MENU_LAYOUT_SETTING)) {
     if (key in sanitizedArgs) {
       sanitizedArgs[key] = normalizeNewTabMenuLayout(sanitizedArgs[key])

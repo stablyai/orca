@@ -1,3 +1,4 @@
+import { PassiveAvatar } from '@/components/ui/passive-avatar'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import React, { useMemo, useState } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -79,7 +80,7 @@ export function AssigneesEditor({
                     )}
                   />
                   {u.avatarUrl ? (
-                    <img src={u.avatarUrl} alt="" className="size-4 rounded-full" />
+                    <PassiveAvatar name={u.login} src={u.avatarUrl} alt="" className="size-4" />
                   ) : null}
                   {u.login}
                 </button>

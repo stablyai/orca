@@ -1,3 +1,7 @@
+import {
+  allowAutomaticTrackerReads,
+  type PrivacyPolicySettings
+} from '../../../shared/privacy/privacy-policy'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { resolveLocalGitUsernameDetailed } from '../../git/repositories/git-username'
@@ -5,6 +9,7 @@ import { blockedWslDistroForPath, wslDistroForPath } from '../../wsl/filesystem/
 import { outsideWslUserAct } from '../../wsl/discovery/wsl-user-act-scope'
 
 type RepoUsernameStore = {
+  getSettings?: () => PrivacyPolicySettings
   getRepos(): Repo[]
   // Repo ids can repeat across hosts.
   setResolvedRepoGitUsername(
@@ -47,6 +52,9 @@ async function enrichRepoGitUsernamesInBackground(
   )
   let changed = false
   for (const repo of candidates) {
+    if (!allowAutomaticTrackerReads(store.getSettings?.())) {
+      break
+    }
     // E9: git on a stopped distro's repo boots it; leave it unattempted so a later pass retries.
     if (wslDistroForPath(repo.path) && (await blockedWslDistroForPath(repo.path))) {
       continue

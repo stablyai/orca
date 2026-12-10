@@ -1,3 +1,5 @@
+import { allowAutomaticTrackerReads } from '../../../shared/privacy/privacy-policy'
+import type { PrivacyPolicySettings } from '../../../shared/privacy/privacy-policy'
 import {
   createHostPRCache,
   readHostPRForBackfill,
@@ -75,7 +77,7 @@ export function createWorkspaceCleanupPRBackfill(
 
 /** Refreshes stale or missing linked-PR cache entries before a cleanup scan, bounded and shared across desktop and orcad. */
 export async function backfillWorkspaceCleanupPRCache(args: {
-  store: OptionalPRCacheStore
+  store: OptionalPRCacheStore & { getSettings?: () => PrivacyPolicySettings }
   runtime?: WorkspaceCleanupPRBackfillRuntime | null
   worktreeId?: string
   worktreeIds?: readonly string[]
@@ -83,7 +85,7 @@ export async function backfillWorkspaceCleanupPRCache(args: {
   signal?: AbortSignal
 }): Promise<void> {
   const { store, runtime, worktreeId, worktreeIds, includeClosedUnlinked, signal } = args
-  if (!runtime) {
+  if (!runtime || !allowAutomaticTrackerReads(store.getSettings?.())) {
     return
   }
   const targetIds = worktreeId ? [worktreeId] : worktreeIds

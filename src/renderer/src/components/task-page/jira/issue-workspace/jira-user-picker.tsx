@@ -1,3 +1,4 @@
+import { PassiveAvatar } from '@/components/ui/passive-avatar'
 import React, { useEffect, useMemo, useState } from 'react'
 import { LoaderCircle } from 'lucide-react'
 
@@ -27,9 +28,7 @@ export function JiraUserOptionList({
           onClick={() => onSelect(user)}
           className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[12px] hover:bg-accent"
         >
-          {user.avatarUrl ? (
-            <img src={user.avatarUrl} alt="" className="size-5 rounded-full" />
-          ) : null}
+          {user.avatarUrl ? <PassiveAvatar src={user.avatarUrl} alt="" className="size-5" /> : null}
           <span className="truncate">{user.displayName}</span>
         </button>
       ))}

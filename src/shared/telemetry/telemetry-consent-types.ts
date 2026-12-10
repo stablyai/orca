@@ -4,6 +4,6 @@ export type TelemetryConsentState =
   | { effective: 'enabled' }
   | {
       effective: 'disabled'
-      reason: 'do_not_track' | 'orca_disabled' | 'ci' | 'user_opt_out'
+      reason: 'do_not_track' | 'orca_disabled' | 'ci' | 'user_opt_out' | 'privacy_mode'
     }
   | { effective: 'pending_banner' }

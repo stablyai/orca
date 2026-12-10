@@ -1,3 +1,5 @@
+import { allowAutomaticTrackerReads } from '../../../../../shared/privacy/privacy-policy'
+import { useAppStore } from '@/store/index'
 import type React from 'react'
 import { useEffect, useState } from 'react'
 import { ExternalLink, Loader2, Star } from 'lucide-react'
@@ -22,9 +24,14 @@ export function GeneralSupportStarAction(): React.JSX.Element | null {
   const t = useTranslate()
   const mountedRef = useMountedRef()
   // Keep gh-derived state local; nothing renders until the starred check returns.
-  const [starState, setStarState] = useState<SupportState>('loading')
+  const allowed = useAppStore((s) => Boolean(s.settings) && allowAutomaticTrackerReads(s.settings))
+  const [savedStarState, setStarState] = useState<SupportState>('loading')
 
+  const starState = allowed || savedStarState !== 'loading' ? savedStarState : 'web-fallback'
   useEffect(() => {
+    if (!allowed) {
+      return
+    }
     let cancelled = false
     void window.api.gh.checkOrcaStarred().then((result) => {
       if (cancelled) {
@@ -39,7 +46,7 @@ export function GeneralSupportStarAction(): React.JSX.Element | null {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [allowed])
 
   const handleStarClick = async (): Promise<void> => {
     if (starState === 'web-fallback') {

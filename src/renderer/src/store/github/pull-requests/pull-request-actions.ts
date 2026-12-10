@@ -1,10 +1,14 @@
+import { allowAutomaticTrackerReadsForHost } from '../../../../../shared/source-control/hosted-review/review-refresh-policy'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
 import type { PRInfo } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubPRFallbackSource } from '../cache/cache-model'
 import { getHostedReviewCacheKey } from '../../slices/hosted-review/hosted-review-cache-identity'
-import { findRepoForGitHubOwner } from '../repositories/repository-routing'
+import {
+  findRepoForGitHubOwner,
+  getPRRefreshOwnerRuntimeEnvironmentId
+} from '../repositories/repository-routing'
 import '../cache/cache-identity'
 import { getGitHubRepoCacheKey } from '../../../../../shared/github/cache/github-cache-key'
 import { isFresh } from '../cache/cache-policy'
@@ -50,7 +54,18 @@ export const createPullRequestActions = (
       repo !== undefined
     )
     const cached = get().prCache[cacheKey]
-    if (options?.signal?.aborted) {
+    if (
+      options?.signal?.aborted ||
+      (!options?.userRefresh &&
+        options?.reason !== 'post-push' &&
+        !allowAutomaticTrackerReadsForHost(
+          get().settings,
+          getPRRefreshOwnerRuntimeEnvironmentId({
+            cacheKey,
+            executionHostId: repo?.executionHostId
+          })
+        ))
+    ) {
       return cached?.data ?? null
     }
     const hostedReviewCacheKey = getHostedReviewCacheKey(

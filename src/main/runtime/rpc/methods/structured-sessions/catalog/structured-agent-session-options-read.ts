@@ -1,3 +1,4 @@
+import { allowBackgroundProviderProbes } from '../../../../../../shared/privacy/privacy-policy'
 import {
   AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY,
   AGENT_SESSION_MODEL_CATALOG_PROGRESS_CAPABILITY
@@ -91,7 +92,13 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
     share: SHARE_BY_SESSION,
     params: ModelCatalogParams,
     // Session reads may build the host; session-less terminal reads must not open unused structured journals.
-    handler: async ({ worktree, ...params }, ctx) => {
+    handler: async ({ worktree, savedOnly: useSaved, ...input }, ctx) => {
+      const readSavedOnly = () =>
+        Boolean(
+          useSaved ||
+          (!input.relist && !allowBackgroundProviderProbes(ctx.runtime.getPrivacyPolicySettings()))
+        )
+      const params = { ...input, savedOnly: readSavedOnly() }
       requireStructuredAgentAudience(ctx, params.agent)
       const host =
         params.sessionId === undefined
@@ -141,21 +148,22 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
                     : await withTimeout(resolving, Math.max(0, deadline - Date.now()), null)
                 })
         }
-        const follows = later && resolving && !params.savedOnly
+        request.savedOnly ||= readSavedOnly()
+        const follows = later && resolving && !request.savedOnly
         if (follows) {
           // The listing for the folder it resolves to starts once it does, inside this read's own
           // budget and retirement; the answer says so, so the picker follows with a waiting read.
           const operation = catalog.captureRead({ ...request, deadline })
           void withTimeout(resolving, Math.max(0, deadline - Date.now()), null).then(
             (workspacePath) => {
-              if (workspacePath && operation.current()) {
+              if (workspacePath && operation.current() && !readSavedOnly()) {
                 void catalog.demand({ ...request, workspacePath, deadline, operation })
               }
             }
           )
         }
         // A floating read lists the folder it resolves to (above), never the unresolved one.
-        if (!waits && !host && !params.savedOnly && !follows) {
+        if (!waits && !host && !request.savedOnly && !follows) {
           void catalog.demand(request)
         }
         const result = host ? await host.readModelCatalog(request) : await catalog.read(request)

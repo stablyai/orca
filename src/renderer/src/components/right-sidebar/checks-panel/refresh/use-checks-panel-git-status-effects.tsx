@@ -1,4 +1,5 @@
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { useAutomaticTrackerReads } from '@/store/github/refresh/use-automatic-tracker-reads'
 import { useEffect, useRef } from 'react'
 import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
 import { getRuntimeGitUpstreamStatus } from '@/runtime/source-control/git/runtime-git-sync-client'
@@ -320,16 +321,19 @@ export function useChecksPanelGitStatusEffects(model: ChecksPanelGitStatusEffect
     storeHead
   ])
 
+  const trackerReadsAllowed = useAutomaticTrackerReads(repo ? getRepoExecutionHostId(repo) : null)
+  const consumedEligibilityRefresh = useRef(0)
   useEffect(() => {
     if (!repo || isFolder || !branch) {
-      setHostedReviewCreationSnapshot(null)
+      return setHostedReviewCreationSnapshot(null)
+    }
+    const userInitiated = eligibilityRefreshNonce !== consumedEligibilityRefresh.current
+    const contextReady = isPanelVisible && gitStatusReadyForPanelContext
+    if (!contextReady || (!trackerReadsAllowed && !userInitiated)) {
       return
     }
-    if (!isPanelVisible || !gitStatusReadyForPanelContext) {
-      return
-    }
+    consumedEligibilityRefresh.current = eligibilityRefreshNonce
     let stale = false
-    const requestContextKey = panelContextKey
     const requestStartedAt = Date.now()
     const requestGitFingerprint = buildChecksPanelEligibilityGitFingerprint({
       headOid: eligibilityHeadOidRef.current,
@@ -343,6 +347,7 @@ export function useChecksPanelGitStatusEffects(model: ChecksPanelGitStatusEffect
       localExecutionScope
     })
     void getHostedReviewCreationEligibility({
+      ...(userInitiated ? { userInitiated: true, wakeWslDistro: true } : {}),
       repoPath: repo.path,
       repoId: repo.id,
       repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
@@ -362,10 +367,10 @@ export function useChecksPanelGitStatusEffects(model: ChecksPanelGitStatusEffect
       currentHeadOid: eligibilityHeadOidRef.current
     })
       .then((result) => {
-        if (!stale) {
+        if (!stale && !result.requiresExplicitCheck) {
           setHostedReviewCreationSnapshot({
             requestKey: hostedReviewCreationRequestKey,
-            contextKey: requestContextKey,
+            contextKey: panelContextKey,
             repoId: repo.id,
             worktreeId: activeWorktreeId,
             branch,
@@ -390,6 +395,7 @@ export function useChecksPanelGitStatusEffects(model: ChecksPanelGitStatusEffect
     activeWorktreePath,
     branch,
     getHostedReviewCreationEligibility,
+    trackerReadsAllowed,
     gitStatusReadyForPanelContext,
     hasUncommittedChanges,
     hostedReviewCreationRequestKey,

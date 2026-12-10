@@ -1,3 +1,4 @@
+import { allowBackgroundAiHelpers } from '../../shared/privacy/privacy-policy'
 import type {
   StructuredChatNameGeneration,
   StructuredChatNamingDeps
@@ -59,16 +60,16 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       warn(sessionId, error)
     }
   }
-  const currentContext = (sessionId: string, context: string | null) => {
-    const record = deps.getStore()?.getRecord(sessionId)
-    return !!record && contextId(record) === context
+  const automaticNamingAllowed = () => {
+    const settings = deps.getSettings()
+    return allowBackgroundAiHelpers(settings) && settings.nativeChatAutoName !== false
   }
   const applicable = (request: NamingRequest) => {
     const store = deps.getStore()
     return (
       !!store &&
       generationStillCurrent(store, request.record) &&
-      (!request.automatic || deps.getSettings().nativeChatAutoName !== false)
+      (!request.automatic || automaticNamingAllowed())
     )
   }
   const work = createStructuredChatNamingWork({
@@ -95,7 +96,8 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
   })
   const failure = (sessionId: string) => {
     const entry = failures.get(sessionId)
-    return entry && currentContext(sessionId, entry.context) ? entry.failure : undefined
+    const record = deps.getStore()?.getRecord(sessionId)
+    return entry && record && contextId(record) === entry.context ? entry.failure : undefined
   }
   const forget = (sessionId: string) => (
     failures.delete(sessionId),
@@ -244,7 +246,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       return
     }
     try {
-      const record = deps.getStore()?.getRecord(summary.sessionId)
+      const record = automaticNamingAllowed() ? deps.getStore()?.getRecord(summary.sessionId) : null
       if (!record || attempted.get(summary.sessionId) === contextId(record)) {
         return
       }
@@ -288,7 +290,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       if (applied) {
         onApplied?.(record)
       }
-      if (applied && write === 'release' && deps.getSettings().nativeChatAutoName !== false) {
+      if (applied && write === 'release' && automaticNamingAllowed()) {
         work.run(record, false)
       }
       return { name: record.conversationName ?? null, applied, changed }

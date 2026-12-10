@@ -1,3 +1,4 @@
+import { PassiveAvatar } from '@/components/ui/passive-avatar'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import React, { useState } from 'react'
 import { Plus } from 'lucide-react'
@@ -132,11 +133,12 @@ export function ProjectLabelChip({ label }: { label: GitHubProjectLabel }): Reac
 export function ProjectUserChip({ user }: { user: GitHubProjectUser }): React.JSX.Element {
   if (user.avatarUrl) {
     return (
-      <img
+      <PassiveAvatar
         src={user.avatarUrl}
         alt={user.login}
         title={user.login}
-        className="size-5 rounded-full border border-border/40"
+        outline="muted"
+        className="size-5"
       />
     )
   }

@@ -1,3 +1,4 @@
+import { PassiveAvatar } from '@/components/ui/passive-avatar'
 import React from 'react'
 import {
   ArrowRight,
@@ -215,10 +216,10 @@ export function renderLinearItemDrawerSheet(
                       >
                         <div className="flex items-center gap-2 border-b border-border/40 px-3 py-2">
                           {comment.user?.avatarUrl && (
-                            <img
+                            <PassiveAvatar
                               src={comment.user.avatarUrl}
                               alt={comment.user.displayName}
-                              className="size-5 shrink-0 rounded-full"
+                              className="size-5 shrink-0"
                             />
                           )}
                           <span className="text-[13px] font-semibold text-foreground">

@@ -1,3 +1,8 @@
+import {
+  allowPassiveRemoteMedia,
+  isRemoteMediaUrl,
+  type PrivacyPolicySettings
+} from '../../../../shared/privacy/privacy-policy'
 import type { TabListRef } from '../../../bots/team-share/teammate-rules'
 import {
   MAX_REMOTE_TAB_FAVICON_URL_LENGTH,
@@ -126,8 +131,19 @@ const runtimeFavicons = new WeakMap<object, BrowserTabFaviconDataUrls>()
 /** Inline with this runtime's cache; a finished icon republishes at a new version, since viewers drop same-version republishes. */
 export function inlineRuntimeBrowserTabFavicons(
   runtime: { touchSessionTabList(list: TabListRef): void },
-  snapshot: RuntimeMobileSessionTabsSnapshot
+  snapshot: RuntimeMobileSessionTabsSnapshot,
+  settings?: PrivacyPolicySettings
 ): RuntimeMobileSessionTabsSnapshot {
+  if (!allowPassiveRemoteMedia(settings)) {
+    return {
+      ...snapshot,
+      tabs: snapshot.tabs.map((tab) =>
+        tab.type === 'browser' && isRemoteMediaUrl(tab.faviconUrl)
+          ? { ...tab, faviconUrl: null }
+          : tab
+      )
+    }
+  }
   let favicons = runtimeFavicons.get(runtime)
   if (!favicons) {
     favicons = new BrowserTabFaviconDataUrls({

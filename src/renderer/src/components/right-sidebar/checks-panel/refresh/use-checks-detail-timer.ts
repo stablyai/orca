@@ -1,3 +1,4 @@
+import { useAutomaticTrackerReadsForHost } from '@/store/github/refresh/use-automatic-tracker-reads'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import {
   REVIEW_REFRESH_COOLDOWN_MS,
@@ -39,6 +40,12 @@ export function useChecksDetailTimer({
     pollIntervalRef,
     prevChecksRef
   } = model
+  const trackerReadsAllowed = useAutomaticTrackerReadsForHost(
+    getPRRefreshOwnerRuntimeEnvironmentId({
+      cacheKey: model.prCacheKey ?? '',
+      executionHostId: model.repo?.executionHostId ?? null
+    })
+  )
   const isGitLabReview = activeGitLabReview !== null
   // A new identity always schedules this timer's wake read, which settles what it resets. GitHub
   // comments have their own read (review data), so only a GitLab read owns comments here.
@@ -71,7 +78,7 @@ export function useChecksDetailTimer({
       pollIntervalRef.current = 60_000
       prevChecksRef.current = ''
     }
-    if (!isPanelVisible || (!isGitLabReview && !prNumber)) {
+    if (!trackerReadsAllowed || !isPanelVisible || (!isGitLabReview && !prNumber)) {
       wakeNextReadRef.current = true
       return
     }
@@ -216,6 +223,7 @@ export function useChecksDetailTimer({
     }
   }, [
     requestIdentity,
+    trackerReadsAllowed,
     modelRef,
     policyRef,
     fetchChecks,

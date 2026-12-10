@@ -1,3 +1,4 @@
+import { allowAutomaticTrackerReads } from '../../../shared/privacy/privacy-policy'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { composeWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
@@ -64,14 +65,16 @@ export function wireGitHubIssueLinkTitleFill(
     store,
     // Background reads never start a stopped WSL distro; the link just stays untitled.
     readIssueTitle: (repo, link) =>
-      readGitHubRepoUnlessWslStopped(
-        store,
-        repo,
-        () => readGitHubIssueLinkTitle(store, repo, link),
-        {
-          wake: false
-        }
-      ),
+      allowAutomaticTrackerReads(store.getSettings())
+        ? readGitHubRepoUnlessWslStopped(
+            store,
+            repo,
+            () => readGitHubIssueLinkTitle(store, repo, link),
+            {
+              wake: false
+            }
+          )
+        : Promise.resolve(null),
     publish: ({ worktreeId, hostId, meta }) => {
       // Resolved rows embed metadata; refresh them so the next listing read agrees.
       runtime.invalidateResolvedWorktreeCache()

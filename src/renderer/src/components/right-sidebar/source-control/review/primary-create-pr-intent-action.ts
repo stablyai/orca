@@ -257,7 +257,10 @@ export function resolveCreatePrHeaderAction(
     return resolveDisabledCreatePrHeaderAction(inputs, t)
   }
 
-  if (inputs.hostedReviewCreation?.canCreate) {
+  if (
+    inputs.hostedReviewCreation?.canCreate ||
+    inputs.hostedReviewCreation?.requiresExplicitCheck
+  ) {
     const copy = localizedHostedReviewCopy(
       resolveSupportedHostedReviewCopyProvider(inputs.hostedReviewCreation.provider),
       t

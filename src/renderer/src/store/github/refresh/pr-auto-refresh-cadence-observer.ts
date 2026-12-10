@@ -1,7 +1,12 @@
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { setPRAutoRefreshCadence } from '../../../../../shared/source-control/hosted-review/review-refresh-policy'
+import {
+  effectivePRAutoRefreshCadence,
+  setPRAutoRefreshCadence
+} from '../../../../../shared/source-control/hosted-review/review-refresh-policy'
 
-type CadenceState = { settings: Pick<GlobalSettings, 'prAutoRefresh'> | null }
+type CadenceState = {
+  settings: Pick<GlobalSettings, 'prAutoRefresh' | 'privacyModeEnabled'> | null
+}
 
 type CadenceStoreHost = {
   getState: () => CadenceState
@@ -11,10 +16,11 @@ type CadenceStoreHost = {
 /** Every renderer review scheduler reads the shared cadence; set it before their own subscribers
  *  recompute targets on the same settings change. */
 export function installPRAutoRefreshCadenceObserver(store: CadenceStoreHost): void {
-  setPRAutoRefreshCadence(store.getState().settings?.prAutoRefresh)
+  setPRAutoRefreshCadence(effectivePRAutoRefreshCadence(store.getState().settings))
   store.subscribe((state, previous) => {
-    if (state.settings?.prAutoRefresh !== previous.settings?.prAutoRefresh) {
-      setPRAutoRefreshCadence(state.settings?.prAutoRefresh)
+    const nextCadence = effectivePRAutoRefreshCadence(state.settings)
+    if (nextCadence !== effectivePRAutoRefreshCadence(previous.settings)) {
+      setPRAutoRefreshCadence(nextCadence)
     }
   })
 }

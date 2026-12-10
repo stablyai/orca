@@ -160,7 +160,8 @@ export type ExplicitUsageRefreshProvider = z.infer<typeof ExplicitUsageRefreshPr
 // Account list opts out: forced usage refresh bypasses throttle/Retry-After and costs a serial round trip per account.
 export const ListAccountsParams = lazyZodSchema(() =>
   z.object({
-    refreshUsage: z.boolean().default(true),
+    // An omitted refresh can run in the background. Explicit true is a manual refresh.
+    refreshUsage: z.boolean().optional(),
     // Older hosts strip this and skip the refresh, which matches their prior behavior.
     refreshStaleUsage: z.boolean().optional(),
     // Older hosts strip this and fall back to refreshUsage, preserving backwards compatibility.

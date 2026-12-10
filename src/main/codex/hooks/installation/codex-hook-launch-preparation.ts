@@ -16,6 +16,7 @@ import {
   readEveryKnownCodexHookHashes,
   CODEX_HOOK_LAUNCH_WAIT_MS,
   readKnownCodexHookAnswer,
+  readKnownCodexHookAnswerAsync,
   resolveCodexHookAnswerForLaunch
 } from '../../trust/hooks/codex-hook-hash-lookup'
 import { runExclusivelyForRuntimeAndSystemTrustConfig } from '../../trust/hooks/codex-hook-trust-queue'
@@ -68,9 +69,22 @@ export class CodexHookLaunchPreparation {
   install(
     runtimeHomePath: string,
     launchesCodex: boolean,
-    isHooksEnabled: () => boolean
+    isHooksEnabled: () => boolean,
+    allowTrustProbe = true
   ): Promise<AgentHookInstallStatus> {
     this.clear()
+    if (!allowTrustProbe) {
+      return readKnownCodexHookAnswerAsync().then((answer) =>
+        this.prepareLocalInstall(
+          runtimeHomePath,
+          launchesCodex,
+          isHooksEnabled,
+          undefined,
+          undefined,
+          answer ?? CODEX_ANSWER_AWAITED
+        )
+      )
+    }
     return this.prepareLocalInstall(runtimeHomePath, launchesCodex, isHooksEnabled)
   }
   private async prepareLocalInstall(

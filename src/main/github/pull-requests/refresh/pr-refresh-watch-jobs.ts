@@ -171,6 +171,12 @@ export class PRWatchJobRunner {
     }
   }
 
+  preservePaused(entry: PRRefreshQueueEntry): void {
+    if (entry.watch && this.hooks?.isWatched(entry.watch) && !this.queue.get(entry.key)) {
+      this.queue.set(entry.key, entry)
+    }
+  }
+
   skipped(entry: PRRefreshQueueEntry): void {
     this.followUp(entry, Date.now() + PR_WATCH_SKIPPED_RETRY_MS)
   }

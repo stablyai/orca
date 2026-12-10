@@ -453,6 +453,14 @@
     "refreshingDetails": "Actualisation des détails de la vérification…"
   },
   "settings": {
+    "privacyMode": {
+      "title": "Mode confidentialité",
+      "authUnverified": "Authentification non vérifiée",
+      "budgetPaused": "Lectures automatiques en pause. Actualisez pour afficher le quota API.",
+      "description": "Suspend les requêtes facultatives en arrière-plan, la télémétrie et les aperçus distants sur cet hôte. Les vérifications des politiques gérées, des mises à jour d’urgence et des révocations de plugins actifs continuent. Les chats, l’actualisation manuelle et les automatisations configurées restent disponibles.",
+      "keywords": "confidentialité requêtes arrière-plan interrogations quotas crédits",
+      "saveFailed": "Impossible d’enregistrer le mode confidentialité."
+    },
     "chat": {
       "permissionsAgentsLink": "Paramètres → Agents",
       "permissionsTitle": "Autorisations pour les nouveaux chats",

@@ -77,7 +77,8 @@ function finish(
 export async function runCodexStateDbBackfillRecovery(
   codexHomePath: string,
   signal: AbortSignal,
-  dependenciesOverride: Partial<RecoveryDependencies> = {}
+  dependenciesOverride: Partial<RecoveryDependencies> = {},
+  allowAppServer?: () => boolean
 ): Promise<CodexStateDbBackfillRecoverySummary> {
   const dependencies = { ...defaultDependencies, ...dependenciesOverride }
   // A blocked distro ends as 'stopped'; a later poll restarts recovery once the distro runs.
@@ -94,7 +95,11 @@ export async function runCodexStateDbBackfillRecovery(
   const deadline = dependencies.now() + RECOVERY_MAX_TOTAL_MS
   let spawnCount = 0
   while (!signal.aborted && dependencies.now() < deadline && spawnCount < RECOVERY_MAX_SPAWNS) {
-    if ((await dependencies.distroState(codexHomePath)) !== 'running' || signal.aborted) {
+    if (
+      (await dependencies.distroState(codexHomePath)) !== 'running' ||
+      signal.aborted ||
+      allowAppServer?.() === false
+    ) {
       return finish('stopped', spawnCount)
     }
     const { child, supervised } = spawnCodexBackfillRecoveryProcess(
@@ -176,6 +181,7 @@ const gaveUpRecoveryKeys = new Set<string>()
 let stopping = false
 
 type RecoveryCoordinatorDependencies = {
+  allowAppServer?: () => boolean
   isPending: (codexHomePath: string) => Promise<boolean>
   run: typeof runCodexStateDbBackfillRecovery
   withLock: typeof withCodexBackfillSupervisorLock
@@ -246,14 +252,26 @@ async function admitRecovery(
     coordinatorFailureCounts.delete(key)
     return null
   }
+  if (dependencies.allowAppServer?.() === false) {
+    return null
+  }
   const controller = new AbortController()
   let markReady!: () => void
   const ready = new Promise<void>((resolve) => (markReady = resolve))
   const task = dependencies
     .withLock(codexHomePath, controller.signal, async () => {
+      // The live app-server runs with Codex's plugin startup enabled.
+      if (dependencies.allowAppServer?.() === false) {
+        return finish('stopped', 0)
+      }
       console.info(`[codex-state-db-backfill] supervising Codex index at ${codexHomePath}`)
       markReady()
-      return await dependencies.run(codexHomePath, controller.signal)
+      return await dependencies.run(
+        codexHomePath,
+        controller.signal,
+        undefined,
+        dependencies.allowAppServer
+      )
     })
     .catch((error: unknown) => {
       if (!controller.signal.aborted) {

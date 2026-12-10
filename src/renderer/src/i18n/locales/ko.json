@@ -38,6 +38,14 @@
     "refreshingDetails": "체크 세부 정보 새로고침 중…"
   },
   "settings": {
+    "privacyMode": {
+      "title": "개인정보 보호 모드",
+      "authUnverified": "인증 미확인",
+      "budgetPaused": "자동 조회가 일시 중지되었습니다. 새로고침하여 API 한도를 확인하세요.",
+      "description": "이 호스트의 선택적 백그라운드 요청, 원격 측정 및 원격 미리보기를 일시 중지합니다. 관리 정책, 긴급 업데이트 및 활성 플러그인 철회 확인은 계속 실행됩니다. 채팅, 수동 새로고침 및 설정된 자동화는 계속 사용할 수 있습니다.",
+      "keywords": "개인정보 보호 백그라운드 요청 폴링 할당량 크레딧",
+      "saveFailed": "개인정보 보호 모드를 저장하지 못했습니다."
+    },
     "chat": {
       "permissionsAgentsLink": "설정 → 에이전트",
       "permissionsTitle": "새 채팅의 권한",

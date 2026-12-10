@@ -1,3 +1,9 @@
+import {
+  allowPassiveRemoteMedia,
+  isRemoteMediaUrl
+} from '../../../../../shared/privacy/privacy-policy'
+import { useAppStore } from '@/store/index'
+import { faviconUrlFromWebsite } from '../../../../../shared/repository/appearance/repo-icon'
 import type React from 'react'
 import { cn } from '@/lib/class-names'
 import { getAgentCatalog, getAgentLabel } from '../../../lib/agent-catalog/agent-catalog'
@@ -26,6 +32,9 @@ export function AgentIcon({
   className?: string
   monochrome?: boolean
 }): React.JSX.Element {
+  const privacyModeEnabled = useAppStore((s) => s.settings?.privacyModeEnabled)
+  const settings = { privacyModeEnabled }
+  const remoteMediaAllowed = allowPassiveRemoteMedia(settings)
   const mutedClass = monochrome ? cn('grayscale opacity-75', className) : className
   // Unknown identity gets a neutral glyph so Codex panes cannot briefly display Claude’s icon before hooks arrive.
   if (!agent) {
@@ -66,7 +75,9 @@ export function AgentIcon({
   const iconAgent = agent === 'dsb' ? 'dsh' : agent
   const bundledFaviconUrl = AGENT_FAVICON_ASSETS[iconAgent]
   // Resolve src once so empty iconUrl cannot pass a truthy fallback guard yet render src="".
-  const iconSrc = catalogEntry?.iconUrl ?? bundledFaviconUrl
+  const customIcon = catalogEntry?.iconUrl
+  const iconSrc =
+    (remoteMediaAllowed || !isRemoteMediaUrl(customIcon) ? customIcon : null) ?? bundledFaviconUrl
   if (iconSrc) {
     return (
       <img
@@ -80,11 +91,14 @@ export function AgentIcon({
       />
     )
   }
-  if (catalogEntry?.faviconDomain) {
+  const favicon = catalogEntry?.faviconDomain
+    ? faviconUrlFromWebsite(catalogEntry.faviconDomain, settings)
+    : null
+  if (favicon) {
     // Use Google’s favicon service only when no SVG or bundled favicon exists, as in the README badges.
     return (
       <img
-        src={`https://www.google.com/s2/favicons?domain=${catalogEntry.faviconDomain}&sz=64`}
+        src={favicon}
         width={size}
         height={size}
         className={mutedClass}

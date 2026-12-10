@@ -1,3 +1,5 @@
+import { allowAutomaticTrackerReads } from '../../../../../../shared/privacy/privacy-policy'
+import { hostedReviewForBranchReply } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { defineMethod } from '../../../core'
 import { supportsHostedReviewCreation } from '../../../../../../shared/source-control/hosted-review/hosted-review-creation-providers'
 import { UNSUPPORTED_HOSTED_REVIEW_PROVIDER } from '../../../../../source-control/hosted-review-creation'
@@ -16,6 +18,15 @@ export const HOSTED_REVIEW_METHODS = [
     handler: async (params, { runtime }) => {
       const fallbackGitHubPR =
         params.linkedGitHubPR == null ? (params.fallbackGitHubPR ?? null) : null
+      if (
+        params.userRefresh !== true &&
+        !allowAutomaticTrackerReads(runtime.getPrivacyPolicySettings())
+      ) {
+        return hostedReviewForBranchReply(
+          { review: null, readOutcome: 'paused' },
+          params.reportReadOutcome
+        )
+      }
       return runtime.getHostedReviewForBranch({
         repoSelector: params.repo,
         branch: params.branch,
@@ -42,6 +53,21 @@ export const HOSTED_REVIEW_METHODS = [
     handler: async (params, { runtime }) => {
       const fallbackGitHubPR =
         params.linkedGitHubPR == null ? (params.fallbackGitHubPR ?? null) : null
+      if (
+        params.userInitiated !== true &&
+        params.wakeWslDistro !== true &&
+        !allowAutomaticTrackerReads(runtime.getPrivacyPolicySettings())
+      ) {
+        return {
+          provider: 'unsupported',
+          review: null,
+          canCreate: false,
+          blockedReason: null,
+          nextAction: null,
+          reviewLookupOutcome: 'unavailable',
+          requiresExplicitCheck: true
+        } as const
+      }
       return runtime.getHostedReviewCreationEligibility({
         repoSelector: params.repo,
         worktreeSelector: params.worktree,

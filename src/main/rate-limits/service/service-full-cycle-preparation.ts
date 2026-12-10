@@ -12,15 +12,15 @@ import * as fetchers from './service-full-cycle-fetchers'
 export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServiceAntigravityAccounts {
   protected async prepareFetchAllCycle(
     signal: AbortSignal,
-    options?: { force?: boolean }
+    options?: { force?: boolean; explicit?: boolean }
   ): Promise<FetchAllCyclePrepared | null> {
     if (signal.aborted) {
       return null
     }
-    const providerSignals = this.providerUsageGate.captureAllSignals()
-    const force = options?.force === true
+    const { explicit = false, force = false } = options ?? {}
+    const providerSignals = this.providerUsageGate.captureAllSignals(explicit)
     const isBlocked = (p: GatedUsageProvider): boolean =>
-      providerSignals[p].aborted || !this.isProviderUsageEnabled(p)
+      providerSignals[p].aborted || !this.isProviderUsageEnabled(p, explicit)
     const claudeDisabledAtStart = isBlocked('claude')
     const opencodeGen0 = this.opencodeFetchGeneration
     const miniMaxGen0 = this.minimaxFetchGeneration
@@ -51,7 +51,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       providerSignals[provider].aborted ||
       this.providerUsageGate.isConfiguredOnlyPreSkipped(
         provider,
-        this.providerUsageGate.getPolicy(provider, this.usageViewers > 0),
+        this.getProviderUsagePolicy(provider, explicit),
         force
       )
     const opencodeBlockedBeforeProbe = shouldSkipProbe('opencode-go')
@@ -81,7 +81,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       miniMaxGen0 !== this.minimaxFetchGeneration ||
       zcodeGen0 !== this.zcodeFetchGeneration
     if (generationChanged) {
-      this.fullFetchQueued ??= { force: options?.force ?? false }
+      this.fullFetchQueued ??= { force, explicit }
       return null
     }
     const settleCredentialProbe = (
@@ -94,7 +94,8 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       this.providerUsageGate.settleConfiguredOnlySkip(
         provider,
         this.usageViewers > 0,
-        hasCredential
+        hasCredential,
+        explicit
       )
     const opencodeMissingCredential = settleCredentialProbe(
       'opencode-go',
@@ -155,7 +156,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
         previousState,
         claude: claudeDisabled
           ? previousState.claude
-          : this.claudeStateAtCycleStart(previousState.claude),
+          : this.claudeStateAtCycleStart(previousState.claude, explicit),
         codexDisabled,
         codexFetchGated,
         codexStateBeforeFetch,

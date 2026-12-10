@@ -19,7 +19,13 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 function integrationStatusLabel(
-  status: 'connected' | 'unavailable' | 'not-installed' | 'not-authenticated' | 'checking',
+  status:
+    | 'connected'
+    | 'unavailable'
+    | 'not-installed'
+    | 'not-authenticated'
+    | 'checking'
+    | 'unverified',
   t: Translate = translate
 ): string {
   switch (status) {
@@ -43,6 +49,8 @@ function integrationStatusLabel(
         'auto.components.settings.cli.source.control.integration.cards.statusNotAuthenticated',
         'Not authenticated'
       )
+    case 'unverified':
+      return t('settings.privacyMode.authUnverified', 'Authentication unverified')
     case 'checking':
       return ''
   }

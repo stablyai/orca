@@ -43,6 +43,6 @@ export function createDesktopOrcaAccountService(
     }
   })
   state.core.stopTeamPolicyRefresh?.()
-  state.core.stopTeamPolicyRefresh = scheduleTeamPolicyRefresh(account)
+  state.core.stopTeamPolicyRefresh = scheduleTeamPolicyRefresh(account, state.store ?? undefined)
   return account
 }

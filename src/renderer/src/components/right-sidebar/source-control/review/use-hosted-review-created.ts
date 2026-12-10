@@ -86,6 +86,7 @@ export function useSourceControlHostedReviewCreated({
         if (result.provider === 'gitlab') {
           await fetchHostedReviewForBranch(repoPath, branch, {
             force: true,
+            userRefresh: true,
             repoId,
             ...linkedReviewNumbers
           })
@@ -94,6 +95,7 @@ export function useSourceControlHostedReviewCreated({
         if (result.provider !== 'github') {
           await fetchHostedReviewForBranch(repoPath, branch, {
             force: true,
+            userRefresh: true,
             repoId,
             ...linkedReviewNumbers
           })
@@ -102,11 +104,13 @@ export function useSourceControlHostedReviewCreated({
         await Promise.all([
           fetchHostedReviewForBranch(repoPath, branch, {
             force: true,
+            userRefresh: true,
             repoId,
             ...linkedReviewNumbers
           }),
           fetchPRForBranch(repoPath, branch, {
             force: true,
+            userRefresh: true,
             repoId,
             worktreeId: worktreeId ?? undefined,
             linkedPRNumber: result.number,

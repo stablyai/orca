@@ -1,6 +1,20 @@
 import { RateLimitServicePublication } from './service-publication'
 
 export abstract class RateLimitServiceFetchControl extends RateLimitServicePublication {
+  abstract reconcileProviderUsage(): boolean
+
+  setUsageNetworkPaused(paused: boolean): void {
+    if (this.providerUsageGate.isPaused() === paused) {
+      return
+    }
+    this.providerUsageGate.setPaused(paused)
+    if (paused) {
+      this.clearQueuedFetches()
+      this.abortActiveFetchCycle()
+    }
+    this.reconcileProviderUsage()
+  }
+
   protected antigravityInFlightAborted = false
 
   protected isAntigravityLaneBusy(): boolean {

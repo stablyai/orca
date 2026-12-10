@@ -1,3 +1,4 @@
+import { setHostTrackerPrivacy } from '../../../../../shared/source-control/hosted-review/review-refresh-policy'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { runtimeHostContactForEntry } from '../../../../../shared/remote-runtime/host-status/runtime-host-contact'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -23,7 +24,9 @@ type HostStore = {
   subscribe: (listener: (state: AppState, previous: AppState) => void) => () => void
 }
 
-type Reader = (environmentId: string) => Promise<{ prAutoRefresh?: unknown }>
+type Reader = (
+  environmentId: string
+) => Promise<{ prAutoRefresh?: unknown; privacyModeEnabled?: boolean }>
 
 const defaultReader: Reader = async (environmentId) => {
   const result = await callRuntimeRpc<{ settings: Partial<GlobalSettings> }>(
@@ -73,6 +76,7 @@ function startHostRead(environmentId: string, reader: Reader): HostRead {
   read.settled = reader(environmentId)
     .then((settings) => {
       if (!read.dirty && !authority.revoked) {
+        setHostTrackerPrivacy(environmentId, settings)
         // A host that knows the setting always sends it; an answer without it is an older Orca.
         if (settings.prAutoRefresh === undefined) {
           noteHostLacksPRAutoRefresh(environmentId)

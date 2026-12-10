@@ -107,7 +107,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   }
 
   async refreshDeepSeek(): Promise<RateLimitState> {
-    await this.fetchDeepSeekOnly({ force: true })
+    await this.fetchDeepSeekOnly({ force: true, explicit: true })
     return this.getState()
   }
 

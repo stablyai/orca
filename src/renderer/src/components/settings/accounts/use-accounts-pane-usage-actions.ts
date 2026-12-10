@@ -83,8 +83,8 @@ async function executeProviderUsageRefresh(args: ProviderUsageRefreshArgs): Prom
     // Only refresh the desktop's live target directly; otherwise read without retargeting desktop polling.
     const activeRefresh = isSameRateLimitTarget(liveTarget, target)
       ? provider === 'claude'
-        ? store.refreshClaudeRateLimitsForTarget(target)
-        : store.refreshCodexRateLimitsForTarget(target)
+        ? store.refreshClaudeRateLimitsForTarget(target, true)
+        : store.refreshCodexRateLimitsForTarget(target, true)
       : window.api.rateLimits.readUsageForRuntimeTarget(target, [provider], true).then((read) => {
           const stamped = stampTargetUsageReading(read?.[provider], target)
           if (stamped && args.isMounted() && args.isCurrentScope()) {

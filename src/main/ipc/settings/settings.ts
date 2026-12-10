@@ -39,7 +39,11 @@ export function registerSettingsHandlers(
   })
 
   store.onSettingsChanged((updates, settings, originWebContentsId) => {
-    if ('automaticUpdateMode' in updates || 'automaticUpdates' in updates) {
+    if (
+      'automaticUpdateMode' in updates ||
+      'automaticUpdates' in updates ||
+      'privacyModeEnabled' in updates
+    ) {
       applyAutomaticUpdatesSetting()
     }
     const rendererUpdates =

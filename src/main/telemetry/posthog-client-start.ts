@@ -1,3 +1,4 @@
+import { allowBackgroundTelemetry } from '../../shared/privacy/privacy-policy'
 import type { PostHog } from 'posthog-node'
 import type { Store } from '../persistence/loading-store/store'
 import { resolveConsent } from './consent'
@@ -25,7 +26,7 @@ export function deferStart(
 }
 
 export function isStartDeferred(): boolean {
-  return writeKey !== null
+  return writeKey !== null && allowBackgroundTelemetry(storeRef?.getSettings())
 }
 
 /** Keep capture time for replay; send no later than an eager client would (flushAt or flushInterval). */
@@ -83,7 +84,7 @@ export function replayHeld(client: PostHog, held: CaptureMessage[]): void {
 
 /** Claim the deferred start once; held events are dropped if consent was withdrawn since capture. */
 export function takeStart(): { writeKey: string; held: CaptureMessage[] } | null {
-  if (writeKey === null) {
+  if (writeKey === null || !allowBackgroundTelemetry(storeRef?.getSettings())) {
     return null
   }
   const held = heldCaptures.splice(0)
@@ -93,9 +94,13 @@ export function takeStart(): { writeKey: string; held: CaptureMessage[] } | null
   return start
 }
 
+export function clearHeldCaptures(): void {
+  heldCaptures.length = 0
+  retireFirstFlushDeadline()
+}
+
 export function resetStart(): void {
   writeKey = null
   storeRef = null
-  heldCaptures.length = 0
-  retireFirstFlushDeadline()
+  clearHeldCaptures()
 }

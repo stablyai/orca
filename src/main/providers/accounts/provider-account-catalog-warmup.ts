@@ -1,3 +1,4 @@
+import { allowBackgroundProviderProbes } from '../../../shared/privacy/privacy-policy'
 import type { Store } from '../../persistence/loading-store/store'
 import { prewarmStructuredAgentModelCatalogs } from '../../runtime/agent-session/model-catalog/structured-agent-model-catalog-wiring'
 
@@ -14,9 +15,12 @@ const MODEL_CATALOG_ACCOUNT_SETTINGS = [
 ] as const
 
 export function installProviderAccountCatalogWarmup(store: Store): void {
-  store.onSettingsChanged((updates) => {
+  store.onSettingsChanged((updates, settings) => {
     // An account switch would otherwise leave the next chat's picker on a cold catalog.
-    if (MODEL_CATALOG_ACCOUNT_SETTINGS.some((key) => key in updates)) {
+    if (
+      allowBackgroundProviderProbes(settings) &&
+      MODEL_CATALOG_ACCOUNT_SETTINGS.some((key) => key in updates)
+    ) {
       prewarmStructuredAgentModelCatalogs()
     }
   })

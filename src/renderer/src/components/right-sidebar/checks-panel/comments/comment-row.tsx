@@ -1,3 +1,4 @@
+import { PassiveAvatar } from '@/components/ui/passive-avatar'
 import { GitHubImageTextarea } from '@/components/github/GitHubImageTextarea'
 import {
   useGitHubImagePending,
@@ -132,7 +133,7 @@ export function CommentRow({
   const relativeTime = formatPrCommentRelativeTime(comment.createdAt, now)
 
   const authorAvatar = comment.authorAvatarUrl ? (
-    <img
+    <PassiveAvatar
       src={comment.authorAvatarUrl}
       alt={comment.author}
       className={cn(isReply ? presentation.avatarReply : presentation.avatar)}

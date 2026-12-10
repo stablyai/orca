@@ -53,7 +53,7 @@ export function deriveIntegrationFlowState(input: {
 
 type CliStatus = {
   installed?: boolean
-  authenticated?: boolean
+  authenticated?: boolean | null
 }
 
 type BitbucketStatus = {

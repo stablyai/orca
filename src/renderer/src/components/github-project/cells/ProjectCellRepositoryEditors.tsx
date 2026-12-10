@@ -1,3 +1,4 @@
+import { PassiveAvatar } from '@/components/ui/passive-avatar'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import React, { useMemo, useState } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -90,7 +91,12 @@ export function ProjectAssigneesCell({
                   >
                     <SelectionDot selected={selected} />
                     {user.avatarUrl ? (
-                      <img src={user.avatarUrl} alt="" className="size-4 rounded-full" />
+                      <PassiveAvatar
+                        name={user.login}
+                        src={user.avatarUrl}
+                        alt=""
+                        className="size-4"
+                      />
                     ) : null}
                     {user.login}
                   </button>

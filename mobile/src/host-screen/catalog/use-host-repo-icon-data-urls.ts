@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { subscribeSharedClientEvents } from '../../transport/connection/shared-client-events'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   readHostMethodReply,
@@ -104,8 +105,16 @@ export function useHostRepoIconDataUrls(
         pumpSession(session, idsRef, setRead)
       }
     })
+    const unsubscribeEvents = subscribeSharedClientEvents(client, (event) => {
+      if (event.type === 'settingsChanged' && event.keys.includes('privacyModeEnabled')) {
+        session.queue.resetRetries()
+        session.queue.sync(idsRef.current, Date.now())
+        pumpSession(session, idsRef, setRead)
+      }
+    })
     return () => {
       unsubscribe()
+      unsubscribeEvents()
       session.disposed = true
       if (sessionRef.current === session) {
         sessionRef.current = null

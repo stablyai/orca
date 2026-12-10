@@ -1,3 +1,4 @@
+import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import type { SavedBrowserTabsSource } from './tabs-and-windows/browser-extension-discarded-tabs'
 
 // Why a live flag: the Settings switch turns extensions on and off without a restart, so
@@ -14,6 +15,12 @@ export function isBrowserExtensionSupportEnabled(): boolean {
 
 // Held here while startup skips loading the extension graph, so a later Settings
 // enable still hands installBrowserExtensionSupport the saved workspace session.
+let updateSettings: Pick<NativeSettingsProjection, 'getSettings' | 'onSettingsChanged'> | undefined
+
+export function getBrowserExtensionUpdateSettings(): typeof updateSettings {
+  return updateSettings
+}
+
 let pendingSavedBrowserTabs: SavedBrowserTabsSource | null = null
 
 export function takePendingSavedBrowserTabs(): SavedBrowserTabsSource | null {
@@ -26,7 +33,9 @@ export function takePendingSavedBrowserTabs(): SavedBrowserTabsSource | null {
 export async function initializeBrowserExtensionSupportIfEnabled(options: {
   enabled: boolean
   savedBrowserTabs?: SavedBrowserTabsSource
+  settings?: typeof updateSettings
 }): Promise<void> {
+  updateSettings = options.settings
   if (options.enabled) {
     const { initializeBrowserExtensionSupport } = await import('./browser-extension-startup')
     initializeBrowserExtensionSupport(options)

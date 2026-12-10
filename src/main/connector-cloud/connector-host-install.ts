@@ -1,4 +1,5 @@
 // The connector and what moves with it, on any host: the desktop app, Electron `orca serve` and orcad.
+import { allowAutomaticTrackerReads } from '../../shared/privacy/privacy-policy'
 import { BotAvatarSync } from './bot-avatar-sync'
 import { withBotsCloudClient } from './bots-cloud-client'
 import { createConnectorCloud } from './connector-cloud-install'
@@ -217,8 +218,13 @@ export function installConnectorHost({
   })
   // Connect Linear's login lasts a day: refresh it after startup's rush, and on wake where the host says.
   const refreshLinearLogins = () => {
+    if (!allowAutomaticTrackerReads(store.getSettings())) {
+      return
+    }
     void import('../linear/accounts/linear-login-refresh')
-      .then(({ refreshDueLinearLogins }) => refreshDueLinearLogins())
+      .then(({ refreshDueLinearLogins }) =>
+        refreshDueLinearLogins(undefined, () => store.getSettings())
+      )
       .catch((error: unknown) => console.warn('[linear] login refresh failed', error))
   }
   setTimeout(refreshLinearLogins, LINEAR_LOGIN_REFRESH_DELAY_MS).unref?.()

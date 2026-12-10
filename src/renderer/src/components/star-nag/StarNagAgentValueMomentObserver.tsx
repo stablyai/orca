@@ -1,3 +1,4 @@
+import { allowAutomaticTrackerReads } from '../../../../shared/privacy/privacy-policy'
 import { useCallback, useEffect, useRef } from 'react'
 import type { AgentStatusChange } from '@/store/slices/agent-status/contracts/agent-status-contract'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
@@ -44,6 +45,9 @@ function isTypingKeyEvent(event: KeyboardEvent): boolean {
 }
 
 export function StarNagAgentValueMomentObserver(): null {
+  const allowed = useAppStore(
+    (state) => state.settings !== null && allowAutomaticTrackerReads(state.settings)
+  )
   const projection = useAppStore((state) => state.agentStatusByPaneKey.projection)
   const pendingRef = useRef(false)
   const requestedRef = useRef(false)
@@ -57,7 +61,11 @@ export function StarNagAgentValueMomentObserver(): null {
     }
     timerRef.current = setTimeout(() => {
       timerRef.current = null
-      if (!pendingRef.current || requestedRef.current) {
+      if (
+        !pendingRef.current ||
+        requestedRef.current ||
+        !allowAutomaticTrackerReads(useAppStore.getState().settings)
+      ) {
         return
       }
       const elapsedSinceTyping = Date.now() - lastTypingAtRef.current
@@ -111,13 +119,15 @@ export function StarNagAgentValueMomentObserver(): null {
 
   useEffect(
     () =>
-      projection.subscribeTransitions((changes) => {
-        if (!requestedRef.current && hasSuccessfulDoneTransition(changes)) {
-          pendingRef.current = true
-          scheduleCheck()
-        }
-      }),
-    [projection, scheduleCheck]
+      allowed
+        ? projection.subscribeTransitions((changes) => {
+            if (!requestedRef.current && hasSuccessfulDoneTransition(changes)) {
+              pendingRef.current = true
+              scheduleCheck()
+            }
+          })
+        : undefined,
+    [projection, scheduleCheck, allowed]
   )
 
   useEffect(() => {

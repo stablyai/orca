@@ -85,7 +85,7 @@ export type HostedReviewForBranchArgs = {
 /** 'provider' only when this caller's own request started the provider read the host stored as current; cache hits, joined lookups and last-good fallbacks are 'cached'. */
 export type HostedReviewForBranchOutcome = {
   review: HostedReviewInfo | null
-  readOutcome: 'provider' | 'cached'
+  readOutcome: 'provider' | 'cached' | 'paused'
 }
 
 export type HostedReviewForBranchReply = HostedReviewInfo | null | HostedReviewForBranchOutcome
@@ -230,6 +230,7 @@ export type HostedReviewLookupOutcome = 'found' | 'not_found' | 'unavailable'
 
 export type HostedReviewCreationEligibility = {
   provider: HostedReviewProvider
+  requiresExplicitCheck?: true
   review: HostedReviewSummary | null
   canCreate: boolean
   blockedReason: HostedReviewCreationBlockedReason
@@ -263,6 +264,7 @@ export type HostedReviewCreationEligibilityArgs = {
   linkedGiteaPR?: number | null
   /** Worktree HEAD; a merged review whose head differs is not the branch's review. */
   currentHeadOid?: string | null
+  userInitiated?: boolean
   /** The user's Create PR: it may start the repo's stopped WSL distro (E9). */
   wakeWslDistro?: boolean
 }

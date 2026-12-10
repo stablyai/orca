@@ -1,7 +1,10 @@
+import { allowPassiveRemoteMedia } from '../../../../../../shared/privacy/privacy-policy'
+import { useAppStore } from '@/store/index'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { ExpandableMarkdownImage } from '@/components/comment-markdown/MarkdownImageLightbox'
 import {
+  AttachmentFallbackLink,
   GitHubUserAttachmentImage,
   isGitHubUserAttachmentUrl
 } from '@/components/comment-markdown/comment-markdown-github-attachment-media'
@@ -50,6 +53,8 @@ type MarkdownImageProps = {
 
 export function NativeChatMarkdownImage(props: MarkdownImageProps): React.JSX.Element | null {
   const owner = useContext(NativeChatMarkdownImageOwnerContext)
+  const passiveMediaAllowed = useAppStore((s) => allowPassiveRemoteMedia(s.settings))
+  const onLinkClick = useNativeChatLinkClick()
   if (!props.src) {
     return props.alt ? <span>{props.alt}</span> : null
   }
@@ -60,7 +65,13 @@ export function NativeChatMarkdownImage(props: MarkdownImageProps): React.JSX.El
   if (isGitHubUserAttachmentUrl(props.src)) {
     // Why: these stay out of the chat's image set. They show a separately resolved, short-lived
     // URL and fall back to a link, so a captured source could be stale by the time it is shown.
-    return <GitHubUserAttachmentImage src={props.src} alt={props.alt} />
+    return passiveMediaAllowed ? (
+      <GitHubUserAttachmentImage src={props.src} alt={props.alt} />
+    ) : (
+      <AttachmentFallbackLink href={props.src} onLinkClick={onLinkClick}>
+        {props.alt?.trim() || props.src}
+      </AttachmentFallbackLink>
+    )
   }
   const remote = classifyRemoteChatImageUrl(src)
   const identity = owner?.runtimeContext

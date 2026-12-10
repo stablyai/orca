@@ -1,3 +1,5 @@
+import { allowAutomaticTrackerReads } from '../../../../../shared/privacy/privacy-policy'
+import { useAppStore } from '@/store/index'
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 
 export type LandingStarState = 'loading' | 'starred' | 'not-starred' | 'web-fallback' | 'hidden'
@@ -7,9 +9,13 @@ export function useLandingOrcaStarState(): [
   LandingStarState,
   Dispatch<SetStateAction<LandingStarState>>
 ] {
+  const allowed = useAppStore((s) => Boolean(s.settings) && allowAutomaticTrackerReads(s.settings))
   const [state, setState] = useState<LandingStarState>('loading')
 
   useEffect(() => {
+    if (!allowed) {
+      return
+    }
     let cancelled = false
     void window.api.gh.checkOrcaStarred().then((result) => {
       if (cancelled) {
@@ -24,7 +30,7 @@ export function useLandingOrcaStarState(): [
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [allowed])
 
-  return [state, setState]
+  return [allowed ? state : 'web-fallback', setState]
 }

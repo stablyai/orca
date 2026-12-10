@@ -1,3 +1,4 @@
+import { allowBackgroundAiHelpers } from '../../../shared/privacy/privacy-policy'
 import { access } from 'node:fs/promises'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
@@ -37,7 +38,8 @@ export function firstWorkRenameDeps(
     | 'notifyFolderWorkspaceChanged'
     | 'notifyBranchRenamed'
     | 'notifyWorktreeFolderRenamed'
-  >
+  >,
+  explicit = false
 ): FirstWorkBranchRenameDeps {
   // Renames run on this host only, so read this host's row, not a same-id twin's.
   const localMeta = (worktreeId: string) =>
@@ -66,7 +68,12 @@ export function firstWorkRenameDeps(
           ].join('\u0000')
         : null
     },
-    getSettings: () => store.getSettings(),
+    getSettings: () => {
+      const settings = store.getSettings()
+      return !explicit && !allowBackgroundAiHelpers(settings)
+        ? { ...settings, autoRenameBranchFromWork: false }
+        : settings
+    },
     getRepo: (repoId) => store.getRepo(repoId),
     getAgentEnvResolvers: () => runtime.getCommitMessageAgentEnvironmentResolvers(),
     getCurrentDisplayName: (worktreeId) => {
@@ -240,7 +247,7 @@ export function firstWorkRetryDeps(
     store.getWorktreeMetaForHost?.(worktreeId, LOCAL_EXECUTION_HOST_ID) ??
     store.getWorktreeMeta(worktreeId)
   return {
-    ...firstWorkRenameDeps(store, runtime),
+    ...firstWorkRenameDeps(store, runtime, true),
     getWorkspaceCreatedAt: (worktreeId) => {
       const scope = parseWorkspaceKey(worktreeId)
       if (scope?.type === 'folder') {

@@ -30,6 +30,10 @@ import { stripElectronJsFlagsFromExecArgv } from '../worker-threads/strip-electr
 import { stripInternalCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
 import { DESKTOP_OWNER_POLL_MS, watchDesktopOwner } from './backend-desktop-owner-watch'
 
+import { installOutboundAudit } from '../diagnostics/outbound-audit'
+
+installOutboundAudit()
+
 // A fatal V8 trap must crash, never spin on a JS fault-signal listener.
 installFatalSignalListenerGuard()
 stripElectronJsFlagsFromExecArgv()
