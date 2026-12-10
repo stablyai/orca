@@ -1,5 +1,6 @@
 import { writeFileSync } from 'node:fs'
 import { expect, type Page } from '@stablyai/playwright-test'
+import { quotePosixShell } from '../../../src/shared/shell/launch/shell-argument-quoting'
 import { test } from '../desktop/electron-fixtures/orca-app'
 import { ensureTerminalVisible, waitForSessionReady } from '../desktop/renderer-probes/store'
 import { waitForActivePanePtyId, focusActiveTerminalInput } from '../terminal/input/terminal'
@@ -78,7 +79,7 @@ for (const acceleration of ['off', 'on'] as const) {
     const file = testInfo.outputPath('orca-validation-image.bin')
     writeFileSync(file, payload)
     const ptyId = await waitForActivePanePtyId(page)
-    await execInTerminal(page, ptyId, `PS1='orca-validation> '; cat '${file}'`)
+    await execInTerminal(page, ptyId, `PS1='orca-validation> '; cat ${quotePosixShell(file)}`)
     await waitForTerminalOutput(page, marker, 30_000)
 
     // Wait for real decoded raster pixels (not just the escape sequence/marker).
