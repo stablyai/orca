@@ -30,6 +30,7 @@ import {
   classifyChromiumProfileExtensions,
   readExtensionSettingsMap
 } from './browser-extensions-discovery'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 
 const EXTENSION_DOWNLOAD_CONCURRENCY = 3
 
@@ -67,7 +68,7 @@ function emptyExtensionError(error: string): BrowserExtensionsImportCategoryResu
 
 function summarizeInstallError(error: unknown): string {
   const message = error instanceof Error && error.message ? error.message : String(error)
-  return message.length > 140 ? `${message.slice(0, 137)}…` : message
+  return message.length > 140 ? `${sliceAtCodeUnitLimit(message, 137)}…` : message
 }
 
 function formatBatchPromptName(names: readonly string[]): string {

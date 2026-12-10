@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
@@ -391,9 +391,11 @@ describe('the host list in an agent terminal', () => {
 
     const { command } = await withTerminalMcpServers(input, { relay, hostFolder })
     expect(command).toMatch(/^claude '--mcp-config=[^']+'$/)
-    expect(JSON.parse(readFileSync(cacheFile, 'utf8'))).toEqual({
-      plain: { timestamp: 2 },
-      unrelated: { timestamp: 3 }
+    await vi.waitFor(() => {
+      expect(JSON.parse(readFileSync(cacheFile, 'utf8'))).toEqual({
+        plain: { timestamp: 2 },
+        unrelated: { timestamp: 3 }
+      })
     })
   })
 })

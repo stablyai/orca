@@ -9,7 +9,8 @@
     "opencode": {
       "updateRequired": "OpenCode kann in dieser Version nicht sicher mit einem ausgewählten Modell starten. OpenCode auf eine unterstützte Version aktualisieren oder die Modellauswahl weglassen.",
       "invalidConfig": "Diese Modellauswahl konnte nicht auf die Startkonfiguration von OpenCode angewendet werden. Die OpenCode-Startkonfiguration prüfen und erneut versuchen oder die Modellauswahl weglassen.",
-      "unsupportedLaunch": "OpenCode kann diese Modellauswahl bei diesem Start nicht anwenden. Ein neues lokales Terminal mit unterstützten Startargumenten öffnen oder die Modellauswahl weglassen."
+      "unsupportedLaunch": "OpenCode kann diese Modellauswahl bei diesem Start nicht anwenden. Ein neues lokales Terminal mit unterstützten Startargumenten öffnen oder die Modellauswahl weglassen.",
+      "notFound": "OpenCode wurde nicht gefunden. OpenCode installieren oder den vollständigen Pfad als OpenCode-Befehl in den Einstellungen festlegen oder die Modellauswahl weglassen."
     },
     "terminalPreparationFailed": "Das Terminal für {{value0}} konnte nicht geöffnet werden. Prüfe die Verbindung zum Arbeitsbereich und die Agenteneinstellungen und versuche es erneut.",
     "terminalPromptFailed": "Orca hat ein Terminal für {{value0}} geöffnet, konnte aber deinen Prompt nicht übergeben. Sende den Prompt in diesem Terminal."
@@ -601,6 +602,7 @@
       "clearNotes": "Notizen löschen",
       "resetZoom": "Zoom zurücksetzen",
       "resetViewport": "Größe des Anzeigebereichs zurücksetzen",
+      "stopFitWidth": "Nicht mehr an Breite anpassen",
       "findOnPage": "Auf Seite suchen",
       "profile": "Profil",
       "annotateModeWithShortcut": "Anmerken, Erfassen oder Zeichnen ({{value0}})",
@@ -706,6 +708,9 @@
         "blockedFromOrigin": "{{origin}} hat versucht, ein Pop-up zu öffnen, das Orca hier nicht unterstützt.",
         "blockedFromSite": "Eine Website hat versucht, ein Pop-up zu öffnen, das Orca hier nicht unterstützt."
       }
+    },
+    "import": {
+      "cookiesHost": "Wird in {{host}} importiert"
     }
   },
   "editor": {
@@ -1797,7 +1802,7 @@
       "fileChangedOnDisk": "{{file}} wurde auf dem Datenträger geändert.",
       "pictureCurrent": "Aktuelles Bild",
       "agent": "Agent",
-      "agentModelDescription": "Wird für Bot-Unterhaltungen und Automatisierungen verwendet. Ein neues Modell gilt für neue Unterhaltungen; der Home-Chat behält sein aktuelles.",
+      "agentModelDescription": "Wird für Bot-Unterhaltungen und Automatisierungen verwendet. Modell- und Optionsänderungen gelten ab der nächsten Nachricht für bestehende Home-Chats.",
       "permissions": "Berechtigungen",
       "permissionsDescription": "Diese Berechtigung gilt zu Beginn neuer Sitzungen. Für alles Weitere wird in der Sitzung um Genehmigung gebeten.",
       "active": "Aktiv",
@@ -1859,7 +1864,6 @@
       "title": "Bots",
       "description": "Dein KI-Teammitglied mit Namen, Gedächtnis und Automatisierungen.",
       "slackConnected": "Verbunden",
-      "permissionSameAsChats": "Wie bei Chats",
       "enable": "Bots aktivieren",
       "enableDescription": "Zeigt Bots auf diesem Computer an, auch Bots auf deinen Servern, und lässt die Bots dieses Computers Nachrichten annehmen und Automatisierungen ausführen. Wenn du das ausschaltest, werden sie ausgeblendet; ihre Ordner, ihr Gedächtnis und ihre Chats bleiben erhalten.",
       "slackStatus": {
@@ -14219,7 +14223,14 @@
           "usageLabel": "Nutzung",
           "usageTitle": "KI-Guthaben",
           "ghMismatch": "GitHub CLI ist als @{{ghLogin}} angemeldet. Verwendet wird der Copilot-CLI-Cache für @{{copilotLogin}}.",
-          "staleUsage": "Zuletzt bekannte Nutzung. Die letzte Aktualisierung ist fehlgeschlagen ({{reason}})"
+          "staleUsage": "Zuletzt bekannte Nutzung. Die letzte Aktualisierung ist fehlgeschlagen ({{reason}})",
+          "signedIn": "Angemeldet",
+          "signedInFrom": "Angemeldet. Orca liest das KI-Guthaben aus der Quelle „{{source}}“.",
+          "signedInGeneric": "Auf diesem Computer über Copilot CLI angemeldet.",
+          "signedOut": "Auf diesem Computer wurde keine Anmeldung bei GitHub Copilot CLI gefunden",
+          "source": {
+            "cliCache": "Copilot-CLI-Cache"
+          }
         },
         "CursorAccountsSection": {
           "source": {
@@ -18084,13 +18095,11 @@
           "b2735221f5": "Wird geladen…",
           "8608ce4cb1": "Für Binärdateien ist keine Markdown-Vorschau verfügbar.",
           "37a0e81fa6": "Vorschau wird geladen…",
-          "8b1a605bae": "Diese Datei weist einen Konflikt auf, aber es ist keine Worktree-Datei zum Bearbeiten verfügbar.",
           "2a512bb46a": "Erneut versuchen",
           "39f018b052": "Datei konnte nicht geladen werden",
           "8a0898ae4c": "Für diese Datei ist kein Text-Diff verfügbar.",
           "3c6e71df22": "Für diese Datei ist im Branch-Vergleich kein Text-Diff verfügbar.",
-          "6c4f1a8d2e": "Check-Details sind nicht verfügbar.",
-          "resolveConflictGuidance": "Vor dem erneuten Öffnen den Konflikt in Git lösen oder eine Seite wiederherstellen."
+          "6c4f1a8d2e": "Check-Details sind nicht verfügbar."
         },
         "EditorPanelHeader": {
           "4157f3cbf3": "Markdown-Vorschau öffnen",
@@ -19327,6 +19336,7 @@
             "appearanceMatchOrca": "An Orca anpassen",
             "appearanceLight": "Hell",
             "appearanceDark": "Dunkel",
+            "fitWidth": "An Breite anpassen",
             "zoomPercent": "Zoom {{value0}}%"
           },
           "GrabConfirmationSheet": {
@@ -21360,6 +21370,10 @@
         "codexManagedNotSignedIn": "Dieses Codex-Konto ist nicht angemeldet. In den Einstellungen unter Codex-Konten erneut anmelden.",
         "antigravityNotSignedIn": "Antigravity ist nicht angemeldet. Unter Einstellungen → Konten → Antigravity anmelden. Anschließend die Nachricht erneut senden.",
         "antigravitySystemNotSignedIn": "Antigravity ist nicht angemeldet. Zum Anmelden `agy` auf dem Computer ausführen, auf dem dieser Chat läuft, und die Nachricht dann erneut senden.",
+        "antigravityAccountTypeUnsupported": "Antigravity unterstützt den ausgewählten Kontotyp nicht. Antigravity aktualisieren oder den Kontotyp in den Einstellungen ändern.",
+        "antigravityCloudProjectMissing": "Google Agent Platform benötigt ein Google Cloud-Projekt. `gcloud config set project <id>` ausführen oder ein Projekt in den Einstellungen eingeben.",
+        "antigravityApiKeyUnreadable": "Der für Antigravity gespeicherte Gemini-API-Schlüssel kann auf diesem Computer nicht gelesen werden. Unter Einstellungen → Konten → Antigravity erneut speichern.",
+        "antigravityApiKeyMissing": "Für Antigravity ist kein Gemini-API-Schlüssel gespeichert und GEMINI_API_KEY ist nicht gesetzt. Unter Einstellungen → Konten → Antigravity einen Schlüssel hinzufügen.",
         "cliMissing": "{{agent}} wurde auf dem Computer, auf dem dieser Chat läuft, nicht gefunden. Installieren oder den Befehl unter Einstellungen → Agenten prüfen.",
         "cliMissingInWslDistro": "{{agent}} ist in der WSL-Distribution {{distro}} nicht installiert. In {{distro}} installieren oder den Befehl unter Einstellungen → Agenten prüfen.",
         "signInFirst": "Zuerst anmelden.",
@@ -25736,6 +25750,7 @@
       "full": "Repository-Stammverzeichnis",
       "back": "Zurück zu {{path}}",
       "retry": "Erneut versuchen",
+      "startingDistro": "{{distro}} wird gestartet…",
       "sparseStatus": "Partieller Checkout",
       "scopeDetails": "Zum Umfang des partiellen Checkouts",
       "scopeExplanation": "Die Ordnerauswahl ändert die Anzeige, nicht die Auswahl der ausgecheckten Dateien. Der Repository-Stamm umfasst die ausgecheckten Dateien im Stammverzeichnis und in übergeordneten Ordnern.",
@@ -28267,7 +28282,6 @@
         "failedFor": "Für {{name}} konnte kein Bild erzeugt werden.",
         "cancel": "Abbrechen",
         "cancelRunning": "Generieren abbrechen",
-        "edit": "Beschreibung bearbeiten",
         "signedOut": "{{agent}} ist nicht angemeldet. Melde dich dort an und versuche es dann erneut.",
         "signIn": "Anmelden",
         "signInAgent": "Bei {{agent}} anmelden",
@@ -28656,10 +28670,8 @@
       "hostUpdate": "Orca auf {{host}} aktualisieren",
       "hostNoBots": "Orca auf {{host}} kann noch keine Bots ausführen",
       "fromTemplate": "Vorlage",
-      "uploadOrPaste": "<upload>Hochladen</upload> oder einfügen",
       "purposeLabel": "Identität",
       "purposePlaceholder": "Wer er ist und was er tut",
-      "uploadPasteOrDrop": "oder eigenes Bild hochladen, einfügen oder hierher ziehen",
       "pasteHint": "Bild mit {{shortcut}} einfügen",
       "changePicture": "Bild ändern",
       "hostNeedsServer": "Orca-Server erforderlich",
@@ -31496,6 +31508,11 @@
     "removal": {
       "gitUnconfirmed": "Die Prüfung mit Git war nicht möglich, daher konnte die Bereinigung nicht abgeschlossen werden",
       "replacementCheckoutKept": "Der Ordner blieb erhalten, da ihn jetzt ein neuer Checkout nutzt"
+    }
+  },
+  "statusBar": {
+    "plugins": {
+      "unavailableOnPage": "Auf dieser Seite nicht verfügbar"
     }
   }
 }

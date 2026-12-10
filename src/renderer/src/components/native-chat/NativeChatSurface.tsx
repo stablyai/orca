@@ -53,7 +53,8 @@ export function NativeChatSurface({
       {...rootProps}
       className={cn(
         NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
-        'flex h-full min-h-0 w-full flex-col focus:outline-none',
+        // Static: focus:outline-none toggles a variable on this ::selection owner, restyling the whole transcript.
+        'flex h-full min-h-0 w-full flex-col outline-none',
         className
       )}
       style={appearance}

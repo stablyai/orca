@@ -83,7 +83,11 @@ const botItemRules = [
 // Only where the agent is known to start that later turn; Orca promises others nothing about it.
 const laterTurnRule = (agent: BotAgent): string =>
   botBackgroundCompletionStartsTurn(agent)
-    ? ` If background work you started finishes after this turn, Orca starts a later turn to report it. That turn's final message stays in Orca; use \`${BOT_ORCA_CLI} bot reply\` to post anything from it to the thread.`
+    ? ` If background work you started finishes after this turn, Orca starts a later turn to report it. That turn's final message stays in Orca; use \`${BOT_ORCA_CLI} bot reply\` to post anything from it to the thread.${
+        agent === 'claude'
+          ? ` For Claude's own background tasks and subagents, when one finishes while the chat is idle, that follow-up turn's final message posts to the thread that asked unless you already used \`${BOT_ORCA_CLI} bot reply\` or make your whole final message only ${BOT_QUIET_MARKER}.`
+          : ''
+      }`
     : ''
 
 const botRules = (agent: BotAgent, sharing: boolean): string[] => [
