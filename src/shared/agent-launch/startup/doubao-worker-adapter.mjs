@@ -420,7 +420,7 @@ child.on('close', (code, signal) => {
   // send; every other ending skips it (honest finished_unverified). Bounded by the send's own
   // 12s watchdog; the report attempt runs INSIDE the same deadline as the fingerprint upgrade.
   const reportDone =
-    finishCode === 0 && reportConfig !== null ? completeWithReport(finishCode) : Promise.resolve()
+    finishCode === 0 && reportConfig !== null ? completeWithReport() : Promise.resolve()
   void Promise.allSettled([pendingFingerprintWrite, reportDone]).then(finishOnce, finishOnce)
   setTimeout(finishOnce, 24_000).unref()
 })
@@ -490,7 +490,7 @@ const recordReportAttempt = (attempt) => {
     // Observability only; never affects the exit code or the report itself.
   }
 }
-const completeWithReport = async (finishCode) => {
+const completeWithReport = async () => {
   const replyText = Buffer.concat(replyTail).toString('utf8').trim()
   if (replyText === '') {
     recordReportAttempt({ attempted: true, status: 'no-reply-text' })

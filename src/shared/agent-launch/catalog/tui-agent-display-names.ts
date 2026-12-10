@@ -52,8 +52,15 @@ export const TUI_AGENT_DISPLAY_NAMES: Record<TuiAgent, string> = {
   doubao: 'Doubao'
 }
 
-/** Derive the exhaustive list here so shared modules need no renderer import. */
-export const ALL_TUI_AGENTS = Object.keys(TUI_AGENT_DISPLAY_NAMES) as readonly TuiAgent[]
+/** Agents with a display name and a Settings row but no picker presence: doubao is launched only
+ * by orchestration through an explicitly configured command, so it is never auto-picked. */
+export const EXPLICIT_CONFIG_ONLY_TUI_AGENTS = ['doubao'] as const satisfies readonly TuiAgent[]
+
+/** Agents a person can launch from the picker; explicit-config-only agents are excluded, so they
+ * also get no launcher shortcut or keybinding. */
+export const ALL_TUI_AGENTS = Object.keys(TUI_AGENT_DISPLAY_NAMES).filter(
+  (agent) => !(EXPLICIT_CONFIG_ONLY_TUI_AGENTS as readonly string[]).includes(agent)
+) as readonly TuiAgent[]
 
 /** The display name of `agent`, or null when it names no TUI agent. */
 export function tuiAgentDisplayName(agent: string): string | null {
