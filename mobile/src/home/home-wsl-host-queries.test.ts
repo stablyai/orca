@@ -5,6 +5,7 @@ import { QueryClient, QueryObserver } from '@tanstack/react-query'
 import {
   MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY,
   MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY,
+  MOBILE_RELAY_HOST_ROWS_SERVER_DELTA_RUNTIME_CAPABILITY,
   MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY
 } from '../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
@@ -80,6 +81,23 @@ describe('Home WSL host reads', () => {
       expect(readHosts).not.toHaveBeenCalled()
     }
   )
+
+  it('lists paired servers too from a desktop that reads them by server delta', async () => {
+    status.capabilities = [...relaying, MOBILE_RELAY_HOST_ROWS_SERVER_DELTA_RUNTIME_CAPABILITY]
+    const wsl = host('runtime:wsl', { wsl: { distro: 'Ubuntu' } })
+    const paired = host('runtime:paired-mac')
+    readHosts.mockResolvedValueOnce([
+      wsl,
+      paired,
+      host('runtime:offline-mac', { health: 'disconnected' }),
+      host('runtime:old-mac', { rowChanges: undefined }),
+      host('runtime:outdated-mac', { relay: 'update-needed' })
+    ])
+    expect(await homeWslHostsQuery.fetch(client, { exec: 'local' }, {}, undefined, read)).toEqual([
+      wsl,
+      paired
+    ])
+  })
 
   it('lists only the desktop’s own WSL hosts that are up and announce their rows', async () => {
     status.capabilities = relaying

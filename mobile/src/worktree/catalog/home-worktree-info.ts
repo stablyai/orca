@@ -31,7 +31,7 @@ export type HomeAgentEntry = Readonly<{
   agent: RuntimeWorktreeAgentRow
   /** Set when the agent is a bot's chat in its home: the row names and pictures the bot. */
   bot?: HomeAgentBot
-  /** Set when the agent runs on the desktop's own WSL host, not on the desktop itself. */
+  /** Set when the agent runs on a host the desktop relays to (its WSL host or a paired server), not on the desktop. */
   executionHost?: Readonly<{ id: ExecutionHostId; label: string }>
 }>
 
