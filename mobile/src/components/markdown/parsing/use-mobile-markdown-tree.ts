@@ -17,10 +17,10 @@ import {
 import { protectMobileMarkdownVisualLines } from '../blocks/mobile-markdown-visual-lines'
 import {
   drawMobileMarkdownBotMentions,
-  drawMobileMarkdownSlackMentions
+  drawMobileMarkdownSlackMentions,
+  showMobileMarkdownSlackMentionTokens
 } from './mobile-markdown-mentions'
 import type { SlackPeople } from '../../../../../src/shared/connectors/slack-message-markup'
-import { showSlackMentionTokens } from '../../../../../src/shared/connectors/slack-mention-tokens'
 
 const NO_DIRECTIVES: NativeChatVisualDirective[] = []
 const NO_CARDS: NativeChatDirectiveBotCard[] = []
@@ -32,10 +32,6 @@ export type MobileMarkdownTreeLinks = {
   githubRepo: GitHubRepoReference | null | undefined
   slackMentions?: boolean
   slackPeople?: SlackPeople | null
-}
-
-function mentionNode(value: string): { type: string; value: string } {
-  return { type: 'mention', value }
 }
 
 /** The tree MobileMarkdown draws; with `visuals`, directive lines become placeholders. */
@@ -61,7 +57,7 @@ export function useMobileMarkdownTree(
       if (slackMentions) {
         drawMobileMarkdownSlackMentions(tree)
       } else if (slackPeople) {
-        showSlackMentionTokens(tree, slackPeople, mentionNode)
+        showMobileMarkdownSlackMentionTokens(tree, slackPeople)
       }
       // Same order as desktop: file links first, so a path's `#` never becomes an issue link.
       if (fileLinkExists) {
