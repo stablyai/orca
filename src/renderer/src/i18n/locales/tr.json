@@ -105,7 +105,7 @@
       "keepClassic": "Classic'i koru",
       "keepPrFocused": "PR odaklı görünümü koru",
       "gotIt": "Anladım",
-      "minimalLaterToast": "Kartları istediğiniz zaman Workspace options › Card display bölümünden özelleştirin",
+      "minimalLaterToast": "Kartları istediğiniz zaman Çalışma alanı seçenekleri › Kart görünümü bölümünden özelleştirin",
       "keptTitleMinimal": "Minimal kartlar açık",
       "keptTitleDisplay": "Kartları istediğiniz zaman özelleştirin",
       "keptBodyWithStyle": "Kart stilini veya kartlarda gösterilecekleri istediğiniz zaman buradan değiştirin.",
@@ -32745,7 +32745,7 @@
       "hideSleepingWorkersAria": "Botun alt ajanlarına ait çalışma alanlarında çalışan bir işlem yoksa bu alanları gizle",
       "hideShared": "Paylaşılan ajanları gizle",
       "hideSleepingBots": "Uyuyan botları gizle",
-      "hideSleepingBotsAria": "Çalışan işi olmayan, sizi bekleyen veya okunmamış mesajı olan botları gizle",
+      "hideSleepingBotsAria": "Çalışan işi, bekleyen isteği veya okunmamış mesajı olmayan botları gizle",
       "noneMatch": "Bu filtrelerle eşleşen bot yok."
     },
     "toolApp": {
