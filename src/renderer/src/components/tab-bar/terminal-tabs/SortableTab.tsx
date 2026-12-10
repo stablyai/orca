@@ -29,7 +29,7 @@ import {
   terminalTabHasUnreadActivity
 } from './terminal-tab-activity-status'
 import { useTerminalTabActivity } from './use-terminal-tab-activity'
-import { gridTabHasUnread, tabUnreadWashClassName } from './tab-unread-wash'
+import { gridTabHasUnread, showsTabUnreadWash, tabUnreadWashClassName } from './tab-unread-wash'
 import { GridViewCellContext } from '@/lib/workspace/grid-view/grid-view-cell-context'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 
@@ -98,7 +98,7 @@ export default function SortableTab({
         unreadAgentCompletionPanes: s.unreadAgentCompletionPanes
       }) ||
       // A grid cell's tab follows its header: an unacknowledged finished turn is unread too.
-      (inGridCell && gridTabHasUnread(s, tab.worktreeId, statusTabId))
+      (inGridCell && gridTabHasUnread(s, tab.worktreeId, statusTabId, isActive))
   )
   const { activityStatus, programProgress } = useTerminalTabActivity({
     id: statusTabId,
@@ -242,7 +242,12 @@ export default function SortableTab({
         }
       }}
     >
-      {showUnreadActivity && (
+      {showsTabUnreadWash({
+        hasUnread: hasUnreadActivity,
+        editing: isEditing,
+        live: isTerminalTabActivityLive(activityStatus),
+        inGridCell
+      }) && (
         // Why: a real DOM child keeps both drop-indicator pseudo-elements free and pointer events reaching the tab.
         <span
           aria-hidden
