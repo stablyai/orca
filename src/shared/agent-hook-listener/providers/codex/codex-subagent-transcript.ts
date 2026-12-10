@@ -13,9 +13,6 @@ import {
   readCodexSubagentActivity,
   readTurnEnd,
   reconcileCodexTranscriptTurn,
-  trackCodexGoalTurn,
-  isCodexGoalChangeRecord,
-  type CodexGoalTurn,
   type CodexRolloutRateLimitsSnapshot,
   type CodexTranscriptTurn,
   type CodexTurnEnd
@@ -67,7 +64,6 @@ export type CodexSubagentTranscriptState = {
   rootTurn: CodexTranscriptTurn
   turnEnds: Map<string, CodexTrackedTurnEnd>
   rateLimits?: CodexRolloutRateLimitsSnapshot
-  goalTurn?: CodexGoalTurn
   subagents: Map<string, TrackedTranscriptSubagent>
   /** Children retired by an interrupt, kept so a later message can show them working again. */
   interruptedSubagents: Map<string, InterruptedCodexSubagent>
@@ -130,7 +126,6 @@ function beginCodexTranscriptReconcile(
   state.rootTurn = { interrupted: false }
   state.turnEnds.clear()
   state.rateLimits = undefined
-  state.goalTurn = undefined
   state.subagents.clear()
   state.interruptedSubagents.clear()
   state.reviewerCursorsByPath.clear()
@@ -167,13 +162,8 @@ export function applyCodexParentTranscript(
     if (recordValue.type === 'event_msg' && record(recordValue.payload)?.type === 'token_count') {
       continue
     }
-    state.goalTurn = trackCodexGoalTurn(state.goalTurn, recordValue)
-    // Goal records only feed the turn-end flag; alone they change no published status.
-    if (isCodexGoalChangeRecord(recordValue)) {
-      continue
-    }
     changed = true
-    const turnEnd = readTurnEnd(recordValue, state.rateLimits, state.goalTurn)
+    const turnEnd = readTurnEnd(recordValue, state.rateLimits)
     if (turnEnd) {
       const { turnId, ...tracked } = turnEnd
       state.turnEnds.delete(turnId)

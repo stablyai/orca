@@ -85,10 +85,6 @@ export type AutomaticSwitchTerminalAdapter = {
   ): boolean
   resumes: boolean
   paneStillMoves?(pane: AutomaticSwitchTerminalPane): boolean | Promise<boolean>
-  /** Checked synchronously last before the stop; false when the pane changed since its follow-up was chosen. */
-  paneStillMovesNow?(pane: AutomaticSwitchTerminalPane): boolean
-  /** The follow-up typed after a usage-limit move; undefined keeps the continue message. Never rejects. */
-  continuePrompt?(pane: AutomaticSwitchTerminalPane): Promise<string | undefined>
   noteRestarted?(
     ptyId: string,
     accountId: string | null | undefined,

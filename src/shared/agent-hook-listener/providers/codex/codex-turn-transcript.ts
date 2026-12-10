@@ -127,65 +127,6 @@ export function codexRolloutRateLimitResetsAt(
   return resets.length > 0 && resets.length === spent.length ? Math.max(...resets) : undefined
 }
 
-/** A root turn Codex's own goal started, and whether it recorded a goal change of its own. */
-export type CodexGoalTurn = { turnId: string; goalChanged: boolean }
-
-/** Codex never records the usage limit stopping a goal, so a goal-started turn that changed no goal
- *  itself stands for it: the limit moves an active goal to usage-limited. */
-export function trackCodexGoalTurn(
-  turn: CodexGoalTurn | undefined,
-  recordValue: JsonRecord
-): CodexGoalTurn | undefined {
-  const payload = record(recordValue.payload)
-  if (
-    recordValue.type === 'event_msg' &&
-    (payload?.type === 'task_started' || payload?.type === 'turn_started')
-  ) {
-    const turnId = typeof payload.turn_id === 'string' ? payload.turn_id.trim() : ''
-    return record(payload.turn_attribution)?.turn_trigger === 'goal' && turnId
-      ? { turnId, goalChanged: false }
-      : undefined
-  }
-  return turn && isCodexGoalChangeRecord(recordValue) ? { ...turn, goalChanged: true } : turn
-}
-
-/** A goal set, a user's /goal instruction (pause, clear), or the agent's own update_goal call. */
-export function isCodexGoalChangeRecord(recordValue: JsonRecord): boolean {
-  const payload = record(recordValue.payload)
-  if (recordValue.type === 'event_msg') {
-    return payload?.type === 'thread_goal_updated'
-  }
-  if (recordValue.type !== 'response_item') {
-    return false
-  }
-  if (payload?.type === 'function_call') {
-    return payload.name === 'update_goal'
-  }
-  const kinds = record(payload?.internal_chat_message_metadata_passthrough)?.content_item_kinds
-  return Array.isArray(kinds) && kinds.includes('user.goal')
-}
-
-/** Whether the rollout still ends at a usage-limit cut with no goal change or turn after it, so a
- *  goal the cut stopped is still stopped. */
-export function codexRolloutEndsAtLimitCut(records: readonly JsonRecord[]): boolean {
-  let cut = false
-  for (const recordValue of records) {
-    const payload = recordValue.type === 'event_msg' ? record(recordValue.payload) : undefined
-    if (payload?.type === 'task_complete' || payload?.type === 'turn_complete') {
-      cut =
-        readCodexRolloutErrorCode(record(payload.error)?.codex_error_info) ===
-        'usage_limit_exceeded'
-    } else if (
-      payload?.type === 'task_started' ||
-      payload?.type === 'turn_started' ||
-      isCodexGoalChangeRecord(recordValue)
-    ) {
-      cut = false
-    }
-  }
-  return cut
-}
-
 const readCodexRolloutErrorCode = (value: unknown): string | undefined => {
   const code = typeof value === 'string' ? value : Object.keys(record(value) ?? {})[0]
   return code && SAFE_ERROR_CODE.test(code) ? code : undefined
@@ -193,8 +134,7 @@ const readCodexRolloutErrorCode = (value: unknown): string | undefined => {
 
 export function readTurnEnd(
   recordValue: JsonRecord,
-  rateLimits?: CodexRolloutRateLimitsSnapshot,
-  goalTurn?: CodexGoalTurn
+  rateLimits?: CodexRolloutRateLimitsSnapshot
 ): CodexTurnEnd | undefined {
   const payload = recordValue.type === 'event_msg' ? record(recordValue.payload) : undefined
   const turnId = typeof payload?.turn_id === 'string' ? payload.turn_id.trim() : ''
@@ -219,17 +159,10 @@ export function readTurnEnd(
           Number.isFinite(recordTime) ? recordTime : Date.now()
         )
       : undefined
-  const goalStopped =
-    error === 'usage_limit_exceeded' && goalTurn?.turnId === turnId && !goalTurn.goalChanged
   return {
     turnId,
     end: 'failed',
-    failure: {
-      error,
-      ...(message && { message }),
-      ...(resetsAt !== undefined && { resetsAt }),
-      ...(goalStopped && { goalStopped: true })
-    }
+    failure: { error, ...(message && { message }), ...(resetsAt !== undefined && { resetsAt }) }
   }
 }
 

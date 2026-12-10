@@ -22,13 +22,7 @@ export function failedMainAgentStatus(): AgentMainAgentStatus {
 }
 
 /** A failed turn in the provider's own words: its error type (Claude's `rate_limit`) and message. */
-export type AgentTurnFailure = {
-  error: string
-  message?: string
-  resetsAt?: number
-  /** The usage limit also stopped the agent's active /goal. */
-  goalStopped?: true
-}
+export type AgentTurnFailure = { error: string; message?: string; resetsAt?: number }
 
 /** The main agent's own state where the row carries one; older rows only have the combined state. */
 export function mainAgentState(row: {
@@ -64,7 +58,6 @@ export function mainAgentStatusEqual(
     a.failure?.error === b.failure?.error &&
     a.failure?.message === b.failure?.message &&
     a.failure?.resetsAt === b.failure?.resetsAt &&
-    a.failure?.goalStopped === b.failure?.goalStopped &&
     a.stopping === b.stopping &&
     a.stateStartedAt === b.stateStartedAt
   )

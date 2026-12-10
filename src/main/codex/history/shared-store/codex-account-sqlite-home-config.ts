@@ -2,16 +2,11 @@ import { randomUUID } from 'node:crypto'
 import { readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import {
-  applyCodexSharedSqliteHome,
-  hasCodexSqliteHomeConfig,
-  readCodexSharedSqliteHome
-} from '../../configuration/toml/config-toml-shared-sqlite-home'
-import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import { applyCodexSharedSqliteHome } from '../../configuration/toml/config-toml-shared-sqlite-home'
 
-async function readConfig(configPath: string, signal?: AbortSignal): Promise<string> {
+async function readConfig(configPath: string): Promise<string> {
   try {
-    return await readFile(configPath, { encoding: 'utf8', signal })
+    return await readFile(configPath, 'utf8')
   } catch (error) {
     if (isDefinitiveAbsence(error)) {
       return ''
@@ -27,23 +22,6 @@ export async function hasExpectedSharedSqliteHome(
 ): Promise<boolean> {
   const current = await readConfig(join(accountHome, 'config.toml'))
   return applyCodexSharedSqliteHome(current, sqliteHome) === current
-}
-
-/** Whether Codex in `accountHome` (null: ~/.codex) reads its goals from the shared store, as the
- *  history pass points it (`codex-account-history-passes`); a user's own sqlite_home does not. */
-export async function codexHomeUsesSharedStore(
-  accountHome: string | null,
-  signal?: AbortSignal
-): Promise<boolean> {
-  const storeHome = getSystemCodexHomePath()
-  if (accountHome === null || accountHome === storeHome) {
-    return true
-  }
-  const config = await readConfig(join(accountHome, 'config.toml'), signal)
-  // The home's own sqlite_home outranks CODEX_SQLITE_HOME, so only Orca's line to the store counts.
-  return hasCodexSqliteHomeConfig(config)
-    ? readCodexSharedSqliteHome(config) === storeHome
-    : Boolean(process.env.CODEX_SQLITE_HOME?.trim())
 }
 
 /** Orca's sqlite_home line in the home's own config; never the user's ~/.codex config. */

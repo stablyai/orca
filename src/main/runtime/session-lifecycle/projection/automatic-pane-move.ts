@@ -249,11 +249,10 @@ export class AutomaticPaneMover {
         this.deps.isSwitchingEnabled() &&
         terminal.resumes &&
         terminal.hostAccount() === targetAccount &&
-        isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey)) &&
-        terminal.paneStillMovesNow?.(pane) !== false
+        isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey))
       const followupPrompt =
         continueAfterLimit && this.deps.continuesAfterUsageLimit?.() === true
-          ? ((await terminal.continuePrompt?.(pane)) ?? NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE)
+          ? NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
           : undefined
       const limitMove = this.notedLimitedByProvider.get(provider)?.get(pane.paneKey)
       if (!continueAfterLimit && !limitMove) {
