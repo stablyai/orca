@@ -186,4 +186,38 @@ describe('repository identity memoization', () => {
     expect(await poll(sibling)).toMatchObject({ hasUpstream: true, upstreamName: 'origin/main' })
     expect(findSpy).toHaveBeenCalledTimes(3)
   })
+
+  it('re-resolves repository identity on Fetch when a worktree path is reused for another repo', async () => {
+    expect(await poll(sibling)).toMatchObject({ hasUpstream: false })
+
+    const pusherB = join(root, 'pusher-b')
+    const workB = join(root, 'work-b')
+    const siblingB = join(root, 'sibling-b')
+    git(root, ['init', '-q', '--bare', '-b', 'main', 'origin-b.git'])
+    await mkdir(pusherB)
+    git(pusherB, ['init', '-q', '-b', 'main'])
+    git(pusherB, ['config', 'user.name', 'Orca Test'])
+    git(pusherB, ['config', 'user.email', 'orca@example.invalid'])
+    await commitFile(pusherB, 'base-b.txt')
+    git(pusherB, ['remote', 'add', 'origin', join(root, 'origin-b.git')])
+    git(pusherB, ['push', '-q', 'origin', 'main'])
+    git(root, ['clone', '-q', join(root, 'origin-b.git'), 'work-b'])
+    git(workB, ['config', 'user.name', 'Orca Test'])
+    git(workB, ['config', 'user.email', 'orca@example.invalid'])
+    git(workB, ['worktree', 'add', '-q', '-b', 'feat-b', siblingB, 'main'])
+    await commitFile(siblingB, 'local-b.txt')
+
+    expect(await poll(siblingB)).toMatchObject({ hasUpstream: false })
+
+    git(work, ['worktree', 'remove', '--force', sibling])
+    git(workB, ['worktree', 'add', '-q', '-b', 'reused', sibling, 'main'])
+
+    git(pusherB, ['push', '-q', 'origin', 'main:refs/heads/feat-b'])
+    await gitFetch(sibling)
+
+    expect(await poll(siblingB)).toMatchObject({ hasUpstream: true, upstreamName: 'origin/feat-b' })
+    expect(await resolveEffectiveUpstreamRepoKey(sibling)).toBe(
+      await resolveEffectiveUpstreamRepoKey(siblingB)
+    )
+  })
 })
