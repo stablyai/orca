@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import {
+  agentPickerAcquisitionDiagnostics,
   demandAgentPickerModelEfforts,
   observeAgentPickerAcquisition,
   retryAgentPickerCatalog
@@ -102,4 +103,85 @@ it('demands efforts on selection sequentially without losing queued models', asy
   const models = shown[0].catalog.origin !== 'unknown' ? shown[0].catalog.models : []
   expect(models.map((m) => m.efforts[0]?.value)).toEqual(['high', 'high', 'high'])
   stop()
+})
+
+it('invalidates a shared Claude job without letting its old response repopulate either agent', async () => {
+  const agents: AgentPickerEntry['agent'][] = ['claude', 'claude-agent-teams', 'codex']
+  const entries: AgentPickerEntry[] = agents.map((agent) => ({
+    ...ENTRY,
+    agent,
+    terminal: { options: {}, model: agent === 'claude' ? 'claude-pick' : 'teams-pick' }
+  }))
+  const requests: {
+    agent: string
+    wait: boolean
+    resolve: (value: AgentPickerEntry['catalog']) => void
+  }[] = []
+  let invalidate = () => {}
+  let subscribed = false
+  let shown: AgentPickerEntry[] = []
+  const key = 'shared-claude-invalidation'
+  const stop = observeAgentPickerAcquisition(
+    key,
+    entries,
+    {
+      catalog: (entry, wait) =>
+        new Promise((resolve) => requests.push({ agent: entry.agent, wait, resolve })),
+      support: async () => undefined,
+      subscribeInvalidation: (listener) => {
+        invalidate = listener
+        subscribed = true
+        return () => {
+          subscribed = false
+        }
+      }
+    },
+    {
+      publish: (next) => {
+        shown = next
+      },
+      selected: () => 'claude-agent-teams'
+    }
+  )
+  try {
+    expect(requests.map((r) => [r.agent, r.wait])).toEqual([
+      ['claude', false],
+      ['codex', false]
+    ])
+    expect(agentPickerAcquisitionDiagnostics().find((r) => r.key === key)?.catalog).toBe(2)
+    requests[0].resolve({ ...catalog('waiting'), listingInProgress: true })
+    await settle()
+    expect(requests.map((r) => [r.agent, r.wait])).toEqual([
+      ['claude', false],
+      ['codex', false],
+      ['claude', true]
+    ])
+    expect(shown[0].catalog).toBe(shown[1].catalog)
+    invalidate()
+    expect(shown.slice(0, 2).map((e) => e.catalog.origin)).toEqual(['unknown', 'unknown'])
+    expect(requests.slice(3).map((r) => [r.agent, r.wait])).toEqual([
+      ['claude', false],
+      ['codex', false]
+    ])
+    requests[2].resolve(catalog('stale'))
+    await settle()
+    expect(shown.slice(0, 2).map((e) => e.catalog.origin)).toEqual(['unknown', 'unknown'])
+    requests[3].resolve(catalog('current'))
+    await settle()
+    expect(shown[0].catalog).toEqual(catalog('current'))
+    expect(shown[1].catalog).toBe(shown[0].catalog)
+    expect(shown.slice(0, 2).map((e) => e.terminal.model)).toEqual(['claude-pick', 'teams-pick'])
+    retryAgentPickerCatalog(key, 'claude-agent-teams', true)
+    expect(requests.slice(5).map((r) => [r.agent, r.wait])).toEqual([['claude', true]])
+    requests[5].resolve(catalog('refreshed'))
+    await settle()
+    expect(shown[0].catalog).toEqual(catalog('refreshed'))
+    expect(shown[1].catalog).toBe(shown[0].catalog)
+  } finally {
+    stop()
+    requests.forEach((r) => r.resolve(catalog('finished')))
+    await settle()
+  }
+  expect(subscribed).toBe(false)
+  expect(agentPickerAcquisitionDiagnostics().some((r) => r.key === key)).toBe(false)
 })
