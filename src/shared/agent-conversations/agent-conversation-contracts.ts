@@ -76,7 +76,9 @@ export const AGENT_CONVERSATION_REFUSAL_CODES = {
   unavailable: 'agent_unavailable',
   noTranscript: 'agent_no_transcript',
   terminalUnsupported: 'agent_terminal_unsupported',
-  sendUnkeyed: 'agent_send_unkeyed'
+  sendUnkeyed: 'agent_send_unkeyed',
+  commandUnsupported: 'agent_command_unsupported',
+  commandFailed: 'agent_command_failed'
 } as const
 
 export const AGENT_WAIT_DEFAULT_MS = 60_000
@@ -133,3 +135,20 @@ export type AgentWaitVerdict =
     }
   | { status: 'fenced'; reason: string }
   | { status: 'refused'; reason: string; message?: string }
+
+/** `orca agent clear|compact`. `done` with state `unknown`: the host accepted it but can't yet
+ *  confirm it ran; `refused`: the chat did not run it (busy, a pending prompt, ...). */
+export type AgentConversationCommandResult =
+  | {
+      status: 'done'
+      orcaSessionId: string
+      command: 'clear' | 'compact'
+      state: 'completed' | 'unknown'
+    }
+  | {
+      status: 'refused'
+      orcaSessionId: string
+      command: 'clear' | 'compact'
+      code: string
+      message: string
+    }

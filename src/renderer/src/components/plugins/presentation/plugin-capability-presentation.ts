@@ -90,6 +90,11 @@ export function pluginCapabilityDescription(
         'auto.components.settings.PluginConsentDialog.capability.automationWrite',
         PLUGIN_CAPABILITY_DESCRIPTIONS['automation:write']
       )
+    case 'agent:control':
+      return t(
+        'auto.components.settings.PluginConsentDialog.capability.agentControl',
+        PLUGIN_CAPABILITY_DESCRIPTIONS['agent:control']
+      )
     case 'history:read':
       return t(
         'auto.components.settings.PluginConsentDialog.capability.historyRead',

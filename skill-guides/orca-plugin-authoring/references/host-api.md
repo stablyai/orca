@@ -183,6 +183,7 @@ List each in `contributes.hooks` (`{ "event", "onError"? }`; `main` and `trusted
 - `workspace:write` (since 1.4.248): Open and rename your workspaces, hide projects from the sidebar or show them again, focus their terminals, open their files in Orca, and run its built-in commands
 - `agent:read` (since 1.4.245): Get notified when agent status changes
 - `agent:launch` (since 1.4.248): Start and resume agents in your workspaces, local and SSH
+- `agent:control` (since 1.4.303): Clear or compact your chat agents' conversations, as /clear and /compact do, when they are not busy
 - `terminal:send` (since 1.4.160): Open terminals, close the ones it opened or that are in your focused workspace, and type and run commands in your terminals, local and SSH
 - `terminal:read` (since 1.4.248): Read the output of your terminals, local and SSH
 - `notifications:show` (since 1.4.160): Show desktop notifications labeled with the plugin name
