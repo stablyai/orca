@@ -40,6 +40,9 @@ const diagramClassName =
 /** Top-level block nodes use local lines; retain their whole-document start offset. */
 export const CommentMarkdownBlockLineContext = createContext(1)
 
+/** The Markdown the current block was parsed from; node offsets index into it. */
+export const CommentMarkdownBlockSourceContext = createContext<string | null>(null)
+
 export function CommentMarkdownDocumentCode({
   className,
   children
