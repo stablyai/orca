@@ -53,8 +53,7 @@ export function sameVerifiedLogin(
   )
 }
 
-/** Whether `current` is `account`'s login, refreshed or not. */
-export function antigravityLoginMatches(
+function antigravityStrongLoginMatches(
   account: StoredAntigravityAccount,
   current: AntigravityNativeCredential,
   parseCredential = parseAntigravityNativeCredential
@@ -70,8 +69,24 @@ export function antigravityLoginMatches(
   ) {
     return true
   }
-  if (account.credentials === current.contents) {
+  return account.credentials === current.contents
+}
+
+/** Whether `current` is `account`'s login, refreshed or not. */
+export function antigravityLoginMatches(
+  account: StoredAntigravityAccount,
+  current: AntigravityNativeCredential,
+  parseCredential = parseAntigravityNativeCredential,
+  accounts?: readonly StoredAntigravityAccount[]
+): boolean {
+  if (antigravityStrongLoginMatches(account, current, parseCredential)) {
     return true
+  }
+  if (current.identity && account.subject) {
+    return false
+  }
+  if (accounts?.some((other) => antigravityStrongLoginMatches(other, current, parseCredential))) {
+    return false
   }
   const currentEmail = current.identity
     ? current.identity.email
@@ -155,10 +170,14 @@ export function refreshedInPlaceLogin(
 export function antigravityLoginView(
   vault: AntigravityAccountVault,
   current: AntigravityNativeCredential,
-  matches: (account: StoredAntigravityAccount, current: AntigravityNativeCredential) => boolean,
+  matches: (
+    account: StoredAntigravityAccount,
+    current: AntigravityNativeCredential,
+    accounts?: readonly StoredAntigravityAccount[]
+  ) => boolean,
   accountSwitchingEnabled: boolean
 ): AntigravityLoginView {
-  const active = vault.accounts.find((entry) => matches(entry, current))
+  const active = vault.accounts.find((entry) => matches(entry, current, vault.accounts))
   return {
     email: resolveAntigravityLoginEmail(current, active),
     subject: current.identity?.subject ?? active?.subject ?? null,

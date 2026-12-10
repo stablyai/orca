@@ -47,7 +47,7 @@ export class AntigravityAccountService {
     this.logins = new loginView.AntigravityLoginReader(
       backend,
       store,
-      (account, login) => this.matches(account, login),
+      (account, login, accounts) => this.matches(account, login, accounts),
       accountSwitchingEnabled,
       this.withVaultWrite,
       () => this.launchRestore?.signInHoldsLogin() ?? false
@@ -194,7 +194,7 @@ export class AntigravityAccountService {
       if (!account) {
         throw new Error('Antigravity account was not found.')
       }
-      if (current && this.matches(account, current)) {
+      if (current && this.matches(account, current, initial.accounts)) {
         throw new Error('Switch agy to another account before removing the one it is signed in to.')
       }
       const vault = await this.withVaultWrite(() =>
@@ -221,7 +221,8 @@ export class AntigravityAccountService {
         persistVerifiedLogin: () => this.logins.persistLastRead(),
         saveCurrentLogin: (vault, current, replacing) =>
           this.saveCurrentLogin(vault, current, { replacing }),
-        switchNative: this.switchNative,
+        switchNative: (selected, current, accounts) =>
+          this.switchNative(selected, current, undefined, undefined, accounts),
         serialize: this.serialize
       },
       options
@@ -232,7 +233,8 @@ export class AntigravityAccountService {
     selected: StoredAntigravityAccount,
     current: AntigravityNativeCredential | null,
     wrote?: () => void,
-    beforeWrite?: () => void
+    beforeWrite?: () => void,
+    accounts?: readonly StoredAntigravityAccount[]
   ) =>
     commit.writeAndVerifyAntigravitySelection(
       this.backend,
@@ -241,11 +243,15 @@ export class AntigravityAccountService {
       this.matches,
       this.logins,
       wrote,
-      beforeWrite
+      beforeWrite,
+      accounts
     )
 
-  private matches = (account: StoredAntigravityAccount, current: AntigravityNativeCredential) =>
-    stateHelpers.antigravityLoginMatches(account, current, this.backend.parse)
+  private matches = (
+    account: StoredAntigravityAccount,
+    current: AntigravityNativeCredential,
+    accounts?: readonly StoredAntigravityAccount[]
+  ) => stateHelpers.antigravityLoginMatches(account, current, this.backend.parse, accounts)
 
   /** `quiet`: what the caller already read without a prompt, so it isn't read twice. */
   private async reconcile(selectedId?: string, quiet?: loginView.AntigravityQuietRead) {
@@ -285,7 +291,7 @@ export class AntigravityAccountService {
       : stateHelpers.refreshSavedAntigravityLogin(
           vault,
           current,
-          (a) => this.matches(a, current),
+          (a) => this.matches(a, current, vault.accounts),
           this.now()
         )
 

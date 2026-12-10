@@ -536,6 +536,43 @@ describe('protected Antigravity account snapshots', () => {
     expect(h2.getVault().accounts[0]).toMatchObject({ id: savedV, subject: null })
   })
 
+  it('prefers a strong refresh-token match over an earlier row sharing the same email, and reads case-insensitive ID_TOKEN_EMAIL', async () => {
+    const h = harness(credential('sub-a', 1, 'shared@example.invalid'))
+    const idA = (await h.service.addCurrentAccount()).activeAccountId!
+    h.setNative(credential('sub-b', 2, 'shared@example.invalid'))
+    const idB = (await h.service.addCurrentAccount()).activeAccountId!
+    await h.service.selectAccount(idA)
+
+    // B refreshes without an id_token; strong refresh-token match must select B, not earlier row A.
+    const refreshedB = refreshedWithoutIdToken(3, 'refresh-2', 'shared@example.invalid')
+    h.setNative(refreshedB)
+    expect((await h.service.listAccounts()).activeAccountId).toBe(idB)
+    expect(h.getVault().accounts).toMatchObject([
+      { id: idA, subject: 'sub-a', credentials: credential('sub-a', 1, 'shared@example.invalid') },
+      { id: idB, subject: 'sub-b', credentials: refreshedB }
+    ])
+    // Launch restore must restore selected A rather than mistaking B's login for A.
+    expect(await h.service.prepareForLaunch()).toBe(idA)
+    expect(h.getNative()).toBe(credential('sub-a', 1, 'shared@example.invalid'))
+
+    // Windows case-insensitive ID_TOKEN_EMAIL is accepted when saving without an id_token.
+    const upperEmailCred = JSON.stringify({
+      auth_method: 'consumer',
+      ID_TOKEN_EMAIL: 'win-upper@example.invalid',
+      token: {
+        access_token: 'synthetic-win',
+        refresh_token: 'refresh-win',
+        expiry: '2030-01-01T00:00:05Z'
+      }
+    })
+    h.setNative(upperEmailCred)
+    const savedWin = await h.service.addCurrentAccount()
+    expect(savedWin.accounts.find((a) => a.id === savedWin.activeAccountId)).toMatchObject({
+      email: 'win-upper@example.invalid',
+      subject: null
+    })
+  })
+
   it('restores the selected account at launch after another running agy refreshes a saved login over it', async () => {
     const h = harness()
     const selected = (await h.service.addCurrentAccount()).activeAccountId!

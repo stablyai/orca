@@ -32,7 +32,11 @@ export async function saveAntigravityLogin(
     store: AntigravityAccountStore
     withVaultWrite: <T>(operation: () => Promise<T>) => Promise<T>
     now: () => number
-    matches: (account: StoredAntigravityAccount, current: AntigravityNativeCredential) => boolean
+    matches: (
+      account: StoredAntigravityAccount,
+      current: AntigravityNativeCredential,
+      accounts?: readonly StoredAntigravityAccount[]
+    ) => boolean
     updateSnapshot: (vault: AntigravityAccountVault, current: AntigravityNativeCredential) => void
     logins: {
       savedAs: (
@@ -52,10 +56,12 @@ export async function saveAntigravityLogin(
   current: AntigravityNativeCredential
   savedId: string | null
 }> {
-  if (vault.accounts.some((entry) => deps.matches(entry, current))) {
+  if (vault.accounts.some((entry) => deps.matches(entry, current, vault.accounts))) {
     return deps.withVaultWrite(async () => {
       const latest = await deps.store.read()
-      const existing = latest.accounts.find((entry) => deps.matches(entry, current))
+      const existing = latest.accounts.find((entry) =>
+        deps.matches(entry, current, latest.accounts)
+      )
       if (existing) {
         const savedChanged = await deps.logins.savedAs(
           latest,
@@ -82,7 +88,7 @@ export async function saveAntigravityLogin(
   }
   return deps.withVaultWrite(async () => {
     const latest = await deps.store.read()
-    if (!latest.accounts.some((entry) => deps.matches(entry, current))) {
+    if (!latest.accounts.some((entry) => deps.matches(entry, current, latest.accounts))) {
       const timestamp = deps.now()
       latest.accounts.push({
         id: randomUUID(),
@@ -95,7 +101,7 @@ export async function saveAntigravityLogin(
       })
     }
     deps.updateSnapshot(latest, current)
-    const kept = latest.accounts.find((entry) => deps.matches(entry, current))
+    const kept = latest.accounts.find((entry) => deps.matches(entry, current, latest.accounts))
     await deps.logins.savedAs(latest, kept?.id, options?.replacing, current)
     const applied = deps.logins.applyVerified(latest, current)
     await deps.store.write(latest)

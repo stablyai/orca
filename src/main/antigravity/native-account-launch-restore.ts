@@ -24,7 +24,11 @@ export type AntigravityLaunchPrepareDeps = {
   logins: AntigravityLoginReader
   launchRestore?: AntigravityLaunchRestore
   isPrompting: () => boolean
-  matches: (account: StoredAntigravityAccount, current: AntigravityNativeCredential) => boolean
+  matches: (
+    account: StoredAntigravityAccount,
+    current: AntigravityNativeCredential,
+    accounts?: readonly StoredAntigravityAccount[]
+  ) => boolean
   reconcile: (
     selectedId?: string,
     quiet?: AntigravityQuietRead
@@ -45,7 +49,8 @@ export type AntigravityLaunchPrepareDeps = {
   }>
   switchNative: (
     selected: StoredAntigravityAccount,
-    current: AntigravityNativeCredential | null
+    current: AntigravityNativeCredential | null,
+    accounts?: readonly StoredAntigravityAccount[]
   ) => Promise<unknown>
   serialize: <T>(operation: () => Promise<T>, mayPrompt?: boolean) => Promise<T>
 }
@@ -90,7 +95,7 @@ async function saveUnsavedNativeLogin(
     return { status: 'unidentified' }
   }
   const latest = await deps.store.read()
-  if (latest.accounts.filter((entry) => deps.matches(entry, current)).length > 1) {
+  if (latest.accounts.filter((entry) => deps.matches(entry, current, latest.accounts)).length > 1) {
     return { status: 'ambiguous' }
   }
   const saved = await deps.saveCurrentLogin(latest, current, replacing)
@@ -142,10 +147,15 @@ async function prepareLogin(
     const { vault, current, fingerprint } = await deps.reconcile(undefined, quietNow)
     seen.login = current
     const selected = vault.accounts.find((account) => account.id === vault.selectedAccountId)
-    if (!vault.selectedAccountId || (selected && current && deps.matches(selected, current))) {
+    if (
+      !vault.selectedAccountId ||
+      (selected && current && deps.matches(selected, current, vault.accounts))
+    ) {
       return vault.selectedAccountId ?? ''
     }
-    const holders = current ? vault.accounts.filter((entry) => deps.matches(entry, current)) : []
+    const holders = current
+      ? vault.accounts.filter((entry) => deps.matches(entry, current, vault.accounts))
+      : []
     const warn = (outcome: string, login = current) =>
       logNativeAccountMismatch(vault.selectedAccountId, selected, login, holders.length, outcome)
     if (!selected || !current || holders.length > 1 || !deps.launchRestore) {
@@ -182,7 +192,7 @@ async function prepareLogin(
       return saved.savedId
     }
     delete seen.login
-    await deps.switchNative(selected, current)
+    await deps.switchNative(selected, current, vault.accounts)
     if ((await deps.store.read()).selectedAccountId !== selected.id) {
       throw new Error('Antigravity snapshots changed during selection; refresh before retrying.')
     }
