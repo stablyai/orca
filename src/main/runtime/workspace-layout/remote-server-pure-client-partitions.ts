@@ -28,6 +28,9 @@ import {
 export type { PureClientPartitionsHooks }
 
 const runtimeEnvIdOf = (hostId: string | null | undefined): string | null => {
+  if (!hostId || hostId === 'local' || hostId.startsWith('ssh:')) {
+    return null
+  }
   const parsed = parseExecutionHostId(normalizeExecutionHostId(hostId) ?? '')
   return parsed?.kind === 'runtime' ? parsed.environmentId : null
 }

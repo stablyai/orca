@@ -19,10 +19,13 @@ import {
   type PartitionHeldLayout
 } from '../../../persistence/loading-store/workspace-sessions/held-layouts'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { isMainLayoutCacheOracleEnabled } from './layout-cache-oracle-gate'
-import { verifyPartialPartitionReload } from './partition-reload-oracle'
 import type { PartitionLoad } from './workspace-layout-partition-reload'
 import type { PartitionOverlay } from './workspace-layout-runtime-overlay'
+import {
+  hasProjectedPartitionWorkspace,
+  readProjectedPartitionWorkspace,
+  type WorkspacePartitionRead
+} from './projected-partition-workspace-read'
 
 /** Carry binding generations on leaves and in-memory editor views on workspaces. */
 export function runtimeLayoutLoadContext(
@@ -72,6 +75,7 @@ export type PreviousOverlayDelta = {
 
 export class ProjectedPartition {
   private materialized: LoadedWorkspaceLayoutRead | null = null
+  private workspaceReads: Map<string, WorkspacePartitionRead> | null = null
 
   constructor(
     private readonly hostId: WorkspaceSessionPartitionId,
@@ -111,6 +115,34 @@ export class ProjectedPartition {
     }
     this.materialized = this.overlay.materializeLoaded(this.previousDelta)
     return this.materialized
+  }
+
+  hasWorkspace(key: string): boolean {
+    return hasProjectedPartitionWorkspace({
+      materialized: this.materialized,
+      overlay: this.overlay,
+      baseLoad: this.baseLoad,
+      key
+    })
+  }
+
+  workspaceReadOf(key: string): WorkspacePartitionRead {
+    const cached = !this.materialized ? this.workspaceReads?.get(key) : undefined
+    if (cached) {
+      return cached
+    }
+    const result = readProjectedPartitionWorkspace({
+      session: this.session,
+      baseLoad: this.baseLoad,
+      overlay: this.overlay,
+      materialized: this.materialized,
+      materialize: () => this.loaded,
+      key
+    })
+    if (!this.materialized && !this.overlay?.fallbackLoaded && this.session && this.baseLoad) {
+      ;(this.workspaceReads ??= new Map()).set(key, result)
+    }
+    return result
   }
 
   /** Includes stray copies of workspaces owned by other partitions. */
@@ -274,27 +306,4 @@ export function projectFreshStorePartitions(
     }
   }
   return projected
-}
-
-export function verifyOverlaidPartition(args: {
-  hostId: WorkspaceSessionPartitionId
-  session: WorkspaceSessionState
-  store: ProjectionStore | null
-  reloaded: () => LoadedWorkspaceLayoutRead
-  published: ReadonlyMap<string, ProjectedLayout> | null
-  written: ReadonlySet<string>
-}): void {
-  if (
-    (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
-    isMainLayoutCacheOracleEnabled()
-  ) {
-    verifyPartialPartitionReload({
-      hostId: args.hostId,
-      session: args.session,
-      context: runtimeLayoutLoadContext(args.store, args.hostId),
-      reloaded: args.reloaded(),
-      published: args.published,
-      written: args.written
-    })
-  }
 }

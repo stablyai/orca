@@ -32,6 +32,7 @@ import {
   type DirtyPartitions,
   type ProjectionStore
 } from './workspace-layout-projection'
+import type { ProjectedPartition } from './projected-layout-partition'
 import {
   RemoteLayoutSubscriptionPool,
   type LayoutStreamSubscription
@@ -52,7 +53,7 @@ export type WorkspaceLayoutReads = Pick<
   WorkspaceLayoutStream,
   'onLayoutOperationCommitted' | 'readPartition'
 > &
-  Partial<Pick<WorkspaceLayoutStream, 'invalidateRoutes'>>
+  Partial<Pick<WorkspaceLayoutStream, 'invalidateRoutes' | 'readPartitionView'>>
 
 type StreamStore = ProjectionStore &
   Pick<
@@ -153,11 +154,9 @@ export class WorkspaceLayoutStream {
     if (this.listeners.size + this.remotePool.size > 0) {
       return
     }
-    this.projecting = false
-    this.dirty = false
+    this.projecting = this.dirty = this.recheckAll = false
     this.liveRefs.clear()
     this.windowPool.clearPendingDraftWrites()
-    this.recheckAll = false
     this.shown.clear()
     this.remotePool.clear()
     this.watch()
@@ -179,7 +178,10 @@ export class WorkspaceLayoutStream {
     }
     return loaded
   }
-
+  readPartitionView = (hostId: WorkspaceSessionPartitionId): ProjectedPartition | null =>
+    this.watcher.active && !workspaceLayoutPartitionReadObserver()
+      ? this.projection.partitionView(hostId, true)
+      : null
   invalidateRoutes = (keys?: Iterable<string>): void => this.projection.invalidateRoutes(keys)
   invalidatePartitionExclusion = (hostId: WorkspaceSessionPartitionId): void =>
     this.markDirty(hostId)
@@ -275,7 +277,6 @@ export class WorkspaceLayoutStream {
     if (dirty || liveRefs.size > 0) {
       this.dirty = false
       this.liveRefs = new Set()
-      // A failed projection is logged once; it never reaches the write that notified it.
       try {
         const recheckAll = this.recheckAll
         this.recheckAll = false
@@ -304,18 +305,13 @@ export class WorkspaceLayoutStream {
         ) {
           throw error
         }
-        // A partial cache update requires reprojection of every partition on the next write.
         this.projection.forgetPartitions(true)
         this.recheckAll = true
         this.remotePool.markRecheckAll()
         this.logFailure('projection', error)
       }
     } else {
-      this.remotePool.flushOnly(
-        remoteDirty,
-        () => ++this.seq,
-        (empty) => this.deliver(empty)
-      )
+      this.remotePool.flushOnly(remoteDirty, () => ++this.seq, this.deliver)
     }
     if (touched !== null) {
       notifyStreamListeners(

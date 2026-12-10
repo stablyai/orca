@@ -110,15 +110,17 @@ function prepareMovedPanesForSplit(
   }
 
   return movedPanes.map((pane) => {
+    // Capture pending reattach before clearing prior split timers so rapid consecutive splits restore WebGL.
+    const hadWebgl = Boolean(pane.webglAddon || pane.webglReparentReattachPending)
     clearPendingSplitScrollRestore(pane)
     // DOM reparenting clears scrollTop; preserve it across wrapInSplit.
     const scrollState = captureScrollState(pane.terminal)
     // The split scroll lock owns async settling; ordinary fits must not restore concurrently.
     pane.pendingSplitScrollState = scrollState
 
-    // Reparenting can silently invalidate WebGL; dispose before moving and reattach after settle.
-    const hadWebgl = !!pane.webglAddon
+    // Reparenting can silently invalidate WebGL; dispose before moving and block intermediate fits from reattaching until settle.
     disposeWebgl(pane)
+    pane.webglReparentReattachPending = hadWebgl
     return { pane, scrollState, hadWebgl }
   })
 }
@@ -144,6 +146,7 @@ function findManagedPanesInContainer(
 
   if (sourceContainer.classList.contains('pane')) {
     appendPaneById(sourceContainer.dataset.paneId)
+    return movedPanes
   }
   for (const paneElement of sourceContainer.querySelectorAll<HTMLElement>('.pane[data-pane-id]')) {
     appendPaneById(paneElement.dataset.paneId)

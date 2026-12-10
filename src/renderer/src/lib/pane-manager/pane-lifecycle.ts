@@ -2,6 +2,10 @@ import type { ManagedPaneInternal } from './pane-manager-types'
 import './pane-layout/pane-tree-ops'
 import { safeFit } from './terminal-fit/pane-fit'
 import {
+  canMeasurePaneForFit,
+  getProposedPaneDimensions
+} from './terminal-fit/pane-fit-measurability'
+import {
   attachPaneFitResizeObserver,
   detachPaneFitResizeObserver
 } from './terminal-fit/pane-fit-resize-observer'
@@ -109,6 +113,13 @@ export function openTerminal(
     attachInlineImages(pane)
   }
   if (pane.gpuRenderingEnabled) {
+    // Pre-size before attaching WebGL so the GPU canvas builds once at the pane's actual split dimensions instead of 80x24.
+    if (!pane.webglAttachmentDeferred && canMeasurePaneForFit(pane)) {
+      const proposed = getProposedPaneDimensions(pane)
+      if (proposed && (proposed.cols !== terminal.cols || proposed.rows !== terminal.rows)) {
+        terminal.resize(proposed.cols, proposed.rows)
+      }
+    }
     attachWebgl(pane)
   } else if (pane.webglAttachmentDeferred) {
     detachHiddenDomRenderer(pane.terminal)

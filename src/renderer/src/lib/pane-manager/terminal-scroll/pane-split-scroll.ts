@@ -32,6 +32,7 @@ function cancelPendingSplitScrollHandles(pane: ManagedPaneInternal): void {
 
 export function clearPendingSplitScrollRestore(pane: ManagedPaneInternal): void {
   cancelPendingSplitScrollHandles(pane)
+  pane.webglReparentReattachPending = false
   if (pane.pendingSplitScrollState) {
     releaseScrollStateMarker(pane.pendingSplitScrollState)
     pane.pendingSplitScrollState = null
@@ -74,6 +75,7 @@ function restoreCapturedScrollState(
 ): void {
   clearPendingSplitScrollBufferDisposable(pane)
   pane.pendingSplitScrollState = null
+  pane.webglReparentReattachPending = false
   if (reattachWebgl) {
     reattachWebgl(pane)
   }
@@ -135,6 +137,9 @@ export function scheduleSplitScrollRestore(
       live.pendingSplitScrollRafIds = []
     }
     if (isDestroyed()) {
+      if (live) {
+        live.webglReparentReattachPending = false
+      }
       return
     }
     if (!live) {
@@ -145,9 +150,13 @@ export function scheduleSplitScrollRestore(
       clearPendingSplitScrollBufferDisposable(live)
       live.pendingSplitScrollState = null
       if (live.terminal.buffer.active.type === 'alternate' && reattachWebgl) {
-        runAfterNormalBuffer(live, getPaneById, paneId, isDestroyed, reattachWebgl)
+        runAfterNormalBuffer(live, getPaneById, paneId, isDestroyed, (normalPane) => {
+          normalPane.webglReparentReattachPending = false
+          reattachWebgl(normalPane)
+        })
         return
       }
+      live.webglReparentReattachPending = false
       if (reattachWebgl) {
         reattachWebgl(live)
       }

@@ -9,8 +9,13 @@ import {
 import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../workspace/identity/workspace-scope'
 import { isWorktreeHostIdentity } from '../worktree/host-qualified-identity'
 import type { WorkspaceSessionState } from './workspace-session-state-types'
-
-const NO_TAB_IDS: ReadonlySet<string> = new Set()
+import {
+  NO_TEAMMATE_TAB_IDS,
+  cachedLayoutLeaks,
+  cachedTabsByWorktreeLeaks,
+  cachedUnifiedHostLeaks,
+  layoutHasTeammateViewPty
+} from './teammate-view-tab-leak-cache'
 
 /** Whether a session's active focus names a teammate view (by person key or teammate-view host id). */
 export function hasTeammateViewFocus(session: Partial<WorkspaceSessionState> | undefined): boolean {
@@ -72,12 +77,15 @@ export function isTeammateViewVisitKey(key: string): boolean {
   return isWorktreeHostIdentity(key) && isTeammateViewHostId(key.slice(0, key.indexOf('|')))
 }
 
-function layoutHasTeammateViewPty(
-  layout: { ptyIdsByLeafId?: Record<string, string> } | undefined
-): boolean {
-  return Boolean(
-    layout?.ptyIdsByLeafId && Object.values(layout.ptyIdsByLeafId).some(isTeammateViewPtyId)
-  )
+function mergeSets(target: Set<string> | null, source: ReadonlySet<string>): Set<string> | null {
+  if (source.size === 0) {
+    return target
+  }
+  const out = target ?? new Set<string>()
+  for (const id of source) {
+    out.add(id)
+  }
+  return out
 }
 
 function collectInto(
@@ -87,27 +95,17 @@ function collectInto(
   if (!session) {
     return ids
   }
-  const add = (id: string): void => {
-    ;(ids ??= new Set()).add(id)
-  }
-  for (const tabs of Object.values(session.tabsByWorktree ?? {})) {
-    for (const tab of tabs) {
-      if (isTeammateViewPtyId(tab.ptyId)) {
-        add(tab.id)
-      }
-    }
-  }
-  for (const [tabId, layout] of Object.entries(session.terminalLayoutsByTabId ?? {})) {
-    if (layoutHasTeammateViewPty(layout)) {
-      add(tabId)
-    }
-  }
-  for (const tabs of Object.values(session.unifiedTabs ?? {})) {
-    for (const tab of tabs) {
-      if (isTeammateViewHostId(tab.executionHostId) || ids?.has(tab.id) || ids?.has(tab.entityId)) {
-        add(tab.id)
-        if (tab.contentType === 'terminal') {
-          add(tab.entityId)
+  ids = mergeSets(ids, cachedTabsByWorktreeLeaks(session.tabsByWorktree))
+  ids = mergeSets(ids, cachedLayoutLeaks(session.terminalLayoutsByTabId))
+  ids = mergeSets(ids, cachedUnifiedHostLeaks(session.unifiedTabs))
+  if (ids && ids.size > 0 && session.unifiedTabs) {
+    for (const tabs of Object.values(session.unifiedTabs)) {
+      for (const tab of tabs) {
+        if (ids.has(tab.id) || ids.has(tab.entityId)) {
+          ids.add(tab.id)
+          if (tab.contentType === 'terminal') {
+            ids.add(tab.entityId)
+          }
         }
       }
     }
@@ -120,7 +118,7 @@ export function collectTeammateViewTabIds(
   session: Partial<WorkspaceSessionState> | undefined,
   stored?: Partial<WorkspaceSessionState>
 ): ReadonlySet<string> {
-  return collectInto(session, collectInto(stored, null)) ?? NO_TAB_IDS
+  return collectInto(session, collectInto(stored, null)) ?? NO_TEAMMATE_TAB_IDS
 }
 
 function filterWorktreeArrays<T>(

@@ -7,13 +7,16 @@ import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-l
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { PartitionHeldLayout } from '../../../persistence/loading-store/workspace-sessions/held-layouts'
+import { isMainLayoutCacheOracleEnabled } from './layout-cache-oracle-gate'
+import { verifyPartialPartitionReload } from './partition-reload-oracle'
 import {
   ProjectedPartition,
   runtimeLayoutLoadContext,
-  verifyOverlaidPartition,
   type PreviousOverlayDelta,
+  type ProjectedLayout,
   type ProjectionStore
 } from './projected-layout-partition'
+import { recordProjectedPartitionDelta } from './projected-partition-workspace-read'
 import { readSavedPartition } from './saved-partition-layout-cache'
 import { partialLoadDeltaBetween, type PartitionLoad } from './workspace-layout-partition-reload'
 import { createPartitionOverlay } from './workspace-layout-runtime-overlay'
@@ -24,6 +27,29 @@ export type UnwatchedOverlayEntry = {
   bindingVersion: number | undefined
   held: PartitionHeldLayout | undefined
   loaded: LoadedWorkspaceLayoutRead
+}
+
+function verifyOverlaidPartition(args: {
+  hostId: WorkspaceSessionPartitionId
+  session: WorkspaceSessionState
+  store: ProjectionStore | null
+  reloaded: () => LoadedWorkspaceLayoutRead
+  published: ReadonlyMap<string, ProjectedLayout> | null
+  written: ReadonlySet<string>
+}): void {
+  if (
+    (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+    isMainLayoutCacheOracleEnabled()
+  ) {
+    verifyPartialPartitionReload({
+      hostId: args.hostId,
+      session: args.session,
+      context: runtimeLayoutLoadContext(args.store, args.hostId),
+      reloaded: args.reloaded(),
+      published: args.published,
+      written: args.written
+    })
+  }
 }
 
 const sameStringArray = (left: readonly string[], right: readonly string[]): boolean =>
@@ -164,6 +190,11 @@ export function refreshProjectedPartition(args: {
       dirtyKeys: dirtyList,
       baseWorkspaces: base.workspaces,
       previousDelta
+    })
+    recordProjectedPartitionDelta(next, {
+      previous: cached,
+      keys: dirtyList,
+      moved: baseDelta.moved || loneEmptyChanged
     })
     routeKeys = dirtyList
   } else {

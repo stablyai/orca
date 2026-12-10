@@ -53,6 +53,36 @@ export function addStoredTabsAndLeaves(
   }
 }
 
+export function collectOwnedTabAndLeafIdsByPredicate(
+  stored: WorkspaceSessionState,
+  isOwned: (workspaceKey: string) => boolean,
+  incomingTabsByWorktree?: WorkspaceSessionState['tabsByWorktree']
+): { ownedTabIds: Set<string>; ownedLeafIds: Set<string> } {
+  const ownedTabIds = new Set<string>()
+  const ownedLeafIds = new Set<string>()
+  const foreignTabIds = new Set<string>()
+  for (const [workspaceKey, tabs] of Object.entries(stored.tabsByWorktree ?? {})) {
+    if (isOwned(workspaceKey)) {
+      addStoredTabsAndLeaves(stored, tabs, ownedTabIds, ownedLeafIds)
+    } else {
+      for (const tab of tabs ?? []) {
+        foreignTabIds.add(tab.id)
+      }
+    }
+  }
+  for (const [workspaceKey, tabs] of Object.entries(incomingTabsByWorktree ?? {})) {
+    if (!isOwned(workspaceKey)) {
+      continue
+    }
+    for (const tab of tabs ?? []) {
+      if (typeof tab?.id === 'string' && !foreignTabIds.has(tab.id)) {
+        ownedTabIds.add(tab.id)
+      }
+    }
+  }
+  return { ownedTabIds, ownedLeafIds }
+}
+
 /**
  * Partition terminal tab and leaf IDs across owned vs foreign workspaces using the canonical
  * loaded layout model so reminted pane IDs match `windowViewRecordOf`.
@@ -88,10 +118,15 @@ export function collectPartitionedTabAndLeafIds(
     return { ownedTabIds, foreignTabIds, ownedLeafIds, foreignLeafIds }
   }
   const ctx = nameBasedLoadContext()
-  // Reuse the single cached saved-partition load on large records instead of re-loading the whole partition.
-  const cachedPartition =
-    ORCA_LAYOUT_OWNER_IS_MAIN && cacheOwner && record.workspaces.length > MAX_SLICED_WORKSPACES
-      ? (peekSavedPartition(partition, stored, cacheOwner) ??
+  // Reuse a warm saved-partition ref index in O(record entries), and avoid whole-partition reloads on large records.
+  const peekedPartition =
+    ORCA_LAYOUT_OWNER_IS_MAIN && cacheOwner
+      ? peekSavedPartition(partition, stored, cacheOwner)
+      : null
+  const cachedPartition = peekedPartition?.refs
+    ? peekedPartition
+    : ORCA_LAYOUT_OWNER_IS_MAIN && cacheOwner && record.workspaces.length > MAX_SLICED_WORKSPACES
+      ? (peekedPartition ??
         (record.workspaces.length > MAX_ADAPTIVE_SLICED_WORKSPACES
           ? readSavedPartition(partition, stored, cacheOwner).load
           : null))

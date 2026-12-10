@@ -1,5 +1,6 @@
 import type { ITheme } from '@xterm/xterm'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
+import type { ManagedPane, PaneStyleOptions } from '@/lib/pane-manager/pane-manager-types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { resolveTerminalFontWeights } from '../../../../../shared/terminal/appearance/terminal-fonts'
 import { resolveTerminalLigaturesEnabled } from '../../../../../shared/terminal/appearance/terminal-ligatures'
@@ -154,6 +155,8 @@ function composedTerminalThemesEqual(a: ITheme | undefined, b: ITheme): boolean 
   return extA.length === extB.length && extA.every((value, i) => value === extB[i])
 }
 
+const lastAppliedStyleOptions = new WeakMap<PaneManager, PaneStyleOptions>()
+
 export function applyTerminalAppearance(
   manager: PaneManager,
   configuredSettings: GlobalSettings,
@@ -161,7 +164,8 @@ export function applyTerminalAppearance(
   paneTransports: Map<number, PtyTransport>,
   effectiveMacOptionAsAlt: EffectiveMacOptionAsAlt,
   paneMode2031: Map<number, boolean>,
-  paneLastThemeMode: Map<number, 'dark' | 'light'>
+  paneLastThemeMode: Map<number, 'dark' | 'light'>,
+  targetPane?: ManagedPane
 ): void {
   const appearance = resolveEffectiveTerminalAppearance(configuredSettings, systemPrefersDark)
   const settings = terminalSettingsUnderForcedColors(configuredSettings, appearance)
@@ -186,9 +190,30 @@ export function applyTerminalAppearance(
     settings.terminalLigatures,
     settings.terminalFontFamily
   )
+  const minimumContrastRatio = resolveAppearanceMinimumContrastRatio(
+    appearance,
+    theme?.background,
+    settings.terminalMinimumContrastRatio
+  )
+  const allowTransparency =
+    backdropActive ||
+    (settings.terminalBackgroundOpacity !== undefined && settings.terminalBackgroundOpacity < 1)
+  const cursorStyle = settings.terminalCursorStyle ?? 'block'
+  const cursorInactiveStyle = resolveTerminalCursorInactiveStyle(cursorStyle)
+  const fontFamily = buildFontFamily(pluginFontFamilyWhenLoaded(settings.terminalFontFamily))
+  const lineHeight = normalizeTerminalLineHeight(settings.terminalLineHeight)
+  const scrollSensitivity = normalizeTerminalScrollSensitivity(settings.terminalScrollSensitivity)
+  const fastScrollSensitivity = normalizeTerminalFastScrollSensitivity(
+    settings.terminalFastScrollSensitivity
+  )
+  const scrollOnUserInput = resolveTerminalScrollOnUserInput(settings.terminalScrollOnUserInput)
+  const drawBoldTextInBrightColors = resolveTerminalBoldBrightColors(
+    settings.terminalBoldBrightColors
+  )
+  const macOptionIsMeta = effectiveMacOptionAsAlt === 'true'
+  const inlineImagesEnabled = resolveTerminalInlineImagesEnabled(settings.terminalInlineImages)
 
-  // Why first: the fits below measure the --pane-padding-x/y and divider sizes this sets.
-  manager.setPaneStyleOptions({
+  const nextStyleOptions = {
     splitBackground: paneBackground,
     inactivePaneOpacity: paneStyles.inactivePaneOpacity,
     activePaneOpacity: paneStyles.activePaneOpacity,
@@ -197,63 +222,77 @@ export function applyTerminalAppearance(
     focusFollowsMouse: paneStyles.focusFollowsMouse,
     paddingX: settings.terminalPaddingX,
     paddingY: settings.terminalPaddingY
-  })
+  }
+  const prevStyleOptions = lastAppliedStyleOptions.get(manager)
+  const styleOptionsChanged =
+    !prevStyleOptions ||
+    prevStyleOptions.splitBackground !== nextStyleOptions.splitBackground ||
+    prevStyleOptions.inactivePaneOpacity !== nextStyleOptions.inactivePaneOpacity ||
+    prevStyleOptions.activePaneOpacity !== nextStyleOptions.activePaneOpacity ||
+    prevStyleOptions.opacityTransitionMs !== nextStyleOptions.opacityTransitionMs ||
+    prevStyleOptions.dividerThicknessPx !== nextStyleOptions.dividerThicknessPx ||
+    prevStyleOptions.focusFollowsMouse !== nextStyleOptions.focusFollowsMouse ||
+    prevStyleOptions.paddingX !== nextStyleOptions.paddingX ||
+    prevStyleOptions.paddingY !== nextStyleOptions.paddingY
+  // Why first: the fits below measure the --pane-padding-x/y and divider sizes this sets.
+  if (!targetPane || styleOptionsChanged) {
+    lastAppliedStyleOptions.set(manager, nextStyleOptions)
+    manager.setPaneStyleOptions(nextStyleOptions)
+  }
 
-  for (const pane of manager.getPanes()) {
+  const panes = targetPane ? [targetPane] : manager.getPanes()
+  for (const pane of panes) {
     // Why value-gated: writing options.theme rebuilds the palette, discarding TUI OSC 4/10/11/12 mutations; skip on no-op change.
     if (xtermTheme && !composedTerminalThemesEqual(pane.terminal.options.theme, xtermTheme)) {
       pane.terminal.options.theme = xtermTheme
     }
     // Use configured background: preserving live OSC-11 mutations above means a TUI background change does not re-gate contrast.
-    const minimumContrastRatio = resolveAppearanceMinimumContrastRatio(
-      appearance,
-      theme?.background,
-      settings.terminalMinimumContrastRatio
-    )
     if (pane.terminal.options.minimumContrastRatio !== minimumContrastRatio) {
       pane.terminal.options.minimumContrastRatio = minimumContrastRatio
     }
     // Why clear explicitly: allowTransparency has rendering cost and a stale `true` could bleed in from a prior opacity.
-    pane.terminal.options.allowTransparency =
-      backdropActive ||
-      (settings.terminalBackgroundOpacity !== undefined && settings.terminalBackgroundOpacity < 1)
-    const cursorStyle = settings.terminalCursorStyle ?? 'block'
-    pane.terminal.options.cursorStyle = cursorStyle
-    pane.terminal.options.cursorInactiveStyle = resolveTerminalCursorInactiveStyle(cursorStyle)
+    if (pane.terminal.options.allowTransparency !== allowTransparency) {
+      pane.terminal.options.allowTransparency = allowTransparency
+    }
+    if (pane.terminal.options.cursorStyle !== cursorStyle) {
+      pane.terminal.options.cursorStyle = cursorStyle
+    }
+    if (pane.terminal.options.cursorInactiveStyle !== cursorInactiveStyle) {
+      pane.terminal.options.cursorInactiveStyle = cursorInactiveStyle
+    }
     // Hidden panes defer cursor blink so settings changes cannot restart their blink timer.
     setTerminalCursorBlinkOption(pane.terminal, settings.terminalCursorBlink)
     const paneSize = getTerminalFontSizeOverride(pane.leafId)
     const metricOptions = {
       fontSize: paneSize ?? settings.terminalFontSize,
-      fontFamily: buildFontFamily(pluginFontFamilyWhenLoaded(settings.terminalFontFamily)),
+      fontFamily,
       fontWeight: terminalFontWeights.fontWeight,
       fontWeightBold: terminalFontWeights.fontWeightBold,
-      lineHeight: normalizeTerminalLineHeight(settings.terminalLineHeight)
+      lineHeight
     }
     // Skip unchanged metrics: checking measurability forces layout and a no-op deferral needlessly schedules refit.
     // Defer metric-triggered clear/resize/refresh until the pane can measure and fit.
     if (!paneMetricOptionsAlreadySettled(pane, metricOptions)) {
       applyOrDeferPaneMetricOptions(pane, metricOptions, canApplyPaneMetricOptions(pane))
     }
-    pane.terminal.options.scrollSensitivity = normalizeTerminalScrollSensitivity(
-      settings.terminalScrollSensitivity
-    )
-    pane.terminal.options.fastScrollSensitivity = normalizeTerminalFastScrollSensitivity(
-      settings.terminalFastScrollSensitivity
-    )
-    pane.terminal.options.scrollOnUserInput = resolveTerminalScrollOnUserInput(
-      settings.terminalScrollOnUserInput
-    )
-    pane.terminal.options.drawBoldTextInBrightColors = resolveTerminalBoldBrightColors(
-      settings.terminalBoldBrightColors
-    )
+    if (pane.terminal.options.scrollSensitivity !== scrollSensitivity) {
+      pane.terminal.options.scrollSensitivity = scrollSensitivity
+    }
+    if (pane.terminal.options.fastScrollSensitivity !== fastScrollSensitivity) {
+      pane.terminal.options.fastScrollSensitivity = fastScrollSensitivity
+    }
+    if (pane.terminal.options.scrollOnUserInput !== scrollOnUserInput) {
+      pane.terminal.options.scrollOnUserInput = scrollOnUserInput
+    }
+    if (pane.terminal.options.drawBoldTextInBrightColors !== drawBoldTextInBrightColors) {
+      pane.terminal.options.drawBoldTextInBrightColors = drawBoldTextInBrightColors
+    }
     // Why only 'true': 'left'/'right' are handled in the keydown policy, which needs Option composable at the xterm level.
-    pane.terminal.options.macOptionIsMeta = effectiveMacOptionAsAlt === 'true'
+    if (pane.terminal.options.macOptionIsMeta !== macOptionIsMeta) {
+      pane.terminal.options.macOptionIsMeta = macOptionIsMeta
+    }
     manager.setPaneLigaturesEnabled(pane.id, ligaturesEnabled)
-    manager.setPaneInlineImagesEnabled(
-      pane.id,
-      resolveTerminalInlineImagesEnabled(settings.terminalInlineImages)
-    )
+    manager.setPaneInlineImagesEnabled(pane.id, inlineImagesEnabled)
     const transport = paneTransports.get(pane.id)
     if (transport) {
       maybePushMode2031Flip(pane.id, appearance.mode, transport, paneMode2031, paneLastThemeMode)

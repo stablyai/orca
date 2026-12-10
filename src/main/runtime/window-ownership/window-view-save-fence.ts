@@ -19,7 +19,7 @@ import {
 } from './window-view-global-field-fence'
 import {
   collectOwnedTabAndLeafIds,
-  isOwnedBySender,
+  createMemoizedOwnsWorkspace,
   mergeOwnedWorkspaceMaps,
   type WorkspaceOwnerLookup
 } from './window-view-record-fence'
@@ -105,8 +105,7 @@ export function fenceWindowSessionStateSave(
     return { state: incoming, windowViewUpdate: null, rejectedForeignWrite: false }
   }
   const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
-  const ownsWorkspace = (ws: string): boolean =>
-    isOwnedBySender(ownerOf, senderWindowKey, partition, ws)
+  const ownsWorkspace = createMemoizedOwnsWorkspace(ownerOf, senderWindowKey, partition)
   const { ownedTabIds } = collectOwnedTabAndLeafIds(
     stored,
     ownerOf,
@@ -168,8 +167,7 @@ export function fenceWindowSessionPatch(
     return { patch: incoming, windowViewUpdate: null, rejectedForeignWrite: false }
   }
   const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
-  const ownsWorkspace = (ws: string): boolean =>
-    isOwnedBySender(ownerOf, senderWindowKey, partition, ws)
+  const ownsWorkspace = createMemoizedOwnsWorkspace(ownerOf, senderWindowKey, partition)
   let ownedTabIdsCache: Set<string> | null = null
   const ownsTab = (id: string): boolean => {
     ownedTabIdsCache ??= collectOwnedTabAndLeafIds(

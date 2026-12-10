@@ -1,5 +1,4 @@
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { WorktreeLineage } from '../../../../shared/worktree/lineage-types'
 import type { GitWorktreeInfo, Worktree } from '../../../../shared/worktree/types'
@@ -55,12 +54,23 @@ export function createIncrementalResolvedWorktreeLookup(
 }
 
 type TerminalSessionKeyedMaps = readonly (object | undefined)[]
-type TerminalSessionIdentityIndex = {
-  maps: TerminalSessionKeyedMaps
-  // null marks an identity two differently spelled keys share.
-  idByIdentity: Map<string, string | null>
+// Per-map index (null marks an identity two differently spelled keys share): unchanged maps hit O(1) across writes.
+const perMapIdentityIndexes = new WeakMap<object, Map<string, string | null>>()
+const WORKTREE_IDENTITY_KEY_CACHE_LIMIT = 20_000
+const worktreeIdentityKeyCache = new Map<string, string>()
+
+function cachedWorktreeIdentityKey(worktreeId: string): string {
+  const cached = worktreeIdentityKeyCache.get(worktreeId)
+  if (cached !== undefined) {
+    return cached
+  }
+  const key = worktreeIdentityKey(worktreeId)
+  if (worktreeIdentityKeyCache.size >= WORKTREE_IDENTITY_KEY_CACHE_LIMIT) {
+    worktreeIdentityKeyCache.clear()
+  }
+  worktreeIdentityKeyCache.set(worktreeId, key)
+  return key
 }
-const terminalSessionIdentityIndexes = new WeakMap<object, TerminalSessionIdentityIndex>()
 
 function terminalSessionKeyedMaps(session: WorkspaceSessionState): TerminalSessionKeyedMaps {
   return [
@@ -72,34 +82,22 @@ function terminalSessionKeyedMaps(session: WorkspaceSessionState): TerminalSessi
   ]
 }
 
-// Cached: mobile snapshots ask per tab; writers replace these maps, never mutate them.
-function getTerminalSessionIdentityIndex(
-  session: WorkspaceSessionState
-): Map<string, string | null> {
-  const maps = terminalSessionKeyedMaps(session)
-  const cacheKey: object = ORCA_LAYOUT_OWNER_IS_MAIN ? (session.tabsByWorktree ?? session) : session
-  const cached = terminalSessionIdentityIndexes.get(cacheKey)
-  if (cached && cached.maps.every((map, index) => map === maps[index])) {
-    return cached.idByIdentity
+function getMapIdentityIndex(map: object): Map<string, string | null> {
+  const cached = perMapIdentityIndexes.get(map)
+  if (cached) {
+    return cached
   }
   const idByIdentity = new Map<string, string | null>()
-  const indexedIds = new Set<string>()
-  for (const map of maps) {
-    for (const worktreeId of Object.keys(map ?? {})) {
-      if (indexedIds.has(worktreeId)) {
-        continue
-      }
-      indexedIds.add(worktreeId)
-      const key = worktreeIdentityKey(worktreeId)
-      const existing = idByIdentity.get(key)
-      if (existing === undefined) {
-        idByIdentity.set(key, worktreeId)
-      } else {
-        idByIdentity.set(key, null)
-      }
+  for (const worktreeId of Object.keys(map)) {
+    const key = cachedWorktreeIdentityKey(worktreeId)
+    const existing = idByIdentity.get(key)
+    if (existing === undefined) {
+      idByIdentity.set(key, worktreeId)
+    } else if (existing !== worktreeId) {
+      idByIdentity.set(key, null)
     }
   }
-  terminalSessionIdentityIndexes.set(cacheKey, { maps, idByIdentity })
+  perMapIdentityIndexes.set(map, idByIdentity)
   return idByIdentity
 }
 
@@ -107,8 +105,26 @@ export function resolveTerminalSessionWorktreeId(
   session: WorkspaceSessionState,
   targetWorktreeId: string
 ): string | null {
-  const match = getTerminalSessionIdentityIndex(session).get(worktreeIdentityKey(targetWorktreeId))
-  return match === undefined ? targetWorktreeId : match
+  const targetKey = cachedWorktreeIdentityKey(targetWorktreeId)
+  let resolved: string | undefined
+  for (const map of terminalSessionKeyedMaps(session)) {
+    if (!map) {
+      continue
+    }
+    const match = getMapIdentityIndex(map).get(targetKey)
+    if (match === undefined) {
+      continue
+    }
+    if (match === null) {
+      return null
+    }
+    if (resolved === undefined) {
+      resolved = match
+    } else if (resolved !== match) {
+      return null
+    }
+  }
+  return resolved ?? targetWorktreeId
 }
 
 export function inferWorktreeIdFromPtyId(ptyId: string): string | null {

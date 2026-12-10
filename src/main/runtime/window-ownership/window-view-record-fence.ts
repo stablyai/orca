@@ -12,6 +12,7 @@ import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../shared/works
 import { getExecutionHostIdFromWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { workspaceKeys } from '../../../shared/workspace-layout/persistence/workspace-layout-load'
+import { MAX_SLICED_WORKSPACES } from '../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import { setSafeProp } from '../../../shared/workspace-layout/persistence/stored-record-fields'
 import type { WindowViewRecord } from '../../../shared/workspace-layout/persistence/window-view-record'
 import type {
@@ -20,12 +21,23 @@ import type {
 } from '../../../shared/workspace-session/workspace-session-state-types'
 import { createBrowserWorkspaceOwnershipPredicate } from './browser-workspace-ownership-predicate'
 import {
-  addStoredTabsAndLeaves,
+  collectOwnedTabAndLeafIdsByPredicate,
   collectPartitionedTabAndLeafIds
 } from './window-view-record-tab-leaf-partition'
-import type { SavedPartitionCacheOwner } from '../terminal/surface/saved-partition-layout-cache'
+import {
+  peekSavedPartition,
+  type SavedPartitionCacheOwner
+} from '../terminal/surface/saved-partition-layout-cache'
 
 export type WorkspaceOwnerLookup = (workspace: WorkspaceIdentity) => string
+
+const assignSafeProp = <T>(target: Record<string, T>, key: string, value: T): void => {
+  if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
+    setSafeProp(target, key, value)
+  } else {
+    target[key] = value
+  }
+}
 
 export function isOwnedBySender(
   ownerOf: WorkspaceOwnerLookup,
@@ -33,9 +45,28 @@ export function isOwnedBySender(
   partition: ExecutionHostId,
   rawKey: string
 ): boolean {
+  if (!rawKey.includes('|') && !rawKey.startsWith('worktree:')) {
+    return ownerOf(workspaceIdentityOf(partition, rawKey)) === senderWindowKey
+  }
   const hostId = getExecutionHostIdFromWorktreeHostIdentity(rawKey) ?? partition
   const workspaceKey = normalizeWorkspaceSessionKeyToWorkspaceId(rawKey)
   return ownerOf(workspaceIdentityOf(hostId, workspaceKey)) === senderWindowKey
+}
+
+export function createMemoizedOwnsWorkspace(
+  ownerOf: WorkspaceOwnerLookup,
+  senderWindowKey: string,
+  partition: ExecutionHostId
+): (rawKey: string) => boolean {
+  const cache = new Map<string, boolean>()
+  return (rawKey) => {
+    let owned = cache.get(rawKey)
+    if (owned === undefined) {
+      owned = isOwnedBySender(ownerOf, senderWindowKey, partition, rawKey)
+      cache.set(rawKey, owned)
+    }
+    return owned
+  }
 }
 
 export function collectOwnedTabAndLeafIds(
@@ -45,29 +76,11 @@ export function collectOwnedTabAndLeafIds(
   partition: ExecutionHostId,
   incomingTabsByWorktree?: WorkspaceSessionState['tabsByWorktree']
 ): { ownedTabIds: Set<string>; ownedLeafIds: Set<string> } {
-  const ownedTabIds = new Set<string>()
-  const ownedLeafIds = new Set<string>()
-  const foreignTabIds = new Set<string>()
-  for (const [workspaceKey, tabs] of Object.entries(stored.tabsByWorktree ?? {})) {
-    if (isOwnedBySender(ownerOf, senderWindowKey, partition, workspaceKey)) {
-      addStoredTabsAndLeaves(stored, tabs, ownedTabIds, ownedLeafIds)
-    } else {
-      for (const tab of tabs ?? []) {
-        foreignTabIds.add(tab.id)
-      }
-    }
-  }
-  for (const [workspaceKey, tabs] of Object.entries(incomingTabsByWorktree ?? {})) {
-    if (!isOwnedBySender(ownerOf, senderWindowKey, partition, workspaceKey)) {
-      continue
-    }
-    for (const tab of tabs ?? []) {
-      if (typeof tab?.id === 'string' && !foreignTabIds.has(tab.id)) {
-        ownedTabIds.add(tab.id)
-      }
-    }
-  }
-  return { ownedTabIds, ownedLeafIds }
+  return collectOwnedTabAndLeafIdsByPredicate(
+    stored,
+    createMemoizedOwnsWorkspace(ownerOf, senderWindowKey, partition),
+    incomingTabsByWorktree
+  )
 }
 
 export function filterRecordByKeys<T>(
@@ -78,9 +91,9 @@ export function filterRecordByKeys<T>(
     return undefined
   }
   const filtered: Record<string, T> = {}
-  for (const [key, value] of Object.entries(record)) {
-    if (keep(key)) {
-      setSafeProp(filtered, key, value)
+  for (const key in record) {
+    if (Object.hasOwn(record, key) && keep(key)) {
+      assignSafeProp(filtered, key, record[key]!)
     }
   }
   return filtered
@@ -98,20 +111,26 @@ export function mergeOwnedRecord<T>(
   }
   const merged: Record<string, T> = {}
   let hasOwnedStored = false
-  for (const [key, value] of Object.entries(stored ?? {})) {
-    if (!isOwned(key)) {
-      setSafeProp(merged, key, value)
-    } else {
-      hasOwnedStored = true
+  if (stored) {
+    for (const key in stored) {
+      if (Object.hasOwn(stored, key)) {
+        if (!isOwned(key)) {
+          assignSafeProp(merged, key, stored[key]!)
+        } else {
+          hasOwnedStored = true
+        }
+      }
     }
   }
   let hasOwnedIncoming = false
-  for (const [key, value] of Object.entries(incoming)) {
-    if (isOwned(key)) {
-      setSafeProp(merged, key, value)
-      hasOwnedIncoming = true
-    } else {
-      onForeignRejected?.()
+  for (const key in incoming) {
+    if (Object.hasOwn(incoming, key)) {
+      if (isOwned(key)) {
+        assignSafeProp(merged, key, incoming[key]!)
+        hasOwnedIncoming = true
+      } else {
+        onForeignRejected?.()
+      }
     }
   }
   if (!hasOwnedIncoming && (stored === undefined || (omitIfUnchangedPatch && !hasOwnedStored))) {
@@ -209,8 +228,7 @@ export function fenceWindowViewRecordByWorkspace(
     return record
   }
   const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
-  const ownsWorkspace = (ws: string): boolean =>
-    isOwnedBySender(ownerOf, senderWindowKey, partition, ws)
+  const ownsWorkspace = createMemoizedOwnsWorkspace(ownerOf, senderWindowKey, partition)
   const ownedWorkspaces = record.workspaces.filter(ownsWorkspace)
   const allRecordWorkspacesOwned = ownedWorkspaces.length === record.workspaces.length
   const hasTabOrLeafEntries =
@@ -220,10 +238,21 @@ export function fenceWindowViewRecordByWorkspace(
   let ownsTab: (tabId: string) => boolean = () => false
   let ownsLeaf: (leafId: string) => boolean = () => false
   if (hasTabOrLeafEntries) {
-    const foreignStored = workspaceKeys(stored).filter((ws) => !ownsWorkspace(ws))
+    // Skip the whole-partition key scan only when warm saved refs already answer tab/leaf ownership in O(1).
+    const hasWarmRefs =
+      ORCA_LAYOUT_OWNER_IS_MAIN &&
+      cacheOwner != null &&
+      peekSavedPartition(partition, stored, cacheOwner)?.refs !== undefined
+    const needsForeignStored =
+      !hasWarmRefs ||
+      record.workspaces.length > MAX_SLICED_WORKSPACES ||
+      (allRecordWorkspacesOwned && ownedWorkspaces.length === 0)
+    const foreignStored = needsForeignStored
+      ? workspaceKeys(stored).filter((ws) => !ownsWorkspace(ws))
+      : undefined
     // Single-window identity: when this sender owns every workspace in both the record and stored
     // partition, preserve every map entry untouched (including window-only tabs and reminted leaves).
-    if (allRecordWorkspacesOwned && foreignStored.length === 0) {
+    if (allRecordWorkspacesOwned && foreignStored !== undefined && foreignStored.length === 0) {
       return record
     }
     const { ownedTabIds, foreignTabIds, ownedLeafIds, foreignLeafIds } =
@@ -232,11 +261,13 @@ export function fenceWindowViewRecordByWorkspace(
         record,
         ownsWorkspace,
         partition,
-        {
-          foreignWorkspaces: foreignStored,
-          ownedWorkspaces,
-          allRecordWorkspacesOwned
-        },
+        foreignStored !== undefined
+          ? {
+              foreignWorkspaces: foreignStored,
+              ownedWorkspaces,
+              allRecordWorkspacesOwned
+            }
+          : undefined,
         cacheOwner
       )
     const allowWindowOnly = allRecordWorkspacesOwned && ownedWorkspaces.length > 0

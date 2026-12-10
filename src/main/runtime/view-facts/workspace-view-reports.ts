@@ -3,6 +3,7 @@
 // has not reported that workspace. Among those, a live report outranks a reconnect refresh, then the later wins.
 
 import { KeyedChangeJournal } from '../../../shared/collections/keyed-change-journal'
+import { structuralValuesEqual } from '../../../shared/collections/structural-value-equality'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import type {
   ReportedWorkspaceView,
@@ -54,6 +55,7 @@ export class WorkspaceViewReports {
     }
     let state = this.byWindow.get(windowId)
     const changed = new Set<string>()
+    const prevEffective = new Map<string, WindowWorkspaceView | undefined>()
     let reset = false
     if (!state) {
       reset = true
@@ -62,17 +64,37 @@ export class WorkspaceViewReports {
     } else if (generation !== state.generation) {
       reset = true
       for (const workspace of state.views.keys()) {
-        changed.add(workspace)
+        prevEffective.set(workspace, this.latestByWorkspace.get(workspace)?.view)
         this.removeWindowWorkspace(workspace, windowId)
+        changed.add(workspace)
       }
       state.generation = generation
       state.views = new Map()
     }
-    for (const [workspace, view] of Object.entries(views ?? {})) {
-      const entry: WindowViewEntry = { windowId, view, order: ++this.order }
-      state.views.set(workspace, entry)
-      this.upsertWindowWorkspace(workspace, entry)
-      changed.add(workspace)
+    if (views) {
+      for (const workspace in views) {
+        if (!Object.hasOwn(views, workspace)) {
+          continue
+        }
+        const view = views[workspace]!
+        const prev = prevEffective.has(workspace)
+          ? prevEffective.get(workspace)
+          : this.latestByWorkspace.get(workspace)?.view
+        // Reuse the previous view reference when another window reports an identical view so rows are not rebuilt.
+        const unchanged = prev !== undefined && structuralValuesEqual(prev, view)
+        const entry: WindowViewEntry = {
+          windowId,
+          view: unchanged ? prev : view,
+          order: ++this.order
+        }
+        state.views.set(workspace, entry)
+        this.upsertWindowWorkspace(workspace, entry)
+        if (unchanged) {
+          changed.delete(workspace)
+        } else {
+          changed.add(workspace)
+        }
+      }
     }
     if (changed.size > 0) {
       this.changes.publish(changed)
