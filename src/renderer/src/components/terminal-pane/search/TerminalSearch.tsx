@@ -115,13 +115,24 @@ export default function TerminalSearch({
 
       if (e.key === 'Escape') {
         onClose()
-      } else if (e.key === 'Enter' && e.shiftKey) {
+      }
+    },
+    [onClose]
+  )
+
+  // Why: stepping only from the input leaves Enter on a focused bar button to its native click.
+  const handleInputKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      if (e.key !== 'Enter') {
+        return
+      }
+      if (e.shiftKey) {
         findPrevious()
-      } else if (e.key === 'Enter') {
+      } else {
         findNext()
       }
     },
-    [onClose, findNext, findPrevious]
+    [findNext, findPrevious]
   )
 
   if (!isOpen) {
@@ -145,6 +156,7 @@ export default function TerminalSearch({
     >
       <ImeInput
         ref={handleInputRef}
+        onKeyDown={handleInputKeyDown}
         type="text"
         value={query}
         onChange={(e) => setQuery(e.target.value)}

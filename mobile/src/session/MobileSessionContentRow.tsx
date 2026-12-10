@@ -12,6 +12,7 @@ import { stylesSheet } from './mobile-session-styles'
 import type { MobileSessionController } from './use-mobile-session-controller'
 import { MobileSessionActiveContent } from './MobileSessionActiveContent'
 import { MobileSessionCommandDock } from './MobileSessionCommandDock'
+import { MobileSessionConnectionBanner } from './MobileSessionConnectionBanner'
 import {
   sideStripMargin,
   sideStripPadding,
@@ -25,9 +26,11 @@ import { MobileSessionDockOverlapContext } from './mobile-session-dock-overlap'
 
 // Memoized so sidebar shown/open transitions never re-render the live chat or terminal subtree.
 export const MobileSessionContentRow = memo(function MobileSessionContentRow({
-  controller
+  controller,
+  connectionIssue
 }: {
   controller: MobileSessionController
+  connectionIssue: boolean
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -119,6 +122,7 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
             />
           </View>
         </MobileDictationLiveContext.Provider>
+        <MobileSessionConnectionBanner controller={controller} connectionIssue={connectionIssue} />
       </View>
       {canDockPanel && activePanel !== null && (
         <SessionDockColumn
