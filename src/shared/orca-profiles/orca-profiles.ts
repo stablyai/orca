@@ -244,9 +244,6 @@ export type RefreshCurrentOrcaProfileAuthResult =
       error: string
     }
 
-// Mirror the server’s fixed role enum so UI options cannot drift from accepted API values.
-export type OrcaOrgRole = 'owner' | 'admin' | 'member'
-
 export function createDefaultLocalOrcaProfile(now: number): OrcaProfileSummary {
   return {
     id: DEFAULT_LOCAL_ORCA_PROFILE_ID,
