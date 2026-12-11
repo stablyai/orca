@@ -28,7 +28,7 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { botErrorMessage } from './bot-presentation'
-import { clearBotPreview } from './bot-preview-clears'
+import { clearBotPreview } from '@/lib/bot-preview-clears'
 import { openBotSettings } from './bot-settings-open'
 import { useDeleteBot } from './use-delete-bot'
 

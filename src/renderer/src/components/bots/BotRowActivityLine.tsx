@@ -37,7 +37,7 @@ import {
   type BotRowLimit
 } from '../../../../shared/bots/bot-usage-limit-stop'
 import { useBotUsageLimitStops } from './use-bot-usage-limit-stops'
-import { useBotPreviewClearedAt } from './bot-preview-clears'
+import { useBotPreviewClearedAt } from '@/lib/bot-preview-clears'
 
 const NO_LINKS: NonNullable<FolderWorkspace['externalConversations']> = []
 const NO_ENTRIES: AgentStatusEntry[] = []

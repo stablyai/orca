@@ -43,6 +43,7 @@ import {
   refreshBots
 } from './bot-host-refresh'
 import { botHostTarget, callBotRpc, ownBotHost, type BotRef } from './bot-hosts'
+import { watchBotHomes } from './bot-preview-clears'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { NativeChatVisualOwnerContext } from '@/components/native-chat/media/visuals/native-chat-visual-owner'
@@ -68,6 +69,7 @@ function subscribe(listener: () => void): () => void {
     loaded = true
     // For the session: each host's change, or its coming back, re-reads only that host.
     followBotHostNotices()
+    watchBotHomes()
     void refreshBots()
   }
   return unsubscribe

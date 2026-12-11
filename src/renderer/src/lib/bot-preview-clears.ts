@@ -1,12 +1,12 @@
 // Where each bot row's line stops saying finished activity: a new Home Chat, or the owner's Clear
 // preview. Kept by bot in this window's storage with the Home it was set under. Home changes are read
-// from the bot catalog as each host's list arrives, so a Home started from the CLI or by the bot itself
+// from the bot catalog from the moment it loads, so a Home started from the CLI or by the bot itself
 // counts from then, whether or not its row is on screen.
-import { useEffect, useSyncExternalStore } from 'react'
+import { useSyncExternalStore } from 'react'
 import * as z from 'zod'
-import type { Bot } from '../../../../shared/bot-types'
-import { readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
-import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
+import type { Bot } from '../../../shared/bot-types'
+import { readBots, subscribeToBotChanges } from './bot-catalog-snapshot'
+import { botRefKey, type BotRef } from './bot-hosts'
 
 const STORAGE_KEY = 'orca.bots.previewCleared'
 
@@ -59,13 +59,14 @@ function noteBotHomes(): void {
   const now = Date.now()
   let next: Map<string, PreviewClear> | null = null
   for (const bot of readBots()) {
-    const key = botSidebarEntryKey(bot)
+    const key = botRefKey(bot)
     const clear = kept.get(key)
     const home = bot.chatSessionId
-    if (clear?.home === home) {
+    // A listing without a Home (a shared bot's placeholder) keeps the last one, so the next still counts.
+    if (clear?.home === home || (clear && home === null)) {
       continue
     }
-    const at = clear && clear.home !== null && home !== null ? now : (clear?.at ?? 0)
+    const at = clear && clear.home !== null ? now : (clear?.at ?? 0)
     next ??= new Map(kept)
     next.set(key, { home, at })
   }
@@ -74,19 +75,19 @@ function noteBotHomes(): void {
   }
 }
 
-function watchBotHomes(): void {
+/** Starts with the bot catalog and lives as long as the window: a Home can change while Bots is folded. */
+export function watchBotHomes(): void {
   if (watching) {
     return
   }
   watching = true
   noteBotHomes()
-  // Lives as long as the window: rows unmount when Bots folds, and a Home can change meanwhile.
   subscribeToBotChanges(noteBotHomes)
 }
 
 /** The row's Clear preview: what the bot finished up to now leaves its line. */
-export function clearBotPreview(bot: Pick<Bot, 'id' | 'hostId' | 'chatSessionId'>): void {
-  const key = botSidebarEntryKey(bot)
+export function clearBotPreview(bot: BotRef & Pick<Bot, 'chatSessionId'>): void {
+  const key = botRefKey(bot)
   const kept = readClears()
   const next = new Map(kept)
   next.set(key, { home: kept.get(key)?.home ?? bot.chatSessionId, at: Date.now() })
@@ -94,8 +95,7 @@ export function clearBotPreview(bot: Pick<Bot, 'id' | 'hostId' | 'chatSessionId'
 }
 
 /** When the bot's line was last cleared, by a new Home Chat or Clear preview; 0 when never. */
-export function useBotPreviewClearedAt(bot: Pick<Bot, 'id' | 'hostId'>): number {
-  useEffect(watchBotHomes, [])
-  const key = botSidebarEntryKey(bot)
+export function useBotPreviewClearedAt(bot: BotRef): number {
+  const key = botRefKey(bot)
   return useSyncExternalStore(subscribe, () => readClears().get(key)?.at ?? 0)
 }
