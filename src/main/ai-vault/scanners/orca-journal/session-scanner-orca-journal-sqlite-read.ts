@@ -23,15 +23,16 @@ import {
   OPENCODE_CAPTURE_RECORD_LIMIT
 } from '../opencode/sqlite/opencode-transcript-capture-limits'
 import { readOpenCodeDatabase } from '../opencode/sqlite/session-scanner-opencode-sqlite-open'
-import type {
-  DecodedSessionBlock,
-  DecodedSessionMessage
-} from '../../transcripts/session-decoded-message'
+import type { DecodedSessionMessage } from '../../transcripts/session-decoded-message'
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
 import {
   resolveOrcaJournalRecordCwd,
   type OrcaJournalCaptureValue
 } from './orca-journal-sqlite-protocol'
+import {
+  createJournalTextTailLoader,
+  decodeStoredJournalMessage
+} from './session-scanner-orca-journal-message-decode'
 
 const PREVIEW_TURNS = 12
 const VISIBLE_MESSAGE_WHERE =
@@ -55,63 +56,6 @@ function latestContextClearSequence(
 ): number | null {
   const seq = asRecord(db.prepare(CONTEXT_CLEAR_FLOOR_SQL).get(sessionId, epoch))?.sequence
   return typeof seq === 'number' ? seq : null
-}
-
-function decodeStoredJournalMessage(
-  db: SyncDatabase,
-  hasTailTable: boolean,
-  orcaSessionId: string,
-  epoch: string,
-  raw: unknown
-): DecodedSessionMessage | null {
-  if (typeof raw !== 'string') {
-    return null
-  }
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(raw)
-  } catch {
-    return null
-  }
-  const record = asRecord(parsed)
-  const body = record ? asRecord(record.body) : null
-  if (
-    !record ||
-    !body ||
-    typeof record.itemId !== 'string' ||
-    typeof record.revision !== 'number' ||
-    typeof record.observedAt !== 'number' ||
-    body.kind !== 'message' ||
-    (body.role !== 'user' && body.role !== 'assistant') ||
-    !Array.isArray(body.blocks)
-  ) {
-    return null
-  }
-  const texts: string[] = []
-  for (const entry of body.blocks) {
-    const block = asRecord(entry)
-    if (block?.type === 'text' && typeof block.text === 'string') {
-      texts.push(block.text)
-    }
-  }
-  if (hasTailTable && body.role === 'assistant' && texts.length === 1) {
-    const tailRows = db
-      .prepare(
-        `SELECT text FROM journal_text_tail
-         WHERE session_id = ? AND epoch = ? AND item_id = ? AND seq > ? ORDER BY seq ASC`
-      )
-      .all(orcaSessionId, epoch, record.itemId, record.revision)
-    const suffix = tailRows.map((row) => String(asRecord(row)?.text ?? '')).join('')
-    if (suffix) {
-      texts[0] = `${texts[0]}${suffix}`
-    }
-  }
-  const blocks: DecodedSessionBlock[] = texts
-    .filter((text) => text.length > 0)
-    .map((text) => ({ kind: 'text', text }))
-  return blocks.length > 0
-    ? { role: body.role, blocks, timestamp: timestampIso(record.observedAt) }
-    : null
 }
 
 function decodedTextParts(message: DecodedSessionMessage): string[] {
@@ -218,9 +162,14 @@ function readOrcaJournalSessionSync(
       updateTimeline(accumulator, timestampIso(mtimeMs))
       accumulator.messageCount = includeAll ? 0 : messageCount
 
-      const hasTailTable = tableExists(db, 'journal_text_tail')
+      const loadTextTails = createJournalTextTailLoader(
+        db,
+        tableExists(db, 'journal_text_tail'),
+        args.orcaSessionId,
+        epoch
+      )
       const decodeRow = (payloadJson: unknown): DecodedSessionMessage | null =>
-        decodeStoredJournalMessage(db, hasTailTable, args.orcaSessionId, epoch, payloadJson)
+        decodeStoredJournalMessage(loadTextTails, payloadJson)
 
       if (includeAll) {
         const rows = timedSqliteStatement(args.onSnapshot, () =>

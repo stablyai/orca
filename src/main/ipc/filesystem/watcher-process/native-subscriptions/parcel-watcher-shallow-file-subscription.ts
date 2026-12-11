@@ -1,4 +1,5 @@
 import { statSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Event as ParcelWatcherEvent } from '@parcel/watcher'
 import { WATCHER_ROOT_DELETED } from '../parcel-watcher-process-failure'
@@ -73,9 +74,23 @@ export function startShallowFileWatcher(
     )
   }
 
-  const checkRootExists = (): boolean => {
+  const hasUnboundWatch = (): boolean => {
+    for (const fileWatch of watches.values()) {
+      if (!fileWatch.isBound()) {
+        return true
+      }
+    }
+    return false
+  }
+
+  let rootCheckInFlight = false
+  const checkRootExists = async (): Promise<boolean> => {
+    if (rootCheckInFlight) {
+      return false
+    }
+    rootCheckInFlight = true
     try {
-      if (statSync(rootPath).isDirectory()) {
+      if ((await stat(rootPath)).isDirectory()) {
         return true
       }
       reportError(new Error(WATCHER_ROOT_DELETED))
@@ -88,19 +103,31 @@ export function startShallowFileWatcher(
         return false
       }
       return true
+    } finally {
+      rootCheckInFlight = false
     }
   }
 
   const sweepTimer = setInterval(() => {
-    if (!disposed && checkRootExists()) {
-      refreshAll(false)
+    if (disposed) {
+      return
     }
+    void checkRootExists().then((exists) => {
+      if (!disposed && exists) {
+        refreshAll(false)
+      }
+    })
   }, REBIND_SWEEP_INTERVAL_MS)
   sweepTimer.unref?.()
   const missingFileTimer = setInterval(() => {
-    if (!disposed && checkRootExists()) {
-      refreshAll(true)
+    if (disposed || !hasUnboundWatch()) {
+      return
     }
+    void checkRootExists().then((exists) => {
+      if (!disposed && exists) {
+        refreshAll(true)
+      }
+    })
   }, MISSING_FILE_SWEEP_INTERVAL_MS)
   missingFileTimer.unref?.()
 
