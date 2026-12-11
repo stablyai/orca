@@ -1,0 +1,92 @@
+// An MCP App's document and requests; its server comes from the journal row the host captured, never the client.
+
+import type { AgentJournalMcpApp } from '../../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+import {
+  AgentSessionMcpAppCallToolParams,
+  AgentSessionMcpAppDocumentParams,
+  AgentSessionMcpAppReadResourceParams,
+  type AgentSessionMcpAppCallToolResult,
+  type AgentSessionMcpAppDocumentResult,
+  type AgentSessionMcpAppReadResourceResult
+} from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-app-params'
+import type { StructuredAgentSessionMcpApps } from '../../../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import { readMcpAppSnapshot } from '../../../../../native-chat/mcp-apps/mcp-app-snapshot'
+import { defineMethod, type RpcContext } from '../../../core'
+import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
+
+async function appOfRow(
+  ctx: RpcContext,
+  sessionId: string,
+  itemId: string
+): Promise<AgentJournalMcpApp | null> {
+  const host = await requireInstalledStructuredHost(ctx, sessionId, true)
+  const item = await host.historyItem(sessionId, itemId)
+  return item?.body.kind === 'tool-call' ? (item.body.mcpApp ?? null) : null
+}
+
+async function agentOf(ctx: RpcContext, sessionId: string): Promise<StructuredAgentSessionMcpApps> {
+  const host = await requireInstalledStructuredHost(ctx, sessionId)
+  const saved = host.deps.store.getRecord(sessionId)
+  const apps = saved && host.deps.agents.registration(saved.provider)?.adapter.mcpApps
+  if (!apps) {
+    throw new Error('This agent cannot answer app requests.')
+  }
+  return apps
+}
+
+async function answer<T>(
+  run: () => Promise<T>
+): Promise<{ ok: true; value: T } | { ok: false; message: string }> {
+  try {
+    return { ok: true, value: await run() }
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+const notAnApp = (): never => {
+  throw new Error('This tool call has no app.')
+}
+
+export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
+  // A chat's viewers see its rows, not the apps' inputs and raw results, which a row bounds.
+  defineMethod({
+    name: 'agentSession.mcpAppDocument',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: AgentSessionMcpAppDocumentParams,
+    handler: async ({ sessionId, itemId }, ctx): Promise<AgentSessionMcpAppDocumentResult> => {
+      const app = await appOfRow(ctx, sessionId, itemId)
+      if (!app) {
+        return { ok: false, reason: 'not-an-app' }
+      }
+      const snapshot = await readMcpAppSnapshot(app)
+      return snapshot ? { ok: true, snapshot } : { ok: false, reason: 'gone' }
+    }
+  }),
+  // Calls spend the person's MCP credentials, so only their own clients make them.
+  defineMethod({
+    name: 'agentSession.mcpAppCallTool',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: AgentSessionMcpAppCallToolParams,
+    handler: ({ sessionId, itemId, name, arguments: args }, ctx) =>
+      answer(async () => {
+        const app = (await appOfRow(ctx, sessionId, itemId)) ?? notAnApp()
+        const agent = await agentOf(ctx, sessionId)
+        return agent.callTool(sessionId, { server: app.server, tool: name, arguments: args })
+      }) satisfies Promise<AgentSessionMcpAppCallToolResult>
+  }),
+  defineMethod({
+    name: 'agentSession.mcpAppReadResource',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: AgentSessionMcpAppReadResourceParams,
+    handler: ({ sessionId, itemId, uri }, ctx) =>
+      answer(async () => {
+        const app = (await appOfRow(ctx, sessionId, itemId)) ?? notAnApp()
+        const agent = await agentOf(ctx, sessionId)
+        return agent.readResource(sessionId, { server: app.server, uri })
+      }) satisfies Promise<AgentSessionMcpAppReadResourceResult>
+  })
+]

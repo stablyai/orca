@@ -2,6 +2,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { TOOK_OVER_GOAL_HEADING, TOOK_OVER_TURN_PREFIX } from '../native-chat/took-over-notice'
+import { splitWorktreeIdForFilesystem } from '../worktree/id'
 
 export const BOT_TAKE_OVER_GOAL_MAX = 4_000
 
@@ -38,6 +39,7 @@ export function botTakeOverAskLine(takeOver: Pick<BotTakeOver, 'workspace' | 'ag
  *  divider (and the goal as the owner's words), never as this text. */
 export function botTakeOverKickoff(takeOver: BotTakeOver): string {
   const { workspace, agents, goal } = takeOver
+  const workspacePath = splitWorktreeIdForFilesystem(workspace.id)?.worktreePath
   const where = [
     `id:${workspace.id}`,
     ...(workspace.project ? [`project ${workspace.project}`] : []),
@@ -47,12 +49,15 @@ export function botTakeOverKickoff(takeOver: BotTakeOver): string {
         ]
       : [])
   ].join(', ')
+  const filePaths = workspacePath?.trim()
+    ? `Its path is ${workspacePath}; use full paths under it when pointing at its files (relative paths resolve against your home folder).`
+    : 'Use full paths when pointing at its files (relative paths resolve against your home folder).'
   const team =
     agents.length === 0
       ? 'It has no agents open.'
       : `Its agents keep running and now work for you: ${agents.join(', ')}. \`orca worktree ps --json\` gives each one's handle.`
   const lines = [
-    `${TOOK_OVER_TURN_PREFIX}${workspace.name} (${where}). Orca already moved it under your home, so don't move it. ${team}]`
+    `${TOOK_OVER_TURN_PREFIX}${workspace.name} (${where}). Orca already moved it under your home, so don't move it. ${filePaths} ${team}]`
   ]
   if (!goal) {
     lines.push(
