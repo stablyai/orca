@@ -1,12 +1,36 @@
 import { agentArgTerminatorIndex } from '../../agent-session/options/launch/agent-session-option-agent-args'
+import { resolveWrapperProbePrefixArgs } from '../catalog/agent-executable-identity'
 import { getTuiAgentDetectCommands, TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import type { TuiAgent } from '../catalog/tui-agent'
 import { findAgentExecutableIndex, isAgentExecutableToken } from './agent-executable-args'
 import {
+  isPosixStartupShell,
   quoteStartupArg,
   tokenizeStartupCommand,
   type AgentStartupShell
 } from './tui-agent-startup-shell'
+
+const POSIX_ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
+
+function wrapperAgentOptionTokens(
+  tokens: readonly string[],
+  shell: AgentStartupShell
+): readonly string[] | null {
+  let start = 0
+  if (isPosixStartupShell(shell)) {
+    while (start < tokens.length && POSIX_ENV_ASSIGNMENT.test(tokens[start])) {
+      start += 1
+    }
+  } else if (shell === 'powershell' && tokens[0] === '&') {
+    start = 1
+  }
+  const binary = tokens[start]
+  if (!binary) {
+    return null
+  }
+  const wrapperPrefix = resolveWrapperProbePrefixArgs(binary, tokens.slice(start + 1))
+  return wrapperPrefix ? tokens.slice(start + 1 + wrapperPrefix.length) : null
+}
 
 /** Tokens the agent parses as its own options, or null when a separator must not be added. */
 function agentOptionTokens(
@@ -15,11 +39,15 @@ function agentOptionTokens(
   agentArgs: string | null | undefined,
   shell: AgentStartupShell
 ): readonly string[] | null {
-  // Why: the launch command carries the override, agentArgs and session args, so an override
-  // that already ends options (`cursor-agent --`) gets no second `--`.
   const executables = getTuiAgentDetectCommands(TUI_AGENT_CONFIG[agent])
   const launch = tokenizeStartupCommand(launchCommand, shell)
   if (launch.ok) {
+    if (agent === 'step') {
+      const wrapped = wrapperAgentOptionTokens(launch.tokens, shell)
+      if (wrapped !== null) {
+        return wrapped
+      }
+    }
     const index = findAgentExecutableIndex(launch.tokens, shell, (token) =>
       isAgentExecutableToken(token, executables)
     )

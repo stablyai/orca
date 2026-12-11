@@ -37,6 +37,180 @@ describe('argv prompt separator (#48072)', () => {
       'claude "--disallowedTools" "Agent" "--" "Reply OK"'
     )
   })
+
+  it('adds no second separator when the args already end option parsing', () => {
+    expect(promptLaunch('--disallowedTools Agent --', 'posix')).toBe(
+      "claude '--disallowedTools' 'Agent' '--' 'Reply OK'"
+    )
+    expect(
+      promptLaunch('', 'posix', 'claude', 'mise exec -- claude --disallowedTools Agent --')
+    ).toBe("mise exec -- claude --disallowedTools Agent -- 'Reply OK'")
+  })
+
+  it('still separates when the `--` is an option value', () => {
+    expect(promptLaunch('--append-system-prompt -- --disallowedTools Agent', 'posix')).toBe(
+      "claude '--append-system-prompt' '--' '--disallowedTools' 'Agent' '--' 'Reply OK'"
+    )
+  })
+
+  it('ignores a `--` inside a wrapper command override', () => {
+    expect(promptLaunch('', 'posix', 'grok', 'mise exec -- grok')).toBe(
+      "mise exec -- grok '--' 'Reply OK'"
+    )
+    expect(promptLaunch('--disallowedTools Agent', 'posix', 'claude', 'mise exec -- claude')).toBe(
+      "mise exec -- claude '--disallowedTools' 'Agent' '--' 'Reply OK'"
+    )
+  })
+
+  it.each<[AgentStartupShell, string]>([
+    ['posix', "opencode run '--' 'Reply OK'"],
+    ['powershell', "opencode run '--' 'Reply OK'"],
+    ['cmd', 'opencode run "--" "Reply OK"']
+  ])('quotes the OpenCode run separator on %s so a .ps1 shim forwards it', (shell, launch) => {
+    expect(promptLaunch('', shell, 'opencode', 'opencode run')).toBe(launch)
+  })
+
+  describe.each<[AgentStartupShell, (arg: string) => string]>([
+    ['posix', (arg) => `'${arg}'`],
+    ['powershell', (arg) => `'${arg}'`],
+    ['cmd', (arg) => `"${arg}"`]
+  ])('Codex separator on %s', (shell, quote) => {
+    const codexLaunch = (prompt: string, cmdOverride?: string, agentArgs = '') =>
+      buildAgentStartupPlan({
+        agent: 'codex',
+        prompt,
+        cmdOverrides: cmdOverride ? { codex: cmdOverride } : {},
+        platform: shell === 'posix' ? 'darwin' : 'win32',
+        shell,
+        agentArgs
+      })?.launchCommand
+    const inputArgs =
+      shell === 'posix' ? ` ${quote('-c')} ${quote('disable_paste_burst=true')}` : ''
+
+    it('separates dash and subcommand prompts', () => {
+      expect(codexLaunch('- [ ] add tests')).toBe(
+        `codex${inputArgs} ${quote('--')} ${quote('- [ ] add tests')}`
+      )
+      expect(codexLaunch('exec')).toBe(`codex${inputArgs} ${quote('--')} ${quote('exec')}`)
+      // `--image` takes 1.. values, so without `--` it also swallows the prompt.
+      expect(codexLaunch('exec', undefined, '-i a.png')).toBe(
+        `codex${inputArgs} ${quote('-i')} ${quote('a.png')} ${quote('--')} ${quote('exec')}`
+      )
+    })
+
+    it('adds no second `--` when the override already ends Codex options', () => {
+      expect(codexLaunch('fix it', 'codex --')).toBe(`codex -- ${quote('fix it')}`)
+    })
+
+    it('ignores a wrapper `--` before codex', () => {
+      expect(codexLaunch('- [ ] add tests', 'mise exec -- codex')).toBe(
+        `mise exec -- codex ${quote('--')} ${quote('- [ ] add tests')}`
+      )
+    })
+  })
+
+  it('adds no second `--` when the override already ends Cursor Agent options', () => {
+    expect(promptLaunch('', 'posix', 'cursor', 'cursor-agent --')).toBe(
+      "cursor-agent -- 'Reply OK'"
+    )
+  })
+
+  it.each<[TuiAgent, string]>([
+    ['codebuddy', "codebuddy '--' '- [ ] fix the failing tests'"],
+    ['openclaude', "openclaude '--' '- [ ] fix the failing tests'"],
+    ['command-code', "command-code --trust '--' '- [ ] fix the failing tests'"],
+    ['cursor', "cursor-agent '--' '- [ ] fix the failing tests'"],
+    ['omp', "omp --config \"$ORCA_OMP_FRESH_CONFIG\" '--' '- [ ] fix the failing tests'"],
+    ['pi', "pi '--' '- [ ] fix the failing tests'"]
+  ])('separates a dash-leading %s prompt', (agent, launchTail) => {
+    const launch = buildAgentStartupPlan({
+      agent,
+      prompt: '- [ ] fix the failing tests',
+      cmdOverrides: {},
+      platform: 'darwin',
+      shell: 'posix'
+    })?.launchCommand
+    expect(launch?.slice(-launchTail.length)).toBe(launchTail)
+  })
+
+  it.each(['fix the failing tests', 'Reply OK'])(
+    'keeps a plain Pi prompt without `--`, which Pi 0.84.2 and older read as a flag (%s)',
+    (prompt) => {
+      const launch = buildAgentStartupPlan({
+        agent: 'pi',
+        prompt,
+        cmdOverrides: {},
+        platform: 'darwin',
+        shell: 'posix'
+      })?.launchCommand
+      expect(launch?.endsWith(`pi '${prompt}'`)).toBe(true)
+    }
+  )
+
+  it('still separates a `--word` Pi prompt', () => {
+    const launch = buildAgentStartupPlan({
+      agent: 'pi',
+      prompt: '--help me fix this',
+      cmdOverrides: {},
+      platform: 'darwin',
+      shell: 'posix'
+    })?.launchCommand
+    expect(launch?.endsWith("pi '--' '--help me fix this'")).toBe(true)
+  })
+
+  it('adds no separator when a Claude override wrapper is not claude itself', () => {
+    // Happy appends `--settings <hooks.json>` after the forwarded args.
+    expect(promptLaunch('--disallowedTools Agent', 'posix', 'claude', 'happy')).toBe(
+      "happy '--disallowedTools' 'Agent' 'Reply OK'"
+    )
+  })
+
+  describe.each<[AgentStartupShell, (arg: string) => string]>([
+    ['posix', (arg) => `'${arg}'`],
+    ['powershell', (arg) => `'${arg}'`],
+    ['cmd', (arg) => `"${arg}"`]
+  ])('Step Code separator on %s', (shell, quote) => {
+    const stepLaunch = (prompt: string, cmdOverride?: string, agentArgs = '') =>
+      buildAgentStartupPlan({
+        agent: 'step',
+        prompt,
+        cmdOverrides: cmdOverride ? { step: cmdOverride } : {},
+        platform: shell === 'posix' ? 'darwin' : 'win32',
+        shell,
+        agentArgs
+      })?.launchCommand
+
+    it('inserts one separator on plain step launches and avoids duplicates on step -- overrides', () => {
+      expect(stepLaunch('hello')).toBe(`step ${quote('--')} ${quote('hello')}`)
+      expect(stepLaunch('hello', 'step --')).toBe(`step -- ${quote('hello')}`)
+      expect(stepLaunch('hello', 'step --model step-5 --')).toBe(
+        `step --model step-5 -- ${quote('hello')}`
+      )
+    })
+
+    it('distinguishes wrapper and runtime -- from Step Code option terminators', () => {
+      expect(stepLaunch('hello', 'mise exec -- step')).toBe(
+        `mise exec -- step ${quote('--')} ${quote('hello')}`
+      )
+      expect(stepLaunch('hello', 'mise exec -- step --')).toBe(
+        `mise exec -- step -- ${quote('hello')}`
+      )
+      expect(stepLaunch('hello', 'node -- /opt/step-code/dist/step.js')).toBe(
+        `node -- /opt/step-code/dist/step.js ${quote('--')} ${quote('hello')}`
+      )
+      expect(stepLaunch('hello', 'node -- /opt/step-code/dist/step.js --')).toBe(
+        `node -- /opt/step-code/dist/step.js -- ${quote('hello')}`
+      )
+      if (shell === 'posix') {
+        expect(stepLaunch('hello', 'env FOO=bar step')).toBe(
+          `env FOO=bar step ${quote('--')} ${quote('hello')}`
+        )
+        expect(stepLaunch('hello', 'env FOO=bar step --')).toBe(
+          `env FOO=bar step -- ${quote('hello')}`
+        )
+      }
+    })
+  })
 })
 
 describe('PowerShell typographic single quotes (#57253)', () => {

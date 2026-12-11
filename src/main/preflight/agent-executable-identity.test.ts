@@ -130,6 +130,12 @@ describe('Step Code executable identity verification', () => {
         agentCmdOverrides: { step: `"${process.execPath}" --no-warnings "${scriptPath}"` }
       })
     ).resolves.toEqual(['step'])
+    await expect(
+      detectInstalledAgents(undefined, {
+        onlyTuiAgent: 'step',
+        agentCmdOverrides: { step: `"${process.execPath}" -- "${scriptPath}" -- hello` }
+      })
+    ).resolves.toEqual(['step'])
 
     // Replacing a Smallstep binary in place with Step Code changes its file stamp and flips detection.
     await writeFakeCli(dir, 'step', SMALLSTEP_LINES)
