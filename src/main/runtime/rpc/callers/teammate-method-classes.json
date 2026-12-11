@@ -875,6 +875,7 @@
     "browser.profileImportFromBrowser",
     "browser.profileList",
     "browser.screencast.reclaimForDesktop",
+    "chat.close",
     "computer.capabilities",
     "computer.click",
     "computer.drag",
