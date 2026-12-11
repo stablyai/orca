@@ -146,11 +146,7 @@ export function FeedbackUpdatePromptDialog({
           }
         >
           <DialogCancel
-            className={
-              suppressInitialFocusRing
-                ? 'focus-visible:border-border focus-visible:ring-0 dark:focus-visible:border-input [&:focus-visible:not(:hover)]:outline-none!'
-                : undefined
-            }
+            data-suppress-focus-ring={suppressInitialFocusRing ? '' : undefined}
             onBlur={suppressInitialFocusRing ? () => setSuppressInitialFocusRing(false) : undefined}
           >
             {t('auto.components.sidebar.SidebarFeedbackDialog.8bf619e4cf', 'Cancel')}

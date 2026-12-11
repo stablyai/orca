@@ -1300,10 +1300,19 @@ body[data-modal-overlay-open]
     }
   }
 
-  &:focus-visible {
+  &:focus-visible:not([data-suppress-focus-ring]) {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
     --tw-ring-shadow: 0 0 #0000;
+  }
+
+  &[data-suppress-focus-ring]:focus-visible {
+    border-color: var(--border);
+    --tw-ring-shadow: 0 0 #0000;
+
+    .dark & {
+      border-color: var(--input);
+    }
   }
 
   &:active {
