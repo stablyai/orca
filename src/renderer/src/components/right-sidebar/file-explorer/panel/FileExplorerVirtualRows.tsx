@@ -41,6 +41,7 @@ type FileExplorerVirtualRowsProps = {
   runtimeDownloadContext?: RuntimeFileOperationArgs | null
   canOpenInOrcaBrowser?: (filePath: string) => boolean
   onClick: (node: TreeNode, event: React.MouseEvent<HTMLButtonElement>) => void
+  onToggleNest: (node: TreeNode) => void
   onDoubleClick: (node: TreeNode) => void
   onViewFile: (node: TreeNode) => void
   onContextMenuSelect: (node: TreeNode) => void
@@ -128,6 +129,7 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
     runtimeDownloadContext,
     canOpenInOrcaBrowser = () => false,
     onClick,
+    onToggleNest,
     onDoubleClick,
     onViewFile,
     onContextMenuSelect,
@@ -241,9 +243,13 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
               canOpenInOrcaBrowser={canOpenInOrcaBrowser(n.path)}
               canCollapseFolderSubtree={canCollapseFolderSubtree}
               targetDir={n.isDirectory ? n.path : dirname(n.path)}
-              targetDepth={n.isDirectory ? n.depth + 1 : n.depth}
+              // Nested files indent past their folder; new siblings must not.
+              targetDepth={
+                n.isDirectory ? n.depth + 1 : n.nest?.role === 'child' ? n.depth - 1 : n.depth
+              }
               selectionSize={selectedPaths.has(n.path) ? visibleSelectionCount : 1}
               onClick={(event) => onClick(n, event)}
+              onToggleNest={() => onToggleNest(n)}
               onDoubleClick={() => onDoubleClick(n)}
               onViewFile={() => onViewFile(n)}
               onContextMenuSelect={() => onContextMenuSelect(n)}

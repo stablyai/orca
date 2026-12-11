@@ -45,6 +45,7 @@ const WORKTREE_ID_KEYED_MAP_KEYS = [
   'gitGraphFiltersByWorktree',
   'notificationsMutedByWorktree',
   'expandedDirs',
+  'toggledFileNestsByWorktree',
   'defaultTerminalTabsAppliedByWorktreeId',
   'recentlyClosedTabKindsByWorktree'
 ] as const satisfies readonly (keyof AppState)[]

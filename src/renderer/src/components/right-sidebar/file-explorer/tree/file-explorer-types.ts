@@ -32,6 +32,8 @@ export type TreeNode = {
   depth: number
   /** Listed through a folder link that leads out of the project, so it opens by absolute path. */
   outsideProject?: true
+  /** Set only on projected rows; cached listings stay flat. */
+  nest?: { role: 'parent'; expanded: boolean } | { role: 'child'; parentPath: string }
   /** Host snapshot that produced this node. Destructive actions fail closed without it. */
   operationOwner?: FileExplorerOperationOwner
 }

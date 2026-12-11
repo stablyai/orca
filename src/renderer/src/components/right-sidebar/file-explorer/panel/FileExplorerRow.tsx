@@ -45,6 +45,7 @@ export type FileExplorerRowProps = {
   targetDepth: number
   selectionSize: number
   onClick: (event: React.MouseEvent<HTMLButtonElement>) => void
+  onToggleNest: () => void
   onDoubleClick: () => void
   onViewFile: () => void
   onContextMenuSelect: () => void
@@ -90,6 +91,7 @@ export function FileExplorerRow({
   targetDepth,
   selectionSize,
   onClick,
+  onToggleNest,
   onDoubleClick,
   onViewFile,
   onContextMenuSelect,
@@ -111,6 +113,7 @@ export function FileExplorerRow({
   onNativeDragExpandDir
 }: FileExplorerRowProps): React.JSX.Element {
   const t = useTranslate()
+  const nestExpanded = node.nest?.role === 'parent' ? node.nest.expanded : null
   const showLoadError = node.isDirectory && isExpanded && !isLoading && loadError !== null
   const rowDropDir = node.isDirectory ? node.path : targetDir
   const { setRowDragNode, handleDragOver, handleDragEnter, handleDragLeave, handleDrop } =
@@ -140,6 +143,7 @@ export function FileExplorerRow({
         <button
           data-file-explorer-row=""
           data-selected={isSelected ? 'true' : undefined}
+          aria-expanded={node.isDirectory ? isExpanded : (nestExpanded ?? undefined)}
           className={cn(
             'flex w-full items-center gap-1 rounded-sm px-2 py-1 text-left text-xs transition-colors',
             !isSelected && 'hover:bg-accent hover:text-foreground',
@@ -209,7 +213,27 @@ export function FileExplorerRow({
             </>
           ) : (
             <>
-              <span className="size-3 shrink-0" />
+              {nestExpanded === null ? (
+                <span className="size-3 shrink-0" />
+              ) : (
+                // A span, since the row is already a button; Left/Right toggle it from the keyboard.
+                <span
+                  data-file-nest-toggle=""
+                  className="flex size-3 shrink-0 items-center justify-center rounded-sm hover:bg-border"
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    onToggleNest()
+                  }}
+                  onDoubleClick={(event) => event.stopPropagation()}
+                >
+                  <ChevronRight
+                    className={cn(
+                      'size-3 text-muted-foreground transition-transform',
+                      nestExpanded && 'rotate-90'
+                    )}
+                  />
+                </span>
+              )}
               {node.isSymlink ? (
                 <Link className="size-3 shrink-0 text-muted-foreground" />
               ) : (

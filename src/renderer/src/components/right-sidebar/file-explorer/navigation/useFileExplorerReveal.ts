@@ -12,6 +12,7 @@ import type { DirCache } from '../tree/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import { fileExplorerRevealDirToReadOn } from '../tree/file-explorer-dir-pages'
 import { createRevealGenerations } from './file-explorer-reveal-generations'
+import { flashRevealedRow } from './file-explorer-reveal-flash'
 
 type UseFileExplorerRevealParams = {
   onRevealOutsideRoot?: () => void
@@ -224,6 +225,12 @@ export function useFileExplorerReveal({
       clearPendingExplorerReveal(pendingExplorerReveal)
       return
     }
+    // A loaded target inside a closed nest needs no further pages.
+    const collapsedNest = rowProjection.getCollapsedNestParent(targetPath)
+    if (collapsedNest) {
+      useAppStore.getState().toggleFileNest(activeWorktreeId, collapsedNest)
+      return
+    }
     const readOn = loadMoreDir
       ? fileExplorerRevealDirToReadOn(dirCache, rowProjection, [...ancestorDirs, targetPath])
       : null
@@ -272,14 +279,7 @@ export function useFileExplorerReveal({
 
     // Manual reveals flash; automatic tab-switch reveals stay quiet.
     if (pendingExplorerReveal.flash !== false) {
-      setFlashingPath(revealPath)
-      if (flashTimeoutRef.current !== null) {
-        window.clearTimeout(flashTimeoutRef.current)
-      }
-      flashTimeoutRef.current = window.setTimeout(() => {
-        setFlashingPath((current) => (current === revealPath ? null : current))
-        flashTimeoutRef.current = null
-      }, 2000)
+      flashRevealedRow(revealPath, setFlashingPath, flashTimeoutRef)
     }
 
     cancelRevealScroll()

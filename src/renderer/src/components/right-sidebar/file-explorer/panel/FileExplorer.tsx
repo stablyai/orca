@@ -37,6 +37,7 @@ import { fileExplorerOwnerReadOnly } from '../tree/file-explorer-types'
 import { useFileExplorerSelection } from '../selection/useFileExplorerSelection'
 import type { OpenExplorerSearchOptions } from '../selection/file-explorer-search-shortcut'
 import { useFileExplorerVisibleRowProjection } from '../tree/useFileExplorerVisibleRowProjection'
+import { useFileExplorerNesting } from '../tree/use-file-explorer-nesting'
 import { useFileExplorerBackgroundMenu } from './use-file-explorer-background-menu'
 import { useFileExplorerTreePaneState } from '../tree/use-file-explorer-tree-pane-state'
 import { useWslHostUnavailableReason } from '../../../../runtime/hosts/wsl/wsl-host-availability'
@@ -175,6 +176,11 @@ function FileExplorerFiles(): React.JSX.Element {
   }, [activeWorktreeId, openSearch, searchOpen])
   const hasNameFilter = searchActive
 
+  const nesting = useFileExplorerNesting(
+    activeWorktreeId,
+    visibleFilesWorktreePath,
+    visibleFilesWorktreePath && displayRootPath ? tree.dirCache[displayRootPath] : undefined
+  )
   const { rowProjection, ignoredByRelativePath, showGitIgnoredFiles, toggleGitIgnoredFiles } =
     useFileExplorerVisibleRowProjection(
       activeWorktreeId,
@@ -183,7 +189,8 @@ function FileExplorerFiles(): React.JSX.Element {
       expanded,
       activeRepoSupportsGit,
       showDotfiles,
-      visibleFilesWorktreePath ? displayRootPath : null
+      visibleFilesWorktreePath ? displayRootPath : null,
+      nesting
     )
   const rowExpandedPaths = expanded
   const visibleRowCount = rowProjection.getVisibleCount()

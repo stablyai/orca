@@ -15,10 +15,27 @@ export type ResolvedNavigation =
   | { type: 'move'; targetIndex: number }
   | { type: 'toggle-expand'; currentIndex: number; dirPath: string }
   | { type: 'toggle-collapse'; currentIndex: number; dirPath: string }
+  | { type: 'toggle-nest'; currentIndex: number; filePath: string }
   | { type: 'no-op' }
   | { type: 'unhandled' }
 
 export type SelectionMode = 'replace' | 'toggle' | 'range' | 'additive-range'
+
+function isRowExpanded(node: TreeNode, isExpanded: (path: string) => boolean): boolean {
+  return node.nest?.role === 'parent'
+    ? node.nest.expanded
+    : node.isDirectory && isExpanded(node.path)
+}
+
+function toggleResolution(
+  type: 'toggle-expand' | 'toggle-collapse',
+  currentIndex: number,
+  node: TreeNode
+): ResolvedNavigation {
+  return node.isDirectory
+    ? { type, currentIndex, dirPath: node.path }
+    : { type: 'toggle-nest', currentIndex, filePath: node.path }
+}
 
 /** Use visible tree order; Left/Right collapse/expand or navigate parent/child, with Home/End/Page keys for larger jumps. */
 export function resolveFileExplorerNavigationTarget(args: {
@@ -62,11 +79,11 @@ export function resolveFileExplorerNavigationTarget(args: {
     }
     case 'ArrowRight': {
       const node = rowProjection.getRowAtIndex(currentIndex)
-      if (!node || !node.isDirectory) {
+      if (!node || !(node.isDirectory || node.nest?.role === 'parent')) {
         return { type: 'move', targetIndex: currentIndex }
       }
-      if (!isExpanded(node.path)) {
-        return { type: 'toggle-expand', currentIndex, dirPath: node.path }
+      if (!isRowExpanded(node, isExpanded)) {
+        return toggleResolution('toggle-expand', currentIndex, node)
       }
       const firstChild = rowProjection.getFirstChildIndex(currentIndex)
       return { type: 'move', targetIndex: firstChild ?? currentIndex }
@@ -76,8 +93,8 @@ export function resolveFileExplorerNavigationTarget(args: {
       if (!node) {
         return { type: 'no-op' }
       }
-      if (node.isDirectory && isExpanded(node.path)) {
-        return { type: 'toggle-collapse', currentIndex, dirPath: node.path }
+      if (isRowExpanded(node, isExpanded)) {
+        return toggleResolution('toggle-collapse', currentIndex, node)
       }
       const parent = rowProjection.getParentIndex(currentIndex)
       if (parent === null) {
@@ -106,6 +123,7 @@ export function isNavigationKey(key: string): key is NavigationKey {
 export type NavigationHandlers = {
   moveSelection: (targetPath: string, mode: SelectionMode) => void
   toggleDir: (worktreeId: string, dirPath: string) => void
+  toggleFileNest: (worktreeId: string, filePath: string) => void
   scrollToIndex: (index: number) => void
   focusRowAtIndex: (index: number) => void
 }
@@ -144,6 +162,15 @@ export function applyFileExplorerNavigation(ctx: NavigationContext, e: KeyboardE
 
   if (resolved.type === 'unhandled' || resolved.type === 'no-op') {
     return false
+  }
+
+  if (resolved.type === 'toggle-nest') {
+    e.preventDefault()
+    e.stopPropagation()
+    if (ctx.activeWorktreeId) {
+      ctx.handlers.toggleFileNest(ctx.activeWorktreeId, resolved.filePath)
+    }
+    return true
   }
 
   if (resolved.type === 'toggle-expand' || resolved.type === 'toggle-collapse') {
