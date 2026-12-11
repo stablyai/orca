@@ -110,8 +110,10 @@ describe('downloadAndVerifyBunAotBinary fail-closed security boundary', () => {
       } catch (error) {
         caught = error
       }
-      expect(caught, testCase.label).toBeInstanceOf(BunAotDownloadError)
-      expect((caught as BunAotDownloadError).code, testCase.label).toBe(testCase.expectedCode)
+      if (!(caught instanceof BunAotDownloadError)) {
+        throw new Error(`Expected BunAotDownloadError for ${testCase.label}`)
+      }
+      expect(caught.code, testCase.label).toBe(testCase.expectedCode)
       expect(await exists(installPath), testCase.label).toBe(false)
       expect(await exists(`${installPath}.download.tmp`), testCase.label).toBe(false)
     }
@@ -136,8 +138,10 @@ describe('downloadAndVerifyBunAotBinary fail-closed security boundary', () => {
     } catch (error) {
       caught = error
     }
-    expect(caught).toBeInstanceOf(BunAotDownloadError)
-    expect((caught as BunAotDownloadError).code).toBe('aborted')
+    if (!(caught instanceof BunAotDownloadError)) {
+      throw new Error('Expected BunAotDownloadError on abort')
+    }
+    expect(caught.code).toBe('aborted')
     expect(await exists(installPath)).toBe(false)
     expect(await exists(`${installPath}.download.tmp`)).toBe(false)
   })
