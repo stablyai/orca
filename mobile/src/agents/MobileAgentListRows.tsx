@@ -4,6 +4,7 @@ import { mobileForkAccessibleName } from '../session/fork/mobile-fork-marked-nam
 import { Fragment, memo, useCallback, useState } from 'react'
 import { Alert, Pressable, Text, View } from 'react-native'
 import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
+import { AgentAgedPressable, AgentRelativeTime } from './presentation/AgentRelativeTime'
 import { AgentSpinner, type AgentSpinnerStatus } from './presentation/AgentSpinner'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { MobileBotAvatar } from '../bots/MobileBotAvatar'
@@ -17,18 +18,14 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { HostProfile } from '../host-catalog/host-profile'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
-import {
-  agentStateLabel,
-  formatTimeAgo,
-  type AgentDotState
-} from '../worktree/agent-lineage/agent-row-display'
+import { agentStateLabel, type AgentDotState } from '../worktree/agent-lineage/agent-row-display'
 import {
   isDisclosureOpen,
   toggleDisclosure
 } from '../worktree/agent-lineage/agent-child-disclosure'
+import { agentWorkersDisclosureKey } from './agent-list-window'
 import { areStructurallyEqual } from '../worktree/catalog/structural-equality'
 import type { AgentListSection } from './agent-list-model'
-import { agentIdleDisclosureKey, agentWorkersDisclosureKey } from './agent-list-flat-items'
 import { agentStatusGroup, type AgentListRow } from './agent-list-rows'
 import { agentListPreview } from './agent-list-row-text'
 
@@ -47,9 +44,10 @@ const GLYPH_STATUS: Record<AgentDotState, AgentSpinnerStatus> = {
   unverifiable: 'inactive'
 }
 
-export const AGENT_WORKER_INDENT = 22
+export const WORKER_INDENT = 22
 const TOGGLE_HIT_SLOP = { top: 10, bottom: 10, left: 12, right: 12 } as const
 
+const workersKey = (row: AgentListRow) => agentWorkersDisclosureKey(row.key)
 type ShownRow = { row: AgentListRow; key: string; workersOpen?: boolean }
 
 export type AgentListRowHandlers = Readonly<{
@@ -59,39 +57,28 @@ export type AgentListRowHandlers = Readonly<{
   onClear: (rows: readonly AgentListRow[]) => void
 }>
 
-/** One inset group of agent rows, with each coordinator's workers and an optional idle fold. */
+/** One inset group of agent rows, with each coordinator's workers: Feed's Active strip. */
 export function MobileAgentListRows(props: {
   handlers: AgentListRowHandlers
   rows: readonly AgentListRow[]
-  idleRows?: readonly AgentListRow[]
   footer: AgentListSection['footer']
   nameDesktop: boolean
   hosts: readonly HostProfile[]
-  now: number
-  /** Remembers the idle fold per list. */
-  idleKey?: string
   /** Stored rows draw no state, so their dots fade in when the live read lands (Feed's Active). */
   staleStateEmpty?: boolean
 }) {
-  const t = useMobileTranslation()
-  const colors = useMobileColors()
   const homeListStyles = useThemedStyles(homeListStylesSheet)
-  const styles = useThemedStyles(stylesSheet)
   // Disclosures live in a module cache so they survive remounts; this only redraws after a toggle.
   const [, setRevision] = useState(0)
   const toggle = useCallback((key: string) => {
     toggleDisclosure(key)
     setRevision((revision) => revision + 1)
   }, [])
-  const idleKey = agentIdleDisclosureKey(props.idleKey)
-  const idleOpen = isDisclosureOpen(idleKey)
-  const idleRows = props.idleRows ?? []
   const hostById = new Map(props.hosts.map((host) => [host.id, host]))
   const withWorkers = (rows: readonly AgentListRow[], prefix: string) =>
     rows.flatMap((row): ShownRow[] => {
       const key = `${prefix}${row.key}`
-      const workersOpen =
-        row.workers.length > 0 ? isDisclosureOpen(agentWorkersDisclosureKey(row)) : undefined
+      const workersOpen = row.workers.length > 0 ? isDisclosureOpen(workersKey(row)) : undefined
       const workers = workersOpen
         ? row.workers.map((worker) => ({ row: worker, key: `${key}>${worker.key}` }))
         : []
@@ -104,7 +91,7 @@ export function MobileAgentListRows(props: {
           <View
             style={[
               homeListStyles.separator,
-              { marginLeft: HOME_ROW_TEXT_INSET + item.row.depth * AGENT_WORKER_INDENT }
+              { marginLeft: HOME_ROW_TEXT_INSET + item.row.depth * WORKER_INDENT }
             ]}
           />
         ) : null}
@@ -113,7 +100,6 @@ export function MobileAgentListRows(props: {
           host={hostById.get(item.row.hostId) ?? null}
           footer={props.footer}
           nameDesktop={props.nameDesktop}
-          now={props.now}
           workersOpen={item.workersOpen}
           onToggleWorkers={toggle}
           handlers={props.handlers}
@@ -121,42 +107,16 @@ export function MobileAgentListRows(props: {
         />
       </Fragment>
     ))
-  return (
-    <View style={homeListStyles.group}>
-      {renderRows(withWorkers(props.rows, ''), false)}
-      {idleRows.length > 0 ? (
-        <>
-          {props.rows.length > 0 ? <View style={homeListStyles.separator} /> : null}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ expanded: idleOpen }}
-            style={({ pressed }) => [styles.foldRow, pressed && homeListStyles.rowPressed]}
-            onPress={() => toggle(idleKey)}
-          >
-            <Text style={styles.foldLabel}>
-              {t('agents.list.idleCount', '{{count}} idle', { count: idleRows.length })}
-            </Text>
-            {idleOpen ? (
-              <ChevronDown size={15} color={colors.textMuted} />
-            ) : (
-              <ChevronRight size={15} color={colors.textMuted} />
-            )}
-          </Pressable>
-          {idleOpen ? renderRows(withWorkers(idleRows, 'idle>'), true) : null}
-        </>
-      ) : null}
-    </View>
-  )
+  return <View style={homeListStyles.group}>{renderRows(withWorkers(props.rows, ''), false)}</View>
 }
 
-// Each refresh rebuilds every row; compare by value so only changed rows redraw.
+// Each refresh rebuilds every row; compare by value so only changed rows redraw. No clock: only the ages tick.
 export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   handlers: AgentListRowHandlers
   row: AgentListRow
   host: HostProfile | null
   footer: AgentListSection['footer']
   nameDesktop: boolean
-  now: number
   /** Undefined when the row has no workers to show. */
   workersOpen?: boolean
   onToggleWorkers: (key: string) => void
@@ -190,7 +150,6 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   ]
     .filter(Boolean)
     .join(' · ')
-  const time = row.timeAt > 0 ? formatTimeAgo(row.timeAt, props.now, t) : ''
   const workerCount = row.workers.length
   const workersLabel =
     workerCount === 1
@@ -252,19 +211,22 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
       }
     >
       {(guardPress) => (
-        <Pressable
+        <AgentAgedPressable
           accessibilityRole="button"
-          accessibilityLabel={[
-            row.forked ? mobileForkAccessibleName(title, t) : title,
-            unread ? t('agents.list.unread', 'Unread') : null,
-            spokenState || null,
-            preview || null,
-            place,
-            time,
-            workersAction ? workersLabel : null
-          ]
-            .filter(Boolean)
-            .join(', ')}
+          at={row.timeAt}
+          spokenLabel={(age) =>
+            [
+              row.forked ? mobileForkAccessibleName(title, t) : title,
+              unread ? t('agents.list.unread', 'Unread') : null,
+              spokenState || null,
+              preview || null,
+              place,
+              age,
+              workersAction ? workersLabel : null
+            ]
+              .filter(Boolean)
+              .join(', ')
+          }
           accessibilityState={
             props.workersOpen === undefined ? undefined : { expanded: props.workersOpen }
           }
@@ -276,13 +238,13 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
             if (event.nativeEvent.actionName === 'longpress') {
               longPress()
             } else if (event.nativeEvent.actionName === 'toggleWorkers') {
-              props.onToggleWorkers(agentWorkersDisclosureKey(row))
+              props.onToggleWorkers(workersKey(row))
             }
           }}
           style={({ pressed }) => [
             homeListStyles.row,
             styles.row,
-            row.depth > 0 && { paddingLeft: spacing.lg + row.depth * AGENT_WORKER_INDENT },
+            row.depth > 0 && { paddingLeft: spacing.lg + row.depth * WORKER_INDENT },
             pressed && homeListStyles.rowPressed
           ]}
           onPress={guardPress(open)}
@@ -306,11 +268,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
               <Text style={[styles.title, unread && styles.titleUnread]} numberOfLines={1}>
                 {row.forked ? <MobileForkMarkedName name={title} /> : title}
               </Text>
-              {time ? (
-                <Text style={styles.time} numberOfLines={1}>
-                  {time}
-                </Text>
-              ) : null}
+              {row.timeAt > 0 ? <AgentRelativeTime at={row.timeAt} style={styles.time} /> : null}
             </View>
             {stateWord || preview ? (
               <Text style={styles.preview} numberOfLines={1}>
@@ -352,7 +310,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
                     style={styles.workers}
                     onPress={(event) => {
                       event.stopPropagation()
-                      guardPress(() => props.onToggleWorkers(agentWorkersDisclosureKey(row)))()
+                      guardPress(() => props.onToggleWorkers(workersKey(row)))()
                     }}
                   >
                     <Text style={styles.workersLabel} numberOfLines={1}>
@@ -368,7 +326,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
               </View>
             </View>
           </View>
-        </Pressable>
+        </AgentAgedPressable>
       )}
     </SwipeRowActions>
   )
@@ -395,14 +353,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
     marginLeft: 'auto'
   },
   workers: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  workersLabel: { ...type.meta, fontWeight: '500', color: colors.textSecondary },
-  foldRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    minHeight: 44,
-    paddingLeft: HOME_ROW_TEXT_INSET,
-    paddingRight: spacing.lg
-  },
-  foldLabel: { fontSize: 14, color: colors.textSecondary }
+  workersLabel: { ...type.meta, fontWeight: '500', color: colors.textSecondary }
 }))
