@@ -29,10 +29,6 @@ export function useBotSidebarManualDrag(
     () => entries.flatMap(({ id }) => (pinnedIds.includes(id) ? [] : [id])),
     [entries, pinnedIds]
   )
-  const savedIds = useMemo(() => {
-    const shown = new Set(entries.map(({ id }) => id))
-    return savedEntries.flatMap(({ id }) => (shown.has(id) ? [id] : []))
-  }, [entries, savedEntries])
   // Bots reorder through the project-group header drag: one root bucket, each bot's order saved on its host.
   const botIdsByBucket = useMemo(
     () => new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, dragIds]]),
@@ -55,10 +51,11 @@ export function useBotSidebarManualDrag(
         dropRef.current = dropped
         queueMicrotask(() => {
           dropRef.current = null
-          const byId = new Map(entries.map((entry) => [entry.id, entry]))
+          // Every saved row, shown or filtered out, so a hidden row keeps its slot too.
+          const byId = new Map(savedEntries.map((entry) => [entry.id, entry]))
           for (const [entryId, sidebarOrder] of botSidebarManualDropOrders(
-            savedIds,
-            pinnedIds,
+            savedEntries.map(({ id }) => id),
+            dragIds,
             dropped
           ) ?? []) {
             saveSidebarOrder(byId.get(entryId), sidebarOrder)
@@ -67,7 +64,7 @@ export function useBotSidebarManualDrag(
       }
       dropRef.current[index] = id
     },
-    [entries, savedIds, pinnedIds]
+    [savedEntries, dragIds]
   )
   const drag = useFloatingProjectGroupHeaderDrag({
     sidebarProjectGroupHeaderIdsByBucket: botIdsByBucket,

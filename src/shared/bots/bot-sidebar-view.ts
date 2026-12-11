@@ -55,27 +55,28 @@ export function normalizeBotSidebarView(value: unknown): BotSidebarView {
   }
 }
 
-/** A Manual drop's saved orders: each pinned row keeps the slot it holds in the saved order and the dropped
- *  rows fill the others in turn, so a row unpinned later returns to its own place. Null when the rows being
- *  ordered changed during the drag, so a stale drop saves nothing. */
+/** A Manual drop's saved orders, for every row in the saved order: each row that doesn't drag (pinned or
+ *  filtered out) keeps its slot and the dropped rows fill the others in turn, so a row unpinned or shown
+ *  again later is back in its own place. Null when the dragged rows changed during the drag, so a stale
+ *  drop saves nothing. */
 export function botSidebarManualDropOrders(
   savedIds: readonly string[],
-  pinnedIds: readonly string[],
+  dragIds: readonly string[],
   dropped: readonly (string | undefined)[]
 ): [string, number][] | null {
-  const isPinned = new Set(pinnedIds)
-  const free = savedIds.flatMap((id, slot) => (isPinned.has(id) ? [] : [slot]))
-  const unpinned = new Set(savedIds.filter((id) => !isPinned.has(id)))
+  const drags = new Set(dragIds)
+  const free = savedIds.flatMap((id, slot) => (drags.has(id) ? [slot] : []))
+  const left = new Set(savedIds.filter((id) => drags.has(id)))
   const orders: [string, number][] = []
   for (let index = 0; index < Math.max(free.length, dropped.length); index++) {
     const id = dropped[index]
-    if (id === undefined || !unpinned.delete(id) || index >= free.length) {
+    if (id === undefined || !left.delete(id) || index >= free.length) {
       return null
     }
     orders.push([id, free[index]!])
   }
   return [
-    ...savedIds.flatMap((id, slot): [string, number][] => (isPinned.has(id) ? [[id, slot]] : [])),
+    ...savedIds.flatMap((id, slot): [string, number][] => (drags.has(id) ? [] : [[id, slot]])),
     ...orders
   ]
 }

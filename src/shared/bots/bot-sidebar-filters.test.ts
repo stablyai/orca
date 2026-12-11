@@ -124,19 +124,19 @@ describe('Bot options saved and relayed values', () => {
     expect(listed('manual', ['b'])).toEqual(['b', 'room', 'a', 'c', 'e'])
   })
 
-  it('a Manual drop while rows are pinned saves them in their own places', () => {
-    // Never dragged, so nothing has a saved order yet: newest first.
-    const saved = ['e', 'q', 'p', 'n', 'a']
-    // The unpinned rows as a drop leaves them: n dragged above e.
-    const orders = botSidebarManualDropOrders(saved, ['q', 'a'], ['n', 'e', 'p'])
-    const byId = new Map(orders)
+  it('a Manual drop keeps pinned and filtered-out rows in their own places', () => {
+    // Never dragged, so nothing has a saved order yet: newest first. q and a are pinned, h is filtered out.
+    const saved = ['e', 'q', 'h', 'p', 'n', 'a']
+    const drags = ['e', 'p', 'n']
+    // The rows that drag as a drop leaves them: n dragged above e.
+    const byId = new Map(botSidebarManualDropOrders(saved, drags, ['n', 'e', 'p']))
     const reread = sortBotsBySidebarOrder(saved.map((id) => ({ id, sidebarOrder: byId.get(id) })))
-    // Unpinned again, q and a list where they were; only n moved.
-    expect(reread.map(({ id }) => id)).toEqual(['n', 'q', 'e', 'p', 'a'])
+    // Unpinned and shown again, q, h and a list where they were; only n moved.
+    expect(reread.map(({ id }) => id)).toEqual(['n', 'q', 'h', 'e', 'p', 'a'])
     // A row that left or joined during the drag makes the drop stale: nothing is saved.
-    expect(botSidebarManualDropOrders(saved, ['q', 'a'], ['n', 'e'])).toBeNull()
-    expect(botSidebarManualDropOrders(saved, ['q', 'a'], ['n', undefined, 'e', 'p'])).toBeNull()
-    expect(botSidebarManualDropOrders(saved, ['q', 'a'], ['n', 'e', 'gone'])).toBeNull()
+    expect(botSidebarManualDropOrders(saved, drags, ['n', 'e'])).toBeNull()
+    expect(botSidebarManualDropOrders(saved, drags, ['n', undefined, 'e', 'p'])).toBeNull()
+    expect(botSidebarManualDropOrders(saved, drags, ['n', 'e', 'gone'])).toBeNull()
   })
 
   it('Hide sleeping bots drops asleep bots only, and an old value hides none', () => {
