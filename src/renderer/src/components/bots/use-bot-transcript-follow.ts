@@ -136,6 +136,15 @@ export function useBotTranscriptFollow({
     }),
     [reader.revealFindMatch, messageCopyText]
   )
+  const scrollMessageToTop = scroll.scrollMessageToTop
+  const revealRow = useCallback(
+    (row: HTMLElement) => {
+      scrollMessageToTop(row)
+      // A resize before the scroll event must preserve the newly revealed row.
+      recordAnchor()
+    },
+    [scrollMessageToTop, recordAnchor]
+  )
   return {
     scrollRef,
     contentRef,
@@ -146,6 +155,7 @@ export function useBotTranscriptFollow({
     leaveEnd: scroll.readerLeavesEnd,
     forwardedGesture: reader.forwardedGesture,
     transcriptRef,
-    scrollMessageToTop: scroll.scrollMessageToTop
+    scrollMessageToTop,
+    revealRow
   }
 }

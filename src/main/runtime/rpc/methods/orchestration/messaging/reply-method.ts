@@ -211,7 +211,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     })
     // Written only now, so a reply refused above (the room's second answer) never shows in it.
     if (answerTurn) {
-      runtimeBotGroups(runtime).saveAnswer(answerTurn, params.body)
+      runtimeBotGroups(runtime).saveAnswer(answerTurn, reply)
     }
 
     const warnings = [recipient.warning, supersededWarning].filter(

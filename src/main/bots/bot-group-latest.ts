@@ -222,6 +222,8 @@ async function settleReply(
     const nextTurn = {
       ...currentTurn,
       reply: nextReply,
+      replyAt: finished ? at : undefined,
+      replyMessageId: finished?.messageId,
       ...(ended.outcome !== undefined ? { outcome: ended.outcome } : {}),
       ...(ended.durationMs !== undefined ? { durationMs: ended.durationMs } : {})
     }
@@ -236,6 +238,8 @@ async function settleReply(
     }
     if (
       currentTurn.reply !== nextTurn.reply ||
+      currentTurn.replyAt !== nextTurn.replyAt ||
+      currentTurn.replyMessageId !== nextTurn.replyMessageId ||
       currentTurn.outcome !== nextTurn.outcome ||
       currentTurn.durationMs !== nextTurn.durationMs
     ) {
@@ -245,7 +249,10 @@ async function settleReply(
     if (finished) {
       const latest = { authorName: turn.botName, text: finished.text, at }
       changed =
-        groups.store.setLatest(groupId, latest, place ?? { after, reply }) || !!place || changed
+        groups.store.setLatest(groupId, latest, place ?? { after, reply }) ||
+        !!place ||
+        !message.threadId ||
+        changed
     }
   })
   if (changed) {

@@ -3,6 +3,7 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import { useTranslate } from '@/i18n/use-translate'
 import { memo, useCallback, useMemo } from 'react'
 import { useBotGroupTurnRows } from './use-bot-group-turn-rows'
+import { useBotGroupTurnReveal } from './bot-group-reply-reveal'
 import { createNativeChatMessageListProjection } from '../native-chat/conversation/projection/native-chat-message-list-projection'
 import { Reply, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -56,6 +57,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   line,
   detached,
   session,
+  revealReplyId,
   onStop,
   onReply,
   scrollMessageToTop,
@@ -80,6 +82,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   tabId: string
   isVisible: boolean
   session?: BotGroupSession
+  revealReplyId?: string
   onStop: (botId: string) => void
   onReply: (botId: string) => void
   scrollMessageToTop: (element: HTMLElement) => void
@@ -240,6 +243,18 @@ export const BotGroupTurn = memo(function BotGroupTurn({
     () => slots.map((slot) => (slot.kind === 'message' ? { ...slot, status: undefined } : slot)),
     [slots]
   )
+  const { syntheticReplyId, answerRowId } = useBotGroupTurnReveal({
+    operationId: turn.operationId,
+    reply: turn.reply,
+    answer: turn.answer,
+    revealReplyId,
+    subagentOpen,
+    expanded,
+    toggleExpanded,
+    projectedConversation: projected.conversation,
+    messages,
+    slots
+  })
   useRecheckNativeChatFileLinksWhenSettled(files?.existence ?? null, working)
   const openFileLink = useNativeChatFileLinkClick(
     files?.fileLinkContext ?? null,
@@ -310,6 +325,8 @@ export const BotGroupTurn = memo(function BotGroupTurn({
       <NativeChatLinkProviders links={{ onLinkClick, openFile }}>
         <section
           data-group-turn={turn.operationId}
+          data-group-turn-synthetic-reply={syntheticReplyId}
+          data-group-turn-answer-row={answerRowId}
           data-group-bot={turn.botId}
           className="space-y-4"
           onKeyDown={(event) => closeNativeChatSubagentOnEscape(event, subagentKey)}

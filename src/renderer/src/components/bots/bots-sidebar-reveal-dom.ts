@@ -12,7 +12,7 @@ export function wantedDepth(target: SidebarBotsRevealTarget): 1 | 2 | 3 {
   return target.worker ? 3 : target.chatId ? 2 : 1
 }
 
-function escapeAttribute(value: string): string {
+export function escapeAttribute(value: string): string {
   return typeof CSS !== 'undefined' && CSS.escape
     ? CSS.escape(value)
     : value.replace(/["\\]/g, '\\$&')
@@ -61,4 +61,59 @@ export function keepRevealFlash(element: HTMLElement): void {
   if (!element.classList.contains(FLASH_CLASS)) {
     element.classList.add(FLASH_CLASS)
   }
+}
+
+/** Finds a group turn's assistant row by id, falling back to `${operationId}:answer` only when the
+ *  turn explicitly marks that synthetic row as representing `turn.reply` (no projected prose). */
+export function findRevealedGroupTurnRow(
+  root: HTMLElement | null,
+  operationId: string,
+  replyId: string | undefined,
+  allowSynthetic: boolean
+): HTMLElement | null {
+  if (!root) {
+    return null
+  }
+  const turnEl = root.querySelector<HTMLElement>(
+    `[data-group-turn="${escapeAttribute(operationId)}"]`
+  )
+  if (!turnEl) {
+    return null
+  }
+  if (replyId) {
+    const exact = turnEl.querySelector<HTMLElement>(
+      `[data-native-chat-assistant-message-id="${escapeAttribute(replyId)}"]`
+    )
+    if (exact) {
+      return exact
+    }
+  }
+  const syntheticId = `${operationId}:answer`
+  if (replyId === syntheticId && turnEl.dataset.groupTurnAnswerRow) {
+    const deduped = turnEl.querySelector<HTMLElement>(
+      `[data-native-chat-assistant-message-id="${escapeAttribute(turnEl.dataset.groupTurnAnswerRow)}"]`
+    )
+    if (deduped) {
+      return deduped
+    }
+  }
+  if (!allowSynthetic || turnEl.dataset.groupTurnSyntheticReply !== syntheticId) {
+    return null
+  }
+  return turnEl.querySelector<HTMLElement>(
+    `[data-native-chat-assistant-message-id="${escapeAttribute(syntheticId)}"]`
+  )
+}
+
+/** Finds a group remote-ask row inside its post by messageId and requestId. */
+export function findRevealedGroupMailRow(
+  root: HTMLElement | null,
+  messageId: string,
+  requestId: string
+): HTMLElement | null {
+  return (
+    root?.querySelector<HTMLElement>(
+      `[data-group-post="${escapeAttribute(messageId)}"] [data-group-remote-ask="${escapeAttribute(requestId)}"]`
+    ) ?? null
+  )
 }

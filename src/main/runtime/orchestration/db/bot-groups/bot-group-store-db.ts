@@ -37,6 +37,7 @@ import {
   storedBotGroupReplyOrder
 } from './bot-group-reply-intents-db'
 import { botGroupReplyDbMethods, ensureBotGroupReplyTables } from './bot-group-posted-replies-db'
+import { listBotGroupReplyPreviewRows } from './bot-group-reply-previews-db'
 
 export type { PendingGroupTurn, UnreadBotGroupRoomMailRow } from './bot-group-messages-db'
 export type BotGroupLatestOrder = { post: number } | { after: number; reply: number; tie?: number }
@@ -271,6 +272,7 @@ export type BotGroupStoreDbMethods = BotGroupMessagesDbMethods & {
   deleteBotGroup: typeof deleteBotGroup
   bindBotGroupPeerMail: typeof bindBotGroupPeerMail
   getBotGroupPeerMailOperation: typeof getBotGroupPeerMailOperation
+  listBotGroupReplyPreviewRows: typeof listBotGroupReplyPreviewRows
 } & typeof botGroupReplyDbMethods
 
 export function attachBotGroupStoreDb(ctor: { prototype: object }): void {
@@ -309,6 +311,7 @@ export function attachBotGroupStoreDb(ctor: { prototype: object }): void {
     findBotGroupMailLine,
     listBotGroupRemoteAnswerMessages,
     listUnreadBotGroupRoomMail,
-    listBotGroupIdsWithUnreadRoomMail
+    listBotGroupIdsWithUnreadRoomMail,
+    listBotGroupReplyPreviewRows
   })
 }

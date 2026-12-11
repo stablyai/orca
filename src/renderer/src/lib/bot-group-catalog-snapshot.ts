@@ -118,6 +118,38 @@ function sameReplyMode(a: BotGroup['replyMode'], b: BotGroup['replyMode']): bool
   return a.kind !== 'bot' || (b.kind === 'bot' && a.botId === b.botId)
 }
 
+function sameReplyPreviews(a: BotGroup['replyPreviews'], b: BotGroup['replyPreviews']): boolean {
+  if (a === b) {
+    return true
+  }
+  return (
+    Array.isArray(a) &&
+    Array.isArray(b) &&
+    a.length === b.length &&
+    a.every((preview, index) => {
+      const other = b[index]
+      if (
+        !other ||
+        preview.source !== other.source ||
+        preview.botId !== other.botId ||
+        preview.messageId !== other.messageId ||
+        preview.sequence !== other.sequence ||
+        preview.replyMessageId !== other.replyMessageId ||
+        preview.text !== other.text ||
+        preview.at !== other.at
+      ) {
+        return false
+      }
+      return preview.source === 'mail'
+        ? other.source === 'mail' &&
+            preview.environmentId === other.environmentId &&
+            preview.requestId === other.requestId &&
+            preview.receivedSequence === other.receivedSequence
+        : other.source !== 'mail' && preview.operationId === other.operationId
+    })
+  )
+}
+
 function sameBotGroup(a: BotGroup, b: BotGroup): boolean {
   return (
     a === b ||
@@ -132,6 +164,7 @@ function sameBotGroup(a: BotGroup, b: BotGroup): boolean {
       a.latest?.at === b.latest?.at &&
       a.latest?.text === b.latest?.text &&
       a.latest?.authorName === b.latest?.authorName &&
+      sameReplyPreviews(a.replyPreviews, b.replyPreviews) &&
       sameReplyMode(a.replyMode, b.replyMode) &&
       sameMembers(a.members, b.members) &&
       sameRemoteMembers(a.remoteMembers, b.remoteMembers) &&
