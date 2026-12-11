@@ -51,6 +51,12 @@ async function isDirectory(path: string): Promise<boolean> {
   return info?.isDirectory() === true
 }
 
+/** Text of a regular file; a FIFO or device would block `readFile` and hold a threadpool thread. */
+async function readRegularFile(path: string): Promise<string | null> {
+  const info = await stat(path).catch(() => null)
+  return info?.isFile() ? readFile(path, 'utf8').catch(() => null) : null
+}
+
 /** The checked-out branch and HEAD, or nulls when this repository's gitdir cannot be read. */
 async function readRepoHead(dir: string): Promise<{ branch: string | null; head: string | null }> {
   try {
@@ -70,11 +76,10 @@ async function readBranchAndHead(
   if (await isDirectory(join(await refsGitDirOf(gitDir), 'reftable'))) {
     return { branch: null, head: null }
   }
-  // A FIFO named HEAD would block the read forever and hold a threadpool thread with it, so only a
-  // regular file is read; `stat` follows a symlink, which Git itself resolves as well.
+  // A FIFO where a Git metadata file belongs would block the read forever; only regular files
+  // (or symlinks to them) are read. `stat` follows a symlink, as Git itself resolves them.
   const headPath = join(gitDir, 'HEAD')
-  const headInfo = await stat(headPath).catch(() => null)
-  const head = headInfo?.isFile() ? await readFile(headPath, 'utf8').catch(() => null) : null
+  const head = await readRegularFile(headPath)
   if (head === null) {
     return { branch: null, head: null }
   }
@@ -112,8 +117,9 @@ function isSafeRefName(ref: string): boolean {
 
 /** Where a gitdir keeps its refs: its own when standalone, the common one for a linked worktree. */
 async function refsGitDirOf(gitDir: string): Promise<string> {
-  const common = await readFile(join(gitDir, 'commondir'), 'utf8').catch(() => null)
-  return common === null ? gitDir : resolve(gitDir, common.trim())
+  const common = await readRegularFile(join(gitDir, 'commondir'))
+  // Strip the line terminator only: the directory name may legitimately end in a space.
+  return common === null ? gitDir : resolve(gitDir, common.replace(/[\r\n]+$/, ''))
 }
 
 /** Deepest symbolic-ref chain followed; a longer chain or a cycle is not a commit and answers null. */
@@ -131,11 +137,11 @@ async function readRefFile(refsGitDir: string, ref: string): Promise<string | nu
   if (!refPath.startsWith(`${refsRoot}${sep}`)) {
     return null
   }
-  const loose = await readFile(refPath, 'utf8').catch(() => null)
+  const loose = await readRegularFile(refPath)
   if (loose !== null) {
     return loose.trim() || null
   }
-  const packed = await readFile(join(refsGitDir, 'packed-refs'), 'utf8').catch(() => null)
+  const packed = await readRegularFile(join(refsGitDir, 'packed-refs'))
   if (packed === null) {
     return null
   }
@@ -183,7 +189,10 @@ async function gitDirOf(dir: string): Promise<string> {
   if (info.isDirectory()) {
     return dotGit
   }
-  const text = await readFile(dotGit, 'utf8')
+  const text = await readRegularFile(dotGit)
+  if (text === null) {
+    return dotGit
+  }
   const match = /^gitdir:\s*(.+)$/m.exec(text.trim())
   return match ? resolve(dir, match[1].trim()) : dotGit
 }

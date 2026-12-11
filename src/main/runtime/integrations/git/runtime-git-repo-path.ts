@@ -64,12 +64,14 @@ export async function gitRepoRootFor(
  * resolution answers where its commands would actually run. A bare repository has no worktree and
  * answers nothing, which is likewise not a directory a diff or a write may address.
  */
-async function isItsOwnWorktree(
-  dir: string,
-  options: { wslDistro?: string }
-): Promise<boolean> {
+async function isItsOwnWorktree(dir: string, options: { wslDistro?: string }): Promise<boolean> {
   try {
-    const { stdout } = await gitExecFileAsync(['rev-parse', '--show-toplevel'], { cwd: dir })
+    // Probe with the same Git the diff and status calls run: a WSL-owned repository answers in the
+    // guest's spelling, which only the same router can translate back.
+    const { stdout } = await gitExecFileAsync(['rev-parse', '--show-toplevel'], {
+      cwd: dir,
+      ...(options.wslDistro ? { wslDistro: options.wslDistro } : {})
+    })
     // Strip only the line terminator: a directory name may legitimately end in a space.
     const reported = stdout.replace(/(?:\r?\n)+$/, '')
     // WSL Git answers in the guest's spelling; translate it before comparing host paths.
@@ -87,6 +89,11 @@ async function canonicalWorktreePath(path: string): Promise<string> {
   } catch {
     throw new Error('invalid_repo_path')
   }
+}
+
+/** Whether a resolved repository root is the workspace root itself, `.` and `pkg/..` included. */
+export async function isWorktreeRootPath(worktreePath: string, repoRoot: string): Promise<boolean> {
+  return (await canonicalWorktreePath(worktreePath)) === (await canonicalWorktreePath(repoRoot))
 }
 
 /**
@@ -133,7 +140,8 @@ async function hasRepositoryLayout(gitDir: string): Promise<boolean> {
       return false
     }
     const common = await readFile(join(gitDir, 'commondir'), 'utf8').catch(() => null)
-    const commonDir = common === null ? gitDir : resolveGitMetadataPath(gitDir, common.trim())
+    // The resolver strips the line terminator itself; `trim()` would also eat a legal trailing space.
+    const commonDir = common === null ? gitDir : resolveGitMetadataPath(gitDir, common)
     if (commonDir === null) {
       return false
     }

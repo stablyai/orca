@@ -24,6 +24,8 @@ async function initRepository(path: string): Promise<void> {
   await git(path, 'config', 'user.name', 'Orca Test')
   await git(path, 'config', 'user.email', 'orca-test@example.com')
   await git(path, 'config', 'commit.gpgsign', 'false')
+  // A developer-level autocrlf would restore CRLF and fail the LF assertions below.
+  await git(path, 'config', 'core.autocrlf', 'false')
 }
 
 async function commitAll(path: string, message: string): Promise<void> {
@@ -161,25 +163,28 @@ describe('runtime Git bulk writes with repoPath', () => {
   // Windows needs Developer Mode or the symlink privilege to create a directory link. Skip there
   // rather than fail with EPERM before the containment check this test exists to prove runs.
   const symlinkIt = process.platform === 'win32' ? it.skip : it
-  symlinkIt('TC-009-4 refuses a repository path that only reaches outside the worktree through a symlink', async () => {
-    const { worktreePath, commands } = await createWorkspace()
-    // An independent checkout outside the workspace, reachable from inside it only through a link.
-    const outside = await mkdtemp(join(tmpdir(), 'orca-outside-repo-'))
-    tempRoots.push(outside)
-    await writeFile(join(outside, 'tracked.txt'), 'outside v1\n')
-    await initRepository(outside)
-    await commitAll(outside, 'outside')
-    await writeFile(join(outside, 'tracked.txt'), 'outside v2\n')
-    await symlink(outside, join(worktreePath, 'link'))
+  symlinkIt(
+    'TC-009-4 refuses a repository path that only reaches outside the worktree through a symlink',
+    async () => {
+      const { worktreePath, commands } = await createWorkspace()
+      // An independent checkout outside the workspace, reachable from inside it only through a link.
+      const outside = await mkdtemp(join(tmpdir(), 'orca-outside-repo-'))
+      tempRoots.push(outside)
+      await writeFile(join(outside, 'tracked.txt'), 'outside v1\n')
+      await initRepository(outside)
+      await commitAll(outside, 'outside')
+      await writeFile(join(outside, 'tracked.txt'), 'outside v2\n')
+      await symlink(outside, join(worktreePath, 'link'))
 
-    for (const run of [
-      () => commands.bulkStageRuntimeGitPaths('id:ws-1', ['tracked.txt'], undefined, 'link'),
-      () => commands.bulkUnstageRuntimeGitPaths('id:ws-1', ['tracked.txt'], 'link'),
-      () => commands.bulkDiscardRuntimeGitPaths('id:ws-1', ['tracked.txt'], 'link')
-    ]) {
-      await expect(run()).rejects.toThrow('invalid_repo_path')
+      for (const run of [
+        () => commands.bulkStageRuntimeGitPaths('id:ws-1', ['tracked.txt'], undefined, 'link'),
+        () => commands.bulkUnstageRuntimeGitPaths('id:ws-1', ['tracked.txt'], 'link'),
+        () => commands.bulkDiscardRuntimeGitPaths('id:ws-1', ['tracked.txt'], 'link')
+      ]) {
+        await expect(run()).rejects.toThrow('invalid_repo_path')
+      }
+      // Nothing outside the workspace was written: its own change is still there.
+      await expect(git(outside, 'status', '--porcelain')).resolves.toBe(' M tracked.txt\n')
     }
-    // Nothing outside the workspace was written: its own change is still there.
-    await expect(git(outside, 'status', '--porcelain')).resolves.toBe(' M tracked.txt\n')
-  })
+  )
 })

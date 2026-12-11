@@ -24,10 +24,19 @@ export function resolveGitMetadataPath(
   options: GitMetadataPathOptions = {}
 ): string | null {
   const platform = options.platform ?? process.platform
-  // A pointer arrives as a config-file value. Strip leading padding and the line terminator, but
-  // keep trailing spaces: a pathname may legitimately end in them
+  // A pointer arrives as a config-file value. Strip leading padding and the trailing line
+  // terminator, but keep trailing spaces: a pathname may legitimately end in them
   // (`--separate-git-dir="/tmp/metadata  "`), and trimming would point later checks elsewhere.
-  const value = rawPath.replace(/[\r\n]+$/, '').replace(/^[ \t]+/, '')
+  // Scan backwards rather than anchor a regex: an unanchored run of newlines is quadratic.
+  let end = rawPath.length
+  while (end > 0 && (rawPath[end - 1] === '\n' || rawPath[end - 1] === '\r')) {
+    end -= 1
+  }
+  let start = 0
+  while (start < end && (rawPath[start] === ' ' || rawPath[start] === '\t')) {
+    start += 1
+  }
+  const value = rawPath.slice(start, end)
   if (!value) {
     return null
   }

@@ -95,10 +95,11 @@ describe('resolveWorkspaceAddress', () => {
     ).rejects.toThrow(PluginHostCallError)
   })
 
-  it('TC-001-10 异常：folder 工作区没有 git', async () => {
-    await expect(resolveWorkspaceAddress(fakeDeps(), 'folder:abc')).rejects.toThrow(
-      PluginHostCallError
-    )
+  it('TC-001-10 正常：folder 工作区按自己的行寻址', async () => {
+    expect(await resolveWorkspaceAddress(fakeDeps(), 'folder:abc')).toEqual({
+      kind: 'local',
+      selector: 'id:folder:abc'
+    })
   })
 })
 
@@ -304,15 +305,15 @@ describe('callGitOnWorkspace', () => {
     )
   })
 
-  it('TC-001-24 异常：folder 工作区的根仓仍被拒绝', async () => {
-    await expect(
-      callGitOnWorkspace(fakeDeps(), {
-        workspaceId: 'folder:abc',
-        repo: '',
-        method: 'git.status',
-        params: {}
-      })
-    ).rejects.toBeInstanceOf(PluginHostCallError)
+  it('TC-001-24 正常：folder 工作区的根仓按空 repo 寻址', async () => {
+    const deps = fakeDeps()
+    await callGitOnWorkspace(deps, {
+      workspaceId: 'folder:abc',
+      repo: '',
+      method: 'git.status',
+      params: {}
+    })
+    expect(deps.local).toHaveBeenCalledWith('git.status', { worktree: 'id:folder:abc' }, undefined)
   })
 
   it('TC-001-25 异常：能力探测期间配对行换到别的检出时拒绝写入', async () => {

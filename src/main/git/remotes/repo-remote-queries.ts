@@ -1,3 +1,5 @@
+import { access } from 'node:fs/promises'
+import { translateWslOutputPath } from '../command-runner/host-routing/wsl-path-translation'
 import { snapshotRemoteNames } from '../refs/snapshot/branch-ref-snapshot'
 import { parseGitRevListAheadBehindCounts } from '../../../shared/git/refs/git-rev-list-output'
 import { buildHostedRemoteCommitUrl, buildHostedRemoteFileUrl } from './hosted-remote-url'
@@ -62,12 +64,32 @@ export async function listRemoteUrls(
     // not; Git resolves them for this worktree, so a read that omits them reports an incomplete list.
     // Records are `key\nvalue`, NUL-terminated; keys print as the file writes them, so compare loosely.
     if (stdout.split('\0').some(isWorktreeConfigEnabled)) {
-      stdout += await readConfig(['--worktree'])
+      // The per-worktree file is optional: Git exits 128 when the extension is on without it, and
+      // that must not discard the local remotes this read already holds.
+      if (await hasWorktreeConfigFile(repoPath, options)) {
+        stdout += await readConfig(['--worktree'])
+      }
     }
   } catch {
     throw new Error('failed to list git remotes')
   }
   return parseConfiguredRemoteUrls(stdout)
+}
+
+/** Whether `$GIT_DIR/config.worktree` exists, spelled for the host that reads it. */
+async function hasWorktreeConfigFile(
+  repoPath: string,
+  options: LocalGitExecOptions
+): Promise<boolean> {
+  const { stdout } = await gitExecFileAsync(
+    ['rev-parse', '--path-format=absolute', '--git-path', 'config.worktree'],
+    { ...gitExecOptions(repoPath, options), timeout: REMOTE_URL_PROBE_TIMEOUT_MS }
+  )
+  const hostPath = translateWslOutputPath(stdout.trim(), repoPath, options)
+  return access(hostPath).then(
+    () => true,
+    () => false
+  )
 }
 
 /** A `--null` record is `key\\nvalue`; a key with no value is the record's key alone. */
@@ -77,10 +99,19 @@ function isWorktreeConfigEnabled(record: string): boolean {
   if (key.toLowerCase() !== 'extensions.worktreeconfig') {
     return false
   }
-  // Git's own boolean: no value, `true`, `yes`, `on` and `1` enable the key; every other spelling
-  // (`false`, `no`, `off`, `0`, anything else) leaves it off.
-  const value = newline === -1 ? '' : record.slice(newline + 1).trim()
-  return value === '' || /^(?:true|yes|on|1)$/i.test(value)
+  // A valueless key is true. An explicit value follows Git's boolean: empty, false/no/off/0 and
+  // every other spelling are false; true/yes/on and any non-zero integer are true.
+  if (newline === -1) {
+    return true
+  }
+  const value = record.slice(newline + 1).trim()
+  if (value === '' || /^(?:false|no|off)$/i.test(value)) {
+    return false
+  }
+  if (/^(?:true|yes|on)$/i.test(value)) {
+    return true
+  }
+  return /^[+-]?\d+$/.test(value) ? Number(value) !== 0 : false
 }
 
 /**

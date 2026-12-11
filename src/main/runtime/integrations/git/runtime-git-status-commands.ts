@@ -29,7 +29,7 @@ import {
 } from './runtime-git-command-target'
 import { assertRuntimeReadWslDistroRunning } from './runtime-wsl-background-read-gate'
 import type { WorktreeAtRiskLocalFiles } from '../../../../shared/worktree/removal/at-risk-local-files'
-import { gitRepoRootFor } from './runtime-git-repo-path'
+import { gitRepoRootFor, isWorktreeRootPath } from './runtime-git-repo-path'
 import { readWorktreeAtRiskLocalFiles } from '../../../git/worktrees/removal/worktree-at-risk-local-files'
 
 // Followers nobody is looking at: a stopped distro must stay stopped for them (E9).
@@ -52,13 +52,14 @@ export class RuntimeGitStatusCommands {
   ): Promise<GitStatusResult> {
     // A client showing this workspace is a user act; its status is the implicit wake (E9).
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    // Why: shared-link filtering belongs to the workspace root repository. A nested repository has
-    // its own config, and applying the enclosing list would hide its own files that share a name.
+    const root = await gitRepoRootFor(target.worktree.path, repoPath, target.localGitOptions)
+    // The resolved root decides: `repoPath: '.'` is the workspace repository, not a nested one.
     const provider = requireRuntimeGitProvider(
       target,
-      repoPath ? { nestedRepository: true } : undefined
+      (await isWorktreeRootPath(target.worktree.path, root))
+        ? undefined
+        : { nestedRepository: true }
     )
-    const root = await gitRepoRootFor(target.worktree.path, repoPath, target.localGitOptions)
     return options ? provider.getStatus(root, options) : provider.getStatus(root)
   }
 
@@ -108,7 +109,7 @@ export class RuntimeGitStatusCommands {
   ): Promise<GitHistoryResult> {
     const target = await resolveGatedGitTarget(this.host, worktreeSelector)
     return requireRuntimeGitProvider(target).getHistory(
-      await gitRepoRootFor(target.worktree.path, repoPath),
+      await gitRepoRootFor(target.worktree.path, repoPath, target.localGitOptions),
       options
     )
   }

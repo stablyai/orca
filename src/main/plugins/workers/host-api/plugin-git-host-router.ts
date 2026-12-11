@@ -74,24 +74,19 @@ export function parseWorktreeIdentityKey(
 /**
  * The host and selector one workspace id names.
  *
+ * A folder workspace resolves to its own row: `git.workspaceRepos` lists the repositories it holds,
+ * the root one included, and a call that names one — `repo: ''` for the root — may address it.
+ *
  * @throws PluginHostCallError `unavailable` when the workspace belongs to a host this Orca cannot
- *   read (an SSH target, a paired server without the instance id that addresses its rows), and
- *   `action_failed` for a folder workspace unless the caller opts into scanning it — a folder has
- *   no Git repository of its own, but `git.workspaceRepos` lists the repositories inside it.
+ *   read (an SSH target, a paired server without the instance id that addresses its rows).
  */
 export async function resolveWorkspaceAddress(
   deps: PluginGitHostDeps,
-  workspaceId: string,
-  options: { allowFolderWorkspace?: boolean } = {}
+  workspaceId: string
 ): Promise<PluginWorkspaceAddress> {
   if (workspaceId.startsWith('folder:')) {
-    if (!options.allowFolderWorkspace) {
-      throw new PluginHostCallError(
-        'action_failed',
-        'this workspace is a folder, not a Git repository'
-      )
-    }
-    // The runtime resolves `id:folder:<id>` to the folder row; only the repository scan asks this.
+    // The runtime resolves `id:folder:<id>` to the folder row; Git answers for its root repository
+    // and refuses a folder that holds none.
     return { kind: 'local', selector: `id:${workspaceId}` }
   }
   if (!workspaceId.startsWith('identity:')) {
@@ -172,8 +167,6 @@ export async function callGitOnWorkspace<T = unknown>(
     /** The calling plugin's identity, forwarded with a paired call so its server can record who asked. */
     plugin?: { key: string; name: string }
     signal?: AbortSignal
-    /** Accept a `folder:` workspace, for a method that scans its contents instead of reading a repo. */
-    allowFolderWorkspace?: boolean
     /**
      * A write that must land in `repo` itself: a paired server without the repository-scoped
      * write capability would drop `repoPath` and act on the root repository instead, so it is
@@ -186,11 +179,7 @@ export async function callGitOnWorkspace<T = unknown>(
     if (!isWorkspaceRelativeRepo(input.repo)) {
       throw new PluginHostCallError('invalid_params', 'repo must be a path inside the workspace')
     }
-    const address = await resolveWorkspaceAddress(deps, input.workspaceId, {
-      // A folder workspace has no root repository of its own, but the repositories inside it are
-      // exactly what `git.workspaceRepos` lists; a call that names one may address it.
-      allowFolderWorkspace: input.allowFolderWorkspace === true || input.repo !== ''
-    })
+    const address = await resolveWorkspaceAddress(deps, input.workspaceId)
     // The worktree selector stays the workspace itself; `repoPath` names a repository inside it, so
     // the runtime never has to resolve a path that is not a registered workspace (REQ-001).
     const repoParams = input.repo === '' ? {} : { repoPath: input.repo }
@@ -206,9 +195,7 @@ export async function callGitOnWorkspace<T = unknown>(
       await assertPairedServerAcceptsRepoPath(deps, address.environmentId, input.signal)
       // The capability probe waits on the server; a checkout replaced at the same path meanwhile
       // would make the selector built before it name the replacement. Re-resolve and refuse a move.
-      const confirmed = await resolveWorkspaceAddress(deps, input.workspaceId, {
-        allowFolderWorkspace: input.allowFolderWorkspace === true || input.repo !== ''
-      })
+      const confirmed = await resolveWorkspaceAddress(deps, input.workspaceId)
       if (
         confirmed.kind !== address.kind ||
         confirmed.selector !== address.selector ||

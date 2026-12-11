@@ -18,7 +18,7 @@ import {
 } from '../../mobile-desktop-relay/mobile-relay-host-descriptions'
 import type { ServerWorktreeRows } from '../../mobile-desktop-relay/mobile-relay-host-catalog'
 import { ServerReadsInParts } from '../../mobile-desktop-relay/server-reads-in-parts'
-import { fetchPairedServerEntry } from './paired-server-rows-fetch'
+import { fetchRowsUntilCurrent } from './paired-server-rows-fetch-round'
 import type { PairedServerCatalog } from '../../../../shared/sidebar-list/catalog/sidebar-project-catalog'
 
 // Owner-approved fallback for changes a server announces no event for (status-only, older servers).
@@ -246,18 +246,33 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
           if (!confirmed || this.servers.get(environmentId) !== entry) {
             return undefined
           }
-          // A watch event during the listing read sets `refreshAgain` and joins this promise; the
-          // fetch loop has already exited, so read again before claiming the listing confirmed.
-          while (entry.refreshAgain && this.servers.get(environmentId) === entry) {
-            const refreshed = await this.fetchUntilCurrent(hosts, entry)
-            if (!refreshed) {
+          while (this.servers.get(environmentId) === entry) {
+            // A watch event during the listing read sets `refreshAgain`; fetch again before
+            // claiming a listing the event has already made stale.
+            if (entry.refreshAgain) {
+              if (!(await this.fetchUntilCurrent(hosts, entry))) {
+                return undefined
+              }
+              continue
+            }
+            let listing: MobileDesktopRelayListing
+            try {
+              listing = await hosts.list()
+            } catch {
+              // Callers drop this promise; withdrawing the confirmation is the whole answer.
+              this.unconfirm(entry)
               return undefined
             }
+            if (entry.refreshAgain) {
+              continue
+            }
+            // A contact gap while the listing was read withdraws the confirmation this call would
+            // otherwise claim; the caller then answers unconfirmed instead of routing a write.
+            return entry.confirmed && this.servers.get(environmentId) === entry
+              ? listing
+              : undefined
           }
-          const listing = await hosts.list()
-          // A contact gap while the listing was read withdraws the confirmation this call would
-          // otherwise claim; the caller then answers unconfirmed instead of routing a write.
-          return entry.confirmed && this.servers.get(environmentId) === entry ? listing : undefined
+          return undefined
         })
         .finally(() => (entry.refreshing = null))
     }
@@ -298,39 +313,14 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
     }
   }
 
-  private async fetchUntilCurrent(hosts: MobileDesktopRelayHosts, entry: ServerEntry) {
-    let confirmed = false
-    do {
-      entry.refreshAgain = false
-      confirmed = await this.fetch(hosts, entry)
-    } while (entry.refreshAgain && this.servers.get(entry.environmentId) === entry)
-    return confirmed
-  }
-
-  /** One fetch round; true only when its answer confirmed the rows under the current pairing. */
-  private async fetch(hosts: MobileDesktopRelayHosts, entry: ServerEntry): Promise<boolean> {
-    const { contactGeneration } = entry
-    const { fetched, catalog, readCatalog } = await fetchPairedServerEntry(hosts, this.reads, entry)
-    // Discard replies from pairings replaced or removed while fetching.
-    if (this.servers.get(entry.environmentId) !== entry) {
-      return false
-    }
-    if (catalog) {
-      entry.catalog = catalog
-      this.revision.bump()
-    } else if (readCatalog) {
-      entry.catalogStale = true
-    }
-    if (!fetched) {
-      this.unconfirm(entry)
-      return false
-    }
-    entry.rows = fetched.rows
-    entry.rowsSentAt = fetched.sentAt
-    // An answer from before a contact gap may keep its rows, but cannot vouch for them now.
-    entry.confirmed = entry.inContact && entry.contactGeneration === contactGeneration
-    // Every answer moves the revision: rows carry activity that changes without a catalog event.
-    this.revision.bump()
-    return entry.confirmed
+  private fetchUntilCurrent(hosts: MobileDesktopRelayHosts, entry: ServerEntry) {
+    return fetchRowsUntilCurrent({
+      hosts,
+      reads: this.reads,
+      entry,
+      isCurrent: () => this.servers.get(entry.environmentId) === entry,
+      bump: () => this.revision.bump(),
+      unconfirm: () => this.unconfirm(entry)
+    })
   }
 }

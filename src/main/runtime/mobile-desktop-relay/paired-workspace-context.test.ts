@@ -29,3 +29,21 @@ it('TC-022-1 answers the newer of the exact and coarse snapshots', () => {
   // A context read must not stay on the older exact snapshot's branch when a coarse one is newer.
   expect(source.rows('env-1', 'fence')?.[0]?.branch).toBe('feature')
 })
+
+it('TC-022-2 reads a class-backed row source through its own receiver', () => {
+  const exactRows = [row('main')]
+  const coarseRows = [row('feature')]
+  class RowStore {
+    private readonly snapshots = { exact: exactRows, coarse: coarseRows }
+    rows(_env: string, _fence: string, mode: 'exact' | 'coarse' = 'exact') {
+      return this.snapshots[mode]
+    }
+    sentAt(_env: string, _fence: string, mode: 'exact' | 'coarse' = 'exact') {
+      return mode === 'coarse' ? 200 : 100
+    }
+  }
+  const source = pairedWorkspaceRowSource({ serverRows: new RowStore() }, new PairedWorktreeIndex())
+
+  // The implementations read their state through `this`; a bare method reference would throw here.
+  expect(source.rows('env-1', 'fence')?.[0]?.branch).toBe('feature')
+})

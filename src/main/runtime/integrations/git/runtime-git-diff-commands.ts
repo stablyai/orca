@@ -113,7 +113,7 @@ export class RuntimeGitDiffCommands {
     const oldRelativePath = args.oldPath ? normalizeRuntimeRelativePath(args.oldPath) : undefined
     return assertGitDiffWithinTransportBudget(
       await requireRuntimeGitProvider(target, { diffEncoding: encoding }).getCommitDiff(
-        await gitRepoRootFor(target.worktree.path, repoPath),
+        await gitRepoRootFor(target.worktree.path, repoPath, target.localGitOptions),
         {
           commitOid: args.commitOid,
           parentOid: args.parentOid,

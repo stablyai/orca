@@ -157,7 +157,12 @@ describe('listRemoteUrls', () => {
     async (value) => {
       const repoPath = await createRepo()
       git(repoPath, ['config', 'extensions.worktreeConfig', value])
-      git(repoPath, ['config', '--worktree', 'remote.worktree-only.url', 'https://example.com/wt.git'])
+      git(repoPath, [
+        'config',
+        '--worktree',
+        'remote.worktree-only.url',
+        'https://example.com/wt.git'
+      ])
 
       // Git itself enables worktree config for every true spelling; a literal `true` match misses three.
       await expect(listRemoteUrls(repoPath)).resolves.toContainEqual({
@@ -166,6 +171,53 @@ describe('listRemoteUrls', () => {
       })
     }
   )
+
+  it.each(['2', '-1'])(
+    'TC-020-3 treats the non-zero integer %s as enabled, like Git',
+    async (value) => {
+      const repoPath = await createRepo()
+      git(repoPath, ['config', 'extensions.worktreeConfig', 'true'])
+      git(repoPath, [
+        'config',
+        '--worktree',
+        'remote.worktree-only.url',
+        'https://example.com/wt.git'
+      ])
+      git(repoPath, ['config', 'extensions.worktreeConfig', value])
+
+      await expect(listRemoteUrls(repoPath)).resolves.toContainEqual({
+        name: 'worktree-only',
+        url: 'https://example.com/wt.git'
+      })
+    }
+  )
+
+  it('TC-020-4 treats an explicit empty value as disabled, like Git', async () => {
+    const repoPath = await createRepo()
+    git(repoPath, ['config', 'extensions.worktreeConfig', 'true'])
+    git(repoPath, [
+      'config',
+      '--worktree',
+      'remote.worktree-only.url',
+      'https://example.com/wt.git'
+    ])
+    git(repoPath, ['config', 'extensions.worktreeConfig', ''])
+
+    await expect(listRemoteUrls(repoPath)).resolves.not.toContainEqual(
+      expect.objectContaining({ name: 'worktree-only' })
+    )
+  })
+
+  it('TC-020-5 keeps the local remotes when config.worktree does not exist yet', async () => {
+    const repoPath = await createRepo()
+    git(repoPath, ['remote', 'add', 'origin', 'https://example.com/org/repo.git'])
+    git(repoPath, ['config', 'extensions.worktreeConfig', 'true'])
+
+    // Git exits 128 for the worktree scope without the optional file; local remotes still answer.
+    await expect(listRemoteUrls(repoPath)).resolves.toEqual([
+      { name: 'origin', url: 'https://example.com/org/repo.git' }
+    ])
+  })
 
   it('TC-007-3 refuses a repository whose remote names cannot be read', async () => {
     const missing = join(tmpdir(), `orca-missing-repo-${process.pid}-${Date.now()}`)

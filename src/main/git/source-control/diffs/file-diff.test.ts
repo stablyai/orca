@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -18,6 +18,7 @@ vi.mock('./git-blob-read', async (importOriginal) => {
 })
 
 let repo: string | undefined
+let outsideRepo: string | undefined
 const realPlatform = process.platform
 
 afterEach(async () => {
@@ -26,7 +27,26 @@ afterEach(async () => {
   if (repo) {
     await removeTree(repo)
   }
+  if (outsideRepo) {
+    await removeTree(outsideRepo)
+  }
 })
+
+it.skipIf(process.platform === 'win32')(
+  'refuses a working-tree read whose symlinked parent leaves the repository',
+  async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
+    repo = dir
+    const outside = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-outside-'))
+    outsideRepo = outside
+    await writeFile(join(outside, 'secret.txt'), 'secret\n')
+    await symlink(outside, join(dir, 'escape'), 'dir')
+
+    await expect(readWorkingTreeFile(join(dir, 'escape', 'secret.txt'), {}, dir)).rejects.toThrow(
+      'path leaves the workspace'
+    )
+  }
+)
 
 it('shows a file untracked by git rm --cached as added in the unstaged diff', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
@@ -143,9 +163,7 @@ it('reads a staged rename source from HEAD when comparing the working tree again
   await writeFile(join(dir, 'new.txt'), 'before\nafter\n')
 
   // The WIP read compares HEAD of the rename source; without `oldPath` HEAD:new.txt is empty.
-  expect(
-    await getDiff(dir, 'new.txt', false, true, { oldPath: 'old.txt' })
-  ).toMatchObject({
+  expect(await getDiff(dir, 'new.txt', false, true, { oldPath: 'old.txt' })).toMatchObject({
     kind: 'text',
     originalContent: 'before\n',
     modifiedContent: 'before\nafter\n'
