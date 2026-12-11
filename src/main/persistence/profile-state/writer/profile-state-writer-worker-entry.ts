@@ -12,12 +12,9 @@ import {
   type ProfileStateWriterResponse
 } from './profile-state-writer-protocol'
 import { installWorkerSendLedger } from '../../../worker-threads/worker-send-ledger'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import {
   forgetCommittedProfileStateDomains,
-  profileStateWriterPatching,
-  setPartsTreeHashMismatchListener,
-  verifyCommittedPartsTreesOnIdle
+  profileStateWriterPatching
 } from '../documents/profile-state-patched-domains'
 
 installWorkerSendLedger('orca-profile-state-writer')
@@ -26,7 +23,6 @@ if (!parentPort) {
   throw new Error('Profile state writer requires a worker thread')
 }
 const port = parentPort
-const IDLE_HASH_VERIFY_MS = 10_000
 const IDLE_SHRINK_MS = 30_000
 const IDLE_FORGET_DOMAINS_MS = 5 * 60_000
 const IDLE_RECLAIM_MIN_FREE_PAGES = 64
@@ -37,15 +33,10 @@ let authority: ProfileStateSqliteAuthority | undefined
 let busy = false
 let stopping = false
 let previousId = 0
-let idleHashVerifyTimer: ReturnType<typeof setTimeout> | undefined
 let idleTrimTimer: ReturnType<typeof setTimeout> | undefined
 let idleForgetTimer: ReturnType<typeof setTimeout> | undefined
 
 function clearIdleTrim(): void {
-  if (idleHashVerifyTimer !== undefined) {
-    clearTimeout(idleHashVerifyTimer)
-    idleHashVerifyTimer = undefined
-  }
   if (idleTrimTimer !== undefined) {
     clearTimeout(idleTrimTimer)
     idleTrimTimer = undefined
@@ -94,24 +85,6 @@ function scheduleIdleTrim(): void {
   clearIdleTrim()
   if (stopping) {
     return
-  }
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    idleHashVerifyTimer = setTimeout(() => {
-      idleHashVerifyTimer = undefined
-      if (busy || stopping) {
-        return
-      }
-      const current = authority
-      const db = current?.openDatabase
-      if (current && db && !db.isTransaction) {
-        try {
-          verifyCommittedPartsTreesOnIdle(db, current.revision)
-        } catch {
-          // Best-effort idle hash check; next write or quit repairs if SQLite is locked.
-        }
-      }
-    }, IDLE_HASH_VERIFY_MS)
-    idleHashVerifyTimer.unref?.()
   }
   scheduleIdleMemoryTrim()
   idleForgetTimer = setTimeout(() => {
@@ -266,11 +239,6 @@ try {
       'Invalid profile state writer initialization',
       'known-failure'
     )
-  }
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    setPartsTreeHashMismatchListener(({ domain, trigger }) => {
-      port.postMessage({ event: 'parts-hash-mismatch', domain, trigger })
-    })
   }
   authority = new ProfileStateSqliteAuthority(initialization.databasePath, initialization.profileId)
   authority.initializeFromRevision(initialization.revision)

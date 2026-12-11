@@ -10,7 +10,6 @@ const WORKSPACE_ONLY = new Set([
   'ownerOf',
   'ownerOfWorkspace',
   'ownerWindow',
-  'sendToOwner',
   'resolveOwnerWindow',
   'sendToWorkspaceOwner',
   'sendToWorktreeOwner',
@@ -153,15 +152,15 @@ describe('tab-owner census (R4)', () => {
     expect(
       workspaceOnlyTabReaders(
         'a.ts',
-        'const focus = (tabId: string, ws: W) => sendToOwner(ws, "ui:focus", { id: 1 })'
+        'const focus = (tabId: string, ws: W) => sendToWorkspaceOwner(ws, "ui:focus", { id: 1 })'
       )
-    ).toEqual(['sendToOwner'])
+    ).toEqual(['sendToWorkspaceOwner'])
     expect(
       workspaceOnlyTabReaders(
         'b.ts',
-        'const focus = (tabId: string, ws: W) => sendToOwner(ws, "ui:focus", { tabId })'
+        'const focus = (tabId: string, ws: W) => sendToWorkspaceOwner(ws, "ui:focus", { tabId })'
       )
-    ).toEqual(['sendToOwner'])
+    ).toEqual(['sendToWorkspaceOwner'])
     expect(
       workspaceOnlyTabReaders('c.ts', 'const at = (ws: W, paneKey: string) => ownerOf(ws, paneKey)')
     ).toEqual([])

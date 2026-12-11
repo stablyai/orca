@@ -200,10 +200,7 @@ export function writeProfileStateDomains(
       }
       assertProfileStateDocumentRevision(splitState.revision, actualRevision, mutation.domain)
       splitStates.set(mutation.domain, splitState)
-      if (
-        mutation.forceWholeRewritePayload === undefined &&
-        mutation.contentHash === splitState.contentHash
-      ) {
+      if (mutation.contentHash === splitState.contentHash) {
         committed.set(mutation.domain, mutation.previous)
       } else {
         partsUpdates.push(mutation)

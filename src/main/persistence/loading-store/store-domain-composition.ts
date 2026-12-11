@@ -143,12 +143,9 @@ export function createStoreDomains(runtime: StoreRuntimeState): StoreDomains {
   const cohorts = new LoadedCohortMigrationOperations(runtime)
   const loader = new LoadedStateParsingOperations(runtime, cohorts)
   const serialization = new StateSerializationSecretHandlingOperations(runtime)
-  if (runtime.saveBaselineOptions) {
-    serialization.sessionSaveBaseline.configure(runtime.saveBaselineOptions)
-  }
   const writes = new PrimaryStateWriteOperations(runtime, serialization)
   const scheduling = new WriteSchedulingOperations(runtime, writes)
-  const flushBarriers = new WriteFlushBarrierOperations(runtime, writes, { runtime, serialization })
+  const flushBarriers = new WriteFlushBarrierOperations(runtime, writes)
   const preferences = new ProfilePreferences(runtime, scheduling)
   const repos = new RepoLifecycleOperations(runtime, scheduling)
   const bindingRecovery = new TerminalBindingRecoveryOperations(runtime)

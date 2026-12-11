@@ -40,7 +40,7 @@ function installBeforeQuitHandler(): void {
     state.isQuitting = true
     appWindowList.freezeAndFlushForQuit()
     state.core.runtime?.windowOwnership?.freezeForQuit()
-    state.store?.suspendSaveBaselineHashingForQuit?.()
+    state.store?.markQuitPending?.()
     fenceDesktopCore(state.core)
   })
 }

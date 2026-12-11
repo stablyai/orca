@@ -130,8 +130,7 @@ function flushStagedStateWithDeadline(store: Store): Promise<ShutdownCheckpointR
   const flush = store
     .flushPendingOrThrowAsync({
       signal: controller.signal,
-      drainToStableGeneration: false,
-      skipEntryHashing: true
+      drainToStableGeneration: false
     })
     .then((): ShutdownCheckpointResult => ({ ok: true }))
     .catch((error): ShutdownCheckpointResult => {

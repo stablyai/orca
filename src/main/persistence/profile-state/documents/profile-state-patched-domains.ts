@@ -1,36 +1,23 @@
-import { isMainThread } from 'node:worker_threads'
 import type Database from '../../../sqlite/sync-database'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import {
   applyProfileStateAutomationRunsPatch,
   forgetCommittedAutomationRunsCheckpoints,
   prepareProfileStateAutomationRunsPatch,
   rememberCommittedAutomationRunsCheckpoints
 } from '../automation-runs/profile-state-automation-runs-patch'
-import {
-  readSplitDomainWriteState,
-  writeProfileStateDomainParts
-} from '../document-parts/profile-state-document-parts-storage'
+import { readSplitDomainWriteState } from '../document-parts/profile-state-document-parts-storage'
 import { PROFILE_STATE_SPLIT_DOMAIN_DEPTHS } from '../document-parts/profile-state-document-parts'
 import { applyPatchToPartsTree } from '../document-parts/profile-state-parts-tree'
 import {
   computeMinMutatedOrdinal,
-  hashPartsTreeIncremental,
-  hashPartsTreeUncached,
-  serializePartsTreeUncached
+  hashPartsTreeIncremental
 } from '../document-parts/profile-state-parts-tree-hash'
 import {
   readCommittedPartsTree,
   type CommittedPartsTree
 } from '../document-parts/profile-state-parts-tree-storage'
 import { PROFILE_STATE_DOCUMENT_VERSION } from '../database/profile-state-database-schema'
-import { readProfileStateRevision } from '../database/profile-state-revision'
-import { withProfileStateWriteTransaction } from '../database/profile-state-write-transaction'
-import {
-  hashProfileStatePayload,
-  validateProfileStateDocumentRow
-} from './profile-state-document-validation'
-import { recordPartsTreeChunkHashMismatch } from '../writer/profile-state-writer-diagnostics'
+import { validateProfileStateDocumentRow } from './profile-state-document-validation'
 import {
   applyProfileStateDomainPatch,
   type PreparedProfileStateDomainPatch
@@ -46,49 +33,9 @@ import {
   type ProfileStateDomainPatching
 } from './profile-state-split-domain-writes'
 
-/** Periodic full-hash check cadence in the writer worker (~21 ms off main at 16 MB). */
-export const PARTS_TREE_FULL_HASH_CHECK_EVERY_N_PATCHES = 32
-
-export type PartsTreeHashMismatchEvent = {
-  domain: string
-  trigger: 'patch' | 'idle'
-}
-
-let partsTreeFullHashCheckEveryN = PARTS_TREE_FULL_HASH_CHECK_EVERY_N_PATCHES
-let partsTreeHashMismatchListener: ((event: PartsTreeHashMismatchEvent) => void) | undefined
-
-export function setPartsTreeHashMismatchListener(
-  listener: ((event: PartsTreeHashMismatchEvent) => void) | undefined
-): void {
-  partsTreeHashMismatchListener = listener
-}
-
-/** Override periodic full-hash check cadence in tests; pass undefined to restore default. */
-export function setPartsTreeFullHashCheckEveryNForTests(cadence: number | undefined): void {
-  partsTreeFullHashCheckEveryN = Math.max(1, cadence ?? PARTS_TREE_FULL_HASH_CHECK_EVERY_N_PATCHES)
-}
-
-function reportPartsTreeHashMismatch(domain: string, trigger: 'patch' | 'idle'): void {
-  if (partsTreeHashMismatchListener) {
-    partsTreeHashMismatchListener({ domain, trigger })
-    return
-  }
-  if (isMainThread) {
-    recordPartsTreeChunkHashMismatch(domain, trigger)
-  }
-}
-
 // The writer's own copy of each patched domain as last committed, so the next patch skips
 // reading, verifying and splitting the stored parts. Checked against the stored revision and hash before use.
 let committedTrees = new WeakMap<Database.Database, Map<string, CommittedPartsTree>>()
-
-/** Test-only handle for injecting cache corruption against a live committed tree. */
-export function peekCommittedPartsTreeForTests(
-  db: Database.Database,
-  domain: string
-): CommittedPartsTree | undefined {
-  return committedTrees.get(db)?.get(domain)
-}
 
 function takeCommittedTree(
   db: Database.Database,
@@ -166,29 +113,6 @@ export function preparePatchedProfileStateDomain(
       previous.hashCheckpoints,
       minOrdinal
     )
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      const patchesSinceCheck = (previous.patchesSinceFullHashCheck ?? 0) + 1
-      if (patchesSinceCheck >= partsTreeFullHashCheckEveryN) {
-        const fullHash = hashPartsTreeUncached(previous.root)
-        if (fullHash !== hashed.contentHash) {
-          reportPartsTreeHashMismatch(patch.domain, 'patch')
-          const wholePayload = serializePartsTreeUncached(previous.root)
-          return {
-            kind: 'parts',
-            domain: patch.domain,
-            domainVersion: PROFILE_STATE_DOCUMENT_VERSION,
-            previous,
-            contentHash: hashProfileStatePayload(wholePayload),
-            forceWholeRewritePayload: wholePayload
-          }
-        }
-        previous.patchesSinceFullHashCheck = 0
-        previous.needsIdleHashCheck = false
-      } else {
-        previous.patchesSinceFullHashCheck = patchesSinceCheck
-        previous.needsIdleHashCheck = true
-      }
-    }
     previous.hashCheckpoints = hashed.checkpoints
     return {
       kind: 'parts',
@@ -218,70 +142,6 @@ export const profileStateWriterPatching: ProfileStateDomainPatching = {
   applyAutomationRunsPatch: applyProfileStateAutomationRunsPatch,
   rememberAutomationRunsCheckpoints: rememberCommittedAutomationRunsCheckpoints,
   forgetAutomationRunsCheckpoints: forgetCommittedAutomationRunsCheckpoints
-}
-
-/**
- * Idle full-hash audit in the writer worker: verifies cached chunk hashes and stored contentHash
- * against a full uncached walk. On mismatch: drops the cached tree, rewrites the domain whole at
- * the same revision (logical content unchanged), and reports the mismatch.
- */
-export function verifyCommittedPartsTreesOnIdle(
-  db: Database.Database,
-  expectedRevision: number
-): string[] {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return []
-  }
-  const domains = committedTrees.get(db)
-  if (!domains || domains.size === 0) {
-    return []
-  }
-  const repaired: string[] = []
-  for (const [domain, tree] of domains) {
-    if (!tree.needsIdleHashCheck) {
-      continue
-    }
-    const expectedHash = hashPartsTreeUncached(tree.root)
-    const cachedHash = hashPartsTreeIncremental(tree.root, tree.rows, [], -Infinity).contentHash
-    if (tree.contentHash === expectedHash && cachedHash === expectedHash) {
-      tree.needsIdleHashCheck = false
-      tree.patchesSinceFullHashCheck = 0
-      continue
-    }
-    domains.delete(domain)
-    const wholePayload = serializePartsTreeUncached(tree.root)
-    const verifiedHash = hashProfileStatePayload(wholePayload)
-    let didRepair = false
-    withProfileStateWriteTransaction(db, () => {
-      if (readProfileStateRevision(db) !== expectedRevision) {
-        return
-      }
-      const split = readSplitDomainWriteState(db, domain)
-      if (split.kind !== 'parts' || split.revision !== tree.revision) {
-        return
-      }
-      const written = writeProfileStateDomainParts(db, {
-        domain,
-        payload: wholePayload,
-        value: JSON.parse(wholePayload),
-        payloadHash: verifiedHash,
-        domainVersion: PROFILE_STATE_DOCUMENT_VERSION,
-        revision: tree.revision,
-        updatedAt: Date.now(),
-        legacyRevision: tree.legacyRevision,
-        diffExisting: false
-      })
-      if (!written) {
-        throw new Error(`Profile state parts are not writable: ${domain}`)
-      }
-      didRepair = true
-    })
-    if (didRepair) {
-      reportPartsTreeHashMismatch(domain, 'idle')
-      repaired.push(domain)
-    }
-  }
-  return repaired
 }
 
 /** After a complete write: main saves the session whole next, so the old copies only hold memory. */

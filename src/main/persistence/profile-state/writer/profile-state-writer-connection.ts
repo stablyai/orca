@@ -11,16 +11,12 @@ import {
   ProfileStateWriterError
 } from './profile-state-writer-errors'
 import {
-  isProfileStateWriterEvent,
   isProfileStateWriterResponse,
   type ProfileStateWriterCommand,
   type ProfileStateWriterFailureOutcome,
   type ProfileStateWriterInitialization
 } from './profile-state-writer-protocol'
-import {
-  handleProfileStateWriterEvent,
-  recordProfileStateWriterFault
-} from './profile-state-writer-diagnostics'
+import { recordProfileStateWriterFault } from './profile-state-writer-diagnostics'
 import {
   PROFILE_STATE_WRITER_SLOW_WARNING_MS,
   startProfileStateWriterSlowWarning
@@ -232,9 +228,6 @@ export class ProfileStateWriterConnection {
   private receive(value: unknown): void {
     if (this.failure) {
       return
-    }
-    if (isProfileStateWriterEvent(value)) {
-      return handleProfileStateWriterEvent(value)
     }
     const pending = this.active
     if (!isProfileStateWriterResponse(value) || !pending || value.id !== pending.id) {

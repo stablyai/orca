@@ -38,10 +38,6 @@ export type CommittedPartsTree = {
   /** The meta row's revision; another writer can restore the same content with different rows. */
   revision: number
   legacyRevision: number
-  /** Incremental patches applied since the last full uncached hash audit. */
-  patchesSinceFullHashCheck?: number
-  /** True once incrementally hashed and awaiting a full-hash verification while idle. */
-  needsIdleHashCheck?: boolean
 }
 
 export function maxStoredRowOrdinal(rows: ReadonlyMap<string, StoredPartRow>): number {

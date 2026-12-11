@@ -119,10 +119,7 @@ export class PrimaryStateWriteOperations {
     const runner: DurableMutationBatchRunner = {
       runAdmittedCallback: (phase, callback, writtenOf) =>
         this.runAdmittedMutationCallback(phase, callback, writtenOf),
-      writeAsync: () =>
-        writePrimaryStateToDiskAsync(context, () => {
-          void enqueueWrite(this, { skipIfClean: true }).catch(() => {})
-        })
+      writeAsync: () => writePrimaryStateToDiskAsync(context)
     }
     if (!ORCA_LAYOUT_OWNER_IS_MAIN || (!options?.batchable && !keepOnWriteFailure)) {
       const previousAdmission = ORCA_LAYOUT_OWNER_IS_MAIN ? context.admissionTail : undefined
@@ -232,14 +229,12 @@ export function enqueueWrite(
     queued.capture.skipIfClean &&= options.skipIfClean === true
     // Explicit flushes must still save every domain for getter edits outside tracked domains.
     queued.capture.allDomains ||= !queued.capture.skipIfClean
-    queued.capture.skipEntryHashing ||= options.skipEntryHashing === true
     queued.capture.pendingSnapshotFileWork = runtime.pendingSnapshotFileWork
     return queued.completion
   }
   const capture = {
     skipIfClean: options.skipIfClean === true,
     allDomains: options.fullCheckpoint === true,
-    skipEntryHashing: options.skipEntryHashing === true,
     pendingSnapshotFileWork: runtime.pendingSnapshotFileWork
   }
   const completion = enqueuePrimaryStateOperation(owner, async () => {
@@ -266,13 +261,7 @@ export function enqueueWrite(
     if (capture.allDomains) {
       runtime.dirtyProfileStateDomains = null
     }
-    await writePrimaryStateToDiskAsync(
-      context,
-      () => {
-        void enqueueWrite(owner, { skipIfClean: true }).catch(() => {})
-      },
-      { wholeSessions: options.fullCheckpoint === true, skipEntryHashing: capture.skipEntryHashing }
-    )
+    await writePrimaryStateToDiskAsync(context, { wholeSessions: options.fullCheckpoint === true })
   })
   if (batchable) {
     context.queuedSnapshot = { completion, capture }
