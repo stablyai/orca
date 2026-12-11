@@ -14,7 +14,7 @@ import {
 import { relayHostsListRead } from '../worktree/execution-hosts/server-workspace-operations'
 import { hostBotsKey, readHostBots, type HostBotsRead } from './host-bots-read'
 import { readWhileBotLinkConnected } from './bot-link-connection-read'
-import { bestServerCopies, sameServerCopy } from '../worktree/execution-hosts/server-copy'
+import { bestServerCopies } from '../worktree/execution-hosts/server-copy'
 import type { SendRequestOptions } from '../transport/rpc/unvalidated-rpc-request-port'
 
 type BotLinkAnswer = BotLinkHostAnswer['answer'] & { sessionItemLinks?: true }
@@ -154,11 +154,9 @@ export async function readBotComputerAnswers(
 
 /** A server paired directly and also relayed is one computer: its direct answer stands. A server
  *  two computers relay is one too: the first relay that lists its bots and can make one there stands,
- *  else the first that lists them, else the first. Copies of one store stay apart (`sameServerCopy`). */
+ *  else the first that lists them, else the first. Copies of one store stay apart (`bestServerCopies`). */
 export function withoutRelayedTwins<T extends BotLinkComputerAnswer>(answers: readonly T[]): T[] {
-  const direct = answers.filter(
-    (entry) => entry.executionHost === LOCAL_EXECUTION_HOST_ID && entry.installationId
-  )
+  const own = (entry: T): boolean => entry.executionHost === LOCAL_EXECUTION_HOST_ID
   // A relay passes bots.create on only when its own build takes it.
   const relaysCreate = new Set(
     answers.flatMap((entry) =>
@@ -177,19 +175,13 @@ export function withoutRelayedTwins<T extends BotLinkComputerAnswer>(answers: re
           relaysCreate.has(entry.pairedHostId)
         ? 2
         : 1
-  const relayed = answers.filter(
-    (entry) =>
-      entry.executionHost !== LOCAL_EXECUTION_HOST_ID &&
-      !direct.some((own) => sameServerCopy(own, entry))
-  )
+  // Every direct answer stays; a relayed one stays only as its copy's best route.
   const kept = new Set(
     bestServerCopies(
-      relayed,
+      answers,
       (entry) => entry,
-      (a, b) => rank(a) > rank(b)
+      (a, b) => (own(a) ? !own(b) : !own(b) && rank(a) > rank(b))
     )
   )
-  return answers.filter(
-    (entry) => entry.executionHost === LOCAL_EXECUTION_HOST_ID || kept.has(entry)
-  )
+  return answers.filter((entry) => own(entry) || kept.has(entry))
 }

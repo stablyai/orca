@@ -110,5 +110,9 @@ describe('withoutRelayedTwins', () => {
     expect(keys([direct, answer('desk', CLONE)])).toEqual([direct.key])
     // Two desktops relaying two copies keep both.
     expect(keys([answer('a', CLONE, 'rt-1'), answer('b', OLD, 'rt-2')])).toHaveLength(2)
+    // A direct pairing naming no process could be either copy, so it hides neither of two.
+    const unknown = answer('direct', LOCAL_EXECUTION_HOST_ID)
+    expect(keys([unknown, answer('a', CLONE, 'rt-1'), answer('b', OLD, 'rt-2')])).toHaveLength(3)
+    expect(keys([answer('a', CLONE, 'rt-1'), unknown])).toEqual([unknown.key])
   })
 })

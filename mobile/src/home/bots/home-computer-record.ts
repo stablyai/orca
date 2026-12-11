@@ -154,10 +154,13 @@ export function newestCopyGroups(
       byInstall.set(entry.installationId, copies)
     }
   }
+  // A named process takes only its own copy's rooms; an unknown one is listed only as its store's one copy.
+  const ofCopy = (copy: HomeComputerEntry, entry: HomeComputerEntry): boolean =>
+    entry.runtimeId ? copy.runtimeId === entry.runtimeId : sameServerCopy(copy, entry)
   return (entry) => {
     let newest: CopyGroups | undefined
     for (const copy of byInstall.get(entry.installationId ?? '') ?? []) {
-      if (sameServerCopy(copy.entry, entry) && (!newest || copy.readAt > newest.readAt)) {
+      if (ofCopy(copy.entry, entry) && (!newest || copy.readAt > newest.readAt)) {
         newest = copy
       }
     }
