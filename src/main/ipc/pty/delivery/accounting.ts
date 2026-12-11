@@ -13,6 +13,7 @@ import {
 } from './constants'
 import type { PtyIpcSession } from '../session'
 import type { PendingPtyData } from './pty-pending-data-drain-contract'
+import { pendingPtyDataLength } from './pending-pty-chunks'
 
 export function getRendererInFlightCharsForPty(session: PtyIpcSession, id: string): number {
   const accounting = session.rendererDeliveryAccountingByPty.get(id)
@@ -26,7 +27,7 @@ export function recordPtyRendererDeliveryPressure(session: PtyIpcSession, id: st
   )
   session.peakMaxPendingCharsByPty = Math.max(
     session.peakMaxPendingCharsByPty,
-    session.pendingData.get(id)?.data.length ?? 0
+    pendingPtyDataLength(session.pendingData.get(id))
   )
   session.peakRendererInFlightChars = Math.max(
     session.peakRendererInFlightChars,

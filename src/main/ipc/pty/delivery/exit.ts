@@ -8,6 +8,7 @@ import {
 import { allocatePtyLifecycleSequence } from '../host-env/types'
 import { makePtyDataPayload, sendPtyDataToRenderer } from './payload'
 import { makeDroppedOutputPayload } from './pending'
+import { flattenPendingPtyData } from './pending-pty-chunks'
 import { getRendererInFlightCharsForPty } from './accounting'
 import { clearFlushTimerIfIdle } from './flush'
 import type { PtyIpcSession } from '../session'
@@ -96,7 +97,7 @@ function preparePtyExitForRenderer(
           payload.id,
           makePtyDataPayload(
             payload.id,
-            remaining.data,
+            flattenPendingPtyData(remaining),
             remaining.startSeq,
             remaining.containsBackgroundOutput,
             remaining.rawLength,

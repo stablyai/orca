@@ -2,8 +2,17 @@ import type { PtyEscapeBoundary } from './pty-escape-boundary'
 import type { SynchronizedOutputLatchState } from '../../../../shared/terminal/protocol/escape/terminal-synchronized-output-scan'
 import type { Mode2031ReplyScanState } from '../../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
 
+export type PendingPtyChunkBuffer = {
+  chunks: string[]
+  headIndex: number
+  headOffset: number
+  totalChars: number
+}
+
 export type PendingPtyData = {
   data: string
+  /** Chunk queue backing multi-chunk pending backlogs without ConsString flattening or SlicedString pinning. */
+  chunkBuffer?: PendingPtyChunkBuffer
   startSeq?: number
   rawLength?: number
   transformed?: true

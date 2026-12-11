@@ -2,6 +2,8 @@
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { HIDDEN_OUTPUT_ACTIVITY_NOTICE_INTERVAL_MS } from '../../../../shared/terminal/replay/pty-model-restore-marker'
 import { _resetPtyEscapeBoundaryForTest, clearPtyEscapeBoundary } from './pty-escape-boundary'
+import type { PendingPtyChunkBuffer } from './pty-pending-data-drain-contract'
+import { pendingPtyDataLength } from './pending-pty-chunks'
 import {
   appendHiddenPtyTail,
   clearHiddenPtyTails,
@@ -260,9 +262,9 @@ export function recordHiddenRendererPtyDataDrop(
 /** Records a dropped pending entry; a byte-cap sentinel carries no data yet stands for output the PTY printed. */
 export function recordHiddenPendingPtyDataDrop(
   id: string,
-  pending: { data: string; droppedOutput?: true }
+  pending: { data: string; chunkBuffer?: PendingPtyChunkBuffer; droppedOutput?: true }
 ): ReturnType<typeof recordHiddenRendererPtyDataDrop> {
-  const chars = pending.data.length
+  const chars = pendingPtyDataLength(pending)
   return recordHiddenRendererPtyDataDrop(id, chars, chars > 0 || pending.droppedOutput === true)
 }
 
