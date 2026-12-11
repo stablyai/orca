@@ -49,7 +49,7 @@ import { botItemChatName, type BotItemSheet } from './MobileBotItemSheets'
 import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
 import { formatPhoneSnoozeTime } from './bot-item-snooze-time'
 import { useNow } from '../../hooks/use-now'
-import { useSoftKeyboard } from '../../platform/keyboard/keyboard-occlusion'
+import { useKeyboardOcclusion } from '../../platform/keyboard/keyboard-occlusion'
 import {
   useBotItemActivityFollow,
   useBotItemAnsweredThisVisit
@@ -175,7 +175,7 @@ export function MobileBotItemPage({
   const item = view.item
   const titleScroll = useBotItemPageTitleScroll(jump)
   // The row under the box hides while the keyboard is up; the header then names the place itself.
-  const keyboardUp = useSoftKeyboard().visible
+  const keyboardUp = useKeyboardOcclusion() > 0
   const stepRow =
     stepper && !keyboardUp ? <MobileBotItemStepRow stepper={stepper} online={online} /> : null
   const back = (
