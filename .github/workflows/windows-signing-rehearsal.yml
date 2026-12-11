@@ -21,10 +21,6 @@ on:
         options:
           - test-signing
           - release-signing
-      inner-artifact-configuration-slug:
-        description: SignPath artifact configuration for the inner-binaries zip
-        type: string
-        default: windows-inner-binaries-zip
       ref:
         description: 'Commit SHA in stablyai/orca to build (release-signing requires full 40-char SHA from a non-fork open/merged PR)'
         required: false
@@ -88,8 +84,9 @@ jobs:
 
           if [ -n "$VERSION_OVERRIDE" ]; then
             # Enforce strict SemVer 2.0.0 (no leading zeros) plus an -e2etest or +e2etest marker.
+            # Pass VERSION_OVERRIDE via env (never argv) so leading dashes cannot be parsed as Node flags.
             node -e '
-              const v = process.argv[1];
+              const v = process.env.VERSION_OVERRIDE || "";
               const SEMVER_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
               const m = SEMVER_RE.exec(v);
               const pre = m?.[4] || "";
@@ -99,7 +96,7 @@ jobs:
                 console.error(`version-override "${v}" must be strict SemVer 2.0.0 carrying an e2etest prerelease or build-metadata identifier.`);
                 process.exit(1);
               }
-            ' "$VERSION_OVERRIDE"
+            '
           fi
 
           if ! [[ "$INPUT_REF" =~ ^[0-9a-f]{40}$ ]]; then
@@ -107,13 +104,14 @@ jobs:
             exit 1
           fi
           RESOLVED_SHA="$INPUT_REF"
+          export RESOLVED_SHA
           gh api "repos/stablyai/orca/commits/${RESOLVED_SHA}" --jq '.sha' > /dev/null
 
           # Stream paginated PR arrays with --slurp over stdin (no E2BIG or concatenated-JSON failure).
           # Require RESOLVED_SHA to be EXACTLY the current head SHA of an OPEN non-fork PR targeting main.
           VERIFIED_PR="$(gh api --paginate --slurp "repos/stablyai/orca/commits/${RESOLVED_SHA}/pulls" | node -e '
             const fs = require("node:fs");
-            const sha = process.argv[1];
+            const sha = process.env.RESOLVED_SHA || "";
             const pages = JSON.parse(fs.readFileSync(0, "utf8"));
             const pulls = Array.isArray(pages) ? pages.flat() : [];
             const match = pulls.find((pr) =>
@@ -134,7 +132,7 @@ jobs:
               .trim()
               .slice(0, 120);
             console.log(JSON.stringify({ number: match.number, url: match.html_url, title: safeTitle }));
-          ' "$RESOLVED_SHA")"
+          ')"
           PR_NUMBER="$(echo "$VERIFIED_PR" | jq -r '.number')"
           PR_URL="$(echo "$VERIFIED_PR" | jq -r '.url')"
           PR_TITLE="$(echo "$VERIFIED_PR" | jq -r '.title')"
@@ -148,7 +146,7 @@ jobs:
             # Preflight: filter releases to non-draft tag names via --jq and stream over stdin (no E2BIG).
             gh api "repos/stablyai/orca/releases?per_page=25" --jq '[.[] | select(.draft == false) | .tag_name]' | node -e '
               const fs = require("node:fs");
-              const ver = process.argv[1];
+              const ver = process.env.VERSION_OVERRIDE || "";
               const tags = JSON.parse(fs.readFileSync(0, "utf8"));
               const SEMVER_RE = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
               const parseSemver = (v) => {
@@ -189,7 +187,7 @@ jobs:
                 }
               }
               console.log(`Preflight OK: ${ver} is strictly above all ${tags.length} recent published releases.`);
-            ' "$VERSION_OVERRIDE"
+            '
           fi
 
           echo "Resolved SHA=$RESOLVED_SHA policy=$SIGNING_POLICY pr=#$PR_NUMBER ($PR_TITLE)"
@@ -202,6 +200,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
   # Ship the same qualified template as release-cut so the reseal over SignPath-rewritten binaries is rehearsed too.
+  # Disable cache restore and save so credentialed signing builds never reuse or pollute template caches.
   orcad-template:
     needs: quota-gate
     permissions:
@@ -210,7 +209,9 @@ jobs:
     uses: ./.github/workflows/qualified-orcad-template.yml
     with:
       ref: ${{ needs.quota-gate.outputs.resolved_sha }}
+      reuse_windows_prebuild_cache: false
       standalone_bun: ${{ vars.ORCA_ORCAD_STANDALONE_BUN == 'true' }}
+      disable_cache: true
 
   # Secretless build job: builds from resolved_sha without SignPath or Slack credentials and uploads
   # SHA-256-bound artifacts consumed by sign-and-verify on a fresh runner pinned to trusted main.
@@ -231,6 +232,7 @@ jobs:
       unpacked_digests_sha256: ${{ steps.stage-and-hash.outputs.unpacked_digests_sha256 }}
       built_version: ${{ steps.stage-and-hash.outputs.built_version }}
       daemon_protocol_version: ${{ steps.stage-and-hash.outputs.daemon_protocol_version }}
+      checked_out_sha: ${{ steps.verify-checkout.outputs.checked_out_sha }}
     steps:
       - name: Refuse rerun
         shell: pwsh
@@ -248,6 +250,7 @@ jobs:
           persist-credentials: false
 
       - name: Verify checked-out commit matches resolved SHA
+        id: verify-checkout
         shell: pwsh
         env:
           EXPECTED_SHA: ${{ needs.quota-gate.outputs.resolved_sha }}
@@ -256,6 +259,7 @@ jobs:
           if ($actual -ne $env:EXPECTED_SHA) {
             throw "Checked out HEAD '$actual' does not match resolved_sha '$($env:EXPECTED_SHA)'."
           }
+          "checked_out_sha=$actual" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
 
       - name: Setup pnpm
         uses: pnpm/setup@v2
@@ -347,6 +351,7 @@ jobs:
         env:
           SIGNING_POLICY: ${{ inputs.signing-policy-slug || 'test-signing' }}
           VERSION_OVERRIDE: ${{ inputs.version-override }}
+          CHECKED_OUT_SHA: ${{ steps.verify-checkout.outputs.checked_out_sha }}
         run: |
           $ErrorActionPreference = 'Stop'
           $root = (Resolve-Path 'dist/win-unpacked').Path
@@ -505,6 +510,19 @@ jobs:
 
           const innerFiles = hashTree(innerStage);
           fs.writeFileSync(path.join(unpackedStage, 'inner-digests.json'), JSON.stringify({ files: innerFiles }, null, 2) + '\n');
+          fs.writeFileSync(
+            path.join(unpackedStage, 'build-provenance.json'),
+            JSON.stringify(
+              {
+                checkedOutSha: process.env.CHECKED_OUT_SHA || '',
+                builtVersion: asarPkg.version,
+                daemonProtocolVersion: protocol,
+                signingPolicy: policy,
+              },
+              null,
+              2,
+            ) + '\n',
+          );
 
           const unpackedFiles = hashTree(unpackedStage, new Set(['unpacked-digests.json']));
           const unpackedManifestBytes = Buffer.from(JSON.stringify({ files: unpackedFiles }, null, 2) + '\n', 'utf8');
@@ -589,6 +607,44 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
+      - name: Verify trusted main HEAD and recorded build HEAD match gate values
+        shell: pwsh
+        env:
+          WORKFLOW_SHA: ${{ needs.quota-gate.outputs.workflow_sha }}
+          SOURCE_SHA: ${{ needs.quota-gate.outputs.resolved_sha }}
+          BUILD_CHECKED_OUT_SHA: ${{ needs.build-unsigned.outputs.checked_out_sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $mainHead = (git rev-parse HEAD).Trim()
+          if ($mainHead -ne $env:WORKFLOW_SHA) {
+            throw "Trusted main checkout HEAD '$mainHead' !== gate workflow_sha '$($env:WORKFLOW_SHA)'."
+          }
+          if ($env:BUILD_CHECKED_OUT_SHA -ne $env:SOURCE_SHA) {
+            throw "Build job checked_out_sha '$($env:BUILD_CHECKED_OUT_SHA)' !== gate resolved_sha '$($env:SOURCE_SHA)'."
+          }
+          Write-Host "Verified revisions match gate: mainHead=$mainHead buildHead=$($env:BUILD_CHECKED_OUT_SHA)"
+
+      - name: Setup pnpm
+        uses: pnpm/setup@v2
+        with:
+          install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+
+      # Intentionally do NOT restore build-owned electron-builder tool caches in the credentialed job;
+      # electron-builder downloads fresh NSIS/7za tools here so no untrusted cache bytes can run.
+      - name: Install trusted main dependencies for pre-spend audit and prepackaged NSIS rebuild
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 10
+          max_attempts: 3
+          retry_wait_seconds: 30
+          command: pnpm install --frozen-lockfile --ignore-scripts
+
       - name: Download build artifacts by exact ID from this run
         shell: bash
         env:
@@ -618,11 +674,12 @@ jobs:
           gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${INNER_ARTIFACT_ID}/zip" > "${WORK}/inner.zip"
           gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${UNPACKED_ARTIFACT_ID}/zip" > "${WORK}/unpacked.zip"
 
-      - name: Extract, verify digests, dotfiles, source revisions, and inner inventory before any signing call
+      - name: Extract and independently verify digests, revisions, ASAR, manifests, and eligible PE inventory before first submission
         shell: pwsh
         env:
           UNPACKED_DIGESTS_SHA256: ${{ needs.build-unsigned.outputs.unpacked_digests_sha256 }}
           SIGNING_POLICY: ${{ inputs.signing-policy-slug || 'test-signing' }}
+          VERSION_OVERRIDE: ${{ inputs.version-override }}
           BUILT_VERSION: ${{ needs.build-unsigned.outputs.built_version }}
           EXPECTED_PROTOCOL: ${{ needs.build-unsigned.outputs.daemon_protocol_version }}
           WORKFLOW_SHA: ${{ needs.quota-gate.outputs.workflow_sha }}
@@ -640,17 +697,94 @@ jobs:
           & $sevenZip x -y "-o$unpackedDir" (Join-Path $work 'unpacked.zip') | Out-Null
           if ($LASTEXITCODE -ne 0) { throw "Failed to extract unpacked.zip (exit $LASTEXITCODE)" }
 
+          # Independently enumerate eligible unsigned PE files in win-unpacked using the exact same exclusions.
+          $winUnpackedRoot = (Resolve-Path (Join-Path $unpackedDir 'win-unpacked')).Path
+          $independentList = New-Object System.Collections.Generic.List[string]
+          Get-ChildItem -Path $winUnpackedRoot -Recurse -File |
+            Where-Object { $_.Extension -in '.exe', '.dll', '.node' } |
+            ForEach-Object {
+              $relative = [System.IO.Path]::GetRelativePath($winUnpackedRoot, $_.FullName)
+              if ($relative -match '^resources[\\/]orcad-template[\\/]targets[\\/](?!win32-)') {
+                return
+              }
+              $signature = Get-AuthenticodeSignature -LiteralPath $_.FullName
+              if ($signature.Status -eq 'Valid') {
+                return
+              }
+              $independentList.Add($relative.Replace('\', '/'))
+            }
+          $independentListPath = Join-Path $work 'independent-inner-list.txt'
+          Set-Content -LiteralPath $independentListPath -Value (($independentList | Sort-Object) -join "`n") -Encoding utf8
+
           $verifyScript = Join-Path $work 'verify-digests-and-inventory.cjs'
           @'
           const crypto = require('node:crypto');
           const fs = require('node:fs');
+          const { createRequire } = require('node:module');
           const path = require('node:path');
+          const wsRequire = createRequire(path.join(process.cwd(), 'package.json'));
+          const { parse: parseYaml } = wsRequire('yaml');
 
-          const [innerDir, unpackedDir] = process.argv.slice(2);
+          const [innerDir, unpackedDir, independentListPath] = process.argv.slice(2);
           const expectedRootHash = process.env.UNPACKED_DIGESTS_SHA256;
           const policy = process.env.SIGNING_POLICY;
+          const versionOverride = process.env.VERSION_OVERRIDE || '';
           const builtVersion = process.env.BUILT_VERSION;
           const expectedProtocol = Number(process.env.EXPECTED_PROTOCOL);
+          const expectedSourceSha = process.env.SOURCE_SHA;
+
+          function readAsarHeader(asarPath) {
+            const fd = fs.openSync(asarPath, 'r');
+            try {
+              const prefix = Buffer.alloc(16);
+              fs.readSync(fd, prefix, 0, 16, 0);
+              const headerSize = prefix.readUInt32LE(12);
+              const headerBuf = Buffer.alloc(headerSize);
+              fs.readSync(fd, headerBuf, 0, headerSize, 16);
+              return { header: JSON.parse(headerBuf.toString('utf8')), dataOffset: 8 + prefix.readUInt32LE(4) };
+            } finally {
+              fs.closeSync(fd);
+            }
+          }
+          function readAsarFile(asarPath, header, dataOffset, relPath) {
+            let node = header;
+            for (const p of relPath.split('/')) {
+              node = node?.files?.[p];
+              if (!node) throw new Error(`Missing '${relPath}' in app.asar`);
+            }
+            const fd = fs.openSync(asarPath, 'r');
+            try {
+              const buf = Buffer.alloc(node.size);
+              fs.readSync(fd, buf, 0, node.size, dataOffset + Number(node.offset));
+              return buf;
+            } finally {
+              fs.closeSync(fd);
+            }
+          }
+          function collectAsarPaths(node, prefix = '', out = []) {
+            if (!node || !node.files) return out;
+            for (const [name, child] of Object.entries(node.files)) {
+              const next = prefix ? `${prefix}/${name}` : name;
+              if (child.files) collectAsarPaths(child, next, out);
+              else out.push(next);
+            }
+            return out;
+          }
+          function readPeMachine(filePath) {
+            const fd = fs.openSync(filePath, 'r');
+            try {
+              const dos = Buffer.alloc(64);
+              fs.readSync(fd, dos, 0, 64, 0);
+              if (dos[0] !== 0x4d || dos[1] !== 0x5a) throw new Error(`${filePath} is not a PE file`);
+              const peOffset = dos.readUInt32LE(60);
+              const pe = Buffer.alloc(6);
+              fs.readSync(fd, pe, 0, 6, peOffset);
+              if (pe.toString('ascii', 0, 4) !== 'PE\0\0') throw new Error(`${filePath} missing PE signature`);
+              return pe.readUInt16LE(4);
+            } finally {
+              fs.closeSync(fd);
+            }
+          }
 
           function verifyTree(dir, expectedFiles, ignoreRel = new Set()) {
             const actual = [];
@@ -696,7 +830,74 @@ jobs:
           const innerManifest = JSON.parse(fs.readFileSync(path.join(unpackedDir, 'inner-digests.json'), 'utf8'));
           const innerHashes = verifyTree(innerDir, innerManifest.files);
 
-          // 2. Verify main checkout compatibility contract matches built daemonProtocolVersion BEFORE spending.
+          // 2. Verify hash-bound build-provenance.json against gate source SHA, version, and protocol.
+          const provenance = JSON.parse(fs.readFileSync(path.join(unpackedDir, 'build-provenance.json'), 'utf8'));
+          if (provenance.checkedOutSha !== expectedSourceSha) {
+            throw new Error(`build-provenance.json checkedOutSha '${provenance.checkedOutSha}' !== gate SOURCE_SHA '${expectedSourceSha}'`);
+          }
+          if (provenance.builtVersion !== builtVersion || provenance.daemonProtocolVersion !== expectedProtocol) {
+            throw new Error(`build-provenance.json mismatch: ${JSON.stringify(provenance)}`);
+          }
+
+          // 3. Independently re-check downloaded ASAR branding, app-update.yml publisher list, PE arch, and latest.yml in trusted code.
+          const winUnpacked = path.join(unpackedDir, 'win-unpacked');
+          const asarPath = path.join(winUnpacked, 'resources', 'app.asar');
+          const asarSize = fs.statSync(asarPath).size;
+          if (asarSize > 512 * 1024 * 1024) {
+            throw new Error(`Downloaded app.asar size ${asarSize} exceeds 512 MiB contamination guard`);
+          }
+          const { header, dataOffset } = readAsarHeader(asarPath);
+          const leaked = collectAsarPaths(header).filter((p) => /orca-windows-setup.*\.exe$/i.test(p));
+          if (leaked.length > 0) {
+            throw new Error(`Leaked installer binary in downloaded app.asar: ${leaked.join(', ')}`);
+          }
+          const asarPkg = JSON.parse(readAsarFile(asarPath, header, dataOffset, 'package.json').toString('utf8'));
+          if (asarPkg.version !== builtVersion) {
+            throw new Error(`Downloaded app.asar version '${asarPkg.version}' !== '${builtVersion}'`);
+          }
+          if (versionOverride) {
+            if (asarPkg.version !== versionOverride) {
+              throw new Error(`Downloaded app.asar version '${asarPkg.version}' !== versionOverride '${versionOverride}'`);
+            }
+            if (asarPkg.orcaE2eTestBuild !== true) {
+              throw new Error('Downloaded app.asar missing orcaE2eTestBuild=true test branding');
+            }
+          }
+          const unpackedPkg = JSON.parse(
+            fs.readFileSync(path.join(winUnpacked, 'resources', 'app.asar.unpacked', 'out', 'package.json'), 'utf8'),
+          );
+          if (unpackedPkg.version !== builtVersion) {
+            throw new Error(`Downloaded unpacked package.json version '${unpackedPkg.version}' !== '${builtVersion}'`);
+          }
+          const orcaPeMachine = readPeMachine(path.join(winUnpacked, 'Orca.exe'));
+          if (orcaPeMachine !== 0x8664) {
+            throw new Error(`Downloaded Orca.exe PE machine 0x${orcaPeMachine.toString(16)} !== 0x8664 (x64)`);
+          }
+
+          const appUpdate = parseYaml(fs.readFileSync(path.join(winUnpacked, 'resources', 'app-update.yml'), 'utf8'));
+          if (policy === 'release-signing') {
+            const expectedPublishers = ['SignPath Foundation', 'Lovecast Inc. d/b/a Stably AI'];
+            if (JSON.stringify(appUpdate?.publisherName) !== JSON.stringify(expectedPublishers)) {
+              throw new Error(`Trusted re-check failed: app-update.yml publisherName=${JSON.stringify(appUpdate?.publisherName)} !== ${JSON.stringify(expectedPublishers)}`);
+            }
+          }
+
+          const builtLatest = parseYaml(fs.readFileSync(path.join(unpackedDir, 'latest.yml'), 'utf8'));
+          if (builtLatest?.version !== builtVersion) {
+            throw new Error(`Trusted re-check failed: latest.yml version '${builtLatest?.version}' !== '${builtVersion}'`);
+          }
+          if (!Array.isArray(builtLatest.files) || builtLatest.files.length !== 1) {
+            throw new Error(`Trusted re-check failed: latest.yml must contain exactly 1 files entry`);
+          }
+          if (builtLatest.path !== 'orca-windows-setup.exe' || builtLatest.files[0]?.url !== 'orca-windows-setup.exe') {
+            throw new Error(`Trusted re-check failed: unexpected latest.yml path/url`);
+          }
+          const builtProtocol = Number(builtLatest?.vendor?.daemonProtocolVersion || 0);
+          if (builtProtocol !== expectedProtocol) {
+            throw new Error(`Trusted re-check failed: latest.yml protocol ${builtProtocol} !== ${expectedProtocol}`);
+          }
+
+          // 4. Verify main checkout compatibility contract matches built daemonProtocolVersion BEFORE spending.
           const mainContract = JSON.parse(
             fs.readFileSync(path.join(process.cwd(), 'src/shared/remote-runtime/orcad-distribution/local-build-compatibility-contract.json'), 'utf8')
           );
@@ -707,19 +908,35 @@ jobs:
             throw new Error(`Pre-spend release-signing gate failed: version=${builtVersion}, protocol=${expectedProtocol}`);
           }
 
-          // 3. Independently verify inner-signing-list.txt safety and byte-for-byte identity against win-unpacked.
+          // 5. Require EXACT set equality between builder's inner-signing-list.txt and our independent PE enumeration.
           const listLines = fs.readFileSync(path.join(unpackedDir, 'inner-signing-list.txt'), 'utf8')
             .split(/\r?\n/)
-            .map((l) => l.trim())
+            .map((l) => l.trim().replaceAll('\\', '/'))
             .filter(Boolean);
+          const independentLines = fs.readFileSync(independentListPath, 'utf8')
+            .split(/\r?\n/)
+            .map((l) => l.trim().replaceAll('\\', '/'))
+            .filter(Boolean);
+          const sortedBuilder = [...new Set(listLines)].sort();
+          const sortedIndependent = [...new Set(independentLines)].sort();
+          if (sortedBuilder.length !== listLines.length) {
+            throw new Error('Duplicate entries found in inner-signing-list.txt');
+          }
+          if (JSON.stringify(sortedBuilder) !== JSON.stringify(sortedIndependent)) {
+            const missingInBuilder = sortedIndependent.filter((x) => !sortedBuilder.includes(x));
+            const extraInBuilder = sortedBuilder.filter((x) => !sortedIndependent.includes(x));
+            throw new Error(
+              `Independent PE inventory mismatch vs inner-signing-list.txt: missing=${JSON.stringify(missingInBuilder)} extra=${JSON.stringify(extraInBuilder)}`
+            );
+          }
+
           const expectedInnerSet = new Set(['uninstaller/orca-uninstaller.exe']);
-          for (const rawRel of listLines) {
-            const norm = rawRel.replaceAll('\\', '/');
+          for (const norm of sortedBuilder) {
             if (norm.startsWith('/') || /^[A-Za-z]:/.test(norm) || norm.split('/').includes('..')) {
-              throw new Error(`Unsafe relative path in inner-signing-list.txt: ${rawRel}`);
+              throw new Error(`Unsafe relative path in inner-signing-list.txt: ${norm}`);
             }
             if (!/\.(exe|dll|node)$/i.test(norm)) {
-              throw new Error(`Non-PE path in inner-signing-list.txt: ${rawRel}`);
+              throw new Error(`Non-PE path in inner-signing-list.txt: ${norm}`);
             }
             expectedInnerSet.add(norm);
             const innerSha = innerHashes.get(norm);
@@ -741,12 +958,12 @@ jobs:
             throw new Error('Missing uninstaller/orca-uninstaller.exe in inner artifact');
           }
 
-          // 4. Verify hidden dotfiles round-tripped cleanly (e.g. .claude-plugin).
+          // 6. Verify hidden dotfiles round-tripped cleanly (e.g. .claude-plugin).
           const dotfiles = [...unpackedHashes.keys()].filter((k) => k.split('/').some((seg) => seg.startsWith('.')));
-          console.log(`Pre-spend verification OK: workflowSha=${process.env.WORKFLOW_SHA} sourceSha=${process.env.SOURCE_SHA} inner=${innerHashes.size} unpacked=${unpackedHashes.size} dotfiles=${dotfiles.length} version=${builtVersion} protocol=${expectedProtocol}`);
+          console.log(`Trusted pre-spend verification OK: workflowSha=${process.env.WORKFLOW_SHA} sourceSha=${expectedSourceSha} inner=${innerHashes.size} independentPEs=${sortedIndependent.length} unpacked=${unpackedHashes.size} dotfiles=${dotfiles.length} version=${builtVersion} protocol=${expectedProtocol}`);
           '@ | Set-Content -LiteralPath $verifyScript -Encoding utf8
 
-          node $verifyScript $innerDir $unpackedDir
+          node $verifyScript $innerDir $unpackedDir $independentListPath
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           # Verify every staged inner binary and uninstaller is NotSigned before submitting to SignPath.
@@ -760,27 +977,6 @@ jobs:
           New-Item -ItemType Directory -Force -Path 'dist' | Out-Null
           Copy-Item -Path (Join-Path $unpackedDir 'win-unpacked') -Destination 'dist\win-unpacked' -Recurse -Force
           Copy-Item -LiteralPath (Join-Path $unpackedDir 'inner-signing-list.txt') -Destination 'inner-signing-list.txt' -Force
-
-      - name: Setup pnpm
-        uses: pnpm/setup@v2
-        with:
-          install: false
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version-file: package.json
-          package-manager-cache: false
-
-      # Intentionally do NOT restore build-owned electron-builder tool caches in the credentialed job;
-      # electron-builder downloads fresh NSIS/7za tools here so no untrusted cache bytes can run.
-      - name: Install trusted main dependencies for prepackaged NSIS rebuild
-        uses: nick-fields/retry@v4
-        with:
-          timeout_minutes: 10
-          max_attempts: 3
-          retry_wait_seconds: 30
-          command: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Install SignPath PowerShell module
         uses: ./.github/actions/install-signpath-module
@@ -798,7 +994,7 @@ jobs:
           organization-id: c37aa192-a27a-4377-9c90-5d6c95912dc0
           project-slug: orca
           signing-policy-slug: ${{ inputs.signing-policy-slug || 'test-signing' }}
-          artifact-configuration-slug: ${{ inputs.inner-artifact-configuration-slug || 'windows-inner-binaries-zip' }}
+          artifact-configuration-slug: windows-inner-binaries-zip
           github-artifact-id: ${{ needs.build-unsigned.outputs.inner_artifact_id }}
           wait-for-completion: false
 
@@ -979,6 +1175,175 @@ jobs:
             throw 'electron-builder --prepackaged did not produce dist/orca-windows-setup.exe'
           }
 
+      - name: Verify rebuilt unsigned installer metadata and payload statically before second submission
+        shell: pwsh
+        env:
+          SIGNING_POLICY: ${{ inputs.signing-policy-slug || 'test-signing' }}
+          VERSION_OVERRIDE: ${{ inputs.version-override }}
+          BUILT_VERSION: ${{ needs.build-unsigned.outputs.built_version }}
+          EXPECTED_PROTOCOL: ${{ needs.build-unsigned.outputs.daemon_protocol_version }}
+          SIGNED_UNINSTALLER_PATH: ${{ runner.temp }}\uninstaller-signing\signed\orca-uninstaller.exe
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = Get-Item -LiteralPath 'dist/orca-windows-setup.exe'
+          $outerSig = Get-AuthenticodeSignature -LiteralPath $installer.FullName
+          if ($outerSig.Status -ne 'NotSigned') {
+            throw "Expected rebuilt installer to be NotSigned before second submission, got $($outerSig.Status)"
+          }
+          if (-not [string]::IsNullOrWhiteSpace($env:VERSION_OVERRIDE)) {
+            $tm = ([string]$installer.VersionInfo.LegalTrademarks).Trim()
+            if ($tm -ne 'E2E TEST BUILD - NOT FOR PRODUCTION') {
+              throw "Rebuilt installer LegalTrademarks mismatch before second submission: '$tm'"
+            }
+          }
+
+          $receiptPath = "$($env:SIGNED_UNINSTALLER_PATH).embedded-sha256"
+          if (-not (Test-Path -LiteralPath $receiptPath -PathType Leaf)) {
+            throw "Missing embedded signed-uninstaller receipt '$receiptPath' before second submission."
+          }
+          $expectedUninstallerSha = (Get-FileHash -LiteralPath $env:SIGNED_UNINSTALLER_PATH -Algorithm SHA256).Hash.ToLowerInvariant()
+          $receiptSha = (Get-Content -LiteralPath $receiptPath -Raw).Trim().ToLowerInvariant()
+          if ($receiptSha -ne $expectedUninstallerSha) {
+            throw "Embedded uninstaller receipt '$receiptSha' !== signed uninstaller SHA-256 '$expectedUninstallerSha'."
+          }
+
+          $7za = (node config/scripts/desktop-distribution/seven-zip/resolve-7za-path.mjs | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($7za) -or -not (Test-Path -LiteralPath $7za -PathType Leaf)) {
+            throw "Failed to resolve 7za for pre-submit installer inspection: $7za"
+          }
+          $extractDir = Join-Path $env:RUNNER_TEMP 'pre-submit-extracted'
+          if (Test-Path -LiteralPath $extractDir) { Remove-Item -LiteralPath $extractDir -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path $extractDir | Out-Null
+          & $7za x 'dist/orca-windows-setup.exe' "-o$extractDir" -y | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "7za failed extracting rebuilt installer (exit $LASTEXITCODE)" }
+
+          $env:PRE_SUBMIT_EXTRACT_DIR = $extractDir
+          $env:PRE_SUBMIT_INSTALLER_PATH = $installer.FullName
+          node -e '
+            const crypto = require("node:crypto");
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const { parse: parseYaml } = require("yaml");
+
+            const extractDir = process.env.PRE_SUBMIT_EXTRACT_DIR;
+            const installerPath = process.env.PRE_SUBMIT_INSTALLER_PATH;
+            const policy = process.env.SIGNING_POLICY;
+            const versionOverride = process.env.VERSION_OVERRIDE || "";
+            const builtVersion = process.env.BUILT_VERSION;
+            const expectedProtocol = Number(process.env.EXPECTED_PROTOCOL);
+
+            // Verify PE machine on rebuilt installer (NSIS stub) and extracted Orca.exe (x64 0x8664).
+            const readPeMachine = (p) => {
+              const fd = fs.openSync(p, "r");
+              try {
+                const dos = Buffer.alloc(64);
+                fs.readSync(fd, dos, 0, 64, 0);
+                if (dos[0] !== 0x4d || dos[1] !== 0x5a) throw new Error(`${p} is not a PE file`);
+                const peOff = dos.readUInt32LE(60);
+                const pe = Buffer.alloc(6);
+                fs.readSync(fd, pe, 0, 6, peOff);
+                if (pe.toString("ascii", 0, 4) !== "PE\0\0") throw new Error(`${p} missing PE header`);
+                return pe.readUInt16LE(4);
+              } finally {
+                fs.closeSync(fd);
+              }
+            };
+            const installerMachine = readPeMachine(installerPath);
+            if (installerMachine !== 0x8664 && installerMachine !== 0x014c) {
+              throw new Error(`Unexpected NSIS installer PE machine 0x${installerMachine.toString(16)}`);
+            }
+            const orcaMachine = readPeMachine(path.join(extractDir, "Orca.exe"));
+            if (orcaMachine !== 0x8664) {
+              throw new Error(`Pre-submit extracted Orca.exe PE machine 0x${orcaMachine.toString(16)} !== 0x8664 (x64)`);
+            }
+
+            // Verify rebuilt dist/latest.yml matches rebuilt installer bytes and protocol.
+            const installerBytes = fs.readFileSync(installerPath);
+            const actualSha512 = crypto.createHash("sha512").update(installerBytes).digest("base64");
+            const mf = parseYaml(fs.readFileSync("dist/latest.yml", "utf8"));
+            if (mf.version !== builtVersion) throw new Error(`Pre-submit latest.yml version ${mf.version} !== ${builtVersion}`);
+            if (!Array.isArray(mf.files) || mf.files.length !== 1) throw new Error("Pre-submit latest.yml must have 1 files entry");
+            if (mf.path !== "orca-windows-setup.exe" || mf.files[0].url !== "orca-windows-setup.exe") throw new Error("Pre-submit latest.yml unexpected path/url");
+            if (mf.sha512 !== actualSha512 || mf.files[0].sha512 !== actualSha512) throw new Error("Pre-submit latest.yml sha512 mismatch");
+            if (mf.files[0].size !== installerBytes.length) throw new Error(`Pre-submit latest.yml size ${mf.files[0].size} !== ${installerBytes.length}`);
+            const bmPath = "dist/orca-windows-setup.exe.blockmap";
+            if (!fs.existsSync(bmPath)) throw new Error("Pre-submit missing dist/orca-windows-setup.exe.blockmap");
+            const bmSize = fs.statSync(bmPath).size;
+            if (mf.files[0].blockMapSize !== undefined && mf.files[0].blockMapSize !== bmSize) {
+              throw new Error(`Pre-submit latest.yml blockMapSize ${mf.files[0].blockMapSize} !== ${bmSize}`);
+            }
+            if (Number(mf.vendor?.daemonProtocolVersion) !== expectedProtocol) {
+              throw new Error(`Pre-submit latest.yml protocol ${mf.vendor?.daemonProtocolVersion} !== ${expectedProtocol}`);
+            }
+
+            // Verify extracted app-update.yml publisherName, app.asar branding/version, and unpacked package.json.
+            const appUpdate = parseYaml(fs.readFileSync(path.join(extractDir, "resources", "app-update.yml"), "utf8"));
+            if (policy === "release-signing") {
+              const expectedPub = ["SignPath Foundation", "Lovecast Inc. d/b/a Stably AI"];
+              if (JSON.stringify(appUpdate?.publisherName) !== JSON.stringify(expectedPub)) {
+                throw new Error(`Pre-submit extracted app-update.yml lost bridge publisherName: ${JSON.stringify(appUpdate?.publisherName)}`);
+              }
+            }
+            const unpackedPkg = JSON.parse(
+              fs.readFileSync(path.join(extractDir, "resources", "app.asar.unpacked", "out", "package.json"), "utf8")
+            );
+            if (unpackedPkg.version !== builtVersion) {
+              throw new Error(`Pre-submit extracted unpacked version ${unpackedPkg.version} !== ${builtVersion}`);
+            }
+            const asarPath = path.join(extractDir, "resources", "app.asar");
+            const afd = fs.openSync(asarPath, "r");
+            try {
+              const prefix = Buffer.alloc(16);
+              fs.readSync(afd, prefix, 0, 16, 0);
+              const headerSize = prefix.readUInt32LE(12);
+              const headerBuf = Buffer.alloc(headerSize);
+              fs.readSync(afd, headerBuf, 0, headerSize, 16);
+              const header = JSON.parse(headerBuf.toString("utf8"));
+              const dataOffset = 8 + prefix.readUInt32LE(4);
+              const pkgNode = header?.files?.["package.json"];
+              if (!pkgNode) throw new Error("Pre-submit extracted app.asar missing package.json");
+              const pkgBuf = Buffer.alloc(pkgNode.size);
+              fs.readSync(afd, pkgBuf, 0, pkgNode.size, dataOffset + Number(pkgNode.offset));
+              const asarPkg = JSON.parse(pkgBuf.toString("utf8"));
+              if (asarPkg.version !== builtVersion) throw new Error(`Pre-submit app.asar version ${asarPkg.version} !== ${builtVersion}`);
+              if (versionOverride && asarPkg.orcaE2eTestBuild !== true) {
+                throw new Error("Pre-submit app.asar missing orcaE2eTestBuild=true");
+              }
+            } finally {
+              fs.closeSync(afd);
+            }
+            console.log(`Pre-submit rebuilt installer static metadata OK: version=${builtVersion} size=${installerBytes.length} blockMapSize=${bmSize} protocol=${expectedProtocol}`);
+          '
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          # Verify every signed inner target is present and validly signed inside the rebuilt installer BEFORE 2nd submission.
+          function Get-PreSubmitCn([string]$subject) {
+            if ([string]::IsNullOrWhiteSpace($subject)) { return $null }
+            $m = [regex]::Match($subject, '(?:^|,\s*)CN=(?:"([^"]+)"|([^,]+))')
+            if (-not $m.Success) { return $null }
+            if ($m.Groups[1].Success) { return $m.Groups[1].Value }
+            return $m.Groups[2].Value.Trim()
+          }
+          $requireValid = $env:SIGNING_POLICY -eq 'release-signing'
+          $targets = @(Get-Content 'inner-signing-list.txt')
+          foreach ($req in @('Orca.exe', 'resources\bin\orca.exe', 'resources\bin\orca-agent-hook.exe')) {
+            if ($targets -notcontains $req) { $targets += $req }
+          }
+          foreach ($rel in $targets) {
+            $p = Join-Path $extractDir $rel
+            if (-not (Test-Path -LiteralPath $p -PathType Leaf)) {
+              throw "Pre-submit rebuilt installer missing target: $rel"
+            }
+            if ($rel -eq 'resources\elevate.exe') { continue }
+            $sig = Get-AuthenticodeSignature -LiteralPath $p
+            $cn = if ($sig.SignerCertificate) { Get-PreSubmitCn $sig.SignerCertificate.Subject } else { $null }
+            if ($null -eq $sig.SignerCertificate -or ($requireValid -and ($sig.Status -ne 'Valid' -or $cn -ne 'SignPath Foundation'))) {
+              throw "Pre-submit rebuilt installer inner binary signature invalid: $rel (Status=$($sig.Status), CN='$cn')"
+            }
+          }
+          Remove-Item -LiteralPath $extractDir -Recurse -Force
+          Write-Host "Pre-submit static metadata, inner signatures, and uninstaller receipt verified before 2nd SignPath submission."
+
       - name: Upload unsigned Windows installer for SignPath
         id: upload-unsigned-installer
         uses: actions/upload-artifact@v7
@@ -1142,6 +1507,9 @@ jobs:
           Set-Content -LiteralPath 'dist/latest.yml' -Value $latestYml -NoNewline
 
           # Validate regenerated YAML structurally with workspace yaml BEFORE publishing stable.yml copy.
+          $env:EXPECTED_SHA512 = $hash
+          $env:EXPECTED_SIZE = [string]$installer.Length
+          $env:EXPECTED_BLOCKMAP_SIZE = [string]$blockmap.Length
           node -e '
             const fs = require("node:fs");
             const { parse: parseYaml } = require("yaml");
@@ -1149,14 +1517,14 @@ jobs:
             if (mf.version !== process.env.BUILT_VERSION) throw new Error(`Manifest version mismatch: ${mf.version} !== ${process.env.BUILT_VERSION}`);
             if (!Array.isArray(mf.files) || mf.files.length !== 1) throw new Error("Expected 1 files entry");
             if (mf.files[0].url !== "orca-windows-setup.exe" || mf.path !== "orca-windows-setup.exe") throw new Error("Unexpected url/path");
-            if (mf.files[0].sha512 !== process.argv[1] || mf.sha512 !== process.argv[1]) throw new Error("SHA-512 postcondition failed");
-            if (mf.files[0].size !== Number(process.argv[2])) throw new Error("Size postcondition failed");
-            if (mf.files[0].blockMapSize !== Number(process.argv[3])) throw new Error("blockMapSize postcondition failed");
+            if (mf.files[0].sha512 !== process.env.EXPECTED_SHA512 || mf.sha512 !== process.env.EXPECTED_SHA512) throw new Error("SHA-512 postcondition failed");
+            if (mf.files[0].size !== Number(process.env.EXPECTED_SIZE)) throw new Error("Size postcondition failed");
+            if (mf.files[0].blockMapSize !== Number(process.env.EXPECTED_BLOCKMAP_SIZE)) throw new Error("blockMapSize postcondition failed");
             if (Number(mf.vendor?.daemonProtocolVersion) !== Number(process.env.EXPECTED_PROTOCOL)) {
               throw new Error(`Protocol mismatch: ${mf.vendor?.daemonProtocolVersion} !== ${process.env.EXPECTED_PROTOCOL}`);
             }
             console.log(`Manifest YAML postcondition OK: version=${mf.version} size=${mf.files[0].size} blockMapSize=${mf.files[0].blockMapSize} protocol=${mf.vendor.daemonProtocolVersion}`);
-          ' $hash $installer.Length $blockmap.Length
+          '
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           Copy-Item -LiteralPath 'dist/latest.yml' -Destination 'dist/stable.yml' -Force
@@ -1327,6 +1695,21 @@ jobs:
           }
 
           $exeOut = Join-Path $outDir 'orca-windows-setup.exe'
+          $exeSha256 = $null
+          $exeSha512 = $null
+          $exeSize = $null
+          if (Test-Path -LiteralPath $exeOut -PathType Leaf) {
+            $exeSha256 = (Get-FileHash -LiteralPath $exeOut -Algorithm SHA256).Hash.ToLowerInvariant()
+            $exeSize = (Get-Item -LiteralPath $exeOut).Length
+            $sha512Alg = [System.Security.Cryptography.SHA512]::Create()
+            $stream = [System.IO.File]::OpenRead($exeOut)
+            try {
+              $exeSha512 = [System.Convert]::ToBase64String($sha512Alg.ComputeHash($stream))
+            } finally {
+              $stream.Dispose()
+              $sha512Alg.Dispose()
+            }
+          }
           $audit = [PSCustomObject]@{
             runId              = $env:GITHUB_RUN_ID
             runAttempt         = [int]$env:GITHUB_RUN_ATTEMPT
@@ -1337,7 +1720,9 @@ jobs:
             builtVersion       = $env:BUILT_VERSION
             innerRequestId     = $env:INNER_REQUEST_ID
             installerRequestId = $env:INSTALLER_REQUEST_ID
-            installerSha256    = if (Test-Path -LiteralPath $exeOut) { (Get-FileHash -LiteralPath $exeOut -Algorithm SHA256).Hash.ToLowerInvariant() } else { $null }
+            installerSha256    = $exeSha256
+            installerSha512    = $exeSha512
+            installerSize      = $exeSize
             recordedAtUtc      = (Get-Date).ToUniversalTime().ToString('o')
           }
           $audit | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $outDir 'rehearsal-audit.json') -Encoding utf8
