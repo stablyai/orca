@@ -27612,10 +27612,10 @@
       "mixedLocations": "Klasörlerinden bazıları bu dağıtımın dışında olduğu için bu bilgisayarda kalır.",
       "notLocal": "Zaten başka bir ana makinede çalışıyor.",
       "other": "Taşınamaz.",
-      "windowsGitWorktrees": "Bazı worktree'lerin kayıtlarını Git for Windows oluşturmuş; sonradan silinenlerin kayıtları da buna dâhil. WSL ana bilgisayarındaki Git bu kayıtları kullanamaz. Bu worktree'leri kaldırın veya WSL içinden git worktree repair komutunu çalıştırın. Ardından projeyi taşıyın.",
-      "windowsGitDir": "Git klasörü bir Windows yoluyla bağlanmış. Bu, Git for Windows’un oluşturduğu bir worktree veya ayrı bir Git klasörü olabilir. WSL ana bilgisayarındaki Git bu yolu çözümleyemiyor.",
+      "windowsGitWorktrees": "Git for Windows bu projenin bazı worktree'lerini kaydetmiş ve WSL ana bilgisayarındaki Git bu kayıtları kullanamıyor. Worktree'lerin Linux yollarını kullanması için “Repair” düğmesini seçin. Onarılamayan worktree'lerin adları gösterilir.",
+      "windowsGitDir": "Git klasörü, WSL ana bilgisayarındaki Git’in çözümleyemediği bir Windows yoluyla bağlı. Git for Windows bu bağlantıyı bir worktree veya ayrı bir Git klasörü için kurmuş. Bu bir worktree ise WSL’de ana projeden git worktree repair komutunu çalıştırın ve komuta worktree klasörünü argüman olarak verin. Ayrı bir Git klasörü ise .git dosyasındaki yolu bir Linux yoluyla değiştirin. Ardından yeniden kontrol edin.",
       "gitUnreadable": "Orca, Git bilgilerini denetlemek için zamanında okuyamadı. Proje bu bilgisayarda kaldı. Biraz sonra yeniden kontrol edin.",
-      "mappedDriveUnverifiable": "Orca sürücü harfinin hangi konuma karşılık geldiğini denetleyemedi. Sürücünün bağlı olduğundan emin olup yeniden kontrol edin."
+      "mappedDriveUnverifiable": "Orca sürücü harfinin hangi konuma karşılık geldiğini denetleyemedi. Windows’un sürücüye yeniden bağlanması için sürücüyü File Explorer’da açın ve ardından “Yeniden kontrol et” düğmesini seçin."
     },
     "reloadToast": {
       "title": "Taşımayı tamamlamak için yeniden yükleyin"
@@ -32026,7 +32026,7 @@
       "repair": "Önce bu projenin WSL ortamını düzeltin: Dağıtımı eksik veya WSL kullanılamıyor.",
       "notWindowsDrive": "Bu projenin klasörlerinden biri Windows sürücüsünde değil.",
       "gitMissing": "Git for Windows kurulu değil. git-scm.com adresinden kurup yeniden deneyin.",
-      "wslWorktrees": "Bu çalışma alanlarını WSL içindeki Git oluşturmuş ve Git for Windows bunları okuyamıyor: {{paths}}. Alanları kaldırın veya bu proje için WSL içindeki Git’i kullanmaya devam edin.",
+      "wslWorktrees": "Bu çalışma alanlarını WSL içindeki Git oluşturdu ve Git for Windows bunları okuyamıyor: {{paths}}. Bu alanların Windows yollarını kullanması için “Repair” düğmesini seçin. Ardından, Git for Windows’un oluşturduğu çalışma alanlarında olduğu gibi, WSL terminallerindeki git bu alanları kullanamaz. Bunun yerine alanları kaldırabilir veya bu proje için WSL içindeki Git’i kullanmaya devam edebilirsiniz.",
       "worktreeFolder": "Bu projenin yeni çalışma alanları WSL içinde oluşturulacak şekilde ayarlanmış. Önce proje ayarlarından bir Windows sürücüsündeki klasörü seçin."
     }
   },

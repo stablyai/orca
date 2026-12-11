@@ -26801,7 +26801,7 @@
       "repair": "先にこのプロジェクトの WSL ランタイムを修正してください。ディストリビューションが見つからないか、WSL を利用できません。",
       "notWindowsDrive": "このプロジェクトのフォルダーの 1 つが Windows ドライブ上にありません。",
       "gitMissing": "Git for Windows がインストールされていません。git-scm.com からインストールしてから、もう一度お試しください。",
-      "wslWorktrees": "これらのワークスペースは WSL の Git で作成されたため、Git for Windows では読み取れません: {{paths}}。これらを削除するか、このプロジェクトで WSL の Git を使い続けてください。",
+      "wslWorktrees": "これらのワークスペースは WSL の Git で作成されたため、Git for Windows では読み取れません: {{paths}}。「Repair」を選ぶと、参照先が Windows のパスに変わります。その後は、Git for Windows で作成したワークスペースと同様に、WSL のターミナルから git で使用できなくなります。代わりに、これらのワークスペースを削除するか、このプロジェクトで WSL の Git を使い続けることもできます。",
       "worktreeFolder": "このプロジェクトの新しいワークスペースは WSL 内に作成するよう設定されています。先にこのプロジェクトの設定で、Windows ドライブ上のフォルダーを選択してください。"
     }
   },
@@ -27335,10 +27335,10 @@
       "mixedLocations": "一部のフォルダーがこのディストリビューションの外にあるため、このコンピューターに残ります。",
       "notLocal": "すでに別のホストで実行されています。",
       "other": "移動できません。",
-      "windowsGitWorktrees": "Git for Windows が一部のワークツリー（削除済みのものを含む）を記録しており、WSL ホスト上の Git はその記録を使用できません。それらのワークツリーを削除するか、WSL から git worktree repair を実行してから移動してください。",
-      "windowsGitDir": "Git フォルダーが Windows のパスでリンクされているため（Git for Windows が設定したワークツリーまたは別の Git フォルダー）、WSL ホスト上の Git はそれをたどれません。",
+      "windowsGitWorktrees": "Git for Windows がこのプロジェクトの一部のワークツリーを記録しており、WSL ホスト上の Git ではその記録を使用できません。「Repair」を選ぶと、参照先が Linux のパスに変わります。修復できないワークツリーがあれば、その名前が表示されます。",
+      "windowsGitDir": "Git フォルダーは Windows のパスでリンクされており、WSL ホスト上の Git ではそのパスをたどれません。Git for Windows が設定したワークツリーまたは別の Git フォルダーへのリンクです。ワークツリーの場合は、WSL で元のプロジェクトから、ワークツリーのフォルダーを引数に指定して git worktree repair を実行してください。別の Git フォルダーの場合は、.git ファイル内のパスを Linux のパスに変更してください。その後、もう一度確認してください。",
       "gitUnreadable": "Orca は確認に必要な Git の詳細を時間内に読み取れなかったため、このコンピュータに残します。しばらくしてからもう一度確認してください。",
-      "mappedDriveUnverifiable": "Orca は現在、ドライブ文字の参照先を確認できませんでした。ドライブが接続されていることを確認してから、もう一度確認してください。"
+      "mappedDriveUnverifiable": "Orca はドライブ文字の参照先を確認できませんでした。File Explorer でドライブを開いて Windows に再接続させてから、「再確認」を選んでください。"
     },
     "reloadToast": {
       "title": "再読み込みして移動を完了"

@@ -27631,7 +27631,7 @@
       "repair": "Réparez d'abord l'environnement WSL de ce projet : sa distro est manquante ou WSL n'est pas disponible.",
       "notWindowsDrive": "Un dossier de ce projet ne se trouve pas sur un lecteur Windows.",
       "gitMissing": "Git pour Windows n'est pas installé. Installez-le depuis git-scm.com, puis réessayez.",
-      "wslWorktrees": "Git dans WSL a créé ces espaces de travail, et Git pour Windows ne peut pas les lire : {{paths}}. Supprimez-les, ou gardez ce projet sur Git dans WSL.",
+      "wslWorktrees": "Git dans WSL a créé ces espaces de travail, et Git for Windows ne peut pas les lire : {{paths}}. Sélectionnez « Repair » pour les faire pointer vers des chemins Windows. Ensuite, git dans les terminaux WSL ne pourra plus les utiliser, comme pour les espaces de travail créés par Git for Windows. Vous pouvez aussi les supprimer ou continuer à utiliser Git dans WSL pour ce projet.",
       "worktreeFolder": "Les nouveaux espaces de travail de ce projet sont configurés pour être créés dans WSL. Choisissez d'abord un dossier sur un lecteur Windows dans les paramètres de ce projet."
     }
   },
@@ -28178,10 +28178,10 @@
       "mixedLocations": "Certains de ses dossiers se trouvent hors de cette distro : il reste donc sur cet ordinateur.",
       "notLocal": "Il s'exécute déjà sur un autre hôte.",
       "other": "Il ne peut pas être déplacé.",
-      "windowsGitWorktrees": "Git pour Windows a enregistré certains de ses worktrees, y compris ceux supprimés depuis, et Git sur l'hôte WSL ne peut pas utiliser ces enregistrements. Supprimez ces worktrees, ou exécutez git worktree repair depuis WSL, puis déplacez-le.",
-      "windowsGitDir": "Son dossier Git est lié par un chemin Windows (un worktree ou un dossier Git séparé configuré par Git pour Windows), que Git sur l'hôte WSL ne peut pas suivre.",
+      "windowsGitWorktrees": "Git for Windows a enregistré certains worktrees du projet, et Git sur l’hôte WSL ne peut pas utiliser ces enregistrements. Sélectionnez « Repair » pour faire pointer les worktrees vers des chemins Linux. Les worktrees qui ne peuvent pas être réparés sont listés par nom.",
+      "windowsGitDir": "Le dossier Git est lié par un chemin Windows que Git sur l’hôte WSL ne peut pas suivre. Git for Windows a configuré ce lien pour un worktree ou pour un dossier Git distinct. S’il s’agit d’un worktree, exécutez git worktree repair depuis son projet principal dans WSL en indiquant le dossier du worktree en argument. S’il s’agit d’un dossier Git distinct, remplacez le chemin dans son fichier .git par un chemin Linux. Puis vérifiez à nouveau.",
       "gitUnreadable": "Orca n'a pas pu lire ses détails Git à temps pour les vérifier, il reste donc sur cet ordinateur. Vérifiez à nouveau dans un instant.",
-      "mappedDriveUnverifiable": "Orca n'a pas pu vérifier vers où pointe sa lettre de lecteur pour le moment. Assurez-vous que le lecteur est connecté, puis vérifiez à nouveau."
+      "mappedDriveUnverifiable": "Orca n’a pas pu vérifier vers quel emplacement pointe la lettre de lecteur du projet. Ouvrez le lecteur dans File Explorer pour que Windows le reconnecte, puis sélectionnez « Revérifier »."
     },
     "reloadToast": {
       "title": "Rechargez pour terminer le déplacement"

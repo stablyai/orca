@@ -27641,7 +27641,7 @@
       "repair": "Arregla primero el runtime de WSL de este proyecto: falta su distribución o WSL no está disponible.",
       "notWindowsDrive": "Una carpeta de este proyecto no está en una unidad de Windows.",
       "gitMissing": "Git para Windows no está instalado. Instálalo desde git-scm.com y vuelve a intentarlo.",
-      "wslWorktrees": "Git de WSL creó estos espacios de trabajo y Git para Windows no puede leerlos: {{paths}}. Quítalos o mantén este proyecto con Git de WSL.",
+      "wslWorktrees": "Git de WSL creó estos espacios de trabajo y Git for Windows no puede leerlos: {{paths}}. Selecciona «Repair» para que apunten a rutas de Windows. Después, git no podrá usarlos desde las terminales de WSL, tal como ocurre con los espacios de trabajo que crea Git for Windows. También puedes quitarlos o seguir usando Git de WSL para este proyecto.",
       "worktreeFolder": "Los espacios de trabajo nuevos de este proyecto están configurados para crearse dentro de WSL. Elige primero una carpeta en una unidad de Windows en los ajustes de este proyecto."
     }
   },
@@ -28188,10 +28188,10 @@
       "mixedLocations": "Algunas de sus carpetas están fuera de esta distro, así que se queda en este equipo.",
       "notLocal": "Ya se ejecuta en otro host.",
       "other": "No se puede mover.",
-      "windowsGitWorktrees": "Git para Windows registró algunos de sus worktrees, incluidos los que se eliminaron después, y Git en el host WSL no puede usar esos registros. Quita esos worktrees o ejecuta git worktree repair desde WSL, y luego muévelo.",
-      "windowsGitDir": "Su carpeta de Git está vinculada mediante una ruta de Windows (un worktree o una carpeta de Git independiente que configuró Git para Windows), que Git en el host WSL no puede seguir.",
+      "windowsGitWorktrees": "Git for Windows registró algunos worktrees del proyecto y Git en el host WSL no puede usar esos registros. Selecciona «Repair» para que apunten a rutas de Linux. Se indicará qué worktrees no se pueden reparar.",
+      "windowsGitDir": "La carpeta de Git está enlazada mediante una ruta de Windows que Git en el host WSL no puede seguir. Git for Windows configuró el enlace para un worktree o para una carpeta de Git independiente. Si es un worktree, ejecuta git worktree repair desde su proyecto principal en WSL y pasa la carpeta del worktree como argumento. Si es una carpeta de Git independiente, sustituye la ruta de su archivo .git por una ruta de Linux. Luego vuelve a comprobarlo.",
       "gitUnreadable": "Orca no pudo leer a tiempo sus detalles de Git para comprobarlos, así que se queda en este equipo. Vuelve a comprobarlo en un momento.",
-      "mappedDriveUnverifiable": "Orca no pudo comprobar ahora a dónde apunta su letra de unidad. Asegúrate de que la unidad esté conectada y vuelve a comprobarlo."
+      "mappedDriveUnverifiable": "Orca no ha podido comprobar a dónde apunta la letra de unidad del proyecto. Abre la unidad en File Explorer para que Windows vuelva a conectarla y luego selecciona «Verificar de nuevo»."
     },
     "reloadToast": {
       "title": "Recarga para terminar el traslado"

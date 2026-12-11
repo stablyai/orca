@@ -28112,10 +28112,10 @@
       "mixedLocations": "Algumas das pastas dele estão fora desta distro, então ele fica neste computador.",
       "notLocal": "Ele já é executado em outro host.",
       "other": "Ele não pode ser movido.",
-      "windowsGitWorktrees": "O Git para Windows registrou algumas das worktrees dele, incluindo as que já foram excluídas, e o Git no host WSL não consegue usar esses registros. Remova essas worktrees ou execute git worktree repair no WSL e depois mova-o.",
-      "windowsGitDir": "A pasta Git dele está vinculada por um caminho do Windows (uma worktree ou uma pasta Git separada que o Git para Windows configurou), que o Git no host WSL não consegue seguir.",
+      "windowsGitWorktrees": "O Git for Windows registrou algumas worktrees deste projeto, e o Git no host WSL não consegue usar esses registros. Selecione “Repair” para que as worktrees apontem para caminhos do Linux. Os nomes das worktrees que não puderem ser reparadas serão exibidos.",
+      "windowsGitDir": "A pasta Git está vinculada por um caminho do Windows que o Git no host WSL não consegue seguir. O Git for Windows configurou esse vínculo para uma worktree ou uma pasta Git separada. Se for uma worktree, execute git worktree repair a partir do projeto principal no WSL, passando a pasta da worktree como argumento. Se for uma pasta Git separada, troque o caminho no arquivo .git por um caminho do Linux. Depois, verifique novamente.",
       "gitUnreadable": "O Orca não conseguiu ler os detalhes do Git dele a tempo de verificá-los, então ele permanece neste computador. Verifique novamente em instantes.",
-      "mappedDriveUnverifiable": "O Orca não conseguiu verificar para onde a letra de unidade dele aponta agora. Confirme que a unidade está conectada e verifique novamente."
+      "mappedDriveUnverifiable": "O Orca não conseguiu verificar para onde aponta a letra da unidade do projeto. Abra a unidade no File Explorer para que o Windows a reconecte e selecione “Verificar novamente”."
     },
     "reloadToast": {
       "title": "Recarregue para concluir a movimentação"
@@ -32219,7 +32219,7 @@
       "repair": "Corrija primeiro o tempo de execução do WSL deste projeto: sua distribuição está faltando ou o WSL não está disponível.",
       "notWindowsDrive": "Uma pasta deste projeto não está em uma unidade do Windows.",
       "gitMissing": "Git para Windows não está instalado. Instale-o em git-scm.com e tente novamente.",
-      "wslWorktrees": "O Git do WSL criou estes espaços de trabalho, que o Git para Windows não consegue ler: {{paths}}. Remova-os ou mantenha este projeto no Git do WSL.",
+      "wslWorktrees": "O Git do WSL criou estes espaços de trabalho, que o Git for Windows não consegue ler: {{paths}}. Selecione “Repair” para que apontem para caminhos do Windows. Depois disso, o git nos terminais do WSL não poderá usá-los, assim como acontece com espaços de trabalho criados pelo Git for Windows. Você também pode removê-los ou continuar usando o Git do WSL neste projeto.",
       "worktreeFolder": "Novos espaços de trabalho para este projeto estão definidos para entrar no WSL. Escolha primeiro uma pasta em uma unidade do Windows nas configurações deste projeto."
     }
   },

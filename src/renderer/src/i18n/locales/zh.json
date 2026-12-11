@@ -27388,10 +27388,10 @@
       "mixedLocations": "其部分文件夹不在此发行版中，因此保留在此电脑上",
       "notLocal": "它已在另一台主机上运行",
       "other": "它无法移动",
-      "windowsGitWorktrees": "Git for Windows 记录了其部分工作树（包括之后已删除的），而 WSL 主机上的 Git 无法使用这些记录。请移除这些工作树，或在 WSL 中运行 git worktree repair，然后再移动它",
-      "windowsGitDir": "其 Git 文件夹通过 Windows 路径链接（由 Git for Windows 设置的工作树或独立 Git 文件夹），WSL 主机上的 Git 无法解析该路径",
+      "windowsGitWorktrees": "Git for Windows 记录了此项目的部分工作树，WSL 主机上的 Git 无法使用这些记录。选择“Repair”可将工作树改为指向 Linux 路径。无法修复的工作树会按名称列出",
+      "windowsGitDir": "Git 文件夹通过 Windows 路径链接，WSL 主机上的 Git 无法解析该路径。这是 Git for Windows 为工作树或独立 Git 文件夹设置的链接。如果是工作树，请在 WSL 中从其主项目运行 git worktree repair，并将工作树文件夹作为参数。如果是独立 Git 文件夹，请将 .git 文件中的路径改为 Linux 路径。然后重新检查",
       "gitUnreadable": "Orca 未能及时读取其 Git 详细信息以进行检查，因此它会保留在此电脑上。请稍后重新检查",
-      "mappedDriveUnverifiable": "Orca 刚才无法检查其驱动器号指向的位置。请确保该驱动器已连接，然后重新检查"
+      "mappedDriveUnverifiable": "Orca 刚才无法确认该项目的驱动器号指向何处。请在 File Explorer 中打开该驱动器，让 Windows 重新连接，然后选择“重新检查”"
     },
     "reloadToast": {
       "title": "重新加载以完成移动"
@@ -31460,7 +31460,7 @@
       "repair": "请先修复此项目的 WSL 运行时：其发行版缺失，或 WSL 不可用",
       "notWindowsDrive": "此项目的某个文件夹不在 Windows 驱动器上",
       "gitMissing": "未安装 Git for Windows，请从 git-scm.com 安装，然后重试",
-      "wslWorktrees": "这些工作区由 WSL Git 创建，Git for Windows 无法读取它们：{{paths}}。请移除它们，或让此项目继续使用 WSL Git",
+      "wslWorktrees": "这些工作区由 WSL Git 创建，Git for Windows 无法读取：{{paths}}。选择“Repair”可将它们改为指向 Windows 路径。之后，WSL 终端中的 git 将无法使用这些工作区，就像无法使用 Git for Windows 创建的工作区一样。也可以移除这些工作区，或让此项目继续使用 WSL Git",
       "worktreeFolder": "此项目的新工作区被设置为创建在 WSL 内，请先在此项目的设置中选择一个位于 Windows 驱动器上的文件夹"
     }
   },

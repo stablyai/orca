@@ -26981,10 +26981,10 @@
       "mixedLocations": "Einige seiner Ordner liegen außerhalb dieser Distribution, daher bleibt es auf diesem Computer.",
       "notLocal": "Es läuft bereits auf einem anderen Host.",
       "other": "Es kann nicht verschoben werden.",
-      "windowsGitWorktrees": "Git for Windows hat einige seiner Worktrees erfasst, auch inzwischen gelöschte, und Git auf dem WSL-Host kann diese Einträge nicht verwenden. Entferne diese Worktrees oder führe git worktree repair in WSL aus und verschiebe es dann.",
-      "windowsGitDir": "Sein Git-Ordner ist über einen Windows-Pfad verknüpft (ein Worktree oder ein separater Git-Ordner, den Git for Windows eingerichtet hat), dem Git auf dem WSL-Host nicht folgen kann.",
+      "windowsGitWorktrees": "Git for Windows hat einige Worktrees des Projekts registriert. Git auf dem WSL-Host kann diese Einträge nicht verwenden. Wähle „Repair“, um die Worktrees auf Linux-Pfade umzustellen. Worktrees, die sich nicht reparieren lassen, werden namentlich aufgeführt.",
+      "windowsGitDir": "Der Git-Ordner ist über einen Windows-Pfad verknüpft, dem Git auf dem WSL-Host nicht folgen kann. Git for Windows hat dabei entweder einen Worktree oder einen separaten Git-Ordner eingerichtet. Führe bei einem Worktree im Hauptprojekt in WSL git worktree repair mit dem Ordner des Worktrees als Argument aus. Ersetze bei einem separaten Git-Ordner den Pfad in der .git-Datei durch einen Linux-Pfad. Prüfe es dann erneut.",
       "gitUnreadable": "Orca konnte seine Git-Details nicht rechtzeitig lesen, um sie zu prüfen, daher bleibt es auf diesem Computer. Prüfe es gleich noch einmal.",
-      "mappedDriveUnverifiable": "Orca konnte gerade nicht prüfen, wohin sein Laufwerksbuchstabe verweist. Stelle sicher, dass das Laufwerk verbunden ist, und prüfe es dann erneut."
+      "mappedDriveUnverifiable": "Orca konnte gerade nicht prüfen, auf welchen Speicherort der Laufwerksbuchstabe verweist. Öffne das Laufwerk im File Explorer, damit Windows es erneut verbindet. Wähle dann „Erneut prüfen“."
     },
     "reloadToast": {
       "title": "Neu laden, um das Verschieben abzuschließen"
@@ -27497,7 +27497,7 @@
       "repair": "Behebe zuerst die WSL-Laufzeit dieses Projekts: Seine Distribution fehlt oder WSL ist nicht verfügbar.",
       "notWindowsDrive": "Ein Ordner dieses Projekts liegt nicht auf einem Windows-Laufwerk.",
       "gitMissing": "Git for Windows ist nicht installiert. Installiere es von git-scm.com und versuche es dann erneut.",
-      "wslWorktrees": "WSL-Git hat diese Arbeitsbereiche erstellt, und Git for Windows kann sie nicht lesen: {{paths}}. Entferne sie oder belasse dieses Projekt bei WSL-Git.",
+      "wslWorktrees": "WSL-Git hat diese Arbeitsbereiche erstellt. Git for Windows kann sie nicht lesen: {{paths}}. Wähle „Repair“, um sie auf Windows-Pfade umzustellen. Danach kann git in WSL-Terminals sie nicht mehr verwenden, genau wie bei Arbeitsbereichen, die Git for Windows erstellt hat. Alternativ kannst du die Arbeitsbereiche entfernen oder das Projekt weiterhin mit WSL-Git nutzen.",
       "worktreeFolder": "Neue Arbeitsbereiche für dieses Projekt werden innerhalb von WSL angelegt. Wähle zuerst in den Einstellungen dieses Projekts einen Ordner auf einem Windows-Laufwerk."
     }
   },
