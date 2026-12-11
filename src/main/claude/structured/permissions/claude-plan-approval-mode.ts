@@ -2,18 +2,23 @@ import type { PermissionMode, PermissionResult } from '@anthropic-ai/claude-agen
 import type { ClaudePendingPrompt } from './claude-prompt-registry'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import { claudeBypassRefused } from './claude-full-access-refusal'
+import { ClaudePermissionModeUnsettled } from './claude-permission-mode-ladder'
 import {
-  ClaudePermissionModeUnsettled,
-  setClaudeAllowedPermissionMode
-} from './claude-permission-mode-ladder'
+  claudeOwnStartingMode,
+  setClaudeOwnAwarePermissionMode,
+  type ClaudeOwnSettingsFacts
+} from './claude-own-starting-mode'
 import { claudePermissionPickHolds } from './claude-permission-picks'
 
 /** This process's requested mode, else the mode it opened in; anything else asks for each edit. */
 export function claudePlanApprovalMode(
-  session: Pick<ClaudeSession, 'launchIntent' | 'firstRootInit'>
+  session: Pick<ClaudeSession, 'launchIntent' | 'firstRootInit'> & ClaudeOwnSettingsFacts
 ): PermissionMode {
   const mode =
-    session.launchIntent?.permissionMode ?? session.firstRootInit?.permissionMode ?? 'default'
+    session.launchIntent?.permissionMode ??
+    claudeOwnStartingMode(session) ??
+    session.firstRootInit?.permissionMode ??
+    'default'
   switch (mode) {
     case 'default':
     case 'acceptEdits':
@@ -31,12 +36,13 @@ export function claudePlanApprovalMode(
  *  fallback rather than an earlier one that was only for now. */
 export function claudeBuildPermissionMode(
   session: Pick<ClaudeSession, 'launchIntent' | 'firstRootInit' | 'appliedInputOptions'> &
-    Partial<Pick<ClaudeSession, 'bypassDisabled'>>
+    Partial<Pick<ClaudeSession, 'bypassDisabled'>> &
+    ClaudeOwnSettingsFacts
 ): PermissionMode {
   if (claudeBypassRefused(session)) {
     return claudePlanApprovalMode(session)
   }
-  const opened = session.firstRootInit?.permissionMode
+  const opened = claudeOwnStartingMode(session) ?? session.firstRootInit?.permissionMode
   return claudePlanApprovalMode({
     launchIntent: {
       permissionMode:
@@ -75,7 +81,8 @@ export function leaveClaudePlanModeOnApproval(
     | 'orderedPermissionMode'
     | 'permissionPick'
   > &
-    Partial<Pick<ClaudeSession, 'appliedInputOptions' | 'bypassDisabled' | 'autoDisabled'>> & {
+    Partial<Pick<ClaudeSession, 'appliedInputOptions' | 'bypassDisabled' | 'autoDisabled'>> &
+    ClaudeOwnSettingsFacts & {
       connection: Pick<ClaudeSession['connection'], 'setPermissionMode'>
     },
   prompt: Pick<ClaudePendingPrompt, 'toolName'>,
@@ -91,7 +98,7 @@ export function leaveClaudePlanModeOnApproval(
   }
   const leave = (): Promise<void> => {
     const holds = claudePermissionPickHolds(session)
-    return setClaudeAllowedPermissionMode(session, claudePlanApprovalMode(session)).then(
+    return setClaudeOwnAwarePermissionMode(session, claudePlanApprovalMode(session)).then(
       (restored) => {
         session.appliedInputOptions?.set('interactionMode', 'default')
         // A kept agent's pick made while this was in flight was only recorded (the chat still
@@ -99,7 +106,11 @@ export function leaveClaudePlanModeOnApproval(
         if (!holds()) {
           return leave()
         }
-        session.appliedInputOptions?.set('buildPermissionMode', restored)
+        if (restored === null) {
+          session.appliedInputOptions?.delete('buildPermissionMode')
+        } else {
+          session.appliedInputOptions?.set('buildPermissionMode', restored)
+        }
         return undefined
       }
     )

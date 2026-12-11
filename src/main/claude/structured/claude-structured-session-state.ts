@@ -156,6 +156,9 @@ export type ClaudeSession = {
   startupSettings?: Promise<void>
   /** Claude's settings turn auto mode off for this process (startup `get_settings`, or a refusal). */
   autoDisabled?: boolean
+  /** An own-settings launch opened in Manual with no starting mode named in Claude's settings
+   *  (startup `get_settings`), so it takes the terminal's auto; false keeps Claude's start. */
+  ownStartsInAuto?: boolean
   /** Claude last refused auto for a reason that can pass (availability, model, Fast mode), or
    *  left the switch unanswered; says when asking again can get a different answer. */
   autoUnsettled?: ClaudeAutoUnsettled

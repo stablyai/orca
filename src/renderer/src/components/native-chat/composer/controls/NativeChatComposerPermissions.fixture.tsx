@@ -36,6 +36,8 @@ const STATES = {
     icon: 'settings-2',
     hint: 'Uses your Claude Code permission settings.'
   },
+  // Own settings while the agent reports a mode Orca names.
+  reported: { current: 'own', reported: 'auto', name: 'Approve for me', icon: 'shield-check' },
   // Own settings with a reported mode Orca has no name for.
   unnamed: {
     current: 'own',
@@ -52,11 +54,14 @@ function permissionFixture({
   state,
   language = 'en',
   width = 720,
-  focus
+  focus,
+  marked
 }: {
   state: PermissionState
   language?: UiLanguage
   width?: number
+  /** Opens the menu, which must mark this row alone. */
+  marked?: string
   /** Opens the pill's tooltip by keyboard focus or pointer hover. */
   focus?: 'keyboard' | 'hover'
 }) {
@@ -210,6 +215,21 @@ function permissionFixture({
       if (!sent) {
         throw new Error('Send must remain available')
       }
+      if (marked) {
+        pill.dispatchEvent(
+          new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' })
+        )
+        let rows: HTMLElement[] = []
+        for (let attempt = 0; attempt < 60 && rows.length === 0; attempt += 1) {
+          await paint()
+          rows = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitemradio"]'))
+        }
+        const checked = rows.filter((row) => row.getAttribute('aria-checked') === 'true')
+        if (checked.length !== 1 || !checked[0].innerText.includes(marked)) {
+          throw new Error(`The permission menu must mark "${marked}"`)
+        }
+        return
+      }
       if (!focus) {
         return
       }
@@ -260,6 +280,7 @@ export const auto = permissionFixture({ state: STATES.auto })
 export const fullAccess = permissionFixture({ state: STATES.fullAccess })
 export const fallback = permissionFixture({ state: STATES.fallback })
 export const unnamed = permissionFixture({ state: STATES.unnamed })
+export const reportedMenu = permissionFixture({ state: STATES.reported, marked: 'Approve for me' })
 export const unknown = permissionFixture({ state: STATES.unknown })
 export const askNarrow = permissionFixture({ state: STATES.ask, width: 300 })
 export const acceptEditsNarrow = permissionFixture({
