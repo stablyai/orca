@@ -204,3 +204,29 @@ export const openedReminder = defineFixture({
     await new Promise((resolve) => setTimeout(resolve, 300))
   }
 })
+
+export const endedReminder = defineFixture({
+  width: 360,
+  render: () => (
+    <div className="bg-chat-canvas p-4">
+      <NativeChatWaitEndedRow
+        messageId="ended-reminder"
+        ended={{ automation: REMINDER, ending: { kind: 'deadline', at: AT } }}
+        timestamp={AT}
+      />
+      <NativeChatWaitRow
+        messageId="past-reminder"
+        automation={{ ...REMINDER, once: { by: AT } }}
+        once={{ by: AT }}
+        timestamp={AT}
+      />
+    </div>
+  ),
+  interact: (frame) => {
+    if (frame.querySelector('button[aria-expanded]')) {
+      throw new Error('A completed reminder with no details must not offer an empty disclosure')
+    }
+  }
+})
+
+export const endedReminderWide = defineFixture({ ...endedReminder, width: 640 })
