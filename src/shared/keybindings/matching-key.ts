@@ -124,15 +124,18 @@ export function shouldUseSemanticPunctuation(
   input: KeybindingInput,
   platform: NodeJS.Platform
 ): boolean {
-  // Why: Windows/Linux expose AltGr as Ctrl+Alt; don't turn international text input into Mod+Alt app shortcuts.
+  // Why: Windows/Linux expose AltGr as Ctrl+Alt; don't turn international text input into Ctrl/Mod+Alt punctuation shortcuts (#62241).
   if (
     getKeybindingPlatform(platform) !== 'darwin' &&
-    parsed.mod &&
+    (parsed.mod || parsed.control) &&
     parsed.alt &&
     hasModifier(input, 'control') &&
     hasModifier(input, 'alt') &&
     !hasModifier(input, 'meta')
   ) {
+    if (input.altGraph || input.getModifierState?.('AltGraph')) {
+      return false
+    }
     const physicalKey = physicalPunctuationKey(input)
     if (physicalKey === null || physicalKey !== semanticPunctuationKey(input)) {
       return false
