@@ -265,3 +265,18 @@ export async function deliverLarkAnswer(
     }
   )
 }
+
+export async function notifyLarkDispatchFailed(
+  client: LarkRestClient | null | undefined,
+  messageId: string
+): Promise<void> {
+  const text = 'Something went wrong and I could not start on this. Please send it again.'
+  await client
+    ?.replyMessage({
+      messageId,
+      msgType: 'text',
+      content: JSON.stringify({ text }),
+      replyInThread: false
+    })
+    .catch(() => undefined)
+}
