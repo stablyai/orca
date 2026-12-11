@@ -5,6 +5,7 @@ import type {
   RuntimeSpeechSetupState
 } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { getDefaultVoiceSettings } from '../../../shared/orca-profiles/constants'
+import { WHISPER_FILE_MODEL_ID } from '../../../shared/speech/models/whisper-model-file'
 import { dictationShortcutModeSettings } from '../../../shared/speech/dictation/dictation-shortcut-mode'
 import {
   getCatalogModel,
@@ -70,8 +71,9 @@ export class RuntimeMobileSpeechCatalog {
       (manifest) =>
         isOfferedSpeechModel(manifest) &&
         (!isLocalSpeechModel(manifest) || hasLocalSpeechRecognizer()) &&
-        // Phones offer an unready cloud row as "add an OpenAI key", which can't set this one up.
-        (manifest.provider !== 'openai-compatible' ||
+        // Phones offer an unready cloud row as "add an OpenAI key", which can't set this one up,
+        // and an unready local row as a download; a Whisper file is chosen in desktop Settings.
+        ((manifest.provider !== 'openai-compatible' && manifest.id !== WHISPER_FILE_MODEL_ID) ||
           stateById.get(manifest.id)?.status === 'ready')
     )
     const recommendedId = recommendedSpeechModelId(voice, locale)
@@ -105,7 +107,12 @@ export class RuntimeMobileSpeechCatalog {
   async download(modelId: string): Promise<{ started: true }> {
     const store = this.requireStore()
     const manifest = getCatalogModel(modelId)
-    if (!manifest || !isLocalSpeechModel(manifest) || !hasLocalSpeechRecognizer()) {
+    if (
+      !manifest ||
+      !isLocalSpeechModel(manifest) ||
+      !manifest.downloadFiles?.length ||
+      !hasLocalSpeechRecognizer()
+    ) {
       throw new Error('voice_model_not_downloadable')
     }
     void getSpeechModelManager(store)

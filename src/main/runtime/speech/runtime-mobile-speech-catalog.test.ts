@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultVoiceSettings } from '../../../shared/orca-profiles/constants'
-import type { VoiceSettings } from '../../../shared/speech/speech-types'
+import type { SpeechModelState, VoiceSettings } from '../../../shared/speech/speech-types'
 import { partialRuntimeStore } from '../construction/test-context/runtime-store-partial-fixture'
 import { RuntimeMobileSpeechCatalog } from './runtime-mobile-speech-catalog'
 
+let modelStates: SpeechModelState[] = []
 vi.mock('../../speech/speech-runtime-service', () => ({
-  getSpeechModelManager: () => ({ getModelStates: async () => [] })
+  getSpeechModelManager: () => ({ getModelStates: async () => modelStates })
 }))
 vi.mock('../../speech/stt-worker-paths', () => ({ hasLocalSpeechRecognizer: () => true }))
 
@@ -47,5 +48,31 @@ describe('RuntimeMobileSpeechCatalog recommended model', () => {
       'parakeet-tdt-0.6b-v3-int8'
     ])
     expect(await recommendedIds({ speechGpu: 'auto' }, 'ko-KR')).toEqual(['whisper-large-v3-turbo'])
+  })
+})
+
+describe('RuntimeMobileSpeechCatalog Whisper file', () => {
+  const catalog = (): RuntimeMobileSpeechCatalog => {
+    const store = partialRuntimeStore({
+      getSettings: () => ({ voice: { ...getDefaultVoiceSettings(), speechGpu: 'off' } })
+    })
+    return new RuntimeMobileSpeechCatalog(() => store)
+  }
+  afterEach(() => {
+    modelStates = []
+  })
+
+  it('lists the file model only once desktop Settings has a file it loaded', async () => {
+    const ids = async (): Promise<string[]> =>
+      (await catalog().list()).models.map((model) => model.id)
+    expect(await ids()).not.toContain('whisper-file')
+    modelStates = [{ id: 'whisper-file', status: 'error', error: 'whisper_model_file_missing' }]
+    expect(await ids()).not.toContain('whisper-file')
+    modelStates = [{ id: 'whisper-file', status: 'ready' }]
+    expect(await ids()).toContain('whisper-file')
+  })
+
+  it('refuses to download it, since there is nothing to fetch', async () => {
+    await expect(catalog().download('whisper-file')).rejects.toThrow('voice_model_not_downloadable')
   })
 })

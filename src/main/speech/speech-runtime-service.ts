@@ -72,6 +72,9 @@ export function getSpeechModelManager(store: SpeechSettingsStore): ModelManager 
     const settings = store.getSettings()
     const customDir = settings.voice?.modelsDir || undefined
     modelManager = requireFactories().createModelManager(customDir || undefined)
+    modelManager.whisperModelFile = () => store.getSettings().voice?.whisperModelFile
+    modelManager.whisperModelFileLanguages = () =>
+      store.getSettings().voice?.whisperModelFileLanguages
   }
   return modelManager
 }
