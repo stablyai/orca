@@ -1,4 +1,61 @@
 {
+  "auth": {
+    "callback": {
+      "couldNotSignIn": "無法登入",
+      "returnAndTryAgain": "請返回 Orca 再試一次。",
+      "closeTabReturnOrca": "你可以關閉此分頁並返回 Orca。",
+      "nothingToFinish": "這裡沒有待完成的操作。請返回 Orca。",
+      "notForThisOrca": "這次登入不是從這裡的 Orca 發起的。請返回 Orca 再試一次。",
+      "stoppedWaiting": "Orca 已停止等待此次登入。請返回 Orca 重新登入。",
+      "finishingInOrca": "正在 Orca 中完成登入",
+      "checkInOrca": "請返回 Orca 確認登入是否已完成。",
+      "alreadyReturned": "已收到這次登入的回應。請返回 Orca。",
+      "htmlLang": "zh-Hant",
+      "closeTabReturnApp": "你可以關閉此分頁並返回應用程式。",
+      "orcaCancelled": "Orca 登入已取消",
+      "orcaFailed": "Orca 無法完成登入",
+      "tryAgainWithError": "請返回 Orca 再試一次。（{{error}}）",
+      "invalidOrcaResponse": "Orca 登入回應無效。",
+      "orcaCancelledMessage": "Orca 登入已取消。",
+      "orcaFailedTryAgain": "Orca 登入失敗。請返回 Orca 再試一次。"
+    }
+  },
+  "connectors": {
+    "callback": {
+      "signedInToSource": "已登入 {{source}}"
+    }
+  },
+  "main": {
+    "daemon": {
+      "cleanup": {
+        "existingDaemonUnconfirmedStopped": "已中止常駐程式清理：無法確認既有常駐程式已停止",
+        "selfShutdownTimeout": "等待常駐程式自行關閉逾時"
+      }
+    }
+  },
+  "crashReporting": {
+    "errors": {
+      "diagnosticsTooLargeToCopy": "當機診斷資訊過大，無法安全複製。",
+      "submissionInProgress": "當機回報正在傳送中。"
+    }
+  },
+  "relayedWsl": {
+    "errors": {
+      "computerDisconnected": "執行此 WSL 主機的電腦已中斷連線。",
+      "computerNeedsUpdate": "執行此 WSL 主機的電腦需要更新 Orca，才能從這裡開啟它。",
+      "computerNotConnected": "執行此 WSL 主機的電腦尚未連線。請重新連線後再試一次。",
+      "updateFromHostComputer": "請在執行此 WSL 主機的電腦上從 Orca 更新它。",
+      "machineCantReach": "{{machine}} 目前無法連線至此 WSL 主機。如果已停止，請在 {{machine}} 上的 Orca 啟動它，然後再試一次。"
+    }
+  },
+  "skills": {
+    "sourceLabel": {
+      "antigravityPlugin": "Antigravity 外掛 {{plugin}}",
+      "claudePlugin": "Claude 外掛 {{plugin}}",
+      "claudePlugins": "Claude 外掛",
+      "repo": "存放庫 {{name}}"
+    }
+  },
   "agentLaunch": {
     "connectSsh": "連線至此工作區的 SSH 主機，然後再試一次。",
     "sshUnavailable": "此 SSH 主機無法啟動終端工作階段。請在工作區中開啟終端，並在該處啟動代理程式。",
@@ -333,6 +390,12 @@
     }
   },
   "browser": {
+    "docPreview": {
+      "permissionRequired": "預覽程式需要先取得權限才能讀取此檔案。"
+    },
+    "popup": {
+      "unknownOrigin": "未知"
+    },
     "googleCookieClear": {
       "signInKeyword": "登入",
       "unavailable": "所選主機上的此設定檔無法使用。",
@@ -601,6 +664,22 @@
       }
     },
     "passwords": {
+      "import": {
+        "unsupportedBrowser": "此平台不支援此瀏覽器。",
+        "invalidProfile": "{{browser}} 設定檔無效。",
+        "notFound": "在 {{browser}} 中找不到已儲存的密碼。",
+        "copyFailed": "無法複製 {{browser}} 已儲存的密碼。請先嘗試關閉 {{browser}}。",
+        "readFailed": "無法讀取 {{browser}} 已儲存的密碼。"
+      },
+      "vault": {
+        "unreadable": "有已儲存的密碼，但無法讀取。",
+        "unsealable": "有已儲存的密碼，但無法在此裝置上解密。",
+        "encryptionUnavailable": "無法使用作業系統支援的加密功能。",
+        "storageNotReady": "安全儲存空間尚未就緒。",
+        "saveFailed": "無法儲存密碼：{{detail}}",
+        "deleteFailed": "無法刪除已儲存的密碼：{{detail}}",
+        "deleted": "此密碼保險庫已刪除。"
+      },
       "savePrompt": {
         "open": "儲存密碼提示",
         "updateTitle": "更新密碼？",
@@ -748,6 +827,30 @@
       }
     },
     "import": {
+      "cookiesAppBound": "有 {{count}} 個 Cookie 使用應用程式繫結加密，無法解密。",
+      "cookiesKeyringUnavailable": "系統鑰匙圈無法使用，因此有 {{count}} 個 Cookie 無法解密。",
+      "cookiesUndecryptable": "有 {{count}} 個 Cookie 無法解密。請確認瀏覽器已完全關閉。",
+      "cookiesPartitionSkipped": "有 {{count}} 個 Cookie 的網站分割區無法讀取，已略過。",
+      "canceled": "匯入已取消。",
+      "closeBrowserFirst": "請確認 {{browser}} 已完全關閉",
+      "passwordsUnsupportedBrowser": "無法直接從 {{browser}} 匯入密碼。",
+      "passwordsFailed": "無法匯入密碼。",
+      "passwordsFailedShort": "無法匯入密碼",
+      "passwordsUndecryptableCsvHint": "有 {{count}} 筆已儲存的密碼無法解密。請從 {{browser}} 匯出 CSV 後再匯入。",
+      "extensions": {
+        "importCanceled": "匯入已取消",
+        "installCanceled": "安裝已取消",
+        "importFailed": "無法從 {{browser}} 匯入擴充功能。",
+        "turnedOff": "瀏覽器擴充功能已在「設定」中關閉。",
+        "cantImportFromBrowser": "無法從 {{browser}} 匯入擴充功能。",
+        "couldNotReadList": "無法讀取 {{browser}} 的擴充功能清單。",
+        "onlyChromeWebStore": "僅能匯入 Chrome Web Store 的擴充功能",
+        "manifestV2Unsupported": "已不再支援 Manifest V2 擴充功能"
+      },
+      "historyUnsupported": "不支援從 {{browser}} 匯入瀏覽紀錄。",
+      "historyNotFound": "在 {{browser}} 中找不到瀏覽紀錄。",
+      "historyPermissionDenied": "macOS 拒絕存取 {{browser}} 的瀏覽紀錄。請在「系統設定」中授予 Orca「完全取用磁碟」權限。",
+      "historyReadFailed": "無法讀取 {{browser}} 的瀏覽紀錄。",
       "unavailableInWeb": "網頁版無法匯入瀏覽器資料。",
       "menuItem": "匯入瀏覽器資料…",
       "fileImported": "已從檔案匯入 {{count}} 個 Cookie。",
@@ -824,6 +927,15 @@
     }
   },
   "editor": {
+    "notebook": {
+      "errors": {
+        "closedBeforeKernelStart": "筆記本在核心啟動前已關閉。",
+        "interpreterDidNotRun": "建立環境後無法執行 {{interpreter}}。",
+        "timedOut": "逾時。",
+        "stoppedBySignal": "已由 {{signal}} 停止。",
+        "exitedWithCode": "已結束，結束碼為 {{code}}。"
+      }
+    },
     "richMarkdown": {
       "tooLarge": "檔案大小超過 {{limit}} 的 Markdown 視覺化編輯上限，將改以原始碼模式顯示。",
       "openAnyway": "仍要開啟"
@@ -893,6 +1005,34 @@
     "refreshingDetails": "正在重新整理檢查詳情…"
   },
   "settings": {
+    "recoverServer": {
+      "errors": {
+        "busy": "此主機目前正由更新、回復舊版或復原作業鎖定中；請待其完成後再試一次。",
+        "noActivatedServer": "此主機尚未啟用 Orca 伺服器。",
+        "predatesRecovery": "此主機上的 Orca 伺服器版本早於過期鎖定復原功能。",
+        "serverTooOld": "此主機上的 Orca 伺服器版本過舊，Orca 無法從這裡清除鎖定。",
+        "unreadableAnswer": "此主機上的 Orca 伺服器對過期鎖定檢查回傳了 Orca 無法辨識的回應。",
+        "noStaleLockRecovery": "此主機上的 Orca 伺服器不支援過期鎖定復原功能。",
+        "clearedButDidNotStartOutcome": "已清除鎖定，但此主機上的 Orca 伺服器未能啟動（{{outcome}}）；請重新連線以啟動。",
+        "clearedButDidNotStartDetail": "已清除鎖定，但此主機上的 Orca 伺服器未能啟動：{{detail}}",
+        "chatsRunning": "此伺服器上有執行中的聊天。請先關閉再重新啟動伺服器。",
+        "unverifiedRunningChats": "Orca 無法確認伺服器上是否沒有執行中的聊天。請待主機回應後再重試。",
+        "terminalCountStale": "在停止前終端機計數已過期。請再次重新啟動。",
+        "daemonKeptRunning": "此主機上的 Orca 伺服器已重新啟動，但停止時仍有終端機開啟，因此其終端機常駐程式持續執行，終端機可能仍無法存取區域網路。",
+        "stoppedButDidNotStart": "此主機上的 Orca 伺服器已停止但未能重新啟動（{{outcome}}）；請重新連線以啟動。",
+        "restartedEndedSshSession": "此主機上的 Orca 伺服器已重新啟動，但其終端機仍屬於已結束的 SSH 工作階段：其終端機常駐程式仍在執行，或此連線每次執行命令都會開啟新的 SSH 工作階段。如果此主機的 SSH 連線重複使用已關閉，請將其開啟後再重新啟動。"
+      }
+    },
+    "terminalImport": {
+      "errors": {
+        "notRegularFile": "設定路徑不是一般檔案。",
+        "fileTooLarge": "設定檔過大，無法匯入（{{size}} 位元組，上限 {{limit}}）。",
+        "readFileFallback": "無法讀取設定檔",
+        "readFailed": "無法讀取設定：{{message}}",
+        "invalidSource": "無效的 {{appName}} 匯入來源。",
+        "readConfigFallback": "無法讀取設定"
+      }
+    },
     "chat": {
       "permissionsAgentsLink": "設定 → 代理程式",
       "permissionsTitle": "新聊天的權限",
@@ -1008,6 +1148,22 @@
       }
     },
     "appearance": {
+      "warpThemes": {
+        "selectedSource": "已選取的 Warp 主題",
+        "fileLimitHit": "僅掃描了前 {{max}} 個主題檔案。",
+        "singleTheme": "Warp 主題",
+        "themesLabel": "Warp 主題",
+        "previewBudgetExpired": "本機 Warp 主題資料夾尚未掃描完成，預覽時間已用盡。",
+        "invalidSource": "無效的 Warp 主題匯入來源。",
+        "notAFile": "不是檔案。",
+        "fileTooLarge": "檔案過大，無法匯入（{{size}} 位元組，上限 {{limit}}）。",
+        "couldNotReadFile": "無法讀取檔案。",
+        "previewBudgetScanExpired": "所有主題檔案尚未掃描完成，預覽時間已用盡。",
+        "folderLimitHit": "僅掃描了前 {{max}} 個資料夾。",
+        "couldNotReadFolder": "無法讀取資料夾。",
+        "folderEntryLimitHit": "僅掃描了前 {{max}} 個資料夾項目。",
+        "depthLimitReached": "已達巢狀資料夾深度上限。"
+      },
       "language": {
         "title": "語言",
         "description": "選擇 Orca 介面使用的語言。",
@@ -2042,6 +2198,15 @@
       "invalidArchive": "檔案存在，但 Orca 找不到有效的設定或封存指令碼。"
     },
     "uninstall": {
+      "detail": {
+        "stillInstalledUnits": "仍處於安裝狀態：{{units}}",
+        "hooksStillPresent": "此檔案中仍有 Orca 鉤子。",
+        "otherBuildUsesHooks": "{{otherBuild}} 仍在使用這些鉤子。",
+        "disableHooksFailed": "無法停用代理程式狀態鉤子：{{detail}}",
+        "commandStillRegistered": "此命令仍已註冊。",
+        "otherBuildUsesScripts": "{{otherBuild}} 仍在使用它們。",
+        "stillUsedByAgents": "{{names}} 仍在使用。"
+      },
       "groupTitle": "解除安裝",
       "title": "解除安裝 Orca",
       "searchDescription": "移除代理程式鉤子、orca 指令、orca serve 伺服器，以及 SSH 主機上的鉤子。",
@@ -22288,6 +22453,9 @@
       "useKnownId": "使用已知的使用者 ID「{{value0}}」"
     },
     "native-chat": {
+      "mcpTray": {
+        "serverRemovedRestartNotice": "Orca 已移除此伺服器。你的下一則訊息將在不含此伺服器的情況下重新啟動聊天。"
+      },
       "install": {
         "checking": "正在檢查 {{agent}} 是否已在此主機上準備就緒…",
         "cliInstall": "安裝",
@@ -23592,6 +23760,7 @@
         "exportTerminal": "在終端機中匯出工作階段"
       },
       "transcript": {
+        "unavailable": "無法取得對話紀錄",
         "imageFallback": "圖片"
       },
       "commandMarker": {
@@ -26804,6 +26973,10 @@
     "launchFailedGenericDetail": "系統拒絕啟動它。請釋放記憶體或關閉其他應用程式，然後點選「重試」。如果問題持續出現，請重新安裝 Orca。"
   },
   "notifications": {
+    "agentTaskComplete": {
+      "fallbackBody": "{{agentLabel}} {{statusText}}。"
+    },
+    "agentFallback": "代理程式",
     "agentStatus": {
       "needsInput": "需要輸入",
       "working": "工作中",
@@ -26932,6 +27105,9 @@
     }
   },
   "aiVault": {
+    "errors": {
+      "runtimeHostsUnavailable": "無法使用執行環境主機。"
+    },
     "antigravityReferenceDescription": "使用此記錄作為參考繼續新的 Antigravity CLI 對話。",
     "searchHitSourceHost": "在 {{value0}} 上找到",
     "antigravityIdeToCli": "IDE → CLI",
@@ -28939,6 +29115,9 @@
     "waitForImageUploads": "請等待圖片上傳完成，然後重試「建立 PR」。"
   },
   "wslMove": {
+    "undo": {
+      "spawnFenced": "此專案正在移回這部電腦；其終端機將在此處啟動。"
+    },
     "entry": {
       "hostRow": "從此發行版移動專案…",
       "projectMenu": "移至 {{distro}} 主機…",
@@ -29182,6 +29361,10 @@
     }
   },
   "automations": {
+    "externalManagers": {
+      "onThisComputer": "這部電腦上的 {{providerLabel}}",
+      "cliNotOnPath": "找到 {{providerLabel}} 工作，但 PATH 中找不到 {{provider}} CLI。"
+    },
     "runFailures": {
       "noDispatchHost": "沒有可用來啟動自動化的 Orca 視窗。",
       "unevaluableSchedule": "Orca 無法評估此自動化，已略過此次執行。",
@@ -29699,6 +29882,12 @@
     "terminalUnverifiable": "Orca 無法確認 WSL 發行版 {{distro}} 是否正在執行，因此沒有啟動此終端機。請啟動該發行版後重試。"
   },
   "bots": {
+    "toolOauth": {
+      "callback": {
+        "denied": "存取未獲允許。你可以關閉此分頁。",
+        "expired": "此次登入已過期。請在 Orca 中重新開始。"
+      }
+    },
     "whoCanAsk": {
       "searching": "正在搜尋…",
       "incomplete": "這裡未列出所有人。請搜尋姓名來找人。",
@@ -32866,6 +33055,24 @@
       }
     },
     "google": {
+      "setup": {
+        "unwatchableDownloads": "Orca 無法監看你的下載資料夾。請改為手動新增檔案。",
+        "teamFileTooLarge": "此檔案過大，無法作為你團隊的 Google 應用程式檔案。",
+        "stoppedWatching": "已停止監看下載資料夾。"
+      },
+      "callback": {
+        "signedIn": "已登入 Google",
+        "failed": "無法登入 Google",
+        "cancelled": "Google 登入已取消",
+        "returnToFinish": "請返回 Orca 完成操作。",
+        "notThisSignIn": "該網址並非來自 Orca 剛在這部電腦上啟動的 Google 登入。請在 Orca 中重新開始。",
+        "refusedAccessDenied": "Google 登入已取消，或存取未獲允許。",
+        "refusedAdminPolicy": "你公司的 Google 管理員已封鎖此應用程式。請要求他們允許存取。",
+        "refusedOrgInternal": "此 Google 應用程式僅限所屬公司使用。請使用該公司的帳戶登入。",
+        "pasteWholeAddress": "該網址並非來自 Orca 剛在這部電腦上啟動的 Google 登入。請在 Orca 中重新開始。請貼上瀏覽器中的完整網址。",
+        "refusedOther": "Google 拒絕此次登入（{{reason}}）。",
+        "notForThisOrca": "這次登入不是從這裡的 Orca 發起的。請返回 Orca 再試一次。"
+      },
       "turnOn": {
         "title": "要為 {{name}} 開啟 Google 嗎？",
         "confirm": "啟用"
@@ -33500,6 +33707,14 @@
       "alwaysAllow": "一律允許此外掛開啟 {{host}}"
     },
     "actionConfirmation": {
+      "field": {
+        "name": "名稱",
+        "prompt": "提示詞",
+        "schedule": "排程",
+        "timezone": "時區",
+        "enabled": "啟用狀態"
+      },
+      "fieldListSeparator": "、",
       "cancel": "取消",
       "deleteAutomation": "{{plugin}} 想要刪除自動化「{{automation}}」",
       "deleteAutomationDetail": "此自動化並非由該外掛建立。其排程將停止，且此自動化會從「自動化」中移除。",
@@ -34114,6 +34329,23 @@
     }
   },
   "orcaProfiles": {
+    "auth": {
+      "errors": {
+        "differentAccount": "已儲存的登入憑證屬於不同的 Orca 帳戶。請重新登入。"
+      }
+    },
+    "session": {
+      "errors": {
+        "unsupportedFormat": "不支援的工作階段格式。",
+        "savedByHeadlessServer": "此 Orca 帳戶登入是由 Orca 無介面伺服器儲存的。請在這裡重新登入。",
+        "savedByDesktopApp": "此 Orca 帳戶登入是由 Orca 應用程式儲存的。請在此伺服器上重新登入。",
+        "osEncryptionUnavailable": "無法使用作業系統支援的加密功能。",
+        "invalidSavedSession": "已儲存的工作階段無效。",
+        "unsafeFormat": "不安全的工作階段格式。",
+        "readFailed": "無法讀取已儲存的 Orca 帳戶工作階段：讀取失敗。",
+        "decryptFailed": "無法解密已儲存的 Orca 帳戶工作階段。"
+      }
+    },
     "reopenNotice": {
       "okButton": "確定",
       "detail": "請重新開啟 Orca 以完成。",

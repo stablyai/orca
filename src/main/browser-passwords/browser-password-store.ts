@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { translateMain } from '../i18n/main-i18n'
 import type {
   BrowserPasswordEntrySummary,
   BrowserPasswordImportSummary,
@@ -29,6 +30,11 @@ import {
   type BrowserPasswordVaultState
 } from './browser-password-vault-file'
 
+const vaultDeletedError = () =>
+  browserPasswordsUnavailable(
+    translateMain('browser.passwords.vault.deleted', 'This password vault was deleted.')
+  )
+
 export type BrowserPasswordAddResult = {
   entry: BrowserPasswordEntrySummary
   /** False when an entry for the same origin and username was updated instead. */
@@ -53,7 +59,7 @@ export class BrowserPasswordStore {
 
   private load(): BrowserPasswordStoreResult<BrowserPasswordVaultState> {
     if (this.retired) {
-      return browserPasswordsUnavailable('This password vault was deleted.')
+      return vaultDeletedError()
     }
     // Checked every call: protection can be lost after the cache was filled.
     const failure = browserPasswordProtectionFailure()
@@ -90,17 +96,16 @@ export class BrowserPasswordStore {
     if (!loaded.ok) {
       return loaded
     }
-    const state = loaded.value
-    const current = state.index.entries.find((entry) => entry.id === id)
+    const current = loaded.value.index.entries.find((entry) => entry.id === id)
     if (!current) {
       return { ok: false, reason: 'not-found' }
     }
-    const changed = change(current, state)
+    const changed = change(current, loaded.value)
     if (!changed.ok) {
       return changed
     }
     const { state: next, entry: updated } = changeBrowserPasswordVaultEntry(
-      state,
+      loaded.value,
       current,
       changed.value
     )
@@ -110,13 +115,12 @@ export class BrowserPasswordStore {
 
   availability(): BrowserPasswordsAvailability {
     const loaded = this.load()
-    if (loaded.ok) {
-      return { available: true }
-    }
-    return {
-      available: false,
-      reason: loaded.reason === 'unavailable' ? loaded.message : loaded.reason
-    }
+    return loaded.ok
+      ? { available: true }
+      : {
+          available: false,
+          reason: loaded.reason === 'unavailable' ? loaded.message : loaded.reason
+        }
   }
 
   list(): BrowserPasswordStoreResult<BrowserPasswordEntrySummary[]> {
@@ -171,8 +175,7 @@ export class BrowserPasswordStore {
     if (!loaded.ok) {
       return loaded
     }
-    const state = loaded.value
-    const existing = state.index.entries.find(
+    const existing = loaded.value.index.entries.find(
       (entry) => entry.origin === origin && entry.username === input.username
     )
     if (existing) {
@@ -194,9 +197,9 @@ export class BrowserPasswordStore {
       lastUsedAt: null
     }
     const saved = this.save({
-      index: { ...state.index, entries: [...state.index.entries, entry] },
-      passwords: { ...state.passwords, [entry.id]: sealed.value },
-      notes: state.notes
+      index: { ...loaded.value.index, entries: [...loaded.value.index.entries, entry] },
+      passwords: { ...loaded.value.passwords, [entry.id]: sealed.value },
+      notes: loaded.value.notes
     })
     return saved.ok ? { ok: true, value: { entry, created: true } } : saved
   }
@@ -249,14 +252,13 @@ export class BrowserPasswordStore {
 
   isNever(origin: string): BrowserPasswordStoreResult<boolean> {
     const loaded = this.load()
-    if (!loaded.ok) {
-      return loaded
-    }
     const normalized = toBrowserPasswordOrigin(origin)
-    return {
-      ok: true,
-      value: normalized !== null && loaded.value.index.neverOrigins.includes(normalized)
-    }
+    return loaded.ok
+      ? {
+          ok: true,
+          value: normalized !== null && loaded.value.index.neverOrigins.includes(normalized)
+        }
+      : loaded
   }
 
   addNever(origin: string): BrowserPasswordStoreResult<true> {
@@ -287,14 +289,13 @@ export class BrowserPasswordStore {
     if (!loaded.ok) {
       return loaded
     }
-    const state = loaded.value
     const target = normalized ?? origin
-    if (!normalized && !state.index.neverOrigins.includes(target)) {
+    if (!normalized && !loaded.value.index.neverOrigins.includes(target)) {
       return { ok: false, reason: 'invalid-origin' }
     }
-    const neverOrigins = change(state.index.neverOrigins, target)
+    const neverOrigins = change(loaded.value.index.neverOrigins, target)
     return neverOrigins
-      ? this.save({ ...state, index: { ...state.index, neverOrigins } })
+      ? this.save({ ...loaded.value, index: { ...loaded.value.index, neverOrigins } })
       : { ok: true, value: true }
   }
 
@@ -322,7 +323,7 @@ export class BrowserPasswordStore {
   /** For profile deletion: removes the vault whatever state it is in. */
   deleteFile(): BrowserPasswordStoreResult<true> {
     if (this.retired) {
-      return browserPasswordsUnavailable('This password vault was deleted.')
+      return vaultDeletedError()
     }
     const removed = removeBrowserPasswordVaultFile(this.filePath)
     if (removed.ok) {

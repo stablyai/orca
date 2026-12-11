@@ -16,7 +16,14 @@ export default defineConfig({
     ],
     output,
     defaultNS: false,
-    functions: ['t', '*.t', 'translate', 'translateMain', 'translateSearchKeyword'],
+    functions: [
+      't',
+      '*.t',
+      'translate',
+      'translateMain',
+      'translateHostCopy',
+      'translateSearchKeyword'
+    ],
     useTranslationNames: ['useTranslation'],
     sort: true,
     removeUnusedKeys: true

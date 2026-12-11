@@ -9,6 +9,8 @@ import {
   WslDistroStoppedError,
   WslDistroUnverifiableError
 } from '../../wsl/filesystem/wsl-unc-access-gate'
+import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import { stablePathId } from './skill-discovery-classification'
 import type { SkillScanRoot } from './skill-discovery-sources'
 
@@ -134,9 +136,10 @@ export async function unavailableWhileWslDistroStopped(
 
 // Plugin roots are listed from the workspace itself; on a stopped distro only their kind is known.
 export function stoppedPluginRoot(cwd: string): SkillScanRoot {
+  const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
   return {
     id: `plugin-unavailable-${stablePathId(cwd)}`,
-    label: 'Claude plugins',
+    label: translate('skills.sourceLabel.claudePlugins', 'Claude plugins'),
     path: cwd,
     sourceKind: 'plugin',
     providers: ['claude'],

@@ -8,6 +8,7 @@ import type {
 } from '../../../shared/automations/external/external-automation'
 import { mapOpenClawJobs } from './openclaw-job-records'
 import { isExternalAutomationCommandOnPath } from './external-manager-local-command'
+import { translateHostCopy } from '../../i18n/host-copy-translate'
 
 const OPENCLAW_JOBS_FILE = join(homedir(), '.openclaw', 'cron', 'jobs.json')
 const PROVIDER_LABELS: Record<ExternalAutomationProvider, string> = {
@@ -45,15 +46,23 @@ export async function listLocalManager(
   return {
     id: managerId,
     provider,
-    label: `${providerLabel} on this computer`,
-    targetLabel: 'this computer',
+    label: translateHostCopy(
+      'automations.externalManagers.onThisComputer',
+      '{{providerLabel}} on this computer',
+      { providerLabel }
+    ),
+    targetLabel: translateHostCopy('components.native-chat.receipt.thisComputer', 'this computer'),
     target: { type: 'local' },
     status: readError ? 'unavailable' : 'available',
     error:
       readError ??
       (available
         ? null
-        : `${providerLabel} jobs were found, but the ${provider} CLI is not on PATH.`),
+        : translateHostCopy(
+            'automations.externalManagers.cliNotOnPath',
+            '{{providerLabel}} jobs were found, but the {{provider}} CLI is not on PATH.',
+            { providerLabel, provider }
+          )),
     canManage: !readError && available,
     jobs: mapOpenClawJobs(managerId, jobs)
   }

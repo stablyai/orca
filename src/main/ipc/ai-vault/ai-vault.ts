@@ -68,6 +68,7 @@ import {
 } from '../../ai-vault/structured-sessions/structured-session-ownership'
 import { allHostsRuntimeScanTimeoutMs } from './ai-vault-all-host-timeouts'
 import { registerAiVaultScanProgressBroadcast } from './ai-vault-scan-progress-broadcast'
+import { translateHostCopy } from '../../i18n/host-copy-translate'
 
 type AiVaultHandlerOptions = AiVaultSessionSources &
   AiVaultResumeHandlerOptions & {
@@ -223,7 +224,10 @@ async function scanAiVaultSessionsByHostScope(
   return aiVaultScanIssueResult({
     executionHostId: executionHostScope,
     path: executionHostScope,
-    message: 'Agent Session History is not available for this execution host.'
+    message: translateHostCopy(
+      'auto.web.webPreloadApi.aiVaultUnavailableForHost',
+      'Agent Session History is not available for this execution host.'
+    )
   })
 }
 
@@ -232,7 +236,10 @@ export async function getActiveRuntimeAiVaultHostInfosResult(): Promise<
 > {
   return discoverAiVaultHosts(() => handlerOptions.getActiveRuntimeAiVaultHostInfos?.() ?? [], {
     path: 'runtime environments',
-    fallbackMessage: 'Runtime hosts are unavailable.'
+    fallbackMessage: translateHostCopy(
+      'aiVault.errors.runtimeHostsUnavailable',
+      'Runtime hosts are unavailable.'
+    )
   })
 }
 

@@ -25,6 +25,7 @@ const LOCALIZATION_FUNCTION_NAMES = new Set([
   't',
   'translate',
   'translateMain',
+  'translateHostCopy',
   'translateSearchKeyword'
 ])
 const PLACEHOLDER_RE = /\{\{[^}]+\}\}/g

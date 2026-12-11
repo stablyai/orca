@@ -19,6 +19,7 @@ import {
   orcaCallbackOutcome,
   orcaCallbackReceivedPage
 } from '../orca-profiles/cloud-auth/profile-cloud-callback-page'
+import { translateMain as t } from '../i18n/main-i18n'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import { abortWhenRendererGone } from './renderer-requests/renderer-lifetime-abort'
 
@@ -107,16 +108,24 @@ function isValidCallbackQuery(
 const outcomeHtml = ({ ok, heading, line }: OauthLoopbackOutcome): string =>
   orcaCallbackOutcome({
     ok,
-    heading: heading ?? (ok ? 'Signed in' : 'Couldn’t sign in'),
+    heading:
+      heading ??
+      (ok
+        ? t('bots.toolApp.signedIn', 'Signed in')
+        : t('auth.callback.couldNotSignIn', 'Couldn’t sign in')),
     line:
-      line ?? (ok ? 'You can close this tab and return to Orca.' : 'Return to Orca and try again.')
+      line ??
+      (ok
+        ? t('auth.callback.closeTabReturnOrca', 'You can close this tab and return to Orca.')
+        : t('auth.callback.returnAndTryAgain', 'Return to Orca and try again.'))
   })
 
-const HOLD_PENDING_HTML = orcaCallbackOutcome({
-  ok: null,
-  heading: 'Finishing in Orca',
-  line: 'Return to Orca to check whether sign-in completed.'
-})
+const holdPendingHtml = (): string =>
+  orcaCallbackOutcome({
+    ok: null,
+    heading: t('auth.callback.finishingInOrca', 'Finishing in Orca'),
+    line: t('auth.callback.checkInOrca', 'Return to Orca to check whether sign-in completed.')
+  })
 
 export function createOauthLoopbackRelay(holdMs = HOLD_MS) {
   const entries = new Map<string, ListenerEntry>()
@@ -202,11 +211,14 @@ export function createOauthLoopbackRelay(holdMs = HOLD_MS) {
       timeoutMs,
       signal: controller.signal,
       errors: RELAY_ERRORS,
-      hold: { received: orcaCallbackReceivedPage(), pending: HOLD_PENDING_HTML, ms: holdMs },
+      hold: { received: orcaCallbackReceivedPage(), pending: holdPendingHtml(), ms: holdMs },
       read: (url) =>
         isValidCallbackQuery(url.searchParams, entry.armed, entry.expectedState)
           ? { kind: 'accept', value: { query: url.search.slice(1), rawSearch: url.search } }
-          : { kind: 'stray', message: 'Nothing to finish here. Return to Orca.' },
+          : {
+              kind: 'stray',
+              message: t('auth.callback.nothingToFinish', 'Nothing to finish here. Return to Orca.')
+            },
       onListening: (port) => {
         boundPort = port
         opened.resolve(port)
@@ -241,20 +253,14 @@ export function createOauthLoopbackRelay(holdMs = HOLD_MS) {
     return { listenerId, port: openResult }
   }
 
-  const finishOrCancel = (
-    ownerId: number,
-    listenerId: string,
-    outcome?: OauthLoopbackOutcome
-  ): void => {
+  const finishOrCancel = (ownerId: number, listenerId: string, outcome?: OauthLoopbackOutcome) => {
     const entry = owned(ownerId, listenerId)
     if (!entry) {
       return
     }
-    if (outcome && entry.held) {
-      entry.held.answer(outcomeHtml(outcome))
-    } else {
-      entry.controller.abort()
-    }
+    void (outcome && entry.held
+      ? entry.held.answer(outcomeHtml(outcome))
+      : entry.controller.abort())
     remove(listenerId, entry)
   }
 
@@ -298,19 +304,16 @@ export function registerOauthLoopbackHandlers(ipc: IpcHandleRegistrar = ipcMain)
       ipcMain.removeHandler(`oauthLoopback:${action}`)
     }
   }
+  const parseId = (raw: unknown): string => ListenerIdArgs.parse(raw).listenerId
   ipc.handle('oauthLoopback:open', (event, raw: unknown) => handleOauthLoopbackOpen(event, raw))
   ipc.handle('oauthLoopback:arm', (event, raw: unknown) => {
     const { listenerId, expectedState } = ArmArgs.parse(raw)
     return relay.arm(event.sender.id, listenerId, expectedState)
   })
-  ipc.handle('oauthLoopback:wait', (event, raw: unknown) =>
-    relay.wait(event.sender.id, ListenerIdArgs.parse(raw).listenerId)
-  )
-  ipc.handle('oauthLoopback:finish', (event, raw: unknown) => {
+  ipc.handle('oauthLoopback:wait', (e, raw: unknown) => relay.wait(e.sender.id, parseId(raw)))
+  ipc.handle('oauthLoopback:finish', (e, raw: unknown) => {
     const { listenerId, outcome } = FinishArgs.parse(raw)
-    relay.finish(event.sender.id, listenerId, outcome)
+    relay.finish(e.sender.id, listenerId, outcome)
   })
-  ipc.handle('oauthLoopback:cancel', (event, raw: unknown) =>
-    relay.cancel(event.sender.id, ListenerIdArgs.parse(raw).listenerId)
-  )
+  ipc.handle('oauthLoopback:cancel', (e, raw: unknown) => relay.cancel(e.sender.id, parseId(raw)))
 }

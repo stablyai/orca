@@ -34,6 +34,7 @@ import {
   serviceEntry,
   terminalDaemonEntry
 } from './orca-uninstall-background-processes'
+import { translateMain as t } from '../i18n/main-i18n'
 import { orcaUninstallErrorText as errorText } from './orca-uninstall-error-text'
 
 /** What the desktop app supplies to the cleanup. */
@@ -110,24 +111,21 @@ export async function buildOrcaUninstallPlan(host: OrcaUninstallHost): Promise<O
   }
 }
 
-function isPending(
-  entry: { state: string },
-  only: ReadonlySet<string> | null,
-  id: string
-): boolean {
+function isPending(entry: { state: string }, only: ReadonlySet<string> | null, id: string) {
   return entry.state !== 'removed' && (only === null || only.has(id))
 }
 
 function registryOutcome(
   status: AgentHookInstallStatus | undefined
 ): Pick<OrcaUninstallAgentEntry, 'state' | 'detail'> {
-  if (!status) {
+  if (!status || (status.state !== 'error' && !status.managedHooksPresent)) {
     return { state: 'removed', detail: null }
   }
-  if (status.state === 'error' || status.managedHooksPresent) {
-    return { state: 'error', detail: status.detail ?? 'Orca hooks are still in this file.' }
-  }
-  return { state: 'removed', detail: null }
+  const fallback = t(
+    'settings.uninstall.detail.hooksStillPresent',
+    'Orca hooks are still in this file.'
+  )
+  return { state: 'error', detail: status.detail ?? fallback }
 }
 
 async function runAgentHooks(
@@ -145,12 +143,21 @@ async function runAgentHooks(
     plan.agents.map((entry) => (pending.includes(entry) ? { ...entry, ...outcome(entry) } : entry))
   const otherBuild = plan.otherOrcaBuildName
   if (otherBuild) {
-    return update(() => ({ state: 'kept-shared', detail: `${otherBuild} still uses these hooks.` }))
+    const detail = t(
+      'settings.uninstall.detail.otherBuildUsesHooks',
+      '{{otherBuild}} still uses these hooks.',
+      { otherBuild }
+    )
+    return update(() => ({ state: 'kept-shared', detail }))
   }
   try {
     await host.disableAgentStatusHooks()
   } catch (error) {
-    const detail = `Could not turn off agent status hooks: ${errorText(error)}`
+    const detail = t(
+      'settings.uninstall.detail.disableHooksFailed',
+      'Could not turn off agent status hooks: {{detail}}',
+      { detail: errorText(error) }
+    )
     return update(() => ({ state: 'error', detail }))
   }
   const pluginRemovals = new Map<string, PluginHookRemoval>(
@@ -199,8 +206,12 @@ async function runCliCommand(
   }
   try {
     const status = await host.removeCli()
+    const fallback = t(
+      'settings.uninstall.detail.commandStillRegistered',
+      'The command is still registered.'
+    )
     return isOrcaOwnedCli(status)
-      ? { ...entry, state: 'error', detail: status.detail ?? 'The command is still registered.' }
+      ? { ...entry, state: 'error', detail: status.detail ?? fallback }
       : { ...entry, state: 'removed', detail: null }
   } catch (error) {
     return { ...entry, state: 'error', detail: errorText(error) }
@@ -216,7 +227,12 @@ async function runHookScripts(
     return entry
   }
   if (plan.otherOrcaBuildName) {
-    return { ...entry, state: 'kept-shared', detail: `${plan.otherOrcaBuildName} still uses them.` }
+    const detail = t(
+      'settings.uninstall.detail.otherBuildUsesScripts',
+      '{{otherBuild}} still uses them.',
+      { otherBuild: plan.otherOrcaBuildName }
+    )
+    return { ...entry, state: 'kept-shared', detail }
   }
   // Hook entries left in an agent's config still call these scripts on every event.
   const stillHooked = plan.agents.filter(
@@ -224,7 +240,10 @@ async function runHookScripts(
   )
   if (stillHooked.length > 0) {
     const names = stillHooked.map((agent) => agent.agent).join(', ')
-    return { ...entry, state: 'kept-shared', detail: `Still used by ${names}.` }
+    const detail = t('settings.uninstall.detail.stillUsedByAgents', 'Still used by {{names}}.', {
+      names
+    })
+    return { ...entry, state: 'kept-shared', detail }
   }
   try {
     const dir = join(host.homeDir, '.orca', 'agent-hooks')
@@ -252,7 +271,11 @@ async function runSshHosts(
     }
     // A Retry targets the host, so try it even if it was offline when the plan was built.
     if (!entry.connected && only === null) {
-      results.push({ ...entry, state: 'needs-user', detail: 'Not connected.' })
+      results.push({
+        ...entry,
+        state: 'needs-user',
+        detail: t('settings.uninstall.host.notConnected', 'Not connected.')
+      })
       continue
     }
     try {

@@ -17,6 +17,7 @@ import {
   readRemoteOrcadManagedStopTarget
 } from './orcad-managed-remote-stop'
 import { stopIncumbentBehindTerminalBarrier } from './orcad-rollback-terminal-barrier'
+import { translateHostCopy } from '../../i18n/host-copy-translate'
 
 export type OrcadIdleRestartStop =
   | { state: 'retired'; version: string }
@@ -44,7 +45,10 @@ export async function stopIdleOrcadForRestart(
     (lock) => recountThenStop(slot, lock, counts),
     (): OrcadIdleRestartStop => ({
       state: 'kept',
-      reason: 'An update, rollback or recovery holds this host; try again when it finishes.'
+      reason: translateHostCopy(
+        'settings.recoverServer.errors.busy',
+        'An update, rollback or recovery holds this host; try again when it finishes.'
+      )
     })
   )
 }
@@ -58,7 +62,13 @@ async function recountThenStop(
   // Check the slot under the lock before asking that same runtime for a fence.
   const active = (await readOrcadActivationRecord(slot)).active
   if (!active) {
-    return { state: 'kept', reason: 'This host has no activated Orca server.' }
+    return {
+      state: 'kept',
+      reason: translateHostCopy(
+        'settings.recoverServer.errors.noActivatedServer',
+        'This host has no activated Orca server.'
+      )
+    }
   }
   const target = await readRemoteOrcadManagedStopTarget(slot, active)
   if (target.state === 'refused') {
@@ -80,13 +90,19 @@ async function recountThenStop(
       const otherWork =
         counts.refuseOtherWork?.(census) ??
         ((census.chatSessions ?? 0) > 0
-          ? 'Chats are running on this server. Close them before restarting it.'
+          ? translateHostCopy(
+              'settings.recoverServer.errors.chatsRunning',
+              'Chats are running on this server. Close them before restarting it.'
+            )
           : target.fencedManagedStop && census.chatSessions !== 0
-            ? 'Orca could not verify that the server has no running chats. Retry when the host answers.'
+            ? translateHostCopy(
+                'settings.recoverServer.errors.unverifiedRunningChats',
+                'Orca could not verify that the server has no running chats. Retry when the host answers.'
+              )
             : null)
       return otherWork === null ? null : { state: 'kept', reason: otherWork }
     },
-    stale: (): OrcadIdleRestartStop => STALE_COUNT,
+    stale: (): OrcadIdleRestartStop => staleCountResult(),
     stop: (stillFenced, deadline) =>
       stopRetiringIdleDaemon(
         slot,
@@ -103,9 +119,14 @@ async function recountThenStop(
   return 'refused' in fenced ? fenced.refused : fenced.stopped
 }
 
-const STALE_COUNT: OrcadIdleRestartStop = {
-  state: 'kept',
-  reason: 'The terminal count went stale before the stop. Restart again.'
+function staleCountResult(): OrcadIdleRestartStop {
+  return {
+    state: 'kept',
+    reason: translateHostCopy(
+      'settings.recoverServer.errors.terminalCountStale',
+      'The terminal count went stale before the stop. Restart again.'
+    )
+  }
 }
 
 async function stopRetiringIdleDaemon(
@@ -122,9 +143,10 @@ async function stopRetiringIdleDaemon(
       return {
         state: 'daemon-kept',
         version: request.version,
-        reason:
-          'This host’s Orca server restarted, but its terminal daemon kept running because a terminal ' +
-          'was open at the stop, so terminals may still lack local network access.'
+        reason: translateHostCopy(
+          'settings.recoverServer.errors.daemonKeptRunning',
+          'This host’s Orca server restarted, but its terminal daemon kept running because a terminal was open at the stop, so terminals may still lack local network access.'
+        )
       }
     case 'unsettled':
       // Recovery must retain the fence while orcad may still be stopping.

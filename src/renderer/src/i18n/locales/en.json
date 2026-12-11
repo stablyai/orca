@@ -1,4 +1,61 @@
 {
+  "auth": {
+    "callback": {
+      "couldNotSignIn": "Couldn’t sign in",
+      "returnAndTryAgain": "Return to Orca and try again.",
+      "closeTabReturnOrca": "You can close this tab and return to Orca.",
+      "nothingToFinish": "Nothing to finish here. Return to Orca.",
+      "notForThisOrca": "This sign-in is not for this Orca. Return to Orca and try again.",
+      "stoppedWaiting": "Orca stopped waiting for this sign-in. Return to Orca to sign in again.",
+      "finishingInOrca": "Finishing in Orca",
+      "checkInOrca": "Return to Orca to check whether sign-in completed.",
+      "alreadyReturned": "This sign-in already came back. Return to Orca.",
+      "htmlLang": "en",
+      "closeTabReturnApp": "You can close this tab and return to the app.",
+      "orcaCancelled": "Orca sign-in was cancelled",
+      "orcaFailed": "Orca could not finish signing in",
+      "tryAgainWithError": "Return to Orca and try again. ({{error}})",
+      "invalidOrcaResponse": "Invalid Orca sign-in response.",
+      "orcaCancelledMessage": "Orca sign-in was cancelled.",
+      "orcaFailedTryAgain": "Orca sign-in failed. Return to Orca and try again."
+    }
+  },
+  "connectors": {
+    "callback": {
+      "signedInToSource": "Signed in to {{source}}"
+    }
+  },
+  "main": {
+    "daemon": {
+      "cleanup": {
+        "existingDaemonUnconfirmedStopped": "Daemon cleanup aborted: the existing daemon could not be confirmed stopped",
+        "selfShutdownTimeout": "Timed out waiting for daemon self-shutdown"
+      }
+    }
+  },
+  "crashReporting": {
+    "errors": {
+      "diagnosticsTooLargeToCopy": "Crash diagnostics are too large to copy safely.",
+      "submissionInProgress": "Crash report submission already in progress."
+    }
+  },
+  "relayedWsl": {
+    "errors": {
+      "computerDisconnected": "The computer this WSL host runs on is disconnected.",
+      "computerNeedsUpdate": "The computer this WSL host runs on needs an Orca update to open it from here.",
+      "computerNotConnected": "The computer this WSL host runs on isn’t connected. Reconnect to it, then try again.",
+      "updateFromHostComputer": "Update this WSL host from Orca on the computer it runs on.",
+      "machineCantReach": "{{machine}} can’t reach this WSL host right now. If it’s stopped, start it in Orca on {{machine}}, then try again."
+    }
+  },
+  "skills": {
+    "sourceLabel": {
+      "antigravityPlugin": "Antigravity plugin {{plugin}}",
+      "claudePlugin": "Claude plugin {{plugin}}",
+      "claudePlugins": "Claude plugins",
+      "repo": "Repo {{name}}"
+    }
+  },
   "queueBatch": {
     "changed": "The queue changed. Check the latest messages and try again.",
     "stopping": "Wait for the agent to stop before sending the queue.",
@@ -347,6 +404,12 @@
     }
   },
   "browser": {
+    "docPreview": {
+      "permissionRequired": "This file needs permission before the preview can read it."
+    },
+    "popup": {
+      "unknownOrigin": "unknown"
+    },
     "googleCookieClear": {
       "signInKeyword": "sign-in",
       "unavailable": "Unavailable for this profile on the selected host.",
@@ -615,6 +678,22 @@
       }
     },
     "passwords": {
+      "import": {
+        "unsupportedBrowser": "This browser is not supported on this platform.",
+        "invalidProfile": "Invalid {{browser}} profile.",
+        "notFound": "No saved passwords found in {{browser}}.",
+        "copyFailed": "Could not copy {{browser}} saved passwords. Try closing {{browser}} first.",
+        "readFailed": "Could not read {{browser}} saved passwords."
+      },
+      "vault": {
+        "unreadable": "Saved passwords exist but could not be read.",
+        "unsealable": "Saved passwords exist but could not be decrypted on this device.",
+        "encryptionUnavailable": "OS-backed encryption is unavailable.",
+        "storageNotReady": "Secure storage is not ready.",
+        "saveFailed": "Could not save passwords: {{detail}}",
+        "deleteFailed": "Could not delete saved passwords: {{detail}}",
+        "deleted": "This password vault was deleted."
+      },
       "savePrompt": {
         "open": "Saved password offer",
         "updateTitle": "Update password?",
@@ -791,6 +870,30 @@
       }
     },
     "import": {
+      "cookiesAppBound": "{{count}} cookies use app-bound encryption and couldn't be decrypted.",
+      "cookiesKeyringUnavailable": "{{count}} cookies couldn't be decrypted because the system keyring was unavailable.",
+      "cookiesUndecryptable": "{{count}} cookies couldn't be decrypted. Make sure the browser is fully closed.",
+      "cookiesPartitionSkipped": "{{count}} cookies had unreadable site partitions and were skipped.",
+      "canceled": "Import was canceled.",
+      "closeBrowserFirst": "Make sure {{browser}} is fully closed",
+      "passwordsUnsupportedBrowser": "Passwords can't be imported directly from {{browser}}.",
+      "passwordsFailed": "Passwords couldn't be imported.",
+      "passwordsFailedShort": "Passwords couldn't be imported",
+      "passwordsUndecryptableCsvHint": "{{count}} saved passwords couldn't be decrypted. Export a CSV from {{browser}} to import them.",
+      "extensions": {
+        "importCanceled": "Import was canceled",
+        "installCanceled": "Installation was canceled",
+        "importFailed": "Extensions couldn't be imported from {{browser}}.",
+        "turnedOff": "Browser extensions are turned off in Settings.",
+        "cantImportFromBrowser": "Extensions can't be imported from {{browser}}.",
+        "couldNotReadList": "Could not read {{browser}}'s extension list.",
+        "onlyChromeWebStore": "Only Chrome Web Store extensions can be imported",
+        "manifestV2Unsupported": "Manifest V2 extensions are no longer supported"
+      },
+      "historyUnsupported": "Browsing history import is not supported for {{browser}}.",
+      "historyNotFound": "No browsing history found in {{browser}}.",
+      "historyPermissionDenied": "macOS denied access to {{browser}} history. Grant Full Disk Access to Orca in System Settings.",
+      "historyReadFailed": "Could not read {{browser}} browsing history.",
       "unavailableInWeb": "Browser data import is unavailable in the web client.",
       "menuItem": "Import browser data…",
       "fileImported": "Imported {{count}} cookies from file.",
@@ -838,6 +941,15 @@
     }
   },
   "editor": {
+    "notebook": {
+      "errors": {
+        "closedBeforeKernelStart": "The notebook closed before its kernel started.",
+        "interpreterDidNotRun": "{{interpreter}} did not run after the environment was created.",
+        "timedOut": "Timed out.",
+        "stoppedBySignal": "Stopped by {{signal}}.",
+        "exitedWithCode": "Exited with code {{code}}."
+      }
+    },
     "richMarkdown": {
       "tooLarge": "File is larger than the {{limit}} rich editing limit. Showing source mode instead.",
       "openAnyway": "Open anyway"
@@ -907,6 +1019,34 @@
     "refreshingDetails": "Refreshing check details…"
   },
   "settings": {
+    "recoverServer": {
+      "errors": {
+        "busy": "An update, rollback or recovery holds this host; try again when it finishes.",
+        "noActivatedServer": "This host has no activated Orca server.",
+        "predatesRecovery": "This host’s Orca server predates the stale-lock recovery.",
+        "serverTooOld": "This host’s Orca server is too old for Orca to clear the lock from here.",
+        "unreadableAnswer": "This host’s Orca server gave no answer Orca understands to the stale-lock check.",
+        "noStaleLockRecovery": "This host’s Orca server has no stale-lock recovery.",
+        "clearedButDidNotStartOutcome": "The lock was cleared, but this host’s Orca server did not start ({{outcome}}); reconnect to start it.",
+        "clearedButDidNotStartDetail": "The lock was cleared, but this host’s Orca server did not start: {{detail}}",
+        "chatsRunning": "Chats are running on this server. Close them before restarting it.",
+        "unverifiedRunningChats": "Orca could not verify that the server has no running chats. Retry when the host answers.",
+        "terminalCountStale": "The terminal count went stale before the stop. Restart again.",
+        "daemonKeptRunning": "This host’s Orca server restarted, but its terminal daemon kept running because a terminal was open at the stop, so terminals may still lack local network access.",
+        "stoppedButDidNotStart": "This host’s Orca server stopped but did not start again ({{outcome}}); reconnect to start it.",
+        "restartedEndedSshSession": "This host’s Orca server restarted, but its terminals still belong to an SSH session that has ended: its terminal daemon was still running, or this connection opens a new SSH session for each command. Turn on SSH connection reuse for this host if it is off, then restart again."
+      }
+    },
+    "terminalImport": {
+      "errors": {
+        "notRegularFile": "Config path is not a regular file.",
+        "fileTooLarge": "Config file is too large to import ({{size}} bytes, limit {{limit}}).",
+        "readFileFallback": "Could not read config file",
+        "readFailed": "Could not read config: {{message}}",
+        "invalidSource": "Invalid {{appName}} import source.",
+        "readConfigFallback": "Could not read config"
+      }
+    },
     "chat": {
       "permissionsAgentsLink": "Settings → Agents",
       "permissionsTitle": "Permissions for new chats",
@@ -1022,6 +1162,22 @@
       }
     },
     "appearance": {
+      "warpThemes": {
+        "selectedSource": "Selected Warp themes",
+        "fileLimitHit": "Only the first {{max}} theme files were scanned.",
+        "singleTheme": "Warp theme",
+        "themesLabel": "Warp themes",
+        "previewBudgetExpired": "Preview budget expired before local Warp theme folders could be scanned.",
+        "invalidSource": "Invalid Warp theme import source.",
+        "notAFile": "Not a file.",
+        "fileTooLarge": "File is too large to import ({{size}} bytes, limit {{limit}}).",
+        "couldNotReadFile": "Could not read file.",
+        "previewBudgetScanExpired": "Preview budget expired before all theme files were scanned.",
+        "folderLimitHit": "Only the first {{max}} folders were scanned.",
+        "couldNotReadFolder": "Could not read folder.",
+        "folderEntryLimitHit": "Only the first {{max}} folder entries were scanned.",
+        "depthLimitReached": "Nested folder depth limit reached."
+      },
       "language": {
         "title": "Language",
         "description": "Choose the language used by the Orca interface.",
@@ -2211,6 +2367,15 @@
       "invalidArchive": "The file is present, but Orca could not find a valid setup or archive script."
     },
     "uninstall": {
+      "detail": {
+        "stillInstalledUnits": "Still installed: {{units}}",
+        "hooksStillPresent": "Orca hooks are still in this file.",
+        "otherBuildUsesHooks": "{{otherBuild}} still uses these hooks.",
+        "disableHooksFailed": "Could not turn off agent status hooks: {{detail}}",
+        "commandStillRegistered": "The command is still registered.",
+        "otherBuildUsesScripts": "{{otherBuild}} still uses them.",
+        "stillUsedByAgents": "Still used by {{names}}."
+      },
       "groupTitle": "Uninstall",
       "title": "Uninstall Orca",
       "searchDescription": "Remove agent hooks, the orca command, the orca serve server and hooks on SSH hosts.",
@@ -22302,6 +22467,9 @@
       "useKnownId": "Use known user ID \"{{value0}}\""
     },
     "native-chat": {
+      "mcpTray": {
+        "serverRemovedRestartNotice": "Orca removed this server. Your next message restarts the chat without it."
+      },
       "install": {
         "checking": "Checking whether {{agent}} is ready on this host…",
         "cliInstall": "Install",
@@ -23606,6 +23774,7 @@
         "exportTerminal": "Export the session in Terminal"
       },
       "transcript": {
+        "unavailable": "Transcript unavailable",
         "imageFallback": "Image"
       },
       "commandMarker": {
@@ -26838,6 +27007,10 @@
     "launchFailedGenericDetail": "The system refused to start it. Free up memory or close other apps, then click Try Again. If this keeps happening, reinstall Orca."
   },
   "notifications": {
+    "agentTaskComplete": {
+      "fallbackBody": "{{agentLabel}} {{statusText}}."
+    },
+    "agentFallback": "Agent",
     "agentStatus": {
       "needsInput": "needs input",
       "working": "working",
@@ -26966,6 +27139,9 @@
     }
   },
   "aiVault": {
+    "errors": {
+      "runtimeHostsUnavailable": "Runtime hosts are unavailable."
+    },
     "sessionAccount": "Account",
     "sessionAccountUnknown": "Unknown",
     "antigravityReferenceDescription": "Continues in a new Antigravity CLI conversation using this transcript as a reference.",
@@ -28234,6 +28410,9 @@
     "rowActions": "Actions for {{name}}"
   },
   "wslMove": {
+    "undo": {
+      "spawnFenced": "This project is moving back to this computer; its terminals start here."
+    },
     "entry": {
       "hostRow": "Move projects from this distro…",
       "projectMenu": "Move to {{distro}} host…",
@@ -29265,6 +29444,10 @@
     "surfaceTerminal": "Terminal"
   },
   "automations": {
+    "externalManagers": {
+      "onThisComputer": "{{providerLabel}} on this computer",
+      "cliNotOnPath": "{{providerLabel}} jobs were found, but the {{provider}} CLI is not on PATH."
+    },
     "runFailures": {
       "botProviderErrorNotSaved": "The bot's turn failed, but this run did not save the provider's error. The original Chat may contain more details.",
       "noDispatchHost": "No Orca window was available to launch the automation.",
@@ -29782,6 +29965,12 @@
     "terminalUnverifiable": "Orca couldn't check whether the WSL distro {{distro}} is running, so it didn't start this terminal. Start the distro, then try again."
   },
   "bots": {
+    "toolOauth": {
+      "callback": {
+        "denied": "Access wasn’t allowed. You can close this tab.",
+        "expired": "This sign-in expired. Start again in Orca."
+      }
+    },
     "connectorBrowser": {
       "openIn": "Open in…",
       "regularBrowser": "Regular browser on this computer",
@@ -31074,6 +31263,24 @@
       "renameThreadNeedsHostUpdate": "Update Orca on {{host}} to rename threads."
     },
     "google": {
+      "setup": {
+        "unwatchableDownloads": "Orca can't watch your Downloads folder. Add the file instead.",
+        "teamFileTooLarge": "This file is too large to be your team's Google app file.",
+        "stoppedWatching": "Stopped watching Downloads."
+      },
+      "callback": {
+        "signedIn": "Signed in to Google",
+        "failed": "Couldn’t sign in to Google",
+        "cancelled": "Google sign-in was cancelled",
+        "returnToFinish": "Return to Orca to finish.",
+        "notThisSignIn": "That address isn't from the Google sign-in Orca just started on this computer. Start again in Orca.",
+        "refusedAccessDenied": "Google sign-in was cancelled, or access was not allowed.",
+        "refusedAdminPolicy": "Your company's Google admin blocked this app. Ask them to allow it.",
+        "refusedOrgInternal": "This Google app is limited to its own company. Sign in with an account from that company.",
+        "pasteWholeAddress": "That address isn't from the Google sign-in Orca just started on this computer. Start again in Orca. Paste the whole address from the browser.",
+        "refusedOther": "Google refused the sign-in ({{reason}}).",
+        "notForThisOrca": "This sign-in isn’t for this Orca. Return to Orca and try again."
+      },
       "turnOn": {
         "title": "Turn on Google for {{name}}?",
         "confirm": "Turn on"
@@ -33583,6 +33790,14 @@
       "alwaysAllow": "Always allow {{host}} for this plugin"
     },
     "actionConfirmation": {
+      "field": {
+        "name": "name",
+        "prompt": "prompt",
+        "schedule": "schedule",
+        "timezone": "timezone",
+        "enabled": "enabled"
+      },
+      "fieldListSeparator": ", ",
       "cancel": "Cancel",
       "deleteAutomation": "{{plugin}} wants to delete the automation “{{automation}}”",
       "deleteAutomationDetail": "The plugin did not create it. Its schedule stops and it is removed from Automations.",
@@ -34126,6 +34341,23 @@
     }
   },
   "orcaProfiles": {
+    "auth": {
+      "errors": {
+        "differentAccount": "The saved sign-in belongs to a different Orca account. Sign in again."
+      }
+    },
+    "session": {
+      "errors": {
+        "unsupportedFormat": "Unsupported session format.",
+        "savedByHeadlessServer": "This Orca account sign-in was saved by Orca's headless server. Sign in again here.",
+        "savedByDesktopApp": "This Orca account sign-in was saved by the Orca app. Sign in again on this server.",
+        "osEncryptionUnavailable": "OS-backed encryption is unavailable.",
+        "invalidSavedSession": "Invalid saved session.",
+        "unsafeFormat": "Unsafe session format.",
+        "readFailed": "Cannot read the saved Orca account session: the read failed.",
+        "decryptFailed": "Could not decrypt saved Orca account session."
+      }
+    },
     "reopenNotice": {
       "okButton": "OK",
       "detail": "Reopen Orca to finish.",
