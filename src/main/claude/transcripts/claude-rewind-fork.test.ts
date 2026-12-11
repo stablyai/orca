@@ -6,7 +6,10 @@ import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle
 import { claudeRecord } from '../../native-chat/agent-session-wire/recovery/testing/structured-agent-session-restart-resume.test-fixture'
 import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-router'
-import { claudeLaunchResumesTranscript } from '../structured/launch/claude-structured-launch-home'
+import {
+  claudeLastLaunchedHome,
+  claudeLaunchResumesTranscript
+} from '../structured/launch/claude-structured-launch-home'
 import { claudeForkForRewind } from './claude-rewind-fork'
 
 const SOURCE = '11111111-1111-4111-8111-111111111111'
@@ -76,4 +79,22 @@ it('writes a rewind fork where the chat last launched, so its next launch can re
       recordHome: startHome
     })
   ).resolves.toBe(true)
-}, 30_000)
+
+  // If the system default later moves, the fork in the last-launched home is still refused.
+  const movedHome = join(root, 'moved-system-claude')
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the launch check reads only these two homes.
+  const movedRouter = {
+    accountHomes: () => [startHome],
+    systemDefaultHome: () => movedHome
+  } as unknown as ClaudeProfileRouter
+  await expect(
+    claudeLaunchResumesTranscript({
+      router: movedRouter,
+      leafUuid: 'a1',
+      providerSessionId: result.fork.sessionId,
+      claudeConfigDir: movedHome,
+      recordHome: startHome,
+      launchedHome: claudeLastLaunchedHome(record)
+    })
+  ).rejects.toMatchObject({ reason: 'historyInOtherAccount' })
+})
