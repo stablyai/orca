@@ -27,13 +27,17 @@ import {
 } from '../../shared/window-ownership/window-identity-arguments'
 import { fullWindowChromeOptions, fullWindowPreloadArguments } from './full-window-options'
 import { rememberWindowMaterial } from './presentation/window-material-suppression'
+import { usesNativeTitleBarOverlay } from './presentation/window-title-bar-overlay'
 import { applyAsyncWindowIcon } from './desktop-integration/async-window-icon'
 import {
   clampUIZoomLevel,
   uiZoomFactorFromLevel
 } from '../../shared/app-lifecycle/windows/ui-zoom-level'
 import { ensureAppWindowChromeIpcInstalled } from './app-window-chrome-ipc'
-import { syncTrafficLightPosition } from './main-window/main-window-visual-lifecycle'
+import {
+  installTitleBarOverlaySync,
+  syncWindowChrome
+} from './main-window/main-window-visual-lifecycle'
 import { stopHiddenWindowFramePumpOnShow } from './visibility/hidden-window-frame-pump'
 import { WEB_CONTENTS_MAX_LISTENERS_PER_EVENT } from './web-contents-listener-budget'
 import {
@@ -113,6 +117,7 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
 
   const fallbackBg = nativeTheme.shouldUseDarkColors ? '#0a0a0a' : '#ffffff'
   const settings = nativeSettings?.getSettings()
+  const linuxTilingWindowMode = settings?.linuxTilingWindowMode === true
   const windowMaterial = companion
     ? 'off'
     : resolveWindowMaterial(
@@ -121,6 +126,8 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
         nativeTheme.prefersReducedTransparency
       )
   const pumpHiddenFrames = !companion && shouldPumpHiddenWindowFrames(process.env, process.platform)
+  const hasNativeTitleBarOverlay =
+    !companion && usesNativeTitleBarOverlay(process.platform, linuxTilingWindowMode)
 
   const window = new BrowserWindow({
     width: savedBounds?.width ?? size.width,
@@ -134,7 +141,12 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
       ? {
           backgroundColor: fallbackBg
         }
-      : fullWindowChromeOptions(windowMaterial, fallbackBg)),
+      : fullWindowChromeOptions(
+          windowMaterial,
+          fallbackBg,
+          nativeTheme.shouldUseDarkColors,
+          linuxTilingWindowMode
+        )),
     webPreferences: {
       preload: desktopPreloadPath(),
       sandbox: true,
@@ -149,13 +161,22 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
             formatWindowKindArgument(kind),
             ...sharedPreloadWindowArguments()
           ]
-        : fullWindowPreloadArguments(resolvedWindowKey, kind, windowMaterial, pumpHiddenFrames)
+        : fullWindowPreloadArguments(
+            resolvedWindowKey,
+            kind,
+            windowMaterial,
+            pumpHiddenFrames,
+            hasNativeTitleBarOverlay
+          )
     }
   })
 
   if (!companion) {
     ensureAppWindowChromeIpcInstalled()
     rememberWindowMaterial(window, windowMaterial)
+    if (hasNativeTitleBarOverlay) {
+      installTitleBarOverlaySync(window)
+    }
     window.setMaxListeners(WEB_CONTENTS_MAX_LISTENERS_PER_EVENT)
     window.webContents.setMaxListeners(WEB_CONTENTS_MAX_LISTENERS_PER_EVENT)
   }
@@ -191,8 +212,8 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
         options.getInitialZoomLevel?.() ?? resolveMainWindowZoomLevel(nativeSettings)
       )
       window.webContents.setZoomLevel(level)
-      if (!companion && process.platform === 'darwin') {
-        syncTrafficLightPosition(window, uiZoomFactorFromLevel(level))
+      if (!companion) {
+        syncWindowChrome(window, uiZoomFactorFromLevel(level))
       }
     }
   })

@@ -18,6 +18,7 @@ import { useAppStore } from '@/store/index'
 import {
   checkProjectSecretsReadiness,
   deleteProjectSecretBinding,
+  isProjectSecretsMethodUnsupportedError,
   listProjectSecretBindings,
   setProjectSecretBinding,
   syncProjectConfigToRemoteHost
@@ -49,6 +50,7 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
   const readinessByName =
     readinessState.key === connectorsKey ? readinessState.byName : EMPTY_READINESS
   const checkingReadiness = readinessState.key === connectorsKey && readinessState.checking
+  const [unsupportedHostId, setUnsupportedHostId] = useState<ExecutionHostId | null>(null)
 
   const bindingTargets = useMemo<SecretBindingTarget[]>(() => {
     if (!project) {
@@ -92,6 +94,7 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
   const activeHostId = activeTarget?.id ?? LOCAL_EXECUTION_HOST_ID
   const activeHostLabel =
     activeTarget?.label ?? t('settings.project.secrets.localHost', 'This device')
+  const hostUnsupported = unsupportedHostId === activeHostId
 
   const yamlSecretNames = useMemo(
     () => new Set((yamlHooks?.secrets ?? []).map((decl) => decl.name)),
@@ -123,12 +126,19 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
         return
       }
       setBindings(list)
+      setUnsupportedHostId((prev) => (prev === activeHostId ? null : prev))
       setCheckError(null)
     } catch (error) {
       if (bindingsSeqRef.current !== seq) {
         return
       }
       setBindings([])
+      if (isProjectSecretsMethodUnsupportedError(error)) {
+        setUnsupportedHostId(activeHostId)
+        setCheckError(null)
+        return
+      }
+      setUnsupportedHostId((prev) => (prev === activeHostId ? null : prev))
       setCheckError(error instanceof Error ? error.message : String(error))
     }
   }, [project, activeHostId])
@@ -174,6 +184,11 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
       clearReadinessFor(name)
       await loadBindings()
     } catch (error) {
+      if (isProjectSecretsMethodUnsupportedError(error)) {
+        setUnsupportedHostId(activeHostId)
+        setCheckError(null)
+        return
+      }
       setCheckError(error instanceof Error ? error.message : String(error))
     }
   }
@@ -187,7 +202,8 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
     )
     const failedHosts: string[] = []
     for (let i = 0; i < results.length; i++) {
-      if (results[i]?.status === 'rejected') {
+      const result = results[i]
+      if (result?.status === 'rejected' && !isProjectSecretsMethodUnsupportedError(result.reason)) {
         failedHosts.push(bindingTargets[i]?.label ?? bindingTargets[i]?.id ?? 'unknown')
       }
     }
@@ -215,7 +231,21 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
     ) {
       await syncProjectConfigToRemoteHost(project.id, latestConfig, activeHostId)
     }
-    await setProjectSecretBinding(input, activeHostId)
+    try {
+      await setProjectSecretBinding(input, activeHostId)
+    } catch (error) {
+      if (isProjectSecretsMethodUnsupportedError(error)) {
+        setUnsupportedHostId(activeHostId)
+        throw new Error(
+          t(
+            'settings.project.secrets.hostUnsupported',
+            'Update Orca on {{host}} to manage secrets there.',
+            { host: activeHostLabel }
+          )
+        )
+      }
+      throw error
+    }
     clearReadinessFor(input.name)
     await loadBindings()
   }
@@ -250,7 +280,12 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
         if (readinessSeqRef.current !== seq) {
           return
         }
-        setCheckError(error instanceof Error ? error.message : String(error))
+        if (isProjectSecretsMethodUnsupportedError(error)) {
+          setUnsupportedHostId(activeHostId)
+          setCheckError(null)
+        } else {
+          setCheckError(error instanceof Error ? error.message : String(error))
+        }
         setReadinessState((prev) => (prev.key === requestKey ? { ...prev, checking: false } : prev))
       }
     )
@@ -267,6 +302,7 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
     readinessByName,
     checkingReadiness,
     checkError,
+    hostUnsupported,
     switchHost,
     clearValueOnActiveHost,
     clearValueOnAllHosts,

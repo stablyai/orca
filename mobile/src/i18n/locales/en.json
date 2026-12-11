@@ -2517,7 +2517,14 @@
       "openLinkAnonymous": "A page in the browser wants to open another app on this device.",
       "openLink": "Open link",
       "username": "Username",
-      "password": "Password"
+      "password": "Password",
+      "cookieImportTitleSingle": "An agent wants your {{site}} sign-in",
+      "cookieImportTitleMany": "An agent wants sign-ins for {{count}} sites",
+      "cookieImportDescription": "Import {{sites}} cookies from {{source}} into this profile. Other sites aren't touched.",
+      "cookieRefreshDescription": "Refresh {{sites}} cookies from {{source}} into this profile. Other sites aren't touched.",
+      "dontAllow": "Don't allow",
+      "import": "Import",
+      "refresh": "Refresh"
     },
     "interactions": {
       "rightClick": "Right click"
@@ -4868,12 +4875,12 @@
     "pairedServerAsk": {
       "title": "{{from}} wants to message {{to}} on this computer",
       "once": "Allow once",
+      "alwaysAllow": "Always allow",
       "always": "Always allow {{server}}",
       "deny": "Deny",
       "thisServer": "this server",
       "onThisServer": "this server",
       "serverAccess": "Let agents on {{server}} message bots here?",
-      "allow": "Allow",
       "notNow": "Not now"
     },
     "sharedHeld": {
@@ -5485,7 +5492,10 @@
     "reviewErrors": {
       "failedToLoadJobLog": "Failed to load job log",
       "requestFailed": "Request failed",
-      "unableToLoadPrDetails": "Unable to load pull request details."
+      "unableToLoadPrDetails": "Unable to load pull request details.",
+      "connectionChanged": "The Orca server connection changed. Try again.",
+      "targetCheckTimedOut": "Timed out confirming the executing Orca server.",
+      "desktopUpdateRequired": "Update Orca desktop to edit this item or load its repository options."
     }
   },
   "newWorkspace": {
@@ -6151,6 +6161,39 @@
       "loadSparsePresetsFailed": "Failed to load sparse presets.",
       "saveSparsePresetFailed": "Failed to save sparse preset.",
       "searchBranchesFailed": "Failed to search branches."
+    },
+    "hostedReview": {
+      "priorityUrgent": "Urgent",
+      "noReviewers": "No reviewers",
+      "unknownHead": "unknown head",
+      "base": "base",
+      "closePullRequestTitle": "Close Pull Request",
+      "closePrConfirm": "Close PR #{{number}}?",
+      "closePrLabel": "Close PR",
+      "reopenPullRequestTitle": "Reopen Pull Request",
+      "reopenPrConfirm": "Reopen PR #{{number}}?",
+      "reopenPrLabel": "Reopen PR",
+      "closeMergeRequestTitle": "Close Merge Request",
+      "closeMrConfirm": "Close MR #{{number}}?",
+      "closeMrLabel": "Close MR",
+      "reopenMergeRequestTitle": "Reopen Merge Request",
+      "reopenMrConfirm": "Reopen MR #{{number}}?",
+      "reopenMrLabel": "Reopen MR",
+      "closeIssueTitle": "Close Issue",
+      "closeIssueConfirm": "Close Issue #{{number}}?",
+      "reopenIssueTitle": "Reopen Issue",
+      "reopenIssueConfirm": "Reopen Issue #{{number}}?"
+    },
+    "jiraFilters": {
+      "reported": "Reported"
+    },
+    "repositories": {
+      "count_one": "{{count}} repository",
+      "count_other": "{{count}} repositories",
+      "partialLoadFailed_one": "{{failed}} of {{count}} repository failed to load.",
+      "partialLoadFailed_other": "{{failed}} of {{count}} repositories failed to load.",
+      "localHooks": "local hooks",
+      "repositoryHooks": "repository hooks"
     }
   },
   "terminal": {

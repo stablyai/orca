@@ -1020,8 +1020,7 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
-          check-latest: true
-          cache: pnpm
+          package-manager-cache: false
 
       # Why: Linux terminal golden E2E uses the same native install path as
       # release CI, which needs pnpm to bypass its non-executable gyp_main.py.
@@ -3309,7 +3308,7 @@ jobs:
       needs.cut.outputs.should_release == 'true' &&
       needs.create-release.result == 'success' &&
       needs.release-javascript.result == 'success'
-    # Keep every SignPath workflow job GitHub-hosted; separate release-mac-build allows Blacksmith outside Windows provenance.
+    # Keep release-mac-build isolated from SignPath's Windows signing workflow.
     runs-on: ubuntu-latest
     permissions:
       actions: write

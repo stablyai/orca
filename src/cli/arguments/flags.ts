@@ -165,6 +165,22 @@ export function getRepeatedStringFlag(
     : value.split(REPEATED_FLAG_SEPARATOR).filter((entry) => entry.length > 0)
 }
 
+// A blank repeatable flag (`--file "$REPORT"`, unset var) must fail, not silently drop the file.
+export function getPresentNonBlankRepeatedStringFlag(
+  flags: Map<string, string | boolean>,
+  name: string
+): string[] {
+  const raw = getOptionalStringFlagAllowingEmpty(flags, name)
+  if (raw === undefined) {
+    return []
+  }
+  const values = raw.split(REPEATED_FLAG_SEPARATOR)
+  if (values.some((value) => value.trim() === '')) {
+    throw new RuntimeClientError('invalid_argument', `Missing value for --${name}`)
+  }
+  return values
+}
+
 export function getOptionalNumberFlag(
   flags: Map<string, string | boolean>,
   name: string

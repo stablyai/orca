@@ -134,6 +134,8 @@ export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight
         }
         if (
           this.updateInstallMode === 'supervised-headless-serve' &&
+          // Linux supervisors watch the AppImage file instead of a handoff record.
+          process.platform === 'darwin' &&
           !requestServeUpdateHandoff(pendingVersion)
         ) {
           recordUpdaterLifecycle(
@@ -211,14 +213,7 @@ export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight
     } catch (error) {
       // Past commit the installer is waiting for this process to exit; keep the handoff and watchdog intact.
       if (this.updateInstallCommitted) {
-        recordUpdaterLifecycle(
-          'post_commit_cleanup_failed',
-          { errorType: error instanceof Error ? error.name : typeof error },
-          {
-            level: 'warn',
-            message: 'Update install cleanup failed after commit; install already applied'
-          }
-        )
+        this.recordPostCommitCleanupFailure(error)
         return
       }
       const quitAndInstallNativeInvokedBeforeReset = this.quitAndInstallNativeInvoked
@@ -283,15 +278,19 @@ export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight
     try {
       installerSessionRelease.releaseSessionsForInstaller()
     } catch (error) {
-      recordUpdaterLifecycle(
-        'post_commit_cleanup_failed',
-        { errorType: error instanceof Error ? error.name : typeof error },
-        {
-          level: 'warn',
-          message: 'Update install cleanup failed after commit; install already applied'
-        }
-      )
+      this.recordPostCommitCleanupFailure(error)
     }
+  }
+
+  private recordPostCommitCleanupFailure(error: unknown): void {
+    recordUpdaterLifecycle(
+      'post_commit_cleanup_failed',
+      { errorType: error instanceof Error ? error.name : typeof error },
+      {
+        level: 'warn',
+        message: 'Update install cleanup failed after commit; install already applied'
+      }
+    )
   }
 
   // Only Squirrel errors end staging; unrelated background-check errors must leave it active.

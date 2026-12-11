@@ -112,7 +112,8 @@ export async function selectWorkspace(
   }
   const { window, created } = resolved
   if (options.focus) {
-    if (process.platform === 'darwin' && !isBackgroundLaunch()) {
+    const background = isBackgroundLaunch()
+    if (process.platform === 'darwin' && !background) {
       try {
         app.focus({ steal: true })
       } catch {
@@ -120,6 +121,22 @@ export async function selectWorkspace(
       }
     }
     safelyRevealWindow(window)
+    // On Linux (Wayland/X11) and Windows, request app activation after the window is visible, then refocus and raise it.
+    if (process.platform !== 'darwin' && !background) {
+      try {
+        app.focus()
+      } catch {
+        // Best-effort; BrowserWindow focus below may still work.
+      }
+      if (!window.isDestroyed()) {
+        window.focus()
+        try {
+          window.moveTop?.()
+        } catch {
+          // Best-effort z-order raise on X11/Windows.
+        }
+      }
+    }
   }
   if (created && !(await waitForMainFrameLoaded(window))) {
     return false

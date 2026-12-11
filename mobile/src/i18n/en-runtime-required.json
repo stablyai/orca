@@ -1088,6 +1088,12 @@
       "teams_one": "{{count}} team",
       "teams_other": "{{count}} teams"
     },
+    "repositories": {
+      "count_one": "{{count}} repository",
+      "count_other": "{{count}} repositories",
+      "partialLoadFailed_one": "{{failed}} of {{count}} repository failed to load.",
+      "partialLoadFailed_other": "{{failed}} of {{count}} repositories failed to load."
+    },
     "workspaceTrustDrawers": {
       "directories_one": "{{count}} directory",
       "directories_other": "{{count}} directories"

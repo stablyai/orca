@@ -628,7 +628,10 @@
         "macFullDiskAccess": "macOS 拒絕存取 {{browser}} Cookie。請在「系統設定」→「隱私權與安全性」→「完全取用磁碟」中授予 Orca 權限，然後重新啟動 Orca。",
         "sshHostDisconnected": "此頁面已不再透過其 SSH 主機連線。請重新連線後再試一次。",
         "pageChanged": "匯入期間此頁面已關閉或變更了設定檔。請再試一次。",
-        "fileNoValidCookies_one": "找不到有效的 Cookie。因欄位缺漏或無效，已略過 {{count}} 筆資料。"
+        "fileNoValidCookies_one": "找不到有效的 Cookie。因欄位缺漏或無效，已略過 {{count}} 筆資料。",
+        "noCookiesForSites": "找不到 {{sites}} 的 Cookie。",
+        "serverCantImportSites": "請更新此伺服器上的 Orca 以匯入所選網站。",
+        "noRefreshSource": "此設定檔沒有可重新整理的瀏覽器匯入記錄。"
       },
       "notice": {
         "failed": "Cookie 匯入失敗：{{reason}}",
@@ -639,6 +642,15 @@
       "sshPage": {
         "stored": "已儲存到 {{host}} 的瀏覽器。",
         "googleCookiesSkipped": "未匯入 Google Cookie。請開啟一個透過 {{host}} 瀏覽的頁面，然後登入 Google。"
+      },
+      "agentPrompt": {
+        "titleSingle": "代理程式請求使用你的 {{site}} 登入狀態",
+        "titleMany": "代理程式請求使用 {{count}} 個網站的登入狀態",
+        "importSingle": "從 {{source}} 匯入 {{site}} 的 Cookie 至此設定檔。不會影響其他網站。",
+        "importMany": "從 {{source}} 匯入 {{sites}} 的 Cookie 至此設定檔。不會影響其他網站。",
+        "refreshSingle": "從 {{source}} 重新整理此設定檔中 {{site}} 的 Cookie。不會影響其他網站。",
+        "refreshMany": "從 {{source}} 重新整理此設定檔中 {{sites}} 的 Cookie。不會影響其他網站。",
+        "deny": "不允許"
       }
     },
     "passwords": {
@@ -872,7 +884,22 @@
       "passwordsFailed": "無法匯入密碼。",
       "passwordsFailedShort": "無法匯入密碼",
       "passwordsUndecryptableCsvHint": "有 {{count}} 筆已儲存的密碼無法解密。請從 {{browser}} 匯出 CSV 後再匯入。",
-      "passwordsUnsupportedBrowser": "無法直接從 {{browser}} 匯入密碼。"
+      "passwordsUnsupportedBrowser": "無法直接從 {{browser}} 匯入密碼。",
+      "sites": {
+        "label": "網站",
+        "all": "所有網站",
+        "chosen": "選擇…",
+        "search": "在 {{browser}} 中搜尋網站",
+        "searchLabel": "搜尋網站",
+        "loading": "正在讀取網站…",
+        "empty": "{{browser}} 中沒有帶 Cookie 的網站",
+        "noMatches": "沒有相符的網站",
+        "ssoHint": "透過其他網站（如 Google）登入的網站也需要匯入該網站。",
+        "count_other": "已選擇 {{count}} 個網站。",
+        "truncated": "顯示 {{total}} 個網站中的 {{shown}} 個。搜尋以尋找更多。",
+        "cap": "最多可選擇 {{max}} 個網站。",
+        "cookieCount_other": "{{count}} 個 Cookie"
+      }
     },
     "passkey": {
       "notice": {
@@ -908,6 +935,42 @@
     },
     "popup": {
       "unknownOrigin": "未知"
+    },
+    "signInImport": {
+      "title": "已在 {{browser}} 中登入 {{site}}?",
+      "detail": "從 {{browser}}({{profile}})匯入 {{site}} 的 Cookie,即可在這裡使用該登入。其他網站保持不變。",
+      "never": "此網站不再詢問",
+      "importing": "正在匯入…",
+      "retry": "重試",
+      "import": "從 {{browser}} 匯入",
+      "notNow": "稍後再說",
+      "imported_other": "已從 {{browser}} 匯入 {{count}} 個 {{site}} Cookie",
+      "importedCount_other": "已從 {{browser}} 匯入 {{countLabel}} 個 {{site}} Cookie",
+      "settingLabel": "在登入頁面上建議匯入登入資訊",
+      "settingDescription": "開啟登入頁面時,如果這台電腦上的其他瀏覽器有該網站較新的 Cookie,則建議只匯入該網站。"
+    },
+    "cookieRefresh": {
+      "errors": {
+        "serverCantRefresh": "更新此伺服器上的 Orca 以重新整理匯入的 Cookie。"
+      },
+      "actionShort": "重新整理",
+      "menuItem": "從 {{source}} 重新整理",
+      "rowAllSites": "所有網站",
+      "rowSiteCount_other": "{{count}} 個網站",
+      "justNow": "剛剛",
+      "rowRefreshed": "重新整理於 {{time}}",
+      "rowImported": "匯入於 {{time}}",
+      "rowSummary": "{{source}} · {{scope}} · {{when}}",
+      "toast": {
+        "refreshed_other": "已從 {{source}} 重新整理 {{count}} 個網站",
+        "keptChanged_other": "保留了 {{count}} 個在 Orca 中已變更的網站：{{sites}}",
+        "moreSites": "{{sites}} 等另外 {{count}} 個",
+        "refreshTheseToo": "一併重新整理",
+        "upToDate": "已是最新",
+        "sourceMissingTitle": "找不到 {{source}}",
+        "sourceMissingDescription": "選擇要從中重新整理的來源。",
+        "chooseSource": "選擇來源…"
+      }
     }
   },
   "editor": {
@@ -2319,7 +2382,12 @@
       "teamDisabled": "你的團隊已關閉電腦控制。"
     },
     "browserUse": {
-      "teamDisabled": "你的團隊已關閉代理程式使用瀏覽器的功能。"
+      "teamDisabled": "你的團隊已關閉代理程式使用瀏覽器的功能。",
+      "importIntoRepo": "將你現有的登入資訊帶入 Orca，以便代理程式可以存取經過身分驗證的頁面。匯入到 {{profile}}，也就是此存放庫新分頁使用的設定檔。",
+      "importIntoWorkspace": "將你現有的登入資訊帶入 Orca，以便代理程式可以存取經過身分驗證的頁面。匯入到 {{profile}}，也就是此工作區新分頁使用的設定檔。",
+      "importIntoNewTabs": "將你現有的登入資訊帶入 Orca，以便代理程式可以存取經過身分驗證的頁面。匯入到 {{profile}}，也就是新分頁使用的設定檔。",
+      "importIntoProfile": "將你現有的登入資訊帶入 Orca，以便代理程式可以存取經過身分驗證的頁面。匯入到 {{profile}}。",
+      "importProfileFailed": "無法建立 {{profile}}。請再試一次。"
     },
     "keepAwake": {
       "teamDisabled": "你的團隊已關閉「保持電腦處於喚醒狀態」。"
@@ -2713,8 +2781,8 @@
     "pairedServerAccess": {
       "thisServer": "此伺服器",
       "sectionTitle": "來自其他電腦的訊息",
-      "tooltip": "已允許電腦上的代理程式可以向這裡的機器人傳送訊息和請求。",
-      "switchLabel": "允許 {{server}} 上的代理程式傳訊息給這裡的機器人",
+      "tooltip": "開啟時一律允許該電腦上的代理程式直接傳訊息給這裡的機器人，不再詢問。關閉時，Orca 每次都會詢問。",
+      "switchLabel": "一律允許 {{server}} 上的代理程式傳訊息給這裡的機器人",
       "updateServer": "請更新 {{server}} 上的 Orca",
       "sharedAgent": "{{agent}}（共用）"
     },
@@ -10346,7 +10414,7 @@
           "5f5142a62a": "上一個圖示"
         },
         "AppearancePane": {
-          "b707773a0d": "啟用後，關閉視窗會讓 Orca 繼續在系統匣中執行，而不是結束程式。",
+          "b707773a0d": "啟用後，關閉視窗會讓 Orca 繼續在系統匣中執行，而不是結束程式。 在 Linux 上，若無法確認系統匣服務可用，則改為一般的視窗最小化。",
           "0cd9b8228f": "選擇 Dock 和視窗切換器中顯示的應用程式圖示。",
           "61d842eca0": "在側邊欄中顯示 Orca Mobile 捷徑。仍可從工具箱開啟。",
           "dc29f3cc0d": "側邊欄",
@@ -10483,7 +10551,6 @@
         "BrowserUsePane": {
           "67d9a53f47": "管理設定檔",
           "112f70adc4": "上次匯入自 {{value0}}",
-          "72d4815523": "將你現有的登入資訊帶入 Orca，以便代理程式可以存取經過身分驗證的頁面。匯入到預設設定檔中。",
           "af8c83ed61": "從 Chrome、Edge 或其他瀏覽器匯入 Cookie，以便代理程式可以重複使用你的登入資訊。",
           "68ea76eb71": "安裝瀏覽器使用技能，以便代理程式可以操作 Orca 的瀏覽器。",
           "96b91c6349": "讓程式設計代理程式透過你的登入資訊來操控此瀏覽器。",
@@ -12434,7 +12501,7 @@
         },
         "appearance": {
           "search": {
-            "4d5b9427b5": "啟用後，關閉視窗會讓 Orca 繼續在系統匣中執行，而不是結束程式。",
+            "4d5b9427b5": "啟用後，關閉視窗會讓 Orca 繼續在系統匣中執行，而不是結束程式。 在 Linux 上，若無法確認系統匣服務可用，則改為一般的視窗最小化。",
             "468448bba4": "水彩",
             "f586abfa35": "藍色",
             "651f35b2c6": "切換器",
@@ -24491,15 +24558,17 @@
         "always": "一律允許 {{server}}",
         "deny": "拒絕",
         "once": "允許一次",
+        "alwaysAllow": "一律允許",
         "thisServer": "此伺服器",
         "title": "{{from}} 想傳訊息給這台電腦上的 {{to}}",
-        "allow": "允許",
         "notNow": "暫不",
         "serverTitle": "允許 {{server}} 上的代理程式傳訊息給這裡的機器人？",
         "serverTitlePills": "允許 <server>{{server}}</server> 上的代理程式傳訊息給這裡的機器人？"
       },
       "clientAsk": {
         "declined": "已拒絕",
+        "delivered": "已送達",
+        "notAnswered": "未回覆",
         "notConnected": "未連線",
         "pairedComputer": "已配對的電腦",
         "waitingForYou": "等待你處理",
@@ -28926,7 +28995,9 @@
       "botItemBack": "返回項目",
       "botItemPrevious": "上一個項目",
       "botItemNext": "下一個項目",
-      "pageSearch": "搜尋此頁面"
+      "pageSearch": "搜尋此頁面",
+      "editorNavigateBack": "往回導覽",
+      "editorNavigateForward": "往前導覽"
     },
     "group": {
       "global": "全域",
@@ -34416,9 +34487,7 @@
   },
   "perfNotices": {
     "orcaChatHistory": {
-      "description": "已儲存的聊天佔用 {{size}}。刪除已刪除工作區中的聊天即可釋出空間。",
-      "review": "查看設定",
-      "title": "清理舊聊天以釋出空間"
+      "review": "查看設定"
     },
     "hiddenTabs": {
       "title": "釋放閒置分頁佔用的記憶體",

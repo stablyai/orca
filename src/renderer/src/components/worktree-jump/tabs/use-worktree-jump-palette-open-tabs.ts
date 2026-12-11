@@ -168,7 +168,8 @@ export function useWorktreeJumpPaletteOpenTabs({
         generatedTitlesEnabled: settings?.tabAutoGenerateTitle === true,
         chatNames,
         terminalLayoutsByTabId,
-        paneForegroundAgentByPaneKey
+        paneForegroundAgentByPaneKey,
+        t
       },
       liveTitleUpdates.dirtyWorktrees
     )
@@ -198,7 +199,8 @@ export function useWorktreeJumpPaletteOpenTabs({
     terminalLayoutsByTabId,
     unifiedTabsByWorktree,
     worktreeOrder,
-    liveTitleUpdates.dirtyWorktrees
+    liveTitleUpdates.dirtyWorktrees,
+    t
   ])
   const { browserPageEntries, simulatorTabEntries, workspaceTabEntries, otherWindowTabsReady } =
     useOtherWindowMergedPaletteEntries({

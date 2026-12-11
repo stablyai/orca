@@ -1486,7 +1486,12 @@
       "teamDisabled": "你的团队已关闭“计算机控制”"
     },
     "browserUse": {
-      "teamDisabled": "你的团队已关闭浏览器使用"
+      "teamDisabled": "你的团队已关闭浏览器使用",
+      "importIntoRepo": "将你现有的登录信息带入 Orca，以便智能体可以访问经过身份验证的页面。导入到 {{profile}}，即此仓库新标签页使用的配置文件",
+      "importIntoWorkspace": "将你现有的登录信息带入 Orca，以便智能体可以访问经过身份验证的页面。导入到 {{profile}}，即此工作区新标签页使用的配置文件",
+      "importIntoNewTabs": "将你现有的登录信息带入 Orca，以便智能体可以访问经过身份验证的页面。导入到 {{profile}}，即新标签页使用的配置文件",
+      "importIntoProfile": "将你现有的登录信息带入 Orca，以便智能体可以访问经过身份验证的页面。导入到 {{profile}}",
+      "importProfileFailed": "无法创建 {{profile}}，请重试"
     },
     "artifacts": {
       "teamDisabled": "你的团队已关闭产物分享",
@@ -1722,8 +1727,8 @@
     "pairedServerAccess": {
       "thisServer": "此服务器",
       "sectionTitle": "来自其他电脑的消息",
-      "tooltip": "已允许电脑上的智能体可以向这里的机器人发送消息和请求。",
-      "switchLabel": "允许 {{server}} 上的智能体向这里的机器人发送消息",
+      "tooltip": "开启后始终允许该电脑上的智能体直接向这里的机器人发送消息，不再询问。关闭时，Orca 每次都会询问。",
+      "switchLabel": "始终允许 {{server}} 上的智能体向这里的机器人发送消息",
       "updateServer": "请更新 {{server}} 上的 Orca",
       "sharedAgent": "{{agent}}（共享）"
     },
@@ -4284,7 +4289,7 @@
         "bdebffcbfe": "为所选团队创建 Linear 项目",
         "1361275ec3": "新建 Linear 项目",
         "7f3f7b4c18": "描述(可选，markdown)",
-        "d3d0998b7d": "新的 GitHub 议题",
+        "d3d0998b7d": "新建 GitHub 议题",
         "6244a02f46": "在 Linear 中打开",
         "606a85c774": "开放",
         "592a55611b": "尝试选择更多的团队或者刷新，团队筛选条件适用于当前获取的议题集",
@@ -9210,7 +9215,7 @@
             "df205a675e": "色调强度",
             "ba1d9a0607": "边栏色调"
           },
-          "b707773a0d": "启用后，关闭窗口会让 Orca 继续在系统托盘中运行，而不是退出",
+          "b707773a0d": "启用后，关闭窗口会让 Orca 继续在系统托盘中运行，而不是退出。在 Linux 上，若无法确认系统托盘服务可用，则改为普通的窗口最小化。",
           "interfaceTitle": "界面",
           "terminalTitle": "终端",
           "windowSidebarSummary": "侧边栏、状态栏和文件浏览器",
@@ -9328,7 +9333,6 @@
         "BrowserUsePane": {
           "67d9a53f47": "管理配置文件",
           "112f70adc4": "上次导入自 {{value0}}",
-          "72d4815523": "将你现有的登录信息带入 Orca，以便智能体可以访问经过身份验证的页面，导入到默认配置文件中",
           "af8c83ed61": "从 Chrome、Edge 或其他浏览器导入 cookie，以便智能体可以重复使用你的登录信息",
           "68ea76eb71": "安装浏览器使用技能，以便智能体可以操作 Orca 的浏览器",
           "96b91c6349": "让编码智能体通过你的登录来驱动此浏览器",
@@ -11201,7 +11205,7 @@
             "468448bba4": "水彩",
             "f586abfa35": "蓝色",
             "651f35b2c6": "切换器",
-            "e5bc35d59e": "窗户",
+            "e5bc35d59e": "窗口",
             "d18b54ca90": "程序坞",
             "1f2880a9d5": "orca",
             "2cfb3420c0": "应用程序图标",
@@ -11311,7 +11315,7 @@
               "detailed": "详细",
               "fc7c945fd9": "工作区卡片布局"
             },
-            "4d5b9427b5": "启用后，关闭窗口会让 Orca 继续在系统托盘中运行，而不是退出",
+            "4d5b9427b5": "启用后，关闭窗口会让 Orca 继续在系统托盘中运行，而不是退出。在 Linux 上，若无法确认系统托盘服务可用，则改为普通的窗口最小化。",
             "showPinnedWorktreesInGroups": {
               "title": "也在原来的列表中显示已固定的工作树",
               "description": "已固定的工作树会保留在已固定分组中，同时也显示在全部、项目、状态和 PR 中",
@@ -23335,15 +23339,17 @@
         "always": "始终允许 {{server}}",
         "deny": "拒绝",
         "once": "允许一次",
+        "alwaysAllow": "始终允许",
         "thisServer": "此服务器",
         "title": "{{from}} 想给此计算机上的 {{to}} 发消息",
-        "allow": "允许",
         "notNow": "暂不",
         "serverTitle": "允许 {{server}} 上的智能体向这里的机器人发送消息？",
         "serverTitlePills": "允许 <server>{{server}}</server> 上的智能体向这里的机器人发送消息？"
       },
       "clientAsk": {
         "declined": "已拒绝",
+        "delivered": "已送达",
+        "notAnswered": "未回复",
         "notConnected": "未连接",
         "pairedComputer": "已配对的计算机",
         "waitingForYou": "等待你处理",
@@ -25640,7 +25646,10 @@
         "macFullDiskAccess": "macOS 拒绝访问 {{browser}} Cookie。请在“系统设置”→“隐私与安全性”→“完全磁盘访问权限”中授予 Orca 权限，然后重启 Orca",
         "sshHostDisconnected": "此页面已不再通过其 SSH 主机连接。请重新连接后重试",
         "pageChanged": "导入期间此页面已关闭或更改了配置文件。请重试",
-        "fileNoValidCookies_one": "未找到有效的 Cookie。由于字段缺失或无效，已跳过 {{count}} 条记录。"
+        "fileNoValidCookies_one": "未找到有效的 Cookie。由于字段缺失或无效，已跳过 {{count}} 条记录。",
+        "noCookiesForSites": "未找到 {{sites}} 的 Cookie。",
+        "serverCantImportSites": "请更新此服务器上的 Orca 以导入所选网站。",
+        "noRefreshSource": "此配置文件没有可刷新的浏览器导入记录。"
       },
       "notice": {
         "failed": "Cookie 导入失败：{{reason}}",
@@ -25651,6 +25660,15 @@
       "sshPage": {
         "stored": "已存储到 {{host}} 的浏览器",
         "googleCookiesSkipped": "未导入 Google Cookie。请打开一个通过 {{host}} 浏览的页面，然后登录 Google"
+      },
+      "agentPrompt": {
+        "titleSingle": "代理请求使用你的 {{site}} 登录状态",
+        "titleMany": "代理请求使用 {{count}} 个网站的登录状态",
+        "importSingle": "从 {{source}} 导入 {{site}} 的 Cookie 到此配置文件。不会影响其他网站。",
+        "importMany": "从 {{source}} 导入 {{sites}} 的 Cookie 到此配置文件。不会影响其他网站。",
+        "refreshSingle": "从 {{source}} 刷新此配置文件中 {{site}} 的 Cookie。不会影响其他网站。",
+        "refreshMany": "从 {{source}} 刷新此配置文件中 {{sites}} 的 Cookie。不会影响其他网站。",
+        "deny": "不允许"
       }
     },
     "googleCookieClear": {
@@ -25854,7 +25872,22 @@
         "warning": "已导入，有警告",
         "error": "失败"
       },
-      "cookiesHost": "导入到 {{host}}"
+      "cookiesHost": "导入到 {{host}}",
+      "sites": {
+        "label": "网站",
+        "all": "所有网站",
+        "chosen": "选择…",
+        "search": "在 {{browser}} 中搜索网站",
+        "searchLabel": "搜索网站",
+        "loading": "正在读取网站…",
+        "empty": "{{browser}} 中没有带 Cookie 的网站",
+        "noMatches": "没有匹配的网站",
+        "ssoHint": "通过其他网站（如 Google）登录的网站也需要导入该网站。",
+        "count_other": "已选择 {{count}} 个网站。",
+        "truncated": "显示 {{total}} 个网站中的 {{shown}} 个。搜索以查找更多。",
+        "cap": "最多可选择 {{max}} 个网站。",
+        "cookieCount_other": "{{count}} 个 Cookie"
+      }
     },
     "passkey": {
       "notice": {
@@ -25872,6 +25905,42 @@
     },
     "annotateTray": {
       "elementCount": "{{count}} 个元素"
+    },
+    "signInImport": {
+      "title": "已在 {{browser}} 中登录 {{site}}?",
+      "detail": "从 {{browser}}({{profile}})导入 {{site}} 的 Cookie,即可在这里使用该登录。其他网站保持不变。",
+      "never": "此网站不再询问",
+      "importing": "正在导入…",
+      "retry": "重试",
+      "import": "从 {{browser}} 导入",
+      "notNow": "以后再说",
+      "imported_other": "已从 {{browser}} 导入 {{count}} 个 {{site}} Cookie",
+      "importedCount_other": "已从 {{browser}} 导入 {{countLabel}} 个 {{site}} Cookie",
+      "settingLabel": "在登录页面上建议导入登录信息",
+      "settingDescription": "打开登录页面时,如果此电脑上的其他浏览器有该网站更新的 Cookie,则建议只导入该网站。"
+    },
+    "cookieRefresh": {
+      "errors": {
+        "serverCantRefresh": "更新此服务器上的 Orca 以刷新导入的 Cookie。"
+      },
+      "actionShort": "刷新",
+      "menuItem": "从 {{source}} 刷新",
+      "rowAllSites": "所有网站",
+      "rowSiteCount_other": "{{count}} 个网站",
+      "justNow": "刚刚",
+      "rowRefreshed": "刷新于 {{time}}",
+      "rowImported": "导入于 {{time}}",
+      "rowSummary": "{{source}} · {{scope}} · {{when}}",
+      "toast": {
+        "refreshed_other": "已从 {{source}} 刷新 {{count}} 个网站",
+        "keptChanged_other": "保留了 {{count}} 个在 Orca 中已更改的网站：{{sites}}",
+        "moreSites": "{{sites}} 等另外 {{count}} 个",
+        "refreshTheseToo": "一并刷新",
+        "upToDate": "已是最新",
+        "sourceMissingTitle": "未找到 {{source}}",
+        "sourceMissingDescription": "选择要从中刷新的来源。",
+        "chooseSource": "选择来源…"
+      }
     }
   },
   "runtimeRpc": {
@@ -28571,7 +28640,9 @@
       "5468defe61": "折叠/展开所有项目",
       "botItemPrevious": "上一个事项",
       "botItemNext": "下一个事项",
-      "pageSearch": "在此页面中搜索"
+      "pageSearch": "在此页面中搜索",
+      "editorNavigateBack": "后退导航",
+      "editorNavigateForward": "前进导航"
     },
     "group": {
       "global": "全局",
@@ -33982,9 +34053,7 @@
   },
   "perfNotices": {
     "orcaChatHistory": {
-      "description": "已保存的聊天占用 {{size}}。删除已删除工作区中的聊天可释放空间。",
-      "review": "查看设置",
-      "title": "清理旧聊天以释放空间"
+      "review": "查看设置"
     },
     "hiddenTabs": {
       "title": "节省非活动标签页占用的内存",

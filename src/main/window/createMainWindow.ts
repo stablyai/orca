@@ -8,6 +8,7 @@ import { browserManager } from '../browser/guest-lifecycle/manager/browser-manag
 import { resolveWindowMaterial } from '../../shared/app-lifecycle/windows/window-material'
 import { fullWindowChromeOptions, fullWindowPreloadArguments } from './full-window-options'
 import { rememberWindowMaterial } from './presentation/window-material-suppression'
+import { usesNativeTitleBarOverlay } from './presentation/window-title-bar-overlay'
 import { markSystemSessionEnding } from '../crash-reporting/process-exits/expected-teardown-state'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
@@ -34,6 +35,7 @@ import { shouldPumpHiddenWindowFrames } from '../../shared/app-lifecycle/windows
 import {
   forceRepaint,
   installMacosVisibilityRepaint,
+  installTitleBarOverlaySync,
   MIN_HEIGHT,
   MIN_WIDTH
 } from './main-window/main-window-visual-lifecycle'
@@ -104,6 +106,8 @@ export function createMainWindow(
   })()
 
   const settings = nativeSettings?.getSettings()
+  // Frame style is fixed at creation; toggling tiling mode takes effect on the next window.
+  const linuxTilingWindowMode = settings?.linuxTilingWindowMode === true
   browserManager.setDictationShortcutForwardingPredicate(() => {
     const voice = nativeSettings?.getSettings().voice
     // Chromium drops a page's key releases after a press cancelled here, so Hold can't see its release; the page keeps the key then.
@@ -116,6 +120,10 @@ export function createMainWindow(
   )
 
   const pumpHiddenFrames = shouldPumpHiddenWindowFrames(process.env, process.platform)
+  const hasNativeTitleBarOverlay = usesNativeTitleBarOverlay(
+    process.platform,
+    linuxTilingWindowMode
+  )
   const mainWindow = new BrowserWindow({
     width: savedBounds?.width ?? defaultBounds.width,
     height: savedBounds?.height ?? defaultBounds.height,
@@ -128,7 +136,9 @@ export function createMainWindow(
     autoHideMenuBar: true,
     ...fullWindowChromeOptions(
       windowMaterial,
-      nativeTheme.shouldUseDarkColors ? '#0a0a0a' : '#ffffff'
+      nativeTheme.shouldUseDarkColors ? '#0a0a0a' : '#ffffff',
+      nativeTheme.shouldUseDarkColors,
+      linuxTilingWindowMode
     ),
     icon: getAppIconPath(settings?.appIcon),
     webPreferences: {
@@ -141,11 +151,15 @@ export function createMainWindow(
         MAIN_WINDOW_KEY,
         'main',
         windowMaterial,
-        pumpHiddenFrames
+        pumpHiddenFrames,
+        hasNativeTitleBarOverlay
       )
     }
   })
   rememberWindowMaterial(mainWindow, windowMaterial)
+  if (hasNativeTitleBarOverlay) {
+    installTitleBarOverlaySync(mainWindow)
+  }
   mainWindow.setMaxListeners(WEB_CONTENTS_MAX_LISTENERS_PER_EVENT)
   mainWindow.webContents.setMaxListeners(WEB_CONTENTS_MAX_LISTENERS_PER_EVENT)
   const rendererWebContentsId = mainWindow.webContents.id

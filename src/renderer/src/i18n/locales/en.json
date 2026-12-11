@@ -650,7 +650,10 @@
         "connectionEnded": "The connection to this server ended during the import. Reconnect and try again.",
         "serverRepaired": "This server was re-paired during the import. Try again.",
         "sshHostDisconnected": "This page is no longer connected through its SSH host. Reconnect and try again.",
-        "pageChanged": "This page closed or changed profile during the import. Try again."
+        "pageChanged": "This page closed or changed profile during the import. Try again.",
+        "noCookiesForSites": "No cookies found for {{sites}}.",
+        "serverCantImportSites": "Update Orca on this server to import chosen sites.",
+        "noRefreshSource": "There is no browser import to refresh for this profile."
       },
       "notice": {
         "failed": "Cookie import failed: {{reason}}",
@@ -661,6 +664,15 @@
       "sshPage": {
         "stored": "Stored in the browser for {{host}}.",
         "googleCookiesSkipped": "Google cookies were not imported. Open a page that browses through {{host}}, then sign into Google."
+      },
+      "agentPrompt": {
+        "titleSingle": "An agent wants your {{site}} sign-in",
+        "titleMany": "An agent wants sign-ins for {{count}} sites",
+        "importSingle": "Import {{site}} cookies from {{source}} into this profile. Other sites aren't touched.",
+        "importMany": "Import cookies for {{sites}} from {{source}} into this profile. Other sites aren't touched.",
+        "refreshSingle": "Refresh {{site}} cookies from {{source}} into this profile. Other sites aren't touched.",
+        "refreshMany": "Refresh cookies for {{sites}} from {{source}} into this profile. Other sites aren't touched.",
+        "deny": "Don't allow"
       }
     },
     "passwords": {
@@ -923,13 +935,71 @@
       "passwordsFailed": "Passwords couldn't be imported.",
       "passwordsFailedShort": "Passwords couldn't be imported",
       "passwordsUndecryptableCsvHint": "{{count}} saved passwords couldn't be decrypted. Export a CSV from {{browser}} to import them.",
-      "passwordsUnsupportedBrowser": "Passwords can't be imported directly from {{browser}}."
+      "passwordsUnsupportedBrowser": "Passwords can't be imported directly from {{browser}}.",
+      "sites": {
+        "label": "Sites",
+        "all": "All sites",
+        "chosen": "Choose…",
+        "search": "Search sites in {{browser}}",
+        "searchLabel": "Search sites",
+        "loading": "Reading sites…",
+        "empty": "No sites with cookies in {{browser}}",
+        "noMatches": "No matching sites",
+        "ssoHint": "Sites that sign in through another site, like Google, need that site too.",
+        "count_one": "{{count}} site chosen.",
+        "count_other": "{{count}} sites chosen.",
+        "truncated": "Showing {{shown}} of {{total}} sites. Search to find more.",
+        "cap": "You can choose up to {{max}} sites.",
+        "cookieCount_one": "{{count}} cookie",
+        "cookieCount_other": "{{count}} cookies"
+      }
     },
     "docPreview": {
       "permissionRequired": "This file needs permission before the preview can read it."
     },
     "popup": {
       "unknownOrigin": "unknown"
+    },
+    "signInImport": {
+      "title": "Signed in to {{site}} in {{browser}}?",
+      "detail": "Import {{site}} cookies from {{browser}} ({{profile}}) to use that login here. Other sites stay as they are.",
+      "never": "Don’t ask for this site",
+      "importing": "Importing…",
+      "retry": "Try again",
+      "import": "Import from {{browser}}",
+      "notNow": "Not now",
+      "imported_one": "Imported {{count}} {{site}} cookie from {{browser}}",
+      "imported_other": "Imported {{count}} {{site}} cookies from {{browser}}",
+      "importedCount_one": "Imported {{countLabel}} {{site}} cookie from {{browser}}",
+      "importedCount_other": "Imported {{countLabel}} {{site}} cookies from {{browser}}",
+      "settingLabel": "Suggest importing logins on sign-in pages",
+      "settingDescription": "When a sign-in page opens and another browser on this computer has newer cookies for that site, offer to import just that site."
+    },
+    "cookieRefresh": {
+      "errors": {
+        "serverCantRefresh": "Update Orca on this server to refresh imported cookies."
+      },
+      "actionShort": "Refresh",
+      "menuItem": "Refresh from {{source}}",
+      "rowAllSites": "all sites",
+      "rowSiteCount_one": "{{count}} site",
+      "rowSiteCount_other": "{{count}} sites",
+      "justNow": "just now",
+      "rowRefreshed": "refreshed {{time}}",
+      "rowImported": "imported {{time}}",
+      "rowSummary": "{{source}} · {{scope}} · {{when}}",
+      "toast": {
+        "refreshed_one": "Refreshed {{count}} site from {{source}}",
+        "refreshed_other": "Refreshed {{count}} sites from {{source}}",
+        "keptChanged_one": "Kept {{count}} site that changed in Orca: {{sites}}",
+        "keptChanged_other": "Kept {{count}} sites that changed in Orca: {{sites}}",
+        "moreSites": "{{sites}} +{{count}} more",
+        "refreshTheseToo": "Refresh these too",
+        "upToDate": "Already up to date",
+        "sourceMissingTitle": "{{source}} wasn't found",
+        "sourceMissingDescription": "Choose where to refresh from.",
+        "chooseSource": "Choose source…"
+      }
     }
   },
   "editor": {
@@ -2496,7 +2566,12 @@
       "teamDisabled": "Computer Use is turned off by your team."
     },
     "browserUse": {
-      "teamDisabled": "Browser Use is turned off by your team."
+      "teamDisabled": "Browser Use is turned off by your team.",
+      "importIntoRepo": "Bring your existing logins into Orca so agents can reach authenticated pages. Imports into {{profile}}, the profile this repo's new tabs use.",
+      "importIntoWorkspace": "Bring your existing logins into Orca so agents can reach authenticated pages. Imports into {{profile}}, the profile this workspace's new tabs use.",
+      "importIntoNewTabs": "Bring your existing logins into Orca so agents can reach authenticated pages. Imports into {{profile}}, the profile new tabs use.",
+      "importIntoProfile": "Bring your existing logins into Orca so agents can reach authenticated pages. Imports into {{profile}}.",
+      "importProfileFailed": "Couldn't create {{profile}}. Try again."
     },
     "keepAwake": {
       "teamDisabled": "Keep computer awake is turned off by your team."
@@ -2739,8 +2814,8 @@
     "pairedServerAccess": {
       "thisServer": "this server",
       "sectionTitle": "Messages from other computers",
-      "tooltip": "Agents on allowed computers can send messages and requests to bots here.",
-      "switchLabel": "Let agents on {{server}} message bots here",
+      "tooltip": "Always allow agents on a computer to message bots here without asking. When off, Orca asks each time.",
+      "switchLabel": "Always allow agents on {{server}} to message bots here",
       "updateServer": "Update Orca on {{server}}",
       "sharedAgent": "{{agent}} (shared)"
     },
@@ -3052,7 +3127,8 @@
         "docsLink": "Docs",
         "targetHost": "Bindings on host",
         "checkShort": "Check",
-        "emptyState": "No secrets yet"
+        "emptyState": "No secrets yet",
+        "hostUnsupported": "Update Orca on {{host}} to manage secrets there."
       },
       "hub": {
         "general": "General",
@@ -10368,7 +10444,7 @@
           "5f5142a62a": "Previous icon"
         },
         "AppearancePane": {
-          "b707773a0d": "When enabled, closing the window keeps Orca running in the system tray instead of quitting.",
+          "b707773a0d": "When enabled, closing the window keeps Orca running in the system tray instead of quitting. On Linux, if a system tray host cannot be confirmed, the window is minimized instead.",
           "0cd9b8228f": "Choose the app icon shown in the Dock and window switcher.",
           "61d842eca0": "Show the Orca Mobile shortcut in the sidebar. It remains available from Toolbox.",
           "dc29f3cc0d": "Sidebar",
@@ -10505,7 +10581,6 @@
         "BrowserUsePane": {
           "67d9a53f47": "Manage profiles",
           "112f70adc4": "Last imported from {{value0}}",
-          "72d4815523": "Bring your existing logins into Orca so agents can reach authenticated pages. Imports into the default profile.",
           "af8c83ed61": "Import cookies from Chrome, Edge, or other browsers so agents can reuse your logins.",
           "68ea76eb71": "Install the Browser Use skill so agents can operate Orca's browser.",
           "96b91c6349": "Let coding agents drive this browser with your logins.",
@@ -12456,7 +12531,7 @@
         },
         "appearance": {
           "search": {
-            "4d5b9427b5": "When enabled, closing the window keeps Orca running in the system tray instead of quitting.",
+            "4d5b9427b5": "When enabled, closing the window keeps Orca running in the system tray instead of quitting. On Linux, if a system tray host cannot be confirmed, the window is minimized instead.",
             "468448bba4": "watercolor",
             "f586abfa35": "blue",
             "651f35b2c6": "switcher",
@@ -24699,15 +24774,17 @@
         "always": "Always allow {{server}}",
         "deny": "Deny",
         "once": "Allow once",
+        "alwaysAllow": "Always allow",
         "thisServer": "this server",
         "title": "{{from}} wants to message {{to}} on this computer",
-        "allow": "Allow",
         "notNow": "Not now",
         "serverTitle": "Let agents on {{server}} message bots here?",
         "serverTitlePills": "Let agents on <server>{{server}}</server> message bots here?"
       },
       "clientAsk": {
         "declined": "Declined",
+        "delivered": "Delivered",
+        "notAnswered": "Not answered",
         "notConnected": "Wasn’t connected",
         "pairedComputer": "Paired computer",
         "waitingForYou": "Waiting for you",
@@ -29223,7 +29300,9 @@
       "botItemBack": "Back to items",
       "botItemPrevious": "Previous item",
       "botItemNext": "Next item",
-      "pageSearch": "Search this page"
+      "pageSearch": "Search this page",
+      "editorNavigateBack": "Navigate back",
+      "editorNavigateForward": "Navigate forward"
     },
     "group": {
       "global": "Global",
@@ -34453,9 +34532,29 @@
     },
     "dontShowAgain": "Don't show again",
     "orcaChatHistory": {
-      "title": "Free up space from old chats",
-      "description": "Your saved chats use {{size}}. Delete chats from deleted workspaces to free space.",
-      "review": "Review setting"
+      "review": "Review setting",
+      "deleting": "Deleting old chats…",
+      "changeSetting": "Change setting",
+      "deleteFailed": "Couldn't delete old chats",
+      "replyUnknown": "Couldn't confirm whether old chats were deleted",
+      "settingUnknown": "Nothing was deleted.",
+      "nothingChanged": "Nothing was deleted and the setting wasn't changed.",
+      "automatic": "Chats from deleted workspaces will now be cleaned up automatically.",
+      "stillDeleting": "Still deleting old chats",
+      "takingLonger": "This is taking longer than expected and continues in the background.",
+      "noneDeleted": "No old chats were deleted",
+      "notChecked": "Some of your workspace folders couldn't be checked right now, so nothing was deleted yet.",
+      "left_one": "{{count, number}} chat wasn't deleted this time.",
+      "left_other": "{{count, number}} chats weren't deleted this time.",
+      "reclaimed": "About {{size}} will be freed in the background.",
+      "deleted_one": "Deleted {{count, number}} old chat",
+      "deleted_other": "Deleted {{count, number}} old chats",
+      "confirmTitle": "Free up {{size}}?",
+      "confirmDescription_one": "Deletes {{count, number}} chat from workspaces you've already deleted. Orca will also delete them automatically from now on (you can turn it off in <settingsLink>Settings > Agents</settingsLink>). Chats in your current workspaces stay.",
+      "confirmDescription_other": "Deletes {{count, number}} chats from workspaces you've already deleted. Orca will also delete them automatically from now on (you can turn it off in <settingsLink>Settings > Agents</settingsLink>). Chats in your current workspaces stay.",
+      "freeUpSpace": "Free up space",
+      "deletedWorkspacesTitle": "You have about {{size}} of chats from deleted workspaces",
+      "deletedWorkspacesDescription": "Free up space by removing them."
     }
   },
   "ui": {

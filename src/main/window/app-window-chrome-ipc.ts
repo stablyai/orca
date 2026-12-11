@@ -1,7 +1,7 @@
 import { ipcMain, Menu, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import { windowOfSender, type AppWindowEntry } from './app-window-registry'
-import { syncTrafficLightPosition } from './main-window/main-window-visual-lifecycle'
+import { syncWindowChrome } from './main-window/main-window-visual-lifecycle'
 
 let installed = false
 let openSettingsHandler: (() => void) | null = null
@@ -42,10 +42,10 @@ export function ensureAppWindowChromeIpcInstalled(): void {
   }
   installed = true
 
-  ipcMain.on('ui:sync-traffic-lights', (event, zoomFactor: number) => {
+  ipcMain.on('ui:sync-window-chrome', (event, zoomFactor: number) => {
     const entry = fullSenderWindow(event)
     if (entry) {
-      syncTrafficLightPosition(entry.window, zoomFactor)
+      syncWindowChrome(entry.window, zoomFactor)
     }
   })
 

@@ -380,7 +380,14 @@
       "openLinkAnonymous": "瀏覽器中的網頁想在此裝置上開啟另一個應用程式。",
       "openLink": "開啟連結",
       "username": "使用者名稱",
-      "password": "密碼"
+      "password": "密碼",
+      "cookieImportTitleSingle": "代理程式請求使用你的 {{site}} 登入狀態",
+      "cookieImportTitleMany": "代理程式請求使用 {{count}} 個網站的登入狀態",
+      "cookieImportDescription": "從 {{source}} 匯入 {{sites}} 的 Cookie 至此設定檔。不會影響其他網站。",
+      "cookieRefreshDescription": "從 {{source}} 重新整理此設定檔中 {{sites}} 的 Cookie。不會影響其他網站。",
+      "dontAllow": "不允許",
+      "import": "匯入",
+      "refresh": "重新整理"
     },
     "interactions": {
       "rightClick": "右鍵點一下"
@@ -1428,12 +1435,12 @@
     "pairedServerAsk": {
       "title": "{{from}} 想傳訊息給這台電腦上的 {{to}}",
       "once": "允許一次",
+      "alwaysAllow": "一律允許",
       "always": "一律允許 {{server}}",
       "deny": "拒絕",
       "thisServer": "此伺服器",
       "onThisServer": "此伺服器",
       "serverAccess": "允許 {{server}} 上的代理程式傳送訊息給這裡的機器人嗎？",
-      "allow": "允許",
       "notNow": "稍後再說"
     },
     "tidyUpOff": {
@@ -5391,7 +5398,10 @@
     "reviewErrors": {
       "failedToLoadJobLog": "無法載入工作記錄",
       "requestFailed": "要求失敗",
-      "unableToLoadPrDetails": "無法載入 PR 詳細資訊。"
+      "unableToLoadPrDetails": "無法載入 PR 詳細資訊。",
+      "connectionChanged": "Orca 伺服器連線已變更。請重試。",
+      "targetCheckTimedOut": "確認執行中的 Orca 伺服器時逾時。",
+      "desktopUpdateRequired": "請更新電腦版 Orca，才能編輯此項目或載入其存放庫選項。"
     }
   },
   "tasks": {
@@ -6026,6 +6036,39 @@
       "loadSparsePresetsFailed": "載入稀疏預設失敗。",
       "saveSparsePresetFailed": "儲存稀疏預設失敗。",
       "searchBranchesFailed": "搜尋分支失敗。"
+    },
+    "hostedReview": {
+      "priorityUrgent": "緊急",
+      "noReviewers": "無審查人",
+      "unknownHead": "未知來源分支",
+      "base": "基底分支",
+      "closePullRequestTitle": "關閉 PR",
+      "closePrConfirm": "要關閉 PR #{{number}} 嗎？",
+      "closePrLabel": "關閉 PR",
+      "reopenPullRequestTitle": "重新開啟 PR",
+      "reopenPrConfirm": "要重新開啟 PR #{{number}} 嗎？",
+      "reopenPrLabel": "重新開啟 PR",
+      "closeMergeRequestTitle": "關閉合併請求",
+      "closeMrConfirm": "要關閉合併請求 #{{number}} 嗎？",
+      "closeMrLabel": "關閉合併請求",
+      "reopenMergeRequestTitle": "重新開啟合併請求",
+      "reopenMrConfirm": "要重新開啟合併請求 #{{number}} 嗎？",
+      "reopenMrLabel": "重新開啟合併請求",
+      "closeIssueTitle": "關閉議題",
+      "closeIssueConfirm": "要關閉議題 #{{number}} 嗎？",
+      "reopenIssueTitle": "重新開啟議題",
+      "reopenIssueConfirm": "要重新開啟議題 #{{number}} 嗎？"
+    },
+    "jiraFilters": {
+      "reported": "已回報"
+    },
+    "repositories": {
+      "count_one": "{{count}} 個存放庫",
+      "count_other": "{{count}} 個存放庫",
+      "partialLoadFailed_one": "共 {{count}} 個存放庫，其中 {{failed}} 個載入失敗。",
+      "partialLoadFailed_other": "共 {{count}} 個存放庫，其中 {{failed}} 個載入失敗。",
+      "localHooks": "本機鉤子",
+      "repositoryHooks": "存放庫鉤子"
     }
   },
   "terminal": {

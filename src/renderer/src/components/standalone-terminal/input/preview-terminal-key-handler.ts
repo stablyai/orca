@@ -15,6 +15,7 @@ import {
   type PreviewShortcutContext
 } from './preview-terminal-shortcuts'
 import { readTerminalClipboardSelection } from '@/components/terminal-pane/clipboard/terminal-clipboard-selection-text'
+import { copyTerminalSelectionFromUserInput } from '@/components/terminal-pane/clipboard/terminal-selection-copy'
 import {
   isAppOwnedCopyChord,
   isMacNativeMenuChord
@@ -132,7 +133,7 @@ export function installPreviewTerminalKeyHandler(args: {
       const firstKeydown = !consumedClipboardKeys.has(keyIdentity)
       consumedClipboardKeys.add(keyIdentity)
       if (firstKeydown && selection) {
-        void window.api.ui.writeTerminalClipboardText(selection).catch(() => undefined)
+        void copyTerminalSelectionFromUserInput(terminal, 'keyboard').catch(() => undefined)
       }
       return consumeEvent(event)
     }

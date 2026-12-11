@@ -198,7 +198,7 @@ export function formatPairedClient(client: BotRosterClient): string {
     ...(client.bots.length > 0
       ? []
       : [
-          "  None listed: that computer has no active bots or its owner hasn't let agents here message them (Settings → Bots → Messages from other computers; an @-mention only names a bot). Paired computers appear only while connected."
+          '  None listed: that computer has no active bots or always-allow is off (Settings → Bots → Messages from other computers); you can still send and the owner is asked. Paired computers appear only while connected.'
         ])
   ].join('\n')
 }

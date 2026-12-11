@@ -45,6 +45,7 @@ function resolveSecondaryBaseChrome(store: Store, sharedUI: PersistedUIState): W
   }
 }
 
+/** Registers shared UI state and native actions scoped to the requesting trusted renderer. */
 export function registerUIHandlers(
   store: Store,
   options?: { windowUIStore?: SecondaryWindowUIStore }
@@ -159,16 +160,28 @@ export function registerUIHandlers(
     webContents?.paste()
   })
 
-  ipcMain.removeAllListeners('ui:performNativeSelectionAction')
-  ipcMain.on('ui:performNativeSelectionAction', (event, action: unknown) => {
-    if (!isFullTrustUIRenderer(event.sender) && !senderIs(event.sender, 'dashboard')) {
-      return
-    }
-    const target = resolveSenderWindow(event.sender)?.webContents
-    if (action === 'copy') {
-      target?.copy()
-    } else if (action === 'select-all') {
-      target?.selectAll()
+  ipcMain.removeHandler('ui:performNativeSelectionAction')
+  ipcMain.handle('ui:performNativeSelectionAction', (event, action: unknown): boolean => {
+    try {
+      if (
+        (action !== 'copy' && action !== 'select-all') ||
+        event.sender.isDestroyed() ||
+        (!isFullTrustUIRenderer(event.sender) && !senderIs(event.sender, 'dashboard'))
+      ) {
+        return false
+      }
+      const window = resolveSenderWindow(event.sender)
+      if (!window || window.isDestroyed() || window.webContents.isDestroyed()) {
+        return false
+      }
+      if (action === 'copy') {
+        window.webContents.copy()
+      } else {
+        window.webContents.selectAll()
+      }
+      return true
+    } catch {
+      return false
     }
   })
 }

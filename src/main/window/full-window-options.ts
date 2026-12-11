@@ -20,26 +20,23 @@ import {
   TRAFFIC_LIGHT_X
 } from './main-window/main-window-visual-lifecycle'
 import { windowMaterialOptions } from './presentation/window-material-options'
+import { nativeTitleBarOptions } from './presentation/window-title-bar-overlay'
 import { sharedPreloadWindowArguments } from './shared-preload-window-arguments'
 
 export function fullWindowChromeOptions(
   windowMaterial: WindowMaterial,
-  opaqueBackground: string
+  opaqueBackground: string,
+  dark: boolean,
+  linuxTilingWindowMode: boolean
 ): BrowserWindowConstructorOptions {
   return {
     // Deliver the app-activating click on macOS instead of requiring a second click.
     acceptFirstMouse: true,
     ...windowMaterialOptions(windowMaterial, process.platform, opaqueBackground),
-    // Keep macOS traffic lights inset; hide Windows native chrome to avoid duplicate titlebars.
-    titleBarStyle:
-      process.platform === 'darwin'
-        ? 'hiddenInset'
-        : process.platform === 'win32'
-          ? 'hidden'
-          : undefined,
-    // Linux ignores hidden titleBarStyle; remove its native frame to avoid duplicate titlebars.
-    ...(process.platform === 'linux' ? { frame: false } : {}),
-    // Start at 1x traffic-light position; syncTrafficLightPosition follows zoom.
+    ...nativeTitleBarOptions(process.platform, dark, linuxTilingWindowMode),
+    // Disable GTK CSD shadow on Linux (shows as a light border on tiling WMs until maximized, #8972).
+    ...(process.platform === 'linux' ? { hasShadow: false } : {}),
+    // Start at 1x traffic-light position; syncWindowChrome follows zoom.
     ...(process.platform === 'darwin'
       ? {
           trafficLightPosition: {
@@ -56,13 +53,15 @@ export function fullWindowPreloadArguments(
   windowKey: string,
   kind: PreloadWindowKind,
   windowMaterial: WindowMaterial,
-  pumpHiddenFrames: boolean
+  pumpHiddenFrames: boolean,
+  hasNativeTitleBarOverlay: boolean
 ): string[] {
   return [
     formatBrowserClientHostIdArgument(getBrowserClientHostId()),
     formatWindowKeyArgument(windowKey),
     formatWindowKindArgument(kind),
     ...(isSignInRequiredByManagedPolicy() ? ['--orca-managed-device'] : []),
+    ...(hasNativeTitleBarOverlay ? ['--orca-title-bar-overlay'] : []),
     ...(windowMaterial === 'off' ? [] : [formatWindowMaterialArgument(windowMaterial)]),
     ...(pumpHiddenFrames ? [formatHiddenWindowFramePumpArgument()] : []),
     ...sharedPreloadWindowArguments()
