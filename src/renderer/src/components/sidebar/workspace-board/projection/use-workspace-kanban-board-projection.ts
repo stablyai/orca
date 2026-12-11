@@ -29,18 +29,21 @@ export function useWorkspaceKanbanBoardProjection(args: {
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
 }) {
   const visibleWorktreeIds = useVisibleWorkspaceKanbanWorktreeIds({
+    allWorktrees: args.allWorktrees,
     repoMap: args.repoMap
   })
-  // Why worktree stamps only, outside Manual: the board shows no folders and Manual reads no activity.
   const worktreeActivityStamps = useAppStore((s) =>
     args.sortBy === 'manual' ? NO_ACTIVITY_STAMPS : s.worktreeActivityStamps
+  )
+  const folderActivityStamps = useAppStore((s) =>
+    args.sortBy === 'manual' ? NO_ACTIVITY_STAMPS : s.folderActivityStamps
   )
   const worktreesByStatus = useMemo(
     () =>
       groupWorkspaceKanbanWorktrees({
         worktrees: withWorkspaceActivityStamps(args.allWorktrees, {
           worktreeActivityStamps,
-          folderActivityStamps: NO_ACTIVITY_STAMPS
+          folderActivityStamps
         }),
         visibleWorktreeIds,
         workspaceStatuses: args.workspaceStatuses,
@@ -48,6 +51,7 @@ export function useWorkspaceKanbanBoardProjection(args: {
       }),
     [
       worktreeActivityStamps,
+      folderActivityStamps,
       args.allWorktrees,
       args.sortBy,
       args.workspaceStatuses,
