@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  closesPreviousRunSessions,
   decideRunSessionClose,
   exactRunSessionDurationPart,
   nextRunSessionState,
@@ -68,5 +69,14 @@ describe('run session close decision', () => {
 
     const never = resolveRunSessionClose({ idleMinutes: 0 }, undefined)
     expect(decideRunSessionClose(idle, never, 1000 * HOUR, false).close).toBe(false)
+  })
+})
+
+describe('closing earlier run sessions when a new run starts', () => {
+  it('leaves one still working and closes one idle or waiting', () => {
+    const automation = { reuseSession: false }
+    expect(closesPreviousRunSessions(automation, { phase: 'working', since: 0 })).toBe(false)
+    expect(closesPreviousRunSessions(automation, { phase: 'idle', since: 0 })).toBe(true)
+    expect(closesPreviousRunSessions(automation, { phase: 'waiting', since: 0 })).toBe(true)
   })
 })

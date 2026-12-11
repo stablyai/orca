@@ -1,5 +1,8 @@
 import type { Automation } from '../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import {
+  isFinalAutomationRunStatus,
+  type AutomationRun
+} from '../../../shared/automations/history/automation-run'
 import {
   closesPreviousRunSessions,
   decideRunSessionClose,
@@ -88,9 +91,9 @@ export async function applyRunSessionTimers(
 }
 
 /**
- * Before a new run starts, close the sessions of the automation's earlier runs, even ones waiting
- * for you, so a frequent automation never piles them up. A failed close is logged and never
- * holds the new run back.
+ * Before a new run starts, close the sessions of the automation's earlier finished runs that are
+ * idle or waiting for you, so a frequent automation never piles them up. One still working is left
+ * to its own timer. A failed close is logged and never holds the new run back.
  */
 export async function closePreviousRunSessions(
   deps: RunSessionCloseDeps,
@@ -101,8 +104,12 @@ export async function closePreviousRunSessions(
   for (const run of previousRuns) {
     const observed = deps.observeRunSession(run)
     const session = nextRunSessionState(run.session, observed, deps.now())
-    // One on screen waits for its own timer, which closes it once nobody watches.
-    if (!closesPreviousRunSessions(automation, session) || deps.viewedNow(run)) {
+    // One on screen, still working or still owed its result waits for its own timer.
+    if (
+      !closesPreviousRunSessions(automation, session) ||
+      !isFinalAutomationRunStatus(run.status) ||
+      deps.viewedNow(run)
+    ) {
       if (session.phase === 'interactive' && !sameSession(run.session, session)) {
         await deps.recordRunSession(run, session, false).catch((error: unknown) => {
           console.warn('[automations] could not save a run session state:', error)

@@ -37,7 +37,8 @@ export function AutomationRunSessionCloseField({
   const setClose = (next: AutomationRunSessionClose): void =>
     onDraftChange((current) => ({ ...current, runSessionClose: next }))
   const setTimer = (key: TimerKey, value: string): void => {
-    const { [key]: _dropped, ...rest } = close
+    const rest = { ...close }
+    delete rest[key]
     setClose(value === DEFAULT_CHOICE ? rest : { ...rest, [key]: Number(value) })
   }
   const timerSelect = (key: TimerKey, label: string): React.JSX.Element => {

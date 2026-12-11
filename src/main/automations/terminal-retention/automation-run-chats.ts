@@ -108,7 +108,7 @@ export function runChatOpen(run: RunChat): boolean {
   return true
 }
 
-/** Plain automation run chats, closed as `orca chat close` closes them. */
+/** Plain automation run chats, closed as their tab's close button closes them. */
 export function automationRunChats(
   runtime: OrcaRuntimeService,
   findAutomation: (automationId: string) => Automation | undefined

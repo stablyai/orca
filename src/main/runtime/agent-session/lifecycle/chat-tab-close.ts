@@ -1,5 +1,5 @@
 // Closing a chat tab, as its close button does: the agent stops, the tab goes, history stays.
-// `orca chat close` and automation run sessions take this same path.
+// The close RPC and automation run sessions take this same path.
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { runsForBot } from '../../../bots/bot-session-tabs'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
