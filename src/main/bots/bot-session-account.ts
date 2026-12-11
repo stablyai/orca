@@ -9,7 +9,13 @@ import {
 } from '../../shared/workspace/identity/workspace-scope'
 import { worktreesUnderHomes } from './bot-handed-workspaces'
 
-type BotAccountSettings = Partial<Pick<GlobalSettings, 'claudeManagedAccounts'>>
+/** The saved accounts of this computer a bot may be given. */
+export type BotAccountSettings = Partial<
+  Pick<GlobalSettings, 'claudeManagedAccounts' | 'codexManagedAccounts'>
+> & {
+  /** OpenCode's saved accounts live in its own store, not in settings. */
+  openCodeAccountIds?: readonly string[]
+}
 
 type AccountBot = Pick<Bot, 'id' | 'name' | 'folderWorkspaceId' | 'accounts'>
 
@@ -53,7 +59,14 @@ export function botAccountAvailable(
       (account) => account.id === accountId && account.managedAuthRuntime !== 'wsl'
     )
   }
-  return false
+  if (provider === 'codex') {
+    return (settings.codexManagedAccounts ?? []).some(
+      (account) => account.id === accountId && account.managedHomeRuntime !== 'wsl'
+    )
+  }
+  return (settings.openCodeAccountIds ?? []).some(
+    (id) => id.toLowerCase() === accountId.toLowerCase()
+  )
 }
 
 const warned = new Set<string>()

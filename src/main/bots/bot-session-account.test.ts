@@ -10,6 +10,7 @@ import {
 import { prepareClaudeLaunchAccount } from '../claude/structured/launch/claude-launch-account'
 import { CLAUDE_PROFILE_POINTER_ENV } from '../../shared/agent-accounts/claude/claude-profile-routing'
 import type { WorkspaceLineage } from '../../shared/worktree/lineage-types'
+import { resolveStructuredOpenCodeAccountHome } from '../opencode/accounts/opencode-structured-account-home'
 import { botSessionAccountId } from './bot-session-account'
 
 const savedAccount = (id: string) => ({
@@ -17,6 +18,15 @@ const savedAccount = (id: string) => ({
   email: `${id}@example.test`,
   authMethod: 'subscription-oauth' as const,
   managedAuthPath: '/unused',
+  createdAt: 0,
+  updatedAt: 0,
+  lastAuthenticatedAt: 0
+})
+
+const savedCodexAccount = (id: string) => ({
+  id,
+  email: `${id}@example.test`,
+  managedHomePath: `/unused/${id}`,
   createdAt: 0,
   updatedAt: 0,
   lastAuthenticatedAt: 0
@@ -53,6 +63,31 @@ it("gives a bot's own account to its home and the worktrees under it, and the co
   expect(account('repo::/work/task')).toBe('work')
   expect(account('folder:plain-home')).toBeNull()
   expect(account('repo::/someone/else')).toBeNull()
+
+  // Each provider reads its own saved accounts; a Claude id is no Codex or OpenCode account.
+  const other = {
+    ...sources,
+    bots: () => [
+      {
+        id: 'b3',
+        name: 'Mixed',
+        folderWorkspaceId: 'work-home',
+        accounts: { codex: 'cx', opencode: 'AB12', claude: 'work' }
+      }
+    ],
+    settings: () => ({
+      codexManagedAccounts: [
+        { ...savedCodexAccount('cx') },
+        { ...savedCodexAccount('in-wsl'), managedHomeRuntime: 'wsl' as const }
+      ],
+      openCodeAccountIds: ['ab12']
+    })
+  }
+  expect(botSessionAccountId(other, 'codex', 'folder:work-home')).toBe('cx')
+  expect(botSessionAccountId(other, 'opencode', 'folder:work-home')).toBe('AB12')
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  expect(botSessionAccountId(other, 'claude', 'folder:work-home')).toBeNull()
+  vi.restoreAllMocks()
 
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   settings.claudeManagedAccounts = [savedAccount('personal')]
@@ -99,4 +134,23 @@ it("launches on the session's own Claude account whatever account is selected", 
   })
   expect(selected.CLAUDE_CONFIG_DIR).toBe(router.accountHome('personal'))
   expect(selected[CLAUDE_PROFILE_POINTER_ENV]).toBe(router.pointerPath)
+})
+
+it('starts an OpenCode chat on its own saved account, or the selection once that account is gone', () => {
+  const managedAccounts = {
+    list: () => ({
+      accounts: [
+        { id: 'personal-id', label: 'Personal', integrations: [], createdAt: 0 },
+        { id: 'work-id', label: 'Work', integrations: [], createdAt: 0 }
+      ],
+      activeAccountId: 'personal-id'
+    }),
+    restoreOriginalEnvironment: () => {},
+    environmentForAccount: () => ({})
+  }
+  const locator = (accountId?: string) =>
+    resolveStructuredOpenCodeAccountHome({ managedAccounts, accountId }).locator
+  expect(locator('work-id')).toEqual({ kind: 'managed', managedProfileId: 'work-id' })
+  expect(locator('removed-id')).toEqual({ kind: 'managed', managedProfileId: 'personal-id' })
+  expect(locator()).toEqual({ kind: 'managed', managedProfileId: 'personal-id' })
 })

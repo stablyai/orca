@@ -2132,7 +2132,8 @@
       "noDiscordBots": "No bots on Discord yet",
       "noTelegramBots": "No bots on Telegram yet",
       "noLarkBots": "No bots on Feishu / Lark yet",
-      "account": "Claude account",
+      "account": "{{provider}} account",
+      "accountDescriptionNewChats": "The account this bot’s chats, automations and workers run on. New chats start on it; a chat keeps the account it started on.",
       "accountDescription": "The account this bot’s chats, automations and workers run on. Running chats move to it on their next message.",
       "accountComputer": "This computer’s selected account",
       "accountRemoved": "The account {{name}} was set to use is no longer saved on this computer, so it runs on this computer’s selected account. Pick another account to change that."

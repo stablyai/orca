@@ -1,4 +1,4 @@
-import { isBotAccountProvider } from '../../../../shared/bots/bot-accounts'
+import { botAccountProviderOfAgent } from '../../../../shared/bots/bot-accounts'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { structuredAgentRuntimeMetadata } from '../../agent-session/installation/structured-agent-runtime-metadata'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
@@ -25,9 +25,10 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     }
     return async ({ launchEnv, location }, permissionMode?: string) => {
       // A bot's own account is the host's to use: a WSL chat keeps its distro's selection.
+      const provider = botAccountProviderOfAgent(agent)
       const accountId =
-        isBotAccountProvider(agent) && !location?.wslDistro
-          ? this.botSessionAccountId(agent, location?.workspaceId)
+        provider && !location?.wslDistro
+          ? this.botSessionAccountId(provider, location?.workspaceId)
           : null
       return registration.resolveAccountHome(
         {

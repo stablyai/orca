@@ -310,13 +310,16 @@ orca bot list --json
 orca bot set --bot <name> --model <provider/model-id> --effort high --json
 orca bot set --bot <name> --claude-account work@example.com     # id, email or label
 orca bot set --bot <name> --claude-account default              # back to the computer's selected account
+orca bot set --bot <name> --codex-account work@example.com --opencode-account "Work"
 orca bot chats --bot <name> --json
 orca bot chats open <chat-id> --bot <name> --json
 ```
 
-`orca bot set` changes an existing bot's model, reasoning effort, its own Claude account, or several of them. Omit a flag to keep its current value. On hosts that sync bot settings to open chats, chats using the bot's defaults pick up the change on their next turn.
+`orca bot set` changes an existing bot's model, reasoning effort, its own provider accounts, or several of them. Omit a flag to keep its current value. On hosts that sync bot settings to open chats, chats using the bot's defaults pick up the change on their next turn.
 
 `--claude-account` gives a bot a saved Claude account of its own, from `orca account list --agent claude`. Its chats, automation runs and the workers in its home (and in worktrees under it) then start on that account, whatever `orca account select` has picked for the computer, so a work bot and a personal bot on one computer each use their own subscription. Chats that are already running move to it on their next message. `default` puts the bot back on the computer's selected account. If the bot's account is later removed, the bot keeps working on the computer's selected account; Orca logs a warning and the bot's settings show it until you pick another. This applies to chat sessions on the bot's own computer: a `claude` you start by hand in a terminal, and chats that run in WSL, still follow the computer's selection. The same choice is in the bot's settings under **Agent**, and as `updates.accounts.claude` on the `bots.update` RPC (an account id, or `null` to clear).
+
+`--codex-account` and `--opencode-account` do the same for Codex and OpenCode (`updates.accounts.codex`, `updates.accounts.opencode`). The bot keeps one account per provider and uses the one that matches the agent a session runs, so a Claude bot whose workers run Codex can set both. A Codex chat that is already running moves to the bot's account on its next message; an OpenCode chat keeps the account it started on, so the change applies to new chats. Devin and Antigravity are not covered: bots do not run on Devin, and Antigravity signs one account in at a time for the whole computer.
 
 ## Chats
 

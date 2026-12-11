@@ -9,6 +9,8 @@ import { SLACK_MARKDOWN, SLACK_MENTION, TEXT_FILE } from './slack'
 
 const BOT_NOTES = ['A bot lives on the computer that runs the command, in ~/.orca/bots/<name>.']
 
+const BOT_ACCOUNT_FLAGS = ['claude-account', 'codex-account', 'opencode-account']
+
 export const BOT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['bot', 'create'],
@@ -54,13 +56,13 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['bot', 'set'],
-    summary: 'Set the model, reasoning effort or own Claude account an existing bot uses',
+    summary: 'Set the model, reasoning effort or own provider accounts an existing bot uses',
     usage:
-      'orca bot set --bot <name> [--model <id>] [--effort <level>] [--claude-account <id|email|label|default>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'model', 'effort', 'claude-account'],
+      'orca bot set --bot <name> [--model <id>] [--effort <level>] [--claude-account <account>] [--codex-account <account>] [--opencode-account <account>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'model', 'effort', ...BOT_ACCOUNT_FLAGS],
     notes: [
-      'Pass at least one of --model, --effort and --claude-account. A choice you leave out keeps its current value.',
-      "--claude-account gives the bot a saved Claude account of its own (see `orca account list --agent claude`): its chats, automation runs and the workers under its home start on it, whatever account this computer has selected. `default` puts the bot back on the computer's selected account. If the account is later removed, the bot uses the computer's selected account until you pick another.",
+      'Pass at least one of --model, --effort and the account flags. A choice you leave out keeps its current value.',
+      "--claude-account, --codex-account and --opencode-account each take <id|email|label|default> and give the bot a saved account of its own for that provider (see `orca account list --agent <provider>`): its chats, automation runs and the workers under its home start on it when they run that agent, whatever account this computer has selected. `default` puts the bot back on the computer's selected account. Claude and Codex chats already running move on their next message; an OpenCode chat keeps the account it started on. If the account is later removed, the bot uses the computer's selected account until you pick another.",
       'On hosts that sync bot settings to open chats, chats using the bot’s defaults pick up the change on their next turn.'
     ]
   },

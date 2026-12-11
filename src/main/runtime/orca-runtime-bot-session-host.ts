@@ -19,7 +19,8 @@ import type { BotWorkspacePlace } from '../../shared/bots/bot-spawned-agent-mute
 import { listeningClients } from './orchestration/federation/client-asks/client-ask-listeners'
 import { OrcaRuntimeWithBots } from './orca-runtime-bots'
 
-import { botSessionAccountId } from '../bots/bot-session-account'
+import { botSessionAccountId, type BotAccountSettings } from '../bots/bot-session-account'
+import { getManagedDataAccountService } from '../managed-data-accounts/service'
 import type { BotAccountProvider } from '../../shared/bots/bot-accounts'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 
@@ -50,6 +51,19 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
     return this.store?.getBots?.() ?? []
   }
 
+  /** The saved accounts on this computer a bot may be given. */
+  savedBotAccounts(): BotAccountSettings {
+    let openCodeAccountIds: string[] = []
+    try {
+      openCodeAccountIds = getManagedDataAccountService()
+        .list('opencode')
+        .accounts.map((account) => account.id)
+    } catch {
+      // An unreadable store offers no account; its bots follow the computer's selection.
+    }
+    return { ...this.store?.getSettings(), openCodeAccountIds }
+  }
+
   /** The saved `provider` account a session in `workspaceId` keeps because it works for a bot with
    *  its own; null follows this computer's selection. */
   botSessionAccountId(
@@ -64,7 +78,7 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
       {
         bots: () => this.wiredBots(),
         lineage: () => store.getAllWorkspaceLineage?.() ?? {},
-        settings: () => store.getSettings()
+        settings: () => this.savedBotAccounts()
       },
       provider,
       workspaceId

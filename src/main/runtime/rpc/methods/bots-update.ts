@@ -1,7 +1,10 @@
 // `bots.update`: the owner-only fields refused to anyone else, then the update and what follows it.
 import type { BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
 import { ownerOnly } from './bots-caller-gates'
-import { BOT_ACCOUNT_PROVIDERS } from '../../../../shared/bots/bot-accounts'
+import {
+  BOT_ACCOUNT_PROVIDERS,
+  BOT_ACCOUNT_PROVIDER_LABELS
+} from '../../../../shared/bots/bot-accounts'
 import { botAccountAvailable } from '../../../bots/bot-session-account'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
@@ -55,12 +58,12 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     if (botShareScopeOf(context)) {
       throw new InvalidArgumentError("Only this agent's owner picks the account it runs on.")
     }
-    const settings = context.runtime.requireStore().getSettings()
+    const settings = context.runtime.savedBotAccounts()
     for (const provider of BOT_ACCOUNT_PROVIDERS) {
       const accountId = u.accounts[provider]
       if (accountId && !botAccountAvailable(settings, provider, accountId)) {
         throw new InvalidArgumentError(
-          `No saved ${provider} account on this computer has id "${accountId}". Run orca account list --agent ${provider}.`
+          `No saved ${BOT_ACCOUNT_PROVIDER_LABELS[provider]} account on this computer has id "${accountId}". Run orca account list --agent ${provider}.`
         )
       }
     }

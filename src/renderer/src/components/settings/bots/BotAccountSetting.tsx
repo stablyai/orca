@@ -1,4 +1,4 @@
-// A bot's own Claude account: its sessions launch on it instead of the computer's selected account.
+// A bot's own account for its agent: its sessions launch on it instead of the computer's selected account.
 import { useContext, useEffect, useState } from 'react'
 import {
   Select,
@@ -15,44 +15,77 @@ import { useTranslate } from '@/i18n/use-translate'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { getManagedAccountInlineLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
 import type {
-  ClaudeManagedAccountSummary,
-  ClaudeRateLimitAccountsState
+  ClaudeRateLimitAccountsState,
+  CodexRateLimitAccountsState,
+  ManagedDataAccountsState
 } from '../../../../../shared/agent-accounts/managed-account-types'
 import type { Bot } from '../../../../../shared/bot-types'
+import {
+  BOT_ACCOUNT_PROVIDER_LABELS,
+  botAccountProviderOfAgent,
+  type BotAccountProvider
+} from '../../../../../shared/bots/bot-accounts'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 
 const COMPUTER_ACCOUNT = 'computer'
 
+type SavedAccount = { id: string; label: string }
+
+async function readSavedAccounts(
+  hostId: Bot['hostId'],
+  provider: BotAccountProvider
+): Promise<SavedAccount[]> {
+  if (provider === 'opencode') {
+    const data = await callBotRpc<Partial<Record<'opencode', ManagedDataAccountsState>>>(
+      { hostId },
+      'accounts.listData'
+    )
+    return (data.opencode?.accounts ?? []).map(({ id, label }) => ({ id, label }))
+  }
+  const { claude, codex } = await callBotRpc<{
+    claude: ClaudeRateLimitAccountsState
+    codex: CodexRateLimitAccountsState
+  }>({ hostId }, 'accounts.list', { refreshUsage: false })
+  // A bot's sessions are host children, which cannot use a login kept inside WSL.
+  const accounts =
+    provider === 'claude'
+      ? claude.accounts.filter((account) => account.managedAuthRuntime !== 'wsl')
+      : codex.accounts.filter((account) => account.managedHomeRuntime !== 'wsl')
+  return accounts.map((account) => ({
+    id: account.id,
+    label: getManagedAccountInlineLabel(account)
+  }))
+}
+
 /** The saved host accounts on the bot's own computer; undefined until read, or when it cannot be. */
-function useBotHostClaudeAccounts(bot: Bot): readonly ClaudeManagedAccountSummary[] | undefined {
-  const [answer, setAnswer] = useState<{
-    hostId: string
-    accounts: readonly ClaudeManagedAccountSummary[]
-  }>()
-  const { hostId } = bot
+function useBotHostAccounts(
+  hostId: Bot['hostId'],
+  provider: BotAccountProvider | null
+): readonly SavedAccount[] | undefined {
+  const [answer, setAnswer] = useState<{ scope: string; accounts: readonly SavedAccount[] }>()
+  const scope = `${hostId}\u0000${provider}`
   useEffect(() => {
+    if (!provider) {
+      return
+    }
     let current = true
-    void callBotRpc<{ claude: ClaudeRateLimitAccountsState }>({ hostId }, 'accounts.list', {
-      refreshUsage: false
-    })
-      .then(({ claude }) => {
+    void readSavedAccounts(hostId, provider)
+      .then((accounts) => {
         if (current) {
-          // A bot's sessions are host children, which cannot use a login kept inside WSL.
-          const accounts = claude.accounts.filter((account) => account.managedAuthRuntime !== 'wsl')
-          setAnswer({ hostId, accounts })
+          setAnswer({ scope, accounts })
         }
       })
       .catch(() => undefined)
     return () => {
       current = false
     }
-  }, [hostId])
-  return answer?.hostId === hostId ? answer.accounts : undefined
+  }, [hostId, provider, scope])
+  return answer?.scope === scope ? answer.accounts : undefined
 }
 
-/** Shown for a Claude bot once its computer has a saved account, or while the bot still names one. */
+/** Shown for a bot whose agent has saved accounts on its computer, or while the bot still names one. */
 export function BotAccountSetting({
   bot,
   update
@@ -62,30 +95,38 @@ export function BotAccountSetting({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const controlsOff = useContext(SettingsControlsOffContext)
-  const accounts = useBotHostClaudeAccounts(bot)
-  const own = bot.accounts?.claude
-  if (bot.agent !== 'claude' || !accounts || (accounts.length === 0 && !own)) {
+  const provider = botAccountProviderOfAgent(bot.agent)
+  const accounts = useBotHostAccounts(bot.hostId, provider)
+  const own = provider ? bot.accounts?.[provider] : undefined
+  if (!provider || !accounts || (accounts.length === 0 && !own)) {
     return null
   }
   const removed = own !== undefined && !accounts.some((account) => account.id === own)
-  const title = t('settings.bots.account', 'Claude account')
+  const title = t('settings.bots.account', '{{provider}} account', {
+    provider: BOT_ACCOUNT_PROVIDER_LABELS[provider]
+  })
   return (
     <SettingsInsetGroup>
       <div className="flex flex-col gap-2 px-3 py-2.5">
         <div className="min-w-0 text-[13px]">
           <div className="font-medium leading-[18px]">{title}</div>
           <p className="text-xs leading-4 text-muted-foreground">
-            {t(
-              'settings.bots.accountDescription',
-              'The account this bot’s chats, automations and workers run on. Running chats move to it on their next message.'
-            )}
+            {provider === 'opencode'
+              ? t(
+                  'settings.bots.accountDescriptionNewChats',
+                  'The account this bot’s chats, automations and workers run on. New chats start on it; a chat keeps the account it started on.'
+                )
+              : t(
+                  'settings.bots.accountDescription',
+                  'The account this bot’s chats, automations and workers run on. Running chats move to it on their next message.'
+                )}
           </p>
         </div>
         <Select
           value={own && !removed ? own : COMPUTER_ACCOUNT}
           disabled={controlsOff}
           onValueChange={(value) =>
-            void update({ accounts: { claude: value === COMPUTER_ACCOUNT ? null : value } })
+            void update({ accounts: { [provider]: value === COMPUTER_ACCOUNT ? null : value } })
           }
         >
           <SelectTrigger size="sm" className="w-full" aria-label={title}>
@@ -97,7 +138,7 @@ export function BotAccountSetting({
             </SelectItem>
             {accounts.map((account) => (
               <SelectItem key={account.id} value={account.id}>
-                {getManagedAccountInlineLabel(account)}
+                {account.label}
               </SelectItem>
             ))}
           </SelectContent>
