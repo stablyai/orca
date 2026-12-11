@@ -1,4 +1,4 @@
-import { nativeImage, type NativeImage, type WebContents } from 'electron'
+import { nativeImage, type WebContents } from 'electron'
 import type { CapturePaintHold } from '../debugger/guest-paint-hold'
 import type { CaptureViewport } from './cdp-capture-scale'
 import {
@@ -6,15 +6,19 @@ import {
   measureCaptureViewport,
   SCREENSHOT_TIMEOUT_MESSAGE
 } from './cdp-screenshot'
+import { stitchScreenshotTilesViaWorker } from './cdp-screenshot-stitch-client'
+import { MAX_STITCH_EDGE_PX, MAX_STITCH_PIXELS } from './cdp-screenshot-stitch-worker-protocol'
 
-// Bounds the bitmap stitched in main; 16384 is also Chromium's largest texture edge.
-const MAX_FULL_PAGE_EDGE_PX = 16_384
-// Stitching and encoding run on main: 32 MP is roughly 150 ms of work and a 128 MB canvas.
-const MAX_FULL_PAGE_PIXELS = 32 * 1024 * 1024
+// Bounds the stitched bitmap; 16384 is also Chromium's largest texture edge.
+const MAX_FULL_PAGE_EDGE_PX = MAX_STITCH_EDGE_PX
+// Caps worker heap and transfer payload; 32 MP is a 128 MB RGBA canvas.
+const MAX_FULL_PAGE_PIXELS = MAX_STITCH_PIXELS
 // Each tile is a capture of its own; keeps a long page in a small pane under the CLI's timeout.
 const MAX_FULL_PAGE_TILES = 32
+const MAX_SHRINK_ITERATIONS = 32
 // Stops issuing tiles in time for one last tile to finish before the CLI's 60-second request timeout.
 const FULL_PAGE_TIMEOUT_MS = 45_000
+const STITCH_BUDGET_RESERVE_MS = 4_000
 
 /** CSS pixels a tile asks for, and the device pixels it fills in the stitched image. */
 type Span = { start: number; length: number; offset: number; size: number }
@@ -53,7 +57,7 @@ export function planFullPageTiles(viewport: CaptureViewport): FullPageTilePlan {
     MAX_FULL_PAGE_EDGE_PX / imageHeight,
     Math.sqrt(MAX_FULL_PAGE_PIXELS / (imageWidth * imageHeight))
   )
-  for (;;) {
+  for (let attempt = 0; attempt < MAX_SHRINK_ITERATIONS; attempt++) {
     const pixelsPerCssPixel = viewport.pixelsPerCssPixel * shrink
     const plan = {
       scale: viewport.scale * shrink,
@@ -69,41 +73,27 @@ export function planFullPageTiles(viewport: CaptureViewport): FullPageTilePlan {
       )
     }
     const tiles = plan.columns.length * plan.rows.length
+    const outputWidth = plan.columns.reduce((sum, column) => sum + column.size, 0)
+    const outputHeight = plan.rows.reduce((sum, row) => sum + row.size, 0)
+    const fitsOutputBudget =
+      outputWidth <= MAX_FULL_PAGE_EDGE_PX &&
+      outputHeight <= MAX_FULL_PAGE_EDGE_PX &&
+      outputWidth * outputHeight <= MAX_FULL_PAGE_PIXELS
     // Without a surface the tiles stay viewport-sized whatever the scale, so shrinking cannot help.
-    if (tiles <= MAX_FULL_PAGE_TILES || !surface) {
+    if (fitsOutputBudget && (tiles <= MAX_FULL_PAGE_TILES || !surface)) {
       return plan
     }
-    shrink *= Math.sqrt(MAX_FULL_PAGE_TILES / tiles) * 0.99
+    shrink *= !fitsOutputBudget
+      ? Math.min(
+          outputWidth > MAX_FULL_PAGE_EDGE_PX ? MAX_FULL_PAGE_EDGE_PX / outputWidth : 1,
+          outputHeight > MAX_FULL_PAGE_EDGE_PX ? MAX_FULL_PAGE_EDGE_PX / outputHeight : 1,
+          outputWidth * outputHeight > MAX_FULL_PAGE_PIXELS
+            ? Math.sqrt(MAX_FULL_PAGE_PIXELS / (outputWidth * outputHeight))
+            : 1
+        ) * 0.999
+      : Math.sqrt(MAX_FULL_PAGE_TILES / tiles) * 0.99
   }
-}
-
-/** Places each tile at its planned pixel offset; a tile a pixel short repeats its edge. */
-function stitchTiles(plan: FullPageTilePlan, tiles: NativeImage[][]): NativeImage {
-  const width = plan.columns.reduce((sum, column) => sum + column.size, 0)
-  const height = plan.rows.reduce((sum, row) => sum + row.size, 0)
-  const canvas = Buffer.alloc(width * height * 4)
-  plan.rows.forEach((row, rowIndex) => {
-    plan.columns.forEach((column, columnIndex) => {
-      const tile = tiles[rowIndex][columnIndex]
-      const { width: tileWidth, height: tileHeight } = tile.getSize()
-      const bitmap = tile.toBitmap()
-      const copyWidth = Math.min(column.size, tileWidth)
-      for (let line = 0; line < row.size; line++) {
-        const source = Math.min(line, tileHeight - 1) * tileWidth * 4
-        const target = ((row.offset + line) * width + column.offset) * 4
-        bitmap.copy(canvas, target, source, source + copyWidth * 4)
-        for (let pixel = copyWidth; pixel < column.size; pixel++) {
-          bitmap.copy(
-            canvas,
-            target + pixel * 4,
-            source + (copyWidth - 1) * 4,
-            source + copyWidth * 4
-          )
-        }
-      }
-    })
-  })
-  return nativeImage.createFromBitmap(canvas, { width, height })
+  throw new Error('The page is too large to capture as one image.')
 }
 
 export async function captureFullPageScreenshot(
@@ -133,12 +123,12 @@ export async function captureFullPageScreenshot(
     }
     const deadline = Date.now() + FULL_PAGE_TIMEOUT_MS
     const single = plan.rows.length === 1 && plan.columns.length === 1
-    const tiles: NativeImage[][] = []
+    const tiles: Uint8Array[][] = []
     // Sequential: a capture sent while a clipped one is pending leaves its emulation applied.
     for (const row of plan.rows) {
-      const tileRow: NativeImage[] = []
+      const tileRow: Uint8Array[] = []
       for (const column of plan.columns) {
-        if (Date.now() > deadline) {
+        if (Date.now() > deadline - (single ? 0 : STITCH_BUDGET_RESERVE_MS)) {
           throw new Error(SCREENSHOT_TIMEOUT_MESSAGE)
         }
         const frame = await captureUntilDrawn(
@@ -162,13 +152,34 @@ export async function captureFullPageScreenshot(
         if (single) {
           return { data: frame.data, format }
         }
-        tileRow.push(nativeImage.createFromBuffer(Buffer.from(frame.data, 'base64')))
+        tileRow.push(Buffer.from(frame.data, 'base64'))
       }
       tiles.push(tileRow)
     }
-    const page = stitchTiles(plan, tiles)
-    const encoded = format === 'jpeg' ? page.toJPEG(90) : page.toPNG()
-    return { data: encoded.toString('base64'), format }
+    const stitched = await stitchScreenshotTilesViaWorker(
+      {
+        columns: plan.columns.map(({ offset, size }) => ({ offset, size })),
+        rows: plan.rows.map(({ offset, size }) => ({ offset, size }))
+      },
+      tiles,
+      format === 'jpeg' ? 'bgra' : 'png',
+      Math.max(1_000, deadline - Date.now())
+    )
+    const stitchedBuffer = Buffer.from(
+      stitched.bytes.buffer,
+      stitched.bytes.byteOffset,
+      stitched.bytes.byteLength
+    )
+    if (stitched.format === 'png') {
+      return { data: stitchedBuffer.toString('base64'), format: 'png' }
+    }
+    const encoded = nativeImage
+      .createFromBitmap(stitchedBuffer, {
+        width: stitched.width,
+        height: stitched.height
+      })
+      .toJPEG(90)
+    return { data: encoded.toString('base64'), format: 'jpeg' }
   } finally {
     release()
   }
