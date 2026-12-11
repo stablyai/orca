@@ -172,7 +172,7 @@ export class RuntimeBrowserTabCreation {
       undefined,
       params.split ? { direction: params.split, fromTabId: params.splitFromTabId } : undefined,
       undefined,
-      // Switch point: a window's page joins, or follows, the tab a paired desktop named.
+      // A window's page joins, or follows, the tab a paired desktop named.
       { browserTabId: params.browserTabId, afterTabId: params.afterTabId }
     )
 
@@ -237,7 +237,7 @@ export class RuntimeBrowserTabCreation {
         ...(browserPageId ? { browserPageId } : {})
       })
     const serveTabs = this.host.serveBrowserTabs
-    // Switch point: main writes the tab under the page's id before the page starts.
+    // Main writes the tab under the page's id before the page starts.
     if (worktreeId && serveTabs) {
       const pageId = params.page ?? randomUUID()
       const created = await serveTabs.openThenStart(

@@ -38,7 +38,7 @@ function endPreviewTabsOfFile(s: AppState, fileId: string): AppState['unifiedTab
       if (
         tab.entityId !== fileId ||
         !isEditorTabContentType(tab.contentType) ||
-        // Switch point: main's frame ends a preview main owns.
+        // Main's frame ends a preview main owns.
         !endsPreviewHere(s, worktreeId)
       ) {
         return tab
@@ -192,7 +192,7 @@ export function createOpenFileMutations(
             : {})
         }
       })
-      // Switch point: main makes the edited preview tabs permanent.
+      // Main makes the edited preview tabs permanent.
       if (promoted.length > 0) {
         promotePreviewTabsThroughLayoutOwner(get(), set, promoted)
       }
@@ -239,7 +239,7 @@ export function createOpenFileMutations(
             : f
         )
       }))
-      // Switch point: teach main's layout model that Keep name cleared untitled status.
+      // Teach main's layout model that Keep name cleared untitled status.
       if (target?.isUntitled === true) {
         const keep = (): void => {}
         sendLayoutApply(

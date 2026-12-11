@@ -64,7 +64,7 @@ function liveFactsOf(layout: PublishedWorkspaceLayout, sources: LiveFactSources)
   const titles = layout.tabs.flatMap((tab) =>
     (tab.terminal?.panes ?? []).map((pane) => (pane.ptyId ? sources.liveTitle(pane.ptyId) : null))
   )
-  // Switch point: a pane's start facts are live state, laid over as its title is.
+  // A pane's start facts are live state, laid over as its title is.
   const starts = paneStartFactsOf(layout, sources)
   return { titles, starts }
 }

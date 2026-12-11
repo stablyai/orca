@@ -23,7 +23,7 @@ export function createTabPinActions(
         return state
       }
       const { tab, worktreeId } = found
-      // Switch point: main makes a pinned preview permanent; its frame clears the flag.
+      // Main makes a pinned preview permanent; its frame clears the flag.
       const shouldEndPreview = isPinned && endsPreviewHere(state, worktreeId)
       const tabs = (state.unifiedTabsByWorktree[worktreeId] ?? []).map((candidate) =>
         candidate.id !== tabId
@@ -89,7 +89,7 @@ export function createTabPinActions(
   return {
     pinTab: (tabId, opts) => {
       const exists = get().getTab(tabId) !== null
-      // Switch point: main pins its copy and its frame draws it, else this window's copy is all there is.
+      // Main pins its copy and its frame draws it, else this window's copy is all there is.
       if (opts?.layoutOwnerHandled || !sendPinned(tabId, true)) {
         pinTabHere(tabId)
       }

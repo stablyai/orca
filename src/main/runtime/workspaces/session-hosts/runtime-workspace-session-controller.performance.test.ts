@@ -105,7 +105,6 @@ describe('RuntimeWorkspaceSessionController host-id routing', () => {
     })
     const nonRuntimeController = new RuntimeWorkspaceSessionController({
       getStore: () => nonRuntimeStore,
-      resolveFolderConnectionId: () => null,
       hasRuntimeOwnedPtyCandidate: () => false
     })
 
@@ -122,7 +121,6 @@ describe('RuntimeWorkspaceSessionController host-id routing', () => {
     })
     const runtimeController = new RuntimeWorkspaceSessionController({
       getStore: () => runtimeStore,
-      resolveFolderConnectionId: () => null,
       hasRuntimeOwnedPtyCandidate: () => false
     })
 
@@ -153,7 +151,6 @@ describe('RuntimeWorkspaceSessionController host-id routing', () => {
     })
     const controller = new RuntimeWorkspaceSessionController({
       getStore: () => storeWithRegistrations,
-      resolveFolderConnectionId: () => null,
       hasRuntimeOwnedPtyCandidate: () => false
     })
 
@@ -171,7 +168,6 @@ describe('RuntimeWorkspaceSessionController host-id routing', () => {
     })
     const fallbackController = new RuntimeWorkspaceSessionController({
       getStore: () => fallbackStore,
-      resolveFolderConnectionId: () => null,
       hasRuntimeOwnedPtyCandidate: () => false
     })
 

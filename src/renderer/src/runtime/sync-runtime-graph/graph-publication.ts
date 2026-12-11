@@ -58,7 +58,7 @@ export async function syncRuntimeGraph(): Promise<void> {
     ambiguousTerminalTabIds,
     publicationInputs
   )
-  // Switch point: main writes the rows of what it owns; this window reports what it shows.
+  // Main writes the rows of what it owns; this window reports what it shows.
   const windowViews = changedWindowWorkspaceViews(
     state,
     publicationInputs!,
@@ -67,7 +67,7 @@ export async function syncRuntimeGraph(): Promise<void> {
   const publication = partitionMobileSessionPublication(mobileSessionTabs)
   const fontSize = state.settings?.terminalFontSize ?? 14
   const gridSizes = getCachedTerminalGroupGridSizes(fontSize, state.settings)
-  // Switch point: main answers mobileRelay.projectSections from its own catalog.
+  // Main answers mobileRelay.projectSections from its own catalog.
   const projectSectionCatalog = ORCA_SIDEBAR_INPUTS_IS_MAIN
     ? null
     : getProjectSectionCatalogFromState(state)
@@ -111,7 +111,7 @@ export async function syncRuntimeGraph(): Promise<void> {
       continue
     }
     const manager = registeredTab.getManager()
-    // Switch point: main lists this workspace's panes; the window says only which it shows.
+    // Main lists this workspace's panes; the window says only which it shows.
     if (mainListsWorkspaceTerminals(state, registeredTab.worktreeId)) {
       addMountedPanes(graph, registeredTab.tabId, manager?.getPanes() ?? [], state)
       continue

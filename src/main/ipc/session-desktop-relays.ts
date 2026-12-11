@@ -8,8 +8,6 @@ import {
 } from '../runtime/window-ownership/window-view-record-fence'
 import type { Store } from '../persistence/loading-store/store'
 import {
-  LOCAL_EXECUTION_HOST_ID,
-  normalizeExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../shared/execution-host/execution-host'
@@ -66,35 +64,6 @@ export type DesktopRelayHostApply = (
   host: DesktopRelayHostWrite,
   base: WorkspaceSessionState
 ) => DesktopRelayHostApplied
-
-/** A relay write that rides with a partition's entries patch: null when absent or for another host. */
-export function parseCarriedDesktopRelays(
-  relays: unknown,
-  hostId: string | null | undefined
-): DesktopRelayHostWrite | null {
-  if (relays === undefined) {
-    return null
-  }
-  const { hostId: relayHostId, ...host } = desktopRelayHostSchema.parse(relays)
-  const target = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
-  if (parseExecutionHostId(relayHostId)?.id !== target) {
-    throw new Error(`relay_host_mismatch:${relayHostId}`)
-  }
-  return host
-}
-
-/** How main took relay ids a partition save carried; absent when it carried none. */
-export function carriedRelayStatus(
-  applied: Pick<DesktopRelayHostApplied, 'patch' | 'refused'> | null
-): 'applied' | 'unchanged' | 'refused' | undefined {
-  return !applied
-    ? undefined
-    : applied.refused
-      ? 'refused'
-      : applied.patch
-        ? 'applied'
-        : 'unchanged'
-}
 
 export type DesktopRelayOwnershipGate = {
   readonly resolveFullWindowKey: (event: IpcMainInvokeEvent) => string | null

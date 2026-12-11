@@ -35,7 +35,7 @@ export abstract class OrcaRuntimeWithHeadlessPaneMoveToNewTab extends OrcaRuntim
     const worktreeId =
       explicitWorktreeId ?? (await this.resolveWorkspaceSelector(worktreeSelector)).id
     if (windowOwns(worktreeId) && this.hasAuthoritativeWindow()) {
-      // Switch point: the relay hands the move to a window that owns the layout. Where main owns
+      // The relay hands the move to a window that owns the layout. Where main owns
       // it, the window's move goes back through main and cannot keep the client's tab id.
 
       return { status: 'not_held' }

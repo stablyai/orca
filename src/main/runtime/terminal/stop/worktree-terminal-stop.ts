@@ -67,7 +67,7 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
         includeAgentSenders: false
       })
       const targetPtyIds = collectWorktreePtyIds(
-        // Switch point: main's bound terminals too, registered or not.
+        // Main's bound terminals too, registered or not.
         withMainBoundLeaves(this, this.iterBoundLeaves()),
         this.ptysById,
         worktree.id,
@@ -174,7 +174,7 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
         ? options
         : this.getWorktreeHostFence(worktree)
     const ptyIds = collectWorktreePtyIds(
-      // Switch point: main's bound terminals too, registered or not.
+      // Main's bound terminals too, registered or not.
       withMainBoundLeaves(this, this.iterBoundLeaves()),
       this.ptysById,
       worktree.id,

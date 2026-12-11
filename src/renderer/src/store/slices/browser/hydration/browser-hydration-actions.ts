@@ -87,7 +87,7 @@ export function createBrowserHydrationActions(
         if (replaceKeys && !replaceKeys.has(worktreeId)) {
           continue
         }
-        // Switch point: main's layout load gives a tabless record its tab; its frame draws it.
+        // Main's layout load gives a tabless record its tab; its frame draws it.
         if (!runtimeEnvironmentIdUnlessTwin(state, worktreeId)) {
           continue
         }

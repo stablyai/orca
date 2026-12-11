@@ -40,7 +40,7 @@ export function createRestoredEditorOwner(
           set((state) => projectReparent(state).patch)
         }
       }
-      // Switch point: main moves the tabs and its frame rekeys the content.
+      // Main moves the tabs and its frame rekeys the content.
       const sent = reparentRestoredEditorThroughLayoutOwner(
         set,
         get,

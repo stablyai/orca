@@ -133,7 +133,7 @@ export const SESSION_TAB_CLOSE_METHODS = [
             {
               person: tabTarget.person,
               reason: params.reason,
-              // COMPAT(layout-owner): session.tabs clients' publication fence on closes; remove once no supported client (phone or older desktop) speaks session.tabs.
+              // COMPAT(session-tabs-clients): session.tabs clients' publication fence on closes; remove once no supported client (phone or older desktop) speaks session.tabs.
               expectedPublicationEpoch: params.publicationEpoch,
               expectedTerminalHandle: params.terminal,
               ...(tabTarget.clientNavigationId
@@ -166,7 +166,7 @@ export const SESSION_TAB_CLOSE_METHODS = [
       )
     }
   }),
-  // Main-owned workspaces only; switch-off builds do not register or expose this method.
+  // Commits a main-owned workspace close and waits for publication.
   defineLayoutWriteMethod({
     name: 'session.tabs.reopenClosed',
     permission: 'workspace',

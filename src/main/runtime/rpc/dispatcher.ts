@@ -264,7 +264,7 @@ export class RpcDispatcher {
       legacyCoordinator,
       (callerFingerprint, mutation) => {
         const legacyCoordinatorRunId = legacyCoordinator?.revalidate()
-        // Switch point: with main owning the layout, no reply goes out before the writes its call queued commit.
+        // With main owning the layout, no reply goes out before the writes its call queued commit.
         // A layout-write method's reply already waits, and names the frame after its writes.
         const answer = (call: () => unknown): unknown =>
           method.answersLayoutWrite !== true ? afterRequestWrites(async () => call()) : call()

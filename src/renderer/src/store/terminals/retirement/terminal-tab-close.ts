@@ -278,7 +278,7 @@ export function createTerminalTabCloseActions(
         }
       }
       if (intentReason && closingWorktreeId && opts?.remoteCloseOwnedByHost !== true) {
-        // Switch point: main records the close through layout.apply.
+        // Main records the close through layout.apply.
         if (
           !recordTerminalTabCloseThroughLayoutOwner(get(), closingWorktreeId, tabId, intentReason)
         ) {

@@ -1,5 +1,5 @@
 // Durable edit of a host partition's WorkspaceSessionState.
-// Under ORCA_LAYOUT_OWNER_IS_MAIN, avoids 2x structuredClone(12-16 MB) and unscoped full-partition
+// Avoids 2x structuredClone(12-16 MB) and unscoped full-partition
 // normalization/SQLite rewrites for pure immutable sleep/resume edits while preserving fieldwise rollback.
 
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'

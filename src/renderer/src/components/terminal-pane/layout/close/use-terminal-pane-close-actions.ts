@@ -126,7 +126,7 @@ export function useTerminalPaneCloseActions(controller: TerminalPaneBindingContr
             getTransports: () => paneTransportsRef.current
           })
         : undefined
-      // Switch point: main closes the pane first; the window removes it when main's frame does.
+      // Main closes the pane first; the window removes it when main's frame does.
       if (
         leafId &&
         sendUserPaneCloseToLayoutOwner(

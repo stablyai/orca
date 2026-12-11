@@ -78,7 +78,7 @@ export async function openNewTerminalTabInWorkspace(
     return
   }
   const terminal = get().createTab(worktreeId, groupId, undefined, split ? { split } : undefined)
-  // Switch point: main-first creation selects and focuses once main's frame draws the tab.
+  // Main-first creation selects and focuses once main's frame draws the tab.
   if (!(get().tabsByWorktree[worktreeId] ?? []).some((tab) => tab.id === terminal.id)) {
     return
   }

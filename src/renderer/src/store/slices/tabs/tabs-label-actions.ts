@@ -195,7 +195,7 @@ export function createTabsLabelActions(
           get().recordFeatureInteraction?.('terminal-tabs')
         }
       }
-      // Switch point: main reorders the group first and its frame draws the new order.
+      // Main reorders the group first and its frame draws the new order.
       if (!opts?.layoutOwnerHandled) {
         const state = get()
         for (const [worktreeId, groups] of ownWorkspaceEntries(state.groupsByWorktree)) {
@@ -236,14 +236,14 @@ export function createTabsLabelActions(
 
     setTabViewMode: (tabId, mode) => {
       const local = (): void => setTabViewModeHere(tabId, mode)
-      // Switch point: main switches its copy first, then the window shows the same mode.
+      // Main switches its copy first, then the window shows the same mode.
       if (!sendViewMode(tabId, mode, local)) {
         local()
       }
     },
 
     toggleTabViewMode: (tabId) => {
-      // Switch point: as setTabViewMode, with the mode chosen before main is asked.
+      // As setTabViewMode, with the mode chosen before main is asked.
       if (!sendViewModeToggle(tabId)) {
         toggleTabViewModeHere(tabId)
       }

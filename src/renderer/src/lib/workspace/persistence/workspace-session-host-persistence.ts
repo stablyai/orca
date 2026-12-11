@@ -38,19 +38,12 @@ import {
   type HostPersistenceState
 } from './workspace-session-host-entries-write'
 import {
-  afterDesktopRelayProbe,
-  probeDesktopRelays,
-  desktopRelayWriteFor,
-  replaceDesktopRelays
-} from './desktop-relay-writes'
-import {
   planAcknowledgedHostPatch,
-  setSnapshotsWithRelays,
+  setSnapshots,
   settleSessionWrites,
   type SessionWriteOutcome,
   type SnapshotSetApi
 } from './desktop-relay-write-plan'
-import type { DesktopRelayWrite } from '../../../../../shared/workspace-session/desktop-relay-write'
 import {
   routingTeammateViews,
   withTeammateViewGlobalsRouted,
@@ -135,12 +128,6 @@ export function patchWorkspaceSessionByHost(
   if (isNoopMainOwnedWholePatch(patch, state, Boolean(acknowledged && api.patchEntries))) {
     return { localWrite: Promise.resolve(), written: Promise.resolve(undefined) }
   }
-  const afterProbe = afterDesktopRelayProbe(api, patch, () =>
-    patchWorkspaceSessionByHost(api, patch, state, acknowledged, inputs)
-  )
-  if (afterProbe) {
-    return afterProbe
-  }
   const routing = buildHostSessionRouting(state)
   const slices = withoutUnownedSecondaryPartitions(
     splitWorkspaceSessionForWrite(patch as WorkspaceSessionState, state, 'patch', routing)
@@ -151,41 +138,32 @@ export function patchWorkspaceSessionByHost(
 
   settleWindowLayoutCopies(patch, slices, routed)
 
-  const { relayPlan, settleAcknowledgement } = planAcknowledgedHostPatch(
+  const { settleAcknowledgement } = planAcknowledgedHostPatch(
     api,
     slices,
-    desktopRelayWriteFor(api, patch, slices, state),
     acknowledged,
     routing,
     inputs,
     patch
   )
   const local = (slices[LOCAL_EXECUTION_HOST_ID] ?? patch) as WorkspaceSessionPatch
-  const carriedLocal = relayPlan?.carried.get(LOCAL_EXECUTION_HOST_ID)
   const localSlice = patchHostSlice(
     api,
     local,
     LOCAL_EXECUTION_HOST_ID,
     acknowledged,
-    carriedLocal,
     (diffPatch) => completeSecondarySelectionFields(diffPatch, state)
   )
   const localWrite = localSlice.then(() => {})
   const hostWrites = nonLocalHostSessionEntries(slices).map(([hostId, slice]) =>
-    patchHostSlice(
-      api,
-      withoutNonLocalMainOwnedGlobals(slice),
-      hostId,
-      acknowledged,
-      relayPlan?.carried.get(hostId)
-    ).catch((err: unknown) => {
-      console.warn(`[session] host partition patch failed for ${hostId}:`, err)
-      throw err
-    })
+    patchHostSlice(api, withoutNonLocalMainOwnedGlobals(slice), hostId, acknowledged).catch(
+      (err: unknown) => {
+        console.warn(`[session] host partition patch failed for ${hostId}:`, err)
+        throw err
+      }
+    )
   )
-  // After the partition patches, so main applies relay ids to the rows they just wrote.
-  const separate = relayPlan?.sendRest()
-  const written = settleSessionWrites([localSlice, ...hostWrites, separate], relayPlan)
+  const written = settleSessionWrites([localSlice, ...hostWrites])
   settleAcknowledgement?.(written)
   // Why: a host failure must not surface as an unhandled rejection on the upload chain's promise.
   localWrite.catch(() => {})
@@ -198,24 +176,20 @@ export async function persistWorkspaceSessionByHost(
   payload: WorkspaceSessionState,
   state: HostPersistenceState
 ): Promise<void> {
-  const separate = await probeDesktopRelays(api)
-  const { snapshots, desktopRelays } = buildWorkspaceSessionHostSnapshots(payload, state, separate)
-  await setSnapshotsWithRelays(api, snapshots, desktopRelays)
+  const { snapshots } = buildWorkspaceSessionHostSnapshots(payload, state)
+  await setSnapshots(api, snapshots)
   await api.flush()
 }
 
-/** Build local-first full-session snapshots for the beforeunload / quit paths. With
- *  `relaysSeparate`, the relay ids leave them for one write main applies by ownership. */
+/** Build local-first full-session snapshots for the beforeunload / quit paths. */
 export function buildWorkspaceSessionHostSnapshots(
   payload: WorkspaceSessionState,
-  state: HostPersistenceState,
-  relaysSeparate = false
-): { snapshots: WorkspaceSessionHostSnapshot[]; desktopRelays: DesktopRelayWrite | null } {
+  state: HostPersistenceState
+): { snapshots: WorkspaceSessionHostSnapshot[] } {
   // Why 'replace': quit snapshots are applied as full partition sets.
   const slices = withoutUnownedSecondaryPartitions(
     splitWorkspaceSessionForWrite(payload, state, 'replace')
   )
-  const desktopRelays = relaysSeparate ? replaceDesktopRelays(slices, state) : null
   // They replace main's copy, including when the unload is vetoed and the window stays.
   windowAcknowledgedSessionEntries.forget()
   const snapshots: WorkspaceSessionHostSnapshot[] = [
@@ -226,7 +200,6 @@ export function buildWorkspaceSessionHostSnapshots(
     }))
   ]
   return {
-    desktopRelays,
     snapshots: snapshots.map(withMainOwnedView)
   }
 }

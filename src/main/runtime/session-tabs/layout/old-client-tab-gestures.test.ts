@@ -1,4 +1,4 @@
-// COMPAT(layout-owner): v1.4.280 clients' tab gestures, as recorded, through the code main runs for them; remove with session.tabs.
+// COMPAT(session-tabs-clients): v1.4.280 clients' tab gestures, as recorded, through the code main runs for them; remove with session.tabs.
 import { describe, expect, it } from 'vitest'
 import samples from '../../../../shared/workspace-layout/wire-samples/old-client-requests/v1.4.280.json'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'

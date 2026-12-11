@@ -24,7 +24,7 @@ export function frameDrawnServerTabOfPage(
   return null
 }
 
-/** Switch point: a new page of a frame-drawn server tab joins that tab under its own id, so the next frame does not draw it as a second tab. */
+/** A new page of a frame-drawn server tab joins that tab under its own id, so the next frame does not draw it as a second tab. */
 export function joinFrameDrawnServerTab(
   lookup: ((environmentId: string, pageId: string) => FrameDrawnServerTab | null) | undefined,
   token: { environmentId: string; tabId: string }

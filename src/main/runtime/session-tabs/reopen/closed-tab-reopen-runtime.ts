@@ -63,7 +63,7 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
   ): ReturnType<OrcaRuntimeWithRelayHostNotices['closeMobileSessionTab']> {
     const [worktree, tabId, options] = args
     const close = () => super.closeMobileSessionTab(...args)
-    // Switch point: only main-owned layouts keep a reopen stack; the window keeps its own.
+    // Only main-owned layouts keep a reopen stack; the window keeps its own.
     // Teammate closes are not recorded on the owner's single closed-tab stack.
     return (options?.reason ?? 'user') === 'user' &&
       (options?.person === undefined || options.person === 'owner')
@@ -99,7 +99,7 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
     command: WindowLayoutCommand,
     apply: () => Promise<LayoutApplyReply>
   ): Promise<LayoutApplyReply> {
-    // Switch point: only main-owned layouts keep a reopen stack.
+    // Only main-owned layouts keep a reopen stack.
     return recordingLayoutClose(this.closedTabReopenHost(), command, apply)
   }
 

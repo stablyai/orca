@@ -14,11 +14,7 @@ import {
   type HostSessionRouting,
   type SessionApi
 } from './workspace-session-host-persistence'
-import {
-  isEmptyEntriesPatch,
-  sendHostEntries,
-  type CarriedRelayStatus
-} from './workspace-session-host-entries-write'
+import { isEmptyEntriesPatch, sendHostEntries } from './workspace-session-host-entries-write'
 import { settleSessionWrites, type SessionWriteOutcome } from './desktop-relay-write-plan'
 import type {
   AcknowledgedWorkspaceSessionEntries,
@@ -268,13 +264,10 @@ export function patchWorkspaceSessionEntriesByHost(
     return Promise.resolve(undefined)
   }
   let skipped = false
-  const writes: Promise<CarriedRelayStatus | void>[] = prepared.map(
-    ({ hostId, diff, view, hadChanges }) =>
-      sendHostEntries(patchEntries, diff, hostId, acknowledged, undefined, view, () => {
-        skipped ||= hadChanges
-      })
+  const writes: Promise<void>[] = prepared.map(({ hostId, diff, view, hadChanges }) =>
+    sendHostEntries(patchEntries, diff, hostId, acknowledged, view, () => {
+      skipped ||= hadChanges
+    })
   )
-  return settleSessionWrites(writes, null).then(() =>
-    skipped ? { pendingFields: fields } : undefined
-  )
+  return settleSessionWrites(writes).then(() => (skipped ? { pendingFields: fields } : undefined))
 }

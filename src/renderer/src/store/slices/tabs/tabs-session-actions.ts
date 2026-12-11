@@ -30,18 +30,11 @@ function replaceWorkspaceRecordKeys<V>(
 export function createTabsSessionActions(
   set: TabsSliceSet,
   get: TabsSliceGet
-): Pick<
-  TabsSlice,
-  'reconcileWorktreeTabModel' | 'reconcileWorktreeTabModels' | 'hydrateTabsSession'
-> {
+): Pick<TabsSlice, 'reconcileWorktreeTabModel' | 'hydrateTabsSession'> {
   return {
-    reconcileWorktreeTabModels: (_worktreeIds) => {
-      // Main's frames draw the tab bar, so reconcile writes no structure of its own.
-    },
-
     reconcileWorktreeTabModel: (worktreeId) => {
       const reconciliation = projectWorktreeTabModelReconciliation(get(), worktreeId)
-      // Switch point: the counts only; main's frames draw the tab bar.
+      // Return counts only; main's frames draw the tab bar.
       return {
         renderableTabCount: reconciliation.renderableTabCount,
         activeRenderableTabId: reconciliation.activeRenderableTabId

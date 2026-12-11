@@ -1,4 +1,4 @@
-// L80: emulate the PTY host's binding commit before registration in layout-owner builds; switch-off writes nothing.
+// L80: emulate the PTY host's binding commit before registration.
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'

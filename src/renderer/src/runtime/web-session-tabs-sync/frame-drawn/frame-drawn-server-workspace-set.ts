@@ -49,7 +49,7 @@ export function isFrameDrawnServerWorkspace(environmentId: string, worktreeId: s
   return pureClientBlockedWorkspaceByEnvironment.get(environmentId)?.(worktreeId) ?? false
 }
 
-/** Switch point: a desktop write to a frame-drawn workspace keeps none of the mirror's ledgers. */
+/** A desktop write to a frame-drawn workspace keeps none of the mirror's ledgers. */
 export function isServerFrameDrawnWorkspace(environmentId: string, worktreeId: string): boolean {
   return isFrameDrawnServerWorkspace(environmentId, worktreeId)
 }

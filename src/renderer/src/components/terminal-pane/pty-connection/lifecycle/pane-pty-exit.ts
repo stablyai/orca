@@ -249,7 +249,7 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
       session.focusSurvivingPtyPaneAfterKeptExit()
       return
     }
-    // Switch point: main closes the exited pane; the window removes it when main's frame does.
+    // Main closes the exited pane; the window removes it when main's frame does.
     if (
       expectExitedSplitPaneClose({
         worktreeId: session.deps.worktreeId,

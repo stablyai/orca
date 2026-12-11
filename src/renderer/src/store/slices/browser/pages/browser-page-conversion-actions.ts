@@ -184,7 +184,7 @@ export function createBrowserPageConversionActions(
         }
         return newPage
       }
-      // Switch point: main puts the new page in the old one's place; the page shows once it did.
+      // Main puts the new page in the old one's place; the page shows once it did.
       const sentPlan = planBrowserPageConversion(get(), pageId, target, options)
       if (
         sentPlan &&

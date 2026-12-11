@@ -278,7 +278,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
             ptyId,
             incarnationId,
             exactSurfaces,
-            // Switch point: main decides an exited split pane's close.
+            // Main decides an exited split pane's close.
             exitedSplitPaneFacts(this.terminalRunFacts, pty, ptyId, exitCode, options),
             closedPane ?? undefined
           )

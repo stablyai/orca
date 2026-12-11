@@ -61,7 +61,7 @@ export function appendParkedTerminalTabsToGraph(
     if (liveLeaves.length === 0) {
       continue
     }
-    // Switch point: main lists this workspace's panes; the window says only which it parks.
+    // Main lists this workspace's panes; the window says only which it parks.
     if (mainListsWorkspaceTerminals(state, worktreeId)) {
       addParkedPanes(graph, tab.id, liveLeaves, state)
       continue

@@ -234,7 +234,7 @@ export function createTerminalTabCreationActions(
             ])
           }
         })
-        // Switch point: main writes the tab under these ids before any later command names it.
+        // Main writes the tab under these ids before any later command names it.
         if (recordInMain) {
           recordCreatedTerminalTabInLayoutOwner(
             get(),
@@ -252,7 +252,7 @@ export function createTerminalTabCreationActions(
         recordInteractions()
         return tab
       }
-      // Switch point: wait for main's frame instead of drawing ahead so new tab and split-new-tab commit once.
+      // Wait for main's frame instead of drawing ahead so new tab and split-new-tab commit once.
       const mainFirstTab = tryCreateTerminalTabMainFirst({
         get,
         worktreeId,

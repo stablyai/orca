@@ -18,7 +18,7 @@ class LayoutCommandRunProbe extends OrcaRuntimeService {
   }
 }
 
-// Only main stops a restarted pane's terminal before its write; the switch-off build has no such stop.
+// Main stops a restarted pane's terminal before its write.
 describe('a pane restarted in place', () => {
   it('keeps its pane when the old terminal exits after the restart stopped it', async () => {
     let session: WorkspaceSessionState = {

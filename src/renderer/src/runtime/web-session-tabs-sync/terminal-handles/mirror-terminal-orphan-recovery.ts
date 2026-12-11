@@ -8,7 +8,7 @@ export function recoverMirroredTerminalOrphansBeforeApply(
   ...args: Parameters<typeof recoverWebSessionTerminalOrphansBeforeApply>
 ): Promise<RuntimeMobileSessionTabsResult | null> {
   const [, frame, environmentId] = args
-  // Switch point: ORCA_LAYOUT_OWNER_IS_MAIN && — recovery claims host surfaces for local tabs frames drew.
+  // Recovery claims host surfaces for local tabs frames drew.
   if (isFrameDrawnServerWorkspace(environmentId, frame.worktree)) {
     return Promise.resolve(frame)
   }

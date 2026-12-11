@@ -14,7 +14,7 @@ export function equalizeTerminalPanes(
       then(manager)
     }
   }
-  // Switch point: main equalizes the tab; the window takes the sizes from main's frame.
+  // Main equalizes the tab; the window takes the sizes from main's frame.
   if (
     sendLayoutCommandToOwner(
       pane.worktreeId,

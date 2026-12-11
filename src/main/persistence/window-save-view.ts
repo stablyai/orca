@@ -1,4 +1,4 @@
-// COMPAT(layout-owner): strips layout fields from window saves; remove after the window-owned path is deleted.
+// Strips layout fields from window saves so main remains the sole writer of persisted workspace layout.
 // Main owns layout: a window save's layout fields are dropped, and its view record is written into main's own records.
 // Paired-server partitions pass through.
 

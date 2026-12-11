@@ -158,40 +158,6 @@ export class TerminalIdentitySource {
   setPtyWslDistro = (record: RuntimePtyWorktreeRecord, value: string | null): void =>
     this.setPtyField(record, 'wslDistro', value)
 
-  setRecordedSurface(
-    record: Pick<
-      RuntimePtyWorktreeRecord,
-      'ptyId' | 'paneKey' | 'tabId' | 'surfaceRecordedAtGraphSequence'
-    >,
-    tabId: string | null | undefined,
-    paneKey: string | null,
-    standing: number | undefined
-  ): void {
-    const owned = this.ownedPtys.get(record)
-    if (!owned) {
-      return
-    }
-    const moved = (tabId !== undefined && owned.tabId !== tabId) || owned.paneKey !== paneKey
-    const changed =
-      moved || (standing !== undefined && owned.surfaceRecordedAtGraphSequence !== standing)
-    if (tabId !== undefined) {
-      owned.tabId = tabId
-    }
-    owned.paneKey = paneKey
-    if (standing !== undefined) {
-      owned.surfaceRecordedAtGraphSequence = standing
-    }
-    if (changed) {
-      if (this.ptyRecords.get(owned.ptyId) === owned) {
-        this.paneCandidates.setPty(owned)
-        if (moved) {
-          this.leafIdentity.dirtySleptPty(owned.ptyId)
-        }
-      }
-      this.changed(moved)
-    }
-  }
-
   removePty(id: string): boolean {
     this.paneCandidates.removePty(id)
     this.leafIdentity.onPtyRemoved(id)

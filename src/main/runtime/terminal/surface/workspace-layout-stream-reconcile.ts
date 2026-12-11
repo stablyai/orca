@@ -73,7 +73,7 @@ export function reconcileWorkspaceLayoutStream(args: {
     recheckAll,
     changedKeys: projected.changedKeys
   })
-  // Switch point: a window-owned build sends each workspace whole, one frame each.
+  // Send incremental record deltas for changed workspaces.
   if (!epoch) {
     for (const key of removed) {
       deliverLocal({ type: 'removed', key, seq: nextSeq() })

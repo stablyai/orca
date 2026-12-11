@@ -207,7 +207,6 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       event,
       args: WorkspaceSessionEntriesPatch,
       hostId?: string | null,
-      _relays?: unknown,
       view?: unknown
     ): WorkspaceSessionEntriesPatchResult => {
       const sender = resolveFullWindowSender(event)

@@ -11,7 +11,7 @@ export function hostPaneTitleUpdates(args: {
   shownTitles: Readonly<Record<number, string>>
 }): Map<number, string | null> {
   const updates = new Map<number, string | null>()
-  // Switch point: main publishes every layout; otherwise local tabs are the window's own.
+  // Main publishes every layout; otherwise local tabs are the window's own.
   const hostLeafIds = new Set(collectLayoutLeafIdsInOrder(args.layout.root))
   for (const pane of args.panes) {
     if (!hostLeafIds.has(pane.leafId)) {

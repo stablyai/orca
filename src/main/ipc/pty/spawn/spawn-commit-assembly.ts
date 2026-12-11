@@ -130,7 +130,7 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
     markNativeWindowsConptyPty(result.id)
   }
   // Seed before the first disk await so live output appends to the restored history.
-  seedHeadlessTerminalFromSpawnResult(runtime, result, input.seedPaneKey)
+  seedHeadlessTerminalFromSpawnResult(runtime, result)
   seedTerminalRestoreRecordsFromSpawnResult(runtime, result)
   const providerReattachLaunchIdentity = admitProviderReattachLaunchIdentity(result)
   if (input.adoptedAgentSession) {

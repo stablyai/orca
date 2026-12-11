@@ -30,11 +30,11 @@ type RecordMaps = {
   panes: DesktopLayoutView['panes']
   /** Leaf id → the pane's scrollback, which the window saves (at shutdown too). */
   scrollback: LayoutContentFacts['scrollback']
-  /** COMPAT(layout-owner) window-sourced for now: terminal tab id → live title and remount generation; main can own the titles. */
+  /** COMPAT(window-sourced-view-fields) window-sourced for now: terminal tab id → live title and remount generation; main can own the titles. */
   terminalRows: LayoutContentFacts['terminalRows']
-  /** COMPAT(layout-owner) window-sourced for now: workspace key → tab id → a non-terminal tab's label. */
+  /** COMPAT(window-sourced-view-fields) window-sourced for now: workspace key → tab id → a non-terminal tab's label. */
   tabLabels: LayoutContentFacts['tabLabels']
-  /** COMPAT(layout-owner) window-sourced for now: workspace key → browser tab id → live page state; moving to main. */
+  /** COMPAT(window-sourced-view-fields) window-sourced for now: workspace key → browser tab id → live page state; moving to main. */
   browserTabs: LayoutContentFacts['browserTabs']
 }
 

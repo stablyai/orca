@@ -146,7 +146,7 @@ export abstract class OrcaRuntimeWithWorktreeSleepResumeRecording extends OrcaRu
           (session) => applyWorktreeSleepResumeRecords(session, capture, stoppedPtyIds)
         )
       try {
-        // Switch point: a status accepted before the sleep is saved is written before it, as in the window.
+        // A status accepted before the sleep is saved is written before it, as in the window.
         await this.inResumeRecordOrder(commit)
       } catch (error) {
         // Why: the PTYs already stopped; a lost record costs the resume, not the sleep.

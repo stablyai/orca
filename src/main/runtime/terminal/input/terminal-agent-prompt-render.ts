@@ -259,7 +259,7 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
     if (slept) {
       return slept
     }
-    // Switch point: a saved pane main holds with no terminal yet starts first (once, shared).
+    // A saved pane main holds with no terminal yet starts first (once, shared).
     const starting = this.startRestoredHandlePane(handle, options ?? {})
     if (starting) {
       const startedAt = Date.now()

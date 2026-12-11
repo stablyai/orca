@@ -204,7 +204,7 @@ export function openStructuredAgentSessionProvisionalTab(args: {
     }
     return tab
   }
-  // Switch point: main opens the chat's tab and its frame draws it.
+  // Main opens the chat's tab and its frame draws it.
   const sent = openAgentSessionTabThroughLayoutOwner({
     worktreeId: args.worktreeId,
     executionHostId: args.executionHostId,

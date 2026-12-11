@@ -17,15 +17,11 @@ import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layo
 import { filedWorkspaceOf } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import { mainDecidesLeafLiveness, withoutPaneClaim } from '../surface/main-terminal-surfaces'
 import { mainPaneRecordFacts, noteMainPaneRecordChange } from '../surface/main-pane-record-change'
-import {
-  recordPtySurfaceClaim,
-  SURFACE_CLAIM_WITHOUT_STANDING
-} from '../surface/pty-recorded-surface-topology'
 import { EMPTY_TAIL_LINE_RING, EMPTY_TRANSCRIPT_LINE_RING } from '../output/tail/terminal-line-ring'
 import { followExportedPaneKeys } from './exported-pane-key-follow'
 
 export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceRepoScanRefresh {
-  /** Switch-on, a pane main owns is no proof its terminal runs: its record decides (L80). */
+  /** A pane main owns is no proof its terminal runs: its record decides (L80). */
   protected mainDecidesLiveness(worktreeId: string): boolean {
     return mainDecidesLeafLiveness(this, worktreeId)
   }
@@ -76,7 +72,7 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
       > & { preview: string }
     > = {}
   ): RuntimePtyWorktreeRecord {
-    // Switch point: main's layout is the one answer to a terminal's pane, so no claim is copied.
+    // Main's layout is the one answer to a terminal's pane, so no claim is copied.
     const prior = mainPaneRecordFacts(this.ptysById.get(ptyId))
 
     state = withoutPaneClaim(state)
@@ -210,15 +206,6 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
     }
     if (state.tabId !== undefined) {
       this.terminalIdentity.setPtyTabId(pty, state.tabId)
-    }
-    if (state.paneKey !== undefined) {
-      // Persisted replay cannot gain graph standing and resurrect a dropped pane (#18191).
-      recordPtySurfaceClaim(
-        this.terminalIdentity,
-        pty,
-        state.paneKey,
-        state.surfaceRecordedAtGraphSequence ?? SURFACE_CLAIM_WITHOUT_STANDING
-      )
     }
     if (state.spawnPaneKey !== undefined) {
       pty.spawnPaneKey = state.spawnPaneKey

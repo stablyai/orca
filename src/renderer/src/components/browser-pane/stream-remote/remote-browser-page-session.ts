@@ -208,7 +208,7 @@ export class RemoteBrowserPageSession {
     }
     const existingHandle = this.deps.readStoredHandle()
     if (existingHandle?.environmentId !== token.environmentId) {
-      // Switch point: a frame-drawn host tab has no handle, but its row id is the host's page id; any other row creates.
+      // A frame-drawn host tab has no handle, but its row id is the host's page id; any other row creates.
       const row = token.tabId && this.deps.frameDrawnServerTab?.(token.environmentId, token.tabId)
       let adoptedAdmission: RemoteBrowserTabInfoAdmission | null = null
       const adopted = row

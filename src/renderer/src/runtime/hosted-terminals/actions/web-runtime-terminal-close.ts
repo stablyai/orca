@@ -33,7 +33,7 @@ export function closeWebRuntimeTerminal(
       unwrapRuntimeRpcResult(response as RuntimeRpcResponse<{ close: RuntimeTerminalClose }>)
     })
     .catch((error) => {
-      // Switch point: the window already dropped the pane; the server's frames draw what it kept.
+      // The window already dropped the pane; the server's frames draw what it kept.
       if (worktreeId) {
         redrawServerLayoutWorkspace(environmentId, worktreeId)
       }

@@ -5,8 +5,7 @@ import { buildFreshShellViewportSequence } from '../../../../shared/terminal/vie
 
 export function seedHeadlessTerminalFromSpawnResult(
   runtime: OrcaRuntimeService | undefined,
-  result: PtySpawnResult,
-  _paneKey: string | null
+  result: PtySpawnResult
 ): void {
   if (!runtime || (result.isReattach === true && rendererSerializerReadiness.has(result.id))) {
     return

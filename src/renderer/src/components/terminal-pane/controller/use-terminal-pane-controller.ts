@@ -19,7 +19,7 @@ import { useTerminalPaneMobileActions } from './use-terminal-pane-mobile-actions
 import { useTerminalPaneProjection } from './use-terminal-pane-projection'
 import { useLayoutOwnerPaneTree } from '../layout/ownership/use-layout-owner-pane-tree'
 
-// Switch point: the mounted tab follows main's pane tree. Chosen once per build, so hook order is fixed.
+// The mounted tab follows main's pane tree. Chosen once per build, so hook order is fixed.
 const useLayoutOwnerPaneTreeWhenMain = useLayoutOwnerPaneTree
 
 export function useTerminalPaneController(props: TerminalPaneProps) {

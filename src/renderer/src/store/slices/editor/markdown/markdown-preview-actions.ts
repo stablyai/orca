@@ -257,7 +257,7 @@ export function createMarkdownPreviewActions(
             if (tab.entityId !== fileId || (tabId && tab.id !== tabId) || !tab.isPreview) {
               return tab
             }
-            // Switch point: main's frame ends a preview main owns.
+            // Main's frame ends a preview main owns.
             if (!endsPreviewHere(s, worktreeId)) {
               return tab
             }
@@ -275,11 +275,11 @@ export function createMarkdownPreviewActions(
             : s.unifiedTabsByWorktree
         return changed ? { openFiles, unifiedTabsByWorktree } : s
       })
-      // Switch point: main makes the preview tabs the user kept permanent.
+      // Main makes the preview tabs the user kept permanent.
       if (promoted.length > 0) {
         promotePreviewTabsThroughLayoutOwner(get(), set, promoted)
       }
-      // Switch point: a double click keeps a preview main has yet to draw, once its frame does.
+      // A double click keeps a preview main has yet to draw, once its frame does.
       const worktreeId = get().openFiles.find((file) => file.id === fileId)?.worktreeId
       if (worktreeId && hasPendingEntityTab(worktreeId, fileId)) {
         // Tabs asked for above are not asked again, even after main answered (or refused) them.

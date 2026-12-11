@@ -17,7 +17,7 @@ export function seedAttachedRuntimeTerminal(
   if (!resizeLanded) {
     commitRuntimeAttachedPtySize(result, runtime?.reflowHeadlessTerminalToPtyGrid.bind(runtime))
   }
-  seedHeadlessTerminalFromSpawnResult(runtime, result, null)
+  seedHeadlessTerminalFromSpawnResult(runtime, result)
   seedTerminalRestoreRecordsFromSpawnResult(runtime, result)
   if (resizeLanded && sizeNow) {
     runtime?.resizeHeadlessTerminalToPtyGrid(result.id, sizeNow.cols, sizeNow.rows)

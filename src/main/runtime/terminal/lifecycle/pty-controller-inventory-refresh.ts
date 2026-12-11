@@ -296,7 +296,7 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
       allLivePtyIds,
       terminalIdentityByPtyId: controllerIdentityByPtyId,
       queriedHostIds,
-      // Switch point: main places live terminals itself and must skip ones being killed.
+      // Main places live terminals itself and must skip ones being killed.
       exitingPtyIds: exitingPtyIdsOf(sessions)
     }
   }

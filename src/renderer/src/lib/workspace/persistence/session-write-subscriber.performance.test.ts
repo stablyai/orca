@@ -290,7 +290,7 @@ it('strips live local tab scrollback while keeping capped dormant scrollback in 
         views.push(view)
       }
     },
-    patchEntries: async (_patch, _hostId, _relays, view) => {
+    patchEntries: async (_patch, _hostId, view) => {
       if (view) {
         views.push(view)
       }

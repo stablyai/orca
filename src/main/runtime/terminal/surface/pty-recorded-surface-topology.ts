@@ -17,29 +17,19 @@ export function spawnSurfaceClaimSequence(graphSequence: number): number {
   return graphSequence + 1
 }
 
-/** Write pane and graph standing together; main-owned layouts store no duplicate claim. */
-type SurfaceWrites = Pick<TerminalIdentitySource, 'setRecordedSurface' | 'confirmPtyWorktree'>
-
-export function recordPtySurfaceClaim(
-  _source: SurfaceWrites,
-  _pty: RecordedPtySurface,
-  _paneKey: string | null,
-  _graphSequence: number
-): void {}
+/** Confirm the PTY's worktree binding in main's identity index. */
+type SurfaceWrites = Pick<TerminalIdentitySource, 'confirmPtyWorktree'>
 
 export function recordPtySurface(
   source: SurfaceWrites,
   pty: RecordedPtySurface,
-  _tabId: string,
-  _paneKey: string,
-  _graphSequence: number
+  _tabId?: string,
+  _paneKey?: string,
+  _graphSequence?: number
 ): void {
   // A pane is a binding, so worktree stops and sleep act on it even if a cwd guess filed it (#36716).
   source.confirmPtyWorktree(pty)
 }
-
-/** Drops a PTY's surface claim; layout-owner builds keep none. */
-export function forgetPtySurface(_source: SurfaceWrites, _pty: RecordedPtySurface): void {}
 
 export type PtySurfaceTopology = {
   /** Monotonic count of authoritative graph statements applied so far. */
