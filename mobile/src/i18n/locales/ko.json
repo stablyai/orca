@@ -365,6 +365,15 @@
     }
   },
   "chat": {
+    "botContext": {
+      "memory": "이 채팅 밖에서 편집된 메모리",
+      "soul": "업데이트된 소울 적용됨"
+    },
+    "tidyUp": {
+      "tidiedMemory": "메모리 정리됨",
+      "changes_one": "변경 {{count}}개",
+      "changes_other": "변경 {{count}}개"
+    },
     "botCards": {
       "request": {
         "notSentTo": "전달되지 않은 대상",
@@ -702,6 +711,10 @@
       "serverAccess": "{{server}}의 에이전트가 여기 있는 봇에게 메시지를 보내도록 허용할까요?",
       "allow": "허용",
       "notNow": "나중에"
+    },
+    "tidyUpOff": {
+      "turnedOff_one": "정리가 꺼졌습니다: 최근 정리 {{count}}회가 실패했습니다. {{error}}",
+      "turnedOff_other": "정리가 꺼졌습니다: 최근 정리 {{count}}회가 실패했습니다. {{error}}"
     },
     "ask": {
       "answerPlaceholder": "답변을 입력하세요",
@@ -9020,5 +9033,20 @@
     "stopping": "에이전트가 중지된 뒤 대기 중인 메시지를 보내세요.",
     "unavailable": "대화가 준비된 뒤 대기 중인 메시지를 보내세요.",
     "working": "에이전트가 작업을 마친 뒤 대기 중인 메시지를 보내세요."
+  },
+  "nativeChat": {
+    "hiddenCharacters": {
+      "kind": {
+        "tag": "유니코드 태그",
+        "zeroWidth": "너비가 0인 문자",
+        "direction": "텍스트 방향 제어 문자",
+        "variationSelector": "불필요한 변형 선택자",
+        "control": "제어 문자",
+        "other": "기타 보이지 않는 문자"
+      },
+      "removedOne": "보이지 않는 문자 1개를 제거했습니다({{kinds}}). 이런 문자에는 화면에 표시되지 않는 지시가 담길 수 있습니다.",
+      "removedMany": "보이지 않는 문자 {{count}}개를 제거했습니다({{kinds}}). 이런 문자에는 화면에 표시되지 않는 지시가 담길 수 있습니다.",
+      "listSeparator": ", "
+    }
   }
 }

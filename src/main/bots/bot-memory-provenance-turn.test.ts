@@ -118,7 +118,8 @@ function bot(memory: string) {
       FOLDER,
       { soul: 'Be brief.', memory },
       delivered,
-      HELD_BOT_RULES
+      HELD_BOT_RULES,
+      !delivered
     )
     const journal: AgentJournalRenderItem[] = []
     journals.set(sessionId, journal)

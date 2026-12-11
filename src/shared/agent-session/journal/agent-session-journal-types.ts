@@ -142,6 +142,10 @@ export type AgentJournalResolution = {
   resolvedAt: number | null
   /** Why a cancelled prompt went unanswered. Absent on rows written before hosts recorded it. */
   cancelCause?: AgentJournalPromptCancelCause
+  /** Orca handed a question's answer to the agent's input. Absent while that is unknown: before the
+   *  handoff, when it failed, and on rows written before hosts recorded it. A write that fails after
+   *  the handoff, in a relay or a later broken pipe, does not clear it. */
+  delivered?: true
 }
 
 /** dismissed: the person cancelled the card. aborted: the agent's side ended the request, and
