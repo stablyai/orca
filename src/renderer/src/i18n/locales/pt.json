@@ -32626,17 +32626,15 @@
       "wslUpdatesDeferred_other": "{{count}} atualizações adiadas",
       "wslUpdatesDeferred_many": "{{count}} atualizações adiadas",
       "wslUpdatesDeferredTooltip": "Abra “Hosts WSL” para ver o motivo e atualizar."
+    },
+    "plugins": {
+      "unavailableOnPage": "Não disponível nesta página"
     }
   },
   "workspaceCleanup": {
     "removal": {
       "gitUnconfirmed": "Não foi possível verificar com o Git, por isso a limpeza não foi concluída",
       "replacementCheckoutKept": "Esta pasta foi mantida porque um novo checkout passou a usá-la"
-    }
-  },
-  "statusBar": {
-    "plugins": {
-      "unavailableOnPage": "Não disponível nesta página"
     }
   }
 }
