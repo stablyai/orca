@@ -247,9 +247,11 @@ export function useMobileStructuredAgentSession(
   })
   // Stop preserves host-held cards under queue pause; only a later user action resumes them.
   const requestCancel = useMobileStructuredRequestCancel({
-    ...stateArgs,
+    client,
+    enabled,
     hostSupport,
     onSendError,
+    sessionId,
     stateRef
   })
 

@@ -140,6 +140,7 @@ export function createAgentSessionCurrentRequestsReader(args: {
       }
       if (reading && !isPermanentCurrentRequestsReadRefusal(error)) {
         failedVersion = marker.version
+        args.fail?.(marker)
         retry.schedule()
       } else {
         args.fail?.(marker)

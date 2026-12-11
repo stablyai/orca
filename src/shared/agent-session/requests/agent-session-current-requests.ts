@@ -21,29 +21,18 @@ export function currentRequestsState(
   }
 }
 
-/** A marker in the contract this reader speaks; any other is treated as absent. */
-export function supportedCurrentRequestsMarker(
-  marker: AgentSessionCurrentRequestsMarker | undefined
-): AgentSessionCurrentRequestsMarker | undefined {
-  return marker?.contract === AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY ? marker : undefined
-}
+const isSupportedMarker = (marker: AgentSessionCurrentRequestsMarker | undefined): boolean =>
+  marker?.contract === AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY
 
-/** A marker whose host answer has not arrived yet. */
 export function awaitingCurrentRequestsAuthority(state: AgentSessionCurrentRequestsState): boolean {
   return state.requestMarker !== undefined && state.requestAuthority === undefined
 }
 
-/** History rows are standing in for the host's list while its first marker loads. */
 export function currentRequestsRetained(state: AgentSessionCurrentRequestsState): boolean {
-  return (
-    state.requestMarker !== undefined &&
-    state.requestAuthority === undefined &&
-    state.currentRequests === undefined
-  )
+  return awaitingCurrentRequestsAuthority(state) && state.currentRequests === undefined
 }
 
-/** History may stand in only for whole, host-actionable rows (never shortened, URL, or unknown-subject approvals). */
-export function currentRequestsRetainable(state: {
+function currentRequestsRetainable(state: {
   items: readonly AgentJournalRenderItem[]
   actionablePromptIds?: readonly string[]
 }): boolean {
@@ -66,7 +55,6 @@ export function currentRequestsRetainable(state: {
   )
 }
 
-/** End history retention immediately if a subsequent state change disqualifies held rows. */
 export function withCurrentRequestsRetention<
   T extends AgentSessionCurrentRequestsState & {
     items: readonly AgentJournalRenderItem[]
@@ -83,7 +71,7 @@ export function applyCurrentRequestsMarker(
   marker: AgentSessionCurrentRequestsMarker,
   retainHistory = false
 ): AgentSessionCurrentRequestsState {
-  if (!supportedCurrentRequestsMarker(marker)) {
+  if (!isSupportedMarker(marker)) {
     return currentRequestsState(state)
   }
   const prior = state.requestMarker ?? state.requestAuthority
@@ -117,10 +105,13 @@ export function currentRequestsAfterEvent(
   opensSubscription: boolean
 ): AgentSessionCurrentRequestsState {
   const epoch = event.type === 'batch' ? event.batch.cursor.epoch : event.page.epoch
-  const rawMarker = supportedCurrentRequestsMarker(event.currentRequests)
+  const candidate = event.currentRequests
   const marker =
-    rawMarker && rawMarker.sessionId === event.sessionId && rawMarker.epoch === epoch
-      ? rawMarker
+    candidate &&
+    isSupportedMarker(candidate) &&
+    candidate.sessionId === event.sessionId &&
+    candidate.epoch === epoch
+      ? candidate
       : undefined
   if (marker) {
     const sameJournal =
@@ -156,23 +147,13 @@ export type AgentSessionCurrentRequestsAction =
     }
   | { type: 'requests-failed'; marker: AgentSessionCurrentRequestsMarker }
 
-export function isAgentSessionCurrentRequestsAction(action: {
-  type: string
-}): action is AgentSessionCurrentRequestsAction {
-  return (
-    action.type === 'requests-marker' ||
-    action.type === 'requests-complete' ||
-    action.type === 'requests-failed'
-  )
-}
-
 export function currentRequestsAfterAction(
   state: AgentSessionCurrentRequestsState & { epoch: string | null },
   action: AgentSessionCurrentRequestsAction
 ): AgentSessionCurrentRequestsState | undefined {
   const { marker } = action
   if (action.type === 'requests-marker') {
-    return supportedCurrentRequestsMarker(marker) && marker.epoch === state.epoch
+    return isSupportedMarker(marker) && marker.epoch === state.epoch
       ? applyCurrentRequestsMarker(state, marker)
       : undefined
   }

@@ -18,8 +18,6 @@ type Connection = {
 }
 
 class PaneLifetime {
-  /** Unmount or conversation swap ended this lifetime in commit, before passive effect cleanup. */
-  closed = false
   private visible = true
   setVisible(visible: boolean): void {
     this.visible = visible
@@ -129,13 +127,6 @@ export function NativeChatPaneLifetime({
     }
     owner.setVisible(isVisible)
   }, [isVisible, owner])
-  // Sits outside Activity, so hiding never triggers cleanup; only unmount or conversation swap does.
-  useLayoutEffect(() => {
-    owner.closed = false
-    return () => {
-      owner.closed = true
-    }
-  }, [owner])
   useEffect(() => owner.retain(), [owner])
   useEffect(() => {
     queueMicrotask(owner.prune)
@@ -147,11 +138,6 @@ export function NativeChatPaneLifetime({
       </PaneVisible>
     </Lifetime>
   )
-}
-
-export function useNativeChatPaneLifetimeOpen(): () => boolean {
-  const owner = useContext(Lifetime)
-  return useCallback(() => owner?.closed !== true, [owner])
 }
 
 export function useNativeChatPaneLifetimeEffect(setup: EffectCallback) {
