@@ -1,7 +1,10 @@
 import type { ModelInfo, SessionConfigOption } from '../generated/acp-protocol.generated'
 import { groupedSelectorVariants } from '../options/acp-option-write-resolution'
 import { acpSelectChoices } from '../options/acp-select-choices'
-import type { StructuredAgentListedSelection } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
+import type {
+  StructuredAgentListedSelection,
+  StructuredAgentSwitchedEffort
+} from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
 import type {
   AcpAdvertisedEfforts,
@@ -227,6 +230,20 @@ export const antigravityListedFamilySelection: StructuredAgentListedSelection = 
     !listed.some((model) => model.id === options.model)
     ? { ...options, model: parsed.family, effort }
     : null
+}
+
+/** agy keeps a built-in model's level across a model switch, stepping down to the nearest lower one
+ *  the new model offers (probed on agy 1.5.28). None where nothing at or below is offered, which is
+ *  unprobed, or for a gateway's `:<level>` models, which carry no level. */
+export const antigravitySwitchedEffort: StructuredAgentSwitchedEffort = (recorded, row) => {
+  const ran = parseAntigravityLevelModelId(recorded)
+  if (ran?.separator !== '-' || row.levelVariants) {
+    return undefined
+  }
+  return ANTIGRAVITY_EFFORT_LEVELS.slice(
+    0,
+    ANTIGRAVITY_EFFORT_LEVELS.indexOf(ran.level) + 1
+  ).findLast((level) => row.efforts.some(({ value }) => value === level))
 }
 
 /** agy acp groups built-in `-<level>` models itself, but exposes custom `:<level>` gateway models

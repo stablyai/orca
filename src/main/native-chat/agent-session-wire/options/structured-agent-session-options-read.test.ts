@@ -222,10 +222,60 @@ it('shows the level a resting Antigravity chat resumes on, without sending it', 
     effort: 'high',
     defaulted: []
   })
-  // A model picked since it last ran will not resume on the cursor's level.
+})
+
+it('shows the level an idle Antigravity chat resumes on after its model was switched', async () => {
+  const levels = (family: string, separator: string, ...names: string[]) =>
+    names.map((level) => `${family}${separator}${level}\t${family} (${level})`)
+  const models = parseAgyModelListing(
+    [
+      ...levels('gemini-4-neon', '-', 'xhigh', 'high', 'medium', 'low'),
+      ...levels('gemini-4-carbon', '-', 'high', 'medium'),
+      ...levels('gateway/custom', ':', 'high', 'medium', 'low')
+    ].join('\n')
+  )
+  const resting = async (options: Record<string, string>, cursorModel: string, listed = models) => {
+    const host = antigravityHost(options)
+    host.models = listed
+    host.record.providerHandleChain = [
+      {
+        origin: 'created',
+        linkId: 'link-1',
+        mintedAtFence: 1,
+        observedAt: 1,
+        handle: {
+          transport: 'acp',
+          agent: 'antigravity',
+          nativeId: 'agy-1',
+          resumeCursor: JSON.stringify({ v: 1, auth: 'agy-login', model: cursorModel })
+        }
+      }
+    ]
+    return (await host.read()).current
+  }
+
+  // agy keeps the level across the switch, or steps down to the nearest lower one offered.
+  expect(await resting({ model: 'gemini-4-carbon' }, 'gemini-4-neon-medium')).toMatchObject({
+    model: 'gemini-4-carbon',
+    effort: 'medium',
+    defaulted: ['effort']
+  })
+  expect((await resting({ model: 'gemini-4-carbon' }, 'gemini-4-neon-xhigh')).effort).toBe('high')
+  // Nothing at or below the level it ran: what agy runs then is unprobed.
+  expect((await resting({ model: 'gemini-4-carbon' }, 'gemini-4-neon-low')).effort).toBeUndefined()
+  // A gateway's levels are separate models: a switch onto or off one carries no level.
   expect(
-    (await resting({ model: 'gemini-4-carbon' }, 'gemini-4-neon-medium')).effort
+    (await resting({ model: 'gateway/custom' }, 'gemini-4-neon-medium')).effort
   ).toBeUndefined()
+  expect(
+    (await resting({ model: 'gemini-4-carbon' }, 'gateway/custom:medium')).effort
+  ).toBeUndefined()
+  // No saved model: the account's default can change after the chat ran.
+  const carbonDefault = models.map((model) => ({
+    ...model,
+    isDefault: model.id === 'gemini-4-carbon'
+  }))
+  expect((await resting({}, 'gemini-4-neon-medium', carbonDefault)).effort).toBeUndefined()
 })
 
 // The catalog's saved settings fact: a new unpicked chat starts on Neon at High.
