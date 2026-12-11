@@ -148,6 +148,12 @@ assertEntryIsolation()
 visitManifestEntry('web-index.html')
 includeReferencedOutputs()
 includePdfjsViewerAssets()
+// Crawler protocol files live at the public root, not in the vite manifest.
+for (const crawlerFile of ['robots.txt', 'sitemap.xml']) {
+  if (existsSync(join(rendererOutput, crawlerFile))) {
+    addOutputPath(crawlerFile)
+  }
+}
 
 if (manifestOnly) {
   // Packaged builds exclude out/web and serve allowlisted files directly from out/renderer.
