@@ -130,4 +130,32 @@ describe('migrateBitbucketSshProjectIds', () => {
       ]
     ])
   })
+
+  it('keeps settings from both SSH hosts when no bitbucket.org project existed', () => {
+    writeDataFile({
+      ...getDefaultPersistedState(testState.dir),
+      repos: [
+        bitbucketRepo('r1', 'ssh.bitbucket.org/ws/repo'),
+        bitbucketRepo('r2', 'altssh.bitbucket.org/ws/repo')
+      ],
+      projects: [
+        makeProject({
+          id: 'git:ssh.bitbucket.org/ws/repo',
+          shortCode: 'SSH',
+          sourceRepoIds: ['r1']
+        }),
+        makeProject({
+          id: 'git:altssh.bitbucket.org/ws/repo',
+          config: { envVars: { FROM: 'altssh' } },
+          sourceRepoIds: ['r2']
+        })
+      ]
+    })
+
+    const projects = createStore().getProjects()
+
+    expect(projects.map((project) => [project.id, project.shortCode, project.config])).toEqual([
+      ['git:bitbucket.org/ws/repo', 'SSH', { envVars: { FROM: 'altssh' } }]
+    ])
+  })
 })

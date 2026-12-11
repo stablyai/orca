@@ -14,27 +14,47 @@ const PROJECT_USER_STATE_KEYS = [
   'configUpdatedAt'
 ] as const
 
-/** When SSH and HTTPS clones both had projects, succession keeps only the bitbucket.org row and drops
- * the SSH row; give it the SSH row's settings it lacks. Where both set a field, bitbucket.org wins. */
-function fillFoldedProjectRows(projects: Project[]): boolean {
-  const byId = new Map(projects.map((project) => [project.id, project]))
+/** Give `target` the settings only `source` has; fields `target` already sets win. */
+function fillMissingSettings(target: Project, source: Project): boolean {
   let changed = false
-  for (const project of projects) {
-    const target = byId.get(foldBitbucketSshProjectId(project.id))
-    if (!target || target === project) {
-      continue
-    }
-    for (const key of PROJECT_USER_STATE_KEYS) {
-      if (target[key] === undefined && project[key] !== undefined) {
-        Object.assign(target, { [key]: project[key] })
-        changed = true
-      }
-    }
-    // Config is filled per field: env vars, secrets, MCP servers and skills are independent settings.
-    const config = { ...project.config, ...target.config }
-    if (Object.keys(config).length > Object.keys(target.config ?? {}).length) {
-      target.config = config
+  for (const key of PROJECT_USER_STATE_KEYS) {
+    if (target[key] === undefined && source[key] !== undefined) {
+      Object.assign(target, { [key]: source[key] })
       changed = true
+    }
+  }
+  // Config is filled per field: env vars, secrets, MCP servers and skills are independent settings.
+  const config = { ...source.config, ...target.config }
+  if (Object.keys(config).length > Object.keys(target.config ?? {}).length) {
+    target.config = config
+    changed = true
+  }
+  return changed
+}
+
+/** Rows that fold to one bitbucket.org id become one project and succession keeps only one of them.
+ * The bitbucket.org row takes what the SSH rows alone set. Without one, each SSH row takes what the
+ * others set, so the row succession keeps loses nothing. Where rows conflict, the kept row wins. */
+function fillFoldedProjectRows(projects: Project[]): boolean {
+  const rowsByFoldedId = new Map<string, Project[]>()
+  for (const project of projects) {
+    const foldedId = foldBitbucketSshProjectId(project.id)
+    const rows = rowsByFoldedId.get(foldedId)
+    if (rows) {
+      rows.push(project)
+    } else {
+      rowsByFoldedId.set(foldedId, [project])
+    }
+  }
+  let changed = false
+  for (const [foldedId, rows] of rowsByFoldedId) {
+    const canonical = rows.find((row) => row.id === foldedId)
+    for (const target of canonical ? [canonical] : rows) {
+      for (const source of rows) {
+        if (source !== target && fillMissingSettings(target, source)) {
+          changed = true
+        }
+      }
     }
   }
   return changed
