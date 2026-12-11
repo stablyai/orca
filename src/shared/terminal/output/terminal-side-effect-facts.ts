@@ -1,6 +1,6 @@
 /** Main parses local/SSH PTY facts once on pty:sideEffect; renderer store policy decides notifications/unread state. */
 
-import type { AgentIdleStatus } from '../../agent-status/title/agent-title-status'
+import type { AgentIdleStatus } from '../../agent-status/title/agent-title-status-tracker'
 import type { ParsedAgentStatusPayload } from '../../agent-status/contracts/agent-status-types'
 import type { TerminalGitHubPRLink } from '../links/terminal-github-pr-link-detector'
 

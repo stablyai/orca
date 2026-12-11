@@ -3,6 +3,7 @@ import { ipcRenderer } from 'electron'
 import type { PtyModelRestoreNeededEvent } from '../../../shared/terminal/replay/pty-model-restore-marker'
 import type { TerminalSideEffectBatch } from '../../../shared/terminal/output/terminal-side-effect-facts'
 import type { PreloadApi } from '../../api-types'
+import type { PtyApi } from './pty-api'
 import type { TerminalProcessInspection } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import type { CodexSharedServerStatus } from '../../../shared/agent-launch/startup/codex-shared-server-command'
 import type {
@@ -49,31 +50,9 @@ export const ptyStreamAndSerializationApi = {
   getCwd: (id: string): Promise<string> => ipcRenderer.invoke('pty:getCwd', { id }),
   getSize: (id: string): Promise<{ cols: number; rows: number } | null> =>
     ipcRenderer.invoke('pty:getSize', { id }),
-  onData: (
-    callback: (data: {
-      id: string
-      data: string
-      seq?: number
-      rawLength?: number
-      transformed?: boolean
-      background?: boolean
-      droppedOutput?: boolean
-      midEscape?: true | 'unknown'
-    }) => void
-  ): (() => void) => {
-    const listener = (
-      _event: Electron.IpcRendererEvent,
-      data: {
-        id: string
-        data: string
-        seq?: number
-        rawLength?: number
-        transformed?: boolean
-        background?: boolean
-        droppedOutput?: boolean
-        midEscape?: true | 'unknown'
-      }
-    ) => callback(data)
+  onData: (callback: Parameters<PtyApi['onData']>[0]): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: Parameters<typeof callback>[0]) =>
+      callback(data)
     ipcRenderer.on('pty:data', listener)
     return () => ipcRenderer.removeListener('pty:data', listener)
   },

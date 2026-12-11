@@ -14,6 +14,7 @@ export type PendingPtySideEffect = {
   programActivity?: (AgentStatus | null)[]
   payloads: ProcessedAgentStatusChunk['payloads']
   titles: string[]
+  namedCodexStatus?: 'idle' | 'working'
   titleScanEffect: 'none' | 'stale-probe' | 'ignored-cursor-native'
   containsBell: boolean
   suppressAttentionEvents: boolean
