@@ -1,19 +1,27 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   getAppEnvironment,
   hasAppEnvironment,
-  setAppEnvironment
+  setAppEnvironment,
+  type AppEnvironment
 } from '../../../../../shared/app-lifecycle/app-environment'
 import {
   localOrchestrationCliCommand,
   resolveTerminalOrchestrationCliCommand
 } from './orchestration-cli-command'
 
-const originalAppEnv = hasAppEnvironment() ? getAppEnvironment() : null
+const APP_ENV_SLOT = Symbol.for('orca.host.appEnvironment')
+let originalAppEnv: AppEnvironment | null = null
+
+beforeEach(() => {
+  originalAppEnv = hasAppEnvironment() ? getAppEnvironment() : null
+})
 
 afterEach(() => {
   if (originalAppEnv) {
     setAppEnvironment(originalAppEnv)
+  } else {
+    Reflect.deleteProperty(globalThis, APP_ENV_SLOT)
   }
 })
 
@@ -78,20 +86,28 @@ describe('orchestration CLI command resolution', () => {
       })
     ).toBe('orca-ide')
 
-    if (originalAppEnv) {
-      setAppEnvironment({
-        ...originalAppEnv,
-        isPackaged: () => true,
-        getCliLauncherPath: () => null
-      })
-      expect(localOrchestrationCliCommand('linux')).toBe('orca-ide')
-
-      setAppEnvironment({
-        ...originalAppEnv,
-        isPackaged: () => true,
-        getCliLauncherPath: () => '/usr/local/bin/orca'
-      })
-      expect(localOrchestrationCliCommand('linux')).toBe('orca')
+    const baseAppEnv: AppEnvironment = originalAppEnv ?? {
+      getPath: () => '/tmp',
+      getAppPath: () => '/tmp',
+      getVersion: () => '0.0.0-test',
+      isPackaged: () => true,
+      onWillQuit: () => {},
+      exit: () => {},
+      getAppMetrics: () => []
     }
+
+    setAppEnvironment({
+      ...baseAppEnv,
+      isPackaged: () => true,
+      getCliLauncherPath: () => null
+    })
+    expect(localOrchestrationCliCommand('linux')).toBe('orca-ide')
+
+    setAppEnvironment({
+      ...baseAppEnv,
+      isPackaged: () => true,
+      getCliLauncherPath: () => '/usr/local/bin/orca'
+    })
+    expect(localOrchestrationCliCommand('linux')).toBe('orca')
   })
 })
