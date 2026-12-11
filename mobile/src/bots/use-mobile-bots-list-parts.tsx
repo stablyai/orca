@@ -68,11 +68,13 @@ export function useMobileBotsListParts(
         openWorktreeSession(home)
         return
       }
-      void ensureBotHomeChat(rowClient, botId).then(({ sessionId }) => {
-        if (navigationSeqRef.current === seq) {
-          openWorktreeSession(home, sessionId ? chatPaneKey(sessionId) : undefined)
+      void ensureBotHomeChat(rowClient, botId, { failWhenDisconnected: true }).then(
+        ({ sessionId }) => {
+          if (navigationSeqRef.current === seq) {
+            openWorktreeSession(home, sessionId ? chatPaneKey(sessionId) : undefined)
+          }
         }
-      })
+      )
     },
     [openWorktreeSession, navigationSeqRef, client, hostCapabilities]
   )
