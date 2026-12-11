@@ -1,4 +1,4 @@
-import { useCallback, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { HOST_NOTIFICATION_SETTINGS_RUNTIME_CAPABILITY } from '../../../src/shared/remote-runtime/protocol/host-runtime-capabilities'
 import {
   mobileNativeChatHostPreference,
@@ -29,18 +29,29 @@ export function useHostChatQueueFollowUps(
     preference?.getReportedSnapshot ?? unreported,
     unreported
   )
-  // A pending pick stands only until the host reports a different value than the one it was made against.
-  const [optimistic, setOptimistic] = useState<{ value: boolean; against: boolean | null } | null>(
-    null
-  )
+  // The latest pick shows until the host reports any change; a report always wins over it.
+  const [pick, setPick] = useState<boolean | null>(null)
+  const reports = useRef(0)
+  const latestWrite = useRef(0)
+
+  useEffect(() => {
+    if (!preference) {
+      return
+    }
+    return preference.subscribe(() => {
+      reports.current += 1
+      setPick(null)
+    })
+  }, [preference])
 
   const write = useCallback(
     async (next: boolean): Promise<boolean> => {
       if (!client || !preference) {
         return false
       }
-      const against = preference.getReportedSnapshot()
-      setOptimistic({ value: next, against })
+      const id = ++latestWrite.current
+      const reportsAtStart = reports.current
+      setPick(next)
       try {
         const reply = await nativeChatQueueFollowUpsWrite.request(client, {
           nativeChatQueueFollowUps: next
@@ -49,10 +60,16 @@ export function useHostChatQueueFollowUps(
         if (!verdict.accepted || verdict.value === null) {
           throw new Error('refused')
         }
-        setOptimistic({ value: verdict.value, against: preference.getReportedSnapshot() })
+        if (id === latestWrite.current) {
+          const hostReported =
+            reports.current !== reportsAtStart || verdict.value === preference.getReportedSnapshot()
+          setPick(hostReported ? null : verdict.value)
+        }
         return true
       } catch {
-        setOptimistic(null)
+        if (id === latestWrite.current) {
+          setPick(null)
+        }
         return false
       }
     },
@@ -62,5 +79,5 @@ export function useHostChatQueueFollowUps(
   if (reported === null) {
     return { value: null, write }
   }
-  return { value: optimistic?.against === reported ? optimistic.value : reported, write }
+  return { value: pick ?? reported, write }
 }
