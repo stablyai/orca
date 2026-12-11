@@ -23442,6 +23442,10 @@
           "githubPullRequestNumber": "PR #{{value0}}"
         },
         "browse": {
+          "gitNotCheckedOffline": "Non vérifié (hôte hors ligne)",
+          "sortedByOldestActivity": "Activité la plus ancienne en premier",
+          "sortedByRecentActivity": "Activité la plus récente en premier",
+          "sortedBy": "Tri : {{field}}",
           "noSizes": "Aucune taille d'espace de travail mesurée pour l'instant.",
           "noSizesDescription": "Les tailles apparaissent une fois l'utilisation disque mesurée.",
           "measureSizesTitle": "Analyser les tailles des espaces de travail",
@@ -23686,12 +23690,21 @@
           "showMore": "Afficher {{count}} de plus"
         },
         "review": {
+          "scannedJustNow": "Analyse à l’instant",
+          "scannedSecondsAgo": "Analyse il y a {{count}} s",
+          "scannedMinutesAgo": "Analyse il y a {{count}} min",
+          "scannedHoursAgo": "Analyse il y a {{count}} h",
+          "scannedWithSelections": "{{freshness}} · Sélection conservée",
           "title": "Examiner les espaces de travail",
           "refresh": "Actualiser",
           "checking": "Recherche de modifications",
           "updatesAvailable": "Mises à jour disponibles. Actualiser"
         },
         "row": {
+          "lastActiveLabel": "Dernière activité",
+          "activityUnknownShort": "Inconnue",
+          "lastActiveUnknownUnreachable": "Inconnue · Hôte distant {{host}} inaccessible",
+          "lastActiveUnknownGitError": "Inconnue · État Git indisponible",
           "reviewLabel": "Revue",
           "statusLabel": "Statut",
           "signalsLabel": "Signaux",
@@ -23713,6 +23726,8 @@
           "selected": "{{count}} sélectionné(s)"
         },
         "footer": {
+          "clearSelection": "Désélectionner",
+          "selectedWithSize": "Sélection : {{count}} · {{size}}",
           "delete_one": "Supprimer {{count}} espace de travail",
           "delete_other": "Supprimer {{count}} espaces de travail",
           "delete_many": "Supprimer {{count}} espaces de travail",
@@ -24313,12 +24328,36 @@
         "folderArchiveFieldDescription": "S'exécute avant la suppression d'un espace de travail."
       },
       "workspaceCleanup": {
+        "folderCluster": {
+          "label": "Espace de travail de dossier",
+          "wholeFolderKept": "Dossier entier conservé",
+          "deleteTogether": "Les espaces de travail du dossier sont supprimés ensemble"
+        },
         "title": "Nettoyage des espaces de travail",
         "description": "Supprimez les espaces de travail dont vous n'avez plus besoin. Avant toute suppression, Orca vérifie à nouveau qu'il n'y a pas de travail non enregistré.",
         "unsupportedHost": "Cet hôte exécute une version d'Orca sans nettoyage automatique. Mettez-y Orca à jour pour utiliser ces paramètres.",
         "previewFailed": "Impossible de vérifier à quels espaces de travail correspond ce changement.",
         "pinFailed": "Impossible de conserver {{name}}.",
         "rules": {
+          "previewRuleAria": "Aperçu de la règle « {{rule}} »",
+          "workspaceCountWithSize_one": "1 espace de travail · {{size}}",
+          "workspaceCountWithSize_other": "{{count}} espaces de travail · {{size}}",
+          "workspaceCountWithSize_many": "{{count}} espaces de travail · {{size}}",
+          "workspaceCount_one": "{{count}} espace de travail",
+          "workspaceCount_other": "{{count}} espaces de travail",
+          "workspaceCount_many": "{{count}} espaces de travail",
+          "matchingNowWithSize": "Correspondances actuelles : {{count}} · {{size}}",
+          "matchingNow": "Correspondances actuelles : {{count}}",
+          "workspaceCountWithSizeHide_one": "1 espace de travail · {{size}} · Masquer",
+          "workspaceCountWithSizeHide_other": "{{count}} espaces de travail · {{size}} · Masquer",
+          "workspaceCountWithSizeHide_many": "{{count}} espaces de travail · {{size}} · Masquer",
+          "workspaceCountHide_one": "{{count}} espace de travail · Masquer",
+          "workspaceCountHide_other": "{{count}} espaces de travail · Masquer",
+          "workspaceCountHide_many": "{{count}} espaces de travail · Masquer",
+          "previewMatches": "Voir les correspondances",
+          "previewEmpty": "Aucun espace de travail ne correspond actuellement à cette règle.",
+          "dryRunNote": "Simulation uniquement. Cette règle ne supprime rien tant que vous ne l’activez pas.",
+          "nextRunNote": "Suppression lors du prochain nettoyage.",
           "branchNote": "Les branches fusionnées sont supprimées avec leur espace de travail. Les branches non fusionnées sont conservées.",
           "recommended": "Recommandé",
           "inactiveDescription": "Aucune activité depuis {{count}} jours.",
@@ -24499,6 +24538,9 @@
           "turnOff": "Désactiver la protection"
         },
         "pinAndKeep": {
+          "keptWithFolder": "Conservé avec le dossier",
+          "pinned": "Épinglé",
+          "short": "Épingler et conserver",
           "description": "Les espaces de travail sélectionnés seront épinglés lorsque vous confirmerez. Les espaces de travail épinglés sont exclus du nettoyage automatique jusqu'à ce que vous les désépingliez.",
           "named": "Épingler et conserver {{name}}"
         },
@@ -24523,6 +24565,9 @@
       },
       "repository": {
         "workspaceCleanup": {
+          "dialogRuleTitle": "règles de nettoyage de {{name}}",
+          "paused": "Le nettoyage automatique est suspendu pour {{name}}.",
+          "followingGlobal": "Règles globales appliquées : {{rules}}.",
           "title": "Nettoyage des espaces de travail",
           "description": "Règles pour {{name}} uniquement. « Utiliser les règles globales » suit Paramètres / Nettoyage des espaces de travail.",
           "useGlobal": "Utiliser les règles globales",

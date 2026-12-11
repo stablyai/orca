@@ -23565,6 +23565,10 @@
           "githubPullRequestNumber": "PR #{{value0}}"
         },
         "browse": {
+          "gitNotCheckedOffline": "Kontrol edilmedi (ana makine çevrimdışı)",
+          "sortedByOldestActivity": "En eski etkinlik önce",
+          "sortedByRecentActivity": "En yeni etkinlik önce",
+          "sortedBy": "Sıralama: {{field}}",
           "noSizes": "Henüz hiçbir çalışma alanı boyutu ölçülmedi.",
           "noSizesDescription": "Boyutlar, disk kullanımı ölçüldükten sonra görünür.",
           "measureSizesTitle": "Çalışma alanı boyutlarını tara",
@@ -23802,12 +23806,21 @@
           "showMore": "{{count}} tane daha göster"
         },
         "review": {
+          "scannedJustNow": "Az önce tarandı",
+          "scannedSecondsAgo": "{{count}} sn önce tarandı",
+          "scannedMinutesAgo": "{{count}} dk önce tarandı",
+          "scannedHoursAgo": "{{count}} sa. önce tarandı",
+          "scannedWithSelections": "{{freshness}} · Seçim korundu",
           "title": "Çalışma alanlarını gözden geçir",
           "refresh": "Yenile",
           "checking": "Değişiklikler kontrol ediliyor",
           "updatesAvailable": "Güncellemeler var. Yenile"
         },
         "row": {
+          "lastActiveLabel": "Son etkinlik",
+          "activityUnknownShort": "Bilinmiyor",
+          "lastActiveUnknownUnreachable": "Bilinmiyor · Uzak ana makineye erişilemiyor ({{host}})",
+          "lastActiveUnknownGitError": "Bilinmiyor · Git durumu alınamadı",
           "reviewLabel": "İnceleme",
           "statusLabel": "Durum",
           "signalsLabel": "Sinyaller",
@@ -23828,6 +23841,8 @@
           "selected": "{{count}} seçili"
         },
         "footer": {
+          "clearSelection": "Seçimi kaldır",
+          "selectedWithSize": "{{count}} seçili · {{size}}",
           "delete_one": "{{count}} çalışma alanını sil",
           "delete_other": "{{count}} çalışma alanını sil",
           "selected": "{{count}} seçili",
@@ -24313,12 +24328,32 @@
         "folderArchiveFieldDescription": "Çalışma alanı kaldırılmadan önce çalışır."
       },
       "workspaceCleanup": {
+        "folderCluster": {
+          "label": "Klasör çalışma alanı",
+          "wholeFolderKept": "Klasörün tamamı korunur",
+          "deleteTogether": "Klasördeki çalışma alanları birlikte silinir"
+        },
         "title": "Çalışma Alanı Temizliği",
         "description": "İşinizin bittiği çalışma alanlarını kaldırın. Orca herhangi bir şeyi kaldırmadan önce kaydedilmemiş çalışma olup olmadığını yeniden denetler.",
         "unsupportedHost": "Bu bilgisayardaki Orca sürümü otomatik temizlemeyi desteklemiyor. Bu ayarları kullanmak için o bilgisayarda Orca’yı güncelleyin.",
         "previewFailed": "Bu değişiklikten hangi çalışma alanlarının etkileneceği denetlenemedi.",
         "pinFailed": "{{name}} korunamadı.",
         "rules": {
+          "previewRuleAria": "{{rule}} kuralını önizle",
+          "workspaceCountWithSize_one": "1 çalışma alanı · {{size}}",
+          "workspaceCountWithSize_other": "{{count}} çalışma alanı · {{size}}",
+          "workspaceCount_one": "1 çalışma alanı",
+          "workspaceCount_other": "{{count}} çalışma alanı",
+          "matchingNowWithSize": "Şu an eşleşen: {{count}} · {{size}}",
+          "matchingNow": "Şu an eşleşen: {{count}}",
+          "workspaceCountWithSizeHide_one": "1 çalışma alanı · {{size}} · Gizle",
+          "workspaceCountWithSizeHide_other": "{{count}} çalışma alanı · {{size}} · Gizle",
+          "workspaceCountHide_one": "1 çalışma alanı · Gizle",
+          "workspaceCountHide_other": "{{count}} çalışma alanı · Gizle",
+          "previewMatches": "Eşleşmeleri önizle",
+          "previewEmpty": "Şu anda hiçbir çalışma alanı bu kuralla eşleşmiyor.",
+          "dryRunNote": "Yalnızca önizleme. Bu kural ancak açıldığında silme yapabilir.",
+          "nextRunNote": "Bir sonraki temizlikte kaldırılır.",
           "branchNote": "Merge edilmiş branch'ler çalışma alanlarıyla birlikte silinir. Merge edilmemiş branch'ler korunur.",
           "recommended": "Önerilen",
           "inactiveDescription": "{{count}} gündür etkinlik yok.",
@@ -24488,6 +24523,9 @@
           "turnOff": "Korumayı kapat"
         },
         "pinAndKeep": {
+          "keptWithFolder": "Klasörle birlikte korunur",
+          "pinned": "Sabitlendi",
+          "short": "Sabitle ve koru",
           "description": "Onayladığınızda seçili çalışma alanları sabitlenir. Siz sabitlemeyi kaldırana kadar bu alanlar otomatik temizlemenin dışında kalır.",
           "named": "{{name}} çalışma alanını sabitle ve koru"
         },
@@ -24512,6 +24550,9 @@
       },
       "repository": {
         "workspaceCleanup": {
+          "dialogRuleTitle": "{{name}} için temizlik kuralları",
+          "paused": "{{name}} için otomatik temizlik duraklatıldı.",
+          "followingGlobal": "Genel kurallar uygulanıyor: {{rules}}.",
           "title": "Çalışma alanı temizliği",
           "description": "Bu kurallar yalnızca {{name}} için geçerlidir. “Genel ayarları kullan” seçilirse Ayarlar / Çalışma alanı temizliği bölümündeki kurallar uygulanır.",
           "useGlobal": "Genel ayarı kullan",

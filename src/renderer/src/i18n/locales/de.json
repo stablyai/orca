@@ -23555,6 +23555,10 @@
           "githubPullRequestNumber": "PR #{{value0}}"
         },
         "browse": {
+          "gitNotCheckedOffline": "Nicht geprüft (Host offline)",
+          "sortedByOldestActivity": "Älteste Aktivität zuerst",
+          "sortedByRecentActivity": "Neueste Aktivität zuerst",
+          "sortedBy": "Sortierung: {{field}}",
           "noSizes": "Es wurden noch keine Arbeitsbereichsgrößen gemessen.",
           "noSizesDescription": "Die Größen werden nach der Messung des Speicherplatzbedarfs angezeigt.",
           "measureSizesTitle": "Arbeitsbereichsgrößen erfassen",
@@ -23792,12 +23796,21 @@
           "showMore": "{{count}} weitere anzeigen"
         },
         "review": {
+          "scannedJustNow": "Gerade gescannt",
+          "scannedSecondsAgo": "Vor {{count}} s gescannt",
+          "scannedMinutesAgo": "Vor {{count}} min gescannt",
+          "scannedHoursAgo": "Vor {{count}} h gescannt",
+          "scannedWithSelections": "{{freshness}} · Auswahl beibehalten",
           "title": "Arbeitsbereiche prüfen",
           "refresh": "Aktualisieren",
           "checking": "Suche nach Änderungen",
           "updatesAvailable": "Neuigkeiten verfügbar. Aktualisieren"
         },
         "row": {
+          "lastActiveLabel": "Letzte Aktivität",
+          "activityUnknownShort": "Unbekannt",
+          "lastActiveUnknownUnreachable": "Unbekannt · Remote-Host {{host}} nicht erreichbar",
+          "lastActiveUnknownGitError": "Unbekannt · Git-Status nicht verfügbar",
           "reviewLabel": "Review",
           "statusLabel": "Status",
           "signalsLabel": "Signale",
@@ -23818,6 +23831,8 @@
           "selected": "{{count}} ausgewählt"
         },
         "footer": {
+          "clearSelection": "Auswahl aufheben",
+          "selectedWithSize": "{{count}} ausgewählt · {{size}}",
           "delete_one": "{{count}} Arbeitsbereich löschen",
           "delete_other": "{{count}} Arbeitsbereiche löschen",
           "selected": "{{count}} ausgewählt",
@@ -24280,12 +24295,32 @@
         "folderArchiveFieldDescription": "Wird vor dem Entfernen eines Arbeitsbereichs ausgeführt."
       },
       "workspaceCleanup": {
+        "folderCluster": {
+          "label": "Ordner-Arbeitsbereich",
+          "wholeFolderKept": "Ganzer Ordner bleibt erhalten",
+          "deleteTogether": "Alle Mitglieder werden zusammen gelöscht"
+        },
         "title": "Bereinigung von Arbeitsbereichen",
         "description": "Entferne Arbeitsbereiche, mit denen du fertig bist. Bevor etwas entfernt wird, prüft Orca erneut auf ungespeicherte Arbeit.",
         "unsupportedHost": "Auf diesem Host läuft eine Orca-Version ohne automatische Bereinigung. Aktualisiere Orca dort, um diese Einstellungen zu verwenden.",
         "previewFailed": "Es konnte nicht geprüft werden, auf welche Arbeitsbereiche diese Änderung zutrifft.",
         "pinFailed": "{{name}} konnte nicht behalten werden.",
         "rules": {
+          "previewRuleAria": "Vorschau für „{{rule}}“",
+          "workspaceCountWithSize_one": "1 Arbeitsbereich · {{size}}",
+          "workspaceCountWithSize_other": "{{count}} Arbeitsbereiche · {{size}}",
+          "workspaceCount_one": "1 Arbeitsbereich",
+          "workspaceCount_other": "{{count}} Arbeitsbereiche",
+          "matchingNowWithSize": "Aktuell passend: {{count}} · {{size}}",
+          "matchingNow": "Aktuell passend: {{count}}",
+          "workspaceCountWithSizeHide_one": "1 Arbeitsbereich · {{size}} · Ausblenden",
+          "workspaceCountWithSizeHide_other": "{{count}} Arbeitsbereiche · {{size}} · Ausblenden",
+          "workspaceCountHide_one": "1 Arbeitsbereich · Ausblenden",
+          "workspaceCountHide_other": "{{count}} Arbeitsbereiche · Ausblenden",
+          "previewMatches": "Treffer vorab anzeigen",
+          "previewEmpty": "Derzeit entspricht kein Arbeitsbereich dieser Regel.",
+          "dryRunNote": "Nur Vorschau. Diese Regel kann erst nach dem Einschalten etwas löschen.",
+          "nextRunNote": "Entfernung bei der nächsten Bereinigung.",
           "branchNote": "Gemergte Branches werden mit ihrem Arbeitsbereich gelöscht. Nicht gemergte Branches bleiben erhalten.",
           "recommended": "Empfohlen",
           "inactiveDescription": "Seit {{count}} Tagen keine Aktivität.",
@@ -24455,6 +24490,9 @@
           "turnOff": "Schutz deaktivieren"
         },
         "pinAndKeep": {
+          "keptWithFolder": "Mit Ordner behalten",
+          "pinned": "Angeheftet",
+          "short": "Anheften und behalten",
           "description": "Ausgewählte Arbeitsbereiche werden angeheftet, wenn du bestätigst. Angeheftete Arbeitsbereiche sind von der automatischen Bereinigung ausgenommen, bis du die Anheftung aufhebst.",
           "named": "{{name}} anheften und behalten"
         },
@@ -24479,6 +24517,9 @@
       },
       "repository": {
         "workspaceCleanup": {
+          "dialogRuleTitle": "Bereinigungsregeln für {{name}}",
+          "paused": "Die automatische Bereinigung ist für {{name}} pausiert.",
+          "followingGlobal": "Globale Regeln gelten: {{rules}}.",
           "title": "Bereinigung von Arbeitsbereichen",
           "description": "Regeln nur für {{name}}. „Globale Einstellung verwenden“ folgt Einstellungen / Bereinigung von Arbeitsbereichen.",
           "useGlobal": "Globale Einstellung verwenden",

@@ -22988,6 +22988,10 @@
           "githubPullRequestNumber": "PR #{{value0}}"
         },
         "browse": {
+          "gitNotCheckedOffline": "Sin comprobar (anfitrión sin conexión)",
+          "sortedByOldestActivity": "Actividad más antigua primero",
+          "sortedByRecentActivity": "Actividad más reciente primero",
+          "sortedBy": "Orden: {{field}}",
           "facet": {
             "agent": "Agente",
             "git": "Git",
@@ -23232,12 +23236,21 @@
           "showMore": "Mostrar {{count}} más"
         },
         "review": {
+          "scannedJustNow": "Análisis recién realizado",
+          "scannedSecondsAgo": "Análisis hace {{count}} s",
+          "scannedMinutesAgo": "Análisis hace {{count}} min",
+          "scannedHoursAgo": "Análisis hace {{count}} h",
+          "scannedWithSelections": "{{freshness}} · Selección conservada",
           "title": "Revisar espacios de trabajo",
           "refresh": "Actualizar",
           "checking": "Buscando cambios",
           "updatesAvailable": "Hay novedades. Actualizar"
         },
         "row": {
+          "lastActiveLabel": "Última actividad",
+          "activityUnknownShort": "Se desconoce",
+          "lastActiveUnknownUnreachable": "Se desconoce · No se puede acceder al anfitrión remoto {{host}}",
+          "lastActiveUnknownGitError": "Se desconoce · Estado de Git no disponible",
           "reviewLabel": "Revisión",
           "statusLabel": "Estado",
           "signalsLabel": "Señales",
@@ -23259,6 +23272,8 @@
           "selected": "{{count}} seleccionados"
         },
         "footer": {
+          "clearSelection": "Quitar selección",
+          "selectedWithSize": "Selección: {{count}} · {{size}}",
           "delete_one": "Eliminar {{count}} espacio de trabajo",
           "delete_other": "Eliminar {{count}} espacios de trabajo",
           "delete_many": "Eliminar {{count}} espacios de trabajo",
@@ -23718,12 +23733,36 @@
         "folderArchiveFieldDescription": "Se ejecuta antes de eliminar un espacio de trabajo."
       },
       "workspaceCleanup": {
+        "folderCluster": {
+          "label": "Espacio de trabajo de carpeta",
+          "wholeFolderKept": "Se conserva toda la carpeta",
+          "deleteTogether": "Los espacios de trabajo de la carpeta se eliminan juntos"
+        },
         "title": "Limpieza de espacios de trabajo",
         "description": "Elimina los espacios de trabajo con los que ya terminaste. Antes de eliminar nada, Orca vuelve a comprobar si hay trabajo sin guardar.",
         "unsupportedHost": "Este host ejecuta una versión de Orca sin limpieza automática. Actualiza Orca en él para usar estos ajustes.",
         "previewFailed": "No se pudo comprobar con qué espacios de trabajo coincide este cambio.",
         "pinFailed": "No se pudo conservar {{name}}.",
         "rules": {
+          "previewRuleAria": "Vista previa de la regla «{{rule}}»",
+          "workspaceCountWithSize_one": "1 espacio de trabajo · {{size}}",
+          "workspaceCountWithSize_other": "{{count}} espacios de trabajo · {{size}}",
+          "workspaceCountWithSize_many": "{{count}} espacios de trabajo · {{size}}",
+          "workspaceCount_one": "1 espacio de trabajo",
+          "workspaceCount_other": "{{count}} espacios de trabajo",
+          "workspaceCount_many": "{{count}} espacios de trabajo",
+          "matchingNowWithSize": "Coincidencias actuales: {{count}} · {{size}}",
+          "matchingNow": "Coincidencias actuales: {{count}}",
+          "workspaceCountWithSizeHide_one": "1 espacio de trabajo · {{size}} · Ocultar",
+          "workspaceCountWithSizeHide_other": "{{count}} espacios de trabajo · {{size}} · Ocultar",
+          "workspaceCountWithSizeHide_many": "{{count}} espacios de trabajo · {{size}} · Ocultar",
+          "workspaceCountHide_one": "1 espacio de trabajo · Ocultar",
+          "workspaceCountHide_other": "{{count}} espacios de trabajo · Ocultar",
+          "workspaceCountHide_many": "{{count}} espacios de trabajo · Ocultar",
+          "previewMatches": "Previsualizar coincidencias",
+          "previewEmpty": "Ahora mismo ningún espacio de trabajo cumple esta regla.",
+          "dryRunNote": "Solo una simulación. Esta regla no elimina nada hasta que la actives.",
+          "nextRunNote": "Se eliminarán en la próxima limpieza.",
           "branchNote": "Las ramas fusionadas se eliminan con su espacio de trabajo. Las ramas sin fusionar se conservan.",
           "recommended": "Recomendado",
           "inactiveDescription": "Sin actividad durante {{count}} días.",
@@ -23904,6 +23943,9 @@
           "turnOff": "Desactivar la protección"
         },
         "pinAndKeep": {
+          "keptWithFolder": "Se conserva con la carpeta",
+          "pinned": "Fijado",
+          "short": "Fijar y conservar",
           "description": "Los espacios de trabajo seleccionados se fijarán cuando confirmes. Los espacios de trabajo fijados quedan excluidos de la limpieza automática hasta que los desfijes.",
           "named": "Fijar y conservar {{name}}"
         },
@@ -23928,6 +23970,9 @@
       },
       "repository": {
         "workspaceCleanup": {
+          "dialogRuleTitle": "las reglas de limpieza de {{name}}",
+          "paused": "La limpieza automática de {{name}} está en pausa.",
+          "followingGlobal": "Se aplican las reglas globales: {{rules}}.",
           "title": "Limpieza de espacios de trabajo",
           "description": "Reglas solo para {{name}}. Usar global sigue Ajustes / Limpieza de espacios de trabajo.",
           "useGlobal": "Usar global",

@@ -22456,6 +22456,10 @@
           "githubPullRequestNumber": "PR #{{value0}}"
         },
         "browse": {
+          "gitNotCheckedOffline": "未確認（ホストがオフライン）",
+          "sortedByOldestActivity": "アクティビティが古い順",
+          "sortedByRecentActivity": "アクティビティが新しい順",
+          "sortedBy": "並び順：{{field}}",
           "noSizes": "ワークスペースのサイズはまだ測定されていません。",
           "noSizesDescription": "サイズは、ディスク使用量が測定された後に表示されます。",
           "measureSizesTitle": "スキャンワークスペースのサイズ",
@@ -22686,12 +22690,21 @@
           "showMore": "さらに {{count}} 件を表示"
         },
         "review": {
+          "scannedJustNow": "たった今スキャン",
+          "scannedSecondsAgo": "{{count}} 秒前にスキャン",
+          "scannedMinutesAgo": "{{count}} 分前にスキャン",
+          "scannedHoursAgo": "{{count}} 時間前にスキャン",
+          "scannedWithSelections": "{{freshness}} · 選択を維持",
           "title": "ワークスペースを確認",
           "refresh": "更新",
           "checking": "変更を確認中",
           "updatesAvailable": "更新があります。更新する"
         },
         "row": {
+          "lastActiveLabel": "最後のアクティビティ",
+          "activityUnknownShort": "不明",
+          "lastActiveUnknownUnreachable": "不明 · リモートホスト {{host}} に接続できません",
+          "lastActiveUnknownGitError": "不明 · Git の状態を取得できません",
           "reviewLabel": "レビュー",
           "statusLabel": "ステータス",
           "signalsLabel": "シグナル",
@@ -22711,6 +22724,8 @@
           "selected": "{{count}} 件選択中"
         },
         "footer": {
+          "clearSelection": "選択を解除",
+          "selectedWithSize": "{{count}} 件選択中 · {{size}}",
           "delete_other": "{{count}} 件のワークスペースを削除",
           "selected": "{{count}} 件選択中",
           "waitForDelete": "現在の削除が終わるまでお待ちください。"
@@ -23255,12 +23270,28 @@
         "branchPrefixHostGitUsername": "{{host}} の Git ユーザー名"
       },
       "workspaceCleanup": {
+        "folderCluster": {
+          "label": "フォルダーワークスペース",
+          "wholeFolderKept": "フォルダー全体を保持",
+          "deleteTogether": "フォルダー内のワークスペースはまとめて削除"
+        },
         "title": "ワークスペースのクリーンアップ",
         "description": "使い終わったワークスペースを削除します。削除する前に、Orca は未保存の作業がないか再度確認します。",
         "unsupportedHost": "このホストでは自動クリーンアップのない Orca バージョンが動作しています。これらの設定を使用するには、このホストの Orca を更新してください。",
         "previewFailed": "この変更に一致するワークスペースを確認できませんでした。",
         "pinFailed": "{{name}} を保持できませんでした。",
         "rules": {
+          "previewRuleAria": "「{{rule}}」の対象をプレビュー",
+          "workspaceCountWithSize_other": "{{count}} 件のワークスペース · {{size}}",
+          "workspaceCount_other": "{{count}} 件のワークスペース",
+          "matchingNowWithSize": "現在の対象：{{count}} 件 · {{size}}",
+          "matchingNow": "現在の対象：{{count}} 件",
+          "workspaceCountWithSizeHide_other": "{{count}} 件のワークスペース · {{size}} · 非表示",
+          "workspaceCountHide_other": "{{count}} 件のワークスペース · 非表示",
+          "previewMatches": "対象をプレビュー",
+          "previewEmpty": "現在、このルールに該当するワークスペースはありません。",
+          "dryRunNote": "プレビューのみ。このルールによる削除は、ルールをオンにしてから行われます。",
+          "nextRunNote": "次回のクリーンアップで削除されます。",
           "branchNote": "マージ済みのブランチはワークスペースと一緒に削除されます。未マージのブランチは保持されます。",
           "recommended": "推奨",
           "inactiveDescription": "{{count}} 日間アクティビティがありません。",
@@ -23380,6 +23411,9 @@
           "turnOff": "保護をオフにする"
         },
         "pinAndKeep": {
+          "keptWithFolder": "フォルダーとともに保持",
+          "pinned": "ピン留め済み",
+          "short": "ピン留めして保持",
           "description": "確定すると、選択したワークスペースがピン留めされます。ピン留めしたワークスペースは、ピン留めを解除するまで自動クリーンアップの対象外になります。",
           "named": "{{name}} をピン留めして保持"
         },
@@ -23443,6 +23477,9 @@
       },
       "repository": {
         "workspaceCleanup": {
+          "dialogRuleTitle": "{{name}} のクリーンアップルール",
+          "paused": "{{name}} の自動クリーンアップは一時停止中です。",
+          "followingGlobal": "グローバルルールを適用：{{rules}}。",
           "title": "ワークスペースのクリーンアップ",
           "description": "{{name}} 専用のルールです。「グローバルを使用」は「設定 / ワークスペースのクリーンアップ」に従います。",
           "useGlobal": "グローバルを使用",

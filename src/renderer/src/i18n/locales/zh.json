@@ -22422,6 +22422,10 @@
     "workspace": {
       "cleanup": {
         "browse": {
+          "gitNotCheckedOffline": "未检查（主机离线）",
+          "sortedByOldestActivity": "活动时间从早到晚",
+          "sortedByRecentActivity": "活动时间从晚到早",
+          "sortedBy": "排序依据：{{field}}",
           "gitStatusCheckFailed": "Git 状态检查失败",
           "gitStatusUnverified": "无法验证 Git 状态",
           "deleteAnyway": "仍然删除",
@@ -22656,12 +22660,21 @@
           "showMore": "再显示 {{count}} 个"
         },
         "review": {
+          "scannedJustNow": "刚刚扫描",
+          "scannedSecondsAgo": "{{count}} 秒前扫描",
+          "scannedMinutesAgo": "{{count}} 分钟前扫描",
+          "scannedHoursAgo": "{{count}} 小时前扫描",
+          "scannedWithSelections": "{{freshness}} · 保留已选项",
           "title": "检查工作区",
           "refresh": "刷新",
           "checking": "正在检查更改",
           "updatesAvailable": "有更新。刷新"
         },
         "row": {
+          "lastActiveLabel": "最近活动",
+          "activityUnknownShort": "未知",
+          "lastActiveUnknownUnreachable": "未知 · 无法连接远程主机 {{host}}",
+          "lastActiveUnknownGitError": "未知 · 无法获取 Git 状态",
           "reviewLabel": "评审",
           "statusLabel": "状态",
           "signalsLabel": "信号",
@@ -22681,6 +22694,8 @@
           "selected": "已选 {{count}} 个"
         },
         "footer": {
+          "clearSelection": "取消选择",
+          "selectedWithSize": "已选 {{count}} 个 · {{size}}",
           "delete_other": "删除 {{count}} 个工作区",
           "selected": "已选 {{count}} 个",
           "waitForDelete": "请等待当前删除完成"
@@ -23269,12 +23284,28 @@
         "folderArchiveFieldDescription": "在移除工作区前运行"
       },
       "workspaceCleanup": {
+        "folderCluster": {
+          "label": "文件夹工作区",
+          "wholeFolderKept": "保留整个文件夹",
+          "deleteTogether": "文件夹内的工作区一并删除"
+        },
         "title": "工作区清理",
         "description": "移除你已不再需要的工作区。在移除任何内容之前，Orca 会再次检查是否有未保存的工作",
         "unsupportedHost": "此主机上的 Orca 版本不支持自动清理，请更新该主机上的 Orca 以使用这些设置",
         "previewFailed": "无法检查此更改会匹配哪些工作区",
         "pinFailed": "无法保留 {{name}}",
         "rules": {
+          "previewRuleAria": "预览“{{rule}}”规则",
+          "workspaceCountWithSize_other": "{{count}} 个工作区 · {{size}}",
+          "workspaceCount_other": "{{count}} 个工作区",
+          "matchingNowWithSize": "当前匹配 {{count}} 个 · {{size}}",
+          "matchingNow": "当前匹配 {{count}} 个",
+          "workspaceCountWithSizeHide_other": "{{count}} 个工作区 · {{size}} · 隐藏",
+          "workspaceCountHide_other": "{{count}} 个工作区 · 隐藏",
+          "previewMatches": "预览匹配项",
+          "previewEmpty": "目前没有工作区符合此规则。",
+          "dryRunNote": "仅供预览。此规则只有启用后才会删除内容。",
+          "nextRunNote": "将在下次清理时移除。",
           "branchNote": "已合并的分支会随工作区一起删除，未合并的分支会保留",
           "recommended": "推荐",
           "inactiveDescription": "{{count}} 天没有活动",
@@ -23433,6 +23464,9 @@
           "turnOff": "关闭保护"
         },
         "pinAndKeep": {
+          "keptWithFolder": "随文件夹保留",
+          "pinned": "已固定",
+          "short": "固定并保留",
           "description": "确认后会固定所选工作区，已固定的工作区在取消固定前不会被自动清理",
           "named": "固定并保留 {{name}}"
         },
@@ -23457,6 +23491,9 @@
       },
       "repository": {
         "workspaceCleanup": {
+          "dialogRuleTitle": "{{name}} 的清理规则",
+          "paused": "{{name}} 的自动清理已暂停。",
+          "followingGlobal": "遵循全局规则：{{rules}}。",
           "title": "工作区清理",
           "description": "仅适用于 {{name}} 的规则，选择“使用全局设置”则跟随“设置 / 工作区清理”",
           "useGlobal": "使用全局设置",

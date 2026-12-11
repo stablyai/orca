@@ -22725,6 +22725,10 @@
     "workspace": {
       "cleanup": {
         "browse": {
+          "gitNotCheckedOffline": "확인 안 됨(호스트 오프라인)",
+          "sortedByOldestActivity": "오래된 활동순",
+          "sortedByRecentActivity": "최근 활동순",
+          "sortedBy": "정렬 기준: {{field}}",
           "gitStatusCheckFailed": "Git 상태 확인 실패",
           "gitStatusUnverified": "Git 상태를 확인할 수 없음",
           "deleteAnyway": "그래도 삭제",
@@ -22966,12 +22970,21 @@
           "showMore": "{{count}}개 더 보기"
         },
         "review": {
+          "scannedJustNow": "방금 스캔함",
+          "scannedSecondsAgo": "{{count}}초 전에 스캔함",
+          "scannedMinutesAgo": "{{count}}분 전에 스캔함",
+          "scannedHoursAgo": "{{count}}시간 전에 스캔함",
+          "scannedWithSelections": "{{freshness}} · 선택 유지됨",
           "title": "워크스페이스 검토",
           "refresh": "새로고침",
           "checking": "변경 사항 확인 중",
           "updatesAvailable": "업데이트가 있습니다. 새로고침"
         },
         "row": {
+          "lastActiveLabel": "마지막 활동",
+          "activityUnknownShort": "알 수 없음",
+          "lastActiveUnknownUnreachable": "알 수 없음 · 원격 호스트 {{host}}에 연결할 수 없음",
+          "lastActiveUnknownGitError": "알 수 없음 · Git 상태를 확인할 수 없음",
           "reviewLabel": "리뷰",
           "statusLabel": "상태",
           "signalsLabel": "신호",
@@ -22992,6 +23005,8 @@
           "selected": "{{count}}개 선택됨"
         },
         "footer": {
+          "clearSelection": "선택 해제",
+          "selectedWithSize": "{{count}}개 선택됨 · {{size}}",
           "delete_one": "워크스페이스 {{count}}개 삭제",
           "delete_other": "워크스페이스 {{count}}개 삭제",
           "selected": "{{count}}개 선택됨",
@@ -23460,12 +23475,28 @@
         "folderArchiveFieldDescription": "워크스페이스를 제거하기 전에 실행됩니다."
       },
       "workspaceCleanup": {
+        "folderCluster": {
+          "label": "폴더 워크스페이스",
+          "wholeFolderKept": "폴더 전체 유지",
+          "deleteTogether": "폴더 내 워크스페이스는 함께 삭제됨"
+        },
         "title": "워크스페이스 정리",
         "description": "다 쓴 워크스페이스를 제거합니다. 제거하기 전에 Orca가 저장하지 않은 작업이 있는지 다시 확인합니다.",
         "unsupportedHost": "이 호스트의 Orca 버전은 자동 정리를 지원하지 않습니다. 이 설정을 쓰려면 해당 호스트의 Orca를 업데이트하세요.",
         "previewFailed": "이 변경에 해당하는 워크스페이스를 확인할 수 없습니다.",
         "pinFailed": "{{name}}을(를) 유지할 수 없습니다.",
         "rules": {
+          "previewRuleAria": "‘{{rule}}’ 규칙 미리 보기",
+          "workspaceCountWithSize_other": "워크스페이스 {{count}}개 · {{size}}",
+          "workspaceCount_other": "워크스페이스 {{count}}개",
+          "matchingNowWithSize": "현재 일치: {{count}}개 · {{size}}",
+          "matchingNow": "현재 일치: {{count}}개",
+          "workspaceCountWithSizeHide_other": "워크스페이스 {{count}}개 · {{size}} · 숨기기",
+          "workspaceCountHide_other": "워크스페이스 {{count}}개 · 숨기기",
+          "previewMatches": "일치 항목 미리 보기",
+          "previewEmpty": "현재 이 규칙에 해당하는 워크스페이스가 없습니다.",
+          "dryRunNote": "미리 보기입니다. 이 규칙을 켜야 이 규칙에 따른 삭제가 이루어집니다.",
+          "nextRunNote": "다음 정리 때 제거됩니다.",
           "branchNote": "병합된 브랜치는 워크스페이스와 함께 삭제됩니다. 병합되지 않은 브랜치는 유지됩니다.",
           "recommended": "권장",
           "inactiveDescription": "{{count}}일 동안 활동이 없습니다.",
@@ -23635,6 +23666,9 @@
           "turnOff": "보호 끄기"
         },
         "pinAndKeep": {
+          "keptWithFolder": "폴더와 함께 유지",
+          "pinned": "고정됨",
+          "short": "고정하고 유지",
           "description": "확인하면 선택한 워크스페이스가 고정됩니다. 고정한 워크스페이스는 고정을 해제할 때까지 자동 정리에서 제외됩니다.",
           "named": "{{name}} 고정하고 유지"
         },
@@ -23659,6 +23693,9 @@
       },
       "repository": {
         "workspaceCleanup": {
+          "dialogRuleTitle": "{{name}}의 정리 규칙",
+          "paused": "{{name}}의 자동 정리가 일시 중지되었습니다.",
+          "followingGlobal": "전역 규칙 적용 중: {{rules}}.",
           "title": "워크스페이스 정리",
           "description": "{{name}}에만 적용되는 규칙입니다. 전역 설정 사용은 설정 / 워크스페이스 정리를 따릅니다.",
           "useGlobal": "전역 설정 사용",
