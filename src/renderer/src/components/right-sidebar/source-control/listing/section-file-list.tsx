@@ -98,7 +98,7 @@ export function SourceControlSectionFileList({
               hideBulkActions={Boolean(normalizedFilter)}
               isExecutingBulk={isExecutingBulk}
               isCollapsed={collapsedTreeDirs.has(node.key)}
-              onToggle={() => toggleTreeDir(node.key)}
+              onToggleDirectory={toggleTreeDir}
               onRequestDiscardPaths={requestDiscardPaths}
               onStagePaths={handleStageAllPaths}
               onUnstagePaths={handleUnstagePaths}
