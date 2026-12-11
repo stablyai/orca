@@ -18,6 +18,8 @@ export type LarkDeliveryTarget = {
 }
 
 export type ActiveLarkTurnUi = LarkDeliveryTarget & {
+  /** Delivery ids (inbound Lark message ids) of the messages this turn answers. */
+  deliveryIds: string[]
   statusMessageId?: string
   lastPatchedAt: number
   startedAt: number
@@ -53,6 +55,7 @@ export async function releaseTurnSlot(
   }
   const running = mergeIntoRunning ? queue?.at(-1) : undefined
   if (running) {
+    running.deliveryIds.push(...turn.deliveryIds)
     if (turn.statusMessageId) {
       running.statusMessageId = turn.statusMessageId
       running.lastPatchedAt = turn.lastPatchedAt
@@ -65,6 +68,25 @@ export async function releaseTurnSlot(
   if (turn.statusMessageId) {
     await client.deleteMessage(turn.statusMessageId).catch(() => undefined)
     turn.statusMessageId = undefined
+  }
+}
+
+/** Recalls only the answered turn's card: once that turn has ended, the queue head is the
+ * next turn, whose card and Stop button must stay until its own answer arrives. */
+export async function recallAnsweredTurnCards(
+  turns: Map<string, ActiveLarkTurnUi[]>,
+  client: LarkRestClient,
+  externalId: string,
+  deliveryIds: readonly string[]
+): Promise<void> {
+  const answered = new Set(deliveryIds)
+  // Copy the queue and clear each card before awaiting: a turn-ended can shift it meanwhile.
+  for (const turn of Array.from(turns.get(externalId) ?? [])) {
+    const cardId = turn.statusMessageId
+    if (cardId && turn.deliveryIds.some((id) => answered.has(id))) {
+      turn.statusMessageId = undefined
+      await client.deleteMessage(cardId).catch(() => undefined)
+    }
   }
 }
 

@@ -22,7 +22,12 @@ export type LarkReplyDrainerDeps = {
   getBotNameForApp: (appId: string) => string
   replyJournal?: () => ConnectorReplyJournal | null
   replyInThreadDisabled: Set<string>
-  recallStatusCard: (client: LarkRestClient, externalId: string) => Promise<void>
+  /** Recalls the live status card of the turn that answers these delivery ids. */
+  recallStatusCard: (
+    client: LarkRestClient,
+    externalId: string,
+    deliveryIds: readonly string[]
+  ) => Promise<void>
   retryBaseMs?: number
 }
 
@@ -124,8 +129,9 @@ export class LarkReplyDrainer {
           break
         }
         try {
-          await this.sendGroup(client, appId, group[0]!)
-          await journal.sent(group.map(({ deliveryId }) => ({ account, deliveryId })))
+          const ids = group.map(({ deliveryId }) => deliveryId)
+          await this.sendGroup(client, appId, group[0]!, ids)
+          await journal.sent(ids.map((deliveryId) => ({ account, deliveryId })))
         } catch (error) {
           hadFailure = true
           console.warn('[lark-bridge] reply delivery failed; will retry', { appId, error })
@@ -145,10 +151,15 @@ export class LarkReplyDrainer {
     this.retryAttempts.delete(appId)
   }
 
-  private async sendGroup(client: LarkRestClient, appId: string, row: FilledRow): Promise<void> {
+  private async sendGroup(
+    client: LarkRestClient,
+    appId: string,
+    row: FilledRow,
+    deliveryIds: readonly string[]
+  ): Promise<void> {
     const { outcome, prose, answerDeliveryId, tookMs, toolsRan } = row.fill
     const externalId = row.conversation.externalId
-    await this.deps.recallStatusCard(client, externalId)
+    await this.deps.recallStatusCard(client, externalId, deliveryIds)
     if (outcome === 'quiet' || outcome === 'unattributed' || outcome === 'stop_covered') {
       return
     }
