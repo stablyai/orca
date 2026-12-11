@@ -25,12 +25,10 @@ export type EnqueueWriteOptions = {
   fullCheckpoint?: boolean
   skipIfClean?: boolean
   signal?: AbortSignal
-  skipEntryHashing?: boolean
 }
 
 export type WriteToDiskAsyncOptions = {
   wholeSessions?: boolean
-  skipEntryHashing?: boolean
 }
 
 export type PrimaryStateWriteOperationsContext = {
@@ -42,7 +40,6 @@ export type PrimaryStateWriteOperationsContext = {
       skipIfClean: boolean
       /** Save every domain, not just tracked ones. */
       allDomains: boolean
-      skipEntryHashing: boolean
       pendingSnapshotFileWork: Promise<void> | null
     }
   }

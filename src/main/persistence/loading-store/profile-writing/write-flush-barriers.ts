@@ -12,11 +12,6 @@ import { markNonLayoutSessionWrite } from './primary-state-write-runtime'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { drainProfileStateOperations, runProfileStateFlush } from './profile-state-flush-lifetime'
 import type { PendingProfileStateFlushOptions } from './profile-state-flush-lifetime'
-import {
-  clearSaveBaselineAuditTimer,
-  resumeSaveBaselineAuditIfIdle
-} from './save-baseline-idle-audit'
-import type { PrimaryStateWriteOperationsContext } from './primary-state-write-context'
 
 type WriteFlushBarrierOperationsRuntime = Pick<
   StoreRuntimeState,
@@ -44,7 +39,6 @@ type WriteFlushBarrierOperationsRuntime = Pick<
   | 'lastNonLayoutSessionWriteGeneration'
   | 'writeTimer'
   | 'writeTimerKind'
-  | 'saveBaselineAuditTimer'
   | 'writesFrozen'
 >
 
@@ -52,19 +46,14 @@ const writeFlushBarrierOperationsContext = Symbol('WriteFlushBarrierOperations')
 type WriteFlushBarrierOperationsContext = {
   runtime: WriteFlushBarrierOperationsRuntime
   writes: PrimaryStateWriteOperations
-  auditContext?: PrimaryStateWriteOperationsContext
   bestEffortFinalFlush?: Promise<void>
 }
 
 export class WriteFlushBarrierOperations {
   readonly [writeFlushBarrierOperationsContext]: WriteFlushBarrierOperationsContext
 
-  constructor(
-    runtime: WriteFlushBarrierOperationsRuntime,
-    writes: PrimaryStateWriteOperations,
-    auditContext?: PrimaryStateWriteOperationsContext
-  ) {
-    this[writeFlushBarrierOperationsContext] = { runtime, writes, auditContext }
+  constructor(runtime: WriteFlushBarrierOperationsRuntime, writes: PrimaryStateWriteOperations) {
+    this[writeFlushBarrierOperationsContext] = { runtime, writes }
   }
 
   flush(): void {
@@ -117,7 +106,6 @@ export class WriteFlushBarrierOperations {
       return runtime.quitFlushPromise
     }
     runtime.quitFlushStarted = true
-    clearSaveBaselineAuditTimer(runtime)
     runtime.quitFlushPromise = Promise.resolve(runtime.pendingProfileMaintenance)
       .catch((error: unknown) => {
         // Failed maintenance may re-admit unchanged storage before this final checkpoint.
@@ -148,16 +136,14 @@ export class WriteFlushBarrierOperations {
     return runtime.quitFlushPromise
   }
 
-  /** Suspend save-baseline entry hashing while quit is underway; mark skipped domains stale so abort reseeds. */
-  suspendSaveBaselineHashingForQuit(): void {
-    const { runtime } = this[writeFlushBarrierOperationsContext]
-    runtime.quitPending = true
-    clearSaveBaselineAuditTimer(runtime)
+  /** Mark quit underway; an aborted quit resumes write-behind with resumeAfterQuitAborted. */
+  markQuitPending(): void {
+    this[writeFlushBarrierOperationsContext].runtime.quitPending = true
   }
 
-  /** Resume sliced save-baseline entry-hash seeding and idle auditing after a vetoed/cancelled quit. */
-  resumeSaveBaselineHashingAfterQuitAborted(): void {
-    const { runtime, writes, auditContext } = this[writeFlushBarrierOperationsContext]
+  /** Resume write-behind persistence after a vetoed/cancelled quit. */
+  resumeAfterQuitAborted(): void {
+    const { runtime, writes } = this[writeFlushBarrierOperationsContext]
     if (!runtime.quitPending || runtime.quitFlushStarted) {
       return
     }
@@ -171,11 +157,6 @@ export class WriteFlushBarrierOperations {
       runtime.lastDurableWriteGeneration < runtime.writeGeneration
     ) {
       scheduleWriteBehindFlush(writes)
-    }
-    if (auditContext) {
-      resumeSaveBaselineAuditIfIdle(auditContext, () => {
-        void enqueueWrite(writes, { skipIfClean: true }).catch(() => {})
-      })
     }
   }
 
@@ -198,7 +179,6 @@ export class WriteFlushBarrierOperations {
       drainToStableGeneration: options.drainToStableGeneration,
       fullCheckpoint: options.fullCheckpoint,
       trackedOnly: options.trackedOnly,
-      skipEntryHashing: options.skipEntryHashing,
       requireInitialGenerationDurable: true
     })
   }
@@ -212,8 +192,7 @@ export async function flushCurrentStateAsync(
     drainToStableGeneration = true,
     requireInitialGenerationDurable = false,
     fullCheckpoint = final,
-    trackedOnly = false,
-    skipEntryHashing = false
+    trackedOnly = false
   }: {
     final?: boolean
     signal?: AbortSignal
@@ -221,7 +200,6 @@ export async function flushCurrentStateAsync(
     requireInitialGenerationDurable?: boolean
     fullCheckpoint?: boolean
     trackedOnly?: boolean
-    skipEntryHashing?: boolean
   }
 ): Promise<void> {
   const { runtime, writes } = owner[writeFlushBarrierOperationsContext]
@@ -248,8 +226,7 @@ export async function flushCurrentStateAsync(
           await enqueueWrite(writes, {
             fullCheckpoint,
             skipIfClean: trackedOnly && !fullCheckpoint,
-            signal,
-            skipEntryHashing
+            signal
           })
         } finally {
           await (final

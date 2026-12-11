@@ -11,15 +11,6 @@ export type SavedNode = {
   children?: SavedNode[]
   json?: string
   content?: string
-  /** Structural hash of a leaf entry, seeded off the hot path for shipped idle audits. */
-  entryHash?: number
-}
-
-export type ReusedContainerVerifyMode = 'off' | 'throw' | 'heal'
-
-export type EntryHashDiffState = {
-  hashLeaf: (value: unknown) => number
-  hasUnseededContainer: boolean
 }
 
 // Anything JSON.stringify would not write as a plain key list is compared and saved whole.
@@ -50,7 +41,7 @@ export function sameKeys(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((key, index) => key === b[index])
 }
 
-export function findReusedContainerMismatch(
+function findReusedContainerMismatch(
   value: Record<string, unknown>,
   previous: SavedNode,
   path: string[]
@@ -94,74 +85,49 @@ function verifyReusedContainerUnchanged(
   }
 }
 
+/** With `verifyReused` (tests and e2e oracles), a reused container edited in place throws. */
 export function snapshotSavedNode(
   value: unknown,
   depth: number,
   previous?: SavedNode,
   reuseUnchanged = false,
-  verifyReused: ReusedContainerVerifyMode = 'off',
-  path: string[] = [],
-  healState?: { mismatched: boolean }
+  verifyReused = false,
+  path: string[] = []
 ): SavedNode {
   if (depth === 0 || !isPlainContainer(value)) {
     return { value }
   }
   if (
     reuseUnchanged &&
-    !healState?.mismatched &&
     previous &&
     previous.value === value &&
     previous.keys &&
     previous.children
   ) {
-    if (verifyReused === 'throw') {
+    if (verifyReused) {
       verifyReusedContainerUnchanged(value, previous, path)
-      return previous
-    }
-    if (verifyReused === 'heal') {
-      if (findReusedContainerMismatch(value, previous, path) !== null) {
-        if (healState) {
-          healState.mismatched = true
-        }
-        // Rebuild without reusing stale subtrees; capture() clears the baseline and writes whole.
-        return snapshotSavedNode(value, depth)
-      }
-      return previous
     }
     return previous
   }
   const prevByKey =
-    reuseUnchanged && !healState?.mismatched && previous?.keys && previous.children && depth > 1
+    reuseUnchanged && previous?.keys && previous.children && depth > 1
       ? new Map(previous.keys.map((key, index) => [key, previous.children![index]!]))
       : null
   const keys = serializableKeys(value)
   const children: SavedNode[] = []
   for (const key of keys) {
-    const child = value[key]
-    if (verifyReused !== 'off' && !healState?.mismatched) {
-      path.push(key)
-      children.push(
-        snapshotSavedNode(
-          child,
-          depth - 1,
-          prevByKey?.get(key),
-          reuseUnchanged,
-          verifyReused,
-          path,
-          healState
-        )
+    path.push(key)
+    children.push(
+      snapshotSavedNode(
+        value[key],
+        depth - 1,
+        prevByKey?.get(key),
+        reuseUnchanged,
+        verifyReused,
+        path
       )
-      path.pop()
-    } else {
-      children.push(
-        snapshotSavedNode(
-          child,
-          depth - 1,
-          prevByKey?.get(key),
-          reuseUnchanged && !healState?.mismatched
-        )
-      )
-    }
+    )
+    path.pop()
   }
   return { value, keys, children }
 }
@@ -203,8 +169,7 @@ export function diffSavedNodes(
   current: SavedNode,
   previous: SavedNode,
   path: string[],
-  operations: ProfileStateDomainPatchOperation[],
-  entryHashState?: EntryHashDiffState
+  operations: ProfileStateDomainPatchOperation[]
 ): void {
   if (current === previous) {
     return
@@ -230,27 +195,14 @@ export function diffSavedNodes(
     if (
       !current.keys &&
       !previous.keys &&
-      previous.entryHash !== undefined &&
       !Object.is(current.value, previous.value) &&
       savedEntryJsonEqual(current.value, previous.value)
     ) {
-      // A fresh copy of a stored entry (IPC clones every entry): nothing to write. Keeping the stored
-      // hash means an in-place edit of the old copy still fails the idle audit.
-      current.entryHash = previous.entryHash
+      // A fresh copy of a stored entry (IPC clones every entry): nothing to write.
       return
     }
     if (current.keys || previous.keys || !Object.is(current.value, previous.value)) {
-      if (entryHashState) {
-        if (current.keys) {
-          entryHashState.hasUnseededContainer = true
-        } else {
-          current.entryHash = entryHashState.hashLeaf(current.value)
-        }
-      }
       operations.push({ kind: 'set', path: [...path], payload: JSON.stringify(current.value) })
-    } else if (current.entryHash === undefined && previous.entryHash !== undefined) {
-      // Carry forward the baseline hash on unchanged references so sibling COW never masks in-place edits.
-      current.entryHash = previous.entryHash
     }
     return
   }
@@ -258,7 +210,7 @@ export function diffSavedNodes(
   if (sameKeys(keys, previous.keys)) {
     for (let index = 0; index < keys.length; index++) {
       path.push(keys[index]!)
-      diffSavedNodes(children[index]!, previous.children[index]!, path, operations, entryHashState)
+      diffSavedNodes(children[index]!, previous.children[index]!, path, operations)
       path.pop()
     }
     return
@@ -268,16 +220,9 @@ export function diffSavedNodes(
     path.push(keys[index]!)
     const prior = before.get(keys[index]!)
     if (prior) {
-      diffSavedNodes(children[index]!, prior, path, operations, entryHashState)
+      diffSavedNodes(children[index]!, prior, path, operations)
     } else {
       const child = children[index]!
-      if (entryHashState && child.content === undefined) {
-        if (child.keys) {
-          entryHashState.hasUnseededContainer = true
-        } else {
-          child.entryHash = entryHashState.hashLeaf(child.value)
-        }
-      }
       operations.push({
         kind: 'set',
         path: [...path],
