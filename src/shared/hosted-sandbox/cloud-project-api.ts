@@ -5,7 +5,7 @@ import type {
   OrcaCloudEnvironmentError,
   OrcaCloudEnvironmentResult
 } from './hosted-environment-api'
-import type { CloudProjectVariable } from './cloud-project-wire'
+import type { CloudProjectVariable, CloudProjectVariableScope } from './cloud-project-wire'
 import type { OrcaCloudProjectRefusal } from '../project/cloud/project-cloud-link'
 
 export type OrcaCloudProjectResult<T> = OrcaCloudEnvironmentResult<T>
@@ -42,7 +42,13 @@ export type OrcaCloudProjectStatus =
 export type OrcaCloudProjectVariables = {
   variables: CloudProjectVariable[]
   canWriteProject: boolean
+  /** Which scopes the caller may write; absent from an older main, read as project only. */
+  canWrite?: { project: boolean; personal: boolean; thread: boolean }
 }
+
+/** Where a value is written. Absent: project (shared), as before scopes reached the desktop.
+ *  `thread` names the one Cloud workspace (`sandboxId`, sbx_…) it applies to. */
+export type OrcaCloudVariableTarget = { scope: CloudProjectVariableScope; sandboxId?: string }
 
 export type OrcaCloudProjectsApi = {
   /** Orca Cloud is set up in this build and the control plane serves Cloud projects. */
@@ -54,14 +60,17 @@ export type OrcaCloudProjectsApi = {
   unlink: (projectId: string) => Promise<OrcaCloudProjectResult<OrcaCloudProjectStatus>>
   sync: (projectId: string) => Promise<OrcaCloudProjectResult<OrcaCloudProjectStatus>>
   variables: (projectId: string) => Promise<OrcaCloudProjectResult<OrcaCloudProjectVariables>>
-  /** Project scope. The value goes straight to Orca Cloud; nothing keeps or logs it here. */
+  /** Project scope unless `target` says otherwise. The value goes straight to Orca Cloud; nothing
+   *  keeps or logs it here. */
   setVariable: (
     projectId: string,
     name: string,
-    value: string
+    value: string,
+    target?: OrcaCloudVariableTarget
   ) => Promise<OrcaCloudProjectResult<{ name: string }>>
   removeVariable: (
     projectId: string,
-    name: string
+    name: string,
+    target?: OrcaCloudVariableTarget
   ) => Promise<OrcaCloudProjectResult<{ name: string }>>
 }

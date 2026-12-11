@@ -3114,7 +3114,8 @@
           "personal": "Personal",
           "project": "Project",
           "repo": "Repository",
-          "thread": "This workspace"
+          "thread": "This workspace",
+          "repoLegacy": "Project (saved earlier)"
         },
         "secretsDescription": "Values are write-only. Orca sends them to Orca Cloud and never shows them again.",
         "secretsTitle": "Secrets in Orca Cloud",
@@ -3126,7 +3127,21 @@
         "valueFor": "Value for {{name}}",
         "valuePlaceholder": "Value",
         "workspaceUses": "Workspaces use: {{scope}}",
-        "variablesVisible": "Variables in this project will be visible to your team in Orca Cloud. Use secrets for keys and tokens."
+        "variablesVisible": "Variables in this project will be visible to your team in Orca Cloud. Use secrets for keys and tokens.",
+        "secretsMoved": "Set secret values in Secrets & environment: pick Orca Cloud as the host.",
+        "replaceShared": "Replace shared value",
+        "setShared": "Set shared value",
+        "replaceMine": "Replace my value",
+        "setMine": "Set my value",
+        "sharedSet": "Shared value",
+        "sharedUnset": "No shared value",
+        "mineSet": "Your value",
+        "notSyncedYet": "Not in Orca Cloud yet",
+        "sharedPlaceholder": "Shared value",
+        "minePlaceholder": "Your value",
+        "secretsHostDetail": "Values Orca Cloud keeps for this project’s cloud workspaces and bots",
+        "secretsDescriptionScopes": "Values are write-only. A workspace uses the closest value: one set for that workspace, then yours, then the project’s shared value. Bots get only shared values you grant them.",
+        "externalProviders": "Orca Cloud doesn’t read AWS Secrets Manager or 1Password. Set these here: {{names}}"
       }
     },
     "projectGroup": {
@@ -35720,7 +35735,8 @@
       "workspacePrivate": "Not shared",
       "workspaceShared": "Shared with your team",
       "sharedNote": "Workspaces shared with your team don’t get personal secrets, so only shared and repository values are listed.",
-      "privateNote": "Personal values apply only to workspaces you haven’t shared. Once you share one, it gets only shared and repository values."
+      "privateNote": "Personal values apply only to workspaces you haven’t shared. Once you share one, it gets only shared and repository values.",
+      "privateNoteTeam": "Personal values apply only to workspaces you haven’t shared. Once you share one, it gets only team and project values."
     },
     "repo": {
       "label": "Repository",
@@ -35731,11 +35747,20 @@
       "description": "Cloud workspaces of this repository get these, for whoever starts them.",
       "emptyTitle": "No secrets for this repository",
       "emptyDetail": "Add the variables this project needs to run, such as DATABASE_URL, or paste its .env file.",
-      "addProject": "Add project"
+      "addProject": "Add project",
+      "projectLabel": "Project",
+      "chooseProject": "Choose a project",
+      "noProject": "No project",
+      "noProjectsTitle": "No projects on GitHub yet",
+      "noProjectsDetail": "Project secrets follow the project’s GitHub repository. Add a project with a GitHub remote to set them.",
+      "projectDescription": "Cloud workspaces of this project get these, for whoever starts them. A project on Orca Cloud also sets them in Project Settings → Secrets & environment.",
+      "projectEmptyTitle": "No secrets for this project"
     },
     "readOnly": {
       "shared": "Ask an owner or admin to change shared secrets.",
-      "repo": "Ask an owner or admin to change this repository’s secrets."
+      "repo": "Ask an owner or admin to change this repository’s secrets.",
+      "team": "Ask an owner or admin to change team secrets.",
+      "project": "Ask an owner or admin to change this project’s secrets."
     },
     "tab": {
       "effective": "What workspaces get"
@@ -35792,7 +35817,9 @@
     "scope": {
       "personal": "Personal",
       "org": "Shared",
-      "repo": "Repository"
+      "repo": "Repository",
+      "team": "Team",
+      "project": "Project"
     },
     "error": {
       "invalidName": "Use capital letters, digits and underscores, not starting with a digit.",
