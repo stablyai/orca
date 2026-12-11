@@ -18,7 +18,10 @@ import { botHostTarget } from '@/lib/bot-hosts'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { openCloudBotRunLink } from '@/components/cloud-bots/cloud-bot-run-link-open'
 import { openCloudBotRunTarget } from '@/components/cloud-bots/cloud-bot-run-target-open'
-import { readTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import {
+  openSlackConnectLink,
+  slackLinkOffered
+} from '@/components/cloud-bots/cloud-bot-slack-connect-open'
 
 function openBotLink(outcome: BotDeepLinkOutcome): void {
   if (outcome.kind === 'chat') {
@@ -44,12 +47,15 @@ function openBotLink(outcome: BotDeepLinkOutcome): void {
     void openCloudBotRunLink(outcome.token)
   } else if (outcome.kind === 'cloud-bot-run') {
     void openCloudBotRunTarget(outcome.runId, outcome.taskKey)
+  } else if (outcome.kind === 'slack-connect') {
+    openSlackConnectLink()
   } else if (outcome.kind === 'access-request') {
     void openAccessRequestLink(outcome.token)
   } else if (outcome.kind === 'connector-link') {
     // The "Open Orca" fallback of a connect trip: redeemed at once; an open setup dialog carries on.
     const { source, token } = outcome
-    if (source === 'slack' && !readTeamSharingOffered()) {
+    // Slack links people for shared bots and for Orca Cloud bots alike.
+    if (source === 'slack' && !slackLinkOffered()) {
       return
     }
     void redeemConnectorLink(source, token).then((result) => {
