@@ -1,15 +1,27 @@
 // Drive built Electron/orcad server through public pairing/RPC, create terminal and require real command output, then shutdown; --browser also checks provider actions.
 // Boot/port/host.platform can pass with dead PTYs when renderer fallback times out; both targets must satisfy the same end-to-end contract.
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+  accessSync,
+  constants,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { randomBytes } from 'node:crypto'
 import process from 'node:process'
+import { daemonRuntimeDirFor } from '../../../../src/main/daemon/endpoint/publication/daemon-runtime-dir.ts'
 import {
   ORCAD_CLI_ENTRY_FILENAME,
-  ORCAD_SERVER_ENTRY_FILENAME
+  ORCAD_SERVER_ENTRY_FILENAME,
+  ORCAD_TERMINAL_HOST_FILENAME
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 import { packagedNodeRuntimePath } from '../../orcad-distribution/prebuilds/build-orcad-node.mjs'
 import { currentTarget } from '../../orcad-distribution/prebuilds/server-build-target.mjs'
@@ -213,6 +225,15 @@ function seedGitRepo() {
 }
 
 async function main() {
+  const rustHost =
+    smokeTarget() === 'orcad' &&
+    process.platform !== 'win32' &&
+    process.env.ORCA_USE_RUST_PTY_HOST === '1'
+      ? join(ORCAD_DIR, ...ORCAD_TERMINAL_HOST_FILENAME.split('/'))
+      : null
+  if (rustHost) {
+    accessSync(rustHost, constants.X_OK)
+  }
   const userDataDir = mkdtempSync(join(tmpdir(), 'orca-serve-smoke-'))
   const launch = resolveLaunch(userDataDir)
   log(`booting ${launch.label} on port ${PORT} with userData ${userDataDir}`)
@@ -223,7 +244,11 @@ async function main() {
 
   const child = spawn(launch.command, launch.args, {
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, ...launch.env }
+    env: {
+      ...process.env,
+      ...launch.env,
+      ...(rustHost ? { ORCA_TERMINAL_HOST_BIN: '' } : {})
+    }
   })
 
   try {
@@ -334,6 +359,50 @@ async function main() {
       )
     }
     log('terminal round trip OK')
+    if (rustHost) {
+      const host = JSON.parse(
+        readFileSync(join(daemonRuntimeDirFor(userDataDir), 'pty-host-v1.pid'), 'utf8')
+      )
+      if (
+        typeof host.binaryPath !== 'string' ||
+        realpathSync(host.binaryPath) !== realpathSync(rustHost) ||
+        !Number.isSafeInteger(host.pid) ||
+        host.pid < 1
+      ) {
+        throw new Error('The server did not launch the packaged Rust terminal host')
+      }
+      process.kill(host.pid, 0)
+      const parentNonce = randomBytes(8).toString('hex')
+      const ownershipProbe = join(userDataDir, 'terminal-host-owner.cjs')
+      writeFileSync(
+        ownershipProbe,
+        String.raw`
+const { execFileSync } = require('node:child_process')
+const rows = execFileSync('ps', ['-eo', 'pid=,ppid='], { encoding: 'utf8' }).trim().split('\n')
+const parents = new Map(rows.map((row) => row.trim().split(/\s+/).map(Number)))
+let pid = process.ppid
+while (pid > 1 && pid !== ${host.pid}) {
+  pid = parents.get(pid)
+}
+if (pid === ${host.pid}) {
+  console.log(${JSON.stringify(`ORCA_PARENT_${parentNonce}`)})
+}
+`
+      )
+      orca(pairingCode, [
+        'terminal',
+        'send',
+        '--terminal',
+        terminal.handle,
+        '--text',
+        `"${process.execPath}" "${ownershipProbe}"`,
+        '--enter'
+      ])
+      if (!(await waitForNonce(pairingCode, terminal.handle, `ORCA_PARENT_${parentNonce}`))) {
+        throw new Error('The packaged Rust terminal host did not start the terminal shell')
+      }
+      log('packaged Rust terminal host owns the terminal shell')
+    }
     if (launch.env.ORCA_USER_DATA && process.platform !== 'win32') {
       const cliNonce = randomBytes(8).toString('hex')
       orca(pairingCode, [

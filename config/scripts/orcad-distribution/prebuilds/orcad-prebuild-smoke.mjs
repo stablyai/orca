@@ -10,7 +10,10 @@ import {
   readManifest,
   slotNeedsProviderExec
 } from './orcad-prebuild-slot-contents.mjs'
-import { ORCAD_PROVIDER_EXEC_SLOT_FILE } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
+import {
+  ORCAD_PROVIDER_EXEC_SLOT_FILE,
+  ORCAD_TERMINAL_HOST_FILENAME
+} from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 import { ensurePinnedNodeExecutable } from './pinned-node-downloads.mjs'
 import { runProcessSync } from '@orca/process-host'
 
@@ -70,6 +73,15 @@ export async function runOrcadPrebuildSmoke({ slot, prebuildsDir }) {
   }
   if (slotNeedsProviderExec(slot)) {
     smokeProviderExec(slot, join(prebuildsDir, slot, ...ORCAD_PROVIDER_EXEC_SLOT_FILE.split('/')))
+    const terminalHost = runProcessSync({
+      program: join(prebuildsDir, slot, ...ORCAD_TERMINAL_HOST_FILENAME.split('/')),
+      args: ['--version'],
+      timeoutMs: 10_000
+    })
+    if (terminalHost.code !== 0 || !terminalHost.stdout.startsWith('orca-terminal-host ')) {
+      throw new Error(`[orcad-prebuilds] ${slot} terminal host did not run: ${terminalHost.stderr}`)
+    }
+    process.stdout.write(terminalHost.stdout)
   }
   console.log(
     `[orcad-prebuilds] ${slot} loads and spawns under pinned Node ${NODE_RUNTIME_PIN.version}`

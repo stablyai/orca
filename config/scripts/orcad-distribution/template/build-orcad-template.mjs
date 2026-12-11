@@ -14,8 +14,6 @@ import { dirname, join, resolve } from 'node:path'
 import {
   ORCAD_NODE_PTY_DIR,
   ORCAD_NODE_RUNTIME_MARKER_FILENAME,
-  ORCAD_PROVIDER_EXEC_FILENAME,
-  ORCAD_PROVIDER_EXEC_SLOT_FILE,
   ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_TEMPLATE_MANIFEST_FILENAME,
   ORCAD_TEMPLATE_TARGETS_DIR,
@@ -41,6 +39,7 @@ import {
   COMPAT_SLOT_ADDONS,
   findCompatAddonGaps,
   findSlotProblems,
+  POSIX_SLOT_EXECUTABLES,
   readManifest
 } from '../prebuilds/orcad-prebuild-slot-contents.mjs'
 import { runProcess } from '@orca/process-host'
@@ -202,14 +201,9 @@ function stageCompatTarget(compat, basePackageDir) {
       `${ORCAD_NODE_PTY_DIR}/build/Release/${file}`,
       join(ORCAD_PREBUILDS_DIR, compat, ...file.split('/'))
     ]),
-    ...Object.entries(COMPAT_SLOT_ADDONS).map(([file, shipped]) => [
-      shipped,
-      join(ORCAD_PREBUILDS_DIR, compat, ...file.split('/'))
-    ]),
-    [
-      ORCAD_PROVIDER_EXEC_FILENAME,
-      join(ORCAD_PREBUILDS_DIR, compat, ...ORCAD_PROVIDER_EXEC_SLOT_FILE.split('/'))
-    ]
+    ...Object.entries({ ...COMPAT_SLOT_ADDONS, ...POSIX_SLOT_EXECUTABLES }).map(
+      ([file, shipped]) => [shipped, join(ORCAD_PREBUILDS_DIR, compat, ...file.split('/'))]
+    )
   ])
   // Why fatal: the base binary would pass every check here and fail only on a compat host.
   const gaps = findCompatAddonGaps(orcadTemplateTargetFilenames(compat), slotFiles)
