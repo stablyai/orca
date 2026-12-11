@@ -66,7 +66,7 @@ export function WorkerDockRoster(props: {
   pending: ReadonlySet<string>
   expandedDetail?: WorkerDockExpandedDetail | null
   onOpen: (row: WorkerDockRowView, opener: HTMLElement) => void
-  onAction: (row: WorkerDockRowView, action: 'stop' | 'clear') => void
+  onAction: (row: WorkerDockRowView, action: 'stop' | 'clear' | 'dismiss') => void
   onClearAll: () => void
   loadWindow?: (anchor: string) => Promise<void>
   /** Work running in chats this chat handed work to: read-only rows after its own workers. */

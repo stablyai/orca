@@ -241,6 +241,7 @@ export function cancelPlan(params: {
   turnId?: string
   scope?: 'background-tasks'
   taskId?: string
+  dismiss?: true
   prompt?: { itemId: string; expectedRevision: number }
   childWork?: () => readonly AgentChildWorkView[] | undefined
   acknowledgeStops?: (evidence: AgentChildWorkEvidence[]) => void
@@ -258,6 +259,7 @@ export function cancelPlan(params: {
       ...named,
       ...(params.scope ? { scope: params.scope } : {}),
       ...(params.taskId ? { taskId: params.taskId } : {}),
+      ...(params.dismiss ? { dismiss: params.dismiss } : {}),
       ...(params.prompt ? { prompt: params.prompt } : {})
     },
     // Chat Stop uses mutateWithChatStop; this path handles targeted and prompt interrupts.

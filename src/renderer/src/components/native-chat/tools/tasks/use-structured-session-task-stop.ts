@@ -24,6 +24,8 @@ export type StructuredSessionTaskStop = {
   stoppingTaskIds: ReadonlySet<string>
   stoppingAll: boolean
   onStop: (taskId?: string) => void
+  /** Settle a command the provider cannot report on; it is never sent a stop. */
+  onDismiss?: (taskId: string) => void
 }
 
 export function useStructuredSessionTaskStop(
@@ -31,6 +33,7 @@ export function useStructuredSessionTaskStop(
   tasks: {
     backgroundTasks: StructuredSessionBackgroundTasksView
     stopBackgroundTask: (taskId?: string) => Promise<AgentSessionCancelResult | null>
+    dismissBackgroundTask?: (taskId: string) => Promise<AgentSessionCancelResult | null>
   }
 ): StructuredSessionTaskStop {
   // Kept with the chat tab: a view released mid-Stop returns with its Stop buttons still pending.
@@ -110,8 +113,37 @@ export function useStructuredSessionTaskStop(
   )
 
   const stoppingAll = activeStopping?.all ?? false
+  const onDismiss = useCallback(
+    (taskId: string) => {
+      const dismiss = latest.current.tasks.dismissBackgroundTask
+      if (!dismiss) {
+        return
+      }
+      setStopping((current) => ({
+        sessionId,
+        taskIds: new Set([
+          ...(current?.sessionId === sessionId ? current.taskIds : NO_STOPPING_TASKS),
+          taskId
+        ]),
+        all: false
+      }))
+      void dismiss(taskId)
+        .catch(() => undefined)
+        .finally(() => {
+          setStopping((current) => {
+            if (current?.sessionId !== sessionId) {
+              return current
+            }
+            const taskIds = new Set(current.taskIds)
+            taskIds.delete(taskId)
+            return taskIds.size === 0 && !current.all ? null : { ...current, taskIds }
+          })
+        })
+    },
+    [sessionId, setStopping]
+  )
   return useMemo(
-    () => ({ stoppingTaskIds, stoppingAll, onStop }),
-    [stoppingTaskIds, stoppingAll, onStop]
+    () => ({ stoppingTaskIds, stoppingAll, onStop, onDismiss }),
+    [stoppingTaskIds, stoppingAll, onStop, onDismiss]
   )
 }

@@ -235,6 +235,7 @@ export function NativeChatStructuredSessionStatus(props: {
           : {})}
         indicatorActive={backgroundTasks.isMonitoring}
         supportsTaskStop={backgroundTasks.supportsStop}
+        supportsTaskDismiss={backgroundTasks.supportsDismiss === true}
         offersStopAll={backgroundTasks.offersStopAll}
         stoppingTaskIds={new Set([...stop.stoppingTaskIds, ...owner.pending])}
         stoppingAll={stop.stoppingAll}
@@ -246,6 +247,7 @@ export function NativeChatStructuredSessionStatus(props: {
           setExpanded({ sessionId: props.sessionId, expanded: value })
         }}
         onStop={stop.onStop}
+        onDismiss={stop.onDismiss}
         currentAgentId={props.currentAgentId ?? null}
         onShowAgent={(providerId) => openNativeChatSubagent(props.paneKey, providerId)}
         onShowProviderDetails={(row, opener) =>

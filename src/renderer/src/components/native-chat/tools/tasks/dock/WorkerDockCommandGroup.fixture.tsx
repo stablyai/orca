@@ -56,6 +56,15 @@ const COMMAND: AgentSessionBackgroundTask = {
   startedAt: minutes(5),
   stoppable: true
 }
+// A shell whose provider reports no exit (OpenCode v2): it keeps "working" until dismissed.
+const STALE_COMMAND: AgentSessionBackgroundTask = {
+  id: 'fixture-shell-stale',
+  kind: 'command',
+  description: 'bash scripts/backup.sh 2>&1 | tail -30',
+  state: 'working',
+  startedAt: minutes(40),
+  stoppable: false
+}
 const LONG_COMMAND: AgentSessionBackgroundTask = {
   id: 'fixture-shell-2',
   kind: 'command',
@@ -87,11 +96,13 @@ function dock(
   {
     workers = [],
     tasks = [],
-    offersStopAll = false
+    offersStopAll = false,
+    dismissibleCommands = false
   }: {
     workers?: readonly WorkerDockRowView[]
     tasks?: AgentSessionBackgroundTask[]
     offersStopAll?: boolean
+    dismissibleCommands?: boolean
   }
 ) {
   // The pane draws the chip's frame, as a chat's message list does.
@@ -101,6 +112,7 @@ function dock(
       tasks={tasks}
       settledTasks={[]}
       supportsTaskStop={!offersStopAll}
+      supportsTaskDismiss={dismissibleCommands}
       offersStopAll={offersStopAll}
       stoppingTaskIds={new Set()}
       stoppingAll={false}
@@ -109,6 +121,7 @@ function dock(
       expanded={expanded}
       onExpandedChange={() => {}}
       onStop={() => {}}
+      onDismiss={() => {}}
       workerRows={new Map(workers.map((row) => [row.id, row]))}
       workerIdentities={workers}
       onWorkerAction={noop}
@@ -199,6 +212,26 @@ const failedWorker = (index: number, title: string) =>
 export const unverifiedCommandOpen = defineFixture({
   width: 420,
   render: () => chat(true, { workers: WORKERS, tasks: [COMMAND, UNVERIFIED] })
+})
+// A provider that cannot report a shell's exit offers Dismiss on that command row on focus/hover.
+async function focusFirstCommand(frame: HTMLElement) {
+  const row = [...frame.querySelectorAll<HTMLElement>('[data-worker-dock-row]')].at(-1)
+  const first = row?.querySelector<HTMLElement>('[data-worker-dock-open]')
+  if (!first) {
+    throw new Error(
+      `No background command row: ${[...frame.querySelectorAll('[data-worker-dock-row]')]
+        .map((element) => element.getAttribute('data-worker-dock-state'))
+        .join(',')}`
+    )
+  }
+  first.focus({ focusVisible: true })
+  await new Promise((resolve) => setTimeout(resolve, 150))
+}
+
+export const staleCommandDismissOpen = defineFixture({
+  width: 420,
+  render: () => chat(true, { workers: WORKERS, tasks: [STALE_COMMAND], dismissibleCommands: true }),
+  interact: focusFirstCommand
 })
 export const workflowOpen = defineFixture({
   width: 420,

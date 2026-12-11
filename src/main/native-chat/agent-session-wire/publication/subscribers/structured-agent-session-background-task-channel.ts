@@ -253,6 +253,7 @@ export class StructuredAgentSessionBackgroundTaskChannel {
       ...(tasks ? { tasks } : {}),
       ...(settledTasks ? { settledTasks } : {}),
       ...(stops?.supportsTaskStop ? { supportsTaskStop: true } : {}),
+      ...(stops?.supportsDismiss ? { supportsTaskDismiss: true } : {}),
       ...(stops?.supportsStopAll ? {} : { supportsStopAll: false }),
       children: views,
       ...(incomplete ? { incomplete: true } : {}),

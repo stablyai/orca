@@ -32,7 +32,7 @@ function HeldRow({
   action
 }: {
   row: WorkerDockRowView
-  action: (row: WorkerDockRowView, kind: 'stop' | 'clear') => void
+  action: (row: WorkerDockRowView, kind: 'stop' | 'clear' | 'dismiss') => void
 }) {
   return (
     <WorkerDockRow

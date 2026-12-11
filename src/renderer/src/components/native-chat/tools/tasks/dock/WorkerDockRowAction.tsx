@@ -9,7 +9,7 @@ import { WorkerDockFeedLossesContext, workerDockCanStop } from './worker-dock-st
 
 type Press = {
   row: WorkerDockRowView
-  action: 'stop' | 'clear'
+  action: 'stop' | 'clear' | 'dismiss'
   cancelled: boolean
   activated: boolean
   /** The feed this press started on, and its loss count then. */
@@ -36,7 +36,7 @@ export function WorkerDockRowAction({
 }: {
   row: WorkerDockRowView
   pending: boolean
-  onAction: (row: WorkerDockRowView, action: 'stop' | 'clear') => void
+  onAction: (row: WorkerDockRowView, action: 'stop' | 'clear' | 'dismiss') => void
 }) {
   const t = useTranslate()
   // One press per input, each cleared only by its own release: a mouse press, a touch press and a
@@ -58,7 +58,7 @@ export function WorkerDockRowAction({
     }
   }, [])
   const readLosses = useContext(WorkerDockFeedLossesContext)
-  const [focusedAction, setFocusedAction] = useState<'stop' | 'clear' | null>(null)
+  const [focusedAction, setFocusedAction] = useState<'stop' | 'clear' | 'dismiss' | null>(null)
   const failed = row.state === 'failed' || row.state === 'unexpected'
   const owner = row.ownerActionsAvailable !== false && !row.retired
   // Only an action that can run gets a button: a remote worker, a cleared row or a failure with
@@ -66,8 +66,10 @@ export function WorkerDockRowAction({
   const canClear = owner && failed && Boolean(row.settlement)
   // The same rule a Stop is checked against when it is sent.
   const canStop = workerDockCanStop(row)
-  const action = focusedAction ?? (canClear ? 'clear' : 'stop')
-  const unavailable = !canStop || pending
+  // Settling a command its provider cannot report on is clearing the record, not stopping anything.
+  const canDismiss = owner && row.dismissible === true && !canClear
+  const action = focusedAction ?? (canClear ? 'clear' : canDismiss ? 'dismiss' : 'stop')
+  const unavailable = (action === 'stop' && !canStop) || pending
   const startPress = (): Press => ({
     row,
     action,
@@ -80,7 +82,7 @@ export function WorkerDockRowAction({
     // Above the row's stretched open button, so a press here never opens the worker. The row shows
     // it on hover or focus.
     <div className="relative z-10 flex shrink-0 items-center">
-      {canClear || canStop ? (
+      {canClear || canDismiss || canStop ? (
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -95,22 +97,35 @@ export function WorkerDockRowAction({
                   ? t('components.native-chat.workerDock.clearName', 'Clear {{name}}', {
                       name: row.name
                     })
-                  : pending
+                  : action === 'dismiss'
                     ? t(
-                        'components.native-chat.workerDock.stopUnavailable',
-                        'Stop {{name}} · {{title}} unavailable · {{reason}}',
+                        'components.native-chat.workerDock.dismissName',
+                        'Dismiss {{name}} · {{title}}',
                         {
                           name: row.name,
-                          title: workerDockSpokenTitle(row.kind, row.title),
-                          reason: workerDockStateLabel(t, 'stopping')
+                          title: workerDockSpokenTitle(row.kind, row.title)
                         }
                       )
-                    : t('components.native-chat.workerDock.stopName', 'Stop {{name}} · {{title}}', {
-                        name: row.name,
-                        title: workerDockSpokenTitle(row.kind, row.title)
-                      })
+                    : pending
+                      ? t(
+                          'components.native-chat.workerDock.stopUnavailable',
+                          'Stop {{name}} · {{title}} unavailable · {{reason}}',
+                          {
+                            name: row.name,
+                            title: workerDockSpokenTitle(row.kind, row.title),
+                            reason: workerDockStateLabel(t, 'stopping')
+                          }
+                        )
+                      : t(
+                          'components.native-chat.workerDock.stopName',
+                          'Stop {{name}} · {{title}}',
+                          {
+                            name: row.name,
+                            title: workerDockSpokenTitle(row.kind, row.title)
+                          }
+                        )
               }
-              aria-disabled={action === 'stop' ? unavailable : pending}
+              aria-disabled={unavailable}
               onPointerDown={(event) => {
                 if (event.button !== 0) {
                   return
@@ -213,7 +228,13 @@ export function WorkerDockRowAction({
                 }
                 const intendedRow = captured?.row ?? row
                 const intendedAction = captured?.action ?? action
-                if (intendedAction === 'clear' ? canClear && !pending : !unavailable) {
+                if (
+                  intendedAction === 'clear'
+                    ? canClear && !pending
+                    : intendedAction === 'dismiss'
+                      ? canDismiss && !pending
+                      : !unavailable
+                ) {
                   if (captured) {
                     captured.activated = true
                   }
@@ -221,7 +242,7 @@ export function WorkerDockRowAction({
                 }
               }}
             >
-              {action === 'clear' ? (
+              {action === 'clear' || action === 'dismiss' ? (
                 <X className="size-3.5" />
               ) : (
                 <Square className="size-3.5 p-[3px]" fill="currentColor" />
@@ -233,7 +254,9 @@ export function WorkerDockRowAction({
               ? t('components.native-chat.workerDock.stopping', 'Stopping…')
               : action === 'clear'
                 ? t('components.native-chat.workerDock.clear', 'Clear')
-                : t('components.native-chat.workerDock.stop', 'Stop')}
+                : action === 'dismiss'
+                  ? t('components.native-chat.workerDock.dismiss', 'Dismiss')
+                  : t('components.native-chat.workerDock.stop', 'Stop')}
           </TooltipContent>
         </Tooltip>
       ) : null}

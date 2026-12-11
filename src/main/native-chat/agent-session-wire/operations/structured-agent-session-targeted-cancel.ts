@@ -14,6 +14,7 @@ import {
   writeStructuredAgentSessionStopNote
 } from '../termination/structured-agent-session-stop-unconfirmed-note'
 import { isMainAgentWorking, performCancel } from './structured-agent-session-turns-cancel'
+import { noteBackgroundStopRequested } from '../termination/background-stop-requests'
 import {
   stopStructuredAgentSessionBackgroundWork,
   type StructuredAgentSessionBackgroundStopInput
@@ -26,12 +27,26 @@ export async function runTargetedCancel(
     clientOperationId: string
     turnId?: string
     scope?: 'background-tasks'
+    dismiss?: true
     prompt?: { itemId: string; expectedRevision: number }
   }
 ): Promise<TurnOutcome<AgentSessionCancelResult>> {
   const named = params.turnId !== undefined ? { turnId: params.turnId } : {}
   const { clientOperationId, prompt } = params
+  if (params.scope && params.dismiss) {
+    // A stale command cannot be stopped or seen by its provider; settle only Orca's record of it.
+    const settled = params.taskId
+      ? await ctx.adapter.stopBackgroundTasks?.({
+          sessionId: ctx.sessionId,
+          fence: ctx.fence,
+          taskIds: [params.taskId],
+          dismiss: true
+        })
+      : undefined
+    return { ok: true, value: { ...named, cancelled: settled?.cancelled ?? false } }
+  }
   if (params.scope) {
+    noteBackgroundStopRequested(ctx.sessionId)
     const children = params.childWork?.()
     const targets = agentChildWorkStopTargets(children, params.taskId)
     const capturedStops = params.captureStops?.(targets)
