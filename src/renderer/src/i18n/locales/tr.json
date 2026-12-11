@@ -2760,8 +2760,8 @@
     },
     "project": {
       "header": {
-        "repoCount_one": "{{count}} depo",
-        "repoCount_other": "{{count}} depo",
+        "repoCount_one": "{{count}} repo",
+        "repoCount_other": "{{count}} repo",
         "folderCount_one": "{{count}} klasör",
         "folderCount_other": "{{count}} klasör"
       },
@@ -2823,7 +2823,7 @@
         "badgeGit": "Git",
         "badgeInitial": "Başlangıç",
         "localOnlyRemote": "Yerel Git repository'si (remote yok)",
-        "defaultRemoteLabel": "Uzak depo",
+        "defaultRemoteLabel": "Remote",
         "defaultRemoteAria": "Varsayılan Git remote",
         "defaultRemotePlaceholder": "origin",
         "defaultBaseBranchLabel": "Temel branch",
@@ -34050,7 +34050,7 @@
       "updatesCount_other": "{{count}} güncelleme",
       "ariaWithMore": "{{headline}}, daha fazlası bekliyor",
       "popoverLabel": "Ajanlar ve güncellemeler",
-      "actionFor": "{{name}} için {{action}}",
+      "actionFor": "{{action}}: {{name}}",
       "toCheck_one": "{{count}} kontrol edilecek",
       "toCheck_other": "{{count}} kontrol edilecek",
       "failed_one": "{{count}} başarısız",
