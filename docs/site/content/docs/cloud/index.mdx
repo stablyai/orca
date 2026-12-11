@@ -1,0 +1,74 @@
+---
+title: Orca Cloud overview
+description: 'Orca Cloud runs a workspace on its own cloud sandbox, so agents keep working while your laptop sleeps. What it is, how it fits with the rest of Orca, and where to start.'
+keywords: ['orca cloud', 'cloud workspace', 'sandbox', 'remote agents', 'background agents']
+---
+
+import { Callout } from '@/components/docs/prose'
+
+Orca Cloud runs a workspace on its own cloud sandbox instead of on this computer. You still work in Orca: the same chat, terminals, editor, diff and pull requests. The agent keeps going when you close your laptop, and you can check on it from your phone.
+
+Each cloud workspace gets one sandbox. When you stop using it, it goes to sleep. Your files are kept, and it wakes when you open it again.
+
+## What runs where
+
+| Part                        | Where it lives                                                                               |
+| --------------------------- | -------------------------------------------------------------------------------------------- |
+| Repository, branch, files   | The sandbox's disk. Kept through sleep.                                                      |
+| Agents and terminals        | The sandbox.                                                                                 |
+| Orca's window, editor, diff | Orca on your computer, or the Orca app on your phone.                                        |
+| Claude and Codex sign-ins   | Your Orca account. See [Agents on Orca Cloud](/docs/cloud/agents).                           |
+| API keys and variables      | Cloud secrets, in your Orca account or team. See [Cloud secrets](/docs/cloud/secrets).       |
+| Setup and dependencies      | A saved environment the workspace starts from. See [Environments](/docs/cloud/environments). |
+
+## The sandbox
+
+Every sandbox is the same size: **8 vCPU · 16 GB**. There is no size to pick.
+
+It runs Ubuntu with passwordless `sudo`, so agents and setup scripts can `apt-get install` what they need. Claude, Codex, OpenCode, Cursor and Copilot are installed in it.
+
+A sandbox is one of these states:
+
+| State               | Meaning                                                                   |
+| ------------------- | ------------------------------------------------------------------------- |
+| **Starting**        | Being created, cloned and set up.                                         |
+| **Running**         | Awake. Agents and terminals run.                                          |
+| **Going to sleep…** | Saving a read-only copy, then stopping.                                   |
+| **Asleep**          | Stopped. Files kept, processes stopped. Doesn't use sandbox hours.        |
+| **Waking**          | Starting again from its disk.                                             |
+| **Restarting**      | Restarting. Files kept; Orca resumes your agents once it's back.          |
+| **Not responding**  | Orca can't reach it. Restart it from its menu. Your files are safe.       |
+| **Archived**        | Stopped and kept for a set time, then deleted. Unarchive to use it again. |
+| **Couldn't start**  | The sandbox never started. Nothing was created.                           |
+| **Couldn't wake**   | A wake failed. Your files are safe. Try waking again.                     |
+
+## When to use it
+
+- You want an agent to keep working after you close your laptop.
+- You want to run more agents than your laptop handles.
+- You want a clean machine per task, with nothing from your own computer in it.
+- You want to start work, or answer an agent, from your phone.
+- Your team wants a bot that takes requests while everyone's computer is off. See [Cloud bots](/docs/cloud/bots).
+
+For machines you run yourself, see [Ways to run Orca](/docs/ways-to-run): SSH hosts, a Remote Orca Server, or per-workspace environments on your own cloud account.
+
+<Callout title="Turning Orca Cloud on">
+  Orca Cloud is turned on per team. You need an Orca account, signed in to Orca. If **Orca Cloud**
+  doesn't appear under **Run on** when you create a workspace, ask the Orca team to turn it on for
+  your team.
+</Callout>
+
+## Words used in these docs
+
+- **Workspace:** a branch of a repository with its own agents and terminals. A **cloud workspace** is one that runs on Orca Cloud.
+- **Sandbox:** the cloud machine a cloud workspace runs on. One per workspace.
+- **This computer:** the computer you're using Orca on.
+- **Sandbox hours:** time a sandbox is awake. Asleep and archived sandboxes don't count.
+- **Team:** the people who share an Orca account. Roles are Owner, Admin and Member.
+
+## Next steps
+
+- [Quickstart](/docs/cloud/quickstart): start your first cloud workspace and open a pull request.
+- [Work in a cloud workspace](/docs/cloud/workspaces): ports, share links, remote desktop and moving work back to this computer.
+- [Sleep, wake and usage](/docs/cloud/sleep-and-usage): what keeps a sandbox awake.
+- [Security](/docs/cloud/security): what's in the sandbox, and what isn't.

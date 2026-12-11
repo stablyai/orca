@@ -1,0 +1,101 @@
+---
+title: Cloud environments and setup
+description: 'How a cloud workspace gets its repository and dependencies: saved environments with an install script, orca.yaml setup on Orca Cloud, the sandbox size, and builds.'
+keywords:
+  [
+    'cloud environment',
+    'saved environment',
+    'install script',
+    'orca.yaml',
+    'orca cloud setup',
+    'sandbox size'
+  ]
+---
+
+import { Callout } from '@/components/docs/prose'
+
+A new cloud workspace needs your code and its dependencies before an agent can do useful work. Orca Cloud gets there in three layers:
+
+1. **The repository.** The sandbox clones it from GitHub.
+2. **A saved environment** (optional). Your install script, run once and saved, so new workspaces start with dependencies installed.
+3. **Your `orca.yaml`** (optional). The same per-workspace setup script you use on this computer.
+
+## Cloud environments
+
+A cloud environment is your team's repositories plus an install script. Orca runs it once in a fresh sandbox and saves the result as a **saved environment**. New cloud workspaces start from it, so they don't reinstall everything each time.
+
+Open **Settings → Orca Cloud → Cloud environments**.
+
+| Field              | What goes in it                                                                                                                 |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| **Repositories**   | The GitHub repositories to clone.                                                                                               |
+| **Install script** | Bash that installs dependencies. It runs once per build, in the first repository, and stops at the first failing command.       |
+| **Variables**      | Names of variables the install script needs. Their values come from the **Team** scope of [Cloud secrets](/docs/cloud/secrets). |
+
+The sandbox runs Ubuntu with passwordless `sudo`, so `sudo apt-get install …` works in the install script.
+
+**Import from repo** reads existing setup from a project on this computer, such as a Dev Container, and fills the form in for you.
+
+Select **Create and build**. A build goes through **Start sandbox**, **Clone repositories**, **Run install script**, **Record environment** and **Save environment**. When it finishes, the header reads **New workspaces start from build #_n_**. Until the first build, workspaces start from a fresh sandbox.
+
+### Keep it current
+
+Orca tells you when a build is out of date, with a banner like:
+
+- _Dependencies changed in acme/web (package-lock.json) since build #12_
+- _You changed the environment since build #12_
+- _main is 40 commits ahead of build #12_
+- _Orca's base image was updated since build #12 — rebuild to pick it up_
+
+Select **Rebuild**, or **Build now** at any time. A failed build doesn't replace the current one: new workspaces keep starting from the last good build.
+
+### Roll back
+
+Under the build history, pick an older build and select **Use this build**. New workspaces start from it; existing workspaces keep theirs. Only the newest 5 successful builds keep their saved environment.
+
+### From the CLI
+
+These commands talk to the Orca app on this computer, so it must be running and signed in.
+
+```bash
+orca cloud env show
+orca cloud env set-install-script --file scripts/cloud-install.sh
+orca cloud env build --wait
+orca cloud env builds
+orca cloud env logs 12
+```
+
+## orca.yaml on Orca Cloud
+
+A cloud workspace reads the [`orca.yaml`](/docs/model/orca-yaml) in its own checkout, so it gets the same scripts as on this computer:
+
+- **Setup script.** If it hasn't run, the workspace shows _Setup script hasn't run yet_ with **Run setup script**, which runs it in a **Setup** terminal.
+- **Archive script.** When you archive or delete a cloud workspace that has one, Orca wakes it first to run the script, with a 2-minute limit.
+- **Run actions** work as usual.
+
+Use the saved environment for slow, shared installs, and `orca.yaml` for quick per-workspace steps.
+
+## Sandbox size
+
+Every sandbox is **8 vCPU · 16 GB**. There is no size to pick. If a sandbox runs low on disk, the workspace tells you how much is free so you can clear caches or build output.
+
+## One repository per cloud workspace
+
+A cloud workspace runs one GitHub repository. A [multi-repo project](/docs/model/multi-repo-projects) can't run on Orca Cloud yet: its **Orca Cloud** row under **Run on** reads _Orca Cloud can't run multi-repo projects yet_. A folder project can't either, because Orca Cloud starts from a GitHub repository.
+
+## Rolling out
+
+Not on for every team yet:
+
+- **Orca Cloud in Project Settings.** **Turn on Orca Cloud** in a project's settings to run its workspaces with the project's repository, variables and secrets. Owners and admins manage it; members see it as **View only**. Plain project variables become visible to your team, so keep keys in secrets.
+- **Multi-repo projects** (every repository cloned, one pull request per changed repository) are still being tested and aren't on for any team.
+
+<Callout title="Who can change environments">
+  Owners and admins of your team manage cloud environments. Values the install script needs come
+  from the team's Cloud secrets.
+</Callout>
+
+## Next steps
+
+- [Cloud secrets](/docs/cloud/secrets)
+- [Sleep, wake and usage](/docs/cloud/sleep-and-usage)

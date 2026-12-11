@@ -1,0 +1,131 @@
+---
+title: Sleep, wake and usage
+description: 'When a cloud sandbox sleeps and what keeps it awake, the read-only view of a sleeping workspace, waking, the 24-hour restart, archive and delete, and how sandbox hours are counted.'
+keywords:
+  [
+    'orca cloud sleep',
+    'idle sleep',
+    'wake workspace',
+    'sandbox hours',
+    'archive cloud workspace',
+    'usage'
+  ]
+---
+
+import { Callout, ImagePlaceholder } from '@/components/docs/prose'
+
+A cloud sandbox uses sandbox hours only while it's awake. Orca puts idle sandboxes to sleep and wakes them when you need them, so you rarely have to think about it.
+
+## When a sandbox goes to sleep
+
+A running workspace goes to sleep after it has been idle for a set time: **15 minutes** by default. Its card in the sidebar counts down: **Sleeps in 12 min if idle**.
+
+**Idle** means:
+
+- No agent is working.
+- No one has typed in a terminal for 2 minutes.
+- No process in the sandbox is busy.
+
+So these keep a sandbox awake:
+
+- An agent working on a turn, including after you close your laptop.
+- You typing in a terminal.
+- A busy process, such as a build, a test run, or a dev server or file watcher that keeps using CPU.
+
+A dev server that keeps using CPU can keep a sandbox awake after the work is done. When you're finished, put the workspace to sleep yourself.
+
+When it sleeps on its own, Orca tells you: _web-app slept after 15 minutes idle. Your files and chats are saved. Open it to wake it._
+
+### Put it to sleep yourself
+
+Select **Sleep** from the workspace's menu (_Pauses the workspace until you open it again._). Only the workspace's owner or a team admin can put it to sleep.
+
+## What sleep keeps
+
+| Kept                                                                             | Not kept                                                 |
+| -------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Every file on the disk, including uncommitted changes and installed dependencies | Running processes: servers, watchers, open shells' state |
+| Agent chats                                                                      | Apps open on the remote desktop                          |
+| Terminal history                                                                 |                                                          |
+
+When a terminal wakes, a divider marks the gap: **── Slept 2:02–2:31 PM · processes stopped ──**. A pane that was running a command offers **Rerun _command_**.
+
+## A sleeping workspace is still readable
+
+Open a sleeping workspace and you get a read-only copy, saved as it went to sleep: **Asleep · As of 2:02 PM**.
+
+- **Chat**: the agent's conversations.
+- **Terminals**: terminal history.
+- **Changes**: the files it changed.
+
+The file explorer shows the changed files; wake the workspace to browse all of them. The copy is kept by Orca, so you can read it before the sandbox is up, or from your phone.
+
+<ImagePlaceholder
+  src="/docs/cloud/asleep.webp"
+  width={1488}
+  height={1040}
+  maxWidth={744}
+  alt="A sleeping cloud workspace named fix-auth-redirect: Asleep, as of 14 minutes ago, with Chat, Terminals and Changes tabs, the agent's last reply, a queued message, and Move to this computer and Wake buttons."
+  caption="A sleeping workspace's read-only copy. The queued message sends when it wakes. Demo data."
+/>
+
+## Waking
+
+A workspace wakes when you:
+
+- Open it and select **Wake**, or **Wake** from its menu.
+- Send it a message. The composer's button reads **Send and wake**, and the message shows **Queued · sends when the workspace wakes** until it's delivered.
+- Wake it from your phone or the CLI.
+
+While it wakes, anything you type in a terminal is held and goes to the terminal when it's up.
+
+If a wake fails, the workspace shows **Couldn't wake** with **Try waking again**. Your files are safe.
+
+### Wake sleeping workspaces early
+
+**Settings → Orca Cloud → Cloud environments → Wake sleeping workspaces early** is on by default. Orca starts waking a workspace when you hover it or come back to Orca, so it opens faster. If you don't open it, it goes back to sleep after about 3 minutes. Early wakes add to your usage. Turn it off if you'd rather wake workspaces only when you open them.
+
+## The 24-hour restart
+
+A cloud sandbox restarts after 24 hours. Files are kept and Orca resumes your agents after the restart.
+
+- Orca warns you 60, 15 and 5 minutes ahead: _web-app restarts in 15 minutes_, with **Restart now**.
+- If the workspace is idle at that point, it goes to sleep instead.
+- After 12 hours, Orca may restart it early, at a moment when nothing is running.
+
+## Archive and delete
+
+| Action      | What happens                                                                                                                                                                                                        |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Archive** | Stops the workspace and keeps a read-only snapshot of its files, chats and terminal history for 30 days, then deletes it. It doesn't use sandbox hours. **Unarchive** it from its menu before then to use it again. |
+| **Delete…** | Deletes the sandbox and all its files, chats and uncommitted changes. This can't be undone.                                                                                                                         |
+
+If the repository's `orca.yaml` has an archive script, Orca wakes the workspace first to run it.
+
+## Sandbox hours
+
+Usage is counted in **sandbox hours**: the time a sandbox is awake. Asleep and archived sandboxes don't count. The workspace card shows each workspace's hours.
+
+Owners and admins see the team's usage, including **Top workspaces** and **Top members** for the last 30 days, under **Settings → Orca Cloud → Account & billing**. Members see their own share.
+
+### Limits you may hit
+
+| Message                                             | What it means and what to do                                                                                                                                               |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| _You're at your team's limit of running sandboxes._ | Your team can run a set number of sandboxes at once. Put one to sleep or delete it, then try again.                                                                        |
+| **Out of sandbox hours**                            | Your team has used this month's sandbox hours. Running sandboxes go to sleep and new ones can't start. Nothing is deleted, and your files are safe. Ask an owner or admin. |
+| **Spend cap reached**                               | Same effect. An owner or admin can raise it.                                                                                                                               |
+| **Payment failed**                                  | New sandboxes can't start. An owner or admin can update the payment method.                                                                                                |
+
+When a workspace can't start for one of these reasons, Orca tells you before anything is created: _Nothing was created, and you weren't charged._
+
+## Save sandbox hours
+
+- Put workspaces to sleep when you're done, especially ones running a dev server.
+- Archive workspaces you won't come back to soon.
+- Turn off **Wake sleeping workspaces early** if you browse your sidebar a lot without opening workspaces.
+- Use a [saved environment](/docs/cloud/environments) so workspaces don't spend their first minutes installing dependencies.
+
+## Rolling out
+
+**Shorter sleep when an agent is waiting on you.** When an agent finishes its turn and is waiting for a person, the sandbox sleeps after 5 minutes instead of 15. It's being measured before it's turned on for teams.

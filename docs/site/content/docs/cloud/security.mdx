@@ -1,0 +1,102 @@
+---
+title: Orca Cloud security
+description: 'How Orca Cloud isolates workspaces and handles credentials: one sandbox per workspace, keys swapped at the network edge, repository-scoped GitHub tokens, share links, API keys and team controls.'
+keywords:
+  ['orca cloud security', 'sandbox isolation', 'egress', 'github app token', 'secrets', 'api keys']
+---
+
+import { Callout } from '@/components/docs/prose'
+
+This page explains what's inside a cloud sandbox, what isn't, and who can reach it.
+
+## One sandbox per workspace
+
+Every cloud workspace runs in its own isolated sandbox. Workspaces don't share a disk, processes or network with each other. Deleting a workspace deletes its sandbox and disk.
+
+A workspace belongs to the person who started it. Other members can't open it. Owners and admins see every workspace on the team in **Settings → Orca Cloud → Cloud workspaces**, where they can open, sleep or archive one, and they can reassign its owner.
+
+## Connections
+
+- **Orca to the sandbox.** Orca on your computer and your phone reach a sandbox over an end-to-end encrypted connection. Terminals, chats, files and forwarded ports travel over it.
+- **Your phone.** Each phone signs its requests with its own key, which never leaves the phone. Disconnect a phone from **Orca Cloud access** on the phone, or remove another phone from there.
+- **Ports.** Forwarded ports reach `localhost` on your computer through that encrypted connection. Nothing is published unless you create a share link.
+
+## Credentials
+
+### Model API keys and agent sign-ins: kept out of the sandbox
+
+- **Claude and Codex sign-ins** set up in **Cloud agent sign-ins** are stored encrypted in Orca Cloud, under your Orca account.
+- **Model API keys** such as `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and `CURSOR_API_KEY` are stored encrypted in Cloud secrets.
+
+The sandbox only holds a placeholder for each, in the environment variable or login file the agent reads. When the agent calls the model provider, Orca's network edge matches the placeholder and swaps in the real value for that request. Code in the sandbox, including the agent, can read the placeholder but never the real key.
+
+Two exceptions put a real credential in the sandbox:
+
+- **Agent credentials Orca can't swap**, such as AWS keys, which sign requests inside the sandbox. Orca marks them **Real value in sandbox** when you add them.
+- **Signing in inside a workspace** (the agent's own login, instead of Cloud agent sign-ins). The agent saves that login on the sandbox's disk. See [Agents on Orca Cloud](/docs/cloud/agents#signing-in-inside-a-workspace).
+
+### Other secrets: real environment variables
+
+Every other Cloud secret, such as a database URL or a registry token, reaches the workspace as a real environment variable. Anything running in the sandbox can read it, including the agent and the commands it runs. Orca tells agents to use secrets by name and never print them, but it doesn't mask output.
+
+Values are encrypted at rest with a key held in a cloud key management service, and write-only: no one can read one back in Orca. See [Cloud secrets](/docs/cloud/secrets).
+
+### GitHub
+
+- Orca Cloud reaches your repositories through the **Orca GitHub App**, installed on the accounts and repositories you choose.
+- The GitHub App token a workspace uses is minted for that workspace's repository only. The sandbox holds a placeholder; the network edge swaps in the real token on requests to GitHub.
+- With **Connect GitHub**, pushes and pull requests go out as you. Without it, they go out as Orca bot.
+- A workspace can't approve pull requests. Approve them on GitHub.
+
+`GH_TOKEN` and `GITHUB_TOKEN` are reserved names; you can't set them as secrets.
+
+## Network
+
+Outbound traffic from a workspace sandbox works like this:
+
+| Traffic                                                                                                                                                                    | What happens                                                                                                                             |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Most of the internet: package registries, your own APIs and databases, docs sites                                                                                          | Allowed.                                                                                                                                 |
+| Requests that carry one of Orca's placeholders, to the host it belongs to (GitHub, or the model provider for a key or sign-in)                                             | The network edge swaps in the real credential.                                                                                           |
+| Other requests to a host where Orca holds a credential for the workspace, such as `github.com` once the Orca GitHub App covers the repository, or the model provider's API | Refused with a 403. A token of your own for that host won't work from the sandbox; use the workspace's GitHub access and agent sign-ins. |
+| A placeholder sent to any other host                                                                                                                                       | Not swapped. The real value never leaves Orca.                                                                                           |
+
+Inbound, nothing reaches a sandbox except through Orca's encrypted connection or a share link you create.
+
+## Share links
+
+A port is only reachable from outside when you share it:
+
+- **Team only** (the default): teammates open it from Orca, signed in to your team.
+- **Public**: anyone with the link can open it without signing in. Use it for short-lived demos.
+- Every link expires: in 1 hour, 24 hours (the default) or 7 days. Turn it off any time.
+- **Let visitors wake the workspace** is off by default.
+
+When a workspace's owner is reassigned, its share links stop.
+
+## Commands on this computer
+
+**Commands on this computer** lets an agent in a cloud workspace ask to run a command on your machine. It's off by default, per workspace, and only the workspace's owner can turn it on. You approve each command unless you've marked that exact command **Always allowed**. Commands run with a minimal environment and a timeout, and their output is never kept. See [Work in a cloud workspace](/docs/cloud/workspaces#commands-on-this-computer).
+
+## Orca API keys
+
+Scripts and the CLI use **Orca API keys**. Create and revoke them in the browser from **Settings → Orca Cloud → API keys & connected apps**, and give each one only the scopes it needs. The CLI stores a key in a file only you can read.
+
+## Your team
+
+| Role                 | Can                                                                                                                                                                           |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Owner**, **Admin** | Manage members, usage and single sign-on in the browser; change Team and Project secrets; manage cloud environments; see and manage every cloud workspace; create Cloud bots. |
+| **Member**           | Start and use their own cloud workspaces; set Personal secrets; use team keys; ask bots shared with them.                                                                     |
+
+Teams can require **two-factor authentication** and **single sign-on**. Both are set up in the browser.
+
+## Bots
+
+An Orca Cloud bot runs on a team member's Claude login, which Orca never shows to the bot or its machines. Orca checks the bot's **Teammates** list on every request, so someone who leaves the team loses access at once. See [Orca Cloud bots](/docs/cloud/bots).
+
+<Callout title="What we recommend">
+  Give workspaces only the secrets they need. Use Personal secrets for your own keys and Team or
+  Project secrets for shared ones. Prefer **Team only** share links. Rotate any key you think an
+  agent may have printed.
+</Callout>

@@ -18,11 +18,22 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     const media = 'public, max-age=2592000, stale-while-revalidate=86400'
+    // Private previews (ORCA_DOCS_NOINDEX=1) ask every crawler to stay out.
+    const noindex =
+      process.env.ORCA_DOCS_NOINDEX === '1'
+        ? [
+            {
+              source: '/:path*',
+              headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' }]
+            }
+          ]
+        : []
     return [
       {
         source: '/docs/:path*(png|jpg|jpeg|webp|avif|svg|ico)',
         headers: [{ key: 'Cache-Control', value: media }]
-      }
+      },
+      ...noindex
     ]
   }
 }

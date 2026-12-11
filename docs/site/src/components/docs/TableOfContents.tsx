@@ -62,7 +62,7 @@ export function PageActions({
   rawMarkdownPath,
   iconOnly = false
 }: {
-  githubEditUrl: string
+  githubEditUrl: string | null
   rawMarkdownPath: string
   iconOnly?: boolean
 }) {
@@ -104,17 +104,19 @@ export function PageActions({
 
     return (
       <div className="flex items-center gap-0.5">
-        <IconTooltip label="Edit on GitHub">
-          <a
-            href={githubEditUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="Edit this page on GitHub"
-            className={iconButtonClass}
-          >
-            <Pencil className="size-3.5" aria-hidden="true" />
-          </a>
-        </IconTooltip>
+        {githubEditUrl && (
+          <IconTooltip label="Edit on GitHub">
+            <a
+              href={githubEditUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Edit this page on GitHub"
+              className={iconButtonClass}
+            >
+              <Pencil className="size-3.5" aria-hidden="true" />
+            </a>
+          </IconTooltip>
+        )}
         <IconTooltip label={copied ? 'Copied Markdown' : 'Copy as Markdown'} forceOpen={copied}>
           <button
             type="button"
@@ -146,15 +148,17 @@ export function PageActions({
 
   return (
     <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-      <a
-        href={githubEditUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="inline-flex items-center gap-1.5 transition-colors hover:text-foreground"
-      >
-        <Pencil className="size-3.5 shrink-0" aria-hidden="true" />
-        Edit this page on GitHub
-      </a>
+      {githubEditUrl && (
+        <a
+          href={githubEditUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 transition-colors hover:text-foreground"
+        >
+          <Pencil className="size-3.5 shrink-0" aria-hidden="true" />
+          Edit this page on GitHub
+        </a>
+      )}
       <button
         type="button"
         onClick={copyMarkdown}
@@ -239,7 +243,7 @@ export function TableOfContents({
   rawMarkdownPath
 }: {
   headings: TocHeading[]
-  githubEditUrl: string
+  githubEditUrl: string | null
   rawMarkdownPath: string
 }) {
   const filtered = useMemo(() => headings.filter((h) => h.depth >= 2 && h.depth <= 3), [headings])

@@ -36088,7 +36088,7 @@
     },
     "option": {
       "signIn": "Subscription",
-      "signInDialog": "Sign in once inside a cloud workspace. Agent sign-ins stay on the sandbox’s disk, including through sleep.",
+      "signInDialog": "Sign in inside each cloud workspace. That sign-in stays on its sandbox’s disk, including through sleep. To set up Claude or Codex once for every workspace, use Cloud agent sign-ins.",
       "apiKey": "Agent key",
       "apiKeyDetail": "An Anthropic or OpenAI API key, billed by usage.",
       "gateway": "AI Gateway",
