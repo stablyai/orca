@@ -67,6 +67,17 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
   const [statusTarget, setStatusTarget] = useState<Worktree | null>(null)
   // Hand off's two choices, swapped into the drawer when both are offered.
   const [handOffChoices, setHandOffChoices] = useState<ActionSheetAction[] | null>(null)
+  if (actionTarget === null) {
+    if (renameTarget !== null) {
+      setRenameTarget(null)
+    }
+    if (statusTarget !== null) {
+      setStatusTarget(null)
+    }
+    if (handOffChoices !== null) {
+      setHandOffChoices(null)
+    }
+  }
   const handToBot = useWorkspaceHandToBot({
     controller,
     closeMenuThen: (then) => menuFollowUp.closeThen(then)
@@ -132,7 +143,9 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
       <BottomDrawerModalHost>
         <BottomDrawer
           visible={actionTarget != null}
-          dismissible={!handToBot.busy}
+          dismissible={
+            !(handToBot.busy && actionTarget != null && handToBot.target === actionTarget)
+          }
           {...menuFollowUp.drawerProps}
         >
           {state.confirmDelete ? (
@@ -212,7 +225,7 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
         </BottomDrawer>
 
         <OrcaHookTrustDrawer
-          visible={actions.archiveTrustRequest != null}
+          visible={!controller.hidden && actions.archiveTrustRequest != null}
           prompt={actions.archiveTrustRequest?.prompt ?? null}
           onRunOnce={() => void actions.approveArchiveTrust(false)}
           onAlwaysTrust={() => void actions.approveArchiveTrust(true)}
@@ -221,7 +234,7 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
         />
 
         <ConfirmModal
-          visible={actions.archiveHookFailure != null}
+          visible={!controller.hidden && actions.archiveHookFailure != null}
           title={t('hostScreen.hostScreenOverlays.deleteFailed', 'Failed to delete "{{name}}"', {
             name:
               actions.archiveHookFailure?.item.displayName || actions.archiveHookFailure?.item.repo
@@ -234,7 +247,9 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
         />
 
         <ConfirmModal
-          visible={actions.deleteFailure != null && !actions.deleteFailure.hostUpdate}
+          visible={
+            !controller.hidden && actions.deleteFailure != null && !actions.deleteFailure.hostUpdate
+          }
           title={t('hostScreen.hostScreenOverlays.deleteFailed', 'Failed to delete "{{name}}"', {
             name: actions.deleteFailure?.item.displayName || actions.deleteFailure?.item.repo
           })}
@@ -247,7 +262,7 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
       </BottomDrawerModalHost>
 
       <HostUpdateToast
-        visible={actions.deleteFailure?.hostUpdate === true}
+        visible={!controller.hidden && actions.deleteFailure?.hostUpdate === true}
         {...(deleteServerName ? { serverName: deleteServerName } : {})}
         onDismiss={actions.dismissDeleteFailure}
         bottomInset={insets.bottom}

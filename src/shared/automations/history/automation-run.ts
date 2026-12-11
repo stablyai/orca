@@ -18,6 +18,15 @@ export type AutomationRunStatus =
 
 export type AutomationRunTrigger = 'scheduled' | 'manual' | 'event'
 
+export type AutomationRunWaitingOn = 'permission' | 'question' | 'quiet'
+
+/** Derived at read time for a non-final run; never persisted. */
+export type AutomationRunWaiting = {
+  on: AutomationRunWaitingOn
+  since: number
+  what?: string
+}
+
 /** The error a cancelled run records; a later completion of its agent does not replace it. */
 export const AUTOMATION_RUN_CANCELLED_ERROR = AUTOMATION_RUN_FAILURE_COPY.runCancelled
 
@@ -176,6 +185,8 @@ export type AutomationRun = {
   setupSkippedContent?: SetupTrustMismatch
   /** The fleet host it ran on, when it ran on one; absent ran on this computer. */
   ranOn?: AutomationRunPlacement
+  /** Derived on read for non-final runs (never stored); older hosts omit it. */
+  waiting?: AutomationRunWaiting
 }
 
 export type AutomationRunSetupSkippedReason = 'setup-changed'

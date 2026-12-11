@@ -55,6 +55,8 @@ function signInOwner({ caller }: Pick<RpcContext, 'caller'>): string {
   return rpcCallerOperationKey(caller)
 }
 
+type OtherUsageProvider = Exclude<ExplicitUsageRefreshProvider, 'claude' | 'codex'>
+
 async function refreshExplicitProviderUsage(
   rateLimits: RateLimitService | null,
   provider: ExplicitUsageRefreshProvider
@@ -77,11 +79,11 @@ async function refreshExplicitProviderUsage(
     )
     return
   }
-  const byProvider: Record<
-    Exclude<ExplicitUsageRefreshProvider, 'claude' | 'codex'>,
-    () => Promise<unknown>
-  > = {
-    antigravity: () => rateLimits.refreshAntigravity({ allowDisabled: false }),
+  const byProvider: Record<OtherUsageProvider, () => Promise<unknown>> = {
+    antigravity: async () => {
+      await rateLimits.refreshAntigravity({ allowDisabled: false })
+      void rateLimits.fetchInactiveAntigravityAccountsOnOpen(true).catch(() => {})
+    },
     kimi: () => rateLimits.refreshKimi(),
     grok: () => rateLimits.refreshGrok(),
     cursor: () => rateLimits.refreshCursor(),

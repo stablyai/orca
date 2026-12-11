@@ -331,6 +331,7 @@ export function BotAutomationEditor(props: {
         <BotAutomationWhenRows
           draft={draft}
           hasEvents={events.length > 0}
+          once={saved.once !== undefined}
           change={change}
           present={props.present}
           disabled={disabled}
@@ -405,12 +406,11 @@ export function BotAutomationEditor(props: {
           </>
         )}
         <BotAutomationRunsOnRows
-          client={client}
+          {...{ client, disabled }}
           value={draft.runsOn}
           botRunsOn={bot?.runsOn ?? null}
           inChat={target?.runsIn === 'chat'}
           present={props.present}
-          disabled={disabled}
           onChange={(runsOn) => change({ runsOn })}
         />
       </View>

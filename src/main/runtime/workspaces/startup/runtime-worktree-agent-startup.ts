@@ -32,7 +32,11 @@ import type { RuntimeManagedWorktreeCreateArgs } from '../creation/runtime-manag
 import { declineUndecidedProjectMcpServers } from '../../../claude/configuration/claude-project-mcp-decline'
 
 export type WorktreeStartupDraftPaste = { agent: TuiAgent; content: string }
-export type WorktreeStartupFollowup = { agent: TuiAgent; prompt: string }
+export type WorktreeStartupFollowup = {
+  agent: TuiAgent
+  prompt: string
+  beforePaste?: (ptyId: string) => Promise<string | undefined>
+}
 
 /** Require agent_started attribution on every host-built fresh launch. */
 type AttributedWorktreeStartupLaunch = WorktreeStartupLaunch & {
@@ -272,6 +276,13 @@ export async function buildWorktreeStartupForAgent(
   }
 }
 
+type BuiltWorktreeStartup = {
+  agent: TuiAgent
+  startup: WorktreeStartupLaunch
+  followup?: WorktreeStartupFollowup
+  launchRuntime: AgentLaunchRuntime | Error
+}
+
 export async function resolveWorktreeCreateAgentStartup(
   args: Omit<RuntimeManagedWorktreeCreateArgs, 'repoSelector' | 'name'>,
   build: (
@@ -287,19 +298,7 @@ export async function resolveWorktreeCreateAgentStartup(
       onPromptCarry?: (carried: boolean) => void
       forceLine?: true
     }
-  ) =>
-    | Promise<{
-        agent: TuiAgent
-        startup: WorktreeStartupLaunch
-        followup?: WorktreeStartupFollowup
-        launchRuntime: AgentLaunchRuntime | Error
-      }>
-    | {
-        agent: TuiAgent
-        startup: WorktreeStartupLaunch
-        followup?: WorktreeStartupFollowup
-        launchRuntime: AgentLaunchRuntime | Error
-      }
+  ) => Promise<BuiltWorktreeStartup> | BuiltWorktreeStartup
 ) {
   if (args.startup || !args.startupAgent) {
     return null

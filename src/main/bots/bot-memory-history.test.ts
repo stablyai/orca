@@ -5,11 +5,15 @@ import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/
 import {
   addBotMemoryFact,
   botMemoryChange,
+  botMemoryLineKey,
   parseBotMemoryFacts
 } from '../../shared/bot-memory-lines'
 import { BOT_MEMORY_NO_FACT, quickAddBotMemoryChange } from '../../shared/bot-memory-quick-add'
 import { createBotMemoryHistory } from './bot-memory-history'
-import type { BotMemoryHistoryRow } from '../../shared/bots/bot-memory-history'
+import {
+  type BotMemoryHistoryRow,
+  BotMemoryHistoryRowSchema
+} from '../../shared/bots/bot-memory-history'
 import { createBotMemoryRecord } from './bot-memory-record'
 import { createBotTurnContext } from './bot-turn-context'
 
@@ -463,5 +467,97 @@ describe("a bot's memory history", () => {
 
     expect(await undoing).toBe(false)
     expect(read()).toBe('# Memory\n')
+  })
+
+  it('preserves interior spacing across Quick add, Forget by collapsed words, Undo, and stored history rows', async () => {
+    const { forget, quickAdd, read, rows, stored, undo, write } = bot(
+      '# Memory\n- 2026-11-01 anchor  line\n- 2026-11-02 tail\n'
+    )
+    await quickAdd('echo   hi\tthere')
+    expect(read()).toBe(
+      '# Memory\n- 2026-11-06 echo   hi\tthere\n- 2026-11-01 anchor  line\n- 2026-11-02 tail\n'
+    )
+    const [added] = await rows()
+    const rawStored: unknown = JSON.parse((await stored()) ?? '[]')
+    const parsedRows = BotMemoryHistoryRowSchema.array().parse(rawStored)
+    expect(parsedRows[0].change.added).toEqual([
+      { line: '- 2026-11-06 echo   hi\tthere', after: '# Memory' }
+    ])
+    expect(botMemoryLineKey(parsedRows[0].change.added[0])).toBe('echo hi there')
+
+    expect(await forget('echo hi there')).toBe(true)
+    expect(read()).toBe('# Memory\n- 2026-11-01 anchor  line\n- 2026-11-02 tail\n')
+    expect(await undo(added.id)).toBe(false)
+    const [forgotEcho] = await rows()
+    expect(await undo(forgotEcho.id)).toBe(true)
+    expect(read()).toBe(
+      '# Memory\n- 2026-11-06 echo   hi\tthere\n- 2026-11-01 anchor  line\n- 2026-11-02 tail\n'
+    )
+
+    // Forget tail (anchored to preserved anchor), respace anchor outside, then Undo: returns right after anchor.
+    expect(await forget('tail')).toBe(true)
+    const [forgotTail] = await rows()
+    write(
+      '# Memory\n- 2026-11-06 echo   hi\tthere\n- 2026-11-01 anchor line\n- 2026-11-03 after tail\n'
+    )
+    expect(await undo(forgotTail.id)).toBe(true)
+    expect(read()).toBe(
+      '# Memory\n- 2026-11-06 echo   hi\tthere\n- 2026-11-01 anchor line\n- 2026-11-02 tail\n- 2026-11-03 after tail\n'
+    )
+  })
+
+  it('handles legacy collapsed history rows against preserved-spacing lines and anchors', async () => {
+    const { history, read, rows, undo } = bot(
+      '# Memory\n- 2026-11-01 anchor  line\n- 2026-11-02 sole  fact\n- 2026-11-03 tail\n'
+    )
+    await history.append(
+      'bot-1',
+      { kind: 'owner' },
+      {
+        added: [{ line: '- 2026-11-02 sole fact', after: '- 2026-11-01 anchor line' }],
+        removed: []
+      }
+    )
+    await history.append(
+      'bot-1',
+      { kind: 'owner' },
+      { added: [], removed: [{ line: '- 2026-11-02 old fact', after: '- 2026-11-01 anchor line' }] }
+    )
+    const [legacyForget, legacyAdd] = await rows()
+
+    expect(await undo(legacyForget.id)).toBe(true)
+    expect(read()).toBe(
+      '# Memory\n- 2026-11-01 anchor  line\n- 2026-11-02 old fact\n- 2026-11-02 sole  fact\n- 2026-11-03 tail\n'
+    )
+    expect(await undo(legacyAdd.id)).toBe(true)
+    expect(read()).toBe(
+      '# Memory\n- 2026-11-01 anchor  line\n- 2026-11-02 old fact\n- 2026-11-03 tail\n'
+    )
+  })
+
+  it('undoes a multi-add Tidy-up row as on main, restoring originals even when an added fact has spacing variants', async () => {
+    const { history, read, rows, undo } = bot(
+      '# Memory\n- 2026-11-06 merged a\n- 2026-11-07 merged   a\n- 2026-11-06 merged  b\n'
+    )
+    await history.append(
+      'bot-1',
+      { kind: 'tidy-up' },
+      {
+        added: [
+          { line: '- 2026-11-06 merged  a', after: '# Memory' },
+          { line: '- 2026-11-06 merged  b', after: '- 2026-11-06 merged  a' }
+        ],
+        removed: [
+          { line: '- 2026-11-01 orig  a1', after: '# Memory' },
+          { line: '- 2026-11-02 orig  a2', after: '- 2026-11-01 orig  a1' },
+          { line: '- 2026-11-03 orig  b', after: '- 2026-11-02 orig  a2' }
+        ]
+      }
+    )
+    const [tidyRow] = await rows()
+    expect(await undo(tidyRow.id)).toBe(true)
+    expect(read()).toBe(
+      '# Memory\n- 2026-11-01 orig  a1\n- 2026-11-02 orig  a2\n- 2026-11-03 orig  b\n'
+    )
   })
 })

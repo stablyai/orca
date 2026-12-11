@@ -38,7 +38,8 @@ export async function buildWorkerStartParams(
   const spec = await readTextOrFileFlag(flags, cwd, 'spec', false)
   const taskTitle = getOptionalStringFlag(flags, 'task-title')
   const deps = getOptionalStringFlag(flags, 'deps')
-  const parent = getOptionalStringFlag(flags, 'parent')
+  // An empty --parent must fail: a dropped parent silently starts a root worker.
+  const parent = getPresentStringFlag(flags, 'parent')
   const item = getOptionalStringFlag(flags, 'item')
   const forQuestion = getOptionalStringFlag(flags, 'for')
   return {
@@ -50,7 +51,8 @@ export async function buildWorkerStartParams(
     // The host checks the caller is a bot's own chat and the item is open, then records it.
     ...(item ? { origin: `bot-item:${item}` } : {}),
     ...(forQuestion ? { forQuestion } : {}),
-    on: getOptionalStringFlag(flags, 'on'),
+    // An empty --on/--worktree must fail: a dropped selector silently places the worker here.
+    on: getPresentStringFlag(flags, 'on'),
     with: getOptionalStringFlag(flags, 'with'),
     role: getOptionalStringFlag(flags, 'role'),
     ...(flags.has('keep') ? { keep: true } : {}),
@@ -64,7 +66,7 @@ export async function buildWorkerStartParams(
       .map((part) => part.trim())
       .filter(Boolean),
     queueMs: getOptionalNonNegativeIntegerFlag(flags, 'queue-ms'),
-    worktree: getOptionalStringFlag(flags, 'worktree'),
+    worktree: getPresentStringFlag(flags, 'worktree'),
     name: getOptionalStringFlag(flags, 'name'),
     repo: getOptionalStringFlag(flags, 'repo'),
     baseBranch: getOptionalStringFlag(flags, 'base-branch'),

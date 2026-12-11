@@ -149,6 +149,17 @@ it('ends the read only after a sibling still queued when another failed, so it s
   noteWslDistroMayHaveStopped(distro)
   queue.resolve()
 
-  expect(await outcome).toMatchObject({ message: 'refs failed' })
+  expect(await outcome).toMatchObject({ code: 'WSL_DISTRO_STOPPED' })
   expect(fake.gitExecs).toBe(0)
+})
+
+it('reports the stop, not a Git failure it caused, when both end the read', async () => {
+  // Git exits 1 as WSL goes down; the worktree read then hears the stop. The user is told why.
+  const distro = `Branches${++distroId}`
+  fake.refsError = new Error('git exited with 1.')
+  fake.beforeGitExec = () => noteWslDistroMayHaveStopped(distro)
+
+  await expect(
+    snapshotLocalBranchMetadata(`\\\\wsl.localhost\\${distro}\\home\\me\\repo`)
+  ).rejects.toThrow(`WSL distro '${distro}' is not running.`)
 })

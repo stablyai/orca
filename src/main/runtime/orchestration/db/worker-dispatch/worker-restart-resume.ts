@@ -10,6 +10,7 @@ import { readWorkerPresence, type WorkerPresence } from '../worker-presence/work
 import type { OrchestrationDb } from '../orchestration-db'
 import { isSessionArchiveDispatchFenced } from '../session-archive/session-archive-records'
 import { takeMailHandedToCutTurn } from './restart-cut-mail'
+import { workerTerminalProcessBootId } from '../../terminal-authority/release/worker-terminal-boot-exit-proof'
 
 /** Marks a Dispatch whose worker was resumed after a restart; a second loss is not resumed again. */
 export const WORKER_RESTART_RESUMED_STAGE = 'restart_resumed'
@@ -257,10 +258,12 @@ export function rebindRestartedWorkerTerminal(
           WHERE dispatch_id = ?`
       )
       .run(params.handle, params.dispatchId)
+    const hostScope =
+      params.hostScope ?? db.getWorkerTerminalResourceByOwner(params.dispatchId)?.host_scope
     const resource = db.db
       .prepare(
         `UPDATE worker_terminal_resources
-            SET terminal_handle = ?, pane_key = ?, process_incarnation = ?,
+            SET terminal_handle = ?, pane_key = ?, process_incarnation = ?, process_boot_id = ?,
                 endpoint_incarnation = ?, host_scope = COALESCE(?, host_scope),
                 updated_at = datetime('now')
           WHERE owner_dispatch_id = ? AND ownership_state = 'owned'
@@ -271,6 +274,7 @@ export function rebindRestartedWorkerTerminal(
         params.handle,
         params.paneKey,
         params.processIncarnation,
+        workerTerminalProcessBootId(hostScope, params.processIncarnation),
         params.processIncarnation,
         params.hostScope ?? null,
         params.dispatchId

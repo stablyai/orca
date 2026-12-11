@@ -16,7 +16,7 @@ export type MarkdownSyntax = {
   /** A styled run; its `open`/`close` markers show only while the selection touches it. */
   marks: { mark: MarkdownMark; from: number; to: number; open: number; close: number }[]
   /** A line style; `marker` shows only while the caret is on the line. */
-  lines: { line: number; style: 'h1' | 'h2' | 'h3' | 'quote' | 'rule' | 'muted'; marker?: Range }[]
+  lines: { line: number; style: 'h1' | 'h2' | 'h3' | 'quote' | 'rule'; marker?: Range }[]
   /** `-`, `*` or `+` drawn as a dot, and `[ ]`/`[x]` drawn as a checkbox, until the caret touches. */
   bullets: Range[]
   tasks: (Range & { checked: boolean })[]
@@ -38,7 +38,12 @@ export type CodeBlock = {
 /** A blank-line separated block of the text, or one fenced code block. */
 export type MarkdownChunk = { kind: 'markdown' | 'code'; line: number; from: number; to: number }
 
-const parser = unified().use(remarkParse).use(remarkGfm).use(remarkCjkFriendly)
+// Disable setext underlines so typing `-` under text to start a bullet list does not flash it into a heading.
+const parser = unified()
+  .data('micromarkExtensions', [{ disable: { null: ['setextUnderline'] } }])
+  .use(remarkParse)
+  .use(remarkGfm)
+  .use(remarkCjkFriendly)
 // Bigger blocks stay plain: parsing one costs about 3 ms per keystroke at this size.
 const MAX_PARSED_BLOCK = 5_000
 // Emphasis matching grows faster than the text with many delimiters, as does redrawing their runs.
@@ -199,11 +204,6 @@ function parseBlock(source: string): Omit<MarkdownSyntax, 'code'> {
       const style = node.depth === 1 ? 'h1' : node.depth === 2 ? 'h2' : 'h3'
       if (atx) {
         block.lines.push({ line: firstLine, style, marker: { from, to: from + atx[0].length } })
-      } else {
-        for (let line = firstLine; line < lastLine; line++) {
-          block.lines.push({ line, style })
-        }
-        block.lines.push({ line: lastLine, style: 'muted' })
       }
     } else if (node.type === 'blockquote') {
       for (let line = firstLine; line <= lastLine; line++) {
