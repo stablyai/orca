@@ -117,11 +117,11 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
       clearExpectedRendererReload()
       appWindowList.resumeAfterQuitAborted()
       state.core.runtime?.windowOwnership.resumeAfterQuitAborted()
-      state.store?.resumeSaveBaselineHashingAfterQuitAborted()
+      state.store?.resumeAfterQuitAborted()
     },
     onSessionEnd: () => {
       state.core.runtime?.windowOwnership.freezeForQuit()
-      state.store?.suspendSaveBaselineHashingForQuit()
+      state.store?.markQuitPending()
     },
     onRendererProcessGone: (details, webContentsId, liveness) => {
       recordProcessGoneCrash(

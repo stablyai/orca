@@ -6,8 +6,6 @@ import {
 } from '../../profile-state/documents/profile-state-domain-patches'
 import { savedEntryJsonEqual } from './saved-entry-json-equality'
 import { WorkspaceSessionSaveBaseline } from './workspace-session-save-baseline'
-import { structuralEntryHash } from './workspace-session-save-baseline-entry-hash'
-import type { SavedNode } from './workspace-session-save-baseline-node'
 
 const DOMAIN = 'workspaceSession'
 
@@ -264,78 +262,29 @@ function changedLeafPaths(stored: Session, next: Session): string[] {
   return changed.sort()
 }
 
-function assertHashesMatchFullRecompute(node: SavedNode): number {
-  if (node.children) {
-    return node.children.reduce((sum, child) => sum + assertHashesMatchFullRecompute(child), 0)
-  }
-  if (node.entryHash === undefined) {
-    return 0
-  }
-  expect(node.entryHash).toBe(structuralEntryHash(node.value))
-  return 1
-}
-
 describe('WorkspaceSessionSaveBaseline incremental diff', () => {
-  it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
-    'writes exactly the entries whose JSON changed and keeps every hash equal to a full recompute',
-    () => {
-      for (const seed of [1, 2, 3, 4, 5]) {
-        const rand = rng(seed)
-        const baseline = new WorkspaceSessionSaveBaseline({
-          verifyMode: 'heal',
-          auditEveryNSaves: 1_000
-        })
-        let session = initialSession(rand)
-        const disk: Session = JSON.parse(JSON.stringify(session))
-        baseline.acknowledge([baseline.capture(DOMAIN, session, 'whole').candidate])
-        const seeding = baseline.createEntryHashSeeder()!
-        baseline.markEntryHashesSeeded(
-          seeding.seeder.runSlice(Infinity).seededDomains,
-          seeding.epoch
-        )
-        let hashedLeaves = 0
-        for (let step = 0; step < 200; step++) {
-          const next = nextSession(rand, session)
-          const { patch, candidate } = baseline.capture(DOMAIN, next, 'patch')
-          expect(patch).toBeDefined()
-          const setPaths = patch!.operations
-            .filter((operation) => operation.kind === 'set')
-            .map((operation) => JSON.stringify(operation.path))
-            .sort()
-          const expected = changedLeafPaths(disk, next)
-          expect(setPaths).toEqual(expected)
-          applyProfileStateDomainPatch(disk, prepareProfileStateDomainPatches([patch])[0]!)
-          expect(JSON.stringify(disk)).toBe(JSON.stringify(next))
-          baseline.acknowledge([candidate])
-          hashedLeaves += assertHashesMatchFullRecompute(candidate.node!)
-          if (step % 25 === 0) {
-            expect(baseline.auditAcknowledged()).toEqual([])
-          }
-          session = next
-        }
-        expect(hashedLeaves).toBeGreaterThan(0)
+  it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('writes exactly the entries whose JSON changed', () => {
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const rand = rng(seed)
+      const baseline = new WorkspaceSessionSaveBaseline()
+      let session = initialSession(rand)
+      const disk: Session = JSON.parse(JSON.stringify(session))
+      baseline.acknowledge([baseline.capture(DOMAIN, session, 'whole').candidate])
+      for (let step = 0; step < 200; step++) {
+        const next = nextSession(rand, session)
+        const { patch, candidate } = baseline.capture(DOMAIN, next, 'patch')
+        expect(patch).toBeDefined()
+        const setPaths = patch!.operations
+          .filter((operation) => operation.kind === 'set')
+          .map((operation) => JSON.stringify(operation.path))
+          .sort()
+        const expected = changedLeafPaths(disk, next)
+        expect(setPaths).toEqual(expected)
+        applyProfileStateDomainPatch(disk, prepareProfileStateDomainPatches([patch])[0]!)
+        expect(JSON.stringify(disk)).toBe(JSON.stringify(next))
+        baseline.acknowledge([candidate])
+        session = next
       }
     }
-  )
-
-  it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
-    'still flags an in-place edit of the stored entry when an equal fresh copy replaces it',
-    () => {
-      const baseline = new WorkspaceSessionSaveBaseline({ verifyMode: 'heal' })
-      const entry = { title: 'before' }
-      const session = { tabs: { t1: entry } }
-      baseline.acknowledge([baseline.capture(DOMAIN, session, 'whole').candidate])
-      const seeding = baseline.createEntryHashSeeder()!
-      baseline.markEntryHashesSeeded(seeding.seeder.runSlice(Infinity).seededDomains, seeding.epoch)
-
-      entry.title = 'edited in place'
-      const next = { tabs: { t1: { title: 'edited in place' } } }
-      const { patch, candidate } = baseline.capture(DOMAIN, next, 'patch')
-      expect(patch?.operations).toEqual([])
-      baseline.acknowledge([candidate])
-
-      expect(baseline.auditAcknowledged()).toEqual([DOMAIN])
-      expect(baseline.hasAcknowledged(DOMAIN)).toBe(false)
-    }
-  )
+  })
 })

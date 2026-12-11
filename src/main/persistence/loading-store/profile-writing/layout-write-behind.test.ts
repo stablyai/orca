@@ -382,17 +382,16 @@ describe('layout-only write-behind persistence', () => {
       },
       [LOCAL_HOST]
     )
-    abortHarness.store.suspendSaveBaselineHashingForQuit()
+    abortHarness.store.markQuitPending()
     const aborted = new AbortController()
     aborted.abort()
     await expect(
       abortHarness.store.flushPendingOrThrowAsync({
         signal: aborted.signal,
-        drainToStableGeneration: false,
-        skipEntryHashing: true
+        drainToStableGeneration: false
       })
     ).rejects.toThrow(/aborted/i)
-    abortHarness.store.resumeSaveBaselineHashingAfterQuitAborted()
+    abortHarness.store.resumeAfterQuitAborted()
     vi.advanceTimersByTime(LAYOUT_WRITE_BEHIND_DEBOUNCE_MS)
     await abortHarness.store.waitForPendingWrite()
     expect(

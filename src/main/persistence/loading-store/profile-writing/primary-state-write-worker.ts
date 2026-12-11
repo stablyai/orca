@@ -15,15 +15,13 @@ import type {
 } from '../automation-state/automation-runs-change-tracker'
 import { isAutomationRunsPatchFallbackError } from '../../profile-state/automation-runs/profile-state-automation-runs-patch-codec'
 import { profileStateWriterFailureOutcome } from '../../profile-state/writer/profile-state-writer-errors'
-import { clearSaveBaselineAuditTimer, scheduleSaveBaselineAudit } from './save-baseline-idle-audit'
 
 // Capture intent now; edits made while this operation waits belong to the next write.
 export async function writeProfileStateInWorker(
   context: PrimaryStateWriteOperationsContext,
   authority: AsyncProfileStateAuthority,
   wholeSessions = false,
-  allowAutomationRunsPatch = !wholeSessions,
-  skipEntryHashing = false
+  allowAutomationRunsPatch = !wholeSessions
 ): Promise<boolean> {
   const { runtime, serialization } = context
   authority.assertWritable()
@@ -56,7 +54,6 @@ export async function writeProfileStateInWorker(
       dirtyDomains,
       wholeSessions,
       allowAutomationRunsPatch,
-      skipEntryHashing,
       (token) => {
         restoreToken = token
       }
@@ -91,7 +88,7 @@ export async function writeProfileStateInWorker(
       runtime.automationRunsChanges.markReplace()
       runtime.dirtyProfileStateDomains?.add('automationRuns')
       if (runtime.writeGeneration === generation) {
-        return writeProfileStateInWorker(context, authority, wholeSessions, false, skipEntryHashing)
+        return writeProfileStateInWorker(context, authority, wholeSessions, false)
       }
       return false
     }
@@ -116,7 +113,6 @@ function startWorkerWrite(
   dirtyDomains: ReadonlySet<string> | null,
   wholeSessions: boolean,
   allowAutomationRunsPatch: boolean,
-  skipEntryHashing: boolean,
   onRestoreToken: (token: AutomationRunsRestoreToken) => void
 ) {
   const { runtime, serialization } = context
@@ -137,8 +133,7 @@ function startWorkerWrite(
     capturedRuns,
     runtime.lastWrittenStateHash,
     () => runtime.writeGeneration === generation,
-    wholeSessions,
-    skipEntryHashing || runtime.quitPending || runtime.quitFlushStarted
+    wholeSessions
   )
 }
 
@@ -150,14 +145,15 @@ function beginWrite(
   automationRuns: CapturedAutomationRunsWrite,
   lastWrittenStateHash: string | null,
   isCurrent: () => boolean,
-  wholeSessions: boolean,
-  skipEntryHashing: boolean
+  wholeSessions: boolean
 ) {
   const baseline = serialization.sessionSaveBaseline
-  const runCapture = <T>(capture: () => T): T =>
-    skipEntryHashing ? baseline.withoutEntryHashing(capture) : capture()
-  const selective = runCapture(() =>
-    prepareSelectiveProfileStateWrite(authority, serialization, dirtyDomains, automationRuns, true)
+  const selective = prepareSelectiveProfileStateWrite(
+    authority,
+    serialization,
+    dirtyDomains,
+    automationRuns,
+    true
   )
   if (selective) {
     if (!isCurrent()) {
@@ -184,8 +180,10 @@ function beginWrite(
   }
   // Session and tracked automation-run domains travel as keyed patches unless a replacement is required.
   const omitAutomationRuns = automationRuns.kind === 'patch'
-  const complete = runCapture(() =>
-    serialization.buildStateToSave(true, wholeSessions ? 'whole' : 'patch', omitAutomationRuns)
+  const complete = serialization.buildStateToSave(
+    true,
+    wholeSessions ? 'whole' : 'patch',
+    omitAutomationRuns
   )
   if (!isCurrent()) {
     return undefined
@@ -221,31 +219,18 @@ function beginWrite(
 // A secret edited while its seal ran is sealed again; past the bound, capture seals as it always has.
 const SEAL_AHEAD_ROUNDS = 3
 
-/** Seal secrets, write in the worker, forget failed seals, and arm the shipped idle baseline audit. */
+/** Seal secrets, write in the worker, and forget failed seals. */
 export async function writeProfileStateInWorkerWithSealing(
   context: PrimaryStateWriteOperationsContext,
   authority: AsyncProfileStateAuthority,
-  wholeSessions: boolean,
-  enqueueRepairWrite: () => void,
-  skipEntryHashing = false
+  wholeSessions: boolean
 ): Promise<boolean> {
   const { runtime } = context
-  clearSaveBaselineAuditTimer(runtime)
   try {
     if (!(await sealProtectedSecretsBeforeCapture(context))) {
       return false
     }
-    const written = await writeProfileStateInWorker(
-      context,
-      authority,
-      wholeSessions,
-      !wholeSessions,
-      skipEntryHashing
-    )
-    if (written) {
-      scheduleSaveBaselineAudit(context, enqueueRepairWrite)
-    }
-    return written
+    return await writeProfileStateInWorker(context, authority, wholeSessions)
   } finally {
     // A failure belongs to this save only; exports and later saves seal it afresh.
     runtime.protectedSecrets.forgetFailedSeals()
@@ -278,10 +263,9 @@ async function sealProtectedSecretsBeforeCapture(
 /** wholeSessions re-serializes session entries instead of patching from the acknowledged baseline. */
 export async function writePrimaryStateToDiskAsync(
   context: PrimaryStateWriteOperationsContext,
-  enqueueRepairWrite: () => void,
   options: WriteToDiskAsyncOptions = {}
 ): Promise<boolean> {
-  const { wholeSessions = false, skipEntryHashing = false } = options
+  const { wholeSessions = false } = options
   const { runtime } = context
   if (runtime.fatalMutationError) {
     throw runtime.fatalMutationError
@@ -294,9 +278,7 @@ export async function writePrimaryStateToDiskAsync(
     return writeProfileStateInWorkerWithSealing(
       context,
       runtime.profileStateAuthority,
-      wholeSessions,
-      enqueueRepairWrite,
-      skipEntryHashing
+      wholeSessions
     )
   }
   return writeToDiskSync(context, { expectedGeneration: gen })

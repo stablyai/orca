@@ -38,6 +38,4 @@ export type PendingProfileStateFlushOptions = {
   fullCheckpoint?: boolean
   /** Skip complete-profile escalation when the caller only mutated state through tracked store methods. */
   trackedOnly?: boolean
-  /** Skip synchronous leaf entry-hash updates during shutdown flushes; mark hashes stale for sliced reseed. */
-  skipEntryHashing?: boolean
 }

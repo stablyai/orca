@@ -10,7 +10,7 @@ export function freezeWindowListForInstaller(): void {
   frozenByInstaller = true
   appWindowList.freezeAndFlushForQuit()
   mainProcessState.core.runtime?.windowOwnership.freezeForQuit()
-  mainProcessState.store?.suspendSaveBaselineHashingForQuit()
+  mainProcessState.store?.markQuitPending()
 }
 
 /** Resume window-list tracking only when this installer owns the freeze and a real app quit is not underway. */
@@ -24,7 +24,7 @@ export function resumeWindowListAfterInstallerAbort(): void {
   }
   appWindowList.resumeAfterQuitAborted()
   mainProcessState.core.runtime?.windowOwnership.resumeAfterQuitAborted()
-  mainProcessState.store?.resumeSaveBaselineHashingAfterQuitAborted()
+  mainProcessState.store?.resumeAfterQuitAborted()
 }
 
 /** Past the install commit: end local PTYs and let windows close without their close guards. */

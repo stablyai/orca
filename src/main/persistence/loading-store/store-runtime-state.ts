@@ -32,10 +32,6 @@ import type {
   AutomationStorageAuthority
 } from '../scheduling-automations/automation-owner-projection'
 import type { ProfileStatePersistenceAuthority } from './profile-writing/profile-state-authority'
-import {
-  SAVE_BASELINE_IDLE_AUDIT_MS,
-  type WorkspaceSessionSaveBaselineOptions
-} from './profile-writing/workspace-session-save-baseline'
 import { AutomationRunsChangeTracker } from './automation-state/automation-runs-change-tracker'
 import { resolveNewPaneShellPath } from '../migrating-orcad-catalog/terminal-history/orcad-shell-history-installer'
 import { OrcadTerminalRestoreHintStore } from '../migrating-orcad-catalog/terminal-history/orcad-terminal-restore-hint-store'
@@ -126,8 +122,6 @@ export type StoreRuntimeOptions = {
   profileStateAuthority?: ProfileStatePersistenceAuthority
   paneShellPath?: (defaultShell: string | undefined) => string
   protectedSecrets?: ProtectedSecretPersistence
-  /** Override save-baseline verification mode/cadence (for testing shipped self-healing). */
-  saveBaselineOptions?: WorkspaceSessionSaveBaselineOptions & { idleAuditMs?: number }
 }
 
 export class StoreRuntimeState {
@@ -146,9 +140,6 @@ export class StoreRuntimeState {
   readonly retainedScrollbackRefsByMigrationId = new Map<string, ReadonlySet<string>>()
   writeTimer: ReturnType<typeof setTimeout> | null = null
   writeTimerKind: 'layout' | 'default' | null = null
-  saveBaselineAuditTimer: ReturnType<typeof setTimeout> | null = null
-  readonly saveBaselineOptions: WorkspaceSessionSaveBaselineOptions | undefined
-  readonly saveBaselineIdleAuditMs: number
   pendingWrite: Promise<void> | null = null
   pendingSnapshotFileWork: Promise<void> | null = null
   writeGeneration = 0
@@ -221,9 +212,6 @@ export class StoreRuntimeState {
     this.profileStateAuthority = options.profileStateAuthority
     this.paneShellPath = options.paneShellPath ?? resolveNewPaneShellPath
     this.protectedSecrets = options.protectedSecrets ?? new ProtectedSecretPersistence()
-    this.saveBaselineOptions = options.saveBaselineOptions
-    this.saveBaselineIdleAuditMs =
-      options.saveBaselineOptions?.idleAuditMs ?? SAVE_BASELINE_IDLE_AUDIT_MS
     this.staleProfileStateTempCleanup = this.profileStateAuthority
       ? removeStaleDurableWriteTempFiles(this.dataFile, {
           minimumAgeMs: STALE_DURABLE_WRITE_TEMP_AGE_MS

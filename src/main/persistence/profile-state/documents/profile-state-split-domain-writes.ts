@@ -1,8 +1,5 @@
 import type Database from '../../../sqlite/sync-database'
-import {
-  writeProfileStateDomainParts,
-  type StoredProfileStateDomainParts
-} from '../document-parts/profile-state-document-parts-storage'
+import type { StoredProfileStateDomainParts } from '../document-parts/profile-state-document-parts-storage'
 import type { PartsTreeLeafDelta } from '../document-parts/profile-state-parts-tree'
 import type { PartsHashCheckpoint } from '../document-parts/profile-state-parts-tree-hash'
 import {
@@ -30,8 +27,6 @@ export type PreparedPartsPatch = {
   contentHash: string
   leafDelta?: PartsTreeLeafDelta
   hashCheckpoints?: PartsHashCheckpoint[]
-  /** Set on chunk-hash mismatch to drop the cached tree and rewrite the domain whole from live leaves. */
-  forceWholeRewritePayload?: string
 }
 
 /** The writer's patch support; only the writer worker sends patches. */
@@ -82,25 +77,7 @@ export function writePartsPatch(
   patch: PreparedPartsPatch,
   revision: number
 ): CommittedPartsTree | undefined {
-  if (patch.forceWholeRewritePayload !== undefined) {
-    const written = writeProfileStateDomainParts(db, {
-      domain: patch.domain,
-      payload: patch.forceWholeRewritePayload,
-      value: JSON.parse(patch.forceWholeRewritePayload),
-      payloadHash: patch.contentHash,
-      domainVersion: patch.domainVersion,
-      revision,
-      updatedAt: Date.now(),
-      legacyRevision: patch.previous.legacyRevision,
-      diffExisting: false
-    })
-    if (!written) {
-      throw new Error(`Profile state parts are not writable: ${patch.domain}`)
-    }
-    // Drop the cached tree so the next patch reloads clean parts from SQLite.
-    return undefined
-  }
-  const committed = writeCommittedPartsTree(
+  return writeCommittedPartsTree(
     db,
     patch.domain,
     patch.previous,
@@ -115,9 +92,6 @@ export function writePartsPatch(
     patch.leafDelta,
     patch.hashCheckpoints
   )
-  committed.patchesSinceFullHashCheck = patch.previous.patchesSinceFullHashCheck
-  committed.needsIdleHashCheck = patch.previous.needsIdleHashCheck
-  return committed
 }
 
 export function keepWrittenPatchedParts(
