@@ -283,11 +283,11 @@ export function botGroupThreadNodePreview(node: BotGroupThreadNode): string {
   return botGroupThreadTextPreview(text)
 }
 
-/** Returns ancestor branch IDs from root down to the direct parent of `targetId`. */
-export function findBotGroupThreadAncestorIds(
+/** Returns ancestor branch IDs from root down to the direct parent of `targetId`, or `null` if absent. */
+export function findBotGroupThreadAncestorPath(
   forest: readonly BotGroupThreadRoot[],
   targetId: string
-): string[] {
+): string[] | null {
   const search = (nodes: readonly BotGroupThreadNode[], path: string[]): string[] | null => {
     for (const node of nodes) {
       if (node.id === targetId || (node.kind === 'turn' && node.turn.operationId === targetId)) {
@@ -300,5 +300,13 @@ export function findBotGroupThreadAncestorIds(
     }
     return null
   }
-  return search(forest, []) ?? []
+  return search(forest, [])
+}
+
+/** Returns ancestor branch IDs from root down to the direct parent of `targetId`. */
+export function findBotGroupThreadAncestorIds(
+  forest: readonly BotGroupThreadRoot[],
+  targetId: string
+): string[] {
+  return findBotGroupThreadAncestorPath(forest, targetId) ?? []
 }

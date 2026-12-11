@@ -59,15 +59,16 @@ function FixtureFrame({
 
 function UnifiedBottomComposerPreview({
   replyTarget,
+  onCancelReply,
   draftText
 }: {
   replyTarget: BotGroupReplyTarget | null
+  onCancelReply: () => void
   draftText: string
 }): React.JSX.Element {
-  const [target, setTarget] = useState<BotGroupReplyTarget | null>(replyTarget)
   return (
     <div>
-      <BotGroupReplyBanner target={target} onCancel={() => setTarget(null)} />
+      <BotGroupReplyBanner target={replyTarget} onCancel={onCancelReply} />
       <div className="mx-auto flex w-full max-w-(--chat-content-max-width) items-center gap-2 rounded-xl border border-chat-composer-border bg-chat-composer-surface px-3.5 py-2.5 text-sm text-chat-foreground shadow-xs">
         <span className="min-w-0 flex-1 truncate">{draftText}</span>
         <span
@@ -106,12 +107,17 @@ function SecondBotTurnReplyView(): React.JSX.Element {
     })
   }
 
+  const previewDraft = replyTarget?.botId
+    ? `@${replyTarget.authorName} Should we also add a timeout guard per batch?`
+    : 'Should we also add a timeout guard per batch?'
+
   return (
     <FixtureFrame
       footer={
         <UnifiedBottomComposerPreview
           replyTarget={replyTarget}
-          draftText="@Code Reviewer Should we also add a timeout guard per batch?"
+          onCancelReply={() => setReplyTarget(null)}
+          draftText={previewDraft}
         />
       }
     >

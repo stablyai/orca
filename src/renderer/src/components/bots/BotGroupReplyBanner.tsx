@@ -1,4 +1,3 @@
-import { useEffect } from 'react'
 import { CornerUpLeft, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -25,19 +24,6 @@ export function BotGroupReplyBanner({
   const t = useTranslate()
   useUiLanguageRevision()
 
-  useEffect(() => {
-    if (!target) {
-      return
-    }
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape' && !event.defaultPrevented) {
-        onCancel()
-      }
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [target, onCancel])
-
   if (!target) {
     return null
   }
@@ -54,6 +40,12 @@ export function BotGroupReplyBanner({
       data-bot-group-reply-banner=""
       data-reply-message-id={target.messageId}
       data-reply-operation-id={target.operationId}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && !event.defaultPrevented && !event.nativeEvent.isComposing) {
+          event.preventDefault()
+          onCancel()
+        }
+      }}
       className={cn(
         'mx-auto mb-1.5 flex w-full max-w-(--chat-content-max-width) min-w-0 items-center gap-2 rounded-lg border border-border/80 bg-muted/65 py-1.5 pr-1.5 pl-2.5 text-xs text-chat-foreground-faint',
         className

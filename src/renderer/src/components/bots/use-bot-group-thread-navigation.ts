@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { motionSafeScrollBehavior } from '@/hooks/theme/usePrefersReducedMotion'
 import {
-  findBotGroupThreadAncestorIds,
+  findBotGroupThreadAncestorPath,
   type BotGroupThreadRoot
 } from '../../../../shared/bots/bot-group'
 import type { BotGroupNewReplyNotice } from './BotGroupNewReplyPill'
 import {
   collectBotReplies,
   collectMessagePlacements,
+  filterOffViewportEntries,
+  findReparentedMessages,
   findThreadNodeElement,
-  offViewportDirection,
   scrollIntoViewAsync,
   type MessagePlacement
 } from './bot-group-thread-viewport'
@@ -39,11 +40,13 @@ function emptyNavState(roomId: string): ScopedNavState {
 export function useBotGroupThreadNavigation({
   roomId,
   forest,
-  scrollRef
+  scrollRef,
+  historyReplyKeys
 }: {
   roomId: string
   forest: readonly BotGroupThreadRoot[]
   scrollRef: RefObject<HTMLDivElement | null>
+  historyReplyKeys?: ReadonlySet<string>
 }) {
   const [navState, setNavState] = useState<ScopedNavState>(() => emptyNavState(roomId))
   const seenRef = useRef<{
@@ -51,6 +54,9 @@ export function useBotGroupThreadNavigation({
     keys: Set<string>
     placements: Map<string, MessagePlacement>
   } | null>(null)
+  const pendingJumpRef = useRef<{ roomId: string; nodeId: string; scrollToken: number } | null>(
+    null
+  )
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const scrollTokenRef = useRef(0)
 
@@ -64,6 +70,7 @@ export function useBotGroupThreadNavigation({
   useEffect(
     () => () => {
       scrollTokenRef.current += 1
+      pendingJumpRef.current = null
       if (highlightTimerRef.current) {
         clearTimeout(highlightTimerRef.current)
       }
@@ -76,96 +83,90 @@ export function useBotGroupThreadNavigation({
     const placements = collectMessagePlacements(forest)
     if (seenRef.current === null || seenRef.current.roomId !== roomId) {
       if (forest.length > 0) {
-        seenRef.current = {
-          roomId,
-          keys: new Set(entries.map((entry) => entry.key)),
-          placements
+        const keys = new Set(entries.map((entry) => entry.key))
+        if (historyReplyKeys) {
+          for (const key of historyReplyKeys) {
+            keys.add(key)
+          }
         }
+        seenRef.current = { roomId, keys, placements }
       }
       return
     }
     const seen = seenRef.current.keys
+    if (historyReplyKeys) {
+      for (const key of historyReplyKeys) {
+        seen.add(key)
+      }
+    }
     const prevPlacements = seenRef.current.placements
     const arrived = entries.filter((entry) => !seen.has(entry.key))
     for (const entry of arrived) {
       seen.add(entry.key)
     }
-    const reparented: {
-      nodeId: string
-      rootId: string
-      topicPreview: string
-      authorName: string
-    }[] = []
-    for (const [messageId, next] of placements) {
-      const previous = prevPlacements.get(messageId)
-      if (
-        previous &&
-        next.parentId !== null &&
-        (previous.rootId !== next.rootId || previous.parentId !== next.parentId)
-      ) {
-        reparented.push({
-          nodeId: messageId,
-          rootId: next.rootId,
-          topicPreview: next.topicPreview,
-          authorName: next.authorName
-        })
-      }
-    }
+    const reparented = findReparentedMessages(prevPlacements, placements)
     seenRef.current.placements = placements
 
-    const moved = reparented.at(-1)
-    if (moved) {
-      const direction = offViewportDirection(scrollRef.current, moved.nodeId, moved.rootId, {
-        collapsedIds: collapsedIdsRef.current,
-        ancestorIds: findBotGroupThreadAncestorIds(forest, moved.nodeId)
-      })
-      if (direction) {
-        setNavState((prev) => {
-          const base = prev.roomId === roomId ? prev : emptyNavState(roomId)
+    const scroller = scrollRef.current
+    if (!scroller) {
+      return
+    }
+    const moved = filterOffViewportEntries(
+      reparented,
+      scroller,
+      forest,
+      collapsedIdsRef.current
+    ).at(-1)
+    const offViewportArrivals = moved
+      ? []
+      : filterOffViewportEntries(arrived, scroller, forest, collapsedIdsRef.current)
+    const latest = offViewportArrivals.at(-1)
+    if (!moved && !latest) {
+      return
+    }
+    let cancelled = false
+    const arrivalCount = offViewportArrivals.length
+    queueMicrotask(() => {
+      if (cancelled) {
+        return
+      }
+      setNavState((prev) => {
+        const base = prev.roomId === roomId ? prev : emptyNavState(roomId)
+        if (moved) {
           return {
             ...base,
             newReplyNotice: {
               kind: 'grouped',
-              nodeId: moved.nodeId,
-              direction,
-              authorName: moved.authorName,
-              topicPreview: moved.topicPreview,
+              nodeId: moved.entry.nodeId,
+              direction: moved.direction,
+              authorName: moved.entry.authorName,
+              topicPreview: moved.entry.topicPreview,
               count: 1
             }
           }
-        })
-        return
-      }
-    }
-
-    const latest = arrived.at(-1)
-    if (!latest) {
-      return
-    }
-    const direction = offViewportDirection(scrollRef.current, latest.nodeId, latest.rootId, {
-      collapsedIds: collapsedIdsRef.current,
-      ancestorIds: findBotGroupThreadAncestorIds(forest, latest.nodeId)
-    })
-    if (!direction) {
-      return
-    }
-    setNavState((prev) => {
-      const base = prev.roomId === roomId ? prev : emptyNavState(roomId)
-      return {
-        ...base,
-        newReplyNotice: {
-          kind: 'reply',
-          nodeId: latest.nodeId,
-          direction,
-          authorName: latest.authorName,
-          avatar: latest.avatar,
-          topicPreview: latest.topicPreview,
-          count:
-            (base.newReplyNotice?.kind === 'reply' ? base.newReplyNotice.count : 0) + arrived.length
         }
-      }
+        if (!latest) {
+          return prev
+        }
+        return {
+          ...base,
+          newReplyNotice: {
+            kind: 'reply',
+            nodeId: latest.entry.nodeId,
+            direction: latest.direction,
+            authorName: latest.entry.authorName,
+            avatar: latest.entry.avatar,
+            topicPreview: latest.entry.topicPreview,
+            count:
+              (base.newReplyNotice?.kind === 'reply' ? base.newReplyNotice.count : 0) + arrivalCount
+          }
+        }
+      })
     })
-  }, [forest, roomId, scrollRef])
+    return () => {
+      cancelled = true
+    }
+  }, [forest, historyReplyKeys, roomId, scrollRef])
 
   const toggleCollapse = useCallback(
     (branchId: string) => {
@@ -218,10 +219,8 @@ export function useBotGroupThreadNavigation({
     [roomId]
   )
 
-  const jumpToNode = useCallback(
-    (nodeId: string) => {
-      const scrollToken = ++scrollTokenRef.current
-      const ancestors = findBotGroupThreadAncestorIds(forest, nodeId)
+  const executeJump = useCallback(
+    (nodeId: string, ancestors: readonly string[], scrollToken: number) => {
       setNavState((prev) => {
         const base = prev.roomId === roomId ? prev : emptyNavState(roomId)
         const nextCollapsed = new Set(base.collapsedIds)
@@ -229,11 +228,7 @@ export function useBotGroupThreadNavigation({
           nextCollapsed.delete(id)
         }
         nextCollapsed.delete(nodeId)
-        return {
-          ...base,
-          collapsedIds: nextCollapsed,
-          newReplyNotice: null
-        }
+        return { ...base, collapsedIds: nextCollapsed, newReplyNotice: null }
       })
       const runScroll = (retriesLeft: number): void => {
         if (scrollToken !== scrollTokenRef.current) {
@@ -254,15 +249,45 @@ export function useBotGroupThreadNavigation({
           { behavior: motionSafeScrollBehavior(), block: 'center' },
           scroller
         ).then(() => {
-          if (scrollToken !== scrollTokenRef.current) {
-            return
+          if (scrollToken === scrollTokenRef.current) {
+            flashHighlight(nodeId)
           }
-          flashHighlight(nodeId)
         })
       }
       requestAnimationFrame(() => runScroll(2))
     },
-    [flashHighlight, forest, roomId, scrollRef]
+    [flashHighlight, roomId, scrollRef]
+  )
+
+  useEffect(() => {
+    const pending = pendingJumpRef.current
+    if (!pending) {
+      return
+    }
+    if (pending.roomId !== roomId) {
+      pendingJumpRef.current = null
+      return
+    }
+    const ancestors = findBotGroupThreadAncestorPath(forest, pending.nodeId)
+    if (ancestors === null) {
+      return
+    }
+    pendingJumpRef.current = null
+    executeJump(pending.nodeId, ancestors, pending.scrollToken)
+  }, [executeJump, forest, roomId])
+
+  const jumpToNode = useCallback(
+    (nodeId: string) => {
+      const scrollToken = ++scrollTokenRef.current
+      const ancestors = findBotGroupThreadAncestorPath(forest, nodeId)
+      if (ancestors === null) {
+        pendingJumpRef.current = { roomId, nodeId, scrollToken }
+        return
+      }
+      pendingJumpRef.current = null
+      executeJump(nodeId, ancestors, scrollToken)
+    },
+    [executeJump, forest, roomId]
   )
 
   const viewNewReply = useCallback(() => {

@@ -288,6 +288,7 @@ export function BotMessageNodeView({
   return (
     <article
       data-thread-node-id={node.id}
+      data-thread-primary-turn-node-id={primaryTurnNode?.id}
       data-thread-turn-id={primaryTurn?.operationId}
       data-thread-depth={node.depth}
       data-thread-visual-depth={visualDepth}
@@ -311,6 +312,9 @@ export function BotMessageNodeView({
             groupId={ctx.groupId}
             threadId={ctx.threadId}
             turn={primaryTurn}
+            allowQuietWake={Boolean(
+              node.message.fromItems && node.message.turns.length === 1 && !hasSubItems
+            )}
             tabId={ctx.tabId}
             isVisible={ctx.isVisible}
             files={ctx.fileContexts.get(primaryTurn.botId) ?? null}

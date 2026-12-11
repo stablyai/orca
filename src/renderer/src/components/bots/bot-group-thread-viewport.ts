@@ -1,6 +1,7 @@
 import {
   botGroupThreadNodePreview,
   botGroupTurnReplyText,
+  findBotGroupThreadAncestorIds,
   type BotGroupThreadNode,
   type BotGroupThreadRoot
 } from '../../../../shared/bots/bot-group'
@@ -17,6 +18,7 @@ export type TrackedReplyEntry = {
 export type MessagePlacement = {
   rootId: string
   parentId: string | null
+  underMissingParent: boolean
   topicPreview: string
   authorName: string
 }
@@ -42,14 +44,17 @@ export function collectBotReplies(forest: readonly BotGroupThreadRoot[]): Tracke
             topicPreview
           })
         }
-      } else if (node.kind === 'message' && node.message.author.kind === 'bot') {
-        const primary = node.message.turns[0]
+      } else if (
+        node.kind === 'message' &&
+        node.message.author.kind === 'bot' &&
+        node.message.turns.length === 0
+      ) {
         entries.push({
           key: `msg:${node.message.id}`,
           nodeId: node.message.id,
           rootId,
-          authorName: primary?.botName ?? node.message.author.name,
-          avatar: primary?.avatar ?? null,
+          authorName: node.message.author.name,
+          avatar: null,
           topicPreview
         })
       }
@@ -73,6 +78,7 @@ export function collectMessagePlacements(
     nodes: readonly BotGroupThreadNode[],
     rootId: string,
     parentId: string | null,
+    underMissingParent: boolean,
     topicPreview: string
   ): void => {
     for (const node of nodes) {
@@ -83,26 +89,36 @@ export function collectMessagePlacements(
         placements.set(msg.id, {
           rootId,
           parentId,
+          underMissingParent,
           topicPreview,
           authorName
         })
       }
-      visit(node.children, rootId, node.id, topicPreview)
+      visit(
+        node.children,
+        rootId,
+        node.id,
+        underMissingParent || node.kind === 'missing-parent',
+        topicPreview
+      )
     }
   }
 
   for (const root of forest) {
     const topicPreview = botGroupThreadNodePreview(root)
-    visit([root], root.id, null, topicPreview)
+    visit([root], root.id, null, false, topicPreview)
   }
   return placements
 }
 
 export function findThreadNodeElement(scroller: HTMLElement, nodeId: string): HTMLElement | null {
   const escaped = CSS.escape(nodeId)
+  const rawTurnId = nodeId.startsWith('turn:') ? nodeId.slice('turn:'.length) : nodeId
+  const escapedTurnId = CSS.escape(rawTurnId)
   return (
     scroller.querySelector<HTMLElement>(`[data-thread-node-id="${escaped}"]`) ??
-    scroller.querySelector<HTMLElement>(`[data-thread-turn-id="${escaped}"]`)
+    scroller.querySelector<HTMLElement>(`[data-thread-primary-turn-node-id="${escaped}"]`) ??
+    scroller.querySelector<HTMLElement>(`[data-thread-turn-id="${escapedTurnId}"]`)
   )
 }
 
@@ -194,6 +210,56 @@ export function offViewportDirection(
     return 'down'
   }
   return null
+}
+
+export type ReparentedMessageEntry = {
+  nodeId: string
+  rootId: string
+  topicPreview: string
+  authorName: string
+}
+
+export function findReparentedMessages(
+  prevPlacements: ReadonlyMap<string, MessagePlacement>,
+  nextPlacements: ReadonlyMap<string, MessagePlacement>
+): ReparentedMessageEntry[] {
+  const reparented: ReparentedMessageEntry[] = []
+  for (const [messageId, next] of nextPlacements) {
+    const previous = prevPlacements.get(messageId)
+    if (
+      previous &&
+      !previous.underMissingParent &&
+      next.parentId !== null &&
+      (previous.rootId !== next.rootId || previous.parentId !== next.parentId)
+    ) {
+      reparented.push({
+        nodeId: messageId,
+        rootId: next.rootId,
+        topicPreview: next.topicPreview,
+        authorName: next.authorName
+      })
+    }
+  }
+  return reparented
+}
+
+export function filterOffViewportEntries<T extends { nodeId: string; rootId: string }>(
+  entries: readonly T[],
+  scroller: HTMLElement | null,
+  forest: readonly BotGroupThreadRoot[],
+  collapsedIds: ReadonlySet<string>
+): { entry: T; direction: 'up' | 'down' }[] {
+  const result: { entry: T; direction: 'up' | 'down' }[] = []
+  for (const entry of entries) {
+    const direction = offViewportDirection(scroller, entry.nodeId, entry.rootId, {
+      collapsedIds,
+      ancestorIds: findBotGroupThreadAncestorIds(forest, entry.nodeId)
+    })
+    if (direction) {
+      result.push({ entry, direction })
+    }
+  }
+  return result
 }
 
 /**
