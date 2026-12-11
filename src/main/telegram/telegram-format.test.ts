@@ -79,6 +79,13 @@ describe('telegram-format', () => {
     expect(chunks.map(stripTelegramHtml).join('')).toBe(code)
   })
 
+  it('does not re-split at a code line break right after the reopened tags', () => {
+    const code = `${'c'.repeat(28)}\n\n${'d'.repeat(51)}`
+    const chunks = chunkTelegramHtml(markdownToTelegramHtml(`\`\`\`ts\n${code}\n\`\`\``), 96)
+    expect(chunks.every((chunk) => /^<pre>.*[^\n]<\/code><\/pre>$/s.test(chunk))).toBe(true)
+    expect(chunks.map(stripTelegramHtml).join('')).toBe(code)
+  })
+
   it('keeps escaped table pipes, non-closing fence lines, and code inside link destinations literal', () => {
     const table = markdownToTelegramHtml('| Pattern | State |\n| --- | --- |\n| `a\\|b` | OK |')
     expect(table).toBe('• <b><code>a|b</code></b>\n  State: OK')

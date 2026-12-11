@@ -183,11 +183,11 @@ function openingTagsFor(stack: readonly OpenTag[]): string {
   return stack.map((entry) => entry.openTag).join('')
 }
 
-function findSafeSplitIndex(text: string, maxLen: number): number {
+function findSafeSplitIndex(text: string, maxLen: number, minCut = 0): number {
   if (text.length <= maxLen) {
     return text.length
   }
-  const minSplit = Math.floor(maxLen * 0.4)
+  const minSplit = Math.max(Math.floor(maxLen * 0.4), minCut)
   let cut = text.lastIndexOf('\n\n', maxLen)
   if (cut < minSplit) {
     cut = text.lastIndexOf('\n', maxLen)
@@ -235,6 +235,7 @@ export function chunkTelegramHtml(html: string, maxChars = TELEGRAM_MAX_MESSAGE_
   }
   const chunks: string[] = []
   let remaining = trimmed
+  let reopenedLength = 0
   const reserve = Math.min(96, Math.floor(maxChars / 4))
   const effectiveMax = Math.max(1, maxChars - reserve)
   while (remaining.length > 0) {
@@ -242,7 +243,9 @@ export function chunkTelegramHtml(html: string, maxChars = TELEGRAM_MAX_MESSAGE_
       chunks.push(remaining)
       break
     }
-    const splitAt = findSafeSplitIndex(remaining, effectiveMax)
+    // Why: a break before any reopened content would send an empty chunk or fall back to plain text.
+    const leadingBreaks = /^\n*/.exec(remaining.slice(reopenedLength))?.[0].length ?? 0
+    const splitAt = findSafeSplitIndex(remaining, effectiveMax, reopenedLength + leadingBreaks + 1)
     const head = remaining.slice(0, splitAt)
     const openStack = scanOpenTags(head)
     const inCodeBlock = openStack.some((tag) => tag.name === 'pre')
@@ -260,6 +263,7 @@ export function chunkTelegramHtml(html: string, maxChars = TELEGRAM_MAX_MESSAGE_
     }
     chunks.push(`${slice}${closing}`)
     remaining = nextRemaining
+    reopenedLength = reopen.length
   }
   return chunks.filter((chunk) => chunk.length > 0)
 }
