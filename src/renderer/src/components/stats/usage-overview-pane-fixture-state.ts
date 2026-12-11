@@ -8,9 +8,9 @@ import type {
 import { qwenUsageHostUnsupportedState } from '../../store/slices/usage/qwen-usage-host-support'
 import { fixtureUsageDailyTokens, fixtureUsageScanState } from './usage-overview-pane-fixture-api'
 
-const openCodeDaily = fixtureUsageDailyTokens(1, 14, 180_000)
-const museDaily = fixtureUsageDailyTokens(3, 10, 42_000)
-const qwenDaily = fixtureUsageDailyTokens(6, 12, 95_000)
+const openCodeDaily = fixtureUsageDailyTokens(30, 14, 180_000)
+const museDaily = fixtureUsageDailyTokens(28, 10, 42_000)
+const qwenDaily = fixtureUsageDailyTokens(25, 12, 95_000)
 
 function openCodeSnapshot(): OpenCodeUsageSnapshot {
   const scanState = fixtureUsageScanState({ enabled: true, hasData: true }, 'hasAnyOpenCodeData')

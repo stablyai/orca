@@ -19,8 +19,8 @@ type IdleScanState = {
   lastScanError: string | null
 }
 
-/** Fixed clock for fixture screenshots so PR captures never show the author's "now". */
-export const USAGE_OVERVIEW_FIXTURE_UPDATED_AT_MS = Date.UTC(2026, 10, 15, 18, 30, 0)
+/** Local midnight today: matches the today-anchored rows without showing the author's clock time. */
+const USAGE_OVERVIEW_FIXTURE_UPDATED_AT_MS = new Date().setHours(0, 0, 0, 0)
 
 export function fixtureUsageScanState<THasData extends string>(
   flags: { enabled: boolean; hasData: boolean },
@@ -37,9 +37,17 @@ export function fixtureUsageScanState<THasData extends string>(
   } as IdleScanState & Record<THasData, boolean>
 }
 
-export function fixtureUsageDailyTokens(startDay: number, count: number, scale: number) {
+function localDayDaysAgo(daysAgo: number): string {
+  const date = new Date()
+  date.setDate(date.getDate() - daysAgo)
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  return `${date.getFullYear()}-${month}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+/** Rows end relative to today because the overview heatmap always anchors on the current date. */
+export function fixtureUsageDailyTokens(firstDaysAgo: number, count: number, scale: number) {
   return Array.from({ length: count }, (_, index) => {
-    const day = `2026-11-${String(startDay + index).padStart(2, '0')}`
+    const day = localDayDaysAgo(firstDaysAgo - index)
     const inputTokens = scale + index * 9_500
     const cachedInputTokens = Math.round(inputTokens * 0.25)
     const outputTokens = Math.round(scale * 0.4) + index * 4_800
