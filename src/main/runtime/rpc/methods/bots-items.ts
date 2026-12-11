@@ -16,7 +16,7 @@ import {
   BotItemsReassign,
   BotItemsShow
 } from '../../../../shared/rpc-contract/bots-items-params'
-import { dispatchItemLinkRefs } from '../../../bots/bot-item-dispatch-facts'
+import { orchestrationReader } from '../../orchestration/db/reader-worker/orchestration-reader-client'
 import { noteBotItemWrite } from '../../../bots/bot-item-chat-notes'
 import { BotItemError } from '../../../bots/bot-item-error'
 import { botItemListScope } from '../../../bots/bot-item-access'
@@ -83,7 +83,11 @@ const LIST = defineMethod({
               kind: link.kind,
               refs:
                 link.kind === 'dispatch'
-                  ? dispatchItemLinkRefs(runtime.getOrchestrationDb(), link.ref)
+                  ? await orchestrationReader().read(
+                      runtime.getOrchestrationDb(),
+                      'dispatchItemLinkRefs',
+                      { dispatchId: link.ref }
+                    )
                   : [link.ref]
             }
           }

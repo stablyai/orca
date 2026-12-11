@@ -1,13 +1,10 @@
+import { dispatchItemLinkRefs } from '../runtime/orchestration/db/dispatch-context/dispatch-item-link-refs'
 import { describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { AgentSessionRecordReader } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { createRootDispatch } from '../runtime/orchestration/db/root-dispatch-test-fixture'
-import {
-  dispatchItemLinkRefs,
-  dispatchStarterBotId,
-  linksOutsideLinkedChains
-} from './bot-item-dispatch-facts'
+import { dispatchStarterBotId, linksOutsideLinkedChains } from './bot-item-dispatch-facts'
 
 // Whether a session is an agent's own chat is orchestration's own answer; here, by name.
 vi.mock('./bot-own-chat', () => ({
