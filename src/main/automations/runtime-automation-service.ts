@@ -15,7 +15,7 @@ import {
   createRuntimeAutomationRunTerminalObserver
 } from './observation/runtime-terminal-run-observer'
 import { bindBotAutomations, botAutomationServiceOptions } from './bot-automation-service-wiring'
-import { runtimeBotRunsNotLaunched } from '../bots/bot-run-results'
+import { runtimeBotRunsNotLaunched } from '../bots/bot-could-not-finish'
 import { automationSystemSettled } from './dispatch/automation-wake-settle'
 import type { AutomationLaunch, AutomationLauncher } from './launch/automation-launch'
 import type { launchAutomationChatAgent } from './launch/automation-chat-agent-launch'

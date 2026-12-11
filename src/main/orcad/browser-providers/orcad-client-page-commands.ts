@@ -15,6 +15,7 @@ import {
   retireRuntimeBrowserClientPage
 } from '../../runtime/browser/client-pages/browser-client-page-close'
 import {
+  canPlacePairedPage,
   createBrowserClientPage,
   createBrowserPageOnPairedHost,
   DEFAULT_BROWSER_PROFILE_ID,
@@ -82,6 +83,11 @@ export function orcadClientPageCommand(
       orcadProfileLabel,
       engineAvailable() ? engineTabs(forward) : null
     )
+  if (name === 'browserOwnListTabs') {
+    // A teammate's own list never reaches the engine.
+    return (...args: Parameters<RuntimeBrowserCommands['browserOwnListTabs']>) =>
+      logicalTabs().browserOwnListTabs(args[0])
+  }
   if (name === 'browserOpenUrlOnClient') {
     return (...args: Parameters<RuntimeBrowserCommands['browserOpenUrlOnClient']>) =>
       openBrowserUrlOnClient(host, args[0], args[1]?.signal)
@@ -100,7 +106,19 @@ export function orcadClientPageCommand(
       }
       return engineAvailable()
         ? forward(args)
-        : closeBrowserPageWithoutEngine(host, params, browserUnavailableError)
+        : closeBrowserPageWithoutEngine(
+            host,
+            params,
+            canPlacePairedPage(host)
+              ? () =>
+                  params.page
+                    ? new BrowserError(
+                        'browser_tab_not_found',
+                        `Browser page ${params.page} was not found`
+                      )
+                    : new BrowserError('browser_no_tab', 'No browser tab open in this worktree')
+              : browserUnavailableError
+          )
     }
   }
   if (name === 'browserTabAnnotations') {
@@ -115,10 +133,11 @@ export function orcadClientPageCommand(
   }
   if (name === 'browserTabProfileShow') {
     return async (...args: Parameters<RuntimeBrowserCommands['browserTabProfileShow']>) => {
-      if (!host.getRuntimeBrowserPageRegistry().getPage(args[0].page)) {
+      const page = await resolveTargetClientPage(host, args[0])
+      if (!page) {
         return forward(args)
       }
-      const { tab } = await logicalTabs().browserTabShow(args[0])
+      const { tab } = await logicalTabs().browserTabShow({ ...args[0], page: page.browserPageId })
       return {
         browserPageId: tab.browserPageId,
         worktreeId: tab.worktreeId ?? null,
@@ -162,8 +181,8 @@ export function orcadClientPageCommand(
   const query = LOGICAL_TAB_QUERIES.find((candidate) => candidate === name)
   if (query) {
     return (...args: unknown[]) => {
-      const hasClientPages = host.getRuntimeBrowserPageRegistry().listPages().length > 0
-      if (!hasClientPages && (engineAvailable() || !hasPairedPageHost(host))) {
+      const hasClientPages = host.getRuntimeBrowserPageRegistry().everyPage().length > 0
+      if (!hasClientPages && (engineAvailable() || !canPlacePairedPage(host))) {
         return forward(args)
       }
       return callTabQuery(logicalTabs(), query, args)
@@ -197,7 +216,7 @@ function createTab(
     if (
       hasEngine &&
       browserTabCreateClientPageStartsActive(params?.activate) &&
-      host.getRuntimeBrowserPageRegistry().listPages().length > 0
+      host.getRuntimeBrowserPageRegistry().pagesOf().length > 0
     ) {
       await yieldClientPageSelection(host, params?.worktree)
     }

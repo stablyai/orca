@@ -30,6 +30,8 @@ export type ChromiumImportContext = {
   plannedSourceRows: Set<ChromiumSourceRow>
   partitionBySourceRow: Map<ChromiumSourceRow, SourcePartitionRead>
   sourceKey: EncryptionKeyResult | null
+  /** The source DB's meta.version; null when it can't be read. */
+  sourceSchemaVersion: number | null
   skipped: number
   decryptFailed: number
   appBoundFailed: number

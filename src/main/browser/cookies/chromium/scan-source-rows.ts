@@ -10,7 +10,8 @@ import { databaseSameSite } from '../sources/browser-cookie-validation'
 import {
   buildUndecryptableWarning,
   cookieEncryptionVersion,
-  decryptCookieValueRaw
+  decodeCookieValueBytes,
+  decryptChromiumCookieValue
 } from '../sources/browser-cookie-decryption'
 import { diag } from '../browser-cookie-import-diagnostics'
 import type { ChromiumImportContext } from './import-context'
@@ -38,7 +39,7 @@ export function scanChromiumCookieRows(
     // node:sqlite returns BLOBs as Uint8Array, rather than Buffer.
     const encBuf = encRaw instanceof Uint8Array ? Buffer.from(encRaw) : null
     const plainRaw = sourceRow.value
-    let decryptedValue: Buffer
+    let value: string
     if (encBuf && encBuf.length > 0) {
       const version = cookieEncryptionVersion(encBuf)
       const appBoundIneligible = version === 'v20'
@@ -46,11 +47,11 @@ export function scanChromiumCookieRows(
         version === 'v11' &&
         sourceKey?.mode === 'aes-128-cbc' &&
         sourceKey.keyringUnavailable === true
-      const raw =
+      const decrypted =
         sourceKey && !appBoundIneligible && !keyringIneligible
-          ? decryptCookieValueRaw(encBuf, sourceKey, domain)
+          ? decryptChromiumCookieValue(encBuf, sourceKey, domain, context.sourceSchemaVersion)
           : null
-      if (!raw) {
+      if (decrypted === null) {
         // Attribute failures while the encryption version is still available.
         context.decryptFailed++
         if (appBoundIneligible) {
@@ -61,13 +62,13 @@ export function scanChromiumCookieRows(
         context.skipped++
         continue
       }
-      decryptedValue = raw
+      value = decrypted
     } else if (plainRaw instanceof Uint8Array) {
-      decryptedValue = Buffer.from(plainRaw)
+      value = decodeCookieValueBytes(Buffer.from(plainRaw))
     } else if (typeof plainRaw === 'string') {
-      decryptedValue = Buffer.from(plainRaw, 'latin1')
+      value = plainRaw
     } else {
-      decryptedValue = Buffer.alloc(0)
+      value = ''
     }
 
     let validDomain = context.sourceDomainValidity.get(domain)
@@ -96,8 +97,6 @@ export function scanChromiumCookieRows(
       continue
     }
     const partition = partitionBySourceRow.get(sourceRow)!
-    // latin1 preserves raw cookie bytes without UTF-8 replacement.
-    const value = decryptedValue.toString('latin1')
     context.decryptedCookies.push({
       value,
       domain,
@@ -114,7 +113,7 @@ export function scanChromiumCookieRows(
   diag(
     `  skipped ${context.integritySkipped} Google integrity cookies (SIDCC/STRP/AEC) and ${context.nonTransplantableSkipped} non-transplantable-domain cookies`
   )
-  context.googleCookiesSkipped = context.integritySkipped + context.nonTransplantableSkipped
+  context.googleCookiesSkipped = context.nonTransplantableSkipped
   context.undecryptableWarning = buildUndecryptableWarning({
     decryptFailed: context.decryptFailed,
     appBoundFailed: context.appBoundFailed,

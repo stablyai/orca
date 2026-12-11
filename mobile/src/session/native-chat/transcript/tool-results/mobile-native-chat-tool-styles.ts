@@ -1,7 +1,6 @@
 import { StyleSheet } from 'react-native'
-import { radii, spacing, type, typography } from '../../../../theme/mobile-theme'
+import { radii, spacing, typography } from '../../../../theme/mobile-theme'
 import {
-  MONO_SIZE,
   scaledType,
   TRANSCRIPT_GLYPH_SLOT,
   TRANSCRIPT_TEXT_INDENT,
@@ -10,23 +9,30 @@ import {
 } from '../messages/mobile-native-chat-message-styles'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
 
-const lineType = (fontScale: number) =>
-  scaledType(type.footnote.fontSize, fontScale, type.footnote.lineHeight - type.footnote.fontSize)
-
-/** Tool lines read as turn lines: footnote words and numbers, mono for code. */
+/** Tool lines read as the chat's update rows: 17/22 words, 15/20 numbers and code. */
 export function toolType(fontScale: number) {
   return {
-    row: lineType(fontScale),
-    code: scaledType(MONO_SIZE, fontScale, 5),
-    meta: lineType(fontScale)
+    row: scaledType(17, fontScale, 5),
+    code: scaledType(15, fontScale, 5),
+    meta: scaledType(15, fontScale, 5)
   }
 }
 
-/** One tool line's height: an 18 pt line with 7 pt above and below. */
+/** One tool line's height: a 22 pt line with 5 pt above and below. */
 export const TOOL_ROW_HEIGHT = TURN_LINE_HEIGHT
 
 /** A tool line's glyph, centred in the transcript's 24 pt glyph slot. */
-export const TOOL_GLYPH_SIZE = 14
+export const TOOL_GLYPH_SIZE = 18
+
+const DIFF_GUTTER_PADDING_RIGHT = 6
+const DIFF_GUTTER_CHAR_WIDTH_RATIO = 0.62
+
+/** Border-box gutter width: every gutter column, spare one included, plus paddingRight on top. */
+export function diffGutterWidth(gutterChars: number, fontSize: number): number {
+  return (
+    Math.ceil(gutterChars * fontSize * DIFF_GUTTER_CHAR_WIDTH_RATIO) + DIFF_GUTTER_PADDING_RIGHT
+  )
+}
 
 export const toolStylesSheet = themedStyleSheet((colors) => ({
   run: {
@@ -45,10 +51,10 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.xsm,
     ...turnLineHit
   },
-  // The 24 pt glyph slot: with the header's 6 pt gap, words start 8 past it.
+  // The 24 pt glyph slot: with the header's 6 pt gap, words start on the text column.
   glyphSlot: {
     width: TRANSCRIPT_GLYPH_SLOT,
-    marginRight: spacing.sm - spacing.xsm,
+    marginRight: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT - spacing.xsm,
     alignItems: 'center',
     justifyContent: 'center'
   },
@@ -79,7 +85,7 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
   line: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT,
     minHeight: TOOL_ROW_HEIGHT
   },
   iconSlot: {
@@ -240,7 +246,8 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.diffDeletedBg
   },
   diffGutter: {
-    paddingRight: 6,
+    flexShrink: 0,
+    paddingRight: DIFF_GUTTER_PADDING_RIGHT,
     textAlign: 'right',
     color: colors.textMuted,
     fontVariant: ['tabular-nums']
@@ -252,6 +259,7 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.diffDeletedGutter
   },
   diffSign: {
+    flexShrink: 0,
     width: 14,
     textAlign: 'center'
   },
@@ -261,8 +269,15 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
   diffDelText: {
     color: colors.chatDiffRemoved
   },
+  diffAddWord: {
+    backgroundColor: colors.diffAddedGutter
+  },
+  diffDelWord: {
+    backgroundColor: colors.diffDeletedGutter
+  },
   diffText: {
     flex: 1,
+    minWidth: 0,
     paddingRight: spacing.sm
   },
   diffGap: {

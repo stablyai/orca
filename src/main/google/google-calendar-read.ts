@@ -3,6 +3,7 @@
 // come back as single occurrences.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type {
   CalendarAttendee,
   CalendarEventSummary,
@@ -100,7 +101,7 @@ const EventsSchema = lazyZodSchema(() =>
 )
 
 /** `calendar:<calendar id>:event:<event id>`, as list prints it; a bare event id is on --calendar. */
-export function parseCalendarEventRef(
+function parseCalendarEventRef(
   ref: string,
   calendar: string | undefined
 ): { calendarId: string | undefined; eventId: string } {
@@ -113,7 +114,7 @@ export function parseCalendarEventRef(
     return { calendarId: calendar, eventId: trimmed }
   }
   throw new GoogleToolError(
-    `"${trimmed.slice(0, 80)}" isn't an event id. Use the calendar:…:event:… ref \`orca calendar list\` prints.`
+    `"${sliceAtCodeUnitLimit(trimmed, 80)}" isn't an event id. Use the calendar:…:event:… ref \`orca calendar list\` prints.`
   )
 }
 
@@ -149,6 +150,30 @@ export async function pickCalendar(
       ? `No calendar is named "${id}". \`orca calendar list --calendars\` lists them.`
       : `Several calendars are named "${id}"; pass one's id: ${matches.map((entry) => entry.id).join(', ')}.`
   )
+}
+
+export const findCalendarEvent = (api: GoogleApi, calendar: CalendarEntry, eventId: string) =>
+  api.find(
+    'calendar',
+    `${CALENDAR}/calendars/${encodeURIComponent(calendar.id)}/events/${eventId}`,
+    parseGoogleJson(EventSchema)
+  )
+
+/** The event a ref names. Google keeps a deleted event as a cancelled tombstone. */
+export async function findLiveCalendarEvent(
+  api: GoogleApi,
+  args: { ref: string; calendar?: string }
+): Promise<{ calendar: CalendarEntry; event: CalendarEvent }> {
+  const target = parseCalendarEventRef(args.ref, args.calendar)
+  const calendar = await pickCalendar(api, target.calendarId)
+  const event = await findCalendarEvent(api, calendar, target.eventId)
+  if (!event) {
+    throw new GoogleToolError(`There is no such event on ${nameOf(calendar)}.`)
+  }
+  if (event.status === 'cancelled') {
+    throw new GoogleToolError(`That event on ${nameOf(calendar)} was cancelled.`)
+  }
+  return { calendar, event }
 }
 
 async function listCalendarEntries(api: GoogleApi): Promise<CalendarEntry[]> {
@@ -194,7 +219,7 @@ export function eventSummary(calendarId: string, event: CalendarEvent): Calendar
       ...(attendee.organizer ? { organizer: true } : {}),
       ...(attendee.self ? { self: true } : {})
     })),
-    recurring: event.recurringEventId !== undefined,
+    recurring: event.recurringEventId !== undefined || event.recurrence !== undefined,
     ...(event.status ? { status: event.status } : {})
   }
 }
@@ -213,13 +238,15 @@ export async function listCalendarEvents(
     const parsed = windowBound(value, timeZone, end)
     if (!parsed) {
       throw new GoogleToolError(
-        `${end ? '--to' : '--from'} takes a day (2026-11-03) or a time with its offset (2026-11-03T09:00:00-05:00).`
+        `${end ? '--to' : '--from'} takes a day (2026-11-03) or a time (2026-11-03T09:00 in the calendar's zone, or with an offset like 2026-11-03T09:00-05:00).`
       )
     }
     return parsed
   }
   const from = bound(args.from, false, zonedMidnight(today, timeZone))
-  const to = bound(args.to, true, zonedMidnight(addDays(today, 2), timeZone))
+  // A future start moves the default window; a past start still reads through tomorrow.
+  const endDay = zonedDate(Math.max(args.now, Date.parse(from)), timeZone)
+  const to = bound(args.to, true, zonedMidnight(addDays(endDay, 2), timeZone))
   const url = new URL(`${CALENDAR}/calendars/${encodeURIComponent(calendar.id)}/events`)
   url.searchParams.set('timeMin', from)
   url.searchParams.set('timeMax', to)
@@ -248,16 +275,7 @@ export async function getCalendarEvent(
   api: GoogleApi,
   args: { ref: string; calendar?: string; now: number }
 ): Promise<CalendarEventView> {
-  const target = parseCalendarEventRef(args.ref, args.calendar)
-  const calendar = await pickCalendar(api, target.calendarId)
-  const event = await api.find(
-    'calendar',
-    `${CALENDAR}/calendars/${encodeURIComponent(calendar.id)}/events/${target.eventId}`,
-    parseGoogleJson(EventSchema)
-  )
-  if (!event) {
-    throw new GoogleToolError(`There is no such event on ${nameOf(calendar)}.`)
-  }
+  const { calendar, event } = await findLiveCalendarEvent(api, args)
   const organizer = event.organizer?.displayName ?? event.organizer?.email
   return {
     account: api.email,

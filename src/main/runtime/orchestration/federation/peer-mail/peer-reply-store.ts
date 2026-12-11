@@ -1,6 +1,6 @@
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import type { PeerMailRelayPayload } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+import { PeerMailRelayPayload } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import { resolveBareOrchestrationRecipient } from '../../../rpc/methods/orchestration/messaging/recipient-routing'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { PeerMailConversationRow } from '../../db/federation/peer-mail-store'
@@ -45,4 +45,33 @@ export function storePeerReply(
     onFirstStore: () => settlePeerQuestionsOut(db, conversation.conversation_id, payload)
   })
   return stored.duplicate ? undefined : stored.message
+}
+
+/** Stores a reply pulled from a paired server once; a replay after a crash before the ack finds the
+ *  stored row. One nothing here can read is dropped, so acknowledging keeps the server's queue moving. */
+export function storePulledPeerReply(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  environmentId: string,
+  item: { conversationId: string; messageId: string; payload: string }
+): MessageRow | undefined {
+  const conversation = db.getPeerMailConversation(item.conversationId)
+  const payload = PeerMailRelayPayload.safeParse(safeJson(item.payload))
+  if (
+    conversation?.role !== 'home' ||
+    conversation.environment_id !== environmentId ||
+    !payload.success
+  ) {
+    console.warn(`[orchestration] Dropped unreadable reply ${item.messageId} from ${environmentId}`)
+    return undefined
+  }
+  return storePeerReply(runtime, db, conversation, item.messageId, payload.data)
+}
+
+function safeJson(value: string): unknown {
+  try {
+    return JSON.parse(value)
+  } catch {
+    return null
+  }
 }

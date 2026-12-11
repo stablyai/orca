@@ -17,6 +17,11 @@ import {
   type BrowserAgentCursorEvent,
   type BrowserAgentViewportEvent
 } from '../../../shared/browser/automation/browser-agent-activity-contract'
+import {
+  BROWSER_SCREENCAST_VIEWPORT_CHANNEL,
+  BROWSER_SCREENCAST_VIEWPORT_READY_CHANNEL,
+  type BrowserScreencastHostViewportEvent
+} from '../../../shared/browser/runtime/runtime-browser-screencast-contracts'
 import type { PreloadApi } from '../../api-types'
 import type { BrowserUserAgentMode } from '../../../shared/browser/identity/browser-user-agent-mode'
 import type { ManagedBrowserProfileOwner } from '../../../shared/browser/profiles/browser-profile-scope'
@@ -28,6 +33,7 @@ import type {
   BrowserCaptureSelectionScreenshotArgs,
   GrabIntent
 } from '../../../shared/browser/element-grab/browser-grab-types'
+import type { BrowserDataImportRequest } from '../../../shared/browser/import/browser-data-import-types'
 import type {
   BrowserClientHostCookieImportArgs,
   BrowserProfileCookieImportArgs
@@ -97,6 +103,19 @@ export const browserPageInteractionAndSessionsApi = {
       callback(data)
     ipcRenderer.on(BROWSER_AGENT_VIEWPORT_CHANNEL, listener)
     return () => ipcRenderer.removeListener(BROWSER_AGENT_VIEWPORT_CHANNEL, listener)
+  },
+  onScreencastViewportApplied: (
+    callback: (data: BrowserScreencastHostViewportEvent) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: BrowserScreencastHostViewportEvent
+    ) => callback(data)
+    ipcRenderer.on(BROWSER_SCREENCAST_VIEWPORT_CHANNEL, listener)
+    return () => ipcRenderer.removeListener(BROWSER_SCREENCAST_VIEWPORT_CHANNEL, listener)
+  },
+  screencastViewportReady: (token: string): void => {
+    ipcRenderer.send(BROWSER_SCREENCAST_VIEWPORT_READY_CHANNEL, { token })
   },
   onAgentInputFocusGuard: (
     callback: (data: { browserPageId: string; token: string; active: boolean }) => void
@@ -249,6 +268,8 @@ export const browserPageInteractionAndSessionsApi = {
   sessionImportFromBrowser: (
     args: BrowserProfileCookieImportArgs & { browserFamily: string; browserProfile?: string }
   ) => ipcRenderer.invoke('browser:session:importFromBrowser', args),
+  sessionImportDataFromBrowser: (args: BrowserDataImportRequest) =>
+    ipcRenderer.invoke('browser:session:importDataFromBrowser', args),
   sessionImportFromBrowserForClientHost: (
     args: BrowserClientHostCookieImportArgs & { browserFamily: string; browserProfile?: string }
   ) => ipcRenderer.invoke('browser:session:importFromBrowserForClientHost', args),

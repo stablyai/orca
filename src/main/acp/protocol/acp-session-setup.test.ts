@@ -1,7 +1,16 @@
 import { expect, it } from 'vitest'
-import { ACP_PROTOCOL_VERSION, type InitializeResponse } from '../generated/acp-protocol.generated'
+import {
+  ACP_PROTOCOL_VERSION,
+  NewSessionRequestSchema,
+  type InitializeResponse,
+  type McpCapabilities,
+  type McpServer
+} from '../generated/acp-protocol.generated'
 import { AcpAgentError } from '../transport/acp-errors'
-import { setupAcpSession } from './acp-session-setup'
+import { ANTIGRAVITY_ACCOUNT_TYPE_UNSUPPORTED } from '../../../shared/agent-accounts/antigravity/antigravity-launch-messages'
+import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/antigravity-acp-launch-spec'
+import { providerStartupFailureFact } from '../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
+import { acpSessionAuthOptions, setupAcpSession } from './acp-session-setup'
 
 const INITIALIZED: InitializeResponse = {
   protocolVersion: ACP_PROTOCOL_VERSION,
@@ -62,6 +71,28 @@ it('refuses before opening a session when the required auth method is not advert
   expect(calls).toEqual([])
 })
 
+it('says an unadvertised Antigravity account type word for word', async () => {
+  const error = await setupAcpSession(
+    INITIALIZED,
+    {
+      cwd: '/workspace',
+      mcpServers: [],
+      ...acpSessionAuthOptions(
+        ANTIGRAVITY_LAUNCH_SPEC,
+        INITIALIZED,
+        {},
+        { method: 'agent-platform' }
+      )
+    },
+    async (_method, _params, schema) => schema.parse({})
+  ).catch((failure: unknown) => failure)
+  // Clients translate these Details by exact match.
+  expect(providerStartupFailureFact(error).detail).toEqual({
+    text: ANTIGRAVITY_ACCOUNT_TYPE_UNSUPPORTED,
+    audience: 'person'
+  })
+})
+
 it('never falls back to session/load when session/resume fails even if loadSession is advertised', async () => {
   const calls: string[] = []
   const resumeError = new AcpAgentError(
@@ -79,4 +110,40 @@ it('never falls back to session/load when session/resume fails even if loadSessi
     )
   ).rejects.toBe(resumeError)
   expect(calls).toEqual(['session/resume'])
+})
+
+it('opens a session with only the MCP transports the agent advertises', async () => {
+  const orca: McpServer = {
+    type: 'http',
+    name: 'orca',
+    url: 'http://127.0.0.1:9477/api/v1/agent/mcp',
+    headers: []
+  }
+  const figma: McpServer = { name: 'figma', command: '/opt/figma-mcp', args: [], env: [] }
+  const events: McpServer = {
+    type: 'sse',
+    name: 'events',
+    url: 'http://127.0.0.1:9/sse',
+    headers: []
+  }
+  const open = async (
+    mcpCapabilities: McpCapabilities | undefined,
+    sessionId?: string
+  ): Promise<string[]> => {
+    let sent: string[] = []
+    await setupAcpSession(
+      { ...INITIALIZED, agentCapabilities: { ...INITIALIZED.agentCapabilities, mcpCapabilities } },
+      { cwd: '/workspace', mcpServers: [orca, figma, events], sessionId },
+      async (_method, params, schema) => {
+        const { mcpServers } = NewSessionRequestSchema.parse(params)
+        sent = mcpServers.map((server) => server.name)
+        return schema.parse({ sessionId: 'sess-1' })
+      }
+    )
+    return sent
+  }
+  expect(await open(undefined)).toEqual(['orca', 'figma', 'events'])
+  expect(await open({})).toEqual(['figma'])
+  expect(await open({}, 'conv-1')).toEqual(['figma'])
+  expect(await open({ http: true })).toEqual(['orca', 'figma'])
 })

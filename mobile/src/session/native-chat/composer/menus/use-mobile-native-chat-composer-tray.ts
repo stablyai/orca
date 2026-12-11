@@ -68,6 +68,7 @@ export function useMobileNativeChatComposerTray({
   const {
     cards,
     onSend,
+    sendAll,
     onDelete,
     onClearAll,
     clearIds,
@@ -110,6 +111,7 @@ export function useMobileNativeChatComposerTray({
           actions,
           cards,
           onSend,
+          sendAll,
           onDelete,
           onClearAll,
           clearIds,
@@ -151,6 +153,7 @@ export function useMobileNativeChatComposerTray({
       workerDock,
       workerApprovals,
       cards,
+      sendAll,
       composerInputRef,
       editQueuedMessage,
       editor,

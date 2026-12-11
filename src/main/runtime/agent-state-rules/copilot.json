@@ -1,0 +1,58 @@
+{
+  "id": "copilot",
+  "engineVersion": 1,
+  "anchors": [
+    {
+      "id": "enable_autopilot_mode_choices",
+      "why": "Copilot CLI prompts before running the first Autopilot turn; while open it owns the keyboard and emits no permission hook (#44248). Requires numbered choices and the arrow-key footer so prose cannot match.",
+      "when": {
+        "region": "text",
+        "find": { "lastOf": "1. use allow all for this session" },
+        "withinLastLines": 12,
+        "after": {
+          "all": [
+            { "regex": "1\\.\\s+use allow all for this session" },
+            { "regex": "[23]\\.\\s+use manual approval for this session" },
+            { "contains": "↑/↓ to navigate · enter to select · esc to cancel" }
+          ]
+        }
+      },
+      "answer": { "state": "blocked", "reason": "agent-interactive-prompt" }
+    },
+    {
+      "id": "composer_prompt",
+      "why": "Copilot's framed composer and mode footer prove an earlier modal such as Enable autopilot mode was dismissed even on tail-only paths (#44248).",
+      "when": {
+        "region": "text",
+        "find": { "lastOf": "❯" },
+        "after": {
+          "all": [
+            { "contains": "────────" },
+            {
+              "regex": "(?:interactive|autopilot|plan)\\s*·\\s*(?:manual approval|assisted permissions|allow all)"
+            }
+          ],
+          "none": [{ "regex": "^❯\\s+\\d+\\." }]
+        }
+      },
+      "answer": { "state": "live" }
+    },
+    {
+      "id": "composer_prompt_bar",
+      "why": "Copilot 1.0.114-1.0.116 borderless composer row (`┃`) directly above its mode footer also proves an earlier modal was dismissed on tail-only paths (#44248).",
+      "when": {
+        "region": "text",
+        "find": { "lastOf": "┃" },
+        "after": {
+          "all": [
+            {
+              "regex": "^┃[^\\n]*\\n\\s*(?:interactive|autopilot|plan)\\s*·\\s*(?:manual approval|assisted permissions|allow all)"
+            }
+          ]
+        }
+      },
+      "answer": { "state": "live" }
+    }
+  ],
+  "rules": []
+}

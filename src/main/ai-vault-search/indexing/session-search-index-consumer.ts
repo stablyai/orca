@@ -25,6 +25,7 @@ export const SELF_CONTAINED_TRANSCRIPT_AGENTS = {
   qoder: true,
   codebuddy: true,
   codex: false, // session_index.jsonl can override titles.
+  gemini: true,
   copilot: true,
   cursor: false, // Sibling chat metadata enriches the transcript.
   antigravity: false, // Workspace history enriches the transcript separately.
@@ -180,6 +181,7 @@ class SessionSearchReadConsumer implements TranscriptReadConsumer {
       return
     }
     let committed = false
+    let cancelled = false
     try {
       // Incomplete streams cannot advance the index cursor.
       committed =
@@ -187,10 +189,16 @@ class SessionSearchReadConsumer implements TranscriptReadConsumer {
     } catch (error) {
       this.store.reportWriteFailure(error)
     } finally {
+      // Sample cancellation before discard(), since worker stores mark discarded writes cancelled.
+      cancelled = !committed && this.write.cancelled?.() === true
       this.write.discard()
     }
     if (committed) {
       this.store.writeCommitted(candidate)
+      return
+    }
+    // A fenced/removed/closing write must not resurrect a deleted file or mark a healthy row failed.
+    if (cancelled) {
       return
     }
     // Stamp and count repeated read failures so unchanged unreadable files can be held out.

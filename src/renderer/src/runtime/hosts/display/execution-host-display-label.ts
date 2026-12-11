@@ -1,3 +1,4 @@
+import { relayedWslHostOf } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import {
   isUnresolvedOwnerHostId,
   parseExecutionHostId,
@@ -6,17 +7,27 @@ import {
 import { getHostSettingOverride } from '../../../../../shared/execution-host/host-setting-overrides'
 import { getTranslatedExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
 import type { Translate } from '@/i18n/use-translate'
+import { translate } from '@/i18n/i18n'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { selectRuntimeAwareSshTargetLabel } from '@/store/slices/ssh/runtime-environment-ssh-selectors'
 import type { AppState } from '@/store/types'
+import { sharedBotHostFor } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-host-status-entry'
+import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
+import type { SharedBotHostView } from '../../../../../shared/bots/shared-bot-hosts'
 
 /** Prefer the user rename, then published machine/SSH label, then raw host ID. */
 export function selectExecutionHostDisplayLabel(
   state: AppState,
   hostId: ExecutionHostId,
   // SSH labels are published per runtime environment when the target is reached through one.
-  options: { sshEnvironmentId?: string | null; t?: Translate } = {}
+  options: {
+    sshEnvironmentId?: string | null
+    t?: Translate
+    /** A caller that already follows the share catalog can pass its match, including null. */
+    sharedHost?: SharedBotHostView | null
+  } = {}
 ): string {
   const override = getHostSettingOverride(state.settings, hostId, 'displayLabel')
   if (override) {
@@ -24,11 +35,40 @@ export function selectExecutionHostDisplayLabel(
   }
   const parsed = parseExecutionHostId(hostId)
   if (parsed?.kind === 'runtime') {
-    const name = state.runtimeEnvironments
-      ?.find((environment) => environment.id === parsed.environmentId)
-      ?.name.trim()
+    const name = runtimeEnvironmentById(
+      state.runtimeEnvironments,
+      parsed.environmentId
+    )?.name.trim()
     if (name) {
       return name
+    }
+    const relayed = relayedWslHostOf(hostId)
+    if (relayed) {
+      const machine =
+        runtimeEnvironmentById(
+          state.runtimeEnvironments,
+          relayed.pairedEnvironmentId
+        )?.name.trim() || relayed.pairedName
+      return (options.t ?? translate)('hosts.relayedWsl.label', '{{distro}} on {{machine}}', {
+        distro: relayed.distro,
+        machine
+      })
+    }
+    const shared =
+      options.sharedHost === undefined
+        ? sharedBotHostFor({ kind: 'environment', environmentId: parsed.environmentId })
+        : options.sharedHost
+    if (shared) {
+      return (options.t ?? translate)('bots.share.ownersComputer', '{{name}}’s computer', {
+        name: shared.ownerName
+      })
+    }
+    const machineName = runtimeHostStatusEntry(
+      state.runtimeStatusByEnvironmentId,
+      parsed.environmentId
+    )?.status?.machineName?.trim()
+    if (machineName) {
+      return machineName
     }
   }
   if (parsed?.kind === 'ssh') {

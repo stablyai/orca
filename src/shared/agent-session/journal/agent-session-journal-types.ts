@@ -18,6 +18,7 @@ import type { NativeChatToolMetadata } from '../../native-chat/tools/native-chat
 import type { NativeChatBlock, NativeChatRole } from '../../native-chat/native-chat-types'
 import type { AgentMessageSource } from './agent-session-message-source'
 import type { AgentSessionExecutionOptions } from '../options/protocol/agent-session-execution-options'
+import type { StructuredAgentSessionTargetSelection } from '../requests/structured-agent-session-send-mutation'
 import type { AgentJournalOrcaCardItem } from '../../agent-journal-orca-card-items'
 export type {
   AgentJournalAgentHandoffItem,
@@ -75,8 +76,8 @@ export type AgentJournalMessageItem = {
   sentAs?: AgentJournalMessageSendMode
   /** Present on a conversation command the user sent, such as `/compact`. The text is what the
    *  user typed; this names the command and its instructions so no reader parses it. Open like
-   *  `sentAs`. */
-  command?: { name: string; instructions?: string }
+   *  `sentAs`. `idle`: Orca sent it itself to compact an idle chat. */
+  command?: { name: string; instructions?: string; idle?: true }
   /** The skills the user picked from the menu for this message, by the file the agent selects
    *  each by. The text still carries each `$name`; agents that select by name ignore this. */
   skills?: AgentJournalSkillRef[]
@@ -132,12 +133,32 @@ export type AgentJournalResolution = {
   selectedOptionId: string | null
   /** Question answers. Absent on approvals and on rows written before hosts recorded it. */
   answers?: AgentSessionQuestionAnswer[]
+  /** The person's words sent with a decline, which reached the agent as its reason. */
+  feedback?: string
   /** Opaque client identity of the resolver, for "answered on <device>". */
   resolvedBy: string | null
   /** Read-time device description; never written back into the journal. */
   resolvedByDevice?: { kind: 'current' } | { kind: 'named'; name: string }
   resolvedAt: number | null
+  /** Why a cancelled prompt went unanswered. Absent on rows written before hosts recorded it. */
+  cancelCause?: AgentJournalPromptCancelCause
+  /** Orca handed a question's answer to the agent's input. Absent while that is unknown: before the
+   *  handoff, when it failed, and on rows written before hosts recorded it. A write that fails after
+   *  the handoff, in a relay or a later broken pipe, does not clear it. */
+  delivered?: true
 }
+
+/** dismissed: the person cancelled the card. aborted: the agent's side ended the request, and
+ *  Orca cannot tell whether the agent withdrew it, a Stop ended its turn, or the agent ended.
+ *  turnEnded / agentEnded: the asking turn or agent run ended first. restarted: a relaunch
+ *  swept it from the previous run. superseded: newer prompts pushed it past the pending cap. */
+export type AgentJournalPromptCancelCause =
+  | 'dismissed'
+  | 'aborted'
+  | 'turnEnded'
+  | 'agentEnded'
+  | 'restarted'
+  | 'superseded'
 
 export const AGENT_JOURNAL_PROMPT_INTENTS = [
   'allow_once',
@@ -167,6 +188,8 @@ export type AgentJournalFreeTextInput = {
   multiline?: boolean
   initialValue?: string
   placeholder?: string
+  /** The agent checks the text against a type (a number, a date), so no file lines may join it. */
+  typedValue?: true
 }
 
 export type AgentJournalQuestion = {
@@ -204,6 +227,8 @@ export type AgentJournalApprovalItem = {
   matchedAskRule?: AgentJournalApprovalMatchedAskRule
   subject?: AgentJournalApprovalSubject
   personOnly?: true
+  /** Its decline (the `reject_once` option) also carries the person's words to the agent. */
+  declineFeedback?: true
   detail: string | null
   options: AgentJournalPromptOption[]
   resolution: AgentJournalResolution
@@ -356,6 +381,9 @@ export type AgentJournalAnsweredTurnIdentity = {
 export const AGENT_JOURNAL_DISPATCH_STATES = ['pending', 'accepted', 'rejected', 'unknown'] as const
 export type AgentJournalDispatchState = (typeof AGENT_JOURNAL_DISPATCH_STATES)[number]
 
+/** Why a person's steer went unanswered: a Stop, or the chat closing. */
+export type AgentJournalNotAnswered = 'stop' | 'close'
+
 /** The write-ahead submission row, projected. `unknown` is a displayed state:
  *  the turn reads as delivery unconfirmed, never as sent and never as failed. */
 export type AgentJournalSubmission = {
@@ -384,6 +412,9 @@ export type AgentJournalSubmission = {
    *  On `accepted`: the running turn the send joined, which another send opened; absent when it
    *  opened its own or the provider did not say. */
   answeredInTurn?: AgentJournalAnsweredTurn | null
+  /** On `accepted`: a Stop ('stop') or a close ('close') ended the turn before the agent read this
+   *  steer, so nothing answered it. The agent keeps it. Readers ignore other values. */
+  notAnswered?: string
   /** Set when crash reconciliation resolved the dispatch, not the provider. A live
    *  `unknown` is a send still outstanding; a recovered one outlived its writer. */
   recovered?: true
@@ -416,6 +447,8 @@ export type AgentJournalSubmission = {
   /** Immutable choices captured on acceptance and applied when the agent is handed the message;
    *  absent on older submissions. The host's alone: clients ignore it. */
   options?: AgentSessionExecutionOptions
+  /** Target agent pick captured on acceptance and applied at handover; absent on older builds. */
+  targetSelection?: StructuredAgentSessionTargetSelection
 }
 /** Durable answer to "did my send land?", keyed by client message id. Only an
  *  `accepted` dispatch mints one, and it outlives the journal tail. */

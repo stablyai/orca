@@ -87,3 +87,25 @@ describe('passesBrowserExtensionEventFilter RE2-only syntax', () => {
     expect(passes('https://example.com/b', filter)).toBe(false)
   })
 })
+
+describe('passesBrowserExtensionEventFilter webRequest filters', () => {
+  const request = { url: 'https://example.com/app.js', type: 'script', tabId: 7, windowId: 3 }
+
+  it('reads a tabId or windowId of -1 as no filter, like Chrome', () => {
+    for (const filter of [
+      { urls: ['<all_urls>'], tabId: -1 },
+      { urls: ['<all_urls>'], windowId: -1 }
+    ]) {
+      expect(passesBrowserExtensionEventFilter('webRequest', [request], filter)).toBe(true)
+    }
+  })
+
+  it('still filters by a real tabId or windowId', () => {
+    for (const filter of [
+      { urls: ['<all_urls>'], tabId: 8 },
+      { urls: ['<all_urls>'], windowId: 4 }
+    ]) {
+      expect(passesBrowserExtensionEventFilter('webRequest', [request], filter)).toBe(false)
+    }
+  })
+})

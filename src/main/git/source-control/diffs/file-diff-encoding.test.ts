@@ -1,7 +1,6 @@
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import iconv from 'iconv-lite'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
@@ -25,13 +24,31 @@ const utf16Text = '// É Ċ test\n'
 const utf16WithoutBom = Buffer.from(utf16Text, 'utf16le')
 const shiftJisText =
   '// 日本語の文字コードを判定します。これは変更内容を確認するためのテストです。\n'
-const shiftJisBytes = iconv.encode(shiftJisText, 'shiftjis')
+const shiftJisBytes = Buffer.from(
+  '2f2f2093fa967b8cea82cc95b68e9a8352815b836882f094bb92e882b582dc82b7814282b182ea82cd95cf8d5893e0976582f08a6d944682b782e982bd82df82cc83658358836782c582b781420a',
+  'hex'
+)
 const latin1Text = '// À côté du café, Élise prépare déjà un gâteau à la crème.\n'
 const latin1Bytes = Buffer.from(latin1Text, 'latin1')
 
+const git = (args: string[]) => gitExecFileAsync(args, { cwd: repo })
+const commit = (message: string) =>
+  git([
+    '-c',
+    'user.name=Diff Fixture',
+    '-c',
+    'user.email=fixture@example.invalid',
+    '-c',
+    'commit.gpgsign=false',
+    '-c',
+    'core.hooksPath=.git/hooks',
+    'commit',
+    '-qm',
+    message
+  ])
+
 beforeEach(async () => {
   repo = await mkdtemp(join(tmpdir(), 'orca-git-diff-encoding-'))
-  const git = (args: string[]) => gitExecFileAsync(args, { cwd: repo })
   await git(['init', '-q'])
   await git(['config', 'core.autocrlf', 'false'])
   await writeFile(join(repo, 'short.c'), shortGbkOriginal)
@@ -44,19 +61,7 @@ beforeEach(async () => {
     Buffer.concat([Buffer.from([0xff, 0xfe]), utf16WithoutBom])
   )
   await git(['add', '--', 'short.c', 'guess.c', 'utf8.c', 'utf16.c', 'shift-jis.c', 'latin-1.c'])
-  await git([
-    '-c',
-    'user.name=Diff Fixture',
-    '-c',
-    'user.email=fixture@example.invalid',
-    '-c',
-    'commit.gpgsign=false',
-    '-c',
-    'core.hooksPath=.git/hooks',
-    'commit',
-    '-qm',
-    'original'
-  ])
+  await commit('original')
   await writeFile(join(repo, 'short.c'), shortGbkModified)
   await writeFile(join(repo, 'guess.c'), gb18030)
   await writeFile(join(repo, 'utf16.c'), utf16WithoutBom)
@@ -192,3 +197,26 @@ it('guesses Shift-JIS and Latin-1 and honors an explicit encoding over a confide
     modifiedContent: shiftJisBytes.toString('latin1')
   })
 })
+
+it.skipIf(process.platform === 'win32')(
+  'reads the stored blob and textconv driver of a POSIX file name with a backslash',
+  async () => {
+    await git(['config', 'diff.upper.textconv', 'tr a-z A-Z <'])
+    await writeFile(join(repo, '.gitattributes'), 'a* diff=upper\n')
+    await writeFile(join(repo, 'a\\b.txt'), 'old line\n')
+    await git(['add', '--', '.gitattributes', 'a\\b.txt'])
+    await commit('backslash')
+    await writeFile(join(repo, 'a\\b.txt'), 'new line\n')
+    await git(['add', '--', 'a\\b.txt'])
+
+    expect(await getDiff(repo, 'a\\b.txt', true)).toMatchObject({
+      kind: 'text',
+      originalContent: 'OLD LINE\n',
+      modifiedContent: 'NEW LINE\n'
+    })
+    expect(await getBlame(repo, 'a\\b.txt')).toMatchObject({
+      kind: 'ready',
+      headText: 'old line\n'
+    })
+  }
+)

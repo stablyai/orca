@@ -7,7 +7,11 @@ import type {
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import type { AgentSessionTurnActivity } from '../../../../shared/agent-session/agent-session-wire'
+import type {
+  AgentSessionPromptSuggestion,
+  AgentSessionTurnActivity
+} from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionContextUsage } from '../../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import type { StructuredAgentSessionPublishOptions } from './structured-agent-session-dispatch'
 export type { StructuredAgentSessionPublishOptions } from './structured-agent-session-dispatch'
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
@@ -15,10 +19,7 @@ import type { JournalLifecycleIdentityMutationInput } from '../../agent-session-
 import type { JournalTimelineItemResolution } from '../../agent-session-journal/writing/journal-timeline-resolution'
 import type { JournalStepOutcome } from '../../agent-session-journal/writing/journal-writer-step'
 import { StructuredAgentSessionSinkQueue } from './structured-agent-session-event-sink-queue'
-import {
-  structuredAgentSessionEphemeralPublications,
-  type StructuredAgentSessionEphemeralTarget
-} from './structured-agent-session-ephemeral-publications'
+import { structuredAgentSessionEphemeralPublications } from './structured-agent-session-ephemeral-publications'
 import type {
   StructuredAgentSessionLiveTextSource,
   StructuredAgentSessionSnapshotSource
@@ -173,10 +174,12 @@ export type StructuredAgentSessionEventSink = StructuredAgentSessionTransitionSi
     bindReadingControl?(control: StructuredAgentSessionReadingControl): () => void
   }
 
-export type StructuredAgentSessionEventTarget = StructuredAgentSessionEphemeralTarget & {
+export type StructuredAgentSessionEventTarget = {
   journal: SqlAgentSessionJournal
   fence: number
   publish: (activity?: AgentSessionTurnActivity | null) => void
+  publishPromptSuggestion?: (suggestion: AgentSessionPromptSuggestion | null) => void
+  publishContextUsage?: (contextUsage: AgentSessionContextUsage | null) => void
   /** Who is subscribed; `read` runs only when one of them can take what it reads. Null for nobody. */
   liveTextReaders?: () => LiveTextReaders | null
   publishLiveText?: (read: LiveTextRead) => void

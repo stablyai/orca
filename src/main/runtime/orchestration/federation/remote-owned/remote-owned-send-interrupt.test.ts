@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
-  ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY
+  ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY
 } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { closeRemoteRunLink, openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
@@ -126,37 +126,53 @@ describe('remote-owned orchestration.send --interrupt', () => {
     expect(callServer).not.toHaveBeenCalled()
   })
 
-  it('re-verifies on paired server downgrade and refuses --interrupt before sending', async () => {
+  it('sends plain mail once after re-verifying a paired server downgrade', async () => {
     const verifiedRuntimeIds = new Map([['env_peer', 'rt_new']])
-    const verifiedInterruptSupport = new Map<string, boolean>([['env_peer', true]])
-    const send = vi.fn().mockResolvedValueOnce({
-      id: 'r1',
-      ok: false as const,
-      error: { code: 'runtime_environment_changed', message: 'Runtime restarted' }
-    })
-    const verify = vi.fn(async () => {
-      verifiedRuntimeIds.set('env_peer', 'rt_downgraded')
-      verifiedInterruptSupport.set('env_peer', false)
-      return { runtimeId: 'rt_downgraded', supportsSendInterrupt: false }
-    })
-
-    await expect(
-      sendOnVerifiedFederationRuntime({
-        selector: 'env_peer',
-        method: 'orchestration.send',
-        params: { to: 'dispatch:ctx_1', subject: 'Stop', interrupt: true },
-        verifiedRuntimeIds,
-        verifiedInterruptSupport,
-        send,
-        verify
+    const verifiedInterruptSupport = new Map([['env_peer', true]])
+    const send = vi
+      .fn()
+      .mockResolvedValueOnce({
+        id: 'r1',
+        ok: false as const,
+        error: { code: 'runtime_environment_changed', message: 'Runtime restarted' }
       })
-    ).rejects.toMatchObject({ code: 'unsupported_capability' })
+      .mockResolvedValueOnce({
+        id: 'r2',
+        ok: true as const,
+        result: { message: { id: 'msg_old' } }
+      })
+    const verify = vi.fn(async () => ({
+      runtimeId: 'rt_downgraded',
+      supportsSendInterrupt: false
+    }))
+    const plain = { to: 'dispatch:ctx_1', subject: 'Stop', body: 'New plan' }
+    const params = { ...plain, interrupt: true }
 
-    expect(send).toHaveBeenCalledTimes(1)
+    const result = await sendOnVerifiedFederationRuntime({
+      selector: 'env_peer',
+      method: 'orchestration.send',
+      params,
+      verifiedRuntimeIds,
+      verifiedInterruptSupport,
+      send,
+      verify
+    })
+
+    expect(result).toMatchObject({
+      ok: true,
+      result: {
+        message: { id: 'msg_old' },
+        interrupt: 'not available for this agent (delivered as normal mail)'
+      }
+    })
+    expect(send.mock.calls).toEqual([
+      ['rt_new', params],
+      ['rt_downgraded', plain]
+    ])
     expect(verify).toHaveBeenCalledTimes(1)
   })
 
-  it('does not cache a missing capability refusal across a paired server upgrade', async () => {
+  it('does not cache a missing capability across a paired server upgrade', async () => {
     const verifiedRuntimeIds = new Map([['env_peer', 'rt_old']])
     const verifiedInterruptSupport = new Map<string, boolean>([['env_peer', false]])
     const send = vi.fn().mockResolvedValueOnce({
@@ -182,7 +198,7 @@ describe('remote-owned orchestration.send --interrupt', () => {
 
     expect(result).toMatchObject({ ok: true, result: { message: { id: 'msg_upgraded' } } })
     expect(verify).toHaveBeenCalledTimes(1)
-    expect(send).toHaveBeenCalledWith('rt_upgraded')
+    expect(send).toHaveBeenCalledWith('rt_upgraded', expect.objectContaining({ interrupt: true }))
   })
 
   it('retries once when a cold paired send observes runtime_environment_changed', async () => {
@@ -217,7 +233,7 @@ describe('remote-owned orchestration.send --interrupt', () => {
 
     expect(result).toMatchObject({ ok: true, result: { message: { id: 'msg_rechecked' } } })
     expect(verify).toHaveBeenCalledTimes(2)
-    expect(send).toHaveBeenNthCalledWith(2, 'rt_2')
+    expect(send).toHaveBeenNthCalledWith(2, 'rt_2', expect.objectContaining({ interrupt: true }))
   })
 
   it('clears cached host verification and interrupt support immediately on host removal without waiting for a failed relay', async () => {
@@ -238,7 +254,7 @@ describe('remote-owned orchestration.send --interrupt', () => {
             result: {
               capabilities: [
                 ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
-                ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY
+                ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY
               ]
             },
             _meta: { runtimeId: `rt_${statusCalls}` }

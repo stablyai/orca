@@ -2,7 +2,10 @@ import type { AgentSessionSubscribeEvent } from '../../agent-session-wire'
 import type { createAgentSessionTextAppendReader } from './agent-session-text-append'
 import type { createStructuredAgentSessionEventCoalescer } from './structured-agent-session-coalescer'
 import type { createReconnectScheduler } from './structured-agent-session-reconnect'
-import type { createAgentSessionCurrentRequestsReader } from '../../requests/agent-session-current-requests-reader'
+import {
+  qualifyRequestMarker,
+  type createAgentSessionCurrentRequestsReader
+} from '../../requests/agent-session-current-requests-reader'
 import type { createStructuredAgentSessionSubscribeAsks } from './structured-agent-session-subscribe-asks'
 import type { StructuredAgentSessionLiveReadCredit } from './command-detail-authority'
 
@@ -31,7 +34,6 @@ export function createStructuredAgentSessionFrameHandler(
     sessionId: string
     applyEvent: (event: AgentSessionSubscribeEvent, options?: { opensSubscription: true }) => void
     onHistoryReadInvalidated: () => void
-    onProviderReceived?: (clientMessageId: string) => void
     credit?: StructuredAgentSessionLiveReadCredit
   },
   frame: StructuredAgentSessionFrameState,
@@ -68,17 +70,13 @@ export function createStructuredAgentSessionFrameHandler(
     ) {
       return
     }
-    // A receipt frame carries nothing else, so it never reaches appends, coalescing or state.
-    if (received.type === 'batch' && received.providerReceived !== undefined) {
-      args.onProviderReceived?.(received.providerReceived)
-      return
-    }
     const { readTextAppends } = frame
-    const event = readTextAppends ? readTextAppends(received) : received
-    if (!event) {
+    const read = readTextAppends ? readTextAppends(received) : received
+    if (!read) {
       replaceStream(eventOpenGeneration)
       return
     }
+    const event = qualifyRequestMarker(read, args.sessionId)
     clearUnattachedReadGrace()
     args.credit?.observeFrame(event, eventOpenGeneration, runtimeId)
     // Note delivered frames; local subscribe can resolve before the host refuses opening.
@@ -116,7 +114,7 @@ export function createStructuredAgentSessionFrameHandler(
     }
     frame.shouldStopCoalescedEvent = captureHistoryReadGuard()
     coalescer.push(event)
-    if (event.type !== 'end' && event.currentRequests?.sessionId === args.sessionId) {
+    if (event.type !== 'end' && event.currentRequests) {
       requestReader.observe(event.currentRequests)
     }
   }

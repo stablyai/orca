@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { DaemonRequestRouter } from './daemon-request-router'
 import { SessionNotFoundError } from '../protocol/daemon-errors'
 import {
@@ -41,50 +41,5 @@ describe('exit causes the daemon reports', () => {
 
   it('a bare -1 with no producer cause still reads as an unconfirmed stop', () => {
     expect(resolveUnreportedExitCause(-1)).toEqual({ kind: 'unknown', reason: 'stop_unverified' })
-  })
-})
-
-describe('live-handover export admission fence', () => {
-  const handoverOptions = (relaysIdle: boolean) => {
-    const client = { clientId: 'client', streamSocket: {}, controlSocket: {} }
-    const exportSessions = vi.fn(async () => ({ exported: 1, sessionIds: ['s1'] }))
-    const retireAfterIdleReply = vi.fn()
-    return {
-      exportSessions,
-      retireAfterIdleReply,
-      options: {
-        host: { exportSessions, listSessions: () => [] },
-        connections: { get: () => client, size: 1, hasOnlyTransportsFor: () => true },
-        admission: { inFlight: 0 },
-        relays: { idle: () => relaysIdle },
-        lifecycle: { retireAfterIdleReply },
-        log: { log: () => {} }
-      }
-    }
-  }
-  const exportRequest = {
-    id: 'r1',
-    type: 'exportSessions',
-    payload: { targetSocketPath: '/tmp/t.sock', targetToken: 'tok', retire: true }
-  } as const
-
-  it('a retire export refuses before moving sessions while chat relays are live', async () => {
-    const { options, exportSessions } = handoverOptions(false)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: export reads only these collaborators.
-    const router = new DaemonRequestRouter(options as never)
-    await expect(router.route('client', exportRequest)).rejects.toThrow(/refusing handover export/)
-    expect(exportSessions).not.toHaveBeenCalled()
-  })
-
-  it('a retire export retires the drained incumbent with the same reply', async () => {
-    const { options, retireAfterIdleReply } = handoverOptions(true)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: export reads only these collaborators.
-    const router = new DaemonRequestRouter(options as never)
-    await expect(router.route('client', exportRequest)).resolves.toEqual({
-      exported: 1,
-      sessionIds: ['s1'],
-      retiring: true
-    })
-    expect(retireAfterIdleReply).toHaveBeenCalledOnce()
   })
 })

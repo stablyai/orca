@@ -1,3 +1,4 @@
+import { SETUP_HOME_NOT_YOURS } from './bots-setup-home'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -22,16 +23,20 @@ const state = vi.hoisted(
     offers: number
     shown: boolean
     lines: string[]
+    homes: unknown[]
     accounts: GoogleAccountView[]
     cards: string[]
+    rewritten: string[]
     duringCheck: (() => void) | null
   } => ({
     runs: null,
     offers: 0,
     shown: true,
     lines: [],
+    homes: [],
     accounts: [],
     cards: [],
+    rewritten: [],
     duringCheck: null
   })
 )
@@ -64,6 +69,10 @@ vi.mock('../../../bots/bot-of-caller', () => ({
   botOfToken: (_runtime: unknown, token?: string) =>
     token ? { kind: 'bot', bot: BOT } : { kind: 'owner' }
 }))
+vi.mock('../../../bots/bot-session-tabs', () => ({
+  botOfSession: (_bots: unknown, sessionId: string) =>
+    sessionId === BOT.chatSessionId ? BOT : null
+}))
 vi.mock('../../../google/google-card-reach', () => ({ noWindowAnswersGoogleCards: () => false }))
 vi.mock('../../../google/google-setup-chat-cards', async (importOriginal) => {
   const real = await importOriginal<typeof ChatCards>()
@@ -75,13 +84,19 @@ vi.mock('../../../google/google-setup-chat-cards', async (importOriginal) => {
       state.cards.push(...due.map((ref) => ref.card))
       return due
     },
-    rewriteGoogleSetupWaitingCard: () => {}
+    rewriteGoogleSetupWaitingCard: (
+      ...[, run]: Parameters<typeof real.rewriteGoogleSetupWaitingCard>
+    ) => {
+      const card = real.googleSetupWaitingCard(run)
+      state.rewritten.push(card?.card ?? 'none')
+    }
   }
 })
 vi.mock('../../../bots/bot-chat-session', () => ({
   runtimeBotChats: () => ({
-    sendToChat: async (_botId: string, line: string) => {
+    sendToChat: async (_botId: string, of: unknown, line: string) => {
       state.lines.push(line)
+      state.homes.push(of)
       return { sessionId: BOT.chatSessionId }
     }
   })
@@ -97,13 +112,14 @@ vi.mock('./bots-connector-offer', () => ({
 }))
 
 const { GOOGLE_SETUP_METHODS } = await import('./bots-google-setup')
-const [read, write, , start] = GOOGLE_SETUP_METHODS
+const [read, write, answer, start] = GOOGLE_SETUP_METHODS
 if (
   read.name !== 'bots.googleSetup.read' ||
   write.name !== 'bots.googleSetup.write' ||
+  answer.name !== 'bots.googleSetup.answer' ||
   start.name !== 'bots.googleSetup.start'
 ) {
-  throw new Error('bots.googleSetup.read, write or start moved')
+  throw new Error('bots.googleSetup.read, write, answer or start moved')
 }
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the write handler reads only bots and lookAround here.
@@ -123,15 +139,20 @@ beforeEach(() => {
   state.offers = 0
   state.shown = true
   state.lines = []
+  state.homes = []
   state.duringCheck = null
   state.accounts = []
   state.cards = []
+  state.rewritten = []
 })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
 describe('bots.googleSetup.write start with an app already here', () => {
   it('shows the Connect card without --new-app', async () => {
-    const result = await write.handler({ botToken: 't', change: { action: 'start' } }, context)
+    const result = await write.handler(
+      { botToken: 't', callerSessionId: BOT.chatSessionId, change: { action: 'start' } },
+      context
+    )
     expect(result).toMatchObject({ routed: 'offer' })
     // The card's answer, with any thread note, not the bare ask.
     expect(result).toMatchObject({ message: expect.stringMatching(/\(with note\)$/) })
@@ -142,14 +163,21 @@ describe('bots.googleSetup.write start with an app already here', () => {
   it('fails rather than routing to a card that was not written', async () => {
     state.shown = false
     await expect(
-      write.handler({ botToken: 't', change: { action: 'start' } }, context)
+      write.handler(
+        { botToken: 't', callerSessionId: BOT.chatSessionId, change: { action: 'start' } },
+        context
+      )
     ).rejects.toThrow('No card was shown.')
     expect(runs.get(BOT.id)).toBeNull()
   })
 
   it('starts a new-app run with --new-app, and the old key is not its key', async () => {
     const result = await write.handler(
-      { botToken: 't', change: { action: 'start', newApp: true } },
+      {
+        botToken: 't',
+        callerSessionId: BOT.chatSessionId,
+        change: { action: 'start', newApp: true }
+      },
       context
     )
     expect(state.offers).toBe(0)
@@ -170,7 +198,14 @@ describe('bots.googleSetup.write start with an app already here', () => {
       card: 'path',
       values: ['do-it-for-me']
     })
-    await write.handler({ botToken: 't', change: { action: 'start', newApp: true } }, context)
+    await write.handler(
+      {
+        botToken: 't',
+        callerSessionId: BOT.chatSessionId,
+        change: { action: 'start', newApp: true }
+      },
+      context
+    )
     expect(runs.get(BOT.id)).toMatchObject({
       id: answered.id,
       mode: answered.mode,
@@ -435,10 +470,76 @@ describe('a step handed to the owner that they finished outside its card', () =>
     })
   })
 
+  it("puts the missed key's recovery at the bottom when the bot marks the owner's key step done", async () => {
+    // Guide me in my browser: the key step is the owner's, and this new app's key never reached Orca.
+    saveStuckRun(
+      {
+        publish: { status: 'done', by: 'user', at: 3 },
+        client: { status: 'active', at: 4 },
+        connect: undefined
+      },
+      { newApp: true, startedAt: 2 }
+    )
+    await expect(
+      write.handler(
+        { botToken: 't', change: { action: 'step', step: 'client', status: 'done' } },
+        context
+      )
+    ).rejects.toThrow('Import a key file')
+    expect(runs.get(BOT.id)?.keyMissed).toBeDefined()
+    expect(state.rewritten).toEqual(['progress'])
+  })
+
   it('never lets the bot record it', () => {
     saveStuckRun()
     expect(() =>
       runs.apply(BOT.id, 'bot', { action: 'finished-outside', steps: ['publish'] })
     ).toThrow()
+  })
+})
+
+describe('a teammate’s Google setup', () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handlers read only these fields.
+  const teammate = {
+    ...context,
+    callerScope: { kind: 'bot-share', botId: BOT.id, accountId: 'acct-mate', workspaceTier: true }
+  } as unknown as RpcContext
+
+  it('never takes over or changes the owner’s running setup with a start of their own', async () => {
+    await start.handler({ botId: BOT.id, from: 'add-connector' }, context)
+    const owners = runs.get(BOT.id)
+    state.homes = []
+    for (const change of [
+      { action: 'start' as const },
+      { action: 'start' as const, newApp: true as const }
+    ]) {
+      await expect(write.handler({ botId: BOT.id, change }, teammate)).rejects.toThrow(
+        SETUP_HOME_NOT_YOURS
+      )
+    }
+    expect(runs.get(BOT.id)).toEqual(owners)
+    expect(state.homes).toEqual([])
+  })
+
+  it('runs in their own Home Chat, never the owner’s, and the owner’s in his', async () => {
+    await start.handler({ botId: BOT.id, from: 'add-connector' }, teammate)
+    expect(runs.get(BOT.id)?.home).toEqual({ accountId: 'acct-mate' })
+    await answer.handler({ botId: BOT.id, card: 'path', values: ['guide-browser'] }, teammate)
+    expect(state.homes.length).toBeGreaterThan(0)
+    expect(new Set(state.homes.map((home) => JSON.stringify(home)))).toEqual(
+      new Set([JSON.stringify({ accountId: 'acct-mate' })])
+    )
+    // The owner's buttons can't move its cards to his chat while it runs.
+    await expect(
+      answer.handler({ botId: BOT.id, card: 'path', values: ['guide-browser'] }, context)
+    ).rejects.toThrow(SETUP_HOME_NOT_YOURS)
+    await expect(start.handler({ botId: BOT.id, from: 'add-connector' }, context)).rejects.toThrow(
+      SETUP_HOME_NOT_YOURS
+    )
+    runs.apply(BOT.id, 'owner', { action: 'cancel' })
+    state.homes = []
+    await start.handler({ botId: BOT.id, from: 'add-connector' }, context)
+    expect(runs.get(BOT.id)?.home).toBe('owner')
+    expect(state.homes).toEqual(['owner'])
   })
 })

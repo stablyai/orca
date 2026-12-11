@@ -67,7 +67,7 @@ function levelsFixture(mode: StatusBarUsageMode) {
               className="flex items-center gap-3 whitespace-nowrap rounded border border-border px-2 py-1"
             >
               <span className="w-32 shrink-0 text-muted-foreground">{`${row.label} · ${compact ? 'narrow' : 'normal'}`}</span>
-              {mode === 'compact' ? <UsageUnitLabel display="used" compact /> : null}
+              {mode === 'compact' ? <UsageUnitLabel display="used" /> : null}
               {row.providers.map((p) => (
                 <ProviderSegment
                   key={p.provider}
@@ -99,9 +99,10 @@ function barFixture(uiLanguage: 'en' | 'zh', width: number) {
         {rows.map((providers) => (
           <div
             key={providers.length}
-            className="flex h-6 items-center gap-3.5 overflow-clip whitespace-nowrap border-t border-border px-3 text-xs"
+            data-orca-status-bar=""
+            className="flex h-6 items-center gap-3.5 overflow-clip whitespace-nowrap bg-background px-3.5 text-xs"
           >
-            <UsageUnitLabel display="used" compact />
+            <UsageUnitLabel display="used" />
             {providers.map((p) => (
               <ProviderSegment key={p.provider} p={p} compact display="used" mode="compact" />
             ))}

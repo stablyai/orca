@@ -1,25 +1,22 @@
 /** Parses Antigravity CLI's interactive tool confirmation dialog from a caught-up terminal screen. */
 import { createHash } from 'node:crypto'
+import type { RuntimeTerminalRowMetadata } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import { replaceWrappedDispatchCapabilities } from '../../orchestration/terminal-authority/views/worker-terminal-redaction'
+import {
+  extractAntigravityPromptContext,
+  HORIZONTAL_RULE_RE,
+  nonBlankPromptRows
+} from './antigravity-permission-prompt-context'
 
 // Why String.raw: the orcad bundle must stay ASCII, and oxfmt unescapes \uXXXX in regex literals.
-const HORIZONTAL_RULE_RE = new RegExp(String.raw`^\u2500{8,}$`)
 const OPTION_LINE_RE = new RegExp(String.raw`^([>\u276F]\s+)?([1-9])\.\s+(.+)$`)
 const FOOTER_HINT_RE = new RegExp(String.raw`\u2191\/\u2193|esc to cancel|enter\s+confirm`, 'i')
 const IDLE_COMPOSER_HINT_RE = /^\? for shortcuts|^>$/i
-const REASON_LINE_RE = /^Reason:\s*(.+)$/i
-const LEAD_IN_LINE_RE =
-  /^(?:Requesting permission for:|Requested Permission(?:\s*\(Editable\))?:)$/i
-const OPENING_BODY_LINE_RE =
-  /^(?:Requesting permission for:|Requested Permission(?:\s*\(Editable\))?:|(?:Edit|New file):\s+\S)/i
-const TOOL_HEADER_SKIP_RE = new RegExp(String.raw`^[\u25CF\u25CB\u2514\u23BF>\u276F]`)
 const LEADING_NON_ASCII_RE = /^[^\x20-\x7e]+\s*/
 const DECLINED_LINE_RE = /User declined the tool call/i
 
-const MAX_SCAN_LINES = 40
 const MAX_FOOTER_LINES = 5
 const MAX_WRAP_LINES_PER_OPTION = 4
-const MAX_DETAIL_LINES_WITHOUT_RULE = 12
-const SUMMARY_DETAIL_MAX_CHARS = 2_000
 const DECLINED_TAIL_LINES = 10
 
 const PERMISSION_QUESTION_RE =
@@ -70,23 +67,6 @@ export type AntigravityPermissionPrompt = {
 }
 
 type ParsedOption = AntigravityPermissionOption & { cursored: boolean }
-
-function nonBlankRows(lines: readonly string[]): { raw: string[]; trimmed: string[] } {
-  const raw: string[] = []
-  const trimmed: string[] = []
-  for (const line of lines) {
-    const clean = line.trim()
-    if (clean.length > 0) {
-      raw.push(line)
-      trimmed.push(clean)
-    }
-  }
-  return { raw, trimmed }
-}
-
-function isUnindented(rawLine: string | undefined): boolean {
-  return rawLine !== undefined && !/^\s/.test(rawLine)
-}
 
 function normalizeLabel(text: string): string {
   return text.trim().replace(/\s+/g, ' ').toLowerCase()
@@ -162,84 +142,20 @@ function parseOptionBlock(
   return { firstOptionIndex: entries[0].index, options }
 }
 
-function extractContext(
-  rows: readonly string[],
-  rawRows: readonly string[],
+type ParsedPermissionDialog = {
+  rawRows: string[]
+  rows: string[]
+  rowMeta: readonly RuntimeTerminalRowMetadata[] | undefined
   questionIndex: number
-): {
-  tool?: string
-  detail: string | null
-  fullContext: string
-  reason: string | null
-  startUnsure: boolean
-} {
-  const lastRuleIndex = rows
-    .slice(0, questionIndex)
-    .findLastIndex((line) => HORIZONTAL_RULE_RE.test(line))
-  // A requested command can print a rule of its own, hiding the lines above it from the summary.
-  const openingIndex = rows.findIndex(
-    (line, index) =>
-      index < lastRuleIndex &&
-      HORIZONTAL_RULE_RE.test(line) &&
-      LEAD_IN_LINE_RE.test(rows[index + 1])
-  )
-  const ruleIndex = openingIndex !== -1 ? openingIndex : lastRuleIndex
-  const overScanWindow = ruleIndex !== -1 && questionIndex - ruleIndex > MAX_SCAN_LINES
-  const headerCandidate = ruleIndex > 0 && !overScanWindow ? rows[ruleIndex - 1] : undefined
-  const tool =
-    headerCandidate &&
-    headerCandidate.length <= 40 &&
-    !TOOL_HEADER_SKIP_RE.test(headerCandidate) &&
-    !HORIZONTAL_RULE_RE.test(headerCandidate)
-      ? headerCandidate
-      : undefined
-  // An embedded rule inside a clipped command cannot establish where the prompt began.
-  const hasVerifiedOpening =
-    ruleIndex > 0 &&
-    !overScanWindow &&
-    tool !== undefined &&
-    ruleIndex + 1 < questionIndex &&
-    OPENING_BODY_LINE_RE.test(rows[ruleIndex + 1]) &&
-    isUnindented(rawRows[ruleIndex - 1]) &&
-    isUnindented(rawRows[ruleIndex]) &&
-    isUnindented(rawRows[ruleIndex + 1])
-  const bodyStart = hasVerifiedOpening
-    ? ruleIndex + 1
-    : Math.max(0, questionIndex - MAX_DETAIL_LINES_WITHOUT_RULE)
-  const clippedStart = !hasVerifiedOpening && bodyStart > 0
-  const bodyLines = rows.slice(bodyStart, questionIndex)
-  const fullContext = rows.slice(hasVerifiedOpening ? ruleIndex + 1 : 0, questionIndex).join('\n')
-  let reason: string | null = null
-  const detailLines: string[] = []
-  for (const line of bodyLines) {
-    const reasonMatch = REASON_LINE_RE.exec(line)
-    if (reasonMatch) {
-      reason = reason ? `${reason} ${reasonMatch[1].trim()}` : reasonMatch[1].trim()
-      continue
-    }
-    if (LEAD_IN_LINE_RE.test(line)) {
-      continue
-    }
-    detailLines.push(line)
-  }
-  const rawDetail = detailLines.join('\n').trim()
-  const truncatedChars = rawDetail.length > SUMMARY_DETAIL_MAX_CHARS
-  const boundedDetail =
-    rawDetail.length === 0
-      ? null
-      : truncatedChars
-        ? `${rawDetail.slice(0, SUMMARY_DETAIL_MAX_CHARS)}\u2026`
-        : rawDetail
-  const detail = boundedDetail && clippedStart ? `\u2026\n${boundedDetail}` : boundedDetail
-  const startUnsure = openingIndex !== -1 || !hasVerifiedOpening || truncatedChars
-  return { ...(tool ? { tool } : {}), detail, fullContext, reason, startUnsure }
+  title: string
+  options: ParsedOption[]
 }
 
-/** Parses an active Antigravity permission prompt at the bottom of the screen, or null if absent. */
-export function parseAntigravityPermissionPrompt(
-  lines: readonly string[]
-): AntigravityPermissionPrompt | null {
-  const { raw: rawRows, trimmed: rows } = nonBlankRows(lines)
+function parseAntigravityPermissionDialog(
+  lines: readonly string[],
+  tailRows?: readonly RuntimeTerminalRowMetadata[]
+): ParsedPermissionDialog | null {
+  const { raw: rawRows, trimmed: rows, rows: rowMeta } = nonBlankPromptRows(lines, tailRows)
   if (rows.length < 4) {
     return null
   }
@@ -274,17 +190,31 @@ export function parseAntigravityPermissionPrompt(
   if (!PERMISSION_QUESTION_RE.test(title)) {
     return null
   }
-  const { tool, detail, fullContext, reason, startUnsure } = extractContext(
+  return { rawRows, rows, rowMeta, questionIndex, title, options: parsed.options }
+}
+
+/** Parses an active Antigravity permission prompt at the bottom of the screen, or null if absent. */
+export function parseAntigravityPermissionPrompt(
+  lines: readonly string[],
+  tailRows?: readonly RuntimeTerminalRowMetadata[]
+): AntigravityPermissionPrompt | null {
+  const dialog = parseAntigravityPermissionDialog(lines, tailRows)
+  if (!dialog) {
+    return null
+  }
+  const { rawRows, rows, rowMeta, questionIndex, title, options } = dialog
+  const { tool, detail, fullContext, reason, startUnsure } = extractAntigravityPromptContext(
     rows,
     rawRows,
-    questionIndex
+    questionIndex,
+    rowMeta
   )
   // Allowing a request Orca cannot show whole is a person's call, in the worker's terminal.
   const allow =
     startUnsure || ELEVATION_QUESTION_RE.test(title)
       ? null
-      : uniqueOption(parsed.options, ALLOW_ONCE_LABELS)
-  const deny = uniqueOption(parsed.options, REFUSE_ONCE_LABELS)
+      : uniqueOption(options, ALLOW_ONCE_LABELS)
+  const deny = uniqueOption(options, REFUSE_ONCE_LABELS)
   if (!allow && !deny) {
     return null
   }
@@ -294,12 +224,12 @@ export function parseAntigravityPermissionPrompt(
         title,
         fullContext,
         reason,
-        parsed.options.map((option) => [option.key, option.label])
+        options.map((option) => [option.key, option.label])
       ])
     )
     .digest('hex')
   return {
-    title,
+    title: replaceWrappedDispatchCapabilities(title).value,
     ...(tool ? { tool } : {}),
     detail,
     reason,
@@ -309,13 +239,18 @@ export function parseAntigravityPermissionPrompt(
   }
 }
 
+/** True for any active agy permission confirmation dialog, including standing-only or elevation prompts. */
+export function hasAntigravityPermissionDialog(lines: readonly string[]): boolean {
+  return parseAntigravityPermissionDialog(lines) !== null
+}
+
 export function showsAntigravityPermissionPrompt(lines: readonly string[]): boolean {
   return parseAntigravityPermissionPrompt(lines) !== null
 }
 
 /** True when agy's decline notice sits near the bottom of an idle screen. */
 export function antigravityScreenShowsDeclined(lines: readonly string[]): boolean {
-  return nonBlankRows(lines)
+  return nonBlankPromptRows(lines)
     .trimmed.slice(-DECLINED_TAIL_LINES)
     .some((line) => DECLINED_LINE_RE.test(line))
 }

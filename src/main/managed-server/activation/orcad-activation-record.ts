@@ -169,9 +169,12 @@ export function withActivatedVersion(
   version: string,
   snapshot: OrcadStateSnapshot | null,
   now: Date,
-  appVersion?: string
+  appVersion?: string,
+  /** Standalone first cutover only: the base tarball this activation replaces. */
+  replacedBase?: OrcadBaseIdentity
 ): OrcadActivationRecord {
   const same = record.active === version
+  const previousBase = same ? record.previousBase : replacedBase
   // A decommissioned record can retain app provenance without naming an active predecessor.
   const previousAppVersion = same
     ? record.previousAppVersion
@@ -186,7 +189,8 @@ export function withActivatedVersion(
     activatedAt: now.toISOString(),
     snapshot: same ? record.snapshot : snapshot,
     ...(appVersion ? { activeAppVersion: appVersion } : {}),
-    ...(previousAppVersion ? { previousAppVersion } : {})
+    ...(previousAppVersion ? { previousAppVersion } : {}),
+    ...(previousBase ? { previousBase } : {})
   }
 }
 
