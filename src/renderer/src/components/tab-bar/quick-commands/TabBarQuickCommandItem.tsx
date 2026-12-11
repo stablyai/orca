@@ -26,6 +26,9 @@ type TabBarQuickCommandItemProps = {
   onDelete: () => void
 }
 
+// Why: menu rows mute svgs lacking a text- class; the icons must follow their button's color.
+const ACTION_ICON_CLASS = 'size-3 text-current'
+
 function stopRowSelect(event: MouseEvent | PointerEvent): void {
   // Why: nested actions must preserve search focus without running the command.
   event.preventDefault()
@@ -122,7 +125,11 @@ export function TabBarQuickCommandItem({
           aria-label={copyLabel}
           title={copyLabel}
         >
-          {status === 'copied' ? <Check className="size-3" /> : <Copy className="size-3" />}
+          {status === 'copied' ? (
+            <Check className={ACTION_ICON_CLASS} />
+          ) : (
+            <Copy className={ACTION_ICON_CLASS} />
+          )}
         </button>
         <button
           type="button"
@@ -139,7 +146,7 @@ export function TabBarQuickCommandItem({
             { value0: command.label }
           )}
         >
-          <Pencil className="size-3" />
+          <Pencil className={ACTION_ICON_CLASS} />
         </button>
         <button
           type="button"
@@ -156,7 +163,7 @@ export function TabBarQuickCommandItem({
             { value0: command.label }
           )}
         >
-          <Trash2 className="size-3" />
+          <Trash2 className={ACTION_ICON_CLASS} />
         </button>
       </span>
     </>

@@ -65,3 +65,14 @@ it.each([
   expect(handlers[handler]).toHaveBeenCalledTimes(1)
   expect(handlers.onRun).not.toHaveBeenCalled()
 })
+
+it('keeps action icons on their button color inside the menu row', async () => {
+  await renderMenuItem()
+  const row = screen.getByRole('menuitem', { name: 'Run quick command: Build' })
+  // The shared menu row mutes every nested svg without a text- class.
+  expect(row.className).toContain("[&_svg:not([class*='text-'])]:text-muted-foreground")
+  for (const name of ['Copy Build', 'Edit Build', 'Remove Build']) {
+    const icon = screen.getByRole('button', { name }).querySelector('svg')
+    expect(icon?.getAttribute('class')).toContain('text-current')
+  }
+})
