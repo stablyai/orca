@@ -104,6 +104,7 @@ export function useNativeChatComposerHandle(
       resend: args.resend,
       insertTypedText,
       insertPastedText: insertPastedTextOrFile,
+      attachText: (text, title) => insertPastedTextOrFile(text, { title }),
       acceptsText,
       appendText,
       handlePasteEvent,

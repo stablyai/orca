@@ -18,7 +18,8 @@ export function NativeChatEmptyState({
   agent,
   persona,
   retrying = false,
-  status
+  status,
+  footer
 }: {
   kind: 'loading' | 'empty' | 'error' | 'not-agent'
   message?: string
@@ -30,6 +31,8 @@ export function NativeChatEmptyState({
   retrying?: boolean
   /** Progress the chat is waiting on before it can start, e.g. its workspace being created. */
   status?: React.ReactNode
+  /** Offers under the welcome, e.g. earlier chats to attach. */
+  footer?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const {
@@ -89,6 +92,7 @@ export function NativeChatEmptyState({
             </p>
           ) : null}
           {status}
+          {footer}
         </div>
       </div>
     </div>

@@ -120,6 +120,9 @@ export type NativeChatComposerHandle = {
   /** Dictated text is spaced from the text around the caret. */
   insertTypedText: (text: string, options?: { dictated?: boolean }) => boolean
   insertPastedText?: (text: string) => boolean
+  /** Attaches text as a file pill named `title`, e.g. an earlier chat's transcript; where files can't
+   *  be attached it lands as typed text. */
+  attachText?: (text: string, title: string) => boolean
   /** Whether the input is there and enabled, so text given to it lands. */
   acceptsText: () => boolean
   /** Append text after a blank line and place the caret at its end; repeated additions stay separate; `glow` flashes the box once. */
