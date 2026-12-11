@@ -56,10 +56,14 @@ export function getWslFishInitCommand(): string {
 
 // `exit` reports its status so the host can tell fish's own exit from the distro stopping, then
 // exits with that same status. Ctrl-D, signals and a terminate never run it. A user's own `exit`
-// function stays; a command substitution's exit, or one fish would refuse with jobs left, reports nothing.
+// function stays; a command substitution's exit, or one fish would refuse (jobs left, or more than one argument), reports nothing.
 const WSL_FISH_SHELL_EXIT_MARKER = `if set -q fish_pid; and not functions -q exit
     function exit
         set -l __orca_status $status
+        if test (count $argv) -gt 1
+            builtin exit $argv
+            return
+        end
         set -q argv[1]; and set __orca_status $argv[1]
         if not status is-command-substitution; and not jobs -q; and string match -qr '^[0-9]+$' -- $__orca_status
             ${wslShellExitMarkerPrintf('$__orca_status')}

@@ -15,10 +15,15 @@ export function wslShellExitMarkerPrintf(statusExpression: string): string {
  * bash (and bash as sh): `exit` reports its status, then exits with that same status. Only the
  * `exit` command calls it: Ctrl-D, a hangup, TERM or a terminate never do, so those keep the full
  * stop wait, and no signal's handling changes. A subshell's `exit` reports nothing, nor does one
- * the shell would refuse with jobs still running or stopped; a non-numeric status reports nothing.
+ * the shell would refuse (jobs still running or stopped, or more than one argument); a non-numeric
+ * status reports nothing.
  */
 export const POSIX_WSL_SHELL_EXIT_FUNCTION = `  __orca_wsl_exit() {
     __orca_wsl_exit_status=$?
+    if [ "$#" -gt 1 ]; then
+      builtin exit "$@"
+      return
+    fi
     [ "$#" -eq 0 ] || __orca_wsl_exit_status=$1
     if [ "\${BASHPID:-}" = "$$" ] && [ -z "$(jobs -p)" ]; then
       case $__orca_wsl_exit_status in

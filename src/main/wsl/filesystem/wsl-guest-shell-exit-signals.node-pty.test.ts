@@ -192,6 +192,22 @@ describe.each(SHELLS)('%s in a WSL bridge pane', (shell) => {
     SHELL_TEST_TIMEOUT_MS
   )
 
+  // A marker from an exit the shell refused would let a later terminate with that code skip the wait.
+  it(
+    'refuses `exit 1 2` as without the hook, and reports nothing',
+    async () => {
+      const pane = startShell(shell, true)
+      pane.write('exit 1 2')
+      pane.write("printf 'AF%sER\\n' T")
+      await pane.printed('AFTER')
+      expect(pane.isRunning()).toBe(true)
+      pane.kill()
+      expect((await pane.ended()).markers).toEqual([])
+    },
+    // Starts real shells on a PTY, which is slow on a loaded host.
+    SHELL_TEST_TIMEOUT_MS
+  )
+
   it.each(['SIGHUP', 'SIGTERM'] as const)(
     'reports nothing for %s, and ends as without the hook, with the same signal handlers',
     async (signal) => {
