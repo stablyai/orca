@@ -284,7 +284,7 @@ export function admitJournalQueueBatch(
       }
       const splitSeq = Number(head.last_sequence) + 1
       if (needsHold) {
-        writeJournalDomainQueueReopenMark(db, target, splitSeq, splitSeq)
+        writeJournalDomainQueueReopenMark(db, target, splitSeq, splitSeq, 'split')
       }
       const change = { items: [], submissions: [], cards: changedIds }
       appendJournalSqlEvent(db, target, splitSeq, savedAt, change, { fence, observedAt: savedAt })

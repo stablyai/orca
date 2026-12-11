@@ -1,5 +1,5 @@
+import type { JournalReopenFloor } from '../queued-messages/queued-message-pause-marks'
 import { journalInputCardPauseInputs, journalInputCardPauses } from '../journal-input-card-pauses'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalSubmissionRow } from '../durable-rows/journal-row-schema'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { JournalReducerState } from '../projection/journal-reducer'
@@ -43,7 +43,7 @@ type LegacyQueueCardFacts = {
   initialized: boolean
   overlayRows: readonly QueuedMessageRow[]
   pauseKey: readonly unknown[]
-  floor: AgentJournalCursor | null
+  floor: JournalReopenFloor | null
   pauses: readonly DerivedQueuePause[]
   failed: boolean
 }

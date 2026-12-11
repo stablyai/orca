@@ -3,6 +3,7 @@ import type {
   AgentJournalItemIdentity
 } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { JournalQueueReopenCause } from './queued-messages/queued-message-pause-marks'
 import type {
   JournalStopAcceptance,
   JournalAppendResult,
@@ -271,8 +272,12 @@ export abstract class SqlJournalAppends {
     return this.answerOf(this.write({ kind: 'queue-resume', fence }, receipted(receipt)))
   }
 
-  appendQueueReopen(fence: number, since?: number): Promise<AgentJournalCursor> {
-    return this.answerOf(this.write({ kind: 'queue-reopen', fence, since }))
+  appendQueueReopen(
+    fence: number,
+    cause: JournalQueueReopenCause,
+    since?: number
+  ): Promise<AgentJournalCursor> {
+    return this.answerOf(this.write({ kind: 'queue-reopen', fence, since, cause }))
   }
 
   /** The writer answers each command with the value its in-memory procedure returns. */

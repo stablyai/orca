@@ -141,11 +141,11 @@ export function applyJournalDomainControlCommand(
       return result
     case 'queue-reopen':
     case 'queue-reopen-mark': {
+      const { since, cause } = operation
       const cursor = writeMark(db, target, operation.fence, savedAt, result, (sequence) =>
-        writeJournalDomainQueueReopenMark(db, target, sequence, operation.since ?? sequence)
+        writeJournalDomainQueueReopenMark(db, target, sequence, since ?? sequence, cause)
       )
-      result.value =
-        operation.kind === 'queue-reopen' ? cursor : (operation.since ?? cursor.sequence)
+      result.value = operation.kind === 'queue-reopen' ? cursor : (since ?? cursor.sequence)
       return result
     }
   }
