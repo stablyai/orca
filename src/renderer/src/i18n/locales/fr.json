@@ -25480,7 +25480,9 @@
       "showIdleChildren": "Afficher les agents enfants inactifs ({{count}})"
     },
     "cardProperties": {
-      "agentModel": "Modèle de l’agent"
+      "agentModel": "Modèle de l’agent",
+      "projectBadge": "Badge du projet",
+      "projectName": "Nom du projet"
     },
     "wslHostOffer": {
       "title": "Exécuter {{distro}} comme hôte (recommandé)",

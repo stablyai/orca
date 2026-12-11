@@ -235,7 +235,9 @@
       "showIdleChildren": "{{count}} inaktive untergeordnete Agenten anzeigen"
     },
     "cardProperties": {
-      "agentModel": "Agentenmodell"
+      "agentModel": "Agentenmodell",
+      "projectBadge": "Projektabzeichen",
+      "projectName": "Projektname"
     },
     "wslHostOffer": {
       "title": "{{distro}} als Host ausführen (empfohlen)",

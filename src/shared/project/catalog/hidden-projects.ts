@@ -192,6 +192,24 @@ export function isListedByFolderWorkspace(
   return false
 }
 
+/** True when at least two distinct projects are visible in the sidebar. */
+export function hasMultipleVisibleProjects(
+  repos: Iterable<Pick<Repo, 'id'> & HostedRepoRow>
+): boolean {
+  let firstId: string | null = null
+  for (const repo of repos) {
+    if (isRepoHiddenFromProjects(repo)) {
+      continue
+    }
+    if (firstId === null) {
+      firstId = repo.id
+    } else if (repo.id !== firstId) {
+      return true
+    }
+  }
+  return false
+}
+
 /** Drops hidden rows; returns the same array when nothing is hidden so memoized readers stay stable. */
 export function withoutHiddenRepos<R extends HostedRepoRow>(repos: readonly R[]): readonly R[] {
   return repos.some(isRepoHiddenFromProjects)

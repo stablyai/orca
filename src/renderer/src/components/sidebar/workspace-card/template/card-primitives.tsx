@@ -73,7 +73,8 @@ function boxAttrs(
       props.inset === 'start' && 'pl-1',
       props.inset === 'hair' && 'pr-px',
       pick(OVERFLOW, props.overflow),
-      props.hoverGroup === true && 'group/worktree-card'
+      props.hoverGroup === true && 'group/worktree-card',
+      props.marker === 'hover-trigger' && '@container/card-body'
     ),
     ...(marker ? { [marker]: '' } : {})
   }

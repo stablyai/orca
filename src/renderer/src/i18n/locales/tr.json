@@ -228,7 +228,9 @@
       "showIdleChildren": "Boştaki {{count}} alt ajanı göster"
     },
     "cardProperties": {
-      "agentModel": "Aracı modeli"
+      "agentModel": "Aracı modeli",
+      "projectBadge": "Proje rozeti",
+      "projectName": "Proje adı"
     },
     "wslHostOffer": {
       "title": "{{distro}} dağıtımını ana makine olarak çalıştır (önerilir)",

@@ -38,9 +38,13 @@ function nameWords(displayName: string): string[] {
 const isConsonant = (character: string): boolean =>
   /\p{L}/u.test(character) && !/[AEIOUY]/.test(character)
 
+const isNonLatinLetter = (character: string): boolean =>
+  /\p{L}/u.test(character) && !/\p{Script=Latin}/u.test(character)
+
 /**
- * Pick the letters a person would: initials for multi-word names, the first two letters for one
- * word, then other letters from the name so it differs from letters other projects already show.
+ * Pick the letters a person would: one character for non-Latin scripts (wide glyphs shrink too
+ * small in pairs), initials or the first two letters for Latin names, stepping to other characters
+ * from the name when a candidate is already taken.
  */
 export function suggestRepoMonogram(displayName: string, taken: Iterable<string> = []): string {
   const used = new Set(Array.from(taken, (text) => text.toUpperCase()))
@@ -51,15 +55,21 @@ export function suggestRepoMonogram(displayName: string, taken: Iterable<string>
   const [first, ...rest] = words.map((word) => Array.from(word.toUpperCase()))
   const lead = first[0]
   const later = first.slice(1)
-  const candidates = [
-    ...(rest.length > 0 ? rest.map((word) => lead + word[0]) : []),
-    lead + (later[0] ?? ''),
-    // Consonants carry a word's shape (`orca` → OR, OC), so they beat vowels as fallbacks.
-    ...later.filter(isConsonant).map((character) => lead + character),
-    ...later.map((character) => lead + character),
-    ...rest.map((word) => word[0] + (word[1] ?? '')),
-    lead
-  ]
+  const candidates = isNonLatinLetter(lead)
+    ? [lead, ...rest.map((word) => word[0]), ...later, ...rest.flatMap((word) => word.slice(1))]
+    : [
+        ...(rest.length > 0 ? rest.map((word) => lead + word[0]) : []),
+        lead + (later[0] ?? ''),
+        // Consonants carry a word's shape (`orca` → OR, OC), so they beat vowels as fallbacks.
+        ...later.filter(isConsonant).map((character) => lead + character),
+        ...later.map((character) => lead + character),
+        ...rest.map((word) => word[0] + (word[1] ?? '')),
+        lead,
+        ...rest.map((word) => word[0])
+      ].filter(
+        (candidate) =>
+          Array.from(candidate).length === 1 || !Array.from(candidate).some(isNonLatinLetter)
+      )
   const valid = candidates
     .map((candidate) => sanitizeRepoMonogramText(candidate))
     .filter((candidate): candidate is string => candidate !== null)

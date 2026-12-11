@@ -9,6 +9,7 @@ import {
   WorktreeCardDetachedHeadBadge,
   WorktreeCardPrimaryBadge,
   WorktreeCardPrimaryStar,
+  WorktreeCardProjectNameBadge,
   WorktreeCardRepoChip,
   WorktreeCardRuntimeHostMark,
   WorktreeCardSparseBadge
@@ -110,9 +111,24 @@ function sshControl(props: Readonly<Record<string, unknown>>, card: Card): React
   )
 }
 
-function CardHostBadge({ card, label }: { card: Card; label: string }): React.JSX.Element {
+function CardHostBadge({
+  card,
+  label,
+  dropAtNarrow = false
+}: {
+  card: Card
+  label: string
+  dropAtNarrow?: boolean
+}): React.JSX.Element {
   const wslDistro = useWslHostDistro(getWorktreeExecutionHostId(card.worktree, card.repo))
-  return wslDistro ? <WslHostMark distro={wslDistro} /> : <WorktreeHostContextBadge label={label} />
+  const narrowClass = dropAtNarrow ? '@max-[216px]/card-body:hidden' : undefined
+  return wslDistro ? (
+    <span className={cn('inline-flex shrink-0', narrowClass)}>
+      <WslHostMark distro={wslDistro} />
+    </span>
+  ) : (
+    <WorktreeHostContextBadge label={label} className={narrowClass} />
+  )
 }
 
 function sidebarLabel(text: string, tooltip: unknown): React.ReactNode {
@@ -237,12 +253,25 @@ export const CARD_IDENTITY_PARTS = {
       />
     ) : null
   ),
+  ProjectNameBadge: part(['sharesLine', 'hasHoverDetails'], (props, _children, card) =>
+    card.repo ? (
+      <WorktreeCardProjectNameBadge
+        repo={card.repo}
+        sharesLine={props.sharesLine === true}
+        card={card}
+        hasHoverDetails={props.hasHoverDetails === true}
+      />
+    ) : null
+  ),
   SshControl: part(['iconOnly'], (props, _children, card) => sshControl(props, card)),
-  RuntimeHostMark: part([], (_props, _children, card) => (
+  RuntimeHostMark: part(['narrowOnly'], (props, _children, card) => (
     <WorktreeCardRuntimeHostMark
       hostId={card.runtimeHostId}
       disconnected={card.isRuntimeDisconnected}
       hostLabel={card.runtimeHostLabel}
+      className={
+        props.narrowOnly === true ? 'hidden @max-[216px]/card-body:inline-flex' : undefined
+      }
     />
   )),
   RenameError: part([], (_props, _children, card) =>
@@ -285,12 +314,25 @@ export const CARD_IDENTITY_PARTS = {
       />
     ) : null
   ),
-  HostBadge: part(['label'], (props, _children, card) => (
-    <CardHostBadge card={card} label={typeof props.label === 'string' ? props.label : ''} />
+  HostBadge: part(['label', 'dropAtNarrow'], (props, _children, card) => (
+    <CardHostBadge
+      card={card}
+      label={typeof props.label === 'string' ? props.label : ''}
+      dropAtNarrow={props.dropAtNarrow === true}
+    />
   )),
   Branch: part(['tooltip'], (props, _children, card) => sidebarLabel(card.branch, props.tooltip)),
   IdentityLabel: part(['tooltip'], (props, _children, card) =>
-    card.identityDisplay ? sidebarLabel(card.identityDisplay, props.tooltip) : null
+    card.identityDisplay ? (
+      <span
+        data-worktree-card-branch-slot=""
+        className="group/branch @container/branch min-w-0 flex-1 not-first:-ml-1.5"
+      >
+        <span className="block min-w-0 group-not-first/branch:pl-1.5 group-first/branch:@max-[32px]/branch:hidden group-not-first/branch:@max-[38px]/branch:hidden">
+          {sidebarLabel(card.identityDisplay, props.tooltip)}
+        </span>
+      </span>
+    ) : null
   ),
   FolderPath: part([], (_props, _children, { worktree }) => (
     <WorktreeCardFolderPath path={worktree.path} />

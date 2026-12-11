@@ -93,6 +93,8 @@ export type WorkspaceCardFacts = {
     inPinnedSection: boolean
     hideRepoBadge: boolean
     showProjectName: boolean
+    /** List-supplied eligibility: ungrouped list with 2+ projects. */
+    showProjectNameBadge?: boolean
     /** Read-only list of related workspaces (no rename, drag or menu). */
     affiliateList: boolean
     /** The delete modifier is held over a card that may be deleted. */
@@ -107,6 +109,10 @@ export type WorkspaceCardFacts = {
     show: WorkspaceCardShowOptions
     /** Card display's "Details row": the new style draws its row under the name only when on. */
     detailsRow: boolean
+    /** Card display's "Project badge": Minimal and PR focused draw the repo mark on cards unless off. */
+    projectBadge?: boolean
+    /** Card display's "Project name": Minimal and PR focused draw the project badge on line 2 unless off. */
+    projectName?: boolean
     agentRows: 'full' | 'compact'
   }
   env: { projectGroups: boolean }

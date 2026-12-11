@@ -24527,7 +24527,9 @@
       "showIdleChildren": "アイドル状態の子 Agent {{count}} 個を表示"
     },
     "cardProperties": {
-      "agentModel": "Agent のモデル"
+      "agentModel": "Agent のモデル",
+      "projectBadge": "プロジェクトバッジ",
+      "projectName": "プロジェクト名"
     },
     "wslHostOffer": {
       "title": "{{distro}} をホストとして実行（推奨）",

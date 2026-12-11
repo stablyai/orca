@@ -314,7 +314,9 @@
       "showIdleChildren": "Показать бездействующих дочерних агентов ({{count}})"
     },
     "cardProperties": {
-      "agentModel": "Модель агента"
+      "agentModel": "Модель агента",
+      "projectBadge": "Значок проекта",
+      "projectName": "Название проекта"
     },
     "wslHostOffer": {
       "title": "Запустить {{distro}} как хост (рекомендуется)",

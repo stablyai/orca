@@ -122,4 +122,156 @@ describe('default workspace card', () => {
       }
     }
   })
+
+  it('renders ProjectNameBadge on line 2 only for Minimal/PR focused when eligible and enabled', () => {
+    const base = {
+      ws: {
+        kind: 'git',
+        title: 'fix-login',
+        name: 'fix-login',
+        branch: 'fix/login',
+        identity: null
+      },
+      repo: { id: 'r1', name: 'billing-service', ssh: false },
+      links: { count: 0 },
+      ports: { count: 0 },
+      agents: { count: 0 },
+      host: { kind: 'local' }
+    }
+    const render = (style: string, projectName: boolean, showProjectNameBadge: boolean) =>
+      compiled.render(
+        {
+          ...base,
+          options: { style, show: allShown, detailsRow: true, projectName },
+          place: { showProjectNameBadge, hideRepoBadge: !showProjectNameBadge }
+        },
+        null
+      )
+    for (const style of ['v2', 'new']) {
+      const shown = render(style, true, true)
+      const badge = flatten(shown.content).find(({ node }) => node.el === 'ProjectNameBadge')
+      expect(badge?.node.props.sharesLine, style).toBe(false)
+      expect(shown.frame.singleLine, style).toBe(false)
+      expect(
+        flatten(render(style, false, true).content).some(
+          ({ node }) => node.el === 'ProjectNameBadge'
+        )
+      ).toBe(false)
+      expect(
+        flatten(render(style, true, false).content).some(
+          ({ node }) => node.el === 'ProjectNameBadge'
+        )
+      ).toBe(false)
+    }
+    for (const style of ['classic', 'compact']) {
+      expect(
+        flatten(render(style, true, true).content).some(
+          ({ node }) => node.el === 'ProjectNameBadge'
+        )
+      ).toBe(false)
+    }
+  })
+
+  it('marks crowded line 2 host badges to drop at tight width while keeping server mark', () => {
+    const drawn = flatten(
+      compiled.render(
+        {
+          ws: {
+            kind: 'git',
+            title: 'fix-login',
+            name: 'fix-login',
+            branch: 'ama/fix-login',
+            identity: 'ama/fix-login'
+          },
+          repo: { id: 'r1', name: 'billing-service', ssh: true },
+          links: { count: 1, nonReviewCount: 1, issue: true, hasReview: true },
+          ports: { count: 1 },
+          agents: { count: 3 },
+          host: { kind: 'ssh', contextLabel: 'devbox' },
+          options: {
+            style: 'v2',
+            show: { ...allShown, inlineAgents: true, host: true },
+            detailsRow: true,
+            projectName: true,
+            agentRows: 'compact'
+          },
+          place: { showProjectNameBadge: true }
+        },
+        null
+      ).content
+    )
+    expect(drawn.find(({ node }) => node.el === 'ProjectNameBadge')?.node.props.sharesLine).toBe(
+      true
+    )
+    expect(drawn.find(({ node }) => node.el === 'HostBadge')?.node.props.dropAtNarrow).toBe(true)
+    expect(drawn.some(({ node }) => node.el === 'SshControl')).toBe(true)
+  })
+
+  it('hides only the card RepoChip when projectBadge is off in Minimal/PR focused', () => {
+    const base = {
+      ws: {
+        kind: 'git',
+        title: 'fix-login',
+        name: 'fix-login',
+        branch: 'fix/login',
+        identity: null
+      },
+      repo: { id: 'r1', name: 'billing-service', ssh: true },
+      links: { count: 0 },
+      ports: { count: 0 },
+      agents: { count: 0 },
+      host: { kind: 'ssh' },
+      place: { showProjectNameBadge: true }
+    }
+    for (const style of ['v2', 'new']) {
+      const drawn = flatten(
+        compiled.render(
+          {
+            ...base,
+            options: {
+              style,
+              show: allShown,
+              detailsRow: true,
+              projectBadge: false,
+              projectName: true
+            }
+          },
+          null
+        ).content
+      )
+      expect(
+        drawn.some(({ node }) => node.el === 'RepoChip'),
+        style
+      ).toBe(false)
+      expect(
+        drawn.some(({ node }) => node.el === 'SshControl'),
+        style
+      ).toBe(true)
+      expect(
+        drawn.some(({ node }) => node.el === 'ProjectNameBadge'),
+        style
+      ).toBe(true)
+    }
+    for (const style of ['classic', 'compact']) {
+      const drawn = flatten(
+        compiled.render(
+          {
+            ...base,
+            options: {
+              style,
+              show: allShown,
+              detailsRow: true,
+              projectBadge: false,
+              projectName: true
+            }
+          },
+          null
+        ).content
+      )
+      expect(
+        drawn.some(({ node }) => node.el === 'RepoChip'),
+        style
+      ).toBe(true)
+    }
+  })
 })
