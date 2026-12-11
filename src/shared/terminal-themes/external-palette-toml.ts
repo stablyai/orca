@@ -61,6 +61,7 @@ export function parseExternalPaletteToml(
   }
 
   const raw: Record<string, string> = {}
+  const seenKeys = new Set<string>()
   for (const line of content.split(/\r?\n/)) {
     const trimmed = line.trim()
     if (!trimmed || trimmed.startsWith('#')) {
@@ -71,6 +72,10 @@ export function parseExternalPaletteToml(
       return null
     }
     const key = match[1].toLowerCase()
+    if (seenKeys.has(key)) {
+      return null
+    }
+    seenKeys.add(key)
     const value = (match[2] ?? match[3] ?? '').trim()
     if (RECOGNIZED_COLOR_KEYS.has(key)) {
       if (!STRICT_HEX_RE.test(value)) {

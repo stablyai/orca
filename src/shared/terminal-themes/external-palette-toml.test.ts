@@ -173,4 +173,44 @@ describe('parseExternalPaletteToml', () => {
       `)
     ).toBeNull()
   })
+
+  it('rejects duplicate keys', () => {
+    expect(
+      parseExternalPaletteToml(`
+        background = "#1a1b26"
+        background = "#000000"
+        foreground = "#a9b1d6"
+        blue = "#7aa2f7"
+      `)
+    ).toBeNull()
+
+    expect(
+      parseExternalPaletteToml(`
+        Background = "#1a1b26"
+        background = "#1a1b26"
+        foreground = "#a9b1d6"
+        blue = "#7aa2f7"
+      `)
+    ).toBeNull()
+
+    expect(
+      parseExternalPaletteToml(`
+        mode = "dark"
+        mode = "light"
+        background = "#1a1b26"
+        foreground = "#a9b1d6"
+        blue = "#7aa2f7"
+      `)
+    ).toBeNull()
+
+    expect(
+      parseExternalPaletteToml(`
+        orange = "#eb927b"
+        orange = "#ff9e64"
+        background = "#1a1b26"
+        foreground = "#a9b1d6"
+        blue = "#7aa2f7"
+      `)
+    ).toBeNull()
+  })
 })

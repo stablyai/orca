@@ -8,6 +8,7 @@ import {
   parseExternalPaletteToml
 } from '../../shared/terminal-themes/external-palette-toml'
 import {
+  MAX_TERMINAL_CUSTOM_THEMES,
   normalizeTerminalCustomThemes,
   TERMINAL_COLOR_KEYS,
   type TerminalCustomTheme
@@ -55,6 +56,8 @@ export function resolveExternalPaletteCandidates(
   const genericFile = join(configHome, 'orca', 'theme.toml')
   const omarchyFile = join(stateHome, 'omarchy', 'current', 'theme', 'colors.toml')
   const omarchyThemeDir = dirname(omarchyFile)
+  const omarchyCurrentDir = dirname(omarchyThemeDir)
+  const omarchyStateDir = dirname(omarchyCurrentDir)
 
   return [
     {
@@ -65,7 +68,7 @@ export function resolveExternalPaletteCandidates(
     {
       filePath: omarchyFile,
       sourceLabel: 'Omarchy',
-      watchDirs: [dirname(omarchyThemeDir), omarchyThemeDir]
+      watchDirs: [omarchyStateDir, omarchyCurrentDir, omarchyThemeDir]
     }
   ]
 }
@@ -74,10 +77,8 @@ function isSameExternalTheme(
   existing: TerminalCustomTheme | undefined,
   next: TerminalCustomTheme
 ): boolean {
-  if (!existing) {
-    return false
-  }
   if (
+    !existing ||
     existing.id !== next.id ||
     existing.name !== next.name ||
     existing.source !== next.source ||
@@ -86,19 +87,36 @@ function isSameExternalTheme(
   ) {
     return false
   }
-  for (const key of TERMINAL_COLOR_KEYS) {
-    if ((existing.terminal[key] ?? undefined) !== (next.terminal[key] ?? undefined)) {
-      return false
-    }
+  return TERMINAL_COLOR_KEYS.every(
+    (key) => (existing.terminal[key] ?? undefined) === (next.terminal[key] ?? undefined)
+  )
+}
+
+export function mergeExternalLivePalette(
+  currentRaw: GlobalSettings['terminalCustomThemes'],
+  parsed: TerminalCustomTheme,
+  importedAt: string = new Date().toISOString()
+): TerminalCustomTheme[] | null {
+  const currentThemes = normalizeTerminalCustomThemes(currentRaw)
+  const existingIndex = currentThemes.findIndex((theme) => theme.id === EXTERNAL_LIVE_THEME_ID)
+  if (isSameExternalTheme(currentThemes[existingIndex], parsed)) {
+    return null
   }
-  return true
+  if (existingIndex === -1 && currentThemes.length >= MAX_TERMINAL_CUSTOM_THEMES) {
+    return null
+  }
+  const nextEntry: TerminalCustomTheme = {
+    ...parsed,
+    importedAt
+  }
+  return existingIndex !== -1
+    ? currentThemes.map((theme, index) => (index === existingIndex ? nextEntry : theme))
+    : [...currentThemes, nextEntry]
 }
 
 function isMissingFileError(error: unknown): boolean {
-  if (typeof error !== 'object' || error === null || !('code' in error)) {
-    return false
-  }
-  return error.code === 'ENOENT' || error.code === 'ENOTDIR'
+  const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : null
+  return code === 'ENOENT' || code === 'ENOTDIR'
 }
 
 export function startLinuxExternalPaletteWatcher(
@@ -148,38 +166,64 @@ export function startLinuxExternalPaletteWatcher(
     }, debounceMs)
   }
 
+  const findNearestExistingDir = async (
+    targetDir: string
+  ): Promise<{ dir: string; ino: number } | null> => {
+    let cursor = targetDir
+    while (!disposed) {
+      try {
+        const dirStat = await stat(cursor)
+        if (dirStat.isDirectory()) {
+          return { dir: cursor, ino: dirStat.ino }
+        }
+      } catch {
+        // Walk up to the nearest existing ancestor for later discovery.
+      }
+      const parent = dirname(cursor)
+      if (parent === cursor) {
+        return null
+      }
+      cursor = parent
+    }
+    return null
+  }
+
   const refreshWatchers = async (): Promise<void> => {
+    const desired = new Map<string, number>()
     for (const dir of watchDirs) {
       if (disposed) {
         return
       }
-      let dirStat: Awaited<ReturnType<typeof stat>>
-      try {
-        dirStat = await stat(dir)
-      } catch {
+      const target = await findNearestExistingDir(dir)
+      if (target) {
+        desired.set(target.dir, target.ino)
+      }
+    }
+    if (disposed) {
+      return
+    }
+    for (const dir of watchers.keys()) {
+      if (!desired.has(dir)) {
         closeWatcher(dir)
-        continue
       }
-      if (!dirStat.isDirectory()) {
-        closeWatcher(dir)
-        continue
-      }
-      const existing = watchers.get(dir)
-      // Re-attach when an atomic directory/symlink swap replaces the inode under a watched path.
-      if (existing && existing.ino === dirStat.ino) {
-        continue
-      }
-      closeWatcher(dir)
+    }
+    for (const [dir, ino] of desired) {
       if (disposed) {
         return
       }
+      const existing = watchers.get(dir)
+      // Re-attach when an atomic directory/symlink swap replaces the inode under a watched path.
+      if (existing && existing.ino === ino) {
+        continue
+      }
+      closeWatcher(dir)
       try {
         const watcher = watch(dir, { persistent: false }, () => scheduleSync())
         watcher.on('error', () => {
           closeWatcher(dir)
           scheduleSync()
         })
-        watchers.set(dir, { watcher, ino: dirStat.ino })
+        watchers.set(dir, { watcher, ino })
       } catch {
         // Directory disappeared or is not watchable; skip without blocking startup.
       }
@@ -203,23 +247,6 @@ export function startLinuxExternalPaletteWatcher(
     return null
   }
 
-  const applyPaletteIfChanged = (parsed: TerminalCustomTheme): void => {
-    const currentThemes = normalizeTerminalCustomThemes(store.getSettings().terminalCustomThemes)
-    const existingIndex = currentThemes.findIndex((theme) => theme.id === EXTERNAL_LIVE_THEME_ID)
-    if (isSameExternalTheme(currentThemes[existingIndex], parsed)) {
-      return
-    }
-    const nextEntry: TerminalCustomTheme = {
-      ...parsed,
-      importedAt: new Date().toISOString()
-    }
-    const nextThemes =
-      existingIndex !== -1
-        ? currentThemes.map((theme, index) => (index === existingIndex ? nextEntry : theme))
-        : [...currentThemes, nextEntry]
-    store.updateSettings({ terminalCustomThemes: nextThemes }, { notifyListeners: true })
-  }
-
   const runSync = async (): Promise<void> => {
     if (disposed) {
       return
@@ -238,7 +265,10 @@ export function startLinuxExternalPaletteWatcher(
       if (disposed || !parsed) {
         return
       }
-      applyPaletteIfChanged(parsed)
+      const nextThemes = mergeExternalLivePalette(store.getSettings().terminalCustomThemes, parsed)
+      if (nextThemes) {
+        store.updateSettings({ terminalCustomThemes: nextThemes }, { notifyListeners: true })
+      }
     } finally {
       syncing = false
       if (resyncRequested && !disposed) {
