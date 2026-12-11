@@ -245,11 +245,13 @@ export function chunkTelegramHtml(html: string, maxChars = TELEGRAM_MAX_MESSAGE_
     const splitAt = findSafeSplitIndex(remaining, effectiveMax)
     const head = remaining.slice(0, splitAt)
     const openStack = scanOpenTags(head)
-    // Trailing spaces are content inside a code block.
-    const slice = openStack.some((tag) => tag.name === 'pre') ? head : head.trimEnd()
+    const inCodeBlock = openStack.some((tag) => tag.name === 'pre')
+    // Whitespace on either side of a code split belongs to the code.
+    const slice = inCodeBlock ? head : head.trimEnd()
     const closing = closingTagsFor(openStack)
     const reopen = openingTagsFor(openStack)
-    const tail = remaining.slice(splitAt).replace(/^\n+/, '')
+    const rawTail = remaining.slice(splitAt)
+    const tail = inCodeBlock ? rawTail : rawTail.replace(/^\n+/, '')
     const nextRemaining = tail ? `${reopen}${tail}` : ''
     const madeProgress = nextRemaining.length < remaining.length && slice.length > reopen.length
     if (!madeProgress || slice.length + closing.length > maxChars) {

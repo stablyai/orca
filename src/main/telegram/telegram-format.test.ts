@@ -73,6 +73,12 @@ describe('telegram-format', () => {
     ).toBe(true)
   })
 
+  it('keeps code line breaks when a fenced block spans messages', () => {
+    const code = `first_${'x'.repeat(46)}\n\nsecond_${'y'.repeat(18)}`
+    const chunks = chunkTelegramHtml(`<pre><code>${code}</code></pre>`, 96)
+    expect(chunks.map(stripTelegramHtml).join('')).toBe(code)
+  })
+
   it('keeps escaped table pipes, non-closing fence lines, and code inside link destinations literal', () => {
     const table = markdownToTelegramHtml('| Pattern | State |\n| --- | --- |\n| `a\\|b` | OK |')
     expect(table).toBe('• <b><code>a|b</code></b>\n  State: OK')
