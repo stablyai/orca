@@ -1180,6 +1180,7 @@ import {
   WindowReleaseParams
 } from './window-ownership/window-ownership-params'
 import {
+  WorkspaceCleanupApplyRulesParams,
   WorkspaceCleanupCodexHistoryDiskUsageParams,
   WorkspaceCleanupDeleteOldOrcaChatsParams,
   WorkspaceCleanupPreviewParams,
@@ -2551,6 +2552,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'window.list': null,
   'window.moveTabs': WindowMoveTabsParams,
   'window.release': WindowReleaseParams,
+  'workspaceCleanup.applyRules': WorkspaceCleanupApplyRulesParams,
   'workspaceCleanup.codexHistoryDiskUsage': WorkspaceCleanupCodexHistoryDiskUsageParams,
   'workspaceCleanup.deleteOldOrcaChats': WorkspaceCleanupDeleteOldOrcaChatsParams,
   'workspaceCleanup.getCachedScan': null,

@@ -366,7 +366,10 @@ function LinearIntegrationCardView({
         key={hostKey}
         open={dialogOpen}
         onOpenChange={setDialogOpen}
-        connectLabel="Add Linear access"
+        connectLabel={t(
+          'auto.components.settings.task.tracker.integration.cards.1a12e33fe5',
+          'Add Linear access'
+        )}
         host={connection.dialogHost}
         onConnected={() => setTestResultByWorkspace({})}
         overlayClassName="z-[110]"

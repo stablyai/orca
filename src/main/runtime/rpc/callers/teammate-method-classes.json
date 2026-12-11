@@ -1317,6 +1317,7 @@
     "window.list",
     "window.moveTabs",
     "window.release",
+    "workspaceCleanup.applyRules",
     "workspaceCleanup.codexHistoryDiskUsage",
     "workspaceCleanup.deleteOldOrcaChats",
     "workspaceCleanup.getCachedScan",

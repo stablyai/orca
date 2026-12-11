@@ -7,6 +7,7 @@ import {
   isGroupedUsagePool,
   type PoolGroupLabelIndex
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
+import { CURSOR_MODELS_BUCKET_NAME } from '../../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
 import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
@@ -40,6 +41,13 @@ import { formatCompactResetDuration, formatWindowLabel } from './rate-limit-wind
 import { formatPoolCardLabel } from './usage-pool-label'
 import { formatResetsInCaption } from './usage-reset-caption'
 import { UsageBar, UsageValue } from './usage-meter'
+
+export function formatCursorUsageBucketLabel(name: string, t: Translate = translate): string {
+  if (name === CURSOR_MODELS_BUCKET_NAME) {
+    return t('statusBar.usage.cursorModelsPool', 'Cursor Models')
+  }
+  return name
+}
 
 export function formatTimeAgo(ts: number, t: Translate = translate): string {
   const diff = Date.now() - ts
@@ -186,7 +194,9 @@ function ProviderRateLimitWindowSection({
     <div className="space-y-1.5" data-usage-window={label}>
       <div className="flex items-baseline justify-between gap-2">
         <span className="min-w-0 truncate">
-          <span className={`font-semibold ${textClass}`}>{label}</span>
+          <span className={`font-semibold ${textClass}`}>
+            {formatCursorUsageBucketLabel(label, t)}
+          </span>
           {caption ? <span className={mutedClass}>{` · ${caption}`}</span> : null}
         </span>
         <UsageValue

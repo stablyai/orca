@@ -15865,7 +15865,7 @@
             "b99c33cec5": "设置",
             "15c5d85706": "智能体",
             "1d47db9bf0": "没有启用智能体",
-            "c7ff8cef11": "检测剂...",
+            "c7ff8cef11": "正在检测智能体…",
             "013c9ac04a": "保存范围",
             "23280cbab1": "此模板不包含 {basePrompt}，因此智能体不会收到 Orca 的默认提示词",
             "5421a96acb": "保存并启动智能体",
@@ -22978,6 +22978,22 @@
           "noCredit": "此账户已没有剩余的 Codex 重置额度",
           "alreadyRedeemed": "该重置额度已被使用"
         }
+      },
+      "mcpApp": {
+        "closed": "{{server}} 应用已关闭",
+        "confirmRun": "运行",
+        "confirmSubtitle": "你的智能体在运行应用调用的工具前不会询问。",
+        "confirmTitle": "允许 {{server}} 应用运行 {{tool}} 吗？",
+        "exitFullscreen": "退出全屏",
+        "loading": "正在加载 {{server}} 应用",
+        "messageSend": "发送",
+        "messageTitle": "发送来自 {{server}} 应用的这条消息吗？",
+        "messageTrust": "在此聊天中不再对此应用询问",
+        "retry": "重试",
+        "show": "显示应用",
+        "stopped": "{{server}} 应用已停止",
+        "title": "{{server}} 应用",
+        "unavailable": "{{server}} 应用不可用"
       },
       "mcp": {
         "title": "MCP 服务器",
@@ -33679,7 +33695,7 @@
     "notNow": "以后再说",
     "global": {
       "title": "在 Windows 上运行 Windows 驱动器上的新项目",
-      "why": "你在 Windows 驱动器（如 C:\\）上添加的新项目默认在 WSL 中运行。Orca 将停止支持这种方式，因此选择“使用 Windows”后，Windows 驱动器上的新项目将在 Windows 上运行，Agent 可能需要你重新登录。",
+      "why": "你在 Windows 驱动器（如 C:\\）上添加的新项目默认在 WSL 中运行。Orca 将停止支持这种方式，因此选择“使用 Windows”后，Windows 驱动器上的新项目将在 Windows 上运行，智能体可能需要你重新登录。",
       "unaffected": "现有项目保持当前的运行时。WSL 内（\\\\wsl.localhost）的项目不受影响。",
       "useWindows": "使用 Windows",
       "dontAskAgain": "不再询问",

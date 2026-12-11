@@ -1,5 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { Socket } from 'node:net'
+import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import { ORCA_CLOUD_CALLBACK_RESPONSE_HEADERS } from './profile-cloud-callback-page'
 
 /** What one request to the callback path means for the flow waiting on it. */
@@ -238,7 +240,15 @@ export function serveLoopbackCallback<T>(
           return
         }
         if (settled || accepted) {
-          answer(response, 410, 'This sign-in already came back. Return to Orca.')
+          const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
+          answer(
+            response,
+            410,
+            translate(
+              'auth.callback.alreadyReturned',
+              'This sign-in already came back. Return to Orca.'
+            )
+          )
           return
         }
         const hit = options.read(url)
