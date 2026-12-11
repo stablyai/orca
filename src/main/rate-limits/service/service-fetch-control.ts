@@ -119,6 +119,14 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
     this.antigravityTargetUsageReads.abortAll()
   }
 
+  protected clearSwitchAccountChecks(prefix: string): void {
+    for (const key of this.switchAccountChecks.keys()) {
+      if (key.startsWith(prefix)) {
+        this.switchAccountChecks.delete(key)
+      }
+    }
+  }
+
   protected clearQueuedFetches(): void {
     this.clearSharedQueuedFetches()
     this.antigravityFetchQueued = null

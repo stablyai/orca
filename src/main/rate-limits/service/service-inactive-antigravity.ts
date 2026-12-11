@@ -44,7 +44,7 @@ export type InactiveAntigravityQueueHost = {
   publishAccounts: (accounts: AntigravityAccountUsage[], targetKey: string) => void
 }
 
-const canRunPass = (
+export const canRunPass = (
   h: InactiveAntigravityQueueHost,
   r: AntigravityAccountUsageRecorder | null
 ): r is AntigravityAccountUsageRecorder =>
@@ -52,6 +52,88 @@ const canRunPass = (
   h.target().runtime === 'host' &&
   h.isEnabled() &&
   Boolean(r?.readInactiveCandidates && r?.recordInactiveReadings)
+
+export const isWithinReadFloor = (
+  storedUpdatedAt: number | null,
+  lastReadAt: number | undefined,
+  force: boolean,
+  now: number
+): boolean => {
+  const latest = Math.max(
+    storedUpdatedAt !== null && storedUpdatedAt <= now ? storedUpdatedAt : Number.NEGATIVE_INFINITY,
+    lastReadAt ?? Number.NEGATIVE_INFINITY
+  )
+  const elapsed = now - latest
+  return elapsed >= 0 && elapsed < (force ? INACTIVE_FETCH_DEBOUNCE_MS : MIN_REFETCH_MS)
+}
+
+export async function prepareInactiveRunner(
+  host: InactiveAntigravityQueueHost,
+  signal: AbortSignal,
+  isCancelled: () => boolean
+) {
+  const runner = await prepareHostAntigravityRunner(antigravityCommandName(), {
+    networkProxySettings: host.networkProxySettings(),
+    signal
+  })
+  const version = runner && !isCancelled() ? await runner.verifyVersion() : null
+  return runner &&
+    version?.supported &&
+    hasReachedAppVersion(version.version, ANTIGRAVITY_MIN_INACTIVE_USAGE_VERSION) &&
+    !isCancelled()
+    ? runner
+    : null
+}
+
+export async function probeInactiveAccount(
+  host: InactiveAntigravityQueueHost,
+  account: { id: string; credentials: string },
+  runner: NonNullable<Awaited<ReturnType<typeof prepareInactiveRunner>>>,
+  signal: AbortSignal
+): Promise<{
+  outcome: Awaited<ReturnType<typeof fetchInactiveAntigravityAccountUsage>> | null
+  finishedAt: number
+}> {
+  const prevReadAt = host.state.lastReadAt.get(account.id)
+  host.state.lastReadAt.set(account.id, Date.now())
+  let outcome: Awaited<ReturnType<typeof fetchInactiveAntigravityAccountUsage>>
+  try {
+    outcome = await fetchInactiveAntigravityAccountUsage(account, runner, { signal })
+  } catch {
+    const finishedAt = Date.now()
+    host.state.lastReadAt.set(account.id, finishedAt)
+    return { outcome: null, finishedAt }
+  }
+  const finishedAt = Date.now()
+  if (outcome.kind === 'skipped') {
+    if (prevReadAt === undefined) {
+      host.state.lastReadAt.delete(account.id)
+    } else {
+      host.state.lastReadAt.set(account.id, prevReadAt)
+    }
+    return { outcome, finishedAt }
+  }
+  host.state.lastReadAt.set(account.id, finishedAt)
+  if (outcome.kind === 'sign-in-hold') {
+    host.state.signInHolds.set(account.id, outcome.refreshedCredentials ?? account.credentials)
+  } else if (outcome.kind === 'ok') {
+    host.state.signInHolds.delete(account.id)
+  }
+  return { outcome, finishedAt }
+}
+
+export const toInactiveRecordInput = (
+  account: { id: string; credentials: string },
+  outcome: Extract<
+    Awaited<ReturnType<typeof fetchInactiveAntigravityAccountUsage>>,
+    { refreshedCredentials: string | null }
+  >
+): InactiveAntigravityUsageRecordInput => ({
+  accountId: account.id,
+  originalCredentials: account.credentials,
+  refreshedCredentials: outcome.refreshedCredentials,
+  limits: outcome.kind === 'ok' ? outcome.limits : null
+})
 
 /** Joins an in-flight inactive Antigravity fetch or starts one; explicit refresh queues one forced pass. */
 export function startInactiveAntigravityFetch(
@@ -165,29 +247,17 @@ async function runInactiveAntigravityPass(
           host.state.signInHolds.delete(account.id)
         }
       }
-      const stored = account.storedReadingUpdatedAt
-      const lastReadAt = Math.max(
-        stored !== null && stored <= now ? stored : Number.NEGATIVE_INFINITY,
-        host.state.lastReadAt.get(account.id) ?? Number.NEGATIVE_INFINITY
-      )
-      const elapsed = now - lastReadAt
       // Hard 60 s floor per account even on explicit Refresh; 5 min floor on popover open.
-      return elapsed < 0 || elapsed >= (force ? INACTIVE_FETCH_DEBOUNCE_MS : MIN_REFETCH_MS)
+      return !isWithinReadFloor(
+        account.storedReadingUpdatedAt,
+        host.state.lastReadAt.get(account.id),
+        force,
+        now
+      )
     })
     const runner =
-      eligible.length === 0
-        ? null
-        : await prepareHostAntigravityRunner(antigravityCommandName(), {
-            networkProxySettings: host.networkProxySettings(),
-            signal
-          })
-    const version = runner && !isCancelled() ? await runner.verifyVersion() : null
-    if (
-      !runner ||
-      !version?.supported ||
-      !hasReachedAppVersion(version.version, ANTIGRAVITY_MIN_INACTIVE_USAGE_VERSION) ||
-      isCancelled()
-    ) {
+      eligible.length === 0 ? null : await prepareInactiveRunner(host, signal, isCancelled)
+    if (!runner) {
       return
     }
 
@@ -205,34 +275,23 @@ async function runInactiveAntigravityPass(
       if (isCancelled() || (await waitActiveIdle())) {
         break
       }
-      if (AGY_HOST_SELECTION.hasTrackedProcess(account.id)) {
+      if (
+        AGY_HOST_SELECTION.hasTrackedProcess(account.id) ||
+        (!force && host.state.signInHolds.get(account.id) === account.credentials) ||
+        isWithinReadFloor(null, host.state.lastReadAt.get(account.id), force, Date.now())
+      ) {
         continue
       }
       staggerNext = true
-      try {
-        const outcome = await fetchInactiveAntigravityAccountUsage(account, runner, { signal })
-        if (outcome.kind === 'unsupported-runtime' || isCancelled()) {
-          break
-        }
-        if (outcome.kind === 'skipped') {
-          continue
-        }
-        host.state.lastReadAt.set(account.id, Date.now())
-        if (outcome.kind === 'sign-in-hold') {
-          host.state.signInHolds.set(account.id, account.credentials)
-        } else if (outcome.kind === 'ok') {
-          host.state.signInHolds.delete(account.id)
-        }
-        if (outcome.kind === 'ok' || outcome.refreshedCredentials) {
-          pendingUpdates.push({
-            accountId: account.id,
-            originalCredentials: account.credentials,
-            refreshedCredentials: outcome.refreshedCredentials,
-            limits: outcome.kind === 'ok' ? outcome.limits : null
-          })
-        }
-      } catch {
-        // Isolate each account's failure so sibling accounts continue.
+      const { outcome } = await probeInactiveAccount(host, account, runner, signal)
+      if (!outcome || outcome.kind === 'skipped') {
+        continue
+      }
+      if (outcome.kind === 'unsupported-runtime' || isCancelled()) {
+        break
+      }
+      if (outcome.kind === 'ok' || outcome.refreshedCredentials) {
+        pendingUpdates.push(toInactiveRecordInput(account, outcome))
       }
       if (
         pendingUpdates.length >= INACTIVE_FLUSH_BATCH_SIZE ||

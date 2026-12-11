@@ -7,9 +7,7 @@ import {
   agyCooldownKey,
   collectAgyGroupResets,
   isAgyCredentialSignedIn,
-  pickAgySwitchCandidate,
-  readAgySwitchBackups,
-  type AgyQuotaGroup
+  readAgySwitchBackups
 } from '../../antigravity/agy-quota-group'
 import { antigravityChatSignIn } from '../../antigravity/antigravity-chat-account'
 import {
@@ -36,12 +34,18 @@ import {
   type AccountSwitchSettings,
   type AccountSwitchStatePatch
 } from './automatic-account-switch'
-import { restoreAutomaticSwitchStatePatch } from './automatic-switch-reason'
+import {
+  markAntigravityVaultAccountSignedOut,
+  persistRejectedSwitchAccounts,
+  recordHandledSwitchCuts,
+  restoreAutomaticSwitchStatePatch
+} from './automatic-switch-reason'
 import { automaticSwitchOutMarker } from './automatic-switch-onward'
 import { prepareAgyOnwardCut } from './automatic-switch-onward-cuts'
 import {
   agyCutAccount as sourceOf,
   agyCutId as cutIdOf,
+  createAgyCandidatePicker,
   queuedAgyCooldowns,
   readAgySwitchCuts,
   saveLateAgyCooldowns,
@@ -110,21 +114,22 @@ export async function switchAntigravityAfterLimit(
       return undefined
     }
     const homePath = resolveAntigravityHostHome(env, process.platform)
-    const candidateByGroup = new Map<AgyQuotaGroup, { accountId: string; label: string } | null>()
-    const pickCandidate = (group: AgyQuotaGroup) => {
-      if (!candidateByGroup.has(group)) {
-        const picked = pickAgySwitchCandidate(
-          snapshot.backups,
-          settings.accountCooldowns?.antigravity,
-          group,
-          hostTarget,
-          now,
-          STALE_THRESHOLD_MS
-        )
-        candidateByGroup.set(group, picked ?? null)
+    const rateLimits = deps.runtime.getUsageRateLimits()
+    const markRejected = (id: string, at: number) =>
+      markAntigravityVaultAccountSignedOut(service, id, at).then(() => undefined)
+    const pickCandidate = createAgyCandidatePicker(
+      snapshot.backups,
+      settings.accountCooldowns?.antigravity,
+      hostTarget,
+      now,
+      STALE_THRESHOLD_MS,
+      {
+        verifyAccount: rateLimits
+          ? (id, at) => rateLimits.verifyAccountForSwitch('antigravity', id, at)
+          : undefined,
+        isCurrent: stillValid
       }
-      return candidateByGroup.get(group) ?? undefined
-    }
+    )
 
     const reasons: AutomaticAccountSwitchSkip[] = []
     for (const { trigger, cutId, source, handle, group } of eligibleCuts) {
@@ -145,13 +150,23 @@ export async function switchAntigravityAfterLimit(
       if (onwardState.skip) {
         continue
       }
-      const candidate = snapshot.backups.length ? pickCandidate(group) : undefined
-      if (!candidate) {
-        await onwardState.pushReason(
-          snapshot.backups.length ? 'all-cooling-down' : snapshot.noBackupReason
-        )
+      const resolution = snapshot.backups.length
+        ? await pickCandidate(group)
+        : { reason: snapshot.noBackupReason }
+      if (!resolution || !stillValid()) {
+        return undefined
+      }
+      if ('reason' in resolution) {
+        await persistRejectedSwitchAccounts(resolution.rejected, markRejected)
+        if (!onward && (resolution.reason === 'could-not-check' || resolution.couldNotCheck)) {
+          deps.saveState(recordHandledSwitchCuts(deps.settings(), 'antigravity', [cutId]))
+          settings = deps.settings()
+          await deps.flushState()
+        }
+        await onwardState.pushReason(resolution.reason)
         continue
       }
+      const { candidate } = resolution
       const current = () => stillValid() && input.isCurrent(trigger)
       if (handle) {
         const transcript = await findAntigravitySessionTranscript({
@@ -282,6 +297,7 @@ export async function switchAntigravityAfterLimit(
           console.warn('[runtime] could not persist concurrent Antigravity quota resets', error)
         })
       }
+      await persistRejectedSwitchAccounts(resolution.rejected, markRejected)
       return outcome
     }
     return reasons.length && stillValid() ? { reasons } : undefined

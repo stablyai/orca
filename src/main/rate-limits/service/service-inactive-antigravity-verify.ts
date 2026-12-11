@@ -1,0 +1,115 @@
+import { localAccountRuntimeTargetKey } from '../../../shared/agent-accounts/local-account-runtime'
+import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
+import { isEligibleInactiveAntigravityCredential } from '../providers/antigravity/antigravity-inactive-account-usage'
+import { isAntigravityUsageRuntimeUnsupported } from '../providers/antigravity/antigravity-usage-fetcher'
+import {
+  canRunPass,
+  isWithinReadFloor,
+  prepareInactiveRunner,
+  probeInactiveAccount,
+  toInactiveRecordInput,
+  type InactiveAntigravityQueueHost
+} from './service-inactive-antigravity'
+import { STALE_THRESHOLD_MS, type SwitchAccountCheckResult } from './service-types'
+
+/** Single-account inactive usage check before an automatic switch; respects all holds and read floors. */
+export async function verifySingleInactiveAntigravityAccount(
+  host: InactiveAntigravityQueueHost,
+  accountId: string,
+  signal: AbortSignal
+): Promise<{ result: SwitchAccountCheckResult; aborted?: boolean }> {
+  const recorder = host.recorder()
+  const target = host.target()
+  const targetKey = localAccountRuntimeTargetKey(target)
+  if (!canRunPass(host, recorder) || isAntigravityUsageRuntimeUnsupported(targetKey)) {
+    return { result: { kind: 'skipped' } }
+  }
+  const startGeneration = host.antigravityGeneration()
+  const isCancelled = (): boolean =>
+    signal.aborted ||
+    host.isStopped() ||
+    !host.isEnabled() ||
+    host.antigravityGeneration() !== startGeneration ||
+    localAccountRuntimeTargetKey(host.target()) !== targetKey
+  const snapshot = await recorder.readInactiveCandidates!(target, signal)
+  if (isCancelled()) {
+    return { result: { kind: 'unchecked' }, aborted: true }
+  }
+  const account = snapshot.accounts.find((a) => a.id === accountId)
+  const skipActiveId =
+    snapshot.activeAccountId ?? (snapshot.hasActiveLogin ? snapshot.selectedAccountId : null)
+  if (
+    !account ||
+    account.id === skipActiveId ||
+    AGY_HOST_SELECTION.hasTrackedProcess(account.id) ||
+    !isEligibleInactiveAntigravityCredential(account.credentials)
+  ) {
+    return { result: { kind: 'skipped' } }
+  }
+  const held = host.state.signInHolds.get(account.id)
+  if (held === account.credentials) {
+    return { result: { kind: 'rejected', signedOutAt: Date.now() } }
+  }
+  if (held !== undefined) {
+    host.state.signInHolds.delete(account.id)
+  }
+  const now = Date.now()
+  if (
+    account.storedReading?.status === 'ok' &&
+    account.storedReading.error === null &&
+    now - account.storedReading.updatedAt <= STALE_THRESHOLD_MS
+  ) {
+    return { result: { kind: 'ok', reading: account.storedReading } }
+  }
+  if (
+    isWithinReadFloor(
+      account.storedReadingUpdatedAt,
+      host.state.lastReadAt.get(account.id),
+      false,
+      now
+    )
+  ) {
+    return { result: { kind: 'unchecked' } }
+  }
+  const runner = await prepareInactiveRunner(host, signal, isCancelled)
+  if (isCancelled()) {
+    return { result: { kind: 'unchecked' }, aborted: true }
+  }
+  if (!runner || AGY_HOST_SELECTION.hasTrackedProcess(account.id)) {
+    return { result: { kind: 'skipped' } }
+  }
+  if (host.state.signInHolds.get(account.id) === account.credentials) {
+    return { result: { kind: 'rejected', signedOutAt: Date.now() } }
+  }
+  if (isWithinReadFloor(null, host.state.lastReadAt.get(account.id), false, Date.now())) {
+    return { result: { kind: 'unchecked' } }
+  }
+  const { outcome, finishedAt } = await probeInactiveAccount(host, account, runner, signal)
+  if (!outcome) {
+    return { result: { kind: 'unchecked' } }
+  }
+  if (outcome.kind === 'skipped') {
+    return isCancelled()
+      ? { result: { kind: 'unchecked' }, aborted: true }
+      : { result: { kind: 'skipped' } }
+  }
+  if (outcome.kind === 'unsupported-runtime') {
+    return { result: { kind: 'skipped' } }
+  }
+  if (outcome.kind === 'ok' || outcome.refreshedCredentials) {
+    const updated = await recorder.recordInactiveReadings!(target, [
+      toInactiveRecordInput(account, outcome)
+    ]).catch(() => null)
+    if (updated && !isCancelled()) {
+      host.publishAccounts(updated, targetKey)
+    }
+  }
+  if (isCancelled()) {
+    return { result: { kind: 'unchecked' }, aborted: true }
+  }
+  return outcome.kind === 'sign-in-hold'
+    ? { result: { kind: 'rejected', signedOutAt: finishedAt } }
+    : outcome.kind === 'ok'
+      ? { result: { kind: 'ok', reading: outcome.limits } }
+      : { result: { kind: 'unchecked' } }
+}
