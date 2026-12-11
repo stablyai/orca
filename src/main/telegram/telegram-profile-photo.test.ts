@@ -1,19 +1,20 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as z from 'zod'
-import { BOT_AVATAR_FILE, mascotAvatar, uploadAvatar } from '../../shared/bot-avatar'
 import { BotSchema, type Bot } from '../../shared/bot-types'
-import { botSlackIconLook } from '../../shared/bots/bot-slack-icon'
 import type {
   ConnectorTelegramPairingPollResult,
   ConnectorTelegramPairingStartResult
 } from '../../shared/connector-bot-telegram-contract'
 import { detectImageFileSignature } from '../../shared/file-content/image-file-signature'
 import { readRasterImageDimensions } from '../../shared/file-preview/raster-image-dimensions'
-import { localBotHomeFilesystem } from '../bots/bot-home'
-import { BotSlackIcons } from '../bots/bot-slack-icon-store'
+import { PAIRED_REQUEST_PARAMS_MAX_BYTES } from '../../shared/remote-runtime/paired-request-budget'
+import {
+  BotTelegramStartPairing,
+  TELEGRAM_INITIAL_PHOTO_MAX_BASE64_CHARS
+} from '../../shared/rpc-contract/bots-connector-setup-params'
 import { encodePngRgba } from '../browser/cdp/commands/cdp-png-codec'
 import type { RpcContext } from '../runtime/rpc/core'
 import { BOT_TELEGRAM_METHODS } from '../runtime/rpc/methods/bots-telegram'
@@ -21,28 +22,24 @@ import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { TelegramBotApiClient } from './telegram-bot-api'
 import { TelegramCredentialStore } from './telegram-credential-store'
 import { TelegramHostService } from './telegram-host-service'
-import { convertAvatarToTelegramJpeg } from './telegram-profile-photo-jpeg'
-import { clearActiveTelegramPairings } from './telegram-setup-service'
+import { createTelegramPairingClient } from './telegram-pairing-client'
+import {
+  clearActiveTelegramPairings,
+  pollTelegramPairing,
+  startTelegramPairing
+} from './telegram-setup-service'
 import { TelegramStateStore } from './telegram-state-store'
 
 const TOKEN_A = ['910001', `TEST_ONLY_photo_a_${'a'.repeat(20)}`].join(':')
 const TOKEN_B = ['910002', `TEST_ONLY_photo_b_${'b'.repeat(20)}`].join(':')
 const TOKEN_C = ['910003', `TEST_ONLY_photo_c_${'c'.repeat(20)}`].join(':')
+const FIXED_NOW_MS = 1_700_000_000_000
 
-function patternedSquarePng(size: number, r: number, g: number, b: number, a = 255): Uint8Array {
-  const rgba = new Uint8Array(size * size * 4)
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const i = (y * size + x) * 4
-      const stripe = ((x >> 4) + (y >> 4)) & 1
-      rgba[i] = stripe ? r : Math.min(255, r + 40)
-      rgba[i + 1] = stripe ? g : Math.max(0, g - 20)
-      rgba[i + 2] = b
-      rgba[i + 3] = a
-    }
-  }
-  return encodePngRgba(size, size, rgba)
-}
+// Authentic 16x16 JFIF JPEGs (solid blue and solid red) produced by Apple ImageIO.
+const BLUE_JPEG_BASE64 =
+  '/9j/4AAQSkZJRgABAQAASABIAAD/4QBMRXhpZgAATU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAEKADAAQAAAABAAAAEAAAAAD/7QA4UGhvdG9zaG9wIDMuMAA4QklNBAQAAAAAAAA4QklNBCUAAAAAABDUHYzZjwCyBOmACZjs+EJ+/8AAEQgAEAAQAwEiAAIRAQMRAf/EAB8AAAEFAQEBAQEBAAAAAAAAAAABAgMEBQYHCAkKC//EALUQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+v/EAB8BAAMBAQEBAQEBAQEAAAAAAAABAgMEBQYHCAkKC//EALURAAIBAgQEAwQHBQQEAAECdwABAgMRBAUhMQYSQVEHYXETIjKBCBRCkaGxwQkjM1LwFWJy0QoWJDThJfEXGBkaJicoKSo1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoKDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uLj5OXm5+jp6vLz9PX29/j5+v/bAEMAAQEBAQEBAgEBAgMCAgIDBAMDAwMEBgQEBAQEBgcGBgYGBgYHBwcHBwcHBwgICAgICAkJCQkJCwsLCwsLCwsLC//bAEMBAgICAwMDBQMDBQsIBggLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLC//dAAQAAf/aAAwDAQACEQMRAD8A+b6KKK/0AP4fP//Z'
+const RED_JPEG_BASE64 =
+  '/9j/4AAQSkZJRgABAQAASABIAAD/4QBMRXhpZgAATU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAEKADAAQAAAABAAAAEAAAAAD/7QA4UGhvdG9zaG9wIDMuMAA4QklNBAQAAAAAAAA4QklNBCUAAAAAABDUHYzZjwCyBOmACZjs+EJ+/8AAEQgAEAAQAwEiAAIRAQMRAf/EAB8AAAEFAQEBAQEBAAAAAAAAAAABAgMEBQYHCAkKC//EALUQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+v/EAB8BAAMBAQEBAQEBAQEAAAAAAAABAgMEBQYHCAkKC//EALURAAIBAgQEAwQHBQQEAAECdwABAgMRBAUhMQYSQVEHYXETIjKBCBRCkaGxwQkjM1LwFWJy0QoWJDThJfEXGBkaJicoKSo1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoKDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uLj5OXm5+jp6vLz9PX29/j5+v/bAEMAAQEBAQEBAgEBAgMCAgIDBAMDAwMEBgQEBAQEBgcGBgYGBgYHBwcHBwcHBwgICAgICAkJCQkJCwsLCwsLCwsLC//bAEMBAgICAwMDBQMDBQsIBggLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLC//dAAQAAf/aAAwDAQACEQMRAD8A/O+iiivwc/1oP//Z'
 
 function makeFakeCloud(baseUrl: string, account: () => string | null = () => 'acct-1') {
   return {
@@ -60,12 +57,17 @@ function makeFakeCloud(baseUrl: string, account: () => string | null = () => 'ac
           : {})
       })
       if (!res.ok) {
-        return { ok: false as const, status: res.status, error: `http_${res.status}` }
+        return {
+          ok: false as const,
+          status: res.status,
+          error: `http_${res.status}`,
+          retryAfterMs: null
+        }
       }
       const parsed = schema.safeParse(JSON.parse((await res.text()) || 'null'))
       return parsed.success
         ? { ok: true as const, value: parsed.data }
-        : { ok: false as const, status: res.status, error: 'invalid_response' }
+        : { ok: false as const, status: res.status, error: 'invalid_response', retryAfterMs: null }
     }
   }
 }
@@ -81,7 +83,7 @@ const rpcMethod = (name: string) => {
 function makeBotRecord(
   id: string,
   name: string,
-  overrides: Partial<Pick<Bot, 'avatar' | 'avatarColor' | 'avatarOutfit' | 'telegramBots'>> = {}
+  overrides: Partial<Pick<Bot, 'avatar' | 'telegramBots'>> = {}
 ): Bot {
   return BotSchema.parse({
     id,
@@ -109,14 +111,11 @@ describe('Telegram initial profile photo on one-tap creation', () => {
   let host: TelegramHostService
   let credStore: TelegramCredentialStore
   let bots: Bot[]
-  let slackIcons: BotSlackIcons
-  let avatarFiles: Map<string, string>
   let currentAccount: string | null = 'acct-1'
 
   beforeEach(async () => {
     clearActiveTelegramPairings()
     dir = await mkdtemp(join(tmpdir(), 'orca-tg-photo-'))
-    avatarFiles = new Map()
     currentAccount = 'acct-1'
     fake = new FakeTelegramServer()
     for (const [token, id, firstName, username] of [
@@ -136,23 +135,7 @@ describe('Telegram initial profile photo on one-tap creation', () => {
     }
     await fake.start()
     process.env.ORCA_TELEGRAM_API_BASE_URL = fake.baseUrl
-
-    bots = [makeBotRecord('bot-scout', 'Scout', { avatar: uploadAvatar('v1') })]
-
-    slackIcons = new BotSlackIcons({
-      filesystem: localBotHomeFilesystem,
-      root: () => join(dir, 'slack-icons'),
-      bot: (botId) => {
-        const found = bots.find((b) => b.id === botId)
-        if (!found) {
-          throw new Error('bot_not_found')
-        }
-        return found
-      },
-      enabled: () => true,
-      serialize: (work) => work()
-    })
-
+    bots = [makeBotRecord('bot-scout', 'Scout')]
     credStore = new TelegramCredentialStore(join(dir, 'bots.enc'))
     host = new TelegramHostService({
       userDataPath: dir,
@@ -178,7 +161,7 @@ describe('Telegram initial profile photo on one-tap creation', () => {
 
   function makeCtx(): RpcContext {
     const cloud = makeFakeCloud(fake.baseUrl, () => currentAccount)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal runtime stub wired to real BotSlackIcons and avatar files
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal runtime stub for real BOT_TELEGRAM_METHODS RPC tests
     return {
       runtime: {
         telegramHost: host,
@@ -189,12 +172,7 @@ describe('Telegram initial profile photo on one-tap creation', () => {
           update: async (id: string, updater: (saved: Bot) => Partial<Bot>) => {
             bots = bots.map((b) => (b.id === id ? { ...b, ...updater(b) } : b))
             return bots.find((b) => b.id === id)!
-          },
-          readAvatarImage: async (botId: string) => {
-            const path = avatarFiles.get(botId)
-            return path ? localBotHomeFilesystem.readBytes(path) : null
-          },
-          slackIcons
+          }
         }
       }
     } as unknown as RpcContext
@@ -204,12 +182,16 @@ describe('Telegram initial profile photo on one-tap creation', () => {
     ctx: RpcContext,
     botId: string,
     token: string,
-    replaceTelegramBotId?: string
+    opts: { replaceTelegramBotId?: string; profilePhotoJpeg?: string } = {}
   ): Promise<ConnectorTelegramPairingPollResult> {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RPC handler union
     const started = (await rpcMethod('bots.telegram.startPairing').handler(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RPC params union
-      { botId, ...(replaceTelegramBotId ? { replaceTelegramBotId } : {}) } as never,
+      {
+        botId,
+        ...(opts.replaceTelegramBotId ? { replaceTelegramBotId: opts.replaceTelegramBotId } : {}),
+        ...(opts.profilePhotoJpeg ? { profilePhotoJpeg: opts.profilePhotoJpeg } : {})
+      } as never,
       ctx
     )) as { ok: true; value: ConnectorTelegramPairingStartResult } | { ok: false; error: string }
     if (!started.ok) {
@@ -234,92 +216,89 @@ describe('Telegram initial profile photo on one-tap creation', () => {
     return polled.value
   }
 
-  it('uploads an uploaded PNG picture once as a valid JPEG during new one-tap creation', async () => {
-    const uploadedPng = patternedSquarePng(1024, 32, 128, 224, 200)
-    const avatarPath = join(dir, BOT_AVATAR_FILE)
-    await writeFile(avatarPath, uploadedPng)
-    avatarFiles.set('bot-scout', avatarPath)
+  it('returns connected immediately while photo upload is delayed, then finishes upload in background', async () => {
+    let releaseUpload!: () => void
+    const uploadGate = new Promise<void>((resolve) => {
+      releaseUpload = resolve
+    })
+    let uploadEntered = false
+    fake.profilePhotos.setGate(TOKEN_A, 'setMyProfilePhoto', async () => {
+      uploadEntered = true
+      await uploadGate
+    })
 
-    const res = await runOneTapPairing(makeCtx(), 'bot-scout', TOKEN_A)
+    const res = await runOneTapPairing(makeCtx(), 'bot-scout', TOKEN_A, {
+      profilePhotoJpeg: BLUE_JPEG_BASE64
+    })
+    // Setup MUST return connected before the delayed photo request finishes.
     expect(res.status).toBe('connected')
+    expect(fake.profilePhotos.list(TOKEN_A)).toHaveLength(0)
 
-    const photoCalls = fake.recordedCalls.filter((c) => c.method === 'setMyProfilePhoto')
-    expect(photoCalls).toHaveLength(1)
-    expect(photoCalls[0]?.token).toBe(TOKEN_A)
+    await vi.waitFor(() => expect(uploadEntered).toBe(true), { timeout: 3000 })
+    releaseUpload()
 
-    const storedPhotos = fake.getBotProfilePhotos(TOKEN_A)
-    expect(storedPhotos).toHaveLength(1)
-    const uploadedJpeg = storedPhotos[0]!
-    expect(detectImageFileSignature(uploadedJpeg)?.mimeType).toBe('image/jpeg')
-    // Source 1024x1024 is downscaled to Telegram's 640x640 target edge.
-    expect(readRasterImageDimensions(uploadedJpeg)).toEqual({ width: 640, height: 640 })
+    await vi.waitFor(() => expect(fake.profilePhotos.list(TOKEN_A)).toHaveLength(1), {
+      timeout: 3000
+    })
+    const uploaded = fake.profilePhotos.list(TOKEN_A)[0]!
+    expect(Buffer.from(uploaded)).toEqual(Buffer.from(BLUE_JPEG_BASE64, 'base64'))
+    expect(detectImageFileSignature(uploaded)?.mimeType).toBe('image/jpeg')
+    expect(readRasterImageDimensions(uploaded)).toEqual({ width: 16, height: 16 })
 
     const api = new TelegramBotApiClient({ token: TOKEN_A, apiBaseUrl: fake.baseUrl })
     const fetched = await api.getUserProfilePhotos({ userId: 910001, limit: 1 })
     expect(fetched.total_count).toBe(1)
-    expect(fetched.photos[0]?.[0]).toMatchObject({ width: 640, height: 640 })
+    expect(fetched.photos[0]?.[0]).toMatchObject({ width: 16, height: 16 })
   })
 
-  it('uploads a default mascot picture from existing slackIcons storage on new one-tap creation', async () => {
-    bots = [
-      makeBotRecord('bot-scout', 'Scout', {
-        avatar: mascotAvatar('A1'),
-        avatarColor: '#1f2126',
-        avatarOutfit: null
-      })
-    ]
-    const look = botSlackIconLook(bots[0]!)!
-    const mascotPng = patternedSquarePng(512, 240, 140, 60)
-    expect(await slackIcons.store('bot-scout', look, mascotPng)).toBe(true)
+  it('keeps initial photo budget inside paired RPC frame limits and rejects non-JPG payloads safely', async () => {
+    expect(TELEGRAM_INITIAL_PHOTO_MAX_BASE64_CHARS).toBeLessThan(PAIRED_REQUEST_PARAMS_MAX_BYTES)
+    expect(
+      BotTelegramStartPairing.safeParse({
+        botId: 'bot-scout',
+        profilePhotoJpeg: 'A'.repeat(TELEGRAM_INITIAL_PHOTO_MAX_BASE64_CHARS + 4)
+      }).success
+    ).toBe(false)
 
-    const res = await runOneTapPairing(makeCtx(), 'bot-scout', TOKEN_A)
-    expect(res.status).toBe('connected')
-
-    expect(fake.recordedCalls.filter((c) => c.method === 'setMyProfilePhoto')).toHaveLength(1)
-    const stored = fake.getBotProfilePhotos(TOKEN_A)
-    expect(stored).toHaveLength(1)
-    expect(detectImageFileSignature(stored[0]!)?.mimeType).toBe('image/jpeg')
-    expect(readRasterImageDimensions(stored[0]!)).toEqual({ width: 512, height: 512 })
-  })
-
-  it('skips photo upload cleanly when agent has no picture or an emoji avatar', async () => {
-    bots = [
-      makeBotRecord('bot-scout', 'Scout', { avatar: null }),
-      makeBotRecord('bot-pip', 'Pip', { avatar: '🚀' })
-    ]
+    // Non-JPG (PNG) payload and headless (omitted photo) both connect cleanly without calling setMyProfilePhoto.
+    const pngBase64 = Buffer.from(encodePngRgba(16, 16, new Uint8Array(16 * 16 * 4))).toString(
+      'base64'
+    )
+    bots.push(makeBotRecord('bot-pip', 'Pip'))
     const ctx = makeCtx()
-    expect((await runOneTapPairing(ctx, 'bot-scout', TOKEN_A)).status).toBe('connected')
+    expect(
+      (await runOneTapPairing(ctx, 'bot-scout', TOKEN_A, { profilePhotoJpeg: pngBase64 })).status
+    ).toBe('connected')
     expect((await runOneTapPairing(ctx, 'bot-pip', TOKEN_B)).status).toBe('connected')
 
+    await new TelegramBotApiClient({ token: TOKEN_A, apiBaseUrl: fake.baseUrl }).getMe()
     expect(fake.recordedCalls.filter((c) => c.method === 'setMyProfilePhoto')).toHaveLength(0)
     expect(fake.recordedCalls.filter((c) => c.method === 'getUserProfilePhotos')).toHaveLength(0)
-    expect(fake.getBotProfilePhotos(TOKEN_A)).toHaveLength(0)
-    expect(fake.getBotProfilePhotos(TOKEN_B)).toHaveLength(0)
   })
 
   it('never overwrites an existing Telegram profile photo', async () => {
-    const avatarPath = join(dir, BOT_AVATAR_FILE)
-    await writeFile(avatarPath, patternedSquarePng(512, 10, 200, 100))
-    avatarFiles.set('bot-scout', avatarPath)
+    const existing = Buffer.from(RED_JPEG_BASE64, 'base64')
+    fake.profilePhotos.set(TOKEN_A, existing)
 
-    const existingPhoto = (await convertAvatarToTelegramJpeg(patternedSquarePng(512, 220, 40, 40)))!
-    fake.setBotProfilePhoto(TOKEN_A, existingPhoto)
-
-    const res = await runOneTapPairing(makeCtx(), 'bot-scout', TOKEN_A)
+    const res = await runOneTapPairing(makeCtx(), 'bot-scout', TOKEN_A, {
+      profilePhotoJpeg: BLUE_JPEG_BASE64
+    })
     expect(res.status).toBe('connected')
 
-    expect(fake.recordedCalls.filter((c) => c.method === 'getUserProfilePhotos')).toHaveLength(1)
+    await vi.waitFor(
+      () =>
+        expect(fake.recordedCalls.filter((c) => c.method === 'getUserProfilePhotos')).toHaveLength(
+          1
+        ),
+      { timeout: 3000 }
+    )
+    await new TelegramBotApiClient({ token: TOKEN_A, apiBaseUrl: fake.baseUrl }).getMe()
     expect(fake.recordedCalls.filter((c) => c.method === 'setMyProfilePhoto')).toHaveLength(0)
-    expect(fake.getBotProfilePhotos(TOKEN_A)).toHaveLength(1)
-    expect(Buffer.from(fake.getBotProfilePhotos(TOKEN_A)[0]!)).toEqual(Buffer.from(existingPhoto))
+    expect(Buffer.from(fake.profilePhotos.list(TOKEN_A)[0]!)).toEqual(existing)
   })
 
-  it('does not break pairing when photo upload or profile check fails, and redacts token in warnings', async () => {
+  it('never blocks or breaks pairing on upload failure, profile check error, or timeout, and redacts tokens', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const avatarPath = join(dir, BOT_AVATAR_FILE)
-    await writeFile(avatarPath, patternedSquarePng(512, 80, 90, 200))
-    avatarFiles.set('bot-scout', avatarPath)
-
     fake.injectNextError(TOKEN_A, 'setMyProfilePhoto', {
       status: 500,
       errorCode: 500,
@@ -327,46 +306,71 @@ describe('Telegram initial profile photo on one-tap creation', () => {
     })
 
     const ctx = makeCtx()
-    const res1 = await runOneTapPairing(ctx, 'bot-scout', TOKEN_A)
-    expect(res1.status).toBe('connected')
-    expect(bots[0]?.telegramBots).toHaveLength(1)
+    expect(
+      (await runOneTapPairing(ctx, 'bot-scout', TOKEN_A, { profilePhotoJpeg: BLUE_JPEG_BASE64 }))
+        .status
+    ).toBe('connected')
+    await vi.waitFor(() => expect(warnSpy).toHaveBeenCalledTimes(1), { timeout: 3000 })
     expect(warnSpy.mock.calls.flat().map(String).join('\n')).not.toContain(TOKEN_A.split(':')[1]!)
 
-    // If getUserProfilePhotos fails, fail safe (never blindly overwrite) and still finish pairing.
-    bots.push(makeBotRecord('bot-pip', 'Pip', { avatar: uploadAvatar('v1') }))
-    avatarFiles.set('bot-pip', avatarPath)
+    // getUserProfilePhotos failure fails safe (no overwrite) and leaves pairing connected.
+    bots.push(makeBotRecord('bot-pip', 'Pip'))
     fake.injectNextError(TOKEN_B, 'getUserProfilePhotos', {
       status: 502,
       errorCode: 502,
       description: 'Bad Gateway'
     })
-    const res2 = await runOneTapPairing(ctx, 'bot-pip', TOKEN_B)
-    expect(res2.status).toBe('connected')
+    expect(
+      (await runOneTapPairing(ctx, 'bot-pip', TOKEN_B, { profilePhotoJpeg: BLUE_JPEG_BASE64 }))
+        .status
+    ).toBe('connected')
+    await vi.waitFor(() => expect(warnSpy).toHaveBeenCalledTimes(2), { timeout: 3000 })
     expect(
       fake.recordedCalls.filter((c) => c.token === TOKEN_B && c.method === 'setMyProfilePhoto')
     ).toHaveLength(0)
 
-    // Corrupt avatar PNG on disk does not break pairing.
-    const corruptPath = join(dir, 'corrupt.png')
-    await writeFile(corruptPath, Buffer.from('not-a-valid-png'))
-    bots.push(makeBotRecord('bot-wren', 'Wren', { avatar: uploadAvatar('v1') }))
-    avatarFiles.set('bot-wren', corruptPath)
-    const res3 = await runOneTapPairing(ctx, 'bot-wren', TOKEN_C)
-    expect(res3.status).toBe('connected')
-    expect(
-      fake.recordedCalls.filter((c) => c.token === TOKEN_C && c.method === 'setMyProfilePhoto')
-    ).toHaveLength(0)
+    // Hung photo request times out cleanly in background without blocking pollTelegramPairing.
+    bots.push(makeBotRecord('bot-wren', 'Wren'))
+    let releaseHang!: () => void
+    const hang = new Promise<void>((resolve) => {
+      releaseHang = resolve
+    })
+    fake.profilePhotos.setGate(TOKEN_C, 'setMyProfilePhoto', () => hang)
+    const pairingClient = createTelegramPairingClient({
+      cloud: () => makeFakeCloud(fake.baseUrl)
+    })
+    const started = await startTelegramPairing(pairingClient, bots[2]!, undefined, FIXED_NOW_MS, {
+      account: 'acct-1',
+      profilePhotoJpeg: BLUE_JPEG_BASE64
+    })
+    expect(started.ok).toBe(true)
+    if (started.ok) {
+      fake.completePairing(started.value.pairingId, {
+        token: TOKEN_C,
+        botUsername: started.value.suggestedUsername,
+        ownerUserId: '5001'
+      })
+      const polled = await pollTelegramPairing({
+        pairingClient,
+        host,
+        updateBot: async (id, u) => {
+          bots = bots.map((b) => (b.id === id ? { ...b, ...u(b) } : b))
+        },
+        pairingId: started.value.pairingId,
+        apiBaseUrl: fake.baseUrl,
+        now: FIXED_NOW_MS,
+        getCurrentAccount: () => 'acct-1',
+        initialPhotoTimeoutMs: 60
+      })
+      expect(polled.status).toBe('connected')
+      await vi.waitFor(() => expect(warnSpy).toHaveBeenCalledTimes(3), { timeout: 3000 })
+    }
+    releaseHang()
   })
 
-  it('never uploads a photo on reconnect, manual token connect, webhook conflict clear, or startup', async () => {
-    const avatarPath = join(dir, BOT_AVATAR_FILE)
-    await writeFile(avatarPath, patternedSquarePng(512, 40, 160, 240))
-    avatarFiles.set('bot-scout', avatarPath)
-
-    // Seed an existing Telegram link for reconnect.
+  it('excludes reconnect, manual token, webhook conflict clear, startup, and already-stored credentials', async () => {
     bots = [
       makeBotRecord('bot-scout', 'Scout', {
-        avatar: uploadAvatar('v1'),
         telegramBots: [
           {
             telegramBotId: '910001',
@@ -378,11 +382,17 @@ describe('Telegram initial profile photo on one-tap creation', () => {
     ]
     const ctx = makeCtx()
 
-    // 1. Reconnect (replaceTelegramBotId set) must not upload a photo.
-    const reconnected = await runOneTapPairing(ctx, 'bot-scout', TOKEN_B, '910001')
-    expect(reconnected.status).toBe('connected')
+    // 1. Reconnect (replaceTelegramBotId set) ignores photo even if passed.
+    expect(
+      (
+        await runOneTapPairing(ctx, 'bot-scout', TOKEN_B, {
+          replaceTelegramBotId: '910001',
+          profilePhotoJpeg: BLUE_JPEG_BASE64
+        })
+      ).status
+    ).toBe('connected')
 
-    // 2. Manual pasted token must not upload a photo.
+    // 2. Manual token connect never uploads a photo.
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RPC handler union
     const manual = (await rpcMethod('bots.telegram.connectToken').handler(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RPC params union
@@ -391,7 +401,7 @@ describe('Telegram initial profile photo on one-tap creation', () => {
     )) as { ok: boolean }
     expect(manual.ok).toBe(true)
 
-    // 3. Startup with existing saved credentials must not backfill photos.
+    // 3. Startup/restart with saved credentials never backfills photos.
     host.stop()
     await host.poller.stopAll()
     const restarted = new TelegramHostService({
@@ -408,66 +418,76 @@ describe('Telegram initial profile photo on one-tap creation', () => {
     restarted.stop()
     await restarted.poller.stopAll()
 
-    // 4. Webhook conflict clear must not upload a photo.
-    bots.push(makeBotRecord('bot-pip', 'Pip', { avatar: uploadAvatar('v1') }))
-    avatarFiles.set('bot-pip', avatarPath)
-    fake.setWebhookUrl(TOKEN_A, 'https://example.invalid/webhook')
+    // 4. Existing credential in machine-wide bots.enc skips initial photo upload.
+    await credStore.saveBot({
+      telegramBotId: '910001',
+      botToken: TOKEN_A,
+      botUsername: 'scout_photo_bot',
+      botId: 'other-profile-agent'
+    })
+    bots.push(makeBotRecord('bot-pip', 'Pip'))
+    expect(
+      (await runOneTapPairing(ctx, 'bot-pip', TOKEN_A, { profilePhotoJpeg: BLUE_JPEG_BASE64 }))
+        .status
+    ).toBe('connected')
+
+    // 5. Webhook conflict clear skips initial photo upload.
+    fake.setWebhookUrl(TOKEN_C, 'https://example.invalid/webhook')
+    await host.detachBot('910003')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RPC handler union
     const started = (await rpcMethod('bots.telegram.startPairing').handler(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RPC params union
-      { botId: 'bot-pip' } as never,
+      { botId: 'bot-pip', profilePhotoJpeg: BLUE_JPEG_BASE64 } as never,
       ctx
     )) as { ok: true; value: ConnectorTelegramPairingStartResult }
     fake.completePairing(started.value.pairingId, {
-      token: TOKEN_A,
+      token: TOKEN_C,
       botUsername: started.value.suggestedUsername,
       ownerUserId: '5001'
     })
-    const conflict = await rpcMethod('bots.telegram.pollPairing').handler(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RPC params union
-      { pairingId: started.value.pairingId } as never,
-      ctx
-    )
-    expect(conflict).toMatchObject({ ok: true, value: { status: 'webhook_conflict' } })
-    const cleared = await rpcMethod('bots.telegram.clearWebhookAndConnect').handler(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RPC params union
-      { pairingId: started.value.pairingId } as never,
-      ctx
-    )
-    expect(cleared).toMatchObject({ ok: true, value: { status: 'connected' } })
+    expect(
+      await rpcMethod('bots.telegram.pollPairing').handler(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RPC params union
+        { pairingId: started.value.pairingId } as never,
+        ctx
+      )
+    ).toMatchObject({ ok: true, value: { status: 'webhook_conflict' } })
+    expect(
+      await rpcMethod('bots.telegram.clearWebhookAndConnect').handler(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RPC params union
+        { pairingId: started.value.pairingId } as never,
+        ctx
+      )
+    ).toMatchObject({ ok: true, value: { status: 'connected' } })
 
+    await new TelegramBotApiClient({ token: TOKEN_C, apiBaseUrl: fake.baseUrl }).getMe()
     expect(fake.recordedCalls.filter((c) => c.method === 'setMyProfilePhoto')).toHaveLength(0)
     expect(fake.recordedCalls.filter((c) => c.method === 'getUserProfilePhotos')).toHaveLength(0)
   })
 
   it('prevents cross-agent and cross-account photo leaks', async () => {
-    const avatarA = join(dir, 'avatar-a.png')
-    await writeFile(avatarA, patternedSquarePng(512, 20, 90, 230))
-    avatarFiles.set('bot-scout', avatarA)
-
     bots = [
-      makeBotRecord('bot-scout', 'Scout', { avatar: uploadAvatar('v1') }),
-      makeBotRecord('bot-pip', 'Pip', { avatar: null }),
-      makeBotRecord('bot-wren', 'Wren', { avatar: uploadAvatar('v1') })
+      makeBotRecord('bot-scout', 'Scout'),
+      makeBotRecord('bot-pip', 'Pip'),
+      makeBotRecord('bot-wren', 'Wren')
     ]
-    avatarFiles.set('bot-wren', avatarA)
-
     const ctx = makeCtx()
-    // Concurrent pairing of Scout (has photo) and Pip (no photo): no bleed into Pip.
     const [rScout, rPip] = await Promise.all([
-      runOneTapPairing(ctx, 'bot-scout', TOKEN_A),
+      runOneTapPairing(ctx, 'bot-scout', TOKEN_A, { profilePhotoJpeg: BLUE_JPEG_BASE64 }),
       runOneTapPairing(ctx, 'bot-pip', TOKEN_B)
     ])
     expect(rScout.status).toBe('connected')
     expect(rPip.status).toBe('connected')
-    expect(fake.getBotProfilePhotos(TOKEN_A)).toHaveLength(1)
-    expect(fake.getBotProfilePhotos(TOKEN_B)).toHaveLength(0)
+    await vi.waitFor(() => expect(fake.profilePhotos.list(TOKEN_A)).toHaveLength(1), {
+      timeout: 3000
+    })
+    expect(fake.profilePhotos.list(TOKEN_B)).toHaveLength(0)
 
-    // Account switch between startPairing and cached pollPairing retry: must not upload across accounts.
+    // Account switch between startPairing and cached pollPairing retry must not upload across accounts.
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RPC handler union
     const started = (await rpcMethod('bots.telegram.startPairing').handler(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RPC params union
-      { botId: 'bot-wren' } as never,
+      { botId: 'bot-wren', profilePhotoJpeg: BLUE_JPEG_BASE64 } as never,
       ctx
     )) as { ok: true; value: ConnectorTelegramPairingStartResult }
     fake.completePairing(started.value.pairingId, {
@@ -480,20 +500,45 @@ describe('Telegram initial profile photo on one-tap creation', () => {
       errorCode: 502,
       description: 'Bad Gateway'
     })
-    const first = await rpcMethod('bots.telegram.pollPairing').handler(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RPC params union
-      { pairingId: started.value.pairingId } as never,
-      ctx
-    )
-    expect(first).toMatchObject({ ok: true, value: { status: 'error' } })
+    expect(
+      await rpcMethod('bots.telegram.pollPairing').handler(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RPC params union
+        { pairingId: started.value.pairingId } as never,
+        ctx
+      )
+    ).toMatchObject({ ok: true, value: { status: 'error' } })
 
     currentAccount = 'acct-2'
-    const retried = await rpcMethod('bots.telegram.pollPairing').handler(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RPC params union
-      { pairingId: started.value.pairingId } as never,
-      ctx
-    )
-    expect(retried).toMatchObject({ ok: true, value: { status: 'connected' } })
-    expect(fake.getBotProfilePhotos(TOKEN_C)).toHaveLength(0)
+    expect(
+      await rpcMethod('bots.telegram.pollPairing').handler(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RPC params union
+        { pairingId: started.value.pairingId } as never,
+        ctx
+      )
+    ).toMatchObject({ ok: true, value: { status: 'connected' } })
+    await new TelegramBotApiClient({ token: TOKEN_C, apiBaseUrl: fake.baseUrl }).getMe()
+    expect(fake.profilePhotos.list(TOKEN_C)).toHaveLength(0)
+
+    // Account switch mid-flight while getUserProfilePhotos is pending also aborts setMyProfilePhoto.
+    currentAccount = 'acct-1'
+    let releaseCheck!: () => void
+    const checkGate = new Promise<void>((resolve) => {
+      releaseCheck = resolve
+    })
+    let checkEntered = false
+    fake.profilePhotos.setGate(TOKEN_B, 'getUserProfilePhotos', async () => {
+      checkEntered = true
+      await checkGate
+    })
+    await host.detachBot('910002')
+    const rPip2 = await runOneTapPairing(ctx, 'bot-pip', TOKEN_B, {
+      profilePhotoJpeg: BLUE_JPEG_BASE64
+    })
+    expect(rPip2.status).toBe('connected')
+    await vi.waitFor(() => expect(checkEntered).toBe(true), { timeout: 3000 })
+    currentAccount = 'acct-2'
+    releaseCheck()
+    await new TelegramBotApiClient({ token: TOKEN_B, apiBaseUrl: fake.baseUrl }).getMe()
+    expect(fake.profilePhotos.list(TOKEN_B)).toHaveLength(0)
   })
 })

@@ -1,82 +1,96 @@
-// One-time initial Telegram profile photo upload for newly created one-tap agents.
-import { parseBotAvatar } from '../../shared/bot-avatar'
-import type { Bot } from '../../shared/bot-types'
+// Non-blocking, one-time initial Telegram profile photo upload for newly created one-tap agents.
+import { extractTelegramBotIdFromToken } from '../../shared/connector-bot-telegram-contract'
+import { detectImageFileSignature } from '../../shared/file-content/image-file-signature'
+import { readRasterImageDimensions } from '../../shared/file-preview/raster-image-dimensions'
+import { TELEGRAM_INITIAL_PHOTO_MAX_BYTES } from '../../shared/rpc-contract/bots-connector-setup-params'
 import { redactTelegramTokenFromText } from './telegram-api-types'
 import { TelegramBotApiClient } from './telegram-bot-api'
 import type { TelegramHostService } from './telegram-host-service'
-import { convertAvatarToTelegramJpeg } from './telegram-profile-photo-jpeg'
 
 const INITIAL_PHOTO_TIMEOUT_MS = 10_000
+const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/
+const pendingPhotos = new Map<string, { jpeg: Uint8Array; account?: string | null }>()
 
-export type TelegramInitialPhotoSource = {
-  getBot: (botId: string) => Pick<Bot, 'id' | 'avatar' | 'avatarColor' | 'avatarOutfit'> | null
-  readAvatarImage: (botId: string) => Promise<Buffer | null>
-  readMascotIcon: (botId: string) => Promise<{ look: string; png: Buffer } | null>
+/** Decodes and validates a bounded `.JPG` base64 payload; returns undefined if absent or invalid. */
+export function decodeInitialTelegramJpeg(base64?: string): Uint8Array | undefined {
+  if (!base64 || base64.length % 4 !== 0 || !BASE64_PATTERN.test(base64)) {
+    return undefined
+  }
+  const bytes = Buffer.from(base64, 'base64')
+  const valid =
+    bytes.byteLength >= 4 &&
+    bytes.byteLength <= TELEGRAM_INITIAL_PHOTO_MAX_BYTES &&
+    detectImageFileSignature(bytes)?.mimeType === 'image/jpeg' &&
+    bytes.at(-2) === 0xff &&
+    bytes.at(-1) === 0xd9 &&
+    readRasterImageDimensions(bytes) !== null
+  return valid ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : undefined
 }
 
-export async function telegramCredentialExisted(
-  host: Pick<TelegramHostService, 'getCredential' | 'credentialStore'>,
-  telegramBotId: string | null
-): Promise<boolean> {
-  if (!telegramBotId) {
-    return false
+export function remember(
+  pairingId: string,
+  replaceTelegramBotId: string | undefined,
+  opts?: { account?: string | null; profilePhotoJpeg?: string }
+): void {
+  const jpeg = replaceTelegramBotId ? undefined : decodeInitialTelegramJpeg(opts?.profilePhotoJpeg)
+  if (jpeg) {
+    pendingPhotos.set(pairingId, {
+      jpeg,
+      ...(opts?.account !== undefined ? { account: opts.account } : {})
+    })
   }
-  return (
-    host.getCredential(telegramBotId) !== null ||
-    (await host.credentialStore.getBot(telegramBotId).catch(() => null)) !== null
+}
+
+export function forget(pairingId?: string): void {
+  if (pairingId === undefined) {
+    pendingPhotos.clear()
+  } else {
+    pendingPhotos.delete(pairingId)
+  }
+}
+
+export async function wasConnected(
+  host: Pick<TelegramHostService, 'getCredential' | 'credentialStore'>,
+  token: string
+): Promise<boolean> {
+  const id = extractTelegramBotIdFromToken(token)
+  return Boolean(
+    id &&
+    (host.getCredential(id) !== null ||
+      (await host.credentialStore.getBot(id).catch(() => null)) !== null)
   )
 }
 
-/** Reads the agent's existing PNG picture (uploaded or drawn mascot), or null when it has none. */
-export async function readAgentAvatarBytes(
-  source: TelegramInitialPhotoSource,
-  botId: string
-): Promise<Uint8Array | null> {
-  const bot = source.getBot(botId)
-  if (!bot) {
-    return null
-  }
-  const parsed = parseBotAvatar(bot.avatar)
-  if (parsed?.kind === 'upload') {
-    return await source.readAvatarImage(bot.id)
-  }
-  if (parsed?.kind === 'mascot') {
-    return (await source.readMascotIcon(bot.id))?.png ?? null
-  }
-  return null
-}
-
-/**
- * Sets the newly created Telegram account's profile photo once from the agent's existing Orca picture.
- * Never overwrites an existing Telegram photo, and never throws or breaks pairing on failure.
- */
+/** Uploads the initial photo once if Telegram has none; never overwrites and never throws. */
 export async function applyInitialTelegramProfilePhoto(params: {
   api: Pick<TelegramBotApiClient, 'getUserProfilePhotos' | 'setMyProfilePhoto'>
   telegramUserId: number
-  botId: string
-  photoSource: TelegramInitialPhotoSource
+  photoJpeg: Uint8Array
+  isStillEligible?: () => boolean
   timeoutMs?: number
 }): Promise<boolean> {
   try {
-    const raw = await readAgentAvatarBytes(params.photoSource, params.botId)
-    if (!raw || raw.byteLength === 0) {
+    if (params.isStillEligible && !params.isStillEligible()) {
       return false
     }
     const signal = AbortSignal.timeout(params.timeoutMs ?? INITIAL_PHOTO_TIMEOUT_MS)
-    // Verify the Telegram account has no profile photo yet; never overwrite an existing one.
     const existing = await params.api.getUserProfilePhotos({
       userId: params.telegramUserId,
       limit: 1,
       signal
     })
-    if (existing.total_count > 0 || existing.photos.length > 0) {
+    if (
+      existing.total_count > 0 ||
+      existing.photos.length > 0 ||
+      (params.isStillEligible && !params.isStillEligible())
+    ) {
       return false
     }
-    const jpeg = await convertAvatarToTelegramJpeg(raw)
-    if (!jpeg) {
-      return false
-    }
-    return await params.api.setMyProfilePhoto({ photo: jpeg, filename: 'avatar.jpg', signal })
+    return await params.api.setMyProfilePhoto({
+      photo: params.photoJpeg,
+      filename: 'avatar.jpg',
+      signal
+    })
   } catch (error) {
     const msg = redactTelegramTokenFromText(error instanceof Error ? error.message : String(error))
     console.warn('[telegram-setup] initial profile photo upload skipped:', msg)
@@ -84,41 +98,43 @@ export async function applyInitialTelegramProfilePhoto(params: {
   }
 }
 
-export async function maybeApplyInitialTelegramProfilePhoto(params: {
-  replaceTelegramBotId?: string
+/** Pops any remembered initial photo and launches the non-blocking upload if every guard passes. */
+export function launchIfNew(
+  p: {
+    pairingId: string
+    getCurrentAccount?: () => string | null | undefined
+    apiBaseUrl?: string
+    fetchFn?: typeof fetch
+    initialPhotoTimeoutMs?: number
+  },
+  token: string,
+  telegramBotId: string,
   existedBeforeConnect: boolean
-  startedAccount?: string | null
-  currentAccount?: string | null
-  photoSource?: TelegramInitialPhotoSource
-  telegramBotId: string
-  botId: string
-  token: string
-  apiBaseUrl?: string
-  fetchFn?: typeof fetch
-}): Promise<void> {
-  const accountMatches =
-    params.startedAccount === undefined ||
-    params.currentAccount === undefined ||
-    params.startedAccount === params.currentAccount
-  const telegramUserId = Number(params.telegramBotId)
+): void {
+  const photo = pendingPhotos.get(p.pairingId)
+  pendingPhotos.delete(p.pairingId)
+  const accountMatches = (): boolean => {
+    if (photo?.account === undefined || !p.getCurrentAccount) {
+      return true
+    }
+    const current = p.getCurrentAccount()
+    return current === undefined || photo.account === current
+  }
+  const telegramUserId = Number(telegramBotId)
   if (
-    params.replaceTelegramBotId ||
-    params.existedBeforeConnect ||
-    !accountMatches ||
-    !params.photoSource ||
+    !photo ||
+    existedBeforeConnect ||
+    !accountMatches() ||
     !Number.isSafeInteger(telegramUserId) ||
     telegramUserId <= 0
   ) {
     return
   }
-  await applyInitialTelegramProfilePhoto({
-    api: new TelegramBotApiClient({
-      token: params.token,
-      apiBaseUrl: params.apiBaseUrl,
-      fetchFn: params.fetchFn
-    }),
+  void applyInitialTelegramProfilePhoto({
+    api: new TelegramBotApiClient({ token, apiBaseUrl: p.apiBaseUrl, fetchFn: p.fetchFn }),
     telegramUserId,
-    botId: params.botId,
-    photoSource: params.photoSource
+    photoJpeg: photo.jpeg,
+    isStillEligible: accountMatches,
+    timeoutMs: p.initialPhotoTimeoutMs
   })
 }

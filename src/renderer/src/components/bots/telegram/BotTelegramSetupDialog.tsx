@@ -24,14 +24,10 @@ import {
   telegramTokenConnectLeftover,
   type TelegramSetupStep
 } from './telegram-setup-step'
-import {
-  prepareTelegramPairingAvatar,
-  waitForTelegramPairingAvatar
-} from './telegram-pairing-avatar'
+import { prepareTelegramPairingPhotoJpeg } from './telegram-pairing-avatar'
 
 const POLL_MS = 2_000
 const TICK_MS = 1_000
-const AVATAR_READY_WAIT_MS = 1_500
 
 async function runWithBusy(
   setBusy: (busy: boolean) => void,
@@ -76,11 +72,9 @@ export function BotTelegramSetupDialog({
   useEffect(() => {
     botRef.current = bot
   }, [bot])
-  const avatarReadyRef = useRef<Promise<void> | null>(null)
   const cancelActive = useCallback(() => {
     const id = pairingIdRef.current
     pairingIdRef.current = null
-    avatarReadyRef.current = null
     startSeq.current += 1
     if (id) {
       void calls.cancelPairing({ pairingId: id })
@@ -93,12 +87,16 @@ export function BotTelegramSetupDialog({
     cancelActive()
     const seq = startSeq.current
     dispatch({ type: 'reset' })
-    if (!replaceRef.current) {
-      avatarReadyRef.current = prepareTelegramPairingAvatar(botRef.current)
+    const profilePhotoJpeg = replaceRef.current
+      ? undefined
+      : await prepareTelegramPairingPhotoJpeg(botRef.current)
+    if (seq !== startSeq.current) {
+      return
     }
     const res = await calls.startPairing({
       botId: bot.id,
-      ...(replaceRef.current ? { replaceTelegramBotId: replaceRef.current } : {})
+      ...(replaceRef.current ? { replaceTelegramBotId: replaceRef.current } : {}),
+      ...(profilePhotoJpeg ? { profilePhotoJpeg } : {})
     })
     if (seq !== startSeq.current) {
       // Closed or restarted while starting: this pairing is nobody's, so cancel it.
@@ -160,14 +158,7 @@ export function BotTelegramSetupDialog({
     }
     return startTelegramPairingPollLoop({
       intervalMs: POLL_MS,
-      poll: async () => {
-        const pendingAvatar = avatarReadyRef.current
-        if (pendingAvatar) {
-          avatarReadyRef.current = null
-          await waitForTelegramPairingAvatar(pendingAvatar, AVATAR_READY_WAIT_MS)
-        }
-        return calls.pollPairing({ pairingId: activePairingId })
-      },
+      poll: () => calls.pollPairing({ pairingId: activePairingId }),
       onResult: (res) => {
         if (!res.ok) {
           dispatch({ type: 'error', error: res.error })
