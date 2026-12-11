@@ -58,7 +58,8 @@ function AgentRingsRow({
       section.accounts.every((a) => a.status === 'signedOut')
     const firstError = section.accounts.find((a) => a.errorMessage)?.errorMessage
     const tip = failed
-      ? firstError || t('auto.components.status.bar.UsageDetails.noReading', 'No reading')
+      ? firstError ||
+        t('auto.components.status.bar.UsageRosterPanel.usageUnavailable', 'Usage unavailable')
       : loading
         ? t('auto.components.status.bar.UsageDetails.readingUsage', 'Reading usage…')
         : signedOut
@@ -67,11 +68,9 @@ function AgentRingsRow({
               'auto.components.status.bar.UsageDetails.notCheckedTooltip',
               'Not checked · updates when the agent runs'
             )
-    const label = failed
-      ? t('auto.components.status.bar.UsageDetails.noReading', 'No reading')
-      : signedOut
-        ? t('auto.components.status.bar.UsageDetails.notSignedIn', 'Not signed in')
-        : t('auto.components.status.bar.UsageRosterPanel.notChecked', 'Not checked')
+    const label = loading
+      ? t('auto.components.status.bar.UsageDetails.readingUsage', 'Reading usage…')
+      : t('auto.components.status.bar.UsageRosterPanel.usageUnavailable', 'Usage unavailable')
     return (
       <div className="w-full">
         <div className="h-4" />
@@ -98,7 +97,7 @@ function AgentRingsRow({
             </TooltipContent>
           </Tooltip>
         </div>
-        <UsageDetailsCaption loading={loading}>{label}</UsageDetailsCaption>
+        <UsageDetailsCaption loading={false}>{label}</UsageDetailsCaption>
       </div>
     )
   }
@@ -249,8 +248,14 @@ export function UsageDetailsSubContentView({
                       ) : !hasUsageDetailsChart(section) ? (
                         <span className="ml-auto shrink-0 text-xs text-muted-foreground">
                           {section.anyLoading
-                            ? t('auto.components.status.bar.UsageDetails.updating', 'Updating…')
-                            : t('auto.components.status.bar.UsageDetails.noReading', 'No reading')}
+                            ? t(
+                                'auto.components.status.bar.UsageDetails.readingUsage',
+                                'Reading usage…'
+                              )
+                            : t(
+                                'auto.components.status.bar.UsageRosterPanel.usageUnavailable',
+                                'Usage unavailable'
+                              )}
                         </span>
                       ) : null}
                     </div>

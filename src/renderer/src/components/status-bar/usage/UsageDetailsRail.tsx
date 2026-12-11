@@ -188,12 +188,18 @@ export function UsageDetailsRail({
       {sections.map((section) => {
         const isActive = activeProvider === section.provider
         const metric = formatRailMetric(section, display)
+        const noReading = !section.balanceLabel && section.tightestRemaining > 100
+        const readingState = noReading
+          ? section.anyLoading
+            ? t('auto.components.status.bar.UsageDetails.readingUsage', 'Reading usage…')
+            : t('auto.components.status.bar.UsageRosterPanel.usageUnavailable', 'Usage unavailable')
+          : null
         return (
           <button
             key={section.provider}
             type="button"
             data-usage-rail-item={section.provider}
-            aria-label={section.name}
+            aria-label={readingState ? `${section.name}: ${readingState}` : section.name}
             aria-current={isActive ? 'location' : undefined}
             onClick={() => onSelect(section.provider)}
             className="relative flex w-11 cursor-pointer flex-col items-center gap-0.5 rounded-md py-[5px] text-foreground transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -211,7 +217,8 @@ export function UsageDetailsRail({
             <span
               className={cn(
                 'text-[10px] leading-tight tabular-nums',
-                metric.urgent ? 'text-destructive' : 'text-muted-foreground'
+                metric.urgent ? 'text-destructive' : 'text-muted-foreground',
+                noReading && section.anyLoading && 'animate-pulse motion-reduce:animate-none'
               )}
             >
               {metric.text}
