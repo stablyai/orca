@@ -30,12 +30,10 @@ export function createWorkerLaunchReceipt(args: {
   model?: string
   effort?: string
 }): OrchestrationWorkerLaunchReceipt {
-  const selection = {
-    agent: args.agent,
-    model: args.model ?? null,
-    effort: args.effort ?? null
-  }
-  return { requested: selection, effective: { ...selection } }
+  const receipt = createPendingWorkerLaunchReceipt(args)
+  return args.agent === 'opencode2' && args.model
+    ? receipt
+    : { ...receipt, effective: { ...receipt.requested } }
 }
 
 /** A chat worker launches with the model and effort its session was seeded with, not only those the caller asked for. */
@@ -119,7 +117,7 @@ export function settleWorkerLaunchPreferencesForMode(
   if (
     !agent ||
     mode === 'structured' ||
-    !isStructuredOnlyWorkerLaunchPreferences(agent) ||
+    !isStructuredOnlyWorkerLaunchPreferences(agent, true) ||
     (!launch.preferences?.model && !launch.preferences?.effort)
   ) {
     return { launch, warning }
@@ -150,7 +148,7 @@ export function resolveWorkerLaunchPreferences(args: {
   receipt: OrchestrationWorkerLaunchReceipt
   warning?: string
 } {
-  const checked = checkAgentLaunchModelPreferences(args)
+  const checked = checkAgentLaunchModelPreferences({ ...args, worker: true })
   if ('refusal' in checked) {
     if (args.inheritedLaunchPreferences && (args.model || args.effort)) {
       return {
@@ -221,6 +219,7 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
   if ((model || effort) && tuiAgent && (tuiAgent !== 'opencode' || createsWorktree)) {
     const checked = checkAgentLaunchModelPreferences({
       agent: tuiAgent,
+      worker: true,
       createsWorktree,
       model,
       effort

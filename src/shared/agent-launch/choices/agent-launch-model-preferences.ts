@@ -31,8 +31,18 @@ export type AgentLaunchModelPreferenceCheck =
   | { preferences: AgentLaunchPreferences | undefined }
   | { refusal: AgentLaunchModelPreferenceRefusal }
 
-export function isStructuredOnlyWorkerLaunchPreferences(agent: TuiAgent): boolean {
-  const catalog = getAgentSessionOptionLaunchCatalog(agent)
+const OPENCODE2_WORKER_LAUNCH_CATALOG: NonNullable<
+  ReturnType<typeof getAgentSessionOptionLaunchCatalog>
+> = { supportsWorkerLaunchPreferences: true, models: [], modelApply: {} }
+
+function workerLaunchCatalog(agent: TuiAgent) {
+  return agent === 'opencode2'
+    ? OPENCODE2_WORKER_LAUNCH_CATALOG
+    : getAgentSessionOptionLaunchCatalog(agent)
+}
+
+export function isStructuredOnlyWorkerLaunchPreferences(agent: TuiAgent, worker = false): boolean {
+  const catalog = worker ? workerLaunchCatalog(agent) : getAgentSessionOptionLaunchCatalog(agent)
   return Boolean(catalog?.supportsWorkerLaunchPreferences && !catalog.modelApply.launchArgs)
 }
 
@@ -45,6 +55,7 @@ export function checkAgentLaunchModelPreferences(args: {
   /** OpenCode model choices need a fresh terminal on a supported execution host. */
   openCodeModelLaunchSupported?: boolean
   createsWorktree?: boolean
+  worker?: boolean
   surface?: AgentLaunchSurface
   model?: string
   effort?: string
@@ -68,7 +79,9 @@ export function checkAgentLaunchModelPreferences(args: {
     )
   }
 
-  const catalog = getAgentSessionOptionLaunchCatalog(args.agent)
+  const catalog = args.worker
+    ? workerLaunchCatalog(args.agent)
+    : getAgentSessionOptionLaunchCatalog(args.agent)
   if (!catalog?.supportsWorkerLaunchPreferences) {
     return refuse(
       'invalid_argument',
