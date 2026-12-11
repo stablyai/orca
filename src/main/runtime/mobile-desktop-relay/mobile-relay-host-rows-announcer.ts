@@ -33,7 +33,17 @@ export type RelayHostRowsSources = Pick<
 > & {
   /** The servers as the desktop describes them now. */
   describe: () => Promise<DescribedRelayHost[]>
+  /** Decides when a coalesced notice reaches phones; absent, at once. */
+  noticeGate?: RowNoticeGate
 }
+
+/** `again` re-queues a notice heard while an earlier one was held. */
+export type RowNoticeGate = (
+  environmentId: string,
+  exact: boolean,
+  announce: () => void,
+  again: () => void
+) => void
 
 export function relayHostRowsSources(hosts: MobileDesktopRelayHosts): RelayHostRowsSources {
   return {
@@ -88,8 +98,15 @@ export class RelayHostRowsAnnouncer {
         if (!server) {
           return
         }
-        changed(toRuntimeExecutionHostId(environmentId))
-        this.armUnacknowledgedRelease(environmentId, server)
+        const announce = (): void => {
+          if (this.servers.get(environmentId) === server) {
+            changed(toRuntimeExecutionHostId(environmentId))
+            this.armUnacknowledgedRelease(environmentId, server)
+          }
+        }
+        const again = (): void => this.coalescer.schedule(environmentId)
+        const gate = this.sources.noticeGate ?? ((_id, _exact, now) => now())
+        gate(environmentId, this.heldByPlainReader(server.host), announce, again)
       },
       { flushMs: ROWS_FLUSH_MS, maxWaitMs: ROWS_MAX_WAIT_MS }
     )
