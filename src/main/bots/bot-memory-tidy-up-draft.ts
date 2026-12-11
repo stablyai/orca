@@ -168,12 +168,13 @@ export function checkTidyUpDraft(
       .filter((fact) => fact.date === null)
       .map((fact) => `- ${fact.text}`)
   )
+  // A pointer change for a topic that files nothing tonight waits with its lines.
+  const waits = (line: string): boolean => deferred.some((path) => line.includes(path))
   const change = {
-    // A new pointer to a topic that files nothing tonight waits with its lines.
-    added: diff.added.filter(({ line }) => !deferred.some((path) => line.includes(path))),
+    added: diff.added.filter(({ line }) => !waits(line)),
     removed: diff.removed.filter(({ line }) => {
       const key = keyOf(line) ?? ''
-      return !undated.has(key) && !unfiled.has(key)
+      return !undated.has(key) && !unfiled.has(key) && !waits(line)
     })
   }
   const filed = keysOf(filedLines)

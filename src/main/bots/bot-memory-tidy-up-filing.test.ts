@@ -62,4 +62,23 @@ describe('nightly memory tidy-up that files more than a night allows', () => {
     expect(after).toContain(pointer)
     expect(after).not.toContain(later)
   })
+
+  it('keeps an existing pointer when its new wording waits for its topic', () => {
+    const old = '- 2026-01-01 Later notes: memory/later.md'
+    const renamed = '- 2026-01-01 Later and project notes: memory/later.md'
+    const checked = checkTidyUpDraft(`${old}\n${before}`, {
+      index: `${pointer}\n${renamed}\n${lines(range(25, 40))}`,
+      topics: new Map([
+        ['older', range(0, TIDY_UP_MAX_FILED).map(fact)],
+        ['later', range(TIDY_UP_MAX_FILED, 25).map(fact)]
+      ]),
+      replaced: []
+    })
+    if ('refused' in checked) {
+      throw new Error(checked.refused)
+    }
+    const after = applyBotMemoryChange(`${old}\n${before}`, checked.plan.change)
+    expect(after).toContain(old)
+    expect(after).not.toContain(renamed)
+  })
 })
