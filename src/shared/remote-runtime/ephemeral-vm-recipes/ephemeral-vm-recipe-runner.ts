@@ -4,7 +4,11 @@ import { statSync } from 'node:fs'
 import type { OrcaVmRecipe } from '../../workspace-setup/orca-yaml-hook-types'
 import { parseEphemeralVmRecipeResult, type EphemeralVmRecipeResult } from './ephemeral-vm-recipes'
 import { getEphemeralVmRecipeCheckoutModeFailure } from './ephemeral-vm-recipe-checkout-mode'
-import { pickEphemeralVmFailureCode, type EphemeralVmFailure } from './ephemeral-vm-failure-copy'
+import {
+  ephemeralVmFailure,
+  pickEphemeralVmFailureCode,
+  type EphemeralVmFailure
+} from './ephemeral-vm-failure-copy'
 import { getEphemeralVmRecipeTimeoutSeconds } from './ephemeral-vm-recipe-timeouts'
 import { getRecipeStepFailure, runRecipeStep } from './ephemeral-vm-recipe-step'
 import { getEphemeralVmRecipeDestroyFailure } from './ephemeral-vm-recipe-destroy-result'
@@ -103,6 +107,25 @@ export async function runEphemeralVmRecipeStart(
 ): Promise<EphemeralVmRecipeStartResult> {
   validateRepoPath(args.repoPath)
   const context = buildRecipeContext(args.recipe, args.repoPath, args.context)
+  const pinFailure =
+    args.recipe.pinSourceRef === 'invalid'
+      ? ephemeralVmFailure('pinnedSourceInvalid')
+      : args.recipe.pinSourceRef === true &&
+          args.recipe.checkoutMode !== 'provisioned-root' &&
+          (!context.repoUrl || !context.ref || !context.expectedRefHead || !context.branch)
+        ? ephemeralVmFailure('pinnedSourceContextRequired')
+        : null
+  if (pinFailure) {
+    return {
+      ok: false,
+      context,
+      ...pinFailure,
+      exitCode: null,
+      signal: null,
+      stdout: '',
+      stderr: ''
+    }
+  }
   const processResult = await runRecipeStep(args, 'create', args.recipe.create, context)
 
   const stepFailure = getRecipeStepFailure(args.recipe, 'create', processResult)

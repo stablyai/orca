@@ -141,7 +141,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
           recipeId: activeEphemeralVmRecipeId,
           projectId: selectedWorkspaceTarget.target.projectId,
           ...(selectedRecipe?.checkoutMode ? { checkoutMode: selectedRecipe.checkoutMode } : {}),
-          ...(selectedRecipe?.pinSourceRef ? { pinSourceRef: true } : {})
+          ...(selectedRecipe?.pinSourceRef === true ? { pinSourceRef: true } : {})
         }
       }
 

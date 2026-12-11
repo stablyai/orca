@@ -49,7 +49,7 @@ export type OrcaVmRecipe = {
   name: string
   create: string
   checkoutMode?: EphemeralVmCheckoutMode
-  pinSourceRef?: boolean
+  pinSourceRef?: true | 'invalid'
   description?: string
   suspend?: string
   resume?: string

@@ -30,16 +30,25 @@ it('pins the selected tracking branch even when that branch and the local defaul
       head: selected,
       remoteUrl: 'https://fixture-token@example.invalid/org/repo'
     })
-    expect(getPinnedRecipeRepoUrl(source?.remoteUrl)).toBe('https://example.invalid/org/repo')
-    expect(await resolveProvisionedRootSource({ cwd: root }, undefined, 'main', true)).toBeNull()
-    if (!source) {
+    if (!source || 'unsupportedFetchMapping' in source) {
       throw new Error('Expected a pinned source')
     }
+    expect(getPinnedRecipeRepoUrl(source.remoteUrl)).toBe('https://example.invalid/org/repo')
+    expect(await resolveProvisionedRootSource({ cwd: root }, undefined, 'main', true)).toBeNull()
 
     await git(['update-ref', 'refs/remotes/upstream/topic/one', 'HEAD'], root)
+    await git(['update-ref', `refs/heads/${selected}`, 'HEAD'], root)
     const checkout = join(root, 'workspace')
     await addWorktree(root, checkout, 'workspace', source.head)
     expect((await git(['rev-parse', 'HEAD'], checkout)).stdout.trim()).toBe(selected)
+
+    await git(
+      ['config', 'remote.upstream.fetch', '+refs/heads/topic/one:refs/remotes/upstream/topic/one'],
+      root
+    )
+    expect(
+      await resolveProvisionedRootSource({ cwd: root }, undefined, 'upstream/topic/one', true)
+    ).toEqual({ unsupportedFetchMapping: true })
   } finally {
     vi.unstubAllEnvs()
     await cleanup()

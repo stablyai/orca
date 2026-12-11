@@ -1,9 +1,15 @@
+const FULL_COMMIT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i
+
 export type WorktreeBaseRefExists = (qualifiedRef: string) => Promise<boolean>
 
 export async function resolveWorktreeAddBaseRef(
   baseRef: string,
   refExists: WorktreeBaseRefExists
 ): Promise<string> {
+  if (FULL_COMMIT_ID.test(baseRef)) {
+    // Git worktree add can prefer a same-named branch over a bare object ID.
+    return `${baseRef}^{commit}`
+  }
   if (baseRef.startsWith('refs/')) {
     return baseRef
   }

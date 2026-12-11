@@ -14,6 +14,12 @@ export const EPHEMERAL_VM_FAILURE_COPY = {
   startRefUnresolved: 'Could not resolve provisioned-root start ref: {{ref}}',
   defaultStartRefUnresolved: 'Could not resolve a default provisioned-root start ref.',
   pinnedSourceChanged: 'The VM recipe source settings changed. Open the composer again and retry.',
+  pinnedSourceContextRequired:
+    'This recipe needs a pinned source. Use the workspace composer to test it.',
+  pinnedSourceInvalid:
+    'Set pinSourceRef to true or false in orca.yaml before creating a workspace.',
+  pinnedSourceMappingUnsupported:
+    "This recipe requires the remote's standard fetch mapping from refs/heads/* to refs/remotes/<remote>/*. Try a clone without --single-branch.",
   pinnedSourceUnresolved:
     'This recipe requires a remote branch with a supported Git URL. Select a remote branch and try again.',
   recipeExited: 'Recipe exited with code {{exitCode}}.',

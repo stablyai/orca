@@ -11,12 +11,14 @@ const REMOTE_REFS_PREFIX = 'refs/remotes/'
 
 const PROVISIONED_ROOT_SOURCE_REF_TIMEOUT_MS = 15_000
 
+type UnsupportedFetchMapping = { unsupportedFetchMapping: true }
+
 export async function resolveProvisionedRootSource(
   gitOptions: LocalDefaultBaseRefGitOptions & { signal?: AbortSignal },
   repoWorktreeBaseRef: string | undefined,
   requestedRef?: string,
   pinRemote = false
-): Promise<{ ref: string; head: string; remoteUrl?: string } | null> {
+): Promise<{ ref: string; head: string; remoteUrl?: string } | UnsupportedFetchMapping | null> {
   const resolveHead = async (ref: string): Promise<string | null> => {
     try {
       const { stdout } = await gitExecFileAsync(
@@ -49,6 +51,9 @@ export async function resolveProvisionedRootSource(
     gitOptions,
     pinRemote
   )
+  if (remoteSource && 'unsupportedFetchMapping' in remoteSource) {
+    return remoteSource
+  }
   return remoteSource ? { ...remoteSource, head } : pinRemote ? null : { ref, head }
 }
 
@@ -56,7 +61,7 @@ async function resolveRemoteSource(
   qualified: string,
   gitOptions: { cwd: string; wslDistro?: string; signal?: AbortSignal },
   pinRemote: boolean
-): Promise<{ ref: string; remoteUrl: string } | null> {
+): Promise<{ ref: string; remoteUrl: string } | UnsupportedFetchMapping | null> {
   if (!qualified.startsWith(REMOTE_REFS_PREFIX)) {
     return null
   }
@@ -84,7 +89,7 @@ async function resolveRemoteSource(
         }
       )
       if (fetch.trim().replace(/^\+/, '') !== `refs/heads/*:${REMOTE_REFS_PREFIX}${remote}/*`) {
-        return null
+        return { unsupportedFetchMapping: true }
       }
     }
     const { stdout: remoteUrl } = await gitExecFileAsync(['remote', 'get-url', remote], {

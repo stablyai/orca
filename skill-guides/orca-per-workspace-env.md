@@ -76,9 +76,10 @@ snapshot (step 5), and `create` boots from the authenticated snapshot they produ
    a recipe that lives only on a branch never appears as a "Run on" option. The doctor works on
    any branch; the picker needs `orca.yaml` on the primary branch.
 8. **Dry-run the doctor** — free and static.
-9. **[CHECKPOINT] Live self-test** — run the `--provision` loop until it passes.
-10. **[CHECKPOINT] Optional workspace test** — only if asked: create a workspace via the picker,
-    then verify sleep, wake, and delete.
+9. **[CHECKPOINT] Live self-test** — run the `--provision` loop until it passes. For pinned-source
+   recipes, use the workspace test instead; `--provision` has no selected source.
+10. **[CHECKPOINT] Workspace test** — only if asked: create a workspace via the picker, then verify
+    delete and, if the recipe supports it, sleep and wake.
 
 ## 2. Prerequisites
 
@@ -386,6 +387,12 @@ alone proves nothing. Resolve each `warn`, or say why you accept it, before spen
 
 `--provision` (or its synonym `--connect`) runs the recipe end to end: `create`, validation of the
 returned JSON, then `destroy`. Nothing is left running as long as `destroy` works.
+
+For recipes with `pinSourceRef: true`, run static `doctor` without `--provision`. To test the live
+path, use the workspace composer with a disposable fixture repository. Select a remote branch and
+create a new branch in the recipe environment. Check that the opened worktree starts at the selected
+commit, then delete the workspace and confirm that `destroy` ran. The CLI self-test does not get the
+composer's source selection and refuses to start a pinned recipe.
 
 Run it as a loop: read the `provisionTranscript` in the failed result, fix the script, re-run, until
 `ok` is `true`. Do not wait for the user to paste errors. How to read the transcript is in

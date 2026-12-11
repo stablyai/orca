@@ -107,6 +107,9 @@ export async function handleEphemeralVmProvision(
   if (!recipe) {
     return provisionFailure(ephemeralVmFailure('recipeNotFound', { recipeId: args.recipeId }))
   }
+  if (recipe.pinSourceRef === 'invalid') {
+    return provisionFailure(ephemeralVmFailure('pinnedSourceInvalid'))
+  }
   const controller = args.provisionId ? new AbortController() : null
   if (args.provisionId && controller) {
     activeProvisionControllers.set(args.provisionId, controller)
@@ -139,6 +142,9 @@ export async function handleEphemeralVmProvision(
       )
       if (controller?.signal.aborted) {
         return provisionFailure(ephemeralVmFailure('provisionCancelled'))
+      }
+      if (source && 'unsupportedFetchMapping' in source) {
+        return provisionFailure(ephemeralVmFailure('pinnedSourceMappingUnsupported'))
       }
       if (pinSourceRef && !source) {
         return provisionFailure(ephemeralVmFailure('pinnedSourceUnresolved'))

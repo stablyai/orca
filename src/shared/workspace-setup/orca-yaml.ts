@@ -133,21 +133,17 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
       }
       seenIds.add(id)
       const description = asTrimmedString(record.description)
-      const pinSourceRef = record.pinSourceRef
-      if (pinSourceRef !== undefined && typeof pinSourceRef !== 'boolean') {
+      const invalidPinSourceRef =
+        record.pinSourceRef !== undefined && typeof record.pinSourceRef !== 'boolean'
+      if (invalidPinSourceRef) {
         diagnostics.push({
           index,
           field: 'pinSourceRef',
           message: `Recipe "${id}" pinSourceRef must be true or false.`
         })
-        return null
       }
       const checkoutMode = asTrimmedString(record.checkoutMode)
-      if (
-        checkoutMode !== undefined &&
-        checkoutMode !== 'orca-worktree' &&
-        checkoutMode !== 'provisioned-root'
-      ) {
+      if (checkoutMode && checkoutMode !== 'orca-worktree' && checkoutMode !== 'provisioned-root') {
         diagnostics.push({
           index,
           field: 'checkoutMode',
@@ -184,8 +180,14 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
         id,
         name,
         create,
-        ...(checkoutMode ? { checkoutMode } : {}),
-        ...(pinSourceRef ? { pinSourceRef } : {}),
+        ...(checkoutMode === 'orca-worktree' || checkoutMode === 'provisioned-root'
+          ? { checkoutMode }
+          : {}),
+        ...(invalidPinSourceRef
+          ? { pinSourceRef: 'invalid' }
+          : record.pinSourceRef === true
+            ? { pinSourceRef: true }
+            : {}),
         ...(description ? { description } : {}),
         ...(suspend ? { suspend } : {}),
         ...(resume ? { resume } : {}),
