@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import SyncDatabase from '../sqlite/sync-database'
 import { writeCopilotUsageDatabase } from './copilot-usage-sqlite-fixture'
-import { COPILOT_SELECTED_COLUMNS, selectCopilotUsageRows } from './copilot-usage-row-queries'
+import { COPILOT_SELECTED_COLUMNS, iterateCopilotUsageRows } from './copilot-usage-row-queries'
 import { scanCopilotUsageDatabases } from './scanner'
 
 let root: string
@@ -54,26 +54,35 @@ describe('scanCopilotUsageDatabases', () => {
     ])
   })
 
-  it('counts every null event_id row instead of collapsing them', async () => {
+  it('counts every null event_id row, even when another store repeats its row ids', async () => {
     const copilotHome = join(root, 'copilot-home')
-    writeCopilotUsageDatabase(join(copilotHome, 'session-store.db'), [
+    const wslHome = join(root, 'wsl-home')
+    const rows = [
       { sessionId: 'session-1', inputTokens: 10, outputTokens: 1 },
       { sessionId: 'session-1', inputTokens: 20, outputTokens: 2 }
-    ])
+    ]
+    writeCopilotUsageDatabase(join(copilotHome, 'session-store.db'), rows)
+    writeCopilotUsageDatabase(join(wslHome, '.copilot', 'session-store.db'), rows)
 
-    const result = await scanCopilotUsageDatabases([], [], undefined, {
-      COPILOT_HOME: copilotHome
-    })
+    const result = await scanCopilotUsageDatabases(
+      [],
+      [],
+      undefined,
+      { COPILOT_HOME: copilotHome },
+      [wslHome]
+    )
 
-    const dbPath = result.processedDatabases[0]?.path
-    expect(dbPath).toBeTruthy()
-    // Fallback row ids are scoped per database so WSL stores cannot collapse on local row ids.
-    expect(result.processedDatabases[0]?.ownedEventKeys).toEqual([
-      `db:${dbPath}:id:session-1:1`,
-      `db:${dbPath}:id:session-1:2`
+    // Row-id fallbacks are local to one database: never claimed, deferred or persisted.
+    expect(
+      result.processedDatabases.map((database) => [
+        database.ownedEventKeys,
+        database.hasDeferredClaims
+      ])
+    ).toEqual([
+      [[], false],
+      [[], false]
     ])
-    expect(result.processedDatabases[0]?.hasDeferredClaims).toBe(false)
-    expect(result.sessions[0]).toMatchObject({ eventCount: 2, totalTokens: 33 })
+    expect(result.sessions[0]).toMatchObject({ eventCount: 4, totalTokens: 66 })
   })
 
   it('returns empty when the store is missing', async () => {
@@ -143,7 +152,7 @@ describe('scanCopilotUsageDatabases', () => {
       writer.prepare('UPDATE sessions SET summary = ?, repository = ?').run(sentinel, sentinel)
       writer.exec('ALTER TABLE assistant_usage_events ADD COLUMN message TEXT')
       writer.prepare('UPDATE assistant_usage_events SET message = ?').run(sentinel)
-      const rows = selectCopilotUsageRows(writer)
+      const rows = [...iterateCopilotUsageRows(writer)]
       expect(rows).toHaveLength(1)
       for (const key of Object.keys(rows[0] ?? {})) {
         expect(COPILOT_SELECTED_COLUMNS).toContain(key)

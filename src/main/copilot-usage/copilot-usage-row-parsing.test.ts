@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aggregateCopilotEvents } from './copilot-usage-aggregation'
+import { copilotUsageAggregation } from './copilot-usage-aggregation'
 import { parseCopilotUsageRow } from './copilot-usage-row-parsing'
 import type { CopilotUsageAttributedEvent, CopilotUsageRow } from './types'
 
@@ -90,7 +90,7 @@ describe('parseCopilotUsageRow', () => {
   })
 })
 
-describe('aggregateCopilotEvents', () => {
+describe('copilotUsageAggregation', () => {
   it('rolls daily and session totals for attributed events', () => {
     const events: CopilotUsageAttributedEvent[] = [
       {
@@ -139,7 +139,7 @@ describe('aggregateCopilotEvents', () => {
       }
     ]
 
-    const { sessions, dailyAggregates } = aggregateCopilotEvents(events)
+    const { sessions, dailyAggregates } = copilotUsageAggregation.aggregate(events)
     expect(sessions).toHaveLength(1)
     expect(sessions[0]?.eventCount).toBe(2)
     expect(sessions[0]?.totalTokens).toBe(180)

@@ -109,10 +109,10 @@ export function scanCopilotUsageDatabasesViaWorker(
   dailyAggregates: CopilotUsageDailyAggregate[]
 }> {
   return scanCopilotUsageOnWorker(
-    (body) =>
-      getSharedClient().scan(body.providerId === 'copilot' ? { ...body, wslHomeDirs } : body),
+    (body) => getSharedClient().scan(body),
     worktrees,
-    sourceCache
+    sourceCache,
+    wslHomeDirs
   )
 }
 

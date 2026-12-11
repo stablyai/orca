@@ -27,8 +27,6 @@ import type {
 const { finalizeSessions, mergeSessions, mergeDailyAggregates, sortDailyAggregates } =
   copilotUsageAggregation
 
-export { COPILOT_SQLITE_BUSY_TIMEOUT_MS } from './copilot-usage-wsl-sqlite-session-read'
-
 async function loadCopilotSessionStoreParsedEvents(
   dbPath: string
 ): Promise<CopilotUsageParsedEvent[]> {
@@ -51,23 +49,21 @@ export async function parseCopilotUsageDatabase(
   const parsedEvents = await loadCopilotSessionStoreParsedEvents(dbPath)
   const events: CopilotUsageAttributedEvent[] = []
   const ownedEventKeys: string[] = []
-  // Duplicate keys inside one store are a dedupe, not a deferral to another store.
   const seenEventKeys = new Set<string>()
   let hasDeferredClaims = false
   for (const parsed of parsedEvents) {
-    // Stable event_ids dedupe across stores; row-id fallbacks stay local to this database.
-    const ownershipKey = parsed.eventKey.startsWith('event:')
-      ? parsed.eventKey
-      : `db:${dbPath}:${parsed.eventKey}`
-    if (seenEventKeys.has(ownershipKey)) {
+    if (seenEventKeys.has(parsed.eventKey)) {
       continue
     }
-    seenEventKeys.add(ownershipKey)
-    if (options.claimEventKey && !options.claimEventKey(ownershipKey)) {
-      hasDeferredClaims = true
-      continue
+    seenEventKeys.add(parsed.eventKey)
+    // Only stable event_ids can repeat across stores; row-id fallback keys are local to this database.
+    if (parsed.eventKey.startsWith('event:')) {
+      if (options.claimEventKey && !options.claimEventKey(parsed.eventKey)) {
+        hasDeferredClaims = true
+        continue
+      }
+      ownedEventKeys.push(parsed.eventKey)
     }
-    ownedEventKeys.push(ownershipKey)
     const attributed = attributeUsageEvent(parsed, resolveWorktree)
     if (attributed) {
       events.push(attributed)
@@ -89,10 +85,7 @@ function canReusePersistedDatabase(
     previous !== undefined &&
     // A store that deferred events must reparse: their owner may have changed or vanished.
     previous.hasDeferredClaims === false &&
-    copilotDatabaseFingerprint(previous) === copilotDatabaseFingerprint(current) &&
-    Array.isArray(previous.sessions) &&
-    Array.isArray(previous.dailyAggregates) &&
-    Array.isArray(previous.ownedEventKeys)
+    copilotDatabaseFingerprint(previous) === copilotDatabaseFingerprint(current)
   )
 }
 

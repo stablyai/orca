@@ -5,10 +5,10 @@ import { iterateCopilotUsageRows } from './copilot-usage-row-queries'
 import type { CopilotUsageParsedEvent } from './types'
 
 /** Copilot CLI writes the ledger while it runs; wait briefly on its write lock instead of failing. */
-export const COPILOT_SQLITE_BUSY_TIMEOUT_MS = 5_000
+const COPILOT_SQLITE_BUSY_TIMEOUT_MS = 5_000
 
 /** WSL-share locks fail even when idle; waiting wastes the isolate deadline on a UNC path. */
-export function copilotSqliteBusyTimeoutMs(dbPath: string): number {
+function copilotSqliteBusyTimeoutMs(dbPath: string): number {
   return isWslUncPath(dbPath) ? 0 : COPILOT_SQLITE_BUSY_TIMEOUT_MS
 }
 

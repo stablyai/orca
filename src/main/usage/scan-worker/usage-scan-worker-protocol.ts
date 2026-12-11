@@ -47,7 +47,7 @@ export type UsageScanWorkerScanBody =
       operation: 'scan'
       providerId: 'copilot'
       /** Confirmed-running WSL homes resolved by the desktop; the worker never probes WSL itself. */
-      wslHomeDirs?: string[]
+      wslHomeDirs: string[]
       worktrees: UsageScanWorktreeRef[]
       sourceCache: UsageSourceCacheRef
     }

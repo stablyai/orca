@@ -72,7 +72,7 @@ export const createCopilotUsageSlice = createUsageProviderSlice<
   name: 'Copilot',
   initialScope: 'orca',
   initialRange: '30d',
-  getApi: (host) => withCopilotHostSupport(host, usageApiForHost(host, 'copilotUsage')),
+  getApi: (host) => withCopilotHostSupport(usageApiForHost(host, 'copilotUsage')),
   hasCachedData: (state) => state.hasAnyCopilotData
 })
 
