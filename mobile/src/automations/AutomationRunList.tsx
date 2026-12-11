@@ -122,50 +122,9 @@ export function AutomationRunsView(props: {
   const t = useMobileTranslation()
   const now = useNow(60_000, props.live)
   const { history } = props
-  const query = props.query.trim().toLocaleLowerCase()
-  const visible = history.runs.filter(
-    (run) =>
-      runMatchesOutcome(run, props.outcome) &&
-      (!query || run.title.toLocaleLowerCase().includes(query))
-  )
-  const loadMore =
-    history.cursor && props.connected
-      ? {
-          label: t('automations.mobile.loadMoreRuns', 'Load more runs'),
-          onPress: history.loadMore
-        }
-      : null
-  if (history.error && visible.length === 0) {
-    return (
-      <MobileLoadErrorState
-        error={history.error}
-        onRetry={props.connected && !history.loading ? history.reload : null}
-      />
-    )
-  }
-  if (history.loading && visible.length === 0) {
-    return <MobileStateView loading title={t('automations.mobile.loadingRuns', 'Loading runs…')} />
-  }
+  const visible = matchingAutomationRuns(history.runs, props.query, props.outcome)
   if (visible.length === 0) {
-    return (
-      <MobileStateView
-        icon={History}
-        title={
-          history.runs.length > 0
-            ? t('automations.mobile.noMatchingRuns', 'No matching runs')
-            : t('automations.mobile.noRunsYet', 'No runs yet')
-        }
-        message={
-          history.cursor
-            ? t(
-                'automations.mobile.noMatchingRunsInTheLoadedHistoryLoadMoreToContinue',
-                'No matching runs in the loaded history. Load more to continue.'
-              )
-            : null
-        }
-        action={loadMore}
-      />
-    )
+    return <AutomationRunsEmpty history={history} connected={props.connected} />
   }
   return (
     <>
@@ -185,6 +144,65 @@ export function AutomationRunsView(props: {
         ) : null}
       </SettingsSection>
     </>
+  )
+}
+
+/** The runs whose title matches the search and whose status matches the outcome filter. */
+export function matchingAutomationRuns(
+  runs: readonly MobileAutomationRun[],
+  query: string,
+  outcome: string
+): MobileAutomationRun[] {
+  const needle = query.trim().toLocaleLowerCase()
+  return runs.filter(
+    (run) =>
+      runMatchesOutcome(run, outcome) && (!needle || run.title.toLocaleLowerCase().includes(needle))
+  )
+}
+
+/** A Runs list with no matching run: why the read failed, its spinner, or why there are none. */
+export function AutomationRunsEmpty(props: {
+  history: AutomationRunObservation
+  connected: boolean
+}) {
+  const t = useMobileTranslation()
+  const { history } = props
+  const loadMore =
+    history.cursor && props.connected
+      ? {
+          label: t('automations.mobile.loadMoreRuns', 'Load more runs'),
+          onPress: history.loadMore
+        }
+      : null
+  if (history.error) {
+    return (
+      <MobileLoadErrorState
+        error={history.error}
+        onRetry={props.connected && !history.loading ? history.reload : null}
+      />
+    )
+  }
+  if (history.loading) {
+    return <MobileStateView loading title={t('automations.mobile.loadingRuns', 'Loading runs…')} />
+  }
+  return (
+    <MobileStateView
+      icon={History}
+      title={
+        history.runs.length > 0
+          ? t('automations.mobile.noMatchingRuns', 'No matching runs')
+          : t('automations.mobile.noRunsYet', 'No runs yet')
+      }
+      message={
+        history.cursor
+          ? t(
+              'automations.mobile.noMatchingRunsInTheLoadedHistoryLoadMoreToContinue',
+              'No matching runs in the loaded history. Load more to continue.'
+            )
+          : null
+      }
+      action={loadMore}
+    />
   )
 }
 
@@ -222,6 +240,9 @@ type RunFilters = ReturnType<typeof useAutomationRunFilters>
 export function AutomationRunsBar(props: {
   filters: RunFilters
   rows: readonly MobileAutomationRow[]
+  /** On Home, above its tab bar, which already keeps clear of the home indicator; Home also
+   *  learns how much it covers. */
+  overTabs?: { onCoveredHeightChange: (height: number) => void }
 }) {
   const t = useMobileTranslation()
   const insets = useSafeAreaInsets()
@@ -231,11 +252,11 @@ export function AutomationRunsBar(props: {
   return (
     <>
       <BottomSearchBar
-        grouped
+        grouped={!props.overTabs}
         value={filters.query}
         onChangeText={filters.setQuery}
         placeholder={t('automations.mobile.searchRuns', 'Search runs')}
-        bottomInset={insets.bottom}
+        bottomInset={props.overTabs ? 0 : insets.bottom}
         leading={{
           icon: SlidersHorizontal,
           accessibilityLabel:
@@ -245,7 +266,7 @@ export function AutomationRunsBar(props: {
           onPress: () => setOpen(true),
           badge: count
         }}
-        onCoveredHeightChange={filters.setBarHeight}
+        onCoveredHeightChange={props.overTabs?.onCoveredHeightChange ?? filters.setBarHeight}
       />
       <AutomationRunsFilterSheet
         visible={open}

@@ -2544,7 +2544,6 @@
       "connectDesktop": "請連線 {{desktop}}，才能檢視及執行自動化。",
       "emptyTitle": "排定代理程式工作",
       "newAutomation": "新增自動化",
-      "scheduled": "已排定",
       "showFor": "選擇要顯示自動化的電腦",
       "toggleFailed": "無法更新 {{name}}",
       "pairComputer": "請先配對電腦，才能檢視及執行自動化。",

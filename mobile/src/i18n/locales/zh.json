@@ -2533,7 +2533,6 @@
       "connectDesktop": "请连接 {{desktop}}，才能查看和运行自动化",
       "emptyTitle": "安排智能体工作",
       "newAutomation": "新建自动化",
-      "scheduled": "已计划",
       "showFor": "选择要显示自动化的桌面",
       "toggleFailed": "无法更新 {{name}}",
       "pairComputer": "请先配对一台电脑，才能查看和运行自动化",

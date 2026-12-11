@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { EVENT_ONLY_SCHEDULE } from '../../../src/shared/automation-event-triggers'
-import { automationNextRunShortLabel } from './automation-next-run-label'
+import {
+  automationNextRunShortLabel,
+  automationNextRunWhen,
+  automationShortDate
+} from './automation-next-run-label'
 import { automationScheduleText } from './automation-schedule-label'
 
 const t = (key: string, _fallback: string, options?: object) =>
@@ -42,5 +46,31 @@ describe('labels of an automation without a schedule', () => {
       'automations.botEvents.nextRun'
     )
     expect(automationScheduleText(unscheduled, t, 'en-GB')).toBe('automations.botTarget.noSchedule')
+  })
+})
+
+describe('the short next run of a row whose group already says it is upcoming', () => {
+  const now = new Date(2026, 11, 10, 12).getTime()
+  const at = (date: Date) => ({ ...unscheduled, once: { by: date.getTime() } })
+
+  it('names the day and time without "Next run"', () => {
+    expect(automationNextRunWhen(at(new Date(2026, 11, 10, 23, 51)), t, 'en-US', now)).toBe(
+      'automations.mobile.whenToday {"time":"11:51 PM"}'
+    )
+    expect(automationNextRunWhen(at(new Date(2026, 11, 11, 0, 9)), t, 'en-US', now)).toBe(
+      'automations.mobile.whenTomorrow {"time":"12:09 AM"}'
+    )
+    expect(automationNextRunWhen(at(new Date(2026, 11, 14, 8, 50)), t, 'en-US', now)).toBe(
+      'automations.mobile.whenWeekday {"day":"Monday","time":"8:50 AM"}'
+    )
+  })
+
+  it('drops the year only when it is this year', () => {
+    expect(automationShortDate(new Date(2026, 11, 24, 9).getTime(), 'en-US', now)).toBe(
+      'Dec 24, 9:00 AM'
+    )
+    expect(automationShortDate(new Date(2027, 0, 4, 9).getTime(), 'en-US', now)).toBe(
+      'Jan 4, 2027, 9:00 AM'
+    )
   })
 })

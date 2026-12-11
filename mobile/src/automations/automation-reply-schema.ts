@@ -56,12 +56,20 @@ const ownerItemSchema = z.object({
   )
 })
 // Read row by row like the desktop reader: a row this build can't read is left out, never the list.
+type ListedAutomation = {
+  automation: z.output<typeof automationSchema>
+  item: z.output<typeof ownerItemSchema>
+  /** A wait whose one run has started; older hosts don't say. */
+  fired?: boolean
+}
 export const automationListSchema = z
   .object({
     automations: salvagingArray(automationSchema),
-    items: salvagingArray(ownerItemSchema)
+    items: salvagingArray(ownerItemSchema),
+    firedWaits: z.array(z.string()).optional().catch(undefined)
   })
-  .transform((reply) => {
+  .transform((reply): ListedAutomation[] => {
+    const fired = new Set(reply.firedWaits)
     // Only exactly one readable owner attributes a row to this host; duplicates leave the row out.
     const owners = new Map<string, z.output<typeof ownerItemSchema> | null>()
     for (const item of reply.items) {
@@ -69,7 +77,9 @@ export const automationListSchema = z
     }
     return reply.automations.flatMap((automation) => {
       const item = owners.get(automation.id)
-      return item ? [{ automation, item }] : []
+      return item
+        ? [{ automation, item, ...(fired.has(automation.id) ? { fired: true } : {}) }]
+        : []
     })
   })
 export const runSchema = z.looseObject({

@@ -2616,7 +2616,6 @@
       "connectDesktop": "Conecte {{desktop}} para ver e executar automações.",
       "emptyTitle": "Agende o trabalho dos agentes",
       "newAutomation": "Nova automação",
-      "scheduled": "Agendadas",
       "showFor": "Mostrar automações de",
       "toggleFailed": "Não foi possível atualizar {{name}}",
       "pairComputer": "Pareie um desktop para ver e executar automações.",

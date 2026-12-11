@@ -2546,7 +2546,6 @@
       "connectDesktop": "自動化を表示・実行するには、{{desktop}} に接続してください。",
       "emptyTitle": "Agent の作業を予定",
       "newAutomation": "新しい自動化",
-      "scheduled": "スケジュール実行",
       "showFor": "自動化を表示するデスクトップ",
       "toggleFailed": "{{name}} を更新できませんでした",
       "pairComputer": "自動化を表示・実行するには、デスクトップとペアリングしてください。",

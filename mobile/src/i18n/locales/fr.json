@@ -2616,7 +2616,6 @@
       "connectDesktop": "Connectez {{desktop}} pour afficher et exécuter des automatisations.",
       "emptyTitle": "Planifier le travail des agents",
       "newAutomation": "Nouvelle automatisation",
-      "scheduled": "Planifiées",
       "showFor": "Afficher les automatisations de",
       "toggleFailed": "Impossible de mettre à jour {{name}}",
       "pairComputer": "Appairez un ordinateur pour afficher et exécuter des automatisations.",
