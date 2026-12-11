@@ -1,6 +1,7 @@
 // Project main-owned panes from layout, including older builds' spilled local tabs; paired-server workspaces remain window-mirrored (#18202).
 
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type {
   RuntimeSyncedLeaf,
@@ -182,6 +183,7 @@ export class TerminalSurfaceIndex {
     let routesRebuilt = false
     let routesUnchanged = true
     if (this.routesStale) {
+      recordLayoutFallback('surface_index.routes_rebuild')
       // Routing is read per workspace only here, as the layout stream reads it per write.
       this.routes = buildPartitionRoutes(loaded, (key) => this.homeOf(key))
       this.routesStale = false
@@ -232,9 +234,11 @@ export class TerminalSurfaceIndex {
       }
     }
     if (!routesRebuilt) {
+      recordLayoutFallback('surface_index.routes_rebuild')
       this.routes = buildPartitionRoutes(loaded, (key) => this.homeOf(key))
       this.projectedListingToken = listingToken
     }
+    recordLayoutFallback('surface_index.full_shares_rebuild')
     this.projectedTitles = titles
     this.projectedFrom = [...loaded]
     this.projectedHostIds = [...hostIds]
@@ -254,6 +258,7 @@ export class TerminalSurfaceIndex {
       return this.current
     }
     this.incremental = null
+    recordLayoutFallback('surface_index.whole_projection_fallback')
     const next = projectWholePartitionSurfaces(hostIds, loaded, this.routes, titles)
     // The workspaces count too: one that holds no terminal is still main's.
     const json = serializeWholeSurfaces(next)

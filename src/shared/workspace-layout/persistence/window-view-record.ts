@@ -16,6 +16,7 @@ import type { LoadedWorkspaceLayout } from './workspace-layout-load-types'
 import { nameBasedLoadContext } from './workspace-layout-minted-ids'
 import { collectLayoutLeafIdsInOrder } from '../terminal-topology/terminal-pane-tree'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
+import { recordLayoutFallback } from '../layout-fallback-counters'
 import type { WorkspaceLayoutModel } from '../workspace-layout-model'
 
 export { viewRecordWorkspacesOf } from './window-view-record-workspaces'
@@ -114,6 +115,9 @@ function loadWindowWorkspaces(
     ? tieWorkspaces([session], workspaces, [], hostId, { adaptiveCap: true })
     : null
   const slice = tied ? loadTiedSlice(hostId, session, tied, context, { forRead: true }) : null
+  if (!slice) {
+    recordLayoutFallback('window_view_record.whole_loader_load')
+  }
   return slice?.loaded ?? loadWorkspaceLayoutWithoutReport(hostId, session, context)
 }
 

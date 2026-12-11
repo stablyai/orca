@@ -1,6 +1,7 @@
 // PTY binding generation helpers for the thin workspace-layout runtime overlay.
 
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import { leafShareRef } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import {
@@ -71,6 +72,7 @@ export function collectGenerationOverlayKeys(
     }
     return
   }
+  recordLayoutFallback('runtime_overlay.unindexed_scan')
   const generationOf = store.getPtyBindingGeneration!
   for (const [wsKey, ws] of Object.entries(baseLoad.loaded.layout.workspaces)) {
     for (const tab of ws.tabs) {

@@ -18,6 +18,7 @@ import {
   withoutLayoutSessionFields
 } from '../../shared/workspace-layout/persistence/workspace-layout-beside'
 import { loadWorkspaceLayoutWithoutReport } from '../../shared/workspace-layout/persistence/workspace-layout-load'
+import { recordLayoutFallback } from '../../shared/workspace-layout/layout-fallback-counters'
 import { nameBasedLoadContext } from '../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import {
   patchStoredSession,
@@ -71,7 +72,8 @@ function storedWithViewRecord(
   save: WorkspaceSessionPatch,
   record: WindowViewRecord,
   touched?: TouchedSessionRecords,
-  computeKept = false
+  computeKept = false,
+  skipFallbackCounters = false
 ): { session: WorkspaceSessionState; kept?: WindowViewRecord } {
   const saved = { ...stored, ...save }
   const presentMaps = presentViewRecordMaps(record)
@@ -89,6 +91,9 @@ function storedWithViewRecord(
     adaptiveCap: true
   })
   const slice = tied ? loadTiedSlice(partition, stored, tied, context) : null
+  if (!slice && !skipFallbackCounters) {
+    recordLayoutFallback('window_view_save.whole_partition_load')
+  }
   const loaded = slice?.loaded ?? loadWorkspaceLayoutWithoutReport(partition, stored, context)
   // On a slice, keep the slice's narrow view fields so patching only diffs layout records (callers drop non-layout fields).
   const joined = saveWorkspaceLayout({
@@ -196,7 +201,8 @@ export function windowViewSaveForMainWithTouched(
       narrowed,
       actualSession: writtenSession,
       actualTouched: touched,
-      runFull: (fullTouched) => storedWithViewRecord(partition, stored, own, record, fullTouched)
+      runFull: (fullTouched) =>
+        storedWithViewRecord(partition, stored, own, record, fullTouched, false, true)
     })
   }
   const result = withMainLayoutFields(own, writtenSession, Object.keys(writtenSession))
@@ -308,7 +314,7 @@ export function windowViewPatchForMain(
       actualTouched: touched,
       actualUnkept: unkept,
       runFull: (fullTouched) =>
-        storedWithViewRecord(partition, stored, own, record, fullTouched, true)
+        storedWithViewRecord(partition, stored, own, record, fullTouched, true, true)
     })
   }
   // Replace only reconnect fields actually present in the patch.

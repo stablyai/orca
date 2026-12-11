@@ -2,6 +2,7 @@
 
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
@@ -40,6 +41,9 @@ export function readUnwatchedOverlaidPartition(
   }
   const bindingVersion = store?.getPtyBindingGenerationVersion?.(hostId)
   if (!ORCA_LAYOUT_OWNER_IS_MAIN || bindingVersion === undefined) {
+    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      recordLayoutFallback('projection.unwatched_whole_load')
+    }
     return loadWorkspaceLayoutWithoutReport(
       hostId,
       session,
@@ -163,6 +167,7 @@ export function refreshProjectedPartition(args: {
     })
     routeKeys = dirtyList
   } else {
+    recordLayoutFallback('projection.partition_whole_refresh')
     next = new ProjectedPartition(
       hostId,
       session,

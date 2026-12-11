@@ -6,6 +6,7 @@ import {
 } from '../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { loadWorkspaceLayoutWithoutReport } from '../../../shared/workspace-layout/persistence/workspace-layout-load'
+import { recordLayoutFallback } from '../../../shared/workspace-layout/layout-fallback-counters'
 import {
   leafShareRef,
   rowShareRef
@@ -193,6 +194,9 @@ export function collectPartitionedTabAndLeafIds(
     ? tieWorkspaces([stored], seedWorkspaces, seedRefs, partition, { adaptiveCap: true })
     : null
   const sliced = tied ? loadTiedSlice(partition, stored, tied, ctx, { forRead: true }) : null
+  if (!sliced) {
+    recordLayoutFallback('window_view_fence.partition_ids_whole_load')
+  }
   const loaded = sliced?.loaded ?? loadWorkspaceLayoutWithoutReport(partition, stored, ctx)
   for (const [workspaceKey, workspace] of Object.entries(loaded.layout.workspaces)) {
     const owned = isOwned(workspaceKey)

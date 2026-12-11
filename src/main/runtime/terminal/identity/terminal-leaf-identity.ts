@@ -1,5 +1,6 @@
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
+import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { runtimeLeafKey } from '../records/runtime-leaf-record-projection'
 import type {
@@ -171,6 +172,7 @@ export class TerminalLeafIdentity {
     this.leafRecords = replaced.next
     this.context.structureChanged()
     if (changedProcesslessLeaves === undefined) {
+      recordLayoutFallback('window_graph.processless_leaves_full_scan')
       for (const key of this.processlessLeafHandles.keys()) {
         if (this.leafRecords.get(key)?.ptyId !== null) {
           this.setProcesslessLeafHandle(key, undefined)

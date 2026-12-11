@@ -3,6 +3,10 @@
 
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import {
+  recordLayoutFallback,
+  type LayoutFallbackCounterName
+} from '../../../../shared/workspace-layout/layout-fallback-counters'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import type {
@@ -184,6 +188,10 @@ export function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds | 
   }
 }
 
+type SlicedLoadFallback =
+  | LayoutFallbackCounterName
+  | { unsliced: LayoutFallbackCounterName; sliceFallback: LayoutFallbackCounterName }
+
 const isOracleFullReplay = (): boolean =>
   (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
   isReplayingFullSlicedOracle()
@@ -193,7 +201,8 @@ export function loadSlicedLayout(
   hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
   items: readonly PaneCommandIds[] | null,
-  context: WorkspaceLayoutLoadContext
+  context: WorkspaceLayoutLoadContext,
+  fallback?: SlicedLoadFallback
 ): { loaded: LoadedWorkspaceLayout; sliced: boolean } {
   if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
     return { loaded: loadWorkspaceLayoutWithoutReport(hostId, session, context), sliced: false }
@@ -221,6 +230,15 @@ export function loadSlicedLayout(
   if (slice) {
     return { loaded: slice.loaded, sliced: true }
   }
+  if (!forceFull && fallback) {
+    recordLayoutFallback(
+      typeof fallback === 'string'
+        ? fallback
+        : sliceItems
+          ? fallback.sliceFallback
+          : fallback.unsliced
+    )
+  }
   return { loaded: loadWorkspaceLayoutWithoutReport(hostId, session, context), sliced: false }
 }
 
@@ -232,7 +250,10 @@ export function loadLayoutCommand(
   context: WorkspaceLayoutLoadContext
 ): { loaded: LoadedWorkspaceLayout; sliced: boolean } {
   const ids = ORCA_LAYOUT_OWNER_IS_MAIN ? layoutCommandSliceIds(command) : null
-  return loadSlicedLayout(hostId, session, ids ? [ids] : null, context)
+  return loadSlicedLayout(hostId, session, ids ? [ids] : null, context, {
+    unsliced: 'command_load.unsliced_command',
+    sliceFallback: 'command_load.slice_fallback'
+  })
 }
 
 export function slicedRecords(

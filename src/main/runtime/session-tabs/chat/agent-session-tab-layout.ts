@@ -3,6 +3,7 @@
 import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import { applyLayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-commands'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
@@ -152,6 +153,7 @@ export function withChatTabChanges(
       return null
     }
   }
+  recordLayoutFallback('chat_tab_changes.whole_partition_load')
   const loaded = loadWorkspaceLayoutWithoutReport(hostId, session, nameBasedLoadContext())
   const activeGroupId = loaded.desktopView.activeGroupIdByWorktree?.[worktreeId]
   let layout = loaded.layout

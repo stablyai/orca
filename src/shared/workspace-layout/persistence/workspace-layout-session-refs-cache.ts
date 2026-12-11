@@ -4,6 +4,7 @@ import { ReverseIndexedMap } from '../../collections/reverse-indexed-map'
 import type { WorkspaceSessionPartitionId } from '../../workspace-session/teammate-homes-session-partition'
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
+import { recordLayoutFallback } from '../layout-fallback-counters'
 import { workspaceKeys } from './workspace-layout-load'
 import { workspaceMembership } from './workspace-layout-load-slice'
 import {
@@ -205,6 +206,9 @@ export function cachedSessionRefs(
   ) {
     const local = buildFreshSessionRefs(session, keys, refsOf)
     return local ? { refs: local, keys: () => keys } : null
+  }
+  if (existing !== null || evictedSlotKeys.has(slotKey)) {
+    recordLayoutFallback('session_refs_cache.full_scan')
   }
   const prevSession = existing?.session ?? null
   const refs: SessionRefsIndex = existing ? existing.refs : new ReverseIndexedMap((value) => value)
