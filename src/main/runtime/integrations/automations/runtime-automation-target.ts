@@ -5,6 +5,7 @@ import type {
 } from '../../../../shared/automations/automation-definition'
 import type { Bot } from '../../../../shared/bot-types'
 import { assertHostBotsEnabled } from '../../../bots/bot-team-policy'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { hasExtraAgentArgs } from '../../../../shared/agent-launch/startup/automation-extra-agent-args'
@@ -110,14 +111,17 @@ export function requireAutomationBot(
   return bot
 }
 
-/** Again at the write: a bot deleted while a save awaited its lookups must not get the automation. */
+/** Refuse a bot or selected chat deleted while the save awaited its lookups. */
 export function assertAutomationBotAtWrite(
   store: RuntimeStore | null,
   target: AutomationBotTarget | null | undefined,
-  pendingOfferBotId?: string
+  pendingOfferBotId?: string,
+  resolvedPatch?: { bot?: AutomationBotTarget }
 ): void {
-  if (target) {
-    requireAutomationBot(store, target, pendingOfferBotId)
+  const bot = target ? requireAutomationBot(store, target, pendingOfferBotId) : null
+  const id = (resolvedPatch ? resolvedPatch.bot : target)?.chat?.sessionId
+  if (id && getStructuredAgentSessionHost()?.deps.store.refusesNewChatBinding(id)) {
+    throw new Error(botChatGone(bot?.name ?? 'This bot', id))
   }
 }
 

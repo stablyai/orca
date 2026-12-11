@@ -21,6 +21,7 @@ export async function readDeletedChats(
 export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
   /** Deleted chats: their ids are never reused, their conversations never listed or adopted. */
   readonly deletedChats: DeletedChats
+  private readonly strictChatForgets = new Set<string>()
 
   constructor(
     transactions: AgentSessionStoreTransactions,
@@ -129,17 +130,39 @@ export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
     forget: AgentSessionChatForget,
     check?: () => void
   ): Promise<boolean> {
-    const forgotten = await this.commitStoreCommand(
-      { kind: 'forget-chat', ...forget, legacyTabIds: this.transactions.legacySessionTabIds },
-      check
-    )
-    if (forgotten) {
-      this.deletedChats.add({
-        chatId: forget.chatId,
-        sessionIds: [...forget.sessionIds],
-        conversations: [...forget.conversations]
-      })
+    let guarding = false
+    try {
+      const forgotten = await this.commitStoreCommand(
+        { kind: 'forget-chat', ...forget, legacyTabIds: this.transactions.legacySessionTabIds },
+        forget.closedOnly
+          ? () => {
+              check?.()
+              // The last eligibility check and the SQLite result are separated by an await.
+              guarding = true
+              for (const id of forget.sessionIds) {
+                this.strictChatForgets.add(id)
+              }
+            }
+          : check
+      )
+      if (forgotten) {
+        this.deletedChats.add({
+          chatId: forget.chatId,
+          sessionIds: [...forget.sessionIds],
+          conversations: [...forget.conversations]
+        })
+      }
+      return forgotten
+    } finally {
+      if (guarding) {
+        for (const id of forget.sessionIds) {
+          this.strictChatForgets.delete(id)
+        }
+      }
     }
-    return forgotten
+  }
+
+  refusesNewChatBinding(sessionId: string): boolean {
+    return this.strictChatForgets.has(sessionId) || this.deletedChats.hasSession(sessionId)
   }
 }
