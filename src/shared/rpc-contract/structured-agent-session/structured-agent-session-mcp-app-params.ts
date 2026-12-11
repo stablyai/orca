@@ -1,0 +1,43 @@
+import * as z from 'zod'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import type {
+  McpAppSnapshot,
+  McpAppToolResult
+} from '../../native-chat/mcp-apps/native-chat-mcp-app'
+import { SessionId } from './structured-agent-session-identifiers'
+
+// The host reads the app's server from this journal row, never from the caller.
+const ItemId = lazyZodSchema(() => z.string().min(1).max(1024))
+const AppRow = { sessionId: SessionId, itemId: ItemId }
+
+export const AgentSessionMcpAppDocumentParams = lazyZodSchema(() => z.object(AppRow).strict())
+
+export const AgentSessionMcpAppCallToolParams = lazyZodSchema(() =>
+  z
+    .object({
+      ...AppRow,
+      name: z.string().min(1).max(512),
+      arguments: z.record(z.string(), z.unknown()),
+      confirmed: z.literal(true).optional()
+    })
+    .strict()
+)
+
+export const AgentSessionMcpAppReadResourceParams = lazyZodSchema(() =>
+  z.object({ ...AppRow, uri: z.string().min(1).max(4096) }).strict()
+)
+
+export type AgentSessionMcpAppDocumentResult =
+  | { ok: true; snapshot: McpAppSnapshot }
+  /** `gone`: the snapshot is no longer stored on the chat's host. */
+  | { ok: false; reason: 'not-an-app' | 'gone' }
+
+export type AgentSessionMcpAppRequestResult<T> =
+  | { ok: true; value: T }
+  | { ok: false; message: string }
+
+/** `confirm`: the agent would run this tool unasked, so the person confirms it, then the client asks again. */
+export type AgentSessionMcpAppCallToolResult =
+  | AgentSessionMcpAppRequestResult<McpAppToolResult>
+  | { ok: false; message: string; confirm: { tool: string } }
+export type AgentSessionMcpAppReadResourceResult = AgentSessionMcpAppRequestResult<unknown>
