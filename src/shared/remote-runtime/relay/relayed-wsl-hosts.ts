@@ -81,6 +81,22 @@ export function relayedWslHostOf(hostId: string | null | undefined): RelayedWslH
   return host?.kind === 'runtime' ? (views.get(host.environmentId) ?? null) : null
 }
 
+/** A machine lists a host it stopped idle as not relayable (nothing answers until it wakes), yet
+ *  it sleeps on purpose and a person's call wakes it: asleep, muted like a suspended VM, while its
+ *  machine is connected to wake it. */
+function relayedWslHostHealth(
+  view: RelayedWslHostView,
+  machine: ExecutionHostRegistryEntry['health'] | undefined
+): ExecutionHostRegistryEntry['health'] {
+  if (view.stopped) {
+    return 'disconnected'
+  }
+  if (view.idle) {
+    return machine === 'available' ? 'suspended' : 'disconnected'
+  }
+  return view.relay !== 'ready' ? 'disconnected' : (machine ?? 'connecting')
+}
+
 /** Names each relayed WSL host after its distro and the machine it runs on, which also decides its
  *  health: it is reachable only while that machine is, and only that machine ever starts it. */
 export function annotateRelayedWslHosts(hosts: Map<ExecutionHostId, ExecutionHostRegistryEntry>) {
@@ -97,15 +113,7 @@ export function annotateRelayedWslHosts(hosts: Map<ExecutionHostId, ExecutionHos
       detail: 'WSL host',
       ...(view.needsUpdate
         ? { health: 'blocked' as const, blockedReason: 'incompatible' as const }
-        : {
-            health:
-              view.relay !== 'ready' || view.stopped
-                ? ('disconnected' as const)
-                : // Asleep on purpose: muted like a suspended VM, and only a person wakes it.
-                  view.idle
-                  ? ('suspended' as const)
-                  : (paired?.health ?? 'connecting')
-          })
+        : { health: relayedWslHostHealth(view, paired?.health) })
     })
   }
 }

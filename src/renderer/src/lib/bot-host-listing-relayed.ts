@@ -55,7 +55,9 @@ export function listRelayedWslBotHosts(
       hosts.push({ hostId, state: 'live' })
     } else if (status) {
       updateNeeded.push(hostId)
-    } else if (previous.state(hostId) !== null) {
+    } else if (previous.state(hostId) !== null || host.idle || host.stopped) {
+      // Asleep or stopped on its machine: listed even if never seen, so Settings says why and
+      // offers its Wake rather than hiding the host.
       hosts.push({ hostId, state: 'offline' })
     }
   }

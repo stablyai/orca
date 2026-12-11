@@ -34769,7 +34769,8 @@
       "asleep": "Asleep on {{machine}}",
       "asleepShort": "Asleep",
       "wake": "Wake",
-      "wakeFailed": "Couldn’t wake {{distro}} on {{machine}}. Check it in Orca on {{machine}}."
+      "wakeFailed": "Couldn’t wake {{distro}} on {{machine}}. Check it in Orca on {{machine}}.",
+      "stopped": "Stopped. Start it in Orca on {{machine}}"
     }
   },
   "shell": {

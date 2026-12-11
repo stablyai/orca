@@ -58,3 +58,24 @@ it('shows a host its machine stopped idle as asleep, never as connected or disco
   annotateRelayedWslHosts(hosts)
   expect(hosts.get(hostId)?.health).toBe('suspended')
 })
+
+it('shows a host asleep as its machine lists it, unrelayable until woken, while the machine can wake it', () => {
+  const asleep = { ...view('Ubuntu'), idle: true as const, relay: 'unavailable' as const }
+  setRelayedWslHosts([asleep])
+  const hostId = toRuntimeExecutionHostId(asleep.environmentId)
+  const machineId = toRuntimeExecutionHostId('win')
+  const annotated = (machineHealth: ExecutionHostRegistryEntry['health']) => {
+    const hosts = new Map<ExecutionHostRegistryEntry['id'], ExecutionHostRegistryEntry>([
+      [
+        machineId,
+        { id: machineId, kind: 'runtime', label: 'win', detail: '', health: machineHealth }
+      ],
+      [hostId, { id: hostId, kind: 'runtime', label: 'x', detail: '', health: 'connecting' }]
+    ])
+    annotateRelayedWslHosts(hosts)
+    return hosts.get(hostId)?.health
+  }
+  expect(annotated('available')).toBe('suspended')
+  // Its machine is away: nothing can wake it from here.
+  expect(annotated('disconnected')).toBe('disconnected')
+})

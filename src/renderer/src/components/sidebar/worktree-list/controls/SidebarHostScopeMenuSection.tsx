@@ -64,6 +64,12 @@ function getHostMetadata(host: SidebarHostOption, t: Translate = translate): str
   if (relayed?.idle && host.health === 'suspended') {
     return t('hosts.relayedWsl.asleep', 'Asleep on {{machine}}', { machine: relayed.pairedName })
   }
+  if (relayed?.stopped) {
+    // Only its machine starts it: say where, not just that it is unreachable.
+    return t('hosts.relayedWsl.stopped', 'Stopped. Start it in Orca on {{machine}}', {
+      machine: relayed.pairedName
+    })
+  }
   const presenceLabel =
     host.presence === 'active'
       ? t(
