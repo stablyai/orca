@@ -9,6 +9,7 @@ import {
   Square
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   DropdownMenu,
@@ -38,6 +39,7 @@ import type {
   DropdownEntry
 } from '../../../../../../shared/source-control/dropdown/source-control-dropdown-item-types'
 import { CreateHostedReviewComposerFields } from './CreateHostedReviewComposerFields'
+import { CreateHostedReviewComposerHeading } from './CreateHostedReviewComposerHeading'
 import { getCreateButtonLabel } from './create-hosted-review-button-label'
 import {
   RIGHT_SIDEBAR_MORPHING_PRIMARY_BUTTON_CLASS,
@@ -56,6 +58,8 @@ export type CreateHostedReviewComposerProps = {
   imageUpload?: GitHubImageIntake
   imageUploadPending?: boolean
   className?: string
+  collapsed?: boolean
+  onCollapsedChange?: (collapsed: boolean) => void
   provider: HostedReviewProvider
   branch: string
   base: string
@@ -95,6 +99,8 @@ export function CreateHostedReviewComposer({
   imageUpload,
   imageUploadPending,
   className,
+  collapsed = false,
+  onCollapsedChange,
   provider,
   branch,
   base,
@@ -224,7 +230,10 @@ export function CreateHostedReviewComposer({
       variant="outline"
       size="xs"
       disabled={generateDisabled}
-      onClick={() => onGenerate()}
+      onClick={() => {
+        onCollapsedChange?.(false)
+        onGenerate()
+      }}
       className="text-[11px] disabled:hover:bg-background"
       aria-label={generateDetailsLabel}
     >
@@ -235,18 +244,37 @@ export function CreateHostedReviewComposer({
   const effectiveDropdownItems = dropdownItems ?? EMPTY_DROPDOWN_ITEMS
   const showDropdown = effectiveDropdownItems.length > 0 && onDropdownAction
 
+  const primaryLabel = getCreateButtonLabel(
+    {
+      isCreating: showCreatingProgress,
+      pushBeforeCreate,
+      draft: effectiveDraft,
+      stacked: effectiveStacked,
+      shortLabel: copy.shortLabel
+    },
+    t
+  )
+  const collapsedProgress = generating
+    ? t('auto.components.right.sidebar.SourceControl.9484270f45', 'Generating title & description…')
+    : showCreatingProgress
+      ? primaryLabel
+      : imageUploadPending
+        ? t('sourceControl.reviewComposer.uploading', 'Uploading images…')
+        : null
+
   return (
-    <div className={cn('px-3 pb-2', className)}>
-      <div className="space-y-3">
-        <div className="flex min-w-0 items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-1.5 text-xs">
-            <ReviewIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <span className="font-medium text-foreground">
-              {t('auto.components.right.sidebar.SourceControl.e1970d327d', 'New {{value0}}', {
-                value0: copy.reviewLabel
-              })}
-            </span>
-          </div>
+    <Collapsible open={!collapsed} onOpenChange={(open) => onCollapsedChange?.(!open)} asChild>
+      <div className={cn('space-y-3 px-3 pb-2', className)}>
+        <CreateHostedReviewComposerHeading
+          provider={provider}
+          reviewLabel={onCollapsedChange ? copy.shortLabel : copy.reviewLabel}
+          collapsed={collapsed}
+          onCollapsedChange={onCollapsedChange}
+          progress={collapsedProgress}
+          generateError={generateError}
+          createError={createError}
+          baseSearchError={baseSearchError}
+        >
           {aiGenerationEnabled ? (
             <Tooltip>
               {!generating && generateDisabled ? (
@@ -261,127 +289,120 @@ export function CreateHostedReviewComposer({
               </TooltipContent>
             </Tooltip>
           ) : null}
-        </div>
+        </CreateHostedReviewComposerHeading>
+        {/* Keep drafts and in-flight image intake mounted while reclaiming the sidebar space. */}
+        <CollapsibleContent forceMount asChild>
+          <div className="space-y-3 data-[state=closed]:hidden">
+            <CreateHostedReviewComposerFields
+              imageUpload={imageUpload}
+              copy={copy}
+              base={base}
+              setBase={setBase}
+              repoDefaultBase={repoDefaultBase}
+              title={title}
+              setTitle={setTitle}
+              body={body}
+              setBody={setBody}
+              draft={draft}
+              setDraft={setDraft}
+              supportsDraft={supportsDraft}
+              stacked={effectiveStacked}
+              setStacked={setStacked}
+              stackParentReview={stackedModeAvailable ? stackParentReview : null}
+              baseQuery={baseQuery}
+              setBaseQuery={setBaseQuery}
+              baseResults={baseResults}
+              setBaseResults={setBaseResults}
+              baseSearchPending={baseSearchPending}
+              baseSearchError={baseSearchError}
+              generateError={generateError}
+              createError={createError}
+              fieldsLocked={fieldsLocked}
+              generating={generating}
+              normalizedBase={normalizedBase}
+              strippedBranch={strippedBranch}
+              baseSameAsBranch={baseSameAsBranch}
+            />
 
-        <CreateHostedReviewComposerFields
-          imageUpload={imageUpload}
-          copy={copy}
-          base={base}
-          setBase={setBase}
-          repoDefaultBase={repoDefaultBase}
-          title={title}
-          setTitle={setTitle}
-          body={body}
-          setBody={setBody}
-          draft={draft}
-          setDraft={setDraft}
-          supportsDraft={supportsDraft}
-          stacked={effectiveStacked}
-          setStacked={setStacked}
-          stackParentReview={stackedModeAvailable ? stackParentReview : null}
-          baseQuery={baseQuery}
-          setBaseQuery={setBaseQuery}
-          baseResults={baseResults}
-          setBaseResults={setBaseResults}
-          baseSearchPending={baseSearchPending}
-          baseSearchError={baseSearchError}
-          generateError={generateError}
-          createError={createError}
-          fieldsLocked={fieldsLocked}
-          generating={generating}
-          normalizedBase={normalizedBase}
-          strippedBranch={strippedBranch}
-          baseSameAsBranch={baseSameAsBranch}
-        />
-
-        <div className={RIGHT_SIDEBAR_SPLIT_ACTION_ROW_CLASS}>
-          <Button
-            type="button"
-            size="xs"
-            disabled={createDisabled}
-            onClick={() => onPrimaryAction(effectiveStacked)}
-            className={cn(
-              'h-8 px-3 text-xs',
-              showDropdown && 'rounded-r-none',
-              RIGHT_SIDEBAR_MORPHING_PRIMARY_BUTTON_CLASS
-            )}
-            title={createDisabledReason ?? primaryAction.title}
-          >
-            {showCreatingProgress ? (
-              <RefreshCw className="size-3.5 animate-spin" />
-            ) : (
-              <ReviewIcon className="size-3.5" />
-            )}
-            <span className={RIGHT_SIDEBAR_PRIMARY_BUTTON_LABEL_CLASS}>
-              {getCreateButtonLabel(
-                {
-                  isCreating: showCreatingProgress,
-                  pushBeforeCreate,
-                  draft: effectiveDraft,
-                  stacked: effectiveStacked,
-                  shortLabel: copy.shortLabel
-                },
-                t
-              )}
-            </span>
-          </Button>
-          {showDropdown ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  type="button"
-                  size="xs"
-                  className={cn(
-                    'h-8 rounded-l-none border-l border-primary-foreground/20 px-1.5 shrink-0',
-                    createDisabled && 'opacity-50'
-                  )}
-                  aria-label={t(
-                    'auto.components.right.sidebar.SourceControl.c5e4175139',
-                    'More {{value0}} and remote actions',
-                    { value0: copy.reviewLabel }
-                  )}
-                  title={t(
-                    'auto.components.right.sidebar.SourceControl.4d6e1fd7f3',
-                    'More actions'
-                  )}
-                >
-                  <ChevronDown className="size-3.5" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="min-w-[14rem]">
-                {effectiveDropdownItems.map((entry, index) =>
-                  entry.kind === 'separator' ? (
-                    <DropdownMenuSeparator key={`sep-${index}`} />
-                  ) : (
-                    <DropdownMenuItem
-                      key={entry.kind}
-                      disabled={entry.disabled}
-                      title={entry.title}
-                      variant={entry.variant}
-                      onSelect={(event) => {
-                        if (entry.disabled) {
-                          event.preventDefault()
-                          return
-                        }
-                        onDropdownAction(entry.kind)
-                      }}
-                    >
-                      <span className="flex min-w-0 flex-col">
-                        <span>{entry.label}</span>
-                        {entry.hint ? (
-                          <span className="truncate text-[10px] text-muted-foreground">
-                            {entry.hint}
-                          </span>
-                        ) : null}
-                      </span>
-                    </DropdownMenuItem>
-                  )
+            <div className={RIGHT_SIDEBAR_SPLIT_ACTION_ROW_CLASS}>
+              <Button
+                type="button"
+                size="xs"
+                disabled={createDisabled}
+                onClick={() => onPrimaryAction(effectiveStacked)}
+                className={cn(
+                  'h-8 px-3 text-xs',
+                  showDropdown && 'rounded-r-none',
+                  RIGHT_SIDEBAR_MORPHING_PRIMARY_BUTTON_CLASS
                 )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : null}
-        </div>
+                title={createDisabledReason ?? primaryAction.title}
+              >
+                {showCreatingProgress ? (
+                  <RefreshCw className="size-3.5 animate-spin" />
+                ) : (
+                  <ReviewIcon className="size-3.5" />
+                )}
+                <span className={RIGHT_SIDEBAR_PRIMARY_BUTTON_LABEL_CLASS}>{primaryLabel}</span>
+              </Button>
+              {showDropdown ? (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      type="button"
+                      size="xs"
+                      className={cn(
+                        'h-8 rounded-l-none border-l border-primary-foreground/20 px-1.5 shrink-0',
+                        createDisabled && 'opacity-50'
+                      )}
+                      aria-label={t(
+                        'auto.components.right.sidebar.SourceControl.c5e4175139',
+                        'More {{value0}} and remote actions',
+                        { value0: copy.reviewLabel }
+                      )}
+                      title={t(
+                        'auto.components.right.sidebar.SourceControl.4d6e1fd7f3',
+                        'More actions'
+                      )}
+                    >
+                      <ChevronDown className="size-3.5" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="min-w-[14rem]">
+                    {effectiveDropdownItems.map((entry, index) =>
+                      entry.kind === 'separator' ? (
+                        <DropdownMenuSeparator key={`sep-${index}`} />
+                      ) : (
+                        <DropdownMenuItem
+                          key={entry.kind}
+                          disabled={entry.disabled}
+                          title={entry.title}
+                          variant={entry.variant}
+                          onSelect={(event) => {
+                            if (entry.disabled) {
+                              event.preventDefault()
+                              return
+                            }
+                            onDropdownAction(entry.kind)
+                          }}
+                        >
+                          <span className="flex min-w-0 flex-col">
+                            <span>{entry.label}</span>
+                            {entry.hint ? (
+                              <span className="truncate text-[10px] text-muted-foreground">
+                                {entry.hint}
+                              </span>
+                            ) : null}
+                          </span>
+                        </DropdownMenuItem>
+                      )
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ) : null}
+            </div>
+          </div>
+        </CollapsibleContent>
       </div>
-    </div>
+    </Collapsible>
   )
 }

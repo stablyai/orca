@@ -202,6 +202,7 @@ export function usePersistedUIWriter(): void {
   const ui = useAppStore(
     useShallow((s): PersistedUIWriteBaseline => ({
       gitGraphFiltersByWorktree: s.gitGraphFiltersByWorktree,
+      sourceControlReviewComposerCollapsed: s.sourceControlReviewComposerCollapsed,
       sidebarWidth: s.sidebarWidth,
       sidebarOpen: s.sidebarOpen,
       rightSidebarOpen: persistedRightSidebarOpen(s),
