@@ -289,11 +289,8 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.usagePublication.clear()
     this.abortActiveFetchCycle()
     this.clearQueuedFetches()
-    this.inactiveClaudeFetching.clear()
-    this.inactiveCodexFetching.clear()
-    this.switchAccountChecks.clear()
-    this.resolveAndClearFetchIdleWaiters()
-    this.stopTimer()
+    // prettier-ignore
+    void (this.inactiveClaudeFetching.clear(), this.inactiveCodexFetching.clear(), this.switchAccountChecks.clear(), this.resolveAndClearFetchIdleWaiters(), this.stopTimer())
     this.clearDeferredStartupRefresh()
     this.detachWindowListeners?.()
     this.detachWindowListeners = null
