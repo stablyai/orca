@@ -1,4 +1,5 @@
 import type { DecisionGateRow, DispatchContextRow, GateStatus } from '../orchestration-records'
+import { storedGateResolver, type GateResolver } from './gate-resolver'
 import { OrchestrationError } from '../../orchestration-error'
 import { generateId } from '../generated-id'
 import type { OrchestrationDb } from '../orchestration-db'
@@ -105,16 +106,17 @@ export function createGate(
 export function resolveGate(
   this: OrchestrationDb,
   gateId: string,
-  resolution: string
+  resolution: string,
+  resolver?: GateResolver
 ): DecisionGateRow | undefined {
   this.db.exec('SAVEPOINT resolve_gate')
   try {
     // First answer wins: only a pending gate is claimed, and replaying the stored answer is a no-op.
     const claimed = this.db
       .prepare(
-        "UPDATE decision_gates SET status = 'resolved', resolution = ?, resolved_at = datetime('now') WHERE id = ? AND status = 'pending'"
+        "UPDATE decision_gates SET status = 'resolved', resolution = ?, resolved_at = datetime('now'), resolved_by = ? WHERE id = ? AND status = 'pending'"
       )
-      .run(resolution, gateId)
+      .run(resolution, resolver ? storedGateResolver(resolver) : null, gateId)
     const gate = this.getGate(gateId)
     if (gate && claimed.changes === 1) {
       // The answer lifts only the gate's block, once no other gate holds the task; a task that

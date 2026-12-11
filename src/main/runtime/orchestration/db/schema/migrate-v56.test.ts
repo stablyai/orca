@@ -30,7 +30,7 @@ describe('v56 worker terminal boot ids', () => {
 
       const db = new OrchestrationDb(path)
       try {
-        expect(db.db.pragma('user_version', { simple: true })).toBe(56)
+        expect(db.db.pragma('user_version', { simple: true })).toBe(57)
         expect(
           db.db
             .prepare(

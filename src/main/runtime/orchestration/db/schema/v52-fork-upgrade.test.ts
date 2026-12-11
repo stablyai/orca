@@ -141,7 +141,7 @@ describe('opening a v51-v55 database from main or an earlier sharing build', () 
     directories.push(directory)
     const db = new OrchestrationDb(join(directory, 'orchestration.db'))
     try {
-      expect(db.db.pragma('user_version', { simple: true })).toBe(56)
+      expect(db.db.pragma('user_version', { simple: true })).toBe(57)
       expect(db.hasColumn('dispatch_contexts', 'brief_fetched_at')).toBe(true)
       expect(db.hasColumn('dispatch_contexts', 'brief_context')).toBe(true)
       expect(db.hasColumn('dispatch_contexts', 'acts_for')).toBe(true)
@@ -162,7 +162,7 @@ describe('opening a v51-v55 database from main or an earlier sharing build', () 
 
       const db = new OrchestrationDb(path)
       try {
-        expect(db.db.pragma('user_version', { simple: true })).toBe(56)
+        expect(db.db.pragma('user_version', { simple: true })).toBe(57)
         expect(db.hasColumn('coordinator_runs', 'starter_person')).toBe(true)
         const row = db.getDispatchContextById(dispatchId)!
         const kept = (column: string, value: unknown): unknown =>

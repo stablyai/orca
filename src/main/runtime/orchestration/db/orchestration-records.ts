@@ -352,4 +352,6 @@ export type DecisionGateRow = {
   resolution: string | null
   created_at: string
   resolved_at: string | null
+  /** JSON `{kind, handle, dispatch_id, run_id}`, or null when the row predates resolvers or timed out. */
+  resolved_by: string | null
 }

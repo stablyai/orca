@@ -219,6 +219,9 @@ function parseGateOptions(raw: string): string[] {
   }
 }
 
+const GATE_RESOLVE_AUTHORITY =
+  'gate-resolve was refused because this caller is not bound to the Run that owns the gate, so the gate stays pending. Only the coordinator bound to that Run may resolve it: the terminal or session that created it with `orchestration run-create`, or the one that resumed it with `orchestration run-use --id <run_id>`. A worker of that Run cannot resolve its gates. A desktop window, or a paired device that is not an agent CLI, resolves a gate only when it is that same bound coordinator, and is then recorded as the board.'
+
 export function gateResolveAccess(
   input: OrchestrationAccessRuleInput<RunScopedParams & { id: string }>
 ): RunAccess {
@@ -226,10 +229,27 @@ export function gateResolveAccess(
   if (!existing) {
     throw new Error(`Gate not found: ${input.params.id}`)
   }
-  const { run } = coordinatedRunAccess(input)
+  const { run } = gateResolveRun(input)
   // Hide foreign gates as missing so probes cannot map other Runs.
   if (existing.run_id !== run.id) {
     throw new Error(`Gate not found: ${input.params.id}`)
   }
   return { run }
+}
+
+function gateResolveRun(
+  input: OrchestrationAccessRuleInput<RunScopedParams & { id: string }>
+): RunAccess {
+  try {
+    return coordinatedRunAccess(input)
+  } catch (error) {
+    if (error instanceof OrchestrationError && error.code === 'run_required') {
+      throw new OrchestrationError(
+        'run_required',
+        `${error.message} ${GATE_RESOLVE_AUTHORITY}`,
+        error.data
+      )
+    }
+    throw error
+  }
 }
