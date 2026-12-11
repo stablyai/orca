@@ -46,11 +46,12 @@ export function WorkerStateIcon({
 }
 
 function Elapsed({ worker }: { worker: BotChatTreeWorker }): React.JSX.Element | null {
+  const t = useTranslate()
   const counting = worker.state === 'running'
   const now = useNow(1_000, counting)
   const end = counting ? now : worker.settledAt
   return end === undefined ? null : (
-    <>{formatNativeChatDuration(Math.max(0, (end - worker.startedAt) / 1000))}</>
+    <>{formatNativeChatDuration(Math.max(0, (end - worker.startedAt) / 1000), t)}</>
   )
 }
 

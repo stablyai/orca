@@ -3,6 +3,7 @@ import type {
   CatalogModel,
   CatalogOption
 } from './agent-session-option-catalog-types'
+import { englishTranslate, type CopyTranslate } from '../../../i18n/english-translate'
 import { agentChoiceCliApply } from '../../../agent-launch/choices/agent-choice-cli-apply'
 import {
   CLAUDE_MODEL_LIST_ARGS,
@@ -98,6 +99,13 @@ const CLAUDE_FAST_MODE: CatalogOption = {
   }
 }
 
+const CLAUDE_BUILTIN_MODEL_DESCRIPTIONS = {
+  fable: 'Most capable for the hardest, longest-running tasks',
+  opus: 'Best for everyday, complex tasks',
+  sonnet: 'Efficient for routine tasks',
+  haiku: 'Fastest for quick answers'
+} as const
+
 export const CLAUDE_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
   supportsWorkerLaunchPreferences: true,
   // Use CLI family aliases/labels across versions; pinned names mislabel older hosts and break header/model-echo matching. listModels supplies exact host names.
@@ -105,26 +113,26 @@ export const CLAUDE_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
     {
       id: 'fable',
       label: 'Fable',
-      description: 'Most capable for the hardest, longest-running tasks',
+      description: CLAUDE_BUILTIN_MODEL_DESCRIPTIONS.fable,
       options: [claudeEffort(true)]
     },
     {
       id: 'opus',
       label: 'Opus',
-      description: 'Best for everyday, complex tasks',
+      description: CLAUDE_BUILTIN_MODEL_DESCRIPTIONS.opus,
       options: [claudeEffort(true), CLAUDE_FAST_MODE]
     },
     {
       id: 'sonnet',
       label: 'Sonnet',
-      description: 'Efficient for routine tasks',
+      description: CLAUDE_BUILTIN_MODEL_DESCRIPTIONS.sonnet,
       isDefault: true,
       options: [claudeEffort(true)]
     },
     {
       id: 'haiku',
       label: 'Haiku',
-      description: 'Fastest for quick answers',
+      description: CLAUDE_BUILTIN_MODEL_DESCRIPTIONS.haiku,
       options: []
     }
   ],
@@ -253,4 +261,37 @@ export const CODEX_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
   },
   // New models may support max/ultra; unsupported efforts fall back to the model default instead of failing.
   unknownModelOptions: [codexEffort('ultra'), CODEX_SERVICE_TIER]
+}
+
+export function translateClaudeBuiltinModelDescription(
+  modelId: string,
+  description: string | undefined,
+  t: CopyTranslate = englishTranslate
+): string | undefined {
+  if (!description) {
+    return description
+  }
+  switch (modelId) {
+    case 'fable':
+      return description === CLAUDE_BUILTIN_MODEL_DESCRIPTIONS.fable
+        ? t(
+            'agentOptions.modelDescription.claudeFable',
+            'Most capable for the hardest, longest-running tasks'
+          )
+        : description
+    case 'opus':
+      return description === CLAUDE_BUILTIN_MODEL_DESCRIPTIONS.opus
+        ? t('agentOptions.modelDescription.claudeOpus', 'Best for everyday, complex tasks')
+        : description
+    case 'sonnet':
+      return description === CLAUDE_BUILTIN_MODEL_DESCRIPTIONS.sonnet
+        ? t('agentOptions.modelDescription.claudeSonnet', 'Efficient for routine tasks')
+        : description
+    case 'haiku':
+      return description === CLAUDE_BUILTIN_MODEL_DESCRIPTIONS.haiku
+        ? t('agentOptions.modelDescription.claudeHaiku', 'Fastest for quick answers')
+        : description
+    default:
+      return description
+  }
 }

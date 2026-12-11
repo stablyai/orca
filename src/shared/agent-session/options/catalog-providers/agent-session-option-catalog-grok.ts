@@ -3,6 +3,7 @@ import type {
   CatalogModel,
   CatalogOption
 } from './agent-session-option-catalog-types'
+import { englishTranslate, type CopyTranslate } from '../../../i18n/english-translate'
 import { agentChoiceCliApply } from '../../../agent-launch/choices/agent-choice-cli-apply'
 import { parseGrokModelList } from '../model-catalog/grok-model-list-probe'
 
@@ -50,6 +51,12 @@ function parseGrokCatalogModels(stdout: string): CatalogModel[] {
   return parseGrokModelList(stdout).map((model) => ({ ...model, options: [] }))
 }
 
+const GROK_BUILTIN_MODEL_DESCRIPTIONS = {
+  'grok-4.7': "xAI's latest frontier model",
+  'grok-4.6': "xAI's previous frontier model",
+  'grok-4.5': 'An earlier xAI frontier model'
+} as const
+
 export const GROK_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
   supportsWorkerLaunchPreferences: true,
   // Account and model config scope access; seed verified models and discover the rest.
@@ -57,20 +64,20 @@ export const GROK_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
     {
       id: 'grok-4.7',
       label: 'Grok 4.7',
-      description: "xAI's latest frontier model",
+      description: GROK_BUILTIN_MODEL_DESCRIPTIONS['grok-4.7'],
       isDefault: true,
       options: [grokEffort('xhigh')]
     },
     {
       id: 'grok-4.6',
       label: 'Grok 4.6',
-      description: "xAI's previous frontier model",
+      description: GROK_BUILTIN_MODEL_DESCRIPTIONS['grok-4.6'],
       options: [grokEffort('xhigh')]
     },
     {
       id: 'grok-4.5',
       label: 'Grok 4.5',
-      description: 'An earlier xAI frontier model',
+      description: GROK_BUILTIN_MODEL_DESCRIPTIONS['grok-4.5'],
       options: [grokEffort('high')]
     }
   ],
@@ -90,4 +97,30 @@ export const GROK_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
   // Match the CLI's reported Default model and (default) row marker.
   defaultModelIsCliDefault: true,
   listModels: { command: 'grok models', parse: parseGrokCatalogModels }
+}
+
+export function translateGrokBuiltinModelDescription(
+  modelId: string,
+  description: string | undefined,
+  t: CopyTranslate = englishTranslate
+): string | undefined {
+  if (!description) {
+    return description
+  }
+  switch (modelId) {
+    case 'grok-4.7':
+      return description === GROK_BUILTIN_MODEL_DESCRIPTIONS['grok-4.7']
+        ? t('agentOptions.modelDescription.grok47', "xAI's latest frontier model")
+        : description
+    case 'grok-4.6':
+      return description === GROK_BUILTIN_MODEL_DESCRIPTIONS['grok-4.6']
+        ? t('agentOptions.modelDescription.grok46', "xAI's previous frontier model")
+        : description
+    case 'grok-4.5':
+      return description === GROK_BUILTIN_MODEL_DESCRIPTIONS['grok-4.5']
+        ? t('agentOptions.modelDescription.grok45', 'An earlier xAI frontier model')
+        : description
+    default:
+      return description
+  }
 }

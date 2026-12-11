@@ -23584,7 +23584,10 @@
         "agentNeedsYou": "{{name}} needs you",
         "mainNeedsYou": "Main agent needs you",
         "show": "Show",
-        "backTo": "Back to {{value0}}"
+        "backTo": "Back to {{value0}}",
+        "role": {
+          "generalPurpose": "General purpose"
+        }
       },
       "rewind": {
         "unsupported": "This chat can't go back to an earlier message.",
@@ -24412,7 +24415,17 @@
         "removed": "Removed",
         "noteChanged": "Note changed",
         "indexChanged": "MEMORY.md changed",
-        "openMemory": "Open memory"
+        "openMemory": "Open memory",
+        "title": "Memory updated",
+        "summaryChanges_one": "{{count}} change",
+        "summaryChanges_other": "{{count}} changes",
+        "summaryAdded_one": "{{count}} added",
+        "summaryAdded_other": "{{count}} added",
+        "summaryRemoved_one": "{{count}} removed",
+        "summaryRemoved_other": "{{count}} removed",
+        "summaryNotesChanged_one": "{{count}} note changed",
+        "summaryNotesChanged_other": "{{count}} notes changed",
+        "summarySeparator": ", "
       },
       "automationRun": {
         "waitOver": "Wait over",
@@ -24745,7 +24758,8 @@
         "elsewhereSpoken_one": "{{count}} worker running in other chats",
         "elsewhereSpoken_other": "{{count}} workers running in other chats",
         "otherChats": "Other chats",
-        "untitledChat": "Untitled chat"
+        "untitledChat": "Untitled chat",
+        "unknownAgent": "Agent"
       },
       "webhookSetup": {
         "heading": "Set up a webhook",
@@ -24910,6 +24924,11 @@
         "notAnswered": "Not answered",
         "notAnsweredStop": "Not answered before Stop",
         "unread": "Steer · waiting to be read"
+      },
+      "duration": {
+        "seconds": "{{seconds}}s",
+        "minutesSeconds": "{{minutes}}m {{seconds}}s",
+        "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s"
       }
     },
     "tab": {
@@ -27239,7 +27258,11 @@
     "startupRegistration": {
       "title": "Orca is ready to notify you",
       "body": "Allow notifications so Orca can alert you when agents finish or terminals need attention."
-    }
+    },
+    "agentTaskComplete": {
+      "fallbackBody": "{{agentLabel}} {{statusText}}."
+    },
+    "agentFallback": "Agent"
   },
   "sessionSearch": {
     "panel": {
@@ -34656,6 +34679,17 @@
   "web": {
     "runtime": {
       "pairServerFirst": "Pair this web client with an Orca server first."
+    }
+  },
+  "agentOptions": {
+    "modelDescription": {
+      "claudeFable": "Most capable for the hardest, longest-running tasks",
+      "claudeOpus": "Best for everyday, complex tasks",
+      "claudeSonnet": "Efficient for routine tasks",
+      "claudeHaiku": "Fastest for quick answers",
+      "grok47": "xAI's latest frontier model",
+      "grok46": "xAI's previous frontier model",
+      "grok45": "An earlier xAI frontier model"
     }
   }
 }
