@@ -28,6 +28,7 @@ import { useGitStatusFileWatchRefresh } from './git-status-file-watch-refresh'
 import { useGitStatusPushSignalRefresh } from './git-status-push-signal-refresh'
 import { useGitStatusUpstreamRefWatch } from './use-git-status-upstream-ref-watch'
 import { useGitStatusTurnCompletion } from './use-git-status-turn-completion'
+import { selectRightSidebarPanelsShown } from '../../visibility/right-sidebar-visibility'
 import {
   admissionTierForGitStatusRefreshReason,
   createGitStatusRefreshPacing,
@@ -73,7 +74,7 @@ export function useWorktreeGitStatusObservation(
   const fetchUpstreamStatus = useAppStore((s) => s.fetchUpstreamStatus)
   const setUpstreamStatus = useAppStore((s) => s.setUpstreamStatus)
   const openFiles = useAppStore((s) => (owner ? NO_OWNER_FILES : s.openFiles))
-  const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
+  const rightSidebarOpen = useAppStore(selectRightSidebarPanelsShown)
   const rightSidebarExplorerView = useAppStore(getExplorerTreeView)
   const pollingAllowed = useAppStore((s) =>
     owner
@@ -81,7 +82,7 @@ export function useWorktreeGitStatusObservation(
       : shouldPollActiveGitStatus({
           activeWorktreeId,
           worktreePath: activeWorktree?.path ?? null,
-          rightSidebarOpen: s.rightSidebarOpen,
+          rightSidebarOpen: selectRightSidebarPanelsShown(s),
           rightSidebarTab: s.rightSidebarEffectiveTab ?? s.rightSidebarTab,
           rightSidebarExplorerView: getExplorerTreeView(s),
           openFiles: s.openFiles
@@ -93,7 +94,7 @@ export function useWorktreeGitStatusObservation(
       : hasInteractiveActiveGitStatusConsumer({
           activeWorktreeId,
           worktreePath: activeWorktree?.path ?? null,
-          rightSidebarOpen: s.rightSidebarOpen,
+          rightSidebarOpen: selectRightSidebarPanelsShown(s),
           rightSidebarTab: s.rightSidebarEffectiveTab ?? s.rightSidebarTab,
           rightSidebarExplorerView: getExplorerTreeView(s),
           openFiles: s.openFiles
