@@ -25620,7 +25620,8 @@
         "pageChanged": "インポート中にこのページが閉じられたか、プロファイルが変更されました。もう一度お試しください。",
         "fileNoValidCookies_one": "有効な Cookie が見つかりませんでした。フィールドが不足または無効なため、{{count}} 件のエントリをスキップしました。",
         "noCookiesForSites": "{{sites}} の Cookie が見つかりません。",
-        "serverCantImportSites": "選択したサイトをインポートするには、このサーバーの Orca を更新してください。"
+        "serverCantImportSites": "選択したサイトをインポートするには、このサーバーの Orca を更新してください。",
+        "noRefreshSource": "このプロファイルには更新できるブラウザーのインポートがありません。"
       },
       "notice": {
         "failed": "Cookie をインポートできませんでした: {{reason}}",
@@ -25882,6 +25883,29 @@
       "importedCount_other": "{{browser}} から {{site}} の Cookie を {{countLabel}} 件インポートしました",
       "settingLabel": "サインインページでログインのインポートを提案",
       "settingDescription": "サインインページが開き、このコンピュータの別のブラウザにそのサイトの新しい Cookie がある場合、そのサイトだけをインポートするよう提案します。"
+    },
+    "cookieRefresh": {
+      "errors": {
+        "serverCantRefresh": "インポートした Cookie を更新するには、このサーバーの Orca を更新してください。"
+      },
+      "actionShort": "更新",
+      "menuItem": "{{source}} から更新",
+      "rowAllSites": "すべてのサイト",
+      "rowSiteCount_other": "{{count}} 件のサイト",
+      "justNow": "たった今",
+      "rowRefreshed": "更新: {{time}}",
+      "rowImported": "インポート: {{time}}",
+      "rowSummary": "{{source}} · {{scope}} · {{when}}",
+      "toast": {
+        "refreshed_other": "{{source}} から {{count}} 件のサイトを更新しました",
+        "keptChanged_other": "Orca で変更された {{count}} 件のサイトはそのままにしました: {{sites}}",
+        "moreSites": "{{sites}} ほか {{count}} 件",
+        "refreshTheseToo": "これらも更新",
+        "upToDate": "すでに最新です",
+        "sourceMissingTitle": "{{source}} が見つかりませんでした",
+        "sourceMissingDescription": "更新元を選択してください。",
+        "chooseSource": "ソースを選択…"
+      }
     }
   },
   "runtimeRpc": {

@@ -14,6 +14,7 @@ import { fetchCombinedDiffSection } from './fetch-combined-diff-section'
 import { getDiffSectionLoadErrorMessage } from './combined-diff-section-load-timeout'
 import { getInitialCombinedDiffSectionLoadIndices } from './combined-diff-initial-section-load'
 import { isUnchangedDiffSectionReload } from './combined-diff-section-load-state'
+import { isRetiredIndexPin, takeIndexPin } from './combined-diff-index-pin'
 import type { CombinedDiffSectionLoadRegistry } from './combined-diff-section-load-registry'
 import { acquireCombinedDiffSectionOperation } from './combined-diff-section-connection'
 import type { CombinedDiffLoadRequest } from './combined-diff-load-scheduler'
@@ -59,6 +60,7 @@ export function useCombinedDiffSectionLoader({
     loadSectionRef,
     loadedIndicesRef,
     loadingIndicesRef,
+    pendingIndexOidReloadsRef,
     requestSectionReloadRef,
     sectionLoadTokensRef,
     sectionsRef,
@@ -88,6 +90,10 @@ export function useCombinedDiffSectionLoader({
         return
       }
       loadingIndicesRef.current.add(index)
+      const indexPins = pendingIndexOidReloadsRef.current
+      const indexPin = takeIndexPin(indexPins, index, encodingChanged)
+      // Continuations keep a pin left by a mid-flight status request; explicit requests cleared it.
+      const reloadAgain = (): void => requestSectionReloadRef.current(index, indexPins.get(index))
 
       const gen = generationRef.current
       const loadToken = sectionLoadTokensRef.current.get(index) ?? 0
@@ -133,7 +139,7 @@ export function useCombinedDiffSectionLoader({
       loadingIndicesRef.current.delete(index)
       const nextSettings = useAppStore.getState().settings
       if (readEncodingKey !== gitDiffEncodingKey(gitDiffEncodingFromSettings(nextSettings))) {
-        queueMicrotask(() => requestSectionReloadRef.current(index))
+        queueMicrotask(reloadAgain)
         return
       }
       try {
@@ -142,10 +148,12 @@ export function useCombinedDiffSectionLoader({
         return
       }
       const invalidatedMidFlight = (sectionLoadTokensRef.current.get(index) ?? 0) !== loadToken
-      if (invalidatedMidFlight && !supersededLoadIndicesRef.current.has(index)) {
+      // A pinned refetch may be discarded at settle, so a first load keeps its body as the fallback.
+      const keepsFirstBody = !sectionsRef.current[index]?.diffResult && indexPins.has(index)
+      if (invalidatedMidFlight && !keepsFirstBody && !supersededLoadIndicesRef.current.has(index)) {
         // Refetch once at settlement after mid-flight invalidation rather than racing a duplicate load.
         supersededLoadIndicesRef.current.add(index)
-        requestSectionReloadRef.current(index)
+        reloadAgain()
         return
       }
       // Sustained writes can invalidate every fetch; commit after one discard and refetch again to avoid starving visible updates.
@@ -155,8 +163,13 @@ export function useCombinedDiffSectionLoader({
         loadedIndicesRef.current.add(index)
         return
       }
+      const liveStatus = useAppStore.getState().gitStatusByWorktree[file.worktreeId]
       if (invalidatedMidFlight) {
-        queueMicrotask(() => requestSectionReloadRef.current(index))
+        queueMicrotask(reloadAgain)
+      }
+      if (isRetiredIndexPin(sectionsRef.current[index], liveStatus, entry, indexPin)) {
+        loadedIndicesRef.current.add(index)
+        return
       }
       const largeDiffRenderLimit =
         !error && result.kind === 'text'

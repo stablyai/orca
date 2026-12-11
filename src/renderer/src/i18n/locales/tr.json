@@ -589,7 +589,8 @@
         "sshHostDisconnected": "Bu sayfa artık SSH ana bilgisayarı üzerinden bağlı değil. Yeniden bağlanıp tekrar deneyin.",
         "pageChanged": "Bu sayfa içe aktarma sırasında kapandı veya profil değiştirdi. Tekrar deneyin.",
         "noCookiesForSites": "{{sites}} için çerez bulunamadı.",
-        "serverCantImportSites": "Seçilen siteleri içe aktarmak için bu sunucudaki Orca'yı güncelleyin."
+        "serverCantImportSites": "Seçilen siteleri içe aktarmak için bu sunucudaki Orca'yı güncelleyin.",
+        "noRefreshSource": "Bu profil için yenilenecek bir tarayıcı içe aktarması yok."
       },
       "notice": {
         "failed": "Çerezler içe aktarılamadı: {{reason}}",
@@ -855,6 +856,32 @@
       "importedCount_other": "{{browser}} üzerinden {{countLabel}} {{site}} çerezi içe aktarıldı",
       "settingLabel": "Oturum açma sayfalarında oturum içe aktarmayı öner",
       "settingDescription": "Bir oturum açma sayfası açıldığında ve bu bilgisayardaki başka bir tarayıcıda o site için daha yeni çerezler varsa, yalnızca o siteyi içe aktarmayı önerir."
+    },
+    "cookieRefresh": {
+      "errors": {
+        "serverCantRefresh": "İçe aktarılan çerezleri yenilemek için bu sunucudaki Orca'yı güncelleyin."
+      },
+      "actionShort": "Yenile",
+      "menuItem": "{{source}} kaynağından yenile",
+      "rowAllSites": "tüm siteler",
+      "rowSiteCount_one": "{{count}} site",
+      "rowSiteCount_other": "{{count}} site",
+      "justNow": "az önce",
+      "rowRefreshed": "{{time}} yenilendi",
+      "rowImported": "{{time}} içe aktarıldı",
+      "rowSummary": "{{source}} · {{scope}} · {{when}}",
+      "toast": {
+        "refreshed_one": "{{source}} kaynağından {{count}} site yenilendi",
+        "refreshed_other": "{{source}} kaynağından {{count}} site yenilendi",
+        "keptChanged_one": "Orca'da değişen {{count}} site korundu: {{sites}}",
+        "keptChanged_other": "Orca'da değişen {{count}} site korundu: {{sites}}",
+        "moreSites": "{{sites}} +{{count}} daha",
+        "refreshTheseToo": "Bunları da yenile",
+        "upToDate": "Zaten güncel",
+        "sourceMissingTitle": "{{source}} bulunamadı",
+        "sourceMissingDescription": "Nereden yenileneceğini seçin.",
+        "chooseSource": "Kaynak seç…"
+      }
     }
   },
   "editor": {

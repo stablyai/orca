@@ -26058,7 +26058,8 @@
         "sshHostDisconnected": "Esta página ya no está conectada a través de su host SSH. Vuelve a conectarte e inténtalo de nuevo.",
         "pageChanged": "Esta página se cerró o cambió de perfil durante la importación. Inténtalo de nuevo.",
         "noCookiesForSites": "No se encontraron cookies para {{sites}}.",
-        "serverCantImportSites": "Actualiza Orca en este servidor para importar los sitios elegidos."
+        "serverCantImportSites": "Actualiza Orca en este servidor para importar los sitios elegidos.",
+        "noRefreshSource": "No hay ninguna importación de navegador que actualizar para este perfil."
       },
       "notice": {
         "failed": "No se pudieron importar las cookies: {{reason}}",
@@ -26332,6 +26333,35 @@
       "importedCount_other": "Se importaron {{countLabel}} cookies de {{site}} desde {{browser}}",
       "settingLabel": "Sugerir importar inicios de sesión en páginas de inicio de sesión",
       "settingDescription": "Cuando se abre una página de inicio de sesión y otro navegador de este equipo tiene cookies más recientes de ese sitio, ofrece importar solo ese sitio."
+    },
+    "cookieRefresh": {
+      "errors": {
+        "serverCantRefresh": "Actualiza Orca en este servidor para actualizar las cookies importadas."
+      },
+      "actionShort": "Actualizar",
+      "menuItem": "Actualizar desde {{source}}",
+      "rowAllSites": "todos los sitios",
+      "rowSiteCount_one": "{{count}} sitio",
+      "rowSiteCount_many": "{{count}} sitios",
+      "rowSiteCount_other": "{{count}} sitios",
+      "justNow": "ahora mismo",
+      "rowRefreshed": "actualizado {{time}}",
+      "rowImported": "importado {{time}}",
+      "rowSummary": "{{source}} · {{scope}} · {{when}}",
+      "toast": {
+        "refreshed_one": "Se actualizó {{count}} sitio desde {{source}}",
+        "refreshed_many": "Se actualizaron {{count}} sitios desde {{source}}",
+        "refreshed_other": "Se actualizaron {{count}} sitios desde {{source}}",
+        "keptChanged_one": "Se mantuvo {{count}} sitio modificado en Orca: {{sites}}",
+        "keptChanged_many": "Se mantuvieron {{count}} sitios modificados en Orca: {{sites}}",
+        "keptChanged_other": "Se mantuvieron {{count}} sitios modificados en Orca: {{sites}}",
+        "moreSites": "{{sites}} y {{count}} más",
+        "refreshTheseToo": "Actualizar estos también",
+        "upToDate": "Ya está actualizado",
+        "sourceMissingTitle": "No se encontró {{source}}",
+        "sourceMissingDescription": "Elige desde dónde actualizar.",
+        "chooseSource": "Elegir fuente…"
+      }
     }
   },
   "runtimeRpc": {

@@ -25620,7 +25620,8 @@
         "sshHostDisconnected": "이 페이지는 더 이상 SSH 호스트를 통해 연결되어 있지 않습니다. 다시 연결한 후 다시 시도하세요.",
         "pageChanged": "가져오는 동안 이 페이지가 닫혔거나 프로필이 변경되었습니다. 다시 시도하세요.",
         "noCookiesForSites": "{{sites}}의 쿠키를 찾을 수 없습니다.",
-        "serverCantImportSites": "선택한 사이트를 가져오려면 이 서버의 Orca를 업데이트하세요."
+        "serverCantImportSites": "선택한 사이트를 가져오려면 이 서버의 Orca를 업데이트하세요.",
+        "noRefreshSource": "이 프로필에 새로 고칠 브라우저 가져오기가 없습니다."
       },
       "notice": {
         "failed": "쿠키를 가져오지 못했습니다: {{reason}}",
@@ -25882,6 +25883,29 @@
       "importedCount_other": "{{browser}}에서 {{site}} 쿠키 {{countLabel}}개를 가져왔습니다",
       "settingLabel": "로그인 페이지에서 로그인 가져오기 제안",
       "settingDescription": "로그인 페이지가 열리고 이 컴퓨터의 다른 브라우저에 해당 사이트의 더 최근 쿠키가 있으면 그 사이트만 가져오도록 제안합니다."
+    },
+    "cookieRefresh": {
+      "errors": {
+        "serverCantRefresh": "가져온 쿠키를 새로고침하려면 이 서버의 Orca를 업데이트하세요."
+      },
+      "actionShort": "새로고침",
+      "menuItem": "{{source}}에서 새로고침",
+      "rowAllSites": "모든 사이트",
+      "rowSiteCount_other": "사이트 {{count}}개",
+      "justNow": "방금 전",
+      "rowRefreshed": "{{time}} 새로고침",
+      "rowImported": "{{time}} 가져옴",
+      "rowSummary": "{{source}} · {{scope}} · {{when}}",
+      "toast": {
+        "refreshed_other": "{{source}}에서 사이트 {{count}}개를 새로고침했습니다",
+        "keptChanged_other": "Orca에서 변경된 사이트 {{count}}개를 유지했습니다: {{sites}}",
+        "moreSites": "{{sites}} 외 {{count}}개",
+        "refreshTheseToo": "이 사이트도 새로고침",
+        "upToDate": "이미 최신 상태입니다",
+        "sourceMissingTitle": "{{source}}을(를) 찾을 수 없습니다",
+        "sourceMissingDescription": "새로고침할 소스를 선택하세요.",
+        "chooseSource": "소스 선택…"
+      }
     }
   },
   "runtimeRpc": {

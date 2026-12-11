@@ -10,6 +10,8 @@ import {
   ProfileImportFromBrowser,
   ProfileImportSitesFromBrowser,
   ProfileListSourceSites,
+  ProfileCookieRefreshSource,
+  ProfileRefreshCookies,
   TabProfileClone,
   TabSetProfile,
   TabShow
@@ -112,6 +114,23 @@ export const BROWSER_PROFILE_METHODS = [
     handler: async (params, context) => {
       refuseAgentCookieImport(context)
       return context.runtime.browserProfileListSourceSites(params)
+    }
+  }),
+  defineMethod({
+    name: 'browser.profileCookieRefreshSource',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: ProfileCookieRefreshSource,
+    handler: async (params, { runtime }) => runtime.browserProfileCookieRefreshSource(params)
+  }),
+  defineMethod({
+    name: 'browser.profileRefreshCookies',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: ProfileRefreshCookies,
+    handler: async (params, context) => {
+      refuseAgentCookieImport(context)
+      return context.runtime.browserProfileRefreshCookies(params)
     }
   }),
   defineMethod({

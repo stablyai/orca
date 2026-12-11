@@ -589,7 +589,8 @@
         "sshHostDisconnected": "Diese Seite ist nicht mehr über ihren SSH-Host verbunden. Verbinde dich erneut und versuche es noch einmal.",
         "pageChanged": "Diese Seite wurde während des Imports geschlossen oder hat das Profil gewechselt. Versuche es erneut.",
         "noCookiesForSites": "Keine Cookies für {{sites}} gefunden.",
-        "serverCantImportSites": "Aktualisiere Orca auf diesem Server, um ausgewählte Websites zu importieren."
+        "serverCantImportSites": "Aktualisiere Orca auf diesem Server, um ausgewählte Websites zu importieren.",
+        "noRefreshSource": "Für dieses Profil gibt es keinen Browser-Import zum Aktualisieren."
       },
       "notice": {
         "failed": "Cookie-Import fehlgeschlagen: {{reason}}",
@@ -855,6 +856,32 @@
       "importedCount_other": "{{countLabel}} Cookies von {{site}} aus {{browser}} importiert",
       "settingLabel": "Import von Anmeldungen auf Anmeldeseiten vorschlagen",
       "settingDescription": "Wenn sich eine Anmeldeseite öffnet und ein anderer Browser auf diesem Computer neuere Cookies für diese Website hat, wird angeboten, nur diese Website zu importieren."
+    },
+    "cookieRefresh": {
+      "errors": {
+        "serverCantRefresh": "Aktualisiere Orca auf diesem Server, um importierte Cookies zu aktualisieren."
+      },
+      "actionShort": "Aktualisieren",
+      "menuItem": "Aus {{source}} aktualisieren",
+      "rowAllSites": "alle Websites",
+      "rowSiteCount_one": "{{count}} Website",
+      "rowSiteCount_other": "{{count}} Websites",
+      "justNow": "gerade eben",
+      "rowRefreshed": "aktualisiert {{time}}",
+      "rowImported": "importiert {{time}}",
+      "rowSummary": "{{source}} · {{scope}} · {{when}}",
+      "toast": {
+        "refreshed_one": "{{count}} Website aus {{source}} aktualisiert",
+        "refreshed_other": "{{count}} Websites aus {{source}} aktualisiert",
+        "keptChanged_one": "{{count}} in Orca geänderte Website beibehalten: {{sites}}",
+        "keptChanged_other": "{{count}} in Orca geänderte Websites beibehalten: {{sites}}",
+        "moreSites": "{{sites}} +{{count}} weitere",
+        "refreshTheseToo": "Diese auch aktualisieren",
+        "upToDate": "Bereits auf dem neuesten Stand",
+        "sourceMissingTitle": "{{source}} wurde nicht gefunden",
+        "sourceMissingDescription": "Wähle aus, woraus aktualisiert werden soll.",
+        "chooseSource": "Quelle wählen…"
+      }
     }
   },
   "editor": {
