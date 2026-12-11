@@ -30,6 +30,7 @@ import {
   type CachedAiVaultSessionTitle
 } from '../session-titles/session-title-file-reader'
 import { resolveHostReadableAiVaultTitleRequests } from '../session-titles/session-title-request-paths'
+import { mergeOpenCodeWslReaders } from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-client'
 import { listLocalAiVaultSubagentSessions } from './session-subagent-reader'
 import {
   noteWslDistroMayHaveStopped,
@@ -143,6 +144,9 @@ async function computeRequest(
     return await sessionSearch.execute(request, signal)
   }
   if (request.operation === 'titles') {
+    if (request.wslOpenCodeReaders) {
+      mergeOpenCodeWslReaders(request.wslOpenCodeReaders)
+    }
     const requests = await resolveHostReadableAiVaultTitleRequests(request.requests, signal)
     return {
       operation: 'titles',
@@ -163,10 +167,7 @@ async function computeRequest(
     }
   }
   if (request.operation === 'firstPrompt') {
-    return {
-      operation: 'firstPrompt',
-      value: await readAiVaultFirstUserPrompt(request.request)
-    }
+    return { operation: 'firstPrompt', value: await readAiVaultFirstUserPrompt(request.request) }
   }
   const startedAt = performance.now()
   const { result, work } = await runScanReportingProgress({
@@ -175,10 +176,7 @@ async function computeRequest(
     onProgress: (nextWork) => send({ type: 'progress', id: request.id, work: nextWork }),
     onPartialSessions: (sessions) => send({ type: 'partialSessions', id: request.id, sessions })
   })
-  return {
-    operation: 'scan',
-    value: { result, durationMs: performance.now() - startedAt, work }
-  }
+  return { operation: 'scan', value: { result, durationMs: performance.now() - startedAt, work } }
 }
 
 async function handleRequest(request: AiVaultServiceRequest): Promise<void> {
@@ -304,7 +302,7 @@ process.on('message', (raw: AiVaultServiceParentMessage) => {
   }
   if (raw?.type === 'wslDistroNote' && typeof raw.distro === 'string') {
     if (raw.kind === 'stopped') {
-      noteWslDistroMayHaveStopped(raw.distro)
+      noteWslDistroMayHaveStopped(raw.distro, { shellExit: raw.shellExit === true })
     } else {
       noteWslDistroWoken(raw.distro)
     }
