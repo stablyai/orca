@@ -11,6 +11,7 @@ import {
 } from './adopted-transcript-source'
 import { createImportedForkTip, observeOmpForkTip } from './imported-fork-tip'
 import { createCodexHistoryCollector } from './journal-codex-history'
+import { createTraeHistoryCollector } from '../../../trae/trae-imported-history'
 import { createLegacyIdentityTracker } from './journal-legacy-identity'
 import {
   MAX_LEGACY_IMPORT_RECORD_BYTES,
@@ -64,7 +65,11 @@ export async function decodeJsonlReplacementItems(input: {
     replacementItem(message, identity, input.limits)
   const retained =
     input.transcriptAgent === 'codex'
-      ? createCodexHistoryCollector(input.sessionId, input.limits, MAX_LEGACY_IMPORT_RETAINED_BYTES)
+      ? (input.agent === 'trae' ? createTraeHistoryCollector : createCodexHistoryCollector)(
+          input.sessionId,
+          input.limits,
+          MAX_LEGACY_IMPORT_RETAINED_BYTES
+        )
       : createNewestItemWindow(MAX_LEGACY_IMPORT_RETAINED_BYTES)
   let paginated = false
   const collector = input.createCollector?.(toItem, (line, lineIndex) =>

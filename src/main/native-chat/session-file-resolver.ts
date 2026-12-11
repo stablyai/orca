@@ -7,6 +7,7 @@ import {
 } from '../../shared/native-chat/native-chat-agent-support'
 import { resolveMuseSessionsDir } from '../../shared/agent-hook-listener/providers/muse/muse-session-log'
 import { isWslUncPath } from '../../shared/file-access/wsl-paths'
+import { resolveTraeCliHome } from '../trae/trae-cli-home'
 import {
   claudeProjectsHostDirs,
   codexHomeSessionsDir,
@@ -147,6 +148,21 @@ export async function resolveSessionFilePath(
 
   // Host hook paths prove a host-launched agent, so its transcript cannot be in a guest.
   const wslTier = !jsonlHookPath && !options.hostOnly
+  if (agent === 'trae') {
+    const hit = await findFirstInDirs(
+      'codex',
+      sessionId.trim(),
+      [
+        join(resolveTraeCliHome(), 'sessions'),
+        ...(wslTier ? await wslAgentSessionsDirs('trae') : [])
+      ],
+      { signal, strictErrors: options.strictErrors }
+    )
+    if (!hit && unavailable) {
+      throw unavailable
+    }
+    return hit
+  }
   const resolved = await resolveSessionFileById(
     transcriptAgent,
     sessionId,
@@ -284,7 +300,7 @@ async function findWslDirSessionFile(
 }
 
 // Each root finishes (cwd bucket, then every bucket) before the next, so account order still wins.
-async function findFirstInDirs(
+export async function findFirstInDirs(
   agent: SessionIdLookupAgent,
   sessionId: string,
   dirs: readonly string[],

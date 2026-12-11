@@ -63,3 +63,9 @@ Every change must consider these areas:
 ## Git / GitHub
 
 If changing code around `git`, `gh`, source-control, or review behavior read [`docs/agents-md-refs/git-workflow.md`](./docs/agents-md-refs/git-workflow.md).
+
+# Fork Branch: Minimize Diff vs `origin/main`
+
+- For this TRAE-support branch, keeping the diff relative to `origin/main` minimal and rebases easy takes priority over local size-budget checks and avoiding small local wrappers/entry edits.
+- Exceeding the 300-line `max-lines` limit is allowed on this branch, including `max-lines` eslint-disable comments and `config/max-lines-baseline.txt` entries. Do not contort code, split wrappers into extra files, or add indirection just to stay under 300 lines, and treat `max-lines` / `max-lines-ratchet` failures from such allowed suppressions as non-blocking here.
+- Prefer small, additive, single-line registrations in existing files and new `trae-*` files; never reformat, rename, or rewrite unrelated upstream lines.

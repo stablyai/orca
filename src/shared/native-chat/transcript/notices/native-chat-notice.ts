@@ -39,20 +39,14 @@ import {
   readCodexAutoReviewDenialFrame,
   type CodexAutoReviewDenial
 } from '../../../agent-session/requests/approvals/codex-auto-review-denial'
+import { NATIVE_CHAT_NOTICE_COPY } from './native-chat-notice-copy'
 import {
   PI_GOAL_EVENT_PRESENTATION,
   readPiGoalEventFrame,
   type PiGoalEventDetails
 } from './pi-goal-event'
 
-export const NATIVE_CHAT_NOTICE_COPY = {
-  compaction: 'Context compacted',
-  idleCompaction: 'Context compacted while idle',
-  contextCleared: 'Context cleared',
-  forkedFrom: 'Forked from',
-  forkedFromUnknown: 'Forked from another chat',
-  plan: 'Plan'
-} as const
+export { NATIVE_CHAT_NOTICE_COPY }
 
 export type NativeChatNoticeTone = 'warning' | 'error' | 'notice'
 

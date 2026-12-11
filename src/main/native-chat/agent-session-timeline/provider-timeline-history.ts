@@ -39,14 +39,25 @@ export function isHistoricalProviderTimelineItem(
     !turnItem ||
     !turn?.userItemId ||
     identity?.provider !== 'legacy' ||
-    !['grok', 'opencode', 'opencode2'].includes(identity.agent) ||
+    !['grok', 'opencode', 'opencode2', 'trae'].includes(identity.agent) ||
     identity.recordId !== `turn-lifecycle:${turn.turnId}`
   ) {
     return false
   }
   const namespace = /^p:([^:]+):[^:]+$/.exec(turn.turnId)?.[1]
   if (namespace === undefined) {
-    return false
+    const opener = identity.agent === 'trae' ? read(turn.userItemId) : null
+    const source = opener && parseAgentJournalItemKey(opener.itemId)
+    return Boolean(
+      opener?.itemId === turn.userItemId &&
+      opener.body.kind === 'message' &&
+      opener.body.role === 'user' &&
+      opener.turnScope?.kind === 'turn' &&
+      opener.turnScope.turnItemId === turnItem.itemId &&
+      source?.provider === 'legacy' &&
+      source.agent === identity.agent &&
+      source.sessionId === identity.sessionId
+    )
   }
   if (turn.userItemId === turnItem.itemId) {
     const prefix = `p:${namespace}:${HISTORICAL_FOLLOWUP_TURN_KEY_PREFIX}`

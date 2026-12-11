@@ -50,6 +50,7 @@ export type AiVaultScanOptions = {
   opencodeAccountDataDirs?: readonly string[]
   zcodeDbPath?: string
   grokSessionsDir?: string
+  traeSessionsDir?: string
   devinTranscriptsDir?: string
   devinAccountCliDirs?: readonly string[]
   /** Hermes home whose state.db and profiles/<name>/state.db are scanned. */

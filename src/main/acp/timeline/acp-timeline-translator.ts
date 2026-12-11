@@ -43,11 +43,14 @@ export type AcpTimelineTranslatorOptions = {
   probeLocalPid?: AcpLocalPidProbe
 }
 
+let nextMessageIdNamespace = 0
+
 /** Consume frames once; callers retry returned events. State lasts only for this provider child. */
 export class AcpTimelineTranslator {
+  private readonly messageIdNamespace = `process-${++nextMessageIdNamespace}`
   readonly providerSessionId: string
   readonly injectsPromptIdentity: boolean
-  private readonly dialect: AcpDialect
+  readonly dialect: AcpDialect
   private readonly prompts: AcpPromptTurns
   readonly backgroundTasks: AcpBackgroundTaskTimeline
   /** Drained by the lane in journal order. */
@@ -212,8 +215,9 @@ export class AcpTimelineTranslator {
       return []
     }
     const envelope = acpNotificationEnvelopeSchema.safeParse(params)
+    const ns = this.dialect.processScopedMessageIds ? this.messageIdNamespace : undefined
     const standard =
-      method === 'session/update' ? acpRowNotification(params, this.dialect) : undefined
+      method === 'session/update' ? acpRowNotification(params, this.dialect, ns) : undefined
     const update = standard?.update
     const markedReplay =
       (envelope.success && envelope.data._meta?.isReplay === true) || extension?.replay === true

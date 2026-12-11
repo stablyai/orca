@@ -168,6 +168,7 @@ export class AcpSessionLaneSlot {
       input.attaching && input.launch.spec.historyCatchUp
         ? new AcpLoadHistory(input.providerSessionId, input.onReplayOverflow)
         : null
+    this.history?.setHistoryProjection(input.lane.translator.dialect.historyProjection)
     if (input.attaching) {
       input.lane.translator.beginLoad()
     }

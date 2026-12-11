@@ -21,12 +21,15 @@ import {
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import type { AgentSessionHostStatusPresentation } from '../../../shared/agent-session/view/agent-session-host-status-rows'
+import type { AcpSessionSystemPrompt } from '../protocol/acp-session-setup'
 
 /** What a launch adds so the agent's own system prompt carries the instructions. */
 export type AcpInstructionsLaunch = {
   /** After the agent's own arguments. */
   args?: string[]
   env?: Record<string, string>
+  /** Appended as `systemPrompt` when opening or reopening a session. */
+  systemPrompt?: AcpSessionSystemPrompt
   /** `_meta` on `session/new`. */
   sessionMeta?: Record<string, unknown>
   /** Resume-only `_meta` for shared servers (e.g. per-chat visuals scratch path). */

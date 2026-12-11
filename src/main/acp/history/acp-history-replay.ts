@@ -15,15 +15,23 @@ export type AcpLoadHistoryFrame = { method: string; params: unknown }
 export class AcpLoadHistory {
   private kept: AcpLoadHistoryFrame[] | null = []
   private bytes = 0
+  private project?: (method: string, params: unknown) => unknown
 
   constructor(
     private readonly providerSessionId: string,
     private readonly onOverflow?: () => void
   ) {}
 
+  setHistoryProjection(project?: (method: string, params: unknown) => unknown): void {
+    this.project = project
+  }
+
   keep(method: string, params: unknown): void {
     if (!this.kept || sessionSchema.safeParse(params).data?.sessionId !== this.providerSessionId) {
       return
+    }
+    if (this.project) {
+      params = this.project(method, params)
     }
     this.bytes += Buffer.byteLength(JSON.stringify(params), 'utf8')
     this.kept.push({ method, params })
@@ -139,9 +147,11 @@ function unmarked(frame: AcpLoadHistoryFrame): AcpLoadHistoryFrame {
 export function acpHistoryTurns(
   frames: readonly AcpLoadHistoryFrame[],
   identity: AcpHistoryTurnIdentity,
-  check: () => void = () => {}
+  check: () => void = () => {},
+  keepOpeningReply = false
 ): AcpHistoryTurn[] {
   const turns: AcpHistoryTurn[] = []
+  const opening: AcpLoadHistoryFrame[] = []
   const messageIds = new Set<string>()
   let current: AcpHistoryTurn | undefined
   let lastUser: AcpHistoryUser | undefined
@@ -189,6 +199,9 @@ export function acpHistoryTurns(
           startedAt: meta?.agentTimestampMs ?? null
         }
         turns.push(current)
+        if (keepOpeningReply && opening.length > 0) {
+          current.observations = opening.splice(0)
+        }
         lastUser = current.user
         ended = false
         if (identity === 'user-message-id') {
@@ -237,6 +250,9 @@ export function acpHistoryTurns(
         }
       }
     } else {
+      if (keepOpeningReply) {
+        opening.push(unmarked(frame))
+      }
       continue
     }
     if (identity === 'user-message-id' && update.messageId) {

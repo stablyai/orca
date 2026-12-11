@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: dialect hooks stay documented beside the rest. */
 import type { AgentSessionHostStatusPresentation } from '../../../shared/agent-session/view/agent-session-host-status-rows'
 import type { AgentSessionAccountKind } from '../../../shared/agent-session/failures/agent-session-availability'
 import type {
@@ -60,6 +61,12 @@ export type AcpAdvertisedEfforts = Pick<
 
 type AcpListedModel = { id: string; label: string; description?: string }
 export type AcpListedModelChoice = AcpListedModel & { levelVariants?: true }
+
+/** Session model ids that encode a selectable variant and effort, such as TRAE's Standard/Max rows. */
+export type AcpModelVariant = {
+  parse(modelId: string): { model: string; max: boolean; effort?: string } | null
+  compose(model: string, max: boolean, effort?: string): string
+}
 
 export type AcpModelVariantFamilies = {
   collapseChoices(models: readonly AcpListedModelChoice[]): AcpListedModelChoice[]
@@ -338,6 +345,11 @@ export type AcpDialect = AcpDialectBase & {
   ): ReadonlyMap<string, AcpAdvertisedEfforts>
   /** Flat per-effort model ids on the ACP model select that collapse into a model family + effort. */
   modelVariantFamilies?: AcpModelVariantFamilies
+  modelVariant?: AcpModelVariant
+  /** A provider's bounded historical projection; live tool results remain unchanged. */
+  historyProjection?(method: string, params: unknown): unknown
+  /** Legacy replay can place the first reply before its opening user message. */
+  historyStartsWithAssistant?: true
   /** A saved model id the chat lists as another row and effort, e.g. a family's level id. */
   listedSelection?: StructuredAgentListedSelection
   switchedEffort?: StructuredAgentSwitchedEffort

@@ -5,7 +5,8 @@ import type { AiVaultSession } from '../contracts/ai-vault-types'
 import {
   buildAiVaultResumeCommand,
   buildAiVaultResumeShellCommand,
-  realHomeCodexResumeEnvDeletion
+  realHomeCodexResumeEnvDeletion,
+  traeHomeFromAccountHome
 } from './ai-vault-resume-command'
 import {
   isResumableTuiAgent,
@@ -47,6 +48,7 @@ export type AiVaultResumeCommandSession = Pick<
       | 'resumeCommand'
       | 'filePath'
       | 'installedAgentCommand'
+      | 'accountHome'
     >
   >
 
@@ -128,6 +130,7 @@ export function buildAiVaultLocalResumeStartup(
   const resumeFilePath = normalizeAiVaultResumeFilePath(session.filePath, platform)
   const kiroHome = session.agent === 'kiro' ? kiroHomeFromSessionFilePath(resumeFilePath) : null
   const dshHome = session.agent === 'dsh' ? dshHomeFromSessionFilePath(resumeFilePath) : null
+  const traeHome = session.agent === 'trae' ? traeHomeFromAccountHome(session.accountHome) : null
   // Why: Pi resumes by transcript path, spelled for the shell it runs in (#24408).
   const localProviderSession = getAiVaultAgentProviderSession({
     ...session,
@@ -168,7 +171,8 @@ export function buildAiVaultLocalResumeStartup(
         ...resolveTuiAgentLaunchEnv(session.agent, settings, platform),
         ...managedDataAccountResumeEnv(session),
         ...(kiroHome ? { KIRO_HOME: kiroHome } : {}),
-        ...(dshHome ? { DSH_HOME: dshHome } : {})
+        ...(dshHome ? { DSH_HOME: dshHome } : {}),
+        ...(traeHome ? { TRAECLI_HOME: traeHome } : {})
       },
       resumeInLaunchCwd: true,
       ...(session.agent === 'omp' && resumeFilePath ? { ompResumeFilePath: resumeFilePath } : {})
@@ -185,6 +189,7 @@ export function buildAiVaultLocalResumeStartup(
                 platform,
                 commandOverride: startupPlan.launchConfig.agentCommand,
                 codexHome,
+                traeHome,
                 shell: liveShell,
                 clearEnvNames
               })
@@ -193,6 +198,7 @@ export function buildAiVaultLocalResumeStartup(
                 cwd,
                 platform,
                 codexHome,
+                traeHome,
                 kiroHome,
                 dshHome,
                 shell: liveShell,
@@ -217,6 +223,7 @@ export function buildAiVaultLocalResumeStartup(
       platform,
       commandOverride: args.commandOverride,
       codexHome,
+      traeHome,
       // Fallbacks also handle non-resumable agents; quote for the live Windows shell like startup plans.
       shell: liveShell,
       clearEnvNames
@@ -232,6 +239,7 @@ export function buildAiVaultForkStartup(
 ): AiVaultResumeStartup | null {
   const { session, settings } = args
   const { platform, codexHome, liveShell } = args.host
+  const traeHome = session.agent === 'trae' ? traeHomeFromAccountHome(session.accountHome) : null
   const providerSession = getAiVaultAgentProviderSession({
     ...session,
     filePath: normalizeAiVaultResumeFilePath(session.filePath, platform)
@@ -252,7 +260,10 @@ export function buildAiVaultForkStartup(
       undefined,
       resolveStartupShell(platform, liveShell)
     ),
-    agentEnv: resolveTuiAgentLaunchEnv(session.agent, settings, platform),
+    agentEnv: {
+      ...resolveTuiAgentLaunchEnv(session.agent, settings, platform),
+      ...(traeHome ? { TRAECLI_HOME: traeHome } : {})
+    },
     resumeInLaunchCwd: true,
     fork: true
   })
@@ -265,6 +276,7 @@ export function buildAiVaultForkStartup(
       cwd: null,
       platform,
       codexHome,
+      traeHome,
       shell: liveShell
     }),
     ...(plan.env ? { env: plan.env } : {}),

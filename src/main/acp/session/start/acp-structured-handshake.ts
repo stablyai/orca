@@ -160,7 +160,7 @@ export async function initializeAcpStructuredSession(
           cwd: openCwd,
           mcpServers: launch.mcpServers ?? [],
           ...(resumeSessionId ? { sessionId: resumeSessionId } : {}),
-          ...acpSessionOpenFields(launch, meta, sessionMetaRefused, reopen),
+          ...acpSessionOpenFields(launch, meta, sessionMetaRefused, reopen, initialized, agentName),
           ...setup
         },
         acceptSession,

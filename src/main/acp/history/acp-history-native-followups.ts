@@ -36,7 +36,9 @@ export function acpNativeFollowupItems(
 ): AcpHistoryItem[] {
   if (
     scope.identity !== 'user-message-id' ||
-    acpAdoptedRecordIds(candidate.source.messageIds).some((id) => journal.adopted.has(id))
+    acpAdoptedRecordIds(candidate.source.messageIds, scope, candidate.source.turn).some((id) =>
+      journal.adopted.has(id)
+    )
   ) {
     return []
   }

@@ -28,12 +28,32 @@ export type AcpHistoryReadJournal = {
 }
 
 /** The adopted record IDs that can stand for a replayed turn's messages. */
-export function acpAdoptedRecordIds(messageIds: readonly string[]): string[] {
-  return messageIds.flatMap((id) =>
+export function acpAdoptedRecordIds(
+  messageIds: readonly string[],
+  scope?: { agent?: string; providerSessionId: string },
+  turn?: string
+): string[] {
+  const ids = messageIds.flatMap((id) =>
     ['', 'opencode:'].flatMap((prefix) =>
       ['', ':reasoning', ':omission'].map((suffix) => `${prefix}${id}${suffix}`)
     )
   )
+  const providerSessionId = scope?.providerSessionId
+  if (scope?.agent !== 'trae' || !providerSessionId || !turn) {
+    return ids
+  }
+  return [
+    ...new Set([
+      ...ids,
+      ...messageIds.flatMap((id) => [
+        `${providerSessionId}:${turn}:${id}`,
+        `${turn}:${id}`,
+        `${providerSessionId}:${id}`
+      ]),
+      `turn-lifecycle:${providerSessionId}:${turn}`,
+      `turn-lifecycle:${turn}`
+    ])
+  ]
 }
 
 /** One source index supplies both exact coverage proof and the candidate bodies to reconcile. */
@@ -106,10 +126,12 @@ export function matchAcpHistoryTurns(
     } else if (heldTurn) {
       throw new Error('unowned-history-turn')
     } else {
-      const adoptedSequence = acpAdoptedRecordIds(source.messageIds).flatMap((recordId) => {
-        const sequence = adopted.get(recordId)
-        return sequence === undefined ? [] : [sequence]
-      })
+      const adoptedSequence = acpAdoptedRecordIds(source.messageIds, scope, source.turn).flatMap(
+        (recordId) => {
+          const sequence = adopted.get(recordId)
+          return sequence === undefined ? [] : [sequence]
+        }
+      )
       if (
         adoptedSequence.length ||
         (scope.identity === 'prompt-id' &&

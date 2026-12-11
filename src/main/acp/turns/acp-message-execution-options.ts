@@ -17,6 +17,7 @@ import {
 } from '../session/acp-child-relay-open-work'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import type { AcpListedChatModel } from '../acp-dialects/acp-dialect'
+import { withVariantModel } from './acp-variant-model-options'
 import { acpEffortOption } from '../options/acp-select-choices'
 import {
   assertAcpConfirmedModel,
@@ -102,7 +103,7 @@ export async function prepareAcpMessageOptions(
   if (!requested) {
     return { applied: true }
   }
-  const options = withListedModel(session, requested)
+  const options = withVariantModel(session, withListedModel(session, requested))
   // Thinking precedes effort, so a model's effort is set on the thinking mode it runs.
   for (const key of ['interactionMode', 'model', 'thinking', 'effort', 'fastMode'] as const) {
     const value = key === 'effort' ? offeredEffort(session, options.effort) : options[key]
