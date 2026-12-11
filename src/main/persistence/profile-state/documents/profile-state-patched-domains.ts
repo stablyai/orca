@@ -1,7 +1,6 @@
 import { isMainThread } from 'node:worker_threads'
 import type Database from '../../../sqlite/sync-database'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import {
   applyProfileStateAutomationRunsPatch,
   forgetCommittedAutomationRunsCheckpoints,
@@ -75,7 +74,6 @@ function reportPartsTreeHashMismatch(domain: string, trigger: 'patch' | 'idle'):
     return
   }
   if (isMainThread) {
-    recordLayoutFallback('parts_tree.chunk_hash_mismatch')
     recordPartsTreeChunkHashMismatch(domain, trigger)
   }
 }

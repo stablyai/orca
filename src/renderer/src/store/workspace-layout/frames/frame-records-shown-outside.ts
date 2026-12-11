@@ -1,8 +1,4 @@
 import { ReverseIndexedMap } from '../../../../../shared/collections/reverse-indexed-map'
-import {
-  recordLayoutFallback,
-  type LayoutFallbackCounterName
-} from '../../../../../shared/workspace-layout/layout-fallback-counters'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
@@ -40,7 +36,6 @@ class WorkspaceBucketReverseIndex<T> {
 
   constructor(
     private readonly extractIds: (records: readonly T[]) => Iterable<string>,
-    private readonly fallbackCounter: LayoutFallbackCounterName,
     private readonly maxSlots = MAX_RECORD_INDEX_SLOTS
   ) {}
 
@@ -107,10 +102,6 @@ class WorkspaceBucketReverseIndex<T> {
         return this.promote(i).index
       }
     }
-    const keys = Object.keys(byWorkspace)
-    if (keys.length > 0) {
-      recordLayoutFallback(this.fallbackCounter)
-    }
     const index = this.buildFresh(byWorkspace)
     if (this.slots.length >= this.maxSlots) {
       this.slots.pop()
@@ -147,24 +138,19 @@ class WorkspaceBucketReverseIndex<T> {
   }
 }
 
-const recordIdIndex = new WorkspaceBucketReverseIndex<{ id: string }>(
-  (records) => records.map((record) => record.id),
-  'renderer_frame.shown_outside_full_scan'
+const recordIdIndex = new WorkspaceBucketReverseIndex<{ id: string }>((records) =>
+  records.map((record) => record.id)
 )
 
-const editorEntityIndex = new WorkspaceBucketReverseIndex<Tab>(
-  (tabs) => {
-    const entities: string[] = []
-    for (const tab of tabs) {
-      if (isEditorTabContentType(tab.contentType)) {
-        entities.push(tab.entityId)
-      }
+const editorEntityIndex = new WorkspaceBucketReverseIndex<Tab>((tabs) => {
+  const entities: string[] = []
+  for (const tab of tabs) {
+    if (isEditorTabContentType(tab.contentType)) {
+      entities.push(tab.entityId)
     }
-    return entities
-  },
-  'renderer_frame.unframed_entities_full_scan',
-  2
-)
+  }
+  return entities
+}, 2)
 
 function hasOwnerOutside<T>(
   index: BucketReverseIndex<T>,

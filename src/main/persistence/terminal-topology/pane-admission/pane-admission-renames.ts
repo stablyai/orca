@@ -43,8 +43,7 @@ export function applyRenamesToSession(
       tabIds: [rename.tabId],
       leafIds: []
     })),
-    nameBasedLoadContext(),
-    'batch_rename.whole_partition_load'
+    nameBasedLoadContext()
   )
   let layout = loaded.layout
   const refused: { rename: CommandOf<'renameTab'>; code: LayoutRefusalCode }[] = []

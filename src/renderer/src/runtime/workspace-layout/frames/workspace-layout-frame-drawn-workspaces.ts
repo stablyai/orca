@@ -33,10 +33,6 @@ export function clearOwnershipArrivedWorkspaces(keys: Iterable<string>): void {
   }
 }
 
-export function resetOwnershipArrivedWorkspacesForTests(): void {
-  ownershipArrivedKeys.clear()
-}
-
 export function diffWindowOwnershipArrivals(
   previous: WindowOwnershipSnapshot,
   next: WindowOwnershipSnapshot,

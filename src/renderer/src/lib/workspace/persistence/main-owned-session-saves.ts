@@ -8,7 +8,6 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
-import { recordLayoutFallback } from '../../../../../shared/workspace-layout/layout-fallback-counters'
 import {
   isLayoutSessionField,
   withoutLayoutSessionFields
@@ -178,7 +177,6 @@ export function patchWithMainOwnedView(
   const patch = withoutLayoutSessionFields(slice)
   const changed = new Set(Object.keys(slice))
   if (Object.keys(slice).some((field) => isLayoutSessionField(field))) {
-    recordLayoutFallback('renderer_save.whole_field_view_build')
     partitionSaveIndices.get(hostId)?.markDirty()
     unsettledViewHosts.delete(hostId)
     const { window } = windowCopyWith(hostId, slice)
@@ -239,16 +237,9 @@ function buildMainOwnedEntriesResult(
   )
   let rawView: WindowViewRecord | undefined
   if (workspaces?.size !== 0) {
-    if (workspaces === null) {
-      recordLayoutFallback('renderer_save.view_record_whole_workspaces')
-    }
-    const fromCopy = buildWindowViewRecordFromCopy(windowState, workspaces, changed, index)
-    if (fromCopy !== null) {
-      rawView = fromCopy
-    } else {
-      recordLayoutFallback('renderer_save.view_record_loader_fallback')
-      rawView = windowViewRecordOf(hostId, windowState, workspaces && [...workspaces], changed)
-    }
+    rawView =
+      buildWindowViewRecordFromCopy(windowState, workspaces, changed, index) ??
+      windowViewRecordOf(hostId, windowState, workspaces && [...workspaces], changed)
   }
   verifyWindowViewRecordOracle(hostId, previous, windowState, patch, changed, rawView)
   if (!rawView || (!hasVisitChange && !hasWindowViewRecordMaps(rawView))) {

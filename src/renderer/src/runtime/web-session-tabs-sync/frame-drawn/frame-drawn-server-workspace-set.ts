@@ -87,7 +87,3 @@ export function isPureClientPartitionFrozenHost(hostId: ExecutionHostId): boolea
   const parsed = parseExecutionHostId(hostId)
   return parsed?.kind === 'runtime' && frozenPureClientEnvs.has(parsed.environmentId)
 }
-
-export function resetPureClientPartitionFrozenForTests(): void {
-  frozenPureClientEnvs.clear()
-}

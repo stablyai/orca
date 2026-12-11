@@ -3,10 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import {
-  readLayoutFallbackCounter,
-  resetLayoutFallbackCounters
-} from '../../../../shared/workspace-layout/layout-fallback-counters'
 import { openProfileStateDatabase } from '../database/profile-state-database'
 import {
   PROFILE_STATE_DOCUMENT_PARTS_META_TABLE,
@@ -58,7 +54,6 @@ afterEach(async () => {
   await Promise.all(workerClients.splice(0).map((client) => client.close().catch(() => {})))
   setPartsTreeFullHashCheckEveryNForTests(undefined)
   forgetCommittedProfileStateDomains()
-  resetLayoutFallbackCounters()
   for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -435,7 +430,6 @@ describe('parts-tree chunk hash cache hardening (H2)', () => {
         }).revision
 
         expect(rev3).toBe(rev2 + 1)
-        expect(readLayoutFallbackCounter('parts_tree.chunk_hash_mismatch')).toBe(1)
         // Cached tree was dropped so the next patch reloads clean parts from SQLite.
         expect(peekCommittedPartsTreeForTests(opened.db, 'workspaceSession')).toBeUndefined()
 
@@ -519,7 +513,6 @@ describe('parts-tree chunk hash cache hardening (H2)', () => {
         // Idle check detects mismatch, drops cached tree, rewrites whole domain at the SAME revision.
         const repaired = verifyCommittedPartsTreesOnIdle(opened.db, rev2)
         expect(repaired).toEqual(['workspaceSession'])
-        expect(readLayoutFallbackCounter('parts_tree.chunk_hash_mismatch')).toBe(1)
         expect(peekCommittedPartsTreeForTests(opened.db, 'workspaceSession')).toBeUndefined()
         expect(readProfileStateRevision(opened.db)).toBe(rev2)
 
@@ -609,7 +602,6 @@ describe('parts-tree chunk hash cache hardening (H2)', () => {
           /Profile state parts are not writable: workspaceSession/
         )
         expect(countParts()).toBe(partsCountBefore)
-        expect(readLayoutFallbackCounter('parts_tree.chunk_hash_mismatch')).toBe(0)
 
         // 5. Domain still reads the newer parts row ("PatchedInParts"), NOT the older legacy row ("Initial 39").
         const snapshot = readProfileStateSnapshot(opened.db)
@@ -654,7 +646,6 @@ parentPort.on('message', (req) => {
       workerClients.push(client)
       await client.ready
       expect(await client.assertCurrentRevision()).toBe(1)
-      expect(readLayoutFallbackCounter('parts_tree.chunk_hash_mismatch')).toBe(1)
       await client.close()
     }
   )

@@ -1,5 +1,4 @@
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import { isMainLayoutCacheOracleEnabled } from '../../../runtime/terminal/surface/layout-cache-oracle-gate'
 import { PROFILE_STATE_SPLIT_DOMAIN_DEPTHS } from '../../profile-state/document-parts/profile-state-document-parts'
 import { recordSaveBaselineInPlaceMismatch } from '../../profile-state/writer/profile-state-writer-diagnostics'
@@ -180,7 +179,6 @@ export class WorkspaceSessionSaveBaseline {
       return []
     }
     for (const domain of mismatched) {
-      recordLayoutFallback('save_baseline.in_place_mismatch')
       recordSaveBaselineInPlaceMismatch(domain, 'idle')
     }
     this.clear()
@@ -252,7 +250,6 @@ export class WorkspaceSessionSaveBaseline {
             healState
           )
     if (healState?.mismatched) {
-      recordLayoutFallback('save_baseline.in_place_mismatch')
       recordSaveBaselineInPlaceMismatch(domain, 'save')
       this.clear()
       const freshNode = isPlainContainer(value) ? snapshotSavedNode(value, depth) : undefined

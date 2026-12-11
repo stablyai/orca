@@ -29,7 +29,6 @@ import type {
 } from './workspace-session-acknowledged-entries'
 import type { WorkspaceSessionKeyedWrite } from './workspace-session-keyed-write'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
-import { recordLayoutFallback } from '../../../../../shared/workspace-layout/layout-fallback-counters'
 import type { WindowViewRecord } from '../../../../../shared/workspace-layout/persistence/window-view-record'
 import {
   hasWindowLayoutCopy,
@@ -87,7 +86,6 @@ function resolveKeyedEntryOwner(
 }
 
 const declineKeyedWrite = (): null => {
-  recordLayoutFallback('renderer_save.keyed_write_declined')
   return null
 }
 

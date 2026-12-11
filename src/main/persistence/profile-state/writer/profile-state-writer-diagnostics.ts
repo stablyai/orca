@@ -4,7 +4,6 @@ import {
   recordDurableCrashBreadcrumb
 } from '../../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { getSystemPowerState } from '../../../power/system-power-lifecycle'
-import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import type { ProfileStateWriterEvent } from './profile-state-writer-protocol'
 import { profileStateWriterFailureOutcome } from './profile-state-writer-errors'
 
@@ -92,7 +91,6 @@ export function recordPartsTreeChunkHashMismatch(
 
 export function handleProfileStateWriterEvent(event: ProfileStateWriterEvent): void {
   if (event.event === 'parts-hash-mismatch') {
-    recordLayoutFallback('parts_tree.chunk_hash_mismatch')
     recordPartsTreeChunkHashMismatch(event.domain, event.trigger)
   }
 }

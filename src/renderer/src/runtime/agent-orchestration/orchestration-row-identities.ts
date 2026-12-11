@@ -241,20 +241,6 @@ function applyRowChanges(
   return true
 }
 
-/** Full recompute without mutating the live ledger or visit counters; for parity tests. */
-export function computeRowIdentitiesFullForTest(state: RowState): RowIdentities {
-  const source = state.unifiedTabsByWorktree ?? EMPTY
-  const tabs = getStructuredAgentSessionTabs(source)
-  return rebuildRows(
-    state,
-    source,
-    tabs,
-    structuredAgentSessionOwnerInputs(state),
-    undefined,
-    false
-  ).rows
-}
-
 function advanceLedger(
   ledger: RowLedger,
   source: TabsByWorktree,

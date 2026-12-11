@@ -2,7 +2,6 @@
 
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import {
   diffJsonValues,
   diffStringOrder,
@@ -272,7 +271,6 @@ export function readSavedPartition(
       return { load: { loaded: sessionGetter() }, changedKeys: null, source: 'session-cache' }
     }
   }
-  recordLayoutFallback('saved_partition.whole_load')
   const whole = loadWholePartition(hostId, session, context)
   storeSessionRead(hostId, session, whole)
   hosts?.set(hostId, { session, load: whole })

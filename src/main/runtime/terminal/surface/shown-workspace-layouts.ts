@@ -2,7 +2,6 @@
 
 import { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import {
   diffJsonValues,
   formatOracleMismatch,
@@ -155,7 +154,6 @@ export function updateShownLayouts(
       }
     }
   } else if (reprojected || recheckAll) {
-    recordLayoutFallback('shown_layouts.full_scan')
     for (const key of shown.keys()) {
       if (!next.has(key)) {
         removed.push(key)

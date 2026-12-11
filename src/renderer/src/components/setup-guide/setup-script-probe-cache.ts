@@ -49,16 +49,6 @@ export function setSetupScriptProbeCache(next: SetupScriptProbeState): void {
   }
 }
 
-export function resetSetupScriptProbeCacheForTests(): void {
-  if (activeProbeTimeoutId !== null) {
-    clearTimeout(activeProbeTimeoutId)
-    activeProbeTimeoutId = null
-  }
-  activeProbeSignature = null
-  activeProbeRunId += 1
-  setupScriptProbeCache = INITIAL_SETUP_SCRIPT_PROBE_STATE
-}
-
 /** Run at most one shared setup-script probe per signature across all mounted consumers in a window. */
 export function ensureSetupScriptProbe(
   signature: string,
