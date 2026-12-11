@@ -14,12 +14,13 @@ import {
 import { buildParcelWatcherIgnoreOptions } from './filesystem-watcher-ignore'
 import { WATCHER_IGNORE_DIRS } from '../../../../shared/file-watch/watcher-ignore-dirs'
 import { RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS } from '../../../../shared/file-watch/runtime-file-watch-limits'
-import type { WatchedRoot } from './filesystem-watcher-wsl'
+import type { WatchedRoot } from './filesystem-watched-root'
 import {
   setSharedWatcherDeliveryStallListener,
   subscribeViaWatcherProcess
 } from '../watcher-process/parcel-watcher-process'
-import { normalizeWatcherEventPath } from './filesystem-watcher-paths'
+import { normalizeWatcherEventPath, rebaseWatcherEvents } from './filesystem-watcher-paths'
+import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
 import {
   isWatcherCrashFuseFailure,
@@ -107,7 +108,8 @@ async function tryStatIsDirectory(
       if (root.listeners.size === 0) {
         return undefined
       }
-      return (await statWithoutArchiveLock(filePath)).isDirectory()
+      // A drive-mount spelling (`\\wsl.localhost\<d>\mnt\c\x`) is statted through its drive.
+      return (await statWithoutArchiveLock(windowsFsPath(filePath))).isDirectory()
     } finally {
       release()
     }
@@ -269,7 +271,9 @@ export async function createLocalWatcher(
   rootPath: string,
   signal?: AbortSignal,
   /** Retains installed listeners if the owner can recover from a watch failure. */
-  deferWatchRetry?: (listeners: WatchedRoot['listeners'], error: Error) => boolean
+  deferWatchRetry?: (listeners: WatchedRoot['listeners'], error: Error) => boolean,
+  /** The folder the native watcher subscribes to when it differs from `rootPath`'s spelling. */
+  watchPath: string = rootPath
 ): Promise<WatchedRoot> {
   const root: WatchedRoot = {
     subscription: null!,
@@ -297,8 +301,8 @@ export async function createLocalWatcher(
 
     // Isolate watcher.node teardown crashes in a child; interruptions require overflow refresh (#7547).
     root.subscription = await subscribeViaWatcherProcess(
-      rootPath,
-      (err, events) => {
+      watchPath,
+      (err, watchedEvents) => {
         if (root.batch.cancelled) {
           return
         }
@@ -325,6 +329,8 @@ export async function createLocalWatcher(
           return
         }
 
+        // Renderers know the root by its requested spelling, not the drive the watcher reads.
+        const events = rebaseWatcherEvents(watchedEvents, watchPath, rootPath)
         notifyLocalWatcherEvents(root, events)
         queueWatcherEvents(root.batch, events)
         scheduleLocalBatchFlush(root)
