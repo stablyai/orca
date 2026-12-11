@@ -61,7 +61,7 @@ export function MobileNativeChatPromptCard({
   ask?: AskPrompt | null
   askSendSource?: NativeChatAnswerSource
   askPending?: boolean
-  // The keyboard is up for this card's reply, so it may take the whole conversation area.
+  // Takes its whole slot: the keyboard is up for its reply, or the subagent drawer already caps it.
   answering?: boolean
   askKey?: string | null
   /** Identifies a repeated question without treating a relay replay as a new wait. */
