@@ -34,6 +34,7 @@ import type { OrchestrationEntryCaller } from '../orchestration/addressing/orche
 import type { RpcCallerIdentity } from './callers/rpc-caller-identity'
 import type { OrcadPeerDesktopsResult } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-peer-desktops-contract'
 import type { RpcBinarySender } from './transports/rpc-binary-sender'
+import type { RpcConnectionLifetimeContext } from './rpc-connection-lifetime'
 import type { RpcCallerScope } from './callers/rpc-caller-scope'
 import type { RpcMethodPermission } from './callers/rpc-method-permission'
 import type { RpcMethodShare } from '../../../shared/bots/bot-share-rpc-methods'
@@ -145,10 +146,8 @@ export type LegacyCoordinatorAuthorityProof = Readonly<{
   consumerGeneration: number
 }>
 
-export type RpcContext = {
+export type RpcContext = RpcConnectionLifetimeContext & {
   runtime: OrcaRuntimeService
-  // Release long-poll handlers immediately when the client disconnects.
-  signal?: AbortSignal
   // Cleanup is socket-scoped so sibling sockets sharing a device token survive.
   connectionId?: string
   // An unsubscribe cannot retire a registration created after its dispatch began.

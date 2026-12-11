@@ -16,16 +16,26 @@ import {
   readGitHubRepoUnlessWslStopped
 } from './github-repo-routing'
 
+/** Register PR and Actions reads using the existing account-aware repository routing boundary. */
 export function registerGitHubPRReadHandlers(store: Store, ipc: IpcHandleRegistrar): void {
-  ipc.handle('gh:repoSlug', (_event, args: { repoPath: string }) => {
-    const repo = assertRegisteredGitHubRepo(args, store)
-    const localGitOptions = getGitHubLocalGitOptionArgs(store, repo)[0]
-    return localGitOptions
-      ? getRepoSlug(repo.path, getGitHubRepoConnectionId(repo), {
-          localGitExecOptions: localGitOptions
+  ipc.handle(
+    'gh:repoSlug',
+    (_event, args: { repoPath: string; requireVerifiedSshProbe?: boolean }) => {
+      const repo = assertRegisteredGitHubRepo(args, store)
+      const localGitOptions = getGitHubLocalGitOptionArgs(store, repo)[0]
+      if (args.requireVerifiedSshProbe) {
+        return getRepoSlug(repo.path, getGitHubRepoConnectionId(repo), {
+          localGitExecOptions: localGitOptions,
+          requireVerifiedSshProbe: true
         })
-      : getRepoSlug(repo.path, getGitHubRepoConnectionId(repo))
-  })
+      }
+      return localGitOptions
+        ? getRepoSlug(repo.path, getGitHubRepoConnectionId(repo), {
+            localGitExecOptions: localGitOptions
+          })
+        : getRepoSlug(repo.path, getGitHubRepoConnectionId(repo))
+    }
+  )
 
   ipc.handle('gh:repoUpstream', (_event, args: { repoPath: string }) => {
     const repo = assertRegisteredGitHubRepo(args, store)

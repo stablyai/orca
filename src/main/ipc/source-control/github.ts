@@ -5,6 +5,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { StatsCollector } from '../../stats/collector'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
+import { registerGitHubActionsReadHandlers } from './github-actions-read-handlers'
 import { registerGitHubPRRefreshHandlers } from './github-pr-refresh-handlers'
 import { broadcastGitHubWorkItemMutation } from './github-work-item-mutation-events'
 import { registerLazyGitHubSecondaryHandlers } from './lazy-github-secondary-handlers'
@@ -44,6 +45,7 @@ export function registerGitHubHandlers(
   runtime: Pick<OrcaRuntimeService, 'notifyPullRequestChangedForRemoteClients'>
 ): void {
   setGitHubWorkItemMutationPort(broadcastGitHubWorkItemMutation)
+  registerGitHubActionsReadHandlers(store)
   registerGitHubPRRefreshHandlers(store, stats, runtime, ipcMain, electronPRRefreshRenderer)
 
   clearChannels(GITHUB_WORK_ITEM_CHANNELS)

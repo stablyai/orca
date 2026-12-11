@@ -238,6 +238,8 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
         pairing: socketPairingRpcContext(this.mobileRelayPairingProvider, authenticatedSocket),
         ...paired,
         signal,
+        // Artifact downloads outlive their start request but must still end with the socket.
+        retainConnectionLifetime: ws ? () => this.registerWebSocketDispatchAbort(ws) : undefined,
         sendBinary: channel?.sendBinary ?? sendBinary,
         registerBinaryStreamHandler: (streamId, handler) =>
           this.registerBinaryStreamHandler(connectionId, streamId, handler),

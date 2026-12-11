@@ -99,6 +99,7 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
   }
 
   // Why: WebSocket dispatch is streaming (multiple responses) and auths via per-device tokens, not the shared token.
+  /** Authenticate and admit a socket request, preserving disconnect cancellation across dispatched handlers. */
   protected async handleWebSocketMessage(
     rawMessage: string,
     reply: (response: string, method?: string) => void,
