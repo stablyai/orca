@@ -9,9 +9,12 @@ import { readFile } from 'node:fs/promises'
 import type { WorkspaceHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { OrcaHooks } from '../../../shared/workspace-setup/orca-yaml-hook-types'
-import { getEffectiveHooks, hasHooksFile, loadHooks } from '../../workspace-hooks/hooks'
+import { readHooksFileAsync } from '../../workspace-hooks/hooks'
 import { inspectWorkspaceHooks } from '../../workspace-hooks/workspace-hook-inspection'
-import { getEffectiveSetupRunPolicy } from '../../workspace-hooks/effective-hook-config'
+import {
+  getEffectiveHooksFromConfig,
+  getEffectiveSetupRunPolicy
+} from '../../workspace-hooks/effective-hook-config'
 import { resolveHookCommandSourcePolicy } from '../../../shared/workspace-setup/hooks/hook-command-source-policy'
 import {
   getSetupConfig,
@@ -80,16 +83,14 @@ export class RuntimeRepositoryHooksCommands<TRepo extends WorkspaceHookOwner = R
         source: null
       }
     }
-    const hasFile = hasHooksFile(repo.path)
-    const hooks = getEffectiveHooks(repo)
+    const { exists: hasFile, hooks: rawYamlHooks } = await readHooksFileAsync(repo.path)
+    const hooks = getEffectiveHooksFromConfig(repo, rawYamlHooks)
     // A create's setup prompt shows the orca.yaml of the ref it checks out; unreadable falls back to the checkout.
     const created =
       readCreateSourceHooks && options.createSource
         ? await readCreateSourceHooks(options.createSource)
         : undefined
-    const sharedHooks = created
-      ? created.hooks
-      : scopeHooksToRepoKind(repo, hasFile ? loadHooks(repo.path) : null)
+    const sharedHooks = created ? created.hooks : scopeHooksToRepoKind(repo, rawYamlHooks)
     const setupConfig = getSetupConfig(repo, sharedHooks)
     return {
       hasHooksFile: hasFile,

@@ -28,7 +28,7 @@ import { WslHostVisibleWorkByWindow } from './wsl-host-visible-work-windows'
 import type { WslHostAutomationWake } from '../../wsl/host-lifecycle/wsl-host-automation-wake'
 import { createWslHostAutomationWake } from './wsl-host-automation-wake-wiring'
 import { wslHostsAcceptNewWork } from '../../wsl/host-lifecycle/wsl-host-gate'
-import { wslMoveAutoMovesBridgeProjectsFor } from '../../wsl/host-lifecycle/wsl-move-auto-move-policy'
+import { wslHostCapability } from './wsl-host-capability'
 import {
   pushWslHostCapabilityOnNewWorkChange,
   wslHostWindowPublishers
@@ -124,7 +124,8 @@ async function createService(args: WslHostHandlerArgs): Promise<WslHostService |
         onChange,
         hasUserVisibleWork: async (distro) => await created.hasUserVisibleWork(distro),
         isKnownDistro,
-        runtime
+        runtime,
+        isEnabled: runGate.isEnabled
       })
   created.attach(connector)
   setWslHostPhoneGate(
@@ -269,11 +270,7 @@ export async function registerWslHostHandlers(args: WslHostHandlerArgs): Promise
       }
     ) => wsl.connect(request.environmentId, wslHostConnectOptions(request))
   )
-  const capability = (): WslHostCapability => ({
-    serverFiles: wsl.hasServerFiles(),
-    acceptsNewWork: wslHostsAcceptNewWork(),
-    autoMovesBridgeProjects: wslMoveAutoMovesBridgeProjectsFor(args.store)
-  })
+  const capability = (): WslHostCapability => wslHostCapability(wsl, args.store)
   handle('wslHosts:getCapability', capability)
   void ready.then(() => pushWslHostCapabilityOnNewWorkChange(capability)).catch(() => {})
   handle('wslHosts:getStatuses', () => wsl.getStatuses())
