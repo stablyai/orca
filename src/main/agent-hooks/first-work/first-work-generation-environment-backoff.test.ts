@@ -48,6 +48,7 @@ vi.mock('../../text-generation/commit-message-text-generation', () => ({
   }
 }))
 vi.mock('./first-work-generation-target', () => ({
+  stoppedGenerationDistro: async () => null,
   prepareGenerationTarget: async () => h.preparation
 }))
 

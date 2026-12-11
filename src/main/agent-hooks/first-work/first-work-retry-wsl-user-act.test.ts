@@ -17,6 +17,7 @@ vi.mock('../../text-generation/commit-message-text-generation', () => ({
 }))
 // Records whether the generation setup, where the distro gate runs, sees the click's user act.
 vi.mock('./first-work-generation-target', () => ({
+  stoppedGenerationDistro: async () => null,
   prepareGenerationTarget: async () => {
     h.userActAtPreparation.push(isWslUserActFor('Ubuntu'))
     h.debianAct.push(isWslUserActFor('Debian'))

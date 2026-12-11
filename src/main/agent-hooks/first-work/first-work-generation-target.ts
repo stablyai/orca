@@ -19,6 +19,23 @@ export type GenerationTargetPreparation =
   | { kind: 'env-failed' }
   | { kind: 'runtime-repair'; error: string }
 
+/**
+ * The distro that is stopped, if any, among the runtime's and a WSL-share cwd's. Background naming
+ * asks before its first Git read too, since any `wsl.exe` or 9P touch boots it (E9); the Try again
+ * user act passes. A runtime needing repair is reported by prepareGenerationTarget instead.
+ */
+export async function stoppedGenerationDistro(
+  workspace: { worktreeId: string; cwd: string },
+  deps: Pick<GenerationTargetDeps, 'getGenerationRuntime'>
+): Promise<string | null> {
+  const runtime = deps.getGenerationRuntime(workspace.worktreeId)
+  const blocked = await blockedWslDistroForPath(
+    workspace.cwd,
+    runtime.kind === 'wsl' ? runtime.distro : null
+  )
+  return blocked?.distro ?? null
+}
+
 export async function prepareGenerationTarget(
   workspace: { worktreeId: string; cwd: string },
   agentId: string,
