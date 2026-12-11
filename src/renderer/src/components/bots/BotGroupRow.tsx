@@ -23,6 +23,8 @@ import { BotSidebarRow } from './BotSidebarRow'
 import { botErrorMessage } from './bot-presentation'
 import { botGroupFaces } from '../../../../shared/bots/bot-group-face-layout'
 import { BotGroupFaces } from './BotGroupFaces'
+import { BotMoveToFolderMenu } from './BotSidebarFolders'
+import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 
 const createBotGroupStatusSelector = () =>
   createAgentStatusEpochSelector((state: AppState, group: Pick<BotGroup, 'members' | 'threads'>) =>
@@ -104,10 +106,13 @@ export function BotGroupRow({
         />
       )}
       menuItems={
-        <ContextMenuItem onSelect={onManageMembers}>
-          <Users className="size-3.5" />
-          {t('bots.groups.manageMembersMenu', 'Manage members…')}
-        </ContextMenuItem>
+        <>
+          <ContextMenuItem onSelect={onManageMembers}>
+            <Users className="size-3.5" />
+            {t('bots.groups.manageMembersMenu', 'Manage members…')}
+          </ContextMenuItem>
+          <BotMoveToFolderMenu entryKey={botSidebarEntryKey(group)} />
+        </>
       }
       menuFooter={
         <>

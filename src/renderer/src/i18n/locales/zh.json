@@ -31579,6 +31579,18 @@
           "you": "你"
         }
       }
+    },
+    "folders": {
+      "ungrouped": "未分组",
+      "newFolder": "新建分组",
+      "defaultName": "新分组",
+      "rename": "重命名分组",
+      "delete": "删除分组（保留其中的 bot）",
+      "newBotHere": "在此分组新建 bot",
+      "moveTo": "移动到分组",
+      "moveToNew": "移动到新分组",
+      "unreadCount": "{{count}} 条未读",
+      "headerLabel": "{{name}}，共 {{total}} 个，{{working}} 个运行中，{{unread}} 个未读"
     }
   },
   "speechModelUpdate": {

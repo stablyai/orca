@@ -33587,6 +33587,18 @@
         "diagnosticsCopyFailed": "Could not copy diagnostics to clipboard",
         "removeFailed": "Could not remove {{service}}. Try again."
       }
+    },
+    "folders": {
+      "ungrouped": "Ungrouped",
+      "newFolder": "New folder",
+      "defaultName": "New folder",
+      "rename": "Rename folder",
+      "delete": "Delete folder (keeps its bots)",
+      "newBotHere": "New bot in this folder",
+      "moveTo": "Move to folder",
+      "moveToNew": "Move to new folder",
+      "unreadCount": "{{count}} unread",
+      "headerLabel": "{{name}}, {{working}} of {{total}} working, {{unread}} unread"
     }
   },
   "plugins": {

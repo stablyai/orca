@@ -29,6 +29,8 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 import { botErrorMessage } from './bot-presentation'
 import { openBotSettings } from './bot-settings-open'
 import { useDeleteBot } from './use-delete-bot'
+import { BotMoveToFolderMenu } from './BotSidebarFolders'
+import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 
 export function BotSidebarRowMenuContent({
   workspaceId,
@@ -88,6 +90,7 @@ export function BotRowMenuItems({
         <Settings className="size-3.5" />
         {t('bots.row.settings', 'Bot settings…')}
       </ContextMenuItem>
+      <BotMoveToFolderMenu entryKey={botSidebarEntryKey(bot)} />
       {onShare ? (
         <ContextMenuItem disabled={offline} onSelect={onShare}>
           <UserPlus className="size-3.5" />
