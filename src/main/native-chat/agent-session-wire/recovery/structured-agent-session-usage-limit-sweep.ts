@@ -55,6 +55,7 @@ export async function runUsageLimitContinueSweep(args: {
     if (read === 'unreadable') {
       continue
     }
+    await deps.accountSwitch?.releaseSwitchedExcept(id, read)
     if (read) {
       if (!deps.accountSwitch?.wasSwitched(id, read)) {
         automatic?.collect(id, read)
@@ -82,9 +83,10 @@ export async function runUsageLimitContinueSweep(args: {
     }
     const retryAt =
       attempt && attempt.count > 0 ? attempt.at + 60_000 * 2 ** (attempt.count - 1) : 0
-    if (holds.ready(id, cut, deps.now(), retryAt)) {
+    const now = deps.now()
+    if (holds.ready(id, cut, now, retryAt)) {
       due.push({ id, cut, at: attempt?.at ?? 0 })
-    } else if (!attempt?.count && read && deps.accountSwitch?.isSwitchedPending(id, read)) {
+    } else if (now >= retryAt && read && deps.accountSwitch?.isSwitchedPending(id, read)) {
       await deps.accountSwitch.releaseSwitched(id, read)
     }
   }

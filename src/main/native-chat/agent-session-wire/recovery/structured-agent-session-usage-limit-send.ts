@@ -8,7 +8,10 @@ import { RestartContinuationSupersededError } from './structured-agent-session-r
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
 import { usageLimitContinueMutation } from './structured-agent-session-usage-limit-continue-message'
-import type { UsageLimitContinueAttempt } from './structured-agent-session-usage-limit-disposition'
+import {
+  activeUsageLimitCut,
+  type UsageLimitContinueAttempt
+} from './structured-agent-session-usage-limit-disposition'
 
 export type UsageLimitContinueSendCut = HostUsageLimitCut & {
   resetsAt: number
@@ -19,20 +22,22 @@ export type UsageLimitContinueSendCut = HostUsageLimitCut & {
 export type UsageLimitTrackedAttempt = UsageLimitContinueAttempt & { at: number }
 
 async function deferUnchangedCut(
+  deps: UsageLimitContinueDeps,
   cold: UsageLimitColdCuts,
   attempts: Map<string, UsageLimitTrackedAttempt>,
   id: string,
   cut: UsageLimitContinueSendCut,
   at: number
-): Promise<void> {
-  const current = await cold.read(id)
+): Promise<boolean> {
+  const current = activeUsageLimitCut(deps.host.store.getRecord(id), await cold.read(id))
   // Admission also refuses temporary backlog; yield the next passes without spending a failure.
   const key = attemptIdentity(cut)
   if (current && attemptIdentity(current) === key) {
     attempts.set(id, { identity: key, count: attempts.get(id)?.count ?? 0, at })
-  } else {
-    attempts.delete(id)
+    return true
   }
+  attempts.delete(id)
+  return false
 }
 
 export async function sendUsageLimitContinue(args: {
@@ -54,7 +59,9 @@ export async function sendUsageLimitContinue(args: {
   // Still moving: yield without spending an attempt; a later pass resolves on settled sources.
   const binding = holds.attributionBinding(id)
   if (binding?.runtimeFence === undefined || !holds.bindingHolds(id, deps.host, binding)) {
-    await deferUnchangedCut(cold, attempts, id, cut, deps.now())
+    if (!(await deferUnchangedCut(deps, cold, attempts, id, cut, deps.now()))) {
+      await onTerminalFailure?.()
+    }
     return
   }
   // The reading is live: one that arrived during earlier sends holds this one.
@@ -70,13 +77,14 @@ export async function sendUsageLimitContinue(args: {
     at
   }
   try {
+    const mutation = await usageLimitContinueMutation({
+      sessionId: id,
+      cut,
+      at,
+      expectedRuntimeFence: runtimeFence
+    })
     const result = await deps.send({
-      ...(await usageLimitContinueMutation({
-        sessionId: id,
-        cut,
-        at,
-        expectedRuntimeFence: runtimeFence
-      })),
+      ...mutation,
       expectedContinuationLaunch: { runtimeFence, launchFence },
       beforeRun: async () => {
         const read = await cold.read(id)
@@ -95,10 +103,13 @@ export async function sendUsageLimitContinue(args: {
     })
     if (result.ok) {
       onAccepted?.()
+      void deps.resumeStoppedGoal?.(id, mutation.envelope.clientOperationId)
       return
     }
     if (result.refusal.details?.reason === 'continuationSuperseded') {
-      await deferUnchangedCut(cold, attempts, id, cut, at)
+      if (!(await deferUnchangedCut(deps, cold, attempts, id, cut, at))) {
+        await onTerminalFailure?.()
+      }
       return
     }
     attempts.set(id, attempt)
@@ -107,7 +118,9 @@ export async function sendUsageLimitContinue(args: {
     }
   } catch (error) {
     if (error instanceof RestartContinuationSupersededError) {
-      await deferUnchangedCut(cold, attempts, id, cut, at)
+      if (!(await deferUnchangedCut(deps, cold, attempts, id, cut, at))) {
+        await onTerminalFailure?.()
+      }
       return
     }
     // An exception cannot prove the message was refused before acceptance; never send it twice.

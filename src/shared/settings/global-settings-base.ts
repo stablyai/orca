@@ -26,6 +26,7 @@ import type { PluginSystemSettings } from '../plugins/plugin-system-settings'
 import type { TerminalBoldBrightSettings } from '../terminal/appearance/terminal-bold-bright-settings'
 import type { TerminalScrollSettings } from '../terminal/appearance/terminal-scroll-settings'
 import type { TerminalDividerSettings } from '../terminal/appearance/terminal-divider-settings'
+import type { TerminalPredictiveEchoGlobalSettings } from '../terminal/predictive-echo/settings'
 import type { WorktreeDeletionPreferences } from '../worktree/removal/worktree-deletion-preferences'
 import type { AgentPermissionGlobalSettings } from '../agent-launch/permissions/tui-agent-permission-choice'
 import type { TerminalColorOverrideGlobalSettings } from '../terminal-themes/terminal-color-overrides'
@@ -72,6 +73,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   DefaultWorktreeHostSettings &
   UncHostGlobalSettings &
   TerminalDividerSettings &
+  TerminalPredictiveEchoGlobalSettings &
   GeminiUsageSettings &
   UpdateGlobalSettings &
   WorkspaceChatHistorySettings &
@@ -119,8 +121,10 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   ChatDeleteSettings &
   FloatingWorkspaceRolloutSettings &
   WorkspaceBoardRolloutSettings &
-  WslDriveLegacyGitSetting &
-  WslDriveRuntimeAskSetting &
+  WslDriveLegacyGitSetting & {
+    /** Experimental: download and run Desktop helper processes via the compiled Bun AOT runtime. */
+    experimentalBunAotRuntime?: boolean
+  } & WslDriveRuntimeAskSetting &
   WslBridgeRemovalNoticeSetting & {
     /** On by default: compact a long idle Claude chat before its prompt cache expires. */
     nativeChatIdleCompaction?: boolean

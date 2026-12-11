@@ -21,6 +21,7 @@ import {
 } from './wsl-host-agent-terminal-launch'
 import {
   agentLaunchQuotingShell,
+  localAgentHostPlatform,
   type AgentLaunchRuntime
 } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 
@@ -95,6 +96,9 @@ export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends
       cmdOverrides: settings.agentCmdOverrides ?? {},
       ...resolveResumeLaunchRecipe(launchConfig, record.agent, providerSession),
       platform: launchRuntime.platform,
+      agentHostPlatform: workspace.connectionId
+        ? undefined
+        : localAgentHostPlatform(launchRuntime.platform, launchRuntime.pty.shellOverride),
       shell: agentLaunchQuotingShell(launchRuntime),
       isRemote: Boolean(workspace.connectionId),
       launchCwd: workspace.path,
