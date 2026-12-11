@@ -221,6 +221,63 @@ export function folderGroupByKey(
 }
 
 /** Owned workspaces for `repoId` plus any cross-repo folder siblings sharing a folder with them. */
+/** Every owned worktree matching `onlyWorktreeIds`, expanded with its local folder siblings. */
+export function selectedWithFolderSiblings(
+  owned: readonly RuntimeWorktreePsSummary[],
+  onlyWorktreeIds: ReadonlySet<string>,
+  siblingsOf: FolderMembershipIndex['siblingsOf']
+): RuntimeWorktreePsSummary[] {
+  const wanted = new Set<string>()
+  const seenLists = new Set<readonly string[]>()
+  for (const summary of owned) {
+    if (onlyWorktreeIds.has(summary.worktreeId)) {
+      wanted.add(summaryIdentity(summary))
+      const siblings = siblingsOf(summary)
+      if (!seenLists.has(siblings)) {
+        seenLists.add(siblings)
+        for (const sibling of siblings) {
+          wanted.add(sibling)
+        }
+      }
+    }
+  }
+  return owned.filter((summary) => wanted.has(summaryIdentity(summary)))
+}
+
+/** Selects the owned worktree summaries for a full pass, folder recheck, repo preview, or scoped apply. */
+export function selectOwnedCleanupSummaries(args: {
+  owned: readonly RuntimeWorktreePsSummary[]
+  membership: FolderMembershipIndex
+  folderKey?: string
+  worktreeId?: string
+  withFolderSiblings?: boolean
+  repoOverrideId?: string
+  onlyWorktreeIds?: ReadonlySet<string>
+}): RuntimeWorktreePsSummary[] {
+  const {
+    owned,
+    membership,
+    folderKey,
+    worktreeId,
+    withFolderSiblings,
+    repoOverrideId,
+    onlyWorktreeIds
+  } = args
+  if (folderKey !== undefined) {
+    return folderGroupByKey(owned, folderKey, membership.localFolderKeyOf)
+  }
+  if (withFolderSiblings && worktreeId !== undefined) {
+    return folderGroupOf(owned, worktreeId, membership.siblingsOf)
+  }
+  if (repoOverrideId !== undefined) {
+    return repoWithFolderSiblings(owned, repoOverrideId, membership.siblingsOf)
+  }
+  if (onlyWorktreeIds !== undefined) {
+    return selectedWithFolderSiblings(owned, onlyWorktreeIds, membership.siblingsOf)
+  }
+  return [...owned]
+}
+
 export function repoWithFolderSiblings(
   owned: readonly RuntimeWorktreePsSummary[],
   repoId: string,

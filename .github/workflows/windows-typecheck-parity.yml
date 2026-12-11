@@ -34,6 +34,9 @@ jobs:
       ORCA_BACKGROUND_LAUNCH: '1'
       NODE_OPTIONS: --max-old-space-size=4096
     steps:
+      - name: Parallelize Windows checkout
+        shell: bash
+        run: git config --global checkout.workers 0
       - uses: actions/checkout@v6
         with:
           persist-credentials: false

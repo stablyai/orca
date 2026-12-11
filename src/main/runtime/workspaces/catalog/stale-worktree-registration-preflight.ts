@@ -18,6 +18,7 @@ import { removeStaleLocalWorktreeRegistration } from '../../../workspaces/remova
 import { cleanupUnusedWorktreePushTargetRemote } from '../../../ipc/worktrees/worktree-remote'
 import { clearFailedWorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-table'
 import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
+import type { CallerStopAccepted } from '../removal/reply-before-caller-stop'
 import {
   assertStoredWorktreeCompanionsClean,
   cleanupStoredWorktreeCompanions
@@ -39,7 +40,8 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
   isArchive: boolean
   requireMissingCheckout?: boolean
   acquireWatcherRemoval: (path: string) => Promise<{ finish: (removed: boolean) => Promise<void> }>
-  stopPtys: () => Promise<void>
+  /** `accepted` is what an early reply to a caller inside the target reports (replyBeforeCallerStop). */
+  stopPtys: (worktreeId?: string, allow?: boolean, accepted?: CallerStopAccepted) => Promise<void>
   rememberPreservedBranch: (result: RemoveWorktreeResult) => void
   purgeRemovedWorktree: () => Promise<void>
   notifyWorktreesChanged: () => void
@@ -71,12 +73,16 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
     args.force,
     args.removalHostId
   )
+  const archiveSkipped = async () =>
+    (await hasEffectiveArchiveScriptAsync(args.repo))
+      ? { archiveHookSkipped: { reason: 'checkout-missing' as const } }
+      : {}
   const gate = await args.acquireWatcherRemoval(args.registeredWorktree.path)
   let removalCompleted = false
   let removalResult: RemoveWorktreeResult
   try {
     if (!args.requireMissingCheckout) {
-      await args.stopPtys()
+      await args.stopPtys(undefined, undefined, archiveSkipped)
     }
     await assertRuntimeWorktreeRemovalTargetUnchanged(args.store, args.removalTarget)
     removalResult = await removeStaleLocalWorktreeRegistration({
@@ -96,7 +102,7 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
     await gate.finish(removalCompleted)
   }
   if (args.requireMissingCheckout) {
-    await args.stopPtys()
+    await args.stopPtys(undefined, undefined, archiveSkipped)
   }
   await cleanupUnusedWorktreePushTargetRemote(
     args.repo.path,

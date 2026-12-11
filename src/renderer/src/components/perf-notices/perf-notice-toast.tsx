@@ -6,6 +6,10 @@ import { TRAILING_ACTIONS_CLASS_NAMES } from '@/components/ui/sonner'
 import { getEffectiveBrowserMemorySaverHours } from '../../../../shared/browser/guest-lifecycle/browser-memory-saver'
 import { formatBytes } from '../../../../shared/text/format-bytes'
 import type { OldOrcaChatsPreview } from '../../../../shared/workspace-cleanup/old-orca-chats'
+import {
+  hasEnabledGeneralWorkspaceCleanupRule,
+  normalizeWorkspaceCleanupRules
+} from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { recordPerfNoticeShown, snoozePerfNotice } from './perf-notice-ledger'
 import { setPerfNoticeOff } from './perf-notice-opt-out'
 
@@ -62,7 +66,10 @@ function copyFor(notice: PerfNotice): Copy {
               .updateSettings({ browserGuestWorktreeRetentionBudget: true })
         }
       }
-    case 'disk-almost-full':
+    case 'disk-almost-full': {
+      const rules = normalizeWorkspaceCleanupRules(
+        useAppStore.getState().settings?.workspaceCleanupPolicy
+      )
       return {
         title: translate('perfNotices.disk.title', 'Your disk is almost full'),
         description: translate(
@@ -71,10 +78,13 @@ function copyFor(notice: PerfNotice): Copy {
           { size: formatBytes(notice.freeBytes) }
         ),
         action: {
-          label: translate('perfNotices.disk.reviewWorkspaces', 'Review workspaces'),
-          onClick: () => useAppStore.getState().openModal('workspace-cleanup')
+          label: hasEnabledGeneralWorkspaceCleanupRule(rules)
+            ? translate('perfNotices.disk.reviewAutoCleanup', 'Review auto-cleanup')
+            : translate('perfNotices.disk.turnOnAutoCleanup', 'Turn on auto-cleanup'),
+          onClick: () => useAppStore.getState().openModal('workspace-cleanup-setup')
         }
       }
+    }
     case 'orca-chat-history':
       return {
         title: translate(
@@ -118,7 +128,7 @@ export function showPerfNotice(notice: PerfNotice, now: number): void {
     classNames: TRAILING_ACTIONS_CLASS_NAMES,
     action: copy.action,
     cancel:
-      id === 'orca-chat-history'
+      id === 'orca-chat-history' || id === 'disk-almost-full'
         ? undefined
         : {
             label: translate('perfNotices.dontShowAgain', "Don't show again"),
