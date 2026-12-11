@@ -16,6 +16,7 @@ import {
 } from '../../file-review/diff-comment-schema'
 import { TaskSourceContextSchema } from '../../work-items/task-source-context-schema'
 import { CrossStoreParentRefSchema, WorkspaceBotOwnerSchema } from './cross-store-parent-params'
+import { normalizeWorkspaceAgentTaskGroups } from '../../agent-task-groups/agent-task-groups'
 import {
   assertLinkedWorkItemSourceContextMatch,
   MatchFolderWorkspaces,
@@ -77,6 +78,22 @@ export const WorktreeSet = lazyZodSchema(() =>
     deliveredDiffCommentSnapshots: z.array(DiffCommentDeliverySnapshotSchema).optional(),
     // Older clients may send unsupported review shapes alongside unrelated metadata edits.
     mobileDiffReview: MobileDiffReviewSchema.optional().catch(undefined),
+    // The workspace's whole task group set; the host normalizes it, and null or no groups clears it.
+    // Why strict: a malformed set normalizes to a clear, which would erase every device's groups.
+    agentTaskGroups: z
+      .object({
+        groups: z.array(z.unknown()),
+        groupIdByTabId: z.record(z.string(), z.unknown()).optional(),
+        listCollapsed: z.boolean().optional()
+      })
+      .refine(
+        (set) => set.groups.length === 0 || normalizeWorkspaceAgentTaskGroups(set) !== null,
+        'agentTaskGroups lists groups but none of them is valid'
+      )
+      .nullable()
+      .optional(),
+    /** Keeps any set the host already has; sent with the move of a device's older copy. */
+    agentTaskGroupsUnlessSet: z.literal(true).optional(),
     parentWorktree: OptionalString,
     matchFolderWorkspaces: MatchFolderWorkspaces,
     /** Sent only to hosts advertising worktree.lineage.crossMachine; older hosts strip it. */

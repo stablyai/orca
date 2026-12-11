@@ -8,5 +8,7 @@ export const ClientUiWorkspaceFilterFields = {
   hideDetachedHeadWorkspaces: lazyZodSchema(() => z.boolean().optional()),
   hideWorkspacesFromOtherDevices: lazyZodSchema(() => z.boolean().optional()),
   alwaysShowDefaultBranchWorkspace: lazyZodSchema(() => z.boolean().optional()),
-  filterRepoIds: lazyZodSchema(() => z.array(z.string()).optional())
+  filterRepoIds: lazyZodSchema(() => z.array(z.string()).optional()),
+  // Sidebar task groups; normalizeAgentTaskGroupsByWorkspace validates the shape on write.
+  agentTaskGroupsByWorkspace: lazyZodSchema(() => z.record(z.string(), z.unknown()).optional())
 }

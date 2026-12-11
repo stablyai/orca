@@ -67,6 +67,15 @@ export async function terminalLaunchOpened(terminal: StructuredLaunchTerminal): 
     : terminal.opened
 }
 
+/** The tab an opened terminal launch reported, as settlement fields; empty when none was reported. */
+export async function reportedTerminalTab(
+  terminal: StructuredLaunchTerminal
+): Promise<{ tabId?: string }> {
+  const tabId =
+    terminal.tabId ?? (terminal.completion ? (await terminal.completion).tabId : undefined)
+  return tabId ? { tabId } : {}
+}
+
 /** Surface acceptance can precede preparation; only its existing completion can claim a create. */
 export async function settleAgentTabLaunch(
   result: AgentTabLaunchOutcome
@@ -77,10 +86,16 @@ export async function settleAgentTabLaunch(
   if (result.structuredSettlement) {
     return result.structuredSettlement
   }
-  if (!(await terminalLaunchOpened({ opened: true, completion: result.terminalCompletion }))) {
+  const terminal: StructuredLaunchTerminal = {
+    opened: true,
+    ...(result.surface.kind === 'local-terminal' ? { tabId: result.surface.tabId } : {}),
+    ...(result.terminalCompletion ? { completion: result.terminalCompletion } : {})
+  }
+  if (!(await terminalLaunchOpened(terminal))) {
     return { kind: 'cancelled', sessionId: null }
   }
-  return { kind: 'terminal' }
+  // A deferred launch reports which tab it opened, so its caller can find exactly that tab.
+  return { kind: 'terminal', ...(await reportedTerminalTab(terminal)) }
 }
 
 /** Reuse caller plans; otherwise await missing host agents/local capabilities before deciding the route. */

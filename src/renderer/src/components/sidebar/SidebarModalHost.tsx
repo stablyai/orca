@@ -17,6 +17,9 @@ const WorktreeVisibilityDialog = lazyWithRetry(
 const ForgetSshWorkspaceDialog = lazyWithRetry(
   () => import('./workspace-actions/deletion/ForgetSshWorkspaceDialog')
 )
+const AgentTaskGroupDialog = lazyWithRetry(
+  () => import('./workspace-card/task-groups/AgentTaskGroupDialog')
+)
 
 /** Sidebar-owned modal flows mounted outside the clipped sidebar shell only while active. */
 export function SidebarModalHost({
@@ -31,6 +34,7 @@ export function SidebarModalHost({
       {activeModal === 'confirm-sleep-twin' ? <SleepTwinWorkspaceDialog /> : null}
       {activeModal === 'worktree-visibility' ? <WorktreeVisibilityDialog /> : null}
       {activeModal === 'forget-ssh-workspace' ? <ForgetSshWorkspaceDialog /> : null}
+      {activeModal === 'agent-task-group' ? <AgentTaskGroupDialog /> : null}
     </React.Suspense>
   )
 }

@@ -24,12 +24,10 @@ import { hasPersistedStructuredAgentSessionStore as hasPersistedStructuredAgentS
 import { ensureStructuredAgentSessionHostUnlessRefused } from '../../agent-session/installation/structured-agent-session-host-refusal'
 import { ensureStructuredAgentSessionHostAfterStartupOpen } from '../../agent-session/installation/structured-agent-session-runtime'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
-import { isFloatingWorkspaceSelector } from '../../../../shared/workspace/identity/floating-workspace-worktree'
-import { folderIdOfSelector } from '../../../../shared/workspace/identity/workspace-scope'
 import {
-  isLocalBotHomeDirectory,
-  lookupFolderWorkspace
-} from '../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
+  launchDirectoryForCreate,
+  localBotHomeLaunchDirectory
+} from './structured-session-launch-directory'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 
@@ -114,16 +112,11 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
             (source) => this.getStructuredAgentCliSourceRoute(source)
           )
         : undefined)
-    const botFolderId = folderIdOfSelector(input.worktree)
-    const botFolder = botFolderId
-      ? lookupFolderWorkspace(this.requireStore(), botFolderId)
-      : undefined
-    const botHomeFolder = botFolder && !botFolder.connectionId ? botFolder.folderPath : undefined
-    const hostLaunchDirectory = isFloatingWorkspaceSelector(input.worktree)
-      ? (await this.resolveRuntimeFileTarget(input.worktree)).worktree.path
-      : isLocalBotHomeDirectory(botHomeFolder)
-        ? botHomeFolder
-        : undefined
+    const botHomeLaunchDirectory = localBotHomeLaunchDirectory(this.requireStore(), input.worktree)
+    const resolveWorkspaceRoot = async (worktree: string): Promise<string> =>
+      (await this.resolveRuntimeFileTarget(worktree)).worktree.path
+    const hostLaunchDirectory =
+      (await launchDirectoryForCreate(input, resolveWorkspaceRoot)) ?? botHomeLaunchDirectory
     // A fork runs where its source runs, and an adopted conversation where it was saved.
     const resolved = input.forkFrom
       ? await resolveStructuredAgentSessionForkIntent({
@@ -141,8 +134,15 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
             hostLaunchDirectory
           )
         )
-    return !resolved.hostLaunchDirectory && hostLaunchDirectory
-      ? { ...resolved, hostLaunchDirectory }
+    // Why: an adoption saved at the workspace root carries no pin of its own, and a requested
+    // (task group) folder must not move it; only a floating root or a bot's home still applies.
+    const pin =
+      resolved.adopt && input.launchDirectory
+        ? ((await launchDirectoryForCreate({ worktree: input.worktree }, resolveWorkspaceRoot)) ??
+          botHomeLaunchDirectory)
+        : hostLaunchDirectory
+    return !resolved.hostLaunchDirectory && pin
+      ? { ...resolved, hostLaunchDirectory: pin }
       : resolved
   }
 
