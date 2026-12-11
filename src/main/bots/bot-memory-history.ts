@@ -114,16 +114,33 @@ export function botMemoryHistoryFiles(
 function redacted(
   by: BotMemoryAuthor,
   change: BotMemoryChange
-): Pick<BotMemoryHistoryRow, 'by' | 'change' | 'undoable'> {
-  const clean = ({ line, after }: BotMemoryLine): BotMemoryLine => ({
+): Pick<BotMemoryHistoryRow, 'by' | 'change' | 'undoable' | 'exactUndoable'> {
+  const clean = ({ line, after, ending, exact }: BotMemoryLine): BotMemoryLine => ({
     line: redactSecretLike(line),
-    after: after === null ? null : redactSecretLike(after)
+    after: after === null ? null : redactSecretLike(after),
+    ...(ending === undefined ? {} : { ending }),
+    ...(exact === undefined ? {} : { exact })
   })
-  const kept = { added: change.added.map(clean), removed: change.removed.map(clean) }
+  const kept = {
+    ...change,
+    added: change.added.map(clean),
+    removed: change.removed.map(clean),
+    ...(change.exactPlacements
+      ? {
+          exactPlacements: change.exactPlacements.map((gap) => ({
+            ...gap,
+            before: gap.before === null ? null : redactSecretLike(gap.before),
+            after: gap.after === null ? null : redactSecretLike(gap.after)
+          }))
+        }
+      : {})
+  }
+  const safeToUndo = JSON.stringify(kept) === JSON.stringify(change)
   return {
     by: by.kind === 'chat' && by.source ? { ...by, source: redactSecretLike(by.source) } : by,
     change: kept,
-    undoable: JSON.stringify(kept) === JSON.stringify(change)
+    undoable: change.match === 'exact-line' ? false : safeToUndo,
+    ...(change.match === 'exact-line' ? { exactUndoable: safeToUndo } : {})
   }
 }
 

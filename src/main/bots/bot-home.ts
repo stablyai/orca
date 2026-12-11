@@ -17,8 +17,8 @@ import { profileStateRoot, type ProfileStatePaths } from './profile-state-root'
 
 /** The disk a bot home lives on; only this computer's today, an SSH/WSL adapter later. */
 export type BotHomeFilesystem = {
-  /** Null when the file is missing or unreadable. */
-  readText(path: string): Promise<string | null>
+  /** With `strict`, null only when missing; other read failures reject. */
+  readText(path: string, options?: { strict?: boolean }): Promise<string | null>
   /** Null when the file is missing or unreadable. */
   readBytes(path: string): Promise<Buffer | null>
   /** A folder's entry names; none when it is missing or unreadable. */
@@ -31,7 +31,12 @@ export type BotHomeFilesystem = {
   /** `exclusive` leaves an existing file untouched and reports false. */
   writeText(path: string, text: string, options?: { exclusive?: boolean }): Promise<boolean>
   /** Writes `text` only if the file still holds `expected`; false when it changed meanwhile. */
-  replaceText(path: string, expected: string, text: string): Promise<boolean>
+  replaceText(
+    path: string,
+    expected: string,
+    text: string,
+    options?: { requireChange?: boolean }
+  ): Promise<boolean>
   /** Creates missing parents; false when `path` itself already existed, so two creators never share it. */
   reserveDirectory(path: string): Promise<boolean>
   makeDirectory(path: string): Promise<void>
@@ -39,7 +44,13 @@ export type BotHomeFilesystem = {
 }
 
 export const localBotHomeFilesystem: BotHomeFilesystem = {
-  readText: (path) => readFile(path, 'utf8').catch(() => null),
+  readText: (path, options) =>
+    readFile(path, 'utf8').catch((error: unknown) => {
+      if (options?.strict && errnoCodeOrUnknown(error) !== 'ENOENT') {
+        throw error
+      }
+      return null
+    }),
   readBytes: (path) => readFile(path).catch(() => null),
   listNames: (path) => readdir(path).catch(() => []),
   statFile: (path) =>
@@ -60,12 +71,12 @@ export const localBotHomeFilesystem: BotHomeFilesystem = {
       throw error
     }
   },
-  replaceText: async (path, expected, text) =>
-    (
-      await writeLocalTextFileWithDiskPrecondition(path, text, {
-        expectedSignature: getDiskBaselineSignature(expected)
-      })
-    ).ok,
+  replaceText: async (path, expected, text, options) => {
+    const result = await writeLocalTextFileWithDiskPrecondition(path, text, {
+      expectedSignature: getDiskBaselineSignature(expected)
+    })
+    return result.ok && (!options?.requireChange || !result.unchanged)
+  },
   reserveDirectory: async (path) => {
     await mkdir(dirname(path), { recursive: true })
     try {

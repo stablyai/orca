@@ -110,10 +110,12 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     path: ['bot', 'memory', 'forget'],
     hidden: true,
     summary: 'Take a fact out of MEMORY.md',
-    usage: 'orca bot memory forget --fact <text> [--bot <name>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'fact', 'bot'],
+    usage: 'orca bot memory forget --fact <text> [--exact-line] [--bot <name>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'fact', 'exact-line', 'bot'],
+    booleanFlags: ['exact-line'],
     notes: [
       'Pass the fact’s words, or its whole line. Every line stating it goes.',
+      '--exact-line matches the whole fact line as written, including its bullet, date, source and spaces. Every identical copy goes; headings and fenced code stay. A missing line or file reports not_found without changing memory or history. Older hosts refuse this mode.',
       'Use it to remove or replace a line: one taken out of MEMORY.md any other way is put back when the turn ends.'
     ]
   },
