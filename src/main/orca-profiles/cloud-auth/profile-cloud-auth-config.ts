@@ -5,8 +5,10 @@ import {
 import { resolvePushGatewayOrigin } from '../../runtime/push/push-gateway-origin'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { isDeviceManaged } from '../managed-policy/managed-policy-state'
+import { resolveKtIdentityCloudAuthConfig } from '../kt-identity/kt-identity-config'
 
 export type OrcaCloudAuthConfig = {
+  provider?: 'kt-identity'
   apiBaseUrl: string
   authorizeEndpoint: string
   sessionEndpoint: string
@@ -42,8 +44,15 @@ export function getOrcaCloudAuthConfig(
   packaged: boolean = isPackagedOrcaBuild(),
   managed: boolean = isDeviceManaged()
 ): { configured: true; config: OrcaCloudAuthConfig } | { configured: false; setupMessage: string } {
+  const backend = env.ORCA_ACCOUNT_BACKEND?.trim()
+  if (backend && backend !== 'kt-identity' && backend !== 'orca-cloud') {
+    return { configured: false, setupMessage: `Unsupported Orca account backend: ${backend}` }
+  }
   // Packaged managed builds pin first-party endpoints so local env vars cannot spoof orca-cloud.
   const effectiveEnv: NodeJS.ProcessEnv = packaged && managed ? {} : env
+  if (backend === 'kt-identity') {
+    return resolveKtIdentityCloudAuthConfig(effectiveEnv, packaged)
+  }
   // Plain HTTP token endpoints are development-only.
   const allowLoopbackHttp = !packaged
   const cleanEndpointUrl = (value: string | undefined): string | null =>
@@ -109,7 +118,10 @@ export function getOrcaCloudAuthConfig(
 export function getOrcaPushGatewayUrl(
   env: NodeJS.ProcessEnv = process.env,
   packaged: boolean = isPackagedOrcaBuild()
-): string {
+): string | null {
+  if (env.ORCA_ACCOUNT_BACKEND?.trim() === 'kt-identity' && !env.ORCA_PUSH_GATEWAY_URL?.trim()) {
+    return null
+  }
   return resolvePushGatewayOrigin(env, packaged)
 }
 
@@ -126,5 +138,10 @@ export function isOrcaCloudDevAuthEnabled(
   env: NodeJS.ProcessEnv = process.env,
   packaged: boolean = isPackagedOrcaBuild()
 ): boolean {
-  return env.ORCA_CLOUD_DEV_AUTH === '1' && env.NODE_ENV !== 'production' && !packaged
+  return (
+    env.ORCA_ACCOUNT_BACKEND?.trim() !== 'kt-identity' &&
+    env.ORCA_CLOUD_DEV_AUTH === '1' &&
+    env.NODE_ENV !== 'production' &&
+    !packaged
+  )
 }

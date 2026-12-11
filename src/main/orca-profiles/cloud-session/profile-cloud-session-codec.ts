@@ -48,12 +48,17 @@ function isOrcaCloudSession(value: unknown): value is OrcaCloudSession {
     return false
   }
   return (
+    (value.provider === undefined || value.provider === 'kt-identity') &&
     typeof value.accessToken === 'string' &&
     value.accessToken.length > 0 &&
     typeof value.refreshToken === 'string' &&
     value.refreshToken.length > 0 &&
     typeof value.expiresAt === 'number' &&
     Number.isFinite(value.expiresAt) &&
+    (value.refreshExpiresAt === undefined ||
+      (typeof value.refreshExpiresAt === 'number' && Number.isFinite(value.refreshExpiresAt))) &&
+    (value.deviceSessionId === undefined || typeof value.deviceSessionId === 'string') &&
+    (value.activeOrgId === undefined || typeof value.activeOrgId === 'string') &&
     typeof value.capabilities.refreshedAt === 'number' &&
     Number.isFinite(value.capabilities.refreshedAt)
   )

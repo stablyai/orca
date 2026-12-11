@@ -165,7 +165,9 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
             <OrcaSignInButton size="sm" disabled={!canConnect}>
               {authStatus?.state === 'reconnect-required'
                 ? t('auto.components.settings.orcaAccount.signInAgain', 'Sign in again')
-                : t('auto.components.settings.orcaAccount.signIn', 'Sign in to Orca')}
+                : authStatus?.provider === 'kt-identity'
+                  ? t('auto.components.settings.orcaAccount.signInKt', 'Sign in with KT')
+                  : t('auto.components.settings.orcaAccount.signIn', 'Sign in to Orca')}
             </OrcaSignInButton>
           )}
           {connected ? null : <OrcaSignInWaitNotice className="basis-full" />}

@@ -18,6 +18,7 @@ import {
   type OrcaServerSignInProbe
 } from './orca-cloud-server-sign-in-probe'
 import { cloudConnectLinkEpoch } from './cloud-auth/profile-cloud-connect-attempts'
+import { signInWithKtIdentity } from './kt-identity/kt-identity-sign-in'
 import {
   closeServerSignInRequest,
   startServerSignInRequest,
@@ -77,6 +78,32 @@ export async function runServerSignIn(
     throw new Error(`Orca can't save your sign-in on this server: ${storage.reason}`)
   }
   assertMayStart(deps, intentOf(provider))
+  const machineLabel = (deps.machineLabel ?? hostname)().slice(0, 120)
+  if (config.provider === 'kt-identity') {
+    const exchange = await signInWithKtIdentity(config, {
+      clientId: deps.env?.ORCA_CLOUD_SERVER_CLIENT_ID?.trim() || 'orca-server',
+      clientType: 'orca_server',
+      deviceName: machineLabel,
+      signal: channel.signal,
+      onPrompt: (prompt) => channel.onPrompt(prompt)
+    })
+    channel.signal.throwIfAborted()
+    if (isSuperseded()) {
+      throw new Error(ACCOUNT_CHANGED)
+    }
+    const result = await deps.account.signInWithCode(config, exchange, {
+      signal: channel.signal,
+      requireSealedStorage: true,
+      expectedLinkEpoch: epoch
+    })
+    if (result.status !== 'connected') {
+      throw new Error(
+        result.status === 'failed' ? result.error : 'The sign-in was stopped. Start it again.'
+      )
+    }
+    console.info('[orca-account] Signed in')
+    return { account: publish() }
+  }
   const clientId = deps.env?.ORCA_CLOUD_SERVER_CLIENT_ID?.trim() || DEFAULT_SERVER_CLIENT_ID
   const probe = deps.probe ?? probeOrcaServerSignIn
   if (!(await probe(config, clientId))) {
@@ -93,7 +120,7 @@ export async function runServerSignIn(
     state: pkce.state,
     nonce: pkce.nonce,
     localProfileId: deps.account.getAuthStatus().activeProfileId,
-    machineLabel: (deps.machineLabel ?? hostname)().slice(0, 256),
+    machineLabel,
     machinePlatform: machinePlatform(deps.platform ?? process.platform)
   } satisfies ServerSignInRequestBody
   let reply: { code: string; redirectUri: string }

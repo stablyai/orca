@@ -65,7 +65,9 @@ export function OrcaSignInWaitNotice({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const link = useAppStore((state) => state.orcaProfileSignInProgress?.link)
-  if (!link) {
+  const provider = useAppStore((state) => state.orcaProfileSignInProgress?.provider)
+  const userCode = useAppStore((state) => state.orcaProfileSignInProgress?.userCode)
+  if (!link && !userCode) {
     return null
   }
   return (
@@ -77,12 +79,26 @@ export function OrcaSignInWaitNotice({
       )}
     >
       <span className="pr-2">
-        {t('auto.components.OrcaSignInProgress.waiting', 'Waiting for sign-in in your browser')}
+        {provider === 'kt-identity'
+          ? t(
+              'auto.components.OrcaSignInProgress.confirmTelegram',
+              'Confirm this device in Telegram'
+            )
+          : t('auto.components.OrcaSignInProgress.waiting', 'Waiting for sign-in in your browser')}
       </span>
-      <span aria-hidden>·</span>
-      <Button type="button" variant="link" size="xs" onClick={() => void copySignInLink(link)}>
-        {t('auto.components.OrcaSignInProgress.copyLink', 'Copy sign-in link')}
-      </Button>
+      {userCode ? (
+        <span className="pr-2 font-mono text-foreground">
+          {t('auto.components.OrcaSignInProgress.userCode', 'Code: {{code}}', { code: userCode })}
+        </span>
+      ) : null}
+      {link ? (
+        <>
+          <span aria-hidden>·</span>
+          <Button type="button" variant="link" size="xs" onClick={() => void copySignInLink(link)}>
+            {t('auto.components.OrcaSignInProgress.copyLink', 'Copy sign-in link')}
+          </Button>
+        </>
+      ) : null}
       <span aria-hidden>·</span>
       <Button
         type="button"

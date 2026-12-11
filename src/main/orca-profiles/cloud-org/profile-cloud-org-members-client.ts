@@ -100,6 +100,9 @@ function normalizeRoster(value: unknown): OrcaOrgMembersRoster {
 }
 
 function orgMembersUrl(config: OrcaCloudAuthConfig, orgId: string, path: string): string {
+  if (config.provider === 'kt-identity') {
+    throw new Error('Manage organization membership in KT Identity.')
+  }
   return `${config.apiBaseUrl}/v1/desktop/orgs/${encodeURIComponent(orgId)}${path}`
 }
 

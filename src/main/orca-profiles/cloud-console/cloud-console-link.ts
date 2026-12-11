@@ -110,6 +110,14 @@ export async function openOrcaCloudConsole(
     return { status: 'unconfigured' }
   }
   const { config } = configState
+  if (config.provider === 'kt-identity') {
+    try {
+      await openBrowser(new URL('/home', `${config.apiBaseUrl}/`).toString())
+      return { status: 'opened', signedIn: false }
+    } catch (error) {
+      return { status: 'failed', error: error instanceof Error ? error.message : String(error) }
+    }
+  }
   const configured = cloudConsoleOrigin(config, process.env, !isPackagedOrcaBuild())
   // One profile index read per click, like the other account actions.
   const active = ensureActiveOrcaProfile(userDataPath)
