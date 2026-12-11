@@ -62,3 +62,16 @@ it('reads a fence line with trailing spaces or tabs as front matter, as the Mark
     expect(markdownFrontMatterInner(frontMatter)).toBe(inner)
   }
 })
+
+it('reads adjacent fences as empty front matter, not as the closing fence being content', () => {
+  for (const [raw, body] of [
+    ['---\n---\n', '# Body\n'],
+    ['+++\n+++\n', '# Body\n'],
+    ['---\r\n---\r\n', '# Body\r\n'],
+    ['---\n---', '']
+  ]) {
+    const frontMatter = extractFrontMatter(`${raw}${body}`)
+    expect(frontMatter).toEqual({ raw, body })
+    expect(markdownFrontMatterInner(frontMatter)).toBe('')
+  }
+})

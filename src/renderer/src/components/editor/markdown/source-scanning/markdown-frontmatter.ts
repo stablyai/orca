@@ -57,11 +57,20 @@ function frontMatterLineEnding(raw: string): EditorLineEnding {
   return /^[^\n]*\r\n/.test(raw) ? '\r\n' : '\n'
 }
 
+const FRONT_MATTER_FENCE_LINE_RE = /^\uFEFF?(?:---|\+\+\+)[ \t]*$/
+
 export function markdownFrontMatterInner(frontMatter: FrontMatter | null): string {
-  return (
-    frontMatter?.raw
-      .replace(/^\uFEFF?(?:---|\+\+\+)[ \t]*\r?\n/, '')
-      .replace(/\r?\n(?:---|\+\+\+)[ \t]*\r?\n?$/, '')
-      .trim() ?? ''
-  )
+  if (!frontMatter) {
+    return ''
+  }
+  // Why lines, not one strip-replace: on adjacent fences the closing line is also the opening pattern.
+  const lines = frontMatter.raw.replace(/\r?\n$/, '').split(/\r?\n/)
+  const last = lines.length - 1
+  if (last > 0 && FRONT_MATTER_FENCE_LINE_RE.test(lines[last])) {
+    lines.pop()
+  }
+  if (lines.length > 0) {
+    lines.shift()
+  }
+  return lines.join('\n').trim()
 }
