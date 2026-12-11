@@ -126,6 +126,13 @@ describe("watching a distro's drive mount", () => {
     expect(root.batch.events).toEqual([{ type: 'update', path: `${DRIVE_MOUNT_ROOT}\\a.ts` }])
   })
 
+  it('watches an uppercase drive mount through its drive too', async () => {
+    const upper = '\\\\wsl.localhost\\Ubuntu\\mnt\\C\\src\\proj'
+    expect(await installLocalWatcher(key(upper), upper, upper, token(), vi.fn())).toBe('installed')
+    expect(fake.subscribe.mock.calls[0]![0]).toBe('C:\\src\\proj')
+    expect(fake.spawnProcess).not.toHaveBeenCalled()
+  })
+
   it('still waits on a stopped distro behind a drive mapped to its drive mount', async () => {
     lastKnownWslMappedDrives.set('W', { share: '\\\\wsl.localhost\\Ubuntu\\mnt\\d', at: 1 })
     const scheduleRetry = vi.fn()
