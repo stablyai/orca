@@ -1,6 +1,11 @@
 import { expect, vi } from 'vitest'
 import type { Mock } from 'vitest'
 import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import type {
+  RuntimeMobileSessionClientTab,
+  RuntimeMobileSessionTerminalTab
+} from '../../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileSessionTabsResult } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { UNPUBLISHED_WORKTREE_PUBLICATION_EPOCH } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   TerminalStreamOpcode,
@@ -13,6 +18,21 @@ import type { PtyTransport, PtyTransportRecoveryState } from '../pty-transport-t
 import type { MultiplexSubscriptionCallbacks } from './remote-runtime-pty-transport-stream-fixtures'
 
 type HostSurface = 'ready' | 'pending' | 'unpublished'
+
+type NoPtyHost = {
+  pty: boolean
+  surface: HostSurface
+  handle: string
+  incarnationId: string | null
+  /** A user activation gives the surface its PTY back. */
+  userActivationWakes: boolean
+  /** Refusals wait for refuseHeld() instead of arriving at once. */
+  holdRefusals: boolean
+  /** Every activate and list call fails with this message: liveness unknown. */
+  failInventory: string | null
+  /** Answers terminal.send calls (the one-shot input RPC). */
+  answerSend: null | (() => Promise<unknown>)
+}
 
 // The host waits for a PTY (up to 10 s) before refusing; any wait keeps a refusal loop off the microtask queue.
 const HOST_PTY_WAIT_MS = 10
@@ -29,26 +49,41 @@ export function installNoPtyHost(
   },
   getCallbacks: () => MultiplexSubscriptionCallbacks
 ) {
-  const host = {
+  const host: NoPtyHost = {
     pty: true,
-    surface: 'ready' as HostSurface,
+    surface: 'ready',
     handle: 'terminal-1',
-    incarnationId: 'inc-1' as string | null,
-    /** A user activation gives the surface its PTY back. */
+    incarnationId: 'inc-1',
     userActivationWakes: false,
-    /** Refusals wait for refuseHeld() instead of arriving at once. */
     holdRefusals: false,
-    /** Every activate and list call fails with this message: liveness unknown. */
-    failInventory: null as string | null,
-    /** Answers terminal.send calls (the one-shot input RPC). */
-    answerSend: null as null | (() => Promise<unknown>)
+    failInventory: null,
+    answerSend: null
   }
   const activations: string[] = []
   const heldRefusals: number[] = []
   let version = 1
 
-  function snapshot(): unknown {
-    const ready = host.surface === 'ready'
+  function paneTab(): RuntimeMobileSessionClientTab {
+    const base: RuntimeMobileSessionTerminalTab = {
+      type: 'terminal',
+      id: 'host-tab-1::pane:1',
+      parentTabId: 'host-tab-1',
+      leafId: 'pane:1',
+      title: 'Terminal',
+      isActive: true
+    }
+    if (host.surface !== 'ready') {
+      return { ...base, status: 'pending-handle', terminal: null }
+    }
+    return {
+      ...base,
+      status: 'ready',
+      terminal: host.handle,
+      ...(host.incarnationId ? { incarnationId: host.incarnationId } : {})
+    }
+  }
+
+  function snapshot(): RuntimeMobileSessionTabsResult {
     return {
       worktree: 'wt-1',
       publicationEpoch:
@@ -57,26 +92,7 @@ export function installNoPtyHost(
       activeGroupId: null,
       activeTabId: 'host-tab-1::pane:1',
       activeTabType: 'terminal',
-      tabs:
-        host.surface === 'unpublished'
-          ? []
-          : [
-              {
-                type: 'terminal',
-                id: 'host-tab-1::pane:1',
-                parentTabId: 'host-tab-1',
-                leafId: 'pane:1',
-                title: 'Terminal',
-                isActive: true,
-                ...(ready
-                  ? {
-                      status: 'ready',
-                      terminal: host.handle,
-                      ...(host.incarnationId ? { incarnationId: host.incarnationId } : {})
-                    }
-                  : { status: 'pending-handle', terminal: null })
-              }
-            ]
+      tabs: host.surface === 'unpublished' ? [] : [paneTab()]
     }
   }
 
@@ -97,30 +113,32 @@ export function installNoPtyHost(
     respond({ type: 'end', streamId })
   }
 
-  mocks.runtimeCall.mockImplementation(async (request: { method: string; params?: unknown }) => {
-    if (
-      host.failInventory &&
-      (request.method === 'session.tabs.activate' || request.method === 'session.tabs.list')
-    ) {
-      throw new Error(host.failInventory)
-    }
-    if (request.method === 'session.tabs.activate') {
-      const params = request.params as { intent?: string }
-      activations.push(params.intent ?? 'none')
-      if (host.userActivationWakes && params.intent === 'user') {
-        host.pty = true
-        host.surface = 'ready'
+  mocks.runtimeCall.mockImplementation(
+    async (request: { method: string; params?: { intent?: string } }) => {
+      if (
+        host.failInventory &&
+        (request.method === 'session.tabs.activate' || request.method === 'session.tabs.list')
+      ) {
+        throw new Error(host.failInventory)
       }
-      return { ok: true, result: snapshot() }
+      if (request.method === 'session.tabs.activate') {
+        const intent = request.params?.intent
+        activations.push(intent ?? 'none')
+        if (host.userActivationWakes && intent === 'user') {
+          host.pty = true
+          host.surface = 'ready'
+        }
+        return { ok: true, result: snapshot() }
+      }
+      if (request.method === 'session.tabs.list') {
+        return { ok: true, result: snapshot() }
+      }
+      if (request.method === 'terminal.send' && host.answerSend) {
+        return { ok: true, result: await host.answerSend() }
+      }
+      return { ok: true, result: {} }
     }
-    if (request.method === 'session.tabs.list') {
-      return { ok: true, result: snapshot() }
-    }
-    if (request.method === 'terminal.send' && host.answerSend) {
-      return { ok: true, result: await host.answerSend() }
-    }
-    return { ok: true, result: {} }
-  })
+  )
 
   mocks.subscriptionSendBinary.mockImplementation((bytes: Uint8Array<ArrayBufferLike>) => {
     const frame = decodeTerminalStreamFrame(bytes)
@@ -168,7 +186,7 @@ export function installNoPtyHost(
   async function publish(): Promise<void> {
     const { queueAcceptedWebSessionTerminalSnapshot } =
       await import('@/runtime/web-session-tabs-sync/terminal-handles/web-session-terminal-handle-events')
-    queueAcceptedWebSessionTerminalSnapshot(snapshot() as never, 'env-1')
+    queueAcceptedWebSessionTerminalSnapshot(snapshot(), 'env-1')
     await settle()
   }
 
