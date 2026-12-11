@@ -20,6 +20,7 @@ import {
   PLUGIN_HOST_ID_MAX_LENGTH,
   pluginWorkspaceId
 } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
+import type { PluginActiveAgent } from './plugin-active-agent-projection'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { RuntimeTerminalSummary } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -66,6 +67,8 @@ export type PluginAgentStatusRow = {
   connectionId?: string | null
   /** The agent's own session, which a resume names. */
   providerSession?: { id: string; transcriptPath?: string }
+  /** The execution host's Orca id for the pane's conversation; null before the host names it. */
+  orcaSessionId?: string | null
 }
 
 export type PluginWorkspaceContext = z.output<typeof pluginWorkspaceContextSchema>
@@ -124,7 +127,8 @@ export function pluginFrameEventPayload(event: PluginEventName, payload: unknown
 /** Only these public fields reach plugins; the id is the one `workspace.list` gives. */
 export function projectPluginWorkspaceContext(
   context: Context | null,
-  terminals: readonly PluginWorkspaceTerminal[]
+  terminals: readonly PluginWorkspaceTerminal[],
+  activeAgent?: PluginActiveAgent | null
 ): PluginWorkspaceContext {
   if (!context) {
     return null
@@ -143,7 +147,8 @@ export function projectPluginWorkspaceContext(
     terminals: terminals
       .filter(({ id }) => id.length > 0 && id.length <= PLUGIN_TERMINAL_ID_MAX_LENGTH)
       .slice(0, PLUGIN_WORKSPACE_TERMINAL_LIMIT)
-      .map(({ id, title }) => (title ? { id, title } : { id }))
+      .map(({ id, title }) => (title ? { id, title } : { id })),
+    ...(activeAgent === undefined ? {} : { activeAgent })
   }
 }
 

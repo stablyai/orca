@@ -5,6 +5,25 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 export const PLUGIN_WORKSPACE_TERMINAL_LIMIT = 50
 export const PLUGIN_WORKSPACE_LABEL_MAX_LENGTH = 512
 export const PLUGIN_TERMINAL_ID_MAX_LENGTH = 1024
+export const PLUGIN_ACTIVE_AGENT_ID_MAX_LENGTH = 512
+export const PLUGIN_ACTIVE_AGENT_NAME_MAX_LENGTH = 128
+
+/** The agent in the focused tab of the focused workspace; never a path. `providerSessionId` and
+ *  `agent` are null without the `agent:read` capability, as is everything for a plain shell. */
+export const pluginActiveAgentSchema = lazyZodSchema(() =>
+  z
+    .object({
+      surface: z.enum(['chat', 'terminal']),
+      /** Orca's own id for the conversation (its /clear root); null for a plain shell. */
+      orcaSessionId: z.string().min(1).max(PLUGIN_ACTIVE_AGENT_ID_MAX_LENGTH).nullable(),
+      /** The agent's own session id, which `agent.resume` takes; null when unknown or not granted. */
+      providerSessionId: z.string().min(1).max(PLUGIN_ACTIVE_AGENT_ID_MAX_LENGTH).nullable(),
+      /** The terminal the agent runs in; null for a chat. */
+      terminalId: z.string().min(1).max(PLUGIN_TERMINAL_ID_MAX_LENGTH).nullable(),
+      agent: z.string().min(1).max(PLUGIN_ACTIVE_AGENT_NAME_MAX_LENGTH).nullable()
+    })
+    .strict()
+)
 
 /** What `workspace.readContext` answers and `workspace.changed` carries. */
 export const pluginWorkspaceContextSchema = lazyZodSchema(() =>
@@ -29,7 +48,10 @@ export const pluginWorkspaceContextSchema = lazyZodSchema(() =>
             })
             .strict()
         )
-        .max(PLUGIN_WORKSPACE_TERMINAL_LIMIT)
+        .max(PLUGIN_WORKSPACE_TERMINAL_LIMIT),
+      /** The focused tab's agent: null when the focused tab is not a chat or terminal, absent when
+       *  Orca cannot tell, and on older hosts; a panel checks for the field. */
+      activeAgent: pluginActiveAgentSchema.nullable().optional()
     })
     .strict()
     .nullable()

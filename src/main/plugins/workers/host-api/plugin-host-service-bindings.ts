@@ -15,8 +15,10 @@ import type { TerminalInputKind } from '../../../../shared/terminal/input/termin
 import {
   pluginWorkspaceTerminal,
   type PluginAgentStatusRow,
-  type PluginListedTerminal
+  type PluginListedTerminal,
+  type PluginWorkspaceTerminal
 } from './plugin-workspace-projection'
+import type { PluginActiveAgent } from './plugin-active-agent-projection'
 import type { PluginAppearanceService } from '../../appearance/plugin-appearance-service'
 import type { PluginEditorTypographySource } from '../../appearance/plugin-editor-typography'
 
@@ -49,6 +51,11 @@ export type PluginRuntimeDelegate = {
   listAgentTaskTitles?(): ReadonlyMap<string, string>
   /** The runtime RPC the `orca` CLI calls, in process; absent where none is bound. */
   callRuntime?: PluginRuntimeRpc
+  /** `activeAgent` of the focused workspace; undefined when Orca cannot tell, absent where unbound. */
+  resolveActiveAgent?(
+    worktreeId: string,
+    terminals: readonly PluginWorkspaceTerminal[]
+  ): PluginActiveAgent | null | undefined
 }
 
 export function bindPluginHostServices(input: {
@@ -100,6 +107,14 @@ export function bindPluginHostServices(input: {
         { includeVisualLayouts: false }
       )
       return result.terminals.slice(0, PLUGIN_WORKSPACE_TERMINAL_LIMIT).map(pluginWorkspaceTerminal)
+    },
+    resolveActiveAgent: (worktreeId, terminals) => {
+      try {
+        return delegate.resolveActiveAgent?.(worktreeId, terminals)
+      } catch {
+        // `activeAgent` is optional: a failed read leaves the rest of the context intact.
+        return undefined
+      }
     },
     listAgentStatuses: () => delegate.listAgentStatuses?.() ?? [],
     listAgentTaskTitles: () => {

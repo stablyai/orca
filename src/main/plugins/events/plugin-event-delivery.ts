@@ -7,6 +7,7 @@ import {
   type DiscoveredPlugin,
   type ValidDiscoveredPlugin
 } from '../discovery/plugin-discovery'
+import { pluginEventPayloadForRecipient } from '../workers/host-api/plugin-active-agent-projection'
 import type { PluginWorkerHandle } from '../workers/parent-process/plugin-host-process-types'
 
 /** Whether an approved worker subscribes to `event` (open panels are asked separately). */
@@ -68,10 +69,18 @@ export async function deliverPluginEventToWorker(
   plugin: ValidDiscoveredPlugin,
   event: PluginEventName,
   projectedPayload: unknown,
-  context: Pick<PluginEventDeliveryContext, 'ensureWorker'>
+  context: Pick<PluginEventDeliveryContext, 'ensureWorker' | 'grantedCapabilities'>
 ): Promise<void> {
   const handle = await context.ensureWorker(plugin)
-  handle.deliverEvent(event, projectedPayload)
+  // Why here: every route to a worker, `orca plugin dev emit` included, passes this one gate.
+  handle.deliverEvent(
+    event,
+    pluginEventPayloadForRecipient(
+      event,
+      projectedPayload,
+      context.grantedCapabilities(plugin.pluginKey)
+    )
+  )
 }
 
 /** Delivers only to plugins whose manifest subscribes and whose grant covers the event's domain. */

@@ -31,6 +31,7 @@ import type { PluginWorkerHandle } from '../workers/parent-process/plugin-host-p
 import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
 import type { PluginRuntimeDelegate } from '../workers/host-api/plugin-host-service-bindings'
 import { readPluginWorkspaceChange } from '../runtime/plugin-runtime-binding'
+import { pluginEventPayloadForRecipient } from '../workers/host-api/plugin-active-agent-projection'
 import {
   pluginFrameEventPayload,
   pluginFrameWorkspaceContext
@@ -131,13 +132,21 @@ export class PluginPanelBridge {
     this.replays.delete(panelId)
     for (const event of owed) {
       const { context } = (await readPluginWorkspaceChange(delegate)).change
-      const payload = { context: pluginFrameWorkspaceContext(context) }
+      const granted = this.deps.grantedCapabilities(channel.pluginKey)
       if (
         this.channels.get(panelId) === channel &&
         this.subscriptions.get(panelId)?.has(event) &&
-        pluginEventCapabilityGranted(event, this.deps.grantedCapabilities(channel.pluginKey))
+        pluginEventCapabilityGranted(event, granted)
       ) {
-        channel.deliver({ kind: 'event', event, payload })
+        channel.deliver({
+          kind: 'event',
+          event,
+          payload: pluginEventPayloadForRecipient(
+            event,
+            { context: pluginFrameWorkspaceContext(context) },
+            granted
+          )
+        })
       }
     }
   }
@@ -228,7 +237,15 @@ export class PluginPanelBridge {
         this.deps.findApprovedPlugin(channel.pluginKey) &&
         pluginEventCapabilityGranted(event, this.deps.grantedCapabilities(channel.pluginKey))
       ) {
-        channel.deliver({ kind: 'event', event, payload })
+        channel.deliver({
+          kind: 'event',
+          event,
+          payload: pluginEventPayloadForRecipient(
+            event,
+            payload,
+            this.deps.grantedCapabilities(channel.pluginKey)
+          )
+        })
         delivered += 1
       }
     }

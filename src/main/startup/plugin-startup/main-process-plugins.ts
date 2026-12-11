@@ -31,6 +31,7 @@ import {
   createPluginAgentStatusForwarder,
   watchPluginWorkspaceContext
 } from '../../plugins/runtime/plugin-runtime-binding'
+import { watchPluginChatRecords } from '../../plugins/runtime/plugin-active-agent-chat'
 import { emitPluginWorktreeLifecycle } from '../pty-startup/main-process-pty-startup'
 import { mainProcessState as state } from '../main-process-state'
 import type { DesktopCore } from '../../core-desktop/desktop-core'
@@ -235,7 +236,18 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     }
   })
   // Bound here, not in the IPC handlers: a headless serve never opens a window to register them.
-  const pluginDelegate = bindPluginRuntime(pluginService, runtime, agentHookServer)
+  const pluginDelegate = bindPluginRuntime(
+    pluginService,
+    runtime,
+    agentHookServer,
+    undefined,
+    undefined,
+    {
+      getWorkspaceSession: (hostId) => store.getWorkspaceSession(hostId),
+      getRemoteLayoutSnapshotWorkspace: (environmentId, worktreeId) =>
+        store.getRemoteLayoutSnapshotWorkspace(environmentId, worktreeId)
+    }
+  )
   bindPluginRpcServices(store, pluginService, ensureMarketplaceServices)
   bindPluginDesktopViews(state.isServeMode, pluginService, () => state.mainWindow)
   // Initialization discovers manifests only; workers/panel reads wait for explicit triggers.
@@ -277,7 +289,12 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     delegate: pluginDelegate,
     events: pluginService,
     onSessionWritten: (listener) => store.onWorkspaceSessionWritten(listener),
-    onStateWritten: (listener) => store.onStateWritten(listener)
+    onStateWritten: (listener) => store.onStateWritten(listener),
+    identityTriggers: [
+      (notify) => agentHookServer.subscribeEnrichedStatus(() => notify()),
+      (notify) => store.onRemoteLayoutSnapshotChanged(notify),
+      watchPluginChatRecords
+    ]
   })
   runtime.onWorktreeLifecycle(emitPluginWorktreeLifecycle)
 }

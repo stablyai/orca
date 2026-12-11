@@ -1,6 +1,7 @@
 import type { z } from 'zod'
 import type { PluginHostMethodSpec } from '../../../../shared/plugins/workers/plugin-host-api'
 import type { PluginHostCallScope } from './plugin-host-call-scope'
+import type { PluginCapabilityKind } from '../../../../shared/plugins/capabilities/plugin-capabilities'
 import type { PluginSurface } from '../../../../shared/plugins/frames/plugin-protocol'
 import type { PluginHostServices } from './plugin-host-method-bindings'
 
@@ -10,6 +11,8 @@ export type PluginHostMethodContext = {
   surface: PluginSurface
   services: PluginHostServices
   scope: PluginHostCallScope
+  /** What the person consented to; a method that returns agent facts reads `agent:read` from it. */
+  grantedCapabilities: readonly PluginCapabilityKind[]
 }
 
 export type PreparedPluginHostCall =

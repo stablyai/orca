@@ -23,6 +23,17 @@ type RemoteLayoutSnapshotPersistenceContext = {
   runtime: RemoteLayoutSnapshotRuntime
   scheduling: WriteSchedulingOperations
   coalesceTimer: ReturnType<typeof setTimeout> | undefined
+  listeners: Set<() => void>
+}
+
+function notifyChanged(context: RemoteLayoutSnapshotPersistenceContext): void {
+  for (const listener of context.listeners) {
+    try {
+      listener()
+    } catch {
+      // A failing observer must not block the layout recorder.
+    }
+  }
 }
 
 function writeSnapshotEntry<T>(entries: Record<string, T>, id: string, value: T): void {
@@ -88,7 +99,21 @@ export class RemoteLayoutSnapshotPersistence {
   readonly [remoteLayoutSnapshotPersistenceContext]: RemoteLayoutSnapshotPersistenceContext
 
   constructor(runtime: RemoteLayoutSnapshotRuntime, scheduling: WriteSchedulingOperations) {
-    this[remoteLayoutSnapshotPersistenceContext] = { runtime, scheduling, coalesceTimer: undefined }
+    this[remoteLayoutSnapshotPersistenceContext] = {
+      runtime,
+      scheduling,
+      coalesceTimer: undefined,
+      listeners: new Set()
+    }
+  }
+
+  /** Observe in-memory snapshot changes; callbacks must not throw or block. */
+  onRemoteLayoutSnapshotChanged(listener: () => void): () => void {
+    const { listeners } = this[remoteLayoutSnapshotPersistenceContext]
+    listeners.add(listener)
+    return () => {
+      listeners.delete(listener)
+    }
   }
 
   /** Recorder-only lookup; snapshot values are replaced, never mutated. */
@@ -141,6 +166,7 @@ export class RemoteLayoutSnapshotPersistence {
         return
       }
       delete snapshots[environmentId]
+      notifyChanged(context)
       saveRemoteLayoutSnapshots(context, save, true)
       return
     }
@@ -148,6 +174,7 @@ export class RemoteLayoutSnapshotPersistence {
       return
     }
     writeSnapshotEntry(snapshots, environmentId, snapshot)
+    notifyChanged(context)
     saveRemoteLayoutSnapshots(context, save)
   }
 
@@ -174,6 +201,7 @@ export class RemoteLayoutSnapshotPersistence {
       writeSnapshotEntry(workspaces, worktreeId, workspace)
     }
     writeSnapshotEntry(snapshots, environmentId, { workspaces })
+    notifyChanged(context)
     saveRemoteLayoutSnapshots(context, save)
   }
 }

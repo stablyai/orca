@@ -12,6 +12,11 @@ import {
   pluginHostRpc as rpc,
   pluginWorkspaceSelector as workspaceSelector
 } from './plugin-host-runtime-call'
+import { canReadPluginAgents, gatePluginActiveAgent } from './plugin-active-agent-projection'
+import {
+  pluginFrameWorkspaceContext,
+  projectPluginWorkspaceContext
+} from './plugin-workspace-projection'
 import { listPluginProjects, listPluginWorkspaces } from './plugin-host-workspace-list'
 import { recordPluginOpenedTerminal } from './plugin-opened-terminals'
 
@@ -54,6 +59,25 @@ function failureDetail(error: unknown): string {
 }
 
 export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
+  'workspace.readContext': bind(
+    api['workspace.readContext'],
+    async (_params, { services, surface, grantedCapabilities }) => {
+      const context = await services.resolveActiveWorktreeContext()
+      // A remote host may be unreachable; its workspace context still exists, so omit only its terminals.
+      const terminals = context
+        ? await services.listWorktreeTerminals(context.worktreeId).catch(() => [])
+        : []
+      const projected = gatePluginActiveAgent(
+        projectPluginWorkspaceContext(
+          context,
+          terminals,
+          context ? services.resolveActiveAgent?.(context.worktreeId, terminals) : undefined
+        ),
+        canReadPluginAgents(grantedCapabilities)
+      )
+      return surface === 'worker' ? projected : pluginFrameWorkspaceContext(projected)
+    }
+  ),
   'workspace.list': bind(api['workspace.list'], async (params, { services }) =>
     listPluginWorkspaces(
       rpc(services),

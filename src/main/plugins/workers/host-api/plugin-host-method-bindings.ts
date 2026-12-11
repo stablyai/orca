@@ -8,11 +8,10 @@ import {
 } from '../../../../shared/plugins/workers/plugin-host-api'
 import {
   projectPluginWorkspaceAgents,
-  pluginFrameWorkspaceContext,
-  projectPluginWorkspaceContext,
   type PluginAgentStatusRow,
   type PluginWorkspaceTerminal
 } from './plugin-workspace-projection'
+import type { PluginActiveAgent } from './plugin-active-agent-projection'
 import type { PluginHostCallScope } from './plugin-host-call-scope'
 import type { PluginDataArea } from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 import {
@@ -80,6 +79,11 @@ export type PluginHostServices = {
   resolveActiveWorktreeContext(): Promise<PluginWorktreeContext | null>
   listWorktreeTerminals(worktreeId: string): Promise<PluginWorkspaceTerminal[]>
   listAgentStatuses(): readonly PluginAgentStatusRow[]
+  /** `activeAgent` of a workspace's focused tab; undefined when Orca cannot tell. */
+  resolveActiveAgent?(
+    worktreeId: string,
+    terminals: readonly PluginWorkspaceTerminal[]
+  ): PluginActiveAgent | null | undefined
   /** The title of the orchestration task each pane runs, by pane key (`tabId:leafId`); absent
    *  where no runtime dispatches tasks. */
   listAgentTaskTitles?(): ReadonlyMap<string, string>
@@ -160,18 +164,6 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
     }
     return services.editorTypography.read()
   }),
-  'workspace.readContext': bind(
-    api['workspace.readContext'],
-    async (_params, { services, surface }) => {
-      const context = await services.resolveActiveWorktreeContext()
-      // A remote host may be unreachable; its workspace context still exists, so omit only its terminals.
-      const terminals = context
-        ? await services.listWorktreeTerminals(context.worktreeId).catch(() => [])
-        : []
-      const projected = projectPluginWorkspaceContext(context, terminals)
-      return surface === 'worker' ? projected : pluginFrameWorkspaceContext(projected)
-    }
-  ),
   'agents.list': bind(api['agents.list'], async (params, { services, scope }) => {
     const worktreeId = params?.workspaceId
       ? worktreeShowAnswer.parse(
