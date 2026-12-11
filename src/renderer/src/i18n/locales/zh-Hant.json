@@ -841,7 +841,9 @@
     },
     "fileLoad": {
       "hostUnresolved": "主機找不到該檔案的工作區。它可能已被刪除，或者主機可能還不知道。重試，或從分頁欄關閉此分頁。",
-      "remoteTooLarge": "此檔案過大，無法從主機開啟。"
+      "remoteTooLarge": "此檔案過大，無法從主機開啟。",
+      "hostConnecting": "正在連線至遠端主機…工作區就緒後將重試。",
+      "hostUnreachable": "無法連線至遠端主機。請檢查連線後再重試。"
     },
     "diffTooLarge": {
       "title": "檔案太大，無法比較差異",
@@ -1504,6 +1506,16 @@
         "chatsOnly": "僅適用於聊天",
         "terminalsOnly": "僅適用於終端機",
         "launchOptions": "模型與權限"
+      },
+      "actionLabel": {
+        "branchName": "分支名稱",
+        "commitMessage": "提交訊息",
+        "fixChecks": "修復失敗的檢查",
+        "fixCommitFailure": "修復提交失敗",
+        "fixPushFailure": "修復推送失敗",
+        "pullRequest": "PR 詳細資訊",
+        "resolveComments": "處理審查留言",
+        "resolveConflicts": "解決衝突"
       }
     },
     "mcp": {
@@ -6010,7 +6022,9 @@
             "openAnywayHint": "「仍要開啟」會保留此虛擬機器，並直接在上面建立工作區。「關閉」會銷毀此虛擬機器。",
             "provision": "佈建虛擬機器",
             "retryChecks": "重試檢查",
-            "title": "正在建置你的虛擬機器"
+            "title": "正在建置你的虛擬機器",
+            "checkStatusFail": "失敗",
+            "checkStatusWarn": "警告"
           }
         }
       },
@@ -6112,7 +6126,12 @@
         },
         "command": {
           "paletteTitle": "命令面板",
-          "paletteDescription": "搜尋要執行的命令…"
+          "paletteDescription": "搜尋要執行的命令…",
+          "suggestions": "建議"
+        },
+        "sonner": {
+          "closeToast": "關閉通知",
+          "notifications": "通知"
         }
       },
       "terminal": {
@@ -6352,7 +6371,8 @@
                   "c00421d320": "已複製派生上下文。啟動代理程式並貼上它以開始派生。",
                   "f62b40e2c7": "沒有可複製的終端機上下文",
                   "373a3103e7": "已複製上下文",
-                  "3fc568a49d": "無法複製上下文。"
+                  "3fc568a49d": "無法複製上下文。",
+                  "displayName": "{{name}} 的分支"
                 }
               }
             },
@@ -6489,7 +6509,51 @@
           },
           "legacyRelayBridge": {
             "unreachable": "此終端機仍在主機上以舊版 Orca 執行。正在重新連線…"
-          }
+          },
+          "linkOpenHints": {
+            "fileMac": "按住 ⌘ 並點選以開啟，或按住 ⇧⌘ 並點選以使用預設應用程式開啟",
+            "fileMacActions": "點選以檢視動作，按住 ⌘ 並點選以開啟，或按住 ⇧⌘ 並點選以使用預設應用程式開啟",
+            "fileOther": "按住 Ctrl 並點選以開啟，或按住 Shift+Ctrl 並點選以使用預設應用程式開啟",
+            "fileOtherActions": "點選以檢視動作，按住 Ctrl 並點選以開啟，或按住 Shift+Ctrl 並點選以使用預設應用程式開啟",
+            "handleMac": "按住 ⌘ 並點選以切換終端機",
+            "handleMacActions": "點選以檢視動作，或按住 ⌘ 並點選以切換終端機",
+            "handleOther": "按住 Ctrl 並點選以切換終端機",
+            "handleOtherActions": "點選以檢視動作，或按住 Ctrl 並點選以切換終端機",
+            "orcaFileMac": "按住 ⌘ 並點選以在 Orca 中開啟",
+            "orcaFileMacActions": "點選以檢視動作，或按住 ⌘ 並點選以在 Orca 中開啟",
+            "orcaFileOther": "按住 Ctrl 並點選以在 Orca 中開啟",
+            "orcaFileOtherActions": "點選以檢視動作，或按住 Ctrl 並點選以在 Orca 中開啟",
+            "urlInvertOrcaMac": "按住 ⌘ 並點選以開啟，或按住 ⇧⌘ 並點選以在 Orca 中開啟",
+            "urlInvertOrcaMacActions": "點選以檢視動作，按住 ⌘ 並點選以開啟，或按住 ⇧⌘ 並點選以在 Orca 中開啟",
+            "urlInvertOrcaOther": "按住 Ctrl 並點選以開啟，或按住 Shift+Ctrl 並點選以在 Orca 中開啟",
+            "urlInvertOrcaOtherActions": "點選以檢視動作，按住 Ctrl 並點選以開啟，或按住 Shift+Ctrl 並點選以在 Orca 中開啟",
+            "urlOrcaOnlyMac": "按住 ⇧⌘ 並點選以在 Orca 中開啟",
+            "urlOrcaOnlyOther": "按住 Shift+Ctrl 並點選以在 Orca 中開啟",
+            "urlSystemMac": "按住 ⌘ 並點選以開啟，或按住 ⇧⌘ 並點選以在系統瀏覽器中開啟",
+            "urlSystemMacActions": "點選以檢視動作，按住 ⌘ 並點選以開啟，或按住 ⇧⌘ 並點選以在系統瀏覽器中開啟",
+            "urlSystemOnlyMac": "按住 ⇧⌘ 並點選以在系統瀏覽器中開啟",
+            "urlSystemOnlyOther": "按住 Shift+Ctrl 並點選以在系統瀏覽器中開啟",
+            "urlSystemOther": "按住 Ctrl 並點選以開啟，或按住 Shift+Ctrl 並點選以在系統瀏覽器中開啟",
+            "urlSystemOtherActions": "點選以檢視動作，按住 Ctrl 並點選以開啟，或按住 Shift+Ctrl 並點選以在系統瀏覽器中開啟",
+            "worktreeFinderMac": "按住 ⌘ 並點選以切換工作區，或按住 ⇧⌘ 並點選以在 Finder 中開啟",
+            "worktreeFinderMacActions": "點選以檢視動作，按住 ⌘ 並點選以切換工作區，或按住 ⇧⌘ 並點選以在 Finder 中開啟",
+            "worktreeFolderOther": "按住 Ctrl 並點選以切換工作區，或按住 Shift+Ctrl 並點選以開啟資料夾",
+            "worktreeFolderOtherActions": "點選以檢視動作，按住 Ctrl 並點選以切換工作區，或按住 Shift+Ctrl 並點選以開啟資料夾",
+            "worktreeMac": "按住 ⌘ 並點選以切換工作區",
+            "worktreeMacActions": "點選以檢視動作，或按住 ⌘ 並點選以切換工作區",
+            "worktreeOther": "按住 Ctrl 並點選以切換工作區",
+            "worktreeOtherActions": "點選以檢視動作，或按住 Ctrl 並點選以切換工作區"
+          },
+          "pasteErrors": {
+            "imagePasteFailed": "圖片貼上失敗：{{detail}}",
+            "operationTimeout": "已取消貼上：終端機在安全逾時前未接受貼上內容。",
+            "payloadTooLarge": "貼上失敗：剪貼簿文字的資料量過大，無法安全貼到終端機。",
+            "ptyWriterUnavailable": "貼上失敗：終端機尚未就緒，無法進行大量貼上。",
+            "staleTarget": "已取消貼上：開始貼上前，終端機焦點已變更。",
+            "targetDisconnected": "已取消貼上：完成貼上前終端機已中斷連線。"
+          },
+          "startFailedWithReason": "終端機無法啟動：{{reason}}",
+          "unknownStartError": "不明錯誤"
         }
       },
       "tab": {
@@ -10097,7 +10161,8 @@
             "tintDescription": "讓左側邊欄保持預設或套用色調。若要跟隨終端機，請將淺色或深色主題設為「與終端機一致」。",
             "fcc653abee": "左側邊欄外觀",
             "df205a675e": "色調強度",
-            "ba1d9a0607": "側邊欄色調"
+            "ba1d9a0607": "側邊欄色調",
+            "tintOpacityRange": "0 至 {{max}}"
           },
           "interfaceTitle": "介面",
           "terminalTitle": "終端機",
@@ -10258,7 +10323,13 @@
           "installFailureConflictRemedy": "如果不再需要，請刪除 {{value0}} 並重新註冊。",
           "6f894ef9c2": "在 Finder 中顯示",
           "cbe55e4d48": "在檔案總管中顯示",
-          "71e5d9feae": "在檔案總管中顯示"
+          "71e5d9feae": "在檔案總管中顯示",
+          "installDescription": {
+            "darwin": "在 /usr/local/bin 中註冊 `orca`。",
+            "linux": "在 ~/.local/bin 中註冊 `orca-ide`。",
+            "unsupported": "此平台尚未提供 CLI 註冊功能。",
+            "win32": "在你的使用者 PATH 中註冊 `orca`。"
+          }
         },
         "CliSkillRuntimeSetup": {
           "c47127f222": "WSL 預設值"
@@ -10999,7 +11070,9 @@
           "53b17a4b1b": "無法複製",
           "a9a564b7e7": "複製 {{value0}}",
           "69a1441a21": "無可複製內容",
-          "f8cf6fc086": "新增命令"
+          "f8cf6fc086": "新增命令",
+          "missingProject": "找不到專案",
+          "untitled": "無標題"
         },
         "RecentTabOrderControl": {
           "3b17c81ede": "分頁列順序",
@@ -11084,7 +11157,8 @@
           "yamlDetected": "已偵測到 <yaml>orca.yaml</yaml>",
           "yamlNotDetected": "未偵測到 <yaml>orca.yaml</yaml>",
           "yamlNotDetectedDescription": "新增一個即可與你的團隊共用指令碼。",
-          "copyTemplate": "複製範本"
+          "copyTemplate": "複製範本",
+          "saveIssueCommandFailed": "無法儲存 GitHub 議題命令。"
         },
         "RepositoryIconPicker": {
           "2b7d27b93c": "使用 {{value0}} 存放庫顏色",
@@ -11261,7 +11335,14 @@
           "4ae8a4a381": "刪除伺服器",
           "removeDefaultServerRowMenuDescription": "此伺服器是新專案的預設主機。移除前，請從任一伺服器的 ⋯ 選單變更預設主機。主機上現有的工作階段不受影響。",
           "connectedNewProjectsRowMenuHint": "已連線至 {{value0}}。若要預設在此建立新專案，請從此伺服器的 ⋯ 選單選擇「在此開啟新專案」。",
-          "removeDefaultServerRowMenuBlocked": "此伺服器是新專案的預設主機。移除前，請從任一伺服器的 ⋯ 選單變更預設主機。"
+          "removeDefaultServerRowMenuBlocked": "此伺服器是新專案的預設主機。移除前，請從任一伺服器的 ⋯ 選單變更預設主機。",
+          "actionErrors": {
+            "connectFailed": "無法連線到伺服器。",
+            "disconnectFailed": "無法中斷伺服器連線。",
+            "removeFailed": "無法移除執行環境。",
+            "switchBlocked": "無法切換伺服器。請修正問題後再試一次。",
+            "switchFailed": "無法切換伺服器。"
+          }
         },
         "RuntimePairingGeneratedUrlRows": {
           "0495f68959": "複製 {{value0}}"
@@ -11445,7 +11526,15 @@
           "cb02e00202": "終端機",
           "d8c988dab4": "~/.orca/keybindings.json",
           "shortcutUnavailable": "此快速鍵已不再可用。",
-          "9a3a3ca03d": "鍵盤快速鍵"
+          "9a3a3ca03d": "鍵盤快速鍵",
+          "errors": {
+            "disableFailed": "無法停用快速鍵。",
+            "launchFailed": "無法啟動該編輯器。",
+            "notAbsolute": "快速鍵設定檔路徑不是絕對路徑。",
+            "notFound": "找不到快速鍵設定檔。",
+            "openFailed": "無法開啟快速鍵設定檔。",
+            "saveFailed": "無法儲存快速鍵。"
+          }
         },
         "SourceControlAiActionRecipeDefaults": {
           "2576299196": "參數",
@@ -14415,7 +14504,9 @@
         },
         "BrowserLinkRoutingSetting": {
           "description": "在 Orca 內建瀏覽器中開啟 Orca 各處的 http(s) 連結。登入頁面和 {{shortcut}} 始終使用系統瀏覽器。",
-          "descriptionBase": "在 Orca 內建瀏覽器中開啟 Orca 各處的 http(s) 連結。登入頁面仍會在系統瀏覽器中開啟。"
+          "descriptionBase": "在 Orca 內建瀏覽器中開啟 Orca 各處的 http(s) 連結。登入頁面仍會在系統瀏覽器中開啟。",
+          "shortcutMac": "按住 ⇧⌘ 點選",
+          "shortcutOther": "按住 Shift+Ctrl 點選"
         },
         "BrowserLinkRoutingModifierSetting": {
           "titleSystem": "按住 Shift 在系統瀏覽器中開啟",
@@ -15048,7 +15139,9 @@
           "resets": "重設時間：{{when}}",
           "staleUsage": "上次已知用量 — 最近一次重新整理失敗：{{reason}}",
           "usageLabel": "用量",
-          "noAllowance": "Copilot 回報此帳戶沒有 AI 額度。"
+          "noAllowance": "Copilot 回報此帳戶沒有 AI 額度。",
+          "bucketChat": "聊天",
+          "bucketCompletions": "程式碼補全"
         },
         "CursorAccountsSection": {
           "source": {
@@ -16197,6 +16290,44 @@
           "cursorSignedOutHelp": "請在 {{server}} 上使用 Cursor IDE 登入或執行 cursor-agent login，然後點選此處的「重新整理用量」。",
           "copilotSignedOut": "在 {{server}} 上找不到 GitHub Copilot CLI 登入資訊",
           "copilotSignedOutHelp": "請在 {{server}} 上執行 copilot login，然後點選此處的「重新整理用量」。"
+        },
+        "TerminalConfigImport": {
+          "applyFailed": "無法套用設定"
+        },
+        "settingLabels": {
+          "claudeCodeThemeSync": "讓 Claude Code 符合終端機主題",
+          "editorFontFamily": "編輯器字型家族",
+          "primarySelectionMiddleClickPaste": "中鍵貼上選取內容",
+          "terminalBackgroundOpacity": "背景不透明度",
+          "terminalBoldBrightColors": "粗體使用亮色",
+          "terminalColorOverrides": "色彩覆寫",
+          "terminalColorOverridesLight": "淺色色彩覆寫",
+          "terminalCursorBlink": "游標閃爍",
+          "terminalCursorOpacity": "游標不透明度",
+          "terminalCursorStyle": "游標樣式",
+          "terminalCustomThemes": "已匯入主題",
+          "terminalDividerColorDark": "分隔線顏色（深色）",
+          "terminalDividerColorLight": "分隔線顏色（淺色）",
+          "terminalFastScrollSensitivity": "快速捲動速度",
+          "terminalFocusFollowsMouse": "焦點跟隨滑鼠",
+          "terminalFontFamily": "字型家族",
+          "terminalFontSize": "字型大小",
+          "terminalFontWeight": "字型粗細",
+          "terminalInactivePaneOpacity": "非作用中窗格不透明度",
+          "terminalInlineImages": "內嵌圖片",
+          "terminalLineHeight": "行高",
+          "terminalMinimumContrastRatio": "色彩對比",
+          "terminalMouseHideWhileTyping": "輸入時隱藏滑鼠游標",
+          "terminalPaddingX": "水平內距",
+          "terminalPaddingY": "垂直內距",
+          "terminalScrollOnUserInput": "輸入時捲動至底部",
+          "terminalScrollSensitivity": "一般捲動速度",
+          "terminalThemeDark": "終端機主題",
+          "terminalThemeLight": "淺色終端機主題",
+          "terminalTuiScrollSensitivity": "TUI 捲動速度",
+          "terminalUseSeparateLightTheme": "獨立淺色主題",
+          "terminalWordSeparator": "單字分隔符號",
+          "windowMaterial": "視窗材質"
         }
       },
       "right": {
@@ -18446,7 +18577,11 @@
             "4fa59ca545": "✓ 更新",
             "1bec24acc1": "@keyframes browserFlash { 0% { opacity: 0; } 20% { opacity: 0.85; } 100% { opacity: 0; } } @keyframes browserTabIn { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } } @keyframes browserViewIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }",
             "73bbb46073": "/pricing",
-            "f39be6ca14": "/signup"
+            "f39be6ca14": "/signup",
+            "capturingPage": "（正在擷取頁面）",
+            "getPro": "取得專業版",
+            "tryFree": "免費試用",
+            "verifyPrompt": "讓我點選「免費試用」以確認它仍正常運作。"
           },
           "BrowserUseSkillSetupCard": {
             "cbc45022d4": "使代理程式能夠在 Orca 瀏覽器中導覽和驗證頁面。",
@@ -18676,7 +18811,10 @@
                 "139e3d7458": "已更新",
                 "7b26349cb2": "pnpm migrate latest",
                 "78f0318ac1": "想要執行",
-                "79971d1539": "重新設計身分驗證流程"
+                "79971d1539": "重新設計身分驗證流程",
+                "msgAddingTests": "正在為重新導向路徑新增測試。",
+                "msgSessionMiddleware": "正在檢視工作階段中介軟體…",
+                "msgTypecheckPasses": "型別檢查通過。接下來處理登入路由。"
               },
               "UsageAccountsCard": {
                 "6986b36708": "顯示速率限制，並在同一介面切換帳戶。",
@@ -18698,8 +18836,22 @@
                 "0470aaed99": "每週",
                 "f421abf962": "工作階段",
                 "5e45fb1238": "更新於 1 分鐘前",
-                "6a4b1d3c38": "Codex"
-              }
+                "6a4b1d3c38": "Codex",
+                "resets47m": "47 分鐘後重設",
+                "resets5h": "5 小時後重設",
+                "teamTag": "團隊",
+                "used0": "已用 0%",
+                "used0Short": "5 小時內已用 0% · 本週已用 4%",
+                "used96": "已用 96%",
+                "used96Short": "已用 96% · 47 分後重設"
+              },
+              "beat1": "正在新增 email_verified 欄位…",
+              "beat2": "正在串接 withSession 中介軟體…",
+              "beat3": "PR 1/2 已就緒",
+              "beat4": "PR 2/2 已就緒",
+              "claudeInitial": "正在草擬 withSession 中介軟體…",
+              "codexInitial": "正在撰寫 users 資料表的移轉程式…",
+              "coordInitial": "正在把驗證機制的重寫工作分成 2 個 PR…"
             }
           },
           "FeatureWallBrowserAction": {
@@ -18750,6 +18902,19 @@
             "reopenHint": "可隨時從「說明」>「探索 Orca」重新開啟。",
             "done": "完成",
             "continue": "繼續"
+          },
+          "reviewStoryboard": {
+            "checksTooltipWithShortcut": "檢查項（{{shortcut}}）",
+            "commitMsg": "移轉期間依序執行結構描述與回填步驟",
+            "fixingBothIssues": "正在修正兩個問題...",
+            "lineNumber": "第 {{lineNo}} 行",
+            "loadedNotes": "已從 Orca 載入 {{count}} 則審查備註",
+            "note0Body": "如果結構描述需要新欄位，就必須在提交交易前完成資料回填。",
+            "note0Summary": "調整順序：先結構描述再回填，最後提交",
+            "note1Body": "略過資料列時沒有提示，請記錄略過的筆數，或在結果中顯示。",
+            "note1Summary": "在結果中記錄略過的資料列",
+            "prBody": "先等結構描述更新完成再回填，確保交易依序提交。重新執行時會略過沒有 tier 值的資料列。",
+            "prTitle": "移轉期間依序執行結構描述與回填"
           }
         },
         "tips": {
@@ -18904,7 +19069,8 @@
           "useEmulatorScreenKeyboard": {
             "pasteTooLarge": "模擬器鍵盤輸入的貼上內容過大。",
             "pasteTargetUnavailable": "模擬器鍵盤貼上失敗，因為裝置尚未就緒。"
-          }
+          },
+          "manualLaunchFailed": "無法啟動模擬器。"
         }
       },
       "editor": {
@@ -19201,7 +19367,8 @@
           "22fd4890ad": "搜尋範本...",
           "7b458e0b7f": "選擇 Markdown 範本。",
           "1829437fce": "新 Markdown",
-          "newDocumentHeading": "新文件"
+          "newDocumentHeading": "新文件",
+          "templatesHeading": "範本"
         },
         "DiagramViewerModal": {
           "title": "圖表"
@@ -19718,7 +19885,8 @@
           "branchChangesBase": "分支變更（基準）",
           "commitWithSubject": "提交 {{ref}}：{{subject}}",
           "commit": "提交 {{ref}}",
-          "commitDiffFallback": "提交差異"
+          "commitDiffFallback": "提交差異",
+          "stagedChanges": "已暫存的變更"
         },
         "conflictMarkers": {
           "currentChange": "目前的變更",
@@ -19793,6 +19961,9 @@
           "label": "圖片輪播",
           "roledescription": "輪播",
           "unavailable": "無法載入圖片"
+        },
+        "fileOwnership": {
+          "remoteExternalFileUnavailable": "遠端工作區無法使用外部本機檔案。"
         }
       },
       "diff": {
@@ -27141,7 +27312,8 @@
       "title": "終端機注意提示已棄用",
       "body": "分頁與通知提醒仍可正常運作。",
       "gotIt": "知道了"
-    }
+    },
+    "inputAriaLabel": "終端機輸入"
   },
   "fileExplorer": {
     "root": {
@@ -34113,6 +34285,9 @@
       "needAttention_other": "{{count}} 項需要注意",
       "busy": "忙碌中",
       "busyOn": "忙碌中：{{names}}"
+    },
+    "usage": {
+      "cursorModelsPool": "Cursor 模型"
     }
   },
   "files": {

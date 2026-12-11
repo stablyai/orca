@@ -855,7 +855,9 @@
     },
     "fileLoad": {
       "hostUnresolved": "The host couldn't find this file's workspace. It may have been removed, or the host may not know about it yet. Retry, or close this tab from the tab strip.",
-      "remoteTooLarge": "This file is too large to open from its host."
+      "remoteTooLarge": "This file is too large to open from its host.",
+      "hostConnecting": "Connecting to the remote host… retrying once the workspace is ready.",
+      "hostUnreachable": "Couldn't reach the remote host. Check the connection, then retry."
     },
     "diffTooLarge": {
       "title": "File too large to diff",
@@ -1518,6 +1520,16 @@
         "chatsOnly": "Applies to chats only",
         "terminalsOnly": "Applies to terminals only",
         "launchOptions": "Model and permissions"
+      },
+      "actionLabel": {
+        "branchName": "Branch name",
+        "commitMessage": "Commit message",
+        "fixChecks": "Broken checks fixes",
+        "fixCommitFailure": "Commit failure fixes",
+        "fixPushFailure": "Push failure fixes",
+        "pullRequest": "Pull request details",
+        "resolveComments": "Review comment resolution",
+        "resolveConflicts": "Conflict resolution"
       }
     },
     "ssh": {
@@ -6024,7 +6036,9 @@
             "openAnywayHint": "Open anyway keeps this VM and creates the workspace on it as is. Dismiss destroys the VM.",
             "provision": "Provision VM",
             "retryChecks": "Retry checks",
-            "title": "Building your VM"
+            "title": "Building your VM",
+            "checkStatusFail": "fail",
+            "checkStatusWarn": "warn"
           }
         }
       },
@@ -6126,7 +6140,12 @@
         },
         "command": {
           "paletteTitle": "Command Palette",
-          "paletteDescription": "Search for a command to run..."
+          "paletteDescription": "Search for a command to run...",
+          "suggestions": "Suggestions"
+        },
+        "sonner": {
+          "closeToast": "Close toast",
+          "notifications": "Notifications"
         }
       },
       "terminal": {
@@ -6366,7 +6385,8 @@
                   "c00421d320": "Fork context copied. Launch an agent and paste it to start the fork.",
                   "f62b40e2c7": "No terminal context to copy",
                   "373a3103e7": "Context copied",
-                  "3fc568a49d": "Failed to copy context."
+                  "3fc568a49d": "Failed to copy context.",
+                  "displayName": "Fork of {{name}}"
                 }
               }
             },
@@ -6503,7 +6523,51 @@
           },
           "legacyRelayBridge": {
             "unreachable": "This terminal is still running on the host under an older version of Orca. Reconnecting to it…"
-          }
+          },
+          "linkOpenHints": {
+            "fileMac": "⌘+click to open, or ⇧⌘+click for default app",
+            "fileMacActions": "Click for actions, ⌘+click to open, or ⇧⌘+click for default app",
+            "fileOther": "Ctrl+click to open, or Shift+Ctrl+click for default app",
+            "fileOtherActions": "Click for actions, Ctrl+click to open, or Shift+Ctrl+click for default app",
+            "handleMac": "⌘+click to switch terminal",
+            "handleMacActions": "Click for actions or ⌘+click to switch terminal",
+            "handleOther": "Ctrl+click to switch terminal",
+            "handleOtherActions": "Click for actions or Ctrl+click to switch terminal",
+            "orcaFileMac": "⌘+click to open in Orca",
+            "orcaFileMacActions": "Click for actions or ⌘+click to open in Orca",
+            "orcaFileOther": "Ctrl+click to open in Orca",
+            "orcaFileOtherActions": "Click for actions or Ctrl+click to open in Orca",
+            "urlInvertOrcaMac": "⌘+click to open, or ⇧⌘+click to open in Orca",
+            "urlInvertOrcaMacActions": "Click for actions, ⌘+click to open, or ⇧⌘+click to open in Orca",
+            "urlInvertOrcaOther": "Ctrl+click to open, or Shift+Ctrl+click to open in Orca",
+            "urlInvertOrcaOtherActions": "Click for actions, Ctrl+click to open, or Shift+Ctrl+click to open in Orca",
+            "urlOrcaOnlyMac": "⇧⌘+click to open in Orca",
+            "urlOrcaOnlyOther": "Shift+Ctrl+click to open in Orca",
+            "urlSystemMac": "⌘+click to open, or ⇧⌘+click for system browser",
+            "urlSystemMacActions": "Click for actions, ⌘+click to open, or ⇧⌘+click for system browser",
+            "urlSystemOnlyMac": "⇧⌘+click for system browser",
+            "urlSystemOnlyOther": "Shift+Ctrl+click for system browser",
+            "urlSystemOther": "Ctrl+click to open, or Shift+Ctrl+click for system browser",
+            "urlSystemOtherActions": "Click for actions, Ctrl+click to open, or Shift+Ctrl+click for system browser",
+            "worktreeFinderMac": "⌘+click to switch workspace, or ⇧⌘+click to open in Finder",
+            "worktreeFinderMacActions": "Click for actions, ⌘+click to switch workspace, or ⇧⌘+click to open in Finder",
+            "worktreeFolderOther": "Ctrl+click to switch workspace, or Shift+Ctrl+click to open folder",
+            "worktreeFolderOtherActions": "Click for actions, Ctrl+click to switch workspace, or Shift+Ctrl+click to open folder",
+            "worktreeMac": "⌘+click to switch workspace",
+            "worktreeMacActions": "Click for actions or ⌘+click to switch workspace",
+            "worktreeOther": "Ctrl+click to switch workspace",
+            "worktreeOtherActions": "Click for actions or Ctrl+click to switch workspace"
+          },
+          "pasteErrors": {
+            "imagePasteFailed": "Image paste failed: {{detail}}",
+            "operationTimeout": "Paste cancelled: terminal did not accept paste before the safety timeout.",
+            "payloadTooLarge": "Paste failed: clipboard text is too large for a safe terminal paste.",
+            "ptyWriterUnavailable": "Paste failed: terminal is not ready for large paste.",
+            "staleTarget": "Paste cancelled: terminal focus changed before paste started.",
+            "targetDisconnected": "Paste cancelled: terminal disconnected before paste completed."
+          },
+          "startFailedWithReason": "The terminal could not start: {{reason}}",
+          "unknownStartError": "unknown error"
         }
       },
       "tab": {
@@ -10111,7 +10175,8 @@
             "tintDescription": "Keep the left sidebar default or tint it. To follow the terminal, pick Match Terminal as the Light or Dark theme.",
             "fcc653abee": "Left sidebar appearance",
             "df205a675e": "Tint strength",
-            "ba1d9a0607": "Sidebar tint"
+            "ba1d9a0607": "Sidebar tint",
+            "tintOpacityRange": "0 to {{max}}"
           },
           "interfaceTitle": "Interface",
           "terminalTitle": "Terminal",
@@ -10272,7 +10337,13 @@
           "installFailureConflictRemedy": "Remove {{value0}} and register again if it is no longer needed.",
           "6f894ef9c2": "Show in Finder",
           "cbe55e4d48": "Show in Explorer",
-          "71e5d9feae": "Show in file manager"
+          "71e5d9feae": "Show in file manager",
+          "installDescription": {
+            "darwin": "Register `orca` in /usr/local/bin.",
+            "linux": "Register `orca-ide` in ~/.local/bin.",
+            "unsupported": "CLI registration is not yet available on this platform.",
+            "win32": "Register `orca` in your user PATH."
+          }
         },
         "CliSkillRuntimeSetup": {
           "c47127f222": "WSL default"
@@ -11013,7 +11084,9 @@
           "53b17a4b1b": "Couldn't copy",
           "a9a564b7e7": "Copy {{value0}}",
           "69a1441a21": "Nothing to copy",
-          "f8cf6fc086": "Add command"
+          "f8cf6fc086": "Add command",
+          "missingProject": "Missing project",
+          "untitled": "Untitled"
         },
         "RecentTabOrderControl": {
           "3b17c81ede": "Tab strip order",
@@ -11098,7 +11171,8 @@
           "yamlDetected": "<yaml>orca.yaml</yaml> detected",
           "yamlNotDetected": "No <yaml>orca.yaml</yaml> detected",
           "yamlNotDetectedDescription": "Add one to share scripts with your team.",
-          "copyTemplate": "Copy template"
+          "copyTemplate": "Copy template",
+          "saveIssueCommandFailed": "Failed to save GitHub issue command."
         },
         "RepositoryIconPicker": {
           "2b7d27b93c": "Use {{value0}} repo color",
@@ -11275,7 +11349,14 @@
           "4ae8a4a381": "Remove server",
           "removeDefaultServerRowMenuDescription": "This server is the default host for new projects. Change the default from a server’s ⋯ menu before removing it. Existing host sessions are left alone.",
           "connectedNewProjectsRowMenuHint": "Connected to {{value0}}. To create new projects there by default, choose Open new projects here in its ⋯ menu.",
-          "removeDefaultServerRowMenuBlocked": "This server is the default host for new projects. Change the default from a server’s ⋯ menu before removing it."
+          "removeDefaultServerRowMenuBlocked": "This server is the default host for new projects. Change the default from a server’s ⋯ menu before removing it.",
+          "actionErrors": {
+            "connectFailed": "Failed to connect server.",
+            "disconnectFailed": "Failed to disconnect server.",
+            "removeFailed": "Failed to remove runtime environment.",
+            "switchBlocked": "Could not switch servers. Fix the issue and try again.",
+            "switchFailed": "Failed to switch servers."
+          }
         },
         "RuntimePairingGeneratedUrlRows": {
           "0495f68959": "Copy {{value0}}"
@@ -11459,7 +11540,15 @@
           "cb02e00202": "Terminal",
           "d8c988dab4": "~/.orca/keybindings.json",
           "shortcutUnavailable": "Shortcut is no longer available.",
-          "9a3a3ca03d": "Keyboard shortcuts"
+          "9a3a3ca03d": "Keyboard shortcuts",
+          "errors": {
+            "disableFailed": "Failed to disable shortcut.",
+            "launchFailed": "Could not launch that editor.",
+            "notAbsolute": "Keybindings path is not absolute.",
+            "notFound": "Keybindings file was not found.",
+            "openFailed": "Could not open keybindings file.",
+            "saveFailed": "Failed to save shortcut."
+          }
         },
         "SourceControlAiActionRecipeDefaults": {
           "2576299196": "args",
@@ -14429,7 +14518,9 @@
         },
         "BrowserLinkRoutingSetting": {
           "description": "Open http(s) links from anywhere in Orca in its built-in browser. Sign-in pages and {{shortcut}} always use your system browser.",
-          "descriptionBase": "Open http(s) links from anywhere in Orca in its built-in browser. Sign-in pages still open in your system browser."
+          "descriptionBase": "Open http(s) links from anywhere in Orca in its built-in browser. Sign-in pages still open in your system browser.",
+          "shortcutMac": "⇧⌘-click",
+          "shortcutOther": "Shift+Ctrl+click"
         },
         "BrowserLinkRoutingModifierSetting": {
           "titleSystem": "Hold Shift to open in your web browser",
@@ -16198,7 +16289,9 @@
           "resets": "Resets {{when}}",
           "staleUsage": "Last known usage — the latest refresh failed: {{reason}}",
           "usageLabel": "Usage",
-          "noAllowance": "Copilot reported no AI credit allowance for this account."
+          "noAllowance": "Copilot reported no AI credit allowance for this account.",
+          "bucketChat": "Chat",
+          "bucketCompletions": "Completions"
         },
         "RemoteCliUsageAccountsSection": {
           "signedInOnHost": "Signed in on {{server}}",
@@ -16211,6 +16304,44 @@
           "cursorSignedOutHelp": "Sign in with Cursor IDE or run cursor-agent login on {{server}}, then click Refresh usage here.",
           "copilotSignedOut": "No GitHub Copilot CLI sign-in found on {{server}}",
           "copilotSignedOutHelp": "Run copilot login on {{server}}, then click Refresh usage here."
+        },
+        "TerminalConfigImport": {
+          "applyFailed": "Failed to apply settings"
+        },
+        "settingLabels": {
+          "claudeCodeThemeSync": "Match Claude Code to Terminal Theme",
+          "editorFontFamily": "Editor Font Family",
+          "primarySelectionMiddleClickPaste": "Middle-click Paste from Selection",
+          "terminalBackgroundOpacity": "Background Opacity",
+          "terminalBoldBrightColors": "Bold in Bright Colors",
+          "terminalColorOverrides": "Color Overrides",
+          "terminalColorOverridesLight": "Light Color Overrides",
+          "terminalCursorBlink": "Cursor Blink",
+          "terminalCursorOpacity": "Cursor Opacity",
+          "terminalCursorStyle": "Cursor Style",
+          "terminalCustomThemes": "Imported Themes",
+          "terminalDividerColorDark": "Divider Color (Dark)",
+          "terminalDividerColorLight": "Divider Color (Light)",
+          "terminalFastScrollSensitivity": "Fast Scroll Speed",
+          "terminalFocusFollowsMouse": "Focus Follows Mouse",
+          "terminalFontFamily": "Font Family",
+          "terminalFontSize": "Font Size",
+          "terminalFontWeight": "Font Weight",
+          "terminalInactivePaneOpacity": "Inactive Pane Opacity",
+          "terminalInlineImages": "Inline Images",
+          "terminalLineHeight": "Line Height",
+          "terminalMinimumContrastRatio": "Color Contrast",
+          "terminalMouseHideWhileTyping": "Mouse Hide While Typing",
+          "terminalPaddingX": "Padding X",
+          "terminalPaddingY": "Padding Y",
+          "terminalScrollOnUserInput": "Scroll to Bottom on Input",
+          "terminalScrollSensitivity": "Normal Scroll Speed",
+          "terminalThemeDark": "Terminal Theme",
+          "terminalThemeLight": "Light Terminal Theme",
+          "terminalTuiScrollSensitivity": "TUI Scroll Speed",
+          "terminalUseSeparateLightTheme": "Separate Light Theme",
+          "terminalWordSeparator": "Word Separator",
+          "windowMaterial": "Window Material"
         }
       },
       "right": {
@@ -18460,7 +18591,11 @@
             "4fa59ca545": "✓ Updated",
             "1bec24acc1": "@keyframes browserFlash { 0% { opacity: 0; } 20% { opacity: 0.85; } 100% { opacity: 0; } } @keyframes browserTabIn { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } } @keyframes browserViewIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }",
             "73bbb46073": "/pricing",
-            "f39be6ca14": "/signup"
+            "f39be6ca14": "/signup",
+            "capturingPage": "(capturing page)",
+            "getPro": "Get Pro",
+            "tryFree": "Try free",
+            "verifyPrompt": "Let me click Try free to verify it still works."
           },
           "BrowserUseSkillSetupCard": {
             "cbc45022d4": "Enables agents to navigate and verify pages in Orca's browser.",
@@ -18690,7 +18825,10 @@
                 "139e3d7458": "Updated",
                 "7b26349cb2": "pnpm migrate latest",
                 "78f0318ac1": "Wants to run",
-                "79971d1539": "redesign auth flow"
+                "79971d1539": "redesign auth flow",
+                "msgAddingTests": "Adding tests for the redirect path.",
+                "msgSessionMiddleware": "Looking at the session middleware now…",
+                "msgTypecheckPasses": "Typecheck passes. Pulling on the login route next."
               },
               "UsageAccountsCard": {
                 "6986b36708": "Surface rate limits and swap accounts inline.",
@@ -18712,8 +18850,22 @@
                 "0470aaed99": "Weekly",
                 "f421abf962": "Session",
                 "5e45fb1238": "Updated 1m ago",
-                "6a4b1d3c38": "Codex"
-              }
+                "6a4b1d3c38": "Codex",
+                "resets47m": "Resets in 47m",
+                "resets5h": "Resets in 5h",
+                "teamTag": "Team",
+                "used0": "0% used",
+                "used0Short": "0% used 5h · 4% used wk",
+                "used96": "96% used",
+                "used96Short": "96% used 47m"
+              },
+              "beat1": "Adding the email_verified column…",
+              "beat2": "Wiring withSession middleware…",
+              "beat3": "PR 1/2 ready",
+              "beat4": "PR 2/2 ready",
+              "claudeInitial": "Sketching withSession middleware…",
+              "codexInitial": "Writing the users table migration…",
+              "coordInitial": "Splitting auth rewrite into 2 PRs…"
             }
           },
           "FeatureWallBrowserAction": {
@@ -18764,6 +18916,19 @@
             "reopenHint": "Reopen any time from Help > Explore Orca.",
             "done": "Done",
             "continue": "Continue"
+          },
+          "reviewStoryboard": {
+            "checksTooltipWithShortcut": "Checks ({{shortcut}})",
+            "commitMsg": "Run schema + backfill steps in order during migration",
+            "fixingBothIssues": "Fixing both issues...",
+            "lineNumber": "line {{lineNo}}",
+            "loadedNotes": "Loaded {{count}} review notes from Orca",
+            "note0Body": "Backfill must run before commit if schema assumes new columns.",
+            "note0Summary": "Sequence schema → backfill before commit",
+            "note1Body": "Silently skipping rows — log the count or surface it in the result.",
+            "note1Summary": "Log skipped rows in result",
+            "prBody": "Awaits schema before backfill so commits stay in order. Skips rows with no tier on reruns.",
+            "prTitle": "Run schema + backfill in order during migration"
           }
         },
         "tips": {
@@ -18918,7 +19083,8 @@
           "useEmulatorScreenKeyboard": {
             "pasteTooLarge": "Paste is too large for emulator keyboard input.",
             "pasteTargetUnavailable": "Emulator keyboard paste failed because the device is not ready."
-          }
+          },
+          "manualLaunchFailed": "Could not start the emulator."
         }
       },
       "editor": {
@@ -19215,7 +19381,8 @@
           "22fd4890ad": "Search templates...",
           "7b458e0b7f": "Choose a Markdown template.",
           "1829437fce": "New Markdown",
-          "newDocumentHeading": "New Document"
+          "newDocumentHeading": "New Document",
+          "templatesHeading": "Templates"
         },
         "DiagramViewerModal": {
           "title": "Diagram"
@@ -19735,7 +19902,8 @@
           "branchChangesBase": "Branch Changes (base)",
           "commitWithSubject": "Commit {{ref}}: {{subject}}",
           "commit": "Commit {{ref}}",
-          "commitDiffFallback": "Commit diff"
+          "commitDiffFallback": "Commit diff",
+          "stagedChanges": "Staged Changes"
         },
         "conflictMarkers": {
           "currentChange": "Current change",
@@ -19807,6 +19975,9 @@
           "label": "Image carousel",
           "roledescription": "carousel",
           "unavailable": "Image unavailable"
+        },
+        "fileOwnership": {
+          "remoteExternalFileUnavailable": "External local files are not available for remote workspaces."
         }
       },
       "diff": {
@@ -27184,7 +27355,8 @@
       "decline": "No thanks",
       "failed": "Could not turn on Claude Code theme sync",
       "failedDescription": "Turn it on in Settings."
-    }
+    },
+    "inputAriaLabel": "Terminal input"
   },
   "fileExplorer": {
     "root": {
@@ -34137,6 +34309,9 @@
     },
     "plugins": {
       "unavailableOnPage": "Not available on this page"
+    },
+    "usage": {
+      "cursorModelsPool": "Cursor Models"
     }
   },
   "files": {
