@@ -201,7 +201,7 @@ export type CreateWorktreeResult = {
     requested: 'run' | 'skip' | 'inherit'
     hookFound: boolean
     startupPolicy: 'start-immediately' | 'wait-for-setup'
-    state: 'running' | 'skipped' | 'not_configured' | 'spawn_failed'
+    state: 'running' | 'succeeded' | 'failed' | 'skipped' | 'not_configured' | 'spawn_failed'
     terminalHandle?: string
     /** True when unapproved shared setup or default-tab commands were skipped for lack of host trust. */
     unapprovedSharedSetupSkipped?: true
