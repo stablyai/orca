@@ -20,6 +20,7 @@ import {
   isTerminalAccountSpent,
   noteDisabledOrRemoteTerminalLimit,
   noteLocalTerminalLimit,
+  observeTerminalLimitGate,
   type TerminalLimitSwitchOutcome,
   type TerminalUsageLimitDeps
 } from './terminal-usage-limit-detect'
@@ -45,8 +46,11 @@ export class TerminalUsageLimit {
     Promise<AutomaticAccountSwitchResult | undefined>
   >()
   private readonly limitReached = new AutomaticSwitchLimitReachedDeduper()
+  private readonly startedAt: number
   private sawEnabled = false
-  constructor(private readonly deps: TerminalUsageLimitDeps) {}
+  constructor(private readonly deps: TerminalUsageLimitDeps) {
+    this.startedAt = deps.now()
+  }
 
   observe(change: AgentPaneChange): void {
     const beganWorking =
@@ -57,12 +61,7 @@ export class TerminalUsageLimit {
     if (previousStop && !this.deps.readHookRow(change.paneKey)) {
       previousStop.superseded = true
     }
-    const isTurnEnd =
-      change.kind === 'moved' &&
-      isAgentPaneIdlePhase(change.to) &&
-      !isAgentPaneIdlePhase(change.from)
-    const isRestored =
-      change.kind === 'seeded' && !change.fromTitle && isAgentPaneIdlePhase(change.phase)
+    const { isTurnEnd, isRestored } = observeTerminalLimitGate(change, isAgentPaneIdlePhase)
     const switchingEnabled = this.deps.isSwitchingEnabled()
     if (!switchingEnabled) {
       // Avoid constructing the lazy switch runtime when switching has never been enabled.
@@ -80,13 +79,14 @@ export class TerminalUsageLimit {
     const eligibleRow =
       row && !row.structuredHost && !row.providerSessionOnly && row.agentType ? row : null
     const now = this.deps.now()
-    const isRemote = change.workspace.sshHostId !== null
+    const isRemote = Boolean(change.workspace?.sshHostId)
     if (!switchingEnabled || isRemote) {
       noteDisabledOrRemoteTerminalLimit(
         this.limitReached,
         change.paneKey,
         eligibleRow,
         now,
+        this.startedAt,
         isTurnEnd,
         isRemote,
         switchingEnabled
@@ -102,7 +102,7 @@ export class TerminalUsageLimit {
       eligibleRow,
       adapter,
       limit,
-      now,
+      this.startedAt,
       isTurnEnd
     )
     const cooldowns = adapter ? this.deps.readCooldowns(adapter.provider) : undefined

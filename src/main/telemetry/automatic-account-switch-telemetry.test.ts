@@ -634,6 +634,21 @@ describe('automatic account switch telemetry end-to-end client behavior', () => 
     terminalLimit.observe(localTurnEnd('pane-codex-1'))
     expect(adapters).not.toHaveBeenCalled()
 
+    // Pre-restart restored terminal does not double-count across restarts.
+    rows.set('pane-restored-old', {
+      ...codexLimitRow,
+      paneKey: 'pane-restored-old',
+      stateStartedAt: NOW - 5_000,
+      mainAgent: { ...codexLimitRow.mainAgent!, stateStartedAt: NOW - 5_000 }
+    })
+    terminalLimit.observe({
+      kind: 'seeded',
+      paneKey: 'pane-restored-old',
+      phase: 'done',
+      at: NOW,
+      workspace: { worktreeId: 'wt-1', sshHostId: null }
+    })
+
     // Enabled remote terminal: emits once for remote runtime.
     switchingEnabled = true
     rows.set('pane-agy-remote', {
@@ -705,13 +720,20 @@ describe('automatic account switch telemetry end-to-end client behavior', () => 
       return new StructuredAgentSessionUsageLimitContinue(deps)
     }
 
+    // Pre-restart chat cut (even with missing resetsAt) does not emit; fresh cut with past resetsAt does.
+    const staleCut: HostUsageLimitCut = {
+      turnItemId: 'turn-stale-1',
+      turnEndedAt: NOW - 1_000,
+      chain: 0
+    }
     const localCut: HostUsageLimitCut = {
       turnItemId: 'turn-local-1',
-      turnEndedAt: NOW - 1_000,
-      resetsAt: NOW + 60_000,
+      turnEndedAt: NOW,
+      resetsAt: NOW - 100,
       chain: 0
     }
     const localChat = makeChatController(LOCAL_EXECUTION_HOST_ID, 'sess-1', 'claude', localCut)
+    localChat.readState('sess-1', staleCut)
     localChat.readState('sess-1', localCut)
     await localChat.tick()
     localChat.dispose()
@@ -719,7 +741,7 @@ describe('automatic account switch telemetry end-to-end client behavior', () => 
     chatSwitchingOn = true
     const remoteCut: HostUsageLimitCut = {
       turnItemId: 'turn-remote-1',
-      turnEndedAt: NOW - 1_000,
+      turnEndedAt: NOW,
       resetsAt: NOW + 60_000,
       chain: 0
     }

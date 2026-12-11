@@ -59,6 +59,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   private shown = new Set<string>()
   private readonly limitedProviders: UsageLimitProviderTracker
   private readonly limitReached = new AutomaticSwitchLimitReachedDeduper()
+  private readonly startedAt: number
   private readonly told = new Set<(sessionId?: string) => void>()
 
   /** A chat's (or, with none named, every chat's) continue may have ended without a status publish:
@@ -69,6 +70,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   }
 
   constructor(private readonly deps: UsageLimitSweepDeps) {
+    this.startedAt = deps.now()
     this.holds = new UsageLimitAccountHolds(deps.agentHasOpenWork, deps.accountSwitch?.isMoved)
     const switchReset = (id: string, cut: HostUsageLimitCut) => this.holds.withSwitchReset(id, cut)
     this.cold = new UsageLimitColdCuts({ ...deps, logger: deps.host.logger, switchReset })
@@ -155,7 +157,8 @@ export class StructuredAgentSessionUsageLimitContinue {
       !this.disposed &&
       read &&
       !read.signedOut &&
-      isUsageLimitCutStillBlocked(id, read, this.holds, this.deps.now())
+      read.turnEndedAt !== undefined &&
+      read.turnEndedAt >= this.startedAt
     ) {
       noteChatUsageLimitReached(
         this.limitReached,

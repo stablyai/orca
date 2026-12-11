@@ -2,7 +2,6 @@ import type { AgentSessionAccountHome } from '../../../../shared/agent-session/l
 import { usageLimitResetsAt } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
-import { cutCooldownResetAt } from '../../../../shared/settings/host-owned-settings'
 import { antigravityQuotaFailure } from '../../../acp/acp-dialects/antigravity-quota-notice'
 import { agyQuotaGroup } from '../../../antigravity/agy-quota-group'
 import {
@@ -10,6 +9,7 @@ import {
   claudeStopFailureFact
 } from '../../../claude/structured/journal/claude-usage-limits'
 import { codexUsageLimitResetFromText } from '../../../codex/structured/catalog/codex-usage-limits'
+import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import type {
   AutomaticSwitchAdapter,
   AutomaticSwitchProvider,
@@ -124,17 +124,13 @@ export function noteTerminalLimitReached(args: {
   paneKey: string
   row: AgentStatusIpcPayload
   provider: AutomaticSwitchProvider
-  limit: AutomaticSwitchTerminalLimit
-  now: number
+  startedAt: number
   isTurnEnd: boolean
   isRemote: boolean
   switchingEnabled: boolean
 }): void {
   const turnEndedAt = args.row.mainAgent?.stateStartedAt ?? args.row.stateStartedAt
-  if (
-    args.isTurnEnd ||
-    cutCooldownResetAt({ resetsAt: args.limit.resetsAt, turnEndedAt }, args.now) > args.now
-  ) {
+  if (args.isTurnEnd || turnEndedAt >= args.startedAt) {
     args.deduper.emitOnce(`terminal:${args.paneKey}:${turnEndedAt}`, {
       provider: args.provider,
       surface: 'terminal',
@@ -181,13 +177,22 @@ export function buildTerminalSwitchCut(args: {
   }
 }
 
+export function observeTerminalLimitGate(
+  change: AgentPaneChange,
+  isIdle: (phase: AgentPhase) => boolean
+): { isTurnEnd: boolean; isRestored: boolean } {
+  const isTurnEnd = change.kind === 'moved' && isIdle(change.to) && !isIdle(change.from)
+  const isRestored = change.kind === 'seeded' && !change.fromTitle && isIdle(change.phase)
+  return { isTurnEnd, isRestored }
+}
+
 export function noteLocalTerminalLimit(
   deduper: AutomaticSwitchLimitReachedDeduper,
   paneKey: string,
   row: AgentStatusIpcPayload | null,
   adapter: AutomaticSwitchAdapter | undefined,
   limit: AutomaticSwitchTerminalLimit | null,
-  now: number,
+  startedAt: number,
   isTurnEnd: boolean
 ): void {
   if (row && adapter && limit !== null) {
@@ -196,8 +201,7 @@ export function noteLocalTerminalLimit(
       paneKey,
       row,
       provider: adapter.provider,
-      limit,
-      now,
+      startedAt,
       isTurnEnd,
       isRemote: false,
       switchingEnabled: true
@@ -210,6 +214,7 @@ export function noteDisabledOrRemoteTerminalLimit(
   paneKey: string,
   row: AgentStatusIpcPayload | null,
   now: number,
+  startedAt: number,
   isTurnEnd: boolean,
   isRemote: boolean,
   switchingEnabled: boolean
@@ -221,8 +226,7 @@ export function noteDisabledOrRemoteTerminalLimit(
       paneKey,
       row,
       provider: detected.provider,
-      limit: detected.limit,
-      now,
+      startedAt,
       isTurnEnd,
       isRemote,
       switchingEnabled
