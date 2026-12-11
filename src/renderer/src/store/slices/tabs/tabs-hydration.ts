@@ -1,3 +1,4 @@
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { legacyEditorTabs } from './legacy-editor-tab-hydration'
 import { structuredLaunchSlotIds } from '@/lib/agent-session/launch/structured-agent-session-launch-persistence'
 import type {
@@ -21,6 +22,8 @@ import {
 import { sanitizeRecentTabIds } from './tab-selection-history'
 import { dedupeTabOrder } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
 import { restoresSavedContentTab } from '../../../../../shared/workspace-layout/editor-tabs/saved-editor-tab-restore'
+
+export type RestoredTerminalTitleChange = { before: string; after: string }
 
 type HydratedTabState = {
   unifiedTabsByWorktree: Record<string, Tab[]>
@@ -77,7 +80,11 @@ export function buildHydratedTabState(
   keepsTransientTab: (worktreeId: string, entityId: string) => boolean = () => false,
   chatOnlyWorktreeIds: ReadonlySet<string> = new Set(),
   /** A frame build draws main's empty split groups; a saved session never holds one. */
-  keepsEmptyGroups = false
+  keepsEmptyGroups = false,
+  /** The earlier local terminal hydration may have stripped a transient agent title. */
+  restoredTerminalTitleChanges?: (
+    worktreeId: string
+  ) => ReadonlyMap<string, RestoredTerminalTitleChange> | undefined
 ): HydratedTabState {
   const tabsByWorktree: Record<string, Tab[]> = {}
   const groupsByWorktree: Record<string, TabGroup[]> = {}
@@ -112,6 +119,7 @@ export function buildHydratedTabState(
         .filter((tab) => tab.aiVaultTitle)
         .map((tab) => [tab.id, tab.aiVaultTitle!])
     )
+    const titleChanges = restoredTerminalTitleChanges?.(worktreeId)
     const hydratedTabs = tabs
       .map((tab) => {
         const entityId = tab.entityId ?? tab.id
@@ -123,9 +131,17 @@ export function buildHydratedTabState(
           : quickCommandLabelByTerminalId.get(entityId)
         const generatedLabel = generatedTitleByTerminalId.get(entityId)
         const aiVaultTitle = tab.aiVaultTitle ?? aiVaultTitleByTerminalId.get(entityId)
+        const titleChange = titleChanges?.get(entityId)
+        const label =
+          titleChange &&
+          tab.label === titleChange.before &&
+          (!tab.executionHostId || tab.executionHostId === LOCAL_EXECUTION_HOST_ID)
+            ? titleChange.after
+            : tab.label
         return {
           ...tab,
           entityId,
+          label,
           ...(quickCommandLabel ? { quickCommandLabel } : {}),
           ...(aiVaultTitle ? { aiVaultTitle } : {}),
           ...(!tab.generatedLabel?.trim() && generatedLabel ? { generatedLabel } : {})

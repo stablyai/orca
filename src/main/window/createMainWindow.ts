@@ -9,6 +9,7 @@ import { resolveWindowMaterial } from '../../shared/app-lifecycle/windows/window
 import { fullWindowChromeOptions, fullWindowPreloadArguments } from './full-window-options'
 import { rememberWindowMaterial } from './presentation/window-material-suppression'
 import { markSystemSessionEnding } from '../crash-reporting/process-exits/expected-teardown-state'
+import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { hasFullTrustWindow, registerAppWindow } from './app-window-registry'
 import { appWindowList } from './window-list/app-window-list-coordinator'
@@ -153,8 +154,11 @@ export function createMainWindow(
   // Main still restores its own bounds from legacy ui.windowBounds for downgrade safety; its window-list entry tracks display/fullscreen for the macOS fullscreen cap.
   registerAppWindow(mainWindow, { kind: 'main', restore: 'window-list' })
 
-  // Unlike query-session-end, session-end cannot be canceled before this signal is recorded.
+  // query-session-end can be canceled, so only pause resume retirement briefly here; session-end latches crash suppression and flushes.
   if (process.platform === 'win32') {
+    mainWindow.on('query-session-end', () => {
+      agentHookServer.noteSystemSessionQueryEnding()
+    })
     mainWindow.on('session-end', (event) => {
       markSystemSessionEnding()
       // Record positive OS shutdown evidence; task-kill and shutdown tree deaths otherwise look identical.
@@ -163,10 +167,14 @@ export function createMainWindow(
           ? event.reasons.filter((reason) => typeof reason === 'string').join(',')
           : ''
       })
+      agentHookServer.flushStatusPersistSync()
       flushUnsavedCloudSessions()
       // Windows emits no before-quit or will-quit for an OS shutdown or logoff, so flush open windows here.
       appWindowList.freezeAndFlushForQuit()
       opts?.onSessionEnd?.()
+      void import('../browser/cookies/session-restore/browser-session-cookie-save-now')
+        .then(({ flushBrowserSessionCookiesBeforeExit }) => flushBrowserSessionCookiesBeforeExit())
+        .catch(() => {})
       // Windows emits no will-quit for an OS shutdown or logoff, so its teardown never records it.
       recordAgentSessionRuntimeEnd('quit')
     })

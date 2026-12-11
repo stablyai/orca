@@ -3,7 +3,7 @@ import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-s
 import { workspaceSessionPartitionHostId as workspaceSessionOwnerPartitionForHost } from '../../../../shared/workspace-session/workspace-session-partition-owner'
 import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
-import { invalidateLocalWorktreeMetadataPruneInputs } from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
+import { invalidateLocalWorktreeMetadataPruneInputsForOwners } from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import { hasWorktreeRemovalRepoOwnerOnOtherHost } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import * as saved from '../../profile-save-domains'
 import { workspaceSessionPartitionIdsFor } from '../../restoring-sessions/session-owner-removal'
@@ -112,8 +112,11 @@ export function removeWorktreeMetaRowsBatch(
       advanceTerminalTopologyRevision: (id) => fencedKeys.has(id)
     })
   }
-  // Removal may release identity collisions that previously blocked unrelated metadata pruning.
-  invalidateLocalWorktreeMetadataPruneInputs('worktree-metadata-removed')
+  // Removal may release identity collisions that previously blocked metadata pruning for these repos.
+  invalidateLocalWorktreeMetadataPruneInputsForOwners(
+    targets.map((target) => target.worktreeId),
+    'worktree-metadata-removed'
+  )
 
   // Session partitions were already scheduled with scoped workspace sets above.
   scheduleSave(scheduling, saved.WORKTREE_METADATA_PRUNE_DOMAINS, undefined, undefined, {

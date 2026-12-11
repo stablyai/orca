@@ -1,28 +1,34 @@
-import type { MobileDesktopRelayHosts } from '../../mobile-desktop-relay/mobile-desktop-relay-hosts'
+import type {
+  MobileDesktopRelayCallOptions,
+  MobileDesktopRelayHosts
+} from '../../mobile-desktop-relay/mobile-desktop-relay-hosts'
+import type { ServerReadsInParts } from '../../mobile-desktop-relay/server-reads-in-parts'
 import { fetchServerWorktreeRows } from '../../mobile-desktop-relay/server-worktree-fetch'
 import { fetchPairedServerCatalog } from '../../../../shared/sidebar-list/catalog/paired-server-catalog'
 import type { ServerEntry } from './paired-server-rows-state'
 
 export async function fetchPairedServerEntry(params: {
   hosts: MobileDesktopRelayHosts
+  reads: ServerReadsInParts
   entry: ServerEntry
   isCurrent: (entry: ServerEntry) => boolean
   bumpRevision: () => void
   unconfirm: (entry: ServerEntry) => void
 }): Promise<void> {
-  const { hosts, entry, isCurrent, bumpRevision, unconfirm } = params
+  const { hosts, reads, entry, isCurrent, bumpRevision, unconfirm } = params
   const { contactGeneration } = entry
-  const call = async (method: string, args?: unknown) =>
+  const call = async (method: string, args?: unknown, options?: MobileDesktopRelayCallOptions) =>
     hosts.call({ environmentId: entry.environmentId }, method, args, {
       // Readers consume cached rows, so use the normal transport deadline to accept slow answers while bounding hung calls.
-      expected: entry.identity
+      expected: entry.identity,
+      ...options
     })
   // Only on contact, ready, a replay or reposChanged, which every catalog write announces.
   const readCatalog = entry.catalogStale
   entry.catalogStale = false
   const [fetched, catalog] = await Promise.all([
     // An unreachable server keeps its last rows.
-    fetchServerWorktreeRows(entry.environmentId, call),
+    fetchServerWorktreeRows(entry.environmentId, reads.forServer(entry.environmentId, call)),
     readCatalog
       ? fetchPairedServerCatalog(entry.environmentId, call, entry.catalog).catch(() => null)
       : null

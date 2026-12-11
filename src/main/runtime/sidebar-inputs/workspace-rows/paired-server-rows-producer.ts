@@ -17,6 +17,7 @@ import {
   relayHostFence
 } from '../../mobile-desktop-relay/mobile-relay-host-descriptions'
 import type { ServerWorktreeRows } from '../../mobile-desktop-relay/mobile-relay-host-catalog'
+import { ServerReadsInParts } from '../../mobile-desktop-relay/server-reads-in-parts'
 import type { PairedServerCatalog } from '../../../../shared/sidebar-list/catalog/sidebar-project-catalog'
 import { fetchPairedServerEntry } from './paired-server-rows-fetch'
 
@@ -27,6 +28,7 @@ export const FALLBACK_REFRESH_MS = 30_000
 export class PairedServerRowsProducer implements ServerWorktreeRows {
   private readonly servers = new Map<string, ServerEntry>()
   private hosts: MobileDesktopRelayHosts | null = null
+  readonly reads = new ServerReadsInParts()
   private attachment: object | null = null
   private sourceGeneration = 0
   private detachHosts: (() => void) | null = null
@@ -179,6 +181,7 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
 
   private retire(entry: ServerEntry): void {
     this.servers.delete(entry.environmentId)
+    this.reads.forget(entry.environmentId)
     entry.watchSetup = null
     entry.watch?.close()
     this.revision.bump()
@@ -303,6 +306,7 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
   private async fetch(hosts: MobileDesktopRelayHosts, entry: ServerEntry): Promise<void> {
     await fetchPairedServerEntry({
       hosts,
+      reads: this.reads,
       entry,
       isCurrent: (candidate) => this.servers.get(candidate.environmentId) === candidate,
       bumpRevision: () => this.revision.bump(),

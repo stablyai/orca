@@ -23,3 +23,13 @@ export function viewedWorkspaceEntries<T>(record: Readonly<Record<string, T>>): 
 export function ownWorkspaceKeys(record: Readonly<Record<string, unknown>>): string[] {
   return Object.keys(record).filter(isOwnWorkspaceKey)
 }
+
+export function filterOwnWorkspaceKeys(keys: Iterable<string>): string[] {
+  const own: string[] = []
+  for (const key of keys) {
+    if (isOwnWorkspaceKey(key)) {
+      own.push(key)
+    }
+  }
+  return own
+}

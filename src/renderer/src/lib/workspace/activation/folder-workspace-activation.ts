@@ -35,7 +35,6 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
   folderWorkspaceId: string,
   opts?: FolderWorkspaceActivationOptions
 ): WorkspaceActivationOutcome {
-  signalWorkspaceActivation()
   const state = useAppStore.getState()
   const folderWorkspaceOwner = findFolderWorkspaceOwner(
     state,
@@ -77,6 +76,7 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
   ) {
     return { refused: { reason: 'owned-by-other-window', failureNotified: true } }
   }
+  signalWorkspaceActivation()
   if (state.activeView !== 'terminal') {
     state.setActiveView('terminal')
   }

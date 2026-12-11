@@ -24,7 +24,7 @@ import {
   liftSidebarFiltersHidingWorktree
 } from './worktree-activation-sidebar-filters'
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
-import { revealFloatingWorkspacePanel } from '../../../components/floating-terminal/workspace/floating-workspace-panel-reveal'
+import { openFloatingWorkspace } from './worktree-activation-floating'
 import { findPendingWorktreeCreationId } from '../creation/pending-worktree-creation'
 import { buildActivationStateTransition, recordShownTabFocus } from './worktree-activation-visit'
 import { activateAndRevealFolderWorkspaceWithOutcome } from './folder-workspace-activation'
@@ -46,12 +46,9 @@ export function activateAndRevealWorktreeWithOutcome(
   worktreeId: string,
   opts?: WorktreeActivationOptions
 ): WorkspaceActivationOutcome {
-  signalWorkspaceActivation()
   const state = useAppStore.getState()
-  // The floating workspace owns a separate panel, never the main window's selection.
   if (isFloatingWorkspaceId(worktreeId)) {
-    revealFloatingWorkspacePanel(state)
-    return { opened: { primaryTabId: null } }
+    return openFloatingWorkspace(state)
   }
   const wt = state.getKnownWorktreeById(worktreeId, opts?.executionHostId)
   if (!wt || isWorktreeRetiredByRemoval(wt)) {
@@ -60,6 +57,7 @@ export function activateAndRevealWorktreeWithOutcome(
   const pendingCreationId = findPendingWorktreeCreationId(state.pendingWorktreeCreations, wt.id)
   // Why: a checkout published mid-create shows its creation progress until that creation hands off.
   if (pendingCreationId && opts?.worktreeCreationId !== pendingCreationId) {
+    signalWorkspaceActivation()
     state.setActivePendingWorktreeCreation(pendingCreationId)
     state.updatePendingWorktreeCreation(pendingCreationId, { loaderVisible: true })
     state.setActiveView('terminal')
@@ -90,6 +88,7 @@ export function activateAndRevealWorktreeWithOutcome(
   if (activated === false) {
     return { refused: { reason: 'owned-by-other-window', failureNotified: true } }
   }
+  signalWorkspaceActivation()
   if (state.activeView !== 'terminal') {
     state.setActiveView('terminal')
   }

@@ -12,7 +12,10 @@ import {
   statTerminalScrollbackSnapshotSize
 } from '../../../pty/scrollback/terminal-scrollback-snapshot-nonblocking-reads'
 import { findWorktreeIdForTab } from '../../restoring-sessions/pane-identity-migration'
-import { invalidateLocalWorktreeMetadataPruneInputs } from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
+import {
+  invalidateLocalWorktreeMetadataPruneInputs,
+  invalidateLocalWorktreeMetadataPruneInputsForOwners
+} from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import {
   removeWorkspaceSessionOwners,
   type WorkspaceSessionOwnerRemovalOptions
@@ -191,7 +194,10 @@ export class SessionHostPartitionOperations {
     if (removed.length > 0) {
       forgetHeldWorktrees(context.runtime, LOCAL_EXECUTION_HOST_ID, removed)
       // Releasing session ownership unblocks metadata pruning for the same worktrees.
-      invalidateLocalWorktreeMetadataPruneInputs('missing-worktree-sessions-pruned')
+      invalidateLocalWorktreeMetadataPruneInputsForOwners(
+        removed,
+        'missing-worktree-sessions-pruned'
+      )
       let writtenScope: WrittenWorkspaceScope | undefined
       if (before) {
         const ownerKeys = new Set(
@@ -284,7 +290,7 @@ export function removeWorkspaceSessionOwnersInPartition(
   noteSlicedSessionPatch(current, session, [...ownerKeys], refs)
 
   // Releasing session ownership may unblock metadata pruning; no other signal covers this write.
-  invalidateLocalWorktreeMetadataPruneInputs('session-owner-removed')
+  invalidateLocalWorktreeMetadataPruneInputsForOwners(ownerKeys, 'session-owner-removed')
   if (resolved === LOCAL_EXECUTION_HOST_ID) {
     runtime.state.workspaceSession = session
   } else {

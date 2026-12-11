@@ -194,6 +194,9 @@ export default function BrowserPane({
                     <WorkspaceDocPagePane
                       page={page}
                       isActive={isActive && page.id === activeBrowserPage?.id}
+                      chromeShortcutScope={
+                        page.id === activeBrowserPage?.id ? resolvedChromeShortcutScope : 'inactive'
+                      }
                     />
                   ) : (
                     <BrowserPagePane

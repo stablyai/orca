@@ -6,9 +6,21 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { runProcess } from '@orca/process-host'
 import { readCursorDesktopProfile } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import * as macKeychain from '../../../macos-keychain/generic-password'
+import {
+  resetWindowsSecurityLoadForTests,
+  setWindowsSecurityForTests
+} from '../../../../shared/secure-storage/windows-security-addon'
+import { createFakeWindowsSecurity } from '../../../../shared/secure-storage/windows-security-addon.test-fixture'
 import { readCursorAuthSession } from './cursor-auth'
 import { clearRejectedCursorTokens } from './cursor-session-token'
 import { resetCursorSafeStorageCacheForTests } from './cursor-windows-safe-storage'
+
+/** Fake the Windows DPAPI key read (native addon) so it returns `plaintext` for any blob. */
+function fakeWindowsDpapi(plaintext: Buffer): void {
+  const fake = createFakeWindowsSecurity()
+  fake.dpapiUnprotectData = () => plaintext
+  setWindowsSecurityForTests(fake)
+}
 
 vi.mock('@orca/process-host', () => ({ runProcess: vi.fn() }))
 vi.mock('../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn', () => ({
@@ -36,6 +48,7 @@ beforeEach(() => {
 
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
+  resetWindowsSecurityLoadForTests()
   vi.restoreAllMocks()
 })
 
@@ -45,13 +58,7 @@ it('reads the cursor-agent token from auth.dpapi when auth.json points to the Wi
   writeFileSync(join(dir, 'auth.json'), JSON.stringify({ storedIn: 'os-secret-store' }))
   writeFileSync(join(dir, 'auth.dpapi'), JSON.stringify({ version: 1, dpapi: blob }))
   const plaintext = JSON.stringify({ accessToken: jwt, refreshToken: 'r' })
-  vi.mocked(runProcess).mockResolvedValue({
-    code: 0,
-    signal: null,
-    stdout: `${Buffer.from(plaintext).toString('base64')}\r\n`,
-    stderr: '',
-    timedOut: false
-  })
+  fakeWindowsDpapi(Buffer.from(plaintext))
 
   const result = await readCursorAuthSession({
     cliAuthPath: join(dir, 'auth.json'),
@@ -63,10 +70,6 @@ it('reads the cursor-agent token from auth.dpapi when auth.json points to the Wi
     status: 'ok',
     session: { source: 'cli', token: { raw: jwt, subject: 'auth0|user_1' } }
   })
-  // The encrypted credential travels over stdin, never argv.
-  const spec = vi.mocked(runProcess).mock.calls[0]?.[0]
-  expect(spec?.input).toBe(blob)
-  expect(spec?.args?.join(' ')).not.toContain(blob)
 })
 
 // Cursor 3.x encrypts the IDE token at rest: `cursor-safe-storage:v1:` + v10 + AES-256-GCM under the
@@ -115,13 +118,7 @@ it('decrypts the Cursor IDE token encrypted at rest via the DPAPI-wrapped os_cry
   const wrappedKey = Buffer.concat([Buffer.from('DPAPI'), randomBytes(29)])
   writeLocalState(dir, wrappedKey)
   ideProfile(safeStorageEncrypt(jwt, key))
-  vi.mocked(runProcess).mockResolvedValue({
-    code: 0,
-    signal: null,
-    stdout: `${key.toString('base64')}\r\n`,
-    stderr: '',
-    timedOut: false
-  })
+  fakeWindowsDpapi(key)
 
   expect(await readCursorAuthSession(desktopSessionOptions())).toMatchObject({
     status: 'ok',
@@ -136,7 +133,8 @@ it('reports a failed encryption-key read instead of expired-login guidance', asy
     'base64url'
   )}.sig`
   writeFileSync(join(dir, 'auth.json'), JSON.stringify({ accessToken: expired }))
-  vi.mocked(runProcess).mockRejectedValue(new Error('PowerShell DPAPI decryption did not finish'))
+  // The native DPAPI addon is unavailable, so the key read throws rather than returning a key.
+  setWindowsSecurityForTests(null, 'addon unavailable for test')
 
   expect(await readCursorAuthSession(desktopSessionOptions())).toEqual({
     status: 'error',

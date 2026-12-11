@@ -22,7 +22,8 @@ import type { RuntimeCapability } from '../../../shared/remote-runtime/protocol/
 import type { PairedServerCatalog } from '../../../shared/sidebar-list/catalog/sidebar-project-catalog'
 import type {
   MobileRelayHostsListResult,
-  MobileRelayHostWorktreesResult
+  MobileRelayHostWorktreesResult,
+  RelayHostWorktreesOptions
 } from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type {
   DelegatedPhone,
@@ -224,7 +225,7 @@ export type RpcContext = {
     worktrees(
       hostId: string,
       reader?: RelayPhoneReader,
-      options?: { coarseActivity: true }
+      options?: RelayHostWorktreesOptions
     ): Promise<MobileRelayHostWorktreesResult>
     projectCatalogs(onCatalogsChanged?: () => void): Promise<PairedServerCatalog[]>
     pauseProjectCatalogs?(): void
@@ -312,7 +313,7 @@ export function defineStreamingMethod<TName extends string, TSchema extends ZodT
   return { ...spec, stream: true }
 }
 
-type RpcMethodWithParams<P> = {
+type RpcMethodBase<P> = {
   readonly name: string
   readonly permission: RpcMethodPermission
   readonly share: RpcMethodShare
@@ -320,17 +321,14 @@ type RpcMethodWithParams<P> = {
   readonly requires?: OrcadFeatureRequirement<P>
   // Set only by defineOrchestrationMethod, whose checked handler the registry requires.
   readonly orchestrationAccess?: OrchestrationMethodAccessDeclaration
+}
+
+type RpcMethodWithParams<P> = RpcMethodBase<P> & {
   readonly answersLayoutWrite?: true
   readonly handler: (params: P, ctx: RpcContext) => unknown
 }
 
-type RpcStreamingMethodWithParams<P> = {
-  readonly name: string
-  readonly permission: RpcMethodPermission
-  readonly share: RpcMethodShare
-  readonly params: ZodType | null
-  readonly requires?: OrcadFeatureRequirement<P>
-  readonly orchestrationAccess?: OrchestrationMethodAccessDeclaration
+type RpcStreamingMethodWithParams<P> = RpcMethodBase<P> & {
   readonly stream: true
   readonly handler: (params: P, ctx: RpcContext, emit: (result: unknown) => void) => Promise<void>
 }
