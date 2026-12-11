@@ -179,8 +179,11 @@ export function createDefaultClosedBotGroupThreadsBackend(
       if (parsed.legacyClearPending) {
         const outcome = await clearObservedLegacy(key)
         if (outcome === 'cleared') {
-          await writeRow(deviceStore, deviceKey, null).catch(() => undefined)
-          return { ok: true, record: {}, hasStoredRow: false }
+          const deleted = await writeRow(deviceStore, deviceKey, null).then(
+            (r) => r.written,
+            () => false
+          )
+          return { ok: true, record: {}, hasStoredRow: !deleted }
         }
         return {
           ok: true,

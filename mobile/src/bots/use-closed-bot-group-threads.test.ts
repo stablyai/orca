@@ -25,6 +25,8 @@ import {
 } from './closed-bot-group-threads-store'
 
 const keyOf = (g: string) => closedBotGroupThreadsStorageKey('host-1', g)
+const decodeRow = (rows: Map<string, string>, key: string) =>
+  parseClosedBotGroupThreadsDeviceValue(decodeDeviceStoreValue(rows.get(key)!))
 
 function fakeDeviceStore(initial: Record<string, string> = {}) {
   const rows = new Map(Object.entries(initial))
@@ -191,10 +193,10 @@ describe('closed bot group threads persistence', () => {
     ] as const) {
       const s = openStore(device.store, legacy.storage, () => t0 + dt)
       await mount(s, k1, () => expect(s.getSnapshot(k1).record).toEqual({ local: ids }))
-      expect([
-        device.state.writeCalls,
-        parseClosedBotGroupThreadsDeviceValue(decodeDeviceStoreValue(device.rows.get(dev1)!))
-      ]).toEqual([w, { kind: 'ok', savedAt, legacyClearPending: false, record: { local: ids } }])
+      expect([device.state.writeCalls, decodeRow(device.rows, dev1)]).toEqual([
+        w,
+        { kind: 'ok', savedAt, legacyClearPending: false, record: { local: ids } }
+      ])
     }
 
     const leg2 = fakeLegacy({ [k2]: JSON.stringify({ local: ['t-old'] }) }, false, failed)
@@ -281,14 +283,16 @@ describe('closed bot group threads persistence', () => {
       expect(device.state.writeCalls).toBe(0)
       device.state.failReads = false
       clock += CLOSED_BOT_GROUP_THREADS_RETRY_COOLDOWN_MS + 1
+      const merged = { local: ['t-existing', 't-new'] }
       await mount(recStore, kRec, () =>
-        expect(recStore.getSnapshot(kRec)).toEqual({
-          loaded: true,
-          memoryOnly: false,
-          record: { local: ['t-existing', 't-new'] }
-        })
+        expect([
+          recStore.getSnapshot(kRec),
+          decodeRow(device.rows, closedBotGroupThreadsDeviceKey(kRec))
+        ]).toEqual([
+          { loaded: true, memoryOnly: false, record: merged },
+          { kind: 'ok', savedAt: clock, legacyClearPending: false, record: merged }
+        ])
       )
-      expect(device.state.writeCalls).toBe(1)
       await mount(recStore, kFut, () => expect(recStore.getSnapshot(kFut).memoryOnly).toBe(true))
       expect(device.rows.get(closedBotGroupThreadsDeviceKey(kFut))).toBe(futureRow)
     } finally {

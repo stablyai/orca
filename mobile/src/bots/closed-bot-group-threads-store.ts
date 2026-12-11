@@ -195,11 +195,11 @@ export function createClosedBotGroupThreadsStore(
         const needsWrite = merged !== res.record || res.refresh === true
         entry.snapshot = { loaded: true, memoryOnly: false, record: merged }
         entry.unpersisted = needsWrite
+        entry.pendingWriteScope = pending.length
+          ? pendingActiveScope(pending)
+          : (Object.keys(merged).at(-1) ?? LOCAL_EXECUTION_HOST_ID)
         notify(entry)
         if (needsWrite) {
-          entry.pendingWriteScope = pending.length
-            ? pendingActiveScope(pending)
-            : (Object.keys(merged)[0] ?? LOCAL_EXECUTION_HOST_ID)
           await persistSnapshot(entry, merged, entry.pendingWriteScope)
         }
       } finally {
@@ -222,10 +222,7 @@ export function createClosedBotGroupThreadsStore(
     const stale =
       hasClosed(s.record) && now() - e.refreshedAt >= CLOSED_BOT_GROUP_THREADS_REFRESH_MS
     if (e.unpersisted || stale) {
-      const scope = e.unpersisted
-        ? e.pendingWriteScope
-        : (Object.keys(s.record)[0] ?? LOCAL_EXECUTION_HOST_ID)
-      scheduleWrite(e, scope)
+      scheduleWrite(e, e.pendingWriteScope)
     }
   }
 
