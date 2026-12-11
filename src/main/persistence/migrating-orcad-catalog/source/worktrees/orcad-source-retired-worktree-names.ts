@@ -9,11 +9,13 @@ import {
   mergeRetiredNameRegistries,
   type RetiredNameRegistry
 } from '../../../../../shared/worktree/naming/retired-name-registry'
-import { getRemoteRetirementNamespaceKey } from '../../../../workspaces/removal/retirement/worktree-name-retirement'
+import {
+  getRemoteRetirementNamespaceKey,
+  getRemoteRetirementNamespaceKeysToRead
+} from '../../../../workspaces/removal/retirement/worktree-name-retirement'
 import {
   swapRetirementNamespaceHost,
-  retirementHostIdentity,
-  retirementNamespaceKeysToRead
+  retirementHostIdentity
 } from '../../../../workspaces/removal/retirement/worktree-retirement-namespace'
 import { compareKeys } from '../catalog/orcad-source-key-order'
 
@@ -33,9 +35,12 @@ export function collectOrcadMigrationRetiredWorktreeNamespaces(
     if (!canonicalSource) {
       continue
     }
-    const sourceNamespaceKeys = retirementNamespaceKeysToRead(repo, canonicalSource, lookup).filter(
-      (key) => state.retiredWorktreeNamesByNamespace?.[key] !== undefined
-    )
+    const sourceNamespaceKeys = getRemoteRetirementNamespaceKeysToRead(
+      repo,
+      canonicalSource,
+      state.settings,
+      lookup
+    ).filter((key) => state.retiredWorktreeNamesByNamespace?.[key] !== undefined)
     if (sourceNamespaceKeys.length === 0) {
       continue
     }
