@@ -22,13 +22,11 @@ import { registerWorkerStartWait } from './worker-start-waits'
 import { TUI_IDLE_QUIESCENCE_MS } from '../../../../../../terminal/wait/terminal-idle-policy'
 import { WORKER_AWAITING_AGENT_STAGE } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 import {
-  REUSED_TERMINAL_PROCESS_CHANGED_ERROR,
-  reusedDeadlineVerdict,
-  reusedTerminalReplaced
+  REUSED_TERMINAL_MAX_WAIT_MS,
+  reusedTerminalAgentWorking
 } from './reused-terminal-readiness'
 import {
-  deadlineText,
-  REUSED_WORKING_EXTRA_DEADLINES,
+  durationText,
   readyClock,
   workerStartReadyDeadlineMs,
   type ReadyClock
@@ -80,8 +78,6 @@ export type AwaitingWorkerStart = {
   launchedAt: number
   /** A wait-for-setup launch's watch for Setup's end, kept from launch; the wait owns it from here. */
   setupEnd?: SetupEndWatch | null
-  /** A reused terminal's process incarnation at placement; the brief goes to that process or none. */
-  reusedTerminalIncarnation?: string | null
   blockedReason?: RuntimeTerminalWaitBlockedReason
   /** A structured worker has no agent screen to wait on: only its wait-for-setup Setup holds the brief. */
   waitForStructuredSetup?: StructuredSetupWait
@@ -143,28 +139,25 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
       ? start.fail(new Error('Setup failed, so its agent never started.'), 'setup_wait')
       : failNeverReady(start, extraDeadlines))
   }
-  const failReplaced = () =>
-    start.fail(new Error(REUSED_TERMINAL_PROCESS_CHANGED_ERROR), 'agent_readiness')
-  // A reused pane's agent may still be mid-turn: the same process verifiably working earns a fresh
-  // deadline, a bounded number of times. A replaced process fails without its terminal being bound.
+  // A reused pane's agent may still be mid-turn: while it reads as working, each deadline it reaches
+  // is renewed, until REUSED_TERMINAL_MAX_WAIT_MS after launch.
   const expireUnlessWorking = async (blockedNow: boolean): Promise<boolean> => {
-    const verdict = await reusedDeadlineVerdict(
-      runtime,
-      terminalHandle,
-      start.reusedTerminalIncarnation
-    )
+    const extendable =
+      start.readiness.reusesTerminal &&
+      !blockedNow &&
+      !clock.setupFailed() &&
+      Date.now() - start.launchedAt < REUSED_TERMINAL_MAX_WAIT_MS
+    const working = extendable && (await reusedTerminalAgentWorking(runtime, terminalHandle))
     if (!awaiting()) {
       return false
     }
-    const extendable =
-      !blockedNow && !clock.setupFailed() && extraDeadlines < REUSED_WORKING_EXTRA_DEADLINES
-    if (verdict === 'working' && extendable) {
+    if (working) {
       extraDeadlines += 1
       clock.dispose()
       clock = readyClock(null, Date.now())
       return true
     }
-    await (verdict === 'replaced' ? failReplaced() : expire())
+    await expire()
     return false
   }
   try {
@@ -246,10 +239,6 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
       if (!awaiting()) {
         return
       }
-      if (reusedTerminalReplaced(runtime, terminalHandle, start.reusedTerminalIncarnation)) {
-        await failReplaced()
-        return
-      }
       if (wait.satisfied) {
         db.recordWorkerStage({ dispatchId, stage: 'agent_readiness' })
         await start.handOver(wait)
@@ -298,7 +287,7 @@ async function failNeverReady(start: AwaitingWorkerStart, extraDeadlines: number
   const failed = db.failWorkerStart(
     dispatchId,
     'agent_readiness',
-    `Its agent wasn't ready within ${deadlineText(1 + extraDeadlines)}, so Orca never typed its brief.`
+    `Its agent wasn't ready within ${durationText((1 + extraDeadlines) * workerStartReadyDeadlineMs())}, so Orca never typed its brief.`
   )
   reportNeverReadyWorkerStart(db, failed, screen, (handle, type) =>
     runtime.notifyMessageArrived(handle, type)

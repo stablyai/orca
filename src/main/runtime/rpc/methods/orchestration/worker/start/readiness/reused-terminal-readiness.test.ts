@@ -6,7 +6,7 @@ import type {
   RuntimeTerminalAgentStatus,
   RuntimeTerminalWait
 } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import '../../../../../../orchestration/db/contract-constants'
 import '../../../../../../orchestration/db/messages/mailbox-routing-page'
@@ -15,8 +15,6 @@ import '../../../../../../orchestration/db/attempt-outcome-projection'
 import type { AwaitingWorkerStart } from './worker-start-background-readiness'
 import { continueWorkerStartInBackground } from './awaiting-worker-start-receipt'
 import { cancelWorkerStartWait } from './worker-start-waits'
-import { REUSED_TERMINAL_PROCESS_CHANGED_ERROR } from './reused-terminal-readiness'
-import { deliverWorkerDispatchPreamble } from './deliver-worker-dispatch-preamble'
 
 const cleanups: (() => void)[] = []
 afterEach(() => {
@@ -40,7 +38,6 @@ function createReusedHarness(
   options: {
     reusesTerminal?: boolean
     initialStatus?: RuntimeTerminalAgentStatus
-    liveness?: 'live' | 'exited' | 'unverifiable'
   } = {}
 ) {
   const directory = mkdtempSync(join(tmpdir(), 'orca-reused-ready-'))
@@ -63,8 +60,6 @@ function createReusedHarness(
     rmSync(directory, { recursive: true, force: true })
   })
 
-  let processIncarnation: string | null = 'pty-1:inc-1'
-  let liveness: 'live' | 'exited' | 'unverifiable' = options.liveness ?? 'live'
   let agentStatus: RuntimeTerminalAgentStatus = options.initialStatus ?? {
     handle: 'term_1',
     isRunningAgent: true,
@@ -74,8 +69,6 @@ function createReusedHarness(
 
   const runtime = {
     getTerminalPtyIdForHandle: () => 'pty-1',
-    getTerminalProcessIncarnation: () => processIncarnation,
-    getTerminalLivenessVerdict: () => ({ status: liveness }),
     getTerminalAgentStatus: vi.fn(async () => agentStatus),
     readTerminal: vi.fn(async () => ({ lines: [] })),
     notifyMessageArrived: vi.fn(),
@@ -144,7 +137,6 @@ function createReusedHarness(
     dispatchId: dispatch.id,
     terminalHandle: 'term_1',
     readiness: { agent: 'omp', reusesTerminal: options.reusesTerminal ?? true },
-    reusedTerminalIncarnation: options.reusesTerminal === false ? null : processIncarnation,
     setup: SETUP,
     launchedAt: Date.now(),
     handOver,
@@ -170,9 +162,6 @@ function createReusedHarness(
           satisfied: true
         })
       }
-    },
-    setProcessIncarnation: (next: string | null) => {
-      processIncarnation = next
     },
     setAgentStatus: (next: RuntimeTerminalAgentStatus) => {
       agentStatus = next
@@ -206,39 +195,6 @@ describe('reused terminal readiness extension', () => {
     expect(worker.fail).not.toHaveBeenCalled()
   })
 
-  it('refuses delivery without binding when the reused process incarnation changes during the wait', async () => {
-    vi.useFakeTimers()
-    const worker = createReusedHarness()
-
-    await vi.advanceTimersByTimeAsync(11 * 60_000)
-    expect(worker.db.getWorkerDispatch(worker.dispatchId)?.state).toBe('starting')
-
-    worker.setProcessIncarnation('pty-2:inc-2')
-    worker.becomeReady()
-    await vi.waitFor(() => expect(worker.fail).toHaveBeenCalledTimes(1))
-    expect(worker.fail).toHaveBeenCalledWith(
-      expect.objectContaining({ message: REUSED_TERMINAL_PROCESS_CHANGED_ERROR }),
-      'agent_readiness'
-    )
-    expect(worker.handOver).not.toHaveBeenCalled()
-    expect(worker.bindTerminal).not.toHaveBeenCalled()
-  })
-
-  it('fails without extending at the deadline when the process was replaced', async () => {
-    vi.useFakeTimers()
-    const worker = createReusedHarness()
-
-    worker.setProcessIncarnation('pty-2:inc-2')
-    await vi.advanceTimersByTimeAsync(10 * 60_000 + 100)
-    await vi.waitFor(() => expect(worker.fail).toHaveBeenCalledTimes(1))
-    expect(worker.fail).toHaveBeenCalledWith(
-      expect.objectContaining({ message: REUSED_TERMINAL_PROCESS_CHANGED_ERROR }),
-      'agent_readiness'
-    )
-    expect(worker.handOver).not.toHaveBeenCalled()
-    expect(worker.bindTerminal).not.toHaveBeenCalled()
-  })
-
   it('stops extending after two hours even while the agent still reads as working', async () => {
     vi.useFakeTimers()
     const worker = createReusedHarness()
@@ -251,24 +207,9 @@ describe('reused terminal readiness extension', () => {
       expect(worker.db.getWorkerDispatch(worker.dispatchId)?.state).toBe('failed')
     )
     expect(worker.handOver).not.toHaveBeenCalled()
-    expect(worker.runtime.getTerminalAgentStatus).toHaveBeenCalledTimes(12)
+    expect(worker.runtime.getTerminalAgentStatus).toHaveBeenCalledTimes(11)
     expect(worker.db.getWorkerDispatch(worker.dispatchId)?.last_error).toBe(
       "Its agent wasn't ready within 2 h, so Orca never typed its brief."
-    )
-  })
-
-  it('treats an unreadable process identity as unverifiable: no extension, no replaced verdict', async () => {
-    vi.useFakeTimers()
-    const worker = createReusedHarness()
-
-    worker.setProcessIncarnation(null)
-    await vi.advanceTimersByTimeAsync(10 * 60_000 + 100)
-    await vi.waitFor(() =>
-      expect(worker.db.getWorkerDispatch(worker.dispatchId)?.state).toBe('failed')
-    )
-    expect(worker.fail).not.toHaveBeenCalled()
-    expect(worker.db.getWorkerDispatch(worker.dispatchId)?.last_error).toBe(
-      "Its agent wasn't ready within 10 min, so Orca never typed its brief."
     )
   })
 
@@ -315,88 +256,14 @@ describe('reused terminal readiness extension', () => {
 
   it('still fails a reused terminal at the deadline when it is not verifiably working', async () => {
     vi.useFakeTimers()
-    const unverifiedStatus = createReusedHarness({
+    const worker = createReusedHarness({
       initialStatus: { handle: 'term_1', isRunningAgent: true, status: null }
     })
-    const unverifiableLiveness = createReusedHarness({ liveness: 'unverifiable' })
 
     await vi.advanceTimersByTimeAsync(10 * 60_000 + 100)
-    await vi.waitFor(() => {
-      expect(unverifiedStatus.db.getWorkerDispatch(unverifiedStatus.dispatchId)?.state).toBe(
-        'failed'
-      )
-      expect(
-        unverifiableLiveness.db.getWorkerDispatch(unverifiableLiveness.dispatchId)?.state
-      ).toBe('failed')
-    })
-    expect(unverifiedStatus.handOver).not.toHaveBeenCalled()
-    expect(unverifiableLiveness.handOver).not.toHaveBeenCalled()
-  })
-})
-
-describe('reused terminal delivery fence', () => {
-  /** A brief handed over within the caller's budget, its PTY write gated as the runtime gates it. */
-  async function deliverToReused(incarnationAtWrite: string | null) {
-    const db = new OrchestrationDb(':memory:')
-    cleanups.push(() => db.close())
-    const run = db.createRun({
-      objective: 'follow-up',
-      coordinatorHandle: 'term_coord',
-      coordinatorPaneKey: 'tab_c:leaf_c'
-    })
-    const { task, dispatch } = db.createStartingWorkerDispatch({
-      creator: { kind: 'terminal', handle: 'term_coord', paneKey: 'tab_c:leaf_c' },
-      maxDepth: 4,
-      taskSpec: 'follow-up brief',
-      taskRunId: run.id,
-      startOptions: {},
-      runtimeEpoch: 'epoch_1'
-    })
-    const runtime = new OrcaRuntimeService(null)
-    runtime.setOrchestrationDb(db)
-    vi.spyOn(runtime, 'getTerminalOrchestrationCliTarget').mockReturnValue({
-      cliCommand: 'orca',
-      runsOnNativeWindows: false
-    })
-    vi.spyOn(runtime, 'getTerminalProcessIncarnation').mockReturnValue(incarnationAtWrite)
-    const written: string[] = []
-    vi.spyOn(runtime, 'sendTerminalAgentPrompt').mockImplementation(
-      async (handle, prompt, options) => {
-        await options?.beforeWrite?.('pty-1')
-        written.push(prompt)
-        return { handle, accepted: true, bytesWritten: prompt.length }
-      }
+    await vi.waitFor(() =>
+      expect(worker.db.getWorkerDispatch(worker.dispatchId)?.state).toBe('failed')
     )
-    const delivered = deliverWorkerDispatchPreamble({
-      runtime,
-      db,
-      structuredSession: null,
-      terminalHandle: 'term_1',
-      dispatchId: dispatch.id,
-      dispatchDepth: dispatch.depth,
-      runId: run.id,
-      taskId: task.id,
-      taskSpec: task.spec,
-      coordinatorHandle: 'term_coord',
-      devMode: false,
-      requestId: 'req_1',
-      launchedAgent: null,
-      reusedTerminalIncarnation: 'pty-1:inc-1'
-    })
-    return { delivered, written }
-  }
-
-  it('refuses the write when a different process backs the reused terminal', async () => {
-    const { delivered, written } = await deliverToReused('pty-2:inc-2')
-    await expect(delivered).rejects.toThrow(REUSED_TERMINAL_PROCESS_CHANGED_ERROR)
-    expect(written).toHaveLength(0)
-  })
-
-  it('writes to the same process, and to one whose identity cannot be read', async () => {
-    for (const incarnation of ['pty-1:inc-1', null]) {
-      const { delivered, written } = await deliverToReused(incarnation)
-      await delivered
-      expect(written).toHaveLength(1)
-    }
+    expect(worker.handOver).not.toHaveBeenCalled()
   })
 })
