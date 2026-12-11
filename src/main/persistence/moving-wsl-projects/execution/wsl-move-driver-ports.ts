@@ -12,7 +12,10 @@ import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folde
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WslMoveProgressEvent } from '../../../../shared/wsl-move/wsl-move-driver-types'
-import type { WslMoveInitiator } from '../../../../shared/wsl-move/wsl-move-cutover'
+import type {
+  WslMoveFocusBeforePause,
+  WslMoveInitiator
+} from '../../../../shared/wsl-move/wsl-move-cutover'
 import type {
   OrcadMigrationBlobDestination,
   OrcadMigrationBlobSource
@@ -106,6 +109,11 @@ export type WslMoveDriverDeps = {
   refreshTerminals: () => Promise<boolean>
   /** The panes the scope's live terminals belong to; read before Sleep ends their sessions. */
   listPanes: (scope: WslMoveTerminalScope) => readonly WslMoveRestoreHintPane[]
+  /**
+   * The local session's focus, read just before the pause: the pause sleeps the active workspace,
+   * which clears and saves the focus, so the post-commit rewrite would find none to move.
+   */
+  sessionFocus: () => WslMoveFocusBeforePause
   /**
    * Panes slept before the move: bindings the saved session or the window still holds, checked
    * against the scope. Their checkpoints give the folder the restore hints carry.

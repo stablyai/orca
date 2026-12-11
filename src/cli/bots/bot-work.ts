@@ -1,6 +1,6 @@
 import { formatBotWorkList, type BotWorkListResult } from '../../shared/bots/bot-work-list'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getOptionalStringFlag } from '../arguments/flags'
+import { getPresentStringFlag } from '../arguments/flags'
 import type { RuntimeClient } from '../runtime/client'
 import { WORKTREE_PS_SINCE_READ_LIMIT } from '../workspaces/worktree-ps-recent'
 import { readWorktreePsAcrossServers } from '../workspaces/worktree-ps-fleet'
@@ -31,7 +31,7 @@ async function workspacesUnder(
 
 export const BOT_WORK_HANDLERS: Record<string, CommandHandler> = {
   'bot work list': async ({ flags, client, json }) => {
-    const selector = getOptionalStringFlag(flags, 'bot')
+    const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
     const result = await callBots<BotWorkListResult>(client, 'bots.work.list', {
       ...callerChat(),
