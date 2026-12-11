@@ -182,6 +182,7 @@ function createHarness(): ObserverHarness {
         }
       } as unknown as OrcaRuntimeService
       const controller = new AbortController()
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the observer reads
       const fullAutomation = {
         id: run.automationId,
         name: 'Nightly check',
@@ -352,6 +353,7 @@ describe('automation run owner notices', () => {
 
   it('derives bot Home Chat when a bot run is in another chat and skips self or unowned runs', () => {
     const bots = [{ id: 'bot-1', chatSessionId: BOT_HOME_SESSION }]
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: recipient lookup reads only bot.botId
     const botAuto = { bot: { botId: 'bot-1' } } as Pick<Automation, 'bot'>
 
     // Bot run in a separate conversation -> Home Chat
