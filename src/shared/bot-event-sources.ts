@@ -10,6 +10,12 @@ import {
 import { isGoogleTrigger } from './automation-google-triggers'
 import type { Automation } from './automations/automation-definition'
 import type { Bot } from './bot-types'
+import {
+  botGoogleAccess,
+  botMayUseGoogleAccount,
+  googleAccountNotAllowed,
+  googleEmailKey
+} from './google/google-bot-accounts'
 import { CONNECTOR_SOURCE_NAMES } from './connectors/external-conversation-link'
 import {
   hostNotSignedIn,
@@ -22,7 +28,7 @@ import {
 // cloudSignedOut: the bot's host isn't signed in to Orca Cloud (orcaCloudNeedsSignIn), so nothing
 // reaches it through Orca Cloud.
 export type BotConnectors = Pick<Bot, 'name'> &
-  Partial<Pick<Bot, 'slack' | 'github' | 'linear' | 'google'>> & {
+  Partial<Pick<Bot, 'slack' | 'github' | 'linear' | 'google' | 'googleAccounts'>> & {
     webhooks?: boolean
     cloudSignedOut?: boolean
     /** Its host is a headless Orca server by this name, whose signed-out copy names it; null on a
@@ -36,7 +42,7 @@ export type BotConnectors = Pick<Bot, 'name'> &
     githubCiFinished?: boolean
   }
 
-type EventRule = Pick<AutomationEventTrigger, 'source' | 'event'>
+type EventRule = Pick<AutomationEventTrigger, 'source' | 'event'> & { account?: string }
 
 const WEBHOOKS_OFF = "Orca Cloud doesn't support webhooks yet"
 
@@ -130,6 +136,43 @@ export function signedOutTriggerOptionsNote(bot: BotConnectors): string {
   )
 }
 
+/**
+ * A Gmail or Calendar rule naming an account outside this bot's list. The matcher then builds no
+ * target, so the rule would be saved and never fire. Google off is a different refusal; no list
+ * means every account, now and later.
+ */
+export function googleAccountTriggerRefusal(
+  bot: BotConnectors,
+  triggers: readonly EventRule[]
+): string | null {
+  if (bot.google !== true) {
+    return null
+  }
+  const access = botGoogleAccess(bot)
+  if (access.kind !== 'some') {
+    return null
+  }
+  const excluded: string[] = []
+  const seen = new Set<string>()
+  for (const trigger of triggers) {
+    // isGoogleTrigger's predicate is `never` on this widened rule, so read the account after the source check.
+    if (trigger.source !== 'gmail' && trigger.source !== 'calendar') {
+      continue
+    }
+    const account = trigger.account
+    if (!account || botMayUseGoogleAccount(access, account)) {
+      continue
+    }
+    const key = googleEmailKey(account)
+    if (seen.has(key)) {
+      continue
+    }
+    seen.add(key)
+    excluded.push(account)
+  }
+  return excluded.length > 0 ? googleAccountNotAllowed(bot.name, excluded.join(', '), access) : null
+}
+
 /** Why these rules can't start this bot and what can instead; null when every rule can. */
 export function botEventTriggerRefusal(
   bot: BotConnectors,
@@ -145,7 +188,7 @@ export function botEventTriggerRefusal(
     return `${WEBHOOKS_OFF}, so webhook.call would never start ${bot.name}.`
   }
   if (unheard.length === 0) {
-    return null
+    return googleAccountTriggerRefusal(bot, triggers)
   }
   const google = unheard.filter(({ source }) => isGoogleTrigger({ source }))
   if (google.length === unheard.length) {
