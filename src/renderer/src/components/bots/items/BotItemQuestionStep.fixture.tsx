@@ -108,6 +108,7 @@ function Card({
     picked.map((pick) => (typeof pick === 'string' ? botItemHeldAnswer(pick) : pick))
   )
   const [reopened, setReopened] = useState<number | null>(null)
+  const [skipped, setSkipped] = useState<readonly number[]>([])
   const lines = shape.decisions.flatMap((_, index) => (answered[index] ? [] : [index]))
   const steps: BotItemQuestionSteps = {
     askId: 'q1',
@@ -116,6 +117,7 @@ function Card({
     lines,
     pick: (index, words) => {
       setReopened((at) => (at === index ? null : at))
+      setSkipped((at) => at.filter((line) => line !== index))
       setPicks((previous) =>
         previous.map((held, at) => {
           if (at !== index) {
@@ -132,6 +134,9 @@ function Card({
     bind: () => {},
     reopened,
     reopen: setReopened,
+    skipped,
+    skip: (index, on) =>
+      setSkipped((at) => [...at.filter((line) => line !== index), ...(on ? [index] : [])]),
     send: (override) => {
       const posting = picks.map((pick, at) =>
         override && at === override.index
@@ -192,6 +197,14 @@ export const fourPartialWide = defineFixture({
 export const fourAllWide = defineFixture({
   width: 600,
   render: () => <Card shape={four} picked={['Ship it', 'No', 'Design', 'After the beta']} />
+})
+// The first question skipped: it folds to "Skipped" (click to undo) and the next shows.
+export const skippedFirst = defineFixture({
+  width: 300,
+  render: () => <Card shape={four} picked={[null, 'No', null, null]} />,
+  interact: (frame) => {
+    frame.querySelector<HTMLButtonElement>('button[aria-label="Skip this question"]')?.click()
+  }
 })
 // A long question folds to a short label before its answer.
 export const longFolded = defineFixture({
@@ -308,3 +321,42 @@ export const multiLast = defineFixture({
     rows[1]?.click()
   }
 })
+
+const longOptionDecision = {
+  question: 'How should we roll out the new sidebar?',
+  replies: [
+    {
+      label: 'Start with a small beta group',
+      detail: 'Give testers a week to report issues before opening up the rollout.',
+      recommended: true
+    },
+    {
+      label:
+        'Wait for the next scheduled release and announce the new sidebar with the rest of the changes in the release notes',
+      recommended: false
+    },
+    { label: 'Ship today', recommended: false }
+  ]
+}
+const longOptionsShape: BotItemQuestionShape = { body: '', decisions: [longOptionDecision] }
+const longOptionsMultiShape: BotItemQuestionShape = {
+  body: '',
+  decisions: [{ ...longOptionDecision, multi: true }]
+}
+
+export const longOptions = defineFixture({
+  width: 300,
+  render: () => <Card shape={longOptionsShape} picked={[longOptionDecision.replies[1]!.label]} />,
+  interact: (frame) => {
+    frame.querySelector<HTMLButtonElement>('button[aria-label$="Change answer"]')?.click()
+  }
+})
+export const longOptionsWide = defineFixture({ ...longOptions, width: 600 })
+export const longOptionsMulti = defineFixture({
+  width: 300,
+  render: () => <Card shape={longOptionsMultiShape} picked={none(longOptionsMultiShape)} />,
+  interact: (frame) => {
+    frame.querySelector<HTMLButtonElement>('button[aria-pressed]')?.click()
+  }
+})
+export const longOptionsMultiWide = defineFixture({ ...longOptionsMulti, width: 600 })

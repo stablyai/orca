@@ -115,7 +115,7 @@ async function writePreset(
     case 'cursor':
       return markCursorWorkspaceTrusted(storedPath, host.agentHome)
     case 'copilot':
-      return markCopilotFolderTrusted(storedPath, host.agentHome)
+      return markCopilotFolderTrusted(storedPath, host.agentHome, host.agentEnv)
     case 'qoder-cn':
       return markQoderWorkspaceTrusted(storedPath, host.agentHome, '.qoder-cn')
     case 'qoder':

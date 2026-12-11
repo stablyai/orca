@@ -1,5 +1,6 @@
 // The owner's writes from the panel (desktop or phone): comments, which move a Needs you item to In
-// progress (one written while the bot asks is the answer), and any status on any number of items, each
+// progress (one written while the bot asks is the answer; a plain one while an ask is open leaves it
+// waiting), and any status on any number of items, each
 // owing the item's chat a mail; and snoozes, which mail nobody. A comment or status move brings a snoozed item back.
 import {
   BOT_ITEM_LIMITS,
@@ -11,6 +12,11 @@ import {
 } from '../../shared/bots/bot-items'
 import { BOT_ITEM_SNOOZE_MAX_MS } from '../../shared/bots/bot-item-snooze'
 import { BotItemError } from './bot-item-error'
+import {
+  BOT_ITEM_EVENT_NOT_BY_VIEWER,
+  BOT_ITEM_OWNER_VIEWER,
+  botItemAuthorViewer
+} from './bot-item-author'
 import { BotItemsWrites } from './bot-items-writes'
 import {
   assertBotItemText,
@@ -55,7 +61,7 @@ export class BotItemsOwner extends BotItemsWrites {
     requestId?: string,
     /** The question event a quick reply answers: refused once the agent is asking another. */
     questionEventId?: number,
-    /** A comment of its own: it answers no question, so a Needs you item keeps waiting on it. */
+    /** A comment of its own: it answers no question, so a Needs you item keeps waiting on an open ask. */
     plain = false,
     skills: readonly BotItemCommentSkill[] = [],
     /** The answered ask's lines, by index, this answer skips: they close unanswered. */
@@ -97,8 +103,8 @@ export class BotItemsOwner extends BotItemsWrites {
         }
       }
       // While the bot asks, a comment not sent as plain is the answer: it names the question (a quick
-      // reply's own, else the ask waiting), and the move it makes says so. A plain one leaves the item
-      // waiting on its question.
+      // reply's own, else the ask waiting), and the move it makes says so. A plain one answers nothing,
+      // and leaves the item waiting while an ask is open.
       const answeringId =
         asking && !plain ? (questionEventId ?? waitingAsk ?? question?.id ?? null) : null
       const answering =
@@ -130,8 +136,9 @@ export class BotItemsOwner extends BotItemsWrites {
           : []
       )
       this.endSnooze(uid, actor, now)
-      // A reply hands the item back to the bot.
-      if (item.status === 'needs_you' && !(question && plain)) {
+      // A reply hands the item back to the bot. A plain one leaves an open ask waiting; with none open
+      // (a Needs you comment in prose, or an ask already answered) there is no answer to wait on.
+      if (item.status === 'needs_you' && !(waitingAsk !== null && plain)) {
         this.writeStatus(uid, 'working', null, actor, now)
         const moved = { from: item.status, to: 'working', ...(answers ? { cause: 'answer' } : {}) }
         this.appendEvent(uid, 'status', actor, moved, true, now)
@@ -250,7 +257,7 @@ export class BotItemsOwner extends BotItemsWrites {
         if (!isOpenBotItemStatus(item.status)) {
           throw new BotItemError('item_closed', `Item ${item.number} is closed.`)
         }
-        if (until !== null && this.movedBySomeoneElse(uid, othersLastEventId)) {
+        if (until !== null && this.movedBySomeoneElse(uid, othersLastEventId, actor)) {
           throw new BotItemError(
             'item_changed',
             `Item ${item.number} changed since you looked. Check it, then snooze it again.`
@@ -271,13 +278,13 @@ export class BotItemsOwner extends BotItemsWrites {
 
   /** A status change by anyone but the owner after the event the owner's view showed: a new question,
    *  a close or a move. Comments, edits and links neither wake a snooze nor refuse one. */
-  private movedBySomeoneElse(uid: string, afterEventId: number): boolean {
+  private movedBySomeoneElse(uid: string, afterEventId: number, actor: BotItemOwnerActor): boolean {
     const row = this.db
       .prepare(
         `SELECT 1 FROM item_events WHERE item_uid = ? AND id > ? AND kind = 'status'
-           AND json_extract(actor, '$.kind') != 'owner' LIMIT 1`
+           AND ${BOT_ITEM_EVENT_NOT_BY_VIEWER} LIMIT 1`
       )
-      .get(uid, afterEventId)
+      .get(uid, afterEventId, botItemAuthorViewer(actor) ?? BOT_ITEM_OWNER_VIEWER)
     return row !== undefined
   }
 

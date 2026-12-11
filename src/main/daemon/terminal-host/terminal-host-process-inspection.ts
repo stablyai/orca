@@ -116,13 +116,14 @@ export async function inspectTerminalHostProcess(args: {
       }
     }
   }
+  const canProveIdleShell = !session.processNameIsSpawnFile || session.hasLiveForegroundGroupReader
   // Idle shell panes poll forever; a recent full capture plus the PTY's foreground group answers them in O(1).
   if (
     args.steadyState === true &&
     args.jobMembershipOnly === true &&
     incarnationMatches &&
     process.platform === 'darwin' &&
-    !session.processNameIsSpawnFile
+    canProveIdleShell
   ) {
     const shell = await readProvenIdleShell(
       session,
@@ -178,7 +179,8 @@ export async function inspectTerminalHostProcess(args: {
     } else {
       const activity = paneActivity(session)
       const readStartedAt = Date.now()
-      if (windowsDecision || session.processNameIsSpawnFile) {
+      // Steady polls of a pane in a job read the tracker, as node-pty panes do: a fresh read can stall the daemon.
+      if (windowsDecision || (session.processNameIsSpawnFile && !session.hasRustPtyJob)) {
         foregroundProcess = await session.confirmForegroundProcess(
           windowsDecision ? { decision: true } : undefined
         )
@@ -233,7 +235,7 @@ export async function inspectTerminalHostProcess(args: {
         !session.startupInputQueued()
       idleShellProven =
         !decidingRunningWork &&
-        !session.processNameIsSpawnFile &&
+        canProveIdleShell &&
         rememberIdleShellProof(
           session,
           snapshot.rows,

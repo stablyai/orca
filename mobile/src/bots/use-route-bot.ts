@@ -1,3 +1,4 @@
+import type { BotOthersWork } from '../../../src/shared/bots/bot-others-work'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 import type { BotRowStatus } from '../../../src/shared/bots/bot-row-status'
@@ -31,6 +32,8 @@ export type RouteBot = {
   listStatus: BotRowStatus | null
   /** Its Needs you items that aren't stale, as the host's bot list counts them. */
   needsYou: number
+  /** Its work that is someone else's, as the host's bot list read it; its counts leave it out. */
+  othersWork?: BotOthersWork
   /** Takes the host's reply to an edit, so every screen shows it at once. */
   applyBot: (bot: SheetBot) => void
   /** Re-reads the bot and its Activity, e.g. as the sheet opens over a newer desktop edit. */
@@ -208,6 +211,7 @@ export function useRouteBot({
     activityError: activityScope === scope ? activityError : null,
     listStatus: entry?.statusByBotId.get(bot.id) ?? null,
     needsYou: entry?.needsYou[bot.id] ?? 0,
+    ...(entry?.othersWork?.[bot.id] ? { othersWork: entry.othersWork[bot.id] } : {}),
     applyBot,
     refresh,
     reads,

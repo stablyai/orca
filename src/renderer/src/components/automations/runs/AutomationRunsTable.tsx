@@ -3,7 +3,11 @@ import React, { useEffect, useRef } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Loader2 } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-layout'
+import {
+  LIST_TABLE_SCROLL_EDGE_SENTINEL_CLASS,
+  LIST_TABLE_SPAN_TRACKS_CLASS
+} from '@/lib/list-interaction/list-table-layout'
+import { useScrolledUnder } from '@/lib/list-interaction/use-scrolled-under'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { AutomationRunsDashboardEntry } from './automation-runs-dashboard-model'
@@ -42,6 +46,7 @@ export function AutomationRunsTable({
   const t = useTranslate()
   const scrollRef = useRef<HTMLDivElement>(null)
   const loadMoreRequestedRef = useRef(false)
+  const [sentinel, scrolledUnder] = useScrolledUnder()
   useEffect(() => {
     if (!loading) {
       loadMoreRequestedRef.current = false
@@ -80,10 +85,12 @@ export function AutomationRunsTable({
           }
         }}
       >
+        <div ref={sentinel} aria-hidden className={LIST_TABLE_SCROLL_EDGE_SENTINEL_CLASS} />
         <div
+          data-scrolled-under={scrolledUnder ? '' : undefined}
           className={cn(
             AUTOMATION_RUNS_DASHBOARD_GRID_CLASS,
-            'sticky top-0 z-10 shrink-0 border-b border-border/60 bg-background rail-page-row-gutter py-2 text-2xs font-semibold uppercase tracking-wider text-muted-foreground'
+            'sticky top-0 z-10 shrink-0 border-b border-transparent bg-background data-[scrolled-under]:border-border/60 rail-page-row-gutter py-2 text-2xs font-semibold uppercase tracking-wider text-muted-foreground'
           )}
         >
           <AutomationRunTableHeaderCells withAutomation />

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, writeFileSync } from 'node:fs'
 import { readFile, rm, writeFile } from 'node:fs/promises'
@@ -91,12 +92,20 @@ process.on('message', (m) => {
   if (m.kind === 'commit') fs.copyFileSync(join(root, '.orca-remote', 'orcad-active.json'), join(root, 'record-when-serving'));
 });
 `
+/** Like the real launcher: loads the server entry only while it matches the digest built into the launcher. */
+const FAKE_LAUNCHER = `
+const { createHash } = require('node:crypto'); const { readFileSync } = require('node:fs');
+const server = require('node:path').join(__dirname, 'orcad-server.js');
+if (createHash('sha256').update(readFileSync(server)).digest('hex') !== '${createHash('sha256').update(FAKE_SERVER).digest('hex')}') process.exit(78);
+require(server);
+`
 afterEach(() => resetSupervisedServeStop())
 
 async function createCutoverProfile(options: { fromBase?: boolean; from?: string } = {}) {
   const profile = await createCandidateProfile()
   const { paths } = profile
   await writeFile(join(profile.candidateDir, 'orcad-server.js'), FAKE_SERVER)
+  await writeFile(join(profile.candidateDir, 'orcad.js'), FAKE_LAUNCHER)
   if (options.fromBase) {
     await profile.writeRecord({ active: null, previous: null, activatedAt: null, snapshot: null })
   }
@@ -205,6 +214,19 @@ describe.skipIf(process.platform === 'win32')('supervised server cutover', () =>
     expect(existsSync(profile.candidateDir)).toBe(true)
     expect(profile.commands.at(-1)).toContain(FENCED_COMMAND)
     expect(await profile.select()).toMatchObject({ kind: 'active', slot: { version: ACTIVE } })
+  })
+
+  it('never lets a candidate whose server entry no longer matches its launcher take the profile', async () => {
+    const profile = await createCutoverProfile()
+    const before = await profile.record()
+    // A replaced server entry that still runs and would report the requested build.
+    await writeFile(join(profile.candidateDir, 'orcad-server.js'), `${FAKE_SERVER}\n// replaced\n`)
+
+    expect(await profile.cutover('healthy')).toMatchObject({ kind: 'rolled-back' })
+
+    expect(await profile.record()).toEqual(before)
+    expect(existsSync(join(profile.userDataPath, 'record-when-serving'))).toBe(false)
+    expect(existsSync(profile.paths.lock)).toBe(false)
   })
 
   it('puts the snapshot back over what a rejected candidate wrote while it was starting', async () => {

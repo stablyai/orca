@@ -20,13 +20,7 @@ export function snapshotCacheKeys(
   const pidKeys = snapshotPidKeys(snapshot.app.pid)
   const keys = new Set<string>()
   if (snapshot.windowId !== null && snapshot.windowId !== undefined) {
-    keys.add(canonicalWindowIdKey(snapshot.windowId))
     keys.add(namespacedSnapshotKey(namespace, canonicalWindowIdKey(snapshot.windowId)))
-  }
-  const resolvedWindowIndex = optionalNumberParam(params, 'windowIndex') ?? snapshot.windowIndex
-  if (resolvedWindowIndex !== null && resolvedWindowIndex !== undefined) {
-    keys.add(canonicalWindowIndexKey(resolvedWindowIndex))
-    keys.add(namespacedSnapshotKey(namespace, canonicalWindowIndexKey(resolvedWindowIndex)))
   }
 
   for (const key of [
@@ -77,10 +71,6 @@ export function canonicalWindowIdKey(windowId: number): string {
   return `window-id:${windowId}`
 }
 
-export function canonicalWindowIndexKey(windowIndex: number): string {
-  return `window-index:${windowIndex}`
-}
-
 function snapshotKeysForWindowIndex(
   query: string,
   snapshot: BridgeSnapshot,
@@ -120,12 +110,7 @@ export function staleWindowTargetKeys(
 
   const keys = new Set<string>()
   if (windowId !== undefined) {
-    keys.add(canonicalWindowIdKey(windowId))
     keys.add(namespacedSnapshotKey(namespace, canonicalWindowIdKey(windowId)))
-  }
-  if (windowIndex !== undefined) {
-    keys.add(canonicalWindowIndexKey(windowIndex))
-    keys.add(namespacedSnapshotKey(namespace, canonicalWindowIndexKey(windowIndex)))
   }
   for (const appKey of snapshotAppKeys(query, snapshot)) {
     const targetKey =
@@ -154,16 +139,13 @@ export function lookupCachedSnapshotKey(
       namespacedSnapshotKey(namespace, snapshotWindowKey(app, windowId))
     )
     if (!isExplicitSnapshotNamespace(namespace)) {
-      keys.push(canonicalWindowIdKey(windowId), snapshotWindowKey(app, windowId))
+      keys.push(snapshotWindowKey(app, windowId))
     }
   }
   if (windowIndex !== undefined) {
-    keys.push(
-      namespacedSnapshotKey(namespace, canonicalWindowIndexKey(windowIndex)),
-      namespacedSnapshotKey(namespace, snapshotWindowIndexKey(app, windowIndex))
-    )
+    keys.push(namespacedSnapshotKey(namespace, snapshotWindowIndexKey(app, windowIndex)))
     if (!isExplicitSnapshotNamespace(namespace)) {
-      keys.push(canonicalWindowIndexKey(windowIndex), snapshotWindowIndexKey(app, windowIndex))
+      keys.push(snapshotWindowIndexKey(app, windowIndex))
     }
   }
   keys.push(namespacedSnapshotKey(namespace, app))

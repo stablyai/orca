@@ -136,3 +136,24 @@ describe('automations create --base-branch', () => {
     expect(createCall?.[1]).toHaveProperty('baseBranch', expected)
   })
 })
+
+describe('automations runs', () => {
+  it.each([
+    ['id', 'Missing value for --id'],
+    ['cursor', 'Missing value for --cursor'],
+    ['limit', 'Missing value for --limit.']
+  ])('rejects an empty --%s before reading any runs', async (option, message) => {
+    const client = new RuntimeClient('/unused', undefined, null, null, 'orca')
+    const call = vi.spyOn(client, 'call').mockRejectedValue(new Error('Unexpected runtime call'))
+
+    await expect(
+      AUTOMATION_HANDLERS['automations runs']({
+        flags: new Map([[option, '']]),
+        client,
+        cwd: '/unused',
+        json: true
+      })
+    ).rejects.toMatchObject({ code: 'invalid_argument', message })
+    expect(call).not.toHaveBeenCalled()
+  })
+})

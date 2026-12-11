@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { EVENT_ONLY_SCHEDULE } from '../../shared/automation-event-triggers'
 import { BotItemLinkJoin } from './bot-items-link-join'
 import type { BotWorkRuntime } from './bot-work-runtime'
-import { botItemWorkerStopReason } from '../../shared/bots/bot-item-activity'
+import { botItemActivity, botItemWorkerStopReason } from '../../shared/bots/bot-item-activity'
+import { BotItemShowReadSchema } from '../../shared/bots/bot-item-schema'
+import { makeTestBotItem } from '../../shared/bots/bot-item.test-fixture'
 import type { BotItemLinkView } from '../../shared/bots/bot-items'
 
 let db: OrchestrationDb
@@ -11,13 +14,16 @@ beforeEach(() => {
 })
 afterEach(() => db.close())
 
-function failedWorker(error: string): string {
+function failedWorker(
+  error: string,
+  startOptions: { agent?: string } = { agent: 'codex' }
+): string {
   const task = db.createTask({ runId: 'run_legacy_local', spec: 'Polish the strip' })
   const { dispatch } = db.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: 10,
     taskId: task.id,
-    startOptions: { agent: 'codex' }
+    startOptions
   })
   db.failDispatch(dispatch.id, error, { workerProcessExited: true })
   return dispatch.id
@@ -60,6 +66,26 @@ async function itemLink(
 }
 
 describe('item worker links', () => {
+  it('carries the agent from the worker record to the start row and accepts a record without it', async () => {
+    const join = newJoin()
+    const known = await itemLink(failedWorker('Agent exited', { agent: 'claude' }), join)
+    const legacy = await itemLink(failedWorker('Agent exited', {}), join)
+    const { item, events } = BotItemShowReadSchema.parse({
+      item: makeTestBotItem(1, { links: [known, legacy] }),
+      events: []
+    })
+
+    const started = botItemActivity(item, events).flatMap((entry) =>
+      entry.kind === 'worker' && entry.phase === 'started'
+        ? [[entry.link.ref, entry.link.agent]]
+        : []
+    )
+    expect(started).toEqual([
+      [known.ref, 'claude'],
+      [legacy.ref, undefined]
+    ])
+  })
+
   it('show the reason the worker strip shows for a worker that stopped without a report', async () => {
     const link = await itemLink(failedWorker('Agent process exited with code 137'))
     expect(link.state).toBe('failed')
@@ -107,7 +133,7 @@ describe('item worker links', () => {
     db.updateTaskStatus(
       db.getDispatchContextById(id)!.task_id,
       'failed',
-      JSON.stringify({ subject: 'Late report', body: null })
+      JSON.stringify({ provenance: 'turn_failure', subject: 'Late report', body: null })
     )
     expect((await itemLink(id, join)).report).toEqual({ subject: 'Late report', body: null })
   })
@@ -150,5 +176,100 @@ describe('an automation link', () => {
       on: [{ source: 'github', event: 'ci_finished', subject: 'o/r#5' }]
     })
     expect(view('gone')).toEqual({ kind: 'automation', ref: 'gone', name: null, active: false })
+  })
+
+  it('derives wakesAt from actual wake deadlines while ignoring expiry without a run and schedule sentinels', () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an automation link reads no worker state.
+    const runtime = {} as unknown as BotWorkRuntime
+    const deadline = 1_765_000_000_000
+    const nextRun = 1_765_100_000_000
+    const join = new BotItemLinkJoin(
+      runtime,
+      () => ({ pr: {}, issue: {} }),
+      () => [
+        {
+          id: 'reminder',
+          name: 'Check usage',
+          enabled: true,
+          once: { by: deadline },
+          ...EVENT_ONLY_SCHEDULE,
+          nextRunAt: EVENT_ONLY_SCHEDULE.dtstart
+        },
+        {
+          id: 'event-with-by',
+          name: 'Run 47983019896',
+          enabled: true,
+          on: [{ id: 't1', source: 'github', event: 'workflow_finished', in: ['o/r'] }],
+          once: { by: deadline },
+          ...EVENT_ONLY_SCHEDULE,
+          nextRunAt: EVENT_ONLY_SCHEDULE.dtstart
+        },
+        {
+          id: 'event-no-by',
+          name: 'Wait on Slack',
+          enabled: true,
+          on: [{ id: 't2', source: 'slack', event: 'message' }],
+          once: {},
+          bot: { botId: 'bot', runsIn: 'new', resultsTo: 'chat' },
+          createdAt: 1_764_000_000_000,
+          ...EVENT_ONLY_SCHEDULE,
+          nextRunAt: EVENT_ONLY_SCHEDULE.dtstart
+        },
+        {
+          id: 'expires-unrun',
+          name: 'Wait on Slack without a bot',
+          enabled: true,
+          on: [{ id: 't4', source: 'slack', event: 'message' }],
+          once: {},
+          createdAt: 1_764_000_000_000,
+          ...EVENT_ONLY_SCHEDULE,
+          nextRunAt: EVENT_ONLY_SCHEDULE.dtstart
+        },
+        {
+          id: 'scheduled',
+          name: 'Daily check',
+          enabled: true,
+          dtstart: 1_760_000_000_000,
+          nextRunAt: nextRun
+        },
+        {
+          id: 'scheduled-never',
+          name: 'No next run',
+          enabled: true,
+          dtstart: 1_760_000_000_000,
+          nextRunAt: 0
+        },
+        {
+          id: 'event-only-recurring',
+          name: 'PR watcher',
+          enabled: true,
+          on: [{ id: 't3', source: 'github', event: 'pr_merged' }],
+          ...EVENT_ONLY_SCHEDULE,
+          nextRunAt: EVENT_ONLY_SCHEDULE.dtstart
+        },
+        {
+          id: 'disabled',
+          name: 'Paused reminder',
+          enabled: false,
+          once: { by: deadline }
+        }
+      ]
+    )
+    const view = (ref: string) =>
+      join.linkView({ itemUid: 'item', kind: 'automation', ref, addedEvent: 1 }, undefined)
+
+    expect(view('reminder')).toMatchObject({ active: true, wakesAt: deadline })
+    expect(view('event-with-by')).toMatchObject({ active: true, wakesAt: deadline })
+    expect(view('event-no-by')).toMatchObject({ active: true, wakesAt: 1_764_604_800_000 })
+    expect(view('expires-unrun')).not.toHaveProperty('wakesAt')
+    expect(view('scheduled')).toMatchObject({ active: true, wakesAt: nextRun })
+    expect(view('scheduled-never')).not.toHaveProperty('wakesAt')
+    expect(view('event-only-recurring')).not.toHaveProperty('wakesAt')
+    expect(view('disabled')).toEqual({
+      kind: 'automation',
+      ref: 'disabled',
+      name: 'Paused reminder',
+      active: false
+    })
   })
 })

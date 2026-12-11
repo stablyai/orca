@@ -11,8 +11,13 @@ import {
   trimTerminalPathBoundaryPunctuation,
   type DetectedTerminalFileLinkRange
 } from './terminal-file-link-detection-ranges'
-import { growSpacedPathRanges } from './terminal-spaced-path-candidates'
+import {
+  detectQuotedSpacedPathRanges,
+  growSpacedPathRanges
+} from './terminal-spaced-path-candidates'
 import { detectTerminalFileUriLinks } from './terminal-file-uri-link'
+import { withTerminalLineSuffix } from './terminal-file-link-line-suffix'
+import { TERMINAL_LINE_HASH_FRAGMENT } from './terminal-file-url-target'
 import { detectTerminalMarkdownFileLinks } from './terminal-markdown-file-links'
 
 export type ParsedTerminalFileLink = {
@@ -33,9 +38,44 @@ export type ResolvedTerminalFileLink = Pick<ParsedTerminalFileLink, 'line' | 'co
 // Two passes match VSCode's split: separator paths, plus conservative bare
 // filename tokens that only become links if they resolve against the cwd.
 
-// Match separator paths with optional :line:col; preserve route punctuation (app/(shop)/[id]), Japanese middle dots and tildes without swallowing prose.
-const LOCAL_PATH_REGEX =
-  /(?:~[\\/]|[\\/]|\.{1,2}[\\/]|[A-Za-z]:[\\/]|[\p{L}\p{N}\p{M}._-]+[\\/])[\p{L}\p{N}\p{M}._~\-/%+@\\()[\]\u30FB\uFF65\u301C\uFF5E]*(?::\d+)?(?::\d+)?/gu
+// Match separator paths with optional :line:col or #L10 fragment; preserve route punctuation (app/(shop)/[id]), Japanese middle dots and tildes without swallowing prose.
+const RELATIVE_WORD_ROOT = String.raw`[\p{L}\p{N}\p{M}._-]+[\\/]`
+const LOCAL_PATH_ROOTS = String.raw`~[\\/]|[\\/]|\.{1,2}[\\/]|[A-Za-z]:[\\/]|${RELATIVE_WORD_ROOT}`
+const LOCAL_PATH_CHAR = String.raw`[\p{L}\p{N}\p{M}._~\-/%+@\\()[\]\u30FB\uFF65\u301C\uFF5E]`
+const LOCAL_PATH_BODY = String.raw`${LOCAL_PATH_CHAR}*(?::\d+)?(?::\d+)?(?:${TERMINAL_LINE_HASH_FRAGMENT})?`
+// Why: only a Windows host reads URL-style `/E:/…` (rendered Markdown) as one drive path; POSIX keeps `/a:/b` as a `:` list.
+const WINDOWS_ROOTED_DRIVE_ROOT = String.raw`\/[A-Za-z]:\/`
+// Why: a UNC host or share may end in `$` (`\\wsl$`, `\\server\C$`); elsewhere `$` stays shell text (`$HOME`, `$Recycle.Bin`).
+const UNC_ROOT_SEGMENT = String.raw`[\p{L}\p{N}\p{M}._-]+(?:\$(?=[\\/]|(?!${LOCAL_PATH_CHAR})))?`
+const WINDOWS_UNC_ROOT = String.raw`[\\/]{2}${UNC_ROOT_SEGMENT}[\\/]${UNC_ROOT_SEGMENT}`
+
+const LOCAL_PATH_REGEX = new RegExp(`(?:${LOCAL_PATH_ROOTS})${LOCAL_PATH_BODY}`, 'gu')
+const WINDOWS_HOST_LOCAL_PATH_REGEX = new RegExp(
+  `(?:${WINDOWS_UNC_ROOT}|${WINDOWS_ROOTED_DRIVE_ROOT}|${LOCAL_PATH_ROOTS})${LOCAL_PATH_BODY}`,
+  'gu'
+)
+
+const SCOPE_MARK_BOUNDARY_PATTERN = /[\s\p{Ps}\p{Pi}"'`]/u
+// Why: a scope is a word name; rooted ranges after `@` (`@/lib/u` aliases, `@./x`, `@C:\x`) are never scoped packages.
+const SCOPE_NAME_ROOT_REGEX = new RegExp(String.raw`^(?!\.)${RELATIVE_WORD_ROOT}`, 'u')
+
+function readScopedPackageRange(
+  lineText: string,
+  range: DetectedTerminalFileLinkRange
+): DetectedTerminalFileLinkRange | null {
+  const markIndex = range.startIndex - 1
+  if (lineText[markIndex] !== '@') {
+    return null
+  }
+  const before = lineText[markIndex - 1]
+  if (
+    (before !== undefined && !SCOPE_MARK_BOUNDARY_PATTERN.test(before)) ||
+    !SCOPE_NAME_ROOT_REGEX.test(range.text)
+  ) {
+    return null
+  }
+  return { text: `@${range.text}`, startIndex: markIndex, endIndex: range.endIndex }
+}
 
 const URI_PREFIX_CHAR_PATTERN = /^[A-Za-z0-9+./:-]$/
 
@@ -58,7 +98,10 @@ function isInsideUriScheme(lineText: string, range: DetectedTerminalFileLinkRang
 }
 
 /** Separator paths plus their spaced extensions, ported from VS Code TerminalLocalLinkDetector. */
-function detectLocalPathLinks(lineText: string): {
+function detectLocalPathLinks(
+  lineText: string,
+  windowsHost: boolean
+): {
   paths: ParsedTerminalFileLink[]
   spacedPaths: ParsedTerminalFileLink[]
 } {
@@ -68,7 +111,8 @@ function detectLocalPathLinks(lineText: string): {
     return { paths, spacedPaths }
   }
   let grownWordEndIndex = 0
-  for (const match of lineText.matchAll(LOCAL_PATH_REGEX)) {
+  const pathRegex = windowsHost ? WINDOWS_HOST_LOCAL_PATH_REGEX : LOCAL_PATH_REGEX
+  for (const match of lineText.matchAll(pathRegex)) {
     const rawStart = match.index ?? 0
     const literalRange = trimTerminalPathBoundaryPunctuation(match[0], rawStart)
     const parenthesizedRange = readParenthesizedTerminalPathRange(match[0], rawStart)
@@ -84,7 +128,9 @@ function detectLocalPathLinks(lineText: string): {
     const unglued = trimGluedNonAsciiProse(range)
     // Prose glued on the left (`见src/a.ts文件`) is cut after the right side; `作业1/` keeps the right-cut reading.
     const proseCut = trimLeadingGluedCjkProse(unglued ?? range)
-    for (const reading of [unglued, proseCut]) {
+    // Why: a word-start `@` begins a scoped package (`@scope/pkg/a.ts`) or an agent mention (`@src/a.ts`); the host keeps the `@` reading only if it exists.
+    const scoped = readScopedPackageRange(lineText, range)
+    for (const reading of [unglued, proseCut, scoped]) {
       const readingLink = reading ? toParsedTerminalFileLink(reading) : null
       if (readingLink) {
         spacedPaths.push(readingLink)
@@ -120,23 +166,41 @@ export type TerminalFileLinkReadings = {
   guesses: ParsedTerminalFileLink[]
 }
 
-export function extractTerminalFileLinkReadings(lineText: string): TerminalFileLinkReadings {
+export function extractTerminalFileLinkReadings(
+  lineText: string,
+  windowsHost = false
+): TerminalFileLinkReadings {
   const markdown = detectTerminalMarkdownFileLinks(lineText)
   const uriLinks = detectTerminalFileUriLinks(markdown.remainingText)
-  const { paths, spacedPaths } = detectLocalPathLinks(markdown.remainingText)
+  const { paths, spacedPaths } = detectLocalPathLinks(markdown.remainingText, windowsHost)
   const claimingLinks = [...markdown.links, ...uriLinks, ...paths]
   const claimed = mergeTerminalFileLinkRanges(
     claimingLinks.map(({ startIndex, endIndex }): [number, number] => [startIndex, endIndex])
   )
   const bare = detectBareFilenameLinks(markdown.remainingText, claimed)
+  const withLine = (link: ParsedTerminalFileLink): ParsedTerminalFileLink =>
+    withTerminalLineSuffix(link, markdown.remainingText)
+  // Growth already reads a quoted path whose first word has a separator.
+  const grownRanges = new Set(spacedPaths.map((link) => `${link.startIndex}:${link.endIndex}`))
   return {
-    links: [...claimingLinks, ...bare.links].sort(byStart),
-    guesses: [...spacedPaths, ...bare.guesses]
+    links: [...claimingLinks, ...bare.links].map(withLine).sort(byStart),
+    guesses: [
+      ...spacedPaths,
+      ...bare.guesses,
+      ...detectQuotedSpacedPathRanges(markdown.remainingText).flatMap((range) =>
+        grownRanges.has(`${range.startIndex}:${range.endIndex}`)
+          ? []
+          : (toParsedTerminalFileLink(range) ?? [])
+      )
+    ].map(withLine)
   }
 }
 
-export function extractTerminalFileLinks(lineText: string): ParsedTerminalFileLink[] {
-  return extractTerminalFileLinkReadings(lineText).links
+export function extractTerminalFileLinks(
+  lineText: string,
+  windowsHost = false
+): ParsedTerminalFileLink[] {
+  return extractTerminalFileLinkReadings(lineText, windowsHost).links
 }
 
 function byStart(a: ParsedTerminalFileLink, b: ParsedTerminalFileLink): number {

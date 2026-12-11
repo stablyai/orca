@@ -1,4 +1,3 @@
-import { startSpan } from '../../observability/tracer'
 // Scanner-owned per-transcript rows persist changes without rewriting or capping the full working set.
 import { isSqliteCorruption } from '../../sqlite/sqlite-read-failure'
 import { hardenSqliteDatabaseFiles } from '../../sqlite/harden-database-files'
@@ -8,23 +7,15 @@ import {
   openVersionedCacheDatabase,
   removeVersionedCacheDatabase
 } from '../../sqlite/versioned-cache-database'
-import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import type {
   PersistedSessionParseCacheEntry,
   SessionScopeCwdLookup,
   SessionScopeCwdStamp
 } from './session-parse-cache-store'
-import {
-  ensureScopeCwdsTable,
-  readScopeCwdRows,
-  writeScopeCwdRows
-} from './session-scope-cwds-table'
-import { parsePersistedSidecar } from './session-sidecar-stat'
-import {
-  mergeSkippedTranscriptRecords,
-  type SkippedTranscriptRecord
-} from '../transcripts/session-transcript-record-budget'
+import { readScopeCwdRows, writeScopeCwdRows } from './session-scope-cwds-table'
+import { ensureSideTables } from './session-resume-points-table'
+import { parsePersistedSessionParseCacheRow } from './session-parse-cache-row'
+import { activeParseCacheTrace, traceUnscopedParseCacheError } from './session-parse-cache-trace'
 
 // Bump for row-layout or cached-semantic changes; each version keeps its own database file.
 export const SESSION_PARSE_CACHE_SCHEMA_VERSION = 10
@@ -53,30 +44,48 @@ function rowsRepairSql(versionKey: string, rowFilter: string): string {
   return `DELETE FROM rows WHERE rowid IN (SELECT rows.rowid FROM (SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM meta WHERE key = '${versionKey}' AND value = '1')) AS pending CROSS JOIN rows WHERE ${rowFilter});
 INSERT OR REPLACE INTO meta(key, value) VALUES ('${versionKey}', '1');\n`
 }
-const ROWS_REPAIR_SQL =
-  // Grok rows (summary.json) cached before the synthetic-turn filter.
-  rowsRepairSql('grok_rows_version', "rows.path GLOB '*[/\\]summary.json'") +
-  // Grok rows whose prompt was cut by an İ before <user_query>.
-  rowsRepairSql('grok_query_unicode_rows_version', "rows.path GLOB '*[/\\]summary.json'") +
-  // Pi rows cached before session_info names became titles.
-  rowsRepairSql('pi_title_rows_version', `instr(rows.session, '"agent":"pi"') > 0`) +
-  // CodeBuddy rows cached before first-prompt titles were normalized.
-  rowsRepairSql(
-    'codebuddy_title_rows_version',
-    "rows.path GLOB '*[/\\].codebuddy[/\\]projects[/\\]*'"
-  ) +
-  // Claude rows titled with harness markup (such as /clear's command caveat) before it stopped naming sessions.
-  rowsRepairSql(
+const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = [
+  ['grok_rows_version', "rows.path GLOB '*[/\\]summary.json'"],
+  ['grok_query_unicode_rows_version', "rows.path GLOB '*[/\\]summary.json'"],
+  ['pi_title_rows_version', `instr(rows.session, '"agent":"pi"') > 0`],
+  ['codebuddy_title_rows_version', "rows.path GLOB '*[/\\].codebuddy[/\\]projects[/\\]*'"],
+  [
     'claude_harness_title_rows_version',
     `instr(rows.session, '"agent":"claude"') > 0 AND instr(rows.session, '"title":"<') > 0`
-  ) +
-  // Copilot rows whose totals added currentTokens and cache/reasoning subsets to model usage.
-  rowsRepairSql('copilot_usage_rows_version', `instr(rows.session, '"agent":"copilot"') > 0`) +
-  // Legacy OpenCode JSON metadata omits bodies, which live in separate part files.
-  rowsRepairSql(
+  ],
+  ['copilot_usage_rows_version', `instr(rows.session, '"agent":"copilot"') > 0`],
+  [
     'opencode_json_parts_rows_version',
     `instr(rows.session, '"agent":"opencode"') > 0 AND rows.path GLOB '*.json'`
-  )
+  ],
+  ['copilot_synthetic_turn_rows_version', `instr(rows.session, '"agent":"copilot"') > 0`],
+  [
+    'cursor_metadata_title_rows_version',
+    `instr(rows.session, '"agent":"cursor"') > 0 AND instr(rows.session, '"title":"<') > 0`
+  ],
+  ['orca_journal_context_clear_rows_version', "rows.path GLOB '*#orca-journal:*'"],
+  [
+    'opencode_cache_tokens_rows_version',
+    `instr(rows.session, '"agent":"opencode"') > 0 OR instr(rows.session, '"agent":"opencode2"') > 0 OR instr(rows.session, '"agent":"zcode"') > 0`
+  ],
+  [
+    'claude_response_usage_rows_version',
+    `instr(rows.session, '"agent":"claude"') > 0 OR instr(rows.session, '"agent":"qoder"') > 0`
+  ],
+  [
+    'tool_result_title_rows_version',
+    `((instr(rows.session, '"agent":"claude"') > 0 OR instr(rows.session, '"agent":"qoder"') > 0) AND instr(rows.session, '"titleKind":"fallback"') > 0) OR instr(rows.session, '"agent":"droid"') > 0 OR instr(rows.session, '"agent":"jcode"') > 0`
+  ],
+  ['dsh_salvaged_prefix_rows_version', "rows.session = 'null' AND rows.path GLOB '*.jsonl.zstd'"],
+  [
+    // Codex rows cached with request context; their resume points drop as orphans on open.
+    'codex_request_context_rows_version',
+    `instr(rows.session, '"agent":"codex"') > 0 AND (instr(rows.session, '"title":"#') > 0 OR instr(rows.session, '"title":"<') > 0 OR instr(rows.session, '"lastUserPrompt":"#') > 0 OR instr(rows.session, '"lastUserPrompt":"<') > 0 OR instr(rows.session, '"role":"user","text":"#') > 0 OR instr(rows.session, '"role":"user","text":"<') > 0)`
+  ]
+]
+const ROWS_REPAIR_SQL = ROWS_REPAIR_ENTRIES.map(([key, filter]) => rowsRepairSql(key, filter)).join(
+  ''
+)
 // Rows hold transcript-derived preview text; keep the directory user-only.
 const PRIVATE_DIRECTORY_MODE = 0o700
 // A ~2.3 KB row fills most of a 4 KB page; 8 KB pages fit three.
@@ -93,35 +102,39 @@ export class SessionParseCacheDatabase {
   }
 
   read(path: string): PersistedSessionParseCacheEntry | undefined {
-    return this.run((db) => {
-      const row = db
-        .prepare(
-          'SELECT mtime_ms, size_bytes, platform, sidecar, session, skipped_records FROM rows WHERE path = ?'
-        )
-        .get(path)
-      if (row === undefined) {
-        return undefined
-      }
-      const entry = parsePersistedSessionParseCacheRow([
-        path,
-        {
-          mtimeMs: row.mtime_ms,
-          sizeBytes: row.size_bytes,
-          platform: row.platform,
-          sidecar: typeof row.sidecar === 'string' ? JSON.parse(row.sidecar) : undefined,
-          session: typeof row.session === 'string' ? JSON.parse(row.session) : undefined,
-          skippedRecords:
-            typeof row.skipped_records === 'string' ? JSON.parse(row.skipped_records) : undefined
+    return this.run(
+      (db) => {
+        const row = db
+          .prepare(
+            'SELECT mtime_ms, size_bytes, platform, sidecar, session, skipped_records FROM rows WHERE path = ?'
+          )
+          .get(path)
+        if (row === undefined) {
+          return undefined
         }
-      ])
-      return entry?.[1]
-    }, undefined)
+        const entry = parsePersistedSessionParseCacheRow([
+          path,
+          {
+            mtimeMs: row.mtime_ms,
+            sizeBytes: row.size_bytes,
+            platform: row.platform,
+            sidecar: typeof row.sidecar === 'string' ? JSON.parse(row.sidecar) : undefined,
+            session: typeof row.session === 'string' ? JSON.parse(row.session) : undefined,
+            skippedRecords:
+              typeof row.skipped_records === 'string' ? JSON.parse(row.skipped_records) : undefined
+          }
+        ])
+        return entry?.[1]
+      },
+      undefined,
+      1
+    )
   }
 
   /** Read parse and scope cwds without decoding cached sessions. */
   readScopeCwds(paths: readonly string[]) {
-    const parsed = this.run((db) => readScopeCwdRows(db, paths, 'parsed'), undefined)
-    const read = this.run((db) => readScopeCwdRows(db, paths, 'read'), undefined)
+    const parsed = this.run((db) => readScopeCwdRows(db, paths, 'parsed'), undefined, paths.length)
+    const read = this.run((db) => readScopeCwdRows(db, paths, 'read'), undefined, paths.length)
     const found = parsed ?? new Map<string, SessionScopeCwdLookup>()
     for (const [path, row] of read ?? []) {
       found.set(path, { ...found.get(path), ...row })
@@ -129,49 +142,57 @@ export class SessionParseCacheDatabase {
     return { found, parsed: parsed !== undefined, read: read !== undefined }
   }
 
-  writeScopeCwds(rows: Iterable<[string, SessionScopeCwdStamp]>, seenAt: number): void {
-    this.run((db) => writeScopeCwdRows(db, rows, seenAt), undefined)
+  writeScopeCwds(rows: readonly [string, SessionScopeCwdStamp][], seenAt: number): void {
+    this.run((db) => writeScopeCwdRows(db, rows, seenAt), undefined, rows.length)
   }
 
   /** One transaction; callers chunk for event-loop fairness, and keepExisting preserves stored rows. */
   write(
-    rows: Iterable<[string, PersistedSessionParseCacheEntry]>,
+    rows: readonly [string, PersistedSessionParseCacheEntry][],
     seenAt: number,
     keepExisting = false
   ): void {
-    this.run((db) => {
-      const insert = db.prepare(
-        `INSERT OR ${keepExisting ? 'IGNORE' : 'REPLACE'} INTO rows(path, mtime_ms, size_bytes, platform, sidecar, session, skipped_records, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      db.exec('BEGIN IMMEDIATE')
-      try {
-        for (const [path, entry] of rows) {
-          insert.run(
-            path,
-            entry.mtimeMs,
-            entry.sizeBytes,
-            entry.platform,
-            entry.sidecar === undefined ? null : JSON.stringify(entry.sidecar),
-            JSON.stringify(entry.session),
-            JSON.stringify(entry.skippedRecords ?? []),
-            seenAt
-          )
+    this.run(
+      (db) => {
+        const insert = db.prepare(
+          `INSERT OR ${keepExisting ? 'IGNORE' : 'REPLACE'} INTO rows(path, mtime_ms, size_bytes, platform, sidecar, session, skipped_records, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        db.exec('BEGIN IMMEDIATE')
+        try {
+          for (const [path, entry] of rows) {
+            insert.run(
+              path,
+              entry.mtimeMs,
+              entry.sizeBytes,
+              entry.platform,
+              entry.sidecar === undefined ? null : JSON.stringify(entry.sidecar),
+              JSON.stringify(entry.session),
+              JSON.stringify(entry.skippedRecords ?? []),
+              seenAt
+            )
+          }
+          db.exec('COMMIT')
+        } catch (error) {
+          if (db.isTransaction) {
+            db.exec('ROLLBACK')
+          }
+          throw error
         }
-        db.exec('COMMIT')
-      } catch (error) {
-        if (db.isTransaction) {
-          db.exec('ROLLBACK')
-        }
-        throw error
-      }
-    }, undefined)
+      },
+      undefined,
+      rows.length
+    )
   }
 
   delete(path: string): void {
-    this.run((db) => {
-      db.prepare('DELETE FROM rows WHERE path = ?').run(path)
-      db.prepare('DELETE FROM scope_cwds WHERE path = ?').run(path)
-    }, undefined)
+    this.run(
+      (db) => {
+        db.prepare('DELETE FROM rows WHERE path = ?').run(path)
+        db.prepare('DELETE FROM scope_cwds WHERE path = ?').run(path)
+      },
+      undefined,
+      1
+    )
   }
 
   /** Return stale paths oldest first so successive batches make progress. */
@@ -180,8 +201,15 @@ export class SessionParseCacheDatabase {
       (db) =>
         db
           .prepare(
-            `SELECT path FROM (SELECT path, seen_at FROM rows UNION ALL SELECT path, seen_at FROM scope_cwds)
-             WHERE seen_at < ? AND path NOT GLOB ? GROUP BY path ORDER BY MIN(seen_at) LIMIT ?`
+            // Paths are unique per table, so each table's oldest `limit` rows hold every path of
+            // the combined oldest `limit`; this bounds grouping to one batch, not all stale rows.
+            `SELECT path FROM (
+               SELECT path, seen_at FROM (SELECT path, seen_at FROM rows
+                 WHERE seen_at < ?1 AND path NOT GLOB ?2 ORDER BY seen_at LIMIT ?3)
+               UNION ALL
+               SELECT path, seen_at FROM (SELECT path, seen_at FROM scope_cwds
+                 WHERE seen_at < ?1 AND path NOT GLOB ?2 ORDER BY seen_at LIMIT ?3)
+             ) GROUP BY path ORDER BY MIN(seen_at) LIMIT ?3`
           )
           .all(cutoff, excludeGlob, limit)
           .flatMap((row) => (typeof row.path === 'string' ? [row.path] : [])),
@@ -205,14 +233,28 @@ export class SessionParseCacheDatabase {
   }
 
   markSeen(path: string, seenAt: number): void {
-    this.run((db) => {
-      db.prepare('UPDATE rows SET seen_at = ? WHERE path = ?').run(seenAt, path)
-      db.prepare('UPDATE scope_cwds SET seen_at = ? WHERE path = ?').run(seenAt, path)
-    }, undefined)
+    this.run(
+      (db) => {
+        db.prepare('UPDATE rows SET seen_at = ? WHERE path = ?').run(seenAt, path)
+        db.prepare('UPDATE scope_cwds SET seen_at = ? WHERE path = ?').run(seenAt, path)
+      },
+      undefined,
+      1
+    )
   }
 
   reclaimSpace(): void {
     this.run((db) => db.pragma('incremental_vacuum'), undefined)
+  }
+
+  get isOpen(): boolean {
+    return this.db !== null
+  }
+
+  shrinkMemory(): void {
+    if (this.db !== null) {
+      this.idleShrink.schedule(() => this.db, 0)
+    }
   }
 
   close(): void {
@@ -224,17 +266,26 @@ export class SessionParseCacheDatabase {
     } catch {}
   }
 
+  sql<T>(operation: (db: SyncDatabase) => T, fallback: T): T {
+    return this.run(operation, fallback, 1)
+  }
   // Failures return misses; rebuild corruption once, then disable the database if corruption recurs.
-  private run<T>(operation: (db: SyncDatabase) => T, fallback: T): T {
+  private run<T>(operation: (db: SyncDatabase) => T, fallback: T, rowAttempts = 0): T {
     const db = this.db
     if (db === null) {
       return fallback
     }
-    const span = startSpan('aiVault.parseCache.sqlite')
+    const trace = activeParseCacheTrace()
+    const startedAt = trace ? performance.now() : 0
     try {
       return operation(db)
     } catch (error) {
-      span.fail(error instanceof Error ? error : String(error))
+      if (trace) {
+        trace.errors++
+        trace.firstError ??= error instanceof Error ? error : String(error)
+      } else {
+        traceUnscopedParseCacheError(error)
+      }
       console.debug('[ai-vault] session parse cache database failed', error)
       if (isSqliteCorruption(error)) {
         this.close()
@@ -250,10 +301,14 @@ export class SessionParseCacheDatabase {
       }
       return fallback
     } finally {
+      if (trace) {
+        trace.operations++
+        trace.rowAttempts += rowAttempts
+        trace.sqliteMs += performance.now() - startedAt
+      }
       if (this.db !== null) {
         this.idleShrink.schedule(() => this.db)
       }
-      span.end()
     }
   }
 }
@@ -264,66 +319,8 @@ function openDatabase(path: string): SyncDatabase {
     sql: `${SCHEMA_SQL}${ROWS_REPAIR_SQL}`,
     directoryMode: PRIVATE_DIRECTORY_MODE,
     pageSize: PAGE_SIZE,
-    afterSchema: ensureScopeCwdsTable
+    afterSchema: ensureSideTables
   })
   hardenSqliteDatabaseFiles(path)
   return db
-}
-
-export function parsePersistedSessionParseCacheRow(
-  item: unknown
-): [string, PersistedSessionParseCacheEntry] | null {
-  if (!Array.isArray(item) || item.length !== 2) {
-    return null
-  }
-  const [path, entry]: unknown[] = item
-  if (typeof path !== 'string' || !isRecord(entry)) {
-    return null
-  }
-  const { mtimeMs, sizeBytes, platform, session } = entry
-  if (
-    typeof mtimeMs !== 'number' ||
-    (sizeBytes !== null && typeof sizeBytes !== 'number') ||
-    typeof platform !== 'string' ||
-    (session !== null && !isRecord(session))
-  ) {
-    return null
-  }
-  const sidecar = parsePersistedSidecar(entry.sidecar)
-  const skippedRecords: SkippedTranscriptRecord[] = []
-  if (entry.skippedRecords !== undefined) {
-    if (!Array.isArray(entry.skippedRecords)) {
-      return null
-    }
-    for (const record of entry.skippedRecords) {
-      if (
-        !isRecord(record) ||
-        typeof record.byteOffset !== 'number' ||
-        !Number.isSafeInteger(record.byteOffset) ||
-        record.byteOffset < 0 ||
-        typeof record.approximateBytes !== 'number' ||
-        !Number.isSafeInteger(record.approximateBytes) ||
-        record.approximateBytes <= 0
-      ) {
-        return null
-      }
-      skippedRecords.push({
-        byteOffset: record.byteOffset,
-        approximateBytes: record.approximateBytes
-      })
-    }
-  }
-  return [
-    path,
-    {
-      mtimeMs,
-      sizeBytes,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only ever compared for equality with process.platform, so an unknown value is a miss, not a misuse.
-      platform: platform as NodeJS.Platform,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: written only from AiVaultSession values by this build or one with the same schema version; a semantics change bumps the version and drops the rows.
-      session: session as AiVaultSession | null,
-      skippedRecords: mergeSkippedTranscriptRecords([], skippedRecords),
-      ...(sidecar === undefined ? {} : { sidecar })
-    }
-  ]
 }

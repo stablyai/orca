@@ -1,15 +1,18 @@
-import { readFile, realpath, rm } from 'node:fs/promises'
-import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { readFile, rm } from 'node:fs/promises'
+import { isAbsolute, join, relative, sep } from 'node:path'
 import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { ORCAD_NODE_RUNTIME_MARKER_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import {
   ORCAD_REMOTE_DIRNAME,
+  ORCAD_STANDALONE_TARBALL_CORE_ARTIFACTS,
   ORCAD_TARBALL_CORE_ARTIFACTS,
+  orcadCandidateAwaitsCommit,
   orcadPendingActivationPath,
   parseOrcadPendingActivationIntent
 } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import { canonicalPath } from '../../filesystem/nearest-existing-realpath'
 import { daemonRuntimeDirFor } from '../../daemon/endpoint/publication/daemon-runtime-dir'
 import { listLiveDaemonGenerations } from '../../daemon/launch/daemon-generation-liveness'
 import { readOrcadActivationRecordStrict } from '../../managed-server/activation/orcad-activation-record-store'
@@ -55,11 +58,6 @@ function cancellableTransport(
     : conn
 }
 
-function canonicalPath(path: string): Promise<string> {
-  // A symlinked data root must not make a slot look like it lives elsewhere.
-  return realpath(path).catch(() => resolve(path))
-}
-
 type SlotOwner = { version: string } | 'unknown' | 'outside'
 
 /** The slot a path lives in; `unknown` is under the slot store but in no slot, `outside` is elsewhere. */
@@ -74,10 +72,13 @@ async function slotVersionOwning(path: string, remoteRoot: string): Promise<Slot
 
 async function readSlotRuntimePins(
   userDataPath: string,
-  versions: readonly string[]
+  versions: readonly string[],
+  signal: AbortSignal | undefined
 ): Promise<string[]> {
   const pins = new Set<string>()
   for (const version of versions) {
+    // A cancelled collection reads no further slot.
+    signal?.throwIfAborted()
     const slotDir = computeRemoteInstallDir(ORCAD_INSTALL_MODEL, userDataPath, version, 'posix')
     const sha = await readFile(join(slotDir, ORCAD_NODE_RUNTIME_MARKER_FILENAME), 'utf8').catch(
       () => ''
@@ -93,12 +94,7 @@ async function readSlotRuntimePins(
 /** The install an accepted request is about to cut over to; null when none is pending. */
 async function readPendingCandidateVersion(userDataPath: string): Promise<string | null> {
   const raw = await readFile(orcadPendingActivationPath(userDataPath), 'utf8').catch(
-    (error: NodeJS.ErrnoException) => {
-      if (error.code === 'ENOENT') {
-        return null
-      }
-      throw error
-    }
+    (error: NodeJS.ErrnoException) => (error.code === 'ENOENT' ? null : Promise.reject(error))
   )
   return raw === null ? null : (parseOrcadPendingActivationIntent(raw)?.candidateVersion ?? null)
 }
@@ -126,38 +122,39 @@ export async function gcStandaloneOrcadSlots(options: {
   const conn = cancellableTransport(options.conn, signal)
   const remoteRoot = await canonicalPath(join(userDataPath, ORCAD_REMOTE_DIRNAME))
   const listGenerations = options.listDaemonGenerations ?? listLiveDaemonGenerations
-  const generations = await listGenerations(daemonRuntimeDirFor(userDataPath))
+  const blocked = (reason: string): StandaloneOrcadGcResult => ({ state: 'blocked', reason })
+  const generations = await listGenerations(daemonRuntimeDirFor(userDataPath), signal)
   if (!generations) {
-    return {
-      state: 'blocked',
-      reason: 'a terminal daemon generation could not be identified or proven stopped'
-    }
+    return blocked('a terminal daemon generation could not be identified or proven stopped')
   }
   const pinnedVersions = new Set<string>()
   for (const generation of generations) {
+    signal?.throwIfAborted()
     // A daemon keeps running the bundle it started from, long after that slot stops being active or previous.
     const owner = generation.entryPath
       ? await slotVersionOwning(generation.entryPath, remoteRoot)
       : 'unknown'
     if (owner === 'unknown') {
-      return {
-        state: 'blocked',
-        reason: `live terminal daemon v${generation.protocolVersion} runs from an unidentified bundle`
-      }
+      return blocked(
+        `live terminal daemon v${generation.protocolVersion} runs from an unidentified bundle`
+      )
     }
     if (owner !== 'outside') {
       pinnedVersions.add(owner.version)
     }
   }
   for (const dir of [options.installRoot, ...(options.keepSlotDirs ?? [])]) {
+    signal?.throwIfAborted()
     const owner = await slotVersionOwning(dir, remoteRoot)
     if (owner !== 'unknown' && owner !== 'outside') {
       pinnedVersions.add(owner.version)
     }
   }
+  signal?.throwIfAborted()
   let record
   try {
     record = await readOrcadActivationRecordStrict({ conn, host, remoteHome: userDataPath, signal })
+    signal?.throwIfAborted()
     const pending = await readPendingCandidateVersion(userDataPath)
     if (pending) {
       pinnedVersions.add(pending)
@@ -175,7 +172,7 @@ export async function gcStandaloneOrcadSlots(options: {
     }
   }
   const extraPinnedVersions = [...pinnedVersions]
-  const nodeRuntimePins = await readSlotRuntimePins(userDataPath, extraPinnedVersions)
+  const nodeRuntimePins = await readSlotRuntimePins(userDataPath, extraPinnedVersions, signal)
   await gcOldOrcadVersions({
     conn,
     host,
@@ -247,6 +244,7 @@ export async function stageAndPreflightOrcadRelease(options: {
       'posix'
     )
     installedSlotDir = remoteDir
+    const isStandalone = extracted.runtime === 'standalone-bun'
     await installBundle(
       {
         conn,
@@ -254,10 +252,14 @@ export async function stageAndPreflightOrcadRelease(options: {
         localOrcadDir: extracted.orcadDir,
         target: serverTarget,
         nodeRuntimeArchive: () => Promise.reject(new Error('Bundled Node runtime required.')),
-        bundledNodeExecutablePath: extracted.bundledNodeExecutablePath,
-        expectedNodeSha256: extracted.nodeSha256,
-        expectedNodeVersion: extracted.nodeVersion,
-        requiredArtifacts: ORCAD_TARBALL_CORE_ARTIFACTS,
+        ...(isStandalone
+          ? { requiredArtifacts: ORCAD_STANDALONE_TARBALL_CORE_ARTIFACTS }
+          : {
+              bundledNodeExecutablePath: extracted.bundledNodeExecutablePath,
+              expectedNodeSha256: extracted.nodeSha256,
+              expectedNodeVersion: extracted.nodeVersion,
+              requiredArtifacts: ORCAD_TARBALL_CORE_ARTIFACTS
+            }),
         skipExecutableChmod: true,
         signal
       },
@@ -271,15 +273,25 @@ export async function stageAndPreflightOrcadRelease(options: {
       remoteInstallDir: remoteDir,
       probeDaemonsUnder: options.userDataPath,
       fullVersion: extracted.fullVersion,
-      expectedRuntimeIdentity: { runtime: 'node', runtimeVersion: extracted.nodeVersion },
+      expectedRuntimeIdentity: isStandalone
+        ? { runtime: 'bun', runtimeVersion: '*' }
+        : { runtime: 'node', runtimeVersion: extracted.nodeVersion },
+      recordStartupQualification: true,
       signal
     })
+    // Refused here, while the incumbent still serves: this build would not wait for the cutover's commit.
+    if (!orcadCandidateAwaitsCommit(preflight.candidateCommit)) {
+      throw new Error(
+        `Update ${options.release.version} cannot be applied automatically because that release does not support supervised updates. Update this server manually.`
+      )
+    }
     const candidateDaemonProtocol = preflight.daemonProtocol ?? null
     await assertOrcadTerminalRestartSafe({
       targetVersion: options.release.version,
       candidateDaemonProtocol,
       hostDaemonProtocols: preflight.liveDaemonProtocols,
-      collectTerminalCensus: options.collectTerminalCensus
+      collectTerminalCensus: options.collectTerminalCensus,
+      signal
     })
     const buildHash = await readBuildHash({ conn, host: options.host, signal }, remoteDir)
     signal?.throwIfAborted()

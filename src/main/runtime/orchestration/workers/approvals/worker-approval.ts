@@ -7,11 +7,11 @@ import type {
 
 import {
   closedApproval,
-  type WorkerApprovalAnswerer,
   type WorkerApprovalDecision,
   type WorkerApprovalOutcome,
   type WorkerApprovalPayload
 } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+import { ellipsizeCodeUnits } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { replaceWrappedDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
 
 /** Masks dispatch capability tokens in an approval summary and reports whether any match crossed a line break. */
@@ -108,22 +108,6 @@ export function antigravityApprovalPayload(
   return redactWorkerApprovalPayload(outcome ? closedApproval(open, outcome) : open)
 }
 
-/** The outcome of a chat prompt Orca answered: its reason is told only when it went to the worker
- *  as mail. */
-export function chatAnswerOutcome(input: {
-  by: WorkerApprovalAnswerer
-  decision: WorkerApprovalDecision
-  reason: string | null
-  reasonMailed: boolean
-}): WorkerApprovalOutcome {
-  return {
-    by: input.by,
-    decision: input.decision,
-    reason: input.reasonMailed ? input.reason : null,
-    reasonDelivered: false
-  }
-}
-
 const INTENT_OF: Record<WorkerApprovalDecision, AgentJournalPromptOption['intent']> = {
   allow: 'allow_once',
   deny: 'reject_once'
@@ -170,10 +154,7 @@ export function workerApprovalPayload(input: {
 }): WorkerApprovalPayload {
   const { item, outcome } = input
   const detailMask = item.detail === null ? null : replaceWrappedDispatchCapabilities(item.detail)
-  const detail =
-    detailMask && detailMask.value.length > SUMMARY_DETAIL_MAX_CHARS
-      ? `${detailMask.value.slice(0, SUMMARY_DETAIL_MAX_CHARS)}…`
-      : (detailMask?.value ?? null)
+  const detail = detailMask ? ellipsizeCodeUnits(detailMask.value, SUMMARY_DETAIL_MAX_CHARS) : null
   const rawTitle = item.displayName ? `Allow ${item.displayName}?` : item.title
   const titleMask = replaceWrappedDispatchCapabilities(rawTitle)
   const reasonMask =

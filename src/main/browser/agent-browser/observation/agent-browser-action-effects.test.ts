@@ -71,4 +71,15 @@ describe('runWithActionEffects', () => {
       title: 'https://kagi.com/search?q=one'
     })
   })
+
+  it('keeps a clipped page title from splitting a surrogate pair', async () => {
+    const guest = fakeGuest()
+    const { host } = fakeHost(guest, [UNCHANGED, UNCHANGED])
+    // A page title at the 300-unit clip: the emoji's high surrogate would be the last unit kept.
+    const result = await runWithActionEffects(host, async () => {
+      guest.title = `${'a'.repeat(299)}\u{1F600}tail`
+      return { clicked: 'link' }
+    })
+    expect(readBrowserActionEffects(result)).toMatchObject({ title: `${'a'.repeat(299)}…` })
+  })
 })

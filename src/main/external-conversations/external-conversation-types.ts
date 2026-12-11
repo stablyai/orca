@@ -1,4 +1,5 @@
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalConnectorDelivery } from '../../shared/agent-session/journal/agent-journal-bot-message-fields'
 import type { ConnectorMessageTiming } from '../../shared/connector-asker-prompt'
 import {
   conversationPlaceText,
@@ -12,6 +13,13 @@ import type {
 } from '../../shared/connectors/connector-cloud-contract'
 
 export type ConversationKey = { source: ConnectorSource; externalId: string }
+
+/** The delivery that opens a conversation's chat: whose it is, as the cloud stamped them. */
+export type ConversationOpener = {
+  key: ConversationKey
+  asker?: ConnectorAsker
+  memorySource?: string
+}
 
 export type ConversationPane = {
   conversation: ConversationKey
@@ -70,6 +78,7 @@ export function replyTargetOf(
 export const CONNECTOR_REFUSALS = [
   'connectors_disabled',
   'agent_not_reachable',
+  'disk_full',
   'unsupported_agent',
   'delivery_id_reused',
   'delivery_backlog_full',
@@ -115,7 +124,7 @@ export type ConnectorMessage = {
   /** The same person's later messages that waited with it, read in the same turn. */
   later?: ConnectorLaterText[]
   /** Admitted through the account's reply outbox, with the later deliveries it carries. */
-  reply?: { account: string; carried?: string[] }
+  reply?: Pick<AgentJournalConnectorDelivery, 'account' | 'carried' | 'directedSlack'>
   /** Resume on a failed turn's status: delivered only while the chat it reaches still awaits it. */
   resume?: true
 }

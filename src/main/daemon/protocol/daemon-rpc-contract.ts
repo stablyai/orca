@@ -28,6 +28,7 @@ import type {
 } from '../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type * as HistorySeedProtocol from '../history/seed-transfer/terminal-history-seed-transfer-protocol'
 import type * as PtyOwnerQueryProtocol from './daemon-pty-owner-query-protocol'
+import type { DaemonHandoverRequest } from './daemon-handover-protocol'
 import type { TerminalSnapshot, TerminalSnapshotReadOptions } from './terminal-snapshot'
 import type { SetLaunchNoteRequest } from './daemon-launch-note-protocol'
 
@@ -50,11 +51,15 @@ export type CreateOrAttachRequest = {
     startupNotice?: string
     startupCommandDelivery?: StartupCommandDelivery
     launchAgent?: TuiAgent
+    /** Canonical agent-command classification from main so `orca-terminal-host` enforces exact root-cwd parity. */
+    isRecognizedAgentLaunch?: boolean
     /** Rejects an absent session instead of interpreting mount uncertainty as create permission. */
     attachOnly?: boolean
     /** Preserve the selected shell instead of defaulting to the daemon’s platform fallback. */
     shellOverride?: string
     terminalShellArgs?: string[]
+    /** Orca-generated wrapper startup args for plain shells hosted by `orca-terminal-host`. */
+    shellStartupArgs?: string[]
     /** Preferred WSL distro for generic `wsl.exe` launches. */
     terminalWindowsWslDistro?: string | null
     /** Preserve the selected PowerShell implementation so daemon and local spawns resolve the same executable. */
@@ -151,6 +156,8 @@ export type SignalRequest = {
 export type ListSessionsRequest = {
   id: string
   type: 'listSessions'
+  /** Only these sessions are listed. Daemons from earlier builds ignore it and list every session. */
+  payload?: { sessionIds?: readonly string[] }
 }
 
 export type ShutdownIfIdleRequest = {
@@ -190,19 +197,6 @@ export type SessionNoticeRequest = {
   type: 'reportFocusLost' | 'requestRepaint'
   payload: {
     sessionId: string
-  }
-}
-
-export type ExportSessionsRequest = {
-  id: string
-  type: 'exportSessions'
-  payload: {
-    targetSocketPath: string
-    targetToken: string
-    senderBinPath?: string
-    // Refuse up front unless the daemon is idle apart from live sessions, then retire atomically
-    // after a full export. Older daemons ignore it and omit `retiring` from the response.
-    retire?: boolean
   }
 }
 
@@ -283,7 +277,6 @@ export type DaemonRequest =
   | ConfirmShellForegroundRequest
   | TerminalBufferActionRequest
   | SessionNoticeRequest
-  | ExportSessionsRequest
   | ShutdownRequest
   | PingRequest
   | SystemResolverHealthRequest
@@ -296,6 +289,7 @@ export type DaemonRequest =
   | PtyOwnerQueryProtocol.CloseStartupQueryAuthorityRequest
   | PtyOwnerQueryProtocol.SetColorQueryReplyColorsRequest
   | SetLaunchNoteRequest
+  | DaemonHandoverRequest
 
 export type RpcResponseOk<T = unknown> = {
   id: string
@@ -322,6 +316,8 @@ export type ListSessionsResult = {
   liveRelays?: number
   /** Of those, the agents still running; only these end if the daemon stops (v63+). */
   runningRelays?: number
+  /** Of liveRelays, records which cannot be reclaimed by idle retirement. */
+  outstandingRelays?: number
 }
 
 /** Everything that would end if this daemon stopped: live PTYs plus live chat relays. */

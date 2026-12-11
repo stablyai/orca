@@ -11,6 +11,26 @@ export type SettingsSearchEntry = {
 export const SETTINGS_SEARCH_QUERY_MAX_BYTES = 2 * 1024
 const SETTINGS_SEARCH_NO_MATCH_SCORE = 0
 const SETTINGS_SEARCH_EMPTY_QUERY_SCORE = 1
+// Below every whole-query tier: word matches spread across one entry's fields only fill gaps.
+const SETTINGS_SEARCH_ALL_WORDS_SCORE = 100
+const SETTINGS_SEARCH_ALL_WORDS_MAX_TOKENS = 8
+// Shorter Latin tokens must equal a word so "on us" cannot hit "optional"/"status".
+const SETTINGS_SEARCH_PREFIX_MIN_LENGTH = 3
+
+const EMPTY_STRINGS: readonly string[] = []
+const NON_ASCII_RE = /[\u0080-\u{10ffff}]/u
+const COMBINING_DIACRITIC_RE = /[\u0300-\u036f]+/g
+const SETTINGS_SEARCH_WORD_RE = /[\p{L}\p{M}\p{N}]+/gu
+// Han/Kana/Hangul have no word spaces; scx keeps the shared Kana long-vowel mark (ー) in its word.
+const UNSEGMENTED_SCRIPTS =
+  '\\p{Script_Extensions=Han}\\p{Script_Extensions=Hiragana}\\p{Script_Extensions=Katakana}\\p{Script_Extensions=Hangul}'
+const UNSEGMENTED_SCRIPT_BASE = `(?!\\p{M})[${UNSEGMENTED_SCRIPTS}]`
+const UNSEGMENTED_SCRIPT_CHAR_RE = new RegExp(UNSEGMENTED_SCRIPT_BASE, 'u')
+// Each starter excludes marks, so a mark stays with the preceding base across script boundaries.
+const UNSEGMENTED_SCRIPT_RUN_RE = new RegExp(
+  `(?:${UNSEGMENTED_SCRIPT_BASE}\\p{M}*)+|(?:[^${UNSEGMENTED_SCRIPTS}\\p{M}]\\p{M}*)+|\\p{M}+`,
+  'gu'
+)
 
 type SettingsSearchScoreTier = {
   exact: number
@@ -28,6 +48,30 @@ export type RankedSettingsSearchItem<T> = {
   item: T
   score: number
 }
+
+type SettingsSearchQueryToken = {
+  text: string
+  unsegmented: boolean
+}
+
+type SettingsSearchQueryState = {
+  normalized: string
+  /** Null when the query is a single word or has too many distinct words for the fallback. */
+  allWordsTokens: readonly SettingsSearchQueryToken[] | null
+}
+
+type CachedSettingsSearchEntry = {
+  rawTitle: string
+  rawDescription: string | undefined
+  rawKeywords: readonly string[]
+  title: string | undefined
+  description: string | undefined
+  keywords: readonly string[]
+  fields: readonly string[]
+  words: ReadonlySet<string> | undefined
+}
+
+const settingsSearchEntryCache = new WeakMap<SettingsSearchEntry, CachedSettingsSearchEntry>()
 
 const PANE_TITLE_SCORE: SettingsSearchScoreTier = {
   exact: 900,
@@ -60,45 +104,153 @@ export function isSettingsSearchQueryTooLarge(
   return isClipboardTextByteLengthOverLimit(query, maxBytes)
 }
 
-// Turkish İ lowercases to i + U+0307; drop the dot so plain-i queries still match.
+// Strip combining diacritics and fold Turkish ı -> i so plain-ASCII queries match accented copy.
 export function foldSettingsSearchText(value: string): string {
-  return value.toLowerCase().replaceAll('\u0307', '')
+  if (!NON_ASCII_RE.test(value)) {
+    return value.toLowerCase()
+  }
+  const folded = value.normalize('NFD').replace(COMBINING_DIACRITIC_RE, '').toLowerCase()
+  const normalized = folded.replaceAll('ı', 'i')
+  return NON_ASCII_RE.test(normalized) ? normalized.normalize('NFC') : normalized
 }
 
 export function normalizeSettingsSearchQuery(query: string): string {
   return foldSettingsSearchText(query.trim())
 }
 
-function scoreSettingsSearchText(
+function splitSettingsSearchWords(folded: string): string[] {
+  const words: string[] = []
+  for (const run of folded.match(SETTINGS_SEARCH_WORD_RE) ?? []) {
+    if (UNSEGMENTED_SCRIPT_CHAR_RE.test(run)) {
+      // Split only where unspaced scripts meet others: ai额度 -> ai | 额度.
+      words.push(...(run.match(UNSEGMENTED_SCRIPT_RUN_RE) ?? []))
+    } else {
+      words.push(run)
+    }
+  }
+  return words
+}
+
+function getAllWordsTokens(normalizedQuery: string): SettingsSearchQueryToken[] | null {
+  const words = splitSettingsSearchWords(normalizedQuery)
+  if (words.length < 2) {
+    return null
+  }
+  const distinct = [...new Set(words)]
+  if (distinct.length > SETTINGS_SEARCH_ALL_WORDS_MAX_TOKENS) {
+    return null
+  }
+  return distinct.map((text) => ({ text, unsegmented: UNSEGMENTED_SCRIPT_CHAR_RE.test(text) }))
+}
+
+function createSettingsSearchQueryState(normalizedQuery: string): SettingsSearchQueryState {
+  return { normalized: normalizedQuery, allWordsTokens: getAllWordsTokens(normalizedQuery) }
+}
+
+function scoreFoldedSettingsSearchText(
   normalizedQuery: string,
-  value: string | undefined,
+  foldedValue: string | undefined,
   tier: SettingsSearchScoreTier
 ): number {
-  if (!value) {
+  if (!foldedValue) {
     return SETTINGS_SEARCH_NO_MATCH_SCORE
   }
-  const normalizedValue = foldSettingsSearchText(value)
-  if (normalizedValue === normalizedQuery) {
+  if (foldedValue === normalizedQuery) {
     return tier.exact
   }
-  if (normalizedValue.startsWith(normalizedQuery)) {
+  if (foldedValue.startsWith(normalizedQuery)) {
     return tier.prefix
   }
-  if (normalizedValue.includes(normalizedQuery)) {
+  if (foldedValue.includes(normalizedQuery)) {
     return tier.substring
   }
   return SETTINGS_SEARCH_NO_MATCH_SCORE
 }
 
-function scoreSettingsSearchValues(
-  normalizedQuery: string,
-  values: readonly string[] | undefined,
-  tier: SettingsSearchScoreTier
+function getCachedSettingsSearchEntry(entry: SettingsSearchEntry): CachedSettingsSearchEntry {
+  const rawKeywords = entry.keywords ?? EMPTY_STRINGS
+  const cached = settingsSearchEntryCache.get(entry)
+  if (
+    cached &&
+    cached.rawTitle === entry.title &&
+    cached.rawDescription === entry.description &&
+    cached.rawKeywords.length === rawKeywords.length &&
+    cached.rawKeywords.every((value, index) => value === rawKeywords[index])
+  ) {
+    return cached
+  }
+  const title = entry.title ? foldSettingsSearchText(entry.title) : undefined
+  const description = entry.description ? foldSettingsSearchText(entry.description) : undefined
+  const keywords = rawKeywords.length > 0 ? rawKeywords.map(foldSettingsSearchText) : EMPTY_STRINGS
+  const next: CachedSettingsSearchEntry = {
+    rawTitle: entry.title,
+    rawDescription: entry.description,
+    rawKeywords: rawKeywords.length > 0 ? [...rawKeywords] : EMPTY_STRINGS,
+    title,
+    description,
+    keywords,
+    fields: [title, description, ...keywords].filter((field): field is string => Boolean(field)),
+    words: undefined
+  }
+  settingsSearchEntryCache.set(entry, next)
+  return next
+}
+
+function matchesAllSettingsSearchWords(
+  tokens: readonly SettingsSearchQueryToken[],
+  cached: CachedSettingsSearchEntry
+): boolean {
+  for (const token of tokens) {
+    if (token.unsegmented) {
+      if (!cached.fields.some((field) => field.includes(token.text))) {
+        return false
+      }
+      continue
+    }
+    cached.words ??= new Set(cached.fields.flatMap(splitSettingsSearchWords))
+    const fieldWords = cached.words
+    if (token.text.length < SETTINGS_SEARCH_PREFIX_MIN_LENGTH) {
+      if (!fieldWords.has(token.text)) {
+        return false
+      }
+      continue
+    }
+    let found = false
+    for (const word of fieldWords) {
+      if (word.startsWith(token.text)) {
+        found = true
+        break
+      }
+    }
+    if (!found) {
+      return false
+    }
+  }
+  return true
+}
+
+function scoreSettingsSearchEntry(
+  query: SettingsSearchQueryState,
+  entry: SettingsSearchEntry,
+  titleTier: SettingsSearchScoreTier
 ): number {
-  return (values ?? []).reduce(
-    (score, value) => Math.max(score, scoreSettingsSearchText(normalizedQuery, value, tier)),
-    SETTINGS_SEARCH_NO_MATCH_SCORE
+  const cached = getCachedSettingsSearchEntry(entry)
+  let wholeQueryScore = Math.max(
+    scoreFoldedSettingsSearchText(query.normalized, cached.title, titleTier),
+    scoreFoldedSettingsSearchText(query.normalized, cached.description, DESCRIPTION_SCORE)
   )
+  for (const keyword of cached.keywords) {
+    wholeQueryScore = Math.max(
+      wholeQueryScore,
+      scoreFoldedSettingsSearchText(query.normalized, keyword, KEYWORD_SCORE)
+    )
+  }
+  if (wholeQueryScore > SETTINGS_SEARCH_NO_MATCH_SCORE || !query.allWordsTokens) {
+    return wholeQueryScore
+  }
+  return matchesAllSettingsSearchWords(query.allWordsTokens, cached)
+    ? SETTINGS_SEARCH_ALL_WORDS_SCORE
+    : SETTINGS_SEARCH_NO_MATCH_SCORE
 }
 
 export type SettingsSearchScoreOptions = {
@@ -106,10 +258,23 @@ export type SettingsSearchScoreOptions = {
   firstEntryIsPane?: boolean
 }
 
+function scoreSettingsSearchWithQuery(
+  query: SettingsSearchQueryState,
+  entries: SettingsSearchEntry | SettingsSearchEntry[],
+  { firstEntryIsPane = true }: SettingsSearchScoreOptions = {}
+): number {
+  const values = Array.isArray(entries) ? entries : [entries]
+  return values.reduce((score, entry, index) => {
+    // The first entry is the pane title; rank it above setting titles.
+    const titleScore = index === 0 && firstEntryIsPane ? PANE_TITLE_SCORE : ENTRY_TITLE_SCORE
+    return Math.max(score, scoreSettingsSearchEntry(query, entry, titleScore))
+  }, SETTINGS_SEARCH_NO_MATCH_SCORE)
+}
+
 export function scoreSettingsSearch(
   query: string,
   entries: SettingsSearchEntry | SettingsSearchEntry[],
-  { firstEntryIsPane = true }: SettingsSearchScoreOptions = {}
+  options: SettingsSearchScoreOptions = {}
 ): number {
   if (isSettingsSearchQueryTooLarge(query)) {
     return SETTINGS_SEARCH_NO_MATCH_SCORE
@@ -118,18 +283,11 @@ export function scoreSettingsSearch(
   if (!normalizedQuery) {
     return SETTINGS_SEARCH_EMPTY_QUERY_SCORE
   }
-
-  const values = Array.isArray(entries) ? entries : [entries]
-  return values.reduce((score, entry, index) => {
-    // The first entry is the pane title; rank it above setting titles.
-    const titleScore = index === 0 && firstEntryIsPane ? PANE_TITLE_SCORE : ENTRY_TITLE_SCORE
-    return Math.max(
-      score,
-      scoreSettingsSearchText(normalizedQuery, entry.title, titleScore),
-      scoreSettingsSearchText(normalizedQuery, entry.description, DESCRIPTION_SCORE),
-      scoreSettingsSearchValues(normalizedQuery, entry.keywords, KEYWORD_SCORE)
-    )
-  }, SETTINGS_SEARCH_NO_MATCH_SCORE)
+  return scoreSettingsSearchWithQuery(
+    createSettingsSearchQueryState(normalizedQuery),
+    entries,
+    options
+  )
 }
 
 export function getSettingsSectionSearchEntries(section: {
@@ -150,15 +308,18 @@ export function rankSettingsSearchItems<T>(
   if (isSettingsSearchQueryTooLarge(query)) {
     return []
   }
-  if (!normalizeSettingsSearchQuery(query)) {
+  const normalizedQuery = normalizeSettingsSearchQuery(query)
+  if (!normalizedQuery) {
     return items.map((item) => ({ item, score: SETTINGS_SEARCH_EMPTY_QUERY_SCORE }))
   }
 
+  // Tokenize once per ranking; scoring runs for every item on each keystroke.
+  const queryState = createSettingsSearchQueryState(normalizedQuery)
   return items
     .map((item, index): SettingsSearchRankCandidate<T> => ({
       item,
       index,
-      score: scoreSettingsSearch(query, getEntries(item), getScoreOptions?.(item))
+      score: scoreSettingsSearchWithQuery(queryState, getEntries(item), getScoreOptions?.(item))
     }))
     .filter((candidate) => candidate.score > SETTINGS_SEARCH_NO_MATCH_SCORE)
     .sort((a, b) => b.score - a.score || a.index - b.index)
