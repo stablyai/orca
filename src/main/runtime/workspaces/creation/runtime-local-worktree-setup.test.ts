@@ -21,7 +21,7 @@ const { loadHooksMock, runHookMock, createSetupRunnerScriptMock } = vi.hoisted((
 }))
 
 vi.mock('../../../workspace-hooks/hooks', () => ({
-  loadHooks: loadHooksMock,
+  loadHooksAsync: loadHooksMock,
   runHook: runHookMock
 }))
 vi.mock('../../../workspace-hooks/worktree-runner-script', () => ({
