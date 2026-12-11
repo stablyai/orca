@@ -65,6 +65,10 @@ import type {
   WorkspaceAccessResponse
 } from '../cloud-bots/cloud-bots-inspect-wire'
 import type { RunLinkResponse } from './cloud-bots-run-link'
+import type {
+  DismissHandbackSavedRequest,
+  DismissHandbackSavedResponse
+} from '../cloud-bots/cloud-bots-handback-wire'
 import type { CloudBotsErrorCode } from '../cloud-bots/cloud-bots-errors'
 import type { ListRepoOptionsResponse, RunBoard } from '../cloud-bots/cloud-bots-board-wire'
 import type {
@@ -227,6 +231,11 @@ export type CloudBotsOps = {
     result: Out<typeof WorkspaceAccessResponse>
   }
   needsYou: { params: Record<string, never>; result: Out<typeof NeedsYouResponse> }
+  /** Forget a takeover's kept old disk (only the person whose takeover it was). */
+  dismissHandbackSaved: {
+    params: { workspaceId: string; body: In<typeof DismissHandbackSavedRequest> }
+    result: Out<typeof DismissHandbackSavedResponse>
+  }
   /** The run a Slack link opens (`inspect` on its bot). */
   resolveRunLink: { params: { token: string }; result: Out<typeof RunLinkResponse> }
   getOrgSettings: { params: Record<string, never>; result: Out<typeof GetOrgSettingsResponse> }
@@ -262,6 +271,8 @@ export type CloudBotsLocalErrorCode =
   | 'mfa_required'
   /** The renderer sent params main refuses (a bug, not user input). */
   | 'invalid_params'
+  /** The renderer cancelled the call (`cloudBots.cancel`); nothing to show. */
+  | 'cancelled'
 
 export type CloudBotsFailure = {
   code: CloudBotsErrorCode | CloudBotsLocalErrorCode | 'unknown'
@@ -286,5 +297,12 @@ export const CLOUD_BOTS_IPC_CHANNELS = {
   openWorkspace: 'cloudBots:openWorkspace',
   /** Main → renderer: a taken-over workspace's access ended and its session was closed. */
   takeoverEnded: 'cloudBots:takeoverEnded',
-  call: 'cloudBots:call'
+  call: 'cloudBots:call',
+  /** Renderer → main: abort the in-flight `call` with this `callId` (a long poll left behind). */
+  cancel: 'cloudBots:cancel',
+  /** The connector's x-orca-cloud-bots-features from its last answer; null before any. */
+  features: 'cloudBots:features'
 } as const
+
+/** A renderer-made id for a cancellable `call`. */
+export const CLOUD_BOTS_CALL_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/

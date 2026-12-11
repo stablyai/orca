@@ -9,7 +9,10 @@ import type {
   CloudBotsResult,
   CloudBotsValue
 } from '../../shared/cloud-bots-ipc/cloud-bots-ipc-contract'
-import { CLOUD_BOTS_ORG_HEADER } from '../../shared/cloud-bots/cloud-bots-wire-primitives'
+import {
+  CLOUD_BOTS_FEATURES_HEADER,
+  CLOUD_BOTS_ORG_HEADER
+} from '../../shared/cloud-bots/cloud-bots-wire-primitives'
 import {
   DEFAULT_TIMEOUT_MS,
   InvalidParams,
@@ -27,6 +30,7 @@ const fail = (error: CloudBotsFailure): { ok: false; error: CloudBotsFailure } =
 })
 const INVALID = fail({ code: 'invalid_params', status: null })
 const UNREACHABLE = (status: number | null) => fail({ code: 'unreachable', status })
+const CANCELLED = fail({ code: 'cancelled', status: null })
 
 // Control and bidi characters become spaces so a server message can't reshape where it is shown.
 function cleanMessage(text: string): string | undefined {
@@ -59,8 +63,25 @@ function failureFrom(status: number, body: unknown): { ok: false; error: CloudBo
 export type CloudBotsClient = {
   call<K extends CloudBotsOp>(
     op: K,
-    params: CloudBotsParams<K>
+    params: CloudBotsParams<K>,
+    /** Aborts the request; the answer is then `cancelled`. */
+    signal?: AbortSignal
   ): Promise<CloudBotsResult<CloudBotsValue<K>>>
+  /** What the connector said it serves on its last answer (comma list); null before any. Lets a
+   *  newer desktop hide a feature an older connector would refuse with a 400. */
+  features(): string[] | null
+}
+
+/** The header's comma list, trimmed; at most 64 short entries so a bad server can't grow it. */
+export function parseCloudBotsFeatures(header: string | null): string[] | null {
+  if (header === null) {
+    return null
+  }
+  return header
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter((entry) => /^[a-z0-9-]{1,64}$/.test(entry))
+    .slice(0, 64)
 }
 
 export function createCloudBotsClient(deps: {
@@ -72,6 +93,7 @@ export function createCloudBotsClient(deps: {
   fetchImpl?: typeof globalThis.fetch
 }): CloudBotsClient {
   const fetchImpl = deps.fetchImpl ?? globalThis.fetch
+  let lastFeatures: string[] | null = null
   const sameIdentity = (identity: BotsIdentity): boolean => {
     const now = deps.identity()
     return now?.userId === identity.userId && now.orgId === identity.orgId
@@ -83,8 +105,10 @@ export function createCloudBotsClient(deps: {
     token: string,
     orgId: string,
     body: unknown,
-    timeoutMs: number
-  ): Promise<{ status: number; json: unknown } | null> {
+    timeoutMs: number,
+    cancel: AbortSignal | undefined
+  ): Promise<{ status: number; json: unknown; features: string[] | null } | null> {
+    const timeout = AbortSignal.timeout(timeoutMs)
     try {
       const response = await fetchImpl(url, {
         method,
@@ -97,16 +121,21 @@ export function createCloudBotsClient(deps: {
         body: body === undefined ? undefined : JSON.stringify(body),
         // A redirect could forward the bearer token to another origin.
         redirect: 'manual',
-        signal: AbortSignal.timeout(timeoutMs)
+        signal: cancel ? AbortSignal.any([timeout, cancel]) : timeout
       })
-      return { status: response.status, json: await response.json().catch(() => null) }
+      return {
+        status: response.status,
+        json: await response.json().catch(() => null),
+        features: parseCloudBotsFeatures(response.headers.get(CLOUD_BOTS_FEATURES_HEADER))
+      }
     } catch {
       return null
     }
   }
 
   return {
-    async call(op, params) {
+    features: () => lastFeatures,
+    async call(op, params, signal) {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ROUTES is typed per op ({[K in CloudBotsOp]: Route<K>}); TypeScript can't index that mapped type with a generic K.
       const route = ROUTES[op] as Route<typeof op>
       let url: URL
@@ -133,6 +162,9 @@ export function createCloudBotsClient(deps: {
       const timeoutMs = route.timeoutMs?.(params) ?? DEFAULT_TIMEOUT_MS
       // One fresh token after a 401: the cached one may predate a sign-out elsewhere or a role change.
       for (let attempt = 0; attempt < 2; attempt += 1) {
+        if (signal?.aborted) {
+          return CANCELLED
+        }
         const token = await deps.tokens.get()
         if (!token.ok) {
           return fail(token.error)
@@ -143,13 +175,21 @@ export function createCloudBotsClient(deps: {
           token.token,
           token.identity.orgId,
           body,
-          timeoutMs
+          timeoutMs,
+          signal
         )
+        if (signal?.aborted) {
+          return CANCELLED
+        }
         if (!sameIdentity(token.identity)) {
           return fail({ code: 'signed_out', status: 401 })
         }
         if (!answer) {
           return UNREACHABLE(null)
+        }
+        // Any answer from the connector, error or not, says what it serves.
+        if (answer.features !== null) {
+          lastFeatures = answer.features
         }
         if (answer.status === 401 && attempt === 0) {
           deps.tokens.invalidate(token.token)

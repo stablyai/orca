@@ -1,9 +1,7 @@
 // A cloud bot's settings: where it runs, whose Claude login it uses, how its PRs open and merge,
 // and its setup checks. Editable only with `configure`, as the server decided.
 import React, { useEffect, useRef, useState } from 'react'
-import { Cloud, GitBranch } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { ORCA_CLOUD_LABEL } from '@/components/new-workspace/run-target/run-target-options'
 import { useTranslate } from '@/i18n/use-translate'
 import type * as z from 'zod'
 import type {
@@ -11,11 +9,17 @@ import type {
   GetSetupChecksResponse,
   GrantInput
 } from '../../../../shared/cloud-bots/cloud-bots-wire'
-import { SettingsInsetGroup, SettingsInsetRow } from '../bots/settings-view/BotSettingsRows'
+import { SettingsInsetGroup } from '../bots/settings-view/BotSettingsRows'
 import { CloudBotAgentLoginRow, type CloudBotAgentLoginHandlers } from './CloudBotAgentLoginRow'
 import { CloudBotPublishPolicyFields, type CloudBotMergeBlock } from './CloudBotPublishPolicyFields'
+import { CloudBotProjectSecretsGroup } from './CloudBotProjectSecretsGroup'
 import { CloudBotSetupChecks } from './CloudBotSetupChecks'
 import { CloudBotSharingGroup } from './CloudBotSharingGroup'
+import {
+  CloudBotPlacementGroup,
+  CloudBotReachGroup,
+  CloudBotResourcesGroup
+} from './CloudBotTeamAccess'
 import { CloudBotStatusGroup, type CloudBotStatusHandlers } from './CloudBotStatusGroup'
 import { cloudBotPolicyLoginAgent } from './cloud-bot-login-provider'
 import {
@@ -43,6 +47,7 @@ export function CloudBotSettingsPanel({
   status,
   slack,
   sharing,
+  secretGrants,
   focusSection
 }: {
   bot: Bot
@@ -59,6 +64,8 @@ export function CloudBotSettingsPanel({
   slack?: React.ReactNode
   /** Who can use the bot: saves its grants, for a caller who may configure it. */
   sharing?: { put: (grants: GrantInput[]) => Promise<boolean>; saving: boolean }
+  /** Which project secrets its workers get: saves the policy's grant list (D5). */
+  secretGrants?: { save: (names: string[]) => void; saving: boolean }
   /** Scrolls this section into view on open (a Needs-you item's deep link). */
   focusSection?: 'slack'
 }): React.JSX.Element {
@@ -83,23 +90,13 @@ export function CloudBotSettingsPanel({
         agent={cloudBotPolicyLoginAgent(bot.policy)}
         handlers={status ?? { busy: false }}
       />
-      <SettingsInsetGroup title={t('cloudBots.settings.runsOn', 'Runs on')}>
-        <SettingsInsetRow
-          icon={<Cloud />}
-          title={ORCA_CLOUD_LABEL}
-          detail={t(
-            'cloudBots.settings.runsOnDetail',
-            'Its own machine, while your computer is off'
-          )}
-        />
-        <SettingsInsetRow
-          icon={<GitBranch />}
-          title={policy.repo.fullName}
-          detail={t('cloudBots.settings.repoDetail', 'PRs into {{branch}}', {
-            branch: policy.repo.baseBranch
-          })}
-        />
-      </SettingsInsetGroup>
+      <CloudBotPlacementGroup bot={bot} />
+      <CloudBotProjectSecretsGroup
+        policy={policy}
+        canEdit={configure}
+        saving={secretGrants?.saving ?? false}
+        {...(secretGrants ? { onSave: secretGrants.save } : {})}
+      />
       <CloudBotSharingGroup
         bot={bot}
         {...(sharing ? { onPutGrants: sharing.put, saving: sharing.saving } : {})}
@@ -114,6 +111,8 @@ export function CloudBotSettingsPanel({
           />
         </SettingsInsetGroup>
       ) : null}
+      <CloudBotResourcesGroup bot={bot} />
+      <CloudBotReachGroup bot={bot} />
       <SettingsInsetGroup title={t('cloudBots.new.pullRequests', 'Pull requests')}>
         <div className="space-y-3 px-3 py-3">
           <CloudBotPublishPolicyFields

@@ -13,10 +13,17 @@ const NO_BRIDGE: CloudBotsFailure = { code: 'not_available', status: null }
 
 export function cloudBotsCall<K extends RendererCloudBotsOp>(
   op: K,
-  params: CloudBotsParams<K>
+  params: CloudBotsParams<K>,
+  /** `callId` lets `cloudBotsCancel` abort it, e.g. a long poll nobody shows any more. */
+  options?: { callId?: string }
 ): Promise<CloudBotsResult<CloudBotsValue<K>>> {
   const api = window.api.cloudBots
-  return api ? api.call(op, params) : Promise.resolve({ ok: false, error: NO_BRIDGE })
+  return api ? api.call(op, params, options) : Promise.resolve({ ok: false, error: NO_BRIDGE })
+}
+
+/** Aborts a call made with this `callId`; quiet, and a no-op once it has answered. */
+export function cloudBotsCancel(callId: string): void {
+  void window.api.cloudBots?.cancel(callId).catch(() => {})
 }
 
 /** One idempotency key per user action; a retry of that action sends the same one. */

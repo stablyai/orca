@@ -83,6 +83,16 @@ export const NEEDS_YOU = [
     actions: ['check_again']
   }),
   NeedsYouItem.parse({
+    kind: 'handback_saved',
+    botId: BOT,
+    runId: RUN,
+    workspaceId: 'cbw_0123456789abcdef01234567',
+    title: 'Your old workspace is kept read-only until Nov 29. Open it to recover unpushed work.',
+    createdAt: T0,
+    saved: { sandboxId: 'sbx_old', retainUntil: T0 + 7 * 86_400_000, dirtyFiles: 3 },
+    actions: ['open_saved_work', 'dismiss']
+  }),
+  NeedsYouItem.parse({
     kind: 'agent_login_needed',
     botId: BOT,
     runId: RUN,
@@ -241,6 +251,9 @@ export const PENDING = (): Promise<never> => new Promise(() => {})
 export function installCloudBotsFixtureApi(handlers: CloudBotsFixtureHandlers): void {
   const api: CloudBotsApi = {
     onTakeoverEnded: () => () => {},
+    cancel: async () => {},
+    // A connector that serves grants, so fixtures show the Project secrets switches.
+    features: async () => ['registry', 'grants', 'secret-grants'],
     openWorkspace: async () => ({ ok: false, error: { code: 'takeover_not_active', status: 403 } }),
     call: async (op, params) => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handlers is keyed by op, so handlers[op] is that op's handler; TS can't index a mapped type with a generic key.

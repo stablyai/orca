@@ -8,6 +8,8 @@ import type { EphemeralVmRuntimeRecord } from '../../../../../shared/remote-runt
 import { CloudEmptyState } from './CloudEmptyState'
 import { CloudMcpSyncSection } from '../runtime-environments/cloud-mcp/CloudMcpSyncSection'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { OrcaCloudMcpServerList } from './mcp/OrcaCloudMcpServerList'
+import { useOrcaCloudMcp } from './mcp/use-orca-cloud-mcp'
 
 /** `name` is null when the workspace record has none; the view shows a generic label. */
 export type OrcaCloudMcpWorkspace = {
@@ -132,13 +134,18 @@ export function useRunningOrcaCloudWorkspaces(): {
 
 export function OrcaCloudMcpServersPane(): React.JSX.Element {
   const { workspaces, retry } = useRunningOrcaCloudWorkspaces()
+  // Orca Cloud's own servers (when on for this account) above this computer's per-workspace sync.
+  const cloud = useOrcaCloudMcp()
   return (
-    <OrcaCloudMcpServersView
-      workspaces={workspaces}
-      onRetry={retry}
-      renderSync={(workspace, onlyOne) => (
-        <CloudMcpSyncSection environmentId={workspace.environmentId} defaultExpanded={onlyOne} />
-      )}
-    />
+    <div className="space-y-6">
+      <OrcaCloudMcpServerList cloud={cloud} />
+      <OrcaCloudMcpServersView
+        workspaces={workspaces}
+        onRetry={retry}
+        renderSync={(workspace, onlyOne) => (
+          <CloudMcpSyncSection environmentId={workspace.environmentId} defaultExpanded={onlyOne} />
+        )}
+      />
+    </div>
   )
 }
