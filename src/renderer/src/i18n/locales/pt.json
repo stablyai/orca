@@ -31688,7 +31688,7 @@
     },
     "tools": {
       "pasteInvalid": "O conteúdo colado é inválido.",
-      "checkUnfinished": "A verificação nativa não terminou. Verifique de novo para tentar outra vez.",
+      "checkUnfinished": "A verificação não terminou. Verifique de novo para tentar outra vez.",
       "signIn": {
         "notThisSignIn": "Esse endereço não corresponde a este login. Cole o endereço da página em que você chegou."
       },

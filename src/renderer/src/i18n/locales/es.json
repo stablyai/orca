@@ -31739,7 +31739,7 @@
     },
     "tools": {
       "pasteInvalid": "Lo pegado no es válido.",
-      "checkUnfinished": "La comprobación nativa no terminó. Vuelve a comprobar para reintentarlo.",
+      "checkUnfinished": "La comprobación no terminó. Vuelve a comprobar para reintentarlo.",
       "signIn": {
         "notThisSignIn": "Esa dirección no corresponde a este inicio de sesión. Pega la dirección de la página a la que llegaste."
       },

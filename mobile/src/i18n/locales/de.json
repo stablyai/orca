@@ -7320,7 +7320,7 @@
       "hide": "Ausblenden",
       "nameTaken": "Ein Werkzeug namens {{name}} existiert bereits. Wähle einen anderen Namen.",
       "useName": "{{name}} verwenden",
-      "checkUnfinished": "Die native Prüfung wurde nicht abgeschlossen. Prüfe erneut, um es noch einmal zu versuchen.",
+      "checkUnfinished": "Die Prüfung wurde nicht abgeschlossen. Prüfe erneut, um es noch einmal zu versuchen.",
       "signedInTo": "Bei {{app}} angemeldet",
       "back": "Zurück zu den Werkzeugen",
       "problem": "Problem",

@@ -7499,7 +7499,7 @@
       "hide": "Masquer",
       "nameTaken": "Un outil nommé {{name}} existe déjà. Choisissez un autre nom.",
       "useName": "Utiliser {{name}}",
-      "checkUnfinished": "La vérification native ne s’est pas terminée. Vérifiez à nouveau pour réessayer.",
+      "checkUnfinished": "La vérification ne s’est pas terminée. Vérifiez à nouveau pour réessayer.",
       "signedInTo": "Connecté à {{app}}",
       "back": "Retour aux outils",
       "problem": "Problème",

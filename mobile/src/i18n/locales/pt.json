@@ -7499,7 +7499,7 @@
       "hide": "Ocultar",
       "nameTaken": "Uma ferramenta chamada {{name}} já existe. Escolha outro nome.",
       "useName": "Usar {{name}}",
-      "checkUnfinished": "A verificação nativa não terminou. Verifique de novo para tentar outra vez.",
+      "checkUnfinished": "A verificação não terminou. Verifique de novo para tentar outra vez.",
       "signedInTo": "Conectado ao {{app}}",
       "back": "Voltar para Ferramentas",
       "problem": "Problema",

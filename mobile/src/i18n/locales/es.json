@@ -7499,7 +7499,7 @@
       "hide": "Ocultar",
       "nameTaken": "Ya existe una herramienta llamada {{name}}. Elige otro nombre.",
       "useName": "Usar {{name}}",
-      "checkUnfinished": "La comprobación nativa no terminó. Vuelve a comprobar para reintentarlo.",
+      "checkUnfinished": "La comprobación no terminó. Vuelve a comprobar para reintentarlo.",
       "signedInTo": "Sesión iniciada en {{app}}",
       "back": "Volver a Herramientas",
       "problem": "Problema",
