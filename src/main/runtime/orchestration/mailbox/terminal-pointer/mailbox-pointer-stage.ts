@@ -64,7 +64,7 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
   if (
     !db ||
     (args.terminal.lastAgentStatus === 'working' &&
-      hasUnreadDeliveredMessages(db, args.mailboxHandle)) ||
+      hasUnreadDeliveredMessages(db, args.mailboxHandle, reservationTarget)) ||
     shouldReleaseOrchestrationPointer(
       db,
       args.mailboxHandle,

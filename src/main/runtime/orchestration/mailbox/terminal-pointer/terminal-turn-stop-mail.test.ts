@@ -291,6 +291,27 @@ it('keeps one wake-up pointer while a working worker has not read the queued mai
   }
 })
 
+it('wakes the idle worker for mail its unread working-turn pointer held back', async () => {
+  const { db, dispatch, send, title, typed } = await setUp('codex')
+  try {
+    await send(false, 'First')
+    await vi.advanceTimersByTimeAsync(1_000)
+    await send(false, 'Second')
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(pointers(typed())).toBe(1)
+
+    await title(PTY_ID, 'idle')
+    await vi.advanceTimersByTimeAsync(1_000)
+
+    expect(pointers(typed())).toBe(2)
+    expect(typed().at(-1)).toBe('\r')
+    const mail = db.getAllMessagesForHandle(`dispatch:${dispatch.id}`)
+    expect(mail.filter(({ read }) => !read)).toHaveLength(2)
+  } finally {
+    db.close()
+  }
+})
+
 posix('send --interrupt to a terminal worker mid-turn', () => {
   it.each(['claude', 'codex'] as const)(
     '%s: presses Stop once, holds the pointer while the turn winds down, then delivers it as the next turn',

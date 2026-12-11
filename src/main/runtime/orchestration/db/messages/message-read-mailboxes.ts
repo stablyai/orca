@@ -1,18 +1,24 @@
 import type { OrchestrationDb } from '../orchestration-db'
+import type { MailboxPointerReservationTarget } from './mailbox-pointer-enter-state'
 
 export const MESSAGE_ID_UPDATE_BATCH_SIZE = 500
 
-/** Mail a terminal already received but has not read is covered by its queued `check`. */
-export function hasUnreadDeliveredMessages(db: OrchestrationDb, toHandle: string): boolean {
+/** Unread mail whose pointer this terminal process already took; its queued `check` reads later mail too. */
+export function hasUnreadDeliveredMessages(
+  db: OrchestrationDb,
+  toHandle: string,
+  target: MailboxPointerReservationTarget
+): boolean {
   return (
     db.db
       .prepare(
         `SELECT 1 FROM messages
          WHERE to_handle = ? AND read = 0 AND delivered_at IS NOT NULL
            AND delivery_contract = 'current_delivery'
+           AND pointer_pty_id = ? AND pointer_process_incarnation = ?
          LIMIT 1`
       )
-      .get(toHandle) !== undefined
+      .get(toHandle, target.ptyId, target.processIncarnation) !== undefined
   )
 }
 
