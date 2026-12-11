@@ -50,6 +50,7 @@ import {
 import { useRailPageListFocusRelease } from '@/components/app-rail/rail-page-list-focus-loss'
 import { setWorkspaceListRegionPresent } from '@/components/app-rail/workspace-list-region-presence'
 import { SidebarModalHost } from './SidebarModalHost'
+import { useWorktreeFocusReconcile } from './use-worktree-focus-reconcile'
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 
 const SidebarBotsSection = lazyWithRetry(() =>
@@ -177,6 +178,8 @@ function Sidebar({
       void fetchAllWorktrees()
     }
   }, [repoCount, startupWorktreeRefreshCompleted, fetchAllWorktrees])
+
+  useWorktreeFocusReconcile(startupWorktreeRefreshCompleted, fetchAllWorktrees)
 
   useEffect(() => {
     if (!sidebarOpen && workspaceBoardRenderedOpen) {
