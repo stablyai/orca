@@ -6031,7 +6031,6 @@
             "74f6c16279": "返回"
           },
           "backgroundRemoval": {
-            "failed": "未刪除工作區：{{value0}}",
             "error": "工作區清理失敗",
             "skippedAncestor": "由於無法刪除巢狀工作區，已跳過。",
             "timedOut": "刪除 {{value0}} 的時間比預期長。它將在背景繼續執行。",
@@ -34034,8 +34033,7 @@
   },
   "workspaceCleanup": {
     "removal": {
-      "gitUnconfirmed": "無法透過 Git 確認，因此未能完成清理",
-      "replacementCheckoutKept": "新的檢出副本正在使用此資料夾，因此保留了該資料夾"
+      "gitUnconfirmed": "無法透過 Git 確認，因此未能完成清理"
     },
     "setup": {
       "matchesChanged": "符合條件的工作區已變更。請檢視更新後的清單再重新套用。",

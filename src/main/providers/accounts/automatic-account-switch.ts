@@ -27,7 +27,7 @@ import {
   type RecoveryTranscriptReader
 } from './account-recovery-history'
 import { claudeRecoveryLogin } from './next-account-sign-in'
-import { hostCooldownAccountKey, resolveNextHostAccount } from './next-account-resolution'
+import { hostCooldownAccountKey, resolveNextHostAccountLogged } from './next-account-resolution'
 import { hostSelectionId } from './host-account-mutation-queue'
 import type {
   AutomaticAccountSwitchCut,
@@ -207,7 +207,7 @@ export async function switchAccountAfterLimit(
     if (!affectedChats) {
       return reasonResult('history-cannot-move')
     }
-    const next = await resolveNextHostAccount({
+    const next = await resolveNextHostAccountLogged({
       provider,
       settings: deps.settings(),
       observations: deps.rateLimits?.cachedAccountUsage(provider, true),

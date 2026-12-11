@@ -5252,7 +5252,6 @@
             "74f6c16279": "Atrás"
           },
           "backgroundRemoval": {
-            "failed": "Espacios de trabajo no eliminados: {{value0}}",
             "error": "Error en la limpieza del espacio de trabajo",
             "skippedAncestor": "Se omitió porque no se pudo eliminar un espacio de trabajo anidado.",
             "timedOut": "La eliminación de {{value0}} está tardando más de lo esperado. Continuará ejecutándose en segundo plano.",
@@ -34655,8 +34654,7 @@
   },
   "workspaceCleanup": {
     "removal": {
-      "gitUnconfirmed": "No se pudo verificar con Git, así que la limpieza quedó sin terminar",
-      "replacementCheckoutKept": "Se conservó esta carpeta porque ahora la usa un nuevo checkout"
+      "gitUnconfirmed": "No se pudo verificar con Git, así que la limpieza quedó sin terminar"
     },
     "setup": {
       "matchesChanged": "Los espacios de trabajo coincidentes cambiaron. Revisa la lista actualizada y vuelve a aplicarla.",
