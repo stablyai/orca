@@ -23,6 +23,7 @@ import { useWslSidebarAskTurn } from '../wsl-move/wsl-sidebar-ask-order'
 import { WslDriveRuntimeProjectAsk } from './WslDriveRuntimeProjectAsk'
 import {
   askSaveFailedToast,
+  declineWslDriveRuntimeGlobalDefaultAsk,
   notNowWslDriveRuntimeAsk,
   storeAskWriteDeps,
   WSL_DRIVE_ASK_CARD_CLASS
@@ -49,7 +50,7 @@ function GlobalDefaultAsk({
   }
   return (
     <section
-      aria-label={t('wslDriveRuntimeAsk.global.title', 'Make Windows the default runtime')}
+      aria-label={t('wslDriveRuntimeAsk.global.title', 'Run new Windows-drive projects on Windows')}
       data-testid="wsl-drive-runtime-ask-global"
       className={WSL_DRIVE_ASK_CARD_CLASS}
     >
@@ -57,12 +58,18 @@ function GlobalDefaultAsk({
         <MonitorCog className="mt-px size-3.5 shrink-0 text-muted-foreground" aria-hidden />
         <div className="min-w-0 flex-1 space-y-1.5">
           <p className="text-xs font-semibold leading-snug">
-            {t('wslDriveRuntimeAsk.global.title', 'Make Windows the default runtime')}
+            {t('wslDriveRuntimeAsk.global.title', 'Run new Windows-drive projects on Windows')}
           </p>
           <p className="text-xs leading-snug text-muted-foreground">
             {t(
               'wslDriveRuntimeAsk.global.why',
-              'New projects run in WSL by default. Orca is ending support for running agents in WSL for projects on Windows drives, so new projects should run on Windows, where agents may need you to sign in again. Projects that use WSL now keep it, and keep their agent sign-ins, until you choose for each one.'
+              'New projects you add on a Windows drive (like C:\\) run in WSL by default. Orca is ending support for that, so Use Windows makes new Windows-drive projects run on Windows, where agents may need you to sign in again.'
+            )}
+          </p>
+          <p className="text-xs leading-snug text-muted-foreground">
+            {t(
+              'wslDriveRuntimeAsk.global.unaffected',
+              'Existing projects keep the runtime they use now. Projects inside WSL (\\\\wsl.localhost) are not affected.'
             )}
           </p>
           {moved.map(({ projectId, name, from, to }) => (
@@ -94,6 +101,17 @@ function GlobalDefaultAsk({
               onClick={() => void notNowWslDriveRuntimeAsk().catch(() => askSaveFailedToast())}
             >
               {t('wslDriveRuntimeAsk.notNow', 'Not now')}
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              disabled={busy}
+              onClick={() =>
+                void declineWslDriveRuntimeGlobalDefaultAsk().catch(() => askSaveFailedToast())
+              }
+            >
+              {t('wslDriveRuntimeAsk.global.dontAskAgain', 'Don’t ask again')}
             </Button>
           </div>
         </div>
@@ -135,7 +153,10 @@ export default function WslDriveRuntimeAsks(): React.JSX.Element | null {
   )
   const globalPlan = useMemo(() => {
     // Wait for the drive answers, so a project card that must come first isn't overtaken.
-    if (!asks || !wslDriveRuntimeAsksGlobalDefault({ isWindows: true, settings, now })) {
+    if (
+      !asks ||
+      !wslDriveRuntimeAsksGlobalDefault({ isWindows: true, settings, now, askable: asks })
+    ) {
       return null
     }
     const plan = planGlobalSwitchAfterAsks({ projects, repos, settings, worktreePathsByRepo }, asks)

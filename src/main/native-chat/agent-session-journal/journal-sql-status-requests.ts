@@ -147,7 +147,14 @@ export function readJournalSqlRequestStatus(
     ) {
       continue
     }
-    assistant = latestStructuredAgentSessionAssistantMessage([item], bodyOf)
+    if (item.body.kind === 'message' && item.body.role === 'user') {
+      break
+    }
+    const prose = latestStructuredAgentSessionAssistantMessage([item], bodyOf)
+    if (!prose.trim()) {
+      continue
+    }
+    assistant = prose
     assistantRow = row
     break
   }

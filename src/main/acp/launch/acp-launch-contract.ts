@@ -17,7 +17,10 @@ import type {
 import type { StructuredAgentSessionGoneRun } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import type { AcpSignInWatch } from '../process/acp-agent-connection'
 import type { AcpLaunchGate } from './acp-launch-gate'
-import type { PublishSharedToolProcessSessionEnv } from '../../runtime/agent-session/environment/shared-tool-process-session-env'
+import type {
+  PublishSharedToolProcessSessionEnv,
+  SharedToolProcessSessionEnvGap
+} from '../../runtime/agent-session/environment/shared-tool-process-session-env'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type * as discoveryPolicy from '../discovery/acp-model-discovery-policy'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
@@ -241,7 +244,7 @@ export type AcpLaunchSpec = {
   /** How a session's standing instructions reach the agent's system prompt; absent, a session
    *  with any cannot start. */
   instructions?: AcpInstructionsDelivery
-  /** `instructions` writes into the chat's own folder, so Orca never adds any just for visuals. */
+  /** `instructions` leaves a file in the chat's own folder, so Orca never adds any just for visuals. */
   instructionsInWorkspace?: true
   transcriptImport: StructuredAgentTranscriptImport | null
   sessionHistory: StructuredAgentSessionHistory
@@ -258,7 +261,11 @@ export type AcpLaunchSpec = {
   /** Tools run in a process other chats share, which keeps the environment of the chat that
    *  started it, so no chat's process carries caller identity. Each session's tools get theirs from
    *  `publishSessionEnv`; without it, Orca's CLI there refuses to guess one. */
-  sharedToolProcess?: { publishSessionEnv: PublishSharedToolProcessSessionEnv }
+  sharedToolProcess?: {
+    publishSessionEnv: PublishSharedToolProcessSessionEnv
+    /** Read before a chat that must run Orca commands as itself starts. */
+    sessionEnvGap: SharedToolProcessSessionEnvGap
+  }
   /** Isolate processes whose agent temp files collide. */
   privateTempDirectory?: true
   /** Prefer session/resume even when loading is supported. */

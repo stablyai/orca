@@ -19,9 +19,11 @@ import type {
   PairingProvisionRelayParams
 } from '../../../shared/remote-runtime/relay/mobile-relay-credential-contract'
 import type { RuntimeCapability } from '../../../shared/remote-runtime/protocol/protocol-version'
+import type { PairedServerCatalog } from '../../../shared/sidebar-list/catalog/sidebar-project-catalog'
 import type {
   MobileRelayHostsListResult,
-  MobileRelayHostWorktreesResult
+  MobileRelayHostWorktreesResult,
+  RelayHostWorktreesOptions
 } from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type {
   DelegatedPhone,
@@ -221,8 +223,10 @@ export type RpcContext = {
     worktrees(
       hostId: string,
       reader?: RelayPhoneReader,
-      options?: { coarseActivity: true }
+      options?: RelayHostWorktreesOptions
     ): Promise<MobileRelayHostWorktreesResult>
+    projectCatalogs(onCatalogsChanged?: () => void): Promise<PairedServerCatalog[]>
+    pauseProjectCatalogs?(): void
     releaseRowHolds?(connectionId: string): void
   }
   // Authenticated runtime devices see which other desktops share this server.

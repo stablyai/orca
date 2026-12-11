@@ -117,9 +117,10 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
   const prompts = pendingStructuredSessionPrompts(transportState)
   const isWorking = transportState.isWorking || transportState.queueSendsNext
   // Resolved per send, so a send's alternate flips the setting before the queue's own rules.
+  // Harnesses whose steer cancels the active turn always queue plain follow-ups instead of interrupting.
   const queue = {
     capability: queueCapability,
-    followUpsQueue: queueFollowUps,
+    followUpsQueue: queueFollowUps || options.sessionSupport.steerInterrupts,
     isWorking,
     stopping: stopControl.stopping,
     session: transportState,
@@ -271,6 +272,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     retainHistory,
     trimHistory,
     prompts,
+    awaitingPromptAuthority: transportState.awaitingPromptAuthority,
     pending: sends.pending,
     /** A shared agent's held messages' lines, under the rows `messages` draws for them. */
     heldNotices: held.notices,

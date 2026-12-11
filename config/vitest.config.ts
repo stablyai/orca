@@ -98,6 +98,11 @@ const transforms = {
       name: 'locale-catalog-test-assets',
       enforce: 'pre' as const,
       load(id: string) {
+        const normalized = normalizePath(id)
+        if (normalized.endsWith('/@pierre/highlights/dist/highlights.wasm?url')) {
+          const wasm = readFileSync(id.slice(0, -4)).toString('base64')
+          return `export default ${JSON.stringify(`data:application/wasm;base64,${wasm}`)}`
+        }
         if (/\/i18n\/locales\/[A-Za-z-]+\.json\?url$/.test(id)) {
           const catalog = readFileSync(id.slice(0, -4)).toString('base64')
           return `export default ${JSON.stringify(`data:application/json;base64,${catalog}`)}`

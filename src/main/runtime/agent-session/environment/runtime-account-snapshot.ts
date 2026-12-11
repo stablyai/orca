@@ -1,7 +1,7 @@
 import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
 import { MANAGED_DATA_ACCOUNT_PROVIDERS } from '../../../../shared/agent-accounts/managed-account-types'
-import type { AccountsSnapshot, RuntimeAccountServices } from './runtime-account-controller'
+import type { AccountsSnapshot, RuntimeAccountServices } from './runtime-account-services'
 
 export type RuntimeAccountsStreamSnapshot = {
   snapshot: AccountsSnapshot

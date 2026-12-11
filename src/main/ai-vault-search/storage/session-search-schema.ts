@@ -129,6 +129,11 @@ const FILES_REPAIR_SQL =
   ) +
   // Orca journal rows indexed before /clear filtering kept pre-clear turns and empty cleared shells.
   sessionFilesRepairSql('orca_journal_context_clear_files_version', '1 = 1', '*#orca-journal:*') +
+  // Codex titles that kept the context Codex puts before the typed request.
+  sessionFilesRepairSql(
+    'codex_request_context_files_version',
+    `sessions.agent = 'codex' AND (sessions.title LIKE '#%' OR sessions.title LIKE '<%')`
+  ) +
   // One-shot text task runs indexed before search skipped them; the reread drops them. Match the
   // first user message, not the title: agents such as OpenCode store a generated title.
   sessionFilesRepairSql(
