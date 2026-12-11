@@ -3871,6 +3871,7 @@
       "cloudConcurrencyLimit": "You’re at your team’s limit of running sandboxes. Put one to sleep or delete it, then try again.",
       "cloudDeleteNotConfirmed": "Orca Cloud couldn’t confirm this sandbox was deleted, so it may still be running. Sign in with the Orca account that started it, then try again.",
       "cloudGithubNotConnected": "Connect GitHub to your Orca account so Orca Cloud can clone this repository.",
+      "cloudMultiRepoGithubNotConnected": "Connect GitHub to use a project with several repositories. Orca Cloud clones them all through your team’s GitHub connection, public ones too.",
       "cloudMultiRepoNotGithub": "Orca Cloud clones every repository of this project from GitHub, up to 10 of them. Give each one a GitHub remote, then try again.",
       "cloudMultiRepoUnavailable": "Orca Cloud can’t run multi-repo projects yet.",
       "cloudNoGithubRemote": "Orca Cloud clones your code from GitHub, and this repository has no GitHub remote. Push it to GitHub, then try again.",

@@ -14,6 +14,8 @@ type VmBuildAccountFailureKind =
   | 'concurrency'
   | 'memberConcurrency'
   | 'githubNotConnected'
+  /** A multi-repo project: its repos clone through the team's GitHub connection, public ones too. */
+  | 'githubNotConnectedMultiRepo'
   /** Refused before the control plane was asked: the sandbox could not clone this repository. */
   | 'noGithubRemote'
   | 'signIn'
@@ -43,6 +45,7 @@ const ERROR_CODE_KINDS: Partial<Record<string, VmBuildAccountFailureKind>> = {
   cloudSignInRequired: 'signIn',
   cloudUnavailable: 'unavailable',
   cloudGithubNotConnected: 'githubNotConnected',
+  cloudMultiRepoGithubNotConnected: 'githubNotConnectedMultiRepo',
   cloudNoGithubRemote: 'noGithubRemote'
 }
 
@@ -126,6 +129,7 @@ const ACCOUNT_GATES: ReadonlySet<VmBuildFailure['kind']> = new Set([
   'concurrency',
   'memberConcurrency',
   'githubNotConnected',
+  'githubNotConnectedMultiRepo',
   'noGithubRemote'
 ])
 

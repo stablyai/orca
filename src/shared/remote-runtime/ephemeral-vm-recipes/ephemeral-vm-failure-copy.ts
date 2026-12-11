@@ -50,6 +50,8 @@ export const EPHEMERAL_VM_FAILURE_COPY = {
   cloudNoGithubRemote:
     'Orca Cloud clones your code from GitHub, and this repository has no GitHub remote. Push it to GitHub, then try again.',
   cloudMultiRepoUnavailable: 'Orca Cloud can’t run multi-repo projects yet.',
+  cloudMultiRepoGithubNotConnected:
+    'Connect GitHub to use a project with several repositories. Orca Cloud clones them all through your team’s GitHub connection, public ones too.',
   cloudMultiRepoNotGithub:
     'Orca Cloud clones every repository of this project from GitHub, up to 10 of them. Give each one a GitHub remote, then try again.'
 } as const
