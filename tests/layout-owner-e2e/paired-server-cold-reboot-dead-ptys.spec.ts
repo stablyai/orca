@@ -19,7 +19,6 @@ import {
   type HeadlessOracleHost
 } from './helpers/headless-layout-oracle-hosts'
 import { readPublishedLayout } from './helpers/layout-compat-baseline'
-import { LAYOUT_OWNER_SWITCH_ON } from './helpers/layout-owner-build'
 import {
   launchPackagedPairedClient,
   packagedExecutable,
@@ -229,8 +228,6 @@ async function startAndEchoPaneOnDesktop(args: {
 }
 
 test.describe('cold server reboot with dead PTYs: every pane becomes startable', () => {
-  test.skip(!LAYOUT_OWNER_SWITCH_ON, 'Needs the layout-owner path (ORCA_LAYOUT_OWNER=main)')
-
   test('old desktop on new server: reboot with dead PTYs lets every split pane start a fresh terminal', async ({
     testRepoPath
   }, testInfo) => {

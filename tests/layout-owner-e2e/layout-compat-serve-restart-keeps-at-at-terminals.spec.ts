@@ -14,7 +14,6 @@ import {
   sessionTabsBaseline
 } from './helpers/layout-compat-baseline'
 import type { RuntimeTerminalCreate } from '../../src/shared/terminal/runtime/runtime-terminal-create-contract'
-import { LAYOUT_OWNER_SWITCH_ON } from './helpers/layout-owner-build'
 
 const PANE = '.pane[data-leaf-id]:visible'
 const TAB = '[data-testid="sortable-tab"]'
@@ -143,9 +142,7 @@ test('serve-restart-keeps-@@-terminals: desktop, CLI and serve terminals survive
       }
 
       // Main names an untitled terminal by its ordinal ("Terminal 1"), in rows and terminal.list alike.
-      const scenario = LAYOUT_OWNER_SWITCH_ON
-        ? 'serve-restart-keeps-@@-terminals.layout-owner'
-        : 'serve-restart-keeps-@@-terminals'
+      const scenario = 'serve-restart-keeps-@@-terminals.layout-owner'
       await expectLayoutCompatBaseline(testInfo, scenario, {
         created: {
           cli: labels.pty(cli.result.terminal.ptyId),

@@ -12,10 +12,9 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { closeElectronAppForE2E } from './electron-process-shutdown'
-import { closeHoldingMainStartedPanes } from './main-started-pane-spawn-oracle'
+import * as oracle from './main-started-pane-spawn-oracle'
 import { recordElectronShutdownTiming } from './electron-shutdown-timing'
 import { getOrcaElectronLaunchArgs } from './electron-launch-args'
-import { expectAppTookLayoutOwner } from './layout-owner-build'
 import { watchPageForLayoutCacheOracle } from './layout-cache-oracle-e2e'
 import { retryTransientMainEvaluate } from './electron-main-evaluate-retry'
 import { getE2ECompletedOnboardingProfile } from './e2e-completed-onboarding-profile'
@@ -197,7 +196,7 @@ export const test = base.extend<OrcaTestFixtures, OrcaWorkerFixtures>({
       assertElectronResolvedIsolatedHome(resolvedHome, homeIsolation)
       const page = await app.firstWindow({ timeout: 120_000 })
       await page.waitForLoadState('domcontentloaded')
-      await expectAppTookLayoutOwner(app)
+      await oracle.installMainStartedPaneSpawnOracle(app)
     } catch (error) {
       await closeElectronAppForE2E(app, { cleanupDaemonsForUserDataDir: userDataDir })
       await removeUserDataDirAfterShutdown(userDataDir)
@@ -205,7 +204,7 @@ export const test = base.extend<OrcaTestFixtures, OrcaWorkerFixtures>({
     }
     await provideFixture(app)
     // Await process-tree shutdown; Playwright close may settle before Electron/PTy descendants exit.
-    await closeHoldingMainStartedPanes(app, { cleanupDaemonsForUserDataDir: userDataDir })
+    await oracle.closeHoldingMainStartedPanes(app, { cleanupDaemonsForUserDataDir: userDataDir })
     await removeUserDataDirAfterShutdown(userDataDir)
   },
 

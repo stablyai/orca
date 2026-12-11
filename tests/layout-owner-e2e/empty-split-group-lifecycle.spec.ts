@@ -7,7 +7,6 @@ import path from 'node:path'
 import type { Page } from '@stablyai/playwright-test'
 import { TEST_REPO_PATH_FILE } from './global-setup'
 import { closeElectronAppForE2E } from './helpers/electron-process-shutdown'
-import { LAYOUT_OWNER_SWITCH_ON } from './helpers/layout-owner-build'
 import { expect, test } from './helpers/orca-app'
 import { attachRepoAndOpenTerminal, createRestartSession } from './helpers/orca-restart'
 import {
@@ -91,7 +90,6 @@ test('Source Control split and chat chooser: Cmd+W, Cmd+T, drag tab in, and move
   orcaPage,
   testRepoPath
 }) => {
-  test.skip(!LAYOUT_OWNER_SWITCH_ON, 'layout-owner path only')
   test.setTimeout(180_000)
   await waitForSessionReady(orcaPage)
   const worktreeId = await waitForActiveWorktree(orcaPage)
@@ -299,7 +297,6 @@ test('Source Control split and chat chooser: Cmd+W, Cmd+T, drag tab in, and move
 test('splitting a chooser again and closing the source tab keeps both choosers', async ({
   orcaPage
 }) => {
-  test.skip(!LAYOUT_OWNER_SWITCH_ON, 'layout-owner path only')
   await waitForSessionReady(orcaPage)
   const worktreeId = await waitForActiveWorktree(orcaPage)
   await waitForActiveTerminalManager(orcaPage, 30_000)
@@ -332,7 +329,6 @@ test('splitting a chooser again and closing the source tab keeps both choosers',
 
 test('a chooser outlives a window reload (main holds it), and a reloaded window opens a file into a lone chooser', async (// oxlint-disable-next-line no-empty-pattern -- owns its restart session
 {}, testInfo) => {
-  test.skip(!LAYOUT_OWNER_SWITCH_ON, 'layout-owner path only')
   const repoPath = readFileSync(TEST_REPO_PATH_FILE, 'utf8').trim()
   test.skip(!repoPath || !existsSync(repoPath), 'no seeded repo')
   test.setTimeout(240_000)
@@ -445,7 +441,6 @@ test('a chooser outlives a window reload (main holds it), and a reloaded window 
 
 test('app relaunch drops choosers, disk profile stays clean, and released-build downgrade reads it cleanly', async (// oxlint-disable-next-line no-empty-pattern -- owns its launches
 {}, testInfo) => {
-  test.skip(!LAYOUT_OWNER_SWITCH_ON, 'layout-owner path only')
   test.skip(packagedExecutableMissing, `${PACKAGED_EXECUTABLE_ENV} must point at a released Orca`)
   const repoPath = readFileSync(TEST_REPO_PATH_FILE, 'utf8').trim()
   test.skip(!repoPath || !existsSync(repoPath), 'no seeded repo')
@@ -536,7 +531,6 @@ test('app relaunch drops choosers, disk profile stays clean, and released-build 
 
 test('workspace sleep/wake and workspace delete with a chooser held', async (// oxlint-disable-next-line no-empty-pattern -- owns its session
 {}, testInfo) => {
-  test.skip(!LAYOUT_OWNER_SWITCH_ON, 'layout-owner path only')
   test.setTimeout(240_000)
 
   const folderDir = mkdtempSync(path.join(os.tmpdir(), 'orca-empty-group-folder-'))

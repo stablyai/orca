@@ -14,14 +14,16 @@ import type { ProcessResult } from '@orca/process-host/process-spec'
 export { launchOwnedBrowserForE2E } from './browser-sidecar-launch'
 import { getE2ECompletedOnboardingProfile } from './e2e-completed-onboarding-profile'
 import { getOrcaElectronLaunchArgs } from './electron-launch-args'
-import { expectAppTookLayoutOwner } from './layout-owner-build'
 import {
   runWithOracleCleanCheck,
   watchPageForLayoutCacheOracle,
   type PageOracleWatcher
 } from './layout-cache-oracle-e2e'
 import { forwardElectronProcessLogs } from './orca-app'
-import { closeHoldingMainStartedPanes } from './main-started-pane-spawn-oracle'
+import {
+  closeHoldingMainStartedPanes,
+  installMainStartedPaneSpawnOracle
+} from './main-started-pane-spawn-oracle'
 import { isValidGitRepo } from './seeded-test-repo'
 import { reserveRestartRuntimeWsPort } from './restart-runtime-ws-port'
 import { retryTransientMainEvaluate } from './electron-main-evaluate-retry'
@@ -163,7 +165,7 @@ export function createRestartSession(
       const page = await app.firstWindow({ timeout: 120_000 })
       oracleWatchers.set(app, watchPageForLayoutCacheOracle(page))
       await page.waitForLoadState('domcontentloaded')
-      await expectAppTookLayoutOwner(app)
+      await installMainStartedPaneSpawnOracle(app)
       await page.waitForFunction(() => Boolean(window.__store), null, { timeout: 30_000 })
       return { app, page }
     } catch (error) {

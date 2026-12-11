@@ -31,7 +31,6 @@ import {
   readSink,
   writeRetentionFixture
 } from './helpers/host-created-terminal-retention-oracle'
-import { LAYOUT_OWNER_SWITCH_ON } from './helpers/layout-owner-build'
 import {
   launchPackagedServeHost,
   packagedExecutable,
@@ -142,8 +141,6 @@ async function typeIntoPane(
 }
 
 test.describe('paired-server upgrade handover and offline relaunch', () => {
-  test.skip(!LAYOUT_OWNER_SWITCH_ON, 'Needs the layout-owner path (ORCA_LAYOUT_OWNER=main)')
-
   test('offline relaunch: with the paired server unreachable, the desktop shows the same tab list', async ({
     testRepoPath
   }, testInfo) => {

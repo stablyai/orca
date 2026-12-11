@@ -1,4 +1,5 @@
 import { markdownParserAliases } from './config/build-plugins/markdown-parser-exports'
+import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
@@ -14,12 +15,12 @@ import {
   RENDERER_CHUNK_SIZE_WARNING_LIMIT_KB
 } from './config/build-plugins/rollup-warning-filter'
 import { reactPluginOptions } from './config/build-plugins/react-compiler'
-import {
-  createDarkBuildMarkerPlugin,
-  darkBuildDefinesWithFold,
-  layoutOwnerSwitchFoldPlugins
-} from './config/build-plugins/layout-owner-switch-fold'
+import { createDarkBuildMarkerPlugin } from './config/build-plugins/dark-build-marker'
 import { resolveBuildSourceCommit } from './config/scripts/build-identity/build-source-commit.mjs'
+
+const { darkBuildDefines }: { darkBuildDefines: () => Record<string, string> } = createRequire(
+  import.meta.url
+)('./config/dark-build-switches.cjs')
 
 export default defineConfig({
   root: resolve('src/renderer'),
@@ -27,7 +28,6 @@ export default defineConfig({
   // Resolve assets relatively for reverse-proxy pairing prefixes such as /orca/web-index.html.
   base: './',
   plugins: [
-    ...layoutOwnerSwitchFoldPlugins(),
     createDarkBuildMarkerPlugin(),
     react(reactPluginOptions()),
     tailwindcss(),
@@ -41,7 +41,7 @@ export default defineConfig({
   ],
   define: {
     ORCA_BUILD_COMMIT: JSON.stringify(resolveBuildSourceCommit()),
-    ...darkBuildDefinesWithFold()
+    ...darkBuildDefines()
   },
   resolve: {
     alias: {

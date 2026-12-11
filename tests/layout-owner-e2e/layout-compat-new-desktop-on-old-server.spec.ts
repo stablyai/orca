@@ -17,7 +17,6 @@ import {
   readTerminals,
   sessionTabsBaseline
 } from './helpers/layout-compat-baseline'
-import { LAYOUT_OWNER_SWITCH_ON } from './helpers/layout-owner-build'
 import {
   launchPackagedServeHost,
   packagedExecutable,
@@ -210,14 +209,10 @@ test.describe('layout compat: current desktop on a released origin/main server',
         })
         await record('after the server restarts and the desktop reconnects')
 
-        await expectLayoutCompatBaseline(
-          testInfo,
-          `new-desktop-on-old-server${LAYOUT_OWNER_SWITCH_ON ? '.layout-owner' : ''}`,
-          {
-            runtimeProtocolVersion: status?.runtimeProtocolVersion ?? null,
-            steps
-          }
-        )
+        await expectLayoutCompatBaseline(testInfo, 'new-desktop-on-old-server.layout-owner', {
+          runtimeProtocolVersion: status?.runtimeProtocolVersion ?? null,
+          steps
+        })
 
         // Additional old-server flows: close pane, create tab, and sleep/wake.
         const secondLeaf = (await drawnLeaves(page)).find((leaf) => leaf !== firstLeaf)!

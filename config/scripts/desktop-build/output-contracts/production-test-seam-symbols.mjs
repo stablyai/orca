@@ -4,7 +4,7 @@
 // a distinctive string literal or global property name here so CI proves it stays folded out.
 //
 // Intentionally excluded: ORCA_E2E_USER_DATA_DIR (by design, mirrors configureDevUserDataPath so
-// packaged builds launched against an isolated profile read layout-owner-mode from that profile).
+// packaged builds launched against an isolated profile resolve that profile's userData path).
 
 export const PRODUCTION_TEST_SEAM_SYMBOLS = [
   // Main & shared layout cache oracle gate, env vars, error type, and check names

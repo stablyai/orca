@@ -12,7 +12,7 @@ import {
 import type { ContextualTourId } from '../../../src/shared/feature-education/contextual-tours/contextual-tours'
 import { getE2ECompletedOnboardingProfile } from './e2e-completed-onboarding-profile'
 import { getOrcaElectronLaunchArgs } from './electron-launch-args'
-import { expectAppTookLayoutOwner } from './layout-owner-build'
+import { installMainStartedPaneSpawnOracle } from './main-started-pane-spawn-oracle'
 import { runWithOracleCleanCheck, watchPageForLayoutCacheOracle } from './layout-cache-oracle-e2e'
 import { cleanupE2EDaemons, closeElectronAppForE2E } from './electron-process-shutdown'
 import {
@@ -236,7 +236,7 @@ export async function launchPairedElectronClient(
     const page = await app.firstWindow({ timeout: 120_000 })
     const oracleWatcher = watchPageForLayoutCacheOracle(page)
     await page.waitForLoadState('domcontentloaded')
-    await expectAppTookLayoutOwner(app)
+    await installMainStartedPaneSpawnOracle(app)
     await page.waitForFunction(() => Boolean(window.__store), null, { timeout: 30_000 })
     await page.waitForFunction(
       () => window.__store?.getState().workspaceSessionReady === true,
