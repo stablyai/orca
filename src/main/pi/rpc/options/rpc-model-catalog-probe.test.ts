@@ -77,12 +77,15 @@ it.each([
 ])('lists models with $name without starting MCP servers it can skip', async (input) => {
   const root = await mkdtemp(join(tmpdir(), 'orca-pi-catalog-tools-'))
   try {
+    // A Command resolves its program on PATH, so it must find this one, not a host install.
+    const executable = join(root, process.platform === 'win32' ? 'pi.cmd' : 'pi')
+    await writeFile(executable, '', { mode: 0o755 })
     const launches: ProviderProcessLaunch[] = []
     const probe = createPiModelCatalogProbe({
       resolveEnvironment: async () => ({ PATH: root }),
       resolveCommandSettings: () =>
         input.command ? { agentCmdOverrides: { pi: input.command } } : {},
-      resolveCommand: () => join(root, 'pi'),
+      resolveCommand: () => executable,
       probeVersion: async () => ({ version: input.version }),
       connect: (launch) => {
         launches.push(launch)
