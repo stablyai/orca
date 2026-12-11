@@ -30,7 +30,7 @@ import {
 import { hostChatSettingsRead, hostChatSettingWrite } from './host-chat-settings-operations'
 import { useHostChatQueueFollowUps } from './host-chat-queue-follow-ups'
 import { useHostAgentBehaviorEditor } from './host-agent-behavior-editor'
-import { useHostAgentLaunchEditor } from './host-agent-launch-editor'
+import { useHostAgentLaunchEditor, type HostSettingsReload } from './host-agent-launch-editor'
 
 function idleStopLabel(minutes: number, t: Translate): string {
   if (minutes === NATIVE_CHAT_IDLE_STOP_NEVER) {
@@ -118,6 +118,7 @@ export default function HostChatSettingsScreen({
   const [settings, setSettings] = useState<HostChatSettings | null>(null)
   const [readAttempt, setReadAttempt] = useState(0)
   const [readFailed, setReadFailed] = useState(false)
+  const [reload, setReload] = useState<HostSettingsReload>('pending')
   // An unconfirmed notice names whose settings reload it waits on.
   const [writeNotice, setWriteNotice] = useState<
     'failed' | 'unconfirmed' | 'launchUnconfirmed' | null
@@ -145,23 +146,31 @@ export default function HostChatSettingsScreen({
     let cancelled = false
     const writesAtStart = writesLanded.current
     setReadFailed(false)
+    setReload('pending')
     void hostChatSettingsRead
       .request(client)
       .then((reply) => {
         const verdict = hostChatSettingsRead.interpret(reply)
+        if (cancelled) {
+          return
+        }
         // A write replied with newer settings after this read started.
-        if (!cancelled && writesAtStart === writesLanded.current) {
+        if (writesAtStart !== writesLanded.current) {
+          setReload('current')
+        } else {
           const read: HostChatSettings = verdict.accepted ? (verdict.value ?? {}) : {}
           const pending = inFlight.current
           if (pending) {
             pending.hostValue = read[pending.key]
           }
           showSettings(pending ? { ...read, [pending.key]: pending.value } : read)
+          setReload(verdict.accepted ? 'current' : 'stale')
         }
       })
       .catch(() => {
         if (!cancelled) {
           setReadFailed(true)
+          setReload('stale')
         }
       })
     return () => {
@@ -209,6 +218,7 @@ export default function HostChatSettingsScreen({
         if (isRpcDeliveryUnknown(error)) {
           // The host may have saved it; show what it kept rather than guessing.
           setWriteNotice('unconfirmed')
+          setReload('pending')
           setReadAttempt((attempt) => attempt + 1)
           return
         }
@@ -242,6 +252,7 @@ export default function HostChatSettingsScreen({
     !behavior.shown &&
     launch.loaded &&
     !launch.available
+  const noticeReload = writeNotice === 'unconfirmed' ? reload : launch.reload
   const queueTitle = t('settings.hostChatSettings.queueFollowUpsTitle', 'Queue follow-ups')
 
   return (
@@ -377,15 +388,20 @@ export default function HostChatSettingsScreen({
             </SettingsNote>
           ) : writeNotice !== null ? (
             <SettingsNote error>
-              {(writeNotice === 'unconfirmed' ? readFailed : launch.readFailed)
+              {noticeReload === 'pending'
                 ? t(
-                    'settings.hostChatSettings.writeUnconfirmedStale',
-                    'This computer didn’t confirm the change, and its settings couldn’t be reloaded. Reopen this screen to check.'
+                    'settings.hostChatSettings.writeUnconfirmedReloading',
+                    'This computer didn’t confirm the change. Reloading its settings…'
                   )
-                : t(
-                    'settings.hostChatSettings.writeUnconfirmed',
-                    'This computer didn’t confirm the change. Showing the settings it reports now.'
-                  )}
+                : noticeReload === 'stale'
+                  ? t(
+                      'settings.hostChatSettings.writeUnconfirmedStale',
+                      'This computer didn’t confirm the change, and its settings couldn’t be reloaded. Reopen this screen to check.'
+                    )
+                  : t(
+                      'settings.hostChatSettings.writeUnconfirmed',
+                      'This computer didn’t confirm the change. Showing the settings it reports now.'
+                    )}
             </SettingsNote>
           ) : null}
         </>

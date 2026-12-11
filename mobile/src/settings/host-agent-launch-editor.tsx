@@ -22,13 +22,16 @@ import {
 import { hostAgentLaunchMutate, hostAgentLaunchRead } from './host-agent-launch-operations'
 import { SettingsEmptyRow, SettingsSection } from './settings-screen-frame'
 
+/** A reload after an unconfirmed save: still waiting, showing the host's reply, or neither. */
+export type HostSettingsReload = 'pending' | 'current' | 'stale'
+
 const AUTO = 'auto'
 const BLANK = 'blank'
 
 type Sheet =
   | { kind: 'default-agent' | 'agent' | 'environment-name' }
-  // The draft starts from the arguments shown at open, so a late save reply can't replace it.
-  | { kind: 'arguments'; initial: string }
+  // Agent and draft are fixed at open, so a late save reply can't retarget or replace them.
+  | { kind: 'arguments'; agent: TuiAgent; initial: string }
   | { kind: 'environment-actions' | 'environment-value'; name: string }
   | null
 
@@ -82,7 +85,7 @@ export function useHostAgentLaunchEditor({
 }): {
   loaded: boolean
   available: boolean
-  readFailed: boolean
+  reload: HostSettingsReload
   sections: ReactNode
   overlays: ReactNode
 } {
@@ -93,6 +96,7 @@ export function useHostAgentLaunchEditor({
   // A failed read isn't an answer: only a successful one can show the host lacks these settings.
   const [readFailed, setReadFailed] = useState(false)
   const [readAttempt, setReadAttempt] = useState(0)
+  const [reload, setReload] = useState<HostSettingsReload>('pending')
   // Only saves that reply with full settings make an earlier read stale.
   const savesLanded = useRef(0)
   const [picked, setPicked] = useState<TuiAgent | null>(null)
@@ -114,18 +118,27 @@ export function useHostAgentLaunchEditor({
     let cancelled = false
     const savesAtStart = savesLanded.current
     setReadFailed(false)
+    setReload('pending')
     setLoaded(false)
     void hostAgentLaunchRead
       .request(client)
       .then((reply) => {
         const verdict = hostAgentLaunchRead.interpret(reply)
-        if (!cancelled && savesAtStart === savesLanded.current) {
-          setLaunch(verdict.accepted ? (verdict.value ?? null) : null)
+        if (cancelled) {
+          return
         }
+        // A save that replied meanwhile already showed newer settings.
+        if (savesAtStart !== savesLanded.current) {
+          setReload('current')
+          return
+        }
+        setLaunch(verdict.accepted ? (verdict.value ?? null) : null)
+        setReload(verdict.accepted && verdict.value ? 'current' : 'stale')
       })
       .catch(() => {
         if (!cancelled) {
           setReadFailed(true)
+          setReload('stale')
         }
       })
       .finally(() => {
@@ -157,6 +170,7 @@ export function useHostAgentLaunchEditor({
       } catch (error) {
         if (isRpcDeliveryUnknown(error)) {
           onUnconfirmed()
+          setReload('pending')
           setReadAttempt((attempt) => attempt + 1)
           settled = true
           return
@@ -192,10 +206,10 @@ export function useHostAgentLaunchEditor({
         />
       </SettingsSection>
     )
-    return { loaded, available: true, readFailed, sections, overlays: null }
+    return { loaded, available: true, reload, sections, overlays: null }
   }
   if (!accepts || !client || !launch) {
-    return { loaded, available: false, readFailed, sections: null, overlays: null }
+    return { loaded, available: false, reload, sections: null, overlays: null }
   }
 
   const agents = editableAgents(launch)
@@ -216,6 +230,7 @@ export function useHostAgentLaunchEditor({
   ]
   const valueSheet = openValueSheet ?? closingValueSheet
   const actionsSheet = sheet?.kind === 'environment-actions' ? sheet : null
+  const argumentsSheet = sheet?.kind === 'arguments' ? sheet : null
 
   const sections = (
     <>
@@ -254,7 +269,7 @@ export function useHostAgentLaunchEditor({
             subtitle={args || t('settings.hostAgentLaunch.argumentsEmpty', 'None')}
             subtitleMono={args.length > 0}
             navigates
-            onPress={() => setSheet({ kind: 'arguments', initial: args })}
+            onPress={() => setSheet({ kind: 'arguments', agent, initial: args })}
             testID="host-agent-launch-arguments"
           />
           {names.map((name) => (
@@ -307,15 +322,15 @@ export function useHostAgentLaunchEditor({
         searchable
       />
       <TextInputModal
-        visible={sheet?.kind === 'arguments' && agent !== null}
+        visible={argumentsSheet !== null}
         title={t('settings.hostAgentLaunch.argumentsTitle', 'Arguments')}
-        subtitle={agentLabel}
-        defaultValue={sheet?.kind === 'arguments' ? sheet.initial : ''}
+        subtitle={argumentsSheet ? mobileTuiAgentLabel(argumentsSheet.agent) : agentLabel}
+        defaultValue={argumentsSheet?.initial ?? ''}
         placeholder={t('settings.hostAgentLaunch.argumentsPlaceholder', 'e.g. --verbose')}
         allowEmpty
         onSubmit={(value) => {
-          if (agent) {
-            void mutateAndClose(argumentsMutation(launch, agent, value))
+          if (argumentsSheet) {
+            void mutateAndClose(argumentsMutation(launch, argumentsSheet.agent, value))
           }
         }}
         onCancel={() => setSheet(null)}
@@ -386,5 +401,5 @@ export function useHostAgentLaunchEditor({
     </>
   )
 
-  return { loaded, available: true, readFailed, sections, overlays }
+  return { loaded, available: true, reload, sections, overlays }
 }
