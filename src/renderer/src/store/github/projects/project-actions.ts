@@ -9,7 +9,11 @@ import {
   projectViewRequestKey,
   projectViewSourceScope
 } from '../cache/cache-identity'
-import { withBoundedCacheEntry, WORK_ITEMS_CACHE_TTL } from '../cache/cache-policy'
+import {
+  MAX_PROJECT_VIEW_CACHE_ENTRIES,
+  withBoundedCacheEntry,
+  WORK_ITEMS_CACHE_TTL
+} from '../cache/cache-policy'
 import {
   acquireProviderRequestSlot as acquireWorkItemSlot,
   inflightProjectViewRequests,
@@ -100,19 +104,29 @@ export const createProjectActions = (
             table.project.host
           )
           set((s) => ({
-            projectViewCache: withBoundedCacheEntry(s.projectViewCache, key, {
-              data: table,
-              fetchedAt: Date.now()
-            })
+            projectViewCache: withBoundedCacheEntry(
+              s.projectViewCache,
+              key,
+              {
+                data: table,
+                fetchedAt: Date.now()
+              },
+              MAX_PROJECT_VIEW_CACHE_ENTRIES
+            )
           }))
         } else if (maybeKnownKey) {
           // Why: only stamp the error when we have a resolved key; without one there's nowhere to write it and the renderer classifies from the envelope.
           set((s) => ({
-            projectViewCache: withBoundedCacheEntry(s.projectViewCache, maybeKnownKey, {
-              data: s.projectViewCache[maybeKnownKey]?.data ?? null,
-              fetchedAt: Date.now(),
-              error: envelope.error
-            })
+            projectViewCache: withBoundedCacheEntry(
+              s.projectViewCache,
+              maybeKnownKey,
+              {
+                data: s.projectViewCache[maybeKnownKey]?.data ?? null,
+                fetchedAt: Date.now(),
+                error: envelope.error
+              },
+              MAX_PROJECT_VIEW_CACHE_ENTRIES
+            )
           }))
         }
         return envelope

@@ -15,6 +15,47 @@ import {
 import { transferNormalizedTerminalLayoutPtyOwnership } from '../hydration/workspace-terminal-hydration-patch'
 import { recordChatPaneInLayoutOwner } from './terminal-chat-pane-layout-owner'
 
+// Keep up to ~24 MB UTF-16 of parked local-only scrollback in renderer RAM; oldest parked tabs evict first.
+const MAX_LOCAL_ONLY_SCROLLBACK_CHARS = 12 * 1024 * 1024
+
+function countTabScrollbackChars(buffersByLeafId: Record<string, string>): number {
+  let chars = 0
+  for (const text of Object.values(buffersByLeafId)) {
+    chars += text.length
+  }
+  return chars
+}
+
+function setBoundedLocalOnlyScrollback(
+  current: Record<string, Record<string, string>>,
+  tabId: string,
+  buffersByLeafId: Record<string, string>
+): Record<string, Record<string, string>> {
+  const next: Record<string, Record<string, string>> = {}
+  for (const [id, entry] of Object.entries(current)) {
+    if (id !== tabId) {
+      next[id] = entry
+    }
+  }
+  // Place updated tab last so JS key order acts as LRU.
+  next[tabId] = buffersByLeafId
+  let totalChars = 0
+  for (const entry of Object.values(next)) {
+    totalChars += countTabScrollbackChars(entry)
+  }
+  if (totalChars <= MAX_LOCAL_ONLY_SCROLLBACK_CHARS) {
+    return next
+  }
+  for (const id of Object.keys(next)) {
+    if (id === tabId || totalChars <= MAX_LOCAL_ONLY_SCROLLBACK_CHARS) {
+      break
+    }
+    totalChars -= countTabScrollbackChars(next[id])
+    delete next[id]
+  }
+  return next
+}
+
 export function createTerminalLayoutActions(
   set: TerminalStoreSet,
   get: TerminalStoreGet
@@ -40,7 +81,9 @@ export function createTerminalLayoutActions(
           delete next[tabId]
           return { localOnlyScrollbackByTabId: next }
         }
-        return { localOnlyScrollbackByTabId: { ...current, [tabId]: buffersByLeafId } }
+        return {
+          localOnlyScrollbackByTabId: setBoundedLocalOnlyScrollback(current, tabId, buffersByLeafId)
+        }
       })
     },
     replaceTerminalLayoutPanePtyId: (tabId, leafId, ptyId) => {

@@ -13,7 +13,12 @@ import { isGitHubWorkItemsQueryTooLarge } from '../../../../../shared/github/wor
 import { reconcileCatalogRows } from '../../../../../shared/collections/catalog-row-reconcile'
 import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
 import { workItemsCacheKey } from '../cache/cache-identity'
-import { isFresh, withBoundedCacheEntry, WORK_ITEMS_CACHE_TTL } from '../cache/cache-policy'
+import {
+  isFresh,
+  MAX_WORK_ITEMS_CACHE_ENTRIES,
+  withBoundedCacheEntry,
+  WORK_ITEMS_CACHE_TTL
+} from '../cache/cache-policy'
 import {
   acquireProviderRequestSlot as acquireWorkItemSlot,
   inflightWorkItemsRequests,
@@ -252,24 +257,31 @@ export const createWorkItemFetchActions = (
           const previousSources = previousEntry?.sources
           const previousError = previousEntry?.error
           return {
-            workItemsCache: withBoundedCacheEntry(s.workItemsCache, key, {
-              // reconcileCatalogRows returns previous array on structural match.
-              data: reconciled,
-              sourceBinding: repo && githubTaskBinding(repo),
-              collection: { owner: attempt.owner?.id ?? 0, limit, query, cacheScope },
-              fetchedAt: Date.now(),
-              sources:
-                sourcesUnchanged && previousSources !== undefined
-                  ? previousSources
-                  : envelope.sources,
-              ...(errorForCache
-                ? {
-                    error:
-                      errorUnchanged && previousError !== undefined ? previousError : errorForCache
-                  }
-                : {}),
-              ...(nextFellBack ? { issueSourceFellBack: true } : {})
-            })
+            workItemsCache: withBoundedCacheEntry(
+              s.workItemsCache,
+              key,
+              {
+                // reconcileCatalogRows returns previous array on structural match.
+                data: reconciled,
+                sourceBinding: repo && githubTaskBinding(repo),
+                collection: { owner: attempt.owner?.id ?? 0, limit, query, cacheScope },
+                fetchedAt: Date.now(),
+                sources:
+                  sourcesUnchanged && previousSources !== undefined
+                    ? previousSources
+                    : envelope.sources,
+                ...(errorForCache
+                  ? {
+                      error:
+                        errorUnchanged && previousError !== undefined
+                          ? previousError
+                          : errorForCache
+                    }
+                  : {}),
+                ...(nextFellBack ? { issueSourceFellBack: true } : {})
+              },
+              MAX_WORK_ITEMS_CACHE_ENTRIES
+            )
           }
         })
         return items

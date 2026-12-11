@@ -17,8 +17,14 @@ export type MarkdownCodeSpan = {
 const PLAIN_LANGUAGES = new Set(['', 'plain', 'plaintext', 'text', 'txt'])
 const CACHE_MAX_ENTRIES = 256
 const CACHE_MAX_CODE_LENGTH = 32_768
+const CACHE_MAX_BYTES = 4 * 1024 * 1024
+const CACHE_MAX_ENTRY_BYTES = 512 * 1024
 const highlightCache = new BoundedMap<string, readonly MarkdownCodeSpan[]>({
-  maxEntries: CACHE_MAX_ENTRIES
+  maxEntries: CACHE_MAX_ENTRIES,
+  maxBytes: CACHE_MAX_BYTES,
+  maxEntryBytes: CACHE_MAX_ENTRY_BYTES,
+  // Account for UTF-16 key string + span objects/text (~64 B per span wrapper).
+  sizeOf: (spans, key) => key.length * 4 + spans.length * 64
 })
 
 const DUAL_THEMES = { light: lightPlus, dark: darkPlus } as const
