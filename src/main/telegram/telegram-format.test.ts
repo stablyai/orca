@@ -131,6 +131,20 @@ describe('telegram-format', () => {
     )
   })
 
+  it('keeps parenthesized link destinations whole', () => {
+    expect(
+      markdownToTelegramHtml('[function](https://en.wikipedia.org/wiki/Function_(mathematics)).')
+    ).toBe('<a href="https://en.wikipedia.org/wiki/Function_(mathematics)">function</a>.')
+    expect(markdownToTelegramHtml('[deep](https://example.com/a_(b_(c)_d)_e) tail')).toBe(
+      '<a href="https://example.com/a_(b_(c)_d)_e">deep</a> tail'
+    )
+    expect(markdownToTelegramHtml('[wiki](https://e.com/A_\\(B\\)_C) x')).toBe(
+      '<a href="https://e.com/A_(B)_C">wiki</a> x'
+    )
+    // An unclosed destination is text, not a link.
+    expect(markdownToTelegramHtml('[open](https://e.com/a_(b')).toBe('[open](https://e.com/a_(b')
+  })
+
   it('never cuts a surrogate pair or an opening tag when chunking', () => {
     const lone = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
     const emoji = chunkTelegramHtml(`x${'😀'.repeat(2050)}`)

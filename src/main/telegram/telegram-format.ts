@@ -1,12 +1,11 @@
 // Markdown -> Telegram HTML converter, phone-friendly table cards, and balanced 4,096-char chunker.
 import { readFencedCodeBlock, replaceInlineCodeSpans } from './telegram-markdown-code'
+import { replaceMarkdownLinks, telegramLinkHref } from './telegram-markdown-links'
 
 export const TELEGRAM_MAX_MESSAGE_CHARS = 4096
 export const TELEGRAM_MAX_CAPTION_CHARS = 1024
 export const TELEGRAM_REPLY_DOCUMENT_THRESHOLD_BYTES = 12 * 1024
 export const TELEGRAM_REPLY_DOCUMENT_MAX_CHUNKS = 3
-
-const SAFE_LINK_PROTOCOL = /^(?:https?:|tg:)/i
 
 export function escapeTelegramHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -24,12 +23,13 @@ function formatInlineMarkdown(raw: string): string {
     return `\uE000CODE${idx}\uE001`
   })
   const linkPlaceholders: string[] = []
-  text = text.replace(/\[([^\]]+)\]\(([^)\s\uE000]+)\)/g, (_m, label: string, url: string) => {
-    if (!SAFE_LINK_PROTOCOL.test(url)) {
-      return `${label} (${url})`
+  text = replaceMarkdownLinks(text, (label, url) => {
+    const href = telegramLinkHref(url)
+    if (href === null) {
+      return null
     }
     const idx = linkPlaceholders.length
-    linkPlaceholders.push(`<a href="${escapeAttr(url)}">${formatInlineEmphasis(label)}</a>`)
+    linkPlaceholders.push(`<a href="${escapeAttr(href)}">${formatInlineEmphasis(label)}</a>`)
     return `\uE000LINK${idx}\uE001`
   })
   text = formatInlineEmphasis(text)
