@@ -1,13 +1,9 @@
 import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
-import { GIT_READ_TIMEOUT_MS } from '../../../shared/git/commands/git-command-timeout'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { PATHSPEC_MODE_RESET_GIT_ENV } from '../../git/command-runner/git-environment/git-process-env'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 
 export const CHECKPOINT_REFS_PREFIX = 'refs/orca/checkpoints'
-export const DEFAULT_CHECKPOINT_GIT_TIMEOUT_MS = GIT_READ_TIMEOUT_MS
-export const CHECKPOINT_GIT_TIMEOUT_MIN_MS = 1_000
-export const CHECKPOINT_GIT_TIMEOUT_MAX_MS = 30 * 60_000
 export const GIT_INDEX_LOCKED_DETAIL =
   'Git is busy in this workspace (.git/index.lock is held). Wait for the other Git operation to finish and try again.'
 
@@ -64,39 +60,6 @@ export function isGitIndexLockedError(error: unknown): boolean {
   )
 }
 
-/** Bound every checkpoint Git subprocess (including write-classified commands like `read-tree`)
- *  when the caller omits `target.timeoutMs`; supports `ORCA_CHECKPOINT_GIT_TIMEOUT_MS` clamped to
- *  `[1_000, 1_800_000]` ms. */
-export function resolveCheckpointGitTimeoutMs(
-  explicitTimeoutMs?: number,
-  env: NodeJS.ProcessEnv = process.env
-): number {
-  if (
-    typeof explicitTimeoutMs === 'number' &&
-    Number.isFinite(explicitTimeoutMs) &&
-    explicitTimeoutMs > 0
-  ) {
-    return explicitTimeoutMs
-  }
-  const raw = env.ORCA_CHECKPOINT_GIT_TIMEOUT_MS?.trim()
-  if (!raw) {
-    return DEFAULT_CHECKPOINT_GIT_TIMEOUT_MS
-  }
-  const requested = Math.floor(Number(raw))
-  const resolved = !Number.isFinite(requested)
-    ? DEFAULT_CHECKPOINT_GIT_TIMEOUT_MS
-    : Math.min(Math.max(requested, CHECKPOINT_GIT_TIMEOUT_MIN_MS), CHECKPOINT_GIT_TIMEOUT_MAX_MS)
-  if (resolved !== requested) {
-    const problem = !Number.isFinite(requested)
-      ? 'is not a finite number'
-      : `is outside [${CHECKPOINT_GIT_TIMEOUT_MIN_MS}, ${CHECKPOINT_GIT_TIMEOUT_MAX_MS}]ms`
-    console.warn(
-      `[git/checkpoint] ORCA_CHECKPOINT_GIT_TIMEOUT_MS="${raw}" ${problem}; using ${resolved}ms`
-    )
-  }
-  return resolved
-}
-
 /** Run Git through Orca's command runner so admission, WSL routing, and timeouts apply uniformly. */
 export async function runCheckpointGit(
   target: CheckpointGitTarget,
@@ -115,7 +78,7 @@ export async function runCheckpointGit(
       cwd: target.cwd,
       ...(wslDistro ? { wslDistro } : {}),
       ...(target.signal ? { signal: target.signal } : {}),
-      timeout: resolveCheckpointGitTimeoutMs(target.timeoutMs),
+      ...(target.timeoutMs !== undefined ? { timeout: target.timeoutMs } : {}),
       env: options.env ?? buildCheckpointEnv(),
       ...(options.stdin !== undefined ? { stdin: options.stdin } : {}),
       ...(options.maxBuffer !== undefined ? { maxBuffer: options.maxBuffer } : {}),

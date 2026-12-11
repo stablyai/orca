@@ -3,8 +3,8 @@ import { lstat, mkdtemp, readdir, rm } from 'node:fs/promises'
 import path from 'node:path'
 
 /** Safely exceeds every checkpoint capture/restore timeout so in-flight runs are never disturbed. */
-export const STALE_CHECKPOINT_SCRATCH_AGE_MS = 10 * 60_000
-export const SCRATCH_SWEEP_INTERVAL_MS = 10 * 60_000
+const STALE_CHECKPOINT_SCRATCH_AGE_MS = 10 * 60_000
+const SCRATCH_SWEEP_INTERVAL_MS = 10 * 60_000
 const MAX_SWEEP_ROOTS = 64
 
 const UUID_PATTERN = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
@@ -52,11 +52,7 @@ function extractScratchToken(name: string): string | null {
   return restoreToken ? restoreToken.toLowerCase() : null
 }
 
-export function isOrcaCheckpointScratchFileName(name: string): boolean {
-  return extractScratchToken(name) !== null
-}
-
-export function isOrcaCheckpointPrivateObjdirName(name: string): boolean {
+function isOrcaCheckpointPrivateObjdirName(name: string): boolean {
   return name.startsWith(PRIVATE_OBJDIR_PREFIX) && name.length > PRIVATE_OBJDIR_PREFIX.length
 }
 
@@ -77,42 +73,25 @@ function latestEntryTimestampMs(info: {
 /** Best-effort throttled sweep of orphaned Orca scratch index/lock/objdir files under `gitCommonDir`.
  *  Leaves active in-process tokens, recently created/backdated files, symlinks, `.git/index*`, and
  *  still-locked files untouched. */
-export async function sweepStaleCheckpointScratch(
-  gitCommonDir: string,
-  options: {
-    excludeToken?: string
-    now?: number
-    maxAgeMs?: number
-    force?: boolean
-  } = {}
-): Promise<number> {
-  const now = options.now ?? Date.now()
-  const maxAgeMs = options.maxAgeMs ?? STALE_CHECKPOINT_SCRATCH_AGE_MS
+export async function sweepStaleCheckpointScratch(gitCommonDir: string): Promise<void> {
+  const now = Date.now()
   const rootKey = path.resolve(gitCommonDir)
-  if (!options.force) {
-    const last = lastSweepByRoot.get(rootKey)
-    if (last !== undefined && now - last < SCRATCH_SWEEP_INTERVAL_MS) {
-      return 0
-    }
+  const last = lastSweepByRoot.get(rootKey)
+  if (last !== undefined && now - last < SCRATCH_SWEEP_INTERVAL_MS) {
+    return
   }
   noteRootSwept(rootKey, now)
-
-  let removed = 0
-  const excludeToken = options.excludeToken?.toLowerCase()
 
   const rootEntries = await readdir(gitCommonDir).catch((): string[] => [])
   await Promise.all(
     rootEntries.map(async (entry) => {
       const token = extractScratchToken(entry)
-      if (!token) {
-        return
-      }
-      if (token === excludeToken || activeScratchTokens.has(token)) {
+      if (!token || activeScratchTokens.has(token)) {
         return
       }
       const entryPath = path.join(gitCommonDir, entry)
       const info = await lstat(entryPath).catch(() => null)
-      if (!info?.isFile() || now - latestEntryTimestampMs(info) < maxAgeMs) {
+      if (!info?.isFile() || now - latestEntryTimestampMs(info) < STALE_CHECKPOINT_SCRATCH_AGE_MS) {
         return
       }
       // Recheck active tokens after awaiting lstat in case a sibling claimed or registered meanwhile.
@@ -121,7 +100,6 @@ export async function sweepStaleCheckpointScratch(
       }
       try {
         await rm(entryPath, { force: true })
-        removed += 1
       } catch {
         // A hung child (e.g. pending Windows filter-driver I/O) may still hold the handle.
       }
@@ -137,19 +115,19 @@ export async function sweepStaleCheckpointScratch(
       }
       const entryPath = path.join(objectsDir, entry)
       const info = await lstat(entryPath).catch(() => null)
-      if (!info?.isDirectory() || now - latestEntryTimestampMs(info) < maxAgeMs) {
+      if (
+        !info?.isDirectory() ||
+        now - latestEntryTimestampMs(info) < STALE_CHECKPOINT_SCRATCH_AGE_MS
+      ) {
         return
       }
       try {
         await rm(entryPath, { recursive: true, force: true })
-        removed += 1
       } catch {
         // Non-fatal: retry on a future sweep once handles release.
       }
     })
   )
-
-  return removed
 }
 
 /** Allocate private per-capture scratch paths under `gitCommonDir`, sweep stale orphans, and keep
@@ -164,7 +142,7 @@ export async function allocateCaptureScratch(gitCommonDir: string): Promise<{
 }> {
   const token = randomUUID()
   const releaseToken = trackActiveCheckpointScratchToken(token)
-  await sweepStaleCheckpointScratch(gitCommonDir, { excludeToken: token }).catch(() => {})
+  await sweepStaleCheckpointScratch(gitCommonDir).catch(() => {})
   const tempIndexPath = path.join(gitCommonDir, `orca-checkpoint-index-${token}`)
   const keptIndexPath = `${tempIndexPath}.keep`
   const sharedObjects = path.join(gitCommonDir, 'objects')
