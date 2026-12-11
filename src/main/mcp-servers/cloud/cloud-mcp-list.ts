@@ -11,25 +11,26 @@ export function cloudMcpListPath(uid: number): string {
   return `/dev/shm/orca-env-${uid}/mcp-servers.json`
 }
 
-const Common = {
+// A function, not a top-level object of schemas: nothing is built until a list is parsed.
+const common = () => ({
   id: z.string().regex(/^mcp_[0-9a-f]{20}$/),
   name: z.string().min(1).max(64),
   owner: z.enum(['org', 'you']),
   agentsOff: z.array(z.string().max(64)).max(32).catch([]),
   // A reason the run can't use it here (no egress swap, a sign-in Cloud doesn't hold yet).
   skip: z.string().max(64).optional()
-}
+})
 
 const CloudMcpServerSchema = lazyZodSchema(() =>
   z.union([
     z.object({
-      ...Common,
+      ...common(),
       transport: z.literal('http'),
       url: z.string().max(2048),
       headers: z.record(z.string(), z.string().max(512)).catch({})
     }),
     z.object({
-      ...Common,
+      ...common(),
       transport: z.literal('command'),
       command: z.string().min(1).max(512),
       args: z.array(z.string().max(1024)).max(64),
