@@ -31,10 +31,13 @@ const ATTENTION_RUN_STATUSES: ReadonlySet<string> = new Set([
 const GROUP_ORDER: readonly HomeAutomationGroup[] = ['attention', 'active', 'paused', 'done']
 
 /** Paused by the host's saved value, so a row moves only once its switch is saved. A one-time
- *  wait whose run completed is Done; a refused, missed or failed run doesn't spend the wait. */
-export function homeAutomationGroup(row: MobileAutomationRow): HomeAutomationGroup {
+ *  wait is Done once its run fired, or completed after its time. A manual run before then, or a
+ *  refused, missed or failed one, leaves the wait armed. */
+export function homeAutomationGroup(row: MobileAutomationRow, now: number): HomeAutomationGroup {
   const status = row.item.usageSummary?.lastRunStatus
-  if (row.automation.once !== undefined && status === 'completed') {
+  const due = automationDueAt(row.automation)
+  const spent = row.fired === true || (status === 'completed' && !(due !== undefined && due > now))
+  if (row.automation.once !== undefined && spent) {
     return 'done'
   }
   if (!row.automation.enabled) {
@@ -70,6 +73,7 @@ export function buildHomeAutomationList(
     query: string
     kind: HomeAutomationKind
     doneOpen: boolean
+    now: number
     projectName: (automation: MobileAutomationRow['automation']) => string | undefined
   }
 ): HomeAutomationListItem[] {
@@ -88,7 +92,7 @@ export function buildHomeAutomationList(
     ) {
       continue
     }
-    groups.get(homeAutomationGroup(row))!.push(row)
+    groups.get(homeAutomationGroup(row, view.now))!.push(row)
   }
   const items: HomeAutomationListItem[] = []
   for (const group of GROUP_ORDER) {

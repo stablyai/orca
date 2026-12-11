@@ -3,6 +3,8 @@ import { EVENT_ONLY_SCHEDULE } from '../../../../src/shared/automation-event-tri
 import type { MobileAutomationRow } from '../../automations/automation-reply-schema'
 import { buildHomeAutomationList } from './home-automation-list'
 
+const SELF: MobileAutomationRow['item']['selector'] = { kind: 'self' }
+
 function row(
   id: string,
   overrides: Partial<MobileAutomationRow['automation']> = {},
@@ -28,21 +30,28 @@ function row(
       missedRunGraceMinutes: 30,
       ...overrides
     },
-    item: { automationId: id, selector: { kind: 'self' }, usageSummary: { lastRunStatus } }
-  } as MobileAutomationRow
+    item: { automationId: id, selector: SELF, usageSummary: { lastRunStatus } }
+  }
 }
 
 const WAIT = { once: { by: 1_700_000_500_000 }, ...EVENT_ONLY_SCHEDULE }
+const PAST_WAIT = { once: { by: 1_699_999_000_000 }, ...EVENT_ONLY_SCHEDULE }
 const ROWS = [
   row('later', { nextRunAt: 1_700_000_900_000 }),
   row('sooner', { nextRunAt: 1_700_000_100_000 }),
   row('failed', {}, 'dispatch_failed'),
   row('off', { enabled: false }),
   row('waiting', WAIT),
-  row('ran-wait', WAIT, 'completed'),
+  row('ran-wait', PAST_WAIT, 'completed'),
   row('missed-wait', WAIT, 'skipped_missed')
 ]
-const view = { query: '', kind: 'all' as const, doneOpen: false, projectName: () => undefined }
+const view: Parameters<typeof buildHomeAutomationList>[1] = {
+  query: '',
+  kind: 'all',
+  doneOpen: false,
+  now: 1_700_000_000_000,
+  projectName: () => undefined
+}
 const keys = (items: ReturnType<typeof buildHomeAutomationList>) => items.map((item) => item.key)
 
 describe('buildHomeAutomationList', () => {
@@ -69,6 +78,17 @@ describe('buildHomeAutomationList', () => {
     expect(keys(buildHomeAutomationList(ROWS, { ...view, query: 'RAN' }))).toEqual([
       'heading:done',
       'ran-wait'
+    ])
+  })
+
+  it('keeps a wait armed after a manual run before its time, and files a fired one as Done', () => {
+    const armed = row('armed', WAIT, 'completed')
+    const fired = { ...row('fired', WAIT), fired: true }
+    expect(keys(buildHomeAutomationList([armed, fired], { ...view, doneOpen: true }))).toEqual([
+      'heading:active',
+      'armed',
+      'heading:done',
+      'fired'
     ])
   })
 

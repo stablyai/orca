@@ -1,7 +1,6 @@
 import { CalendarClock } from 'lucide-react-native'
 import {
   useCallback,
-  useEffect,
   useDeferredValue,
   useLayoutEffect,
   useMemo,
@@ -183,23 +182,16 @@ function HostAutomations(props: {
   )
   const showingRuns = props.showing === 'runs'
   const showBar = props.active && !showingRuns && catalog.rows.length > 0
-  // A hidden bar covers nothing, so the list and Home's dictation clearance drop its height. Runs
-  // reports its own bar's.
-  const hiddenBar = !showBar && !showingRuns
-  useEffect(() => {
-    if (hiddenBar) {
-      onBarHeight(0)
-    }
-  }, [onBarHeight, hiddenBar])
   const items = useMemo(
     () =>
       buildHomeAutomationList(catalog.rows, {
         query: deferredQuery,
         kind,
         doneOpen,
+        now,
         projectName
       }),
-    [catalog.rows, deferredQuery, kind, doneOpen, projectName]
+    [catalog.rows, deferredQuery, kind, doneOpen, now, projectName]
   )
   const searching = deferredQuery.trim() !== ''
   const toggleDone = useCallback(() => setDoneOpen((open) => !open), [])

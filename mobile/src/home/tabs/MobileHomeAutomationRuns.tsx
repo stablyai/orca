@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, type ReactElement } from 'react'
+import { useCallback, useDeferredValue, useMemo, type ReactElement } from 'react'
 import {
   ActivityIndicator,
   Animated as ScrollAnimated,
@@ -24,6 +24,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { homeListStylesSheet } from '../home-list-styles'
 import { MobileHomeAutomationRunRow } from './MobileHomeAutomationRows'
+import { useBarHeightResetOnLeave } from './MobileHomeAutomationsList'
 import type { MobileHomeTabTitleState } from './MobileHomeTabHeader'
 
 /** Every run on the computer, newest first, with the page's search and filters; older runs load
@@ -62,12 +63,6 @@ export function MobileHomeAutomationRuns(props: {
     },
     [onBarHeightChange, setBarHeight]
   )
-  // A hidden bar covers nothing, so the list and Home's dictation clearance drop its height.
-  useEffect(() => {
-    if (!props.active) {
-      onBarHeight(0)
-    }
-  }, [onBarHeight, props.active])
   const last = runs.length - 1
   const renderItem = useCallback(
     ({ item, index }: { item: MobileAutomationRun; index: number }) => (
@@ -126,17 +121,28 @@ export function MobileHomeAutomationRuns(props: {
         showsVerticalScrollIndicator={false}
       />
       {props.active ? (
-        <AutomationRunsBar
-          filters={filters}
-          rows={catalog.rows}
-          overTabs={{ onCoveredHeightChange: onBarHeight }}
-        />
+        <HomeRunsBar filters={filters} rows={catalog.rows} onCoveredHeightChange={onBarHeight} />
       ) : null}
     </>
   )
 }
 
 const runKey = (run: MobileAutomationRun) => run.id
+
+function HomeRunsBar(props: {
+  filters: ReturnType<typeof useAutomationRunFilters>
+  rows: Parameters<typeof useAutomationRunFilters>[0]
+  onCoveredHeightChange: (height: number) => void
+}) {
+  useBarHeightResetOnLeave(props.onCoveredHeightChange)
+  return (
+    <AutomationRunsBar
+      filters={props.filters}
+      rows={props.rows}
+      overTabs={{ onCoveredHeightChange: props.onCoveredHeightChange }}
+    />
+  )
+}
 
 const styles = StyleSheet.create({
   inset: { paddingHorizontal: spacing.lg },

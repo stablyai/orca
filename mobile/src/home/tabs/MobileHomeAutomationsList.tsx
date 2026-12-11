@@ -1,5 +1,5 @@
 import { Plus, SlidersHorizontal } from 'lucide-react-native'
-import { useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import type { MobileAutomationRow } from '../../automations/automation-reply-schema'
 import { automationNextRunShortLabel } from '../../automations/automation-next-run-label'
@@ -7,13 +7,12 @@ import { automationRunStatusLabel } from '../../automations/automation-run-prese
 import { automationScheduleText } from '../../automations/automation-schedule-label'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
-import { useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
-import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { spacing } from '../../theme/mobile-theme'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { homeListStylesSheet } from '../home-list-styles'
@@ -131,6 +130,12 @@ function homeAutomationSubtitle(
   return undefined
 }
 
+/** A bar that goes away covers nothing, so the list and Home's dictation clearance drop its
+ *  height. A layout cleanup runs before the bar that replaces it reports its own. */
+export function useBarHeightResetOnLeave(onCoveredHeightChange: (height: number) => void) {
+  useLayoutEffect(() => () => onCoveredHeightChange(0), [onCoveredHeightChange])
+}
+
 /** The tab's bar above the tabs, like Agents': filter, search, and + for a new automation. */
 export function MobileHomeAutomationsBottomBar(props: {
   query: string
@@ -142,6 +147,7 @@ export function MobileHomeAutomationsBottomBar(props: {
   onCreate?: () => void
 }) {
   const t = useMobileTranslation()
+  useBarHeightResetOnLeave(props.onCoveredHeightChange)
   const [showFilters, setShowFilters] = useState(false)
   const count = props.kind === 'all' ? 0 : 1
   const kindLabels: Record<HomeAutomationKind, string> = {
