@@ -33990,6 +33990,12 @@
     "changedFile": {
       "openInOrcaBrowserToSide": "Open in Orca Browser to the Side",
       "openMarkdownPreviewToSide": "Open Markdown Preview to the Side"
+    },
+    "download": {
+      "progress": {
+        "title": "Downloading {{name}}…",
+        "cancel": "Cancel"
+      }
     }
   },
   "workspaceCleanup": {
