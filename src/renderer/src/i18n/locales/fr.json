@@ -10036,7 +10036,7 @@
           "nestedWorkerDepthDescription": "Combien de générations de travailleurs détachés peuvent engendrer leurs propres travailleurs. 1 maintient l'arborescence des agents à plat : un coordinateur répartit les travailleurs, et ces travailleurs ne répartissent pas.",
           "7bc082f4de": "Copier la commande d'installation",
           "workerAutoReleaseTitle": "Fermer automatiquement les workers terminés",
-          "workerAutoReleaseDescription": "Ferme le terminal ou le chat d’un worker 2 minutes après sa fin, sauf si vous choisissez Garder ouvert. S’il reprend son travail, le délai de 2 minutes recommence lorsqu’il termine.",
+          "workerAutoReleaseDescription": "Orca ferme le terminal ou le chat d’un worker d’orchestration 2 minutes après sa fin, sauf si vous choisissez Garder ouvert. S’il reprend son travail, le délai de 2 minutes recommence lorsqu’il termine.",
           "workerAutoReleaseKeywordClose": "fermer",
           "workerAutoReleaseKeywordRelease": "libérer",
           "coordinatorApprovalsTitle": "Permettre aux coordinateurs d’approuver les demandes d’autorisation des workers",
@@ -24882,13 +24882,16 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "badgeTooltip": "Worker d’orchestration",
         "keepOpen": "Garder ouvert",
         "badge": "Worker",
         "bannerRunning": "Se ferme {{minutes}} min après la fin",
         "bannerFinished": "Terminé · fermeture dans {{countdown}}",
+        "bannerFinishedShort": "Ferme dans {{countdown}}",
         "bannerFinishedStatus": "Worker terminé · fermeture prochaine",
         "boundRunning": "Se ferme avec {{worker}}",
         "boundFinished": "{{worker}} terminé · Fermeture dans {{countdown}}",
+        "boundFinishedShort": "{{worker}} · ferme dans {{countdown}}",
         "boundFallbackName": "son worker"
       }
     },

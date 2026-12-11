@@ -10232,7 +10232,7 @@
           "nestedWorkerDepthDescription": "Gönderilen çalışanların kendi çalışanlarını kaç nesil boyunca oluşturabileceği. 1 değeri ajan ağacını düz tutar: bir koordinatör çalışanlar gönderir ve bu çalışanlar kendileri çalışan göndermez.",
           "7bc082f4de": "Kurulum komutunu kopyala",
           "workerAutoReleaseTitle": "Tamamlanan çalışanları otomatik kapat",
-          "workerAutoReleaseDescription": "Açık tut seçilmediği sürece çalışanın terminalini veya sohbetini tamamlandıktan 2 dakika sonra kapatır. Yeniden çalışmaya başlarsa tamamladığında 2 dakika yeniden başlar.",
+          "workerAutoReleaseDescription": "Açık tut seçilmediği sürece Orca, bir orkestrasyon çalışanının terminalini veya sohbetini tamamlandıktan 2 dakika sonra kapatır. Yeniden çalışmaya başlarsa tamamladığında 2 dakika yeniden başlar.",
           "workerAutoReleaseKeywordClose": "kapat",
           "workerAutoReleaseKeywordRelease": "serbest bırak",
           "coordinatorApprovalsTitle": "Koordinatörlerin çalışanların izin istemlerini onaylamasına izin ver",
@@ -24821,13 +24821,16 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "badgeTooltip": "Orkestrasyon çalışanı",
         "keepOpen": "Açık tut",
         "badge": "Çalışan",
         "bannerRunning": "Tamamlandıktan {{minutes}} dk sonra kapanır",
         "bannerFinished": "Tamamlandı · {{countdown}} içinde kapanır",
+        "bannerFinishedShort": "{{countdown}} içinde kapanır",
         "bannerFinishedStatus": "Çalışan tamamlandı · yakında kapanır",
         "boundRunning": "{{worker}} ile birlikte kapanır",
         "boundFinished": "{{worker}} tamamlandı · {{countdown}} içinde kapanır",
+        "boundFinishedShort": "{{worker}} · {{countdown}} içinde kapanır",
         "boundFallbackName": "ilgili çalışan"
       }
     },

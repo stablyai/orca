@@ -9274,7 +9274,7 @@
           "nestedWorkerDepthDescription": "工作进程的最大派生代数，设为 1 时代理树扁平，工作进程不再派发子进程",
           "7bc082f4de": "复制安装命令",
           "workerAutoReleaseTitle": "自动关闭已完成的工作者",
-          "workerAutoReleaseDescription": "除非选择“保持打开”，否则工作者完成后 2 分钟会关闭其终端或聊天。如果它再次开始工作，完成后将重新计时 2 分钟",
+          "workerAutoReleaseDescription": "除非选择“保持打开”，否则 Orca 会在编排工作者完成后 2 分钟关闭其终端或聊天。如果它再次开始工作，完成后将重新计时 2 分钟。",
           "workerAutoReleaseKeywordClose": "关闭",
           "workerAutoReleaseKeywordRelease": "释放",
           "8a94078d05": "智能体编排",
@@ -23789,13 +23789,16 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "badgeTooltip": "编排工作者",
         "keepOpen": "保持打开",
-        "badge": "工作代理",
+        "badge": "工作者",
         "bannerRunning": "完成后 {{minutes}} 分钟关闭",
         "bannerFinished": "已完成 · {{countdown}}后关闭",
+        "bannerFinishedShort": "{{countdown}}后关闭",
         "bannerFinishedStatus": "工作代理已完成 · 即将关闭",
         "boundRunning": "随 {{worker}} 一同关闭",
         "boundFinished": "{{worker}} 已完成 · {{countdown}}后关闭",
+        "boundFinishedShort": "{{worker}} · {{countdown}}后关闭",
         "boundFallbackName": "其工作者"
       }
     },

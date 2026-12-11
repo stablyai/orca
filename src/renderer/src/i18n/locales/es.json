@@ -9540,7 +9540,7 @@
           "nestedWorkerDepthDescription": "¿Cuántas generaciones de trabajadores despedidos pueden engendrar sus propios trabajadores? 1 mantiene el árbol de agentes plano: un coordinador envía trabajadores y esos trabajadores no envían.",
           "7bc082f4de": "Copiar comando de instalación",
           "workerAutoReleaseTitle": "Cerrar automáticamente los trabajadores finalizados",
-          "workerAutoReleaseDescription": "Cierra el terminal o chat de un trabajador 2 minutos después de que termine, salvo que elijas Mantener abierto. Si vuelve a trabajar, los 2 minutos empiezan de nuevo cuando termina.",
+          "workerAutoReleaseDescription": "Orca cierra el terminal o chat de un trabajador de orquestación 2 minutos después de que termine, salvo que elijas Mantener abierto. Si vuelve a trabajar, los 2 minutos empiezan de nuevo cuando termina.",
           "workerAutoReleaseKeywordClose": "cerrar",
           "workerAutoReleaseKeywordRelease": "liberar",
           "coordinatorApprovalsTitle": "Permitir que los coordinadores aprueben las solicitudes de permiso de los trabajadores",
@@ -24427,13 +24427,16 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "badgeTooltip": "Worker de orquestación",
         "keepOpen": "Mantener abierto",
-        "badge": "Trabajador",
+        "badge": "Worker",
         "bannerRunning": "Se cierra {{minutes}} min después de terminar",
         "bannerFinished": "Finalizado · se cierra en {{countdown}}",
+        "bannerFinishedShort": "Cierra en {{countdown}}",
         "bannerFinishedStatus": "Trabajador finalizado · se cerrará pronto",
         "boundRunning": "Se cierra con {{worker}}",
         "boundFinished": "{{worker}} finalizó · Se cierra en {{countdown}}",
+        "boundFinishedShort": "{{worker}} · cierra en {{countdown}}",
         "boundFallbackName": "su trabajador"
       }
     },

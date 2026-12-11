@@ -9347,7 +9347,7 @@
           "nestedWorkerDepthDescription": "하위 에이전트를 몇 단계까지 생성할 수 있는지 설정합니다. 1이면 조율 에이전트만 하위 에이전트를 생성할 수 있고, 생성된 하위 에이전트는 자신의 하위 에이전트를 생성할 수 없습니다.",
           "7bc082f4de": "설치 명령 복사",
           "workerAutoReleaseTitle": "완료된 워커 자동 닫기",
-          "workerAutoReleaseDescription": "열어 두기를 선택하지 않으면 워커가 완료된 지 2분 후 터미널 또는 채팅을 닫습니다. 다시 작업을 시작하면 완료 시 2분이 다시 시작됩니다.",
+          "workerAutoReleaseDescription": "열어 두기를 선택하지 않으면 오케스트레이션 워커가 완료된 지 2분 후 Orca가 터미널 또는 채팅을 닫습니다. 다시 작업을 시작하면 완료 시 2분이 다시 시작됩니다.",
           "workerAutoReleaseKeywordClose": "닫기",
           "workerAutoReleaseKeywordRelease": "해제",
           "coordinatorApprovalsTitle": "코디네이터가 워커의 권한 요청을 승인하도록 허용",
@@ -24009,13 +24009,16 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "badgeTooltip": "오케스트레이션 워커",
         "keepOpen": "열어 두기",
         "badge": "워커",
         "bannerRunning": "완료 {{minutes}}분 후 닫힘",
         "bannerFinished": "완료 · {{countdown}} 후 닫힘",
+        "bannerFinishedShort": "{{countdown}} 후 닫힘",
         "bannerFinishedStatus": "워커 완료 · 곧 닫힘",
         "boundRunning": "{{worker}}와(과) 함께 닫힘",
         "boundFinished": "{{worker}} 완료 · {{countdown}} 후 닫힘",
+        "boundFinishedShort": "{{worker}} · {{countdown}} 후 닫힘",
         "boundFallbackName": "해당 워커"
       }
     },
