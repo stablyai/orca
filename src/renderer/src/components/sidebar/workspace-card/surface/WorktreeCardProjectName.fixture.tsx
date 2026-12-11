@@ -44,6 +44,13 @@ const EN_REPOS: Repo[] = [
     displayName: 'marketing-site',
     badgeColor: '#737373',
     addedAt: 3
+  },
+  {
+    id: 'repo-en-4',
+    path: '/p/en4',
+    displayName: 'customer-analytics-reporting-platform',
+    badgeColor: '#737373',
+    addedAt: 4
   }
 ]
 
@@ -60,7 +67,12 @@ function cardListFixture({
   v2?: boolean
   projectBadge?: boolean
 }) {
-  const names = ['fix-login-redirect', 'add-export-button', 'speed-up-search']
+  const names = [
+    'fix-login-redirect',
+    'add-export-button',
+    'speed-up-search',
+    'migrate-legacy-webhooks'
+  ]
   const rows = repos.map((repo, index) => ({
     repo,
     worktree: {
