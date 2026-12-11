@@ -1,7 +1,7 @@
 import { spawnProcess } from '@orca/process-host'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
@@ -66,9 +66,10 @@ function addAgentNodePaths(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
       : 'PATH'
   const currentEntries = (env[pathKey] ?? '').split(delimiter).filter(Boolean)
   const existing = new Set(currentEntries)
-  const missing = getVersionManagerBinPaths().filter((entry) => !existing.has(entry))
+  const homePath = homedir()
+  const missing = getVersionManagerBinPaths({ homePath }).filter((entry) => !existing.has(entry))
   if (missing.length > 0) {
-    const append = missing.filter(isWindowsAppendOnlySeedDir)
+    const append = missing.filter((entry) => isWindowsAppendOnlySeedDir(entry, homePath))
     const prepend = missing.filter((entry) => !append.includes(entry))
     env[pathKey] = [...prepend, ...currentEntries, ...append].join(delimiter)
   }

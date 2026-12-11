@@ -69,13 +69,22 @@ export function mergeWindowsPathSegments(
     return
   }
 
-  const persisted = dedupeSegments(persistedSegments)
-  const persistedKeys = new Set(persisted.map(normalizeSegmentKey))
-  // Why: keep launch-time and Orca-injected entries that have no persisted position.
-  const injected = dedupeSegments(
-    currentSegments.filter((segment) => !persistedKeys.has(normalizeSegmentKey(segment)))
-  )
-  const merged = [...injected, ...persisted].join(pathDelimiter)
+  const persistedKeys = new Set(persistedSegments.map(normalizeSegmentKey))
+  // Why: keep launch-time and Orca-injected entries that have no persisted position, on the side
+  // of the user PATH they were added on, so append-only seeds never outrank it (#64287).
+  const leading: string[] = []
+  const trailing: string[] = []
+  let pastUserPath = false
+  for (const segment of currentSegments) {
+    if (persistedKeys.has(normalizeSegmentKey(segment))) {
+      pastUserPath = true
+    } else if (pastUserPath) {
+      trailing.push(segment)
+    } else {
+      leading.push(segment)
+    }
+  }
+  const merged = dedupeSegments([...leading, ...persistedSegments, ...trailing]).join(pathDelimiter)
 
   if (merged !== currentPath) {
     env[pathKey] = merged

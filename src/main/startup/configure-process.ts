@@ -183,7 +183,7 @@ export function patchPackagedProcessPath(): void {
   // env-node shebangs require runtime shims; exclude generic user bins so arbitrary wrappers cannot shadow system tools.
   // An empty home would seed cwd-relative entries like `.volta/bin`.
   for (const path of home ? getVersionManagerBinPaths({ homePath: home }) : []) {
-    if (isWindowsAppendOnlySeedDir(path)) {
+    if (isWindowsAppendOnlySeedDir(path, home)) {
       appendPaths.push(path)
     } else if (!isGenericUserBinDir(path)) {
       prependPaths.push(path)
