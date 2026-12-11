@@ -70,6 +70,7 @@ import type { StructuredAgentRegistry } from '../providers/structured-agent-regi
 import type { StructuredAgentSessionStartupLimits } from '../startup/structured-agent-session-startup-attempt-contract'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentSessionSwitchResult } from '../../../../shared/agent-session/requests/agent-session-switch-execution'
+import type { StructuredAgentSessionOwedSwitchDeps } from './structured-agent-session-owed-switch'
 import type { StructuredAgentSessionTurnContext } from '../structured-agent-session-turn-context'
 import type { StructuredAgentSessionRewindCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
 
@@ -338,7 +339,7 @@ export type StructuredAgentSessionHostDeps = {
   nameProviderConversation?: (record: AgentSessionRecord) => void
   /** Host-installed checkpoint coordinator, attached by StructuredAgentSessionHost for recovery paths. */
   rewindCheckpoints?: StructuredAgentSessionRewindCheckpoints
-}
+} & StructuredAgentSessionOwedSwitchDeps
 
 /** Whether a turn of this session that ended with this outcome is no news. */
 /** `usageLimited`: the turn ended at the agent's usage limit. */

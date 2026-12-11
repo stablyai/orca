@@ -134,7 +134,8 @@ function SessionOptionPopover(props: {
   const effortChoice =
     effort && effort.valueSource !== 'unknown' ? selectedNativeChatChoice(effort) : null
   const knownModel = model.valueSource !== 'unknown' && selectedNativeChatChoice(model)
-  const pendingSwitch = harnessSwitch?.pendingSwitch ?? null
+  const owedAgent = harnessSwitch?.owedAgent
+  const pendingSwitch = harnessSwitch?.pendingSwitch ?? (owedAgent ? { agent: owedAgent } : null)
   const queuedSwitch = harnessSwitch?.queuedSwitch ?? null
   const targetSelection = harnessSwitch?.pickedTargetSelection
   const shownAgent = harnessSwitch ? harnessSwitch.selectedAgent : null

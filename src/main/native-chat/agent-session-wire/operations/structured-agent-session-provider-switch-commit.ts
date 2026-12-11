@@ -148,6 +148,7 @@ export async function commitProviderSwitchOnRecord(
       now
     }
   })
+  context.deps.owedSwitch?.switched(sessionId)
   const conversation = context.deps.store.getConversation(sessionId)
   if (conversation) {
     session.params = attachParamsForRecord(conversation, {

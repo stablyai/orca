@@ -30,6 +30,8 @@ export type NativeChatHarnessSwitchControl = {
   activeAgent: string
   /** The pick of another agent the next send carries, or null. */
   pendingSwitch: NativeChatComposerPickedSwitch | null
+  /** The agent a bot's Home switches to on its next message since its Settings changed, or null. */
+  owedAgent?: string | null
   /** First waiting queued card that will move the chat to another agent, or null. */
   queuedSwitch?: { agent: string } | null
   /** Effective harness displayed in the composer switcher pill. */
@@ -64,9 +66,11 @@ export function useNativeChatHarnessSwitch(args: {
   worktreeId?: string
   transportEnabled: boolean
   queuedCards?: readonly QueuedMessageCard[]
+  owedAgent?: string | null
   onSwitched?: () => void
 }): NativeChatHarnessSwitchControl | null {
   const { sessionId, target, activeAgent, worktreeId, transportEnabled, queuedCards } = args
+  const owedAgent = args.owedAgent ?? null
   // Pass requireCurrentContact=true so closed remote chats read existing host status with 0 probes.
   const remoteCapability = useStructuredAgentSessionHostCapabilityState(
     target.kind === 'local' ? null : target,
@@ -162,16 +166,19 @@ export function useNativeChatHarnessSwitch(args: {
         ? picked
         : undefined
     const sendReleased = transportEnabled && released
+    // Main applies an owed switch itself; pinning this agent would undo it for a message sent meanwhile.
+    const owed = !current && owedAgent !== activeAgent ? owedAgent : null
     return {
       activeAgent,
       pendingSwitch: current ? pickedSwitchSummary(current) : null,
+      owedAgent: owed,
       queuedSwitch: queuedSwitchAgent ? { agent: queuedSwitchAgent } : null,
-      selectedAgent: current?.agent ?? activeAgent,
+      selectedAgent: current?.agent ?? owed ?? activeAgent,
       switching: false,
       target,
       ...(worktreeId ? { worktreeId } : {}),
       switchTo,
-      ...(sendReleased
+      ...(sendReleased && !owed
         ? {
             targetSelection: current ? sendableTargetSelection(current) : { agent: activeAgent }
           }
@@ -189,6 +196,7 @@ export function useNativeChatHarnessSwitch(args: {
     released,
     activeAgent,
     picked,
+    owedAgent,
     queuedSwitchAgent,
     target,
     worktreeId,

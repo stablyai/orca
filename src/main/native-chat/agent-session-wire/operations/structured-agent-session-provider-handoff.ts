@@ -1,7 +1,10 @@
 // Budgeted context handoff and option/permission sanitization for in-chat harness switches.
 import { readAgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalSubmission
+} from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   agentJournalItemKey,
   agentJournalSubmissionKey
@@ -156,6 +159,20 @@ export function queuedPickApprovalRefusal(
   }
   const name = (id: StructuredAgentId) => tuiAgentDisplayName(id) ?? providerDisplayName(id)
   return `${name(agent)} can't ask before it acts, so this chat stays on ${name(current.provider)} while it asks for approval.`
+}
+
+/** A message composed before the chat moved to another agent, without picking it, keeps none of
+ *  the outgoing agent's options. */
+export function submissionOptionsOnProvider(
+  submission: Pick<AgentJournalSubmission, 'fence' | 'options' | 'targetSelection'>,
+  record: Pick<AgentSessionRecord, 'provider' | 'providerSwitchedAtFence'> | null | undefined
+): AgentJournalSubmission['options'] {
+  const switchedSince =
+    record?.providerSwitchedAtFence !== undefined &&
+    submission.fence < record.providerSwitchedAtFence
+  return switchedSince && submission.targetSelection?.agent !== record.provider
+    ? undefined
+    : submission.options
 }
 
 /** A queued pick never widens what the chat may do: the cards behind it run under the same mode. */

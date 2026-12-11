@@ -1,4 +1,5 @@
 // An agent's page is its home folder workspace; these resolve the agent behind a workspace or tab.
+import { useMemo } from 'react'
 import { readBots, readBotsEnabled, useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { useAppStore } from '@/store'
 import {
@@ -8,6 +9,9 @@ import {
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { useBotGroups } from '@/lib/bot-group-list'
 import type { Bot } from '../../../../shared/bot-types'
+import { botHomeOfSession, botHomeOwedAgent } from '../../../../shared/bots/bot-home-of'
+import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { owedSwitchKeptOff } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
@@ -159,4 +163,19 @@ export function isBotChatTab(
       )
     )
   )
+}
+
+/** The agent this bot Home's next message switches to, as main decides it; null once main said it can't. */
+export function useBotHomeOwedAgent(
+  bot: Bot | null,
+  sessionId: string,
+  activeAgent: string,
+  chat: { liveJournalItems: readonly AgentJournalRenderItem[] }
+): string | null {
+  const { liveJournalItems } = chat
+  return useMemo(() => {
+    const of = bot && botHomeOfSession(bot, sessionId)
+    const agent = of ? botHomeOwedAgent(bot, of, activeAgent, false) : null
+    return agent && !owedSwitchKeptOff(liveJournalItems, agent) ? agent : null
+  }, [bot, sessionId, activeAgent, liveJournalItems])
 }

@@ -156,12 +156,11 @@ export function MobileBotAgentPage(props: {
           message={[
             t(
               'bots.agentSwitch.description',
-              '{{name}}’s Home Chat starts fresh on {{agent}}. The current conversation stays in history.',
+              '{{name}}’s Home Chat continues on {{agent}}. The conversation carries over.',
               { name: bot.name, agent }
             ),
             '',
             t('bots.agentSwitch.kept', 'Kept: soul, memory, automations, connectors'),
-            t('bots.agentSwitch.notKept', 'Not kept: the current conversation'),
             t(
               'bots.agentSwitch.threads',
               'Slack threads already running stay on {{agent}} until they finish',

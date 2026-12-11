@@ -31,6 +31,7 @@ import {
 } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import {
   buildStructuredAgentSessionProviderHandoffText,
+  submissionOptionsOnProvider,
   hasProviderHandoffBeenConsumed
 } from '../operations/structured-agent-session-provider-handoff'
 import { structuredAgentSessionRideAlong } from '../structured-agent-session-ride-along'
@@ -214,7 +215,7 @@ export async function beginSubmissionHandover(
                       outgoing(),
                       body,
                       requestedAt,
-                      submission.options,
+                      submissionOptionsOnProvider(submission, ctx.record?.()),
                       queued,
                       ownsChild,
                       prepareFresh,
@@ -289,7 +290,7 @@ export async function beginSubmissionHandover(
           }
           if (outcome?.state === 'accepted' || outcome?.state === 'admitted') {
             await ctx.recordRanOptions?.({
-              message: submission.options,
+              message: submissionOptionsOnProvider(submission, ctx.record?.()),
               executed: outcome.ranOptions
             })
             await rideAlong.taken(ctx.fence)

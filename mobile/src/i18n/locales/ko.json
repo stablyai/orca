@@ -8123,10 +8123,9 @@
     "agentSwitch": {
       "title": "{{name}}을(를) {{agent}}(으)로 전환할까요?",
       "kept": "유지됨: 소울, 메모리, 자동화, 커넥터",
-      "notKept": "유지되지 않음: 현재 대화",
       "threads": "이미 실행 중인 Slack 스레드는 끝날 때까지 {{agent}}에 남습니다",
       "action": "{{agent}}(으)로 전환",
-      "description": "{{name}}의 홈 채팅이 {{agent}}에서 새로 시작됩니다. 현재 대화는 기록에 남습니다."
+      "description": "{{name}}의 홈 채팅이 {{agent}}에서 이어집니다. 대화는 그대로 이어집니다."
     },
     "tools": {
       "add": "도구 추가",

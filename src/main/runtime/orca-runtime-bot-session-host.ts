@@ -6,12 +6,16 @@ import { botLinkedSkillsFolder } from '../bots/bot-skill-projects'
 import { mergeBotEffectiveSkillRepoIds } from '../bots/bot-project-runtime-env'
 import { botStructuredSessionWiring, type WiredBot } from '../bots/bot-structured-session-wiring'
 import { botChatJournal } from '../bots/bot-chat-reads'
+import { botHomeSwitch } from '../bots/bot-home-switch'
+import { structuredAgentChatProgramInstalled } from './agent-session/launch/structured-agent-availability'
+import { structuredAgentRuntimeMetadata } from './agent-session/installation/structured-agent-runtime-metadata'
 import type { RuntimeStore } from './construction/runtime-store-contract'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { isStructuredAttentionMuted } from './agent-session/lifecycle/structured-agent-session-mobile-attention'
 import { readHostBotWorkspacePlace } from '../bots/bot-workspace-place'
 import { loadedBotGroupHomeFolderIds } from '../bots/bot-group-runtime'
 import {
+  isNativeLocalLocation,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../shared/execution-host/execution-host'
@@ -71,6 +75,14 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
       assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
         this.assertStructuredQueuedMessageAllowed(sessionId, messageId),
       onMessageAdmitted: (message: AdmittedMessage) => this.onChatMessageAdmitted(message),
+      owedSwitch: botHomeSwitch({
+        bots: () => this.wiredBots(),
+        setHome: (...args) => this.bots.setHome(...args),
+        installed: async (agent, record) =>
+          !isNativeLocalLocation(record.location) ||
+          !structuredAgentRuntimeMetadata(agent)?.chatProgram ||
+          structuredAgentChatProgramInstalled(agent, { requireStore: store })
+      }),
       teammateListsChat: (sessionId: string, workspaceId: string) =>
         this.teammateListsChat(sessionId, workspaceId),
       // The read gate's group membership, so published command availability follows it.

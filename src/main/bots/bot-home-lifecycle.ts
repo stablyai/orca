@@ -1,5 +1,5 @@
-// A person's Home Chat over its life: opened as it is while it belongs to the agent, else replaced by a
-// new one that takes over its queued messages and its Home name.
+// A person's Home Chat over its life: opened as it is, or replaced by a new one that takes over its
+// queued messages and its Home name.
 import { randomUUID } from 'node:crypto'
 import { isBotAgent, type Bot } from '../../shared/bot-types'
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
@@ -8,7 +8,6 @@ import {
   botHomeKey,
   botHomeOpenable,
   botHomes,
-  botHomeAgent,
   type BotHomeOf
 } from '../../shared/bots/bot-home-of'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
@@ -201,29 +200,11 @@ export function botHomeLifecycle(
     return saved
   }
 
-  /** Judged by the agent the Home belongs to, not the CLI it runs, so an in-chat switch keeps it. */
+  /** Kept across agent changes: its next new turn switches it in place (bot-home-switch). */
   const open = (host: BotChatHost, bot: Bot, of: BotHomeOf): Promise<string> | string => {
     const home = botHome(bot, of)
     const record = home ? host.deps.store.getConversation(home) : null
-    if (!record) {
-      return replace(host, bot, of)
-    }
-    const switchedInChat = record.providerSwitchedAtFence !== undefined
-    const recordedAgent = botHomeAgent(bot, of)
-    if (recordedAgent === bot.agent && (record.provider === bot.agent || switchedInChat)) {
-      return record.sessionId
-    }
-    const legacySwitchedInChat = recordedAgent === undefined && switchedInChat
-    if (record.provider !== bot.agent && !legacySwitchedInChat) {
-      return replace(host, bot, of)
-    }
-    return deps.bots.setHome(bot.id, of, { sessionId: record.sessionId, agent: bot.agent }).then(
-      () => record.sessionId,
-      (error: unknown) => {
-        console.warn('[bots] the agent a Home Chat was kept for was not recorded:', error)
-        return record.sessionId
-      }
-    )
+    return record ? record.sessionId : replace(host, bot, of)
   }
 
   return { replace, adopt, open }

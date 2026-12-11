@@ -7410,10 +7410,9 @@
     "agentSwitch": {
       "title": "Mudar {{name}} para {{agent}}?",
       "kept": "Mantidos: alma, memória, automações, conectores",
-      "notKept": "Não mantida: a conversa atual",
       "threads": "Threads do Slack já em andamento continuam no {{agent}} até terminarem",
       "action": "Mudar para {{agent}}",
-      "description": "O chat principal de {{name}} recomeça do zero no {{agent}}. A conversa atual fica no histórico."
+      "description": "O chat principal de {{name}} continua no {{agent}}. A conversa é mantida."
     },
     "tools": {
       "add": "Adicionar uma ferramenta",

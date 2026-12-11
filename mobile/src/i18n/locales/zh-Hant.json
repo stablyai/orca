@@ -7236,10 +7236,9 @@
     "agentSwitch": {
       "title": "要將 {{name}} 切換到 {{agent}} 嗎？",
       "kept": "保留：靈魂、記憶、自動化、連接器",
-      "notKept": "不保留：目前的對話",
       "threads": "已在進行的 Slack 討論串會繼續使用 {{agent}}，直到結束",
       "action": "切換到 {{agent}}",
-      "description": "{{name}} 的主聊天將在 {{agent}} 上重新開始。目前的對話會保留在歷史記錄中。"
+      "description": "{{name}} 的主聊天會在 {{agent}} 上繼續，對話會一併延續。"
     },
     "tools": {
       "add": "新增工具",

@@ -28145,9 +28145,8 @@
     },
     "agentSwitch": {
       "title": "{{name}} を {{agent}} に切り替えますか？",
-      "description": "{{name}} のホームチャットは {{agent}} で新しく始まります。現在の会話は履歴に残ります。",
+      "description": "{{name}} のホームチャットは {{agent}} で続きます。会話はそのまま引き継がれます。",
       "kept": "保持: ソウル、メモリー、オートメーション、コネクター",
-      "notKept": "保持しない: 現在の会話",
       "threads": "既存の Orca チャットがある Slack スレッドは、そのチャットの Agent のままです",
       "action": "{{agent}} に切り替える"
     },

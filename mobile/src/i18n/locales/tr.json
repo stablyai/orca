@@ -8048,10 +8048,9 @@
     "agentSwitch": {
       "title": "{{name}}, {{agent}} ajanına geçirilsin mi?",
       "kept": "Korunanlar: ruh, bellek, otomasyonlar, bağlayıcılar",
-      "notKept": "Korunmayan: mevcut konuşma",
       "threads": "Zaten çalışan Slack ileti dizileri bitene kadar {{agent}} üzerinde kalır",
       "action": "{{agent}} ajanına geç",
-      "description": "{{name}} botunun Ana sohbeti {{agent}} ile yeniden başlar. Mevcut konuşma geçmişte kalır."
+      "description": "{{name}} botunun Ana sohbeti {{agent}} ile devam eder. Sohbet aktarılır."
     },
     "tools": {
       "add": "Araç ekle",

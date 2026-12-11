@@ -7610,10 +7610,9 @@
     "agentSwitch": {
       "title": "将 {{name}} 切换到 {{agent}}？",
       "kept": "保留：灵魂、记忆、自动化、连接器",
-      "notKept": "不保留：当前对话",
       "threads": "已在运行的 Slack 话题会继续使用 {{agent}}，直到完成",
       "action": "切换到 {{agent}}",
-      "description": "{{name}} 的主聊天会在 {{agent}} 上重新开始。当前对话会保留在历史记录中"
+      "description": "{{name}} 的主聊天会在 {{agent}} 上继续，对话会一并延续。"
     },
     "tools": {
       "add": "添加工具",

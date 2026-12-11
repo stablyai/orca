@@ -289,6 +289,21 @@ export function botHomeOfSession(
   return botHomes(bot).find((home) => rootOf(home.sessionId) === root)?.of ?? null
 }
 
+/** The agent a Home Chat owes its next new turn since the bot's agent changed, or null when it runs it,
+ *  already took the change, or (saved before its agent was recorded) was switched in the chat. */
+export function botHomeOwedAgent(
+  bot: Pick<Bot, 'agent' | 'chatAgent' | 'shares'>,
+  of: BotHomeOf,
+  running: string,
+  switchedInChat: boolean
+): BotAgent | null {
+  const recorded = botHomeAgent(bot, of)
+  if (running === bot.agent || recorded === bot.agent) {
+    return null
+  }
+  return recorded === undefined && switchedInChat ? null : bot.agent
+}
+
 /** The chat tree's key for a teammate's Home not made yet, which a closed chat's work can still sit under. */
 export function botHomePlaceholderId(accountId: string): string {
   return `no-home:${accountId}`

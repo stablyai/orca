@@ -286,3 +286,14 @@ it('returns null on a remote host when the release flag is off', () => {
   const gated = renderHook(() => useNativeChatHarnessSwitch(remoteArgs))
   expect(gated.result.current).toBeNull()
 })
+
+it('shows the agent a bot Home owes its next message and names no agent, so main applies it; a pick wins', async () => {
+  const hook = renderHook(() => useNativeChatHarnessSwitch({ ...args, owedAgent: 'codex' }))
+  expect(hook.result.current).toMatchObject({ selectedAgent: 'codex', owedAgent: 'codex' })
+  expect(hook.result.current?.targetSelection).toBeUndefined()
+  await act(async () => {
+    await hook.result.current?.switchTo('gemini')
+  })
+  expect(hook.result.current).toMatchObject({ selectedAgent: 'gemini', owedAgent: null })
+  expect(hook.result.current?.targetSelection).toMatchObject({ agent: 'gemini' })
+})

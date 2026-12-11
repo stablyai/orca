@@ -114,13 +114,4 @@ it('reuses a reachable Home Chat with zero tab visibility commands at N and 10N,
   } finally {
     missingRig.mail.close()
   }
-
-  // Control 3: a Settings agent change does not reuse the Home made for the old agent.
-  const mismatchRig = makeRig(10, false)
-  try {
-    mismatchRig.bot.agent = 'codex'
-    await expect(botHomeMailSession(mismatchRig.runtime, mismatchRig.bot)).rejects.toThrow()
-  } finally {
-    mismatchRig.mail.close()
-  }
 })

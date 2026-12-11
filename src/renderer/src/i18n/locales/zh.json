@@ -30754,9 +30754,8 @@
     },
     "agentSwitch": {
       "title": "将 {{name}} 切换到 {{agent}}？",
-      "description": "{{name}} 的主聊天将在 {{agent}} 上重新开始。当前对话会保留在历史记录中",
+      "description": "{{name}} 的主聊天会在 {{agent}} 上继续，对话会一并延续。",
       "kept": "保留：灵魂、记忆、自动化、连接器",
-      "notKept": "不保留：当前对话",
       "threads": "已有 Orca 聊天的 Slack 话题会保留该聊天的智能体",
       "action": "切换到 {{agent}}"
     },

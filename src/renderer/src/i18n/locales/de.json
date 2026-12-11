@@ -28349,9 +28349,8 @@
     },
     "agentSwitch": {
       "title": "{{name}} zu {{agent}} wechseln?",
-      "description": "Der Home-Chat von {{name}} beginnt neu mit {{agent}}. Die aktuelle Unterhaltung bleibt im Verlauf.",
+      "description": "Der Home-Chat von {{name}} läuft mit {{agent}} weiter. Die Unterhaltung wird übernommen.",
       "kept": "Bleibt erhalten: Seele, Gedächtnis, Automatisierungen, Konnektoren",
-      "notKept": "Bleibt nicht erhalten: die aktuelle Unterhaltung",
       "threads": "Slack-Threads mit einem bestehenden Orca-Chat behalten den Agenten dieses Chats",
       "action": "Zu {{agent}} wechseln"
     },

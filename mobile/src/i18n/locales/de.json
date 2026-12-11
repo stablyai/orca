@@ -7231,10 +7231,9 @@
     "agentSwitch": {
       "title": "{{name}} zu {{agent}} wechseln?",
       "kept": "Bleibt erhalten: Seele, Gedächtnis, Automatisierungen, Konnektoren",
-      "notKept": "Bleibt nicht erhalten: die aktuelle Unterhaltung",
       "threads": "Bereits laufende Slack-Threads bleiben bis zu ihrem Ende bei {{agent}}",
       "action": "Zu {{agent}} wechseln",
-      "description": "Der Home-Chat von {{name}} beginnt neu mit {{agent}}. Die aktuelle Unterhaltung bleibt im Verlauf."
+      "description": "Der Home-Chat von {{name}} läuft mit {{agent}} weiter. Die Unterhaltung wird übernommen."
     },
     "tools": {
       "add": "Werkzeug hinzufügen",

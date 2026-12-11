@@ -15,6 +15,8 @@ import {
   structuredAgentSessionResumeParams
 } from '../recovery/structured-agent-session-resume-eligibility'
 
+import { submissionOptionsOnProvider } from '../operations/structured-agent-session-provider-handoff'
+
 export async function structuredAgentSessionStartParams(
   context: StructuredAgentSessionAttachContext,
   sessionId: string,
@@ -74,9 +76,10 @@ export async function structuredAgentSessionStartParams(
             'The session lease is not one this host may resume.'
           )
   }
-  const startupOptions = startedFor
-    ? (await context.sessions.get(sessionId)?.journal.reads.submission(startedFor))?.options
+  const started = startedFor
+    ? await context.sessions.get(sessionId)?.journal.reads.submission(startedFor)
     : undefined
+  const startupOptions = started ? submissionOptionsOnProvider(started, record) : undefined
   return { ok: true, params, ...(startupOptions ? { startupOptions } : {}) }
 }
 

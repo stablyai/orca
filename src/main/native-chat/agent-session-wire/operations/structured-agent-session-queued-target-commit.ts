@@ -1,121 +1,28 @@
-import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import {
-  agentSessionFailureFact,
-  type AgentSessionAgentSwitchFailureCause
-} from '../../../../shared/agent-session/failures/agent-session-failure'
-import { isAgentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import type { AgentSessionAgentSwitchFailureCause } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import {
-  restoreJournalSqlFailure,
-  type JournalWriterSettled
-} from '../../agent-session-journal/journal-sql-failure'
 import { resettleOpenStructuredAgentSessionConversation } from '../host/structured-agent-session-conversation-open'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import {
   commitProviderSwitchOnRecord,
   type createHostProviderSwitchHooks,
-  hostSupportsTargetAgent,
   sessionOwesWorkForProviderSwitch,
   type ProviderSwitchHostContext
 } from './structured-agent-session-provider-switch-commit'
 import {
   filterSupportedSwitchOptions,
-  providerDisplayName,
-  queuedPickApprovalRefusal,
   queuedPickPermissionMode
 } from './structured-agent-session-provider-handoff'
-
-class QueuedSwitchFailure extends Error {
-  constructor(readonly causeCode?: AgentSessionAgentSwitchFailureCause) {
-    super(causeCode ?? 'failed')
-  }
-}
-
-function switchLookupFailureCause(error: unknown): AgentSessionAgentSwitchFailureCause | undefined {
-  if (error instanceof QueuedSwitchFailure) {
-    return error.causeCode
-  }
-  const r = isAgentSessionRefusalError(error) ? error.refusal : undefined
-  if (r?.code === 'structured_agent_session_unsupported') {
-    return 'unavailable'
-  }
-  return r?.code === 'agent_session_operation_invalid' && r.details?.reason === 'notSignedIn'
-    ? 'noAccount'
-    : undefined
-}
-
-export async function resolveQueuedStructuredAgentSessionTarget(
-  context: ProviderSwitchHostContext,
-  sessionId: string,
-  target: StructuredAgentSessionTargetSelection
-): Promise<AgentSessionAccountHome | null> {
-  const record = context.deps.store.getRecord(sessionId)
-  if (!record || target.agent === record.provider) {
-    return null
-  }
-  if (!hostSupportsTargetAgent(context.deps, record, target.agent)) {
-    throw new QueuedSwitchFailure('unavailable')
-  }
-  const resolveHome = context.deps.resolveSwitchAccountHome
-  if (!resolveHome) {
-    throw new QueuedSwitchFailure('noAccount')
-  }
-  try {
-    const mode = queuedPickPermissionMode(
-      target.agent,
-      target.permissionMode,
-      record.permissionMode
-    )
-    return await resolveHome(target.agent, record, mode)
-  } catch (error) {
-    throw new QueuedSwitchFailure(switchLookupFailureCause(error))
-  }
-}
-
-async function failSwitch(
-  session: StructuredAgentSessionHostSession,
-  record: AgentSessionRecord,
-  submission: AgentJournalSubmission,
-  toAgent: StructuredAgentId,
-  cause?: AgentSessionAgentSwitchFailureCause
-): Promise<'continue'> {
-  const fence = record.lease.runtimeFence
-  const agentName = tuiAgentDisplayName(record.provider) ?? providerDisplayName(record.provider)
-  const words = agentSessionFailureWords(
-    agentSessionFailureFact('agentSwitchFailed', {
-      ...(cause ? { agentSwitch: { toAgent, cause } } : {}),
-      neverReachedAgent: true
-    }),
-    { agentName, surface: 'rejection' }
-  )
-  if (submission.queuedMessageId !== undefined) {
-    await session.journal.resolveDispatch({
-      clientMessageId: submission.clientMessageId,
-      fence,
-      state: 'rejected',
-      ...words
-    })
-    return 'continue'
-  }
-  const select = { only: { clientMessageId: submission.clientMessageId, fence: submission.fence } }
-  const commit = await session.journal.write({
-    kind: 'hold-unsent',
-    fence,
-    hold: { cause: 'chatClosed', select, returned: words }
-  })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: hold-unsent returns the settled newest sequence or writer failure.
-  const result = commit.value as JournalWriterSettled<number | null>
-  if ('failure' in result) {
-    throw restoreJournalSqlFailure(result.failure)
-  }
-  return 'continue'
-}
+import {
+  failSwitch,
+  keepOwedSwitchOff,
+  refusalFor,
+  resolveQueuedStructuredAgentSessionTarget,
+  switchLookupFailureCause
+} from './structured-agent-session-queued-target-resolve'
 
 type SettledLookup =
   | { state: 'resolved'; accountHome: AgentSessionAccountHome | null }
@@ -127,23 +34,13 @@ type SwitchLookup = {
   session: StructuredAgentSessionHostSession
 } & ({ state: 'pending' } | SettledLookup)
 
-function refusalFor(
-  ctx: ProviderSwitchHostContext,
-  record: AgentSessionRecord,
-  agent: StructuredAgentId
-): AgentSessionAgentSwitchFailureCause | undefined {
-  if (queuedPickApprovalRefusal(agent, record)) {
-    return 'approvals'
-  }
-  return hostSupportsTargetAgent(ctx.deps, record, agent) ? undefined : 'unavailable'
-}
-
 export function createHostSwitchHandoverHooks(
   input: Parameters<typeof createHostProviderSwitchHooks>[0] & {
     wakeDelivery: (sessionId: string) => void
   }
 ) {
   const lookups = new Map<string, SwitchLookup>()
+  const decided = new Map<string, { clientMessageId: string; owed: boolean }>()
   const inFlight = new WeakMap<StructuredAgentSessionHostSession, Map<string, Promise<void>>>()
   let disposed = false
   const wakeIfCurrent = (sessionId: string, session: StructuredAgentSessionHostSession): void => {
@@ -176,7 +73,8 @@ export function createHostSwitchHandoverHooks(
     session: StructuredAgentSessionHostSession,
     clientMessageId: string,
     target: StructuredAgentSessionTargetSelection,
-    flightKey: string
+    flightKey: string,
+    owed: boolean
   ): 'stop' => {
     lookups.set(sessionId, { state: 'pending', flightKey, clientMessageId, session })
     const flights = inFlight.get(session) ?? new Map<string, Promise<void>>()
@@ -189,7 +87,7 @@ export function createHostSwitchHandoverHooks(
           wakeIfCurrent(sessionId, session)
         }
       }
-      const flight = resolveQueuedStructuredAgentSessionTarget(ctx, sessionId, target)
+      const flight = resolveQueuedStructuredAgentSessionTarget(ctx, sessionId, target, owed)
         .then(
           (accountHome) => settle({ state: 'resolved', accountHome }),
           (err: unknown) => settle({ state: 'failed', cause: switchLookupFailureCause(err) })
@@ -208,14 +106,28 @@ export function createHostSwitchHandoverHooks(
       sessionId: string,
       submission: AgentJournalSubmission
     ): Promise<'ready' | 'stop' | 'continue'> => {
-      const target = submission.targetSelection
       const released =
         input.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
-      const session = target && released ? input.sessions.get(sessionId) : undefined
+      const session = released ? input.sessions.get(sessionId) : undefined
       let record = session ? input.deps.store.getRecord(sessionId) : null
-      if (!target || !session || !record || target.agent === record.provider) {
+      // A pick of another agent wins; else a switch the chat owes rides the first new turn.
+      const pick = (current: AgentSessionRecord) =>
+        submission.targetSelection?.agent !== current.provider
+          ? submission.targetSelection
+          : undefined
+      // Decided once per message: naming the agent the chat ran is no pick, even once it moved.
+      const seen = decided.get(sessionId)
+      const owed =
+        seen?.clientMessageId === submission.clientMessageId
+          ? seen.owed
+          : Boolean(record && !pick(record))
+      const targetOf = (current: AgentSessionRecord) =>
+        owed ? (input.deps.owedSwitch?.target(sessionId, current) ?? undefined) : pick(current)
+      let target = record ? targetOf(record) : undefined
+      if (!target || !session || !record) {
         return 'ready'
       }
+      decided.set(sessionId, { clientMessageId: submission.clientMessageId, owed })
       const ctx = getContext()
       if (!session.child && record.lease.unreconciled && ctx.reconcileLeases) {
         await ctx.reconcileLeases(sessionId)
@@ -225,41 +137,54 @@ export function createHostSwitchHandoverHooks(
           return 'continue'
         }
         record = ctx.deps.store.getRecord(sessionId)
-        if (!record || target.agent === record.provider) {
+        target = record ? targetOf(record) : undefined
+        if (!record || !target || target.agent === record.provider) {
           return 'ready'
         }
       }
+      // An owed switch never holds a message steering into the running turn: it waits for a new one.
       if (await sessionOwesWorkForProviderSwitch(ctx, sessionId, session)) {
-        return 'stop'
+        return owed ? 'ready' : 'stop'
       }
+      const refuse = (current: AgentSessionRecord, cause?: AgentSessionAgentSwitchFailureCause) =>
+        owed
+          ? keepOwedSwitchOff(ctx, sessionId, session, current, target!.agent, cause)
+          : failSwitch(session, current, submission, target!.agent, cause)
       const initialRefusal = refusalFor(ctx, record, target.agent)
       if (initialRefusal) {
         if (lookups.get(sessionId)?.clientMessageId === submission.clientMessageId) {
           lookups.delete(sessionId)
         }
-        return failSwitch(session, record, submission, target.agent, initialRefusal)
+        return refuse(record, initialRefusal)
       }
       const mode = queuedPickPermissionMode(
         target.agent,
         target.permissionMode,
         record.permissionMode
       )
-      const flightKey = `${sessionId}:${target.agent}:${mode ?? ''}`
+      const flightKey = `${sessionId}:${target.agent}:${mode ?? ''}:${owed}`
       const existing = lookups.get(sessionId)
       if (
         existing?.session !== session ||
         existing.clientMessageId !== submission.clientMessageId ||
         existing.flightKey !== flightKey
       ) {
-        return startLookup(ctx, sessionId, session, submission.clientMessageId, target, flightKey)
+        return startLookup(
+          ctx,
+          sessionId,
+          session,
+          submission.clientMessageId,
+          target,
+          flightKey,
+          owed
+        )
       }
       if (existing.state === 'pending') {
         return 'stop'
       }
       if (existing.state === 'failed' || !existing.accountHome) {
         lookups.delete(sessionId)
-        const cause = existing.state === 'failed' ? existing.cause : 'noAccount'
-        return failSwitch(session, record, submission, target.agent, cause)
+        return refuse(record, existing.state === 'failed' ? existing.cause : 'noAccount')
       }
       if (session.child) {
         await ctx.stopAgent(sessionId, { cause: 'evict', resting: true })
@@ -276,14 +201,15 @@ export function createHostSwitchHandoverHooks(
       ) {
         return 'stop'
       }
-      if (target.agent === latest.provider) {
+      // The bot's agent may have changed again while the chat came to rest; go by the latest.
+      if (targetOf(latest)?.agent !== target.agent) {
         lookups.delete(sessionId)
-        return 'ready'
+        return 'continue'
       }
       const latestRefusal = refusalFor(ctx, latest, target.agent)
       if (latestRefusal) {
         lookups.delete(sessionId)
-        return failSwitch(session, latest, submission, target.agent, latestRefusal)
+        return refuse(latest, latestRefusal)
       }
       lookups.delete(sessionId)
       await commitProviderSwitchOnRecord(ctx, sessionId, session, latest, {
@@ -298,10 +224,14 @@ export function createHostSwitchHandoverHooks(
       })
       return 'ready'
     },
-    clearSession: (sessionId: string) => void lookups.delete(sessionId),
+    clearSession: (sessionId: string) => {
+      lookups.delete(sessionId)
+      decided.delete(sessionId)
+    },
     dispose: () => {
       disposed = true
       lookups.clear()
+      decided.clear()
     }
   }
 }

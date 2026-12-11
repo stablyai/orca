@@ -172,3 +172,31 @@ export function isAgentSessionHarnessSwitchRow(row: unknown): row is AgentSessio
         row.toModel.length <= MAX_OPTION_KEY_OR_VALUE))
   )
 }
+
+const OWED_SWITCH_KEPT_OFF = 'owed-switch-kept-off'
+
+/** The one line a chat gets, until it next switches agents, when a switch it owes to `toAgent` can't happen. */
+export function owedSwitchNoticeId(switchedAtFence: number | undefined, toAgent: string): string {
+  return `${OWED_SWITCH_KEPT_OFF}:${switchedAtFence ?? 0}:${toAgent}`
+}
+
+/** Whether that line for `toAgent` was written since the chat's last agent switch divider. */
+export function owedSwitchKeptOff(
+  items: readonly { itemId: string; body: { kind: string; presentation?: string } }[],
+  toAgent: string
+): boolean {
+  const suffix = encodeURIComponent(`:${toAgent}`)
+  for (let index = items.length - 1; index >= 0; index -= 1) {
+    const { itemId, body } = items[index]!
+    if (
+      body.kind === 'status' &&
+      body.presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION
+    ) {
+      return false
+    }
+    if (itemId.includes(OWED_SWITCH_KEPT_OFF) && itemId.endsWith(suffix)) {
+      return true
+    }
+  }
+  return false
+}
