@@ -11,7 +11,8 @@ import { NativeChatBotNeedsYouCards } from './NativeChatBotNeedsYouCard'
 
 const at = Date.parse('2026-11-14T15:14:00Z')
 const environmentId = 'ask-fixture'
-const pairedBot = { ...fixtureCos, id: 'paired-cos', hostId: `runtime:${environmentId}` as const }
+const pairedHostId = `runtime:${environmentId}` as const
+const pairedBot = { ...fixtureCos, id: 'paired-cos' }
 const owner = {
   target: { kind: 'environment' as const, environmentId },
   sessionId: 'chat-cos',
@@ -99,22 +100,22 @@ export const pastAsks = defineFixture({
         projectGroupId: 'bots',
         name: fixtureCos.name,
         folderPath: '/home/fixture/.orca/bots/cos',
-        executionHostId: pairedBot.hostId
+        executionHostId: pairedHostId
       })
     ],
     activeWorktreeId: owner.worktreeId,
-    activeWorkspaceExecutionHostId: pairedBot.hostId
+    activeWorkspaceExecutionHostId: pairedHostId
   },
   setup: () => {
     setBotHostListing({
       hosts: [
         { hostId: 'local', state: 'live' },
-        { hostId: pairedBot.hostId, state: 'live' }
+        { hostId: pairedHostId, state: 'live' }
       ],
       updateNeeded: []
     })
     stubBots([fixtureCos])
-    publishBots([pairedBot], { threadReplies: false, webhooks: false }, pairedBot.hostId)
+    publishBots([pairedBot], { threadReplies: false, webhooks: false }, pairedHostId)
     stubServerBots({ [environmentId]: [pairedBot] })
     const call = window.api.runtimeEnvironments.call
     Reflect.set(window.api, 'runtimeEnvironments', {
