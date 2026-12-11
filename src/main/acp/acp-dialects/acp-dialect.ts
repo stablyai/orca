@@ -260,6 +260,9 @@ export type AcpDialect = {
   /** Each model step ends with `usage_update` before any tool calls it requested; a later step in
    *  the same prompt after a visible reply with no tool call marks an in-turn wakeup boundary. */
   usageEndsModelStep?: true
+  /** Non-empty `plan` (todo reminder) or a new assistant `messageId` after a visible reply with
+   *  no intervening tool call marks an in-turn send-back boundary (OMP). */
+  planOrMessageIdEndsReply?: true
   /** The used count omits the system prompt until the session's first model response, so it is
    *  held back until one completes. */
   usageAwaitsResponse?: true

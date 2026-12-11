@@ -16,6 +16,14 @@ import { timestampMs } from '../../ai-vault/parsing/session-record-time'
 import { toolResultOutput } from './transcript-record-blocks'
 import { agentSessionCompactionRow } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 import { structuredAgentSessionStatusBlock } from '../../../shared/agent-session/view/structured-agent-session-status-block'
+import {
+  AGENT_SESSION_REPLY_BOUNDARY_FRAME,
+  AGENT_SESSION_REPLY_BOUNDARY_TEXT
+} from '../../../shared/agent-session/journal/agent-session-reply-boundary'
+import { journalPayload } from '../agent-session-journal/item-lifecycle/journal-payload-bounds'
+
+const OMP_TODO_REMINDER_PREFIX =
+  /^<system-reminder>\s*\nYou stopped with \d+ incomplete todo item\(s\):/
 
 export function decodeOmpTranscriptLine(
   line: string,
@@ -113,6 +121,21 @@ export function decodeOmpTranscriptLine(
         }
       : null
   }
+  if (role === 'developer' && isOmpTodoReminderBlocks(blocks)) {
+    return {
+      id,
+      role: 'system',
+      blocks: [
+        {
+          type: 'text',
+          text: AGENT_SESSION_REPLY_BOUNDARY_TEXT,
+          providerFrame: { ...AGENT_SESSION_REPLY_BOUNDARY_FRAME, payload: journalPayload('') }
+        }
+      ],
+      timestamp,
+      source: 'transcript'
+    }
+  }
   if (role === 'assistant') {
     return {
       id,
@@ -124,6 +147,12 @@ export function decodeOmpTranscriptLine(
     }
   }
   return { id, role: role === 'user' ? 'user' : 'system', blocks, timestamp, source: 'transcript' }
+}
+
+function isOmpTodoReminderBlocks(blocks: readonly NativeChatBlock[]): boolean {
+  return blocks.some(
+    (block) => block.type === 'text' && OMP_TODO_REMINDER_PREFIX.test(block.text.trimStart())
+  )
 }
 
 function ompServing(

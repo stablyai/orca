@@ -161,6 +161,7 @@ export const OMP_ACP_DIALECT: AcpDialect = {
   clampsUnlistedEffort: true,
   // OMP offers its `ask` tool and extension dialogs only to clients that answer forms.
   clientCapabilities: { elicitation: { form: {} } },
+  planOrMessageIdEndsReply: true,
   normalizeToolUpdate,
   toolIdleWork: ompToolIdleWork,
   toolBackgroundState: ompToolBackgroundState,
