@@ -468,7 +468,8 @@
 2 src/main/stats/stats-file-loader.ts
 2 src/main/text-generation/prompts/source-control-prompt-files.ts
 1 src/main/updater/lifecycle/windows-update-install-directory.ts
-9 src/main/updater/linux-package/appimage-runtime-identity.ts
+5 src/main/updater/linux-package/appimage-descriptor.ts # one-shot AppImage O_NOFOLLOW descriptor open/fstat/read/close split out of appimage-runtime-identity.ts (net 0 sync fs, #17321)
+4 src/main/updater/linux-package/appimage-runtime-identity.ts
 1 src/main/updater/linux-package/linux-package-install-command.ts
 2 src/main/updater/linux-package/linux-update-package-type.ts
 6 src/main/updater/serve-update-handoff.ts
