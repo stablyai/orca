@@ -39,7 +39,7 @@ const ANSI_PALETTES = {
   light: ANSI_PALETTE_KEYS.map((key) => getTheme(DEFAULT_TERMINAL_THEME_LIGHT)?.[key])
 }
 
-function isRenderableMime(mime: string): boolean {
+export function isRenderableMime(mime: string): boolean {
   return (
     mime.startsWith('image/') ||
     mime.startsWith('text/') ||
