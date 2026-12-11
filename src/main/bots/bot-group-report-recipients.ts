@@ -118,10 +118,13 @@ function explicitlyAsked(text: string, clauses: readonly number[], name: string)
   const request = '(?:please\\b|(?:can|could|would|will) you\\b|请)'
   const imperative =
     '(?:check|confirm|fix|inspect|investigate|reproduce|rerun|review|test|verify)\\b'
-  const addressedRequest = `(?:${request}|[,，:：](?:[ \\t]*(?:${request}|${imperative})|[^.!?;。！？；—–\\n]*[?？]))`
+  const lineBreak = '\\r?\\n[ \\t]*'
+  const gap = `[ \\t]*(?:${lineBreak})?`
+  const wordGap = `(?:[ \\t]+|[ \\t]*${lineBreak})`
+  const addressedRequest = `(?:${request}|[,，:：](?:${gap}(?:${request}|${imperative})|[^.!?;。！？；—–\\n]*[?？]))`
   const ask = new RegExp(
-    `(?:${address}[ \\t]*${addressedRequest}|` +
-      `(?:please|can|could|would|will)[ \\t]+${address}(?:[ \\t]|[,，:：]))`,
+    `(?:${address}${gap}${addressedRequest}|` +
+      `(?:please|can|could|would|will)${wordGap}${address}(?:[ \\t]|[,，:：]))`,
     'iuy'
   )
   return clauses.some((start) => {

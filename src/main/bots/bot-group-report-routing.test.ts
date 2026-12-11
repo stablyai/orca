@@ -410,9 +410,21 @@ it('honors a recipient stop recorded at the sequence of the report source', asyn
   expect(host.deliveries.map(({ sessionId }) => sessionId)).toEqual([SCOUT])
 })
 
-it('does not turn a status sentence into an invitation across a long gap', async () => {
+it.each([
+  ['8,000 spaces', `Writer${' '.repeat(8_000)}has finished.`],
+  [
+    '8,000 masked log lines',
+    [
+      'Writer',
+      '```text',
+      ...Array(8_000).fill('Build step finished.'),
+      '```',
+      'has finished.'
+    ].join('\n')
+  ],
+  ['a paragraph break', 'Writer,\n\nplease verify artifacts.']
+])('does not read an invitation across %s', async (_label, report) => {
   const host = await setup({ autoRouting: ROUTE_CONFIG })
-  const report = `Writer${' '.repeat(8_000)}has finished.`
   const id = await finishReport(host, await startRun(host), report)
   await finishRouter(
     host,
@@ -420,7 +432,9 @@ it('does not turn a status sentence into an invitation across a long gap', async
     '{"topic":"new","recipientBotIds":["writer"]}'
   )
   await host.settle(id)
+  expect(host.routedPrompts[0]).toContain('"addressedRecipientIds":[]')
   expect(host.groups.store.message(id)?.turns).toEqual([])
+  expect(host.deliveries.map(({ sessionId }) => sessionId)).toEqual([SCOUT])
 })
 
 it.each(['- ', '* ', '1. '])('invites an addressed member in a %s list item', async (marker) => {
@@ -717,7 +731,13 @@ it.each([
   ],
   ["Writer's turn is next — Release Bot, please check.", 'Release Bot'],
   ["Writer's turn is next – Release Bot, please check.", 'Release Bot'],
-  ['Build passed. QA.Writer, please check.', 'QA.Writer']
+  ['Build passed. QA.Writer, please check.', 'QA.Writer'],
+  ['Writer,\nplease verify artifacts.', 'Writer'],
+  ['Writer\nplease verify artifacts.', 'Writer'],
+  ['Writer:\r\n\tverify artifacts.', 'Writer'],
+  ['Please\nWriter, verify artifacts.', 'Writer'],
+  ['Please\nWriter confirm the release.', 'Writer'],
+  ['Writer,\ncould you verify the artifacts?', 'Writer']
 ])('invites a member directly addressed outside quotes in %j', async (body, writerName) => {
   const host = await setup({ autoRouting: ROUTE_CONFIG }, undefined, writerName)
   const topic = host.topic('status')
