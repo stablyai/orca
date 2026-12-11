@@ -177,10 +177,14 @@ export function isNoopMainOwnedWholePatch(
 }
 
 /** Fields main's secondary-window fence unconditionally discards on debounced patches. */
-const SECONDARY_DISCARDED_PATCH_FIELDS: ReadonlySet<string> = new Set([
+const SEAM_SECONDARY_DISCARDED_PATCH_FIELDS = [
   'activeTabId',
   ...SECONDARY_PRESERVED_GLOBAL_FIELDS
-])
+] as const
+
+const SECONDARY_DISCARDED_PATCH_FIELDS: ReadonlySet<string> = new Set(
+  SEAM_SECONDARY_DISCARDED_PATCH_FIELDS
+)
 
 export type SecondarySelectionState = {
   activeWorkspaceKey?: WorkspaceKey | PersonWorkspaceKey | null
