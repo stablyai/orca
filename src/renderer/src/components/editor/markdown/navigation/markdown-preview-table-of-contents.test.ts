@@ -7,6 +7,10 @@ function tocIds(items: MarkdownTocItem[]): string[] {
   return items.flatMap((item) => [item.id, ...tocIds(item.children)])
 }
 
+function titles(items: MarkdownTocItem[]): string[] {
+  return items.flatMap((item) => [item.title, ...titles(item.children)])
+}
+
 it.each([
   [
     'a heading footnote reference',
@@ -61,10 +65,23 @@ it('titles read as written, without footnote numbers or rendered math', () => {
   const markdown =
     '## Setup[^note]\n\n## Energy $E = mc^2$\n\n## A <em>B</em>\n\n## Line<br>break\n\n[^note]: Note.\n'
 
-  expect(buildMarkdownPreviewTableOfContents(markdown).map(({ title }) => title)).toEqual([
+  expect(titles(buildMarkdownPreviewTableOfContents(markdown))).toEqual([
     'Setup',
     'Energy $E = mc^2$',
     'A B',
     'Line break'
+  ])
+})
+
+it('ends a title where raw HTML pulled later blocks into the heading', () => {
+  const markdown =
+    '## Using <ul> lists\n\n## The <table> element\n\ntext\n\n## Next\n\n### Sub\n\n## Another\n'
+
+  expect(titles(buildMarkdownPreviewTableOfContents(markdown))).toEqual([
+    'Using lists',
+    'The element',
+    'Next',
+    'Sub',
+    'Another'
   ])
 })
