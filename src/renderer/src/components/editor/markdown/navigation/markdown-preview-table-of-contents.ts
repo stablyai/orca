@@ -58,7 +58,10 @@ function headingTitleText(heading: Element, sourceEnd: number): string {
   const append = (node: Nodes): void => {
     const start = node.position?.start.offset
     // The generated footnote section has no source position, so it is cut by its marker.
-    const generated = node.type === 'element' && node.properties.dataFootnotes !== undefined
+    const generated =
+      node.type === 'element' &&
+      node.properties.dataFootnotes !== undefined &&
+      node.position === undefined
     if (ended || generated || (start !== undefined && start >= sourceEnd)) {
       ended = true
       return
