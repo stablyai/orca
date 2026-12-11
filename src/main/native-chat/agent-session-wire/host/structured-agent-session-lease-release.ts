@@ -13,6 +13,7 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import type { StructuredAgentSessionEndedEvent } from '../providers/structured-agent-session-adapter'
 import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
 import type { QueuePauseReason } from '../../agent-session-journal/queued-messages/queued-message-pause'
+import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   orchestrationMailNotice,
   USER_MESSAGE_SOURCE
@@ -23,11 +24,19 @@ export type StructuredAgentSessionLeaseStore = Pick<
   'getRecord' | 'updateRecord'
 >
 
+function personSend(submission: AgentJournalSubmission): boolean {
+  return (
+    submission.source?.kind === USER_MESSAGE_SOURCE.kind ||
+    (submission.source === undefined && submission.origin === 'client')
+  )
+}
+
 /** Whether a chat holds only other agents' mail: no pause `blocks`, no card a person queued, and no
- *  person's send pending. A read that fails proves nothing, so it holds. */
+ *  pending send `pendingBlocks` (by default, a person's). A read that fails proves nothing, so it holds. */
 export async function holdsOnlyAgentMail(
   journal: Pick<AgentSessionJournal, 'queuedMessages' | 'reads'>,
-  blocks: (reason: QueuePauseReason) => boolean
+  blocks: (reason: QueuePauseReason) => boolean,
+  pendingBlocks: (submission: AgentJournalSubmission) => boolean = personSend
 ): Promise<boolean> {
   return Promise.all([
     journal.queuedMessages.pauses(),
@@ -37,11 +46,7 @@ export async function holdsOnlyAgentMail(
     ([pauses, cards, pending]) =>
       !pauses.some((pause) => blocks(pause.reason)) &&
       !cards.some((card) => !orchestrationMailNotice(card.body.from)) &&
-      !pending.some(
-        (submission) =>
-          submission.source?.kind === USER_MESSAGE_SOURCE.kind ||
-          (submission.source === undefined && submission.origin === 'client')
-      ),
+      !pending.some(pendingBlocks),
     () => false
   )
 }

@@ -73,7 +73,12 @@ async function botChatMayLiftRestartHold(
   journal: Pick<AgentSessionJournal, 'queuedMessages' | 'reads'>
 ): Promise<boolean> {
   return (
-    (await holdsOnlyAgentMail(journal, (reason) => reason !== 'restarted')) &&
+    (await holdsOnlyAgentMail(
+      journal,
+      (reason) => reason !== 'restarted',
+      // Only agent mail may start it: not a person's send, nor the host's own (an idle compaction).
+      (submission) => submission.source?.kind !== 'agent'
+    )) &&
     (await journal.reads.orcaStopCut().then(
       (cut) => cut === null,
       () => false
