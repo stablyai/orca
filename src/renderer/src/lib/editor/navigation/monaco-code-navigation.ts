@@ -3,6 +3,7 @@ import { useAppStore } from '@/store/index'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { findIndexedFolderWorkspaceOwner } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { buildWorkspaceFileContext } from '@/runtime/files/workspace-file-host-routing'
 import { searchRuntimeFiles } from '@/runtime/files/search/runtime-file-search-client'
@@ -89,7 +90,7 @@ function resolveWorktreeRoot(
   if (worktree?.path) {
     return worktree.path
   }
-  const folderWorkspace = findIndexedFolderWorkspaceOwner(state.folderWorkspaces, worktreeId)
+  const folderWorkspace = findIndexedFolderWorkspaceOwner(selectFolderWorkspaces(state), worktreeId)
   if (folderWorkspace?.folderPath) {
     return folderWorkspace.folderPath
   }
