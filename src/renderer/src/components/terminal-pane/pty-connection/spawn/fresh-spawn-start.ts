@@ -3,7 +3,7 @@ import { armPaneOwnerRetry, isPaneOwnerRefusal } from '../host-ownership/pane-ow
 import type { SpawnDeferralReason } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { useAppStore } from '@/store/index'
-import { hasWorktreeTeardownStarted } from '@/store/slices/worktrees/teardown/worktree-delete-state-types'
+import { isWorktreeRemovalPendingOrFailed } from '@/components/sidebar/workspace-actions/deletion/worktree-delete-state-host-match'
 import { hasPtySerializer } from '../../snapshots/pty-buffer-serializer'
 import { writeTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 
@@ -38,8 +38,10 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
       console.error('[terminal] refused a window start of a pane main starts', session.cacheKey)
       return Promise.resolve(null)
     }
-    const deleting = useAppStore.getState().deleteStateByWorktreeId?.[session.deps.worktreeId]
-    if (effectiveStartup?.resumeSource?.cancelled || hasWorktreeTeardownStarted(deleting)) {
+    if (
+      effectiveStartup?.resumeSource?.cancelled ||
+      isWorktreeRemovalPendingOrFailed(useAppStore.getState(), session.deps.worktreeId)
+    ) {
       // Cancelled starts and removed workspaces must release ownership without reconnecting.
       releaseDeferredCwdFence(session)
       return Promise.resolve(null)

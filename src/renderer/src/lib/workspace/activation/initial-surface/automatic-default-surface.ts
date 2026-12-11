@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { isWorktreeRemovalPendingOrFailed } from '@/components/sidebar/workspace-actions/deletion/worktree-delete-state-host-match'
 import { shouldAutoCreateInitialTerminal } from '@/lib/workspace/activation/initial-surface/initial-terminal'
 import { hasSplitLandingGroup } from '@/store/slices/tabs/split-landing-groups'
 
@@ -8,8 +9,10 @@ export function shouldSeedDefaultSurface(
   renderableTabCount: number,
   hasPersistedTerminalState = false
 ): boolean {
+  const state = useAppStore.getState()
   return (
+    !isWorktreeRemovalPendingOrFailed(state, worktreeId) &&
     shouldAutoCreateInitialTerminal(renderableTabCount, hasPersistedTerminalState) &&
-    !hasSplitLandingGroup(useAppStore.getState(), worktreeId)
+    !hasSplitLandingGroup(state, worktreeId)
   )
 }

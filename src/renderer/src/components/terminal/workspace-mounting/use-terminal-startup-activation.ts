@@ -9,6 +9,7 @@ import { hasStructuredAgentLaunchInWorktree } from '@/lib/agent-session/launch/s
 import { isBotPage } from '../../bots/bot-workspace'
 import { isEmptyWorkspaceDefaultSurfacePending } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
+import { isWorktreeRemovalPendingOrFailed } from '@/components/sidebar/workspace-actions/deletion/worktree-delete-state-host-match'
 import { createInitialTerminalThroughLayoutOwner } from '@/store/terminals/tabs/creation/terminal-tab-create-through-layout-owner'
 import type { TerminalColdActivationController } from './terminal-cold-activation'
 
@@ -48,7 +49,8 @@ export function useTerminalStartupActivation(controller: TerminalStartupControll
       !workspaceSessionReady ||
       !terminalStartupRestorationReady ||
       !activeWorktreeId ||
-      activeWorktreeCreationPending
+      activeWorktreeCreationPending ||
+      isWorktreeRemovalPendingOrFailed(useAppStore.getState(), activeWorktreeId)
     ) {
       return
     }

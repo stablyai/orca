@@ -18,6 +18,7 @@ import type { AppState } from '../../../types'
 import { findPendingWorktreeCreationId } from '@/lib/workspace/creation/pending-worktree-creation'
 import { hasStructuredAgentLaunchInWorktree } from '@/lib/agent-session/launch/structured-agent-session-launch-status'
 import { isEmptyWorkspaceDefaultSurfacePending } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
+import { isWorktreeRemovalPendingOrFailed } from '@/components/sidebar/workspace-actions/deletion/worktree-delete-state-host-match'
 import { hasRecordIndependentRenderableTab } from '../../../slices/tabs/tabs-reconciliation'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
@@ -235,7 +236,8 @@ export function createInitialTerminalThroughLayoutOwner(
 ): boolean {
   if (
     !ORCA_LAYOUT_OWNER_IS_MAIN ||
-    runtimeEnvironmentIdUnlessTwin(getState(), worktreeId) !== null
+    runtimeEnvironmentIdUnlessTwin(getState(), worktreeId) !== null ||
+    isWorktreeRemovalPendingOrFailed(getState(), worktreeId)
   ) {
     return false
   }
@@ -246,6 +248,7 @@ export function createInitialTerminalThroughLayoutOwner(
     const state = getState()
     if (
       state.activeWorktreeId !== worktreeId ||
+      isWorktreeRemovalPendingOrFailed(state, worktreeId) ||
       state.tabsByWorktree[worktreeId]?.length ||
       isEmptyWorkspaceDefaultSurfacePending(worktreeId) ||
       hasRecordIndependentRenderableTab(state, worktreeId) ||

@@ -26,6 +26,7 @@ import {
 import { applyDefaultTerminalTabs } from '@/lib/workspace/activation/initial-surface/worktree-default-terminal-tabs'
 import { openDefaultAgentChatInEmptyWorkspace } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-agent-chat'
 import { isEmptyWorkspaceDefaultSurfacePending } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
+import { isWorktreeRemovalPendingOrFailed } from '@/components/sidebar/workspace-actions/deletion/worktree-delete-state-host-match'
 import { findPendingWorktreeCreationId } from '../../creation/pending-worktree-creation'
 
 function getSetupRunnerCommandPlatformForLaunch(setup: WorktreeSetupLaunch): 'windows' | 'posix' {
@@ -52,6 +53,7 @@ export function reseedGatedEmptyWorkspace(
   if (
     callerProvidesSurface === true ||
     isEmptyWorkspaceDefaultSurfacePending(workspaceKey) ||
+    isWorktreeRemovalPendingOrFailed(state, workspaceKey, executionHostId) ||
     state.activeWorktreeId !== workspaceKey ||
     (executionHostId !== undefined && state.activeWorkspaceExecutionHostId !== executionHostId)
   ) {
@@ -87,6 +89,9 @@ export function ensureWorktreeHasInitialTerminal(
     store.settings !== undefined || store.repos !== undefined || store.worktreesByRepo !== undefined
       ? store
       : useAppStore.getState()
+  if (isWorktreeRemovalPendingOrFailed(ownerState, worktreeId, opts?.executionHostId)) {
+    return null
+  }
   let sequencedStartup = startup
   let wrappedSetupCommandStr: string | undefined
 
