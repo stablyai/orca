@@ -265,12 +265,25 @@ export function RowName({ name }: { name: string | BotConnectorTitle }): React.R
 /** The fix when the row needs the owner, else its status, if any. */
 export function RowFixOrStatus({
   props,
-  onOpen
+  onOpen,
+  fallbackFocusRef
 }: {
   props: BotConnectorRowFrameProps
   onOpen: () => void
+  fallbackFocusRef?: React.RefObject<HTMLElement | null>
 }): React.JSX.Element | null {
   const { fix, actions } = props
+  const fixFocused = useRef(false)
+  const hasFix = Boolean(fix && !fix.listOnly)
+  useEffect(() => {
+    if (!hasFix && fixFocused.current) {
+      fixFocused.current = false
+      const active = document.activeElement
+      if (!active || active === document.body) {
+        fallbackFocusRef?.current?.focus({ preventScroll: true })
+      }
+    }
+  }, [hasFix, fallbackFocusRef])
   if (fix && !fix.listOnly) {
     return (
       <span className="relative shrink-0">
@@ -278,6 +291,14 @@ export function RowFixOrStatus({
           variant={actions ? 'outline' : 'link'}
           size="xs"
           disabled={fix.disabled}
+          onFocus={() => {
+            fixFocused.current = true
+          }}
+          onBlur={(event) => {
+            if (event.currentTarget.isConnected) {
+              fixFocused.current = false
+            }
+          }}
           onClick={() => {
             if (fix.opensRow) {
               onOpen()

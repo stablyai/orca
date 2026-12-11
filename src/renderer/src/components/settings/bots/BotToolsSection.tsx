@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react'
+import React, { useEffect, useId, useRef, useState } from 'react'
 import { ChevronDown, Plus, Puzzle, Trash2, Wrench } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -49,9 +49,23 @@ function OwnToolRow(props: {
       .catch((error: unknown) => toast.error(botToolErrorMessage(error)))
       .finally(() => setBusy(false))
   }
+  const checking = !tool.signIn && !keyFix && problem?.kind === 'unconfirmed' && !problem.detail
   // A problem the sign-in doesn't explain: the server won't start, or the check didn't finish.
-  const other = problem && problem.kind !== 'sign-in' && !keyFix ? problem : undefined
+  const other =
+    !checking && problem && problem.kind !== 'sign-in' && !keyFix ? problem : undefined
   const otherText = botToolProblemText(other, t)
+  const editButtonRef = useRef<HTMLButtonElement>(null)
+  const checkAgainFocused = useRef(false)
+  const hasCheckAgain = Boolean(other)
+  useEffect(() => {
+    if (!hasCheckAgain && checkAgainFocused.current) {
+      checkAgainFocused.current = false
+      const active = document.activeElement
+      if (!active || active === document.body) {
+        editButtonRef.current?.focus({ preventScroll: true })
+      }
+    }
+  }, [hasCheckAgain])
   const signInPicker =
     !keyFix && signIn.action?.choices ? (
       <ConnectorPageBrowserPicker
@@ -82,6 +96,7 @@ function OwnToolRow(props: {
             }
           : null
       }
+      checking={checking}
       notice={
         keyFix ? (
           <ConnectorStatus label={keyFix.line} tone="attention" checking={false} />
@@ -109,11 +124,30 @@ function OwnToolRow(props: {
           {tool.detail}
         </p>
         {other ? (
-          <Button variant="ghost" size="xs" disabled={busy} onClick={retryBotToolCheck}>
+          <Button
+            variant="ghost"
+            size="xs"
+            disabled={busy}
+            onClick={retryBotToolCheck}
+            onFocus={() => {
+              checkAgainFocused.current = true
+            }}
+            onBlur={(event) => {
+              if (event.currentTarget.isConnected) {
+                checkAgainFocused.current = false
+              }
+            }}
+          >
             {t('settings.bots.tools.details.checkAgain', 'Check again')}
           </Button>
         ) : null}
-        <Button variant="ghost" size="xs" disabled={busy} onClick={() => setEditing(true)}>
+        <Button
+          ref={editButtonRef}
+          variant="ghost"
+          size="xs"
+          disabled={busy}
+          onClick={() => setEditing(true)}
+        >
           {t('settings.bots.edit', 'Edit')}
         </Button>
         <AddBotToolDialog bot={bot} name={tool.name} open={editing} onOpenChange={setEditing} />
@@ -140,7 +174,7 @@ function OwnToolRow(props: {
         <p
           className={cn(
             'mt-2 text-xs leading-5 text-muted-foreground',
-            !botToolProblemOwnWords(other) && 'font-mono'
+            !botToolProblemOwnWords(other) && other?.kind !== 'unconfirmed' && 'font-mono'
           )}
         >
           {otherText}
