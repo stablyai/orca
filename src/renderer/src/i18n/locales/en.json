@@ -3904,6 +3904,7 @@
         "chatOpenHideDetails": "Hide details"
       },
       "ephemeralVmWorktreeCreation": {
+        "pinnedSourceRequiresNewBranch": "This VM recipe requires a new branch and does not support per-repository base overrides.",
         "sparseCheckoutUnsupported": "Provisioned-root recipes do not support sparse checkout."
       },
       "worktreeJumpNavigation": {
@@ -29711,6 +29712,8 @@
       "runtimeNotFound": "Unknown ephemeral VM runtime: {{runtimeId}}",
       "runtimeRepoMissing": "Ephemeral VM runtime has no repo id: {{runtimeId}}",
       "provisionCancelled": "Provisioning cancelled.",
+      "pinnedSourceChanged": "The VM recipe source settings changed. Open the composer again and retry.",
+      "pinnedSourceUnresolved": "This recipe requires a remote branch with a supported Git URL. Select a remote branch and try again.",
       "startRefUnresolved": "Could not resolve provisioned-root start ref: {{ref}}",
       "defaultStartRefUnresolved": "Could not resolve a default provisioned-root start ref.",
       "recipeExited": "Recipe exited with code {{exitCode}}.",

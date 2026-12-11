@@ -32,6 +32,22 @@ async function prepareEphemeralVmRecipeRequest(
   recipe: NonNullable<WorktreeCreationRequest['ephemeralVmRecipe']>
 ): Promise<WorktreeCreationRequest | null> {
   const store = useAppStore.getState()
+  const pinSourceRef = recipe.checkoutMode !== 'provisioned-root' && recipe.pinSourceRef === true
+  if (
+    pinSourceRef &&
+    (request.branchIntent === 'open-existing' ||
+      request.branchIntent === 'open-existing-v2' ||
+      Object.keys(request.memberBaseBranches ?? {}).length > 0)
+  ) {
+    store.updatePendingWorktreeCreation(creationId, {
+      status: 'error',
+      error: translate(
+        'auto.lib.ephemeralVmWorktreeCreation.pinnedSourceRequiresNewBranch',
+        'This VM recipe requires a new branch and does not support per-repository base overrides.'
+      )
+    })
+    return null
+  }
   if (recipe.checkoutMode === 'provisioned-root' && request.sparseCheckout) {
     store.updatePendingWorktreeCreation(creationId, {
       status: 'error',
@@ -57,7 +73,8 @@ async function prepareEphemeralVmRecipeRequest(
       recipeId: recipe.recipeId,
       projectId: resolvePortableEphemeralVmProjectId(sourceRepo) ?? recipe.projectId,
       workspaceName: request.name,
-      ...(recipe.checkoutMode === 'provisioned-root'
+      pinSourceRef,
+      ...(recipe.checkoutMode === 'provisioned-root' || pinSourceRef
         ? {
             branch: request.branchNameOverride ?? request.name,
             ...(request.baseBranch ? { ref: request.baseBranch } : {})
@@ -103,7 +120,12 @@ async function prepareEphemeralVmRecipeRequest(
     repoId: preparedTarget.setup.repo.id,
     ...(preparedTarget.checkoutMode === 'provisioned-root'
       ? { baseBranch: request.baseBranch, compareBaseRef: request.compareBaseRef }
-      : getEphemeralVmPortableBaseSelection(request)),
+      : preparedTarget.expectedRefHead
+        ? {
+            baseBranch: preparedTarget.expectedRefHead,
+            branchIntent: request.branchIntent === 'create-exact' ? 'create-exact' : 'create-new'
+          }
+        : getEphemeralVmPortableBaseSelection(request)),
     ephemeralVmRuntimeId: preparedTarget.runtimeId,
     ephemeralVmCheckoutMode: preparedTarget.checkoutMode,
     ...(preparedTarget.expectedRefHead

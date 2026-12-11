@@ -30,7 +30,12 @@ export function getEphemeralVmRecipeTimeoutSeconds(
 export function toEphemeralVmRuntimeRecipeSnapshot(
   recipe: OrcaVmRecipe
 ): Omit<OrcaVmRecipe, 'timeoutSeconds' | 'passEnv'> {
-  const { timeoutSeconds: _timeoutSeconds, passEnv: _passEnv, ...snapshot } = recipe
+  const {
+    timeoutSeconds: _timeoutSeconds,
+    passEnv: _passEnv,
+    pinSourceRef: _pinSourceRef,
+    ...snapshot
+  } = recipe
   return snapshot
 }
 

@@ -344,6 +344,12 @@ Three named deltas change that shape:
   emit `"schemaVersion": 2` with `"checkoutMode": "provisioned-root"`. Fail if the requested schema
   is not `2` rather than falling back to the ordinary shape. Details are in `references/ssh-host.md`.
 
+### Pin the source for an Orca-created worktree
+
+Set `pinSourceRef: true` in a linked-worktree recipe in `orca.yaml` or in its plugin recipe JSON. Orca requires a remote branch with the standard tracking-ref mapping and passes `ORCA_REPO_URL` (without HTTP credentials), `ORCA_REPO_REF` (the upstream `refs/heads/...`), `ORCA_REPO_REF_HEAD` (the pinned commit), and `ORCA_REPO_BRANCH` (the requested new branch name) to create. The remote URL is the remote that owns the selected ref, not necessarily `origin`.
+
+Fetch the requested ref and verify it matches the pin before returning the usual schema-1 result. Make the commit available in `projectRoot`; Orca creates a new worktree at that commit, not at a moving branch name. Reusing an existing branch is not supported with this option. Do not copy unpushed changes or substitute a different ref.
+
 ### The `orca serve` invocation
 
 Inside the environment, in Orca-server mode, run exactly this. These flags are verified; do not

@@ -13,6 +13,9 @@ export const EPHEMERAL_VM_FAILURE_COPY = {
     'Orca stopped while this VM was being created. Destroy it to release any provider resources.',
   startRefUnresolved: 'Could not resolve provisioned-root start ref: {{ref}}',
   defaultStartRefUnresolved: 'Could not resolve a default provisioned-root start ref.',
+  pinnedSourceChanged: 'The VM recipe source settings changed. Open the composer again and retry.',
+  pinnedSourceUnresolved:
+    'This recipe requires a remote branch with a supported Git URL. Select a remote branch and try again.',
   recipeExited: 'Recipe exited with code {{exitCode}}.',
   recipeExitedWithoutCode: 'Recipe exited with code unknown.',
   recipeResultMissing: 'Recipe produced no JSON result.',

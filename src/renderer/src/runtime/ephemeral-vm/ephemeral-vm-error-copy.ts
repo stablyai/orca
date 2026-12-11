@@ -58,6 +58,10 @@ const COPY: Record<EphemeralVmFailureCode, (params: Params | undefined) => strin
   },
   defaultStartRefUnresolved: () =>
     translate('ephemeralVm.errors.defaultStartRefUnresolved', EN.defaultStartRefUnresolved),
+  pinnedSourceChanged: () =>
+    translate('ephemeralVm.errors.pinnedSourceChanged', EN.pinnedSourceChanged),
+  pinnedSourceUnresolved: () =>
+    translate('ephemeralVm.errors.pinnedSourceUnresolved', EN.pinnedSourceUnresolved),
   recipeExited: (p) => {
     const exitCode = num(p, 'exitCode')
     return exitCode === null

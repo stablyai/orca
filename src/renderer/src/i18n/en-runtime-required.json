@@ -3643,6 +3643,8 @@
       "runtimeNotFound": "Unknown ephemeral VM runtime: {{runtimeId}}",
       "runtimeRepoMissing": "Ephemeral VM runtime has no repo id: {{runtimeId}}",
       "sshTargetRemoveFailed": "Failed to remove the hidden SSH target.",
+      "pinnedSourceChanged": "The VM recipe source settings changed. Open the composer again and retry.",
+      "pinnedSourceUnresolved": "This recipe requires a remote branch with a supported Git URL. Select a remote branch and try again.",
       "startRefUnresolved": "Could not resolve provisioned-root start ref: {{ref}}",
       "suspendExited": "Suspend exited with code {{exitCode}}.",
       "suspendExitedWithoutCode": "Suspend exited with code unknown."
