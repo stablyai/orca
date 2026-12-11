@@ -44,21 +44,22 @@ function askState(rows: readonly Question[], undelivered: (itemId: string) => bo
 
 /** The epoch's newest `limit` asks, newest first. */
 export function readJournalDomainBotAsks(scope: JournalSqlScope, limit: number): JournalBotAsk[] {
-  const page = scope.db.prepare(`SELECT sequence,sequence_index,ordinal,payload_json
-    FROM journal_items INDEXED BY journal_items_visible_position
-    WHERE session_id=? AND epoch=? AND hidden=0 AND kind='question'
-    AND (sequence,sequence_index,ordinal)<(?,?,?)
-    ORDER BY sequence DESC,sequence_index DESC,ordinal DESC LIMIT ${PAGE}`)
+  // The kind index reaches question rows only, so a chat's other rows are never read. An ordinal
+  // is fixed when a row is first written, so it orders asks by when they were raised.
+  const page = scope.db.prepare(`SELECT ordinal,payload_json
+    FROM journal_items INDEXED BY journal_items_kind
+    WHERE session_id=? AND epoch=? AND hidden=0 AND kind='question' AND ordinal<?
+    ORDER BY ordinal DESC LIMIT ${PAGE}`)
   const marker = scope.db.prepare(
     'SELECT 1 FROM journal_items WHERE session_id=? AND epoch=? AND item_id=? AND hidden=0'
   )
   const asks = new Map<string, Question[]>()
-  let position = [Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER]
+  let position = Number.MAX_SAFE_INTEGER
   read: for (;;) {
-    const rows = page.all(...scope.prefix, ...position)
+    const rows = page.all(...scope.prefix, position)
     for (const row of rows) {
       const read = scope.examined(row)
-      position = [Number(read.sequence), Number(read.sequence_index), Number(read.ordinal)]
+      position = Number(read.ordinal)
       const item = scope.decode<Question>(read.payload_json)
       const key = askKey(item.itemId)
       const ask = asks.get(key)

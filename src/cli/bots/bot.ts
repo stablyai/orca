@@ -15,6 +15,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
 import { formatBotChats, type BotChatsResult } from './bot-chats-format'
 import { formatBotAsks, type BotAsksResult } from './bot-asks-format'
+import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { orcaCloudNeedsSignIn } from '../../shared/bots/host-orca-sign-in'
 
 export function formatBot(bot: Bot): string {
@@ -124,7 +125,8 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, (value) => formatBotChats(value))
   },
   'bot asks': async ({ client, json }) => {
-    const result = await callBots<BotAsksResult>(client, 'bots.asks', callerChat())
+    const botToken = readInjectedBotToken()
+    const result = await callBots<BotAsksResult>(client, 'bots.asks', botToken ? { botToken } : {})
     printResult(result, json, (value) => formatBotAsks(value))
   },
   'bot chats open': async ({ flags, client, json }) => {

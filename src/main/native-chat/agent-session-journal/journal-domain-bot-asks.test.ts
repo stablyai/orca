@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import Database from '../../sqlite/sync-database'
 import type {
   AgentJournalItemBody,
@@ -56,8 +56,7 @@ const undelivered = (clientMessageId: string): Row => ({
   }
 })
 
-function asksOf(rows: readonly Row[], limit = 20) {
-  const db = new Database(':memory:')
+function asksOf(rows: readonly Row[], limit = 20, db = new Database(':memory:')) {
   migrateJournalDomainSchema(db)
   db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
     VALUES('chat','workspace','epoch',?,1)`).run(rows.length + 1)
@@ -85,6 +84,8 @@ describe('bot asks', () => {
   it('tells answered from answered-not-delivered and cancelled', async () => {
     expect(
       await asksOf([
+        // Saved before hosts recorded why a prompt was cancelled.
+        ask('claude-prompt:s:0', 'Old one?', { ...pending, state: 'cancelled', resolvedAt: 1 }),
         ask('claude-prompt:s:1', 'Ship it?', resolved),
         ask('claude-prompt:s:2', 'Rename it?', resolved),
         undelivered('claude-prompt:s:2'),
@@ -95,7 +96,8 @@ describe('bot asks', () => {
       ['Which branch?', 'pending'],
       ['Keep the fade?', 'cancelled:dismissed'],
       ['Rename it?', 'answered-not-delivered'],
-      ['Ship it?', 'answered']
+      ['Ship it?', 'answered'],
+      ['Old one?', 'cancelled']
     ])
   })
 
@@ -125,6 +127,23 @@ describe('bot asks', () => {
     ).toEqual([
       ['Scope?', 'cancelled:dismissed'],
       ['Token?', 'answered']
+    ])
+  })
+
+  it('reaches question rows through the kind index, never the rest of the chat', async () => {
+    const db = new Database(':memory:')
+    const prepare = vi.spyOn(db, 'prepare')
+    await asksOf([ask('claude-prompt:s:1', 'Ship it?', resolved)], 20, db)
+    const sql = prepare.mock.calls.map(([text]) => text).find((text) => text.includes("'question'"))
+    const binds = Array.from({ length: sql?.split('?').length ?? 1 }, () => 0).slice(1)
+    const plan = db
+      .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+      .all(...binds)
+      .map((step) => (step as { detail: string }).detail)
+    expect(plan).toEqual([
+      expect.stringMatching(
+        /USING INDEX journal_items_kind \(session_id=\? AND epoch=\? AND kind=\? AND ordinal<\?\)/
+      )
     ])
   })
 
