@@ -12,6 +12,22 @@ export const JIRA_COMMAND_SPECS: CommandSpec[] = [
     notes: ['Reports saved connections, not verified Jira access or agent MCP authentication.']
   },
   {
+    path: ['jira', 'configure'],
+    summary: 'Choose the field Orca uses for issue descriptions on one Jira site',
+    usage:
+      'orca jira configure --site <id> --description-field <description|customfield_id> [--json]',
+    allowedFlags: [...SITE_FLAGS, 'description-field'],
+    examples: [
+      'orca jira configure --site <id> --description-field customfield_22102',
+      'orca jira configure --site <id> --description-field description'
+    ],
+    notes: [
+      'Uses a multi-line text field for issue detail reads and --body/--body-file creates on this site.',
+      'The setting belongs to the execution host that stores this Jira connection. For an SSH or paired server, run this command on that host.',
+      'Does not change any Jira issue or credential. Pass description to restore the standard field.'
+    ]
+  },
+  {
     path: ['jira', 'issue'],
     summary: 'Read a Jira issue',
     usage: 'orca jira issue <key> [--site <id>] [--json]',

@@ -1,3 +1,4 @@
+import { isJiraDescriptionField } from '../../../../shared/jira/jira-description-field'
 import type {
   JiraAuthType,
   JiraConnectionStatus,
@@ -63,7 +64,10 @@ function parseJiraSite(value: unknown): JiraSite | null {
     displayName: value.displayName,
     accountId: value.accountId,
     authType: isJiraAuthType(value.authType) ? value.authType : undefined,
-    apiBaseUrl: typeof value.apiBaseUrl === 'string' ? value.apiBaseUrl : undefined
+    apiBaseUrl: typeof value.apiBaseUrl === 'string' ? value.apiBaseUrl : undefined,
+    descriptionField: isJiraDescriptionField(value.descriptionField)
+      ? value.descriptionField
+      : undefined
   }
   return site
 }

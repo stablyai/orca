@@ -17,7 +17,9 @@ export function useTaskPageJiraCreationProjects(model: TaskPageJiraCreationState
   const {
     availableJiraIssueTypes,
     availableJiraProjects,
+    jiraSites,
     jiraCreateFields,
+    newJiraIssueBody,
     newJiraIssueCustomFieldValues,
     newJiraIssueProjectComboboxOpen,
     newJiraIssueProjectId,
@@ -60,6 +62,9 @@ export function useTaskPageJiraCreationProjects(model: TaskPageJiraCreationState
   const newJiraIssueTargetProjectSelectionKey = newJiraIssueTargetProject
     ? getJiraProjectSelectionKey(newJiraIssueTargetProject)
     : ''
+  const newJiraIssueDescriptionField =
+    jiraSites.find((site) => site.id === newJiraIssueTargetProject?.siteId)?.descriptionField ??
+    'description'
   const { newJiraIssueAssignee, setNewJiraIssueAssignee } = useJiraCreateAssignee(
     model.providerRuntimeContextKey,
     newJiraIssueTargetProjectSelectionKey
@@ -71,16 +76,23 @@ export function useTaskPageJiraCreationProjects(model: TaskPageJiraCreationState
       null,
     [availableJiraIssueTypes, newJiraIssueTypeId]
   )
-  const visibleJiraCreateFields = useMemo(
-    () => jiraCreateFields.filter(isVisibleJiraCreateField),
-    [jiraCreateFields]
-  )
+  const visibleJiraCreateFields = useMemo(() => {
+    const hasDescriptionMetadata = jiraCreateFields.some(
+      (field) => typeof field.isDescription === 'boolean'
+    )
+    // Only older hosts need the cached site mapping to identify the body field.
+    return jiraCreateFields.filter((field) =>
+      isVisibleJiraCreateField(field, hasDescriptionMetadata ? null : newJiraIssueDescriptionField)
+    )
+  }, [jiraCreateFields, newJiraIssueDescriptionField])
   const hasMissingJiraCreateField = useMemo(
     () =>
+      (jiraCreateFields.some((field) => field.isDescription && field.required) &&
+        !newJiraIssueBody.trim()) ||
       visibleJiraCreateFields.some(
         (field) => !(newJiraIssueCustomFieldValues[field.key] ?? '').trim()
       ),
-    [newJiraIssueCustomFieldValues, visibleJiraCreateFields]
+    [jiraCreateFields, newJiraIssueBody, newJiraIssueCustomFieldValues, visibleJiraCreateFields]
   )
   useEffect(() => {
     if (!newJiraIssueProjectComboboxOpen) {
@@ -183,7 +195,11 @@ export function useTaskPageJiraCreationProjects(model: TaskPageJiraCreationState
     handleNewJiraIssueProjectComboboxOpenChange
   nextModel.handleNewJiraIssueProjectSelect = handleNewJiraIssueProjectSelect
   nextModel.handleNewJiraIssueProjectTriggerKeyDown = handleNewJiraIssueProjectTriggerKeyDown
-  return Object.assign(nextModel, { newJiraIssueAssignee, setNewJiraIssueAssignee })
+  return Object.assign(nextModel, {
+    newJiraIssueAssignee,
+    setNewJiraIssueAssignee,
+    newJiraIssueDescriptionField
+  })
 }
 
 export type TaskPageJiraCreationProjectsModel = ReturnType<typeof useTaskPageJiraCreationProjects>

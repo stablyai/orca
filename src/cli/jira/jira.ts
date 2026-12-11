@@ -7,6 +7,7 @@ import type {
   JiraIssueType,
   JiraPriority,
   JiraProject,
+  JiraSite,
   JiraTransition,
   JiraUser
 } from '../../shared/jira/jira-types'
@@ -31,6 +32,7 @@ import {
 import { resolveJiraTarget } from './jira-target'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { JIRA_WRITE_HANDLERS } from './jira-write'
+import { isJiraDescriptionField } from '../../shared/jira/jira-description-field'
 
 function issueTarget(context: HandlerContext) {
   return resolveJiraTarget(context, getRequiredStringFlag(context.flags, 'key'))
@@ -55,13 +57,33 @@ function parseFilter(context: HandlerContext): JiraIssueFilter | undefined {
 
 export const JIRA_HANDLERS: Record<string, CommandHandler> = {
   ...JIRA_WRITE_HANDLERS,
+  'jira configure': async (context) => {
+    getRequiredStringFlag(context.flags, 'site')
+    const descriptionField = getRequiredStringFlag(context.flags, 'description-field').trim()
+    if (!isJiraDescriptionField(descriptionField)) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--description-field must be description or a customfield_<number> ID.'
+      )
+    }
+    const target = await resolveJiraTarget(context)
+    const response = await context.client.call<JiraSite>('jira.configureDescriptionField', {
+      siteId: target.siteId,
+      descriptionField
+    })
+    printResult(
+      response,
+      context.json,
+      (site) => `${site.id}\tdescription field: ${site.descriptionField ?? 'description'}`
+    )
+  },
   'jira connection': async (context) => {
     const response = await context.client.call<JiraConnectionStatus>('jira.status')
     printResult(response, context.json, (status) =>
       [
         ...(status.sites ?? []).map(
           (site) =>
-            `${site.id}\t${site.siteUrl}${status.selectedSiteId === site.id ? '\t(selected)' : ''}`
+            `${site.id}\t${site.siteUrl}${status.selectedSiteId === site.id ? '\t(selected)' : ''}${site.descriptionField ? `\tdescription: ${site.descriptionField}` : ''}`
         ),
         ...(status.credentialError ? [status.credentialError] : []),
         'Saved Orca Jira connections; this does not verify access or agent MCP authentication.'

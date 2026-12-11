@@ -16,7 +16,14 @@ import type {
   JiraSiteSelection
 } from '../../../../shared/jira/jira-types'
 import type { JiraMediaFormat } from '../../../../shared/jira/jira-attachment-image'
-import { connect, disconnect, getStatus, selectSite, testConnection } from '../../../jira/client'
+import {
+  configureSiteDescriptionField,
+  connect,
+  disconnect,
+  getStatus,
+  selectSite,
+  testConnection
+} from '../../../jira/client'
 import { listFavouriteFilters } from '../../../jira/favourite-filters'
 import { addIssueComment, createIssue, updateIssue } from '../../../jira/jira-issue-mutations'
 import { getIssue, getIssueSummary } from '../../../jira/jira-issue-read'
@@ -62,6 +69,13 @@ export class RuntimeJiraCommands {
 
   async jiraSelectSite(siteId: JiraSiteSelection): ReturnType<typeof getStatus> {
     return selectSite(siteId)
+  }
+
+  async jiraConfigureDescriptionField(
+    siteId: string,
+    descriptionField: string
+  ): ReturnType<typeof configureSiteDescriptionField> {
+    return configureSiteDescriptionField(siteId, descriptionField)
   }
 
   async jiraStatus(): ReturnType<typeof getStatus> {

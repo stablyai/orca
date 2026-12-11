@@ -43,6 +43,7 @@ Issue and metadata commands accept `--site <id>` to target one connected Jira si
 
 ```bash
 ORCA jira connection [--json]
+ORCA jira configure --site <id> --description-field <description|customfield_id> [--json]
 ORCA jira issue <key> [--site <id>] [--json]
 ORCA jira list [--filter assigned|reported|all|done] [--limit <n>] [--site <id>] [--json]
 ORCA jira search <jql> [--limit <n>] [--site <id>] [--json]
@@ -149,6 +150,18 @@ A successful empty list means the Jira read completed; API, permission and netwo
 ## Creating issues with required fields
 
 Run `ORCA jira project list`, `ORCA jira project types --project <key>`, and `ORCA jira project fields --project <key> --type <id> --json` before creating an issue. `--project` accepts a project ID or key. Use `--fields-json` for site-specific required fields and repeat `--user-field <key>` for fields containing user IDs; Orca shapes user references for Cloud or Server/DC. Standard project, issue type, title and description use their own flags.
+
+### Sites with a custom description field
+
+Some Jira sites keep the issue body in a multi-line custom text field instead of `description`. When the user has chosen that field, configure it once on the host that stores the Jira connection:
+
+```bash
+ORCA jira configure --site <id> --description-field customfield_22102
+```
+
+Use the actual field ID from `ORCA jira project fields --project <key> --type <id> --json`; do not guess from the field's name. Orca validates that the ID is a multi-line text field. This setting applies to every project on the selected site, survives reconnecting, and changes only Orca's mapping. Detail reads, including the Tasks issue sheet, return that field as `description`; new issues send `--body` or `--body-file` to it. The existing new-issue description editor uses the same mapping. List requests remain metadata-only and load the body when the issue is opened.
+
+Use either the body flag or that custom field in `--fields-json`, not both. Comments still use Jira's comment body. `ORCA jira connection --json` shows the saved mapping. Restore the standard field with `ORCA jira configure --site <id> --description-field description`. For an SSH or paired server, run the configuration command on that host; an agent's forwarded CLI cannot change another host's integration settings.
 
 ## Label edits and uncertain writes
 

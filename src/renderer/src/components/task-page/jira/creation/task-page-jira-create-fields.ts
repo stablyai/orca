@@ -2,13 +2,7 @@ import { buildJiraCreateTextAdf } from '@/components/task-page/jira/creation/jir
 import type { JiraCreateField } from '../../../../../../shared/jira/jira-types'
 
 // 'assignee' is system here because the dialog renders a dedicated picker for it.
-const JIRA_CREATE_SYSTEM_FIELD_KEYS = new Set([
-  'project',
-  'issuetype',
-  'summary',
-  'description',
-  'assignee'
-])
+const JIRA_CREATE_SYSTEM_FIELD_KEYS = new Set(['project', 'issuetype', 'summary', 'assignee'])
 
 export const JIRA_ASSIGNEE_FIELD_KEY = 'assignee'
 
@@ -17,8 +11,16 @@ export function hasJiraAssigneeCreateField(fields: readonly JiraCreateField[]): 
   return fields.some((field) => field.key === JIRA_ASSIGNEE_FIELD_KEY)
 }
 
-export function isVisibleJiraCreateField(field: JiraCreateField): boolean {
-  return field.required && !JIRA_CREATE_SYSTEM_FIELD_KEYS.has(field.key)
+export function isVisibleJiraCreateField(
+  field: JiraCreateField,
+  descriptionField: string | null = 'description'
+): boolean {
+  return (
+    field.required &&
+    field.key !== descriptionField &&
+    !field.isDescription &&
+    !JIRA_CREATE_SYSTEM_FIELD_KEYS.has(field.key)
+  )
 }
 
 /** User fields lack allowedValues; schema type distinguishes scalar/array users from free text. */
