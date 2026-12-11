@@ -1,5 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { formatCursorUsageBucketLabel } from '../../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
 import {
   formatRateLimitWindowChipLabel,
   formatWindowLabel
@@ -78,7 +79,7 @@ export function formatPoolShortLabel(
   t: Translate = translate
 ): string {
   if (!bucket.group) {
-    return bucket.name
+    return formatCursorUsageBucketLabel(bucket.name, t)
   }
   return `${formatPoolGroupLabel(bucket.group, context)} ${formatPoolWindowLabel(bucket, t, now)}`.trim()
 }
@@ -92,5 +93,5 @@ export function formatStatusBarSectionLabel(
 ): string {
   return isGroupedUsagePool(section.window)
     ? formatPoolShortLabel(section.window, poolLabels ?? p.buckets ?? [], now, t)
-    : section.label
+    : formatCursorUsageBucketLabel(section.label, t)
 }

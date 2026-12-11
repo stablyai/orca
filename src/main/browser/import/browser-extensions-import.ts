@@ -31,7 +31,7 @@ import {
   readExtensionSettingsMap
 } from './browser-extensions-discovery'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
-import { translateMain as t } from '../../i18n/main-i18n'
+import { mainI18n, translateMain as t } from '../../i18n/main-i18n'
 
 const EXTENSION_DOWNLOAD_CONCURRENCY = 3
 
@@ -72,11 +72,14 @@ function summarizeInstallError(error: unknown): string {
   return message.length > 140 ? `${sliceAtCodeUnitLimit(message, 137)}…` : message
 }
 
-function formatBatchPromptName(names: readonly string[]): string {
-  if (names.length <= 2) {
-    return names.join(' and ')
+export function formatBatchPromptName(names: readonly string[], lang = mainI18n.language): string {
+  let locale = 'en'
+  try {
+    locale = (lang && Intl.ListFormat.supportedLocalesOf([lang])[0]) || 'en'
+  } catch {
+    // Unsupported or pseudo locale tags fall back to English.
   }
-  return `${names.slice(0, -1).join(', ')}, and ${names.at(-1)}`
+  return new Intl.ListFormat(locale, { type: 'conjunction' }).format(names)
 }
 
 const extensionImportCanceledReason = (): string =>

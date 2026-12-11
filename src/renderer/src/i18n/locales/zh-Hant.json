@@ -16491,6 +16491,16 @@
           "terminalUseSeparateLightTheme": "獨立淺色主題",
           "terminalWordSeparator": "單字分隔符號",
           "windowMaterial": "視窗材質"
+        },
+        "RepositorySourceControlAiLabels": {
+          "customizedForRepo": "已為此存放庫自訂",
+          "usingGlobalSettings": "使用全域設定",
+          "repoCustomPrompt": "存放庫自訂提示詞",
+          "orcaDefaultPrompt": "Orca 預設提示詞",
+          "globalCustomPrompt": "全域自訂提示詞",
+          "noArgs": "無參數",
+          "repoCustomArgs": "存放庫自訂參數",
+          "globalCustomArgs": "全域自訂參數"
         }
       },
       "right": {
@@ -21555,6 +21565,16 @@
           "createWorktree": "建立工作樹",
           "created": "已在 {{repo}} 中建立工作樹 {{name}}",
           "createFailed": "無法在 {{repo}} 中建立工作樹。"
+        },
+        "checksPanel": {
+          "commentTime": {
+            "justNow": "剛剛",
+            "minutesAgo": "{{count}} 分鐘前",
+            "hoursAgo": "{{count}} 小時前",
+            "daysAgo": "{{count}} 天前",
+            "monthsAgo": "{{count}} 個月前",
+            "yearsAgo": "{{count}} 年前"
+          }
         }
       },
       "link": {
@@ -34593,6 +34613,11 @@
   "web": {
     "runtime": {
       "pairServerFirst": "請先將此網頁用戶端與 Orca 伺服器配對。"
+    }
+  },
+  "executionHost": {
+    "detail": {
+      "wslHost": "WSL 主機"
     }
   }
 }

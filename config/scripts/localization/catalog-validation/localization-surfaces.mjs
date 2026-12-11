@@ -54,7 +54,10 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'text', 'prompt-hidden-characters.ts'),
       REPORTED_SKILL_COPY,
       USAGE_STATUS_COPY_ROOT,
-      QUEUE_BATCH_COPY
+      QUEUE_BATCH_COPY,
+      path.join('src', 'shared', 'source-control', 'review-comments', 'pr-comment-time.ts'),
+      path.join('src', 'shared', 'remote-runtime', 'relay', 'relayed-wsl-hosts.ts'),
+      path.join('src', 'shared', 'agent-usage', 'rate-limits', 'cursor-usage-buckets.ts')
     ],
     runtimeRequiredPath: path.join('src', 'renderer', 'src', 'i18n', 'en-runtime-required.json'),
     // Desktop runtimes load built-in catalogs as-is; plural forms CLDR adds beyond `_other` are committed.

@@ -5,6 +5,12 @@ import {
   getLocalExecutionHostLabel,
   type ExecutionHostScope
 } from '../../../../../shared/execution-host/execution-host'
+import {
+  RELAYED_WSL_HOST_DETAIL,
+  formatRelayedWslHostDetail,
+  formatRelayedWslHostLabel,
+  relayedWslHostOf
+} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
@@ -36,18 +42,39 @@ export function translateExecutionHostLabel(label: string, t: Translate = transl
 }
 
 export function translateHostDisplayLabel(
-  host: { label: string; isDefaultLocalLabel?: boolean },
+  host: {
+    id?: string | null
+    hostId?: string | null
+    label: string
+    isDefaultLocalLabel?: boolean
+  },
   t: Translate = translate
 ): string {
-  return host.isDefaultLocalLabel ? translateExecutionHostLabel(host.label, t) : host.label
+  if (host.isDefaultLocalLabel) {
+    return translateExecutionHostLabel(host.label, t)
+  }
+  const relayed = relayedWslHostOf(host.id ?? host.hostId)
+  if (relayed) {
+    const prefix = `${relayed.distro} on `
+    if (host.label.startsWith(prefix)) {
+      const machine = host.label.slice(prefix.length)
+      if (machine) {
+        return formatRelayedWslHostLabel(relayed.distro, machine, t)
+      }
+    }
+  }
+  return host.label
 }
 
-export function translateExecutionHostDetail(detail: string): string {
+export function translateExecutionHostDetail(detail: string, t: Translate = translate): string {
   if (detail === 'Host') {
-    return translate('auto.components.sidebar.hostSection.host', 'Host')
+    return t('auto.components.sidebar.hostSection.host', 'Host')
   }
   if (detail === 'This computer') {
-    return translate('auto.components.sidebar.hostSection.thisComputer', 'This computer')
+    return t('auto.components.sidebar.hostSection.thisComputer', 'This computer')
+  }
+  if (detail === RELAYED_WSL_HOST_DETAIL) {
+    return formatRelayedWslHostDetail(t)
   }
   return detail
 }
