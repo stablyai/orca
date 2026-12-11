@@ -27,7 +27,6 @@ describe('scheduleMainWindowAutoUpdaterSetup', () => {
     vi.resetModules()
     vi.useFakeTimers()
     loadUpdaterService.mockReset()
-    loadUpdaterService.mockImplementation(() => new Promise<never>(() => {}))
     electronApp.removeAllListeners()
   })
   afterEach(() => {
