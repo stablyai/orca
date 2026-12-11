@@ -76,4 +76,16 @@ describe('getProjectRemoteDisplay', () => {
       'https://gitlab.example.com:8929/group/team/repo'
     )
   })
+
+  it('keeps the scheme and port of an explicit http GitHub-style remote', () => {
+    expect(
+      getProjectRemoteDisplay({
+        gitRemoteIdentity: {
+          canonicalKey: 'unused',
+          remoteName: 'origin',
+          remoteUrl: 'http://ghe.example:8080/owner/repo.git'
+        }
+      })?.webUrl
+    ).toBe('http://ghe.example:8080/owner/repo')
+  })
 })

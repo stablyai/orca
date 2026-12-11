@@ -1,7 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
 import { ExternalLink, Github, Gitlab, Terminal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
 import { useAppStore } from '@/store/index'
 import {
@@ -15,10 +13,7 @@ import {
 import { ProviderHostScopeControl } from '../../provider-accounts/ProviderHostScopeControl'
 import { usePreflightCardStatuses } from './source-control-preflight-card-status'
 import { usePreflightHostScope } from './preflight-host-scope'
-import {
-  formatGitHostWebSchemesText,
-  parseGitHostWebSchemesText
-} from './git-host-web-schemes-text'
+import { GitHostWebSchemesField } from './git-host-web-schemes-field'
 import type { PreflightStatusHost } from '@/store/slices/preflight/preflight'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -202,76 +197,6 @@ export function GitHubIntegrationCard(): React.JSX.Element {
         ) : null}
       </ProviderAccountScopeDetails>
     </IntegrationCardShell>
-  )
-}
-
-function GitHostWebSchemesField(): React.JSX.Element {
-  const t = useTranslate()
-  const schemes = useAppStore((s) => s.settings?.gitHostWebSchemes)
-  const updateSettings = useAppStore((s) => s.updateSettings)
-  const [draft, setDraft] = useState(() => formatGitHostWebSchemesText(schemes))
-  const dirtyRef = useRef(false)
-  const editGenerationRef = useRef(0)
-
-  // A completed save returns a fresh object; never clobber text typed after that save started.
-  useEffect(() => {
-    if (!dirtyRef.current) {
-      setDraft(formatGitHostWebSchemesText(schemes))
-    }
-  }, [schemes])
-
-  const persistedText = formatGitHostWebSchemesText(schemes)
-  return (
-    <div className="space-y-1.5">
-      <Label htmlFor="git-host-web-schemes" variant="settings">
-        {t(
-          'auto.components.settings.cli.source.control.integration.cards.git_host_web_schemes_label',
-          'Self-hosted web URL schemes'
-        )}
-      </Label>
-      <p className="text-xs text-muted-foreground">
-        {t(
-          'auto.components.settings.cli.source.control.integration.cards.git_host_web_schemes_help',
-          'When git remotes use SSH but the forge web UI is HTTP-only, list one host per line as host=http (or host=https). The project remote link uses this scheme.'
-        )}
-      </p>
-      <textarea
-        id="git-host-web-schemes"
-        value={draft}
-        rows={3}
-        spellCheck={false}
-        className="w-full resize-y rounded-md border border-border bg-background px-2.5 py-2 font-mono text-xs outline-none placeholder:text-muted-foreground/70 focus-visible:ring-1 focus-visible:ring-ring"
-        placeholder={t(
-          'auto.components.settings.cli.source.control.integration.cards.git_host_web_schemes_placeholder',
-          'gitlab.company.test=http'
-        )}
-        onChange={(event) => {
-          dirtyRef.current = true
-          editGenerationRef.current += 1
-          setDraft(event.target.value)
-        }}
-        onFocus={() => {
-          if (draft === persistedText) {
-            dirtyRef.current = false
-          }
-        }}
-        onBlur={() => {
-          const submitted = draft
-          const next = parseGitHostWebSchemesText(submitted)
-          dirtyRef.current = true
-          const generation = editGenerationRef.current
-          void updateSettings({ gitHostWebSchemes: next })
-            .then(() => {
-              // Normalization can rewrite the text; adopt it unless the user kept typing.
-              if (editGenerationRef.current === generation) {
-                dirtyRef.current = false
-                setDraft(formatGitHostWebSchemesText(next))
-              }
-            })
-            .catch(() => {})
-        }}
-      />
-    </div>
   )
 }
 

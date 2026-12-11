@@ -14253,7 +14253,9 @@
                   "scopeFollowsWorkspace": "Checked with the CLI on the host that runs the open workspace.",
                   "git_host_web_schemes_label": "Self-hosted web URL schemes",
                   "git_host_web_schemes_help": "When git remotes use SSH but the forge web UI is HTTP-only, list one host per line as host=http (or host=https). The project remote link uses this scheme.",
-                  "git_host_web_schemes_placeholder": "gitlab.company.test=http"
+                  "git_host_web_schemes_placeholder": "gitlab.company.test=http",
+                  "git_host_web_schemes_save_failed": "Could not save the web URL schemes.",
+                  "git_host_web_schemes_retry": "Retry"
                 }
               }
             }
