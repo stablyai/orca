@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { link, mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import {
+  currentProcessIdentity,
   currentProcessStartTime,
   errorCode,
   isProcessInstanceAlive,
@@ -24,6 +25,7 @@ type ClaimPayload = {
   token: string
   pid: number
   processStartTimeMs: number | null
+  processIdentity: string | null
   createdAtMs: number
   expiresAtMs: number
 }
@@ -61,6 +63,7 @@ function parseClaimPayload(content: string): ClaimPayload | null {
         typeof obj.processStartTimeMs === 'number' && Number.isFinite(obj.processStartTimeMs)
           ? obj.processStartTimeMs
           : null,
+      processIdentity: typeof obj.processIdentity === 'string' ? obj.processIdentity : null,
       createdAtMs,
       expiresAtMs: obj.expiresAtMs
     }
@@ -101,6 +104,44 @@ async function readClaimFile(
   }
 }
 
+async function releaseClaimFile(
+  stateDir: string,
+  accountKey: string,
+  token: string
+): Promise<boolean> {
+  const lockPath = claimLockPath(stateDir, accountKey)
+  const guarded = await withMuseProbeAccountGuard(stateDir, accountKey, async () => {
+    const current = await readClaimFile(lockPath)
+    if (current.kind === 'missing') {
+      return true
+    }
+    if (current.kind === 'error') {
+      return false
+    }
+    const owner = parseClaimPayload(current.content)
+    if (!owner) {
+      return false
+    }
+    if (owner.token !== token) {
+      return true
+    }
+    return unlink(lockPath).then(
+      () => true,
+      () => false
+    )
+  })
+  return guarded.ok && guarded.value
+}
+
+function retryOrphanedClaimRelease(stateDir: string, accountKey: string, token: string): void {
+  void releaseClaimFile(stateDir, accountKey, token).then((released) => {
+    if (!released) {
+      const timer = setTimeout(() => retryOrphanedClaimRelease(stateDir, accountKey, token), 1_000)
+      timer.unref?.()
+    }
+  })
+}
+
 /**
  * Atomically claims exclusive cross-process ownership of a Muse account probe.
  * Publishes complete claim metadata via staged link/rename and serializes stale-claim recovery,
@@ -125,6 +166,7 @@ export async function acquireMuseProbeClaimLock(
     token,
     pid: process.pid,
     processStartTimeMs: await currentProcessStartTime(),
+    processIdentity: await currentProcessIdentity(),
     createdAtMs: nowMs,
     expiresAtMs: nowMs + ttlMs
   }
@@ -156,7 +198,13 @@ export async function acquireMuseProbeClaimLock(
           return { acquired: false, retryAtMs: existing.expiresAtMs }
         }
         // Expiry alone does not prove a crash; never steal a claim whose owner process is still alive.
-        if (await isProcessInstanceAlive(existing.pid, existing.processStartTimeMs)) {
+        if (
+          await isProcessInstanceAlive(
+            existing.pid,
+            existing.processStartTimeMs,
+            existing.processIdentity
+          )
+        ) {
           return { acquired: false }
         }
         const mode = await publishStagingFile(stagingPath, lockPath, true)
@@ -186,6 +234,9 @@ export async function acquireMuseProbeClaimLock(
     })
 
     if (!guarded.ok) {
+      if (guarded.reason === 'release-failed' && guarded.value?.acquired) {
+        void guarded.cleanup.then(() => retryOrphanedClaimRelease(stateDir, accountKey, token))
+      }
       return { acquired: false }
     }
     if (!guarded.value.acquired) {
@@ -224,6 +275,7 @@ export async function acquireMuseProbeClaimLock(
           token,
           pid: process.pid,
           processStartTimeMs: payload.processStartTimeMs,
+          processIdentity: payload.processIdentity,
           createdAtMs: payload.createdAtMs,
           expiresAtMs: nextNowMs + nextTtlMs
         }
@@ -250,27 +302,7 @@ export async function acquireMuseProbeClaimLock(
       if (released) {
         return true
       }
-      const guarded = await withMuseProbeAccountGuard(stateDir, accountKey, async () => {
-        const current = await readClaimFile(lockPath)
-        if (current.kind === 'missing') {
-          return true
-        }
-        if (current.kind === 'error') {
-          return false
-        }
-        const owner = parseClaimPayload(current.content)
-        if (!owner) {
-          return false
-        }
-        if (owner.token !== token) {
-          return true
-        }
-        return unlink(lockPath).then(
-          () => true,
-          () => false
-        )
-      })
-      released = guarded.ok && guarded.value
+      released = await releaseClaimFile(stateDir, accountKey, token)
       return released
     }
   }

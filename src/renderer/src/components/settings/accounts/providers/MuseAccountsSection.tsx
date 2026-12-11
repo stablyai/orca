@@ -8,7 +8,10 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
-import type { ProviderRateLimits } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  ProviderRateLimits,
+  RateLimitState
+} from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
   DEFAULT_MUSE_QUOTA_PROBE_SETTINGS,
   MAX_MUSE_PROBE_COOLDOWN_MINUTES,
@@ -35,6 +38,7 @@ import { SettingsGroup, SettingsGroupNestedRows } from '../../section-layout/Set
 import { ACCOUNTS_MUSE_SECTION_ID } from '../accounts-muse-search'
 import { formatTimeAgo } from '../../../status-bar/usage/provider-usage-time-format'
 import { useResetCountdownClock } from '../../../status-bar/usage/useResetCountdownClock'
+import { recomputeOn } from '@/lib/recompute-on'
 import { NumericProbeInput } from './MuseProbeNumericInput'
 import { executeMuseRefresh } from './muse-accounts-refresh'
 
@@ -65,7 +69,7 @@ export function MuseAccountsSection({
   updateSettingsOrThrow: (updates: Partial<GlobalSettings>) => Promise<void> | void
   scopeEnvironmentId: string | null
   museRateLimits?: ProviderRateLimits | null
-  onRemoteRefreshed?: () => void
+  onRemoteRefreshed?: (rateLimits: RateLimitState | null) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const storeMuseRateLimits = useAppStore((s) => s.rateLimits.muse)
@@ -138,7 +142,7 @@ export function MuseAccountsSection({
 
   const probeMode = museRateLimits?.usageMetadata?.probeMode
   const observedAtMs = museRateLimits?.usageMetadata?.observedAtMs
-  useResetCountdownClock([], true, typeof observedAtMs === 'number')
+  const now = useResetCountdownClock([], true, typeof observedAtMs === 'number')
   const isStale = museRateLimits?.usageMetadata?.stale === true
   const hasWindows = Boolean(museRateLimits?.session || museRateLimits?.weekly)
 
@@ -269,7 +273,7 @@ export function MuseAccountsSection({
                         'auto.components.settings.MuseAccountsSection.observedAgo',
                         'Observed {{when}}',
                         {
-                          when: formatTimeAgo(observedAtMs, t)
+                          when: recomputeOn([now], () => formatTimeAgo(observedAtMs, t))
                         }
                       )
                     : null

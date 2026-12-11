@@ -142,30 +142,56 @@ async function completeMuseProbeLedger(
   stateDir: string,
   accountKey: string,
   completedAt: number,
-  failureError: string | null
+  failureError: string | null,
+  previous?: MuseProbeAccountRecord
 ): Promise<boolean> {
   const guarded = await withMuseProbeAccountGuard(stateDir, accountKey, async () => {
     const current = await readMuseProbeAccountRecord(stateDir, accountKey)
     if (!current) {
       return false
     }
+    if (current.inFlightUntilMs === null && current.lastProbeCompletedAtMs === completedAt) {
+      return true
+    }
     return writeMuseProbeAccountRecord(stateDir, accountKey, {
       ...current,
       inFlightUntilMs: null,
       lastProbeCompletedAtMs: completedAt,
-      ...(failureError === null
-        ? { lastProbeSucceededAtMs: completedAt, consecutiveFailures: 0, lastError: null }
-        : {
-            consecutiveFailures:
-              current.lastError === MUSE_PROBE_PENDING_ERROR
-                ? current.consecutiveFailures
-                : current.consecutiveFailures + 1,
-            lastFailureAtMs: completedAt,
-            lastError: failureError
-          })
+      ...(previous
+        ? current.lastError === MUSE_PROBE_PENDING_ERROR
+          ? {
+              consecutiveFailures: Math.max(0, current.consecutiveFailures - 1),
+              lastError:
+                current.lastFailureAtMs === previous.lastFailureAtMs ? previous.lastError : null
+            }
+          : {}
+        : failureError === null
+          ? { lastProbeSucceededAtMs: completedAt, consecutiveFailures: 0, lastError: null }
+          : {
+              consecutiveFailures:
+                current.lastError === MUSE_PROBE_PENDING_ERROR
+                  ? current.consecutiveFailures
+                  : current.consecutiveFailures + 1,
+              lastFailureAtMs: Math.max(completedAt, current.lastFailureAtMs ?? completedAt),
+              lastError: failureError
+            })
     })
   })
   return guarded.ok && guarded.value
+}
+
+export async function completeUnverifiedMuseProbeLedgers(
+  stateDir: string,
+  records: { key: string; record: MuseProbeAccountRecord }[],
+  completedAt: number
+): Promise<string[]> {
+  const failed: string[] = []
+  for (const { key, record } of records) {
+    if (!(await completeMuseProbeLedger(stateDir, key, completedAt, null, record))) {
+      failed.push(key)
+    }
+  }
+  return failed
 }
 
 export async function completeMuseProbeLedgers(

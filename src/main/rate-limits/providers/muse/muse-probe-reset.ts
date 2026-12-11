@@ -17,6 +17,9 @@ export async function resetMuseProbeFailures(
     if (record.lastFailureAtMs !== null && observedAt <= record.lastFailureAtMs) {
       return true
     }
+    if (record.lastProbeStartedAtMs !== null && observedAt <= record.lastProbeStartedAtMs) {
+      return true
+    }
     if (record.inFlightUntilMs !== null && record.inFlightUntilMs > now()) {
       if (record.lastError !== MUSE_PROBE_PENDING_ERROR) {
         return false

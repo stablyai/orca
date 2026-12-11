@@ -39,7 +39,7 @@ export function renderAccountsUsageSections(options: {
   settings: GlobalSettings
   updateSettingsOrThrow: (updates: Partial<GlobalSettings>) => Promise<void> | void
   ownerUsage: { environmentId: string; rateLimits?: RateLimitState | null } | null
-  onRemoteMuseRefreshed?: () => void
+  onRemoteMuseRefreshed?: (rateLimits: RateLimitState | null) => void
   miniMaxRateLimits: RateLimitState['minimax']
   deepSeekRateLimits: RateLimitState['deepseek']
   recordFeatureInteraction: (feature: FeatureInteractionId) => void

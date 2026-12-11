@@ -1,9 +1,12 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { acquireMuseProbeClaimLock } from './muse-probe-claim-lock'
+import * as claims from './muse-probe-claims'
 import { coordinateMuseQuotaProbe } from './muse-probe-coordinator'
+import { MUSE_PROBE_TIMEOUT_MS } from './muse-serve-probe'
 import { normalizeMuseQuotaProbeSettings } from '../../../../shared/agent-usage/rate-limits/muse-quota-probe-settings'
+import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
   deriveMuseAccountKey,
   readMuseProbeAccountRecord,
@@ -22,7 +25,146 @@ import {
   type ProcessSpec
 } from './muse-probe-test-support'
 
+function coordinatorScenario() {
+  const stateDir = makeTempDir('muse-coordinator-review-')
+  const env = { HOME: stateDir }
+  const accountHint = 'accountId:A'
+  const accountKey = deriveMuseAccountKey({ env, accountHint })
+  const environmentKey = deriveMuseAccountKey({ env })
+  const previousReading = previousValidForAccount(accountKey)
+  const readOnly: ProviderRateLimits = {
+    provider: 'muse',
+    session: null,
+    weekly: null,
+    updatedAt: NOW,
+    error: 'missing',
+    status: 'unavailable',
+    usageMetadata: { failureKind: 'usage-unavailable' }
+  }
+  const probe: ProviderRateLimits = {
+    ...previousReading,
+    updatedAt: NOW,
+    usageMetadata: { ...previousReading.usageMetadata, observedAtMs: NOW }
+  }
+  const options: Parameters<typeof coordinateMuseQuotaProbe>[0] = {
+    accountKey,
+    environmentKey,
+    accountHint,
+    stateDir,
+    install: { kind: 'unversioned', program: 'muse', launcherPath: 'muse' },
+    cwd: stateDir,
+    env,
+    now: () => NOW,
+    probeSettings: normalizeMuseQuotaProbeSettings({ enabled: true }),
+    allowProbe: false,
+    readOnly,
+    previousReading,
+    verifyReadOnly: async () => ({ reading: readOnly, accountHint }),
+    runServeProbe: async ({ onTurnStarting, onUsageAccount }) => {
+      onTurnStarting?.()
+      onUsageAccount?.(accountHint)
+      return probe
+    }
+  }
+  return { options, probe, readOnly, stateDir, accountKey, environmentKey, accountHint }
+}
+
 describe('Muse low-cost quota refresh probe coordinator', () => {
+  it('never returns prior-account windows when identity and failure accounting both fail', async () => {
+    const scenario = coordinatorScenario()
+    const result = await coordinateMuseQuotaProbe({
+      ...scenario.options,
+      verifyReadOnly: async () => {
+        writeFileSync(path.join(scenario.stateDir, `account-${scenario.accountKey}.json`), '{bad')
+        return { reading: scenario.readOnly, accountHint: 'accountId:B' }
+      }
+    })
+    expect(result.status).toBe('error')
+    expect(result.session).toBeNull()
+    expect(result.weekly).toBeNull()
+    expect(result.error).toContain('failure could not be recorded')
+  })
+
+  it('completes the account ledger even if the environment ledger cannot be written', async () => {
+    const scenario = coordinatorScenario()
+    const result = await coordinateMuseQuotaProbe({
+      ...scenario.options,
+      runServeProbe: async ({ onTurnStarting, onUsageAccount }) => {
+        onTurnStarting?.()
+        onUsageAccount?.(scenario.accountHint)
+        writeFileSync(
+          path.join(scenario.stateDir, `account-${scenario.environmentKey}.json`),
+          '{bad'
+        )
+        return scenario.probe
+      }
+    })
+    expect(result.error).toContain('result could not be recorded')
+    const account = await readMuseProbeAccountRecord(scenario.stateDir, scenario.accountKey)
+    expect(account?.inFlightUntilMs).toBeNull()
+    expect(account?.lastProbeSucceededAtMs).toBe(NOW)
+  })
+
+  it('marks a successful observation stale if its window expires during ledger completion', async () => {
+    const scenario = coordinatorScenario()
+    const accountPath = path.join(scenario.stateDir, `account-${scenario.accountKey}.json`)
+    const result = await coordinateMuseQuotaProbe({
+      ...scenario.options,
+      now: () => {
+        if (existsSync(accountPath)) {
+          const record = JSON.parse(readFileSync(accountPath, 'utf8')) as {
+            lastProbeCompletedAtMs: number | null
+          }
+          if (record.lastProbeCompletedAtMs === NOW) {
+            return NOW + 2
+          }
+        }
+        return NOW
+      },
+      runServeProbe: async ({ onTurnStarting, onUsageAccount }) => {
+        onTurnStarting?.()
+        onUsageAccount?.(scenario.accountHint)
+        return {
+          ...scenario.probe,
+          session: scenario.probe.session && { ...scenario.probe.session, resetsAt: NOW + 1 }
+        }
+      }
+    })
+    expect(result.usageMetadata?.stale).toBe(true)
+    const account = await readMuseProbeAccountRecord(scenario.stateDir, scenario.accountKey)
+    expect(account?.lastProbeSucceededAtMs).toBe(NOW)
+    expect(account?.consecutiveFailures).toBe(0)
+  })
+
+  it('returns same-account passive windows without inventing a probe success timestamp', async () => {
+    const scenario = coordinatorScenario()
+    const passive: ProviderRateLimits = {
+      ...scenario.probe,
+      usageMetadata: { source: 'cli', attemptedSources: ['cli'], probeMode: 'passive' }
+    }
+    const result = await coordinateMuseQuotaProbe({
+      ...scenario.options,
+      verifyReadOnly: async () => ({ reading: passive, accountHint: scenario.accountHint }),
+      runServeProbe: async ({ onTurnStarting, onUsageAccount }) => {
+        onTurnStarting?.()
+        onUsageAccount?.(scenario.accountHint)
+        return {
+          ...scenario.probe,
+          usageMetadata: { observedAtMs: NOW - 2 * 60 * 60_000 }
+        }
+      }
+    })
+    expect(result.session).toEqual(passive.session)
+    expect(result.usageMetadata?.probeMode).toBe('passive')
+    expect(result.usageMetadata?.observedAtMs).toBeUndefined()
+    expect(result.usageMetadata?.stale).toBe(false)
+    const account = await readMuseProbeAccountRecord(scenario.stateDir, scenario.accountKey)
+    expect(account?.lastProbeStartedAtMs).toBe(NOW)
+    expect(account?.lastProbeSucceededAtMs).toBeNull()
+    expect(account?.consecutiveFailures).toBe(0)
+    expect(account?.lastError).toBeNull()
+  })
+
   it('keeps the claim until a timed-out child exits', async () => {
     const stateDir = makeTempDir('muse-probe-stuck-child-')
     const env = { HOME: stateDir }
@@ -40,31 +182,51 @@ describe('Muse low-cost quota refresh probe coordinator', () => {
       status: 'unavailable' as const,
       usageMetadata: { failureKind: 'usage-unavailable' as const }
     }
-    await coordinateMuseQuotaProbe({
-      accountKey: key,
-      environmentKey: key,
-      accountHint: null,
-      stateDir,
-      install: { kind: 'unversioned', program: 'muse', launcherPath: 'muse' },
-      cwd: stateDir,
-      env,
-      now: () => NOW,
-      probeSettings: normalizeMuseQuotaProbeSettings({ enabled: true }),
-      allowProbe: false,
-      readOnly,
-      previousReading: null,
-      verifyReadOnly: async () => ({ reading: readOnly, accountHint: null }),
-      runServeProbe: async ({ onTurnStarting, onChildExitPending }) => {
-        onTurnStarting?.()
-        onChildExitPending?.(exited)
-        return { ...readOnly, status: 'error', error: 'child did not exit' }
-      }
-    })
-    const claimPath = path.join(stateDir, `account-${key}.lock`)
-    expect(existsSync(claimPath)).toBe(true)
-    expect((await acquireMuseProbeClaimLock(stateDir, key, NOW + 1, 60_000)).acquired).toBe(false)
-    exitChild()
-    await vi.waitFor(() => expect(existsSync(claimPath)).toBe(false))
+    const releaseAfterExit = claims.releaseMuseProbeClaimsAfterExit
+    let released: Promise<void> | undefined
+    const deferredRelease = vi
+      .spyOn(claims, 'releaseMuseProbeClaimsAfterExit')
+      .mockImplementation((claim, pendingExit) => {
+        released = releaseAfterExit(claim, pendingExit)
+        return released
+      })
+    vi.useFakeTimers()
+    try {
+      await coordinateMuseQuotaProbe({
+        accountKey: key,
+        environmentKey: key,
+        accountHint: null,
+        stateDir,
+        install: { kind: 'unversioned', program: 'muse', launcherPath: 'muse' },
+        cwd: stateDir,
+        env,
+        now: () => NOW,
+        probeSettings: normalizeMuseQuotaProbeSettings({ enabled: true }),
+        allowProbe: false,
+        readOnly,
+        previousReading: null,
+        verifyReadOnly: async () => ({ reading: readOnly, accountHint: null }),
+        runServeProbe: async ({ onTurnStarting, onChildExitPending }) => {
+          onTurnStarting?.()
+          onChildExitPending?.(exited)
+          return { ...readOnly, status: 'error', error: 'child did not exit' }
+        }
+      })
+      const claimPath = path.join(stateDir, `account-${key}.lock`)
+      expect(deferredRelease).toHaveBeenCalledOnce()
+      await vi.advanceTimersByTimeAsync(MUSE_PROBE_TIMEOUT_MS * 2)
+      expect(existsSync(claimPath)).toBe(true)
+      expect(
+        (await acquireMuseProbeClaimLock(stateDir, key, NOW + MUSE_PROBE_TIMEOUT_MS * 2, 60_000))
+          .acquired
+      ).toBe(false)
+      exitChild()
+      await released
+      expect(existsSync(claimPath)).toBe(false)
+    } finally {
+      deferredRelease.mockRestore()
+      vi.useRealTimers()
+    }
   })
 
   it('keeps passive refresh passive and applies the retry budget per verified account', async () => {
@@ -623,12 +785,13 @@ describe('Muse low-cost quota refresh probe coordinator', () => {
     }
     const first = fetchMuseRateLimits(options)
     await waiting
-    output = usageJson({ asOfMs: NOW })
+    output = usageJson({ asOfMs: NOW + 1 })
     await fetchMuseRateLimits(options)
     output = usageJson({ allowance: null })
     release()
     await first
     expect((await readMuseProbeAccountRecord(stateDir, key))?.consecutiveFailures).toBe(1)
+    expect((await readMuseProbeAccountRecord(stateDir, key))?.lastFailureAtMs).toBe(NOW + 1)
   })
 
   it('does not spend retry budget when cancelled before a turn is sent', async () => {

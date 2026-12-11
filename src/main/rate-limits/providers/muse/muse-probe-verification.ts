@@ -48,15 +48,25 @@ export async function verifyMuseProbeResult(options: {
     reading?.status === 'ok' &&
     !isMuseQuotaReadingStale(reading, now, options.inactivityThresholdMinutes)
   const passive = verified?.reading
+  const observedAt = passive?.usageMetadata?.observedAtMs
+  const passiveHasTimestamp =
+    typeof observedAt === 'number' && Number.isFinite(observedAt) && observedAt > 0
   const probeUsable = options.probeIdentityVerified && usable(options.probeResult)
   const passiveNewer =
     (passive?.usageMetadata?.observedAtMs ?? 0) >
     (options.probeResult.usageMetadata?.observedAtMs ?? 0)
-  if (usable(passive) && (!probeUsable || passiveNewer)) {
+  if (
+    usable(passive) &&
+    (passiveHasTimestamp || verified?.accountHint != null) &&
+    (!probeUsable || passiveNewer)
+  ) {
     return {
       reading: {
         ...passive,
-        usageMetadata: { ...passive.usageMetadata, probeMode: 'active-probe' }
+        usageMetadata: {
+          ...passive.usageMetadata,
+          probeMode: passiveHasTimestamp ? 'active-probe' : 'passive'
+        }
       },
       identityUncertain: false,
       accountKey: deriveMuseAccountKey({

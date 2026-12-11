@@ -382,6 +382,22 @@ describe('getNextAccountUsageResetAt', () => {
 })
 
 describe('mergeRemoteProviderUsage', () => {
+  it('merges a Muse refresh without replacing another provider’s newer reading', () => {
+    const current = {
+      ...createEmptyRateLimitState(),
+      codex: reading({ provider: 'codex', updatedAt: NOW })
+    }
+    const muse = reading({ provider: 'muse', updatedAt: NOW })
+    const reply = {
+      ...createEmptyRateLimitState(),
+      muse,
+      codex: reading({ provider: 'codex', updatedAt: NOW - HOUR })
+    }
+    const merged = mergeRemoteProviderUsage(current, 'muse', reply)
+    expect(merged?.muse).toBe(muse)
+    expect(merged?.codex).toBe(current.codex)
+  })
+
   it('updates only the refreshed provider so overlapping Claude and Codex refreshes do not revert each other', () => {
     const freshCodex = reading({
       provider: 'codex',

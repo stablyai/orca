@@ -386,7 +386,11 @@ export function AccountsPane({
       settings,
       updateSettingsOrThrow,
       ownerUsage: roster.ownerUsage,
-      onRemoteMuseRefreshed: roster.reloadRoster,
+      onRemoteMuseRefreshed: (next) => {
+        if (scopeEnvironmentId) {
+          roster.applyRemoteUsageSnapshot(scopeEnvironmentId, 'muse', next)
+        }
+      },
       miniMaxRateLimits,
       deepSeekRateLimits: isRemoteAccountScope
         ? (remoteRateLimits?.deepseek ?? null)

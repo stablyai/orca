@@ -18,6 +18,14 @@ export async function releaseMuseProbeClaims(
   }
 }
 
+export async function releaseMuseProbeClaimsAfterExit(
+  claim: MuseProbeClaimHandle,
+  exited: Promise<void>
+): Promise<void> {
+  await exited
+  await releaseMuseProbeClaims(claim)
+}
+
 export async function acquireMuseProbeClaims(
   stateDir: string,
   environmentKey: string,

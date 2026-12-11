@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   rmdirSync,
   unlinkSync,
@@ -13,9 +14,13 @@ import {
 } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { acquireMuseProbeClaimLock, withMuseProbeAccountGuard } from './muse-probe-claim-lock'
-import { currentProcessStartTime } from './muse-probe-account-guard'
+import {
+  currentProcessIdentity,
+  currentProcessStartTime,
+  isProcessInstanceAlive
+} from './muse-probe-account-guard'
 
 const NOW = 1_800_000_000_000
 
@@ -44,6 +49,72 @@ function getExitedPid(): number {
 }
 
 describe('Muse cross-process probe claim lock', () => {
+  it('uses boot-relative Linux identities and conservatively preserves legacy live owners', async () => {
+    const identity = '01234567-89ab-cdef-0123-456789abcdef:12345'
+    const matching = async () => identity
+    expect(await isProcessInstanceAlive(process.pid, 1, null, 'linux', matching)).toBe(true)
+    expect(await isProcessInstanceAlive(process.pid, 1, 'bad', 'linux', matching)).toBe(true)
+    expect(await isProcessInstanceAlive(process.pid, 1, identity, 'linux', matching)).toBe(true)
+    expect(
+      await isProcessInstanceAlive(process.pid, 1, identity, 'linux', async () =>
+        identity.replace('12345', '12346')
+      )
+    ).toBe(false)
+    expect(await isProcessInstanceAlive(process.pid, 1, identity, 'linux', async () => null)).toBe(
+      true
+    )
+    if (process.platform === 'linux') {
+      expect(await currentProcessIdentity()).toMatch(/^[\da-f-]{36}:\d+$/i)
+    }
+  })
+
+  it('reports a failed guard release and retries only its own guard', async () => {
+    if (process.platform === 'win32' || process.getuid?.() === 0) {
+      return
+    }
+    const dir = makeTempDir('muse-probe-guard-release-')
+    vi.useFakeTimers()
+    try {
+      const result = await withMuseProbeAccountGuard(dir, 'retry-release', async () => {
+        chmodSync(dir, 0o500)
+        return 'completed'
+      })
+      expect(result.ok).toBe(false)
+      if (result.ok || result.reason !== 'release-failed') {
+        throw new Error('Expected a guard release failure')
+      }
+      expect(result.value).toBe('completed')
+      expect(existsSync(path.join(dir, 'account-retry-release.lock.guard'))).toBe(true)
+      chmodSync(dir, 0o700)
+      await vi.advanceTimersByTimeAsync(1_000)
+      await result.cleanup
+      expect(existsSync(path.join(dir, 'account-retry-release.lock.guard'))).toBe(false)
+      expect((await withMuseProbeAccountGuard(dir, 'retry-release', async () => true)).ok).toBe(
+        true
+      )
+      const replaced = await withMuseProbeAccountGuard(dir, 'replacement', async () => {
+        chmodSync(dir, 0o500)
+        return true
+      })
+      expect(replaced.ok).toBe(false)
+      if (replaced.ok || replaced.reason !== 'release-failed') {
+        throw new Error('Expected a guard release failure')
+      }
+      chmodSync(dir, 0o700)
+      const guard = path.join(dir, 'account-replacement.lock.guard')
+      renameSync(guard, `${guard}.old`)
+      mkdirSync(guard)
+      const newOwner = path.join(guard, 'replacement-owner')
+      writeFileSync(newOwner, '')
+      await vi.advanceTimersByTimeAsync(1_000)
+      await replaced.cleanup
+      expect(existsSync(newOwner)).toBe(true)
+    } finally {
+      chmodSync(dir, 0o700)
+      vi.useRealTimers()
+    }
+  })
+
   it('grants at most one concurrent claim, protects live owners, and serializes dead-owner recovery', async () => {
     const lockDir = makeTempDir('muse-probe-atomic-lock-')
 
@@ -246,14 +317,18 @@ describe('Muse cross-process probe claim lock', () => {
     })
     let active = 0
     let peak = 0
-    const first = withMuseProbeAccountGuard(dir, 'race', async () => {
-      active += 1
-      peak = Math.max(peak, active)
-      enter()
-      await held
-      active -= 1
-    })
-    await entered
+    const first = withMuseProbeAccountGuard(
+      dir,
+      'race',
+      async () => {
+        active += 1
+        peak = Math.max(peak, active)
+        enter()
+        await held
+        active -= 1
+      },
+      contend
+    )
     const second = withMuseProbeAccountGuard(
       dir,
       'race',
@@ -264,6 +339,7 @@ describe('Muse cross-process probe claim lock', () => {
       },
       contend
     )
+    await entered
     await contended
     expect(existsSync(guard)).toBe(true)
     release()

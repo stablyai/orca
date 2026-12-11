@@ -1,10 +1,11 @@
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import {
-  isMuseQuotaReadingStale,
-  type MuseQuotaProbeSettings
-} from '../../../../shared/agent-usage/rate-limits/muse-quota-probe-settings'
+import type { MuseQuotaProbeSettings } from '../../../../shared/agent-usage/rate-limits/muse-quota-probe-settings'
 import { readMuseVersionFile, type MuseInstall } from './muse-install-layout'
-import { acquireMuseProbeClaims, releaseMuseProbeClaims } from './muse-probe-claims'
+import {
+  acquireMuseProbeClaims,
+  releaseMuseProbeClaims,
+  releaseMuseProbeClaimsAfterExit
+} from './muse-probe-claims'
 import {
   applyMuseProbeFallback,
   classifyMuseReadOnlyState,
@@ -15,6 +16,7 @@ import {
   completeMuseProbeLedgers,
   startMuseProbeLedgers
 } from './muse-probe-ledger'
+import { completeMuseProbeReading } from './muse-probe-completion'
 import { verifyMuseProbeResult } from './muse-probe-verification'
 import { MUSE_PROBE_TIMEOUT_MS, runMuseServeQuotaProbe } from './muse-serve-probe'
 
@@ -245,50 +247,33 @@ export function coordinateMuseQuotaProbe(options: {
       }
 
       const completedAt = now()
-      // Only commit probe success when the returned observation is actually fresh, not the same stale reading.
-      const isFreshObservation =
-        !signal?.aborted &&
-        !identityUncertain &&
-        probeResult.status === 'ok' &&
-        typeof probeResult.usageMetadata?.observedAtMs === 'number' &&
-        Number.isFinite(probeResult.usageMetadata.observedAtMs) &&
-        !isMuseQuotaReadingStale(probeResult, completedAt, probeSettings.inactivityThresholdMinutes)
       const stillOwnsClaim = await claim.isOwned().catch(() => false)
+      const completed = await completeMuseProbeReading({
+        stateDir,
+        records,
+        completedAt,
+        now,
+        inactivityThresholdMinutes: probeSettings.inactivityThresholdMinutes,
+        signal,
+        stillOwnsClaim,
+        identityUncertain,
+        accountKey: resultAccountKey,
+        identityVerified: resultIdentityVerified,
+        reading: probeResult
+      })
+      if (completed?.kind === 'record-failed') {
+        return fallback('The Muse quota probe result could not be recorded.')
+      }
+      if (completed?.kind === 'reading') {
+        return completed.reading
+      }
       const complete = async (failure: string | null): Promise<boolean> => {
         let failed = records.reduce<string[]>((keys, { key }) => [key, ...keys], [])
-        if (failure === null) {
-          for (const key of failed) {
-            let remaining = [key]
-            for (let attempt = 0; attempt < 3 && remaining.length; attempt += 1) {
-              remaining = await completeMuseProbeLedgers(stateDir, remaining, completedAt, null)
-            }
-            if (remaining.length) {
-              return false
-            }
-          }
-          return true
-        }
         for (let attempt = 0; attempt < 3 && failed.length; attempt += 1) {
           failed = await completeMuseProbeLedgers(stateDir, failed, completedAt, failure)
         }
         return failed.length === 0
       }
-      if (isFreshObservation && stillOwnsClaim) {
-        if (!(await complete(null))) {
-          return fallback('The Muse quota probe result could not be recorded.')
-        }
-        return {
-          ...probeResult,
-          usageMetadata: {
-            ...probeResult.usageMetadata,
-            probeMode: 'active-probe',
-            accountKey: resultAccountKey,
-            accountIdentityVerified: resultIdentityVerified,
-            stale: false
-          }
-        }
-      }
-
       const failureError =
         probeResult.status === 'ok'
           ? 'Muse quota probe did not refresh the stale observation.'
@@ -296,6 +281,12 @@ export function coordinateMuseQuotaProbe(options: {
 
       if (stillOwnsClaim) {
         if (!(await complete(failureError))) {
+          if (identityUncertain) {
+            return {
+              ...probeResult,
+              error: `${probeResult.error ?? 'Muse account could not be verified.'} The Muse quota probe failure could not be recorded.`
+            }
+          }
           return fallback('The Muse quota probe failure could not be recorded.')
         }
       }
@@ -307,11 +298,7 @@ export function coordinateMuseQuotaProbe(options: {
     } finally {
       if (childExitPending) {
         await claim.renew(now(), MUSE_PROBE_TIMEOUT_MS).catch(() => false)
-        const leaseEnd = new Promise<void>((resolve) => {
-          const timer = setTimeout(resolve, MUSE_PROBE_TIMEOUT_MS)
-          timer.unref?.()
-        })
-        void Promise.race([childExitPending, leaseEnd]).then(() => releaseMuseProbeClaims(claim))
+        void releaseMuseProbeClaimsAfterExit(claim, childExitPending)
       } else {
         await releaseMuseProbeClaims(claim)
       }
