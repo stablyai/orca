@@ -73,6 +73,7 @@ function createFakeProxySession(): FakeProxySession {
       return deferred.promise
     }),
     closeAllConnections: vi.fn(async () => {}),
+    setCertificateVerifyProc: vi.fn(),
     webRequest: {
       onBeforeRequest: vi.fn(
         (
@@ -107,6 +108,7 @@ function createFakeStore(initial: Partial<GlobalSettings> = {}): FakeStoreHarnes
   let current = {
     httpProxyUrl: '',
     httpProxyBypassRules: '',
+    httpProxyCaPath: '',
     ...initial
   } as GlobalSettings
   const listeners = new Set<
@@ -429,5 +431,34 @@ describe('settings:set proxy transition barrier', () => {
       'http://proxy-1.example:8080',
       'http://proxy-2.example:8080'
     ])
+  })
+
+  it('sanitizes invalid httpProxyCaPath values at IPC and re-applies sessions when only httpProxyCaPath changes', async () => {
+    const storeHarness = createFakeStore({
+      httpProxyUrl: 'http://proxy.example:8080',
+      httpProxyCaPath: ''
+    })
+    const { invokeSettingsSet } = await setupRuntime(storeHarness)
+
+    // Relative path is sanitized to empty at the IPC boundary.
+    await invokeSettingsSet({
+      httpProxyCaPath: 'relative/proxy-ca.pem'
+    })
+    expect(storeHarness.store.getSettings().httpProxyCaPath).toBe('')
+
+    // Setting a valid absolute path triggers session proxy/CA re-application.
+    const caUpdatePromise = invokeSettingsSet({
+      httpProxyCaPath: '/etc/ssl/certs/proxy-ca.pem'
+    })
+    await vi.waitFor(() => {
+      expect(defaultSession.pendingSetProxy).toHaveLength(1)
+      expect(browserSession.pendingSetProxy).toHaveLength(1)
+      expect(updaterSession.pendingSetProxy).toHaveLength(1)
+    })
+    defaultSession.pendingSetProxy.shift()!.resolve()
+    browserSession.pendingSetProxy.shift()!.resolve()
+    updaterSession.pendingSetProxy.shift()!.resolve()
+    await caUpdatePromise
+    expect(storeHarness.store.getSettings().httpProxyCaPath).toBe('/etc/ssl/certs/proxy-ca.pem')
   })
 })

@@ -3995,6 +3995,11 @@
       }
     },
     "network": {
+      "proxyCaPathErrors": {
+        "invalidCharacters": "Proxy CA path contains invalid characters.",
+        "notAbsolute": "Enter an absolute path to a PEM file.",
+        "tooLong": "Proxy CA path is too long."
+      },
       "proxyUrlErrors": {
         "invalid": "Enter a valid proxy URL.",
         "missingHost": "Proxy URL must include a host.",

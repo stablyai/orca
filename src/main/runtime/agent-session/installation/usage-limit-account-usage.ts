@@ -67,9 +67,8 @@ type AccountSettings = Partial<
     | 'nativeChatInheritShellEnvironment'
     | 'nativeChatShellEnvironmentVariables'
     | 'agentDefaultEnv'
-    | 'httpProxyUrl'
-    | 'httpProxyBypassRules'
-  >
+  > &
+    Pick<GlobalSettings, 'httpProxyUrl' | 'httpProxyBypassRules' | 'httpProxyCaPath'>
 >
 
 /** A source replaced, never mutated, when it changes; its identity is its version. */

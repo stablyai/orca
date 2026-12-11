@@ -58,6 +58,15 @@ Folder download needs recursive SFTP transfer. File download may still work on s
 
 No tab is open in the current worktree. Open one with `orca tab create --url ...` or open the browser pane manually and navigate.
 
+## Browser or OAuth fails with `ERR_CERT_AUTHORITY_INVALID` behind a corporate proxy
+
+When traffic goes through a TLS-intercepting corporate proxy (locally via **HTTP proxy** or through a remote browser route such as an SSH host or paired Remote Orca Server), Chromium rejects certificates signed by a private proxy CA that is not in the local OS trust store.
+
+- Obtain the official PEM CA bundle for that proxy from your organization or network administrator.
+- Open **Settings → Advanced → Network → Configure proxy** and enter the absolute path to that PEM file in **Proxy CA Certificate**.
+- Orca validates certificate dates, hostname/IP SAN, and the full cryptographic signature chain up to that CA, and only applies it to connections routed through the proxy (never to direct or bypassed hosts).
+- To revoke trust later, click **Clear** next to **Proxy CA Certificate** (or empty the field). Because Chromium caches certificate verdicts per session, restart Orca after adding, changing, or clearing the CA for a host that was already visited.
+
 ## Performance & memory
 
 - Close worktrees you're not actively using. Each worktree keeps file watchers alive.

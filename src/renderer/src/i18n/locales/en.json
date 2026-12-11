@@ -1768,6 +1768,11 @@
         "invalid": "Enter a valid proxy URL.",
         "unsupportedProtocol": "Use an http, https, socks, socks4, or socks5 proxy URL.",
         "missingHost": "Proxy URL must include a host."
+      },
+      "proxyCaPathErrors": {
+        "tooLong": "Proxy CA path is too long.",
+        "notAbsolute": "Enter an absolute path to a PEM file.",
+        "invalidCharacters": "Proxy CA path contains invalid characters."
       }
     },
     "diagnostics": {
@@ -10546,7 +10551,11 @@
           "nodeDistMirrorDescription": "Optional. A copy of nodejs.org/dist that Orca uses first when it installs Node on SSH and WSL servers. Each file is still checked against the release Orca expects.",
           "configureProxy": "Configure proxy",
           "f8ec545b7c": "HTTP proxy",
-          "abbc3efa4a": "Proxy bypass rules"
+          "abbc3efa4a": "Proxy bypass rules",
+          "proxyCaPathLabel": "Proxy CA Certificate",
+          "proxyCaPathPlaceholder": "/etc/ssl/certs/corporate-proxy-ca.pem",
+          "proxyCaPathClear": "Clear",
+          "proxyCaPathDescription": "Optional. Absolute path to a PEM CA bundle trusted only for proxied Orca traffic, remote browser routes, and proxied agents. Clear to remove trust; restart Orca if a host already failed verification."
         },
         "GeneralPane": {
           "editor_preview_tabs": "Reuse a preview tab when browsing files",
@@ -12774,6 +12783,10 @@
             "8ea61ad55c": "How long Orca waits after your last edit before saving automatically.",
             "4469b6fa4e": "save",
             "c56cb6f1c2": "network",
+            "proxyCa": "ca",
+            "proxyCertificate": "certificate",
+            "proxyPem": "pem",
+            "proxyTls": "tls",
             "nodeDistMirror": "mirror",
             "nodeDistNodejs": "nodejs",
             "3566fce83f": "localhost",

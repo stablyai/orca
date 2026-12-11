@@ -7,6 +7,10 @@ import {
   normalizeProxyUrl,
   type NetworkProxySettings
 } from '../../../../shared/network/network-proxy'
+import {
+  applyProxyCaTrustToSession,
+  clearProxyCaTrustFromSession
+} from '../../../network/proxy-ca-trust'
 
 export const OPENCODE_BASE_URL = 'https://opencode.ai'
 
@@ -21,9 +25,14 @@ async function setOpenCodeSessionProxy(
   openCodeSession: Session,
   proxyRules: string,
   proxyBypassRules: string,
-  source: 'settings' | 'env'
+  source: 'settings' | 'env',
+  networkProxySettings?: NetworkProxySettings
 ): Promise<void> {
-  const key = `${source}\0${proxyRules}\0${proxyBypassRules}`
+  const caResult = await applyProxyCaTrustToSession(openCodeSession, networkProxySettings, {
+    proxyActive: source === 'settings',
+    expectedProxy: proxyRules
+  })
+  const key = `${source}\0${proxyRules}\0${proxyBypassRules}\0${caResult.appliedCaKey ?? ''}`
   if (appliedProxyKeys.get(openCodeSession) === key) {
     return
   }
@@ -45,6 +54,7 @@ async function ensureEnvironmentProxyForOpenCodeSession(openCodeSession: Session
     return
   }
   if (appliedProxyKeys.has(openCodeSession)) {
+    clearProxyCaTrustFromSession(openCodeSession)
     await openCodeSession.setProxy({ mode: 'system' })
     await openCodeSession.closeAllConnections()
     appliedProxyKeys.delete(openCodeSession)
@@ -73,7 +83,8 @@ async function ensureProxyForOpenCodeSession(
       openCodeSession,
       configuredProxy.value,
       normalizeProxyBypassRules(networkProxySettings?.httpProxyBypassRules),
-      'settings'
+      'settings',
+      networkProxySettings
     )
     return
   }

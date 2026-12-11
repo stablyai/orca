@@ -1,7 +1,11 @@
 import type { ClientRequest, IncomingMessage } from 'node:http'
 import { PassThrough, type Readable, type Transform } from 'node:stream'
 import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib'
-import { dropIdleProxySockets, openProxiedRequest } from './node-env-proxy-agent-pool'
+import {
+  dropIdleProxySockets,
+  openProxiedRequest,
+  type ProxyTlsCaConfig
+} from './node-env-proxy-agent-pool'
 import { NULL_BODY_STATUSES } from './readable-web-body'
 
 const DEFAULT_IDLE_TIMEOUT_MS = 300_000
@@ -151,9 +155,10 @@ export function sendProxiedHttpRequest(
     body: Uint8Array<ArrayBuffer> | undefined
     signal: AbortSignal | undefined
     rejectRedirect: boolean
+    proxyCa?: ProxyTlsCaConfig
   }
 ): Promise<Response> {
-  const { method, headers, body, signal, rejectRedirect } = options
+  const { method, headers, body, signal, rejectRedirect, proxyCa } = options
   if (signal?.aborted) {
     return Promise.reject(abortReason(signal))
   }
@@ -201,7 +206,7 @@ export function sendProxiedHttpRequest(
       const connectAbort = new AbortController()
       let req: ClientRequest
       try {
-        req = openProxiedRequest(proxyUrl, targetUrl, method, headers, connectAbort.signal)
+        req = openProxiedRequest(proxyUrl, targetUrl, method, headers, connectAbort.signal, proxyCa)
       } catch (error) {
         destroyActive()
         fail(error)
@@ -240,7 +245,7 @@ export function sendProxiedHttpRequest(
           IDEMPOTENT_METHODS.has(method) &&
           isStaleSocketError(error)
         ) {
-          dropIdleProxySockets(proxyUrl, targetUrl)
+          dropIdleProxySockets(proxyUrl, targetUrl, proxyCa)
           send(false)
           return
         }

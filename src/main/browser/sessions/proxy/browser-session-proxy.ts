@@ -13,6 +13,14 @@ import {
 let proxyPolicyGeneration = 0
 // Stop stale readiness loops before a removed partition's queued proxy release.
 const browserSessionProxyApplicationGenerations = new WeakMap<Session, number>()
+let reapplyRouteSessionProxyCaTrust: ((settings: NetworkProxySettings) => Promise<void>) | null =
+  null
+
+export function setBrowserRouteProxyCaReapplier(
+  reapplier: ((settings: NetworkProxySettings) => Promise<void>) | null
+): void {
+  reapplyRouteSessionProxyCaTrust = reapplier
+}
 
 export function setBrowserNetworkProxySettingsResolver(
   resolver: (() => NetworkProxySettings) | null
@@ -53,9 +61,12 @@ export async function applyBrowserSessionProxies(
     return
   }
   proxyPolicyGeneration += 1
-  await settleBrowserSessionProxyApplications(profiles, (sess) =>
-    applyProxySettingsToSession(sess, resolved)
-  )
+  await Promise.all([
+    settleBrowserSessionProxyApplications(profiles, (sess) =>
+      applyProxySettingsToSession(sess, resolved)
+    ),
+    reapplyRouteSessionProxyCaTrust?.(resolved)
+  ])
 }
 
 export async function awaitBrowserSessionProxies(profiles: BrowserSessionProfile[]): Promise<void> {

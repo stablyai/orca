@@ -213,6 +213,12 @@ Choose whether agents open as chats under **Settings → Chat** or **Settings �
 - Plugins can add themes, icon themes, syntax highlighting, custom editors, panels, commands, language packs, VM recipes, and other capabilities. You can also add a git marketplace source and manage, update, or roll back installed versions.
 - The plugin system is on by default. Installing a plugin, including through an `orca://plugins` link, opens a review screen. Plugins that run code require your consent before installation and, once approved, have full access to your computer. Install only plugins you trust. Plugin workers run on this computer; SSH workspace actions still route through Orca.
 
+## Advanced
+
+- **HTTP proxy** — configure an app-level `http`, `https`, `socks`, `socks4`, or `socks5` proxy URL and optional **Proxy bypass rules** (hosts that connect directly). Leave empty to follow system proxy settings and inherited proxy environment variables.
+- **Proxy CA Certificate** — optional absolute path to a PEM CA bundle for a TLS-intercepting proxy. Orca never disables TLS verification or modifies the OS trust store: the CA is applied only to connections routed through the configured proxy (and remote browser routes), never to direct or bypassed (`DIRECT`) connections, and still enforces validity window, hostname/IP SAN matching, and full cryptographic chain verification up to the configured CA. Spawned agents receive `NODE_EXTRA_CA_CERTS` only when a proxy URL is also configured. Click **Clear** (or empty the field) to remove the CA; restart Orca if a host already cached a previous certificate verdict.
+- **Node.js Download Mirror** — optional mirror of `nodejs.org/dist` used first when installing the managed Node runtime on SSH and WSL servers.
+
 ## Experimental
 
 - [Activity Page](/docs/activity) — Slack-style worktree feed for agent events.

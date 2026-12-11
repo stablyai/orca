@@ -51,7 +51,8 @@ export async function applySettingsUpdateSideEffects(args: {
   const proxySettingsChanged =
     ('httpProxyUrl' in sanitizedArgs && before.httpProxyUrl !== result.httpProxyUrl) ||
     ('httpProxyBypassRules' in sanitizedArgs &&
-      before.httpProxyBypassRules !== result.httpProxyBypassRules)
+      before.httpProxyBypassRules !== result.httpProxyBypassRules) ||
+    ('httpProxyCaPath' in sanitizedArgs && before.httpProxyCaPath !== result.httpProxyCaPath)
   if (proxySettingsChanged) {
     // Start every authority before yielding so requests cannot enter between their barriers.
     const [defaultSessionResult, browserSessionsResult] = await Promise.allSettled([

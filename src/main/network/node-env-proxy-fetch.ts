@@ -1,4 +1,7 @@
+import { normalizeProxyCaPath } from '../../shared/network/network-proxy'
 import { resolveEnvProxyForUrl } from '../../shared/network/websocket/env-proxy-websocket-agent'
+import type { ProxyTlsCaConfig } from './node-env-proxy-agent-pool'
+import { loadProxyCaBundle } from './proxy-ca-trust'
 import { abortReason, REDIRECT_STATUSES, sendProxiedHttpRequest } from './node-env-proxy-request'
 
 const MAX_REDIRECTS = 20
@@ -132,15 +135,42 @@ function advanceRedirect(
   return { url: nextUrl, method: currentMethod, body }
 }
 
+async function resolveScopedProxyCaConfig(
+  rawCaPath: string | null | undefined
+): Promise<ProxyTlsCaConfig | undefined> {
+  const normalized = normalizeProxyCaPath(rawCaPath)
+  if (!normalized.ok || !normalized.value) {
+    return undefined
+  }
+  const { bundle, error } = await loadProxyCaBundle(normalized.value)
+  if (!bundle) {
+    if (error) {
+      console.warn(`[proxy] ${error}`)
+    }
+    return undefined
+  }
+  return { cacheKey: bundle.cacheKey, pemBlocks: bundle.pemBlocks }
+}
+
 /** Headless Node fetch that honors HTTPS_PROXY / HTTP_PROXY / ALL_PROXY / NO_PROXY. */
 export async function fetchWithNodeEnvProxy(
   input: string | URL,
   init?: RequestInit,
-  env: Record<string, string | undefined> = process.env
+  env: Record<string, string | undefined> = process.env,
+  options?: { proxyCaPath?: string | null }
 ): Promise<Response> {
   if (!hasEnvProxy(env)) {
     return globalThis.fetch(input, init)
   }
+  const scopedProxyCaPath =
+    options?.proxyCaPath !== undefined
+      ? options.proxyCaPath
+      : env !== process.env
+        ? env.NODE_EXTRA_CA_CERTS
+        : undefined
+  let cachedProxyCa: Promise<ProxyTlsCaConfig | undefined> | null = null
+  const getScopedProxyCa = (): Promise<ProxyTlsCaConfig | undefined> =>
+    (cachedProxyCa ??= resolveScopedProxyCaConfig(scopedProxyCaPath))
   const initialResolved = resolveHttpProxy(input, env)
   const redirectMode = init?.redirect ?? 'follow'
   if (!initialResolved && redirectMode !== 'follow') {
@@ -232,7 +262,8 @@ export async function fetchWithNodeEnvProxy(
           headers,
           body,
           signal,
-          rejectRedirect: redirectMode === 'error'
+          rejectRedirect: redirectMode === 'error',
+          proxyCa: await getScopedProxyCa()
         })
       : await globalThis.fetch(currentUrl, {
           method: currentMethod,

@@ -16,13 +16,16 @@ import { defaultProxySession, type ProxySession } from './electron-default-proxy
 import {
   buildProxyApplyTarget,
   PROXY_PROBE_URL,
+  proxyMemoKey,
   resolveProxyPolicyWithoutSession,
   type ProxyApplyResult
 } from './proxy-policy-resolution'
+import { clearProxyCaTrustFromSession, syncSessionProxyCaTrust } from './proxy-ca-trust'
 
 type SessionProxyApplicationState = {
   appliedKey: string | null
   settledKey: string | null
+  appliedCaKey: string | null
   appliedResult: Extract<ProxyApplyResult, { source: 'settings' | 'env' }> | null
   settledSource: ProxyApplyResult['source'] | null
   credentials: ElectronProxyCredentials | null
@@ -30,13 +33,16 @@ type SessionProxyApplicationState = {
   readiness: 'ready' | 'pending' | 'failed'
   retired: boolean
 }
-let sessionProxyApplications = new WeakMap<ProxySession, SessionProxyApplicationState>()
-
-function proxyMemoKey(result: ProxyApplyResult): string {
-  return result.source === 'settings' || result.source === 'env'
-    ? `${result.source}\0${result.proxyRules}\0${result.proxyBypassRules ?? ''}`
-    : result.source
+type ProxyApplyOptions = {
+  env?: Record<string, string | undefined>
+  probeUrl?: string
 }
+
+type ElectronProxyOptions = ProxyApplyOptions & {
+  proxySession?: ProxySession
+}
+
+let sessionProxyApplications = new WeakMap<ProxySession, SessionProxyApplicationState>()
 
 export function clearProxySessionCredentials(proxySession: ProxySession): void {
   const state = sessionProxyApplications.get(proxySession)
@@ -90,11 +96,8 @@ export function getProxySessionApplicationReadiness(
 /** True once settled in system mode with no app/env proxy and baseline probe DIRECT; callers must still probe target origins for selective OS PAC/bypass rules. */
 export function isProxySessionDirect(proxySession: ProxySession): boolean {
   const state = sessionProxyApplications.get(proxySession)
-  return (
-    state !== undefined &&
-    !state.retired &&
-    state.readiness === 'ready' &&
-    state.settledSource === 'none'
+  return Boolean(
+    state && !state.retired && state.readiness === 'ready' && state.settledSource === 'none'
   )
 }
 
@@ -140,6 +143,7 @@ function getSessionProxyApplicationState(proxySession: ProxySession): SessionPro
     state = {
       appliedKey: null,
       settledKey: null,
+      appliedCaKey: null,
       appliedResult: null,
       settledSource: null,
       credentials: null,
@@ -190,7 +194,7 @@ async function enqueueSessionProxyApplication<T extends ProxyApplyResult | null>
 export function applyProxySettingsToSession(
   proxySession: ProxySession,
   settings: NetworkProxySettings,
-  options: { env?: Record<string, string | undefined>; probeUrl?: string } = {}
+  options: ProxyApplyOptions = {}
 ): Promise<ProxyApplyResult> {
   return enqueueSessionProxyApplication(proxySession, (state) =>
     resolveAndApplySessionProxy(proxySession, state, settings, options)
@@ -201,17 +205,17 @@ async function resolveAndApplySessionProxy(
   proxySession: ProxySession,
   state: SessionProxyApplicationState,
   settings: NetworkProxySettings,
-  options: { env?: Record<string, string | undefined>; probeUrl?: string }
+  options: ProxyApplyOptions
 ): Promise<ProxyApplyResult> {
   const env = options.env ?? process.env
   const configured = normalizeProxyUrl(settings.httpProxyUrl)
   if (configured.ok && configured.value) {
-    const target = buildProxyApplyTarget(
+    const { result, credentials } = buildProxyApplyTarget(
       'settings',
       configured.value,
       settings.httpProxyBypassRules
     )
-    return applySessionProxyResult(proxySession, state, target.result, target.credentials)
+    return applySessionProxyResult(proxySession, state, result, credentials, settings)
   }
 
   const envProxy = getProxyUrlFromEnvironment(env)
@@ -224,6 +228,7 @@ async function resolveAndApplySessionProxy(
     state.settledKey === proxyMemoKey(envTarget.result) &&
     haveSameElectronProxyCredentials(state.credentials, envTarget.credentials)
   ) {
+    await syncSessionProxyCaTrust(proxySession, state, 'none', { closeOnChange: true })
     return envTarget.result
   }
 
@@ -245,6 +250,7 @@ async function releaseSessionProxyPin(
   state: SessionProxyApplicationState
 ): Promise<void> {
   if (state.appliedKey === null) {
+    await syncSessionProxyCaTrust(proxySession, state, 'none', { closeOnChange: true })
     return
   }
   await proxySession.setProxy({ mode: 'system' })
@@ -252,6 +258,8 @@ async function releaseSessionProxyPin(
   state.settledKey = null
   state.credentials = null
   setElectronProxyCredentialsForSession(proxySession, null)
+  clearProxyCaTrustFromSession(proxySession)
+  state.appliedCaKey = null
   await proxySession.closeAllConnections?.()
   state.appliedKey = null
   state.appliedResult = null
@@ -261,37 +269,37 @@ async function applySessionProxyResult(
   proxySession: ProxySession,
   state: SessionProxyApplicationState,
   result: Extract<ProxyApplyResult, { source: 'settings' | 'env' }>,
-  credentials: ElectronProxyCredentials | null
+  credentials: ElectronProxyCredentials | null,
+  settings?: NetworkProxySettings
 ): Promise<ProxyApplyResult> {
   const key = proxyMemoKey(result)
-  if (
-    state.settledKey === key &&
-    haveSameElectronProxyCredentials(state.credentials, credentials)
-  ) {
-    return result
+  const proxyChanged =
+    state.settledKey !== key || !haveSameElectronProxyCredentials(state.credentials, credentials)
+  if (proxyChanged) {
+    await proxySession.setProxy({
+      mode: 'fixed_servers',
+      proxyRules: result.proxyRules,
+      ...(result.proxyBypassRules ? { proxyBypassRules: result.proxyBypassRules } : {})
+    })
+    state.appliedKey = key
+    state.settledKey = null
+    state.appliedResult = result
+    state.credentials = credentials
+    setElectronProxyCredentialsForSession(proxySession, credentials)
   }
-  await proxySession.setProxy({
-    mode: 'fixed_servers',
-    proxyRules: result.proxyRules,
-    ...(result.proxyBypassRules ? { proxyBypassRules: result.proxyBypassRules } : {})
+  const caChanged = await syncSessionProxyCaTrust(proxySession, state, result.source, {
+    expectedProxy: result.proxyRules,
+    settings
   })
-  state.appliedKey = key
-  state.settledKey = null
-  state.appliedResult = result
-  state.credentials = credentials
-  setElectronProxyCredentialsForSession(proxySession, credentials)
-  await proxySession.closeAllConnections?.()
+  if (proxyChanged || caChanged) {
+    await proxySession.closeAllConnections?.()
+  }
   state.settledKey = key
   return result
 }
 
 export async function ensureElectronProxyFromEnvironment(
-  options: {
-    proxySession?: ProxySession
-    env?: Record<string, string | undefined>
-    force?: boolean
-    probeUrl?: string
-  } = {}
+  options: ElectronProxyOptions & { force?: boolean } = {}
 ): Promise<ProxyApplyResult> {
   const proxySession = options.proxySession ?? defaultProxySession()
   if (!proxySession) {
@@ -299,10 +307,9 @@ export async function ensureElectronProxyFromEnvironment(
   }
   return enqueueSessionProxyApplication(proxySession, (state) => {
     if (!options.force && state.appliedResult !== null) {
-      if (state.settledKey === proxyMemoKey(state.appliedResult)) {
-        return Promise.resolve(state.appliedResult)
-      }
-      return applySessionProxyResult(proxySession, state, state.appliedResult, state.credentials)
+      return state.settledKey === proxyMemoKey(state.appliedResult)
+        ? Promise.resolve(state.appliedResult)
+        : applySessionProxyResult(proxySession, state, state.appliedResult, state.credentials)
     }
     return resolveAndApplySessionProxy(proxySession, state, {}, options)
   })
@@ -310,18 +317,11 @@ export async function ensureElectronProxyFromEnvironment(
 
 export function applyElectronProxySettings(
   settings: NetworkProxySettings,
-  options: {
-    proxySession?: ProxySession
-    env?: Record<string, string | undefined>
-    probeUrl?: string
-  } = {}
+  options: ElectronProxyOptions = {}
 ): Promise<ProxyApplyResult> {
   const proxySession = options.proxySession ?? defaultProxySession()
   if (!proxySession) {
     return Promise.resolve(resolveProxyPolicyWithoutSession(settings, options.env ?? process.env))
   }
-  return applyProxySettingsToSession(proxySession, settings, {
-    env: options.env,
-    probeUrl: options.probeUrl
-  })
+  return applyProxySettingsToSession(proxySession, settings, options)
 }
