@@ -3,6 +3,7 @@ import { isResourceWindowVisible } from '../window/visibility/resource-view-admi
 import { readDesktopAwayState } from '../notifications/desktop-away-state'
 import { showDesktopNotification } from '../notifications/desktop-notification'
 import type { RuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
+import { broadcastToAppWindows } from '../window/broadcast-to-app-windows'
 import { electronRendererWindows } from './electron-renderer-windows'
 import { translateMain } from '../i18n/main-i18n'
 import { encodeRepoIconPng } from './electron-repo-icon-png'
@@ -59,16 +60,7 @@ export const electronRuntimeDesktopSurface: RuntimeDesktopSurface = {
     return true
   },
   sendToRenderers: (channel, payload) => {
-    for (const window of BrowserWindow.getAllWindows()) {
-      if (window.isDestroyed()) {
-        continue
-      }
-      try {
-        window.webContents.send(channel, payload)
-      } catch {
-        // A renderer can disappear between isDestroyed() and send().
-      }
-    }
+    broadcastToAppWindows(channel, [payload])
   },
   ...electronRendererWindows,
   holdDisplayAwake: () => holdPowerSaveBlocker('prevent-display-sleep'),

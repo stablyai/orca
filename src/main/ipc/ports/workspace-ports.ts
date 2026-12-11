@@ -1,4 +1,5 @@
 import { BrowserWindow, ipcMain } from 'electron'
+import { isAppWindowWebContents } from '../../window/broadcast-to-app-windows'
 import type { Store } from '../../persistence/loading-store/store'
 import { advertisedUrlWatcher, type AdvertisedUrlWatcher } from '../../ports/advertised-url-watcher'
 import type {
@@ -105,7 +106,7 @@ function broadcastWorkspacePortAdvertisedUrlChanged(
       continue
     }
     const webContents = window.webContents
-    if (webContents.isDestroyed()) {
+    if (webContents.isDestroyed() || !isAppWindowWebContents(webContents)) {
       continue
     }
     webContents.send('workspacePorts:advertised-url-changed', event)

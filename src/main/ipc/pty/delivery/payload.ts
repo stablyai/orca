@@ -100,7 +100,7 @@ export function sendPtyDataToRenderer(
   id: string,
   payload: PtyDataPayload
 ): boolean {
-  if (!session.mainWindow) {
+  if (!session.mainWindow || session.mainWindow.isDestroyed()) {
     return false
   }
   const charCount = getPtyPayloadCharCount(payload)

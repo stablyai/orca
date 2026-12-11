@@ -1,4 +1,5 @@
-import { app, BrowserWindow, shell } from 'electron'
+import { app, shell } from 'electron'
+import { broadcastToAppWindows } from '../../window/broadcast-to-app-windows'
 import {
   AI_VAULT_SCAN_PARTIAL_SESSIONS_CHANNEL,
   AI_VAULT_SCAN_PROGRESS_CHANNEL
@@ -88,18 +89,10 @@ export function registerLazyAiVaultHandlers(options: LazyAiVaultHandlerOptions):
         getUserDataPath: () => app.getPath('userData'),
         removePath: (removal) => shell.trashItem(removal.path),
         broadcastScanProgress: (update) => {
-          for (const window of BrowserWindow.getAllWindows()) {
-            if (!window.isDestroyed()) {
-              window.webContents.send(AI_VAULT_SCAN_PROGRESS_CHANNEL, update)
-            }
-          }
+          broadcastToAppWindows(AI_VAULT_SCAN_PROGRESS_CHANNEL, [update])
         },
         broadcastScanPartialSessions: (update) => {
-          for (const window of BrowserWindow.getAllWindows()) {
-            if (!window.isDestroyed()) {
-              window.webContents.send(AI_VAULT_SCAN_PARTIAL_SESSIONS_CHANNEL, update)
-            }
-          }
+          broadcastToAppWindows(AI_VAULT_SCAN_PARTIAL_SESSIONS_CHANNEL, [update])
         },
         ensureStructuredSessionOwnership: options.ensureStructuredSessionOwnership,
         getAdditionalCodexHomePaths: options.getAdditionalCodexHomePaths,

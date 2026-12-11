@@ -1,4 +1,5 @@
-import { BrowserWindow, ipcMain } from 'electron'
+import { ipcMain } from 'electron'
+import { broadcastToAppWindows } from '../../../window/broadcast-to-app-windows'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
@@ -174,14 +175,5 @@ function publishPortForwardsChanged(environmentId: string): void {
     forwards: listPairedPortForwards(environmentId),
     ...(restoredPairedPortForwardMovesPending() ? { movesPending: true as const } : {})
   }
-  for (const window of BrowserWindow.getAllWindows()) {
-    if (window.isDestroyed()) {
-      continue
-    }
-    try {
-      window.webContents.send(RUNTIME_ENVIRONMENT_PORT_FORWARDS_CHANGED_CHANNEL, payload)
-    } catch {
-      // A renderer can disappear between isDestroyed() and send().
-    }
-  }
+  broadcastToAppWindows(RUNTIME_ENVIRONMENT_PORT_FORWARDS_CHANGED_CHANNEL, [payload])
 }

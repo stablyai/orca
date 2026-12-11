@@ -1,4 +1,5 @@
-import { BrowserWindow, ipcMain } from 'electron'
+import { ipcMain } from 'electron'
+import { broadcastToAppWindows } from '../../window/broadcast-to-app-windows'
 import type { PluginService } from '../../plugins/plugin-service'
 import { pluginStatusBarRevision } from '../../plugins/status-bar/plugin-status-bar-state'
 import { PLUGIN_STATUS_BAR_CHANGED_CHANNEL } from '../../../shared/plugins/contributions/plugin-status-bar-state'
@@ -18,10 +19,6 @@ export function registerPluginStatusBarHandlers(pluginService: PluginService): v
     })
   )
   statusBar.onChanged((overrides) => {
-    for (const window of BrowserWindow.getAllWindows()) {
-      if (!window.isDestroyed()) {
-        window.webContents.send(PLUGIN_STATUS_BAR_CHANGED_CHANNEL, overrides)
-      }
-    }
+    broadcastToAppWindows(PLUGIN_STATUS_BAR_CHANGED_CHANNEL, [overrides])
   })
 }
