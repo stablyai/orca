@@ -4,6 +4,9 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { orcadSchedulersKeepHostBusy } from './host-runtime/orcad-schedulers'
 import { orcadPostReadyDeps, startOrcadPostReadyWork } from './orcad-post-ready-work'
 import { installOrcadWorkProbes, startOrcadWorkVerdictBeacon } from './orcad-work-verdict-beacon'
+import { isCloudWorkspaceOrcad } from '../runtime/secrets/session-env-names'
+import { startCloudMcpServerSync } from '../mcp-servers/cloud/cloud-mcp-server-watch'
+import { mcpHostListFolder } from '../mcp-servers/mcp-host-list-folder'
 
 type OrcadWorkProbes = Parameters<typeof installOrcadWorkProbes>[0]
 
@@ -28,8 +31,23 @@ export function startCloudReadyWork(
       (await runtime.getEmulatorBridge()?.hasLiveManagedSessions()) ?? false
   }
   installOrcadWorkProbes(probes)
+  // The run's Orca Cloud MCP servers join this host's list, so its agents get them the usual way.
+  const stopCloudMcp = isCloudWorkspaceOrcad()
+    ? startCloudMcpServerSync({
+        changed: () => {
+          runtime.notifyMcpServersChanged()
+          void import('../mcp-servers/shared-process/shared-mcp-processes')
+            .then(({ sharedMcpProcesses }) => sharedMcpProcesses.reconcile(mcpHostListFolder()))
+            .catch(() => {})
+        }
+      })
+    : () => {}
+  const stopBeacon = startOrcadWorkVerdictBeacon(() => runtime.terminalRunFacts.readLatestInputAt())
   return {
     probes,
-    stop: startOrcadWorkVerdictBeacon(() => runtime.terminalRunFacts.readLatestInputAt())
+    stop: () => {
+      stopCloudMcp()
+      stopBeacon()
+    }
   }
 }
