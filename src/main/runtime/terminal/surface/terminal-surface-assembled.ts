@@ -10,6 +10,11 @@ import {
   type WorkspaceMapBucket
 } from '../identity/workspace-partitioned-map'
 import type { MainPaneFacts, WorkspaceSurfaces } from './terminal-surface-workspaces'
+import {
+  insertBoundLeavesForSlots,
+  removeBoundLeavesForSlots,
+  spliceBoundLeavesForSlot
+} from './terminal-surface-bound-leaves'
 
 export type AssembledSurfacesShape = {
   tabs: RuntimeSyncedTab[]
@@ -216,29 +221,12 @@ export function removeWorkspaceSurfacesStructural(
       anyBoundRemoved = true
     }
   }
-  const boundCountBySlot: number[] = []
-  let boundLeaves: readonly RuntimeSyncedLeaf[] = prevMeta.boundLeaves
-  if (anyBoundRemoved) {
-    const nextBoundLeaves: RuntimeSyncedLeaf[] = []
-    let offset = 0
-    for (let slot = 0; slot < prevMeta.boundCountBySlot.length; slot++) {
-      const count = prevMeta.boundCountBySlot[slot]!
-      if (!deletedSlots.has(slot)) {
-        boundCountBySlot.push(count)
-        for (let i = 0; i < count; i++) {
-          nextBoundLeaves.push(prevMeta.boundLeaves[offset + i]!)
-        }
-      }
-      offset += count
-    }
-    boundLeaves = nextBoundLeaves
-  } else {
-    for (let slot = 0; slot < prevMeta.boundCountBySlot.length; slot++) {
-      if (!deletedSlots.has(slot)) {
-        boundCountBySlot.push(prevMeta.boundCountBySlot[slot]!)
-      }
-    }
-  }
+  const { boundLeaves, boundCountBySlot } = removeBoundLeavesForSlots(
+    prevMeta.boundLeaves,
+    prevMeta.boundCountBySlot,
+    deletedSlots,
+    anyBoundRemoved
+  )
   return createAssembledSurfaces({
     shares: nextShares,
     worktreeIds,
@@ -250,33 +238,39 @@ export function removeWorkspaceSurfacesStructural(
   })
 }
 
-function spliceBoundLeavesForSlot(
-  prevBoundLeaves: readonly RuntimeSyncedLeaf[],
-  prevBoundCountBySlot: readonly number[],
-  slot: number,
-  newShareLeaves: readonly RuntimeSyncedLeaf[]
-): { boundLeaves: readonly RuntimeSyncedLeaf[]; boundCountBySlot: readonly number[] } {
-  const newSlotBound: RuntimeSyncedLeaf[] = []
-  for (let i = 0; i < newShareLeaves.length; i++) {
-    const leaf = newShareLeaves[i]!
-    if (leaf.ptyId !== null) {
-      newSlotBound.push(leaf)
-    }
+/** Structurally-shared insertion of one or more workspace shares at pre-insertion slot offsets. */
+export function insertWorkspaceSurfacesStructural(
+  previous: AssembledSurfacesShape,
+  nextShares: readonly WorkspaceSurfaces[],
+  insertions: readonly { slot: number; newShare: WorkspaceSurfaces }[]
+): AssembledSurfacesShape | null {
+  const prevMeta = assembledMeta.get(previous)
+  if (!prevMeta || !(previous.paneFacts instanceof WorkspacePartitionedMap)) {
+    return null
   }
-  const oldSlotBoundCount = prevBoundCountBySlot[slot] ?? 0
-  if (oldSlotBoundCount === 0 && newSlotBound.length === 0) {
-    return { boundLeaves: prevBoundLeaves, boundCountBySlot: prevBoundCountBySlot }
+  const paneFacts = previous.paneFacts.insertSlots(
+    insertions.map(({ slot, newShare }) => ({ slot, entries: newShare.paneFacts }))
+  )
+  const worktreeIds = new Set(previous.worktreeIds)
+  let addedTabsCount = 0
+  let addedLeavesCount = 0
+  for (const { newShare } of insertions) {
+    worktreeIds.add(newShare.worktreeId)
+    addedTabsCount += newShare.tabs.length
+    addedLeavesCount += newShare.leaves.length
   }
-  let boundOffset = 0
-  for (let i = 0; i < slot; i++) {
-    boundOffset += prevBoundCountBySlot[i]!
-  }
-  const boundLeaves = [
-    ...prevBoundLeaves.slice(0, boundOffset),
-    ...newSlotBound,
-    ...prevBoundLeaves.slice(boundOffset + oldSlotBoundCount)
-  ]
-  const boundCountBySlot = [...prevBoundCountBySlot]
-  boundCountBySlot[slot] = newSlotBound.length
-  return { boundLeaves, boundCountBySlot }
+  const { boundLeaves, boundCountBySlot } = insertBoundLeavesForSlots(
+    prevMeta.boundLeaves,
+    prevMeta.boundCountBySlot,
+    insertions
+  )
+  return createAssembledSurfaces({
+    shares: nextShares,
+    worktreeIds,
+    paneFacts,
+    tabCount: prevMeta.tabCount + addedTabsCount,
+    leafCount: prevMeta.leafCount + addedLeavesCount,
+    boundLeaves,
+    boundCountBySlot
+  })
 }

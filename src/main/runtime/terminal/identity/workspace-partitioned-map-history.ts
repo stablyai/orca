@@ -214,3 +214,31 @@ export function hasInHistoryNode<V>(node: PartitionedMapNode<V>, key: string): b
   }
   return cursor.backing.flat.has(key)
 }
+
+export function buildInsertedBuckets<V>(
+  source: readonly WorkspaceMapBucket<V>[],
+  insertions: readonly { slot: number; entries: readonly (readonly [string, V])[] }[]
+): WorkspaceMapBucket<V>[] {
+  const bySlot = new Map<number, (readonly (readonly [string, V])[])[]>()
+  for (const { slot, entries } of insertions) {
+    const list = bySlot.get(slot)
+    if (list) {
+      list.push(entries)
+    } else {
+      bySlot.set(slot, [entries])
+    }
+  }
+  const nextBuckets: WorkspaceMapBucket<V>[] = []
+  for (let slot = 0; slot <= source.length; slot++) {
+    const added = bySlot.get(slot)
+    if (added) {
+      for (const entries of added) {
+        nextBuckets.push({ bucketKey: String(nextBuckets.length), entries: new Map(entries) })
+      }
+    }
+    if (slot < source.length) {
+      nextBuckets.push({ bucketKey: String(nextBuckets.length), entries: source[slot]!.entries })
+    }
+  }
+  return nextBuckets
+}

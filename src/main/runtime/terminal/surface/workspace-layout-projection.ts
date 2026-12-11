@@ -4,20 +4,24 @@ import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-s
 import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import type { EditorDraft } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
+import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { diffTwinRouteListingTokens } from '../../workspaces/session-hosts/twin-repo-session-host'
 import { verifyIncrementalProjectionRoutes } from './partition-reload-oracle'
 import {
   projectFreshStorePartitions,
   runtimeLayoutLoadContext,
-  scopedRoutesMatchPublished,
   type ProjectedLayout,
   type ProjectedPartition,
   type ProjectionStore
 } from './projected-layout-partition'
 import {
   readPartitionEditorDrafts,
-  recordPendingRouteKeys
+  readProjectedPartitionBrowserHydration,
+  recordPendingRouteKeys,
+  type WorkspaceBrowserHydration
 } from './workspace-layout-stream-hydration'
 import {
+  applyIncrementalProjectionRoutes,
   readUnwatchedOverlaidPartition,
   refreshProjectedPartition,
   type UnwatchedOverlayEntry
@@ -44,6 +48,7 @@ export class WorkspaceLayoutProjection {
   private routedHostIds: readonly WorkspaceSessionPartitionId[] = []
   private routedListingToken: unknown = undefined
   private routesDirty = true
+  private dirtyRouteKeys = new Set<string>()
   private pendingRouteKeys = new Map<WorkspaceSessionPartitionId, Set<string> | 'whole'>()
   /** Keep routing failures separate so they cannot suppress later projection/listener errors. */
   private routingFailureLogged = false
@@ -79,17 +84,37 @@ export class WorkspaceLayoutProjection {
     this.routedHostIds = []
     this.routedListingToken = undefined
     this.routesDirty = true
+    this.dirtyRouteKeys.clear()
     this.pendingRouteKeys.clear()
   }
 
   invalidateRoutes(keys?: Iterable<string>): void {
-    this.routesDirty ||= !scopedRoutesMatchPublished(
-      this.routedHostIds,
-      this.partitions,
-      this.published,
-      keys,
-      (k, u) => this.homeOf(k, u)
-    )
+    if (this.routesDirty) {
+      return
+    }
+    if (!keys || this.routedHostIds.length === 0) {
+      this.routesDirty = true
+      this.dirtyRouteKeys.clear()
+      return
+    }
+    let addedAny = false
+    for (const key of keys) {
+      addedAny = true
+      this.dirtyRouteKeys.add(key)
+      const wsKey = worktreeWorkspaceKey(key)
+      if (wsKey !== key) {
+        this.dirtyRouteKeys.add(wsKey)
+      }
+      if (this.dirtyRouteKeys.size > 64) {
+        this.routesDirty = true
+        this.dirtyRouteKeys.clear()
+        return
+      }
+    }
+    if (!addedAny) {
+      this.routesDirty = true
+      this.dirtyRouteKeys.clear()
+    }
   }
 
   /** `workspaces` absent: any workspace of the partition may have changed. `refs`: share refs naming more written workspaces. */
@@ -159,6 +184,11 @@ export class WorkspaceLayoutProjection {
     const pending = this.pendingRouteKeys
     this.pendingRouteKeys = new Map()
     const listingToken = this.deps.routeListingToken?.()
+    const twinRouteDiff =
+      listingToken === this.routedListingToken
+        ? null
+        : diffTwinRouteListingTokens(this.routedListingToken, listingToken)
+    const listingCompatible = listingToken === this.routedListingToken || twinRouteDiff !== null
     const sameHosts =
       hostIds.length > 0 &&
       hostIds.length === this.routedHostIds.length &&
@@ -166,35 +196,21 @@ export class WorkspaceLayoutProjection {
     const canIncremental =
       canTrustRouteCache &&
       !this.routesDirty &&
-      listingToken === this.routedListingToken &&
+      listingCompatible &&
       sameHosts &&
       this.published.size > 0 &&
       [...pending.values()].every((keys) => keys !== 'whole')
     if (canIncremental) {
-      const changedKeys = new Set<string>()
-      const touchedKeys = new Set<string>()
-      for (const keys of pending.values()) {
-        if (keys !== 'whole') {
-          for (const key of keys) {
-            touchedKeys.add(key)
-          }
-        }
-      }
-      if (touchedKeys.size > 0) {
-        const unroutable = new Set<string>()
-        for (const key of touchedKeys) {
-          changedKeys.add(key)
-          const home = this.homeOf(key, unroutable)
-          if (unroutable.has(key)) {
-            continue
-          }
-          const workspace = home ? partitions.get(home)?.workspaces().get(key) : undefined
-          if (workspace) {
-            this.published.set(key, workspace)
-          } else {
-            this.published.delete(key)
-          }
-        }
+      const changedKeys = applyIncrementalProjectionRoutes({
+        published: this.published,
+        partitions,
+        dirtyRouteKeys: this.dirtyRouteKeys,
+        twinRouteDiff,
+        pending,
+        homeOf: (key, unroutable) => this.homeOf(key, unroutable)
+      })
+      if (twinRouteDiff) {
+        this.routedListingToken = listingToken
       }
       if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
         verifyIncrementalProjectionRoutes(this.published, () => this.route(partitions))
@@ -206,6 +222,7 @@ export class WorkspaceLayoutProjection {
     this.routedHostIds = [...hostIds]
     this.routedListingToken = listingToken
     this.routesDirty = false
+    this.dirtyRouteKeys.clear()
     return { published: this.published, changedKeys: null }
   }
 
@@ -234,6 +251,20 @@ export class WorkspaceLayoutProjection {
     return home ? readPartitionEditorDrafts(this.partitions.get(home), key) : undefined
   }
 
+  /** Read a workspace's saved browser hydration without forcing full-partition map materialization. */
+  browserHydrationOf(key: string): WorkspaceBrowserHydration | undefined {
+    const home = this.homeOf(key, new Set())
+    if (!home) {
+      return undefined
+    }
+    const partition = this.cachedPartition(home)
+    return readProjectedPartitionBrowserHydration(
+      partition,
+      key,
+      this.syncStore()?.getWorkspaceSession?.(home)
+    )
+  }
+
   private cachedPartition(hostId: WorkspaceSessionPartitionId): ProjectedPartition {
     const store = this.syncStore()
     if (this.stale === 'all') {
@@ -243,6 +274,7 @@ export class WorkspaceLayoutProjection {
       this.partitions.clear()
       this.pendingRouteKeys.clear()
       this.routesDirty = true
+      this.dirtyRouteKeys.clear()
     }
     const { partition, routeKeys } = refreshProjectedPartition({
       hostId,

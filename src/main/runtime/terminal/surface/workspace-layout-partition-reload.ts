@@ -175,7 +175,7 @@ export function reloadWorkspaces(
     }
   }
   // A new workspace, or one whose map membership changed, can take another place in partition order.
-  // Deleting a workspace preserves the relative order of all remaining workspaces.
+  // Deleting a workspace, or appending new workspaces strictly at the tail, preserves all existing order.
   const membershipChanged = presentKeys.some(
     (key) => !refs.rank.has(key) || workspaceMembership(session, key) !== refs.membership.get(key)
   )
@@ -186,8 +186,19 @@ export function reloadWorkspaces(
     presentKeys.length > 1 || membershipChanged
       ? new Map(workspaceKeys(session).map((key, at) => [key, at]))
       : refs.rank
+  const addedCount = membershipChanged ? presentKeys.filter((key) => !refs.rank.has(key)).length : 0
+  const pureTailAppend =
+    addedCount > 0 &&
+    removedKeys.length === 0 &&
+    rank.size === refs.rank.size + addedCount &&
+    presentKeys.every((key) =>
+      refs.rank.has(key)
+        ? workspaceMembership(session, key) === refs.membership.get(key)
+        : !previous.pending?.byKey.has(key) && (rank.get(key) ?? -1) >= rank.size - addedCount
+    )
   const moved =
     membershipChanged &&
+    !pureTailAppend &&
     (removedKeys.length > 0 ||
       rank.size !== refs.rank.size ||
       presentKeys.some((key) => !refs.rank.has(key) || rank.get(key) !== refs.rank.get(key)))

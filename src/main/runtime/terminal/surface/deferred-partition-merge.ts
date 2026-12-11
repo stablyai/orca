@@ -262,3 +262,16 @@ export function editorDraftsFromPartitionLoad(
   }
   return load.loaded.desktopView.editorDrafts[key]
 }
+
+/** Read one workspace's saved browser tab facts without materializing pending full-partition map copies. */
+export function browserTabsFromPartitionLoad(
+  load: PartitionLoad,
+  key: string
+): LayoutContentFacts['browserTabs'][string] | undefined {
+  if (load.pending) {
+    return load.pending.byKey.has(key)
+      ? load.pending.byKey.get(key)?.browserTabs
+      : load.pending.baseLoaded.facts.browserTabs[key]
+  }
+  return load.loaded.facts.browserTabs[key]
+}

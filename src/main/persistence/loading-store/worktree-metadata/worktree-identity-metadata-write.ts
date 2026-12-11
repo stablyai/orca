@@ -123,14 +123,12 @@ function applyWorktreeMetaUpdateForHost(
       : linkWriteOptions
   const preservesWindowTitleFields =
     singleWorkspaceUnmoved && (existing?.displayName ?? '') === (updated.displayName ?? '')
-  const options: StateWriteOptions | undefined =
-    preservesWorktreeMetaKeys || preservesWindowTitleFields
-      ? {
-          ...baseWriteOptions,
-          ...(preservesWorktreeMetaKeys ? { preservesWorktreeMetaKeys: true } : {}),
-          ...(preservesWindowTitleFields ? { preservesWindowTitleFields: true } : {})
-        }
-      : baseWriteOptions
+  const options: StateWriteOptions = {
+    ...baseWriteOptions,
+    ...(preservesWorktreeMetaKeys ? { preservesWorktreeMetaKeys: true } : {}),
+    ...(preservesWindowTitleFields ? { preservesWindowTitleFields: true } : {}),
+    notifiesWorktreeMetaListeners: true
+  }
   const previousForListeners =
     migrated && beforeLegacy?.instanceId === undefined ? beforeLegacy : existing
   return {
@@ -231,21 +229,17 @@ export function setWorktreeMetaBatchForHost(
   } finally {
     if (applied.length > 0 || migratedOnFailure) {
       // Partial failure: omit prior-row preservation flags so listeners conservatively rescan.
-      const options: StateWriteOptions | undefined = migratedOnFailure
+      const options: StateWriteOptions = migratedOnFailure
         ? { preservesWorktreeMetaKeys }
-        : preservesWorktreeMetaKeys ||
-            preservesExternalConversationLinks ||
-            preservesUnreadState ||
-            preservesWindowTitleFields
-          ? {
-              ...(preservesWorktreeMetaKeys ? { preservesWorktreeMetaKeys: true } : {}),
-              ...(preservesExternalConversationLinks
-                ? { preservesExternalConversationLinks: true }
-                : {}),
-              ...(preservesUnreadState ? { preservesUnreadState: true } : {}),
-              ...(preservesWindowTitleFields ? { preservesWindowTitleFields: true } : {})
-            }
-          : undefined
+        : {
+            ...(preservesWorktreeMetaKeys ? { preservesWorktreeMetaKeys: true } : {}),
+            ...(preservesExternalConversationLinks
+              ? { preservesExternalConversationLinks: true }
+              : {}),
+            ...(preservesUnreadState ? { preservesUnreadState: true } : {}),
+            ...(preservesWindowTitleFields ? { preservesWindowTitleFields: true } : {}),
+            notifiesWorktreeMetaListeners: true
+          }
       scheduleSave(scheduling, WORKTREE_METADATA_DOMAINS, undefined, undefined, options)
       for (const entry of applied) {
         notifyWorktreeMetaWrite(runtime, entry)

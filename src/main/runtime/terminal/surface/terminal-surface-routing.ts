@@ -11,13 +11,17 @@ import type {
   LayoutTab,
   WorkspaceLayout
 } from '../../../../shared/workspace-layout/workspace-layout-model'
-import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { savedWorkspaceRoutingCatalog } from '../../../persistence/profile-save-domains'
 import type { StateWriteOptions } from '../../../persistence/loading-store/profile-writing/write-scheduling'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceLayoutReads } from './workspace-layout-stream'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { loadChatTabLayout } from '../../session-tabs/chat/agent-session-tab-layout'
+import {
+  projectSessionTabs,
+  type ProjectedSessionTabs
+} from '../../../../shared/workspace-layout/old-client/old-client-session-tabs-projection'
+import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { loadChatTabLayout } from '../../session-tabs/chat/agent-session-tab-layout'
 
 export type TerminalSurfaceIndexDeps = {
   /** Main's one layout projection, which the layout stream publishes from. */
@@ -101,51 +105,6 @@ export function serializeWholeSurfaces(next: {
   return JSON.stringify([[...next.worktreeIds], next.tabs, next.leaves, [...next.paneFacts]])
 }
 
-/** True when any affected worktree's route, host list, or listing token changed since the last projection. */
-export function worktreeRoutingChanged(args: {
-  worktreeIds: Iterable<string>
-  hostIds: readonly WorkspaceSessionPartitionId[]
-  projectedHostIds: readonly WorkspaceSessionPartitionId[]
-  listingToken: unknown
-  projectedListingToken: unknown
-  routes: ReadonlyMap<string, WorkspaceSessionPartitionId | null>
-  homeOf: (key: string) => WorkspaceSessionPartitionId | null
-}): boolean {
-  const {
-    worktreeIds,
-    hostIds,
-    projectedHostIds,
-    listingToken,
-    projectedListingToken,
-    routes,
-    homeOf
-  } = args
-  if (
-    hostIds.length !== projectedHostIds.length ||
-    hostIds.some((hostId, index) => hostId !== projectedHostIds[index]) ||
-    listingToken !== projectedListingToken
-  ) {
-    return true
-  }
-  let checkedAny = false
-  for (const worktreeId of worktreeIds) {
-    checkedAny = true
-    const wsKey = worktreeWorkspaceKey(worktreeId)
-    const hasRaw = routes.has(worktreeId)
-    const hasKey = wsKey !== worktreeId && routes.has(wsKey)
-    if (!hasRaw && !hasKey) {
-      return true
-    }
-    if (hasRaw && homeOf(worktreeId) !== routes.get(worktreeId)) {
-      return true
-    }
-    if (hasKey && homeOf(wsKey) !== routes.get(wsKey)) {
-      return true
-    }
-  }
-  return !checkedAny
-}
-
 /** A local workspace's terminal tab left in a server's partition that no owner partition holds. */
 export function spilledTerminalTab(
   workspace: WorkspaceLayout,
@@ -198,4 +157,81 @@ export function collectRuntimeSpillCandidates(
     }
   }
   return candidates
+}
+
+/** Keys present in both maps whose routed home changed (capped at 64 so bulk re-routes rebuild once). */
+export function diffChangedRoutes(
+  previous: ReadonlyMap<string, WorkspaceSessionPartitionId | null>,
+  next: ReadonlyMap<string, WorkspaceSessionPartitionId | null>,
+  samePartitions: boolean
+): Set<string> | null {
+  if (samePartitions && previous.size !== next.size) {
+    return null
+  }
+  const changed = new Set<string>()
+  for (const [key, prevHome] of previous) {
+    if (next.has(key) && next.get(key) !== prevHome) {
+      changed.add(key)
+      if (changed.size > 64) {
+        return null
+      }
+    }
+  }
+  return changed
+}
+
+/** Add a key (and its workspace key alias) to the stale-route set, returning `'all'` once past the 64-key cap. */
+export function addStaleRouteKeys(
+  staleRouteKeys: Set<string> | 'all',
+  keys: Iterable<string>
+): Set<string> | 'all' {
+  if (staleRouteKeys === 'all') {
+    return 'all'
+  }
+  for (const key of keys) {
+    staleRouteKeys.add(key)
+    const wsKey = worktreeWorkspaceKey(key)
+    if (wsKey !== key) {
+      staleRouteKeys.add(wsKey)
+    }
+    if (staleRouteKeys.size > 64) {
+      return 'all'
+    }
+  }
+  return staleRouteKeys
+}
+
+export function applyRouteChanges(
+  routes: ReadonlyMap<string, WorkspaceSessionPartitionId | null>,
+  routesToDelete: ReadonlySet<string>,
+  routesToSet: ReadonlyMap<string, WorkspaceSessionPartitionId | null>
+): Map<string, WorkspaceSessionPartitionId | null> | null {
+  if (routesToDelete.size === 0 && routesToSet.size === 0) {
+    return null
+  }
+  const nextRoutes = new Map(routes)
+  for (const key of routesToDelete) {
+    nextRoutes.delete(key)
+  }
+  for (const [key, home] of routesToSet) {
+    nextRoutes.set(key, home)
+  }
+  return nextRoutes
+}
+
+/** Saved rows from their owning partition, without constructing main's live surface index. */
+export function savedSessionTabsOf(
+  worktreeId: string,
+  homeHostId: (key: string) => WorkspaceSessionPartitionId | null,
+  savedSession?: (hostId: WorkspaceSessionPartitionId) => WorkspaceSessionState | null,
+  cacheOwner?: Parameters<typeof loadChatTabLayout>[3]
+): ProjectedSessionTabs | null {
+  const hostId = resolveHomeHost(homeHostId, worktreeId)
+  const session = hostId ? savedSession?.(hostId) : null
+  if (!hostId || !session) {
+    return null
+  }
+  const { loaded } = loadChatTabLayout(hostId, session, worktreeId, cacheOwner)
+  const ws = loaded.layout.workspaces[worktreeId]
+  return ws ? projectSessionTabs(worktreeId, ws, loaded.desktopView, loaded.facts, false) : null
 }

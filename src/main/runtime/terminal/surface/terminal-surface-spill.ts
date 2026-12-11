@@ -79,7 +79,8 @@ export function projectWorkspaceSurfaces(
 
 export type CachedSurfaceEntry = {
   inputs: unknown[]
-  json: string
+  /** Lazily serialized only when a cache miss compares against a prior entry. */
+  json: string | null
   surfaces: WorkspaceSurfaces
 }
 
@@ -273,8 +274,15 @@ export function cachedSpillShare(args: {
     spilledWorkspace,
     generatedTitlesEnabled
   )
-  const json = JSON.stringify(projected)
-  const surfaces = cached?.json === json ? cached.surfaces : projected
+  let json: string | null = null
+  let surfaces = projected
+  if (cached) {
+    cached.json ??= JSON.stringify(cached.surfaces)
+    json = JSON.stringify(projected)
+    if (cached.json === json) {
+      surfaces = cached.surfaces
+    }
+  }
   spillByKey.set(spillKey, { inputs, json, surfaces })
   return surfaces
 }

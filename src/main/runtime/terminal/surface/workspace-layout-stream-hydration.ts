@@ -13,7 +13,10 @@ import type {
   WorkspaceSessionState
 } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { editorDraftsFromPartitionLoad } from './deferred-partition-merge'
+import {
+  browserTabsFromPartitionLoad,
+  editorDraftsFromPartitionLoad
+} from './deferred-partition-merge'
 import type { ProjectedPartition } from './projected-layout-partition'
 import { workspaceFromPartitionLoad } from './workspace-layout-partition-reload'
 
@@ -46,7 +49,14 @@ export function readPartitionBrowserHydration(
   if (!loaded || !tabs || tabs.length === 0) {
     return undefined
   }
-  const storedTabs = loaded.facts.browserTabs[key]
+  return buildBrowserHydration(tabs, loaded.facts.browserTabs[key], session)
+}
+
+function buildBrowserHydration(
+  tabs: readonly { id: string }[],
+  storedTabs: Record<string, BrowserTabLiveState> | undefined,
+  session?: WorkspaceSessionState | null
+): WorkspaceBrowserHydration | undefined {
   const storedPages = session?.browserPagesByWorkspace
   let browserTabStates: Record<string, BrowserTabLiveState> | undefined
   let browserPagesByWorkspace: Record<string, PersistedBrowserPage[]> | undefined
@@ -71,12 +81,45 @@ export function readPartitionBrowserHydration(
   }
 }
 
+/** Read single-workspace browser hydration without forcing full-partition map materialization. */
+export function readProjectedPartitionBrowserHydration(
+  partition: ProjectedPartition | undefined,
+  key: string,
+  session?: WorkspaceSessionState | null
+): WorkspaceBrowserHydration | undefined {
+  if (!partition) {
+    return undefined
+  }
+  const cached = partition.cachedLoaded()
+  if (cached) {
+    return readPartitionBrowserHydration(cached, key, session)
+  }
+  const fallback = partition.overlay?.fallbackLoaded
+  if (fallback) {
+    return readPartitionBrowserHydration(fallback, key, session)
+  }
+  const baseLoad = partition.baseLoad
+  if (!baseLoad) {
+    return undefined
+  }
+  const baseWorkspace = workspaceFromPartitionLoad(baseLoad, key)
+  const workspace = partition.overlay
+    ? (partition.overlay.overlayWorkspace(key, baseWorkspace) ?? baseWorkspace)
+    : baseWorkspace
+  const tabs = workspace?.browserTabs
+  if (!tabs || tabs.length === 0) {
+    return undefined
+  }
+  return buildBrowserHydration(tabs, browserTabsFromPartitionLoad(baseLoad, key), session)
+}
+
 export type StreamBrowserHydrationSource = {
   readonly projection: {
     loaded: (
       hostId: WorkspaceSessionPartitionId,
       cached: boolean
     ) => LoadedWorkspaceLayoutRead | null
+    browserHydrationOf?: (key: string) => WorkspaceBrowserHydration | undefined
   }
   readonly store: () => Pick<RuntimeStore, 'getWorkspaceSession'> | null
 }
@@ -87,6 +130,9 @@ export function createStreamBrowserHydrationReader(
 ): ((key: string) => WorkspaceBrowserHydration | undefined) | undefined {
   if (!source) {
     return undefined
+  }
+  if (source.projection.browserHydrationOf) {
+    return (key) => source.projection.browserHydrationOf!(key)
   }
   return (key) => {
     let home: WorkspaceSessionPartitionId | null = null
