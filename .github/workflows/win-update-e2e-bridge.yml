@@ -1,0 +1,587 @@
+name: Windows signing bridge E2E update suite
+
+# Branch-runnable E2E harness for proving the Windows signing bridge (PR #63803) on clean isolated
+# GitHub-hosted Windows VMs (windows-2022 for x64, windows-11-arm for ARM64). Zero secrets required.
+# Triggers either via workflow_dispatch or via push to tests/tools/win-update-e2e-bridge/dispatch.json
+# on the E2E test branch (so runs work without merging this test workflow to main).
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Workflow phase to run
+        required: true
+        type: choice
+        default: build-unsigned
+        options:
+          - build-unsigned
+          - run-part-a
+          - run-part-b
+      bridge_ref:
+        description: Git ref or commit SHA to build unsigned e2etest bridge installers from (PR #63803 head)
+        required: false
+        type: string
+        default: '42bb9f59971460778e3d1dd2da29ee1393993bb5'
+      azure_signing_run_id:
+        description: Run ID of azure-signing-smoke.yml (mode=sign-artifact) containing signed e2etest installers
+        required: false
+        type: string
+        default: ''
+      azure_signing_artifact_name:
+        description: Artifact name from azure-signing-smoke.yml (mode=sign-artifact)
+        required: false
+        type: string
+        default: ''
+      signpath_rehearsal_run_id:
+        description: Part B only — Run ID of windows-signing-rehearsal.yml containing SignPath-signed test bridge
+        required: false
+        type: string
+        default: ''
+      signpath_rehearsal_artifact_name:
+        description: Part B only — Artifact name from windows-signing-rehearsal.yml
+        required: false
+        type: string
+        default: ''
+      real_stable_tag:
+        description: Real SignPath-signed GitHub release tag used as pre-bridge stable client and rollback target
+        required: false
+        type: string
+        default: 'v1.4.305'
+      arches:
+        description: Architectures to build or test (Part B is x64 only)
+        required: false
+        type: choice
+        default: both
+        options:
+          - both
+          - x64
+          - arm64
+  push:
+    branches:
+      - 'orca-remote-automation/win-update-e2e-bridge'
+    paths:
+      - 'tests/tools/win-update-e2e-bridge/dispatch.json'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  resolve-config:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    outputs:
+      action: ${{ steps.cfg.outputs.action }}
+      bridge_ref: ${{ steps.cfg.outputs.bridge_ref }}
+      azure_signing_run_id: ${{ steps.cfg.outputs.azure_signing_run_id }}
+      azure_signing_artifact_name: ${{ steps.cfg.outputs.azure_signing_artifact_name }}
+      signpath_rehearsal_run_id: ${{ steps.cfg.outputs.signpath_rehearsal_run_id }}
+      signpath_rehearsal_artifact_name: ${{ steps.cfg.outputs.signpath_rehearsal_artifact_name }}
+      real_stable_tag: ${{ steps.cfg.outputs.real_stable_tag }}
+      arches: ${{ steps.cfg.outputs.arches }}
+    steps:
+      - name: Checkout dispatch config
+        uses: actions/checkout@v6
+        with:
+          sparse-checkout: tests/tools/win-update-e2e-bridge/dispatch.json
+          persist-credentials: false
+
+      - name: Resolve run parameters
+        id: cfg
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          IN_ACTION: ${{ inputs.action }}
+          IN_BRIDGE_REF: ${{ inputs.bridge_ref }}
+          IN_AZURE_RUN_ID: ${{ inputs.azure_signing_run_id }}
+          IN_AZURE_ARTIFACT: ${{ inputs.azure_signing_artifact_name }}
+          IN_SP_RUN_ID: ${{ inputs.signpath_rehearsal_run_id }}
+          IN_SP_ARTIFACT: ${{ inputs.signpath_rehearsal_artifact_name }}
+          IN_REAL_TAG: ${{ inputs.real_stable_tag }}
+          IN_ARCHES: ${{ inputs.arches }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            ACTION="$IN_ACTION"
+            BRIDGE_REF="${IN_BRIDGE_REF:-42bb9f59971460778e3d1dd2da29ee1393993bb5}"
+            AZURE_RUN_ID="$IN_AZURE_RUN_ID"
+            AZURE_ARTIFACT="$IN_AZURE_ARTIFACT"
+            SP_RUN_ID="$IN_SP_RUN_ID"
+            SP_ARTIFACT="$IN_SP_ARTIFACT"
+            REAL_TAG="${IN_REAL_TAG:-v1.4.305}"
+            ARCHES="${IN_ARCHES:-both}"
+          else
+            CFG="tests/tools/win-update-e2e-bridge/dispatch.json"
+            ACTION="$(jq -r '.action // "idle"' "$CFG")"
+            BRIDGE_REF="$(jq -r '.bridge_ref // "42bb9f59971460778e3d1dd2da29ee1393993bb5"' "$CFG")"
+            AZURE_RUN_ID="$(jq -r '.azure_signing_run_id // ""' "$CFG")"
+            AZURE_ARTIFACT="$(jq -r '.azure_signing_artifact_name // ""' "$CFG")"
+            SP_RUN_ID="$(jq -r '.signpath_rehearsal_run_id // ""' "$CFG")"
+            SP_ARTIFACT="$(jq -r '.signpath_rehearsal_artifact_name // ""' "$CFG")"
+            REAL_TAG="$(jq -r '.real_stable_tag // "v1.4.305"' "$CFG")"
+            ARCHES="$(jq -r '.arches // "both"' "$CFG")"
+          fi
+          {
+            echo "action=$ACTION"
+            echo "bridge_ref=$BRIDGE_REF"
+            echo "azure_signing_run_id=$AZURE_RUN_ID"
+            echo "azure_signing_artifact_name=$AZURE_ARTIFACT"
+            echo "signpath_rehearsal_run_id=$SP_RUN_ID"
+            echo "signpath_rehearsal_artifact_name=$SP_ARTIFACT"
+            echo "real_stable_tag=$REAL_TAG"
+            echo "arches=$ARCHES"
+          } >> "$GITHUB_OUTPUT"
+          echo "Resolved action=$ACTION arches=$ARCHES bridge_ref=$BRIDGE_REF real_stable_tag=$REAL_TAG"
+
+  build-unsigned:
+    needs: resolve-config
+    if: needs.resolve-config.outputs.action == 'build-unsigned'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-2022
+            eb_cache_platform: win
+            exe_name: orca-windows-setup.exe
+            legacy_manifest: latest.yml
+            bridge_manifest: stable.yml
+          - arch: arm64
+            runner: windows-11-arm
+            eb_cache_platform: win-arm64
+            exe_name: orca-windows-setup-arm64.exe
+            legacy_manifest: latest-arm64.yml
+            bridge_manifest: stable-arm64.yml
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    steps:
+      - name: Skip unselected architecture
+        id: arch-gate
+        shell: pwsh
+        env:
+          ARCHES: ${{ needs.resolve-config.outputs.arches }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          $run = ($env:ARCHES -eq 'both') -or ($env:ARCHES -eq $env:ARCH)
+          "should_run=$($run.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Checkout PR #63803 bridge ref
+        if: steps.arch-gate.outputs.should_run == 'true'
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.resolve-config.outputs.bridge_ref }}
+          persist-credentials: false
+
+      - name: Ensure Rust toolchain for Windows native helpers
+        if: steps.arch-gate.outputs.should_run == 'true'
+        shell: bash
+        run: |
+          if ! command -v cargo >/dev/null 2>&1; then
+            rustup toolchain install stable --profile minimal
+            rustup default stable
+          fi
+          cargo --version
+
+      - name: Setup pnpm
+        if: steps.arch-gate.outputs.should_run == 'true'
+        uses: pnpm/setup@v2
+        with:
+          install: false
+
+      - name: Setup Node.js
+        id: setup-node
+        if: steps.arch-gate.outputs.should_run == 'true'
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+
+      - name: Resolve electron-builder download versions
+        id: eb-versions
+        if: steps.arch-gate.outputs.should_run == 'true'
+        shell: bash
+        run: node -p "const d = require('./package.json').devDependencies; 'versions=electron' + d.electron + '-builder' + d['electron-builder']" >> "$GITHUB_OUTPUT"
+
+      - name: Cache electron-builder downloads
+        if: steps.arch-gate.outputs.should_run == 'true'
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~\AppData\Local\electron\Cache
+            ~\AppData\Local\electron-builder\Cache
+          key: electron-builder-${{ matrix.eb_cache_platform }}-${{ steps.eb-versions.outputs.versions }}
+          restore-keys: |
+            electron-builder-${{ matrix.eb_cache_platform }}-
+
+      - name: Install dependencies (Windows)
+        if: steps.arch-gate.outputs.should_run == 'true'
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 15
+          max_attempts: 3
+          retry_wait_seconds: 30
+          command: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Build internal packages
+        if: steps.arch-gate.outputs.should_run == 'true'
+        shell: bash
+        run: |
+          if [ -d node_modules/bun ]; then
+            pnpm rebuild bun
+          fi
+          pnpm run --if-present build:packages
+
+      - name: Prepare Windows Electron native runtime
+        if: steps.arch-gate.outputs.should_run == 'true'
+        uses: ./.github/actions/prepare-native-runtime
+        with:
+          native-runtime: electron
+          node-version: ${{ steps.setup-node.outputs.node-version }}
+
+      - name: Install mobile dependencies
+        if: steps.arch-gate.outputs.should_run == 'true'
+        uses: ./.github/actions/install-mobile-dependencies
+
+      - name: Build app bundle once
+        if: steps.arch-gate.outputs.should_run == 'true'
+        run: pnpm run build:release
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+
+      - name: Package unsigned e2etest installers
+        if: steps.arch-gate.outputs.should_run == 'true'
+        shell: pwsh
+        env:
+          TARGET_ARCH: ${{ matrix.arch }}
+          EXE_NAME: ${{ matrix.exe_name }}
+          LEGACY_MANIFEST: ${{ matrix.legacy_manifest }}
+          BRIDGE_MANIFEST: ${{ matrix.bridge_manifest }}
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $versions = if ($env:TARGET_ARCH -eq 'x64') {
+            @('1.4.300+e2etest', '1.4.301-rc.1+e2etest', '1.4.301+e2etest', '1.4.307+e2etest')
+          } else {
+            @('1.4.300+e2etest', '1.4.301+e2etest', '1.4.307+e2etest')
+          }
+
+          New-Item -ItemType Directory -Force -Path 'unsigned-builds' | Out-Null
+
+          foreach ($ver in $versions) {
+            Write-Host "=== Packaging $env:TARGET_ARCH e2etest version $ver ==="
+            if (Test-Path 'dist') {
+              Remove-Item 'dist' -Recurse -Force
+            }
+            $env:ORCA_LOCAL_BUILD_VERSION = $ver
+            $env:ORCA_WINDOWS_ARM64_BUILD = if ($env:TARGET_ARCH -eq 'arm64') { '1' } else { '' }
+            $ebArgs = @('exec', 'electron-builder', '--config', 'config/electron-builder.config.cjs', '--win')
+            if ($env:TARGET_ARCH -eq 'arm64') {
+              $ebArgs += '--arm64'
+            }
+            $ebArgs += @('--publish', 'never')
+
+            & pnpm @ebArgs
+            if ($LASTEXITCODE -ne 0) {
+              throw "electron-builder failed for $env:TARGET_ARCH $ver (exit $LASTEXITCODE)"
+            }
+
+            $exePath = Join-Path 'dist' $env:EXE_NAME
+            if (-not (Test-Path -LiteralPath $exePath -PathType Leaf)) {
+              throw "Missing built installer $exePath for $ver"
+            }
+            $manifestSrc = Join-Path 'dist' $env:LEGACY_MANIFEST
+            if (-not (Test-Path -LiteralPath $manifestSrc -PathType Leaf)) {
+              $fallbackMf = Get-ChildItem -Path 'dist' -File -Filter '*.yml' | Select-Object -First 1
+              if ($null -eq $fallbackMf) {
+                throw "No .yml manifest produced in dist/ for $ver"
+              }
+              $manifestSrc = $fallbackMf.FullName
+            }
+
+            $safeVer = $ver -replace '[^A-Za-z0-9._-]', '-'
+            $destDir = Join-Path 'unsigned-builds' "$($env:TARGET_ARCH)-$safeVer"
+            New-Item -ItemType Directory -Force -Path $destDir | Out-Null
+            Copy-Item -LiteralPath $exePath -Destination (Join-Path $destDir $env:EXE_NAME) -Force
+            Copy-Item -LiteralPath $manifestSrc -Destination (Join-Path $destDir $env:LEGACY_MANIFEST) -Force
+            Copy-Item -LiteralPath $manifestSrc -Destination (Join-Path $destDir $env:BRIDGE_MANIFEST) -Force
+            Write-Host "Staged $destDir ($((Get-Item -LiteralPath $exePath).Length) bytes)"
+          }
+
+      - name: Upload per-arch unsigned e2etest installers
+        if: steps.arch-gate.outputs.should_run == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: win-update-e2e-unsigned-${{ matrix.arch }}-${{ github.run_id }}
+          path: unsigned-builds/**
+          compression-level: 0
+          retention-days: 5
+          if-no-files-found: error
+
+  bundle-unsigned:
+    needs: [resolve-config, build-unsigned]
+    if: needs.resolve-config.outputs.action == 'build-unsigned'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download x64 unsigned installers
+        if: needs.resolve-config.outputs.arches == 'both' || needs.resolve-config.outputs.arches == 'x64'
+        uses: actions/download-artifact@v8
+        with:
+          name: win-update-e2e-unsigned-x64-${{ github.run_id }}
+          path: combined-unsigned
+
+      - name: Download ARM64 unsigned installers
+        if: needs.resolve-config.outputs.arches == 'both' || needs.resolve-config.outputs.arches == 'arm64'
+        uses: actions/download-artifact@v8
+        with:
+          name: win-update-e2e-unsigned-arm64-${{ github.run_id }}
+          path: combined-unsigned
+
+      - name: List bundled installers
+        run: find combined-unsigned -type f | sort
+
+      - name: Upload combined unsigned artifact for Azure signing
+        uses: actions/upload-artifact@v7
+        with:
+          name: win-update-e2e-unsigned-${{ github.run_id }}
+          path: combined-unsigned/**
+          compression-level: 0
+          retention-days: 5
+          if-no-files-found: error
+
+      - name: Print next Azure signing dispatch command
+        run: |
+          {
+            echo "### Unsigned e2etest installers ready for Azure Artifact Signing"
+            echo ""
+            echo "Artifact: \`win-update-e2e-unsigned-${{ github.run_id }}\` (run \`${{ github.run_id }}\`, bridge ref \`${{ needs.resolve-config.outputs.bridge_ref }}\`)"
+            echo ""
+            echo '```sh'
+            echo "gh workflow run azure-signing-smoke.yml -R stablyai/orca --ref main -f mode=sign-artifact -f source_run_id=${{ github.run_id }} -f source_artifact_name=win-update-e2e-unsigned-${{ github.run_id }}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  e2e-part-a:
+    needs: resolve-config
+    if: needs.resolve-config.outputs.action == 'run-part-a'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-2022
+            exe_name: orca-windows-setup.exe
+            legacy_manifest: latest.yml
+          - arch: arm64
+            runner: windows-11-arm
+            exe_name: orca-windows-setup-arm64.exe
+            legacy_manifest: latest-arm64.yml
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - name: Skip unselected architecture
+        id: arch-gate
+        shell: pwsh
+        env:
+          ARCHES: ${{ needs.resolve-config.outputs.arches }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          $run = ($env:ARCHES -eq 'both') -or ($env:ARCHES -eq $env:ARCH)
+          "should_run=$($run.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Checkout E2E harness branch
+        if: steps.arch-gate.outputs.should_run == 'true'
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        if: steps.arch-gate.outputs.should_run == 'true'
+        uses: pnpm/setup@v2
+        with:
+          install: false
+
+      - name: Setup Node.js
+        if: steps.arch-gate.outputs.should_run == 'true'
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+
+      - name: Install harness dependencies
+        if: steps.arch-gate.outputs.should_run == 'true'
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 15
+          max_attempts: 3
+          retry_wait_seconds: 30
+          command: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Download Azure-signed e2etest installers
+        if: steps.arch-gate.outputs.should_run == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          repository: stablyai/orca
+          run-id: ${{ needs.resolve-config.outputs.azure_signing_run_id }}
+          name: ${{ needs.resolve-config.outputs.azure_signing_artifact_name }}
+          github-token: ${{ github.token }}
+          path: artifacts/azure-signed
+
+      - name: Download real SignPath-signed stable release
+        if: steps.arch-gate.outputs.should_run == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.resolve-config.outputs.real_stable_tag }}
+          EXE_NAME: ${{ matrix.exe_name }}
+          LEGACY_MANIFEST: ${{ matrix.legacy_manifest }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path 'artifacts/real-stable' | Out-Null
+          gh release download $env:TAG -R stablyai/orca -p $env:EXE_NAME -p "$($env:EXE_NAME).blockmap" -p $env:LEGACY_MANIFEST -D artifacts/real-stable
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Prepare signed test catalog and regenerate blockmaps
+        if: steps.arch-gate.outputs.should_run == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node tests/tools/win-update-e2e-bridge/prepare-artifacts.mjs `
+            --arch ${{ matrix.arch }} `
+            --azure-dir artifacts/azure-signed `
+            --real-stable-dir artifacts/real-stable `
+            --out artifacts/catalog
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run Part A Windows signing bridge E2E suite
+        if: steps.arch-gate.outputs.should_run == 'true'
+        shell: pwsh
+        env:
+          ORCA_BACKGROUND_LAUNCH: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node tests/tools/win-update-e2e-bridge/run-suite.mjs `
+            --arch ${{ matrix.arch }} `
+            --suite part-a `
+            --catalog artifacts/catalog/catalog.json `
+            --out artifacts/e2e-results
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Publish Part A report to job summary
+        if: always() && steps.arch-gate.outputs.should_run == 'true'
+        shell: pwsh
+        run: |
+          if (Test-Path 'artifacts/e2e-results/report.md') {
+            Get-Content 'artifacts/e2e-results/report.md' -Raw | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+          }
+
+      - name: Upload Part A E2E results, logs, and screenshots
+        if: always() && steps.arch-gate.outputs.should_run == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: win-update-e2e-results-part-a-${{ matrix.arch }}-${{ github.run_id }}
+          path: artifacts/e2e-results/**
+          retention-days: 14
+          if-no-files-found: ignore
+
+  e2e-part-b:
+    needs: resolve-config
+    if: needs.resolve-config.outputs.action == 'run-part-b'
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - name: Checkout E2E harness branch
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/setup@v2
+        with:
+          install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+
+      - name: Install harness dependencies
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 15
+          max_attempts: 3
+          retry_wait_seconds: 30
+          command: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Download Azure-signed e2etest installers
+        uses: actions/download-artifact@v8
+        with:
+          repository: stablyai/orca
+          run-id: ${{ needs.resolve-config.outputs.azure_signing_run_id }}
+          name: ${{ needs.resolve-config.outputs.azure_signing_artifact_name }}
+          github-token: ${{ github.token }}
+          path: artifacts/azure-signed
+
+      - name: Download SignPath-signed test bridge build
+        uses: actions/download-artifact@v8
+        with:
+          repository: stablyai/orca
+          run-id: ${{ needs.resolve-config.outputs.signpath_rehearsal_run_id }}
+          name: ${{ needs.resolve-config.outputs.signpath_rehearsal_artifact_name }}
+          github-token: ${{ github.token }}
+          path: artifacts/signpath-bridge
+
+      - name: Download real SignPath-signed stable release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.resolve-config.outputs.real_stable_tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path 'artifacts/real-stable' | Out-Null
+          gh release download $env:TAG -R stablyai/orca -p orca-windows-setup.exe -p orca-windows-setup.exe.blockmap -p latest.yml -D artifacts/real-stable
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Prepare Part B catalog
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node tests/tools/win-update-e2e-bridge/prepare-artifacts.mjs `
+            --arch x64 `
+            --azure-dir artifacts/azure-signed `
+            --real-stable-dir artifacts/real-stable `
+            --signpath-bridge-dir artifacts/signpath-bridge `
+            --out artifacts/catalog
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run Part B Windows signing bridge E2E suite (Tests 8 and 9)
+        shell: pwsh
+        env:
+          ORCA_BACKGROUND_LAUNCH: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node tests/tools/win-update-e2e-bridge/run-suite.mjs `
+            --arch x64 `
+            --suite part-b `
+            --catalog artifacts/catalog/catalog.json `
+            --out artifacts/e2e-results
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Publish Part B report to job summary
+        if: always()
+        shell: pwsh
+        run: |
+          if (Test-Path 'artifacts/e2e-results/report.md') {
+            Get-Content 'artifacts/e2e-results/report.md' -Raw | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+          }
+
+      - name: Upload Part B E2E results, logs, and screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: win-update-e2e-results-part-b-x64-${{ github.run_id }}
+          path: artifacts/e2e-results/**
+          retention-days: 14
+          if-no-files-found: ignore
