@@ -154,4 +154,15 @@ describe('syncHostMcpServers', () => {
         : {}
     ).toEqual({})
   })
+
+  it("leaves a server Orca Cloud gives this run to Orca Cloud, removing this desktop's earlier copy", async () => {
+    const linear = { type: 'http', url: 'https://mcp.linear.app/mcp' }
+    await syncHostMcpServers({ claude: { linear }, codex: {} }, deps())
+    const result = await syncHostMcpServers(
+      { claude: { linear }, codex: {} },
+      { ...deps(), cloudNames: async () => new Set(['linear']) }
+    )
+    expect(result.claude).toEqual({ linear: 'kept-host' })
+    expect(JSON.parse(readFileSync(paths.claudeConfig, 'utf8')).mcpServers ?? {}).toEqual({})
+  })
 })
